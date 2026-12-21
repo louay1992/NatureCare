@@ -34,24 +34,24 @@ const perSync=s=>Math.min(s.db_exec_ms,s.cpu_cores*s.window_s*1000)/s.syncs;
 
 // The reasons of the budgets not met yet (measured after the reviews, see .claude/worktrees/catalogue-delta-notes.md).
 const TODO={
- day:'morning re-measure (21 Dec, after the three fix lanes): every step keeps pace, so the day takes the 10,000 step '+
-  '(78.9-80.8 ms of CPU a sync on the 4 shared cores): 1.85-1.89 peak cores, 10.2-10.9 core-hours and 1.9 GB (2,000 '+
-  'SKUs, met) / 3.8 GB (5,200) a day. The syncs alone are 9.3-9.5 core-hours; the heaviest wide event adds 0.7-1.6 '+
-  'core-hours and 1.2-3.0 GB under 10,050 sessions (a team\'s first margin event: every card\'s price fields, 116-301 KB '+
-  'gzip a session). At the 1,000 step a sync costs 52-54 ms: 1.2-1.3 cores, 6.9-7.8 core-hours',
- paced:'morning re-measure (21 Dec): the 10,000 step now keeps pace (25.2-25.4 of 23.45 syncs/s, p99 0.26-0.45 s), so '+
-  'the paced day is that step, whose CPU a sync includes the contention of 4 cores shared with the load generator: '+
-  '1.85-1.89 peak cores. The 1,000 step gives 1.22-1.26 cores (51.9-53.8 ms a sync); profiled side by side on fresh '+
-  'clusters at 5,200 SKUs it costs the same on the code before the fix lanes (59.6 against 59.3 ms with the profiler), '+
-  'so the 0.92-1.12 of the final re-measure were low samples. The cost is the labels of the products an order '+
-  'touched (queued_units and stock_position, 62 and 27 ms of the 239 ms of a cards answer)',
+ day:'round-3 re-measure (21 Dec, section 23): every step keeps pace, so the day takes the 10,000 step (66.2-73.7 ms '+
+  'of CPU a sync on the 4 shared cores): 1.55-1.73 peak cores, 8.6-10.3 core-hours and 1.45 GB (2,000 SKUs, met) / '+
+  '3.0 GB (5,200) a day. The syncs alone are 7.8-8.6 core-hours; the heaviest wide event adds 0.8-1.7 core-hours. A '+
+  'team\'s first margin event now sends the price group only (0.62 / 1.51 GB under 10,050 sessions, was 1.17 / 3.03). '+
+  'At 5,200 SKUs a sync carries 3.5 KB gzip (was 1.7), half of it the labels lane (1.8 KB, was 0.16: every label the '+
+  'call computed travels, flipped or not). At the 1,000 step a sync costs 57-68 ms: 1.3-1.6 cores, 7.5-9.7 core-hours',
+ paced:'round-3 re-measure (21 Dec, section 23): the 10,000 step keeps pace (25.3-25.4 of 23.45 syncs/s, p99 '+
+  '0.17-0.27 s), so the paced day is that step, whose CPU a sync includes the contention of 4 cores shared with the '+
+  'load generator: 1.55-1.73 peak cores (was 1.85-1.89). The 1,000 step gives 1.34-1.60 cores (57.3-68.1 ms a sync). '+
+  'The cost found in section 21 is the labels of the products an order touched (queued_units and stock_position); '+
+  'catalogue_label_batch (22.3) computes them together',
  rows:'a price change logs `ord` (it can hide a card from a team), which rebuilds the top-level keys of the changed '+
-  'families\' audiences: the small answer still reads 1,278 product rows at 2,000 SKUs and fifty families 5,549; a '+
-  'rename reads 3,631 (was 6,674: the order memo re-sorts only the moved families)',
- size:'the small answer\'s labels lane and top patch grow with the catalogue: 9,524 buffers and 5,516 B gzip at 5,200 '+
-  'SKUs against 7,178 and 2,674 at 2,000 (the lanes answer no longer grows: 12 product rows at both sizes)',
- night:'one session reconciles 400 audiences at 5,200 SKUs in 25.5 min (3.8 s each); in two sessions, as '+
-  'catalogue_jobs_schedule() schedules them by default, 13.2 min, a regular check',
+  'families\' audiences: since 22.3 the small answer reads 340 product rows at 2,000 SKUs (was 1,278; budget 300) and '+
+  'fifty families 5,202 (budget 1,500); a rename reads 2,321',
+ size:'the small answer\'s labels lane grows with the catalogue: 5,512 B gzip at 5,200 SKUs against 2,673 at 2,000 '+
+  '(its rows and buffers no longer grow: 261 and 3,886 against 340 and 3,811; the lanes answer 14 rows at both sizes)',
+ night:'one session reconciles 400 audiences at 5,200 SKUs in 28.7 min (4.3 s each, was 25.5 and 3.8); the default '+
+  'schedule (two sessions, catalogue_jobs_schedule()) takes 14.5 min from 00:30 with the ranks, a regular check',
 };
 
 function day(model,run){
@@ -230,20 +230,23 @@ test('catalogue load model | wide events under 10,000 sessions: field patches, o
 
 // The owner's correction §20.1: a wide event sends only the fields that changed. The second margin change of every
 // team (team_margin_again) is compared with the team's previous page: each card carries the fields that differ, never
-// the relation lists, so the answer is a fraction of the first event's.
-test('catalogue load model | a repeated wide event sends only the changed fields',()=>{
+// the relation lists. Since round 3 (22.3) a team's first margin event that hides and shows no card sends only the
+// price group (price, regular_price, max_profit, deal_offer) too, so the first is no longer about twice the repeat
+// (re-measure of section 21: 113 against 59 KB gzip at 2,000 SKUs): both carry the price fields of every card, and
+// neither is more than 10% above the other compressed.
+test('catalogue load model | a team\'s margin events send only the price fields, the first one too',()=>{
  for(const size of sizes){
   const run=measure.runs[size];
   const first=run.wide.find(w=>w.event==='team_margin');
   const again=run.wide.find(w=>w.event==='team_margin_again');
   assert.equal(again.full_cards,0,`${size}: no full card`);
   assert.equal(again.complete,0,`${size}: no complete set`);
-  assert.ok(again.bytes_per_session.mean*2<=first.bytes_per_session.mean,
-   `${size}: ${again.bytes_per_session.mean} B a session against ${first.bytes_per_session.mean} B for the team's first`);
-  // Compressed, a little less than half: step 6 took the false removed keys out of the first event (they compressed
-  // well), so the first shrank more than the second (2,000 SKUs: 145 → 117 KB against 67 → 61 KB).
-  assert.ok(again.gzip_per_session_mean*1.8<=first.gzip_per_session_mean,
-   `${size}: ${again.gzip_per_session_mean} B gzip a session against ${first.gzip_per_session_mean} B`);
+  assert.ok(first.gzip_per_session_mean<=again.gzip_per_session_mean*1.1,
+   `${size}: the first margin event ${first.gzip_per_session_mean} B gzip a session against ${again.gzip_per_session_mean} B for the repeat`);
+  assert.ok(first.bytes_per_session.mean<=again.bytes_per_session.mean*1.25,
+   `${size}: the first margin event ${first.bytes_per_session.mean} B a session against ${again.bytes_per_session.mean} B for the repeat`);
+  assert.ok(again.gzip_per_session_mean<=first.gzip_per_session_mean*1.1,
+   `${size}: the repeat ${again.gzip_per_session_mean} B gzip a session against ${first.gzip_per_session_mean} B for the first`);
  }
 });
 
@@ -323,6 +326,20 @@ test('catalogue load model | the night jobs within their budgets at 5,200 SKUs',
  assert.equal(n.reconcile_sharded?.shards,2,'the night in two sessions was measured');
  assert.ok(n.reconcile_sharded.total_min<=25,`two sessions: ${n.reconcile_sharded.total_min.toFixed(1)} min`);
  assert.deepEqual(n.reconcile_sharded.drift,{},'two sessions: no drift');
+});
+
+// Round 3 (22.1): the night as catalogue_jobs_schedule(2) starts it, not as the harness used to (the other shard first,
+// shard 0 half a second later): catalogue_nightly(2) at 00:30 (the ranks, then shard 0, which waits for the shards not
+// started yet), and shard 1 at 00:31 (scripts/perf/catalogue-delta-night.cjs --schedule). The whole night from 00:30,
+// ranks and the minute's stagger included, within 25 min, every audience reconciled, no drift and no missing shard.
+test('catalogue load model | the night as the default schedule starts it, within 25 min at 5,200 SKUs',()=>{
+ const r=measure.runs['5200'].night?.reconcile_sharded;
+ assert.equal(r?.scheduled,true,'the night was started as catalogue_jobs_schedule() starts it');
+ assert.equal(r.shards,2,'the default schedule: two sessions');
+ assert.ok(r.stagger_s>=60,`shard 1 started ${r.stagger_s} s after shard 0, as its job does`);
+ assert.equal(r.reconciled,400,`${r.reconciled} of 400 audiences reconciled`);
+ assert.ok(r.total_min<=25,`the whole night: ${r.total_min.toFixed(1)} min`);
+ assert.deepEqual(r.drift,{},'no drift, error or missing shard');
 });
 
 test('catalogue load model | the night reconcile in one session stays within 25 min',{todo:TODO.night},()=>{

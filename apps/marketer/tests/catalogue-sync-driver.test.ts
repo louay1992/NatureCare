@@ -283,6 +283,18 @@ test("a wait on a later page applies the pages before it as narrow parts too, an
   assert.deepEqual(r.state.catalog.products.map((p) => [p.id, p.price]), [["a", 4]]);
 });
 
+test("a wait retry is exactly one RPC, the storefront's sync: no order, no cards, no old full read", async () => {
+  const held = await heldWithLabels();
+  for (const supervisorSale of [false, true]) {
+    const s = server(() => ({ schema: 2, mode: "wait", retry_ms: 2_000, cards: [card("b", { price: 3 }), card("n")], removed: ["s:zz"] }));
+    // As App's wait retry runs it (syncCatalog(true, …, true)): light, from the state held for her.
+    const r = await createCatalogueSync(s.io).run(held, { supervisorSale, light: true });
+    assert.deepEqual(s.calls.map((c) => [c.rpc, c.cursor, c.page]), [[supervisorSale ? "supervisor_catalogue_sync" : "catalogue_sync", "c1.a", null]]);
+    assert.equal(s.fallbacks(), 0);
+    assert.equal(r.mode, "wait");
+  }
+});
+
 test("the next try after a wait: the server's hint with a spread, clamped, bounded by WAIT.budget", () => {
   assert.deepEqual(waitRetry(0, 2_000, () => 0.5), { delay: 2_000, tries: 1, waited: 2_000 });
   const low = waitRetry(3, 2_000, () => 0)!, high = waitRetry(3, 2_000, () => 0.99999)!;

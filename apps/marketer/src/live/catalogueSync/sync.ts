@@ -43,6 +43,15 @@ export function waitRetry(tries: number, retryMs: unknown, random: () => number,
   const delay = Math.min(WAIT.max, Math.max(WAIT.min, spread));
   return { delay, tries: tries + 1, waited: waited + delay };
 }
+export type WaitPlan = { delay: number; tries: number; waited: number };
+/** The wait plan after a catalogue sync's outcome (App). Any answer but a wait ends it. A wait continues the budget
+ *  running; once it is spent (or none runs), only an event (opening the app, a return, the connection back, pull to
+ *  refresh, a notification, an offer boundary's one fire, the 15-minute safety check) starts another, never a retry
+ *  (`retry`: the outcome of a wait retry itself), so the waits never restart on their own. */
+export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mode"]; retryMs?: number }, retry: boolean, random: () => number): WaitPlan | null {
+  if (out.mode !== "wait" || (retry && !prev)) return null;
+  return waitRetry(prev?.tries ?? 0, out.retryMs, random, prev?.waited ?? 0);
+}
 export type SyncIo = {
   call(rpc: string, args: { p_cursor: string | null; p_page: string | null }, signal?: AbortSignal): Promise<SyncAnswer>;
   /** The old full read (service.catalog), for a server without the sync. */

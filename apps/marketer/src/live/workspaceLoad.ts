@@ -14,7 +14,9 @@ export const idleParts: WorkspaceParts = { catalog: { loading: false }, orders: 
 /** `light`: a background sync of a workspace already on screen (workspaceSync.ts planWorkspaceRead): the catalogue only
  *  when due, the first page of orders merged by id. `catalogue`: read the catalogue in that sync (an offer boundary).
  *  `order`: an order notification's order, read in full history when the first page does not hold it (readWorkspace). */
-export type WorkspaceReloadOptions = { keepSnapshot?: boolean; background?: boolean; light?: boolean; catalogue?: boolean; order?: string };
+/** `waitRetry`: a wide event's wait retry (App's wait timer, catalogueSync/sync.ts `wait`): the catalogue sync alone, from
+ *  the state held for her, run beside the loads (createWorkspaceRequests `side`); no session check, profile or orders. */
+export type WorkspaceReloadOptions = { keepSnapshot?: boolean; background?: boolean; light?: boolean; catalogue?: boolean; order?: string; waitRetry?: boolean };
 
 function cancelledLoad() {
   const error = Error("Workspace load cancelled");
@@ -26,9 +28,13 @@ function cancelledLoad() {
 export function createWorkspaceRequests() {
   type Request = { controller: AbortController; promise: Promise<void>; replacement?: Promise<void> };
   let active: Request | undefined;
+  let beside: AbortController | undefined;
   return {
     run(load: (signal: AbortSignal) => Promise<void>, background = false): Promise<void> {
       if (background && active) return active.promise;
+      // A load reads the catalogue too: a wait retry running beside it is no longer needed.
+      beside?.abort();
+      beside = undefined;
       const previous = active;
       const controller = new AbortController();
       const { signal } = controller;
@@ -53,9 +59,27 @@ export function createWorkspaceRequests() {
       }
       return promise;
     },
+    /** Whether a load is in flight (a background reload now would join it). */
+    busy: () => !!active,
+    /** A wait retry (App): it joins a load in flight, which reads the catalogue too; alone it runs on its own signal and
+     *  never becomes the active load, so an automatic reload meanwhile is not joined to it (it would lose its session,
+     *  profile and orders reads) but starts in full and cancels it. A sign-out (cancel) stops it too. */
+    side(load: (signal: AbortSignal) => Promise<void>): Promise<void> {
+      if (active) return active.promise;
+      beside?.abort();
+      const controller = new AbortController();
+      beside = controller;
+      return Promise.resolve().then(async () => {
+        if (controller.signal.aborted) throw cancelledLoad();
+        await load(controller.signal);
+        if (controller.signal.aborted) throw cancelledLoad();
+      }).finally(() => { if (beside === controller) beside = undefined; });
+    },
     cancel() {
       active?.controller.abort();
       active = undefined;
+      beside?.abort();
+      beside = undefined;
     },
   };
 }

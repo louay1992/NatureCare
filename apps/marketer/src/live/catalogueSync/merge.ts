@@ -324,10 +324,26 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
  *  patches that fit, `removed`, the top-level keys, the lanes and the labels. A card she lacks waits for the answer that
  *  ends the wait (it comes again with its place), and so does a patch that does not fit: nothing here asks the server
  *  (no `cards:`, never the order, which the wide event's slots throttle). The same call is asked again later, from the
- *  same cursor, and its answer sends all of it again. */
+ *  same cursor, and its answer sends all of it again.
+ *  A product that changed key in these answers (it joined or left a family: a card she lacks holds it, and its old key
+ *  is removed or its old family card comes back without it) keeps its old card as it was until the answer that ends the
+ *  wait, so no product the server still offers disappears meanwhile (nor for good when the waits end); a product hidden
+ *  (removed with no card anywhere) goes at once. */
 export function applyNarrow(state: CatalogueState, answers: SyncAnswer[]): MergeResult {
+  const idsOf = (card: Product) => [card.id, ...(card.options ?? []).map((o) => o.id)];
+  // The products of the cards she lacks, which wait for their place.
+  const waiting = new Set<string>();
+  for (const a of answers) for (const card of a.cards ?? []) if (!state.byKey.has(gkey(card))) for (const id of idsOf(card)) waiting.add(id);
+  // Whether replacing (by `next`) or removing the card held under `key` would drop one of those products.
+  const strands = (key: string, next?: Product) => {
+    const held = state.byKey.get(key);
+    if (!held || !waiting.size) return false;
+    const kept = next ? new Set(idsOf(next)) : null;
+    return idsOf(held).some((id) => waiting.has(id) && !kept?.has(id));
+  };
   const narrow = answers.map(({ cards, patches, dict, removed, top, top_patch, remaining, stock, labels }): SyncAnswer => ({
-    cards: (cards ?? []).filter((card) => state.byKey.has(gkey(card))), patches, dict, removed, top, top_patch, remaining, stock, labels,
+    cards: (cards ?? []).filter((card) => state.byKey.has(gkey(card)) && !strands(gkey(card), card)),
+    patches, dict, removed: (removed ?? []).filter((key) => !strands(key)), top, top_patch, remaining, stock, labels,
   }));
   const r = applyAnswers(state, narrow, { checkHash: false });
   return {
