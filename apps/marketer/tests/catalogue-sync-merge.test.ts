@@ -34,6 +34,12 @@ test("the order hash is the server's: the first 16 hex of sha256 over the joined
   assert.equal(sha256Hex("x".repeat(1000)), createHash("sha256").update("x".repeat(1000)).digest("hex"));
 });
 
+test("sha256Hex encodes UTF-8 straight into its buffer: astral, Arabic and lone surrogates (U+FFFD) match node", () => {
+  for (const text of ["s:😀,f:عربي", "\ud800", "a\udc00b", "x\ud83d", "ص".repeat(40) + "😀".repeat(17)]) {
+    assert.equal(sha256Hex(text), createHash("sha256").update(text, "utf8").digest("hex"), JSON.stringify(text));
+  }
+});
+
 test("a complete set builds the catalogue; an answer that changes nothing keeps the very same objects", () => {
   const first = applyAnswers(emptyState(), [full([card("a"), family("F", ["b", "c"]), card("d")])]);
   assert.equal(first.needsOrder, false);
@@ -74,6 +80,17 @@ test("a card with no place, or an order hash that differs, asks for the order; t
   assert.equal(wrong.needsOrder, true);
   const lost = applyOrder(s0, { order: ["s:a", "s:q", "s:b"] });
   assert.deepEqual(lost.missing, ["q"], "a key the order lists but the phone lacks is fetched as a card");
+});
+
+test("an order already checked against the same hash is not hashed again; a moved card is (checkHash: false defers it)", () => {
+  const cards = [card("a"), card("b"), card("c")];
+  const s0 = applyAnswers(emptyState(), [full(cards, { order_hash: orderHash(cards.map(gkey)) })]).state;
+  const idle = applyAnswers(s0, [{ schema: 2, mode: "delta", cards: [card("a", { price: 7 })], order_hash: orderHash(s0.order), cursor: "c1.b" }], { checkHash: false });
+  assert.equal(idle.orderCheck, null, "nothing moved: no hash to compute");
+  assert.equal(idle.needsOrder, false);
+  const order = ["s:a", "s:n", "s:b", "s:c"];
+  const moved = applyAnswers(s0, [{ schema: 2, mode: "delta", cards: [card("n")], after: { "s:n": "s:a" }, order_hash: orderHash(order), cursor: "c1.b" }], { checkHash: false });
+  assert.equal(moved.orderCheck, orderHash(order), "a moved card: the caller checks the new order");
 });
 
 test("field patches set, delete and resolve interned values on the card and its options; a misfit asks for the card", () => {

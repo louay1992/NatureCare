@@ -10,6 +10,7 @@ import { Platform } from "react-native";
 import { authStorage } from "./authProtection";
 import { resolveServer } from "./config";
 import type { Catalog, Customer, Item, Order, OrderEvent, Profile, Quote, Submission } from "./model";
+import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { createCatalogueSync } from "./catalogueSync/sync";
 import type { CatalogueState, SyncAnswer } from "./catalogueSync/merge";
 import { optionalOrderResult, readOrderFollowup, readOrderRevisions } from "./storefront/orderReview";
@@ -296,4 +297,6 @@ const catalogueSync = createCatalogueSync({
     signal?.addEventListener("abort", stop, { once: true });
   }),
   random: Math.random,
+  // The order hash natively (Android, iOS) or with WebCrypto (web), off the JS thread that answers her touches.
+  digest: (text) => digestStringAsync(CryptoDigestAlgorithm.SHA256, text),
 });

@@ -7,6 +7,7 @@ import test from "node:test";
 import { createCatalogueSync, RETRY } from "../src/live/catalogueSync/sync.ts";
 import { emptyState, gkey, orderHash, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
 import type { Product } from "../src/live/model.ts";
+import { createHash } from "node:crypto";
 
 type Call = { rpc: string; cursor: string | null; page: string | null };
 const card = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, category_id: "c", description: "", price: 1, max_profit: 1, max_order_qty: null, media: [], ...extra }) as Product;
@@ -141,4 +142,24 @@ test("a 404 without a code, or an answer that is not a sync answer (schema 2), i
   assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["old"]);
   const denied = server(() => Object.assign(Error("refused"), { status: 403, code: "42501" }));
   await assert.rejects(createCatalogueSync(denied.io).run(emptyState(), { supervisorSale: false }), /refused/);
+});
+
+test("the order hash is computed by io.digest (native, off the JS thread), and not again when nothing moved", async () => {
+  const keys = ["s:a", "s:b"];
+  let answer: SyncAnswer = { schema: 2, mode: "full", complete: true, cards: [card("a"), card("b")], top, order: keys, order_hash: orderHash(keys), cursor: "c1.a" };
+  const s = server(() => answer);
+  const digested: string[] = [];
+  const io = { ...s.io, digest: async (text: string) => { digested.push(text); return createHash("sha256").update(text).digest("hex"); } };
+  const sync = createCatalogueSync(io);
+  const first = await sync.run(emptyState(), { supervisorSale: false });
+  assert.deepEqual(digested, ["s:a,s:b"]);
+  answer = { schema: 2, mode: "delta", patches: [{ f: ["price"], r: [["s:a", "a", 5]] }], order_hash: orderHash(keys), cursor: "c1.b" };
+  const idle = await sync.run(first.state, { supervisorSale: false });
+  assert.equal(idle.state.catalog.products[0].price, 5);
+  assert.equal(digested.length, 1, "the same order and the same hash: not hashed again");
+  answer = { schema: 2, mode: "delta", order_hash: "0123456789abcdef", cursor: "c1.c" };
+  s.calls.length = 0;
+  await sync.run(idle.state, { supervisorSale: false }).catch(() => {});
+  assert.equal(digested.length, 2);
+  assert.equal(s.calls[1]?.page, "order", "a different hash asks for the order");
 });

@@ -49,8 +49,17 @@ export type CatalogueState = {
   labels: LabelState | null;
   /** The earliest future offer, campaign or collection boundary she sees (a foreground timer syncs then). */
   nextChangeAt: string | null;
+  /** The server's order hash this very `order` was last found equal to (absent: never checked). An answer that moves
+   *  nothing and names the same hash is not hashed again (sha256 of ~190 KB in JS stalls Hermes, which has no JIT). */
+  orderHash?: string | null;
 };
-export type MergeResult = { state: CatalogueState; needCards: string[]; needsOrder: boolean; changed: boolean };
+export type MergeResult = {
+  state: CatalogueState; needCards: string[]; needsOrder: boolean; changed: boolean;
+  /** With `checkHash: false`: the server's order hash the new order must still be checked against (sync.ts does it off
+   *  the JS thread, then calls checkedOrder); null when there is none or this very order was already found equal to it. */
+  orderCheck: string | null;
+};
+export type ApplyOptions = { checkHash?: boolean };
 
 export const gkey = (card: Pick<Product, "id" | "family">) => (card.family ? "f:" + card.family.id : "s:" + card.id);
 export const orderHash = (order: readonly string[]) => sha256Hex(order.join(",")).slice(0, 16);
@@ -181,7 +190,7 @@ const sameList = (a: readonly unknown[] | undefined, b: readonly unknown[] | und
   a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
 
 /** The pages of one sync (or one repair page), applied together once the last page arrived. */
-export function applyAnswers(state: CatalogueState, answers: SyncAnswer[]): MergeResult {
+export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], options: ApplyOptions = {}): MergeResult {
   const first = answers[0], last = answers[answers.length - 1];
   const complete = !!first?.complete;
   let byKey = state.byKey;
@@ -278,7 +287,14 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[]): Merg
     for (const k of returned) if (!placed.has(k)) needsOrder = true;
   }
   if (nextOrder.length !== byKey.size || nextOrder.some((k) => !byKey.has(k))) needsOrder = true;
-  if (hash && orderHash(nextOrder) !== hash) needsOrder = true;
+  const known = nextOrder === state.order ? state.orderHash ?? null : null;
+  let orderCheck = hash && hash !== known ? hash : null;
+  let verified = known;
+  if (orderCheck && options.checkHash !== false) {
+    if (orderHash(nextOrder) === orderCheck) verified = orderCheck;
+    else needsOrder = true;
+    orderCheck = null;
+  }
   const orderChanged = !sameList(nextOrder, state.order);
   const catalogChanged = owned || orderChanged || topChanged;
   const catalog = catalogChanged
@@ -287,10 +303,11 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[]): Merg
   const cursor = last && last.cursor !== undefined ? last.cursor : state.cursor;
   const nextChangeAt = first && "next_change_at" in first ? first.next_change_at ?? null : state.nextChangeAt;
   return {
-    state: { catalog, byKey, order: nextOrder, top, cursor, labels, nextChangeAt },
+    state: { catalog, byKey, order: nextOrder, top, cursor, labels, nextChangeAt, orderHash: verified },
     needCards: [...needCards],
     needsOrder,
     changed: catalogChanged || labels !== state.labels,
+    orderCheck,
   };
 }
 
@@ -302,5 +319,13 @@ export function applyOrder(state: CatalogueState, answer: { order: string[] }): 
   const missing = answer.order.filter((k) => !byKey.has(k)).map((k) => k.slice(2));
   const products = answer.order.map((k) => byKey.get(k)).filter((p): p is Product => !!p);
   const catalog = { ...state.top, products } as unknown as Catalog;
-  return { state: { ...state, byKey, order: answer.order, catalog }, missing };
+  return { state: { ...state, byKey, order: answer.order, catalog, orderHash: null }, missing };
+}
+
+/** The result of an order hash checked by the caller (`checkHash: false`): equal, the state remembers it; else the order
+ *  is asked for. */
+export function checkedOrder(result: MergeResult, actual: string): MergeResult {
+  if (!result.orderCheck) return result;
+  if (actual.slice(0, 16) !== result.orderCheck) return { ...result, needsOrder: true, orderCheck: null };
+  return { ...result, state: { ...result.state, orderHash: result.orderCheck }, orderCheck: null };
 }

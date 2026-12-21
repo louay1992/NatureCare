@@ -12,7 +12,7 @@
 //   rest of this launch, with no cursor. That read runs only on the same events as the sync, never on a timer.
 // Pure, erasable TypeScript: the server is passed in (`io`), so the tests drive it with a stub.
 import type { Catalog } from "../model.ts";
-import { applyAnswers, applyOrder, stateFromCatalog, type CatalogueState, type MergeResult, type SyncAnswer } from "./merge.ts";
+import { applyAnswers, applyOrder, checkedOrder, orderHash, stateFromCatalog, type CatalogueState, type MergeResult, type SyncAnswer } from "./merge.ts";
 
 /** A busy server is asked again after base·2^n ms, times a random 0.5–1.5, never above max; at most `tries` times. */
 export const RETRY = { base: 1_000, max: 8_000, tries: 3 };
@@ -26,6 +26,9 @@ export type SyncIo = {
   fallback(signal: AbortSignal | undefined, supervisorSale: boolean): Promise<Catalog>;
   sleep(ms: number, signal?: AbortSignal): Promise<void>;
   random(): number;
+  /** The hex SHA-256 of a text, off the JS thread (expo-crypto: native on Android, WebCrypto on the web). Absent: the
+   *  JS hash of merge.ts (tests). The order hash is checked only when the order could have moved (merge.ts orderCheck). */
+  digest?(text: string): Promise<string>;
 };
 export type SyncStats = { calls: number; pages: number; cards: number; patches: number; repairs: number; retries: number };
 export type SyncOutcome = {
@@ -99,7 +102,15 @@ export function createCatalogueSync(io: SyncIo) {
         }
         throw problem;
       }
-      let result: MergeResult = applyAnswers(state, answers);
+      // The order hash (§6.7) is checked here, not inside the merge: 4,800 keys are ~190 KB to hash, 50–130 ms in JS
+      // with a JIT and several times that on Hermes, which has none; io.digest runs it natively.
+      const verify = async (merged: MergeResult) => {
+        if (!merged.orderCheck) return merged;
+        const actual = io.digest ? await io.digest(merged.state.order.join(",")) : orderHash(merged.state.order);
+        aborted(signal);
+        return checkedOrder(merged, actual);
+      };
+      let result: MergeResult = await verify(applyAnswers(state, answers, { checkHash: false }));
       let changed = result.changed;
       for (let round = 0; round < 4 && (result.needCards.length || result.needsOrder); round++) {
         stats.repairs++;
@@ -108,7 +119,7 @@ export function createCatalogueSync(io: SyncIo) {
           for (let i = 0; i < result.needCards.length; i += CARDS_PER_CALL) {
             const answer = await ask(next.state.cursor, "cards:" + result.needCards.slice(i, i + CARDS_PER_CALL).join(","));
             // A repair page never moves the cursor.
-            const merged = applyAnswers(next.state, [{ ...answer, cursor: next.state.cursor }]);
+            const merged = await verify(applyAnswers(next.state, [{ ...answer, cursor: next.state.cursor }], { checkHash: false }));
             next = { ...merged, needCards: [...next.needCards, ...merged.needCards], needsOrder: next.needsOrder || merged.needsOrder,
               changed: next.changed || merged.changed };
           }
@@ -120,7 +131,7 @@ export function createCatalogueSync(io: SyncIo) {
         if (!Array.isArray(answer.order)) throw Error("catalogue_sync_order");
         const repaired = applyOrder(result.state, { order: answer.order });
         changed = true;
-        result = { state: repaired.state, needCards: repaired.missing, needsOrder: false, changed: true };
+        result = { state: repaired.state, needCards: repaired.missing, needsOrder: false, changed: true, orderCheck: null };
         if (repaired.missing.length) {
           // The cards the order lists that she lacks: placed already, so only the cards are applied.
           let next = result.state;
@@ -128,7 +139,7 @@ export function createCatalogueSync(io: SyncIo) {
             const page = await ask(next.cursor, "cards:" + repaired.missing.slice(i, i + CARDS_PER_CALL).join(","));
             next = applyAnswers(next, [{ cards: page.cards ?? [], cursor: next.cursor }]).state;
           }
-          result = { state: next, needCards: [], needsOrder: next.order.some((k) => !next.byKey.has(k)), changed: true };
+          result = { state: next, needCards: [], needsOrder: next.order.some((k) => !next.byKey.has(k)), changed: true, orderCheck: null };
         }
       }
       if (result.needCards.length || result.needsOrder) throw Error("catalogue_sync_unrepaired");
