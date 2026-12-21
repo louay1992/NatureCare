@@ -7,8 +7,16 @@
    - scripts/realtime-production-apply.cjs generates one guarded script per migration, the path the preview used: they
      apply in order and leave a journal that the production checker accepts after every step;
    - the guards refuse, and leave everything as it was, out of order, an already recorded version, tampered text, an
-     unexpected latest version and a gap in the rollout; the check scripts run every guard and change nothing;
-   - the generator writes outside the repository only and has no option to skip a check. */
+     unexpected latest version and a gap in the rollout; a migration that fails part-way leaves nothing behind either;
+     the check scripts run every guard, change nothing and end with "check passed: V" as their last result;
+   - the preflight reads the production journal saved from list_migrations and runs the production checker on it before
+     anything is sent;
+   - the guarded rollback scripts (the three files of docs/verification with the same locks, the reviewed md5 and the
+     journal state each part expects) refuse out of order, tampered, during maintenance or after a later migration, and
+     run in reverse order back to production's schema of today;
+   - the generator writes outside the repository only and has no option to skip a check.
+   The snapshot also covers constraints, views, enum types and the rows of every table either set writes, so a change in
+   data or a conditional constraint that depends on the order shows. */
 const {test,before}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -19,7 +27,7 @@ const {bootstrapRealtime}=require('./realtime-stub.cjs');
 const {installPeerStorageFixture}=require('./captain-peer-storage-fixture.cjs');
 const {sourceMigrationFiles,migrationDirectory,productionMigrationPlan,journalEntry}=require('../scripts/production-ads-plan.cjs');
 const {productionReleaseState}=require('../scripts/production-owner-access-plan.cjs');
-const {realtimeRollout,applyScripts,checkScripts,writeRolloutScripts}=require('../scripts/realtime-production-apply.cjs');
+const {realtimeRollout,applyScripts,checkScripts,rollbackScripts,killSwitchScripts,preflight,writeRolloutScripts}=require('../scripts/realtime-production-apply.cjs');
 
 const root=path.join(__dirname,'..');
 const script=path.join(root,'scripts/realtime-production-apply.cjs');
@@ -31,7 +39,7 @@ const plan=productionMigrationPlan(files);
 const source=f=>fs.readFileSync(path.join(migrationDirectory,f),'utf8');
 const policies=['captain_live_receive','live_no_client_broadcast','live_receive_only_allowed','nc_live_presence','nc_live_receive'];
 
-let PGlite,baseImage,fileOrder;
+let PGlite,baseImage,fileOrder,baseSnapshot;
 const open=async image=>{const db=new PGlite(image?{loadDataDir:image}:undefined);await db.waitReady;return db;};
 async function build(order){
  const db=await open();
@@ -62,8 +70,28 @@ async function snapshot(db){
   tables:await q(`select n.nspname,c.relname,c.relkind,c.relrowsecurity,c.relforcerowsecurity,c.relpersistence,c.relacl::text
    from pg_class c join pg_namespace n on n.oid=c.relnamespace where ${own} and c.relkind in ('r','p','v','m','S') order by 1,2`),
   publication:await q('select * from pg_publication_tables order by 1,2,3'),
+  constraints:await q(`select c.conrelid::regclass::text t,c.conname n,c.contype k,pg_get_constraintdef(c.oid) d from pg_constraint c
+   join pg_namespace n on n.oid=c.connamespace where ${own} order by 1,2,4`),
+  views:await q(`select schemaname,viewname,definition from pg_views where schemaname not in ('pg_catalog','information_schema') order by 1,2`),
+  enums:await q(`select n.nspname,t.typname,array_agg(e.enumlabel order by e.enumsortorder)::text labels from pg_type t
+   join pg_enum e on e.enumtypid=t.oid join pg_namespace n on n.oid=t.typnamespace group by 1,2 order by 1,2`),
+  rows:await rows(db),
   journal:await journal(db),
  };
+}
+// The rows of every table either set inserts into or updates, without the columns that hold the time of the build.
+const written=['live_switches','team_room_seq','team_messages','nature_ai_routes','nature_ai_topics','nature_ai_lab'].map(t=>'naturecare_private.'+t);
+async function rows(db){
+ const out={};
+ for(const table of written){
+  if(!(await db.query('select to_regclass($1) r',[table])).rows[0].r)continue;
+  const [schema,name]=table.split('.');
+  const times=(await db.query(`select coalesce(array_agg(column_name::text),'{}') c from information_schema.columns
+   where table_schema=$1 and table_name=$2 and data_type like 'timestamp%'`,[schema,name])).rows[0].c;
+  out[table]=(await db.query(`select count(*)::int n,md5(coalesce(string_agg((to_jsonb(x)-$1::text[])::text,E'\n'
+   order by (to_jsonb(x)-$1::text[])::text),'')) md5 from ${table} x`,[times])).rows[0];
+ }
+ return out;
 }
 const objects=async db=>(await db.query(`select (select count(*) from pg_proc)::int functions,(select count(*) from pg_trigger)::int triggers,
  (select count(*) from pg_policies)::int policies,(select count(*) from pg_class)::int relations`)).rows[0];
@@ -71,6 +99,7 @@ const objects=async db=>(await db.query(`select (select count(*) from pg_proc)::
 before(async()=>{
  ({PGlite}=await import('@electric-sql/pglite'));
  const base=await build(productionBase);
+ baseSnapshot=await snapshot(base);
  baseImage=await base.dumpDataDir('none');
  await base.close();
  const full=await build(files);
@@ -155,12 +184,14 @@ test('the check scripts run every guard and change nothing',async()=>{
   const checks=checkScripts();
   assert.deepEqual(checks.map(s=>s.version),migrations.map(m=>m.version));
   for(const s of checks){
-   assert.ok(!/insert into supabase_migrations/i.test(s.sql)&&/\nrollback;\s*$/.test(s.sql),s.name+': no record and a rollback');
+   // The rollback comes first and the message last, so a channel that shows only the last result shows the message, and
+   // a refused guard stops the script before it.
+   assert.ok(!/insert into supabase_migrations/i.test(s.sql),s.name+': no record');
+   assert.ok(s.sql.endsWith(`\nrollback;\nselect 'check passed: ${s.version}' as result;\n`),s.name+': rollback, then the message');
   }
   const before={journal:await journal(db),objects:await objects(db),snapshot:await snapshot(db)};
-  const passed=await db.query(checks[0].sql.replace(/^[\s\S]*\n(select [^\n]*);\nrollback;\s*$/,'$1'));
-  assert.deepEqual(passed.rows,[{result:'check passed: '+checks[0].version}],'a passing check says so, without the refusal prefix');
-  await run(db,checks[0].sql);
+  const results=await db.exec(checks[0].sql);
+  assert.deepEqual(results.at(-1).rows,[{result:'check passed: '+checks[0].version}],'the last result of a passing check says so');
   assert.deepEqual({journal:await journal(db),objects:await objects(db),snapshot:await snapshot(db)},before,'the first check changes nothing');
   await assert.rejects(run(db,checks[1].sql),/guard: .*rollout/);
   const marker='-- Captain private Realtime channels';
@@ -168,6 +199,121 @@ test('the check scripts run every guard and change nothing',async()=>{
   await run(db,applyScripts()[0].sql);
   await run(db,checks[1].sql);
   await assert.rejects(run(db,checks[0].sql),/guard: .*already recorded/);
+ }finally{await db.close();}
+});
+
+test('a migration that fails part-way leaves the journal and every object as they were',async()=>{
+ const db=await open(baseImage);
+ try{
+  // 20261220090000 creates its triggers first and captain_live_digest() later: a function of that name already there
+  // makes it fail after part of its body ran.
+  await db.exec('create function public.captain_live_digest() returns jsonb language sql as $$ select null::jsonb $$');
+  const before={journal:await journal(db),objects:await objects(db),snapshot:await snapshot(db)};
+  const [first]=applyScripts();
+  assert.ok(first.sql.indexOf('create trigger captain_rt_')<first.sql.indexOf('function public.captain_live_digest'),'the triggers come first');
+  await assert.rejects(run(db,first.sql),/already exists/);
+  assert.deepEqual({journal:await journal(db),objects:await objects(db),snapshot:await snapshot(db)},before,'nothing of the failed migration stays');
+ }finally{await db.close();}
+});
+
+test('the preflight runs the production checker on the journal list_migrations returned, before anything is sent',()=>{
+ const today=productionBase.map(f=>({version:f.slice(0,14),name:f.slice(15,-4)}));
+ assert.deepEqual(preflight(today),{latest,state:{adsState:'applied',ownerAccessState:'applied'},recorded:[],next:migrations[0].version});
+ const two=[...today,...migrations.slice(0,2).map(({version,name})=>({version,name}))];
+ assert.deepEqual(preflight(two).recorded,migrations.slice(0,2).map(m=>m.version));
+ assert.equal(preflight(two).next,migrations[2].version);
+ const all=[...today,...migrations.map(({version,name})=>({version,name}))];
+ assert.equal(preflight(all).next,null);
+ // The shape the main session saves: a list, or an object holding it.
+ assert.deepEqual(preflight({migrations:today}).next,migrations[0].version);
+ const without=v=>today.filter(r=>r.version!==v);
+ assert.throws(()=>preflight(without('20261221002000')),/differ/,'a NatureCare AI version missing from the middle');
+ assert.throws(()=>preflight(without(latest)),/latest|differ/,'NatureCare AI not recorded');
+ assert.throws(()=>preflight([...today,{version:'20261222000000',name:'later'}]),/latest|differ/,'a later version');
+ assert.throws(()=>preflight(without('20261220003000')),/Gap|differ/,'the last gallery file missing');
+ assert.throws(()=>preflight([...today,{version:migrations[1].version,name:migrations[1].name}]),/Gap/,'a Realtime file skipped');
+ assert.throws(()=>preflight([...today,{version:migrations[0].version,name:'renamed'}]),/differ|name/,'a renamed Realtime file');
+ assert.throws(()=>preflight([...today,today[3]]),/twice/,'a version listed twice');
+ assert.throws(()=>preflight([{version:'x'}]),/version, name/,'not a journal');
+ const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'realtime-preflight-'));
+ try{
+  const file=path.join(scratch,'journal.json');
+  fs.writeFileSync(file,JSON.stringify(today));
+  const ok=spawnSync(process.execPath,[script,'--journal',file],{encoding:'utf8'});
+  assert.equal(ok.status,0,ok.stderr);
+  assert.equal(JSON.parse(ok.stdout).next,migrations[0].version);
+  fs.writeFileSync(file,JSON.stringify(without('20261221002000')));
+  const refused=spawnSync(process.execPath,[script,'--journal',file],{encoding:'utf8'});
+  assert.notEqual(refused.status,0);
+  assert.match(refused.stderr,/preflight refused/);
+  const mixed=spawnSync(process.execPath,[script,'--journal',file,'--out',path.join(scratch,'x')],{encoding:'utf8'});
+  assert.notEqual(mixed.status,0,'the preflight writes nothing');
+  assert.ok(!fs.existsSync(path.join(scratch,'x')));
+ }finally{fs.rmSync(scratch,{recursive:true,force:true});}
+});
+
+test('the guarded rollback scripts refuse out of order, tampered, in maintenance or after a later version, then run back to today\'s schema',async()=>{
+ const db=await open(baseImage);
+ try{
+  for(const s of applyScripts())await run(db,s.sql);
+  const back=rollbackScripts();
+  assert.deepEqual(back.map(s=>s.file),['team-chat-realtime-rollback.sql','marketer-access-revoked-push-rollback.sql','captain-realtime-rollback.sql']);
+  for(const s of back){
+   const text=fs.readFileSync(path.join(root,'docs/verification',s.file),'utf8');
+   assert.equal(s.md5,require('node:crypto').createHash('md5').update(text).digest('hex'),s.file);
+   assert.ok(s.sql.includes(text),s.file+': the reviewed text verbatim');
+   assert.match(s.sql,/^begin;$/m);
+   assert.match(s.sql,/set local lock_timeout = '3s';/);
+   assert.match(s.sql,/set local statement_timeout = '\d+s';/);
+   assert.ok(s.sql.endsWith('commit;\n'),s.file);
+  }
+  const [team,access,captain]=back;
+  const refused=async(sql,pattern,label)=>{
+   const before={journal:await journal(db),objects:await objects(db)};
+   await assert.rejects(run(db,sql),pattern,label);
+   assert.deepEqual({journal:await journal(db),objects:await objects(db)},before,label+': nothing changed');
+  };
+  await refused(access.sql,/guard: .*rollout/,'access_revoked before team chat');
+  await refused(captain.sql,/guard: .*rollout/,'captain before team chat');
+  const marker='-- 20261220100300_express_areas_next_change.sql';
+  assert.equal(team.sql.split(marker).length,2);
+  await refused(team.sql.replace(marker,marker+'!'),/guard: md5/,'tampered rollback text');
+  await db.exec("insert into supabase_migrations.schema_migrations(version,name,statements) values('20261222000000','later',array['select 1'])");
+  await refused(team.sql,/guard: .*latest/,'a later version');
+  await db.exec("delete from supabase_migrations.schema_migrations where version='20261222000000'");
+  await db.exec('update owner_private.runtime_state set maintenance=true');
+  await refused(team.sql,/guard: .*maintenance/,'maintenance');
+  await db.exec('update owner_private.runtime_state set maintenance=false');
+
+  await run(db,team.sql);
+  const versions=async()=>(await journal(db)).map(r=>r.version).filter(v=>migrations.some(m=>m.version===v));
+  assert.deepEqual(await versions(),['20261220090000','20261220093000'],'the team chat part removes its four rows (owner decision)');
+  await refused(team.sql,/guard: .*rollout/,'team chat rolled back twice');
+  await refused(captain.sql,/guard: .*access_revoked/,'captain before access_revoked');
+  await run(db,access.sql);
+  await refused(access.sql,/guard: .*access_revoked/,'access_revoked rolled back twice');
+  await run(db,captain.sql);
+  await refused(captain.sql,/guard: .*captain/,'captain rolled back twice');
+
+  const rolled=await snapshot(db);
+  for(const part of Object.keys(baseSnapshot).filter(p=>p!=='journal'))assert.deepEqual(rolled[part],baseSnapshot[part],part);
+  assert.deepEqual(rolled.journal.filter(r=>!['20261220090000','20261220093000'].includes(r.version)),baseSnapshot.journal,'nothing else in the journal moved');
+  assert.deepEqual(await versions(),['20261220090000','20261220093000'],'the access_revoked and captain parts leave their rows');
+  assert.deepEqual(productionReleaseState(identity(await journal(db)),plan),{adsState:'applied',ownerAccessState:'applied'});
+ }finally{await db.close();}
+});
+
+test('a rollback after an apply that stopped part-way takes back only what was recorded',async()=>{
+ const db=await open(baseImage);
+ try{
+  const [first]=applyScripts();
+  const [team,access,captain]=rollbackScripts();
+  await run(db,first.sql);
+  await assert.rejects(run(db,team.sql),/guard: .*rollout/,'no team chat row to roll back');
+  await assert.rejects(run(db,access.sql),/guard: .*rollout/,'no access_revoked row to roll back');
+  await run(db,captain.sql);
+  const rolled=await snapshot(db);
+  for(const part of Object.keys(baseSnapshot).filter(p=>p!=='journal'))assert.deepEqual(rolled[part],baseSnapshot[part],part);
  }finally{await db.close();}
 });
 
@@ -181,6 +327,12 @@ test('the generator refuses a file that differs from the preview fingerprint and
   assert.throws(()=>realtimeRollout({directory:copy}),/preview fingerprint/);
   assert.throws(()=>writeRolloutScripts({out:path.join(root,'tmp-realtime')}),/outside the repository/);
   assert.ok(!fs.existsSync(path.join(root,'tmp-realtime')));
+  // A folder whose name only starts with two dots is still inside.
+  assert.throws(()=>writeRolloutScripts({out:path.join(root,'..realtime')}),/outside the repository/);
+  assert.ok(!fs.existsSync(path.join(root,'..realtime')));
+  assert.throws(()=>writeRolloutScripts({out:root}),/outside the repository/);
+  // Two guarded runs at once: the second is told what holds the lock.
+  for(const s of [...applyScripts(),...checkScripts(),...rollbackScripts()])assert.ok(s.sql.includes("'guard: a backup or another guarded run holds the lock'"),s.name);
   const out=path.join(scratch,'generated');
   const written=writeRolloutScripts({out});
   assert.deepEqual(written.files.map(f=>path.basename(f)),[...migrations.map((m,i)=>`${i+1}-${m.version}_${m.name}.apply.sql`),'manifest.json']);
@@ -196,6 +348,16 @@ test('the generator refuses a file that differs from the preview fingerprint and
   const r=spawnSync(process.execPath,[script,'--check','--out',path.join(scratch,'cli')],{encoding:'utf8'});
   assert.equal(r.status,0,r.stderr);
   assert.equal(fs.readdirSync(path.join(scratch,'cli')).filter(f=>f.endsWith('.check.sql')).length,6);
+  const back=writeRolloutScripts({out:path.join(scratch,'rollback'),rollback:true});
+  assert.deepEqual(back.files.map(f=>path.basename(f)),[...rollbackScripts().map(s=>s.script),...Object.keys(killSwitchScripts()).map(k=>k+'.sql'),'manifest.json']);
+  const rollbackManifest=JSON.parse(fs.readFileSync(path.join(scratch,'rollback','manifest.json'),'utf8'));
+  assert.equal(rollbackManifest.mode,'rollback');
+  for(const item of rollbackManifest.scripts){
+   assert.equal(item.scriptSha256,require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(scratch,'rollback',item.script))).digest('hex'),item.script);
+  }
+  const cliBack=spawnSync(process.execPath,[script,'--rollback','--out',path.join(scratch,'cli-rollback')],{encoding:'utf8'});
+  assert.equal(cliBack.status,0,cliBack.stderr);
+  assert.equal(fs.readdirSync(path.join(scratch,'cli-rollback')).filter(f=>f.endsWith('.rollback.sql')).length,3);
  }finally{fs.rmSync(scratch,{recursive:true,force:true});}
 });
 
