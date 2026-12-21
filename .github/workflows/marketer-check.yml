@@ -26,6 +26,7 @@ on:
       - 'scripts/shared-preview-config.cjs'
       - 'supabase/functions/_shared/diagnostics-core.js'
       - 'supabase/functions/_shared/syrian-mobile.ts'
+      - 'supabase/functions/nature-ai/dialogue.ts'
       - 'tests/database-fixture.cjs'
       - 'tests/goals-fixture.cjs'
       - 'supabase/migrations/20261203020000_club_tier_push.sql'
