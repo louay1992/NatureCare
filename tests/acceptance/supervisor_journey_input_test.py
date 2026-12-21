@@ -1702,6 +1702,92 @@ class ChooseInSheetTest(unittest.TestCase):
         self.assertEqual(len(state["taps"]), 2, "the field once, then «دمشق»")
 
 
+class SolvingCode:
+    """The OTP card on API 30 (run 50850431855, register): the code solves between two reads of the screen.
+
+    The field blurs as soon as the server accepts the code; the title «تم تأكيد رقمكِ» and the card's one action
+    «إنشاء الحساب» (otp-continue) come only after the flip, seconds later on a slow emulator. On API 30 the action
+    sits at [108,1447][972,1599], so a page swipe from y 1500 starts on it: a stalled injected swipe is a press, and
+    the app moves on to «طلبكِ عند الإدارة» before the title is ever read."""
+
+    BUTTON = (108, 1447, 972, 1599)
+
+    def __init__(self, solves=True):
+        self.state = "code"
+        self.solves = solves
+        self.taps, self.swipes = [], []
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        if self.state == "pending":
+            ET.SubElement(root, "node", {"text": "طلبكِ عند الإدارة", "bounds": "[60,300][1020,400]"})
+            return root
+        solved = self.state == "solved"
+        ET.SubElement(root, "node", {"text": "تم تأكيد رقمكِ" if solved else "تأكيد رقم موبايلكِ", "bounds": "[338,616][743,711]"})
+        ET.SubElement(root, "node", {"class": "android.widget.EditText", "resource-id": "net.naturecare.supervisor:id/otp-field-input",
+                                     "content-desc": "رمز التحقق المكوّن من 6 أرقام", "text": "", "bounds": "[243,919][837,1324]"})
+        if solved:
+            ET.SubElement(root, "node", {"resource-id": "net.naturecare.supervisor:id/otp-continue", "content-desc": "إنشاء الحساب",
+                                         "clickable": "true", "enabled": "true", "bounds": "[%d,%d][%d,%d]" % self.BUTTON})
+        else:
+            ET.SubElement(root, "node", {"resource-id": "net.naturecare.supervisor:id/otp-resend", "content-desc": "إعادة الإرسال",
+                                         "clickable": "true", "enabled": "false", "bounds": "[302,1447][778,1563]"})
+        if self.state == "typed" and self.solves:
+            self.state = "solved"  # this read still shows the code; the solve lands before the next input event
+        return root
+
+    def adb(self, *args, check=True):
+        command = args[-1]
+        if command == "input text 123456":
+            self.state = "typed"
+            return ""
+        words = command.split()
+        if command.startswith("input tap"):
+            x, y = int(words[2]), int(words[3])
+            self.taps.append((x, y))
+        elif command.startswith("input swipe"):
+            x, y = int(words[2]), int(words[3])
+            self.swipes.append((x, y))
+        else:
+            return ""
+        l, t, r, b = self.BUTTON
+        if self.state == "solved" and l <= x <= r and t <= y <= b:
+            self.state = "pending"
+        return ""
+
+
+class CodeStepTest(unittest.TestCase):
+    def harness(self, phone):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        wanted = {"confirm_code", "continue_after_otp", "find", "tap", "screen_ids", "bounds", "on_screen", "center"}
+        body = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in wanted]
+        clock = SimpleNamespace(now=0)
+
+        def sleep(seconds):
+            clock.now += seconds
+        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "re": re,
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+        load(path, body, namespace)
+        return namespace
+
+    def test_the_code_step_reads_the_confirmation_before_its_single_press(self):
+        phone = SolvingCode()
+        self.harness(phone)["confirm_code"]("تم تأكيد رقمكِ", "إنشاء الحساب")
+        l, t, r, b = SolvingCode.BUTTON
+        self.assertEqual([s for s in phone.swipes if l <= s[0] <= r and t <= s[1] <= b], [], "no swipe starts on the action")
+        on_action = [p for p in phone.taps if l <= p[0] <= r and t <= p[1] <= b]
+        self.assertEqual(on_action, [((l + r) // 2, (t + b) // 2)], "one tap, at the action's centre")
+        self.assertEqual(phone.state, "pending")
+
+    def test_a_code_that_never_confirms_fails_the_step_without_touching_the_action(self):
+        phone = SolvingCode(solves=False)
+        with self.assertRaises(RuntimeError):
+            self.harness(phone)["confirm_code"]("تم تأكيد رقمكِ", "إنشاء الحساب")
+        l, t, r, b = SolvingCode.BUTTON
+        self.assertEqual([p for p in phone.taps + phone.swipes if l <= p[0] <= r and t <= p[1] <= b], [])
+        self.assertEqual(phone.state, "typed")
+
+
 class PageSwipeTest(unittest.TestCase):
     """NC355-127: on Android 11 a swipe from (540, 1500) began on a quantity box and the page never moved."""
 

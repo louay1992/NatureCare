@@ -436,6 +436,21 @@ def screen_ids(root):
     return {n.get("resource-id").split(":id/")[-1]: n for n in root.iter("node") if n.get("resource-id") and on_screen(n)}
 
 
+def confirm_code(done, action):
+    """Types the one-time code, reads the confirmation `done`, then presses the code card's one action `action`."""
+    field = find("رمز التحقق المكوّن من 6 أرقام", timeout=40)
+    adb("shell", "input tap %d %d" % center(field))
+    adb("shell", "input text 123456")
+    find(done, timeout=30)
+    hide_keyboard()
+    if action == "متابعة إلى التطبيق":
+        # On API 31 the success card can still be moving after the IME is gone.
+        # Wait for the actual enabled button to settle before the single tap.
+        continue_after_otp()
+    else:
+        tap(action, exact=True, timeout=20)
+
+
 def continue_after_otp(timeout=25):
     previous = None
     end = time.time() + timeout
@@ -647,12 +662,7 @@ def _():
     hide_keyboard()
     shot("20-register-filled")
     tap("إنشاء الحساب", exact=True, timeout=20)
-    field = find("رمز التحقق المكوّن من 6 أرقام", timeout=40)
-    adb("shell", "input tap %d %d" % center(field))
-    adb("shell", "input text 123456")
-    find("تم تأكيد رقمكِ", timeout=30)
-    hide_keyboard()
-    tap("إنشاء الحساب", exact=True, timeout=20)
+    confirm_code("تم تأكيد رقمكِ", "إنشاء الحساب")
     find("طلبكِ عند الإدارة", timeout=60, scroll=False)
     time.sleep(1.5)
     shot("21-register-waiting")
@@ -690,14 +700,7 @@ def _():
     hide_keyboard()
     # The heading and the action share a title: tap the button itself.
     tap_clickable("تسجيل الدخول")
-    field = find("رمز التحقق المكوّن من 6 أرقام", timeout=40)
-    adb("shell", "input tap %d %d" % center(field))
-    adb("shell", "input text 123456")
-    find("تم التحقق", timeout=30)
-    hide_keyboard()
-    # On API 31 the success card can still be moving after the IME is gone.
-    # Wait for the actual enabled button to settle before the single tap.
-    continue_after_otp()
+    confirm_code("تم التحقق", "متابعة إلى التطبيق")
     wait_storefront(timeout=60)
     shot("02-home")
     if PART in ("team", "invitation"):
