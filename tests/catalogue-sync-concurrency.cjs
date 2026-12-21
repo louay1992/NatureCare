@@ -9,7 +9,7 @@ const assert=require('node:assert/strict');
 const {Client}=require('pg');
 const {bootstrap}=require('./database-fixture.cjs');
 const {deltaCatalogue,P,D,id}=require('./support/catalogue-delta-fixture.cjs');
-const {sync,assemble,empty,fullOf}=require('./support/catalogue-sync-client.cjs');
+const {sync,assemble,assembleLabels,empty,fullOf}=require('./support/catalogue-sync-client.cjs');
 
 const VIEWERS=['A1','B1','sup'];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -160,6 +160,43 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   assert.equal(found.length,base,`logged writes beside the reconciler are not drift: ${JSON.stringify(found)}`);
   await exact('after the reconciler beside writes');
   console.log('8. reconciler beside writes: no false drift');
+
+  const labelsExact=async label=>{
+   for(const v of VIEWERS){
+    const now=await c.call(v,'select marketer_availability_catalogue()');
+    assert.deepEqual(assembleLabels(states[v]),{products:now.products,multi_provinces:now.multi_provinces},`${label} · ${v}`);
+   }
+  };
+
+  // 9. A sync never waits on the label cache: 150 labels flipped by a burst of stock moves while another session holds
+  //    the cache's lock (as the night does) and a third holds half of their rows (as a sync computing them does). The
+  //    load model found 58 of 60 pool connections sleeping in that lock's poll after a burst of orders.
+  const burst=c.bulk.slice(40,190),Y=more[11];
+  await W.query('update stock set qty=0 where product_id=any($1::uuid[])',[burst]);
+  await X.query('begin');await X.query("select pg_advisory_xact_lock(hashtext('naturecare.catalogue_label_cache'))");
+  await Y.query('begin');
+  await Y.query('select 1 from naturecare_private.catalogue_label_cache where product_id=any($1::uuid[]) for update',[burst.slice(0,75)]);
+  const started=Date.now();
+  await syncOne('A1');
+  const waited=Date.now()-started;
+  await Y.query('commit');await X.query('commit');
+  assert.ok(waited<3000,`the sync answered in ${waited} ms beside the held cache lock and rows`);
+  await exact('after a burst beside the held cache lock');
+  await labelsExact('labels after a burst beside the held cache lock');
+  console.log(`9. a burst of 150 flips beside the held cache lock: the sync answered in ${waited} ms; every viewer exact`);
+
+  // 10. A label flipped while another session holds the label cache's lock (as the night does), then flipped back: the
+  //    viewer that was sent the flip is sent the way back (review finding exactness-labels-unkept-flip-back).
+  const flip=c.bulk[20];
+  await X.query('begin');await X.query("select pg_advisory_xact_lock(hashtext('naturecare.catalogue_label_cache'))");
+  await W.query('update stock set qty=0 where product_id=$1',[flip]);
+  await syncOne('A1');
+  await X.query('commit');
+  await W.query('update stock set qty=5 where product_id=$1',[flip]);
+  await syncOne('B1');
+  await exact('a label flipped under the cache lock, then back');
+  await labelsExact('labels after the flip and back');
+  console.log('10. a label flipped under the cache lock and back: every viewer exact');
   console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
  }finally{
   await Promise.allSettled(conns.map(x=>x.end()));
