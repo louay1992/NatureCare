@@ -43,9 +43,9 @@ do $$ declare v text; begin
 end $$;
 
 -- 3. The capture triggers.
-drop trigger if exists catalogue_cap_products_update on public.products;
 drop trigger if exists catalogue_cap_sales_teams_rank on public.sales_teams;
 drop trigger if exists catalogue_cap_products_insert on public.products;
+drop trigger if exists catalogue_cap_products_update on public.products;
 drop trigger if exists catalogue_cap_products_delete on public.products;
 drop trigger if exists catalogue_cap_products_truncate on public.products;
 drop trigger if exists catalogue_cap_product_media_insert on public.product_media;
@@ -81,7 +81,6 @@ drop trigger if exists catalogue_cap_product_offer_gifts_update on public.produc
 drop trigger if exists catalogue_cap_product_offer_gifts_delete on public.product_offer_gifts;
 drop trigger if exists catalogue_cap_product_offer_gifts_truncate on public.product_offer_gifts;
 drop trigger if exists catalogue_cap_marketer_point_campaigns_insert on public.marketer_point_campaigns;
-drop trigger if exists catalogue_cap_initial_catalogue_insert on naturecare_private.initial_catalogue;
 drop trigger if exists catalogue_cap_marketer_point_campaigns_update on public.marketer_point_campaigns;
 drop trigger if exists catalogue_cap_marketer_point_campaigns_delete on public.marketer_point_campaigns;
 drop trigger if exists catalogue_cap_marketer_point_campaigns_truncate on public.marketer_point_campaigns;
@@ -117,6 +116,7 @@ drop trigger if exists catalogue_cap_seller_guidance_insert on naturecare_privat
 drop trigger if exists catalogue_cap_seller_guidance_update on naturecare_private.seller_guidance;
 drop trigger if exists catalogue_cap_seller_guidance_delete on naturecare_private.seller_guidance;
 drop trigger if exists catalogue_cap_seller_guidance_truncate on naturecare_private.seller_guidance;
+drop trigger if exists catalogue_cap_initial_catalogue_insert on naturecare_private.initial_catalogue;
 drop trigger if exists catalogue_cap_initial_catalogue_update on naturecare_private.initial_catalogue;
 drop trigger if exists catalogue_cap_initial_catalogue_delete on naturecare_private.initial_catalogue;
 drop trigger if exists catalogue_cap_initial_catalogue_truncate on naturecare_private.initial_catalogue;
