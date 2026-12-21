@@ -24,6 +24,7 @@ import {
 } from "./laboratory.ts";
 import { type Metric, simulateCase } from "./evaluation.ts";
 import { fields, projectDesk, requestFor } from "./followup.ts";
+import { expansion } from "./expansion.ts";
 import { LAB_SNAPSHOT } from "./lab.ts";
 
 type Dependencies = {
@@ -38,6 +39,7 @@ type Dependencies = {
 };
 const input: Record<string, string[]> = {
   ...fields,
+  expand: ["tool", "params"],
   overview: [],
   configure: ["revision", "patch"],
   stop: ["revision"],
@@ -160,6 +162,31 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
       p_scope: scope,
       p_data: { ...data, revision: state.revision },
     }) as Data;
+  if (action === "expand") {
+    const permitted = (snap: Snapshot) => {
+      const policy = effective(snap);
+      return policy.enabled && !snap.paused.includes("lab.simulate") &&
+        (owner || (seat && hasConsent(snap.permissions, "assistant") &&
+          snap.permissions.assistant?.grantedAt === state.permissions.assistant?.grantedAt &&
+          authorizeTask(salesProbe, actor, policy).ok));
+    };
+    const input = expansion(body.tool, body.params, owner, seat?.plan, actor.role === "supervisor");
+    if (!input || !permitted(state) || !await stillMember()) return fail("forbidden");
+    const value = await deps.rpc("nature_ai_expand", {
+      p_action: body.tool,
+      p_scope: scope,
+      p_data: {
+        ...input,
+        revision: state.revision,
+        ...(owner ? {} : { plan: seat?.plan, granted: state.permissions.assistant.grantedAt }),
+      },
+    }) as Data;
+    const latest = await read();
+    if (!await stillMember() || state.revision !== latest.revision || !permitted(latest)) {
+      return fail("access_changed");
+    }
+    return value;
+  }
   if (Object.hasOwn(fields, action)) {
     const policy = effective(state);
     if (

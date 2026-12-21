@@ -76,7 +76,7 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
         await c.one("select set_config('request.jwt.claims',$1,false)",[claims(email,owner)]);
         return c.one('select nature_ai_identity($1,$2)',[owner,selector]);
       }
-      if(!['seller','admin'].includes(token))return null;
+      if(!['seller','admin','sup'].includes(token))return null;
       if(selector.role&&!selector.storeId&&selector.role===member.role){
         selector={...selector,storeId:member.store,teamId:selector.teamId||member.team};
       }
@@ -93,6 +93,11 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
         await c.db.exec('reset role;set role service_role');
         return c.one('select nature_ai_handoff($1,$2,$3,$4,$5,$6,$7,$8,$9)',
           [args.p_scope,args.p_revision,args.p_granted,args.p_operation,args.p_version,args.p_displayed,args.p_fresh,args.p_prepare,args.p_area]);
+      }
+      if(name==='nature_ai_expand'){
+        await c.db.exec('reset role;set role service_role');
+        try{return await c.one('select nature_ai_expand($1,$2,$3)',[args.p_action,args.p_scope,args.p_data])}
+        catch(error){errors.push(error.message);throw error}
       }
       if(name==='nature_ai_followup'){
         await c.db.exec('reset role;set role service_role');
@@ -137,7 +142,8 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     assert.equal((await change('compare',{fault:'amount'})).code,'checkpoint_required');
     await c.db.exec('reset role;set role authenticated');
     await assert.rejects(c.one("select nature_ai_control('read','{}')"), /permission denied/);
-    for(const table of ['nature_ai_lab','nature_ai_permissions','nature_ai_measures','nature_ai_changes']){
+    await assert.rejects(c.one("select nature_ai_expand('billing','{}','{}')"),/permission denied/);
+    for(const table of ['nature_ai_outputs','nature_ai_work','nature_ai_trial_receipts','nature_ai_trial_accounts','nature_ai_lab','nature_ai_permissions','nature_ai_measures','nature_ai_changes']){
       assert.equal(await c.one('select to_regclass($1)', ['public.'+table]), null);
       assert.equal(await c.one(`select c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace
         where n.nspname='naturecare_private' and c.relname=$1`,[table]),true);
@@ -378,6 +384,105 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     assert.equal(priorities(result,[],[task],{}).length,0);
   });
 
+  await t.test('expansion | exact role, draft conflicts, reversible trial and scoped reports',async()=>{
+    const tool=(tool,params={})=>seller({action:'expand',tool,params});
+    const plan={key:id(710),lines:[{id:id(1),qty:2}],area:c.area,province:c.province,version:0,step:1,reason:'stock'};
+    const savedPlan=member.plan;
+    member.plan='zahra';
+    assert.equal((await tool('sync',plan)).ok,false);
+    member.plan='warda';
+    const success=async (name,data)=>{
+      const r=await tool(name,data);
+      assert.equal(r.ok,true,JSON.stringify([name,r,errors.at(-1)]));return r;
+    };
+    assert.equal((await tool('team',{period:7})).ok,false);
+    assert.equal((await tool('sync',{...plan,phone:'private'})).ok,false);
+    assert.equal((await tool('sync',{...plan,lines:[{id:id(1),qty:3,price:1}]})).ok,false);
+    assert.equal((await success('sync',plan)).rows[0].version,1);
+    const conflict=await success('sync',{...plan,step:2});
+    assert.ok(conflict.conflict); assert.equal(conflict.remote.step,1);
+    assert.equal((await success('sync',{...plan,step:2,version:1})).rows[0].version,2);
+    assert.equal((await tool('drop',{key:plan.key,version:1})).ok,false);
+    const job={key:id(711),product:id(1),job:'campaign',style:1,notify:true};
+    await success('queue',job);
+    const done=await success('finish',{key:job.key});
+    assert.equal(done.rows[0].state,'done');
+    assert.deepEqual((await success('finish',{key:job.key})).rows,done.rows);
+    const preview=await success('previewMonth');
+    const ticket={key:preview.ticket,auto:false};
+    const active=await success('activate',ticket);
+    assert.equal(active.balance,preview.balance-preview.price);assert.equal(active.auto,false);
+    assert.deepEqual((await success('activate',ticket)).receipts,active.receipts);
+    assert.equal((await success('renewal',{receipt:active.latest,auto:true})).auto,true);
+    for(let i=0;i<2;i++){
+      const result=await success('refund',{receipt:active.latest});
+      assert.equal(result.balance,preview.balance);assert.equal(result.active,false);assert.equal(result.receipts.length,2);
+    }
+    // Stale quote, explicit auto opt-in, retry and insufficient balance all run in the sandbox ledger.
+    const changed=await success('previewMonth');
+    await c.raw('update naturecare_private.nature_ai_trial_accounts set quote=101 where actor=$1',[uid]);
+    assert.equal((await tool('activate',{key:changed.ticket,auto:false})).code,'quote_expired');
+    const again=await success('previewMonth');
+    await success('activate',{key:again.ticket,auto:true});
+    await c.raw("update naturecare_private.nature_ai_trial_accounts set until_at=now()-interval '1 hour' where actor=$1",[uid]);
+    const renewed=await success('billing');
+    assert.equal(renewed.balance,100);assert.equal(renewed.active,true);
+    assert.equal((await success('billing')).balance,100);
+    await c.raw("update naturecare_private.nature_ai_trial_accounts set until_at=now()-interval '1 hour',balance=2 where actor=$1",[uid]);
+    const expired=await success('billing');
+    assert.equal(expired.active,false);assert.equal(expired.auto,false);assert.equal(expired.balance,2);
+    const orders=await success('care');
+    const key=orders.rows[0].id;
+    assert.equal((await success('profit',{key})).detail.id,key);
+    assert.equal((await success('performance',{period:7})).rows.length,2);
+    const reportKey=id(744);
+    const tasks=await success('scheduleReport',{key:reportKey,period:7});
+    assert.equal(tasks.rows[0].state,'waiting');
+    assert.equal((await success('resumeReport',{key:reportKey})).rows[0].end,tasks.rows[0].end);
+    assert.equal((await success('reports')).rows[0].state,'done');
+    await success('scheduleReport',{key:id(745),period:30});
+    await success('cancelReport',{key:id(745)});
+    assert.equal((await tool('resumeReport',{key:id(745)})).ok,false);
+    await success('campaign');
+    await success('adReview',{area:c.area,product:id(1)});
+    await success('attribute',{key,arm:'manual',operation:null});
+    assert.equal((await tool('attribute',{key,arm:'assistant',operation:id(999)})).ok,false);
+    assert.equal((await tool('queue',{...job,style:0})).ok,false);
+    assert.equal((await tool('profit',{key:id(990)})).ok,false);
+    assert.ok((await success('complaint',{key})).rows[0].consent.complaint);
+    assert.equal((await tool('satisfied',{key})).ok,false);
+    assert.equal((await tool('remind',{key,day:'2026-12-21'})).ok,false);
+    for(const toolName of require('../supabase/functions/nature-ai/expansion.ts').reviews){
+      assert.equal((await tool(toolName)).ok,false);
+      const r=await send({action:'expand',tool:toolName,params:{}});
+      assert.ok(r.ok,JSON.stringify([toolName,r,errors.at(-1)]));
+      assert.doesNotMatch(JSON.stringify(r),/customer_phone|customer_name|auth_user|\btoken\b|address/);
+    }
+    member.plan='zahra';
+    assert.equal((await success('plans')).rows.length,1);
+    await seller({action:'revoke',purpose:'assistant'});
+    assert.equal((await tool('plans')).ok,false);
+    await seller({action:'consent',purpose:'assistant'});
+    assert.deepEqual((await success('plans')).rows,[]);
+    member.plan=savedPlan;
+  });
+  await t.test('supervisor | team threshold, aggregation and personal mode are independent',async()=>{
+    const opened=await c.call('sup','select showcase_open()');
+    await c.call('sup','select showcase_publish($1)',[opened.draft_revision]);
+    const other={...scope,role:'supervisor',storeId:opened.store.id};
+    seats.push({...member,plan:'warda',account:c.who('sup').uid,role:other.role,store:other.storeId});
+    assert.ok((await change('configure',{patch:{...patch,skills:member.skills}})).ok);
+    const supervisor=body=>send({...body,scope:other},'sup');
+    assert.ok((await supervisor({action:'consent',purpose:'assistant'})).ok);
+    const team=()=>supervisor({action:'expand',tool:'team',params:{period:7}});
+    assert.equal((await team()).suppressed,true);
+    for(let i=0;i<4;i++)await c.marketer('new'+i,id(801+i),id(811+i),'تجربة '+i,'090000079'+i,c.teams.A,'sup');
+    const r=await team();
+    assert.ok(r.summary.members>=5);assert.doesNotMatch(JSON.stringify(r),/phone|profit|customer|تجربة/);
+    assert.equal((await supervisor({action:'expand',tool:'plans',params:{}})).rows.length,0);
+    assert.equal((await send({action:'expand',scope:{...other,teamId:c.teams.B},tool:'team',params:{period:7}},'sup')).ok,false);
+    seats.pop();
+  });
   await t.test('provider check needs a verified market and server seat, never charges on retry',async()=>{
     const probe={operationId:crypto.randomUUID(),task:{skill:'provider.check',version:1,input:{}}};
     assert.ok((await change('configure',{patch:{...patch,provider:'openai',providerEnabled:true,model:'test-model'}})).ok);

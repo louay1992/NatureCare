@@ -22,7 +22,7 @@ export type Props = {
   canPersonal: boolean;
   canDesign: (product: string) => boolean;
   visit: (
-    to: "wallet" | "pickups" | "personal" | "plus" | "orders" | "watches" | "actions" | "contacts",
+    to: "wallet" | "pickups" | "personal" | "plus" | "orders" | "watches" | "actions" | "contacts" | "ads",
   ) => void;
   viewOrder: (id: string) => void;
   viewProduct: (id: string) => void;

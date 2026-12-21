@@ -52,6 +52,8 @@ export function settings(state: Snapshot): Config {
 // Compare real outputs of the local simulator with independent, fixed expectations.
 // A local pass qualifies a lab checkpoint only, never a model or a rollout.
 function compare(fault?: LabFault) {
+  // Both arms use identical isolated fixtures. Unknown cost is never represented as zero.
+  const baseline = performanceBySkill(LAB_CASE_IDS.map((id) => simulateCase(id).metric))[0];
   const rows = LAB_CASE_IDS.map((caseId) => ({
     caseId,
     ...simulateCase(caseId, caseId === 1 ? fault : undefined),
@@ -60,6 +62,7 @@ function compare(fault?: LabFault) {
   const critical = missed.some((r) => !!r.metric.critical);
   return {
     snapshot: LAB_SNAPSHOT,
+    baseline,
     passed: !missed.length && rows.length === 30,
     decision: critical ? "pause" : missed.length ? "improve" : "extend",
     reasons: [

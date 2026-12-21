@@ -32,7 +32,7 @@ export type Thread = {
   draft?: string;
   when: number;
 };
-export type Book = {
+export type Book = import("./expansion").WorkspaceBook & {
   threads: Thread[];
   tone?: Tone;
   memoryOf?: string;

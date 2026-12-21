@@ -34,6 +34,7 @@ import {
 } from "./followup";
 import { followupService as io, type Today } from "./followupService";
 import { type Tools, type Work } from "./FollowupKit";
+import { ExpansionDesk } from "./ExpansionDesk";
 import { OrderDesk } from "./OrderDesk";
 import { ProductDesk } from "./ProductDesk";
 import { PracticeDesk } from "./PracticeDesk";
@@ -229,7 +230,9 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
   const { lab, toTop, plan } = desk;
   const [board, update] = useState(initial.board);
   const [book, setBook] = useState(initial.book);
-  const [page, show] = useState<Group | "home" | "threads" | "memory">(initial.gift ? "sales" : "home");
+  const [page, show] = useState<Group | "home" | "threads" | "memory" | "expand">(
+    initial.gift ? "sales" : "home",
+  );
   const [temporary, temp] = useState(false);
   const [thread, bind] = useState<Thread>();
   const [today, setToday] = useState(initial.today);
@@ -352,7 +355,8 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
     product: thread?.product ?? desk.context.product,
     order: thread?.order ?? desk.context.order,
   };
-  const rule = page === "threads" || page === "memory" || page === "home" ? null : board.routes[page];
+  const rule =
+    page === "expand" || page === "threads" || page === "memory" || page === "home" ? null : board.routes[page];
   const quiet =
     reminder && !temporary && today
       ? priorities(today.rows, today.pricing, today.followups ?? [], book.muted).length
@@ -360,12 +364,14 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
   const tone = (warda && board.tone) || book.tone;
   return (
     <>
-      <Button
-        title={page === "home" ? "رجوع لتحضير طلب" : "رجوع للبيع والمتابعة"}
-        variant="ghost"
-        disabled={session.busy}
-        onPress={page === "home" ? back : home}
-      />
+      {page !== "expand" && (
+        <Button
+          title={page === "home" ? "رجوع لتحضير طلب" : "رجوع للبيع والمتابعة"}
+          variant="ghost"
+          disabled={session.busy}
+          onPress={page === "home" ? back : home}
+        />
+      )}
       {!!session.note && (
         <Txt tone="brand" accessibilityLiveRegion="polite">
           {session.note}
@@ -388,6 +394,23 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
               mood={session.busy ? "working" : "hello"}
             />
             <Txt kind="heading">البيع والمتابعة</Txt>
+            {!temporary && (
+              <Pick
+                title={warda ? "مساحة وَردة" : "التصميم وخطط Plus"}
+                icon={Flower2}
+                sub={
+                  warda
+                    ? desk.supervisor
+                      ? "مبيعاتي وفريقي · عروض وتصميم وأداء"
+                      : "عروضي المحفوظة · حملات وأداء ومتابعة"
+                    : "بطاقة منتج وتجربة الاشتراك المعزولة"
+                }
+                onPress={() => {
+                  show("expand");
+                  toTop();
+                }}
+              />
+            )}
             {!!quiet && <Txt accessibilityLiveRegion="polite">في خطوة بانتظارك ضمن طلباتك.</Txt>}
             <Pick
               icon={CalendarCheck}
@@ -445,6 +468,8 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
               }}
             />
           </>
+        ) : page === "expand" ? (
+          <ExpansionDesk t={t} back={home} />
         ) : page === "threads" ? (
           <Threads t={t} draft={draft} resume={(x) => open(x.group, x)} forget={forget} />
         ) : page === "memory" ? (
@@ -494,10 +519,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
                 onPress={() =>
                   void session.task(async () => {
                     if (board.synced) await sync(null);
-                    await save(
-                      { ...book, tone: undefined, memoryOf: undefined, auto: false },
-                      "نسيت الأسلوب.",
-                    );
+                    await save({ ...book, tone: undefined, memoryOf: undefined, auto: false }, "نسيت الأسلوب.");
                   })
                 }
               />

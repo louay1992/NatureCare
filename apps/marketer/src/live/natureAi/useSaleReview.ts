@@ -90,6 +90,15 @@ export function useSaleReview(props: Desk, index: Map<string, Product>) {
     }
     return a;
   }
+  const labProblems: Readonly<Record<string, string>> = {
+    capacity: "وصلتي لحدّ المسودات أو مهام اليوم. راجعي المحفوظ قبل المتابعة.",
+    stale_revision: "تغيّرت النسخة. استعِيدي آخر مزامنة وراجعي الفرق.",
+    already_tagged: "سبق وتحدّد مصدر هالطلب. ما غيّرنا الإسناد.",
+    not_eligible: "الموعد خارج فترة الموافقة أو المتابعة حالياً غير متاحة.",
+    quote_expired: "تغيّرت شروط العرض أو انتهت مهلته. راجعي الإيصالات واطلبي معاينة جديدة.",
+    missing_receipt: "ما في إيصال تحويل مطابق لهالطلب ضمن فترة القياس.",
+    manual_only: "هالمهمة متوقّفة مؤقتاً. فيكي تكمّلي من الشاشة الأصلية.",
+  };
   async function task(work: () => Promise<void>) {
     if (flight.current) return;
     flight.current = true;
@@ -103,9 +112,11 @@ export function useSaleReview(props: Desk, index: Map<string, Product>) {
         setNote(
           error instanceof ReviewProblem
             ? error.message
-            : (error as Error)?.message === "draft_changed"
-              ? "تعدّلت المسودة بمكان تاني. سكّري وافتحيها لتراجعي النسخة الأحدث."
-              : "ما قدرت أتأكّد من النتيجة. راجعي الاتصال والسجل قبل ما تعيدي المحاولة.",
+            : Object.prototype.hasOwnProperty.call(labProblems, (error as Error)?.message)
+              ? labProblems[(error as Error).message]
+              : (error as Error)?.message === "draft_changed"
+                ? "تعدّلت المسودة بمكان تاني. سكّري وافتحيها لتراجعي النسخة الأحدث."
+                : "ما قدرت أتأكّد من النتيجة. راجعي الاتصال والسجل قبل ما تعيدي المحاولة.",
         );
         toTop();
       }

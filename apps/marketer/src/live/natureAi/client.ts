@@ -39,6 +39,7 @@ type Access = { ok: true; eligible: boolean; consent: boolean; reminder?:boolean
 type Intake = {ok:true; accepting:boolean};
 type Handoff = {ok:true; transferred:boolean; operationId:string};
 type Request = BoardAction
+  | { action:"expand"; tool:import("./expansion").Tool; params:object }
   | { action: "eligibility" | "balance" | "history" }
   | { action: "status"; operationId: string }
   | { action:"intake";areaId:string }
@@ -215,6 +216,14 @@ export function createNatureAiClient(options: Options) {
         }))throw Error("desk_unavailable");
       return value;
     },
+    async expand<T extends object>(tool:import("./expansion").Tool,params:object={}) {
+      const signal=generation.signal;
+      check(signal,true);
+      const data=await request({action:"expand",tool,params},signal);
+      check(signal,true);
+      if(!data.ok)throw Error(data.code);
+      return data as unknown as T;
+    },
     async journal(value?:Book|null) {
       const signal=generation.signal;
       check(signal,true);
@@ -349,6 +358,7 @@ export function createNatureAiClient(options: Options) {
       if (page.rows.length > 20 || (page.next !== null && page.next === cursor)) throw Error("invalid_page");
       return page;
     },
+    artwork(p:Product){return p.media.find(m=>m.kind==="image"&&allowed(origin,m.url))?.url;},
     products(items: readonly Product[], start = 0) {
       check(generation.signal, true);
       if (!Number.isSafeInteger(start) || start < 0) throw Error("invalid_page");
