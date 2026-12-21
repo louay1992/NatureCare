@@ -52,4 +52,14 @@ test('catalogue wide memo | only the current event is kept, under bounded slots'
   assert.ok(kept.includes(base[0]),'the base stays');
   await check('after three keys of one event');
  });
+
+ // Review finding wide-geo-memo-5: the slots are server-wide, so the retry hint counts the pages every audience still
+ // lacks (the events being computed now), not this audience's alone; spread, and never past 8 s.
+ await t.test('the retry hint follows the server-wide backlog, capped at 8 s',async()=>{
+  await c.raw(`insert into naturecare_private.catalogue_team_patches(aud,mkey,nb,bucket,body)
+   select gen_random_uuid(),'margin|x1|',16,0,'{}'::jsonb from generate_series(1,10)`);
+  const hints=(await c.raw(`select naturecare_private.catalogue_wide_retry_ms($1,'margin|x9|',2) ms from generate_series(1,20)`,[c.teams.A])).map(r=>r.ms);
+  await c.raw(`delete from naturecare_private.catalogue_team_patches where mkey='margin|x1|'`);
+  assert.ok(hints.every(ms=>ms>=4000&&ms<=8000),`ten audiences lack 150 pages: ${hints.join(', ')}`);
+ });
 });

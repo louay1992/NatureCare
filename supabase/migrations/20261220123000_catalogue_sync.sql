@@ -65,6 +65,8 @@ create table naturecare_private.catalogue_team_patches (
   primary key (aud, mkey, nb, bucket)
 );
 create index catalogue_team_patches_base on naturecare_private.catalogue_team_patches (aud, nb, bucket, at desc);
+-- The events being computed now, for the retry hint (catalogue_wide_retry_ms).
+create index catalogue_team_patches_at on naturecare_private.catalogue_team_patches (at);
 alter table naturecare_private.catalogue_team_patches enable row level security;
 revoke all on naturecare_private.catalogue_team_patches from public, anon, authenticated;
 
@@ -605,14 +607,20 @@ begin
   return case when v_mine then v end;
 end $$;
 
--- How long a viewer told to wait should wait (ms): the pages of the event the audience still lacks over the slots, at
--- about 400 ms a page, between 0.7 and 8 s, spread by ±25% so that the waiting viewers do not come back together.
+-- How long a viewer told to wait should wait (ms): the pages the server's slots still have to compute, at about 400 ms
+-- a page over the slots, between 0.7 and 8 s, spread by ±25% so that the waiting viewers do not come back together, and
+-- never past 8 s. The slots are server-wide (review finding wide-geo-memo-5: counting this audience's pages alone told
+-- the viewers of 50 teams to come back dozens of times a page), so the backlog is the pages this audience's event still
+-- lacks and those of every other event being computed now (pages kept in the last 30 s, fewer than its page count).
 create function naturecare_private.catalogue_wide_retry_ms(p_aud uuid, p_key text, p_nb integer) returns integer
 language sql volatile set search_path = '' as $$
-  select (least(8000, greatest(700, (p_nb - (select count(*) from naturecare_private.catalogue_team_patches t
-      where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb)) * 400
+  select least(8000, (greatest(700, least(8000,
+      ((p_nb - (select count(*) from naturecare_private.catalogue_team_patches t where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb))
+        + coalesce((select sum(g.nb - g.n) from (select t.nb, count(*) n from naturecare_private.catalogue_team_patches t
+            where t.at > pg_catalog.now() - interval '30 seconds' and not (t.aud = p_aud and t.mkey = p_key)
+            group by t.aud, t.mkey, t.nb having count(*) < t.nb) g), 0)) * 400
       / greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_slots', true), '')::integer, 2))))
-    * (0.75 + pg_catalog.random() / 2))::integer
+    * (0.75 + pg_catalog.random() / 2))::integer)
 $$;
 
 -- The computation of pages p_bs (catalogue_wide_page's miss) from one read of the mirrored RPC, each kept when p_keep;
