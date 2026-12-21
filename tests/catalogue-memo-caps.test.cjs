@@ -40,4 +40,17 @@ test('catalogue memo caps | the card memo stays bounded and exact',async t=>{
   await c.raw("update products set description='after the prune' where id=$1",[c.bulk[25]]);
   await check('after the prune');
  });
+
+ // Review finding wide-geo-memo-9: with the night's jobs off (the default), the total held only per audience (up to
+ // 337 rows each, about 540 MB over 400 audiences), never in the day.
+ await t.test('the total stays bounded in the day too, without the prune',async()=>{
+  await c.db.exec("set naturecare.catalogue_card_memo_total = '4'");
+  let most=0;
+  for(let i=0;i<6;i++){
+   await c.raw("update products set description='day total '||$2 where id=$1",[c.bulk[30+i],i]);
+   await check(`day edit ${i}`);
+   most=Math.max(most,Number(await c.one('select count(*) from naturecare_private.catalogue_card_memo')));
+  }
+  assert.ok(most<=4,`${most} rows in all`);
+ });
 });

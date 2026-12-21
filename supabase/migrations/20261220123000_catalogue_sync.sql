@@ -334,6 +334,42 @@ language sql stable set search_path = '' set plan_cache_mode = force_custom_plan
   group by m.snap::text, m.at
 $$;
 
+-- The total of the audiences' card memo (review finding wide-geo-memo-9): at most naturecare.catalogue_card_memo_total
+-- rows in all (default 40,000) in the day too, not only in the nightly prune, which is off until the owner enables the
+-- jobs (each audience alone may hold an eighth over its cap: 400 × 337 rows, about 540 MB). Called after a write that
+-- added rows: it reads the per-audience counts (one row per audience, never the memo rows) and, only past an eighth over
+-- the total, evicts the oldest rows of every audience back to the total. One caller at a time (a try-lock), and only
+-- rows and counts nobody else is writing (skip locked): never waited for. An evicted family is only computed again.
+create function naturecare_private.catalogue_card_memo_trim() returns integer
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_total integer := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_card_memo_total', true), '')::integer, 40000);
+  v_sum bigint; v_gone integer;
+begin
+  select coalesce(pg_catalog.sum(s.n), 0) into v_sum from naturecare_private.catalogue_card_memo_size s;
+  if v_sum <= v_total + v_total / 8
+    or not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|card-total', 0)) then
+    return 0;
+  end if;
+  with sz as materialized (
+    select s.maud, s.kind from naturecare_private.catalogue_card_memo_size s for update skip locked
+  ), victims as materialized (
+    select x.maud, x.kind, x.fam from naturecare_private.catalogue_card_memo x
+    where (x.maud, x.kind) in (select z.maud, z.kind from sz z)
+    order by x.at, x.maud, x.kind, x.fam limit v_sum - v_total for update of x skip locked
+  ), gone as (
+    delete from naturecare_private.catalogue_card_memo m using victims v
+    where m.maud = v.maud and m.kind = v.kind and m.fam = v.fam
+    returning m.maud, m.kind
+  ), per as (
+    select g.maud, g.kind, pg_catalog.count(*)::integer n from gone g group by g.maud, g.kind
+  )
+  update naturecare_private.catalogue_card_memo_size s set n = greatest(s.n - p.n, 0)
+  from per p where s.maud = p.maud and s.kind = p.kind;
+  get diagnostics v_gone = row_count;
+  return v_gone;
+end $$;
+
 -- What changed for one viewer between two snapshots and two times (spec §6.2 to §6.5): one definition for the sync and
 -- the nightly reconciler. p_kind 'm' (marketer of p_team) or 's' (supervisor of p_team); p_aud the rank audience.
 -- Returns {complete, wide, wide_key, top, ordish, cards: [fam], patches: [fam], u: [offer], r: [offer], a: [sku]}.
@@ -715,6 +751,29 @@ language sql stable set search_path = '' as $$
   from m order by m.card, m.name, m.id
 $$;
 
+-- The order memo's total (review finding wide-geo-memo-9): one row per audience and viewer kind, about 373 kB each at
+-- 5,200 SKUs (the four sort keys of every family), so at most naturecare.catalogue_order_memo_total rows (default 200,
+-- about 75 MB), the oldest evicted when a write adds a row. It reads the memo's rows (at most the total and the rows
+-- just added), one caller at a time (a try-lock), and skips a row another call is writing: never waited for. An
+-- evicted order is only computed again.
+create function naturecare_private.catalogue_order_memo_trim() returns integer
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_total integer := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_order_memo_total', true), '')::integer, 200);
+  v_n integer; v_gone integer;
+begin
+  select pg_catalog.count(*)::integer into v_n from naturecare_private.catalogue_order_memo;
+  if v_n <= v_total
+    or not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|order-total', 0)) then
+    return 0;
+  end if;
+  delete from naturecare_private.catalogue_order_memo m
+  where (m.maud, m.kind) in (select x.maud, x.kind from naturecare_private.catalogue_order_memo x
+    order by x.at, x.maud, x.kind limit v_n - v_total for update skip locked);
+  get diagnostics v_gone = row_count;
+  return v_gone;
+end $$;
+
 -- The order of a viewer's cards through the audience's order memo (gap plan step 5): p_kind and p_team name the
 -- audience ('m' a marketer team, 's' a supervisor's team; null: no memo), p_aud its rank audience, p_order_team the team
 -- whose order it is (null: a supervisor's). The memo is the order as of its snapshot and clock; it is the order now when
@@ -729,7 +788,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_m record; v_x jsonb; v_keys text[]; v_hash text; v_snap pg_snapshot; v_cur pg_snapshot; v_pos uuid[];
   v_n text[]; v_i uuid[]; v_on text[]; v_oi uuid[]; v_done boolean := false;
-  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
+  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off'; v_added boolean;
 begin
   if p_team is not null then
     select m.snap, m.at, m.keys, m.hash, m.sk_name, m.sk_id, m.sk_own_name, m.sk_own_id into v_m
@@ -802,11 +861,17 @@ begin
   -- Kept only when no other call of the audience is writing the memo: a busy row is skipped, never waited for (review
   -- finding M2: concurrent members of one team queued on the memo rows until the statement timeout).
   if p_team is not null and v_write and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|order|' || p_team::text || '|' || p_kind::text, 0)) then
-    insert into naturecare_private.catalogue_order_memo as m (maud, kind, snap, at, keys, hash, sk_name, sk_id, sk_own_name, sk_own_id)
-    values (p_team, p_kind, v_snap, pg_catalog.now(), v_keys, v_hash, v_n, v_i, v_on, v_oi)
-    on conflict (maud, kind) do update set snap = excluded.snap, at = excluded.at, keys = excluded.keys, hash = excluded.hash,
-      sk_name = excluded.sk_name, sk_id = excluded.sk_id, sk_own_name = excluded.sk_own_name, sk_own_id = excluded.sk_own_id
-      where pg_catalog.pg_snapshot_xmax(m.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap);
+    with w as (
+      insert into naturecare_private.catalogue_order_memo as m (maud, kind, snap, at, keys, hash, sk_name, sk_id, sk_own_name, sk_own_id)
+      values (p_team, p_kind, v_snap, pg_catalog.now(), v_keys, v_hash, v_n, v_i, v_on, v_oi)
+      on conflict (maud, kind) do update set snap = excluded.snap, at = excluded.at, keys = excluded.keys, hash = excluded.hash,
+        sk_name = excluded.sk_name, sk_id = excluded.sk_id, sk_own_name = excluded.sk_own_name, sk_own_id = excluded.sk_own_id
+        where pg_catalog.pg_snapshot_xmax(m.snap) <= pg_catalog.pg_snapshot_xmax(excluded.snap)
+      returning (m.xmax::text = '0') added
+    )
+    select coalesce(pg_catalog.bool_or(w.added), false) into v_added from w;
+    -- A new audience's row: the memo's total is checked (an update adds nothing).
+    if v_added then perform naturecare_private.catalogue_order_memo_trim(); end if;
   end if;
   return query select v_keys, v_hash;
 end $$;
@@ -1051,6 +1116,7 @@ begin
                 where x.maud = v_team and x.kind = p_kind order by x.at, x.fam limit v_cnt - v_cap));
               update naturecare_private.catalogue_card_memo_size s set n = v_cap where s.maud = v_team and s.kind = p_kind;
             end if;
+            perform naturecare_private.catalogue_card_memo_trim();
           end if;
         end if;
         if v_top and v_topj is null then
@@ -1247,14 +1313,14 @@ revoke all on function naturecare_private.catalogue_bucket(uuid, integer), natur
   naturecare_private.catalogue_patch_of(jsonb, text[]), naturecare_private.catalogue_dict(jsonb, text[]),
   naturecare_private.catalogue_project(jsonb, integer, integer[]), naturecare_private.catalogue_snap_within(pg_snapshot, pg_snapshot),
   naturecare_private.catalogue_page("char", uuid[], boolean), naturecare_private.catalogue_card_fams(jsonb),
-  naturecare_private.catalogue_card_memo_rows(uuid, "char", uuid[], pg_snapshot),
+  naturecare_private.catalogue_card_memo_rows(uuid, "char", uuid[], pg_snapshot), naturecare_private.catalogue_card_memo_trim(),
   naturecare_private.catalogue_top_products(), naturecare_private.catalogue_top_ver(jsonb),
   naturecare_private.catalogue_top_patch(jsonb, text),
   naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),
   naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer),
   naturecare_private.catalogue_wide_build("char", uuid, text, text, integer, integer[], boolean),
   naturecare_private.catalogue_wide_retry_ms(uuid, text, integer), naturecare_private.catalogue_wide_slot(), naturecare_private.catalogue_dict_of(jsonb, jsonb),
-  naturecare_private.catalogue_order(uuid),
+  naturecare_private.catalogue_order(uuid), naturecare_private.catalogue_order_memo_trim(),
   naturecare_private.catalogue_order_of("char", uuid, uuid, uuid), naturecare_private.catalogue_card_order_keys(uuid, uuid[]),
   naturecare_private.catalogue_sync_core("char", text, text, uuid)
   from public, anon, authenticated;
