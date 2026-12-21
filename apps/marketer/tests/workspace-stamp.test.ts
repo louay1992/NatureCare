@@ -90,3 +90,13 @@ test("the next_change_at timer re-arms: a far boundary is looked at again within
   const effect = app.slice(app.indexOf("nextChangeTimer("), app.indexOf("nextChangeTimer(") + 900);
   assert.match(effect, /setChangeTick/, "every fire re-runs the effect, even when the sync answers the same boundary");
 });
+
+test("a boundary weeks away never overflows setTimeout: the look-again timer waits at most a day", () => {
+  const now = Date.UTC(2026, 11, 20, 10);
+  const day = 24 * 3_600_000;
+  // 40 days away: when − now − 1 day is 3,369,600,000 ms, past 2^31−1, which a browser's setTimeout fires at once.
+  const far = nextChangeTimer(new Date(now + 40 * day).toISOString(), now, null, () => 0);
+  assert.deepEqual(far, { delay: day, sync: false });
+  assert.ok(far!.delay <= 2 ** 31 - 1);
+  assert.deepEqual(nextChangeTimer(new Date(now + 30 * 3_600_000).toISOString(), now, null, () => 0), { delay: 6 * 3_600_000, sync: false });
+});
