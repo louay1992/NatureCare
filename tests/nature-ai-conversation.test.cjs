@@ -695,3 +695,61 @@ test("reject incomplete or inconsistent reports and exclude timeline notes", () 
     undefined,
   );
 });
+
+test("return to named subjects is local, scoped and bounded to eight turns", () => {
+  const { resumeTopic, reviewPlan } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
+  const orders = { ...reviewPlan("راجعي طلباتي هالأسبوع"), refs: ["private"], focus: "private" };
+  const prices = reviewPlan("رتبي أرباحي للبيع السريع");
+  const previous = resumeTopic("نرجع للطلبات", [orders, prices]);
+  assert.equal(previous.days, 7);
+  assert.equal(previous.focus, undefined);
+  assert.equal(previous.refs, undefined);
+  assert.equal(resumeTopic("نرجع للطلبات", [orders, ...Array(8).fill(undefined)]), undefined);
+  assert.equal(resumeTopic("رجعيني للتسعير", [prices, orders]).goal, 0);
+  const ask = fixture();
+  assert.equal(ask("ساعديني أضبط ربح قسم العناية", { privateAgent: true }).state.review.category, "a");
+  assert.equal(ask("اضبطي ربح قسم مجهول", { privateAgent: true }).kind, "clarify");
+  assert.equal(ask("اضبطي ربح «غسول»", { privateAgent: true }).state.review.items[0], "6");
+});
+test("pricing navigation passes a selection only, recomputes from the current revision and fails closed on drift", () => {
+  const { resolveProposal } = require("../apps/marketer/src/live/storefront/guidedPricing.ts");
+  const plan = { name: "عرض", limits: [1], values: [1, 2] };
+  const data = {
+    book: { revision: 7, percent: [plan] },
+    guidance: { revision: 5 },
+    prefs: { a: [10, true, "1"] },
+  };
+  const p = {
+    revision: 7,
+    guidance: 5,
+    method: "percent",
+    slot: 0,
+    step: 25,
+    noLoss: true,
+    onlyNew: true,
+    ids: ["a", "b", "unknown"],
+  };
+  const units = ["a", "b", "c"].map((id) => ({ id, price: 1500, max_profit: 150 }));
+  assert.deepEqual([...resolveProposal(p, data, units).ids], ["b"]);
+  assert.equal(resolveProposal(p, data, units).choice.plan, plan);
+  for (const mismatch of [{ revision: 8 }, { guidance: 4 }, { step: 22 }, { slot: 4 }, { ids: ["c0"] }]) {
+    assert.equal(resolveProposal({ ...p, ...mismatch }, data, units), undefined);
+  }
+});
+test("a general explanation needs the private seat and cannot insert an operational answer", () => {
+  const local = { kind: "clarify", ids: [], state: newChat(), text: "?" };
+  const env = { privateAgent: true };
+  const proposal = {
+    intent: "explain",
+    copy: "الفكرة ببساطة إنك تقسّمي الهدف لخطوات صغيرة.",
+    keywords: "",
+    pick: 0,
+  };
+  assert.equal(directed(local, proposal, newChat(), env).text, proposal.copy);
+  assert.equal(directed(local, proposal, newChat(), {}), local);
+  assert.equal(isDirection({ ...proposal, copy: "تم تعديل السعر" }), false);
+  assert.equal(isQuestion({ ...question, text: "what is the customer's phone" }), false);
+  const ask = fixture();
+  assert.equal(ask("شو عنا shampoo", { privateAgent: true }).ids[0], "4");
+  assert.equal(ask("شو عنا شامببو", { privateAgent: true }).ids[0], "4");
+});

@@ -26,6 +26,8 @@ export type ReviewPlan = {
   refs?: string[];
   step: number;
   onlyNew: boolean;
+  category?: string;
+  items?: string[];
 };
 export type ReviewCard = { title: string; detail: string; order?: string; amount?: string };
 export type Report = {
@@ -50,6 +52,29 @@ export function reads(plan: ReviewPlan): Group[] {
     ...(plan.pricing || plan.compose ? ["sales" as const] : []),
   ];
 }
+// A return to a named subject may reuse constraints, never old answers or values.
+export function resumeTopic(q: string, recent: (ReviewPlan | undefined)[]) {
+  const text = normalize(q);
+  if (!/نرجع|رجعيني|كملي|تابعي|ارجعي|مثل قبل|متل قبل/.test(text)) return;
+  const orders = /طلبات|اوردر/.test(text);
+  const pricing = /تسعير|ارباح|ربح|خطه/.test(text);
+  if (orders === pricing) return;
+  const hit = recent
+    .slice(-8)
+    .reverse()
+    .find((p) => p && (orders ? p.orders : p.pricing));
+  if (!hit) return;
+  return {
+    ...hit,
+    orders,
+    pricing,
+    focus: undefined,
+    refs: undefined,
+    compose: false,
+    deep: false,
+    compare: false,
+  };
+}
 // Keep intent and transient order references only. Never carry the previous answer into a read.
 export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefined {
   const q = normalize(raw);
@@ -59,6 +84,7 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
     )
   )
     return;
+  if (/كم طلب|قديش عدد|شقد عدد|كم منتج|كم قطعه/.test(q)) return;
   const daily = /تقرير (?:نهايه )?اليوم|ملخص يومي|حصيله اليوم/.test(q);
   const explicitOrder =
     daily ||
@@ -85,7 +111,8 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
     prior &&
     !explicitOrder &&
     !explicitPrice &&
-    (pricingHint ||
+    (/(?:نرجع|رجعيني|كملي|تابعي|ارجعي|مثل قبل|متل قبل)/.test(q) ||
+      pricingHint ||
       orderHint ||
       /^(?:و|طيب |ممكن )?(?:بحث اعمق|فصلي|قارنيهن|قارنيهم|اختصري|تفاصيل اكتر|اعطيني تفاصيل|نص للمتابعه|اكتبيلي رد للمتابعه|هالاسبوع|هالشهر|اليوم بس|شو بتنصحيني|الاول|التاني|الثاني|الثالث|الرابع|الخامس)(?: |$)/.test(
         q,
@@ -135,6 +162,8 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
     compare: /قارن|مقارنه|الفتره السابقه|الخطط الست/.test(q),
     deep: /تفاصيل|اعمق|فصلي|راجع(?:ي)?(?:هن|هم)|تاخر/.test(q),
     focus,
+    category: follow ? prior.category : undefined,
+    items: follow ? prior.items : undefined,
     step,
   };
 }
@@ -188,13 +217,11 @@ export function orderResult(p: ReviewPlan, r: Report) {
     (p.compare
       ? "\nبالفترة السابقة الكاملة (" + p.days + " يوم) كان عندك " + r.previous + " طلب. اليوم لسه ما خلص."
       : "");
-  const cards = r.highlights
-    .slice(0, p.deep ? 5 : 3)
-    .map((h) => ({
-      title: "طلب " + h.order_no + " · " + status(h.status),
-      detail: [h.reason && reasons[h.reason], "سُجّل " + time(h.created_at)].filter(Boolean).join(" · "),
-      order: h.id,
-    }));
+  const cards = r.highlights.slice(0, p.deep ? 5 : 3).map((h) => ({
+    title: "طلب " + h.order_no + " · " + status(h.status),
+    detail: [h.reason && reasons[h.reason], "سُجّل " + time(h.created_at)].filter(Boolean).join(" · "),
+    order: h.id,
+  }));
   return {
     text,
     cards,
@@ -216,7 +243,11 @@ export function pricingResult(
 ) {
   decode(d);
   const units = Array.from(index.values()).filter(
-    (row) => sellable(row) && (!p.onlyNew || !Object.hasOwn(d.prefs, row.id)),
+    (row) =>
+      (!p.category || row.category_id === p.category) &&
+      (!p.items || p.items.includes(row.id)) &&
+      sellable(row) &&
+      (!p.onlyNew || !Object.hasOwn(d.prefs, row.id)),
   );
   const movable = units.filter((row) => eligible(row) && !d.prefs[row.id]?.[1]);
   const pick = recommend(d.book, p.goal, movable, p.step);
@@ -245,7 +276,7 @@ export function pricingResult(
       "» بقترح " +
       label(pick.choice) +
       ".",
-    (p.onlyNew ? "غير المسعّرة فقط" : "كل الخيارات المتاحة") +
+    (p.onlyNew ? "غير المسعّرة فقط" : p.category || p.items ? "الخيارات المحدّدة" : "كل الخيارات المتاحة") +
       (p.step ? " · تقريب إلى " + p.step : " · بلا تقريب"),
     "بيتغيّر " +
       apply.length +
@@ -309,7 +340,20 @@ export function pricingResult(
           counts.new,
       });
     }
-  return { text, cards, source };
+  const proposal =
+    hidden || !apply.length
+      ? undefined
+      : {
+          revision: d.book.revision,
+          guidance: d.guidance.revision,
+          method: pick.choice.method,
+          slot: pick.choice.slot,
+          step: p.step,
+          noLoss: p.noLoss,
+          onlyNew: p.onlyNew,
+          ids: units.filter(eligible).map((u) => u.id),
+        };
+  return { text, cards, source, proposal };
 }
 export function reviewedArticle(
   articles: Board["articles"],

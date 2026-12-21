@@ -161,6 +161,12 @@ async function journey(browser, kind, existing = false) {
         assert.equal(aiActions.filter(x=>x==="orderReview").length,3);
         assert.deepEqual(errors,[]);
         await shot("plans");
+        await button("راجعي الخطة قبل الحفظ").click();
+        await id("personal-review").waitFor();
+        await page.getByText(/معاينة بالأسعار الحالية/).first().waitFor();
+        assert.equal(planReads,3);
+        assert.deepEqual(errors,[]);
+        await shot("handoff");
         console.log("PASS verified system questions, separate consent and model isolation",kind);
         return;
       }

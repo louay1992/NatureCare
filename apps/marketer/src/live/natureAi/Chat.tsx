@@ -4,6 +4,7 @@ import {
   pricingResult,
   reads,
   reviewedArticle,
+  resumeTopic,
   type ReviewCard,
 } from "./agentReview";
 import React, { useRef, useState } from "react";
@@ -341,9 +342,17 @@ export function Chat({
         const disabled = groups.filter((g) => board.routes[g].provider !== "local");
         const live = { ...env, disabled, privateAgent: !!access.conversation && offered };
         if (job.signal.aborted) return;
-        let r = answer(message, state, live);
+        const resumed = live.privateAgent
+          ? resumeTopic(
+              message,
+              turns.slice(-8).map((t) => t.reply.state.review),
+            )
+          : undefined;
+        let r = answer(message, resumed ? { ...newChat(), review: resumed } : state, live);
         const question =
-          remote && access.conversation ? projectQuestion(message, state, r, previous.current) : undefined;
+          !resumed && remote && access.conversation
+            ? projectQuestion(message, state, r, previous.current)
+            : undefined;
         if (question && !disabled.length) {
           const direction = await lab.interpret(question, randomUUID(), acceptance);
           const latest = await session.access();
@@ -422,6 +431,7 @@ export function Chat({
               r.draft = "أهلين فيكي، حبيت تابع معك بخصوص طلبك. في وقت مناسب نحكي فيه عن التوصيل؟";
           } else if (plan.orders) lines.push("تعذّرت قراءة الطلبات. جرّبي من سجلّ طلباتك.");
           if (prices.status === "fulfilled" && prices.value) {
+            r = { ...r, proposal: prices.value.proposal };
             lines.push(prices.value.text);
             sources.push(prices.value.source);
             cards.push(...prices.value.cards);
@@ -491,7 +501,18 @@ export function Chat({
           question: display(message),
           reply: r,
         };
-        setThread({ state: r.state, turns: [...turns.slice(-19), turn] });
+        const resetContext = /^(?:ابدا|ابدئي|بلشي|محادثه|بدايه) جديد|انسي كل/.test(normalize(message));
+        const recent = resetContext ? [] : turns.slice(-19);
+        if (resetContext) previous.current = "";
+        setThread({
+          state: r.state,
+          turns: [
+            ...recent.map((t) =>
+              t.reply.proposal ? { ...t, reply: { ...t.reply, proposal: undefined } } : t,
+            ),
+            turn,
+          ],
+        });
         setInput("");
       })
       .finally(() => {
@@ -860,9 +881,18 @@ export function Chat({
                 {!!r.selection && (
                   <Button title="راجعي العبوات والوجهة" onPress={() => review(r.selection!)} />
                 )}
-                {!!r.tool && <Button title={titles[r.tool]} onPress={() => open(r.tool!, r)} />}
+                {!!r.tool && (
+                  <Button
+                    title={r.tool === "pricing" && r.proposal ? "راجعي الخطة قبل الحفظ" : titles[r.tool]}
+                    onPress={() => open(r.tool!, r)}
+                  />
+                )}
                 {r.state.review?.pricing && r.tool !== "pricing" && (
-                  <Button variant="secondary" title="افتحي التسعير" onPress={() => open("pricing", r)} />
+                  <Button
+                    variant="secondary"
+                    title={r.proposal ? "راجعي الخطة قبل الحفظ" : "افتحي التسعير"}
+                    onPress={() => open("pricing", r)}
+                  />
                 )}
                 {r.prompts && (
                   <View

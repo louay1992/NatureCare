@@ -1,4 +1,4 @@
-import {reviewPlan,reads,type ReviewPlan,type ReviewCard} from "./agentReview.ts";
+import { reviewPlan, reads, type ReviewPlan, type ReviewCard } from "./agentReview.ts";
 import type { Catalog, Order, Product, ProductOption } from "../model.ts";
 import { cents, orderStatusLabel } from "../model.ts";
 import { formatMoney } from "../../design/format.ts";
@@ -55,10 +55,11 @@ export type Answer = {
   tool?: Tool;
   prompts?: string[];
   source?: string;
-  cards?:ReviewCard[];
+  cards?: ReviewCard[];
+  proposal?: import("../storefront/guidedPricing").ReviewProposal;
   group?: Group;
   story?: boolean;
-  evidence?: { text: string; until: string; source?:string; version?:number };
+  evidence?: { text: string; until: string; source?: string; version?: number };
 };
 type Field =
   | "option_value"
@@ -79,7 +80,7 @@ export type Environment = {
   orders: Pick<Order, "id" | "order_no" | "status">[];
   warda: boolean;
   disabled?: Group[];
-  privateAgent?:boolean;
+  privateAgent?: boolean;
 };
 export function newChat(context?: { product?: string; order?: string }): ChatState {
   const ids = context?.product ? [context.product] : [];
@@ -185,11 +186,32 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
       "تأكّدي من الرقم والاتصال وراجعي خيار إعادة الإرسال بشاشة الدخول. لا تشاركي رمز التحقّق معي أو مع أي شخص. إعدادات الحماية ضمن حسابي ثم الأمان.",
       { group: "account" },
     );
-  if(env.privateAgent){
-    const review=reviewPlan(q,prior.review);
-    if(review){
-      if(reads(review).some(group=>env.disabled?.includes(group)))return refuse("جزء من هالمراجعة متوقّف. جربي تسألي عن كل قسم لحاله.");
-      return tool(review.orders?"orders":"pricing","",review.orders?"orders":"sales",{...fresh(),review});
+  if (env.privateAgent) {
+    const review = reviewPlan(q, prior.review);
+    if (review) {
+      if (reads(review).some((group) => env.disabled?.includes(group)))
+        return refuse("جزء من هالمراجعة متوقّف. جربي تسألي عن كل قسم لحاله.");
+      if (review.pricing) {
+        const cat = q.match(/(?:تصنيف|قسم|فئه) (.+?)(?: فقط| بس|$)/)?.[1];
+        const ids = env.search.exact(raw);
+        if (cat) {
+          const matches = catalog.categories.filter((c) => normalize(c.name) === cat);
+          if (matches.length !== 1)
+            return done(fresh(), "clarify", "شو اسم التصنيف متل ما هو بالمعرض؟", { group: "sales" });
+          review.category = matches[0].id;
+        } else if (ids.length) review.items = ids;
+        else if (/[«"“]/.test(raw) || /هالمنتج|هالعبوه/.test(q)) {
+          if (prior.focus && !/[«"“]/.test(raw)) review.items = [prior.focus];
+          else
+            return done(fresh(), "clarify", "حدّدي العبوة من المعرض حتى ما أعاين منتج تاني.", {
+              group: "sales",
+            });
+        }
+      }
+      return tool(review.orders ? "orders" : "pricing", "", review.orders ? "orders" : "sales", {
+        ...fresh(),
+        review,
+      });
     }
   }
   const fact = systemFact(q, prior.fact);
@@ -505,6 +527,25 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
     quoted || exact.length
       ? exact
       : search.find(q, refinement && !writing && !compare && active.pool.length ? active.pool : undefined);
+  if (
+    env.privateAgent &&
+    !matching.length &&
+    !quoted &&
+    !refer &&
+    !refinement &&
+    (!active.ids.length || /شو عنا|دوري|ابحثي/.test(q))
+  ) {
+    const suggestions = search.suggest(q);
+    if (suggestions?.length) {
+      const ids = suggestions.slice(0, 3);
+      return done(
+        { ...fresh(), ids, pool: suggestions },
+        "find",
+        "ممكن تقصدي واحد من هالخيارات؟ اختاري العبوة حتى أتأكّد.",
+        { ids, group: "sales", source: "المعرض · بحث بالاسم القريب" },
+      );
+    }
+  }
   const live = (id: string) => index.has(id) && sellable(index.get(id)!);
   let ids = matching.filter(live);
   const contextual = active.ids.filter(live);

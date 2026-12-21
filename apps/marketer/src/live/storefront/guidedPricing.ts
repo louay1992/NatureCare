@@ -21,6 +21,21 @@ export type Snapshot = {
   last?: (Picked & { rounding: number; revision: number }) | null;
   undo?: { ticket: string; seconds: number; count: number } | null;
 };
+// A short-lived navigation hint. No prices or mutation payload ever cross from chat.
+export type ReviewProposal = {
+  revision:number; guidance:number; method:Method; slot:number; step:number;
+  onlyNew:boolean; noLoss:boolean; ids:string[];
+};
+export function resolveProposal(proposal:ReviewProposal|undefined,data:Snapshot,units:Product[]){
+  if(!proposal||proposal.revision!==data.book.revision||proposal.guidance!==data.guidance.revision||
+    !steps.includes(proposal.step)||!kinds.includes(proposal.method)||!Number.isInteger(proposal.slot))return;
+  const plan=data.book[proposal.method][proposal.slot];
+  if(!plan)return;
+  const visible=new Set(units.filter(u=>eligible(u)&&(!proposal.onlyNew||!data.prefs[u.id])).map(u=>u.id));
+  const ids=new Set(proposal.ids.filter(id=>visible.has(id)));
+  if(!ids.size)return;
+  return {choice:{method:proposal.method,slot:proposal.slot,plan},ids,step:proposal.step,noLoss:proposal.noLoss};
+}
 export type Operation = "plan" | "direct" | "pin" | "free" | "remove";
 export type Filter = "all" | "categories" | "items" | "new";
 export type Scope = { kind: Filter; cats: Set<string>; ids: Set<string> };
