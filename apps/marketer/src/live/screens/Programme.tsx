@@ -165,6 +165,7 @@ export function ProgrammeScreen({
   portal,
   onInvest,
   onAds,
+  assistant,
   onStudio,
   onMonthly,
   onWallet,
@@ -199,6 +200,7 @@ export function ProgrammeScreen({
   portal?: ComponentProps<typeof ClubSettings>["portal"];
   /** Opens a screen of the investment section from the «استثماري» tab. Without it the tab stays the introduction. */
   onInvest?: (route: InvestRoute) => void;
+  assistant?: React.ReactNode;
   onStudio?: () => void;
   onAds?: () => void;
   /** Opens the real financial balance through the shell's existing wallet protection. */
@@ -800,6 +802,7 @@ export function ProgrammeScreen({
           onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party}
           still={!!offer || !!selected || !!voucher || !!party?.open} />
       </Animated.View>
+      {assistant}
       {placeReady && (
         <Animated.View entering={enter(1)} layout={reduced ? undefined : glide} ref={webUnpin} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
           <PlusTabs label="أقسام NatureCare Plus" items={tabs} value={tab} onChange={(next) => {

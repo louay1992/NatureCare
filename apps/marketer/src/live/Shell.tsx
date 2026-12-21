@@ -4,6 +4,8 @@ import { SEND_CONFIRMATION, SYNC_INTERVAL, initialLanes, labelsDue, lanesAfterSy
 import { watchConnection } from "./connection";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
+import { server } from "./api";
+import type { Launch } from "./natureAi/SalesAssistant";
 import { Studio } from "./studio/StudioEntry";
 import { useTemplates } from "./studio/useTemplates";
 import { ExchangeHub } from "./exchanges/ExchangeRoute";
@@ -170,6 +172,7 @@ type ShellProps = {
 /** `only`: a notification's sync, which moves her orders, the notices and `lanes` only (syncLaneMove). */
 type LightSync = { light: true; catalogue?: boolean; lanes?: readonly Lane[]; background?: boolean; order?: string; only?: boolean };
 /** The app is in the background (or, on iOS, not active): the sync cycles hold their timers. */
+const SalesAssistant = React.lazy(() => import("./natureAi/SalesAssistant"));
 const appHidden = () => AppState.currentState === "background" || AppState.currentState === "inactive";
 
 export function Shell(props: ShellProps) {
@@ -1405,6 +1408,14 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }
 
 
+  const [assistant, setAssistant] = useState<{ scope: string; context: Launch }>();
+  const closeAssistant = useCallback(() => setAssistant(undefined), []);
+  const personalLab = !server.production && !inTeam && !notificationVisible && sellerWorkspace(supervisorSale, profile);
+  const scopeKey = JSON.stringify([owner, catalog.team_id, profile.team, supervisorSale, top?.k, top && "id" in top ? top.id : ""]);
+  if (assistant && (assistant.scope !== scopeKey || !personalLab)) setAssistant(undefined);
+  const ask = (context: Launch) => personalLab ? (
+    <Button title="اسألي مساعدتك · NatureCare AI" variant="secondary" testID="nature-ai-open" onPress={() => setAssistant({ scope: scopeKey, context })} />
+  ) : null;
   return (
     <AdviceProvider catalog={catalog}><OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
       {supervisorSale && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
@@ -1577,7 +1588,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : arrival ? undefined : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
             exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} ref={webUnpin} testID="shell-layer">
             <WebArrival arrival={arrival}>
-            {top.k === "product" && (product ? <ProductScreen onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
+            {top.k === "product" && (product ? <ProductScreen askAssistant={id => ask({ product: id })} onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
               profitMap={profits} saveSkuProfit={rememberProfit} remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
@@ -1593,7 +1604,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             {top.k === "offers" && <OffersScreen offers={personalOffers} hidden={prefs.hideAmounts} onPick={pickOffer} />}
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={touchLanes} />}
             {top.k === "settings" && <AccountSettings key={top.view ?? "profile"} view={top.view} protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void syncLight().catch(() => {}); }} />}
-            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} revised={lanes.clubAt} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void syncLight().catch(() => {}); }} onNewOrder={newOrder}
+            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} revised={lanes.clubAt} assistant={ask({})} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void syncLight().catch(() => {}); }} onNewOrder={newOrder}
               onWallet={() => { void openWallet("statement"); }} onMonthly={() => push({ k: "monthly" })}
               onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute} onStudio={templates.length ? () => setStudio({ from: studioOrigin }) : undefined}
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
@@ -1658,7 +1669,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               manage={order.status === "delivered" ? <ExchangeHub key={owner + order.id} owner={owner} order={order} catalog={catalog}
                 offline={offline} hidden={prefs.hideAmounts} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} /> :
                 <OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={() => syncLight({ order: order.id, background: false })} />}
-              actionCards={<>{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
+              actionCards={<>{ask({ order: order.id })}{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
               : parts.orders.error ? <RegionProblem title="تعذّر تحميل الطلب" message={parts.orders.error} retry={retryParts} /> : <OrderMissing key={top.id} refresh={() => syncLight({ order: top.id, background: false })} back={() => go("orders")} />)}
             </WebArrival>
           </Animated.View>
@@ -1784,6 +1795,33 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           loadingIcon={animatedIcons ? <LogoutIcon phase={leaving.phase} seq={leaving.seq} size={22} color={color.danger} halo={color.dangerSoft} testID="brand-logout-leaving" /> : undefined} />
         {draftSaveFailed && <Button title="الخروج دون حفظ آخر التعديلات" variant="ghost" disabled={busy} onPress={() => confirmLogout(true)} />}
       </Sheet>}
+      {personalLab && assistant?.scope === scopeKey && <React.Suspense fallback={null}>
+        <SalesAssistant key={scopeKey} context={assistant.context} owner={owner} name={profile.name} catalog={shownCatalog}
+          orders={orders.map(({ id, order_no, status }) => ({ id, order_no, status }))} sales={sales} supervisor={supervisorSale}
+          hidden={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} offline={offline} reduced={motionReduced}
+          pendingCount={outbox.entries.length} canPersonal={personalShop}
+          canDesign={id=>templates.some(t=>(!t.spec.product||t.spec.product===id)&&(!t.spec.category||t.spec.category===shownCatalog.products.find(p=>p.id===id||p.options?.some(o=>o.id===id))?.category_id))}
+          design={id=>{closeAssistant();setStudio({from:studioOrigin,id});}}
+          openPricing={mode=>{closeAssistant();setHomeQuery("");go("home");setGalleryMode(mode);}}
+          viewProduct={id=>{closeAssistant();push({k:"product",id});}}
+          viewOrder={id=>{closeAssistant();setTab("orders");setLayers([{k:"order",id}]);void syncLight({order:id}).catch(()=>{});}}
+          visit={to=>{
+            closeAssistant();
+            switch(to){
+              case "wallet":void openWallet("statement").catch(()=>{});break;
+              case "pickups":void openWallet("pickups").catch(()=>{});break;
+              case "personal":if(personalShop)push({k:"personalShop",view:"history"});break;
+              case "plus":push({k:"programme",focus:{tab:"rewards",section:"store",at:Date.now()}});break;
+              case "actions":push({k:"activity"});break;
+              case "watches":setWatchesOpen(true);break;
+              case "contacts":push({k:"customers"});break;
+              case "ads":openAdsRoute();break;
+              case "orders":go("orders");break;
+            }
+          }}
+          onClose={closeAssistant} openCart={() => { closeAssistant(); setLayers([{ k: "cart" }]); }}
+          openProducts={() => { closeAssistant(); go("products"); }} />
+      </React.Suspense>}
       {studio && <Studio key={owner} owner={owner} name={profile.name} start={studio} templates={templates} catalog={shownCatalog}
         profits={profits} startOrder={(ad) => {
           sales.startAdvertisedOrder(ad);

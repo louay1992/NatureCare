@@ -1,0 +1,55 @@
+.nal {
+  container: lab / inline-size;
+  color: var(--nc-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  padding-block-end: max(24px,env(safe-area-inset-bottom));
+}
+.nal :is(header,.nal-row,.nal-check) { display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px }
+.nal header { justify-content:space-between;margin-bottom:var(--nc-gap) }
+.nal h1 { font-size:clamp(1.35em,3cqi,1.85em) }
+.nal :is(p,legend) { color:var(--nc-muted);font-size:1em;line-height:1.7;max-width:60ch }
+.nal .nal-state { color:var(--nc-accent);background:var(--nc-tint);padding:6px 12px;border-radius:var(--nc-radius) }
+.nal :is(.nal-note:not(:empty),.nal-paused) { padding:12px 16px;margin-bottom:16px;border-inline-start:4px solid currentColor;background:var(--nc-soft);color:var(--nc-accent);scroll-margin-block:96px }
+.nal .nal-paused,.nal.nal .nal-note.nal-paused { color:var(--nc-negative) }
+.nal :is(.nal-grid,.nal-stack) { display:grid;gap:var(--nc-gap);align-items:start }
+.nal .nal-grid { grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr) }
+.nal .panel { display:grid;gap:12px;min-width:0;padding:var(--nc-pad);margin:0;overflow:visible }
+.nal article,.nal fieldset { border:0;border-top:1px solid var(--nc-border);padding:12px 0 0;min-width:0;margin:0 }
+.nal article { display:grid;gap:8px }
+.nal fieldset legend { padding-inline-end:8px }
+.nal .nal-check { cursor:pointer;min-height:48px;gap:8px;flex-wrap:nowrap }
+.nal input[type=checkbox] { width:20px;height:20px;accent-color:var(--nc-primary);flex:none }
+.nal .panel .nal-row { align-items:flex-end }
+.nal label:not(.nal-check):not([hidden]) { display:grid;gap:4px;min-width:0 }
+html[data-nc-style] .nal .panel :is(select,input[name=model]) {
+  border:1px solid var(--nc-muted);color:var(--nc-text);background:var(--nc-surface);
+  padding:8px 12px;min-height:48px;min-width:0;width:100%;border-radius:10px;font:inherit
+}
+html[data-nc-style] .nal .button {
+  min-height:48px;padding:8px 16px;white-space:normal;font-size:1em;max-width:100%;
+  transition:opacity 120ms ease;scroll-margin-block:96px
+}
+html[data-nc-style] .nal .button.secondary { border:1px solid var(--nc-muted);background:var(--nc-surface);color:var(--nc-text) }
+html[data-nc-style] .nal .button.danger { border:1px solid var(--nc-negative);color:var(--nc-negative);background:var(--nc-surface) }
+html[data-nc-style] .nal .button:enabled:hover { background:var(--nc-tint);color:var(--nc-accent) }
+html[data-nc-style] .nal .button:enabled:active { opacity:.76;transform:none }
+html[data-nc-style] .nal .button:disabled { opacity:.58;cursor:not-allowed }
+html[data-nc-style] .nal :focus-visible { outline:3px solid var(--nc-accent);outline-offset:3px }
+@container lab (width < 960px) {
+  .nal .nal-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+  .nal .nal-grid>section { grid-column:1/-1 }
+}
+@container lab (width < 660px) {
+  .nal .nal-grid { grid-template-columns:minmax(0,1fr) }
+  .nal .nal-row>.button { flex:1 1 auto }
+}
+@media (prefers-reduced-motion:reduce) {
+  html[data-nc-style] .nal .button { transition:none }
+}
+
+.nal .nal-desk { margin-block:var(--nc-gap) }
+.nal .nal-desk :is(input,textarea,select) { min-height:46px;max-width:100%;min-width:0;padding:10px;font:inherit;color:var(--nc-text);background:var(--nc-surface);border:1px solid var(--nc-border);border-radius:var(--nc-radius) }
+.nal .nal-desk label { display:grid;gap:6px;min-width:0;flex:1 1 9rem }
+.nal .nal-desk summary { cursor:pointer;min-height:44px }
+.nal [data-desk-output]:empty { display:none }

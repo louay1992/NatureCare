@@ -32,6 +32,7 @@ export function Poster({ art, width, height, output, onError, onReady }: PosterP
             file.current = new File([blob], "NatureCare-" + height + ".png", { type: "image/png" });
             reportReady();
           }, "image/png");
+        else reportReady();
       })
       .catch(() => {
         if (active) reportFailure();
