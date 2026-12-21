@@ -295,6 +295,12 @@ async function syncSession(pool, s, out, { gzipEvery = 1, profile = false } = {}
         if (attempt >= WAIT_RETRIES) throw Object.assign(new Error('still waiting after ' + attempt + ' retries'), { code: 'WAIT' });
         out.latency.push(a.ms); out.queue.push(a.queue); out.calls++; out.waits = (out.waits || 0) + 1; r.waits = (r.waits || 0) + 1;
         bytes += Buffer.byteLength(a.text);
+        // The cost of each wait retry (the narrow part of every page rides on it since §19.2): time, bytes, gzip bytes
+        // and the size of its narrow part.
+        const wa = out.waitAnswers || (out.waitAnswers = { ms: [], bytes: 0, gzip: 0, cards: 0, patchRows: 0, removed: 0 });
+        wa.ms.push(a.ms); wa.bytes += Buffer.byteLength(a.text); wa.gzip += gz(a.text);
+        wa.cards += (a.ans.cards || []).length; wa.patchRows += (a.ans.patches || []).reduce((n, b) => n + b.r.length, 0);
+        wa.removed += (a.ans.removed || []).length;
         if (a.ans.labels) (r.labels || (r.labels = [])).push(a.ans.labels);
         await sleep(a.ans.retry_ms * (0.9 + random() * 0.2));
         continue;
@@ -401,7 +407,7 @@ function selfTimes(a, b) {
   return Object.entries(b.self).map(([f, [n, ms]]) => [f, n - (a.self[f]?.[0] ?? 0), round(ms - (a.self[f]?.[1] ?? 0), 1)])
     .filter(([, n]) => n > 0).sort((x, y) => y[2] - x[2]).slice(0, 10).map(([f, n, ms]) => `${f}×${n}:${ms}`).join(' ');
 }
-async function probeCall(db, s, sql, params, { keep = false } = {}) {
+async function probeCall(db, s, sql, params, { keep = false, profile = false } = {}) {
   const asViewer = async () => {
     // The production timeout of authenticated for every probed call too (as rpc() sets it).
     await db.query("set local role authenticated; set local statement_timeout = '8s'");
@@ -420,7 +426,7 @@ async function probeCall(db, s, sql, params, { keep = false } = {}) {
     work = { rows: Number(b.rows) - Number(a.rows), products_rows: Number(b.products) - Number(a.products),
       buffers: Number(plan.Plan['Shared Hit Blocks'] ?? 0) + Number(plan.Plan['Shared Read Blocks'] ?? 0),
       ms: round(plan['Execution Time'], 1), calls };
-    if (PROFILE) work.profile = selfTimes(a, b);
+    if (PROFILE || profile) work.profile = selfTimes(a, b);
   } finally { await db.query('rollback'); }
   // The same call for real, for its answer.
   await db.query('begin');
@@ -616,12 +622,12 @@ async function before(ctx) {
 }
 
 // ---------------------------------------------------------------- wide events under every session
-async function wide(ctx, event, limit) {
+async function wide(ctx, event, limit, { prepared = null } = {}) {
   const db = new Client(conn()); db.on('error', () => {}); await db.connect();
   const sessions = limit ? ctx.sessions.slice(0, limit) : ctx.sessions;
-  const p = await point(db);
-  for (const s of sessions) s.cursor = cursorOf(s, p);
-  const since = (await db.query('select now() t')).rows[0].t;
+  // prepared: the caller set every session's cursor and made the event's writes already (waitNarrow below).
+  if (!prepared) { const p = await point(db); for (const s of sessions) s.cursor = cursorOf(s, p); }
+  const since = prepared ? prepared.since : (await db.query('select now() t')).rows[0].t;
   // team_margin_again: the second margin change of every team, compared with the team's previous page (§20.1).
   if (event === 'team_margin' || event === 'team_margin_again') await db.query('update public.sales_teams set default_margin=default_margin+1 where id = any($1)', [ctx.teamIds]);
   // A store-wide offer starting now (as the console saves one, and as catalogue-sync-pricing tests it): the main case.
@@ -667,7 +673,7 @@ async function wide(ctx, event, limit) {
   const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
   const res = {
     event, sessions: sessions.length, page_calls: out.calls, pages: nb, wall_s: round(wall, 1), errors: out.errors, timeouts: out.timeouts || 0,
-    busy: out.busy || 0, waits: out.waits || 0, converge_ms: convergeReport(out), sections: sectionsReport(out, out.syncs),
+    busy: out.busy || 0, waits: out.waits || 0, wait_answers: waitReport(out, scaleOf(ctx, sessions)), converge_ms: convergeReport(out), sections: sectionsReport(out, out.syncs),
     db_exec_ms: round(st.ms, 1), db_cores: round(st.ms / 1000 / wall, 3), cpu_core_s: round(cpu1 - cpu0, 1),
     latency_ms: { p50: round(pct(out.latency, 50)), p95: round(pct(out.latency, 95)), p99: round(pct(out.latency, 99)) },
     memo_computations: memo.n, memo_audiences: memo.auds, memo_bound: affected * nb,
@@ -683,6 +689,83 @@ async function wide(ctx, event, limit) {
   };
   log(`wide ${event}: ${JSON.stringify(res)}`);
   return res;
+}
+
+const scaleOf = (ctx, sessions) => ctx.sessions.length / sessions.length;
+// The wait retries of an event: how many (per session and scaled to every session), and each one's time, bytes, gzip
+// bytes and narrow part (cards, patch rows, removed keys).
+function waitReport(out, scale) {
+  const wa = out.waitAnswers; const n = wa ? wa.ms.length : 0;
+  if (!n) return { calls: 0 };
+  return { calls: n, per_session_mean: round(n / Math.max(1, out.syncs), 2), all_calls: Math.round(n * scale),
+    ms: { mean: round(wa.ms.reduce((a, b) => a + b, 0) / n), p50: round(pct(wa.ms, 50)), p95: round(pct(wa.ms, 95)) },
+    bytes_mean: Math.round(wa.bytes / n), gzip_mean: Math.round(wa.gzip / n), all_gzip_bytes: Math.round(wa.gzip * scale),
+    cards_mean: round(wa.cards / n, 1), patch_rows_mean: round(wa.patchRows / n, 1), removed_mean: round(wa.removed / n, 1) };
+}
+
+// ---------------------------------------------------------------- a wide event with a non-trivial narrow set (--wait-narrow)
+// Review finding (round 3): a wait answer carries the narrow part of every page, built again on every retry
+// (commerce_catalog for every card and patch of the window; the card memo keeps at most 300 families). Measured here at
+// the end of the day: a store-wide offer starts while a 400-product re-price (whole categories, in category order) is in
+// the same window.
+// 1. Probes, with both of the server's wide slots held by another session (every answer is `mode: 'wait'`): the cost of
+//    one wait retry of a marketer and a supervisor (rows, products rows, buffers, execution ms, the functions with the
+//    most time of their own, bytes and gzip bytes), first with the store-wide offer alone, then with the re-price added
+//    (the cursor is before both). Each probe is rolled back; three of each, the median kept.
+// 2. The slots are freed and N sessions (--wide-sessions) sync through the event as in wide(): the number of wait
+//    retries, their time and bytes, the event's CPU and convergence.
+const REPRICE = Number(args['reprice-products'] || 400);
+async function waitNarrow(ctx, limit) {
+  const SLOTS = [1, 2].map((i) => `pg_catalog.hashtextextended('naturecare-catalogue-wide-slot|${i}',0)`);
+  const hold = new Client(conn()); hold.on('error', () => {}); await hold.connect();
+  const db = new Client(conn()); db.on('error', () => {}); await db.connect();
+  await db.query("set track_functions = 'all'");
+  const sessions = limit ? ctx.sessions.slice(0, limit) : ctx.sessions;
+  const m1 = sessions.find((s) => s.kind === 'm'); const sup = sessions.find((s) => s.kind === 's') || ctx.sessions.find((s) => s.kind === 's');
+  const p = await point(db);
+  for (const s of [...sessions, sup]) s.cursor = cursorOf(s, p);
+  const since = (await db.query('select now() t')).rows[0].t;
+  for (const k of SLOTS) await hold.query(`select pg_advisory_lock(${k})`);
+  const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  const probeWait = async (label) => {
+    const res = {};
+    for (const s of [m1, sup]) {
+      const runs = [];
+      for (let k = 0; k < 3; k++) {
+        const r = await probeCall(db, s, `select public.${rpcOf(s)}($1,$2)::text`, [s.cursor, null], { profile: true });
+        if (r.answer.mode !== 'wait') log(`${label}: ${s.kind} answered ${r.answer.mode} while the wide slots are held`);
+        runs.push(r);
+      }
+      const pickMed = (f) => median(runs.map(f));
+      const r0 = runs[0];
+      res[s.kind === 'm' ? 'marketer' : 'supervisor'] = { rows: pickMed((r) => r.rows), products_rows: pickMed((r) => r.products_rows),
+        buffers: pickMed((r) => r.buffers), ms: pickMed((r) => r.ms), ms_all: runs.map((r) => r.ms), bytes: r0.bytes, gzip: r0.gzip,
+        mode: runs.map((r) => r.answer.mode || 'delta').join(','), cards: r0.cards, patch_rows: r0.patch_rows, removed: (r0.answer.removed || []).length, retry_ms: r0.answer.retry_ms,
+        remaining: r0.answer.remaining ? Object.keys(r0.answer.remaining).length : 0, profile: r0.profile, calls: r0.calls };
+    }
+    log(`wait probe ${label}: ${JSON.stringify(Object.fromEntries(Object.entries(res).map(([k, v]) => [k, { rows: v.rows, products: v.products_rows, buffers: v.buffers, ms: v.ms, gzip: v.gzip, cards: v.cards, patch_rows: v.patch_rows }])))}`);
+    return res;
+  };
+  let probes;
+  let repriced;
+  try {
+    // The store-wide offer alone (the narrow set of the window is empty: no other write since the cursors).
+    await db.query(`insert into public.product_offers(id,title,kind,scope,discount_type,discount_value,starts_at,active,position,channels)
+      values($1,'عرض شامل مع إعادة تسعير','discount','all','percent',4,now(),true,5,'{customer,personal}')`, [u(`load-all-narrow-${SKUS}-${Date.now()}`)]);
+    const offerOnly = await probeWait('store-wide offer alone');
+    // A re-price of REPRICE products of whole categories, in the same window (one statement, as a console bulk edit).
+    repriced = (await db.query(`with t as (select p.id from public.products p join public.product_categories c on c.id=p.category_id
+        where p.active and p.app_published order by c.position, p.id limit $1)
+      update public.products p set price=p.price+1000 from t where p.id=t.id returning p.category_id`, [REPRICE])).rows;
+    const both = await probeWait(`store-wide offer and ${repriced.length} re-priced products`);
+    probes = { offer_only: offerOnly, offer_and_reprice: both };
+  } finally {
+    for (const k of SLOTS) await hold.query(`select pg_advisory_unlock(${k})`).catch(() => {});
+    await hold.end();
+  }
+  await db.end();
+  const event = await wide(ctx, 'store_wide_offer_reprice', limit, { prepared: { since } });
+  return { reprice_products: repriced.length, reprice_categories: new Set(repriced.map((r) => r.category_id)).size, probes, event };
 }
 
 // ---------------------------------------------------------------- the memos' sizes
@@ -977,6 +1060,17 @@ function dayModel(ramp, wides, old, boundary = []) {
         (m.runs[String(SKUS)] = m.runs[String(SKUS)] || {}).wide_only = { generated_at: new Date().toISOString(), slots: args['wide-slots'] || 'default', wide: res };
         fs.writeFileSync(OUT, JSON.stringify(m, null, 1) + '\n');
       }
+      return;
+    }
+    // --wait-narrow-only: the wide event with a 400-product re-price alone on the built database (waitNarrow above);
+    // written under runs[<skus>].wait_narrow of --out, the rest of the file left alone.
+    if (args['wait-narrow-only']) {
+      const limit = args['wide-sessions'] && args['wide-sessions'] !== 'all' ? Number(args['wide-sessions']) : null;
+      const wn = await waitNarrow(ctx, limit);
+      const m = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : { schema: 1, runs: {} };
+      (m.runs[String(SKUS)] = m.runs[String(SKUS)] || {}).wait_narrow = { generated_at: new Date().toISOString(), ...wn };
+      fs.writeFileSync(OUT, JSON.stringify(m, null, 1) + '\n');
+      log('wrote', path.relative(root, OUT));
       return;
     }
     // --geo-only: the geography change alone on the built database (scripts/perf, a re-run of the --geo phase); written
