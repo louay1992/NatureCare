@@ -482,15 +482,50 @@ end $$;
 -- One of the naturecare.catalogue_wide_slots server-wide slots (default 2), held to the end of the transaction, or
 -- false when all are taken; a slot this transaction already holds is taken again. The heavy work of a wide event (its
 -- pages, catalogue_wide_page, and the whole order of its last page, catalogue_order_of) runs only under one.
-create function naturecare_private.catalogue_wide_slot() returns boolean
+-- An audience (p_aud, p_kind: a team's marketers, a team's supervisor) holds at most naturecare.catalogue_wide_aud_slots
+-- of them at once (default 1, a try-lock of its own taken first): one member looping wide calls in parallel, forged page
+-- tokens included, can never hold every slot, so every other audience still gets one (review finding
+-- security-wide-slot-starvation).
+create function naturecare_private.catalogue_wide_slot(p_aud uuid, p_kind "char") returns boolean
 language plpgsql volatile security definer set search_path = '' as $$
-declare v_slots integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_slots', true), '')::integer, 2));
+declare
+  v_slots integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_slots', true), '')::integer, 2));
+  v_share integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_aud_slots', true), '')::integer, 1));
+  v_got boolean := false;
 begin
+  for j in 1..least(v_share, v_slots) loop
+    if pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-wide-aud|'
+        || coalesce(p_aud::text, '') || '|' || p_kind::text || '|' || j, 0)) then
+      v_got := true; exit;
+    end if;
+  end loop;
+  if not v_got then return false; end if;
   for i in 1..v_slots loop
     if pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-wide-slot|' || i, 0)) then return true; end if;
   end loop;
   return false;
 end $$;
+
+-- The audience's newest wide event as the server knows it now: `x<xid>` of its newest logged wide patch (a team's
+-- margin for marketers, a store-wide patch for both) and `b<epoch>:<offer>` of the newest store-wide offer boundary
+-- already passed, in catalogue_changed's notation, separated by `|`. A wide key whose parts are each empty or these is
+-- the key of the current event; any other key (a page token of an earlier event, or one a client forged) is answered
+-- for the call only, never kept (review finding security-wide-slot-starvation).
+create function naturecare_private.catalogue_wide_event(p_kind "char", p_team uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select coalesce('x' || greatest(
+      (select pg_catalog.max(c.xid) from naturecare_private.catalogue_changes c
+        where (c.kind = 'g' and c.patch and c.aud is null) or (p_kind = 'm' and c.kind = 't' and c.aud = p_team)),
+      (select pg_catalog.max(k.max_xid) from naturecare_private.catalogue_compact k
+        where (k.kind = 'g' and k.patch and k.aud = '00000000-0000-0000-0000-000000000000')
+          or (p_kind = 'm' and k.kind = 't' and k.aud = p_team)))::text, '')
+    || '|' || coalesce((select 'b' || pg_catalog.max(extract(epoch from greatest(
+        case when f.starts_at <= pg_catalog.now() then f.starts_at end,
+        case when f.ends_at <= pg_catalog.now() then f.ends_at end))::text || ':' || f.id::text)
+      from public.product_offers f where f.scope = 'all' and f.kind in ('discount', 'bundle', 'gift', 'multibuy', 'delivery')
+        and (f.starts_at <= pg_catalog.now() or f.ends_at <= pg_catalog.now())), '')
+$$;
+create index catalogue_changes_wide on naturecare_private.catalogue_changes (xid) where kind = 't' or (kind = 'g' and patch);
 
 -- One page of a wide patch (§20.1), computed once per (audience, change key, page count, page) and kept: later
 -- requesters of the same audience read it. Under a read-only transaction it is computed for the call only. Items carry
@@ -512,12 +547,13 @@ end $$;
 -- server-wide slots (default 2: a wide event never takes more than two cores, whatever the number of sessions). When
 -- either is taken the call computes another page of the same event that nobody has (so the work goes on while it waits)
 -- and returns null: the sync then answers `mode: 'wait'` with a retry hint, nothing else, and the app asks again.
-create function naturecare_private.catalogue_wide_page(p_kind "char", p_aud uuid, p_key text, p_group text, p_nb integer, p_b integer)
+create function naturecare_private.catalogue_wide_page(p_kind "char", p_aud uuid, p_key text, p_group text, p_nb integer, p_b integer,
+  p_token boolean)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare
   v jsonb; v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
   v_group integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_group', true), '')::integer, 1));
-  v_mine boolean; v_bs integer[];
+  v_mine boolean; v_bs integer[]; v_ev text; v_k text[];
 begin
   select t.body into v from naturecare_private.catalogue_team_patches t
   where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
@@ -526,10 +562,19 @@ begin
   -- only, so client input can never grow the memo (review finding). Counted on a miss only: a hit reads no product.
   v_write := v_write and (p_nb = naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()))
     or exists (select 1 from naturecare_private.catalogue_team_patches t where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb));
+  -- A window that ends at a page token the client sent (p_token) is kept only when its key is the current event's: a
+  -- token of an earlier event, or a forged one, never writes the memo nor evicts a page of it (review finding
+  -- security-wide-slot-starvation). A first page's window ends now: its key is the current event's.
+  if v_write and p_token then
+    v_ev := naturecare_private.catalogue_wide_event(p_kind, p_aud);
+    v_k := pg_catalog.string_to_array(case when pg_catalog.left(p_key, 2) = 's|' then pg_catalog.substr(p_key, 3) else p_key end, '|');
+    v_write := (v_k[2] = '' or v_k[2] = pg_catalog.split_part(v_ev, '|', 1)) and (v_k[3] = '' or v_k[3] = pg_catalog.split_part(v_ev, '|', 2));
+  end if;
+  -- Every computation, kept or not, runs under the audience's share of the server's wide slots.
+  if not naturecare_private.catalogue_wide_slot(p_aud, p_kind) then return null; end if;
   if not v_write then
     return naturecare_private.catalogue_wide_build(p_kind, p_aud, p_key, p_group, p_nb, array[p_b], false);
   end if;
-  if not naturecare_private.catalogue_wide_slot() then return null; end if;
   v_mine := pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || p_b, 0));
   -- Its own page when nobody else is computing it (another call may have kept it between the first read and the lock),
   -- with the next pages of the event that nobody has and nobody is computing, up to naturecare.catalogue_wide_group
@@ -787,7 +832,8 @@ begin
     -- wide slot, as the pages are, or not at all (no row: the core answers `wait`). Fifty teams' last pages computing
     -- their whole orders at once, on four cores shared with the pages, ran one of them into the 8 s timeout (0.7 s
     -- alone at 5,200 SKUs).
-    if pg_catalog.current_setting('naturecare.catalogue_order_slot', true) = 'on' and not naturecare_private.catalogue_wide_slot() then
+    if pg_catalog.current_setting('naturecare.catalogue_order_slot', true) = 'on'
+      and not naturecare_private.catalogue_wide_slot(coalesce(p_team, '00000000-0000-4000-8000-00000000000b'), p_kind) then
       return;
     end if;
     select coalesce(pg_catalog.array_agg(o.gkey order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id), '{}'),
@@ -944,7 +990,8 @@ begin
     -- A wide patch's page first (step 6): when it is not ready and this call cannot compute it, nothing else is done
     -- and the viewer is told to come back (`mode: 'wait'`, `retry_ms`); her cursor and page token stay as they were.
     if (v_w ->> 'wide')::boolean then
-      v_wide := naturecare_private.catalogue_wide_page(p_kind, v_maud, v_mpre || (v_w ->> 'wide_key'), v_w ->> 'wide_group', v_nb, v_b);
+      v_wide := naturecare_private.catalogue_wide_page(p_kind, v_maud, v_mpre || (v_w ->> 'wide_key'), v_w ->> 'wide_group', v_nb, v_b,
+        p_page is not null);
       -- The last page also carries the order, which the event may have moved for the whole audience: one call of the
       -- audience recomputes it (the order memo's try-lock, held to its commit) and the others wait for it, rather than
       -- every member at her last page computing the whole order at once (2 of 24,873 calls of a 5,200-SKU tier revision
@@ -1251,9 +1298,10 @@ revoke all on function naturecare_private.catalogue_bucket(uuid, integer), natur
   naturecare_private.catalogue_top_products(), naturecare_private.catalogue_top_ver(jsonb),
   naturecare_private.catalogue_top_patch(jsonb, text),
   naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),
-  naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer),
+  naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer, boolean),
   naturecare_private.catalogue_wide_build("char", uuid, text, text, integer, integer[], boolean),
-  naturecare_private.catalogue_wide_retry_ms(uuid, text, integer), naturecare_private.catalogue_wide_slot(), naturecare_private.catalogue_dict_of(jsonb, jsonb),
+  naturecare_private.catalogue_wide_retry_ms(uuid, text, integer), naturecare_private.catalogue_wide_slot(uuid, "char"),
+  naturecare_private.catalogue_wide_event("char", uuid), naturecare_private.catalogue_dict_of(jsonb, jsonb),
   naturecare_private.catalogue_order(uuid),
   naturecare_private.catalogue_order_of("char", uuid, uuid, uuid), naturecare_private.catalogue_card_order_keys(uuid, uuid[]),
   naturecare_private.catalogue_sync_core("char", text, text, uuid)
