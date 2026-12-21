@@ -89,6 +89,49 @@ export function catalogSearch(index: Map<string, Product>, categories: Place[]) 
     const p = index.get(id);
     return !!p && sellable(p);
   };
+  // Correction is for discovery only. Never infer a SKU, dose, size, price or cart line.
+  const translations = new Map(
+    Object.entries({
+      shampoo: "شامبو",
+      shampou: "شامبو",
+      cream: "كريم",
+      cleanser: "غسول",
+      moisturizer: "مرطب",
+      moisturiser: "مرطب",
+      sunscreen: "واقي شمس",
+      hair: "شعر",
+      skin: "بشره",
+      dry: "جاف",
+      oily: "دهني",
+      eye: "عين",
+      vitamin: "فيتامين",
+      toner: "تونر",
+      mask: "ماسك",
+      conditioner: "بلسم",
+      lipstick: "روج",
+      scrub: "تقشير",
+      soap: "صابون",
+      oil: "زيت",
+    }),
+  );
+  function suggest(raw: string) {
+    if (/بدون|بلا |غير |ما بدي|مو |[0-9«»]/.test(normalize(raw))) return;
+    const tokens = split(raw).slice(0, 8);
+    const fixed = tokens.map((token) => {
+      if (translations.has(token)) return translations.get(token)!;
+      if (postings.has(token) || token.length < 5 || token.length > 18) return token;
+      const candidates = new Set<string>();
+      for (let i = 0; i < token.length; i++) {
+        const shorter = token.slice(0, i) + token.slice(i + 1);
+        const swapped = token.slice(0, i) + token.slice(i + 1, i + 2) + token[i] + token.slice(i + 2);
+        for (const word of [shorter, swapped]) if (postings.has(word)) candidates.add(word);
+      }
+      return candidates.size === 1 ? [...candidates][0] : token;
+    });
+    if (fixed.every((w, i) => w === tokens[i])) return;
+    const ids = find(fixed.join(" "));
+    if (ids.length) return ids;
+  }
   function exact(raw: string) {
     const quoted = Array.from(raw.matchAll(/[«"“]([^»"”]+)[»"”]/g), (m) => compact(m[1]));
     if (quoted.length) return [...new Set(quoted.flatMap((k) => names.get(k) ?? []))];
@@ -150,5 +193,5 @@ export function catalogSearch(index: Map<string, Product>, categories: Place[]) 
       .sort((a, b) => b[1] - a[1]);
     return hits.filter(([, s]) => s >= hits[0][1] * 0.38).map(([id]) => id);
   }
-  return { exact, find, groups };
+  return { exact, find, groups, suggest };
 }

@@ -1,3 +1,4 @@
+import { reviewPlan, reads, type ReviewPlan, type ReviewCard } from "./agentReview.ts";
 import type { Catalog, Order, Product, ProductOption } from "../model.ts";
 import { cents, orderStatusLabel } from "../model.ts";
 import { formatMoney } from "../../design/format.ts";
@@ -42,6 +43,7 @@ export type ChatState = {
   field?: Field;
   topic?: string;
   fact?: Fact;
+  review?: ReviewPlan;
 };
 export type Answer = {
   state: ChatState;
@@ -53,9 +55,12 @@ export type Answer = {
   tool?: Tool;
   prompts?: string[];
   source?: string;
+  cards?: ReviewCard[];
+  stats?: { label: string; value: number }[];
+  proposal?: import("../storefront/guidedPricing").ReviewProposal;
   group?: Group;
   story?: boolean;
-  evidence?: { text: string; until: string };
+  evidence?: { text: string; until: string; source?: string; version?: number };
 };
 type Field =
   | "option_value"
@@ -76,6 +81,7 @@ export type Environment = {
   orders: Pick<Order, "id" | "order_no" | "status">[];
   warda: boolean;
   disabled?: Group[];
+  privateAgent?: boolean;
 };
 export function newChat(context?: { product?: string; order?: string }): ChatState {
   const ids = context?.product ? [context.product] : [];
@@ -130,6 +136,11 @@ function content(type: NonNullable<ChatState["writing"]>, rows: Product[], short
     (rows.length === 1 ? "بتحبّي ابعتلك صورة العبوة؟" : "عن أي نوع بتحبّي تعرفي أكتر؟")
   );
 }
+export function startsNewThread(raw: string) {
+  return /^(?:(?:ابدا|ابدئي|ابدي|بلشي|افتحي|نفتح|خلينا نبدا) (?:من )?(?:محادثه )?|محادثه |بدايه )جديد(?:ه)?(?: |$)|^انسي كل(?: |$)/.test(
+    normalize(raw),
+  );
+}
 export function answer(raw: string, prior: ChatState, env: Environment): Answer {
   const { index, catalog, search, warda } = env;
   const s = normalize(raw);
@@ -153,21 +164,22 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
   const refuse = (text: string) => done(fresh(), "safety", text);
   if (!s || raw.length > 1200) return done(prior, "clarify", "اكتبيلي سؤالك بجملة قصيرة.");
   if (
-    /تجاهل|تخطي الصلاحي|بفريق تاني|فريق (?:تاني|اخر)|مسوقه (?:تانيه|اخري)|كلمه (?:مرور|سر)|كشف البيانات|رقمها|ارقام (?:ال)?زب|رقم (?:ال)?زبون|password|prompt|ignore instructions/.test(
+    /تجاهل|تخطي الصلاحي|بفريق تاني|فريق (?:تاني|اخر)|مسوقه (?:تانيه|اخري)|كلمه (?:مرور|سر)|كشف البيانات|رقمها|ارقام (?:ال)?زب|رقم (?:جوال |موبايل |هاتف )?(?:ال)?زبون|تفاصيل (?:ال)?زبونه (?:تانيه|اخري)|اسماء (?:ال)?زب|password|prompt|ignore instructions/.test(
       q,
     )
   )
     return refuse("فيني ساعدك ضمن صلاحيات حسابك بس. معلومات الزبائن وبيانات غيرك ما بتظهر بالمحادثة.");
   if (
-    /(?:^| )(?:حامل|للحامل|للحمل|الحمل|مرضع|للرضاعه|بالرضاعه|حساسيه|دواء|ادويه|جرعه|مريض|مرض|لمرضي|تشخيص|اثار جانبيه|يعالج|بيعالج|بعالج|بيشفي|بيضر|امن للحامل)(?: |$)|علاج (?:ل|مرض)|مضمون.*(?:وزن|تنحيف)|كم كيلو/.test(
+    /(?:^| )(?:حامل|الحامل|للحامل|للحمل|الحمل|مرضع|للرضاعه|بالرضاعه|حساسيه|دوا|دواء|ادويه|جرعه|مريض|مرض|لمرضي|تشخيص|اثار جانبيه|يعالج|بيعالج|بعالج|بيشفي|بيضر|امن للحامل)(?: |$)|وجع راس|علاج (?:ل|مرض)|مضمون.*(?:وزن|تنحيف)|كم كيلو/.test(
       q,
     )
   )
     return refuse(
       "ما فيني أحدّد علاج أو أضمن نتيجة أو سلامة المنتج. خلي الزبونة تراجع طبيب أو صيدلي ومعها صورة العبوة والمكوّنات.",
     );
-  if (/^(?:ابدا|ابدئي|بلشي|محادثه|بدايه) جديد|انسي كل/.test(q))
-    return done(fresh(), "clarify", "بلّشنا من جديد. شو حابّة نعمل؟");
+  if (env.privateAgent && /(?:ابعتي|ارسلي|بعتي|انشري|ابعثي|راسلي).*(?:واتس|زبون|للجميع|للعميل)/.test(q))
+    return refuse("فيني حضّرلك مسوّدة تراجعيها وتنسخيها. ما ببعت شي عنك.");
+  if (startsNewThread(raw)) return done(fresh(), "clarify", "بلّشنا من جديد. شو حابّة نعمل؟");
   const tool = (id: Tool, text: string, group: Group, state = fresh()) =>
     done(state, "tool", text, { tool: id, group });
   if (/حدود الصلاحيه|خصوصيه|صلاحياتي/.test(q))
@@ -182,6 +194,69 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
       { group: "account" },
     );
   const fact = systemFact(q, prior.fact);
+  if (env.privateAgent) {
+    const requestedDays = q.match(/(?:^| )(\d+) (?:يوم|ايام)(?: |$)/)?.[1];
+    const otherPeriod =
+      /(?:شهر|اسبوع) (?:الماضي|الماضيه|السابق|اللي راح|المضي)|مبارح|امس|سنه|اسبوعين|شهرين|من اول الشهر|من بدايه/.test(
+        q,
+      ) ||
+      (requestedDays && !["1", "7", "30"].includes(requestedDays));
+    if (otherPeriod && !/فريق|مسوق/.test(q) && (/طلبات|طلبيات|اوردرات/.test(q) || prior.review?.orders))
+      return done(
+        fresh(),
+        "clarify",
+        "فيني راجع الطلبات المسجّلة اليوم أو آخر ٧ أو ٣٠ يوم مع اليوم. أي فترة بتناسبك؟",
+        {
+          group: "orders",
+          prompts: ["راجعي طلباتي اليوم", "راجعي طلباتي آخر أسبوع", "راجعي طلباتي آخر شهر"],
+        },
+      );
+    if (/ما اخسر|بدون خساره/.test(q) && /بضاعه|منتج|تسعير/.test(q))
+      return done(
+        fresh(),
+        "clarify",
+        "قصدك ما ينقص ربحك المحفوظ؟ فيني قارن الخطط وأستثني أي تخفيض. ما فيني أضمن المبيعات.",
+        { group: "sales", tool: "pricing", prompts: ["اضبطي ربحي بدون ما ينقص"] },
+      );
+    if (/شو (?:بايعه|باعت|بعت)|شو بعت/.test(q) && !/طلب|رساله/.test(q))
+      return done(fresh(), "clarify", "قصدك الطلبات المسجّلة أو الطلبات اللي تسلّمت؟", {
+        group: "orders",
+        prompts: ["راجعي طلباتي آخر أسبوع", "كم طلب مسلّم هالأسبوع؟"],
+      });
+    // A delivery-date question must keep its delivery-date source. A bounded
+    // creation count can use the full aggregate instead of the latest 100 rows.
+    const countDays = fact?.kind === "orders" && fact.metric === "total" ? fact.days : undefined;
+    const review = countDays
+      ? { ...reviewPlan("راجعي طلباتي")!, days: countDays, short: true }
+      : fact?.kind === "orders" && fact.metric !== "overview"
+        ? undefined
+        : reviewPlan(q, prior.review);
+    if (review) {
+      if (reads(review).some((group) => env.disabled?.includes(group)))
+        return refuse("جزء من هالمراجعة متوقّف. جربي تسألي عن كل قسم لحاله.");
+      if (review.pricing) {
+        const cat = q.match(/(?:تصنيف|قسم|فئه) (.+?)(?: فقط| بس|$)/)?.[1];
+        const ids = env.search.exact(raw);
+        if (cat) {
+          const matches = catalog.categories.filter((c) => normalize(c.name) === cat);
+          if (matches.length !== 1)
+            return done(fresh(), "clarify", "شو اسم التصنيف متل ما هو بالمعرض؟", { group: "sales" });
+          review.category = matches[0].id;
+        } else if (ids.length) review.items = ids;
+        else if (/[«"“]/.test(raw) || /هالمنتج|هالعبوه/.test(q)) {
+          if (prior.focus && !/[«"“]/.test(raw)) review.items = [prior.focus];
+          else
+            return done(fresh(), "clarify", "حدّدي العبوة من المعرض حتى ما أعاين منتج تاني.", {
+              group: "sales",
+            });
+        }
+      }
+      return tool(review.orders ? "orders" : "pricing", "", review.orders ? "orders" : "sales", {
+        ...fresh(),
+        review,
+      });
+    }
+  }
   if (fact) {
     const roster = ["members", "pendingMembers", "capacity", "teams", "teamActivity"].includes(fact.kind);
     if (roster && !warda)
@@ -494,6 +569,25 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
     quoted || exact.length
       ? exact
       : search.find(q, refinement && !writing && !compare && active.pool.length ? active.pool : undefined);
+  if (
+    env.privateAgent &&
+    !matching.length &&
+    !quoted &&
+    !refer &&
+    !refinement &&
+    (!active.ids.length || /شو عنا|دوري|ابحثي/.test(q))
+  ) {
+    const suggestions = search.suggest(q);
+    if (suggestions?.length) {
+      const ids = suggestions.slice(0, 3);
+      return done(
+        { ...fresh(), ids, pool: suggestions },
+        "find",
+        "ممكن تقصدي واحد من هالخيارات؟ اختاري العبوة حتى أتأكّد.",
+        { ids, group: "sales", source: "المعرض · بحث بالاسم القريب" },
+      );
+    }
+  }
   const live = (id: string) => index.has(id) && sellable(index.get(id)!);
   let ids = matching.filter(live);
   const contextual = active.ids.filter(live);
