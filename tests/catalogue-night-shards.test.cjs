@@ -75,10 +75,13 @@ test('catalogue night shards | the procedure',async t=>{
   assert.deepEqual(await q(`select objid from pg_locks where locktype='advisory' and pid=pg_backend_pid()`),[]);
  });
 
- // Each night starts from nothing; every write of an audience's run (its state row) is counted.
- const reset=()=>db.exec(`truncate naturecare_private.catalogue_fingerprints,naturecare_private.catalogue_label_fingerprints,
-  naturecare_private.catalogue_reconcile_state,naturecare_private.catalogue_reconcile_runs,naturecare_private.catalogue_reconcile_overdue,
-  naturecare_private.catalogue_drift;delete from public.night_runs`);
+ // Each night starts from nothing; every write of an audience's run (its state row) is counted. The tables are emptied
+ // only where they exist, so that on a tree without the shards' bookkeeping these tests fail on the behaviour.
+ const reset=()=>db.exec(`do $$ declare t text; begin
+   foreach t in array array['catalogue_fingerprints','catalogue_label_fingerprints','catalogue_reconcile_state',
+     'catalogue_reconcile_runs','catalogue_reconcile_overdue','catalogue_drift'] loop
+    if to_regclass('naturecare_private.'||t) is not null then execute format('truncate naturecare_private.%I',t); end if;
+   end loop; end $$;delete from public.night_runs`);
  const result=async()=>({
   cards:await q('select kind::text,aud,gkey,fp from naturecare_private.catalogue_fingerprints order by 1,2,3'),
   labels:await q('select product_id,fp from naturecare_private.catalogue_label_fingerprints order by 1'),
@@ -109,24 +112,42 @@ test('catalogue night shards | the procedure',async t=>{
   assert.deepEqual(await result(),{...one,runs:one.runs.map(r=>({...r,n:1}))});
  });
 
- await t.test('a shard whose job never ran is reported, and the next night reconciles its audiences',async()=>{
-  await reset();
+ // No grace for shards not started yet in the next two (their jobs run a minute after shard 0's; default 5 minutes).
+ const graceless=async()=>{
+  await db.exec("set naturecare.catalogue_shard_grace = '0'");
+  t.after(()=>db.exec('reset naturecare.catalogue_shard_grace').catch(()=>{}));
+ };
+
+ await t.test('a shard whose job never ran is reported',async()=>{
+  await reset();await graceless();
   await q('call naturecare_private.catalogue_nightly($1)',[N]);
   assert.deepEqual((await q(`select detail from naturecare_private.catalogue_drift where lane='shard'`)).map(r=>r.detail),
    [{shards:N,missing:[...new Set(others.map(a=>a.shard))].sort((a,b)=>a-b),audiences:others.length}]);
+ });
+
+ await t.test('the next night reconciles the audiences of a shard whose job never ran',async()=>{
+  await reset();await graceless();
+  await q('call naturecare_private.catalogue_nightly($1)',[N]);
   await q('call naturecare_private.catalogue_nightly($1)',[N]);
   assert.deepEqual((await result()).runs,[{kind:'L',aud:'00000000-0000-0000-0000-000000000000',n:2},
    ...audiences.map(a=>({kind:a.kind,aud:a.aud,n:a.shard===0?2:1}))],'shard 0 and the labels each night, the others once');
  });
 
- await t.test('a shard that started and never ends is waited for at most naturecare.catalogue_shard_wait',async()=>{
+ // (A shard that started and never ends is waited for at most naturecare.catalogue_shard_wait: concurrency case 17 on
+ // PostgreSQL 17, with the shard's session really held.)
+
+ await t.test('an audience that fails is logged as an error drift row, and the night goes on',async()=>{
   await reset();
-  await q('insert into naturecare_private.catalogue_reconcile_runs(shard,shards,started_at,beat_at) values (1,$1,now(),now())',[N]);
-  await db.exec("set naturecare.catalogue_shard_wait = '2 seconds'");
-  t.after(()=>db.exec('reset naturecare.catalogue_shard_wait').catch(()=>{}));
-  const t0=Date.now();
-  await q('call naturecare_private.catalogue_nightly($1)',[N]);
-  const ms=Date.now()-t0;
-  assert.ok(ms>=2000&&ms<30000,`the night ended after ${ms} ms`);
+  await db.exec(`create trigger night_fault before insert or update on naturecare_private.catalogue_reconcile_state
+    for each row execute function public.night_fault();`);
+  t.after(()=>db.exec('drop trigger if exists night_fault on naturecare_private.catalogue_reconcile_state').catch(()=>{}));
+  const failed=await q('call naturecare_private.catalogue_reconcile()').then(()=>null,e=>e.message);
+  await db.exec('drop trigger night_fault on naturecare_private.catalogue_reconcile_state');
+  assert.equal(failed,null,'the night ends');
+  const marketers=audiences.filter(a=>a.kind==='m');
+  assert.deepEqual(await q(`select aud::text,detail->>'kind' kind,detail->>'message' message from naturecare_private.catalogue_drift
+    where lane='error' order by 1`),marketers.map(a=>({aud:a.aud,kind:'m',message:'planted fault'})),'one error row per failed audience');
+  assert.deepEqual((await result()).runs,[{kind:'L',aud:'00000000-0000-0000-0000-000000000000',n:1},
+   ...audiences.filter(a=>a.kind!=='m').map(a=>({kind:a.kind,aud:a.aud,n:1}))],'the other audiences and the labels are reconciled');
  });
 });

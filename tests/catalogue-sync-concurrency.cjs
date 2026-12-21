@@ -335,6 +335,73 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   await exact('a label flipped under the cache lock, then back');
   await labelsExact('labels after the flip and back');
   console.log('15. a label flipped under the cache lock and back: every viewer exact');
+
+  // The night in shards (catalogue_jobs_schedule: shard 0 with the ranks, the other shards a minute later). N is the
+  // smallest number of shards that leaves audiences in shard 0 and elsewhere (the teams' ids are random).
+  const shardsOf=n=>c.raw(`select x.kind::text,x.team::text aud,(hashtext(x.team::text) & 2147483647) % $1 shard from (
+    select 'm'::"char" kind,t.id team from sales_teams t where t.active
+     and exists (select 1 from marketer_memberships m where m.team_id=t.id and m.status='approved')
+    union all select 's',t.id from sales_teams t where t.active and t.supervisor_auth_id is not null) x order by 1,2`,[n]);
+  let N=2;
+  while(N<8&&new Set((await shardsOf(N)).map(a=>a.shard===0)).size<2)N++;
+  const audiences=await shardsOf(N),nightConns=more.slice(0,N);
+  const pidOf=async x=>(await x.query('select pg_backend_pid() p')).rows[0].p;
+  const waitingOn=async(pid,ev)=>(await R.query('select wait_event_type,wait_event from pg_stat_activity where pid=$1',[pid])).rows[0]?.[ev];
+  const driftRows=async()=>(await c.raw('select lane,detail from naturecare_private.catalogue_drift order by id')).map(x=>JSON.stringify(x));
+
+  // 16. The default schedule with a small fleet (review finding of 2026-12-21): shard 0 is done with the ranks and its
+  //     few audiences before the other shards' jobs start. It waits for them instead of finding last night's rows,
+  //     reporting them missing and ending the night first: no `shard` drift, nothing overdue, and the end of the night
+  //     comes after every shard.
+  await c.raw(`update naturecare_private.catalogue_reconcile_state set at=at-interval '1 day'`);
+  await c.raw(`insert into naturecare_private.catalogue_reconcile_runs(shard,shards,started_at,beat_at,finished_at)
+   select i,$1,now()-interval '1 day',now()-interval '1 day',now()-interval '1 day' from generate_series(0,$1-1) i
+   on conflict (shard) do update set shards=excluded.shards,started_at=excluded.started_at,beat_at=excluded.beat_at,finished_at=excluded.finished_at`,[N]);
+  const drift16=await driftRows();
+  const pid16=await pidOf(nightConns[0]);
+  let night0Done=false;
+  const night0=nightConns[0].query('call naturecare_private.catalogue_nightly($1)',[N]).then(()=>null,e=>e).finally(()=>{night0Done=true;});
+  // The other shards start once shard 0 is waiting, or done.
+  for(let i=0;i<1200&&!night0Done&&await waitingOn(pid16,'wait_event')!=='PgSleep';i++)await sleep(25);
+  const others16=await Promise.all(nightConns.slice(1).map((x,i)=>x.query('call naturecare_private.catalogue_reconcile(null,$1,$2)',[i+1,N]).then(()=>null,e=>e)));
+  assert.deepEqual([await night0,...others16],Array(N).fill(null),'every shard ran');
+  assert.deepEqual((await driftRows()).slice(drift16.length),[],'no drift: no shard reported missing');
+  assert.deepEqual(await c.raw('select * from naturecare_private.catalogue_reconcile_overdue'),[],'nothing overdue');
+  const runs16=await c.raw('select shard,finished_at from naturecare_private.catalogue_reconcile_runs order by shard');
+  for(const r of runs16.slice(1))assert.ok(runs16[0].finished_at>=r.finished_at,`the night ends after shard ${r.shard}`);
+  const tonight=await c.raw(`select count(*)::int n from naturecare_private.catalogue_reconcile_state where kind<>'L' and at>now()-interval '1 hour'`);
+  assert.equal(tonight[0].n,audiences.length,'every audience reconciled tonight');
+  console.log(`16. the default schedule with a small fleet: shard 0 waited for the ${N-1} later shard(s); no drift, nothing overdue`);
+
+  // 17. A shard that started and never ends (its session held on its audiences' state rows) is waited for at most
+  //     naturecare.catalogue_shard_wait (review finding night-perf-4): shard 0 then ends the night and keeps the held
+  //     audiences overdue for the next night.
+  const stuck=audiences.filter(a=>a.shard!==0),busy=[...new Set(stuck.map(a=>a.shard))];
+  await c.raw(`insert into naturecare_private.catalogue_reconcile_state(kind,aud,snap,at)
+   select k::"char",a::uuid,pg_current_snapshot(),now()-interval '1 day' from unnest($1::text[],$2::text[]) x(k,a)
+   on conflict (kind,aud) do update set at=excluded.at`,
+   [stuck.map(a=>a.kind),stuck.map(a=>a.aud)]);
+  let ended17,ms17;
+  const late=[];
+  await X.query('begin');
+  try{
+   await X.query(`select 1 from naturecare_private.catalogue_reconcile_state s join unnest($1::text[],$2::text[]) x(k,a)
+     on s.kind::text=x.k and s.aud::text=x.a for update of s`,[stuck.map(a=>a.kind),stuck.map(a=>a.aud)]);
+   const pids=await Promise.all(busy.map(i=>pidOf(nightConns[i])));
+   for(let i=1;i<N;i++)late.push(nightConns[i].query('call naturecare_private.catalogue_reconcile(null,$1,$2)',[i,N]).then(()=>null,e=>e));
+   for(let i=0;i<400&&!(await Promise.all(pids.map(p=>waitingOn(p,'wait_event_type')))).every(w=>w==='Lock');i++)await sleep(25);
+   await nightConns[0].query("set naturecare.catalogue_shard_wait='2 seconds'");
+   const t17=Date.now();
+   ended17=await nightConns[0].query('call naturecare_private.catalogue_reconcile(null,0,$1)',[N]).then(()=>null,e=>e);
+   ms17=Date.now()-t17;
+  }finally{await X.query('commit');}
+  await Promise.all(late);
+  await nightConns[0].query('reset naturecare.catalogue_shard_wait');
+  assert.equal(ended17,null,'shard 0 ends the night');
+  assert.ok(ms17>=2000&&ms17<15000,`shard 0 waited ${ms17} ms for the held shard(s) (at most 2 s of waiting)`);
+  assert.deepEqual((await c.raw('select kind::text,aud::text from naturecare_private.catalogue_reconcile_overdue order by 1,2')),
+   stuck.map(a=>({kind:a.kind,aud:a.aud})),'the held audiences are kept for the next night');
+  console.log(`17. a shard held mid-night: shard 0 waited ${ms17} ms (bound 2 s) and kept ${stuck.length} audience(s) overdue`);
   console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
  }finally{
   await Promise.allSettled(conns.map(x=>x.end()));
