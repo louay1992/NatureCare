@@ -910,7 +910,7 @@ declare
   v_fields text[] := naturecare_private.catalogue_patch_fields('all');
   v_fa text[]; v_gidx integer[]; v_forced uuid[]; v_bsnap pg_snapshot; v_bt timestamptz; v_bw jsonb;
   v_top boolean; v_hit jsonb; v_miss uuid[]; v_x jsonb; v_msnap pg_snapshot; v_mr record; v_topj jsonb; v_tm record;
-  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
+  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off'; v_wait boolean := false;
 begin
   if p_kind = 's' then
     v_team := p_viewer;
@@ -1022,8 +1022,12 @@ begin
           naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams())))
         else naturecare_private.catalogue_pages(pg_catalog.cardinality(v_cards) + pg_catalog.cardinality(v_patch)) end;
     end if;
-    -- A wide patch's page first (step 6): when it is not ready and this call cannot compute it, nothing else is done
-    -- and the viewer is told to come back (`mode: 'wait'`, `retry_ms`); her cursor and page token stay as they were.
+    -- A wide patch's page first (step 6): when it is not ready and this call cannot compute it, the viewer is told to
+    -- come back (`mode: 'wait'`, `retry_ms`), with no cursor nor page token: hers stay as they were. The narrow part of
+    -- the page still comes with it (review finding wide-geo-memo-2, §20.3: a limited offer that ran out, a hidden or
+    -- recalled card, at the very next sync, not after the event's convergence): the cards and patches of the families
+    -- changed for her, `removed`, the top-level keys and, on the first page, the lanes and the labels. The client
+    -- applies them as it applies a delta and asks again; the answer that ends the wait sends them again with the rest.
     if (v_w ->> 'wide')::boolean then
       v_wide := naturecare_private.catalogue_wide_page(p_kind, v_maud, v_mpre || (v_w ->> 'wide_key'), v_w ->> 'wide_group', v_nb, v_b,
         p_page is not null);
@@ -1033,11 +1037,7 @@ begin
       -- 5,200-SKU tier revision ran into the 8 s timeout there). Once it is computed, the memo answers the others
       -- without the lock (review finding wide-geo-memo-3: every last page took the lock, so a team's last pages ran one
       -- at a time).
-      if v_wide is null then
-        perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
-        return pg_catalog.jsonb_build_object('schema', 2, 'mode', 'wait', 'server_time', pg_catalog.now(),
-          'retry_ms', naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb));
-      end if;
+      v_wait := v_wide is null;
     end if;
     v_cards := array(select f from pg_catalog.unnest(v_cards) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
     v_patch := array(select f from pg_catalog.unnest(v_patch) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
@@ -1177,7 +1177,7 @@ begin
     -- is part of her cursor, the base's clock not after hers, and nothing wide reached her between them; then the
     -- families changed for her between the base and her cursor get their whole group, every other card only the
     -- fields that differ from the base (none: no row). Otherwise every card gets its whole group, as before.
-    if (v_w ->> 'wide')::boolean then
+    if (v_w ->> 'wide')::boolean and not v_wait then
       v_fa := array(select pg_catalog.jsonb_array_elements_text(v_wide -> 'fa'));
       v_gidx := array(select pg_catalog.array_position(v_fa, f.f) from pg_catalog.jsonb_array_elements_text(v_wide -> 'f') with ordinality f(f, o) order by f.o);
       v_forced := null;
@@ -1241,23 +1241,21 @@ begin
     -- The order, when a change may have moved, added or removed a card (§6.7): with full cards (their place), and after
     -- a wide patch (visibility may flip anywhere). A narrow field patch never rebuilds the whole order: the card order
     -- is by name, a card it hides is in `removed`, and one it shows is fetched with its place through `cards:`.
-    if (v_w ->> 'ordish')::boolean and (pg_catalog.jsonb_array_length(v_cardsj) > 0
+    -- A wait answer carries no order: its full cards are placed by the answer that ends the wait.
+    if not v_wait and (v_w ->> 'ordish')::boolean and (pg_catalog.jsonb_array_length(v_cardsj) > 0
       or (v_b = v_nb - 1 and (v_w ->> 'wide')::boolean)) then
       perform pg_catalog.set_config('naturecare.catalogue_order_slot', case when (v_w ->> 'wide')::boolean then 'on' else '' end, true);
       select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order_of(p_kind, v_team, v_aud, v_order_team) o;
       perform pg_catalog.set_config('naturecare.catalogue_order_slot', '', true);
       if v_order is null then
         -- Every wide slot is busy and the order must be computed again: the viewer comes back for this page.
-        perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
-        return pg_catalog.jsonb_build_object('schema', 2, 'mode', 'wait', 'server_time', pg_catalog.now(),
-          'retry_ms', naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb));
-      end if;
-      if pg_catalog.jsonb_array_length(v_cardsj) > 0 then
+        v_wait := true;
+      elsif pg_catalog.jsonb_array_length(v_cardsj) > 0 then
         v_out := v_out || pg_catalog.jsonb_build_object('after', (select pg_catalog.jsonb_object_agg(o.k, o.prev) from (
           select u.k, pg_catalog.lag(u.k) over (order by u.n) prev from pg_catalog.unnest(v_order) with ordinality u(k, n)) o
           where o.k in (select naturecare_private.catalogue_gkey(x) from pg_catalog.jsonb_array_elements(v_cardsj) x)));
       end if;
-      if v_b = v_nb - 1 then v_out := v_out || pg_catalog.jsonb_build_object('order_hash', v_hash); end if;
+      if v_b = v_nb - 1 and v_order is not null then v_out := v_out || pg_catalog.jsonb_build_object('order_hash', v_hash); end if;
     end if;
     -- The lanes, on the first page (§6.4): limited offers' remaining counts and the stock of the options a card can
     -- show (a hidden option's id never travels; its card is sent again without it).
@@ -1279,6 +1277,11 @@ begin
     end if;
   end if;
 
+  if v_wait then
+    perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
+    return v_out || pg_catalog.jsonb_build_object('mode', 'wait',
+      'retry_ms', naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb));
+  end if;
   if v_b = 0 then
     v_out := v_out || pg_catalog.jsonb_build_object('next_change_at', (select min(y.x) from (
       select f.starts_at x from public.product_offers f where f.active and f.starts_at > pg_catalog.now()

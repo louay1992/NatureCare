@@ -354,8 +354,9 @@ begin
   end if;
   v_out := naturecare_private.catalogue_sync_core_before_labels(p_kind, v_cursor, p_page, p_viewer);
   perform pg_catalog.set_config('naturecare.catalogue_first', '', true);
-  -- Later pages, the order and the repair of a few cards carry no lane; nor does a wide page not ready yet (`wait`).
-  if p_page is not null or v_out ->> 'mode' = 'wait' then return v_out; end if;
+  -- Later pages, the order and the repair of a few cards carry no lane. A first page whose wide part is not ready yet
+  -- (`wait`) carries its delta's lane, with no mark: it has no cursor, and the call that ends the wait sends it again.
+  if p_page is not null then return v_out; end if;
   if v_out ->> 'mode' = 'full' then
     v_lane := naturecare_private.catalogue_label_lane(null);
   elsif v_old is null then

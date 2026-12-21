@@ -267,6 +267,22 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   for(const x of [Q1,Q3])await x.query('reset naturecare.catalogue_label_slice_over');
   await exact('after the labels lane waited');
   console.log('12. labels lane waiting for the label lock: another team still gets the only wide slot');
+  // 13. A wide page not ready yet does not hold back the narrow part of the answer (review finding wide-geo-memo-2,
+  //     §20.3 "the very next sync"): A1's `wait` answer carries the price patch of the product changed beside the
+  //     team's margin change, without a cursor or page token; the patient retry then converges, exact.
+  await c.raw('update sales_teams set default_margin=default_margin+1 where id=$1',[c.teams.A]);
+  await price(W,2,4);
+  await X.query(`select pg_advisory_lock(${slot})`);
+  let w13;
+  try{w13=await on(Q1).call('A1','select catalogue_sync($1,null)',[states.A1.cursor]);}
+  finally{await X.query(`select pg_advisory_unlock(${slot})`);}
+  assert.equal(w13.mode,'wait',`the wide page waits (${JSON.stringify(w13).slice(0,120)})`);
+  for(const k of ['cursor','page'])assert.ok(!(k in w13),`a wait answer carries no ${k}`);
+  const narrow13=[...(w13.cards||[]).map(x=>x.family?'f:'+x.family.id:'s:'+x.id),...(w13.patches||[]).flatMap(b=>b.r.map(row=>row[0]))];
+  assert.ok(narrow13.includes('s:'+P(2)),`the narrow patch rides on the wait answer: ${narrow13.slice(0,5).join(', ')}`);
+  states.A1=(await sync(patient(on(Q1)),'A1',states.A1)).state;
+  await exact('after a wait answer with its narrow part');
+  console.log(`13. wide page not ready: the wait answer carries the narrow part (${narrow13.length} keys)`);
   console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
  }finally{
   await Promise.allSettled(conns.map(x=>x.end()));
