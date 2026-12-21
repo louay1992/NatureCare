@@ -227,13 +227,14 @@ class CallsTest(unittest.TestCase):
         self.assertEqual(classify_calls([row(rpc="commerce_catalog", complete=True)])["legacy_full_reads"], 1)
 
 
-def report(second_rows, cold_pss=(200000,) * 5, warm_pss=(210000,) * 5, live_ok=True, health=None):
+def report(second_rows, cold_pss=(200000,) * 5, warm_pss=(210000,) * 5, live_ok=True, health=None, wide_ok=True):
     opens = {"first": {"usable_ms": 30000, "listed": 4612, "server": classify_calls([row(complete=True, cursor_null=True, cards=4600)])},
              "second": {"usable_ms": 2500, "server": classify_calls(second_rows)},
              "cold": [{"server": classify_calls([row()]), "memory": {"total_pss_kb": v}} for v in cold_pss],
              "warm": [{"server": classify_calls([]), "memory": {"total_pss_kb": v}, "process_restarted": False} for v in warm_pss]}
     live = {"server": classify_calls([row(patch_rows=2, removed=1)]), "hidden": {"ok": live_ok, "detail": "count 0"},
-            "price": {"ok": True, "detail": "1085700"}, "availability": {"ok": True, "detail": "shown"}}
+            "price": {"ok": True, "detail": "1085700"}, "availability": {"ok": True, "detail": "shown"},
+            "wide": {"ok": wide_ok, "detail": "«عرض المتجر الشامل NCW» on NCX00033"}}
     return {"part": "catalogue-5200", "opens": opens, "live": live, "health": health or {"anr": [], "crash": [], "oom": [], "anr_dialogs": 0}}
 
 
@@ -277,10 +278,21 @@ class VerdictsTest(unittest.TestCase):
         detail = next(d for n, ok, d in verdicts(r) if n.startswith("warm opens keep"))
         self.assertIn("restarted at [3]", detail)
 
-    def killed(self, rows, ok=True):
+    def killed(self, rows, ok=True, wide_ok=True):
         return {"method": "am kill", "server": classify_calls(rows), "reopen_to_delta_ms": 1800, "visible_ms": 9000,
                 "hidden": {"ok": ok, "detail": "count 1"}, "price": {"ok": True, "detail": "110000"},
-                "availability": {"ok": True, "detail": "available"}}
+                "availability": {"ok": True, "detail": "available"}, "wide": {"ok": wide_ok, "detail": "gone"}}
+
+    def test_the_live_change_runs_during_a_store_wide_offer_that_must_reach_an_untouched_card(self):
+        wide = "the store-wide offer started with the changes shows on an untouched card"
+        self.assertEqual(self.failing(report([row()], wide_ok=False)), [wide])
+        r = report([row()])
+        del r["live"]["wide"]
+        self.assertEqual(self.failing(r), [wide], "a live run that did not start the store-wide offer is not a pass")
+        r = report([row()])
+        r["live"]["killed"] = self.killed([row(cards=1)], wide_ok=False)
+        self.assertEqual(self.failing(r), ["after the reopen the store-wide offer that ended is gone from the card"])
+        self.assertIn("during a store-wide offer", markdown(report([row()])))
 
     def test_the_reopen_after_a_system_kill_must_be_a_delta_that_brings_the_change_back(self):
         r = report([row()])

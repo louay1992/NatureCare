@@ -106,13 +106,18 @@ export function verdicts(report) {
     for (const [key, name] of [["hidden", "the hidden product leaves the list"], ["price", "the new price shows on the card"], ["availability", "the options that ran out show as out of stock"]]) {
       out.push([name, Boolean(live[key]?.ok), live[key]?.detail ?? ""]);
     }
+    // The three changes land during a wide event (the owner's brief): a store-wide offer started in the same transaction.
+    // A live run that did not start it is not a pass.
+    out.push(["the store-wide offer started with the changes shows on an untouched card", Boolean(live.wide?.ok),
+      live.wide ? live.wide.detail ?? "" : "not measured: the live run started no store-wide offer"]);
     const killed = live.killed;
     if (killed) {
       const k = killed.server ?? {};
       out.push(["the reopen after a kill is a delta, never a full download", (k.sync_calls ?? 0) >= 1 && !k.full_download,
         `${killed.method}; sync calls ${k.sync_calls}, complete ${k.complete_calls}, old full reads ${k.legacy_full_reads}, cards ${k.cards}, patch rows ${k.patch_rows}`]);
       for (const [key, name] of [["hidden", "after the reopen the product published again is listed"], ["price", "after the reopen the restored price shows"],
-        ["availability", "after the reopen the options back in stock show as available"]]) out.push([name, Boolean(killed[key]?.ok), killed[key]?.detail ?? ""]);
+        ["availability", "after the reopen the options back in stock show as available"], ["wide", "after the reopen the store-wide offer that ended is gone from the card"]])
+        out.push([name, Boolean(killed[key]?.ok), killed[key]?.detail ?? "not measured"]);
     }
   }
   const idle = report.idle;
@@ -158,7 +163,7 @@ export function markdown(report) {
   const live = report.live;
   if (live) {
     const s = live.server ?? {};
-    lines.push(`Live change (hide, price, availability) after ${live.away_s} s hidden: ${s.delta_calls} delta calls, ${s.bytes} bytes, ${s.patch_rows} patch rows, ${s.removed} removed, ${s.cards} cards; complete answers ${s.complete_calls}; visible after ${live.visible_ms} ms.`, "");
+    lines.push(`Live change (hide, price, availability, during a store-wide offer) after ${live.away_s} s hidden: ${s.delta_calls} delta calls, ${s.bytes} bytes, ${s.patch_rows} patch rows, ${s.removed} removed, ${s.cards} cards; complete answers ${s.complete_calls}; visible after ${live.visible_ms} ms.`, "");
     if (live.back_to_delta_ms != null || live.hidden_gone_ms != null)
       lines.push(`Time to fresh after the page is shown again: first delta answer ${live.back_to_delta_ms} ms, the hidden product gone from the open search ${live.hidden_gone_ms} ms, all three changes confirmed ${live.visible_ms} ms.`, "");
     const killed = live.killed;

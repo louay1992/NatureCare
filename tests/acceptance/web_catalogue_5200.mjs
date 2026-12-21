@@ -12,10 +12,12 @@
 //   browser on the same profile: the saved copy, then a delta only), five more cold opens and five warm opens (reloads);
 //   after each the time until the catalogue is usable, the server's answers, the JS heap after a garbage collection (CDP
 //   Performance.getMetrics) and the main thread's long tasks (PerformanceObserver, over 200 ms counted);
-// - live: the first open, then a product hidden, a price changed and a family's options run out while the page is open;
-//   the page goes hidden for 65 s and comes back (the app's return-from-background sync trigger) and must show the three
-//   changes from a delta (time to fresh: the first delta answer, the hidden product leaving the open search, all three
-//   confirmed); then the browser is closed (a kill), the changes undone, and the reopen must bring them back from a delta;
+// - live: the first open, then a product hidden, a price changed and a family's options run out while the page is open,
+//   in the same transaction as a store-wide offer (a wide event: every card's price changes); the page goes hidden for
+//   65 s and comes back (the app's return-from-background sync trigger) and must show the three changes and the offer on
+//   an untouched card from a delta (time to fresh: the first delta answer, the hidden product leaving the open search, all
+//   confirmed); then the browser is closed (a kill), the changes undone and the offer ended, and the reopen must bring
+//   them back from a delta;
 // - idle: the first open, then the page left visible and untouched for five minutes: no catalogue call.
 // WEB_PROFILE throttles through the Chrome DevTools Protocol: normal (none), cpu4-3g or cpu6-3g (CPU 4× or 6× slower,
 // and a 3G network: 300 ms latency, 1.6 Mbps down, 750 kbps up).
@@ -64,6 +66,8 @@ const WEB = `http://127.0.0.1:${server.address().port}`;
 fs.mkdirSync(OUT, { recursive: true });
 const fx = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
 const HIDE = "NCX00011", PRICE = "NCX00022", FAMILY = "NCF0007", NEW_PRICE = 987000, PRICE_MARK = 900000, OUT_OF_STOCK = "نفد حالياً";
+// The wide event of the live change, as android_catalogue_5200.py starts it (WIDE_TITLE, WIDE_OFFER, WIDE_PROBE there).
+const WIDE_TITLE = "عرض المتجر الشامل NCW", WIDE_OFFER = "md5('acceptance-5200:wide-offer')::uuid", WIDE_PROBE = "NCX00033";
 const REPEATS = 5, AWAY_MS = 65_000;
 // Under the app's earliest safety sync (12 minutes: EARLIEST_SAFETY_SYNC_S) with room to spare.
 const IDLE_MS = 300_000;
@@ -236,9 +240,10 @@ async function search(code) {
   return { texts: all, count: productsCount(all) };
 }
 async function states() {
-  const hidden = await search(HIDE), price = await search(PRICE), family = await search(FAMILY);
+  const hidden = await search(HIDE), price = await search(PRICE), family = await search(FAMILY), wide = await search(WIDE_PROBE);
   const prices = numbersIn(price.texts).filter((n) => n >= 1000);
   return {
+    wide: { count: wide.count, listed: wide.texts.some((t) => t.includes(WIDE_PROBE)), offer: wide.texts.some((t) => t.includes(WIDE_TITLE)) },
     hidden: { count: hidden.count, listed: ![null, 0].includes(hidden.count) && hidden.texts.some((t) => t.includes(HIDE)),
       empty: hidden.count === 0 || hidden.texts.some((t) => t.includes("لا توجد منتجات مطابقة")) },
     price: { count: price.count, max: prices.length ? Math.max(...prices) : null, listed: price.texts.some((t) => t.includes(PRICE)) },
@@ -273,7 +278,8 @@ const setHidden = (hidden) => page.evaluate((hide) => {
 async function live() {
   const before = await states();
   await shot("live-before");
-  if (!(before.hidden.listed && before.price.listed && before.availability.listed) || (before.price.max ?? 0) >= PRICE_MARK || before.availability.out)
+  if (!(before.hidden.listed && before.price.listed && before.availability.listed && before.wide.listed) || (before.price.max ?? 0) >= PRICE_MARK
+    || before.availability.out || before.wide.offer)
     throw Error("The live-change targets do not start from their seeded state: " + JSON.stringify(before));
   // The search stays on the product to hide, so its leaving is seen within a quarter of a second of the delta.
   await search(HIDE);
@@ -281,7 +287,9 @@ async function live() {
   const after = await watermark();
   await db.query(`begin; update public.products set app_published = false where name like '${HIDE} %';
     update public.products set price = ${NEW_PRICE} where name like '${PRICE} %';
-    update public.stock set qty = 0 where product_id in (select id from public.products where name like '${FAMILY} %'); commit`);
+    update public.stock set qty = 0 where product_id in (select id from public.products where name like '${FAMILY} %');
+    insert into public.product_offers(id, title, kind, scope, discount_type, discount_value, starts_at, active, position, channels)
+      values (${WIDE_OFFER}, '${WIDE_TITLE}', 'discount', 'all', 'percent', 4, now(), true, 5, '{customer,personal}'); commit`);
   // Her sync trigger on the web: the page hidden for more than a minute, then shown again (react-native-web's AppState
   // reads document.visibilityState on visibilitychange).
   await setHidden(true);
@@ -294,7 +302,10 @@ async function live() {
   const end = Date.now() + 90_000 * SLOW;
   while (Date.now() < end) {
     seen = await states();
-    if (!seen.hidden.listed && seen.hidden.empty && (seen.price.max ?? 0) >= PRICE_MARK && seen.availability.out) { visibleMs = Date.now() - back; break; }
+    if (!seen.hidden.listed && seen.hidden.empty && (seen.price.max ?? 0) >= PRICE_MARK && seen.availability.out && seen.wide.listed && seen.wide.offer) {
+      visibleMs = Date.now() - back;
+      break;
+    }
     await sleep(3000);
   }
   await shot("live-after");
@@ -305,17 +316,19 @@ async function live() {
     server, answers: rows, killed,
     hidden: { ok: Boolean(seen) && !seen.hidden.listed && seen.hidden.empty, detail: `count ${seen?.hidden.count}` },
     price: { ok: Boolean(seen) && (seen.price.max ?? 0) >= PRICE_MARK, detail: `largest amount on the card ${seen?.price.max} (was ${before.price.max})` },
-    availability: { ok: Boolean(seen?.availability.out), detail: `«${OUT_OF_STOCK}» ${seen?.availability.out ? "shown" : "missing"}` } };
+    availability: { ok: Boolean(seen?.availability.out), detail: `«${OUT_OF_STOCK}» ${seen?.availability.out ? "shown" : "missing"}` },
+    wide: { ok: Boolean(seen?.wide.listed && seen.wide.offer), detail: `«${WIDE_TITLE}» ${seen?.wide.offer ? "shown" : "missing"} on ${WIDE_PROBE}` } };
 }
 
-/** The browser closed (the web's kill), the live change undone on the server, then the page opened again: a cold start
+/** The browser closed (the web's kill), the live change undone and the store-wide offer ended on the server, then the page opened again: a cold start
  *  from IndexedDB that must bring the undone changes back from a delta. */
 async function killedReopen(seededPrice) {
   await close();
   const after = await watermark();
   await db.query(`begin; update public.products set app_published = true where name like '${HIDE} %';
     update public.products set price = ${seededPrice} where name like '${PRICE} %';
-    update public.stock set qty = 25 where product_id in (select id from public.products where name like '${FAMILY} %'); commit`);
+    update public.stock set qty = 25 where product_id in (select id from public.products where name like '${FAMILY} %');
+    update public.product_offers set active = false where id = ${WIDE_OFFER}; commit`);
   const started = Date.now();
   await launch();
   await page.goto(WEB, { waitUntil: "domcontentloaded" });
@@ -325,7 +338,8 @@ async function killedReopen(seededPrice) {
   const end = Date.now() + 90_000 * SLOW;
   while (Date.now() < end) {
     seen = await states();
-    if (seen.hidden.listed && seen.price.listed && (seen.price.max ?? 0) < PRICE_MARK && seen.availability.listed && !seen.availability.out) {
+    if (seen.hidden.listed && seen.price.listed && (seen.price.max ?? 0) < PRICE_MARK && seen.availability.listed && !seen.availability.out
+      && seen.wide.listed && !seen.wide.offer) {
       visibleMs = Date.now() - started;
       break;
     }
@@ -336,7 +350,8 @@ async function killedReopen(seededPrice) {
     reopen_to_delta_ms: firstAnswerAfter(rows, started), visible_ms: visibleMs, after: seen, heap: await heap(), long: await longTasks(),
     hidden: { ok: Boolean(seen?.hidden.listed), detail: `count ${seen?.hidden.count}` },
     price: { ok: Boolean(seen?.price.listed) && (seen.price.max ?? 0) < PRICE_MARK, detail: `largest amount on the card ${seen?.price.max} (seeded ${seededPrice})` },
-    availability: { ok: Boolean(seen?.availability.listed) && !seen.availability.out, detail: `«${OUT_OF_STOCK}» ${seen && !seen.availability.out ? "gone" : "still shown"}` } };
+    availability: { ok: Boolean(seen?.availability.listed) && !seen.availability.out, detail: `«${OUT_OF_STOCK}» ${seen && !seen.availability.out ? "gone" : "still shown"}` },
+    wide: { ok: Boolean(seen?.wide.listed) && !seen.wide.offer, detail: `«${WIDE_TITLE}» ${seen && !seen.wide.offer ? "gone" : "still shown"} on ${WIDE_PROBE}` } };
 }
 
 /** The page left visible and untouched for IDLE_MS after the first open: the server must see no catalogue call. */

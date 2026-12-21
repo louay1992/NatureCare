@@ -9,13 +9,14 @@ labels with adb, as android_journey.py does, and writes acceptance-report/catalo
   from the saved copy: a delta only), then five cold and five warm opens; launch time (am start -W), time until the
   catalogue is usable, the server's answers, and memory (dumpsys meminfo) after each.
 - live: the first open, then a product hidden, a price changed and a family's options run out on the server while the
-  app is open; the app returns from 65 s in the background (its sync trigger: workspaceSync.ts RESUME_MIN_AWAY) and must
-  show the three changes from a delta, with no full download; then the full list scrolled for 20 s (dumpsys gfxinfo
-  framestats: frames, janky frames, percentiles).
+  app is open, in the same transaction as a store-wide offer (a wide event: every card's price changes); the app returns
+  from 65 s in the background (its sync trigger: workspaceSync.ts RESUME_MIN_AWAY) and must show the three changes and
+  the offer on an untouched card (WIDE_PROBE) from a delta, with no full download; then the full list scrolled for 20 s
+  (dumpsys gfxinfo framestats: frames, janky frames, percentiles).
   The time to fresh is measured three ways: the first delta answer on the server, the hidden product leaving the search
-  left open on it (polled every half second), and all three changes confirmed. Then the app goes to the background again,
-  the changes are undone, the system kills it (am kill, as Android does to a cached app) and it is opened again: a cold
-  start from the saved copy that must bring the undone changes back from a delta.
+  left open on it (polled every half second), and all the changes confirmed. Then the app goes to the background again,
+  the changes are undone and the store-wide offer ends, the system kills it (am kill, as Android does to a cached app)
+  and it is opened again: a cold start from the saved copy that must bring the undone changes back from a delta.
 - idle: the first open, then the app left untouched in the foreground for IDLE_S with the screen on; the server must
   see no catalogue call (only the 15-minute safety sync may come, never before 12 minutes).
 Each part runs on two emulator profiles (the workflow's -memory, -cores and -prop flags): the normal one (4 GB) and a
@@ -40,6 +41,14 @@ NEW_PRICE = 987000
 # this on the card can only be the new price.
 PRICE_MARK = 900000
 OUT_OF_STOCK = "نفد حالياً"
+# The wide event of the live change (the owner's brief: changes made during a store-wide offer must still reach the
+# screen): a 4 % store-wide discount for customers and personal orders, as the console saves one and as
+# scripts/perf/catalogue-delta-load.cjs measures it, started in the same transaction as the three changes. WIDE_PROBE has
+# no offer of its own (catalogue_5200_seed.sql), so the offer's name on its card can only come from this event; the
+# card's accessible name lists its offers («عرض «…»», cards.tsx taggedName).
+WIDE_TITLE = "عرض المتجر الشامل NCW"
+WIDE_OFFER = "md5('acceptance-5200:wide-offer')::uuid"
+WIDE_PROBE = "NCX00033"
 REPEATS = 5
 AWAY_S = 65
 # Under the app's earliest safety sync (12 minutes, catalogue_device_metrics.EARLIEST_SAFETY_SYNC_S) with room to spare,
@@ -262,8 +271,11 @@ class AndroidCatalogue5200:
         hidden = self.search(HIDE)
         price = self.search(PRICE)
         family = self.search(FAMILY)
+        wide = self.search(WIDE_PROBE)
         prices = [n for n in numbers_in(price["texts"]) if n >= 1000]
         return {
+            "wide": {"count": wide["count"], "listed": any(WIDE_PROBE in t for t in wide["texts"]),
+                     "offer": any(WIDE_TITLE in t for t in wide["texts"])},
             "hidden": {"count": hidden["count"], "listed": hidden["count"] not in (None, 0) and any(HIDE in t for t in hidden["texts"]),
                        "empty": hidden["count"] == 0 or any("لا توجد منتجات مطابقة" in t for t in hidden["texts"])},
             "price": {"count": price["count"], "max": max(prices) if prices else None, "listed": any(PRICE in t for t in price["texts"])},
@@ -279,7 +291,8 @@ class AndroidCatalogue5200:
         ui.shot("c5200-live-before")
         assert before["hidden"]["listed"] and before["price"]["listed"] and before["availability"]["listed"], \
             "The live-change targets are not listed before the change: %s" % json.dumps(before, ensure_ascii=False)
-        assert (before["price"]["max"] or 0) < PRICE_MARK and not before["availability"]["out"], \
+        assert (before["price"]["max"] or 0) < PRICE_MARK and not before["availability"]["out"] and before["wide"]["listed"] \
+            and not before["wide"]["offer"], \
             "The live-change targets do not start from their seeded state: %s" % json.dumps(before, ensure_ascii=False)
         # The search stays on the product to hide, so its leaving is seen within half a second of the delta.
         self.search(HIDE)
@@ -287,8 +300,10 @@ class AndroidCatalogue5200:
         after = self.watermark()
         ui.psql("begin; update public.products set app_published = false where name like '%s %%'; "
                 "update public.products set price = %d where name like '%s %%'; "
-                "update public.stock set qty = 0 where product_id in (select id from public.products where name like '%s %%'); commit"
-                % (HIDE, NEW_PRICE, PRICE, FAMILY))
+                "update public.stock set qty = 0 where product_id in (select id from public.products where name like '%s %%'); "
+                "insert into public.product_offers(id, title, kind, scope, discount_type, discount_value, starts_at, active, position, channels) "
+                "values (%s, '%s', 'discount', 'all', 'percent', 4, now(), true, 5, '{customer,personal}'); commit"
+                % (HIDE, NEW_PRICE, PRICE, FAMILY, WIDE_OFFER, WIDE_TITLE))
         changed = time.time()
         # Her sync trigger: back in the app after more than a minute away (no pull-to-refresh on the list).
         ui.adb("shell", "input keyevent KEYCODE_HOME")
@@ -302,7 +317,8 @@ class AndroidCatalogue5200:
         end = time.time() + 90
         while time.time() < end:
             seen = self.states()
-            if not seen["hidden"]["listed"] and seen["hidden"]["empty"] and (seen["price"]["max"] or 0) >= PRICE_MARK and seen["availability"]["out"]:
+            if not seen["hidden"]["listed"] and seen["hidden"]["empty"] and (seen["price"]["max"] or 0) >= PRICE_MARK and seen["availability"]["out"] \
+                    and seen["wide"]["listed"] and seen["wide"]["offer"]:
                 visible_ms = int((time.time() - back) * 1000)
                 break
             time.sleep(3)
@@ -323,6 +339,8 @@ class AndroidCatalogue5200:
                           "detail": "largest amount on the card %s (was %s)" % ((seen or {}).get("price", {}).get("max"), before["price"]["max"])},
                 "availability": {"ok": bool(seen) and seen["availability"]["out"],
                                  "detail": "«%s» %s" % (OUT_OF_STOCK, "shown" if seen and seen["availability"]["out"] else "missing")},
+                "wide": {"ok": bool(seen) and seen["wide"]["listed"] and seen["wide"]["offer"],
+                         "detail": "«%s» %s on %s" % (WIDE_TITLE, "shown" if seen and seen["wide"]["offer"] else "missing", WIDE_PROBE)},
                 "jank": jank}
 
     def wait_gone(self, code, since, timeout):
@@ -343,7 +361,7 @@ class AndroidCatalogue5200:
         return int(min(at) - since * 1000) if at else None
 
     def killed_reopen(self, seeded):
-        """The app in the background, the live change undone on the server, then the process killed as the system kills a
+        """The app in the background, the live change undone and the store-wide offer ended on the server, then the process killed as the system kills a
         cached app (am kill) and the app opened again: a cold start from the saved copy that must bring the undone changes
         back from a delta. `seeded` is the state before the change (states())."""
         ui = self.ui
@@ -352,8 +370,9 @@ class AndroidCatalogue5200:
         after = self.watermark()
         ui.psql("begin; update public.products set app_published = true where name like '%s %%'; "
                 "update public.products set price = %d where name like '%s %%'; "
-                "update public.stock set qty = 25 where product_id in (select id from public.products where name like '%s %%'); commit"
-                % (HIDE, self.seeded_price, PRICE, FAMILY))
+                "update public.stock set qty = 25 where product_id in (select id from public.products where name like '%s %%'); "
+                "update public.product_offers set active = false where id = %s; commit"
+                % (HIDE, self.seeded_price, PRICE, FAMILY, WIDE_OFFER))
         before = self.pid()
         method = "am kill"
         ui.adb("shell", "am kill " + ui.PKG, check=False)
@@ -376,7 +395,7 @@ class AndroidCatalogue5200:
         while time.time() < end:
             seen = self.states()
             if seen["hidden"]["listed"] and (seen["price"]["max"] or 0) < PRICE_MARK and seen["price"]["listed"] and not seen["availability"]["out"] \
-                    and seen["availability"]["listed"]:
+                    and seen["availability"]["listed"] and seen["wide"]["listed"] and not seen["wide"]["offer"]:
                 visible_ms = int((time.time() - started) * 1000)
                 break
             time.sleep(3)
@@ -389,7 +408,9 @@ class AndroidCatalogue5200:
                 "price": {"ok": bool(seen) and seen["price"]["listed"] and (seen["price"]["max"] or 0) < PRICE_MARK,
                           "detail": "largest amount on the card %s (seeded %s)" % ((seen or {}).get("price", {}).get("max"), seeded["price"]["max"])},
                 "availability": {"ok": bool(seen) and seen["availability"]["listed"] and not seen["availability"]["out"],
-                                 "detail": "«%s» %s" % (OUT_OF_STOCK, "gone" if seen and not seen["availability"]["out"] else "still shown")}}
+                                 "detail": "«%s» %s" % (OUT_OF_STOCK, "gone" if seen and not seen["availability"]["out"] else "still shown")},
+                "wide": {"ok": bool(seen) and seen["wide"]["listed"] and not seen["wide"]["offer"],
+                         "detail": "«%s» %s on %s" % (WIDE_TITLE, "gone" if seen and not seen["wide"]["offer"] else "still shown", WIDE_PROBE)}}
 
     # ---- idle in the foreground ----------------------------------------------------------------------------------
     def foreground(self):

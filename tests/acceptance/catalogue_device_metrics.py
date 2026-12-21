@@ -261,6 +261,11 @@ def verdicts(report):
                           ("availability", "the options that ran out show as out of stock")):
             seen = live.get(key) or {}
             out.append((name, bool(seen.get("ok")), seen.get("detail", "")))
+        # The three changes land during a wide event (the owner's brief): a store-wide offer started in the same
+        # transaction. A live run that did not start it is not a pass.
+        wide = live.get("wide")
+        out.append(("the store-wide offer started with the changes shows on an untouched card", bool((wide or {}).get("ok")),
+                    (wide or {}).get("detail", "") if wide else "not measured: the live run started no store-wide offer"))
         killed = live.get("killed")
         if killed:
             k = killed.get("server") or {}
@@ -268,9 +273,10 @@ def verdicts(report):
                         "%s; sync calls %s, complete %s, old full reads %s, cards %s, patch rows %s" % (
                             killed.get("method"), k.get("sync_calls"), k.get("complete_calls"), k.get("legacy_full_reads"), k.get("cards"), k.get("patch_rows"))))
             for key, name in (("hidden", "after the reopen the product published again is listed"), ("price", "after the reopen the restored price shows"),
-                              ("availability", "after the reopen the options back in stock show as available")):
+                              ("availability", "after the reopen the options back in stock show as available"),
+                              ("wide", "after the reopen the store-wide offer that ended is gone from the card")):
                 seen = killed.get(key) or {}
-                out.append((name, bool(seen.get("ok")), seen.get("detail", "")))
+                out.append((name, bool(seen.get("ok")), seen.get("detail", "not measured")))
     idle = report.get("idle")
     if idle:
         s = idle.get("server") or {}
@@ -342,7 +348,7 @@ def markdown(report):
     live = report.get("live")
     if live:
         s = live.get("server") or {}
-        lines.append("Live change (hide, price, availability) after returning from %s s in the background: %s delta calls, %s bytes, "
+        lines.append("Live change (hide, price, availability, during a store-wide offer) after returning from %s s in the background: %s delta calls, %s bytes, "
                      "%s patch rows, %s removed, %s cards; complete answers %s; visible after %s ms." % (
                          live.get("away_s"), s.get("delta_calls"), s.get("bytes"), s.get("patch_rows"), s.get("removed"), s.get("cards"),
                          s.get("complete_calls"), live.get("visible_ms")))

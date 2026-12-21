@@ -48,13 +48,13 @@ test("heap growth is unbounded only when it climbs at every open, by 30 % and 10
   assert.equal(memoryGrowth([1, 2]).unbounded, false, "too few opens are not judged");
 });
 
-const report = ({ second = [row()], heaps = [40 * MB, 41 * MB, 40 * MB, 42 * MB, 41 * MB], live = true, health = { crashes: 0, longest_task_ms: 900 } } = {}) => ({
+const report = ({ second = [row()], heaps = [40 * MB, 41 * MB, 40 * MB, 42 * MB, 41 * MB], live = true, wide = true, health = { crashes: 0, longest_task_ms: 900 } } = {}) => ({
   opens: { first: { usable_ms: 20000, listed: 4612, server: classifyCalls([row({ complete: true, cards: 4600 })]) },
     second: { usable_ms: 1800, server: classifyCalls(second) },
     cold: heaps.map((h) => ({ server: classifyCalls([row()]), heap: { used_after_gc: h } })),
     warm: heaps.map((h) => ({ server: classifyCalls([row()]), heap: { used_after_gc: h } })) },
   live: { away_s: 65, visible_ms: 4000, server: classifyCalls([row({ patch_rows: 2, removed: 1 })]), hidden: { ok: live, detail: "count 0" },
-    price: { ok: true, detail: "1085700" }, availability: { ok: true, detail: "shown" } },
+    price: { ok: true, detail: "1085700" }, availability: { ok: true, detail: "shown" }, wide: { ok: wide, detail: "«عرض المتجر الشامل NCW» on NCX00033" } },
   health,
 });
 const failing = (r) => verdicts(r).filter(([, ok]) => !ok).map(([name]) => name);
@@ -80,8 +80,20 @@ test("the markdown lists every open and verdict", () => {
   assert.match(text, /\| second open is a delta, never a full download \| ✅ \|/);
 });
 
-const killed = (rows, ok = true) => ({ method: "browser closed", server: classifyCalls(rows), reopen_to_delta_ms: 2000, visible_ms: 9000,
-  hidden: { ok, detail: "count 1" }, price: { ok: true, detail: "110000" }, availability: { ok: true, detail: "available" } });
+const killed = (rows, ok = true, wide = true) => ({ method: "browser closed", server: classifyCalls(rows), reopen_to_delta_ms: 2000, visible_ms: 9000,
+  hidden: { ok, detail: "count 1" }, price: { ok: true, detail: "110000" }, availability: { ok: true, detail: "available" }, wide: { ok: wide, detail: "gone" } });
+
+test("the live change runs during a store-wide offer that must reach an untouched card", () => {
+  const wide = "the store-wide offer started with the changes shows on an untouched card";
+  assert.deepEqual(failing(report({ wide: false })), [wide]);
+  const r = report();
+  delete r.live.wide;
+  assert.deepEqual(failing(r), [wide], "a live run that did not start the store-wide offer is not a pass");
+  const k = report();
+  k.live.killed = killed([row({ cards: 1 })], true, false);
+  assert.deepEqual(failing(k), ["after the reopen the store-wide offer that ended is gone from the card"]);
+  assert.match(markdown(report()), /during a store-wide offer/);
+});
 
 test("the reopen after the browser was closed must be a delta that brings the change back", () => {
   const r = report();
