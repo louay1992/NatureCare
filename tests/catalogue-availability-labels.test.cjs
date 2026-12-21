@@ -6,7 +6,8 @@
 // - no function or view in the closure of the labels reads the clock, so a label stays valid until an input changes;
 // - the sync's labels lane (§7): a viewer that merges `labels` (dictionary, `set`, `del`, `all`) holds exactly
 //   marketer_availability_catalogue() after every change, including a box whose sachets follow it (pack expansion), a
-//   product hidden and deleted, a geography change (every label) and more than 400 changed products (`all: true`).
+//   product hidden and deleted, a geography change (only the labels that flipped, with the governorates' list, at the
+//   very next sync while the stale labels are few) and more than 400 changed products (`all: true`).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {syncFixture,sync,assembleLabels}=require('./support/catalogue-sync-client.cjs');
@@ -185,9 +186,20 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
  });
  await step('category off',()=>c.raw('update product_categories set active=false where id=$1',[c.hair]));
  await step('category on',()=>c.raw('update product_categories set active=true where id=$1',[c.hair]));
- await step('an area closes: every label',()=>c.raw('update delivery_areas set active=false where id=$1',[c.areaC]),(x,v)=>{
-  assert.equal(x.lane[0]?.all,true,`${v}: a geography change sends every label`);
+ // A geography change: every viewer is exact at its very next sync (the stale labels are fewer than
+ // naturecare.catalogue_label_slice_over, so the first sync computes them all), yet the lane carries only the labels
+ // that flipped and the governorates' list, not every label (re-measure of 21 December: about 117 KB gzip a session).
+ const before=(await c.raw('select pg_current_xact_id()::text x'))[0].x;
+ const closed=await step('an area closes: the labels that flipped',()=>c.raw('update delivery_areas set active=false where id=$1',[c.areaC]),(x,v)=>{
+  assert.equal(x.lane.length,1,`${v}: one lane`);
+  assert.notEqual(x.lane[0].all,true,`${v}: not every label`);
+  assert.ok(Array.isArray(x.lane[0].multi_provinces),`${v}: with the governorates' list`);
  });
+ const geoFlips=Number((await c.raw(`select count(distinct key) n from naturecare_private.catalogue_changes where kind='L' and xid>$1::xid8`,[before]))[0].n);
+ for(const [v,x] of Object.entries(closed)){
+  const n=Object.keys(x.lane[0].set||{}).length;
+  assert.ok(n>0&&n<=geoFlips,`${v}: ${n} labels sent, ${geoFlips} flipped`);
+ }
  await step('the area opens again',()=>c.raw('update delivery_areas set active=true where id=$1',[c.areaC]));
  // Each label is kept per product (catalogue_label_cache), so many changed products cost their own labels only: the
  // lane stays a subset until it would carry more than half the visible products (the load model found that a switch
