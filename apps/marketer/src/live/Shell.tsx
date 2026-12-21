@@ -1411,7 +1411,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
   const [assistant, setAssistant] = useState<{ scope: string; context: Launch }>();
   const closeAssistant = useCallback(() => setAssistant(undefined), []);
-  const personalLab = !server.production && !inTeam && !notificationVisible && sellerWorkspace(supervisorSale, profile);
+  const personalLab = (!server.production || (Platform.OS === "web" && typeof location !== "undefined" && location.origin === "https://web.nature-care.net")) && !inTeam && !notificationVisible && sellerWorkspace(supervisorSale, profile);
   const scopeKey = JSON.stringify([owner, catalog.team_id, profile.team, supervisorSale, top?.k, top && "id" in top ? top.id : ""]);
   if (assistant && (assistant.scope !== scopeKey || !personalLab)) setAssistant(undefined);
   const dayStamp = [lanes.ordersAt, lanes.clubAt, lanes.noticesAt, resumedAt].join(".");
@@ -1424,7 +1424,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       </React.Suspense>
     ) : null;
   const ask = (context: Launch) => personalLab ? (
-    <Button title="اسألي مساعدتك · NatureCare AI" variant="secondary" testID="nature-ai-open" onPress={() => setAssistant({ scope: scopeKey, context })} />
+    <Button title={server.production ? (supervisorSale ? "اسألي وَردة · NatureCare AI" : "اسألي زَهرة · NatureCare AI") : "اسألي مساعدتك · NatureCare AI"} variant="secondary" testID="nature-ai-open" onPress={() => setAssistant({ scope: scopeKey, context })} />
   ) : null;
   return (
     <AdviceProvider catalog={catalog}><OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />

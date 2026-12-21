@@ -1,3 +1,4 @@
+import { disabledPlatform } from "./index";
 import { rpc, server } from "../api";
 import { vault } from "../vault";
 import type { Lab } from "./SalesAssistant";
@@ -16,7 +17,7 @@ export async function rememberDay(key: string, feed: Feed) {
   } else await vault.set(key, feed.until);
 }
 export async function requested(key: string) {
-  if (server.production) return false;
+  if (disabledPlatform()) return false;
   const expiry = await vault.get<string>(key);
   if (!expiry) return false;
   if (Date.parse(expiry) > Date.now()) return true;
@@ -25,7 +26,7 @@ export async function requested(key: string) {
   return false;
 }
 export async function permit(lab: Lab, plan: Plan) {
-  if (server.production) throw Error("lab_only");
+  if (disabledPlatform()) throw Error("lab_only");
   const r = await lab.eligibility();
   if (!r.ok || !r.eligible || !r.sales || !r.consent || r.plan !== plan) throw Error("stale_workspace");
   return !!r.reminder;
@@ -37,7 +38,7 @@ export async function readDay(
   data: Record<string, unknown> = {},
   signal?: AbortSignal,
 ) {
-  if (server.production || signal?.aborted) throw Error("closed");
+  if (disabledPlatform() || signal?.aborted) throw Error("closed");
   const feed = await rpc<Feed>(
     "nature_ai_initiative",
     { p_scope: lab.sellerScope(), p_action: action, p_data: data },
@@ -57,7 +58,7 @@ export async function readDay(
   return feed;
 }
 export async function recipient(lab: Lab, plan: Plan, tag: string, revision: number) {
-  if (server.production) throw Error("lab_only");
+  if (disabledPlatform()) throw Error("lab_only");
   const result = await rpc<{ destination: string }>("nature_ai_initiative", {
     p_scope: lab.sellerScope(),
     p_action: "contact",

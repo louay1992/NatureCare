@@ -94,3 +94,12 @@ test('a dropped response only permits an explicit receipt check with the same op
   await lab.reload()
   assert.equal(calls.length,4)
 })
+
+test('dashboard production controls show the two authorized roles without lab or billing controls',async()=>{
+  const {webSettings}=await view
+  const rendered=webSettings({config:{enabled:true,roles:['supervisor'],revision:4},units:{marketer:20,supervisor:600},paused:[]})
+  assert.match(rendered,/name="supervisor" checked/)
+  assert.doesNotMatch(rendered,/name="marketer" checked|provider|billing|data-lab="simulate"/)
+  assert.match(rendered,/data-lab="stop"/)
+  assert.match(readFileSync(join(__dirname,'..','console-app.js'),'utf8'),/dashboard\.nature-care\.net'[\s\S]{1,60}إعدادات زَهرة ووَردة/)
+})

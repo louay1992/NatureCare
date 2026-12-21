@@ -1,3 +1,4 @@
+import { server } from "../api";
 import React, { useEffect, useRef, useState, useEffectEvent } from "react";
 import { ActivityIndicator, AppState, Modal, Platform, ScrollView, View } from "react-native";
 import { KeyboardRoom, ToastLayer } from "@naturecare/ui";
@@ -47,6 +48,7 @@ export default function SalesAssistant(props: Props) {
   const [plan, setPlan] = useState<Plan>("zahra");
   const [attempt, setAttempt] = useState(0);
   const lab = useRef<Lab | null>(null);
+  const [conversation, offerChat] = useState(false);
   const [granting, setGranting] = useState(false);
   const [active, setActive] = useState<Lab>();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -84,6 +86,7 @@ export default function SalesAssistant(props: Props) {
       const access = await session.eligibility();
       if (abort.signal.aborted) return;
       if (!access.ok || !access.sales || !access.plan) throw Error("disabled");
+      offerChat(!!access.conversation);
       setPlan(access.plan);
       setActive(session);
       setGate(access.consent ? "ready" : "consent");
@@ -105,7 +108,10 @@ export default function SalesAssistant(props: Props) {
       if (!answer.ok || !answer.consent) throw Error();
       const access = await instance.eligibility();
       if (!access.ok || !access.sales || access.plan !== plan || !access.consent) throw Error();
-      if (lab.current === instance) setGate("ready");
+      if (lab.current === instance) {
+        offerChat(!!access.conversation);
+        setGate("ready");
+      }
     } catch {
       if (lab.current === instance) setGate("closed");
     } finally {
@@ -121,7 +127,7 @@ export default function SalesAssistant(props: Props) {
           justifyContent: "flex-end",
           alignItems: "center",
           paddingTop: insets.top + 10,
-          backgroundColor: c.ink + "70",
+          backgroundColor: c.scrim,
         }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
@@ -130,7 +136,7 @@ export default function SalesAssistant(props: Props) {
           style={{
             width: "100%",
             maxWidth: 580,
-            height: "96%",
+            height: "100%",
             paddingBottom: insets.bottom,
             borderTopLeftRadius: 30,
             borderTopRightRadius: 30,
@@ -155,70 +161,80 @@ export default function SalesAssistant(props: Props) {
                 {gate === "ready" || gate === "consent"
                   ? plan === "zahra"
                     ? "اسألي زَهرة · مجانية"
-                    : "اسألي وَردة · اشتراك"
-                  : "معاينة خاصة"}
+                    : server.production
+                      ? "اسألي وَردة · للمشرفة"
+                      : "اسألي وَردة · اشتراك"
+                  : server.production
+                    ? "مساعدتك بالبيع والمتابعة"
+                    : "معاينة خاصة"}
               </Txt>
             </View>
             <Button variant="ghost" title="إغلاق" onPress={onClose} />
           </View>
-          <ScrollView
-            ref={scroll}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}
-          >
-            {gate === "opening" && (
-              <ActivityIndicator color={c.brand} accessibilityLabel="عم تحقّق من الحساب" />
-            )}
-            {gate === "closed" && (
-              <>
-                <Txt>
-                  {offline
-                    ? "ما في اتصال. المسودة المحفوظة بترجع بعد التحقق."
-                    : "المختبر مغلق أو التجربة مو متاحة لهالحساب. راجعي السجل لما ترجع الخدمة."}
-                </Txt>
-                {offline && (
-                  <>
-                    <Txt>صندوق الإرسال بحاجة اتصال للتأكد من النتيجة. ما تعيدي الطلب قبل المراجعة.</Txt>
-                    <Button title="افتحي صندوق الإرسال" onPress={() => props.visit("orders")} />
-                  </>
-                )}
-                <Manual {...props} />
-                <Button
-                  title="إعادة التحقّق"
-                  variant="secondary"
-                  disabled={offline}
-                  onPress={() => setAttempt((n) => n + 1)}
-                />
-              </>
-            )}
-            {gate === "consent" && (
-              <Card style={{ gap: 12 }}>
-                <Txt kind="heading">قبل ما نبلّش</Txt>
-                <Txt>
-                  تجربة ببيانات وهمية فقط. بفهم الرسالة عالجهاز، وما بحفظ النص ولا ببعتو لمزوّد. منراجع
-                  المنتجات والكميات والمنطقة مع نظام البيع.
-                </Txt>
-                <Txt>
-                  منحفظ مسودّة الشراء عالجهاز وإيصال تجريبي بالخادم. منتحقق من رمز المنطقة عند المراجعة. فيكي
-                  تسحبي الموافقة من السجل. المتابعة اختيارية وبتستخدم سجلات حسابك. فيكي تحفظي عنوان ومرجع
-                  عالجهاز من دون نص الرسائل. ما رح ابعت رسالة أو ثبّت طلب عنك.
-                </Txt>
-                <Button title="موافقة على المساعدة" loading={granting} onPress={() => void grant()} />
-                <Button title="بكمّل لحالي" variant="ghost" onPress={() => setGate("closed")} />
-              </Card>
-            )}
-            {gate === "ready" && active && !offline && (
-              <SalesDesk
-                key={String(props.hidden)}
-                {...props}
-                lab={active}
-                plan={plan}
-                toTop={() => scroll.current?.scrollTo({ y: 0, animated: false })}
-                unavailable={() => setGate("closed")}
-              />
-            )}
-          </ScrollView>
+          {gate === "ready" && active && !offline ? (
+            <SalesDesk
+              key={JSON.stringify([owner, catalog.team_id, supervisor, props.hidden])}
+              scroll={scroll}
+              conversation={conversation}
+              {...props}
+              lab={active}
+              plan={plan}
+              toTop={() => scroll.current?.scrollTo({ y: 0, animated: false })}
+              unavailable={() => setGate("closed")}
+            />
+          ) : (
+            <ScrollView
+              ref={scroll}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}
+            >
+              {gate === "opening" && (
+                <ActivityIndicator color={c.brand} accessibilityLabel="عم تحقّق من الحساب" />
+              )}
+              {gate === "closed" && (
+                <>
+                  <Txt>
+                    {offline
+                      ? "ما في اتصال. المسودة المحفوظة بترجع بعد التحقق."
+                      : "المساعدة مو متاحة هلّق. فيكي تكمّلي البيع بنفسك أو تعيدي التحقّق."}
+                  </Txt>
+                  {offline && (
+                    <>
+                      <Txt>صندوق الإرسال بحاجة اتصال للتأكد من النتيجة. ما تعيدي الطلب قبل المراجعة.</Txt>
+                      <Button title="افتحي صندوق الإرسال" onPress={() => props.visit("orders")} />
+                    </>
+                  )}
+                  <Manual {...props} />
+                  <Button
+                    title="إعادة التحقّق"
+                    variant="secondary"
+                    disabled={offline}
+                    onPress={() => setAttempt((n) => n + 1)}
+                  />
+                </>
+              )}
+              {gate === "consent" && (
+                <Card style={{ gap: 12 }}>
+                  <Txt kind="heading">قبل ما نبلّش</Txt>
+                  <Txt>
+                    {server.production
+                      ? "اسأليني عن المنتجات أو ابعتي رسالة الزبونة بلا معلومات شخصية."
+                      : "تجربة ببيانات وهمية فقط."}{" "}
+                    المحادثة مؤقتة. بشتغل عالجهاز، وما ببعت نص لمزوّد إلا بموافقة إضافية منك. منراجع المنتجات
+                    والكميات والمنطقة مع نظام البيع.
+                  </Txt>
+                  <Txt>
+                    الموافقة لمدة ٢٤ ساعة. منحفظ مسودّة الشراء عالجهاز وإيصال استخدام بالخادم، ومنتحقق من رمز
+                    المنطقة عند المراجعة. فيكي تسحبي الموافقة من السجل. المتابعة اختيارية وبتستخدم سجلات
+                    حسابك. ما رح ابعت رسالة أو ثبّت طلب عنك.
+                  </Txt>
+                  <Button title="موافقة على المساعدة" loading={granting} onPress={() => void grant()} />
+                  <Button title="بكمّل لحالي" variant="ghost" onPress={() => setGate("closed")} />
+                </Card>
+              )}
+            </ScrollView>
+          )}
         </View>
         <ToastLayer />
       </KeyboardRoom>

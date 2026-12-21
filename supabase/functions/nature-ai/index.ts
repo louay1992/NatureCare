@@ -1,13 +1,16 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { PREVIEW_ORIGIN, runtimeSettings } from "../_shared/runtime-settings.ts";
 import { createNatureAiHandler } from "./handler.ts";
+import { createProvider } from "./chatProvider.ts";
 import { modelProbe } from "./provider.ts";
 import { type Identity, object, type Seat } from "./laboratory.ts";
 
 const env = Deno.env;
 const url = env.get("SUPABASE_URL")!;
 const serviceKey = env.get("SUPABASE_SERVICE_ROLE_KEY");
-const enabled = runtimeSettings(env).preview && env.get("NATURE_AI_LAB_ENABLED") === "1" && !!serviceKey;
+const webRelease = url.replace(/\/$/, "") === "https://kppfaheorfkpifihjcpw.supabase.co";
+const preview = runtimeSettings(env).preview && env.get("NATURE_AI_LAB_ENABLED") === "1";
+const enabled = (webRelease || preview) && !!serviceKey;
 const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 const service = enabled ? createClient(url, serviceKey!, { auth }) : null;
 
@@ -24,12 +27,14 @@ const allowed = (name: string) => (env.get(name) ?? "").split(",").map((x) => x.
 
 Deno.serve(createNatureAiHandler({
   enabled,
-  origin: PREVIEW_ORIGIN,
-  sellerOrigin: "https://naturecare-quick-preview.louay-darweesh.chatgpt.site",
-  seats: enabled ? roster() : [],
-  countries: enabled ? allowed("NATURE_AI_LAB_APPROVED_MARKETS") : [],
+  webRelease,
+  conversation: createProvider((key) => env.get(key),webRelease),
+  origin: webRelease ? "https://dashboard.nature-care.net" : PREVIEW_ORIGIN,
+  sellerOrigin: webRelease ? "https://web.nature-care.net" : "https://naturecare-quick-preview.louay-darweesh.chatgpt.site",
+  seats: preview ? roster() : [],
+  countries: preview ? allowed("NATURE_AI_LAB_APPROVED_MARKETS") : [],
   probe: modelProbe(
-    enabled ? env.get("NATURE_AI_LAB_OPENAI_KEY") : undefined,
+    preview ? env.get("NATURE_AI_LAB_OPENAI_KEY") : undefined,
     allowed("NATURE_AI_LAB_MODELS"),
   ),
   async identify(token, scope) {
@@ -41,7 +46,7 @@ Deno.serve(createNatureAiHandler({
     if (error || !verified.user) return null;
     // Resolve only the signed-in seller's unique, pre-authorized seat. The DB still checks
     // current membership, active personal store and account status on every read.
-    if (scope.role && !Object.hasOwn(scope, "storeId")) {
+    if (preview && scope.role && !Object.hasOwn(scope, "storeId")) {
       const match = roster().filter((s) =>
         s.account === verified.user.id && s.role === scope.role &&
         s.platform === scope.platform && s.appVersion === scope.appVersion &&

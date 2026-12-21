@@ -54,6 +54,7 @@ exports.run = async (page, shot, openAllProducts) => {
     await openAllProducts(page);
     await button("كريم مرطّب").click();
     await page.getByTestId("nature-ai-open").click();
+    await button("كل الأدوات").click();
     await click("خطوة اليوم · ودّيني");
     await click("موافقة · مبادرة متوازنة");
     await page.getByText("درجة المبادرة وساعات الهدوء", { exact: true }).waitFor();

@@ -40,7 +40,11 @@ type Jobs = { rows: Job[] };
 export function CampaignDesk({ t }: { t: Tools }) {
   const { desk, book, index } = t;
   const { width } = useWindowDimensions();
-  const [item, pick] = useState<Product>();
+  const [item, pick] = useState<Product | undefined>(() =>
+    t.initial?.tool === "campaign" && t.product && desk.canDesign(t.product)
+      ? index.get(t.product)
+      : undefined,
+  );
   const [style, theme] = useState(book.style ?? 0);
   const [prev, undo] = useState<number>();
   const [message, type] = useState("");
@@ -51,7 +55,7 @@ export function CampaignDesk({ t }: { t: Tools }) {
   const [notify, request] = useState(false);
   const [jobs, list] = useState<Job[]>();
   const [job, setJob] = useState<Job>();
-  const [format, change] = useState(0);
+  const [format, change] = useState(t.initial?.story ? 1 : 0);
   const [file, draw] = useState(false);
   const [complete, rendered] = useState(false);
   const [analysis, report] = useState<Audience[]>();
@@ -310,10 +314,8 @@ export function CampaignDesk({ t }: { t: Tools }) {
             />
           )}
           <Txt kind="small">
-            {warda
-              ? "١٢ نتيجة باليوم التجريبي. المقاسات لنفس المهمة بتنحسب مرّة."
-              : "تصميمين باليوم التجريبي."}{" "}
-            الحفظ النهائي بعد مراجعتك.
+            {warda ? "١٢ نتيجة باليوم. المقاسات لنفس المهمة بتنحسب مرّة." : "تصميمين باليوم."} الحفظ
+            النهائي بعد مراجعتك.
           </Txt>
           {!job ? (
             <>

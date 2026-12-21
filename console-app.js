@@ -75,9 +75,11 @@ const authGate=new DeliverySession(consoleSessionKey);
 const backend=new ConsoleBackend(client);
 // Downloads are part of the full console. No section grants or partner shells can expose the editor.
 const fullRoutes=ROUTES.flatMap(r=>r[0]==='settings'?[r,['downloads','إدارة صفحة تحميل التطبيقات','download-simple','النظام']]:[r]);
-// Only the isolated preview exposes the lab. The Edge function verifies the project and owner independently.
+// Separate owner controls on the live dashboard from the isolated lab.
 const aiRoutes=DELIVERY_CONFIG.preview===true&&DELIVERY_CONFIG.appOrigin===location.origin
- ? [['nature-ai','مختبر NatureCare AI','leaf','النظام']]:[];
+ ? [['nature-ai','مختبر NatureCare AI','leaf','النظام']]
+ : !DELIVERY_CONFIG.preview&&location.origin==='https://dashboard.nature-care.net'
+ ? [['nature-ai','إعدادات زَهرة ووَردة','leaf','النظام']]:[];
 const ownerRoutes=fullRoutes.flatMap(r=>r[0]==='settings'?[r,['backups','النسخ الاحتياطي','archive','النظام'],...aiRoutes]:r[0]==='financial-statements'?[r,['telecom','خدمات الاتصالات','device-mobile','المتابعة']]:[r]);
 let downloadStudio,downloadModule;
 function clearDownloads(){
@@ -116,7 +118,7 @@ function mountNatureLab(page){
   return;
  }
  if(natureLoad)return;
- page.innerHTML='<p role="status">جارٍ فتح المختبر…</p>';
+ page.innerHTML='<p role="status">جارٍ فتح إعدادات المساعدة…</p>';
  const loading=natureLoad=import('./console-nature-ai.js');
  loading.then(({createNatureLab})=>{
   if(natureLoad!==loading||!state.isOwner||state.route!=='nature-ai'||!canRead('nature-ai'))return;
@@ -125,7 +127,7 @@ function mountNatureLab(page){
   page.replaceChildren(natureLab.root);
   void natureLab.reload();
  }).catch(()=>{
-  if(natureLoad===loading){natureLoad=null;page.innerHTML=pageFailure(new Error('تعذّر تحميل المختبر.'));}
+  if(natureLoad===loading){natureLoad=null;page.innerHTML=pageFailure(new Error('تعذّر تحميل إعدادات المساعدة.'));}
  });
 }
 let backupCenter,backupLoad;

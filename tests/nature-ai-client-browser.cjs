@@ -6,6 +6,7 @@ const { chromium } = require("playwright");
 const root = "apps/marketer/src/live/";
 const files = new Map([
   ["/natureAi/client.ts", "natureAi/client.ts"],
+  ["/supabase/functions/nature-ai/dialogue.ts", "../../../../supabase/functions/nature-ai/dialogue.ts"],
   ["/imageCache/engine.ts", "imageCache/engine.ts"],
   ["/vault", "vault.web.ts"],
   ["/vaultCore", "vaultCore.ts"],

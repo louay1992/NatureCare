@@ -1,3 +1,4 @@
+import { server } from "../api";
 import React, { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -39,6 +40,9 @@ import { OrderDesk } from "./OrderDesk";
 import { ProductDesk } from "./ProductDesk";
 import { PracticeDesk } from "./PracticeDesk";
 export type Entry = {
+  giftOptions?: import("../storefront/checkoutOptions").CheckoutOptions | null;
+  target?: import("./conversation").Tool;
+  reply?: import("./conversation").Answer;
   board: Board;
   book: Book;
   ephemeral: boolean;
@@ -234,15 +238,23 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
   const [page, show] = useState<Group | "home" | "threads" | "memory" | "expand">(
     initial.gift
       ? "sales"
-      : !initial.shortcut
-        ? "home"
-        : initial.shortcut === "practice" || initial.shortcut === "sales"
-          ? initial.shortcut
-          : "expand",
+      : initial.target === "threads" ||
+          initial.target === "memory" ||
+          initial.target === "practice" ||
+          initial.target === "account" ||
+          initial.target === "sales" ||
+          initial.target === "orders"
+        ? initial.target
+        : initial.target
+          ? "expand"
+          : "home",
   );
-  const [section, changeSection] = useState(
-    initial.shortcut === "sales" || initial.shortcut === "practice" ? undefined : initial.shortcut,
-  );
+  const [section, changeSection] = useState(() => {
+    const target = initial.target;
+    if (target === "team" || target === "campaign" || target === "offers" ||
+        target === "prices" || target === "personal" || target === "care") return target;
+    return undefined;
+  });
   const [temporary, temp] = useState(false);
   const [thread, bind] = useState<Thread>();
   const [today, setToday] = useState(initial.today);
@@ -347,6 +359,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
     else void session.task(work);
   }
   const t: Tools = {
+    initial: initial.reply,
     book: local,
     session,
     desk,
@@ -379,7 +392,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
     <>
       {page !== "expand" && (
         <Button
-          title={page === "home" ? "رجوع لتحضير طلب" : "رجوع للبيع والمتابعة"}
+          title={page === "home" ? "رجوع للأدوات" : "رجوع للبيع والمتابعة"}
           variant="ghost"
           disabled={session.busy}
           onPress={page === "home" ? back : home}
@@ -409,14 +422,16 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
             <Txt kind="heading">البيع والمتابعة</Txt>
             {!temporary && (
               <Pick
-                title={warda ? "مساحة وَردة" : "التصميم وخطط Plus"}
+                title={warda ? "مساحة وَردة" : server.production ? "التصميم والعروض" : "التصميم وخطط Plus"}
                 icon={Flower2}
                 sub={
                   warda
                     ? desk.supervisor
                       ? "مبيعاتي وفريقي · عروض وتصميم وأداء"
                       : "عروضي المحفوظة · حملات وأداء ومتابعة"
-                    : "بطاقة منتج وتجربة الاشتراك المعزولة"
+                    : server.production
+                      ? "صمّمي بطاقة منتج أو قارني عرضين"
+                      : "بطاقة منتج وتجربة الاشتراك المعزولة"
                 }
                 onPress={() => {
                   show("expand");
@@ -593,7 +608,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
             {page === "orders" && today && (
               <OrderDesk key={sequence} t={t} today={today} refresh={() => open("orders", thread)} />
             )}
-            {page === "sales" && <ProductDesk t={t} gift={!!gift} />}
+            {page === "sales" && <ProductDesk t={t} gift={!!gift} giftOptions={initial.giftOptions} />}
             {page === "practice" && <PracticeDesk t={t} products={() => open("sales")} />}
             {page === "account" && <Account t={t} />}
           </>

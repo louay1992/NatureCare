@@ -1,4 +1,4 @@
-// Preview-only owner lab. No credentials, free-form prompts or account identifiers enter this view.
+// Separate production owner settings and preview lab. No credentials, free-form prompts or account identifiers enter this view.
 import {escapeHTML as E} from './console-model.js'
 
 const skills = {'sale.prepare':'تجهيز مسوّدة بيع','lab.simulate':'محاكاة حالة','knowledge.read':'قراءة المعرفة','provider.check':'فحص الاتصال'}
@@ -13,7 +13,7 @@ const messages = {
   skill_disabled:'المهارة متوقفة.', outside_sample:'الحساب أو الإصدار خارج العينة المسموحة.',
   simulation_only:'اختبار محلي فقط، دون اتصال خارجي.', insufficient_units:'رصيد التجربة غير كافٍ.',
   checkpoint_required:'اعتمد نسخة مستقرة قبل اختبار الإيقاف.', comparison_required:'قارن الحالات بنجاح قبل الاعتماد.',
-  stale_revision:'تغيّرت النسخة. أعد تحميل المختبر.', rollback_required:'استعد النسخة المستقرة أولاً.',
+  stale_revision:'تغيّرت النسخة. أعد تحميل الإعدادات.', rollback_required:'استعد النسخة المستقرة أولاً.',
   conflict:'تغيّرت النسخة. حدّث اللوحة قبل أي تعديل.', revision_conflict:'تغيّرت النسخة. حدّث اللوحة قبل أي تعديل.',
   provider_ready:'نجح فحص المزوّد.', provider_denied:'رفض المزوّد طلب الفحص.',
   provider_unavailable:'الاتصال غير متاح. تحقّق من الأهلية والإعدادات.', provider_timeout:'انتهت مهلة الاتصال.',
@@ -286,6 +286,26 @@ function deskEntry(enabled){
   <div data-desk-output tabindex="-1" class="nal-stack" aria-live="polite"></div></section>`
 }
 
+export function webSettings({config:c,units,paused}){
+  const active=c.enabled&&!paused.length
+  const on=role=>active&&c.roles.includes(role)
+  return `<header><div><h1>إعدادات زَهرة ووَردة</h1>
+    <p>مساعدتا البيع والمتابعة على الويب · نسخة ${number(c.revision)}</p></div>
+    <strong class="nal-state">${active?'المساعدة مفعّلة':'المساعدة متوقّفة'}</strong></header>
+    <form class="panel" data-web-settings>
+    <fieldset><legend>مين فيهن يستخدمن المساعدة؟</legend>
+      ${toggle('marketer','زَهرة للمسوّقات · '+number(units.marketer)+' وحدة يوميًا',on('marketer'))}
+      ${toggle('supervisor','وَردة للمشرفات · '+number(units.supervisor)+' وحدة شهريًا',on('supervisor'))}
+    </fieldset>
+    <p>الاختيار يشمل كل الحسابات المؤهّلة بالدور المحدّد. كل مستخدمة بتوافق على المساعدة عند فتحها، وبتقدر تسحب موافقتها من السجل.</p>
+    <p>تجهيز المسودّة بيستهلك وحدتين مرة واحدة. المعالجة محلية، بدون خصم من المحفظة أو إرسال المحادثات لمزوّد خارجي.</p>
+    ${paused.length?'<p role="alert">أُوقفت المساعدة تلقائيًا. يلزم مراجعة السبب قبل استئنافها.</p>':''}
+    <div class="nal-row">
+      <button type="submit" class="button primary" ${paused.length?'disabled':''}>حفظ الإتاحة</button>
+      ${button('stop','إيقاف للجميع','danger',!c.enabled)}
+    </div></form>`
+}
+
 export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,canRead,openSource,revisionsBlock}) {
   const root=document.createElement('section')
   root.className='nal'
@@ -412,7 +432,7 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
   function draw(caseId) {
     record=editor=null
     panel.innerHTML=(unresolved?button('status','التحقق من إيصال المهمة'):'')+
-      (overview?labView(overview,bloom,caseId):button('overview','إعادة تحميل المختبر'))
+      (overview?.webRelease?webSettings(overview):overview?labView(overview,bloom,caseId):button('overview','إعادة تحميل الإعدادات'))
     if(unresolved)for(const b of panel.querySelectorAll('[data-lab=read],[data-lab=simulate],[data-lab=check]'))b.disabled=true
   }
   async function send(action,factId,patch){
@@ -425,6 +445,11 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
     let confirmed=false
     try{
       let prompt=pick(confirmations,action,null)
+      if(overview?.webRelease&&action==='configure'){
+        const names=patch.roles.map(r=>r==='marketer'?'زَهرة للمسوّقات':'وَردة للمشرفات')
+        prompt=['حفظ الإتاحة على الويب؟','تعمل المساعدة بعد الحفظ للفئات التالية فقط. '+names.join(' و'),'حفظ']
+      }
+      if(overview?.webRelease&&action==='stop')prompt=['إيقاف المساعدة للجميع؟','تتوقّف المهام الجديدة للمسوّقات والمشرفات على الويب.','إيقاف','danger']
       if(action==='check'&&overview.config.provider==='simulation')prompt=null
       if(action==='approve'||action==='withdraw'){
         if(!Object.hasOwn(sources,factId))return
@@ -459,7 +484,7 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
         if(action==='approve'||action==='withdraw')change.factId=factId
         await invoke(change)
         if(!live)return
-        result='حُدّث المختبر.'
+        result=overview.webRelease?'تم حفظ إعدادات المساعدة.':'حُدّث المختبر.'
       }
       confirmed=action!=='overview'
       const fresh=await invoke({action:'overview'})
@@ -473,8 +498,8 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
       overview=null
       if(task&&error.rejected)unresolved=null
       draw(caseId)
-      tell(confirmed?'اكتمل الأمر وتعذّر تحديث العرض. أعد تحميل المختبر.':
-        pick(messages,error.message,unresolved?'انقطع الرد. تحقّق من الإيصال أولاً.':'تعذّر تحميل المختبر أو تأكيد التغيير. حدّث العرض.'),true)
+      tell(confirmed?'اكتمل الأمر وتعذّر تحديث العرض. أعد تحميل الإعدادات.':
+        pick(messages,error.message,unresolved?'انقطع الرد. تحقّق من الإيصال أولاً.':'تعذّر تحميل الإعدادات أو تأكيد التغيير. حدّث العرض.'),true)
     }finally{
       busy=false
       if(live){
@@ -491,6 +516,17 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
     event.preventDefault()
     if(event.target.hasAttribute('data-lookup')){void deskTask('lookup',0,new FormData(event.target));return}
     if(event.target.hasAttribute('data-route')){void deskTask('trial',Number(event.target.dataset.route),new FormData(event.target));return}
+    if(event.target.hasAttribute('data-web-settings')){
+      const form=new FormData(event.target)
+      const roles=['marketer','supervisor'].filter(role=>form.has(role))
+      if(!roles.length){
+        tell('اختَر دورًا واحدًا على الأقل أو استخدم «إيقاف للجميع».',true)
+        note.focus()
+        return
+      }
+      void send('configure',null,{roles})
+      return
+    }
     const patch=labPatch(new FormData(event.target))
     if(!patch){
       tell('أدخل اسم النموذج فقط، بحروف إنجليزية وأرقام ونقطة أو شرطة أو شرطة سفلية.',true)

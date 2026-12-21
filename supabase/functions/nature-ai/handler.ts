@@ -27,7 +27,12 @@ import { fields, projectDesk, requestFor } from "./followup.ts";
 import { expansion } from "./expansion.ts";
 import { LAB_SNAPSHOT } from "./lab.ts";
 
+import { sellerPolicy, webAdmin, webSeat } from "./web.ts";
+
+import { maxBudgetMicros, routeQuestion, type ConversationProvider } from "./chatProvider.ts";
 type Dependencies = {
+  conversation?: ConversationProvider;
+  webRelease?: boolean;
   enabled: boolean;
   origin: string;
   sellerOrigin?: string;
@@ -40,6 +45,7 @@ type Dependencies = {
 const input: Record<string, string[]> = {
   ...fields,
   expand: ["tool", "params"],
+  conversation: ["operationId","accept","question"],
   overview: [],
   configure: ["revision", "patch"],
   stop: ["revision"],
@@ -116,7 +122,8 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
     platform: owner ? "web" : selector.platform as Actor["platform"],
     appVersion: owner ? "1.0.0" : selector.appVersion as string,
   };
-  const seat = seatFor(actor, deps.seats);
+  const seat = deps.webRelease ? webSeat(actor) : seatFor(actor, deps.seats);
+  if (deps.webRelease && !owner && !seat) return fail("forbidden");
   if (!seat && !owner && !["revoke", "export", "delete"].includes(action)) return fail("outside_sample");
   actor.country = seat?.country ?? "XX";
   if (action === "workspace") {
@@ -144,8 +151,13 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
   const read = () => control<Snapshot>("read");
   const state = await read();
   const config = settings(state);
+  if (deps.webRelease && owner) {
+    if (!await stillMember()) return fail("forbidden");
+    const result = await webAdmin(body, state, config, control);
+    return await stillMember() ? result : fail("forbidden");
+  }
   const effective = (snapshot: Snapshot) => {
-    const policy = settings(snapshot);
+    const policy = deps.webRelease ? sellerPolicy(settings(snapshot), actor) : settings(snapshot);
     return {
       ...policy,
       skills: policy.skills.filter((k) =>
@@ -162,7 +174,23 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
       p_scope: scope,
       p_data: { ...data, revision: state.revision },
     }) as Data;
+  const canChat = (snap: Snapshot) => !!(deps.conversation && !owner && seat && deps.conversation.authorized(seat) &&
+    hasConsent(snap.permissions,"assistant") && snap.permissions.assistant.grantedAt===state.permissions.assistant?.grantedAt &&
+    snap.revision===state.revision && !snap.paused.length && authorizeTask(salesProbe,actor,effective(snap)).ok);
+  if(action==="conversation"){
+    const provider=deps.conversation;
+    if(!seat||!provider||!canChat(state)||!await stillMember())return fail("forbidden");
+    if(typeof body.operationId!=="string"||!uuid.test(body.operationId))return fail("invalid_operation");
+    const operation=body.operationId.toLowerCase();
+    const current=async()=>await stillMember() && canChat(await read());
+    return await routeQuestion(body,seat,provider,async(name,data={})=>await deps.rpc("nature_ai_ledger",{
+      p_action:name,p_scope:scope,p_operation_id:operation,p_data:data,
+    }) as Data,current,state.revision);
+  }
   if (action === "expand") {
+    if (deps.webRelease && ["billing", "previewMonth", "activate", "renewal", "refund"].includes(String(body.tool))) {
+      return fail("forbidden");
+    }
     const permitted = (snap: Snapshot) => {
       const policy = effective(snap);
       return policy.enabled && !snap.paused.includes("lab.simulate") &&
@@ -220,6 +248,9 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
       if (typeof body.purpose !== "string" || !Object.hasOwn(PURPOSES, body.purpose)) {
         return fail("invalid_purpose");
       }
+      if (deps.webRelease && action === "consent" && !authorizeTask(salesProbe, actor, effective(state)).ok) {
+        return fail("disabled");
+      }
       await control(action, { purpose: body.purpose });
     }
     if (action === "delete") await control("delete");
@@ -241,6 +272,7 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
     return {
       ok: true,
       eligible,
+      ...(canChat(latest)?{conversation:true}:{}),
       ...(seat?.skills.includes("sale.prepare") ? { sales, plan: seat.plan } : {}),
       consent: hasConsent(latest.permissions, "assistant"),
       reminder: hasConsent(latest.permissions, "reminder"),
@@ -349,7 +381,9 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
       Number.isInteger(probeRule.timeout))
   ) return fail("provider_unavailable");
 
-  // Zero monetary ceilings: no paid inference in the lab. Units only come from explicit lab seats.
+  // These operations can only reserve zero (maxCost below). Previous chat expenditure
+  // must not block local sale preparation, even when provider access has since been removed.
+  const previousSpendCeiling = maxBudgetMicros;
   const hold = await ledger("reserve", {
     skill: task.skill,
     version: String(task.version),
@@ -362,15 +396,15 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
     maxCost: 0,
     limits: {
       units: seat?.units ?? 0,
-      accountDaily: 0,
-      accountMonthly: 0,
-      companyDaily: 0,
-      companyMonthly: 0,
-      kindDaily: 0,
+      accountDaily: previousSpendCeiling,
+      accountMonthly: previousSpendCeiling,
+      companyDaily: previousSpendCeiling,
+      companyMonthly: previousSpendCeiling,
+      kindDaily: previousSpendCeiling,
       attemptsPerMinute: 60,
-      experiment: 0,
+      experiment: previousSpendCeiling,
       accountConcurrent: 1,
-      companyConcurrent: 4,
+      companyConcurrent: deps.webRelease ? 100 : 4,
     },
   });
   if (!hold.ok || hold.replayed || hold.state !== "reserved") {
@@ -497,6 +531,13 @@ export function createNatureAiHandler(deps: Dependencies) {
       if (!object(body)) return reply(fail("invalid_request"), 400);
       if (origin && origin !== deps.origin && (!object(body.scope) || !body.scope.role)) {
         return reply(fail("forbidden"), 403);
+      }
+      if (deps.webRelease) {
+        const seller = object(body.scope) && !!body.scope.role;
+        if (!origin || origin !== (seller ? deps.sellerOrigin : deps.origin) ||
+          (seller && (!object(body.scope) || body.scope.platform !== "web"))) {
+          return reply(fail("forbidden"), 403);
+        }
       }
       const response = await execute(deps, token, body);
       const status = response.code === "forbidden"
