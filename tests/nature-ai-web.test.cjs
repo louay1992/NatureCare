@@ -1,0 +1,92 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {company,id}=require('./goals-fixture.cjs');
+const {claims,seedAccount}=require('./database-fixture.cjs');
+const {createNatureAiHandler}=require('../supabase/functions/nature-ai/handler.ts');
+const origin='https://dashboard.nature-care.net',sellerOrigin='https://web.nature-care.net';
+
+test('web release | live membership without a public store, role plans, consent, stop and tenant isolation',async t=>{
+  const c=await company('aiweb');
+  t.after(()=>c.db.close());
+  const owner=id(932),email='web-owner@example.test';
+  await seedAccount(c.db,email,owner);
+  await c.raw('insert into subscription_owners(user_id) values ($1)',[owner]);
+  await c.marketer('seller',id(933),id(934),'بائعة','0900000791',c.teams.A,'sup');
+  const scope={role:'marketer',platform:'web',appVersion:'1.9.3'};
+  const supervisor={...scope,role:'supervisor'};
+  const identify=async(token,selector)=>{
+    if(token==='owner'||token==='weak'){
+      await c.db.exec('reset role;set role authenticated');
+      await c.one("select set_config('request.jwt.claims',$1,false)",[claims(email,owner,token==='weak'?{aal:'aal1'}:{})]);
+      return c.one('select nature_ai_identity($1,$2)',[owner,selector]);
+    }
+    return c.call(token,'select nature_ai_identity($1,$2)',[c.who(token).uid,selector]);
+  };
+  const errors=[];
+  const handler=createNatureAiHandler({enabled:true,webRelease:true,origin,sellerOrigin,
+    seats:[],countries:[],identify,probe(){throw Error('external provider');},
+    async rpc(name,args){
+      assert.ok(['nature_ai_control','nature_ai_ledger','nature_ai_expand','nature_ai_followup'].includes(name));
+      await c.db.exec('reset role;set role service_role');
+      try{
+        const params=[args.p_action,args.p_scope,...(name==='nature_ai_ledger'?[args.p_operation_id]:[]),args.p_data];
+        return await c.one('select '+name+'('+params.map((_,i)=>'$'+(i+1)).join(',')+')',params);
+      }catch(e){errors.push(e.message);throw e;}
+    }});
+  async function send(token,action,selector,extra={},site=selector?sellerOrigin:origin){
+    const res=await handler(new Request(site,{method:'POST',headers:{origin:site,authorization:'Bearer '+token,
+      'content-type':'application/json'},body:JSON.stringify({action,scope:selector,...extra})}));
+    assert.deepEqual(errors,[]);
+    return res.json();
+  }
+  assert.equal(await identify('seller',scope),null);
+  await c.db.exec('reset role; select naturecare_private.launch_nature_ai_web()');
+  const m=await send('seller','workspace',scope),s=await send('sup','workspace',supervisor);
+  assert.equal(m.plan,'zahra');assert.equal(s.plan,'warda');
+  assert.equal(m.teamId,c.teams.A);assert.notEqual(m.storeId,s.storeId);
+  assert.equal((await send('seller','workspace',supervisor)).ok,false);
+  assert.equal((await send('seller','workspace',{...scope,teamId:c.teams.B})).ok,false);
+  assert.equal((await send('seller','workspace',{...scope,platform:'android'})).ok,false);
+  assert.equal((await send('seller','workspace',scope,{},origin)).ok,false);
+  assert.equal((await send('seller','workspace',scope,{},'https://unknown.example')).ok,false);
+  assert.equal((await send('weak','overview')).ok,false);
+  assert.equal((await send('seller','overview')).ok,false);
+  assert.equal((await send('owner','overview',undefined,{},sellerOrigin)).ok,false);
+  const a={...scope,teamId:m.teamId,storeId:m.storeId},b={...supervisor,teamId:s.teamId,storeId:s.storeId};
+  assert.equal((await send('seller','eligibility',{...a,storeId:s.storeId})).ok,false);
+  assert.equal((await send('seller','overview',a)).ok,false);
+  for(const [who,sel,units] of [['seller',a,20],['sup',b,600]]){
+    const eligibility=await send(who,'eligibility',sel);
+    assert.equal(eligibility.sales,true);assert.equal(eligibility.consent,false);
+    const operationId=crypto.randomUUID();
+    const op={operationId,task:{skill:'sale.prepare',version:1,input:{draftId:operationId}}};
+    assert.equal((await send(who,'run',sel,op)).code,'consent_required');
+    assert.equal((await send(who,'consent',sel,{purpose:'assistant'})).consent,true);
+    assert.equal((await send(who,'balance',sel)).allowance,units);
+    assert.equal((await send(who,'run',sel,op)).state,'succeeded');
+    assert.equal((await send(who,'run',sel,op)).replayed,true);
+    assert.equal((await send(who,'balance',sel)).remaining,units-2);
+    assert.equal((await send(who,'desk',sel)).ok,true);
+    assert.equal((await send(who,'expand',sel,{tool:'plans',params:{}})).ok,true);
+    assert.equal((await send(who,'expand',sel,{tool:'billing',params:{}})).ok,false);
+    assert.deepEqual(await c.call(who,'select nature_ai_orders($1)',[sel]),[]);
+    assert.equal((await send(who,'run',sel,{operationId,task:{skill:'lab.simulate',version:1,input:{caseId:1}}})).ok,false);
+  }
+  assert.equal((await send('seller','expand',a,{tool:'team',params:{period:7}})).ok,false);
+  const admin=await send('owner','overview');
+  assert.equal(admin.webRelease,true);assert.equal(admin.config.enabled,true);
+  const revision=admin.config.revision;
+  assert.equal((await send('owner','configure',undefined,{revision,patch:{roles:['supervisor']}})).ok,true);
+  assert.equal((await send('owner','configure',undefined,{revision,patch:{roles:['marketer']}})).ok,false);
+  assert.equal((await send('seller','eligibility',a)).sales,false);
+  assert.equal((await send('sup','eligibility',b)).sales,true);
+  await assert.rejects(c.call('seller','select nature_ai_orders($1)',[a]),/forbidden/);
+  assert.equal((await send('owner','stop',undefined,{revision:revision+1})).ok,true);
+  assert.equal((await send('sup','eligibility',b)).sales,false);
+  assert.equal((await send('sup','revoke',b,{purpose:'assistant'})).consent,false);
+  assert.equal((await send('owner','configure',undefined,{revision:revision+2,patch:{roles:['marketer','supervisor']}})).ok,true);
+  await c.raw("update marketer_memberships set status='suspended' where id=$1",[c.members.seller]);
+  assert.equal((await send('seller','eligibility',a)).ok,false);
+  await c.db.exec('reset role;set role authenticated');
+  await assert.rejects(c.one('select naturecare_private.launch_nature_ai_web()'),/permission denied/);
+});

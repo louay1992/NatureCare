@@ -1,3 +1,4 @@
+import { server } from "../api";
 import React, { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -396,14 +397,14 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
             <Txt kind="heading">البيع والمتابعة</Txt>
             {!temporary && (
               <Pick
-                title={warda ? "مساحة وَردة" : "التصميم وخطط Plus"}
+                title={warda ? "مساحة وَردة" : server.production ? "التصميم والعروض" : "التصميم وخطط Plus"}
                 icon={Flower2}
                 sub={
                   warda
                     ? desk.supervisor
                       ? "مبيعاتي وفريقي · عروض وتصميم وأداء"
                       : "عروضي المحفوظة · حملات وأداء ومتابعة"
-                    : "بطاقة منتج وتجربة الاشتراك المعزولة"
+                    : server.production ? "صمّمي بطاقة منتج أو قارني عرضين" : "بطاقة منتج وتجربة الاشتراك المعزولة"
                 }
                 onPress={() => {
                   show("expand");
