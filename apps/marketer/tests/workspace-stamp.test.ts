@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { catalogueStart, confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, nextChangeTimer, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
+import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, nextChangeTimer, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
 import { nextWaitPlan, WAIT, type SyncOutcome } from "../src/live/catalogueSync/sync.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
@@ -121,16 +121,22 @@ test("the next_change_at timer plans on the server's clock: a phone ahead of the
 });
 
 test("a wide event's wait asks the catalogue again after the hint, in the foreground only, and stops at sign-out", () => {
+  // The timer itself (createWaitRetries: foreground only, a retry through the requests' `side`, never stalled after a
+  // joined load) is driven in wait-retry.test.ts; here, App's wiring of it.
   const app = read("live/App.tsx");
   const sync = app.slice(app.indexOf("const syncCatalog = async"), app.indexOf("const usableCache ="));
-  assert.match(sync, /setWaitPlan\(\(prev\) => nextWaitPlan\(prev, out, retry,/, "a wait outcome plans the next try (bounded), any other clears it");
-  const effect = app.slice(app.indexOf("if (!waitPlan) return;") - 200, app.indexOf("if (!waitPlan) return;") + 1200);
-  assert.match(effect, /AppState\.currentState === "active"/, "armed only in the foreground");
-  assert.match(effect, /clearTimeout/, "the background stops the timer");
-  assert.match(effect, /workspaceRequests\.side\(\(signal\) => loadWorkspace\(signal, \{ waitRetry: true \}\)\)/, "a retry is the catalogue sync alone, never a workspace reload");
+  assert.match(sync, /waitPlan\.current = nextWaitPlan\(waitPlan\.current, out, retry, Math\.random\);\s+waitRetries\.current\?\.plan\(waitPlan\.current \? waitPlan\.current\.delay : null\)/,
+    "a wait outcome plans the next try (bounded), any other clears it");
+  const effect = app.slice(app.indexOf("const waits = createWaitRetries({") - 200, app.indexOf("const waits = createWaitRetries({") + 1000);
+  assert.match(effect, /active: \(\) => AppState\.currentState === "active"/, "armed only in the foreground");
+  assert.match(effect, /if \(next === "active"\) waits\.resume\(\);\s+else waits\.pause\(\);/, "the background stops the timer, the return arms it");
+  assert.match(effect, /requests: workspaceRequests/);
+  assert.match(effect, /retry: \(signal\) => \(owner\.current \? loadWorkspace\(signal, \{ waitRetry: true \}\)/, "a retry is the catalogue sync alone, never a workspace reload");
+  assert.match(effect, /waits\.stop\(\)/, "unmounted: no timer left");
   assert.doesNotMatch(effect, /reload\(/);
+  assert.doesNotMatch(app, /useState<\{ delay: number; tries: number; waited: number \}/, "the plan is not React state: a retry that brings nothing re-renders nothing");
   const signOut = app.slice(app.indexOf("catalogueSync.current = null;\n        setNextChangeAt(null);"), app.indexOf("catalogueSync.current = null;\n        setNextChangeAt(null);") + 200);
-  assert.match(signOut, /setWaitPlan\(null\)/, "another account or a sign-out drops the pending try");
+  assert.match(signOut, /waitPlan\.current = null;\s+waitRetries\.current\?\.stop\(\)/, "another account or a sign-out drops the pending try");
 });
 
 test("a wait retry reads the catalogue sync alone: no session check, profile, orders, cursors or copy on the phone", () => {
@@ -208,4 +214,25 @@ test("a passed boundary fires once; a wide event that never converges is asked f
   assert.ok(ahead.delay >= 600_000 && ahead.delay < 600_000 + NEXT_CHANGE_SPREAD);
   assert.equal(nextChangeTimer(next, B + ahead.delay, next, () => 0.5), null);
   assert.ok(nextChangeTimer(new Date(B + 7_200_000).toISOString(), B + ahead.delay, next, () => 0.5));
+});
+
+// Review of the app (acceptance round 5, nit): a boundary fire that reached the server before its boundary (the phone's
+// clock changed after the last answer set the offset) was counted as fired, and nothing asked again until the next event
+// or the safety check. After the fire's sync, the boundary counts as fired only once the server's clock (the offset that
+// sync just set) has reached it; otherwise the timer is armed again, on the corrected clock.
+test("a boundary fire that reached the server early is not counted as fired; one on time or late is", () => {
+  const at = "2026-12-21T10:00:00.000Z";
+  const B = Date.parse(at);
+  assert.equal(boundaryFired(at, B - 3_600_000), null, "an hour early: the timer is armed again for the boundary");
+  assert.equal(boundaryFired(at, B), at);
+  assert.equal(boundaryFired(at, B + 120_000), at);
+  assert.equal(boundaryFired(null, B), null);
+  assert.equal(boundaryFired("not a time", B), "not a time", "nothing to wait for: never armed again");
+  // Armed again on the server's clock: one fire at the boundary, then none (the loop of round 3 stays closed).
+  const again = nextChangeTimer(at, B - 3_600_000, boundaryFired(at, B - 3_600_000), () => 0)!;
+  assert.deepEqual(again, { delay: 3_600_000, sync: true });
+  assert.equal(nextChangeTimer(at, B + again.delay - 3_600_000, boundaryFired(at, B), () => 0), null);
+  const app = read("live/App.tsx");
+  const effect = app.slice(app.indexOf("nextChangeTimer("), app.indexOf("nextChangeTimer(") + 1500);
+  assert.match(effect, /boundaryFired\(nextChangeAt, Date\.now\(\) \+ clockOffset\.current\)/, "the fire's sync decides, on the offset it set");
 });

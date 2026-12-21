@@ -190,6 +190,21 @@ function mergeLabels(held: LabelState | null, lane: LabelLane): LabelState {
 
 const sameList = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined) =>
   a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
+/** Whether two values as the server sends them (JSON: cards, the top-level keys, the labels) are equal throughout. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!same(a[i], b[i])) return false;
+    return true;
+  }
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  if (keys.length !== Object.keys(y).length) return false;
+  for (const k of keys) if (!Object.prototype.hasOwnProperty.call(y, k) || !same(x[k], y[k])) return false;
+  return true;
+}
 
 /** The pages of one sync (or one repair page), applied together once the last page arrived. */
 export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], options: ApplyOptions = {}): MergeResult {
@@ -198,6 +213,9 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
   let byKey = state.byKey;
   let owned = false;
   const write = () => { if (!owned) { byKey = complete ? new Map() : new Map(state.byKey); owned = true; } return byKey; };
+  // The keys set by this answer: one that ends up equal to the card she holds keeps the held object (below).
+  const touched = new Set<string>();
+  const put = (k: string, card: Product) => { write().set(k, card); touched.add(k); };
   if (complete) write();
   let cardsChanged = complete;
   const needCards = new Set<string>();
@@ -217,7 +235,7 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
     const dict = a.dict ?? {};
     for (const card of a.cards ?? []) {
       const k = gkey(card);
-      write().set(k, card);
+      put(k, card);
       cardsChanged = true;
       returned.push(k);
       removed.delete(k);
@@ -225,7 +243,7 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
     for (const block of a.patches ?? []) for (const row of block.r) {
       const k = String(row[0]);
       const patched = patchOne(byKey.get(k), row, block.f, dict);
-      if (patched) { write().set(k, patched); cardsChanged = true; }
+      if (patched) { put(k, patched); cardsChanged = true; }
       else {
         const id = row[1] === null ? k.slice(2) : String(row[1]);
         needCards.add(id);
@@ -248,13 +266,17 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
   if (hasRemaining || hasStock) {
     for (const [k, card] of byKey) {
       const next = laneCard(card, remaining, stock, hasRemaining, hasStock);
-      if (next !== card) { write().set(k, next); cardsChanged = true; }
+      if (next !== card) { put(k, next); cardsChanged = true; }
     }
   }
   if (hasRemaining) {
     const next = topLane(top, remaining);
     if (next !== top) { top = next; topChanged = true; }
   }
+  // Top-level keys and labels sent again as she holds them keep their objects: an answer that carries nothing new
+  // changes nothing (a wide event's wait retries resend the same narrow parts every 2-3 s).
+  if (topChanged && same(top, state.top)) { top = state.top; topChanged = false; }
+  if (labels !== state.labels && labels && state.labels && same(labels, state.labels)) labels = state.labels;
   // Open profits (priceGuidance.flagOpenPrices) follow the top-level price guidance: re-flag every card when its open
   // list changed, else only the cards that arrived or were patched (a server card never carries the flag).
   const open = openProfitIds(top as Catalog);
@@ -263,8 +285,20 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
     for (const [k, card] of byKey) {
       if (!guidanceChanged && state.byKey.get(k) === card) continue;
       const flagged = flagOpenPrice(card, open);
-      if (flagged !== card) write().set(k, flagged);
+      if (flagged !== card) put(k, flagged);
     }
+  }
+  // A card sent again (or patched) exactly as she holds it keeps the held object, and when every card does, the very
+  // same map: unchanged cards keep their identity for the screens' WeakMaps, and nothing is copied or re-rendered.
+  if (owned && !complete) {
+    let all = byKey.size === state.byKey.size;
+    for (const k of touched) {
+      const held = state.byKey.get(k), now = byKey.get(k);
+      if (now === held) continue;
+      if (held && now && same(now, held)) byKey.set(k, held);
+      else all = false;
+    }
+    if (all) { byKey = state.byKey; owned = false; }
   }
   let needsOrder = false;
   let nextOrder: string[];
@@ -326,25 +360,45 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
  *  (no `cards:`, never the order, which the wide event's slots throttle). The same call is asked again later, from the
  *  same cursor, and its answer sends all of it again.
  *  A product that changed key in these answers (it joined or left a family: a card she lacks holds it, and its old key
- *  is removed or its old family card comes back without it) keeps its old card as it was until the answer that ends the
- *  wait, so no product the server still offers disappears meanwhile (nor for good when the waits end); a product hidden
- *  (removed with no card anywhere) goes at once. */
+ *  is removed or its old family card comes back without it) keeps its place in its old card until the answer that ends
+ *  the wait, so no product the server still offers disappears meanwhile (nor for good when the waits end). Everything
+ *  else in that card applies at once (review of the app, acceptance round 5: a sibling's hide and price waited for the
+ *  whole wait): a replaced family card is the server's new card plus the held options that wait, and a removed one keeps
+ *  only those. A product hidden (removed with no card anywhere) goes at once. */
 export function applyNarrow(state: CatalogueState, answers: SyncAnswer[]): MergeResult {
   const idsOf = (card: Product) => [card.id, ...(card.options ?? []).map((o) => o.id)];
   // The products of the cards she lacks, which wait for their place.
   const waiting = new Set<string>();
   for (const a of answers) for (const card of a.cards ?? []) if (!state.byKey.has(gkey(card))) for (const id of idsOf(card)) waiting.add(id);
-  // Whether replacing (by `next`) or removing the card held under `key` would drop one of those products.
-  const strands = (key: string, next?: Product) => {
+  // The card to hold under `key` during the wait when replacing it by `next` (or removing it, without `next`) would drop
+  // one of those products; undefined when nothing waits in it (the change applies as sent).
+  const keep = (key: string, next?: Product): Product | undefined => {
     const held = state.byKey.get(key);
-    if (!held || !waiting.size) return false;
-    const kept = next ? new Set(idsOf(next)) : null;
-    return idsOf(held).some((id) => waiting.has(id) && !kept?.has(id));
+    if (!held || !waiting.size) return undefined;
+    const kept = new Set(next ? idsOf(next) : []);
+    const stranded = new Set(idsOf(held).filter((id) => waiting.has(id) && !kept.has(id)));
+    if (!stranded.size) return undefined;
+    const options = (held.options ?? []).filter((o) => stranded.has(o.id));
+    // A single product: its card as it was.
+    if (!options.length) return next ? undefined : held;
+    if (next) return { ...next, options: [...(next.options ?? []), ...options] };
+    if (options.length === held.options!.length) return held;
+    if (stranded.has(held.id)) return { ...held, options };
+    // The family's card is its first remaining product's document named after the family (as the server builds it).
+    const { option_value: _value, option_swatch: _swatch, available: _available, ...doc } = options[0];
+    return { ...held, ...doc, name: held.name, family: held.family, options } as Product;
   };
-  const narrow = answers.map(({ cards, patches, dict, removed, top, top_patch, remaining, stock, labels }): SyncAnswer => ({
-    cards: (cards ?? []).filter((card) => state.byKey.has(gkey(card)) && !strands(gkey(card), card)),
-    patches, dict, removed: (removed ?? []).filter((key) => !strands(key)), top, top_patch, remaining, stock, labels,
-  }));
+  const narrow = answers.map(({ cards, patches, dict, removed, top, top_patch, remaining, stock, labels }): SyncAnswer => {
+    const out: Product[] = [];
+    for (const card of cards ?? []) if (state.byKey.has(gkey(card))) out.push(keep(gkey(card), card) ?? card);
+    const gone: string[] = [];
+    for (const key of removed ?? []) {
+      const held = keep(key);
+      if (!held) gone.push(key);
+      else if (held !== state.byKey.get(key)) out.push(held);
+    }
+    return { cards: out, patches, dict, removed: gone, top, top_patch, remaining, stock, labels };
+  });
   const r = applyAnswers(state, narrow, { checkHash: false });
   return {
     ...r, state: { ...r.state, cursor: state.cursor, nextChangeAt: state.nextChangeAt },
