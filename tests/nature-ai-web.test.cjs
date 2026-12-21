@@ -23,7 +23,10 @@ test('web release | live membership without a public store, role plans, consent,
     return c.call(token,'select nature_ai_identity($1,$2)',[c.who(token).uid,selector]);
   };
   const errors=[];
-  const handler=createNatureAiHandler({enabled:true,webRelease:true,origin,sellerOrigin,
+  let calls=0;
+  const conversation={model:"test",pricing:{input:100000,output:200000,account:20000,daily:200000,monthly:1000000,total:10000000},
+    authorized:seat=>seat.account===c.who("seller").uid,respond:async()=>{calls++;return {cost:40,direction:{intent:"discover",keywords:"سيروم",pick:0,copy:""}}}};
+  const handler=createNatureAiHandler({enabled:true,webRelease:true,origin,sellerOrigin,conversation,
     seats:[],countries:[],identify,probe(){throw Error('external provider');},
     async rpc(name,args){
       assert.ok(['nature_ai_control','nature_ai_ledger','nature_ai_expand','nature_ai_followup'].includes(name));
@@ -62,6 +65,15 @@ test('web release | live membership without a public store, role plans, consent,
     const op={operationId,task:{skill:'sale.prepare',version:1,input:{draftId:operationId}}};
     assert.equal((await send(who,'run',sel,op)).code,'consent_required');
     assert.equal((await send(who,'consent',sel,{purpose:'assistant'})).consent,true);
+    const message={operationId:crypto.randomUUID(),accept:"assisted-text-v1",question:{text:"شو عنا سيرومات؟",context:"start",previous:""}};
+    assert.equal((await send(who,"conversation",sel,{...message,accept:false})).ok,false);
+    const result=await send(who,"conversation",sel,message);
+    if(who==="seller"){
+      assert.equal(result.direction?.keywords,"سيروم");
+      assert.equal((await send(who,"conversation",sel,message)).local,true);
+    }else assert.equal(result.ok,false);
+    assert.equal(calls,1);
+    assert.equal((await send(who,"balance",sel)).remaining,units);
     assert.equal((await send(who,'balance',sel)).allowance,units);
     assert.equal((await send(who,'run',sel,op)).state,'succeeded');
     assert.equal((await send(who,'run',sel,op)).replayed,true);
