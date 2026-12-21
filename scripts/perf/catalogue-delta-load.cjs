@@ -399,7 +399,8 @@ async function xstats(db) {
     (select coalesce(sum(coalesce(seq_tup_read,0)+coalesce(idx_tup_fetch,0)),0) from pg_stat_xact_user_tables)::bigint rows,
     (select coalesce(sum(coalesce(seq_tup_read,0)+coalesce(idx_tup_fetch,0)),0) from pg_stat_xact_user_tables where schemaname='public' and relname='products')::bigint products,
     (select coalesce(jsonb_object_agg(funcname,calls),'{}') from pg_stat_xact_user_functions where funcname = any($1)) calls,
-    (select coalesce(jsonb_object_agg(funcname,jsonb_build_array(calls,self_time)),'{}') from pg_stat_xact_user_functions) self`, [FUNCTIONS])).rows[0];
+    (select coalesce(jsonb_object_agg(funcname,jsonb_build_array(calls,self_time)),'{}') from pg_stat_xact_user_functions) self,
+    (select coalesce(jsonb_object_agg(relname,coalesce(seq_tup_read,0)+coalesce(idx_tup_fetch,0)),'{}') from pg_stat_xact_user_tables) tables`, [FUNCTIONS])).rows[0];
 }
 // LOAD_PROFILE=1: the functions that took the most time of their own in a probed call.
 const PROFILE = process.env.LOAD_PROFILE === '1';
@@ -426,7 +427,12 @@ async function probeCall(db, s, sql, params, { keep = false, profile = false } =
     work = { rows: Number(b.rows) - Number(a.rows), products_rows: Number(b.products) - Number(a.products),
       buffers: Number(plan.Plan['Shared Hit Blocks'] ?? 0) + Number(plan.Plan['Shared Read Blocks'] ?? 0),
       ms: round(plan['Execution Time'], 1), calls };
-    if (PROFILE || profile) work.profile = selfTimes(a, b);
+    if (PROFILE || profile) {
+      work.profile = selfTimes(a, b);
+      // The tables read most by the call (rows read or fetched).
+      work.tables = Object.entries(b.tables).map(([t, n]) => [t, Number(n) - Number(a.tables[t] ?? 0)]).filter(([, n]) => n > 0)
+        .sort((x, y) => y[1] - x[1]).slice(0, 6).map(([t, n]) => `${t}:${n}`).join(' ');
+    }
   } finally { await db.query('rollback'); }
   // The same call for real, for its answer.
   await db.query('begin');
@@ -758,7 +764,7 @@ async function waitNarrow(ctx, limit) {
           const med = (f) => median(runs.map(f));
           return { rows: med((r) => r.rows), products: med((r) => r.products_rows), buffers: med((r) => r.buffers), ms: med((r) => r.ms),
             ms_all: runs.map((r) => r.ms), gzip: runs[0].gzip, cards: runs[0].cards, patch_rows: runs[0].patch_rows,
-            mode: runs.map((r) => r.answer.mode || 'delta').join(','), profile: runs[0].profile };
+            mode: runs.map((r) => r.answer.mode || 'delta').join(','), profile: runs[0].profile, tables: runs[0].tables };
         };
         const key = s.kind === 'm' ? 'marketer' : 'supervisor';
         res[key].retry = await again(s);
