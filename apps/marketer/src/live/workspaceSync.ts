@@ -162,8 +162,9 @@ export const NEXT_CHANGE_REARM = 60_000;
 /** The timer for next_change_at (App). Within a day: a light sync at nextChangeDelay. Farther: a timer that only looks
  *  again once the boundary is within a day, or after a day when it is farther (later syncs answer the same string, so
  *  nothing else would re-arm it).
- *  `fired`: the boundary the last timer synced for; the same one again (the phone's clock ahead of the server's, or a
- *  load in flight that the boundary's sync joined) is asked again, not before NEXT_CHANGE_REARM. */
+ *  `now`: the server's time (the phone's plus the last answer's offset, App), so a phone clock ahead of the server's
+ *  does not sync before the boundary. `fired`: the boundary the last timer synced for; the same one again (a load in
+ *  flight that the boundary's sync joined) is asked again, not before NEXT_CHANGE_REARM. */
 export function nextChangeTimer(at: string | null | undefined, now: number, fired: string | null, random: () => number = Math.random): { delay: number; sync: boolean } | null {
   const when = typeof at === "string" ? Date.parse(at) : Number.NaN;
   if (!Number.isFinite(when)) return null;

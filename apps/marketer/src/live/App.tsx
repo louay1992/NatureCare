@@ -189,6 +189,8 @@ function Home() {
   // The catalogue's next offer, campaign or collection boundary (a foreground sync then, catalogue-delta spec §10.3).
   const [nextChangeAt, setNextChangeAt] = useState<string | null>(null);
   const [changeTick, setChangeTick] = useState(0);
+  // The server's clock minus the phone's, from the last sync's answer: the boundary timer plans on the server's clock.
+  const clockOffset = useRef(0);
   const changeFired = useRef<string | null>(null);
   const [resumeGate] = useState(() => createResumeGate());
   // When the return's light sync landed: the shell moves every lane with it, as for its own syncs (workspaceSync.ts).
@@ -285,6 +287,7 @@ function Home() {
       if (current()) {
         catalogueSync.current = { owner: user, state: out.state };
         acceptSyncedLabels(out.mode === "legacy" ? null : out.state.labels);
+        if (out.clockOffset !== null) clockOffset.current = out.clockOffset;
         setNextChangeAt(out.state.nextChangeAt);
       }
       return out.state.catalog;
@@ -488,9 +491,10 @@ function Home() {
   // The catalogue's next boundary she can see (an offer, a campaign or a collection starting or ending): one light sync
   // then, plus a random 0–5 minutes, only in the foreground; in the background the return to the app syncs instead.
   // Every fire runs the effect again (changeTick): a far boundary is looked at again within a day, and a boundary the
-  // sync still answers (the phone's clock ahead, a load in flight that the sync joined) is asked again a minute later.
+  // sync still answers (a load in flight that the sync joined) is asked again a minute later. The time is the server's
+  // (the last answer's server_time), so a phone clock ahead of the server does not sync before the boundary.
   useEffect(() => {
-    const plan = nextChangeTimer(nextChangeAt, Date.now(), changeFired.current);
+    const plan = nextChangeTimer(nextChangeAt, Date.now() + clockOffset.current, changeFired.current);
     if (!plan) return;
     const timer = setTimeout(() => {
       if (!plan.sync) { setChangeTick((n) => n + 1); return; }

@@ -100,3 +100,17 @@ test("a boundary weeks away never overflows setTimeout: the look-again timer wai
   assert.ok(far!.delay <= 2 ** 31 - 1);
   assert.deepEqual(nextChangeTimer(new Date(now + 30 * 3_600_000).toISOString(), now, null, () => 0), { delay: 6 * 3_600_000, sync: false });
 });
+
+test("the next_change_at timer plans on the server's clock: a phone ahead of the server does not sync every minute", () => {
+  const server0 = Date.UTC(2026, 11, 21, 9);
+  const offset = -2 * 3_600_000; // the phone runs two hours ahead (the last sync's server_time)
+  const phone = server0 - offset;
+  const at = new Date(server0 + 3_600_000).toISOString();
+  // On the phone's own clock the boundary is past: a sync now, then again every NEXT_CHANGE_REARM while the server
+  // still answers it. On the server's clock it is an hour away.
+  assert.deepEqual(nextChangeTimer(at, phone + offset, null, () => 0), { delay: 3_600_000, sync: true });
+  const app = read("live/App.tsx");
+  assert.match(app, /nextChangeTimer\(nextChangeAt, Date\.now\(\) \+ clockOffset\.current,/, "the App plans with the last answer's offset");
+  const sync = app.slice(app.indexOf("const syncCatalog = async"), app.indexOf("const usableCache ="));
+  assert.match(sync, /clockOffset\.current = out\.clockOffset/, "each sync's answer sets the offset");
+});

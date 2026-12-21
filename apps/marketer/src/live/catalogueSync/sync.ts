@@ -50,6 +50,9 @@ export type SyncOutcome = {
   /** Whether her catalogue or labels changed (the copy on the phone is written only then). */
   changed: boolean;
   stats: SyncStats;
+  /** The server's clock minus the phone's (ms), from the last answer's `server_time`; null when none came. The
+   *  next_change_at timer plans on it, so a phone clock ahead of the server does not sync before the boundary. */
+  clockOffset: number | null;
 };
 
 const codeOf = (problem: unknown) => (problem as { code?: unknown } | null)?.code;
@@ -76,12 +79,13 @@ export function createCatalogueSync(io: SyncIo) {
       const { signal } = options;
       const rpc = options.supervisorSale ? "supervisor_catalogue_sync" : "catalogue_sync";
       const stats: SyncStats = { calls: 0, pages: 0, cards: 0, patches: 0, repairs: 0, retries: 0 };
+      let clockOffset: number | null = null;
       const legacy = async (): Promise<SyncOutcome> => {
         const catalog = await io.fallback(signal, options.supervisorSale);
-        return { state: stateFromCatalog(catalog, null, null), mode: "legacy", changed: true, stats };
+        return { state: stateFromCatalog(catalog, null, null), mode: "legacy", changed: true, stats, clockOffset: null };
       };
       if (missing.has(rpc)) {
-        if (options.light && state.byKey.size) return { state, mode: "legacy", changed: false, stats };
+        if (options.light && state.byKey.size) return { state, mode: "legacy", changed: false, stats, clockOffset: null };
         return legacy();
       }
       const ask = async (cursor: string | null, page: string | null): Promise<SyncAnswer> => {
@@ -89,7 +93,10 @@ export function createCatalogueSync(io: SyncIo) {
           aborted(signal);
           stats.calls++;
           try {
-            return await io.call(rpc, { p_cursor: cursor, p_page: page }, signal);
+            const answer = await io.call(rpc, { p_cursor: cursor, p_page: page }, signal);
+            const serverTime = typeof answer?.server_time === "string" ? Date.parse(answer.server_time) : Number.NaN;
+            if (Number.isFinite(serverTime)) clockOffset = serverTime - now();
+            return answer;
           } catch (problem) {
             if (!BUSY.has(String(codeOf(problem)))) throw problem;
             if (attempt >= RETRY.tries) {
@@ -194,7 +201,7 @@ export function createCatalogueSync(io: SyncIo) {
           }
         }
         if (result.needCards.length || result.needsOrder) throw Error("catalogue_sync_unrepaired");
-        return { state: result.state, mode: answers[0]?.complete ? "full" : "delta", changed, stats };
+        return { state: result.state, mode: answers[0]?.complete ? "full" : "delta", changed, stats, clockOffset };
       };
       try {
         const out = await attempt(state);

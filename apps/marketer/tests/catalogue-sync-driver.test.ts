@@ -228,3 +228,13 @@ test("an order repair over more than one cards: call (201 missing) keeps every c
   assert.equal(r.state.byKey.size, 201);
   assert.equal(r.state.cursor, "c2");
 });
+
+test("the outcome carries the server clock's offset from the phone's (server_time), for the next_change_at timer", async () => {
+  const server0 = Date.UTC(2026, 11, 21, 9);
+  const phone = server0 + 2 * 3_600_000; // the phone's clock runs two hours ahead
+  const s = server(() => ({ schema: 2, mode: "delta", server_time: new Date(server0).toISOString(), next_change_at: new Date(server0 + 3_600_000).toISOString(), cursor: "c1.b" }));
+  const r = await createCatalogueSync({ ...s.io, now: () => phone }).run({ ...emptyState(), cursor: "c1.a" }, { supervisorSale: false });
+  assert.equal(r.clockOffset, -2 * 3_600_000);
+  const none = server(() => ({ schema: 2, mode: "delta", cursor: "c1.b" }));
+  assert.equal((await createCatalogueSync(none.io).run({ ...emptyState(), cursor: "c1.a" }, { supervisorSale: false })).clockOffset, null);
+});
