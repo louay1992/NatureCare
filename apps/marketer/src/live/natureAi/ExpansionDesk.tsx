@@ -1,3 +1,4 @@
+import { server } from "../api";
 import React, { useState } from "react";
 import {
   ChartNoAxesCombined,
@@ -193,7 +194,7 @@ export function ExpansionDesk({ t, back }: { t: Tools; back: () => void }) {
             </>
           )}
           {choices
-            .filter(([id]) => warda || ["offers", "campaign", "trial"].includes(id))
+            .filter(([id]) => id === "trial" ? !server.production : warda || ["offers", "campaign"].includes(id))
             .map(([id, title, sub, icon]) => (
               <Pick
                 key={id}
@@ -204,7 +205,7 @@ export function ExpansionDesk({ t, back }: { t: Tools; back: () => void }) {
               />
             ))}
         </>
-      ) : page === "trial" ? (
+      ) : page === "trial" && !server.production ? (
         <Trial t={t} />
       ) : page === "offers" ? (
         <OfferBench t={t} />

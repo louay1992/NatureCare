@@ -27,7 +27,10 @@ import { fields, projectDesk, requestFor } from "./followup.ts";
 import { expansion } from "./expansion.ts";
 import { LAB_SNAPSHOT } from "./lab.ts";
 
+import { sellerPolicy, webAdmin, webSeat } from "./web.ts";
+
 type Dependencies = {
+  webRelease?: boolean;
   enabled: boolean;
   origin: string;
   sellerOrigin?: string;
@@ -116,7 +119,8 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
     platform: owner ? "web" : selector.platform as Actor["platform"],
     appVersion: owner ? "1.0.0" : selector.appVersion as string,
   };
-  const seat = seatFor(actor, deps.seats);
+  const seat = deps.webRelease ? webSeat(actor) : seatFor(actor, deps.seats);
+  if (deps.webRelease && !owner && !seat) return fail("forbidden");
   if (!seat && !owner && !["revoke", "export", "delete"].includes(action)) return fail("outside_sample");
   actor.country = seat?.country ?? "XX";
   if (action === "workspace") {
@@ -144,8 +148,13 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
   const read = () => control<Snapshot>("read");
   const state = await read();
   const config = settings(state);
+  if (deps.webRelease && owner) {
+    if (!await stillMember()) return fail("forbidden");
+    const result = await webAdmin(body, state, config, control);
+    return await stillMember() ? result : fail("forbidden");
+  }
   const effective = (snapshot: Snapshot) => {
-    const policy = settings(snapshot);
+    const policy = deps.webRelease ? sellerPolicy(settings(snapshot), actor) : settings(snapshot);
     return {
       ...policy,
       skills: policy.skills.filter((k) =>
@@ -163,6 +172,9 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
       p_data: { ...data, revision: state.revision },
     }) as Data;
   if (action === "expand") {
+    if (deps.webRelease && ["billing", "previewMonth", "activate", "renewal", "refund"].includes(String(body.tool))) {
+      return fail("forbidden");
+    }
     const permitted = (snap: Snapshot) => {
       const policy = effective(snap);
       return policy.enabled && !snap.paused.includes("lab.simulate") &&
@@ -219,6 +231,9 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
     if (action === "consent" || action === "revoke") {
       if (typeof body.purpose !== "string" || !Object.hasOwn(PURPOSES, body.purpose)) {
         return fail("invalid_purpose");
+      }
+      if (deps.webRelease && action === "consent" && !authorizeTask(salesProbe, actor, effective(state)).ok) {
+        return fail("disabled");
       }
       await control(action, { purpose: body.purpose });
     }
@@ -370,7 +385,7 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
       attemptsPerMinute: 60,
       experiment: 0,
       accountConcurrent: 1,
-      companyConcurrent: 4,
+      companyConcurrent: deps.webRelease ? 100 : 4,
     },
   });
   if (!hold.ok || hold.replayed || hold.state !== "reserved") {
@@ -497,6 +512,13 @@ export function createNatureAiHandler(deps: Dependencies) {
       if (!object(body)) return reply(fail("invalid_request"), 400);
       if (origin && origin !== deps.origin && (!object(body.scope) || !body.scope.role)) {
         return reply(fail("forbidden"), 403);
+      }
+      if (deps.webRelease) {
+        const seller = object(body.scope) && !!body.scope.role;
+        if (!origin || origin !== (seller ? deps.sellerOrigin : deps.origin) ||
+          (seller && (!object(body.scope) || body.scope.platform !== "web"))) {
+          return reply(fail("forbidden"), 403);
+        }
       }
       const response = await execute(deps, token, body);
       const status = response.code === "forbidden"

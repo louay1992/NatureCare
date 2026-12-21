@@ -1,3 +1,4 @@
+import { server } from "../api";
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, Keyboard, View } from "react-native";
 import { History, ListPlus, MessageCircle, ShoppingBag } from "lucide-react-native";
@@ -379,7 +380,7 @@ export function SalesDesk(props: Desk) {
           <ActivityIndicator accessibilityLabel="عم راجع النتائج" color={c.brand} />
         ) : viewHistory ? (
           <Card style={{ gap: 10 }}>
-            <Txt kind="heading">سجل التحضير التجريبي</Txt>
+            <Txt kind="heading">سجل التحضير</Txt>
             {history.length ? (
               history.map((line, i) => <Txt key={i}>{line}</Txt>)
             ) : (
@@ -670,7 +671,7 @@ export function SalesDesk(props: Desk) {
                     autoComplete="off"
                   />
                   <Txt kind="small" tone="soft">
-                    اكتبي أو الصقي بنفسك. النص بينفهم عالجهاز وبيتمسح بعد المعاينة. استخدمي بيانات تجريبية.
+                    اكتبي أو الصقي بنفسك. النص بينفهم عالجهاز وبيتمسح بعد المعاينة.{" "}{server.production ? "احذفي الاسم والرقم والعنوان قبل اللصق." : "استخدمي بيانات تجريبية."}
                   </Txt>
                   <Button
                     icon={MessageCircle}
@@ -688,7 +689,7 @@ export function SalesDesk(props: Desk) {
                   />
                 </Card>
                 <Txt kind="small" tone="soft">
-                  المعاينة والتصحيحات بلا خصم. أول حساب ناجح للمسودة بيستهلك {session.cost} وحدة تجريبية. ما
+                  المعاينة والتصحيحات بلا خصم. أول حساب ناجح للمسودة بيستهلك {session.cost} وحدة استخدام. ما
                   في دفع حقيقي.
                 </Txt>
               </>

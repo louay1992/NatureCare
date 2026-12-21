@@ -1,3 +1,4 @@
+import { server } from "../api";
 import React, { useEffect, useRef, useState, useEffectEvent } from "react";
 import { ActivityIndicator, AppState, Modal, Platform, ScrollView, View } from "react-native";
 import { KeyboardRoom, ToastLayer } from "@naturecare/ui";
@@ -153,8 +154,8 @@ export default function SalesAssistant(props: Props) {
                 {gate === "ready" || gate === "consent"
                   ? plan === "zahra"
                     ? "اسألي زَهرة · مجانية"
-                    : "اسألي وَردة · اشتراك"
-                  : "معاينة خاصة"}
+                    : server.production ? "اسألي وَردة · للمشرفة" : "اسألي وَردة · اشتراك"
+                  : server.production ? "مساعدتك بالبيع والمتابعة" : "معاينة خاصة"}
               </Txt>
             </View>
             <Button variant="ghost" title="إغلاق" onPress={onClose} />
@@ -173,7 +174,7 @@ export default function SalesAssistant(props: Props) {
                 <Txt>
                   {offline
                     ? "ما في اتصال. المسودة المحفوظة بترجع بعد التحقق."
-                    : "المختبر مغلق أو التجربة مو متاحة لهالحساب. راجعي السجل لما ترجع الخدمة."}
+                    : "المساعدة مو متاحة هلّق. فيكي تكمّلي البيع بنفسك أو تعيدي التحقّق."}
                 </Txt>
                 {offline && (
                   <>
@@ -194,13 +195,12 @@ export default function SalesAssistant(props: Props) {
               <Card style={{ gap: 12 }}>
                 <Txt kind="heading">قبل ما نبلّش</Txt>
                 <Txt>
-                  تجربة ببيانات وهمية فقط. بفهم الرسالة عالجهاز، وما بحفظ النص ولا ببعتو لمزوّد. منراجع
-                  المنتجات والكميات والمنطقة مع نظام البيع.
+                  {server.production ? "اكتبي المنتجات والكميات بلا معلومات شخصية." : "تجربة ببيانات وهمية فقط."}
+                  {" "}بفهم الرسالة عالجهاز، وما بحفظ النص ولا ببعتو لمزوّد. منراجع المنتجات والكميات والمنطقة مع نظام البيع.
                 </Txt>
                 <Txt>
-                  منحفظ مسودّة الشراء عالجهاز وإيصال تجريبي بالخادم. منتحقق من رمز المنطقة عند المراجعة. فيكي
-                  تسحبي الموافقة من السجل. المتابعة اختيارية وبتستخدم سجلات حسابك. فيكي تحفظي عنوان ومرجع
-                  عالجهاز من دون نص الرسائل. ما رح ابعت رسالة أو ثبّت طلب عنك.
+                  الموافقة لمدة ٢٤ ساعة. منحفظ مسودّة الشراء عالجهاز وإيصال استخدام بالخادم، ومنتحقق من رمز المنطقة عند المراجعة.
+                  فيكي تسحبي الموافقة من السجل. المتابعة اختيارية وبتستخدم سجلات حسابك. ما رح ابعت رسالة أو ثبّت طلب عنك.
                 </Txt>
                 <Button title="موافقة على المساعدة" loading={granting} onPress={() => void grant()} />
                 <Button title="بكمّل لحالي" variant="ghost" onPress={() => setGate("closed")} />
