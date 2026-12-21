@@ -10,6 +10,8 @@
 export const GROWTH = { ratio: 0.3, floorBytes: 10 * 1024 * 1024 };
 /** A single main-thread task this long is a freeze, not jank: the page answers nothing for ten seconds. */
 export const FREEZE_MS = 10_000;
+/** The app's foreground safety sync: 15 minutes with 20 % jitter (workspaceSync.ts SYNC_INTERVAL), never before 12. */
+export const EARLIEST_SAFETY_SYNC_S = 12 * 60;
 
 const ARABIC = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9" };
 const latin = (text) => String(text ?? "").replace(/[٠-٩]/g, (d) => ARABIC[d]);
@@ -104,6 +106,22 @@ export function verdicts(report) {
     for (const [key, name] of [["hidden", "the hidden product leaves the list"], ["price", "the new price shows on the card"], ["availability", "the options that ran out show as out of stock"]]) {
       out.push([name, Boolean(live[key]?.ok), live[key]?.detail ?? ""]);
     }
+    const killed = live.killed;
+    if (killed) {
+      const k = killed.server ?? {};
+      out.push(["the reopen after a kill is a delta, never a full download", (k.sync_calls ?? 0) >= 1 && !k.full_download,
+        `${killed.method}; sync calls ${k.sync_calls}, complete ${k.complete_calls}, old full reads ${k.legacy_full_reads}, cards ${k.cards}, patch rows ${k.patch_rows}`]);
+      for (const [key, name] of [["hidden", "after the reopen the product published again is listed"], ["price", "after the reopen the restored price shows"],
+        ["availability", "after the reopen the options back in stock show as available"]]) out.push([name, Boolean(killed[key]?.ok), killed[key]?.detail ?? ""]);
+    }
+  }
+  const idle = report.idle;
+  if (idle) {
+    const s = idle.server ?? {};
+    const seconds = idle.seconds ?? 0;
+    out.push([`no catalogue call while idle in the foreground (${Math.round(seconds / 60)} min, under the ${EARLIEST_SAFETY_SYNC_S / 60}-minute earliest safety check)`,
+      Boolean(idle.foreground) && (s.calls ?? 0) === 0 && seconds < EARLIEST_SAFETY_SYNC_S,
+      `${s.calls} catalogue calls (${s.sync_calls} sync, ${s.legacy_full_reads} old full reads) in ${seconds} s; visible throughout: ${idle.foreground}`]);
   }
   const health = report.health;
   if (health) {
@@ -114,7 +132,13 @@ export function verdicts(report) {
 }
 
 export function markdown(report) {
-  const lines = [`## Catalogue at 5,200 products on the web (${report.browser ?? "Chromium"})`, ""];
+  const lines = [`## Catalogue at 5,200 products on the web${report.part ? ` — ${report.part}` : ""} (${report.browser ?? "Chromium"})`, ""];
+  const profile = report.profile;
+  if (profile) {
+    const net = profile.network;
+    lines.push(`Profile: ${profile.name} — ${profile.cpu > 1 ? `CPU ${profile.cpu}× slower` : "CPU not throttled"}, ${net
+      ? `network ${net.latency_ms} ms latency, ${net.down_kbps} kbps down, ${net.up_kbps} kbps up` : "network not throttled"} (Chrome DevTools Protocol).`, "");
+  }
   const seed = report.seed ?? {};
   if (seed.products) lines.push(`Seed: ${seed.products} products, ${seed.cards} cards, ${seed.media} images (URLs), ${seed.offers} offers.`, "");
   const mb = (bytes) => (bytes == null ? "" : (bytes / 1048576).toFixed(1));
@@ -135,7 +159,16 @@ export function markdown(report) {
   if (live) {
     const s = live.server ?? {};
     lines.push(`Live change (hide, price, availability) after ${live.away_s} s hidden: ${s.delta_calls} delta calls, ${s.bytes} bytes, ${s.patch_rows} patch rows, ${s.removed} removed, ${s.cards} cards; complete answers ${s.complete_calls}; visible after ${live.visible_ms} ms.`, "");
+    if (live.back_to_delta_ms != null || live.hidden_gone_ms != null)
+      lines.push(`Time to fresh after the page is shown again: first delta answer ${live.back_to_delta_ms} ms, the hidden product gone from the open search ${live.hidden_gone_ms} ms, all three changes confirmed ${live.visible_ms} ms.`, "");
+    const killed = live.killed;
+    if (killed) {
+      const k = killed.server ?? {};
+      lines.push(`Reopen after a kill (${killed.method}) with the change undone while it was gone: ${k.sync_calls} sync calls, ${k.complete_calls} complete, ${k.bytes} bytes, ${k.cards} cards, ${k.patch_rows} patch rows; first answer ${killed.reopen_to_delta_ms} ms after the start, all three confirmed ${killed.visible_ms} ms after it.`, "");
+    }
   }
+  const idle = report.idle;
+  if (idle) lines.push(`Idle in the foreground for ${idle.seconds} s: ${idle.server?.calls ?? 0} catalogue calls (visible throughout: ${idle.foreground}; JS heap ${idle.heap?.start?.used_after_gc} → ${idle.heap?.end?.used_after_gc} bytes).`, "");
   lines.push("| Check | Result | Detail |", "|---|---|---|");
   for (const [name, ok, detail] of verdicts(report)) lines.push(`| ${name} | ${ok ? "✅" : "❌"} | ${String(detail).replaceAll("|", "/")} |`);
   lines.push("", "Timings and memory come from a CI runner's headless Chromium, so they are reported, not judged; only the correctness checks above, a freeze and unbounded heap growth fail the job.");

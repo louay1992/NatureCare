@@ -12,7 +12,16 @@ labels with adb, as android_journey.py does, and writes acceptance-report/catalo
   app is open; the app returns from 65 s in the background (its sync trigger: workspaceSync.ts RESUME_MIN_AWAY) and must
   show the three changes from a delta, with no full download; then the full list scrolled for 20 s (dumpsys gfxinfo
   framestats: frames, janky frames, percentiles).
-Both parts look for ANRs, crashes and out-of-memory kills in logcat and for an ANR dialog on screen. Correctness fails
+  The time to fresh is measured three ways: the first delta answer on the server, the hidden product leaving the search
+  left open on it (polled every half second), and all three changes confirmed. Then the app goes to the background again,
+  the changes are undone, the system kills it (am kill, as Android does to a cached app) and it is opened again: a cold
+  start from the saved copy that must bring the undone changes back from a delta.
+- idle: the first open, then the app left untouched in the foreground for IDLE_S with the screen on; the server must
+  see no catalogue call (only the 15-minute safety sync may come, never before 12 minutes).
+Each part runs on two emulator profiles (the workflow's -memory, -cores and -prop flags): the normal one (4 GB) and a
+weak phone (parts ending in -low: 2 GB, 2 cores, ro.config.low_ram and a smaller heap where the image accepts them; the
+report reads back what the device actually has).
+All parts look for ANRs, crashes and out-of-memory kills in logcat and for an ANR dialog on screen. Correctness fails
 the part; timings and memory are reported (catalogue_device_metrics.py).
 """
 import json
@@ -33,6 +42,9 @@ PRICE_MARK = 900000
 OUT_OF_STOCK = "نفد حالياً"
 REPEATS = 5
 AWAY_S = 65
+# Under the app's earliest safety sync (12 minutes, catalogue_device_metrics.EARLIEST_SAFETY_SYNC_S) with room to spare,
+# and short enough to keep the part near the owner's eight minutes a job.
+IDLE_S = 300
 
 
 class AndroidCatalogue5200:
@@ -42,7 +54,7 @@ class AndroidCatalogue5200:
         require_local_stack(self.ui.API, self.ui.DB_URL)
         self.out = os.path.join(os.path.dirname(os.path.abspath(self.ui.OUT)), "catalogue-5200")
         os.makedirs(self.out, exist_ok=True)
-        self.health = {"anr": [], "crash": [], "oom": [], "anr_dialogs": 0}
+        self.health = {"anr": [], "crash": [], "oom": [], "reclaimed": [], "anr_dialogs": 0}
         self.expected = int(self.ui.psql("select count(distinct coalesce(family_id, id)) from public.products where name like 'NCX%' or name like 'NCF%'"))
         assert self.expected >= 4600, "The 5,200-product seed is missing (%d cards): run catalogue_5200_seed.sql first" % self.expected
         assert self.ui.psql("select to_regclass('naturecare_private.acceptance_catalogue_calls') is not null") == "t", \
@@ -158,7 +170,7 @@ class AndroidCatalogue5200:
     def collect_health(self, label):
         text = self.ui.adb("logcat", "-d", "-b", "all", "-v", "threadtime", check=False)
         found = scan_logcat(text, self.ui.PKG)
-        for key in ("anr", "crash", "oom"):
+        for key in ("anr", "crash", "oom", "reclaimed"):
             self.health[key] += found[key]
         self.save("health-%s.txt" % label, json.dumps(found, ensure_ascii=False, indent=2))
 
@@ -269,9 +281,9 @@ class AndroidCatalogue5200:
             "The live-change targets are not listed before the change: %s" % json.dumps(before, ensure_ascii=False)
         assert (before["price"]["max"] or 0) < PRICE_MARK and not before["availability"]["out"], \
             "The live-change targets do not start from their seeded state: %s" % json.dumps(before, ensure_ascii=False)
-        self.ensure_list()
-        self.ui.type_into("بحث", "")
-        self.ui.hide_keyboard()
+        # The search stays on the product to hide, so its leaving is seen within half a second of the delta.
+        self.search(HIDE)
+        self.seeded_price = int(float(ui.psql("select price from public.products where name like '%s %%'" % PRICE)))
         after = self.watermark()
         ui.psql("begin; update public.products set app_published = false where name like '%s %%'; "
                 "update public.products set price = %d where name like '%s %%'; "
@@ -283,7 +295,9 @@ class AndroidCatalogue5200:
         time.sleep(AWAY_S)
         back = time.time()
         launch = self.am_start()
+        hidden_gone_ms = self.wait_gone(HIDE, back, timeout=60)
         rows = self.wait_sync(after, timeout=120)
+        back_to_delta_ms = self.first_answer_after(rows, back)
         seen, visible_ms = None, None
         end = time.time() + 90
         while time.time() < end:
@@ -298,9 +312,11 @@ class AndroidCatalogue5200:
         self.ui.hide_keyboard()
         jank = self.scroll(20)
         server = classify_calls(self.calls(after))
+        killed = self.killed_reopen(before)
         self.collect_health("live")
         return {"first": first, "before": before, "after": seen, "away_s": AWAY_S, "changed_to_back_s": round(back - changed, 1),
-                "launch": launch, "visible_ms": visible_ms, "server": server, "answers": rows,
+                "launch": launch, "visible_ms": visible_ms, "hidden_gone_ms": hidden_gone_ms, "back_to_delta_ms": back_to_delta_ms,
+                "server": server, "answers": rows, "killed": killed,
                 "hidden": {"ok": bool(seen) and not seen["hidden"]["listed"] and seen["hidden"]["empty"],
                            "detail": "count %s" % (seen or {}).get("hidden", {}).get("count")},
                 "price": {"ok": bool(seen) and (seen["price"]["max"] or 0) >= PRICE_MARK,
@@ -308,6 +324,103 @@ class AndroidCatalogue5200:
                 "availability": {"ok": bool(seen) and seen["availability"]["out"],
                                  "detail": "«%s» %s" % (OUT_OF_STOCK, "shown" if seen and seen["availability"]["out"] else "missing")},
                 "jank": jank}
+
+    def wait_gone(self, code, since, timeout):
+        """Milliseconds from `since` until the open search for `code` lists nothing, or None."""
+        end = time.time() + timeout
+        while time.time() < end:
+            root = self.ui.dump()
+            self.anr_dialog(root)
+            texts = self.app_texts(root)
+            if not any(code in t for t in texts) and (products_count(texts) == 0 or any("لا توجد منتجات مطابقة" in t for t in texts)):
+                return int((time.time() - since) * 1000)
+            time.sleep(0.4)
+        return None
+
+    @staticmethod
+    def first_answer_after(rows, since):
+        at = [r.get("at_ms") for r in rows if r.get("at_ms") is not None and r["at_ms"] >= since * 1000]
+        return int(min(at) - since * 1000) if at else None
+
+    def killed_reopen(self, seeded):
+        """The app in the background, the live change undone on the server, then the process killed as the system kills a
+        cached app (am kill) and the app opened again: a cold start from the saved copy that must bring the undone changes
+        back from a delta. `seeded` is the state before the change (states())."""
+        ui = self.ui
+        ui.adb("shell", "input keyevent KEYCODE_HOME")
+        time.sleep(3)
+        after = self.watermark()
+        ui.psql("begin; update public.products set app_published = true where name like '%s %%'; "
+                "update public.products set price = %d where name like '%s %%'; "
+                "update public.stock set qty = 25 where product_id in (select id from public.products where name like '%s %%'); commit"
+                % (HIDE, self.seeded_price, PRICE, FAMILY))
+        before = self.pid()
+        method = "am kill"
+        ui.adb("shell", "am kill " + ui.PKG, check=False)
+        time.sleep(2)
+        if self.pid():
+            # am kill spares a process it does not judge safe to kill; kill-all reclaims every background app as low memory does.
+            ui.adb("shell", "am kill-all", check=False)
+            time.sleep(2)
+            method = "am kill-all"
+        if self.pid():
+            ui.sh("am force-stop " + ui.PKG)
+            time.sleep(1)
+            method = "am force-stop (am kill and kill-all left it running)"
+        started = time.time()
+        launch = self.am_start()
+        usable_ms = self.poll_usable(started, timeout=180)
+        rows = self.wait_sync(after, timeout=90)
+        seen, visible_ms = None, None
+        end = time.time() + 90
+        while time.time() < end:
+            seen = self.states()
+            if seen["hidden"]["listed"] and (seen["price"]["max"] or 0) < PRICE_MARK and seen["price"]["listed"] and not seen["availability"]["out"] \
+                    and seen["availability"]["listed"]:
+                visible_ms = int((time.time() - started) * 1000)
+                break
+            time.sleep(3)
+        ui.shot("c5200-killed-reopen")
+        server = classify_calls(self.calls(after))
+        return {"method": method, "pid_before": before, "launch": launch, "usable_ms": usable_ms, "server": server, "answers": rows,
+                "reopen_to_delta_ms": self.first_answer_after(rows, started), "visible_ms": visible_ms, "after": seen,
+                "memory": self.meminfo("killed-reopen"),
+                "hidden": {"ok": bool(seen) and seen["hidden"]["listed"], "detail": "count %s" % (seen or {}).get("hidden", {}).get("count")},
+                "price": {"ok": bool(seen) and seen["price"]["listed"] and (seen["price"]["max"] or 0) < PRICE_MARK,
+                          "detail": "largest amount on the card %s (seeded %s)" % ((seen or {}).get("price", {}).get("max"), seeded["price"]["max"])},
+                "availability": {"ok": bool(seen) and seen["availability"]["listed"] and not seen["availability"]["out"],
+                                 "detail": "«%s» %s" % (OUT_OF_STOCK, "gone" if seen and not seen["availability"]["out"] else "still shown")}}
+
+    # ---- idle in the foreground ----------------------------------------------------------------------------------
+    def foreground(self):
+        text = self.ui.adb("shell", "dumpsys activity activities", check=False)
+        return any(self.ui.PKG in line for line in text.splitlines() if "mResumedActivity" in line or "topResumedActivity" in line)
+
+    def idle(self):
+        """The first open, then nothing for IDLE_S with the app in the foreground and the screen on: no catalogue call."""
+        ui = self.ui
+        self.clear_logcat()
+        first = self.first_open()
+        time.sleep(5)
+        pid = self.pid()
+        start_memory = self.meminfo("idle-start")
+        after = self.watermark()
+        started = time.time()
+        foreground, checks = True, 0
+        while time.time() - started < IDLE_S:
+            time.sleep(min(30, max(0, IDLE_S - (time.time() - started))))
+            checks += 1
+            foreground = foreground and self.foreground()
+            if self.ui.adb("shell", "dumpsys window | grep -c aerr_wait", check=False).strip() not in ("", "0"):
+                self.anr_dialog(ui.dump())
+        seconds = int(time.time() - started)
+        rows = self.calls(after)
+        ui.shot("c5200-idle-end")
+        result = {"first": first, "seconds": seconds, "checks": checks, "foreground": foreground and self.foreground(),
+                  "process_restarted": bool(pid) and self.pid() != pid, "server": classify_calls(rows), "answers": rows,
+                  "memory": {"start": start_memory, "end": self.meminfo("idle-end")}}
+        self.collect_health("idle")
+        return result
 
     def scroll(self, seconds):
         """Flings down the full list for `seconds` and reads Android's frame statistics for that window."""
@@ -327,6 +440,16 @@ class AndroidCatalogue5200:
         return {"seconds": elapsed, "swipes": swipes, "gfxinfo": parse_gfxinfo(text)}
 
     # ---- the report ----------------------------------------------------------------------------------------------
+    def profile(self, part):
+        """What the emulator actually has: the workflow asks for a weak phone on the -low parts, and the image may refuse a
+        property, so the report reads them back."""
+        sh = lambda cmd: (self.ui.adb("shell", cmd, check=False) or "").strip()
+        total = re.search(r"MemTotal:\s+(\d+)", sh("cat /proc/meminfo"))
+        cpus = sh("nproc") or sh("grep -c ^processor /proc/cpuinfo")
+        return {"name": "low" if part.endswith("-low") else "normal", "ram_mb": int(total.group(1)) // 1024 if total else None,
+                "cpus": int(cpus) if cpus.isdigit() else cpus, "low_ram": sh("getprop ro.config.low_ram") or None,
+                "heapgrowthlimit": sh("getprop dalvik.vm.heapgrowthlimit") or None, "heapsize": sh("getprop dalvik.vm.heapsize") or None}
+
     def device(self):
         api = self.ui.sh("getprop ro.build.version.sdk").strip()
         release = self.ui.sh("getprop ro.build.version.release").strip()
@@ -350,7 +473,7 @@ class AndroidCatalogue5200:
     def write(self, part, key, value):
         path = os.path.join(self.out, "report.json")
         report = json.load(open(path)) if os.path.exists(path) else {}
-        report.update({"part": part, "device": self.device(), "seed": self.seed(), "images": self.images()})
+        report.update({"part": part, "device": self.device(), "profile": self.profile(part), "seed": self.seed(), "images": self.images()})
         report[key] = value
         if key == "live":
             report["jank"] = value.pop("jank")
@@ -365,9 +488,12 @@ class AndroidCatalogue5200:
         return report
 
     def run(self, part, which):
-        """`which` is opens or live. The report is written whatever happens, then any failed verdict fails the step."""
+        """`which` is opens, live or idle. The report is written whatever happens, then any failed verdict fails the step."""
+        # The screen stays on: an emulator that sleeps sends the app to the background mid-measure.
+        self.ui.sh("svc power stayon true")
+        self.ui.sh("settings put system screen_off_timeout 1800000")
         try:
-            value = self.opens() if which == "opens" else self.live()
+            value = {"opens": self.opens, "live": self.live, "idle": self.idle}[which]()
         except Exception as problem:
             self.collect_health(which + "-failed")
             self.save("error-%s.txt" % which, repr(problem))
@@ -377,7 +503,10 @@ class AndroidCatalogue5200:
         if which == "opens":
             facts.update({"first_usable_ms": value["first"]["usable_ms"], "second_usable_ms": value["second"]["usable_ms"],
                           "second_bytes": value["second"]["server"]["bytes"], "first_bytes": value["first"]["server"]["bytes"]})
+        elif which == "live":
+            facts.update({"live_visible_ms": value["visible_ms"], "hidden_gone_ms": value["hidden_gone_ms"], "live_bytes": value["server"]["bytes"],
+                          "killed_reopen_visible_ms": value["killed"]["visible_ms"], "janky_pct": report["jank"]["gfxinfo"].get("janky_pct")})
         else:
-            facts.update({"live_visible_ms": value["visible_ms"], "live_bytes": value["server"]["bytes"],
-                          "janky_pct": report["jank"]["gfxinfo"].get("janky_pct")})
+            facts.update({"idle_s": value["seconds"], "idle_calls": value["server"]["calls"], "foreground": value["foreground"]})
+        facts["profile"] = report["profile"]["name"]
         return facts

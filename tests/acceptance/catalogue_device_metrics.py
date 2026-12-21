@@ -17,6 +17,9 @@ ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234
 # open; a single jump (the first images decoded) or a plateau is not.
 GROWTH_RATIO = 0.30
 GROWTH_KB = 40 * 1024
+# The app's own safety sync in the foreground: every 15 minutes with 20 % jitter (workspaceSync.ts SYNC_INTERVAL), so
+# never before 12 minutes. An idle window shorter than that must see no catalogue call at all.
+EARLIEST_SAFETY_SYNC_S = 12 * 60
 
 
 def parse_meminfo(text):
@@ -128,8 +131,10 @@ def parse_am_start(text):
 
 
 def scan_logcat(text, pkg):
-    """ANRs, crashes and out-of-memory kills of `pkg` in `adb logcat -b all -v threadtime` text. A force-stop is neither."""
-    found = {"anr": [], "crash": [], "oom": []}
+    """ANRs, crashes and out-of-memory kills of `pkg` in `adb logcat -b all -v threadtime` text. A force-stop is neither.
+    A low-memory kill of the app while it is in the background (oom_score_adj 200 or more: perceptible, service or cached)
+    is the system reclaiming memory, as a 2 GB phone does: listed under "reclaimed" and reported, not an out-of-memory kill."""
+    found = {"anr": [], "crash": [], "oom": [], "reclaimed": []}
     pids = set()
     for line in text.splitlines():
         for pattern in (r"Start proc (\d+):" + re.escape(pkg) + r"\b", r"Process: " + re.escape(pkg) + r", PID: (\d+)",
@@ -149,7 +154,8 @@ def scan_logcat(text, pkg):
         elif mine and "OutOfMemoryError" in line:
             found["oom"].append(line.strip()[:300])
         elif own and "kill" in lower and ("lowmemorykiller" in lower or "lmkd" in lower or (re.search(r"\bam_kill\b", line) and "lmk" in lower)):
-            found["oom"].append(line.strip()[:300])
+            adj = re.search(r"oom_score_adj\s+(-?\d+)", line) or re.search(r"\bam_kill\s*:\s*\[\d+,\d+,[^,]+,(-?\d+),", line)
+            found["reclaimed" if adj and int(adj.group(1)) >= 200 else "oom"].append(line.strip()[:300])
     return found
 
 
@@ -239,8 +245,12 @@ def verdicts(report):
                         "TOTAL PSS %s → %s KB (%s %%)" % (growth["first_kb"], growth["last_kb"], growth["growth_pct"])))
             restarted = [i + 1 for i, r in enumerate(runs) if kind == "warm" and r.get("process_restarted")]
             if kind == "warm":
-                out.append(("warm opens keep the same process (no crash or kill in between)", not restarted,
-                            "restarted at %s" % restarted if restarted else "same process"))
+                # On the low profile (2 GB) the system may reclaim the app in the background: reported, not failed; a
+                # crash or an out-of-memory kill still fails through the logcat checks below.
+                low = (report.get("profile") or {}).get("name") == "low"
+                out.append(("warm opens keep the same process (no crash or kill in between)", not restarted or low,
+                            ("restarted at %s" % restarted + (" (low profile: the system may reclaim a background app)" if low else ""))
+                            if restarted else "same process"))
     live = report.get("live")
     if live:
         s = live.get("server") or {}
@@ -251,6 +261,25 @@ def verdicts(report):
                           ("availability", "the options that ran out show as out of stock")):
             seen = live.get(key) or {}
             out.append((name, bool(seen.get("ok")), seen.get("detail", "")))
+        killed = live.get("killed")
+        if killed:
+            k = killed.get("server") or {}
+            out.append(("the reopen after a system kill is a delta, never a full download", k.get("sync_calls", 0) >= 1 and not k.get("full_download"),
+                        "%s; sync calls %s, complete %s, old full reads %s, cards %s, patch rows %s" % (
+                            killed.get("method"), k.get("sync_calls"), k.get("complete_calls"), k.get("legacy_full_reads"), k.get("cards"), k.get("patch_rows"))))
+            for key, name in (("hidden", "after the reopen the product published again is listed"), ("price", "after the reopen the restored price shows"),
+                              ("availability", "after the reopen the options back in stock show as available")):
+                seen = killed.get(key) or {}
+                out.append((name, bool(seen.get("ok")), seen.get("detail", "")))
+    idle = report.get("idle")
+    if idle:
+        s = idle.get("server") or {}
+        seconds = idle.get("seconds") or 0
+        out.append(("no catalogue call while idle in the foreground (%d min, under the %d-minute earliest safety check)" % (
+                        round(seconds / 60.0), EARLIEST_SAFETY_SYNC_S // 60),
+                    bool(idle.get("foreground")) and s.get("calls", 0) == 0 and seconds < EARLIEST_SAFETY_SYNC_S,
+                    "%s catalogue calls (%s sync, %s old full reads) in %s s; in the foreground throughout: %s; process restarted: %s" % (
+                        s.get("calls"), s.get("sync_calls"), s.get("legacy_full_reads"), seconds, idle.get("foreground"), idle.get("process_restarted"))))
     health = report.get("health")
     if health is not None:
         for key, name in (("anr", "no ANR («isn't responding»)"), ("crash", "no crash"), ("oom", "no out-of-memory kill")):
@@ -268,6 +297,12 @@ def markdown(report):
     if seed:
         lines.append("Seed: %s products, %s cards, %s images (URLs), %s offers. Device: %s." % (
             seed.get("products"), seed.get("cards"), seed.get("media"), seed.get("offers"), report.get("device", "")))
+        lines.append("")
+    profile = report.get("profile") or {}
+    if profile:
+        lines.append("Profile: %s — %s MB RAM, %s CPUs, ro.config.low_ram %s, heap growth limit %s, heap size %s." % (
+            profile.get("name"), profile.get("ram_mb"), profile.get("cpus"), profile.get("low_ram") or "unset",
+            profile.get("heapgrowthlimit") or "default", profile.get("heapsize") or "default"))
         lines.append("")
     opens = report.get("opens")
     if opens:
@@ -311,6 +346,26 @@ def markdown(report):
                      "%s patch rows, %s removed, %s cards; complete answers %s; visible after %s ms." % (
                          live.get("away_s"), s.get("delta_calls"), s.get("bytes"), s.get("patch_rows"), s.get("removed"), s.get("cards"),
                          s.get("complete_calls"), live.get("visible_ms")))
+        if live.get("back_to_delta_ms") is not None or live.get("hidden_gone_ms") is not None:
+            lines.append("")
+            lines.append("Time to fresh after the return: first delta answer %s ms, the hidden product gone from the open search %s ms, "
+                         "all three changes confirmed %s ms." % (live.get("back_to_delta_ms"), live.get("hidden_gone_ms"), live.get("visible_ms")))
+        killed = live.get("killed")
+        if killed:
+            k = killed.get("server") or {}
+            lines.append("")
+            lines.append("Reopen after a system kill (%s) with the change undone while it was gone: %s sync calls, %s complete, %s bytes, "
+                         "%s cards, %s patch rows; first answer %s ms after the start, all three confirmed %s ms after it." % (
+                             killed.get("method"), k.get("sync_calls"), k.get("complete_calls"), k.get("bytes"), k.get("cards"),
+                             k.get("patch_rows"), killed.get("reopen_to_delta_ms"), killed.get("visible_ms")))
+        lines.append("")
+    idle = report.get("idle")
+    if idle:
+        s = idle.get("server") or {}
+        mem = idle.get("memory") or {}
+        lines.append("Idle in the foreground for %s s: %s catalogue calls (in the foreground throughout: %s; process restarted: %s; "
+                     "TOTAL PSS %s → %s KB)." % (idle.get("seconds"), s.get("calls"), idle.get("foreground"), idle.get("process_restarted"),
+                                                 (mem.get("start") or {}).get("total_pss_kb"), (mem.get("end") or {}).get("total_pss_kb")))
         lines.append("")
     lines += ["| Check | Result | Detail |", "|---|---|---|"]
     for name, ok, detail in verdicts(report):
@@ -318,3 +373,78 @@ def markdown(report):
     lines += ["", "Timings and memory are measured on a CI emulator (software rendering), so they are reported, not judged; "
               "only the correctness checks above and unbounded memory growth fail the part."]
     return "\n".join(lines) + "\n"
+
+
+def _mb(value, divisor):
+    return None if value is None else round(value / divisor, 1)
+
+
+def headline(report):
+    """The key numbers of one report (Android or web), in a fixed order, for compare()."""
+    web = "browser" in report
+    def memory(r):
+        if not r:
+            return None
+        if web:
+            return _mb((r.get("heap") or {}).get("used_after_gc"), 1048576.0)
+        return _mb((r.get("memory") or {}).get("total_pss_kb"), 1024.0)
+    opens = report.get("opens") or {}
+    first, second = opens.get("first") or {}, opens.get("second") or {}
+    cold, warm = opens.get("cold") or [], opens.get("warm") or []
+    live = report.get("live") or {}
+    killed = live.get("killed") or {}
+    idle = report.get("idle") or {}
+    jank = (report.get("jank") or {}).get("gfxinfo") or {}
+    usable = lambda runs: summarize([r.get("usable_ms") for r in runs])
+    mem = lambda runs: summarize([memory(r) for r in runs])
+    verdict_list = report.get("verdicts")
+    return [
+        ("first open: usable (ms)", first.get("usable_ms")),
+        ("first open: bytes from the server", (first.get("server") or {}).get("bytes")),
+        ("second open: usable (ms)", second.get("usable_ms")),
+        ("second open: bytes from the server", (second.get("server") or {}).get("bytes")),
+        ("second open: complete answers (must be 0)", (second.get("server") or {}).get("complete_calls")),
+        ("cold opens: usable median (ms)", usable(cold)["median"]),
+        ("cold opens: usable max (ms)", usable(cold)["max"]),
+        ("warm opens: usable median (ms)", usable(warm)["median"]),
+        ("warm opens: usable max (ms)", usable(warm)["max"]),
+        ("memory after the first open (MB, PSS or JS heap)", memory(first)),
+        ("memory over cold opens: median (MB)", mem(cold)["median"]),
+        ("memory over cold opens: max (MB)", mem(cold)["max"]),
+        ("memory over warm opens: max (MB)", mem(warm)["max"]),
+        ("scrolling: janky frames (%)", jank.get("janky_pct")),
+        ("scrolling: p99 frame (ms)", jank.get("p99_ms")),
+        ("longest main-thread task (ms, web)", (report.get("health") or {}).get("longest_task_ms") if web else None),
+        ("return from background: first delta (ms)", live.get("back_to_delta_ms")),
+        ("return from background: hidden product gone (ms)", live.get("hidden_gone_ms")),
+        ("return from background: all changes confirmed (ms)", live.get("visible_ms")),
+        ("return from background: bytes", (live.get("server") or {}).get("bytes")),
+        ("reopen after a kill: first answer (ms)", killed.get("reopen_to_delta_ms")),
+        ("reopen after a kill: all changes confirmed (ms)", killed.get("visible_ms")),
+        ("reopen after a kill: bytes", (killed.get("server") or {}).get("bytes")),
+        ("idle in the foreground: seconds", idle.get("seconds")),
+        ("idle in the foreground: catalogue calls (must be 0)", (idle.get("server") or {}).get("calls") if idle else None),
+        ("verdicts passed", "%d/%d" % (sum(1 for v in verdict_list if v.get("ok")), len(verdict_list)) if verdict_list else None),
+    ]
+
+
+def compare(reports):
+    """A markdown table of the reports side by side (one column per part or web profile), rows with no number left out."""
+    columns = [r.get("part") or "report %d" % (i + 1) for i, r in enumerate(reports)]
+    heads = [headline(r) for r in reports]
+    lines = ["| Measure | %s |" % " | ".join(columns), "|---|%s" % ("---|" * len(columns))]
+    for index, (name, _) in enumerate(heads[0] if heads else []):
+        values = [h[index][1] for h in heads]
+        if all(v is None for v in values):
+            continue
+        lines.append("| %s | %s |" % (name, " | ".join("" if v is None else str(v) for v in values)))
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    # python3 tests/acceptance/catalogue_device_metrics.py compare <report.json>…: the parts and web profiles side by side.
+    import json
+    import sys
+    if len(sys.argv) < 3 or sys.argv[1] != "compare":
+        sys.exit("usage: catalogue_device_metrics.py compare <report.json>…")
+    print(compare([json.load(open(path)) for path in sys.argv[2:]]), end="")

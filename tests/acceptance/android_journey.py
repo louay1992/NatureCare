@@ -541,9 +541,11 @@ def device_online():
 PART = os.environ.get("JOURNEY_PART", "all")
 PHONE_PARTS = ("phone-login", "phone-validation-length", "phone-validation-form", "phone-registration")
 # The catalogue at 5,200 products (android_catalogue_5200.py) needs the seed and the call record the workflow adds for
-# these parts only, so it never runs with "all": catalogue-5200 runs both of its steps on one emulator, and CI splits
-# them in two parts (opens and memory; the live change and scrolling) to keep each job short.
-CATALOGUE_PARTS = ("catalogue-5200-opens", "catalogue-5200-live")
+# these parts only, so it never runs with "all": catalogue-5200 runs its three steps on one emulator, and CI splits them
+# into parts (opens and memory; the live change, return from background and reopen after a kill; idle in the foreground)
+# to keep each job short, each on the normal emulator and again on a weak phone (-low: 2 GB, 2 cores; the workflow's flags).
+CATALOGUE_PARTS = ("catalogue-5200-opens", "catalogue-5200-live", "catalogue-5200-idle",
+                   "catalogue-5200-opens-low", "catalogue-5200-live-low", "catalogue-5200-idle-low")
 assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes", "prizes-products", "prizes-coupons", "catalogue-5200") + PHONE_PARTS + CATALOGUE_PARTS, "Unknown JOURNEY_PART"
 INSTALL_STEP = "install and launch: the acceptance sign-in screen renders with its environment label"
 PHONE_STEPS = (
@@ -557,7 +559,8 @@ PRIZES_STEP = "monthly/store prizes: native cash receipt, product recipient, sto
 MONTHLY_STEP = "monthly missions: native scratch reveal, delivery evidence, one points prize and concurrent admission"
 CATALOGUE_STEPS = (
     "catalogue at 5,200 products: one full download at the first open, then cold and warm opens from the saved copy with a delta only, and memory after each",
-    "catalogue at 5,200 products: a hidden product, a new price and options run out reach the open app as a delta, then the full list scrolls without ANR",
+    "catalogue at 5,200 products: a hidden product, a new price and options run out reach the app back from the background as a delta, the list scrolls without ANR, and a reopen after a system kill brings the undone change back",
+    "catalogue at 5,200 products: the app idle in the foreground for five minutes makes no catalogue call",
 )
 PREPARED_STEPS = (
     "sign in as the prepared marketer for the independent pricing and pickup checks",
@@ -572,7 +575,7 @@ def should_run_step(name, part):
     if part == "catalogue-5200":
         return name in (INSTALL_STEP,) + CATALOGUE_STEPS
     if part in CATALOGUE_PARTS:
-        return name in (INSTALL_STEP, CATALOGUE_STEPS[CATALOGUE_PARTS.index(part)])
+        return name in (INSTALL_STEP, CATALOGUE_STEPS[CATALOGUE_PARTS.index(part) % len(CATALOGUE_STEPS)])
     if name in CATALOGUE_STEPS:
         return False
     if part == "all":
@@ -1623,6 +1626,11 @@ def _():
 @step(CATALOGUE_STEPS[1])
 def _():
     return AndroidCatalogue5200(fx, globals()).run(PART, "live")
+
+
+@step(CATALOGUE_STEPS[2])
+def _():
+    return AndroidCatalogue5200(fx, globals()).run(PART, "idle")
 
 ok = bool(results) and all(r[0] for r in results)  # a part that ran no step is a failure, not a pass
 with open(os.path.join(OUT, "report.md"), "w") as f:

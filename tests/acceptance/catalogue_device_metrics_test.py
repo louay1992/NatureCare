@@ -1,7 +1,7 @@
 """catalogue_device_metrics.py on recorded adb output and server rows (no emulator, no server)."""
 import unittest
 
-from catalogue_device_metrics import (classify_calls, markdown, memory_growth, numbers_in, parse_am_start, parse_gfxinfo,
+from catalogue_device_metrics import (compare, classify_calls, markdown, memory_growth, numbers_in, parse_am_start, parse_gfxinfo,
                                       parse_meminfo, percentile, products_count, scan_logcat, summarize, verdicts)
 
 PKG = "net.naturecare.marketer"
@@ -152,7 +152,18 @@ class LogcatTest(unittest.TestCase):
     def test_a_clean_log_and_force_stops_find_nothing(self):
         text = ("12-21 10:00:06.000  1000  1100 I ActivityManager: Force stopping net.naturecare.marketer appid=10123 user=0: from pid 2000\n"
                 "12-21 10:00:07.000  4321  4400 I ReactNativeJS: catalogue ready\n")
-        self.assertEqual(scan_logcat(text, PKG), {"anr": [], "crash": [], "oom": []})
+        self.assertEqual(scan_logcat(text, PKG), {"anr": [], "crash": [], "oom": [], "reclaimed": []})
+
+    def test_a_background_reclaim_is_reported_apart_from_an_out_of_memory_kill(self):
+        text = "\n".join([
+            "12-21 10:00:03.000   300   300 I lowmemorykiller: Kill 'net.naturecare.marketer' (4321), uid 10123, oom_score_adj 905 to free 90000kB rss",
+            "12-21 10:00:03.010  1000  1100 I am_kill : [0,4321,net.naturecare.marketer,905,lmk]",
+            "12-21 10:00:04.000   300   300 I lowmemorykiller: Kill 'net.naturecare.marketer' (4400), uid 10123, oom_score_adj 0 to free 90000kB rss",
+            "12-21 10:00:05.000  1000  1100 I am_kill : [0,4500,net.naturecare.marketer,905,kill background]",
+        ])
+        found = scan_logcat(text, PKG)
+        self.assertEqual(len(found["reclaimed"]), 2, "lmkd and am_kill of the cached app (adj 905)")
+        self.assertEqual(len(found["oom"]), 1, "the kill at adj 0, in the foreground")
 
 
 class NumbersTest(unittest.TestCase):
@@ -256,6 +267,67 @@ class VerdictsTest(unittest.TestCase):
         self.assertIn("| second (cold, saved copy) |", text)
         self.assertIn("| cold 5 |", text)
         self.assertIn("| second open is a delta, never a full download | ✅ |", text)
+
+    def test_a_warm_restart_fails_on_the_normal_profile_and_is_reported_on_the_low_one(self):
+        r = report([row()])
+        r["opens"]["warm"][2]["process_restarted"] = True
+        self.assertEqual(self.failing(r), ["warm opens keep the same process (no crash or kill in between)"])
+        r["profile"] = {"name": "low", "ram_mb": 2048}
+        self.assertEqual(self.failing(r), [])
+        detail = next(d for n, ok, d in verdicts(r) if n.startswith("warm opens keep"))
+        self.assertIn("restarted at [3]", detail)
+
+    def killed(self, rows, ok=True):
+        return {"method": "am kill", "server": classify_calls(rows), "reopen_to_delta_ms": 1800, "visible_ms": 9000,
+                "hidden": {"ok": ok, "detail": "count 1"}, "price": {"ok": True, "detail": "110000"},
+                "availability": {"ok": True, "detail": "available"}}
+
+    def test_the_reopen_after_a_system_kill_must_be_a_delta_that_brings_the_change_back(self):
+        r = report([row()])
+        r["live"]["killed"] = self.killed([row(cards=1, patch_rows=1)])
+        self.assertEqual(self.failing(r), [])
+        r["live"]["killed"] = self.killed([row(complete=True, cursor_null=True, cards=4600)])
+        self.assertEqual(self.failing(r), ["the reopen after a system kill is a delta, never a full download"])
+        r["live"]["killed"] = self.killed([row(cards=1)], ok=False)
+        self.assertEqual(self.failing(r), ["after the reopen the product published again is listed"])
+
+    def test_idle_in_the_foreground_makes_no_catalogue_call(self):
+        r = report([row()])
+        r["idle"] = {"seconds": 300, "foreground": True, "process_restarted": False, "server": classify_calls([])}
+        self.assertEqual(self.failing(r), [])
+        r["idle"]["server"] = classify_calls([row(patch_rows=0)])
+        self.assertEqual(self.failing(r), ["no catalogue call while idle in the foreground (5 min, under the 12-minute earliest safety check)"])
+        r["idle"] = {"seconds": 300, "foreground": False, "process_restarted": False, "server": classify_calls([])}
+        self.assertEqual(self.failing(r), ["no catalogue call while idle in the foreground (5 min, under the 12-minute earliest safety check)"])
+
+    def test_the_markdown_names_the_profile_the_reopen_and_the_idle_window(self):
+        r = report([row()])
+        r["profile"] = {"name": "low", "ram_mb": 2007, "cpus": 2, "low_ram": "true", "heapgrowthlimit": "128m", "heapsize": "256m"}
+        r["live"]["killed"] = self.killed([row(cards=1)])
+        r["idle"] = {"seconds": 300, "foreground": True, "process_restarted": False, "server": classify_calls([])}
+        text = markdown(r)
+        self.assertIn("Profile: low", text)
+        self.assertIn("2007 MB", text)
+        self.assertIn("after a system kill (am kill)", text)
+        self.assertIn("Idle in the foreground for 300 s: 0 catalogue calls", text)
+
+
+class CompareTest(unittest.TestCase):
+    def test_reports_side_by_side_by_part(self):
+        normal = report([row(bytes=900)])
+        normal["opens"]["summary"] = {}
+        low = report([row(bytes=900)])
+        low["part"], low["profile"] = "catalogue-5200-opens-low", {"name": "low"}
+        low["opens"]["first"]["usable_ms"] = 61000
+        web = {"part": "web-opens-cpu6-3g", "browser": "Chromium", "opens": {"first": {"usable_ms": 45000, "server": classify_calls([]),
+               "heap": {"used_after_gc": 50 * 1048576}}}, "verdicts": [{"ok": True}, {"ok": False}]}
+        text = compare([normal, low, web])
+        lines = text.splitlines()
+        self.assertEqual(lines[0], "| Measure | catalogue-5200 | catalogue-5200-opens-low | web-opens-cpu6-3g |")
+        first = next(l for l in lines if l.startswith("| first open: usable (ms) |"))
+        self.assertEqual(first, "| first open: usable (ms) | 30000 | 61000 | 45000 |")
+        self.assertIn("| memory after the first open (MB, PSS or JS heap) |  |  | 50.0 |", lines)
+        self.assertIn("| verdicts passed |  |  | 1/2 |", lines)
 
 
 if __name__ == "__main__":

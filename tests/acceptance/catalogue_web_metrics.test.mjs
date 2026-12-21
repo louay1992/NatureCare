@@ -79,3 +79,40 @@ test("the markdown lists every open and verdict", () => {
   assert.match(text, /\| warm 5 \|/);
   assert.match(text, /\| second open is a delta, never a full download \| ✅ \|/);
 });
+
+const killed = (rows, ok = true) => ({ method: "browser closed", server: classifyCalls(rows), reopen_to_delta_ms: 2000, visible_ms: 9000,
+  hidden: { ok, detail: "count 1" }, price: { ok: true, detail: "110000" }, availability: { ok: true, detail: "available" } });
+
+test("the reopen after the browser was closed must be a delta that brings the change back", () => {
+  const r = report();
+  r.live.killed = killed([row({ cards: 1 })]);
+  assert.deepEqual(failing(r), []);
+  r.live.killed = killed([row({ complete: true, cards: 4600 })]);
+  assert.deepEqual(failing(r), ["the reopen after a kill is a delta, never a full download"]);
+  r.live.killed = killed([row({ cards: 1 })], false);
+  assert.deepEqual(failing(r), ["after the reopen the product published again is listed"]);
+});
+
+test("idle in the foreground makes no catalogue call, and must stay visible", () => {
+  const name = "no catalogue call while idle in the foreground (5 min, under the 12-minute earliest safety check)";
+  const r = report();
+  r.idle = { seconds: 300, foreground: true, server: classifyCalls([]) };
+  assert.deepEqual(failing(r), []);
+  r.idle.server = classifyCalls([row()]);
+  assert.deepEqual(failing(r), [name]);
+  r.idle = { seconds: 300, foreground: false, server: classifyCalls([]) };
+  assert.deepEqual(failing(r), [name]);
+});
+
+test("the markdown names the throttling profile, the reopen and the idle window", () => {
+  const r = report();
+  r.part = "web-live-cpu6-3g";
+  r.profile = { name: "cpu6-3g", cpu: 6, network: { latency_ms: 300, down_kbps: 1600, up_kbps: 750 } };
+  r.live.killed = killed([row({ cards: 1 })]);
+  r.idle = { seconds: 300, foreground: true, server: classifyCalls([]) };
+  const text = markdown(r);
+  assert.match(text, /web-live-cpu6-3g/);
+  assert.match(text, /CPU 6× slower, network 300 ms latency, 1600 kbps down, 750 kbps up/);
+  assert.match(text, /Reopen after a kill \(browser closed\)/);
+  assert.match(text, /Idle in the foreground for 300 s: 0 catalogue calls/);
+});

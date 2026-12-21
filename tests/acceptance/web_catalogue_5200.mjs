@@ -1,38 +1,72 @@
 // The marketer web with 5,200 products, in headless Chromium sized like an Android phone, against the disposable
-// acceptance server only (the web-catalogue job of .github/workflows/marketer-acceptance.yml).
+// acceptance server only (the web-catalogue jobs of .github/workflows/marketer-acceptance.yml).
 //
-//   API_URL=http://127.0.0.1:54321 DB_URL=postgresql://…@127.0.0.1:25432/postgres \
-//     node tests/acceptance/web_catalogue_5200.mjs http://127.0.0.1:4790 acceptance-report/device-fixture.json acceptance-report/catalogue-5200-web
+//   API_URL=http://127.0.0.1:54321 DB_URL=postgresql://…@127.0.0.1:25432/postgres WEB_FLOW=live WEB_PROFILE=cpu6-3g \
+//     node tests/acceptance/web_catalogue_5200.mjs apps/marketer/dist acceptance-report/device-fixture.json acceptance-report/catalogue-5200-web
 //
-// The workflow seeds the products (catalogue_5200_seed.sql), serves their images (catalogue_media_server.py), records
-// every catalogue answer (catalogue_5200_probe.sql) and serves the web export built for this server. Measured:
-// - the first open (sign-in, then the complete catalogue downloaded once into IndexedDB);
-// - the second open (a new browser on the same profile: the saved copy, then a delta only);
-// - five more cold opens (new browser, same profile) and five warm opens (a reload in the same browser);
-// - after each: the time until the catalogue is usable, the server's answers, the JS heap after a garbage collection
-//   (CDP Performance.getMetrics) and the main thread's long tasks (PerformanceObserver, over 200 ms counted);
-// - a live change (a product hidden, a price changed, a family's options run out) while the page is open: the page goes
-//   hidden for 65 s and comes back (the app's return-from-background sync trigger) and must show the three changes from a
-//   delta, with no full download.
+// The workflow seeds the products (catalogue_5200_seed.sql), serves their images (catalogue_media_server.py) and records
+// every catalogue answer (catalogue_5200_probe.sql). This script serves the web export built for this server itself, with
+// the production site's cache headers (netlify.toml: hashed bundles immutable, index.html no-cache), so a reopen reads the
+// bundle from the browser's cache as a phone does. WEB_FLOW picks what runs (default all):
+// - opens: the first open (sign-in, then the complete catalogue downloaded once into IndexedDB), the second open (a new
+//   browser on the same profile: the saved copy, then a delta only), five more cold opens and five warm opens (reloads);
+//   after each the time until the catalogue is usable, the server's answers, the JS heap after a garbage collection (CDP
+//   Performance.getMetrics) and the main thread's long tasks (PerformanceObserver, over 200 ms counted);
+// - live: the first open, then a product hidden, a price changed and a family's options run out while the page is open;
+//   the page goes hidden for 65 s and comes back (the app's return-from-background sync trigger) and must show the three
+//   changes from a delta (time to fresh: the first delta answer, the hidden product leaving the open search, all three
+//   confirmed); then the browser is closed (a kill), the changes undone, and the reopen must bring them back from a delta;
+// - idle: the first open, then the page left visible and untouched for five minutes: no catalogue call.
+// WEB_PROFILE throttles through the Chrome DevTools Protocol: normal (none), cpu4-3g or cpu6-3g (CPU 4× or 6× slower,
+// and a 3G network: 300 ms latency, 1.6 Mbps down, 750 kbps up).
 // Writes report.json and report.md into the output directory. Correctness fails; timings and memory are reported.
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import pg from "pg";
 import { chromium } from "playwright";
 import { classifyCalls, longTaskSummary, markdown, memoryGrowth, numbersIn, productsCount, summarize, syncEnded, verdicts } from "./catalogue_web_metrics.mjs";
 
-const [WEB, FIXTURE, OUT] = process.argv.slice(2);
+const [DIST, FIXTURE, OUT] = process.argv.slice(2);
 const { API_URL, DB_URL } = process.env;
-if (!WEB || !FIXTURE || !OUT) throw Error("usage: web_catalogue_5200.mjs <web url> <fixture.json> <out dir>");
+if (!DIST || !FIXTURE || !OUT) throw Error("usage: web_catalogue_5200.mjs <web export dir> <fixture.json> <out dir>");
+if (!fs.existsSync(path.join(DIST, "index.html"))) throw Error(`No web export in ${DIST}: run npm run export:web in apps/marketer`);
 // The disposable server on this runner only: never a shared database or a hosted project.
 const local = (url) => ["127.0.0.1", "localhost"].includes(new URL(url).hostname);
-if (!API_URL || new URL(API_URL).port !== "54321" || !local(API_URL) || !DB_URL || !local(DB_URL.replace(/^postgres(ql)?:/, "http:")) || !local(WEB))
-  throw Error("The web catalogue check needs the local acceptance server (API_URL on 127.0.0.1:54321, DB_URL on this runner) and a local web URL");
+if (!API_URL || new URL(API_URL).port !== "54321" || !local(API_URL) || !DB_URL || !local(DB_URL.replace(/^postgres(ql)?:/, "http:")))
+  throw Error("The web catalogue check needs the local acceptance server (API_URL on 127.0.0.1:54321, DB_URL on this runner)");
+const FLOW = process.env.WEB_FLOW || "all";
+const PROFILES = {
+  normal: { name: "normal", cpu: 1, network: null },
+  "cpu4-3g": { name: "cpu4-3g", cpu: 4, network: { latency_ms: 300, down_kbps: 1600, up_kbps: 750 } },
+  "cpu6-3g": { name: "cpu6-3g", cpu: 6, network: { latency_ms: 300, down_kbps: 1600, up_kbps: 750 } },
+};
+const PROFILE = PROFILES[process.env.WEB_PROFILE || "normal"];
+if (!PROFILE || !["all", "opens", "live", "idle"].includes(FLOW)) throw Error("WEB_PROFILE is normal, cpu4-3g or cpu6-3g; WEB_FLOW is all, opens, live or idle");
+
+// The export as the production site serves it (netlify.toml): hashed bundles and assets cached for a year, index.html
+// revalidated, and every other path the app's own route (index.html).
+const root = path.resolve(DIST);
+const types = { ".js": "text/javascript", ".html": "text/html; charset=utf-8", ".png": "image/png", ".ttf": "font/ttf", ".json": "application/json",
+  ".css": "text/css", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".wasm": "application/wasm" };
+const server = http.createServer((q, r) => {
+  const url = decodeURIComponent(q.url.split("?")[0]);
+  let file = path.join(root, url);
+  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, "index.html");
+  const immutable = /^\/(_expo|assets)\//.test(url) || /^\/boot\./.test(url);
+  r.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream",
+    "cache-control": immutable && file !== path.join(root, "index.html") ? "public, max-age=31536000, immutable" : "no-cache" });
+  fs.createReadStream(file).pipe(r);
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const WEB = `http://127.0.0.1:${server.address().port}`;
 fs.mkdirSync(OUT, { recursive: true });
 const fx = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
 const HIDE = "NCX00011", PRICE = "NCX00022", FAMILY = "NCF0007", NEW_PRICE = 987000, PRICE_MARK = 900000, OUT_OF_STOCK = "نفد حالياً";
 const REPEATS = 5, AWAY_MS = 65_000;
+// Under the app's earliest safety sync (12 minutes: EARLIEST_SAFETY_SYNC_S) with room to spare.
+const IDLE_MS = 300_000;
 const db = new pg.Client({ connectionString: DB_URL });
 await db.connect();
 const one = async (sql) => Object.values((await db.query(sql)).rows[0])[0];
@@ -44,6 +78,8 @@ const watermark = async () => Number(await one("select coalesce(max(id), 0) from
 const calls = async (after) => (await db.query("select *, (extract(epoch from at) * 1000)::bigint as at_ms from naturecare_private.acceptance_catalogue_calls where id > $1 order by id", [after]))
   .rows.map((r) => ({ ...r, at_ms: Number(r.at_ms), ms: Number(r.ms ?? 0) }));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Waits stretch with the throttling (a 6× slower CPU and a 3G network): they bound a stuck page, they judge nothing.
+const SLOW = PROFILE.cpu > 1 || PROFILE.network ? 2 : 1;
 async function waitSync(after, timeout = 120_000, quiet = 4000) {
   const end = Date.now() + timeout;
   let seen = -1, changed = Date.now(), rows = [];
@@ -81,6 +117,13 @@ async function launch() {
   page.on("pageerror", (e) => { if (health.page_errors.length < 20) health.page_errors.push(String(e.message).slice(0, 200)); });
   cdp = await context.newCDPSession(page);
   await cdp.send("Performance.enable");
+  // The profile's throttling, on this page for as long as it lives (reloads included); every launch applies it again.
+  if (PROFILE.cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: PROFILE.cpu });
+  if (PROFILE.network) {
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: PROFILE.network.latency_ms,
+      downloadThroughput: (PROFILE.network.down_kbps * 1000) / 8, uploadThroughput: (PROFILE.network.up_kbps * 1000) / 8 });
+  }
 }
 async function close() { await context?.close().catch(() => {}); context = page = cdp = undefined; }
 const shot = (name) => page.screenshot({ path: path.join(OUT, name + ".png") }).catch(() => {});
@@ -156,21 +199,21 @@ async function firstOpen() {
   await launch();
   await page.goto(WEB, { waitUntil: "domcontentloaded" });
   const started = await signIn();
-  const usableMs = await usable(started, 420_000);
-  const rows = await waitSync(after, 300_000);
-  const listed = await listCount(180_000);
+  const usableMs = await usable(started, 420_000 * SLOW);
+  const rows = await waitSync(after, 300_000 * SLOW);
+  const listed = await listCount(180_000 * SLOW);
   await shot("first-open-list");
   const server = classifyCalls(rows);
   return { usable_ms: usableMs, listed, expected_cards: expected, server, heap: await heap(), long: await longTasks(),
     sync_done_after_ms: server.last_at_ms == null ? null : server.last_at_ms - started };
 }
-async function coldOpen(label, syncTimeout = 45_000) {
+async function coldOpen(label, syncTimeout = 45_000 * SLOW) {
   await close();
   const after = await watermark();
   const started = Date.now();
   await launch();
   await page.goto(WEB, { waitUntil: "domcontentloaded" });
-  const usableMs = await usable(started, 180_000);
+  const usableMs = await usable(started, 180_000 * SLOW);
   const rows = await waitSync(after, syncTimeout);
   if (usableMs == null) await shot(label + "-not-usable");
   return { usable_ms: usableMs, server: classifyCalls(rows), heap: await heap(), long: await longTasks() };
@@ -179,8 +222,8 @@ async function warmOpen(label) {
   const after = await watermark();
   const started = Date.now();
   await page.reload({ waitUntil: "domcontentloaded" });
-  const usableMs = await usable(started, 120_000);
-  const rows = await waitSync(after, 45_000);
+  const usableMs = await usable(started, 120_000 * SLOW);
+  const rows = await waitSync(after, 45_000 * SLOW);
   if (usableMs == null) await shot(label + "-not-usable");
   return { usable_ms: usableMs, server: classifyCalls(rows), heap: await heap(), long: await longTasks() };
 }
@@ -202,33 +245,53 @@ async function states() {
     availability: { count: family.count, listed: family.texts.some((t) => t.includes(FAMILY)), out: family.texts.some((t) => t.includes(OUT_OF_STOCK)) },
   };
 }
+const firstAnswerAfter = (rows, since) => {
+  const at = rows.map((r) => r.at_ms).filter((t) => Number.isFinite(t) && t >= since);
+  return at.length ? Math.min(...at) - since : null;
+};
+/** Milliseconds from `since` until the open search for `code` lists nothing, or null. */
+async function waitGone(code, since, timeout) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const all = await texts().catch(() => []);
+    if (!all.some((t) => t.includes(code)) && (productsCount(all) === 0 || all.some((t) => t.includes("لا توجد منتجات مطابقة")))) return Date.now() - since;
+    await sleep(250);
+  }
+  return null;
+}
+const setHidden = (hidden) => page.evaluate((hide) => {
+  if (hide) {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+  } else {
+    delete document.visibilityState;
+    delete document.hidden;
+  }
+  document.dispatchEvent(new Event("visibilitychange"));
+}, hidden);
+
 async function live() {
   const before = await states();
   await shot("live-before");
   if (!(before.hidden.listed && before.price.listed && before.availability.listed) || (before.price.max ?? 0) >= PRICE_MARK || before.availability.out)
     throw Error("The live-change targets do not start from their seeded state: " + JSON.stringify(before));
-  await page.locator('input[aria-label="بحث"]').fill("");
+  // The search stays on the product to hide, so its leaving is seen within a quarter of a second of the delta.
+  await search(HIDE);
+  const seededPrice = Number(await one(`select price from public.products where name like '${PRICE} %'`));
   const after = await watermark();
   await db.query(`begin; update public.products set app_published = false where name like '${HIDE} %';
     update public.products set price = ${NEW_PRICE} where name like '${PRICE} %';
     update public.stock set qty = 0 where product_id in (select id from public.products where name like '${FAMILY} %'); commit`);
   // Her sync trigger on the web: the page hidden for more than a minute, then shown again (react-native-web's AppState
   // reads document.visibilityState on visibilitychange).
-  await page.evaluate(() => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
+  await setHidden(true);
   await sleep(AWAY_MS);
   const back = Date.now();
-  await page.evaluate(() => {
-    delete document.visibilityState;
-    delete document.hidden;
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
-  const rows = await waitSync(after, 120_000);
+  await setHidden(false);
+  const hiddenGoneMs = await waitGone(HIDE, back, 60_000 * SLOW);
+  const rows = await waitSync(after, 120_000 * SLOW);
   let seen = null, visibleMs = null;
-  const end = Date.now() + 90_000;
+  const end = Date.now() + 90_000 * SLOW;
   while (Date.now() < end) {
     seen = await states();
     if (!seen.hidden.listed && seen.hidden.empty && (seen.price.max ?? 0) >= PRICE_MARK && seen.availability.out) { visibleMs = Date.now() - back; break; }
@@ -236,35 +299,92 @@ async function live() {
   }
   await shot("live-after");
   await page.locator('input[aria-label="بحث"]').fill("").catch(() => {});
-  return { before, after: seen, away_s: AWAY_MS / 1000, visible_ms: visibleMs, server: classifyCalls(await calls(after)), answers: rows,
+  const server = classifyCalls(await calls(after));
+  const killed = await killedReopen(seededPrice);
+  return { before, after: seen, away_s: AWAY_MS / 1000, visible_ms: visibleMs, hidden_gone_ms: hiddenGoneMs, back_to_delta_ms: firstAnswerAfter(rows, back),
+    server, answers: rows, killed,
     hidden: { ok: Boolean(seen) && !seen.hidden.listed && seen.hidden.empty, detail: `count ${seen?.hidden.count}` },
     price: { ok: Boolean(seen) && (seen.price.max ?? 0) >= PRICE_MARK, detail: `largest amount on the card ${seen?.price.max} (was ${before.price.max})` },
     availability: { ok: Boolean(seen?.availability.out), detail: `«${OUT_OF_STOCK}» ${seen?.availability.out ? "shown" : "missing"}` } };
 }
 
-const report = { browser: `Chromium ${chromium.name()} (headless, 412×915 phone)`, seed: (await db.query(
+/** The browser closed (the web's kill), the live change undone on the server, then the page opened again: a cold start
+ *  from IndexedDB that must bring the undone changes back from a delta. */
+async function killedReopen(seededPrice) {
+  await close();
+  const after = await watermark();
+  await db.query(`begin; update public.products set app_published = true where name like '${HIDE} %';
+    update public.products set price = ${seededPrice} where name like '${PRICE} %';
+    update public.stock set qty = 25 where product_id in (select id from public.products where name like '${FAMILY} %'); commit`);
+  const started = Date.now();
+  await launch();
+  await page.goto(WEB, { waitUntil: "domcontentloaded" });
+  const usableMs = await usable(started, 180_000 * SLOW);
+  const rows = await waitSync(after, 90_000 * SLOW);
+  let seen = null, visibleMs = null;
+  const end = Date.now() + 90_000 * SLOW;
+  while (Date.now() < end) {
+    seen = await states();
+    if (seen.hidden.listed && seen.price.listed && (seen.price.max ?? 0) < PRICE_MARK && seen.availability.listed && !seen.availability.out) {
+      visibleMs = Date.now() - started;
+      break;
+    }
+    await sleep(3000);
+  }
+  await shot("killed-reopen");
+  return { method: "browser closed", usable_ms: usableMs, server: classifyCalls(await calls(after)), answers: rows,
+    reopen_to_delta_ms: firstAnswerAfter(rows, started), visible_ms: visibleMs, after: seen, heap: await heap(), long: await longTasks(),
+    hidden: { ok: Boolean(seen?.hidden.listed), detail: `count ${seen?.hidden.count}` },
+    price: { ok: Boolean(seen?.price.listed) && (seen.price.max ?? 0) < PRICE_MARK, detail: `largest amount on the card ${seen?.price.max} (seeded ${seededPrice})` },
+    availability: { ok: Boolean(seen?.availability.listed) && !seen.availability.out, detail: `«${OUT_OF_STOCK}» ${seen && !seen.availability.out ? "gone" : "still shown"}` } };
+}
+
+/** The page left visible and untouched for IDLE_MS after the first open: the server must see no catalogue call. */
+async function idle() {
+  await sleep(5000);
+  const start = await heap();
+  const after = await watermark();
+  const started = Date.now();
+  let foreground = true, checks = 0;
+  while (Date.now() - started < IDLE_MS) {
+    await sleep(Math.min(30_000, Math.max(0, IDLE_MS - (Date.now() - started))));
+    checks++;
+    foreground = foreground && (await page.evaluate(() => document.visibilityState).catch(() => "unknown")) === "visible";
+  }
+  const rows = await calls(after);
+  await shot("idle-end");
+  return { seconds: Math.round((Date.now() - started) / 1000), checks, foreground, server: classifyCalls(rows), answers: rows,
+    heap: { start, end: await heap() }, long: await longTasks() };
+}
+
+const report = { part: `web-${FLOW}-${PROFILE.name}`, profile: PROFILE, browser: `Chromium ${chromium.name()} (headless, 412×915 phone)`, seed: (await db.query(
   `select (select count(*) from public.products where name like 'NCX%' or name like 'NCF%')::int as products,
      (select count(distinct coalesce(family_id, id)) from public.products where name like 'NCX%' or name like 'NCF%')::int as cards,
      (select count(*) from public.product_media m join public.products p on p.id = m.product_id where p.name like 'NCX%' or p.name like 'NCF%')::int as media,
      (select count(*) from public.product_offers where title like '%تجريبي%' or title like '%تجريبية%')::int as offers`)).rows[0], health };
 let failure = null;
 try {
-  const opens = { first: await firstOpen() };
-  opens.second = await coldOpen("second", 90_000);
-  opens.cold = [];
-  for (let i = 1; i <= REPEATS; i++) opens.cold.push(await coldOpen("cold-" + i));
-  opens.warm = [];
-  for (let i = 1; i <= REPEATS; i++) opens.warm.push(await warmOpen("warm-" + i));
-  opens.summary = Object.fromEntries(["cold", "warm"].map((kind) => [kind, { usable: summarize(opens[kind].map((r) => r.usable_ms)),
-    heap: summarize(opens[kind].map((r) => r.heap?.used_after_gc)), growth: memoryGrowth(opens[kind].map((r) => r.heap?.used_after_gc)) }]));
-  report.opens = opens;
-  report.live = await live();
+  const first = await firstOpen();
+  if (FLOW === "all" || FLOW === "opens") {
+    const opens = { first };
+    opens.second = await coldOpen("second", 90_000 * SLOW);
+    opens.cold = [];
+    for (let i = 1; i <= REPEATS; i++) opens.cold.push(await coldOpen("cold-" + i));
+    opens.warm = [];
+    for (let i = 1; i <= REPEATS; i++) opens.warm.push(await warmOpen("warm-" + i));
+    opens.summary = Object.fromEntries(["cold", "warm"].map((kind) => [kind, { usable: summarize(opens[kind].map((r) => r.usable_ms)),
+      heap: summarize(opens[kind].map((r) => r.heap?.used_after_gc)), growth: memoryGrowth(opens[kind].map((r) => r.heap?.used_after_gc)) }]));
+    report.opens = opens;
+  } else report.first = first;
+  if (FLOW === "all" || FLOW === "idle") report.idle = await idle();
+  if (FLOW === "all" || FLOW === "live") report.live = await live();
 } catch (problem) {
   failure = problem;
   await shot("FAILED");
 } finally {
   await close();
   await db.end();
+  server.close();
 }
 report.verdicts = verdicts(report).map(([check, ok, detail]) => ({ check, ok, detail }));
 fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify(report, null, 2));

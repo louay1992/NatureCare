@@ -8,12 +8,15 @@ name: Marketer acceptance (isolated server and Android)
 # that APK, so «Re-run failed jobs» repeats only the part that failed, without the nine-minute build. The local stack's
 # publishable key is the Supabase CLI's fixed default for its pinned version; each device part checks that its server
 # hands out the key the APK was built with.
-# The catalogue at 5,200 products (owner's brief, 21 December 2026): two device parts seed 5,200 products on their own
+# The catalogue at 5,200 products (owner's brief, 21 December 2026): six device parts seed 5,200 products on their own
 # server (tests/acceptance/catalogue_5200_seed.sql), serve the product images from the runner and record every catalogue
 # answer the server gives (catalogue_5200_probe.sql). catalogue-5200-opens measures the first open (one full download),
 # the second open (a delta only) and five cold and five warm opens with memory after each; catalogue-5200-live changes a
-# product's visibility, price and availability while the app is open and scrolls the full list (frames, ANR). The
-# web-catalogue job does the same on the marketer web in Chromium. Each writes acceptance-report/catalogue-5200*/report.json.
+# product's visibility, price and availability while the app is in the background, measures the time to fresh on its
+# return, scrolls the full list (frames, ANR), then undoes the change while the system kills the app and checks the
+# reopen; catalogue-5200-idle leaves the app in the foreground for five minutes and expects no catalogue call. Each runs
+# again on a weak phone (-low: 2 GB, 2 cores). web-export builds the marketer web once and the web-catalogue jobs run the
+# same flows in Chromium, unthrottled and under CPU and 3G throttling. Each writes acceptance-report/catalogue-5200*/report.json.
 on:
   workflow_dispatch:
   pull_request:
@@ -204,20 +207,16 @@ jobs:
           name: marketer-acceptance-http
           path: acceptance-report/
           retention-days: 14
-  # The marketer web with 5,200 products (owner's brief, 21 December 2026), in headless Chromium sized like an Android
-  # phone: the web export built for this runner's isolated server, the same seed, image server and call record as the
-  # catalogue-5200 device parts, then tests/acceptance/web_catalogue_5200.mjs (first, second, cold and warm opens with the
-  # JS heap and long tasks, and the live change). Not Android: it runs even when the app-build policy holds Android back.
-  web-catalogue:
+  # The marketer web export for this runner's isolated server, built once (like the APK) for every web-catalogue job.
+  web-export:
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    name: web catalogue (5,200 products)
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 20
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
-      SUPABASE_CLI: supabase@2.122.1
+      EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -230,6 +229,60 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/marketer/package-lock.json
+      - name: Build the marketer web for the isolated server
+        working-directory: apps/marketer
+        env:
+          EXPO_PUBLIC_ACCEPTANCE_LOCAL: '1'
+          EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+        run: |
+          set -euo pipefail
+          export EXPO_PUBLIC_SUPABASE_KEY="$ACCEPTANCE_PUBLISHABLE_KEY"
+          npm ci
+          npm run export:web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: marketer-acceptance-web-export
+          path: apps/marketer/dist/
+          retention-days: 3
+  # The marketer web with 5,200 products (owner's brief, 21 December 2026), in headless Chromium sized like an Android
+  # phone, against the same seed, image server and call record as the catalogue-5200 device parts:
+  # tests/acceptance/web_catalogue_5200.mjs serves the export with the production cache headers and runs one flow (opens;
+  # the live change with return from background and reopen after a kill; five minutes idle) under one profile (none,
+  # or CPU 4× or 6× slower with a 3G network, through CDP). Idle runs unthrottled only: throttling changes no timer.
+  # Not Android: these run even when the app-build policy holds Android back.
+  web-catalogue:
+    needs: [changes, web-export]
+    if: needs.changes.outputs.run == 'true'
+    name: web catalogue (${{ matrix.flow }}, ${{ matrix.profile }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [normal, cpu4-3g, cpu6-3g]
+        flow: [opens, live, idle]
+        exclude:
+          - profile: cpu4-3g
+            flow: idle
+          - profile: cpu6-3g
+            flow: idle
+    env:
+      CI: '1'
+      SUPABASE_CLI: supabase@2.122.1
+      ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: marketer-acceptance-web-export
+          path: apps/marketer/dist
       - name: Start the isolated server from this repository
         run: |
           set -euo pipefail
@@ -245,7 +298,7 @@ jobs:
           npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"
           . "$RUNNER_TEMP/stack.env"
           if [[ "$PUBLISHABLE_KEY" != "$ACCEPTANCE_PUBLISHABLE_KEY" ]]; then
-            echo "::error::The local server's publishable key differs from the one the web build uses; update ACCEPTANCE_PUBLISHABLE_KEY in this workflow."
+            echo "::error::The local server's publishable key differs from the one the web export is built with; update ACCEPTANCE_PUBLISHABLE_KEY in this workflow."
             exit 1
           fi
           {
@@ -259,16 +312,6 @@ jobs:
         run: |
           python3 -m unittest discover -s tests/acceptance -p 'catalogue_*_test.py'
           node --test tests/acceptance/catalogue_web_metrics.test.mjs
-      - name: Build the marketer web for the isolated server
-        working-directory: apps/marketer
-        env:
-          EXPO_PUBLIC_ACCEPTANCE_LOCAL: '1'
-          EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
-        run: |
-          set -euo pipefail
-          export EXPO_PUBLIC_SUPABASE_KEY="$ACCEPTANCE_PUBLISHABLE_KEY"
-          npm ci
-          npm run export:web
       - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
       - name: Prepare the fixture through the HTTP journey
         run: node tests/acceptance/journey.mjs acceptance-report
@@ -277,20 +320,21 @@ jobs:
           set -euo pipefail
           sudo apt-get install -y postgresql-client >/dev/null
           nohup python3 tests/acceptance/catalogue_media_server.py 8789 "$RUNNER_TEMP/catalogue-media.log" > "$RUNNER_TEMP/catalogue-media-server.txt" 2>&1 &
-          nohup node apps/marketer/tests/e2e/serve-web.cjs apps/marketer/dist 4790 > "$RUNNER_TEMP/serve-web.txt" 2>&1 &
           psql "$DB_URL" -q -v media_base=http://127.0.0.1:8789/catalogue-media -f tests/acceptance/catalogue_5200_seed.sql
           psql "$DB_URL" -q -f tests/acceptance/catalogue_5200_probe.sql
           curl -fsS -o /dev/null http://127.0.0.1:8789/catalogue-media/check-480.webp
-          curl -fsS -o /dev/null http://127.0.0.1:4790/
-      - name: The marketer web with 5,200 products (Chromium)
-        run: node tests/acceptance/web_catalogue_5200.mjs http://127.0.0.1:4790 acceptance-report/device-fixture.json acceptance-report/catalogue-5200-web
+      - name: The marketer web with 5,200 products (${{ matrix.flow }}, ${{ matrix.profile }})
+        env:
+          WEB_FLOW: ${{ matrix.flow }}
+          WEB_PROFILE: ${{ matrix.profile }}
+        run: node tests/acceptance/web_catalogue_5200.mjs apps/marketer/dist acceptance-report/device-fixture.json acceptance-report/catalogue-5200-web
       - name: Summary
         if: always()
         run: cat acceptance-report/catalogue-5200-web/report.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: marketer-acceptance-web-catalogue
+          name: marketer-acceptance-web-catalogue-${{ matrix.flow }}-${{ matrix.profile }}
           path: acceptance-report/
           retention-days: 14
   acceptance:
@@ -306,9 +350,10 @@ jobs:
         # journey took 29 minutes as one part on run 48789312432, against the owner's rule of about eight minutes a
         # job; it runs as four parts (sign-in clipboard, two halves of the inline errors, registration), each on its
         # own emulator with every case unchanged. Prepared pricing/rewards/pickup, diagnostics, wheel and monthly stay independent.
-        # The catalogue at 5,200 products runs as two parts (opens and memory; the live change and scrolling), each about
-        # as long as wheel, rather than one part of about twice that.
-        part: [account, phone-login, phone-validation-length, phone-validation-form, phone-registration, prepared, diagnostics, wheel, monthly, prizes-products, prizes-coupons, catalogue-5200-opens, catalogue-5200-live]
+        # The catalogue at 5,200 products runs as three parts (opens and memory; the live change, return from background and
+        # reopen after a system kill; five minutes idle in the foreground), each about as long as wheel, and each again on a
+        # weak phone (-low: the emulator flags below).
+        part: [account, phone-login, phone-validation-length, phone-validation-form, phone-registration, prepared, diagnostics, wheel, monthly, prizes-products, prizes-coupons, catalogue-5200-opens, catalogue-5200-live, catalogue-5200-idle, catalogue-5200-opens-low, catalogue-5200-live-low, catalogue-5200-idle-low]
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
@@ -339,7 +384,11 @@ jobs:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
       # The emulator boots while the server starts; the boot is awaited after the server is up.
+      # The catalogue parts ending in -low run on a weak phone: 2 GB, 2 cores, the low-RAM flag and a smaller app heap
+      # (the image may refuse a property; the report reads back what the device has).
       - name: Start Android 15 emulator
+        env:
+          PART: ${{ matrix.part }}
         run: |
           set -euo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -350,7 +399,11 @@ jobs:
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$manager/avdmanager" create avd --name acceptance --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd acceptance -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          profile=(-memory 4096)
+          if [[ "$PART" == catalogue-5200-*-low ]]; then
+            profile=(-memory 2048 -cores 2 -prop ro.config.low_ram=true -prop dalvik.vm.heapgrowthlimit=128m -prop dalvik.vm.heapsize=256m)
+          fi
+          nohup "$ANDROID_HOME/emulator/emulator" -avd acceptance -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect "${profile[@]}" > "$RUNNER_TEMP/emulator.log" 2>&1 &
       - name: Start the isolated server from this repository
         run: |
           set -euo pipefail

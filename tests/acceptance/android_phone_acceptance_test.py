@@ -287,8 +287,12 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         # The catalogue steps need the 5,200-product seed and the call record the workflow adds for their parts only.
         self.assertEqual(parts["all"], set(self.names) - catalogue)
         self.assertEqual(parts["catalogue-5200"], {install} | catalogue)
-        for part, name in zip(catalogue_parts, self.policy["CATALOGUE_STEPS"]):
+        steps = self.policy["CATALOGUE_STEPS"]
+        self.assertEqual(len(catalogue_parts), 2 * len(steps), "every catalogue step runs on the normal and the weak emulator")
+        for index, part in enumerate(catalogue_parts):
+            name = steps[index % len(steps)]
             self.assertEqual(parts[part], {install, name}, part + " runs launch and its own catalogue step only")
+            self.assertEqual(part.endswith("-low"), index >= len(steps), part + ": the weak-phone parts come after the normal ones")
         self.assertTrue(phones <= set(self.names), "Every phone block is a real journey step")
         self.assertEqual(parts["phone"], {install} | phones)
         for part, name in zip(phone_parts, self.policy["PHONE_STEPS"]):
