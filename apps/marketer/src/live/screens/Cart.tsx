@@ -116,14 +116,6 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const [emptied, setEmptied] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => {
-    if (!leaving.length) return;
-    const out = leaving;
-    setLeaving([]);
-    out.forEach(drop);
-    // Runs once the inert render is on screen; drop reads the cart of that render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leaving]);
   // She changed a quantity here: free pieces that appear now play their arrival (not those already in the cart on open).
   const [touched, setTouched] = useState(false);
   // Availability in the warehouse of the captain serving the chosen area (shown once an area is chosen).
@@ -177,7 +169,13 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   );
   if (view === "empty") return <EmptyCart browse={browse} undo={undo ? restore : undefined} undoError={undoError} play={emptied} />;
   function remove(i: Item) {
-    setLeaving((now) => (now.some((l) => l.product_id === i.product_id) ? now : [...now, i]));
+    if (leaving.some((l) => l.product_id === i.product_id)) return;
+    setLeaving((now) => [...now, i]);
+    // Two frames later, once the inert line is on screen (mounted on the phones, painted on the web), the cart drops it.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      setLeaving((now) => now.filter((l) => l.product_id !== i.product_id));
+      drop(i);
+    }));
   }
   function drop(i: Item) {
     // The last line removed: the empty scene plays its arrival (the «تراجع» stays above it).

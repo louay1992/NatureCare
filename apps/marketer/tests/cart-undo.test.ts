@@ -45,7 +45,7 @@ test("Cart.tsx turns a line inert before it leaves, and a restored line is live 
   assert.ok(remove.length > 0, "remove comes before drop");
   assert.match(remove, /setLeaving\(/, "a removal first marks the line as leaving");
   assert.doesNotMatch(remove, /sales\.remove\(/, "the cart drops it only after the inert render");
-  assert.match(cart, /useEffect\(\(\) => \{\n\s+if \(!leaving\.length\) return;/, "the drop runs once the inert line has rendered");
+  assert.match(remove, /requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{[^}]*drop\(i\);/, "the drop runs once the inert line is on screen");
   // The motion itself is unchanged (tests/offer-parts-motion.test.ts holds its tokens).
   assert.match(cart, /exiting=\{reduced \? LINE_EXIT_QUIET : LINE_EXIT\}/);
 });
