@@ -27,30 +27,14 @@ const {sourceMigrationFiles,migrationDirectory,productionMigrationPlan}=require(
 const {productionReleaseState}=require('../scripts/production-owner-access-plan.cjs');
 const {deltaCatalogue,captureAll}=require('./support/catalogue-delta-fixture.cjs');
 
-const LATEST='20261221135600';   // production's last applied migration (nature_ai_initiative_web)
-const realtime=sourceMigrationFiles.filter(f=>f.slice(0,14)>='20261220090000'&&f.slice(0,14)<='20261220100300');
-const catalogue=sourceMigrationFiles.filter(f=>/^202612211[6]\d{4}_catalogue_/.test(f));
-const [firstCatalogue,lastCatalogue]=[catalogue[0],catalogue.at(-1)];
-const between=sourceMigrationFiles.filter(f=>f.slice(0,14)>LATEST&&f<firstCatalogue);
-const later=sourceMigrationFiles.filter(f=>f>lastCatalogue);
-const PLAN_FILE='20261202020000_captain_delivery_plan.sql',SETTLEMENTS='20261202060000_shipping_settlements.sql';
-// Production's journal of today, in the order production applied it.
-const productionBase=sourceMigrationFiles.filter(f=>f.slice(0,14)<=LATEST&&!realtime.includes(f)&&f!==PLAN_FILE)
- .flatMap(f=>f===SETTLEMENTS?[f,PLAN_FILE]:[f]);
-const productionOrder=[...productionBase,...realtime,...between,...catalogue,...later];
-// The last three rows of production's journal as read on 21 December 2026 (read-only): nature_ai_web (#513), then
-// nature_ai_initiative and nature_ai_initiative_web (#512), without the Realtime six.
-const JOURNAL_TAIL=['20261221120500_nature_ai_web.sql','20261221135500_nature_ai_initiative.sql','20261221135600_nature_ai_initiative_web.sql'];
+const {LATEST,realtime,catalogue,firstCatalogue,between,later,productionBase,productionOrder,JOURNAL_TAIL,SUPABASE_DEFAULTS}=
+ require('./support/production-order.cjs');
 const plan=productionMigrationPlan(sourceMigrationFiles);
 const source=f=>fs.readFileSync(path.join(migrationDirectory,f),'utf8');
 // A migration as bootstrap runs it (PGlite has no pg_net).
 const apply=(db,f)=>db.exec(source(f).replace(/create extension if not exists pg_net with schema extensions;/i,''));
 const identity=rows=>rows.map(({version,name})=>({version,name}));
 const entry=f=>({version:f.slice(0,14),name:f.slice(15,-4)});
-// Supabase grants every new table, function and sequence of the public schema to the API roles (default privileges).
-const SUPABASE_DEFAULTS=`alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
- alter default privileges in schema public grant all on functions to anon,authenticated,service_role;
- alter default privileges in schema public grant all on sequences to anon,authenticated,service_role;`;
 
 let PGlite,fileOrder,production,today,beforeEight,afterEight;
 const open=async image=>{const db=new PGlite(image?{loadDataDir:image}:undefined);await db.waitReady;return db;};

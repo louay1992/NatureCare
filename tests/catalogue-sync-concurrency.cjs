@@ -414,6 +414,44 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   assert.deepEqual((await c.raw('select kind::text,aud::text from naturecare_private.catalogue_reconcile_overdue order by 1,2')),
    stuck.map(a=>({kind:a.kind,aud:a.aud})),'the held audiences are kept for the next night');
   console.log(`17. a shard held mid-night: shard 0 waited ${ms17} ms (enforced 2,000 <= ms < 15,000: the 2 s shard wait plus the night's end) and kept ${stuck.length} audience(s) overdue`);
+
+  // 18. The night's labels beside a sync that keeps a flip (review finding of 2026-12-21, server-correctness blocker):
+  //     a product sells out, A1's sync computes and keeps «out» (its `L` row) and holds the row until it commits; the
+  //     stock comes back meanwhile and the night's catalogue_reconcile_labels starts, waiting on that row. Once both
+  //     commit, the label the night keeps («available») replaced the one A1 was sent, so the night logs that flip as an
+  //     `L` row: A1's next sync gets it, and every viewer is exact after one sync each (before the fix the night compared
+  //     with the label it read before the sync committed, logged nothing, and A1 kept «out» for good).
+  await exact('before the night beside a kept flip');
+  await labelsExact('labels before the night beside a kept flip');
+  const P18=c.bulk[25],V18=more[9],N18=more[10];
+  const stock18=(await W.query('select warehouse_id,qty from stock where product_id=$1',[P18])).rows;
+  const truth18=async()=>(await c.call('A1','select marketer_availability_catalogue()')).products[P18];
+  assert.ok(stock18.some(o=>o.qty>0),'the product is in stock before the case');
+  const before18=await truth18();
+  await W.query('update stock set qty=0 where product_id=$1',[P18]);
+  const out18=await truth18();
+  assert.notDeepEqual(out18,before18,'selling out changes the label');
+  const lRows18=async()=>Number((await c.raw("select count(*) n from naturecare_private.catalogue_changes where kind='L' and key=$1",[P18]))[0].n);
+  const lBefore18=await lRows18();
+  await V18.query('begin');
+  let night18=null;
+  try{
+   states.A1=(await sync(on(V18),'A1',states.A1)).state;
+   assert.deepEqual(assembleLabels(states.A1).products[P18],out18,'A1 is sent the sold-out label by the open sync');
+   for(const o of stock18)await W.query('update stock set qty=$2 where product_id=$1 and warehouse_id=$3',[P18,o.qty,o.warehouse_id]);
+   const pid18=await pidOf(N18);
+   night18=N18.query('select naturecare_private.catalogue_reconcile_labels() n').then(r=>r.rows[0].n,e=>e);
+   let held18=false;
+   for(let i=0;i<400&&!(held18=await waitingOn(pid18,'wait_event_type')==='Lock');i++)await sleep(25);
+   assert.ok(held18,"the night waits on the open sync's label row");
+  }finally{await V18.query('commit');}
+  const drift18=await night18;
+  if(drift18 instanceof Error)throw drift18;
+  assert.deepEqual(await truth18(),before18,'the stock is back: the label is available again');
+  await exact('after the night beside a kept flip');
+  await labelsExact('labels after the night beside a kept flip, one sync each');
+  assert.equal(await lRows18(),lBefore18+2,"the sync's flip and the night's flip back are both logged as `L` rows");
+  console.log(`18. the night beside a sync keeping a flip: the night waited on its row, logged the flip back (drift ${drift18}), every viewer exact after one sync`);
   console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
  }finally{
   await Promise.allSettled(conns.map(x=>x.end()));

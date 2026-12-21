@@ -12,6 +12,9 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {chainAround,P,id}=require('./support/catalogue-delta-fixture.cjs');
+const {productionOrder,SUPABASE_DEFAULTS}=require('./support/production-order.cjs');
+const {REALTIME_STUB}=require('./realtime-stub.cjs');
+const {installPeerStorageFixture}=require('./captain-peer-storage-fixture.cjs');
 
 const FIRST='20261221160000_catalogue_rank_snapshot.sql';
 const LAST='20261221164500_catalogue_cron.sql';   // the chain stops after the eight: only they lie between the two reads
@@ -177,14 +180,19 @@ async function setup(c){
  c.editRequest=(await c.call('A1','select marketer_order_edit_requests()')).find(r=>r.status==='pending').id;
 }
 
-test('the installed apps\' catalogue RPCs answer as before the catalogue eight, by the same name and arguments',async t=>{
- const {db,c,state}=await chainAround(t,{before:FIRST,until:LAST,inside:async c=>{
+const position=async db=>(await db.query("select attnum from pg_attribute where attrelid='public.orders'::regclass and attname='captain_eta'")).rows[0]?.attnum;
+
+// The comparison, on the chain in filename order or in production's real order (review finding of 2026-12-21: the
+// order-writing submits ran only where orders.captain_eta is column 44; on production it is column 56).
+async function compare(t,{order,beforeMigration,eta}){
+ const {db,c,state}=await chainAround(t,{before:FIRST,until:LAST,order,beforeMigration,inside:async c=>{
   await c.db.exec('rollback');
   await setup(c);
   await c.db.exec('begin');
-  return {answers:await answers(c),contracts:await contracts(c.db)};
+  return {answers:await answers(c),contracts:await contracts(c.db),eta:await position(c.db)};
  }});
  assert.ok(state,`${FIRST} ran on the chain`);
+ assert.equal(state.eta,eta,`orders.captain_eta is column ${eta} on this order`);
  const after=await answers(c);
  const now=await contracts(db);
  await db.exec('rollback');
@@ -203,4 +211,17 @@ test('the installed apps\' catalogue RPCs answer as before the catalogue eight, 
   t.diagnostic('answers: '+Object.keys(state.answers).length+', real: '+real.length+', error-only: '+missing.join(', '));
   assert.deepEqual(missing,[],'every RPC answers at least one role');
  });
+}
+
+test('the installed apps\' catalogue RPCs answer as before the catalogue eight, by the same name and arguments',
+ t=>compare(t,{eta:44}));
+
+// Production's real order, with Supabase's default privileges in the public schema, the Realtime stub and the Storage
+// fixture, as tests/catalogue-production-order.test.cjs builds it.
+test('and on production\'s real order and column order',t=>{
+ let first=true;
+ return compare(t,{order:productionOrder,eta:56,beforeMigration:async(file,db)=>{
+  if(first){first=false;await db.exec(REALTIME_STUB);await db.exec(SUPABASE_DEFAULTS);}
+  if(file.endsWith('_peer_delivery_proofs.sql'))await installPeerStorageFixture(db);
+ }});
 });
