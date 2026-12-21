@@ -1,0 +1,129 @@
+import { answer, newChat, type Answer, type ChatState, type Environment } from "./conversation.ts";
+import { normalize } from "./message.ts";
+import {
+  shareable,
+  type Direction,
+  type Question,
+} from "../../../../../supabase/functions/nature-ai/dialogue.ts";
+
+// The model can describe a request. It cannot perform actions or supply product data.
+export function projectQuestion(
+  raw: string,
+  state: ChatState,
+  local: Answer,
+  previous: string,
+): Question | undefined {
+  const text = raw.trim();
+  if (
+    /^«.*»$/.test(text) ||
+    !shareable(text) ||
+    local.kind === "safety" ||
+    local.selection ||
+    local.group === "account" ||
+    local.group === "orders" ||
+    local.tool === "gift" ||
+    local.tool === "quote" ||
+    local.tool === "pricing" ||
+    state.selection ||
+    state.order ||
+    /(?:^| )(?:رقم|اسمها|مريض|حامل|دواء|منطقه|طبي|صحيه|تاكيد|واتسها|بيانات)(?: |$)/.test(normalize(text))
+  )
+    return;
+  return {
+    text,
+    context: state.training
+      ? "coach"
+      : state.writing
+        ? "draft"
+        : state.focus
+          ? "item"
+          : state.ids.length
+            ? "list"
+            : "start",
+    previous: shareable(previous, 140) ? previous : "",
+  };
+}
+export function directed(local: Answer, plan: Direction, state: ChatState, env: Environment): Answer {
+  if (local.kind === "safety" || local.selection || local.group === "account" || local.group === "orders")
+    return local;
+  const { intent, pick, keywords, copy } = plan;
+  if (intent === "safety")
+    return {
+      kind: "safety",
+      state: newChat(),
+      ids: [],
+      text: "فيني ساعدك بالمعلومات المكتوبة على العبوة فقط. للحالات الصحية راجعي طبيب أو صيدلي.",
+    };
+  if (intent === "local") return local;
+  const allowed = local.group ?? (intent === "coach" ? "practice" : "sales");
+  if (env.disabled?.includes(allowed)) return local;
+  const selected = pick ? env.index.get(state.ids[pick - 1]) : undefined;
+  if (pick && !selected) return local;
+  const term = selected ? "«" + selected.name + "»" : keywords.trim();
+  const prompt = {
+    discover: "شو عنا ",
+    choose: "",
+    compare: "قارني ",
+    usage: "طريقة استعمال ",
+    warnings: "تحذيرات ",
+    ingredients: "مكونات ",
+    description: "وصف ",
+    category: "اسم قسم ",
+    alternative: "بديل ",
+    complement: "منتج مكمل مع ",
+    post: "بوست عن ",
+    reply: "اكتبيلي رد عن ",
+    design: "صمميلي ستوري ",
+    photo: "صورة ",
+    coach: "دربيني ",
+    clarify: "",
+  }[intent];
+  let result = local;
+  if (
+    (local.kind === "clarify" || local.kind === "find" || selected || local.kind === "coach") &&
+    intent !== "clarify"
+  ) {
+    const planned = answer(prompt + term, state, env);
+    if (
+      !planned.selection &&
+      (!planned.tool || ["campaign", "sales", "practice"].includes(planned.tool)) &&
+      planned.kind !== "safety" &&
+      planned.kind !== "clarify" &&
+      planned.group &&
+      !env.disabled?.includes(planned.group) &&
+      (!local.ids.length || planned.ids.some((id) => local.ids.includes(id)) || !!selected)
+    ) {
+      result = planned;
+    }
+  }
+  // Customer copy can refer only to verified rows through a single slot. Never add company prices.
+  if (
+    copy &&
+    ["reply", "post", "coach", "clarify"].includes(intent) &&
+    !/[a-z<>]|(?:\[المنتج\].*){2}/i.test(copy)
+  ) {
+    const names = result.state.ids.map((id) => env.index.get(id)?.name).filter(Boolean);
+    if (copy.includes("[المنتج]") && (!names.length || copy.split("[المنتج]").length !== 2)) return result;
+    const draft = copy.replace("[المنتج]", () => names.join("، "));
+    if (
+      (intent === "post" || intent === "reply") &&
+      (result.kind === "write" || result.kind === "find" || result.kind === "clarify") &&
+      (!names.length || copy.includes("[المنتج]"))
+    ) {
+      return {
+        ...result,
+        kind: "write",
+        group: allowed,
+        state: { ...result.state, writing: intent },
+        text: "عدّلي هالمسوّدة قبل النسخ.",
+        draft,
+      };
+    }
+    if (
+      (intent === "coach" && result.kind === "coach") ||
+      (intent === "clarify" && result.kind === "clarify" && /[؟?]$/.test(copy))
+    )
+      return { ...result, text: draft };
+  }
+  return result;
+}

@@ -220,7 +220,7 @@ test('catalogue maintenance | the jobs are scheduled only with the owner\'s opt-
     on conflict (jobname) do update set schedule=excluded.schedule,command=excluded.command returning jobid';
   create function cron.unschedule(p_id bigint) returns boolean language sql as 'delete from cron.job where jobid=p_id returning true';
   insert into cron.job(jobname,schedule,command) values('naturecare-wheel-reminders','15 * * * *','select 1');`);
- const file=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261221124500_catalogue_cron.sql'),'utf8');
+ const file=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261221164500_catalogue_cron.sql'),'utf8');
  const jobs=async()=>q(`select jobname,schedule,command from cron.job where jobname like 'naturecare-catalogue-%' order by jobname`);
  await db.exec(file);
  assert.deepEqual(await jobs(),[],'without the opt-in the migration schedules nothing');

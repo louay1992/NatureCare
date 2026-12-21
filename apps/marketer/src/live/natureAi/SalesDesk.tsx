@@ -1,5 +1,6 @@
+import { server } from "../api";
 import React, { useMemo, useState } from "react";
-import { ActivityIndicator, Keyboard, View } from "react-native";
+import { ActivityIndicator, Keyboard, ScrollView, View } from "react-native";
 import { History, ListPlus, MessageCircle, ShoppingBag } from "lucide-react-native";
 import { Button, Card, Field, Txt } from "../../design/kit";
 import { usePalette } from "../../design/Theme";
@@ -17,7 +18,17 @@ import { useSaleReview, type Desk } from "./useSaleReview";
 import { available, ReviewProblem } from "./review";
 import { empty, project, normalize, vocabulary, decodeSelection, type Selection, type Need } from "./message";
 
-export function SalesDesk(props: Desk) {
+import { DayDesk } from "./DayDesk";
+import { Chat, startChat } from "./Chat";
+import { catalogSearch } from "./catalogSearch";
+import type { Answer, Tool } from "./conversation";
+
+export function SalesDesk(
+  props: Desk & {
+    conversation: boolean;
+    scroll: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
+  },
+) {
   const { catalog, orders, plan, lab, context, hidden, sales, io = saleService, toTop } = props;
   const c = usePalette();
   const index = useMemo(() => productIndex(catalog), [catalog]);
@@ -26,19 +37,32 @@ export function SalesDesk(props: Desk) {
   const session = useSaleReview(props, index);
   const { ready, stored, busy, status, note, task, balance, merged, result, reset } = session;
   const [entry, enter] = useState<Entry>();
+  const [day, showDay] = useState(!!context.day);
   const [previous, report] = useState<Awaited<ReturnType<typeof io.repeat>>>([]);
   const delivered = orders.filter((o) => o.status === "delivered");
-  function follow(gift = false) {
+  const [remote, setRemote] = useState(false);
+  const [thread, setThread] = useState(() => startChat(context));
+  const search = useMemo(() => catalogSearch(index, catalog.categories), [index, catalog.categories]);
+  function follow(gift = false, target?: Tool, reply?: Answer) {
     void task(async () => {
       const a = await session.access();
       const board = await lab.board();
       const local = await lab.journal();
       const today =
-        a.reminder && board.routes.orders.provider === "local"
+        (a.reminder || target === "orders") && board.routes.orders.provider === "local"
           ? await followupService.today(lab).catch(() => undefined)
           : undefined;
+      const giftOptions =
+        gift && reply?.state.area && board.routes.sales.provider === "local"
+          ? await io.options(reply.state.area)
+          : undefined;
       await session.access();
+      if (target === "orders" && !today && board.routes.orders.provider === "local")
+        throw new ReviewProblem("تعذّر فتح المتابعات. راجعي سجل الطلبات.");
       enter({
+        target,
+        reply,
+        giftOptions,
         board,
         book: local.book ?? newBook(),
         ephemeral: local.ephemeral,
@@ -46,12 +70,15 @@ export function SalesDesk(props: Desk) {
         gift,
         today,
       });
+      showDay(false);
       toTop();
     });
   }
   const [record, setRecord] = useState(context);
   const [s, setS] = useState<Selection>(empty);
-  const [mode, setMode] = useState<"home" | "message" | "edit" | "history" | "review" | "manual">("home");
+  const [mode, setMode] = useState<"chat" | "home" | "message" | "edit" | "history" | "review" | "manual">(
+    "chat",
+  );
   const [message, setMessage] = useState("");
   const [quiet, setQuiet] = useState(false);
   const [choice, setChoice] = useState(blankChoice);
@@ -82,7 +109,9 @@ export function SalesDesk(props: Desk) {
     session.endInquiry();
     begin(empty());
     setRecord({});
-    setMode("home");
+    setMode("chat");
+    setRemote(false);
+    setThread(startChat());
     setResuming(false);
     setRemove(false);
   };
@@ -286,11 +315,91 @@ export function SalesDesk(props: Desk) {
         return null;
     }
   };
-  if (entry && !hidden && !paused)
+  const backToChat = () => {
+    enter(undefined);
+    showDay(false);
+    setMode("chat");
+    setMessage("");
+    session.setNote("");
+  };
+  const open = (tool: Tool, r?: Answer) => {
+    if (tool === "day") {
+      showDay(true);
+      toTop();
+      return;
+    }
+    if (tool === "history") return showHistory();
+    if (tool === "home") {
+      setMode("home");
+      return;
+    }
+    if (tool === "repeat") return begin({ ...empty(), intent: "repeat" });
+    if (tool === "pricing") return props.openPricing("help");
+    if (tool === "wallet") return props.visit("wallet");
+    if (tool === "quote" && r?.state.focus)
+      return begin({ ...empty(), intent: "ask", lines: [lineForId(r.state.focus)] });
+    follow(tool === "gift", tool, r);
+  };
+  if (mode === "chat" && !day && !entry && !hidden && !paused)
     return (
+      <Chat
+        offered={props.conversation}
+        remote={remote}
+        onRemote={setRemote}
+        desk={props}
+        session={session}
+        env={{ index, catalog, search, known, orders, warda: plan === "warda" && props.supervisor }}
+        thread={thread}
+        setThread={setThread}
+        open={open}
+        review={(next) => {
+          if (stored && !resuming) {
+            session.setNote("عندك مسودة محفوظة. راجعيها أول شي من السجل.");
+            return;
+          }
+          setRecord({});
+          begin(next);
+        }}
+        reset={blank}
+      />
+    );
+  const wrap = (children: React.ReactNode) => (
+    <ScrollView
+      ref={props.scroll}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}
+    >
+      {!hidden && !paused && (
+        <Button title="رجوع للمحادثة" variant="secondary" disabled={busy} onPress={backToChat} />
+      )}
+      {children}
+    </ScrollView>
+  );
+  if (day && !hidden && !paused)
+    return wrap(
+      <DayDesk
+        key={props.dayStamp}
+        {...props}
+        working={busy}
+        warning={note}
+        shortcut={(x) => follow(false, x)}
+        back={() => {
+          showDay(false);
+          toTop();
+        }}
+      />,
+    );
+  if (entry && !hidden && !paused)
+    return wrap(
       <FollowupDesk
         initial={entry}
-        desk={props}
+        desk={{
+          ...props,
+          context: entry.reply
+            ? { product: entry.reply.state.focus, order: entry.reply.state.order }
+            : record,
+        }}
         index={index}
         session={session}
         back={() => {
@@ -306,11 +415,11 @@ export function SalesDesk(props: Desk) {
           enter(undefined);
           begin(next);
         }}
-      />
+      />,
     );
   const special = assistantCase();
   const viewHistory = mode === "history";
-  return (
+  return wrap(
     <>
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
         <View style={{ flex: 1, minWidth: 138 }}>
@@ -337,12 +446,23 @@ export function SalesDesk(props: Desk) {
         mood={busy ? "working" : viewed ? "done" : mode === "home" ? "hello" : "clarify"}
       />
       {mode === "home" && !hidden && !paused && !busy && (
-        <Pick
-          icon={ListPlus}
-          title="البيع والمتابعة"
-          sub="خطوة اليوم، الهدايا، ردود الزبائن ومحادثاتي"
-          onPress={() => follow()}
-        />
+        <>
+          <Pick
+            icon={MessageCircle}
+            title="خطوة اليوم · ودّيني"
+            sub="راجعي أولوياتك واضبطي المبادرة على الرئيسية"
+            onPress={() => {
+              showDay(true);
+              toTop();
+            }}
+          />
+          <Pick
+            icon={ListPlus}
+            title="البيع والمتابعة"
+            sub="خطوة اليوم، الهدايا، ردود الزبائن ومحادثاتي"
+            onPress={() => follow()}
+          />
+        </>
       )}
       {(mode === "edit" || viewed) && !hidden && !!previous.length && (
         <Card style={{ gap: 7 }}>
@@ -379,7 +499,7 @@ export function SalesDesk(props: Desk) {
           <ActivityIndicator accessibilityLabel="عم راجع النتائج" color={c.brand} />
         ) : viewHistory ? (
           <Card style={{ gap: 10 }}>
-            <Txt kind="heading">سجل التحضير التجريبي</Txt>
+            <Txt kind="heading">سجل التحضير</Txt>
             {history.length ? (
               history.map((line, i) => <Txt key={i}>{line}</Txt>)
             ) : (
@@ -670,7 +790,8 @@ export function SalesDesk(props: Desk) {
                     autoComplete="off"
                   />
                   <Txt kind="small" tone="soft">
-                    اكتبي أو الصقي بنفسك. النص بينفهم عالجهاز وبيتمسح بعد المعاينة. استخدمي بيانات تجريبية.
+                    اكتبي أو الصقي بنفسك. النص بينفهم عالجهاز وبيتمسح بعد المعاينة.{" "}
+                    {server.production ? "احذفي الاسم والرقم والعنوان قبل اللصق." : "استخدمي بيانات تجريبية."}
                   </Txt>
                   <Button
                     icon={MessageCircle}
@@ -688,7 +809,7 @@ export function SalesDesk(props: Desk) {
                   />
                 </Card>
                 <Txt kind="small" tone="soft">
-                  المعاينة والتصحيحات بلا خصم. أول حساب ناجح للمسودة بيستهلك {session.cost} وحدة تجريبية. ما
+                  المعاينة والتصحيحات بلا خصم. أول حساب ناجح للمسودة بيستهلك {session.cost} وحدة استخدام. ما
                   في دفع حقيقي.
                 </Txt>
               </>
@@ -714,6 +835,6 @@ export function SalesDesk(props: Desk) {
           />
         )}
       </View>
-    </>
+    </>,
   );
 }

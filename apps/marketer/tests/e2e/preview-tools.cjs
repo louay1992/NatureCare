@@ -44,4 +44,16 @@ const server = http.createServer((request, response) => {
     }
     console.log('Preview toolbar: narrow phone/landscape, reduced motion, native-only update feedback, no production requests.');
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+
+  // Reuse the preview job's compiled bundle and Chromium. web-journey intercepts
+  // the public preview origin. The tool fixture contains no production secrets.
+  const { execFileSync } = require('node:child_process');
+  for (const [plan, width, height] of [['zahra', '390', '800'], ['warda', '360', '740']]) {
+    execFileSync(process.execPath, [path.join(__dirname, 'web-journey.cjs'), root, path.join(root, '../preview-shots', plan)], {
+      stdio: 'inherit',
+      env: { ...process.env, REVIEW_AI_DAY: '1', REVIEW_AI_PLAN: plan, REVIEW_AI_DARK: plan === 'warda' ? '1' : '0',
+        TEST_SERVER_URL: require('../../../../config/shared-preview.public.json').supabaseUrl,
+        VIEWPORT_WIDTH: width, VIEWPORT_HEIGHT: height, DEVICE_SCALE: '1', REDUCED_MOTION: plan === 'warda' ? '1' : '0' },
+    });
+  }
 })().catch(error => { console.error(error); server.close(); process.exitCode = 1; });

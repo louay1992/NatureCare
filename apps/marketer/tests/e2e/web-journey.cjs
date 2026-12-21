@@ -6,6 +6,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
+const dayReview = process.env.REVIEW_AI_DAY === "1" ? require("./review-ai-day.cjs") : null;
 const { openAllProducts } = require("./products-entry.cjs");
 const root = path.resolve(process.argv[2]);
 const out = path.resolve(process.argv[3] || "shots");
@@ -202,6 +203,7 @@ const server = http.createServer((q, r) => {
   await page.route(fixtureServer + "/**", async (r) => {
     const u = new URL(r.request().url()); const j = (b, s = 200) => r.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b), headers: { "access-control-allow-origin": "*" } });
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (dayReview && (u.pathname.endsWith("/functions/v1/nature-ai") || u.pathname.endsWith("/nature_ai_initiative"))) return j(dayReview.reply(r.request().postDataJSON()));
     if (followup && u.pathname.endsWith("/express_my_order") && r.request().postDataJSON().p_order === "o2") {
       return j({id:"o2", number:102, total:55000, fee:5000, phase:"regular", approval:response, response:{
         approval:response, revision:1, can_share:response==="pending", required:true, consent:true,
@@ -520,10 +522,16 @@ const server = http.createServer((q, r) => {
   try {
   // PWA installation is tested separately. Keep it from obscuring the invoice during exchange review.
   if (exchangeReview) await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
+  if (dayReview && process.env.REVIEW_AI_DARK === "1") await page.emulateMedia({ colorScheme: "dark" });
   if (teamChatReview) await teamChatReview.socket(page);
   if (photos) await photos.install(page);
   await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+  if (dayReview) {
+    await dayReview.run(page, shot, openAllProducts);
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (process.env.REVIEW_ACCOUNT_SECTIONS === "1") {
     const button = name => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
     const back = async () => {

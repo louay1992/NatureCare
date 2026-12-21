@@ -1,3 +1,4 @@
+import { server } from "../api";
 import React, { useState } from "react";
 import {
   ChartNoAxesCombined,
@@ -67,7 +68,9 @@ function Trial({ t }: { t: Tools }) {
         المحفظة.
       </Txt>
       <Button
-        title={unknown ? "تحقّقي من الإيصال قبل أي محاولة" : record ? "حدّثي سجل التجربة" : "افتحي حساب التجربة"}
+        title={
+          unknown ? "تحقّقي من الإيصال قبل أي محاولة" : record ? "حدّثي سجل التجربة" : "افتحي حساب التجربة"
+        }
         onPress={() => fetch("billing")}
       />
       {record && !unknown && (
@@ -162,9 +165,18 @@ const choices = [
   ["trial", "تجربة الاشتراك", "معاينة وإيصال واسترداد برصيد تجريبي", WalletCards],
 ] as const;
 type Section = (typeof choices)[number][0] | "team";
-export function ExpansionDesk({ t, back }: { t: Tools; back: () => void }) {
-  const [page, set] = useState<Section>();
+export function ExpansionDesk({ t, back, initial }: { t: Tools; back: () => void; initial?: Section }) {
   const warda = t.desk.plan === "warda";
+  const target = initial;
+  const [page, set] = useState<Section | undefined>(() =>
+    target === "team" && warda && t.desk.supervisor
+      ? "team"
+      : target === "campaign" || target === "offers"
+        ? target
+        : warda && (target === "prices" || target === "personal" || target === "care")
+          ? target
+          : undefined,
+  );
   function go(next?: Section) {
     if (t.session.busy) return;
     set(next);
@@ -193,7 +205,9 @@ export function ExpansionDesk({ t, back }: { t: Tools; back: () => void }) {
             </>
           )}
           {choices
-            .filter(([id]) => warda || ["offers", "campaign", "trial"].includes(id))
+            .filter(([id]) =>
+              id === "trial" ? !server.production : warda || ["offers", "campaign"].includes(id),
+            )
             .map(([id, title, sub, icon]) => (
               <Pick
                 key={id}
@@ -204,7 +218,7 @@ export function ExpansionDesk({ t, back }: { t: Tools; back: () => void }) {
               />
             ))}
         </>
-      ) : page === "trial" ? (
+      ) : page === "trial" && !server.production ? (
         <Trial t={t} />
       ) : page === "offers" ? (
         <OfferBench t={t} />

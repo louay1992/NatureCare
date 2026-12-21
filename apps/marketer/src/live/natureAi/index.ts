@@ -1,12 +1,17 @@
-// Loaded only after a seller opens the preview. No discovery, polling or authorization at startup.
+// No polling. Daily suggestions first require a current local opt-in and server permission.
 import Constants from "expo-constants";
 import { AppState, Platform } from "react-native";
 import { client, server } from "../api";
 import { vault, vaultIsEphemeral } from "../vault";
 import { createNatureAiClient, type Workspace } from "./client";
 
+export function disabledPlatform() {
+  return server.production && (Platform.OS !== "web" || typeof location === "undefined" ||
+    location.origin !== "https://web.nature-care.net");
+}
+
 export async function resolveWorkspace(accountId:string,role:Workspace["role"],teamId:string|undefined,signal:AbortSignal){
-  if(server.production) throw Error("lab_only");
+  if(disabledPlatform()) throw Error("lab_only");
   const {data:{session}}=await client.auth.getSession();
   if(!session||session.user.id!==accountId||signal.aborted)throw Error("stale_workspace");
   const {data,error}=await client.functions.invoke("nature-ai",{
@@ -23,7 +28,7 @@ export async function resolveWorkspace(accountId:string,role:Workspace["role"],t
 export function openNatureAiLab(current: () => Workspace | null, online: () => boolean) {
   const workspace = current();
   const platform = Platform.OS;
-  if (!workspace || server.production || !["android", "ios", "web"].includes(platform)) throw Error("lab_only");
+  if (!workspace || disabledPlatform() || !["android", "ios", "web"].includes(platform)) throw Error("lab_only");
   const accountId = workspace.accountId;
   const assistant = createNatureAiClient({
     workspace, current, online, vault, ephemeral: vaultIsEphemeral,

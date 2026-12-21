@@ -1,6 +1,6 @@
 // Old installed apps keep working through the change-only catalogue sync (catalogue-delta spec §14, T10). The answers
 // of every catalogue RPC an old app or the console calls are read in bootstrap's beforeMigration hook, on the chain as
-// it stood before 20261221120000_catalogue_rank_snapshot.sql, inside the transaction that then runs every later
+// it stood before 20261221160000_catalogue_rank_snapshot.sql, inside the transaction that then runs every later
 // migration (one now() for both). After the whole chain each answer is the same JSON, errors included. Only the
 // availability labels' `checked_at` (the call's time) is left out, and the rank values, which the rank snapshot test
 // (catalogue-rank-snapshot.test.cjs) covers. Every old RPC still resolves by its name and arguments: no overload is
@@ -9,7 +9,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {captureAll,signatures,chainAround}=require('./support/catalogue-delta-fixture.cjs');
 
-const FIRST='20261221120000_catalogue_rank_snapshot.sql';
+const FIRST='20261221160000_catalogue_rank_snapshot.sql';
 const RPCS=['commerce_catalog','supervisor_storefront_catalog','captain_catalog','admin_catalogue','customer_store',
  'marketer_availability_catalogue','marketer_save_profit','marketer_save_profits_bulk','showcase_save','showcase_open',
  'supervisor_team_showcase','supervisor_team_showcases','supervisor_price_impact','seller_price_evidence','customer_quote_order',

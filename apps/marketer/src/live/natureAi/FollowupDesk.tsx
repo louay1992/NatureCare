@@ -1,3 +1,4 @@
+import { server } from "../api";
 import React, { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -39,11 +40,15 @@ import { OrderDesk } from "./OrderDesk";
 import { ProductDesk } from "./ProductDesk";
 import { PracticeDesk } from "./PracticeDesk";
 export type Entry = {
+  giftOptions?: import("../storefront/checkoutOptions").CheckoutOptions | null;
+  target?: import("./conversation").Tool;
+  reply?: import("./conversation").Answer;
   board: Board;
   book: Book;
   ephemeral: boolean;
   reminder: boolean;
   gift?: boolean;
+  shortcut?: "practice" | "sales" | "offers" | "campaign" | "team" | "personal" | "care";
   today?: Today;
 };
 const names = {
@@ -231,8 +236,25 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
   const [board, update] = useState(initial.board);
   const [book, setBook] = useState(initial.book);
   const [page, show] = useState<Group | "home" | "threads" | "memory" | "expand">(
-    initial.gift ? "sales" : "home",
+    initial.gift
+      ? "sales"
+      : initial.target === "threads" ||
+          initial.target === "memory" ||
+          initial.target === "practice" ||
+          initial.target === "account" ||
+          initial.target === "sales" ||
+          initial.target === "orders"
+        ? initial.target
+        : initial.target
+          ? "expand"
+          : "home",
   );
+  const [section, changeSection] = useState(() => {
+    const target = initial.target;
+    if (target === "team" || target === "campaign" || target === "offers" ||
+        target === "prices" || target === "personal" || target === "care") return target;
+    return undefined;
+  });
   const [temporary, temp] = useState(false);
   const [thread, bind] = useState<Thread>();
   const [today, setToday] = useState(initial.today);
@@ -244,6 +266,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
   const home = () => {
     suggestTone(undefined);
     show("home");
+    changeSection(undefined);
     give(false);
     bind(undefined);
     link(false);
@@ -336,6 +359,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
     else void session.task(work);
   }
   const t: Tools = {
+    initial: initial.reply,
     book: local,
     session,
     desk,
@@ -356,7 +380,9 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
     order: thread?.order ?? desk.context.order,
   };
   const rule =
-    page === "expand" || page === "threads" || page === "memory" || page === "home" ? null : board.routes[page];
+    page === "expand" || page === "threads" || page === "memory" || page === "home"
+      ? null
+      : board.routes[page];
   const quiet =
     reminder && !temporary && today
       ? priorities(today.rows, today.pricing, today.followups ?? [], book.muted).length
@@ -366,7 +392,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
     <>
       {page !== "expand" && (
         <Button
-          title={page === "home" ? "رجوع لتحضير طلب" : "رجوع للبيع والمتابعة"}
+          title={page === "home" ? "رجوع للأدوات" : "رجوع للبيع والمتابعة"}
           variant="ghost"
           disabled={session.busy}
           onPress={page === "home" ? back : home}
@@ -396,14 +422,16 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
             <Txt kind="heading">البيع والمتابعة</Txt>
             {!temporary && (
               <Pick
-                title={warda ? "مساحة وَردة" : "التصميم وخطط Plus"}
+                title={warda ? "مساحة وَردة" : server.production ? "التصميم والعروض" : "التصميم وخطط Plus"}
                 icon={Flower2}
                 sub={
                   warda
                     ? desk.supervisor
                       ? "مبيعاتي وفريقي · عروض وتصميم وأداء"
                       : "عروضي المحفوظة · حملات وأداء ومتابعة"
-                    : "بطاقة منتج وتجربة الاشتراك المعزولة"
+                    : server.production
+                      ? "صمّمي بطاقة منتج أو قارني عرضين"
+                      : "بطاقة منتج وتجربة الاشتراك المعزولة"
                 }
                 onPress={() => {
                   show("expand");
@@ -469,7 +497,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
             />
           </>
         ) : page === "expand" ? (
-          <ExpansionDesk t={t} back={home} />
+          <ExpansionDesk t={t} back={home} initial={section} />
         ) : page === "threads" ? (
           <Threads t={t} draft={draft} resume={(x) => open(x.group, x)} forget={forget} />
         ) : page === "memory" ? (
@@ -519,7 +547,10 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
                 onPress={() =>
                   void session.task(async () => {
                     if (board.synced) await sync(null);
-                    await save({ ...book, tone: undefined, memoryOf: undefined, auto: false }, "نسيت الأسلوب.");
+                    await save(
+                      { ...book, tone: undefined, memoryOf: undefined, auto: false },
+                      "نسيت الأسلوب.",
+                    );
                   })
                 }
               />
@@ -577,7 +608,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
             {page === "orders" && today && (
               <OrderDesk key={sequence} t={t} today={today} refresh={() => open("orders", thread)} />
             )}
-            {page === "sales" && <ProductDesk t={t} gift={!!gift} />}
+            {page === "sales" && <ProductDesk t={t} gift={!!gift} giftOptions={initial.giftOptions} />}
             {page === "practice" && <PracticeDesk t={t} products={() => open("sales")} />}
             {page === "account" && <Account t={t} />}
           </>

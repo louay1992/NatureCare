@@ -11,6 +11,7 @@ on:
       - 'apps/captain/preview-project.json'
       - 'netlify.toml'
       - 'supabase/functions/_shared/syrian-mobile.ts'
+      - 'supabase/functions/nature-ai/dialogue.ts'
       - '.github/workflows/marketer-tracking-native.yml'
       - 'packages/naturecare-ui/**'
       - 'live-core.*'

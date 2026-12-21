@@ -17,6 +17,7 @@ on:
       - 'apps/marketer/**'
       - 'apps/captain/preview-project.json'
       - 'supabase/functions/_shared/syrian-mobile.ts'
+      - 'supabase/functions/nature-ai/dialogue.ts'
       - 'app-config.js'
       - 'netlify.toml'
       - 'scripts/build-marketer-web.cjs'
