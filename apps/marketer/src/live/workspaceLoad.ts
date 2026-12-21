@@ -84,6 +84,71 @@ export function createWorkspaceRequests() {
   };
 }
 
+export type WaitTimers = { set(run: () => void, ms: number): unknown; clear(timer: unknown): void };
+/** A wide event's wait retries (catalogueSync/sync.ts `wait`, App): each catalogue sync's outcome calls `plan` with the
+ *  next try's delay, or null to end the waits; the timer then runs one retry (`retry`, the catalogue sync alone) through
+ *  the workspace requests' `side`, only while `active` (the foreground). `pause` and `resume` follow the app's state,
+ *  `stop` ends the waits (a sign-out, another account).
+ *  A retry that joined a load in flight is not the try it was meant to be when that load's catalogue answer had already
+ *  landed (or the load read none): once the load ends with no outcome planned meanwhile, the retry runs at once. A retry
+ *  cancelled by a load that read no catalogue is armed again after its delay. An outcome planned meanwhile (the joined
+ *  load's own answer) is the try, so a load is never doubled; and the chain never stalls until the safety check
+ *  (review of the app, acceptance round 5: one retry in 60 s instead of 25 when the orders read outlasted the delay). */
+export function createWaitRetries(deps: {
+  requests: { busy(): boolean; side(load: (signal: AbortSignal) => Promise<void>): Promise<void> };
+  retry: (signal: AbortSignal) => Promise<void>;
+  active: () => boolean;
+  timers?: WaitTimers;
+}) {
+  const timers: WaitTimers = deps.timers ?? { set: (run, ms) => setTimeout(run, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) };
+  /** The planned delay (null: no wait), the delay of the next arming, and each outcome's turn. */
+  let delay: number | null = null;
+  let next = 0;
+  let turn = 0;
+  let timer: { id: unknown } | null = null;
+  let running: object | null = null;
+  const disarm = () => { if (timer) { timers.clear(timer.id); timer = null; } };
+  const arm = () => {
+    if (delay === null || running || timer || !deps.active()) return;
+    const own: { id: unknown } = { id: undefined };
+    timer = own;
+    own.id = timers.set(() => { if (timer === own) { timer = null; fire(); } }, next);
+  };
+  const fire = () => {
+    if (delay === null) return;
+    const token = {};
+    running = token;
+    const seen = turn;
+    const joined = deps.requests.busy();
+    void deps.requests.side(deps.retry).catch(() => {}).then(() => {
+      if (running !== token) return;
+      running = null;
+      // An outcome came meanwhile: `plan` armed what follows (or ended the waits).
+      if (seen !== turn || delay === null) return;
+      next = joined ? 0 : delay;
+      arm();
+    });
+  };
+  return {
+    plan(ms: number | null) {
+      turn++;
+      disarm();
+      running = null;
+      delay = ms;
+      next = ms ?? 0;
+      arm();
+    },
+    pause: disarm,
+    resume: arm,
+    stop() {
+      turn++;
+      disarm();
+      running = null;
+      delay = null;
+    },
+  };
+}
+
 /** A load starting. A part already on screen keeps its data (a refresh never brings its template back); a part with no
  *  data waits in its template, and a retry clears its earlier message. `fromCache`: the data shown is the copy kept on
  *  the phone, being checked against the server. */

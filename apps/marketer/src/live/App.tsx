@@ -42,7 +42,7 @@ import { adsMetaHandoff } from "./ads/metaHandoff";
 import { legacyVaultCleared, requestDurableStorage, vault, vaultIsEphemeral } from "./vault";
 import { criticalEntry } from "./vaultCore";
 import { keepsSnapshot } from "./authStatus";
-import { cachedWorkspaceUsable, createWorkspaceRequests, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId, type ConfirmedRole, type WorkspacePart, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
+import { cachedWorkspaceUsable, createWaitRetries, createWorkspaceRequests, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId, type ConfirmedRole, type WorkspacePart, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
 import { WEB_COLUMN } from "../design/webColumn";
@@ -68,10 +68,10 @@ import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallationOnce, syncCampaigns } from "./programme";
-import { catalogueStart, confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeTimer, readWorkspace, unchangedWorkspace } from "./workspaceSync";
+import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeTimer, readWorkspace, unchangedWorkspace } from "./workspaceSync";
 import { acceptSyncedLabels, forgetAvailabilityCatalogue } from "./storefront/availabilityService";
 import { stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge";
-import { nextWaitPlan } from "./catalogueSync/sync";
+import { nextWaitPlan, type WaitPlan } from "./catalogueSync/sync";
 import { completedEntry } from "./transitionAccess";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { OtpScreen } from "./OtpScreen";
@@ -193,8 +193,11 @@ function Home() {
   // The server's clock minus the phone's, from the last sync's answer: the boundary timer plans on the server's clock.
   const clockOffset = useRef(0);
   const changeFired = useRef<string | null>(null);
-  // A wide event's page not ready yet (catalogueSync/sync.ts `wait`): the next try of the catalogue, and how many in a row.
-  const [waitPlan, setWaitPlan] = useState<{ delay: number; tries: number; waited: number } | null>(null);
+  // A wide event's page not ready yet (catalogueSync/sync.ts `wait`): the next try of the catalogue, and how many in a row,
+  // and the retries' timer (workspaceLoad.ts createWaitRetries). Kept out of React state: a retry that brings nothing new
+  // re-renders nothing (review of the app, acceptance round 5: the storefront re-rendered every 2-3 s for five minutes).
+  const waitPlan = useRef<WaitPlan | null>(null);
+  const waitRetries = useRef<ReturnType<typeof createWaitRetries> | null>(null);
   const [resumeGate] = useState(() => createResumeGate());
   // When the return's light sync landed: the shell moves every lane with it, as for its own syncs (workspaceSync.ts).
   const [resumedAt, setResumedAt] = useState<number>();
@@ -239,12 +242,14 @@ function Home() {
       const out = await service.catalogueSync(start, { supervisorSale: sale, signal, light });
       if (current()) {
         catalogueSync.current = { owner: user, state: out.state };
-        acceptSyncedLabels(out.mode === "legacy" ? null : out.state.labels);
+        // A wait retry that brought nothing new touches nothing on screen (the labels' confirmation time included).
+        if (!retry || out.changed) acceptSyncedLabels(out.mode === "legacy" ? null : out.state.labels);
         if (out.clockOffset !== null) clockOffset.current = out.clockOffset;
         setNextChangeAt(out.state.nextChangeAt);
         // A wait: its narrow parts are on screen and her cursor kept; the same sync is asked again after the server's
         // hint, in a row until WAIT.budget of waiting is spent (only an event starts another). Any other answer ends it.
-        setWaitPlan((prev) => nextWaitPlan(prev, out, retry, Math.random));
+        waitPlan.current = nextWaitPlan(waitPlan.current, out, retry, Math.random);
+        waitRetries.current?.plan(waitPlan.current ? waitPlan.current.delay : null);
       }
       return out.state.catalog;
     };
@@ -257,14 +262,14 @@ function Home() {
       const profile = snapshotRef.current?.profile;
       const parts = onScreen();
       if (!held || !profile || downloadRef.current || !parts.catalog || parts.kept !== undefined) {
-        if (current()) setWaitPlan(null);
+        if (current()) { waitPlan.current = null; waitRetries.current?.plan(null); }
         return;
       }
       // The storefront the load below syncs: the supervisor's shared sale or hers; the leaders' shop its own.
       const sale = supervisorWorkspace(supervisorApp, sharedSalesWeb, profile.role);
       const storefront = sellerWorkspace(sale, profile) ? sale : supervisorApp;
       const catalog = await syncCatalog(true, storefront, true).catch((problem: unknown) => {
-        if (current()) setWaitPlan(null);
+        if (current()) { waitPlan.current = null; waitRetries.current?.plan(null); }
         throw problem;
       });
       if (!current()) return;
@@ -534,7 +539,15 @@ function Home() {
       if (!owner.current) return;
       const joined = workspaceRequests.busy();
       if (!joined) changeFired.current = nextChangeAt;
-      void reload({ background: true, light: true, catalogue: true }).catch(() => {}).then(() => { if (joined) setChangeTick((n) => n + 1); });
+      void reload({ background: true, light: true, catalogue: true }).catch(() => {}).then(() => {
+        if (joined) { setChangeTick((n) => n + 1); return; }
+        // A fire that reached the server before the boundary (the phone's clock changed after the last answer set the
+        // offset) is not counted: the timer is armed again on the clock that sync just corrected.
+        if (changeFired.current === nextChangeAt && boundaryFired(nextChangeAt, Date.now() + clockOffset.current) === null) {
+          changeFired.current = null;
+          setChangeTick((n) => n + 1);
+        }
+      });
     };
     const timer = setTimeout(() => {
       if (!plan.sync) { setChangeTick((n) => n + 1); return; }
@@ -547,27 +560,28 @@ function Home() {
     return () => { clearTimeout(timer); appState.remove(); };
   }, [nextChangeAt, changeTick, reload, workspaceRequests]);
   // A wide event's page not ready yet (a store-wide offer, a margin or tier change): the catalogue is asked again after
-  // the server's hint, once per plan and only in the foreground. Leaving the app stops the timer and the return arms it
-  // again; no periodic sync, the tries end with the event or once WAIT.budget of waiting is spent.
+  // the server's hint (each sync's outcome plans the next try, syncCatalog above), only in the foreground. Leaving the
+  // app stops the timer and the return arms it again; a retry that joined a load in flight is asked again once that load
+  // ends with no answer of its own (workspaceLoad.ts createWaitRetries). No periodic sync: the tries end with the event
+  // or once WAIT.budget of waiting is spent.
   useEffect(() => {
-    if (!waitPlan) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let fired = false;
-    const arm = () => {
-      if (fired || timer) return;
-      timer = setTimeout(() => {
-        timer = undefined;
-        fired = true;
-        if (owner.current) void workspaceRequests.side((signal) => loadWorkspace(signal, { waitRetry: true })).catch(() => {});
-      }, waitPlan.delay);
-    };
-    if (AppState.currentState === "active") arm();
-    const appState = AppState.addEventListener("change", (next) => {
-      if (next === "active") arm();
-      else if (timer) { clearTimeout(timer); timer = undefined; }
+    const waits = createWaitRetries({
+      requests: workspaceRequests,
+      retry: (signal) => (owner.current ? loadWorkspace(signal, { waitRetry: true }) : Promise.resolve()),
+      active: () => AppState.currentState === "active",
     });
-    return () => { if (timer) clearTimeout(timer); appState.remove(); };
-  }, [waitPlan, loadWorkspace, workspaceRequests]);
+    waitRetries.current = waits;
+    const appState = AppState.addEventListener("change", (next) => {
+      if (next === "active") waits.resume();
+      else waits.pause();
+    });
+    return () => {
+      waits.stop();
+      appState.remove();
+      if (waitRetries.current === waits) waitRetries.current = null;
+      waitPlan.current = null;
+    };
+  }, [loadWorkspace, workspaceRequests]);
   useEffect(() => {
     let active = true;
     void Promise.all([hasBiometricLogin(server.sessionKey),vault.get("biometric-appearance")]).then(([enabled,appearance]) => { if (active) {setSavedLogin(enabled);if(enabled) setGateAppearance(readAppearance(appearance));} }).catch(() => {}).finally(() => { if (active) setBiometricReady(true); });
@@ -586,7 +600,8 @@ function Home() {
         confirmed.current = { owner: id };
         catalogueSync.current = null;
         setNextChangeAt(null);
-        setWaitPlan(null);
+        waitPlan.current = null;
+        waitRetries.current?.stop();
         lastSyncAt.current = undefined;
         workspaceRequests.cancel();
         owner.current = id;

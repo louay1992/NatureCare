@@ -173,6 +173,15 @@ export function nextChangeTimer(at: string | null | undefined, now: number, fire
   if (when - now > day) return { delay: Math.min(day, when - now - day), sync: false };
   return { delay: nextChangeDelay(at, now, random) ?? 0, sync: true };
 }
+/** After a boundary's fire and its sync: the boundary counts as fired (nextChangeTimer then arms nothing more for it) once
+ *  the server's clock (`serverNow`: the phone's plus the offset that sync set) has reached it; a fire that reached the
+ *  server early (the phone's clock changed after the last answer set the offset) is not counted, so the timer is armed
+ *  again on the corrected clock. A time that cannot be read is never armed again. */
+export function boundaryFired(at: string | null | undefined, serverNow: number): string | null {
+  if (typeof at !== "string") return null;
+  const when = Date.parse(at);
+  return Number.isFinite(when) && serverNow < when ? null : at;
+}
 /** The time to show for the copy read from the phone: its stamp's, when the stamp names this very copy and is newer. */
 export function keptAt(kept: { at: number }, stamp: unknown): number {
   const s = stamp as Partial<Stamp> | null | undefined;

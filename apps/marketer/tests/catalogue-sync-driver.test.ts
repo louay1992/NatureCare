@@ -314,3 +314,85 @@ test("the waits end on a time budget, not a count: many short hints keep trying,
   assert.equal(waitRetry(30, 8_000, () => 0.5, WAIT.budget), null);
   assert.equal(waitRetry(0, 8_000, () => 0.5)!.waited, 8_000);
 });
+
+// Review of the app (acceptance round 5): a wait on page k>0 returned, and the retry started again from page 0, so every
+// retry downloaded the pages before k again (phase B: up to 60 calls and 4.0 MB instead of 16 and 1.14 MB at 5,200
+// SKUs). The pages that came are kept with the page token of the one that waits, for the same cursor and storefront,
+// within WAIT.resume of the first page: the retry asks that page alone. Older, the sync starts again from the first page
+// (whose snapshot is fresh), so a hide made meanwhile still reaches her within that bound; and a sync that ended a
+// resumed wait asks once more from its new cursor, which brings what changed during the wait.
+function paged(held: Awaited<ReturnType<typeof heldWithLabels>>, script: (call: Call, n: number) => SyncAnswer | Error) {
+  let t = Date.UTC(2026, 12 - 1, 21, 9);
+  const s = server(script);
+  const sync = createCatalogueSync({ ...s.io, now: () => t });
+  return { s, sync, held, tick: (ms: number) => { t += ms; } };
+}
+const page0: SyncAnswer = { schema: 2, mode: "delta", server_time: "2026-12-21T09:00:00Z", patches: [{ f: ["price"], r: [["s:a", "a", 4]] }],
+  cards: [card("m")], after: { "s:m": "s:a" }, page: "p.1", next_change_at: "2026-12-21T12:00:00Z" };
+const waitPage: SyncAnswer = { schema: 2, mode: "wait", retry_ms: 900, server_time: "2026-12-21T09:00:01Z", removed: ["s:b"] };
+
+test("a wait on a later page is resumed at that page: the pages before it are not downloaded again", async () => {
+  let ready = false;
+  const p = paged(await heldWithLabels(), (call) => {
+    if (call.cursor === "c1.a" && call.page === null) return page0;
+    if (call.cursor === "c1.a" && call.page === "p.1") return ready ? { schema: 2, mode: "delta", removed: ["s:b"], cursor: "c1.b" } : waitPage;
+    if (call.cursor === "c1.b" && call.page === null) return { schema: 2, mode: "delta", cursor: "c1.c", server_time: "2026-12-21T09:00:05Z" };
+    if (call.cursor === "c1.c" && call.page === null) return { schema: 2, mode: "delta", cursor: "c1.c" };
+    return Error("unexpected " + call.cursor + " " + call.page);
+  });
+  const first = await p.sync.run(p.held, { supervisorSale: false });
+  assert.equal(first.mode, "wait");
+  p.tick(1_000);
+  // Still waiting: the retry asks the waiting page alone, and applies the kept pages' narrow parts again with it.
+  const second = await p.sync.run(first.state, { supervisorSale: false, light: true });
+  assert.equal(second.mode, "wait");
+  assert.deepEqual(second.state.catalog.products.map((x) => [x.id, x.price]), [["a", 4]]);
+  p.tick(1_000);
+  ready = true;
+  const done = await p.sync.run(second.state, { supervisorSale: false, light: true });
+  assert.deepEqual(p.s.calls.map((c) => [c.cursor, c.page]), [["c1.a", null], ["c1.a", "p.1"], ["c1.a", "p.1"], ["c1.a", "p.1"], ["c1.b", null]],
+    "page 0 once; then the waiting page alone; then one call from the new cursor for what changed meanwhile");
+  assert.equal(done.mode, "delta");
+  assert.equal(done.state.cursor, "c1.c");
+  assert.deepEqual(done.state.order, ["s:a", "s:m"]);
+  assert.deepEqual(done.state.catalog.products.map((x) => [x.id, x.price]), [["a", 4], ["m", 1]]);
+  assert.equal(done.changed, true);
+  // The kept pages are gone with the wait: the next sync starts from the new cursor's first page.
+  await p.sync.run(done.state, { supervisorSale: false, light: true });
+  assert.deepEqual(p.s.calls.at(-1), { rpc: "catalogue_sync", cursor: "c1.c", page: null });
+});
+
+test("resumed pages are kept only for WAIT.resume, for the same cursor and storefront, and dropped after a failed page", async () => {
+  const p = paged(await heldWithLabels(), (call) => (call.page === null ? page0 : call.page === "p.1" ? waitPage : Error("unexpected " + call.page)));
+  const first = await p.sync.run(p.held, { supervisorSale: false });
+  p.tick(WAIT.resume + 1);
+  await p.sync.run(first.state, { supervisorSale: false, light: true });
+  assert.deepEqual(p.s.calls.map((c) => c.page), [null, "p.1", null, "p.1"], "too old: from the first page again, for a fresh snapshot");
+  p.tick(1_000);
+  await p.sync.run(first.state, { supervisorSale: true, light: true });
+  assert.deepEqual(p.s.calls.slice(4).map((c) => [c.rpc, c.page]), [["supervisor_catalogue_sync", null], ["supervisor_catalogue_sync", "p.1"]], "another storefront");
+  const broken = paged(await heldWithLabels(), (call, n) => (call.page === null ? page0 : n === 3 ? Object.assign(Error("صفحة غير صالحة"), { code: "22023" }) : waitPage));
+  const w = await broken.sync.run(broken.held, { supervisorSale: false });
+  await assert.rejects(broken.sync.run(w.state, { supervisorSale: false, light: true }), /صفحة غير صالحة/);
+  await broken.sync.run(w.state, { supervisorSale: false, light: true });
+  assert.deepEqual(broken.s.calls.map((c) => c.page), [null, "p.1", "p.1", null, "p.1"], "a refused page token is not asked again");
+});
+
+// Review of the app (acceptance round 5, nit): a proxy's or captive portal's 404, or an answer that is not the sync's, on
+// a light sync (an event, the boundary timer, a wait retry) started the old full read (8.5 MB). A light sync with a
+// catalogue held fails instead, keeps the catalogue on screen and leaves the server's sync in use; only a full load
+// falls back to the old read.
+test("a light sync that meets a 404 or an answer that is not the sync's fails without the old full read", async () => {
+  const held = await heldWithLabels();
+  for (const answer of [() => Object.assign(Error("not found"), { status: 404 }), () => ({}) as SyncAnswer]) {
+    let seen = 0;
+    const s = server(() => { seen++; return seen === 1 ? answer() : { schema: 2, mode: "delta", cursor: "c1.b" }; });
+    const sync = createCatalogueSync(s.io);
+    await assert.rejects(sync.run(held, { supervisorSale: false, light: true }));
+    assert.equal(s.fallbacks(), 0, "no old full read on a light sync");
+    const next = await sync.run(held, { supervisorSale: false, light: true });
+    assert.equal(next.mode, "delta", "the sync stays in use for the launch");
+  }
+  const old = server(() => fail("PGRST202"));
+  assert.equal((await createCatalogueSync(old.io).run(held, { supervisorSale: false })).mode, "legacy", "a full load still falls back");
+});

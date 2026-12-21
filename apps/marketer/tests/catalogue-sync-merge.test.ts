@@ -181,12 +181,84 @@ test("a wait answer never drops a product that left a family: the family card sh
   // x leaves F (F comes back without it, and a new card s:x she does not hold); w leaves G, the family is gone (f:G removed).
   const r = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [family("F", ["y"]), card("x"), card("w"), card("a", { price: 7 })], removed: ["f:G"] }]);
   assert.deepEqual(products(r.state), ["a", "w", "x", "y"], "no product the server still offers disappears");
-  assert.equal(r.state.byKey.get("f:F"), s0.byKey.get("f:F"), "F keeps x until the answer that ends the wait");
-  assert.equal(r.state.byKey.get("f:G"), s0.byKey.get("f:G"));
+  // F is replaced at once (its other options as the server sends them now) and keeps x, as it was, until the wait ends.
+  const F = r.state.byKey.get("f:F")!;
+  assert.deepEqual(F.options?.map((o) => o.id), ["y", "x"]);
+  assert.deepEqual(F.options?.[0], family("F", ["y"]).options?.[0], "y as the answer sends it");
+  assert.equal(F.options?.[1], s0.byKey.get("f:F")!.options?.[0], "x's option object, untouched");
+  assert.equal(r.state.byKey.get("f:G"), s0.byKey.get("f:G"), "G's only product waits in it: the card as it was");
   assert.equal(r.state.byKey.get("s:a")?.price, 7, "a card she holds that drops nothing is replaced in place");
   // A held family card that only loses a hidden option is replaced at once.
   const hidden = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [family("F", ["y"])] }]);
   assert.deepEqual(products(hidden.state), ["a", "w", "y"]);
+});
+
+// Review of the app (acceptance round 5): the strand rule kept the whole held card, so a sibling's hide or price change
+// waited for the whole wait. The card is now replaced at once and keeps only the product that waits for its new card.
+const optionPrices = (s: { catalog: { products: Product[] } }) =>
+  s.catalog.products.flatMap((p) => (p.options?.length ? p.options : [p]).map((o) => o.id + "=" + o.price));
+const priced = (fam: string, rows: [string, number][]): Card => {
+  const f = family(fam, rows.map(([id]) => id));
+  return { ...f, price: rows[0][1], options: f.options!.map((o, i) => ({ ...o, price: rows[i][1] })) } as Card;
+};
+test("a wait answer that re-keys one product of a family applies the sibling's hide and price at once, with no product lost or doubled", () => {
+  const s0 = applyAnswers(emptyState(), [full([priced("F", [["x", 10], ["y", 20], ["z", 30]]), card("s1", { price: 5 })])]).state;
+  // y is hidden, z repriced, and x joins a new family G she lacks, all in one wait answer.
+  const F2 = priced("F", [["z", 99]]), G = priced("G", [["x", 10], ["w", 40]]);
+  const r = applyNarrow(s0, [{ schema: 2, mode: "wait", retry_ms: 2000, cards: [F2, G] }]);
+  assert.deepEqual(optionPrices(r.state), ["z=99", "x=10", "s1=5"], "y gone and z at 99 now; x kept once, in F, until G has its place");
+  assert.equal(r.state.byKey.has("f:G"), false);
+  assert.equal(r.state.byKey.get("f:F")!.id, "z", "the card is the server's new F");
+  assert.equal(r.changed, true);
+  // The answer that ends the wait: F without x, G after F. Every product once.
+  const end = applyAnswers(r.state, [{ schema: 2, mode: "delta", cursor: "c1.b", cards: [F2, G], after: { "f:G": "f:F" } }]);
+  assert.deepEqual(optionPrices(end.state), ["z=99", "x=10", "w=40", "s1=5"]);
+  assert.equal(end.needsOrder, false);
+});
+
+test("a family removed in a wait answer keeps only the product that waits for its new card; a hidden sibling goes at once", () => {
+  for (const ids of [["w", "v"], ["v", "w"]]) {
+    const s0 = applyAnswers(emptyState(), [full([family("G", ids), card("a")])]).state;
+    // The family dissolves: w becomes a single product she lacks (s:w), v is hidden.
+    const r = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [card("w")], removed: ["f:G"] }]);
+    assert.deepEqual(products(r.state), ["a", "w"], "v hidden at once, w kept until s:w has its place");
+    const G = r.state.byKey.get("f:G")!;
+    assert.deepEqual(G.options?.map((o) => o.id), ["w"]);
+    assert.equal(G.id, "w", "the card is its first remaining product's, as the server builds a family card");
+    const end = applyAnswers(r.state, [{ schema: 2, mode: "delta", cursor: "c1.b", cards: [card("w")], removed: ["f:G"], after: { "s:w": "s:a" } }]);
+    assert.deepEqual(products(end.state), ["a", "w"]);
+    assert.equal(end.state.byKey.has("f:G"), false);
+  }
+});
+
+// Review of the app (acceptance round 5): each identical wait retry rebuilt the catalogue (a new object, a copied map of
+// 4,600 cards and `changed`), so the storefront re-rendered every 2-3 s for up to five minutes.
+test("an answer that carries nothing new keeps the very same catalogue, cards, top-level keys and labels", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a"), family("F", ["x", "y"]), card("b", { offer: offer("o1", 3) })],
+    { labels: { all: true, dict: { k1: { label: "available" } }, set: { a: "k1" } } })]).state;
+  const wait = (): SyncAnswer => JSON.parse(JSON.stringify({ schema: 2, mode: "wait", retry_ms: 2000,
+    cards: [card("a", { price: 7 }), family("G", ["x", "n"])], patches: [{ f: ["price"], r: [["s:b", "b", 9]] }],
+    removed: ["s:gone"], top, remaining: { o1: 2 }, stock: { y: false },
+    labels: { dict: { k2: { label: "out" } }, set: { a: "k2" } } }));
+  const first = applyNarrow(s0, [wait()]);
+  assert.equal(first.changed, true);
+  const again = applyNarrow(first.state, [wait()]);
+  assert.equal(again.changed, false, "the same answer again changes nothing");
+  assert.equal(again.state.catalog, first.state.catalog, "the very same catalogue object: no re-render");
+  assert.equal(again.state.byKey, first.state.byKey);
+  assert.equal(again.state.labels, first.state.labels);
+  assert.equal(again.state.top, first.state.top);
+  // A delta that re-sends cards she already holds as they are: only the cursor moves.
+  const delta = applyAnswers(again.state, [{ schema: 2, mode: "delta", cursor: "c1.c", cards: [JSON.parse(JSON.stringify(again.state.byKey.get("s:a")))],
+    patches: [{ f: ["price"], r: [["s:b", "b", 9]] }], top_patch: { categories: top.categories } }]);
+  assert.equal(delta.state.catalog, again.state.catalog);
+  assert.equal(delta.changed, false);
+  assert.equal(delta.state.cursor, "c1.c");
+  // A real change still lands, and only on its own card.
+  const priceChange = applyAnswers(delta.state, [{ schema: 2, mode: "delta", cursor: "c1.d", patches: [{ f: ["price"], r: [["s:b", "b", 8]] }] }]);
+  assert.notEqual(priceChange.state.catalog, delta.state.catalog);
+  assert.equal(priceChange.state.byKey.get("s:a"), delta.state.byKey.get("s:a"));
+  assert.equal(priceChange.state.byKey.get("s:b")?.price, 8);
 });
 
 // Random answer sequences through both merges: the app's catalogue must equal the reference client's assembly.
