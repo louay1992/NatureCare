@@ -2,10 +2,11 @@
 // The six Realtime migrations for production, in production's real order (owner, 21 December 2026).
 //
 // Production recorded the four gallery files (20261219211500 to 20261220003000), then the six NatureCare AI files
-// (20261220235500 to 20261221023000) and NatureCare AI on the web (20261221120500_nature_ai_web, from #513). The six
+// (20261220235500 to 20261221023000), NatureCare AI on the web (20261221120500_nature_ai_web, from #513) and the daily
+// initiative of #512 (20261221135500_nature_ai_initiative and 20261221135600_nature_ai_initiative_web). The six
 // Realtime files (20261220090000 to 20261220100300) were applied to the preview on 20 December 2026
 // (docs/handoff/2026-12-20-1230-claude-preview-realtime-apply.ar.md) by one guarded script per migration; that guard
-// expected the latest recorded version to be the predecessor, which is never true on production, where 20261221120500
+// expected the latest recorded version to be the predecessor, which is never true on production, where 20261221135600
 // stays the latest. This script generates the production scripts. It never connects to
 // a database and never runs anything: the main session runs each script, one transaction each, in order, through the
 // approved channel and only after the owner says so.
@@ -58,9 +59,10 @@ const { sourceMigrationFiles, migrationDirectory, productionMigrationPlan } = re
 const { productionReleaseState } = require('./production-owner-access-plan.cjs');
 
 const repository = path.resolve(__dirname, '..');
-// Production's latest recorded version once NatureCare AI on the web went out (#513, 21 December 2026). It was
-// 20261221023000 before; scripts generated for that value refuse on today's journal.
-const LATEST = '20261221120500';
+// Production's latest recorded version once the daily initiative of #512 went out (20261221135500 and 20261221135600,
+// 21 December 2026). It was 20261221120500 (#513) before, and 20261221023000 before that; scripts generated for either
+// value refuse on today's journal.
+const LATEST = '20261221135600';
 // The md5 of each file's text as the preview recorded it on 20 December 2026; main holds the same text.
 const previewFingerprints = {
   '20261220090000_captain_realtime_channels.sql': 'd48808f6090674f73790fd49d0100422',

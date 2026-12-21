@@ -1,6 +1,6 @@
 /* The six Realtime migrations on a company built in production's real order (owner, 21 December 2026): the chain up to
-   NatureCare AI on the web (20261221120500, after the NatureCare AI files up to 20261221023000) without the six, a
-   migration journal like Supabase's, then the six through the guarded
+   the daily initiative of #512 (20261221135600, after the NatureCare AI files up to 20261221023000, NatureCare AI on the
+   web 20261221120500 and 20261221135500) without the six, a migration journal like Supabase's, then the six through the guarded
    scripts of scripts/realtime-production-apply.cjs. On that database:
    - each signal family stops without a build or a rollback, while the apps' polling reads still answer:
      team chat and the seller's Express through naturecare_private.live_switches (team=false, seller=false), which
@@ -119,6 +119,7 @@ test('the company runs on production\'s chain without the six, then the guarded 
  assert.deepEqual(c.seen,productionBase,'the chain stops at NatureCare AI without the six Realtime files');
  assert.ok(!c.today.functions.some(f=>f.n==='captain_live_digest'||f.n==='live_enqueue'),'none of the six before the scripts');
  assert.equal(c.todayJournal.at(-1).version,latest);
+ assert.deepEqual(c.todayJournal.slice(-3).map(r=>r.version),['20261221120500','20261221135500','20261221135600'],'production\'s last three');
  const rows=await journal(c);
  assert.deepEqual(rows.filter(r=>migrations.some(m=>m.version===r.version)),migrations.map(({version,name})=>({version,name})));
  assert.deepEqual(productionReleaseState(rows,plan),accepted);
