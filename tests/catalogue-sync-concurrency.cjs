@@ -311,10 +311,8 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   // 14. A sync never waits on the label cache: 150 labels flipped by a burst of stock moves while another session holds
   //    the cache's lock (as the night does) and a third holds half of their rows (as a sync computing them does). The
   //    load model found 58 of 60 pool connections sleeping in that lock's poll after a burst of orders.
-  //    The labels whose rows were held are left to the lap, one step per writable sync (no step interval here; default
-  //    1 s) from wherever the lap stands, and reach each viewer through `L` rows: every viewer is exact within the syncs
-  //    of one whole lap plus one, never waiting. (Which sync's step reaches them depends on the lap's position.)
   const burst=c.bulk.slice(40,190),Y=more[11];
+  // The labels left to the lap are finished by the next sync's step: no step interval here (default 1 s).
   await main.query("select set_config('naturecare.catalogue_label_lap_every','0',false)");
   await W.query('update stock set qty=0 where product_id=any($1::uuid[])',[burst]);
   await X.query('begin');await X.query("select pg_advisory_xact_lock(hashtext('naturecare.catalogue_label_cache'))");
@@ -325,15 +323,9 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   const waited=Date.now()-started;
   await Y.query('commit');await X.query('commit');
   assert.ok(waited<3000,`the sync answered in ${waited} ms beside the held cache lock and rows`);
-  const lapSteps=Math.ceil(Number((await c.raw('select count(*) n from naturecare_private.catalogue_label_cache'))[0].n)/1600)+1;
-  let rounds=0;
-  for(;;){
-   rounds++;
-   await exact(`after a burst beside the held cache lock, sync ${rounds}`);
-   try{await labelsExact(`labels after a burst beside the held cache lock, sync ${rounds}`);break;}
-   catch(e){if(rounds>lapSteps)throw e;}
-  }
-  console.log(`14. a burst of 150 flips beside the held cache lock: the sync answered in ${waited} ms; every viewer exact after ${rounds} sync(s) each (bound ${lapSteps+1})`);
+  await exact('after a burst beside the held cache lock');
+  await labelsExact('labels after a burst beside the held cache lock');
+  console.log(`14. a burst of 150 flips beside the held cache lock: the sync answered in ${waited} ms; every viewer exact`);
 
   // 15. A label flipped while another session holds the label cache's lock (as the night does), then flipped back: the
   //    viewer that was sent the flip is sent the way back (review finding exactness-labels-unkept-flip-back).
