@@ -4,7 +4,8 @@
 // - catalogue_labels(null) still equals marketer_availability_catalogue();
 // - the work of a subset is bounded by the subset: availability_label runs once per exception and once per set of
 //   warehouses among the ids, never for the whole catalogue;
-// - a one-product stock change gives a labels lane of one product.
+// - a stock change that flips no label sends no labels lane, even to the sync that computes it again; one that flips
+//   one product's label gives a labels lane of one product.
 // The times (all products, 1,000 ids, one id, the old full read, one sync) are printed for the performance notes; the
 // §12 budget (≤ 30 ms per 1,000 ids, ≤ 800 ms for all) is stated for production Postgres, not for PGlite, so only
 // hardware-independent bounds are asserted here.
@@ -59,7 +60,8 @@ test('catalogue labels budget | 5,200 SKUs on a heavy geography',async t=>{
  const one=await timed(()=>mapOf([ids[1]]),5);
  assert.ok(thousand.ms<all.ms,`1,000 ids (${thousand.ms} ms) faster than all (${all.ms} ms)`);
 
- // The lane after one stock change: one product, a few hundred bytes.
+ // A stock change that flips no label: the sync computes the label again and sends nothing (the owner's condition:
+ // only the availability states that changed).
  await sync(c,'A1',f.states.A1).then(r=>{f.states.A1=r.state;});
  const quiet=await timed(()=>c.call('A1','select catalogue_sync($1,null)',[f.states.A1.cursor]),3);
  await c.raw('update stock set qty=qty+1 where product_id=$1 and qty>0',[seed.sample]);
@@ -67,9 +69,20 @@ test('catalogue labels budget | 5,200 SKUs on a heavy geography',async t=>{
  const r=await sync(c,'A1',f.states.A1);
  const syncMs=Math.round(performance.now()-started);
  f.states.A1=r.state;
- const lane=r.stats.answers[0].labels;
- assert.ok(lane&&!lane.all&&Object.keys(lane.set).length+(lane.del||[]).length<=3,'a one-product lane');
+ assert.equal(r.stats.answers[0].labels,undefined,'a stock change that flips no label sends no labels lane');
  assert.deepEqual(assembleLabels(f.states.A1).products,(await c.call('A1','select marketer_availability_catalogue()')).products);
+ // The lane after one stock change that flips a label (the product sold out everywhere): one product, a few hundred
+ // bytes. Its stock is then put back as it was.
+ const held=await c.raw('select warehouse_id,qty from stock where product_id=$1',[seed.sample]);
+ await c.raw('update stock set qty=0 where product_id=$1',[seed.sample]);
+ assert.notDeepEqual((await c.call('A1','select marketer_availability_catalogue()')).products[seed.sample],full[seed.sample],'precondition: the label flipped');
+ const flip=await sync(c,'A1',f.states.A1);
+ f.states.A1=flip.state;
+ const lane=flip.stats.answers[0].labels;
+ assert.ok(lane&&!lane.all&&Object.keys(lane.set).length+(lane.del||[]).length<=3,'a one-product lane');
+ assert.ok(seed.sample in lane.set,'the flipped label is sent');
+ assert.deepEqual(assembleLabels(f.states.A1).products,(await c.call('A1','select marketer_availability_catalogue()')).products);
+ for(const h of held)await c.raw('update stock set qty=$3 where product_id=$1 and warehouse_id=$2',[seed.sample,h.warehouse_id,h.qty]);
  // Every label after a one-product change: only that product's label is computed again (the per-product cache), so
  // the first viewer after the change pays about what the next ones pay, far less than the old full read. (Since
  // catalogue_label_batch, computing every label is itself a few times cheaper than the old read, so the lane is

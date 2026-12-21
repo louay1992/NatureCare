@@ -2,7 +2,7 @@
 // orders change no label. The session that computes a touched product's label again logs an `L` row for it when the
 // label's key differs from the cached one (or the product had none); the lane then carries:
 //   (i)  the products with an `L` row in the viewer's window (compact rows too, for a cursor older than the log),
-//   (ii) the products this call computed again itself,
+//   (ii) the products this call computed again itself whose label differs from the kept one (or had none),
 // and `del` for touched products that can no longer be shown and whose label a device may hold. A touched product whose
 // cached label is fresh and did not flip is not sent. After every step the merged labels equal
 // marketer_availability_catalogue() for every viewer.
@@ -45,8 +45,8 @@ test('catalogue label flips | the labels lane carries the labels that changed',a
   await order(plenty);
   assert.deepEqual((await labels(c,'A1')).products[plenty],before,'precondition: the label did not change');
   const s=await run('no flip');
-  // The first viewer computed it again (its own lane may carry it); the others are told nothing.
-  for(const v of ['A2','sup'])assert.ok(!sent(s[v].lane).has(plenty),`${v}: ${JSON.stringify(s[v].lane)}`);
+  // The first viewer computed it again and found the kept label: no viewer is told anything.
+  for(const v of viewers)assert.ok(!sent(s[v].lane).has(plenty),`${v}: ${JSON.stringify(s[v].lane)}`);
  });
 
  await t.test('a stock move that sells out sends exactly that product to every viewer',async()=>{

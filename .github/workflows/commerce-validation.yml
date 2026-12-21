@@ -61,7 +61,7 @@ jobs:
           - {group: subset, files: 'tests/catalogue-subset-core.test.cjs tests/catalogue-sync-roles.test.cjs'}
           - {group: patches, files: 'tests/catalogue-sync-offers.test.cjs tests/catalogue-sync-pricing.test.cjs'}
           - {group: maintenance, files: 'tests/catalogue-maintenance.test.cjs tests/catalogue-subset-work.test.cjs tests/catalogue-rank-snapshot.test.cjs'}
-          - {group: labels, files: 'tests/catalogue-availability-labels.test.cjs tests/catalogue-availability-labels-budget.test.cjs tests/catalogue-label-batch.test.cjs tests/catalogue-label-flips.test.cjs tests/catalogue-label-lap.test.cjs tests/catalogue-labels-after-prune.test.cjs tests/catalogue-night-shards.test.cjs'}
+          - {group: labels, files: 'tests/catalogue-availability-labels.test.cjs tests/catalogue-availability-labels-budget.test.cjs tests/catalogue-label-batch.test.cjs tests/catalogue-label-flips.test.cjs tests/catalogue-label-lap.test.cjs tests/catalogue-labels-after-prune.test.cjs tests/catalogue-labels-changed-only.test.cjs tests/catalogue-night-shards.test.cjs'}
           - {group: rest, files: rest}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -75,7 +75,7 @@ jobs:
           CATALOGUE_SYNC_STEPS: ${{ matrix.steps }}
         run: |
           if [ "$FILES" = rest ]; then
-            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|night-shards)\.test\.cjs$')
+            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards)\.test\.cjs$')
           fi
           node --test --test-concurrency=1 $FILES
   # The Realtime chat database tests (team chat on Realtime, PR C1): tests/chat/*.test.cjs, which `npm test` and the
