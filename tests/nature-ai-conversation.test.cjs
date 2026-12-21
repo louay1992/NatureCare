@@ -122,8 +122,17 @@ const config = {
 };
 const provider = (settings, send) =>
   createProvider((key) => (key.endsWith("CONFIG") ? JSON.stringify(settings) : "dummy"), false, send);
-const question = { context: "list", previous: "شو عنا لمحيط العين؟", text: "اكتبيلي بوست عن التاني" };
-const direction = { intent: "post", pick: 2, keywords: "", copy: "شو رأيك نتعرّف سوا على [المنتج]؟" };
+const question = {
+  context: "list",
+  previous: "شو عنا لمحيط العين؟",
+  text: "اكتبيلي بوست عن التاني",
+};
+const direction = {
+  intent: "post",
+  pick: 2,
+  keywords: "",
+  copy: "شو رأيك نتعرّف سوا على [المنتج]؟",
+};
 test("only short allowed text after separate consent, never customer, authorization or price data", () => {
   for (const text of [
     "رقمها ٠٩٩٩٩٩٩٩٩٩",
@@ -146,7 +155,14 @@ test("only short allowed text after separate consent, never customer, authorizat
   assert.equal(projectQuestion("اسأليها", newChat(), { kind: "write" }, "رقمها ٠٩٨").previous, "");
 });
 test("model only selects checked local results. No handoff, price or untrusted ids", () => {
-  const p = { id: "1", name: "سيروم أخضر", price: 1500, media: [], category_id: "a", description: "" };
+  const p = {
+    id: "1",
+    name: "سيروم أخضر",
+    price: 1500,
+    media: [],
+    category_id: "a",
+    description: "",
+  };
   const index = new Map([["1", p]]);
   const env = {
     catalog: { products: [p], categories: [], areas: [], provinces: [] },
@@ -185,17 +201,27 @@ test("provider refuses unknown seats, markets, config, redirects, refusal and in
       choices: [
         {
           finish_reason: n === 2 ? "length" : "stop",
-          message: { content: JSON.stringify(direction), refusal: n === 3 ? "refused" : null },
+          message: {
+            content: JSON.stringify(direction),
+            refusal: n === 3 ? "refused" : null,
+          },
         },
       ],
     });
   });
-  assert.deepEqual(await service.respond(question, seat.plan), { direction, cost: 370 });
+  assert.deepEqual(await service.respond(question, seat.plan), {
+    direction,
+    cost: 370,
+  });
   assert.equal((await service.respond(question, seat.plan)).direction, undefined);
   assert.equal((await service.respond(question, seat.plan)).direction, undefined);
 });
 test("one dispatch, fail closed on replay, revoked consent, missing budget or provider timeout", async () => {
-  const body = { operationId: crypto.randomUUID(), accept: acceptance, question };
+  const body = {
+    operationId: crypto.randomUUID(),
+    accept: acceptance,
+    question,
+  };
   const history = [];
   let calls = 0,
     replay = false,
@@ -213,9 +239,12 @@ test("one dispatch, fail closed on replay, revoked consent, missing budget or pr
     history.push({ action, data });
     return {
       ok: true,
-      state: { reserve: "reserved", dispatch: "dispatched", settle: "succeeded", release: "released" }[
-        action
-      ],
+      state: {
+        reserve: "reserved",
+        dispatch: "dispatched",
+        settle: "succeeded",
+        release: "released",
+      }[action],
       replayed: replay,
     };
   };
@@ -267,5 +296,216 @@ test("both assistants open today's priorities distinctly from personal orders", 
     assert.equal(ask("شو عندي اليوم؟").tool, "day");
     assert.equal(ask("خطوة اليوم").tool, "day");
     assert.equal(ask("طلباتي").tool, "orders");
+  }
+});
+
+test("account questions in Syrian Arabic select only owned read paths, never catalogue guesses or external text", () => {
+  const { systemFact } = require("../apps/marketer/src/live/natureAi/systemFacts.ts");
+  const ask = fixture(true);
+  for (const q of [
+    "كم مسوقة عندي",
+    "قديش عدد المسوّقات بفريقي؟",
+    "شقد مسوقة عندي",
+    "عدد المسوقات",
+    "كم مسوقة مقبولة بالفريق؟",
+  ]) {
+    const r = ask(q);
+    assert.equal(r.state.fact?.kind, "members", q);
+    assert.equal(r.tool, "team", q);
+    assert.equal(projectQuestion(q, newChat(), r, ""), undefined);
+  }
+  assert.equal(ask("وكم طلب انضمام معلق؟").state.fact.kind, "pendingMembers");
+  assert.equal(ask("وكم سلموا هالشهر؟").state.fact.metric, "delivered");
+  assert.equal(ask("كم فريق عندي؟").state.fact.kind, "teams");
+  assert.equal(ask("كم منتج عندي؟").state.fact.kind, "catalogue");
+  ask("كم مسوقة عندي؟");
+  assert.equal(ask("كم طلب عندي؟").state.fact.kind, "orders");
+  ask("كم مسوقة عندي؟");
+  assert.deepEqual(ask("كم طلب مسلّم اليوم؟").state.fact, { kind: "orders", metric: "delivered", days: 1 });
+  assert.equal(fixture(false)("كم مسوقة عندي؟").kind, "safety");
+  assert.equal(ask("كم مسوقة عندي؟", { disabled: ["account"] }).state.fact, undefined);
+  for (const [q, k, m] of [
+    ["كم طلب عندي اليوم؟", "orders", "total"],
+    ["كم طلب مسلّم هالأسبوع", "orders", "delivered"],
+    ["كم طلب غير مسلم", "orders", "open"],
+    ["كم طلب مرتجع هالشهر", "orders", "returned"],
+    ["كم منتج عندي", "catalogue", undefined],
+    ["كم منتج ربحه مثبت؟", "pricing", "locked"],
+    ["كم منتج غير مسعر عندي؟", "pricing", "unpriced"],
+    ["قديش رصيدي بالمحفظة؟", "wallet", undefined],
+    ["كم وحدة عندي بالمساعد؟", "assistantUnits", undefined],
+    ["قديش ضل على هدفي؟", "goals", undefined],
+  ]) {
+    const f = systemFact(q);
+    assert.equal(f?.kind, k, q);
+    assert.equal(f?.metric, m, q);
+  }
+  for (const q of [
+    "كم منتج عندي من شامبو؟",
+    "كم منتج من ماركة محددة؟",
+    "ارسلي طلبات فريقي",
+    "كم رقم هاتف مسوقة؟",
+  ])
+    assert.equal(systemFact(q), undefined, q);
+});
+test("system facts use verified counts, date and capped-history labels instead of guessing", () => {
+  const {
+    rosterFact,
+    teamActivityFact,
+    orderFact,
+    pricingFact,
+  } = require("../apps/marketer/src/live/natureAi/systemFacts.ts");
+  const session = {
+    state: "active",
+    teams: [
+      {
+        id: "mine",
+        name: "فريقي",
+        active_members: 17,
+        pending_members: 3,
+        capacity: 50,
+      },
+      { id: "other", active_members: 92 },
+    ],
+  };
+  assert.match(rosterFact({ kind: "members" }, session, "mine"), /17 مسوّقة/);
+  assert.doesNotMatch(rosterFact({ kind: "members" }, session, "mine"), /92/);
+  assert.throws(() => rosterFact({ kind: "members" }, session, "missing"));
+  assert.throws(() => rosterFact({ kind: "members" }, { state: "pending" }, "mine"));
+  assert.match(
+    teamActivityFact({ kind: "teamActivity", metric: "delivered" }, undefined, true),
+    /أصغر من خمس/,
+  );
+  assert.match(
+    teamActivityFact({ kind: "teamActivity", metric: "delivered", days: 30 }, { members: 7, delivered: 12 }),
+    /12 طلب مسلّم.*30/,
+  );
+  const rows = [
+    {
+      id: "1",
+      status: "delivered",
+      created_at: "2026-12-19T21:15:00Z",
+      delivered_at: "2026-12-20T21:15:00Z",
+    },
+    {
+      id: "2",
+      status: "delivered",
+      created_at: "2026-12-20T20:00:00Z",
+      delivered_at: "2026-12-20T20:59:00Z",
+    },
+    { id: "3", status: "new", created_at: "2026-12-21T04:30:00Z" },
+  ];
+  assert.match(
+    orderFact({ kind: "orders", metric: "delivered", days: 1 }, rows, Date.parse("2026-12-21T16:00:00Z")),
+    /1 طلب مسلّم/,
+  );
+  assert.match(
+    orderFact(
+      { kind: "orders", metric: "total" },
+      Array.from({ length: 100 }, (_, i) => ({ ...rows[0], id: String(i) })),
+    ),
+    /على الأقل 100.*آخر 100/,
+  );
+  assert.match(
+    orderFact(
+      { kind: "orders", metric: "delivered", days: 1 },
+      [{ ...rows[0], delivered_at: null }],
+      Date.parse("2026-12-21T16:00:00Z"),
+    ),
+    /على الأقل 0.*بلا تاريخ تسليم/,
+  );
+  assert.throws(() => orderFact({ kind: "orders" }, [rows[0], rows[0]]));
+  const p = { id: "a", price: 200, available: true, max_order_qty: 10 };
+  assert.match(
+    pricingFact({ kind: "pricing", metric: "locked" }, { a: [10, true, "now"] }, new Map([["a", p]])),
+    /1 خيار ربحه مثبّت/,
+  );
+});
+
+test("web market proofs bind country, request, token and time; travel never widens account access", async () => {
+  const { signMarket, verifyMarket } = require("../supabase/functions/nature-ai/marketProof.ts");
+  const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+  const priv = Buffer.from(await crypto.subtle.exportKey("pkcs8", keys.privateKey)).toString("base64");
+  const pub = Buffer.from(await crypto.subtle.exportKey("spki", keys.publicKey)).toString("base64");
+  const now = Date.now(),
+    raw = '{"action":"eligibility"}',
+    token = "fixture";
+  const proof = await signMarket(priv, "FR", token, raw, now);
+  assert.equal(await verifyMarket(pub, proof, token, raw, now), "FR");
+  assert.equal(await verifyMarket(pub, proof, "other", raw, now), undefined);
+  assert.equal(await verifyMarket(pub, proof, token, raw + " ", now), undefined);
+  assert.equal(await verifyMarket(pub, proof.replace("FR.", "AE."), token, raw, now), undefined);
+  assert.equal(await verifyMarket(pub, proof, token, raw, now + 31000), undefined);
+  assert.equal(await verifyMarket(pub, null, token, raw, now), undefined);
+  assert.equal(await signMarket(priv, "SY", token, raw, now), undefined);
+  const settings = {
+    ...config,
+    environment: "web",
+    approvedAccounts: { fixture: true },
+    markets: ["FR", "AE", "SY"],
+  };
+  const web = createProvider((key) => (key.endsWith("CONFIG") ? JSON.stringify(settings) : "dummy"), true);
+  assert.equal(web.authorized({ ...seat, country: "FR" }), true);
+  assert.equal(web.authorized({ ...seat, country: "AE" }), true);
+  for (const country of ["XX", "SY", "KP"]) assert.equal(web.authorized({ ...seat, country }), false);
+  assert.equal(web.authorized({ ...seat, account: "outsider", country: "FR" }), false);
+  const worldwide = createProvider(
+    (key) => (key.endsWith("CONFIG") ? JSON.stringify({ ...settings, markets: "supported" }) : "dummy"),
+    true,
+  );
+  for (const country of ["FR", "AE", "GB", "US", "JP", "IQ", "LB"])
+    assert.equal(worldwide.authorized({ ...seat, country }), true);
+  for (const country of ["SY", "XX", "CN", "IR", "KP", "UA"])
+    assert.equal(worldwide.authorized({ ...seat, country }), false);
+});
+
+test("web gateway signs the platform country only, never the caller's claimed header", async () => {
+  const { default: gateway } = await import("../netlify/edge-functions/nature-ai-chat.ts");
+  const { verifyMarket } = require("../supabase/functions/nature-ai/marketProof.ts");
+  const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+  const privateKey = Buffer.from(await crypto.subtle.exportKey("pkcs8", keys.privateKey)).toString("base64");
+  const publicKey = Buffer.from(await crypto.subtle.exportKey("spki", keys.publicKey)).toString("base64");
+  const originalFetch = globalThis.fetch,
+    originalNetlify = globalThis.Netlify;
+  const site = "https://web.nature-care.net",
+    token = "fixture",
+    raw = '{"action":"eligibility"}';
+  const context = { deploy: { context: "production" }, geo: { country: { code: "FR" } } };
+  const request = (origin = site, body = raw) =>
+    new Request(site + "/api/nature-ai-chat", {
+      method: "POST",
+      headers: {
+        origin,
+        authorization: "Bearer " + token,
+        apikey: "public",
+        "content-type": "application/json",
+        "x-nature-ai-market": "AE.123.forged",
+      },
+      body,
+    });
+  let calls = 0;
+  try {
+    globalThis.Netlify = { env: { get: () => privateKey } };
+    globalThis.fetch = async (url, options) => {
+      calls++;
+      assert.equal(url, "https://kppfaheorfkpifihjcpw.supabase.co/functions/v1/nature-ai");
+      assert.equal(options.body, raw);
+      const proof = options.headers.get("x-nature-ai-market");
+      if (calls === 1) assert.equal(await verifyMarket(publicKey, proof, token, raw), "FR");
+      else assert.equal(proof, null);
+      return Response.json({ ok: true });
+    };
+    assert.equal((await gateway(request(), context)).status, 200);
+    assert.equal((await gateway(request(), { ...context, geo: { country: { code: "SY" } } })).status, 200);
+    assert.equal((await gateway(request("https://elsewhere.test"), context)).status, 403);
+    assert.equal(
+      (await gateway(request(), { ...context, deploy: { context: "deploy-preview" } })).status,
+      403,
+    );
+    assert.equal((await gateway(request(site, '{"action":"run"}'), context)).status, 403);
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.Netlify = originalNetlify;
   }
 });
