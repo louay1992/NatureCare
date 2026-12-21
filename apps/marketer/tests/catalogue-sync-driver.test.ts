@@ -283,13 +283,22 @@ test("a wait on a later page applies the pages before it as narrow parts too, an
   assert.deepEqual(r.state.catalog.products.map((p) => [p.id, p.price]), [["a", 4]]);
 });
 
-test("the next try after a wait: the server's hint with a spread, clamped, at most WAIT.tries times in a row", () => {
-  assert.deepEqual(waitRetry(0, 2_000, () => 0.5), { delay: 2_000, tries: 1 });
+test("the next try after a wait: the server's hint with a spread, clamped, bounded by WAIT.budget", () => {
+  assert.deepEqual(waitRetry(0, 2_000, () => 0.5), { delay: 2_000, tries: 1, waited: 2_000 });
   const low = waitRetry(3, 2_000, () => 0)!, high = waitRetry(3, 2_000, () => 0.99999)!;
   assert.ok(low.delay < 2_000 && high.delay > 2_000 && low.delay >= 1_500 && high.delay <= 2_500, "a spread around the hint");
   assert.equal(low.tries, 4);
   assert.equal(waitRetry(0, 60_000, () => 0.5)!.delay, WAIT.max);
   assert.equal(waitRetry(0, 10, () => 0.5)!.delay, WAIT.min);
   assert.equal(waitRetry(0, undefined, () => 0.5)!.delay, WAIT.fallback, "no hint: the default");
-  assert.equal(waitRetry(WAIT.tries, 2_000, () => 0.5), null, "bounded: then the next event or the safety cycle");
+  assert.equal(waitRetry(40, 2_000, () => 0.5, WAIT.budget + 1), null, "bounded: then the next event or the safety cycle");
+});
+
+test("the waits end on a time budget, not a count: many short hints keep trying, five minutes of waiting stop", () => {
+  // 25 short hints (0.7 s each, a small backlog) are 17.5 s of waiting: the wide event may still be converging.
+  const short = waitRetry(25, 700, () => 0.5, 25 * 700);
+  assert.deepEqual(short, { delay: 700, tries: 26, waited: 25 * 700 + 700 });
+  // The waiting so far is summed; once WAIT.budget is spent, the next event or the safety cycle asks instead.
+  assert.equal(waitRetry(30, 8_000, () => 0.5, WAIT.budget), null);
+  assert.equal(waitRetry(0, 8_000, () => 0.5)!.waited, 8_000);
 });

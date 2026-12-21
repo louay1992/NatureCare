@@ -30,17 +30,19 @@ export const BUSY_MESSAGE = "النظام مشغول الآن. أعيدي الم
 export const HEAL = { base: 60_000, max: 3_600_000 };
 const UNREPAIRED = new Set(["catalogue_sync_unrepaired", "catalogue_sync_order"]);
 /** A wide event's page not ready yet (`mode: 'wait'`, doc §19.2): the next try is the server's `retry_ms` (fallback
- *  when absent) clamped to min–max, times a random 0.75–1.25, at most `tries` times in a row (App); after that the next
- *  event or the 15-minute safety check asks again. */
-export const WAIT = { min: 700, max: 10_000, fallback: 2_000, tries: 20 };
-/** The next try after a wait: `tries` waits so far in a row; null once WAIT.tries were made. */
-export function waitRetry(tries: number, retryMs: unknown, random: () => number): { delay: number; tries: number } | null {
-  if (tries >= WAIT.tries) return null;
+ *  when absent) times a random 0.75–1.25, clamped to min–max. The tries in a row end once `budget` ms of waiting were
+ *  planned (App): a wide event converges within that (doc §21.2), and short hints of a small backlog do not end them
+ *  early. After that the next event or the 15-minute safety check asks again. */
+export const WAIT = { min: 700, max: 10_000, fallback: 2_000, budget: 300_000 };
+/** The next try after a wait: `tries` waits so far in a row and `waited` ms planned for them; null once the budget is
+ *  spent. */
+export function waitRetry(tries: number, retryMs: unknown, random: () => number, waited = 0): { delay: number; tries: number; waited: number } | null {
+  if (waited >= WAIT.budget) return null;
   const hint = typeof retryMs === "number" && Number.isFinite(retryMs) ? retryMs : WAIT.fallback;
   const spread = Math.round(hint * (0.75 + 0.5 * Math.min(0.99999, Math.max(0, random()))));
-  return { delay: Math.min(WAIT.max, Math.max(WAIT.min, spread)), tries: tries + 1 };
+  const delay = Math.min(WAIT.max, Math.max(WAIT.min, spread));
+  return { delay, tries: tries + 1, waited: waited + delay };
 }
-
 export type SyncIo = {
   call(rpc: string, args: { p_cursor: string | null; p_page: string | null }, signal?: AbortSignal): Promise<SyncAnswer>;
   /** The old full read (service.catalog), for a server without the sync. */

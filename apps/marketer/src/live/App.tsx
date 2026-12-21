@@ -194,7 +194,7 @@ function Home() {
   const clockOffset = useRef(0);
   const changeFired = useRef<string | null>(null);
   // A wide event's page not ready yet (catalogueSync/sync.ts `wait`): the next try of the catalogue, and how many in a row.
-  const [waitPlan, setWaitPlan] = useState<{ delay: number; tries: number } | null>(null);
+  const [waitPlan, setWaitPlan] = useState<{ delay: number; tries: number; waited: number } | null>(null);
   const [resumeGate] = useState(() => createResumeGate());
   // When the return's light sync landed: the shell moves every lane with it, as for its own syncs (workspaceSync.ts).
   const [resumedAt, setResumedAt] = useState<number>();
@@ -293,8 +293,8 @@ function Home() {
         if (out.clockOffset !== null) clockOffset.current = out.clockOffset;
         setNextChangeAt(out.state.nextChangeAt);
         // A wait: its narrow parts are on screen and her cursor kept; the same sync is asked again after the server's
-        // hint (bounded, WAIT.tries in a row). Any other answer ends the wait.
-        setWaitPlan((prev) => (out.mode === "wait" ? waitRetry(prev?.tries ?? 0, out.retryMs, Math.random) : null));
+        // hint, in a row until WAIT.budget of waiting is spent. Any other answer ends the wait.
+        setWaitPlan((prev) => (out.mode === "wait" ? waitRetry(prev?.tries ?? 0, out.retryMs, Math.random, prev?.waited ?? 0) : null));
       }
       return out.state.catalog;
     };
@@ -512,7 +512,7 @@ function Home() {
   }, [nextChangeAt, changeTick, reload]);
   // A wide event's page not ready yet (a store-wide offer, a margin or tier change): the catalogue is asked again after
   // the server's hint, once per plan and only in the foreground. Leaving the app stops the timer and the return arms it
-  // again; no periodic sync, the tries end with the event or after WAIT.tries in a row.
+  // again; no periodic sync, the tries end with the event or once WAIT.budget of waiting is spent.
   useEffect(() => {
     if (!waitPlan) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
