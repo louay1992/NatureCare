@@ -35,6 +35,18 @@ export interface Transport<H = unknown> {
   join(topic: string, handlers: { status(state: string, error?: unknown): void; signal(payload: Signal): void }): H;
   leave(handle: H): void;
 }
+/** The part of a supabase-js client the captain transport uses. */
+export interface RealtimeClientLike {
+  channel(topic: string, options: { config: Record<string, unknown> }): {
+    on(type: string, filter: Record<string, unknown>, callback: (message: { payload?: unknown }) => void): unknown;
+    subscribe(callback: (status: string, error?: Error) => void): unknown;
+  };
+  removeChannel(channel: never): unknown;
+  getChannels(): unknown[];
+  realtime: { setAuth(token?: string | null): unknown; disconnect(): unknown };
+}
+/** The captain's private Broadcast channel over a supabase-js client, for createController. */
+export function createTransport(client: RealtimeClientLike, options?: { event?: string }): Transport<object>;
 export interface Controller {
   start(captainId: string): void;
   stop(): void;

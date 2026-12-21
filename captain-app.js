@@ -299,7 +299,6 @@ async function dropPush(){ await pushClient.unsubscribe() }
 /* تحديث لحظي: قناة الكابتن الخاصة captain:<id> (captain-live.js، docs/captain-realtime-performance.ar.md).
    إشارة بلا محتوى ← قراءة الصفّ المتأثّر فقط. المزامنة الشاملة كل 20 ثانية تعود فقط على خادم أقدم (legacy). */
 let rt, deb, live=null, liveState="off", liveLoadedAt=0;
-const liveLeft=new WeakSet();
 // His own order action: while the channel is live the order is read once, from the write's own signal (or after 5 s,
 // and the channel is distrusted until a signal comes); otherwise the full refresh as before.
 function afterOwn(id){if(live&&liveState==="live"&&id&&live.expect("order",id))return;refresh();}
@@ -399,19 +398,9 @@ function liveController(){
   if(live||!globalThis.CaptainLive)return live;
   live=CaptainLive.createController({
     clock:{now:()=>Date.now(),setTimeout:(fn,ms)=>setTimeout(fn,ms),clearTimeout:id=>clearTimeout(id),random:Math.random},
-    transport:{
-      join(topic,handlers){
-        const channel=sb.channel(topic,{config:{private:true}});
-        channel.on("broadcast",{event:"changed"},message=>handlers.signal(message.payload));
-        // Private channels authorise with the signed-in token (realtime.messages policies, 20261220090000).
-        // A channel left before setAuth() answered (a tab hidden at once) is never subscribed: subscribe() would reopen
-        // the socket for a channel nobody follows.
-        Promise.resolve(sb.realtime?.setAuth?.()).catch(()=>{}).then(()=>{if(!liveLeft.has(channel))channel.subscribe((status,error)=>handlers.status(status,error))});
-        return channel;
-      },
-      // No channel left: close the socket, so a hidden tab sends no 25 s heartbeat.
-      leave(channel){liveLeft.add(channel);Promise.resolve(sb.removeChannel?.(channel)).then(()=>{if(!(sb.getChannels?.()||[]).length)return sb.realtime?.disconnect?.()}).catch(()=>{});},
-    },
+    // The private channel captain:<id> (captain-live.js, shared with the native app): joins wait for the socket's close
+    // and the topic's previous channel, and the socket closes once no channel is left (no 25 s heartbeat when hidden).
+    transport:CaptainLive.createTransport(sb),
     reads:{async digest(){const {data,error}=await sb.rpc("captain_live_digest");if(error)throw error;return data;}},
     apply:{
       signal:liveSignal,lanes:liveLanes,full:()=>refresh(),
