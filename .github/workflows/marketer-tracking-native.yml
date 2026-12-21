@@ -26,6 +26,9 @@ on:
       - 'console-assets/marketer-icon-*.png'
       - 'app-config.js'
       - 'scripts/build-marketer-web.cjs'
+      - 'tests/catalogue-offer-fixture.cjs'
+      - 'tests/support/catalogue-delta-fixture.cjs'
+      - 'tests/support/catalogue-sync-client.cjs'
 permissions:
   contents: read
 concurrency:
