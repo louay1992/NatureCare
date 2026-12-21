@@ -18,7 +18,8 @@
 // events only, never a timer: the fake server holds every order read from step 5's opening onwards, the press on
 // «تحديث بيانات الحساب والكتالوج» goes down once the app's own load has asked for one, its pointerdown answers them (as
 // the server is then: failing in the step as it stood), and the press is let go only once the offline banner that answer
-// brings is on the page. The press goes down and up with the mouse.
+// brings is on the page. The press goes down and up with the mouse. Step 5 waits for that load instead: it lets the held
+// read go when it waits for it (the latest the read can be answered), before the server fails, and then passes.
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const http = require("http");
 const fs = require("fs");
@@ -154,6 +155,22 @@ const files = http.createServer((q, r) => {
     await page.mouse.up();
   };
   const tap = (locator) => (server.slowPress ? slowPress(locator) : size.hasTouch ? locator.tap() : locator.click());
+  // The order read of the app's own load once a page opens: the first one asked for after the page's navigation.
+  const rpcName = (q) => new URL(q.url()).pathname.split("/").pop();
+  const ownOrderRead = (at = page) => {
+    let opened = false;
+    return at.waitForEvent("request", { timeout: 30000, predicate: (q) => {
+      if (q.isNavigationRequest() && q.frame() === at.mainFrame()) opened = true;
+      else return opened && q.method() === "POST" && orderRead(rpcName(q));
+      return false;
+    } });
+  };
+  // RACE=refresh: a step that waits for that read lets it go once it is held.
+  const answerHeldRead = async () => {
+    if (!server.hold) return;
+    if (!server.held.length) await new Promise((seen) => server.onHeld.push(seen));
+    releaseHeld();
+  };
   const button = (name, at = page) => at.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
   const tab = (name, at = page) => at.getByRole("tab", { name, exact: true });
   const signIn = async (at = page) => {
@@ -256,11 +273,36 @@ const files = http.createServer((q, r) => {
     }
 
     // 5. A refresh the server answers with an error keeps her screen, with the stale banner and the reason.
+    //    The app's own load after opening (from the copy kept on the device) ends first, its order read answered: the
+    //    server failing while that read was in flight turned the screen offline under the press, and the banner moved the
+    //    row 60 px between mousedown and mouseup, so the click landed elsewhere (about one CI run in a hundred; RACE=refresh).
     if (race) Object.assign(server, { hold: true, slowPress: true });
+    const opening = ownOrderRead();
     await page.goto(base + "/?s=account");
     await tab("حسابي").waitFor();
+    const firstRead = await opening;
+    await answerHeldRead();
+    const firstAnswer = await firstRead.response();
+    assert.equal(firstAnswer && firstAnswer.status(), 200, "the app's own load read her orders");
+    await firstAnswer.finished();
+    const refreshRow = '[role="button"][aria-label="تحديث بيانات الحساب والكتالوج"]';
+    await page.waitForFunction((row) => { const el = document.querySelector(row); return !!el && el.getAttribute("aria-busy") === "false" && el.getAttribute("aria-disabled") !== "true"; }, refreshRow);
+    assert.equal(await page.getByTestId("offline-banner").count(), 0, "her screen is online before the refresh");
+    // The press reaching the row shows as the row's own refresh (aria-busy), watched from before the press.
+    await page.evaluate((row) => {
+      const el = document.querySelector(row);
+      window.__refreshPressed = false;
+      new MutationObserver(() => { if (el.getAttribute("aria-busy") === "true") window.__refreshPressed = true; }).observe(el, { attributes: true, attributeFilter: ["aria-busy"] });
+    }, refreshRow);
     server.failOrders = true;
+    const manualRead = page.waitForRequest((q) => q.method() === "POST" && orderRead(rpcName(q)), { timeout: 10000 });
     await tap(button("تحديث بيانات الحساب والكتالوج"));
+    await page.waitForFunction(() => window.__refreshPressed, null, { timeout: 10000 });
+    const manualAnswer = await (await manualRead).response();
+    assert.equal(manualAnswer && manualAnswer.status(), 503, "her refresh read the orders again and the server failed it");
+    const banner = page.getByTestId("offline-banner").filter({ visible: true }).first();
+    await banner.waitFor({ timeout: 10000 });
+    assert.match(await banner.getAttribute("aria-label"), /^دون اتصال\. البيانات المعروضة محفوظة/, "the stale banner says what is shown");
     await page.getByText(/تعذّر التحديث/).filter({ visible: true }).first().waitFor({ timeout: 10000 });
     assert.equal(await page.getByText("تعذّر فتح حسابك الآن").count(), 0, "the app was not replaced by the account gate");
     assert.ok(await tab("حسابي").isVisible(), "the tab bar is still there");
