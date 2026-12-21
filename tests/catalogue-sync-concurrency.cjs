@@ -431,7 +431,8 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
     const x=await on(client).call(role,`select ${role==='sup'?'supervisor_catalogue_sync':'catalogue_sync'}($1,$2)`,[cursor,page]);
     const b=(await client.query(q)).rows[0].x;
     await client.query('commit');
-    return {x,layers:LAYERS.reduce((n,f)=>n+Number(b[f]??0)-Number(a[f]??0),0)};
+    return {x,layers:LAYERS.reduce((n,f)=>n+Number(b[f]??0)-Number(a[f]??0),0),
+     builds:Number(b.catalogue_window_bodies??0)-Number(a.catalogue_window_bodies??0)};
    }catch(e){await client.query('rollback');throw e;}
   };
   const narrowKeys=x=>[...(x.cards||[]).map(gkey),...(x.patches||[]).flatMap(b=>b.r.map(r=>r[0]))];
@@ -545,6 +546,7 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   assert.ok(Number.isInteger(w20.a1.x.retry_ms)&&w20.a1.x.retry_ms>=500&&w20.a1.x.retry_ms<=10000,`a retry hint: ${w20.a1.x.retry_ms}`);
   for(const k of ['cursor','page'])assert.ok(!(k in w20.a1.x),`the wait carries no ${k}`);
   assert.equal(w20.a1.layers,0,'A1 builds nothing without a window slot');
+  assert.equal(w20.a1.builds,0,'no window family either');
   await X.query(`select pg_advisory_lock(${wlockA})`);
   try{
    w20.a2=await measured(Q3,'A2',states.A2.cursor);
@@ -561,9 +563,12 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
    w20.b1free=await measured(Q3,'B1',states.B1.cursor);
   }finally{await X.query(`select pg_advisory_unlock(${slot})`);}
   for(const k of ['b1','b1free'])assert.equal(w20[k].x.mode,'wait',`${k} waits for the wide slot`);
-  assert.equal(w20.b1.layers,0,"B1's wait builds nothing while the window slots are held");
-  assert.ok(w20.b1free.layers>0,"B1's wait builds the window once a window slot is free");
-  for(const x of re20)assert.ok(narrowKeys(w20.b1free.x).includes('s:'+x),`B1's wait carries the re-priced ${x}`);
+  // The top-level keys of B1's first page are computed (the offer is on the top); the window's families are not.
+  assert.equal(w20.b1.builds,0,"B1's wait builds no window family while the window slots are held");
+  assert.equal(w20.b1free.builds,1,"B1's wait builds the window once a window slot is free");
+  assert.ok(w20.b1free.layers>0,"and reads its cards through the catalogue's layers");
+  // Each re-priced product reaches B1: its new price, or its removal where team B's price hides it.
+  for(const x of re20)assert.ok([...narrowKeys(w20.b1free.x),...(w20.b1free.x.removed||[])].includes('s:'+x),`B1's wait carries the re-priced ${x}`);
   await narrowExact('B1',w20.b1free.x,"B1's window, built once a slot is free");
   for(const v of VIEWERS)states[v]=(await sync(patient(on(Q1)),v,states[v])).state;
   states.A2=(await sync(patient(on(Q1)),'A2',states.A2)).state;

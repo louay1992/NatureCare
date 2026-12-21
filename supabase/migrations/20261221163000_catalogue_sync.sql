@@ -491,6 +491,22 @@ begin
   return v_gone;
 end $$;
 
+-- One of the naturecare.catalogue_window_slots server-wide slots (default 2) for building a window memo's families
+-- (doc §27), held to the end of the transaction, or false when all are taken; a slot this transaction already holds is
+-- taken again. Measured at 5,200 SKUs: the first calls of fifty teams building their window at once (0.9 s alone each)
+-- all ran into the 8 s timeout, so nothing was kept and the next calls built it again. A call that finds no slot builds
+-- nothing and answers `wait`; the families are built by at most this many calls at a time, each kept for its audience.
+create function naturecare_private.catalogue_window_slot() returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_slots integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_window_slots', true), '')::integer, 2));
+begin
+  for i in 1..v_slots loop
+    if pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-window-slot|' || i, 0)) then return true; end if;
+  end loop;
+  return false;
+end $$;
+
 -- What changed for one viewer between two snapshots and two times (spec §6.2 to §6.5): one definition for the sync and
 -- the nightly reconciler. p_kind 'm' (marketer of p_team) or 's' (supervisor of p_team); p_aud the rank audience.
 -- Returns {complete, wide, wide_key, top, ordish, cards: [fam], patches: [fam], u: [offer], r: [offer], a: [sku]}.
@@ -1109,7 +1125,7 @@ declare
   v_top boolean; v_hit jsonb; v_miss uuid[]; v_x jsonb; v_msnap pg_snapshot; v_mr record; v_topj jsonb; v_tm record;
   v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off'; v_wait boolean := false;
   v_nall integer; v_win boolean := false; v_whit jsonb := '{}'; v_wnew jsonb; v_wlock boolean := false; v_lane text[];
-  v_ordered boolean := false;
+  v_ordered boolean := false; v_wwait boolean := false;
 begin
   if p_kind = 's' then
     v_team := p_viewer;
@@ -1292,12 +1308,18 @@ begin
                 or not exists (select 1 from pg_catalog.jsonb_array_elements_text(e.value -> 'i') i where i = any(v_lane)))), '{}'::jsonb);
         end loop;
         v_miss := array(select f from pg_catalog.unnest(v_both) f where not v_whit ? f::text);
-        -- The missing families are computed by one call of the audience at a time, which keeps them (a try-lock per
-        -- audience, held to the commit). A wait answer whose missing families another call is computing now leaves them
-        -- to its next retry, which reads them back; any other answer computes them for itself, unkept.
+        -- The missing families are built by one call of the audience at a time, which keeps them (a try-lock per
+        -- audience, held to the commit), and by at most a few calls of the server at a time (catalogue_window_slot).
+        -- A call that gets neither builds nothing: it answers `wait` with the families it read back (its cursor and page
+        -- token stay as they were), and its retry reads the rest back once they are kept. A read-only transaction,
+        -- which cannot keep them, builds them for itself.
         if pg_catalog.cardinality(v_miss) > 0 and v_write then
-          v_wlock := pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|window|' || v_team::text || '|' || p_kind::text, 0));
-          if not v_wlock and v_wait then v_miss := '{}'; end if;
+          v_wlock := pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|window|' || v_team::text || '|' || p_kind::text, 0))
+            and naturecare_private.catalogue_window_slot();
+          if not v_wlock then
+            v_miss := '{}';
+            if not v_wait then v_wait := true; v_wwait := true; end if;
+          end if;
         end if;
       elsif v_team is not null and pg_catalog.cardinality(v_both) > 0 then
         for v_mr in select * from naturecare_private.catalogue_card_memo_rows(v_team, p_kind, v_both, v_old)
@@ -1570,8 +1592,12 @@ begin
 
   if v_wait then
     perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
+    -- A wait for the window memo alone (doc §27) comes back after about a second (±25%), the time of one build.
     return v_out || pg_catalog.jsonb_build_object('mode', 'wait',
-      'retry_ms', naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb));
+      'retry_ms', case when v_wwait and not (v_w ->> 'wide')::boolean
+        then (coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_window_retry_ms', true), '')::integer, 1000)
+          * (0.75 + pg_catalog.random() / 2))::integer
+        else naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb) end);
   end if;
   if v_b = 0 then
     v_out := v_out || pg_catalog.jsonb_build_object('next_change_at', (select min(y.x) from (
@@ -1627,6 +1653,7 @@ revoke all on function naturecare_private.catalogue_bucket(uuid, integer), natur
   naturecare_private.catalogue_card_memo_rows(uuid, "char", uuid[], pg_snapshot), naturecare_private.catalogue_card_memo_trim(),
   naturecare_private.catalogue_window_memo_rows(uuid, "char", uuid[], uuid[], pg_snapshot),
   naturecare_private.catalogue_window_bodies(jsonb, uuid[], uuid[]), naturecare_private.catalogue_window_memo_trim(),
+  naturecare_private.catalogue_window_slot(),
   naturecare_private.catalogue_top_products(), naturecare_private.catalogue_top_ver(jsonb),
   naturecare_private.catalogue_top_patch(jsonb, text),
   naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),

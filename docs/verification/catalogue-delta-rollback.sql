@@ -771,6 +771,7 @@ drop function if exists naturecare_private.catalogue_wide_slot(uuid,"char");
 drop function if exists naturecare_private.catalogue_window_bodies(jsonb,uuid[],uuid[]);
 drop function if exists naturecare_private.catalogue_window_memo_rows(uuid,"char",uuid[],uuid[],pg_snapshot);
 drop function if exists naturecare_private.catalogue_window_memo_trim();
+drop function if exists naturecare_private.catalogue_window_slot();
 drop function if exists naturecare_private.catalogue_with_top();
 drop function if exists naturecare_private.offer_cover_fams(public.product_offers);
 drop function if exists naturecare_private.refresh_catalogue_ranks(uuid);
