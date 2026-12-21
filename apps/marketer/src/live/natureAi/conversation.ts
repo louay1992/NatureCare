@@ -4,6 +4,7 @@ import { formatMoney } from "../../design/format.ts";
 import { normalize, empty, project, vocabulary, type Selection } from "./message.ts";
 import { objection, coaching, related, sellable, type Group } from "./followup.ts";
 import type { catalogSearch } from "./catalogSearch.ts";
+import { systemFact, type Fact } from "./systemFacts.ts";
 
 export type Tool =
   | "day"
@@ -40,6 +41,7 @@ export type ChatState = {
   pending?: "compare" | "alternative" | "complement" | "write" | "design" | "fact";
   field?: Field;
   topic?: string;
+  fact?: Fact;
 };
 export type Answer = {
   state: ChatState;
@@ -178,6 +180,49 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
       "clarify",
       "تأكّدي من الرقم والاتصال وراجعي خيار إعادة الإرسال بشاشة الدخول. لا تشاركي رمز التحقّق معي أو مع أي شخص. إعدادات الحماية ضمن حسابي ثم الأمان.",
       { group: "account" },
+    );
+  const fact = systemFact(q, prior.fact);
+  if (fact) {
+    const roster = ["members", "pendingMembers", "capacity", "teams", "teamActivity"].includes(fact.kind);
+    if (roster && !warda)
+      return refuse("عدد المسوّقات وبيانات الفريق متاحة للمشرفة فقط. فيني ساعدك بمبيعاتك الشخصية.");
+    const target: Tool = roster
+      ? "team"
+      : fact.kind === "orders"
+        ? "orders"
+        : fact.kind === "pricing"
+          ? "pricing"
+          : fact.kind === "catalogue"
+            ? "sales"
+            : fact.kind === "wallet"
+              ? "wallet"
+              : fact.kind === "assistantUnits"
+                ? "history"
+                : "account";
+    return tool(
+      target,
+      "رح راجع البيانات المسموحة من حسابك.",
+      target === "orders" ? "orders" : target === "sales" || target === "pricing" ? "sales" : "account",
+      { ...fresh(), fact },
+    );
+  }
+  if (/كيف (?:بسجل|بعمل|بضيف|انشئ|بنشئ|اعمل) طلب|طريقة (?:تسجيل|انشاء) طلب/.test(q))
+    return tool(
+      "sales",
+      "افتحي المعرض، اختاري العبوة والكمية والربح، وحدّدي المنطقة والبيانات المطلوبة. راجعي السعر والتوصيل بالسلة وبعدين أكّدي الطلب بنفسك. فيني جهّزلك مسوّدة، بلا إرسال تلقائي.",
+      "sales",
+    );
+  if (/كيف (?:بحفظ|بثبت|بغير|بعدل|بحدد) (?:سعر|ربح)|كيف بسعر|مساعد التسعير/.test(q))
+    return tool(
+      "pricing",
+      "من معرض المنتجات افتحي التسعير ثم «ساعدني». اختاري نسبة أو مبلغ، وراجعي سعر الزبونة والربح على المنتجات قبل الحفظ. الربح المثبّت ما بيتغيّر تلقائياً.",
+      "sales",
+    );
+  if (/كيف (?:بقبض|بسحب)|طريقه (?:قبض|سحب) (?:الرصيد|الارباح)/.test(q))
+    return tool(
+      "wallet",
+      "افتحي حسابي ثم الرصيد وكشف الحركات. راجعي الرصيد المتاح وشروط القبض واختاري الطريقة الظاهرة. ما فيني أقدّم طلب قبض نيابةً عنك.",
+      "account",
     );
   if (
     /فريقي|الفريق|مسوقاتي|المجموعه تبعي/.test(q) ||
@@ -470,7 +515,10 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
     ids = contextual;
   if (!quoted && chosen && live(chosen)) ids = [chosen];
   if (!quoted && contextual.length && /^(?:الاول|التاني|الثاني|الثالث|التالت|[123])$/.test(q) && !chosen)
-    return done(prior, "clarify", "ما في خيار بهالترتيب، أي عبوة قصدك؟", { ids: contextual, group: "sales" });
+    return done(prior, "clarify", "ما في خيار بهالترتيب، أي عبوة قصدك؟", {
+      ids: contextual,
+      group: "sales",
+    });
   if (!quoted && /^(?:كمان|غيرهن|فرجيني غيرهن|عرض اكتر|المزيد)$/.test(q)) {
     const start = active.pool.indexOf(active.ids[active.ids.length - 1]) + 1;
     ids = active.pool.slice(start).filter(live);
@@ -490,7 +538,12 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
             : writing
               ? "write"
               : pending;
-  const next = { ...fresh(), pool: ids, ids: ids.slice(0, 3), focus: ids.length === 1 ? ids[0] : undefined };
+  const next = {
+    ...fresh(),
+    pool: ids,
+    ids: ids.slice(0, 3),
+    focus: ids.length === 1 ? ids[0] : undefined,
+  };
   const single = ids.length === 1 ? index.get(ids[0]) : undefined;
   if (/^(?:مرحبا|هاي|صباح الخير|مسا الخير|اهلين|شكرا|يسلمو)$/.test(q))
     return done(prior, "clarify", "أهلين فيكي! شو حابّة نعمل سوا؟", {
@@ -521,7 +574,12 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
     );
     const pool = list.map((p) => p.id);
     return done(
-      { ...fresh(), ids: pool.slice(0, 3), pool, focus: pool.length === 1 ? pool[0] : undefined },
+      {
+        ...fresh(),
+        ids: pool.slice(0, 3),
+        pool,
+        focus: pool.length === 1 ? pool[0] : undefined,
+      },
       "find",
       !pool.length
         ? "ما لقيت خيار معتمد ومتاح بهالشروط لهالعبوة."
@@ -537,7 +595,11 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
       const p = index.get(id)!;
       return p.name + " · " + (value(p, field, env) || "مو مذكور ببطاقة هالعبوة.");
     });
-    return done(active, "compare", lines.join("\n"), { group, ids: contextual, source: "بطاقتا المنتجين" });
+    return done(active, "compare", lines.join("\n"), {
+      group,
+      ids: contextual,
+      source: "بطاقتا المنتجين",
+    });
   }
   if (field) {
     if (!single)
@@ -572,7 +634,12 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
       photo
         ? "الصورة من بطاقة المنتج. فيكي تفتحي الأصل من المعرض."
         : "منبلّش بصورة العبوة الأصلية. بتراجعي القالب والنص قبل الحفظ.",
-      { tool: photo ? "sales" : "campaign", story: /ستوري/.test(q), ids: next.ids, group },
+      {
+        tool: photo ? "sales" : "campaign",
+        story: /ستوري/.test(q),
+        ids: next.ids,
+        group,
+      },
     );
   }
   if (requested === "compare") {
@@ -606,7 +673,12 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
           ? "نفس سعر الشركة."
           : "فرق سعر الشركة " + formatMoney(Math.abs(a.price - b.price)) + ".") +
         " سعر الزبونة بيتحدّد بعد التسعير.",
-      { ids: pair, group, source: "بطاقتا المنتجين", prompts: ["مين منهن أوفر؟", "اكتبيلي رد بدون أسعار"] },
+      {
+        ids: pair,
+        group,
+        source: "بطاقتا المنتجين",
+        prompts: ["مين منهن أوفر؟", "اكتبيلي رد بدون أسعار"],
+      },
     );
   }
   if (cheap && ids.length && !writing) {
@@ -671,7 +743,7 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
   return done(
     fresh(),
     "clarify",
-    "شو حابّة نلاقي؟ احكيلي عن الحاجة أو اكتبي اسم المنتج. فيني كمان جهّز ردّ أو مسودة طلب.",
-    { prompts: ["شو عنا لمحيط العين؟", "زبونتي قالت غالي"] },
+    "ما فهمت المطلوب بدقّة. قصدك سؤال عن حسابك أو طلباتك، ولا عن منتج أو طريقة البيع؟",
+    { prompts: ["طلباتي", "شو عنا لمحيط العين؟", "زبونتي قالت غالي"] },
   );
 }

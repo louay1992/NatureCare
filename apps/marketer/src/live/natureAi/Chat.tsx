@@ -40,10 +40,20 @@ import { projectQuestion, directed } from "./interpret";
 import { allowedMethods, methodLabel, isShipping } from "../storefront/checkoutOptions";
 import { saleService } from "./saleService";
 import { normalize } from "./message";
+import { supervisor } from "../supervisor/data";
+import { loadWallet } from "../account";
+import { formatMoney } from "../../design/format";
+import { rosterFact, teamActivityFact, orderFact, catalogueFact, pricingFact } from "./systemFacts";
 
 type Session = ReturnType<typeof useSaleReview>;
-export type Thread = { state: ChatState; turns: { id: number; question: string; reply: Answer }[] };
-export const startChat = (context?: Desk["context"]): Thread => ({ state: newChat(context), turns: [] });
+export type Thread = {
+  state: ChatState;
+  turns: { id: number; question: string; reply: Answer }[];
+};
+export const startChat = (context?: Desk["context"]): Thread => ({
+  state: newChat(context),
+  turns: [],
+});
 type Props = {
   offered: boolean;
   remote: boolean;
@@ -86,8 +96,98 @@ function display(raw: string) {
     ? "رسالة خاصة · أخفيت التفاصيل"
     : raw;
 }
-async function enrich(r: Answer, desk: Desk, reminder: boolean, period: number): Promise<Answer> {
+async function enrich(
+  r: Answer,
+  desk: Desk,
+  env: Environment,
+  reminder: boolean,
+  period: number,
+): Promise<Answer> {
   const { lab } = desk;
+  const f = r.state.fact;
+  if (f) {
+    const result = (text: string, source: string): Answer => ({
+      ...r,
+      kind: "fact",
+      text,
+      source,
+    });
+    if (["members", "pendingMembers", "capacity", "teams", "teamActivity"].includes(f.kind)) {
+      if (desk.plan !== "warda" || !desk.supervisor) throw Error("forbidden");
+      if (f.kind === "teamActivity") {
+        if (f.days === 1)
+          return result(
+            "تقرير نشاط الفريق بالمحادثة بيعتمد أيام كاملة حتى نهاية مبارح. لتفاصيل اليوم افتحي شاشة فريقي؛ أو فيني راجع آخر أسبوع أو شهر.",
+            "ملخص فريقي",
+          );
+        const data = await lab.expand<{
+          summary?: GroupSummary;
+          suppressed?: boolean;
+        }>("team", { period: f.days === 30 ? 30 : 7 });
+        return result(teamActivityFact(f, data.summary, data.suppressed), "ملخص فريقي");
+      }
+      return result(
+        rosterFact(f, await supervisor.session(), desk.catalog.team_id),
+        "إدارة فريقي · العضوية الحالية",
+      );
+    }
+    if (f.kind === "orders")
+      return result(orderFact(f, (await followupService.today(lab)).rows), "طلباتي · سجل الخادم");
+    if (f.kind === "catalogue")
+      return result(catalogueFact(desk.catalog.products, env.index), "الكتالوج الحالي");
+    if (f.kind === "pricing")
+      return result(pricingFact(f, (await followupService.pricing()).prefs, env.index), "التسعير المحفوظ");
+    if (f.kind === "assistantUnits") {
+      const b = await lab.balance();
+      if (!b.ok || !Number.isSafeInteger(b.remaining) || !Number.isSafeInteger(b.allowance))
+        throw Error("unavailable_balance");
+      return result("بقي معك " + b.remaining + " وحدة من أصل " + b.allowance + ".", "رصيد المساعدة");
+    }
+    if (f.kind === "wallet") {
+      if (desk.hidden)
+        return result("الرصيد مخفي حسب إعداد الخصوصية. راجعي المحفظة بعد إظهار المبالغ.", "المحفظة");
+      const w = desk.supervisor ? await supervisor.statement() : await loadWallet();
+      if (!w || !Number.isFinite(w.balance)) throw Error("unavailable_wallet");
+      return result(
+        "رصيدك المالي المتاح حسب كشف الحساب " + formatMoney(w.balance) + ". ما بيشمل المبالغ المحجوزة.",
+        "كشف المحفظة",
+      );
+    }
+    if (f.kind === "goals") {
+      const p = await followupService.rewards();
+      if (!p || !Array.isArray(p.goals)) throw Error("unavailable_goals");
+      const goals = p.goals.filter(
+        (g) =>
+          Number.isFinite(Date.parse(g.ends_at)) &&
+          Date.parse(g.ends_at) > Date.now() &&
+          (!g.starts_at || Date.parse(g.starts_at) <= Date.now()) &&
+          (!g.seller_role || g.seller_role === (desk.supervisor ? "supervisor" : "marketer")),
+      );
+      if (desk.hidden)
+        return result(
+          "عندك " + goals.length + " هدف ظاهر بحسابك. أرقام التقدّم مخفية حسب إعداد الخصوصية.",
+          "أهدافي",
+        );
+      const lines = goals
+        .slice(0, 3)
+        .map(
+          (g) =>
+            g.title +
+            " · " +
+            (Number.isFinite(g.progress) && Number.isFinite(g.target)
+              ? g.progress + " من " + g.target
+              : "التقدّم غير متاح"),
+        );
+      return result(
+        "عندك " +
+          goals.length +
+          " هدف ظاهر حالياً." +
+          (lines.length ? "\n" + lines.join("\n") : "") +
+          (goals.length > 3 ? "\nراجعي الأهداف لكل التفاصيل." : ""),
+        "أهدافي",
+      );
+    }
+  }
   if (r.state.topic === "delivery" && r.state.area) {
     const options = await (desk.io ?? saleService).options(r.state.area);
     if (!options) throw Error();
@@ -113,10 +213,11 @@ async function enrich(r: Answer, desk: Desk, reminder: boolean, period: number):
   if (r.tool === "team" || r.tool === "personal") {
     const team = r.tool === "team";
     if (desk.plan !== "warda" || !desk.supervisor) throw Error();
-    const data = await lab.expand<{ summary?: GroupSummary; rows: Period[]; suppressed?: boolean }>(
-      team ? "team" : "performance",
-      { period },
-    );
+    const data = await lab.expand<{
+      summary?: GroupSummary;
+      rows: Period[];
+      suppressed?: boolean;
+    }>(team ? "team" : "performance", { period });
     const g = data.summary;
     const text = team
       ? data.suppressed || !g || g.members < 5
@@ -133,7 +234,11 @@ async function enrich(r: Answer, desk: Desk, reminder: boolean, period: number):
       : data.rows[0]
         ? data.rows[0].accepted + " طلب مقبول · " + data.rows[0].delivered + " مسلّم ضمن مبيعاتك الشخصية."
         : "ما في بيانات كافية لهالفترة.";
-    return { ...r, text, source: (team ? "فريقي" : "بيعي الشخصي") + " · آخر " + period + " أيام" };
+    return {
+      ...r,
+      text,
+      source: (team ? "فريقي" : "بيعي الشخصي") + " · آخر " + period + " أيام",
+    };
   }
   if (r.tool === "account") {
     const programme = await followupService.rewards();
@@ -232,7 +337,11 @@ export function Chat({
           previous.current = message.length <= 140 ? message : "";
         } else {
           previous.current = "";
-          if (remote) r = { ...r, source: ["محلي", r.source].filter(Boolean).join(" · ") };
+          if (remote)
+            r = {
+              ...r,
+              source: ["محلي", r.source].filter(Boolean).join(" · "),
+            };
         }
         const group = r.group;
         if (group) {
@@ -240,11 +349,15 @@ export function Chat({
           const started = Date.now();
           const original = r;
           try {
-            r = await enrich(r, desk, !!access.reminder, /شهر|٣٠|30/.test(message) ? 30 : 7);
+            r = await enrich(r, desk, live, !!access.reminder, /شهر|٣٠|30/.test(message) ? 30 : 7);
           } catch {
-            r = { ...original, text: "ما قدرت أجيب أحدث الأرقام. فيكي تراجعي المصدر من حسابك." };
+            r = {
+              ...original,
+              text: "ما قدرت أجيب أحدث الأرقام. فيكي تراجعي المصدر من حسابك.",
+            };
           }
           if (
+            r.state.fact ||
             r.state.topic === "delivery" ||
             ["personal", "orders", "team", "account"].includes(r.tool ?? "")
           ) {
@@ -272,7 +385,11 @@ export function Chat({
                     : undefined;
         const article = board.articles.find((a) => a.topic === topic && Date.parse(a.until) > Date.now());
         if (article) r = { ...r, evidence: article };
-        const turn = { id: (last?.id ?? 0) + 1, question: display(message), reply: r };
+        const turn = {
+          id: (last?.id ?? 0) + 1,
+          question: display(message),
+          reply: r,
+        };
         setThread({ state: r.state, turns: [...turns.slice(-19), turn] });
         setInput("");
       })
@@ -303,11 +420,21 @@ export function Chat({
           : "شو عنا للعناية تحت العين؟",
     },
     { icon: env.warda ? UsersRound : MessageCircle, q: action },
-    { icon: ShoppingBag, q: p ? "اكتبيلي بوست عن هالمنتج" : "بدي غسولين ومرطّب للمزة" },
+    {
+      icon: ShoppingBag,
+      q: p ? "اكتبيلي بوست عن هالمنتج" : "بدي غسولين ومرطّب للمزة",
+    },
   ];
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ flexDirection: "row-reverse", alignItems: "center", paddingHorizontal: 14, gap: 8 }}>
+      <View
+        style={{
+          flexDirection: "row-reverse",
+          alignItems: "center",
+          paddingHorizontal: 14,
+          gap: 8,
+        }}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="الرصيد والسجل والموافقة"
@@ -355,7 +482,12 @@ export function Chat({
       <ScrollView
         ref={scroll}
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 14, gap: 16, flexGrow: 1 }}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingBottom: 14,
+          gap: 16,
+          flexGrow: 1,
+        }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onContentSizeChange={() => {
@@ -385,7 +517,14 @@ export function Chat({
           </Card>
         )}
         {!last && !busy && !permission && (
-          <View style={{ flexGrow: 1, justifyContent: "center", gap: 8, paddingBottom: 8 }}>
+          <View
+            style={{
+              flexGrow: 1,
+              justifyContent: "center",
+              gap: 8,
+              paddingBottom: 8,
+            }}
+          >
             <View style={{ alignItems: "center", paddingBottom: 12, gap: 4 }}>
               <Flower plan={plan} reduced={reduced} mood="hello" size={height < 640 ? 90 : 136} />
               <Txt kind="heading" tone="brand" style={{ textAlign: "center" }}>
@@ -529,7 +668,13 @@ export function Chat({
                 )}
                 {!!r.tool && <Button title={titles[r.tool]} onPress={() => open(r.tool!, r)} />}
                 {r.prompts && (
-                  <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                  <View
+                    style={{
+                      flexDirection: "row-reverse",
+                      flexWrap: "wrap",
+                      gap: 6,
+                    }}
+                  >
                     {r.prompts.map((q) => (
                       <Chip active={false} title={q} key={q} onPress={() => send(q)} />
                     ))}
@@ -542,7 +687,13 @@ export function Chat({
         {busy && (
           <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
             {!!pending && <Txt tone="soft">{pending}</Txt>}
-            <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+            <View
+              style={{
+                flexDirection: "row-reverse",
+                alignItems: "center",
+                gap: 8,
+              }}
+            >
               <ActivityIndicator color={c.brand} />
               <Txt>عم راجع التفاصيل…</Txt>
             </View>
