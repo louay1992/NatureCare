@@ -1,4 +1,5 @@
 // One instance per authenticated workspace. No startup fetch, outbox or reconnect worker.
+import {acceptance,isQuestion,isDirection,type Question,type Direction} from "../../../../../supabase/functions/nature-ai/dialogue.ts";
 import { allowed, previewPhoto } from "../imageCache/engine.ts";
 
 import type {Board, BoardAction, Book} from "./followup.ts";
@@ -35,10 +36,11 @@ type Failure = { ok: false; code: string };
 type Purpose = "assistant" | "reminder";
 type ConsentExport = { ok: true; permissions: Partial<Record<Purpose, { grantedAt: string; expiresAt: string }>> };
 type Consent = { ok: true; consent: boolean; reminder: boolean };
-type Access = { ok: true; eligible: boolean; consent: boolean; reminder?:boolean; sales?:boolean; plan?:"zahra"|"warda" };
+type Access = { ok: true; conversation?:boolean; eligible: boolean; consent: boolean; reminder?:boolean; sales?:boolean; plan?:"zahra"|"warda" };
 type Intake = {ok:true; accepting:boolean};
 type Handoff = {ok:true; transferred:boolean; operationId:string};
 type Request = BoardAction
+  | {action:"conversation";accept:typeof acceptance;operationId:string;question:Question}
   | { action:"expand"; tool:import("./expansion").Tool; params:object }
   | { action: "eligibility" | "balance" | "history" }
   | { action: "status"; operationId: string }
@@ -199,6 +201,27 @@ export function createNatureAiClient(options: Options) {
       const response = await request({ action, purpose }, generation.signal);
       if (response.ok && !("reminder" in response)) throw Error("invalid_permission");
       return response;
+    },
+    async interpret(question:Question,operationId:string,accept:typeof acceptance):Promise<Direction|undefined>{
+      const signal=generation.signal;
+      check(signal,true);
+      if(!options.online()||view!=="personal"||accept!==acceptance||!isQuestion(question)||!uuid.test(operationId))return;
+      let response:unknown;
+      try{
+        response=await options.invoke({action:"conversation",scope,accept,operationId,question},signal);
+      }catch{
+        check(signal,true);
+        return;
+      }
+      check(signal,true);
+      if(!response||typeof response!=="object"||!("ok" in response)||response.ok!==true){
+        if(response&&typeof response==="object"&&"code" in response&&["forbidden","access_changed"].includes(String(response.code))){
+          lock();
+          throw Error("access_changed");
+        }
+        return;
+      }
+      return "direction" in response&&isDirection(response.direction)?response.direction:undefined;
     },
     sellerScope(){check(generation.signal,true);return scope;},
     async board(input:BoardAction={action:"desk"}):Promise<Board>{

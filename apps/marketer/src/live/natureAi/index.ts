@@ -1,11 +1,11 @@
-// Loaded only after a seller opens the assistant. No discovery, polling or authorization at startup.
+// No polling. Daily suggestions first require a current local opt-in and server permission.
 import Constants from "expo-constants";
 import { AppState, Platform } from "react-native";
 import { client, server } from "../api";
 import { vault, vaultIsEphemeral } from "../vault";
 import { createNatureAiClient, type Workspace } from "./client";
 
-function disabledPlatform() {
+export function disabledPlatform() {
   return server.production && (Platform.OS !== "web" || typeof location === "undefined" ||
     location.origin !== "https://web.nature-care.net");
 }

@@ -144,21 +144,29 @@ const names = {
   card: "بطاقة اليوم",
   watch: "نبّهيني وقت يتوفّر",
 };
-export function ProductDesk({ t, gift }: { t: Tools; gift: boolean }) {
+export function ProductDesk({
+  t,
+  gift,
+  giftOptions,
+}: {
+  t: Tools;
+  gift: boolean;
+  giftOptions?: CheckoutOptions | null;
+}) {
   const { desk, index } = t;
   const { catalog, supervisor, io = saleService } = desk;
   const [query, search] = useState("");
   const deferredQuery = React.useDeferredValue(query);
-  const [cap, budget] = useState("");
+  const [cap, budget] = useState(gift && t.initial?.state.budget ? String(t.initial.state.budget) : "");
   const [page, show] = useState(6);
   const [id, select] = useState(t.product);
   const [second, compare] = useState("");
   const [action, choose] = useState<Action | undefined>(gift ? "gift" : undefined);
   const [pricing, setPricing] = useState<Snapshot>();
-  const [area, where] = useState("");
+  const [area, where] = useState(gift && giftOptions ? (t.initial?.state.area ?? "") : "");
   const [qty, quantity] = useState("1");
   const [choice, change] = useState(blankChoice);
-  const [options, setOptions] = useState<CheckoutOptions | null>(null);
+  const [options, setOptions] = useState<CheckoutOptions | null>(gift && giftOptions ? giftOptions : null);
   const [results, display] = useState<Result[]>();
   const [offset, skip] = useState(0);
   const [info, notify] = useState("");

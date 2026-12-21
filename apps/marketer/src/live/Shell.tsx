@@ -172,6 +172,7 @@ type ShellProps = {
 /** `only`: a notification's sync, which moves her orders, the notices and `lanes` only (syncLaneMove). */
 type LightSync = { light: true; catalogue?: boolean; lanes?: readonly Lane[]; background?: boolean; order?: string; only?: boolean };
 /** The app is in the background (or, on iOS, not active): the sync cycles hold their timers. */
+const DayCard = React.lazy(() => import("./natureAi/DayCard"));
 const SalesAssistant = React.lazy(() => import("./natureAi/SalesAssistant"));
 const appHidden = () => AppState.currentState === "background" || AppState.currentState === "inactive";
 
@@ -1413,6 +1414,15 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const personalLab = (!server.production || (Platform.OS === "web" && typeof location !== "undefined" && location.origin === "https://web.nature-care.net")) && !inTeam && !notificationVisible && sellerWorkspace(supervisorSale, profile);
   const scopeKey = JSON.stringify([owner, catalog.team_id, profile.team, supervisorSale, top?.k, top && "id" in top ? top.id : ""]);
   if (assistant && (assistant.scope !== scopeKey || !personalLab)) setAssistant(undefined);
+  const dayStamp = [lanes.ordersAt, lanes.clubAt, lanes.noticesAt, resumedAt].join(".");
+  const initiative = (focus?: string, productFocus = false) => personalLab && !assistant && !busy && !portalOverlay &&
+    !studio && !offline && prefsRead === prefKey && !prefs.hideAmounts && !protection.locks.wallet ? (
+      <React.Suspense fallback={null}>
+        <DayCard key={scopeKey + (focus ?? "")} owner={owner} supervisor={supervisorSale} catalog={shownCatalog}
+          stamp={dayStamp} focus={focus} productFocus={productFocus}
+          review={day => setAssistant({ scope: scopeKey, context: { day } })} />
+      </React.Suspense>
+    ) : null;
   const ask = (context: Launch) => personalLab ? (
     <Button title={server.production ? (supervisorSale ? "اسألي وَردة · NatureCare AI" : "اسألي زَهرة · NatureCare AI") : "اسألي مساعدتك · NatureCare AI"} variant="secondary" testID="nature-ai-open" onPress={() => setAssistant({ scope: scopeKey, context })} />
   ) : null;
@@ -1518,7 +1528,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             hideAmounts={prefs.hideAmounts || protection.locks.wallet} priceDisplay={prefs.storefront.priceDisplay} open={openProduct}
             quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openHomeOffers} frame={frameCard} reportBottom={reportOfferBottom}
             here={!inTeam && tab === "home" && !top && !quick && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} />}
-            offersEntry={offersEntry} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={shownCatalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
+            offersEntry={<>{!top && tab === "home" && initiative()}{offersEntry}</>} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={shownCatalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={!inTeam && tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={lanes.walletAt} openPromotion={openPromotion}
@@ -1588,7 +1598,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : arrival ? undefined : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
             exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} ref={webUnpin} testID="shell-layer">
             <WebArrival arrival={arrival}>
-            {top.k === "product" && (product ? <ProductScreen askAssistant={id => ask({ product: id })} onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
+            {top.k === "product" && (product ? <ProductScreen askAssistant={id => <>{initiative(id, true)}{ask({ product: id })}</>} onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
               profitMap={profits} saveSkuProfit={rememberProfit} remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
@@ -1669,7 +1679,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               manage={order.status === "delivered" ? <ExchangeHub key={owner + order.id} owner={owner} order={order} catalog={catalog}
                 offline={offline} hidden={prefs.hideAmounts} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} /> :
                 <OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={() => syncLight({ order: order.id, background: false })} />}
-              actionCards={<>{ask({ order: order.id })}{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
+              actionCards={<>{initiative(order.id)}{ask({ order: order.id })}{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
               : parts.orders.error ? <RegionProblem title="تعذّر تحميل الطلب" message={parts.orders.error} retry={retryParts} /> : <OrderMissing key={top.id} refresh={() => syncLight({ order: top.id, background: false })} back={() => go("orders")} />)}
             </WebArrival>
           </Animated.View>
@@ -1796,7 +1806,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         {draftSaveFailed && <Button title="الخروج دون حفظ آخر التعديلات" variant="ghost" disabled={busy} onPress={() => confirmLogout(true)} />}
       </Sheet>}
       {personalLab && assistant?.scope === scopeKey && <React.Suspense fallback={null}>
-        <SalesAssistant key={scopeKey} context={assistant.context} owner={owner} name={profile.name} catalog={shownCatalog}
+        <SalesAssistant key={scopeKey} dayStamp={dayStamp}
+          openGoal={goalId=>{closeAssistant();push({k:"programme",focus:{tab:"goals",source:"personal",goalId,at:Date.now()}});}}
+          context={assistant.context} owner={owner} name={profile.name} catalog={shownCatalog}
           orders={orders.map(({ id, order_no, status }) => ({ id, order_no, status }))} sales={sales} supervisor={supervisorSale}
           hidden={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} offline={offline} reduced={motionReduced}
           pendingCount={outbox.entries.length} canPersonal={personalShop}
