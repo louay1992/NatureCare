@@ -244,11 +244,16 @@ create table naturecare_private.catalogue_label_lap (
   stepped_at timestamptz
 );
 insert into naturecare_private.catalogue_label_lap(geo_snap) values (pg_catalog.pg_current_snapshot());
--- A sync that left a stale label behind (its row held by another call, or past its budget) asks for a lap. Rows are
--- only appended by the syncs and only deleted by the lap (one call at a time), so no sync ever waits on another here.
+-- A sync that left a stale label behind asks for it here. Past its budget it asks for a lap (product_id null), and the
+-- lap deletes those rows (one call at a time). A label whose row another call held is named (product_id): every writable
+-- sync's next step takes the named rows no other call has taken (SKIP LOCKED) and computes the labels it can lock at
+-- once, whatever the lap's position or interval (catalogue_label_advance), so that the viewer whose sync left them gets
+-- them at its next sync (concurrency case 14). No sync ever waits on another here.
 create table naturecare_private.catalogue_label_requests (
-  xid xid8 not null default pg_catalog.pg_current_xact_id()
+  xid xid8 not null default pg_catalog.pg_current_xact_id(),
+  product_id uuid
 );
+create index catalogue_label_requests_product on naturecare_private.catalogue_label_requests (product_id);
 alter table naturecare_private.catalogue_label_lap enable row level security;
 alter table naturecare_private.catalogue_label_requests enable row level security;
 revoke all on naturecare_private.catalogue_label_lap, naturecare_private.catalogue_label_requests from public, anon, authenticated;
@@ -315,8 +320,10 @@ $$;
 --   once between them, never the same ones.
 -- - past naturecare.catalogue_label_slice_over stale labels with a kept one (default 1,000: a geography change, a prune,
 --   a bulk import) none is computed here: the lap below computes them in the background.
--- - a label left stale here asks for a lap (catalogue_label_requests), so it is computed even when no viewer's window
---   names its product again.
+-- - a label left stale here is asked for (catalogue_label_requests), so it is computed even when no viewer's window
+--   names its product again: one whose row another call held is named, and the next writable sync computes it before
+--   its lane (catalogue_label_advance), so that the flip reaches every viewer at its next sync after the holder's
+--   commit; past the budget a lap is asked for.
 -- - a product with no kept label (a new product, a first catalogue) has nothing to answer: up to 100 are computed and
 --   kept under a per-product lock taken at once; one held by another call (or the night's lock) is computed without
 --   being kept and marks the cursor (naturecare.catalogue_label_unkept), so that the viewer's next sync takes every
@@ -330,6 +337,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
   v_vis uuid[]; v_stale uuid[]; v_new uuid[]; v_old uuid[]; v_mine uuid[] := '{}'; v_newmine uuid[] := '{}'; v_unkept uuid[];
+  v_lap boolean := false;
   v_over integer := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_label_slice_over', true), '')::integer, 1000);
 begin
   v_vis := array(
@@ -342,7 +350,7 @@ begin
   v_new := array(select x from pg_catalog.unnest(v_stale) x
     where not exists (select 1 from naturecare_private.catalogue_label_cache k where k.product_id = x));
   v_old := array(select x from pg_catalog.unnest(v_stale) x except select x from pg_catalog.unnest(v_new) x);
-  if pg_catalog.cardinality(v_old) > v_over then v_old := '{}'; end if;
+  if pg_catalog.cardinality(v_old) > v_over then v_old := '{}'; v_lap := true; end if;
   if v_write then
     if pg_catalog.cardinality(v_old) > 0 then
       select coalesce(pg_catalog.array_agg(s.product_id), '{}') into v_mine from (
@@ -359,11 +367,15 @@ begin
       v_newmine := array(select x from pg_catalog.unnest(v_new) x
         where pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-label|' || x::text, 0)));
     end if;
-    -- A stale label left to another call or to the lap: a lap is asked for.
-    if exists (select 1 from pg_catalog.unnest(v_stale) x
-        where not x = any(v_mine) and not x = any(v_newmine) and not x = any(v_new)) then
+    -- A stale label left behind is asked for: past the budget a lap; one whose row another call held by name, so that
+    -- the next writable sync computes it whatever the lap's position (a holder that keeps it first leaves it fresh).
+    if v_lap then
       insert into naturecare_private.catalogue_label_requests default values;
     end if;
+    insert into naturecare_private.catalogue_label_requests(product_id)
+    select x from pg_catalog.unnest(v_old) x
+    where not x = any(v_mine)
+      and not exists (select 1 from naturecare_private.catalogue_label_requests r where r.product_id = x);
     v_unkept := array(select x from pg_catalog.unnest(v_new) x except select x from pg_catalog.unnest(v_newmine) x);
     if pg_catalog.cardinality(v_unkept) > 0 then
       perform pg_catalog.set_config('naturecare.catalogue_label_unkept', 'on', true);
@@ -395,8 +407,11 @@ end $$;
 -- lap in id order (default naturecare.catalogue_label_lap_max, 200) and computes and keeps at most p_max of the stale
 -- ones, logging each flip as `L`, so that no sync does the whole recomputation and none is stuck on a label from
 -- before the change: every product is checked after the last change that asked for the lap. A stale row held by
--- another call stops the lap before it (its holder keeps it; the next step checks it again). Returns the products
--- whose label flipped: the calling sync sends them (it skips its own `L` rows at its next sync).
+-- another call stops the lap before it (its holder keeps it; the next step checks it again). Before the lap, and
+-- outside its interval and its lock, every call takes up to p_max named requests (labels a sync left stale because
+-- another call held their rows) that no other call has taken, and computes and keeps those it can lock at once; the
+-- ones still held are named again. Returns the products whose label flipped: the calling sync sends them (it skips its
+-- own `L` rows at its next sync).
 create function naturecare_private.catalogue_label_advance(p_max integer default null) returns uuid[]
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -407,22 +422,45 @@ declare
   v_every interval := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_label_lap_every', true), '')::interval,
     interval '1 second');
   s naturecare_private.catalogue_label_lap; v_due boolean; v_cand uuid[]; v_stale uuid[]; v_mine uuid[];
-  v_cut uuid; v_last uuid; v_flips uuid[] := '{}';
+  v_cut uuid; v_last uuid; v_flips uuid[] := '{}'; v_named uuid[];
 begin
-  if pg_catalog.current_setting('transaction_read_only') = 'on'
-    or not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_lap')) then
-    return '{}';
+  if pg_catalog.current_setting('transaction_read_only') = 'on' then return '{}'; end if;
+  -- The named labels (a few index reads when there is none): taken by one call each, never waited for.
+  if exists (select 1 from naturecare_private.catalogue_label_requests r where r.product_id is not null) then
+    with taken as (
+      delete from naturecare_private.catalogue_label_requests r where r.ctid = any(array(
+        select q.ctid from naturecare_private.catalogue_label_requests q where q.product_id is not null
+        limit v_max for update skip locked))
+      returning r.product_id)
+    select coalesce(pg_catalog.array_agg(distinct t.product_id), '{}') into v_named from taken t;
+    -- Those still stale that have a kept label (a holder that kept one first left it fresh).
+    v_named := array(select k.product_id from naturecare_private.catalogue_label_cache k
+      where k.product_id = any(naturecare_private.catalogue_label_stale(v_named)));
+    select coalesce(pg_catalog.array_agg(m.product_id), '{}') into v_mine from (
+      select k.product_id from naturecare_private.catalogue_label_cache k where k.product_id = any(v_named)
+      order by k.product_id for update skip locked) m;
+    -- Still held by another call: named again, for a later sync.
+    insert into naturecare_private.catalogue_label_requests(product_id)
+    select x from pg_catalog.unnest(v_named) x where not x = any(v_mine);
+    -- A new statement, after the locks (see catalogue_label_map).
+    v_mine := naturecare_private.catalogue_label_stale(v_mine);
+    if pg_catalog.cardinality(v_mine) > 0 then
+      v_flips := array(select m.product_id from naturecare_private.catalogue_label_keep(v_mine) m where m.sent);
+    end if;
+  end if;
+  if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_lap')) then
+    return v_flips;
   end if;
   select * into s from naturecare_private.catalogue_label_lap;
-  if p_max is null and s.stepped_at > pg_catalog.now() - v_every then return '{}'; end if;
-  with asked as (delete from naturecare_private.catalogue_label_requests r returning 1)
+  if p_max is null and s.stepped_at > pg_catalog.now() - v_every then return v_flips; end if;
+  with asked as (delete from naturecare_private.catalogue_label_requests r where r.product_id is null returning 1)
   select exists (select 1 from asked)
     or exists (select 1 from naturecare_private.catalogue_changes x
       where x.key is null and x.kind = 'A' and x.xid >= pg_catalog.pg_snapshot_xmin(s.geo_snap)
         and not pg_catalog.pg_visible_in_snapshot(x.xid, s.geo_snap) and pg_catalog.pg_visible_in_snapshot(x.xid, v_now))
     or (select l.pruned_through from naturecare_private.catalogue_log_state l) > s.pruned_seen
   into v_due;
-  if not v_due and s.lap_start is null then return '{}'; end if;
+  if not v_due and s.lap_start is null then return v_flips; end if;
   if v_due then
     -- A lap from here: every product is checked after the change that asked for it.
     s.lap_start := s.pos; s.wrapped := false; s.geo_snap := v_now;
@@ -454,7 +492,7 @@ begin
     -- A new statement, after the locks (see catalogue_label_map).
     v_mine := naturecare_private.catalogue_label_stale(v_mine);
     if pg_catalog.cardinality(v_mine) > 0 then
-      v_flips := array(select m.product_id from naturecare_private.catalogue_label_keep(v_mine) m where m.sent);
+      v_flips := v_flips || array(select m.product_id from naturecare_private.catalogue_label_keep(v_mine) m where m.sent);
     end if;
   end if;
   update naturecare_private.catalogue_label_lap l set pos = s.pos, lap_start = s.lap_start, wrapped = s.wrapped,
@@ -559,9 +597,10 @@ begin
     v_parts[3] := pg_catalog.split_part(pg_catalog.rtrim(v_f, 'r'), '~', 1);
     v_cursor := pg_catalog.array_to_string(v_parts, '.');
   end if;
-  -- One step of the labels' lap (a few index reads when none is due), before the lane: the labels it flipped are kept
-  -- under this transaction, whose own `L` rows this viewer skips at its next sync, so this lane carries them. It runs
-  -- before the core too, so never under a wide slot.
+  -- The named labels a sync left behind (their rows held by another call) and one step of the labels' lap (a few index
+  -- reads when none is due), before the lane: the labels they flipped are kept under this transaction, whose own `L`
+  -- rows this viewer skips at its next sync, so this lane carries them. It runs before the core too, so never under a
+  -- wide slot.
   perform pg_catalog.set_config('naturecare.catalogue_label_unkept', '', true);
   if p_page is null and not v_ro then v_lap := naturecare_private.catalogue_label_advance(); end if;
   -- A delta's lane is computed before the core (review finding wide-geo-memo-8): the core takes a wide slot for a wide
