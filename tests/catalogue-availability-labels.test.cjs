@@ -230,13 +230,16 @@ test('catalogue labels | every label is computed once per change, not once per v
  const lane=async({readOnly=false}={})=>{
   await c.db.exec(`reset role;begin${readOnly?' read only':''};set local track_functions='all'`);
   try{
-   // The view also holds counts not yet flushed from earlier transactions: take the difference.
-   const count=async()=>Number((await c.db.query("select coalesce(sum(calls),0) n from pg_stat_xact_user_functions where funcname='availability_label'")).rows[0].n);
+   // The view also holds counts not yet flushed from earlier transactions: take the difference. A computation is a
+   // run of availability_label (a manual label) or of catalogue_label_batch (every other label, in one pass); the
+   // labels it kept are the cache rows this transaction wrote.
+   const count=async()=>Number((await c.db.query("select coalesce(sum(calls),0) n from pg_stat_xact_user_functions where funcname in ('availability_label','catalogue_label_batch')")).rows[0].n);
    const before=await count();
    const l=(await c.db.query('select naturecare_private.catalogue_label_lane(null) l')).rows[0].l;
    const runs=await count()-before;
+   const kept=Number((await c.db.query('select count(*) n from naturecare_private.catalogue_label_cache where xmin=pg_current_xact_id()::xid')).rows[0].n);
    await c.db.exec('commit');
-   return {runs,map:Object.fromEntries(Object.entries(l.set).map(([k,v])=>[k,l.dict[v]])),lane:l};
+   return {runs,kept,map:Object.fromEntries(Object.entries(l.set).map(([k,v])=>[k,l.dict[v]])),lane:l};
   }catch(e){await c.db.exec('rollback');throw e;}
  };
  const exact=async(x,label)=>assert.deepEqual(x.map,(await labels(c)).products,label);
@@ -250,7 +253,7 @@ test('catalogue labels | every label is computed once per change, not once per v
  await c.raw('update stock set qty=0 where product_id=$1',[c.bulk[5]]);
  const moved=await lane();
  assert.ok(moved.runs>0,'a stock change computes them again');await exact(moved,'after a stock change');
- assert.ok(moved.runs<=2,`only the moved product's label is computed again (${moved.runs} runs)`);
+ assert.ok(moved.kept>=1&&moved.kept<=2,`only the moved product's label is computed again (${moved.kept} kept)`);
  assert.equal((await lane()).runs,0);
  await c.raw('update delivery_areas set active=false where id=$1',[c.areaB]);
  const ro=await lane({readOnly:true});

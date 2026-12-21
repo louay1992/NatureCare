@@ -34,6 +34,132 @@
 -- viewer; a subset lane is sent up to half the visible products (the load model, S8: switching to every label at 100
 -- ids sent every label to most sessions of a busy hour).
 
+-- availability_label(id) for every product of p_ids in one pass (doc §22.3): the auto labels from grouped reads of the
+-- stock, reservations, open order lines and open supply claims of the asked products, their boxes and their sachets in
+-- the warehouses that serve an area or are the main one, instead of stock_position, queued_units, claims_uncovered,
+-- openable_units and promised_packs once per warehouse and product (the commerce definitions, which stay as they are).
+-- Equal to availability_label for every product (tests/catalogue-label-batch.test.cjs); ids that are no product give
+-- no row. A manual label (a few products) is still read by availability_label.
+--   net(w, p) = free(w, p) + openable(w, p) - pending(w, p) - claims_uncovered(w, p) - promised_packs(w, p)
+--   free = stock - every reservation; openable = greatest(0, free - uncovered - pending of the box) * pack_size;
+--   promised = ceil(greatest(0, pending + uncovered - free of the sachet) / its pack_size).
+create function naturecare_private.catalogue_label_batch(p_ids uuid[]) returns table (product_id uuid, label jsonb)
+language sql stable security definer set search_path = '' as $$
+  with asked as materialized (
+    select p.id, p.pack_of, p.pack_size, a.product_id is not null has_row,
+      a.product_id is null or coalesce(a.mode = 'auto', false) auto,
+      a.state, a.soon_line, a.eta_date, a.eta_source
+    from (select distinct x.id from pg_catalog.unnest(p_ids) x(id)) x
+      cross join lateral (select q.id, q.pack_of, q.pack_size from public.products q where q.id = x.id limit 1) p
+      left join public.product_availability a on a.product_id = p.id
+  ), main as materialized (
+    select naturecare_private.main_warehouse() id
+  ), areas as materialized (
+    select * from naturecare_private.served_areas()
+  ), whs as materialized (
+    select a.warehouse_id id from areas a union select m.id from main m where m.id is not null
+  ), live as materialized (
+    -- availability_label's shortcut: no positive stock anywhere and no box to open is an empty scope.
+    select s.id, s.pack_of, s.pack_size from asked s
+    where s.auto and (s.pack_of is not null or exists (select 1 from public.stock k where k.product_id = s.id and k.qty > 0))
+  ), sachets as materialized (
+    select q.id, q.pack_of box, q.pack_size from public.products q
+    where q.pack_of in (select l.id from live l) and q.pack_size > 0
+  ), items as materialized (
+    select l.id from live l union select l.pack_of from live l where l.pack_of is not null union select s.id from sachets s
+  ), demand as materialized (
+    -- queued_units without a cutoff: the open lines of an order whose captain's warehouse is w.
+    select c.warehouse_id w, i.product_id x, o.id oid, pg_catalog.sum(i.qty) qty
+    from public.order_items i join public.orders o on o.id = i.order_id join public.captains c on c.id = o.captain_id
+    where i.product_id in (select t.id from items t) and o.status in ('new', 'assigned')
+      and (o.order_source in ('marketer_app', 'personal_wallet') or (o.order_source = 'operations' and o.area_id is not null))
+      and c.warehouse_id in (select h.id from whs h)
+    group by c.warehouse_id, i.product_id, o.id
+  ), held as materialized (
+    -- What each of those orders holds there: a reservation counts once per order (order_id or reward_order_id).
+    select r.warehouse_id w, r.product_id x, k.id oid, pg_catalog.sum(r.qty) qty
+    from public.stock_reservations r cross join lateral (select r.order_id id union select r.reward_order_id) k
+    where k.id is not null and r.product_id in (select t.id from items t) and r.warehouse_id in (select h.id from whs h)
+      and k.id in (select d.oid from demand d)
+    group by r.warehouse_id, r.product_id, k.id
+  ), pending as materialized (
+    select d.w, d.x, pg_catalog.sum(d.qty - coalesce(h.qty, 0)) units
+    from demand d left join held h on h.w = d.w and h.x = d.x and h.oid = d.oid
+    where d.qty > coalesce(h.qty, 0)
+    group by d.w, d.x
+  ), claims as materialized (
+    select c.source_warehouse_id w, c.product_id x, c.warehouse_id dest, c.route, pg_catalog.sum(c.qty) qty
+    from public.order_supply_claims c
+    where c.status = 'open' and c.product_id in (select t.id from items t) and c.source_warehouse_id in (select h.id from whs h)
+    group by c.source_warehouse_id, c.product_id, c.warehouse_id, c.route
+  ), uncovered as materialized (
+    -- claims_uncovered with supply_cover per destination and route.
+    select c.w, c.x, pg_catalog.sum(greatest(0, c.qty - case
+      when c.route = 'shipping' then
+        coalesce((select pg_catalog.sum(i.remaining) from public.stock_transfers t join public.stock_transfer_items i on i.transfer_id = t.id
+          where t.source_id = c.w and t.destination_id = c.dest and t.status in ('in_transit', 'partial')
+            and i.product_id = c.x and i.remaining > 0), 0)
+        + coalesce((select pg_catalog.sum(r.qty) from public.stock_reservations r join public.stock_transfers t on t.id = r.transfer_id
+          where t.source_id = c.w and t.destination_id = c.dest and r.product_id = c.x), 0)
+      when c.route = 'direct_peer' then
+        coalesce((select pg_catalog.sum(r.qty) from public.stock_reservations r join naturecare_private.peer_transfers t on t.id = r.peer_transfer_id
+          where t.source_id = c.w and t.destination_id = c.dest and r.product_id = c.x), 0)
+      else 0 end)) units
+    from claims c group by c.w, c.x
+  ), fig as materialized (
+    -- Joins only (no lookup per cell): every warehouse and product of the call is one hash join away.
+    select h.id w, t.id x, coalesce(k.qty, 0) - coalesce(r.qty, 0) free, coalesce(p.units, 0) pend, coalesce(u.units, 0) cu
+    from whs h cross join items t
+      -- The stock rows of the call's products by key (joined directly, the planner hashes the whole stock table).
+      left join (select k.warehouse_id, k.product_id, k.qty from items t3
+        cross join lateral (select k.* from public.stock k where k.product_id = t3.id offset 0) k) k
+        on k.warehouse_id = h.id and k.product_id = t.id
+      left join (select r.warehouse_id w, r.product_id x, pg_catalog.sum(r.qty) qty from public.stock_reservations r
+        where r.product_id in (select t2.id from items t2) group by r.warehouse_id, r.product_id) r on r.w = h.id and r.x = t.id
+      left join pending p on p.w = h.id and p.x = t.id
+      left join uncovered u on u.w = h.id and u.x = t.id
+  ), promised as materialized (
+    select s.box, z.w, pg_catalog.sum(pg_catalog.ceil(greatest(0, z.pend + z.cu - z.free)::numeric / s.pack_size)) packs
+    from sachets s join fig z on z.x = s.id group by s.box, z.w
+  ), nets as materialized (
+    select f.w, l.id, f.free - f.pend - f.cu
+      + coalesce(greatest(0, b.free - b.cu - b.pend) * l.pack_size, 0) - coalesce(m.packs, 0) net
+    from live l join fig f on f.x = l.id
+      left join fig b on b.w = f.w and b.x = l.pack_of
+      left join promised m on m.box = l.id and m.w = f.w
+  ), marked as (
+    select n.id, a.area_id, a.area_name, a.province_id, a.warehouse_id, n.net > 0 covered
+    from areas a join nets n on n.w = a.warehouse_id
+  ), by_province as (
+    select m.id, m.province_id, pg_catalog.count(*) total, pg_catalog.count(*) filter (where m.covered) covered,
+      pg_catalog.count(distinct m.warehouse_id) warehouses,
+      pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', m.area_id, 'name', m.area_name) order by m.area_name)
+        filter (where m.covered) covered_areas
+    from marked m group by m.id, m.province_id
+  ), scope as materialized (
+    select b.id,
+      coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('id', b.province_id,
+          'name', p.name, 'coverage', case when b.covered = b.total then 'full' else 'partial' end,
+          'areas', case when b.covered < b.total and b.warehouses > 1 then b.covered_areas end)) order by p.name)
+        filter (where b.covered > 0), '[]'::jsonb) provinces,
+      pg_catalog.count(*) served, pg_catalog.count(*) filter (where b.covered = b.total) "full"
+    from by_province b join public.delivery_provinces p on p.id = b.province_id
+    group by b.id
+  ), main_net as materialized (
+    select n.id, n.net from nets n join main m on m.id = n.w
+  )
+  select s.id, pg_catalog.jsonb_strip_nulls(case
+      when sc.served > 0 and sc."full" = sc.served then pg_catalog.jsonb_build_object('state', 'available')
+      when pg_catalog.jsonb_array_length(sc.provinces) > 0 then pg_catalog.jsonb_build_object('state', 'provinces', 'provinces', sc.provinces)
+      else pg_catalog.jsonb_build_object('state', 'out', 'on_request', coalesce(mn.net, 0) > 0) end
+    || pg_catalog.jsonb_build_object('mode', 'auto')
+    || case when s.has_row then pg_catalog.jsonb_build_object('soon', s.state = 'soon' or s.soon_line,
+      'eta_date', s.eta_date, 'eta_source', case when s.eta_date is not null then s.eta_source end) else '{}'::jsonb end)
+  from asked s left join scope sc on sc.id = s.id left join main_net mn on mn.id = s.id where s.auto
+  union all
+  select s.id, naturecare_private.availability_label(s.id) from asked s where not s.auto
+$$;
+
 create function naturecare_private.catalogue_labels(p_ids uuid[]) returns table (product_id uuid, label jsonb)
 language sql stable security definer set search_path = '' as $$
   -- Two branches, so that a subset reads its products by key: one generic plan for `p_ids is null or p.id = any(p_ids)`
@@ -60,12 +186,19 @@ language sql stable security definer set search_path = '' as $$
     group by v.id
   ), representatives as materialized (
     select c.warehouses, pg_catalog.min(c.id::text)::uuid id from coverage c group by c.warehouses
+  ), batch as materialized (
+    -- Every label of the call in one pass (catalogue_label_batch, doc §22.3), not availability_label once per product.
+    -- No call at all when nothing is asked.
+    select b.product_id, b.label from (select array(select r.id from representatives r
+        union select e.product_id from exceptions e where e.product_id in (select v.id from vis v)) ids) x
+      cross join lateral naturecare_private.catalogue_label_batch(x.ids) b
+    where pg_catalog.cardinality(x.ids) > 0
   ), labels as materialized (
-    select r.warehouses, naturecare_private.availability_label(r.id) value from representatives r
+    select r.warehouses, b.label value from representatives r join batch b on b.product_id = r.id
   )
   select c.id, l.value from coverage c join labels l using (warehouses)
   union all
-  select e.product_id, naturecare_private.availability_label(e.product_id) from exceptions e
+  select e.product_id, b.label from exceptions e join batch b on b.product_id = e.product_id
   where e.product_id in (select v.id from vis v)
 $$;
 
@@ -513,7 +646,7 @@ begin
   return v_out;
 end $$;
 
-revoke all on function naturecare_private.catalogue_labels(uuid[]), naturecare_private.catalogue_label_key(jsonb),
+revoke all on function naturecare_private.catalogue_label_batch(uuid[]), naturecare_private.catalogue_labels(uuid[]), naturecare_private.catalogue_label_key(jsonb),
   naturecare_private.catalogue_label_map(uuid[]), naturecare_private.catalogue_label_body(uuid[], uuid[]),
   naturecare_private.catalogue_label_lane(uuid[], uuid[]), naturecare_private.catalogue_refresh_labels(integer),
   naturecare_private.catalogue_label_stale(uuid[]), naturecare_private.catalogue_label_keep(uuid[]),
