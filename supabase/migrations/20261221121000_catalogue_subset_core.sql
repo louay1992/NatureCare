@@ -18,7 +18,7 @@
 --   so with_options maps relation and collection ids to the same card ids as the full catalogue.
 -- - commerce_catalog_before_options drops from `_vis` what the discount drop rule drops (seller_dropped).
 -- - with_options builds the id → card map from the cards and `_vis`, then strips `_vis`.
--- - offer_map is asked only for the subset's products (lazy offer_used, by primary key: 20261220120500).
+-- - offer_map is asked only for the subset's products (lazy offer_used, by primary key: 20261221120500).
 -- - the top-level keys are built only with catalogue_top on.
 -- The gates stay: commerce_catalog still checks member_id() and supervisor_storefront_catalog still calls
 -- supervisor_sale_team(), so their errors are unchanged.
@@ -269,7 +269,7 @@ begin
   || jsonb_build_object('products', naturecare_private.with_rankings(doc -> 'products'));
 end $$;
 
--- The ranks of 20261220120000. In subset mode each card's family is read by primary key (the join lets the planner
+-- The ranks of 20261221120000. In subset mode each card's family is read by primary key (the join lets the planner
 -- scan and hash every product, which suits only the full catalogue). The settings test is a one-time filter.
 create or replace function naturecare_private.with_rankings(p_products jsonb) returns jsonb
 language sql stable security definer set search_path = '' as $$

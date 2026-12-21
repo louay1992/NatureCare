@@ -3,7 +3,7 @@
 -- 1. naturecare_private.catalogue_prune(p_keep) (§9.1): log rows older than p_keep (7 days) are folded into
 --    naturecare_private.catalogue_compact, one row per (audience, kind, key) with the newest xid, and deleted. A cursor
 --    older than the log then reads the compacted keys whose max_xid >= its xmin (§9.2; catalogue_changed and the labels
---    lane of 20261220123000 and 20261220123500 already do), so an absence of any length still gets a delta (owner
+--    lane of 20261221123000 and 20261221123500 already do), so an absence of any length still gets a delta (owner
 --    decision a). Keys of products that no longer exist stay as tombstones, so `removed` stays right. It also trims the
 --    memoised wide patches and labels of the pruned window, old drift rows and the two catalogue jobs' run history.
 -- 2. naturecare_private.catalogue_reconcile(p_aud) (§9.4), a procedure that commits after each audience: every card of
@@ -15,9 +15,9 @@
 --    The viewer of an audience is named for that transaction only in naturecare_private.store_views, the project's
 --    existing server-side binding (20261216080000), so every card is computed by the mirrored RPC's own gate.
 -- 3. naturecare_private.catalogue_nightly(p_shards): the night's ranks (refresh_catalogue_ranks), commit, then shard 0
---    of the reconciler; the other shards run as their own jobs (20261220124500), and shard 0 ends the night after them.
+--    of the reconciler; the other shards run as their own jobs (20261221124500), and shard 0 ends the night after them.
 --
--- Nothing is scheduled here (20261220124500 does that, only with the owner's opt-in). Every object is private: no grant
+-- Nothing is scheduled here (20261221124500 does that, only with the owner's opt-in). Every object is private: no grant
 -- to public, anon or authenticated, RLS on every table. No existing function changes.
 
 create table naturecare_private.catalogue_fingerprints (
@@ -114,7 +114,7 @@ begin
     and exists (select 1 from naturecare_private.catalogue_team_patches n where n.aud = t.aud and n.nb = t.nb and n.bucket = t.bucket
       and (pg_catalog.left(n.mkey, 2) = 's|') = (pg_catalog.left(t.mkey, 2) = 's|') and n.at > t.at);
   -- A cached label older than the log can no longer be checked: it is computed again when asked. Its row stays (a
-  -- device may hold that label, 20261220123500).
+  -- device may hold that label, 20261221123500).
   update naturecare_private.catalogue_label_cache m set snap = null
   where pg_catalog.pg_snapshot_xmin(m.snap) < (select s.pruned_through from naturecare_private.catalogue_log_state s);
   -- The audiences' card memo (gap plan step 3a): a row older than the log can no longer be checked; it is never read
@@ -282,7 +282,7 @@ begin
   -- download of the morning reads the cache instead of computing every label in the viewer's call, which took more
   -- than the 8 s timeout with a day's open reservations on 5,200 products (review finding). A newer label (a sync
   -- that computed one meanwhile) is never replaced.
-  -- The cache's global lock: no sync keeps a first label meanwhile (20261220123500). A sync keeping a stale label holds
+  -- The cache's global lock: no sync keeps a first label meanwhile (20261221123500). A sync keeping a stale label holds
   -- its row: the upsert below waits for it, and then never replaces its newer label (the snapshot rule).
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_cache'));
   with l as materialized (
