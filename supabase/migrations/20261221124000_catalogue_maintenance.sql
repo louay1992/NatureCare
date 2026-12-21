@@ -49,8 +49,9 @@ create table naturecare_private.catalogue_reconcile_state (
   primary key (kind, aud)
 );
 -- The night's sessions (review findings night-perf-2 and -4): when each shard of the last night started, last showed
--- progress and finished. Shard 0 waits for the shards still running (a progress mark in the last five minutes), never
--- past naturecare.catalogue_shard_wait, instead of a session lock that an error or a cancel could leave held.
+-- progress and finished. Shard 0 waits for the shards still running (a progress mark in the last five minutes) and for
+-- those not started yet (within naturecare.catalogue_shard_grace of its start), never past naturecare.catalogue_shard_wait,
+-- instead of a session lock that an error or a cancel could leave held.
 create table naturecare_private.catalogue_reconcile_runs (
   shard integer primary key,
   shards integer not null,
@@ -113,6 +114,13 @@ begin
   delete from naturecare_private.catalogue_team_patches t where t.at < pg_catalog.now() - p_keep
     and exists (select 1 from naturecare_private.catalogue_team_patches n where n.aud = t.aud and n.nb = t.nb and n.bucket = t.bucket
       and (pg_catalog.left(n.mkey, 2) = 's|') = (pg_catalog.left(t.mkey, 2) = 's|') and n.at > t.at);
+  -- And the pages no viewer reads again (review finding wide-geo-memo-9): those of a page count the catalogue no longer
+  -- has (it grew from 16 pages to 32, say: every wide patch is computed with the current count) and those of a team that
+  -- closed or is gone (the storefront's base audience stays). A late viewer of such a page has it computed for her call.
+  delete from naturecare_private.catalogue_team_patches t
+  where t.nb <> naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()))
+    or (t.aud <> '00000000-0000-4000-8000-00000000000b'
+      and not exists (select 1 from public.sales_teams s where s.id = t.aud and s.active));
   -- A cached label older than the log can no longer be checked: it is computed again when asked. Its row stays (a
   -- device may hold that label, 20261221123500).
   update naturecare_private.catalogue_label_cache m set snap = null
@@ -377,8 +385,9 @@ end $$;
 -- The night is split into p_shards sessions run side by side (catalogue_jobs_schedule schedules one job each), shard i
 -- taking the teams whose hash falls on i. It takes no session lock (review finding night-perf-2: a session lock left by
 -- an error or a cancel blocked every later night): each shard records its progress in catalogue_reconcile_runs, and
--- each audience is reconciled by catalogue_reconcile_step. Shard 0 then waits for the shards still running (never past
--- naturecare.catalogue_shard_wait, default 30 minutes) and ends the night once: last night's overdue audiences, this
+-- each audience is reconciled by catalogue_reconcile_step. Shard 0 then waits for the shards still running or not started
+-- yet (the grace: their jobs start a minute later; never past naturecare.catalogue_shard_wait, default 30 minutes) and
+-- ends the night once: last night's overdue audiences, this
 -- night's (audiences of another shard not reconciled: their job missing, failed or late), gone audiences, the labels
 -- and the reconciled snapshot (review finding night-perf-4). One audience reads the whole mirrored RPC (about 4 s at
 -- 5,200 SKUs), so 400 audiences take 28 min in one session and half in two.
@@ -389,6 +398,7 @@ declare
   v_start timestamptz := pg_catalog.clock_timestamp();
   v_night boolean := p_aud is null;
   v_wait interval := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_shard_wait', true), '')::interval, interval '30 minutes');
+  v_grace interval := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_shard_grace', true), '')::interval, interval '5 minutes');
   v_waited timestamptz;
   v_missing integer; v_shards integer[];
   r record;
@@ -425,11 +435,16 @@ begin
     commit;
     return;
   end if;
-  -- The shards still running (progress in the last five minutes), for at most v_wait.
+  -- The other shards, for at most v_wait: each one still running (progress in the last five minutes), and each one not
+  -- started tonight yet while within naturecare.catalogue_shard_grace (default 5 minutes) of this shard's start. Their
+  -- jobs start a minute after this one (catalogue_jobs_schedule), so with a small fleet this shard is done first: without
+  -- the grace it found last night's rows, reported them missing and ended the night before them (review finding of
+  -- 2026-12-21). Tonight is the hour before this shard's start on, as for the overdue audiences below.
   v_waited := pg_catalog.clock_timestamp();
-  while exists (select 1 from naturecare_private.catalogue_reconcile_runs u
-      where u.shard between 1 and p_shards - 1 and u.finished_at is null
-        and u.beat_at > pg_catalog.clock_timestamp() - interval '5 minutes')
+  while exists (select 1 from pg_catalog.generate_series(1, p_shards - 1) i
+      left join naturecare_private.catalogue_reconcile_runs u on u.shard = i and u.started_at >= v_start - interval '1 hour'
+      where (u.shard is null and pg_catalog.clock_timestamp() < v_start + v_grace)
+        or (u.finished_at is null and u.beat_at > pg_catalog.clock_timestamp() - interval '5 minutes'))
     and pg_catalog.clock_timestamp() < v_waited + v_wait loop
     commit;
     perform pg_catalog.pg_sleep(1);

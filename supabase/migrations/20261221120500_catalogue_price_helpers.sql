@@ -11,9 +11,9 @@
 --    `x between a and b` is written as its definition, x >= a and x <= b, with qualified operators. A qualified
 --    operator has no precedence of its own (every OPERATOR() binds alike, left to right), so each is parenthesised.
 -- 2. offer_map counted the sold pieces (offer_used) of every live limited offer and read every product, even when it
---    was asked for a few products (p_ids). It now reads only the asked products (by primary key), looks up the
---    families of an offer's listed or collection products by primary key, and counts offer_used only for the limited
---    offers that cover an asked product. Same rows, same JSON byte for byte (tests/catalogue-offer-map.test.cjs).
+--    was asked for a few products (p_ids). It now reads only the asked products (by primary key) and the members of
+--    their families, matches them against the offers' listed and collection products (so it never reads the products
+--    every live offer lists), and counts offer_used only for the limited offers that cover an asked product. Same rows, same JSON byte for byte (tests/catalogue-offer-map.test.cjs).
 --    Every catalogue still calls it with p_ids null, where it reads every product as before.
 --
 -- Grants are unchanged: create or replace keeps each function's owner and ACL (all three stay revoked from public,
@@ -52,26 +52,49 @@ language sql stable security definer set search_path = '' as $$
         or (f.kind = 'delivery' and (p_kinds is null or 'delivery' = any(p_kinds))))
   ), targets as materialized (
     -- The asked products: every product (p_ids null), or only those, each read by primary key.
-    select p.id, coalesce(p.family_id, p.id) fam, p.category_id, p.price from public.products p where p_ids is null
+    select p.id, coalesce(p.family_id, p.id) fam, p.category_id, p.price, p.name, p.active, p.archived_at
+    from public.products p where p_ids is null
     union all
-    select p.id, coalesce(p.family_id, p.id) fam, p.category_id, p.price
+    select p.id, coalesce(p.family_id, p.id) fam, p.category_id, p.price, p.name, p.active, p.archived_at
     from (select distinct x.id from pg_catalog.unnest(p_ids) x(id)) x
       -- limit 1 (a no-op on the primary key) keeps the lookup a parameterised index scan without table statistics.
       cross join lateral (select q.* from public.products q where q.id = x.id limit 1) p
     where p_ids is not null
+  ), members as materialized (
+    -- The members of the asked products' families: every product whose family, coalesce(family_id, id), is an asked
+    -- product's. A listed or collection product covers the asked product when it is one of them. Read from the asked
+    -- side (the family head by primary key, the options by products_family), never from the offers' side: the load
+    -- model's narrow syncs read every product listed by a live offer or in its collection, about 1,000 product rows
+    -- whatever the change (re-measure of 21 Dec, doc §21.7).
+    -- Every product (p_ids null) by one join; a few by key, each lookup a parameterised index scan (as `targets`).
+    select t.id product_id, m.id member from targets t
+      join (select coalesce(q.family_id, q.id) fam, q.id from public.products q) m on m.fam = t.fam
+    where p_ids is null
+    union all
+    -- A product with no family_id heads its own family (no read); an option's head is read by key; the options of
+    -- the family come from products_family (no heap read when there are none).
+    select t.id, t.id from targets t where p_ids is not null and t.fam = t.id
+    union all
+    select t.id, h.id from targets t cross join lateral (
+        select q.id from public.products q where q.id = t.fam and q.family_id is null limit 1) h
+    where p_ids is not null and t.fam <> t.id
+    union all
+    select t.id, m.id from targets t
+      -- offset 0 keeps the subquery a parameterised index scan (pulled up, the planner hashes every option instead).
+      cross join lateral (select q.id from public.products q where q.family_id = t.fam offset 0) m
+    where p_ids is not null
   ), cover as materialized (
     -- offer_covers_before_customer_app, as a join: all, the category, the listed products' families, the collection's.
-    -- The family of a listed or collection product is read by primary key, one row each.
     select l.id offer_id, t.id product_id from live l join targets t on l.scope = 'all'
     union
     select l.id, t.id from live l join targets t on l.scope = 'category' and t.category_id = l.category_id
     union
-    select l.id, t.id from live l cross join lateral pg_catalog.unnest(l.product_ids) x(pid)
-      join targets t on t.fam = (select coalesce(xh.family_id, xh.id) from public.products xh where xh.id = x.pid)
+    select l.id, m.product_id from live l cross join lateral pg_catalog.unnest(l.product_ids) x(pid)
+      join members m on m.member = x.pid
     where l.scope = 'products'
     union
-    select l.id, t.id from live l join public.product_collection_items c on c.collection_id = l.collection_id
-      join targets t on t.fam = (select coalesce(xh.family_id, xh.id) from public.products xh where xh.id = c.product_id)
+    select l.id, m.product_id from live l join public.product_collection_items c on c.collection_id = l.collection_id
+      join members m on m.member = c.product_id
     where l.scope = 'collection'
   ), used as materialized (
     -- Sold pieces, counted once per limited offer that covers an asked product (delivery offers have no limit).
@@ -100,8 +123,16 @@ language sql stable security definer set search_path = '' as $$
         'starts_at', f.starts_at, 'ends_at', f.ends_at, 'max_per_order', f.max_per_order,
         'remaining', case when f.total_limit is not null then f.total_limit - u.used end) v
     from cover c join live f on f.id = c.offer_id and f.kind in ('bundle', 'gift') join used u on u.id = f.id
-      join public.products g on g.id = coalesce(f.gift_product_id, c.product_id) and g.active and g.archived_at is null
-    where f.total_limit is null or u.used < f.total_limit
+      join targets t on t.id = c.product_id
+      -- The gift: the product itself (already read), or the offer's gift product by primary key (limit 1, a no-op on
+      -- the key, keeps it a parameterised index scan: the planner, with no statistics for the CTEs, otherwise hashed
+      -- every product here, 1,331 rows a call on the grown fixture).
+      left join lateral (select x.id, x.name, x.active, x.archived_at from public.products x
+        where x.id = f.gift_product_id limit 1) x on f.gift_product_id is not null
+      cross join lateral (select case when f.gift_product_id is null then t.id else x.id end id,
+        case when f.gift_product_id is null then t.name else x.name end "name",
+        case when f.gift_product_id is null then t.active and t.archived_at is null else x.active and x.archived_at is null end sale) g
+    where (f.total_limit is null or u.used < f.total_limit) and g.sale
     order by c.product_id, f.position, f.created_at, f.id
   ), mb as (
     -- multibuy_for (20261208120000_offers_deals.sql): the largest discount, then position, created_at, id.

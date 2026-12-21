@@ -194,3 +194,46 @@ test('catalogue subset work | one family costs the same database work at 2,000 a
   assert.ok(out[5200][key].buffers>out[2000][key].buffers*2,`${key}: buffers grow`);
  }
 });
+
+// Re-measure of 21 Dec (doc §21.7): on the load seed a narrow sync read about 1,000 product rows whatever the change,
+// because offer_map looked up the family of every product listed by a live offer (or in its collection) before
+// joining the few asked products. With 450 listed products and a 300-item collection on offer, a sync after one price,
+// and after five descriptions and five prices (the load model's «small» change), still reads a bounded number.
+test('catalogue subset work | a narrow sync reads few product rows however many products the live offers list',async t=>{
+ const {PGlite}=await import('@electric-sql/pglite');
+ const db=new PGlite();t.after(()=>db.close());
+ await bootstrap(db,{availability:true});
+ const c=await deltaCatalogue(db);
+ await grow(c,2000);
+ const solos=(await c.raw("select id from products where name like 'Grown %' and family_id is null and family_name is null order by id")).map(r=>r.id);
+ const options=(await c.raw("select p.id from products p join products h on h.id=p.family_id where h.name like 'Grown %' order by p.id")).map(r=>r.id);
+ assert.ok(solos.length>=320&&options.length>=450,`${solos.length} solos, ${options.length} options`);
+ const listed=[...solos.slice(0,300),...options.slice(0,150)];
+ await c.raw(`insert into product_offers(id,title,kind,scope,product_ids,discount_type,discount_value,position,active,starts_at,channels)
+  select md5('listed-offer'||g.n)::uuid,'Listed '||g.n,'discount','products',($1::uuid[])[g.n*3+1:g.n*3+3],'amount',1,100+g.n,true,
+   now()-interval '1 day',array['customer','personal']
+  from generate_series(0,149) g(n)`,[listed]);
+ await c.raw("insert into product_collections(id,name,kind,position,active) values(md5('big-collection')::uuid,'Big','curated',9,true)");
+ await c.raw("insert into product_collection_items(collection_id,product_id,position) select md5('big-collection')::uuid,x,k from unnest($1::uuid[]) with ordinality u(x,k)",
+  [options.slice(150,450)]);
+ await c.raw(`insert into product_offers(id,title,kind,scope,collection_id,discount_type,discount_value,position,active,starts_at,channels)
+  values(md5('big-offer')::uuid,'Big -1','discount','collection',md5('big-collection')::uuid,'amount',1,99,true,now()-interval '1 day',array['customer','personal'])`);
+ await c.raw('analyze');
+ const singles=solos.slice(300);
+ const out={};
+ for(const [role,rpc] of [['A1','catalogue_sync'],['sup','supervisor_catalogue_sync']]){
+  await cursorOf(c,role,rpc);
+  let before=await cursorOf(c,role,rpc);
+  await c.raw('update products set price=price+1000 where id=$1',[singles[20]]);
+  out[`${role} one price`]=await syncWork(c,role,rpc,before);
+  before=await cursorOf(c,role,rpc);
+  await c.raw("update products set description=description||' ' where id=any($1)",[singles.slice(0,5)]);
+  await c.raw('update products set price=price+1000 where id=any($1)',[singles.slice(5,10)]);
+  out[`${role} small`]=await syncWork(c,role,rpc,before);
+ }
+ t.diagnostic(JSON.stringify(Object.fromEntries(Object.entries(out).map(([k,w])=>[k,{rows:w.products_rows,ms:w.ms,cards:w.cards,top:w.top}]))));
+ for(const [k,w] of Object.entries(out)){
+  assert.equal(w.top,false,`${k}: the top-level keys are not recomputed`);
+  assert.ok(w.products_rows<=300,`${k}: ${w.products_rows} product rows read`);
+ }
+});

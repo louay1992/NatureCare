@@ -10,11 +10,13 @@
 --
 -- The sync answers carry the lane on the first page of a sync:
 --   "labels": {checked_at, all, dict: {key: label}, set: {product: key}, del: [product], multi_provinces}
--- - a complete set, an `A` change or more changed products than half the visible ones: `all: true` with every label,
---   computed once per change of their inputs and kept per product in naturecare_private.catalogue_label_cache (every
---   viewer gets the same);
+-- - a complete set or more changed products than half the visible ones: `all: true` with every label, computed once
+--   per change of their inputs and kept per product in naturecare_private.catalogue_label_cache (every viewer gets the
+--   same);
 -- - otherwise the products of the `a` keys and of the content (`p`, not patch) keys, with the boxes and sachets they
---   open (pack_of both ways): `set` for the visible ones, `del` for the others;
+--   open (pack_of both ways), and the labels that flipped (`L`): `set` for the visible ones, `del` for the others;
+--   after a geography change (`A`) also `multi_provinces`, and only the labels that flipped, not every label (re-measure
+--   of 21 December: every label to every session once, about 117 KB gzip a session at 5,200 SKUs);
 -- - nothing changed for the labels: no lane.
 -- checked_at is now(), exactly as marketer_availability_catalogue(). The labels are not team-dependent; both sync RPCs'
 -- gates already satisfy marketer_availability_catalogue()'s gate (a member or a storefront supervisor).
@@ -33,6 +35,132 @@
 -- label is therefore kept per product and computed again only when one of its inputs changed, instead of computed per
 -- viewer; a subset lane is sent up to half the visible products (the load model, S8: switching to every label at 100
 -- ids sent every label to most sessions of a busy hour).
+
+-- availability_label(id) for every product of p_ids in one pass (doc §22.3): the auto labels from grouped reads of the
+-- stock, reservations, open order lines and open supply claims of the asked products, their boxes and their sachets in
+-- the warehouses that serve an area or are the main one, instead of stock_position, queued_units, claims_uncovered,
+-- openable_units and promised_packs once per warehouse and product (the commerce definitions, which stay as they are).
+-- Equal to availability_label for every product (tests/catalogue-label-batch.test.cjs); ids that are no product give
+-- no row. A manual label (a few products) is still read by availability_label.
+--   net(w, p) = free(w, p) + openable(w, p) - pending(w, p) - claims_uncovered(w, p) - promised_packs(w, p)
+--   free = stock - every reservation; openable = greatest(0, free - uncovered - pending of the box) * pack_size;
+--   promised = ceil(greatest(0, pending + uncovered - free of the sachet) / its pack_size).
+create function naturecare_private.catalogue_label_batch(p_ids uuid[]) returns table (product_id uuid, label jsonb)
+language sql stable security definer set search_path = '' as $$
+  with asked as materialized (
+    select p.id, p.pack_of, p.pack_size, a.product_id is not null has_row,
+      a.product_id is null or coalesce(a.mode = 'auto', false) auto,
+      a.state, a.soon_line, a.eta_date, a.eta_source
+    from (select distinct x.id from pg_catalog.unnest(p_ids) x(id)) x
+      cross join lateral (select q.id, q.pack_of, q.pack_size from public.products q where q.id = x.id limit 1) p
+      left join public.product_availability a on a.product_id = p.id
+  ), main as materialized (
+    select naturecare_private.main_warehouse() id
+  ), areas as materialized (
+    select * from naturecare_private.served_areas()
+  ), whs as materialized (
+    select a.warehouse_id id from areas a union select m.id from main m where m.id is not null
+  ), live as materialized (
+    -- availability_label's shortcut: no positive stock anywhere and no box to open is an empty scope.
+    select s.id, s.pack_of, s.pack_size from asked s
+    where s.auto and (s.pack_of is not null or exists (select 1 from public.stock k where k.product_id = s.id and k.qty > 0))
+  ), sachets as materialized (
+    select q.id, q.pack_of box, q.pack_size from public.products q
+    where q.pack_of in (select l.id from live l) and q.pack_size > 0
+  ), items as materialized (
+    select l.id from live l union select l.pack_of from live l where l.pack_of is not null union select s.id from sachets s
+  ), demand as materialized (
+    -- queued_units without a cutoff: the open lines of an order whose captain's warehouse is w.
+    select c.warehouse_id w, i.product_id x, o.id oid, pg_catalog.sum(i.qty) qty
+    from public.order_items i join public.orders o on o.id = i.order_id join public.captains c on c.id = o.captain_id
+    where i.product_id in (select t.id from items t) and o.status in ('new', 'assigned')
+      and (o.order_source in ('marketer_app', 'personal_wallet') or (o.order_source = 'operations' and o.area_id is not null))
+      and c.warehouse_id in (select h.id from whs h)
+    group by c.warehouse_id, i.product_id, o.id
+  ), held as materialized (
+    -- What each of those orders holds there: a reservation counts once per order (order_id or reward_order_id).
+    select r.warehouse_id w, r.product_id x, k.id oid, pg_catalog.sum(r.qty) qty
+    from public.stock_reservations r cross join lateral (select r.order_id id union select r.reward_order_id) k
+    where k.id is not null and r.product_id in (select t.id from items t) and r.warehouse_id in (select h.id from whs h)
+      and k.id in (select d.oid from demand d)
+    group by r.warehouse_id, r.product_id, k.id
+  ), pending as materialized (
+    select d.w, d.x, pg_catalog.sum(d.qty - coalesce(h.qty, 0)) units
+    from demand d left join held h on h.w = d.w and h.x = d.x and h.oid = d.oid
+    where d.qty > coalesce(h.qty, 0)
+    group by d.w, d.x
+  ), claims as materialized (
+    select c.source_warehouse_id w, c.product_id x, c.warehouse_id dest, c.route, pg_catalog.sum(c.qty) qty
+    from public.order_supply_claims c
+    where c.status = 'open' and c.product_id in (select t.id from items t) and c.source_warehouse_id in (select h.id from whs h)
+    group by c.source_warehouse_id, c.product_id, c.warehouse_id, c.route
+  ), uncovered as materialized (
+    -- claims_uncovered with supply_cover per destination and route.
+    select c.w, c.x, pg_catalog.sum(greatest(0, c.qty - case
+      when c.route = 'shipping' then
+        coalesce((select pg_catalog.sum(i.remaining) from public.stock_transfers t join public.stock_transfer_items i on i.transfer_id = t.id
+          where t.source_id = c.w and t.destination_id = c.dest and t.status in ('in_transit', 'partial')
+            and i.product_id = c.x and i.remaining > 0), 0)
+        + coalesce((select pg_catalog.sum(r.qty) from public.stock_reservations r join public.stock_transfers t on t.id = r.transfer_id
+          where t.source_id = c.w and t.destination_id = c.dest and r.product_id = c.x), 0)
+      when c.route = 'direct_peer' then
+        coalesce((select pg_catalog.sum(r.qty) from public.stock_reservations r join naturecare_private.peer_transfers t on t.id = r.peer_transfer_id
+          where t.source_id = c.w and t.destination_id = c.dest and r.product_id = c.x), 0)
+      else 0 end)) units
+    from claims c group by c.w, c.x
+  ), fig as materialized (
+    -- Joins only (no lookup per cell): every warehouse and product of the call is one hash join away.
+    select h.id w, t.id x, coalesce(k.qty, 0) - coalesce(r.qty, 0) free, coalesce(p.units, 0) pend, coalesce(u.units, 0) cu
+    from whs h cross join items t
+      -- The stock rows of the call's products by key (joined directly, the planner hashes the whole stock table).
+      left join (select k.warehouse_id, k.product_id, k.qty from items t3
+        cross join lateral (select k.* from public.stock k where k.product_id = t3.id offset 0) k) k
+        on k.warehouse_id = h.id and k.product_id = t.id
+      left join (select r.warehouse_id w, r.product_id x, pg_catalog.sum(r.qty) qty from public.stock_reservations r
+        where r.product_id in (select t2.id from items t2) group by r.warehouse_id, r.product_id) r on r.w = h.id and r.x = t.id
+      left join pending p on p.w = h.id and p.x = t.id
+      left join uncovered u on u.w = h.id and u.x = t.id
+  ), promised as materialized (
+    select s.box, z.w, pg_catalog.sum(pg_catalog.ceil(greatest(0, z.pend + z.cu - z.free)::numeric / s.pack_size)) packs
+    from sachets s join fig z on z.x = s.id group by s.box, z.w
+  ), nets as materialized (
+    select f.w, l.id, f.free - f.pend - f.cu
+      + coalesce(greatest(0, b.free - b.cu - b.pend) * l.pack_size, 0) - coalesce(m.packs, 0) net
+    from live l join fig f on f.x = l.id
+      left join fig b on b.w = f.w and b.x = l.pack_of
+      left join promised m on m.box = l.id and m.w = f.w
+  ), marked as (
+    select n.id, a.area_id, a.area_name, a.province_id, a.warehouse_id, n.net > 0 covered
+    from areas a join nets n on n.w = a.warehouse_id
+  ), by_province as (
+    select m.id, m.province_id, pg_catalog.count(*) total, pg_catalog.count(*) filter (where m.covered) covered,
+      pg_catalog.count(distinct m.warehouse_id) warehouses,
+      pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', m.area_id, 'name', m.area_name) order by m.area_name)
+        filter (where m.covered) covered_areas
+    from marked m group by m.id, m.province_id
+  ), scope as materialized (
+    select b.id,
+      coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('id', b.province_id,
+          'name', p.name, 'coverage', case when b.covered = b.total then 'full' else 'partial' end,
+          'areas', case when b.covered < b.total and b.warehouses > 1 then b.covered_areas end)) order by p.name)
+        filter (where b.covered > 0), '[]'::jsonb) provinces,
+      pg_catalog.count(*) served, pg_catalog.count(*) filter (where b.covered = b.total) "full"
+    from by_province b join public.delivery_provinces p on p.id = b.province_id
+    group by b.id
+  ), main_net as materialized (
+    select n.id, n.net from nets n join main m on m.id = n.w
+  )
+  select s.id, pg_catalog.jsonb_strip_nulls(case
+      when sc.served > 0 and sc."full" = sc.served then pg_catalog.jsonb_build_object('state', 'available')
+      when pg_catalog.jsonb_array_length(sc.provinces) > 0 then pg_catalog.jsonb_build_object('state', 'provinces', 'provinces', sc.provinces)
+      else pg_catalog.jsonb_build_object('state', 'out', 'on_request', coalesce(mn.net, 0) > 0) end
+    || pg_catalog.jsonb_build_object('mode', 'auto')
+    || case when s.has_row then pg_catalog.jsonb_build_object('soon', s.state = 'soon' or s.soon_line,
+      'eta_date', s.eta_date, 'eta_source', case when s.eta_date is not null then s.eta_source end) else '{}'::jsonb end)
+  from asked s left join scope sc on sc.id = s.id left join main_net mn on mn.id = s.id where s.auto
+  union all
+  select s.id, naturecare_private.availability_label(s.id) from asked s where not s.auto
+$$;
 
 create function naturecare_private.catalogue_labels(p_ids uuid[]) returns table (product_id uuid, label jsonb)
 language sql stable security definer set search_path = '' as $$
@@ -60,12 +188,19 @@ language sql stable security definer set search_path = '' as $$
     group by v.id
   ), representatives as materialized (
     select c.warehouses, pg_catalog.min(c.id::text)::uuid id from coverage c group by c.warehouses
+  ), batch as materialized (
+    -- Every label of the call in one pass (catalogue_label_batch, doc §22.3), not availability_label once per product.
+    -- No call at all when nothing is asked.
+    select b.product_id, b.label from (select array(select r.id from representatives r
+        union select e.product_id from exceptions e where e.product_id in (select v.id from vis v)) ids) x
+      cross join lateral naturecare_private.catalogue_label_batch(x.ids) b
+    where pg_catalog.cardinality(x.ids) > 0
   ), labels as materialized (
-    select r.warehouses, naturecare_private.availability_label(r.id) value from representatives r
+    select r.warehouses, b.label value from representatives r join batch b on b.product_id = r.id
   )
   select c.id, l.value from coverage c join labels l using (warehouses)
   union all
-  select e.product_id, naturecare_private.availability_label(e.product_id) from exceptions e
+  select e.product_id, b.label from exceptions e join batch b on b.product_id = e.product_id
   where e.product_id in (select v.id from vis v)
 $$;
 
@@ -170,7 +305,8 @@ $$;
 
 -- The labels of the visible products in p_ids (null: every visible product): the kept ones that are still valid, and
 -- the stale ones computed now and kept. `computed`: this call computed the label (kept, or not when it could not be),
--- so the lane sends it. No call ever waits on another (load model: 58 of the 60 pool connections
+-- so the lane sends it; `sent`: of those, the ones a device may not hold yet (no label was kept before, it flipped, or
+-- it was not kept). No call ever waits on another (load model: 58 of the 60 pool connections
 -- slept in the old lock's poll after a burst of orders):
 -- - a stale label with a kept one is computed only when this call can lock its row at once (FOR UPDATE SKIP LOCKED,
 --   no shared lock table); a row held by another call is being computed and kept by it, whose `L` row this viewer's
@@ -186,7 +322,8 @@ $$;
 --   label. More than 100 (a first catalogue) are kept under the cache's exclusive lock taken at once, or answered with
 --   a retryable 55P03 at once, never after a wait.
 -- A read-only transaction computes without keeping; its cursor is marked (catalogue_sync_core).
-create function naturecare_private.catalogue_label_map(p_ids uuid[]) returns table (product_id uuid, label jsonb, computed boolean)
+create function naturecare_private.catalogue_label_map(p_ids uuid[]) returns table (product_id uuid, label jsonb, computed boolean,
+  sent boolean)
 language plpgsql volatile security definer set search_path = '' as $$
 #variable_conflict use_column
 declare
@@ -233,18 +370,18 @@ begin
     -- A new statement, after the locks: it sees every label kept before them, so one kept meanwhile is fresh again.
     v_mine := naturecare_private.catalogue_label_stale(v_mine || v_newmine);
     return query
-      select m.product_id, m.label, true from naturecare_private.catalogue_label_keep(v_mine) m
+      select m.product_id, m.label, true, m.sent from naturecare_private.catalogue_label_keep(v_mine) m
       union all
-      select l.product_id, l.label, true from naturecare_private.catalogue_labels(v_unkept) l where pg_catalog.cardinality(v_unkept) > 0
+      select l.product_id, l.label, true, true from naturecare_private.catalogue_labels(v_unkept) l where pg_catalog.cardinality(v_unkept) > 0
       union all
-      select k.product_id, k.label, false from naturecare_private.catalogue_label_cache k
+      select k.product_id, k.label, false, false from naturecare_private.catalogue_label_cache k
       where k.product_id = any(v_vis) and not k.product_id = any(v_mine);
   else
     v_stale := v_new || v_old;
     return query
-      select l.product_id, l.label, true from naturecare_private.catalogue_labels(v_stale) l where pg_catalog.cardinality(v_stale) > 0
+      select l.product_id, l.label, true, true from naturecare_private.catalogue_labels(v_stale) l where pg_catalog.cardinality(v_stale) > 0
       union all
-      select k.product_id, k.label, false from naturecare_private.catalogue_label_cache k
+      select k.product_id, k.label, false, false from naturecare_private.catalogue_label_cache k
       where k.product_id = any(v_vis) and not k.product_id = any(v_stale);
   end if;
 end $$;
@@ -332,15 +469,28 @@ language sql volatile security definer set search_path = '' as $$
   select pg_catalog.cardinality(naturecare_private.catalogue_label_advance(greatest(p_max, 1)))
 $$;
 
+-- The governorates served by several warehouses, as marketer_availability_catalogue() lists them, with each province
+-- checked once rather than once per area (materialized, so that the check is not pushed below the distinct). The list
+-- changes only with the geography, which logs an `A` row.
+create function naturecare_private.catalogue_label_multi() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce((with s as materialized (
+      select distinct a.province_id from naturecare_private.served_areas() a)
+    select pg_catalog.jsonb_agg(distinct s.province_id) from s
+    where naturecare_private.province_multi_warehouse(s.province_id)), '[]'::jsonb)
+$$;
+
 -- The labels of a set of products (null: every visible product, `all: true`), without checked_at. With p_send (gap
 -- plan step 4) `set` names only the products of p_send and those whose label this call computed; null: every one.
-create function naturecare_private.catalogue_label_body(p_ids uuid[], p_send uuid[] default null) returns jsonb
-language sql volatile security definer set search_path = '' as $$
+-- With p_flips (a geography change), of the labels this call computed only those a device may not hold (`sent`), and
+-- never `all`: every visible product's stale label is computed when it can be, and only its flip travels.
+create function naturecare_private.catalogue_label_body(p_ids uuid[], p_send uuid[] default null, p_flips boolean default false)
+returns jsonb language sql volatile security definer set search_path = '' as $$
   with l as materialized (
     select x.product_id, x.label, naturecare_private.catalogue_label_key(x.label) k from naturecare_private.catalogue_label_map(p_ids) x
-    where p_send is null or x.computed or x.product_id = any(p_send)
+    where (p_send is null and not p_flips) or (case when p_flips then x.sent else x.computed end) or x.product_id = any(p_send)
   )
-  select pg_catalog.jsonb_build_object('all', p_ids is null,
+  select pg_catalog.jsonb_build_object('all', p_ids is null and not p_flips,
       'dict', coalesce((select pg_catalog.jsonb_object_agg(d.k, d.label) from (select distinct on (l.k) l.k, l.label from l) d), '{}'::jsonb),
       'set', coalesce((select pg_catalog.jsonb_object_agg(l.product_id, l.k) from l), '{}'::jsonb))
     -- `del`: the products of the subset without a label that a device may hold one for, that is whose label was ever
@@ -353,14 +503,10 @@ language sql volatile security definer set search_path = '' as $$
         and not exists (select 1 from public.products p join public.product_categories c on c.id = p.category_id and c.active
           where p.id = x and p.active and p.app_published and p.archived_at is null)
       except select l.product_id from l))) end
-    -- The same list as marketer_availability_catalogue(), with each province checked once rather than once per area
-    -- (materialized, so that the check is not pushed below the distinct). Only with every label (gap plan step 4): the
-    -- list changes only with the geography, whose `A` row makes the lane carry every label; a subset lane leaves it out
-    -- and the device keeps the list it holds.
-    || case when p_ids is not null then '{}'::jsonb else pg_catalog.jsonb_build_object('multi_provinces', coalesce((with s as materialized (
-        select distinct a.province_id from naturecare_private.served_areas() a)
-      select pg_catalog.jsonb_agg(distinct s.province_id) from s
-      where naturecare_private.province_multi_warehouse(s.province_id)), '[]'::jsonb)) end
+    -- The governorates' list with every label (gap plan step 4); a subset lane carries it only after a geography
+    -- change (catalogue_sync_core below), otherwise the device keeps the list it holds.
+    || case when p_ids is not null then '{}'::jsonb
+      else pg_catalog.jsonb_build_object('multi_provinces', naturecare_private.catalogue_label_multi()) end
 $$;
 
 -- The labels lane for a set of products (null: every visible product, `all: true`).
@@ -373,8 +519,10 @@ alter function naturecare_private.catalogue_sync_core("char", text, text, uuid) 
 
 -- The sync with the labels lane on its first page (§7). Flips only (gap plan step 4): a product touched by an `a` row
 -- (an order, a stock move) is sent only when its label flipped, that is when it has an `L` row in the window, or when
--- this call computed it again; a product touched by a content `p` row (it may have been shown or hidden) and the
--- products of a geography change (`A`, every label) are always sent.
+-- this call computed it again; a product touched by a content `p` row (it may have been shown or hidden) is always
+-- sent. A geography change (`A`) sends the governorates' list and, like an `a` row for every product, only the labels
+-- that flipped: the lap and the syncs recompute every label it made stale, and each one that differs is an `L` row of a
+-- later window (re-measure of 21 December: sending every label cost about 117 KB gzip a session at 5,200 SKUs).
 --
 -- Why that is exact: a label changes only when one of its inputs changes, which logs an `a`, `A` or content `p` row;
 -- whoever computes it after that change (a writable sync or the lap) keeps it, comparing it with the kept label and
@@ -392,7 +540,7 @@ declare
   v_out jsonb; v_cursor text := p_cursor; v_own xid8; v_f text;
   v_old pg_snapshot; v_first pg_snapshot; v_all boolean; v_keys uuid[]; v_ids uuid[]; v_pkeys uuid[]; v_flips uuid[]; v_send uuid[];
   v_ro boolean := pg_catalog.current_setting('transaction_read_only') = 'on';
-  v_mark boolean := false; v_lane jsonb; v_parts text[]; v_key text; v_lap uuid[] := '{}';
+  v_mark boolean := false; v_lane jsonb; v_parts text[]; v_key text; v_lap uuid[] := '{}'; v_geo boolean; v_x jsonb;
 begin
   -- The lane's own marks ride after the top-level hash (cursor field 3, page token field 6): `~<xid>` the transaction
   -- whose `L` rows this device already got (it computed them), `r` a read-only call before. The core never sees them:
@@ -445,13 +593,13 @@ begin
       array(select distinct r2.key from rows r2 where r2.key is not null and r2.kind in ('a', 'p')),
       array(select distinct r2.key from rows r2 where r2.key is not null and r2.kind = 'p'),
       array(select distinct r2.key from rows r2 where r2.key is not null and r2.kind = 'L')
-    into v_all, v_keys, v_pkeys, v_flips from rows r;
+    into v_geo, v_keys, v_pkeys, v_flips from rows r;
     v_flips := array(select x from pg_catalog.unnest(v_flips) x union select x from pg_catalog.unnest(v_lap) x);
     -- A marked cursor (a read-only sync before) takes every label at its next writable sync.
-    v_all := v_all or (v_mark and not v_ro);
+    v_all := v_mark and not v_ro;
     if v_all then
       v_lane := naturecare_private.catalogue_label_lane(null);
-    elsif pg_catalog.cardinality(v_keys) > 0 or pg_catalog.cardinality(v_flips) > 0 then
+    elsif pg_catalog.cardinality(v_keys) > 0 or pg_catalog.cardinality(v_flips) > 0 or v_geo then
       -- A content key may be a family: its members. A box opens into its sachets and a sachet draws on its box.
       v_ids := array(select x from pg_catalog.unnest(v_keys) x union select q.id from public.products q where q.family_id = any(v_keys));
       v_ids := array(select x from pg_catalog.unnest(v_ids) x
@@ -463,8 +611,8 @@ begin
         union select q.pack_of from public.products q where q.id = any(v_send) and q.pack_of is not null
         union select x from pg_catalog.unnest(v_flips) x);
       -- Each label is kept per product, so a subset costs its own labels only: every label is sent only when the
-      -- touched products are more than half the visible ones. (The flips are not counted: the computer of a geography
-      -- change meets its own `L` rows in its next window, and gets those labels once more.)
+      -- touched products are more than half the visible ones. (The flips are not counted: after a geography change
+      -- they may be most labels, and only those that flipped travel.)
       v_all := pg_catalog.cardinality(v_ids) > 100 and pg_catalog.cardinality(v_ids) * 2 > (select pg_catalog.count(*)
           from public.products p where p.active and p.app_published and p.archived_at is null);
       v_ids := array(select x from pg_catalog.unnest(v_ids) x union select x from pg_catalog.unnest(v_flips) x);
@@ -472,8 +620,17 @@ begin
         v_lane := naturecare_private.catalogue_label_lane(null);
       else
         v_lane := naturecare_private.catalogue_label_lane(v_ids, v_send);
+        if v_geo then
+          -- A geography change: the stale labels of every visible product this call can compute (not past
+          -- naturecare.catalogue_label_slice_over: then the lap does), kept, and only those that flipped sent, with the
+          -- governorates' list. The others' flips reach the device through their `L` rows.
+          v_x := naturecare_private.catalogue_label_body(null, v_send, true);
+          v_lane := v_lane || pg_catalog.jsonb_build_object('dict', (v_lane -> 'dict') || (v_x -> 'dict'),
+            'set', (v_lane -> 'set') || (v_x -> 'set'), 'multi_provinces', v_x -> 'multi_provinces');
         -- Nothing flipped: no lane.
-        if v_lane -> 'set' = '{}'::jsonb and pg_catalog.jsonb_array_length(v_lane -> 'del') = 0 then v_lane := null; end if;
+        elsif v_lane -> 'set' = '{}'::jsonb and pg_catalog.jsonb_array_length(v_lane -> 'del') = 0 then
+          v_lane := null;
+        end if;
       end if;
     end if;
   end if;
@@ -513,8 +670,9 @@ begin
   return v_out;
 end $$;
 
-revoke all on function naturecare_private.catalogue_labels(uuid[]), naturecare_private.catalogue_label_key(jsonb),
-  naturecare_private.catalogue_label_map(uuid[]), naturecare_private.catalogue_label_body(uuid[], uuid[]),
+revoke all on function naturecare_private.catalogue_label_batch(uuid[]), naturecare_private.catalogue_labels(uuid[]), naturecare_private.catalogue_label_key(jsonb),
+  naturecare_private.catalogue_label_multi(),
+  naturecare_private.catalogue_label_map(uuid[]), naturecare_private.catalogue_label_body(uuid[], uuid[], boolean),
   naturecare_private.catalogue_label_lane(uuid[], uuid[]), naturecare_private.catalogue_refresh_labels(integer),
   naturecare_private.catalogue_label_stale(uuid[]), naturecare_private.catalogue_label_keep(uuid[]),
   naturecare_private.catalogue_label_advance(integer),

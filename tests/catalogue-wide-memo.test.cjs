@@ -63,6 +63,22 @@ test('catalogue wide memo | only the current event is kept, under bounded slots'
   assert.ok(hints.every(ms=>ms>=4000&&ms<=8000),`ten audiences lack 150 pages: ${hints.join(', ')}`);
  });
 
+ // Verifier finding (round 2): an event is counted by every page it has kept, not only by its pages kept in the last
+ // 30 s. A finished event (16 of 16 pages, 6 of them recent) lacks nothing; an event under way with 10 of 16 pages (4
+ // recent) lacks 6, not 12. Here: 2 own pages + 6 = 8 pages, 1.6 s over two slots, 1.2 to 2 s with the spread.
+ await t.test('the retry hint counts each event by all the pages it kept',async()=>{
+  await c.db.exec('begin');
+  let hints;
+  try{
+   await c.db.query('delete from naturecare_private.catalogue_team_patches');
+   await c.db.query(`insert into naturecare_private.catalogue_team_patches(aud,mkey,nb,bucket,body,at)
+    select a.id,'margin|x1|',16,b,'{}'::jsonb,case when b<a.recent then now() else now()-interval '5 minutes' end
+    from (values(gen_random_uuid(),16,6),(gen_random_uuid(),10,4)) a(id,kept,recent),generate_series(0,15) b where b<a.kept`);
+   hints=(await c.db.query(`select naturecare_private.catalogue_wide_retry_ms($1,'margin|x9|',2) ms from generate_series(1,20)`,[c.teams.A])).rows.map(r=>r.ms);
+  }finally{await c.db.exec('rollback');}
+  assert.ok(hints.every(ms=>ms>=1200&&ms<=2000),`a finished event lacks nothing, one under way lacks 6 pages: ${hints.join(', ')}`);
+ });
+
  // Review finding wide-geo-memo-4: the next pages a call computes are chosen first, then try-locked one by one up to
  // naturecare.catalogue_wide_group; a volatile try-lock in the query under `order by … limit` locked every candidate
  // until the commit, so the audience's other callers found nothing left to compute.

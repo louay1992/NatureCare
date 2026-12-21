@@ -37,7 +37,8 @@ end $$;
 -- The night runs in p_shards sessions side by side (review finding night-perf-1: one session reconciles 400 audiences
 -- in about 28 minutes at 5,200 SKUs, over the owner's 25-minute budget; two take about 14). Session 0 is the nightly job
 -- (the ranks, its shard, then the end of the night once the others are done); session i is its own job a minute later,
--- after the ranks, so that every shard reads the night's ranks.
+-- after the ranks, so that every shard reads the night's ranks. Shard 0 waits for them, started or not yet (within
+-- naturecare.catalogue_shard_grace, 5 minutes), so a small fleet that ends shard 0 first reports no shard missing.
 create or replace function naturecare_private.catalogue_jobs_schedule(p_shards integer default 2) returns integer
 language plpgsql volatile security definer set search_path = '' as $$
 begin

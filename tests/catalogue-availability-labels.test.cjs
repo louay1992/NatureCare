@@ -6,7 +6,8 @@
 // - no function or view in the closure of the labels reads the clock, so a label stays valid until an input changes;
 // - the sync's labels lane (§7): a viewer that merges `labels` (dictionary, `set`, `del`, `all`) holds exactly
 //   marketer_availability_catalogue() after every change, including a box whose sachets follow it (pack expansion), a
-//   product hidden and deleted, a geography change (every label) and more than 400 changed products (`all: true`).
+//   product hidden and deleted, a geography change (only the labels that flipped, with the governorates' list, at the
+//   very next sync while the stale labels are few) and more than 400 changed products (`all: true`).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {syncFixture,sync,assembleLabels}=require('./support/catalogue-sync-client.cjs');
@@ -185,9 +186,20 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
  });
  await step('category off',()=>c.raw('update product_categories set active=false where id=$1',[c.hair]));
  await step('category on',()=>c.raw('update product_categories set active=true where id=$1',[c.hair]));
- await step('an area closes: every label',()=>c.raw('update delivery_areas set active=false where id=$1',[c.areaC]),(x,v)=>{
-  assert.equal(x.lane[0]?.all,true,`${v}: a geography change sends every label`);
+ // A geography change: every viewer is exact at its very next sync (the stale labels are fewer than
+ // naturecare.catalogue_label_slice_over, so the first sync computes them all), yet the lane carries only the labels
+ // that flipped and the governorates' list, not every label (re-measure of 21 December: about 117 KB gzip a session).
+ const before=(await c.raw('select pg_current_xact_id()::text x'))[0].x;
+ const closed=await step('an area closes: the labels that flipped',()=>c.raw('update delivery_areas set active=false where id=$1',[c.areaC]),(x,v)=>{
+  assert.equal(x.lane.length,1,`${v}: one lane`);
+  assert.notEqual(x.lane[0].all,true,`${v}: not every label`);
+  assert.ok(Array.isArray(x.lane[0].multi_provinces),`${v}: with the governorates' list`);
  });
+ const geoFlips=Number((await c.raw(`select count(distinct key) n from naturecare_private.catalogue_changes where kind='L' and xid>$1::xid8`,[before]))[0].n);
+ for(const [v,x] of Object.entries(closed)){
+  const n=Object.keys(x.lane[0].set||{}).length;
+  assert.ok(n>0&&n<=geoFlips,`${v}: ${n} labels sent, ${geoFlips} flipped`);
+ }
  await step('the area opens again',()=>c.raw('update delivery_areas set active=true where id=$1',[c.areaC]));
  // Each label is kept per product (catalogue_label_cache), so many changed products cost their own labels only: the
  // lane stays a subset until it would carry more than half the visible products (the load model found that a switch
@@ -230,13 +242,16 @@ test('catalogue labels | every label is computed once per change, not once per v
  const lane=async({readOnly=false}={})=>{
   await c.db.exec(`reset role;begin${readOnly?' read only':''};set local track_functions='all'`);
   try{
-   // The view also holds counts not yet flushed from earlier transactions: take the difference.
-   const count=async()=>Number((await c.db.query("select coalesce(sum(calls),0) n from pg_stat_xact_user_functions where funcname='availability_label'")).rows[0].n);
+   // The view also holds counts not yet flushed from earlier transactions: take the difference. A computation is a
+   // run of availability_label (a manual label) or of catalogue_label_batch (every other label, in one pass); the
+   // labels it kept are the cache rows this transaction wrote.
+   const count=async()=>Number((await c.db.query("select coalesce(sum(calls),0) n from pg_stat_xact_user_functions where funcname in ('availability_label','catalogue_label_batch')")).rows[0].n);
    const before=await count();
    const l=(await c.db.query('select naturecare_private.catalogue_label_lane(null) l')).rows[0].l;
    const runs=await count()-before;
+   const kept=Number((await c.db.query('select count(*) n from naturecare_private.catalogue_label_cache where xmin=pg_current_xact_id()::xid')).rows[0].n);
    await c.db.exec('commit');
-   return {runs,map:Object.fromEntries(Object.entries(l.set).map(([k,v])=>[k,l.dict[v]])),lane:l};
+   return {runs,kept,map:Object.fromEntries(Object.entries(l.set).map(([k,v])=>[k,l.dict[v]])),lane:l};
   }catch(e){await c.db.exec('rollback');throw e;}
  };
  const exact=async(x,label)=>assert.deepEqual(x.map,(await labels(c)).products,label);
@@ -250,7 +265,7 @@ test('catalogue labels | every label is computed once per change, not once per v
  await c.raw('update stock set qty=0 where product_id=$1',[c.bulk[5]]);
  const moved=await lane();
  assert.ok(moved.runs>0,'a stock change computes them again');await exact(moved,'after a stock change');
- assert.ok(moved.runs<=2,`only the moved product's label is computed again (${moved.runs} runs)`);
+ assert.ok(moved.kept>=1&&moved.kept<=2,`only the moved product's label is computed again (${moved.kept} kept)`);
  assert.equal((await lane()).runs,0);
  await c.raw('update delivery_areas set active=false where id=$1',[c.areaB]);
  const ro=await lane({readOnly:true});

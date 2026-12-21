@@ -240,38 +240,51 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   assert.deepEqual(assemble(states.A2),await fresh('A2'),'A2 after the margin change');
   await exact('after the order lock held elsewhere');
   console.log(`11. order lock held elsewhere: A2's ${a2.length} pages answered from the order memo`);
-  // 12. The labels lane never runs under a wide slot (review finding wide-geo-memo-8): A1's sync after a geography
-  //     change and a store-wide offer waits for the label cache's lock (another session computes every label); while it
-  //     waits, B1's wide page still gets the only slot.
+  // 12. A delta's labels lane never runs under a wide slot (review finding wide-geo-memo-8): the lane runs before the
+  //     core, which takes the slot. A1's window holds a stock move (her lane reads the label cache) and a store-wide
+  //     offer (her core needs a wide slot); B1 got the stock move already, so only her core runs. While A1's lane is
+  //     held on the label cache (a session holds the table), A1 holds no wide slot and B1 still gets the only one.
   for(const x of [Q1,Q3])await x.query("set naturecare.catalogue_wide_slots='1'");
-  await Q1.query("set naturecare.catalogue_label_slice_over='100000'");
-  await Q3.query("set naturecare.catalogue_label_slice_over='10'");
-  await c.raw('update delivery_areas set active=false where id=$1',[c.area]);
+  await W.query('update stock set qty=qty+1 where product_id=$1',[c.bulk[30]]);
+  await syncOne('B1');
   await c.raw(`insert into product_offers(id,title,kind,scope,discount_type,discount_value,position,active,starts_at,channels)
    values(gen_random_uuid(),'Store-wide -4','discount','all','percent',2,94,true,now(),array['customer','personal'])`);
-  const labelLock="hashtext('naturecare.catalogue_label_cache')";
-  await X.query(`select pg_advisory_lock(${labelLock})`);
-  let b12;
+  const slotHeld=pid=>X.query(`select count(*)::int n from pg_locks where locktype='advisory' and pid=$1 and granted
+   and ((classid::bigint<<32)|objid::bigint)=${slot}`,[pid]);
+  let b12,laneHeld=false,a1Slot;
+  await X.query('begin');
   try{
+   await X.query('lock table naturecare_private.catalogue_label_cache in access exclusive mode');
    const pid=(await Q1.query('select pg_backend_pid() p')).rows[0].p;
    const a12=on(Q1).call('A1','select catalogue_sync($1,null)',[states.A1.cursor]).then(x=>x,e=>e);
-   for(let i=0;i<200;i++){
-    if((await X.query('select wait_event from pg_stat_activity where pid=$1',[pid])).rows[0]?.wait_event==='PgSleep')break;
-    await sleep(25);
+   for(let i=0;i<200&&!laneHeld;i++){
+    laneHeld=(await R.query('select wait_event_type from pg_stat_activity where pid=$1',[pid])).rows[0]?.wait_event_type==='Lock';
+    if(!laneHeld)await sleep(25);
    }
+   a1Slot=(await slotHeld(pid)).rows[0].n;
    b12=await on(Q3).call('B1','select catalogue_sync($1,null)',[states.B1.cursor]);
-   await a12;
-  }finally{await X.query(`select pg_advisory_unlock(${labelLock})`);}
-  assert.notEqual(b12.mode,'wait',`B1 gets the slot while A1 waits for the labels (${JSON.stringify(b12).slice(0,120)})`);
-  await c.raw('update delivery_areas set active=true where id=$1',[c.area]);
-  for(const x of [Q1,Q3])await x.query('reset naturecare.catalogue_label_slice_over');
-  await exact('after the labels lane waited');
-  console.log('12. labels lane waiting for the label lock: another team still gets the only wide slot');
+   await X.query('rollback');
+   const a=await a12;
+   if(a instanceof Error)throw a;
+  }finally{await X.query('rollback').catch(()=>{});}
+  assert.ok(laneHeld,'A1\'s labels lane waits on the label cache');
+  assert.equal(a1Slot,0,'A1 holds no wide slot while her labels lane runs');
+  assert.notEqual(b12.mode,'wait',`B1 gets the only slot while A1's lane runs (${JSON.stringify(b12).slice(0,120)})`);
+  await exact('after the labels lane ran beside a wide page');
+  console.log('12. a delta\'s labels lane runs before its wide page: another team still gets the only wide slot');
   // 13. A wide page not ready yet does not hold back the narrow part of the answer (review finding wide-geo-memo-2,
   //     §20.3 "the very next sync"): A1's `wait` answer carries the price patch of the product changed beside the
-  //     team's margin change, without a cursor or page token; the patient retry then converges, exact.
+  //     team's margin change, without a cursor or page token; the patient retry then converges, exact. The catalogue
+  //     spans several pages, and the narrow part of every page rides on the first page's wait (verifier, round 2: only
+  //     page 0's did): a price on another page, and a product hidden there.
+  const nb13=Number((await c.raw('select naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams())) n'))[0].n);
+  const [far,farHidden]=(await c.raw(`select p.id from products p where p.id=any($1::uuid[])
+   and naturecare_private.catalogue_bucket(coalesce(p.family_id,p.id),$2)<>0 order by p.id limit 2`,[[P(3),...c.bulk.slice(60,120)],nb13])).map(x=>x.id);
+  assert.ok(nb13>1&&farHidden,`a catalogue of ${nb13} pages, with products off the first page`);
   await c.raw('update sales_teams set default_margin=default_margin+1 where id=$1',[c.teams.A]);
   await price(W,2,4);
+  await W.query('update products set price=price+3 where id=$1',[far]);
+  await W.query('update products set app_published=false where id=$1',[farHidden]);
   await X.query(`select pg_advisory_lock(${slot})`);
   let w13;
   try{w13=await on(Q1).call('A1','select catalogue_sync($1,null)',[states.A1.cursor]);}
@@ -280,8 +293,12 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   for(const k of ['cursor','page'])assert.ok(!(k in w13),`a wait answer carries no ${k}`);
   const narrow13=[...(w13.cards||[]).map(x=>x.family?'f:'+x.family.id:'s:'+x.id),...(w13.patches||[]).flatMap(b=>b.r.map(row=>row[0]))];
   assert.ok(narrow13.includes('s:'+P(2)),`the narrow patch rides on the wait answer: ${narrow13.slice(0,5).join(', ')}`);
+  assert.ok(narrow13.includes('s:'+far),`and the price of another page: ${narrow13.slice(0,5).join(', ')}`);
+  assert.ok((w13.removed||[]).includes('s:'+farHidden),`and the product hidden on another page: ${JSON.stringify(w13.removed)}`);
   states.A1=(await sync(patient(on(Q1)),'A1',states.A1)).state;
   await exact('after a wait answer with its narrow part');
+  await W.query('update products set app_published=true where id=$1',[farHidden]);
+  await exact('after the hidden product is back');
   console.log(`13. wide page not ready: the wait answer carries the narrow part (${narrow13.length} keys)`);
 
   const labelsExact=async label=>{
@@ -294,8 +311,10 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   // 14. A sync never waits on the label cache: 150 labels flipped by a burst of stock moves while another session holds
   //    the cache's lock (as the night does) and a third holds half of their rows (as a sync computing them does). The
   //    load model found 58 of 60 pool connections sleeping in that lock's poll after a burst of orders.
+  //    The labels whose rows were held are left to the lap, one step per writable sync (no step interval here; default
+  //    1 s) from wherever the lap stands, and reach each viewer through `L` rows: every viewer is exact within the syncs
+  //    of one whole lap plus one, never waiting. (Which sync's step reaches them depends on the lap's position.)
   const burst=c.bulk.slice(40,190),Y=more[11];
-  // The labels left to the lap are finished by the next sync's step: no step interval here (default 1 s).
   await main.query("select set_config('naturecare.catalogue_label_lap_every','0',false)");
   await W.query('update stock set qty=0 where product_id=any($1::uuid[])',[burst]);
   await X.query('begin');await X.query("select pg_advisory_xact_lock(hashtext('naturecare.catalogue_label_cache'))");
@@ -306,9 +325,15 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   const waited=Date.now()-started;
   await Y.query('commit');await X.query('commit');
   assert.ok(waited<3000,`the sync answered in ${waited} ms beside the held cache lock and rows`);
-  await exact('after a burst beside the held cache lock');
-  await labelsExact('labels after a burst beside the held cache lock');
-  console.log(`14. a burst of 150 flips beside the held cache lock: the sync answered in ${waited} ms; every viewer exact`);
+  const lapSteps=Math.ceil(Number((await c.raw('select count(*) n from naturecare_private.catalogue_label_cache'))[0].n)/1600)+1;
+  let rounds=0;
+  for(;;){
+   rounds++;
+   await exact(`after a burst beside the held cache lock, sync ${rounds}`);
+   try{await labelsExact(`labels after a burst beside the held cache lock, sync ${rounds}`);break;}
+   catch(e){if(rounds>lapSteps)throw e;}
+  }
+  console.log(`14. a burst of 150 flips beside the held cache lock: the sync answered in ${waited} ms; every viewer exact after ${rounds} sync(s) each (bound ${lapSteps+1})`);
 
   // 15. A label flipped while another session holds the label cache's lock (as the night does), then flipped back: the
   //    viewer that was sent the flip is sent the way back (review finding exactness-labels-unkept-flip-back).
@@ -322,6 +347,73 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   await exact('a label flipped under the cache lock, then back');
   await labelsExact('labels after the flip and back');
   console.log('15. a label flipped under the cache lock and back: every viewer exact');
+
+  // The night in shards (catalogue_jobs_schedule: shard 0 with the ranks, the other shards a minute later). N is the
+  // smallest number of shards that leaves audiences in shard 0 and elsewhere (the teams' ids are random).
+  const shardsOf=n=>c.raw(`select x.kind::text,x.team::text aud,(hashtext(x.team::text) & 2147483647) % $1 shard from (
+    select 'm'::"char" kind,t.id team from sales_teams t where t.active
+     and exists (select 1 from marketer_memberships m where m.team_id=t.id and m.status='approved')
+    union all select 's',t.id from sales_teams t where t.active and t.supervisor_auth_id is not null) x order by 1,2`,[n]);
+  let N=2;
+  while(N<8&&new Set((await shardsOf(N)).map(a=>a.shard===0)).size<2)N++;
+  const audiences=await shardsOf(N),nightConns=more.slice(0,N);
+  const pidOf=async x=>(await x.query('select pg_backend_pid() p')).rows[0].p;
+  const waitingOn=async(pid,ev)=>(await R.query('select wait_event_type,wait_event from pg_stat_activity where pid=$1',[pid])).rows[0]?.[ev];
+  const driftRows=async()=>(await c.raw('select lane,detail from naturecare_private.catalogue_drift order by id')).map(x=>JSON.stringify(x));
+
+  // 16. The default schedule with a small fleet (review finding of 2026-12-21): shard 0 is done with the ranks and its
+  //     few audiences before the other shards' jobs start. It waits for them instead of finding last night's rows,
+  //     reporting them missing and ending the night first: no `shard` drift, nothing overdue, and the end of the night
+  //     comes after every shard.
+  await c.raw(`update naturecare_private.catalogue_reconcile_state set at=at-interval '1 day'`);
+  await c.raw(`insert into naturecare_private.catalogue_reconcile_runs(shard,shards,started_at,beat_at,finished_at)
+   select i,$1,now()-interval '1 day',now()-interval '1 day',now()-interval '1 day' from generate_series(0,$1-1) i
+   on conflict (shard) do update set shards=excluded.shards,started_at=excluded.started_at,beat_at=excluded.beat_at,finished_at=excluded.finished_at`,[N]);
+  const drift16=await driftRows();
+  const pid16=await pidOf(nightConns[0]);
+  let night0Done=false;
+  const night0=nightConns[0].query('call naturecare_private.catalogue_nightly($1)',[N]).then(()=>null,e=>e).finally(()=>{night0Done=true;});
+  // The other shards start once shard 0 is waiting, or done.
+  for(let i=0;i<1200&&!night0Done&&await waitingOn(pid16,'wait_event')!=='PgSleep';i++)await sleep(25);
+  const others16=await Promise.all(nightConns.slice(1).map((x,i)=>x.query('call naturecare_private.catalogue_reconcile(null,$1,$2)',[i+1,N]).then(()=>null,e=>e)));
+  assert.deepEqual([await night0,...others16],Array(N).fill(null),'every shard ran');
+  assert.deepEqual((await driftRows()).slice(drift16.length),[],'no drift: no shard reported missing');
+  assert.deepEqual(await c.raw('select * from naturecare_private.catalogue_reconcile_overdue'),[],'nothing overdue');
+  const runs16=await c.raw('select shard,finished_at from naturecare_private.catalogue_reconcile_runs order by shard');
+  for(const r of runs16.slice(1))assert.ok(runs16[0].finished_at>=r.finished_at,`the night ends after shard ${r.shard}`);
+  const tonight=await c.raw(`select count(*)::int n from naturecare_private.catalogue_reconcile_state where kind<>'L' and at>now()-interval '1 hour'`);
+  assert.equal(tonight[0].n,audiences.length,'every audience reconciled tonight');
+  console.log(`16. the default schedule with a small fleet: shard 0 waited for the ${N-1} later shard(s); no drift, nothing overdue`);
+
+  // 17. A shard that started and never ends (its session held on its audiences' state rows) is waited for at most
+  //     naturecare.catalogue_shard_wait (review finding night-perf-4): shard 0 then ends the night and keeps the held
+  //     audiences overdue for the next night.
+  const stuck=audiences.filter(a=>a.shard!==0),busy=[...new Set(stuck.map(a=>a.shard))];
+  await c.raw(`insert into naturecare_private.catalogue_reconcile_state(kind,aud,snap,at)
+   select k::"char",a::uuid,pg_current_snapshot(),now()-interval '1 day' from unnest($1::text[],$2::text[]) x(k,a)
+   on conflict (kind,aud) do update set at=excluded.at`,
+   [stuck.map(a=>a.kind),stuck.map(a=>a.aud)]);
+  let ended17,ms17;
+  const late=[];
+  await X.query('begin');
+  try{
+   await X.query(`select 1 from naturecare_private.catalogue_reconcile_state s join unnest($1::text[],$2::text[]) x(k,a)
+     on s.kind::text=x.k and s.aud::text=x.a for update of s`,[stuck.map(a=>a.kind),stuck.map(a=>a.aud)]);
+   const pids=await Promise.all(busy.map(i=>pidOf(nightConns[i])));
+   for(let i=1;i<N;i++)late.push(nightConns[i].query('call naturecare_private.catalogue_reconcile(null,$1,$2)',[i,N]).then(()=>null,e=>e));
+   for(let i=0;i<400&&!(await Promise.all(pids.map(p=>waitingOn(p,'wait_event_type')))).every(w=>w==='Lock');i++)await sleep(25);
+   await nightConns[0].query("set naturecare.catalogue_shard_wait='2 seconds'");
+   const t17=Date.now();
+   ended17=await nightConns[0].query('call naturecare_private.catalogue_reconcile(null,0,$1)',[N]).then(()=>null,e=>e);
+   ms17=Date.now()-t17;
+  }finally{await X.query('commit');}
+  await Promise.all(late);
+  await nightConns[0].query('reset naturecare.catalogue_shard_wait');
+  assert.equal(ended17,null,'shard 0 ends the night');
+  assert.ok(ms17>=2000&&ms17<15000,`shard 0 waited ${ms17} ms for the held shard(s) (at most 2 s of waiting)`);
+  assert.deepEqual((await c.raw('select kind::text,aud::text from naturecare_private.catalogue_reconcile_overdue order by 1,2')),
+   stuck.map(a=>({kind:a.kind,aud:a.aud})),'the held audiences are kept for the next night');
+  console.log(`17. a shard held mid-night: shard 0 waited ${ms17} ms (bound 2 s) and kept ${stuck.length} audience(s) overdue`);
   console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
  }finally{
   await Promise.allSettled(conns.map(x=>x.end()));

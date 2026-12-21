@@ -293,6 +293,31 @@ language sql stable security definer set search_path = '' as $$
   from ps left join k on k.fam = ps.fam
 $$;
 
+-- naturecare_private.team_margin(p_team, p_product) for a product whose price the caller already holds (p_price, the
+-- product's own price, as offer_map returns it in regular_admin_price): the same answer without reading the product
+-- once more for each card.
+create function naturecare_private.catalogue_team_margin(p_team uuid, p_product uuid, p_price numeric) returns numeric
+language sql stable set search_path = '' as $$
+  select coalesce(m.margin, t.default_margin) from public.sales_teams t join public.commerce_settings s on s.id
+    left join public.team_product_margins m on m.team_id = t.id and m.product_id = p_product
+    where t.id = p_team and naturecare_private.team_price_valid(
+      p_price, coalesce(m.margin, t.default_margin), m.pin_blocked, s.supervisor_min, s.supervisor_max)
+$$;
+
+-- attach_deal_offers (20261219140000_set_based_offers.sql:104) with the product's price it already reads handed to
+-- catalogue_team_margin, so a card with a deal reads its product once, not twice.
+create or replace function naturecare_private.attach_deal_offers(p jsonb, p_deal jsonb, p_delivery jsonb, p_team uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select p || case when deal.v is null then '{}'::jsonb else jsonb_build_object('deal_offer', deal.v) end
+    || case when p_delivery is null then '{}'::jsonb else jsonb_build_object('delivery_offer', p_delivery) end
+  from (select case when p_deal is null or p_team is null then p_deal else (
+      select case when offered.price is not null then p_deal || jsonb_build_object('team_price', offered.price) end
+      from (select (select naturecare_private.supervisor_unit_price(
+          naturecare_private.offer_price('percent', (p_deal ->> 'discount_value')::numeric, product.price),
+          naturecare_private.catalogue_team_margin(p_team, product.id, product.price))
+        from public.products product where product.id = (p ->> 'id')::uuid) price) offered) end v) deal
+$$;
+
 -- Layer 4: discounts and the drop rule, for the subset's products; `_vis` loses what the drop rule drops.
 create or replace function public.commerce_catalog_before_options()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
@@ -308,9 +333,11 @@ begin
       from jsonb_array_elements(coalesce(doc -> 'products', '[]'::jsonb)) with ordinality e(p, ord)
         left join m on m.product_id = (e.p ->> 'id')::uuid
     ), priced as (
+      -- team_margin(team, product) inline: the product's price is the offer's regular_admin_price (offer_map reads it
+      -- from the same row), so the product is not read once more for each card (re-measure of 21 Dec, doc §21.7).
       select e.*, case when e.o is not null then case when team is null then (e.o ->> 'admin_price')::numeric else
         naturecare_private.supervisor_unit_price((e.o ->> 'admin_price')::numeric,
-          naturecare_private.team_margin(team, (e.p ->> 'id')::uuid)) end end b
+          naturecare_private.catalogue_team_margin(team, (e.p ->> 'id')::uuid, (e.o ->> 'regular_admin_price')::numeric)) end end b
       from e
     )
     select jsonb_agg(case when o is null then p else p || jsonb_build_object('price', b, 'regular_price', p -> 'price',
@@ -540,7 +567,7 @@ language sql stable set search_path = '' as $$
   select o.product_id from naturecare_private.offer_map('customer', p_ids, array['discount']) o
   where o.discount is not null and case when p_team is null then (o.discount ->> 'admin_price')::numeric
     else naturecare_private.supervisor_unit_price((o.discount ->> 'admin_price')::numeric,
-      naturecare_private.team_margin(p_team, o.product_id)) end is null
+      naturecare_private.catalogue_team_margin(p_team, o.product_id, (o.discount ->> 'regular_admin_price')::numeric)) end is null
 $$;
 
 -- The full card order of a viewer's catalogue (p_team null: a supervisor), without building cards: the same visible
@@ -582,6 +609,7 @@ revoke all on function naturecare_private.catalogue_fams(), naturecare_private.c
   naturecare_private.catalogue_with_top(), naturecare_private.catalogue_subset_ids(), naturecare_private.catalogue_viewer_bind(),
   naturecare_private.catalogue_member(), naturecare_private.catalogue_sale_team_id(),
   naturecare_private.offer_cover_fams(public.product_offers), naturecare_private.seller_dropped(uuid, uuid[]),
+  naturecare_private.catalogue_team_margin(uuid, uuid, numeric),
   naturecare_private.catalogue_card_order(uuid), naturecare_private.catalogue_gkey(jsonb),
   naturecare_private.with_options_subset(jsonb)
   from public, anon, authenticated;
