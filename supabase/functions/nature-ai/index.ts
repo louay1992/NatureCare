@@ -39,13 +39,26 @@ Deno.serve(createNatureAiHandler({
     });
     const { data: verified, error } = await caller.auth.getUser(token);
     if (error || !verified.user) return null;
+    // Resolve only the signed-in seller's unique, pre-authorized seat. The DB still checks
+    // current membership, active personal store and account status on every read.
+    if (scope.role && !Object.hasOwn(scope, "storeId")) {
+      const match = roster().filter((s) =>
+        s.account === verified.user.id && s.role === scope.role &&
+        s.platform === scope.platform && s.appVersion === scope.appVersion &&
+        (!scope.teamId || s.team === scope.teamId)
+      );
+      if (match.length !== 1) return null;
+      scope = { ...scope, teamId: match[0].team, storeId: match[0].store };
+    }
     const result = await caller.rpc("nature_ai_identity", { p_user: verified.user.id, p_scope: scope })
       .abortSignal(AbortSignal.timeout(5000));
     if (result.error || !result.data || result.data.account !== verified.user.id) return null;
     return result.data as Identity;
   },
   async rpc(name, args) {
-    if (!service || !["nature_ai_control", "nature_ai_ledger"].includes(name)) throw new Error("lab_closed");
+    if (
+      !service || !["nature_ai_control", "nature_ai_ledger", "nature_ai_handoff", "nature_ai_sale_open"].includes(name)
+    ) throw new Error("lab_closed");
     const { data, error } = await service.rpc(name, args).abortSignal(AbortSignal.timeout(5000));
     if (error) throw new Error("lab_unavailable");
     return data;

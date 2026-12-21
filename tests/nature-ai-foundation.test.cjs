@@ -77,11 +77,23 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
         return c.one('select nature_ai_identity($1,$2)',[owner,selector]);
       }
       if(!['seller','admin'].includes(token))return null;
+      if(selector.role&&!selector.storeId&&selector.role===member.role){
+        selector={...selector,storeId:member.store,teamId:selector.teamId||member.team};
+      }
       return c.call(token,'select nature_ai_identity($1,$2)',[c.who(token).uid,selector]);
     },
     async rpc(name,args){
       calls.push(args.p_action);
       const ledger=name==='nature_ai_ledger';
+      if(name==='nature_ai_sale_open'){
+        await c.db.exec('reset role;set role service_role');
+        return c.one('select nature_ai_sale_open($1)',[args.p_area]);
+      }
+      if(name==='nature_ai_handoff'){
+        await c.db.exec('reset role;set role service_role');
+        return c.one('select nature_ai_handoff($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+          [args.p_scope,args.p_revision,args.p_granted,args.p_operation,args.p_version,args.p_displayed,args.p_fresh,args.p_prepare,args.p_area]);
+      }
       assert.ok(ledger||name==='nature_ai_control');
       await c.db.exec('reset role;set role service_role');
       const params=[args.p_action,args.p_scope,...(ledger?[args.p_operation_id]:[]),args.p_data];
@@ -206,6 +218,76 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     assert.equal((await run()).state,'succeeded');
     assert.ok((await change('stop')).ok);
     assert.equal((await run()).code,'disabled');
+  });
+
+  await t.test('phase 2 | seller calculators consume actual stock and quotes for both personal roles',async()=>{
+    const {checkStock,checkChoice,checkQuote,publicSummary,replyFor}=require('../apps/marketer/src/live/natureAi/review.ts');
+    const {blankChoice,optionsPacket}=require('../apps/marketer/src/live/storefront/checkoutOptions.ts');
+    await c.raw('update commerce_settings set availability_gate=true');
+    const items=[{product_id:id(1),qty:1,profit:2},{product_id:id(4),qty:2,profit:2}];
+    for(const [role,method] of [['seller','commerce_quote_order_v2'],['sup','supervisor_quote_sale']]){
+      const options=await c.call(role,'select commerce_checkout_options($1)',[c.area]);
+      const choice=blankChoice();
+      checkChoice(choice,options);
+      const params=[c.province,c.area,JSON.stringify(items),optionsPacket(choice)];
+      const quote=await c.call(role,'select '+method+'($1,$2,$3::jsonb,$4::jsonb)',params);
+      const quantities=checkQuote(quote,items,choice,options);
+      const stock=await c.call(role,'select marketer_availability_check($1,$2,$3::jsonb)',[c.province,c.area,JSON.stringify(quantities)]);
+      checkStock(stock,{area:c.area,province:c.province},quantities);
+      const external=publicSummary(quote);
+      assert.equal(external.total,quote.total);
+      assert.equal(external.fee,7);
+      assert.doesNotMatch(replyFor(external),/profit|سعر الشركة|ربح/);
+      const fresh=await c.call(role,'select '+method+'($1,$2,$3::jsonb,$4::jsonb)',params);
+      assert.deepEqual(fresh,quote);
+    }
+    assert.equal(await c.count('select count(*) n from orders'),startCount);
+  });
+
+  await t.test('sale.prepare | scoped review, concurrent versions and interrupted handoff',async()=>{
+    member.skills=[...skills,'sale.prepare'];
+    member.units=12;
+    const discovery={action:'workspace',scope:{role:member.role,platform:member.platform,appVersion:member.appVersion}};
+    assert.deepEqual(await send(discovery,'seller'),{ok:true,role:member.role,teamId:member.team,storeId:member.store,plan:'zahra'});
+    assert.equal((await send({...discovery,scope:{...discovery.scope,teamId:c.teams.B}},'seller')).code,'forbidden');
+    assert.equal((await send({...discovery,action:'balance'},'seller')).code,'invalid_scope');
+    assert.equal((await send({...discovery,scope:{...discovery.scope,role:'owner'}},'seller')).code,'invalid_scope');
+    assert.ok((await change('configure',{patch:{...patch,skills:member.skills}})).ok);
+    await seller({action:'consent',purpose:'assistant'});
+    const eligible=await seller({action:'eligibility'});
+    assert.equal(eligible.sales,true);
+    const before=await seller({action:'balance'});
+    const operationId=crypto.randomUUID();
+    const op={action:'run',operationId,task:{skill:'sale.prepare',version:1,input:{draftId:operationId}}};
+    assert.equal((await seller({...op,operationId:crypto.randomUUID()})).code,'invalid_operation');
+    assert.equal((await seller({...op,task:{...op.task,input:{...op.task.input,name:'private'}}})).code,'invalid_task');
+    const prepared=await seller(op);
+    assert.equal(prepared.resultCode,'sale_ready');
+    assert.equal((await seller(op)).receiptId,prepared.receiptId);
+    const areaId=id(534);
+    assert.deepEqual(await seller({action:'intake',areaId}),{ok:true,accepting:true});
+    const first={action:'review',areaId,operationId,version:1,displayed:'a'.repeat(64),fresh:'a'.repeat(64)};
+    const next={...first,version:2,displayed:'b'.repeat(64),fresh:'b'.repeat(64)};
+    assert.equal((await seller({...first,action:'handoff'})).code,'review_changed');
+    assert.equal((await seller(first)).transferred,false);
+    assert.equal((await seller({...next,version:1})).code,'review_changed');
+    assert.equal((await seller(next)).transferred,false);
+    assert.equal((await seller({...first,action:'handoff'})).code,'review_changed');
+    assert.equal((await seller({...next,action:'handoff',fresh:first.fresh})).code,'invalid_review');
+    await seller({action:'revoke',purpose:'assistant'});
+    assert.equal((await seller({...next,action:'handoff'})).code,'forbidden');
+    await seller({action:'consent',purpose:'assistant'});
+    assert.equal((await seller({...next,areaId:id(535),action:'handoff'})).code,'review_changed');
+    await c.raw('update customer_app_settings set paused_areas=array[$1::uuid]',[areaId]);
+    assert.deepEqual(await seller({action:'intake',areaId}),{ok:true,accepting:false});
+    assert.equal((await seller({...next,action:'handoff'})).code,'intake_paused');
+    await c.raw("update customer_app_settings set paused_areas='{}'");
+    assert.equal((await seller({...next,action:'handoff'})).transferred,true);
+    assert.equal((await seller({action:'status',operationId})).transferred,true);
+    assert.equal((await seller({...next,action:'handoff'})).code,'already_transferred');
+    assert.equal((await seller({action:'balance'})).remaining,before.remaining-2);
+    assert.equal(probes,0);
+    assert.equal(await c.count('select count(*) n from orders'),startCount);
   });
 
   await t.test('provider check needs a verified market and server seat, never charges on retry',async()=>{

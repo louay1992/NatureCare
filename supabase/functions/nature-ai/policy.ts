@@ -17,7 +17,7 @@ export type Actor = {
 // Keep the purpose list in sync with nature_ai_permissions. Granting assistant access
 // does not grant reminders. Neither purpose permits a raw transcript or recipient data.
 export const PURPOSES = {
-  assistant: ["caseId", "factId"],
+  assistant: ["caseId", "factId", "draftId"],
   reminder: ["reminderId", "dueAt"],
 } as const;
 export type Purpose = keyof typeof PURPOSES;
@@ -30,6 +30,7 @@ export const FACTS = {
 export type FactId = keyof typeof FACTS;
 
 export type Task =
+  | { skill: "sale.prepare"; version: 1; input: { draftId: string } }
   | { skill: "lab.simulate"; version: 1; input: { caseId: number } }
   | { skill: "knowledge.read"; version: 1; input: { factId: FactId } }
   | { skill: "provider.check"; version: 1; input: Record<string, never> };
@@ -41,6 +42,8 @@ const readOnly = {
   rollback: "manual", units: 0, maxCost: 0,
 } as const;
 export const SKILLS = {
+  // Synthetic units pay for a single prepared draft. Corrections, repricing and copying stay local.
+  "sale.prepare": { ...readOnly, roles: ["marketer", "supervisor"], input: ["draftId"], output: "draft_receipt", source: "seller_quote", units: 2 },
   "lab.simulate": { ...readOnly, input: ["caseId"], output: "simulation", source: "fixtures", units: 1 },
   "knowledge.read": { ...readOnly, input: ["factId"], output: "fact_or_missing", source: "approved_knowledge" },
   "provider.check": {
@@ -116,6 +119,10 @@ export function validatePolicy(raw: unknown): raw is Config {
 export function parseTask(raw: unknown): Task {
   if (exact(raw, ["skill", "version", "input"]) && raw.version === 1) {
     const { skill, version, input } = raw;
+    if (skill === "sale.prepare" && exact(input, SKILLS[skill].input) &&
+        typeof input.draftId === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(input.draftId)) {
+      return {skill, version, input: {draftId:input.draftId}};
+    }
     if (skill === "lab.simulate" && exact(input, SKILLS[skill].input)) {
       const caseId = input.caseId;
       if (typeof caseId === "number" && Number.isInteger(caseId) && caseId >= 1 && caseId <= 30) {

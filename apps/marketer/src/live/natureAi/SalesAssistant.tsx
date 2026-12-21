@@ -1,0 +1,206 @@
+import React, { useEffect, useRef, useState, useEffectEvent } from "react";
+import { ActivityIndicator, AppState, Modal, Platform, ScrollView, View } from "react-native";
+import { KeyboardRoom, ToastLayer } from "@naturecare/ui";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Button, Card, Txt } from "../../design/kit";
+import { usePalette } from "../../design/Theme";
+import type { Catalog, Order } from "../model";
+import type { Sales } from "../sales";
+import { openNatureAiLab, resolveWorkspace } from "./index";
+import { Manual } from "./Manual";
+import { SalesDesk } from "./SalesDesk";
+import { Face, type Plan } from "./Companion";
+
+export type Launch = { product?: string; order?: string };
+export type Props = {
+  owner: string;
+  name: string;
+  catalog: Catalog;
+  orders: Pick<Order, "id" | "order_no">[];
+  context: Launch;
+  sales: Sales;
+  supervisor: boolean;
+  reduced: boolean;
+  hidden: boolean;
+  offline: boolean;
+  onClose: () => void;
+  openCart: () => void;
+  openProducts: () => void;
+};
+export type Lab = ReturnType<typeof openNatureAiLab>;
+
+export default function SalesAssistant(props: Props) {
+  const { owner, catalog, supervisor, offline, onClose } = props;
+  const [gate, setGate] = useState<"opening" | "consent" | "ready" | "closed">("opening");
+  const [plan, setPlan] = useState<Plan>("zahra");
+  const [attempt, setAttempt] = useState(0);
+  const lab = useRef<Lab | null>(null);
+  const [granting, setGranting] = useState(false);
+  const [active, setActive] = useState<Lab>();
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const c = usePalette();
+  const insets = useSafeAreaInsets();
+  const dismiss = useEffectEvent(onClose);
+  useEffect(() => {
+    const abort = new AbortController();
+    const exit = () => {
+      abort.abort();
+      lab.current?.close();
+      lab.current = null;
+    };
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        exit();
+        dismiss();
+      }
+    });
+    async function start() {
+      setGate("opening");
+      if (offline) throw Error("offline");
+      const workspace = await resolveWorkspace(
+        owner,
+        supervisor ? "supervisor" : "marketer",
+        catalog.team_id,
+        abort.signal,
+      );
+      if (abort.signal.aborted) return;
+      const session = openNatureAiLab(
+        () => (abort.signal.aborted ? null : workspace),
+        () => !abort.signal.aborted,
+      );
+      lab.current = session;
+      const access = await session.eligibility();
+      if (abort.signal.aborted) return;
+      if (!access.ok || !access.sales || !access.plan) throw Error("disabled");
+      setPlan(access.plan);
+      setActive(session);
+      setGate(access.consent ? "ready" : "consent");
+    }
+    void start().catch(() => {
+      if (!abort.signal.aborted) setGate("closed");
+    });
+    return () => {
+      exit();
+      sub.remove();
+    };
+  }, [owner, supervisor, catalog.team_id, offline, attempt]);
+  async function grant() {
+    const instance = lab.current;
+    if (!instance || granting) return;
+    setGranting(true);
+    try {
+      const answer = await instance.permission("consent", "assistant");
+      if (!answer.ok || !answer.consent) throw Error();
+      const access = await instance.eligibility();
+      if (!access.ok || !access.sales || access.plan !== plan || !access.consent) throw Error();
+      if (lab.current === instance) setGate("ready");
+    } catch {
+      if (lab.current === instance) setGate("closed");
+    } finally {
+      setGranting(false);
+    }
+  }
+  return (
+    <Modal animationType={props.reduced ? "none" : "fade"} visible transparent onRequestClose={onClose}>
+      <KeyboardRoom
+        reveal
+        style={{
+          flex: 1,
+          justifyContent: "flex-end",
+          alignItems: "center",
+          paddingTop: insets.top + 10,
+          backgroundColor: c.ink + "70",
+        }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View
+          accessibilityViewIsModal
+          style={{
+            width: "100%",
+            maxWidth: 580,
+            height: "96%",
+            paddingBottom: insets.bottom,
+            borderTopLeftRadius: 30,
+            borderTopRightRadius: 30,
+            backgroundColor: c.ivory,
+            overflow: "hidden",
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row-reverse",
+              alignItems: "center",
+              paddingHorizontal: 16,
+              paddingVertical: 9,
+              gap: 8,
+              backgroundColor: c.surface,
+            }}
+          >
+            {(gate === "ready" || gate === "consent") && <Face plan={plan} />}
+            <View style={{ flex: 1 }}>
+              <Txt tone="brand">NatureCare AI</Txt>
+              <Txt kind="small" tone="soft">
+                {gate === "ready" || gate === "consent"
+                  ? plan === "zahra"
+                    ? "اسألي زَهرة · مجانية"
+                    : "اسألي وَردة · اشتراك"
+                  : "معاينة خاصة"}
+              </Txt>
+            </View>
+            <Button variant="ghost" title="إغلاق" onPress={onClose} />
+          </View>
+          <ScrollView
+            ref={scroll}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}
+          >
+            {gate === "opening" && <ActivityIndicator color={c.brand} accessibilityLabel="عم تحقّق من الحساب" />}
+            {gate === "closed" && (
+              <>
+                <Txt>
+                  {offline
+                    ? "ما في اتصال. المسودة المحفوظة بترجع بعد التحقق."
+                    : "المختبر مغلق أو التجربة مو متاحة لهالحساب. راجعي السجل لما ترجع الخدمة."}
+                </Txt>
+                <Manual {...props} />
+                <Button
+                  title="إعادة التحقّق"
+                  variant="secondary"
+                  disabled={offline}
+                  onPress={() => setAttempt((n) => n + 1)}
+                />
+              </>
+            )}
+            {gate === "consent" && (
+              <Card style={{ gap: 12 }}>
+                <Txt kind="heading">قبل ما نبلّش</Txt>
+                <Txt>
+                  تجربة ببيانات وهمية فقط. بفهم الرسالة عالجهاز، وما بحفظ النص ولا ببعتو لمزوّد. منراجع المنتجات
+                  والكميات والمنطقة مع نظام البيع.
+                </Txt>
+                <Txt>
+                  منحفظ مسودّة الشراء عالجهاز وإيصال تجريبي بالخادم. منتحقق من رمز المنطقة عند المراجعة. فيكي تسحبي
+                  الموافقة من السجل. ما رح ابعت رسالة أو ثبّت طلب عنك.
+                </Txt>
+                <Button title="موافقة على المساعدة" loading={granting} onPress={() => void grant()} />
+                <Button title="بكمّل لحالي" variant="ghost" onPress={() => setGate("closed")} />
+              </Card>
+            )}
+            {gate === "ready" && active && !offline && (
+              <SalesDesk
+                key={String(props.hidden)}
+                {...props}
+                lab={active}
+                plan={plan}
+                toTop={() => scroll.current?.scrollTo({ y: 0, animated: false })}
+                unavailable={() => setGate("closed")}
+              />
+            )}
+          </ScrollView>
+        </View>
+        <ToastLayer />
+      </KeyboardRoom>
+    </Modal>
+  );
+}

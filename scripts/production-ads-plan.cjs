@@ -215,6 +215,7 @@ laterConsoleFiles.push(
   '20261220235500_nature_ai_ledger.sql',
   '20261220235600_nature_ai_identity.sql',
   '20261220235700_nature_ai_lab.sql',
+  '20261221002000_nature_ai_sales_review.sql',
 );
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
