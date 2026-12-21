@@ -714,6 +714,7 @@ function waitReport(out, scale) {
 //    (the cursor is before both). Each probe is rolled back; three of each, the median kept.
 // 2. The slots are freed and N sessions (--wide-sessions) sync through the event as in wide(): the number of wait
 //    retries, their time and bytes, the event's CPU and convergence.
+// With --no-offer, the re-price alone (the control: the same narrow set without a wide event, so no wait).
 const REPRICE = Number(args['reprice-products'] || 400);
 async function waitNarrow(ctx, limit) {
   const SLOTS = [1, 2].map((i) => `pg_catalog.hashtextextended('naturecare-catalogue-wide-slot|${i}',0)`);
@@ -750,21 +751,25 @@ async function waitNarrow(ctx, limit) {
   let repriced;
   try {
     // The store-wide offer alone (the narrow set of the window is empty: no other write since the cursors).
-    await db.query(`insert into public.product_offers(id,title,kind,scope,discount_type,discount_value,starts_at,active,position,channels)
-      values($1,'عرض شامل مع إعادة تسعير','discount','all','percent',4,now(),true,5,'{customer,personal}')`, [u(`load-all-narrow-${SKUS}-${Date.now()}`)]);
-    const offerOnly = await probeWait('store-wide offer alone');
+    // --no-offer (the control): the re-price alone, no wide event, so no answer waits.
+    let offerOnly = null;
+    if (!args['no-offer']) {
+      await db.query(`insert into public.product_offers(id,title,kind,scope,discount_type,discount_value,starts_at,active,position,channels)
+        values($1,'عرض شامل مع إعادة تسعير','discount','all','percent',4,now(),true,5,'{customer,personal}')`, [u(`load-all-narrow-${SKUS}-${Date.now()}`)]);
+      offerOnly = await probeWait('store-wide offer alone');
+    }
     // A re-price of REPRICE products of whole categories, in the same window (one statement, as a console bulk edit).
     repriced = (await db.query(`with t as (select p.id from public.products p join public.product_categories c on c.id=p.category_id
         where p.active and p.app_published order by c.position, p.id limit $1)
       update public.products p set price=p.price+1000 from t where p.id=t.id returning p.category_id`, [REPRICE])).rows;
-    const both = await probeWait(`store-wide offer and ${repriced.length} re-priced products`);
+    const both = await probeWait(`${args['no-offer'] ? 'no offer,' : 'store-wide offer and'} ${repriced.length} re-priced products`);
     probes = { offer_only: offerOnly, offer_and_reprice: both };
   } finally {
     for (const k of SLOTS) await hold.query(`select pg_advisory_unlock(${k})`).catch(() => {});
     await hold.end();
   }
   await db.end();
-  const event = await wide(ctx, 'store_wide_offer_reprice', limit, { prepared: { since } });
+  const event = await wide(ctx, args['no-offer'] ? 'reprice_only' : 'store_wide_offer_reprice', limit, { prepared: { since } });
   return { reprice_products: repriced.length, reprice_categories: new Set(repriced.map((r) => r.category_id)).size, probes, event };
 }
 
