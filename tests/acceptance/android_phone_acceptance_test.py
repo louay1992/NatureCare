@@ -317,15 +317,25 @@ class AndroidPhonePartitionTest(unittest.TestCase):
     def test_workflow_schedules_each_part_and_keeps_its_shared_apk_and_timeout(self):
         workflow = Path(__file__).resolve().parents[2] / ".github/workflows/marketer-acceptance.yml"
         text = workflow.read_text()
-        actual = [part.strip() for part in re.search(r"part: \[([^]]+)\]", text).group(1).split(",")]
-        self.assertEqual(actual, ["account", *self.policy["PHONE_PARTS"], "prepared", "diagnostics", "wheel", "monthly", "prizes-products", "prizes-coupons",
-                                  *self.policy["CATALOGUE_PARTS"]])
-        device = text.split("\n  acceptance:\n", 1)[1]
-        self.assertIn("needs: [changes, apk]", device)
-        self.assertIn("timeout-minutes: 45", device)
-        self.assertIn("fail-fast: false", device)
-        self.assertIn("JOURNEY_PART: ${{ matrix.part }}", device)
-        self.assertIn("name: marketer-acceptance-${{ matrix.part }}", device)
+        jobs = re.split(r"\n  (?=[a-z-]+:\n)", text.split("\njobs:\n", 1)[1])
+        job = lambda name: next(block for block in jobs if block.startswith(name + ":\n"))
+        parts = lambda block: [part.strip() for part in re.search(r"part: \[([^]]+)\]", block).group(1).split(",")]
+        device = job("acceptance")
+        self.assertEqual(parts(device), ["account", *self.policy["PHONE_PARTS"], "prepared", "diagnostics", "wheel", "monthly", "prizes-products", "prizes-coupons"])
+        # The catalogue parts are their own job, so the nightly run on main leaves them out (a matrix entry cannot carry
+        # an if); they run on pull requests and manual runs with the same APK, emulator, timeout and artifacts.
+        catalogue = job("catalogue")
+        self.assertEqual(parts(catalogue), list(self.policy["CATALOGUE_PARTS"]))
+        self.assertIn("github.event_name != 'schedule'", catalogue.split("\n    name:", 1)[0])
+        self.assertNotIn("schedule", device.split("\n    name:", 1)[0], "the nightly run keeps every other device part")
+        for block in (device, catalogue):
+            self.assertIn("needs: [changes, apk]", block)
+            self.assertIn("timeout-minutes: 45", block)
+            self.assertIn("fail-fast: false", block)
+            self.assertIn("JOURNEY_PART: ${{ matrix.part }}", block)
+            self.assertIn("name: marketer-acceptance-${{ matrix.part }}", block)
+        self.assertIn("catalogue_5200_seed.sql", catalogue)
+        self.assertNotIn("catalogue_5200", device)
 
 
 if __name__ == "__main__":
