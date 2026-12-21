@@ -160,6 +160,129 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   assert.equal(found.length,base,`logged writes beside the reconciler are not drift: ${JSON.stringify(found)}`);
   await exact('after the reconciler beside writes');
   console.log('8. reconciler beside writes: no false drift');
+  // 9. A wide event (a store-wide offer) while the server's wide slots are taken (step 6 of the gap plan): the sync is
+  //    answered at once with `mode: 'wait'` and a retry hint, never queued on a lock; with the slot free again, several
+  //    syncs of the same audiences at the same moment all converge, exact, through `wait` answers and retries.
+  const crowdConns=more.slice(3,11);
+  for(const x of crowdConns)await x.query("set naturecare.catalogue_wide_slots='1'");
+  await c.raw(`insert into product_offers(id,title,kind,scope,discount_type,discount_value,position,active,starts_at,channels)
+   values(gen_random_uuid(),'Store-wide -2','discount','all','percent',4,91,true,now(),array['customer','personal'])`);
+  const slot="hashtextextended('naturecare-catalogue-wide-slot|1',0)";
+  await X.query(`select pg_advisory_lock(${slot})`);
+  const t9=performance.now();
+  const held=await on(crowdConns[0]).call('A1','select catalogue_sync($1,null)',[states.A1.cursor]);
+  const heldMs=performance.now()-t9;
+  await X.query(`select pg_advisory_unlock(${slot})`);
+  assert.equal(held.mode,'wait',`the slot is taken: wait (${JSON.stringify(held).slice(0,200)})`);
+  assert.ok(Number.isInteger(held.retry_ms)&&held.retry_ms>=500&&held.retry_ms<=10000,`a retry hint: ${held.retry_ms}`);
+  for(const k of ['cursor','page'])assert.ok(!(k in held),`a wait answer carries no ${k}`);
+  assert.ok(heldMs<2000,`answered at once (${Math.round(heldMs)} ms), not after a lock`);
+  let waits=0;
+  const patient=via=>({call:async(...a)=>{
+   for(let i=0;;i++){
+    const x=await via.call(...a);
+    if(!x||x.mode!=='wait')return x;
+    assert.ok(i<400,'a wait ends');
+    waits++;await sleep(Math.min(x.retry_ms,40));
+   }
+  }});
+  const crowd=crowdConns.map(x=>patient(on(x)));
+  const runs=await Promise.all(crowd.map(async(b,i)=>{const v=VIEWERS[i%VIEWERS.length];return {v,x:await sync(b,v,states[v])};}));
+  for(const {v,x} of runs){
+   assert.equal(x.stats.complete,false,`${v}: a wide event is a delta`);
+   assert.equal(x.stats.cards,0,`${v}: no full card`);
+   assert.deepEqual(assemble(x.state),await fresh(v),`after the wide event · ${v}`);
+   states[v]=x.state;
+  }
+  await exact('after the wide event');
+  console.log(`9. wide event with the slot taken: "wait" in ${Math.round(heldMs)} ms; ${runs.length} concurrent syncs exact (${waits} waits)`);
+  // 10. One marketer cannot hold the server's wide slots (review finding security-wide-slot-starvation): A1 keeps wide
+  //     calls of two different keys open at once (her cursor, and a page token she forged with an earlier time), as a
+  //     loop of parallel calls would; another team's member still gets a slot and her wide page, never `wait`.
+  const [Q1,Q2,Q3]=crowdConns;
+  for(const x of [Q1,Q2,Q3])await x.query("set naturecare.catalogue_wide_slots='2'");
+  const t10=(await c.raw("select (extract(epoch from now())*1000000)::bigint t"))[0].t;
+  await sleep(5);
+  await c.raw(`insert into product_offers(id,title,kind,scope,discount_type,discount_value,position,active,starts_at,channels)
+   values(gen_random_uuid(),'Store-wide -3','discount','all','percent',3,92,true,now(),array['customer','personal'])`);
+  const snap10=(await c.raw('select pg_current_snapshot()::text s'))[0].s;
+  const nb10=(await c.raw('select naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams())) n'))[0].n;
+  const forged=`p1.0.${nb10}.${t10}.${snap10}.-`;
+  await Q1.query('begin');await Q2.query('begin');
+  try{
+   const a1=await on(Q1).call('A1','select catalogue_sync($1,null)',[states.A1.cursor]);
+   await on(Q2).call('A1','select catalogue_sync($1,$2)',[states.A1.cursor,forged]);
+   assert.notEqual(a1.mode,'wait','the first of her calls computes');
+   const b1=await on(Q3).call('B1','select catalogue_sync($1,null)',[states.B1.cursor]);
+   assert.notEqual(b1.mode,'wait',`another team progresses while A1 holds her calls open (${JSON.stringify(b1).slice(0,120)})`);
+  }finally{await Q1.query('rollback');await Q2.query('rollback');}
+  await exact('after one member held the wide slots');
+  console.log('10. one member holding wide calls open: another team still gets its wide page');
+  // 11. The team's order lock is taken only to compute the order again (review finding wide-geo-memo-3): once A1's
+  //     last page has computed the order after a margin change, A2's last page reads it from the memo even while
+  //     another call of the team holds the order lock (a narrow sync writing it, or a teammate's last page).
+  states.A2=(await sync(c,'A2',empty())).state;
+  await c.raw('update sales_teams set default_margin=default_margin+1 where id=$1',[c.teams.A]);
+  await syncOne('A1');
+  const orderLock=`hashtextextended('naturecare-catalogue-memo|order|${c.teams.A}|m',0)`;
+  await X.query(`select pg_advisory_lock(${orderLock})`);
+  const a2=[];
+  try{
+   for(let page=null;;){
+    const x=await on(Q1).call('A2','select catalogue_sync($1,$2)',[states.A2.cursor,page]);
+    a2.push(x.mode);
+    if(x.mode==='wait'||!x.page)break;
+    page=x.page;
+   }
+  }finally{await X.query(`select pg_advisory_unlock(${orderLock})`);}
+  assert.ok(!a2.includes('wait'),`A2's pages with the order lock held elsewhere: ${a2.join(', ')}`);
+  states.A2=(await sync(c,'A2',states.A2)).state;
+  assert.deepEqual(assemble(states.A2),await fresh('A2'),'A2 after the margin change');
+  await exact('after the order lock held elsewhere');
+  console.log(`11. order lock held elsewhere: A2's ${a2.length} pages answered from the order memo`);
+  // 12. The labels lane never runs under a wide slot (review finding wide-geo-memo-8): A1's sync after a geography
+  //     change and a store-wide offer waits for the label cache's lock (another session computes every label); while it
+  //     waits, B1's wide page still gets the only slot.
+  for(const x of [Q1,Q3])await x.query("set naturecare.catalogue_wide_slots='1'");
+  await Q1.query("set naturecare.catalogue_label_slice_over='100000'");
+  await Q3.query("set naturecare.catalogue_label_slice_over='10'");
+  await c.raw('update delivery_areas set active=false where id=$1',[c.area]);
+  await c.raw(`insert into product_offers(id,title,kind,scope,discount_type,discount_value,position,active,starts_at,channels)
+   values(gen_random_uuid(),'Store-wide -4','discount','all','percent',2,94,true,now(),array['customer','personal'])`);
+  const labelLock="hashtext('naturecare.catalogue_label_cache')";
+  await X.query(`select pg_advisory_lock(${labelLock})`);
+  let b12;
+  try{
+   const pid=(await Q1.query('select pg_backend_pid() p')).rows[0].p;
+   const a12=on(Q1).call('A1','select catalogue_sync($1,null)',[states.A1.cursor]).then(x=>x,e=>e);
+   for(let i=0;i<200;i++){
+    if((await X.query('select wait_event from pg_stat_activity where pid=$1',[pid])).rows[0]?.wait_event==='PgSleep')break;
+    await sleep(25);
+   }
+   b12=await on(Q3).call('B1','select catalogue_sync($1,null)',[states.B1.cursor]);
+   await a12;
+  }finally{await X.query(`select pg_advisory_unlock(${labelLock})`);}
+  assert.notEqual(b12.mode,'wait',`B1 gets the slot while A1 waits for the labels (${JSON.stringify(b12).slice(0,120)})`);
+  await c.raw('update delivery_areas set active=true where id=$1',[c.area]);
+  for(const x of [Q1,Q3])await x.query('reset naturecare.catalogue_label_slice_over');
+  await exact('after the labels lane waited');
+  console.log('12. labels lane waiting for the label lock: another team still gets the only wide slot');
+  // 13. A wide page not ready yet does not hold back the narrow part of the answer (review finding wide-geo-memo-2,
+  //     §20.3 "the very next sync"): A1's `wait` answer carries the price patch of the product changed beside the
+  //     team's margin change, without a cursor or page token; the patient retry then converges, exact.
+  await c.raw('update sales_teams set default_margin=default_margin+1 where id=$1',[c.teams.A]);
+  await price(W,2,4);
+  await X.query(`select pg_advisory_lock(${slot})`);
+  let w13;
+  try{w13=await on(Q1).call('A1','select catalogue_sync($1,null)',[states.A1.cursor]);}
+  finally{await X.query(`select pg_advisory_unlock(${slot})`);}
+  assert.equal(w13.mode,'wait',`the wide page waits (${JSON.stringify(w13).slice(0,120)})`);
+  for(const k of ['cursor','page'])assert.ok(!(k in w13),`a wait answer carries no ${k}`);
+  const narrow13=[...(w13.cards||[]).map(x=>x.family?'f:'+x.family.id:'s:'+x.id),...(w13.patches||[]).flatMap(b=>b.r.map(row=>row[0]))];
+  assert.ok(narrow13.includes('s:'+P(2)),`the narrow patch rides on the wait answer: ${narrow13.slice(0,5).join(', ')}`);
+  states.A1=(await sync(patient(on(Q1)),'A1',states.A1)).state;
+  await exact('after a wait answer with its narrow part');
+  console.log(`13. wide page not ready: the wait answer carries the narrow part (${narrow13.length} keys)`);
   console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
  }finally{
   await Promise.allSettled(conns.map(x=>x.end()));

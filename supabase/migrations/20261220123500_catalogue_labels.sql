@@ -289,15 +289,20 @@ begin
     v_parts[3] := pg_catalog.split_part(pg_catalog.rtrim(v_f, 'r'), '~', 1);
     v_cursor := pg_catalog.array_to_string(v_parts, '.');
   end if;
-  v_out := naturecare_private.catalogue_sync_core_before_labels(p_kind, v_cursor, p_page, p_viewer);
-  -- Later pages, the order and the repair of a few cards carry no lane; nor does a wide page not ready yet (`wait`).
-  if p_page is not null or v_out ->> 'mode' = 'wait' then return v_out; end if;
-  if v_out ->> 'mode' = 'full' then
-    v_lane := naturecare_private.catalogue_label_lane(null);
-  else
-    -- A delta: the cursor was valid. The window is the one the core used: (the cursor's snapshot, the first page's].
-    v_old := (pg_catalog.string_to_array(p_cursor, '.'))[5]::pg_snapshot;
-    v_first := (pg_catalog.string_to_array(coalesce(v_out ->> 'page', v_out ->> 'cursor'), '.'))[5]::pg_snapshot;
+  -- A delta's lane is computed before the core (review finding wide-geo-memo-8): the core takes a wide slot for a wide
+  -- page, held to the commit, and the lane may wait up to 5 s for the label cache's lock or compute a slice of labels;
+  -- run after the core, it held one of the server's few wide slots all that time. The core reads the same window: its
+  -- first page's snapshot is the one taken here (naturecare.catalogue_first). The lane of a cursor the core then answers
+  -- with a complete set is dropped, and every label is sent after it, as before.
+  if p_page is null and pg_catalog.array_length(v_parts, 1) = 5 and v_parts[1] = 'c1' then
+    begin
+      v_old := v_parts[5]::pg_snapshot;
+    exception when others then v_old := null;
+    end;
+  end if;
+  if v_old is not null then
+    v_first := pg_catalog.pg_current_snapshot();
+    perform pg_catalog.set_config('naturecare.catalogue_first', v_first::text, true);
     with rows as (
       select c.kind, c.key from naturecare_private.catalogue_changes c
       where c.xid >= pg_catalog.pg_snapshot_xmin(v_old) and not pg_catalog.pg_visible_in_snapshot(c.xid, v_old)
@@ -346,6 +351,16 @@ begin
         if v_lane -> 'set' = '{}'::jsonb and pg_catalog.jsonb_array_length(v_lane -> 'del') = 0 then v_lane := null; end if;
       end if;
     end if;
+  end if;
+  v_out := naturecare_private.catalogue_sync_core_before_labels(p_kind, v_cursor, p_page, p_viewer);
+  perform pg_catalog.set_config('naturecare.catalogue_first', '', true);
+  -- Later pages, the order and the repair of a few cards carry no lane. A first page whose wide part is not ready yet
+  -- (`wait`) carries its delta's lane, with no mark: it has no cursor, and the call that ends the wait sends it again.
+  if p_page is not null then return v_out; end if;
+  if v_out ->> 'mode' = 'full' then
+    v_lane := naturecare_private.catalogue_label_lane(null);
+  elsif v_old is null then
+    v_lane := null;
   end if;
   if v_lane is not null then v_out := v_out || pg_catalog.jsonb_build_object('labels', v_lane); end if;
   -- The marks, on the cursor (one page) or the next page's token (its top-level hash field): this transaction when it

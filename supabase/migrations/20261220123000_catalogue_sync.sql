@@ -60,9 +60,13 @@ create table naturecare_private.catalogue_team_patches (
   body jsonb not null,
   at timestamptz not null default pg_catalog.now(),
   snap pg_snapshot,
+  -- The audience's event when the page was kept (catalogue_wide_event): the memo keeps pages by event, not by build time.
+  ev text,
   primary key (aud, mkey, nb, bucket)
 );
 create index catalogue_team_patches_base on naturecare_private.catalogue_team_patches (aud, nb, bucket, at desc);
+-- The events being computed now, for the retry hint (catalogue_wide_retry_ms).
+create index catalogue_team_patches_at on naturecare_private.catalogue_team_patches (at);
 alter table naturecare_private.catalogue_team_patches enable row level security;
 revoke all on naturecare_private.catalogue_team_patches from public, anon, authenticated;
 
@@ -518,15 +522,50 @@ end $$;
 -- One of the naturecare.catalogue_wide_slots server-wide slots (default 2), held to the end of the transaction, or
 -- false when all are taken; a slot this transaction already holds is taken again. The heavy work of a wide event (its
 -- pages, catalogue_wide_page, and the whole order of its last page, catalogue_order_of) runs only under one.
-create function naturecare_private.catalogue_wide_slot() returns boolean
+-- An audience (p_aud, p_kind: a team's marketers, a team's supervisor) holds at most naturecare.catalogue_wide_aud_slots
+-- of them at once (default 1, a try-lock of its own taken first): one member looping wide calls in parallel, forged page
+-- tokens included, can never hold every slot, so every other audience still gets one (review finding
+-- security-wide-slot-starvation).
+create function naturecare_private.catalogue_wide_slot(p_aud uuid, p_kind "char") returns boolean
 language plpgsql volatile security definer set search_path = '' as $$
-declare v_slots integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_slots', true), '')::integer, 2));
+declare
+  v_slots integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_slots', true), '')::integer, 2));
+  v_share integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_aud_slots', true), '')::integer, 1));
+  v_got boolean := false;
 begin
+  for j in 1..least(v_share, v_slots) loop
+    if pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-wide-aud|'
+        || coalesce(p_aud::text, '') || '|' || p_kind::text || '|' || j, 0)) then
+      v_got := true; exit;
+    end if;
+  end loop;
+  if not v_got then return false; end if;
   for i in 1..v_slots loop
     if pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-wide-slot|' || i, 0)) then return true; end if;
   end loop;
   return false;
 end $$;
+
+-- The audience's newest wide event as the server knows it now: `x<xid>` of its newest logged wide patch (a team's
+-- margin for marketers, a store-wide patch for both) and `b<epoch>:<offer>` of the newest store-wide offer boundary
+-- already passed, in catalogue_changed's notation, separated by `|`. A wide key whose parts are each empty or these is
+-- the key of the current event; any other key (a page token of an earlier event, or one a client forged) is answered
+-- for the call only, never kept (review finding security-wide-slot-starvation).
+create function naturecare_private.catalogue_wide_event(p_kind "char", p_team uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select coalesce('x' || greatest(
+      (select pg_catalog.max(c.xid) from naturecare_private.catalogue_changes c
+        where (c.kind = 'g' and c.patch and c.aud is null) or (p_kind = 'm' and c.kind = 't' and c.aud = p_team)),
+      (select pg_catalog.max(k.max_xid) from naturecare_private.catalogue_compact k
+        where (k.kind = 'g' and k.patch and k.aud = '00000000-0000-0000-0000-000000000000')
+          or (p_kind = 'm' and k.kind = 't' and k.aud = p_team)))::text, '')
+    || '|' || coalesce((select 'b' || pg_catalog.max(extract(epoch from greatest(
+        case when f.starts_at <= pg_catalog.now() then f.starts_at end,
+        case when f.ends_at <= pg_catalog.now() then f.ends_at end))::text || ':' || f.id::text)
+      from public.product_offers f where f.scope = 'all' and f.kind in ('discount', 'bundle', 'gift', 'multibuy', 'delivery')
+        and (f.starts_at <= pg_catalog.now() or f.ends_at <= pg_catalog.now())), '')
+$$;
+create index catalogue_changes_wide on naturecare_private.catalogue_changes (xid) where kind = 't' or (kind = 'g' and patch);
 
 -- One page of a wide patch (§20.1), computed once per (audience, change key, page count, page) and kept: later
 -- requesters of the same audience read it. Under a read-only transaction it is computed for the call only. Items carry
@@ -548,12 +587,13 @@ end $$;
 -- server-wide slots (default 2: a wide event never takes more than two cores, whatever the number of sessions). When
 -- either is taken the call computes another page of the same event that nobody has (so the work goes on while it waits)
 -- and returns null: the sync then answers `mode: 'wait'` with a retry hint, nothing else, and the app asks again.
-create function naturecare_private.catalogue_wide_page(p_kind "char", p_aud uuid, p_key text, p_group text, p_nb integer, p_b integer)
+create function naturecare_private.catalogue_wide_page(p_kind "char", p_aud uuid, p_key text, p_group text, p_nb integer, p_b integer,
+  p_token boolean)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare
   v jsonb; v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
   v_group integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_group', true), '')::integer, 1));
-  v_mine boolean; v_bs integer[];
+  v_mine boolean; v_bs integer[]; v_ev text; v_k text[]; v_c integer;
 begin
   select t.body into v from naturecare_private.catalogue_team_patches t
   where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
@@ -562,10 +602,19 @@ begin
   -- only, so client input can never grow the memo (review finding). Counted on a miss only: a hit reads no product.
   v_write := v_write and (p_nb = naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()))
     or exists (select 1 from naturecare_private.catalogue_team_patches t where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb));
+  -- A window that ends at a page token the client sent (p_token) is kept only when its key is the current event's: a
+  -- token of an earlier event, or a forged one, never writes the memo nor evicts a page of it (review finding
+  -- security-wide-slot-starvation). A first page's window ends now: its key is the current event's.
+  if v_write and p_token then
+    v_ev := naturecare_private.catalogue_wide_event(p_kind, p_aud);
+    v_k := pg_catalog.string_to_array(case when pg_catalog.left(p_key, 2) = 's|' then pg_catalog.substr(p_key, 3) else p_key end, '|');
+    v_write := (v_k[2] = '' or v_k[2] = pg_catalog.split_part(v_ev, '|', 1)) and (v_k[3] = '' or v_k[3] = pg_catalog.split_part(v_ev, '|', 2));
+  end if;
+  -- Every computation, kept or not, runs under the audience's share of the server's wide slots.
+  if not naturecare_private.catalogue_wide_slot(p_aud, p_kind) then return null; end if;
   if not v_write then
     return naturecare_private.catalogue_wide_build(p_kind, p_aud, p_key, p_group, p_nb, array[p_b], false);
   end if;
-  if not naturecare_private.catalogue_wide_slot() then return null; end if;
   v_mine := pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || p_b, 0));
   -- Its own page when nobody else is computing it (another call may have kept it between the first read and the lock),
   -- with the next pages of the event that nobody has and nobody is computing, up to naturecare.catalogue_wide_group
@@ -578,12 +627,22 @@ begin
     where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
     if v is not null then return v; end if;
   end if;
-  v_bs := case when v_mine then array[p_b] else '{}' end || array(
-    select o.b from (select (p_b + k) operator(pg_catalog.%) p_nb b, k from pg_catalog.generate_series(1, p_nb - 1) k) o
-    where not exists (select 1 from naturecare_private.catalogue_team_patches t
-        where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = o.b)
-      and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || o.b, 0))
-    order by o.k limit v_group - case when v_mine then 1 else 0 end);
+  -- The candidates are listed first, then try-locked one by one until enough are taken (review finding
+  -- wide-geo-memo-4: a try-lock in the query under `order by … limit` ran for every candidate and kept them all locked
+  -- to the commit, so the audience's other callers found no page left to compute).
+  v_bs := case when v_mine then array[p_b] else '{}' end;
+  if v_group > pg_catalog.cardinality(v_bs) then
+    foreach v_c in array array(
+      select o.b from (select (p_b + k) operator(pg_catalog.%) p_nb b, k from pg_catalog.generate_series(1, p_nb - 1) k) o
+      where not exists (select 1 from naturecare_private.catalogue_team_patches t
+          where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = o.b)
+      order by o.k) loop
+      if pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || v_c, 0)) then
+        v_bs := v_bs || v_c;
+        exit when pg_catalog.cardinality(v_bs) >= v_group;
+      end if;
+    end loop;
+  end if;
   -- Pages another call kept between the reads and the locks are not computed again.
   v_bs := array(select x from pg_catalog.unnest(v_bs) with ordinality u(x, n)
     where not exists (select 1 from naturecare_private.catalogue_team_patches t
@@ -594,14 +653,20 @@ begin
   return case when v_mine then v end;
 end $$;
 
--- How long a viewer told to wait should wait (ms): the pages of the event the audience still lacks over the slots, at
--- about 400 ms a page, between 0.7 and 8 s, spread by ±25% so that the waiting viewers do not come back together.
+-- How long a viewer told to wait should wait (ms): the pages the server's slots still have to compute, at about 400 ms
+-- a page over the slots, between 0.7 and 8 s, spread by ±25% so that the waiting viewers do not come back together, and
+-- never past 8 s. The slots are server-wide (review finding wide-geo-memo-5: counting this audience's pages alone told
+-- the viewers of 50 teams to come back dozens of times a page), so the backlog is the pages this audience's event still
+-- lacks and those of every other event being computed now (pages kept in the last 30 s, fewer than its page count).
 create function naturecare_private.catalogue_wide_retry_ms(p_aud uuid, p_key text, p_nb integer) returns integer
 language sql volatile set search_path = '' as $$
-  select (least(8000, greatest(700, (p_nb - (select count(*) from naturecare_private.catalogue_team_patches t
-      where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb)) * 400
+  select least(8000, (greatest(700, least(8000,
+      ((p_nb - (select count(*) from naturecare_private.catalogue_team_patches t where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb))
+        + coalesce((select sum(g.nb - g.n) from (select t.nb, count(*) n from naturecare_private.catalogue_team_patches t
+            where t.at > pg_catalog.now() - interval '30 seconds' and not (t.aud = p_aud and t.mkey = p_key)
+            group by t.aud, t.mkey, t.nb having count(*) < t.nb) g), 0)) * 400
       / greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_slots', true), '')::integer, 2))))
-    * (0.75 + pg_catalog.random() / 2))::integer
+    * (0.75 + pg_catalog.random() / 2))::integer)
 $$;
 
 -- The computation of pages p_bs (catalogue_wide_page's miss) from one read of the mirrored RPC, each kept when p_keep;
@@ -614,6 +679,7 @@ declare
   v_all text[] := naturecare_private.catalogue_patch_fields('all'); v_fields text[] := naturecare_private.catalogue_patch_fields(p_group);
   v_n integer; v_gidx integer[]; v_sup boolean := pg_catalog.left(p_key, 2) = 's|';
   v_bkey text; v_bbody jsonb; v_bsnap pg_snapshot; v_bt timestamptz;
+  v_ev text := naturecare_private.catalogue_wide_event(p_kind, p_aud);
 begin
   v_n := pg_catalog.cardinality(v_all);
   v_gidx := array(select pg_catalog.array_position(v_all, f.f) from pg_catalog.unnest(v_fields) with ordinality f(f, o) order by f.o);
@@ -634,11 +700,12 @@ begin
         (select coalesce(q.family_id, q.id) from public.products q where q.id = (e.p ->> 'id')::uuid limit 1), (e.p ->> 'id')::uuid) fam
       from pg_catalog.jsonb_array_elements(coalesce(v_all_doc -> 'products', '[]'::jsonb)) with ordinality e(p, n)) c
     where c.fam = any(v_fams)), '[]'::jsonb));
-  -- The base: the audience's latest other wide patch of this page.
+  -- The base: the audience's latest other wide patch of this page, of an earlier event first (a viewer can be at the
+  -- previous event's page; another key of this event is never her copy).
   select t.mkey, t.body, t.snap, t.at into v_bkey, v_bbody, v_bsnap, v_bt from naturecare_private.catalogue_team_patches t
   where t.aud = p_aud and t.nb = p_nb and t.bucket = p_b and (pg_catalog.left(t.mkey, 2) = 's|') = v_sup and t.mkey <> p_key
     and t.snap is not null
-  order by t.at desc limit 1;
+  order by t.ev is not distinct from v_ev, t.at desc limit 1;
   with cf as materialized (
     select c.fam, c.gkey, naturecare_private.catalogue_patch_of(c.card, v_all) p from naturecare_private.catalogue_card_fams(v_doc) c
   ), bi as materialized (
@@ -688,17 +755,25 @@ begin
       'removed', coalesce((select pg_catalog.jsonb_agg(rm.gkey order by rm.gkey) from rm where rm.b), '[]')) end)
   into v from ra, rb;
   if p_keep then
-    insert into naturecare_private.catalogue_team_patches(aud, mkey, nb, bucket, body, snap) values (p_aud, p_key, p_nb, p_b, v, v_snap)
+    insert into naturecare_private.catalogue_team_patches(aud, mkey, nb, bucket, body, snap, ev) values (p_aud, p_key, p_nb, p_b, v, v_snap, v_ev)
     on conflict do nothing;
     -- A bounded memo (owner's decision of 2026-12-20): an audience keeps the two latest events of each page, this one
-    -- and its base. An older event's page is never read again by a viewer at the base (its base is the latest other),
-    -- and a late viewer of an older event whose page is gone has it computed again under the same rule, exact as
-    -- before; the log's prune still trims the rest. 257 MB after one load day at 5,200 SKUs before this bound.
+    -- (every key of it: viewers whose windows hold its log row, its clock boundary or both) and the one before, its
+    -- base. Events are ordered by the event the server knew when each page was kept (review finding wide-geo-memo-6: by
+    -- build time, a late rebuild of an older event evicted the current event's page); only current events' pages are
+    -- kept (catalogue_wide_page). An older event's page is never read again by a viewer at the base, and a late viewer
+    -- of an older event whose page is gone has it computed again for her call, exact as before; the log's prune still
+    -- trims the rest. 257 MB after one load day at 5,200 SKUs before this bound. A row another builder is deleting is
+    -- skipped, never waited for.
     delete from naturecare_private.catalogue_team_patches t
-    where t.aud = p_aud and t.nb = p_nb and t.bucket = p_b and (pg_catalog.left(t.mkey, 2) = 's|') = v_sup
-      and t.mkey not in (select x.mkey from naturecare_private.catalogue_team_patches x
-        where x.aud = p_aud and x.nb = p_nb and x.bucket = p_b and (pg_catalog.left(x.mkey, 2) = 's|') = v_sup
-        order by x.at desc limit 2);
+    where (t.aud, t.mkey, t.nb, t.bucket) in (select x.aud, x.mkey, x.nb, x.bucket from naturecare_private.catalogue_team_patches x
+      where x.aud = p_aud and x.nb = p_nb and x.bucket = p_b and (pg_catalog.left(x.mkey, 2) = 's|') = v_sup
+        and x.ev is distinct from v_ev
+        and x.ev is distinct from (select y.ev from naturecare_private.catalogue_team_patches y
+          where y.aud = p_aud and y.nb = p_nb and y.bucket = p_b and (pg_catalog.left(y.mkey, 2) = 's|') = v_sup
+            and y.ev is distinct from v_ev
+          group by y.ev order by pg_catalog.max(y.at) desc limit 1)
+      for update skip locked);
   end if;
   v_first := coalesce(v_first, v);
   end loop;
@@ -846,7 +921,11 @@ begin
     -- wide slot, as the pages are, or not at all (no row: the core answers `wait`). Fifty teams' last pages computing
     -- their whole orders at once, on four cores shared with the pages, ran one of them into the 8 s timeout (0.7 s
     -- alone at 5,200 SKUs).
-    if pg_catalog.current_setting('naturecare.catalogue_order_slot', true) = 'on' and not naturecare_private.catalogue_wide_slot() then
+    -- One call of the audience computes it (the order memo's try-lock, held to the commit); the others wait for the memo.
+    if pg_catalog.current_setting('naturecare.catalogue_order_slot', true) = 'on'
+      and ((p_team is not null and v_write and not pg_catalog.pg_try_advisory_xact_lock(
+          pg_catalog.hashtextextended('naturecare-catalogue-memo|order|' || p_team::text || '|' || p_kind::text, 0)))
+        or not naturecare_private.catalogue_wide_slot(coalesce(p_team, '00000000-0000-4000-8000-00000000000b'), p_kind)) then
       return;
     end if;
     select coalesce(pg_catalog.array_agg(o.gkey order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id), '{}'),
@@ -884,7 +963,9 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   base constant uuid := '00000000-0000-4000-8000-00000000000b';
   us constant interval := interval '1 microsecond';
-  v_now pg_snapshot := pg_catalog.pg_current_snapshot();
+  -- The first page's snapshot: the labels wrapper's (20261220123500), taken before its lane, or now.
+  v_now pg_snapshot := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_first', true), '')::pg_snapshot,
+    pg_catalog.pg_current_snapshot());
   v_member uuid; v_team uuid; v_order_team uuid; v_aud uuid; v_maud uuid; v_mpre text := ''; v_view text; v_epoch integer;
   v_parts text[]; v_cview text; v_ctop text; v_t_old timestamptz; v_old pg_snapshot;
   v_first pg_snapshot := v_now; v_t_first timestamptz := pg_catalog.now(); v_b integer := 0; v_nb integer; v_th text; v_cap integer; v_new integer; v_cnt integer;
@@ -894,7 +975,7 @@ declare
   v_fields text[] := naturecare_private.catalogue_patch_fields('all');
   v_fa text[]; v_gidx integer[]; v_forced uuid[]; v_bsnap pg_snapshot; v_bt timestamptz; v_bw jsonb;
   v_top boolean; v_hit jsonb; v_miss uuid[]; v_x jsonb; v_msnap pg_snapshot; v_mr record; v_topj jsonb; v_tm record;
-  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
+  v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off'; v_wait boolean := false;
 begin
   if p_kind = 's' then
     v_team := p_viewer;
@@ -1006,20 +1087,22 @@ begin
           naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams())))
         else naturecare_private.catalogue_pages(pg_catalog.cardinality(v_cards) + pg_catalog.cardinality(v_patch)) end;
     end if;
-    -- A wide patch's page first (step 6): when it is not ready and this call cannot compute it, nothing else is done
-    -- and the viewer is told to come back (`mode: 'wait'`, `retry_ms`); her cursor and page token stay as they were.
+    -- A wide patch's page first (step 6): when it is not ready and this call cannot compute it, the viewer is told to
+    -- come back (`mode: 'wait'`, `retry_ms`), with no cursor nor page token: hers stay as they were. The narrow part of
+    -- the page still comes with it (review finding wide-geo-memo-2, §20.3: a limited offer that ran out, a hidden or
+    -- recalled card, at the very next sync, not after the event's convergence): the cards and patches of the families
+    -- changed for her, `removed`, the top-level keys and, on the first page, the lanes and the labels. The client
+    -- applies them as it applies a delta and asks again; the answer that ends the wait sends them again with the rest.
     if (v_w ->> 'wide')::boolean then
-      v_wide := naturecare_private.catalogue_wide_page(p_kind, v_maud, v_mpre || (v_w ->> 'wide_key'), v_w ->> 'wide_group', v_nb, v_b);
+      v_wide := naturecare_private.catalogue_wide_page(p_kind, v_maud, v_mpre || (v_w ->> 'wide_key'), v_w ->> 'wide_group', v_nb, v_b,
+        p_page is not null);
       -- The last page also carries the order, which the event may have moved for the whole audience: one call of the
-      -- audience recomputes it (the order memo's try-lock, held to its commit) and the others wait for it, rather than
-      -- every member at her last page computing the whole order at once (2 of 24,873 calls of a 5,200-SKU tier revision
-      -- ran into the 8 s timeout there).
-      if v_wide is null or (v_b = v_nb - 1 and v_team is not null and v_write
-          and not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|order|' || v_team::text || '|' || p_kind::text, 0))) then
-        perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
-        return pg_catalog.jsonb_build_object('schema', 2, 'mode', 'wait', 'server_time', pg_catalog.now(),
-          'retry_ms', naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb));
-      end if;
+      -- audience recomputes it and the others wait for it (catalogue_order_of, under the order memo's try-lock and a
+      -- wide slot), rather than every member at her last page computing the whole order at once (2 of 24,873 calls of a
+      -- 5,200-SKU tier revision ran into the 8 s timeout there). Once it is computed, the memo answers the others
+      -- without the lock (review finding wide-geo-memo-3: every last page took the lock, so a team's last pages ran one
+      -- at a time).
+      v_wait := v_wide is null;
     end if;
     v_cards := array(select f from pg_catalog.unnest(v_cards) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
     v_patch := array(select f from pg_catalog.unnest(v_patch) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
@@ -1160,7 +1243,7 @@ begin
     -- is part of her cursor, the base's clock not after hers, and nothing wide reached her between them; then the
     -- families changed for her between the base and her cursor get their whole group, every other card only the
     -- fields that differ from the base (none: no row). Otherwise every card gets its whole group, as before.
-    if (v_w ->> 'wide')::boolean then
+    if (v_w ->> 'wide')::boolean and not v_wait then
       v_fa := array(select pg_catalog.jsonb_array_elements_text(v_wide -> 'fa'));
       v_gidx := array(select pg_catalog.array_position(v_fa, f.f) from pg_catalog.jsonb_array_elements_text(v_wide -> 'f') with ordinality f(f, o) order by f.o);
       v_forced := null;
@@ -1224,23 +1307,21 @@ begin
     -- The order, when a change may have moved, added or removed a card (§6.7): with full cards (their place), and after
     -- a wide patch (visibility may flip anywhere). A narrow field patch never rebuilds the whole order: the card order
     -- is by name, a card it hides is in `removed`, and one it shows is fetched with its place through `cards:`.
-    if (v_w ->> 'ordish')::boolean and (pg_catalog.jsonb_array_length(v_cardsj) > 0
+    -- A wait answer carries no order: its full cards are placed by the answer that ends the wait.
+    if not v_wait and (v_w ->> 'ordish')::boolean and (pg_catalog.jsonb_array_length(v_cardsj) > 0
       or (v_b = v_nb - 1 and (v_w ->> 'wide')::boolean)) then
       perform pg_catalog.set_config('naturecare.catalogue_order_slot', case when (v_w ->> 'wide')::boolean then 'on' else '' end, true);
       select o.keys, o.hash into v_order, v_hash from naturecare_private.catalogue_order_of(p_kind, v_team, v_aud, v_order_team) o;
       perform pg_catalog.set_config('naturecare.catalogue_order_slot', '', true);
       if v_order is null then
         -- Every wide slot is busy and the order must be computed again: the viewer comes back for this page.
-        perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
-        return pg_catalog.jsonb_build_object('schema', 2, 'mode', 'wait', 'server_time', pg_catalog.now(),
-          'retry_ms', naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb));
-      end if;
-      if pg_catalog.jsonb_array_length(v_cardsj) > 0 then
+        v_wait := true;
+      elsif pg_catalog.jsonb_array_length(v_cardsj) > 0 then
         v_out := v_out || pg_catalog.jsonb_build_object('after', (select pg_catalog.jsonb_object_agg(o.k, o.prev) from (
           select u.k, pg_catalog.lag(u.k) over (order by u.n) prev from pg_catalog.unnest(v_order) with ordinality u(k, n)) o
           where o.k in (select naturecare_private.catalogue_gkey(x) from pg_catalog.jsonb_array_elements(v_cardsj) x)));
       end if;
-      if v_b = v_nb - 1 then v_out := v_out || pg_catalog.jsonb_build_object('order_hash', v_hash); end if;
+      if v_b = v_nb - 1 and v_order is not null then v_out := v_out || pg_catalog.jsonb_build_object('order_hash', v_hash); end if;
     end if;
     -- The lanes, on the first page (§6.4): limited offers' remaining counts and the stock of the options a card can
     -- show (a hidden option's id never travels; its card is sent again without it).
@@ -1262,6 +1343,11 @@ begin
     end if;
   end if;
 
+  if v_wait then
+    perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
+    return v_out || pg_catalog.jsonb_build_object('mode', 'wait',
+      'retry_ms', naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb));
+  end if;
   if v_b = 0 then
     v_out := v_out || pg_catalog.jsonb_build_object('next_change_at', (select min(y.x) from (
       select f.starts_at x from public.product_offers f where f.active and f.starts_at > pg_catalog.now()
@@ -1317,9 +1403,10 @@ revoke all on function naturecare_private.catalogue_bucket(uuid, integer), natur
   naturecare_private.catalogue_top_products(), naturecare_private.catalogue_top_ver(jsonb),
   naturecare_private.catalogue_top_patch(jsonb, text),
   naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz),
-  naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer),
+  naturecare_private.catalogue_wide_page("char", uuid, text, text, integer, integer, boolean),
   naturecare_private.catalogue_wide_build("char", uuid, text, text, integer, integer[], boolean),
-  naturecare_private.catalogue_wide_retry_ms(uuid, text, integer), naturecare_private.catalogue_wide_slot(), naturecare_private.catalogue_dict_of(jsonb, jsonb),
+  naturecare_private.catalogue_wide_retry_ms(uuid, text, integer), naturecare_private.catalogue_wide_slot(uuid, "char"),
+  naturecare_private.catalogue_wide_event("char", uuid), naturecare_private.catalogue_dict_of(jsonb, jsonb),
   naturecare_private.catalogue_order(uuid), naturecare_private.catalogue_order_memo_trim(),
   naturecare_private.catalogue_order_of("char", uuid, uuid, uuid), naturecare_private.catalogue_card_order_keys(uuid, uuid[]),
   naturecare_private.catalogue_sync_core("char", text, text, uuid)
