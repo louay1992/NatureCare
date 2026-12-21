@@ -216,6 +216,44 @@ export function prioritiesFor(
   }
   return steps.sort((a, b) => a.rank - b.rank).slice(home ? 0 : offset, home ? 1 : offset + 3);
 }
+// Only opaque event versions and deadlines belong on the device. A server
+// revision change produces a new tag. A repeat never extends the original hour.
+export type SeenDay = { tag: string; until: number };
+export function displayDay(saved: unknown, tag: string, now: number, expires: number) {
+  const recent: SeenDay[] = Array.isArray(saved)
+    ? saved
+        .filter(
+          (t) =>
+            t &&
+            typeof t.tag === "string" &&
+            Number.isFinite(t.until) &&
+            t.until > now &&
+            t.until <= expires &&
+            t.until <= now + 3600000,
+        )
+        .slice(-23)
+        .map(({ tag, until }) => ({ tag, until }))
+    : [];
+  const compact = recent.some((t) => t.tag === tag);
+  if (!compact) recent.push({ tag, until: Math.min(expires, now + 3600000) });
+  return { compact, recent };
+}
+
+// Within the active period, the next quiet boundary is 21:00 Damascus.
+// Server time is authoritative for the local day; the device may be travelling.
+export function displayDuration(feed: Feed, event: Trigger, now: number) {
+  const at = Date.parse(feed.at);
+  if (!Number.isFinite(at) || feed.sleeping || feed.level === "manual") return 0;
+  let end = Math.min(now + 120000, Date.parse(feed.until));
+  if (event.kind === "offer" && event.end) end = Math.min(end, Date.parse(event.end));
+  if (event.kind === "goal") end = Math.min(end, Date.parse(event.end + "T21:00:00Z"));
+  if (feed.night) {
+    const local = new Date(at + 3 * 3600000);
+    if (local.getUTCHours() < 8 || local.getUTCHours() >= 21) return 0;
+    end = Math.min(end, local.setUTCHours(21, 0, 0, 0) - 3 * 3600000);
+  }
+  return Number.isFinite(end) ? Math.max(0, end - now) : 0;
+}
 export function sameStep(t: Trigger, feed: Feed, revision: number) {
   return (
     feed.revision === revision &&

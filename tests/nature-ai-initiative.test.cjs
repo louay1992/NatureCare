@@ -2,6 +2,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
   stepFor,
+  displayDay,
+  displayDuration,
   destination,
   fundingDecision,
   prioritiesFor,
@@ -148,4 +150,42 @@ test("editorial idea uses a real rank, drops unavailable options and makes no st
   );
   assert.equal(idea.id, "X");
   assert.doesNotMatch(idea.story, /متوفر|تكرري/);
+});
+
+test("a repeat cannot reset the one-hour clock, mask a new event or reuse stale data", () => {
+  const end = time + 86400000;
+  const first = displayDay([], order.tag, time, end);
+  assert.equal(first.compact, false);
+  const again = displayDay(first.recent, order.tag, time + 40000, end);
+  assert.equal(again.compact, true);
+  assert.deepEqual(again.recent, first.recent);
+  assert.equal(displayDay(first.recent, "new", time + 1, end).compact, false);
+  assert.equal(displayDay(first.recent, order.tag, time + 3600000, end).compact, false);
+  assert.equal(displayDay(first.recent, order.tag, time + 5, time + 6).compact, false);
+  const limited = displayDay(
+    [null, ...Array(80).fill({ ...first.recent[0], name: "private" })],
+    "new",
+    time,
+    end,
+  );
+  assert.equal(limited.recent.length, 24);
+  assert.doesNotMatch(JSON.stringify(limited), /private/);
+});
+test("an active card ends at quiet time, goal deadline, offer deadline or consent expiry", () => {
+  const at = "2026-12-21T17:59:54Z",
+    now = Date.parse(at);
+  const f = { ...base, at, until: new Date(now + 3600000).toISOString() };
+  assert.equal(displayDuration(f, order, now), 6000);
+  assert.equal(displayDuration({ ...f, night: false }, order, now), 120000);
+  assert.equal(displayDuration({ ...f, at: "2026-12-21T18:00:00Z" }, order, now + 6000), 0);
+  assert.equal(displayDuration({ ...f, until: new Date(now + 4000).toISOString() }, order, now), 4000);
+  assert.equal(displayDuration(f, { kind: "offer", end: new Date(now + 3000).toISOString() }, now), 3000);
+  assert.equal(
+    displayDuration(
+      { ...base, night: false, until: "2026-12-23T00:00:00Z" },
+      goal,
+      Date.parse("2026-12-22T20:59:55Z"),
+    ),
+    5000,
+  );
 });

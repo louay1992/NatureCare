@@ -5,7 +5,8 @@ import { productIndex } from "../storefront/options";
 import { Face, type Plan } from "./Companion";
 import { openNatureAiLab, resolveWorkspace } from "./index";
 import { optInKey, readDay, requested } from "./initiativeService";
-import { prioritiesFor, type Step } from "./initiative";
+import { vault } from "../vault";
+import { displayDay, displayDuration, prioritiesFor, type Step } from "./initiative";
 import type { Lab, Props } from "./SalesAssistant";
 
 type DayProps = Pick<Props, "owner" | "supervisor" | "catalog"> & {
@@ -14,7 +15,7 @@ type DayProps = Pick<Props, "owner" | "supervisor" | "catalog"> & {
   productFocus: boolean;
   review: (tag: string) => void;
 };
-type Suggestion = { step: Step; plan: Plan; revision: number; stamp: string; session: Lab };
+type Suggestion = { compact: boolean; step: Step; plan: Plan; revision: number; stamp: string; session: Lab };
 export default function DayCard({
   owner,
   supervisor,
@@ -39,14 +40,17 @@ export default function DayCard({
     const abort = new AbortController();
     const { signal } = abort;
     let live: Lab | undefined, expiry: ReturnType<typeof setTimeout> | undefined;
+    const key = optInKey(owner, supervisor, catalog.team_id);
+    let remember: ReturnType<typeof setTimeout> | undefined;
     const drop = () => {
+      clearTimeout(remember);
       live?.close();
       if (!signal.aborted) set(undefined);
     };
     async function check() {
       set(undefined);
       wait(false);
-      if (!(await requested(optInKey(owner, supervisor, catalog.team_id))) || signal.aborted) return;
+      if (!(await requested(key)) || signal.aborted) return;
       const space = await resolveWorkspace(
         owner,
         supervisor ? "supervisor" : "marketer",
@@ -64,19 +68,26 @@ export default function DayCard({
       const feed = await readDay(session, a.plan, "home", { scan: !focus || productFocus, focus }, signal);
       if (signal.aborted) return;
       const step = prioritiesFor(feed, productIndex(catalog), Date.now(), true)[0];
-      if (!step) return drop();
-      const end = step.event.kind === "offer" && step.event.end ? Date.parse(step.event.end) : Infinity;
-      // Expire only. Never start a poll or auto-open a sheet.
-      expiry = setTimeout(
-        drop,
-        Math.max(0, Math.min(120000, Date.parse(feed.until) - Date.now(), end - Date.now())),
-      );
-      set({ step, plan: a.plan, revision: feed.revision, stamp, session });
+      if (!step || (focus && step.event.id !== focus)) return drop();
+      const last = await vault.get(key + ".seen");
+      if (signal.aborted) return;
+      const now = Date.now();
+      const duration = displayDuration(feed, step.event, now);
+      if (!duration) return drop();
+      const { compact, recent } = displayDay(last, step.event.tag, now, Date.parse(feed.until));
+      // Brief screen transitions should not consume the first full presentation.
+      if (!compact)
+        remember = setTimeout(() => {
+          if (!signal.aborted) void vault.set(key + ".seen", recent).catch(() => {});
+        }, 650);
+      expiry = setTimeout(drop, duration);
+      set({ compact, step, plan: a.plan, revision: feed.revision, stamp, session });
     }
-    const timer = setTimeout(() => void check().catch(drop), 200);
+    const timer = setTimeout(() => void check().catch(drop), 500);
     return () => {
       abort.abort();
       clearTimeout(timer);
+      clearTimeout(remember);
       clearTimeout(expiry);
       live?.close();
     };
@@ -98,6 +109,16 @@ export default function DayCard({
       wait(false);
     }
   }
+  if (item.compact)
+    return (
+      <Button
+        title={(plan === "zahra" ? "زَهرة" : "وَردة") + " · خطوة اليوم · " + step.next}
+        testID="ai-day-compact"
+        variant="secondary"
+        disabled={working}
+        onPress={() => review(step.event.tag)}
+      />
+    );
   return (
     <Card style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

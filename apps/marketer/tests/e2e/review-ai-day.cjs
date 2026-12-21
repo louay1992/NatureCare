@@ -23,7 +23,7 @@ exports.reply = (b) => {
   if (action === "report")
     return {
       level: "balanced",
-      night: true,
+      night: false,
       sleeping: false,
       revision,
       muted: [],
@@ -33,7 +33,7 @@ exports.reply = (b) => {
       report: { confirmed: 1, delivered: 2, waiting: 1 },
     };
   const events = [{ kind: "order", id: "o1", no: 101, at, tag: "A1" }];
-  return { level: "balanced", night: true, sleeping: false, revision, muted: [], at, until, events };
+  return { level: "balanced", night: false, sleeping: false, revision, muted: [], at, until, events };
 };
 exports.run = async (page, shot, openAllProducts) => {
   const button = (name) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
@@ -71,7 +71,11 @@ exports.run = async (page, shot, openAllProducts) => {
     await page.reload();
     await page.getByTestId("ai-day-card").waitFor();
     await shot("home");
-    await page.getByTestId("ai-day-card").click();
+    await page.reload();
+    await page.getByTestId("ai-day-compact").waitFor();
+    assert.equal(await page.getByTestId("ai-day-card").count(), 0);
+    await shot("repeat");
+    await page.getByTestId("ai-day-compact").click();
     await click("راجعي المستلمة");
     await page.getByText(/آخر ٤ أرقام للمستلمة/).waitFor();
     await shot("review");

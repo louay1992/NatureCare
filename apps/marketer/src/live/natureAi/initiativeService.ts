@@ -10,8 +10,10 @@ import type { Plan } from "./Companion";
 export const optInKey = (owner: string, supervisor: boolean, team?: string) =>
   "nature-ai.day.v1." + JSON.stringify([server.url, owner, supervisor, team ?? ""]);
 export async function rememberDay(key: string, feed: Feed) {
-  if (feed.level === "manual") await vault.remove(key);
-  else await vault.set(key, feed.until);
+  if (feed.level === "manual") {
+    await vault.remove(key);
+    await vault.remove(key + ".seen");
+  } else await vault.set(key, feed.until);
 }
 export async function requested(key: string) {
   if (server.production) return false;
@@ -19,6 +21,7 @@ export async function requested(key: string) {
   if (!expiry) return false;
   if (Date.parse(expiry) > Date.now()) return true;
   await vault.remove(key);
+  await vault.remove(key + ".seen");
   return false;
 }
 export async function permit(lab: Lab, plan: Plan) {
