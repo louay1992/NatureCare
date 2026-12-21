@@ -901,7 +901,7 @@ export function Chat({
                     active.current?.abort();
                     showProgress("تم إيقاف المراجعة");
                   }}
-                  style={{ padding: 13 }}
+                  style={({ pressed }) => ({ padding: 13, opacity: pressed ? 0.55 : 1 })}
                 >
                   <X size={20} color={c.brand} />
                 </Pressable>
