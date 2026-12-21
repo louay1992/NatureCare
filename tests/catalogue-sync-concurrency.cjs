@@ -312,7 +312,8 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   //    the cache's lock (as the night does) and a third holds half of their rows (as a sync computing them does). The
   //    load model found 58 of 60 pool connections sleeping in that lock's poll after a burst of orders.
   const burst=c.bulk.slice(40,190),Y=more[11];
-  // The labels left to the lap are finished by the next sync's step: no step interval here (default 1 s).
+  // The labels whose rows were held are named (catalogue_label_requests) and finished by the next writable sync, before
+  // its lane, whatever the lap's position or interval: every viewer is exact at its next sync. (No lap interval here.)
   await main.query("select set_config('naturecare.catalogue_label_lap_every','0',false)");
   await W.query('update stock set qty=0 where product_id=any($1::uuid[])',[burst]);
   await X.query('begin');await X.query("select pg_advisory_xact_lock(hashtext('naturecare.catalogue_label_cache'))");
