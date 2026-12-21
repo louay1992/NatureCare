@@ -15,6 +15,7 @@
     "naturecare_private.staff_accounts": "Gate: the supervisor's staff row is read on every call.",
     "naturecare_private.store_views": "Transient: the customer store's per-transaction view binding.",
     "naturecare_private.catalogue_card_memo": "Memo: an audience's computed cards, used only when catalogue_changed finds nothing between its snapshot and the viewer's (gap plan step 3a).",
+    "naturecare_private.catalogue_window_memo": "Memo: an audience's narrow part of a change window (doc section 27), encoded per family, used only when catalogue_changed finds nothing between its snapshot and the viewer's; bounded by a time to live and a total.",
     "naturecare_private.catalogue_card_memo_size": "Memo bookkeeping: the row count of an audience's card memo, read only to decide when to evict its oldest rows (bounded caps); never part of a card.",
     "naturecare_private.catalogue_order_memo": "Memo: an audience's card order, used only when catalogue_changed finds nothing that may move a card between its snapshot and now (gap plan step 5).",
     "naturecare_private.catalogue_top_memo":"Memo: an audience's computed top-level keys, used only when catalogue_changed finds no top change between its snapshot and the viewer's (gap plan step 3b).",
