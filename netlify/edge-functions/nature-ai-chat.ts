@@ -22,7 +22,7 @@ export default async (request: Request, context: Context) => {
     const raw = await readBoundedText(request, 4096);
     if (raw === null) return error("too_large", 413);
     const body = JSON.parse(raw);
-    if (!["eligibility", "conversation"].includes(body?.action)) return error("forbidden", 403);
+    if (!["eligibility", "conversation", "orderReview"].includes(body?.action)) return error("forbidden", 403);
     const outgoing = new Headers({
       origin,
       authorization: "Bearer " + token,
