@@ -94,6 +94,10 @@ export type PageIo = {
   sweep(keep: Set<string>): Promise<void>;
   /** The v1 copy's parts (`index`, `0-0`…), when this store has one. */
   readV1?(part: string): Promise<unknown>;
+  /** The page names of the manifest committed now (null: none), for a store another writer shares (the web's tabs share
+   *  IndexedDB): a remembered page is reused only while that manifest still names it, as the other tab may have swept
+   *  it. Absent: this launch is the only writer (the phone). */
+  committed?(): Promise<Set<string> | null>;
 };
 type WorkspaceV2 = {
   snapshot: { catalog: Catalog; orders: Order[] };
@@ -155,6 +159,7 @@ export function createSnapshotPages() {
     async write(key: string, value: unknown, io: PageIo, current: () => boolean = () => true) {
       const { groups, counts, base } = pagesOf(value as WorkspaceV2);
       const known = memory.get(key);
+      const live = known && io.committed ? await io.committed() : undefined;
       const next = {} as Record<GroupId, Remembered[]>;
       const manifest: ManifestV2 = { version: 2, base, pages: { c: [], o: [], r: [], l: [] }, counts };
       for (const group of ["c", "o", "r", "l"] as GroupId[]) {
@@ -162,7 +167,7 @@ export function createSnapshotPages() {
         for (const [index, page] of groups[group].entries()) {
           const before = known?.[group]?.[index];
           let name: string;
-          if (before && sameRefs(before.refs, page.refs)) name = before.name;
+          if (before && sameRefs(before.refs, page.refs) && (live === undefined || !!live?.has(before.name))) name = before.name;
           else {
             if (!current()) throw Error("superseded");
             name = pageName();
@@ -223,6 +228,76 @@ export function createSnapshotPages() {
     },
     forget(key: string) { memory.delete(key); },
   };
+}
+
+// ---- The web's records (vault.web.ts) ----
+//
+// On the web every page is its own sealed record in IndexedDB (`snap:<key>:page:<name>`) beside the manifest
+// (`snap:<key>:manifest`), and every tab of the account shares them. Nothing is cached per tab: `committed` and the
+// sweep read the manifest that is committed now. `exclusive`: the caller holds the tabs' lock for this key
+// (withTabLock), so a page record no manifest names belongs to no write in progress (an interrupted write, a closed tab)
+// and is swept; without the lock only the pages of the manifest it replaced are.
+export type RecordStore = {
+  get(name: string): Promise<unknown>;
+  set(name: string, value: unknown): Promise<void>;
+  remove(name: string): Promise<void>;
+  /** The record names that start with `prefix` (absent: the sweep keeps to the replaced manifest's pages). */
+  names?(prefix: string): Promise<string[]>;
+};
+const manifestRecord = (key: string) => "snap:" + key + ":manifest";
+const pagePrefix = (key: string) => "snap:" + key + ":page:";
+const namesOf = (manifest: unknown) =>
+  new Set(Object.values((manifest as { pages?: Record<string, string[]> } | null)?.pages ?? {}).flat());
+export function recordPageIo(key: string, store: RecordStore, current: () => boolean = () => true, exclusive = false) {
+  let replaced = new Set<string>();
+  const unnamed = async (keep: Set<string>) => {
+    const all = new Set(replaced);
+    if (exclusive && store.names) for (const name of await store.names(pagePrefix(key))) all.add(name.slice(pagePrefix(key).length));
+    return [...all].filter((name) => !keep.has(name));
+  };
+  return {
+    readManifest: () => store.get(manifestRecord(key)),
+    async readPage(name: string) {
+      const page = await store.get(pagePrefix(key) + name);
+      if (page === null || page === undefined) throw Error("snapshot_page");
+      return page;
+    },
+    async writePage(name: string, data: unknown) {
+      if (!current()) throw Error("superseded");
+      await store.set(pagePrefix(key) + name, data);
+    },
+    async writeManifest(manifest: unknown) {
+      if (!current()) throw Error("superseded");
+      replaced = namesOf(await store.get(manifestRecord(key)).catch(() => null));
+      await store.set(manifestRecord(key), manifest);
+      // The single record of an earlier version goes with the first paged copy.
+      await store.remove(key).catch(() => {});
+    },
+    async sweep(keep: Set<string>) {
+      for (const name of await unnamed(keep)) await store.remove(pagePrefix(key) + name).catch(() => {});
+    },
+    async committed() {
+      const manifest = await store.get(manifestRecord(key));
+      return manifest ? namesOf(manifest) : null;
+    },
+    /** Removes the copy: every page its manifest names (and, under the lock, every other page record), then the rest. */
+    async removeAll() {
+      replaced = namesOf(await store.get(manifestRecord(key)).catch(() => null));
+      for (const name of await unnamed(new Set())) await store.remove(pagePrefix(key) + name).catch(() => {});
+      await store.remove(manifestRecord(key));
+      await store.remove(key);
+    },
+  } satisfies PageIo & { removeAll(): Promise<void> };
+}
+
+/** The part of the Web Locks API the copy uses (navigator.locks: Chrome 69, Safari 15.4, Firefox 96). */
+export type TabLocks = { request<T>(name: string, job: () => Promise<T>): Promise<T> };
+/** Runs a job on the copy of `key` under one exclusive lock shared by every tab of the origin, so two tabs never write,
+ *  sweep or read the same copy at once (`exclusive` true). A browser without Web Locks runs it as before; `committed`
+ *  still keeps a tab from naming a page another tab swept. */
+export function withTabLock<T>(locks: TabLocks | undefined, key: string, job: (exclusive: boolean) => Promise<T>): Promise<T> {
+  if (!locks || typeof locks.request !== "function") return job(false);
+  return locks.request("naturecare-snapshot:" + key, () => job(true));
 }
 
 // Per account, serialize snapshot replacement, read and removal. A newer write

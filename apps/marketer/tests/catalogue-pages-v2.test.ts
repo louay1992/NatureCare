@@ -6,7 +6,7 @@
 // save after a relaunch writes only what changed. The v1 copy (index + pages) is still read.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSnapshotPages, writePages, type PageIo } from "../src/live/cataloguePages.ts";
+import { createSnapshotPages, recordPageIo, withTabLock, writePages, type PageIo } from "../src/live/cataloguePages.ts";
 import type { Product } from "../src/live/model.ts";
 
 const card = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, category_id: "c", description: "", price: 1, max_profit: 1, max_order_qty: null, media: [], ...extra }) as Product;
@@ -20,6 +20,7 @@ function memory() {
     writePage: async (name, data) => { log.push("page"); pages.set(name, JSON.stringify(data)); },
     writeManifest: async (value) => { log.push("manifest"); manifest = JSON.stringify(value); },
     sweep: async (keep) => { for (const name of [...pages.keys()]) if (!keep.has(name)) { pages.delete(name); log.push("sweep"); } },
+    committed: async () => (manifest === null ? null : new Set(Object.values((JSON.parse(manifest) as { pages: Record<string, string[]> }).pages).flat())),
   };
   return { io, pages, log, reset: () => { log.length = 0; } };
 }
@@ -108,4 +109,62 @@ test("the v1 copy (index and pages) is still read, with no cursor", async () => 
   await writePages("workspace.u", value, async (part, data) => { parts.set(part, data); });
   const io = { ...m.io, readManifest: async () => null, readV1: async (part: string) => parts.get(part) };
   assert.deepEqual(await createSnapshotPages().read("workspace.u", io), value);
+});
+
+test("two tabs on one store: a page the other tab swept is written again, never named by a later manifest", async () => {
+  const m = memory();
+  const tabA = createSnapshotPages(), tabB = createSnapshotPages();
+  let a = Array.from({ length: 200 }, (_, i) => card("p" + i));
+  await tabA.write("workspace.u", workspace(a), m.io);
+  const opened = await tabB.read("workspace.u", m.io) as ReturnType<typeof workspace>;
+  const b = opened.snapshot.catalog.products.map((p) => ({ ...p, name: p.name + "B" }));
+  await tabB.write("workspace.u", workspace(b), m.io);
+  a = a.map((p, i) => (i === 0 ? card("p0", { price: 2 }) : p));
+  await tabA.write("workspace.u", workspace(a), m.io);
+  const next = await createSnapshotPages().read("workspace.u", m.io) as ReturnType<typeof workspace>;
+  assert.deepEqual(next.snapshot.catalog.products, a);
+});
+
+// The web's records (vault.web.ts): every page is its own record under `snap:<key>:page:`. Under the tabs' lock the sweep
+// removes every page record no manifest names (an interrupted write's), and removing the copy removes them all.
+function records() {
+  const map = new Map<string, unknown>();
+  return {
+    map,
+    store: {
+      get: async (name: string) => (map.has(name) ? structuredClone(map.get(name)) : null),
+      set: async (name: string, value: unknown) => { map.set(name, structuredClone(value)); },
+      remove: async (name: string) => { map.delete(name); },
+      names: async (prefix: string) => [...map.keys()].filter((name) => name.startsWith(prefix)),
+    },
+  };
+}
+test("web records: an interrupted write's pages are swept by the next write under the lock, and removed with the copy", async () => {
+  const r = records();
+  const pages = createSnapshotPages();
+  const products = Array.from({ length: 300 }, (_, i) => card("p" + i));
+  await pages.write("workspace.u", workspace(products), recordPageIo("workspace.u", r.store, () => true, true));
+  const named = () => [...r.map.keys()].filter((name) => name.includes(":page:")).length;
+  const settled = named();
+  const broken = { ...recordPageIo("workspace.u", r.store, () => true, true), writeManifest: async () => { throw Error("closed"); } };
+  await assert.rejects(pages.write("workspace.u", workspace(products.map((p) => ({ ...p, price: 3 }))), broken));
+  assert.ok(named() > settled, "the interrupted write left pages no manifest names");
+  await pages.write("workspace.u", workspace(products), recordPageIo("workspace.u", r.store, () => true, true));
+  assert.equal(named(), settled, "the next write under the lock sweeps them");
+  r.map.set("snap:workspace.u:page:orphan", 1);
+  await recordPageIo("workspace.u", r.store, () => true, true).removeAll();
+  assert.deepEqual([...r.map.keys()].filter((name) => name.startsWith("snap:workspace.u:")), []);
+});
+
+test("the tabs' lock: one exclusive Web Lock per copy when the browser has them, else the job runs without (not exclusive)", async () => {
+  const held: string[] = [];
+  let inside = 0, most = 0;
+  const locks = { request: async <T,>(name: string, job: () => Promise<T>) => { held.push(name); return job(); } };
+  assert.equal(await withTabLock(locks, "workspace.u", async (exclusive) => exclusive), true);
+  assert.deepEqual(held, ["naturecare-snapshot:workspace.u"]);
+  assert.equal(await withTabLock(undefined, "workspace.u", async (exclusive) => exclusive), false);
+  const queue = { tail: Promise.resolve() as Promise<unknown>, request<T>(_name: string, job: () => Promise<T>) { const run = this.tail.then(job); this.tail = run.catch(() => {}); return run; } };
+  const job = async () => { inside++; most = Math.max(most, inside); await new Promise((r) => setTimeout(r, 2)); inside--; };
+  await Promise.all([withTabLock(queue, "k", job), withTabLock(queue, "k", job)]);
+  assert.equal(most, 1, "two tabs' jobs never overlap");
 });
