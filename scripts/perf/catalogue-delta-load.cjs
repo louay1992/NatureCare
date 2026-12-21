@@ -4,7 +4,7 @@
 //
 //   node scripts/perf/catalogue-delta-load.cjs [--skus 2000|5200] [--window 60] [--pool 60] [--steps 100,1000,5000,10000]
 //     [--teams 50] [--wide-sessions all] [--geo [--geo-sessions 1000]] [--out docs/perf/catalogue-delta-measure.json]
-//     [--keep <dir>] [--geo-only] [--ramp-only]
+//     [--keep <dir>] [--geo-only] [--ramp-only] [--build-only]
 //
 // What it does, for one catalogue size (the 2,000-SKU seed by default; 5,200 is the report's large run):
 // 1. initdb a PostgreSQL 17 cluster (pg_stat_statements, track_functions=all, jit off, statement_timeout 8 s for
@@ -1004,6 +1004,9 @@ function dayModel(ramp, wides, old, boundary = []) {
     note: 'A local simulation on one container (its cores, a Unix socket, no network): rows, buffers, function calls and bytes carry over to production; times and cores scale with the CPU. Never run against production or preview.' };
   try {
     await build();
+    // --build-only: build (or reuse) the database and stop, so that a copy of the cluster can serve several runs that each
+    // start from the same state (cp -a of the stopped cluster, one copy a run).
+    if (args['build-only']) return;
     const db = new Client(conn()); await db.connect();
     const epoch = (await db.query('select coalesce(schema_epoch,1) e from naturecare_private.catalogue_log_state')).rows[0]?.e ?? 1;
     const ctx = {
