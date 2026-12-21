@@ -55,6 +55,8 @@ export type CatalogueState = {
 };
 export type MergeResult = {
   state: CatalogueState; needCards: string[]; needsOrder: boolean; changed: boolean;
+  /** The group key each id of `needCards` was asked for (sync.ts checks that the server returned or removed it). */
+  needKeys: Record<string, string>;
   /** With `checkHash: false`: the server's order hash the new order must still be checked against (sync.ts does it off
    *  the JS thread, then calls checkedOrder); null when there is none or this very order was already found equal to it. */
   orderCheck: string | null;
@@ -199,6 +201,7 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
   if (complete) write();
   let cardsChanged = complete;
   const needCards = new Set<string>();
+  const needKeys: Record<string, string> = {};
   const returned: string[] = [];
   const removed = new Set<string>();
   const after: Record<string, string | null> = {};
@@ -223,7 +226,11 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
       const k = String(row[0]);
       const patched = patchOne(byKey.get(k), row, block.f, dict);
       if (patched) { write().set(k, patched); cardsChanged = true; }
-      else needCards.add(row[1] === null ? k.slice(2) : String(row[1]));
+      else {
+        const id = row[1] === null ? k.slice(2) : String(row[1]);
+        needCards.add(id);
+        needKeys[id] = k;
+      }
     }
     for (const k of a.removed ?? []) {
       if (byKey.has(k)) { write().delete(k); cardsChanged = true; }
@@ -305,6 +312,7 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
   return {
     state: { catalog, byKey, order: nextOrder, top, cursor, labels, nextChangeAt, orderHash: verified },
     needCards: [...needCards],
+    needKeys,
     needsOrder,
     changed: catalogChanged || labels !== state.labels,
     orderCheck,

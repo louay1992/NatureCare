@@ -3,7 +3,7 @@
 // same choice service.catalog makes) with her cursor, page after page, keeps the pages in memory and applies them once
 // the last one arrived (merge.ts). A run that fails half-way applies nothing: her catalogue and cursor stay as they were,
 // and the next sync starts again from the same cursor.
-// - A patch that does not fit her copy fetches those cards (`p_page: 'cards:<ids>'`, 300 a call); a card without a
+// - A patch that does not fit her copy fetches those cards (`p_page: 'cards:<ids>'`, 150 a call); a card without a
 //   place or an order hash that differs fetches the order (`p_page: 'order'`), then any card it lists that she lacks.
 // - A busy server (55P03: another member is computing the team's wide patch, or the labels are being rebuilt; 57014: a
 //   statement timeout) is asked again after a random spread that doubles, so the phones of a team do not come back in
@@ -12,12 +12,13 @@
 //   rest of this launch, with no cursor. That read runs only on the same events as the sync, never on a timer.
 // Pure, erasable TypeScript: the server is passed in (`io`), so the tests drive it with a stub.
 import type { Catalog } from "../model.ts";
-import { applyAnswers, applyOrder, checkedOrder, orderHash, stateFromCatalog, type CatalogueState, type MergeResult, type SyncAnswer } from "./merge.ts";
+import { applyAnswers, applyOrder, checkedOrder, gkey, orderHash, stateFromCatalog, type CatalogueState, type MergeResult, type SyncAnswer } from "./merge.ts";
 
 /** A busy server is asked again after base·2^n ms, times a random 0.5–1.5, never above max; at most `tries` times. */
 export const RETRY = { base: 1_000, max: 8_000, tries: 3 };
-/** The server answers at most this many families per `cards:` call. */
-export const CARDS_PER_CALL = 300;
+/** Ids per `cards:` call. The server answers at most 300 families a call (supabase/migrations/…_catalogue_sync.sql:
+ *  `distinct (family of id ∪ id) … limit 300`, no order): an option's id counts twice, so 150 ids never lose one. */
+export const CARDS_PER_CALL = 150;
 const BUSY = new Set(["55P03", "57014"]);
 
 export type SyncIo = {
@@ -82,6 +83,52 @@ export function createCatalogueSync(io: SyncIo) {
           }
         }
       };
+      // The order hash (§6.7) is checked here, not inside the merge: 4,800 keys are ~190 KB to hash, 50–130 ms in JS
+      // with a JIT and several times that on Hermes, which has none; io.digest runs it natively.
+      const verify = async (merged: MergeResult) => {
+        if (!merged.orderCheck) return merged;
+        const actual = io.digest ? await io.digest(merged.state.order.join(",")) : orderHash(merged.state.order);
+        aborted(signal);
+        return checkedOrder(merged, actual);
+      };
+      // Whether a `cards:` answer settled an id: its card (by key, id, option or family) came back, or its key is removed.
+      const settled = (answer: SyncAnswer) => {
+        const keys = new Set<string>(answer.removed ?? []);
+        const ids = new Set<string>();
+        for (const c of answer.cards ?? []) {
+          keys.add(gkey(c));
+          ids.add(c.id);
+          if (c.family) ids.add(c.family.id);
+          for (const o of c.options ?? []) ids.add(o.id);
+        }
+        return (id: string, key: string) => keys.has(key) || ids.has(id) || keys.has("s:" + id) || keys.has("f:" + id);
+      };
+      // The cards of a repair (`cards:`, CARDS_PER_CALL ids a call). An id the server neither returned nor removed (a
+      // family past its 300, a lost answer) is asked once more on its own; still missing, the run is unrepaired: a stale
+      // card is never kept while the cursor moves on. `onlyCards`: the order placed them already (after an order page).
+      const repairCards = async (start: MergeResult, wanted: Map<string, string>, onlyCards: boolean): Promise<MergeResult> => {
+        let next = start;
+        let left = wanted;
+        for (let pass = 0; pass < 2 && left.size; pass++) {
+          const ids = [...left.keys()];
+          const missed = new Map<string, string>();
+          for (let i = 0; i < ids.length; i += CARDS_PER_CALL) {
+            const chunk = ids.slice(i, i + CARDS_PER_CALL);
+            const answer = await ask(next.state.cursor, "cards:" + chunk.join(","));
+            // A repair page never moves the cursor.
+            const page: SyncAnswer = onlyCards ? { cards: answer.cards ?? [], cursor: next.state.cursor } : { ...answer, cursor: next.state.cursor };
+            const merged = await verify(applyAnswers(next.state, [page], { checkHash: false }));
+            next = { ...merged, needCards: [...next.needCards, ...merged.needCards], needKeys: { ...next.needKeys, ...merged.needKeys },
+              needsOrder: next.needsOrder || merged.needsOrder, changed: next.changed || merged.changed };
+            const done = settled(answer);
+            for (const id of chunk) if (!done(id, left.get(id) ?? "")) missed.set(id, left.get(id) ?? "");
+          }
+          left = missed;
+        }
+        if (left.size) throw Error("catalogue_sync_unrepaired");
+        if (onlyCards) next = { ...next, needsOrder: next.state.order.some((k) => !next.state.byKey.has(k)) };
+        return next;
+      };
       const answers: SyncAnswer[] = [];
       let page: string | null = null;
       try {
@@ -102,44 +149,23 @@ export function createCatalogueSync(io: SyncIo) {
         }
         throw problem;
       }
-      // The order hash (§6.7) is checked here, not inside the merge: 4,800 keys are ~190 KB to hash, 50–130 ms in JS
-      // with a JIT and several times that on Hermes, which has none; io.digest runs it natively.
-      const verify = async (merged: MergeResult) => {
-        if (!merged.orderCheck) return merged;
-        const actual = io.digest ? await io.digest(merged.state.order.join(",")) : orderHash(merged.state.order);
-        aborted(signal);
-        return checkedOrder(merged, actual);
-      };
       let result: MergeResult = await verify(applyAnswers(state, answers, { checkHash: false }));
       let changed = result.changed;
       for (let round = 0; round < 4 && (result.needCards.length || result.needsOrder); round++) {
         stats.repairs++;
         if (result.needCards.length) {
-          let next: MergeResult = { ...result, needCards: [] };
-          for (let i = 0; i < result.needCards.length; i += CARDS_PER_CALL) {
-            const answer = await ask(next.state.cursor, "cards:" + result.needCards.slice(i, i + CARDS_PER_CALL).join(","));
-            // A repair page never moves the cursor.
-            const merged = await verify(applyAnswers(next.state, [{ ...answer, cursor: next.state.cursor }], { checkHash: false }));
-            next = { ...merged, needCards: [...next.needCards, ...merged.needCards], needsOrder: next.needsOrder || merged.needsOrder,
-              changed: next.changed || merged.changed };
-          }
-          changed ||= next.changed;
-          result = next;
+          result = await repairCards({ ...result, needCards: [], needKeys: {} }, new Map(result.needCards.map((id) => [id, result.needKeys[id] ?? ""])), false);
+          changed ||= result.changed;
           continue;
         }
         const answer = await ask(result.state.cursor, "order");
         if (!Array.isArray(answer.order)) throw Error("catalogue_sync_order");
         const repaired = applyOrder(result.state, { order: answer.order });
         changed = true;
-        result = { state: repaired.state, needCards: repaired.missing, needsOrder: false, changed: true, orderCheck: null };
+        result = { state: repaired.state, needCards: [], needKeys: {}, needsOrder: false, changed: true, orderCheck: null };
+        // The cards the order lists that she lacks: placed already, so only the cards are applied.
         if (repaired.missing.length) {
-          // The cards the order lists that she lacks: placed already, so only the cards are applied.
-          let next = result.state;
-          for (let i = 0; i < repaired.missing.length; i += CARDS_PER_CALL) {
-            const page = await ask(next.cursor, "cards:" + repaired.missing.slice(i, i + CARDS_PER_CALL).join(","));
-            next = applyAnswers(next, [{ cards: page.cards ?? [], cursor: next.cursor }]).state;
-          }
-          result = { state: next, needCards: [], needsOrder: next.order.some((k) => !next.byKey.has(k)), changed: true, orderCheck: null };
+          result = await repairCards(result, new Map(repaired.missing.map((id) => [id, answer.order!.find((k) => k.slice(2) === id) ?? ""])), true);
         }
       }
       if (result.needCards.length || result.needsOrder) throw Error("catalogue_sync_unrepaired");

@@ -121,7 +121,7 @@ test("a patch that does not fit fetches those cards; an order mismatch fetches t
   assert.equal(gkey(r.state.catalog.products[0]), "s:c");
 });
 
-test("cards are fetched at most 300 families a call", async () => {
+test("cards are fetched at most 150 ids a call: an option's id adds its family, and the server answers 300 families", async () => {
   const ids = Array.from({ length: 650 }, (_, i) => "p" + i);
   const s = server((call) => {
     if (call.page === null) return { schema: 2, mode: "delta", patches: [{ f: ["price"], r: ids.map((id) => ["s:" + id, id, 2]) }], cursor: "c1.b" };
@@ -130,7 +130,7 @@ test("cards are fetched at most 300 families a call", async () => {
   });
   await createCatalogueSync(s.io).run({ ...emptyState(), cursor: "c1.a" }, { supervisorSale: false });
   const sizes = s.calls.filter((c) => c.page?.startsWith("cards:")).map((c) => String(c.page).slice(6).split(",").length);
-  assert.deepEqual(sizes, [300, 300, 50]);
+  assert.deepEqual(sizes, [150, 150, 150, 150, 50]);
 });
 
 test("a 404 without a code, or an answer that is not a sync answer (schema 2), is also a server without the sync", async () => {
@@ -162,4 +162,19 @@ test("the order hash is computed by io.digest (native, off the JS thread), and n
   await sync.run(idle.state, { supervisorSale: false }).catch(() => {});
   assert.equal(digested.length, 2);
   assert.equal(s.calls[1]?.page, "order", "a different hash asks for the order");
+});
+
+test("a requested card neither returned nor removed is asked once more; still missing, the stale card is never kept", async () => {
+  const family = { ...card("b"), family: { id: "F", name: "F", option_name: "x" }, options: [{ ...card("b"), option_value: "1", available: true }, { ...card("c"), option_value: "2", available: true }] } as Product;
+  const keys = ["s:a", "f:F"];
+  const held = await createCatalogueSync(server(() => ({ schema: 2, mode: "full", complete: true, cards: [card("a"), family], top, order: keys, cursor: "c1.a" })).io)
+    .run(emptyState(), { supervisorSale: false });
+  const s = server((call) => {
+    if (call.page === null) return { schema: 2, mode: "delta", patches: [{ f: ["price"], r: [["s:a", "a2", 9], ["f:F", "c", 8]] }], cursor: "c1.b" };
+    if (call.page === "cards:a2,c") return { schema: 2, mode: "delta", cards: [card("a", { price: 9 })], removed: [], after: { "s:a": null } };
+    if (call.page === "cards:c") return { schema: 2, mode: "delta", cards: [], removed: [] };
+    throw Error("unexpected " + call.page);
+  });
+  await assert.rejects(createCatalogueSync(s.io).run(held.state, { supervisorSale: false }), /catalogue_sync_unrepaired|unexpected/);
+  assert.deepEqual(s.calls.slice(0, 3).map((c) => c.page), [null, "cards:a2,c", "cards:c"]);
 });
