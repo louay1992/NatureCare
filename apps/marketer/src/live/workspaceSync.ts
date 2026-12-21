@@ -157,6 +157,20 @@ export function nextChangeDelay(at: string | null | undefined, now: number, rand
   if (!Number.isFinite(when) || when - now > 24 * 3_600_000) return null;
   return Math.max(0, when - now) + Math.floor(Math.min(0.99999, Math.max(0, random())) * NEXT_CHANGE_SPREAD);
 }
+/** After a fire for the same boundary, the next look is at least this far away. */
+export const NEXT_CHANGE_REARM = 60_000;
+/** The timer for next_change_at (App). Within a day: a light sync at nextChangeDelay. Farther: a timer that only looks
+ *  again once the boundary is within a day (later syncs answer the same string, so nothing else would re-arm it).
+ *  `fired`: the boundary the last timer synced for; the same one again (the phone's clock ahead of the server's, or a
+ *  load in flight that the boundary's sync joined) is asked again, not before NEXT_CHANGE_REARM. */
+export function nextChangeTimer(at: string | null | undefined, now: number, fired: string | null, random: () => number = Math.random): { delay: number; sync: boolean } | null {
+  const when = typeof at === "string" ? Date.parse(at) : Number.NaN;
+  if (!Number.isFinite(when)) return null;
+  const day = 24 * 3_600_000;
+  if (when - now > day) return { delay: when - now - day, sync: false };
+  const delay = nextChangeDelay(at, now, random) ?? 0;
+  return { delay: fired === at ? Math.max(NEXT_CHANGE_REARM, delay) : delay, sync: true };
+}
 /** The time to show for the copy read from the phone: its stamp's, when the stamp names this very copy and is newer. */
 export function keptAt(kept: { at: number }, stamp: unknown): number {
   const s = stamp as Partial<Stamp> | null | undefined;

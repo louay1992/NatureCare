@@ -68,7 +68,7 @@ import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallationOnce, syncCampaigns } from "./programme";
-import { catalogueStart, confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeDelay, readWorkspace, unchangedWorkspace } from "./workspaceSync";
+import { catalogueStart, confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeTimer, readWorkspace, unchangedWorkspace } from "./workspaceSync";
 import { acceptSyncedLabels, forgetAvailabilityCatalogue } from "./storefront/availabilityService";
 import { stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge";
 import { completedEntry } from "./transitionAccess";
@@ -188,6 +188,8 @@ function Home() {
   const catalogueSync = useRef<{ owner: string; state: CatalogueState } | null>(null);
   // The catalogue's next offer, campaign or collection boundary (a foreground sync then, catalogue-delta spec §10.3).
   const [nextChangeAt, setNextChangeAt] = useState<string | null>(null);
+  const [changeTick, setChangeTick] = useState(0);
+  const changeFired = useRef<string | null>(null);
   const [resumeGate] = useState(() => createResumeGate());
   // When the return's light sync landed: the shell moves every lane with it, as for its own syncs (workspaceSync.ts).
   const [resumedAt, setResumedAt] = useState<number>();
@@ -485,14 +487,19 @@ function Home() {
     workspaceRequests.run((signal) => loadWorkspace(signal, options), options?.background), [loadWorkspace, workspaceRequests]);
   // The catalogue's next boundary she can see (an offer, a campaign or a collection starting or ending): one light sync
   // then, plus a random 0–5 minutes, only in the foreground; in the background the return to the app syncs instead.
+  // Every fire runs the effect again (changeTick): a far boundary is looked at again within a day, and a boundary the
+  // sync still answers (the phone's clock ahead, a load in flight that the sync joined) is asked again a minute later.
   useEffect(() => {
-    const delay = nextChangeDelay(nextChangeAt, Date.now());
-    if (delay === null) return;
+    const plan = nextChangeTimer(nextChangeAt, Date.now(), changeFired.current);
+    if (!plan) return;
     const timer = setTimeout(() => {
-      if (AppState.currentState === "active" && owner.current) void reload({ background: true, light: true, catalogue: true }).catch(() => {});
-    }, delay);
+      if (!plan.sync) { setChangeTick((n) => n + 1); return; }
+      changeFired.current = nextChangeAt;
+      if (AppState.currentState !== "active" || !owner.current) { setChangeTick((n) => n + 1); return; }
+      void reload({ background: true, light: true, catalogue: true }).catch(() => {}).finally(() => setChangeTick((n) => n + 1));
+    }, plan.delay);
     return () => clearTimeout(timer);
-  }, [nextChangeAt, reload]);
+  }, [nextChangeAt, changeTick, reload]);
   useEffect(() => {
     let active = true;
     void Promise.all([hasBiometricLogin(server.sessionKey),vault.get("biometric-appearance")]).then(([enabled,appearance]) => { if (active) {setSavedLogin(enabled);if(enabled) setGateAppearance(readAppearance(appearance));} }).catch(() => {}).finally(() => { if (active) setBiometricReady(true); });

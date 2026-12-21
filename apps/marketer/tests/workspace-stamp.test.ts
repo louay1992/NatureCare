@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { catalogueStart, confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
+import { catalogueStart, confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, nextChangeTimer, NEXT_CHANGE_REARM, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
@@ -75,4 +75,18 @@ test("a relaunch starts the sync from the kept copy's cursor even when the copy 
   const sync = app.slice(app.indexOf("const syncCatalog = async"), app.indexOf("const usableCache ="));
   assert.match(sync, /await getCache\(\)/, "the copy (shown or not) is read before the first sync");
   assert.match(sync, /catalogueStart\(/);
+});
+
+test("the next_change_at timer re-arms: a far boundary is looked at again within a day, a fired one again after a minute", () => {
+  const now = Date.UTC(2026, 11, 20, 10);
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  assert.deepEqual(nextChangeTimer(at(30 * 3_600_000), now, null, () => 0), { delay: 6 * 3_600_000, sync: false }, "more than a day away: a timer that only looks again");
+  assert.deepEqual(nextChangeTimer(at(60_000), now, null, () => 0), { delay: 60_000, sync: true });
+  // Fired already for this boundary and the sync answered the same one (the phone's clock ahead, or a load in flight
+  // that the boundary's sync joined): asked again, not before NEXT_CHANGE_REARM.
+  assert.deepEqual(nextChangeTimer(at(-1_000), now, at(-1_000), () => 0), { delay: NEXT_CHANGE_REARM, sync: true });
+  assert.equal(nextChangeTimer(null, now, null, () => 0), null);
+  const app = read("live/App.tsx");
+  const effect = app.slice(app.indexOf("nextChangeTimer("), app.indexOf("nextChangeTimer(") + 900);
+  assert.match(effect, /setChangeTick/, "every fire re-runs the effect, even when the sync answers the same boundary");
 });
