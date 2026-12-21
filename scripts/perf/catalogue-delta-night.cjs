@@ -2,7 +2,7 @@
 // the load model (scripts/perf/catalogue-delta-load.cjs --keep <dir>), after its load day. Synthetic data only: it
 // connects to the Unix socket of <dir> and nothing else. Never run it against production or preview.
 //
-//   node scripts/perf/catalogue-delta-night.cjs --dir /var/tmp/nc-delta-load-5200 [--out <json>] [--steady] [--shards N]
+//   node scripts/perf/catalogue-delta-night.cjs --dir /var/tmp/nc-delta-load-5200 [--out <json>] [--steady] [--shards N] [--schedule [--stagger-s 60]]
 //
 // The cluster must be running (as root: runuser -u postgres -- pg_ctl -D <dir>/data -l <dir>/server.log start).
 //
@@ -15,6 +15,9 @@
 //    audiences, catalogue_reconcile_labels, which also keeps every label in the cache). Each audience's time is read
 //    from its run's start (catalogue_reconcile_state.at, one transaction each); `audiences_over_8s` counts those longer
 //    than the 8 s an authenticated call would get (pg_cron has no such limit, so nothing is aborted).
+//    With --schedule, the night starts as catalogue_jobs_schedule(N) starts it: `call catalogue_nightly(N)` (the ranks,
+//    then shard 0) at once, and shards 1..N-1 --stagger-s seconds later (60: their jobs run at 00:31, shard 0's at 00:30).
+//    total_min is then the whole night from 00:30 (ranks included); reconcile_min is from shard 0's reconcile start.
 // 3. The prune (catalogue_prune).
 // 4. The morning: a first download (every page) of a marketer and a supervisor as `authenticated` under the production
 //    statement timeout of 8 s, and catalogue_labels(null) timed as the owner.
@@ -47,9 +50,13 @@ const stats = (xs) => { const s = [...xs].sort((a, b) => a - b);
   await c.query("update public.products set description = description || ' ' where id = (select id from public.products order by id limit 1)");
 
   // 2. The night.
-  const ranks = await timed('select naturecare_private.refresh_catalogue_ranks() n');
-  out.ranks = { ms: ranks.ms, over_8s: ranks.ms > 8000 };
-  log('ranks', JSON.stringify(out.ranks));
+  const scheduled = Boolean(args.schedule);
+  const staggerMs = Number(args['stagger-s'] ?? 60) * 1000;
+  if (!scheduled) {
+    const ranks = await timed('select naturecare_private.refresh_catalogue_ranks() n');
+    out.ranks = { ms: ranks.ms, over_8s: ranks.ms > 8000 };
+    log('ranks', JSON.stringify(out.ranks));
+  }
   const audiences = (await c.query(`
     select 'm'::text kind, t.id team from public.sales_teams t
     where t.active and exists (select 1 from public.marketer_memberships m where m.team_id = t.id and m.status = 'approved')
@@ -62,12 +69,19 @@ const stats = (xs) => { const s = [...xs].sort((a, b) => a - b);
     const drift0 = Number((await c.query('select coalesce(max(id), 0) n from naturecare_private.catalogue_drift')).rows[0].n);
     const since = (await c.query('select clock_timestamp() t')).rows[0].t;
     const t0 = performance.now();
-    // Shard 0 last, a moment after the others, as the jobs are staggered; it returns once the night is over.
+    // Without --schedule: shard 0 last, a moment after the others; it returns once the night is over. With --schedule
+    // (first night only): shard 0 runs catalogue_nightly (ranks, then its shard) at once, the others staggerMs later.
+    const asScheduled = scheduled && name === 'night';
     await Promise.all(conns.map(async (cx, i) => {
-      if (i === 0 && shards > 1) await new Promise((r) => setTimeout(r, 500));
+      if (asScheduled) {
+        if (i === 0) return cx.query('call naturecare_private.catalogue_nightly($1)', [shards]);
+        await new Promise((r) => setTimeout(r, staggerMs));
+      } else if (i === 0 && shards > 1) await new Promise((r) => setTimeout(r, 500));
       await cx.query('call naturecare_private.catalogue_reconcile(null, $1, $2)', [i, shards]);
     }));
     const total = performance.now() - t0;
+    const starts = Object.fromEntries((await c.query('select shard, started_at from naturecare_private.catalogue_reconcile_runs')).rows
+      .map((r) => [r.shard, r.started_at]));
     // Each audience's time: from its run's start to the next run's start in the same shard (the last one of each shard
     // to that shard's finish; shard 0's to the start of the labels).
     const rows = (await c.query(`select s.kind, s.aud, s.at, (hashtext(s.aud::text) & 2147483647) % $1 shard
@@ -88,6 +102,13 @@ const stats = (xs) => { const s = [...xs].sort((a, b) => a - b);
       total_min: total / 60000, per_audience_ms: per.length ? stats(per) : null, audiences_over_8s: per.filter((x) => x > 8000).length,
       drift: Object.fromEntries(drift.map((d) => [d.lane, d.n])),
       labels_and_end_ms: labelsAt && ends[0] ? new Date(ends[0]) - new Date(labelsAt) : null };
+    if (asScheduled) {
+      const ranksMs = new Date(starts[0]) - new Date(since);
+      out.ranks = { ms: ranksMs, over_8s: ranksMs > 8000, in_nightly: true };
+      Object.assign(res, { scheduled: true, stagger_s: staggerMs / 1000, reconcile_min: (new Date(ends[0]) - new Date(starts[0])) / 60000,
+        shard_started_s: Object.fromEntries(Object.entries(starts).map(([k, v]) => [k, (new Date(v) - new Date(since)) / 1000])),
+        shard_finished_s: Object.fromEntries(Object.entries(ends).map(([k, v]) => [k, v ? (new Date(v) - new Date(since)) / 1000 : null])) });
+    }
     log('reconcile', JSON.stringify(res));
     return res;
   };
