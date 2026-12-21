@@ -261,7 +261,8 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         # pure selection rule and constant step names, then use the actual decorators as the coverage inventory.
         path = Path(__file__).with_name("android_journey.py")
         self.tree = ast.parse(path.read_text())
-        constants = {"INSTALL_STEP", "PHONE_STEPS", "PHONE_PARTS", "PREPARED_STEPS", "WHEEL_STEP", "MONTHLY_STEP", "PRIZES_STEP"}
+        constants = {"INSTALL_STEP", "PHONE_STEPS", "PHONE_PARTS", "PREPARED_STEPS", "WHEEL_STEP", "MONTHLY_STEP", "PRIZES_STEP",
+                     "CATALOGUE_PARTS", "CATALOGUE_STEPS"}
         pure = [node for node in self.tree.body
                 if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in constants for t in node.targets)
                 or isinstance(node, ast.FunctionDef) and node.name == "should_run_step"]
@@ -275,11 +276,19 @@ class AndroidPhonePartitionTest(unittest.TestCase):
     def test_phone_is_independent_without_dropping_or_repeating_account_scenarios(self):
         selected = self.policy["should_run_step"]
         phone_parts = self.policy["PHONE_PARTS"]
+        catalogue_parts = self.policy["CATALOGUE_PARTS"]
         parts = {part: {name for name in self.names if selected(name, part)}
-                 for part in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes", "prizes-products", "prizes-coupons") + phone_parts}
+                 for part in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes", "prizes-products", "prizes-coupons", "catalogue-5200")
+                 + phone_parts + catalogue_parts}
         install, phones = self.policy["INSTALL_STEP"], set(self.policy["PHONE_STEPS"])
+        catalogue = set(self.policy["CATALOGUE_STEPS"])
         self.assertEqual(len(self.names), len(set(self.names)), "Every acceptance step has a unique identity")
-        self.assertEqual(parts["all"], set(self.names))
+        self.assertTrue(catalogue <= set(self.names), "Every catalogue step is a real journey step")
+        # The catalogue steps need the 5,200-product seed and the call record the workflow adds for their parts only.
+        self.assertEqual(parts["all"], set(self.names) - catalogue)
+        self.assertEqual(parts["catalogue-5200"], {install} | catalogue)
+        for part, name in zip(catalogue_parts, self.policy["CATALOGUE_STEPS"]):
+            self.assertEqual(parts[part], {install, name}, part + " runs launch and its own catalogue step only")
         self.assertTrue(phones <= set(self.names), "Every phone block is a real journey step")
         self.assertEqual(parts["phone"], {install} | phones)
         for part, name in zip(phone_parts, self.policy["PHONE_STEPS"]):
@@ -305,7 +314,8 @@ class AndroidPhonePartitionTest(unittest.TestCase):
         workflow = Path(__file__).resolve().parents[2] / ".github/workflows/marketer-acceptance.yml"
         text = workflow.read_text()
         actual = [part.strip() for part in re.search(r"part: \[([^]]+)\]", text).group(1).split(",")]
-        self.assertEqual(actual, ["account", *self.policy["PHONE_PARTS"], "prepared", "diagnostics", "wheel", "monthly", "prizes-products", "prizes-coupons"])
+        self.assertEqual(actual, ["account", *self.policy["PHONE_PARTS"], "prepared", "diagnostics", "wheel", "monthly", "prizes-products", "prizes-coupons",
+                                  *self.policy["CATALOGUE_PARTS"]])
         device = text.split("\n  acceptance:\n", 1)[1]
         self.assertIn("needs: [changes, apk]", device)
         self.assertIn("timeout-minutes: 45", device)

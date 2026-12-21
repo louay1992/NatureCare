@@ -1,0 +1,383 @@
+"""The marketer app with 5,200 products on the Android emulator (JOURNEY_PART catalogue-5200-opens and catalogue-5200-live of
+android_journey.py), against the disposable acceptance server only.
+
+The workflow seeds the products (catalogue_5200_seed.sql), serves their images (catalogue_media_server.py) and records
+every catalogue answer the server gives (catalogue_5200_probe.sql). This module drives the app through its accessibility
+labels with adb, as android_journey.py does, and writes acceptance-report/catalogue-5200/report.json and report.md.
+
+- opens: the first open (sign-in, then the complete catalogue downloaded once), the second open (force-stop, cold start
+  from the saved copy: a delta only), then five cold and five warm opens; launch time (am start -W), time until the
+  catalogue is usable, the server's answers, and memory (dumpsys meminfo) after each.
+- live: the first open, then a product hidden, a price changed and a family's options run out on the server while the
+  app is open; the app returns from 65 s in the background (its sync trigger: workspaceSync.ts RESUME_MIN_AWAY) and must
+  show the three changes from a delta, with no full download; then the full list scrolled for 20 s (dumpsys gfxinfo
+  framestats: frames, janky frames, percentiles).
+Both parts look for ANRs, crashes and out-of-memory kills in logcat and for an ANR dialog on screen. Correctness fails
+the part; timings and memory are reported (catalogue_device_metrics.py).
+"""
+import json
+import os
+import re
+import time
+from types import SimpleNamespace
+
+from android_monthly_acceptance import require_local_stack
+from catalogue_device_metrics import (classify_calls, markdown, memory_growth, numbers_in, parse_am_start, parse_gfxinfo,
+                                      parse_meminfo, products_count, scan_logcat, summarize, verdicts)
+
+HIDE, PRICE, FAMILY = "NCX00011", "NCX00022", "NCF0007"
+NEW_PRICE = 987000
+# Seeded prices are at most 199,000 (catalogue_5200_seed.sql) and a team's margin is a few per cent: a number at or above
+# this on the card can only be the new price.
+PRICE_MARK = 900000
+OUT_OF_STOCK = "نفد حالياً"
+REPEATS = 5
+AWAY_S = 65
+
+
+class AndroidCatalogue5200:
+    def __init__(self, fixture, ui):
+        self.fx = fixture
+        self.ui = SimpleNamespace(**ui)
+        require_local_stack(self.ui.API, self.ui.DB_URL)
+        self.out = os.path.join(os.path.dirname(os.path.abspath(self.ui.OUT)), "catalogue-5200")
+        os.makedirs(self.out, exist_ok=True)
+        self.health = {"anr": [], "crash": [], "oom": [], "anr_dialogs": 0}
+        self.expected = int(self.ui.psql("select count(distinct coalesce(family_id, id)) from public.products where name like 'NCX%' or name like 'NCF%'"))
+        assert self.expected >= 4600, "The 5,200-product seed is missing (%d cards): run catalogue_5200_seed.sql first" % self.expected
+        assert self.ui.psql("select to_regclass('naturecare_private.acceptance_catalogue_calls') is not null") == "t", \
+            "The catalogue call record is missing: run catalogue_5200_probe.sql first"
+
+    # ---- the server's record -------------------------------------------------------------------------------------
+    def watermark(self):
+        return int(self.ui.psql("select coalesce(max(id), 0) from naturecare_private.acceptance_catalogue_calls"))
+
+    def calls(self, after):
+        raw = self.ui.psql("select coalesce(json_agg(c order by c.id), '[]') from (select *, (extract(epoch from at) * 1000)::bigint as at_ms "
+                           "from naturecare_private.acceptance_catalogue_calls where id > %d) c" % int(after))
+        return json.loads(raw or "[]")
+
+    def wait_sync(self, after, timeout=120, quiet=4.0):
+        """The answers after `after` once the app's sync settled: one answer that ends a run (a cursor, or a wide event's
+        wait) and nothing new for `quiet` seconds. Returns what came, even if it never settled (the verdicts judge it)."""
+        end = time.time() + timeout
+        seen, changed = -1, time.time()
+        rows = []
+        while time.time() < end:
+            rows = self.calls(after)
+            if len(rows) != seen:
+                seen, changed = len(rows), time.time()
+            ended = any(r.get("has_cursor") or r.get("mode") == "wait" or r.get("rpc") in ("commerce_catalog", "supervisor_storefront_catalog")
+                        for r in rows)
+            if ended and time.time() - changed >= quiet:
+                return rows
+            time.sleep(0.5)
+        return rows
+
+    # ---- the device ----------------------------------------------------------------------------------------------
+    def pid(self):
+        return self.ui.adb("shell", "pidof " + self.ui.PKG, check=False).strip()
+
+    def save(self, name, text):
+        with open(os.path.join(self.out, name), "w") as f:
+            f.write(text or "")
+
+    def meminfo(self, label):
+        text = self.ui.adb("shell", "dumpsys meminfo " + self.ui.PKG, check=False)
+        self.save("meminfo-%s.txt" % label, text)
+        return parse_meminfo(text)
+
+    def am_start(self):
+        return parse_am_start(self.ui.adb("shell", "am start -W -n %s/.MainActivity" % self.ui.PKG, check=False))
+
+    def app_texts(self, root):
+        return [t for n in self.ui.nodes(root) if n.get("package") == self.ui.PKG
+                for t in (n.get("text") or "", n.get("content-desc") or "") if t]
+
+    def anr_dialog(self, root):
+        for n in self.ui.nodes(root):
+            if n.get("resource-id") == "android:id/aerr_wait":
+                self.health["anr_dialogs"] += 1
+                self.ui.adb("shell", "input tap %d %d" % self.ui.center(n), check=False)
+                return True
+        return False
+
+    def poll_usable(self, started, timeout):
+        """Milliseconds from `started` until the products tab shows the catalogue («عرض الكل» of its first section), or
+        None. Opens the products tab when another tab is showing; never scrolls."""
+        end = time.time() + timeout
+        tapped = 0.0
+        while time.time() < end:
+            root = self.ui.dump()
+            self.anr_dialog(root)
+            for n in self.ui.nodes(root):
+                if (n.get("resource-id") or "").endswith("see-all") and self.ui.on_screen(n):
+                    return int((time.time() - started) * 1000)
+            if time.time() - tapped > 3:
+                tab = next((n for n in self.ui.nodes(root) if "المنتجات" in (n.get("content-desc"), n.get("text"))
+                            and n.get("selected") != "true" and self.ui.on_screen(n)), None)
+                if tab is not None:
+                    self.ui.adb("shell", "input tap %d %d" % self.ui.center(tab), check=False)
+                    tapped = time.time()
+            time.sleep(0.3)
+        return None
+
+    def list_count(self, timeout=120):
+        """The full list's result count («N منتج») once it is at least 90 % of the seeded cards, or the last count seen."""
+        self.ui.open_all_products()
+        end = time.time() + timeout
+        count = None
+        while time.time() < end:
+            root = self.ui.dump()
+            self.anr_dialog(root)
+            count = products_count(self.app_texts(root))
+            if count is not None and count >= 0.9 * self.expected:
+                return count
+            time.sleep(0.5)
+        return count
+
+    def sign_in(self):
+        """The prepared marketer's sign-in (android_journey.sign_in_prepared) with the time of the last tap, after which
+        the app downloads her catalogue."""
+        ui = self.ui
+        assert "Success" in ui.sh("pm clear " + ui.PKG)
+        ui.launch()
+        ui.find("تسجيل الدخول", timeout=30)
+        ui.type_into("رقم الموبايل", self.fx["phone"])
+        ui.type_into("كلمة المرور", self.fx["password"])
+        ui.hide_keyboard()
+        ui.scroll_to("تسجيل الدخول")
+        action = next(n for n in ui.nodes(ui.dump()) if n.get("clickable") == "true" and n.get("content-desc") == "تسجيل الدخول" and ui.on_screen(n))
+        ui.adb("shell", "input tap %d %d" % ui.center(action))
+        ui.pass_code("تم التحقق", "متابعة إلى التطبيق", "c5200-two-step")
+        return time.time()
+
+    def clear_logcat(self):
+        self.ui.adb("logcat", "-b", "all", "-c", check=False)
+
+    def collect_health(self, label):
+        text = self.ui.adb("logcat", "-d", "-b", "all", "-v", "threadtime", check=False)
+        found = scan_logcat(text, self.ui.PKG)
+        for key in ("anr", "crash", "oom"):
+            self.health[key] += found[key]
+        self.save("health-%s.txt" % label, json.dumps(found, ensure_ascii=False, indent=2))
+
+    # ---- opens ---------------------------------------------------------------------------------------------------
+    def first_open(self):
+        ui = self.ui
+        after = self.watermark()
+        started = self.sign_in()
+        ui.sh("dumpsys gfxinfo %s reset" % ui.PKG)
+        usable_ms = self.poll_usable(started, timeout=420)
+        rows = self.wait_sync(after, timeout=300)
+        listed = self.list_count(timeout=180)
+        ui.shot("c5200-first-open-list")
+        download = parse_gfxinfo(ui.sh("dumpsys gfxinfo %s" % ui.PKG))
+        memory = self.meminfo("first")
+        server = classify_calls(rows)
+        return {"usable_ms": usable_ms, "listed": listed, "expected_cards": self.expected, "server": server, "memory": memory,
+                "first_sync_after_ms": None if server["first_at_ms"] is None else int(server["first_at_ms"] - started * 1000),
+                "sync_done_after_ms": None if server["last_at_ms"] is None else int(server["last_at_ms"] - started * 1000),
+                "frames_while_downloading": {k: download.get(k) for k in ("total_frames", "janky_frames", "janky_pct", "p99_ms")}}
+
+    def cold_open(self, label, sync_timeout=45):
+        ui = self.ui
+        ui.sh("am force-stop " + ui.PKG)
+        time.sleep(1.5)
+        after = self.watermark()
+        started = time.time()
+        launch = self.am_start()
+        usable_ms = self.poll_usable(started, timeout=180)
+        rows = self.wait_sync(after, timeout=sync_timeout)
+        memory = self.meminfo(label)
+        server = classify_calls(rows)
+        return {"launch": launch, "usable_ms": usable_ms, "server": server, "memory": memory,
+                "first_sync_after_ms": None if server["first_at_ms"] is None else int(server["first_at_ms"] - started * 1000),
+                "sync_done_after_ms": None if server["last_at_ms"] is None else int(server["last_at_ms"] - started * 1000)}
+
+    def warm_open(self, label):
+        ui = self.ui
+        before = self.pid()
+        ui.adb("shell", "input keyevent KEYCODE_HOME")
+        time.sleep(2)
+        after = self.watermark()
+        started = time.time()
+        launch = self.am_start()
+        usable_ms = self.poll_usable(started, timeout=60)
+        # Back within 60 s: no sync is due (workspaceSync.ts RESUME_MIN_AWAY); anything the server answers still counts.
+        time.sleep(3)
+        rows = self.calls(after)
+        memory = self.meminfo(label)
+        return {"launch": launch, "usable_ms": usable_ms, "server": classify_calls(rows), "memory": memory,
+                "process_restarted": bool(before) and self.pid() != before}
+
+    def opens(self):
+        self.clear_logcat()
+        result = {"first": self.first_open()}
+        result["second"] = self.cold_open("second", sync_timeout=90)
+        self.ui.shot("c5200-second-open")
+        result["cold"] = [self.cold_open("cold-%d" % (i + 1)) for i in range(REPEATS)]
+        result["warm"] = [self.warm_open("warm-%d" % (i + 1)) for i in range(REPEATS)]
+        result["summary"] = {kind: {"usable": summarize([r["usable_ms"] for r in result[kind]]),
+                                    "launch": summarize([(r["launch"] or {}).get("total_ms") for r in result[kind]]),
+                                    "pss": summarize([(r["memory"] or {}).get("total_pss_kb") for r in result[kind]]),
+                                    "growth": memory_growth([(r["memory"] or {}).get("total_pss_kb") for r in result[kind]])}
+                             for kind in ("cold", "warm")}
+        self.collect_health("opens")
+        return result
+
+    # ---- live change and scrolling -------------------------------------------------------------------------------
+    def ensure_list(self):
+        """Back on the full list with its search box (the app may come back from the background on another screen)."""
+        root = self.ui.dump()
+        if any(n.get("class") == "android.widget.EditText" and n.get("content-desc") == "بحث" and self.ui.on_screen(n) for n in self.ui.nodes(root)):
+            return
+        self.poll_usable(time.time(), timeout=60)
+        self.ui.open_all_products()
+
+    def search(self, code):
+        """Types a product code into the list's search and returns the app's texts and the result count."""
+        self.ensure_list()
+        self.ui.type_into("بحث", code)
+        self.ui.hide_keyboard()
+        time.sleep(1.5)
+        root = self.ui.dump()
+        self.anr_dialog(root)
+        texts = self.app_texts(root)
+        return {"texts": texts, "count": products_count(texts)}
+
+    def states(self):
+        hidden = self.search(HIDE)
+        price = self.search(PRICE)
+        family = self.search(FAMILY)
+        prices = [n for n in numbers_in(price["texts"]) if n >= 1000]
+        return {
+            "hidden": {"count": hidden["count"], "listed": hidden["count"] not in (None, 0) and any(HIDE in t for t in hidden["texts"]),
+                       "empty": hidden["count"] == 0 or any("لا توجد منتجات مطابقة" in t for t in hidden["texts"])},
+            "price": {"count": price["count"], "max": max(prices) if prices else None, "listed": any(PRICE in t for t in price["texts"])},
+            "availability": {"count": family["count"], "listed": any(FAMILY in t for t in family["texts"]),
+                             "out": any(OUT_OF_STOCK in t for t in family["texts"])},
+        }
+
+    def live(self):
+        ui = self.ui
+        self.clear_logcat()
+        first = self.first_open()
+        before = self.states()
+        ui.shot("c5200-live-before")
+        assert before["hidden"]["listed"] and before["price"]["listed"] and before["availability"]["listed"], \
+            "The live-change targets are not listed before the change: %s" % json.dumps(before, ensure_ascii=False)
+        assert (before["price"]["max"] or 0) < PRICE_MARK and not before["availability"]["out"], \
+            "The live-change targets do not start from their seeded state: %s" % json.dumps(before, ensure_ascii=False)
+        self.ensure_list()
+        self.ui.type_into("بحث", "")
+        self.ui.hide_keyboard()
+        after = self.watermark()
+        ui.psql("begin; update public.products set app_published = false where name like '%s %%'; "
+                "update public.products set price = %d where name like '%s %%'; "
+                "update public.stock set qty = 0 where product_id in (select id from public.products where name like '%s %%'); commit"
+                % (HIDE, NEW_PRICE, PRICE, FAMILY))
+        changed = time.time()
+        # Her sync trigger: back in the app after more than a minute away (no pull-to-refresh on the list).
+        ui.adb("shell", "input keyevent KEYCODE_HOME")
+        time.sleep(AWAY_S)
+        back = time.time()
+        launch = self.am_start()
+        rows = self.wait_sync(after, timeout=120)
+        seen, visible_ms = None, None
+        end = time.time() + 90
+        while time.time() < end:
+            seen = self.states()
+            if not seen["hidden"]["listed"] and seen["hidden"]["empty"] and (seen["price"]["max"] or 0) >= PRICE_MARK and seen["availability"]["out"]:
+                visible_ms = int((time.time() - back) * 1000)
+                break
+            time.sleep(3)
+        ui.shot("c5200-live-after")
+        self.ensure_list()
+        self.ui.type_into("بحث", "")
+        self.ui.hide_keyboard()
+        jank = self.scroll(20)
+        server = classify_calls(self.calls(after))
+        self.collect_health("live")
+        return {"first": first, "before": before, "after": seen, "away_s": AWAY_S, "changed_to_back_s": round(back - changed, 1),
+                "launch": launch, "visible_ms": visible_ms, "server": server, "answers": rows,
+                "hidden": {"ok": bool(seen) and not seen["hidden"]["listed"] and seen["hidden"]["empty"],
+                           "detail": "count %s" % (seen or {}).get("hidden", {}).get("count")},
+                "price": {"ok": bool(seen) and (seen["price"]["max"] or 0) >= PRICE_MARK,
+                          "detail": "largest amount on the card %s (was %s)" % ((seen or {}).get("price", {}).get("max"), before["price"]["max"])},
+                "availability": {"ok": bool(seen) and seen["availability"]["out"],
+                                 "detail": "«%s» %s" % (OUT_OF_STOCK, "shown" if seen and seen["availability"]["out"] else "missing")},
+                "jank": jank}
+
+    def scroll(self, seconds):
+        """Flings down the full list for `seconds` and reads Android's frame statistics for that window."""
+        ui = self.ui
+        ui.open_all_products()
+        ui.sh("dumpsys gfxinfo %s reset" % ui.PKG)
+        started, swipes = time.time(), 0
+        while time.time() - started < seconds:
+            ui.adb("shell", "input swipe 540 1650 540 450 150", check=False)
+            swipes += 1
+            time.sleep(0.2)
+        elapsed = round(time.time() - started, 1)
+        text = ui.sh("dumpsys gfxinfo %s framestats" % ui.PKG)
+        self.save("gfxinfo-scroll.txt", text)
+        self.anr_dialog(ui.dump())
+        ui.shot("c5200-scrolled")
+        return {"seconds": elapsed, "swipes": swipes, "gfxinfo": parse_gfxinfo(text)}
+
+    # ---- the report ----------------------------------------------------------------------------------------------
+    def device(self):
+        api = self.ui.sh("getprop ro.build.version.sdk").strip()
+        release = self.ui.sh("getprop ro.build.version.release").strip()
+        model = self.ui.sh("getprop ro.product.model").strip()
+        return "Android %s (API %s), %s emulator" % (release, api, model)
+
+    def seed(self):
+        raw = self.ui.psql("select json_build_object('products', (select count(*) from public.products where name like 'NCX%' or name like 'NCF%'), "
+                           "'cards', (select count(distinct coalesce(family_id, id)) from public.products where name like 'NCX%' or name like 'NCF%'), "
+                           "'media', (select count(*) from public.product_media m join public.products p on p.id = m.product_id where p.name like 'NCX%' or p.name like 'NCF%'), "
+                           "'offers', (select count(*) from public.product_offers where title like '%تجريبي%' or title like '%تجريبية%'))")
+        return json.loads(raw)
+
+    def images(self):
+        path = os.environ.get("CATALOGUE_MEDIA_LOG")
+        if not path or not os.path.exists(path):
+            return None
+        lines = open(path).read().splitlines()
+        return {"requests": len(lines), "not_found": sum(1 for l in lines if l.startswith("404"))}
+
+    def write(self, part, key, value):
+        path = os.path.join(self.out, "report.json")
+        report = json.load(open(path)) if os.path.exists(path) else {}
+        report.update({"part": part, "device": self.device(), "seed": self.seed(), "images": self.images()})
+        report[key] = value
+        if key == "live":
+            report["jank"] = value.pop("jank")
+        report["health"] = self.health
+        report["verdicts"] = [{"check": n, "ok": ok, "detail": d} for n, ok, d in verdicts(report)]
+        with open(path, "w") as f:
+            json.dump(report, f, ensure_ascii=False, indent=2)
+        with open(os.path.join(self.out, "report.md"), "w") as f:
+            f.write(markdown(report))
+        failed = [v for v in report["verdicts"] if not v["ok"]]
+        assert not failed, "; ".join("%s: %s" % (v["check"], v["detail"]) for v in failed)
+        return report
+
+    def run(self, part, which):
+        """`which` is opens or live. The report is written whatever happens, then any failed verdict fails the step."""
+        try:
+            value = self.opens() if which == "opens" else self.live()
+        except Exception as problem:
+            self.collect_health(which + "-failed")
+            self.save("error-%s.txt" % which, repr(problem))
+            raise
+        report = self.write(part, which, value)
+        facts = {"verdicts": "%d/%d" % (sum(1 for v in report["verdicts"] if v["ok"]), len(report["verdicts"]))}
+        if which == "opens":
+            facts.update({"first_usable_ms": value["first"]["usable_ms"], "second_usable_ms": value["second"]["usable_ms"],
+                          "second_bytes": value["second"]["server"]["bytes"], "first_bytes": value["first"]["server"]["bytes"]})
+        else:
+            facts.update({"live_visible_ms": value["visible_ms"], "live_bytes": value["server"]["bytes"],
+                          "janky_pct": report["jank"]["gfxinfo"].get("janky_pct")})
+        return facts

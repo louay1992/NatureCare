@@ -8,6 +8,12 @@ name: Marketer acceptance (isolated server and Android)
 # that APK, so «Re-run failed jobs» repeats only the part that failed, without the nine-minute build. The local stack's
 # publishable key is the Supabase CLI's fixed default for its pinned version; each device part checks that its server
 # hands out the key the APK was built with.
+# The catalogue at 5,200 products (owner's brief, 21 December 2026): two device parts seed 5,200 products on their own
+# server (tests/acceptance/catalogue_5200_seed.sql), serve the product images from the runner and record every catalogue
+# answer the server gives (catalogue_5200_probe.sql). catalogue-5200-opens measures the first open (one full download),
+# the second open (a delta only) and five cold and five warm opens with memory after each; catalogue-5200-live changes a
+# product's visibility, price and availability while the app is open and scrolls the full list (frames, ANR). The
+# web-catalogue job does the same on the marketer web in Chromium. Each writes acceptance-report/catalogue-5200*/report.json.
 on:
   workflow_dispatch:
   pull_request:
@@ -198,6 +204,95 @@ jobs:
           name: marketer-acceptance-http
           path: acceptance-report/
           retention-days: 14
+  # The marketer web with 5,200 products (owner's brief, 21 December 2026), in headless Chromium sized like an Android
+  # phone: the web export built for this runner's isolated server, the same seed, image server and call record as the
+  # catalogue-5200 device parts, then tests/acceptance/web_catalogue_5200.mjs (first, second, cold and warm opens with the
+  # JS heap and long tasks, and the live change). Not Android: it runs even when the app-build policy holds Android back.
+  web-catalogue:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    name: web catalogue (5,200 products)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      SUPABASE_CLI: supabase@2.122.1
+      ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/marketer/package-lock.json
+      - name: Start the isolated server from this repository
+        run: |
+          set -euo pipefail
+          # Inert sender configuration for binding tests only. It cannot sign a
+          # Google request; no production secret or real FCM delivery is used.
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const account = {project_id:'acceptance-isolated',client_email:'acceptance@example.test',private_key:'-----BEGIN PRIVATE KEY-----\nNOT-A-VALID-KEY\n-----END PRIVATE KEY-----'};
+          fs.writeFileSync('supabase/functions/.env','FCM_PROJECT_ID=acceptance-isolated\nFCM_SERVICE_ACCOUNT_JSON='+JSON.stringify(account)+'\n');
+          NODE
+          printf '\n[db]\nport = 25432\nmajor_version = 17\n\n[auth.mfa.totp]\nenroll_enabled = true\nverify_enabled = true\n' >> supabase/config.toml
+          npx -y "$SUPABASE_CLI" start -x studio,imgproxy,realtime,storage-api,logflare,vector,supavisor,mailpit,postgres-meta
+          npx -y "$SUPABASE_CLI" status -o env > "$RUNNER_TEMP/stack.env"
+          . "$RUNNER_TEMP/stack.env"
+          if [[ "$PUBLISHABLE_KEY" != "$ACCEPTANCE_PUBLISHABLE_KEY" ]]; then
+            echo "::error::The local server's publishable key differs from the one the web build uses; update ACCEPTANCE_PUBLISHABLE_KEY in this workflow."
+            exit 1
+          fi
+          {
+            echo "API_URL=$API_URL"
+            echo "PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
+            echo "SERVICE_KEY=$SERVICE_ROLE_KEY"
+            echo "DB_URL=$DB_URL"
+          } >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Helpers of the catalogue checks (parsers and verdicts)
+        run: |
+          python3 -m unittest discover -s tests/acceptance -p 'catalogue_*_test.py'
+          node --test tests/acceptance/catalogue_web_metrics.test.mjs
+      - name: Build the marketer web for the isolated server
+        working-directory: apps/marketer
+        env:
+          EXPO_PUBLIC_ACCEPTANCE_LOCAL: '1'
+          EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+        run: |
+          set -euo pipefail
+          export EXPO_PUBLIC_SUPABASE_KEY="$ACCEPTANCE_PUBLISHABLE_KEY"
+          npm ci
+          npm run export:web
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
+      - name: Prepare the fixture through the HTTP journey
+        run: node tests/acceptance/journey.mjs acceptance-report
+      - name: Seed 5,200 products, serve their images and record the catalogue answers
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y postgresql-client >/dev/null
+          nohup python3 tests/acceptance/catalogue_media_server.py 8789 "$RUNNER_TEMP/catalogue-media.log" > "$RUNNER_TEMP/catalogue-media-server.txt" 2>&1 &
+          nohup node apps/marketer/tests/e2e/serve-web.cjs apps/marketer/dist 4790 > "$RUNNER_TEMP/serve-web.txt" 2>&1 &
+          psql "$DB_URL" -q -v media_base=http://127.0.0.1:8789/catalogue-media -f tests/acceptance/catalogue_5200_seed.sql
+          psql "$DB_URL" -q -f tests/acceptance/catalogue_5200_probe.sql
+          curl -fsS -o /dev/null http://127.0.0.1:8789/catalogue-media/check-480.webp
+          curl -fsS -o /dev/null http://127.0.0.1:4790/
+      - name: The marketer web with 5,200 products (Chromium)
+        run: node tests/acceptance/web_catalogue_5200.mjs http://127.0.0.1:4790 acceptance-report/device-fixture.json acceptance-report/catalogue-5200-web
+      - name: Summary
+        if: always()
+        run: cat acceptance-report/catalogue-5200-web/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: marketer-acceptance-web-catalogue
+          path: acceptance-report/
+          retention-days: 14
   acceptance:
     needs: [changes, apk]
     if: needs.changes.outputs.run == 'true' && needs.changes.outputs.android == 'true'
@@ -211,7 +306,9 @@ jobs:
         # journey took 29 minutes as one part on run 48789312432, against the owner's rule of about eight minutes a
         # job; it runs as four parts (sign-in clipboard, two halves of the inline errors, registration), each on its
         # own emulator with every case unchanged. Prepared pricing/rewards/pickup, diagnostics, wheel and monthly stay independent.
-        part: [account, phone-login, phone-validation-length, phone-validation-form, phone-registration, prepared, diagnostics, wheel, monthly, prizes-products, prizes-coupons]
+        # The catalogue at 5,200 products runs as two parts (opens and memory; the live change and scrolling), each about
+        # as long as wheel, rather than one part of about twice that.
+        part: [account, phone-login, phone-validation-length, phone-validation-form, phone-registration, prepared, diagnostics, wheel, monthly, prizes-products, prizes-coupons, catalogue-5200-opens, catalogue-5200-live]
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
@@ -293,10 +390,21 @@ jobs:
       - name: Prepare the device fixture through the HTTP journey
         if: matrix.part != 'diagnostics'
         run: node tests/acceptance/journey.mjs acceptance-report
+      # Only the catalogue parts: 5,200 products on this runner's server, their images served from the runner (the emulator
+      # reaches it at 10.0.2.2), and the record of every catalogue answer that the device check reads.
+      - name: Seed 5,200 products, serve their images and record the catalogue answers
+        if: startsWith(matrix.part, 'catalogue-5200')
+        run: |
+          set -euo pipefail
+          nohup python3 tests/acceptance/catalogue_media_server.py 8789 "$RUNNER_TEMP/catalogue-media.log" > "$RUNNER_TEMP/catalogue-media-server.txt" 2>&1 &
+          psql "$DB_URL" -q -v media_base=http://10.0.2.2:8789/catalogue-media -f tests/acceptance/catalogue_5200_seed.sql
+          psql "$DB_URL" -q -f tests/acceptance/catalogue_5200_probe.sql
+          curl -fsS -o /dev/null http://127.0.0.1:8789/catalogue-media/check-480.webp
       - name: Device journey on the emulator (${{ matrix.part }})
         if: matrix.part != 'diagnostics'
         env:
           JOURNEY_PART: ${{ matrix.part }}
+          CATALOGUE_MEDIA_LOG: ${{ runner.temp }}/catalogue-media.log
         run: |
           # The runner's memory every 10 s beside the journey, so an emulator that goes offline mid-journey shows whether
           # memory ran out (kept with the report).
@@ -320,6 +428,7 @@ jobs:
           set -o pipefail
           cat acceptance-report/device/report.md >> "$GITHUB_STEP_SUMMARY" || true
           cat acceptance-report/diagnostics/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          cat acceptance-report/catalogue-5200/report.md >> "$GITHUB_STEP_SUMMARY" || true
           mkdir -p acceptance-report/device
           rm -f acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/NatureCare-Clipboard-Test.apk
           # The emulator's own log, so a journey cut short by the emulator going offline shows why.
