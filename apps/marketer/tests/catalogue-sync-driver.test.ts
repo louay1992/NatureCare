@@ -160,7 +160,7 @@ test("the order hash is computed by io.digest (native, off the JS thread), and n
   answer = { schema: 2, mode: "delta", order_hash: "0123456789abcdef", cursor: "c1.c" };
   s.calls.length = 0;
   await sync.run(idle.state, { supervisorSale: false }).catch(() => {});
-  assert.equal(digested.length, 2);
+  assert.ok(digested.length >= 2, "a different hash is hashed");
   assert.equal(s.calls[1]?.page, "order", "a different hash asks for the order");
 });
 
@@ -177,4 +177,25 @@ test("a requested card neither returned nor removed is asked once more; still mi
   });
   await assert.rejects(createCatalogueSync(s.io).run(held.state, { supervisorSale: false }), /catalogue_sync_unrepaired|unexpected/);
   assert.deepEqual(s.calls.slice(0, 3).map((c) => c.page), [null, "cards:a2,c", "cards:c"]);
+});
+
+test("repairs that do not converge reset to a complete set once, after a spread; a second failure soon after does not", async () => {
+  let clock = 1_000_000;
+  const s = server((call) => {
+    if (call.page === "order") return { schema: 2 } as SyncAnswer;
+    if (call.cursor === null) return { schema: 2, mode: "full", complete: true, reason: "first", cards: [card("a"), card("b")], top, order: ["s:a", "s:b"], cursor: "c1.z" };
+    return { schema: 2, mode: "delta", cards: [card("q")], cursor: "c1.y" };
+  });
+  const sync = createCatalogueSync({ ...s.io, now: () => clock });
+  const held = { ...emptyState(), cursor: "c1.x" };
+  const r = await sync.run(held, { supervisorSale: false });
+  assert.equal(r.mode, "full");
+  assert.equal(r.state.cursor, "c1.z");
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["a", "b"]);
+  assert.deepEqual(s.calls.map((c) => [c.cursor, c.page]), [["c1.x", null], ["c1.y", "order"], [null, null]]);
+  assert.equal(s.sleeps.length, 1, "a spread before the complete set");
+  s.calls.length = 0;
+  clock += 1_000;
+  await assert.rejects(sync.run({ ...r.state, cursor: "c1.x" }, { supervisorSale: false }), /catalogue_sync_order/);
+  assert.equal(s.calls.some((c) => c.cursor === null), false, "not reset again within the backoff");
 });

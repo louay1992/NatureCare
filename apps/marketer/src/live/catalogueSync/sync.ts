@@ -5,6 +5,8 @@
 // and the next sync starts again from the same cursor.
 // - A patch that does not fit her copy fetches those cards (`p_page: 'cards:<ids>'`, 150 a call); a card without a
 //   place or an order hash that differs fetches the order (`p_page: 'order'`), then any card it lists that she lacks.
+//   Every id asked must come back or be removed; repairs that still do not converge reset to a complete set once
+//   (HEAL), so a broken copy heals itself instead of failing on every sync.
 // - A busy server (55P03: another member is computing the team's wide patch, or the labels are being rebuilt; 57014: a
 //   statement timeout) is asked again after a random spread that doubles, so the phones of a team do not come back in
 //   the same second. Every other error is thrown as it came (a gate refusal reaches App's definitive-denial path).
@@ -20,6 +22,10 @@ export const RETRY = { base: 1_000, max: 8_000, tries: 3 };
  *  `distinct (family of id ∪ id) … limit 300`, no order): an option's id counts twice, so 150 ids never lose one. */
 export const CARDS_PER_CALL = 150;
 const BUSY = new Set(["55P03", "57014"]);
+/** Repairs that do not converge reset to a complete set once per run, then not again before base·2^(n−1) ms (at most
+ *  max), so a server that keeps answering an order she cannot repair is not asked for 8.5 MB on every sync. */
+export const HEAL = { base: 60_000, max: 3_600_000 };
+const UNREPAIRED = new Set(["catalogue_sync_unrepaired", "catalogue_sync_order"]);
 
 export type SyncIo = {
   call(rpc: string, args: { p_cursor: string | null; p_page: string | null }, signal?: AbortSignal): Promise<SyncAnswer>;
@@ -30,6 +36,8 @@ export type SyncIo = {
   /** The hex SHA-256 of a text, off the JS thread (expo-crypto: native on Android, WebCrypto on the web). Absent: the
    *  JS hash of merge.ts (tests). The order hash is checked only when the order could have moved (merge.ts orderCheck). */
   digest?(text: string): Promise<string>;
+  /** The clock (Date.now when absent). */
+  now?(): number;
 };
 export type SyncStats = { calls: number; pages: number; cards: number; patches: number; repairs: number; retries: number };
 export type SyncOutcome = {
@@ -54,6 +62,10 @@ const aborted = (signal?: AbortSignal) => {
 export function createCatalogueSync(io: SyncIo) {
   /** RPCs this launch found missing on the server (PGRST202). */
   const missing = new Set<string>();
+  /** Consecutive resets to a complete set, and the time before which none is tried again. */
+  let heals = 0;
+  let healAfter = 0;
+  const now = () => (io.now ? io.now() : Date.now());
   return {
     /** `light`: an event or the safety cycle (workspaceSync.ts ReadPlan `sync`); on a server without the sync it keeps
      *  the catalogue on screen, as before (never a full read on a timer). */
@@ -129,47 +141,62 @@ export function createCatalogueSync(io: SyncIo) {
         if (onlyCards) next = { ...next, needsOrder: next.state.order.some((k) => !next.state.byKey.has(k)) };
         return next;
       };
-      const answers: SyncAnswer[] = [];
-      let page: string | null = null;
+      const attempt = async (state: CatalogueState): Promise<SyncOutcome> => {
+        const answers: SyncAnswer[] = [];
+        let page: string | null = null;
+        try {
+          do {
+            const answer = await ask(state.cursor, page);
+            // Not an answer of the sync at all (a proxy, a stub): treated as a server without it.
+            if (!answers.length && (!answer || typeof answer !== "object" || answer.schema !== 2)) throw Object.assign(Error("not_a_sync_answer"), { code: "PGRST202" });
+            answers.push(answer);
+            stats.pages++;
+            stats.cards += answer.cards?.length ?? 0;
+            for (const block of answer.patches ?? []) stats.patches += block.r.length;
+            page = answer.page || null;
+          } while (page);
+        } catch (problem) {
+          if (missingRpc(problem) && !answers.length) {
+            missing.add(rpc);
+            return legacy();
+          }
+          throw problem;
+        }
+        let result: MergeResult = await verify(applyAnswers(state, answers, { checkHash: false }));
+        let changed = result.changed;
+        for (let round = 0; round < 4 && (result.needCards.length || result.needsOrder); round++) {
+          stats.repairs++;
+          if (result.needCards.length) {
+            result = await repairCards({ ...result, needCards: [], needKeys: {} }, new Map(result.needCards.map((id) => [id, result.needKeys[id] ?? ""])), false);
+            changed ||= result.changed;
+            continue;
+          }
+          const answer = await ask(result.state.cursor, "order");
+          if (!Array.isArray(answer.order)) throw Error("catalogue_sync_order");
+          const repaired = applyOrder(result.state, { order: answer.order });
+          changed = true;
+          result = { state: repaired.state, needCards: [], needKeys: {}, needsOrder: false, changed: true, orderCheck: null };
+          // The cards the order lists that she lacks: placed already, so only the cards are applied.
+          if (repaired.missing.length) {
+            const keyOf = new Map(answer.order.map((k) => [k.slice(2), k]));
+            result = await repairCards(result, new Map(repaired.missing.map((id) => [id, keyOf.get(id) ?? ""])), true);
+          }
+        }
+        if (result.needCards.length || result.needsOrder) throw Error("catalogue_sync_unrepaired");
+        return { state: result.state, mode: answers[0]?.complete ? "full" : "delta", changed, stats };
+      };
       try {
-        do {
-          const answer = await ask(state.cursor, page);
-          // Not an answer of the sync at all (a proxy, a stub): treated as a server without it.
-          if (!answers.length && (!answer || typeof answer !== "object" || answer.schema !== 2)) throw Object.assign(Error("not_a_sync_answer"), { code: "PGRST202" });
-          answers.push(answer);
-          stats.pages++;
-          stats.cards += answer.cards?.length ?? 0;
-          for (const block of answer.patches ?? []) stats.patches += block.r.length;
-          page = answer.page || null;
-        } while (page);
+        const out = await attempt(state);
+        heals = 0;
+        return out;
       } catch (problem) {
-        if (missingRpc(problem) && !answers.length) {
-          missing.add(rpc);
-          return legacy();
-        }
-        throw problem;
+        // No self-heal for a complete set that fails, a cancelled run or any other error.
+        if (!UNREPAIRED.has((problem as Error)?.message) || state.cursor === null || now() < healAfter) throw problem;
+        heals++;
+        healAfter = now() + Math.min(HEAL.max, HEAL.base * 2 ** (heals - 1));
+        await io.sleep(Math.round(RETRY.base * (0.5 + Math.min(1, Math.max(0, io.random())))), signal);
+        return attempt({ ...state, cursor: null });
       }
-      let result: MergeResult = await verify(applyAnswers(state, answers, { checkHash: false }));
-      let changed = result.changed;
-      for (let round = 0; round < 4 && (result.needCards.length || result.needsOrder); round++) {
-        stats.repairs++;
-        if (result.needCards.length) {
-          result = await repairCards({ ...result, needCards: [], needKeys: {} }, new Map(result.needCards.map((id) => [id, result.needKeys[id] ?? ""])), false);
-          changed ||= result.changed;
-          continue;
-        }
-        const answer = await ask(result.state.cursor, "order");
-        if (!Array.isArray(answer.order)) throw Error("catalogue_sync_order");
-        const repaired = applyOrder(result.state, { order: answer.order });
-        changed = true;
-        result = { state: repaired.state, needCards: [], needKeys: {}, needsOrder: false, changed: true, orderCheck: null };
-        // The cards the order lists that she lacks: placed already, so only the cards are applied.
-        if (repaired.missing.length) {
-          result = await repairCards(result, new Map(repaired.missing.map((id) => [id, answer.order!.find((k) => k.slice(2) === id) ?? ""])), true);
-        }
-      }
-      if (result.needCards.length || result.needsOrder) throw Error("catalogue_sync_unrepaired");
-      return { state: result.state, mode: answers[0]?.complete ? "full" : "delta", changed, stats };
     },
   };
 }
