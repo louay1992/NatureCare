@@ -27,4 +27,29 @@ test('catalogue wide memo | only the current event is kept, under bounded slots'
   assert.equal(await rows(),before,'and nothing is kept for its key');
   await check('after a late page token');
  });
+
+ // Review finding wide-geo-memo-6: the memo keeps the pages of the current event and of the one before (the base), by
+ // event, not by build time, so three keys of one event (viewers whose windows hold its log row, its clock boundary,
+ // or both) never evict one another's pages.
+ await t.test("the current event's pages are never evicted by its other keys",async()=>{
+  const cursor=states.A1.cursor,pages=await nb();
+  const snap0=(await c.raw('select pg_current_snapshot()::text s'))[0].s;
+  const t0=await micros();
+  await new Promise(r=>setTimeout(r,5));
+  await c.raw(`insert into product_offers(id,title,kind,scope,discount_type,discount_value,position,active,starts_at,channels)
+   values(gen_random_uuid(),'Store-wide -5','discount','all','percent',5,93,true,now(),array['customer','personal'])`);
+  const t1=await micros();
+  const snap1=(await c.raw('select pg_current_snapshot()::text s'))[0].s;
+  const bucket0=async()=>(await c.raw(`select mkey from naturecare_private.catalogue_team_patches where aud=$1 and bucket=0 order by mkey`,[c.teams.A])).map(r=>r.mkey);
+  const base=await bucket0();
+  assert.equal(base.length,1,`the previous event's page: ${base}`);
+  for(const page of [null,`p1.0.${pages}.${t0}.${snap1}.-`,`p1.0.${pages}.${t1}.${snap0}.-`]){
+   const x=await c.call('A1','select catalogue_sync($1,$2)',[cursor,page]);
+   assert.equal(x.mode,'delta');
+  }
+  const kept=await bucket0();
+  assert.equal(kept.length,4,`three keys of the event and the base: ${kept.join(' ; ')}`);
+  assert.ok(kept.includes(base[0]),'the base stays');
+  await check('after three keys of one event');
+ });
 });

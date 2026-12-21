@@ -60,6 +60,8 @@ create table naturecare_private.catalogue_team_patches (
   body jsonb not null,
   at timestamptz not null default pg_catalog.now(),
   snap pg_snapshot,
+  -- The audience's event when the page was kept (catalogue_wide_event): the memo keeps pages by event, not by build time.
+  ev text,
   primary key (aud, mkey, nb, bucket)
 );
 create index catalogue_team_patches_base on naturecare_private.catalogue_team_patches (aud, nb, bucket, at desc);
@@ -623,6 +625,7 @@ declare
   v_all text[] := naturecare_private.catalogue_patch_fields('all'); v_fields text[] := naturecare_private.catalogue_patch_fields(p_group);
   v_n integer; v_gidx integer[]; v_sup boolean := pg_catalog.left(p_key, 2) = 's|';
   v_bkey text; v_bbody jsonb; v_bsnap pg_snapshot; v_bt timestamptz;
+  v_ev text := naturecare_private.catalogue_wide_event(p_kind, p_aud);
 begin
   v_n := pg_catalog.cardinality(v_all);
   v_gidx := array(select pg_catalog.array_position(v_all, f.f) from pg_catalog.unnest(v_fields) with ordinality f(f, o) order by f.o);
@@ -643,11 +646,12 @@ begin
         (select coalesce(q.family_id, q.id) from public.products q where q.id = (e.p ->> 'id')::uuid limit 1), (e.p ->> 'id')::uuid) fam
       from pg_catalog.jsonb_array_elements(coalesce(v_all_doc -> 'products', '[]'::jsonb)) with ordinality e(p, n)) c
     where c.fam = any(v_fams)), '[]'::jsonb));
-  -- The base: the audience's latest other wide patch of this page.
+  -- The base: the audience's latest other wide patch of this page, of an earlier event first (a viewer can be at the
+  -- previous event's page; another key of this event is never her copy).
   select t.mkey, t.body, t.snap, t.at into v_bkey, v_bbody, v_bsnap, v_bt from naturecare_private.catalogue_team_patches t
   where t.aud = p_aud and t.nb = p_nb and t.bucket = p_b and (pg_catalog.left(t.mkey, 2) = 's|') = v_sup and t.mkey <> p_key
     and t.snap is not null
-  order by t.at desc limit 1;
+  order by t.ev is not distinct from v_ev, t.at desc limit 1;
   with cf as materialized (
     select c.fam, c.gkey, naturecare_private.catalogue_patch_of(c.card, v_all) p from naturecare_private.catalogue_card_fams(v_doc) c
   ), bi as materialized (
@@ -697,17 +701,25 @@ begin
       'removed', coalesce((select pg_catalog.jsonb_agg(rm.gkey order by rm.gkey) from rm where rm.b), '[]')) end)
   into v from ra, rb;
   if p_keep then
-    insert into naturecare_private.catalogue_team_patches(aud, mkey, nb, bucket, body, snap) values (p_aud, p_key, p_nb, p_b, v, v_snap)
+    insert into naturecare_private.catalogue_team_patches(aud, mkey, nb, bucket, body, snap, ev) values (p_aud, p_key, p_nb, p_b, v, v_snap, v_ev)
     on conflict do nothing;
     -- A bounded memo (owner's decision of 2026-12-20): an audience keeps the two latest events of each page, this one
-    -- and its base. An older event's page is never read again by a viewer at the base (its base is the latest other),
-    -- and a late viewer of an older event whose page is gone has it computed again under the same rule, exact as
-    -- before; the log's prune still trims the rest. 257 MB after one load day at 5,200 SKUs before this bound.
+    -- (every key of it: viewers whose windows hold its log row, its clock boundary or both) and the one before, its
+    -- base. Events are ordered by the event the server knew when each page was kept (review finding wide-geo-memo-6: by
+    -- build time, a late rebuild of an older event evicted the current event's page); only current events' pages are
+    -- kept (catalogue_wide_page). An older event's page is never read again by a viewer at the base, and a late viewer
+    -- of an older event whose page is gone has it computed again for her call, exact as before; the log's prune still
+    -- trims the rest. 257 MB after one load day at 5,200 SKUs before this bound. A row another builder is deleting is
+    -- skipped, never waited for.
     delete from naturecare_private.catalogue_team_patches t
-    where t.aud = p_aud and t.nb = p_nb and t.bucket = p_b and (pg_catalog.left(t.mkey, 2) = 's|') = v_sup
-      and t.mkey not in (select x.mkey from naturecare_private.catalogue_team_patches x
-        where x.aud = p_aud and x.nb = p_nb and x.bucket = p_b and (pg_catalog.left(x.mkey, 2) = 's|') = v_sup
-        order by x.at desc limit 2);
+    where (t.aud, t.mkey, t.nb, t.bucket) in (select x.aud, x.mkey, x.nb, x.bucket from naturecare_private.catalogue_team_patches x
+      where x.aud = p_aud and x.nb = p_nb and x.bucket = p_b and (pg_catalog.left(x.mkey, 2) = 's|') = v_sup
+        and x.ev is distinct from v_ev
+        and x.ev is distinct from (select y.ev from naturecare_private.catalogue_team_patches y
+          where y.aud = p_aud and y.nb = p_nb and y.bucket = p_b and (pg_catalog.left(y.mkey, 2) = 's|') = v_sup
+            and y.ev is distinct from v_ev
+          group by y.ev order by pg_catalog.max(y.at) desc limit 1)
+      for update skip locked);
   end if;
   v_first := coalesce(v_first, v);
   end loop;
