@@ -22,6 +22,9 @@ export const RETRY = { base: 1_000, max: 8_000, tries: 3 };
  *  `distinct (family of id ∪ id) … limit 300`, no order): an option's id counts twice, so 150 ids never lose one. */
 export const CARDS_PER_CALL = 150;
 const BUSY = new Set(["55P03", "57014"]);
+/** What she reads when the server stayed busy through every retry (PostgREST answers 55P03 and 57014 with HTTP 500,
+ *  which api.ts takes for a lost connection): she is online, so it is not the offline message. */
+export const BUSY_MESSAGE = "النظام مشغول الآن. أعيدي المحاولة بعد قليل.";
 /** Repairs that do not converge reset to a complete set once per run, then not again before base·2^(n−1) ms (at most
  *  max), so a server that keeps answering an order she cannot repair is not asked for 8.5 MB on every sync. */
 export const HEAL = { base: 60_000, max: 3_600_000 };
@@ -88,7 +91,12 @@ export function createCatalogueSync(io: SyncIo) {
           try {
             return await io.call(rpc, { p_cursor: cursor, p_page: page }, signal);
           } catch (problem) {
-            if (!BUSY.has(String(codeOf(problem))) || attempt >= RETRY.tries) throw problem;
+            if (!BUSY.has(String(codeOf(problem)))) throw problem;
+            if (attempt >= RETRY.tries) {
+              // Still busy: an online error with its code (not the offline mode, not a definitive refusal).
+              if (problem && typeof problem === "object") Object.assign(problem, { connection: false, definitive: false, message: BUSY_MESSAGE });
+              throw problem;
+            }
             stats.retries++;
             const spread = RETRY.base * 2 ** attempt * (0.5 + Math.min(1, Math.max(0, io.random())));
             await io.sleep(Math.min(RETRY.max, Math.round(spread)), signal);

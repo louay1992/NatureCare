@@ -4,7 +4,7 @@
 // server that does not have the sync yet (PGRST202). Driven with a stub server.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCatalogueSync, RETRY } from "../src/live/catalogueSync/sync.ts";
+import { BUSY_MESSAGE, createCatalogueSync, RETRY } from "../src/live/catalogueSync/sync.ts";
 import { emptyState, gkey, orderHash, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
 import type { Product } from "../src/live/model.ts";
 import { createHash } from "node:crypto";
@@ -69,7 +69,7 @@ test("a busy server (55P03, 57014) is asked again after a random spread that gro
   assert.ok(s.sleeps[1] > s.sleeps[0], "the spread grows");
   assert.ok(s.sleeps.every((ms) => ms >= RETRY.base / 2 && ms <= RETRY.max));
   const always = server(() => fail("55P03"));
-  await assert.rejects(createCatalogueSync(always.io).run(emptyState(), { supervisorSale: false }), /55P03/);
+  await assert.rejects(createCatalogueSync(always.io).run(emptyState(), { supervisorSale: false }), (e: { code?: string }) => e.code === "55P03");
   assert.equal(always.calls.length, RETRY.tries + 1);
 });
 
@@ -198,4 +198,13 @@ test("repairs that do not converge reset to a complete set once, after a spread;
   clock += 1_000;
   await assert.rejects(sync.run({ ...r.state, cursor: "c1.x" }, { supervisorSale: false }), /catalogue_sync_order/);
   assert.equal(s.calls.some((c) => c.cursor === null), false, "not reset again within the backoff");
+});
+
+test("a server still busy after the retries is not a lost connection: no offline mode, a busy message", async () => {
+  const s = server(() => Object.assign(fail("57014"), { connection: true, definitive: false, status: 500 }));
+  const problem = await createCatalogueSync(s.io).run({ ...emptyState(), cursor: "c1.x" }, { supervisorSale: false }).catch((e: unknown) => e) as { connection?: boolean; message?: string; code?: string };
+  assert.equal(s.calls.length, RETRY.tries + 1);
+  assert.equal(problem.connection, false, "she is online: the copy on screen does not switch to offline mode");
+  assert.equal(problem.code, "57014");
+  assert.equal(problem.message, BUSY_MESSAGE);
 });
