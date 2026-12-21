@@ -1,5 +1,9 @@
 # خريطة مشروع NatureCare
 
+## محادثة زَهرة ووَردة · مسوّدة ٢١ كانون الأول ٢٠٢٦
+
+تبدأ واجهة البيع من `apps/marketer/src/live/natureAi/Chat.tsx` وتعود إليها من الأدوات. يربط `conversation.ts` السؤال ببيانات الحساب والكتالوج، ويفصل `interpret.ts` اقتراح النموذج عن التنفيذ. راجع [قرار الإتاحة والخصوصية](nature-ai-lab.ar.md) و[سجلّ المسوّدة](handoff/2026-12-21-1341-chatgpt-nature-ai-conversation.ar.md). لم يتغيّر تشغيل الويب الحالي.
+
 ## إتاحة زَهرة ووَردة على الويب · ٢١ كانون الأول ٢٠٢٦
 
 تخدم دالة `nature-ai` واجهة البيع في `web.nature-care.net` وإعدادات المالك في `dashboard.nature-care.net`. يستخدم مسار الويب صلاحيات البيع الشخصية دون اشتراط نشر متجر. [التشغيل والإيقاف](nature-ai-lab.ar.md) · [سجل النشر](handoff/2026-12-21-1156-chatgpt-nature-ai-web.ar.md).

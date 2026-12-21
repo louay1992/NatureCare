@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { PREVIEW_ORIGIN, runtimeSettings } from "../_shared/runtime-settings.ts";
 import { createNatureAiHandler } from "./handler.ts";
+import { createProvider } from "./chatProvider.ts";
 import { modelProbe } from "./provider.ts";
 import { type Identity, object, type Seat } from "./laboratory.ts";
 
@@ -27,6 +28,7 @@ const allowed = (name: string) => (env.get(name) ?? "").split(",").map((x) => x.
 Deno.serve(createNatureAiHandler({
   enabled,
   webRelease,
+  conversation: createProvider((key) => env.get(key),webRelease),
   origin: webRelease ? "https://dashboard.nature-care.net" : PREVIEW_ORIGIN,
   sellerOrigin: webRelease ? "https://web.nature-care.net" : "https://naturecare-quick-preview.louay-darweesh.chatgpt.site",
   seats: preview ? roster() : [],

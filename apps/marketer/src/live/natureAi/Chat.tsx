@@ -1,0 +1,674 @@
+import React, { useRef, useState } from "react";
+import {
+  View,
+  Pressable,
+  ScrollView,
+  TextInput,
+  Image,
+  Keyboard,
+  ActivityIndicator,
+  useWindowDimensions,
+} from "react-native";
+import {
+  ArrowUp,
+  ChevronLeft,
+  History,
+  Plus,
+  ShoppingBag,
+  MessageCircle,
+  Search,
+  UsersRound,
+  LayoutGrid,
+} from "lucide-react-native";
+import { Button, Card, Txt, Chip } from "../../design/kit";
+import { font } from "../../design/tokens";
+import { usePalette, useTextScale } from "../../design/Theme";
+import { Flower } from "./Companion";
+import { Message, useCurrentArticle } from "./FollowupKit";
+import { copyReply } from "./Manual";
+import { answer, newChat, type Answer, type ChatState, type Tool, type Environment } from "./conversation";
+import { priorities, type Group } from "./followup";
+import { followupService } from "./followupService";
+import type { GroupSummary, Period } from "./expansion";
+import type { Desk, useSaleReview } from "./useSaleReview";
+import { ReviewProblem } from "./review";
+import { previewPhoto } from "../imageCache/engine";
+import { server } from "../api";
+import { randomUUID } from "expo-crypto";
+import { acceptance } from "../../../../../supabase/functions/nature-ai/dialogue";
+import { projectQuestion, directed } from "./interpret";
+import { allowedMethods, methodLabel, isShipping } from "../storefront/checkoutOptions";
+import { saleService } from "./saleService";
+import { normalize } from "./message";
+
+type Session = ReturnType<typeof useSaleReview>;
+export type Thread = { state: ChatState; turns: { id: number; question: string; reply: Answer }[] };
+export const startChat = (context?: Desk["context"]): Thread => ({ state: newChat(context), turns: [] });
+type Props = {
+  offered: boolean;
+  remote: boolean;
+  onRemote: (active: boolean) => void;
+  desk: Desk;
+  session: Session;
+  env: Environment;
+  thread: Thread;
+  setThread: (t: Thread) => void;
+  open: (tool: Tool, r?: Answer) => void;
+  review: (s: NonNullable<Answer["selection"]>) => void;
+  reset: () => void;
+};
+const titles: Record<Tool, string> = {
+  sales: "راجعي المنتج",
+  orders: "راجعي طلباتك",
+  account: "حسابي ومكافآتي",
+  practice: "كمّلي التدريب",
+  team: "تفاصيل فريقي",
+  personal: "راجعي أدائي",
+  campaign: "راجعي التصميم",
+  offers: "العروض",
+  prices: "أرباح المجموعة",
+  care: "بعد التسليم",
+  gift: "احسبي الهدية",
+  threads: "محادثاتي ومسوداتي",
+  memory: "تفضيلاتي",
+  wallet: "كشف المحفظة المحمي",
+  pricing: "افتحي التسعير",
+  history: "الرصيد والموافقة",
+  repeat: "اختاري الطلب السابق",
+  quote: "راجعي السعر والتوصيل",
+  home: "كل الأدوات",
+};
+function display(raw: string) {
+  return /[+\d٠-٩۰-۹][\d٠-٩۰-۹ .()-]{6,}[\d٠-٩۰-۹]|@|(?:^| )(?:هاتف|شارع|بنايه|طابق|عنوانها|اسمها|رقمها|كلمه سر)/.test(
+    normalize(raw),
+  ) || raw.includes("@")
+    ? "رسالة خاصة · أخفيت التفاصيل"
+    : raw;
+}
+async function enrich(r: Answer, desk: Desk, reminder: boolean, period: number): Promise<Answer> {
+  const { lab } = desk;
+  if (r.state.topic === "delivery" && r.state.area) {
+    const options = await (desk.io ?? saleService).options(r.state.area);
+    if (!options) throw Error();
+    return {
+      ...r,
+      text:
+        r.text +
+        "\nطرق الدفع بالمنطقة · " +
+        allowedMethods(options)
+          .map((m) => methodLabel(m, isShipping(options)))
+          .join("، "),
+      source: "خيارات التوصيل",
+    };
+  }
+  if (r.tool === "campaign" && r.state.focus && !desk.canDesign(r.state.focus)) {
+    return {
+      ...r,
+      tool: undefined,
+      text: "ما في قالب متاح لهالعبوة حالياً. فيكي تراجعي الصور الأصلية أو نكتب نص ستوري.",
+      prompts: ["اكتبيلي بوست عن هالمنتج"],
+    };
+  }
+  if (r.tool === "team" || r.tool === "personal") {
+    const team = r.tool === "team";
+    if (desk.plan !== "warda" || !desk.supervisor) throw Error();
+    const data = await lab.expand<{ summary?: GroupSummary; rows: Period[]; suppressed?: boolean }>(
+      team ? "team" : "performance",
+      { period },
+    );
+    const g = data.summary;
+    const text = team
+      ? data.suppressed || !g || g.members < 5
+        ? "العينة أصغر من خمس مسوّقات. ما فيني أعرض أرقام الفريق."
+        : g.delivered +
+          " طلب مسلّم من " +
+          g.orders +
+          " مسجّل. شاركت " +
+          g.active +
+          " مسوّقة من " +
+          g.members +
+          ".\n" +
+          (g.late ? "في " + g.late + " متابعة بانتظار الردّ. منبلّش فيهن؟" : "فينا نحضّر تمرين بيع للفريق.")
+      : data.rows[0]
+        ? data.rows[0].accepted + " طلب مقبول · " + data.rows[0].delivered + " مسلّم ضمن مبيعاتك الشخصية."
+        : "ما في بيانات كافية لهالفترة.";
+    return { ...r, text, source: (team ? "فريقي" : "بيعي الشخصي") + " · آخر " + period + " أيام" };
+  }
+  if (r.tool === "account") {
+    const programme = await followupService.rewards();
+    if (programme)
+      return {
+        ...r,
+        text:
+          "عندك " +
+          programme.available +
+          " نقطة متاحة، منها " +
+          programme.expiring +
+          " قريبة الانتهاء. فيكي تراجعي شروط الاستبدال بحسابك.",
+        source: "نادي Plus",
+      };
+  }
+  if (r.tool === "orders" && reminder && !r.state.order) {
+    const today = await followupService.today(lab);
+    const book = await lab.journal();
+    const first = priorities(today.rows, today.pricing, today.followups ?? [], book.book?.muted ?? {})[0];
+    return {
+      ...r,
+      text: first
+        ? "بلّشي بالطلب " + first.number + ". " + first.reason + "."
+        : "ما ظهر طلب بحاجة لمتابعة هلّق.",
+      source: "متابعاتي",
+    };
+  }
+  return r;
+}
+
+export function Chat({
+  offered,
+  remote,
+  onRemote,
+  desk,
+  session,
+  thread,
+  setThread,
+  open,
+  review,
+  env,
+  reset,
+}: Props) {
+  const c = usePalette();
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [permission, showPermission] = useState(false);
+  const previous = useRef("");
+  const [input, setInput] = useState("");
+  const [pending, setPending] = useState("");
+  const [focus, setFocus] = useState(false);
+  const [copied, copy] = useState("");
+  const { height } = useWindowDimensions();
+  const scale = useTextScale();
+  const { state, turns } = thread;
+  const last = turns[turns.length - 1];
+  const liveEvidence = useCurrentArticle(last?.reply.evidence);
+  const { plan, lab, reduced } = desk;
+  const { busy, balance } = session;
+  const p = state.focus && env.index.get(state.focus);
+  const order = desk.orders.find((o) => o.id === state.order);
+  const name = plan === "warda" ? "وَردة" : "زَهرة";
+  const action = env.warda ? "شو أداء فريقي هالأسبوع؟" : "زبونتي قالت غالي، شو جاوبها؟";
+  const end = () => scroll.current?.scrollToEnd({ animated: !reduced });
+  function send(text: string) {
+    const message = text.trim();
+    if (!message || busy || message.length > 1200) return;
+    showPermission(false);
+    Keyboard.dismiss();
+    setPending(display(message));
+    copy("");
+    void session
+      .task(async () => {
+        const access = await session.access();
+        const board = await lab.board();
+        const groups: Group[] = ["account", "practice", "orders", "sales"];
+        const disabled = groups.filter((g) => board.routes[g].provider !== "local");
+        const live = { ...env, disabled };
+        let r = answer(message, state, live);
+        const question =
+          remote && access.conversation ? projectQuestion(message, state, r, previous.current) : undefined;
+        if (question && !disabled.length) {
+          const direction = await lab.interpret(question, randomUUID(), acceptance);
+          const latest = await session.access();
+          const check = await lab.board();
+          if (JSON.stringify(board.routes) !== JSON.stringify(check.routes))
+            throw new ReviewProblem("تغيّرت الإتاحة. أعيدي السؤال.");
+          if (direction && latest.conversation) {
+            const refined = directed(r, direction, state, live);
+            r = {
+              ...refined,
+              source: [refined === r ? "تحقّق محلي" : "بمساعدة النموذج", refined.source]
+                .filter(Boolean)
+                .join(" · "),
+            };
+          } else r = { ...r, source: "تعذّر الاتصال بالنموذج · جواب محلي" };
+          previous.current = message.length <= 140 ? message : "";
+        } else {
+          previous.current = "";
+          if (remote) r = { ...r, source: ["محلي", r.source].filter(Boolean).join(" · ") };
+        }
+        const group = r.group;
+        if (group) {
+          const policy = board.routes[group];
+          const started = Date.now();
+          const original = r;
+          try {
+            r = await enrich(r, desk, !!access.reminder, /شهر|٣٠|30/.test(message) ? 30 : 7);
+          } catch {
+            r = { ...original, text: "ما قدرت أجيب أحدث الأرقام. فيكي تراجعي المصدر من حسابك." };
+          }
+          if (
+            r.state.topic === "delivery" ||
+            ["personal", "orders", "team", "account"].includes(r.tool ?? "")
+          ) {
+            const current = await session.access();
+            const latest = await lab.board();
+            if (
+              current.reminder !== access.reminder ||
+              JSON.stringify(latest.routes[group]) !== JSON.stringify(policy) ||
+              Date.now() - started > policy.timeout * 1000
+            )
+              throw new ReviewProblem("تغيّرت الصلاحية أو تأخّر الرد. أعيدي السؤال.");
+          }
+        }
+        const topic =
+          r.tool === "pricing"
+            ? "sales.pricing"
+            : r.state.topic === "delivery"
+              ? "sales.delivery"
+              : r.tool === "orders"
+                ? "orders.followup"
+                : r.kind === "fact" && /طريقة الاستخدام/.test(r.text)
+                  ? "products.usage"
+                  : r.kind === "fact" && /التنبيهات/.test(r.text)
+                    ? "products.warnings"
+                    : undefined;
+        const article = board.articles.find((a) => a.topic === topic && Date.parse(a.until) > Date.now());
+        if (article) r = { ...r, evidence: article };
+        const turn = { id: (last?.id ?? 0) + 1, question: display(message), reply: r };
+        setThread({ state: r.state, turns: [...turns.slice(-19), turn] });
+        setInput("");
+      })
+      .finally(() => setPending(""));
+  }
+  function useDraft(value: string) {
+    setThread({
+      ...thread,
+      turns: turns.map((t) => (t.id === last.id ? { ...t, reply: { ...t.reply, draft: value } } : t)),
+    });
+    void session.task(async () => {
+      await session.access();
+      const board = await lab.board();
+      const group = last.reply.group;
+      if (!group || board.routes[group].provider !== "local")
+        throw new ReviewProblem("توقّفت المساعدة لهالخدمة.");
+      await copyReply(value);
+      copy("نسختلك النص. ما انبعت شي.");
+    });
+  }
+  const examples = [
+    {
+      icon: Search,
+      q: p
+        ? "شو طريقة استخدام هالمنتج؟"
+        : order
+          ? "شو وضع الطلب " + order.order_no + "؟"
+          : "شو عنا للعناية تحت العين؟",
+    },
+    { icon: env.warda ? UsersRound : MessageCircle, q: action },
+    { icon: ShoppingBag, q: p ? "اكتبيلي بوست عن هالمنتج" : "بدي غسولين ومرطّب للمزة" },
+  ];
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", paddingHorizontal: 14, gap: 8 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="الرصيد والسجل والموافقة"
+          disabled={busy}
+          onPress={() => open("history")}
+          style={({ pressed }) => ({
+            flex: 1,
+            minHeight: 48,
+            flexDirection: "row-reverse",
+            gap: 6,
+            alignItems: "center",
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <History size={17} color={c.inkSoft} />
+          <Txt kind="small" tone="soft">
+            {balance?.remaining} وحدة · {plan === "warda" ? "شهري" : "يومي"}
+          </Txt>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="محادثة جديدة"
+          disabled={busy}
+          onPress={() => {
+            previous.current = "";
+            reset();
+            setInput("");
+            copy("");
+            showPermission(false);
+          }}
+          style={({ pressed }) => ({
+            minHeight: 48,
+            flexDirection: "row-reverse",
+            gap: 5,
+            alignItems: "center",
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Plus size={18} color={c.brand} />
+          <Txt tone="brand" kind="small">
+            محادثة جديدة
+          </Txt>
+        </Pressable>
+      </View>
+      <ScrollView
+        ref={scroll}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 14, gap: 16, flexGrow: 1 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        onContentSizeChange={() => {
+          if (!permission && (turns.length || busy || session.note)) end();
+        }}
+      >
+        {permission && (
+          <Card style={{ gap: 8 }}>
+            <Txt kind="heading">استخدام الذكاء الاصطناعي بهالمحادثة</Txt>
+            <Txt>
+              إذا وافقتِ، خادم NatureCare بيبعت سؤالك والسؤال السابق المسموح من بعد موافقتك لـ OpenAI لفهم
+              الطلب وصياغة الرد. ما منرفق سجلّك أو بيانات حسابك. لا تكتبي أي معلومة شخصية.
+            </Txt>
+            <Txt>
+              الاختيار لهالمحادثة بس، فيكي توقفيه بأي وقت. الأسئلة الخاصة بتضلّ محلية، وإذا تعذّر النموذج منكمّل
+              بالأدوات المتاحة.
+            </Txt>
+            <Button
+              title="موافقة لهالمحادثة"
+              onPress={() => {
+                previous.current = "";
+                onRemote(true);
+                showPermission(false);
+              }}
+            />
+            <Button variant="secondary" title="كمّلي محلياً" onPress={() => showPermission(false)} />
+          </Card>
+        )}
+        {!last && !busy && !permission && (
+          <View style={{ flexGrow: 1, justifyContent: "center", gap: 8, paddingBottom: 8 }}>
+            <View style={{ alignItems: "center", paddingBottom: 12, gap: 4 }}>
+              <Flower plan={plan} reduced={reduced} mood="hello" size={height < 640 ? 90 : 136} />
+              <Txt kind="heading" tone="brand" style={{ textAlign: "center" }}>
+                أهلين{desk.name ? " " + desk.name.trim().split(" ")[0] : ""}، أنا {name}
+              </Txt>
+              <Txt style={{ textAlign: "center" }}>
+                {p ? "شو حابّة تعرفي عن هالعبوة؟" : order ? "شو بدّك نراجع بهالطلب؟" : "شو منشتغل سوا اليوم؟"}
+              </Txt>
+              {!!(p || order) && (
+                <Txt kind="small" tone="soft">
+                  {p ? p.name : "طلب " + order?.order_no}
+                </Txt>
+              )}
+            </View>
+            {examples.map(({ q, icon: Icon }) => (
+              <Pressable
+                key={q}
+                accessibilityRole="button"
+                onPress={() => send(q)}
+                style={({ pressed }) => ({
+                  backgroundColor: pressed ? c.brandSoft : c.surface,
+                  flexDirection: "row-reverse",
+                  alignItems: "center",
+                  padding: 12,
+                  gap: 10,
+                  minHeight: 56,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: c.line,
+                })}
+              >
+                <Icon size={21} color={c.brand} />
+                <Txt style={{ flex: 1 }}>{q}</Txt>
+                <ChevronLeft size={17} color={c.inkSoft} />
+              </Pressable>
+            ))}
+          </View>
+        )}
+        {turns.map(({ id, question, reply: r }) => (
+          <View key={id} style={{ gap: 10 }}>
+            <View
+              style={{
+                alignSelf: "flex-end",
+                backgroundColor: c.brand,
+                borderRadius: 20,
+                borderBottomRightRadius: 5,
+                paddingHorizontal: 15,
+                paddingVertical: 11,
+                maxWidth: "92%",
+              }}
+            >
+              <Txt tone="onBrand">{question}</Txt>
+            </View>
+            <View style={{ gap: 6 }}>
+              <Txt kind="small" tone="brand" style={{ fontFamily: font.bold }}>
+                {name}
+                {r.source ? "  ·  " + r.source : ""}
+              </Txt>
+              <Txt accessibilityLiveRegion={id === last.id ? "polite" : "none"} selectable>
+                {r.text}
+              </Txt>
+              {id === last.id && r.evidence && liveEvidence && (
+                <Txt tone="soft" kind="small">
+                  مركز المعرفة · {r.evidence.text}
+                </Txt>
+              )}
+              {id !== last.id && r.ids.length > 0 && r.kind !== "compare" && (
+                <Txt kind="small" tone="soft">
+                  {r.ids
+                    .map((k) => env.index.get(k)?.name)
+                    .filter(Boolean)
+                    .join("، ")}
+                </Txt>
+              )}
+              {id !== last.id && !!r.draft && <Txt tone="soft">{r.draft}</Txt>}
+            </View>
+            {id === last.id && !busy && (
+              <>
+                {r.kind !== "write" &&
+                  r.ids.map((key, i) => {
+                    const row = env.index.get(key);
+                    if (!row) return null;
+                    const image = lab.artwork(row);
+                    return (
+                      <Pressable
+                        key={key}
+                        accessibilityRole="button"
+                        accessibilityLabel={"اختاري " + row.name}
+                        onPress={() => send("«" + row.name + "»")}
+                        style={({ pressed }) => ({
+                          backgroundColor: pressed ? c.brandSoft : c.surface,
+                          padding: 10,
+                          borderRadius: 16,
+                          gap: 10,
+                          flexDirection: "row-reverse",
+                          alignItems: "center",
+                          minHeight: 56,
+                        })}
+                      >
+                        {image ? (
+                          <Image
+                            source={{
+                              uri: previewPhoto(
+                                server.url,
+                                image,
+                                row.media.find((m) => m.url === image)?.thumb ?? undefined,
+                              ),
+                            }}
+                            resizeMode="contain"
+                            accessible={false}
+                            style={{ width: 50, height: 54, borderRadius: 10 }}
+                          />
+                        ) : (
+                          <Txt tone="brand">{i + 1}</Txt>
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Txt>{row.name}</Txt>
+                          <Txt tone="soft" kind="small">
+                            {env.search.groups.get(row.category_id)}
+                          </Txt>
+                        </View>
+                        <ChevronLeft size={17} color={c.inkSoft} />
+                      </Pressable>
+                    );
+                  })}
+                {r.kind !== "write" && r.ids.length === 1 && (
+                  <Button
+                    variant="secondary"
+                    title="افتحي البطاقة والصور"
+                    onPress={() => desk.viewProduct(r.ids[0])}
+                  />
+                )}
+                {!!r.draft && <Message initial={r.draft} copy={useDraft} />}
+                {!!copied && (
+                  <Txt tone="brand" accessibilityLiveRegion="polite">
+                    {copied}
+                  </Txt>
+                )}
+                {!!r.selection && (
+                  <Button title="راجعي العبوات والوجهة" onPress={() => review(r.selection!)} />
+                )}
+                {!!r.tool && <Button title={titles[r.tool]} onPress={() => open(r.tool!, r)} />}
+                {r.prompts && (
+                  <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                    {r.prompts.map((q) => (
+                      <Chip active={false} title={q} key={q} onPress={() => send(q)} />
+                    ))}
+                  </View>
+                )}
+              </>
+            )}
+          </View>
+        ))}
+        {busy && (
+          <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
+            {!!pending && <Txt tone="soft">{pending}</Txt>}
+            <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+              <ActivityIndicator color={c.brand} />
+              <Txt>عم راجع التفاصيل…</Txt>
+            </View>
+          </View>
+        )}
+        {!!session.note && (
+          <Txt tone="danger" accessibilityLiveRegion="polite">
+            {session.note}
+          </Txt>
+        )}
+        {!!session.stored && !last && (
+          <Card>
+            <Button variant="secondary" title="راجعي المسودة المحفوظة" onPress={() => open("history")} />
+          </Card>
+        )}
+      </ScrollView>
+      <View
+        style={{
+          backgroundColor: c.surface,
+          paddingHorizontal: 12,
+          paddingTop: 10,
+          paddingBottom: 8,
+          gap: 6,
+          borderTopWidth: 1,
+          borderColor: c.line,
+        }}
+      >
+        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6 }}>
+          <Pressable
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="كل الأدوات"
+            onPress={() => open("home")}
+            style={({ pressed }) => ({
+              height: 48,
+              width: 48,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: pressed ? c.brandSoft : c.surfaceAlt,
+              borderRadius: 24,
+            })}
+          >
+            <LayoutGrid size={22} color={c.brand} />
+          </Pressable>
+          <TextInput
+            testID="nature-ai-chat"
+            accessibilityLabel={"رسالتك إلى " + name}
+            placeholder={"اسألي " + name + "…"}
+            placeholderTextColor={c.inkSoft}
+            value={input}
+            onChangeText={setInput}
+            maxLength={1200}
+            editable={!busy}
+            multiline
+            onFocus={() => setFocus(true)}
+            onBlur={() => setFocus(false)}
+            style={{
+              flex: 1,
+              textAlign: "right",
+              writingDirection: "rtl",
+              fontFamily: font.regular,
+              fontSize: 16 * scale,
+              lineHeight: 25 * scale,
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              backgroundColor: c.ivory,
+              borderRadius: 23,
+              borderWidth: 1,
+              borderColor: focus ? c.brand : c.fieldLine,
+              color: c.ink,
+              minHeight: 48,
+              maxHeight: 104,
+            }}
+          />
+          <Pressable
+            testID="nature-ai-send"
+            accessibilityRole="button"
+            accessibilityLabel="إرسال الرسالة"
+            accessibilityState={{ disabled: busy || !input.trim() }}
+            disabled={busy || !input.trim()}
+            onPress={() => send(input)}
+            style={({ pressed }) => ({
+              height: 48,
+              width: 48,
+              borderRadius: 24,
+              backgroundColor: input.trim() && !busy ? c.brand : c.surfaceAlt,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <ArrowUp size={23} color={input.trim() && !busy ? c.onBrand : c.inkSoft} />
+          </Pressable>
+        </View>
+        {offered ? (
+          <Pressable
+            disabled={busy}
+            accessibilityRole="button"
+            onPress={() => {
+              previous.current = "";
+              if (remote) onRemote(false);
+              else {
+                showPermission(!permission);
+                scroll.current?.scrollTo({ y: 0, animated: !reduced });
+              }
+            }}
+            style={({ pressed }) => ({
+              minHeight: 48,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <Txt kind="small" tone="brand">
+              {remote
+                ? "OpenAI مفعّل · إيقاف والعودة للمحلي"
+                : permission
+                  ? "إخفاء التفاصيل"
+                  : "وضع محلي · فعّلي الذكاء الاصطناعي"}
+            </Txt>
+          </Pressable>
+        ) : (
+          <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>
+            وضع محلي · بلا أسماء أو أرقام زبائن
+          </Txt>
+        )}
+      </View>
+    </View>
+  );
+}
