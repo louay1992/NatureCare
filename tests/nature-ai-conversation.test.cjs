@@ -122,8 +122,17 @@ const config = {
 };
 const provider = (settings, send) =>
   createProvider((key) => (key.endsWith("CONFIG") ? JSON.stringify(settings) : "dummy"), false, send);
-const question = { context: "list", previous: "شو عنا لمحيط العين؟", text: "اكتبيلي بوست عن التاني" };
-const direction = { intent: "post", pick: 2, keywords: "", copy: "شو رأيك نتعرّف سوا على [المنتج]؟" };
+const question = {
+  context: "list",
+  previous: "شو عنا لمحيط العين؟",
+  text: "اكتبيلي بوست عن التاني",
+};
+const direction = {
+  intent: "post",
+  pick: 2,
+  keywords: "",
+  copy: "شو رأيك نتعرّف سوا على [المنتج]؟",
+};
 test("only short allowed text after separate consent, never customer, authorization or price data", () => {
   for (const text of [
     "رقمها ٠٩٩٩٩٩٩٩٩٩",
@@ -146,7 +155,14 @@ test("only short allowed text after separate consent, never customer, authorizat
   assert.equal(projectQuestion("اسأليها", newChat(), { kind: "write" }, "رقمها ٠٩٨").previous, "");
 });
 test("model only selects checked local results. No handoff, price or untrusted ids", () => {
-  const p = { id: "1", name: "سيروم أخضر", price: 1500, media: [], category_id: "a", description: "" };
+  const p = {
+    id: "1",
+    name: "سيروم أخضر",
+    price: 1500,
+    media: [],
+    category_id: "a",
+    description: "",
+  };
   const index = new Map([["1", p]]);
   const env = {
     catalog: { products: [p], categories: [], areas: [], provinces: [] },
@@ -185,17 +201,27 @@ test("provider refuses unknown seats, markets, config, redirects, refusal and in
       choices: [
         {
           finish_reason: n === 2 ? "length" : "stop",
-          message: { content: JSON.stringify(direction), refusal: n === 3 ? "refused" : null },
+          message: {
+            content: JSON.stringify(direction),
+            refusal: n === 3 ? "refused" : null,
+          },
         },
       ],
     });
   });
-  assert.deepEqual(await service.respond(question, seat.plan), { direction, cost: 370 });
+  assert.deepEqual(await service.respond(question, seat.plan), {
+    direction,
+    cost: 370,
+  });
   assert.equal((await service.respond(question, seat.plan)).direction, undefined);
   assert.equal((await service.respond(question, seat.plan)).direction, undefined);
 });
 test("one dispatch, fail closed on replay, revoked consent, missing budget or provider timeout", async () => {
-  const body = { operationId: crypto.randomUUID(), accept: acceptance, question };
+  const body = {
+    operationId: crypto.randomUUID(),
+    accept: acceptance,
+    question,
+  };
   const history = [];
   let calls = 0,
     replay = false,
@@ -213,9 +239,12 @@ test("one dispatch, fail closed on replay, revoked consent, missing budget or pr
     history.push({ action, data });
     return {
       ok: true,
-      state: { reserve: "reserved", dispatch: "dispatched", settle: "succeeded", release: "released" }[
-        action
-      ],
+      state: {
+        reserve: "reserved",
+        dispatch: "dispatched",
+        settle: "succeeded",
+        release: "released",
+      }[action],
       replayed: replay,
     };
   };
@@ -268,4 +297,109 @@ test("both assistants open today's priorities distinctly from personal orders", 
     assert.equal(ask("خطوة اليوم").tool, "day");
     assert.equal(ask("طلباتي").tool, "orders");
   }
+});
+
+test("account questions in Syrian Arabic select only owned read paths, never catalogue guesses or external text", () => {
+  const { systemFact } = require("../apps/marketer/src/live/natureAi/systemFacts.ts");
+  const ask = fixture(true);
+  for (const q of [
+    "كم مسوقة عندي",
+    "قديش عدد المسوّقات بفريقي؟",
+    "شقد مسوقة عندي",
+    "عدد المسوقات",
+    "كم مسوقة مقبولة بالفريق؟",
+  ]) {
+    const r = ask(q);
+    assert.equal(r.state.fact?.kind, "members", q);
+    assert.equal(r.tool, "team", q);
+    assert.equal(projectQuestion(q, newChat(), r, ""), undefined);
+  }
+  assert.equal(ask("وكم طلب انضمام معلق؟").state.fact.kind, "pendingMembers");
+  assert.equal(ask("وكم سلموا هالشهر؟").state.fact.metric, "delivered");
+  assert.equal(ask("كم فريق عندي؟").state.fact.kind, "teams");
+  assert.equal(ask("كم منتج عندي؟").state.fact.kind, "catalogue");
+  ask("كم مسوقة عندي؟");
+  assert.equal(ask("كم طلب عندي؟").state.fact.kind, "orders");
+  ask("كم مسوقة عندي؟");
+  assert.deepEqual(ask("كم طلب مسلّم اليوم؟").state.fact, {kind:"orders",metric:"delivered",days:1});
+  assert.equal(fixture(false)("كم مسوقة عندي؟").kind, "safety");
+  assert.equal(ask("كم مسوقة عندي؟", { disabled: ["account"] }).state.fact, undefined);
+  for (const [q, k, m] of [
+    ["كم طلب عندي اليوم؟", "orders", "total"],
+    ["كم طلب مسلّم هالأسبوع", "orders", "delivered"],
+    ["كم طلب غير مسلم", "orders", "open"],
+    ["كم طلب مرتجع هالشهر", "orders", "returned"],
+    ["كم منتج عندي", "catalogue", undefined],
+    ["كم منتج ربحه مثبت؟", "pricing", "locked"],
+    ["كم منتج غير مسعر عندي؟", "pricing", "unpriced"],
+    ["قديش رصيدي بالمحفظة؟", "wallet", undefined],
+    ["كم وحدة عندي بالمساعد؟", "assistantUnits", undefined],
+    ["قديش ضل على هدفي؟", "goals", undefined],
+  ]) {
+    const f = systemFact(q);
+    assert.equal(f?.kind, k, q);
+    assert.equal(f?.metric, m, q);
+  }
+  for (const q of [
+    "كم منتج عندي من شامبو؟",
+    "كم منتج من ماركة محددة؟",
+    "ارسلي طلبات فريقي",
+    "كم رقم هاتف مسوقة؟",
+  ])
+    assert.equal(systemFact(q), undefined, q);
+});
+test("system facts use verified counts, date and capped-history labels instead of guessing", () => {
+  const {
+    rosterFact,
+    teamActivityFact,
+    orderFact,
+    pricingFact,
+  } = require("../apps/marketer/src/live/natureAi/systemFacts.ts");
+  const session = {
+    state: "active",
+    teams: [
+      {
+        id: "mine",
+        name: "فريقي",
+        active_members: 17,
+        pending_members: 3,
+        capacity: 50,
+      },
+      { id: "other", active_members: 92 },
+    ],
+  };
+  assert.match(rosterFact({ kind: "members" }, session, "mine"), /17 مسوّقة/);
+  assert.doesNotMatch(rosterFact({ kind: "members" }, session, "mine"), /92/);
+  assert.throws(() => rosterFact({ kind: "members" }, session, "missing"));
+  assert.throws(() => rosterFact({ kind: "members" }, { state: "pending" }, "mine"));
+  assert.match(
+    teamActivityFact({ kind: "teamActivity", metric: "delivered" }, undefined, true),
+    /أصغر من خمس/,
+  );
+  assert.match(
+    teamActivityFact({ kind: "teamActivity", metric: "delivered", days: 30 }, { members: 7, delivered: 12 }),
+    /12 طلب مسلّم.*30/,
+  );
+  const rows = [
+    { id: "1", status: "delivered", created_at: "2026-12-20T21:15:00Z" },
+    { id: "2", status: "delivered", created_at: "2026-12-20T20:59:00Z" },
+    { id: "3", status: "new", created_at: "2026-12-21T04:30:00Z" },
+  ];
+  assert.match(
+    orderFact({ kind: "orders", metric: "delivered", days: 1 }, rows, Date.parse("2026-12-21T16:00:00Z")),
+    /1 طلب مسلّم/,
+  );
+  assert.match(
+    orderFact(
+      { kind: "orders", metric: "total" },
+      Array.from({ length: 100 }, (_, i) => ({ ...rows[0], id: String(i) })),
+    ),
+    /على الأقل 100.*آخر 100/,
+  );
+  assert.throws(() => orderFact({ kind: "orders" }, [rows[0], rows[0]]));
+  const p = { id: "a", price: 200, available: true, max_order_qty: 10 };
+  assert.match(
+    pricingFact({ kind: "pricing", metric: "locked" }, { a: [10, true, "now"] }, new Map([["a", p]])),
+    /1 خيار ربحه مثبّت/,
+  );
 });

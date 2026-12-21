@@ -6,7 +6,8 @@ const { chromium } = require("playwright");
 const root = path.resolve(process.argv[2] || "../../dist/marketer");
 const out = path.resolve(process.argv[3] || "out/web-sales-access");
 fs.mkdirSync(out, { recursive: true });
-const base = "https://naturecare.test";
+const aiSystem = process.argv.includes("--ai-system");
+const base = aiSystem ? "https://web.nature-care.net" : "https://naturecare.test";
 const pricingOnly = process.argv.includes("--gallery-pricing");
 const api = new URL(JSON.parse(fs.readFileSync(path.join(root, "build.json"), "utf8")).backend).origin;
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -24,6 +25,8 @@ async function journey(browser, kind, existing = false) {
   page.setDefaultTimeout(16000);
   const errors = [], sent = [], starts = [], catalogs = [];
   let approved = false, rejected = false, planReads = 0;
+  const aiActions = [];
+  let rosterReads = 0;
   page.on("pageerror", e => errors.push(e.message));
   const shot = name => page.screenshot({ path: path.join(out, width + "-" + kind + "-" + name + ".png") });
   const button = name => page.getByRole("button", { name, exact: true });
@@ -40,6 +43,20 @@ async function journey(browser, kind, existing = false) {
     if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers });
     const answer = (json, status = 200) => r.fulfill({ json, status, headers });
     const body = req.postData() ? req.postDataJSON() : {};
+    if (aiSystem && p.endsWith("/nature-ai")) {
+      aiActions.push(body.action);
+      const plan = kind === "supervisor" ? "warda" : "zahra";
+      if (body.action === "workspace") return answer({ok:true,role:kind,teamId:"t1",storeId:user.id,plan});
+      if (body.action === "eligibility") return answer({ok:true,eligible:true,sales:true,consent:true,plan,conversation:true});
+      if (body.action === "balance") return answer({ok:true,remaining:12,allowance:20,renewsAt:new Date(Date.now()+3600000).toISOString(),costs:{"sale.prepare":2}});
+      if (body.action === "desk") return answer({ok:true,version:1,tone:null,articles:[],routes:Object.fromEntries(["orders","practice","sales","account"].map(g=>[g,{provider:"local",limit:3,timeout:15}]))});
+      if (body.action === "conversation") {
+        assert.doesNotMatch(JSON.stringify(body.question),/مسوق|فريق|رصيد|طلباتي/);
+        return answer({ok:true,direction:{intent:"coach",keywords:"",pick:0,copy:"اسألي الزبونة شو بتفضّل وبعدين اقترحي خيار مناسب."}});
+      }
+      return answer({ok:false,code:"forbidden"});
+    }
+    if (aiSystem && p.endsWith("/nature_ai_orders")) return answer([{id:"mine",order_no:101,status:"delivered",created_at:new Date().toISOString()}]);
     if (p === "/auth/v1/settings") {
       await new Promise(resolve => setTimeout(resolve, 1700));
       return answer({ external: { google: true }, disable_signup: true });
@@ -66,16 +83,16 @@ async function journey(browser, kind, existing = false) {
     if (p.endsWith("/marketer_session_check")) return answer({ otp_required: false });
     if (p.endsWith("/staff_my_profile")) return answer({ name: "ليلى حسن", role: kind, team: "فريق دمشق",
       membership: kind === "supervisor" ? null : approved ? "approved" : "pending", province: "دمشق" });
-    if (p.endsWith("/supervisor_session")) return answer(approved ? { state: "active", name: "ليلى حسن", teams: [
-      { id: "t1", primary: true, name: "فريق دمشق", pending_members: 0, active_members: 0, join_code: "001234", margin: 0, capacity: 100, capacity_warn: 80 }] }
-      : { state: rejected ? "rejected" : "pending", application: { reason: "راجعي اسم الفريق", team_name: "فريق دمشق", created_at: new Date().toISOString() } });
+    if (p.endsWith("/supervisor_session")) { rosterReads++; return answer(approved ? { state: "active", name: "ليلى حسن", teams: [
+      { id: "t1", primary: true, name: "فريق دمشق", pending_members: 0, active_members: aiSystem ? 17 : 0, join_code: "001234", margin: 0, capacity: 100, capacity_warn: 80 }] }
+      : { state: rejected ? "rejected" : "pending", application: { reason: "راجعي اسم الفريق", team_name: "فريق دمشق", created_at: new Date().toISOString() } }); }
     if (p.endsWith("/commerce_catalog") || p.endsWith("/supervisor_storefront_catalog")) {
       catalogs.push(p.split("/").pop());
       const products=existing?Array.from({length:5200},(_,i)=>({
         id:"sku"+i, category_id:i%2?"hair":"skin", name:i?"قطعة "+i:"سيروم فيتامين سي",
         price:i?300+i:1500, max_profit:1000, description:"", media:[], max_order_qty:3,
       })):[];
-      return answer({categories:[{id:"skin",name:"البشرة"},{id:"hair",name:"الشعر"}],products,provinces:[],areas:[]});
+      return answer({...(aiSystem?{team_id:"t1",team:"فريق دمشق"}:{}),categories:[{id:"skin",name:"البشرة"},{id:"hair",name:"الشعر"}],products,provinces:[],areas:[]});
     }
     if (p.endsWith("/marketer_availability_catalogue")) return answer({ checked_at:new Date().toISOString(),products:{},multi_provinces:[] });
     if (p.endsWith("/marketer_profit_preferences")) return answer({});
@@ -104,6 +121,29 @@ async function journey(browser, kind, existing = false) {
       assert.deepEqual(sent, []);
       assert.equal(planReads,0);
       await page.getByRole("tab",{name:"المنتجات",exact:true}).click();
+      if (aiSystem) {
+        await require("./products-entry.cjs").openAllProducts(page);
+        await page.getByRole("button",{name:/سيروم فيتامين سي/}).first().click();
+        await id("nature-ai-open").click();
+        await id("nature-ai-chat").waitFor();
+        const ask = async (q, expected) => { await id("nature-ai-chat").fill(q); await id("nature-ai-send").click(); await page.getByText(expected).first().waitFor(); };
+        const reads = rosterReads;
+        await ask("كم مسوقة عندي؟", kind === "supervisor" ? /عندك 17 مسوّقة مقبولة/ : /عدد المسوّقات وبيانات الفريق متاحة للمشرفة فقط/);
+        assert.equal(rosterReads-reads,kind === "supervisor" ? 1 : 0);
+        assert.ok(!aiActions.includes("conversation"));
+        await ask("كم طلب مسلّم اليوم؟",/1 طلب مسلّم/);
+        assert.ok(!aiActions.includes("conversation"));
+        await page.getByText("وضع محلي · فعّلي الذكاء الاصطناعي",{exact:true}).click();
+        await button("موافقة لهالمحادثة").click();
+        await ask("كيف حسّن أسلوب البيع؟",/اسألي الزبونة شو بتفضّل/);
+        assert.equal(aiActions.filter(x=>x==="conversation").length,1);
+        await ask("كم مسوقة عندي؟", kind === "supervisor" ? /عندك 17 مسوّقة مقبولة/ : /عدد المسوّقات وبيانات الفريق متاحة للمشرفة فقط/);
+        assert.equal(aiActions.filter(x=>x==="conversation").length,1);
+        assert.deepEqual(errors,[]);
+        await shot("ai-system");
+        console.log("PASS verified system questions, separate consent and model isolation",kind);
+        return;
+      }
       await id("customer-help").click();
       const cards=page.locator('[data-testid^="pricing-card-"]');
       await id("method-percent").waitFor();
@@ -274,7 +314,7 @@ async function journey(browser, kind, existing = false) {
   try {
     for (const kind of ["supervisor", "marketer"]) {
       await journey(browser, kind, true);
-      if (!pricingOnly) await journey(browser, kind);
+      if (!pricingOnly && !aiSystem) await journey(browser, kind);
     }
   }
   finally { await browser.close(); }
