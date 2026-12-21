@@ -31,10 +31,11 @@ do $$ declare v text; begin
     ('naturecare_private.seller_catalog()', 'def48db84af168f6b617ebf6b39e62e4'),
     ('naturecare_private.team_price_valid(numeric,numeric,boolean,numeric,numeric)', 'd1f748b50ee9d7066f603a117628bce0'),
     ('naturecare_private.with_rankings(jsonb)', '16e28fafdf5576f30b9e53790ac5f358'),
-    ('public.commerce_catalog_before_options()', '57ee35d56aaf038eff21ce8df98dba23'),
+    ('public.commerce_catalog_before_options()', '9ad613424ffeb7d9d0fb440893620d44'),
     ('naturecare_private.with_options(jsonb)', '80631bd67d2216f9d393917af0b629c5'),
     ('naturecare_private.with_deal_offers(jsonb,text)', '6943c04c4bf414532cd3a795ceb57f4f'),
-    ('naturecare_private.offer_map(text,uuid[],text[])', 'd5598b583aeb58625184a97eda2c82e9'),
+    ('naturecare_private.offer_map(text,uuid[],text[])', '109612ee0a3d92818d1e43e689b27411'),
+    ('naturecare_private.attach_deal_offers(jsonb,jsonb,jsonb,uuid)', '5c2580859d066368fe39acfd82e4135a'),
     ('public.commerce_catalog_before_basket()', 'f91eab6d0bceb026828253981a2b7a95')) x(sig, src)
     left join pg_catalog.pg_proc p on p.oid = pg_catalog.to_regprocedure(x.sig)
   where p.oid is null or pg_catalog.md5(p.prosrc) <> x.src;
@@ -621,6 +622,22 @@ AS $function$
   where d.v is not null or fr.v is not null or mb.v is not null or dl.v is not null
 $function$;
 
+CREATE OR REPLACE FUNCTION naturecare_private.attach_deal_offers(p jsonb, p_deal jsonb, p_delivery jsonb, p_team uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select p || case when deal.v is null then '{}'::jsonb else jsonb_build_object('deal_offer', deal.v) end
+    || case when p_delivery is null then '{}'::jsonb else jsonb_build_object('delivery_offer', p_delivery) end
+  from (select case when p_deal is null or p_team is null then p_deal else (
+      select case when offered.price is not null then p_deal || jsonb_build_object('team_price', offered.price) end
+      from (select (select naturecare_private.supervisor_unit_price(
+          naturecare_private.offer_price('percent', (p_deal ->> 'discount_value')::numeric, product.price),
+          naturecare_private.team_margin(p_team, product.id))
+        from public.products product where product.id = (p ->> 'id')::uuid) price) offered) end v) deal
+$function$;
+
 CREATE OR REPLACE FUNCTION public.commerce_catalog_before_basket()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -703,6 +720,7 @@ drop function if exists naturecare_private.catalogue_gkey(jsonb);
 drop function if exists naturecare_private.catalogue_jobs_schedule(integer);
 drop function if exists naturecare_private.catalogue_jobs_unschedule();
 drop function if exists naturecare_private.catalogue_label_advance(integer);
+drop function if exists naturecare_private.catalogue_label_batch(uuid[]);
 drop function if exists naturecare_private.catalogue_label_body(uuid[],uuid[],boolean);
 drop function if exists naturecare_private.catalogue_label_keep(uuid[]);
 drop function if exists naturecare_private.catalogue_label_key(jsonb);
@@ -712,6 +730,7 @@ drop function if exists naturecare_private.catalogue_label_multi();
 drop function if exists naturecare_private.catalogue_label_stale(uuid[]);
 drop function if exists naturecare_private.catalogue_labels(uuid[]);
 drop function if exists naturecare_private.catalogue_log_tier_products(bigint[]);
+drop function if exists naturecare_private.catalogue_margin_moves_cards(uuid,numeric,numeric);
 drop function if exists naturecare_private.catalogue_member();
 drop procedure if exists naturecare_private.catalogue_nightly(integer);
 drop function if exists naturecare_private.catalogue_offer_rows(public.product_offers);
@@ -736,6 +755,7 @@ drop function if exists naturecare_private.catalogue_snap_within(pg_snapshot,pg_
 drop function if exists naturecare_private.catalogue_subset_ids();
 drop function if exists naturecare_private.catalogue_sync_core_before_labels("char",text,text,uuid);
 drop function if exists naturecare_private.catalogue_sync_core("char",text,text,uuid);
+drop function if exists naturecare_private.catalogue_team_margin(uuid,uuid,numeric);
 drop function if exists naturecare_private.catalogue_top_patch(jsonb,text);
 drop function if exists naturecare_private.catalogue_top_products();
 drop function if exists naturecare_private.catalogue_top_ver(jsonb);

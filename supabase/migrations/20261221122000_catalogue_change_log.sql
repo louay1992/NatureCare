@@ -796,19 +796,52 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- teams
--- A team's default margin: every card of that team's marketers, as field patches (`t`). Its name, number or supervisor:
--- the team's top-level keys. Its activity and join code are the gate's, read on every call.
+-- Whether a team's default margin moving from p_old to p_new can hide or show one of its marketers' cards: a product
+-- priced by the default margin (no margin of its own for the team) whose team price turns valid or invalid
+-- (team_price_valid, the filter of commerce_catalog_before_club and with_options), or whose discount's team price turns
+-- null (the drop rule of commerce_catalog_before_options). Only then can the relation lists and the «new» ranks of the
+-- team's cards move with the margin; otherwise its wide patch carries the price fields only (doc §22.3).
+create function naturecare_private.catalogue_margin_moves_cards(p_team uuid, p_old numeric, p_new numeric) returns boolean
+language sql stable security definer set search_path = '' as $$
+  with s as materialized (
+    select x.supervisor_min lo, x.supervisor_max hi from public.commerce_settings x where x.id limit 1
+  ), own as materialized (
+    select m.product_id, m.margin, m.pin_blocked from public.team_product_margins m where m.team_id = p_team
+  ), d as materialized (
+    select o.product_id, (o.discount ->> 'admin_price')::numeric admin
+    from naturecare_private.offer_map('customer', null, array['discount']) o where o.discount is not null
+  )
+  -- A team price turning valid or invalid, then (read from the discounts, by key) a discount's team price turning null
+  -- while the team price stays valid.
+  select p_old is null or p_new is null
+    or exists (select 1 from public.products q cross join s left join own m on m.product_id = q.id
+      where m.margin is null and naturecare_private.team_price_valid(q.price, p_old, m.pin_blocked, s.lo, s.hi)
+        is distinct from naturecare_private.team_price_valid(q.price, p_new, m.pin_blocked, s.lo, s.hi))
+    or exists (select 1 from d cross join s
+        cross join lateral (select q.price from public.products q where q.id = d.product_id limit 1) q
+        left join own m on m.product_id = d.product_id
+      where m.margin is null and naturecare_private.team_price_valid(q.price, p_old, m.pin_blocked, s.lo, s.hi)
+        and naturecare_private.team_price_valid(q.price, p_new, m.pin_blocked, s.lo, s.hi)
+        and (naturecare_private.supervisor_unit_price(d.admin, p_old) is null)
+          <> (naturecare_private.supervisor_unit_price(d.admin, p_new) is null))
+$$;
+
+-- A team's default margin: every card of that team's marketers, as field patches (`t`; `ord` when the change can hide
+-- or show a card, catalogue_margin_moves_cards). Its name, number or supervisor: the team's top-level keys. Its
+-- activity and join code are the gate's, read on every call.
 create function naturecare_private.catalogue_cap_sales_teams() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'INSERT' then
     insert into naturecare_private.catalogue_changes(kind, aud) select distinct 'o', n.id from new_rows n;
   elsif tg_op = 'DELETE' then
-    insert into naturecare_private.catalogue_changes(kind, aud) select distinct x.kind, o.id from old_rows o
+    insert into naturecare_private.catalogue_changes(kind, aud, ord) select distinct x.kind, o.id, x.kind = 't' from old_rows o
       cross join (values ('t'::"char"), ('o')) x(kind);
   else
-    insert into naturecare_private.catalogue_changes(kind, aud, patch)
-    select distinct x.kind, coalesce(n.id, o.id), x.kind = 't'
+    insert into naturecare_private.catalogue_changes(kind, aud, patch, ord)
+    select distinct x.kind, coalesce(n.id, o.id), x.kind = 't',
+      x.kind = 't' and (o.id is null or n.id is null
+        or naturecare_private.catalogue_margin_moves_cards(n.id, o.default_margin, n.default_margin))
     from old_rows o full join new_rows n on n.id = o.id
     cross join lateral (values
       ('t'::"char", o.id is null or n.id is null or o.default_margin is distinct from n.default_margin),
@@ -1086,7 +1119,7 @@ begin
   for f in select p.oid::regprocedure from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'naturecare_private'
       and (p.proname like 'catalogue\_cap\_%' or p.proname in ('catalogue_offer_rows', 'catalogue_campaign_rows', 'catalogue_log_tier_products',
-        'catalogue_vis_moved'))
+        'catalogue_vis_moved', 'catalogue_margin_moves_cards'))
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;

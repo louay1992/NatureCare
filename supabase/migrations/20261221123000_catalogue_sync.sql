@@ -172,14 +172,18 @@ $$;
 -- no device holds (step 6: 209 KB of every team-margin answer at 5,200 SKUs).
 create function naturecare_private.catalogue_fam_keys(p_fams uuid[], p_shown boolean) returns table (fam uuid, gkey text)
 language sql stable set search_path = '' as $$
-  select f.f, 'f:' || f.f from pg_catalog.unnest(p_fams) f(f)
-  where (not p_shown and not exists (select 1 from public.products q where q.id = f.f or q.family_id = f.f))
-    or exists (select 1 from public.products q where (q.id = f.f or q.family_id = f.f) and q.published_at is not null
-      and (q.family_id is null or q.active) and (not p_shown or q.option_value is not null))
-  union
-  select f.f, 's:' || f.f from pg_catalog.unnest(p_fams) f(f)
-  where not p_shown and not exists (select 1 from public.products q where q.id = f.f
-    and (q.published_at is null or (q.family_id is not null and not q.active)))
+  -- The family's products read once (not once to see none is left, once more to find a shown one, and once more for
+  -- the key's own product). `own`: the key's own product is unpublished, or an inactive option member; written as a
+  -- NOT EXISTS, that check was planned as a sorted sequential scan of every product (2,000 rows for a five-card answer
+  -- on the grown fixture).
+  select f.f, k.gkey from pg_catalog.unnest(p_fams) f(f)
+    cross join lateral (select pg_catalog.count(*) n, pg_catalog.count(*) filter (where q.published_at is not null
+        and (q.family_id is null or q.active) and (not p_shown or q.option_value is not null)) shown,
+        pg_catalog.bool_or(q.id = f.f and (q.published_at is null or (q.family_id is not null and not q.active))) own
+      from public.products q where q.id = f.f or q.family_id = f.f) x
+    cross join lateral (values ('f:' || f.f, (not p_shown and x.n = 0) or x.shown > 0),
+      ('s:' || f.f, not p_shown and x.own is not true)) k(gkey, keep)
+  where k.keep
   union
   select coalesce(p.family_id, p.id), 's:' || p.id from public.products p
     left join public.product_categories c on c.id = p.category_id and c.active
@@ -196,6 +200,7 @@ $$;
 create function naturecare_private.catalogue_patch_fields(p_group text) returns text[]
 language sql immutable parallel safe set search_path = '' as $$
   select case p_group
+    when 'price' then array['price', 'regular_price', 'max_profit', 'deal_offer']
     when 'margin' then array['price', 'regular_price', 'max_profit', 'deal_offer', 'complements', 'alternatives', 'fresh', 'fresh_rank']
     when 'offer' then array['price', 'regular_price', 'max_profit', 'offer', 'free_offer', 'deal_offer', 'delivery_offer',
       'marketer_points', 'point_campaigns', 'complements', 'alternatives', 'fresh', 'fresh_rank']
@@ -387,6 +392,7 @@ declare
   v_rows jsonb; v_complete boolean; v_wide_x xid8; v_any boolean; v_top boolean;
   v_cards uuid[]; v_patch uuid[]; v_ord uuid[]; v_pos uuid[]; v_u uuid[]; v_r uuid[]; v_a uuid[];
   v_cover uuid[]; v_cover_ord uuid[]; v_wide_b text; v_btop boolean; v_fresh boolean; v_wide_g boolean; v_group text;
+  v_wide_vis boolean;
 begin
   with rows as materialized (
     select c.kind, c.key, c.aud, c.ord, c.patch, c.pos, c.xid from naturecare_private.catalogue_changes c
@@ -409,6 +415,7 @@ begin
   select exists (select 1 from mine where kind = 'g' and not patch),
     (select max(xid) from mine where (kind = 'g' and patch) or kind = 't'),
     exists (select 1 from mine where kind = 'g' and patch),
+    exists (select 1 from mine where kind = 't' and ord),
     -- The top-level keys (§6.7): a top-level write ('o'), a store-wide change, the ranks, a team's margin, a card
     -- that may appear, vanish or move (the collections and rankings list visible ids), a product the top shows (its
     -- name, image or price), and the sale or revival of a basket or order tier the top shows (its gift count and its
@@ -432,7 +439,7 @@ begin
     array(select distinct m.key from mine m where m.kind = 'u' and m.key is not null),
     array(select distinct m.key from mine m where m.kind = 'r' and m.key is not null),
     array(select distinct m.key from mine m where m.kind = 'a' and m.key is not null)
-  into v_complete, v_wide_x, v_wide_g, v_any, v_cards, v_patch, v_ord, v_pos, v_u, v_r, v_a;
+  into v_complete, v_wide_x, v_wide_g, v_wide_vis, v_any, v_cards, v_patch, v_ord, v_pos, v_u, v_r, v_a;
 
   -- Limited offers: one that ran out with a sale, and every restored one, patch the cards they cover (§20.3).
   -- Offers whose window opened or closed between the two times patch theirs (§6.3); store-wide ones every card.
@@ -499,9 +506,10 @@ begin
   end if;
 
   v_patch := array(select distinct x from pg_catalog.unnest(v_patch) x where not x = any(v_cards));
-  -- A wide patch's fields: a team margin moves the margin group, a store-wide offer window the offer group, a logged
-  -- store-wide patch (an offer or a tier revision) every field.
-  v_group := case when v_wide_g then 'all' when v_wide_b is not null then 'offer' else 'margin' end;
+  -- A wide patch's fields: a team margin moves the margin group (only its price fields when it can hide or show no
+  -- card, doc §22.3), a store-wide offer window the offer group, a logged store-wide patch (an offer or a tier
+  -- revision) every field.
+  v_group := case when v_wide_g then 'all' when v_wide_b is not null then 'offer' when v_wide_vis then 'margin' else 'price' end;
   return pg_catalog.jsonb_build_object(
     'complete', v_complete,
     'wide', v_wide_x is not null or v_wide_b is not null,
