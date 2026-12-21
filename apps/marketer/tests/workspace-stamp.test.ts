@@ -114,3 +114,15 @@ test("the next_change_at timer plans on the server's clock: a phone ahead of the
   const sync = app.slice(app.indexOf("const syncCatalog = async"), app.indexOf("const usableCache ="));
   assert.match(sync, /clockOffset\.current = out\.clockOffset/, "each sync's answer sets the offset");
 });
+
+test("a wide event's wait asks the catalogue again after the hint, in the foreground only, and stops at sign-out", () => {
+  const app = read("live/App.tsx");
+  const sync = app.slice(app.indexOf("const syncCatalog = async"), app.indexOf("const usableCache ="));
+  assert.match(sync, /out\.mode === "wait" \? waitRetry\(/, "a wait outcome plans the next try (bounded), any other clears it");
+  const effect = app.slice(app.indexOf("if (!waitPlan) return;") - 200, app.indexOf("if (!waitPlan) return;") + 1200);
+  assert.match(effect, /AppState\.currentState === "active"/, "armed only in the foreground");
+  assert.match(effect, /clearTimeout/, "the background stops the timer");
+  assert.match(effect, /reload\(\{ background: true, light: true, catalogue: true \}\)/);
+  const signOut = app.slice(app.indexOf("catalogueSync.current = null;\n        setNextChangeAt(null);"), app.indexOf("catalogueSync.current = null;\n        setNextChangeAt(null);") + 200);
+  assert.match(signOut, /setWaitPlan\(null\)/, "another account or a sign-out drops the pending try");
+});

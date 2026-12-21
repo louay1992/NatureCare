@@ -14,7 +14,7 @@
 //   rest of this launch, with no cursor. That read runs only on the same events as the sync, never on a timer.
 // Pure, erasable TypeScript: the server is passed in (`io`), so the tests drive it with a stub.
 import type { Catalog } from "../model.ts";
-import { applyAnswers, applyOrder, checkedOrder, gkey, orderHash, stateFromCatalog, type CatalogueState, type MergeResult, type SyncAnswer } from "./merge.ts";
+import { applyAnswers, applyNarrow, applyOrder, checkedOrder, gkey, orderHash, stateFromCatalog, type CatalogueState, type MergeResult, type SyncAnswer } from "./merge.ts";
 
 /** A busy server is asked again after base·2^n ms, times a random 0.5–1.5, never above max; at most `tries` times. */
 export const RETRY = { base: 1_000, max: 8_000, tries: 3 };
@@ -29,6 +29,17 @@ export const BUSY_MESSAGE = "النظام مشغول الآن. أعيدي الم
  *  max), so a server that keeps answering an order she cannot repair is not asked for 8.5 MB on every sync. */
 export const HEAL = { base: 60_000, max: 3_600_000 };
 const UNREPAIRED = new Set(["catalogue_sync_unrepaired", "catalogue_sync_order"]);
+/** A wide event's page not ready yet (`mode: 'wait'`, doc §19.2): the next try is the server's `retry_ms` (fallback
+ *  when absent) clamped to min–max, times a random 0.75–1.25, at most `tries` times in a row (App); after that the next
+ *  event or the 15-minute safety check asks again. */
+export const WAIT = { min: 700, max: 10_000, fallback: 2_000, tries: 20 };
+/** The next try after a wait: `tries` waits so far in a row; null once WAIT.tries were made. */
+export function waitRetry(tries: number, retryMs: unknown, random: () => number): { delay: number; tries: number } | null {
+  if (tries >= WAIT.tries) return null;
+  const hint = typeof retryMs === "number" && Number.isFinite(retryMs) ? retryMs : WAIT.fallback;
+  const spread = Math.round(hint * (0.75 + 0.5 * Math.min(0.99999, Math.max(0, random()))));
+  return { delay: Math.min(WAIT.max, Math.max(WAIT.min, spread)), tries: tries + 1 };
+}
 
 export type SyncIo = {
   call(rpc: string, args: { p_cursor: string | null; p_page: string | null }, signal?: AbortSignal): Promise<SyncAnswer>;
@@ -45,8 +56,12 @@ export type SyncIo = {
 export type SyncStats = { calls: number; pages: number; cards: number; patches: number; repairs: number; retries: number };
 export type SyncOutcome = {
   state: CatalogueState;
-  /** full: a complete set replaced her copy; delta: only changes; legacy: the old full read. */
-  mode: "full" | "delta" | "legacy";
+  /** full: a complete set replaced her copy; delta: only changes; legacy: the old full read; wait: a wide event's page
+   *  is not ready yet: its narrow parts are applied, her cursor is kept, and the same sync is asked again after
+   *  `retryMs` (App, waitRetry). */
+  mode: "full" | "delta" | "legacy" | "wait";
+  /** With `wait`: the server's hint (retry_ms). */
+  retryMs?: number;
   /** Whether her catalogue or labels changed (the copy on the phone is written only then). */
   changed: boolean;
   stats: SyncStats;
@@ -167,6 +182,14 @@ export function createCatalogueSync(io: SyncIo) {
             const answer = await ask(state.cursor, page);
             // Not an answer of the sync at all (a proxy, a stub): treated as a server without it.
             if (!answers.length && (!answer || typeof answer !== "object" || answer.schema !== 2)) throw Object.assign(Error("not_a_sync_answer"), { code: "PGRST202" });
+            if (answer.mode === "wait") {
+              // A wide event's page is not ready: what came so far is applied as narrow parts, her cursor stays, and
+              // nothing is repaired (no order while the event is pending); App asks the same sync again after retry_ms.
+              answers.push(answer);
+              stats.pages++;
+              const narrow = applyNarrow(state, answers);
+              return { state: narrow.state, mode: "wait", retryMs: typeof answer.retry_ms === "number" ? answer.retry_ms : WAIT.fallback, changed: narrow.changed, stats, clockOffset };
+            }
             answers.push(answer);
             stats.pages++;
             stats.cards += answer.cards?.length ?? 0;
@@ -218,3 +241,4 @@ export function createCatalogueSync(io: SyncIo) {
     },
   };
 }
+

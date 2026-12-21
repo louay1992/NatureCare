@@ -29,7 +29,7 @@ export type LabelLane = {
   multi_provinces?: unknown[];
 };
 export type SyncAnswer = {
-  schema?: number; mode?: "delta" | "full"; complete?: boolean; reason?: string;
+  schema?: number; mode?: "delta" | "full" | "wait"; complete?: boolean; reason?: string; retry_ms?: number;
   page?: string | null; cursor?: string | null; server_time?: string; next_change_at?: string | null;
   cards?: Product[]; removed?: string[]; patches?: PatchBlock[]; dict?: Record<string, unknown>;
   after?: Record<string, string | null>; order_hash?: string; order?: string[];
@@ -316,6 +316,23 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
     needsOrder,
     changed: catalogChanged || labels !== state.labels,
     orderCheck,
+  };
+}
+
+/** The pages of a sync that ended in a wide event's `mode: 'wait'` (doc §19.2: the wide page is not ready yet), applied
+ *  as narrow parts that keep her cursor, her order and her next boundary: the cards she holds are replaced in place, the
+ *  patches that fit, `removed`, the top-level keys, the lanes and the labels. A card she lacks waits for the answer that
+ *  ends the wait (it comes again with its place), and so does a patch that does not fit: nothing here asks the server
+ *  (no `cards:`, never the order, which the wide event's slots throttle). The same call is asked again later, from the
+ *  same cursor, and its answer sends all of it again. */
+export function applyNarrow(state: CatalogueState, answers: SyncAnswer[]): MergeResult {
+  const narrow = answers.map(({ cards, patches, dict, removed, top, top_patch, remaining, stock, labels }): SyncAnswer => ({
+    cards: (cards ?? []).filter((card) => state.byKey.has(gkey(card))), patches, dict, removed, top, top_patch, remaining, stock, labels,
+  }));
+  const r = applyAnswers(state, narrow, { checkHash: false });
+  return {
+    ...r, state: { ...r.state, cursor: state.cursor, nextChangeAt: state.nextChangeAt },
+    needCards: [], needKeys: {}, needsOrder: false, orderCheck: null,
   };
 }
 

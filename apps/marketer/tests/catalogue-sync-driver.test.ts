@@ -4,7 +4,7 @@
 // server that does not have the sync yet (PGRST202). Driven with a stub server.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BUSY_MESSAGE, createCatalogueSync, RETRY } from "../src/live/catalogueSync/sync.ts";
+import { BUSY_MESSAGE, createCatalogueSync, RETRY, WAIT, waitRetry } from "../src/live/catalogueSync/sync.ts";
 import { emptyState, gkey, orderHash, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
 import type { Product } from "../src/live/model.ts";
 import { createHash } from "node:crypto";
@@ -237,4 +237,59 @@ test("the outcome carries the server clock's offset from the phone's (server_tim
   assert.equal(r.clockOffset, -2 * 3_600_000);
   const none = server(() => ({ schema: 2, mode: "delta", cursor: "c1.b" }));
   assert.equal((await createCatalogueSync(none.io).run({ ...emptyState(), cursor: "c1.a" }, { supervisorSale: false })).clockOffset, null);
+});
+
+// ---- A wide event's page not ready yet: `mode: 'wait'` (doc §19.2) ----
+
+const offerOf = (id: string, remaining: number) => ({ id, kind: "percent", value: 10, remaining });
+async function heldWithLabels() {
+  const s = server(() => ({ schema: 2, mode: "full", complete: true, cards: [card("a", { offer: offerOf("o1", 5) }), card("b")], top, order: ["s:a", "s:b"], cursor: "c1.a",
+    next_change_at: "2026-12-22T00:00:00Z", labels: { all: true, dict: { k1: { label: "available" } }, set: { a: "k1" } } }));
+  return (await createCatalogueSync(s.io).run(emptyState(), { supervisorSale: false })).state;
+}
+
+test("a wait answer applies its narrow parts as a delta, keeps the cursor and the order, and never asks the order or cards", async () => {
+  const held = await heldWithLabels();
+  const s = server((call) => call.page === null
+    ? { schema: 2, mode: "wait", retry_ms: 2500, server_time: "2026-12-21T09:00:00Z",
+      cards: [card("b", { price: 7 }), card("n")], patches: [{ f: ["price"], r: [["s:a", "a", 9], ["s:zz", "zz", 3]] }],
+      remaining: { o1: 0 }, labels: { dict: { k2: { label: "out" } }, set: { a: "k2" } } }
+    : Error("unexpected " + call.page));
+  const r = await createCatalogueSync(s.io).run(held, { supervisorSale: false });
+  assert.deepEqual(s.calls.map((c) => [c.cursor, c.page]), [["c1.a", null]], "no order, no cards: while the wide event is pending");
+  assert.equal(r.mode, "wait");
+  assert.equal(r.retryMs, 2500);
+  assert.equal(r.state.cursor, "c1.a", "her cursor stays: the same call is asked again");
+  assert.equal(r.state.nextChangeAt, "2026-12-22T00:00:00Z");
+  assert.deepEqual(r.state.order, ["s:a", "s:b"]);
+  assert.deepEqual(r.state.catalog.products.map((p) => [p.id, p.price]), [["a", 9], ["b", 7]]);
+  assert.equal((r.state.catalog.products[0].offer as { remaining: number }).remaining, 0, "the limited offer that ran out shows at once");
+  assert.equal(r.state.byKey.has("s:n"), false, "a card she lacks waits for the answer that ends the wait (its place)");
+  assert.deepEqual(r.state.labels?.products, { a: { label: "out" } });
+  assert.equal(r.changed, true);
+});
+
+test("a wait on a later page applies the pages before it as narrow parts too, and keeps the cursor", async () => {
+  const held = await heldWithLabels();
+  const s = server((call) => call.page === null
+    ? { schema: 2, mode: "delta", server_time: "2026-12-21T09:00:00Z", patches: [{ f: ["price"], r: [["s:a", "a", 4]] }], cards: [card("m")], after: { "s:m": "s:b" }, page: "p.1",
+      next_change_at: "2026-12-21T12:00:00Z" }
+    : { schema: 2, mode: "wait", retry_ms: 900, server_time: "2026-12-21T09:00:01Z", removed: ["s:b"] });
+  const r = await createCatalogueSync(s.io).run(held, { supervisorSale: false });
+  assert.deepEqual(s.calls.map((c) => c.page), [null, "p.1"]);
+  assert.equal(r.mode, "wait");
+  assert.equal(r.state.cursor, "c1.a");
+  assert.deepEqual(r.state.order, ["s:a"]);
+  assert.deepEqual(r.state.catalog.products.map((p) => [p.id, p.price]), [["a", 4]]);
+});
+
+test("the next try after a wait: the server's hint with a spread, clamped, at most WAIT.tries times in a row", () => {
+  assert.deepEqual(waitRetry(0, 2_000, () => 0.5), { delay: 2_000, tries: 1 });
+  const low = waitRetry(3, 2_000, () => 0)!, high = waitRetry(3, 2_000, () => 0.99999)!;
+  assert.ok(low.delay < 2_000 && high.delay > 2_000 && low.delay >= 1_500 && high.delay <= 2_500, "a spread around the hint");
+  assert.equal(low.tries, 4);
+  assert.equal(waitRetry(0, 60_000, () => 0.5)!.delay, WAIT.max);
+  assert.equal(waitRetry(0, 10, () => 0.5)!.delay, WAIT.min);
+  assert.equal(waitRetry(0, undefined, () => 0.5)!.delay, WAIT.fallback, "no hint: the default");
+  assert.equal(waitRetry(WAIT.tries, 2_000, () => 0.5), null, "bounded: then the next event or the safety cycle");
 });
