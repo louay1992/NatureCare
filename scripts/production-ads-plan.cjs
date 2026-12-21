@@ -195,21 +195,21 @@ laterConsoleFiles.push('20261219011000_catalogue_stability.sql');
 // The set-based offer engine reads product_offers.customer_app (20261217160000), so it follows the later console files.
 laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 // The rank snapshot patches the supervisor pricing book (20261214120000) and the catalogue stability ranking.
-laterConsoleFiles.push('20261221120000_catalogue_rank_snapshot.sql');
+laterConsoleFiles.push('20261221160000_catalogue_rank_snapshot.sql');
 // The price helpers replace offer_map (20261219140000) and the pricing book's helpers (20261214120000, 20261214122000).
-laterConsoleFiles.push('20261221120500_catalogue_price_helpers.sql');
-// The subset core replaces the seller catalogue layers of 20261219011000, 20261219140000 and 20261221120000.
-laterConsoleFiles.push('20261221121000_catalogue_subset_core.sql');
-// The change log adds columns to the change table of 20261221120000 and reads offer_cover_fams (20261221121000).
-laterConsoleFiles.push('20261221122000_catalogue_change_log.sql');
-// The sync reads the change log (20261221122000) and runs the subset layers (20261221121000).
-laterConsoleFiles.push('20261221123000_catalogue_sync.sql');
-// The labels lane wraps the sync core (20261221123000).
-laterConsoleFiles.push('20261221123500_catalogue_labels.sql');
-// The maintenance prunes the change log and the memos of 20261221120000 to 20261221123500 and runs the sync's pages.
-laterConsoleFiles.push('20261221124000_catalogue_maintenance.sql');
-// The cron schedules the night jobs of 20261221124000.
-laterConsoleFiles.push('20261221124500_catalogue_cron.sql');
+laterConsoleFiles.push('20261221160500_catalogue_price_helpers.sql');
+// The subset core replaces the seller catalogue layers of 20261219011000, 20261219140000 and 20261221160000.
+laterConsoleFiles.push('20261221161000_catalogue_subset_core.sql');
+// The change log adds columns to the change table of 20261221160000 and reads offer_cover_fams (20261221161000).
+laterConsoleFiles.push('20261221162000_catalogue_change_log.sql');
+// The sync reads the change log (20261221162000) and runs the subset layers (20261221161000).
+laterConsoleFiles.push('20261221163000_catalogue_sync.sql');
+// The labels lane wraps the sync core (20261221163000).
+laterConsoleFiles.push('20261221163500_catalogue_labels.sql');
+// The maintenance prunes the change log and the memos of 20261221160000 to 20261221163500 and runs the sync's pages.
+laterConsoleFiles.push('20261221164000_catalogue_maintenance.sql');
+// The cron schedules the night jobs of 20261221164000.
+laterConsoleFiles.push('20261221164500_catalogue_cron.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // The first four can ship before Realtime. None of these ten belongs to the historical Ads baseline.
 // A live journal may stop after any file, but cannot skip an earlier step in this rollout.

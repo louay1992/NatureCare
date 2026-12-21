@@ -1,10 +1,11 @@
-/* The catalogue eight (20261221120000 to 20261221124500) in production's real order (acceptance, 21 December 2026).
-   Production's journal ends at 20261221023000 (nature_ai_expansion): it holds the six NatureCare AI files and not the
-   six Realtime files (20261220090000 to 20261220100300), which the preview holds and production receives next. So on
-   production the order is: every file up to 20261221023000 but the Realtime six, then the Realtime six, then any file
-   numbered between 20261221023000 and the catalogue eight (#512's 20261221104500_nature_ai_initiative.sql once it
-   merges), then the eight, then any file numbered after them. Production also recorded 20261202020000_captain_delivery_plan.sql after the shipping
-   settlements (20261202060000): its orders.captain_eta is column 56 there and 44 in filename order.
+/* The catalogue eight (20261221160000 to 20261221164500) in production's real order (acceptance, 21 December 2026).
+   Production's journal ends at 20261221120500 (nature_ai_web, #513): it holds the six NatureCare AI files and
+   nature_ai_web, and not the six Realtime files (20261220090000 to 20261220100300), which the preview holds and
+   production receives next. So on production the order is: every file up to 20261221120500 but the Realtime six, then
+   the Realtime six, then any file numbered between 20261221120500 and the catalogue eight (none today; a file of
+   ChatGPT's #512 or #514 renumbered there once it merges), then the eight, which come after the last migration applied
+   to production, then any file numbered after them. Production also recorded 20261202020000_captain_delivery_plan.sql
+   after the shipping settlements (20261202060000): its orders.captain_eta is column 56 there and 44 in filename order.
    On PGlite with the Realtime stub and Supabase's default privileges in the public schema:
    - production's order builds exactly the schema of filename order (functions with their bodies, settings, volatility
      and grants, triggers, policies, columns, indexes, tables with row-level security and grants, constraints, views,
@@ -25,9 +26,9 @@ const {sourceMigrationFiles,migrationDirectory,productionMigrationPlan}=require(
 const {productionReleaseState}=require('../scripts/production-owner-access-plan.cjs');
 const {deltaCatalogue,captureAll}=require('./support/catalogue-delta-fixture.cjs');
 
-const LATEST='20261221023000';
+const LATEST='20261221120500';   // production's last applied migration (nature_ai_web)
 const realtime=sourceMigrationFiles.filter(f=>f.slice(0,14)>='20261220090000'&&f.slice(0,14)<='20261220100300');
-const catalogue=sourceMigrationFiles.filter(f=>/^202612211[2]\d{4}_catalogue_/.test(f));
+const catalogue=sourceMigrationFiles.filter(f=>/^202612211[6]\d{4}_catalogue_/.test(f));
 const [firstCatalogue,lastCatalogue]=[catalogue[0],catalogue.at(-1)];
 const between=sourceMigrationFiles.filter(f=>f.slice(0,14)>LATEST&&f<firstCatalogue);
 const later=sourceMigrationFiles.filter(f=>f>lastCatalogue);
@@ -113,6 +114,7 @@ before(async()=>{
  ({PGlite}=await import('@electric-sql/pglite'));
  assert.equal(realtime.length,6,'the six Realtime files');
  assert.equal(catalogue.length,8,'the catalogue eight');
+ assert.ok(firstCatalogue.slice(0,14)>LATEST,'the eight come after production\'s last applied migration, '+LATEST);
  assert.deepEqual([...productionOrder].sort(),sourceMigrationFiles,'production\'s order holds every file once');
  const full=await build(sourceMigrationFiles);
  fileOrder={snapshot:await snapshot(full),order:await order(full),eta:await position(full,'public.orders','captain_eta')};
