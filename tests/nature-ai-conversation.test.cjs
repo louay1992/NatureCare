@@ -260,3 +260,12 @@ test("fixed catalogue facts stay local and specific after selecting a result", (
   assert.equal(result.kind, "compare");
   assert.equal(result.ids.length, 2);
 });
+
+test("both assistants open today's priorities distinctly from personal orders", () => {
+  for (const warda of [false, true]) {
+    const ask = fixture(warda);
+    assert.equal(ask("شو عندي اليوم؟").tool, "day");
+    assert.equal(ask("خطوة اليوم").tool, "day");
+    assert.equal(ask("طلباتي").tool, "orders");
+  }
+});

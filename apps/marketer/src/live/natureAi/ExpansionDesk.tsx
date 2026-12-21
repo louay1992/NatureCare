@@ -165,9 +165,9 @@ const choices = [
   ["trial", "تجربة الاشتراك", "معاينة وإيصال واسترداد برصيد تجريبي", WalletCards],
 ] as const;
 type Section = (typeof choices)[number][0] | "team";
-export function ExpansionDesk({ t, back }: { t: Tools; back: () => void }) {
+export function ExpansionDesk({ t, back, initial }: { t: Tools; back: () => void; initial?: Section }) {
   const warda = t.desk.plan === "warda";
-  const target = t.initial?.tool;
+  const target = initial;
   const [page, set] = useState<Section | undefined>(() =>
     target === "team" && warda && t.desk.supervisor
       ? "team"

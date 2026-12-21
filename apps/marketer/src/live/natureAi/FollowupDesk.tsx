@@ -48,6 +48,7 @@ export type Entry = {
   ephemeral: boolean;
   reminder: boolean;
   gift?: boolean;
+  shortcut?: "practice" | "sales" | "offers" | "campaign" | "team" | "personal" | "care";
   today?: Today;
 };
 const names = {
@@ -248,6 +249,12 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
           ? "expand"
           : "home",
   );
+  const [section, changeSection] = useState(() => {
+    const target = initial.target;
+    if (target === "team" || target === "campaign" || target === "offers" ||
+        target === "prices" || target === "personal" || target === "care") return target;
+    return undefined;
+  });
   const [temporary, temp] = useState(false);
   const [thread, bind] = useState<Thread>();
   const [today, setToday] = useState(initial.today);
@@ -259,6 +266,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
   const home = () => {
     suggestTone(undefined);
     show("home");
+    changeSection(undefined);
     give(false);
     bind(undefined);
     link(false);
@@ -489,7 +497,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
             />
           </>
         ) : page === "expand" ? (
-          <ExpansionDesk t={t} back={home} />
+          <ExpansionDesk t={t} back={home} initial={section} />
         ) : page === "threads" ? (
           <Threads t={t} draft={draft} resume={(x) => open(x.group, x)} forget={forget} />
         ) : page === "memory" ? (

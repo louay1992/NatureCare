@@ -18,6 +18,7 @@ import { useSaleReview, type Desk } from "./useSaleReview";
 import { available, ReviewProblem } from "./review";
 import { empty, project, normalize, vocabulary, decodeSelection, type Selection, type Need } from "./message";
 
+import { DayDesk } from "./DayDesk";
 import { Chat, startChat } from "./Chat";
 import { catalogSearch } from "./catalogSearch";
 import type { Answer, Tool } from "./conversation";
@@ -36,6 +37,7 @@ export function SalesDesk(
   const session = useSaleReview(props, index);
   const { ready, stored, busy, status, note, task, balance, merged, result, reset } = session;
   const [entry, enter] = useState<Entry>();
+  const [day, showDay] = useState(!!context.day);
   const [previous, report] = useState<Awaited<ReturnType<typeof io.repeat>>>([]);
   const delivered = orders.filter((o) => o.status === "delivered");
   const [remote, setRemote] = useState(false);
@@ -68,6 +70,7 @@ export function SalesDesk(
         gift,
         today,
       });
+      showDay(false);
       toTop();
     });
   }
@@ -314,11 +317,17 @@ export function SalesDesk(
   };
   const backToChat = () => {
     enter(undefined);
+    showDay(false);
     setMode("chat");
     setMessage("");
     session.setNote("");
   };
   const open = (tool: Tool, r?: Answer) => {
+    if (tool === "day") {
+      showDay(true);
+      toTop();
+      return;
+    }
     if (tool === "history") return showHistory();
     if (tool === "home") {
       setMode("home");
@@ -331,7 +340,7 @@ export function SalesDesk(
       return begin({ ...empty(), intent: "ask", lines: [lineForId(r.state.focus)] });
     follow(tool === "gift", tool, r);
   };
-  if (mode === "chat" && !entry && !hidden && !paused)
+  if (mode === "chat" && !day && !entry && !hidden && !paused)
     return (
       <Chat
         offered={props.conversation}
@@ -367,6 +376,20 @@ export function SalesDesk(
       {children}
     </ScrollView>
   );
+  if (day && !hidden && !paused)
+    return wrap(
+      <DayDesk
+        key={props.dayStamp}
+        {...props}
+        working={busy}
+        warning={note}
+        shortcut={(x) => follow(false, x)}
+        back={() => {
+          showDay(false);
+          toTop();
+        }}
+      />,
+    );
   if (entry && !hidden && !paused)
     return wrap(
       <FollowupDesk
@@ -423,12 +446,23 @@ export function SalesDesk(
         mood={busy ? "working" : viewed ? "done" : mode === "home" ? "hello" : "clarify"}
       />
       {mode === "home" && !hidden && !paused && !busy && (
-        <Pick
-          icon={ListPlus}
-          title="البيع والمتابعة"
-          sub="خطوة اليوم، الهدايا، ردود الزبائن ومحادثاتي"
-          onPress={() => follow()}
-        />
+        <>
+          <Pick
+            icon={MessageCircle}
+            title="خطوة اليوم · ودّيني"
+            sub="راجعي أولوياتك واضبطي المبادرة على الرئيسية"
+            onPress={() => {
+              showDay(true);
+              toTop();
+            }}
+          />
+          <Pick
+            icon={ListPlus}
+            title="البيع والمتابعة"
+            sub="خطوة اليوم، الهدايا، ردود الزبائن ومحادثاتي"
+            onPress={() => follow()}
+          />
+        </>
       )}
       {(mode === "edit" || viewed) && !hidden && !!previous.length && (
         <Card style={{ gap: 7 }}>

@@ -6,6 +6,7 @@ import { objection, coaching, related, sellable, type Group } from "./followup.t
 import type { catalogSearch } from "./catalogSearch.ts";
 
 export type Tool =
+  | "day"
   | "sales"
   | "orders"
   | "account"
@@ -219,7 +220,9 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
   if (/تفضيلاتي|ذاكرتك|تذكري اسلوبي/.test(q)) return tool("memory", "إنتِ بتختاري شو بتحبّي أتذكّر.", "account");
   if (/طلب سابق|طلبي السابق|اخر طلب|متل (?:ال)?طلب/.test(q))
     return tool("repeat", "منراجع الأصناف والكميات من الطلب المسلّم وبنتحقّق من أسعار اليوم.", "orders");
-  if (/خطوه اليوم|شو عندي اليوم|متابعاتي|طلباتي|بعد التسليم|اعاده الشراء/.test(q))
+  if (/خطوه اليوم|شو عندي اليوم|معي خمس دقايق/.test(q))
+    return tool("day", "خلّينا نراجع أولوياتك ونختار أول خطوة سوا.", "orders");
+  if (/متابعاتي|طلباتي|بعد التسليم|اعاده الشراء/.test(q))
     return tool(
       warda && /بعد التسليم|اعاده الشراء/.test(q) ? "care" : "orders",
       "خلّينا نراجع الطلبات اللي بحاجة متابعة.",
