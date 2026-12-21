@@ -122,6 +122,7 @@ import type { HomeDestination } from "./storefront/homeCards";
 import { UpdateNotice } from "./updates/Updates";
 import { InstallEntry } from "./web/InstallInvite";
 import { useOutbox } from "./outbox";
+import { useBannerPress } from "./storefront/useBannerPress";
 import { OfflineBanner } from "./storefront/OfflineBanner";
 import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
 import { outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
@@ -856,6 +857,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // Offline: the copy saved on the phone is shown, the connection coming back (connection.ts) checks it at once, and
   // orders kept on the phone are sent as soon as the server answers again.
   const offline = !!cachedAt || stale;
+  const { shownOffline, touchHandlers } = useBannerPress(offline);
   const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
   const openTeamPricing = useStableCallback(() => { void enterTeam(); });
   const [galleryMode, setGalleryMode] = useState<GalleryMode>();
@@ -1453,7 +1455,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       {/* The animated return can write opacity 1 even while the team is active. Keep hiding on a
           separate native view so a retained storefront never covers the team or receives its taps. */}
       <View collapsable={false} style={inTeam ? parkedGallery : styles.flex} {...(inTeam && parkedProps)}>
-      <Animated.View ref={rootView} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn]}
+      <Animated.View ref={rootView} {...touchHandlers} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn]}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
       {homeShown && !pricingOpen && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
@@ -1508,10 +1510,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       </View>}
       <WebColumn>
       {!top && tab === "home" && <UpdateNotice />}
-      {((!top && tab === "products") || top?.k === "product" || top?.k === "cart") && <AvailabilityNotice offline={offline} />}
-      {offline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} checking={checking} retry={() => void check()}
+      {((!top && tab === "products") || top?.k === "product" || top?.k === "cart") && <AvailabilityNotice offline={shownOffline} />}
+      {shownOffline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} checking={checking} retry={() => void check()}
         openQueue={tab === "orders" && !top ? undefined : () => go("orders")} />}
-      {!offline && queueCounts.attention > 0 && !(tab === "orders" && !top) && <View style={{ paddingHorizontal: space.md }}>
+      {!shownOffline && queueCounts.attention > 0 && !(tab === "orders" && !top) && <View style={{ paddingHorizontal: space.md }}>
         <Banner tone="warning" message={queueCounts.attention === 1 ? `طلب محفوظ على ${Platform.OS === "web" ? "هذا الجهاز" : "الهاتف"} يحتاج مراجعتك قبل إرساله.` : `${queueCounts.attention} طلبات محفوظة تحتاج مراجعتك قبل إرسالها.`}
           action={{ title: "عرض", onPress: () => go("orders") }} /></View>}
       {sales.pending && !sales.sending && top?.k !== "checkout" && <View style={{ paddingHorizontal: space.md }}><Banner tone="warning" message="لديكِ طلب لم يصلنا تأكيد استلامه. تحققي منه قبل إنشاء طلب جديد." action={{ title: "تحقق الآن", onPress: openCheckout }} /></View>}
