@@ -200,7 +200,11 @@ const dateFormatter = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 const dateKey = (date: Date) => dateFormatter.format(date);
-export function orderFact(f: Fact, rows: Pick<Order, "id" | "status" | "created_at">[], now = Date.now()) {
+export function orderFact(
+  f: Fact,
+  rows: Pick<Order, "id" | "status" | "created_at" | "delivered_at">[],
+  now = Date.now(),
+) {
   if (
     !Array.isArray(rows) ||
     rows.some((r) => !r.id || typeof r.status !== "string" || !Number.isFinite(Date.parse(r.created_at))) ||
@@ -209,10 +213,18 @@ export function orderFact(f: Fact, rows: Pick<Order, "id" | "status" | "created_
     throw Error("invalid_orders");
   const start = f.days ? dateKey(new Date(now - (f.days - 1) * 86400000)) : undefined;
   const latest = dateKey(new Date(now));
-  const inPeriod = rows.filter(
-    (r) => !start || (dateKey(new Date(r.created_at)) >= start && dateKey(new Date(r.created_at)) <= latest),
-  );
   const metric = f.metric ?? "total";
+  const deliveryDate = !!start && metric === "delivered";
+  const missingDeliveryDates =
+    deliveryDate &&
+    rows.some((r) => r.status === "delivered" && !Number.isFinite(Date.parse(r.delivered_at ?? "")));
+  const inPeriod = rows.filter((r) => {
+    if (!start) return true;
+    const at = deliveryDate ? r.delivered_at : r.created_at;
+    if (!at || !Number.isFinite(Date.parse(at))) return false;
+    const day = dateKey(new Date(at));
+    return day >= start && day <= latest;
+  });
   const matches = inPeriod.filter(
     (r) =>
       metric === "total" ||
@@ -230,16 +242,20 @@ export function orderFact(f: Fact, rows: Pick<Order, "id" | "status" | "created_
             : metric === "cancelled"
               ? "طلب ملغي"
               : "طلب مسجّل";
-  const partial =
+  const capped =
     rows.length >= 100 &&
     (!start ||
+      deliveryDate ||
       (rows.some((r) => dateKey(new Date(r.created_at)) >= start) &&
         !rows.some((r) => dateKey(new Date(r.created_at)) < start)));
+  const partial = capped || missingDeliveryDates;
   const period =
     f.days === 1
-      ? " مسجّل اليوم بتوقيت دمشق"
+      ? deliveryDate
+        ? " اليوم بتوقيت دمشق"
+        : " مسجّل اليوم بتوقيت دمشق"
       : f.days
-        ? " مسجّل بآخر " + f.days + " أيام بما فيها اليوم"
+        ? (deliveryDate ? " بآخر " : " مسجّل بآخر ") + f.days + " أيام بما فيها اليوم"
         : " بسجلك";
   if (metric === "overview") {
     const delivered = inPeriod.filter((r) => r.status === "delivered").length;
@@ -268,7 +284,8 @@ export function orderFact(f: Fact, rows: Pick<Order, "id" | "status" | "created_
     label +
     period +
     "." +
-    (partial ? " حسب آخر 100 طلب فقط؛ للعدد الكامل راجعي سجل الطلبات." : " حسب الحالة الحالية للطلبات.")
+    (capped ? " حسب آخر 100 طلب فقط؛ للعدد الكامل راجعي سجل الطلبات." : " حسب الحالة الحالية للطلبات.") +
+    (missingDeliveryDates ? " بعض الطلبات المسلّمة بلا تاريخ تسليم موثّق، وما حسبتها ضمن الفترة." : "")
   );
 }
 export function catalogueFact(rows: Product[], index: ReadonlyMap<string, Product>) {

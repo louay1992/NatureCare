@@ -56,7 +56,7 @@ async function journey(browser, kind, existing = false) {
       }
       return answer({ok:false,code:"forbidden"});
     }
-    if (aiSystem && p.endsWith("/nature_ai_orders")) return answer([{id:"mine",order_no:101,status:"delivered",created_at:new Date().toISOString()}]);
+    if (aiSystem && p.endsWith("/nature_ai_orders")) return answer([{id:"mine",order_no:101,status:"delivered",created_at:new Date(Date.now()-86400000).toISOString(),delivered_at:new Date().toISOString()}]);
     if (p === "/auth/v1/settings") {
       await new Promise(resolve => setTimeout(resolve, 1700));
       return answer({ external: { google: true }, disable_signup: true });

@@ -321,7 +321,7 @@ test("account questions in Syrian Arabic select only owned read paths, never cat
   ask("كم مسوقة عندي؟");
   assert.equal(ask("كم طلب عندي؟").state.fact.kind, "orders");
   ask("كم مسوقة عندي؟");
-  assert.deepEqual(ask("كم طلب مسلّم اليوم؟").state.fact, {kind:"orders",metric:"delivered",days:1});
+  assert.deepEqual(ask("كم طلب مسلّم اليوم؟").state.fact, { kind: "orders", metric: "delivered", days: 1 });
   assert.equal(fixture(false)("كم مسوقة عندي؟").kind, "safety");
   assert.equal(ask("كم مسوقة عندي؟", { disabled: ["account"] }).state.fact, undefined);
   for (const [q, k, m] of [
@@ -381,8 +381,18 @@ test("system facts use verified counts, date and capped-history labels instead o
     /12 طلب مسلّم.*30/,
   );
   const rows = [
-    { id: "1", status: "delivered", created_at: "2026-12-20T21:15:00Z" },
-    { id: "2", status: "delivered", created_at: "2026-12-20T20:59:00Z" },
+    {
+      id: "1",
+      status: "delivered",
+      created_at: "2026-12-19T21:15:00Z",
+      delivered_at: "2026-12-20T21:15:00Z",
+    },
+    {
+      id: "2",
+      status: "delivered",
+      created_at: "2026-12-20T20:00:00Z",
+      delivered_at: "2026-12-20T20:59:00Z",
+    },
     { id: "3", status: "new", created_at: "2026-12-21T04:30:00Z" },
   ];
   assert.match(
@@ -395,6 +405,14 @@ test("system facts use verified counts, date and capped-history labels instead o
       Array.from({ length: 100 }, (_, i) => ({ ...rows[0], id: String(i) })),
     ),
     /على الأقل 100.*آخر 100/,
+  );
+  assert.match(
+    orderFact(
+      { kind: "orders", metric: "delivered", days: 1 },
+      [{ ...rows[0], delivered_at: null }],
+      Date.parse("2026-12-21T16:00:00Z"),
+    ),
+    /على الأقل 0.*بلا تاريخ تسليم/,
   );
   assert.throws(() => orderFact({ kind: "orders" }, [rows[0], rows[0]]));
   const p = { id: "a", price: 200, available: true, max_order_qty: 10 };
