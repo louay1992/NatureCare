@@ -47,12 +47,33 @@ create table naturecare_private.catalogue_reconcile_state (
   at timestamptz not null,
   primary key (kind, aud)
 );
+-- The night's sessions (review findings night-perf-2 and -4): when each shard of the last night started, last showed
+-- progress and finished. Shard 0 waits for the shards still running (a progress mark in the last five minutes), never
+-- past naturecare.catalogue_shard_wait, instead of a session lock that an error or a cancel could leave held.
+create table naturecare_private.catalogue_reconcile_runs (
+  shard integer primary key,
+  shards integer not null,
+  started_at timestamptz not null,
+  beat_at timestamptz not null,
+  finished_at timestamptz
+);
+-- Audiences whose shard did not reconcile them on the night (its job missing, failed or late): the next night's shard 0
+-- reconciles each one not reconciled since, then forgets it. Each night that leaves any also logs a `shard` drift row.
+create table naturecare_private.catalogue_reconcile_overdue (
+  kind "char" not null,
+  aud uuid not null,
+  since timestamptz not null,
+  primary key (kind, aud)
+);
 alter table naturecare_private.catalogue_fingerprints enable row level security;
 alter table naturecare_private.catalogue_label_fingerprints enable row level security;
 alter table naturecare_private.catalogue_drift enable row level security;
 alter table naturecare_private.catalogue_reconcile_state enable row level security;
+alter table naturecare_private.catalogue_reconcile_runs enable row level security;
+alter table naturecare_private.catalogue_reconcile_overdue enable row level security;
 revoke all on naturecare_private.catalogue_fingerprints, naturecare_private.catalogue_label_fingerprints,
-  naturecare_private.catalogue_drift, naturecare_private.catalogue_reconcile_state from public, anon, authenticated;
+  naturecare_private.catalogue_drift, naturecare_private.catalogue_reconcile_state, naturecare_private.catalogue_reconcile_runs,
+  naturecare_private.catalogue_reconcile_overdue from public, anon, authenticated;
 
 -- §9.1. The cutoff is the oldest xid still inside the window, and never above the oldest running transaction, so no
 -- row of a transaction still open can fall below it.
@@ -108,10 +129,11 @@ begin
   delete from naturecare_private.catalogue_order_memo m
   where pg_catalog.pg_snapshot_xmin(m.snap) < (select s.pruned_through from naturecare_private.catalogue_log_state s);
   delete from naturecare_private.catalogue_drift d where d.at < pg_catalog.now() - interval '90 days';
-  -- The two jobs' run history (pg_cron keeps every run otherwise).
+  -- The catalogue jobs' run history, the shards' included (pg_cron keeps every run otherwise).
   if pg_catalog.to_regclass('cron.job_run_details') is not null and pg_catalog.to_regclass('cron.job') is not null then
     delete from cron.job_run_details d using cron.job j
-    where j.jobid = d.jobid and j.jobname in ('naturecare-catalogue-nightly', 'naturecare-catalogue-prune')
+    where j.jobid = d.jobid and (j.jobname in ('naturecare-catalogue-nightly', 'naturecare-catalogue-prune')
+        or j.jobname like 'naturecare-catalogue-nightly-%')
       and d.end_time < pg_catalog.now() - p_keep;
     get diagnostics v_jobs = row_count;
   end if;
@@ -318,23 +340,59 @@ begin
   return v_drift;
 end $$;
 
+-- One audience of the night, in the caller's transaction (review finding night-perf-2): under a per-audience
+-- transaction lock taken without waiting (a busy audience is being reconciled by another session: skipped), skipped when
+-- it was reconciled since p_after, and with any error caught and logged as an `error` drift row, so that one audience
+-- never stops the night and nothing outlives the transaction. lock_timeout (naturecare.catalogue_night_lock_timeout,
+-- default 60 s) bounds every other wait. True when it was reconciled.
+create function naturecare_private.catalogue_reconcile_step(p_kind "char", p_team uuid, p_after timestamptz, p_shard integer)
+returns boolean
+language plpgsql volatile set search_path = '' as $$
+begin
+  perform pg_catalog.set_config('lock_timeout',
+    coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_night_lock_timeout', true), ''), '60s'), true);
+  if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-reconcile|' || p_kind::text || '|' || p_team::text, 0))
+    or exists (select 1 from naturecare_private.catalogue_reconcile_state s where s.kind = p_kind and s.aud = p_team and s.at >= p_after) then
+    return false;
+  end if;
+  perform naturecare_private.catalogue_reconcile_audience(p_kind, p_team);
+  return true;
+exception when others then
+  insert into naturecare_private.catalogue_drift(aud, lane, detail)
+  values (p_team, 'error', pg_catalog.jsonb_build_object('kind', p_kind, 'shard', p_shard, 'state', sqlstate, 'message', sqlerrm));
+  return false;
+end $$;
+
 -- §9.4: every audience (or only p_aud: a team's two audiences, or BASE for every supervisor storefront), one
 -- transaction each, then the labels. A procedure without SET or SECURITY DEFINER, so that it may commit; it is run by
 -- the database owner (the night job) and nobody else can call it.
--- Step 7 of the gap plan: the night may be split into p_shards sessions run side by side (one job each), shard i taking
--- the teams whose hash falls on i. Each shard holds a session lock while it runs; shard 0 then waits for the others'
--- locks before the end of the night (gone audiences, the labels, the reconciled snapshot), so that end runs once, after
--- every shard. A shard that never started is not waited for: its audiences wait for the next night. One audience reads
--- the whole mirrored RPC (about 4 s at 5,200 SKUs), so 400 audiences take 28 min in one session and half in two.
+-- The night is split into p_shards sessions run side by side (catalogue_jobs_schedule schedules one job each), shard i
+-- taking the teams whose hash falls on i. It takes no session lock (review finding night-perf-2: a session lock left by
+-- an error or a cancel blocked every later night): each shard records its progress in catalogue_reconcile_runs, and
+-- each audience is reconciled by catalogue_reconcile_step. Shard 0 then waits for the shards still running (never past
+-- naturecare.catalogue_shard_wait, default 30 minutes) and ends the night once: last night's overdue audiences, this
+-- night's (audiences of another shard not reconciled: their job missing, failed or late), gone audiences, the labels
+-- and the reconciled snapshot (review finding night-perf-4). One audience reads the whole mirrored RPC (about 4 s at
+-- 5,200 SKUs), so 400 audiences take 28 min in one session and half in two.
 create procedure naturecare_private.catalogue_reconcile(p_aud uuid default null, p_shard integer default 0, p_shards integer default 1)
 language plpgsql as $$
 declare
   base constant uuid := '00000000-0000-4000-8000-00000000000b';
+  v_start timestamptz := pg_catalog.clock_timestamp();
+  v_night boolean := p_aud is null;
+  v_wait interval := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_shard_wait', true), '')::interval, interval '30 minutes');
+  v_waited timestamptz;
+  v_missing integer; v_shards integer[];
   r record;
-  i integer;
 begin
   if p_shards < 1 or p_shard < 0 or p_shard >= p_shards then raise exception 'shard % of %', p_shard, p_shards; end if;
-  perform pg_catalog.pg_advisory_lock(pg_catalog.hashtextextended('naturecare-catalogue-reconcile|' || p_shard::text, 0));
+  if v_night then
+    insert into naturecare_private.catalogue_reconcile_runs as u (shard, shards, started_at, beat_at, finished_at)
+    values (p_shard, p_shards, v_start, v_start, null)
+    on conflict (shard) do update set shards = excluded.shards, started_at = excluded.started_at, beat_at = excluded.beat_at,
+      finished_at = null;
+    commit;
+  end if;
   for r in
     select x.kind, x.team from (
       select 'm'::"char" kind, t.id team from public.sales_teams t
@@ -346,25 +404,69 @@ begin
     where (pg_catalog.hashtext(x.team::text) & 2147483647) % p_shards = p_shard
     order by 1, 2
   loop
-    perform naturecare_private.catalogue_reconcile_audience(r.kind, r.team);
+    perform naturecare_private.catalogue_reconcile_step(r.kind, r.team, v_start, p_shard);
+    if v_night then
+      update naturecare_private.catalogue_reconcile_runs u set beat_at = pg_catalog.clock_timestamp() where u.shard = p_shard;
+    end if;
     commit;
   end loop;
-  perform pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended('naturecare-catalogue-reconcile|' || p_shard::text, 0));
-  if p_aud is null and p_shard = 0 then
-    for i in 1 .. p_shards - 1 loop
-      perform pg_catalog.pg_advisory_lock(pg_catalog.hashtextextended('naturecare-catalogue-reconcile|' || i::text, 0));
-      perform pg_catalog.pg_advisory_unlock(pg_catalog.hashtextextended('naturecare-catalogue-reconcile|' || i::text, 0));
-    end loop;
-    -- Audiences that are gone (team removed or closed).
-    delete from naturecare_private.catalogue_fingerprints f
-    where not exists (select 1 from public.sales_teams t where t.id = f.aud and t.active);
-    delete from naturecare_private.catalogue_reconcile_state s
-    where s.kind <> 'L' and not exists (select 1 from public.sales_teams t where t.id = s.aud and t.active);
-    perform naturecare_private.catalogue_reconcile_labels();
-    update naturecare_private.catalogue_log_state
-    set reconciled_snapshot = pg_catalog.pg_current_snapshot(), reconciled_at = pg_catalog.now();
+  if not v_night then return; end if;
+  if p_shard <> 0 then
+    update naturecare_private.catalogue_reconcile_runs u set beat_at = pg_catalog.clock_timestamp(), finished_at = pg_catalog.clock_timestamp()
+    where u.shard = p_shard;
     commit;
+    return;
   end if;
+  -- The shards still running (progress in the last five minutes), for at most v_wait.
+  v_waited := pg_catalog.clock_timestamp();
+  while exists (select 1 from naturecare_private.catalogue_reconcile_runs u
+      where u.shard between 1 and p_shards - 1 and u.finished_at is null
+        and u.beat_at > pg_catalog.clock_timestamp() - interval '5 minutes')
+    and pg_catalog.clock_timestamp() < v_waited + v_wait loop
+    commit;
+    perform pg_catalog.pg_sleep(1);
+  end loop;
+  -- Last night's overdue audiences not reconciled since they were marked.
+  for r in select o.kind, o.aud, o.since from naturecare_private.catalogue_reconcile_overdue o order by 1, 2 loop
+    perform naturecare_private.catalogue_reconcile_step(r.kind, r.aud, r.since, p_shard);
+    delete from naturecare_private.catalogue_reconcile_overdue o where o.kind = r.kind and o.aud = r.aud;
+    commit;
+  end loop;
+  -- This night's: the other shards' audiences not reconciled since an hour before this shard started (a shard job may
+  -- start a little before it), kept for the next night and reported.
+  with m as materialized (
+    select x.kind, x.team, (pg_catalog.hashtext(x.team::text) & 2147483647) % p_shards shard from (
+      select 'm'::"char" kind, t.id team from public.sales_teams t
+      where t.active and exists (select 1 from public.marketer_memberships m where m.team_id = t.id and m.status = 'approved')
+      union all
+      select 's'::"char", t.id from public.sales_teams t where t.active and t.supervisor_auth_id is not null) x
+    where (pg_catalog.hashtext(x.team::text) & 2147483647) % p_shards <> 0
+      and not exists (select 1 from naturecare_private.catalogue_reconcile_state s
+        where s.kind = x.kind and s.aud = x.team and s.at >= v_start - interval '1 hour')
+  ), kept as (
+    insert into naturecare_private.catalogue_reconcile_overdue(kind, aud, since)
+    select m.kind, m.team, pg_catalog.clock_timestamp() from m on conflict (kind, aud) do nothing
+  )
+  select pg_catalog.count(*)::integer, pg_catalog.array_agg(distinct m.shard order by m.shard) into v_missing, v_shards from m;
+  if v_missing > 0 then
+    insert into naturecare_private.catalogue_drift(lane, detail)
+    values ('shard', pg_catalog.jsonb_build_object('shards', p_shards, 'missing', v_shards, 'audiences', v_missing));
+  end if;
+  -- Audiences that are gone (team removed or closed).
+  delete from naturecare_private.catalogue_fingerprints f
+  where not exists (select 1 from public.sales_teams t where t.id = f.aud and t.active);
+  delete from naturecare_private.catalogue_reconcile_state s
+  where s.kind <> 'L' and not exists (select 1 from public.sales_teams t where t.id = s.aud and t.active);
+  delete from naturecare_private.catalogue_reconcile_overdue o
+  where not exists (select 1 from public.sales_teams t where t.id = o.aud and t.active);
+  perform pg_catalog.set_config('lock_timeout',
+    coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_night_lock_timeout', true), ''), '60s'), true);
+  perform naturecare_private.catalogue_reconcile_labels();
+  update naturecare_private.catalogue_log_state
+  set reconciled_snapshot = pg_catalog.pg_current_snapshot(), reconciled_at = pg_catalog.now();
+  update naturecare_private.catalogue_reconcile_runs u set beat_at = pg_catalog.clock_timestamp(), finished_at = pg_catalog.clock_timestamp()
+  where u.shard = 0;
+  commit;
 end $$;
 
 -- The night (§9.4, 03:30 Damascus once scheduled): the ranks first, then the reconciler.
@@ -378,5 +480,6 @@ end $$;
 
 revoke all on function naturecare_private.catalogue_prune(interval), naturecare_private.catalogue_unlaned(jsonb),
   naturecare_private.catalogue_fingerprint(jsonb), naturecare_private.catalogue_reconcile_audience("char", uuid),
-  naturecare_private.catalogue_reconcile_labels() from public, anon, authenticated;
+  naturecare_private.catalogue_reconcile_labels(), naturecare_private.catalogue_reconcile_step("char", uuid, timestamptz, integer)
+  from public, anon, authenticated;
 revoke all on procedure naturecare_private.catalogue_reconcile(uuid, integer, integer), naturecare_private.catalogue_nightly(integer) from public, anon, authenticated;
