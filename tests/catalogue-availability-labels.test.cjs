@@ -171,9 +171,10 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
  await step('box back',()=>c.raw('update stock set qty=7 where product_id=$1',[c.box]),narrow([c.box,c.sachet]));
  await step('manual label',()=>c.raw(`insert into product_availability(product_id,mode,state,blocked_visibility,label_text) values($1,'manual','unavailable','show','قريباً')`,[c.bulk[101]]),narrow([c.bulk[101]]));
  await step('manual label back to auto',()=>c.raw('delete from product_availability where product_id=$1',[c.bulk[101]]),narrow([c.bulk[101]]));
- // A released reservation that leaves the label as it was (still available) is no flip (gap plan step 4): only the
- // viewer who computed it again may carry it; the others get no lane, and every viewer stays exact.
- await step('reservation released',()=>c.raw('delete from stock_reservations where product_id=$1',[c.bulk[90]]));
+ // A released reservation that leaves the label as it was (still available) is no flip (gap plan step 4): no viewer
+ // gets a lane, not even the one who computed it again, and every viewer stays exact.
+ await step('reservation released',()=>c.raw('delete from stock_reservations where product_id=$1',[c.bulk[90]]),
+  (x,v)=>assert.deepEqual(x.lane,[],`${v}: no label flipped, no lane`));
  await step('order assigned',()=>c.raw("update orders set status='assigned' where id=$1",[c.orders.A1]));
  await step('product hidden',()=>c.raw('update products set app_published=false where id=$1',[c.bulk[102]]),(x,v)=>{
   assert.ok((x.lane[0]?.del||[]).includes(c.bulk[102]),`${v}: hidden product deleted from the labels`);
@@ -206,15 +207,17 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
  // to every label at 100 ids sent every label to most sessions of a busy hour).
  const mid=await step('more than 100 products change',()=>c.raw(`update stock set qty=qty+1 where warehouse_id=$1
   and product_id in (select id from products where id<>all($2::uuid[]) order by id limit 150)`,[id(3),[c.box,c.sachet]]));
- // One more unit flips few labels (gap plan step 4): the first viewer, who computed them again, carries them all (a
- // subset); the others carry only the labels that flipped (a sold-out product back in stock).
+ // One more unit flips few labels (gap plan step 4, and the owner's condition: only the states that changed): the
+ // first viewer computes the 150 labels again and, like every other viewer, is sent only those that flipped (a
+ // sold-out product back in stock), as a subset.
  const count=l=>l?Object.keys(l.set||{}).length+(l.del||[]).length:0;
- const [firstViewer,...others]=Object.keys(mid);
- assert.equal(mid[firstViewer].lane[0]?.all,false,`${firstViewer}: 150 changed products are a subset`);
- assert.ok(count(mid[firstViewer].lane[0])>=100,`${firstViewer}: the subset carries the changed products`);
  const flipped=Number(await c.one(`select count(distinct key) from naturecare_private.catalogue_changes where kind='L'
   and xid>=(select max(xid) from naturecare_private.catalogue_changes where kind='a')`));
- for(const v of others)assert.ok(count(mid[v].lane[0])<=flipped,`${v}: ${count(mid[v].lane[0])} labels, ${flipped} flipped`);
+ assert.ok(flipped>0&&flipped<100,`precondition: a few of the 150 labels flipped (${flipped})`);
+ for(const [v,x] of Object.entries(mid)){
+  assert.equal(x.lane[0]?.all,false,`${v}: 150 changed products are a subset`);
+  assert.equal(count(x.lane[0]),flipped,`${v}: ${count(x.lane[0])} labels sent, ${flipped} flipped`);
+ }
  const wide=await step('more than 400 products change',async()=>{
   await c.raw(`insert into products(id,name,price,cost,category_id,marketer_profit_cap,app_published,published_at,description)
    select gen_random_uuid(),'Label bulk '||n,20,5,$1,20,true,now()-interval '30 days','b' from generate_series(1,120) n`,[c.care]);
@@ -223,13 +226,14 @@ test('catalogue labels | the sync lane keeps every viewer exact',async t=>{
  });
  assert.ok(Number((await c.raw('select count(*) n from products'))[0].n)>400);
  for(const [v,x] of Object.entries(wide))assert.equal(x.lane[0]?.all,true,`${v}: more than half the products changed: the lane carries every label`);
- // A stock move that changes no label (gap plan step 4): the first viewer computes it again and carries it, a small
- // one-product lane; the others get no lane at all.
+ // A stock move that changes no label (gap plan step 4): the first viewer computes it again and, like the others, gets
+ // no lane at all (the owner's condition: only the states that changed).
+ const stale=Number(await c.one('select cardinality(naturecare_private.catalogue_label_stale($1::uuid[]))',[[c.bulk[200]]]));
+ assert.equal(stale,0,'precondition: no stale label before the move');
  const sale=await step('a stock move that changes no label',()=>c.raw('update stock set qty=qty+1 where product_id=$1 and warehouse_id=$2',[c.bulk[200],id(3)]));
- const [saleFirst,...saleOthers]=Object.keys(sale);
- narrow([c.bulk[200]])(sale[saleFirst],saleFirst);
- assert.ok(Buffer.byteLength(JSON.stringify(sale[saleFirst].lane[0]))<600,'a one-product lane is small');
- for(const v of saleOthers)assert.deepEqual(sale[v].lane,[],`${v}: no label flipped, no lane`);
+ assert.equal(Number(await c.one('select cardinality(naturecare_private.catalogue_label_stale($1::uuid[]))',[[c.bulk[200]]])),0,
+  'the first viewer computed the label again');
+ for(const [v,x] of Object.entries(sale))assert.deepEqual(x.lane,[],`${v}: no label flipped, no lane`);
 });
 
 // Every label (a complete set, a geography change, many products) is the same for every viewer: it is computed once

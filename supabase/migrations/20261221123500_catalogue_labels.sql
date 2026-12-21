@@ -14,7 +14,8 @@
 --   per change of their inputs and kept per product in naturecare_private.catalogue_label_cache (every viewer gets the
 --   same);
 -- - otherwise the products of the `a` keys and of the content (`p`, not patch) keys, with the boxes and sachets they
---   open (pack_of both ways), and the labels that flipped (`L`): `set` for the visible ones, `del` for the others;
+--   open (pack_of both ways), and the labels that flipped (`L`): `set` for the visible ones, `del` for the others; of
+--   the `a` products only the labels a device may not hold (the owner's condition: only the states that changed);
 --   after a geography change (`A`) also `multi_provinces`, and only the labels that flipped, not every label (re-measure
 --   of 21 December: every label to every session once, about 117 KB gzip a session at 5,200 SKUs);
 -- - nothing changed for the labels: no lane.
@@ -304,9 +305,9 @@ language sql volatile security definer set search_path = '' as $$
 $$;
 
 -- The labels of the visible products in p_ids (null: every visible product): the kept ones that are still valid, and
--- the stale ones computed now and kept. `computed`: this call computed the label (kept, or not when it could not be),
--- so the lane sends it; `sent`: of those, the ones a device may not hold yet (no label was kept before, it flipped, or
--- it was not kept). No call ever waits on another (load model: 58 of the 60 pool connections
+-- the stale ones computed now and kept. `computed`: this call computed the label (kept, or not when it could not be);
+-- `sent`: of those, the ones a device may not hold yet (no label was kept before, it flipped, or it was not kept), the
+-- only ones the lane sends. No call ever waits on another (load model: 58 of the 60 pool connections
 -- slept in the old lock's poll after a burst of orders):
 -- - a stale label with a kept one is computed only when this call can lock its row at once (FOR UPDATE SKIP LOCKED,
 --   no shared lock table); a row held by another call is being computed and kept by it, whose `L` row this viewer's
@@ -481,14 +482,16 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- The labels of a set of products (null: every visible product, `all: true`), without checked_at. With p_send (gap
--- plan step 4) `set` names only the products of p_send and those whose label this call computed; null: every one.
--- With p_flips (a geography change), of the labels this call computed only those a device may not hold (`sent`), and
--- never `all`: every visible product's stale label is computed when it can be, and only its flip travels.
+-- plan step 4) `set` names only the products of p_send and, of the labels this call computed, those a device may not
+-- hold (`sent`: a flip, a first label, or one not kept); null: every one. A recomputed label equal to the kept one is
+-- not sent (the owner's condition, only the states that changed): a device that holds another label for it has an `L`
+-- row for it in its window (it is in p_send) or a marked cursor. With p_flips (a geography change), never `all`: every
+-- visible product's stale label is computed when it can be, and only its flip travels.
 create function naturecare_private.catalogue_label_body(p_ids uuid[], p_send uuid[] default null, p_flips boolean default false)
 returns jsonb language sql volatile security definer set search_path = '' as $$
   with l as materialized (
     select x.product_id, x.label, naturecare_private.catalogue_label_key(x.label) k from naturecare_private.catalogue_label_map(p_ids) x
-    where (p_send is null and not p_flips) or (case when p_flips then x.sent else x.computed end) or x.product_id = any(p_send)
+    where (p_send is null and not p_flips) or x.sent or x.product_id = any(p_send)
   )
   select pg_catalog.jsonb_build_object('all', p_ids is null and not p_flips,
       'dict', coalesce((select pg_catalog.jsonb_object_agg(d.k, d.label) from (select distinct on (l.k) l.k, l.label from l) d), '{}'::jsonb),
@@ -519,8 +522,8 @@ alter function naturecare_private.catalogue_sync_core("char", text, text, uuid) 
 
 -- The sync with the labels lane on its first page (§7). Flips only (gap plan step 4): a product touched by an `a` row
 -- (an order, a stock move) is sent only when its label flipped, that is when it has an `L` row in the window, or when
--- this call computed it again; a product touched by a content `p` row (it may have been shown or hidden) is always
--- sent. A geography change (`A`) sends the governorates' list and, like an `a` row for every product, only the labels
+-- this call computed it again and it differs from the kept label (or none was kept); a product touched by a content
+-- `p` row (it may have been shown or hidden) is always sent. A geography change (`A`) sends the governorates' list and, like an `a` row for every product, only the labels
 -- that flipped: the lap and the syncs recompute every label it made stale, and each one that differs is an `L` row of a
 -- later window (re-measure of 21 December: sending every label cost about 117 KB gzip a session at 5,200 SKUs).
 --

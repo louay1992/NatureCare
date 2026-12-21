@@ -33,3 +33,31 @@ test('catalogue margin fields | a margin that hides nothing sends the price fiel
  s=await step('margin 13 shows Oil again',()=>c.raw('update sales_teams set default_margin=13 where id=$1',[c.teams.A]));
  assert.ok(fieldsOf(s.A1).has('complements'),'and when a card can show again');
 });
+
+// The drop rule (catalogue_margin_moves_cards, its second branch): Drop999 costs 999 and a 15% discount brings its
+// admin price to 849.15. At team A's margin 0 the discount's team price rounds below the offer price and the discount
+// is dropped for A, while Drop999's own team price stays valid, so no team price turns valid or invalid. The card stays,
+// but Rose's lists (Drop999 is her alternative) read the dropped discount: the change must be logged as one that can
+// move cards (`ord`), and the whole margin group travel, or the other cards' alternatives and complements go stale.
+test('catalogue margin fields | a discount dropped by the margin sends the whole margin group',async t=>{
+ const {c,check}=await syncFixture(t,{viewers:['A1','B1']});
+ await check('first download');
+ await c.raw('update sales_teams set default_margin=13 where id=$1',[c.teams.A]);
+ await check('margin 13');
+ const valid=async m=>(await c.raw(`select count(*)::int n from products q cross join commerce_settings s
+  where s.id and naturecare_private.team_price_valid(q.price,$1,null,s.supervisor_min,s.supervisor_max)`,[m]))[0].n;
+ assert.equal(await valid(0),await valid(13),'precondition: no team price turns valid or invalid between 13 and 0');
+ assert.equal((await c.raw('select naturecare_private.supervisor_unit_price(849.15,0) is null n'))[0].n,true,
+  'precondition: at margin 0 the discount\'s team price is dropped');
+ assert.equal((await c.raw('select naturecare_private.supervisor_unit_price(849.15,13) is null n'))[0].n,false,
+  'precondition: at margin 13 it is not');
+
+ await c.raw('update sales_teams set default_margin=0 where id=$1',[c.teams.A]);
+ const row=(await c.raw("select ord from naturecare_private.catalogue_changes where kind='t' and aud=$1 order by xid desc limit 1",[c.teams.A]))[0];
+ assert.equal(row.ord,true,'the margin change is logged as one that can move cards');
+ const s=await check('margin 0 drops the discount');
+ const f=fieldsOf(s.A1);
+ assert.ok(f.has('price'),'the prices travel');
+ assert.ok(f.has('alternatives')||f.has('complements'),`the relation lists travel: ${[...f].join(', ')}`);
+ assert.equal(s.B1.patches+s.B1.cards,0,'another team gets nothing');
+});

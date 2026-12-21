@@ -410,10 +410,10 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   await Promise.all(late);
   await nightConns[0].query('reset naturecare.catalogue_shard_wait');
   assert.equal(ended17,null,'shard 0 ends the night');
-  assert.ok(ms17>=2000&&ms17<15000,`shard 0 waited ${ms17} ms for the held shard(s) (at most 2 s of waiting)`);
+  assert.ok(ms17>=2000&&ms17<15000,`shard 0 waited ${ms17} ms for the held shard(s): the 2 s shard wait, then the night's end (enforced: 2,000 <= ms < 15,000)`);
   assert.deepEqual((await c.raw('select kind::text,aud::text from naturecare_private.catalogue_reconcile_overdue order by 1,2')),
    stuck.map(a=>({kind:a.kind,aud:a.aud})),'the held audiences are kept for the next night');
-  console.log(`17. a shard held mid-night: shard 0 waited ${ms17} ms (bound 2 s) and kept ${stuck.length} audience(s) overdue`);
+  console.log(`17. a shard held mid-night: shard 0 waited ${ms17} ms (enforced 2,000 <= ms < 15,000: the 2 s shard wait plus the night's end) and kept ${stuck.length} audience(s) overdue`);
   console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
  }finally{
   await Promise.allSettled(conns.map(x=>x.end()));
