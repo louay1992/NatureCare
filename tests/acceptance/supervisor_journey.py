@@ -437,28 +437,30 @@ def screen_ids(root):
 
 
 def confirm_code(done, action):
-    """Types the one-time code, reads the confirmation `done`, then presses the code card's one action `action`."""
+    """Types the one-time code, reads the confirmation `done`, then presses the code card's one action `action`.
+
+    PR #517 (run 50850431855, register on API 30): the card fits on screen, so the wait never scrolls. A page swipe
+    from y 1500 while the code solved started on «إنشاء الحساب» as it appeared ([108,1447][972,1599] on API 30), the
+    stalled swipe was taken as a press, and the app moved on before the title was read. The action is then pressed by
+    its id once it is enabled, carries `action` and stands still (its FadeInUp moves it 25 dp)."""
     field = find("رمز التحقق المكوّن من 6 أرقام", timeout=40)
     adb("shell", "input tap %d %d" % center(field))
     adb("shell", "input text 123456")
-    find(done, timeout=30)
+    find(done, timeout=30, scroll=False)
     hide_keyboard()
-    if action == "متابعة إلى التطبيق":
-        # On API 31 the success card can still be moving after the IME is gone.
-        # Wait for the actual enabled button to settle before the single tap.
-        continue_after_otp()
-    else:
-        tap(action, exact=True, timeout=20)
+    continue_after_otp(label=action)
 
 
-def continue_after_otp(timeout=25):
+def continue_after_otp(timeout=25, label="متابعة إلى التطبيق"):
+    # On API 31 the success card can still be moving after the IME is gone.
+    # Wait for the actual enabled button to settle before the single tap.
     previous = None
     end = time.time() + timeout
     while time.time() < end:
         node = screen_ids(dump()).get("otp-continue")
         current = None
         if (node is not None and node.get("enabled") == "true" and node.get("clickable") == "true"
-                and node.get("content-desc") == "متابعة إلى التطبيق"):
+                and node.get("content-desc") == label):
             current = bounds(node)
             if current == previous:
                 adb("shell", "input tap %d %d" % center(node))
