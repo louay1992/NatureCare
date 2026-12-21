@@ -519,6 +519,58 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   states.A1=(await sync(patient(on(Q1)),'A1',states.A1)).state;
   await exact('after the order wait');
   console.log(`19. a wait for the order at the last of ${nb19} pages carries every page's narrow part (${narrowKeys(last19).length} keys)`);
+
+  // 20. The window memo's first builds are bounded server-wide (doc §27, measured: fifty teams' first calls building
+  //     their window at once all ran into the 8 s timeout, so nothing was kept and the next calls built it again). A
+  //     build takes one of naturecare.catalogue_window_slots (default 2) and the audience's window lock. Twelve products
+  //     re-priced with the cap at 3 and no wide event: with every window slot held, A1's sync builds nothing and answers
+  //     `wait` with a retry hint (its cursor unchanged); with the audience's window lock held by another call, A2's sync
+  //     waits likewise instead of building the same families unkept. With a store-wide offer waiting on the wide slot
+  //     too, B1's wait builds nothing while the window slots are held, and builds once one is free. Every viewer is exact
+  //     once the slots are free.
+  for(const v of ['A2','B1'])states[v]=(await sync(patient(on(Q1)),v,states[v])).state;
+  await exact('before the window slots case');
+  for(const x of [Q1,Q3])await x.query("set naturecare.catalogue_card_memo_cap='3'");
+  const re20=(await c.raw(`select p.id from products p where p.id=any($1::uuid[]) and p.family_id is null and p.active and p.app_published
+   and not p.id in (select x from naturecare_private.catalogue_top_products() x) order by p.id desc limit 12`,[c.bulk])).map(x=>x.id);
+  await W.query('update products set price=price+7 where id=any($1::uuid[])',[re20]);
+  const wslots=[1,2].map(i=>`hashtextextended('naturecare-catalogue-window-slot|${i}',0)`);
+  const wlockA=`hashtextextended('naturecare-catalogue-memo|window|${c.teams.A}|m',0)`;
+  const w20={};
+  for(const k of wslots)await X.query(`select pg_advisory_lock(${k})`);
+  try{
+   w20.a1=await measured(Q1,'A1',states.A1.cursor);
+  }finally{for(const k of wslots)await X.query(`select pg_advisory_unlock(${k})`);}
+  assert.equal(w20.a1.x.mode,'wait',`every window slot held: A1 waits (${JSON.stringify(w20.a1.x).slice(0,160)})`);
+  assert.ok(Number.isInteger(w20.a1.x.retry_ms)&&w20.a1.x.retry_ms>=500&&w20.a1.x.retry_ms<=10000,`a retry hint: ${w20.a1.x.retry_ms}`);
+  for(const k of ['cursor','page'])assert.ok(!(k in w20.a1.x),`the wait carries no ${k}`);
+  assert.equal(w20.a1.layers,0,'A1 builds nothing without a window slot');
+  await X.query(`select pg_advisory_lock(${wlockA})`);
+  try{
+   w20.a2=await measured(Q3,'A2',states.A2.cursor);
+  }finally{await X.query(`select pg_advisory_unlock(${wlockA})`);}
+  assert.equal(w20.a2.x.mode,'wait',`the audience's window lock held: A2 waits (${JSON.stringify(w20.a2.x).slice(0,160)})`);
+  assert.equal(w20.a2.layers,0,'A2 builds nothing while another call of the audience builds the window');
+  await c.raw(`insert into product_offers(id,title,kind,scope,discount_type,discount_value,position,active,starts_at,channels)
+   values(gen_random_uuid(),'Store-wide -3','discount','all','percent',3,95,true,now(),array['customer','personal'])`);
+  await X.query(`select pg_advisory_lock(${slot})`);
+  try{
+   for(const k of wslots)await X.query(`select pg_advisory_lock(${k})`);
+   try{w20.b1=await measured(Q3,'B1',states.B1.cursor);}
+   finally{for(const k of wslots)await X.query(`select pg_advisory_unlock(${k})`);}
+   w20.b1free=await measured(Q3,'B1',states.B1.cursor);
+  }finally{await X.query(`select pg_advisory_unlock(${slot})`);}
+  for(const k of ['b1','b1free'])assert.equal(w20[k].x.mode,'wait',`${k} waits for the wide slot`);
+  assert.equal(w20.b1.layers,0,"B1's wait builds nothing while the window slots are held");
+  assert.ok(w20.b1free.layers>0,"B1's wait builds the window once a window slot is free");
+  for(const x of re20)assert.ok(narrowKeys(w20.b1free.x).includes('s:'+x),`B1's wait carries the re-priced ${x}`);
+  await narrowExact('B1',w20.b1free.x,"B1's window, built once a slot is free");
+  for(const v of VIEWERS)states[v]=(await sync(patient(on(Q1)),v,states[v])).state;
+  states.A2=(await sync(patient(on(Q1)),'A2',states.A2)).state;
+  for(const x of [Q1,Q3])await x.query('reset naturecare.catalogue_card_memo_cap');
+  await exact('after the window slots case');
+  assert.deepEqual(assemble(states.A2),await fresh('A2'),'A2 after the window slots case');
+  console.log(`20. window builds bounded: A1 waits (retry ${w20.a1.x.retry_ms} ms) with no window slot, A2 waits beside the audience's build, B1 builds once a slot is free (layers ${w20.b1free.layers}); exact`);
   console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
  }finally{
   await Promise.allSettled(conns.map(x=>x.end()));

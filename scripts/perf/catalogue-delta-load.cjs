@@ -4,7 +4,7 @@
 //
 //   node scripts/perf/catalogue-delta-load.cjs [--skus 2000|5200] [--window 60] [--pool 60] [--steps 100,1000,5000,10000]
 //     [--teams 50] [--wide-sessions all] [--geo [--geo-sessions 1000]] [--out docs/perf/catalogue-delta-measure.json]
-//     [--keep <dir>] [--geo-only] [--ramp-only] [--build-only]
+//     [--keep <dir>] [--geo-only] [--ramp-only] [--build-only] [--retry-probe]
 //
 // What it does, for one catalogue size (the 2,000-SKU seed by default; 5,200 is the report's large run):
 // 1. initdb a PostgreSQL 17 cluster (pg_stat_statements, track_functions=all, jit off, statement_timeout 8 s for
@@ -745,6 +745,27 @@ async function waitNarrow(ctx, limit) {
         remaining: r0.answer.remaining ? Object.keys(r0.answer.remaining).length : 0, profile: r0.profile, calls: r0.calls };
     }
     log(`wait probe ${label}: ${JSON.stringify(Object.fromEntries(Object.entries(res).map(([k, v]) => [k, { rows: v.rows, products: v.products_rows, buffers: v.buffers, ms: v.ms, gzip: v.gzip, cards: v.cards, patch_rows: v.patch_rows }])))}`);
+    // --retry-probe (doc §27): the same viewer's call committed once (the first call of the audience, which keeps what it
+    // computed), then measured again as a retry, and another member of the same team's first call; each the median of 3.
+    if (args['retry-probe']) {
+      for (const s of [m1, sup]) {
+        const other = [...sessions, ...ctx.sessions].find((x) => x.kind === s.kind && x.team === s.team && x !== s);
+        await probeCall(db, s, `select public.${rpcOf(s)}($1,$2)::text`, [s.cursor, null], { keep: true });
+        const again = async (v) => {
+          if (!v.cursor) v.cursor = cursorOf(v, p);
+          const runs = [];
+          for (let k = 0; k < 3; k++) runs.push(await probeCall(db, v, `select public.${rpcOf(v)}($1,$2)::text`, [v.cursor, null], { profile: true }));
+          const med = (f) => median(runs.map(f));
+          return { rows: med((r) => r.rows), products: med((r) => r.products_rows), buffers: med((r) => r.buffers), ms: med((r) => r.ms),
+            ms_all: runs.map((r) => r.ms), gzip: runs[0].gzip, cards: runs[0].cards, patch_rows: runs[0].patch_rows,
+            mode: runs.map((r) => r.answer.mode || 'delta').join(','), profile: runs[0].profile };
+        };
+        const key = s.kind === 'm' ? 'marketer' : 'supervisor';
+        res[key].retry = await again(s);
+        if (other) res[key].other_member = await again(other);
+      }
+      log(`wait probe ${label}, after a committed first call: ${JSON.stringify(Object.fromEntries(Object.entries(res).map(([k, v]) => [k, { retry: v.retry, other_member: v.other_member }])))}`);
+    }
     return res;
   };
   let probes;
@@ -775,10 +796,11 @@ async function waitNarrow(ctx, limit) {
 
 // ---------------------------------------------------------------- the memos' sizes
 const MEMOS = ['catalogue_team_patches', 'catalogue_card_memo', 'catalogue_top_memo', 'catalogue_order_memo', 'catalogue_label_cache',
-  'catalogue_changes'];
+  'catalogue_changes', 'catalogue_window_memo'];
 async function memoSizes(db) {
   const res = {};
   for (const t of MEMOS) {
+    if (!(await db.query(`select to_regclass('naturecare_private.${t}') r`)).rows[0].r) continue;
     const r = (await db.query(`select count(*)::int n, pg_total_relation_size('naturecare_private.${t}')::bigint b from naturecare_private.${t}`)).rows[0];
     res[t] = { rows: r.n, mb: round(Number(r.b) / 2 ** 20, 1) };
   }
@@ -1075,6 +1097,7 @@ function dayModel(ramp, wides, old, boundary = []) {
     if (args['wait-narrow-only']) {
       const limit = args['wide-sessions'] && args['wide-sessions'] !== 'all' ? Number(args['wide-sessions']) : null;
       const wn = await waitNarrow(ctx, limit);
+      { const adm = new Client(conn()); await adm.connect(); wn.memo_after = await memoSizes(adm); await adm.end(); }
       const m = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : { schema: 1, runs: {} };
       (m.runs[String(SKUS)] = m.runs[String(SKUS)] || {}).wait_narrow = { generated_at: new Date().toISOString(), ...wn };
       fs.writeFileSync(OUT, JSON.stringify(m, null, 1) + '\n');
