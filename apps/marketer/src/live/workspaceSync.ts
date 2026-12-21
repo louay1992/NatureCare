@@ -17,10 +17,11 @@
 // refreshes every lane.
 //
 // Everything here is pure (or takes its storage), so the tests drive it directly; App.tsx and Shell.tsx carry it out.
-import type { Order } from "./model";
+import type { Catalog, Order } from "./model";
 import type { WorkspaceReloadOptions } from "./workspaceLoad";
 import type { NotificationDestination } from "./storefront/notificationDestination";
 import { labelLifetime } from "./storefront/availabilityRefresh.ts";
+import { emptyState, stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge.ts";
 
 /** The safety cycle, only while the app is in the foreground: 15 minutes ±20% per cycle, backing off to 30 minutes on
  *  failure (and back to 15 after a success). The connection coming back (connection.ts) syncs within 0–5 s. Offline it
@@ -356,4 +357,26 @@ export function createSyncCursors(storage: Storage) {
       await storage.remove(syncKey(owner));
     },
   };
+}
+
+/** The copy kept on the phone, as App reads it (its `cursor` is keptCursor's). */
+type KeptCopy = {
+  supervisorSale?: boolean; cursor?: string | null; snapshot?: { catalog?: Catalog };
+  catalogue?: { labels?: LabelState | null; nextChangeAt?: string | null } | null;
+};
+/** The state a catalogue sync starts from (App syncCatalog): the last sync's; else the catalogue on screen with no
+ *  cursor; else the copy kept on the phone, shown or not (an unverified session, the supervisor on the shared web, a copy
+ *  read after the server answered), with its cursor, so a relaunch is a delta and not the complete set (the server's
+ *  viewer check answers a complete set to anyone else); else nothing (a complete set). A copy of the other storefront
+ *  (the supervisor's shop against her marketer catalogue) is not used. */
+export function catalogueStart(from: { held: CatalogueState | null; onScreen: Catalog | undefined; kept: KeptCopy | null; supervisorSale: boolean }): CatalogueState {
+  const { held, onScreen, kept } = from;
+  if (held && (!onScreen || held.catalog === onScreen)) return held;
+  if (onScreen) return stateFromCatalog(onScreen, null, null);
+  const catalog = kept?.snapshot?.catalog;
+  if (kept && catalog && Array.isArray(catalog.products) && !!kept.supervisorSale === from.supervisorSale) {
+    const meta = kept.catalogue ?? null;
+    return stateFromCatalog(catalog, typeof kept.cursor === "string" ? kept.cursor : null, meta?.labels ?? null, meta?.nextChangeAt ?? null);
+  }
+  return emptyState();
 }

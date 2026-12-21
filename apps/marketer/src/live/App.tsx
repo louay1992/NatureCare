@@ -68,9 +68,9 @@ import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallationOnce, syncCampaigns } from "./programme";
-import { confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeDelay, readWorkspace, unchangedWorkspace } from "./workspaceSync";
+import { catalogueStart, confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeDelay, readWorkspace, unchangedWorkspace } from "./workspaceSync";
 import { acceptSyncedLabels, forgetAvailabilityCatalogue } from "./storefront/availabilityService";
-import { emptyState, stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge";
+import { stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge";
 import { completedEntry } from "./transitionAccess";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { OtpScreen } from "./OtpScreen";
@@ -271,9 +271,13 @@ function Home() {
     // screen with no cursor (a complete set follows). Its labels go to the availability labels; a server without the sync
     // is read the old way, and the labels then keep their own read.
     const syncCatalog = async (light: boolean, sale: boolean): Promise<Catalog> => {
-      const held = catalogueSync.current?.owner === user ? catalogueSync.current.state : null;
-      const onScreen = confirmed.current.owner === user ? confirmed.current.catalog : undefined;
-      const start = held && (!onScreen || held.catalog === onScreen) ? held : onScreen ? stateFromCatalog(onScreen, null, null) : emptyState();
+      const known = () => (catalogueSync.current?.owner === user ? catalogueSync.current.state : null);
+      const onScreen = () => (confirmed.current.owner === user ? confirmed.current.catalog : undefined);
+      // Nothing held yet: the copy on the phone gives its cursor even when it is not shown (read slower than the
+      // profile, an unverified session, the supervisor's shared web), so a relaunch asks only what changed.
+      const kept = !known() && !onScreen() ? await getCache().catch(() => null) : null;
+      if (!current()) throw Object.assign(Error("Request cancelled"), { name: "AbortError" });
+      const start = catalogueStart({ held: known(), onScreen: onScreen(), kept, supervisorSale: sale });
       const out = await service.catalogueSync(start, { supervisorSale: sale, signal, light });
       if (current()) {
         catalogueSync.current = { owner: user, state: out.state };

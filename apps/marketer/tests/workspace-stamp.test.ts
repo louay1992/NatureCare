@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
+import { catalogueStart, confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
@@ -59,4 +59,20 @@ test("the foreground timer at next_change_at waits a random 0–5 minutes after 
   assert.equal(nextChangeDelay(at(25 * 3_600_000), now, () => 0), null, "more than a day away: the safety cycle comes first");
   assert.equal(nextChangeDelay(null, now, () => 0), null);
   assert.equal(nextChangeDelay("not a time", now, () => 0), null);
+});
+
+test("a relaunch starts the sync from the kept copy's cursor even when the copy is not shown (the supervisor's web too)", () => {
+  const products = [{ id: "a", name: "أ", category_id: "c", description: "", price: 1, max_profit: 1, max_order_qty: null, media: [] }];
+  const catalog = { categories: [], provinces: [], areas: [], products };
+  const kept = { at: 1, supervisorSale: true, snapshot: { catalog }, cursor: "c1.k", catalogue: { cursor: "c1.old", labels: null, nextChangeAt: "2026-12-22T00:00:00Z" } };
+  const start = catalogueStart({ held: null, onScreen: undefined, kept, supervisorSale: true });
+  assert.equal(start.cursor, "c1.k", "the copy's cursor (its stamp's), so the server answers only what changed");
+  assert.equal(start.catalog, catalog);
+  assert.equal(start.nextChangeAt, "2026-12-22T00:00:00Z");
+  assert.equal(catalogueStart({ held: null, onScreen: undefined, kept, supervisorSale: false }).cursor, null, "another storefront's copy");
+  assert.equal(catalogueStart({ held: null, onScreen: catalog, kept: null, supervisorSale: true }).cursor, null);
+  const app = read("live/App.tsx");
+  const sync = app.slice(app.indexOf("const syncCatalog = async"), app.indexOf("const usableCache ="));
+  assert.match(sync, /await getCache\(\)/, "the copy (shown or not) is read before the first sync");
+  assert.match(sync, /catalogueStart\(/);
 });
