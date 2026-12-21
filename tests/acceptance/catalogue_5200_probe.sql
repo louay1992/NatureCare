@@ -5,8 +5,10 @@
 -- The four catalogue RPCs keep their bodies and grants; each moves to naturecare_private under an «acceptance_…_inner»
 -- name and a wrapper with the same signature, volatility and security takes its place:
 -- - catalogue_sync / supervisor_catalogue_sync: one row per answer (whether the cursor was empty, the page asked,
---   whether the answer is a complete set, its cards, patch rows, removed ids and bytes, and how many full catalogue
---   documents the server computed inside it: commerce_catalog() or supervisor_storefront_catalog() called by the sync);
+--   whether the answer is a complete set, its cards, patch rows, removed ids and bytes, and how many catalogue
+--   documents the server computed inside it: commerce_catalog() or supervisor_storefront_catalog() called by the sync,
+--   each limited to the families of that page or delta (naturecare.catalogue_fams, catalogue_page), so full_docs counts
+--   computations, not full catalogues);
 -- - commerce_catalog / supervisor_storefront_catalog called by the app itself (the old full read, service.catalog): one
 --   row each, marked complete. Called inside a sync they only count towards that sync's full_docs.
 -- The checks read naturecare_private.acceptance_catalogue_calls (tests/acceptance/android_catalogue_5200.py,
@@ -57,14 +59,14 @@ exception when others then
   values (p_rpc, p_cursor is null, 'probe:' || sqlstate, coalesce(p_full_docs, 0), v_ms);
 end $$;
 
--- A full catalogue document computed by the server: inside a sync it counts towards that sync's row; called by the app
--- (the old full read) it is a row of its own.
+-- A catalogue document computed by the server: inside a sync (limited to that answer's families) it counts towards that
+-- sync's row; called by the app (the old full read, the whole catalogue) it is a row of its own.
 create function naturecare_private.acceptance_catalogue_full_doc(p_rpc text, p_answer jsonb, p_started timestamptz) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin
   if pg_catalog.current_setting('naturecare.acceptance_in_sync', true) = 'on' then
     perform pg_catalog.set_config('naturecare.acceptance_full_docs',
-      (coalesce(pg_catalog.nullif(pg_catalog.current_setting('naturecare.acceptance_full_docs', true), ''), '0')::integer + 1)::text, true);
+      (coalesce(nullif(pg_catalog.current_setting('naturecare.acceptance_full_docs', true), ''), '0')::integer + 1)::text, true);
     return;
   end if;
   insert into naturecare_private.acceptance_catalogue_calls(rpc, cursor_null, page_kind, complete, mode, cards, full_docs, bytes, ms)
@@ -91,7 +93,7 @@ begin
   perform pg_catalog.set_config('naturecare.acceptance_in_sync', 'on', true);
   perform pg_catalog.set_config('naturecare.acceptance_full_docs', '0', true);
   v := naturecare_private.acceptance_catalogue_sync_inner(p_cursor, p_page);
-  v_docs := coalesce(pg_catalog.nullif(pg_catalog.current_setting('naturecare.acceptance_full_docs', true), ''), '0')::integer;
+  v_docs := coalesce(nullif(pg_catalog.current_setting('naturecare.acceptance_full_docs', true), ''), '0')::integer;
   perform pg_catalog.set_config('naturecare.acceptance_in_sync', '', true);
   perform naturecare_private.acceptance_catalogue_record('catalogue_sync', p_cursor, p_page, v, v_started, v_docs);
   return v;
@@ -104,7 +106,7 @@ begin
   perform pg_catalog.set_config('naturecare.acceptance_in_sync', 'on', true);
   perform pg_catalog.set_config('naturecare.acceptance_full_docs', '0', true);
   v := naturecare_private.acceptance_supervisor_catalogue_sync_inner(p_cursor, p_page);
-  v_docs := coalesce(pg_catalog.nullif(pg_catalog.current_setting('naturecare.acceptance_full_docs', true), ''), '0')::integer;
+  v_docs := coalesce(nullif(pg_catalog.current_setting('naturecare.acceptance_full_docs', true), ''), '0')::integer;
   perform pg_catalog.set_config('naturecare.acceptance_in_sync', '', true);
   perform naturecare_private.acceptance_catalogue_record('supervisor_catalogue_sync', p_cursor, p_page, v, v_started, v_docs);
   return v;

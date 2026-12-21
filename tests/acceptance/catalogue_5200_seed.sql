@@ -9,7 +9,8 @@
 -- and stock in every warehouse the journey made. Triggers stay on, as when the console publishes products.
 -- Every searchable name carries a Latin code (NCX00001…, NCF0001…): adb types ASCII only.
 -- The live-change targets keep stock and no offer, so the checks read them plainly: NCX00011 (hidden), NCX00022 (price)
--- and family NCF0007 (its four options run out).
+-- and family NCF0007 (its four options run out). NCX00033 has no offer of its own either: the checks read on its card the
+-- store-wide offer they start with the change (the wide event).
 \set ON_ERROR_STOP on
 \if :{?media_base}
 \else
@@ -61,6 +62,24 @@ select s.id, s.code || ' مجموعة العناية ' || s.o, 20000 + s.o * 100
   case when s.o = 1 then null else pg_temp.u('f' || s.f || 'o1') end, s.code || ' مجموعة العناية', 'الحجم',
   (array['50 مل','100 مل','250 مل','500 مل'])[s.o], s.o, 20
 from family_seed s where s.o > 1 order by s.f;
+
+-- The runner's image server speaks plain HTTP (the acceptance APK allows cleartext to the emulator host only), but
+-- product_media accepts https URLs only. On this disposable server alone, its two URL checks also accept URLs under
+-- media_base, compared as a literal prefix; every other condition of the checks is unchanged, and they stay validated.
+do $media$
+declare v_base text := current_setting('acceptance.media_base') || '/';
+begin
+  if v_base !~ '^http://(10\.0\.2\.2|127\.0\.0\.1|localhost):[0-9]+/' then
+    raise exception 'media_base must be the runner''s image server, not %', v_base;
+  end if;
+  alter table public.product_media drop constraint product_media_check, drop constraint product_media_thumb_url_check;
+  execute format($sql$alter table public.product_media
+    add constraint product_media_check check (kind = 'spin360' and jsonb_typeof(frames) = 'array' and jsonb_array_length(frames) between 8 and 120
+      and url is null or kind <> 'spin360' and url is not null and (url ~ '^https://[^[:space:]]+$' or left(url, %1$s) = %2$L and url !~ '[[:space:]]')
+      and frames = '[]'::jsonb),
+    add constraint product_media_thumb_url_check check (thumb_url is null or thumb_url ~ '^https://[^[:space:]]+$'
+      or left(thumb_url, %1$s) = %2$L and thumb_url !~ '[[:space:]]')$sql$, length(v_base), v_base);
+end $media$;
 
 -- Images as URLs only: a card image and its 480 px thumbnail, and two gallery images for about 60 % of the products.
 insert into public.product_media(product_id, kind, role, url, thumb_url, position, width, height, alt)
