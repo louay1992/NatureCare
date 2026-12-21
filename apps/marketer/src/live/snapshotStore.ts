@@ -61,8 +61,9 @@ export function restoreSnapshot<T>(key: string, open: Open): Promise<T | null> {
   });
 }
 export function forgetSnapshot(key: string) {
+  // Forgotten now (a write under way is then not remembered) and again in its turn, after any queued write.
   pagesV2.forget(key);
-  return schedule(key, true, async () => erase(await root(key)));
+  return schedule(key, true, async () => { pagesV2.forget(key); await erase(await root(key)); });
 }
 
 // ---- v2 (catalogue-delta spec §10.2) ----

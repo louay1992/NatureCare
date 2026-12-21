@@ -168,3 +168,22 @@ test("the tabs' lock: one exclusive Web Lock per copy when the browser has them,
   await Promise.all([withTabLock(queue, "k", job), withTabLock(queue, "k", job)]);
   assert.equal(most, 1, "two tabs' jobs never overlap");
 });
+
+test("a copy forgotten (sign-out) while its write is under way is not remembered: the next write names no erased page", async () => {
+  const m = memory();
+  const { committed: _shared, ...phone } = m.io;
+  const pages = createSnapshotPages();
+  const products = Array.from({ length: 200 }, (_, i) => card("p" + i));
+  await pages.write("workspace.u", workspace(products), phone);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const changed = products.map((p, i) => (i === 0 ? card("p0", { price: 4 }) : p));
+  const pending = pages.write("workspace.u", workspace(changed), { ...phone, writeManifest: async (v) => { await gate; await phone.writeManifest(v); } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  pages.forget("workspace.u");
+  release();
+  await pending;
+  m.pages.clear();
+  await pages.write("workspace.u", workspace(changed), phone);
+  assert.deepEqual((await createSnapshotPages().read("workspace.u", phone) as ReturnType<typeof workspace>).snapshot.catalog.products, changed);
+});

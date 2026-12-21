@@ -155,10 +155,13 @@ const pageName = () => Date.now().toString(36) + "-" + Math.random().toString(36
 /** The v2 copy of the workspaces, with the memory of what each page last held (per key, per launch). */
 export function createSnapshotPages() {
   const memory = new Map<string, Record<GroupId, Remembered[]>>();
+  /** Bumped by forget: a write that was under way then (sign-out on the phone erases its files) is not remembered. */
+  const forgotten = new Map<string, number>();
   return {
     async write(key: string, value: unknown, io: PageIo, current: () => boolean = () => true) {
       const { groups, counts, base } = pagesOf(value as WorkspaceV2);
       const known = memory.get(key);
+      const epoch = forgotten.get(key) ?? 0;
       const live = known && io.committed ? await io.committed() : undefined;
       const next = {} as Record<GroupId, Remembered[]>;
       const manifest: ManifestV2 = { version: 2, base, pages: { c: [], o: [], r: [], l: [] }, counts };
@@ -179,7 +182,7 @@ export function createSnapshotPages() {
       }
       if (!current()) throw Error("superseded");
       await io.writeManifest(manifest);
-      memory.set(key, next);
+      if ((forgotten.get(key) ?? 0) === epoch) memory.set(key, next);
       await io.sweep(new Set(Object.values(manifest.pages).flat())).catch(() => {});
     },
     async read(key: string, io: PageIo): Promise<unknown | null> {
@@ -226,7 +229,7 @@ export function createSnapshotPages() {
       if (!memory.has(key)) memory.set(key, remembered);
       return { ...base, snapshot: { ...base.snapshot, catalog: { ...base.snapshot.catalog, products }, orders }, ...(catalogue ? { catalogue } : {}) };
     },
-    forget(key: string) { memory.delete(key); },
+    forget(key: string) { memory.delete(key); forgotten.set(key, (forgotten.get(key) ?? 0) + 1); },
   };
 }
 
