@@ -98,6 +98,36 @@ test("ending a session cancels its workspace load without joining a later sessio
   await latest;
 });
 
+test("a wait retry runs beside the loads: it joins one in flight, never becomes one, and any new load or the end cancels it", async () => {
+  const loads = createWorkspaceRequests();
+  assert.equal(loads.busy(), false);
+  // A load in flight reads the catalogue too: the retry joins it rather than asking again.
+  const first = loads.run(() => new Promise<void>((resolve) => setTimeout(resolve, 5)));
+  assert.equal(loads.busy(), true);
+  assert.equal(loads.side(async () => assert.fail("a second catalogue read beside the load")), first);
+  await first;
+  assert.equal(loads.busy(), false);
+  // Alone, the retry is not a load: an automatic reload meanwhile is not joined to it (it would lose its session,
+  // profile and orders), it starts its own and cancels the retry, which it covers.
+  const signals: AbortSignal[] = [];
+  const retry = loads.side((signal) => { signals.push(signal); return new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(Object.assign(Error("cancelled"), { name: "AbortError" })), { once: true })); });
+  await Promise.resolve();
+  assert.equal(loads.busy(), false, "a retry is never the active load");
+  let reloaded = false;
+  const next = loads.run(async () => { reloaded = true; }, true);
+  await next;
+  assert.equal(reloaded, true, "the automatic reload ran in full");
+  assert.equal(signals[0].aborted, true);
+  await assert.rejects(retry, { name: "AbortError" });
+  // A sign-out (cancel) stops a retry too.
+  const late: AbortSignal[] = [];
+  const again = loads.side((signal) => { late.push(signal); return new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(Error("cancelled")), { once: true })); });
+  await Promise.resolve();
+  loads.cancel();
+  assert.equal(late[0].aborted, true);
+  await assert.rejects(again);
+});
+
 test("a product link opens that product: web query, path, or the app's scheme", () => {
   const id = "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c";
   assert.equal(productLink(`https://marketer.naturecare.app/?product=${id}`), id);

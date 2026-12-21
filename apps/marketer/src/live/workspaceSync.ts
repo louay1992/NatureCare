@@ -157,22 +157,21 @@ export function nextChangeDelay(at: string | null | undefined, now: number, rand
   if (!Number.isFinite(when) || when - now > 24 * 3_600_000) return null;
   return Math.max(0, when - now) + Math.floor(Math.min(0.99999, Math.max(0, random())) * NEXT_CHANGE_SPREAD);
 }
-/** After a fire for the same boundary, the next look is at least this far away. */
-export const NEXT_CHANGE_REARM = 60_000;
 /** The timer for next_change_at (App). Within a day: a light sync at nextChangeDelay. Farther: a timer that only looks
  *  again once the boundary is within a day, or after a day when it is farther (later syncs answer the same string, so
  *  nothing else would re-arm it).
  *  `now`: the server's time (the phone's plus the last answer's offset, App), so a phone clock ahead of the server's
- *  does not sync before the boundary. `fired`: the boundary the last timer synced for; the same one again (a load in
- *  flight that the boundary's sync joined) is asked again, not before NEXT_CHANGE_REARM. */
+ *  does not sync before the boundary. `fired`: the boundary the last timer synced for. A boundary fires once: the same
+ *  one again (a wide event's wait answer keeps it, a sync that keeps failing, a server that still answers it) arms no
+ *  timer, so it never turns into a periodic sync; the next event or the 15-minute safety check asks instead (owner, 19
+ *  December 2026). App does not count a fire that only joined a load already in flight (it asks once that load ends). */
 export function nextChangeTimer(at: string | null | undefined, now: number, fired: string | null, random: () => number = Math.random): { delay: number; sync: boolean } | null {
   const when = typeof at === "string" ? Date.parse(at) : Number.NaN;
-  if (!Number.isFinite(when)) return null;
+  if (!Number.isFinite(when) || fired === at) return null;
   const day = 24 * 3_600_000;
   // At most a day: a boundary weeks away would pass setTimeout's 2^31−1 ms, which a browser fires at once (a hot loop).
   if (when - now > day) return { delay: Math.min(day, when - now - day), sync: false };
-  const delay = nextChangeDelay(at, now, random) ?? 0;
-  return { delay: fired === at ? Math.max(NEXT_CHANGE_REARM, delay) : delay, sync: true };
+  return { delay: nextChangeDelay(at, now, random) ?? 0, sync: true };
 }
 /** The time to show for the copy read from the phone: its stamp's, when the stamp names this very copy and is newer. */
 export function keptAt(kept: { at: number }, stamp: unknown): number {

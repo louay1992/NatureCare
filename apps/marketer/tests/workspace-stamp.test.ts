@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { catalogueStart, confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, nextChangeTimer, NEXT_CHANGE_REARM, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
+import { catalogueStart, confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, nextChangeTimer, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
+import { nextWaitPlan, WAIT, type SyncOutcome } from "../src/live/catalogueSync/sync.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
@@ -77,18 +78,22 @@ test("a relaunch starts the sync from the kept copy's cursor even when the copy 
   assert.match(sync, /catalogueStart\(/);
 });
 
-test("the next_change_at timer re-arms: a far boundary is looked at again within a day, a fired one again after a minute", () => {
+test("the next_change_at timer: a far boundary is looked at again within a day; a boundary fires once, never again", () => {
   const now = Date.UTC(2026, 11, 20, 10);
   const at = (ms: number) => new Date(now + ms).toISOString();
   assert.deepEqual(nextChangeTimer(at(30 * 3_600_000), now, null, () => 0), { delay: 6 * 3_600_000, sync: false }, "more than a day away: a timer that only looks again");
   assert.deepEqual(nextChangeTimer(at(60_000), now, null, () => 0), { delay: 60_000, sync: true });
-  // Fired already for this boundary and the sync answered the same one (the phone's clock ahead, or a load in flight
-  // that the boundary's sync joined): asked again, not before NEXT_CHANGE_REARM.
-  assert.deepEqual(nextChangeTimer(at(-1_000), now, at(-1_000), () => 0), { delay: NEXT_CHANGE_REARM, sync: true });
+  // Fired already for this boundary and the sync still answers the same one (a wait answer keeps it, a sync that keeps
+  // failing, the phone's clock ahead): no timer at all. The next event or the 15-minute safety check asks instead
+  // (owner, 19 December 2026: events plus one foreground safety check, no periodic sync).
+  assert.equal(nextChangeTimer(at(-1_000), now, at(-1_000), () => 0), null);
+  assert.equal(nextChangeTimer(at(-10 * 60_000), now + 3_600_000, at(-10 * 60_000), () => 0.5), null);
   assert.equal(nextChangeTimer(null, now, null, () => 0), null);
   const app = read("live/App.tsx");
-  const effect = app.slice(app.indexOf("nextChangeTimer("), app.indexOf("nextChangeTimer(") + 900);
-  assert.match(effect, /setChangeTick/, "every fire re-runs the effect, even when the sync answers the same boundary");
+  const effect = app.slice(app.indexOf("nextChangeTimer("), app.indexOf("nextChangeTimer(") + 1500);
+  assert.doesNotMatch(effect, /\.finally\(\(\) => setChangeTick\(/, "a fire does not re-run the effect on its own");
+  assert.match(effect, /workspaceRequests\.busy\(\)/, "a fire that joined a load already in flight is not counted: it is asked again once that load ends");
+  assert.match(effect, /AppState\.addEventListener\("change"/, "a boundary that came due in the background fires on the return");
 });
 
 test("a boundary weeks away never overflows setTimeout: the look-again timer waits at most a day", () => {
@@ -106,8 +111,8 @@ test("the next_change_at timer plans on the server's clock: a phone ahead of the
   const offset = -2 * 3_600_000; // the phone runs two hours ahead (the last sync's server_time)
   const phone = server0 - offset;
   const at = new Date(server0 + 3_600_000).toISOString();
-  // On the phone's own clock the boundary is past: a sync now, then again every NEXT_CHANGE_REARM while the server
-  // still answers it. On the server's clock it is an hour away.
+  // On the phone's own clock the boundary is past: a sync now, an hour before the change it waits for. On the server's
+  // clock it is an hour away.
   assert.deepEqual(nextChangeTimer(at, phone + offset, null, () => 0), { delay: 3_600_000, sync: true });
   const app = read("live/App.tsx");
   assert.match(app, /nextChangeTimer\(nextChangeAt, Date\.now\(\) \+ clockOffset\.current,/, "the App plans with the last answer's offset");
@@ -118,11 +123,89 @@ test("the next_change_at timer plans on the server's clock: a phone ahead of the
 test("a wide event's wait asks the catalogue again after the hint, in the foreground only, and stops at sign-out", () => {
   const app = read("live/App.tsx");
   const sync = app.slice(app.indexOf("const syncCatalog = async"), app.indexOf("const usableCache ="));
-  assert.match(sync, /out\.mode === "wait" \? waitRetry\(/, "a wait outcome plans the next try (bounded), any other clears it");
+  assert.match(sync, /setWaitPlan\(\(prev\) => nextWaitPlan\(prev, out, retry,/, "a wait outcome plans the next try (bounded), any other clears it");
   const effect = app.slice(app.indexOf("if (!waitPlan) return;") - 200, app.indexOf("if (!waitPlan) return;") + 1200);
   assert.match(effect, /AppState\.currentState === "active"/, "armed only in the foreground");
   assert.match(effect, /clearTimeout/, "the background stops the timer");
-  assert.match(effect, /reload\(\{ background: true, light: true, catalogue: true \}\)/);
+  assert.match(effect, /workspaceRequests\.side\(\(signal\) => loadWorkspace\(signal, \{ waitRetry: true \}\)\)/, "a retry is the catalogue sync alone, never a workspace reload");
+  assert.doesNotMatch(effect, /reload\(/);
   const signOut = app.slice(app.indexOf("catalogueSync.current = null;\n        setNextChangeAt(null);"), app.indexOf("catalogueSync.current = null;\n        setNextChangeAt(null);") + 200);
   assert.match(signOut, /setWaitPlan\(null\)/, "another account or a sign-out drops the pending try");
+});
+
+test("a wait retry reads the catalogue sync alone: no session check, profile, orders, cursors or copy on the phone", () => {
+  const app = read("live/App.tsx");
+  const load = app.slice(app.indexOf("const loadWorkspace = useCallback("), app.indexOf("const reload = useCallback("));
+  const start = load.indexOf("if (options?.waitRetry) {");
+  assert.ok(start > 0, "the retry branch");
+  const branch = load.slice(start, load.indexOf("\n    }\n", start));
+  assert.ok(start < load.indexOf("await checkGate()"), "before the session check");
+  assert.ok(start < load.indexOf("service.profile("), "before the profile");
+  assert.ok(start < load.indexOf("if (downloadRef.current) { setDownloadProof(undefined)"), "and before the download path's reset");
+  assert.match(branch, /await syncCatalog\(true, [^,]+, true\)/, "the light catalogue sync, as a retry");
+  for (const other of [/service\./, /rpc\(/, /sessionCheck|checkGate/, /readWorkspace/, /syncCursors/, /save\(/, /getCache\(/, /orderPage|orders\(/])
+    assert.doesNotMatch(branch, other, String(other));
+  // And syncCatalog itself asks the server only through the catalogue sync (catalogue-sync-driver.test.ts: a wait
+  // retry from the state held is one RPC); the copy on the phone is read only when nothing is held, which the retry
+  // never runs without.
+  const sync = load.slice(load.indexOf("const syncCatalog = async"), start);
+  assert.deepEqual([...new Set(sync.match(/service\.\w+/g))], ["service.catalogueSync"]);
+  assert.doesNotMatch(sync, /\brpc\(/);
+  assert.match(sync, /const kept = !known\(\) && !onScreen\(\) \? await getCache\(\)/);
+  assert.match(branch, /if \(!held \|\|/, "no retry without a state held");
+});
+
+test("a passed boundary fires once; a wide event that never converges is asked for one wait budget, then not until the next event", () => {
+  // Verifier, round 3: the boundary timer re-armed every 1–5 minutes while the sync answered the same next_change_at (a
+  // wait answer keeps it), and each fire started a fresh wait budget: 1,395 light reloads in an hour. The App's timers,
+  // run on the real functions against a server that answers `wait` to every call (or a sync that keeps failing).
+  const B = Date.UTC(2026, 11, 21, 9);
+  const iso = new Date(B).toISOString();
+  let seed = 7;
+  const random = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const wait: Pick<SyncOutcome, "mode" | "retryMs"> = { mode: "wait", retryMs: 2_000 };
+  for (const failing of [false, true]) {
+    let t = B + 1, fired: string | null = null, plan: ReturnType<typeof nextWaitPlan> = null;
+    let boundaryFires = 0, retries = 0, last = t;
+    const queue: { at: number; kind: "boundary" | "retry" }[] = [];
+    // One timer of each kind at a time, as the App's effects clear the one they replace.
+    const set = (kind: "boundary" | "retry", at: number | null) => {
+      for (let i = queue.length - 1; i >= 0; i--) if (queue[i].kind === kind) queue.splice(i, 1);
+      if (at !== null) queue.push({ at, kind });
+    };
+    const arm = () => { const p = nextChangeTimer(iso, t, fired, random); set("boundary", p ? t + p.delay : null); };
+    arm();
+    while (queue.length) {
+      queue.sort((a, b) => a.at - b.at);
+      const e = queue.shift()!;
+      if (e.at > B + 3_600_000) break;
+      t = e.at; last = t;
+      if (e.kind === "boundary") {
+        boundaryFires++;
+        fired = iso;
+        if (!failing) plan = nextWaitPlan(plan, wait, false, random);
+      } else {
+        retries++;
+        plan = nextWaitPlan(plan, wait, true, random);
+      }
+      set("retry", plan ? t + plan.delay : null);
+      arm(); // the effect may run again after any sync: the timer must stay quiet for a boundary already fired
+    }
+    assert.equal(boundaryFires, 1, `one fire for the boundary (${failing ? "a sync that keeps failing" : "wait answers"})`);
+    if (failing) { assert.equal(retries, 0); continue; }
+    assert.ok(retries >= Math.floor(WAIT.budget / 2_500) && retries <= Math.ceil(WAIT.budget / 1_500), `one budget of retries: ${retries}`);
+    assert.ok(last - B <= NEXT_CHANGE_SPREAD + WAIT.budget + WAIT.max, "then nothing until the next event");
+  }
+  // A retry never starts a budget of its own; an event continues the one running, or starts one once it was spent.
+  assert.equal(nextWaitPlan(null, wait, true, () => 0.5), null);
+  assert.deepEqual(nextWaitPlan({ delay: 2_000, tries: 3, waited: 6_000 }, wait, false, () => 0.5), { delay: 2_000, tries: 4, waited: 8_000 });
+  assert.deepEqual(nextWaitPlan(null, wait, false, () => 0.5), { delay: 2_000, tries: 1, waited: 2_000 });
+  assert.equal(nextWaitPlan({ delay: 2_000, tries: 3, waited: 6_000 }, { mode: "delta" }, true, () => 0.5), null, "any other answer ends the wait");
+  // The normal case: a boundary ahead fires once, on time (within the spread), and the next boundary is armed afresh.
+  const next = new Date(B + 600_000).toISOString();
+  const ahead = nextChangeTimer(next, B, null, () => 0.5)!;
+  assert.equal(ahead.sync, true);
+  assert.ok(ahead.delay >= 600_000 && ahead.delay < 600_000 + NEXT_CHANGE_SPREAD);
+  assert.equal(nextChangeTimer(next, B + ahead.delay, next, () => 0.5), null);
+  assert.ok(nextChangeTimer(new Date(B + 7_200_000).toISOString(), B + ahead.delay, next, () => 0.5));
 });
