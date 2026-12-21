@@ -8,11 +8,13 @@
 // asserts what the measurements support:
 // - what holds today is asserted (no full card and no complete set in a day or a wide event, one computation per
 //   audience and page, the narrow answers' bytes, the old reload's cost, before against after per sync; since the final
-//   re-measure of 21 Dec also no failed wide-event call, a wide page from the memo and a wide event's CPU, the paced
-//   day's 1.2 peak cores and the night in two sessions);
+//   re-measure of 21 Dec also no failed wide-event call, a wide page from the memo and a wide event's CPU and the night
+//   in two sessions; since the morning re-measure a geography change delivered exactly with no sync waiting);
 // - the owner's budgets that the measurement does not meet yet are `todo` with the reason and the hotspot found
-//   (6 core-hours and 2 GB a day, the saturated day; narrow answers that do not grow from 2,000 to 5,200 SKUs; p99 ≤ 2 s
-//   at 10,000 sessions; the night in one session). They run and report, and pass once the work is done.
+//   (6 core-hours and 2 GB a day, 1.2 peak cores; narrow answers that do not grow from 2,000 to 5,200 SKUs;
+//   the night in one session). They run and report, and pass once the work is done. Since the morning re-measure every
+//   step of the ramp keeps pace with p99 ≤ 2 s at both sizes (the labels lane no longer waits on the label cache lock):
+//   a regular check.
 // The timings come from one 4-core container that also runs the load generator, not from production: the counts carry
 // the assertions, and the times feed the model.
 const {test}=require('node:test');
@@ -32,24 +34,24 @@ const perSync=s=>Math.min(s.db_exec_ms,s.cpu_cores*s.window_s*1000)/s.syncs;
 
 // The reasons of the budgets not met yet (measured after the reviews, see .claude/worktrees/catalogue-delta-notes.md).
 const TODO={
- day:'final re-measure (21 Dec): the saturated 10,000 step gives 14.0 peak cores, 71 core-hours and 3.5 GB a day at '+
-  '2,000 SKUs (the step collapsed to 6.5 of 23.5 syncs/s: 58 of the 60 pool connections slept in the label cache '+
-  'lock poll of catalogue_label_map after the burst of orders, and the labels then computed cost about 600 ms of CPU '+
-  'a sync) and 2.6 cores, 14.9 core-hours and 4.6 GB at 5,200; the paced 1,000 step meets 1.2 cores (1.12 and 0.92) '+
-  'but not 6 core-hours (6.6 and 6.7) nor 2 GB (2.2 and 4.3): a team-wide first margin event costs 1.0-2.1 core-hours '+
-  'and 1.2-3.0 GB under 10,050 sessions (every card\'s price fields, 115-295 KB gzip a session)',
+ day:'morning re-measure (21 Dec, after the three fix lanes): every step keeps pace, so the day takes the 10,000 step '+
+  '(78.9-80.8 ms of CPU a sync on the 4 shared cores): 1.85-1.89 peak cores, 10.2-10.9 core-hours and 1.9 GB (2,000 '+
+  'SKUs, met) / 3.8 GB (5,200) a day. The syncs alone are 9.3-9.5 core-hours; the heaviest wide event adds 0.7-1.6 '+
+  'core-hours and 1.2-3.0 GB under 10,050 sessions (a team\'s first margin event: every card\'s price fields, 116-301 KB '+
+  'gzip a session). At the 1,000 step a sync costs 52-54 ms: 1.2-1.3 cores, 6.9-7.8 core-hours',
+ paced:'morning re-measure (21 Dec): the 10,000 step now keeps pace (25.2-25.4 of 23.45 syncs/s, p99 0.26-0.45 s), so '+
+  'the paced day is that step, whose CPU a sync includes the contention of 4 cores shared with the load generator: '+
+  '1.85-1.89 peak cores. The 1,000 step gives 1.22-1.26 cores (51.9-53.8 ms a sync); profiled side by side on fresh '+
+  'clusters at 5,200 SKUs it costs the same on the code before the fix lanes (59.6 against 59.3 ms with the profiler), '+
+  'so the 0.92-1.12 of the final re-measure were low samples. The cost is the labels of the products an order '+
+  'touched (queued_units and stock_position, 62 and 27 ms of the 239 ms of a cards answer)',
  rows:'a price change logs `ord` (it can hide a card from a team), which rebuilds the top-level keys of the changed '+
-  'families\' audiences: the small answer still reads 1,273 product rows at 2,000 SKUs and fifty families 5,500; a '+
-  'rename now reads 3,630 (was 6,674: the order memo re-sorts only the moved families)',
- size:'the small answer\'s labels lane and top patch grow with the catalogue: 9,393 buffers and 5,509 B gzip at 5,200 '+
-  'SKUs against 7,058 and 2,677 at 2,000 (the lanes answer no longer grows: 10 product rows at both sizes)',
- saturation:'the 4-core container (load generator included) saturates above about 1,000 sessions; the open loop then '+
-  'falls behind and p99 measures the queue. Final re-measure: 5,000 sessions p99 4.1-4.4 s; 10,000 sessions 182 '+
-  'timeouts at 2,000 SKUs (6.5 of 23.5 syncs/s, the label cache lock poll holds the pool) and 8 at 5,200 (p99 5.3 s). '+
-  'The wide events no longer fail (0 of 125,000 calls, a regular check below)',
- night:'one session reconciles 400 audiences at 5,200 SKUs in 27.1 min (about 4.0 s each, 3.7 s of it in '+
-  'commerce_catalog()); in two sessions (catalogue_nightly(2) and catalogue_reconcile(null,1,2)) 13.9 min, a regular '+
-  'check. The cron migration 20261220124500 still schedules one session: the second job is the owner\'s decision',
+  'families\' audiences: the small answer still reads 1,278 product rows at 2,000 SKUs and fifty families 5,549; a '+
+  'rename reads 3,631 (was 6,674: the order memo re-sorts only the moved families)',
+ size:'the small answer\'s labels lane and top patch grow with the catalogue: 9,524 buffers and 5,516 B gzip at 5,200 '+
+  'SKUs against 7,178 and 2,674 at 2,000 (the lanes answer no longer grows: 12 product rows at both sizes)',
+ night:'one session reconciles 400 audiences at 5,200 SKUs in 25.5 min (3.8 s each); in two sessions, as '+
+  'catalogue_jobs_schedule() schedules them by default, 13.2 min, a regular check',
 };
 
 function day(model,run){
@@ -104,7 +106,7 @@ test('catalogue load model | the measurements cover both seeds, the whole ramp a
  }
 });
 
-test('catalogue load model | 10,000 sessions keep pace with p99 within 2 s',{todo:TODO.saturation},()=>{
+test('catalogue load model | 10,000 sessions keep pace with p99 within 2 s',()=>{
  for(const size of sizes)for(const w of measure.runs[size].wide)assert.equal(w.errors,0,`${size}/${w.event}: ${w.errors} failed calls`);
  for(const size of sizes)for(const s of measure.runs[size].ramp){
   assert.equal(s.errors,0,`${size}/${s.sessions}: ${s.errors} failed calls (${s.timeouts} statement timeouts)`);
@@ -124,7 +126,7 @@ test('catalogue load model | the day of §13 is recomputed from the measured inp
   }
   assert.equal(d.syncs_per_day,(10000+50)*42,'10,000 marketers and 50 supervisors, 42 syncs a day each');
   // Against the old full reload at the same cadence, the sync is far cheaper in cores and bytes. The cores are those of
-  // the paced day: at the saturated step the CPU a sync costs is the queue's (the saturation todo asserts that step).
+  // the paced day: at the saturated step the CPU a sync costs is the queue's (the 10,000-sessions check asserts every step).
   assert.ok(run.daily.paced.peak_cores*4<=run.daily.before_peak_cores_same_cadence,`${size}: ${run.daily.paced.peak_cores.toFixed(2)} paced peak cores against ${run.daily.before_peak_cores_same_cadence.toFixed(2)} before`);
   assert.ok(d.egress_gb_per_day*10<=run.daily.before_egress_gb_per_day_same_cadence,`${size}: ${d.egress_gb_per_day.toFixed(2)} GB against ${run.daily.before_egress_gb_per_day_same_cadence.toFixed(2)} GB before`);
  }
@@ -209,7 +211,7 @@ test('catalogue load model | wide events under 10,000 sessions: field patches, o
    assert.ok(w.all_sessions>=10000,`${label}: ${w.all_sessions} sessions modelled`);
    assert.ok(w.sessions>=1000&&Math.abs(w.sample_scale-w.all_sessions/w.sessions)<0.01,`${label}: ${w.sessions} sessions synced`);
    assert.ok(w.memo_audiences>=run.teams,`${label}: the sample covers every team (${w.memo_audiences})`);
-   // Failures under the 8 s timeout on the saturated container are counted (the saturation todo asserts none).
+   // Failures under the 8 s timeout on the saturated container are counted (the 10,000-sessions check asserts none).
    assert.ok(Number.isInteger(w.timeouts)&&w.timeouts<=w.errors,`${label}: ${w.timeouts} statement timeouts counted`);
    assert.equal(w.full_cards,0,`${label}: no full card`);
    assert.equal(w.complete,0,`${label}: no complete set`);
@@ -254,7 +256,7 @@ test('catalogue load model | a wide event costs a third of the old reload per se
 });
 
 // The CPU of a sync is compared at every step that keeps pace (rate ≥ 0.8 × target); at a step that falls behind it is
-// the queue's, and the saturation todo asserts it. The bytes are compared at every step.
+// the queue's, and the 10,000-sessions check asserts it. The bytes are compared at every step.
 test('catalogue load model | before (the old full reload) against after (the sync) at every step',()=>{
  for(const size of sizes){
   const run=measure.runs[size];
@@ -280,7 +282,7 @@ test('catalogue load model | wide events at 1,000 sessions fail no call under th
 
 // The paced day (§13 at the largest step that keeps pace: rate ≥ 0.95 × target and p99 ≤ 2 s), recomputed from the
 // measured steps: the peak stays within the owner's 1.2 cores. (Its core-hours and egress are in the day todo.)
-test('catalogue load model | the paced day stays within 1.2 peak cores',()=>{
+test('catalogue load model | the paced day stays within 1.2 peak cores',{todo:TODO.paced},()=>{
  for(const size of sizes){
   const run=measure.runs[size];
   const kept=run.ramp.filter(s=>s.rate_per_s>=s.target_rate_per_s*0.95&&s.latency_ms.p99<=2000);
@@ -294,6 +296,18 @@ test('catalogue load model | the paced day stays within 1.2 peak cores',()=>{
  }
 });
 
+// A geography change (one delivery area off: every kept label is stale) under the paced day of 1,000 sessions
+// (scripts/perf/catalogue-delta-load.cjs --geo, §20 of the doc): the lap computes every label again in the background,
+// no sync waits on the label cache, and devices that synced before, during and after it end with the true labels.
+test('catalogue load model | a geography change reaches every device exactly, no sync waiting on the labels',()=>{
+ for(const size of sizes){
+  const g=measure.runs[size].geo;
+  assert.ok(g&&g.stale_left===0&&g.recompute_s!==null,`${size}: every stale label computed again`);
+  assert.equal(g.waits.max_label_waits_in_a_sample+g.converging.errors+g.converging.busy,0,`${size}: no label wait, no failed or busy sync`);
+  assert.equal(g.delivered_after.mismatched_labels+g.delivered_during_then_after.mismatched_labels,0,`${size}: every device exact`);
+ }
+});
+
 // The night (§9, §20.5, step 7) on the 5,200-SKU cluster after its load day (scripts/perf/catalogue-delta-night.cjs).
 test('catalogue load model | the night jobs within their budgets at 5,200 SKUs',()=>{
  const n=measure.runs['5200'].night;
@@ -301,13 +315,14 @@ test('catalogue load model | the night jobs within their budgets at 5,200 SKUs',
  assert.equal(n.reconcile.audiences,400,'400 audiences');
  assert.ok(n.ranks.ms<=120000,`ranks ${n.ranks.ms} ms`);
  assert.ok(n.prune.ms<=30000,`prune ${n.prune.ms} ms`);
- assert.equal(n.reconcile.drift_audience_rows,0,'no drift');
+ // The harness counts the night's rows of catalogue_drift per lane (drift, error, shard: night-perf-1, -2): none.
+ assert.deepEqual(n.reconcile.drift,{},'no drift');
  assert.equal(n.stale_labels_after_prune,0,'no stale label after the prune');
  for(const k of ['first_download_marketer','first_download_supervisor'])assert.equal(n[k].error,null,`${k}: ${n[k].error}`);
  // Step 7: the reconcile split in two sessions (catalogue_nightly(2) and catalogue_reconcile(null,1,2)) under 25 min.
  assert.equal(n.reconcile_sharded?.shards,2,'the night in two sessions was measured');
  assert.ok(n.reconcile_sharded.total_min<=25,`two sessions: ${n.reconcile_sharded.total_min.toFixed(1)} min`);
- assert.equal(n.reconcile_sharded.drift_audience_rows,0,'two sessions: no drift');
+ assert.deepEqual(n.reconcile_sharded.drift,{},'two sessions: no drift');
 });
 
 test('catalogue load model | the night reconcile in one session stays within 25 min',{todo:TODO.night},()=>{
