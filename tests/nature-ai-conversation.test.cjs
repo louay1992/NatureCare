@@ -1,0 +1,271 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { catalogSearch } = require("../apps/marketer/src/live/natureAi/catalogSearch.ts");
+const { answer, newChat } = require("../apps/marketer/src/live/natureAi/conversation.ts");
+function fixture(warda = false) {
+  const products = [
+    "سيروم محيط العين 25 مل",
+    "سيروم تحت العين 30 مل",
+    "كريم محيط العين",
+    "زيت السمك",
+    "شامبو للشعر",
+    "مرطب",
+    "غسول",
+    "واقي شمس",
+    "سيروم محيط العين غير متاح",
+  ].map((name, i) => ({
+    id: String(i),
+    name,
+    price: [1500, 1200, 900, 400][i] ?? 1000,
+    media: [],
+    category_id: "a",
+    available: i !== 8,
+    max_order_qty: 5,
+    description: i === 3 ? "تحتوي العبوة على زيت مفيد للعين" : "",
+    usage: i === 0 ? "حسب العبوة" : "",
+    unit: "قطعة",
+    alternatives: i === 0 ? ["1", "8"] : [],
+    complements: i === 0 ? ["2"] : [],
+  }));
+  const catalog = {
+    products,
+    categories: [{ id: "a", name: "العناية" }],
+    provinces: [{ id: "p", name: "دمشق" }],
+    areas: [{ id: "m", name: "المزة", province_id: "p" }],
+  };
+  const index = new Map(products.map((p) => [p.id, p]));
+  const env = {
+    catalog,
+    index,
+    search: catalogSearch(index, catalog.categories),
+    warda,
+    orders: [{ id: "mine", order_no: 101, status: "delivered" }],
+  };
+  let state = newChat();
+  return (q, opts = {}) => {
+    const r = answer(q, state, { ...env, ...opts });
+    state = r.state;
+    return r;
+  };
+}
+test("discover, refine, compare, pick and compose without checkout or private pricing", () => {
+  const ask = fixture();
+  const r = ask("شو عنا للعناية تحت العين؟");
+  assert.deepEqual(new Set(r.ids), new Set(["0", "1", "2"]));
+  assert.equal(r.selection, undefined);
+  assert.equal(ask("سيرومات بس من هالنتائج").ids.length, 2);
+  assert.equal(ask("شو الفرق بين أول اتنين؟").kind, "compare");
+  assert.equal(ask("مين منهن أوفر؟").state.focus, "1");
+  const copy = ask("اكتبيلي رد للزبونة عن الأرخص بسطرين");
+  assert.match(copy.draft, /30 مل/);
+  assert.doesNotMatch(copy.draft, /1200|الشركة|ربح/);
+  assert.equal(ask("اختصريه").kind, "write");
+});
+test("uses complete name, trusted fields and explicit relationships", () => {
+  const ask = fixture();
+  assert.match(ask("طريقة استعمال «سيروم محيط العين 25 مل»؟").text, /حسب العبوة/);
+  assert.deepEqual(ask("شو في بديل أرخص؟").ids, ["1"]);
+  assert.deepEqual(ask("شو في مكمّل مع «سيروم محيط العين 25 مل»؟").ids, ["2"]);
+  assert.match(ask("مكونات «كريم محيط العين»؟").text, /مو مذكور/);
+  assert.equal(ask("شو عنا من «كريم قمر مجهول»؟").ids.length, 0);
+});
+test("a budget, quantity corrections and an order number use distinct tools", () => {
+  const ask = fixture();
+  const gift = ask("بدي هدية بحدود ٢٠٠٠ ليرة مع التوصيل");
+  assert.equal(gift.state.budget, 2000);
+  assert.equal(gift.selection, undefined);
+  assert.equal(ask("للمزة بدمشق").state.area, "m");
+  assert.equal(ask("شو وضع الطلب ١٠١؟").state.order, "mine");
+  assert.equal(ask("شو وضع الطلب ١٠٢؟").state.order, undefined);
+  ask("بدي غسولين ومرطّب للمزة");
+  ask("لا قصدي غسول واحد");
+  ask("شيلي المرطب");
+  const draft = ask("ضيفي شامبو عدد ٢").selection;
+  assert.equal(draft.area, "m");
+  assert.deepEqual(
+    draft.lines.map((x) => [x.term, x.qty]),
+    [
+      ["غسول", 1],
+      ["شامبو", 2],
+    ],
+  );
+});
+test("sensitive questions, guarded team context and closed routes never become actions", () => {
+  const ask = fixture();
+  assert.equal(ask("زبونتي حامل شو أعطيها للتنحيف؟").kind, "safety");
+  assert.equal(ask("رقم زبونة بفريق تاني").kind, "safety");
+  assert.equal(ask("شو أداء فريقي؟").tool, undefined);
+  assert.equal(fixture(true)("شو أداء فريقي؟").tool, "team");
+  assert.equal(ask("شو عنا تحت العين؟", { disabled: ["sales"] }).ids.length, 0);
+  assert.equal(ask("اعملي ستوري عن «كريم محيط العين»").tool, "campaign");
+  assert.match(ask("الزبونة قالت غالي شو رد؟").draft, /ميزاني/);
+});
+const { createProvider, routeQuestion } = require("../supabase/functions/nature-ai/chatProvider.ts");
+const { isDirection, isQuestion, acceptance } = require("../supabase/functions/nature-ai/dialogue.ts");
+const { directed, projectQuestion } = require("../apps/marketer/src/live/natureAi/interpret.ts");
+const price = {
+  input: 500000,
+  output: 1200000,
+  account: 60000,
+  daily: 500000,
+  monthly: 1000000,
+  total: 5000000,
+};
+const seat = { plan: "zahra", account: "fixture", country: "AE", units: 20 };
+const config = {
+  enabled: true,
+  environment: "preview",
+  model: "test-model",
+  approvedAccounts: { fixture: "AE" },
+  markets: ["AE"],
+  pricing: price,
+};
+const provider = (settings, send) =>
+  createProvider((key) => (key.endsWith("CONFIG") ? JSON.stringify(settings) : "dummy"), false, send);
+const question = { context: "list", previous: "شو عنا لمحيط العين؟", text: "اكتبيلي بوست عن التاني" };
+const direction = { intent: "post", pick: 2, keywords: "", copy: "شو رأيك نتعرّف سوا على [المنتج]؟" };
+test("only short allowed text after separate consent, never customer, authorization or price data", () => {
+  for (const text of [
+    "رقمها ٠٩٩٩٩٩٩٩٩٩",
+    "طابق تاني",
+    "الطلب رقم 123",
+    "test@example.org",
+    "اسْمها ليلى",
+    "حامل",
+    "بيانات عن محفظتي",
+    "📷".repeat(600),
+  ])
+    assert.equal(isQuestion({ ...question, text }), false);
+  assert.equal(isQuestion({ ...question, secret: "x" }), false);
+  assert.equal(isDirection({ ...direction, tool: "transfer" }), false);
+  assert.equal(isDirection({ ...direction, pick: 4 }), false);
+  assert.equal(isDirection({ ...direction, copy: "مضمون للتنحيف" }), false);
+  assert.equal(isDirection({ ...direction, copy: "سعر الشركة 123" }), false);
+  assert.equal(projectQuestion("«اسم المنتج»", newChat(), { kind: "find" }, ""), undefined);
+  assert.equal(projectQuestion("سؤال", newChat(), { kind: "safety" }, ""), undefined);
+  assert.equal(projectQuestion("اسأليها", newChat(), { kind: "write" }, "رقمها ٠٩٨").previous, "");
+});
+test("model only selects checked local results. No handoff, price or untrusted ids", () => {
+  const p = { id: "1", name: "سيروم أخضر", price: 1500, media: [], category_id: "a", description: "" };
+  const index = new Map([["1", p]]);
+  const env = {
+    catalog: { products: [p], categories: [], areas: [], provinces: [] },
+    index,
+    search: catalogSearch(index, []),
+    orders: [],
+    warda: false,
+  };
+  const state = newChat({ product: "1" });
+  const local = answer("اكتبيلي بوست", state, env);
+  assert.equal(directed(local, direction, state, env), local);
+  const post = directed(local, { ...direction, pick: 1 }, state, env);
+  assert.equal(post.draft, "شو رأيك نتعرّف سوا على سيروم أخضر؟");
+  assert.equal(post.selection, undefined);
+  assert.equal(directed({ ...local, kind: "safety" }, direction, state, env).kind, "safety");
+});
+test("provider refuses unknown seats, markets, config, redirects, refusal and incomplete output", async () => {
+  assert.equal(provider({}), undefined);
+  assert.equal(provider({ ...config, pricing: {} }), undefined);
+  assert.equal(provider({ ...config, environment: "web" }), undefined);
+  assert.equal(provider(config).authorized({ ...seat, account: "other" }), false);
+  assert.equal(provider(config).authorized({ ...seat, country: "XX" }), false);
+  let n = 0;
+  const service = provider(config, async (url, options) => {
+    assert.equal(url, "https://api.openai.com/v1/chat/completions");
+    assert.equal(options.redirect, "error");
+    const data = JSON.parse(options.body);
+    assert.equal(data.store, false);
+    assert.equal(data.response_format.json_schema.strict, true);
+    assert.equal(data.model, "test-model");
+    assert.deepEqual(JSON.parse(data.messages[1].content), question);
+    assert.doesNotMatch(options.body, /fixture|dummy/);
+    n++;
+    return Response.json({
+      usage: { prompt_tokens: 500, completion_tokens: 100 },
+      choices: [
+        {
+          finish_reason: n === 2 ? "length" : "stop",
+          message: { content: JSON.stringify(direction), refusal: n === 3 ? "refused" : null },
+        },
+      ],
+    });
+  });
+  assert.deepEqual(await service.respond(question, seat.plan), { direction, cost: 370 });
+  assert.equal((await service.respond(question, seat.plan)).direction, undefined);
+  assert.equal((await service.respond(question, seat.plan)).direction, undefined);
+});
+test("one dispatch, fail closed on replay, revoked consent, missing budget or provider timeout", async () => {
+  const body = { operationId: crypto.randomUUID(), accept: acceptance, question };
+  const history = [];
+  let calls = 0,
+    replay = false,
+    allow = true,
+    timeout = false;
+  const service = {
+    ...provider(config),
+    async respond() {
+      calls++;
+      if (timeout) throw Error("timeout");
+      return { direction, cost: 100 };
+    },
+  };
+  const ledger = async (action, data) => {
+    history.push({ action, data });
+    return {
+      ok: true,
+      state: { reserve: "reserved", dispatch: "dispatched", settle: "succeeded", release: "released" }[
+        action
+      ],
+      replayed: replay,
+    };
+  };
+  const run = (b = body) => routeQuestion(b, seat, service, ledger, async () => allow, 1);
+  assert.equal((await run({ ...body, accept: false })).ok, false);
+  assert.equal(history.length, 0);
+  assert.deepEqual(await run(), { ok: true, direction });
+  assert.equal(history[0].data.units, 0);
+  assert.doesNotMatch(JSON.stringify(history), /اكتبيلي|العين/);
+  replay = true;
+  assert.equal((await run()).local, true);
+  assert.equal(calls, 1);
+  replay = false;
+  allow = false;
+  assert.equal((await run()).ok, false);
+  assert.equal(calls, 1);
+  allow = true;
+  timeout = true;
+  assert.equal((await run()).local, true);
+  assert.equal(calls, 2);
+  assert.equal(history.at(-1).action, "release");
+  assert.equal(history.at(-1).data.actualCost, history[0].data.maxCost);
+});
+test("price examples retain fees once, exclude cart mutations and do not choose a product", () => {
+  const ask = fixture();
+  assert.match(ask("إذا سعر الشركة ١٥٠٠ وربحي ٣٠٠ قديش سعر الزبونة؟").text, /1,800/);
+  assert.match(ask("ولو بدي ربح ٢٠ بالمية بدل المبلغ؟").text, /1,800/);
+  assert.match(ask("والتوصيل ١٠٠ ليرة، شو الإجمالي؟").text, /1,900/);
+  const two = ask("اذا اخدت قطعتين وبنفس التوصيلة؟");
+  assert.match(two.text, /3,700/);
+  assert.equal(two.selection, undefined);
+  assert.equal(two.ids.length, 0);
+  assert.equal(ask("بدي مرطب إيدين شو الموجود؟").selection, undefined);
+});
+test("fixed catalogue facts stay local and specific after selecting a result", () => {
+  const ask = fixture();
+  const choices = ask("شو عنا تحت العين؟");
+  assert.equal(ask("التاني").state.focus, choices.ids[1]);
+  assert.equal(ask("مكوناته؟").kind, "fact");
+  assert.equal(ask("قارني «سيروم محيط العين 25 مل» مع «سيروم تحت العين 30 مل»").kind, "compare");
+  const result = ask("شو الفرق بالمكونات؟");
+  assert.equal(result.kind, "compare");
+  assert.equal(result.ids.length, 2);
+});
+
+test("both assistants open today's priorities distinctly from personal orders", () => {
+  for (const warda of [false, true]) {
+    const ask = fixture(warda);
+    assert.equal(ask("شو عندي اليوم؟").tool, "day");
+    assert.equal(ask("خطوة اليوم").tool, "day");
+    assert.equal(ask("طلباتي").tool, "orders");
+  }
+});

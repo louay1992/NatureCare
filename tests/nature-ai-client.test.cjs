@@ -240,3 +240,20 @@ test('desk | encrypted history and scoped Warda style never send threads, contac
   await client.journal(null);
   assert.equal((await client.journal()).book,null);
 });
+
+test("chat is explicit, has no persistent outbox and rejects a late reply after a team/identity change",async()=>{
+  const {open,calls,store}=device();
+  let finish;
+  const client=open({invoke:()=>new Promise(resolve=>{finish=resolve})});
+  const question={text:"شو في عنا للشعر؟",context:"start",previous:""};
+  await client.eligibility();
+  assert.equal(await client.interpret(question,randomUUID(),false),undefined);
+  assert.equal(await client.interpret({...question,text:"رقمها ٠٩٨٧٦٥٤٣٢١"},randomUUID(),"assisted-text-v1"),undefined);
+  assert.equal(calls.length,1);
+  const pending=client.interpret(question,randomUUID(),"assisted-text-v1");
+  client.close();
+  finish({ok:true,direction:{intent:"discover",keywords:"شعر",copy:"",pick:0}});
+  await assert.rejects(pending,/stale_workspace/);
+  assert.equal(store.entries.size,0);
+  assert.equal(calls.length,2);
+});

@@ -9,6 +9,7 @@ import type { Selection } from "./message";
 export type Session = ReturnType<typeof useSaleReview>;
 export type Work = (rule: Rules) => Promise<() => void>;
 export type Tools = {
+  initial?: import("./conversation").Answer;
   desk: Desk;
   session: Session;
   board: Board;
@@ -55,16 +56,21 @@ export function localCopy(t: Tools, group: Group, value: string, verify?: () => 
     };
   });
 }
+export function useCurrentArticle(article?: { until: string }) {
+  const [now, tick] = useState(Date.now);
+  const expiry = article ? Date.parse(article.until) : 0;
+  useEffect(() => {
+    if (!expiry || expiry <= now) return;
+    const delay = Math.max(0, expiry - Date.now() + 1);
+    const timer = setTimeout(() => tick(Date.now()), Math.min(delay, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [expiry, now]);
+  return expiry > now;
+}
 export function Evidence({ t, topic }: { t: Tools; topic: Topic }) {
   const [sent, setSent] = useState(false);
   const article = t.board.articles.find((x) => x.topic === topic);
-  const [now, tick] = useState(Date.now);
-  useEffect(() => {
-    if (!article) return;
-    const timer = setTimeout(() => tick(Date.now()), Math.max(0, Date.parse(article.until) - Date.now() + 1));
-    return () => clearTimeout(timer);
-  }, [article]);
-  const visible = article && Date.parse(article.until) > now;
+  const visible = useCurrentArticle(article);
   const report = (reason: "missing" | "inaccurate") =>
     void t.session.task(async () => {
       await t.session.access();
@@ -74,7 +80,7 @@ export function Evidence({ t, topic }: { t: Tools; topic: Topic }) {
   return (
     <Card style={{ gap: 6 }}>
       <Txt tone="brand">مركز المعرفة</Txt>
-      {visible ? (
+      {visible && article ? (
         <>
           <Txt>{article.text}</Txt>
           <Txt kind="small" tone="soft">
