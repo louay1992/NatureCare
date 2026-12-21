@@ -14,7 +14,8 @@
 --    goes to catalogue_drift. The labels are reconciled the same way against catalogue_labels(null) (drift logs `a`).
 --    The viewer of an audience is named for that transaction only in naturecare_private.store_views, the project's
 --    existing server-side binding (20261216080000), so every card is computed by the mirrored RPC's own gate.
--- 3. naturecare_private.catalogue_nightly(): the night's ranks (refresh_catalogue_ranks), commit, then the reconciler.
+-- 3. naturecare_private.catalogue_nightly(p_shards): the night's ranks (refresh_catalogue_ranks), commit, then shard 0
+--    of the reconciler; the other shards run as their own jobs (20261220124500), and shard 0 ends the night after them.
 --
 -- Nothing is scheduled here (20261220124500 does that, only with the owner's opt-in). Every object is private: no grant
 -- to public, anon or authenticated, RLS on every table. No existing function changes.

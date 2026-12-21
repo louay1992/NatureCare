@@ -1,9 +1,12 @@
 -- Change-only catalogue sync, the night jobs (catalogue-delta spec §5.8, §9.5; owner decision e of 19 December 2026:
 -- jobs run at night, staggered, and are not enabled in production before the owner has reviewed the results).
 --
--- Two jobs, at minute granularity, nothing in the day:
---   naturecare-catalogue-nightly  30 0 * * *  (03:30 Damascus)  call naturecare_private.catalogue_nightly()
---   naturecare-catalogue-prune    20 1 * * *  (04:20 Damascus)  select naturecare_private.catalogue_prune()
+-- Three jobs by default (the night in two sessions side by side, review finding night-perf-1: one session reconciles 400
+-- audiences in about 28 minutes at 5,200 SKUs, over the owner's 25-minute budget), nothing in the day:
+--   naturecare-catalogue-nightly    30 0 * * *  (03:30 Damascus)  call naturecare_private.catalogue_nightly(2)
+--   naturecare-catalogue-nightly-1  31 0 * * *  (03:31 Damascus)  call naturecare_private.catalogue_reconcile(null, 1, 2)
+--   naturecare-catalogue-prune      20 1 * * *  (04:20 Damascus)  select naturecare_private.catalogue_prune()
+-- catalogue_jobs_schedule(N) runs the night in N sessions (jobs nightly-1 to nightly-(N-1)) on a bigger catalogue.
 -- Recommended stagger for the other approved night jobs (other pull requests): the Plus sweep at 50 1 * * * and the
 -- store backstop at 20 2 * * *.
 --
@@ -11,10 +14,10 @@
 --   alter database postgres set naturecare.catalogue_jobs = 'on';   -- then apply this migration
 -- Without it (the default, and the case on production and preview until the owner decides), the two functions below
 -- are only created. After the review the owner (or the handoff, on the owner's word) schedules the jobs with
---   select naturecare_private.catalogue_jobs_schedule();
+--   select naturecare_private.catalogue_jobs_schedule();      -- or catalogue_jobs_schedule(N) for N sessions
 -- and can remove them at any time with
 --   select naturecare_private.catalogue_jobs_unschedule();
--- Both are idempotent and touch no other job. Without the jobs the system stays correct: the ranks keep the last
+-- Both are idempotent and touch no other job (unschedule removes every shard's job, whatever N was). Without the jobs the system stays correct: the ranks keep the last
 -- snapshot (a product published in the day is still «new» at once, §20.2), and the change log grows until pruned.
 
 create or replace function naturecare_private.catalogue_jobs_unschedule() returns integer
