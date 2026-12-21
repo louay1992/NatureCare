@@ -87,6 +87,12 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-prune', 0));
   select least(v_cut, coalesce(min(c.xid), v_cut)) into v_cut
   from naturecare_private.catalogue_changes c where c.at >= pg_catalog.now() - p_keep;
+  -- And never past the labels the last night kept (review finding night-perf-6): after a week with no log row the
+  -- cutoff was the current xmin, above every label the night had just kept, so all of them became stale and the
+  -- morning's syncs computed them again. The night's labels state holds a snapshot taken before them. A night older
+  -- than the window does not hold the log back.
+  v_cut := least(v_cut, coalesce((select pg_catalog.pg_snapshot_xmin(s.snap) from naturecare_private.catalogue_reconcile_state s
+    where s.kind = 'L' and s.aud = zero and s.at >= pg_catalog.now() - p_keep), v_cut));
 
   with gone as (
     delete from naturecare_private.catalogue_changes c where c.xid < v_cut returning c.*

@@ -21,3 +21,15 @@ test('the night refreshes the label cache, so a first download after the prune c
  assert.ok(total>0);
  assert.equal(n,0,'no cached label is older than the prune cutoff after the night');
 });
+
+// Review finding night-perf-6: after a week with no change at all, the prune's cutoff must not pass the labels the
+// night just kept (it was the current xmin, above every one of them, so every label became stale).
+test('after a quiet week, the night and the prune leave no cached label stale',async t=>{
+ const {c,check}=await syncFixture(t,{viewers:['A1']});
+ await check('first download');
+ await c.raw(`update naturecare_private.catalogue_changes set at=at-interval '8 days'`);
+ await c.raw('call naturecare_private.catalogue_reconcile()');
+ await c.raw('select naturecare_private.catalogue_prune()');
+ assert.equal((await c.raw(`select count(*)::int n from naturecare_private.catalogue_label_cache k
+   where k.snap is null or pg_snapshot_xmin(k.snap) < (select pruned_through from naturecare_private.catalogue_log_state)`))[0].n,0);
+});
