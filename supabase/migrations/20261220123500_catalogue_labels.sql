@@ -135,23 +135,14 @@ begin
           where x.key in (c.product_id, c.family_id, c.pack_of, c.sachet) and x.xid >= c.x
             and not pg_catalog.pg_visible_in_snapshot(x.xid, c.snap)
             and pg_catalog.pg_visible_in_snapshot(x.xid, pg_catalog.pg_current_snapshot()) and (x.kind = 'a' or (x.kind = 'p' and not x.patch))));
-    if v_write and pg_catalog.cardinality(v_stale) > least(100, v_over) then
+    if v_write and pg_catalog.cardinality(v_stale) > v_over then
       v_new := array(select x from pg_catalog.unnest(v_stale) x
         where not exists (select 1 from naturecare_private.catalogue_label_cache k where k.product_id = x));
       -- Many products with no kept label (a first catalogue ever, a bulk import) are still computed once, under the
       -- lock below, as before.
       if pg_catalog.cardinality(v_new) <= 100 then
-        -- Up to v_over stale labels, all kept: computed here under the cache lock when it is free at once. Past v_over,
-        -- or with the lock taken by another session, never waited for (load finding of 21 Dec: at 10,000 sessions on
-        -- 2,000 SKUs, 58 of the 60 pool connections slept in the poll below after a burst of orders): a slice is
-        -- computed and the others' kept labels answered; each flip is logged `L` and reaches every viewer later.
-        if pg_catalog.cardinality(v_stale) <= v_over then
-          v_got := pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_cache'));
-        end if;
-        if not coalesce(v_got, false) then
-          v_stale := v_new || array(select x from pg_catalog.unnest(v_stale) x where not x = any(v_new)
-            order by pg_catalog.random() limit greatest(v_slice, 0));
-        end if;
+        v_stale := v_new || array(select x from pg_catalog.unnest(v_stale) x where not x = any(v_new)
+          order by pg_catalog.random() limit greatest(v_slice, 0));
         exit;
       end if;
     end if;
