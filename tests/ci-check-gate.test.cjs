@@ -308,6 +308,8 @@ const gated={
   'customer-check':['static','journeys'],
   // The change-only catalogue sync under real concurrent transactions on PostgreSQL 17.
   'catalogue-concurrency':['catalogue-concurrency'],
+  // The marketer app's sync driver against a wide event at 5,200 SKUs on PostgreSQL 17 (phase B acceptance).
+  'catalogue-wide-narrow':['wide-narrow'],
 };
 const ungated={
   'catalogue-cutouts':'narrow path filter on the image worker, gallery and workflow; verify runs on every matching PR, isolation only on main',
