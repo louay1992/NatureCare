@@ -11,9 +11,11 @@ import { Manual } from "./Manual";
 import { SalesDesk } from "./SalesDesk";
 import { Face, type Plan } from "./Companion";
 
-export type Launch = { product?: string; order?: string };
+export type Launch = { day?: string; product?: string; order?: string };
 export type Props = {
   owner: string;
+  dayStamp: string;
+  openGoal: (id?: string) => void;
   name: string;
   catalog: Catalog;
   orders: Pick<Order, "id" | "order_no" | "status">[];

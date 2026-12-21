@@ -1,4 +1,4 @@
-// Loaded only after a seller opens the preview. No discovery, polling or authorization at startup.
+// Preview only. Automatic discovery needs an unexpired local opt-in and server consent. No polling.
 import Constants from "expo-constants";
 import { AppState, Platform } from "react-native";
 import { client, server } from "../api";

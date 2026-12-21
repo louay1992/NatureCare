@@ -44,6 +44,7 @@ export type Entry = {
   ephemeral: boolean;
   reminder: boolean;
   gift?: boolean;
+  shortcut?: "practice" | "sales" | "offers" | "campaign" | "team" | "personal" | "care";
   today?: Today;
 };
 const names = {
@@ -231,7 +232,16 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
   const [board, update] = useState(initial.board);
   const [book, setBook] = useState(initial.book);
   const [page, show] = useState<Group | "home" | "threads" | "memory" | "expand">(
-    initial.gift ? "sales" : "home",
+    initial.gift
+      ? "sales"
+      : !initial.shortcut
+        ? "home"
+        : initial.shortcut === "practice" || initial.shortcut === "sales"
+          ? initial.shortcut
+          : "expand",
+  );
+  const [section, changeSection] = useState(
+    initial.shortcut === "sales" || initial.shortcut === "practice" ? undefined : initial.shortcut,
   );
   const [temporary, temp] = useState(false);
   const [thread, bind] = useState<Thread>();
@@ -244,6 +254,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
   const home = () => {
     suggestTone(undefined);
     show("home");
+    changeSection(undefined);
     give(false);
     bind(undefined);
     link(false);
@@ -356,7 +367,9 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
     order: thread?.order ?? desk.context.order,
   };
   const rule =
-    page === "expand" || page === "threads" || page === "memory" || page === "home" ? null : board.routes[page];
+    page === "expand" || page === "threads" || page === "memory" || page === "home"
+      ? null
+      : board.routes[page];
   const quiet =
     reminder && !temporary && today
       ? priorities(today.rows, today.pricing, today.followups ?? [], book.muted).length
@@ -469,7 +482,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
             />
           </>
         ) : page === "expand" ? (
-          <ExpansionDesk t={t} back={home} />
+          <ExpansionDesk t={t} back={home} initial={section} />
         ) : page === "threads" ? (
           <Threads t={t} draft={draft} resume={(x) => open(x.group, x)} forget={forget} />
         ) : page === "memory" ? (
@@ -519,7 +532,10 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
                 onPress={() =>
                   void session.task(async () => {
                     if (board.synced) await sync(null);
-                    await save({ ...book, tone: undefined, memoryOf: undefined, auto: false }, "نسيت الأسلوب.");
+                    await save(
+                      { ...book, tone: undefined, memoryOf: undefined, auto: false },
+                      "نسيت الأسلوب.",
+                    );
                   })
                 }
               />

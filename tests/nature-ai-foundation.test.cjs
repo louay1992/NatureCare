@@ -143,7 +143,7 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     await c.db.exec('reset role;set role authenticated');
     await assert.rejects(c.one("select nature_ai_control('read','{}')"), /permission denied/);
     await assert.rejects(c.one("select nature_ai_expand('billing','{}','{}')"),/permission denied/);
-    for(const table of ['nature_ai_outputs','nature_ai_work','nature_ai_trial_receipts','nature_ai_trial_accounts','nature_ai_lab','nature_ai_permissions','nature_ai_measures','nature_ai_changes']){
+    for(const table of ['nature_ai_initiatives','nature_ai_outputs','nature_ai_work','nature_ai_trial_receipts','nature_ai_trial_accounts','nature_ai_lab','nature_ai_permissions','nature_ai_measures','nature_ai_changes']){
       assert.equal(await c.one('select to_regclass($1)', ['public.'+table]), null);
       assert.equal(await c.one(`select c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace
         where n.nspname='naturecare_private' and c.relname=$1`,[table]),true);
@@ -368,6 +368,41 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     const order=await c.place('seller',id(621),[{product_id:id(1),qty:1,profit:2}]);
     const feed=(o=null)=>c.call('seller','select nature_ai_orders($1,$2)',[scope,o]);
     await c.raw("update orders set status='no_answer' where id=$1",[order]);
+    const pulse=(action,data={},s=scope)=>c.call('seller','select nature_ai_initiative($1,$2,$3)',[s,action,data]);
+    await seller({action:'revoke',purpose:'reminder'});
+    await assert.rejects(pulse('home'),/consent_required/);
+    await seller({action:'consent',purpose:'reminder'});
+    assert.equal((await pulse('settings')).revision,0);
+    await assert.rejects(pulse('desk'),/initiative_disabled/);
+    const prefs={level:'balanced',night:false,revision:0};
+    await pulse('configure',prefs);
+    await assert.rejects(pulse('configure',prefs),/stale_revision/);
+    await assert.rejects(pulse('desk',{}, {...scope,teamId:c.teams.B}),/forbidden/);
+    await c.call('admin','select admin_goal_settings_save($1)',[{personal_goals_enabled:true}]);
+    const day=async d=>(await c.raw("select ((now() at time zone 'Asia/Damascus')::date+$1::int)::text d",[d]))[0].d;
+    await c.call('seller','select goal_save($1,$2)',[id(615),{title:'هدفي',icon:'bag',metric:'orders',target:10,starts_on:await day(0),ends_on:await day(6)}]);
+    await c.call('seller','select marketer_save_profit($1,2)',[id(1)]);
+    await c.raw('update naturecare_private.marketer_saved_profits set saved_base=saved_base+1,pinned=true where product_id=$1',[id(1)]);
+    const board=await pulse('home',{scan:true});
+    const card=board.events.find(e=>e.kind==='order');
+    assert.equal(card.id,order);
+    const goal=board.events.find(e=>e.kind==='goal');
+    assert.equal(goal.confirmed,0);
+    assert.ok(!board.events.some(e=>e.kind==='price')); // skip the catalogue while a callback takes priority
+    const focused=await pulse('home',{scan:true,focus:id(1)});
+    assert.equal(focused.events.find(e=>e.kind==='price').locked,true);
+    const start=(await pulse('report')).report;
+    assert.equal(start.waiting,1);
+    assert.doesNotMatch(JSON.stringify(board),/customer|address|phone|note|private|description/);
+    const reference={tag:card.tag,revision:board.revision};
+    assert.deepEqual((await pulse('verify',reference)).events,[card]);
+    const capacity=(s=scope)=>c.call('seller','select nature_ai_ad_capacity($1,$2,$3)',[s,id(1),c.area]);
+    assert.equal(await capacity(),'unknown');
+    await assert.rejects(capacity({...scope,storeId:c.teams.B}),/forbidden/);
+    const handoff=await pulse('contact',reference);
+    assert.deepEqual(Object.keys(handoff),['destination']);
+    assert.ok(handoff.destination);
+    await assert.rejects(pulse('contact',{...reference,tag:goal.tag}),/event_changed/);
     const rows=await feed();
     assert.equal(rows[0].id,order);
     const task=rows[0].callback;
@@ -379,6 +414,26 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     await c.deliver(order);
     const result=await feed(order);
     assert.equal(afterContact(result),1);
+    await assert.rejects(pulse('verify',reference),/event_changed/);
+    await assert.rejects(pulse('contact',reference),/event_changed/);
+    const after=await pulse('home');
+    assert.ok(!after.events.some(x=>x.kind==='order'));
+    const end=(await pulse('report')).report;
+    assert.equal(end.waiting,0);
+    assert.equal(end.confirmed,start.confirmed+1);
+    assert.equal(end.delivered,start.delivered+1);
+    const updated=after.events.find(x=>x.kind==='goal');
+    assert.equal(updated.before,0);
+    assert.equal(updated.confirmed,1);
+    assert.notEqual(updated.tag,goal.tag);
+    const skip={tag:updated.tag,revision:after.revision};
+    await pulse('later',skip);
+    await assert.rejects(pulse('verify',skip),/event_changed/);
+    await pulse('configure',{...prefs,level:'manual',revision:after.revision});
+    assert.deepEqual((await pulse('home')).events,[]);
+    await seller({action:'revoke',purpose:'reminder'});
+    await assert.rejects(pulse('desk'),/consent_required/);
+    assert.equal(await c.count('select count(*) n from naturecare_private.nature_ai_initiatives'),0);
     assert.equal(result[0].items[0].qty,1);
     assert.doesNotMatch(JSON.stringify(result),/customer|address|phone|note|code|profit/);
     assert.equal(priorities(result,[],[task],{}).length,0);

@@ -17,6 +17,8 @@ import { useSaleReview, type Desk } from "./useSaleReview";
 import { available, ReviewProblem } from "./review";
 import { empty, project, normalize, vocabulary, decodeSelection, type Selection, type Need } from "./message";
 
+import { DayDesk } from "./DayDesk";
+
 export function SalesDesk(props: Desk) {
   const { catalog, orders, plan, lab, context, hidden, sales, io = saleService, toTop } = props;
   const c = usePalette();
@@ -26,9 +28,10 @@ export function SalesDesk(props: Desk) {
   const session = useSaleReview(props, index);
   const { ready, stored, busy, status, note, task, balance, merged, result, reset } = session;
   const [entry, enter] = useState<Entry>();
+  const [day, showDay] = useState(!!context.day);
   const [previous, report] = useState<Awaited<ReturnType<typeof io.repeat>>>([]);
   const delivered = orders.filter((o) => o.status === "delivered");
-  function follow(gift = false) {
+  function follow(gift = false, shortcut?: Entry["shortcut"]) {
     void task(async () => {
       const a = await session.access();
       const board = await lab.board();
@@ -44,8 +47,10 @@ export function SalesDesk(props: Desk) {
         ephemeral: local.ephemeral,
         reminder: !!a.reminder,
         gift,
+        shortcut,
         today,
       });
+      showDay(false);
       toTop();
     });
   }
@@ -286,6 +291,20 @@ export function SalesDesk(props: Desk) {
         return null;
     }
   };
+  if (day && !hidden && !paused)
+    return (
+      <DayDesk
+        key={props.dayStamp}
+        {...props}
+        working={busy}
+        warning={note}
+        shortcut={(x) => follow(false, x)}
+        back={() => {
+          showDay(false);
+          toTop();
+        }}
+      />
+    );
   if (entry && !hidden && !paused)
     return (
       <FollowupDesk
@@ -337,12 +356,23 @@ export function SalesDesk(props: Desk) {
         mood={busy ? "working" : viewed ? "done" : mode === "home" ? "hello" : "clarify"}
       />
       {mode === "home" && !hidden && !paused && !busy && (
-        <Pick
-          icon={ListPlus}
-          title="البيع والمتابعة"
-          sub="خطوة اليوم، الهدايا، ردود الزبائن ومحادثاتي"
-          onPress={() => follow()}
-        />
+        <>
+          <Pick
+            icon={MessageCircle}
+            title="خطوة اليوم · ودّيني"
+            sub="راجعي أولوياتك واضبطي المبادرة على الرئيسية"
+            onPress={() => {
+              showDay(true);
+              toTop();
+            }}
+          />
+          <Pick
+            icon={ListPlus}
+            title="البيع والمتابعة"
+            sub="خطوة اليوم، الهدايا، ردود الزبائن ومحادثاتي"
+            onPress={() => follow()}
+          />
+        </>
       )}
       {(mode === "edit" || viewed) && !hidden && !!previous.length && (
         <Card style={{ gap: 7 }}>

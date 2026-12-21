@@ -67,7 +67,9 @@ function Trial({ t }: { t: Tools }) {
         المحفظة.
       </Txt>
       <Button
-        title={unknown ? "تحقّقي من الإيصال قبل أي محاولة" : record ? "حدّثي سجل التجربة" : "افتحي حساب التجربة"}
+        title={
+          unknown ? "تحقّقي من الإيصال قبل أي محاولة" : record ? "حدّثي سجل التجربة" : "افتحي حساب التجربة"
+        }
         onPress={() => fetch("billing")}
       />
       {record && !unknown && (
@@ -162,9 +164,11 @@ const choices = [
   ["trial", "تجربة الاشتراك", "معاينة وإيصال واسترداد برصيد تجريبي", WalletCards],
 ] as const;
 type Section = (typeof choices)[number][0] | "team";
-export function ExpansionDesk({ t, back }: { t: Tools; back: () => void }) {
-  const [page, set] = useState<Section>();
+export function ExpansionDesk({ t, back, initial }: { t: Tools; back: () => void; initial?: Section }) {
   const warda = t.desk.plan === "warda";
+  const allowed =
+    initial === "team" ? warda && t.desk.supervisor : warda || initial === "offers" || initial === "campaign";
+  const [page, set] = useState<Section | undefined>(allowed ? initial : undefined);
   function go(next?: Section) {
     if (t.session.busy) return;
     set(next);
