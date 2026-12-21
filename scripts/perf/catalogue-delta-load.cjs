@@ -247,6 +247,8 @@ const retryMs = (e) => {
   return base * (0.75 + random() * 0.5);
 };
 const BUSY_RETRIES = 40;
+// A viewer told to wait for a wide page comes back after retry_ms each time, for at most this many times a page.
+const WAIT_RETRIES = 400;
 // Bytes and gzip bytes of each top-level section of an answer.
 function sections(out, ans, withGzip) {
   out.sections = out.sections || {};
@@ -275,11 +277,25 @@ async function syncSession(pool, s, out, { gzipEvery = 1, profile = false } = {}
   do {
     let a;
     for (let attempt = 0; ; attempt++) {
-      try { a = await rpc(pool, s, sql, [s.cursor, page], { profile }); break; } catch (e) {
+      try { a = await rpc(pool, s, sql, [s.cursor, page], { profile }); } catch (e) {
         if (e.code !== '55P03' || attempt >= BUSY_RETRIES) throw e;
         r.busy++; out.busy = (out.busy || 0) + 1;
         await sleep(retryMs(e));
+        continue;
       }
+      // A wide page that is not ready yet (step 6): `mode: 'wait'` and the server's retry_ms; the same cursor and page
+      // are asked again, as the app does (PR B). Its time and bytes count like any call.
+      if (a.text.length < 200 && a.text.includes('"wait"')) {
+        const w = JSON.parse(a.text);
+        if (w.mode === 'wait') {
+          if (attempt >= WAIT_RETRIES) throw Object.assign(new Error('still waiting after ' + attempt + ' retries'), { code: 'WAIT' });
+          out.latency.push(a.ms); out.queue.push(a.queue); out.calls++; out.waits = (out.waits || 0) + 1; r.waits = (r.waits || 0) + 1;
+          bytes += Buffer.byteLength(a.text);
+          await sleep(w.retry_ms * (0.9 + random() * 0.2));
+          continue;
+        }
+      }
+      break;
     }
     out.latency.push(a.ms); out.queue.push(a.queue); out.calls++;
     if (a.self) for (const [f, [n, t]] of Object.entries(a.self)) { const x = r.self[f] || (r.self[f] = [0, 0]); x[0] += n; x[1] += t; }
@@ -299,7 +315,7 @@ async function syncSession(pool, s, out, { gzipEvery = 1, profile = false } = {}
     r.patchRows += (ans.patches || []).reduce((n, b) => n + b.r.length, 0);
     r.removed += (ans.removed || []).length;
     if (ans.remaining || ans.stock) r.lanes = true;
-    if (ans.top) r.top = true;
+    if (ans.top || ans.top_patch) r.top = true;
     if (ans.page) { nb = Number(ans.page.split('.')[2]); page = ans.page; } else { page = null; if (ans.cursor) s.cursor = ans.cursor; }
   } while (page);
   r.complete = !!first.complete;
@@ -552,7 +568,7 @@ async function step(ctx, n, before) {
   const syncs = out.syncs;
   const res = {
     sessions: n, supervisors: supervisors.length, teams, window_s: round(wall, 1), syncs, calls: out.calls, errors: out.errors, timeouts: out.timeouts || 0,
-    busy: out.busy || 0, converge_ms: convergeReport(out),
+    busy: out.busy || 0, waits: out.waits || 0, converge_ms: convergeReport(out),
     target_rate_per_s: round(rate, 3), rate_per_s: round(syncs / wall, 3),
     latency_ms: { p50: round(pct(out.latency, 50)), p95: round(pct(out.latency, 95)), p99: round(pct(out.latency, 99)), max: round(Math.max(...out.latency)) },
     queue_ms: { p95: round(pct(out.queue, 95)), max: round(Math.max(...out.queue)) },
@@ -646,7 +662,7 @@ async function wide(ctx, event, limit) {
   const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
   const res = {
     event, sessions: sessions.length, page_calls: out.calls, pages: nb, wall_s: round(wall, 1), errors: out.errors, timeouts: out.timeouts || 0,
-    busy: out.busy || 0, converge_ms: convergeReport(out), sections: sectionsReport(out, out.syncs),
+    busy: out.busy || 0, waits: out.waits || 0, converge_ms: convergeReport(out), sections: sectionsReport(out, out.syncs),
     db_exec_ms: round(st.ms, 1), db_cores: round(st.ms / 1000 / wall, 3), cpu_core_s: round(cpu1 - cpu0, 1),
     latency_ms: { p50: round(pct(out.latency, 50)), p95: round(pct(out.latency, 95)), p99: round(pct(out.latency, 99)) },
     memo_computations: memo.n, memo_audiences: memo.auds, memo_bound: affected * nb,
@@ -754,6 +770,23 @@ function dayModel(ramp, wides, old, boundary = []) {
     log('first downloads', JSON.stringify(firstDownload), 'cards', cards);
     await db.end();
 
+    // --wide-only [--events a,b] [--wide-slots n]: the wide events alone on the built database (step 6 iterations);
+    // the measure file is left alone unless --out names another file, where they are written under runs[<skus>].wide_only.
+    if (args['wide-only']) {
+      const adm = new Client(conn()); await adm.connect();
+      if (args['wide-slots']) await adm.query(`alter database ${DB} set naturecare.catalogue_wide_slots = '${Number(args['wide-slots'])}'`);
+      else await adm.query(`alter database ${DB} reset naturecare.catalogue_wide_slots`);
+      await adm.end();
+      const limit = args['wide-sessions'] && args['wide-sessions'] !== 'all' ? Number(args['wide-sessions']) : null;
+      const res = [];
+      for (const e of (args.events || 'team_margin,team_margin_again,store_wide_offer,tier_revision,store_wide_offer_past').split(',')) res.push(await wide(ctx, e, limit));
+      if (args.out) {
+        const m = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : { schema: 1, runs: {} };
+        (m.runs[String(SKUS)] = m.runs[String(SKUS)] || {}).wide_only = { generated_at: new Date().toISOString(), slots: args['wide-slots'] || 'default', wide: res };
+        fs.writeFileSync(OUT, JSON.stringify(m, null, 1) + '\n');
+      }
+      return;
+    }
     const probes = await probe(ctx);
     log('probe', JSON.stringify(Object.fromEntries(Object.entries(probes).map(([k, v]) => [k, { rows: v.products_rows, buffers: v.buffers, bytes: v.bytes, ms: v.ms }]))));
     if (PROFILE) for (const [k, v] of Object.entries(probes)) log('profile', k, v.profile);

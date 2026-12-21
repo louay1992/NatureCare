@@ -15,6 +15,7 @@
     "naturecare_private.staff_accounts": "Gate: the supervisor's staff row is read on every call.",
     "naturecare_private.store_views": "Transient: the customer store's per-transaction view binding.",
     "naturecare_private.catalogue_card_memo": "Memo: an audience's computed cards, used only when catalogue_changed finds nothing between its snapshot and the viewer's (gap plan step 3a).",
+    "naturecare_private.catalogue_card_memo_size": "Memo bookkeeping: the row count of an audience's card memo, read only to decide when to evict its oldest rows (bounded caps); never part of a card.",
     "naturecare_private.catalogue_order_memo": "Memo: an audience's card order, used only when catalogue_changed finds nothing that may move a card between its snapshot and now (gap plan step 5).",
     "naturecare_private.catalogue_top_memo":"Memo: an audience's computed top-level keys, used only when catalogue_changed finds no top change between its snapshot and the viewer's (gap plan step 3b).",
     "public.subscription_owners": "Gate: owner accounts are checked on every call.",
@@ -26,7 +27,9 @@
     "naturecare_private.catalogue_compact": "The compacted change log: written only by catalogue_compact() from catalogue_changes, read by the sync for cursors older than the pruning point.",
     "naturecare_private.catalogue_log_state": "Log bookkeeping (pruned_through, schema_epoch): a move of either forces a complete set through the cursor checks, not through the log.",
     "naturecare_private.catalogue_team_patches": "The sync's own memo of a team's wide patch, keyed by the change that caused it; written only by the sync, never catalogue content.",
-    "naturecare_private.catalogue_label_cache": "The sync's own cache of each product's availability label, kept with its snapshot and reused only while no input of that label (`a` or content `p` of the product, its family, box or sachet, or `A`) changed since; written only by the sync, never catalogue content."
+    "naturecare_private.catalogue_label_cache": "The sync's own cache of each product's availability label, kept with its snapshot and reused only while no input of that label (`a` or content `p` of the product, its family, box or sachet, or `A`) changed since; written only by the sync, never catalogue content.",
+    "naturecare_private.catalogue_label_lap": "The progress of the labels' background lap (position, start, last geography and prune seen, last step); written only by the sync's lap step and its optional job, never catalogue content.",
+    "naturecare_private.catalogue_label_requests": "Requests for a labels' lap, appended by a sync that left a stale label behind and deleted by the lap; never catalogue content."
   },
   "columns": {
     "public.captains": {

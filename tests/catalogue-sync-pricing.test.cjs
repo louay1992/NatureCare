@@ -45,6 +45,8 @@ test('catalogue sync | margins, settings, tiers, guidance and provinces as field
   const cards=states.A1.order.length;
   assert.ok(s.A1.patches>=cards,`A1: ${s.A1.patches} patches for ${cards} cards`);
   assert.equal(s.A2.patches,s.A1.patches);
+  // Step 6: a margin hides no card here, so nothing is removed (the group keys of every family, 13.8 kB, were sent).
+  assert.equal(total(s,'removed',['A1','A2']),0,'no removed key');
   none(s,['B1','sup','supB']);
   const after=Number(await c.one('select count(*) from naturecare_private.catalogue_team_patches'));
   assert.equal(after-before,s.A1.pages,'one memo row per page for team A, shared by A1 and A2');
@@ -68,10 +70,11 @@ test('catalogue sync | margins, settings, tiers, guidance and provinces as field
    for(const k of ['complements','alternatives','fresh','fresh_rank'])assert.equal(f.has(k),false,`${v}: ${k} did not change`);
    assert.ok(f.has('price'),`${v}: the prices changed`);
    // The deal offers carry prices, so their objects (in `dict`) change with the margin and dominate what is left.
-   assert.ok(s[v].bytes<firstWide*0.8,`${v}: ${s[v].bytes} bytes against ${firstWide} for the first margin change`);
+   // (The first margin change no longer sends removed keys, so the margins below are against its patches alone.)
+   assert.ok(s[v].bytes<firstWide*0.9,`${v}: ${s[v].bytes} bytes against ${firstWide} for the first margin change`);
    const rest=s[v].bytes-dictBytes(s[v]);
    // What is left is each card's key and its new prices (this fixture's relation lists are short).
-   assert.ok(rest<firstRest*0.6,`${v}: ${rest} bytes besides the changed deal offers, against ${firstRest} the first time`);
+   assert.ok(rest<firstRest*0.8,`${v}: ${rest} bytes besides the changed deal offers, against ${firstRest} the first time`);
   }
   none(s,['B1','sup','supB']);
   t.diagnostic(`second margin: ${s.A1.patches} rows, ${s.A1.bytes} bytes (first ${firstWide})`);
@@ -99,7 +102,7 @@ test('catalogue sync | margins, settings, tiers, guidance and provinces as field
   s=await step('guidance',()=>c.raw(`insert into naturecare_private.seller_guidance(revision,settings)
    select revision+1,settings||'{"enabled":false}' from naturecare_private.seller_guidance order by revision desc limit 1`));
   assert.equal(total(s,'cards'),0);
-  for(const v of ['A1','B1'])assert.ok(s[v].answers[0].top,`${v} gets the new top-level keys`);
+  for(const v of ['A1','B1'])assert.ok(s[v].answers[0].top||s[v].answers[0].top_patch,`${v} gets the new top-level keys`);
   s=await step('province rename',()=>c.raw("update delivery_provinces set name='Aleppo city' where id=$1",[c.provinceB]));
   assert.equal(total(s,'cards'),0,'the clearance cards are patched');
  });

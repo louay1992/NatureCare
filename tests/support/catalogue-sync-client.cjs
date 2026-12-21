@@ -24,12 +24,12 @@ const fullOf=role=>SUPERVISORS.has(role)?'supervisor_storefront_catalog':'commer
 const empty=()=>({byKey:new Map(),order:[],top:{},cursor:null,labels:{products:{},multi_provinces:[]}});
 
 // The labels lane (§7): `all` replaces the map, otherwise `set` (product → dictionary key) and `del` change it;
-// `multi_provinces` comes with every lane.
+// `multi_provinces` comes only with every label (`all`, a geography change); a subset lane keeps the list held.
 function mergeLabels(held,lane){
  const products=lane.all?{}:{...held.products};
  for(const id of lane.del||[])delete products[id];
  for(const [id,k] of Object.entries(lane.set||{}))products[id]=lane.dict[k];
- return {products,multi_provinces:lane.multi_provinces};
+ return {products,multi_provinces:lane.multi_provinces??held.multi_provinces};
 }
 const assembleLabels=state=>({products:state.labels.products,multi_provinces:state.labels.multi_provinces});
 
@@ -75,6 +75,23 @@ function lanes(card,remaining,stock){
  return changed?out:card;
 }
 
+// The remaining lane on the top-level keys (gap plan step 3c): every object there with an offer id of the lane and a
+// `remaining` field takes the lane's count, never below 0 (as daily_deals shows it). The same object when nothing applies.
+function topLane(top,remaining){
+ const walk=x=>{
+  if(Array.isArray(x)){let changed=false;const y=x.map(v=>{const w=walk(v);if(w!==v)changed=true;return w;});return changed?y:x;}
+  if(!x||typeof x!=='object')return x;
+  let y=x;
+  for(const [k,v] of Object.entries(x)){const w=walk(v);if(w!==v){if(y===x)y={...x};y[k]=w;}}
+  if(typeof x.id==='string'&&x.id in remaining&&'remaining' in x){
+   const r=Math.max(0,Number(remaining[x.id]));
+   if(x.remaining!==r){if(y===x)y={...x};y.remaining=r;}
+  }
+  return y;
+ };
+ return walk(top);
+}
+
 // Apply the pages of one sync (or one repair page). Returns the new state and what still has to be fetched.
 function applyAnswers(state,answers){
  const first=answers[0],last=answers.at(-1);
@@ -97,10 +114,13 @@ function applyAnswers(state,answers){
   Object.assign(remaining,a.remaining||{});
   Object.assign(stock,a.stock||{});
   if(a.top)top=a.top;
+  // Only the top-level keys that changed (gap plan step 3b): those keys replaced, the others kept.
+  if(a.top_patch)top={...top,...a.top_patch};
   if(a.order_hash)hash=a.order_hash;
   if(a.order)order=a.order;
  }
  if(Object.keys(remaining).length||Object.keys(stock).length)for(const [k,card] of byKey)byKey.set(k,lanes(card,remaining,stock));
+ if(Object.keys(remaining).length)top=topLane(top,remaining);
  let needsOrder=false;
  if(complete){
   order=order||[];

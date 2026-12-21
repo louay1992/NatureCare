@@ -3,7 +3,7 @@
    catalogue sync, 20261220120000 to 20261220124500. It runs the migration chain on PGlite, reads every function,
    relation, index and trigger of public and naturecare_private just before 20261220120000 and again after
    20261220124500, and writes the difference as SQL:
-   - the two night jobs unscheduled where pg_cron exists;
+   - the night jobs (the shards' too) unscheduled where pg_cron exists;
    - a guard: every function the script restores must still have the body 20261220124500 left (md5 of its source), so a
      later migration that changed one of them stops the rollback instead of being silently undone;
    - the triggers the chain added, dropped;
@@ -75,7 +75,8 @@ async function generate(){
   '-- 1. The night jobs, where pg_cron exists.',
   `do $$ begin
   if pg_catalog.to_regclass('cron.job') is not null and pg_catalog.to_regprocedure('cron.unschedule(bigint)') is not null then
-    perform cron.unschedule(j.jobid) from cron.job j where j.jobname in ('naturecare-catalogue-nightly', 'naturecare-catalogue-prune');
+    perform cron.unschedule(j.jobid) from cron.job j where j.jobname in ('naturecare-catalogue-nightly', 'naturecare-catalogue-prune')
+      or j.jobname like 'naturecare-catalogue-nightly-%';
   end if;
 end $$;`,'',
   '-- 2. Guard: the functions restored below still have the bodies the stage left.',

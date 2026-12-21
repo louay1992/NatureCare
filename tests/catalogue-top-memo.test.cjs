@@ -8,6 +8,8 @@ const assert=require('node:assert/strict');
 const {syncFixture,sync}=require('./support/catalogue-sync-client.cjs');
 
 const TOP=['basket_tiers','order_tiers','daily_deals','combo_list','price_guidance'];
+// The top-level keys of an answer: every key (`top`) or the changed ones (`top_patch`, gap plan step 3b).
+const topOf=a=>a.top??a.top_patch;
 
 // The function calls of one sync call of `role` from `cursor`, in a transaction that is rolled back (it writes nothing).
 async function callsOf(c,role,cursor){
@@ -34,10 +36,10 @@ test('catalogue top memo | the top-level keys are built once per audience',async
   await c.raw(`insert into product_offers(title,kind,scope,min_total,discount_type,discount_value,active,channels,starts_at,position)
    values('Memo basket','basket','all',333,'percent',3,true,array['customer','personal'],now()-interval '1 hour',5)`);
   const first=await syncOne('A1');
-  assert.ok(first.answers[0].top,'A1 gets the new top-level keys');
+  assert.ok(topOf(first.answers[0]),'A1 gets the new top-level keys');
   const second=await callsOf(c,'A2',states.A2.cursor);
   assert.equal(second.builders,0,`A2 builds no top-level key (${JSON.stringify(second.calls)})`);
-  assert.equal(JSON.stringify(second.answer.top),JSON.stringify(first.answers[0].top));
+  assert.equal(JSON.stringify(topOf(second.answer)),JSON.stringify(topOf(first.answers[0])));
   await check('top from the memo');
  });
 
@@ -47,7 +49,7 @@ test('catalogue top memo | the top-level keys are built once per audience',async
   await c.raw("update product_offers set min_total=555 where title='Memo basket'");
   const third=await callsOf(c,'A2',states.A2.cursor);
   assert.ok(third.builders>0,'the memo is stale for A2');
-  assert.ok(JSON.stringify(third.answer.top).includes('555'),'the newer tier, not the memo');
+  assert.ok(JSON.stringify(topOf(third.answer)).includes('555'),'the newer tier, not the memo');
   await check('top after a stale memo');
  });
 
