@@ -154,3 +154,12 @@ test("labels from the catalogue sync: shown at once, no separate read or copy, t
   assert.equal(h.reads.length, 2);
   h.reads[1].resolve(null); await again;
 });
+
+test("labels restored with the copy on the phone keep the copy's time: an old copy still looks old", () => {
+  const h = harness();
+  const keptAt = h.now - 900_000;
+  h.catalogue.accept(labels("immediate"), keptAt);
+  assert.equal(h.status.get().at, keptAt, "not «confirmed now»: the notice that labels may have changed stays");
+  h.catalogue.accept(labels("immediate"));
+  assert.equal(h.status.get().at, h.now, "the next sync confirms them now");
+});

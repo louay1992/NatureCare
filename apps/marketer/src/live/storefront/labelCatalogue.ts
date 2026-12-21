@@ -79,13 +79,15 @@ export function createLabelCatalogue<L extends Labels>(deps: {
     /** Sign-out and a change of account: the labels, their refresh state and the copy on the phone go; a read or a
      *  restore still in flight is dropped when it lands; the next account reads its own with its first catalogue. */
     /** The labels of a catalogue sync (catalogueSync/merge.ts LabelState, checked by `parse`'s caller): shown at once and
-     *  confirmed now. `null`: the server has no sync (the old full read), so the separate read takes over again. */
-    accept(next: L | null) {
+     *  confirmed now, or at `confirmedAt` (labels restored with the copy on the phone are as old as that copy, so the
+     *  notice that they may have changed still shows). `null`: the server has no sync (the old full read), so the
+     *  separate read takes over again. */
+    accept(next: L | null, confirmedAt?: number) {
       if (next === null) { lane = false; return; }
       if (!lane) { generation++; reading = null; }
       lane = true;
       if (deps.labels.get() !== next) deps.labels.set(next);
-      deps.status.set({ at: now(), failures: 0, loading: false, next: 0 });
+      deps.status.set({ at: confirmedAt ?? now(), failures: 0, loading: false, next: 0 });
       if (!separateCopyRemoved) {
         separateCopyRemoved = true;
         savedAt = 0;

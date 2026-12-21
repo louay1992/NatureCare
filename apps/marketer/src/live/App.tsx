@@ -265,7 +265,8 @@ function Home() {
       if (catalogueSync.current?.owner === user) return;
       const meta = kept.catalogue ?? null;
       catalogueSync.current = { owner: user, state: stateFromCatalog(kept.snapshot.catalog, kept.cursor ?? null, meta?.labels ?? null, meta?.nextChangeAt ?? null) };
-      if (meta?.labels) acceptSyncedLabels(meta.labels);
+      // As old as the copy: the notice that the labels may have changed stays until a sync confirms them.
+      if (meta?.labels) acceptSyncedLabels(meta.labels, kept.at);
     };
     // One catalogue sync (catalogueSync/sync.ts) from what she holds: the state of the last sync, or the catalogue on
     // screen with no cursor (a complete set follows). Its labels go to the availability labels; a server without the sync

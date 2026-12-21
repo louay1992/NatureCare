@@ -87,10 +87,10 @@ export const loadAvailabilityCatalogue = (force = false) => labelCatalogue.load(
  *  no separate read while the sync gives them. `null`: a server without the sync, the separate read takes over. */
 let laneSeen: unknown;
 let laneParsed: AvailabilityCatalogue | null = null;
-export function acceptSyncedLabels(lane: { checked_at?: string; products: Record<string, unknown>; multi_provinces: unknown[] } | null) {
+export function acceptSyncedLabels(lane: { checked_at?: string; products: Record<string, unknown>; multi_provinces: unknown[] } | null, confirmedAt?: number) {
   if (lane === null) { labelCatalogue.accept(null); return; }
   if (lane !== laneSeen) { laneSeen = lane; laneParsed = readCatalogue(lane); }
-  if (laneParsed) labelCatalogue.accept(laneParsed);
+  if (laneParsed) labelCatalogue.accept(laneParsed, confirmedAt);
 }
 /** Sign-out and a change of account (App.tsx, with the sync cursors): the labels, their refresh state and the copy on the
  *  phone go; the next account reads its own with its first catalogue. */
