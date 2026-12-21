@@ -269,9 +269,17 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   console.log('12. labels lane waiting for the label lock: another team still gets the only wide slot');
   // 13. A wide page not ready yet does not hold back the narrow part of the answer (review finding wide-geo-memo-2,
   //     §20.3 "the very next sync"): A1's `wait` answer carries the price patch of the product changed beside the
-  //     team's margin change, without a cursor or page token; the patient retry then converges, exact.
+  //     team's margin change, without a cursor or page token; the patient retry then converges, exact. The catalogue
+  //     spans several pages, and the narrow part of every page rides on the first page's wait (verifier, round 2: only
+  //     page 0's did): a price on another page, and a product hidden there.
+  const nb13=Number((await c.raw('select naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams())) n'))[0].n);
+  const [far,farHidden]=(await c.raw(`select p.id from products p where p.id=any($1::uuid[])
+   and naturecare_private.catalogue_bucket(coalesce(p.family_id,p.id),$2)<>0 order by p.id limit 2`,[[P(3),...c.bulk.slice(60,120)],nb13])).map(x=>x.id);
+  assert.ok(nb13>1&&farHidden,`a catalogue of ${nb13} pages, with products off the first page`);
   await c.raw('update sales_teams set default_margin=default_margin+1 where id=$1',[c.teams.A]);
   await price(W,2,4);
+  await W.query('update products set price=price+3 where id=$1',[far]);
+  await W.query('update products set app_published=false where id=$1',[farHidden]);
   await X.query(`select pg_advisory_lock(${slot})`);
   let w13;
   try{w13=await on(Q1).call('A1','select catalogue_sync($1,null)',[states.A1.cursor]);}
@@ -280,8 +288,12 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   for(const k of ['cursor','page'])assert.ok(!(k in w13),`a wait answer carries no ${k}`);
   const narrow13=[...(w13.cards||[]).map(x=>x.family?'f:'+x.family.id:'s:'+x.id),...(w13.patches||[]).flatMap(b=>b.r.map(row=>row[0]))];
   assert.ok(narrow13.includes('s:'+P(2)),`the narrow patch rides on the wait answer: ${narrow13.slice(0,5).join(', ')}`);
+  assert.ok(narrow13.includes('s:'+far),`and the price of another page: ${narrow13.slice(0,5).join(', ')}`);
+  assert.ok((w13.removed||[]).includes('s:'+farHidden),`and the product hidden on another page: ${JSON.stringify(w13.removed)}`);
   states.A1=(await sync(patient(on(Q1)),'A1',states.A1)).state;
   await exact('after a wait answer with its narrow part');
+  await W.query('update products set app_published=true where id=$1',[farHidden]);
+  await exact('after the hidden product is back');
   console.log(`13. wide page not ready: the wait answer carries the narrow part (${narrow13.length} keys)`);
 
   const labelsExact=async label=>{

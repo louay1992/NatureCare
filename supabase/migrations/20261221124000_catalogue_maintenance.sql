@@ -113,6 +113,13 @@ begin
   delete from naturecare_private.catalogue_team_patches t where t.at < pg_catalog.now() - p_keep
     and exists (select 1 from naturecare_private.catalogue_team_patches n where n.aud = t.aud and n.nb = t.nb and n.bucket = t.bucket
       and (pg_catalog.left(n.mkey, 2) = 's|') = (pg_catalog.left(t.mkey, 2) = 's|') and n.at > t.at);
+  -- And the pages no viewer reads again (review finding wide-geo-memo-9): those of a page count the catalogue no longer
+  -- has (it grew from 16 pages to 32, say: every wide patch is computed with the current count) and those of a team that
+  -- closed or is gone (the storefront's base audience stays). A late viewer of such a page has it computed for her call.
+  delete from naturecare_private.catalogue_team_patches t
+  where t.nb <> naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()))
+    or (t.aud <> '00000000-0000-4000-8000-00000000000b'
+      and not exists (select 1 from public.sales_teams s where s.id = t.aud and s.active));
   -- A cached label older than the log can no longer be checked: it is computed again when asked. Its row stays (a
   -- device may hold that label, 20261221123500).
   update naturecare_private.catalogue_label_cache m set snap = null

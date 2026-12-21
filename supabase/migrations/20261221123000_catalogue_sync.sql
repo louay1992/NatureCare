@@ -593,14 +593,15 @@ returns jsonb language plpgsql volatile security definer set search_path = '' as
 declare
   v jsonb; v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
   v_group integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_group', true), '')::integer, 1));
-  v_mine boolean; v_bs integer[]; v_ev text; v_k text[]; v_c integer;
+  v_mine boolean; v_bs integer[]; v_ev text; v_k text[]; v_c integer; v_cur boolean;
 begin
   select t.body into v from naturecare_private.catalogue_team_patches t
   where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
   if v is not null then return v; end if;
   -- Only the page count the server itself uses for a wide patch is kept: a forged page count is answered for the call
   -- only, so client input can never grow the memo (review finding). Counted on a miss only: a hit reads no product.
-  v_write := v_write and (p_nb = naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()))
+  v_cur := p_nb = naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams()));
+  v_write := v_write and (v_cur
     or exists (select 1 from naturecare_private.catalogue_team_patches t where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb));
   -- A window that ends at a page token the client sent (p_token) is kept only when its key is the current event's: a
   -- token of an earlier event, or a forged one, never writes the memo nor evicts a page of it (review finding
@@ -649,6 +650,14 @@ begin
       where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = x) order by u.n);
   if pg_catalog.cardinality(v_bs) > 0 then
     v := naturecare_private.catalogue_wide_build(p_kind, p_aud, p_key, p_group, p_nb, v_bs, true);
+    -- The audience's pages of a page count the catalogue no longer has are read by no viewer again once a page of the
+    -- current count is kept (review finding wide-geo-memo-9: kept forever before, as the night's jobs are off by
+    -- default). A late viewer of the old count has her page computed for her call. Rows being deleted are skipped.
+    if v_cur then
+      delete from naturecare_private.catalogue_team_patches t
+      where (t.aud, t.mkey, t.nb, t.bucket) in (select x.aud, x.mkey, x.nb, x.bucket from naturecare_private.catalogue_team_patches x
+        where x.aud = p_aud and x.nb <> p_nb for update skip locked);
+    end if;
   end if;
   return case when v_mine then v end;
 end $$;
@@ -657,14 +666,17 @@ end $$;
 -- a page over the slots, between 0.7 and 8 s, spread by ±25% so that the waiting viewers do not come back together, and
 -- never past 8 s. The slots are server-wide (review finding wide-geo-memo-5: counting this audience's pages alone told
 -- the viewers of 50 teams to come back dozens of times a page), so the backlog is the pages this audience's event still
--- lacks and those of every other event being computed now (pages kept in the last 30 s, fewer than its page count).
+-- lacks and those of every other event being computed now (events with a page kept in the last 30 s). Each such event
+-- counts the pages it still lacks against every page it has kept, recent or not (verifier finding, round 2: counting
+-- only the recent rows made a finished event look unfinished, and one under way lack too many pages).
 create function naturecare_private.catalogue_wide_retry_ms(p_aud uuid, p_key text, p_nb integer) returns integer
 language sql volatile set search_path = '' as $$
   select least(8000, (greatest(700, least(8000,
       ((p_nb - (select count(*) from naturecare_private.catalogue_team_patches t where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb))
-        + coalesce((select sum(g.nb - g.n) from (select t.nb, count(*) n from naturecare_private.catalogue_team_patches t
-            where t.at > pg_catalog.now() - interval '30 seconds' and not (t.aud = p_aud and t.mkey = p_key)
-            group by t.aud, t.mkey, t.nb having count(*) < t.nb) g), 0)) * 400
+        + coalesce((select sum(greatest(0, e.nb - (select count(*) from naturecare_private.catalogue_team_patches x
+              where x.aud = e.aud and x.mkey = e.mkey and x.nb = e.nb)))
+            from (select distinct t.aud, t.mkey, t.nb from naturecare_private.catalogue_team_patches t
+              where t.at > pg_catalog.now() - interval '30 seconds' and not (t.aud = p_aud and t.mkey = p_key)) e), 0)) * 400
       / greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_slots', true), '')::integer, 2))))
     * (0.75 + pg_catalog.random() / 2))::integer)
 $$;
@@ -1104,8 +1116,13 @@ begin
       -- at a time).
       v_wait := v_wide is null;
     end if;
-    v_cards := array(select f from pg_catalog.unnest(v_cards) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
-    v_patch := array(select f from pg_catalog.unnest(v_patch) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
+    -- The narrow part of this page; a wait answer carries that of every page (verifier, round 2: a wait on page 0 carried
+    -- page 0's only, 1/16 of it at 5,200 SKUs, so a hide, a recall or a sold-out offer on another page still waited for
+    -- the wide event). The pages that end the wait send their own again with the rest.
+    if not v_wait then
+      v_cards := array(select f from pg_catalog.unnest(v_cards) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
+      v_patch := array(select f from pg_catalog.unnest(v_patch) f where naturecare_private.catalogue_bucket(f, v_nb) = v_b);
+    end if;
     v_both := v_cards || v_patch;
     -- The changed families of this page through the mirrored RPC: full cards where the content changed, field patches
     -- elsewhere; the top-level keys on the first page when anything but the lanes changed.
