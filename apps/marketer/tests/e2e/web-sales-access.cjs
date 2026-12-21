@@ -34,16 +34,16 @@ async function journey(browser, kind, existing = false) {
   const id = key => page.getByTestId(key);
   await page.route("**/*", async r => {
     const req = r.request(), url = new URL(req.url()), p = url.pathname;
-    if (url.origin === base) {
+    if (url.origin === base && !(aiSystem && p === "/api/nature-ai-chat")) {
       const file = path.resolve(root, p.startsWith("/marketer/") ? p.slice(10) : "index.html");
       if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return r.fulfill({ status: 404 });
       return r.fulfill({ path: file });
     }
-    if (url.origin !== api) return r.abort();
+    if (url.origin !== api && !(aiSystem && url.origin === base && p === "/api/nature-ai-chat")) return r.abort();
     if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers });
     const answer = (json, status = 200) => r.fulfill({ json, status, headers });
     const body = req.postData() ? req.postDataJSON() : {};
-    if (aiSystem && p.endsWith("/nature-ai")) {
+    if (aiSystem && (p.endsWith("/nature-ai") || p === "/api/nature-ai-chat")) {
       aiActions.push(body.action);
       const plan = kind === "supervisor" ? "warda" : "zahra";
       if (body.action === "workspace") return answer({ok:true,role:kind,teamId:"t1",storeId:user.id,plan});

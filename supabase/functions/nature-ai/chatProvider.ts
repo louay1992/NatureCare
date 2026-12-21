@@ -1,5 +1,6 @@
 import { acceptance, intents, isDirection, isQuestion, type Direction, type Question } from "./dialogue.ts";
 import { type Data, type Seat, object, fail } from "./laboratory.ts";
+import { marketAllowed } from "./markets.ts";
 
 type Pricing = {
   input: number;
@@ -52,7 +53,7 @@ export function createProvider(
       typeof model !== "string" ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(model) ||
       !object(approvedAccounts) ||
-      !Array.isArray(markets) ||
+      !(Array.isArray(markets) || (web && markets === "supported")) ||
       !object(pricing)
     )
       return;
@@ -69,11 +70,8 @@ export function createProvider(
         const country = approvedAccounts[seat.account];
         return (
           Object.hasOwn(approvedAccounts, seat.account) &&
-          typeof country === "string" &&
-          /^[A-Z]{2}$/.test(country) &&
-          !["XX", "SY"].includes(country) &&
-          markets.includes(country) &&
-          (web || country === seat.country)
+          marketAllowed(seat.country, markets) &&
+          (country === seat.country || (web && country === true))
         );
       },
       async respond(q, plan) {

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {company,id}=require('./goals-fixture.cjs');
 const {claims,seedAccount}=require('./database-fixture.cjs');
 const {createNatureAiHandler}=require('../supabase/functions/nature-ai/handler.ts');
+const {signMarket}=require('../supabase/functions/nature-ai/marketProof.ts');
 const origin='https://dashboard.nature-care.net',sellerOrigin='https://web.nature-care.net';
 
 test('web release | live membership without a public store, role plans, consent, stop and tenant isolation',async t=>{
@@ -25,8 +26,11 @@ test('web release | live membership without a public store, role plans, consent,
   const errors=[];
   let calls=0;
   const conversation={model:"test",pricing:{input:100000,output:200000,account:20000,daily:200000,monthly:1000000,total:10000000},
-    authorized:seat=>seat.account===c.who("seller").uid,respond:async()=>{calls++;return {cost:40,direction:{intent:"discover",keywords:"سيروم",pick:0,copy:""}}}};
-  const handler=createNatureAiHandler({enabled:true,webRelease:true,origin,sellerOrigin,conversation,
+    authorized:seat=>seat.account===c.who("seller").uid && ["AE","FR"].includes(seat.country),respond:async()=>{calls++;return {cost:40,direction:{intent:"discover",keywords:"سيروم",pick:0,copy:""}}}};
+  const keys=await crypto.subtle.generateKey("Ed25519",true,["sign","verify"]);
+  const privateKey=Buffer.from(await crypto.subtle.exportKey("pkcs8",keys.privateKey)).toString("base64");
+  const marketPublicKey=Buffer.from(await crypto.subtle.exportKey("spki",keys.publicKey)).toString("base64");
+  const handler=createNatureAiHandler({enabled:true,webRelease:true,origin,sellerOrigin,conversation,marketPublicKey,
     seats:[],countries:[],identify,probe(){throw Error('external provider');},
     async rpc(name,args){
       assert.ok(['nature_ai_control','nature_ai_ledger','nature_ai_expand','nature_ai_followup'].includes(name));
@@ -36,9 +40,11 @@ test('web release | live membership without a public store, role plans, consent,
         return await c.one('select '+name+'('+params.map((_,i)=>'$'+(i+1)).join(',')+')',params);
       }catch(e){errors.push(e.message);throw e;}
     }});
-  async function send(token,action,selector,extra={},site=selector?sellerOrigin:origin){
-    const res=await handler(new Request(site,{method:'POST',headers:{origin:site,authorization:'Bearer '+token,
-      'content-type':'application/json'},body:JSON.stringify({action,scope:selector,...extra})}));
+  async function send(token,action,selector,extra={},site=selector?sellerOrigin:origin,country="AE"){
+    const raw=JSON.stringify({action,scope:selector,...extra});
+    const headers={origin:site,authorization:'Bearer '+token,'content-type':'application/json'};
+    if(country) headers["x-nature-ai-market"]=await signMarket(privateKey,country,token,raw)??"";
+    const res=await handler(new Request(site,{method:'POST',headers,body:raw}));
     assert.deepEqual(errors,[]);
     return res.json();
   }
@@ -79,10 +85,14 @@ test('web release | live membership without a public store, role plans, consent,
     assert.equal((await send(who,'consent',sel,{purpose:'reminder'})).reminder,true);
     const message={operationId:crypto.randomUUID(),accept:"assisted-text-v1",question:{text:"شو عنا سيرومات؟",context:"start",previous:""}};
     assert.equal((await send(who,"conversation",sel,{...message,accept:false})).ok,false);
+    assert.equal((await send(who,"eligibility",sel,{},sellerOrigin,null)).conversation,undefined);
+    assert.equal((await send(who,"conversation",sel,message,sellerOrigin,null)).code,"market_blocked");
+    assert.equal((await send(who,"conversation",sel,message,sellerOrigin,"SY")).code,"market_blocked");
     const result=await send(who,"conversation",sel,message);
     if(who==="seller"){
       assert.equal(result.direction?.keywords,"سيروم");
-      assert.equal((await send(who,"conversation",sel,message)).local,true);
+      assert.equal((await send(who,"conversation",sel,message,sellerOrigin,"FR")).local,true);
+      assert.equal((await send(who,"eligibility",sel,{},sellerOrigin,"FR")).conversation,true);
     }else assert.equal(result.ok,false);
     assert.equal(calls,1);
     assert.equal((await send(who,"balance",sel)).remaining,units);

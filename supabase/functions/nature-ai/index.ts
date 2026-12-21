@@ -28,6 +28,7 @@ const allowed = (name: string) => (env.get(name) ?? "").split(",").map((x) => x.
 Deno.serve(createNatureAiHandler({
   enabled,
   webRelease,
+  marketPublicKey: env.get("NATURE_AI_CHAT_GATEWAY_PUBLIC_KEY"),
   conversation: createProvider((key) => env.get(key),webRelease),
   origin: webRelease ? "https://dashboard.nature-care.net" : PREVIEW_ORIGIN,
   sellerOrigin: webRelease ? "https://web.nature-care.net" : "https://naturecare-quick-preview.louay-darweesh.chatgpt.site",

@@ -421,3 +421,91 @@ test("system facts use verified counts, date and capped-history labels instead o
     /1 خيار ربحه مثبّت/,
   );
 });
+
+test("web market proofs bind country, request, token and time; travel never widens account access", async () => {
+  const { signMarket, verifyMarket } = require("../supabase/functions/nature-ai/marketProof.ts");
+  const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+  const priv = Buffer.from(await crypto.subtle.exportKey("pkcs8", keys.privateKey)).toString("base64");
+  const pub = Buffer.from(await crypto.subtle.exportKey("spki", keys.publicKey)).toString("base64");
+  const now = Date.now(),
+    raw = '{"action":"eligibility"}',
+    token = "fixture";
+  const proof = await signMarket(priv, "FR", token, raw, now);
+  assert.equal(await verifyMarket(pub, proof, token, raw, now), "FR");
+  assert.equal(await verifyMarket(pub, proof, "other", raw, now), undefined);
+  assert.equal(await verifyMarket(pub, proof, token, raw + " ", now), undefined);
+  assert.equal(await verifyMarket(pub, proof.replace("FR.", "AE."), token, raw, now), undefined);
+  assert.equal(await verifyMarket(pub, proof, token, raw, now + 31000), undefined);
+  assert.equal(await verifyMarket(pub, null, token, raw, now), undefined);
+  assert.equal(await signMarket(priv, "SY", token, raw, now), undefined);
+  const settings = {
+    ...config,
+    environment: "web",
+    approvedAccounts: { fixture: true },
+    markets: ["FR", "AE", "SY"],
+  };
+  const web = createProvider((key) => (key.endsWith("CONFIG") ? JSON.stringify(settings) : "dummy"), true);
+  assert.equal(web.authorized({ ...seat, country: "FR" }), true);
+  assert.equal(web.authorized({ ...seat, country: "AE" }), true);
+  for (const country of ["XX", "SY", "KP"]) assert.equal(web.authorized({ ...seat, country }), false);
+  assert.equal(web.authorized({ ...seat, account: "outsider", country: "FR" }), false);
+  const worldwide = createProvider(
+    (key) => (key.endsWith("CONFIG") ? JSON.stringify({ ...settings, markets: "supported" }) : "dummy"),
+    true,
+  );
+  for (const country of ["FR", "AE", "GB", "US", "JP", "IQ", "LB"])
+    assert.equal(worldwide.authorized({ ...seat, country }), true);
+  for (const country of ["SY", "XX", "CN", "IR", "KP", "UA"])
+    assert.equal(worldwide.authorized({ ...seat, country }), false);
+});
+
+test("web gateway signs the platform country only, never the caller's claimed header", async () => {
+  const { default: gateway } = await import("../netlify/edge-functions/nature-ai-chat.ts");
+  const { verifyMarket } = require("../supabase/functions/nature-ai/marketProof.ts");
+  const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+  const privateKey = Buffer.from(await crypto.subtle.exportKey("pkcs8", keys.privateKey)).toString("base64");
+  const publicKey = Buffer.from(await crypto.subtle.exportKey("spki", keys.publicKey)).toString("base64");
+  const originalFetch = globalThis.fetch,
+    originalNetlify = globalThis.Netlify;
+  const site = "https://web.nature-care.net",
+    token = "fixture",
+    raw = '{"action":"eligibility"}';
+  const context = { deploy: { context: "production" }, geo: { country: { code: "FR" } } };
+  const request = (origin = site, body = raw) =>
+    new Request(site + "/api/nature-ai-chat", {
+      method: "POST",
+      headers: {
+        origin,
+        authorization: "Bearer " + token,
+        apikey: "public",
+        "content-type": "application/json",
+        "x-nature-ai-market": "AE.123.forged",
+      },
+      body,
+    });
+  let calls = 0;
+  try {
+    globalThis.Netlify = { env: { get: () => privateKey } };
+    globalThis.fetch = async (url, options) => {
+      calls++;
+      assert.equal(url, "https://kppfaheorfkpifihjcpw.supabase.co/functions/v1/nature-ai");
+      assert.equal(options.body, raw);
+      const proof = options.headers.get("x-nature-ai-market");
+      if (calls === 1) assert.equal(await verifyMarket(publicKey, proof, token, raw), "FR");
+      else assert.equal(proof, null);
+      return Response.json({ ok: true });
+    };
+    assert.equal((await gateway(request(), context)).status, 200);
+    assert.equal((await gateway(request(), { ...context, geo: { country: { code: "SY" } } })).status, 200);
+    assert.equal((await gateway(request("https://elsewhere.test"), context)).status, 403);
+    assert.equal(
+      (await gateway(request(), { ...context, deploy: { context: "deploy-preview" } })).status,
+      403,
+    );
+    assert.equal((await gateway(request(site, '{"action":"run"}'), context)).status, 403);
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.Netlify = originalNetlify;
+  }
+});
