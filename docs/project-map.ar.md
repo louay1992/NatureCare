@@ -1,5 +1,9 @@
 # خريطة مشروع NatureCare
 
+## إتاحة زَهرة ووَردة على الويب · ٢١ كانون الأول ٢٠٢٦
+
+تخدم دالة `nature-ai` واجهة البيع في `web.nature-care.net` وإعدادات المالك في `dashboard.nature-care.net`. يستخدم مسار الويب صلاحيات البيع الشخصية دون اشتراط نشر متجر. [التشغيل والإيقاف](nature-ai-lab.ar.md) · [سجل النشر](handoff/2026-12-21-1156-chatgpt-nature-ai-web.ar.md).
+
 ## مختبر NatureCare AI · مسوّدة ٢٠ كانون الأول ٢٠٢٦
 
 تربط [المرحلة الأولى](nature-ai-lab.ar.md) وحدة البيع المشتركة في `apps/marketer/src/live/natureAi` ولوحة المالك في `console-nature-ai.js` بدالة `supabase/functions/nature-ai`. تفصل الترحيلات الثلاثة دفتر الاستخدام وهوية الجلسة وضوابط المختبر. لا يُفتح مدخل بيع أو اشتراك فعلي في هذه المرحلة.
