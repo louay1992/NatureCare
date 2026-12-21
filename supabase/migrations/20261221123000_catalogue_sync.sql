@@ -172,14 +172,18 @@ $$;
 -- no device holds (step 6: 209 KB of every team-margin answer at 5,200 SKUs).
 create function naturecare_private.catalogue_fam_keys(p_fams uuid[], p_shown boolean) returns table (fam uuid, gkey text)
 language sql stable set search_path = '' as $$
-  select f.f, 'f:' || f.f from pg_catalog.unnest(p_fams) f(f)
-  where (not p_shown and not exists (select 1 from public.products q where q.id = f.f or q.family_id = f.f))
-    or exists (select 1 from public.products q where (q.id = f.f or q.family_id = f.f) and q.published_at is not null
-      and (q.family_id is null or q.active) and (not p_shown or q.option_value is not null))
-  union
-  select f.f, 's:' || f.f from pg_catalog.unnest(p_fams) f(f)
-  where not p_shown and not exists (select 1 from public.products q where q.id = f.f
-    and (q.published_at is null or (q.family_id is not null and not q.active)))
+  -- The family's products read once (not once to see none is left, once more to find a shown one, and once more for
+  -- the key's own product). `own`: the key's own product is unpublished, or an inactive option member; written as a
+  -- NOT EXISTS, that check was planned as a sorted sequential scan of every product (2,000 rows for a five-card answer
+  -- on the grown fixture).
+  select f.f, k.gkey from pg_catalog.unnest(p_fams) f(f)
+    cross join lateral (select pg_catalog.count(*) n, pg_catalog.count(*) filter (where q.published_at is not null
+        and (q.family_id is null or q.active) and (not p_shown or q.option_value is not null)) shown,
+        pg_catalog.bool_or(q.id = f.f and (q.published_at is null or (q.family_id is not null and not q.active))) own
+      from public.products q where q.id = f.f or q.family_id = f.f) x
+    cross join lateral (values ('f:' || f.f, (not p_shown and x.n = 0) or x.shown > 0),
+      ('s:' || f.f, not p_shown and x.own is not true)) k(gkey, keep)
+  where k.keep
   union
   select coalesce(p.family_id, p.id), 's:' || p.id from public.products p
     left join public.product_categories c on c.id = p.category_id and c.active
