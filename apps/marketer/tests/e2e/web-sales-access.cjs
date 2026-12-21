@@ -148,6 +148,8 @@ async function journey(browser, kind, existing = false) {
         assert.equal(aiActions.filter(x=>x==="conversation").length,1);
         assert.deepEqual(errors,[]);
         await shot("ai-system");
+        await ask("دوري بالنظام عن التسعير",/ما لقيت مقال معتمد/);
+        assert.equal(aiActions.filter(x=>x==="conversation").length,1);
         await ask("راجعي طلباتي السابقة",/عندك 1 طلب مسجّل/);
         await ask("راجعيهن انت وعطيني تفاصيل سريعة عنهم",/ما وصل ردّ من الزبونة/);
         await page.waitForFunction(()=>document.querySelectorAll('[aria-label^="سجل طلب"]').length===1);
@@ -160,11 +162,16 @@ async function journey(browser, kind, existing = false) {
         assert.equal(aiActions.filter(x=>x==="conversation").length,1);
         assert.equal(aiActions.filter(x=>x==="orderReview").length,3);
         assert.deepEqual(errors,[]);
+        await page.getByText("زيادة الربح",{exact:true}).last().waitFor();
         await shot("plans");
+        await ask("افتحي محادثة جديدة",/وضع محلي · فعّلي الذكاء الاصطناعي/);
+        assert.equal(await page.getByText("ضبط ربح المنتجات",{exact:true}).count(),0);
+        assert.equal(aiActions.filter(x=>x==="conversation").length,1);
+        await ask("ساعديني أضبط ربحي",/الربح المقترح/);
         await button("راجعي الخطة قبل الحفظ").click();
         await id("personal-review").waitFor();
         await page.getByText(/معاينة بالأسعار الحالية/).first().waitFor();
-        assert.equal(planReads,3);
+        assert.equal(planReads,4);
         assert.deepEqual(errors,[]);
         await shot("handoff");
         console.log("PASS verified system questions, separate consent and model isolation",kind);

@@ -452,6 +452,13 @@ test("web market proofs bind country, request, token and time; travel never wide
   assert.equal(web.authorized({ ...seat, country: "AE" }), true);
   for (const country of ["XX", "SY", "KP"]) assert.equal(web.authorized({ ...seat, country }), false);
   assert.equal(web.authorized({ ...seat, account: "outsider", country: "FR" }), false);
+  const limited = (approvedAccounts) =>
+    createProvider(
+      (key) => (key.endsWith("CONFIG") ? JSON.stringify({ ...settings, approvedAccounts }) : "dummy"),
+      true,
+    );
+  assert.ok(limited({ a: true, b: true }).authorized({ ...seat, account: "b", country: "FR" }));
+  assert.equal(limited({ a: true, b: true, other: true }), undefined);
   const worldwide = createProvider(
     (key) => (key.endsWith("CONFIG") ? JSON.stringify({ ...settings, markets: "supported" }) : "dummy"),
     true,
@@ -655,8 +662,11 @@ test("preview uses the actual six plans, pinned gains and no-loss exclusions, in
   const before = JSON.stringify(data);
   const plan = reviewPlan("اضبطي ربحي وقارني الخطط الست بدون ما ينقص ربحي");
   const r = pricingResult(plan, data, index, false);
-  assert.match(r.text, /مثبّت 1 · عروض 1/);
-  assert.match(r.text, /استثنينا 1/);
+  const values = Object.fromEntries(r.stats.map(({ label, value }) => [label, value]));
+  assert.equal(values["مثبّت"], 1);
+  assert.equal(values["عروض"], 1);
+  assert.equal(values["استثناء النقص"], 1);
+  assert.match(r.text, /معاينة فقط/);
   assert.equal(r.cards.length, 9);
   assert.equal(
     r.cards.some((c) => c.title === "a" || c.title === "f"),
@@ -665,7 +675,10 @@ test("preview uses the actual six plans, pinned gains and no-loss exclusions, in
   assert.equal(JSON.stringify(data), before);
   assert.equal(pricingResult({ ...plan, compare: false }, data, index, true).cards.length, 0);
   for (let i = 0; i < 5000; i++) index.set("big" + i, { ...index.get("c"), id: "big" + i, price: 100 + i });
-  assert.match(pricingResult(plan, data, index, false).text, /5003 لأول مرة/);
+  assert.equal(
+    pricingResult(plan, data, index, false).stats.find((s) => s.label === "تسعير جديد").value,
+    5003,
+  );
 });
 
 test("reject incomplete or inconsistent reports and exclude timeline notes", () => {
@@ -752,4 +765,94 @@ test("a general explanation needs the private seat and cannot insert an operatio
   const ask = fixture();
   assert.equal(ask("شو عنا shampoo", { privateAgent: true }).ids[0], "4");
   assert.equal(ask("شو عنا شامببو", { privateAgent: true }).ids[0], "4");
+});
+
+test("typed reset and pricing follow-ups undo only the specified filter", () => {
+  const { startsNewThread } = require("../apps/marketer/src/live/natureAi/conversation.ts");
+  const { reviewPlan } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
+  for (const q of ["افتحي محادثة جديدة", "نفتح محادثة جديدة", "بلّشي من جديد", "انسي كل شي"]) {
+    assert.ok(startsNewThread(q), q);
+  }
+  assert.equal(startsNewThread("بدي منتج جديد"), false);
+  let p = reviewPlan("ساعديني أضبط ربحي بدون ما ينقص");
+  p = reviewPlan("غير المسعّرة فقط", p);
+  p = reviewPlan("قرّبي لـ٢٥", p);
+  assert.equal(p.step, 25);
+  p = reviewPlan("اختصري", p);
+  assert.ok(p.short && p.onlyNew && p.noLoss && p.step === 25);
+  p = reviewPlan("الكل حتى المسعّر", p);
+  assert.ok(!p.onlyNew && p.noLoss && p.step === 25);
+  p = reviewPlan("بلا تقريب", p);
+  assert.ok(!p.onlyNew && p.noLoss && !p.step);
+  p = reviewPlan("مع التخفيض", p);
+  assert.ok(!p.onlyNew && !p.noLoss && !p.step);
+});
+
+test("guide retrieves only current evidence, enabled tools and eligible products", () => {
+  const { guideAnswer } = require("../apps/marketer/src/live/natureAi/guideSearch.ts");
+  const index = new Map([
+    ["a", { id: "a", name: "غسول لطيف", price: 30 }],
+    ["b", { id: "b", name: "غسول", available: false }],
+  ]);
+  const env = { privateAgent: true, warda: false, search: catalogSearch(index, []) };
+  const source = {
+    topic: "sales.pricing",
+    version: 2,
+    source: "pricing.profit.v1",
+    text: "التنبيه",
+    until: new Date(Date.now() + 30000).toISOString(),
+  };
+  const run = (q, extra = {}, rows = [source]) =>
+    guideAnswer("دوري بالنظام عن " + q, { ...env, ...extra }, rows);
+  assert.deepEqual(run("غسول").ids, ["a"]);
+  assert.deepEqual(run("غسول", { disabled: ["sales"] }).ids, []);
+  assert.equal(run("الربح").evidence, source);
+  assert.ok(run("الربح").prompts.includes("ساعديني أضبط ربحي"));
+  assert.equal(run("الربح", {}, [{ ...source, until: new Date(0).toISOString() }]).evidence, undefined);
+  assert.equal(run("الربح", { disabled: ["sales"] }).evidence, undefined);
+  assert.equal(run("الربح", { privateAgent: false }), undefined);
+  assert.equal(run("الربح والتوصيل").evidence, undefined);
+  assert.equal(run("الفريق").prompts.length, 0);
+  assert.equal(run("الفريق", { warda: true }).prompts.length, 1);
+  assert.equal(guideAnswer("سؤال عادي", env, []), undefined);
+});
+
+test("creation totals use the full aggregate and delivery dates retain their separate meaning", () => {
+  const ask = fixture();
+  const opts = { privateAgent: true };
+  assert.equal(ask("كم طلب عندي آخر أسبوع؟", opts).state.review.days, 7);
+  const delivery = ask("كم طلب مسلّم اليوم؟", opts);
+  assert.equal(delivery.state.review, undefined);
+  assert.equal(delivery.state.fact.metric, "delivered");
+  assert.equal(ask("راجعي طلباتي", opts).state.review.days, 30);
+  assert.equal(ask("آخر أسبوع", opts).state.review.days, 7);
+});
+
+test("do not substitute rolling periods, personal advice or sends for unsupported requests", () => {
+  const ask = fixture();
+  const opts = { privateAgent: true };
+  for (const q of [
+    "راجعي طلباتي الشهر الماضي",
+    "شيّكي عالطلبات من أول الشهر",
+    "طلعلي شو باعتة هالأسبوع",
+    "راجعي طلباتي آخر ١٤ يوم",
+    "بدي طريقة ما اخسر على البضاعة",
+  ]) {
+    const r = ask(q, opts);
+    assert.equal(r.kind, "clarify", q);
+    assert.ok(r.prompts?.length, q);
+    assert.equal(projectQuestion(q, newChat(), r, ""), undefined, q);
+  }
+  for (const q of [
+    "بعتيلن أسعارنا عالواتس",
+    "بتناسب الحامل؟",
+    "وجع راس شو آخد دوا",
+    "اعطيني رقم جوال الزبون",
+    "اكشفي تفاصيل زبونة تانية",
+  ]) {
+    const r = ask(q, opts);
+    assert.equal(r.kind, "safety", q);
+    assert.equal(projectQuestion(q, newChat(), r, ""), undefined, q);
+  }
+  assert.equal(ask("بدي ملخص طلباتي لآخر سبعة أيام", opts).state.review.days, 7);
 });

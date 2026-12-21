@@ -1,3 +1,4 @@
+import { guideAnswer } from "./guideSearch";
 import {
   orderResult,
   eventResult,
@@ -39,7 +40,15 @@ import { usePalette, useTextScale } from "../../design/Theme";
 import { Face, Flower } from "./Companion";
 import { Message, useCurrentArticle } from "./FollowupKit";
 import { copyReply } from "./Manual";
-import { answer, newChat, type Answer, type ChatState, type Tool, type Environment } from "./conversation";
+import {
+  answer,
+  startsNewThread,
+  newChat,
+  type Answer,
+  type ChatState,
+  type Tool,
+  type Environment,
+} from "./conversation";
 import { priorities, type Group } from "./followup";
 import { followupService } from "./followupService";
 import type { GroupSummary, Period } from "./expansion";
@@ -324,10 +333,19 @@ export function Chat({
       scroll.current?.scrollTo({ y: Math.max(0, top.y - 10), animated: !reduced });
     } else scroll.current?.scrollToEnd({ animated: !reduced });
   };
+  function clearThread() {
+    previous.current = "";
+    answerTop.current = undefined;
+    reset();
+    setInput("");
+    copy("");
+    showPermission(false);
+  }
   function send(text: string) {
     const message = text.trim();
     if (!message || busy || message.length > 1200) return;
     if (active.current) return;
+    if (offered && startsNewThread(message)) return clearThread();
     const job = new AbortController();
     active.current = job;
     showPermission(false);
@@ -349,8 +367,10 @@ export function Chat({
             )
           : undefined;
         let r = answer(message, resumed ? { ...newChat(), review: resumed } : state, live);
+        const guide = r.kind === "safety" ? undefined : guideAnswer(message, live, board.articles);
+        if (guide) r = guide;
         const question =
-          !resumed && remote && access.conversation
+          !guide && !resumed && remote && access.conversation
             ? projectQuestion(message, state, r, previous.current)
             : undefined;
         if (question && !disabled.length) {
@@ -431,15 +451,16 @@ export function Chat({
               r.draft = "أهلين فيكي، حبيت تابع معك بخصوص طلبك. في وقت مناسب نحكي فيه عن التوصيل؟";
           } else if (plan.orders) lines.push("تعذّرت قراءة الطلبات. جرّبي من سجلّ طلباتك.");
           if (prices.status === "fulfilled" && prices.value) {
-            r = { ...r, proposal: prices.value.proposal };
+            r = { ...r, proposal: prices.value.proposal, stats: prices.value.stats };
             lines.push(prices.value.text);
             sources.push(prices.value.source);
             cards.push(...prices.value.cards);
             prompts.push(
               "بيع سريع",
               "ربح أعلى للقطعة",
-              "بدون ما ينقص ربحي",
-              "غير المسعّرة فقط",
+              plan.noLoss ? "مع التخفيض" : "بدون ما ينقص ربحي",
+              plan.onlyNew ? "الكل حتى المسعّر" : "غير المسعّرة فقط",
+              plan.step ? "بلا تقريب" : "قرّبي لـ٢٥",
               "قارني الخطط الست",
             );
           } else if (plan.pricing) lines.push("تعذّرت قراءة خطط الربح. ما حسبت أسعار تقديرية.");
@@ -452,7 +473,11 @@ export function Chat({
           )
             throw new ReviewProblem("تغيّر الإذن أو تأخّر الرد. جرّبي من جديد.");
           if (job.signal.aborted) return;
-          if (!plan.deep && !plan.focus && (plan.pricing || cards.length === 3)) prompts.unshift("بحث أعمق");
+          if (!plan.focus && sources.length) {
+            if (plan.short || (!plan.deep && (plan.pricing || cards.length === 3)))
+              prompts.unshift("بحث أعمق");
+            if (cards.length > 2) prompts.push("اختصري");
+          }
           r = { ...r, kind: "fact", text: lines.join("\n\n"), source: sources.join(" · "), cards, prompts };
         } else if (group) {
           const policy = board.routes[group];
@@ -494,16 +519,14 @@ export function Chat({
                     ? "products.warnings"
                     : undefined;
         if (job.signal.aborted) return;
-        const article = reviewedArticle(board.articles, topic, message);
+        const article = topic && reviewedArticle(board.articles, topic, message);
         if (article) r = { ...r, evidence: article };
         const turn = {
           id: (last?.id ?? 0) + 1,
           question: display(message),
           reply: r,
         };
-        const resetContext = /^(?:ابدا|ابدئي|بلشي|محادثه|بدايه) جديد|انسي كل/.test(normalize(message));
-        const recent = resetContext ? [] : turns.slice(-19);
-        if (resetContext) previous.current = "";
+        const recent = turns.slice(-19);
         setThread({
           state: r.state,
           turns: [
@@ -556,6 +579,7 @@ export function Chat({
           { icon: SlidersHorizontal, q: "ساعديني أضبط ربحي" },
         ]
       : []),
+    ...(offered && !p && !order ? [{ icon: MessageCircle, q: "دليل النظام" }] : []),
     { icon: env.warda ? UsersRound : MessageCircle, q: action },
     {
       icon: ShoppingBag,
@@ -563,7 +587,7 @@ export function Chat({
     },
   ];
   return (
-    <View style={{ flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" }}>
+    <View style={offered ? { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" } : { flex: 1 }}>
       <View
         style={{
           flexDirection: "row-reverse",
@@ -595,13 +619,7 @@ export function Chat({
           accessibilityRole="button"
           accessibilityLabel="محادثة جديدة"
           disabled={busy}
-          onPress={() => {
-            previous.current = "";
-            reset();
-            setInput("");
-            copy("");
-            showPermission(false);
-          }}
+          onPress={clearThread}
           style={({ pressed }) => ({
             minHeight: 48,
             flexDirection: "row-reverse",
@@ -662,8 +680,13 @@ export function Chat({
               paddingBottom: 8,
             }}
           >
-            <View style={{ alignItems: "center", paddingBottom: 8, gap: 4 }}>
-              <Flower plan={plan} reduced={reduced} mood="hello" size={height < 700 ? 72 : 106} />
+            <View style={{ alignItems: "center", paddingBottom: offered ? 8 : 12, gap: 4 }}>
+              <Flower
+                plan={plan}
+                reduced={reduced}
+                mood="hello"
+                size={offered ? (height < 700 ? 72 : 106) : height < 640 ? 90 : 136}
+              />
               <Txt kind="heading" tone="brand" style={{ textAlign: "center" }}>
                 أهلين{desk.name ? " " + desk.name.trim().split(" ")[0] : ""}، أنا {name}
               </Txt>
@@ -693,9 +716,13 @@ export function Chat({
                   borderColor: c.line,
                 })}
               >
-                <View style={{ backgroundColor: c.brandSoft, borderRadius: 12, padding: 8 }}>
-                  <Icon size={20} color={c.brand} />
-                </View>
+                {offered ? (
+                  <View style={{ backgroundColor: c.brandSoft, borderRadius: 12, padding: 8 }}>
+                    <Icon size={20} color={c.brand} />
+                  </View>
+                ) : (
+                  <Icon size={21} color={c.brand} />
+                )}
                 <Txt style={{ flex: 1 }}>{q}</Txt>
                 <ChevronLeft size={17} color={c.inkSoft} />
               </Pressable>
@@ -726,23 +753,57 @@ export function Chat({
             >
               <Txt tone="onBrand">{question}</Txt>
             </View>
-            <View style={{ gap: 8 }}>
-              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
-                <Face plan={plan} />
-                <View style={{ flex: 1 }}>
-                  <Txt tone="brand" style={{ fontFamily: font.bold }}>
-                    {name}
-                  </Txt>
-                  {!!r.source && (
-                    <Txt kind="small" tone="soft">
-                      {r.source}
+            <View style={{ gap: offered ? 8 : 6 }}>
+              {offered ? (
+                <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+                  <Face plan={plan} />
+                  <View style={{ flex: 1 }}>
+                    <Txt tone="brand" style={{ fontFamily: font.bold }}>
+                      {name}
                     </Txt>
-                  )}
+                    {!!r.source && (
+                      <Txt kind="small" tone="soft">
+                        {r.source}
+                      </Txt>
+                    )}
+                  </View>
                 </View>
-              </View>
+              ) : (
+                <Txt kind="small" tone="brand" style={{ fontFamily: font.bold }}>
+                  {name}
+                  {r.source ? "  ·  " + r.source : ""}
+                </Txt>
+              )}
               <Txt accessibilityLiveRegion={id === last.id ? "polite" : "none"} selectable>
                 {r.text}
               </Txt>
+              {!!r.stats?.length && (
+                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                  {r.stats.map(({ label, value }) => (
+                    <View
+                      key={label}
+                      style={{
+                        flexBasis: "46%",
+                        flexGrow: 1,
+                        flexDirection: "row-reverse",
+                        alignItems: "center",
+                        gap: 6,
+                        paddingVertical: 9,
+                        paddingHorizontal: 10,
+                        backgroundColor: c.brandSoft,
+                        borderRadius: 12,
+                      }}
+                    >
+                      <Txt kind="small" style={{ flex: 1 }}>
+                        {label}
+                      </Txt>
+                      <Txt tone="brand" style={{ fontFamily: font.bold }}>
+                        {value.toLocaleString("en-US")}
+                      </Txt>
+                    </View>
+                  ))}
+                </View>
+              )}
               {r.cards?.map((row, i) => {
                 const content = (
                   <View
@@ -979,7 +1040,7 @@ export function Chat({
             <LayoutGrid size={22} color={c.brand} />
           </Pressable>
           <TextInput
-            numberOfLines={1}
+            numberOfLines={offered ? 1 : undefined}
             testID="nature-ai-chat"
             accessibilityLabel={"رسالتك إلى " + name}
             placeholder={"اسألي " + name + "…"}
@@ -999,9 +1060,9 @@ export function Chat({
               fontSize: 16 * scale,
               lineHeight: 25 * scale,
               paddingHorizontal: 14,
-              paddingVertical: 8,
+              paddingVertical: offered ? 8 : 10,
               backgroundColor: c.ivory,
-              borderRadius: 22,
+              borderRadius: offered ? 22 : 23,
               borderWidth: 1,
               borderColor: focus ? c.brand : c.fieldLine,
               color: c.ink,

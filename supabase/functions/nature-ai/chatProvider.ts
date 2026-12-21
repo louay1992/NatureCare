@@ -53,6 +53,7 @@ export function createProvider(
       typeof model !== "string" ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(model) ||
       !object(approvedAccounts) ||
+      (web && Object.keys(approvedAccounts).length > 2) ||
       !(Array.isArray(markets) || (web && markets === "supported")) ||
       !object(pricing)
     )

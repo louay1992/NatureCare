@@ -26,6 +26,7 @@ export type ReviewPlan = {
   refs?: string[];
   step: number;
   onlyNew: boolean;
+  short?: boolean;
   category?: string;
   items?: string[];
 };
@@ -88,19 +89,22 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
   const daily = /تقرير (?:نهايه )?اليوم|ملخص يومي|حصيله اليوم/.test(q);
   const explicitOrder =
     daily ||
-    (/(?:طلباتي|طلباتي السابقه|الطلبات|طلبياتي|اوردراتي|اوردرات|طلبات البيع|طلبات سابقه|طلباتي القديمه|my orders|order history)/.test(
+    /^(?:طلباتي|طلباتي بس|الطلبات|اوردراتي)$/.test(q) ||
+    (/(?:طلباتي|طلبات هال|طلبات اليوم|طلباتي السابقه|الطلبات|للطلبات|الطلبيات|طلبياتي|اوردراتي|اوردرات|طلبات البيع|طلبات سابقه|طلباتي القديمه|my orders|order history)/.test(
       q,
     ) &&
-      /راجع|شوف|لخص|تفاصيل|احكي|حلل|دقق|قيم|اطلع|وضع|ملخص|سابق|قديم|تقرير|اعرض|متابع|قارن|اعطيني|عطيني|فرجيني|اليوم|اسبوع|شهر|review|summari|history|check|show/.test(
+      /راجع|شيك|شوف|شفلي|وين وصل|شو صار|لمحه|نظره|جرد|كشف|لخص|تفاصيل|احكي|حلل|دقق|قيم|اطلع|وضع|ملخص|سابق|قديم|تقرير|اعرض|متابع|قارن|اعطيني|عطيني|فرجيني|اليوم|اسبوع|شهر|review|summari|history|check|show/.test(
         q,
       ));
   const explicitPrice =
-    /(?:ربح|ارباح|اسعاري|تسعير|سعر منتجاتي|profits?|pricing|margin)/.test(q) &&
-    /ضبط|ظبط|رتب|زبط|نظم|عاين|اختار|اختاري|انسب|افضل|احسن|تحسين|حسن|ساعد|خطط|خطه|اقتراح|اقترح|استراتيجي|رفع|حدد|تسعير المنتجات|سعر منتجاتي|دقق|راجع.*(?:تسعير|اسعار)|optimi[sz]e|adjust|best|set my|audit/.test(
+    /(?:ربح|ارباح|اسعاري|تسعير|(?:ا?سعار|سعر) (?:منتجاتي|المنتجات|البضاعه)|profits?|pricing|margin)/.test(
+      q,
+    ) &&
+    /ضبط|ظبط|رتب|زبط|حطيلي|وازن|سعرلي|خططي|نظم|قترح|زيد ربحي|لازم سعر|عاين|اختار|اختاري|انسب|افضل|احسن|تحسين|حسن|ساعد|خطط|خطه|اقتراح|اقترح|استراتيجي|رفع|حدد|تسعير المنتجات|سعر منتجاتي|دقق|راجع.*(?:تسعير|اسعار)|optimi[sz]e|adjust|best|set my|audit/.test(
       q,
     );
   const pricingHint =
-    /بيع سريع|اسعار تنافسيه|متوازن|ربح اعلي|الخطط الست|بدون ما ينقص|استثني النقص|غير المسعره فقط|قربي/.test(
+    /بيع (?:ال)?سريع|اسعار تنافسيه|متوازن|ربح اعلي|الخطط الست|بدون ما ينقص|استثني النقص|غير المسعره فقط|الكل حتي المسعر|مع التخفيض|بلا تقريب|قربي/.test(
       q,
     );
   const orderHint =
@@ -120,9 +124,9 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
   const orders = explicitOrder || !!(follow && prior.orders && !pricingHint);
   const pricing = explicitPrice || !!(follow && prior.pricing && !orderHint);
   if (!orders && !pricing) return;
-  const days = /اليوم|يومي/.test(q)
+  const days = /اليوم|يومي|(?:^| )1 يوم/.test(q)
     ? 1
-    : /اسبوع|7 ايام/.test(q)
+    : /اسبوع|(?:7|سبع|سبعه) ايام/.test(q)
       ? 7
       : /شهر|30 يوم/.test(q)
         ? 30
@@ -142,7 +146,9 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
           : undefined
       : undefined;
   if (follow && orders && pick >= 0 && !focus) return;
-  const step = Number(q.match(/قربي (?:الي |ل)?(10|25|50|100)(?: |$)/)?.[1] ?? (follow ? prior.step : 0));
+  const step = /بلا تقريب/.test(q)
+    ? 0
+    : Number(q.match(/قربي (?:الي |ل)?(10|25|50|100)(?: |$)/)?.[1] ?? (follow ? prior.step : 0));
   return {
     orders,
     pricing,
@@ -156,8 +162,9 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
           : follow
             ? prior.goal
             : 1,
-    noLoss: /بدون ما ينقص|استثني النقص/.test(q) || !!(follow && prior.noLoss),
-    onlyNew: /غير المسعره فقط/.test(q) || !!(follow && prior.onlyNew),
+    short: /اختصري|باختصار|بالمختصر|الخلاصه بس/.test(q),
+    noLoss: !/مع التخفيض/.test(q) && (/بدون ما ينقص|استثني النقص/.test(q) || !!(follow && prior.noLoss)),
+    onlyNew: !/الكل حتي المسعر/.test(q) && (/غير المسعره فقط/.test(q) || !!(follow && prior.onlyNew)),
     compose: orders && /نص|رد للمتابعه|رساله/.test(q),
     compare: /قارن|مقارنه|الفتره السابقه|الخطط الست/.test(q),
     deep: /تفاصيل|اعمق|فصلي|راجع(?:ي)?(?:هن|هم)|تاخر/.test(q),
@@ -217,7 +224,7 @@ export function orderResult(p: ReviewPlan, r: Report) {
     (p.compare
       ? "\nبالفترة السابقة الكاملة (" + p.days + " يوم) كان عندك " + r.previous + " طلب. اليوم لسه ما خلص."
       : "");
-  const cards = r.highlights.slice(0, p.deep ? 5 : 3).map((h) => ({
+  const cards = r.highlights.slice(0, p.short ? 0 : p.deep ? 5 : 3).map((h) => ({
     title: "طلب " + h.order_no + " · " + status(h.status),
     detail: [h.reason && reasons[h.reason], "سُجّل " + time(h.created_at)].filter(Boolean).join(" · "),
     order: h.id,
@@ -252,12 +259,15 @@ export function pricingResult(
   const movable = units.filter((row) => eligible(row) && !d.prefs[row.id]?.[1]);
   const pick = recommend(d.book, p.goal, movable, p.step);
   const source = "التسعير · نسخة " + d.book.revision + " · المعرض المحمّل · " + time(new Date().toISOString());
-  if (!pick)
+  if (!pick) {
+    const summary = "ما لقيت خيارات متاحة للتعديل ضمن هالنطاق. المثبّت والعروض بيضلّوا متل ما هنن.";
     return {
-      text: "ما لقيت خيارات متاحة للتعديل ضمن هالنطاق. المثبّت والعروض بيضلّوا متل ما هنن.",
+      text: summary,
+      stats: [],
       cards: [],
       source,
     };
+  }
   const params = {
     choice: pick.choice,
     step: p.step,
@@ -270,7 +280,7 @@ export function pricingResult(
   const { counts: c, rows, flagged, apply } = impact(units, d, params);
   const label = (v: typeof pick.choice) =>
     v.plan.name + " · " + (v.method === "percent" ? "نسبة" : "مبلغ ثابت");
-  const text = [
+  const info = [
     "لهدف «" +
       ["سعر تنافسي", "توازن بين السعر والربح", "ربح أعلى للقطعة"][p.goal] +
       "» بقترح " +
@@ -278,29 +288,21 @@ export function pricingResult(
       ".",
     (p.onlyNew ? "غير المسعّرة فقط" : p.category || p.items ? "الخيارات المحدّدة" : "كل الخيارات المتاحة") +
       (p.step ? " · تقريب إلى " + p.step : " · بلا تقريب"),
-    "بيتغيّر " +
-      apply.length +
-      " خيار، منها " +
-      c.new +
-      " لأول مرة. ربحك بيزيد بـ " +
-      c.up +
-      " وبينقص بـ " +
-      c.down +
-      ".",
-    "مثبّت " +
-      c.locked +
-      " · عروض " +
-      c.offer +
-      " · بلا تغيير " +
-      c.same +
-      " · خارج الحدود " +
-      c.invalid +
-      (p.noLoss ? " · استثنينا " + c.avoided + " من النقص" : ""),
+    "بيتغيّر " + apply.length + " خيار.",
     flagged ? "راجعي تنبيهات السعر على " + flagged + " خيار." : "",
     "معاينة فقط. ما حفظت أي تغيير.",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ];
+  const text = info.filter(Boolean).join("\n");
+  const stats = [
+    { label: "تسعير جديد", value: c.new },
+    { label: "بلا تغيير", value: c.same },
+    { label: "زيادة الربح", value: c.up },
+    { label: "انخفاض الربح", value: c.down },
+    { label: "مثبّت", value: c.locked },
+    { label: "عروض", value: c.offer },
+    ...(c.invalid ? [{ label: "خارج الحدود", value: c.invalid }] : []),
+    ...(p.noLoss ? [{ label: "استثناء النقص", value: c.avoided }] : []),
+  ];
   const byId = new Map(rows.map((row) => [row.p.id, row]));
   const preview = rows
     .filter(
@@ -353,7 +355,7 @@ export function pricingResult(
           onlyNew: p.onlyNew,
           ids: units.filter(eligible).map((u) => u.id),
         };
-  return { text, cards, source, proposal };
+  return { text, stats, cards: p.short ? [] : cards, source, proposal };
 }
 export function reviewedArticle(
   articles: Board["articles"],
