@@ -158,6 +158,8 @@ test('the check scripts run every guard and change nothing',async()=>{
    assert.ok(!/insert into supabase_migrations/i.test(s.sql)&&/\nrollback;\s*$/.test(s.sql),s.name+': no record and a rollback');
   }
   const before={journal:await journal(db),objects:await objects(db),snapshot:await snapshot(db)};
+  const passed=await db.query(checks[0].sql.replace(/^[\s\S]*\n(select [^\n]*);\nrollback;\s*$/,'$1'));
+  assert.deepEqual(passed.rows,[{result:'check passed: '+checks[0].version}],'a passing check says so, without the refusal prefix');
   await run(db,checks[0].sql);
   assert.deepEqual({journal:await journal(db),objects:await objects(db),snapshot:await snapshot(db)},before,'the first check changes nothing');
   await assert.rejects(run(db,checks[1].sql),/guard: .*rollout/);

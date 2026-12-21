@@ -117,7 +117,7 @@ insert into nc_apply_text values (${tag}${source}${tag});
 do $x$ declare f text := (select t from nc_apply_text); begin
   if md5(f) <> '${md5(source)}' then raise exception 'guard: md5 of ${version} differs from the repository file (%)', md5(f); end if;
   if md5(f) <> '${previewFingerprints[file]}' then raise exception 'guard: md5 of ${version} differs from the preview (%)', md5(f); end if;
-${check ? 'end $x$;\nselect \'guard: every check passed for ' + version + '\' as result;\nrollback;\n' : `  -- The file's own whole-line "begin;" and "commit;" go: this script is already one transaction.
+${check ? 'end $x$;\nselect \'check passed: ' + version + '\' as result;\nrollback;\n' : `  -- The file's own whole-line "begin;" and "commit;" go: this script is already one transaction.
   execute ${strip};
 end $x$;
 insert into supabase_migrations.schema_migrations(version, name, statements)
