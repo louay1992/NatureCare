@@ -57,7 +57,14 @@ Deno.serve(createNatureAiHandler({
   },
   async rpc(name, args) {
     if (
-      !service || !["nature_ai_control", "nature_ai_ledger", "nature_ai_handoff", "nature_ai_sale_open"].includes(name)
+      !service ||
+      ![
+        "nature_ai_followup",
+        "nature_ai_control",
+        "nature_ai_ledger",
+        "nature_ai_handoff",
+        "nature_ai_sale_open",
+      ].includes(name)
     ) throw new Error("lab_closed");
     const { data, error } = await service.rpc(name, args).abortSignal(AbortSignal.timeout(5000));
     if (error) throw new Error("lab_unavailable");

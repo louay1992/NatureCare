@@ -52,7 +52,7 @@ import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,r
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
 import {blankOrders,blankOrderFilters,serverFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,importTemplateData,parseImportCells,importSignature,importRequestId,importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
-import {blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
+import {revisionsBlock,blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES} from './console-captain-ops.js';
 import {blankCaptainRequests,captainRequestsController,REQUESTS_ROUTE} from './console-captain-requests.js';
 import {blankIncentives,incentivesController,INCENTIVES_ROUTE} from './console-incentives.js';
 import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_ROUTE} from './console-incentive-settings.js';
@@ -120,7 +120,8 @@ function mountNatureLab(page){
  const loading=natureLoad=import('./console-nature-ai.js');
  loading.then(({createNatureLab})=>{
   if(natureLoad!==loading||!state.isOwner||state.route!=='nature-ai'||!canRead('nature-ai'))return;
-  natureLab=createNatureLab({client,bloom,verifyAccess,confirm:confirmAction,verifyOwner:()=>OwnerMfa.ensure(()=>{})});
+  natureLab=createNatureLab({client,bloom,verifyAccess,confirm:confirmAction,verifyOwner:()=>OwnerMfa.ensure(()=>{}),
+   revisionsBlock,canRead,openSource:(link,current)=>openAdminAiSource(link,{}, {current,leave:current})});
   page.replaceChildren(natureLab.root);
   void natureLab.reload();
  }).catch(()=>{

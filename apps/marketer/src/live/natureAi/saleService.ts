@@ -1,19 +1,26 @@
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { service, rpc } from "../api";
-import { savedProfits, loadRepeatOrder } from "../account";
+import { savedProfits } from "../account";
 import type { Item, Product } from "../model";
 import { serviceChoice } from "../storefront/Express";
 import { availabilityService } from "../storefront/availabilityService";
 import { hasChoices, isShipping, optionsPacket, type CheckoutChoice } from "../storefront/checkoutOptions";
+import type { Lab } from "./SalesAssistant";
+import type { SaleRecord } from "./followup";
 import type { Selection } from "./message";
 import { prepare, checkQuote, checkStock, checkChoice, ReviewProblem } from "./review";
 
 type Policy = NonNullable<Parameters<typeof serviceChoice>[0]>;
 export const saleService = {
   options: service.checkoutOptions,
-  async repeat(id: string) {
-    const order = await loadRepeatOrder(id);
-    return order.items.map(({ product_id, qty }) => ({ id: product_id, qty }));
+  async repeat(id: string, lab: Lab) {
+    const order = (
+      await rpc<SaleRecord[]>("nature_ai_orders", { p_scope: lab.sellerScope(), p_order: id })
+    ).find((o) => o.id === id);
+    if (order?.status !== "delivered") throw new ReviewProblem("منعيد بس طلب مسلّم بالسجل الحالي.");
+    if (!order.items?.length || order.items.some((i) => !i.product_id))
+      throw new ReviewProblem("العبوات القديمة مو محدّدة. اختاريها من المعرض.");
+    return order.items.map((i) => ({ id: i.product_id!, qty: i.qty, name: i.name, price: i.unit_price }));
   },
   async calculate(
     s: Selection,
@@ -44,7 +51,17 @@ export const saleService = {
     // Do not include stock timestamps that change on every successful check.
     const digest = await digestStringAsync(
       CryptoDigestAlgorithm.SHA256,
-      JSON.stringify([s.province, s.area, choice.mode, choice.payment, items, cart, supervisor, q, expressOption]),
+      JSON.stringify([
+        s.province,
+        s.area,
+        choice.mode,
+        choice.payment,
+        items,
+        cart,
+        supervisor,
+        q,
+        expressOption,
+      ]),
     );
     return { q, items, notes, margin, expressOption, digest };
   },

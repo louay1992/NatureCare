@@ -88,6 +88,7 @@ export function useSaleReview(props: Desk, index: Map<string, Product>) {
       props.unavailable();
       throw Error("access_changed");
     }
+    return a;
   }
   async function task(work: () => Promise<void>) {
     if (flight.current) return;
@@ -313,7 +314,8 @@ export function useSaleReview(props: Desk, index: Map<string, Product>) {
       .then(async () => {
         if (cancelled) return;
         const saved = await lab.restoreDraft();
-        if (!cancelled && saved?.id === transferred && saved.revision === result.version) await lab.removeDraft();
+        if (!cancelled && saved?.id === transferred && saved.revision === result.version)
+          await lab.removeDraft();
         if (!cancelled) current.current.openCart();
       })
       .catch(() => {
@@ -323,10 +325,11 @@ export function useSaleReview(props: Desk, index: Map<string, Product>) {
       cancelled = true;
     };
   }, [transferred, lab, sales.cart, result]); // eslint-disable-line react-hooks/exhaustive-deps
-  function discard(done: () => void) {
+  function discard(done: () => void, before?: () => Promise<void>) {
     return task(async () => {
       const d = await lab.restoreDraft();
       if (d?.id !== stored?.id || d?.revision !== stored?.revision) throw Error("draft_changed");
+      if (before) await before();
       await lab.removeDraft();
       assertCurrent();
       setStored(undefined);
