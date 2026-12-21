@@ -75,6 +75,23 @@ function lanes(card,remaining,stock){
  return changed?out:card;
 }
 
+// The remaining lane on the top-level keys (gap plan step 3c): every object there with an offer id of the lane and a
+// `remaining` field takes the lane's count, never below 0 (as daily_deals shows it). The same object when nothing applies.
+function topLane(top,remaining){
+ const walk=x=>{
+  if(Array.isArray(x)){let changed=false;const y=x.map(v=>{const w=walk(v);if(w!==v)changed=true;return w;});return changed?y:x;}
+  if(!x||typeof x!=='object')return x;
+  let y=x;
+  for(const [k,v] of Object.entries(x)){const w=walk(v);if(w!==v){if(y===x)y={...x};y[k]=w;}}
+  if(typeof x.id==='string'&&x.id in remaining&&'remaining' in x){
+   const r=Math.max(0,Number(remaining[x.id]));
+   if(x.remaining!==r){if(y===x)y={...x};y.remaining=r;}
+  }
+  return y;
+ };
+ return walk(top);
+}
+
 // Apply the pages of one sync (or one repair page). Returns the new state and what still has to be fetched.
 function applyAnswers(state,answers){
  const first=answers[0],last=answers.at(-1);
@@ -103,6 +120,7 @@ function applyAnswers(state,answers){
   if(a.order)order=a.order;
  }
  if(Object.keys(remaining).length||Object.keys(stock).length)for(const [k,card] of byKey)byKey.set(k,lanes(card,remaining,stock));
+ if(Object.keys(remaining).length)top=topLane(top,remaining);
  let needsOrder=false;
  if(complete){
   order=order||[];
