@@ -240,6 +240,33 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   assert.deepEqual(assemble(states.A2),await fresh('A2'),'A2 after the margin change');
   await exact('after the order lock held elsewhere');
   console.log(`11. order lock held elsewhere: A2's ${a2.length} pages answered from the order memo`);
+  // 12. The labels lane never runs under a wide slot (review finding wide-geo-memo-8): A1's sync after a geography
+  //     change and a store-wide offer waits for the label cache's lock (another session computes every label); while it
+  //     waits, B1's wide page still gets the only slot.
+  for(const x of [Q1,Q3])await x.query("set naturecare.catalogue_wide_slots='1'");
+  await Q1.query("set naturecare.catalogue_label_slice_over='100000'");
+  await Q3.query("set naturecare.catalogue_label_slice_over='10'");
+  await c.raw('update delivery_areas set active=false where id=$1',[c.area]);
+  await c.raw(`insert into product_offers(id,title,kind,scope,discount_type,discount_value,position,active,starts_at,channels)
+   values(gen_random_uuid(),'Store-wide -4','discount','all','percent',2,94,true,now(),array['customer','personal'])`);
+  const labelLock="hashtext('naturecare.catalogue_label_cache')";
+  await X.query(`select pg_advisory_lock(${labelLock})`);
+  let b12;
+  try{
+   const pid=(await Q1.query('select pg_backend_pid() p')).rows[0].p;
+   const a12=on(Q1).call('A1','select catalogue_sync($1,null)',[states.A1.cursor]).then(x=>x,e=>e);
+   for(let i=0;i<200;i++){
+    if((await X.query('select wait_event from pg_stat_activity where pid=$1',[pid])).rows[0]?.wait_event==='PgSleep')break;
+    await sleep(25);
+   }
+   b12=await on(Q3).call('B1','select catalogue_sync($1,null)',[states.B1.cursor]);
+   await a12;
+  }finally{await X.query(`select pg_advisory_unlock(${labelLock})`);}
+  assert.notEqual(b12.mode,'wait',`B1 gets the slot while A1 waits for the labels (${JSON.stringify(b12).slice(0,120)})`);
+  await c.raw('update delivery_areas set active=true where id=$1',[c.area]);
+  for(const x of [Q1,Q3])await x.query('reset naturecare.catalogue_label_slice_over');
+  await exact('after the labels lane waited');
+  console.log('12. labels lane waiting for the label lock: another team still gets the only wide slot');
   console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
  }finally{
   await Promise.allSettled(conns.map(x=>x.end()));

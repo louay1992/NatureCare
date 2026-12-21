@@ -898,7 +898,9 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   base constant uuid := '00000000-0000-4000-8000-00000000000b';
   us constant interval := interval '1 microsecond';
-  v_now pg_snapshot := pg_catalog.pg_current_snapshot();
+  -- The first page's snapshot: the labels wrapper's (20261220123500), taken before its lane, or now.
+  v_now pg_snapshot := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_first', true), '')::pg_snapshot,
+    pg_catalog.pg_current_snapshot());
   v_member uuid; v_team uuid; v_order_team uuid; v_aud uuid; v_maud uuid; v_mpre text := ''; v_view text; v_epoch integer;
   v_parts text[]; v_cview text; v_ctop text; v_t_old timestamptz; v_old pg_snapshot;
   v_first pg_snapshot := v_now; v_t_first timestamptz := pg_catalog.now(); v_b integer := 0; v_nb integer; v_th text; v_cap integer; v_new integer; v_cnt integer;
