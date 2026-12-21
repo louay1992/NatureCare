@@ -19,6 +19,7 @@ export function projectQuestion(
     !shareable(text) ||
     local.kind === "safety" ||
     local.selection ||
+    local.state?.fact ||
     local.group === "account" ||
     local.group === "orders" ||
     local.tool === "gift" ||
@@ -44,7 +45,13 @@ export function projectQuestion(
   };
 }
 export function directed(local: Answer, plan: Direction, state: ChatState, env: Environment): Answer {
-  if (local.kind === "safety" || local.selection || local.group === "account" || local.group === "orders")
+  if (
+    local.kind === "safety" ||
+    local.selection ||
+    local.state?.fact ||
+    local.group === "account" ||
+    local.group === "orders"
+  )
     return local;
   const { intent, pick, keywords, copy } = plan;
   if (intent === "safety")
@@ -56,7 +63,8 @@ export function directed(local: Answer, plan: Direction, state: ChatState, env: 
     };
   if (intent === "local") return local;
   const allowed = local.group ?? (intent === "coach" ? "practice" : "sales");
-  if (env.disabled?.includes(allowed)) return local;
+  if (env.disabled?.includes(allowed) || (intent === "coach" && env.disabled?.includes("practice")))
+    return local;
   const selected = pick ? env.index.get(state.ids[pick - 1]) : undefined;
   if (pick && !selected) return local;
   const term = selected ? "«" + selected.name + "»" : keywords.trim();
@@ -120,10 +128,15 @@ export function directed(local: Answer, plan: Direction, state: ChatState, env: 
       };
     }
     if (
-      (intent === "coach" && result.kind === "coach") ||
+      (intent === "coach" &&
+        (result.kind === "coach" || (result.kind === "clarify" && !result.ids.length))) ||
       (intent === "clarify" && result.kind === "clarify" && /[؟?]$/.test(copy))
     )
-      return { ...result, text: draft };
+      return {
+        ...result,
+        text: draft,
+        ...(intent === "coach" ? { group: "practice" as const, kind: "coach" as const } : {}),
+      };
   }
   return result;
 }

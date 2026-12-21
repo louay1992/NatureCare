@@ -30,9 +30,11 @@ import { LAB_SNAPSHOT } from "./lab.ts";
 import { sellerPolicy, webAdmin, webSeat } from "./web.ts";
 
 import { maxBudgetMicros, routeQuestion, type ConversationProvider } from "./chatProvider.ts";
+import { verifyMarket } from "./marketProof.ts";
 type Dependencies = {
   conversation?: ConversationProvider;
   webRelease?: boolean;
+  marketPublicKey?: string;
   enabled: boolean;
   origin: string;
   sellerOrigin?: string;
@@ -97,7 +99,7 @@ async function fingerprint(task: Task, revision: number) {
   return Array.from(hash, (n) => n.toString(16).padStart(2, "0")).join("");
 }
 
-async function execute(deps: Dependencies, token: string, body: Data): Promise<Data> {
+async function execute(deps: Dependencies, token: string, body: Data, verifiedMarket?: string): Promise<Data> {
   const action = body.action;
   if (
     typeof action !== "string" || !Object.hasOwn(input, action) ||
@@ -118,7 +120,7 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
   const actor: Actor = {
     ...identity,
     environment: "lab",
-    country: "XX",
+    country: deps.webRelease ? verifiedMarket ?? "XX" : "XX",
     platform: owner ? "web" : selector.platform as Actor["platform"],
     appVersion: owner ? "1.0.0" : selector.appVersion as string,
   };
@@ -174,11 +176,14 @@ async function execute(deps: Dependencies, token: string, body: Data): Promise<D
       p_scope: scope,
       p_data: { ...data, revision: state.revision },
     }) as Data;
-  const canChat = (snap: Snapshot) => !!(deps.conversation && !owner && seat && deps.conversation.authorized(seat) &&
+  const canChat = (snap: Snapshot) => !!(deps.conversation && !owner && seat &&
+    (!deps.webRelease || verifiedMarket) && deps.conversation.authorized(seat) &&
     hasConsent(snap.permissions,"assistant") && snap.permissions.assistant.grantedAt===state.permissions.assistant?.grantedAt &&
     snap.revision===state.revision && !snap.paused.length && authorizeTask(salesProbe,actor,effective(snap)).ok);
   if(action==="conversation"){
     const provider=deps.conversation;
+    if (deps.webRelease && (!verifiedMarket || (seat && provider && !provider.authorized(seat))))
+      return fail("market_blocked");
     if(!seat||!provider||!canChat(state)||!await stillMember())return fail("forbidden");
     if(typeof body.operationId!=="string"||!uuid.test(body.operationId))return fail("invalid_operation");
     const operation=body.operationId.toLowerCase();
@@ -539,7 +544,10 @@ export function createNatureAiHandler(deps: Dependencies) {
           return reply(fail("forbidden"), 403);
         }
       }
-      const response = await execute(deps, token, body);
+      const market = deps.webRelease && ["eligibility", "conversation"].includes(String(body.action))
+        ? await verifyMarket(deps.marketPublicKey, request.headers.get("x-nature-ai-market"), token, raw)
+        : undefined;
+      const response = await execute(deps, token, body, market);
       const status = response.code === "forbidden"
         ? 403
         : response.code === "not_found"
