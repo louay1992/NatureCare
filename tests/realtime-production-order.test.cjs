@@ -13,7 +13,7 @@
      anything is sent;
    - the guarded rollback scripts (the three files of docs/verification with the same locks, the reviewed md5 and the
      journal state each part expects) refuse out of order, tampered, during maintenance or after a later migration, and
-     run in reverse order back to production's schema of today;
+     run in reverse order back to production's schema of today, also after an apply that stopped after the signal core;
    - the generator writes outside the repository only and has no option to skip a check.
    The snapshot also covers constraints, views, enum types and the rows of every table either set writes, so a change in
    data or a conditional constraint that depends on the order shows. */
@@ -314,6 +314,27 @@ test('a rollback after an apply that stopped part-way takes back only what was r
   await run(db,captain.sql);
   const rolled=await snapshot(db);
   for(const part of Object.keys(baseSnapshot).filter(p=>p!=='journal'))assert.deepEqual(rolled[part],baseSnapshot[part],part);
+ }finally{await db.close();}
+});
+
+test('apply stopped after 100000 rolls back cleanly to the base schema',async()=>{
+ // The apply stopped at 20261220100100 (its backfill under the short timeouts, say): only the signal core of the four
+ // team chat versions is recorded, so live_switches, team_room_seq and the 11-argument team_chat were never created.
+ const db=await open(baseImage);
+ try{
+  const applied=applyScripts();
+  assert.equal(applied[2].version,'20261220100000');
+  for(const s of applied.slice(0,3))await run(db,s.sql);
+  const [team,access,captain]=rollbackScripts();
+  await run(db,team.sql);
+  const versions=async()=>(await journal(db)).map(r=>r.version).filter(v=>migrations.some(m=>m.version===v));
+  assert.deepEqual(await versions(),['20261220090000','20261220093000'],'the team chat part removes the signal core row');
+  await run(db,access.sql);
+  await run(db,captain.sql);
+  const rolled=await snapshot(db);
+  for(const part of Object.keys(baseSnapshot).filter(p=>p!=='journal'))assert.deepEqual(rolled[part],baseSnapshot[part],part);
+  assert.deepEqual(rolled.journal.filter(r=>!['20261220090000','20261220093000'].includes(r.version)),baseSnapshot.journal,'nothing else in the journal moved');
+  assert.deepEqual(productionReleaseState(identity(await journal(db)),plan),{adsState:'applied',ownerAccessState:'applied'});
  }finally{await db.close();}
 });
 

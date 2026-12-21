@@ -36,6 +36,11 @@
   - **الخطة:** مطابقة `sha256sum` على الملف نفسه قبل إرساله (لا `manifest.json`، وmd5 داخل النص يحمي من تلف الطريق
     فقط)، و`verify_jwt: false` صراحةً عند نشر `send-push` عبر MCP، ومستوى مفاتيح المشغّلات بين مفاتيح العائلات ونصوص
     التراجع.
+  - **تطبيق توقف بعد `100000`** (فشل `100100` مثلاً) كان يعلق: علامة تراجع محادثة الفريق كانت `live_switches` التي
+    ينشئها `100100`، فيُرفض بـ«already gone»، ونص الأصل نفسه كان يفشل بـ«function team_chat already exists». صارت العلامة
+    `live_flush` التي ينشئها `100000`، وصار نص الأصل يعيد `team_chat` بـ`create or replace` (md5 الجديد
+    `869dd73b541ece6bff0d281be45873d2`). اختبار جديد كُتب أحمر أولاً: «apply stopped after 100000 rolls back cleanly to the
+    base schema». تغيّر sha256 نصَّي التراجع 1 و2 فقط.
   - **ملاحظتان صغيرتان:** فحص «خارج المستودع» صار دقيقاً (مجلد اسمه يبدأ بنقطتين داخل المستودع مرفوض)، ورفض القفل يقول
     «a backup or another guarded run holds the lock».
 - **التوليد حتمي.** sha256 لكل ملف مولّد من هذا الفرع، وهي القيم التي يُطابَق عليها `sha256sum` قبل الإرسال:
@@ -54,8 +59,8 @@
     - 5: `d7b0dcb308f5f8cdeaafb4f9baaac628dbe938da0c1e561f3568d6edadf573ab`
     - 6: `182500032bb544eadf68754ddcb0d24b1fb37be40de835a60da5f4e5debe4e5c`
   - rollback:
-    - 1 (محادثة الفريق): `1b87cb4dd8af5d4ccf685c92e28c0f900ccd15c75542a3914cbc33907285f1fa`
-    - 2 (`access_revoked`): `ed902f440561512df3ccda7fbcf07b3f6c542cc688aaaa4ac902252c717264e3`
+    - 1 (محادثة الفريق): `4db6fbe45e20d94ea37f6e33eb0532f266e36dcad7a78389320122526378b148`
+    - 2 (`access_revoked`): `7ac6f0616d87a076d6bbce581dfe1c54d381b8a89a114b08412c934194b1c2b2`
     - 3 (الكباتن): `4494c6492a1e99e91162f9126cb841cf86ffbacaa1c3ce976e388a172ce41da7`
     - `kill-captain-off`: `d93584e57baaa6ae7f11ea0d39b12efcb94b0f0dd294b119f33cf279e6fe5d69`
     - `kill-captain-on`: `428d391e781f5228097a1a5812a2f9ca9e85b6162e5f9f6479a6389d6fe5e250`

@@ -72,7 +72,7 @@ const realtimeFiles = Object.keys(previewFingerprints);
 // The rollback files of docs/verification as reviewed and tested, newest part first, with the md5 of each file.
 const rollbackDirectory = path.join(repository, 'docs/verification');
 const rollbackFiles = [
-  { file: 'team-chat-realtime-rollback.sql', md5: 'd9b91155c32eee29bc83442cd2d69f94',
+  { file: 'team-chat-realtime-rollback.sql', md5: '869dd73b541ece6bff0d281be45873d2',
     versions: ['20261220100000', '20261220100100', '20261220100200', '20261220100300'] },
   { file: 'marketer-access-revoked-push-rollback.sql', md5: 'be4d1fcdca7705e8bafb4144ea93d70f', versions: ['20261220093000'] },
   { file: 'captain-realtime-rollback.sql', md5: 'f626c0cb2cf03923e771e125e7d499b6', versions: ['20261220090000'] },
@@ -195,9 +195,11 @@ function rollbackScripts({ latest = LATEST, directory = rollbackDirectory } = {}
   const six = rollout.slice(-realtimeFiles.length);
   const state = count => [...prefix, ...six.slice(0, count)].map(row => `${row.version} ${row.name}`).join(',');
   const allowed = [[3, 4, 5, 6], [2], [1, 2]];
+  // The team chat marker is live_flush, which the signal core (20261220100000) creates: the first of its four versions,
+  // so it is there in every state the team chat part accepts, down to an apply that stopped after the signal core.
   const before = [
-    "if to_regclass('naturecare_private.live_switches') is null then raise exception 'guard: the team chat objects are already gone'; end if;",
-    "if to_regclass('naturecare_private.live_switches') is not null then raise exception 'guard: roll back team chat first'; end if;\n" +
+    "if to_regclass('naturecare_private.live_flush') is null then raise exception 'guard: the team chat objects are already gone'; end if;",
+    "if to_regclass('naturecare_private.live_flush') is not null then raise exception 'guard: roll back team chat first'; end if;\n" +
     "  if to_regprocedure('naturecare_private.push_access_revoked(uuid)') is null then\n" +
     "    raise exception 'guard: the access_revoked objects are already gone'; end if;",
     "if to_regprocedure('naturecare_private.push_access_revoked(uuid)') is not null then\n" +
@@ -205,7 +207,7 @@ function rollbackScripts({ latest = LATEST, directory = rollbackDirectory } = {}
     "  if to_regprocedure('public.captain_live_digest()') is null then raise exception 'guard: the captain objects are already gone'; end if;",
   ];
   const after = [
-    `if to_regclass('naturecare_private.live_switches') is not null or exists (select 1 from supabase_migrations.schema_migrations
+    `if to_regclass('naturecare_private.live_flush') is not null or exists (select 1 from supabase_migrations.schema_migrations
     where version in (${rollbackFiles[0].versions.map(literal).join(', ')})) then raise exception 'guard: team chat is not fully rolled back'; end if;`,
     "if to_regprocedure('naturecare_private.push_access_revoked(uuid)') is not null then\n" +
     "    raise exception 'guard: the access_revoked push is not rolled back'; end if;",

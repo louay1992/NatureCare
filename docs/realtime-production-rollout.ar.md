@@ -96,8 +96,8 @@ node scripts/realtime-production-apply.cjs --rollback --out <مجلد مؤقت>/
 | فحص 4 | `4-20261220100100_team_chat_realtime.check.sql` | `8f08c56912182dc140afa51747c5941dcec83f439c6e38db868fed2dc6a9b7e7` |
 | فحص 5 | `5-20261220100200_seller_live_express.check.sql` | `d7b0dcb308f5f8cdeaafb4f9baaac628dbe938da0c1e561f3568d6edadf573ab` |
 | فحص 6 | `6-20261220100300_express_areas_next_change.check.sql` | `182500032bb544eadf68754ddcb0d24b1fb37be40de835a60da5f4e5debe4e5c` |
-| تراجع 1 | `1-team-chat-realtime-rollback.rollback.sql` | `1b87cb4dd8af5d4ccf685c92e28c0f900ccd15c75542a3914cbc33907285f1fa` |
-| تراجع 2 | `2-marketer-access-revoked-push-rollback.rollback.sql` | `ed902f440561512df3ccda7fbcf07b3f6c542cc688aaaa4ac902252c717264e3` |
+| تراجع 1 | `1-team-chat-realtime-rollback.rollback.sql` | `4db6fbe45e20d94ea37f6e33eb0532f266e36dcad7a78389320122526378b148` |
+| تراجع 2 | `2-marketer-access-revoked-push-rollback.rollback.sql` | `7ac6f0616d87a076d6bbce581dfe1c54d381b8a89a114b08412c934194b1c2b2` |
 | تراجع 3 | `3-captain-realtime-rollback.rollback.sql` | `4494c6492a1e99e91162f9126cb841cf86ffbacaa1c3ce976e388a172ce41da7` |
 | مفتاح | `kill-captain-off.sql` | `d93584e57baaa6ae7f11ea0d39b12efcb94b0f0dd294b119f33cf279e6fe5d69` |
 | مفتاح | `kill-captain-on.sql` | `428d391e781f5228097a1a5812a2f9ca9e85b6162e5f9f6479a6389d6fe5e250` |
@@ -299,7 +299,9 @@ node scripts/realtime-production-apply.cjs --rollback --out <مجلد مؤقت>/
 - `lock_timeout` ثلاث ثوانٍ، و`statement_timeout` ثلاثون ثانية، وقفل عامل النسخ الاحتياطي، ورفض عند الصيانة، وقفل السجل.
 - بصمة md5 للملف المراجَع مثبّتة في المولّد وفي النص. المولّد يرفض ملفاً تغيّر، والنص يرفض نصاً تلف في الطريق.
 - **حالة السجل التي يتوقعها كل جزء قبل التراجع:**
-  - محادثة الفريق: صفوف `090000` و`093000`، ثم من واحد إلى أربعة من صفوفها بلا فجوة، وكائناتها موجودة.
+  - محادثة الفريق: صفوف `090000` و`093000`، ثم من واحد إلى أربعة من صفوفها بلا فجوة، وكائناتها موجودة. علامتها
+    `naturecare_private.live_flush` التي ينشئها `100000`، فتصلح حتى لتطبيق توقف بعد `100000` وحده (فشل `100100` مثلاً).
+    نص الأصل يعيد `team_chat` بعشرة وسائط بـ`create or replace`، فلا يفشل حين لم يُطبَّق `100100` قط.
   - `access_revoked`: صفّا `090000` و`093000` آخر ما في الترتيب، أي أن محادثة الفريق تراجعت أو لم تُطبَّق، وكائناته
     موجودة.
   - الكباتن: صف `090000` ومعه `093000` أو بدونه، وكائنات `access_revoked` غير موجودة، وكائناته موجودة.
@@ -308,13 +310,13 @@ node scripts/realtime-production-apply.cjs --rollback --out <مجلد مؤقت>/
 
 | الترتيب | الملف المولّد | الأصل في `docs/verification` | md5 الأصل | يغطي | السجل |
 |---|---|---|---|---|---|
-| 1 | `1-team-chat-realtime-rollback.rollback.sql` | `team-chat-realtime-rollback.sql` | `d9b91155c32eee29bc83442cd2d69f94` | من `100300` إلى `100000` | **يحذف صفوف الأربعة بنفسه. هذا تعديل في السجل، وهو قرار المالك**، ويُذكر صراحةً عند طلب الموافقة |
+| 1 | `1-team-chat-realtime-rollback.rollback.sql` | `team-chat-realtime-rollback.sql` | `869dd73b541ece6bff0d281be45873d2` | من `100300` إلى `100000` | **يحذف صفوف الأربعة بنفسه. هذا تعديل في السجل، وهو قرار المالك**، ويُذكر صراحةً عند طلب الموافقة |
 | 2 | `2-marketer-access-revoked-push-rollback.rollback.sql` | `marketer-access-revoked-push-rollback.sql` | `be4d1fcdca7705e8bafb4144ea93d70f` | `093000` | يبقى صف `093000` |
 | 3 | `3-captain-realtime-rollback.rollback.sql` | `captain-realtime-rollback.sql` | `f626c0cb2cf03923e771e125e7d499b6` | `090000` | يبقى صف `090000` |
 
 - **مختبَر على PGlite بترتيب الإنتاج:** الرفض خارج الترتيب، وللنص المعدّل، وأثناء الصيانة، وبعد إصدار أحدث، ولجزء تراجع
   من قبل، وكل رفض لا يغيّر شيئاً. والتراجع الكامل بعكس الترتيب يعيد المخطط مطابقاً لمخطط الإنتاج الحالي، بما فيه
-  القيود والصفوف، وكذلك بعد تطبيق توقف بعد الترحيل الأول.
+  القيود والصفوف، وكذلك بعد تطبيق توقف بعد الترحيل الأول، وبعد تطبيق توقف بعد `100000`.
 - **لا تُرسل الملفات الأصلية مباشرة،** ولا بـ`psql -f`: ملف `access_revoked` بلا `begin`، فيُنفّذ جملة جملة.
 - **التراجع الجزئي:** يقف عند الحد المطلوب. مثلاً، عطل في محادثة الفريق وحدها يكفيه المستوى 1 أو النص 1.
 - **بقايا السجل:** يقبل المدقق السجل لأن `090000` و`093000` بادئة صحيحة، لكنهما يسمّيان كائنات لم تعد موجودة.
