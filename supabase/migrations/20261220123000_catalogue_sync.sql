@@ -862,8 +862,11 @@ begin
     -- wide slot, as the pages are, or not at all (no row: the core answers `wait`). Fifty teams' last pages computing
     -- their whole orders at once, on four cores shared with the pages, ran one of them into the 8 s timeout (0.7 s
     -- alone at 5,200 SKUs).
+    -- One call of the audience computes it (the order memo's try-lock, held to the commit); the others wait for the memo.
     if pg_catalog.current_setting('naturecare.catalogue_order_slot', true) = 'on'
-      and not naturecare_private.catalogue_wide_slot(coalesce(p_team, '00000000-0000-4000-8000-00000000000b'), p_kind) then
+      and ((p_team is not null and v_write and not pg_catalog.pg_try_advisory_xact_lock(
+          pg_catalog.hashtextextended('naturecare-catalogue-memo|order|' || p_team::text || '|' || p_kind::text, 0)))
+        or not naturecare_private.catalogue_wide_slot(coalesce(p_team, '00000000-0000-4000-8000-00000000000b'), p_kind)) then
       return;
     end if;
     select coalesce(pg_catalog.array_agg(o.gkey order by o.sk_name, o.sk_id, o.sk_own_name, o.sk_own_id), '{}'),
@@ -1023,11 +1026,12 @@ begin
       v_wide := naturecare_private.catalogue_wide_page(p_kind, v_maud, v_mpre || (v_w ->> 'wide_key'), v_w ->> 'wide_group', v_nb, v_b,
         p_page is not null);
       -- The last page also carries the order, which the event may have moved for the whole audience: one call of the
-      -- audience recomputes it (the order memo's try-lock, held to its commit) and the others wait for it, rather than
-      -- every member at her last page computing the whole order at once (2 of 24,873 calls of a 5,200-SKU tier revision
-      -- ran into the 8 s timeout there).
-      if v_wide is null or (v_b = v_nb - 1 and v_team is not null and v_write
-          and not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-memo|order|' || v_team::text || '|' || p_kind::text, 0))) then
+      -- audience recomputes it and the others wait for it (catalogue_order_of, under the order memo's try-lock and a
+      -- wide slot), rather than every member at her last page computing the whole order at once (2 of 24,873 calls of a
+      -- 5,200-SKU tier revision ran into the 8 s timeout there). Once it is computed, the memo answers the others
+      -- without the lock (review finding wide-geo-memo-3: every last page took the lock, so a team's last pages ran one
+      -- at a time).
+      if v_wide is null then
         perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);
         return pg_catalog.jsonb_build_object('schema', 2, 'mode', 'wait', 'server_time', pg_catalog.now(),
           'retry_ms', naturecare_private.catalogue_wide_retry_ms(v_maud, v_mpre || (v_w ->> 'wide_key'), v_nb));

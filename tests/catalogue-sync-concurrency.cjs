@@ -218,6 +218,28 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   }finally{await Q1.query('rollback');await Q2.query('rollback');}
   await exact('after one member held the wide slots');
   console.log('10. one member holding wide calls open: another team still gets its wide page');
+  // 11. The team's order lock is taken only to compute the order again (review finding wide-geo-memo-3): once A1's
+  //     last page has computed the order after a margin change, A2's last page reads it from the memo even while
+  //     another call of the team holds the order lock (a narrow sync writing it, or a teammate's last page).
+  states.A2=(await sync(c,'A2',empty())).state;
+  await c.raw('update sales_teams set default_margin=default_margin+1 where id=$1',[c.teams.A]);
+  await syncOne('A1');
+  const orderLock=`hashtextextended('naturecare-catalogue-memo|order|${c.teams.A}|m',0)`;
+  await X.query(`select pg_advisory_lock(${orderLock})`);
+  const a2=[];
+  try{
+   for(let page=null;;){
+    const x=await on(Q1).call('A2','select catalogue_sync($1,$2)',[states.A2.cursor,page]);
+    a2.push(x.mode);
+    if(x.mode==='wait'||!x.page)break;
+    page=x.page;
+   }
+  }finally{await X.query(`select pg_advisory_unlock(${orderLock})`);}
+  assert.ok(!a2.includes('wait'),`A2's pages with the order lock held elsewhere: ${a2.join(', ')}`);
+  states.A2=(await sync(c,'A2',states.A2)).state;
+  assert.deepEqual(assemble(states.A2),await fresh('A2'),'A2 after the margin change');
+  await exact('after the order lock held elsewhere');
+  console.log(`11. order lock held elsewhere: A2's ${a2.length} pages answered from the order memo`);
   console.log('Catalogue sync concurrency verified on PostgreSQL 17.');
  }finally{
   await Promise.allSettled(conns.map(x=>x.end()));
