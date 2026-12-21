@@ -104,7 +104,8 @@ create table naturecare_private.catalogue_label_lap (
   lap_start uuid,
   wrapped boolean not null default false,
   geo_snap pg_snapshot not null,
-  pruned_seen xid8 not null default '0'
+  pruned_seen xid8 not null default '0',
+  stepped_at timestamptz
 );
 insert into naturecare_private.catalogue_label_lap(geo_snap) values (pg_catalog.pg_current_snapshot());
 -- A sync that left a stale label behind (its row held by another call, or past its budget) asks for a lap. Rows are
@@ -250,7 +251,9 @@ end $$;
 
 -- One step of the lap (owner's decision of 2026-12-20: a geography change is processed in the background, without
 -- disrupting users): every writable sync runs it before its lane, and it does nothing (a few index reads) unless a lap
--- is due. One call at a time (a try-lock: the others skip it, never wait); it checks up to 8 x p_max products of the
+-- is due. One call at a time (a try-lock: the others skip it, never wait), and one step per
+-- naturecare.catalogue_label_lap_every (default 1 s: at 10,000 sessions the syncs come many a second, and the lap stays
+-- a small steady load instead of a step in every sync); a step checks up to 8 x p_max products of the
 -- lap in id order (default naturecare.catalogue_label_lap_max, 200) and computes and keeps at most p_max of the stale
 -- ones, logging each flip as `L`, so that no sync does the whole recomputation and none is stuck on a label from
 -- before the change: every product is checked after the last change that asked for the lap. A stale row held by
@@ -263,6 +266,8 @@ declare
   v_max integer := greatest(coalesce(p_max,
     nullif(pg_catalog.current_setting('naturecare.catalogue_label_lap_max', true), '')::integer, 200), 1);
   v_now pg_snapshot := pg_catalog.pg_current_snapshot();
+  v_every interval := coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_label_lap_every', true), '')::interval,
+    interval '1 second');
   s naturecare_private.catalogue_label_lap; v_due boolean; v_cand uuid[]; v_stale uuid[]; v_mine uuid[];
   v_cut uuid; v_last uuid; v_flips uuid[] := '{}';
 begin
@@ -271,6 +276,7 @@ begin
     return '{}';
   end if;
   select * into s from naturecare_private.catalogue_label_lap;
+  if p_max is null and s.stepped_at > pg_catalog.now() - v_every then return '{}'; end if;
   with asked as (delete from naturecare_private.catalogue_label_requests r returning 1)
   select exists (select 1 from asked)
     or exists (select 1 from naturecare_private.catalogue_changes x
@@ -314,7 +320,7 @@ begin
     end if;
   end if;
   update naturecare_private.catalogue_label_lap l set pos = s.pos, lap_start = s.lap_start, wrapped = s.wrapped,
-    geo_snap = s.geo_snap, pruned_seen = s.pruned_seen;
+    geo_snap = s.geo_snap, pruned_seen = s.pruned_seen, stepped_at = pg_catalog.now();
   return v_flips;
 end $$;
 
