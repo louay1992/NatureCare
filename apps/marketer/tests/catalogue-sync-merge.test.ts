@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
-import { applyAnswers, applyOrder, emptyState, gkey, orderHash, stateFromCatalog, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
+import { applyAnswers, applyNarrow, applyOrder, emptyState, gkey, orderHash, stateFromCatalog, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
 import { sha256Hex } from "../src/live/catalogueSync/sha256.ts";
 import { createHash } from "node:crypto";
 import type { Product } from "../src/live/model.ts";
@@ -159,6 +159,34 @@ test("a restored catalogue becomes a state whose cards keep their objects", () =
   assert.equal(restored.byKey.get("f:F"), s0.catalog.products[1]);
   const r = applyAnswers(restored, [{ schema: 2, mode: "delta", cursor: "c1.b" }]);
   assert.equal(r.state.catalog, s0.catalog);
+});
+
+// A wide event's wait answer (applyNarrow): a card she lacks waits for the answer that ends the wait. A product that
+// changed key in that answer (it joined or left a family) must not vanish meanwhile: the card that would drop it stays
+// as it was until the answer that ends the wait (verifier, round 3: a re-keyed product was gone for the whole wait).
+const products = (s: { catalog: { products: Product[] } }) =>
+  [...new Set(s.catalog.products.flatMap((p) => [p.id, ...(p.options ?? []).map((o) => o.id)]))].sort();
+test("a wait answer never drops a product that joined a family: its old card stays until the wait ends", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("x"), card("y"), card("h")])]).state;
+  // x joins family F (a new card f:F she does not hold, and s:x removed); h is hidden (removed with no card anywhere).
+  const r = applyNarrow(s0, [{ schema: 2, mode: "wait", retry_ms: 2000, cards: [family("F", ["x", "z"])], removed: ["s:x", "s:h"] }]);
+  assert.deepEqual(products(r.state), ["x", "y"], "x stays (its old card), the hidden h goes at once");
+  assert.equal(r.state.byKey.get("s:x"), s0.byKey.get("s:x"), "the old card, untouched");
+  assert.equal(r.state.byKey.has("f:F"), false, "the family card she lacks still waits for its place");
+  assert.equal(r.state.cursor, s0.cursor);
+});
+
+test("a wait answer never drops a product that left a family: the family card she holds stays until the wait ends", () => {
+  const s0 = applyAnswers(emptyState(), [full([family("F", ["x", "y"]), family("G", ["w"]), card("a")])]).state;
+  // x leaves F (F comes back without it, and a new card s:x she does not hold); w leaves G, the family is gone (f:G removed).
+  const r = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [family("F", ["y"]), card("x"), card("w"), card("a", { price: 7 })], removed: ["f:G"] }]);
+  assert.deepEqual(products(r.state), ["a", "w", "x", "y"], "no product the server still offers disappears");
+  assert.equal(r.state.byKey.get("f:F"), s0.byKey.get("f:F"), "F keeps x until the answer that ends the wait");
+  assert.equal(r.state.byKey.get("f:G"), s0.byKey.get("f:G"));
+  assert.equal(r.state.byKey.get("s:a")?.price, 7, "a card she holds that drops nothing is replaced in place");
+  // A held family card that only loses a hidden option is replaced at once.
+  const hidden = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [family("F", ["y"])] }]);
+  assert.deepEqual(products(hidden.state), ["a", "w", "y"]);
 });
 
 // Random answer sequences through both merges: the app's catalogue must equal the reference client's assembly.
