@@ -60,6 +60,7 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
   const apk = android ? source : null;
   const inFlight = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sentName, setSentName] = useState("");
   const [failure, setFailure] = useState("");
   const installedWeb = standalone() || installedNow();
   const [expired, setExpired] = useState(false);
@@ -75,10 +76,12 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
   const tooNew = !!apk && !!offer && check != null && check > offer.build.code;
   const current = !!apk && !!offer && check === offer.build.code;
   const ready = !offline && !expired && !!source;
-  const body = embedded ? "افتحي رابط الدخول في المتصفّح الأساسي على موبايلك، وسجّلي بنفس الحساب."
-    : !apk ? "كمّلي من المتصفّح على هالجهاز. ملف التطبيق متاح عند فتح الرابط من أندرويد."
-    : role === "supervisor" ? "تابعي طلباتك وأرباح الفريق وساعدي مسوّقاتك من مكان واحد."
-    : "سعّري منتجاتك، شاركي عروضك وتابعي طلباتك لحدّ التسليم.";
+  const handed = page === "handoff";
+  const body = embedded ? "انسخي الرابط وافتحيه بمتصفّح موبايلك لتكمّلي بنفس الحساب."
+    : !apk ? "افتحي حسابك هون على الويب. لتنزيل التطبيق، افتحي الرابط من جهاز أندرويد."
+    : handed ? "تابعي الملف من قائمة التنزيلات في متصفّحك."
+    : "اخترنا التطبيق حسب حسابك. نزّلي الملف وافتحيه لبدء التثبيت.";
+  const returnTo = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!role || !android || !ready) return;
     const controller = new AbortController();
@@ -105,10 +108,15 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
     };
   }, [verified]);
   const visit = (next: typeof page) => {
+    if (next !== "home" && document.activeElement instanceof HTMLButtonElement) {
+      returnTo.current = document.activeElement;
+    }
     fx(next === "home" ? "tap" : "tab");
     setPage(next);
     requestAnimationFrame(() => {
-      const node = card.current?.querySelector<HTMLElement>("[data-section]");
+      const node = next === "home" ? (returnTo.current?.isConnected ? returnTo.current
+        : card.current?.querySelector<HTMLElement>('[data-testid="account-apk"]'))
+        : card.current?.querySelector<HTMLElement>("[data-section]");
       node?.focus({preventScroll: true}); node?.scrollIntoView({block: "nearest"});
     });
   };
@@ -119,6 +127,7 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
     const { signal } = controller;
     inFlight.current = controller;
     setBusy(true);
+    if (handed) setPage("home");
     setFailure("");
     const sameAccount = async () => {
       const { data, error } = await client.auth.getSession();
@@ -153,8 +162,11 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
       link.download = file.name;
       link.referrerPolicy = "no-referrer";
       link.rel = "noreferrer";
-      link.click();
+      link.hidden = true;
+      document.body.append(link);
+      try { link.click(); } finally { link.remove(); }
       void reportHandoff(server.production, token, role).catch(() => {});
+      setSentName(file.name);
       visit("handoff");
     } catch {
       if (!signal.aborted) setFailure("تعذّر تأكيد حسابك الآن. تحقّقي من الاتصال وأعيدي المحاولة.");
@@ -165,16 +177,17 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
   }
   const attempt = (e: React.MouseEvent, download: boolean) => {
     const age = Date.now() - verified;
+    if (busy) { e.preventDefault(); return; }
     if (!ready || navigator.onLine === false || age < 0 || age >= maxAge) {
       e.preventDefault(); setExpired(true); return;
     }
     fx("tap");
     if (download) void requestFile();
   };
-  const action = () => { fx("tap"); done(); };
+  const action = () => { inFlight.current?.abort(); fx("tap"); done(); };
   const ask = () => { fx("refresh_pull"); refresh(); };
   const openable = !!apk && /Chrome\//.test(ua) && !/; wv\)/.test(ua);
-  const downloadLabel = check == null ? "تحميل تطبيق " + source?.name : current ? "إعادة تنزيل النسخة" : "تحميل التحديث";
+  const downloadLabel = handed ? "إعادة طلب التنزيل" : check == null ? "تنزيل تطبيق " + source?.name : current ? "إعادة تنزيل النسخة" : "تنزيل التحديث";
   const url = "https://web.nature-care.net/?download=account";
   const variables = {
     "--paper":tone.ivory,"--surface":tone.surface,"--brand":tone.brand,"--onBrand":tone.onBrand,"--tint":tone.brandSoft,
@@ -199,7 +212,7 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
         {promoted && <p className="ncd-note" role="status">تغيّر دورك. حدّثنا طريقة الوصول حسب صلاحياتك الحالية.</p>}
         <div className="ncd-meta"><Icon name={apk ? "phone" : "globe"}/>
           <strong>{apk ? "أندرويد" : embedded ? "المتصفّح الداخلي" : ios ? "آيفون أو آيباد" : "نسخة الويب"}</strong>
-          <span>{apk ? !offer ? "إصدار حسابكِ" : <>الإصدار <bdi>{apk.version}</bdi> · <bdi>{(apk.bytes / 1e6).toFixed(1)}</bdi> م.ب</> : "من دون ملف تنزيل"}</span>
+          <span>{apk ? (!offer || !ready || offer.paused) ? "" : <>الإصدار <bdi>{apk.version}</bdi> · <bdi>{(apk.bytes / 1e6).toFixed(1)}</bdi> م.ب</> : "من دون ملف تنزيل"}</span>
         </div>
         {!ready && <div role="status" className="ncd-note">
           {offline ? "انقطع الاتصال. أعيدي التحقّق بعد رجوع الشبكة." : expired ? "للتأكّد من دورك الحالي، حدّثي حالة الحساب." : null}
@@ -219,29 +232,41 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
             {offer.notes && <p>{offer.notes}</p>}
             {offer.fallback && <button onClick={ask} disabled={busy}><Icon name="refresh"/>تحديث معلومات الإصدار</button>}
           </details>}
+        {handed && <section data-section className="ncd-trail" data-testid="account-handoff" tabIndex={-1} aria-labelledby="ncd-sent">
+          <strong id="ncd-sent"><Icon name="download"/>أرسلنا طلب التنزيل للمتصفّح</strong>
+          <p>إذا ظهر طلب حفظ الملف، وافقي عليه بعد مراجعة اسمه.</p>
+          <bdi dir="ltr">{sentName}</bdi>
+          <ol>
+            <li>تابعي التقدّم من «التنزيلات» حتى يكتمل الملف.</li>
+            <li>افتحيه واختاري «تثبيت» أو «تحديث». عند أي تحذير أمان، توقّفي وراجعي الفريق.</li>
+          </ol>
+          <button onClick={()=>visit("home")}><Icon name="direction"/>العودة لخيارات التطبيق</button>
+        </section>}
         {apk && ready && failure && <p role="alert" className="ncd-note">{failure}</p>}
         {apk && ready && offer && !offer.paused && !tooNew &&
-          <button className="ncd-primary" data-testid="account-apk" disabled={busy}
+          <button className={handed ? "ncd-outline" : "ncd-primary"} data-testid="account-apk" disabled={busy}
             aria-busy={busy} onClick={e=>attempt(e,true)}>
             {busy ? <><AnimatedLogo size={32} mode="wait" label="التحقق"/> نتأكد من تطبيق حسابك…</>
               : <><Icon name="download"/>{downloadLabel}</>}</button>}
-        {apk && ready && openable && <a className="ncd-button" data-testid="account-open" href={apk.intent} onClick={e=>attempt(e,false)}>
+        <div className="ncd-options">
+        {apk && ready && openable && <a className={handed ? "ncd-primary" : "ncd-button"} data-testid="account-open" href={apk.intent} onClick={e=>attempt(e,false)}>
           <Icon name="open"/>فتح التطبيق المثبّت</a>}
         {!apk && embedded && <button className="ncd-button" onClick={async()=>{
           try { await navigator.clipboard.writeText(url); setCopy(true); fx("share"); }
           catch { setManual(true); }
         }}><Icon name="open"/>{copy ? "نسخنا رابط الدخول" : "نسخ رابط الدخول"}</button>}
+        <button data-testid="account-continue" className={apk && ready && offer && !offer.paused ? "ncd-outline" : "ncd-primary"} disabled={busy || offline} onClick={action}>
+          <Icon name="globe"/>متابعة على الويب</button>
+        </div>
         {manual && <input aria-label="رابط الدخول للنسخ" dir="ltr" readOnly onFocus={e=>e.target.select()} value={url}/>}
-        <button data-testid="account-continue" className={apk ? "ncd-outline" : "ncd-primary"} onClick={action}>
-          <Icon name="globe"/>متابعة على الويب<Icon name="direction"/></button>
         {ready && pwaEnabled && !apk && !embedded && !installedWeb && platform.kind !== "none" &&
           <button className="ncd-button" data-testid="account-install-web" onClick={()=>{fx("tap");openInstallSheet();}}>
             <Icon name="phone"/>{ios ? "إضافة للشاشة الرئيسية" : "تثبيت نسخة الويب"}</button>}
-        {ready && apk && offer && !offer.paused && <>
+        {ready && apk && !handed && offer && !offer.paused && <>
           <div className="ncd-sub">
             <button aria-expanded={page==="version"} aria-controls="ncd-panel" data-testid="account-version" onClick={()=>visit(page==="version"?"home":"version")}>
               <Icon name="refresh"/>قارني نسختك</button>
-            <button aria-expanded={page==="guide" || page==="handoff"} aria-controls="ncd-panel" data-testid="account-guide" onClick={()=>visit(page==="guide" || page==="handoff"?"home":"guide")}>
+            <button aria-expanded={page==="guide"} aria-controls="ncd-panel" data-testid="account-guide" onClick={()=>visit(page==="guide"?"home":"guide")}>
               <Icon name="help"/>دليل التثبيت</button>
           </div>
           <div id="ncd-panel" key={page}>
@@ -252,12 +277,12 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
                   aria-invalid={check===null} onChange={e=>{setEntry(e.target.value);setCheck(undefined);}}/>
                 <button type="submit" className="ncd-button">مقارنة</button></div>
                 <p role="status">{check === null ? "اكتبي ثلاثة أرقام بينها نقطتان، مثل ١.٠.٠" : check === undefined ? "ما منقدر نقرأ الإصدار تلقائيًا من المتصفّح."
-                : current ? "النسخة المكتوبة مطابقة للإصدار المعروض." : tooNew ? "النسخة المكتوبة أحدث من المعروضة. احتفظي بنسختك وراجعي الفريق." : "في إصدار أحدث. حمّلي التحديث من الزر بالأعلى."}</p>
+                : current ? "النسخة المدخلة مطابقة للإصدار المعروض." : tooNew ? "النسخة المدخلة أحدث من المعروضة. احتفظي بنسختك وراجعي الفريق." : "في إصدار أحدث. اختاري «تنزيل التحديث» بالأعلى."}</p>
               </form>
               <button onClick={()=>visit("home")}>رجوع</button>
             </section>}
-            {(page==="guide" || page==="handoff") && <section data-section tabIndex={-1} role="region" aria-label="دليل التثبيت">
-              <strong>{page==="handoff" ? "طلبنا التنزيل من المتصفّح. راجعي قائمة التنزيلات" : "إذا ما فتح التطبيق"}</strong>
+            {(page==="guide") && <section data-section tabIndex={-1} role="region" aria-label="دليل التثبيت">
+              <strong>كيف بثبّت التطبيق؟</strong>
               <ol>
                 <li>تأكّدي من اكتمال الملف بقائمة التنزيلات.</li>
                 <li>افتحي الملف واضغطي «تثبيت» أو «تحديث». إذا ظهر تحذير، توقّفي وراجعي الفريق.</li>
@@ -268,8 +293,8 @@ function Screen({ account, sessionId, profile, verified, promoted, done, logout,
           </div>
         </>}
         <div className="ncd-bottom">
-          {ready && <button data-testid="account-refresh" onClick={ask}><Icon name="refresh"/>تغيّر دوري</button>}
-          <button onClick={()=>{fx("tap");logout();}}><Icon name="logout"/>تسجيل الخروج</button>
+          {ready && <button data-testid="account-refresh" disabled={busy} onClick={ask}><Icon name="refresh"/>تغيّر دوري</button>}
+          <button onClick={()=>{inFlight.current?.abort();fx("tap");logout();}}><Icon name="logout"/>تسجيل الخروج</button>
         </div>
       </div>
     </article>
@@ -309,7 +334,24 @@ const css = `
 .ncd svg{flex-shrink:0;transition:transform .22s ease}
 .ncd-primary svg:last-child:not(:first-child),.ncd-outline svg:last-child{margin-inline-start:auto}
 .ncd-outline svg:first-child,.ncd-primary svg:first-child:not(:last-child){margin-inline-start:8px}
+.ncd-options{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.ncd .ncd-options>*{flex:1 1 152px;min-width:0;min-height:48px;padding:8px;font-size:.92em;margin:0}
+.ncd .ncd-options .ncd-outline svg{margin:0}
+.ncd .ncd-options input{flex-basis:100%}
+.ncd .ncd-trail{margin:0 0 12px;padding:16px;background:var(--tint);overflow-wrap:anywhere}
+.ncd .ncd-trail strong{display:flex;gap:8px;align-items:center;color:var(--brand);margin-bottom:6px}
+.ncd-trail bdi{display:block;color:var(--brand);font-size:.92em;font-family:var(--bold),sans-serif;word-break:break-word;text-align:right}
+.ncd .ncd-trail button{padding-inline:6px}
+.ncd .ncd-trail svg,.ncd button[data-testid=account-apk]:not(:disabled) svg{animation:ncdDrop .48s ease both}
+.ncd [role=alert]{color:var(--danger)}
 .ncd .ncd-sub{gap:6px}
+.ncd input{scroll-margin-block:60px}
+.ncd .ncd-lead{padding-bottom:18px}
+.ncd .ncd-meta{padding:10px 12px;background:var(--paper);border-radius:var(--r);margin-bottom:12px}
+.ncd .ncd-meta span:empty{display:none}
+.ncd .ncd-meta bdi{font-family:var(--bold),sans-serif}
+.ncd .ncd-top{row-gap:5px}
+@keyframes ncdDrop{0%{transform:translateY(-4px)}65%{transform:translateY(2px)}100%{transform:none}}
 .ncd-sub button{flex:1 0 fit-content;min-width:fit-content;font-size:.89em}
 .ncd-sub button[aria-expanded=true]{background:var(--tint)}
 .ncd-sub button[aria-expanded=true] svg{transform:rotate(-15deg) scale(1.06)}
