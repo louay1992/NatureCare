@@ -21,7 +21,7 @@
 import React, { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, Path, RadialGradient, Stop } from "react-native-svg";
 import Animated, {
   cancelAnimation, Easing, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue,
 } from "react-native-reanimated";
@@ -32,6 +32,7 @@ import { withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import { STAGE_DWELL, STAGE_FOOTER, stageDrag, stageHeight, stageMotion, stagePlace, stageRelease, stageReleaseSpeed, stageSegments } from "./stage";
 import { EASE_OUT } from "./curves";
+import { circlePath, rectPath } from "./svgPath";
 
 const NEVER = ReduceMotion.Never;
 
@@ -273,10 +274,12 @@ const StageLayer = memo(function StageLayer({ layer, panel, width, height, drag,
                 <Stop offset="1" stopColor={panel.accent} stopOpacity={0} />
               </RadialGradient>
             </Defs>
-            <Rect x={0} y={0} width={width} height={height} fill={`url(#glow-${layer.key})`} />
+            {/* Paths only: this layer mounts on every turn, and a Rect or Circle created on Android without its lengths
+                throws in react-native-svg (svgPath.ts). */}
+            <Path d={rectPath(0, 0, width, height)} fill={`url(#glow-${layer.key})`} />
             {/* Two fine rings around the glow's centre: the NatureCare seal, barely there. */}
-            <Circle cx={(1 - glow.x) * width} cy={glow.y * height} r={radiusOfGlow * 0.42} stroke={withAlpha(theme.onHero, 0.05)} strokeWidth={1} fill="none" />
-            <Circle cx={(1 - glow.x) * width} cy={glow.y * height} r={radiusOfGlow * 0.7} stroke={withAlpha(theme.onHero, 0.035)} strokeWidth={1} fill="none" />
+            <Path d={circlePath((1 - glow.x) * width, glow.y * height, radiusOfGlow * 0.42)} stroke={withAlpha(theme.onHero, 0.05)} strokeWidth={1} fill="none" />
+            <Path d={circlePath((1 - glow.x) * width, glow.y * height, radiusOfGlow * 0.7)} stroke={withAlpha(theme.onHero, 0.035)} strokeWidth={1} fill="none" />
           </Svg>
           {panel.mark && <Animated.View style={[styles.mark, { width: markSize, height: markSize, left: -markSize * 0.18, bottom: -markSize * 0.2 }, markLook]}>
             {panel.mark(markSize, withAlpha(theme.onHero, 0.075))}

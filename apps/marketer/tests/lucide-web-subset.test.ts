@@ -22,6 +22,15 @@ test("a use of lucide the scan cannot read stops the web build instead of leavin
   assert.throws(() => subset.importedNames(`export { Check } from "lucide-react-native";`), /cannot read/);
 });
 
+test("an icon's own drawing, imported from its own file, needs nothing from the subset (the stage's path-only glyphs)", () => {
+  const names = subset.importedNames(`import { createLucideIcon } from "lucide-react-native";
+import { __iconData as truckData } from "lucide-react-native/icons/truck";
+import { __iconData as share2Data } from 'lucide-react-native/icons/share-2';`);
+  assert.deepEqual([...names], ["createLucideIcon"]);
+  assert.throws(() => subset.importedNames(`import Truck from "lucide-react-native/icons/truck";`), /cannot read/);
+  assert.throws(() => subset.importedNames(`import { __iconData } from "lucide-react-native/dist/esm/icons/truck.mjs";`), /cannot read/);
+});
+
 test("the subset re-exports each icon from its own file, aliases included, and refuses a name lucide does not have", () => {
   const map = subset.iconExports(packageDir);
   assert.ok(map.size > 2000, "every icon of the package is listed");
