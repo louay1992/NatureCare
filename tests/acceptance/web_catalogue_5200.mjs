@@ -26,6 +26,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { createGzip } from "node:zlib";
 import pg from "pg";
 import { chromium } from "playwright";
 import { classifyCalls, longTaskSummary, markdown, memoryGrowth, numbersIn, productsCount, summarize, syncEnded, verdicts } from "./catalogue_web_metrics.mjs";
@@ -48,18 +49,22 @@ const PROFILE = PROFILES[process.env.WEB_PROFILE || "normal"];
 if (!PROFILE || !["all", "opens", "live", "idle"].includes(FLOW)) throw Error("WEB_PROFILE is normal, cpu4-3g or cpu6-3g; WEB_FLOW is all, opens, live or idle");
 
 // The export as the production site serves it (netlify.toml): hashed bundles and assets cached for a year, index.html
-// revalidated, and every other path the app's own route (index.html).
+// revalidated, every other path the app's own route (index.html), and text compressed (Netlify answers gzip or br; the
+// 6.2 MB bundle uncompressed takes 31 s on the 3G profile, which no visitor of the site sees).
 const root = path.resolve(DIST);
 const types = { ".js": "text/javascript", ".html": "text/html; charset=utf-8", ".png": "image/png", ".ttf": "font/ttf", ".json": "application/json",
   ".css": "text/css", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".wasm": "application/wasm" };
+const compressed = new Set([".js", ".html", ".css", ".json", ".svg", ".webmanifest", ".ttf"]);
 const server = http.createServer((q, r) => {
   const url = decodeURIComponent(q.url.split("?")[0]);
   let file = path.join(root, url);
   if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, "index.html");
   const immutable = /^\/(_expo|assets)\//.test(url) || /^\/boot\./.test(url);
-  r.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream",
+  const gzip = compressed.has(path.extname(file)) && /\bgzip\b/.test(q.headers["accept-encoding"] ?? "");
+  r.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream", vary: "Accept-Encoding",
+    ...(gzip ? { "content-encoding": "gzip" } : {}),
     "cache-control": immutable && file !== path.join(root, "index.html") ? "public, max-age=31536000, immutable" : "no-cache" });
-  fs.createReadStream(file).pipe(r);
+  if (gzip) fs.createReadStream(file).pipe(createGzip()).pipe(r); else fs.createReadStream(file).pipe(r);
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const WEB = `http://127.0.0.1:${server.address().port}`;
