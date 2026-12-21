@@ -557,7 +557,7 @@ returns jsonb language plpgsql volatile security definer set search_path = '' as
 declare
   v jsonb; v_write boolean := pg_catalog.current_setting('transaction_read_only') = 'off';
   v_group integer := greatest(1, coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_wide_group', true), '')::integer, 1));
-  v_mine boolean; v_bs integer[]; v_ev text; v_k text[];
+  v_mine boolean; v_bs integer[]; v_ev text; v_k text[]; v_c integer;
 begin
   select t.body into v from naturecare_private.catalogue_team_patches t
   where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
@@ -591,12 +591,22 @@ begin
     where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = p_b;
     if v is not null then return v; end if;
   end if;
-  v_bs := case when v_mine then array[p_b] else '{}' end || array(
-    select o.b from (select (p_b + k) operator(pg_catalog.%) p_nb b, k from pg_catalog.generate_series(1, p_nb - 1) k) o
-    where not exists (select 1 from naturecare_private.catalogue_team_patches t
-        where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = o.b)
-      and pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || o.b, 0))
-    order by o.k limit v_group - case when v_mine then 1 else 0 end);
+  -- The candidates are listed first, then try-locked one by one until enough are taken (review finding
+  -- wide-geo-memo-4: a try-lock in the query under `order by … limit` ran for every candidate and kept them all locked
+  -- to the commit, so the audience's other callers found no page left to compute).
+  v_bs := case when v_mine then array[p_b] else '{}' end;
+  if v_group > pg_catalog.cardinality(v_bs) then
+    foreach v_c in array array(
+      select o.b from (select (p_b + k) operator(pg_catalog.%) p_nb b, k from pg_catalog.generate_series(1, p_nb - 1) k) o
+      where not exists (select 1 from naturecare_private.catalogue_team_patches t
+          where t.aud = p_aud and t.mkey = p_key and t.nb = p_nb and t.bucket = o.b)
+      order by o.k) loop
+      if pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_aud::text || '|' || p_key || '|' || p_nb || '|' || v_c, 0)) then
+        v_bs := v_bs || v_c;
+        exit when pg_catalog.cardinality(v_bs) >= v_group;
+      end if;
+    end loop;
+  end if;
   -- Pages another call kept between the reads and the locks are not computed again.
   v_bs := array(select x from pg_catalog.unnest(v_bs) with ordinality u(x, n)
     where not exists (select 1 from naturecare_private.catalogue_team_patches t

@@ -62,4 +62,22 @@ test('catalogue wide memo | only the current event is kept, under bounded slots'
   await c.raw(`delete from naturecare_private.catalogue_team_patches where mkey='margin|x1|'`);
   assert.ok(hints.every(ms=>ms>=4000&&ms<=8000),`ten audiences lack 150 pages: ${hints.join(', ')}`);
  });
+
+ // Review finding wide-geo-memo-4: the next pages a call computes are chosen first, then try-locked one by one up to
+ // naturecare.catalogue_wide_group; a volatile try-lock in the query under `order by … limit` locked every candidate
+ // until the commit, so the audience's other callers found nothing left to compute.
+ await t.test('a call locks only the pages it computes',async()=>{
+  const key='margin|x77|';
+  await c.raw(`insert into naturecare_private.catalogue_team_patches(aud,mkey,nb,bucket,body) values($1,$2,4,3,'{}')`,[c.teams.A,key]);
+  await c.as('A1','catalogue_sync');await c.db.exec('reset role');
+  await c.db.exec("begin;set local naturecare.catalogue_wide_group='2'");
+  let locked;
+  try{
+   await c.db.query(`select naturecare_private.catalogue_wide_page('m',$1,$2,'margin',4,0,false)`,[c.teams.A,key]);
+   locked=(await c.db.query(`select b from generate_series(1,3) b where exists (select 1 from pg_locks l where l.locktype='advisory'
+     and l.pid=pg_backend_pid() and l.objsubid=1 and ((l.classid::bigint<<32)|l.objid::bigint)=hashtextextended($1::text||'|'||$2||'|4|'||b,0))`,
+     [c.teams.A,key])).rows.map(r=>r.b);
+  }finally{await c.db.exec('rollback');}
+  assert.deepEqual(locked,[1],'its own page and the next one only');
+ });
 });
