@@ -38,3 +38,15 @@ test('catalogue order memo | members of one audience share the card order after 
  assert.deepEqual(second.answer.after,first.after);
  await check('after the memo hit');
 });
+
+// Review finding wide-geo-memo-9: one row per audience of about 373 kB at 5,200 SKUs, never bounded. It keeps at most
+// naturecare.catalogue_order_memo_total rows (default 200), the oldest evicted; an evicted order is only computed again.
+test('catalogue order memo | the memo keeps at most its total of audiences, every viewer exact',async t=>{
+ const {c,check}=await syncFixture(t,{viewers:['A1','B1','sup']});
+ await c.db.exec("set naturecare.catalogue_order_memo_total = '2'");
+ await check('first download');
+ const x=await c.one(`select p.id from products p where p.id=any($1::uuid[]) and p.family_id is null order by p.id limit 1`,[c.bulk]);
+ await c.raw("update products set name='Aaa renamed for the cap' where id=$1",[x]);
+ await check('after the rename');
+ assert.ok(Number(await c.one('select count(*) from naturecare_private.catalogue_order_memo'))<=2);
+});

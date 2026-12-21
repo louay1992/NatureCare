@@ -11,7 +11,8 @@ begin;
 -- 1. The night jobs, where pg_cron exists.
 do $$ begin
   if pg_catalog.to_regclass('cron.job') is not null and pg_catalog.to_regprocedure('cron.unschedule(bigint)') is not null then
-    perform cron.unschedule(j.jobid) from cron.job j where j.jobname in ('naturecare-catalogue-nightly', 'naturecare-catalogue-prune');
+    perform cron.unschedule(j.jobid) from cron.job j where j.jobname in ('naturecare-catalogue-nightly', 'naturecare-catalogue-prune')
+      or j.jobname like 'naturecare-catalogue-nightly-%';
   end if;
 end $$;
 
@@ -688,6 +689,7 @@ drop function if exists naturecare_private.catalogue_cap_truncate();
 drop function if exists naturecare_private.catalogue_cap_warehouses();
 drop function if exists naturecare_private.catalogue_card_fams(jsonb);
 drop function if exists naturecare_private.catalogue_card_memo_rows(uuid,"char",uuid[],pg_snapshot);
+drop function if exists naturecare_private.catalogue_card_memo_trim();
 drop function if exists naturecare_private.catalogue_card_order_keys(uuid,uuid[]);
 drop function if exists naturecare_private.catalogue_card_order(uuid);
 drop function if exists naturecare_private.catalogue_changed("char",uuid,uuid,pg_snapshot,pg_snapshot,timestamp with time zone,timestamp with time zone);
@@ -698,7 +700,7 @@ drop function if exists naturecare_private.catalogue_fams();
 drop function if exists naturecare_private.catalogue_fingerprint(jsonb);
 drop function if exists naturecare_private.catalogue_fresh_since_night(uuid);
 drop function if exists naturecare_private.catalogue_gkey(jsonb);
-drop function if exists naturecare_private.catalogue_jobs_schedule();
+drop function if exists naturecare_private.catalogue_jobs_schedule(integer);
 drop function if exists naturecare_private.catalogue_jobs_unschedule();
 drop function if exists naturecare_private.catalogue_label_body(uuid[],uuid[]);
 drop function if exists naturecare_private.catalogue_label_key(jsonb);
@@ -709,6 +711,7 @@ drop function if exists naturecare_private.catalogue_log_tier_products(bigint[])
 drop function if exists naturecare_private.catalogue_member();
 drop procedure if exists naturecare_private.catalogue_nightly(integer);
 drop function if exists naturecare_private.catalogue_offer_rows(public.product_offers);
+drop function if exists naturecare_private.catalogue_order_memo_trim();
 drop function if exists naturecare_private.catalogue_order_of("char",uuid,uuid,uuid);
 drop function if exists naturecare_private.catalogue_order(uuid);
 drop function if exists naturecare_private.catalogue_page("char",uuid[],boolean);
@@ -721,6 +724,7 @@ drop function if exists naturecare_private.catalogue_prune(interval);
 drop function if exists naturecare_private.catalogue_rank_settings();
 drop function if exists naturecare_private.catalogue_reconcile_audience("char",uuid);
 drop function if exists naturecare_private.catalogue_reconcile_labels();
+drop function if exists naturecare_private.catalogue_reconcile_step("char",uuid,timestamp with time zone,integer);
 drop procedure if exists naturecare_private.catalogue_reconcile(uuid,integer,integer);
 drop function if exists naturecare_private.catalogue_refresh_labels(integer);
 drop function if exists naturecare_private.catalogue_sale_team_id();
@@ -760,6 +764,8 @@ drop table if exists naturecare_private.catalogue_log_state;
 drop table if exists naturecare_private.catalogue_order_memo;
 drop table if exists naturecare_private.catalogue_rank_state;
 drop table if exists naturecare_private.catalogue_ranks;
+drop table if exists naturecare_private.catalogue_reconcile_overdue;
+drop table if exists naturecare_private.catalogue_reconcile_runs;
 drop table if exists naturecare_private.catalogue_reconcile_state;
 drop table if exists naturecare_private.catalogue_team_patches;
 drop table if exists naturecare_private.catalogue_top_memo;

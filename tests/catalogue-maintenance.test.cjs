@@ -228,19 +228,21 @@ test('catalogue maintenance | the jobs are scheduled only with the owner\'s opt-
  await db.exec(file);
  await db.exec(file);
  const want=[
-  {jobname:'naturecare-catalogue-nightly',schedule:'30 0 * * *',command:'call naturecare_private.catalogue_nightly()'},
+  {jobname:'naturecare-catalogue-nightly',schedule:'30 0 * * *',command:'call naturecare_private.catalogue_nightly(2)'},
+  {jobname:'naturecare-catalogue-nightly-1',schedule:'31 0 * * *',command:'call naturecare_private.catalogue_reconcile(null, 1, 2)'},
   {jobname:'naturecare-catalogue-prune',schedule:'20 1 * * *',command:'select naturecare_private.catalogue_prune()'}];
- assert.deepEqual(await jobs(),want,'with the opt-in: two night jobs (03:30 and 04:20 Damascus), once');
- assert.equal(Number((await q('select naturecare_private.catalogue_jobs_unschedule() n'))[0].n),2);
+ assert.deepEqual(await jobs(),want,'with the opt-in: the night in two sessions (03:30 and 03:31 Damascus) and the prune (04:20), once');
+ assert.equal(Number((await q('select naturecare_private.catalogue_jobs_unschedule() n'))[0].n),3);
  assert.deepEqual(await jobs(),[]);
  assert.equal((await q("select count(*)::int n from cron.job where jobname='naturecare-wheel-reminders'"))[0].n,1,'other jobs untouched');
  await db.exec('reset naturecare.catalogue_jobs');
- assert.equal(Number((await q('select naturecare_private.catalogue_jobs_schedule() n'))[0].n),2,'the owner schedules them after review');
+ assert.equal(Number((await q('select naturecare_private.catalogue_jobs_schedule() n'))[0].n),3,'the owner schedules them after review');
  assert.deepEqual(await jobs(),want);
  // The prune trims the jobs' run history older than its window, and only theirs.
  await db.exec(`insert into cron.job_run_details(jobid,end_time) select jobid,now()-interval '9 days' from cron.job;
   insert into cron.job_run_details(jobid,end_time) select jobid,now()-interval '1 day' from cron.job`);
  await q('select naturecare_private.catalogue_prune()');
  assert.deepEqual((await q(`select j.jobname,count(*)::int n from cron.job_run_details d join cron.job j using (jobid) group by 1 order by 1`))
-  .map(r=>[r.jobname,r.n]),[['naturecare-catalogue-nightly',1],['naturecare-catalogue-prune',1],['naturecare-wheel-reminders',2]]);
+  .map(r=>[r.jobname,r.n]),[['naturecare-catalogue-nightly',1],['naturecare-catalogue-nightly-1',1],['naturecare-catalogue-prune',1],
+   ['naturecare-wheel-reminders',2]]);
 });

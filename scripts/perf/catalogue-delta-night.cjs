@@ -9,10 +9,12 @@
 // In the order the jobs run (pg_cron, 00:30 and 01:20 UTC), as the owner, with no statement timeout (pg_cron's):
 // 1. The week: every log row of the load day is moved back 8 days, then one product changes "yesterday" (so the
 //    prune's cutoff stops at that change, as it does after a real week, instead of passing every row).
-// 2. The night (catalogue_nightly): refresh_catalogue_ranks, then catalogue_reconcile_audience for every audience, one
-//    call each as the procedure does, then catalogue_reconcile_labels (which also keeps every label in the cache).
-//    Each call is timed once; `over_8s` counts the calls longer than the 8 s an authenticated call would get (pg_cron
-//    has no such limit, so nothing is aborted and no aborted attempt is counted).
+// 2. The night as the owner's schedule runs it (catalogue_jobs_schedule(N)): refresh_catalogue_ranks, then the procedure
+//    itself, `call catalogue_reconcile(null, i, N)` in N sessions side by side (review finding night-perf-5: the harness
+//    no longer re-implements the shards). Shard 0 waits for the others and ends the night (overdue audiences, gone
+//    audiences, catalogue_reconcile_labels, which also keeps every label in the cache). Each audience's time is read
+//    from its run's start (catalogue_reconcile_state.at, one transaction each); `audiences_over_8s` counts those longer
+//    than the 8 s an authenticated call would get (pg_cron has no such limit, so nothing is aborted).
 // 3. The prune (catalogue_prune).
 // 4. The morning: a first download (every page) of a marketer and a supervisor as `authenticated` under the production
 //    statement timeout of 8 s, and catalogue_labels(null) timed as the owner.
@@ -52,26 +54,40 @@ const stats = (xs) => { const s = [...xs].sort((a, b) => a - b);
     select 'm'::text kind, t.id team from public.sales_teams t
     where t.active and exists (select 1 from public.marketer_memberships m where m.team_id = t.id and m.status = 'approved')
     union all select 's', t.id from public.sales_teams t where t.active and t.supervisor_auth_id is not null order by 1, 2`)).rows;
-  // --shards N: the night split as catalogue_reconcile(null, i, N) splits it, N sessions side by side (one job each).
+  // --shards N: N sessions side by side, one per shard job, each running the procedure.
   const shards = Math.max(1, Number(args.shards || 1));
   const conns = [c];
   for (let i = 1; i < shards; i += 1) { const x = new Client({ host: args.dir, port: 5432, user: 'postgres', database: 'catalogue_load' }); await x.connect(); await x.query('set statement_timeout = 0'); conns.push(x); }
-  const hashes = shards > 1 ? Object.fromEntries((await c.query(`select t.id::text team, (hashtext(t.id::text) & 2147483647) % $1 s
-    from public.sales_teams t`, [shards])).rows.map((r) => [r.team, Number(r.s)])) : {};
   const reconcile = async (name) => {
-    const t0 = performance.now(); const per = []; let drift = 0;
+    const drift0 = Number((await c.query('select coalesce(max(id), 0) n from naturecare_private.catalogue_drift')).rows[0].n);
+    const since = (await c.query('select clock_timestamp() t')).rows[0].t;
+    const t0 = performance.now();
+    // Shard 0 last, a moment after the others, as the jobs are staggered; it returns once the night is over.
     await Promise.all(conns.map(async (cx, i) => {
-      for (const a of audiences) {
-        if (shards > 1 && hashes[a.team] !== i) continue;
-        const t = performance.now();
-        const r = await cx.query('select naturecare_private.catalogue_reconcile_audience($1::"char", $2) n', [a.kind, a.team]);
-        per.push(performance.now() - t); drift += Number(r.rows[0].n || 0);
-      }
+      if (i === 0 && shards > 1) await new Promise((r) => setTimeout(r, 500));
+      await cx.query('call naturecare_private.catalogue_reconcile(null, $1, $2)', [i, shards]);
     }));
-    const labels = await timed('select naturecare_private.catalogue_reconcile_labels() n');
-    await c.query('update naturecare_private.catalogue_log_state set reconciled_snapshot = pg_catalog.pg_current_snapshot(), reconciled_at = now()');
-    const res = { run: name, shards, audiences: audiences.length, total_min: (performance.now() - t0) / 60000, per_audience_ms: stats(per),
-      audiences_over_8s: per.filter((x) => x > 8000).length, drift_audience_rows: drift, labels_ms: labels.ms };
+    const total = performance.now() - t0;
+    // Each audience's time: from its run's start to the next run's start in the same shard (the last one of each shard
+    // to that shard's finish; shard 0's to the start of the labels).
+    const rows = (await c.query(`select s.kind, s.aud, s.at, (hashtext(s.aud::text) & 2147483647) % $1 shard
+      from naturecare_private.catalogue_reconcile_state s where s.at >= $2 order by shard, s.at`, [shards, since])).rows;
+    const ends = Object.fromEntries((await c.query('select shard, finished_at from naturecare_private.catalogue_reconcile_runs')).rows
+      .map((r) => [r.shard, r.finished_at]));
+    const per = [];
+    let labelsAt = null;
+    for (let k = 0; k < rows.length; k += 1) {
+      const r = rows[k];
+      if (r.kind === 'L') { labelsAt = r.at; continue; }
+      const next = rows.slice(k + 1).find((x) => x.kind !== 'L' && Number(x.shard) === Number(r.shard));
+      const end = next ? next.at : (Number(r.shard) === 0 ? null : ends[Number(r.shard)]);
+      if (end) per.push(new Date(end) - new Date(r.at));
+    }
+    const drift = (await c.query(`select lane, count(*)::int n from naturecare_private.catalogue_drift where id > $1 group by 1`, [drift0])).rows;
+    const res = { run: name, shards, audiences: audiences.length, reconciled: rows.filter((r) => r.kind !== 'L').length,
+      total_min: total / 60000, per_audience_ms: per.length ? stats(per) : null, audiences_over_8s: per.filter((x) => x > 8000).length,
+      drift: Object.fromEntries(drift.map((d) => [d.lane, d.n])),
+      labels_and_end_ms: labelsAt && ends[0] ? new Date(ends[0]) - new Date(labelsAt) : null };
     log('reconcile', JSON.stringify(res));
     return res;
   };
