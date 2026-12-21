@@ -1,3 +1,11 @@
+import {
+  orderResult,
+  eventResult,
+  pricingResult,
+  reads,
+  reviewedArticle,
+  type ReviewCard,
+} from "./agentReview";
 import React, { useRef, useState } from "react";
 import {
   View,
@@ -19,11 +27,15 @@ import {
   Search,
   UsersRound,
   LayoutGrid,
+  ClipboardList,
+  SlidersHorizontal,
+  X,
+  Clock3,
 } from "lucide-react-native";
 import { Button, Card, Txt, Chip } from "../../design/kit";
 import { font } from "../../design/tokens";
 import { usePalette, useTextScale } from "../../design/Theme";
-import { Flower } from "./Companion";
+import { Face, Flower } from "./Companion";
 import { Message, useCurrentArticle } from "./FollowupKit";
 import { copyReply } from "./Manual";
 import { answer, newChat, type Answer, type ChatState, type Tool, type Environment } from "./conversation";
@@ -287,6 +299,9 @@ export function Chat({
   const [permission, showPermission] = useState(false);
   const previous = useRef("");
   const [input, setInput] = useState("");
+  const active = useRef<AbortController | null>(null);
+  const [progress, showProgress] = useState("");
+  React.useEffect(() => () => active.current?.abort(), []);
   const [pending, setPending] = useState("");
   const [focus, setFocus] = useState(false);
   const [copied, copy] = useState("");
@@ -301,10 +316,19 @@ export function Chat({
   const order = desk.orders.find((o) => o.id === state.order);
   const name = plan === "warda" ? "وَردة" : "زَهرة";
   const action = env.warda ? "شو أداء فريقي هالأسبوع؟" : "زبونتي قالت غالي، شو جاوبها؟";
-  const end = () => scroll.current?.scrollToEnd({ animated: !reduced });
+  const answerTop = useRef<{ id: number; y: number } | undefined>(undefined);
+  const end = () => {
+    const top = answerTop.current;
+    if (!busy && last?.reply.cards?.length && top?.id === last.id) {
+      scroll.current?.scrollTo({ y: Math.max(0, top.y - 10), animated: !reduced });
+    } else scroll.current?.scrollToEnd({ animated: !reduced });
+  };
   function send(text: string) {
     const message = text.trim();
     if (!message || busy || message.length > 1200) return;
+    if (active.current) return;
+    const job = new AbortController();
+    active.current = job;
     showPermission(false);
     Keyboard.dismiss();
     setPending(display(message));
@@ -315,7 +339,8 @@ export function Chat({
         const board = await lab.board();
         const groups: Group[] = ["account", "practice", "orders", "sales"];
         const disabled = groups.filter((g) => board.routes[g].provider !== "local");
-        const live = { ...env, disabled };
+        const live = { ...env, disabled, privateAgent: !!access.conversation && offered };
+        if (job.signal.aborted) return;
         let r = answer(message, state, live);
         const question =
           remote && access.conversation ? projectQuestion(message, state, r, previous.current) : undefined;
@@ -344,7 +369,82 @@ export function Chat({
             };
         }
         const group = r.group;
-        if (group) {
+        const plan = r.kind === "tool" && live.privateAgent ? r.state.review : undefined;
+        if (plan) {
+          const routes = reads(plan);
+          const started = Date.now();
+          const seconds = Math.min(...routes.map((g) => board.routes[g].timeout));
+          const cards: ReviewCard[] = [],
+            lines: string[] = [],
+            sources: string[] = [],
+            prompts: string[] = [];
+          showProgress(
+            plan.focus
+              ? "عم راجع سجل الطلب…"
+              : plan.orders && plan.pricing
+                ? "عم راجع طلباتك وخطط الربح…"
+                : plan.orders
+                  ? "عم راجع طلباتك…"
+                  : "عم قارن خطط الربح…",
+          );
+          const [orders, prices] = await Promise.allSettled([
+            plan.focus
+              ? followupService.record(plan.focus, lab).then((record) => ({
+                  cards: eventResult(record.events),
+                  text:
+                    "طلب " +
+                    record.order.order_no +
+                    " · آخر الحركات الموثّقة. ما بفترض سبب للتأخير خارج السجل.",
+                  source: "سجلّ الطلب",
+                  refs: plan.refs,
+                }))
+              : plan.orders
+                ? lab.orderReview(plan.days, job.signal).then((data) => orderResult(plan, data))
+                : undefined,
+            plan.pricing
+              ? followupService.pricing().then((data) => pricingResult(plan, data, env.index, desk.hidden))
+              : undefined,
+          ]);
+          if (job.signal.aborted) return;
+          if (orders.status === "fulfilled" && orders.value) {
+            const result = orders.value;
+            lines.push(result.text);
+            sources.push(result.source);
+            cards.push(...result.cards);
+            r.state = { ...r.state, review: { ...plan, refs: result.refs ?? state.review?.refs } };
+            if (!plan.focus)
+              prompts.push(
+                plan.days === 7 ? "آخر شهر" : "آخر أسبوع",
+                "قارنيهن بالفترة السابقة",
+                "نص للمتابعة",
+              );
+            if (plan.compose && result.cards.length)
+              r.draft = "أهلين فيكي، حبيت تابع معك بخصوص طلبك. في وقت مناسب نحكي فيه عن التوصيل؟";
+          } else if (plan.orders) lines.push("تعذّرت قراءة الطلبات. جرّبي من سجلّ طلباتك.");
+          if (prices.status === "fulfilled" && prices.value) {
+            lines.push(prices.value.text);
+            sources.push(prices.value.source);
+            cards.push(...prices.value.cards);
+            prompts.push(
+              "بيع سريع",
+              "ربح أعلى للقطعة",
+              "بدون ما ينقص ربحي",
+              "غير المسعّرة فقط",
+              "قارني الخطط الست",
+            );
+          } else if (plan.pricing) lines.push("تعذّرت قراءة خطط الربح. ما حسبت أسعار تقديرية.");
+          const accessNow = await session.access();
+          const latest = await lab.board();
+          if (
+            !accessNow.conversation ||
+            routes.some((g) => JSON.stringify(board.routes[g]) !== JSON.stringify(latest.routes[g])) ||
+            Date.now() - started > seconds * 1000
+          )
+            throw new ReviewProblem("تغيّر الإذن أو تأخّر الرد. جرّبي من جديد.");
+          if (job.signal.aborted) return;
+          if (!plan.deep && !plan.focus && (plan.pricing || cards.length === 3)) prompts.unshift("بحث أعمق");
+          r = { ...r, kind: "fact", text: lines.join("\n\n"), source: sources.join(" · "), cards, prompts };
+        } else if (group) {
           const policy = board.routes[group];
           const started = Date.now();
           const original = r;
@@ -383,7 +483,8 @@ export function Chat({
                   : r.kind === "fact" && /التنبيهات/.test(r.text)
                     ? "products.warnings"
                     : undefined;
-        const article = board.articles.find((a) => a.topic === topic && Date.parse(a.until) > Date.now());
+        if (job.signal.aborted) return;
+        const article = reviewedArticle(board.articles, topic, message);
         if (article) r = { ...r, evidence: article };
         const turn = {
           id: (last?.id ?? 0) + 1,
@@ -393,7 +494,11 @@ export function Chat({
         setThread({ state: r.state, turns: [...turns.slice(-19), turn] });
         setInput("");
       })
-      .finally(() => setPending(""));
+      .finally(() => {
+        active.current = null;
+        showProgress("");
+        setPending("");
+      });
   }
   function useDraft(value: string) {
     setThread({
@@ -404,7 +509,12 @@ export function Chat({
       await session.access();
       const board = await lab.board();
       const group = last.reply.group;
-      if (!group || board.routes[group].provider !== "local")
+      if (
+        !group ||
+        board.routes[group].provider !== "local" ||
+        (last.reply.state.review &&
+          reads(last.reply.state.review).some((g) => board.routes[g].provider !== "local"))
+      )
         throw new ReviewProblem("توقّفت المساعدة لهالخدمة.");
       await copyReply(value);
       copy("نسختلك النص. ما انبعت شي.");
@@ -419,6 +529,12 @@ export function Chat({
           ? "شو وضع الطلب " + order.order_no + "؟"
           : "شو عنا للعناية تحت العين؟",
     },
+    ...(offered
+      ? [
+          { icon: ClipboardList, q: "راجعي طلباتي السابقة" },
+          { icon: SlidersHorizontal, q: "ساعديني أضبط ربحي" },
+        ]
+      : []),
     { icon: env.warda ? UsersRound : MessageCircle, q: action },
     {
       icon: ShoppingBag,
@@ -426,7 +542,7 @@ export function Chat({
     },
   ];
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" }}>
       <View
         style={{
           flexDirection: "row-reverse",
@@ -496,7 +612,7 @@ export function Chat({
       >
         {permission && (
           <Card style={{ gap: 8 }}>
-            <Txt kind="heading">استخدام الذكاء الاصطناعي بهالمحادثة</Txt>
+            <Txt kind="heading">شو بيطلع من المحادثة؟</Txt>
             <Txt>
               إذا وافقتِ، خادم NatureCare بيبعت سؤالك والسؤال السابق المسموح من بعد موافقتك لـ OpenAI لفهم
               الطلب وصياغة الرد. ما منرفق سجلّك أو بيانات حسابك. لا تكتبي أي معلومة شخصية.
@@ -525,8 +641,8 @@ export function Chat({
               paddingBottom: 8,
             }}
           >
-            <View style={{ alignItems: "center", paddingBottom: 12, gap: 4 }}>
-              <Flower plan={plan} reduced={reduced} mood="hello" size={height < 640 ? 90 : 136} />
+            <View style={{ alignItems: "center", paddingBottom: 8, gap: 4 }}>
+              <Flower plan={plan} reduced={reduced} mood="hello" size={height < 700 ? 72 : 106} />
               <Txt kind="heading" tone="brand" style={{ textAlign: "center" }}>
                 أهلين{desk.name ? " " + desk.name.trim().split(" ")[0] : ""}، أنا {name}
               </Txt>
@@ -556,7 +672,9 @@ export function Chat({
                   borderColor: c.line,
                 })}
               >
-                <Icon size={21} color={c.brand} />
+                <View style={{ backgroundColor: c.brandSoft, borderRadius: 12, padding: 8 }}>
+                  <Icon size={20} color={c.brand} />
+                </View>
                 <Txt style={{ flex: 1 }}>{q}</Txt>
                 <ChevronLeft size={17} color={c.inkSoft} />
               </Pressable>
@@ -564,7 +682,16 @@ export function Chat({
           </View>
         )}
         {turns.map(({ id, question, reply: r }) => (
-          <View key={id} style={{ gap: 10 }}>
+          <View
+            key={id}
+            style={{ gap: 10 }}
+            onLayout={(e) => {
+              if (last.id === id && r.cards?.length) {
+                answerTop.current = { id, y: e.nativeEvent.layout.y };
+                if (!busy && !permission) end();
+              }
+            }}
+          >
             <View
               style={{
                 alignSelf: "flex-end",
@@ -578,17 +705,84 @@ export function Chat({
             >
               <Txt tone="onBrand">{question}</Txt>
             </View>
-            <View style={{ gap: 6 }}>
-              <Txt kind="small" tone="brand" style={{ fontFamily: font.bold }}>
-                {name}
-                {r.source ? "  ·  " + r.source : ""}
-              </Txt>
+            <View style={{ gap: 8 }}>
+              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+                <Face plan={plan} />
+                <View style={{ flex: 1 }}>
+                  <Txt tone="brand" style={{ fontFamily: font.bold }}>
+                    {name}
+                  </Txt>
+                  {!!r.source && (
+                    <Txt kind="small" tone="soft">
+                      {r.source}
+                    </Txt>
+                  )}
+                </View>
+              </View>
               <Txt accessibilityLiveRegion={id === last.id ? "polite" : "none"} selectable>
                 {r.text}
               </Txt>
+              {r.cards?.map((row, i) => {
+                const content = (
+                  <View
+                    style={{
+                      flexDirection: "row-reverse",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: 12,
+                      backgroundColor: c.surface,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: c.line,
+                    }}
+                  >
+                    {!!row.order && <Clock3 size={18} color={c.brand} />}
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Txt style={{ fontFamily: font.bold }}>{row.title}</Txt>
+                      <Txt kind="small" tone="soft">
+                        {row.detail}
+                      </Txt>
+                    </View>
+                    {!!row.amount && (
+                      <View
+                        style={{
+                          padding: 8,
+                          borderRadius: 12,
+                          backgroundColor: c.brandSoft,
+                          maxWidth: "44%",
+                        }}
+                      >
+                        <Txt kind="small" tone="brand">
+                          للزبونة
+                        </Txt>
+                        <Txt tone="brand" style={{ fontFamily: font.bold }}>
+                          {row.amount}
+                        </Txt>
+                      </View>
+                    )}
+                    {!!row.order && id === last.id && <ChevronLeft size={18} color={c.brand} />}
+                  </View>
+                );
+                return row.order && id === last.id ? (
+                  <Pressable
+                    key={i}
+                    accessibilityRole="button"
+                    disabled={busy}
+                    accessibilityLabel={"سجل " + row.title}
+                    onPress={() => send("سجل الحركة " + ["الاول", "الثاني", "الثالث", "الرابع", "الخامس"][i])}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+                  >
+                    {content}
+                  </Pressable>
+                ) : (
+                  <View key={i}>{content}</View>
+                );
+              })}
               {id === last.id && r.evidence && liveEvidence && (
                 <Txt tone="soft" kind="small">
                   مركز المعرفة · {r.evidence.text}
+                  {"\n"}
+                  {r.evidence.source} · نسخة {r.evidence.version}
                 </Txt>
               )}
               {id !== last.id && r.ids.length > 0 && r.kind !== "compare" && (
@@ -667,6 +861,9 @@ export function Chat({
                   <Button title="راجعي العبوات والوجهة" onPress={() => review(r.selection!)} />
                 )}
                 {!!r.tool && <Button title={titles[r.tool]} onPress={() => open(r.tool!, r)} />}
+                {r.state.review?.pricing && r.tool !== "pricing" && (
+                  <Button variant="secondary" title="افتحي التسعير" onPress={() => open("pricing", r)} />
+                )}
                 {r.prompts && (
                   <View
                     style={{
@@ -695,7 +892,20 @@ export function Chat({
               }}
             >
               <ActivityIndicator color={c.brand} />
-              <Txt>عم راجع التفاصيل…</Txt>
+              <Txt style={{ flex: 1 }}>{progress || "عم راجع التفاصيل…"}</Txt>
+              {!!progress && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="إلغاء المراجعة"
+                  onPress={() => {
+                    active.current?.abort();
+                    showProgress("تم إيقاف المراجعة");
+                  }}
+                  style={{ padding: 13 }}
+                >
+                  <X size={20} color={c.brand} />
+                </Pressable>
+              )}
             </View>
           </View>
         )}
@@ -739,6 +949,7 @@ export function Chat({
             <LayoutGrid size={22} color={c.brand} />
           </Pressable>
           <TextInput
+            numberOfLines={1}
             testID="nature-ai-chat"
             accessibilityLabel={"رسالتك إلى " + name}
             placeholder={"اسألي " + name + "…"}
@@ -758,9 +969,9 @@ export function Chat({
               fontSize: 16 * scale,
               lineHeight: 25 * scale,
               paddingHorizontal: 14,
-              paddingVertical: 10,
+              paddingVertical: 8,
               backgroundColor: c.ivory,
-              borderRadius: 23,
+              borderRadius: 22,
               borderWidth: 1,
               borderColor: focus ? c.brand : c.fieldLine,
               color: c.ink,

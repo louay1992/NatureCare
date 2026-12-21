@@ -19,6 +19,7 @@ export function projectQuestion(
     !shareable(text) ||
     local.kind === "safety" ||
     local.selection ||
+    local.state?.review ||
     local.state?.fact ||
     local.group === "account" ||
     local.group === "orders" ||
@@ -27,6 +28,7 @@ export function projectQuestion(
     local.tool === "pricing" ||
     state.selection ||
     state.order ||
+    (state.review && /هن|هم|التاني|الاول|تفاصيل|تابعي|كملي/.test(normalize(text))) ||
     /(?:^| )(?:رقم|اسمها|مريض|حامل|دواء|منطقه|طبي|صحيه|تاكيد|واتسها|بيانات)(?: |$)/.test(normalize(text))
   )
     return;
@@ -48,6 +50,7 @@ export function directed(local: Answer, plan: Direction, state: ChatState, env: 
   if (
     local.kind === "safety" ||
     local.selection ||
+    local.state?.review ||
     local.state?.fact ||
     local.group === "account" ||
     local.group === "orders"
@@ -65,6 +68,29 @@ export function directed(local: Answer, plan: Direction, state: ChatState, env: 
   const allowed = local.group ?? (intent === "coach" ? "practice" : "sales");
   if (env.disabled?.includes(allowed) || (intent === "coach" && env.disabled?.includes("practice")))
     return local;
+  if (intent === "explain") {
+    if (
+      !env.privateAgent ||
+      !copy ||
+      pick ||
+      keywords ||
+      local.kind !== "clarify" ||
+      local.ids.length ||
+      env.disabled?.includes("practice") ||
+      /[<>\[\]@]|نظامنا|حسابك|ناتشر|نيتشر|NatureCare|تأكّدت|عدلت|رسلت|نفذت|تشخيص|جرعه|استثمار|استشاره/i.test(
+        copy,
+      )
+    )
+      return local;
+    return {
+      state: newChat(),
+      kind: "coach",
+      group: "practice",
+      text: copy,
+      ids: [],
+      source: "معلومة عامة من النموذج",
+    };
+  }
   const selected = pick ? env.index.get(state.ids[pick - 1]) : undefined;
   if (pick && !selected) return local;
   const term = selected ? "«" + selected.name + "»" : keywords.trim();

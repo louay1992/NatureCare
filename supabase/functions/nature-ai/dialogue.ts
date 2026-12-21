@@ -16,6 +16,7 @@ export const intents = [
   "photo",
   "coach",
   "clarify",
+  "explain",
   "local",
   "safety",
 ] as const;
@@ -33,6 +34,7 @@ export function shareable(value: unknown, limit = 380): value is string {
   return (
     typeof value === "string" &&
     value.length <= limit &&
+    !/\b(?:order[s]?|address|customer|wallet|phone|otp|passcode|profit|account|member|balance|invoice|email|contact|whatsapp)\b|رمز التحقق|هويتي|بياناتي|عضويتي|زبونتي اسم|اوردراتي|تليفون|واتسها/i.test(value.normalize("NFKC").replace(/[\u064b-\u065fـ]/g,"")) &&
     !privateText.test(value.normalize("NFKC").replace(/[\u064b-\u065fـ]/g, ""))
   );
 }
@@ -58,7 +60,7 @@ export function isDirection(data: unknown): data is Direction {
     d.pick >= 0 &&
     d.pick <= 3 &&
     shareable(d.keywords, 80) &&
-    shareable(d.copy, 340) &&
+    shareable(d.copy, d.intent==="explain"?800:340) &&
     !/سعر|شرك[هة]|توصيل|تسليم|متوفر|موجود|مخزون|انرسل|انحفظ|تم |ارسلت|بعثت|ثبتت|مضمون|يعالج|يشفي|مفعول|نتيج[هة]|آمن|امن |فعالي|حسم|خصم|ليره|ليرة|تخفيض|علاج|تنحيف|مكونات|استخدام|ضمان|\b(?:price|offer|sale|safe|cure|delivery)\b/i.test(
       d.copy.normalize("NFKC").replace(/[\u064b-\u065fـ]/g, ""),
     )

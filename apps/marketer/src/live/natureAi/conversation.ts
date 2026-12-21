@@ -1,3 +1,4 @@
+import {reviewPlan,reads,type ReviewPlan,type ReviewCard} from "./agentReview.ts";
 import type { Catalog, Order, Product, ProductOption } from "../model.ts";
 import { cents, orderStatusLabel } from "../model.ts";
 import { formatMoney } from "../../design/format.ts";
@@ -42,6 +43,7 @@ export type ChatState = {
   field?: Field;
   topic?: string;
   fact?: Fact;
+  review?: ReviewPlan;
 };
 export type Answer = {
   state: ChatState;
@@ -53,9 +55,10 @@ export type Answer = {
   tool?: Tool;
   prompts?: string[];
   source?: string;
+  cards?:ReviewCard[];
   group?: Group;
   story?: boolean;
-  evidence?: { text: string; until: string };
+  evidence?: { text: string; until: string; source?:string; version?:number };
 };
 type Field =
   | "option_value"
@@ -76,6 +79,7 @@ export type Environment = {
   orders: Pick<Order, "id" | "order_no" | "status">[];
   warda: boolean;
   disabled?: Group[];
+  privateAgent?:boolean;
 };
 export function newChat(context?: { product?: string; order?: string }): ChatState {
   const ids = context?.product ? [context.product] : [];
@@ -181,6 +185,13 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
       "تأكّدي من الرقم والاتصال وراجعي خيار إعادة الإرسال بشاشة الدخول. لا تشاركي رمز التحقّق معي أو مع أي شخص. إعدادات الحماية ضمن حسابي ثم الأمان.",
       { group: "account" },
     );
+  if(env.privateAgent){
+    const review=reviewPlan(q,prior.review);
+    if(review){
+      if(reads(review).some(group=>env.disabled?.includes(group)))return refuse("جزء من هالمراجعة متوقّف. جربي تسألي عن كل قسم لحاله.");
+      return tool(review.orders?"orders":"pricing","",review.orders?"orders":"sales",{...fresh(),review});
+    }
+  }
   const fact = systemFact(q, prior.fact);
   if (fact) {
     const roster = ["members", "pendingMembers", "capacity", "teams", "teamActivity"].includes(fact.kind);

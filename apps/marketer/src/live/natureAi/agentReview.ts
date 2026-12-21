@@ -1,0 +1,327 @@
+import { normalize } from "./message.ts";
+import { sellable, type Group, type Board } from "./followup.ts";
+import { orderStatusLabel, type Product, type OrderEvent } from "../model.ts";
+import { formatMoney } from "../../design/format.ts";
+import {
+  eligible,
+  impact,
+  recommend,
+  samples,
+  ruleSet,
+  plans,
+  decode,
+  type Snapshot,
+} from "../storefront/guidedPricing.ts";
+
+export type ReviewPlan = {
+  orders: boolean;
+  pricing: boolean;
+  days: 1 | 7 | 30;
+  goal: 0 | 1 | 2;
+  noLoss: boolean;
+  compose: boolean;
+  compare: boolean;
+  deep: boolean;
+  focus?: string;
+  refs?: string[];
+  step: number;
+  onlyNew: boolean;
+};
+export type ReviewCard = { title: string; detail: string; order?: string; amount?: string };
+export type Report = {
+  days: number;
+  at: string;
+  from: string;
+  total: number;
+  previous: number;
+  counts: Record<string, number>;
+  highlights: {
+    id: string;
+    order_no: number;
+    created_at: string;
+    status: string;
+    status_at?: string;
+    reason?: string | null;
+  }[];
+};
+export function reads(plan: ReviewPlan): Group[] {
+  return [
+    ...(plan.orders ? ["orders" as const] : []),
+    ...(plan.pricing || plan.compose ? ["sales" as const] : []),
+  ];
+}
+// Keep intent and transient order references only. Never carry the previous answer into a read.
+export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefined {
+  const q = normalize(raw);
+  if (
+    /فريق|مسوق|عضوات|قبض|سحب|تحويل|محفظ|الغي|احذف|ارسلي|ابعتي|ثبتي|واتساب|تكرار|كرري|رقم|عنوان|اسماء|هاتف|تلغ|موبايل|زبونه اسمها|شخص تاني|تانيه|غيري سعر|سعر الشركه|بالمية|بالميه|الانضمام|كلمه سر/.test(
+      q,
+    )
+  )
+    return;
+  const daily = /تقرير (?:نهايه )?اليوم|ملخص يومي|حصيله اليوم/.test(q);
+  const explicitOrder =
+    daily ||
+    (/(?:طلباتي|طلباتي السابقه|الطلبات|طلبياتي|اوردراتي|اوردرات|طلبات البيع|طلبات سابقه|طلباتي القديمه|my orders|order history)/.test(
+      q,
+    ) &&
+      /راجع|شوف|لخص|تفاصيل|احكي|حلل|دقق|قيم|اطلع|وضع|ملخص|سابق|قديم|تقرير|اعرض|متابع|قارن|اعطيني|عطيني|فرجيني|اليوم|اسبوع|شهر|review|summari|history|check|show/.test(
+        q,
+      ));
+  const explicitPrice =
+    /(?:ربح|ارباح|اسعاري|تسعير|سعر منتجاتي|profits?|pricing|margin)/.test(q) &&
+    /ضبط|ظبط|رتب|زبط|نظم|عاين|اختار|اختاري|انسب|افضل|احسن|تحسين|حسن|ساعد|خطط|خطه|اقتراح|اقترح|استراتيجي|رفع|حدد|تسعير المنتجات|سعر منتجاتي|دقق|راجع.*(?:تسعير|اسعار)|optimi[sz]e|adjust|best|set my|audit/.test(
+      q,
+    );
+  const pricingHint =
+    /بيع سريع|اسعار تنافسيه|متوازن|ربح اعلي|الخطط الست|بدون ما ينقص|استثني النقص|غير المسعره فقط|قربي/.test(
+      q,
+    );
+  const orderHint =
+    /راجع(?:ي)?(?:هن|هم)|عنهن|عنهم|حالاتهن|الفتره السابقه|تاخر|تتبع|سجل الحركه|الطلب (?:الاول|التاني|الثاني|الثالث|الرابع|الخامس)|اخر اسبوع|اخر شهر|اليوم فقط/.test(
+      q,
+    );
+  const follow =
+    prior &&
+    !explicitOrder &&
+    !explicitPrice &&
+    (pricingHint ||
+      orderHint ||
+      /^(?:و|طيب |ممكن )?(?:بحث اعمق|فصلي|قارنيهن|قارنيهم|اختصري|تفاصيل اكتر|اعطيني تفاصيل|نص للمتابعه|اكتبيلي رد للمتابعه|هالاسبوع|هالشهر|اليوم بس|شو بتنصحيني|الاول|التاني|الثاني|الثالث|الرابع|الخامس)(?: |$)/.test(
+        q,
+      ));
+  const orders = explicitOrder || !!(follow && prior.orders && !pricingHint);
+  const pricing = explicitPrice || !!(follow && prior.pricing && !orderHint);
+  if (!orders && !pricing) return;
+  const days = /اليوم|يومي/.test(q)
+    ? 1
+    : /اسبوع|7 ايام/.test(q)
+      ? 7
+      : /شهر|30 يوم/.test(q)
+        ? 30
+        : follow
+          ? prior.days
+          : 30;
+  const ordinal = ["الاول", "الثاني", "الثالث", "الرابع", "الخامس"].findIndex((w) =>
+    q.split(" ").includes(w),
+  );
+  const pick = /التاني/.test(q) ? 1 : ordinal;
+  const focus =
+    follow && orders
+      ? pick >= 0
+        ? prior.refs?.[pick]
+        : /تاخر|تتبع|سجل الحركه/.test(q)
+          ? prior.focus
+          : undefined
+      : undefined;
+  if (follow && orders && pick >= 0 && !focus) return;
+  const step = Number(q.match(/قربي (?:الي |ل)?(10|25|50|100)(?: |$)/)?.[1] ?? (follow ? prior.step : 0));
+  return {
+    orders,
+    pricing,
+    days,
+    goal: /بيع (?:ال)?سريع|تنافس|ارخص/.test(q)
+      ? 0
+      : /ربح اعلي|اعلي ربح|اكبر ربح/.test(q)
+        ? 2
+        : /توازن|متوازن/.test(q)
+          ? 1
+          : follow
+            ? prior.goal
+            : 1,
+    noLoss: /بدون ما ينقص|استثني النقص/.test(q) || !!(follow && prior.noLoss),
+    onlyNew: /غير المسعره فقط/.test(q) || !!(follow && prior.onlyNew),
+    compose: orders && /نص|رد للمتابعه|رساله/.test(q),
+    compare: /قارن|مقارنه|الفتره السابقه|الخطط الست/.test(q),
+    deep: /تفاصيل|اعمق|فصلي|راجع(?:ي)?(?:هن|هم)|تاخر/.test(q),
+    focus,
+    step,
+  };
+}
+const time = (at: string) =>
+  new Date(at).toLocaleString("ar-SY", {
+    timeZone: "Asia/Damascus",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const count = (n: number) => Number.isSafeInteger(n) && n >= 0;
+const status = (s: string) => (s === "postponed" ? "مؤجّل" : s === "rejected" ? "مرفوض" : orderStatusLabel(s));
+const reasons: Record<string, string> = {
+  price: "الكابتن بانتظار تسعير",
+  contact: "ما وصل ردّ من الزبونة",
+  appointment: "راجعي الموعد",
+  payment: "الدفعة بانتظار التأكيد",
+};
+export function orderResult(p: ReviewPlan, r: Report) {
+  const entries = Object.entries(r.counts);
+  if (
+    r.days !== p.days ||
+    !count(r.total) ||
+    !count(r.previous) ||
+    !Number.isFinite(Date.parse(r.at)) ||
+    !Number.isFinite(Date.parse(r.from)) ||
+    !entries.every(([, n]) => count(n)) ||
+    entries.reduce((s, [, n]) => s + n, 0) !== r.total ||
+    r.highlights.length !== Math.min(r.total, 5) ||
+    new Set(r.highlights.map((h) => h.id)).size !== r.highlights.length ||
+    r.highlights.some(
+      (h) =>
+        !h.id ||
+        !count(h.order_no) ||
+        !Object.hasOwn(r.counts, h.status) ||
+        !(Date.parse(h.created_at) >= Date.parse(r.from) && Date.parse(h.created_at) <= Date.parse(r.at)),
+    )
+  )
+    throw Error("invalid_report");
+  const period = p.days === 1 ? "اليوم" : "بآخر " + p.days + " يوم مع اليوم";
+  const text =
+    (r.total
+      ? "عندك " +
+        r.total +
+        " طلب مسجّل " +
+        period +
+        ".\n" +
+        entries.map(([key, n]) => n + " · " + status(key)).join(" · ")
+      : "ما عندك طلبات مسجّلة " + period + ".") +
+    (p.compare
+      ? "\nبالفترة السابقة الكاملة (" + p.days + " يوم) كان عندك " + r.previous + " طلب. اليوم لسه ما خلص."
+      : "");
+  const cards = r.highlights
+    .slice(0, p.deep ? 5 : 3)
+    .map((h) => ({
+      title: "طلب " + h.order_no + " · " + status(h.status),
+      detail: [h.reason && reasons[h.reason], "سُجّل " + time(h.created_at)].filter(Boolean).join(" · "),
+      order: h.id,
+    }));
+  return {
+    text,
+    cards,
+    source: "طلباتي · الحالة عند " + time(r.at) + " بتوقيت دمشق",
+    refs: cards.map((c) => c.order),
+  };
+}
+export function eventResult(events: OrderEvent[]) {
+  const valid = events
+    .filter((e) => Number.isFinite(Date.parse(e.at)))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return valid.slice(0, 5).map((e) => ({ title: status(e.status), detail: time(e.at) }));
+}
+export function pricingResult(
+  p: ReviewPlan,
+  d: Snapshot,
+  index: ReadonlyMap<string, Product>,
+  hidden: boolean,
+) {
+  decode(d);
+  const units = Array.from(index.values()).filter(
+    (row) => sellable(row) && (!p.onlyNew || !Object.hasOwn(d.prefs, row.id)),
+  );
+  const movable = units.filter((row) => eligible(row) && !d.prefs[row.id]?.[1]);
+  const pick = recommend(d.book, p.goal, movable, p.step);
+  const source = "التسعير · نسخة " + d.book.revision + " · المعرض المحمّل · " + time(new Date().toISOString());
+  if (!pick)
+    return {
+      text: "ما لقيت خيارات متاحة للتعديل ضمن هالنطاق. المثبّت والعروض بيضلّوا متل ما هنن.",
+      cards: [],
+      source,
+    };
+  const params = {
+    choice: pick.choice,
+    step: p.step,
+    policy: ruleSet(d, units),
+    allow: new Set<string>(),
+    avoidLoss: p.noLoss,
+    decision: "keep" as const,
+    op: "plan" as const,
+  };
+  const { counts: c, rows, flagged, apply } = impact(units, d, params);
+  const label = (v: typeof pick.choice) =>
+    v.plan.name + " · " + (v.method === "percent" ? "نسبة" : "مبلغ ثابت");
+  const text = [
+    "لهدف «" +
+      ["سعر تنافسي", "توازن بين السعر والربح", "ربح أعلى للقطعة"][p.goal] +
+      "» بقترح " +
+      label(pick.choice) +
+      ".",
+    (p.onlyNew ? "غير المسعّرة فقط" : "كل الخيارات المتاحة") +
+      (p.step ? " · تقريب إلى " + p.step : " · بلا تقريب"),
+    "بيتغيّر " +
+      apply.length +
+      " خيار، منها " +
+      c.new +
+      " لأول مرة. ربحك بيزيد بـ " +
+      c.up +
+      " وبينقص بـ " +
+      c.down +
+      ".",
+    "مثبّت " +
+      c.locked +
+      " · عروض " +
+      c.offer +
+      " · بلا تغيير " +
+      c.same +
+      " · خارج الحدود " +
+      c.invalid +
+      (p.noLoss ? " · استثنينا " + c.avoided + " من النقص" : ""),
+    flagged ? "راجعي تنبيهات السعر على " + flagged + " خيار." : "",
+    "معاينة فقط. ما حفظت أي تغيير.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const byId = new Map(rows.map((row) => [row.p.id, row]));
+  const preview = rows
+    .filter(
+      (l) => l.group !== "locked" && l.group !== "avoided" && l.group !== "offer" && l.group !== "invalid",
+    )
+    .map((l) => l.p);
+  const cards: ReviewCard[] = hidden
+    ? []
+    : samples(preview, pick.choice).map((row) => {
+        const line = byId.get(row.id)!;
+        return {
+          title: row.name,
+          amount: line.group === "avoided" ? undefined : formatMoney(line.q!.sale),
+          detail:
+            "الشركة " +
+            formatMoney(row.price) +
+            " · الربح السابق " +
+            (line.prev === null ? "غير محفوظ" : formatMoney(line.prev)) +
+            (line.group === "avoided"
+              ? " · مستثنى من التخفيض"
+              : "\nالربح المقترح " + formatMoney(line.amount!) + (line.q?.capped ? " · عند السقف" : "")),
+        };
+      });
+  if (p.compare || p.deep)
+    for (const choice of plans(d.book)) {
+      const { counts, apply } = impact(units, d, { ...params, choice });
+      cards.push({
+        title: label(choice),
+        detail:
+          "تغيير " +
+          apply.length +
+          " · زيادة " +
+          counts.up +
+          " · انخفاض " +
+          counts.down +
+          " · جديد " +
+          counts.new,
+      });
+    }
+  return { text, cards, source };
+}
+export function reviewedArticle(
+  articles: Board["articles"],
+  topic: string | undefined,
+  query: string,
+  now = Date.now(),
+) {
+  const tokens = normalize(query)
+    .split(" ")
+    .filter((w) => w.length >= 3);
+  return articles
+    .filter((a) => a.topic === topic && Date.parse(a.until) > now && a.source && a.text)
+    .map((a) => ({ a, score: tokens.filter((w) => normalize(a.text).includes(w)).length }))
+    .sort((a, b) => b.score - a.score || b.a.version - a.a.version)[0]?.a;
+}

@@ -50,6 +50,12 @@ async function journey(browser, kind, existing = false) {
       if (body.action === "eligibility") return answer({ok:true,eligible:true,sales:true,consent:true,plan,conversation:true});
       if (body.action === "balance") return answer({ok:true,remaining:12,allowance:20,renewsAt:new Date(Date.now()+3600000).toISOString(),costs:{"sale.prepare":2}});
       if (body.action === "desk") return answer({ok:true,version:1,tone:null,articles:[],routes:Object.fromEntries(["orders","practice","sales","account"].map(g=>[g,{provider:"local",limit:3,timeout:15}]))});
+      if (body.action === "orderReview") {
+        assert.deepEqual(Object.keys(body).sort(),["action","days","scope"]);
+        const at=new Date().toISOString();
+        return answer({ok:true,report:{at,from:at,days:body.days,total:1,previous:4,counts:{no_answer:1},
+          highlights:[{id:"mine",order_no:101,status:"no_answer",created_at:at,reason:"contact"}]}});
+      }
       if (body.action === "conversation") {
         assert.doesNotMatch(JSON.stringify(body.question),/مسوق|فريق|رصيد|طلباتي/);
         return answer({ok:true,direction:{intent:"coach",keywords:"",pick:0,copy:"اسألي الزبونة شو بتفضّل وبعدين اقترحي خيار مناسب."}});
@@ -126,7 +132,8 @@ async function journey(browser, kind, existing = false) {
         await page.getByRole("button",{name:/سيروم فيتامين سي/}).first().click();
         await id("nature-ai-open").click();
         await id("nature-ai-chat").waitFor();
-        const ask = async (q, expected) => { await id("nature-ai-chat").fill(q); await id("nature-ai-send").click(); await page.getByText(expected).first().waitFor(); };
+        const ask = async (q, expected) => { await id("nature-ai-chat").fill(q); await id("nature-ai-send").click(); await page.getByText(expected).first().waitFor(); await page.waitForFunction(()=>document.querySelector('[data-testid="nature-ai-chat"]')?.value==="" && !document.querySelector('[data-testid="nature-ai-chat"]')?.readOnly); };
+        await shot("welcome");
         const reads = rosterReads;
         await ask("كم مسوقة عندي؟", kind === "supervisor" ? /عندك 17 مسوّقة مقبولة/ : /عدد المسوّقات وبيانات الفريق متاحة للمشرفة فقط/);
         assert.equal(rosterReads-reads,kind === "supervisor" ? 1 : 0);
@@ -141,6 +148,19 @@ async function journey(browser, kind, existing = false) {
         assert.equal(aiActions.filter(x=>x==="conversation").length,1);
         assert.deepEqual(errors,[]);
         await shot("ai-system");
+        await ask("راجعي طلباتي السابقة",/عندك 1 طلب مسجّل/);
+        await ask("راجعيهن انت وعطيني تفاصيل سريعة عنهم",/ما وصل ردّ من الزبونة/);
+        await page.waitForFunction(()=>document.querySelectorAll('[aria-label^="سجل طلب"]').length===1);
+        await page.getByText("قارنيهن بالفترة السابقة",{exact:true}).last().scrollIntoViewIfNeeded();
+        await shot("orders");
+        await ask("قارنيهن بالفترة السابقة",/كان عندك 4 طلب/);
+        await ask("ساعديني اضبط ربحي باحسن طريقة",/معاينة فقط/);
+        await ask("ضبط ربح المنتجات",/الربح المقترح/);
+        assert.equal(planReads,2);
+        assert.equal(aiActions.filter(x=>x==="conversation").length,1);
+        assert.equal(aiActions.filter(x=>x==="orderReview").length,3);
+        assert.deepEqual(errors,[]);
+        await shot("plans");
         console.log("PASS verified system questions, separate consent and model isolation",kind);
         return;
       }

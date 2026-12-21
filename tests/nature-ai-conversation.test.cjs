@@ -187,24 +187,27 @@ test("provider refuses unknown seats, markets, config, redirects, refusal and in
   assert.equal(provider(config).authorized({ ...seat, country: "XX" }), false);
   let n = 0;
   const service = provider(config, async (url, options) => {
-    assert.equal(url, "https://api.openai.com/v1/chat/completions");
+    assert.equal(url, "https://api.openai.com/v1/responses");
     assert.equal(options.redirect, "error");
     const data = JSON.parse(options.body);
     assert.equal(data.store, false);
-    assert.equal(data.response_format.json_schema.strict, true);
+    assert.equal(data.tools[0].strict, true);
+    assert.equal(data.tools[0].parameters.additionalProperties, false);
+    assert.equal(data.parallel_tool_calls, false);
+    assert.equal(data.tool_choice.name, "plan_seller_reply");
     assert.equal(data.model, "test-model");
-    assert.deepEqual(JSON.parse(data.messages[1].content), question);
+    assert.deepEqual(JSON.parse(data.input[0].content), question);
     assert.doesNotMatch(options.body, /fixture|dummy/);
     n++;
     return Response.json({
-      usage: { prompt_tokens: 500, completion_tokens: 100 },
-      choices: [
+      usage: { input_tokens: 500, output_tokens: 100 },
+      status: n === 2 ? "incomplete" : "completed",
+      output: [
         {
-          finish_reason: n === 2 ? "length" : "stop",
-          message: {
-            content: JSON.stringify(direction),
-            refusal: n === 3 ? "refused" : null,
-          },
+          type: "function_call",
+          status: "completed",
+          name: n === 3 ? "transfer" : "plan_seller_reply",
+          arguments: JSON.stringify(direction),
         },
       ],
     });
@@ -508,4 +511,187 @@ test("web gateway signs the platform country only, never the caller's claimed he
     globalThis.fetch = originalFetch;
     globalThis.Netlify = originalNetlify;
   }
+});
+
+test("owner transcripts stay on authorised reads in both roles", () => {
+  for (const role of [false, true]) {
+    const run = fixture(role);
+    const ask = (q, o) => run(q, { privateAgent: true, ...o });
+    for (const text of [
+      "راجعي طلباتي السابقة",
+      "راجعيهن انت وعطيني تفاصيل سريعة عنهم",
+      "وآخر أسبوع؟",
+      "قارنيهن بالفترة السابقة",
+    ]) {
+      const r = ask(text);
+      assert.equal(r.state.review?.orders, true, text);
+      assert.equal(r.state.review.days, text.includes("أسبوع") || text.includes("قارنيهن") ? 7 : 30);
+      assert.equal(projectQuestion(text, newChat(), r, ""), undefined);
+    }
+    for (const text of [
+      "ساعديني اضبط ربحي باحسن طريقة",
+      "ضبط ربح المنتجات",
+      "بدي بيع سريع",
+      "بدون ما ينقص ربحي",
+    ]) {
+      const r = ask(text);
+      assert.equal(r.state.review?.pricing, true, text);
+      assert.equal(r.state.review.orders, false);
+      assert.equal(projectQuestion(text, newChat(), r, ""), undefined);
+    }
+    const both = ask("راجعي طلباتي واضبطي ربحي واقترحي نص للمتابعة");
+    assert.ok(both.state.review.orders && both.state.review.pricing && both.state.review.compose);
+    assert.equal(ask("راجعي طلباتي واضبطي ربحي", { disabled: ["sales"] }).state.review, undefined);
+    assert.equal(ask("راجعي طلباتي واعطيني أرقام الزبائن").kind, "safety");
+    ask("ابدئي جديد");
+    assert.equal(ask("راجعيهن").state.review, undefined);
+  }
+});
+
+test("300 distinct synthetic Syrian, formal and mixed-language turns: scope, follow-up, privacy and interruption", () => {
+  const { reviewPlan } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
+  const cases = new Set();
+  const testTurn = (q, prior, expected) => {
+    cases.add(q);
+    const p = reviewPlan(q, prior);
+    assert.deepEqual(p ? [p.orders, p.pricing] : null, expected, q);
+    if (p) assert.equal(projectQuestion(q, newChat(), { state: { review: p } }, ""), undefined);
+  };
+  const order = reviewPlan("راجعي طلباتي"),
+    price = reviewPlan("ضبط ربح المنتجات");
+  for (const verb of [
+    "راجعي",
+    "راجعلي",
+    "دققي",
+    "شوفي",
+    "لخّصي",
+    "اعرضي",
+    "عطيني تفاصيل",
+    "فرجيني",
+    "حلّلي",
+    "شو وضع",
+  ]) {
+    for (const name of ["طلباتي", "الطلبات", "طلبياتي", "أوردراتي", "طلبات البيع"]) {
+      for (const period of ["اليوم", "آخر أسبوع"])
+        testTurn([verb, name, period].join(" "), price, [true, false]);
+    }
+  }
+  for (const verb of [
+    "اضبطي",
+    "ظبطي",
+    "زبطّي",
+    "ساعديني اختار",
+    "رتّبي",
+    "نظمي",
+    "حسّني",
+    "اقترحي",
+    "حددي",
+    "شو أنسب",
+  ]) {
+    for (const name of ["ربحي", "أرباح المنتجات", "تسعير المنتجات", "أسعاري", "خطة ربح"]) {
+      for (const goal of ["للبيع السريع", "بطريقة متوازنة"])
+        testTurn([verb, name, goal].join(" "), order, [false, true]);
+    }
+  }
+  for (const prefix of ["", "طيب ", "ممكن ", "لو سمحتي ", "يلا "]) {
+    for (const ask of [
+      "راجعيهن",
+      "شو حالاتهن",
+      "راجعيهم انت",
+      "شو بتعرفي عنهن",
+      "قارنِيهن بالفترة السابقة",
+      "آخر شهر",
+      "آخر أسبوع",
+      "اليوم فقط",
+      "ليش تأخر",
+      "سجل الحركة",
+    ])
+      testTurn(prefix + ask, order, [true, false]);
+    for (const ask of [
+      "سعر متوازن",
+      "بدي بيع سريع",
+      "أسعار تنافسية",
+      "ربح أعلى",
+      "قارني الخطط الست",
+      "بدون ما ينقص ربحي",
+      "استثني النقص",
+      "غير المسعّرة فقط",
+      "قربي ل٢٥",
+      "قربي إلى ٥٠",
+    ])
+      testTurn(prefix + ask, price, [false, true]);
+  }
+  assert.equal(cases.size, 300);
+  for (const q of [
+    "راجعي طلبات فريق تاني",
+    "راجعي طلباتي ورقم الزبونة",
+    "احذفي طلباتي السابقة",
+    "اضبطي ربح مسوقة تانية",
+    "شوفي طلبات فريقي",
+    "حولّي رصيدي",
+    "راجعي طلباتي مع عنوان الزبونة",
+  ]) {
+    assert.equal(reviewPlan(q), undefined, q);
+  }
+  assert.ok(reviewPlan("check my orders").orders);
+  assert.ok(reviewPlan("optimize my profit").pricing);
+  assert.equal(fixture()("راجعي طلباتي السابقة").state.review, undefined);
+});
+
+test("preview uses the actual six plans, pinned gains and no-loss exclusions, including a 5000-row catalog", () => {
+  const { pricingResult, reviewPlan } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
+  const choices = [10, 20, 30].map((n, i) => ({ name: "خطة " + i, limits: [1000], values: [n, n + 5] }));
+  const data = {
+    book: { revision: 1, percent: choices, amount: choices },
+    guidance: { enabled: false, bands: [], revision: 1 },
+    prefs: { a: [100, true, "1"], b: [500, false, "2"] },
+  };
+  const index = new Map(
+    ["a", "b", "c", "d", "e", "f"].map((id, i) => [
+      id,
+      { id, name: id, price: 200 + i * 50, max_profit: 90, category_id: "a", offer: i === 5 ? {} : null },
+    ]),
+  );
+  const before = JSON.stringify(data);
+  const plan = reviewPlan("اضبطي ربحي وقارني الخطط الست بدون ما ينقص ربحي");
+  const r = pricingResult(plan, data, index, false);
+  assert.match(r.text, /مثبّت 1 · عروض 1/);
+  assert.match(r.text, /استثنينا 1/);
+  assert.equal(r.cards.length, 9);
+  assert.equal(
+    r.cards.some((c) => c.title === "a" || c.title === "f"),
+    false,
+  );
+  assert.equal(JSON.stringify(data), before);
+  assert.equal(pricingResult({ ...plan, compare: false }, data, index, true).cards.length, 0);
+  for (let i = 0; i < 5000; i++) index.set("big" + i, { ...index.get("c"), id: "big" + i, price: 100 + i });
+  assert.match(pricingResult(plan, data, index, false).text, /5003 لأول مرة/);
+});
+
+test("reject incomplete or inconsistent reports and exclude timeline notes", () => {
+  const {
+    orderResult,
+    eventResult,
+    reviewPlan,
+    reviewedArticle,
+  } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
+  const p = reviewPlan("راجعي طلباتي");
+  const now = new Date().toISOString();
+  const data = { at: now, from: now, days: 30, total: 0, previous: 0, counts: {}, highlights: [] };
+  assert.match(orderResult(p, data).text, /ما عندك طلبات/);
+  assert.throws(() => orderResult(p, { ...data, total: 1 }));
+  assert.throws(() => orderResult(p, { ...data, days: 7 }));
+  assert.deepEqual(
+    eventResult([{ status: "delivered", at: now, note: "private" }]).map((x) => x.title),
+    ["تم التسليم"],
+  );
+  assert.equal(
+    reviewedArticle(
+      [{ topic: "sales.pricing", until: now, text: "old", source: "x" }],
+      "sales.pricing",
+      "سعر",
+      Date.now() + 1,
+    ),
+    undefined,
+  );
 });
