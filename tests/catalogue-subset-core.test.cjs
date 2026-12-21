@@ -1,7 +1,7 @@
 // T4 of the change-only catalogue (catalogue-delta spec §5.3, §6.5, §6.7): the seller catalogue chain run for a subset
 // of families. With the transaction-local settings unset (naturecare.catalogue_fams, naturecare.catalogue_top,
 // naturecare.catalogue_viewer) every old RPC and every patched layer answers byte-identically to the chain before
-// 20261220121000_catalogue_subset_core.sql (read in bootstrap's beforeMigration hook, in the transaction the later
+// 20261221121000_catalogue_subset_core.sql (read in bootstrap's beforeMigration hook, in the transaction the later
 // migrations run in, so with one now()). With a family set the chain answers exactly the full catalogue's cards of
 // those families, relations and card ids remapped outside the subset included, for marketers of two teams and the
 // supervisors; the card order, the dropped set and the family coverage of every offer are computed without building
@@ -10,7 +10,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {captureAll,signatures,chainAround,P}=require('./support/catalogue-delta-fixture.cjs');
 
-const FILE='20261220121000_catalogue_subset_core.sql';
+const FILE='20261221121000_catalogue_subset_core.sql';
 const VIEWERS=[['A1','commerce_catalog'],['B1','commerce_catalog'],['sup','supervisor_storefront_catalog'],['supB','supervisor_storefront_catalog']];
 const LAYERS=['public.commerce_catalog_before_club()','public.commerce_catalog_before_rankings()','public.commerce_catalog_before_offers()',
  'public.commerce_catalog_before_options()','public.commerce_catalog_before_free_pieces()','public.commerce_catalog_before_basket()',
@@ -69,7 +69,7 @@ const gkey=card=>card.family?'f:'+card.family.id:'s:'+card.id;
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 
 test('catalogue subset core | old path byte-identical, subsets exact, order, drop rule, coverage, memo and grants',async t=>{
- // The chain stops at this file: later files add their own public RPCs (the sync, 20261220123000), which
+ // The chain stops at this file: later files add their own public RPCs (the sync, 20261221123000), which
  // tests/catalogue-sync-compat.test.cjs checks on the whole chain.
  const {db,c,state}=await chainAround(t,{before:FILE,until:FILE,inside:async c=>({answers:await captureAll(c),layers:await layers(c),
   names:await signatures(c.db),acls:await acls(c.db)})});

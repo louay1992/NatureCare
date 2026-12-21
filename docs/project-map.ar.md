@@ -1,5 +1,9 @@
 # خريطة مشروع NatureCare
 
+## مختبر NatureCare AI · مسوّدة ٢٠ كانون الأول ٢٠٢٦
+
+تربط [المرحلة الأولى](nature-ai-lab.ar.md) وحدة البيع المشتركة في `apps/marketer/src/live/natureAi` ولوحة المالك في `console-nature-ai.js` بدالة `supabase/functions/nature-ai`. تفصل الترحيلات الثلاثة دفتر الاستخدام وهوية الجلسة وضوابط المختبر. لا يُفتح مدخل بيع أو اشتراك فعلي في هذه المرحلة.
+
 ## مصنع التصاميم وتقدّم الأهداف · مسوّدة 19 كانون الأول 2026
 
 يفتح «مصنع التصاميم» من `console-club-centre.js` عبر `admin_design_studio` حتى عند تعذّر ملخّص Plus. يحدّد الترحيل `20261219211500_plus_goal_progress_pages.sql` الصفحة قبل حساب التقدّم، ويتيح `admin_club_goal_page` قراءة بقية النتائج بصلاحية النقاط. [سجلّ الإصلاح والفحوص](handoff/2026-12-19-2048-chatgpt-plus-studio-timeout.ar.md).

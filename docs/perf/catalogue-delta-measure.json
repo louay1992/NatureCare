@@ -5,36 +5,36 @@
    "skus": 2000,
    "cards": 1376,
    "teams": 50,
-   "generated_at": "2026-12-20T23:53:01.074Z",
+   "generated_at": "2026-12-21T04:39:27.820Z",
    "window_s": 60,
    "first_download": {
     "marketer": {
      "pages": 8,
      "bytes": 7982497,
-     "gzip": 451890,
-     "server_ms": 2448
+     "gzip": 451878,
+     "server_ms": 1938
     },
     "downloads": 100
    },
    "probe": {
     "nothing": {
-     "rows": 975,
+     "rows": 1009,
      "products_rows": 0,
-     "buffers": 462,
-     "ms": 9.8,
+     "buffers": 468,
+     "ms": 8.5,
      "calls": {
       "catalogue_changed": 1
      },
      "bytes": 256,
-     "gzip": 209,
+     "gzip": 210,
      "cards": 0,
      "patch_rows": 0
     },
     "lanes": {
-     "rows": 14344,
-     "products_rows": 10,
-     "buffers": 3458,
-     "ms": 28.3,
+     "rows": 14491,
+     "products_rows": 12,
+     "buffers": 3424,
+     "ms": 27.3,
      "calls": {
       "offer_used": 2,
       "catalogue_changed": 1
@@ -45,10 +45,10 @@
      "patch_rows": 0
     },
     "one_price": {
-     "rows": 4804,
+     "rows": 4843,
      "products_rows": 1001,
-     "buffers": 4390,
-     "ms": 36.7,
+     "buffers": 4419,
+     "ms": 34.6,
      "calls": {
       "offer_map": 4,
       "supervisor_unit_price": 3,
@@ -66,15 +66,15 @@
       "catalogue_changed": 1
      },
      "bytes": 1141,
-     "gzip": 653,
+     "gzip": 652,
      "cards": 0,
      "patch_rows": 1
     },
     "one_text": {
-     "rows": 7958,
-     "products_rows": 1006,
-     "buffers": 5844,
-     "ms": 60.5,
+     "rows": 8076,
+     "products_rows": 1007,
+     "buffers": 5889,
+     "ms": 52.4,
      "calls": {
       "offer_used": 1,
       "offer_map": 4,
@@ -98,10 +98,10 @@
      "patch_rows": 0
     },
     "one_rename": {
-     "rows": 24452,
-     "products_rows": 3630,
-     "buffers": 9214,
-     "ms": 78.1,
+     "rows": 24578,
+     "products_rows": 3631,
+     "buffers": 9287,
+     "ms": 72.8,
      "calls": {
       "offer_used": 1,
       "offer_map": 5,
@@ -120,15 +120,15 @@
       "catalogue_changed": 2
      },
      "bytes": 14567,
-     "gzip": 4669,
+     "gzip": 4667,
      "cards": 1,
      "patch_rows": 2
     },
     "small": {
-     "rows": 17644,
-     "products_rows": 1273,
-     "buffers": 7058,
-     "ms": 62.1,
+     "rows": 17966,
+     "products_rows": 1278,
+     "buffers": 7178,
+     "ms": 56.8,
      "calls": {
       "offer_used": 1,
       "offer_map": 4,
@@ -147,15 +147,15 @@
       "catalogue_changed": 1
      },
      "bytes": 21453,
-     "gzip": 2677,
+     "gzip": 2674,
      "cards": 5,
      "patch_rows": 5
     },
     "fifty": {
-     "rows": 124763,
-     "products_rows": 5500,
-     "buffers": 38116,
-     "ms": 269.1,
+     "rows": 130691,
+     "products_rows": 5549,
+     "buffers": 38814,
+     "ms": 252.6,
      "calls": {
       "offer_used": 7,
       "offer_map": 4,
@@ -174,15 +174,15 @@
       "catalogue_changed": 1
      },
      "bytes": 200385,
-     "gzip": 15670,
+     "gzip": 15671,
      "cards": 49,
      "patch_rows": 0
     },
     "wide_miss": {
-     "rows": 318778,
+     "rows": 319184,
      "products_rows": 16432,
-     "buffers": 108131,
-     "ms": 410.5,
+     "buffers": 108224,
+     "ms": 384.2,
      "calls": {
       "offer_used": 29,
       "offer_map": 5,
@@ -202,29 +202,29 @@
       "catalogue_wide_page": 1
      },
      "bytes": 50630,
-     "gzip": 17098,
+     "gzip": 17100,
      "cards": 0,
      "patch_rows": 176
     },
     "wide_hit": {
-     "rows": 1834,
+     "rows": 1935,
      "products_rows": 0,
-     "buffers": 612,
-     "ms": 20.5,
+     "buffers": 615,
+     "ms": 15.4,
      "calls": {
       "catalogue_changed": 2,
       "catalogue_wide_page": 1
      },
      "bytes": 50630,
-     "gzip": 17099,
+     "gzip": 17100,
      "cards": 0,
      "patch_rows": 176
     },
     "full_page": {
-     "rows": 559664,
-     "products_rows": 16854,
-     "buffers": 143879,
-     "ms": 631.3,
+     "rows": 565968,
+     "products_rows": 16912,
+     "buffers": 144536,
+     "ms": 523.5,
      "calls": {
       "offer_used": 26,
       "offer_map": 4,
@@ -251,7 +251,7 @@
      "rows": 1171226,
      "products_rows": 14971,
      "buffers": 126296,
-     "ms": 1450.1,
+     "ms": 1198.7,
      "calls": {
       "offer_used": 36,
       "offer_map": 3,
@@ -269,7 +269,7 @@
       "commerce_catalog_before_basket": 1
      },
      "bytes": 7790932,
-     "gzip": 364555,
+     "gzip": 364533,
      "cards": 1376,
      "patch_rows": 0
     },
@@ -277,7 +277,7 @@
      "rows": 274199,
      "products_rows": 13022,
      "buffers": 105344,
-     "ms": 1261.7,
+     "ms": 1118.5,
      "calls": {
       "offer_used": 36,
       "offer_map": 3,
@@ -293,18 +293,18 @@
       "commerce_catalog_before_basket": 1
      },
      "bytes": 7799177,
-     "gzip": 361558,
+     "gzip": 361539,
      "cards": 1376,
      "patch_rows": 0
     }
    },
    "before": {
     "samples": 8,
-    "ms_mean": 1524.5,
-    "ms_p95": 1688.3,
+    "ms_mean": 1420,
+    "ms_p95": 1610.6,
     "bytes": 7790926,
-    "gzip": 363229,
-    "supervisor_ms_mean": 1322.7
+    "gzip": 363200,
+    "supervisor_ms_mean": 1188.8
    },
    "ramp": [
     {
@@ -312,86 +312,81 @@
      "supervisors": 1,
      "teams": 50,
      "window_s": 60,
-     "syncs": 16,
-     "calls": 16,
+     "syncs": 24,
+     "calls": 24,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
      "waits": 0,
      "converge_ms": {
-      "p50": 48.63,
-      "p95": 150.9,
-      "max": 150.9
+      "p50": 52.21,
+      "p95": 122.6,
+      "max": 257.57
      },
      "target_rate_per_s": 0.236,
-     "rate_per_s": 0.267,
+     "rate_per_s": 0.4,
      "latency_ms": {
-      "p50": 46.28,
-      "p95": 144.09,
-      "p99": 144.09,
-      "max": 144.09
+      "p50": 49.31,
+      "p95": 120,
+      "p99": 255.64,
+      "max": 255.64
      },
      "queue_ms": {
-      "p95": 6.28,
-      "max": 6.28
+      "p95": 3.16,
+      "max": 3.5
      },
-     "db_exec_ms": 916.9,
-     "db_cores": 0.0153,
-     "cpu_cores": 0.0197,
-     "buffers_per_sync": 6867.9,
-     "rows_per_sync": 18574.8,
-     "bytes": 118195,
-     "gzip_bytes": 34605,
+     "db_exec_ms": 1373.5,
+     "db_cores": 0.0229,
+     "cpu_cores": 0.0275,
+     "buffers_per_sync": 8137.5,
+     "rows_per_sync": 40479,
+     "bytes": 108421,
+     "gzip_bytes": 32670,
      "bytes_per_answer": {
-      "mean": 7387.2,
-      "p95": 21781,
-      "max": 21781
+      "mean": 4517.5,
+      "p95": 6233,
+      "max": 16463
      },
      "mix": {
       "nothing": 1,
       "top": 0,
-      "lanes": 3,
-      "patches": 1,
-      "cards": 11,
+      "lanes": 4,
+      "patches": 4,
+      "cards": 15,
       "full": 0
      },
      "full_cards": 0,
-     "before_projected_cores": 0.359,
+     "before_projected_cores": 0.335,
      "sections": {
-      "labels": {
-       "answers": 13,
-       "bytes_per_sync": 3430.9,
-       "gzip_per_sync": 1094.6
-      },
       "cards": {
-       "answers": 11,
-       "bytes_per_sync": 2512.8,
-       "gzip_per_sync": 534.8
+       "answers": 15,
+       "bytes_per_sync": 2466.9,
+       "gzip_per_sync": 578.8
+      },
+      "labels": {
+       "answers": 16,
+       "bytes_per_sync": 748,
+       "gzip_per_sync": 282.5
       },
       "stock": {
-       "answers": 15,
-       "bytes_per_sync": 330.9,
-       "gzip_per_sync": 204.8
+       "answers": 22,
+       "bytes_per_sync": 308.9,
+       "gzip_per_sync": 194
       },
       "patches": {
-       "answers": 8,
-       "bytes_per_sync": 212.6,
-       "gzip_per_sync": 139.6
+       "answers": 16,
+       "bytes_per_sync": 277.3,
+       "gzip_per_sync": 184.2
       },
       "dict": {
-       "answers": 7,
-       "bytes_per_sync": 140.4,
-       "gzip_per_sync": 111.1
+       "answers": 12,
+       "bytes_per_sync": 158,
+       "gzip_per_sync": 120
       },
       "removed": {
-       "answers": 12,
-       "bytes_per_sync": 59.7,
-       "gzip_per_sync": 63.6
-      },
-      "remaining": {
-       "answers": 11,
-       "bytes_per_sync": 39.2,
-       "gzip_per_sync": 49.4
+       "answers": 19,
+       "bytes_per_sync": 60.6,
+       "gzip_per_sync": 66.4
       }
      }
     },
@@ -399,87 +394,82 @@
      "sessions": 1000,
      "supervisors": 5,
      "teams": 50,
-     "window_s": 60.1,
-     "syncs": 154,
-     "calls": 154,
+     "window_s": 60.2,
+     "syncs": 144,
+     "calls": 144,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
      "waits": 0,
      "converge_ms": {
-      "p50": 44.15,
-      "p95": 95.21,
-      "max": 579.35
+      "p50": 51.35,
+      "p95": 82.9,
+      "max": 498.06
      },
      "target_rate_per_s": 2.345,
-     "rate_per_s": 2.564,
+     "rate_per_s": 2.393,
      "latency_ms": {
-      "p50": 41.44,
-      "p95": 91.18,
-      "p99": 522.44,
-      "max": 572.73
+      "p50": 49.17,
+      "p95": 80.19,
+      "p99": 301.33,
+      "max": 492.87
      },
      "queue_ms": {
-      "p95": 0.16,
-      "max": 3.33
+      "p95": 0.14,
+      "max": 3.61
      },
-     "db_exec_ms": 7345,
-     "db_cores": 0.1223,
-     "cpu_cores": 0.1277,
-     "buffers_per_sync": 6031.9,
-     "rows_per_sync": 18020.8,
-     "bytes": 1128799,
-     "gzip_bytes": 388530,
+     "db_exec_ms": 7741.3,
+     "db_cores": 0.1286,
+     "cpu_cores": 0.1358,
+     "buffers_per_sync": 19772.1,
+     "rows_per_sync": 21828.9,
+     "bytes": 1149724,
+     "gzip_bytes": 408930,
      "bytes_per_answer": {
-      "mean": 7329.9,
-      "p95": 11334,
-      "max": 30124
+      "mean": 7984.2,
+      "p95": 13105,
+      "max": 28133
      },
      "mix": {
-      "nothing": 11,
+      "nothing": 8,
       "top": 0,
-      "lanes": 22,
+      "lanes": 28,
       "patches": 23,
-      "cards": 98,
+      "cards": 85,
       "full": 0
      },
      "full_cards": 0,
-     "before_projected_cores": 3.575,
+     "before_projected_cores": 3.33,
      "sections": {
       "labels": {
-       "answers": 100,
-       "bytes_per_sync": 3336.1,
-       "gzip_per_sync": 1204.8
+       "answers": 88,
+       "bytes_per_sync": 4706.6,
+       "gzip_per_sync": 1765
       },
       "cards": {
-       "answers": 98,
-       "bytes_per_sync": 2089.2,
-       "gzip_per_sync": 576.6
-      },
-      "remaining": {
-       "answers": 135,
-       "bytes_per_sync": 333.2,
-       "gzip_per_sync": 203.4
+       "answers": 85,
+       "bytes_per_sync": 1739.5,
+       "gzip_per_sync": 429.1
       },
       "stock": {
-       "answers": 135,
-       "bytes_per_sync": 321.4,
-       "gzip_per_sync": 197.7
+       "answers": 126,
+       "bytes_per_sync": 315,
+       "gzip_per_sync": 195.1
+      },
+      "remaining": {
+       "answers": 134,
+       "bytes_per_sync": 265.5,
+       "gzip_per_sync": 174.9
       },
       "patches": {
-       "answers": 96,
-       "bytes_per_sync": 271.4,
-       "gzip_per_sync": 180.1
-      },
-      "dict": {
-       "answers": 96,
-       "bytes_per_sync": 239.6,
-       "gzip_per_sync": 159.3
+       "answers": 80,
+       "bytes_per_sync": 198.4,
+       "gzip_per_sync": 128.2
       },
       "removed": {
-       "answers": 121,
-       "bytes_per_sync": 58,
-       "gzip_per_sync": 64.3
+       "answers": 108,
+       "bytes_per_sync": 53.7,
+       "gzip_per_sync": 60.3
       }
      }
     },
@@ -488,91 +478,91 @@
      "supervisors": 25,
      "teams": 50,
      "window_s": 60,
-     "syncs": 704,
-     "calls": 704,
+     "syncs": 734,
+     "calls": 734,
      "errors": 0,
      "timeouts": 0,
-     "busy": 4,
+     "busy": 0,
      "waits": 0,
      "converge_ms": {
-      "p50": 83.8,
-      "p95": 2820.11,
-      "max": 7980.33
+      "p50": 54.06,
+      "p95": 115.83,
+      "max": 2401.61
      },
      "target_rate_per_s": 11.725,
-     "rate_per_s": 11.724,
+     "rate_per_s": 12.229,
      "latency_ms": {
-      "p50": 81.91,
-      "p95": 2672.67,
-      "p99": 4114.87,
-      "max": 5473.51
+      "p50": 52.36,
+      "p95": 113.02,
+      "p99": 134.34,
+      "max": 2395.05
      },
      "queue_ms": {
-      "p95": 9.94,
-      "max": 76.6
+      "p95": 0.13,
+      "max": 11.15
      },
-     "db_exec_ms": 221940.5,
-     "db_cores": 3.6959,
-     "cpu_cores": 1.1507,
-     "buffers_per_sync": 62642.6,
-     "rows_per_sync": 37191.2,
-     "bytes": 3435517,
-     "gzip_bytes": 1285692,
+     "db_exec_ms": 44563.3,
+     "db_cores": 0.7424,
+     "cpu_cores": 0.752,
+     "buffers_per_sync": 33250.9,
+     "rows_per_sync": 22860.7,
+     "bytes": 3045974,
+     "gzip_bytes": 1164064,
      "bytes_per_answer": {
-      "mean": 4880,
-      "p95": 7141,
-      "max": 47375
+      "mean": 4149.8,
+      "p95": 6686,
+      "max": 43529
      },
      "mix": {
-      "nothing": 18,
+      "nothing": 17,
       "top": 0,
-      "lanes": 124,
-      "patches": 131,
-      "cards": 431,
+      "lanes": 133,
+      "patches": 147,
+      "cards": 437,
       "full": 0
      },
      "full_cards": 0,
-     "before_projected_cores": 17.875,
+     "before_projected_cores": 16.65,
      "sections": {
       "cards": {
-       "answers": 431,
-       "bytes_per_sync": 1960.4,
-       "gzip_per_sync": 516.2
+       "answers": 437,
+       "bytes_per_sync": 1685.5,
+       "gzip_per_sync": 380.4
       },
       "remaining": {
-       "answers": 675,
-       "bytes_per_sync": 843.4,
-       "gzip_per_sync": 476.5
-      },
-      "labels": {
-       "answers": 452,
-       "bytes_per_sync": 637.2,
-       "gzip_per_sync": 267.1
+       "answers": 714,
+       "bytes_per_sync": 804.2,
+       "gzip_per_sync": 452.3
       },
       "stock": {
-       "answers": 685,
-       "bytes_per_sync": 390.8,
-       "gzip_per_sync": 235
+       "answers": 715,
+       "bytes_per_sync": 371.6,
+       "gzip_per_sync": 227.1
+      },
+      "labels": {
+       "answers": 445,
+       "bytes_per_sync": 281.7,
+       "gzip_per_sync": 154.3
       },
       "patches": {
-       "answers": 456,
-       "bytes_per_sync": 274,
-       "gzip_per_sync": 181.9
+       "answers": 458,
+       "bytes_per_sync": 246.6,
+       "gzip_per_sync": 164.8
       },
       "dict": {
-       "answers": 332,
-       "bytes_per_sync": 148.6,
-       "gzip_per_sync": 113.7
+       "answers": 458,
+       "bytes_per_sync": 195.5,
+       "gzip_per_sync": 160.9
       },
       "removed": {
-       "answers": 562,
-       "bytes_per_sync": 59.4,
-       "gzip_per_sync": 65.6
+       "answers": 584,
+       "bytes_per_sync": 55.8,
+       "gzip_per_sync": 63.5
       },
       "top_patch": {
-       "answers": 8,
-       "bytes_per_sync": 40.8,
-       "gzip_per_sync": 9.8
+       "answers": 7,
+       "bytes_per_sync": 34.2,
+       "gzip_per_sync": 8.3
       }
      }
     },
@@ -580,92 +570,82 @@
      "sessions": 10000,
      "supervisors": 50,
      "teams": 50,
-     "window_s": 201.6,
-     "syncs": 1303,
-     "calls": 1303,
-     "errors": 182,
-     "timeouts": 182,
-     "busy": 937,
+     "window_s": 60.1,
+     "syncs": 1516,
+     "calls": 1516,
+     "errors": 0,
+     "timeouts": 0,
+     "busy": 0,
      "waits": 0,
      "converge_ms": {
-      "p50": 75389.47,
-      "p95": 185924.65,
-      "max": 197517.93
+      "p50": 86.87,
+      "p95": 176.57,
+      "max": 4458.5
      },
      "target_rate_per_s": 23.45,
-     "rate_per_s": 6.464,
+     "rate_per_s": 25.233,
      "latency_ms": {
-      "p50": 4219.6,
-      "p95": 7070.78,
-      "p99": 7723.42,
-      "max": 7932.74
+      "p50": 85.02,
+      "p95": 168.41,
+      "p99": 299.56,
+      "max": 4452.87
      },
      "queue_ms": {
-      "p95": 91396.7,
-      "max": 95352.98
+      "p95": 0.11,
+      "max": 22.45
      },
-     "db_exec_ms": 4754849,
-     "db_cores": 23.5881,
-     "cpu_cores": 3.8699,
-     "buffers_per_sync": 165652,
-     "rows_per_sync": 212659.8,
-     "bytes": 24815970,
-     "gzip_bytes": 7203413,
+     "db_exec_ms": 143921.4,
+     "db_cores": 2.3955,
+     "cpu_cores": 2.0377,
+     "buffers_per_sync": 59258.3,
+     "rows_per_sync": 32554.3,
+     "bytes": 7552118,
+     "gzip_bytes": 2786827,
      "bytes_per_answer": {
-      "mean": 19045.3,
-      "p95": 30278,
-      "max": 39089
+      "mean": 4981.6,
+      "p95": 7710,
+      "max": 46185
      },
      "mix": {
-      "nothing": 5,
+      "nothing": 16,
       "top": 0,
-      "lanes": 133,
-      "patches": 364,
-      "cards": 801,
+      "lanes": 311,
+      "patches": 289,
+      "cards": 900,
       "full": 0
      },
      "full_cards": 0,
-     "before_projected_cores": 35.75,
+     "before_projected_cores": 33.299,
      "sections": {
-      "labels": {
-       "answers": 1242,
-       "bytes_per_sync": 12926.1,
-       "gzip_per_sync": 3582.8
-      },
       "cards": {
-       "answers": 801,
-       "bytes_per_sync": 2245.6,
-       "gzip_per_sync": 477.7
+       "answers": 900,
+       "bytes_per_sync": 2392.5,
+       "gzip_per_sync": 587.7
       },
       "remaining": {
-       "answers": 1293,
-       "bytes_per_sync": 1105.5,
-       "gzip_per_sync": 611
+       "answers": 1494,
+       "bytes_per_sync": 1038.7,
+       "gzip_per_sync": 581.2
       },
       "stock": {
-       "answers": 1298,
-       "bytes_per_sync": 598.4,
-       "gzip_per_sync": 334.8
+       "answers": 1482,
+       "bytes_per_sync": 468,
+       "gzip_per_sync": 272.5
       },
-      "dict": {
-       "answers": 1073,
-       "bytes_per_sync": 352.8,
-       "gzip_per_sync": 211.1
+      "labels": {
+       "answers": 908,
+       "bytes_per_sync": 263.8,
+       "gzip_per_sync": 144.5
       },
       "patches": {
-       "answers": 1073,
-       "bytes_per_sync": 322.9,
-       "gzip_per_sync": 211
+       "answers": 969,
+       "bytes_per_sync": 251.7,
+       "gzip_per_sync": 164.3
       },
       "removed": {
-       "answers": 1165,
-       "bytes_per_sync": 71.9,
-       "gzip_per_sync": 76.9
-      },
-      "top_patch": {
-       "answers": 16,
-       "bytes_per_sync": 44.1,
-       "gzip_per_sync": 10.6
+       "answers": 1189,
+       "bytes_per_sync": 57.6,
+       "gzip_per_sync": 64.1
       }
      }
     }
@@ -674,23 +654,23 @@
     {
      "event": "team_margin",
      "sessions": 1000,
-     "page_calls": 12544,
+     "page_calls": 8574,
      "pages": 8,
-     "wall_s": 97.2,
+     "wall_s": 79.8,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
-     "waits": 4544,
+     "waits": 574,
      "converge_ms": {
-      "p50": 1489.18,
-      "p95": 40227.27,
-      "max": 90289.05
+      "p50": 730.81,
+      "p95": 32070.23,
+      "max": 76047.28
      },
      "sections": {
       "patches": {
        "answers": 8000,
-       "bytes_per_sync": 300103.1,
-       "gzip_per_sync": 111452.6
+       "bytes_per_sync": 300111.1,
+       "gzip_per_sync": 111226.9
       },
       "top_patch": {
        "answers": 1000,
@@ -700,16 +680,16 @@
       "dict": {
        "answers": 7000,
        "bytes_per_sync": 3068,
-       "gzip_per_sync": 1889
+       "gzip_per_sync": 1857.3
       }
      },
-     "db_exec_ms": 754692.2,
-     "db_cores": 7.764,
-     "cpu_core_s": 310.9,
+     "db_exec_ms": 490058.2,
+     "db_cores": 6.14,
+     "cpu_core_s": 213.5,
      "latency_ms": {
-      "p50": 41.38,
-      "p95": 202.9,
-      "p99": 439.03
+      "p50": 37.36,
+      "p95": 234.11,
+      "p99": 633.71
      },
      "memo_computations": 400,
      "memo_audiences": 50,
@@ -721,37 +701,37 @@
       "max": 1376
      },
      "bytes_per_session": {
-      "mean": 337426,
-      "max": 345104
+      "mean": 338216,
+      "max": 376806
      },
-     "gzip_bytes": 117418660,
-     "gzip_per_session_mean": 117419,
+     "gzip_bytes": 116016480,
+     "gzip_per_session_mean": 116016,
      "all_sessions": 10050,
      "sample_scale": 10.05,
-     "all_cpu_core_s": 3124.5,
-     "all_gzip_bytes": 1180057533,
-     "all_bytes": 3391136044
+     "all_cpu_core_s": 2145.8,
+     "all_gzip_bytes": 1165965624,
+     "all_bytes": 3399067845
     },
     {
      "event": "team_margin_again",
      "sessions": 1000,
-     "page_calls": 12098,
+     "page_calls": 8538,
      "pages": 8,
-     "wall_s": 91.5,
+     "wall_s": 82.1,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
-     "waits": 4098,
+     "waits": 538,
      "converge_ms": {
-      "p50": 1611.56,
-      "p95": 34174.11,
-      "max": 82113.69
+      "p50": 1536.48,
+      "p95": 32330.23,
+      "max": 70507.12
      },
      "sections": {
       "patches": {
        "answers": 8000,
-       "bytes_per_sync": 137562.6,
-       "gzip_per_sync": 55813.9
+       "bytes_per_sync": 137564.5,
+       "gzip_per_sync": 56087.5
       },
       "top_patch": {
        "answers": 1000,
@@ -761,16 +741,16 @@
       "dict": {
        "answers": 7000,
        "bytes_per_sync": 3069,
-       "gzip_per_sync": 1864.6
+       "gzip_per_sync": 1871.5
       }
      },
-     "db_exec_ms": 951855.2,
-     "db_cores": 10.404,
-     "cpu_core_s": 294.7,
+     "db_exec_ms": 732554,
+     "db_cores": 8.925,
+     "cpu_core_s": 232.1,
      "latency_ms": {
-      "p50": 44.65,
-      "p95": 282.29,
-      "p99": 456.93
+      "p50": 75.97,
+      "p95": 283.08,
+      "p99": 440.5
      },
      "memo_computations": 400,
      "memo_audiences": 50,
@@ -782,37 +762,37 @@
       "max": 1376
      },
      "bytes_per_session": {
-      "mean": 161294,
-      "max": 167743
+      "mean": 162081,
+      "max": 192640
      },
-     "gzip_bytes": 61335420,
-     "gzip_per_session_mean": 61335,
+     "gzip_bytes": 60834520,
+     "gzip_per_session_mean": 60835,
      "all_sessions": 10050,
      "sample_scale": 10.05,
-     "all_cpu_core_s": 2961.9,
-     "all_gzip_bytes": 616420971,
-     "all_bytes": 1621005705
+     "all_cpu_core_s": 2332.5,
+     "all_gzip_bytes": 611386926,
+     "all_bytes": 1628912864
     },
     {
      "event": "store_wide_offer",
      "sessions": 1000,
-     "page_calls": 13451,
+     "page_calls": 8630,
      "pages": 8,
-     "wall_s": 112.4,
+     "wall_s": 90.3,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
-     "waits": 5451,
+     "waits": 630,
      "converge_ms": {
-      "p50": 1687.19,
-      "p95": 46851.08,
-      "max": 106975.23
+      "p50": 891.78,
+      "p95": 39066.42,
+      "max": 89964.53
      },
      "sections": {
       "patches": {
        "answers": 8000,
        "bytes_per_sync": 137403,
-       "gzip_per_sync": 40439
+       "gzip_per_sync": 40252.3
       },
       "top_patch": {
        "answers": 1000,
@@ -825,13 +805,13 @@
        "gzip_per_sync": 1984
       }
      },
-     "db_exec_ms": 951778.6,
-     "db_cores": 8.466,
-     "cpu_core_s": 360.3,
+     "db_exec_ms": 614840.1,
+     "db_cores": 6.806,
+     "cpu_core_s": 256.7,
      "latency_ms": {
-      "p50": 39.45,
-      "p95": 251.88,
-      "p99": 485.91
+      "p50": 37.6,
+      "p95": 289.7,
+      "p99": 565.48
      },
      "memo_computations": 400,
      "memo_audiences": 50,
@@ -843,37 +823,37 @@
       "max": 850
      },
      "bytes_per_session": {
-      "mean": 159889,
-      "max": 167241
+      "mean": 160947,
+      "max": 198711
      },
-     "gzip_bytes": 44970060,
-     "gzip_per_session_mean": 44970,
+     "gzip_bytes": 44686840,
+     "gzip_per_session_mean": 44687,
      "all_sessions": 10050,
      "sample_scale": 10.05,
-     "all_cpu_core_s": 3620.9,
-     "all_gzip_bytes": 451949103,
-     "all_bytes": 1606880772
+     "all_cpu_core_s": 2579.7,
+     "all_gzip_bytes": 449102742,
+     "all_bytes": 1617516224
     },
     {
      "event": "tier_revision",
      "sessions": 1000,
-     "page_calls": 13535,
+     "page_calls": 8684,
      "pages": 8,
-     "wall_s": 112.5,
+     "wall_s": 97.6,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
-     "waits": 5535,
+     "waits": 684,
      "converge_ms": {
-      "p50": 1325.31,
-      "p95": 46826.48,
-      "max": 103235.95
+      "p50": 527.37,
+      "p95": 38067.07,
+      "max": 93278.6
      },
      "sections": {
       "patches": {
        "answers": 8000,
        "bytes_per_sync": 31587.9,
-       "gzip_per_sync": 14640.8
+       "gzip_per_sync": 14616.2
       },
       "top_patch": {
        "answers": 1000,
@@ -881,13 +861,13 @@
        "gzip_per_sync": 865
       }
      },
-     "db_exec_ms": 994732.9,
-     "db_cores": 8.843,
-     "cpu_core_s": 360,
+     "db_exec_ms": 571298,
+     "db_cores": 5.856,
+     "cpu_core_s": 255.4,
      "latency_ms": {
-      "p50": 35.91,
-      "p95": 276.47,
-      "p99": 505.9
+      "p50": 41.09,
+      "p95": 292.83,
+      "p99": 549.81
      },
      "memo_computations": 400,
      "memo_audiences": 50,
@@ -899,44 +879,44 @@
       "max": 563
      },
      "bytes_per_session": {
-      "mean": 39732,
-      "max": 48407
+      "mean": 40675,
+      "max": 78533
      },
-     "gzip_bytes": 17333540,
-     "gzip_per_session_mean": 17334,
+     "gzip_bytes": 17385820,
+     "gzip_per_session_mean": 17386,
      "all_sessions": 10050,
      "sample_scale": 10.05,
-     "all_cpu_core_s": 3618.4,
-     "all_gzip_bytes": 174202077,
-     "all_bytes": 399304007
+     "all_cpu_core_s": 2566.6,
+     "all_gzip_bytes": 174727491,
+     "all_bytes": 408781499
     }
    ],
    "wide_boundary": [
     {
      "event": "store_wide_offer_past",
      "sessions": 1000,
-     "page_calls": 13323,
+     "page_calls": 8645,
      "pages": 8,
-     "wall_s": 123.2,
+     "wall_s": 95.9,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
-     "waits": 5323,
+     "waits": 645,
      "converge_ms": {
-      "p50": 2190.61,
-      "p95": 44470.24,
-      "max": 112938.93
+      "p50": 1197.84,
+      "p95": 41394.21,
+      "max": 89597.11
      },
      "sections": {
       "patches": {
-       "answers": 4980,
-       "bytes_per_sync": 249624.4,
-       "gzip_per_sync": 75728.1
+       "answers": 4160,
+       "bytes_per_sync": 207546.6,
+       "gzip_per_sync": 63154.1
       },
       "dict": {
-       "answers": 4980,
-       "bytes_per_sync": 89097.3,
-       "gzip_per_sync": 12928.8
+       "answers": 4160,
+       "bytes_per_sync": 74752.7,
+       "gzip_per_sync": 10868.9
       },
       "top_patch": {
        "answers": 1000,
@@ -944,13 +924,13 @@
        "gzip_per_sync": 865
       }
      },
-     "db_exec_ms": 1016421.1,
-     "db_cores": 8.252,
-     "cpu_core_s": 389,
+     "db_exec_ms": 629259.1,
+     "db_cores": 6.56,
+     "cpu_core_s": 265.1,
      "latency_ms": {
-      "p50": 45.96,
-      "p95": 304.45,
-      "p99": 527.39
+      "p50": 48.83,
+      "p95": 296.79,
+      "p99": 548.63
      },
      "memo_computations": 400,
      "memo_audiences": 50,
@@ -958,117 +938,1018 @@
      "full_cards": 0,
      "complete": 0,
      "patch_rows_per_session": {
-      "mean": 854.3,
+      "mean": 715.2,
       "max": 1376
      },
      "bytes_per_session": {
-      "mean": 384079,
-      "max": 618612
+      "mean": 322036,
+      "max": 644748
      },
-     "gzip_bytes": 92839120,
-     "gzip_per_session_mean": 92839,
+     "gzip_bytes": 73213660,
+     "gzip_per_session_mean": 73214,
      "all_sessions": 10050,
      "sample_scale": 10.05,
-     "all_cpu_core_s": 3909.9,
-     "all_gzip_bytes": 933033156,
-     "all_bytes": 3859995598
+     "all_cpu_core_s": 2664.8,
+     "all_gzip_bytes": 735797283,
+     "all_bytes": 3236460544
     }
    ],
    "daily": {
     "syncs_per_day": 422100,
     "step_sessions": 10000,
-    "ms_per_sync": 598.7504528012279,
-    "gzip_per_sync": 5528.329240214889,
-    "peak_cores": 14.040698118188793,
-    "core_hours_per_day": 71.20929614649953,
-    "egress_gb_per_day": 3.513565305294705,
+    "ms_per_sync": 80.78217018469657,
+    "gzip_per_sync": 1838.2763852242745,
+    "peak_cores": 1.8943418908311345,
+    "core_hours_per_day": 10.188292787489004,
+    "egress_gb_per_day": 1.9419020862031662,
     "peak_syncs_per_s": 23.45,
     "wide_event": "store_wide_offer",
-    "wide_event_core_hours": 1.0058055555555556,
-    "wide_event_gb": 1.180057533,
+    "wide_event_core_hours": 0.7165833333333332,
+    "wide_event_gb": 1.165965624,
     "paced": {
-     "step_sessions": 1000,
-     "ms_per_sync": 47.6948051948052,
-     "gzip_per_sync": 2522.9220779220777,
-     "peak_cores": 1.1184431818181817,
-     "core_hours_per_day": 6.5980214646464646,
-     "egress_gb_per_day": 2.244982942090909
+     "step_sessions": 10000,
+     "ms_per_sync": 80.78217018469657,
+     "gzip_per_sync": 1838.2763852242745,
+     "peak_cores": 1.8943418908311345,
+     "core_hours_per_day": 10.188292787489004,
+     "egress_gb_per_day": 1.9419020862031662
     },
     "with_boundary": {
      "syncs_per_day": 422100,
      "step_sessions": 10000,
-     "ms_per_sync": 598.7504528012279,
-     "gzip_per_sync": 5528.329240214889,
-     "peak_cores": 14.040698118188793,
-     "core_hours_per_day": 71.2895739242773,
-     "egress_gb_per_day": 3.513565305294705,
+     "ms_per_sync": 80.78217018469657,
+     "gzip_per_sync": 1838.2763852242745,
+     "peak_cores": 1.8943418908311345,
+     "core_hours_per_day": 10.211931676377894,
+     "egress_gb_per_day": 1.9419020862031662,
      "peak_syncs_per_s": 23.45,
      "wide_event": "store_wide_offer_past",
-     "wide_event_core_hours": 1.0860833333333333,
-     "wide_event_gb": 1.180057533,
+     "wide_event_core_hours": 0.7402222222222222,
+     "wide_event_gb": 1.165965624,
      "paced": {
-      "step_sessions": 1000,
-      "ms_per_sync": 47.6948051948052,
-      "gzip_per_sync": 2522.9220779220777,
-      "peak_cores": 1.1184431818181817,
-      "core_hours_per_day": 6.678299242424242,
-      "egress_gb_per_day": 2.244982942090909
+      "step_sessions": 10000,
+      "ms_per_sync": 80.78217018469657,
+      "gzip_per_sync": 1838.2763852242745,
+      "peak_cores": 1.8943418908311345,
+      "core_hours_per_day": 10.211931676377894,
+      "egress_gb_per_day": 1.9419020862031662
      },
-     "before_peak_cores_same_cadence": 35.749525,
-     "before_egress_gb_per_day_same_cadence": 153.3189609
+     "before_peak_cores_same_cadence": 33.299,
+     "before_egress_gb_per_day_same_cadence": 153.30672
     },
-    "before_peak_cores_same_cadence": 35.749525,
-    "before_egress_gb_per_day_same_cadence": 153.3189609
+    "before_peak_cores_same_cadence": 33.299,
+    "before_egress_gb_per_day_same_cadence": 153.30672
+   },
+   "geo": {
+    "sessions": 1005,
+    "area": "0006c5e7-2722-3e44-3442-3bfa12ea0dc8",
+    "stale_labels_at_change": 1976,
+    "labels_changed": 589,
+    "recompute_s": 10.5,
+    "stale_left": 0,
+    "lap_running_after": false,
+    "sample_b_at_s": 0,
+    "sample_b_s": 15.4,
+    "progress": [
+     {
+      "s": 0,
+      "stale": 1976,
+      "lap": false
+     },
+     {
+      "s": 2,
+      "stale": 1576,
+      "lap": true
+     },
+     {
+      "s": 4.2,
+      "stale": 1176,
+      "lap": true
+     },
+     {
+      "s": 6.3,
+      "stale": 1176,
+      "lap": true
+     },
+     {
+      "s": 8.3,
+      "stale": 1176,
+      "lap": true
+     },
+     {
+      "s": 10.5,
+      "stale": 0,
+      "lap": true
+     },
+     {
+      "s": 12.6,
+      "stale": 0,
+      "lap": false
+     },
+     {
+      "s": 14.8,
+      "stale": 0,
+      "lap": false
+     }
+    ],
+    "truth_ms": {
+     "before": 6799.81,
+     "after": 6932.89
+    },
+    "baseline": {
+     "window_s": 45,
+     "syncs": 113,
+     "calls": 113,
+     "errors": 0,
+     "timeouts": 0,
+     "busy": 0,
+     "target_rate_per_s": 2.345,
+     "rate_per_s": 2.511,
+     "latency_ms": {
+      "p50": 35.84,
+      "p95": 51.34,
+      "p99": 79.75,
+      "max": 921.12
+     },
+     "db_ms_per_sync": 39.1,
+     "cpu_cores": 0.102,
+     "cpu_ms_per_sync": 40.4,
+     "gzip_per_sync": 656.5,
+     "bytes_per_sync": 1250.3,
+     "labels_lanes": {
+      "all": 0,
+      "subset": 4,
+      "labels_sent": 103
+     },
+     "mix": {
+      "lanes": 101,
+      "nothing": 12
+     }
+    },
+    "converging": {
+     "window_s": 15.6,
+     "syncs": 42,
+     "calls": 42,
+     "errors": 0,
+     "timeouts": 0,
+     "busy": 0,
+     "target_rate_per_s": 2.345,
+     "rate_per_s": 2.698,
+     "latency_ms": {
+      "p50": 107.99,
+      "p95": 147.45,
+      "p99": 170.66,
+      "max": 170.66
+     },
+     "db_ms_per_sync": 386.1,
+     "cpu_cores": 1.048,
+     "cpu_ms_per_sync": 388.3,
+     "gzip_per_sync": 50605.9,
+     "bytes_per_sync": 167237.9,
+     "labels_lanes": {
+      "all": 42,
+      "subset": 0,
+      "labels_sent": 82992
+     },
+     "mix": {
+      "lanes": 41,
+      "top": 1
+     }
+    },
+    "waits": {
+     "samples": 63,
+     "by_event": {
+      "cpu:-": 71
+     },
+     "max_label_waits_in_a_sample": 0
+    },
+    "delivered_after": {
+     "devices": 55,
+     "errors": 0,
+     "devices_off": 0,
+     "mismatched_labels": 0,
+     "gzip_per_sync": 49687.1,
+     "latency_ms": {
+      "p50": 67.68,
+      "p95": 94.36,
+      "max": 96.23
+     }
+    },
+    "delivered_during_then_after": {
+     "devices": 55,
+     "errors": 0,
+     "devices_off": 0,
+     "mismatched_labels": 0,
+     "gzip_per_sync": 2694.3,
+     "latency_ms": {
+      "p50": 9.39,
+      "p95": 43.1,
+      "max": 47.26
+     }
+    }
+   },
+   "memo_end_of_day": {
+    "catalogue_team_patches": {
+     "rows": 800,
+     "mb": 91.5
+    },
+    "catalogue_card_memo": {
+     "rows": 459,
+     "mb": 0.8
+    },
+    "catalogue_top_memo": {
+     "rows": 60,
+     "mb": 2
+    },
+    "catalogue_order_memo": {
+     "rows": 100,
+     "mb": 15
+    },
+    "catalogue_label_cache": {
+     "rows": 1976,
+     "mb": 5.4
+    },
+    "catalogue_changes": {
+     "rows": 4812,
+     "mb": 0.6
+    }
+   },
+   "repeat": {
+    "generated_at": "2026-12-21T04:54:44.112Z",
+    "note": "a second fresh cluster, same command without --geo",
+    "before": {
+     "samples": 8,
+     "ms_mean": 1271.2,
+     "ms_p95": 1407.9,
+     "bytes": 7790926,
+     "gzip": 363203,
+     "supervisor_ms_mean": 1117.6
+    },
+    "ramp": [
+     {
+      "sessions": 100,
+      "supervisors": 1,
+      "teams": 50,
+      "window_s": 60,
+      "syncs": 24,
+      "calls": 24,
+      "errors": 0,
+      "timeouts": 0,
+      "busy": 0,
+      "waits": 0,
+      "converge_ms": {
+       "p50": 42.51,
+       "p95": 118.4,
+       "max": 257.5
+      },
+      "target_rate_per_s": 0.236,
+      "rate_per_s": 0.4,
+      "latency_ms": {
+       "p50": 40.51,
+       "p95": 116.36,
+       "p99": 255.26,
+       "max": 255.26
+      },
+      "queue_ms": {
+       "p95": 2.62,
+       "max": 4.87
+      },
+      "db_exec_ms": 1208.7,
+      "db_cores": 0.0201,
+      "cpu_cores": 0.0243,
+      "buffers_per_sync": 8078.5,
+      "rows_per_sync": 39613.1,
+      "bytes": 99651,
+      "gzip_bytes": 30391,
+      "bytes_per_answer": {
+       "mean": 4152.1,
+       "p95": 5900,
+       "max": 16465
+      },
+      "mix": {
+       "nothing": 1,
+       "top": 0,
+       "lanes": 4,
+       "patches": 5,
+       "cards": 14,
+       "full": 0
+      },
+      "full_cards": 0,
+      "before_projected_cores": 0.3,
+      "sections": {
+       "cards": {
+        "answers": 14,
+        "bytes_per_sync": 2302.4,
+        "gzip_per_sync": 539.6
+       },
+       "labels": {
+        "answers": 15,
+        "bytes_per_sync": 740,
+        "gzip_per_sync": 275.6
+       },
+       "stock": {
+        "answers": 22,
+        "bytes_per_sync": 290.6,
+        "gzip_per_sync": 185.5
+       },
+       "patches": {
+        "answers": 16,
+        "bytes_per_sync": 290,
+        "gzip_per_sync": 189
+       },
+       "removed": {
+        "answers": 19,
+        "bytes_per_sync": 58.9,
+        "gzip_per_sync": 65.3
+       }
+      }
+     },
+     {
+      "sessions": 1000,
+      "supervisors": 5,
+      "teams": 50,
+      "window_s": 60.2,
+      "syncs": 145,
+      "calls": 145,
+      "errors": 0,
+      "timeouts": 0,
+      "busy": 0,
+      "waits": 0,
+      "converge_ms": {
+       "p50": 50.24,
+       "p95": 81.8,
+       "max": 481.05
+      },
+      "target_rate_per_s": 2.345,
+      "rate_per_s": 2.407,
+      "latency_ms": {
+       "p50": 48.25,
+       "p95": 79.5,
+       "p99": 376.81,
+       "max": 476.02
+      },
+      "queue_ms": {
+       "p95": 0.14,
+       "max": 3.93
+      },
+      "db_exec_ms": 7524.7,
+      "db_cores": 0.1249,
+      "cpu_cores": 0.1308,
+      "buffers_per_sync": 19874.1,
+      "rows_per_sync": 21851.4,
+      "bytes": 1152645,
+      "gzip_bytes": 410814,
+      "bytes_per_answer": {
+       "mean": 7949.3,
+       "p95": 13143,
+       "max": 28133
+      },
+      "mix": {
+       "nothing": 8,
+       "top": 0,
+       "lanes": 29,
+       "patches": 23,
+       "cards": 85,
+       "full": 0
+      },
+      "full_cards": 0,
+      "before_projected_cores": 2.981,
+      "sections": {
+       "labels": {
+        "answers": 88,
+        "bytes_per_sync": 4674.1,
+        "gzip_per_sync": 1752.8
+       },
+       "cards": {
+        "answers": 85,
+        "bytes_per_sync": 1727.6,
+        "gzip_per_sync": 426.2
+       },
+       "stock": {
+        "answers": 127,
+        "bytes_per_sync": 314.3,
+        "gzip_per_sync": 194.9
+       },
+       "remaining": {
+        "answers": 135,
+        "bytes_per_sync": 265.2,
+        "gzip_per_sync": 174.8
+       },
+       "patches": {
+        "answers": 80,
+        "bytes_per_sync": 212,
+        "gzip_per_sync": 138.4
+       },
+       "removed": {
+        "answers": 108,
+        "bytes_per_sync": 53.3,
+        "gzip_per_sync": 59.6
+       }
+      }
+     },
+     {
+      "sessions": 5000,
+      "supervisors": 25,
+      "teams": 50,
+      "window_s": 60,
+      "syncs": 736,
+      "calls": 736,
+      "errors": 0,
+      "timeouts": 0,
+      "busy": 0,
+      "waits": 0,
+      "converge_ms": {
+       "p50": 61.87,
+       "p95": 101.98,
+       "max": 2617.71
+      },
+      "target_rate_per_s": 11.725,
+      "rate_per_s": 12.264,
+      "latency_ms": {
+       "p50": 60.29,
+       "p95": 100.09,
+       "p99": 119.28,
+       "max": 2612.21
+      },
+      "queue_ms": {
+       "p95": 0.12,
+       "max": 11.32
+      },
+      "db_exec_ms": 46109.6,
+      "db_cores": 0.7683,
+      "cpu_cores": 0.7752,
+      "buffers_per_sync": 47975.5,
+      "rows_per_sync": 25510.5,
+      "bytes": 3219026,
+      "gzip_bytes": 1235645,
+      "bytes_per_answer": {
+       "mean": 4373.7,
+       "p95": 6836,
+       "max": 46251
+      },
+      "mix": {
+       "nothing": 14,
+       "top": 0,
+       "lanes": 142,
+       "patches": 132,
+       "cards": 448,
+       "full": 0
+      },
+      "full_cards": 0,
+      "before_projected_cores": 14.905,
+      "sections": {
+       "cards": {
+        "answers": 448,
+        "bytes_per_sync": 1926.5,
+        "gzip_per_sync": 496.7
+       },
+       "remaining": {
+        "answers": 715,
+        "bytes_per_sync": 881.1,
+        "gzip_per_sync": 491.8
+       },
+       "stock": {
+        "answers": 720,
+        "bytes_per_sync": 344,
+        "gzip_per_sync": 214.6
+       },
+       "labels": {
+        "answers": 452,
+        "bytes_per_sync": 272.7,
+        "gzip_per_sync": 150.5
+       },
+       "patches": {
+        "answers": 464,
+        "bytes_per_sync": 247.2,
+        "gzip_per_sync": 164.7
+       },
+       "dict": {
+        "answers": 333,
+        "bytes_per_sync": 153.8,
+        "gzip_per_sync": 126.7
+       },
+       "removed": {
+        "answers": 580,
+        "bytes_per_sync": 57.7,
+        "gzip_per_sync": 64.1
+       }
+      }
+     },
+     {
+      "sessions": 10000,
+      "supervisors": 50,
+      "teams": 50,
+      "window_s": 60,
+      "syncs": 1523,
+      "calls": 1523,
+      "errors": 0,
+      "timeouts": 0,
+      "busy": 0,
+      "waits": 0,
+      "converge_ms": {
+       "p50": 66.27,
+       "p95": 192.07,
+       "max": 4208.7
+      },
+      "target_rate_per_s": 23.45,
+      "rate_per_s": 25.376,
+      "latency_ms": {
+       "p50": 64.98,
+       "p95": 181.72,
+       "p99": 449.49,
+       "max": 4202.61
+      },
+      "queue_ms": {
+       "p95": 0.08,
+       "max": 36.36
+      },
+      "db_exec_ms": 123985.8,
+      "db_cores": 2.0658,
+      "cpu_cores": 1.6384,
+      "buffers_per_sync": 54407.5,
+      "rows_per_sync": 32537.5,
+      "bytes": 7301350,
+      "gzip_bytes": 2645954,
+      "bytes_per_answer": {
+       "mean": 4794.1,
+       "p95": 7192,
+       "max": 40017
+      },
+      "mix": {
+       "nothing": 14,
+       "top": 0,
+       "lanes": 323,
+       "patches": 276,
+       "cards": 910,
+       "full": 0
+      },
+      "full_cards": 0,
+      "before_projected_cores": 29.81,
+      "sections": {
+       "cards": {
+        "answers": 910,
+        "bytes_per_sync": 2137.3,
+        "gzip_per_sync": 428.4
+       },
+       "remaining": {
+        "answers": 1508,
+        "bytes_per_sync": 1104.5,
+        "gzip_per_sync": 613.8
+       },
+       "stock": {
+        "answers": 1489,
+        "bytes_per_sync": 467.4,
+        "gzip_per_sync": 271.4
+       },
+       "labels": {
+        "answers": 923,
+        "bytes_per_sync": 262,
+        "gzip_per_sync": 147.7
+       },
+       "patches": {
+        "answers": 964,
+        "bytes_per_sync": 226.1,
+        "gzip_per_sync": 145.5
+       },
+       "removed": {
+        "answers": 1186,
+        "bytes_per_sync": 58,
+        "gzip_per_sync": 63.8
+       },
+       "top_patch": {
+        "answers": 18,
+        "bytes_per_sync": 42.4,
+        "gzip_per_sync": 10.2
+       }
+      }
+     }
+    ],
+    "wide": [
+     {
+      "event": "team_margin",
+      "sessions": 1000,
+      "page_calls": 8551,
+      "pages": 8,
+      "wall_s": 74.4,
+      "errors": 0,
+      "timeouts": 0,
+      "busy": 0,
+      "waits": 551,
+      "converge_ms": {
+       "p50": 889.82,
+       "p95": 31232.59,
+       "max": 71428.05
+      },
+      "sections": {
+       "patches": {
+        "answers": 8000,
+        "bytes_per_sync": 300108.7,
+        "gzip_per_sync": 111056.3
+       },
+       "top_patch": {
+        "answers": 1000,
+        "bytes_per_sync": 3588,
+        "gzip_per_sync": 866
+       },
+       "dict": {
+        "answers": 7000,
+        "bytes_per_sync": 3068,
+        "gzip_per_sync": 1851.1
+       }
+      },
+      "db_exec_ms": 489983,
+      "db_cores": 6.582,
+      "cpu_core_s": 208.5,
+      "latency_ms": {
+       "p50": 40.93,
+       "p95": 223.07,
+       "p99": 511.64
+      },
+      "memo_computations": 400,
+      "memo_audiences": 50,
+      "memo_bound": 400,
+      "full_cards": 0,
+      "complete": 0,
+      "patch_rows_per_session": {
+       "mean": 1375.2,
+       "max": 1376
+      },
+      "bytes_per_session": {
+       "mean": 338180,
+       "max": 372887
+      },
+      "gzip_bytes": 116152260,
+      "gzip_per_session_mean": 116152,
+      "all_sessions": 10050,
+      "sample_scale": 10.05,
+      "all_cpu_core_s": 2095.2,
+      "all_gzip_bytes": 1167330213,
+      "all_bytes": 3398710769
+     },
+     {
+      "event": "team_margin_again",
+      "sessions": 1000,
+      "page_calls": 8489,
+      "pages": 8,
+      "wall_s": 77.2,
+      "errors": 0,
+      "timeouts": 0,
+      "busy": 0,
+      "waits": 489,
+      "converge_ms": {
+       "p50": 1036.2,
+       "p95": 31699.37,
+       "max": 69396.97
+      },
+      "sections": {
+       "patches": {
+        "answers": 8000,
+        "bytes_per_sync": 137564.5,
+        "gzip_per_sync": 55852.1
+       },
+       "top_patch": {
+        "answers": 1000,
+        "bytes_per_sync": 3588,
+        "gzip_per_sync": 865
+       },
+       "dict": {
+        "answers": 7000,
+        "bytes_per_sync": 3069,
+        "gzip_per_sync": 1848.7
+       }
+      },
+      "db_exec_ms": 661259.2,
+      "db_cores": 8.57,
+      "cpu_core_s": 221.5,
+      "latency_ms": {
+       "p50": 55.23,
+       "p95": 254.98,
+       "p99": 509.95
+      },
+      "memo_computations": 400,
+      "memo_audiences": 50,
+      "memo_bound": 408,
+      "full_cards": 0,
+      "complete": 0,
+      "patch_rows_per_session": {
+       "mean": 1370.1,
+       "max": 1376
+      },
+      "bytes_per_session": {
+       "mean": 161949,
+       "max": 192638
+      },
+      "gzip_bytes": 60600060,
+      "gzip_per_session_mean": 60600,
+      "all_sessions": 10050,
+      "sample_scale": 10.05,
+      "all_cpu_core_s": 2226.4,
+      "all_gzip_bytes": 609030603,
+      "all_bytes": 1627590726
+     },
+     {
+      "event": "store_wide_offer",
+      "sessions": 1000,
+      "page_calls": 8675,
+      "pages": 8,
+      "wall_s": 94.2,
+      "errors": 0,
+      "timeouts": 0,
+      "busy": 0,
+      "waits": 675,
+      "converge_ms": {
+       "p50": 844.89,
+       "p95": 35831.07,
+       "max": 92165.61
+      },
+      "sections": {
+       "patches": {
+        "answers": 8000,
+        "bytes_per_sync": 137403,
+        "gzip_per_sync": 40507.7
+       },
+       "top_patch": {
+        "answers": 1000,
+        "bytes_per_sync": 3588,
+        "gzip_per_sync": 865
+       },
+       "dict": {
+        "answers": 8000,
+        "bytes_per_sync": 2560,
+        "gzip_per_sync": 2000
+       }
+      },
+      "db_exec_ms": 627810.5,
+      "db_cores": 6.667,
+      "cpu_core_s": 252.5,
+      "latency_ms": {
+       "p50": 47.4,
+       "p95": 279.65,
+       "p99": 575.87
+      },
+      "memo_computations": 400,
+      "memo_audiences": 50,
+      "memo_bound": 408,
+      "full_cards": 0,
+      "complete": 0,
+      "patch_rows_per_session": {
+       "mean": 850,
+       "max": 850
+      },
+      "bytes_per_session": {
+       "mean": 161154,
+       "max": 202626
+      },
+      "gzip_bytes": 45794700,
+      "gzip_per_session_mean": 45795,
+      "all_sessions": 10050,
+      "sample_scale": 10.05,
+      "all_cpu_core_s": 2538,
+      "all_gzip_bytes": 460236735,
+      "all_bytes": 1619594193
+     },
+     {
+      "event": "tier_revision",
+      "sessions": 1000,
+      "page_calls": 8789,
+      "pages": 8,
+      "wall_s": 108.6,
+      "errors": 0,
+      "timeouts": 0,
+      "busy": 0,
+      "waits": 789,
+      "converge_ms": {
+       "p50": 635.87,
+       "p95": 44601.1,
+       "max": 105351.77
+      },
+      "sections": {
+       "patches": {
+        "answers": 8000,
+        "bytes_per_sync": 31591,
+        "gzip_per_sync": 14689.4
+       },
+       "top_patch": {
+        "answers": 1000,
+        "bytes_per_sync": 3588,
+        "gzip_per_sync": 864.9
+       }
+      },
+      "db_exec_ms": 675643,
+      "db_cores": 6.221,
+      "cpu_core_s": 292.9,
+      "latency_ms": {
+       "p50": 50.37,
+       "p95": 295.68,
+       "p99": 750.85
+      },
+      "memo_computations": 400,
+      "memo_audiences": 50,
+      "memo_bound": 408,
+      "full_cards": 0,
+      "complete": 0,
+      "patch_rows_per_session": {
+       "mean": 553.2,
+       "max": 564
+      },
+      "bytes_per_session": {
+       "mean": 40794,
+       "max": 86462
+      },
+      "gzip_bytes": 17183900,
+      "gzip_per_session_mean": 17184,
+      "all_sessions": 10050,
+      "sample_scale": 10.05,
+      "all_cpu_core_s": 2943.8,
+      "all_gzip_bytes": 172698195,
+      "all_bytes": 409977499
+     }
+    ],
+    "wide_boundary": [
+     {
+      "event": "store_wide_offer_past",
+      "sessions": 1000,
+      "page_calls": 8698,
+      "pages": 8,
+      "wall_s": 102.6,
+      "errors": 0,
+      "timeouts": 0,
+      "busy": 0,
+      "waits": 698,
+      "converge_ms": {
+       "p50": 1344.04,
+       "p95": 44462.2,
+       "max": 100931.94
+      },
+      "sections": {
+       "patches": {
+        "answers": 5100,
+        "bytes_per_sync": 254340.2,
+        "gzip_per_sync": 77815.6
+       },
+       "dict": {
+        "answers": 5100,
+        "bytes_per_sync": 91784.4,
+        "gzip_per_sync": 13257.4
+       },
+       "top_patch": {
+        "answers": 1000,
+        "bytes_per_sync": 3588,
+        "gzip_per_sync": 865
+       }
+      },
+      "db_exec_ms": 698982.4,
+      "db_cores": 6.811,
+      "cpu_core_s": 288.5,
+      "latency_ms": {
+       "p50": 59.83,
+       "p95": 312.75,
+       "p99": 599.99
+      },
+      "memo_computations": 400,
+      "memo_audiences": 50,
+      "memo_bound": 408,
+      "full_cards": 0,
+      "complete": 0,
+      "patch_rows_per_session": {
+       "mean": 877.6,
+       "max": 1376
+      },
+      "bytes_per_session": {
+       "mean": 393587,
+       "max": 660412
+      },
+      "gzip_bytes": 94320240,
+      "gzip_per_session_mean": 94320,
+      "all_sessions": 10050,
+      "sample_scale": 10.05,
+      "all_cpu_core_s": 2899.9,
+      "all_gzip_bytes": 947918412,
+      "all_bytes": 3955552466
+     }
+    ],
+    "daily": {
+     "syncs_per_day": 422100,
+     "step_sessions": 10000,
+     "ms_per_sync": 64.5462902166776,
+     "gzip_per_sync": 1737.3302692055154,
+     "peak_cores": 1.5136105055810898,
+     "core_hours_per_day": 8.385774750127672,
+     "egress_gb_per_day": 1.900657319631648,
+     "peak_syncs_per_s": 23.45,
+     "wide_event": "tier_revision",
+     "wide_event_core_hours": 0.8177222222222222,
+     "wide_event_gb": 1.167330213,
+     "paced": {
+      "step_sessions": 10000,
+      "ms_per_sync": 64.5462902166776,
+      "gzip_per_sync": 1737.3302692055154,
+      "peak_cores": 1.5136105055810898,
+      "core_hours_per_day": 8.385774750127672,
+      "egress_gb_per_day": 1.900657319631648
+     },
+     "with_boundary": {
+      "syncs_per_day": 422100,
+      "step_sessions": 10000,
+      "ms_per_sync": 64.5462902166776,
+      "gzip_per_sync": 1737.3302692055154,
+      "peak_cores": 1.5136105055810898,
+      "core_hours_per_day": 8.385774750127672,
+      "egress_gb_per_day": 1.900657319631648,
+      "peak_syncs_per_s": 23.45,
+      "wide_event": "tier_revision",
+      "wide_event_core_hours": 0.8177222222222222,
+      "wide_event_gb": 1.167330213,
+      "paced": {
+       "step_sessions": 10000,
+       "ms_per_sync": 64.5462902166776,
+       "gzip_per_sync": 1737.3302692055154,
+       "peak_cores": 1.5136105055810898,
+       "core_hours_per_day": 8.385774750127672,
+       "egress_gb_per_day": 1.900657319631648
+      },
+      "before_peak_cores_same_cadence": 29.809639999999998,
+      "before_egress_gb_per_day_same_cadence": 153.3079863
+     },
+     "before_peak_cores_same_cadence": 29.809639999999998,
+     "before_egress_gb_per_day_same_cadence": 153.3079863
+    },
+    "memo_end_of_day": {
+     "catalogue_team_patches": {
+      "rows": 800,
+      "mb": 87.5
+     },
+     "catalogue_card_memo": {
+      "rows": 459,
+      "mb": 0.8
+     },
+     "catalogue_top_memo": {
+      "rows": 56,
+      "mb": 2.1
+     },
+     "catalogue_order_memo": {
+      "rows": 100,
+      "mb": 14.9
+     },
+     "catalogue_label_cache": {
+      "rows": 1976,
+      "mb": 4.7
+     },
+     "catalogue_changes": {
+      "rows": 4003,
+      "mb": 0.5
+     }
+    }
    }
   },
   "5200": {
    "skus": 5200,
    "cards": 4512,
    "teams": 50,
-   "generated_at": "2026-12-21T00:22:53.337Z",
+   "generated_at": "2026-12-21T05:21:14.823Z",
    "window_s": 60,
    "first_download": {
     "marketer": {
      "pages": 16,
-     "bytes": 19162439,
-     "gzip": 1160131,
-     "server_ms": 5203
+     "bytes": 19163437,
+     "gzip": 1160240,
+     "server_ms": 4727
     },
     "downloads": 100
    },
    "probe": {
     "nothing": {
-     "rows": 975,
+     "rows": 1009,
      "products_rows": 0,
-     "buffers": 462,
-     "ms": 9.4,
+     "buffers": 468,
+     "ms": 8.5,
      "calls": {
       "catalogue_changed": 1
      },
-     "bytes": 255,
-     "gzip": 209,
+     "bytes": 256,
+     "gzip": 210,
      "cards": 0,
      "patch_rows": 0
     },
     "lanes": {
-     "rows": 23780,
-     "products_rows": 10,
-     "buffers": 3635,
-     "ms": 45,
+     "rows": 23927,
+     "products_rows": 12,
+     "buffers": 3601,
+     "ms": 30.8,
      "calls": {
       "offer_used": 2,
       "catalogue_changed": 1
      },
      "bytes": 648,
-     "gzip": 391,
+     "gzip": 390,
      "cards": 0,
      "patch_rows": 0
     },
     "one_price": {
-     "rows": 5701,
+     "rows": 5740,
      "products_rows": 1031,
-     "buffers": 4503,
-     "ms": 65,
+     "buffers": 4532,
+     "ms": 38.8,
      "calls": {
       "offer_map": 4,
       "supervisor_unit_price": 4,
@@ -1085,16 +1966,16 @@
       "commerce_catalog_before_basket": 1,
       "catalogue_changed": 1
      },
-     "bytes": 1140,
+     "bytes": 1141,
      "gzip": 651,
      "cards": 0,
      "patch_rows": 1
     },
     "one_text": {
-     "rows": 7068,
-     "products_rows": 1035,
-     "buffers": 5985,
-     "ms": 80.6,
+     "rows": 7186,
+     "products_rows": 1036,
+     "buffers": 6030,
+     "ms": 48.6,
      "calls": {
       "offer_used": 1,
       "offer_map": 4,
@@ -1112,16 +1993,16 @@
       "commerce_catalog_before_basket": 1,
       "catalogue_changed": 1
      },
-     "bytes": 3880,
+     "bytes": 3881,
      "gzip": 1122,
      "cards": 1,
      "patch_rows": 0
     },
     "one_rename": {
-     "rows": 101954,
-     "products_rows": 13452,
-     "buffers": 42922,
-     "ms": 217.1,
+     "rows": 102077,
+     "products_rows": 13453,
+     "buffers": 42991,
+     "ms": 128.1,
      "calls": {
       "offer_used": 12,
       "offer_map": 5,
@@ -1139,16 +2020,16 @@
       "commerce_catalog_before_basket": 1,
       "catalogue_changed": 2
      },
-     "bytes": 5287,
-     "gzip": 1425,
+     "bytes": 5288,
+     "gzip": 1426,
      "cards": 1,
      "patch_rows": 1
     },
     "small": {
-     "rows": 30237,
-     "products_rows": 1269,
-     "buffers": 9393,
-     "ms": 70.4,
+     "rows": 30559,
+     "products_rows": 1274,
+     "buffers": 9524,
+     "ms": 81.8,
      "calls": {
       "offer_used": 1,
       "offer_map": 4,
@@ -1166,16 +2047,16 @@
       "commerce_catalog_before_basket": 1,
       "catalogue_changed": 1
      },
-     "bytes": 29211,
-     "gzip": 5509,
+     "bytes": 29214,
+     "gzip": 5516,
      "cards": 5,
      "patch_rows": 5
     },
     "fifty": {
-     "rows": 120191,
-     "products_rows": 9202,
-     "buffers": 57362,
-     "ms": 206.5,
+     "rows": 124150,
+     "products_rows": 9251,
+     "buffers": 58112,
+     "ms": 199.7,
      "calls": {
       "offer_used": 15,
       "offer_map": 4,
@@ -1193,16 +2074,16 @@
       "commerce_catalog_before_basket": 1,
       "catalogue_changed": 1
      },
-     "bytes": 195718,
-     "gzip": 15561,
+     "bytes": 195740,
+     "gzip": 15562,
      "cards": 49,
      "patch_rows": 0
     },
     "wide_miss": {
-     "rows": 265510,
+     "rows": 265916,
      "products_rows": 30714,
-     "buffers": 102380,
-     "ms": 583.8,
+     "buffers": 102473,
+     "ms": 421.8,
      "calls": {
       "offer_used": 23,
       "offer_map": 5,
@@ -1221,30 +2102,30 @@
       "catalogue_changed": 1,
       "catalogue_wide_page": 1
      },
-     "bytes": 55006,
+     "bytes": 55008,
      "gzip": 20147,
      "cards": 0,
      "patch_rows": 288
     },
     "wide_hit": {
-     "rows": 1834,
+     "rows": 1935,
      "products_rows": 0,
-     "buffers": 617,
-     "ms": 18,
+     "buffers": 620,
+     "ms": 17.3,
      "calls": {
       "catalogue_changed": 2,
       "catalogue_wide_page": 1
      },
-     "bytes": 55006,
-     "gzip": 20147,
+     "bytes": 55008,
+     "gzip": 20148,
      "cards": 0,
      "patch_rows": 288
     },
     "full_page": {
-     "rows": 799860,
-     "products_rows": 33935,
-     "buffers": 138388,
-     "ms": 539.1,
+     "rows": 804246,
+     "products_rows": 33993,
+     "buffers": 139261,
+     "ms": 610.7,
      "calls": {
       "offer_used": 19,
       "offer_map": 4,
@@ -1262,8 +2143,8 @@
       "commerce_catalog_before_basket": 1,
       "catalogue_page": 1
      },
-     "bytes": 1525530,
-     "gzip": 187509,
+     "bytes": 1525600,
+     "gzip": 187517,
      "cards": 288,
      "patch_rows": 0
     },
@@ -1271,7 +2152,7 @@
      "rows": 1466156,
      "products_rows": 35026,
      "buffers": 160453,
-     "ms": 3099.9,
+     "ms": 3348.3,
      "calls": {
       "offer_used": 36,
       "offer_map": 3,
@@ -1288,8 +2169,8 @@
       "commerce_catalog_before_options": 1,
       "commerce_catalog_before_basket": 1
      },
-     "bytes": 18661385,
-     "gzip": 947288,
+     "bytes": 18662383,
+     "gzip": 947368,
      "cards": 4512,
      "patch_rows": 0
     },
@@ -1297,7 +2178,7 @@
      "rows": 93233,
      "products_rows": 32129,
      "buffers": 139968,
-     "ms": 3319.2,
+     "ms": 3085.6,
      "calls": {
       "offer_used": 36,
       "offer_map": 3,
@@ -1312,19 +2193,19 @@
       "commerce_catalog_before_options": 1,
       "commerce_catalog_before_basket": 1
      },
-     "bytes": 18679743,
-     "gzip": 937772,
+     "bytes": 18680741,
+     "gzip": 937840,
      "cards": 4512,
      "patch_rows": 0
     }
    },
    "before": {
     "samples": 8,
-    "ms_mean": 3615.8,
-    "ms_p95": 4100.1,
-    "bytes": 18661376,
-    "gzip": 943001,
-    "supervisor_ms_mean": 3338.5
+    "ms_mean": 3392.4,
+    "ms_p95": 3733,
+    "bytes": 18662374,
+    "gzip": 943070,
+    "supervisor_ms_mean": 3309.5
    },
    "ramp": [
     {
@@ -1332,81 +2213,86 @@
      "supervisors": 1,
      "teams": 50,
      "window_s": 60,
-     "syncs": 16,
-     "calls": 16,
+     "syncs": 22,
+     "calls": 22,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
      "waits": 0,
      "converge_ms": {
-      "p50": 50.67,
-      "p95": 149.98,
-      "max": 149.98
+      "p50": 47.86,
+      "p95": 85.62,
+      "max": 162.14
      },
      "target_rate_per_s": 0.236,
-     "rate_per_s": 0.267,
+     "rate_per_s": 0.367,
      "latency_ms": {
-      "p50": 48.04,
-      "p95": 143.14,
-      "p99": 143.14,
-      "max": 143.14
+      "p50": 44.34,
+      "p95": 82.6,
+      "p99": 156.45,
+      "max": 156.45
      },
      "queue_ms": {
-      "p95": 4.08,
-      "max": 4.08
+      "p95": 3.06,
+      "max": 3.41
      },
-     "db_exec_ms": 859.2,
-     "db_cores": 0.0143,
-     "cpu_cores": 0.0192,
-     "buffers_per_sync": 6907.9,
-     "rows_per_sync": 16663.3,
-     "bytes": 108410,
-     "gzip_bytes": 32289,
+     "db_exec_ms": 996.3,
+     "db_cores": 0.0166,
+     "cpu_cores": 0.0208,
+     "buffers_per_sync": 5119,
+     "rows_per_sync": 11947.4,
+     "bytes": 92173,
+     "gzip_bytes": 29385,
      "bytes_per_answer": {
-      "mean": 6775.6,
-      "p95": 16613,
-      "max": 16613
+      "mean": 4189.7,
+      "p95": 14282,
+      "max": 21449
      },
      "mix": {
-      "nothing": 1,
+      "nothing": 2,
       "top": 0,
-      "lanes": 3,
-      "patches": 1,
+      "lanes": 4,
+      "patches": 5,
       "cards": 11,
       "full": 0
      },
      "full_cards": 0,
-     "before_projected_cores": 0.852,
+     "before_projected_cores": 0.799,
      "sections": {
-      "labels": {
-       "answers": 13,
-       "bytes_per_sync": 2980,
-       "gzip_per_sync": 1010.9
-      },
       "cards": {
        "answers": 11,
-       "bytes_per_sync": 2512.1,
-       "gzip_per_sync": 534.9
+       "bytes_per_sync": 1827.5,
+       "gzip_per_sync": 387.9
+      },
+      "labels": {
+       "answers": 11,
+       "bytes_per_sync": 1152,
+       "gzip_per_sync": 413.5
       },
       "stock": {
-       "answers": 15,
-       "bytes_per_sync": 330.9,
-       "gzip_per_sync": 204.8
+       "answers": 18,
+       "bytes_per_sync": 286.8,
+       "gzip_per_sync": 177.6
       },
       "patches": {
-       "answers": 8,
-       "bytes_per_sync": 237.3,
-       "gzip_per_sync": 151.8
+       "answers": 12,
+       "bytes_per_sync": 223.2,
+       "gzip_per_sync": 147.4
+      },
+      "dict": {
+       "answers": 6,
+       "bytes_per_sync": 124.9,
+       "gzip_per_sync": 86.5
       },
       "removed": {
-       "answers": 12,
-       "bytes_per_sync": 59.7,
-       "gzip_per_sync": 64.1
+       "answers": 16,
+       "bytes_per_sync": 49.2,
+       "gzip_per_sync": 56.6
       },
       "remaining": {
-       "answers": 11,
-       "bytes_per_sync": 39.2,
-       "gzip_per_sync": 49.4
+       "answers": 13,
+       "bytes_per_sync": 45,
+       "gzip_per_sync": 48.9
       }
      }
     },
@@ -1414,82 +2300,82 @@
      "sessions": 1000,
      "supervisors": 5,
      "teams": 50,
-     "window_s": 60.1,
-     "syncs": 154,
-     "calls": 154,
+     "window_s": 60,
+     "syncs": 144,
+     "calls": 144,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
      "waits": 0,
      "converge_ms": {
-      "p50": 41.33,
-      "p95": 59.79,
-      "max": 517.07
+      "p50": 48.77,
+      "p95": 100.38,
+      "max": 591.03
      },
      "target_rate_per_s": 2.345,
-     "rate_per_s": 2.564,
+     "rate_per_s": 2.4,
      "latency_ms": {
-      "p50": 39.32,
-      "p95": 57.05,
-      "p99": 479.48,
-      "max": 509.4
+      "p50": 46.8,
+      "p95": 98.21,
+      "p99": 201.04,
+      "max": 587.88
      },
      "queue_ms": {
-      "p95": 0.16,
-      "max": 3.23
+      "p95": 0.19,
+      "max": 3.78
      },
-     "db_exec_ms": 6052.8,
-     "db_cores": 0.1008,
-     "cpu_cores": 0.1049,
-     "buffers_per_sync": 5361.6,
-     "rows_per_sync": 6987,
-     "bytes": 1323814,
-     "gzip_bytes": 465934,
+     "db_exec_ms": 7598.6,
+     "db_cores": 0.1266,
+     "cpu_cores": 0.1316,
+     "buffers_per_sync": 14097.7,
+     "rows_per_sync": 11039.8,
+     "bytes": 478905,
+     "gzip_bytes": 165595,
      "bytes_per_answer": {
-      "mean": 8596.2,
-      "p95": 13242,
-      "max": 29206
+      "mean": 3325.7,
+      "p95": 5279,
+      "max": 28670
      },
      "mix": {
-      "nothing": 11,
+      "nothing": 14,
       "top": 0,
-      "lanes": 22,
-      "patches": 23,
-      "cards": 98,
+      "lanes": 25,
+      "patches": 25,
+      "cards": 80,
       "full": 0
      },
      "full_cards": 0,
-     "before_projected_cores": 8.479,
+     "before_projected_cores": 7.955,
      "sections": {
-      "labels": {
-       "answers": 100,
-       "bytes_per_sync": 5076.4,
-       "gzip_per_sync": 1887.6
-      },
       "cards": {
-       "answers": 98,
-       "bytes_per_sync": 1800.3,
-       "gzip_per_sync": 404.7
+       "answers": 80,
+       "bytes_per_sync": 1593.9,
+       "gzip_per_sync": 370
       },
-      "remaining": {
-       "answers": 135,
-       "bytes_per_sync": 333.2,
-       "gzip_per_sync": 203.4
+      "labels": {
+       "answers": 81,
+       "bytes_per_sync": 537.6,
+       "gzip_per_sync": 214.3
       },
       "stock": {
-       "answers": 135,
-       "bytes_per_sync": 321.4,
-       "gzip_per_sync": 197.7
+       "answers": 121,
+       "bytes_per_sync": 284.1,
+       "gzip_per_sync": 178.3
       },
       "patches": {
-       "answers": 96,
-       "bytes_per_sync": 267.4,
-       "gzip_per_sync": 173.4
+       "answers": 84,
+       "bytes_per_sync": 226.2,
+       "gzip_per_sync": 149.6
+      },
+      "remaining": {
+       "answers": 121,
+       "bytes_per_sync": 206.8,
+       "gzip_per_sync": 143
       },
       "removed": {
-       "answers": 121,
-       "bytes_per_sync": 58,
-       "gzip_per_sync": 64.4
+       "answers": 105,
+       "bytes_per_sync": 51.1,
+       "gzip_per_sync": 57.9
       }
      }
     },
@@ -1497,87 +2383,87 @@
      "sessions": 5000,
      "supervisors": 25,
      "teams": 50,
-     "window_s": 60.2,
-     "syncs": 686,
-     "calls": 686,
+     "window_s": 60,
+     "syncs": 740,
+     "calls": 740,
      "errors": 0,
      "timeouts": 0,
-     "busy": 1,
+     "busy": 0,
      "waits": 0,
      "converge_ms": {
-      "p50": 79.56,
-      "p95": 2787.04,
-      "max": 7344.35
+      "p50": 63.03,
+      "p95": 122.84,
+      "max": 2917.29
      },
      "target_rate_per_s": 11.725,
-     "rate_per_s": 11.387,
+     "rate_per_s": 12.325,
      "latency_ms": {
-      "p50": 77.95,
-      "p95": 2728.67,
-      "p99": 4442.7,
-      "max": 5248.99
+      "p50": 61.31,
+      "p95": 120.34,
+      "p99": 149.99,
+      "max": 2910.73
      },
      "queue_ms": {
-      "p95": 6.66,
-      "max": 44.2
+      "p95": 0.14,
+      "max": 12.12
      },
-     "db_exec_ms": 216979.2,
-     "db_cores": 3.6018,
-     "cpu_cores": 1.0372,
-     "buffers_per_sync": 54092.9,
-     "rows_per_sync": 31767.6,
-     "bytes": 3454741,
-     "gzip_bytes": 1199590,
+     "db_exec_ms": 52485.7,
+     "db_cores": 0.8741,
+     "cpu_cores": 0.8719,
+     "buffers_per_sync": 39968.2,
+     "rows_per_sync": 24437.6,
+     "bytes": 6750970,
+     "gzip_bytes": 2432764,
      "bytes_per_answer": {
-      "mean": 5036.1,
-      "p95": 7409,
-      "max": 50556
+      "mean": 9122.9,
+      "p95": 15464,
+      "max": 44244
      },
      "mix": {
-      "nothing": 7,
+      "nothing": 23,
       "top": 0,
-      "lanes": 147,
-      "patches": 123,
-      "cards": 409,
+      "lanes": 152,
+      "patches": 133,
+      "cards": 432,
       "full": 0
      },
      "full_cards": 0,
-     "before_projected_cores": 42.395,
+     "before_projected_cores": 39.776,
      "sections": {
+      "labels": {
+       "answers": 439,
+       "bytes_per_sync": 4583.1,
+       "gzip_per_sync": 1736
+      },
       "cards": {
-       "answers": 409,
-       "bytes_per_sync": 2178,
-       "gzip_per_sync": 464.4
+       "answers": 432,
+       "bytes_per_sync": 2109.2,
+       "gzip_per_sync": 436.1
       },
       "remaining": {
-       "answers": 676,
-       "bytes_per_sync": 856,
-       "gzip_per_sync": 483.6
-      },
-      "labels": {
-       "answers": 437,
-       "bytes_per_sync": 725.5,
-       "gzip_per_sync": 271.8
+       "answers": 703,
+       "bytes_per_sync": 766.9,
+       "gzip_per_sync": 432.9
       },
       "stock": {
-       "answers": 669,
-       "bytes_per_sync": 368.2,
-       "gzip_per_sync": 224.6
+       "answers": 714,
+       "bytes_per_sync": 361.8,
+       "gzip_per_sync": 221.6
       },
       "patches": {
-       "answers": 430,
-       "bytes_per_sync": 228.1,
-       "gzip_per_sync": 150.6
+       "answers": 460,
+       "bytes_per_sync": 306.6,
+       "gzip_per_sync": 202
       },
       "dict": {
-       "answers": 222,
-       "bytes_per_sync": 101.6,
-       "gzip_per_sync": 78
+       "answers": 460,
+       "bytes_per_sync": 169,
+       "gzip_per_sync": 135.5
       },
       "removed": {
-       "answers": 532,
-       "bytes_per_sync": 57.3,
-       "gzip_per_sync": 63.5
+       "answers": 565,
+       "bytes_per_sync": 56.6,
+       "gzip_per_sync": 62.7
       }
      }
     },
@@ -1585,82 +2471,82 @@
      "sessions": 10000,
      "supervisors": 50,
      "teams": 50,
-     "window_s": 60.1,
-     "syncs": 1491,
-     "calls": 1491,
-     "errors": 8,
-     "timeouts": 8,
-     "busy": 123,
+     "window_s": 60,
+     "syncs": 1527,
+     "calls": 1527,
+     "errors": 0,
+     "timeouts": 0,
+     "busy": 0,
      "waits": 0,
      "converge_ms": {
-      "p50": 153.44,
-      "p95": 14677.65,
-      "max": 24781.06
+      "p50": 84.03,
+      "p95": 152.79,
+      "max": 6704.35
      },
      "target_rate_per_s": 23.45,
-     "rate_per_s": 24.809,
+     "rate_per_s": 25.433,
      "latency_ms": {
-      "p50": 136.86,
-      "p95": 1817.8,
-      "p99": 5325.91,
-      "max": 7824.31
+      "p50": 82.02,
+      "p95": 148.23,
+      "p99": 256.84,
+      "max": 6697.12
      },
      "queue_ms": {
-      "p95": 6473.71,
-      "max": 6762.14
+      "p95": 0.09,
+      "max": 13.72
      },
-     "db_exec_ms": 904102.8,
-     "db_cores": 15.0434,
-     "cpu_cores": 2.713,
-     "buffers_per_sync": 63260.4,
-     "rows_per_sync": 45002.5,
-     "bytes": 15174437,
-     "gzip_bytes": 5516747,
+     "db_exec_ms": 136062.2,
+     "db_cores": 2.2662,
+     "cpu_cores": 2.0078,
+     "buffers_per_sync": 57277.4,
+     "rows_per_sync": 33526.4,
+     "bytes": 6717829,
+     "gzip_bytes": 2640480,
      "bytes_per_answer": {
-      "mean": 10177.4,
-      "p95": 21148,
-      "max": 49134
+      "mean": 4399.4,
+      "p95": 6478,
+      "max": 62521
      },
      "mix": {
-      "nothing": 6,
+      "nothing": 12,
       "top": 0,
-      "lanes": 311,
-      "patches": 278,
-      "cards": 896,
+      "lanes": 315,
+      "patches": 262,
+      "cards": 938,
       "full": 0
      },
      "full_cards": 0,
-     "before_projected_cores": 84.791,
+     "before_projected_cores": 79.552,
      "sections": {
-      "labels": {
-       "answers": 1027,
-       "bytes_per_sync": 5690.7,
-       "gzip_per_sync": 2044.9
-      },
       "cards": {
-       "answers": 896,
-       "bytes_per_sync": 1812.4,
-       "gzip_per_sync": 451.9
+       "answers": 938,
+       "bytes_per_sync": 1809.7,
+       "gzip_per_sync": 441.7
       },
       "remaining": {
-       "answers": 1481,
-       "bytes_per_sync": 1051.4,
-       "gzip_per_sync": 586.6
+       "answers": 1512,
+       "bytes_per_sync": 1061.9,
+       "gzip_per_sync": 590.4
       },
       "stock": {
-       "answers": 1481,
-       "bytes_per_sync": 465.8,
-       "gzip_per_sync": 271.7
+       "answers": 1497,
+       "bytes_per_sync": 471.2,
+       "gzip_per_sync": 274
+      },
+      "labels": {
+       "answers": 950,
+       "bytes_per_sync": 293.7,
+       "gzip_per_sync": 160.7
       },
       "patches": {
-       "answers": 978,
-       "bytes_per_sync": 251.5,
-       "gzip_per_sync": 165.1
+       "answers": 977,
+       "bytes_per_sync": 228.9,
+       "gzip_per_sync": 147.4
       },
       "removed": {
-       "answers": 1174,
-       "bytes_per_sync": 59.3,
-       "gzip_per_sync": 65.1
+       "answers": 1200,
+       "bytes_per_sync": 59.6,
+       "gzip_per_sync": 64.9
       }
      }
     }
@@ -1669,42 +2555,42 @@
     {
      "event": "team_margin",
      "sessions": 1000,
-     "page_calls": 22260,
+     "page_calls": 17196,
      "pages": 16,
-     "wall_s": 207.6,
+     "wall_s": 182.4,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
-     "waits": 6260,
+     "waits": 1196,
      "converge_ms": {
-      "p50": 2799.68,
-      "p95": 82807.6,
-      "max": 189647.41
+      "p50": 2930.41,
+      "p95": 78129.2,
+      "max": 163030.37
      },
      "sections": {
       "patches": {
        "answers": 16000,
        "bytes_per_sync": 725987,
-       "gzip_per_sync": 292694.7
+       "gzip_per_sync": 292877
       },
       "top_patch": {
        "answers": 1000,
        "bytes_per_sync": 3588,
-       "gzip_per_sync": 865.9
+       "gzip_per_sync": 866
       },
       "dict": {
        "answers": 9000,
-       "bytes_per_sync": 3060,
-       "gzip_per_sync": 2247.5
+       "bytes_per_sync": 3070,
+       "gzip_per_sync": 2265.6
       }
      },
-     "db_exec_ms": 1358176.3,
-     "db_cores": 6.543,
-     "cpu_core_s": 637,
+     "db_exec_ms": 1004733.2,
+     "db_cores": 5.507,
+     "cpu_core_s": 493.4,
      "latency_ms": {
-      "p50": 46.98,
-      "p95": 193.51,
-      "p99": 473.5
+      "p50": 47.56,
+      "p95": 255.22,
+      "p99": 453.83
      },
      "memo_computations": 800,
      "memo_audiences": 50,
@@ -1716,37 +2602,37 @@
       "max": 4512
      },
      "bytes_per_session": {
-      "mean": 807241,
-      "max": 816561
+      "mean": 808114,
+      "max": 862609
      },
-     "gzip_bytes": 301679600,
-     "gzip_per_session_mean": 301680,
+     "gzip_bytes": 301107180,
+     "gzip_per_session_mean": 301107,
      "all_sessions": 10050,
      "sample_scale": 10.05,
-     "all_cpu_core_s": 6402.3,
-     "all_gzip_bytes": 3031879980,
-     "all_bytes": 8112774462
+     "all_cpu_core_s": 4958.5,
+     "all_gzip_bytes": 3026127159,
+     "all_bytes": 8121544846
     },
     {
      "event": "team_margin_again",
      "sessions": 1000,
-     "page_calls": 21943,
+     "page_calls": 17051,
      "pages": 16,
-     "wall_s": 201.6,
+     "wall_s": 167.8,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
-     "waits": 5943,
+     "waits": 1051,
      "converge_ms": {
-      "p50": 2632.49,
-      "p95": 77620.4,
-      "max": 188137.65
+      "p50": 2582.2,
+      "p95": 66141.98,
+      "max": 155428.56
      },
      "sections": {
       "patches": {
        "answers": 16000,
        "bytes_per_sync": 330351.5,
-       "gzip_per_sync": 141693.3
+       "gzip_per_sync": 142036.9
       },
       "top_patch": {
        "answers": 1000,
@@ -1755,17 +2641,17 @@
       },
       "dict": {
        "answers": 9000,
-       "bytes_per_sync": 3061,
-       "gzip_per_sync": 2260.4
+       "bytes_per_sync": 3071,
+       "gzip_per_sync": 2271.7
       }
      },
-     "db_exec_ms": 1640540.6,
-     "db_cores": 8.139,
-     "cpu_core_s": 630.5,
+     "db_exec_ms": 1438627,
+     "db_cores": 8.575,
+     "cpu_core_s": 474.2,
      "latency_ms": {
-      "p50": 46,
-      "p95": 272.97,
-      "p99": 455.22
+      "p50": 72.78,
+      "p95": 272.62,
+      "p99": 407.14
      },
      "memo_computations": 800,
      "memo_audiences": 50,
@@ -1777,42 +2663,42 @@
       "max": 4512
      },
      "bytes_per_session": {
-      "mean": 378040,
-      "max": 385882
+      "mean": 378865,
+      "max": 437117
      },
-     "gzip_bytes": 147868240,
-     "gzip_per_session_mean": 147868,
+     "gzip_bytes": 148927960,
+     "gzip_per_session_mean": 148928,
      "all_sessions": 10050,
      "sample_scale": 10.05,
-     "all_cpu_core_s": 6336.2,
-     "all_gzip_bytes": 1486075812,
-     "all_bytes": 3799301588
+     "all_cpu_core_s": 4765.6,
+     "all_gzip_bytes": 1496725998,
+     "all_bytes": 3807596436
     },
     {
      "event": "store_wide_offer",
      "sessions": 1000,
-     "page_calls": 23976,
+     "page_calls": 17390,
      "pages": 16,
-     "wall_s": 244.9,
+     "wall_s": 201,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
-     "waits": 7976,
+     "waits": 1390,
      "converge_ms": {
-      "p50": 1588.49,
-      "p95": 93915.9,
-      "max": 237756.83
+      "p50": 1353.34,
+      "p95": 84249.02,
+      "max": 193304.28
      },
      "sections": {
       "patches": {
        "answers": 16000,
-       "bytes_per_sync": 391927.8,
-       "gzip_per_sync": 125993.6
+       "bytes_per_sync": 391931.8,
+       "gzip_per_sync": 125815.2
       },
       "dict": {
        "answers": 16000,
        "bytes_per_sync": 5120,
-       "gzip_per_sync": 4000
+       "gzip_per_sync": 3984
       },
       "top_patch": {
        "answers": 1000,
@@ -1820,13 +2706,13 @@
        "gzip_per_sync": 865
       }
      },
-     "db_exec_ms": 1664380.5,
-     "db_cores": 6.795,
-     "cpu_core_s": 747.2,
+     "db_exec_ms": 1151130.8,
+     "db_cores": 5.727,
+     "cpu_core_s": 555.1,
      "latency_ms": {
-      "p50": 46.48,
-      "p95": 188.37,
-      "p99": 540.68
+      "p50": 38.51,
+      "p95": 281.22,
+      "p99": 516.35
      },
      "memo_computations": 800,
      "memo_audiences": 50,
@@ -1838,37 +2724,37 @@
       "max": 3687
      },
      "bytes_per_session": {
-      "mean": 445722,
-      "max": 455393
+      "mean": 446840,
+      "max": 523650
      },
-     "gzip_bytes": 137656800,
-     "gzip_per_session_mean": 137657,
+     "gzip_bytes": 133626960,
+     "gzip_per_session_mean": 133627,
      "all_sessions": 10050,
      "sample_scale": 10.05,
-     "all_cpu_core_s": 7509.4,
-     "all_gzip_bytes": 1383450840,
-     "all_bytes": 4479508030
+     "all_cpu_core_s": 5578.9,
+     "all_gzip_bytes": 1342950948,
+     "all_bytes": 4490740613
     },
     {
      "event": "tier_revision",
      "sessions": 1000,
-     "page_calls": 23323,
+     "page_calls": 17403,
      "pages": 16,
-     "wall_s": 229.5,
+     "wall_s": 209.9,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
-     "waits": 7323,
+     "waits": 1403,
      "converge_ms": {
-      "p50": 1587.91,
-      "p95": 93599.01,
-      "max": 228826.59
+      "p50": 2339.8,
+      "p95": 90013.92,
+      "max": 205579.89
      },
      "sections": {
       "patches": {
        "answers": 16000,
-       "bytes_per_sync": 115473.4,
-       "gzip_per_sync": 51485.4
+       "bytes_per_sync": 115470.3,
+       "gzip_per_sync": 51750.8
       },
       "top_patch": {
        "answers": 1000,
@@ -1876,13 +2762,13 @@
        "gzip_per_sync": 865
       }
      },
-     "db_exec_ms": 1604497.9,
-     "db_cores": 6.99,
-     "cpu_core_s": 714.4,
+     "db_exec_ms": 1566759.5,
+     "db_cores": 7.463,
+     "cpu_core_s": 574,
      "latency_ms": {
-      "p50": 40.62,
-      "p95": 199.07,
-      "p99": 514.02
+      "p50": 56.54,
+      "p95": 345.02,
+      "p99": 514.41
      },
      "memo_computations": 800,
      "memo_audiences": 50,
@@ -1891,47 +2777,47 @@
      "complete": 0,
      "patch_rows_per_session": {
       "mean": 2027.5,
-      "max": 2052
+      "max": 2051
      },
      "bytes_per_session": {
-      "mean": 130500,
-      "max": 140298
+      "mean": 131610,
+      "max": 201112
      },
-     "gzip_bytes": 56180780,
-     "gzip_per_session_mean": 56181,
+     "gzip_bytes": 55674560,
+     "gzip_per_session_mean": 55675,
      "all_sessions": 10050,
      "sample_scale": 10.05,
-     "all_cpu_core_s": 7179.4,
-     "all_gzip_bytes": 564616839,
-     "all_bytes": 1311529492
+     "all_cpu_core_s": 5768.4,
+     "all_gzip_bytes": 559529328,
+     "all_bytes": 1322682641
     }
    ],
    "wide_boundary": [
     {
      "event": "store_wide_offer_past",
      "sessions": 1000,
-     "page_calls": 23695,
+     "page_calls": 17484,
      "pages": 16,
-     "wall_s": 255.1,
+     "wall_s": 226.9,
      "errors": 0,
      "timeouts": 0,
      "busy": 0,
-     "waits": 7695,
+     "waits": 1484,
      "converge_ms": {
-      "p50": 4047.24,
-      "p95": 101499.71,
-      "max": 227222.62
+      "p50": 3155.42,
+      "p95": 99413.93,
+      "max": 214622.59
      },
      "sections": {
       "patches": {
-       "answers": 14780,
-       "bytes_per_sync": 892689.1,
-       "gzip_per_sync": 290914.6
+       "answers": 14280,
+       "bytes_per_sync": 862481.6,
+       "gzip_per_sync": 280049.7
       },
       "dict": {
-       "answers": 14780,
-       "bytes_per_sync": 152361.2,
-       "gzip_per_sync": 24883
+       "answers": 14280,
+       "bytes_per_sync": 147884.4,
+       "gzip_per_sync": 23957.1
       },
       "top_patch": {
        "answers": 1000,
@@ -1939,13 +2825,13 @@
        "gzip_per_sync": 865
       }
      },
-     "db_exec_ms": 1567035,
-     "db_cores": 6.142,
-     "cpu_core_s": 770.5,
+     "db_exec_ms": 1365713.8,
+     "db_cores": 6.018,
+     "cpu_core_s": 625.2,
      "latency_ms": {
-      "p50": 48.15,
-      "p95": 235.62,
-      "p99": 539.58
+      "p50": 50.72,
+      "p95": 323.84,
+      "p99": 542.52
      },
      "memo_computations": 800,
      "memo_audiences": 50,
@@ -1953,159 +2839,433 @@
      "full_cards": 0,
      "complete": 0,
      "patch_rows_per_session": {
-      "mean": 4168.9,
+      "mean": 4027.5,
       "max": 4512
      },
      "bytes_per_session": {
-      "mean": 1178333,
-      "max": 1286785
+      "mean": 1140800,
+      "max": 1352357
      },
-     "gzip_bytes": 317789060,
-     "gzip_per_session_mean": 317789,
+     "gzip_bytes": 311277800,
+     "gzip_per_session_mean": 311278,
      "all_sessions": 10050,
      "sample_scale": 10.05,
-     "all_cpu_core_s": 7743.1,
-     "all_gzip_bytes": 3193780053,
-     "all_bytes": 11842250218
+     "all_cpu_core_s": 6283.7,
+     "all_gzip_bytes": 3128341890,
+     "all_bytes": 11465040181
     }
    ],
    "daily": {
     "syncs_per_day": 422100,
     "step_sessions": 10000,
-    "ms_per_sync": 109.35700871898054,
-    "gzip_per_sync": 3700.031522468142,
-    "peak_cores": 2.5644218544600936,
-    "core_hours_per_day": 14.908053716744913,
-    "egress_gb_per_day": 4.593663285633802,
+    "ms_per_sync": 78.89194499017681,
+    "gzip_per_sync": 1729.1944990176817,
+    "peak_cores": 1.8500161100196462,
+    "core_hours_per_day": 10.852413883431563,
+    "egress_gb_per_day": 3.7560201570353633,
     "peak_syncs_per_s": 23.45,
-    "wide_event": "store_wide_offer",
-    "wide_event_core_hours": 2.0859444444444444,
-    "wide_event_gb": 3.03187998,
+    "wide_event": "tier_revision",
+    "wide_event_core_hours": 1.6023333333333332,
+    "wide_event_gb": 3.026127159,
     "paced": {
-     "step_sessions": 1000,
-     "ms_per_sync": 39.30389610389611,
-     "gzip_per_sync": 3025.5454545454545,
-     "peak_cores": 0.9216763636363637,
-     "core_hours_per_day": 6.694326262626263,
-     "egress_gb_per_day": 4.308962716363636
+     "step_sessions": 10000,
+     "ms_per_sync": 78.89194499017681,
+     "gzip_per_sync": 1729.1944990176817,
+     "peak_cores": 1.8500161100196462,
+     "core_hours_per_day": 10.852413883431563,
+     "egress_gb_per_day": 3.7560201570353633
     },
     "with_boundary": {
      "syncs_per_day": 422100,
      "step_sessions": 10000,
-     "ms_per_sync": 109.35700871898054,
-     "gzip_per_sync": 3700.031522468142,
-     "peak_cores": 2.5644218544600936,
-     "core_hours_per_day": 14.97297038341158,
-     "egress_gb_per_day": 4.755563358633802,
+     "ms_per_sync": 78.89194499017681,
+     "gzip_per_sync": 1729.1944990176817,
+     "peak_cores": 1.8500161100196462,
+     "core_hours_per_day": 10.995552772320451,
+     "egress_gb_per_day": 3.8582348880353634,
      "peak_syncs_per_s": 23.45,
      "wide_event": "store_wide_offer_past",
-     "wide_event_core_hours": 2.1508611111111113,
-     "wide_event_gb": 3.193780053,
+     "wide_event_core_hours": 1.745472222222222,
+     "wide_event_gb": 3.12834189,
      "paced": {
-      "step_sessions": 1000,
-      "ms_per_sync": 39.30389610389611,
-      "gzip_per_sync": 3025.5454545454545,
-      "peak_cores": 0.9216763636363637,
-      "core_hours_per_day": 6.759242929292929,
-      "egress_gb_per_day": 4.470862789363636
+      "step_sessions": 10000,
+      "ms_per_sync": 78.89194499017681,
+      "gzip_per_sync": 1729.1944990176817,
+      "peak_cores": 1.8500161100196462,
+      "core_hours_per_day": 10.995552772320451,
+      "egress_gb_per_day": 3.8582348880353634
      },
-     "before_peak_cores_same_cadence": 84.79051,
-     "before_egress_gb_per_day_same_cadence": 398.0407221
+     "before_peak_cores_same_cadence": 79.55178,
+     "before_egress_gb_per_day_same_cadence": 398.069847
     },
-    "before_peak_cores_same_cadence": 84.79051,
-    "before_egress_gb_per_day_same_cadence": 398.0407221
+    "before_peak_cores_same_cadence": 79.55178,
+    "before_egress_gb_per_day_same_cadence": 398.069847
+   },
+   "geo": {
+    "sessions": 1005,
+    "area": "0006c5e7-2722-3e44-3442-3bfa12ea0dc8",
+    "stale_labels_at_change": 5112,
+    "labels_changed": 1471,
+    "recompute_s": 27.1,
+    "stale_left": 0,
+    "lap_running_after": false,
+    "sample_b_at_s": 0,
+    "sample_b_s": 31.2,
+    "progress": [
+     {
+      "s": 0,
+      "stale": 5112,
+      "lap": false
+     },
+     {
+      "s": 2.2,
+      "stale": 4712,
+      "lap": true
+     },
+     {
+      "s": 4.2,
+      "stale": 4512,
+      "lap": true
+     },
+     {
+      "s": 6.3,
+      "stale": 4112,
+      "lap": true
+     },
+     {
+      "s": 8.4,
+      "stale": 3712,
+      "lap": true
+     },
+     {
+      "s": 10.5,
+      "stale": 3312,
+      "lap": true
+     },
+     {
+      "s": 12.5,
+      "stale": 3112,
+      "lap": true
+     },
+     {
+      "s": 14.5,
+      "stale": 2712,
+      "lap": true
+     },
+     {
+      "s": 16.6,
+      "stale": 2312,
+      "lap": true
+     },
+     {
+      "s": 18.7,
+      "stale": 2112,
+      "lap": true
+     },
+     {
+      "s": 20.8,
+      "stale": 1600,
+      "lap": true
+     },
+     {
+      "s": 22.8,
+      "stale": 1400,
+      "lap": true
+     },
+     {
+      "s": 25,
+      "stale": 1200,
+      "lap": true
+     },
+     {
+      "s": 27.1,
+      "stale": 0,
+      "lap": true
+     },
+     {
+      "s": 29.3,
+      "stale": 0,
+      "lap": true
+     },
+     {
+      "s": 31.5,
+      "stale": 0,
+      "lap": true
+     }
+    ],
+    "truth_ms": {
+     "before": 11061.92,
+     "after": 11006.72
+    },
+    "baseline": {
+     "window_s": 45,
+     "syncs": 109,
+     "calls": 109,
+     "errors": 0,
+     "timeouts": 0,
+     "busy": 0,
+     "target_rate_per_s": 2.345,
+     "rate_per_s": 2.422,
+     "latency_ms": {
+      "p50": 21.45,
+      "p95": 75.32,
+      "p99": 303.04,
+      "max": 365.97
+     },
+     "db_ms_per_sync": 41.7,
+     "cpu_cores": 0.104,
+     "cpu_ms_per_sync": 42.8,
+     "gzip_per_sync": 766.3,
+     "bytes_per_sync": 1601.9,
+     "labels_lanes": {
+      "all": 0,
+      "subset": 5,
+      "labels_sent": 96
+     },
+     "mix": {
+      "lanes": 95,
+      "nothing": 14
+     }
+    },
+    "converging": {
+     "window_s": 32.2,
+     "syncs": 81,
+     "calls": 81,
+     "errors": 0,
+     "timeouts": 0,
+     "busy": 0,
+     "target_rate_per_s": 2.345,
+     "rate_per_s": 2.512,
+     "latency_ms": {
+      "p50": 211.17,
+      "p95": 367.84,
+      "p99": 872.32,
+      "max": 872.32
+     },
+     "db_ms_per_sync": 501.9,
+     "cpu_cores": 1.19,
+     "cpu_ms_per_sync": 473.7,
+     "gzip_per_sync": 114318.1,
+     "bytes_per_sync": 337369.8,
+     "labels_lanes": {
+      "all": 78,
+      "subset": 3,
+      "labels_sent": 399210
+     },
+     "mix": {
+      "top": 14,
+      "lanes": 64,
+      "nothing": 3
+     }
+    },
+    "waits": {
+     "samples": 129,
+     "by_event": {
+      "cpu:-": 168,
+      "Client:ClientWrite": 5,
+      "IO:WalSync": 2,
+      "IO:WalWrite": 2
+     },
+     "max_label_waits_in_a_sample": 0
+    },
+    "delivered_after": {
+     "devices": 55,
+     "errors": 0,
+     "devices_off": 0,
+     "mismatched_labels": 0,
+     "gzip_per_sync": 117079.3,
+     "latency_ms": {
+      "p50": 136.65,
+      "p95": 204.14,
+      "max": 215.06
+     }
+    },
+    "delivered_during_then_after": {
+     "devices": 55,
+     "errors": 0,
+     "devices_off": 0,
+     "mismatched_labels": 0,
+     "gzip_per_sync": 17194.5,
+     "latency_ms": {
+      "p50": 53.24,
+      "p95": 108.28,
+      "max": 112.71
+     }
+    }
+   },
+   "memo_end_of_day": {
+    "catalogue_team_patches": {
+     "rows": 1600,
+     "mb": 211.8
+    },
+    "catalogue_card_memo": {
+     "rows": 445,
+     "mb": 0.8
+    },
+    "catalogue_top_memo": {
+     "rows": 60,
+     "mb": 2.3
+    },
+    "catalogue_order_memo": {
+     "rows": 100,
+     "mb": 48
+    },
+    "catalogue_label_cache": {
+     "rows": 5112,
+     "mb": 16.3
+    },
+    "catalogue_changes": {
+     "rows": 5706,
+     "mb": 0.8
+    }
    },
    "night": {
     "skus": 5200,
-    "open_reservations": 2086,
+    "open_reservations": 2195,
     "ranks": {
-     "ms": 19820.288149,
+     "ms": 22124.906021,
      "over_8s": true
     },
     "reconcile": {
      "run": "night",
      "shards": 1,
      "audiences": 400,
-     "total_min": 27.113688583600002,
+     "reconciled": 400,
+     "total_min": 25.4720105679,
      "per_audience_ms": {
-      "mean": 4043.7303107624994,
-      "p50": 4030.3612859999994,
-      "p95": 4979.659344999818,
-      "max": 5865.276531999989
+      "mean": 3784.5112781954886,
+      "p50": 3765,
+      "p95": 4367,
+      "max": 5469
      },
      "audiences_over_8s": 0,
-     "drift_audience_rows": 0,
-     "labels_ms": 9327.087925999891
+     "drift": {},
+     "labels_and_end_ms": 14557
     },
     "prune": {
-     "ms": 84.91982299997471,
-     "log_rows_before": 4006,
+     "ms": 86.53499699989334,
+     "log_rows_before": 5707,
      "result": {
-      "cutoff": "7369",
-      "folded": 1485,
-      "deleted": 4005,
+      "cutoff": "7932",
+      "folded": 3030,
+      "deleted": 5706,
       "job_runs": 0
      }
     },
     "stale_labels_after_prune": 0,
     "first_download_marketer": {
      "pages": 16,
-     "total_ms": 5488.577533999458,
-     "max_page_ms": 698.0422600000165,
+     "total_ms": 6320.379145000363,
+     "max_page_ms": 882.2495359999593,
      "error": null
     },
     "first_download_supervisor": {
      "pages": 16,
-     "total_ms": 4402.108944000211,
-     "max_page_ms": 559.7134569999762,
+     "total_ms": 5302.942856000271,
+     "max_page_ms": 505.0577050000429,
      "error": null
     },
-    "labels_all_owner_ms": 11719.72605100018,
+    "labels_all_owner_ms": 10098.346950999927,
+    "memo_after_night": {
+     "catalogue_team_patches": {
+      "rows": 1600,
+      "mb": 211.8
+     },
+     "catalogue_card_memo": {
+      "rows": 0,
+      "mb": 0.8
+     },
+     "catalogue_top_memo": {
+      "rows": 0,
+      "mb": 2.3
+     },
+     "catalogue_order_memo": {
+      "rows": 2,
+      "mb": 48
+     },
+     "catalogue_label_cache": {
+      "rows": 5112,
+      "mb": 16.8
+     },
+     "catalogue_changes": {
+      "rows": 1,
+      "mb": 1.2
+     }
+    },
     "harness": "scripts/perf/catalogue-delta-night.cjs",
     "reconcile_sharded": {
      "run": "night",
      "shards": 2,
      "audiences": 400,
-     "total_min": 13.859355290533335,
+     "reconciled": 400,
+     "total_min": 13.241330443716668,
      "per_audience_ms": {
-      "mean": 3995.039030445002,
-      "p50": 3926.575608000043,
-      "p95": 5019.07717100007,
-      "max": 6273.897907000035
+      "mean": 3810.1203007518798,
+      "p50": 3781,
+      "p95": 4345,
+      "max": 4691
      },
      "audiences_over_8s": 0,
-     "drift_audience_rows": 0,
-     "labels_ms": 12712.46232400008
+     "drift": {},
+     "labels_and_end_ms": 13832
     },
     "sharded_run": {
+     "skus": 5200,
+     "open_reservations": 2195,
      "ranks": {
-      "ms": 19082.308297,
+      "ms": 19863.196897,
       "over_8s": true
      },
      "prune": {
-      "ms": 90.14569399994798,
-      "log_rows_before": 4408,
+      "ms": 108.33485900005326,
+      "log_rows_before": 5707,
       "result": {
-       "cutoff": "7369",
-       "folded": 1485,
-       "deleted": 4005,
+       "cutoff": "7932",
+       "folded": 3030,
+       "deleted": 5706,
        "job_runs": 0
       }
      },
      "stale_labels_after_prune": 0,
      "first_download_marketer": {
       "pages": 16,
-      "total_ms": 6419.165612999932,
-      "max_page_ms": 720.7363239999395,
+      "total_ms": 6242.534459999995,
+      "max_page_ms": 735.3580900001107,
       "error": null
      },
      "first_download_supervisor": {
       "pages": 16,
-      "total_ms": 4911.327693000203,
-      "max_page_ms": 548.6772369999671,
+      "total_ms": 4993.749630000093,
+      "max_page_ms": 531.6910599999828,
       "error": null
      },
-     "labels_all_owner_ms": 9977.465602000011
+     "labels_all_owner_ms": 12871.902968000039,
+     "memo_after_night": {
+      "catalogue_team_patches": {
+       "rows": 1600,
+       "mb": 211.8
+      },
+      "catalogue_card_memo": {
+       "rows": 0,
+       "mb": 0.1
+      },
+      "catalogue_top_memo": {
+       "rows": 0,
+       "mb": 0.1
+      },
+      "catalogue_order_memo": {
+       "rows": 2,
+       "mb": 10.4
+      },
+      "catalogue_label_cache": {
+       "rows": 5112,
+       "mb": 11.2
+      },
+      "catalogue_changes": {
+       "rows": 1,
+       "mb": 1.2
+      }
+     }
     }
    }
   }

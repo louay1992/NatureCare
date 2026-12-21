@@ -5,7 +5,7 @@
 -- filter, the same exceptions (manual labels, reservations, open supply claims, open order lines, boxes and sachets)
 -- computed product by product, and the same «one real label per set of warehouses with stock» rule of
 -- uncommitted_catalogue_stock() for every other product, with the exceptions and the sets computed for the id set only.
--- A label reads no clock (test T11), so it stays valid until one of its inputs changes; the change log (20261220122000)
+-- A label reads no clock (test T11), so it stays valid until one of its inputs changes; the change log (20261221122000)
 -- records those inputs as `a` (one product) and `A` (geography: every product).
 --
 -- The sync answers carry the lane on the first page of a sync:
@@ -19,7 +19,7 @@
 -- checked_at is now(), exactly as marketer_availability_catalogue(). The labels are not team-dependent; both sync RPCs'
 -- gates already satisfy marketer_availability_catalogue()'s gate (a member or a storefront supervisor).
 --
--- catalogue_sync_core (20261220123000) is renamed catalogue_sync_core_before_labels and wrapped, as the project does for
+-- catalogue_sync_core (20261221123000) is renamed catalogue_sync_core_before_labels and wrapped, as the project does for
 -- its other layers. No policy, grant or existing RPC changes; every new function is private.
 --
 -- No sync waits on another for a label (load model, 21 Dec: 58 of the 60 pool connections slept in the cache lock's
@@ -326,7 +326,7 @@ end $$;
 
 -- The lap for a job (owner's decision of 2026-12-20): one step of up to p_max labels, as a sync would run it; returns
 -- how many labels flipped. The syncs alone finish every lap; this only speeds it up. Nothing schedules it: a frequent
--- job (every few minutes, never only at night) is the owner's decision (20261220124500 schedules nothing without it).
+-- job (every few minutes, never only at night) is the owner's decision (20261221124500 schedules nothing without it).
 create function naturecare_private.catalogue_refresh_labels(p_max integer default 2000) returns integer
 language sql volatile security definer set search_path = '' as $$
   select pg_catalog.cardinality(naturecare_private.catalogue_label_advance(greatest(p_max, 1)))

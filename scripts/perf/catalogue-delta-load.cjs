@@ -3,7 +3,8 @@
 // database URL, listens on a Unix socket in its own directory only, and refuses any other server.
 //
 //   node scripts/perf/catalogue-delta-load.cjs [--skus 2000|5200] [--window 60] [--pool 60] [--steps 100,1000,5000,10000]
-//     [--teams 50] [--wide-sessions all] [--out docs/perf/catalogue-delta-measure.json] [--keep <dir>]
+//     [--teams 50] [--wide-sessions all] [--geo [--geo-sessions 1000]] [--out docs/perf/catalogue-delta-measure.json]
+//     [--keep <dir>] [--geo-only] [--ramp-only]
 //
 // What it does, for one catalogue size (the 2,000-SKU seed by default; 5,200 is the report's large run):
 // 1. initdb a PostgreSQL 17 cluster (pg_stat_statements, track_functions=all, jit off, statement_timeout 8 s for
@@ -40,6 +41,8 @@
 //    cursors (store_wide_offer_past, kept in `wide_boundary` because T15 lists the three wide events of §20.6) is
 //    measured the same way; `daily.with_boundary` is the day with the heaviest of all four events (review finding: the
 //    boundary event is the heaviest; T15 does not assert it yet, its patch waits on the test-first hook).
+// 8. With --geo, a geography change (one delivery area off) under the paced day: see geo() below. The memos' sizes at
+//    the end of the day are written under memo_end_of_day.
 //
 // Attribution (step 0 of the gap plan): every answer's bytes and gzip bytes are split by section (cards, patches, top,
 // labels, stock, remaining, removed, after, order, dict, …) per step and per wide event. With LOAD_PROFILE=1, one sync
@@ -284,16 +287,17 @@ async function syncSession(pool, s, out, { gzipEvery = 1, profile = false } = {}
         continue;
       }
       // A wide page that is not ready yet (step 6): `mode: 'wait'` and the server's retry_ms; the same cursor and page
-      // are asked again, as the app does (PR B). Its time and bytes count like any call.
-      if (a.text.length < 200 && a.text.includes('"wait"')) {
-        const w = JSON.parse(a.text);
-        if (w.mode === 'wait') {
-          if (attempt >= WAIT_RETRIES) throw Object.assign(new Error('still waiting after ' + attempt + ' retries'), { code: 'WAIT' });
-          out.latency.push(a.ms); out.queue.push(a.queue); out.calls++; out.waits = (out.waits || 0) + 1; r.waits = (r.waits || 0) + 1;
-          bytes += Buffer.byteLength(a.text);
-          await sleep(w.retry_ms * (0.9 + random() * 0.2));
-          continue;
-        }
+      // are asked again, as the app does (PR B). Its time and bytes count like any call. Since the wide lane's fix
+      // (§19.2) a wait answer carries the narrow part of the page (cards, patches, the labels lane), so it is detected by
+      // its mode, not by its size, and its labels lane is applied like a delta's.
+      a.ans = JSON.parse(a.text);
+      if (a.ans.mode === 'wait') {
+        if (attempt >= WAIT_RETRIES) throw Object.assign(new Error('still waiting after ' + attempt + ' retries'), { code: 'WAIT' });
+        out.latency.push(a.ms); out.queue.push(a.queue); out.calls++; out.waits = (out.waits || 0) + 1; r.waits = (r.waits || 0) + 1;
+        bytes += Buffer.byteLength(a.text);
+        if (a.ans.labels) (r.labels || (r.labels = [])).push(a.ans.labels);
+        await sleep(a.ans.retry_ms * (0.9 + random() * 0.2));
+        continue;
       }
       break;
     }
@@ -303,7 +307,8 @@ async function syncSession(pool, s, out, { gzipEvery = 1, profile = false } = {}
     bytes += len;
     const sampled = out.calls % gzipEvery === 0;
     if (sampled) { const g = gz(a.text); gzip += g * gzipEvery; out.gzipSampled = (out.gzipSampled || 0) + 1; } else gzip += 0;
-    const ans = JSON.parse(a.text);
+    const ans = a.ans;
+    if (ans.labels) (r.labels || (r.labels = [])).push(ans.labels);
     sections(out, ans, sampled);
     if (!first) first = ans;
     if (out.debug && (out.dumped = (out.dumped || 0) + 1) <= 6) {
@@ -680,6 +685,193 @@ async function wide(ctx, event, limit) {
   return res;
 }
 
+// ---------------------------------------------------------------- the memos' sizes
+const MEMOS = ['catalogue_team_patches', 'catalogue_card_memo', 'catalogue_top_memo', 'catalogue_order_memo', 'catalogue_label_cache',
+  'catalogue_changes'];
+async function memoSizes(db) {
+  const res = {};
+  for (const t of MEMOS) {
+    const r = (await db.query(`select count(*)::int n, pg_total_relation_size('naturecare_private.${t}')::bigint b from naturecare_private.${t}`)).rows[0];
+    res[t] = { rows: r.n, mb: round(Number(r.b) / 2 ** 20, 1) };
+  }
+  return res;
+}
+
+// ---------------------------------------------------------------- a geography change under the paced day (--geo)
+// One delivery area of the catalogue is switched off (an `A` change: every kept label is stale) while N sessions (the
+// largest paced step, 1,000 by default) sync at option A's peak rate and orders keep arriving. Reported:
+// - the time from the change's commit until no kept label is stale for it (every label computed again: the lap of
+//   catalogue_label_advance, one step of up to 200 labels a writable sync, at most one a second), sampled every 2 s;
+// - the cost of a sync while it converges against the same load just before (latency, DB ms and CPU a sync, gzip);
+// - the waits of the pool's backends, sampled every 500 ms (no sync may wait on the label cache: no `PgSleep`, no
+//   advisory or row lock), and the 55P03 answers;
+// - delivery, as a device holds it: two samples of one marketer per team and five supervisors, outside the paced set,
+//   start from the labels as they were just before the change (catalogue_labels(null), every label computed). Sample A
+//   syncs once after the convergence; sample B once right after the change (its first check, the lap under way, most
+//   labels still stale) and once after the convergence. Each answer's labels lane is
+//   applied as the app does (`all`: replace; else `set` and `del`), and every product's label is compared with the
+//   truth after the convergence (catalogue_labels(null) again, orders paused): `mismatched` must be 0.
+const canon = (v) => (v === null || typeof v !== 'object' ? JSON.stringify(v)
+  : Array.isArray(v) ? `[${v.map(canon).join(',')}]` : `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`);
+function applyLabels(state, lanes) {
+  for (const l of lanes || []) {
+    if (l.all) state.clear();
+    for (const [p, k] of Object.entries(l.set || {})) state.set(p, canon(l.dict[k]));
+    for (const p of l.del || []) state.delete(p);
+  }
+}
+async function truthLabels(db) {
+  const r = await db.query('select product_id::text p, label from naturecare_private.catalogue_labels(null)');
+  return new Map(r.rows.map((x) => [x.p, canon(x.label)]));
+}
+async function geo(ctx, n) {
+  const db = new Client(conn()); db.on('error', () => {}); await db.connect();
+  await db.query('set statement_timeout = 0');
+  const w = await writer(db, ctx);
+  const ms = ctx.sessions.filter((s) => s.kind === 'm'); const ss = ctx.sessions.filter((s) => s.kind === 's');
+  const nsup = Math.max(1, Math.min(TEAMS, Math.round(n / 200)));
+  ctx.active = [...ms.slice(0, n), ...ss.slice(0, nsup)];
+  const sampleA = [...ms.slice(n, n + TEAMS), ...ss.slice(nsup, nsup + 5)];
+  const sampleB = [...ms.slice(n + TEAMS, n + 2 * TEAMS), ...ss.slice(nsup + 5, nsup + 10)];
+  // 15 compressed minutes of writes, as before a ramp step: each session last synced at one of them.
+  const minutes = [await point(db)];
+  let owed = 0;
+  for (let m = 1; m <= 15; m++) {
+    owed += n * ORDER_RATE * 60;
+    for (; owed >= 1; owed--) await w.order();
+    await w.stock();
+    minutes.push(await point(db));
+  }
+  for (const s of ctx.active) s.cursor = cursorOf(s, pick(minutes));
+  const pool = new Pool({ ...conn(), max: POOL }); pool.on('error', () => {});
+  const rate = ctx.active.length * SYNC_RATE;
+  const writeEvery = 1000 / Math.max(n * ORDER_RATE, 1 / 60);
+  // The paced load until `until()` says so (checked every 250 ms) or `maxS` seconds.
+  const paced = async (maxS, until = () => false, onTick = async () => {}) => {
+    await db.query('select pg_stat_statements_reset()');
+    const out = freshOut(); out.labelsAll = 0; out.labelsSubset = 0; out.labelsSet = 0;
+    const cpu0 = postgresCpu(cluster.pid);
+    const started = performance.now(); const inflight = new Set();
+    let next = 0; let nextWrite = writeEvery; let writes = 0; let tick = 0;
+    for (;;) {
+      const now = performance.now() - started;
+      if (now >= maxS * 1000 || await until(now)) break;
+      if (now >= tick) { tick += 250; await onTick(now); }
+      if (now >= next) {
+        const s = pick(ctx.active);
+        const p = syncSession(pool, s, out).then((r) => {
+          out.syncs++; out.bytes.push(r.bytes); out.gzip.push(r.gzip); out.mix[r.kind] = (out.mix[r.kind] || 0) + 1;
+          for (const l of r.labels || []) { if (l.all) out.labelsAll++; else out.labelsSubset++; out.labelsSet += Object.keys(l.set || {}).length; }
+        }).catch((e) => { out.errors++; if (e.code === '57014') out.timeouts = (out.timeouts || 0) + 1; if (out.errors < 4) log('geo sync error', e.message); });
+        inflight.add(p); p.finally(() => inflight.delete(p));
+        next += -Math.log(1 - random()) * 1000 / rate;
+      }
+      if (now >= nextWrite) {
+        writes++;
+        await w.order().catch((e) => log('write error', e.message));
+        if (writes % 4 === 0) await w.stock();
+        nextWrite += writeEvery;
+      }
+      await sleep(Math.max(0, Math.min(next, nextWrite, tick) - (performance.now() - started)));
+    }
+    await Promise.allSettled([...inflight]);
+    const wall = (performance.now() - started) / 1000;
+    const cpu1 = postgresCpu(cluster.pid);
+    const st = await statementTotals(db);
+    const syncs = Math.max(1, out.syncs);
+    return { window_s: round(wall, 1), syncs: out.syncs, calls: out.calls, errors: out.errors, timeouts: out.timeouts || 0, busy: out.busy || 0,
+      target_rate_per_s: round(rate, 3), rate_per_s: round(out.syncs / wall, 3),
+      latency_ms: { p50: round(pct(out.latency, 50)), p95: round(pct(out.latency, 95)), p99: round(pct(out.latency, 99)), max: round(Math.max(0, ...out.latency)) },
+      db_ms_per_sync: round(st.ms / syncs, 1), cpu_cores: round((cpu1 - cpu0) / wall, 3), cpu_ms_per_sync: round((cpu1 - cpu0) * 1000 / syncs, 1),
+      gzip_per_sync: round(out.gzip.reduce((a, b) => a + b, 0) / syncs, 1), bytes_per_sync: round(out.bytes.reduce((a, b) => a + b, 0) / syncs, 1),
+      labels_lanes: { all: out.labelsAll, subset: out.labelsSubset, labels_sent: out.labelsSet }, mix: out.mix };
+  };
+  // The waits of the backends serving the load (500 ms samples).
+  const waits = {}; let samples = 0; let maxLabelWaits = 0;
+  const mon = new Client(conn()); mon.on('error', () => {}); await mon.connect();
+  const sampleWaits = async () => {
+    const r = (await mon.query(`select coalesce(wait_event_type, 'cpu') t, coalesce(wait_event, '-') e, count(*)::int n from pg_stat_activity
+      where datname = $1 and state = 'active' and pid <> pg_backend_pid() and backend_type = 'client backend' group by 1, 2`, [DB])).rows;
+    samples++;
+    let labelWaits = 0;
+    for (const x of r) {
+      const k = `${x.t}:${x.e}`; waits[k] = (waits[k] || 0) + x.n;
+      if (x.e === 'PgSleep' || x.t === 'Lock') labelWaits += x.n;
+    }
+    maxLabelWaits = Math.max(maxLabelWaits, labelWaits);
+  };
+
+  log('geo: baseline');
+  const baseline = await paced(45);
+  // Orders paused: the labels before the change, and the samples' cursors and devices at that point.
+  let t = performance.now();
+  const before = await truthLabels(db);
+  const truthMs = performance.now() - t;
+  const p0 = await point(db);
+  const devices = new Map();
+  for (const s of [...sampleA, ...sampleB]) { s.cursor = cursorOf(s, p0); devices.set(s, new Map(before)); }
+  // The change: one delivery area off.
+  await db.query('begin');
+  const area = (await db.query('update public.delivery_areas set active = false where id = (select id from public.delivery_areas where active order by id limit 1) returning id')).rows[0].id;
+  const geoXid = (await db.query('select pg_current_xact_id()::text x')).rows[0].x;
+  await db.query('commit');
+  const t0 = performance.now();
+  const staleSql = `select count(*)::int n from naturecare_private.catalogue_label_cache k
+    where k.snap is null or not pg_visible_in_snapshot($1::xid8, k.snap)`;
+  const stale0 = (await mon.query(staleSql, [geoXid])).rows[0].n;
+  log('geo: area', area, 'off, stale labels', stale0);
+  const progress = []; let stale = stale0; let lastCheck = -1e9; let doneAt = null; let bAt = null; let bDone = null; let bTook = null;
+  const bSync = async () => {
+    const o = freshOut();
+    const tb = performance.now();
+    for (const s of sampleB) { try { const r = await syncSession(pool, s, o); applyLabels(devices.get(s), r.labels); } catch (e) { log('geo sample B error', e.message); } }
+    bTook = round((performance.now() - tb) / 1000, 1);
+  };
+  const converging = await paced(900, async (now) => {
+    if (now - lastCheck >= 2000) {
+      lastCheck = now;
+      stale = (await mon.query(staleSql, [geoXid])).rows[0].n;
+      const lap = (await mon.query('select lap_start is not null running, pos::text from naturecare_private.catalogue_label_lap')).rows[0];
+      progress.push({ s: round(now / 1000, 1), stale, lap: lap.running });
+      if (bAt === null && stale > 0) { bAt = round(now / 1000, 1); bDone = bSync(); }
+      if (stale === 0 && doneAt === null) doneAt = now;
+    }
+    // Stop 5 s after the last stale label was computed (the flips' syncs in flight finish).
+    return doneAt !== null && now - doneAt >= 5000;
+  }, sampleWaits);
+  if (bDone) await bDone;
+  const recomputeS = doneAt === null ? null : round(doneAt / 1000, 1);
+  const lapAfter = (await mon.query('select lap_start is not null running from naturecare_private.catalogue_label_lap')).rows[0].running;
+  log('geo: recomputed in', recomputeS, 's, lap running', lapAfter, 'stale', stale);
+  // Orders paused: the truth after, then each sample syncs once more from where its device is.
+  t = performance.now();
+  const after = await truthLabels(db);
+  const truthAfterMs = performance.now() - t;
+  const changed = [...after.keys()].filter((p) => before.get(p) !== after.get(p)).length + [...before.keys()].filter((p) => !after.has(p)).length;
+  const delivery = async (sample) => {
+    const o = freshOut(); let mismatched = 0; let devicesOff = 0; let gzipSum = 0; let errors = 0;
+    for (const s of sample) {
+      try { const r = await syncSession(pool, s, o); applyLabels(devices.get(s), r.labels); gzipSum += r.gzip; } catch (e) { errors++; log('geo delivery error', e.message); continue; }
+      const d = devices.get(s); let off = 0;
+      for (const p of new Set([...d.keys(), ...after.keys()])) if (d.get(p) !== after.get(p)) off++;
+      mismatched += off; if (off) devicesOff++;
+    }
+    return { devices: sample.length, errors, devices_off: devicesOff, mismatched_labels: mismatched, gzip_per_sync: round(gzipSum / Math.max(1, sample.length), 1),
+      latency_ms: { p50: round(pct(o.latency, 50)), p95: round(pct(o.latency, 95)), max: round(Math.max(0, ...o.latency)) } };
+  };
+  const deliveredA = await delivery(sampleA);
+  const deliveredB = await delivery(sampleB);
+  await pool.end(); await mon.end(); await db.end();
+  const res = { sessions: ctx.active.length, area, stale_labels_at_change: stale0, labels_changed: changed, recompute_s: recomputeS,
+    stale_left: stale, lap_running_after: lapAfter, sample_b_at_s: bAt, sample_b_s: bTook, progress,
+    truth_ms: { before: round(truthMs), after: round(truthAfterMs) },
+    baseline, converging,
+    waits: { samples, by_event: waits, max_label_waits_in_a_sample: maxLabelWaits },
+    delivered_after: deliveredA, delivered_during_then_after: deliveredB };
+  log('geo', JSON.stringify({ ...res, progress: undefined }));
+  return res;
+}
+
 // ---------------------------------------------------------------- the day of §13 (T15 recomputes it from the file)
 // `daily` takes its ms and bytes per sync from the top step (10,000 sessions), as T15 does: on this container that step
 // is saturated, so it is the pessimistic day. `daily.paced` takes them from the largest step that keeps pace (rate ≥
@@ -787,6 +979,18 @@ function dayModel(ramp, wides, old, boundary = []) {
       }
       return;
     }
+    // --geo-only: the geography change alone on the built database (scripts/perf, a re-run of the --geo phase); written
+    // under runs[<skus>].geo of --out with the memos' sizes after it, the rest of the file left alone.
+    if (args['geo-only']) {
+      const g = await geo(ctx, Number(args['geo-sessions'] || 1000));
+      const adm = new Client(conn()); await adm.connect(); const sizes = await memoSizes(adm); await adm.end();
+      const m = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : { schema: 1, runs: {} };
+      const r = (m.runs[String(SKUS)] = m.runs[String(SKUS)] || {});
+      r.geo = { generated_at: new Date().toISOString(), ...g }; r.memo_after_geo = sizes;
+      fs.writeFileSync(OUT, JSON.stringify(m, null, 1) + '\n');
+      log('wrote', path.relative(root, OUT));
+      return;
+    }
     const probes = await probe(ctx);
     log('probe', JSON.stringify(Object.fromEntries(Object.entries(probes).map(([k, v]) => [k, { rows: v.products_rows, buffers: v.buffers, bytes: v.bytes, ms: v.ms }]))));
     if (PROFILE) for (const [k, v] of Object.entries(probes)) log('profile', k, v.profile);
@@ -795,6 +999,13 @@ function dayModel(ramp, wides, old, boundary = []) {
     const old = await before(ctx);
     const ramp = [];
     for (const n of STEPS) ramp.push(await step(ctx, n, old));
+    // --ramp-only (profiling a step with LOAD_PROFILE=1): the ramp alone, written under runs[<skus>].ramp_only of --out.
+    if (args['ramp-only']) {
+      const m = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : { schema: 1, runs: {} };
+      (m.runs[String(SKUS)] = m.runs[String(SKUS)] || {}).ramp_only = { generated_at: new Date().toISOString(), profile: PROFILE, before: old, ramp };
+      fs.writeFileSync(OUT, JSON.stringify(m, null, 1) + '\n');
+      return;
+    }
     const wides = [];
     const limit = args['wide-sessions'] && args['wide-sessions'] !== 'all' ? Number(args['wide-sessions']) : null;
     for (const e of ['team_margin', 'team_margin_again', 'store_wide_offer', 'tier_revision']) wides.push(await wide(ctx, e, limit));
@@ -802,6 +1013,11 @@ function dayModel(ramp, wides, old, boundary = []) {
     // between a base page and the cursors), the heaviest case of a store-wide offer start (§20.1, §20.6). In the day
     // through daily.with_boundary.
     const boundary = [await wide(ctx, 'store_wide_offer_past', limit)];
+    // --geo: a geography change under the paced day (1,000 sessions by default), after the wide events.
+    const geography = args.geo ? await geo(ctx, Number(args['geo-sessions'] || 1000)) : undefined;
+    // The memos at the end of the day (the night script reports them after the night).
+    const adm = new Client(conn()); await adm.connect(); const memoEnd = await memoSizes(adm); await adm.end();
+    log('memos at the end of the day', JSON.stringify(memoEnd));
 
     const daily = dayModel(ramp, wides, old, boundary);
     log('daily', JSON.stringify(daily));
@@ -812,7 +1028,8 @@ function dayModel(ramp, wides, old, boundary = []) {
     measure.environment = env;
     measure.model = MODEL;
     measure.runs[String(SKUS)] = { skus: SKUS, cards, teams: TEAMS, generated_at: new Date().toISOString(), window_s: WINDOW,
-      first_download: firstDownload, probe: probes, before: old, ramp, wide: wides, wide_boundary: boundary, daily };
+      first_download: firstDownload, probe: probes, before: old, ramp, wide: wides, wide_boundary: boundary, daily,
+      ...(geography ? { geo: geography } : {}), memo_end_of_day: memoEnd };
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(measure, null, 1) + '\n');
     log('wrote', path.relative(root, OUT));
