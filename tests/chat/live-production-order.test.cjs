@@ -1,5 +1,6 @@
 /* The six Realtime migrations on a company built in production's real order (owner, 21 December 2026): the chain up to
-   NatureCare AI (20261221023000) without the six, a migration journal like Supabase's, then the six through the guarded
+   NatureCare AI on the web (20261221120500, after the NatureCare AI files up to 20261221023000) without the six, a
+   migration journal like Supabase's, then the six through the guarded
    scripts of scripts/realtime-production-apply.cjs. On that database:
    - each signal family stops without a build or a rollback, while the apps' polling reads still answer:
      team chat and the seller's Express through naturecare_private.live_switches (team=false, seller=false), which

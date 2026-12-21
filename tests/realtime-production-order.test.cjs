@@ -1,6 +1,9 @@
 /* The six Realtime migrations in production's real order (owner, 21 December 2026). Production recorded the four gallery
-   files and then the six NatureCare AI files (latest 20261221023000), so the six Realtime files (20261220090000 to
-   20261220100300) run after files with later numbers. On PGlite with the Realtime stub:
+   files, then the six NatureCare AI files (20261220235500 to 20261221023000) and NatureCare AI on the web
+   (20261221120500_nature_ai_web, the latest), so the six Realtime files (20261220090000 to 20261220100300) run after
+   seven files with later numbers. On PGlite with the Realtime stub:
+   - the six share no object with nature_ai_web, in either direction, and the guards generated for the former latest
+     (20261221023000) refuse on today's journal while the current ones accept it;
    - the six on top of production's order build exactly the schema that filename order builds (functions with their
      bodies, settings, volatility and grants, triggers, policies, columns, indexes, tables with row-level security and
      grants, the publication), and realtime.messages ends with exactly the five policies the preview has;
@@ -105,6 +108,61 @@ before(async()=>{
  const full=await build(files);
  fileOrder=await snapshot(full);
  await full.close();
+});
+
+const OLD_LATEST='20261221023000';
+const WEB='20261221120500_nature_ai_web.sql';
+
+test('production\'s latest is nature_ai_web, recorded before the six although they sort before it by filename',()=>{
+ assert.equal(latest,'20261221120500');
+ assert.equal(productionBase.at(-1),WEB,'production recorded nature_ai_web last');
+ assert.ok(productionBase.includes('20261221023000_nature_ai_expansion.sql'));
+ assert.equal(files.at(-1),WEB,'filename order ends with nature_ai_web too');
+ assert.ok(files.indexOf(six.at(-1))<files.indexOf(WEB),'by filename the six come first: production\'s order is a real reordering');
+ assert.equal(files.filter(f=>f>six.at(-1)).length,7,'the six NatureCare AI files and nature_ai_web follow the six by filename');
+});
+
+test('the six and nature_ai_web share no object in either direction',()=>{
+ const web=source(WEB);
+ const realtime=six.map(source).join('\n');
+ // Everything the six create, replace, alter or drop, by qualified name.
+ const pattern=/\b(?:create(?:\s+or\s+replace)?\s+(?:function|table|view|type|sequence)|alter\s+(?:table|function)|drop\s+(?:function|table|view|trigger|policy)(?:\s+if\s+exists)?)\s+([a-z_]+\.[a-z_]+)/gi;
+ const defined=new Set([...realtime.matchAll(pattern)].map(m=>m[1].toLowerCase()));
+ assert.ok(defined.size>40,'the six define their objects by qualified name ('+defined.size+')');
+ for(const name of defined){
+  assert.ok(!web.toLowerCase().includes(name.split('.')[1]),'nature_ai_web names '+name+', which the six define');
+ }
+ const webDefined=new Set([...web.matchAll(pattern)].map(m=>m[1].toLowerCase()));
+ for(const name of ['naturecare_private.launch_nature_ai_web','public.nature_ai_identity'])assert.ok(webDefined.has(name),name);
+ // It also rewrites these three in place through pg_get_functiondef.
+ for(const routine of ['nature_ai_orders','nature_ai_watch','nature_ai_expand'])assert.ok(web.includes('public.'+routine+'('),routine);
+ assert.ok(!/nature_ai/i.test(realtime),'no Realtime file names a NatureCare AI object');
+ // The tables nature_ai_web reads keep the same columns: the six only add triggers to them, never a column.
+ for(const table of ['marketer_memberships','sales_teams','marketers','staff_accounts','membership_periods','seller_stores','nature_ai_lab'])
+  assert.ok(!new RegExp('alter\\s+table\\s+(?:only\\s+)?[a-z_]+\\.'+table+'\\b','i').test(realtime),table);
+});
+
+test('the guards of the former latest refuse today\'s journal; the current ones accept it',async()=>{
+ const db=await open(baseImage);
+ try{
+  assert.equal((await journal(db)).at(-1).version,'20261221120500');
+  const before={journal:await journal(db),objects:await objects(db)};
+  const [oldApply]=applyScripts({latest:OLD_LATEST});
+  const [oldCheck]=checkScripts({latest:OLD_LATEST});
+  assert.match(oldApply.sql,/latest recorded version 20261221023000/);
+  await assert.rejects(run(db,oldApply.sql),/guard: the latest recorded version is not 20261221023000/);
+  await assert.rejects(run(db,oldCheck.sql),/guard: the latest recorded version is not 20261221023000/);
+  const [oldTeam]=rollbackScripts({latest:OLD_LATEST});
+  await assert.rejects(run(db,oldTeam.sql),/guard: /);
+  assert.deepEqual({journal:await journal(db),objects:await objects(db)},before,'nothing changed');
+  const today=productionBase.map(journalEntry);
+  assert.throws(()=>preflight(today,{latest:OLD_LATEST}),/latest|differ|journal/);
+  assert.equal(preflight(today).next,migrations[0].version);
+  const [check]=checkScripts();
+  assert.deepEqual((await db.exec(check.sql)).at(-1).rows,[{result:'check passed: '+check.version}]);
+  await run(db,applyScripts()[0].sql);
+  assert.equal((await journal(db)).at(-1).version,'20261221120500');
+ }finally{await db.close();}
 });
 
 test('the six Realtime files on top of production\'s order build the schema of filename order, with exactly five Realtime policies',async()=>{
@@ -228,6 +286,7 @@ test('the preflight runs the production checker on the journal list_migrations r
  assert.deepEqual(preflight({migrations:today}).next,migrations[0].version);
  const without=v=>today.filter(r=>r.version!==v);
  assert.throws(()=>preflight(without('20261221002000')),/differ/,'a NatureCare AI version missing from the middle');
+ assert.throws(()=>preflight(without('20261221023000')),/differ/,'the former latest missing under nature_ai_web');
  assert.throws(()=>preflight(without(latest)),/latest|differ/,'NatureCare AI not recorded');
  assert.throws(()=>preflight([...today,{version:'20261222000000',name:'later'}]),/latest|differ/,'a later version');
  assert.throws(()=>preflight(without('20261220003000')),/Gap|differ/,'the last gallery file missing');
