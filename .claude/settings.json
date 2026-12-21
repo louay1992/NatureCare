@@ -1,4 +1,16 @@
 {
+  "permissions": {
+    "deny": [
+      "mcp__Bird",
+      "mcp__ThunderPhone",
+      "mcp__Speko",
+      "mcp__Make",
+      "mcp__claude_ai_Bird",
+      "mcp__claude_ai_ThunderPhone",
+      "mcp__claude_ai_Speko",
+      "mcp__claude_ai_Make"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -7,6 +19,28 @@
           {
             "type": "command",
             "command": "npx @nizos/probity --agent claude-code"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Write|Edit|mcp__github__merge_pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/claude/hook-guard.cjs\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/claude/hook-typecheck.cjs\"",
+            "timeout": 240
           }
         ]
       }
