@@ -45,6 +45,8 @@ test('catalogue sync | margins, settings, tiers, guidance and provinces as field
   const cards=states.A1.order.length;
   assert.ok(s.A1.patches>=cards,`A1: ${s.A1.patches} patches for ${cards} cards`);
   assert.equal(s.A2.patches,s.A1.patches);
+  // Step 6: a margin hides no card here, so nothing is removed (the group keys of every family, 13.8 kB, were sent).
+  assert.equal(total(s,'removed',['A1','A2']),0,'no removed key');
   none(s,['B1','sup','supB']);
   const after=Number(await c.one('select count(*) from naturecare_private.catalogue_team_patches'));
   assert.equal(after-before,s.A1.pages,'one memo row per page for team A, shared by A1 and A2');
