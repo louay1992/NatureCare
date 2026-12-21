@@ -3,7 +3,8 @@
 const W='./support/';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {syncFixture}=require(W+'catalogue-sync-client.cjs');
+const {syncFixture,sync,assembleLabels}=require(W+'catalogue-sync-client.cjs');
+const {D}=require(W+'catalogue-delta-fixture.cjs');
 test('the night refreshes the label cache, so a first download after the prune computes no label',async t=>{
  const {c,check}=await syncFixture(t,{viewers:['A1']});
  await check('first download');
@@ -32,4 +33,33 @@ test('after a quiet week, the night and the prune leave no cached label stale',a
  await c.raw('select naturecare_private.catalogue_prune()');
  assert.equal((await c.raw(`select count(*)::int n from naturecare_private.catalogue_label_cache k
    where k.snap is null or pg_snapshot_xmin(k.snap) < (select pruned_through from naturecare_private.catalogue_log_state)`))[0].n,0);
+});
+
+// The prune guard on the labels (review finding of 2026-12-21, mutation m8): a kept label whose input change was pruned
+// (its `a` row folded into catalogue_compact, which catalogue_label_stale does not read) must be computed again, not
+// answered from the cache. Here no night runs between the change and the prune, so nothing computed the label again: the
+// guard (a label snapshot older than the log, and the prune clearing such snapshots) is all that marks it stale.
+test('a label whose input change was pruned is computed again, not answered from the cache',async t=>{
+ const {c,states}=await syncFixture(t,{viewers:['A1']});
+ const p=D(150);
+ await c.raw('update stock set qty=50 where product_id=$1',[p]);
+ states.A1=(await sync(c,'A1',states.A1)).state;
+ const truth=async()=>(await c.call('A1','select marketer_availability_catalogue()')).products[p];
+ const kept=(await c.raw('select label,snap is not null kept from naturecare_private.catalogue_label_cache where product_id=$1',[p]))[0];
+ assert.equal(kept.kept,true,'precondition: the label is kept with its snapshot');
+ assert.deepEqual(assembleLabels(states.A1).products[p],kept.label,'precondition: A1 holds the kept label');
+
+ await c.raw('update stock set qty=0 where product_id=$1',[p]);
+ const fresh=(await c.raw('select label from naturecare_private.catalogue_labels(array[$1::uuid])',[p]))[0].label;
+ assert.notDeepEqual(fresh,kept.label,'precondition: selling out changes the label');
+ await c.raw(`update naturecare_private.catalogue_changes set at=at-interval '8 days'`);
+ await c.raw('select naturecare_private.catalogue_prune()');
+ assert.equal((await c.raw(`select count(*)::int n from naturecare_private.catalogue_changes where key=$1 and kind='a'`,[p]))[0].n,0,
+  'precondition: the sell-out\'s `a` row was pruned');
+
+ assert.deepEqual(await c.raw('select unnest(naturecare_private.catalogue_label_stale(array[$1::uuid])) id',[p]),[{id:p}],
+  'the kept label is stale after the prune');
+ assert.deepEqual(await truth(),fresh,'a full read answers the label computed now, not the kept one');
+ states.A1=(await sync(c,'A1',states.A1)).state;
+ assert.deepEqual(assembleLabels(states.A1).products[p],fresh,'and A1 is sent it at her next sync');
 });

@@ -150,13 +150,16 @@ async function signatures(db){
 
 // The chain up to (not including) `before`; the hook seeds the fixture, opens the transaction the following
 // migrations run in (one now() for every answer), and runs `inside` there. `until` stops the chain after that file.
-async function chainAround(t,{before,until,inside}){
+// `order` replaces filename order (production's real order, tests/support/production-order.cjs), and `beforeMigration`
+// runs before every file (production's Supabase defaults and stubs).
+async function chainAround(t,{before,until,inside,order,beforeMigration}){
  const {PGlite}=await import('@electric-sql/pglite');
  const db=new PGlite();t.after(()=>db.close());
- const all=fs.readdirSync(path.join(__dirname,'../../supabase/migrations')).sort();
+ const all=order??fs.readdirSync(path.join(__dirname,'../../supabase/migrations')).sort();
  const files=until?all.filter(f=>f<=until):all;
  let c,state;
  await bootstrap(db,{availability:true,migrationFiles:files,beforeMigration:async file=>{
+  await beforeMigration?.(file,db);
   if(file!==before)return;
   c=await deltaCatalogue(db);
   // A seller's first showcase_open creates her store with a random code; create them now, outside the comparison.

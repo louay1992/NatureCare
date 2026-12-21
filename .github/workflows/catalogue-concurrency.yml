@@ -42,8 +42,9 @@ jobs:
   # The change-only catalogue sync under real concurrent transactions on PostgreSQL 17 (catalogue-delta spec §14):
   # writers open during a sync, a writer after the reader's snapshot, a long-open transaction, pages read while writes
   # land, pruning and the reconciler beside syncs and writes, concurrent orders on a limited offer, the labels lane beside
-  # a held cache lock, and the night's shards on the default schedule and held mid-night (cases 16 and 17). About 70 s
-  # locally (68 to 77 s in ten runs).
+  # a held cache lock, the night's shards on the default schedule and held mid-night (cases 16 and 17), and the night's
+  # labels beside a sync keeping a flip (case 18), a wait's narrow part kept once per audience, a wait for the order at
+  # the last page, and the window memo's bounded builds (cases 19 to 21). About 100 s locally.
   catalogue-concurrency:
     needs: changes
     if: needs.changes.outputs.run == 'true'
