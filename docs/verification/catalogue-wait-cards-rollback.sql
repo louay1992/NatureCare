@@ -5,6 +5,7 @@
 -- as before. It stops when a body is not the one the migration left.
 -- tests/catalogue-wait-cards.test.cjs runs it and checks both bodies and the migration applied again.
 begin;
+set local lock_timeout = '3s';
 do $patch$
 declare a record; src text;
 begin

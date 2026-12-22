@@ -102,7 +102,9 @@ async function generate({first,last,what,after}=STAGE){
   '-- if a later migration changed a function it restores. tests/catalogue-delta-rollback.test.cjs runs it after the chain',
   '-- and checks every function, grant, table, index, trigger and old catalogue answer against the state before the stage.',
   ...after,
-  'begin;','',
+  '-- It locks tables that every order and every catalogue read use. When a session holds one of them, it gives up after 3 s',
+  '-- with nothing done, instead of keeping them all behind it: run it again then.',
+  "begin;\nset local lock_timeout = '3s';",'',
   '-- 1. The night jobs, where pg_cron exists.',
   `do $$ begin
   if pg_catalog.to_regclass('cron.job') is not null and pg_catalog.to_regprocedure('cron.unschedule(bigint)') is not null then

@@ -42,6 +42,14 @@ async function schema(db){
  };
 }
 
+// Rehearsal of the release on PostgreSQL 17 (22 December 2026): the whole-stage script waited 10 s behind one open order,
+// and a catalogue read that came behind its lock was cancelled at 8 s. It gives up after 3 s instead, with nothing done.
+for(const name of ['catalogue-delta-rollback','catalogue-night-locks-rollback','catalogue-wait-cards-rollback'])
+ test(`${name} | it never waits long for a lock, with every read of the catalogue behind it`,()=>{
+  const sql=fs.readFileSync(path.join(__dirname,'../docs/verification',name+'.sql'),'utf8');
+  assert.match(sql,/^begin;\nset local lock_timeout = '3s';$/m);
+ });
+
 // The correction of the night jobs alone: production has run the eight since 22 December 2026, so undoing 20261222190500
 // must leave the sync, its tables and its answers as they are, and only bring back the four functions it replaced.
 test('catalogue night locks rollback | only the correction is undone, and the jobs are stopped',async t=>{

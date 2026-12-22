@@ -6,7 +6,10 @@
 -- and checks every function, grant, table, index, trigger and old catalogue answer against the state before the stage.
 -- After it: new apps get PGRST202 from the sync RPCs and fall back to the old ones; old apps are unaffected; ranks are
 -- live again.
+-- It locks tables that every order and every catalogue read use. When a session holds one of them, it gives up after 3 s
+-- with nothing done, instead of keeping them all behind it: run it again then.
 begin;
+set local lock_timeout = '3s';
 
 -- 1. The night jobs, where pg_cron exists.
 do $$ begin

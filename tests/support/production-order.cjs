@@ -20,10 +20,17 @@ const productionOrder=[...productionBase,...realtime,...between,...catalogue,...
 // The last three rows of production's journal as read on 22 December 2026 (read-only): nature_ai_initiative and
 // nature_ai_initiative_web (#512), then nature_ai_order_review (#521), without the Realtime six.
 const JOURNAL_TAIL=['20261221135500_nature_ai_initiative.sql','20261221135600_nature_ai_initiative_web.sql','20261221234500_nature_ai_order_review.sql'];
+// Production's journal as read on 22 December 2026, 19:41 UTC, after the rollout of the Realtime six, the catalogue eight,
+// nature_ai_team_comparison and the customer's orders: its latest version, the files it has recorded in the order it ran them, its last rows,
+// and the files merged since, which it receives next.
+const NOW='20261222121000';
+const applied=productionOrder.filter(f=>f.slice(0,14)<=NOW);
+const pending=productionOrder.filter(f=>f.slice(0,14)>NOW);
+const TAIL_NOW=['20261222110000_nature_ai_team_comparison.sql','20261222120000_customer_orders.sql','20261222121000_order_reconciliation.sql'];
 // Supabase grants every new table, function and sequence of the public schema to the API roles (default privileges).
 const SUPABASE_DEFAULTS=`alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
  alter default privileges in schema public grant all on functions to anon,authenticated,service_role;
  alter default privileges in schema public grant all on sequences to anon,authenticated,service_role;`;
 
 module.exports={LATEST,realtime,catalogue,firstCatalogue,lastCatalogue,between,later,PLAN_FILE,SETTLEMENTS,productionBase,
- productionOrder,JOURNAL_TAIL,SUPABASE_DEFAULTS};
+ productionOrder,JOURNAL_TAIL,NOW,applied,pending,TAIL_NOW,SUPABASE_DEFAULTS};

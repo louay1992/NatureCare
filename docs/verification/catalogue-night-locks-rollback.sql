@@ -7,7 +7,10 @@
 -- After it: the sync, its data and every answer stay as they are; the night jobs are stopped and have the locks of
 -- 20261222104000 again, whose end of the night and prune can deadlock (docs/catalogue-night-jobs.ar.md). Run it only when no
 -- night job runs (the same document, section 3).
+-- It locks tables that every order and every catalogue read use. When a session holds one of them, it gives up after 3 s
+-- with nothing done, instead of keeping them all behind it: run it again then.
 begin;
+set local lock_timeout = '3s';
 
 -- 1. The night jobs, where pg_cron exists.
 do $$ begin
