@@ -55,7 +55,7 @@ AWAY_S = 65
 # and short enough to keep the part near the owner's eight minutes a job.
 IDLE_S = 300
 # What the products tab draws only from a catalogue: a category's circle (its id) or a «عرض الكل», of a rail or a section.
-CATALOGUE_SHOWN = re.compile(r"(?:category-[0-9a-f]{8}-|(?:[a-z-]*-)?see-all)")
+CATALOGUE_SHOWN = re.compile(r"(?:category-[0-9a-f]{8}-|see-all)")
 
 
 class AndroidCatalogue5200:
