@@ -2,7 +2,7 @@
 // The waits' narrow parts are on screen but her cursor is still the old one, and the delta since that cursor does not name
 // a top-level key that went back to its value there (a basket tier that started and ended). Written together, the later
 // content and the earlier cursor left an ended tier in the cart after a relaunch, and no later sync repaired it. The copy
-// is therefore the one at the cursor (workspaceSync.ts copyAtCursor). Driven by the app's own sync, merge and paged copy
+// therefore holds those keys as at the cursor (workspaceSync.ts copyAtCursor). Driven by the app's own sync, merge and paged copy
 // against the real server functions.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -10,7 +10,7 @@ const {isDeepStrictEqual}=require('node:util');
 const {syncFixture}=require('./support/catalogue-sync-client.cjs');
 const {P,D}=require('./support/catalogue-delta-fixture.cjs');
 
-test('catalogue sync | a copy kept while a wide event waits is exact after a relaunch, also when a value went back',async t=>{
+for(const ready of [0,1])test(`catalogue sync | a copy kept while a wide event waits is exact after a relaunch, also when values went back (${ready} pages of the event ready)`,async t=>{
  const live='../apps/marketer/src/live/';
  const {createCatalogueSync}=await import(live+'catalogueSync/sync.ts');
  const {emptyState}=await import(live+'catalogueSync/merge.ts');
@@ -27,13 +27,17 @@ test('catalogue sync | a copy kept while a wide event waits is exact after a rel
  assert.equal(copyAtCursor(held),held,'no wait: the copy is what she holds');
  // A store-wide offer whose pages no free slot computes, and a basket tier.
  const slot=await c.one(`select pg_get_functiondef('naturecare_private.catalogue_wide_slot(uuid,"char")'::regprocedure) d`);
- await c.raw(`create or replace function naturecare_private.catalogue_wide_slot(p_aud uuid,p_kind "char") returns boolean language sql volatile as 'select false'`);
+ await c.raw('create sequence naturecare_private.test_slots');
+ await c.raw(`create or replace function naturecare_private.catalogue_wide_slot(p_aud uuid,p_kind "char") returns boolean language sql volatile
+  as 'select nextval(''naturecare_private.test_slots'')<=${ready}'`);
  await c.raw(`insert into product_offers(id,title,kind,scope,discount_type,discount_value,position,active,starts_at,channels)
   values($1,'Store-wide','discount','all','percent',4,1,true,now()-interval '1 hour',array['customer','personal'])`,[D(510)]);
  await c.raw(`insert into product_offers(id,title,kind,scope,min_total,discount_type,discount_value,position,active,starts_at,channels)
   values($1,'Basket tier','basket','all',150,'percent',7,1,true,now()-interval '1 hour',array['customer','personal'])`,[D(511)]);
  const out=await run(held);
  assert.equal(out.mode,'wait');
+ const priced=state=>state.catalog.products.filter(p=>p.offer?.id===D(510)).length;
+ assert.equal(priced(out.state)>0,ready>0,'the offer is on the cards of a ready page, and only there');
  assert.match(JSON.stringify(out.state.catalog.order_offers),/Basket tier/,'the tier is on her screen during the wait');
  // What App.tsx save() writes, through the real paged copy.
  const kept=copyAtCursor(out.state),records=new Map(),json=x=>JSON.parse(JSON.stringify(x));

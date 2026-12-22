@@ -441,13 +441,11 @@ function Home() {
         // The catalogue sync's cursor and labels go with the copy (catalogueSync/). Only the labels count as a change: a
         // new cursor alone rides on the stamp, so an idle sync writes nothing but the stamp.
         const synced = catalogueSync.current?.owner === user && catalogueSync.current.state.catalog === catalog ? catalogueSync.current.state : null;
-        // A wide event still waits: the copy at her cursor, not the screen that is ahead of it (copyAtCursor).
+        // A wide event still waits: the top-level keys as at her cursor, not as on the screen ahead of it (copyAtCursor).
         const held = synced ? copyAtCursor(synced) : null;
         const meta: CatalogueMeta | null = held ? { cursor: held.cursor, labels: held.labels, nextChangeAt: held.nextChangeAt } : null;
         const record = { catalog: held?.catalog ?? catalog, orders, profile, sessionId: id, supervisorSale, labels: meta?.labels ?? null };
         const saved = savedWorkspace.current?.owner === user ? savedWorkspace.current : undefined;
-        // Nothing to write, and nothing the server confirmed as of now: the event's end stamps or writes the copy.
-        if (held !== synced && unchangedWorkspace(saved?.record, record)) return;
         if (unchangedWorkspace(saved?.record, record)) {
           const stamp = confirmedStamp(saved, Date.now(), meta?.cursor);
           if (stamp) void vault.set(confirmedKey(user), stamp).catch(() => {});
