@@ -71,3 +71,21 @@ test('a text that cannot run in one guarded transaction is refused',()=>{
  }
  assert.equal(make({read:()=>'-- moved concurrently: create index\nselect 1;\n'}).items.length,2);
 });
+
+test('a procedure that commits inside its own body is a text like any other, and is recorded and created whole',async t=>{
+ // catalogue_reconcile_audiences commits between two audiences: those lines are the procedure's, not the migration's.
+ const body='create procedure public.sweep() language plpgsql as $$\nbegin\n  perform 1; -- it\'s one step\n  commit;\nend $$;\n';
+ for(const text of [body,'begin;\n'+body+'commit;\n',body.replaceAll('$$','$body$')]){
+  const {db,run,versions}=await database(t);
+  const [item]=make({mode:'apply',files:['20260106000000_sweep.sql'],journal:journal.slice(1),held:[],database:'preview',read:()=>text}).items;
+  assert.deepEqual(await run(item.sql),[{result:'applied: 20260106000000'}]);
+  assert.equal((await versions()).at(-1),'20260106000000');
+  assert.match((await db.query("select prosrc from pg_proc where proname='sweep'")).rows[0].prosrc,/\n {2}commit;\n/);
+ }
+ // The runner takes the first whole-line begin; and commit; of a text away: inside a body they would be the wrong ones.
+ const refused=text=>assert.throws(()=>make({files:['20260106000000_sweep.sql'],journal:journal.slice(1),held:[],database:'preview',read:()=>text}),/transaction lines/);
+ refused(body.replace('  commit;','commit;'));
+ refused('commit;\n'+body);
+ refused("select '$$';\ncommit;\nselect '$$';\n");
+ refused('-- $$\nrollback;\n-- $$\n');
+});
