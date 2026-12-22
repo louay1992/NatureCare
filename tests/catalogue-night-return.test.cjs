@@ -20,7 +20,10 @@ for(const nights of [true,false])test(`catalogue returns after 6, 7 and 8 days |
   select x.id,'Leaving '||x.n,25,8,$2,20,true,now()-interval '40 days','leaving' from unnest($1::uuid[]) with ordinality x(id,n)`,
   [Array.from({length:8},(_,i)=>D(1100+i)),c.care]);
  await check('first download');
- const groups={8:clone(states)};
+ // Who leaves when, with the newest transaction of that moment: her own last sync logs the labels it computed after the
+ // snapshot of her cursor, so the cursor itself does not separate what she left behind from what came later.
+ const xid=async()=>(await c.raw('select pg_current_xact_id()::text x'))[0].x;
+ const groups={8:clone(states)},leftAt={8:await xid()};
  // One day later: every clock of the kept rows and of the devices' cursors is a day older.
  const dayPasses=async()=>{
   for(const q of ['catalogue_changes set at=at','catalogue_reconcile_state set at=at','catalogue_rank_state set built_at=built_at'])
@@ -46,12 +49,12 @@ for(const nights of [true,false])test(`catalogue returns after 6, 7 and 8 days |
   await check(`day ${d}`);
   if(nights)await night();
   await dayPasses();
-  if(d<=2)groups[8-d]=clone(states);           // who left at the end of day 1 is away 7 days, of day 2, 6 days
+  if(d<=2){groups[8-d]=clone(states);leftAt[8-d]=await xid();}   // who left at the end of day 1 is away 7 days, of day 2, 6 days
  }
  if(!nights)await night();
  // The kept week: what changed in the last six days is in the log itself; the changes of the eighth day are folded.
- const folded=async days=>Number((await c.raw('select count(*) n from naturecare_private.catalogue_compact where max_xid>=pg_snapshot_xmin($1::pg_snapshot)',
-  [groups[days].A1.cursor.split('.')[4]]))[0].n);
+ const folded=async days=>Number((await c.raw('select count(*) n from naturecare_private.catalogue_compact where max_xid>$1::xid8',
+  [leftAt[days]]))[0].n);
  assert.equal(await folded(6),0,'six days: the log still holds every change since');
  assert.ok(await folded(8)>0,'eight days: the first changes are folded into the compacted log');
  for(const days of [6,7,8]){
