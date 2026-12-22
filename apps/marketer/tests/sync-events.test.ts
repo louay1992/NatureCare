@@ -37,12 +37,12 @@ test("a light sync never reads the catalogue on its own, however old it is", () 
   const shown = { catalog: true, orders: true };
   const plan = (now: number, request: object = { light: true }) =>
     planWorkspaceRead(request, { cursors: { ordersAt: 0 }, shown, hasSnapshot: true }, now);
-  for (const age of [15 * MIN, 60 * MIN, 24 * 60 * MIN, 30 * 24 * 60 * MIN]) assert.equal(plan(age).catalogue, "keep", age + " ms old");
+  for (const age of [15 * MIN, 60 * MIN, 24 * 60 * MIN, 30 * 24 * 60 * MIN]) assert.equal(plan(age).catalogue, "sync", age + " ms old");
   // An offer boundary asks for it; pull to refresh, «إعادة المحاولة», first entry and a role change are full reads.
   assert.equal(plan(MIN, { light: true, catalogue: true }).catalogue, "read");
   assert.equal(plan(MIN, {}).catalogue, "read");
   assert.equal(plan(MIN, { keepSnapshot: true }).catalogue, "read");
-  assert.equal(planWorkspaceRead({ light: true }, { cursors: {}, shown, hasSnapshot: true }, MIN).catalogue, "keep",
+  assert.equal(planWorkspaceRead({ light: true }, { cursors: {}, shown, hasSnapshot: true }, MIN).catalogue, "sync",
     "no cursor is no reason to read it: the shown catalogue came from a full read");
   // The full order history: once an hour at most from a light sync (the safety cycle reads the first page).
   assert.equal(ORDERS_FULL_EVERY, 60 * MIN);

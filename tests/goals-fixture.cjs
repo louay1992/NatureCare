@@ -5,7 +5,8 @@ const assert=require('node:assert/strict');
 const {bootstrap,id,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
 
 // `existing` is a connection to an empty real PostgreSQL database, for the tests that need two transactions at once.
-async function company(prefix,existing,{beforeMigration,availability=false}={}){
+// `migrationFiles` builds the chain from those files in that order (default: every migration in filename order).
+async function company(prefix,existing,{beforeMigration,migrationFiles,availability=false}={}){
  const db=existing||new (await import('@electric-sql/pglite')).PGlite();
  const emails={admin:prefix+'-admin@test',sup:prefix+'-sup@test',supB:prefix+'-supb@test',manager:prefix+'-manager@test',deputy:prefix+'-deputy@test',cap1:prefix+'-cap1@test'};
  const managed={};
@@ -37,7 +38,7 @@ async function company(prefix,existing,{beforeMigration,availability=false}={}){
   await as(supervisor);await one('select commerce_decide_member($1,true)',[member]);
   c.members[role]=member;return member;
  };
- await bootstrap(db,{beforeMigration,availability});for(const e of Object.values(emails))await seedAccount(db,e);
+ await bootstrap(db,{beforeMigration,migrationFiles,availability});for(const e of Object.values(emails))await seedAccount(db,e);
  await db.exec(`insert into admins(email,auth_user_id) values('${emails.admin}','${userId(emails.admin)}');
   insert into products(id,name,price,cost,marketer_points) values('${id(1)}','Rose',100,40,5),('${id(4)}','Oil',50,20,10);
   insert into warehouses(id,name) values('${id(3)}','W1');

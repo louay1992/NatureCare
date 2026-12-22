@@ -21,13 +21,30 @@ export function policy(catalog?: Pick<Catalog, "price_guidance" | "products">) {
 }
 export type Policy = ReturnType<typeof policy>;
 
+/** The products whose profit ceiling the administration opened; null when it opened none (no flag at all then). */
+export function openProfitIds(catalog?: Pick<Catalog, "price_guidance">): Set<string> | null {
+  const open = catalog?.price_guidance?.open;
+  return Array.isArray(open) && open.length ? new Set(open) : null;
+}
+
+/** One card flagged as flagOpenPrices flags it (the catalogue sync flags each card it merges, catalogueSync/merge.ts):
+ *  `open_profit` on the card and its options when an open list exists, none at all otherwise. The same object when it
+ *  already carries exactly those flags. */
+export function flagOpenPrice(p: Product, open: Set<string> | null): Product {
+  const fits = (x: Pick<Product, "id" | "open_profit">) => (open ? x.open_profit === open.has(x.id) : !("open_profit" in x));
+  if (fits(p) && (p.options ?? []).every(fits)) return p;
+  const flag = <T extends Product>(x: T): T => {
+    if (open) return { ...x, open_profit: open.has(x.id) };
+    const { open_profit: _open, ...rest } = x;
+    return rest as T;
+  };
+  return { ...flag(p), ...(p.options ? { options: p.options.map(flag) } : {}) };
+}
+
 export function flagOpenPrices(catalog: Catalog): Catalog {
-  if (!catalog.price_guidance?.open?.length) return catalog;
-  const open = new Set(catalog.price_guidance.open);
-  return { ...catalog, products: catalog.products.map(p => ({
-    ...p, open_profit: open.has(p.id),
-    ...(p.options ? { options: p.options.map(o => ({ ...o, open_profit: open.has(o.id) })) } : {}),
-  })) };
+  const open = openProfitIds(catalog);
+  if (!open) return catalog;
+  return { ...catalog, products: catalog.products.map(p => flagOpenPrice(p, open)) };
 }
 
 // Compare integer cents and basis points, not a rounded percentage. The first

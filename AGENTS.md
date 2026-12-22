@@ -51,3 +51,29 @@ Always, for every change you merge or publish (not only when asked):
 - Keep checks split into short parallel jobs (owner's decision, 6 December 2026; `docs/working-rules.ar.md` section 2):
   a new journey or test joins a short group or a new one, and a failed check re-runs only its failed jobs.
 - Never reuse a version or build number. Reserve each new one in the log first.
+
+## Catalogue code (change-only sync)
+
+The marketer and supervisor apps keep the catalogue cards they were sent and fetch only what the change log
+(`naturecare_private.catalogue_changes`) names since their cursor; nothing reloads the whole catalogue on a timer. A
+migration that changes how a card or a label is computed, without telling the apps, therefore leaves stale cards on
+every device, silently. So:
+
+- Any migration that changes a function or view in the closure of `catalogue_sync_core`, `commerce_catalog`,
+  `supervisor_storefront_catalog` or `marketer_availability_catalogue` must update `tests/fixtures/catalogue-closure.json`
+  (the md5 the test prints, the migration's file name, and one decision), and carry the decision out:
+  - `identical`: a parity test in the same pull request proves every answer byte-identical;
+  - `reconcile`: some cards may change; after deploy, off-peak, run `call naturecare_private.catalogue_reconcile();`
+    (it logs exactly the changed cards) and record it in the handoff entry;
+  - `replace`: the migration ends with `insert into naturecare_private.catalogue_changes(kind) values ('g');` (every
+    app takes a complete set at its next sync);
+  - `epoch`: the card's shape changed; the migration bumps `naturecare_private.catalogue_log_state.schema_epoch`.
+  `tests/catalogue-closure-pin.test.cjs` fails until the fixture matches.
+- A new table or column read by that closure needs a `catalogue_cap_` capture trigger or a reasoned entry in
+  `tests/catalogue-capture-allowlist.json` (`tests/catalogue-trigger-coverage.test.cjs`).
+- A script that writes catalogue tables with `session_replication_role = replica` (triggers off) must end with
+  `insert into naturecare_private.catalogue_changes(kind) values ('g');` or be followed by the reconciler.
+- The night jobs (`naturecare-catalogue-nightly`, `naturecare-catalogue-prune`) run only after the owner's review:
+  schedule them with `select naturecare_private.catalogue_jobs_schedule();`, never in a migration without the owner's
+  opt-in. The rollback of the whole stage is `docs/verification/catalogue-delta-rollback.sql` (regenerate it with
+  `node scripts/catalogue-delta-rollback.cjs` when a migration of the stage changes).

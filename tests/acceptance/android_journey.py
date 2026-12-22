@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 from android_phone_acceptance import AndroidPhoneAcceptance
 from android_monthly_acceptance import AndroidMonthlyAcceptance
 from android_prizes_acceptance import AndroidPrizesAcceptance
+from android_catalogue_5200 import AndroidCatalogue5200
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -539,7 +540,13 @@ def device_online():
 # Unset runs every step, as before. No scenario is removed or marked successful merely because its group did not run.
 PART = os.environ.get("JOURNEY_PART", "all")
 PHONE_PARTS = ("phone-login", "phone-validation-length", "phone-validation-form", "phone-registration")
-assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes", "prizes-products", "prizes-coupons") + PHONE_PARTS, "Unknown JOURNEY_PART"
+# The catalogue at 5,200 products (android_catalogue_5200.py) needs the seed and the call record the workflow adds for
+# these parts only, so it never runs with "all": catalogue-5200 runs its three steps on one emulator, and CI splits them
+# into parts (opens and memory; the live change, return from background and reopen after a kill; idle in the foreground)
+# to keep each job short, each on the normal emulator and again on a weak phone (-low: 2 GB, 2 cores; the workflow's flags).
+CATALOGUE_PARTS = ("catalogue-5200-opens", "catalogue-5200-live", "catalogue-5200-idle",
+                   "catalogue-5200-opens-low", "catalogue-5200-live-low", "catalogue-5200-idle-low")
+assert PART in ("all", "account", "phone", "prepared", "wheel", "monthly", "prizes", "prizes-products", "prizes-coupons", "catalogue-5200") + PHONE_PARTS + CATALOGUE_PARTS, "Unknown JOURNEY_PART"
 INSTALL_STEP = "install and launch: the acceptance sign-in screen renders with its environment label"
 PHONE_STEPS = (
     "Syrian phone: native Unicode clipboard forms and a clean copy on sign-in",
@@ -550,6 +557,11 @@ PHONE_STEPS = (
 WHEEL_STEP = "reward wheel: native Arabic labels for cash and points remain readable after reopening"
 PRIZES_STEP = "monthly/store prizes: native cash receipt, product recipient, store coupon redemption and actual fulfilment"
 MONTHLY_STEP = "monthly missions: native scratch reveal, delivery evidence, one points prize and concurrent admission"
+CATALOGUE_STEPS = (
+    "catalogue at 5,200 products: one full download at the first open, then cold and warm opens from the saved copy with a delta only, and memory after each",
+    "catalogue at 5,200 products: a hidden product, a new price and options run out reach the app back from the background as a delta, the list scrolls without ANR, and a reopen after a system kill brings the undone change back",
+    "catalogue at 5,200 products: the app idle in the foreground for five minutes makes no catalogue call",
+)
 PREPARED_STEPS = (
     "sign in as the prepared marketer for the independent pricing and pickup checks",
     "rewards store: cards by default, a slow drag stopped halfway and back, the settle, a reward opened and closed, filters, the list on the same reward",
@@ -560,6 +572,12 @@ PREPARED_STEPS = (
 
 
 def should_run_step(name, part):
+    if part == "catalogue-5200":
+        return name in (INSTALL_STEP,) + CATALOGUE_STEPS
+    if part in CATALOGUE_PARTS:
+        return name in (INSTALL_STEP, CATALOGUE_STEPS[CATALOGUE_PARTS.index(part) % len(CATALOGUE_STEPS)])
+    if name in CATALOGUE_STEPS:
+        return False
     if part == "all":
         return True
     if part == "phone":
@@ -1599,6 +1617,21 @@ except Exception:
 def _():
     return AndroidPrizesAcceptance(fx, globals()).run()
 
+
+@step(CATALOGUE_STEPS[0])
+def _():
+    return AndroidCatalogue5200(fx, globals()).run(PART, "opens")
+
+
+@step(CATALOGUE_STEPS[1])
+def _():
+    return AndroidCatalogue5200(fx, globals()).run(PART, "live")
+
+
+@step(CATALOGUE_STEPS[2])
+def _():
+    return AndroidCatalogue5200(fx, globals()).run(PART, "idle")
+
 ok = bool(results) and all(r[0] for r in results)  # a part that ran no step is a failure, not a pass
 with open(os.path.join(OUT, "report.md"), "w") as f:
     f.write("## Android device journey (emulator, local acceptance stack)%s\n\n" % ("" if PART == "all" else ", part: " + PART))
@@ -1606,7 +1639,7 @@ with open(os.path.join(OUT, "report.md"), "w") as f:
         f.write("- %s %s (%ss) %s\n" % ("✅" if good else "❌", name, secs, json.dumps(facts, ensure_ascii=False)))
     f.write("\nNot covered on the emulator: TalkBack itself (the Google APIs image has no TalkBack); the journey drives the app "
             "through the same accessibility labels TalkBack reads.\n")
-    if PART not in ("prepared", "monthly"):
+    if PART not in ("prepared", "monthly", "catalogue-5200") + CATALOGUE_PARTS:
         f.write("\nPhone clipboard clips use a separate, visibly labelled synthetic Android ClipboardManager fixture. "
                 "They exercise native paste, copy and caret keys; WhatsApp is not installed or tested. "
                 "A real WhatsApp copy/paste check and Arabic Gboard/Samsung keyboard typing on an Android test device "

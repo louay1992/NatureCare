@@ -56,6 +56,9 @@ function importedNames(text, file = "source") {
       if (!TYPE_ONLY.has(name)) names.add(name);
     }
   }
+  // An icon's own drawing, from its own file (`import { __iconData as x } from "lucide-react-native/icons/truck"`, the
+  // stage's path-only glyphs): Metro resolves it through the package's exports on the web too, and it needs no name here.
+  rest = rest.replace(/import\s+\{\s*__iconData\s+as\s+\w+\s*\}\s*from\s*["']lucide-react-native\/icons\/[a-z0-9-]+["']\s*;?/g, "");
   if (/["']lucide-react-native(?:\/[^"']*)?["']/.test(rest))
     throw Error(`${file}: uses "lucide-react-native" in a form the web icon subset cannot read; import named icons instead`);
   return names;

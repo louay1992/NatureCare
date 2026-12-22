@@ -10,6 +10,8 @@ const files = new Map([
   ["/imageCache/engine.ts", "imageCache/engine.ts"],
   ["/vault", "vault.web.ts"],
   ["/vaultCore", "vaultCore.ts"],
+  ["/cataloguePages", "cataloguePages.ts"],
+  ["/catalogueSync/sha256.ts", "catalogueSync/sha256.ts"],
 ]);
 
 async function check() {

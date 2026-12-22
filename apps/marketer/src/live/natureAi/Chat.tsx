@@ -329,7 +329,7 @@ export function Chat({
   const answerTop = useRef<{ id: number; y: number } | undefined>(undefined);
   const end = () => {
     const top = answerTop.current;
-    if (!busy && last?.reply.cards?.length && top?.id === last.id) {
+    if (!busy && (last?.reply.cards?.length || last?.reply.variants?.length) && top?.id === last.id) {
       scroll.current?.scrollTo({ y: Math.max(0, top.y - 10), animated: !reduced });
     } else scroll.current?.scrollToEnd({ animated: !reduced });
   };
@@ -544,10 +544,22 @@ export function Chat({
         setPending("");
       });
   }
-  function useDraft(value: string) {
+  function copyDraft(value: string, slot = 0) {
     setThread({
       ...thread,
-      turns: turns.map((t) => (t.id === last.id ? { ...t, reply: { ...t.reply, draft: value } } : t)),
+      turns: turns.map((t) =>
+        t.id === last.id
+          ? {
+              ...t,
+              reply: {
+                ...t.reply,
+                ...(slot
+                  ? { variants: t.reply.variants?.map((v, i) => (i === slot - 1 ? value : v)) }
+                  : { draft: value }),
+              },
+            }
+          : t,
+      ),
     });
     void session.task(async () => {
       await session.access();
@@ -561,7 +573,11 @@ export function Chat({
       )
         throw new ReviewProblem("توقّفت المساعدة لهالخدمة.");
       await copyReply(value);
-      copy("نسختلك النص. ما انبعت شي.");
+      copy(
+        last.reply.variants?.length
+          ? "نسختلك البوست " + (slot + 1) + ". ما انبعت شي."
+          : "نسختلك النص. ما انبعت شي.",
+      );
     });
   }
   const examples = [
@@ -734,7 +750,7 @@ export function Chat({
             key={id}
             style={{ gap: 10 }}
             onLayout={(e) => {
-              if (last.id === id && r.cards?.length) {
+              if (last.id === id && (r.cards?.length || r.variants?.length)) {
                 answerTop.current = { id, y: e.nativeEvent.layout.y };
                 if (!busy && !permission) end();
               }
@@ -875,9 +891,11 @@ export function Chat({
                     .join("، ")}
                 </Txt>
               )}
-              {id !== last.id && !!r.draft && <Txt tone="soft">{r.draft}</Txt>}
+              {id !== last.id && !!r.draft && (
+                <Txt tone="soft">{[r.draft, ...(r.variants ?? [])].join("\n\n")}</Txt>
+              )}
             </View>
-            {id === last.id && !busy && (
+            {id === last.id && (!busy || (!!r.variants?.length && !pending)) && (
               <>
                 {r.kind !== "write" &&
                   r.ids.map((key, i) => {
@@ -933,7 +951,25 @@ export function Chat({
                     onPress={() => desk.viewProduct(r.ids[0])}
                   />
                 )}
-                {!!r.draft && <Message initial={r.draft} copy={useDraft} />}
+                {!!r.draft &&
+                  [r.draft, ...(r.variants ?? [])].map((draft, i) => (
+                    <Message
+                      key={id + "-" + i}
+                      initial={draft}
+                      disabled={busy}
+                      copyTitle={
+                        r.variants?.length ? "نسخ البوست " + (i + 1) : r.state.post ? "نسخ البوست" : undefined
+                      }
+                      caption={
+                        r.variants?.length
+                          ? "بوست " + (i + 1) + " من " + (r.variants.length + 1)
+                          : r.state.post
+                            ? "بوست جاهز للنسخ"
+                            : undefined
+                      }
+                      copy={(value) => copyDraft(value, i)}
+                    />
+                  ))}
                 {!!copied && (
                   <Txt tone="brand" accessibilityLiveRegion="polite">
                     {copied}

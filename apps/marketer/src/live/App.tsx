@@ -42,7 +42,7 @@ import { adsMetaHandoff } from "./ads/metaHandoff";
 import { legacyVaultCleared, requestDurableStorage, vault, vaultIsEphemeral } from "./vault";
 import { criticalEntry } from "./vaultCore";
 import { keepsSnapshot } from "./authStatus";
-import { cachedWorkspaceUsable, createWorkspaceRequests, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId, type ConfirmedRole, type WorkspacePart, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
+import { cachedWorkspaceUsable, createWaitRetries, createWorkspaceRequests, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId, type ConfirmedRole, type WorkspacePart, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
 import { WEB_COLUMN } from "../design/webColumn";
@@ -68,8 +68,10 @@ import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallationOnce, syncCampaigns } from "./programme";
-import { confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, readWorkspace, unchangedWorkspace } from "./workspaceSync";
-import { forgetAvailabilityCatalogue } from "./storefront/availabilityService";
+import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeTimer, readWorkspace, unchangedWorkspace } from "./workspaceSync";
+import { acceptSyncedLabels, forgetAvailabilityCatalogue } from "./storefront/availabilityService";
+import { stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge";
+import { nextWaitPlan, type WaitPlan } from "./catalogueSync/sync";
 import { completedEntry } from "./transitionAccess";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { OtpScreen } from "./OtpScreen";
@@ -100,7 +102,9 @@ function OnMount({ run }: { run: () => void }) {
 /** Her phone, the name she signs in with (accounts are <phone>@sales.naturecare.local), for the password manager. */
 const phoneOf = (session: Session | null) => session?.user.email?.split("@")[0] ?? "";
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
-type CachedWorkspace = { supervisorSale?: boolean; at: number; sessionId?: string; snapshot: Snapshot };
+/** `catalogue`: the change-only sync's cursor and labels (catalogueSync/), absent in a copy of an earlier version. */
+type CatalogueMeta = { cursor: string | null; labels: LabelState | null; nextChangeAt: string | null };
+type CachedWorkspace = { supervisorSale?: boolean; at: number; sessionId?: string; snapshot: Snapshot; catalogue?: CatalogueMeta | null; cursor?: string | null };
 const cacheKey = (owner: string) => "workspace." + owner;
 /** Per account: when the catalogue and the full order history were last read, and the day of the installation report
  *  (workspaceSync.ts). Forgotten with the account. */
@@ -180,6 +184,20 @@ function Home() {
   // The parts the server last answered for the account, kept as they land (the rendered snapshot reaches snapshotRef only
   // after a commit): what a light sync keeps or merges into.
   const confirmed = useRef<{ owner: string; catalog?: Catalog; orders?: Order[] }>({ owner: "" });
+  // The change-only catalogue sync's state for the account (catalogueSync/merge.ts): her cards by key, their order, the
+  // top-level keys, the cursor and the availability labels. Each sync asks only what changed since the cursor.
+  const catalogueSync = useRef<{ owner: string; state: CatalogueState } | null>(null);
+  // The catalogue's next offer, campaign or collection boundary (a foreground sync then, catalogue-delta spec §10.3).
+  const [nextChangeAt, setNextChangeAt] = useState<string | null>(null);
+  const [changeTick, setChangeTick] = useState(0);
+  // The server's clock minus the phone's, from the last sync's answer: the boundary timer plans on the server's clock.
+  const clockOffset = useRef(0);
+  const changeFired = useRef<string | null>(null);
+  // A wide event's page not ready yet (catalogueSync/sync.ts `wait`): the next try of the catalogue, and how many in a row,
+  // and the retries' timer (workspaceLoad.ts createWaitRetries). Kept out of React state: a retry that brings nothing new
+  // re-renders nothing (review of the app, acceptance round 5: the storefront re-rendered every 2-3 s for five minutes).
+  const waitPlan = useRef<WaitPlan | null>(null);
+  const waitRetries = useRef<ReturnType<typeof createWaitRetries> | null>(null);
   const [resumeGate] = useState(() => createResumeGate());
   // When the return's light sync landed: the shell moves every lane with it, as for its own syncs (workspaceSync.ts).
   const [resumedAt, setResumedAt] = useState<number>();
@@ -194,6 +212,71 @@ function Home() {
     if (!user) return;
     const id = currentSessionId.current;
     const current = () => !signal.aborted && user === owner.current && id === currentSessionId.current;
+    const onScreen = () => (shown.current.owner === user ? shown.current : { owner: user, catalog: false, orders: false, kept: undefined });
+    let cache: Promise<CachedWorkspace | null> | undefined;
+    // The copy carries the time the server last confirmed it (its stamp), not only the time it was written.
+    const getCache = () => (cache ??= Promise.all([
+      vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null), vault.get<unknown>(confirmedKey(user)).catch(() => null),
+    ]).then(([kept, stamp]) => (kept && typeof kept.at === "number" ? { ...kept, at: keptAt(kept, stamp), cursor: keptCursor(kept, stamp) } : kept)));
+    // The copy kept on the phone becomes the sync's starting point: the next sync asks only what changed since its
+    // cursor (a relaunch is a delta, not a full download), and its labels are shown with it.
+    const adoptKept = (kept: CachedWorkspace) => {
+      if (catalogueSync.current?.owner === user) return;
+      const meta = kept.catalogue ?? null;
+      catalogueSync.current = { owner: user, state: stateFromCatalog(kept.snapshot.catalog, kept.cursor ?? null, meta?.labels ?? null, meta?.nextChangeAt ?? null) };
+      // As old as the copy: the notice that the labels may have changed stays until a sync confirms them.
+      if (meta?.labels) acceptSyncedLabels(meta.labels, kept.at);
+    };
+    // One catalogue sync (catalogueSync/sync.ts) from what she holds: the state of the last sync, or the catalogue on
+    // screen with no cursor (a complete set follows). Its labels go to the availability labels; a server without the sync
+    // is read the old way, and the labels then keep their own read.
+    // `retry`: a wide event's wait retry (the wait timer below), which never starts a wait budget of its own.
+    const syncCatalog = async (light: boolean, sale: boolean, retry = false): Promise<Catalog> => {
+      const known = () => (catalogueSync.current?.owner === user ? catalogueSync.current.state : null);
+      const onScreen = () => (confirmed.current.owner === user ? confirmed.current.catalog : undefined);
+      // Nothing held yet: the copy on the phone gives its cursor even when it is not shown (read slower than the
+      // profile, an unverified session, the supervisor's shared web), so a relaunch asks only what changed.
+      const kept = !known() && !onScreen() ? await getCache().catch(() => null) : null;
+      if (!current()) throw Object.assign(Error("Request cancelled"), { name: "AbortError" });
+      const start = catalogueStart({ held: known(), onScreen: onScreen(), kept, supervisorSale: sale });
+      const out = await service.catalogueSync(start, { supervisorSale: sale, signal, light });
+      if (current()) {
+        catalogueSync.current = { owner: user, state: out.state };
+        // A wait retry that brought nothing new touches nothing on screen (the labels' confirmation time included).
+        if (!retry || out.changed) acceptSyncedLabels(out.mode === "legacy" ? null : out.state.labels);
+        if (out.clockOffset !== null) clockOffset.current = out.clockOffset;
+        setNextChangeAt(out.state.nextChangeAt);
+        // A wait: its narrow parts are on screen and her cursor kept; the same sync is asked again after the server's
+        // hint, in a row until WAIT.budget of waiting is spent (only an event starts another). Any other answer ends it.
+        waitPlan.current = nextWaitPlan(waitPlan.current, out, retry, Math.random);
+        waitRetries.current?.plan(waitPlan.current ? waitPlan.current.delay : null);
+      }
+      return out.state.catalog;
+    };
+    // A wide event's wait retry (the wait timer below): the catalogue sync alone, from the state held for her, on the
+    // storefront of the workspace on screen, and only its catalogue lands. No session check, profile, orders, sync
+    // cursors (it never counts toward ORDERS_FULL_EVERY) or copy on the phone: the event that started the wait read
+    // those, and the next event writes the copy. A failed retry ends the wait; the next event asks again.
+    if (options?.waitRetry) {
+      const held = catalogueSync.current?.owner === user ? catalogueSync.current.state : null;
+      const profile = snapshotRef.current?.profile;
+      const parts = onScreen();
+      if (!held || !profile || downloadRef.current || !parts.catalog || parts.kept !== undefined) {
+        if (current()) { waitPlan.current = null; waitRetries.current?.plan(null); }
+        return;
+      }
+      // The storefront the load below syncs: the supervisor's shared sale or hers; the leaders' shop its own.
+      const sale = supervisorWorkspace(supervisorApp, sharedSalesWeb, profile.role);
+      const storefront = sellerWorkspace(sale, profile) ? sale : supervisorApp;
+      const catalog = await syncCatalog(true, storefront, true).catch((problem: unknown) => {
+        if (current()) { waitPlan.current = null; waitRetries.current?.plan(null); }
+        throw problem;
+      });
+      if (!current()) return;
+      if (confirmed.current.owner === user && confirmed.current.catalog !== undefined) confirmed.current = { ...confirmed.current, catalog };
+      setSnapshot((s) => (s && s.catalog !== catalog ? { ...s, catalog } : s));
+      return;
+    }
     if (downloadRef.current) { setDownloadProof(undefined); fail(""); }
     // The ordinary workspace predates this session RPC and supports legacy servers.
     // The download path needs an explicit decision, even on a partially upgraded server.
@@ -245,12 +328,6 @@ function Home() {
         throw problem;
       }
     }
-    const onScreen = () => (shown.current.owner === user ? shown.current : { owner: user, catalog: false, orders: false, kept: undefined });
-    let cache: Promise<CachedWorkspace | null> | undefined;
-    // The copy carries the time the server last confirmed it (its stamp), not only the time it was written.
-    const getCache = () => (cache ??= Promise.all([
-      vault.get<CachedWorkspace>(cacheKey(user)).catch(() => null), vault.get<unknown>(confirmedKey(user)).catch(() => null),
-    ]).then(([kept, stamp]) => (kept && typeof kept.at === "number" ? { ...kept, at: keptAt(kept, stamp) } : kept)));
     const usableCache = (kept: CachedWorkspace | null): kept is CachedWorkspace =>
       !downloadRef.current && !(sharedSalesWeb && kept?.snapshot?.profile?.role === "supervisor") && cachedWorkspaceUsable(kept, {
       expiresAt: sessionRef.current?.expires_at, id, verified: sessionVerified, supervisorBuild: supervisorApp,
@@ -263,6 +340,7 @@ function Home() {
         const now = onScreen();
         if (!showKept || !current() || now.catalog || now.orders || !usableCache(kept)) return;
         shown.current = { owner: user, catalog: true, orders: true, kept: kept.at };
+        adoptKept(kept);
         setSnapshot((s) => (s ? { ...s, catalog: kept.snapshot.catalog, orders: kept.snapshot.orders } : kept.snapshot));
         setParts(startParts({ catalog: true, orders: true }, true));
       }).catch(() => {});
@@ -290,6 +368,7 @@ function Home() {
       if (current()) {
         if (usableCache(kept)) {
           shown.current = { owner: user, catalog: true, orders: true, kept: kept.at };
+          adoptKept(kept);
           setSnapshot(kept.snapshot);
           setParts(idleParts);
           setCachedAt(kept.at);
@@ -301,6 +380,7 @@ function Home() {
           setCachedAt(undefined);
           if (e instanceof ServerError && e.definitive) {
             savedWorkspace.current = undefined;
+            catalogueSync.current = null;
             void vault.remove(cacheKey(user)).catch(() => {});
             void vault.remove(confirmedKey(user)).catch(() => {});
           }
@@ -353,10 +433,14 @@ function Home() {
         // copy over its limit every time; the next change or catalogue read writes again).
         // Unchanged, only a tiny stamp says the server confirmed that copy now, so an offline launch shows the time of the
         // last sync rather than of the last change (workspaceSync.ts confirmedStamp).
-        const record = { catalog, orders, profile, sessionId: id, supervisorSale };
+        // The catalogue sync's cursor and labels go with the copy (catalogueSync/). Only the labels count as a change: a
+        // new cursor alone rides on the stamp, so an idle sync writes nothing but the stamp.
+        const synced = catalogueSync.current?.owner === user && catalogueSync.current.state.catalog === catalog ? catalogueSync.current.state : null;
+        const meta: CatalogueMeta | null = synced ? { cursor: synced.cursor, labels: synced.labels, nextChangeAt: synced.nextChangeAt } : null;
+        const record = { catalog, orders, profile, sessionId: id, supervisorSale, labels: meta?.labels ?? null };
         const saved = savedWorkspace.current?.owner === user ? savedWorkspace.current : undefined;
         if (unchangedWorkspace(saved?.record, record)) {
-          const stamp = confirmedStamp(saved, Date.now());
+          const stamp = confirmedStamp(saved, Date.now(), meta?.cursor);
           if (stamp) void vault.set(confirmedKey(user), stamp).catch(() => {});
           return;
         }
@@ -364,7 +448,7 @@ function Home() {
         savedWorkspace.current = entry;
         // Do not persist team codes, pending applications or team permissions in the sales cache.
         void vault.set(cacheKey(user), { at: entry.at, sessionId: id, supervisorSale,
-          snapshot: { profile: { ...profile, supervision: undefined }, catalog, orders } }).then(() => { entry.written = true; }).catch(() => {});
+          snapshot: { profile: { ...profile, supervision: undefined }, catalog, orders }, catalogue: meta }).then(() => { entry.written = true; }).catch(() => {});
       } else {
         savedWorkspace.current = undefined;
         tracking.clear();
@@ -383,7 +467,7 @@ function Home() {
     // The leader shop only receives the catalogue. A marketer's shell opens with her profile and each part lands independently.
     if (!seller) {
       try {
-        const catalog = await service.catalog(signal);
+        const catalog = await syncCatalog(!!options?.light, supervisorApp);
         if (!current()) return;
         shown.current = { owner: user, catalog: true, orders: true };
         setSnapshot({ profile, catalog, orders: [] });
@@ -400,6 +484,7 @@ function Home() {
     showKept = false;
     const before = onScreen();
     if (roleChanged || confirmed.current.owner !== user) confirmed.current = { owner: user };
+    if (roleChanged) catalogueSync.current = null;
     setSnapshot((s) => (s && !roleChanged ? (s.profile === profile ? s : { ...s, profile }) : { profile, catalog: empty, orders: [] }));
     setParts((x) => same(x, startParts(before, before.kept !== undefined)));
     const load = <K extends WorkspacePart>(part: K, fetch: () => Promise<Snapshot[K]>) => fetch().then((value) => {
@@ -421,7 +506,7 @@ function Home() {
       cursors: syncCursors.current(user), shown: before,
       confirmed: () => (confirmed.current.owner === user ? confirmed.current : {}),
     }, {
-      catalog: () => service.catalog(signal, supervisorSale), orders: () => service.orders(signal), orderPage: () => service.orderPage(signal),
+      catalog: (light) => syncCatalog(!!light, supervisorSale), orders: () => service.orders(signal), orderPage: () => service.orderPage(signal),
     }, { catalog: (fetch) => load("catalog", fetch), orders: (fetch) => load("orders", fetch) }, Date.now());
     if (current()) syncCursors.update(user, cursors(syncCursors.current(user)));
     if (!current()) return;
@@ -439,6 +524,64 @@ function Home() {
   }, []);
   const reload = useCallback((options?: WorkspaceReloadOptions) =>
     workspaceRequests.run((signal) => loadWorkspace(signal, options), options?.background), [loadWorkspace, workspaceRequests]);
+  // The catalogue's next boundary she can see (an offer, a campaign or a collection starting or ending): one light sync
+  // then, plus a random 0–5 minutes, only in the foreground; due in the background, it fires on the return. A boundary
+  // fires once (workspaceSync.ts nextChangeTimer): a sync that answers the same one (a wide event's wait, a failure)
+  // arms nothing more, and the next event or the safety check asks instead. A fire that only joined a load already in
+  // flight is not counted: it is asked again once that load ends. A far boundary is looked at again within a day
+  // (changeTick). The time is the server's (the last answer's server_time), so a phone clock ahead of the server does
+  // not sync before the boundary.
+  useEffect(() => {
+    const plan = nextChangeTimer(nextChangeAt, Date.now() + clockOffset.current, changeFired.current);
+    if (!plan) return;
+    let due = false;
+    const fire = () => {
+      if (!owner.current) return;
+      const joined = workspaceRequests.busy();
+      if (!joined) changeFired.current = nextChangeAt;
+      void reload({ background: true, light: true, catalogue: true }).catch(() => {}).then(() => {
+        if (joined) { setChangeTick((n) => n + 1); return; }
+        // A fire that reached the server before the boundary (the phone's clock changed after the last answer set the
+        // offset) is not counted: the timer is armed again on the clock that sync just corrected.
+        if (changeFired.current === nextChangeAt && boundaryFired(nextChangeAt, Date.now() + clockOffset.current) === null) {
+          changeFired.current = null;
+          setChangeTick((n) => n + 1);
+        }
+      });
+    };
+    const timer = setTimeout(() => {
+      if (!plan.sync) { setChangeTick((n) => n + 1); return; }
+      if (AppState.currentState === "active") fire();
+      else due = true;
+    }, plan.delay);
+    const appState = AppState.addEventListener("change", (next) => {
+      if (next === "active" && due) { due = false; fire(); }
+    });
+    return () => { clearTimeout(timer); appState.remove(); };
+  }, [nextChangeAt, changeTick, reload, workspaceRequests]);
+  // A wide event's page not ready yet (a store-wide offer, a margin or tier change): the catalogue is asked again after
+  // the server's hint (each sync's outcome plans the next try, syncCatalog above), only in the foreground. Leaving the
+  // app stops the timer and the return arms it again; a retry that joined a load in flight is asked again once that load
+  // ends with no answer of its own (workspaceLoad.ts createWaitRetries). No periodic sync: the tries end with the event
+  // or once WAIT.budget of waiting is spent.
+  useEffect(() => {
+    const waits = createWaitRetries({
+      requests: workspaceRequests,
+      retry: (signal) => (owner.current ? loadWorkspace(signal, { waitRetry: true }) : Promise.resolve()),
+      active: () => AppState.currentState === "active",
+    });
+    waitRetries.current = waits;
+    const appState = AppState.addEventListener("change", (next) => {
+      if (next === "active") waits.resume();
+      else waits.pause();
+    });
+    return () => {
+      waits.stop();
+      appState.remove();
+      if (waitRetries.current === waits) waitRetries.current = null;
+      waitPlan.current = null;
+    };
+  }, [loadWorkspace, workspaceRequests]);
   useEffect(() => {
     let active = true;
     void Promise.all([hasBiometricLogin(server.sessionKey),vault.get("biometric-appearance")]).then(([enabled,appearance]) => { if (active) {setSavedLogin(enabled);if(enabled) setGateAppearance(readAppearance(appearance));} }).catch(() => {}).finally(() => { if (active) setBiometricReady(true); });
@@ -455,6 +598,10 @@ function Home() {
         if (owner.current && owner.current !== id) { void syncCursors.forget(owner.current).catch(() => {}); void forgetAvailabilityCatalogue(); }
         savedWorkspace.current = undefined;
         confirmed.current = { owner: id };
+        catalogueSync.current = null;
+        setNextChangeAt(null);
+        waitPlan.current = null;
+        waitRetries.current?.stop();
         lastSyncAt.current = undefined;
         workspaceRequests.cancel();
         owner.current = id;

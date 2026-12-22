@@ -4,7 +4,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['scripts/ci/postgres-17.sh', 'scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'docs/verification/**', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
+    paths: ['scripts/ci/postgres-17.sh', 'scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'docs/verification/**', 'scripts/realtime-production-apply.cjs', 'docs/perf/catalogue-delta-measure.json', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
 permissions:
   contents: read
 # Superseded commits of the same PR cannot ship. Never cancel another PR or a main run.
@@ -40,8 +40,46 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      # The same files and order as `npm test`, one quarter per job; each job still runs its files one at a time.
-      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/4 tests/*.test.cjs
+      # The same files and order as `npm test`, one quarter per job; each job still runs its files one at a time. The
+      # catalogue suites run in the `catalogue` job below.
+      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/4 $(ls tests/*.test.cjs | grep -v '^tests/catalogue-')
+  # The catalogue suites (the change-only sync adds about 23 minutes of PGlite on one core): short groups of their own,
+  # so that no shard of this check or of «Check notification flow» nears its limit; the seeded random suite runs as two
+  # seeds of 100 changes, and `labels` holds the labels and the night. `rest` takes every other tests/catalogue-*.test.cjs,
+  # so a new file always runs somewhere.
+  catalogue:
+    name: catalogue (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {group: random-1, files: tests/catalogue-sync-random.test.cjs, seed: '20261219', steps: '100'}
+          - {group: random-2, files: tests/catalogue-sync-random.test.cjs, seed: '20261220', steps: '100'}
+          - {group: sync, files: 'tests/catalogue-sync.test.cjs tests/catalogue-sync-compat.test.cjs tests/catalogue-trigger-coverage.test.cjs tests/catalogue-closure-pin.test.cjs tests/catalogue-load-model.test.cjs'}
+          - {group: subset, files: 'tests/catalogue-subset-core.test.cjs tests/catalogue-sync-roles.test.cjs'}
+          - {group: patches, files: 'tests/catalogue-sync-offers.test.cjs tests/catalogue-sync-pricing.test.cjs'}
+          - {group: maintenance, files: 'tests/catalogue-maintenance.test.cjs tests/catalogue-subset-work.test.cjs tests/catalogue-rank-snapshot.test.cjs'}
+          - {group: labels, files: 'tests/catalogue-availability-labels.test.cjs tests/catalogue-availability-labels-budget.test.cjs tests/catalogue-label-batch.test.cjs tests/catalogue-label-flips.test.cjs tests/catalogue-label-lap.test.cjs tests/catalogue-labels-after-prune.test.cjs tests/catalogue-labels-changed-only.test.cjs tests/catalogue-night-shards.test.cjs'}
+          # Production's real migration order and column order, and the installed apps' RPCs, against the catalogue eight.
+          - {group: compat, files: 'tests/catalogue-production-order.test.cjs tests/catalogue-app-rpc-compat.test.cjs'}
+          - {group: rest, files: rest}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - env:
+          FILES: ${{ matrix.files }}
+          CATALOGUE_SYNC_SEED: ${{ matrix.seed }}
+          CATALOGUE_SYNC_STEPS: ${{ matrix.steps }}
+        run: |
+          if [ "$FILES" = rest ]; then
+            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|production-order|app-rpc-compat)\.test\.cjs$')
+          fi
+          node --test --test-concurrency=1 $FILES
   # The Realtime chat database tests (team chat on Realtime, PR C1): tests/chat/*.test.cjs, which `npm test` and the
   # shards above leave out, one group per family so each job stays well under eight minutes and re-runs alone.
   chat-db:

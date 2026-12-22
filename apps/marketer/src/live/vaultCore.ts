@@ -22,6 +22,8 @@ export type SealedStore = {
   read(name: string): Promise<unknown>;
   write(name: string, record: SealedRecord): Promise<void>;
   delete(name: string): Promise<void>;
+  /** The entry names that start with `prefix` (the copy's page records, cataloguePages.ts recordPageIo). */
+  names?(prefix: string): Promise<string[]>;
 };
 
 export const VAULT_LIMIT = 6 * 1024 * 1024;
@@ -114,6 +116,7 @@ export function memoryStore(subtle: SubtleCrypto): SealedStore & { entries: Map<
     read: async (name) => entries.get(name),
     write: async (name, record) => { entries.set(name, record); },
     delete: async (name) => { entries.delete(name); },
+    names: async (prefix) => [...entries.keys()].filter((name) => name.startsWith(prefix)),
   };
 }
 

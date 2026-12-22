@@ -1,0 +1,398 @@
+// Phase B of the change-only catalogue sync (catalogue-delta spec §10.1): the driver (src/live/catalogueSync/sync.ts)
+// that asks the sync RPC page by page with her cursor, applies the pages once the last one arrived, repairs a patch that
+// does not fit or a lost order, retries a busy server with a random spread, and falls back to the old full read on a
+// server that does not have the sync yet (PGRST202). Driven with a stub server.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { BUSY_MESSAGE, createCatalogueSync, RETRY, WAIT, waitRetry } from "../src/live/catalogueSync/sync.ts";
+import { emptyState, gkey, orderHash, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
+import type { Product } from "../src/live/model.ts";
+import { createHash } from "node:crypto";
+
+type Call = { rpc: string; cursor: string | null; page: string | null };
+const card = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, category_id: "c", description: "", price: 1, max_profit: 1, max_order_qty: null, media: [], ...extra }) as Product;
+const fail = (code: string) => Object.assign(Error(code), { code });
+function server(script: (call: Call, n: number) => SyncAnswer | Error) {
+  const calls: Call[] = [];
+  const sleeps: number[] = [];
+  let fallbacks = 0;
+  const fallbackSales: boolean[] = [];
+  const io = {
+    call: async (rpc: string, args: { p_cursor: string | null; p_page: string | null }) => {
+      const call = { rpc, cursor: args.p_cursor, page: args.p_page };
+      calls.push(call);
+      const out = script(call, calls.length);
+      if (out instanceof Error) throw out;
+      return out;
+    },
+    fallback: async (_signal?: AbortSignal, supervisorSale?: boolean) => { fallbacks++; fallbackSales.push(!!supervisorSale); return { categories: [], provinces: [], areas: [], products: [card("old")] }; },
+    sleep: async (ms: number) => { sleeps.push(ms); },
+    random: () => 0.5,
+  };
+  return { io, calls, sleeps, fallbacks: () => fallbacks, fallbackSales };
+}
+const top = { categories: [], provinces: [], areas: [] };
+
+test("a first sync reads every page with the same cursor, then applies them at once; the cursor comes from the last", async () => {
+  const s = server((call) => call.page === null
+    ? { schema: 2, mode: "full", complete: true, reason: "first", cards: [card("a")], top, page: "p1.1" }
+    : { schema: 2, mode: "full", complete: true, cards: [card("b")], order: ["s:a", "s:b"], cursor: "c1.x" });
+  const sync = createCatalogueSync(s.io);
+  const r = await sync.run(emptyState(), { supervisorSale: false });
+  assert.deepEqual(s.calls, [{ rpc: "catalogue_sync", cursor: null, page: null }, { rpc: "catalogue_sync", cursor: null, page: "p1.1" }]);
+  assert.equal(r.mode, "full");
+  assert.equal(r.state.cursor, "c1.x");
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["a", "b"]);
+});
+
+test("the supervisor's shared storefront asks supervisor_catalogue_sync, as service.catalog mirrors her RPC", async () => {
+  const s = server(() => ({ schema: 2, mode: "delta", cursor: "c1.y" }));
+  await createCatalogueSync(s.io).run({ ...emptyState(), cursor: "c1.x" }, { supervisorSale: true });
+  assert.equal(s.calls[0].rpc, "supervisor_catalogue_sync");
+  assert.equal(s.calls[0].cursor, "c1.x");
+});
+
+test("an interrupted run keeps the old state and cursor: nothing of its pages is applied", async () => {
+  const s = server((call) => (call.page === null ? { schema: 2, mode: "delta", cards: [card("z")], page: "p1.1" } : fail("08006")));
+  const start = { ...emptyState(), cursor: "c1.old" };
+  await assert.rejects(createCatalogueSync(s.io).run(start, { supervisorSale: false }));
+  assert.equal(start.cursor, "c1.old");
+  assert.equal(start.byKey.size, 0);
+});
+
+test("a busy server (55P03, 57014) is asked again after a random spread that grows, at most RETRY.tries times", async () => {
+  let busy = 2;
+  const s = server(() => (busy-- > 0 ? fail(busy ? "55P03" : "57014") : { schema: 2, mode: "delta", cursor: "c1.y" }));
+  const r = await createCatalogueSync(s.io).run({ ...emptyState(), cursor: "c1.x" }, { supervisorSale: false });
+  assert.equal(r.state.cursor, "c1.y");
+  assert.equal(s.sleeps.length, 2);
+  assert.ok(s.sleeps[1] > s.sleeps[0], "the spread grows");
+  assert.ok(s.sleeps.every((ms) => ms >= RETRY.base / 2 && ms <= RETRY.max));
+  const always = server(() => fail("55P03"));
+  await assert.rejects(createCatalogueSync(always.io).run(emptyState(), { supervisorSale: false }), (e: { code?: string }) => e.code === "55P03");
+  assert.equal(always.calls.length, RETRY.tries + 1);
+});
+
+test("other errors (a gate refusal) are thrown at once, for the definitive-denial path", async () => {
+  const s = server(() => fail("42501"));
+  await assert.rejects(createCatalogueSync(s.io).run(emptyState(), { supervisorSale: false }), /42501/);
+  assert.equal(s.calls.length, 1);
+  assert.deepEqual(s.sleeps, []);
+});
+
+test("a server without the sync (PGRST202) reads the old full catalogue, with no cursor, and is not asked again", async () => {
+  const s = server(() => fail("PGRST202"));
+  const sync = createCatalogueSync(s.io);
+  const r = await sync.run(emptyState(), { supervisorSale: false });
+  assert.equal(r.mode, "legacy");
+  assert.equal(r.state.cursor, null);
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["old"]);
+  await sync.run(r.state, { supervisorSale: false });
+  assert.equal(s.calls.length, 1, "this launch keeps to the old read");
+  assert.equal(s.fallbacks(), 2);
+  // A light sync (an event, the safety cycle) keeps the catalogue on screen, as before the sync: no full read on a timer.
+  const kept = await sync.run(r.state, { supervisorSale: false, light: true });
+  assert.equal(kept.state, r.state);
+  assert.equal(kept.changed, false);
+  assert.equal(s.fallbacks(), 2);
+  assert.deepEqual(s.fallbackSales, [false, false]);
+});
+
+test("a patch that does not fit fetches those cards; an order mismatch fetches the order, then any missing card", async () => {
+  const held = { schema: 2, mode: "full", complete: true, cards: [card("a"), card("b")], top, order: ["s:a", "s:b"], cursor: "c1.a" } as SyncAnswer;
+  const s = server((call) => {
+    if (call.page === null) return held;
+    return { schema: 2 };
+  });
+  const sync = createCatalogueSync(s.io);
+  const first = (await sync.run(emptyState(), { supervisorSale: false })).state;
+  const target = ["s:c", "s:b"];
+  const s2 = server((call) => {
+    if (call.page === null) return { schema: 2, mode: "delta", patches: [{ f: ["price"], r: [["s:a", "other", 9]] }], order_hash: orderHash(target), cursor: "c1.b" };
+    if (call.page === "cards:other") return { schema: 2, cards: [card("a", { price: 9 })] };
+    if (call.page === "order") return { schema: 2, order: target };
+    if (call.page === "cards:c") return { schema: 2, cards: [card("c")] };
+    throw Error("unexpected " + call.page);
+  });
+  const r = await createCatalogueSync(s2.io).run(first, { supervisorSale: false });
+  assert.deepEqual(s2.calls.map((c) => c.page), [null, "cards:other", "order", "cards:c"]);
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["c", "b"]);
+  assert.equal(r.state.cursor, "c1.b");
+  assert.equal(gkey(r.state.catalog.products[0]), "s:c");
+});
+
+test("cards are fetched at most 150 ids a call: an option's id adds its family, and the server answers 300 families", async () => {
+  const ids = Array.from({ length: 650 }, (_, i) => "p" + i);
+  const s = server((call) => {
+    if (call.page === null) return { schema: 2, mode: "delta", patches: [{ f: ["price"], r: ids.map((id) => ["s:" + id, id, 2]) }], cursor: "c1.b" };
+    const asked = String(call.page).slice(6).split(",");
+    return { schema: 2, cards: asked.map((id) => card(id)), after: Object.fromEntries(asked.map((id) => ["s:" + id, null])) };
+  });
+  await createCatalogueSync(s.io).run({ ...emptyState(), cursor: "c1.a" }, { supervisorSale: false });
+  const sizes = s.calls.filter((c) => c.page?.startsWith("cards:")).map((c) => String(c.page).slice(6).split(",").length);
+  assert.deepEqual(sizes, [150, 150, 150, 150, 50]);
+});
+
+test("a 404 without a code, or an answer that is not a sync answer (schema 2), is also a server without the sync", async () => {
+  const notFound = server(() => Object.assign(Error("not in this fixture"), { status: 404 }));
+  assert.equal((await createCatalogueSync(notFound.io).run(emptyState(), { supervisorSale: false })).mode, "legacy");
+  const other = server(() => ({} as SyncAnswer));
+  const r = await createCatalogueSync(other.io).run(emptyState(), { supervisorSale: false });
+  assert.equal(r.mode, "legacy");
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["old"]);
+  const denied = server(() => Object.assign(Error("refused"), { status: 403, code: "42501" }));
+  await assert.rejects(createCatalogueSync(denied.io).run(emptyState(), { supervisorSale: false }), /refused/);
+});
+
+test("the order hash is computed by io.digest (native, off the JS thread), and not again when nothing moved", async () => {
+  const keys = ["s:a", "s:b"];
+  let answer: SyncAnswer = { schema: 2, mode: "full", complete: true, cards: [card("a"), card("b")], top, order: keys, order_hash: orderHash(keys), cursor: "c1.a" };
+  const s = server(() => answer);
+  const digested: string[] = [];
+  const io = { ...s.io, digest: async (text: string) => { digested.push(text); return createHash("sha256").update(text).digest("hex"); } };
+  const sync = createCatalogueSync(io);
+  const first = await sync.run(emptyState(), { supervisorSale: false });
+  assert.deepEqual(digested, ["s:a,s:b"]);
+  answer = { schema: 2, mode: "delta", patches: [{ f: ["price"], r: [["s:a", "a", 5]] }], order_hash: orderHash(keys), cursor: "c1.b" };
+  const idle = await sync.run(first.state, { supervisorSale: false });
+  assert.equal(idle.state.catalog.products[0].price, 5);
+  assert.equal(digested.length, 1, "the same order and the same hash: not hashed again");
+  answer = { schema: 2, mode: "delta", order_hash: "0123456789abcdef", cursor: "c1.c" };
+  s.calls.length = 0;
+  await sync.run(idle.state, { supervisorSale: false }).catch(() => {});
+  assert.ok(digested.length >= 2, "a different hash is hashed");
+  assert.equal(s.calls[1]?.page, "order", "a different hash asks for the order");
+});
+
+test("a requested card neither returned nor removed is asked once more; still missing, the stale card is never kept", async () => {
+  const family = { ...card("b"), family: { id: "F", name: "F", option_name: "x" }, options: [{ ...card("b"), option_value: "1", available: true }, { ...card("c"), option_value: "2", available: true }] } as Product;
+  const keys = ["s:a", "f:F"];
+  const held = await createCatalogueSync(server(() => ({ schema: 2, mode: "full", complete: true, cards: [card("a"), family], top, order: keys, cursor: "c1.a" })).io)
+    .run(emptyState(), { supervisorSale: false });
+  const s = server((call) => {
+    if (call.page === null) return { schema: 2, mode: "delta", patches: [{ f: ["price"], r: [["s:a", "a2", 9], ["f:F", "c", 8]] }], cursor: "c1.b" };
+    if (call.page === "cards:a2,c") return { schema: 2, mode: "delta", cards: [card("a", { price: 9 })], removed: [], after: { "s:a": null } };
+    if (call.page === "cards:c") return { schema: 2, mode: "delta", cards: [], removed: [] };
+    throw Error("unexpected " + call.page);
+  });
+  await assert.rejects(createCatalogueSync(s.io).run(held.state, { supervisorSale: false }), /catalogue_sync_unrepaired|unexpected/);
+  assert.deepEqual(s.calls.slice(0, 3).map((c) => c.page), [null, "cards:a2,c", "cards:c"]);
+});
+
+test("repairs that do not converge reset to a complete set once, after a spread; a second failure soon after does not", async () => {
+  let clock = 1_000_000;
+  const s = server((call) => {
+    if (call.page === "order") return { schema: 2 } as SyncAnswer;
+    if (call.cursor === null) return { schema: 2, mode: "full", complete: true, reason: "first", cards: [card("a"), card("b")], top, order: ["s:a", "s:b"], cursor: "c1.z" };
+    return { schema: 2, mode: "delta", cards: [card("q")], cursor: "c1.y" };
+  });
+  const sync = createCatalogueSync({ ...s.io, now: () => clock });
+  const held = { ...emptyState(), cursor: "c1.x" };
+  const r = await sync.run(held, { supervisorSale: false });
+  assert.equal(r.mode, "full");
+  assert.equal(r.state.cursor, "c1.z");
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["a", "b"]);
+  assert.deepEqual(s.calls.map((c) => [c.cursor, c.page]), [["c1.x", null], ["c1.y", "order"], [null, null]]);
+  assert.equal(s.sleeps.length, 1, "a spread before the complete set");
+  s.calls.length = 0;
+  clock += 1_000;
+  await assert.rejects(sync.run({ ...r.state, cursor: "c1.x" }, { supervisorSale: false }), /catalogue_sync_order/);
+  assert.equal(s.calls.some((c) => c.cursor === null), false, "not reset again within the backoff");
+});
+
+test("a server still busy after the retries is not a lost connection: no offline mode, a busy message", async () => {
+  const s = server(() => Object.assign(fail("57014"), { connection: true, definitive: false, status: 500 }));
+  const problem = await createCatalogueSync(s.io).run({ ...emptyState(), cursor: "c1.x" }, { supervisorSale: false }).catch((e: unknown) => e) as { connection?: boolean; message?: string; code?: string };
+  assert.equal(s.calls.length, RETRY.tries + 1);
+  assert.equal(problem.connection, false, "she is online: the copy on screen does not switch to offline mode");
+  assert.equal(problem.code, "57014");
+  assert.equal(problem.message, BUSY_MESSAGE);
+});
+
+test("an order repair over more than one cards: call (201 missing) keeps every card in its place", async () => {
+  const ids = Array.from({ length: 200 }, (_, i) => "n" + i);
+  const target = ["s:a", ...ids.map((id) => "s:" + id)];
+  const s = server((call) => {
+    if (call.cursor === null) return { schema: 2, mode: "full", complete: true, cards: [card("a")], top, order: ["s:a"], cursor: "c1" };
+    if (call.page === null) return { schema: 2, mode: "delta", order_hash: "0000000000000000", cursor: "c2" };
+    if (call.page === "order") return { schema: 2, order: target };
+    // Answered with no place: the order already gave every card its place.
+    return { schema: 2, cards: String(call.page).slice(6).split(",").map((id) => card(id)) };
+  });
+  const sync = createCatalogueSync(s.io);
+  const first = await sync.run(emptyState(), { supervisorSale: false });
+  const r = await sync.run(first.state, { supervisorSale: false });
+  assert.deepEqual(s.calls.slice(1).map((c) => c.page?.slice(0, 6) ?? null), [null, "order", "cards:", "cards:"]);
+  assert.deepEqual(r.state.order, target);
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["a", ...ids], "the cards of the second chunk are not dropped by the first");
+  assert.equal(r.state.byKey.size, 201);
+  assert.equal(r.state.cursor, "c2");
+});
+
+test("the outcome carries the server clock's offset from the phone's (server_time), for the next_change_at timer", async () => {
+  const server0 = Date.UTC(2026, 11, 21, 9);
+  const phone = server0 + 2 * 3_600_000; // the phone's clock runs two hours ahead
+  const s = server(() => ({ schema: 2, mode: "delta", server_time: new Date(server0).toISOString(), next_change_at: new Date(server0 + 3_600_000).toISOString(), cursor: "c1.b" }));
+  const r = await createCatalogueSync({ ...s.io, now: () => phone }).run({ ...emptyState(), cursor: "c1.a" }, { supervisorSale: false });
+  assert.equal(r.clockOffset, -2 * 3_600_000);
+  const none = server(() => ({ schema: 2, mode: "delta", cursor: "c1.b" }));
+  assert.equal((await createCatalogueSync(none.io).run({ ...emptyState(), cursor: "c1.a" }, { supervisorSale: false })).clockOffset, null);
+});
+
+// ---- A wide event's page not ready yet: `mode: 'wait'` (doc §19.2) ----
+
+const offerOf = (id: string, remaining: number) => ({ id, kind: "percent", value: 10, remaining });
+async function heldWithLabels() {
+  const s = server(() => ({ schema: 2, mode: "full", complete: true, cards: [card("a", { offer: offerOf("o1", 5) }), card("b")], top, order: ["s:a", "s:b"], cursor: "c1.a",
+    next_change_at: "2026-12-22T00:00:00Z", labels: { all: true, dict: { k1: { label: "available" } }, set: { a: "k1" } } }));
+  return (await createCatalogueSync(s.io).run(emptyState(), { supervisorSale: false })).state;
+}
+
+test("a wait answer applies its narrow parts as a delta, keeps the cursor and the order, and never asks the order or cards", async () => {
+  const held = await heldWithLabels();
+  const s = server((call) => call.page === null
+    ? { schema: 2, mode: "wait", retry_ms: 2500, server_time: "2026-12-21T09:00:00Z",
+      cards: [card("b", { price: 7 }), card("n")], patches: [{ f: ["price"], r: [["s:a", "a", 9], ["s:zz", "zz", 3]] }],
+      remaining: { o1: 0 }, labels: { dict: { k2: { label: "out" } }, set: { a: "k2" } } }
+    : Error("unexpected " + call.page));
+  const r = await createCatalogueSync(s.io).run(held, { supervisorSale: false });
+  assert.deepEqual(s.calls.map((c) => [c.cursor, c.page]), [["c1.a", null]], "no order, no cards: while the wide event is pending");
+  assert.equal(r.mode, "wait");
+  assert.equal(r.retryMs, 2500);
+  assert.equal(r.state.cursor, "c1.a", "her cursor stays: the same call is asked again");
+  assert.equal(r.state.nextChangeAt, "2026-12-22T00:00:00Z");
+  assert.deepEqual(r.state.order, ["s:a", "s:b"]);
+  assert.deepEqual(r.state.catalog.products.map((p) => [p.id, p.price]), [["a", 9], ["b", 7]]);
+  assert.equal((r.state.catalog.products[0].offer as { remaining: number }).remaining, 0, "the limited offer that ran out shows at once");
+  assert.equal(r.state.byKey.has("s:n"), false, "a card she lacks waits for the answer that ends the wait (its place)");
+  assert.deepEqual(r.state.labels?.products, { a: { label: "out" } });
+  assert.equal(r.changed, true);
+});
+
+test("a wait on a later page applies the pages before it as narrow parts too, and keeps the cursor", async () => {
+  const held = await heldWithLabels();
+  const s = server((call) => call.page === null
+    ? { schema: 2, mode: "delta", server_time: "2026-12-21T09:00:00Z", patches: [{ f: ["price"], r: [["s:a", "a", 4]] }], cards: [card("m")], after: { "s:m": "s:b" }, page: "p.1",
+      next_change_at: "2026-12-21T12:00:00Z" }
+    : { schema: 2, mode: "wait", retry_ms: 900, server_time: "2026-12-21T09:00:01Z", removed: ["s:b"] });
+  const r = await createCatalogueSync(s.io).run(held, { supervisorSale: false });
+  assert.deepEqual(s.calls.map((c) => c.page), [null, "p.1"]);
+  assert.equal(r.mode, "wait");
+  assert.equal(r.state.cursor, "c1.a");
+  assert.deepEqual(r.state.order, ["s:a"]);
+  assert.deepEqual(r.state.catalog.products.map((p) => [p.id, p.price]), [["a", 4]]);
+});
+
+test("a wait retry is exactly one RPC, the storefront's sync: no order, no cards, no old full read", async () => {
+  const held = await heldWithLabels();
+  for (const supervisorSale of [false, true]) {
+    const s = server(() => ({ schema: 2, mode: "wait", retry_ms: 2_000, cards: [card("b", { price: 3 }), card("n")], removed: ["s:zz"] }));
+    // As App's wait retry runs it (syncCatalog(true, …, true)): light, from the state held for her.
+    const r = await createCatalogueSync(s.io).run(held, { supervisorSale, light: true });
+    assert.deepEqual(s.calls.map((c) => [c.rpc, c.cursor, c.page]), [[supervisorSale ? "supervisor_catalogue_sync" : "catalogue_sync", "c1.a", null]]);
+    assert.equal(s.fallbacks(), 0);
+    assert.equal(r.mode, "wait");
+  }
+});
+
+test("the next try after a wait: the server's hint with a spread, clamped, bounded by WAIT.budget", () => {
+  assert.deepEqual(waitRetry(0, 2_000, () => 0.5), { delay: 2_000, tries: 1, waited: 2_000 });
+  const low = waitRetry(3, 2_000, () => 0)!, high = waitRetry(3, 2_000, () => 0.99999)!;
+  assert.ok(low.delay < 2_000 && high.delay > 2_000 && low.delay >= 1_500 && high.delay <= 2_500, "a spread around the hint");
+  assert.equal(low.tries, 4);
+  assert.equal(waitRetry(0, 60_000, () => 0.5)!.delay, WAIT.max);
+  assert.equal(waitRetry(0, 10, () => 0.5)!.delay, WAIT.min);
+  assert.equal(waitRetry(0, undefined, () => 0.5)!.delay, WAIT.fallback, "no hint: the default");
+  assert.equal(waitRetry(40, 2_000, () => 0.5, WAIT.budget + 1), null, "bounded: then the next event or the safety cycle");
+});
+
+test("the waits end on a time budget, not a count: many short hints keep trying, five minutes of waiting stop", () => {
+  // 25 short hints (0.7 s each, a small backlog) are 17.5 s of waiting: the wide event may still be converging.
+  const short = waitRetry(25, 700, () => 0.5, 25 * 700);
+  assert.deepEqual(short, { delay: 700, tries: 26, waited: 25 * 700 + 700 });
+  // The waiting so far is summed; once WAIT.budget is spent, the next event or the safety cycle asks instead.
+  assert.equal(waitRetry(30, 8_000, () => 0.5, WAIT.budget), null);
+  assert.equal(waitRetry(0, 8_000, () => 0.5)!.waited, 8_000);
+});
+
+// Review of the app (acceptance round 5): a wait on page k>0 returned, and the retry started again from page 0, so every
+// retry downloaded the pages before k again (phase B: up to 60 calls and 4.0 MB instead of 16 and 1.14 MB at 5,200
+// SKUs). The pages that came are kept with the page token of the one that waits, for the same cursor and storefront,
+// within WAIT.resume of the first page: the retry asks that page alone. Older, the sync starts again from the first page
+// (whose snapshot is fresh), so a hide made meanwhile still reaches her within that bound; and a sync that ended a
+// resumed wait asks once more from its new cursor, which brings what changed during the wait.
+function paged(held: Awaited<ReturnType<typeof heldWithLabels>>, script: (call: Call, n: number) => SyncAnswer | Error) {
+  let t = Date.UTC(2026, 12 - 1, 21, 9);
+  const s = server(script);
+  const sync = createCatalogueSync({ ...s.io, now: () => t });
+  return { s, sync, held, tick: (ms: number) => { t += ms; } };
+}
+const page0: SyncAnswer = { schema: 2, mode: "delta", server_time: "2026-12-21T09:00:00Z", patches: [{ f: ["price"], r: [["s:a", "a", 4]] }],
+  cards: [card("m")], after: { "s:m": "s:a" }, page: "p.1", next_change_at: "2026-12-21T12:00:00Z" };
+const waitPage: SyncAnswer = { schema: 2, mode: "wait", retry_ms: 900, server_time: "2026-12-21T09:00:01Z", removed: ["s:b"] };
+
+test("a wait on a later page is resumed at that page: the pages before it are not downloaded again", async () => {
+  let ready = false;
+  const p = paged(await heldWithLabels(), (call) => {
+    if (call.cursor === "c1.a" && call.page === null) return page0;
+    if (call.cursor === "c1.a" && call.page === "p.1") return ready ? { schema: 2, mode: "delta", removed: ["s:b"], cursor: "c1.b" } : waitPage;
+    if (call.cursor === "c1.b" && call.page === null) return { schema: 2, mode: "delta", cursor: "c1.c", server_time: "2026-12-21T09:00:05Z" };
+    if (call.cursor === "c1.c" && call.page === null) return { schema: 2, mode: "delta", cursor: "c1.c" };
+    return Error("unexpected " + call.cursor + " " + call.page);
+  });
+  const first = await p.sync.run(p.held, { supervisorSale: false });
+  assert.equal(first.mode, "wait");
+  p.tick(1_000);
+  // Still waiting: the retry asks the waiting page alone, and applies the kept pages' narrow parts again with it.
+  const second = await p.sync.run(first.state, { supervisorSale: false, light: true });
+  assert.equal(second.mode, "wait");
+  assert.deepEqual(second.state.catalog.products.map((x) => [x.id, x.price]), [["a", 4]]);
+  p.tick(1_000);
+  ready = true;
+  const done = await p.sync.run(second.state, { supervisorSale: false, light: true });
+  assert.deepEqual(p.s.calls.map((c) => [c.cursor, c.page]), [["c1.a", null], ["c1.a", "p.1"], ["c1.a", "p.1"], ["c1.a", "p.1"], ["c1.b", null]],
+    "page 0 once; then the waiting page alone; then one call from the new cursor for what changed meanwhile");
+  assert.equal(done.mode, "delta");
+  assert.equal(done.state.cursor, "c1.c");
+  assert.deepEqual(done.state.order, ["s:a", "s:m"]);
+  assert.deepEqual(done.state.catalog.products.map((x) => [x.id, x.price]), [["a", 4], ["m", 1]]);
+  assert.equal(done.changed, true);
+  // The kept pages are gone with the wait: the next sync starts from the new cursor's first page.
+  await p.sync.run(done.state, { supervisorSale: false, light: true });
+  assert.deepEqual(p.s.calls.at(-1), { rpc: "catalogue_sync", cursor: "c1.c", page: null });
+});
+
+test("resumed pages are kept only for WAIT.resume, for the same cursor and storefront, and dropped after a failed page", async () => {
+  const p = paged(await heldWithLabels(), (call) => (call.page === null ? page0 : call.page === "p.1" ? waitPage : Error("unexpected " + call.page)));
+  const first = await p.sync.run(p.held, { supervisorSale: false });
+  p.tick(WAIT.resume + 1);
+  await p.sync.run(first.state, { supervisorSale: false, light: true });
+  assert.deepEqual(p.s.calls.map((c) => c.page), [null, "p.1", null, "p.1"], "too old: from the first page again, for a fresh snapshot");
+  p.tick(1_000);
+  await p.sync.run(first.state, { supervisorSale: true, light: true });
+  assert.deepEqual(p.s.calls.slice(4).map((c) => [c.rpc, c.page]), [["supervisor_catalogue_sync", null], ["supervisor_catalogue_sync", "p.1"]], "another storefront");
+  const broken = paged(await heldWithLabels(), (call, n) => (call.page === null ? page0 : n === 3 ? Object.assign(Error("صفحة غير صالحة"), { code: "22023" }) : waitPage));
+  const w = await broken.sync.run(broken.held, { supervisorSale: false });
+  await assert.rejects(broken.sync.run(w.state, { supervisorSale: false, light: true }), /صفحة غير صالحة/);
+  await broken.sync.run(w.state, { supervisorSale: false, light: true });
+  assert.deepEqual(broken.s.calls.map((c) => c.page), [null, "p.1", "p.1", null, "p.1"], "a refused page token is not asked again");
+});
+
+// Review of the app (acceptance round 5, nit): a proxy's or captive portal's 404, or an answer that is not the sync's, on
+// a light sync (an event, the boundary timer, a wait retry) started the old full read (8.5 MB). A light sync with a
+// catalogue held fails instead, keeps the catalogue on screen and leaves the server's sync in use; only a full load
+// falls back to the old read.
+test("a light sync that meets a 404 or an answer that is not the sync's fails without the old full read", async () => {
+  const held = await heldWithLabels();
+  for (const answer of [() => Object.assign(Error("not found"), { status: 404 }), () => ({}) as SyncAnswer]) {
+    let seen = 0;
+    const s = server(() => { seen++; return seen === 1 ? answer() : { schema: 2, mode: "delta", cursor: "c1.b" }; });
+    const sync = createCatalogueSync(s.io);
+    await assert.rejects(sync.run(held, { supervisorSale: false, light: true }));
+    assert.equal(s.fallbacks(), 0, "no old full read on a light sync");
+    const next = await sync.run(held, { supervisorSale: false, light: true });
+    assert.equal(next.mode, "delta", "the sync stays in use for the launch");
+  }
+  const old = server(() => fail("PGRST202"));
+  assert.equal((await createCatalogueSync(old.io).run(held, { supervisorSale: false })).mode, "legacy", "a full load still falls back");
+});

@@ -3,7 +3,8 @@ import { TeamShortcuts } from "./TeamMotion";
 // turn it. The order rows stay in place as she turns, each leading to the same snapshot that produced its count.
 import React, { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
-import { ArrowLeft, ChevronLeft, ClipboardList, Clock3, PackageCheck, Truck, UsersRound, Wallet, type LucideIcon } from "lucide-react-native";
+import { ArrowLeft, ChevronLeft, PackageCheck, Wallet, type LucideIcon } from "lucide-react-native";
+import { ClipboardList, Clock3, Truck, UsersRound } from "../../design/icons/pathGlyphs";
 import { MetricTile, withAlpha } from "@naturecare/ui";
 import { HeroStage, StageRise, type StagePanel } from "@naturecare/ui/src/HeroStage";
 import { StageRing, StageRoll } from "@naturecare/ui/src/StageFigures";

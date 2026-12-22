@@ -17,10 +17,11 @@
 // refreshes every lane.
 //
 // Everything here is pure (or takes its storage), so the tests drive it directly; App.tsx and Shell.tsx carry it out.
-import type { Order } from "./model";
+import type { Catalog, Order } from "./model";
 import type { WorkspaceReloadOptions } from "./workspaceLoad";
 import type { NotificationDestination } from "./storefront/notificationDestination";
 import { labelLifetime } from "./storefront/availabilityRefresh.ts";
+import { emptyState, stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge.ts";
 
 /** The safety cycle, only while the app is in the foreground: 15 minutes ±20% per cycle, backing off to 30 minutes on
  *  failure (and back to 15 after a success). The connection coming back (connection.ts) syncs within 0–5 s. Offline it
@@ -55,18 +56,22 @@ const due = (at: number | undefined, every: number, now: number) => at === undef
  *  is also kept on the phone in `sync.<owner>` so it runs once per app version per day across launches. The catalogue
  *  has no time here: nothing reads it on a clock any more. */
 export type SyncCursors = { ordersAt?: number; installed?: { key: string; day: string } };
-export type ReadPlan = { catalogue: "read" | "keep"; orders: "full" | "page" };
+/** `sync`: the catalogue delta of a light sync (catalogue_sync with her cursor, about 150 bytes when nothing changed;
+ *  on a server without it, the catalogue on screen is kept). `read`: an explicit reload, also the delta, or the old full
+ *  read on a server without it. */
+export type ReadPlan = { catalogue: "read" | "sync"; orders: "full" | "page" };
 type OnScreen = { catalog: boolean; orders: boolean; kept?: number };
 
-/** A light sync of a workspace already on screen (and confirmed by the server, not the copy kept on the phone) keeps the
- *  catalogue unless it asks for it (an offer boundary), and reads only the first page of orders between full reads. Every
- *  other reload (first entry, pull to refresh, «إعادة المحاولة», a role change) reads everything, as before. */
+/** A light sync of a workspace already on screen (and confirmed by the server, not the copy kept on the phone) asks the
+ *  catalogue delta only, unless it asks for the catalogue (an offer boundary), and reads only the first page of orders
+ *  between full reads. Every other reload (first entry, pull to refresh, «إعادة المحاولة», a role change) reads
+ *  everything, as before (the catalogue part of it is also the delta since the change-only sync, catalogueSync/). */
 export function planWorkspaceRead(request: WorkspaceReloadOptions | undefined,
   state: { cursors: SyncCursors; shown: OnScreen; hasSnapshot: boolean }, now: number): ReadPlan {
   const light = !!request?.light && state.hasSnapshot && state.shown.catalog && state.shown.orders && state.shown.kept === undefined;
   if (!light) return { catalogue: "read", orders: "full" };
   return {
-    catalogue: request?.catalogue ? "read" : "keep",
+    catalogue: request?.catalogue ? "read" : "sync",
     orders: due(state.cursors.ordersAt, ORDERS_FULL_EVERY, now) ? "full" : "page",
   };
 }
@@ -88,7 +93,7 @@ export function unchangedWorkspace(saved: Readonly<Record<string, unknown>> | un
 /** The first page of her orders, as api.ts `orderPage` reads it. */
 export type OrderPage = { rows: readonly Order[]; complete: boolean };
 /** What a reload reads with: the services, bound to the reload's signal (App: `service.*`). */
-export type WorkspaceSource<C> = { catalog(): Promise<C>; orders(): Promise<Order[]>; orderPage(): Promise<OrderPage> };
+export type WorkspaceSource<C> = { catalog(light?: boolean): Promise<C>; orders(): Promise<Order[]>; orderPage(): Promise<OrderPage> };
 /** How a part that was read lands on screen (App's `load`): it is shown and becomes the confirmed part. */
 export type WorkspaceLand<C> = { catalog(fetch: () => Promise<C>): Promise<C>; orders(fetch: () => Promise<Order[]>): Promise<Order[]> };
 
@@ -102,19 +107,19 @@ export async function readWorkspace<C>(request: WorkspaceReloadOptions | undefin
   const start = state.confirmed();
   const known = start.catalog !== undefined && start.orders !== undefined ? { catalog: start.catalog } : null;
   const plan = planWorkspaceRead(request, { cursors: state.cursors, shown: state.shown, hasSnapshot: !!known }, now);
-  const keep = plan.catalogue === "keep" && known;
+  const light = plan.catalogue === "sync" && !!known;
   let orders = plan.orders;
   const ordersNow = () => state.confirmed().orders ?? [];
   const full = () => source.orders().then((rows) => shareOrders(ordersNow(), rows));
   const [catalog, orderList] = await Promise.allSettled([
-    keep ? Promise.resolve(keep.catalog) : land.catalog(() => source.catalog()),
+    land.catalog(() => source.catalog(light)),
     land.orders(orders === "full" ? full : () => source.orderPage().then((page) => {
       if (pageCovers(page, request?.order)) return mergeOrderPage(ordersNow(), page);
       orders = "full";
       return full();
     })),
   ]);
-  const read: ReadPlan = { catalogue: keep ? "keep" : "read", orders };
+  const read: ReadPlan = { catalogue: light ? "sync" : "read", orders };
   const arrived = { catalogue: catalog.status === "fulfilled", orders: orderList.status === "fulfilled" };
   return { catalog, orders: orderList, read, cursors: (latest: SyncCursors) => afterWorkspaceRead(latest, read, arrived, now) };
 }
@@ -125,10 +130,57 @@ export async function readWorkspace<C>(request: WorkspaceReloadOptions | undefin
  *  An unchanged sync no longer rewrites the copy, so its own time can be much older than the last sync; offline,
  *  «طلباتي» shows the stamp's time instead. */
 export const confirmedKey = (owner: string) => "workspace-confirmed." + owner;
-type Stamp = { copy: number; at: number };
-/** The stamp for an unchanged sync at `now`: only for a copy written this launch (its write succeeded), named by its time. */
-export function confirmedStamp(saved: { at: number; written: boolean } | undefined, now: number): Stamp | null {
-  return saved?.written ? { copy: saved.at, at: now } : null;
+type Stamp = { copy: number; at: number; cursor?: string };
+/** The stamp for an unchanged sync at `now`: only for a copy written this launch (its write succeeded), named by its time.
+ *  It also carries the catalogue cursor of that sync (catalogueSync/): nothing changed, so the copy is exactly what the
+ *  server would build at that cursor, and the next launch asks only what changed since. */
+export function confirmedStamp(saved: { at: number; written: boolean } | undefined, now: number, cursor?: string | null): Stamp | null {
+  if (!saved?.written) return null;
+  return typeof cursor === "string" ? { copy: saved.at, at: now, cursor } : { copy: saved.at, at: now };
+}
+/** The catalogue cursor for the copy read from the phone: its stamp's, when the stamp names this very copy, else the
+ *  copy's own; null (a complete set at the next sync) for a copy of an earlier version. */
+export function keptCursor(kept: { at: number; catalogue?: { cursor?: unknown } | null }, stamp: unknown): string | null {
+  const s = stamp as Partial<Stamp> | null | undefined;
+  if (s && typeof s === "object" && s.copy === kept.at && typeof s.cursor === "string") return s.cursor;
+  const own = kept.catalogue?.cursor;
+  return typeof own === "string" ? own : null;
+}
+
+/** The catalogue's next offer, campaign or collection boundary (the sync's `next_change_at`) syncs once more at that time
+ *  plus a random 0–5 minutes, only while the app is in the foreground (catalogue-delta spec §10.3), so the phones that
+ *  show it do not all ask in the same second. More than a day away: none (the safety cycle and the next events come
+ *  first). Already past: within the spread. */
+export const NEXT_CHANGE_SPREAD = 300_000;
+export function nextChangeDelay(at: string | null | undefined, now: number, random: () => number = Math.random): number | null {
+  const when = typeof at === "string" ? Date.parse(at) : Number.NaN;
+  if (!Number.isFinite(when) || when - now > 24 * 3_600_000) return null;
+  return Math.max(0, when - now) + Math.floor(Math.min(0.99999, Math.max(0, random())) * NEXT_CHANGE_SPREAD);
+}
+/** The timer for next_change_at (App). Within a day: a light sync at nextChangeDelay. Farther: a timer that only looks
+ *  again once the boundary is within a day, or after a day when it is farther (later syncs answer the same string, so
+ *  nothing else would re-arm it).
+ *  `now`: the server's time (the phone's plus the last answer's offset, App), so a phone clock ahead of the server's
+ *  does not sync before the boundary. `fired`: the boundary the last timer synced for. A boundary fires once: the same
+ *  one again (a wide event's wait answer keeps it, a sync that keeps failing, a server that still answers it) arms no
+ *  timer, so it never turns into a periodic sync; the next event or the 15-minute safety check asks instead (owner, 19
+ *  December 2026). App does not count a fire that only joined a load already in flight (it asks once that load ends). */
+export function nextChangeTimer(at: string | null | undefined, now: number, fired: string | null, random: () => number = Math.random): { delay: number; sync: boolean } | null {
+  const when = typeof at === "string" ? Date.parse(at) : Number.NaN;
+  if (!Number.isFinite(when) || fired === at) return null;
+  const day = 24 * 3_600_000;
+  // At most a day: a boundary weeks away would pass setTimeout's 2^31−1 ms, which a browser fires at once (a hot loop).
+  if (when - now > day) return { delay: Math.min(day, when - now - day), sync: false };
+  return { delay: nextChangeDelay(at, now, random) ?? 0, sync: true };
+}
+/** After a boundary's fire and its sync: the boundary counts as fired (nextChangeTimer then arms nothing more for it) once
+ *  the server's clock (`serverNow`: the phone's plus the offset that sync set) has reached it; a fire that reached the
+ *  server early (the phone's clock changed after the last answer set the offset) is not counted, so the timer is armed
+ *  again on the corrected clock. A time that cannot be read is never armed again. */
+export function boundaryFired(at: string | null | undefined, serverNow: number): string | null {
+  if (typeof at !== "string") return null;
+  const when = Date.parse(at);
+  return Number.isFinite(when) && serverNow < when ? null : at;
 }
 /** The time to show for the copy read from the phone: its stamp's, when the stamp names this very copy and is newer. */
 export function keptAt(kept: { at: number }, stamp: unknown): number {
@@ -330,4 +382,26 @@ export function createSyncCursors(storage: Storage) {
       await storage.remove(syncKey(owner));
     },
   };
+}
+
+/** The copy kept on the phone, as App reads it (its `cursor` is keptCursor's). */
+type KeptCopy = {
+  supervisorSale?: boolean; cursor?: string | null; snapshot?: { catalog?: Catalog };
+  catalogue?: { labels?: LabelState | null; nextChangeAt?: string | null } | null;
+};
+/** The state a catalogue sync starts from (App syncCatalog): the last sync's; else the catalogue on screen with no
+ *  cursor; else the copy kept on the phone, shown or not (an unverified session, the supervisor on the shared web, a copy
+ *  read after the server answered), with its cursor, so a relaunch is a delta and not the complete set (the server's
+ *  viewer check answers a complete set to anyone else); else nothing (a complete set). A copy of the other storefront
+ *  (the supervisor's shop against her marketer catalogue) is not used. */
+export function catalogueStart(from: { held: CatalogueState | null; onScreen: Catalog | undefined; kept: KeptCopy | null; supervisorSale: boolean }): CatalogueState {
+  const { held, onScreen, kept } = from;
+  if (held && (!onScreen || held.catalog === onScreen)) return held;
+  if (onScreen) return stateFromCatalog(onScreen, null, null);
+  const catalog = kept?.snapshot?.catalog;
+  if (kept && catalog && Array.isArray(catalog.products) && !!kept.supervisorSale === from.supervisorSale) {
+    const meta = kept.catalogue ?? null;
+    return stateFromCatalog(catalog, typeof kept.cursor === "string" ? kept.cursor : null, meta?.labels ?? null, meta?.nextChangeAt ?? null);
+  }
+  return emptyState();
 }

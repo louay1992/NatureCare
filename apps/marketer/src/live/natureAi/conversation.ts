@@ -1,3 +1,4 @@
+import { marketingPost, type PostBrief } from "./marketingPost.ts";
 import { reviewPlan, reads, type ReviewPlan, type ReviewCard } from "./agentReview.ts";
 import type { Catalog, Order, Product, ProductOption } from "../model.ts";
 import { cents, orderStatusLabel } from "../model.ts";
@@ -37,6 +38,7 @@ export type ChatState = {
   budget?: number;
   math?: { base: number; profit: number; fee: number; qty: number };
   selection?: Selection;
+  post?: PostBrief;
   writing?: "later" | "expensive" | "post" | "reply" | "contact";
   training?: boolean;
   pending?: "compare" | "alternative" | "complement" | "write" | "design" | "fact";
@@ -51,6 +53,7 @@ export type Answer = {
   ids: string[];
   text: string;
   draft?: string;
+  variants?: string[];
   selection?: Selection;
   tool?: Tool;
   prompts?: string[];
@@ -193,6 +196,8 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
       "تأكّدي من الرقم والاتصال وراجعي خيار إعادة الإرسال بشاشة الدخول. لا تشاركي رمز التحقّق معي أو مع أي شخص. إعدادات الحماية ضمن حسابي ثم الأمان.",
       { group: "account" },
     );
+  const post = marketingPost(raw, prior, env);
+  if (post) return post;
   const fact = systemFact(q, prior.fact);
   if (env.privateAgent) {
     const requestedDays = q.match(/(?:^| )(\d+) (?:يوم|ايام)(?: |$)/)?.[1];

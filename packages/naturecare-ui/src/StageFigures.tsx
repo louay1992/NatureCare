@@ -6,16 +6,18 @@
 // Needs react-native-reanimated; imported from its own path (`@naturecare/ui/src/StageFigures`).
 import React, { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Svg, { Circle } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { useStageEntry } from "./HeroStage";
 import { PumpCounter, type PumpCounterProps } from "./PumpCounter";
 import { useUITheme } from "./theme";
 import { withAlpha } from "./color";
 import { EASE_OUT } from "./curves";
+import { circlePath } from "./svgPath";
 
 const NEVER = ReduceMotion.Never;
-const Arc = Animated.createAnimatedComponent(Circle);
+// Paths, not Circles: the ring mounts with its panel on every turn of the stage (svgPath.ts).
+const Arc = Animated.createAnimatedComponent(Path);
 const clamp = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0);
 
 /** A ring filled to `value` (0–1) clockwise from the top, its centre holding `children` (the percentage). */
@@ -25,6 +27,7 @@ export function StageRing({ value, size = 92, stroke = 8, color, track, order = 
   const theme = useUITheme();
   const entry = useStageEntry();
   const r = (size - stroke) / 2, length = 2 * Math.PI * r;
+  const ring = circlePath(size / 2, size / 2, r);
   const share = useSharedValue(entry.animate ? 0 : clamp(value));
   useEffect(() => {
     const to = clamp(value);
@@ -37,8 +40,8 @@ export function StageRing({ value, size = 92, stroke = 8, color, track, order = 
   return (
     <View testID={testID} style={{ width: size, height: size }}>
       <Svg width={size} height={size} style={{ transform: [{ rotate: "-90deg" }] }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track ?? withAlpha(theme.onHero, 0.16)} strokeWidth={stroke} fill="none" />
-        <Arc cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
+        <Path d={ring} stroke={track ?? withAlpha(theme.onHero, 0.16)} strokeWidth={stroke} fill="none" />
+        <Arc d={ring} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
           strokeDasharray={`${length} ${length}`} animatedProps={props} />
       </Svg>
       <View style={[StyleSheet.absoluteFill, styles.center]}>{children}</View>
