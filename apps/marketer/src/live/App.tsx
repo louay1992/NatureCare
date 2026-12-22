@@ -42,7 +42,7 @@ import { adsMetaHandoff } from "./ads/metaHandoff";
 import { legacyVaultCleared, requestDurableStorage, vault, vaultIsEphemeral } from "./vault";
 import { criticalEntry } from "./vaultCore";
 import { keepsSnapshot } from "./authStatus";
-import { cachedWorkspaceUsable, createWaitRetries, createWorkspaceRequests, fillParts, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId, type ConfirmedRole, type WorkspacePart, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
+import { cachedWorkspaceUsable, createCopyFollowUp, createWaitRetries, createWorkspaceRequests, fillParts, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId, type ConfirmedRole, type WorkspacePart, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
 import { WEB_COLUMN } from "../design/webColumn";
@@ -71,7 +71,7 @@ import { reportInstallationOnce, syncCampaigns } from "./programme";
 import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, copyAtCursor, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeTimer, readWorkspace, unchangedWorkspace } from "./workspaceSync";
 import { acceptSyncedLabels, confirmSyncedLabels, forgetAvailabilityCatalogue } from "./storefront/availabilityService";
 import { stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge";
-import { failedWaitPlan, nextWaitPlan, type WaitPlan } from "./catalogueSync/sync";
+import { CATCH_UP, failedWaitPlan, nextWaitPlan, type WaitPlan } from "./catalogueSync/sync";
 import { completedEntry } from "./transitionAccess";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { OtpScreen } from "./OtpScreen";
@@ -202,8 +202,11 @@ function Home() {
   // re-renders nothing (review of the app, acceptance round 5: the storefront re-rendered every 2-3 s for five minutes).
   const waitPlan = useRef<WaitPlan | null>(null);
   const waitRetries = useRef<ReturnType<typeof createWaitRetries> | null>(null);
+  // The one ask after the copy of several pages is written (workspaceLoad.ts createCopyFollowUp).
+  const copyFollowUp = useRef(createCopyFollowUp());
   // When the server last confirmed the prices on screen, while they wait for a new confirmation: the copy kept on the
-  // phone until the server answers, a wide event being prepared, a check that got no answer. Undefined: confirmed. The
+  // phone until the server answers, a wide event being prepared, a check that got no answer, several pages read one after
+  // the other until the ask that follows them is answered in one. Undefined: confirmed. The
   // shell says so (PriceCheckNotice), and never gives them the time of a sync that did not confirm them.
   const [unconfirmedAt, setUnconfirmedAt] = useState<number>();
   const [resumeGate] = useState(() => createResumeGate());
@@ -248,11 +251,16 @@ function Home() {
       const kept = !known() && !onScreen() ? await getCache().catch(() => null) : null;
       if (!current()) throw Object.assign(Error("Request cancelled"), { name: "AbortError" });
       const start = catalogueStart({ held: known(), onScreen: onScreen(), kept, supervisorSale: sale });
-      const out = await service.catalogueSync(start, { supervisorSale: sale, signal, light });
+      const follow = copyFollowUp.current, started = Date.now();
+      follow.started();
+      const out = await service.catalogueSync(start, { supervisorSale: sale, signal, light }).catch((problem: unknown) => { follow.failed(); throw problem; });
+      // Several pages: all of them are right as of the moment the first was asked for, and one more ask is owed.
+      const several = out.mode !== "wait" && out.stats.pages > 1;
+      const copied = follow.landed(several);
       if (current()) {
         const before = catalogueSync.current?.owner === user ? catalogueSync.current.at : kept?.at;
-        catalogueSync.current = { owner: user, state: out.state, at: out.mode === "wait" && before !== undefined ? before : Date.now() };
-        setUnconfirmedAt(out.mode === "wait" ? catalogueSync.current.at : undefined);
+        catalogueSync.current = { owner: user, state: out.state, at: out.mode === "wait" && before !== undefined ? before : several ? started : Date.now() };
+        setUnconfirmedAt(out.mode === "wait" || several ? catalogueSync.current.at : undefined);
         // A wait retry that brought no new label draws none again: only the time they were confirmed moves.
         if (retry && out.state.labels === start.labels) { if (out.mode !== "legacy") confirmSyncedLabels(out.state.labels); }
         else acceptSyncedLabels(out.mode === "legacy" ? null : out.state.labels);
@@ -260,7 +268,7 @@ function Home() {
         setNextChangeAt(out.state.nextChangeAt);
         // A wait: its narrow parts are on screen and her cursor kept; the same sync is asked again after the server's
         // hint, in a row until WAIT.budget of waiting is spent (only an event starts another). Any other answer ends it.
-        waitPlan.current = nextWaitPlan(waitPlan.current, out, retry, Math.random);
+        waitPlan.current = nextWaitPlan(waitPlan.current, out, retry, Math.random, copied);
         waitRetries.current?.plan(waitPlan.current ? waitPlan.current.delay : null);
       }
       return out.state.catalog;
@@ -268,10 +276,17 @@ function Home() {
     const keepCopy = (record: SavedWorkspace, meta: CatalogueMeta | null, at: number) => {
       const entry = { owner: user, record, at, written: false };
       savedWorkspace.current = entry;
+      const follow = copyFollowUp.current, pages = follow.writing();
       // Do not persist team codes, pending applications or team permissions in the sales cache.
       void vault.set(cacheKey(user), { at, sessionId: record.sessionId, supervisorSale: record.supervisorSale,
         snapshot: { profile: { ...record.profile, supervision: undefined }, catalog: record.catalog, orders: record.orders }, catalogue: meta })
-        .then(() => { entry.written = true; }).catch(() => {});
+        .then(() => { entry.written = true; }).catch(() => {})
+        .then(() => {
+          // The copy of several pages took its time: one more ask, unless one is out or planned already.
+          if (!follow.ended(pages) || user !== owner.current || follow !== copyFollowUp.current || waitPlan.current) return;
+          waitPlan.current = CATCH_UP;
+          waitRetries.current?.plan(CATCH_UP.delay);
+        });
     };
     // A wide event's wait retry (the wait timer below): the catalogue sync alone, from the state held for her, on the
     // storefront of the workspace on screen, and only its catalogue lands. No session check, profile, orders or sync
@@ -309,6 +324,7 @@ function Home() {
         if (unchangedWorkspace(saved.record, { ...saved.record, profile, catalog, labels: ended.state.labels })) {
           const stamp = confirmedStamp(saved, at, ended.state.cursor);
           if (stamp) void vault.set(confirmedKey(user), stamp).catch(() => {});
+          copyFollowUp.current.unchanged();
         } else keepCopy({ ...saved.record, profile, catalog, labels: ended.state.labels }, catalogueMeta(ended.state), at);
       }
       return;
@@ -482,6 +498,7 @@ function Home() {
         if (unchangedWorkspace(saved?.record, record)) {
           const stamp = confirmedStamp(saved, Date.now(), meta?.cursor);
           if (stamp) void vault.set(confirmedKey(user), stamp).catch(() => {});
+          copyFollowUp.current.unchanged();
           return;
         }
         // Written for its new orders or profile while the event waits, it is still as old as its catalogue.
@@ -659,6 +676,7 @@ function Home() {
         setNextChangeAt(null);
         waitPlan.current = null;
         waitRetries.current?.stop();
+        copyFollowUp.current = createCopyFollowUp();
         lastSyncAt.current = undefined;
         workspaceRequests.cancel();
         owner.current = id;

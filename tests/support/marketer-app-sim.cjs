@@ -204,7 +204,7 @@ function launch({user,supervisor=false,clock,net,vault,storage,server,random,wat
   digest:async text=>crypto.createHash('sha256').update(text,'utf8').digest('hex'),
  };
  const driver=drv.createCatalogueSync(io);
- const catalogueSync=ref(null),waitPlan=ref(null);
+ const catalogueSync=ref(null),waitPlan=ref(null),copyFollowUp=ref(load.createCopyFollowUp());
  const workspaceRequests=load.createWorkspaceRequests();
  const nothing=()=>{},no=async()=>undefined;
  const unknown=[];
@@ -214,12 +214,12 @@ function launch({user,supervisor=false,clock,net,vault,storage,server,random,wat
   unknown,AppState,Date:PhoneDate,Math:phoneMath,setTimeout:setTimer,clearTimeout:clearTimer,
   useCallback:f=>f,useEffect:f=>f(),ServerError,
   ...load,...sync,supervisorWorkspace,activeSupervisor,sellerWorkspace,keepsSnapshot,
-  stateFromCatalog:merge.stateFromCatalog,nextWaitPlan:drv.nextWaitPlan,failedWaitPlan:drv.failedWaitPlan,
+  stateFromCatalog:merge.stateFromCatalog,nextWaitPlan:drv.nextWaitPlan,CATCH_UP:drv.CATCH_UP,failedWaitPlan:drv.failedWaitPlan,
   createWaitRetries:deps=>load.createWaitRetries({...deps,timers:{set:setTimer,clear:clearTimer}}),
   supervisorApp:supervisor,sharedSalesWeb:false,
   owner:ref(user),currentSessionId:ref('session-'+user),sessionRef:ref({expires_at:4e9}),downloadRef:ref(false),
   claimTicket:ref(null),existingProof:ref(false),lockRef:ref({app:false}),trustKey:id=>'trust.'+id,otp:{claim:no,trust:no},
-  shown:ref({owner:user,catalog:false,orders:false}),confirmed:ref({owner:user}),snapshotRef,catalogueSync,waitPlan,
+  shown:ref({owner:user,catalog:false,orders:false}),confirmed:ref({owner:user}),snapshotRef,catalogueSync,waitPlan,copyFollowUp,
   waitRetries:ref(null),clockOffset:ref(0),changeFired:ref(null),lastSyncAt:ref(undefined),savedWorkspace:ref(undefined),
   syncCursors:sync.createSyncCursors(store),vault:store,workspaceRequests,resumeGate:sync.createResumeGate(clock.now),
   empty:{categories:[],products:[],provinces:[],areas:[]},

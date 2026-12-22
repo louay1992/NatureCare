@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, nextChangeTimer, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
+import { createCopyFollowUp } from "../src/live/workspaceLoad.ts";
 import { failedWaitPlan, nextWaitPlan, WAIT, type SyncOutcome } from "../src/live/catalogueSync/sync.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
@@ -125,7 +126,7 @@ test("a wide event's wait asks the catalogue again after the hint, in the foregr
   // joined load) is driven in wait-retry.test.ts; here, App's wiring of it.
   const app = read("live/App.tsx");
   const sync = app.slice(app.indexOf("const syncCatalog = async"), app.indexOf("const usableCache ="));
-  assert.match(sync, /waitPlan\.current = nextWaitPlan\(waitPlan\.current, out, retry, Math\.random\);\s+waitRetries\.current\?\.plan\(waitPlan\.current \? waitPlan\.current\.delay : null\)/,
+  assert.match(sync, /waitPlan\.current = nextWaitPlan\(waitPlan\.current, out, retry, Math\.random, copied\);\s+waitRetries\.current\?\.plan\(waitPlan\.current \? waitPlan\.current\.delay : null\)/,
     "a wait outcome plans the next try (bounded), any other clears it");
   const effect = app.slice(app.indexOf("const waits = createWaitRetries({") - 200, app.indexOf("const waits = createWaitRetries({") + 1000);
   assert.match(effect, /active: \(\) => AppState\.currentState === "active"/, "armed only in the foreground");
@@ -237,6 +238,42 @@ test("a boundary fire that reached the server early is not counted as fired; one
   assert.match(effect, /boundaryFired\(nextChangeAt, Date\.now\(\) \+ clockOffset\.current\)/, "the fire's sync decides, on the offset it set");
 });
 
+test("the copy of several pages, once written, is followed by one ask unless a sync that started later covers it", () => {
+  // Alone: the copy ended, nothing asks: one ask. Its own pages are the only ones that count, once.
+  const alone = createCopyFollowUp();
+  alone.started();
+  assert.equal(alone.landed(true), false);
+  const copy = alone.writing();
+  assert.equal(alone.writing(), false, "the next copies (a small change) ask for nothing");
+  assert.equal(alone.ended(copy), true);
+  assert.equal(alone.ended(false), false);
+  // The copy ended while a sync was out: its landing says that one more is owed.
+  const out = createCopyFollowUp();
+  out.started(); out.landed(true);
+  const second = out.writing();
+  out.started();
+  assert.equal(out.ended(second), false, "the sync that is out plans it");
+  assert.equal(out.landed(false), true);
+  out.started();
+  assert.equal(out.landed(false), false, "one, never a loop");
+  // A sync that starts after the copy ended has read everything.
+  const later = createCopyFollowUp();
+  later.started(); later.landed(true);
+  const third = later.writing();
+  later.started();
+  later.ended(third);
+  later.failed();
+  later.started();
+  assert.equal(later.landed(false), false, "the lost ask was asked again after the copy");
+  // Pages that needed no new copy.
+  const same = createCopyFollowUp();
+  same.started(); same.landed(true); same.unchanged();
+  assert.equal(same.writing(), false);
+  const app = read("live/App.tsx");
+  assert.match(app, /const several = out\.mode !== "wait" && out\.stats\.pages > 1;/);
+  assert.match(app, /setUnconfirmedAt\(out\.mode === "wait" \|\| several \? catalogueSync\.current\.at : undefined\);/, "an ask still owed: the prices do not read as final");
+});
+
 test("a wait retry whose answer was lost is asked again, later each time, within the wait's one budget", () => {
   // The scenarios test (tests/catalogue-event-interruptions.test.cjs): one lost answer with the network up ended the
   // retries, and a hide, a price or a sold-out option waited for the 15-minute safety check.
@@ -295,26 +332,58 @@ test("tries that failed without an answer leave the next event a budget of its o
   assert.equal(nextWaitPlan(answered, wait, false, middle)?.waited, 102_000, "a wait that was answered is one budget, as before");
 });
 
-test("a set of several pages is followed by one catalogue sync at once; it plans none after it, and a lost one is asked again", () => {
+test("a complete answer of several pages is followed by one more ask, also when it was itself a catch-up; one page ends it", () => {
   // Each page is read at its own moment and the cursor is the first page's: a price changed meanwhile on a page that had
-  // arrived stayed old until the next event, up to the 15-minute safety check (review of 22 December 2026).
+  // arrived stayed old until the next event, up to the 15-minute safety check (review of 22 December 2026). The catch-up of
+  // a store-wide event is several pages too, so what holds for the first download holds for it.
   const middle = () => 0.5;
   const pages = (n: number) => ({ pages: n } as SyncOutcome["stats"]);
+  const several = { mode: "delta" as const, stats: pages(4) };
   const now = { delay: 0, tries: 0, waited: 0, catchUp: true };
   assert.deepEqual(nextWaitPlan(null, { mode: "full", stats: pages(16) }, false, middle), now, "the first download");
   assert.deepEqual(nextWaitPlan({ delay: 2_000, tries: 3, waited: 6_000 }, { mode: "delta", stats: pages(16) }, true, middle), now, "the pages of a store-wide event");
   for (const mode of ["full", "delta"] as const) assert.equal(nextWaitPlan(null, { mode, stats: pages(1) }, false, middle), null, "one page is one moment");
   assert.equal(nextWaitPlan(null, { mode: "legacy", stats: pages(0) }, false, middle), null, "the old full read has no cursor to ask from");
-  // Never a loop: the catch-up itself, whatever it brings, plans nothing more.
-  assert.equal(nextWaitPlan(now as never, { mode: "delta", stats: pages(1) }, true, middle), null);
-  assert.equal(nextWaitPlan(now as never, { mode: "delta", stats: pages(4) }, true, middle), null);
-  // Its answer lost: the rules of a wait retry (later each time, one budget), and still no second one after it.
+  assert.equal(nextWaitPlan(now as never, { mode: "delta", stats: pages(1) }, true, middle), null, "a one-page answer ends it");
+  // The catch-up was itself several pages: asked again, at once.
+  const second = nextWaitPlan(now as never, several, true, middle)!;
+  assert.deepEqual(second, { delay: 0, tries: 1, waited: 0, catchUp: true });
+  assert.equal(nextWaitPlan(second, { mode: "delta", stats: pages(1) }, true, middle), null);
+  // Its answer lost: the rules of a wait retry (later each time, one budget); it is owed until it is answered.
   const lost = failedWaitPlan(now as never, { connection: true }, middle)!;
   assert.deepEqual(lost, { delay: WAIT.min, tries: 1, waited: WAIT.min, failed: true, catchUp: true });
-  assert.equal(nextWaitPlan(lost, { mode: "delta", stats: pages(4) }, true, middle), null);
+  assert.equal(nextWaitPlan(lost, several, true, middle)?.catchUp, true, "answered in several pages, one more");
+  assert.equal(nextWaitPlan(lost, { mode: "delta", stats: pages(1) }, true, middle), null);
   assert.equal(failedWaitPlan(now as never, { connection: false }, middle), null, "a refusal ends it");
   // A store-wide event it meets is waited for as any other.
   assert.deepEqual(nextWaitPlan(now as never, { mode: "wait", retryMs: 2_000 }, true, middle), { delay: 2_000, tries: 1, waited: 2_000 });
+});
+
+test("store-wide events that follow one another never make a tight loop: the asks space out and end with the budget of a wait", () => {
+  for (const random of [() => 0, () => 0.5, () => 0.99999]) {
+    let plan = nextWaitPlan(null, { mode: "full", stats: { pages: 4 } as SyncOutcome["stats"] }, false, random), asks = 0, time = 0;
+    const delays: number[] = [];
+    while (plan) {
+      asks++; time += plan.delay; delays.push(plan.delay);
+      assert.ok(asks < 60, "it ends");
+      plan = nextWaitPlan(plan, { mode: "delta", stats: { pages: 4 } as SyncOutcome["stats"] }, true, random);
+    }
+    assert.deepEqual(delays.slice(0, 2), [0, 0], "a download and the event that started during it: both at once");
+    assert.ok(delays.slice(2).every((ms) => ms >= WAIT.min), `then never closer than ${WAIT.min} ms: ${delays}`);
+    assert.ok(delays.slice(8).every((ms) => ms >= 7_000), `and about ten seconds apart: ${delays}`);
+    assert.ok(time >= WAIT.budget && time <= WAIT.budget + WAIT.max, `${asks} asks in ${time} ms`);
+    // The next event, not a retry, starts again.
+  }
+  const spent = { delay: 10_000, tries: 40, waited: WAIT.budget, catchUp: true as const };
+  assert.equal(nextWaitPlan(spent, { mode: "delta", stats: { pages: 4 } as SyncOutcome["stats"] }, true, () => 0.5), null);
+  assert.equal(nextWaitPlan(spent, { mode: "delta", stats: { pages: 4 } as SyncOutcome["stats"] }, false, () => 0.5)?.delay, 0, "an event's own sync has its own");
+});
+
+test("a copy of several pages written after the last ask asks once more; one asked after it does not", () => {
+  const one = { mode: "delta" as const, stats: { pages: 1 } as SyncOutcome["stats"] }, middle = () => 0.5;
+  assert.deepEqual(nextWaitPlan(null, one, true, middle, true), { delay: 0, tries: 0, waited: 0, catchUp: true });
+  assert.equal(nextWaitPlan(null, one, true, middle, false), null);
+  assert.equal(nextWaitPlan(null, { mode: "wait", retryMs: 2_000 }, false, middle, true)?.delay, 2_000, "a wait asks later anyway");
 });
 
 test("the first retry to get through cannot consume a delayed reconnect event", () => {

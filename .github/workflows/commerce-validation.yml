@@ -72,6 +72,9 @@ jobs:
           - {group: interruptions-5, files: tests/catalogue-event-interruptions.test.cjs, shard: 5/5}
           # A new phone's first download while the catalogue changes, closed and opened at each boundary of the copy.
           - {group: first-download, files: tests/catalogue-first-download.test.cjs}
+          # The same during a store-wide event that starts, ends, is cancelled or is followed by another; and a price at each save boundary.
+          - {group: first-download-event, files: tests/catalogue-first-download-event.test.cjs}
+          - {group: first-download-save, files: tests/catalogue-first-download-save.test.cjs}
           # A store-wide event ended, cancelled or edited while she is away; and the products shown again before its end.
           - {group: event-end, files: tests/catalogue-event-end.test.cjs}
           - {group: wait-cards, files: tests/catalogue-wait-cards.test.cjs}
@@ -91,7 +94,7 @@ jobs:
           EVENT_SHARD: ${{ matrix.shard }}
         run: |
           if [ "$FILES" = rest ]; then
-            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|production-order|app-rpc-compat|event-interruptions|event-end|wait-cards|first-download|card-memo|memo-caps|order-memo|order-memo-refresh|top-memo|wide-memo|window-memo|wait-copy)\.test\.cjs$')
+            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|production-order|app-rpc-compat|event-interruptions|event-end|wait-cards|first-download|first-download-event|first-download-save|card-memo|memo-caps|order-memo|order-memo-refresh|top-memo|wide-memo|window-memo|wait-copy)\.test\.cjs$')
           fi
           node --test --test-concurrency=1 $FILES
   # The Realtime chat database tests (team chat on Realtime, PR C1): tests/chat/*.test.cjs, which `npm test` and the

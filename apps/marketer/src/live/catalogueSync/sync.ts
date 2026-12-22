@@ -67,20 +67,32 @@ export function waitRetry(tries: number, retryMs: unknown, random: () => number,
   return { delay, tries: tries + 1, waited: waited + delay };
 }
 /** `failed`: a try of this wait got no answer (failedWaitPlan). It stays until an event starts a new wait, also when a
- *  retry gets through first. `catchUp`: the one sync after a set of several pages (nextWaitPlan), not a wait. */
+ *  retry gets through first. `catchUp`: the sync that follows a set of several pages (nextWaitPlan), not a wait. */
 export type WaitPlan = { delay: number; tries: number; waited: number; failed?: true; catchUp?: true };
 /** The catch-up: one sync at once, then the budget and delays of a wait when it gets no answer. */
-const CATCH_UP: WaitPlan = { delay: 0, tries: 0, waited: 0, catchUp: true };
+export const CATCH_UP: WaitPlan = { delay: 0, tries: 0, waited: 0, catchUp: true };
+/** The catch-up after one that was itself several pages: at once the first time (a store-wide event during a download),
+ *  then after 1, 2, 4, 8 and 10 s within the budget of a wait, so that events following one another never make a loop. */
+const catchUpAgain = (prev: WaitPlan, random: () => number): WaitPlan | null => {
+  if (prev.tries === 0) return { ...CATCH_UP, tries: 1 };
+  const next = waitRetry(prev.tries, 1_000 * 2 ** Math.min(prev.tries - 1, 10), random, prev.waited);
+  return next && { ...next, catchUp: true };
+};
 /** The wait plan after a catalogue sync's outcome (App). Any answer but a wait ends it, but for a set of several pages
  *  (the first download, a store-wide event): each page is read at its own moment and the cursor is the first page's, so
  *  a change made meanwhile to a page that had arrived is still to come. It is asked for at once, by one sync from that
- *  cursor (about 150 bytes when nothing changed) that plans no other, whatever it brings: not a loop nor a timer. A wait continues the budget
- *  running; once it is spent (or none runs), only an event (opening the app, a return, the connection back, pull to
+ *  cursor (about 150 bytes when nothing changed). That sync is several pages too when a store-wide event came meanwhile,
+ *  and the same holds for it, so it is followed by another (catchUpAgain) until one page answers: one page is read at one
+ *  moment, and only another store-wide event makes several. `copied`: the copy of several pages was written after this
+ *  sync started (workspaceLoad.ts createCopyFollowUp), one ask more. A wait continues the budget running; once it is spent (or none runs), only an event (opening the app, a return, the connection back, pull to
  *  refresh, a notification, an offer boundary's one fire, the 15-minute safety check) starts another, never a retry
  *  (`retry`: the outcome of a wait retry itself), so the waits never restart on their own. An event after tries that got
  *  no answer starts one too: minutes offline with the screen on must not leave the return without retries. */
-export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mode"]; retryMs?: number; stats?: Pick<SyncStats, "pages"> }, retry: boolean, random: () => number): WaitPlan | null {
-  if ((out.mode === "full" || out.mode === "delta") && (out.stats?.pages ?? 0) > 1 && !(retry && prev?.catchUp)) return CATCH_UP;
+export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mode"]; retryMs?: number; stats?: Pick<SyncStats, "pages"> }, retry: boolean, random: () => number, copied = false): WaitPlan | null {
+  if (out.mode === "full" || out.mode === "delta") {
+    if ((out.stats?.pages ?? 0) > 1) return retry && prev?.catchUp ? catchUpAgain(prev, random) : CATCH_UP;
+    return copied ? CATCH_UP : null;
+  }
   if (out.mode !== "wait" || (retry && !prev)) return null;
   const running = prev?.failed && !retry ? null : prev;
   const next = waitRetry(running?.tries ?? 0, out.retryMs, random, running?.waited ?? 0);

@@ -151,7 +151,8 @@ test("prices that wait for the server's confirmation say so, with the time of th
   assert.equal(priceCheckMessage(0, 30_000), "الأسعار والعروض بانتظار التأكيد، وقد يتغيّر بعضها بعد قليل. تابعي التصفّح. آخر تأكيد قبل أقل من دقيقة.");
   assert.match(priceCheckMessage(0, 5 * MIN), /آخر تأكيد قبل 5 دقائق\.$/);
   const app = read("live/App.tsx"), shell = read("live/Shell.tsx");
-  assert.match(app, /setUnconfirmedAt\(out\.mode === "wait" \? catalogueSync\.current\.at : undefined\)/, "a wait confirms nothing; any other answer does");
+  assert.match(app, /setUnconfirmedAt\(out\.mode === "wait" \|\| several \? catalogueSync\.current\.at : undefined\)/,
+    "a wait confirms nothing, and several pages, read one after the other, not before the ask that follows them; one page does");
   assert.match(app, /setUnconfirmedAt\(kept\.at\)/, "the copy kept on the phone is as old as its own time");
   assert.match(shell, /\{!shownOffline && pricesShown && shownUnconfirmedAt !== undefined && <PriceCheckNotice since=\{shownUnconfirmedAt\} \/>\}/);
   assert.match(shell, /useBannerPress\(offline, unconfirmedAt\)/, "like the offline banner, it never moves the screen under a press");
