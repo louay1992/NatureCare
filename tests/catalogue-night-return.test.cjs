@@ -15,6 +15,11 @@ const {syncFixture,sync,assemble,assembleLabels,fresh}=require('./support/catalo
 const {D}=require('./support/catalogue-delta-fixture.cjs');
 const {nightPlan,CRON}=require('./support/night-plan-sql.cjs');
 
+// A night belongs to one UTC day, and the cases below set its start up to 20 minutes back: in the first 25 minutes of a
+// UTC day the clock (the database's too) reads half an hour later, so that both moments are of the same day.
+const clock=Date.now.bind(Date);
+if(clock()%86400e3<25*60e3)Date.now=()=>clock()+30*60e3;
+
 const DAY=86400000000n;                       // a day in a cursor's microseconds
 const clone=states=>Object.fromEntries(Object.entries(states).map(([v,s])=>[v,{...s,byKey:new Map(s.byKey),order:[...s.order]}]));
 const removedOf=stats=>new Set(stats.answers.flatMap(a=>a.removed||[]));
