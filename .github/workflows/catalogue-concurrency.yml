@@ -9,6 +9,7 @@ on:
       - 'scripts/ci/runner-tools.sh'
       - 'supabase/migrations/**'
       - 'tests/catalogue-sync-concurrency.cjs'
+      - 'tests/catalogue-night-locks.cjs'
       - 'tests/support/catalogue-delta-fixture.cjs'
       - 'tests/support/catalogue-sync-client.cjs'
       - 'tests/catalogue-offer-fixture.cjs'
@@ -57,3 +58,25 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: bash scripts/ci/postgres-17.sh catalogue_concurrency node tests/catalogue-sync-concurrency.cjs
+  # The night jobs beside each other and beside the day's work (owner's acceptance request of 22 December 2026, section 3;
+  # migration 20261222123000), a server of its own per part: `cases` rebuilds the three lock cycles that ended in 40P01
+  # before it, runs a job twice, kills one in the middle and runs it again, and holds a row past the night's lock timeout;
+  # `storm` repeats the ranks, the end of «new», the reconciler in two shards, the prune, label batches, syncs of both
+  # roles and order saves together, with both shards killed every third round. PostgreSQL's own deadlock count must be 0.
+  catalogue-night-locks:
+    name: catalogue-night-locks (${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [cases, storm]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/ci/postgres-17.sh catalogue_night_locks node tests/catalogue-night-locks.cjs ${{ matrix.part }}
