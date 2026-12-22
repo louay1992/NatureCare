@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import * as sync from "../src/live/workspaceSync.ts";
 import { syncDelay } from "../../../packages/naturecare-ui/src/syncScheduler.ts";
 import { connectionChange, createConnectionWatch, readingOnline } from "../src/live/connectionState.ts";
-import { priceCheckMessage } from "../src/live/storefront/priceCheck.ts";
+import { PRICES_WAIT_AFTER_RETURN, priceCheckMessage } from "../src/live/storefront/priceCheck.ts";
 import { labelLifetime, labelNoticeAfter, labelsLookStale } from "../src/live/storefront/availabilityRefresh.ts";
 
 const MIN = 60_000;
@@ -155,4 +155,7 @@ test("prices that wait for the server's confirmation say so, with the time of th
   assert.match(app, /setUnconfirmedAt\(kept\.at\)/, "the copy kept on the phone is as old as its own time");
   assert.match(shell, /\{!offline && pricesShown && unconfirmedAt !== undefined && <PriceCheckNotice since=\{unconfirmedAt\} \/>\}/);
   assert.match(shell, /<OfflineBanner syncedAt=\{cachedAt \?\? unconfirmedAt \?\? syncedNow\}/);
+  // The toast of the return says «محدّثة الآن» only when they are: seen in a browser over a store-wide event being prepared.
+  assert.match(shell, /: unconfirmedAt !== undefined \? PRICES_WAIT_AFTER_RETURN : "البيانات محدّثة الآن\."/);
+  assert.match(PRICES_WAIT_AFTER_RETURN, /الأسعار والعروض بانتظار التأكيد/);
 });

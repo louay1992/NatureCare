@@ -137,6 +137,7 @@ import { hiddenProducts } from "./storefront/availability";
 import { WatchesSheet } from "./storefront/AvailabilityParts";
 import { AvailabilityNotice } from "./storefront/AvailabilityNotice";
 import { PriceCheckNotice } from "./storefront/PriceCheckNotice";
+import { PRICES_WAIT_AFTER_RETURN } from "./storefront/priceCheck";
 import { useLabelRetry, useLabelRefresh, loadAvailabilityCatalogue, requestAvailabilityRecheck, setAvailabilityPlace, useAvailabilityCatalogue } from "./storefront/availabilityService";
 import { CartTemplate, OrderCardTemplate, ProductTemplate, RegionProblem } from "./storefront/LoadingTemplates";
 
@@ -930,11 +931,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       // Back online: the panels whose reads were asked while offline (wallet, Plus, home cards, templates, ads, the
       // orders' side reads) read again, as the full refresh of the offline check did; a light probe moved the notices only.
       setLanes((current) => lanesOnReconnect(current, offlineUntil.current, Date.now()));
-      toast.show({ title: "عاد الاتصال", message: queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
+      toast.show({ title: "عاد الاتصال", message: queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : unconfirmedAt !== undefined ? PRICES_WAIT_AFTER_RETURN : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
       void outbox.flush();
     }
     wasOffline.current = offline;
-  }, [offline, toast, outbox, queueCounts.waiting]);
+  }, [offline, toast, outbox, queueCounts.waiting, unconfirmedAt]);
   const outboxActions: OutboxActions = {
     retry: (id) => void outbox.retry(id),
     accept: (id) => void outbox.accept(id),
