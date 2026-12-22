@@ -171,6 +171,8 @@ laterConsoleFiles.push(
   // The pin migration alters both sellers’ profit tables and shares the gallery receipt.
   '20261219211000_guided_customer_pricing.sql',
   '20261217030000_catalogue_gallery_covers.sql',
+  // «طلباتي» and the order screen read the customer's orders (20261216140000) and her captain's follow-ups.
+  '20261222120000_customer_orders.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
