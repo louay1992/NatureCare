@@ -87,7 +87,13 @@ test("a price that rose after her review: both prices, no order until she agrees
   assert.match(panel, /115[\s\S]*137/, "the piece before and after");
   assert.doesNotMatch(panel, /ربح|هامش|كلفة/, "nothing of her seller's profit");
   assert.equal(await total(page), 144, "the invoice no longer shows the old total as hers");
-  assert.ok(await id(page, "checkout-confirm").isDisabled().catch(() => false) || await id(page, "checkout-confirm").getAttribute("aria-disabled") === "true");
+  // The panel comes to her: the button she pressed is at the foot of a long page.
+  const inView = async () => { await page.waitForTimeout(900); const box = await id(page, "checkout-accept-change").boundingBox(); return box.y > 0 && box.y + box.height < 640; };
+  assert.ok(await inView(), "her yes to the new price is on screen");
+  assert.equal(await id(page, "checkout-confirm").count(), 0, "nothing to confirm before it");
+  await page.mouse.wheel(0, -3000);
+  await id(page, "checkout-see-change").click();
+  assert.ok(await inView(), "and one tap away if she scrolls back");
   assert.equal((await admin()).orders, orders, "nothing was ordered at the old price");
   await shot(page, "320-changed");
   await id(page, "checkout-accept-change").click();
@@ -146,7 +152,7 @@ test("a product hidden while she orders: it leaves with a word, the rest is pric
   await page.goto(`${BASE}/s/${stores.sara}?cart`);
   await id(page, `cart-line-${line(OIL)}`).waitFor();
   assert.match(await id(page, "cart-changes").innerText(), /عاد إلى المعرض/);
-  assert.match(latin(await id(page, `cart-line-${line(OIL)}`).innerText()), /(^|\D)3(\D|$)/, "with the three she had chosen");
+  assert.equal(await id(page, `cart-qty-${line(OIL)}-input`).inputValue(), "3", "with the three she had chosen");
   await shot(page, "360-back-in-cart");
   assert.deepEqual(errors, []);
   await context.close();

@@ -182,6 +182,10 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     attempt.current = null;
     // The store on this device is older than the refusal: read it again, so the cart names what changed.
     if (reply.status === "unavailable") refreshStore();
+    if (reply.status === "unavailable" && reply.lines) {
+      setNotice({ tone: "info", text: "لم نسجّل الطلب: تغيّر ما في سلتك. راجع الإجمالي الجديد وأكّد." });
+      return;
+    }
     const text = reply.status === "needs_order_profit" ? "عرض البائعة على هذه السلة يحتاج منتجات أكثر من معرضها. أضف منتجاً آخر أو عدّل الكمية."
       : reply.status === "unavailable" ? reasonThen(reply.reason ?? "بعض المنتجات لم تعد متاحة بهذه الكمية", "راجع السلة.")
       : reply.status === "intake_paused" ? "استقبال الطلبات الجديدة متوقف مؤقتاً. سلتك محفوظة، وأعد المحاولة لاحقاً."
@@ -190,6 +194,9 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     setNotice({ tone: "danger", text });
   }, [ok, form, doorOn, shipping, account, request, send, refreshStore]);
 
+  const page = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const reducedMotion = useReduceMotion();
+  const showChange = () => page.current?.scrollToEnd({ animated: !reducedMotion });
   const acceptChange = () => {
     if (!changed || !ok) return;
     setPriced({ key: request, error: null, reply: { ...ok, ...(changed.after as QuoteAnswer), status: "ok",
@@ -244,7 +251,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
 
   return (
     <KeyboardRoom reveal style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: bar + 16 }} testID="checkout">
+      <ScrollView ref={page} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: bar + 16 }} testID="checkout">
         <Column style={{ maxWidth: 640, gap: 16 }}>
           {header}
           {session && <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
@@ -293,15 +300,11 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
               <Field label="ملاحظة (اختياري)" value={form.note} onChange={(note) => setForm({ ...form, note })} testID="checkout-note" />
             </Section>
             <Section title="الفاتورة">
-              {cart.changes.length > 0 && <View testID="checkout-cart-changes" accessibilityLiveRegion="polite"
-                style={{ backgroundColor: theme.infoSoft, borderRadius: theme.radius.md, padding: 12, gap: 6 }}>
-                <T size={14} bold color={theme.info}>تغيّر في سلتك</T>
-                {cart.changes.map((c) => <T key={c.key + c.kind} size={13} color={theme.ink}>{changeText(c, money)}</T>)}
-              </View>}
               {/* A price that moved: the invoice is the new one, and the panel under it says what it was. */}
               <Summary quote={changed && ok ? { ...ok, ...changed.after, status: "ok" } : shownQuote} quoting={quoting} error={quoteError} needArea={!area} needDoor={doorOn && !doorReady} />
             </Section>
-            {changed && <ChangedPanel changed={changed} accept={acceptChange} />}
+            {/* It arrives under the invoice, far below the button she just pressed on a phone: the page goes to it. */}
+            {changed && <View onLayout={showChange}><ChangedPanel changed={changed} accept={acceptChange} /></View>}
           </>}
           {gate && notice && <Message tone={notice.tone} text={notice.text} />}
         </Column>
@@ -311,6 +314,15 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
         <Column style={{ maxWidth: 640, gap: 6 }}>
           {/* What happened to her last tap, and what holds the button, sit by the button she is looking at. */}
           {notice && <Message tone={notice.tone} text={notice.text} />}
+          {/* What left her cart or came back to it, beside the total it moved. */}
+          {cart.changes.length > 0 && <View testID="checkout-cart-changes" accessibilityLiveRegion="polite"
+            style={[rtlRow, { backgroundColor: theme.infoSoft, borderRadius: theme.radius.md, paddingHorizontal: 12, paddingVertical: 8, gap: 8 }]}>
+            <View style={{ flex: 1, gap: 4 }}>
+              {cart.changes.slice(0, 2).map((c) => <T key={c.key + c.kind} size={13} color={theme.ink}>{changeText(c, money)}</T>)}
+              {cart.changes.length > 2 && <T size={12} color={theme.inkSoft}>وتغييرات أخرى تجدها في السلة.</T>}
+            </View>
+            <Press onPress={cart.dismissChanges} label="فهمت" style={{ minHeight: 44, justifyContent: "center" }}><T size={13} bold color={theme.info}>فهمت</T></Press>
+          </View>}
           {short.length > 0 && <View testID="checkout-blocked">
             <Message tone="danger" text={`${short.map((a) => `${a.name}: لا يتوفر بالكمية كاملة في منطقتك الآن${a.short ? ` (ينقص ${piecesText(a.short)})` : ""}.`).join(" ")} عدّل الكمية لتتمكن من التأكيد.`}
               action={{ label: "عدّل السلة", onPress: openCart }} />
@@ -318,8 +330,9 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
           {ok && <T size={12} color={theme.inkSoft} center testID="checkout-validity">
             نتحقق من السعر مرة أخيرة حين تؤكد، ولا نغيّره دون موافقتك · الدفع عند الاستلام
           </T>}
-          <PrimaryButton testID="checkout-confirm" disabled={!ok || sending || quoting || !!changed || short.length > 0}
-            label={sending ? "نرسل طلبك…" : changed ? "وافق على السعر الجديد أولاً" : ok ? `${testOrders() ? "أكّد الطلب التجريبي" : "أكّد الطلب"} · ${money(ok.total)}` : "أكّد الطلب"} onPress={() => void confirm()} />
+          {changed ? <PrimaryButton testID="checkout-see-change" label="راجع السعر الجديد أولاً" onPress={showChange} />
+          : <PrimaryButton testID="checkout-confirm" disabled={!ok || sending || quoting || short.length > 0}
+            label={sending ? "نرسل طلبك…" : ok ? `${testOrders() ? "أكّد الطلب التجريبي" : "أكّد الطلب"} · ${money(ok.total)}` : "أكّد الطلب"} onPress={() => void confirm()} />}
         </Column>
       </View>}
     </KeyboardRoom>
