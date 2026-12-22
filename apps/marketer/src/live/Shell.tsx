@@ -107,7 +107,7 @@ import { markEstimate } from "./plus/portal/flight";
 import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
 import { Landing, DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, provideLayerBack, readCombos, RefreshStrip, restingPoint, ScreenTransition, SkeletonRegion, useToast, type PortalSurface, type Rect, type TransitionKind } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
-import { layerEntrance, layerExit, moveCommitsFirst, OVER_TAB_FROM, paneEntrance, paneUncovered } from "./layerMotion";
+import { EXPAND_FROM, expandStart, layerEntrance, layerExit, moveCommitsFirst, OVER_TAB_FROM, paneEntrance, paneUncovered } from "./layerMotion";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
 import { Appearance } from "./screens/Appearance";
@@ -1928,7 +1928,6 @@ type TransitionMode = StorefrontOptions["transition"];
 
 /** «توسّع»: the screen grows from where she tapped (the card she opened) to fill the content area; without a tap (a link,
  *  Back) it fades. Kept per position (a 5×5 grid) and area size, so the same few keyframes are reused. */
-const EXPAND_FROM = 0.88;
 const expandFrames = new Map<string, InstanceType<typeof Keyframe>>();
 function expandFrom(origin: { fx: number; fy: number }, area: { width: number; height: number }, start = 0) {
   const scale = EXPAND_FROM;
@@ -1973,7 +1972,8 @@ const LEAN_OUT_BACK = leanOut(-12);
 
 type LayerLanding = Pick<React.ComponentProps<typeof Landing>, "from" | "ms" | "delay" | "start" | "gentle">;
 /** layerMotion's table on the phone: the same moves and times as layerEntering below, as a Landing, so a screen is whole
- *  when its entrance ends, is cut short, or never reports. */
+ *  when its entrance ends, is cut short, or never reports. No further than a press reaches: 20 points instead of 25, and
+ *  «توسّع» from a size nearer to whole (expandStart). */
 function layerLanding(mode: TransitionMode, motion: NavMotion, area: { width: number; height: number } | null, overTab: boolean): LayerLanding | null {
   const entrance = layerEntrance(mode, motion, "native", !!area, overTab);
   if (!entrance) return null;
@@ -1984,7 +1984,7 @@ function layerLanding(mode: TransitionMode, motion: NavMotion, area: { width: nu
     case "fadeInUp": return { ...shared, from: "below" };
     case "leanForward": return { ...shared, from: { x: -12 } };
     case "leanBack": return { ...shared, from: { x: 12 } };
-    case "expand": return area ? { ...shared, from: { x: (entrance.origin.fx - 0.5) * area.width * (1 - EXPAND_FROM), y: (entrance.origin.fy - 0.5) * area.height * (1 - EXPAND_FROM), scale: EXPAND_FROM } } : { ...shared, ms: 170 };
+    case "expand": return area ? { ...shared, from: expandStart(entrance.origin, area) } : { ...shared, ms: 170 };
     default: return shared;
   }
 }
