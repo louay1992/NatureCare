@@ -213,7 +213,18 @@ try {
     const p = catalog.products.find((x) => x.id === ids.product);
     assert.equal(p.price, 110, "administration price plus the supervisor margin");
     assert.equal(p.cost, undefined, "cost never reaches the app");
-    return { products: catalog.products.length, price: p.price, max_profit: p.max_profit };
+    // The change-only sync through the real API role, for her and for the supervisor: PGlite and a plain PostgreSQL do not
+    // load what Supabase loads there (pg-safeupdate refused every first sync, PR #525).
+    const synced = {};
+    for (const [who, token, name] of [["marketer", ids.marketer, "catalogue_sync"], ["supervisor", ids.supervisor, "supervisor_catalogue_sync"]]) {
+      const first = await rpc(token, name, { p_cursor: null, p_page: null });
+      assert.equal(first.complete, true, name + ": a first sync is a complete set");
+      assert.ok(first.cards.some((x) => x.id === ids.product), name + ": the product is among the cards");
+      const next = await rpc(token, name, { p_cursor: first.cursor, p_page: null });
+      assert.ok(!next.complete && !next.cards?.length, name + ": nothing is sent again when nothing changed");
+      synced[who] = first.cards.length;
+    }
+    return { products: catalog.products.length, price: p.price, max_profit: p.max_profit, synced };
   });
 
   const customer = { name: "زبون قبول", phone: "0944000111", address: "شارع المزة، بناء 3", note: "" };
