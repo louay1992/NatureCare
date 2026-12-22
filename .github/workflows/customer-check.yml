@@ -75,7 +75,13 @@ jobs:
   journeys:
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    name: journeys in a browser
+    # One group per journeys file (store: the store, cart and checkout; orders: «طلباتي», the order screen and the
+    # receipt), each on its own local server, so neither grows past the eight minutes a job may take.
+    name: journeys in a browser (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [store, orders]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -102,11 +108,12 @@ jobs:
       - name: The customer's journeys
         env:
           SHOTS: apps/customer/out/shots
-        run: node --test apps/customer/e2e/store.e2e.cjs
+          SUITE: ${{ matrix.suite }}
+        run: node --test "apps/customer/e2e/${SUITE}.e2e.cjs"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: customer-store-shots
+          name: customer-${{ matrix.suite }}-shots
           path: apps/customer/out/shots
           retention-days: 7
           if-no-files-found: ignore
