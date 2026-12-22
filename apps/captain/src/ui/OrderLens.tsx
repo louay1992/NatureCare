@@ -8,7 +8,7 @@
 //   - ArrangePanel: the captain's own order of orders, area groups or state chips — by drag and drop (finger 1:1 on
 //     the UI thread, neighbours make room, a spring settles the drop) or by arrows, as chosen in his preferences.
 // Every motion settles at once when motion is reduced; every gesture has a tap alternative (arrows).
-import { keepPlanDraft, planDraftKey, readPlanDraft } from "../domain/plan-draft";
+import { planDraftKey } from "../domain/plan-draft";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated as RNAnimated, Easing, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { ease } from "@naturecare/ui";
@@ -196,6 +196,9 @@ type PlanProps = {
   start: boolean;
   area?: string | null;
   recent: string[];
+  keepNote: (o:Order,text:string)=>void;
+  readNote:(key:string)=>string|undefined;
+  draftError:boolean;
   onSave: (note: string, eta: string | null) => Promise<void>;
   onSkip?: () => void;
   onClose: () => void;
@@ -203,16 +206,17 @@ type PlanProps = {
 export function PlanSheet(props: PlanProps) {
   return <PlanEditor key={planDraftKey(props.order)} {...props}/>;
 }
-function PlanEditor({order,start,area,recent,onSave,onSkip,onClose}:PlanProps) {
+function PlanEditor({order,start,area,recent,onSave,onSkip,onClose,keepNote,readNote,draftError}:PlanProps) {
   const { colors, s } = useTheme();
   const tick = useTick();
   const key = planDraftKey(order);
-  const [draft, setDraft] = useState(() => readPlanDraft(key));
+  const [offer, showOffer] = useState(true);
+  const draft = offer ? readNote(key) : undefined;
   const [note, setNote] = useState(order.captain_note || "");
   const changeNote = (value:string) => {
     setNote(value);
-    setDraft(undefined);
-    keepPlanDraft(key, value===order.captain_note?"":value);
+    showOffer(false);
+    keepNote(order,value===order.captain_note?"":value);
   };
   const initial = order.captain_eta ? new Date(order.captain_eta) : null;
   const [mode, setMode] = useState<"none" | "30" | "60" | "120" | "custom">(initial ? "custom" : "none");
@@ -239,8 +243,8 @@ function PlanEditor({order,start,area,recent,onSave,onSkip,onClose}:PlanProps) {
     setError("");
     try {
       await onSave(clear?"":note.trim(), clear?null:etaAt(Date.now()));
-      keepPlanDraft(key,"");
-      setDraft(undefined);
+      keepNote(order,"");
+      showOffer(false);
       tick("success");
     } catch (e) {
       setError((e as Error).message || "تعذّر الحفظ، حاول مرة أخرى");
@@ -275,7 +279,7 @@ function PlanEditor({order,start,area,recent,onSave,onSkip,onClose}:PlanProps) {
           <Button testID="plan-save" accent icon={start ? "truck" : "check"} disabled={busy}
             label={busy ? "جارٍ الحفظ…" : start ? "ابدأ التوصيل" : "حفظ الخطة"} onPress={() => void save()} />
           {start && onSkip ? (
-            <Button testID="plan-skip" outline disabled={busy} label="ابدأ دون ملاحظة" onPress={()=>{ keepPlanDraft(key,""); onSkip(); }} />
+            <Button testID="plan-skip" outline disabled={busy} label="ابدأ دون ملاحظة" onPress={()=>{ keepNote(order,""); onSkip(); }} />
           ) : (order.captain_note || order.captain_eta) ? (
             <Button testID="plan-clear" outline disabled={busy} label="مسح الخطة" onPress={()=>void save(true)} />
           ) : null}
@@ -285,16 +289,18 @@ function PlanEditor({order,start,area,recent,onSave,onSkip,onClose}:PlanProps) {
       <View style={{ gap: 14 }} testID="plan-sheet">
         <Text style={s.muted}>#{order.order_no} · {order.customer_name}. ملاحظة خاصة بك تظهر على بطاقة الطلب وترتّب بها طلباتك، ويراها الإداري.</Text>
         <View style={{ gap: 6 }}>
+          {draftError&&<Text accessibilityRole="alert" style={{color:colors.red}}>تعذّر تحديث المسودة على الجهاز. قد تفقد آخر تعديل عند الإغلاق.</Text>}
           {!!draft&&<View style={[s.notice,{gap:6}]} testID="plan-draft">
             <Text style={{fontWeight:"700"}}>مسودة ملاحظة لم تُرسل</Text>
             <Text>{draft}</Text>
-            <View style={s.row}>
+            <Text style={s.muted}>المسودة متاحة لمدة 15 دقيقة من آخر تعديل. استعادتها تتيح مراجعتها قبل الحفظ.</Text>
+            <View style={[s.row,{gap:8,flexWrap:"wrap"}]}>
               <Button outline label="استعادة" disabled={busy} onPress={()=>{
-                const saved = readPlanDraft(key);
+                const saved = readNote(key);
                 if (saved) changeNote(saved);
-                else {setDraft(undefined);setError("انتهت صلاحية المسودة");}
+                else {showOffer(false);setError("انتهت صلاحية المسودة");}
               }}/>
-              <Button outline label="تجاهل" disabled={busy} onPress={()=>{keepPlanDraft(key,"");setDraft(undefined);}}/>
+              <Button outline label="تجاهل" disabled={busy} onPress={()=>{keepNote(order,"");showOffer(false);}}/>
             </View>
           </View>}
           <Text style={{ fontWeight: "700" }}>ملاحظتك</Text>

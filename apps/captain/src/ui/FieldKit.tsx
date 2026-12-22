@@ -30,12 +30,12 @@ export function Band({children,style,testID}:{children:React.ReactNode;style?:Vi
  return <LinearGradient testID={testID} colors={[colors.action,colors.navy]} start={{x:1,y:0}} end={{x:0,y:1}}
   style={[{borderRadius:17,paddingHorizontal:13,paddingVertical:10,overflow:"hidden"},style]}>{children}</LinearGradient>
 }
-export function Tool({icon,label,onPress,testID,caption,selected,disabled}:{icon:string;label:string;onPress:()=>void;testID?:string;caption?:string;selected?:boolean;disabled?:boolean}){
+export function Tool({icon,label,onPress,testID,caption,selected,disabled,plain}:{plain?:boolean;icon:string;label:string;onPress:()=>void;testID?:string;caption?:string;selected?:boolean;disabled?:boolean}){
  const {colors,s}=useTheme();
  return <Pressable testID={testID} accessibilityLabel={label} accessibilityRole="button" disabled={disabled}
    accessibilityState={{selected,disabled}} onPress={onPress}
-   style={({pressed})=>[s.row,{minWidth:48,minHeight:48,gap:5,justifyContent:"center",paddingHorizontal:caption?10:0,borderRadius:12,
-    backgroundColor:pressed||selected?colors.soft:caption?colors.card:"transparent",borderWidth:caption?1:0,borderColor:colors.border,opacity:disabled?0.48:1}]}>
+   style={({pressed})=>[s.row,{minWidth:48,minHeight:48,gap:5,justifyContent:"center",paddingHorizontal:plain?4:caption?10:0,borderRadius:12,
+    backgroundColor:pressed||selected?colors.soft:caption&&!plain?colors.card:"transparent",borderWidth:caption&&!plain?1:0,borderColor:colors.border,opacity:disabled?0.48:1}]}>
    <Icon name={icon} size={19}/>{!!caption&&<Text style={{fontSize:13,fontWeight:"700",color:colors.primary}}>{caption}</Text>}
  </Pressable>;
 }

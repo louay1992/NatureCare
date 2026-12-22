@@ -435,7 +435,7 @@ export function Dashboard({
           <Band style={{...s.row,gap:0,paddingHorizontal:5,paddingVertical:12}}>
             {["تمّ التسليم","أجور اليوم","تحصيل اليوم"].map((label,i)=><View key={label} style={{flex:1,alignItems:"center",borderRightWidth:i?1:0,borderRightColor:"#ffffff40"}}>
               <Text style={{fontSize:12,color:"#fff"}}>{label}</Text>
-              <Text adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{fontWeight:"700",fontSize:16,color:"#fff"}}>{i===0?deliveredToday.length+" من "+dayTotal:hideBalance?"••••":money(i===1?feesToday:deliveredToday.reduce((sum,o)=>sum+cashDue(o),0),currency)}</Text>
+              <Text adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{fontWeight:"700",fontSize:16,color:"#fff"}}>{i===0?deliveredToday.length+" من "+dayTotal:hideBalance?"••••":<>{money(i===1?feesToday:deliveredToday.reduce((sum,o)=>sum+cashDue(o),0),"")}<Text style={{color:"#fff",fontSize:11,fontWeight:"400"}}>{"\u00a0"+currency}</Text></>}</Text>
               {!i&&<View style={{width:"64%",height:4,backgroundColor:"#ffffff36",borderRadius:3,alignItems:"flex-end"}}>
                 <View style={{height:4,borderRadius:3,width:dayTotal?(deliveredToday.length/dayTotal*100+"%") as `${number}%`:"0%",backgroundColor:colors.accent}}/>
               </View>}

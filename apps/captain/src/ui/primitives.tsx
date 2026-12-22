@@ -216,6 +216,7 @@ export function Button({
   outline = false,
   accent = false,
   compact = false,
+  field = false,
   disabled = false,
   style,
   testID,
@@ -227,6 +228,7 @@ export function Button({
   outline?: boolean;
   accent?: boolean;
   compact?:boolean;
+  field?:boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -235,7 +237,7 @@ export function Button({
   const fill =
     color ||
     (outline ? colors.primary : accent ? colors.accent : colors.action);
-  const ink = outline ? fill : accent ? colors.onAccent : "#fff";
+  const ink = field && disabled ? colors.muted : outline ? fill : accent ? colors.onAccent : "#fff";
   const edge = outline ? "transparent" : accent ? "#A9833D" : color ? "rgba(0,0,0,0.28)" : colors.navy;
   const v = useAnimatedValue(1),
     sink = useAnimatedValue(0);
@@ -266,8 +268,8 @@ export function Button({
           ]).start()
         }
         style={[
-          { borderRadius: 26, backgroundColor: outline ? "transparent" : edge, paddingBottom: outline ? 0 : 3 },
-          disabled && { opacity: 0.45 },
+          { borderRadius: field ? 13 : 26, backgroundColor: outline || field ? "transparent" : edge, paddingBottom: outline || field ? 0 : 3 },
+          disabled && !field && { opacity: 0.45 },
         ]}
       >
         <Animated.View
@@ -275,9 +277,10 @@ export function Button({
             s.button,
             compact&&{minHeight:48,paddingHorizontal:3,gap:5,borderRadius:13},
             {
-              backgroundColor: outline ? colors.soft : fill,
+              backgroundColor: field && disabled ? colors.border : field && outline && color === colors.green ? colors.successFill : outline ? colors.soft : fill,
               borderColor: outline ? colors.border : fill,
-              borderWidth: outline ? 1 : 0,
+              borderWidth: outline && !field ? 1 : 0,
+              ...(field ? {borderRadius:13,minHeight:compact?48:52} : {}),
               transform: [{ translateY: sink }],
             },
           ]}
@@ -443,7 +446,7 @@ export function CopyButton({ value, label, compact }: { value: string; label: st
   );
 }
 /** A section that opens and closes; the chevron turns 180° (Motion UI 4). */
-export function Accordion({ title, children, initiallyOpen = false, testID, tool }: { tool?:React.ReactNode; title: string; children: React.ReactNode; initiallyOpen?: boolean; testID?: string }) {
+export function Accordion({ title, children, initiallyOpen = false, testID, tool, subtitle }: { subtitle?:string; tool?:React.ReactNode; title: string; children: React.ReactNode; initiallyOpen?: boolean; testID?: string }) {
   const { colors, s } = useTheme();
   const [open, setOpen] = useState(initiallyOpen);
   const turn = useAnimatedValue(initiallyOpen ? 1 : 0);
@@ -454,9 +457,12 @@ export function Accordion({ title, children, initiallyOpen = false, testID, tool
   }, [open, motion, turn]);
   return (
     <View style={[s.card, { padding: 0 }]} testID={testID}>
-      <View style={[s.row,{paddingHorizontal:tool?12:0,flexWrap:"wrap"}]}><Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[s.row, { minHeight: 52, flex:1, paddingHorizontal: tool?0:16, justifyContent: "space-between" }]}>
-        <Text style={{ fontWeight: "700", flex: 1 }}>{title}</Text>
-        <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["90deg", "-90deg"] }) }] }}>
+      <View style={[s.row,{paddingHorizontal:tool?12:0,flexWrap:"wrap"}]}><Pressable accessibilityRole="button" accessibilityLabel={subtitle ? title + " " + subtitle : title} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[s.row, { minHeight: 52, flex:1, paddingHorizontal: tool?0:16, justifyContent: "space-between" }]}>
+        {subtitle?<View style={[s.row,{gap:6,flexShrink:1,flexWrap:"wrap"}]}>
+          <Icon name="box" size={17}/><Text style={{fontWeight:"700"}}>{title}</Text>
+          <Text style={{fontSize:13,color:colors.muted}}>{subtitle}</Text>
+        </View>:<Text style={{ fontWeight: "700", flex: 1 }}>{title}</Text>}
+        <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: subtitle ? ["-90deg","0deg"] : ["90deg", "-90deg"] }) }] }}>
           <Icon name="chev" size={16} color={colors.muted} />
         </Animated.View>
       </Pressable>{tool}</View>
@@ -789,6 +795,7 @@ export function Sheet({
     width - insets.left - insets.right - (edge ? 0 : 24),
     edge ? 480 : anchor ? 480 : 760,
   );
+  const narrowDetail = edge === "details" && panelWidth < 355;
   const top = anchor
     ? Math.min(
         Math.max(insets.top + 12, anchor.y + anchor.height + 8),
@@ -854,7 +861,7 @@ export function Sheet({
     : (width - panelWidth) / 2;
   const body = ownFrame ? <View style={{height: panelHeight,paddingBottom:insets.bottom}}>{children}</View> : (
     <>
-          <View style={[s.sheetHeading,edge&&{paddingTop:13,paddingBottom:8,paddingHorizontal:0,marginHorizontal:16},edge==="details"&&{paddingTop:5,paddingBottom:5,backgroundColor:colors.card,marginHorizontal:0,paddingHorizontal:7,gap:5}]}>
+          <View style={[s.sheetHeading,edge&&{paddingTop:13,paddingBottom:8,paddingHorizontal:0,marginHorizontal:16},edge==="details"&&{paddingTop:narrowDetail?1:5,paddingBottom:narrowDetail?1:5,backgroundColor:colors.card,marginHorizontal:0,paddingHorizontal:narrowDetail?4:7,gap:5}]}>
               {edge===true && <View style={{position:"absolute",top:5,left:"50%",marginLeft:-18,width:36,height:4,borderRadius:2,backgroundColor:colors.muted,opacity:.55}}/>}
               {edge!=="details"&&<Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>{title}</Text>}
               <Pressable
@@ -868,7 +875,7 @@ export function Sheet({
                 <Icon name={edge==="details"?"back":"x"} />
               </Pressable>
               {edge==="details"&&<>
-                <Text numberOfLines={2} style={{fontWeight:"700",fontSize:18,flex:1}}>{title}</Text>
+                <Text numberOfLines={2} style={{fontWeight:"700",fontSize:narrowDetail?16:18,flex:1}}>{title}</Text>
                 {headerTools}
               </>}
             </View>
@@ -880,11 +887,11 @@ export function Sheet({
               style={{ flexGrow: edge==="details"||held != null ? 1 : 0, flexShrink: 1 }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
-              contentContainerStyle={{ padding: edge==="details"?13:16, paddingTop:edge==="details"?10:edge?13:16, paddingBottom: edge?16+insets.bottom:30, gap: 12 }}
+              contentContainerStyle={{ padding: narrowDetail?9:edge==="details"?13:16, paddingTop:narrowDetail?6:edge==="details"?10:edge?13:16, paddingBottom: edge?16+insets.bottom:30, gap: 12 }}
             >
               {children}
             </Reanimated.ScrollView>
-            {footer && <Reanimated.View layout={frame} style={[s.sheetFooter,edge==="details"&&{backgroundColor:colors.card,paddingBottom:10+insets.bottom,paddingHorizontal:13,paddingTop:10}]}>{footer}</Reanimated.View>}
+            {footer && <Reanimated.View layout={frame} style={[s.sheetFooter,edge==="details"&&{backgroundColor:colors.card,paddingBottom:(narrowDetail?6:10)+insets.bottom,paddingHorizontal:narrowDetail?9:13,paddingTop:narrowDetail?6:10}]}>{footer}</Reanimated.View>}
       </>
   );
   const dx = anchor ? Math.max(-28, Math.min(28, anchor.x + anchor.width / 2 - (left + panelWidth / 2))) : 0;

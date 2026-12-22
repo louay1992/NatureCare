@@ -97,7 +97,6 @@ import { StockInvoices } from "./StockInvoices";
 import { StockTransfers } from "./StockTransfers";
 import { PeerTransfers } from "./PeerTransfers";
 import { Dashboard } from "./Dashboard";
-import type { PackingDraft } from "../domain/packing";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ShippingSheet } from "./ShippingSheet";
@@ -109,7 +108,7 @@ import { ShippingSettings } from "./ShippingSettings";
 import { isResting } from "./shippingBadgeCore";
 import { matchesRouteSearch } from "../domain/route-assistant";
 import { AtDoor, CallReturn } from "./FieldStop";
-import { clearPlanDrafts, planDraftKey } from "../domain/plan-draft";
+import { planDraftKey } from "../domain/plan-draft";
 import { pausedOrder, canReviewCall, deliveryChanged, phoneTarget } from "../domain/field-stop";
 import { isShipping } from "../domain/shipping";
 import { opTitles } from "../domain/shipping-flow";
@@ -468,7 +467,6 @@ function AppContent() {
   const liveExpress = useLiveExpress();
   const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || overlay?.kind==="details" || overlay?.kind==="door" || !!confirmation?.delivery || overlay?.kind==="call-result") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
   const latestChanges=useRoundUpdates(data,customerReplies||undefined);
-  const [packingDraft,setPackingDraft]=useState<PackingDraft>({});
   const [areaFocus,focusArea]=useState("");
   const [deliveryState,setDeliveryState]=useState({visible:deliveryVisible,owner:settingsOwner,filter,initial:{x:0,y:0}});
   if(deliveryState.visible!==deliveryVisible||deliveryState.owner!==settingsOwner||deliveryState.filter!==filter){
@@ -809,7 +807,6 @@ function AppContent() {
   },[]);
   const resetAccountUi = useEffectEvent(() => {
     callTicket.current=null;
-    clearPlanDrafts();setPackingDraft({});
     setExchangeTarget(undefined);focusArea("");
     setCart([]);setSaleGift(null);setSaleNote("");setSaleProducts(null);
     setSaleDaily(null);setSaleTiers([]);setSaleOrderTiers([]);setStockChanged(false);setSaleReturn(false);
@@ -2083,7 +2080,7 @@ function AppContent() {
               </View>}
               {(groups.length>1||fieldList)&&focusIndex<0&&<View style={[s.row,{gap:4,flexWrap:"wrap",justifyContent:"space-between"}]}>
                 <Tool testID="area-sort" icon="sort" label="ترتيب المناطق" selected caption="ترتيب المناطق" onPress={()=>startArrange("areas")}/>
-                {groups.length>1&&<Tool testID="area-focus" icon="scan" label="تركيز" caption="تركيز" onPress={()=>focusArea(groups[0].key)}/>}
+                {groups.length>1&&<Tool testID="area-focus" plain icon="focus" label="تركيز" caption="تركيز" onPress={()=>focusArea(groups[0].key)}/>}
                 {fieldList&&<Tool testID="lens-open" icon="sliders" label="ترتيب الطلبات" onPress={()=>setLensOpen(true)}/>}
                 <Pressable testID="area-fold" accessibilityRole="button" onPress={foldVisible} style={[s.row,{minHeight:48,gap:4,paddingHorizontal:5}]}>
                   <View style={{transform:[{rotate:allFolded?"0deg":"180deg"}]}}><Icon name="chev" size={14} color={colors.primary}/></View>
@@ -2729,18 +2726,25 @@ function AppContent() {
         onPrimary={()=>changeStatus(o,o.status==="in_delivery"?"delivered":"in_delivery")}/>;
     }
     if (overlay.kind === "plan") {
-      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
+      const o = data.orders.find((x) => x.id === overlay.order.id && x.captain_id === data.captain.id);
+      if (!o || !openStatuses.includes(o.status) || (overlay.start && o.status === "in_delivery"))
+        return <Sheet title="تغيّر الطلب" onClose={() => setOverlay(null)}>
+          <Text>لم تعد هذه الخطة متاحة. راجع حالة الطلب في القائمة.</Text>
+        </Sheet>;
       const recent = [...new Set(data.orders.filter((x) => x.status === "in_delivery" && x.captain_note).map((x) => x.captain_note!.trim()))].slice(0, 5);
       return (
         <PlanSheet
           key={planDraftKey(o)+String(overlay.start)}
+          readNote={model.readNote}
+          keepNote={model.keepNote}
+          draftError={model.draftError}
           order={o}
           start={overlay.start}
           area={o.area_id ? areaById.get(o.area_id)?.name : null}
           recent={recent}
           onClose={() => setOverlay(null)}
-          onSkip={overlay.start ? () => { setOverlay(null); changeStatus(overlay.order, "in_delivery", "", true); } : undefined}
-          onSave={(note, eta) => (overlay.start ? startWithPlan(overlay.order, note, eta) : savePlan(o, note, eta))}
+          onSkip={overlay.start ? () => { setOverlay(null); changeStatus(o, "in_delivery", "", true); } : undefined}
+          onSave={(note, eta) => (overlay.start ? startWithPlan(o, note, eta) : savePlan(o, note, eta))}
         />
       );
     }
@@ -2976,7 +2980,7 @@ function AppContent() {
           />
         ) : overlay.kind === "basket" ? (
           <Basket
-            draft={packingDraft} setDraft={setPackingDraft}
+            draft={model.packingDraft} onApply={model.applyPackingDraft} setDraft={model.setPackingDraft} draftError={model.draftError}
             key={data.owner} orders={work} stock={data.stock} prepared={model.prepared} onSave={model.savePrepared}
             rows={rows}
             ordersCount={counts.in_delivery || 0}

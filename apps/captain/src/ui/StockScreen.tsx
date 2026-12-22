@@ -165,14 +165,14 @@ function SearchBar({ value, onChange, onScan }: { value: string; onChange: (v: s
       style={{
         flexDirection: "row-reverse",
         alignItems: "center",
-        gap: 10,
-        minHeight: 52,
-        paddingStart: 6,
+        gap: 6,
+        minHeight: 50,
+        paddingStart: 2,
         paddingEnd: 9,
         borderRadius: 16,
         backgroundColor: colors.card,
-        borderWidth: 1.5,
-        borderColor: focus.interpolate({ inputRange: [0, 1], outputRange: [colors.field, colors.action] }),
+        borderWidth: 1,
+        borderColor: focus.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.action] }),
       }}
     >
       <Icon name="search" size={20} color={colors.muted} />
@@ -186,7 +186,7 @@ function SearchBar({ value, onChange, onScan }: { value: string; onChange: (v: s
         placeholder="ابحث بالاسم أو الباركود"
         placeholderTextColor={colors.muted}
         returnKeyType="search"
-        style={[s.input, { minWidth: 0, width: "100%", minHeight: 46, borderWidth: 0, backgroundColor: "transparent", paddingHorizontal: 0, paddingVertical: 0 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+        style={[s.input, { minWidth: 0, fontSize:14, width: "100%", minHeight: 46, borderWidth: 0, backgroundColor: "transparent", paddingHorizontal: 0, paddingVertical: 0 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
       />
       </View>
       <Animated.View style={{ opacity: clear, display:value?"flex":"none", transform: [{ scale: clear }] }} pointerEvents={value ? "auto" : "none"}>
@@ -196,7 +196,7 @@ function SearchBar({ value, onChange, onScan }: { value: string; onChange: (v: s
       </Animated.View>
       <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
       <Tap accessibilityRole="button" accessibilityLabel="مسح باركود" testID="stock-scan" depth={0.92} onPress={onScan}
-        style={{ width: 44, height: 44, borderRadius: 13, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
+        style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
         <Icon name="scan" size={22} color={colors.action} />
       </Tap>
     </Animated.View>
@@ -223,14 +223,14 @@ function StateTabs({ value, onChange, counts, reserved }: { value: StockFilter; 
     else pos.setValue(to);
   }, [slot, index, items.length, motion, pos]);
   return (
-    <View accessibilityRole="radiogroup" onLayout={(e) => setWidth(e.nativeEvent.layout.width - 8)} style={{ flexDirection: "row-reverse", padding: 4 }}>
-      {width > 0 && <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, bottom: 4, left: 4, width: slot, borderRadius: 11, backgroundColor: colors.action, borderWidth: 1, borderColor: colors.border, transform: [{ translateX: pos }] }} />}
+    <View accessibilityRole="radiogroup" onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row-reverse", marginVertical: -4 }}>
+      {width > 0 && <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, bottom: 4, left: 4, width: Math.max(0,slot-8), borderRadius: 11, backgroundColor: colors.action, transform: [{ translateX: pos }] }} />}
       {items.map((i) => {
         const on = i.key === value;
         return (
-          <Pressable key={i.key} accessibilityRole="radio" accessibilityLabel={`${i.label} ${counts[i.key]}`} accessibilityState={{ checked: on }} onPress={() => onChange(i.key)} style={[s.row, { flex: 1, minHeight: 48, justifyContent: "center", flexWrap:"wrap", gap: 3 }]}>
+          <Pressable key={i.key} accessibilityRole="radio" accessibilityLabel={`${i.label} ${counts[i.key]}`} accessibilityState={{ checked: on }} onPress={() => onChange(i.key)} style={[s.row, { flex: 1, minHeight: 44, justifyContent: "center", flexWrap:"wrap", alignContent:"center", paddingVertical:6, paddingHorizontal:4, gap: 4 }]}>
             <Text style={{ fontSize: 13, lineHeight: 21, fontWeight: "700", color: on ? "#fff" : i.dot||colors.text }}>{i.label}</Text>
-            <Text style={{ fontSize: 12, lineHeight: 21, paddingHorizontal:4, borderRadius:6, fontWeight:"700",
+            <Text style={{ fontSize: 12, lineHeight: 23, paddingHorizontal:5, borderRadius:6, fontWeight:"700",
               backgroundColor:on?"#ffffff33":i.key==="out"?colors.dangerFill:i.key==="low"?colors.warningFill:colors.soft,
               fontVariant: ["tabular-nums"], color: on ? "#fff" : i.dot||colors.text }}>{counts[i.key]}</Text>
           </Pressable>
@@ -274,7 +274,7 @@ const Row = memo(function Row({ item, low, levels, index, density, onOpen }: {
         </View>
         {[item.on_hand,item.reserved,item.available].map((value,i)=>
           <View key={i} style={{width:"17%",alignItems:"center"}}>
-            <Text style={{fontWeight:i===1?"400":"700",fontSize:i===2?16:14,lineHeight:24,
+            <Text style={{fontWeight:i===1?"400":"700",fontSize:i===2?18:i===1&&item.reserved>0?12:15,lineHeight:i===2?32:24, minWidth:i===2?36:0,
               paddingHorizontal:4,borderRadius:9,backgroundColor:i!==2?"transparent":state==="out"?colors.dangerFill:state==="low"?colors.warningFill:colors.successFill,
               textAlign:"center",fontVariant:["tabular-nums"],color:i===2?c:i===1?colors.muted:colors.text}}>{i===1&&item.reserved>0?"محجوز "+value:value}</Text>
           </View>)}
@@ -643,6 +643,21 @@ function Movements({ productId, live, readonly, query, latest }: { latest?:()=>v
       {action}
     </View>
   );
+  if(latest&&live&&!state.loading&&!state.error&&!state.missing&&state.rows.length){
+    const row=state.rows[0];
+    const title=movementTitle(row);
+    const reference=title==="تسليم طلب"&&row.order_no!=null?"#"+row.order_no:movementReference(row);
+    const balance=row.qty_before!=null&&row.qty_after!=null?"الموجود من "+row.qty_before+" إلى "+row.qty_after:signedQty(row.qty);
+    return <Pressable testID="stock-movements" accessibilityRole="button" accessibilityLabel="عرض حركات الصنف"
+      accessibilityHint={[title,reference,balance].filter(Boolean).join("، ")} onPress={latest} style={[s.row,{gap:8,minHeight:52}]}>
+      <Icon name="replyHistory" size={18}/>
+      <View style={{flex:1}}>
+        <Text style={{fontSize:15,fontWeight:"700"}}>آخر حركة</Text>
+        <Text style={[s.muted,{fontSize:12}]}>{[title,reference].filter(Boolean).join(" ")} · {balance}</Text>
+      </View>
+      <Icon name="leftArrow" size={14}/>
+    </Pressable>
+  }
   return (
     <View testID="stock-movements" style={{ gap: 12 }}>
       <View style={[s.row, { gap: 8 }]}>
@@ -706,18 +721,12 @@ function Detail({ cache, item, low, levels, live, readonly, onClose, onRestock }
     >
       <View style={{ gap: 8 }}>
         <View style={[s.row, { gap: 10 }]}>
-          <View style={{ width: 64, height: 64, borderRadius: 18, overflow: "hidden", backgroundColor: c + "18", alignItems: "center", justifyContent: "center" }}>
-            {item.image ? <Image source={{ uri: item.image }} style={{ width: 64, height: 64 }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <Text style={{ color: c, fontWeight: "700", fontSize: 26 }}>{item.name.charAt(0)}</Text>}
+          <View style={{ width: 61, height: 61, borderRadius: 16, overflow: "hidden", borderWidth:1,borderColor:colors.border,alignItems:"center",justifyContent:"center" }}>
+            {item.image ? <Image source={{ uri: item.image }} style={{ width: 58, height: 58 }} resizeMode="contain" accessibilityIgnoresInvertColors /> : <FamilyArt name={item.category||item.name}/>}
           </View>
-          <View style={{ flex: 1, gap: 6, alignItems: "flex-end" }}>
-            <Text style={{fontWeight:"700"}}>{item.name}</Text>
-            {item.category ? <Text style={{ color: colors.muted }}>{item.category}</Text> : null}
-            {item.barcode ? (
-              <View style={[s.row, { gap: 6 }]}>
-                <Icon name="scan" size={15} color={colors.muted} />
-                <Text style={{ color: colors.muted, fontSize: 13, fontVariant: ["tabular-nums"] }}>{item.barcode}</Text>
-              </View>
-            ) : null}
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={{fontWeight:"700",fontSize:17}}>{item.name}</Text>
+            {item.category ? <Text style={{ color: colors.muted,fontSize:13 }}>{item.category}</Text> : null}
           </View>
         </View>
         <View style={[s.row,{backgroundColor:colors.bg,borderRadius:14,paddingVertical:9}]}>
@@ -732,17 +741,22 @@ function Detail({ cache, item, low, levels, live, readonly, onClose, onRestock }
             {state==="low"?<Text style={{flex:1,fontSize:13,color:colors.warning}}>يُعدّ المنتج منخفضاً عند {low} قطع أو أقل</Text>
             :state==="out"?<Text style={{flex:1,fontSize:13,color:colors.red}}>لا متاح للبيع حالياً</Text>:<Text style={s.muted}>حدّ التنبيه {low}</Text>}
           </View>
-        <Text style={{ color: colors.muted, textAlign: "center" }}>{levels ? `الموجود ${onHand} = المتاح ${free} + المحجوز ${held}` : `الموجود ${onHand}`}</Text>
+        <Text style={{ color: colors.muted, textAlign: "center",fontSize:13 }}>{levels ? `الموجود ${onHand} = المتاح ${free} + المحجوز ${held}` : `الموجود ${onHand}`}</Text>
         </>}/>
         <Pressable accessibilityRole="button" accessibilityState={{expanded:count!==undefined}} onPress={()=>setCount(count===undefined?"":undefined)}
           style={[s.row,{minHeight:48,gap:8,borderTopWidth:1,borderColor:colors.border}]}>
-          <Icon name="note" size={18}/><Text style={{flex:1,fontWeight:"700"}}>عدّ هذا الصنف</Text><Icon name="chev" size={16}/>
+          <Icon name="note" size={18}/><Text style={{flex:1,fontWeight:"700",fontSize:15}}>عدّ هذا الصنف</Text><Icon name={count===undefined?"leftArrow":"chev"} size={16}/>
         </Pressable>
         {count!==undefined&&<>
           <TextInput autoFocus accessibilityLabel="عدد القطع الفعلي" value={count} style={s.input} placeholder="عدد القطع الفعلي" keyboardType="number-pad"
             onChangeText={v=>setCount(digits(v).replace(/[^0-9]/g,"").slice(0,8))}/>
           <Text accessibilityLiveRegion="polite" style={s.muted}>{!count?"":Number(count)===onHand?"مطابق · ":(Number(count)>onHand?"زيادة ":"نقص ")+Math.abs(Number(count)-onHand)+" · "}مقارنة فقط دون تعديل الجرد</Text>
         </>}
+        {!!item.barcode&&<View style={[s.row,{minHeight:46,borderTopWidth:1,borderColor:colors.border,gap:6}]}>
+          <Icon name="scan" size={15} color={colors.muted}/>
+          <Text style={{color:colors.muted,fontSize:13}}>الباركود</Text>
+          <Text selectable style={{flex:1,textAlign:"left",fontSize:14,fontWeight:"700",fontVariant:["tabular-nums"],writingDirection:"ltr"}}>{item.barcode}</Text>
+        </View>}
       </View>
     </Sheet>
   );
@@ -892,6 +906,7 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
   const toast = useToast();
   const {width,fontScale}=useWindowDimensions();
   const [sort,setSort]=useState<StockOrder>("priority");
+  const [chooseCategory,setChooseCategory]=useState(false),[guide,setGuide]=useState(false);
   const order=grouped?"priority":sort;
   const historyCache=useMemo(()=>({owner:data.owner,...makeHistoryCache()}),[data.owner]);
   const needle = digits(q.trim());
@@ -919,6 +934,8 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
   const activeCategory = category && page && !page.categories.some((c) => categoryKey(c) === category) ? null : category;
   const directory=warehouseTotal>4&&!!categories.length&&!activeCategory&&!needle&&!grouped&&!listMode;
   const directoryItems=filter==="all"?categories:page?.groups||[];
+  const currentFamily = warehouseTotal>4 && activeCategory && !grouped && !listMode
+    ? categories.find(c=>categoryKey(c)===activeCategory) : undefined;
   const useGroups = grouped && !activeCategory;
   const counts = page?.counts ?? { all: 0, low: 0, out: 0, reserved: 0 };
   const filtering = filter !== "all" || !!activeCategory || !!needle;
@@ -1003,6 +1020,18 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
         renderItem={({item})=><View style={{opacity:stock.refreshing?0.55:1}}>{item}</View>}
         ListHeaderComponent={<View style={{gap:6}}>
         {header}
+        {currentFamily&&<View style={[s.row,{gap:5}]}>
+          <Pressable accessibilityRole="button" onPress={()=>pick(reset)} style={[s.row,{minHeight:48,gap:3}]}>
+            <View style={{transform:[{rotate:"-90deg"}]}}><Icon name="chev" size={16}/></View>
+            <Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>التصنيفات</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="تغيير التصنيف" onPress={()=>setChooseCategory(true)}
+            style={[s.row,{flex:1,backgroundColor:colors.card,paddingHorizontal:8,borderRadius:14,minHeight:48,gap:6}]}>
+            <FamilyArt name={currentFamily.name||NONE}/>
+            <Text style={{flex:1,fontSize:14,fontWeight:"700",color:colors.primary}}>{currentFamily.name||NONE}</Text>
+            <Icon name="chev" size={15}/>
+          </Pressable>
+        </View>}
         <View style={[s.row,{gap:8}]}><View style={{flex:1}}><SearchBar value={q} onChange={(v) => pick(() => setQ(v))} onScan={() => { tick(); setScanning(true); }} /></View>
           <Pressable accessibilityRole="button" accessibilityLabel="عرض الجرد" onPress={()=>showDisplay(true)}
             style={[s.row,{borderWidth:1,borderColor:colors.border,gap:5,minHeight:48,paddingHorizontal:9,borderRadius:14,backgroundColor:colors.card}]}>
@@ -1015,14 +1044,17 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
             {stock.refreshing?<StockSkeleton density={density} count={2}/>:!directoryItems.length?<Hint kind={filter==="all"?"match":filter} onReset={reset}/>:directoryItems.map(c=>{
               const label=c.name||NONE,k=categoryKey(c);
               return <Tap outer={{flexBasis:"47%",flexGrow:1}} key={k} accessibilityRole="radio" accessibilityLabel={label+" "+c.total} accessibilityState={{checked:false}}
-                onPress={()=>pick(()=>{memory.category=k;setCategory(k)})} style={[s.card,s.row,{flexGrow:1,padding:6,minHeight:65,gap:6}]}>
+                onPress={()=>pick(()=>{memory.category=k;setCategory(k)})} style={[s.card,s.row,{flexGrow:1,paddingVertical:3,paddingHorizontal:7,minHeight:59,gap:6}]}>
                 <FamilyArt name={label}/>
-                <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:14}}>{label}</Text><Text style={[s.muted,{fontSize:12}]}>{c.total} صنف</Text></View>
+                <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:14,lineHeight:19}}>{label}</Text><Text style={[s.muted,{fontSize:12,lineHeight:19}]}><Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>{c.total}</Text> صنف</Text></View>
               </Tap>
             })}
+            <Pressable accessibilityRole="button" onPress={()=>setGuide(true)} style={[s.row,{flexGrow:1,flexBasis:"47%",justifyContent:"center",minHeight:48,gap:6}]}>
+              <Icon name="info" size={16}/><Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>دليل الكميات</Text>
+            </Pressable>
             <Button style={{flexGrow:1,flexBasis:"47%"}} outline icon="boxes" label="عرض القائمة" onPress={()=>setListMode(true)}/>
           </View>
-        </View> : categories.length ? (
+        </View> : categories.length&&!currentFamily ? (
           <View style={{gap:4}}>
           {(activeCategory||listMode||grouped) && <Pressable accessibilityRole="button" onPress={()=>pick(()=>{reset();setListMode(false);memory.grouped=false;setGrouped(false)})}
             style={[s.row,{minHeight:48,gap:6}]}><Icon name="grid" size={18} color={colors.primary}/><Text style={{color:colors.primary,fontWeight:"700"}}>التصنيفات</Text>
@@ -1057,16 +1089,18 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
         ) : stock.rows.length ? (
           <>
             <SwapIn identity={`${filter}|${activeCategory}|${useGroups}`}>
-            <View style={[s.row, { justifyContent: "space-between", minHeight: 28 }]}>
+            {(!currentFamily||filter!=="all"||needle||total>stock.rows.length)&&<View style={[s.row, { justifyContent: "space-between", minHeight: 28 }]}>
               <Text testID="stock-count" style={{ color: colors.muted, fontSize: 13 }}>{total > stock.rows.length ? `عرض ${stock.rows.length} من ${total} منتج` : `${total} منتج`}</Text>
               {filtering ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="مسح الفلاتر" hitSlop={10} onPress={() => pick(reset)}>
                   <Text style={{ color: colors.action, fontSize: 13, fontWeight: "700" }}>مسح الفلاتر</Text>
                 </Pressable>
               ) : null}
-            </View>
-            {stock.levels&&width/fontScale>=300&&<View style={[s.row,{gap:0,backgroundColor:colors.soft,minHeight:42,borderTopLeftRadius:14,borderTopRightRadius:14}]}>
-              <Text style={{flex:1,paddingRight:10,fontSize:13,fontWeight:"700"}}>الصنف</Text>
+            </View>}
+            {stock.levels&&width/fontScale>=300&&<View style={[s.row,{gap:0,backgroundColor:colors.soft,minHeight:48,borderTopLeftRadius:14,borderTopRightRadius:14}]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="دليل الكميات" onPress={()=>setGuide(true)} style={[s.row,{flex:1,gap:6,minHeight:48,paddingRight:12}]}>
+                <Text style={{fontSize:13,fontWeight:"700"}}>الصنف</Text><Icon name="info" size={15}/>
+              </Pressable>
               {["موجود","محجوز","متاح"].map(t=><Text key={t} style={{width:"17%",textAlign:"center",fontWeight:"700",fontSize:12,color:colors.primary}}>{t}</Text>)}
             </View>}
             </SwapIn>
@@ -1089,15 +1123,38 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
         </View>:undefined}
       />
     </Pull>
-      {display&&<Sheet title="عرض الجرد" edge onClose={()=>showDisplay(false)}>
+      {chooseCategory&&<Modal visible transparent onRequestClose={()=>setChooseCategory(false)}>
+        <Sheet title="التصنيفات" edge onClose={()=>setChooseCategory(false)}>
+          {categories.map(c=>{
+            const key=categoryKey(c),name=c.name||NONE;
+            return <Pressable key={key} accessibilityRole="radio" accessibilityState={{checked:key===activeCategory}}
+              onPress={()=>pick(()=>{memory.category=key;setCategory(key);setChooseCategory(false)})}
+              style={[s.row,{minHeight:50,paddingHorizontal:8,borderRadius:14,backgroundColor:key===activeCategory?colors.soft:colors.card}]}>
+              <FamilyArt name={name}/><Text style={{flex:1,fontSize:14,fontWeight:"700"}}>{name}</Text>
+              <Text style={s.muted}>{c.total} صنف</Text>{key===activeCategory&&<Icon name="check" size={17}/>}
+            </Pressable>
+          })}
+        </Sheet>
+      </Modal>}
+      {guide&&<Modal visible transparent onRequestClose={()=>setGuide(false)}>
+        <Sheet title="دليل الكميات" edge onClose={()=>setGuide(false)}>
+          {[[ "موجود","كل القطع في عهدتك، بما فيها المحجوز."],["محجوز","قطع مرتبطة بطلبات ولا يمكن بيعها مجدداً."],["متاح","الموجود بعد استبعاد المحجوز. هذه الكمية التي يمكنك بيعها."]].map(([label,info])=>
+            <View key={label} style={[s.row,{padding:12,borderRadius:14,backgroundColor:colors.soft}]}>
+              <Text style={{width:68,fontWeight:"700",fontSize:15,color:colors.primary}}>{label}</Text>
+              <Text style={{flex:1,fontSize:14}}>{info}</Text>
+            </View>)}
+          <Text style={s.muted}>حدّ التنبيه {stock.low} قطع. يظهر «نفد» عندما لا يتبقى متاح للبيع.</Text>
+        </Sheet>
+      </Modal>}
+      {display&&<Modal visible transparent onRequestClose={()=>showDisplay(false)}><Sheet title="عرض الجرد" edge onClose={()=>showDisplay(false)}>
         {(["التصنيفات","قائمة الأصناف","تجميع حسب التصنيف"] as const).map((label,i)=>
           <Button key={label} label={label} disabled={!categories.length&&i!==1} outline={directory?i!==0:grouped?i!==2:i!==1}
             onPress={()=>{reset();setListMode(i===1);memory.grouped=i===2;setGrouped(i===2);showDisplay(false)}}/>)}
         {!grouped&&<><Text style={s.heading}>ترتيب الأصناف</Text>
           {(Object.keys(stockOrder) as StockOrder[]).map(k=><Button key={k} label={stockOrder[k]} outline={order!==k} onPress={()=>{pick(()=>setSort(k));showDisplay(false)}}/>)}</>}
         <Text style={s.muted}>الموجود يشمل المحجوز. المتاح هو ما يمكنك بيعه بعد استبعاد المحجوز.</Text>
-      </Sheet>}
-      {detail ? <Detail cache={historyCache} item={detail} low={stock.low} levels={stock.levels} live={stock.source === "server" && !readonly} readonly={readonly} onClose={() => setOpen(null)} onRestock={onRestock} /> : null}
+      </Sheet></Modal>}
+      {detail ? <Modal visible transparent onRequestClose={()=>setOpen(null)}><Detail cache={historyCache} item={detail} low={stock.low} levels={stock.levels} live={stock.source === "server" && !readonly} readonly={readonly} onClose={() => setOpen(null)} onRestock={onRestock} /></Modal> : null}
       {packSheet ? <PackSheet pack={packSheet.pack} action={packSheet.action} onClose={() => setPackSheet(null)} onDone={packDoneFor(packSheet.pack, packSheet.action)} /> : null}
       {scanning ? (
         <BarcodeScanner title="البحث بالباركود" hint="امسح باركود المنتج لتفتح بطاقته وحركته." onCode={onCode} onClose={() => setScanning(false)} />

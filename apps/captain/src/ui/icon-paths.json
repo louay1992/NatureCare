@@ -1,4 +1,6 @@
 {
+  "focus": "<path d='M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6'/>",
+  "unavailable": "<path d='M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v4m0 3h.01'/>",
   "leftArrow": "<path d='m14.5 6-6 6 6 6'/>",
   "bag": "<path d='M4 7h16l1 14H3L4 7zM8 10V6a4 4 0 0 1 8 0v4'/>",
   "calc": "<rect x='4' y='2' width='16' height='20' rx='3'/><path d='M8 6h8m-8 5h.2m3.8 0h.2m3.8 0h.2M8 15h.2m3.8 0h.2M16 15v3m-8 0h.2m3.8 0h.2'/>",

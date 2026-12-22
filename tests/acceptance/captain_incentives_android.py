@@ -301,10 +301,11 @@ def no_celebration(seconds=16):
 
 
 def tap_incentives(timeout=12):
-    """«حوافز التوصيل» is a quick action in حسابي; past the first three it folds behind «المزيد» (8 December 2026)."""
+    """The account card has a subtitle, so Android groups both lines into one label."""
     try:
-        tap('حوافز التوصيل', timeout=4)
+        tap('quick-incentives', timeout=timeout)
     except AssertionError:
+        # Older layouts can place this shortcut behind the More button.
         tap('quick-actions-more', move='down', timeout=timeout)
         tap('حوافز التوصيل', move='down', timeout=timeout)
 

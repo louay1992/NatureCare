@@ -122,7 +122,14 @@ def dismiss_launcher_anr(nodes):
     return True
 
 
-def find(label, editable=False, move=None, exact=True, timeout=45, above=None):
+def names(node):
+    # RN testIDs can be raw IDs or Android package-qualified resource names.
+    resource = node.get('resource-id', '')
+    return [node.get(k, '') for k in ('content-desc', 'text', 'hint')] + [resource, resource.split(':id/')[-1]]
+
+
+def find(label, editable=False, move=None, exact=True, timeout=45, above=None, exclude_fields=False):
+    labels = label if isinstance(label, tuple) else (label,)
     deadline = time.monotonic() + timeout
     scroll_attempts = 0
     while time.monotonic() < deadline:
@@ -132,8 +139,11 @@ def find(label, editable=False, move=None, exact=True, timeout=45, above=None):
         for node in nodes:
             if editable and node.get('class') != 'android.widget.EditText':
                 continue
-            names = [node.get(k, '') for k in ('content-desc', 'text', 'hint', 'resource-id')]
-            if not any(label == name if exact else label in name for name in names):
+            if exclude_fields and node.get('class') == 'android.widget.EditText':
+                continue
+            if node.get('package') != PACKAGE:
+                continue
+            if not any(item == name if exact else item in name for name in names(node) for item in labels):
                 continue
             position = center(node)
             if position and (above is None or position[1] < above):
@@ -237,7 +247,7 @@ def search_field(field_id, *, focused=False, value=None, timeout=15):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         for node in dump():
-            if node.get('resource-id') != field_id or node.get('class') != 'android.widget.EditText':
+            if field_id not in names(node) or node.get('class') != 'android.widget.EditText':
                 continue
             if focused and node.get('focused') != 'true':
                 continue
@@ -269,6 +279,45 @@ def enter_search(field_id, value):
     search_field(field_id, value=value)
 
 
+def check_card(customer):
+    # A compact card groups its heading for accessibility. On Android the
+    # customer's Text can be hidden behind the numbered details button. Check
+    # the exact fixture number and the actual name in the sheet in that case.
+    assert re.fullmatch(r'[A-Za-zء-ي ]+', customer)
+    number = sql(f"select order_no from public.orders where captain_id='{CAPTAIN_ID}' and customer_name='{customer}'")
+    assert re.fullmatch(r'[0-9]+', number), 'Expected one assigned order for this fixture'
+    button = f'تفاصيل الطلب {number}'
+    # A query in the search field is never evidence of a matching card.
+    try:
+        find(customer, exact=False, exclude_fields=True, timeout=4)
+    except AssertionError:
+        tap(button)
+        find('تفاصيل الطلب')
+        find(customer)
+        tap('إغلاق')
+        find(button)
+    return number
+
+
+def check_identity():
+    # The compact hub puts the contact line in the profile. Previously the
+    # card showed the same name, province and number directly in the hub.
+    try:
+        find('الملف الشخصي', timeout=5)
+    except AssertionError:
+        find('كابتن الاختبار')
+        find('محافظة الكابتن')
+        find('محافظة الكابتن · ', exact=False)
+        snapshot('captain-settings-identity')
+        return
+    tap('الملف الشخصي')
+    find('كابتن الاختبار')
+    find('محافظة الكابتن · ', exact=False)
+    snapshot('captain-settings-identity')
+    tap('إغلاق')
+    find('الملف الشخصي')
+
+
 def orders_motion_journey():
     tap('الطلبات')
     find('orders-search')
@@ -287,10 +336,10 @@ def orders_motion_journey():
     try:
         time.sleep(1)
         enter_search('orders-search', 'MotionFixture')
-        find('MotionFixture', exact=False)
+        check_card('MotionFixture')
         print('Delivery query verified before changing modes.', flush=True)
         shell(f'input tap {shipping[0]} {shipping[1]}')
-        find('زبون الشحن التجريبي', exact=False)
+        check_card('زبون الشحن التجريبي')
         enter_search('shipping-search', '0933000111')
         # Feed successive taps ahead of the animation settling and verify the last choice and both search values.
         delivery = find('switch-delivery')
@@ -300,13 +349,10 @@ def orders_motion_journey():
         shell(f'input tap {shipping[0]} {shipping[1]}')
         search_field('shipping-search', value='0933000111')
         tap('مسح البحث')
-        find('زبون الشحن التجريبي', exact=False)
+        check_card('زبون الشحن التجريبي')
         tap('حسابي')
         tap('open-hub')
-        find('كابتن الاختبار')
-        find('محافظة الكابتن')
-        find('محافظة الكابتن · ', exact=False)
-        snapshot('captain-settings-identity')
+        check_identity()
         # A clipped row can still appear in the XML. Scroll until its center clears the raised sale button.
         sale_tab_y = find('tab-sale')[1]
         tap('hub-settings', move='down', above=sale_tab_y - 180)
@@ -314,11 +360,11 @@ def orders_motion_journey():
         shell('input keyevent KEYCODE_BACK')
         find('رجوع إلى حسابي')
         tap('رجوع إلى حسابي')
-        find('المتبقي لتسليمه للإدارة')
+        find(('المتبقي للإدارة', 'المتبقي لتسليمه للإدارة'))
         tap('الإشعارات')
         shell('input keyevent KEYCODE_BACK')
         tap('الطلبات')
-        find('زبون الشحن التجريبي', exact=False)
+        check_card('زبون الشحن التجريبي')
     finally:
         adb('shell', 'pkill -INT screenrecord', check=False)
         recorder.communicate(timeout=20)
@@ -331,7 +377,7 @@ def orders_motion_journey():
     tap('توصيل: ', exact=False)
     search_field('orders-search', value='MotionFixture')
     tap('شحن: ', exact=False)
-    find('زبون الشحن التجريبي', exact=False)
+    check_card('زبون الشحن التجريبي')
     tap('توصيل: ', exact=False)
     tap('مسح البحث')
     print('Orders mode, RTL order, independent searches, settings, and Android back passed with motion enabled and disabled.', flush=True)
@@ -414,7 +460,7 @@ def recovery_journey():
 
     status_chip('المزيد من الحالات')
     status_chip('حالة ملغى')
-    find('استرجاع الكابتن التجريبي', exact=False)
+    check_card('استرجاع الكابتن التجريبي')
     remote = '/sdcard/naturecare-captain-order-recovery.mp4'
     recording = OUT / 'NatureCare-Captain-Android-Order-Recovery.mp4'
     recorder = subprocess.Popen(['adb', 'shell', 'screenrecord', '--size', '720x1600',
@@ -442,10 +488,13 @@ def recovery_journey():
         status_chip('حالة قيد التوصيل', reveal_left=False)
         # A non-zero chip isn't enough. After the last cancelled order leaves, both the
         # sticky area header and its newly assigned card must be on screen without a scroll.
-        find('area-', exact=False)
-        find('إعادة الإسناد التجريبية', exact=False)
+        # area-sort and area-fold buttons are not area headers. An area
+        # managed by a different captain may be outside this captain's list.
+        find(('area-' + second_area, 'area-none'))
+        number = check_card('إعادة الإسناد التجريبية')
+        assert number == str(assigned['order_no'])
         snapshot('reassigned-in-delivery')
-        tap('تم التسليم')
+        tap((f'تم التسليم للطلب {number}', 'تم التسليم'))
         hold('confirm-delivery-hold', move='down')
         # Await the UI's receipt, then query the real ledger and read the console's own detail RPC immediately.
         find('إيصال التسليم', exact=False, timeout=30)
@@ -554,11 +603,11 @@ print('The manual arrange handle drags a row to a new place on Android.', flush=
 # The account and the statement as Android draws them: joined Arabic in chips and pills must not lose its last word
 # («كشف القبض» once drew as «كشف»). Captured for review in the report's artifacts.
 tap('حسابي')
-find('المتبقي لتسليمه للإدارة', timeout=60)
+find(('المتبقي للإدارة', 'المتبقي لتسليمه للإدارة'), timeout=60)
 time.sleep(1.5)
 snapshot('account-native')
 tap('كشف حساب')
-find('القبض', timeout=30)
+find(('كشف القبض', 'القبض'), timeout=30)
 time.sleep(1)
 snapshot('statement-native')
 print('The account and statement screens were captured on Android.', flush=True)
