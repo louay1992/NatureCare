@@ -12,7 +12,9 @@ import { Column, PrimaryButton, T } from "../ui";
 // assembles and the content rises right behind it. Later returns (Back from a store, a wrong code) show it in place.
 let doorSeen = false;
 
-export function HomeScreen({ openStore, unknown }: { openStore: (code: string) => void; unknown?: boolean }) {
+export function HomeScreen({ openStore, unknown, openOrders }: { openStore: (code: string) => void; unknown?: boolean;
+  /** «طلباتي», for someone signed in on this device. */
+  openOrders?: () => void }) {
   const theme = useUITheme();
   const [code, setCode] = useState("");
   const clean = code.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
@@ -48,6 +50,7 @@ export function HomeScreen({ openStore, unknown }: { openStore: (code: string) =
           <Animated.View style={button}>
             <PrimaryButton label="افتح المعرض" onPress={() => openStore(clean)} disabled={!valid} testID="home-open" />
           </Animated.View>
+          {openOrders && <PrimaryButton tone="soft" label="طلباتي" onPress={openOrders} testID="home-orders" />}
         </Column>
       </ScrollView>
     </KeyboardAvoidingView>

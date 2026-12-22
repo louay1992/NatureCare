@@ -5,6 +5,8 @@
 //   /s/<code>/p/<productId>    one product in it
 //   /s/<code>/checkout         confirming her order (signed in, linked to this store)
 //   /c/<token>                 a cart she prepared for this customer (stage 3; read here so a link never falls through)
+//   /orders[?tab=active]       «طلباتي»: her orders, one tab at a time (signed in; a signed-out visit signs in and stays)
+//   /orders/<orderId>          one of her orders: where it is now, what comes next, its steps and its receipt
 //
 // The store's own view state (search, sort, category, the open cart) rides in the query, so a reload or the browser's
 // back button returns to exactly what the customer was looking at.
@@ -14,17 +16,31 @@ export const SORT_KEYS: SortKey[] = ["featured", "price_asc", "price_desc", "nam
 
 export type StoreView = { q?: string; sort?: SortKey; cat?: string; cart?: boolean };
 
+/** «طلباتي»'s tabs, as the server names them (customer_my_orders). «الكل» is the default and is not written. */
+export type OrdersTab = "all" | "active" | "completed" | "cancelled";
+export const ORDER_TABS: OrdersTab[] = ["all", "active", "completed", "cancelled"];
+export type OrdersView = { tab?: Exclude<OrdersTab, "all"> };
+
 export type Route =
   | { kind: "home" }
   | { kind: "store"; code: string; view: StoreView }
   | { kind: "product"; code: string; id: string; view: StoreView }
   | { kind: "checkout"; code: string }
   | { kind: "prepared"; token: string }
+  | { kind: "orders"; view: OrdersView }
+  /** `tab`: the list it was opened from, so Back from a link lands on that tab. */
+  | { kind: "order"; id: string; tab?: OrdersView["tab"] }
   | { kind: "unknown"; path: string };
 
 const CODE = /^[A-Za-z0-9]{5,12}$/;
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 const TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function readTab(query: string): OrdersView {
+  const tab = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query).get("tab") as OrdersTab | null;
+  return tab && tab !== "all" && ORDER_TABS.includes(tab) ? { tab } : {};
+}
 
 function readView(query: string): StoreView {
   const params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
@@ -50,6 +66,11 @@ export function parseRoute(path: string, query = ""): Route {
     if (parts.length === 3 && parts[2] === "checkout") return { kind: "checkout", code };
   }
   if (parts[0] === "c" && parts.length === 2 && TOKEN.test(parts[1])) return { kind: "prepared", token: parts[1] };
+  if (parts[0] === "orders" && parts.length === 1) return { kind: "orders", view: readTab(query) };
+  if (parts[0] === "orders" && parts.length === 2 && UUID.test(parts[1])) {
+    const { tab } = readTab(query);
+    return tab ? { kind: "order", id: parts[1].toLowerCase(), tab } : { kind: "order", id: parts[1].toLowerCase() };
+  }
   return { kind: "unknown", path };
 }
 
@@ -71,6 +92,8 @@ export function routePath(route: Route): string {
     case "product": return `/s/${route.code}/p/${encodeURIComponent(route.id)}${writeView(route.view)}`;
     case "checkout": return `/s/${route.code}/checkout`;
     case "prepared": return `/c/${route.token}`;
+    case "orders": return `/orders${route.view.tab ? `?tab=${route.view.tab}` : ""}`;
+    case "order": return `/orders/${route.id}${route.tab ? `?tab=${route.tab}` : ""}`;
     case "unknown": return route.path;
   }
 }
@@ -78,7 +101,8 @@ export function routePath(route: Route): string {
 /** Whether moving from one route to another is a step deeper (the new screen enters from the left in right-to-left)
  *  or a step back. Same depth (a filter, the cart) is neither: the screen stays and only its content changes. */
 export function depthOf(route: Route) {
-  return route.kind === "product" || route.kind === "checkout" ? 2 : route.kind === "store" || route.kind === "prepared" ? 1 : 0;
+  return route.kind === "product" || route.kind === "checkout" || route.kind === "order" ? 2
+    : route.kind === "store" || route.kind === "prepared" || route.kind === "orders" ? 1 : 0;
 }
 
 /** Which way a move went, from where it started to where it landed (depths of routes, or of history entries). */

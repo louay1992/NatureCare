@@ -51,3 +51,43 @@ test("her checkout is an address of its own, a step deeper than the store", () =
   assert.equal(depthOf({ kind: "checkout", code: "SARA25" }), 2);
   assert.equal(safeReturn("/s/SARA25/checkout"), "/s/SARA25/checkout");
 });
+
+test("«طلباتي» and one order are addresses of their own, with the tab in the query", () => {
+  const id = "69fa5f74-d6cf-4c38-8cdf-c33abfbfd873";
+  assert.deepEqual(parseRoute("/orders"), { kind: "orders", view: {} });
+  assert.deepEqual(parseRoute("/orders", "?tab=active"), { kind: "orders", view: { tab: "active" } });
+  assert.deepEqual(parseRoute("/orders", "?tab=all"), { kind: "orders", view: {} }, "«الكل» is the default and is not kept");
+  assert.deepEqual(parseRoute("/orders", "?tab=bogus"), { kind: "orders", view: {} });
+  assert.deepEqual(parseRoute(`/orders/${id}`), { kind: "order", id });
+  assert.deepEqual(parseRoute(`/orders/${id.toUpperCase()}`), { kind: "order", id }, "an id typed in capitals is the same order");
+  assert.deepEqual(parseRoute(`/orders/${id}`, "?tab=completed"), { kind: "order", id, tab: "completed" });
+  for (const tab of ["active", "completed", "cancelled"] as const) {
+    const path = routePath({ kind: "orders", view: { tab } });
+    assert.equal(path, `/orders?tab=${tab}`);
+    assert.deepEqual(parseRoute(path.split("?")[0], path.split("?")[1]), { kind: "orders", view: { tab } });
+  }
+  assert.equal(routePath({ kind: "orders", view: {} }), "/orders");
+  assert.equal(routePath({ kind: "order", id }), `/orders/${id}`);
+  assert.equal(routePath({ kind: "order", id, tab: "active" }), `/orders/${id}?tab=active`);
+});
+
+test("an order address that is not an order id is unknown, and never reaches the server", () => {
+  for (const path of ["/orders/123", "/orders/abc", "/orders/x/y", "/orders/69fa5f74-d6cf-4c38-8cdf-c33abfbfd873/receipt", "/orders/'; drop"]) {
+    assert.equal(parseRoute(path).kind, "unknown", path);
+  }
+});
+
+test("the list is a step in from the front door, an order a step in from the list", () => {
+  const id = "69fa5f74-d6cf-4c38-8cdf-c33abfbfd873";
+  assert.equal(stepOf(depthOf({ kind: "orders", view: {} }), depthOf({ kind: "order", id })), "forward");
+  assert.equal(stepOf(depthOf({ kind: "order", id }), depthOf({ kind: "orders", view: { tab: "active" } })), "back");
+  assert.equal(stepOf(depthOf({ kind: "home" }), depthOf({ kind: "orders", view: {} })), "forward");
+  assert.equal(stepOf(depthOf({ kind: "orders", view: {} }), depthOf({ kind: "orders", view: { tab: "cancelled" } })), "none", "a tab is not a move");
+});
+
+test("signing in from an order link comes back to that order", () => {
+  const id = "69fa5f74-d6cf-4c38-8cdf-c33abfbfd873";
+  assert.equal(safeReturn(`/orders/${id}`), `/orders/${id}`);
+  assert.equal(safeReturn("/orders?tab=cancelled"), "/orders?tab=cancelled");
+  assert.equal(safeReturn("//evil.example/orders"), "/");
+});

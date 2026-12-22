@@ -15,7 +15,8 @@ import { PrimaryButton, Press, T } from "./ui";
 type Step = { kind: "phone" } | { kind: "code"; challenge: Challenge } | { kind: "name"; ticket: string };
 
 export function SignInSheet({ open, close, storeName, done }: {
-  open: boolean; close: () => void; storeName: string; done: () => Promise<void> | void;
+  /** The store she signs in from; none from «طلباتي» or an order's link. */
+  open: boolean; close: () => void; storeName?: string; done: () => Promise<void> | void;
 }) {
   const theme = useUITheme();
   const [step, setStep] = useState<Step>({ kind: "phone" });
@@ -83,7 +84,7 @@ export function SignInSheet({ open, close, storeName, done }: {
   return (
     <Sheet open={open} close={close} title="الدخول برقم موبايلك" testID="sign-in">
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14 }}>
-        <T size={14} color={theme.inkSoft}>تتابع طلبك مع {storeName}. نرسل لك رمزاً عبر واتساب أو رسالة نصية، ولا نشارك رقمك مع أحد.</T>
+        <T size={14} color={theme.inkSoft}>{storeName ? `تتابع طلبك مع ${storeName}.` : "ادخل لترى طلباتك وتتابعها."} نرسل لك رمزاً عبر واتساب أو رسالة نصية، ولا نشارك رقمك مع أحد.</T>
         <ScreenTransition key={visit} kind={stepMove} transitionKey={step.kind} fill={false} initial={false} duration={duration.enter}>
         <View style={{ gap: 14 }}>
         {step.kind === "phone" && <>

@@ -1,0 +1,158 @@
+// «طلباتي» and the order screen as pure rules (src/orders.ts): the card's words and its one action, the window told as
+// proposed or confirmed in Damascus time, the newer answer, the sentence a change is announced with, and the receipt.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { appendPage, appointmentWords, cardAction, changeSentence, deliveryWords, emptyWords, isNewer, moneyRows, orderLink, receiptLines,
+  nextWords, returnsBadge, signedOutError, stageLook, summaryText, timelineSteps, NO_APPOINTMENT, RETURN_POLICY, type OrderCard, type OrderDetail } from "../src/orders.ts";
+import { damascusDate, damascusDay, damascusMoment, damascusTime } from "../src/format.ts";
+
+// 22 December 2026, 15:00 in Damascus (UTC+3).
+const NOW = new Date("2026-12-22T12:00:00Z");
+
+const card = (over: Partial<OrderCard> = {}): OrderCard => ({
+  id: "69fa5f74-d6cf-4c38-8cdf-c33abfbfd873", order_no: 11, created_at: "2026-12-22T10:00:00Z", stage: "scheduled", stage_label: "تمت جدولة طلبك",
+  tab: "active", revision: 2, updated_at: "2026-12-22T10:01:00Z", total: 231, net: 231, returns: "none", partly_returned: false,
+  appointment: { kind: "confirmed", from: "2026-12-23T14:00:00+00:00", to: "2026-12-23T17:00:00+00:00" },
+  summary: { pieces: 3, lines: 2, names: ["زيت الأرغان النقي", "كريم الورد المرطّب"] }, ...over,
+});
+
+const detail = (over: Partial<OrderDetail> = {}): OrderDetail => ({
+  ...card(), seller: { name: "معرض سارة" }, courier: { name: "Sami", phone: "0944000001" },
+  recipient: { name: "ليلى", phone: "0944300009", contact_phone: null },
+  delivery: { mode: "street", kind: "delivery", address: "المزة", door_address: null, shipping_stage: null },
+  payment: { method: "cash", method_label: "نقداً عند الاستلام" },
+  money: { items_total: 288, discount: 0, area_fee: 7, door_fee: 0, delivery_discount: 7, total: 288, returned: 0, net: 288 },
+  lines: [
+    { product_id: "oil", name: "زيت الأرغان النقي", image: null, qty: 1, returned_qty: 0, unit_price: 58, list_price: 58, line_total: 58, free: false },
+    { product_id: "rose", name: "كريم الورد المرطّب", image: null, qty: 2, returned_qty: 0, unit_price: 115, list_price: 115, line_total: 230, free: false },
+  ],
+  timeline: [{ stage: "placed", at: "2026-12-22T10:00:00Z", label: "استلمنا طلبك" }], delivered_at: null, ...over,
+});
+
+test("Damascus time, whatever the device's zone, with today and tomorrow named", () => {
+  assert.equal(damascusTime("2026-12-23T14:00:00Z"), "٥:٠٠ م");
+  assert.equal(damascusDay("2026-12-23T14:00:00Z", NOW), "غداً، الأربعاء، ٢٣ كانون الأول");
+  assert.equal(damascusDay("2026-12-22T20:59:00Z", NOW), "اليوم، الثلاثاء، ٢٢ كانون الأول", "23:59 in Damascus is still today");
+  assert.equal(damascusDay("2026-12-22T21:00:00Z", NOW), "غداً، الأربعاء، ٢٣ كانون الأول", "midnight in Damascus is tomorrow, though UTC says today");
+  assert.equal(damascusDay("2026-12-26T09:00:00Z", NOW), "السبت، ٢٦ كانون الأول");
+  assert.equal(damascusDate("2026-11-15T12:00:00Z", NOW), "١٥ تشرين الثاني");
+  assert.equal(damascusDate("2025-11-15T12:00:00Z", NOW), "١٥ تشرين الثاني ٢٠٢٥", "another year names its year");
+  assert.doesNotMatch(damascusMoment("2026-12-22T10:00:00Z", NOW), /·/, "no middle dot beside Arabic digits");
+});
+
+test("the window is told as confirmed or proposed, and never invented", () => {
+  const confirmed = appointmentWords(card().appointment, NOW)!;
+  assert.equal(confirmed.confirmed, true);
+  assert.equal(confirmed.title, "موعد التوصيل مؤكَّد");
+  assert.equal(confirmed.when, "غداً، الأربعاء، ٢٣ كانون الأول، من ٥:٠٠ م إلى ٨:٠٠ م");
+  const proposed = appointmentWords({ kind: "proposed", from: "2026-12-25T13:00:00Z", to: "2026-12-25T16:00:00Z" }, NOW)!;
+  assert.equal(proposed.confirmed, false);
+  assert.match(proposed.title, /مقترح.*لم يُؤكَّد/);
+  assert.match(proposed.short, /^موعد مقترح: الجمعة، ٢٥ كانون الأول، من ٤:٠٠ م إلى ٧:٠٠ م$/);
+  assert.equal(appointmentWords(null, NOW), null);
+  assert.equal(appointmentWords({ kind: "confirmed", from: null, to: null }, NOW), null, "no hour from the server, no hour shown");
+  assert.equal(NO_APPOINTMENT, "لم يُحدّد وقت الوصول بعد");
+});
+
+test("a card says what is in the order, and offers one action for its state", () => {
+  assert.equal(summaryText({ pieces: 1, lines: 1, names: ["كريم الورد"] }), "كريم الورد");
+  assert.equal(summaryText({ pieces: 3, lines: 2, names: ["زيت", "كريم"] }), "زيت وكريم");
+  assert.equal(summaryText({ pieces: 5, lines: 3, names: ["زيت", "كريم", "صابون"] }), "زيت ومنتجان آخران");
+  assert.equal(summaryText({ pieces: 9, lines: 5, names: ["زيت", "a", "b", "c", "d"] }), "زيت و٤ منتجات أخرى");
+  assert.equal(summaryText({ pieces: 2, lines: 1, names: [] }), "قطعتان", "a product no longer named still counts its pieces");
+  assert.equal(cardAction({ tab: "active", stage: "scheduled" }).label, "تتبّع الطلب");
+  assert.equal(cardAction({ tab: "completed", stage: "delivered" }).label, "عرض الإيصال");
+  assert.equal(cardAction({ tab: "cancelled", stage: "cancelled" }).label, "تفاصيل الطلب");
+  assert.equal(returnsBadge({ returns: "partial" }), "أُرجع جزء منه");
+  assert.equal(returnsBadge({ returns: "full" }), "أُرجع كاملاً");
+  assert.equal(returnsBadge({ returns: "none" }), null);
+});
+
+test("every stage has an icon and a meaning, beside its words", () => {
+  for (const stage of ["placed", "awaiting_captain", "preparing", "scheduled", "postponed", "on_the_way", "missed_call", "phone_off", "in_progress",
+    "ship_waiting", "ship_moving", "ship_branch", "ship_failed", "delivered", "returning", "returned", "cancelled"] as const) {
+    const look = stageLook(stage);
+    assert.ok(look.icon && look.tone, stage);
+  }
+  assert.equal(stageLook("delivered").tone, "done");
+  assert.equal(stageLook("missed_call").tone, "attention");
+  assert.equal(stageLook("cancelled").tone, "problem");
+});
+
+test("an older answer never replaces a newer one; the same revision may", () => {
+  assert.equal(isNewer(null, card()), true);
+  assert.equal(isNewer(card({ revision: 3 }), card({ revision: 2 })), false);
+  assert.equal(isNewer(card({ revision: 3 }), card({ revision: 3 })), true);
+  assert.equal(isNewer(card({ revision: 3 }), card({ revision: 4 })), true);
+});
+
+test("a change is announced as one sentence she cares about, never bare numbers", () => {
+  const before = detail();
+  assert.equal(changeSentence(before, detail({ stage: "on_the_way", stage_label: "طلبك قيد التوصيل" }), NOW), "تغيّرت حالة طلبك: طلبك قيد التوصيل.");
+  assert.equal(changeSentence(before, detail({ appointment: { kind: "proposed", from: "2026-12-25T13:00:00Z", to: "2026-12-25T16:00:00Z" } }), NOW),
+    "اقترح الكابتن موعداً: الجمعة، ٢٥ كانون الأول، من ٤:٠٠ م إلى ٧:٠٠ م.");
+  assert.equal(changeSentence(before, detail({ appointment: null }), NOW), "أُلغي الموعد السابق. لم يُحدّد وقت الوصول بعد.");
+  assert.equal(changeSentence(before, detail({ courier: { name: "Kamal", phone: "0944000002" } }), NOW), "كابتن التوصيل لطلبك الآن: Kamal.");
+  assert.equal(changeSentence(before, detail({ revision: 9, updated_at: "2026-12-22T11:00:00Z" }), NOW), null, "a new revision alone says nothing");
+});
+
+test("the receipt: returned pieces on their own lines, a gift marked, paid − returned = net", () => {
+  const order = detail({ tab: "completed", stage: "delivered", returns: "partial",
+    lines: [
+      { product_id: "rose", name: "كريم الورد", image: null, qty: 2, returned_qty: 1, unit_price: 115, list_price: 115, line_total: 230, free: false },
+      { product_id: "gift", name: "صابون", image: null, qty: 1, returned_qty: 0, unit_price: 0, list_price: 40, line_total: 0, free: true },
+    ],
+    money: { items_total: 230, discount: 10, area_fee: 7, door_fee: 8, delivery_discount: 0, total: 235, returned: 115, net: 120 } });
+  const { paid, returned } = receiptLines(order.lines);
+  assert.deepEqual(paid.map((l) => [l.name, l.qty, l.total, l.free]), [["كريم الورد", 2, 230, false], ["صابون", 1, 0, true]]);
+  assert.deepEqual(returned.map((l) => [l.name, l.qty, l.total]), [["كريم الورد", 1, -115]]);
+  const rows = moneyRows(order);
+  assert.deepEqual(rows.map((r) => [r.label, r.amount, !!r.minus]), [
+    ["المنتجات", 230, false], ["الخصم", 10, true], ["أجرة المنطقة", 7, false], ["التوصيل إلى باب البيت", 8, false],
+    ["المدفوع عند الاستلام", 235, false], ["ثمن القطع المُرجعة", 115, true], ["الصافي بعد الإرجاع", 120, false]]);
+  const total = rows.find((r) => r.key === "total")!.amount, back = rows.find((r) => r.key === "returned")!.amount, net = rows.find((r) => r.key === "net")!.amount;
+  assert.equal(total - back, net);
+  assert.equal(-returned.reduce((s, l) => s + l.total, 0), back, "the returned lines add up to what came back");
+  assert.deepEqual(moneyRows(detail()).map((r) => r.key), ["items", "area", "delivery-discount", "total"], "no return, no net line");
+  assert.equal(moneyRows(detail({ delivery: { mode: null, kind: "shipping", address: "حلب", door_address: null, shipping_stage: null } }))[1].label, "أجرة الشحن");
+});
+
+test("the return policy is one plain line: fees stay, a free piece goes back with the pieces that earned it", () => {
+  assert.match(RETURN_POLICY, /لا تُعاد أجرة التوصيل/);
+  assert.match(RETURN_POLICY, /المجانية تُرجَع مع القطع التي استحقّتها/);
+  assert.ok(RETURN_POLICY.length < 120);
+});
+
+test("where it goes, the order's own link, the next page and the empty tabs", () => {
+  assert.deepEqual(deliveryWords({ mode: "door", kind: "delivery", address: "المزة", shipping_stage: null,
+    door_address: { street: "الجلاء", building: "4", floor: "2", apartment: "", landmark: "قرب الصيدلية" } }),
+  { title: "إلى باب البيت", body: "شارع الجلاء، بناء 4، الطابق 2، قرب الصيدلية" });
+  assert.deepEqual(deliveryWords({ mode: "street", kind: "delivery", address: "المزة", door_address: null, shipping_stage: null }), { title: "التسليم في الشارع", body: "المزة" });
+  assert.equal(orderLink("https://shop.example/", "abc"), "https://shop.example/orders/abc");
+  const a = card({ id: "a" }), b = card({ id: "b" }), c = card({ id: "c" });
+  assert.deepEqual(appendPage([a, b], [b, c]).map((o) => o.id), ["a", "b", "c"]);
+  assert.equal(signedOutError("CUSTOMER_REQUIRED"), true);
+  assert.equal(signedOutError("permission denied for function customer_my_orders"), true);
+  assert.equal(signedOutError("offline"), false);
+  assert.equal(emptyWords("all", "معرض سارة").action, "تسوّق من معرض سارة");
+  assert.equal(emptyWords("completed", null).to, "active");
+  assert.equal(emptyWords("cancelled", null).to, "all");
+  assert.equal(emptyWords("active", null).action, "افتح معرضاً");
+});
+
+test("«ماذا بعد؟» follows the stage, names the amount when she pays next, and never promises an hour", () => {
+  assert.match(nextWords(detail({ stage: "on_the_way" })), /المبلغ عند الاستلام ٢٣١ ل\.س/);
+  assert.match(nextWords(detail({ stage: "postponed", appointment: { kind: "proposed", from: "2026-12-25T13:00:00Z", to: null } })), /الموعد المقترح/);
+  assert.match(nextWords(detail({ stage: "ship_failed" })), /معرض سارة/);
+  assert.match(nextWords(detail({ stage: "cancelled" })), /لا يُطلب منك أي مبلغ/);
+  for (const stage of ["awaiting_captain", "preparing", "missed_call"] as const) assert.doesNotMatch(nextWords(detail({ stage })), /[٠-٩]+:[٠-٩]+/);
+});
+
+test("the steps end with the stage she reads now, even when no status change brought it", () => {
+  const scheduled = detail();
+  assert.deepEqual(timelineSteps(scheduled).map((s) => [s.stage, s.label]), [["placed", "استلمنا طلبك"], ["scheduled", "تمت جدولة طلبك"]]);
+  assert.equal(timelineSteps(scheduled)[1].at, null, "no time is invented for a step no event brought");
+  const delivered = detail({ stage: "delivered", stage_label: "تم التوصيل", timeline: [
+    { stage: "placed", at: "2026-12-16T10:00:00Z", label: "استلمنا طلبك" }, { stage: "delivered", at: "2026-12-16T12:00:00Z", label: "تم التوصيل" }] });
+  assert.equal(timelineSteps(delivered).length, 2, "a stage already last is not repeated");
+});
