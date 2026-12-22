@@ -203,6 +203,31 @@ async function firstOpen() {
   return { usable_ms: usableMs, listed, expected_cards: expected, server, heap: await heap(), long: await longTasks(),
     sync_done_after_ms: server.last_at_ms == null ? null : server.last_at_ms - started };
 }
+// A cold open measures the saved copy. On a slow CPU the last encrypted page can
+// still be in flight when the list is visible. Check only the manifest key in
+// this test's fresh profile, after timing the first open. Never read its content.
+async function requireSavedCopy() {
+  const started = Date.now();
+  const committed = () => page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open("naturecare-marketer");
+    open.onerror = () => reject(open.error);
+    open.onupgradeneeded = () => open.transaction.abort();
+    open.onsuccess = () => {
+      const storage = open.result;
+      try {
+        const keys = storage.transaction("sealed", "readonly").objectStore("sealed")
+          .getAllKeys(IDBKeyRange.bound("snap:workspace.", "snap:workspace.\uffff"));
+        keys.onsuccess = () => resolve(keys.result.some((key) => key.endsWith(":manifest")));
+        keys.onerror = () => reject(keys.error);
+      } catch (error) { reject(error); } finally { storage.close(); }
+    };
+  }));
+  while (!await committed()) {
+    if (Date.now() - started > 60_000) throw Error("Catalogue snapshot was not committed");
+    await sleep(250);
+  }
+  console.log("Saved copy committed, extra wait (ms):", Date.now() - started);
+}
 async function coldOpen(label, syncTimeout = 45_000 * SLOW) {
   await close();
   const after = await watermark();
@@ -211,7 +236,11 @@ async function coldOpen(label, syncTimeout = 45_000 * SLOW) {
   await site.open(page);
   const usableMs = await usable(started, 180_000 * SLOW);
   const rows = await waitSync(after, syncTimeout);
-  if (usableMs == null) await shot(label + "-not-usable");
+  console.log(label, "usable ms", usableMs, "catalogue answers", rows.length);
+  if (usableMs == null) {
+    await shot(label + "-not-usable");
+    throw Error(label + ": catalogue never became usable");
+  }
   return { usable_ms: usableMs, server: classifyCalls(rows), heap: await heap(), long: await longTasks() };
 }
 async function warmOpen(label) {
@@ -220,7 +249,11 @@ async function warmOpen(label) {
   await page.reload({ waitUntil: "domcontentloaded" });
   const usableMs = await usable(started, 120_000 * SLOW);
   const rows = await waitSync(after, 45_000 * SLOW);
-  if (usableMs == null) await shot(label + "-not-usable");
+  console.log(label, "usable ms", usableMs, "catalogue answers", rows.length);
+  if (usableMs == null) {
+    await shot(label + "-not-usable");
+    throw Error(label + ": catalogue never became usable");
+  }
   return { usable_ms: usableMs, server: classifyCalls(rows), heap: await heap(), long: await longTasks() };
 }
 
@@ -373,6 +406,8 @@ let failure = null;
 try {
   const first = await firstOpen();
   if (FLOW === "all" || FLOW === "opens") {
+    if (first.usable_ms == null || !(first.listed >= 0.9 * expected)) throw Error("First open: incomplete catalogue");
+    await requireSavedCopy();
     const opens = { first };
     opens.second = await coldOpen("second", 90_000 * SLOW);
     opens.cold = [];
