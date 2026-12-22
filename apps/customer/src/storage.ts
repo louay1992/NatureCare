@@ -14,10 +14,10 @@ export async function save(key: string, value: string) {
 }
 
 /** Signing out leaves nothing of her account on the device: every store's cart goes (the next person starts empty, and
- *  her carts wait on her account). */
+ *  her carts wait on her account), and so does what was kept of her orders. */
 export async function forgetCarts() {
   try {
     const keys = await AsyncStorage.getAllKeys();
-    await AsyncStorage.multiRemove(keys.filter((k) => k.startsWith(`${PREFIX}cart.`) || k.startsWith(`${PREFIX}attempt.`)));
+    await AsyncStorage.multiRemove(keys.filter((k) => k.startsWith(`${PREFIX}cart.`) || k.startsWith(`${PREFIX}attempt.`) || k.startsWith(`${PREFIX}orders.`)));
   } catch { /* storage blocked: nothing kept to forget */ }
 }

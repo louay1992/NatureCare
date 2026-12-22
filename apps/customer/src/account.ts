@@ -6,6 +6,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config, configured } from "./config";
 import type { QuoteAnswer, ServerItem } from "./checkout";
+import type { OrdersPage, OrderView } from "./orders";
+import type { OrdersTab } from "./route";
 
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient | null {
@@ -61,6 +63,14 @@ export async function signOut() {
   await supabase()?.auth.signOut({ scope: "local" }).catch(() => undefined);
 }
 
+/** Who is signed in on this device (her user id), to keep what is cached of her orders apart from anyone else's. */
+export async function sessionUser(): Promise<string | null> {
+  const sb = supabase();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
 export async function hasSession() {
   const sb = supabase();
   if (!sb) return false;
@@ -88,6 +98,14 @@ export type Session = {
   points: { balance: number; entries: { kind: string; points: number; test: boolean; created_at: string }[] };
 };
 export const readSession = (code: string) => rpc<Session>("customer_session", { p_code: code });
+/** Her account outside any store (her orders): who she is and the store she follows. */
+export const readMe = () => rpc<Session>("customer_session", { p_code: null });
+
+/** «طلباتي», one tab and one page at a time (20261222120000): `before` is the previous page's `next`. */
+export const myOrders = (tab: OrdersTab, before: string | null, limit: number) =>
+  rpc<OrdersPage>("customer_my_orders", { p_tab: tab, p_before: before, p_limit: limit });
+/** One of her orders in full; one that is not hers reads as not found. */
+export const orderView = (id: string) => rpc<OrderView>("customer_order_view", { p_order: id });
 
 export type LinkAnswer = { ok: true; link: StoreLine } | { ok: false; code: "not_found" | "paused" | "closed" | "linked_elsewhere"; current?: StoreLine };
 export const linkStore = (code: string, move: boolean) => rpc<LinkAnswer>("customer_link", { p_code: code, p_switch: move });

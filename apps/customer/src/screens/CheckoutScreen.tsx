@@ -29,6 +29,7 @@ import type { AccountApi } from "../useAccount";
 import type { CartApi } from "../useCart";
 import { Column, IconButton, PrimaryButton, Press, T, rtlRow } from "../ui";
 import { THRESHOLD_EXCLUDED, thresholdNextText } from "../threshold";
+import { RETURN_POLICY } from "../orders";
 
 type Ok = Extract<QuoteReply, { status: "ok" }>;
 type Changed = Extract<SubmitReply, { status: "changed" }>;
@@ -44,8 +45,10 @@ const placeWords = {
   tryAnother: "جرّب اسماً آخر.", tryAnotherOrBrowse: "جرّب اسماً آخر أو تصفّح المحافظات.",
 };
 
-export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore }: {
+export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore, openOrder }: {
   store: OpenStore; cart: CartApi; account: AccountApi; back: () => void; openCart: () => void; openSignIn: () => void; goToStore: (code: string) => void;
+  /** «تابع طلبك»: from «وصل طلبك» into the order itself. */
+  openOrder: (id: string) => void;
 }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
@@ -161,7 +164,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     </View>
   );
 
-  if (placed) return <Placed placed={placed} saved={saved} seller={store.store.display_name} back={back} />;
+  if (placed) return <Placed placed={placed} saved={saved} seller={store.store.display_name} back={back} follow={() => openOrder(placed.order.id)} />;
 
   const gate = (() => {
     if (state.phase === "checking") return <T size={15} center color={theme.inkSoft}>نتحقق من حسابك…</T>;
@@ -273,7 +276,9 @@ const PLACED_BEAT = 120;
  *  words rise into place as one group; once the check has landed, what her offers saved rolls up from zero. This happens
  *  once per order, so it may take its time; the way back is in place from the first frame. Reduced motion: the check is
  *  drawn and still, the words only fade in, and the saving shows its figure at once. */
-function Placed({ placed, saved, seller, back }: { placed: Extract<SubmitReply, { status: "ok" }>; saved: number; seller: string; back: () => void }) {
+function Placed({ placed, saved, seller, back, follow }: {
+  placed: Extract<SubmitReply, { status: "ok" }>; saved: number; seller: string; back: () => void; follow: () => void;
+}) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
   const reduced = useReduceMotion();
@@ -294,7 +299,11 @@ function Placed({ placed, saved, seller, back }: { placed: Extract<SubmitReply, 
           <T size={14} center color={theme.inkSoft}>تتابع {seller} طلبك، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
           {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}
         </Landing>
-        <PrimaryButton label="العودة إلى المعرض" onPress={back} testID="checkout-done-back" />
+        {/* On into the order she just placed: its state, its window once the captain calls, and its receipt later. */}
+        <View style={{ alignSelf: "stretch", gap: 10 }}>
+          <PrimaryButton label="تابع طلبك" onPress={follow} testID="checkout-done-follow" />
+          <PrimaryButton tone="soft" label="العودة إلى المعرض" onPress={back} testID="checkout-done-back" />
+        </View>
       </Column>
     </ScrollView>
   );
@@ -388,6 +397,8 @@ function Summary({ quote, quoting, error, needArea, needDoor }: { quote: QuoteRe
       {quote.discount > 0 && <Row label={quote.offer?.title ?? "الخصم"} value={`− ${money(quote.discount)}`} testID="checkout-discount" />}
       <Row label="الإجمالي" value={money(quote.total)} strong settle testID="checkout-total" />
       <OfferSavingsMeter amount={quoteSaving(quote)} label="وفّرت بالعروض" numerals="arabic" testID="checkout-saving" />
+      {/* The return policy before she buys, in one plain line under the total (owner's decision, 22 December 2026). */}
+      <T size={12} color={theme.inkSoft} testID="checkout-return-policy">{RETURN_POLICY}</T>
       {!!quote.offer_next?.missing && <T size={12} color={theme.inkSoft} testID="checkout-threshold-next">
         {thresholdNextText({ threshold: quote.offer_next, missing: quote.offer_next.missing })} {THRESHOLD_EXCLUDED}
       </T>}

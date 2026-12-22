@@ -17,6 +17,8 @@ export type TimelineStep = {
   state: "done" | "current" | "next";
   /** A short word beside the current step. */
   tag?: string;
+  /** What a screen reader hears for the step, when it should not be read in the drawn order (the step before its time). */
+  spoken?: string;
 };
 
 const MARK = 18;
@@ -30,7 +32,7 @@ export function Timeline({ steps, label, testID }: { steps: TimelineStep[]; labe
         const last = i === steps.length - 1;
         const ink = step.state === "next" ? theme.inkSoft : theme.ink;
         return (
-          <View key={step.key} accessible accessibilityLabel={[step.label, step.value, step.detail, step.state === "current" && step.tag ? step.tag : said[step.state]].filter(Boolean).join("، ")}
+          <View key={step.key} accessible accessibilityLabel={step.spoken ?? [step.label, step.value, step.detail, step.state === "current" && step.tag ? step.tag : said[step.state]].filter(Boolean).join("، ")}
             style={{ flexDirection: "row-reverse", gap: 12 }}>
             <View importantForAccessibility="no-hide-descendants" aria-hidden style={{ width: MARK, alignItems: "center" }}>
               <View style={{ width: MARK, height: MARK, borderRadius: MARK / 2, marginTop: 3, alignItems: "center", justifyContent: "center",
