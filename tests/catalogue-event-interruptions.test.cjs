@@ -118,8 +118,8 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
  const drawn=p=>(app,catalog,labels)=>{
   if(app!==p.app||!p.truths.length)return;
   if(p.before&&app.log.some(good)){
-   // The event's own values only with a page of it: a product published since then can make its first page be computed again.
-   const page=p.answers.slice(p.reopened).some(a=>a.mode&&a.mode!=='wait'),wait=new Map();
+   // `recomputed`: the one case (below) where the event's own values are back only with a page of it.
+   const page=!p.recomputed||p.answers.slice(p.reopened).some(a=>a.mode&&a.mode!=='wait'),wait=new Map();
    for(const [path,at] of p.before){
     if(!page&&p.truths[0].get(path)!==p.truths[1].get(path))wait.set(path,at);
     else p.seen.set(path,Math.max(at,p.seen.get(path)??0));
@@ -179,7 +179,7 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
  const changes=[
   {name:'a product hidden',make:()=>write('update products set app_published=false where id=$1',[P(20)]),undo:()=>write('update products set app_published=true where id=$1',[P(20)]),paths:['s:'+P(20)]},
   // Not on sale when the event starts: neither her copy at the cursor nor her screen ever had its card.
-  {name:'a product published',make:()=>write('update products set app_published=true where id=$1',[unseen]),undo:()=>write('update products set app_published=false where id=$1',[unseen]),paths:['s:'+unseen]},
+  {name:'a product published',first:true,make:()=>write('update products set app_published=true where id=$1',[unseen]),undo:()=>write('update products set app_published=false where id=$1',[unseen]),paths:['s:'+unseen]},
   // Hidden and shown again by a price rule of her team: the change log names it as a price, not as a new content.
   {name:"a product the team's own margin hides",make:()=>write('insert into team_product_margins(team_id,product_id,margin,pin_blocked) values($1,$2,10,true)',[c.teams.A,blocked]),
    undo:()=>write('delete from team_product_margins where team_id=$1 and product_id=$2',[c.teams.A,blocked]),paths:['s:'+blocked]},
@@ -215,9 +215,10 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
   // Opened again, she first sees the copy kept on the phone, which is hers at the cursor while an event waits (workspaceSync.ts
   // copyAtCursor). Until an answer changes the screen the fields may start again from the case's first state; from then
   // on, nothing older than what she had seen before the kill (drawn, `before`). A hide, a price, stock or a sold-out offer
-  // is in her first answer (`late`); the store-wide event's own prices come back with its pages, once they are ready: until
-  // one is, the kept copy's stay, said to wait for their confirmation (`unconfirmedAt`).
-  {name:'killed and opened again',mid:true,cut:()=>people.forEach(p=>p.app.kill()),wait:30_000,mend:()=>people.forEach(p=>{p.before=p.seen;p.seen=new Map();p.reopened=p.answers.length;open(p);})},
+  // is in her first answer (`late`), and so are the store-wide event's own prices of the pages that were ready. In one case
+  // those are computed again (`recomputed`, below): until one is ready the kept copy's stay, said to wait for their
+  // confirmation (`unconfirmedAt`).
+  {name:'killed and opened again',kill:true,mid:true,cut:()=>people.forEach(p=>p.app.kill()),wait:30_000,mend:()=>people.forEach(p=>{p.before=p.seen;p.seen=new Map();p.reopened=p.answers.length;open(p);})},
   // A loss the phone does not report: one wait retry's answer lost, the network still up. The retries go on.
   {name:'one answer lost, unreported',mid:true,cut:()=>net.drop(),wait:0,mend:()=>{}},
  ];
@@ -233,6 +234,10 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
   const name=`${cut.name}: ${change.name}${back?', then back as it was':''}`;
   // The wait is on the first page, or on the second once the first was computed.
   const place=(i+j+back)%2;
+  // The one case where the event's own values are back only with a page of it (drawn, `before`): she had seen its first page,
+  // the app was killed, and a product published meanwhile makes that page be computed again, with every slot held. Only
+  // that product, only the values the event itself changed, and only until a page comes; every other case is strict.
+  const recomputed=cut.kill&&change.first&&!back&&place===1;
   const [shard,shards]=(process.env.EVENT_SHARD||'1/1').split('/').map(Number);
   if((number++)%shards!==shard-1)continue;
   if(process.env.EVENT_CASES&&!name.includes(process.env.EVENT_CASES))continue;
@@ -263,6 +268,7 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
    await committed();
    if(cut.wait)await clock.advance(cut.wait);
    const mended=clock.now();
+   for(const p of people)p.recomputed=recomputed;
    cut.mend();
    // The first answer asked after the return.
    const showing=p=>{
@@ -326,7 +332,7 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
    await clock.advance(20_000);
    const ready=people.every(settled);
    if(!ready){people.forEach(p=>{p.app.kill();open(p);});await clock.until(()=>people.every(settled),60_000);}
-   if(process.env.EVENT_TIMES)console.log(`${Date.now()-real} ms · ${name}: ${people.map(p=>`${p.role} ${p.answers.length} calls, waited on page ${[...new Set(p.answers.filter(a=>a.mode==='wait').map(a=>a.page?.split('.')[1]??0))].join(' and ')}`).join(', ')}`);
+   if(process.env.EVENT_TIMES)console.log(`${Date.now()-real} ms · ${name}: ${people.map(p=>`${p.role} ${p.answers.length} calls, waited on page ${[...new Set(p.answers.filter(a=>a.mode==='wait').map(a=>/^p1\.(\d+)/.exec(a.page??'')?.[1]??0))].join(' and ')}`).join(', ')}`);
    assert.ok(!found.length,`${found.length} defect(s):\n${found.slice(0,12).join('\n')}`);
   });
  }
