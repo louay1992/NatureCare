@@ -1,5 +1,5 @@
 // T14 of the change-only catalogue (catalogue-delta spec §16): docs/verification/catalogue-delta-rollback.sql undoes
-// every migration of the change-only sync (20261222100000 to 20261222123000: the eight and their corrections). On the chain up to the last of them, with
+// every migration of the change-only sync (20261222100000 to its last correction). On the chain up to the last of them, with
 // the delta fixture seeded just before the first and every later migration run in the same transaction (one now()):
 // after the rollback script, every function (definition, owner, grants), table, column, index, trigger, view and policy
 // of public and naturecare_private is exactly as it was before 20261222100000, and every old catalogue RPC answers
@@ -9,9 +9,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {captureAll,chainAround}=require('./support/catalogue-delta-fixture.cjs');
+const {bootstrap}=require('./database-fixture.cjs');
 
-const FIRST='20261222100000_catalogue_rank_snapshot.sql';
-const LAST='20261222123000_catalogue_night_locks.sql';
+const {FIRST,LAST}=require('../scripts/catalogue-delta-rollback.cjs');
 const NIGHT='20261222123000_catalogue_night_locks.sql';
 const SCRIPT=path.join(__dirname,'../docs/verification/catalogue-delta-rollback.sql');
 
@@ -64,19 +64,27 @@ test('catalogue night locks rollback | only the correction is undone, and the jo
 });
 
 test('catalogue delta rollback | the script restores every object and every old answer',async t=>{
- // A migration of other work whose number lies between the stage's (20261222110000, Nature AI) runs before them here, so
- // what it did is part of the state the script must leave alone.
- const all=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort(),stage=f=>f>=FIRST&&/^\d+_catalogue_/.test(f);
- const order=[...all.filter(f=>!stage(f)),...all.filter(stage)];
- const {db,c,state}=await chainAround(t,{before:FIRST,until:LAST,order,inside:async c=>({answers:await captureAll(c),schema:await schema(c.db)})});
+ const {db,c,state}=await chainAround(t,{before:FIRST,until:LAST,inside:async c=>({answers:await captureAll(c),schema:await schema(c.db)})});
  assert.ok(state,`${FIRST} ran on the chain`);
  assert.ok((await db.query(`select to_regprocedure('naturecare_private.catalogue_prune(interval)') p`)).rows[0].p,`${LAST}'s chain ran`);
- // The script is one transaction; here it runs inside the test's own (same now() as the capture).
  const sql=fs.readFileSync(SCRIPT,'utf8');
+ assert.ok(sql.startsWith(`-- Rollback of the change-only catalogue sync, ${FIRST} to ${LAST} `),`the script was generated after ${LAST}: run node scripts/catalogue-delta-rollback.cjs`);
+ // The script is one transaction; here it runs inside the test's own (same now() as the capture).
  assert.match(sql,/^begin;$/m);assert.match(sql,/^commit;$/m);
  await db.exec(sql.replace(/^begin;$/m,'').replace(/^commit;$/m,''));
  const after=await schema(db);
- for(const k of Object.keys(state.schema))assert.deepEqual(after[k],state.schema[k],`${k} as before ${FIRST}`);
+ // As before the stage; when migrations of other work stand between its own (20261222110000), as the chain leaves the
+ // schema without the stage: the script keeps what they did.
+ const all=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(f=>f<=LAST);
+ const chain=all.filter(f=>!/^20261222\d{6}_catalogue_/.test(f));
+ let before=state.schema;
+ if(chain.at(-1)>FIRST){
+  const {PGlite}=await import('@electric-sql/pglite');
+  const other=new PGlite();t.after(()=>other.close());
+  await bootstrap(other,{availability:true,migrationFiles:chain});
+  before=await schema(other);
+ }
+ for(const k of Object.keys(state.schema))assert.deepEqual(after[k],before[k],`${k} as before ${FIRST}, with the other migrations up to ${LAST}`);
  const answers=await captureAll(c);
  assert.deepEqual(Object.keys(answers),Object.keys(state.answers));
  for(const key of Object.keys(state.answers))assert.equal(answers[key],state.answers[key],key);

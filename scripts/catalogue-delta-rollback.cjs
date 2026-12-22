@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /* Generates docs/verification/catalogue-delta-rollback.sql (catalogue-delta spec §16): the rollback of the change-only
-   catalogue sync, 20261222100000 to 20261222123000 (the eight and their corrections). It runs the migration chain on PGlite, reads every function,
-   relation, index and trigger of public and naturecare_private just before 20261222100000 and again after
-   20261222123000, and writes the difference as SQL:
+   catalogue sync, 20261222100000 to the last of its corrections (20261222…_catalogue_…). It runs the migration chain on
+   PGlite, reads every function, relation, index and trigger of public and naturecare_private just before 20261222100000
+   and again after the last one, and writes the difference as SQL (what a migration of other work between them did is
+   kept):
    - the night jobs (the shards' too) unscheduled where pg_cron exists;
-   - a guard: every function the script restores must still have the body 20261222123000 left (md5 of its source), so a
+   - a guard: every function the script restores must still have the body the stage left (md5 of its source), so a
      later migration that changed one of them stops the rollback instead of being silently undone;
    - the triggers the chain added, dropped;
    - every function it changed, back to its previous definition (pg_get_functiondef), with its previous grants;
@@ -19,11 +20,9 @@ const crypto=require('node:crypto');
 const {bootstrap}=require('../tests/database-fixture.cjs');
 
 const FIRST='20261222100000_catalogue_rank_snapshot.sql';
-// The last migration of the stage: the eight, then their corrections.
-const LAST='20261222123000_catalogue_night_locks.sql';
-// The stage's own files. Other work can carry a number between them (20261222110000, Nature AI): it runs before the stage
-// here, so the scripts neither undo it nor guard it.
-const ofStage=f=>f>=FIRST&&/^\d+_catalogue_/.test(f);
+// The stage's last migration: the cron's, or a later correction (the wait answers', the night jobs').
+const ofStage=f=>/^20261222\d{6}_catalogue_\w+\.sql$/.test(f);
+const LAST=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).filter(ofStage).sort().at(-1);
 const NIGHT='20261222123000_catalogue_night_locks.sql';
 const VERIFICATION=path.join(__dirname,'../docs/verification');
 const STAGE={first:FIRST,last:LAST,out:path.join(VERIFICATION,'catalogue-delta-rollback.sql'),
@@ -69,10 +68,26 @@ const grantsSql=(f)=>{
 async function generate({first,last,what,after}=STAGE){
  const {PGlite}=await import('@electric-sql/pglite');
  const db=new PGlite();
- const files=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(f=>f.endsWith('.sql')&&f<=last)
-  .sort((a,b)=>ofStage(a)-ofStage(b)||(a<b?-1:1));
- let pre;
- await bootstrap(db,{availability:true,migrationFiles:files,beforeMigration:async file=>{if(file===first)pre=await snapshot(db);}});
+ const files=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(f=>f.endsWith('.sql')&&f<=last);
+ let pre,open;
+ // A migration of other work between the stage's own (20261222110000): what it did stays, so it becomes part of the
+ // state the script goes back to. If the stage had changed the same object before it, the two cannot be told apart.
+ const close=async()=>{
+  if(!open)return;
+  const now=await snapshot(db);
+  for(const k of Object.keys(now))for(const name of new Set([...open.at[k].keys(),...now[k].keys()])){
+   const a=JSON.stringify(open.at[k].get(name)),b=now[k].get(name);
+   if(a===JSON.stringify(b))continue;
+   if(a!==JSON.stringify(pre[k].get(name)))throw new Error(`${open.file} changes ${name}, which the stage changed before it`);
+   if(b)pre[k].set(name,b);else pre[k].delete(name);
+  }
+  open=null;
+ };
+ await bootstrap(db,{availability:true,migrationFiles:files,beforeMigration:async file=>{
+  await close();
+  if(file===first)pre=await snapshot(db);
+  else if(pre&&!ofStage(file))open={file,at:await snapshot(db)};
+ }});
  if(!pre)throw new Error(`${first} is not in the chain`);
  const post=await snapshot(db);
  await db.close();
@@ -135,4 +150,4 @@ if(require.main===module){
   console.log(`wrote ${path.relative(process.cwd(),plan.out)} (${sql.length} bytes, md5 ${md5(sql)})`);
  }})().catch(e=>{console.error(e);process.exit(1);});
 }
-module.exports={generate,snapshot};
+module.exports={generate,snapshot,FIRST,LAST};

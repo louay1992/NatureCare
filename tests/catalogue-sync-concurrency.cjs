@@ -104,6 +104,34 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   await exact('after pages read while writes land');
   console.log(`5. ${k} commits landed between pages: nothing lost`);
 
+  // 5b. A first download beside two transactions that started before its first page (acceptance, 22 December 2026): one
+  //     commits between the first page and the next, the other after the last. Each re-prices a product of the first page
+  //     and one of the last. The cursor is the first page's snapshot, in which both are still open, so it names every
+  //     change the pages did not show: the next sync brings them, and only one sync is needed.
+  const nb5=Number((await c.raw('select naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams())) n'))[0].n);
+  const page5=async b=>(await c.raw('select id from products p where id=any($1::uuid[]) and family_id is null and naturecare_private.catalogue_bucket(id,$2)=$3 order by id limit 2',
+   [c.bulk.slice(60,200),nb5,b])).map(x=>x.id);
+  const [firstPage,lastPage]=[await page5(0),await page5(nb5-1)];
+  assert.ok(nb5>=2&&firstPage.length===2&&lastPage.length===2,`${nb5} pages`);
+  for(const v of ['A1','sup']){
+   await L.query('begin');await X.query('begin');
+   await L.query('update products set price=price+11 where id=any($1::uuid[])',[[firstPage[0],lastPage[0]]]);
+   await X.query('update products set price=price+13 where id=any($1::uuid[])',[[firstPage[1],lastPage[1]]]);
+   let asked=0;
+   const via={call:async(...a)=>{const x=await r.call(...a);if(++asked===1)await L.query('commit');return x;}};
+   const got=await sync(via,v,empty());
+   await X.query('commit');
+   const real=new Map((await fresh(v)).products.map(x=>[x.id,x.price])),shown=new Map(assemble(got.state).products.map(x=>[x.id,x.price]));
+   assert.deepEqual([firstPage[0],firstPage[1],lastPage[0],lastPage[1]].map(x=>shown.get(x)===real.get(x)),[false,false,true,false],`${v}: what the pages show`);
+   states[v]=got.state;
+   const next=await syncOne(v);
+   assert.equal(next.complete,false);
+   for(const x of [firstPage[0],firstPage[1],lastPage[1]])assert.ok(sent(next).includes('s:'+x),`${v}: the cursor names it`);
+   assert.deepEqual(assemble(states[v]),await fresh(v),`${v}: one sync after the pages`);
+  }
+  await exact('after downloads beside open transactions');
+  console.log(`5b. a first download of ${nb5} pages beside two open transactions: the cursor passed neither; one sync brought both`);
+
   // 6. Pruning beside syncs and writes.
   const [S1,S2,S3]=more;
   const syncs=[on(S1),on(S2),on(S3)];

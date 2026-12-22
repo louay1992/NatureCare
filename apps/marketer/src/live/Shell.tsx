@@ -137,6 +137,8 @@ import { productLink, productLinkProvince } from "./productLink";
 import { hiddenProducts } from "./storefront/availability";
 import { WatchesSheet } from "./storefront/AvailabilityParts";
 import { AvailabilityNotice } from "./storefront/AvailabilityNotice";
+import { PriceCheckNotice } from "./storefront/PriceCheckNotice";
+import { PRICES_WAIT_AFTER_RETURN } from "./storefront/priceCheck";
 import { useLabelRetry, useLabelRefresh, loadAvailabilityCatalogue, requestAvailabilityRecheck, setAvailabilityPlace, useAvailabilityCatalogue } from "./storefront/availabilityService";
 import { CartTemplate, OrderCardTemplate, ProductTemplate, RegionProblem } from "./storefront/LoadingTemplates";
 
@@ -166,7 +168,7 @@ export type TeamControls = {
 type ShellProps = {
   /** Injected only by the active supervisor app. Never fork the seller's layer stack. */
   teamSpace?: { pending: number; render: (controls: TeamControls) => React.ReactNode };
-  owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; resumedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+  owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; unconfirmedAt?: number; resumedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الأمان» after Google came back from linking. */
   landing?: "settings" };
 
@@ -196,7 +198,7 @@ export function Shell(props: ShellProps) {
   </IconRuntime></ThemeProvider>;
 }
 
-function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout, cachedAt, resumedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
+function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout, cachedAt, unconfirmedAt, resumedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
   appearance: AppearanceOptions; previewAppearance: (value?: AppearanceOptions) => void; saveAppearance: (value: AppearanceOptions) => Promise<void>;
 }) {
   const color = usePalette();
@@ -857,7 +859,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // Offline: the copy saved on the phone is shown, the connection coming back (connection.ts) checks it at once, and
   // orders kept on the phone are sent as soon as the server answers again.
   const offline = !!cachedAt || stale;
-  const { shownOffline, touchHandlers } = useBannerPress(offline);
+  const { shownOffline, shownUnconfirmedAt, touchHandlers } = useBannerPress(offline, unconfirmedAt);
   const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
   const openTeamPricing = useStableCallback(() => { void enterTeam(); });
   const [galleryMode, setGalleryMode] = useState<GalleryMode>();
@@ -869,6 +871,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     <PersonalPricing products={shownCatalog.products} saved={profitOwner===owner?profits:undefined} start={setGalleryMode} supervisor={supervisorSale} audit={!!shownCatalog.price_guidance} />
   ) : undefined, [showPricing, shownCatalog.price_guidance, shownCatalog.products, supervisorSale, profitOwner, owner, profits]);
   const syncedAt = cachedAt ?? syncedNow;
+  // The prices still wait for the server's confirmation (App.tsx): said over the screens that show them, and the offline
+  // banner gives the time of their last confirmation, not of a sync that did not confirm them.
+  const pricesShown = !!catalog.products.length && !inTeam && (top ? top.k === "product" || top.k === "cart" || top.k === "offers" : tab === "home" || tab === "products");
   useLabelRetry(!offline && !!catalog.products.length);
   // The shared availability labels: read with every new catalogue, and again once their lifetime (120 s) passed while a
   // screen that shows them is visible (they no longer ride on a catalogue reload every 30 s).
@@ -929,11 +934,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       // Back online: the panels whose reads were asked while offline (wallet, Plus, home cards, templates, ads, the
       // orders' side reads) read again, as the full refresh of the offline check did; a light probe moved the notices only.
       setLanes((current) => lanesOnReconnect(current, offlineUntil.current, Date.now()));
-      toast.show({ title: "عاد الاتصال", message: queueAsks ? "نتابع الطلبات المحفوظة. ما اخترتِ له Express يُرسل بعد تأكيدك." : queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
+      toast.show({ title: "عاد الاتصال", message: queueAsks ? "نتابع الطلبات المحفوظة. ما اخترتِ له Express يُرسل بعد تأكيدك." : queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : unconfirmedAt !== undefined ? PRICES_WAIT_AFTER_RETURN : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
       void outbox.flush();
     }
     wasOffline.current = offline;
-  }, [offline, toast, outbox, queueCounts.waiting, queueAsks]);
+  }, [offline, toast, outbox, queueCounts.waiting, queueAsks, unconfirmedAt]);
   const outboxActions: OutboxActions = {
     retry: (id) => void outbox.retry(id),
     accept: (id, regular) => void outbox.accept(id, regular),
@@ -1550,7 +1555,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       <WebColumn>
       {!top && tab === "home" && <UpdateNotice />}
       {((!top && tab === "products") || top?.k === "product" || top?.k === "cart") && <AvailabilityNotice offline={shownOffline} />}
-      {shownOffline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} asks={queueAsks} checking={checking} retry={() => void check()}
+      {!shownOffline && pricesShown && shownUnconfirmedAt !== undefined && <PriceCheckNotice since={shownUnconfirmedAt} />}
+      {shownOffline && <OfflineBanner syncedAt={cachedAt ?? unconfirmedAt ?? syncedNow} waiting={queueCounts.waiting} asks={queueAsks} checking={checking} retry={() => void check()}
         openQueue={tab === "orders" && !top ? undefined : () => go("orders")} />}
       {!shownOffline && queueCounts.attention > 0 && !(tab === "orders" && !top) && <View style={{ paddingHorizontal: space.md }}>
         <Banner tone="warning" message={queueCounts.attention === 1 ? `طلب محفوظ على ${Platform.OS === "web" ? "هذا الجهاز" : "الهاتف"} يحتاج مراجعتك قبل إرساله.` : `${queueCounts.attention} طلبات محفوظة تحتاج مراجعتك قبل إرسالها.`}

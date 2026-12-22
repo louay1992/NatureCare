@@ -19,7 +19,7 @@
 //   first one's snapshot, and nothing is kept between runs but that page's number and her copy at the cursor.
 // Pure, erasable TypeScript: the server is passed in (`io`), so the tests drive it with a stub.
 import type { Catalog } from "../model.ts";
-import { applyAnswers, applyNarrow, applyOrder, checkedOrder, gkey, orderHash, stateFromCatalog, type CatalogueState, type MergeResult, type SyncAnswer } from "./merge.ts";
+import { applyAnswers, applyNarrow, applyOrder, checkedOrder, gkey, orderHash, stateFromCatalog, type CatalogueState, type MergeResult, type NarrowResult, type SyncAnswer } from "./merge.ts";
 
 /** A busy server is asked again after base·2^n ms, times a random 0.5–1.5, never above max; at most `tries` times. */
 export const RETRY = { base: 1_000, max: 8_000, tries: 3 };
@@ -57,6 +57,37 @@ const tokenFor = (token: string | null, page: number) => {
   const m = PAGE_TOKEN.exec(token ?? "");
   return m && page > Number(m[1]) && page < Number(m[2]) ? `p1.${page}.${token!.slice(m[1].length + 4)}` : null;
 };
+/** What a wait answer already brought is not asked again (20261222122000_catalogue_wait_cards.sql): the ask that follows
+ *  gives back its `since` after the page (`<page>|<since>`), with the ids of the cards the server named that she lacks
+ *  (`.<id>,<id>…`, `names` at most), and gets what changed after it, with the first `cards` of those whole, in the
+ *  catalogue's order, and their places. The rest are asked for at once, one answer after the other (`rounds` at most),
+ *  then with the next retry. A server that offers no `since` is asked as before. */
+export const NARROW = { cards: 100, names: 1_000, rounds: 8 };
+const namesOf = (wait: CatalogueState["wait"]) => {
+  if (!wait?.since || !wait.missing) return [];
+  const unplaced = new Set(wait.unplaced);
+  return wait.missing.filter((key) => !unplaced.has(key)).slice(0, NARROW.names);
+};
+const narrowSuffix = (wait: CatalogueState["wait"]) => {
+  const names = namesOf(wait);
+  return wait?.since ? "|" + wait.since + (names.length ? "." + names.map((key) => key.slice(2)).join(",") : "") : "";
+};
+/** The wait's part of the state after one of its answers, `held` being what it was asked with. */
+function waitAfter(before: CatalogueState, out: NarrowResult, answer: SyncAnswer, page: number, from: CatalogueState): NonNullable<CatalogueState["wait"]> {
+  const held = before.wait;
+  const next = typeof answer.since === "string" && !out.stranded ? answer.since : held?.since;
+  if (!next) return { page, from };
+  if (!out.missing.length) return { page, from, since: next };
+  const missing = new Set(out.missing), came = new Set((answer.cards ?? []).map(gkey)), names = namesOf(held);
+  // A card asked for that came without a place on her screen, or did not come though there was room for it, is not asked
+  // for on every retry: the event itself shows the cards around it. An answer without any place could not read them, and
+  // one without `since` left some out (another viewer's call is computing them): both are asked again.
+  const full = names.filter((key) => came.has(key)).length >= NARROW.cards;
+  const failed = answer.place && answer.since ? names.filter((key) => missing.has(key) && (came.has(key) || !full)) : [];
+  const added = out.state.order !== before.order && out.state.order.some((key) => !before.byKey.has(key));
+  const unplaced = [...(added ? [] : (held?.unplaced ?? []).filter((key) => missing.has(key))), ...failed];
+  return { page, from, since: next, missing: out.missing, ...(unplaced.length ? { unplaced } : {}) };
+}
 /** The next try after a wait: `tries` waits so far in a row and `waited` ms planned for them; null once the budget is
  *  spent. */
 export function waitRetry(tries: number, retryMs: unknown, random: () => number, waited = 0): { delay: number; tries: number; waited: number } | null {
@@ -67,14 +98,32 @@ export function waitRetry(tries: number, retryMs: unknown, random: () => number,
   return { delay, tries: tries + 1, waited: waited + delay };
 }
 /** `failed`: a try of this wait got no answer (failedWaitPlan). It stays until an event starts a new wait, also when a
- *  retry gets through first. */
-export type WaitPlan = { delay: number; tries: number; waited: number; failed?: true };
-/** The wait plan after a catalogue sync's outcome (App). Any answer but a wait ends it. A wait continues the budget
- *  running; once it is spent (or none runs), only an event (opening the app, a return, the connection back, pull to
+ *  retry gets through first. `catchUp`: the sync that follows a set of several pages (nextWaitPlan), not a wait. */
+export type WaitPlan = { delay: number; tries: number; waited: number; failed?: true; catchUp?: true };
+/** The catch-up: one sync at once, then the budget and delays of a wait when it gets no answer. */
+export const CATCH_UP: WaitPlan = { delay: 0, tries: 0, waited: 0, catchUp: true };
+/** The catch-up after one that was itself several pages: at once the first time (a store-wide event during a download),
+ *  then after 1, 2, 4, 8 and 10 s within the budget of a wait, so that events following one another never make a loop. */
+const catchUpAgain = (prev: WaitPlan, random: () => number): WaitPlan | null => {
+  if (prev.tries === 0) return { ...CATCH_UP, tries: 1 };
+  const next = waitRetry(prev.tries, 1_000 * 2 ** Math.min(prev.tries - 1, 10), random, prev.waited);
+  return next && { ...next, catchUp: true };
+};
+/** The wait plan after a catalogue sync's outcome (App). Any answer but a wait ends it, but for a set of several pages
+ *  (the first download, a store-wide event): each page is read at its own moment and the cursor is the first page's, so
+ *  a change made meanwhile to a page that had arrived is still to come. It is asked for at once, by one sync from that
+ *  cursor (about 150 bytes when nothing changed). That sync is several pages too when a store-wide event came meanwhile,
+ *  and the same holds for it, so it is followed by another (catchUpAgain) until one page answers: one page is read at one
+ *  moment, and only another store-wide event makes several. `copied`: the copy of several pages was written after this
+ *  sync started (workspaceLoad.ts createCopyFollowUp), one ask more. A wait continues the budget running; once it is spent (or none runs), only an event (opening the app, a return, the connection back, pull to
  *  refresh, a notification, an offer boundary's one fire, the 15-minute safety check) starts another, never a retry
  *  (`retry`: the outcome of a wait retry itself), so the waits never restart on their own. An event after tries that got
  *  no answer starts one too: minutes offline with the screen on must not leave the return without retries. */
-export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mode"]; retryMs?: number }, retry: boolean, random: () => number): WaitPlan | null {
+export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mode"]; retryMs?: number; stats?: Pick<SyncStats, "pages"> }, retry: boolean, random: () => number, copied = false): WaitPlan | null {
+  if (out.mode === "full" || out.mode === "delta") {
+    if ((out.stats?.pages ?? 0) > 1) return retry && prev?.catchUp ? catchUpAgain(prev, random) : CATCH_UP;
+    return copied ? CATCH_UP : null;
+  }
   if (out.mode !== "wait" || (retry && !prev)) return null;
   const running = prev?.failed && !retry ? null : prev;
   const next = waitRetry(running?.tries ?? 0, out.retryMs, random, running?.waited ?? 0);
@@ -87,7 +136,7 @@ export function failedWaitPlan(prev: WaitPlan | null, problem: unknown, random: 
   const busy = BUSY.has(String(codeOf(problem)));
   if (!prev || (!busy && (problem as { connection?: unknown } | null | undefined)?.connection !== true)) return null;
   const next = waitRetry(prev.tries, busy ? WAIT.max : prev.delay * 2, random, prev.waited);
-  return next && { ...next, failed: true };
+  return next && { ...next, failed: true, ...(prev.catchUp ? { catchUp: true as const } : {}) };
 }
 export type SyncIo = {
   call(rpc: string, args: { p_cursor: string | null; p_page: string | null }, signal?: AbortSignal): Promise<SyncAnswer>;
@@ -133,6 +182,8 @@ export function createCatalogueSync(io: SyncIo) {
   const missing = new Set<string>();
   /** Whether the server takes a token made by tokenFor; refused once (22023), the pages are asked in order. */
   let jumps = true;
+  /** Whether the server takes a wait's `since` (narrowSuffix); refused once (22023), it is asked as before. */
+  let narrows = true;
   /** Consecutive resets to a complete set, and the time before which none is tried again. */
   let heals = 0;
   let healAfter = 0;
@@ -235,6 +286,23 @@ export function createCatalogueSync(io: SyncIo) {
         const answers: SyncAnswer[] = [];
         let page: string | null = null;
         let fetched = 0;
+        // What is on screen: the waits' narrow parts, applied as they come; `shown`: how many of `answers` are in it.
+        let screen = state;
+        let shown = 0;
+        let waited = null as SyncOutcome | null;
+        let rounds = 0;
+        const askPage = async (token: string | null) => {
+          const suffix = narrows ? narrowSuffix(screen.wait) : "";
+          if (!suffix) return ask(state.cursor, token);
+          try {
+            return await ask(state.cursor, (token ?? "") + suffix);
+          } catch (problem) {
+            if (codeOf(problem) !== "22023") throw problem;
+            const plain = await ask(state.cursor, token);
+            narrows = false;
+            return plain;
+          }
+        };
         // After a wait on page k: the first page, then k to the last, then 1 to k-1 (`before`: the token of page 1,
         // `left`: how many of them), each put at its place (`at`). Whatever k is, the run holds every page once.
         let before: string | null = null;
@@ -242,8 +310,8 @@ export function createCatalogueSync(io: SyncIo) {
         let at = 0;
         let jumped = false;
         try {
-          do {
-            const answer = await ask(state.cursor, page);
+          for (let more = true; more;) {
+            const answer = await askPage(page);
             // Not an answer of the sync at all (a proxy, a stub): treated as a server without it.
             if (!fetched && (!answer || typeof answer !== "object" || answer.schema !== 2)) throw Object.assign(Error("not_a_sync_answer"), { code: "PGRST202" });
             fetched++;
@@ -251,22 +319,34 @@ export function createCatalogueSync(io: SyncIo) {
             if (answer.mode === "wait") {
               // A wide event's page is not ready: what came so far is applied as narrow parts, her cursor stays, and
               // nothing is repaired (no order while the event is pending); App asks the same sync again after retry_ms.
-              const narrow = applyNarrow(state, [...answers, answer]);
-              return { state: { ...narrow.state, wait: { page: pageNumber(page) || (state.wait?.page ?? 0), from } }, mode: "wait",
-                retryMs: typeof answer.retry_ms === "number" ? answer.retry_ms : WAIT.fallback, changed: narrow.changed, stats, clockOffset };
+              const narrow = applyNarrow(screen, [...answers.slice(shown), answer]);
+              shown = answers.length;
+              const asked = narrows ? namesOf(screen.wait).length : 0;
+              const wait = waitAfter(screen, narrow, answer, pageNumber(page) || (state.wait?.page ?? 0), from);
+              screen = { ...narrow.state, wait };
+              stats.cards += answer.cards?.length ?? 0;
+              for (const block of answer.patches ?? []) stats.patches += block.r.length;
+              waited = { state: screen, mode: "wait", retryMs: typeof answer.retry_ms === "number" ? answer.retry_ms : WAIT.fallback,
+                changed: narrow.changed || !!waited?.changed, stats, clockOffset };
+              // The cards she lacks, of the same page, while their places can be read.
+              if (!narrows || !answer.since || !namesOf(wait).length || (asked && !answer.place) || rounds++ >= NARROW.rounds) return waited;
+              continue;
             }
             answers.splice(at++, 0, answer);
             stats.cards += answer.cards?.length ?? 0;
             for (const block of answer.patches ?? []) stats.patches += block.r.length;
             const next: string | null = answer.page || null;
-            const waited = state.wait?.page ?? 0;
-            const jump: string | null = fetched === 1 && jumps && !answer.complete ? tokenFor(next, waited) : null;
+            const waitedPage = state.wait?.page ?? 0;
+            const jump: string | null = answers.length === 1 && jumps && !answer.complete ? tokenFor(next, waitedPage) : null;
             if (jump) { jumped = true; before = next; page = jump; }
-            else if (before && !next) { page = before; before = null; at = 1; left = waited - 1; }
+            else if (before && !next) { page = before; before = null; at = 1; left = waitedPage - 1; }
             else { page = next; if (left && --left === 0) page = null; }
-          } while (page);
+            more = !!page;
+          }
         } catch (problem) {
           if (jumped && codeOf(problem) === "22023") jumps = false;
+          // The answers a wait goes on with only bring its cards sooner: what came stays, and the next retry asks again.
+          if (waited && !signal?.aborted && (problem as Error)?.name !== "AbortError") return waited;
           if (missingRpc(problem) && !fetched) {
             // A light sync with a catalogue held keeps it on screen: a 404 there may be a proxy's, never worth 8.5 MB.
             if (options.light && state.byKey.size) throw problem;
@@ -275,6 +355,8 @@ export function createCatalogueSync(io: SyncIo) {
           }
           throw problem;
         }
+        // One complete answer's pages, without the waits before it.
+        stats.pages = answers.length;
         let result: MergeResult = await verify(applyAnswers(from, answers, { checkHash: false }));
         let changed = result.changed;
         for (let round = 0; round < 4 && (result.needCards.length || result.needsOrder); round++) {
