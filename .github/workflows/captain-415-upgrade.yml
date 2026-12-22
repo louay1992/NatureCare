@@ -1,0 +1,92 @@
+name: Verify the signed Captain 4.1.5 APK
+on:
+  push:
+    branches: ['verify/captain-415-signed']
+    paths: ['captain-public-signature.json', '.github/workflows/captain-415-upgrade.yml', 'restore-captain.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'aac5bf996ae9bb3efce0beff5d315803af6ffcf4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    env:
+      CERT: a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62
+      PACKAGE: net.naturecare.delivery.captain
+      APK: Delivery-Captain-4.1.5.apk
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Recover the exact signed file from the tested APK and its public signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/51038123798 --jq 'select(.conclusion=="success" and .path==".github/workflows/captain-native.yml") | .head_sha')" = aac5bf996ae9bb3efce0beff5d315803af6ffcf4
+          gh run download 51038123798 -R "$GITHUB_REPOSITORY" -n NatureCare-Captain-Production-Candidate-Unsigned -D candidate
+          test "$(cat candidate/SOURCE_COMMIT.txt)" = aac5bf996ae9bb3efce0beff5d315803af6ffcf4
+          python3 restore-captain.py
+          echo '96823966efacf64bd30374f4373318d6a1d0c38a9d5a228f909031a486d7ba18  Delivery-Captain-4.1.5.apk' | sha256sum -c -
+          gh release download captain-v4.1.4 --repo "$GITHUB_REPOSITORY" --pattern Delivery-Captain-4.1.4.apk --output previous.apk
+          echo '9b76adcbb38a913559739eea5384fb1ddb96eb0bc8a22e370b841e33d51ac00d  previous.apk' | sha256sum -c -
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Check both certificates, package, version and alignment
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          for file in previous.apk "$APK"; do
+            "$tools/apksigner" verify --verbose --print-certs "$file" > "$file.cert"
+            test "$(grep -m1 'certificate SHA-256 digest' "$file.cert" | awk '{print $NF}')" = "$CERT"
+            "$tools/aapt2" dump badging "$file" > "$file.info"
+          done
+          grep -F "package: name='$PACKAGE' versionCode='40104' versionName='4.1.4'" previous.apk.info
+          grep -F "package: name='$PACKAGE' versionCode='40105' versionName='4.1.5'" "$APK.info"
+          "$tools/zipalign" -c -P 16 4 "$APK"
+      - name: Start Android API ${{ matrix.api }}
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin"
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android ${{ matrix.api }}
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$manager/avdmanager" create avd --name captain-upgrade --package 'system-images;android-${{ matrix.api }};google_apis;x86_64' --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device
+          for attempt in $(seq 1 90); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then exit 0; fi
+            sleep 3
+          done
+          exit 1
+      - name: Check upgrade and clean install of this package (installation only)
+        run: |
+          set -euo pipefail
+          check_version() {
+            adb shell dumpsys package "$PACKAGE" > installed.txt
+            grep -F "versionCode=$1 " installed.txt
+          }
+          adb install previous.apk
+          check_version 40104
+          adb install -r "$APK"
+          check_version 40105
+          adb uninstall "$PACKAGE"
+          adb install "$APK"
+          check_version 40105
+          sha256sum "$APK"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: matrix.api == 35
+        with:
+          name: Captain-415-verified
+          path: Delivery-Captain-4.1.5.apk
+          retention-days: 7
