@@ -7,8 +7,12 @@
 // - an audience and the end of the night stopped by another session's lock are tried again the same night.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+const fs=require('node:fs');
+const path=require('node:path');
 const {syncFixture,sync,assemble,assembleLabels,fresh}=require('./support/catalogue-sync-client.cjs');
 const {D}=require('./support/catalogue-delta-fixture.cjs');
+const {nightPlan,CRON}=require('./support/night-plan-sql.cjs');
 
 const DAY=86400000000n;                       // a day in a cursor's microseconds
 const clone=states=>Object.fromEntries(Object.entries(states).map(([v,s])=>[v,{...s,byKey:new Map(s.byKey),order:[...s.order]}]));
@@ -72,6 +76,70 @@ for(const nights of [true,false])test(`catalogue returns after 6, 7 and 8 days |
   }
  }
  await check('who never left');
+});
+
+test('catalogue night | the plan: what it says to paste works, before and after the jobs are stopped',async t=>{
+ const {c}=await syncFixture(t,{viewers:['A1']});
+ const {db}=c;
+ const plan=nightPlan();
+ const run=async name=>(await db.exec(plan.sql[name])).map(r=>r.rows);
+ await db.exec(CRON);
+ await db.exec('select naturecare_private.catalogue_jobs_schedule()');
+
+ await t.test('it names the very file it tells to apply',()=>{
+  const file=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261222123000_catalogue_night_locks.sql'));
+  assert.ok(plan.text.includes('`'+crypto.createHash('md5').update(file).digest('hex')+'`'),'the md5 of 20261222123000 is the one in the plan');
+ });
+
+ await t.test('the state it describes: the correction is in, the three jobs are scheduled, none runs',async()=>{
+  const [[state],jobs]=await run('state');
+  assert.deepEqual(state,{pg_cron:true,night_locks:true,jobs:3});
+  assert.deepEqual(jobs.map(j=>[j.jobname,j.schedule,j.active]),[['naturecare-catalogue-nightly','30 0 * * *',true],
+   ['naturecare-catalogue-nightly-1','31 0 * * *',true],['naturecare-catalogue-prune','20 1 * * *',true]]);
+  assert.deepEqual(await run('running'),[[]],'nobody runs a job or holds its lock');
+ });
+
+ await t.test('the runs and their messages are still there once the jobs are stopped',async()=>{
+  await db.exec(`insert into cron.job_run_details(jobid,command,status,return_message,start_time,end_time)
+    select jobid,command,'succeeded','CALL',now()-interval '40 minutes',now()-interval '20 minutes' from cron.job where jobname<>'naturecare-catalogue-prune';
+   insert into cron.job_run_details(jobid,command,status,return_message,start_time,end_time)
+    select jobid,command,'failed','ERROR: canceling statement due to lock timeout',now()-interval '15 minutes',now()-interval '5 minutes' from cron.job where jobname='naturecare-catalogue-prune';
+   insert into cron.job(jobname,schedule,command) values('another','* * * * *','select 1');
+   insert into cron.job_run_details(jobid,command,status,start_time,end_time) select jobid,command,'succeeded',now(),now() from cron.job where jobname='another'`);
+  const [before]=await run('runs');
+  assert.deepEqual(before.map(r=>[r.job,r.status,Number(r.minutes)]).sort(),[['naturecare-catalogue-nightly','succeeded',20],
+   ['naturecare-catalogue-nightly-1','succeeded',20],['naturecare-catalogue-prune','failed',10]],'the three jobs, no other');
+  const [[stopped]]=await run('stop');
+  assert.equal(stopped.catalogue_jobs_unschedule,3);
+  assert.equal((await run('state'))[0][0].jobs,0);
+  const [after]=await run('runs');
+  assert.deepEqual(after.map(r=>[r.status,r.command,r.message]),before.map(r=>[r.status,r.command,r.message]),'the same runs, the failure and its message included');
+  assert.ok(after.every(r=>r.job===null),'marked as no longer scheduled');
+  for(const name of ['shards','drift','health','waiting','limits'])assert.equal((await run(name)).length,1,`${name} answers`);
+ });
+
+ await t.test('a stopped night is finished by the line it gives: a shard that ended is not done again',async()=>{
+  // As many shards as it takes for shard 0 not to have every team (their ids are random).
+  let n=2;
+  while(!Number((await c.raw(`select count(*) n from sales_teams t where t.active and (hashtext(t.id::text) & 2147483647)%$1<>0`,[n]))[0].n))n++;
+  for(let i=1;i<n;i++)await c.raw(`call naturecare_private.catalogue_reconcile(null,${i},${n})`);
+  const others=async()=>c.raw(`select s.kind::text,s.aud,s.at from naturecare_private.catalogue_reconcile_state s
+   where s.kind<>'L' and (hashtext(s.aud::text) & 2147483647)%$1<>0 order by 1,2`,[n]);
+  const done=await others();
+  assert.ok(done.length>0);
+  // Shard 0 as a kill at its end leaves it.
+  await c.raw(`insert into naturecare_private.catalogue_reconcile_runs(shard,shards,started_at,beat_at,finished_at)
+   values(0,$1,now()-interval '20 minutes',now()-interval '6 minutes',null)`,[n]);
+  const [shards]=await run('shards');
+  assert.deepEqual(shards.map(s=>s.finish_with),[`call naturecare_private.catalogue_reconcile(null, 0, ${n})`,...Array(n-1).fill(null)],'only the shard that did not end');
+  await c.raw(shards[0].finish_with);
+  assert.deepEqual(await others(),done,'the shard that ended was not done again');
+  assert.deepEqual((await run('shards'))[0].map(s=>s.finish_with),Array(n).fill(null),'nothing is left');
+  // What the plan warns of: the line of a shard that ended starts it afresh, the same results and all of its time.
+  const [{shard}]=await c.raw('select (hashtext($1::text) & 2147483647)%$2::int shard',[done[0].aud,n]);
+  await c.raw(`call naturecare_private.catalogue_reconcile(null,${shard},${n})`);
+  assert.notEqual(+(await others())[0].at,+done[0].at,'a finished shard run again does its audiences again');
+ });
 });
 
 test('catalogue night | what stops it is finished the same night',async t=>{

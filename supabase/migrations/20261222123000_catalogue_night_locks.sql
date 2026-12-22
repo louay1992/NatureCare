@@ -1,6 +1,6 @@
 -- The night jobs of the change-only catalogue: one order of locks, and no work left behind (owner's acceptance request of
--- 22 December 2026, section 3). A correction of 20261222104000 (applied on the preview, so frozen): five functions replaced
--- or added, no table, policy, card or label changes, and nothing is scheduled.
+-- 22 December 2026, section 3). A correction of 20261222104000 (applied on the preview and production, so frozen): five
+-- functions replaced or added, no table, policy, card or label changes, and nothing is scheduled.
 --
 -- The conflict. The end of the night (catalogue_reconcile, shard 0) held, in one transaction: the label cache's global
 -- lock, every row of catalogue_label_cache by product id, then the row of catalogue_log_state (reconciled_snapshot). The
@@ -16,7 +16,10 @@
 --
 -- The order, for every session (tests/catalogue-night-locks.cjs runs them all together):
 --   1. the maintenance lock ('naturecare-catalogue-prune', an advisory lock of the transaction): the prune and the end of
---      the night take it before they hold anything, so they never overlap;
+--      the night take it before they hold anything, so they never overlap. It is not what breaks the cycles (3 and 5 do):
+--      it keeps the prune from moving the log's mark above the snapshot of labels a night has kept and not committed yet,
+--      which made every label of that night old in the morning (case 10). Neither waits for it for ever: the end of the
+--      night tries again and then fails, the prune fails, and pg_cron records it (case 9);
 --   2. the label cache's lock ('naturecare.catalogue_label_cache'): the end of the night waits for it, a sync only tries;
 --   3. the rows of catalogue_label_cache by product id: only the end of the night waits for them; the syncs, the labels'
 --      lap and the prune take the ones that are free (SKIP LOCKED);
@@ -26,7 +29,8 @@
 --
 -- What each job leaves behind is finished: a label or memo row the prune could not lock is already invalid by the mark it
 -- wrote and goes at the next prune; an audience stopped by another session is tried again at once; the end of the night is
--- tried again until it is done; a killed night that is run again within three hours continues where it stopped.
+-- tried up to ten times, then fails for pg_cron to record; a shard of a killed night that is run again within three hours continues where it stopped
+-- (a shard that had finished starts afresh, so only the unfinished one is run again: docs/catalogue-night-jobs.ar.md).
 
 -- §9.1, as before: the cutoff is the oldest xid still inside the window, never above the oldest running transaction, so no
 -- row of a transaction still open can fall below it.
@@ -36,9 +40,16 @@ declare
   zero constant uuid := '00000000-0000-0000-0000-000000000000';
   v_cut xid8 := pg_catalog.pg_snapshot_xmin(pg_catalog.pg_current_snapshot());
   v_deleted bigint; v_folded bigint; v_jobs bigint := 0; v_mark xid8; v_nb integer; v_sizes text[];
+  v_timeout constant text := pg_catalog.current_setting('lock_timeout');
 begin
-  -- Lock 1 of the order above, taken before anything is held: the end of a night, or another prune, is over.
+  -- Lock 1 of the order above, taken before anything is held: the end of a night, or another prune, is over. It is waited
+  -- for at most ten minutes (the end of a night takes seconds): past that somebody left a transaction open with it, the
+  -- prune fails having done nothing, pg_cron records it, and the next prune folds what this one left. The caller's own
+  -- lock timeout is put back at once.
+  perform pg_catalog.set_config('lock_timeout',
+    coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_prune_lock_timeout', true), ''), '10min'), true);
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-prune', 0));
+  perform pg_catalog.set_config('lock_timeout', v_timeout, true);
   select least(v_cut, coalesce(min(c.xid), v_cut)) into v_cut
   from naturecare_private.catalogue_changes c where c.at >= pg_catalog.now() - p_keep;
   -- And never past the labels the last night kept (review finding night-perf-6): after a week with no log row the
@@ -271,19 +282,22 @@ exception when others then
 end $$;
 
 -- The end of the night, in one transaction, by shard 0 once the other shards are done: this night's audiences left by the
--- other shards, the gone audiences, the labels and the reconciled snapshot. False, with an `error` drift row, when
--- something stopped it: nothing of it is kept, and the caller tries again.
+-- other shards, the gone audiences, the labels and the reconciled snapshot. False, with an `error` drift row (step
+-- `end-lock` when lock 1 was not free in time, `end` after it), when something stopped it: nothing of it is kept, and the
+-- caller tries again.
 create function naturecare_private.catalogue_reconcile_end(p_start timestamptz, p_shards integer, p_try integer) returns boolean
 language plpgsql volatile set search_path = '' as $$
 declare
   v_start timestamptz := p_start;
-  v_missing integer; v_shards integer[];
+  v_missing integer; v_shards integer[]; v_step text := 'end-lock';
 begin
-  -- Lock 1, before anything is held and without the timeout below: a prune (or another run's end) finishes first, and it
-  -- waits for nobody.
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-prune', 0));
+  -- Lock 1, before anything is held: a prune (or another run's end) finishes first, and it waits for nobody. The timeout
+  -- covers this wait too (review finding of 2026-12-22): a transaction left open after a prune run by hand kept the night
+  -- waiting for ever, with nothing recorded. Now the try ends as `end-lock` and the caller tries again.
   perform pg_catalog.set_config('lock_timeout',
     coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_night_lock_timeout', true), ''), '60s'), true);
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('naturecare-catalogue-prune', 0));
+  v_step := 'end';
   -- This night's: the other shards' audiences not reconciled since an hour before this shard started (a shard job may
   -- start a little before it), kept for the next night and reported.
   with m as materialized (
@@ -319,7 +333,7 @@ begin
   return true;
 exception when others then
   insert into naturecare_private.catalogue_drift(lane, detail)
-  values ('error', pg_catalog.jsonb_build_object('step', 'end', 'try', p_try, 'state', sqlstate, 'message', sqlerrm));
+  values ('error', pg_catalog.jsonb_build_object('step', v_step, 'try', p_try, 'state', sqlstate, 'message', sqlerrm));
   return false;
 end $$;
 
@@ -393,8 +407,8 @@ begin
     delete from naturecare_private.catalogue_reconcile_overdue o where o.kind = r.kind and o.aud = r.aud;
     commit;
   end loop;
-  -- The end of the night, one transaction. What stops it (a request holding a label's row past the lock timeout) is logged
-  -- and it is tried again, up to naturecare.catalogue_night_end_tries times (default 10), so that the labels are not left
+  -- The end of the night, one transaction. What stops it (a request holding a label's row, or somebody holding lock 1, past
+  -- the lock timeout) is logged and it is tried again, up to naturecare.catalogue_night_end_tries times (default 10), so that the labels are not left
   -- to the next night; after the last one the job fails, and pg_cron records it.
   for i in 1..v_tries loop
     v_ended := naturecare_private.catalogue_reconcile_end(v_start, p_shards, i);

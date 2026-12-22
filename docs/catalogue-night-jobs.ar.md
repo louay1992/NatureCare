@@ -1,6 +1,15 @@
-# مهام الكتالوج الليلية: خطة التفعيل والمراقبة والإيقاف
+# مهام الكتالوج الليلية: الحالة، وتطبيق التصحيح، والمراقبة والإيقاف
 
-**الحالة: لا شيء مفعّل.** الترحيلات لا تجدول شيئاً. التفعيل خطوة منفصلة تنتظر قرار المالك بعد تقرير القبول.
+**الحالة في 22 كانون الأول 2026، بعد نشر #527:**
+
+- **المهام الثلاث مسجّلة مفعّلة على الإنتاج منذ 22 كانون الأول، بلا هذا التصحيح.** موافقة المالك والمواعيد (03:30 و03:31
+  و04:20 بتوقيت دمشق) والترحيلات الثمانية مأخوذة من سجل التسليم `docs/handoff/2026-12-22-0954-chatgpt-release-527.ar.md`.
+  لم يقرأ كاتب هذه الوثيقة جدول المهام على الإنتاج. الاستعلام `state` في القسم 3 يؤكد ذلك.
+- **أول ليلة هي ليلة 23 كانون الأول، 03:30.**
+- **التصحيح `20261222123000_catalogue_night_locks.sql` غير مطبّق في أي مكان**، لا على المعاينة ولا على الإنتاج. تطبيقه ينتظر
+  موافقة المالك والدمج.
+
+كل كتلة SQL هنا تبدأ باسمها (`-- night:…`)، والاختبارات تشغّل الكتلة نفسها.
 
 ## 1. المهام ومواعيدها
 
@@ -12,55 +21,101 @@
 | `naturecare-catalogue-nightly-1` | 03:31 | `31 0 * * *` | الجزء 1 من المطابقة، بجلسة موازية |
 | `naturecare-catalogue-prune` | 04:20 | `20 1 * * *` | طي الفروق الأقدم من سبعة أيام في السجل المضغوط، وحذف النسخ المحفوظة القديمة |
 
-المواعيد المتباعدة ليست هي الحماية. لو تأخرت الليلة أو شُغّلت مهمة بيدك في أي وقت، تبقى المهام صحيحة (القسم 6).
+## 2. ما الخطر قبل التصحيح؟
 
-## 2. قبل التفعيل
+بلا التصحيح تعتمد السلامة على تباعد الموعدين وحده. إن طالت الليلة حتى 04:20، أو شُغّلت مهمة بيد أحد، فقد تتوقف نهاية الليلة
+والتقليم توقفاً متبادلاً (`40P01`، القسم 7). ما يحدث عندها:
 
-كل هذه الشروط معاً:
-1. وافق المالك على تفعيل المهام نصاً، بعد تقرير القبول.
-2. ترحيلات الكتالوج الثمانية (`20261222100000` إلى `20261222104500`) ثم `20261222123000_catalogue_night_locks.sql` مطبّقة على
-   القاعدة. لا تُفعَّل المهام بالثمانية وحدها.
-3. الاستعلام التالي يعيد `t` في الأعمدة الثلاثة:
+- يفشل أحدهما ويُلغى عمله: تبقى مطابقة الوسوم أو طي السجل إلى الليلة التالية. لا تُعاد المحاولة تلقائياً.
+- أو يفشل طلب مزامنة واحد لمسوّقة صادف التقليم.
+- لا تتغيّر أسعار ولا طلبات محفوظة.
+
+الاحتمال منخفض في الأسبوع الأول، وهذا **استنتاج من قراءة الكود لا قياس**: الليلة قيست بنحو 18 دقيقة محلياً، والسجل على الإنتاج
+بدأ في 22 كانون الأول، فلا فروق أقدم من سبعة أيام قبل 29 منه.
+
+الخياران لليلة 23 كانون الأول:
+1. **الأفضل:** تطبيق التصحيح قبل 03:00 من تلك الليلة (القسم 3).
+2. إن لم يُطبَّق: تُترك المهام وتُراقَب صباحاً (القسم 4)، أو يقرر المالك إيقافها حتى التطبيق (القسم 5). إيقافها لا يؤخّر سعراً
+   ولا عرضاً.
+
+## 3. تطبيق التصحيح والمهام مجدولة
+
+لا حاجة لإلغاء الجدولة ولا لإعادتها: المهام تنادي الدوال بأسمائها، والتصحيح يبدّل ما في داخلها.
+
+**1. اختر وقتاً بين ليلتين:** من 05:00 إلى 03:00 بتوقيت دمشق.
+
+**2. تأكد أن لا مهمة تعمل.** بحساب مالك القاعدة، ويجب أن تعود النتيجة فارغة:
 
 ```sql
-select to_regprocedure('cron.schedule(text,text,text)') is not null as pg_cron,
-  to_regprocedure('naturecare_private.catalogue_reconcile_end(timestamptz,integer,integer)') is not null as night_locks,
-  not exists (select 1 from cron.job where jobname like 'naturecare-catalogue-%') as nothing_scheduled;
+-- night:running
+select a.pid, a.state, now() - coalesce(a.xact_start, a.query_start) as since, left(a.query, 80) as query, l.pid is not null as holds_lock_1
+from pg_stat_activity a left join (
+  select distinct k.pid from pg_locks k where k.locktype = 'advisory' and k.granted and k.objsubid = 1
+    and (k.classid::bigint << 32 | k.objid::bigint) = hashtextextended('naturecare-catalogue-prune', 0)) l on l.pid = a.pid
+where a.datname = current_database() and a.pid <> pg_backend_pid() and (l.pid is not null
+  or (a.state <> 'idle' and a.query ~* '^\s*(call|select)\s+naturecare_private\.catalogue_(nightly|reconcile|prune)'))
+order by a.query_start;
 ```
 
-## 3. التفعيل
+| ما يظهر | المعنى | الفعل |
+|---|---|---|
+| لا صفوف | لا ليلة ولا تقليم يعمل، ولا أحد يمسك القفل 1 | تابع |
+| `state` هي `active` | مهمة تعمل الآن | انتظر انتهاءها ثم أعد الفحص. إن بقيت بعد 04:15 فأوقفها (القسم 5)، طبّق التصحيح، ثم أكمل الليلة (القسم 6) |
+| `state` هي `idle in transaction` | أحد شغّل مهمة بيده وترك معاملته مفتوحة | يغلقها صاحبها بـ `commit`. إن لم يُعرف: `select pg_terminate_backend(<pid>);` ثم أعد الفحص |
 
-نهاراً، بحساب مالك القاعدة:
+**3. طبّق الملف** في معاملة واحدة وبأداة المشروع، بعد مطابقة بصمته MD5:
+`6c7ae63cdb8cb352b594d5ebc8d0e0f5`. على المعاينة أولاً، ثم الإنتاج.
+
+**4. تحقّق:**
 
 ```sql
-select naturecare_private.catalogue_jobs_schedule();
+-- night:state
+select to_regprocedure('cron.schedule(text,text,text)') is not null as pg_cron,
+  to_regprocedure('naturecare_private.catalogue_reconcile_end(timestamptz,integer,integer)') is not null as night_locks,
+  (select count(*)::integer from cron.job where jobname like 'naturecare-catalogue-%') as jobs;
 select jobname, schedule, command, active from cron.job where jobname like 'naturecare-catalogue-%' order by 1;
 ```
 
-- الأول يعيد 3، والثاني يعرض المهام الثلاث بمواعيد الجدول أعلاه.
-- الأمر قابل للإعادة، ولا يمس مهمة أخرى.
-- الليلة الأولى تسجّل البصمات فقط، فلا يظهر فيها انحراف.
-- إذا كبر الكتالوج أو عدد الفرق واقتربت الليلة من 25 دقيقة: `catalogue_jobs_schedule(3)` يقسمها على ثلاث جلسات.
-- يُسجَّل التفعيل في `docs/handoff/` مع وقته ونتيجة الاستعلامين.
+- المطلوب: `t` و`t` و`3`، والمهام الثلاث `active` بمواعيد القسم 1.
+- قبل التطبيق تكون `night_locks` هي `f`.
+- إن لم تكن المهام ثلاثاً، فالواقع يخالف سجل التسليم: لا تجدول شيئاً وأبلغ المالك.
+
+**5. سجّل** وقت التطبيق والبصمة ونتيجة `state` في `docs/handoff/`.
+
+**ماذا لو بدأت ليلة أثناء التطبيق؟** جُرّب محلياً تطبيق الملف في منتصف ليلة تعمل بالدوال القديمة: انتهت الليلة، وطابقت نتائجها
+حساباً من الصفر. يبقى التطبيق بين ليلتين هو القاعدة، لأن نهاية تلك الليلة لا تعيد المحاولة إن أوقفها قفل.
+
+**إعادة الجدولة** لا تلزم إلا بعد إيقاف، وبعد التصحيح فقط، وبموافقة المالك. الأمر يعيد 3، وهو قابل للتكرار ولا يمس مهمة أخرى:
+
+```sql
+-- night:schedule
+select naturecare_private.catalogue_jobs_schedule();
+```
+
+إذا اقتربت الليلة من 25 دقيقة، `catalogue_jobs_schedule(3)` يقسمها على ثلاث جلسات.
 
 ## 4. المراقبة
 
-صباح أول ثلاث ليالٍ، ثم مرة في الأسبوع. الاستعلامات قراءة فقط.
+صباح أول ثلاث ليالٍ، ثم مرة في الأسبوع. الاستعلامات قراءة فقط، وتصلح قبل التصحيح وبعده، وبعد إيقاف المهام أيضاً. الليلة الأولى
+تسجّل البصمات فقط، فلا يظهر فيها انحراف بطاقات ولا وسوم.
 
-**أ. هل نجحت المهام، وكم أخذت؟**
+**أ. هل نجحت المهام، وكم أخذت؟** `job` فارغ يعني أن المهمة لم تعد مجدولة، وتبقى نتيجتها ورسالتها ظاهرتين.
 
 ```sql
-select j.jobname, d.status, d.start_time at time zone 'Asia/Damascus' as damascus,
-  round(extract(epoch from d.end_time - d.start_time) / 60, 1) as minutes, left(d.return_message, 200) as message
-from cron.job_run_details d join cron.job j using (jobid)
-where j.jobname like 'naturecare-catalogue-%' and d.start_time > now() - interval '3 days' order by d.start_time desc;
+-- night:runs
+select j.jobname as job, d.command, d.status, d.start_time at time zone 'Asia/Damascus' as damascus,
+  round((extract(epoch from coalesce(d.end_time, now()) - d.start_time) / 60)::numeric, 1) as minutes, left(d.return_message, 200) as message
+from cron.job_run_details d left join cron.job j using (jobid)
+where d.command ilike '%naturecare_private.catalogue_%' and d.start_time > now() - interval '3 days' order by d.start_time desc;
 ```
 
-**ب. هل انتهت الليلة، ومتى؟**
+**ب. هل انتهت الليلة، ومتى، وماذا بقي منها؟** `finish_with` هو سطر إكمال الجزء الذي لم ينته (القسم 6).
 
 ```sql
+-- night:shards
 select r.shard, r.started_at at time zone 'Asia/Damascus' as started, r.finished_at at time zone 'Asia/Damascus' as finished,
-  round(extract(epoch from r.finished_at - r.started_at) / 60, 1) as minutes,
+  round((extract(epoch from coalesce(r.finished_at, now()) - r.started_at) / 60)::numeric, 1) as minutes,
+  case when r.finished_at is null then format('call naturecare_private.catalogue_reconcile(null, %s, %s)', r.shard, r.shards) end as finish_with,
   (select count(*) from naturecare_private.catalogue_reconcile_overdue) as left_for_next_night
 from naturecare_private.catalogue_reconcile_runs r order by r.shard;
 ```
@@ -68,6 +123,7 @@ from naturecare_private.catalogue_reconcile_runs r order by r.shard;
 **ج. ماذا سجّلت؟**
 
 ```sql
+-- night:drift
 select lane, detail ->> 'state' as state, detail ->> 'step' as step, count(*), max(at) at time zone 'Asia/Damascus' as last
 from naturecare_private.catalogue_drift where at > now() - interval '1 day' group by 1, 2, 3 order by 1;
 ```
@@ -75,15 +131,19 @@ from naturecare_private.catalogue_drift where at > now() - interval '1 day' grou
 **د. التوقف المتبادل، وحجم السجل**
 
 ```sql
+-- night:health
 select (select deadlocks from pg_stat_database where datname = current_database()) as deadlocks,
   (select count(*) from naturecare_private.catalogue_changes) as log_rows,
   (select min(at) from naturecare_private.catalogue_changes) as oldest_row,
   (select reconciled_at from naturecare_private.catalogue_log_state) as last_night;
 ```
 
+`deadlocks` عدّاد القاعدة كلها منذ آخر تصفير، فالمهم زيادته بين يومين.
+
 **هـ. أثناء الليلة: هل ينتظر طلبٌ إحدى المهام؟** يجب أن يعود فارغاً، أو بانتظار دون ثانية.
 
 ```sql
+-- night:waiting
 select w.pid, now() - w.query_start as waiting_for, left(w.query, 80) as waiting, left(b.query, 80) as held_by
 from pg_stat_activity w cross join lateral unnest(pg_blocking_pids(w.pid)) x(pid) join pg_stat_activity b on b.pid = x.pid
 where b.query ilike '%naturecare_private.catalogue_%' and w.query not ilike '%naturecare_private.catalogue_%';
@@ -93,45 +153,71 @@ where b.query ilike '%naturecare_private.catalogue_%' and w.query not ilike '%na
 |---|---|---|
 | `succeeded` للثلاث، والليلة دون 25 دقيقة، و(ج) فارغ | سليم | لا شيء |
 | `error` بالحالة `55P03` والخطوة `end`، والليلة انتهت | طلب أمسك صفاً أكثر من دقيقة، ثم أُعيدت المحاولة ونجحت | راقب، ولا توقف |
+| `error` بالخطوة `end-lock` | معاملة أخرى تمسك القفل 1 أكثر من دقيقة. ينتهي وحده إن كان تقليماً، وإلا فهي معاملة مفتوحة | شغّل `running`، وأغلق المعاملة المفتوحة. الليلة تعيد المحاولة نحو 11 دقيقة، ثم تفشل بوضوح |
 | `shard`، أو `left_for_next_night` أكبر من 0 | جلسة لم تكمل جزأها، والليلة التالية تكمله | إن تكرر ليلتين فأوقف وراجع |
-| الليلة بين 25 و45 دقيقة | تجاوزت الهدف، والنتائج صحيحة | جدولة بثلاث جلسات |
-| **`failed` لأي مهمة، أو `finished_at` فارغ بعد 04:15** | لم تكتمل | **أوقف** ثم راجع الرسالة |
-| **حالة `40P01`، أو زاد `deadlocks` في ليلة** | توقف متبادل، ويجب ألا يحدث | **أوقف** وأبلغ |
+| الليلة بين 25 و45 دقيقة | تجاوزت الهدف، والنتائج صحيحة | جدولة بثلاث جلسات، بعد التصحيح |
+| **`failed` لأي مهمة، أو `finished` فارغ بعد 04:15** | لم تكتمل | **أوقف**، ثم اقرأ الرسالة في (أ) |
+| **حالة `40P01`، أو زاد `deadlocks` في ليلة** | توقف متبادل. ممكن قبل التصحيح، ويجب ألا يحدث بعده | **أوقف** وأبلغ. قبل التصحيح: طبّقه قبل إعادة الجدولة |
 | **`card` أو `label` في (ج)** | بطاقة أو وسم تغيّر دون سجل. المطابقة صحّحته، لكن مصدر الكتابة مجهول | حتى 20 صفاً: ابحث عن المصدر. **أكثر من 20: أوقف** |
 | **طلب ينتظر مهمة أكثر من ثانيتين في (هـ)** | تعطيل للطلبات | **أوقف فوراً** |
 
-## 5. الإيقاف والاستئناف والتراجع
+الخطوتان `end` و`end-lock` من التصحيح. قبله لا تظهران: إذا انتظر آخر الليلة صفاً أكثر من دقيقة فشلت المهمة ولم تُعد المحاولة.
 
-**إيقاف فوري:** الأول يمنع أي تشغيل قادم، والثاني يوقف ما يعمل الآن.
+## 5. الإيقاف الفوري والتراجع
+
+الأول يمنع أي تشغيل قادم، والثاني يوقف ما يعمل الآن:
 
 ```sql
+-- night:stop
 select naturecare_private.catalogue_jobs_unschedule();
-select pid, left(query, 80) as job, pg_cancel_backend(pid) as cancelled from pg_stat_activity
-where pid <> pg_backend_pid() and state <> 'idle' and (query ilike 'call naturecare_private.catalogue_nightly%'
-  or query ilike 'call naturecare_private.catalogue_reconcile%' or query ilike 'select naturecare_private.catalogue_prune%');
+select pid, state, left(query, 80) as job, pg_cancel_backend(pid) as cancelled from pg_stat_activity
+where pid <> pg_backend_pid() and state <> 'idle' and query ~* '^\s*(call|select)\s+naturecare_private\.catalogue_(nightly|reconcile|prune)';
 ```
 
-إذا بقيت مهمة بعد عشر ثوانٍ، يُعاد الثاني بـ `pg_terminate_backend` بدل `pg_cancel_backend`. كل خطوة معاملة مستقلة، فلا يبقى
-قفل ولا نصف نتيجة.
+- الأول يعيد 3 (أو 0 إن كانت متوقفة).
+- بعد عشر ثوانٍ شغّل `running` من القسم 3. إن بقي صف، أو كانت حالته `idle in transaction`:
+  `select pg_terminate_backend(<pid>);`.
+- كل خطوة معاملة مستقلة، فلا يبقى قفل ولا نصف نتيجة.
+- الاستعلامان (أ) و(ب) يبقيان يجيبان بعد الإيقاف.
 
 **حال النظام والمهام متوقفة:** الأسعار والعروض والمخزون والتوفر تصل كالمعتاد، فهي لا تعتمد على الليل. يبقى ترتيب «الأكثر طلباً»
 على آخر ليلة، وتبقى شارة «جديد» بعد موعدها، وينمو السجل حتى يُشغَّل التقليم. من يعود بعد غياب يأخذ الفروق كما هي.
 
-**إكمال ليلة انقطعت:** إذا شُغّلت خلال ثلاث ساعات من بدايتها، تكمل من حيث توقفت ولا تعيد ما أُنجز. كل سطر في جلسة، معاً:
+**درجات التراجع**، من الأخف:
 
-```sql
-call naturecare_private.catalogue_nightly(2);
-call naturecare_private.catalogue_reconcile(null, 1, 2);
-```
+| التراجع عن | كيف | ما يبقى |
+|---|---|---|
+| المهام | `stop` أعلاه | المزامنة والتصحيح كما هما |
+| التصحيح وحده | `docs/verification/catalogue-night-locks-rollback.sql`، حين يعود `running` فارغاً | المزامنة وبياناتها كما هي. الملف يوقف المهام أيضاً، لأن خطر القسم 2 يعود |
+| مزامنة الكتالوج كلها | `docs/verification/catalogue-delta-rollback.sql`، ويوقف المهام أيضاً | المسار القديم. يحذف جداول المزامنة |
 
-بعد ثلاث ساعات، أو إن لم يشغّلها أحد، تنجز الليلة التالية العمل كله.
+الملفان لا يُشغَّلان إلا بقرار المالك. ملف التصحيح يفحص الدوال أولاً: إن كان التصحيح غير مطبّق، أو غيّرها ترحيل لاحق، يتوقف
+ولا يغيّر شيئاً.
 
-**التراجع:** `catalogue_jobs_unschedule()` يكفي للرجوع عن التفعيل. التراجع عن مزامنة الكتالوج كلها ملف منفصل،
-`docs/verification/catalogue-delta-rollback.sql`، ويوقف المهام أيضاً. لا يُشغَّل إلا بقرار المالك.
+## 6. إكمال ليلة انقطعت
 
-## 6. لماذا لا تتعارض المهام
+بعد التصحيح، وخلال ثلاث ساعات من بداية الليلة، يكمل الجزء المقطوع من حيث توقف:
 
-**ما كان يحدث:** لنهاية الليلة وللتقليم مساران يتقاطعان، وكل منهما يمسك ما يطلبه الآخر.
+1. تأكد أن `running` فارغ.
+2. شغّل من (ب) كل سطر في `finish_with`، كل سطر في جلسة، ومعاً إن كانا اثنين.
+3. إن كانت بداية الجزء 0 في (ب) من ليلة سابقة، أو لم يكن له صف، فالليلة توقفت في الترتيب قبل المطابقة:
+   `call naturecare_private.catalogue_nightly(2)` بدل سطر الجزء 0.
+
+**ما يُعاد وما لا يُعاد:**
+
+| الحالة | ما يحدث |
+|---|---|
+| جزء لم ينته، خلال ثلاث ساعات | الجماهير المنجزة لا تُعاد. نهاية الليلة (الوسوم) تُعاد كاملة، وهي ثوانٍ |
+| **جزء انتهى وشُغّل سطره مرة أخرى** | **يعيد كل جماهيره.** النتائج صحيحة، والوقت ضائع. لذلك لا يُشغَّل إلا ما في `finish_with` |
+| `catalogue_nightly(2)` | يعيد الترتيب (46 ثانية في القياس)، ثم يكمل الجزء 0 |
+| بعد ثلاث ساعات | ليلة جديدة، تعيد كل جماهير الجزء |
+| **قبل التصحيح** | كل تشغيل يبدأ جزأه من أوله، مهما كان الوقت |
+
+إن لم يشغّلها أحد، تنجز الليلة التالية العمل كله.
+
+## 7. لماذا لا تتعارض المهام بعد التصحيح
+
+**ما يحدث بلا التصحيح:** لنهاية الليلة وللتقليم مساران يتقاطعان، وكل منهما يمسك ما يطلبه الآخر.
 
 | الترتيب | نهاية الليلة (`catalogue_reconcile_labels` ثم `catalogue_reconcile`) | التقليم (`catalogue_prune`) |
 |---|---|---|
@@ -146,13 +232,19 @@ call naturecare_private.catalogue_reconcile(null, 1, 2);
 3. مزامنة مسوّقة تمسك صفاً من ذاكرة البطاقات وتطلب التالي، والتقليم بالعكس. هنا قد يفشل طلب المستخدمة نفسه.
 
 **الإصلاح** (`20261222123000_catalogue_night_locks.sql`):
-- نهاية الليلة والتقليم يأخذان قفلاً واحداً قبل أن يمسكا شيئاً، فلا يتداخلان.
-- التقليم لا ينتظر أي صف تمسكه مزامنة: يأخذ المتاح ويترك الباقي. المتروك صار غير صالح للقراءة بعلامة السجل، ويأخذه التقليم
-  التالي.
+- **التقليم لا ينتظر أي صف** تمسكه مزامنة أو ليلة: يأخذ المتاح ويترك الباقي. المتروك صار غير صالح للقراءة بعلامة السجل، ويأخذه
+  التقليم التالي. هذا وحده يكسر الدورات الثلاث.
+- **القفل 1** (`naturecare-catalogue-prune`): نهاية الليلة والتقليم يأخذانه قبل أن يمسكا شيئاً، فلا يتداخلان. فائدته المجرّبة ليست
+  كسر الدورات، بل حماية وسوم الليلة: عند حذفه في نسخة تجريبية، مرّر تقليمٌ متزامن علامة السجل فوق وسوم لم تُحفظ بعد، فصارت
+  337 من 337 وسماً قديمة صباحاً، تُحسب من جديد في طلبات المستخدمات. مع القفل: صفر (الحالة 10).
+- **لا انتظار بلا نهاية للقفل 1.** نهاية الليلة تنتظره دقيقة في كل محاولة، والتقليم عشر دقائق. بعدها يُسجَّل فشل واضح، ويُنجَز
+  العمل في التشغيل التالي (الحالة 9).
 - مطابقة فريق يوقفها قفل تُعاد فوراً حتى ثلاث مرات. ونهاية الليلة تُعاد حتى عشر مرات. إن فشلت كلها سجّل `pg_cron` فشلاً صريحاً.
 - ليلة قُتلت في منتصفها تكمل من حيث توقفت.
 
-## 7. القياس
+## 8. القياس
+
+**كل أرقام هذا القسم من نسخة معزولة محلية، لا من المعاينة ولا من الإنتاج.**
 
 محلي: PostgreSQL 17، أربع أنوية مشتركة مع أعمال أخرى، بيانات اصطناعية. الأزمنة تتغيّر مع المعالج، ولم تُقَس على Supabase.
 
@@ -195,11 +287,36 @@ call naturecare_private.catalogue_reconcile(null, 1, 2);
 
 بعد كل جولة طابقت النتائج حساباً من الصفر، ولم يضع طلب ولا تعديل.
 
+قيست الجداول أعلاه قبل إضافة مهلة القفل 1 إلى التصحيح. بعدها أُعيد هذا الاختبار الأخير وحده 6 جولات: 0 توقف متبادل، 0 أخطاء، 148 طلباً
+مقبولاً، 504 مزامنات، 745 تقليماً، وأطول حفظ طلب 523 ms وأطول مزامنة 1,787 ms.
+
 الأدوات: `scripts/perf/catalogue-night-live.cjs` للقياس، و`tests/catalogue-night-locks.cjs` للتزامن على PostgreSQL 17،
 و`tests/catalogue-night-return.test.cjs` للعودة بعد 6 و7 و8 أيام.
 
-## 8. حدود معروفة
+## 9. ما جُرّب على نسخة معزولة فقط، وما لم يُجرَّب
 
-- لم تُشغَّل المهام عبر `pg_cron` حقيقي ولا على Supabase. الاختبارات تنادي الأوامر نفسها مباشرة.
-- إضافة فريق جديد من اللوحة أثناء حساب الترتيب (نحو 46 ثانية في القياس) تنتظره، وقد تتجاوز مهلة 8 ثوانٍ فتُعاد. لا أثر على
-  الطلبات. هذا قائم من قبل ولم يتغيّر.
+**جُرّب محلياً فقط** (PostgreSQL 17 أو PGlite، بيانات اصطناعية):
+- التصحيح كله: الدورات الثلاث، والقتل والإكمال، والقفل المتروك، والعودة بعد 6 و7 و8 أيام، وملفا التراجع.
+- تطبيقه في منتصف ليلة تعمل بالدوال القديمة.
+- كل كتل SQL في هذه الوثيقة، مع بديل بسيط لـ `pg_cron` له الأعمدة نفسها. بقاء سجل التشغيل بعد إلغاء الجدولة، والاعتماد على
+  عمود `command`، مأخوذان من سلوك `pg_cron` المعروف لا من تجربة عليه.
+
+**لم يُجرَّب:**
+- أي ليلة عبر `pg_cron` حقيقي أو على Supabase. ليلة 23 كانون الأول هي الأولى.
+- **مهلة العبارة على الإنتاج.** `catalogue_nightly` عبارة واحدة تعمل دقائق طويلة. إن كانت للقاعدة أو لدور `postgres` مهلة
+  `statement_timeout` أقصر منها، فقد تُوقفها، وتظهر `failed` مع `canceling statement due to statement timeout` في (أ).
+  هذا الاستعلام يعرض المهل المضبوطة، ويُستحسن تشغيله قبل الليلة الأولى:
+
+```sql
+-- night:limits
+select coalesce(r.rolname, '(every role)') as role, coalesce(d.datname, '(every database)') as database, x.setting
+from pg_db_role_setting s left join pg_roles r on r.oid = s.setrole left join pg_database d on d.oid = s.setdatabase
+cross join lateral unnest(s.setconfig) x(setting)
+where x.setting ~ '^(statement_timeout|lock_timeout|idle_in_transaction_session_timeout)=' order by 1, 2, 3;
+```
+
+- ليلة كاملة متصلة عند 5,200 منتج: الرقم 18.1 دقيقة مجموع أجزاء قيست واحداً بعد آخر.
+- زمن طي سجل أسبوع حقيقي. التقليم المقيس كان في سجله 32 صفاً للطي فقط، مع 40,000 صف ذاكرة قديم (283 ms).
+
+**حد قائم من قبل ولم يتغيّر:** إضافة فريق جديد من اللوحة أثناء حساب الترتيب (نحو 46 ثانية في القياس) تنتظره، وقد تتجاوز مهلة 8 ثوانٍ
+فتُعاد. لا أثر على الطلبات.

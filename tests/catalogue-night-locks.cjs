@@ -3,16 +3,22 @@
    Cases 1 to 4 rebuild, one by one, the lock cycles that existed before that migration: the night's labels against the
    prune (their rows in two orders, and the log state row), and the prune against a sync that writes the audience's card
    memo. Each one ended in 40P01 there. Cases 5 to 7 run a job twice, kill one in the middle and run it again, and let a
-   held row outlast the night's lock timeout. Case 8 repeats everything together: the ranks, the end of «new», the
+   held row outlast the night's lock timeout. Cases 9 to 11: lock 1 held by a transaction left open, what lock 1 protects,
+   and the correction applied while a night of the old functions runs. Case 8 repeats everything together: the ranks, the end of «new», the
    reconciler in two shards, the prune, label batches, syncs of both roles and order saves.
    Destructive only to an explicitly supplied EMPTY disposable database:
      bash scripts/ci/postgres-17.sh catalogue_night_locks node tests/catalogue-night-locks.cjs [part]
-   part: `cases` (1 to 7), `storm` (8), or nothing for both. NIGHT_ROUNDS: the storm's rounds (default 6). */
+   part: `cases` (1 to 7, 9 to 11), `storm` (8), or nothing for both. NIGHT_ROUNDS: the storm's rounds (default 6). */
 const assert=require('node:assert/strict');
 const {Client}=require('pg');
 const {bootstrap,claims}=require('./database-fixture.cjs');
 const {deltaCatalogue,P,D}=require('./support/catalogue-delta-fixture.cjs');
 const {sync,assemble,assembleLabels,empty,fullOf}=require('./support/catalogue-sync-client.cjs');
+const {nightPlan}=require('./support/night-plan-sql.cjs');
+const fs=require('node:fs');
+const path=require('node:path');
+const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+const plan=nightPlan();
 
 const VIEWERS=['A1','B1','sup','supB'];
 const ROUNDS=Number(process.env.NIGHT_ROUNDS||6);
@@ -273,6 +279,92 @@ const outcome=p=>p.then(r=>({ok:true,rows:r?.rows}),e=>({ok:false,code:e.code,me
    assert.ok((await logState()).labels_at>at7,'the labels are reconciled the same night');
    await exact('case 7');
    console.log(`7. a row held past the lock timeout: ${why.length} attempt(s) logged, then the night ended`);
+
+   // 9. Lock 1 itself held by a transaction somebody left open (a prune run by hand, not committed). The night does not
+   //    wait for ever: each try gives up, says it was lock 1, and after the last one the job fails, so pg_cron shows it;
+   //    the syncs go on meanwhile. Run again, it ends by itself once the lock is free.
+   const within=(p,ms,label)=>Promise.race([p,sleep(ms).then(()=>{throw Error(label);})]);
+   const drift9=(await drift()).length,at9=(await logState()).labels_at,X3=await connect();
+   await X.query('begin');await X.query(PRUNE);
+   await Z.query('set naturecare.catalogue_night_end_tries=2');
+   const stuck=await within(outcome(Z.query(NIGHT)),20000,'the night still waits for lock 1 after 20 s');
+   assert.match(stuck.message||'',/the end of the night failed 2 times/,'the job fails, for pg_cron to record');
+   const wait9=(await drift()).slice(drift9).map(d=>[d.lane,d.detail.step,d.detail.state,d.detail.try]);
+   assert.deepEqual(wait9,[['error','end-lock','55P03',1],['error','end-lock','55P03',2]],'each try says what it waited for');
+   assert.equal((await c.raw('select finished_at f from naturecare_private.catalogue_reconcile_runs where shard=0'))[0].f,null,'the night is not marked finished');
+   await c.raw('update products set price=price+1 where id=$1',[P(8)]);
+   await exact('case 9, while lock 1 is held');
+   // The scheduled prune beside it gives up too, having done nothing, and its own limit does not outlive its wait.
+   const log9=await logRows();
+   await X3.query("set naturecare.catalogue_prune_lock_timeout='300ms'");
+   assert.equal((await within(outcome(X3.query(PRUNE)),20000,'the prune still waits for lock 1 after 20 s')).code,'55P03','the prune fails, for pg_cron to record');
+   assert.deepEqual(await logRows(),log9,'it folded nothing');
+   await Z.query('set naturecare.catalogue_night_end_tries=10');
+   night=start(Z,NIGHT);
+   for(let i=0;i<1000&&(await drift()).length===drift9+2&&!night.over;i++)await sleep(20);
+   await X.query('commit');
+   assert.ok((await within(night.result,30000,'the night does not end after the lock is free')).ok,'it ends once the lock is free');
+   assert.ok((await logState()).labels_at>at9,'the labels are reconciled');
+   await X3.query("set lock_timeout='7s'");await X3.query('begin');await X3.query(PRUNE);
+   assert.equal((await X3.query('show lock_timeout')).rows[0].lock_timeout,'7s','the caller\'s own lock timeout is back after the prune');
+   await X3.query('commit');
+   await exact('case 9');
+   console.log('9. lock 1 held by a transaction left open: 2 tries logged and the job failed; run again, it ended once the lock was free');
+
+   // 10. What lock 1 is for. The cycles are already broken by the prune taking only free rows; without lock 1 (removed
+   //     from catalogue_reconcile_end and catalogue_reconcile_labels) this case fails with all 337 labels old. After a week
+   //     without a night and without a change, a prune beside the end of a night cannot see the snapshot of the labels
+   //     being kept: it moved the log's mark above it, and every label of that night was old in the morning, to be
+   //     computed again in the viewers' own calls. An older transaction, over in between, sets the two apart.
+   await c.raw("update naturecare_private.catalogue_changes set at=at-interval '9 days'");
+   await c.raw("update naturecare_private.catalogue_reconcile_state set at=at-interval '9 days'");
+   const T=await connect();
+   await T.query('begin');await T.query('select pg_current_xact_id()');
+   await H.query('begin');await H.query("select 1 from naturecare_private.catalogue_reconcile_state where kind='L' for update");
+   night=start(Z,NIGHT);
+   assert.equal(await settled(Z.processID,()=>night.over),'waits','the end of the night waits, its labels kept but not committed');
+   await T.query('commit');
+   prune=start(X,PRUNE);
+   const beside=await settled(X.processID,()=>prune.over);
+   await H.query('commit');
+   assert.deepEqual(both(await night.result,await prune.result),['ok','ok'],'both end');
+   const old=(await c.raw(`select cardinality(naturecare_private.catalogue_label_stale(array(select product_id from naturecare_private.catalogue_label_cache))) stale,
+     (select count(*)::int from naturecare_private.catalogue_label_cache) kept`))[0];
+   assert.ok(old.kept>100,`${old.kept} labels kept`);
+   assert.equal(old.stale,0,`${old.stale} of ${old.kept} labels of the night are old in the morning`);
+   assert.equal(beside,'waits','the prune waited for the end of the night');
+   await exact('case 10');
+   console.log(`10. a prune beside the end of a night: it waits, and the night's ${old.kept} labels stay valid`);
+
+   // 11. The correction applied to a database whose jobs already run without it (production since 22 December 2026). The
+   //     plan's check (docs/catalogue-night-jobs.ar.md, `running`) shows a night at work and a transaction left open with
+   //     lock 1, and nothing between nights. Applied all the same in the middle of a night of the old functions, that
+   //     night ends and its results are right.
+   const running=async()=>(await main.query(plan.sql.running)).rows.map(r=>[r.pid,r.state,r.holds_lock_1]);
+   assert.deepEqual(await running(),[],'nothing runs between nights');
+   await X.query('begin');await X.query(PRUNE);
+   assert.deepEqual(await running(),[[X.processID,'idle in transaction',true]],'a prune left open is shown with lock 1');
+   await X.query('commit');
+   await main.query(read('docs/verification/catalogue-night-locks-rollback.sql'));
+   const corrected=async()=>(await c.raw("select to_regprocedure('naturecare_private.catalogue_reconcile_end(timestamptz,integer,integer)') is not null y"))[0].y;
+   assert.equal(await corrected(),false,'the functions production has');
+   await c.raw('update products set price=price+1 where id=any($1::uuid[])',[c.bulk.slice(0,20)]);
+   const last11=(await c.raw(`select kind::text,aud from naturecare_private.catalogue_reconcile_state where kind='s' order by aud desc limit 1`))[0],drift11=(await drift()).length;
+   await H.query('begin');await H.query('select 1 from naturecare_private.catalogue_reconcile_state where kind::text=$1 and aud=$2 for update',[last11.kind,last11.aud]);
+   const F=await connect(),at11=(await logState()).labels_at;
+   night=start(F,'call naturecare_private.catalogue_nightly(1)');
+   assert.equal(await settled(F.processID,()=>night.over),'waits','a night of the old functions is held at its last audience');
+   assert.deepEqual((await running()),[[F.processID,'active',false]],'the check shows the night');
+   await main.query('begin');await main.query(read('supabase/migrations/20261222123000_catalogue_night_locks.sql'));await main.query('commit');
+   assert.equal(await corrected(),true);
+   await H.query('commit');
+   const n11=await night.result;
+   assert.ok(n11.ok,`the night that was running ends: ${n11.message}`);
+   assert.ok((await logState()).labels_at>at11,'with its labels');
+   assert.equal((await drift()).length,drift11,'no drift, no error');
+   assert.deepEqual(await results(),await fromNothing(),'the same as computed from nothing');
+   await exact('case 11');
+   console.log('11. the correction applied in the middle of a night of the old functions: the night ended, the results are right');
   }
 
   if(PART!=='cases'){

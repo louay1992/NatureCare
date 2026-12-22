@@ -12,6 +12,9 @@ on:
       - 'tests/catalogue-night-locks.cjs'
       - 'tests/support/catalogue-delta-fixture.cjs'
       - 'tests/support/catalogue-sync-client.cjs'
+      - 'tests/support/night-plan-sql.cjs'
+      - 'docs/catalogue-night-jobs.ar.md'
+      - 'docs/verification/catalogue-night-locks-rollback.sql'
       - 'tests/catalogue-offer-fixture.cjs'
       - 'tests/database-fixture.cjs'
       - '.github/workflows/catalogue-concurrency.yml'
@@ -60,7 +63,8 @@ jobs:
       - run: bash scripts/ci/postgres-17.sh catalogue_concurrency node tests/catalogue-sync-concurrency.cjs
   # The night jobs beside each other and beside the day's work (owner's acceptance request of 22 December 2026, section 3;
   # migration 20261222123000), a server of its own per part: `cases` rebuilds the three lock cycles that ended in 40P01
-  # before it, runs a job twice, kills one in the middle and runs it again, and holds a row past the night's lock timeout;
+  # before it, runs a job twice, kills one in the middle and runs it again, holds a row or the jobs' own lock past its
+  # timeout, and applies the correction while a night of the old functions runs;
   # `storm` repeats the ranks, the end of «new», the reconciler in two shards, the prune, label batches, syncs of both
   # roles and order saves together, with both shards killed every third round. PostgreSQL's own deadlock count must be 0.
   catalogue-night-locks:
