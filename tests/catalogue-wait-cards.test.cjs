@@ -89,7 +89,11 @@ for(const seed of [1,3])test(`catalogue wait cards | random hides, shows, rename
  let shownAgain=0;
  // Every card an answer has named since the event started, for each role: it stays right although it is sent once.
  const everNamed=Object.fromEntries(roles.map(role=>[role,new Set()]));
+ // The event itself is edited, cancelled and started again: the log names it, not the cards it changes, and those sent
+ // before (its price included) are wrong until they are sent again.
+ const edits=["discount_value=9","active=false","active=true","discount_value=4"];
  for(let step=0;step<30;step++){
+  if(step%6===5)await set(`update product_offers set ${edits[(step-5)/6%edits.length]} where id=$1`,D(700+seed));
   for(let i=1+Math.floor(random()*3);i>0;i--){
    if(random()<0.15){await move();continue;}
    const id=pick(few);

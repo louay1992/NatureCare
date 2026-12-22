@@ -126,12 +126,18 @@ begin
       exception when others then v_ssnap := null;
       end;
       if v_ssnap is not null then
-        perform pg_catalog.set_config('naturecare.catalogue_since_snap', v_ssnap::text, true);
         v_x := naturecare_private.catalogue_changed(p_kind, v_team, v_aud, v_ssnap, v_first, v_sat, v_t_first);
-        v_fams := array(select pg_catalog.jsonb_array_elements_text(v_x -> 'cards')::uuid
-          union select pg_catalog.jsonb_array_elements_text(v_x -> 'patches')::uuid);
-        -- The top-level keys and the lanes too, only when they may have changed after it.
-        v_w := v_w || pg_catalog.jsonb_build_object('top', v_x -> 'top', 'u', v_x -> 'u', 'r', v_x -> 'r', 'a', v_x -> 'a');
+        if (v_x ->> 'wide')::boolean or (v_x ->> 'complete')::boolean then
+          -- The event was edited or ended after it, or another began: what was sent under the earlier one may be wrong
+          -- now, and the log names the event, not the cards. All of them once more.
+          v_fams := v_cards || v_patch;
+        else
+          perform pg_catalog.set_config('naturecare.catalogue_since_snap', v_ssnap::text, true);
+          v_fams := array(select pg_catalog.jsonb_array_elements_text(v_x -> 'cards')::uuid
+            union select pg_catalog.jsonb_array_elements_text(v_x -> 'patches')::uuid);
+          -- The top-level keys and the lanes too, only when they may have changed after it.
+          v_w := v_w || pg_catalog.jsonb_build_object('top', v_x -> 'top', 'u', v_x -> 'u', 'r', v_x -> 'r', 'a', v_x -> 'a');
+        end if;
         -- A large window's cards stay in the audience's window memo (doc §27), whatever part of it this answer takes.
         v_nwin := pg_catalog.cardinality(v_cards) + pg_catalog.cardinality(v_patch);
         -- By name: only what changed since her cursor, and past a hundred the first of them in the catalogue's order.

@@ -1,5 +1,5 @@
 {
-  "md5": "ad72536d7067f95912f240c8ab2d32a8",
+  "md5": "6e3366c7e2efb4aee4bf8e8386bf3179",
   "schema_epoch": 1,
   "decision": "identical",
   "migration": "20261222120000_catalogue_wait_cards.sql",
