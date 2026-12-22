@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
+import { Landing } from "@naturecare/ui";
 import { SuccessCheck } from "./SuccessCheck";
 import { Row, Txt } from "./kit";
 import { space } from "./tokens";
@@ -13,7 +13,7 @@ export function Receipt({ title, number, rows, children, mark }: {
   mark?: React.ReactNode;
 }) {
   const styles = useStyles();
-  return <Animated.View entering={FadeInDown.duration(700).reduceMotion(ReduceMotion.System)} style={styles.paper}>
+  return <Landing from="below" ms={700} style={styles.paper}>
     <View style={styles.heading}>
       {mark ?? <SuccessCheck size={32} />}
       <Txt kind="heading" accessibilityRole="header">{title}</Txt>
@@ -22,7 +22,7 @@ export function Receipt({ title, number, rows, children, mark }: {
     <View style={styles.perforation} />
     {rows.map((row) => <Row key={row.label} selectable numeric {...row} />)}
     {children}
-  </Animated.View>;
+  </Landing>;
 }
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
   paper: { backgroundColor: color.surface, padding: space.xl, gap: space.md, borderWidth: 1,

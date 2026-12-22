@@ -1,7 +1,7 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Clipboard, Platform, Pressable, ScrollView, Switch, useWindowDimensions, View } from "react-native";
+import { Landing } from "@naturecare/ui";
 import { Check, Download, Share2, Sparkles, Copy, Undo2, Redo2, Maximize2, Minimize2 } from "lucide-react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
 import { advertisedOrder, type AdvertisedOrder } from "./price";
 import { Button, Chip, Field, Txt } from "../../design/kit";
 import { usePalette } from "../../design/Theme";
@@ -325,13 +325,13 @@ export function Editor({ remember, order, retain, subject: s, draft: d, patch, r
             <Chip key={name} title={name} active={i === filtered} grow onPress={() => edit({ format: i })} />
           ))}
         </View>
-        <Animated.View
-          entering={reduced ? undefined : FadeIn.duration(240)}
+        <Landing
+          ms={240}
           key={d.format + ":" + d.theme + ":" + d.layout}
           style={{ alignSelf: "center", borderRadius: 15, overflow: "hidden" }}
         >
           <Poster art={a} width={width} height={height} key={artKey + retry} onError={() => setBrokenImage(imageKey)} />
-        </Animated.View>
+        </Landing>
         <View style={[rtlRow, { justifyContent: "center", gap: 4 }]}>
           <IconButton label={zoom ? "تصغير" : "تكبير"} icon={zoom ? Minimize2 : Maximize2} onPress={() => expandZoom(!zoom)} />
           <Txt kind="small" tone="soft" style={{ flex: 1, textAlign: "center", writingDirection: "ltr" }}>

@@ -20,7 +20,7 @@ import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { ArrowLeft, ChevronRight, UsersRound, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
-import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
 import { webUnpin } from "./web/unpinLayer";
 import { gateRestored, navDirection, readRoute, routeHref, type Layer, type ProductsView, type RestoreGates } from "./web/routes";
@@ -105,7 +105,7 @@ import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from 
 import type { PortalWord } from "./plus/portal/PlusPortal";
 import { markEstimate } from "./plus/portal/flight";
 import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
-import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, provideLayerBack, readCombos, RefreshStrip, restingPoint, ScreenTransition, SkeletonRegion, useToast, type PortalSurface, type Rect, type TransitionKind } from "@naturecare/ui";
+import { Landing, DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, provideLayerBack, readCombos, RefreshStrip, restingPoint, ScreenTransition, SkeletonRegion, useToast, type PortalSurface, type Rect, type TransitionKind } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
 import { layerEntrance, layerExit, moveCommitsFirst, OVER_TAB_FROM, paneEntrance, paneUncovered } from "./layerMotion";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
@@ -1209,8 +1209,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const paneEnter = uncovered ? uncovered.kind : paneEntrance(prefs.storefront.transition, motion);
   const paneDelay = uncovered?.delay ?? 0;
   // In the browser a screen opened over a tab arrives through a CSS animation instead of Reanimated's `entering`
-  // (WebArrival). Read only when the screen mounts.
+  // (LayerArrival). Read only when the screen mounts.
   const arrival = web && top && !(top.k === "programme" && top.via === "portal") ? webArrival(prefs.storefront.transition, motion, !!columnArea, !topBefore.current) : null;
+  // On the phone a screen's entrance is the kit's Landing, never Reanimated's: a whole screen must not stay hidden.
+  const layerIn = web || !top ? null : top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_LANDING : null)
+    : layerLanding(prefs.storefront.transition, motion, columnArea, !topBefore.current);
   // «المنتجات»: a list or the category directory (homeShown, above, is its entry).
   const productsSub = !top && tab === "products" && productsView !== "home";
   const offersOnly = productsView === "offers";
@@ -1484,12 +1487,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           ) : top?.k === "product" ? (
             // The name, once it has scrolled away from the page (one line; the page keeps it whole), faded in over
             // «تفاصيل المنتج» in 160ms ease-out, and back. Reduced motion keeps the fade: it explains the change.
-            <Animated.View key={productNamed ? "name" : "screen"} style={styles.flex}
-              entering={FadeIn.duration(160).easing(Easing.bezier(0.23, 1, 0.32, 1)).reduceMotion(ReduceMotion.Never)}>
+            <Landing key={productNamed ? "name" : "screen"} style={styles.flex}
+              ms={160} gentle>
               <Txt kind={productNamed ? "heading" : "title"} numberOfLines={1} style={styles.screenTitle} accessibilityRole="header" testID="product-header-title">
                 {productNamed && product ? product.name : "تفاصيل المنتج"}
               </Txt>
-            </Animated.View>
+            </Landing>
           ) : <HeaderFade key={title} style={styles.flex}><Txt kind="title" numberOfLines={top?.k === "ads" ? undefined : header.titleLines} style={[styles.flex, styles.screenTitle]} accessibilityRole="header" testID="shell-title">
             {title}
           </Txt></HeaderFade>}
@@ -1597,9 +1600,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           // Reanimated's web exit retains the children. Remove Ads immediately so a fast reopening cannot leave an old
           // balance or campaign controls alongside the next workspace.
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
-            entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : arrival ? undefined : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
+            entering={!web || arrival ? undefined : top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
             exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} ref={webUnpin} testID="shell-layer">
-            <WebArrival arrival={arrival}>
+            <LayerArrival arrival={arrival} landing={layerIn}>
             {top.k === "product" && (product ? <ProductScreen askAssistant={id => <>{initiative(id, true)}{ask({ product: id })}</>} onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
@@ -1683,16 +1686,14 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
                 <OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={() => syncLight({ order: order.id, background: false })} />}
               actionCards={<>{initiative(order.id)}{ask({ order: order.id })}{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
               : parts.orders.error ? <RegionProblem title="تعذّر تحميل الطلب" message={parts.orders.error} retry={retryParts} /> : <OrderMissing key={top.id} refresh={() => syncLight({ order: top.id, background: false })} back={() => go("orders")} />)}
-            </WebArrival>
+            </LayerArrival>
           </Animated.View>
         )}
         {emptyCartHint && !top && tab === "products" && (
-          <Animated.View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite"
-            entering={FadeInUp.duration(210).reduceMotion(reduceMotionOf(motionReduced))}
-            exiting={FadeOutDown.duration(150).reduceMotion(reduceMotionOf(motionReduced))} style={styles.cartHint}>
+          <Animated.View pointerEvents="none" style={styles.cartHintPlace} exiting={FadeOutDown.duration(150).reduceMotion(reduceMotionOf(motionReduced))}><Landing from="above" ms={210} accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.cartHint}>
             <ShoppingBag size={18} color={color.brand} />
             <Txt kind="small" tone="brand" style={styles.flex}>سلة المنتجات فارغة. اختاري المنتجات للطلب.</Txt>
-          </Animated.View>
+          </Landing></Animated.View>
         )}
       </View>
       </PortalInset.Provider>
@@ -1706,9 +1707,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
       </View>
       {!!added && !top && tab === "products" && (
-        <Animated.View entering={FadeIn.duration(150).reduceMotion(reduceMotionOf(motionReduced))} style={[styles.toast, web && styles.column]}>
+        <Landing ms={150} style={[styles.toast, web && styles.column]}>
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
-        </Animated.View>
+        </Landing>
       )}
       {!pricingOpen && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav homeTap={flip ? tapHome : undefined} mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
@@ -1875,6 +1876,7 @@ function TeamEntry({ pending, onOpen }: { pending: number; onOpen: () => void })
 
 /** Plus from the portal with reduced motion: a plain crossfade, no flight. */
 const PORTAL_FADE = FadeIn.duration(160).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+const PORTAL_LANDING = { ms: 160, gentle: true };
 const NO_INSET = { top: 0, bottom: 0 } as const;
 // The rail's add buttons and their hit slop, including the card/row padding and the scroll rounding.
 const OFFER_ACTION_BAND = touch + space.xl;
@@ -1926,9 +1928,10 @@ type TransitionMode = StorefrontOptions["transition"];
 
 /** «توسّع»: the screen grows from where she tapped (the card she opened) to fill the content area; without a tap (a link,
  *  Back) it fades. Kept per position (a 5×5 grid) and area size, so the same few keyframes are reused. */
+const EXPAND_FROM = 0.88;
 const expandFrames = new Map<string, InstanceType<typeof Keyframe>>();
 function expandFrom(origin: { fx: number; fy: number }, area: { width: number; height: number }, start = 0) {
-  const scale = 0.88;
+  const scale = EXPAND_FROM;
   const fx = Math.round(origin.fx * 4) / 4, fy = Math.round(origin.fy * 4) / 4;
   const width = Math.round(area.width / 40) * 40, height = Math.round(area.height / 40) * 40;
   const key = [fx, fy, width, height, start].join(",");
@@ -1968,7 +1971,24 @@ const LEAN_IN_BACK = leanIn(12);
 const LEAN_OUT_FORWARD = leanOut(12);
 const LEAN_OUT_BACK = leanOut(-12);
 
-/** A screen's entrance (layerMotion.ts holds the table, shared by the phone and the browser): in right-to-left, forward
+type LayerLanding = Pick<React.ComponentProps<typeof Landing>, "from" | "ms" | "delay" | "start" | "gentle">;
+/** layerMotion's table on the phone: the same moves and times as layerEntering below, as a Landing, so a screen is whole
+ *  when its entrance ends, is cut short, or never reports. */
+function layerLanding(mode: TransitionMode, motion: NavMotion, area: { width: number; height: number } | null, overTab: boolean): LayerLanding | null {
+  const entrance = layerEntrance(mode, motion, "native", !!area, overTab);
+  if (!entrance) return null;
+  const shared = { ms: entrance.duration, start: entrance.from ?? 0, delay: "delay" in entrance ? entrance.delay : 0 };
+  switch (entrance.kind) {
+    case "fadeInLeft": return { ...shared, from: "left" };
+    case "fadeInRight": return { ...shared, from: "right" };
+    case "fadeInUp": return { ...shared, from: "below" };
+    case "leanForward": return { ...shared, from: { x: -12 } };
+    case "leanBack": return { ...shared, from: { x: 12 } };
+    case "expand": return area ? { ...shared, from: { x: (entrance.origin.fx - 0.5) * area.width * (1 - EXPAND_FROM), y: (entrance.origin.fy - 0.5) * area.height * (1 - EXPAND_FROM), scale: EXPAND_FROM } } : { ...shared, ms: 170 };
+    default: return shared;
+  }
+}
+/** A screen's entrance in the browser (layerMotion.ts holds the table, shared with the phone's layerLanding): in right-to-left, forward
  *  enters from the left and Back from the right; «صعود» rises, «توسّع» grows from the tapped card; a tab or a swap fades.
  *  Nothing when the browser already animated the move (the iOS edge swipe). */
 function layerEntering(mode: TransitionMode, motion: NavMotion, reduced: boolean, area: { width: number; height: number } | null, overTab = false) {
@@ -2006,10 +2026,11 @@ function webArrival(mode: TransitionMode, motion: NavMotion, area: boolean, over
   return null;
 }
 /** Frozen when the screen mounts, so a later render neither replays nor removes it, and always the same wrapper in the
- *  browser, so the screen under it is never mounted again; on the phone, the screen as it is. */
-function WebArrival({ arrival, children }: { arrival: { kind: TransitionKind; duration: number } | null; children: React.ReactNode }) {
+ *  browser, so the screen under it is never mounted again; on the phone, the kit's Landing (it reads its entrance once,
+ *  when it mounts, too). */
+function LayerArrival({ arrival, landing, children }: { arrival: { kind: TransitionKind; duration: number } | null; landing: LayerLanding | null; children: React.ReactNode }) {
   const [frozen] = useState(arrival);
-  if (!web) return <>{children}</>;
+  if (!web) return <Landing {...landing} play={!!landing} style={{ flex: 1 }}>{children}</Landing>;
   return <ScreenTransition kind={frozen?.kind ?? "fade"} initial={!!frozen} duration={frozen?.duration}>{children}</ScreenTransition>;
 }
 
@@ -2049,7 +2070,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   screenTitle: { minWidth: 0 },
   noLetterWrap: Platform.OS === "web" ? ({ whiteSpace: "nowrap" } as object) : {},
   cartState: { ...rtlRow, minHeight: 48, borderRadius: radius.pill, gap: space.xs, paddingHorizontal: space.sm },
-  cartHint: { ...shadow.card, ...rtlRow, position: "absolute", bottom: space.sm, right: space.lg, left: space.lg,
+  cartHintPlace: { position: "absolute", bottom: space.sm, right: space.lg, left: space.lg },
+  cartHint: { ...shadow.card, ...rtlRow,
     backgroundColor: color.brandSoft, borderColor: color.lineStrong, borderWidth: 1, borderRadius: radius.md,
     gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
   unread: { position: "absolute", top: 8, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: color.danger },

@@ -2,10 +2,9 @@ import { formatMoney } from "../../design/format";
 import type { AdvertisedOrder } from "./price";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { KeyboardRoom, ToastLayer } from "@naturecare/ui";
+import { Landing, KeyboardRoom, ToastLayer } from "@naturecare/ui";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { ArrowRight, Copy, Heart, Search, Sparkles, Trash2, X } from "lucide-react-native";
 import { useReducedMotionSetting } from "../../design/motion";
 import { Button, Chip, Field, Txt } from "../../design/kit";
@@ -282,8 +281,8 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
               ) : (
                 <>
                   {tab === 0 && hero && (
-                    <Animated.View
-                      entering={reduced ? undefined : FadeInDown.duration(320)}
+                    <Landing
+                      from="below" ms={320}
                       style={{ overflow: "hidden", borderRadius: 24, backgroundColor: c.brandDeep, minHeight: 182 }}
                     >
                       <Image source={banner} style={StyleSheet.absoluteFill} contentFit="fill" />
@@ -307,7 +306,7 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
                           onPress={() => open(hero)}
                         />
                       </View>
-                    </Animated.View>
+                    </Landing>
                   )}
                   <Field
                     label="بحث"
@@ -367,8 +366,8 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
                     {rows.slice(0, limit).map((s, i) => {
                       const favorite = lib.favorites.includes(s.key);
                       return (
-                        <Animated.View
-                          entering={reduced || i > 5 ? undefined : FadeInDown.delay(i * 32).duration(230)}
+                        <Landing
+                          from="below" ms={230} delay={i * 32} play={i <= 5}
                           style={[box, { width: "48%", padding: 8 }]}
                           key={s.key}
                         >
@@ -406,7 +405,7 @@ export function Studio({ catalog, templates, owner, profits, startOrder, start, 
                               }
                             />
                           </View>
-                        </Animated.View>
+                        </Landing>
                       );
                     })}
                   </View>

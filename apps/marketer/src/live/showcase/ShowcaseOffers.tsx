@@ -7,9 +7,8 @@ import { assess } from "../storefront/priceGuidance";
 // saves the draft; nothing reaches a customer before «نشر», and only an offer that holds then is published.
 import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { BadgePercent, CalendarClock, Gift, Lock, Plus } from "lucide-react-native";
-import { MeaningBadge, useReduceMotion } from "@naturecare/ui";
+import { Landing, MeaningBadge } from "@naturecare/ui";
 import {
   OFFER_NOTES, SHOWCASE_LIMITS, budgetProblem, freePieceNeed, giftBudget, giftChoices, hiddenOffersOf, newOfferId, offerLine, offerStatus, offerTitle,
   offersOf, previewOffer, profitProblem, removeOffer, saveOffer, toggleCompanyOffer, visibleInDraft,
@@ -18,7 +17,6 @@ import {
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { FlexSwitch } from "../../design/FlexSwitch";
 import { formatDay, formatMoney } from "../../design/format";
-import { EASE_OUT } from "../../design/motion";
 import { continuous, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { Sheet, rtlRow } from "../storefront/controls";
@@ -29,8 +27,7 @@ const day = 86400000;
 const problemText = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 // Each face of the sheet (the list, the editor) and a chosen product's card rise 6pt as they fade in (200ms, ease-out),
 // the shape of the product page's «عرض السلة»; with reduced motion they only fade.
-const appear = FadeInDown.duration(200).easing(EASE_OUT).withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] }).reduceMotion(ReduceMotion.System);
-const appearQuiet = FadeIn.duration(200).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+const appear = { from: { y: 6 }, ms: 200, gentle: true } as const;
 /** The kinds she chooses from, with the free pieces as she says them («1+1»). */
 const KINDS: { key: string; label: string; kind: ShowcaseOfferKind; buy?: number }[] = [
   { key: "discount", label: "خصم", kind: "discount" },
@@ -78,7 +75,6 @@ function OffersList({ draft, checks, company, name, hideAmounts, onClose, open, 
 }) {
   const styles = useStyles();
   const colors = usePalette();
-  const reduced = useReduceMotion();
   const offers = offersOf(draft);
   const hidden = new Set(hiddenOffersOf(draft));
   const full = offers.length >= SHOWCASE_LIMITS.offers;
@@ -87,7 +83,7 @@ function OffersList({ draft, checks, company, name, hideAmounts, onClose, open, 
     <Sheet title="عروضي" onClose={onClose} expanded
       footer={<Button title="عرض جديد" icon={Plus} disabled={full} onPress={() => open("new")} testID="showcase-offer-new"
         hint={full ? `${SHOWCASE_LIMITS.offers} عرضاً على الأكثر. احذفي واحداً أولاً.` : undefined} />}>
-      <Animated.View entering={reduced ? appearQuiet : appear} style={{ gap: space.md }}>
+      <Landing {...appear} style={{ gap: space.md }}>
         <Txt kind="small" tone="soft">عروضكِ من ربحكِ وحده: لا ينزل سعر الزبون تحت سعركِ أبداً. يظهر العرض لزبائنكِ بعد النشر، وما لا يصحّ منه يبقى في المسودة.</Txt>
         <Txt kind="heading" accessibilityRole="header">{`عروضي · ${offers.length}/${SHOWCASE_LIMITS.offers}`}</Txt>
         {!offers.length && (
@@ -153,7 +149,7 @@ function OffersList({ draft, checks, company, name, hideAmounts, onClose, open, 
           <Txt kind="small" tone="soft">{OFFER_NOTES.threshold}</Txt>
           <Txt kind="small" tone="soft">{OFFER_NOTES.points}</Txt>
         </View>
-      </Animated.View>
+      </Landing>
     </Sheet>
   );
 }
@@ -164,7 +160,6 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
   saveProfit?: (id: string, amount: number) => Promise<void>; offline?: boolean;
 }) {
   const styles = useStyles();
-  const reduced = useReduceMotion();
   const [kind, setKind] = useState(offer ? kindKey(offer) : "discount");
   const [product, setProduct] = useState(offer?.product_id ?? "");
   const [type, setType] = useState<"percent" | "amount">(offer?.discount_type ?? "percent");
@@ -228,7 +223,7 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
             {offer && <Button small variant="danger" title="حذف العرض" onPress={() => setDeleting(true)} style={styles.flex} testID="showcase-offer-delete" />}
           </View>
         </View>}>
-      <Animated.View entering={reduced ? appearQuiet : appear} style={{ gap: space.md }}>
+      <Landing {...appear} style={{ gap: space.md }}>
         <Group label="نوع العرض">
           {KINDS.map((k) => <Chip key={k.key} radio title={k.label} active={kind === k.key} onPress={() => setKind(k.key)} testID={`showcase-offer-kind-${k.key}`} />)}
         </Group>
@@ -264,7 +259,7 @@ function OfferEditor({ draft, lines, name, hideAmounts, offer, onClose, back, sa
 
         {chosen.kind !== "discount" && <Banner tone="info" message={OFFER_NOTES.free} />}
         <Txt kind="small" tone="soft">{OFFER_NOTES.threshold}</Txt>
-      </Animated.View>
+      </Landing>
     </Sheet>
   );
 }
@@ -378,7 +373,6 @@ function ProductPicker({ label, lines, name, chosen, skip, pick, testID, keepOrd
   keepOrder?: boolean; detail?: (line: ShowcaseLine) => string; empty?: string;
 }) {
   const styles = useStyles();
-  const reduced = useReduceMotion();
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(!chosen);
   const choices = useMemo(() => {
@@ -389,10 +383,10 @@ function ProductPicker({ label, lines, name, chosen, skip, pick, testID, keepOrd
   if (chosen && !picking) {
     return <>
       <Txt kind="small" tone="soft">{label}</Txt>
-      <Animated.View entering={reduced ? appearQuiet : appear} style={[styles.card, rtlRow, styles.row]} testID={testID}>
+      <Landing {...appear} style={[styles.card, rtlRow, styles.row]} testID={testID}>
         <Txt kind="body" numberOfLines={2} style={[styles.flex, { fontWeight: "700" }]}>{name(chosen)}</Txt>
         <Button small variant="ghost" title="تغيير" hint={`تغيير ${label}`} onPress={() => setPicking(true)} testID={`${testID}-change`} />
-      </Animated.View>
+      </Landing>
     </>;
   }
   return <>

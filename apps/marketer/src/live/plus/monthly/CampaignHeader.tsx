@@ -1,13 +1,14 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Landing } from "@naturecare/ui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarDays, Check, ChevronDown, Gift, Info, LockKeyhole } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { G, Path } from "react-native-svg";
-import Animated, { FadeInDown, useAnimatedStyle, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { formatDate, formatQty } from "../../../design/format";
 import { Txt } from "../../../design/kit";
-import { EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../../design/motion";
+import { ReduceMotion, useReducedMotionSetting } from "../../../design/motion";
 import { themedStyles, usePalette, useTextScale } from "../../../design/Theme";
 import { font, radius, space, touch } from "../../../design/tokens";
 import type { MonthlyActivity } from "./api";
@@ -48,7 +49,7 @@ export const CampaignHeader = React.memo(function CampaignHeader({
   const disclosure = expanded ? "إخفاء تفاصيل النشاط" : "عرض تفاصيل النشاط";
   const prizeStatus = status === "claimed" ? "تم تسجيل الجائزة" : status === "reward" ? opened ? "الجائزة جاهزة للاستلام" : "الجائزة جاهزة للكشف" : "الجائزة بعد إتمام المهمات";
   const terms = prizeTerms(prize, hidden);
-  const entrance = reduced ? undefined : FadeInDown.duration(230).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+  const entrance = { from: "below", ms: 230 } as const;
   // Keep the entire horizontal scratch surface reachable on shorter handsets.
   // At large type, stack instead of squeezing the text alongside the dial.
   const scale = textScale * Math.min(screen.fontScale || 1, 1.6);
@@ -66,7 +67,7 @@ export const CampaignHeader = React.memo(function CampaignHeader({
       <Txt kind="small" tone="onHero" style={s.shrink}>{prize.label}</Txt></View>
     <Txt kind="body" style={[s.value, s.shrink]} numeric>{prizeText(prize.kind, prizeAmount(prize), hidden)}</Txt>
   </View>;
-  return <Animated.View entering={entrance} style={s.intro} testID="monthly-activity-heading">
+  return <Landing {...entrance} style={s.intro} testID="monthly-activity-heading">
     {closed ? <Txt kind="title" accessibilityRole="header">{campaign.title}</Txt> : <>
       <LinearGradient style={s.hero} colors={[tones.deep, tones.base, tones.deep]} start={{x:0, y:0}} end={{x:0.88, y:1}}>
         <Garden />
@@ -97,7 +98,7 @@ export const CampaignHeader = React.memo(function CampaignHeader({
         </View>
         {!compact && amount}
       </LinearGradient>
-      {expanded && <Animated.View entering={entrance} style={s.details} testID="monthly-journey-details">
+      {expanded && <Landing {...entrance} style={s.details} testID="monthly-journey-details">
         <Txt tone="brand" kind="body" style={s.strong}>مسار المهمات</Txt>
         {!!campaign.description && <Txt tone="soft" kind="small">{campaign.description}</Txt>}
         {!earned && <Txt kind="small">تضيء بتلات المهمة الحالية بالذهبي، وتخضرّ مع كل إنجاز. أكملي المسار لفتح الجائزة.</Txt>}
@@ -113,9 +114,9 @@ export const CampaignHeader = React.memo(function CampaignHeader({
         <View style={s.row}><Gift size={17} color={c.goldInk} aria-hidden /><Txt tone="gold" style={[s.strong, s.flex]} kind="small">{prizeStatus}</Txt></View>
         {status !== "claimed" && <Txt kind="small" tone="soft">آخر مهلة للاستلام {formatDate(campaign.claim_until)} بتوقيت دمشق</Txt>}
         {!!terms && <Txt kind="small" tone="soft">{terms}</Txt>}
-      </Animated.View>}
+      </Landing>}
     </>}
-  </Animated.View>;
+  </Landing>;
 });
 
 function Garden() {

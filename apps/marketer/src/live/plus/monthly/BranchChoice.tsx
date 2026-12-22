@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { Landing } from "@naturecare/ui";
 import { CheckCircle2, Circle } from "lucide-react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
 import { ActionPressable } from "../../../design/ActionPressable";
 import { Button, Txt } from "../../../design/kit";
 import { themedStyles, usePalette } from "../../../design/Theme";
@@ -27,7 +27,7 @@ export function BranchChoice({ task, alternative, hidden, selected, select, pend
   const s = useStyles();
   const c = usePalette();
   const choosing = !!pending?.startsWith("choose_");
-  return <Animated.View entering={reduced ? undefined : FadeIn.duration(230)} style={s.card} testID="monthly-activity-card">
+  return <Landing ms={230} style={s.card} testID="monthly-activity-card">
     <Txt kind="heading" accessibilityRole="header">اختاري مساركِ</Txt>
     <Txt kind="small" tone="soft">حرّكي الزهرة أو اضغطي على مسار. الجائزة نفسها في الحالتين.</Txt>
     <View style={s.stack}>
@@ -47,7 +47,7 @@ export function BranchChoice({ task, alternative, hidden, selected, select, pend
     <Txt kind="small">يبدأ احتساب المسار عند التثبيت. لا يمكن تغييره إلا عند نفاد المنتج وتوفّر بديل.</Txt>
     <Button title={selected === 0 ? "تثبيت المسار الأول" : "تثبيت المسار الثاني"} testID="monthly-confirm-choice" onPress={confirm} sound={null}
       disabled={!!pending && !choosing} loading={choosing} />
-  </Animated.View>;
+  </Landing>;
 }
 
 export function RescueChoice({ task, hidden, busy, confirm, sound }: {

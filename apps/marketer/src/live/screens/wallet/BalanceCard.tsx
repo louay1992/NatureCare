@@ -1,10 +1,7 @@
 import React, { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRiseSound } from "../../../sound/useRiseSound";
 import { PanResponder, Platform, Pressable, StyleSheet, View, type PointerEvent } from "react-native";
-import Animated, {
-  Easing, FadeIn, ReduceMotion, cancelAnimation, interpolate, useAnimatedStyle, useSharedValue,
-  withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
-} from "react-native-reanimated";
+import Animated, { Easing, ReduceMotion, cancelAnimation, interpolate, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { LinearGradient } from "expo-linear-gradient";
 import { ChevronDown, CircleCheck, HandCoins, LockKeyhole, RotateCcw, TrendingUp, Wallet as WalletIcon } from "lucide-react-native";
@@ -16,7 +13,7 @@ import { themedStyles, usePalette, useTextScale } from "../../../design/Theme";
 import { useFeedback, useImpact } from "../../../design/Feedback";
 import { rtlRow } from "../../storefront/controls";
 import type { WalletStatement } from "../../storefront/walletRecords";
-import { PumpCounter, SkeletonBlock, dragSurface, releaseVelocity, type PointerSample } from "@naturecare/ui";
+import { Landing, PumpCounter, SkeletonBlock, dragSurface, releaseVelocity, type PointerSample } from "@naturecare/ui";
 import { ROPE_CATCH, pullFromTravel, ropeGrab, ropeMove, ropeRelease, type RopeGrab } from "./rope";
 
 // The balance card: the amount as a running meter, what came in this month (the motivating line), what is held and the
@@ -94,14 +91,14 @@ export const BalanceCard = forwardRef<React.ComponentRef<typeof View>, {
   return (
     <View style={[styles.wrap, styles.wrapWithTag, away && styles.away]}>
       {/* Measured outside the tilt: the composer needs the card's resting frame, not its turned silhouette. */}
-      <Animated.View ref={ref} collapsable={false} entering={FadeIn.duration(260).reduceMotion(ReduceMotion.System)}>
+      <Landing ref={ref} collapsable={false} ms={260}>
         <Animated.View style={tilt}>
           <View>
             <BalanceFace statement={statement} loading={loading} hidden={hidden} ready={ready} pending={pending} withCord />
           </View>
           {showTag && <CardPin />}
         </Animated.View>
-      </Animated.View>
+      </Landing>
       {showTag && <RopeTag grab={grab} settled={settled} active={active} away={!!away} pull={pull} turn={turn} disabled={!pending && !!disabledReason} pending={pending} open={open} />}
     </View>
   );

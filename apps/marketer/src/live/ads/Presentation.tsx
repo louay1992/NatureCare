@@ -2,13 +2,12 @@ import React, { useEffect, useState, type ComponentProps } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Archive, ChevronLeft, CircleAlert, CircleCheck, CircleX, ClipboardCheck, Clock3, Eye, FilePenLine, Link2, LockKeyhole, MailCheck, PauseCircle, PlayCircle, ReceiptText, ShieldCheck, Wallet, type LucideIcon } from "lucide-react-native";
-import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
-import { PumpCounter } from "@naturecare/ui";
+import { Landing, PumpCounter } from "@naturecare/ui";
 import { Badge, Card, Txt } from "../../design/kit";
 import { useFeedback } from "../../design/Feedback";
 import { formatAmount } from "../../design/format";
 import { themedStyles, usePalette } from "../../design/Theme";
-import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
+import { useReducedMotionSetting } from "../../design/motion";
 import { font, motion, scale, space, touch } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
 import { readAdsWorkspace } from "./api";
@@ -35,10 +34,9 @@ export function AdsEntry({ owner, open, turn }: { owner: string; open: () => voi
   const shown = useAdsAvailability(owner, true, turn);
   const color = usePalette();
   const s = useStyles();
-  const reduced = useReducedMotionSetting();
   const tick = useFeedback();
   if (!shown) return null;
-  return <Animated.View entering={reduced ? undefined : FadeInUp.duration(motion.base).easing(EASE_OUT)}>
+  return <Landing from="above" ms={motion.base}>
     <Pressable testID="ads-entry" accessibilityRole="button" accessibilityLabel="إعلاناتي" accessibilityHint="يفتح إدارة الحملات والتمويل"
       onPress={() => { tick(); open(); }}>
       {({ pressed }) => <Card style={[s.entry, pressed && s.pressed]}>
@@ -50,7 +48,7 @@ export function AdsEntry({ owner, open, turn }: { owner: string; open: () => voi
         <ChevronLeft size={18} color={color.inkSoft} aria-hidden />
       </Card>}
     </Pressable>
-  </Animated.View>;
+  </Landing>;
 }
 
 export function AdsHero({ wallet, hidden, currency }: { wallet: AdsWorkspace["wallet"]; hidden: boolean; currency: string }) {
@@ -101,7 +99,7 @@ export function StatusBadge({ campaign, page, animate = false }: { campaign?: Ad
     : page ? pageState[page.status] ?? ["بانتظار التحديث", "neutral"] : ["بانتظار التحديث", "neutral"];
   const icon = campaign?.archived_at ? Archive : campaign ? campaignGlyph[campaign.status] : page ? pageGlyph[page.status] : Clock3;
   const badge = <Badge title={campaign?.archived_at ? `${title} · مؤرشفة` : title} tone={tone} icon={icon} />;
-  return animate && !reduced ? <Animated.View key={campaign?.archived_at ?? title} entering={FadeIn.duration(motion.fast)}>{badge}</Animated.View> : badge;
+  return animate && !reduced ? <Landing key={campaign?.archived_at ?? title} ms={motion.fast}>{badge}</Landing> : badge;
 }
 
 const useStyles = themedStyles((color, corners) => StyleSheet.create({

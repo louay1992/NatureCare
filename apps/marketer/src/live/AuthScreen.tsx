@@ -1,9 +1,9 @@
 import { authSubtitle, sharedSalesWeb } from "./salesPlatform";
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View, type TextInput } from "react-native";
-import Animated, { FadeIn, ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
+import Animated, { ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence } from "react-native-reanimated";
 import { CheckCircle2, CloudOff, Hourglass, LockKeyhole, PauseCircle, Smartphone, UserPlus, UsersRound, XCircle, type LucideIcon } from "lucide-react-native";
-import { WebForm, WebFormSubmit } from "@naturecare/ui";
+import { Landing, WebForm, WebFormSubmit } from "@naturecare/ui";
 import { useNotify } from "../design/Feedback";
 import { shakesFields } from "./authErrors";
 import { Banner, Button, Field, Txt } from "../design/kit";
@@ -265,10 +265,10 @@ export function WaitingScreen({
       <View style={{ gap: space.xs }}>
         <Button title="تحديث الحالة" loading={busy} onPress={onRefresh} />
         <View accessibilityLiveRegion="polite" role="status" style={styles.result} testID="waiting-result">
-          {!!result && <Animated.View key={result} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={styles.resultLine}>
+          {!!result && <Landing key={result} style={styles.resultLine}>
             {failed && <CloudOff size={16} strokeWidth={1.8} color={color.warning} aria-hidden />}
             <Txt kind="small" tone={failed ? "warning" : "soft"} style={[styles.center, { flexShrink: 1 }]}>{result}</Txt>
-          </Animated.View>}
+          </Landing>}
         </View>
       </View>
       <AuthLink publicAuth title="تسجيل الخروج" disabled={busy} onPress={onLogout} />
@@ -299,9 +299,9 @@ export function AccountLoadError({ phone, error, busy = false, onRetry, onLogout
       <View style={{ gap: space.xs }}>
         {onRetry && <Button accent title="إعادة تحميل الحساب" loading={busy} onPress={() => { setTries((n) => n + 1); onRetry(); }} />}
         <View accessibilityLiveRegion="polite" role="status" style={styles.result} testID="account-load-result">
-          {!!line && <Animated.View key={line} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}>
+          {!!line && <Landing key={line}>
             <Txt kind="small" tone="soft" style={styles.center}>{line}</Txt>
-          </Animated.View>}
+          </Landing>}
         </View>
       </View>
       <AuthLink publicAuth title="تسجيل الخروج" disabled={busy} onPress={onLogout} />

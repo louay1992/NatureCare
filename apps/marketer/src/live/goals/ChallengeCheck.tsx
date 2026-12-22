@@ -6,9 +6,8 @@
 // challenge again changes nothing there, so a lost reply is checked, never guessed (motion map rows 11 and 20).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { CircleAlert, CircleCheck, LockKeyhole, PackageCheck, PackageX, Pin } from "lucide-react-native";
-import { SkeletonBlock, SlideToConfirm } from "@naturecare/ui";
+import { Landing, SkeletonBlock, SlideToConfirm } from "@naturecare/ui";
 import { Banner, Button, Txt } from "../../design/kit";
 import { useKitHaptics, useNotify } from "../../design/Feedback";
 import { formatMoney } from "../../design/format";
@@ -174,7 +173,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
   return (
     <Sheet title={done ? "أُعلن التحدّي" : "مراجعة قبل الإعلان"} expanded busy={busy || verifying} onClose={onClose} closeRef={close} footer={footer}>
       {done ? (
-        <Animated.View entering={FadeIn.duration(GOALS_MOTION.swap).reduceMotion(ReduceMotion.System)} style={s.done} testID="challenge-announced">
+        <Landing ms={GOALS_MOTION.swap} style={s.done} testID="challenge-announced">
           <View style={s.doneTile}><LockKeyhole size={28} color={color.goldInk} strokeWidth={1.8} aria-hidden /></View>
           <Txt kind="title" accessibilityRole="header" style={s.center}>الجائزة محجوزة من رصيدكِ</Txt>
           <Txt kind="body" tone="soft" style={s.center}>
@@ -184,7 +183,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
             <IconLine icon={CircleCheck} tone="success" text="تتابعين من انضمّ وتقدّم الفريق من بطاقة التحدّي." />
             <IconLine icon={Pin} tone="soft" text="شروط التحدّي ثابتة الآن. التراجع ممكن ما دامت لم تنضم أي مسوّقة." />
           </View>
-        </Animated.View>
+        </Landing>
       ) : (
         <>
           <View style={{ gap: space.xs }}>

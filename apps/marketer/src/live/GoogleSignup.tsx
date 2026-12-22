@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { Landing } from "@naturecare/ui";
 import { useReducedMotionSetting } from "../design/motion";
 import { Hourglass } from "lucide-react-native";
 import { Banner, Txt } from "../design/kit";
@@ -99,7 +99,7 @@ export function GoogleSignup({ approved, onContinue, notice = "" }: { approved: 
   if (typeof state === "string" && !onContinue) return null;
   const linked = typeof state !== "string" && state.email !== null;
   return (
-    <Animated.View entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={styles.section}>
+    <Landing style={styles.section}>
       {state === "loading" && <Banner tone="info" message="جارٍ التحقق من إتاحة ربط Google…" />}
       {state === "unavailable" && <Banner tone="warning" message="تعذّر فتح ربط Google. يمكنك متابعة حسابك برقم الموبايل."
         action={{ title: "إعادة المحاولة", onPress: () => { setState("loading"); setCheck((value) => value + 1); } }} />}
@@ -119,7 +119,7 @@ export function GoogleSignup({ approved, onContinue, notice = "" }: { approved: 
         setMessage("");
         onContinue();
       }} />}
-    </Animated.View>
+    </Landing>
   );
 }
 

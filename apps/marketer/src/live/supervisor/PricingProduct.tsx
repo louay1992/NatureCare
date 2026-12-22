@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import { Keyboard, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { CheckCircle2, Circle, LockKeyhole, LockKeyholeOpen, RotateCcw } from "lucide-react-native";
-import { OptionPicker, useReduceMotion } from "@naturecare/ui";
-import Animated, { Easing, FadeIn } from "react-native-reanimated";
+import { Landing, OptionPicker, useReduceMotion } from "@naturecare/ui";
 import { ActionPressable } from "../../design/ActionPressable";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { StateReveal } from "../../design/StateReveal";
@@ -95,9 +94,9 @@ export function PricingProduct({ book, row, hidden, busy, onReview, onPin }: Pro
     <View style={styles.page} testID="prices-product-detail">
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
         onLayout={e => settle(e.nativeEvent.layout.height)} scrollEventThrottle={100} onScroll={onScroll} onScrollEndDrag={onScroll} onMomentumScrollEnd={onScroll}>
-        {product && <Animated.View key={product.id} entering={picked && !reduced ? FadeIn.duration(220).easing(Easing.bezier(0.23, 1, 0.32, 1)) : undefined}>
+        {product && <Landing key={product.id} ms={220} play={!!picked}>
           <Gallery product={product} height={productDeckHeight(width, height, stacked)} />
-        </Animated.View>}
+        </Landing>}
         <View style={styles.title}>
           <View style={styles.categoryRow}>
             <Txt kind="small" tone="brand" style={{ flex: 1 }}>{maskAmounts(row.category, hidden)}</Txt>

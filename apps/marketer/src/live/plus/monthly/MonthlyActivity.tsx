@@ -6,9 +6,9 @@ import { AccessibilityInfo, Platform, Pressable, ScrollView as BrowserScrollView
 import { ScrollView as NativeScrollView } from "react-native-gesture-handler";
 import { ArrowLeft, Check, Clock3, ChevronDown, Gift, MapPin, PackageCheck, RefreshCw, ShoppingBag, Sparkles, Tag, Trophy } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeIn, FadeInDown, FadeInLeft, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
-import { PumpCounter } from "@naturecare/ui";
+import { Landing, PumpCounter } from "@naturecare/ui";
 import { BrandLoading } from "../../../design/BrandLoading";
 import { BloomCelebration } from "./BloomCelebration";
 import { BloomSoundControls, useBloomSound, type BloomSound } from "./BloomSound";
@@ -249,9 +249,9 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
     selectedCampaign.current = id;
     void request("view", id);
   };
-  const softEntrance = reduced ? undefined : FadeInLeft.duration(420).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
-  const revealEntrance = reduced ? undefined : FadeIn.duration(200).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
-  const rise = reduced ? undefined : FadeInDown.duration(230).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+  const softEntrance = { from: "left", ms: 420 } as const;
+  const revealEntrance = { ms: 200 };
+  const rise = { from: "below", ms: 230 } as const;
   const statusCopy = !campaign || status === "none" ? { title: "لا يوجد نشاط متاح الآن", body: "يظهر النشاط هنا عند فتح المشاركة." }
     : status === "expired" ? { title: "انتهى النشاط", body: "يمكنكِ العودة إلى مكافآتي ومتابعة الأنشطة القادمة." }
     : { title: "اكتمل عدد المشاركات", body: "تابعي مكافآتي لمعرفة موعد النشاط القادم." };
@@ -269,13 +269,13 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
     {campaign && activity && <>
       <CampaignHeader key={campaign.id} activity={activity} hidden={hidden} opened={!needsScratch}
         choice={choice} onChoice={pending ? undefined : changeChoice} onNotch={notch} reduced={reduced} />
-      {status === "ready" && <Animated.View entering={softEntrance} style={s.card} testID="monthly-activity-card">
+      {status === "ready" && <Landing {...softEntrance} style={s.card} testID="monthly-activity-card">
         <FeatureFace label="قبل البدء" title="مهمتكِ الأولى جاهزة" body={campaign.description || "أكملي المهمات بالترتيب لتحصلي على الجائزة."} icon="start" />
         <View style={s.controls}>
           <Txt kind="small" tone="soft" style={s.center}>{campaign.step_count === 1 ? "بعد اعتماد المهمة، امسحي الغطاء لكشف جائزتكِ." : "بعد كل إنجاز، امسحي الغطاء الذهبي لاكتشاف ما يليه."}</Txt>
           <Button sound={null} title="ابدئي النشاط" testID="monthly-activity-start" loading={pending === "start"} loadingIcon={brandedWait}
           disabled={!!pending && pending !== "start"} onPress={() => { play("tap"); void request("start", campaign.id); }} icon={Sparkles} /></View>
-      </Animated.View>}
+      </Landing>}
       {status === "active" && activity.task && <ActiveTask key={campaign.id + "." + activity.task.position} entrance={revealEntrance} task={activity.task} hidden={hidden}
         sound={sound} waiting={pending === "view"} busy={!!pending}
         rescue={() => void request("rescue", campaign.id, activity.task!.position)}
@@ -283,33 +283,33 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
       {choice !== undefined && next?.alternative && <BranchChoice task={next} alternative={next.alternative} hidden={hidden}
         selected={choice} select={changeChoice} pending={pending} reduced={reduced}
         confirm={() => void request(choice === 0 ? "choose_primary" : "choose_alternative", campaign.id, next.position)} />}
-      {needsScratch && (next || reward) && <Animated.View key={scratchKey} entering={revealEntrance} style={s.card} testID="monthly-activity-card">
+      {needsScratch && (next || reward) && <Landing key={scratchKey} {...revealEntrance} style={s.card} testID="monthly-activity-card">
         {!!completionKey && (popup === completionKey || completionReady !== completionKey) && activity.task ? <View style={s.completedTicket}>
           <TaskFace task={activity.task} hidden={hidden} /><View style={s.completedStamp}><Txt kind="heading" tone="gold">أُنجزت</Txt><Check size={17} color={c.goldInk} /></View>
         </View> : <RevealTicket sound={sound} hidden={hidden} next={next} reward={reward} busy={foilBusy}
           onEnd={finishScratch} onReveal={reveal} loading={pending === "reveal"}
           error={problem?.action === "reveal" ? problem.message : null} retry={retry} />}
-      </Animated.View>}
-      {!needsScratch && status === "reward" && reward && <Animated.View entering={revealEntrance} style={s.card} testID="monthly-activity-card">
+      </Landing>}
+      {!needsScratch && status === "reward" && reward && <Landing {...revealEntrance} style={s.card} testID="monthly-activity-card">
         <FeatureFace label="اكتملت كل المهمات" title={hidden ? "مكافأة النشاط" : reward.label} body={prizeText(reward.kind,prizeAmount(reward),hidden)} icon="reward" />
         {!!terms && <View style={s.controls}><Txt kind="small" tone="soft">{terms}</Txt></View>}
         <View style={s.controls}>
           <Button title="عرض الجائزة" testID="monthly-open-prize" icon={Gift} sound={null} disabled={!!pending} onPress={openPrize} />
         </View>
-      </Animated.View>}
-      {status === "claimed" && scene !== "win" && reward && <Animated.View entering={rise} style={s.card} testID="monthly-activity-card" accessibilityLiveRegion="polite">
+      </Landing>}
+      {status === "claimed" && scene !== "win" && reward && <Landing {...rise} style={s.card} testID="monthly-activity-card" accessibilityLiveRegion="polite">
         <FeatureFace label="تم استلام الجائزة" title={hidden ? "مكافأة النشاط" : reward.label} body={receiptText(reward,hidden)} icon="claimed" />
         <View style={s.controls}>
           {!!reward.claimed_at && <Txt kind="small" tone="soft">تاريخ الاستلام {formatDate(reward.claimed_at)} بتوقيت دمشق</Txt>}
           {!!prizeTerms(reward, hidden) && <Txt kind="small">{prizeTerms(reward, hidden)}</Txt>}
         </View>
         <View style={s.controls}><Button title="العودة إلى مكافآتي" variant="ghost" sound={null} onPress={onBack} /></View>
-      </Animated.View>}
+      </Landing>}
     </>}
-    {!!activity && (!campaign || status === "none" || status === "expired" || status === "full") && <Animated.View entering={softEntrance} style={s.card}>
+    {!!activity && (!campaign || status === "none" || status === "expired" || status === "full") && <Landing {...softEntrance} style={s.card}>
       <FeatureFace label="النشاط الشهري" title={statusCopy.title} body={statusCopy.body} icon="empty" />
       <View style={s.controls}><Button title="العودة إلى مكافآتي" variant="ghost" sound={null} onPress={onBack} /></View>
-    </Animated.View>}
+    </Landing>}
     {campaign && <BloomSoundControls sound={sound} />}
   </ScrollView>
     {activity && campaign && scene && !covered && <BloomCelebration activity={activity} scene={scene} hidden={hidden}
@@ -375,7 +375,7 @@ function RevealTicket({ sound, hidden, next, reward, busy, onEnd, onReveal, load
 function ActiveTask({ task, hidden, waiting, refresh, open, entrance, sound, busy, rescue }: {
   sound: BloomSound; busy: boolean; rescue: () => void;
   task: MonthlyTask; hidden: boolean; waiting: boolean; refresh: () => void;
-  open: (task: MonthlyTask) => void; entrance: ReturnType<typeof FadeIn.duration> | undefined;
+  open: (task: MonthlyTask) => void; entrance: { ms: number };
 }) {
   const s = useStyles();
   const c = usePalette();
@@ -387,7 +387,7 @@ function ActiveTask({ task, hidden, waiting, refresh, open, entrance, sound, bus
     const rotate = reduced ? angle : withTiming(angle, { duration: 180, reduceMotion: ReduceMotion.System });
     return { transform: [{ rotate }] };
   });
-  return <Animated.View entering={entrance} style={s.card} testID="monthly-activity-card">
+  return <Landing {...entrance} style={s.card} testID="monthly-activity-card">
     <TaskFace task={task} hidden={hidden} />
     <View style={s.controls}>
       {!!task.opened_at && <Txt kind="small" tone="soft">بدأ الاحتساب {formatDate(task.opened_at)} بتوقيت دمشق</Txt>}
@@ -403,14 +403,14 @@ function ActiveTask({ task, hidden, waiting, refresh, open, entrance, sound, bus
         </Pressable>
         <Button title="تحديث التقدّم" testID="monthly-activity-refresh" sound={null} disabled={busy && !waiting} small variant="ghost" icon={RefreshCw} loading={waiting} loadingIcon={brandedWait} onPress={refresh} />
       </View>
-      {details && <Animated.View entering={reduced ? undefined : FadeInDown.duration(180)} style={s.details} testID="monthly-counting-details">
+      {details && <Landing from="below" style={s.details} testID="monthly-counting-details">
         <Txt kind="small" style={s.strong} tone="brand">{progress.rule}</Txt>
         {!!task.description && (!!task.product_name || !!task.province) && <Txt kind="small">{task.description}</Txt>}
         {!!task.offer_names?.length && <Txt kind="small">العروض المشمولة · {task.offer_names.join("، ")}</Txt>}
         <Txt kind="small" tone="soft">نحتسب طلباتكِ التي تُسلّم بعد فتح المهمة، وبعد التحصيل عند الحاجة. لا يتكرّر الطلب بين المهمات، وقد يغيّر المرتجع تقدّمكِ.</Txt>
-      </Animated.View>}
+      </Landing>}
     </View>
-  </Animated.View>;
+  </Landing>;
 }
 
 const ProgressCircle = Animated.createAnimatedComponent(Circle);

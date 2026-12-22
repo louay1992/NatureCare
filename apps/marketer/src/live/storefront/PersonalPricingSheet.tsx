@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, FlatList, Keyboard, Platform, View, useWindowDimensions } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { Landing } from "@naturecare/ui";
 import { Lightbulb, ArrowRight, Eye, EyeOff, Moon, Sun, X, LayoutGrid, List } from "lucide-react-native";
 import { Banner, Button, Card, Chip, Field, Skeleton, Txt } from "../../design/kit";
 import { ThemeProvider, useAppearance, usePalette } from "../../design/Theme";
@@ -985,10 +985,10 @@ function Gallery({
           <Button title="الأسعار مخفيّة · إظهار" onPress={() => mask(false)} />
         ) : (
           <>
-            <Animated.View
+            <Landing
               pointerEvents={busy ? "none" : "auto"}
               key={screen + columns}
-              entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
+              ms={160}
               style={{ flex: 1 }}
             >
               <FlatList
@@ -1027,7 +1027,7 @@ function Gallery({
                   </View>
                 )}
               />
-            </Animated.View>
+            </Landing>
             {(!!error || offline) && <Banner message={offline ? "اتصلي بالإنترنت قبل الحفظ." : error} />}
             <View style={{ backgroundColor: c.surface, paddingHorizontal: 12, paddingVertical: 5, gap: 4 }}>
               {busy ? <Txt>عم نحفظ التغييرات…</Txt> : foot}

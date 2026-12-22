@@ -7,7 +7,7 @@
 // dims to 0.5 and the button says «يُرفع…».
 import React, { useEffect, useState } from "react";
 import { Image, Platform, View } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { Landing } from "@naturecare/ui";
 import { Buffer } from "buffer";
 import * as ImagePicker from "expo-image-picker";
 import { Camera, ImageMinus } from "lucide-react-native";
@@ -97,9 +97,9 @@ export function PhotoField({ kind, path, onChange, testID }: {
         <View style={[frame, { overflow: "hidden", backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.line,
           alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : 1 }]}
           accessible accessibilityRole="image" accessibilityLabel={path ? title : `${title}: لا صورة بعد`}>
-          {url ? <Animated.View key={url} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={{ width: "100%", height: "100%" }}>
+          {url ? <Landing key={url} style={{ width: "100%", height: "100%" }}>
             <Image source={{ uri: url }} resizeMode="cover" style={{ width: "100%", height: "100%" }} accessibilityIgnoresInvertColors />
-          </Animated.View> : <Camera size={round ? 24 : 28} color={colors.inkSoft} />}
+          </Landing> : <Camera size={round ? 24 : 28} color={colors.inkSoft} />}
         </View>
         <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap", flexShrink: 1 }]}>
           <Button small variant="secondary" icon={Camera} title={busy ? "يُرفع…" : path ? "تغيير" : "اختيار صورة"} loading={busy}

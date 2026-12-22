@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, Platform, View, useWindowDimensions } from "react-native";
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { Landing } from "@naturecare/ui";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { timing, ease, ReduceMotion, useReducedMotionSetting } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
@@ -298,7 +299,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
     <Animated.View style={entryStyle}>
     <Animated.View testID="auth-turn" style={[{backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
       {/* Reduced motion swaps the page without the turn, as a short cross-fade so the change is still seen. */}
-      <Animated.View key={page} testID="auth-page" entering={reduced ? FadeIn.duration(160).reduceMotion(ReduceMotion.Never) : undefined}>
+      <Landing key={page} testID="auth-page" ms={160} play={reduced} gentle>
       {previewOnly ? <View pointerEvents="none" accessibilityElementsHidden><AuthScreen smart={preview === "smart"}
           busy={false} error="" onLogin={() => {}} onGoogle={onGoogle ? () => {} : undefined}
           onSwitch={preview === "smart" ? () => {} : undefined} onHelp={preview === "smart" ? () => {} : undefined}
@@ -347,7 +348,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
       : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onSwitch={mode ? () => switchPage("smart") : undefined} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={problem ? { tone: "info", message: problem } : notice} googleOpening={googleOpening} googlePending={googlePending} environment={environment} onLogin={(phone, password) => { setProblem(""); onLogin(phone, password); }} onGoogle={onGoogle}
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
-      </Animated.View>
+      </Landing>
     </Animated.View>
     </Animated.View>
   </AuthScene></View>;

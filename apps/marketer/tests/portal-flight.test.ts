@@ -76,7 +76,7 @@ test("the surface covers the header too, so the flower never lands on the old ti
 
 test("Plus rises in as the surface melts, not under it", () => {
   const programme = source("src/live/screens/Programme.tsx");
-  assert.match(programme, /FadeInUp\.delay\(VEIL\.rise \+ step \* PORTAL_MOTION\.stagger\)/);
+  assert.match(programme, /const portalArrival = \(step: number\) => \(\{ from: \{ y: 10 \}, ms: 200, delay: VEIL\.rise \+ step \* PORTAL_MOTION\.stagger \}/);
 });
 
 test("before the header has reported its place, the flight aims at the header's real word, not a smaller guess", () => {

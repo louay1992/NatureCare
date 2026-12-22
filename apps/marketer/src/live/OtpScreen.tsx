@@ -1,12 +1,10 @@
 import { authSubtitle } from "./salesPlatform";
 import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
-import Animated, {
-  FadeIn, FadeInDown, FadeInUp, FadeOutUp, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming, Easing,
-} from "react-native-reanimated";
+import Animated, { FadeOutUp, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming, Easing } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 import { MessageSquareText, RotateCw, ShieldCheck } from "lucide-react-native";
-import { OtpField, maskPhone, otpMessage, resendLabel, sentVia, type OtpFieldHandle, type OtpPhase } from "@naturecare/ui";
+import { Landing, OtpField, maskPhone, otpMessage, resendLabel, sentVia, type OtpFieldHandle, type OtpPhase } from "@naturecare/ui";
 import { Banner, Txt } from "../design/kit";
 import { usePalette } from "../design/Theme";
 import { font, space } from "../design/tokens";
@@ -246,13 +244,13 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
       mark={<Seal solved={solved} />}>
       {!!message && phase === "entry" && <DemoMessage code={message} onFill={fill} onClose={() => setMessage(null)} />}
       <View style={styles.body} testID="otp-screen">
-        <Animated.View key={solved ? "done" : "ask"} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)}>
+        <Landing key={solved ? "done" : "ask"} ms={220}>
           <Txt kind="small" tone="soft" style={styles.center}>
             {solved ? "يمكنكِ المتابعة الآن." : sending && !challenge ? "جارٍ طلب الرمز…" : testing ? "أدخلي رمز المالك من 6 أرقام. لن تصلكِ رسالة من راسل." : (
               <>أدخلي الرمز المكوّن من 6 أرقام المرسل {via ? via + " " : ""}إلى <Txt kind="small" style={[styles.phone, { color: color.ink }]}>{masked ? `\u2066${masked}\u2069` : "رقمكِ"}</Txt></>
             )}
           </Txt>
-        </Animated.View>
+        </Landing>
         <OtpField externalReceiver ref={field} value={code} onChange={(v) => { if (v) challenge?.capture?.cancel(); setCode(v); if (line.tone === "danger" || line.text.startsWith("أرسلنا رمزًا جديدًا")) setLine({ tone: "soft", text: "" }); }}
           onComplete={(v) => void verify(v)} phase={phase} failure={failure}
           onCleared={() => { setCode(""); setPhase("entry"); }}
@@ -260,28 +258,28 @@ function OtpStep({ purpose, phone, initial, onContinue, continueBusy = false, co
           disabled={!challenge || blocked || sending} waiting={sending && !challenge} autoFocus={Platform.OS !== "web"} label={testing ? "رمز الاختبار المكوّن من 6 أرقام" : `رمز التحقق المكوّن من 6 أرقام، المرسل إلى ${masked}`}
           sound={sound} haptic={haptic} testID="otp-field" />
         <View accessibilityLiveRegion="polite" role="status" style={styles.line} testID="otp-line">
-          {!!line.text && <Animated.View key={line.text} entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}>
+          {!!line.text && <Landing key={line.text} ms={160}>
             <Txt kind="small" tone={line.tone === "danger" ? "danger" : "soft"} style={styles.center}>{line.text}</Txt>
-          </Animated.View>}
+          </Landing>}
         </View>
         {!!sendError && !challenge && <Banner tone="warning" message={sendError} action={{ title: "إعادة الإرسال", onPress: () => void send() }} />}
         {solved ? (
-          <Animated.View entering={(reduced ? FadeIn : FadeInUp).duration(260).reduceMotion(ReduceMotion.Never)} style={{ gap: space.sm }}>
+          <Landing from="above" ms={260} gentle style={{ gap: space.sm }}>
             {purpose === "login" && !testing && (
               <SwitchRow title="تذكّري هذا الجهاز" detail="لن نطلب الرمز عند الدخول من هذا الجهاز لمدة 30 يومًا." value={remember}
                 onChange={setRemember} busy={continueBusy} testID="otp-remember" />
             )}
             <AuthAction loading={continueBusy} onPress={() => onContinue({ ticket, remember: !testing && purpose === "login" && remember })} label={copy.action} busyLabel={copy.busyAction} testID="otp-continue" />
             {!!continueError && <Banner tone="danger" message={continueError} />}
-          </Animated.View>
+          </Landing>
         ) : challenge && (
           <Resend left={left} total={challenge.resend_in} busy={sending || phase === "checking" || phase === "solved"} urgent={blocked} onPress={() => void resend()} />
         )}
         {!solved && challenge?.channel === "whatsapp" && !challenge.demo_code && left <= 0 && !sending && (
           // WhatsApp missed her: the next code can come by SMS.
-          <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.Never)}>
+          <Landing ms={200} gentle>
             <AuthLink publicAuth title="أرسليه برسالة SMS" onPress={() => void resend("sms")} />
-          </Animated.View>
+          </Landing>
         )}
         {!(solved && continueBusy) && <AuthLink publicAuth title={backLabel} onPress={onBack} disabled={continueBusy || phase === "checking"} />}
       </View>
@@ -351,9 +349,7 @@ function DemoMessage({ code, onFill, onClose }: { code: string; onFill: () => vo
   }, [onClose]);
   return (
     // Like the phone's own message, it drops in from the top edge and leaves the way it came; reduced motion fades it.
-    <Animated.View entering={reduced ? FadeIn.duration(200).reduceMotion(ReduceMotion.Never) : FadeInDown.springify().damping(16).reduceMotion(ReduceMotion.Never)}
-      exiting={reduced ? undefined : FadeOutUp.duration(180).reduceMotion(ReduceMotion.Never)}
-      style={[styles.message, { backgroundColor: color.surface, borderColor: color.line }]} testID="otp-demo-message" accessibilityLiveRegion="polite">
+    <Animated.View style={styles.messagePlace} exiting={reduced ? undefined : FadeOutUp.duration(180).reduceMotion(ReduceMotion.Never)}><Landing from="below" ms={320} gentle style={[styles.message, { backgroundColor: color.surface, borderColor: color.line }]} testID="otp-demo-message" accessibilityLiveRegion="polite">
       <View style={[styles.messageIcon, { backgroundColor: color.success }]}><MessageSquareText size={18} color={color.onBrand} aria-hidden /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Txt kind="caption" tone="soft">رسالة تجريبية · الآن</Txt>
@@ -365,7 +361,7 @@ function DemoMessage({ code, onFill, onClose }: { code: string; onFill: () => vo
         style={({ pressed }) => [styles.fill, { backgroundColor: color.brand }, pressFeedback(pressed, { reduced, opacity: 0.75 })]}>
         <Txt kind="small" style={{ color: color.onBrand, fontFamily: font.bold }}>تعبئة</Txt>
       </Pressable>
-    </Animated.View>
+    </Landing></Animated.View>
   );
 }
 
@@ -376,7 +372,8 @@ const styles = StyleSheet.create({
   line: { minHeight: 22, justifyContent: "center" },
   resend: { alignSelf: "center", flexDirection: "row-reverse", alignItems: "center", gap: space.sm, minHeight: 44, paddingHorizontal: space.lg,
     borderRadius: 999, borderWidth: 1 },
-  message: { position: "absolute", top: space.sm, left: space.sm, right: space.sm, zIndex: 5, flexDirection: "row-reverse", alignItems: "center", gap: space.sm,
+  messagePlace: { position: "absolute", top: space.sm, left: space.sm, right: space.sm, zIndex: 5 },
+  message: { flexDirection: "row-reverse", alignItems: "center", gap: space.sm,
     padding: space.sm, paddingHorizontal: space.md, borderRadius: 18, borderWidth: 1, boxShadow: "0 10px 24px rgba(8,52,29,0.18)" },
   messageIcon: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   fill: { minHeight: 36, minWidth: 64, paddingHorizontal: space.md, borderRadius: 999, alignItems: "center", justifyContent: "center" },

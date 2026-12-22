@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
-import { ChangeRow, ChangesBar, changesCount, useToast, type Change, type Draft } from "@naturecare/ui";
+import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { Landing, ChangeRow, ChangesBar, changesCount, useToast, type Change, type Draft } from "@naturecare/ui";
 import { Banner, Button, Txt } from "../../design/kit";
 import { font, space } from "../../design/tokens";
 import { themedStyles } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
-import { EASE_IN_OUT, EASE_OUT, useReducedMotionSetting } from "../../design/motion";
+import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
 import { Sheet, useSheetClose } from "./controls";
 import { preferenceSaves } from "../../design/icons/signals";
 
@@ -21,7 +21,6 @@ import { preferenceSaves } from "../../design/icons/signals";
 // under reduced motion only the fades stay.
 
 /** A fade of 150ms that still plays under reduced motion (opacity only). */
-const quietIn = FadeIn.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 const quietOut = FadeOut.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 /** Something on screen moving to its new place (200ms, ease in-out); skipped under reduced motion. */
 const glide = LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System);
@@ -112,9 +111,8 @@ export function LeavePrompt({ busy, count, apply, stay, leave, applyTitle = "ا�
 }) {
   const styles = useStyles();
   const closeNow = useSheetClose();
-  const reduced = useReducedMotionSetting();
   return (
-    <Animated.View entering={reduced ? quietIn : FadeInDown.duration(220).easing(EASE_OUT)} exiting={quietOut} layout={glide} style={styles.leaving} testID="changes-leave">
+    <Animated.View exiting={quietOut} layout={glide}><Landing from="below" ms={220} gentle style={styles.leaving} testID="changes-leave">
       <Txt kind="small" tone="soft" accessibilityLiveRegion="polite">{`لم تُعتمد تغييراتك بعد (${changesCount(count)}). ${question}`}</Txt>
       <Button title={applyTitle} loading={busy} onPress={() => void apply()} />
       <Button title="الخروج دون حفظ" variant="ghost" disabled={busy} onPress={() => { leave?.(); closeNow(); }} />
@@ -122,7 +120,7 @@ export function LeavePrompt({ busy, count, apply, stay, leave, applyTitle = "ا�
         style={({ pressed }) => [styles.stay, pressed && { opacity: 0.6 }]}>
         <Txt kind="small" tone="brand" style={styles.stayText}>متابعة التعديل</Txt>
       </Pressable>
-    </Animated.View>
+    </Landing></Animated.View>
   );
 }
 

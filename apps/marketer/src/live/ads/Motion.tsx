@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
-import { Keyboard, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Keyboard, Platform, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import {
   ArrowDownToLine, ArrowLeft, ChevronRight, CircleX, FilePenLine, Headset, Link2, Megaphone, PauseCircle, RefreshCw, Send, Wallet,
   type LucideIcon,
 } from "lucide-react-native";
-import { KeyboardRoom, NatureCareFlower, PlusWord, Stepper, type Meaning } from "@naturecare/ui";
+import { KeyboardRoom, Landing, NatureCareFlower, PlusWord, Stepper, type Meaning } from "@naturecare/ui";
 import Animated, { FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutLeft, FadeOutRight, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
@@ -33,38 +33,43 @@ const inlineLabels: Record<AdAction, string> = {
 export type AdDirection = "forward" | "back" | "peer";
 // On the web, Reanimated pins an element that entered with a custom keyframe (withInitialValues) to an absolute position
 // once its cleanup timer runs, measured from where it arrived: a step opened while the page was scrolled would then sit
-// over the content above it, out of reach. The web uses the plain presets; Android keeps the shorter, softer arrival.
+// over the content above it, out of reach. The web uses the plain presets; the phone keeps the shorter, softer arrival (16
+// points, from 60 %) and plays it in the kit's Landing: Reanimated mounts an entering view at opacity 0 there whatever its
+// initial values, and a lost last frame would leave a whole step, its Next button with it, unseen.
 const webArrival = Platform.OS === "web";
-const arriveForward = webArrival ? FadeInLeft.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
-  : FadeInLeft.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
-    .withInitialValues({ opacity: 0.6, transform: [{ translateX: -16 }] });
-const arriveBack = webArrival ? FadeInRight.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
-  : FadeInRight.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
-    .withInitialValues({ opacity: 0.6, transform: [{ translateX: 16 }] });
+const arriveForward = webArrival ? FadeInLeft.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System) : undefined;
+const arriveBack = webArrival ? FadeInRight.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System) : undefined;
 const leaveLeft = FadeOutLeft.duration(motion.fast).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
   .withInitialValues({ opacity: 0.3 });
 const leaveRight = FadeOutRight.duration(motion.fast).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
   .withInitialValues({ opacity: 0.3 });
 const brandArrival = FadeInUp.duration(motion.base).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
-const arrivePeer = FadeIn.duration(motion.fast).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+const arrivePeer = webArrival ? FadeIn.duration(motion.fast).easing(EASE_OUT).reduceMotion(ReduceMotion.System) : undefined;
+const phoneArrival = {
+  forward: { from: { x: -16 }, start: 0.6, ms: motion.base },
+  back: { from: { x: 16 }, start: 0.6, ms: motion.base },
+  peer: { ms: motion.fast },
+} as const;
 const leavePeer = FadeOut.duration(motion.fast).easing(EASE_OUT).reduceMotion(ReduceMotion.System)
   .withInitialValues({ opacity: 0.3 });
 
 /** The shell keeps its own outer navigation. RTL steps move toward the left; peer tabs simply settle in place. */
 export function AdScene({ direction, style, children }: {
   direction: AdDirection;
-  style?: ComponentProps<typeof Animated.View>["style"];
+  style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
   const reduced = useReducedMotionSetting();
   const color = usePalette();
   const entering = direction === "forward" ? arriveForward : direction === "back" ? arriveBack : arrivePeer;
   const exiting = direction === "forward" ? leaveLeft : direction === "back" ? leaveRight : leavePeer;
+  const trace = !reduced && <Animated.View exiting={exiting} style={[styles.departureTrace, { backgroundColor: color.brand }]}
+    pointerEvents="none" accessible={false} aria-hidden importantForAccessibility="no-hide-descendants" />;
+  if (!webArrival) return <Landing {...phoneArrival[direction]} style={style}>{children}{trace}</Landing>;
   return <Animated.View entering={reduced ? undefined : entering} style={style} collapsable={false}>
     {children}
     {/* Keep only a visual trace on departure. Retaining the outgoing panel would leave two active Next buttons on web. */}
-    {!reduced && <Animated.View exiting={exiting} style={[styles.departureTrace, { backgroundColor: color.brand }]}
-      pointerEvents="none" accessible={false} aria-hidden importantForAccessibility="no-hide-descendants" />}
+    {trace}
   </Animated.View>;
 }
 

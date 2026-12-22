@@ -3,9 +3,8 @@
 // from her own app; the numbers are the ones she reads herself (supervisor_team_showcases, 20261216050000).
 import React from "react";
 import { Image, ScrollView, View } from "react-native";
-import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { ChevronLeft, Store, UsersRound } from "lucide-react-native";
-import { RefreshControl, StatePanel } from "@naturecare/ui";
+import { Landing, RefreshControl, StatePanel } from "@naturecare/ui";
 import { usePalette } from "../../design/Theme";
 import { Card, Txt } from "../../design/kit";
 import { font, radius, space } from "../../design/tokens";
@@ -19,7 +18,7 @@ import { showcaseCards, showcaseSummary, type TeamShowcaseCard } from "./teamSho
 import { useLoad } from "./useLoad";
 
 // The first cards arrive one after another (an occasional screen); the rest of a long team appears at once.
-const arrive = (at: number) => FadeInDown.duration(220).delay(at < 6 ? 30 + at * 45 : 0).reduceMotion(ReduceMotion.System);
+const arrive = (at: number) => ({ from: "below", ms: 220, delay: at < 6 ? 30 + at * 45 : 0 } as const);
 
 export function TeamShowcases({ team, name, onBack, openMember }: {
   team: string; name: string; onBack: () => void; openMember: (id: string, name: string) => void;
@@ -43,9 +42,9 @@ export function TeamShowcases({ team, name, onBack, openMember }: {
               <Summary live={summary.live} waiting={summary.waiting} none={summary.none} />
               <Txt kind="caption" tone="soft">تعرضين كل معرض كما يراه زبائن صاحبته. التعديل والنشر من تطبيقها فقط.</Txt>
               {cards.map((card, at) => (
-                <Animated.View key={card.row.id} entering={arrive(at)}>
+                <Landing key={card.row.id} {...arrive(at)}>
                   <ShowcaseRow card={card} open={() => openMember(card.row.id, card.row.name)} />
-                </Animated.View>
+                </Landing>
               ))}
             </>}
         </ScrollView>}
