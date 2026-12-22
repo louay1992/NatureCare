@@ -387,8 +387,7 @@ export function CartForm({
 }) {
   const { colors, s } = useTheme();
   const motion = useMotion();
-  const [opened, setOpened] = useState(false);
-  useEffect(() => setOpened(true), []);
+  const [first] = useState(lines); // the cart as the sheet opened with it
   const [note, setNote] = useState(""),
     [giftId, setGiftId] = useState<string | null>(null),
     [giftDropped, setGiftDropped] = useState(""),
@@ -416,7 +415,7 @@ export function CartForm({
   const off = tierOff?.discount ?? 0;
   const update = (id: string, patch: Partial<CartLine>) =>
     onChange(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
-  // Nothing in the cart fades in when the sheet opens (`opened`). When the whole cart or one of its lines goes, the
+  // Nothing in the cart fades in when the sheet opens (`first`). When the whole cart or one of its lines goes, the
   // free-piece fades inside it are skipped (skipExiting): Reanimated would otherwise keep the removed card on screen
   // until a child's fade ends.
   return (
@@ -459,7 +458,7 @@ export function CartForm({
               </Reanimated.View>
             )}
             {sale.hint && (
-              <Reanimated.View exiting={hintOut}><Landing {...hintIn} play={opened}>
+              <Reanimated.View exiting={hintOut}><Landing {...hintIn} play={lines !== first}>
                 <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />
               </Landing></Reanimated.View>
             )}
