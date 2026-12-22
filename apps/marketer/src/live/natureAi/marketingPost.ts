@@ -2,13 +2,20 @@ import type { Answer, ChatState, Environment } from "./conversation.ts";
 import { normalize } from "./message.ts";
 import { sellable } from "./followup.ts";
 
-export type PostBrief = { count: number; short: boolean; plain: boolean; angle: number };
+export type PostBrief = {
+  count: number;
+  short: boolean;
+  plain: boolean;
+  angle: number;
+  explicitShort?: boolean;
+  explicitPlain?: boolean;
+};
 const intent =
   /(?:^| )(?:ال|لل|ب)?(?:بوست(?:ات|ين)?|منشور(?:ات|ين)?|كابشن(?:ات)?|بوسط(?:ات)?|اعلان(?:ات)? (?:تسويقيه?|ترويجيه?)|نص تسويقي|بوو+ست(?:ات)?)(?: |$)/;
 const repeat =
   /^(?:اي|ايوه|ايوا|تمام|طيب|ماشي|اوكي|يلا|تفضلي|اعطيني|عطيني|اكتبيه|اكتبيهن|كملي|غيره|غيرو|واحد تاني|نسخه تانيه|كمان|اختصريه|اختصري|للواتس|للستوري|للانستغرام|بلا ايموجي|بدون ايموجي)(?: بلا ايموجي| بدون ايموجي)?$/;
 const filler =
-  /^(?:بدي|بدنا|ممكن|لو|سمحتي|من|فضلك|عطيني|اعطيني|اعمل[ي]*لي|اكتب[ي]*لي|اكتبي|اكتبيهن|كتبيلي|جهزيلي|صيغ[ي]*لي|الي|لي|كم|منشان|ل|على|علي|عن|عنه|عنها|عليه|عليها|له|لاله|لها|هاد|هالشي|هالنوع|نفس|نفسه|لهالمنتج|هالمنتج|هالعبوه|للمنتج|لمنتج|منتج|المنتج|العبوه|لعبوه|جديده?|تسويقيه?|اعلانيه?|ترويجيه?|حلوه?|جذابه?|قويه?|مميزه?|احترافيه?|جاهزه?|للنسخ|للنشر|بالسوري|بالشامي|باللهجه|السوريه|قصيره?|طويله?|مختصره?|للبيع|بلا|بدون|ايموجي|سعر|اسعار|لل?واتس(?:اب)?|لل?ستوري|لل?انستغرام|لل?فيس(?:بوك)?|انستغرام|انستقرام|فيسبوك|واتساب|ستوري|كمان|واحد|اتنين|تلاته|ثلاثه|[1-9]|الاول|التاني|الثاني|التالت|الثالث)$/;
+  /^(?:بدي|بدنا|ممكن|لو|سمحتي|من|فضلك|عطيني|اعطيني|اعمل[ي]*لي|اكتب[ي]*لي|اكتبي|اكتبيهن|كتبيلي|جهزيلي|صيغ[ي]*لي|الي|لي|كم|منشان|ل|على|علي|عن|عنه|عنها|عليه|عليها|له|لاله|لها|هاد|هالشي|هالنوع|نفس|نفسه|لهالمنتج|هالمنتج|هالعبوه|للمنتج|لمنتج|منتج|المنتج|العبوه|لعبوه|جديده?|تسويقيه?|اعلانيه?|ترويجيه?|حلوه?|جذابه?|قويه?|مميزه?|احترافيه?|جاهزه?|للنسخ|للنشر|بالسوري|بالشامي|باللهجه|السوريه|قصيره?|طويله?|مختصره?|للبيع|بلا|بدون|مع|ايموجي|سعر|اسعار|لل?واتس(?:اب)?|لل?ستوري|لل?انستغرام|لل?فيس(?:بوك)?|انستغرام|انستقرام|فيسبوك|واتساب|ستوري|كمان|واحد|اتنين|تلاته|ثلاثه|[1-9]|الاول|التاني|الثاني|التالت|الثالث)$/;
 export function marketingPost(raw: string, prior: ChatState, env: Environment): Answer | undefined {
   const q = normalize(raw);
   const explicit = intent.test(q);
@@ -52,10 +59,26 @@ export function marketingPost(raw: string, prior: ChatState, env: Environment): 
           ? (previous?.count ?? 1)
           : 1;
   const again = /غيره|غيرو|واحد تاني|نسخه تانيه|كمان/.test(q);
+  const explicitShort = /قصير|اختصر|مختصر|ستوري|للواتس/.test(q)
+    ? true
+    : /طويل|مفصل/.test(q)
+      ? false
+      : !explicit
+        ? previous?.explicitShort
+        : undefined;
+  const explicitPlain = /(?:بلا|بدون) ايموجي/.test(q)
+    ? true
+    : /مع ايموجي/.test(q)
+      ? false
+      : !explicit
+        ? previous?.explicitPlain
+        : undefined;
   const brief = {
     count,
-    short: /قصير|اختصر|مختصر|ستوري|للواتس/.test(q) || !!(!explicit && previous?.short),
-    plain: /(?:بلا|بدون) ايموجي/.test(q) || !!(!explicit && previous?.plain),
+    explicitShort,
+    explicitPlain,
+    short: explicitShort ?? env.preferences?.short ?? false,
+    plain: explicitPlain ?? env.preferences?.plain ?? false,
     angle: again ? (previous?.angle ?? 0) + 1 : 0,
   };
   const available = (id: string) => {

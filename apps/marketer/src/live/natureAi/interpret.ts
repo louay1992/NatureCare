@@ -1,3 +1,4 @@
+import { customerVoice } from "./customerReply.ts";
 import { answer, newChat, type Answer, type ChatState, type Environment } from "./conversation.ts";
 import { normalize } from "./message.ts";
 import {
@@ -17,6 +18,8 @@ export function projectQuestion(
   if (
     /^«.*»$/.test(text) ||
     !shareable(text) ||
+    customerVoice(normalize(text)) ||
+    local.state?.customer ||
     (local.state?.post &&
       (/كيتو سمارت|keto smart/.test(normalize(local.draft ?? "")) ||
         local.kind !== "write" ||
@@ -57,6 +60,7 @@ export function projectQuestion(
 export function directed(local: Answer, plan: Direction, state: ChatState, env: Environment): Answer {
   if (
     local.kind === "safety" ||
+    local.state?.customer ||
     local.selection ||
     local.state?.review ||
     local.state?.fact ||

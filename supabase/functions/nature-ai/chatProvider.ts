@@ -1,3 +1,4 @@
+import { chatQuality } from "./evaluation.ts";
 import { acceptance, intents, isDirection, isQuestion, type Direction, type Question } from "./dialogue.ts";
 import { type Data, type Seat, object, fail } from "./laboratory.ts";
 import { marketAllowed } from "./markets.ts";
@@ -14,6 +15,7 @@ type ModelResult = { direction?: Direction; cost: number };
 export type ConversationProvider = {
   model: string;
   pricing: Pricing;
+  approved: (account: string) => boolean;
   authorized: (seat: Seat) => boolean;
   respond: (q: Question, plan: Seat["plan"]) => Promise<ModelResult>;
 };
@@ -67,6 +69,13 @@ export function createProvider(
     return {
       model,
       pricing: p,
+      // Local tools share the same two-account ceiling. A market proof is
+      // still independently required for the model and order review.
+      approved(account) {
+        const permit = approvedAccounts[account];
+        return Object.hasOwn(approvedAccounts, account) &&
+          (permit === true || (typeof permit === "string" && /^[A-Z]{2}$/.test(permit)));
+      },
       authorized(seat) {
         const country = approvedAccounts[seat.account];
         return (
@@ -203,10 +212,12 @@ export async function routeQuestion(
   } catch {
     result = { cost: maxCost };
   }
-  const direction = isDirection(result.direction) ? result.direction : undefined;
+  const candidate = isDirection(result.direction) ? result.direction : undefined;
+  const resultCode = candidate ? chatQuality(question, candidate) : "chat_fallback";
+  const direction = resultCode === "chat_ok" ? candidate : undefined;
   const finished = await ledger(direction ? "settle" : "release", {
     actualCost: result.cost,
-    resultCode: direction ? "chat_ok" : "chat_fallback",
+    resultCode,
   });
   if (!(await current())) return fail("access_changed");
   if (!finished.ok || finished.replayed || finished.state !== "succeeded" || !direction)

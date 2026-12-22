@@ -459,6 +459,11 @@ test("web market proofs bind country, request, token and time; travel never wide
     );
   assert.ok(limited({ a: true, b: true }).authorized({ ...seat, account: "b", country: "FR" }));
   assert.equal(limited({ a: true, b: true, other: true }), undefined);
+  const trial=limited({ a: true, b: "AE" });
+  assert.equal(trial.approved("a"),true);
+  assert.equal(trial.approved("b"),true);
+  for(const candidate of ["outside","constructor","__proto__"]) assert.equal(trial.approved(candidate),false);
+  assert.equal(limited({ a: false }).approved("a"),false);
   const worldwide = createProvider(
     (key) => (key.endsWith("CONFIG") ? JSON.stringify({ ...settings, markets: "supported" }) : "dummy"),
     true,

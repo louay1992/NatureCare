@@ -1415,16 +1415,44 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
 
   const [assistant, setAssistant] = useState<{ scope: string; context: Launch }>();
   const closeAssistant = useCallback(() => setAssistant(undefined), []);
-  const personalLab = (!server.production || (Platform.OS === "web" && typeof location !== "undefined" && location.origin === "https://web.nature-care.net")) && !inTeam && !notificationVisible && sellerWorkspace(supervisorSale, profile);
+  const webTrial = server.production && Platform.OS === "web" && typeof location !== "undefined" &&
+    location.origin === "https://web.nature-care.net";
+  const personalContext = !inTeam && !notificationVisible && sellerWorkspace(supervisorSale, profile);
+  const roleKey = supervisorSale ? "supervisor" : "marketer";
+  const trialKey = JSON.stringify([owner, roleKey, catalog.team_id]);
+  const [trial, setTrial] = useState<{ key: string; allowed: boolean }>();
+  const checkTrial = webTrial && personalContext && !offline && trial?.key !== trialKey &&
+    (top?.k === "product" || top?.k === "order" || top?.k === "programme");
+  // No request at cold start or while browsing lists. Check once per workspace,
+  // then recheck on opening the assistant and on every server operation.
+  useEffect(() => {
+    if (!checkTrial) return;
+    const controller = new AbortController();
+    const settle = (allowed: boolean) => {
+      if (!controller.signal.aborted) setTrial({ key: trialKey, allowed });
+    };
+    void import("./natureAi").then(({ resolveWorkspace }) =>
+      resolveWorkspace(owner, roleKey, catalog.team_id, controller.signal),
+    ).then(() => settle(true), () => settle(false));
+    return () => controller.abort();
+  }, [checkTrial, trialKey, owner, roleKey, catalog.team_id]);
+  const personalLab = personalContext && (!server.production ||
+    (webTrial && trial?.key === trialKey && trial.allowed));
   const scopeKey = JSON.stringify([owner, catalog.team_id, profile.team, supervisorSale, top?.k, top && "id" in top ? top.id : ""]);
   if (assistant && (assistant.scope !== scopeKey || !personalLab)) setAssistant(undefined);
   const dayStamp = [lanes.ordersAt, lanes.clubAt, lanes.noticesAt, resumedAt].join(".");
-  const initiative = (focus?: string, productFocus = false) => personalLab && !assistant && !busy && !portalOverlay &&
+  // A previously opted-in home reminder checks the same private workspace
+  // itself, before rendering. Do not require opening a product first.
+  const initiative = (focus?: string, productFocus = false) =>
+    (personalLab || (!focus && webTrial && personalContext)) && !assistant && !busy && !portalOverlay &&
     !studio && !offline && prefsRead === prefKey && !prefs.hideAmounts && !protection.locks.wallet ? (
       <React.Suspense fallback={null}>
         <DayCard key={scopeKey + (focus ?? "")} owner={owner} supervisor={supervisorSale} catalog={shownCatalog}
           stamp={dayStamp} focus={focus} productFocus={productFocus}
-          review={day => setAssistant({ scope: scopeKey, context: { day } })} />
+          review={day => {
+            if (webTrial) setTrial({ key: trialKey, allowed: true });
+            setAssistant({ scope: scopeKey, context: { day } });
+          }} />
       </React.Suspense>
     ) : null;
   const ask = (context: Launch) => personalLab ? (
