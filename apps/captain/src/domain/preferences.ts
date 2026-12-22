@@ -5,6 +5,9 @@ export const themeIds = ["cedar", "coast", "night"] as const;
 export const basketViews = ["list", "tiles", "progress"] as const;
 export const deliveryHolds = ["2", "3", "5", "tap", "swipe"] as const;
 const options = {
+  saleLayout: ["grid", "list"],
+  saleStart: ["catalog", "fav", "recent"],
+  saleMargin: ["manual", "5", "10"],
   theme: themeIds,
   basketView: basketViews,
   deliveryHold: deliveryHolds,
@@ -28,6 +31,11 @@ export type Preferences = {
   [K in ChoiceKey]: (typeof options)[K][number];
 } & {
   telecomSounds: boolean;
+  swipeOrder: boolean;
+  swipeFast: boolean;
+  saleAvailable: boolean;
+  saleAgain: boolean;
+  saleQuick: boolean;
   haptics: boolean;
   hideBalance: boolean;
   /** Amounts in system notifications are masked (••••), so they never show on the lock screen. */
@@ -75,6 +83,14 @@ export const defaults: Preferences = {
   motion: "full",
   font: "normal",
   telecomSounds: true,
+  saleLayout: "grid",
+  saleStart: "catalog",
+  saleMargin: "manual",
+  swipeOrder: true,
+  swipeFast: true,
+  saleAvailable: false,
+  saleAgain: false,
+  saleQuick: true,
   haptics: true,
   home: "home",
   hideBalance: false,
@@ -122,7 +138,7 @@ export function normalizePreferences(raw: unknown): Preferences {
       Object.assign(result, { [key]: value });
     }
   }
-  for (const key of ["telecomSounds", "haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan", "basketHintSeen", "scanVolumeKey"] as const) {
+  for (const key of ["swipeOrder", "swipeFast", "saleAvailable", "saleAgain", "saleQuick", "telecomSounds", "haptics", "hideBalance", "hideNotificationAmounts", "autoDownload", "privateProfit", "navPlus", "cardAddress", "cardNote", "cardContacts", "cardItems", "groupArea", "askPlan", "basketHintSeen", "scanVolumeKey"] as const) {
     const value = values[key];
     if (typeof value === "boolean") result[key] = value;
   }

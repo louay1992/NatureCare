@@ -99,16 +99,23 @@ test('captain stock page, movements and product barcodes',async()=>{
   assert.equal(log.rows[1].note,'جرد');
   assert.deepEqual((await moves(id(11),30)).rows,[]);
 
+  const history=(f={})=>one('select captain_product_history($1,$2::jsonb,0)',[id(11), JSON.stringify(f)]);
+  assert.deepEqual((await history({aspect:"out"})).rows.map(x=>x.qty),[-3]);
+  assert.equal((await history({reference:"جرد"})).total,1);
+  assert.equal((await history({from:"2000-01-01",to:"2000-01-05"})).total,0);
+  await assert.rejects(history({from:"2026-03-08",to:"2026-02-01"}),/راجع/);
   // Each captain reads his own warehouse only; nobody else reads these functions.
   await as('cap2');
   assert.deepEqual(names(await page()),['Rose cream']);
   assert.deepEqual((await moves(id(11))).rows.map(r=>r.note),['other warehouse']);
   assert.equal((await moves(id(12))).total,0);
+  assert.deepEqual((await history({warehouse_id:id(3)})).rows.map(x=>x.qty),[99]);
   await as('admin');
   await assert.rejects(page(),/غير مسموح/);
   await db.exec('reset role;set role anon');
   await assert.rejects(db.query(`select captain_stock_page('{}'::jsonb,0)`),/permission denied/);
   await assert.rejects(db.query(`select captain_stock_movements('${id(11)}',0)`),/permission denied/);
+  await assert.rejects(history(),/permission denied/);
   // The offline snapshot and the invoice gallery carry the barcode too.
   await as('cap1');
   assert.equal((await one('select captain_stock()')).rows.find(r=>r.name==='Rose cream').barcode,'6291041500213');

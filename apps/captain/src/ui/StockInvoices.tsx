@@ -1,3 +1,4 @@
+import { useLiveRevision } from "../services/liveBus";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pull } from "./motion";
 import { BackHandler, Image, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
@@ -58,13 +59,15 @@ export function StockInvoices({ owner, warehouse, readonly, header, stamp }: {
     return () => { active=false; cancelRead(); };
   },[loaded,readonly,cancelRead]);
   // The header's refresh reloads this list too, at the page the captain is on.
-  const offset=useRef(0), stamped=useRef(stamp);
+  const liveTick=useLiveRevision("invoices",!readonly);
+  const freshness=String(stamp)+":"+liveTick;
+  const offset=useRef(0), stamped=useRef(freshness);
   useEffect(()=>{offset.current=result?.offset??0;},[result]);
   useEffect(()=>{
-    if(stamped.current===stamp)return;
-    stamped.current=stamp;
+    if(stamped.current===freshness)return;
+    stamped.current=freshness;
     if(!readonly)queueMicrotask(()=>void loaded(offset.current));
-  },[stamp,readonly,loaded]);
+  },[freshness,readonly,loaded]);
   useEffect(()=>{
     if(!draft&&!detail)return;
     const backHandler=BackHandler.addEventListener("hardwareBackPress",()=>{

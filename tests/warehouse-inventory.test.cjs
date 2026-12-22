@@ -101,6 +101,9 @@ test('server finds products past page ten and posts scoped invoices and correcti
   assert.equal((await one('inventory_invoice_products($1)',['منتج'])).length,8);
   assert.equal((await one('inventory_invoice_products($1)',['521']))[0].id,id(1521));
   assert.equal(await receive(30,2,[row(1521,5),row(1003,1)]),id(30));
+  const history=(aspect,status='all')=>one('captain_product_history($1,$2::jsonb,0)',[id(1521),JSON.stringify({mode:'invoices',aspect,status})]);
+  assert.deepEqual((await history('self','pending')).rows.map(i=>[i.id,i.qty]),[[id(30),5]]);
+  assert.equal((await history('admin')).total,0);
   assert.equal(await receive(30,2,[row(1003,1),row(1521,5)]),id(30),'retries can reorder the lines');
   await assert.rejects(receive(31,2,[row(1521,5)],null,'Receipt-30'),/توجد فاتورة/);
   await assert.rejects(receive(30,2,[row(1521,6),row(1003,1)]),/مرجع العملية مستخدم/);
@@ -111,6 +114,7 @@ test('server finds products past page ten and posts scoped invoices and correcti
   await as(other);
   assert.deepEqual((await one('inventory_invoice_page()')).rows,[]);
   await assert.rejects(inspect(30),/غير موجودة أو غير متاحة/);
+  assert.equal((await history('all')).total,0);
 
   await as(admin);
   const pending=await inspect(30);

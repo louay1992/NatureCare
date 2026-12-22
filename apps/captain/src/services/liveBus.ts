@@ -27,3 +27,25 @@ export function useLiveExpress(base = 15000) {
   );
   return { tick, period: isCovered ? 15 * 60_000 : base };
 }
+
+// Fan out invalidations, never payloads. Group bursts and leave the last edit, scanner
+// and receipt alone. Only mounted readers subscribe, using the existing private transport.
+export type Reading = "money" | "stock" | "invoices" | "transfers" | "payments" | "sales" | "deliveries";
+export function watchReading(kind:Reading, read:()=>void, delay=450) {
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  const off=liveBus.on(signal=>{
+    if(signal!==kind || timer!==undefined)return;
+    timer=setTimeout(()=>{
+      timer=undefined;
+      if(liveBus.state()!=="paused" && liveBus.state()!=="off")read();
+    },delay);
+  });
+  return ()=>{off();clearTimeout(timer)};
+}
+export function useLiveRevision(kind:Reading, enabled=true){
+  const [stamp,update]=useState(0);
+  useEffect(()=>{
+    if(enabled)return watchReading(kind,()=>update(s=>s+1));
+  },[kind,enabled]);
+  return stamp;
+}
