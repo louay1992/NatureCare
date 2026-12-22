@@ -7,8 +7,11 @@
 // The foot shows only while something waits. The cards kept on the server (follow-up and WhatsApp in «الطلبات», the
 // shipping settings) report their changes to the same bar and are applied with the same press (PendingChanges).
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Platform, Pressable, ScrollView, View, TextInput, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import * as Haptics from "expo-haptics";
+import { suggestion, previewCart } from "../domain/salePreset";
+import { cartTotals, type CartLine } from "../domain/operations";
+import { money } from "../domain/model";
 import { scanKeysAvailable } from "../services/scanKeys";
 import { ChangeRow, changesCount, draftChanges, PrefAction, PrefChoice, PrefDraftFooter, PrefGroup, PrefRow, PrefSectionBody, PrefSections, undoChange, useToast,
   type PrefSectionItem } from "@naturecare/ui";
@@ -30,13 +33,20 @@ const footerFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
 // The fade is opacity only, so it plays under reduced motion too; only the glide is skipped then.
 const rowExit = FadeOut.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 const rowMove = LinearTransition.duration(200).easing(EASE_IN_OUT);
-type SectionKey = "look" | "nav" | "cards" | "orders" | "delivery" | "money" | "shipping";
+type SectionKey = "look" | "nav" | "cards" | "orders" | "delivery" | "money" | "sale" | "shipping";
+const terms:Record<SectionKey,string>={
+  look:"اللون والخط والحركة والاهتزاز والصوت",nav:"شاشة البداية والشريط والاختصارات",
+  cards:"كثافة البطاقة والسحب والاتصال",orders:"ترتيب الجولة والمناطق ورسائل واتساب والتذكير",
+  delivery:"سلة التجهيز وتأكيد التسليم والباركود",money:"خصوصية الرصيد ومبالغ الإشعارات",
+  sale:"المنتجات والسلة والسعر والربح والمفضلة",shipping:"الجاهزية والاسترداد والرسوم",
+};
 const sections: { key: SectionKey; title: string; short?: string; icon: string }[] = [
   { key: "look", title: "المظهر", icon: "palette" },
   { key: "nav", title: "التنقل", icon: "home" },
   { key: "cards", title: "البطاقات", icon: "receipt" },
   { key: "orders", title: "الطلبات", icon: "box" },
   { key: "delivery", title: "التسليم", icon: "truck" },
+  { key: "sale", title: "البيع الخاص", icon: "cart" },
   { key: "money", title: "المال", icon: "wallet" },
   // Only for a shipping officer: days per area, collection fees per company and the pickup reminder, each saved on its own.
   { key: "shipping", title: "الشحن", icon: "pin" },
@@ -45,9 +55,10 @@ const sections: { key: SectionKey; title: string; short?: string; icon: string }
 const sectionPrefs: Record<SectionKey, (keyof Preferences)[]> = {
   look: ["theme", "font", "motion", "haptics", "telecomSounds"],
   nav: ["home", "navStyle", "navTabs", "navPlus"],
-  cards: ["cardDensity", "cards", "cardAddress", "cardNote", "cardContacts", "cardItems"],
+  cards: ["swipeOrder","swipeFast","cardDensity", "cards", "cardAddress", "cardNote", "cardContacts", "cardItems"],
   orders: ["lenses", "reorder", "askPlan", "manualOrders", "areaOrder", "statusOrder"],
   delivery: ["deliveryHold", "basketView", "basketCount", "basketSide", "scanVolumeKey"],
+  sale: ["saleStart","saleLayout","saleMargin","saleQuick","saleAvailable","saleAgain"],
   money: ["hideBalance", "hideNotificationAmounts", "privateProfit"],
   shipping: [],
 };
@@ -77,8 +88,11 @@ const sampleOrder = {
 
 type Leave = (() => void) | null;
 
-export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع إلى حسابي", followups, shipping, onGuard }: {
+export function PreferencesScreen({ start, cart=[], currency="ل.س", value, save, onBack, backLabel = "رجوع إلى حسابي", followups, shipping, onGuard }: {
   value: Preferences;
+  start?:SectionKey;
+  cart?:CartLine[];
+  currency?:string;
   /** Saves the whole draft; rejects with a message when it could not. */
   save: (next: Preferences) => Promise<void>;
   onBack: () => void;
@@ -95,7 +109,9 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
   const keyboardHold = useKeyboardHold();
   const ui = useContext(UiContext);
   const [draft, setDraft] = useState(value);
-  const [section, setSection] = useState<SectionKey>("look");
+  const [find,search]=useState(false);
+  const [needle,query]=useState("");
+  const [section, setSection] = useState<SectionKey>(start??"look");
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [leaving, setLeaving] = useState<Leave>(null);
   const [reveal, setReveal] = useState<{ x: number; y: number; color: string } | null>(null);
@@ -195,6 +211,11 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
     key: x.key, title: x.title, short: x.short, dot: list.some((c) => sectionOf(c.key) === x.key) || cards.sections.has(x.key),
     icon: (color) => <Icon name={x.icon} size={20} color={color} />,
   }));
+  const impact = cart.length && (value.privateProfit!==draft.privateProfit||value.saleMargin!==draft.saleMargin) ? (
+    <Text style={{padding:12,color:colors.primary,fontWeight:"700"}} accessibilityLiveRegion="polite">
+      سلتك قبل حسم الطلب · من {money(cartTotals(cart,value.privateProfit).total,currency)} إلى {money(cartTotals(previewCart(cart,value,draft),draft.privateProfit).total,currency)}
+    </Text>
+  ) : null;
   const look = { theme: draft.theme, font: draft.font, navStyle: draft.navStyle };
 
   return (
@@ -211,7 +232,20 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
         scrollEventThrottle={32}
         onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => { y.current = e.nativeEvent.contentOffset.y; }}
       >
-        <BackBar label={backLabel} onPress={back} title="تفضيلات الكابتن" />
+        <View>
+          <View style={[s.row,{gap:6}]}>
+            <View style={{flex:1}}><BackBar label={backLabel} onPress={back} title="تفضيلات الكابتن" /></View>
+            <Pressable accessibilityRole="button" accessibilityLabel="بحث في الإعدادات" onPress={()=>search(!find)} style={s.iconButton}>
+              <Icon name={find?"x":"search"} size={20}/>
+            </Pressable>
+          </View>
+          {find&&<View style={{gap:6}}>
+            <TextInput accessibilityLabel="اسم الإعداد" autoFocus style={s.input} value={needle} onChangeText={query} placeholder="خط، اهتزاز، ربح، واتساب…" placeholderTextColor={colors.muted}/>
+            {tiles.filter(({key,title})=>(title+" "+terms[key]).includes(needle.trim())).map(({key,title})=>
+              <PrefAction key={key} title={title} detail={terms[key]} onPress={()=>{search(false);query("");pick(key);}}/>)}
+            {!tiles.some(({key,title})=>(title+" "+terms[key]).includes(needle.trim()))&&<Text style={s.muted}>لا يوجد إعداد بهذا الاسم</Text>}
+          </View>}
+        </View>
         {/* The section bar stays at the top while a long section scrolls under it. */}
         <View onLayout={(e) => { barY.current = e.nativeEvent.layout.y; }} style={{ backgroundColor: colors.bg, paddingVertical: 6, marginVertical: -6 }}>
           <PrefSections testID="pref-sections" items={tiles} value={section} onChange={pick} />
@@ -274,6 +308,10 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
               {toggle("cardItems", "أسماء المنتجات وكمياتها", "tag")}
             </PrefGroup>
           </>}
+          {section === "cards" && <PrefGroup order={3} title="اختصارات السحب">
+            {toggle("swipeOrder","سحب بطاقة الطلب","phone","لليسار للاتصال، ولليمين لتغيير الحالة. تبقى الأزرار متاحة دائماً.")}
+            {draft.swipeOrder && toggle("swipeFast","السحب السريع","flag","أوقفه إذا كنت تفضّل انتظار إشارة «أفلت الآن».")}
+          </PrefGroup>}
           {section === "orders" && <>
             <PrefGroup order={0} title="ترتيب كل حالة" caption="لكل حالة ترتيبها الذي تفتح عليه، ويمكن تغييره من زر الترتيب في الطلبات أيضاً.">
               <LensPreferences value={draft} onChange={set} />
@@ -307,6 +345,23 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
                 {toggle("scanVolumeKey", "زر الصوت يمسح الباركود", "scan", "اضغط باستمرار على أي من زرّي الصوت بدل الزر على الشاشة. لا يتغير الصوت والماسح مفتوح.", "pref-scan-volume")}
               </PrefGroup>
             )}
+          </>}
+          {section === "sale" && <>
+            <PrefGroup order={0} title="السعر والربح">
+              {toggle("privateProfit","إضافة ربحي","cash","للقطع المدفوعة فقط. تقدر تعدّل الاقتراح لكل صنف ضمن سقفه.","sale-profit")}
+              {draft.privateProfit && choice("saleMargin","اقتراح لكل قطعة","tag",[
+                {key:"manual",label:"يدوي"},{key:"5",label:"5%"},{key:"10",label:"10%"}],
+                "من سعر الإدارة. نحترم سقف المنتج ونحافظ على ما عدّلته بيدك.")}
+              <SaleExamples draft={draft} currency={currency} />
+              {impact}
+            </PrefGroup>
+            <PrefGroup order={1} title="المنتجات والسلة">
+              {choice("saleStart","ابدأ من","home",[{key:"catalog",label:"التصنيفات"},{key:"fav",label:"المفضّلة"},{key:"recent",label:"الأخيرة"}])}
+              {choice("saleLayout","طريقة العرض","grid",[{key:"grid",label:"شبكة"},{key:"list",label:"قائمة"}])}
+              {toggle("saleAvailable","إخفاء النافد","box")}
+              {toggle("saleQuick","إضافة بلمسة","plus","عند إيقافها تراجع السعر والكمية قبل الإضافة.")}
+              {toggle("saleAgain","بدء بيع آخر بعد الإنشاء","cart","عند إيقافه تنتقل إلى الطلب الذي أنشأته.")}
+            </PrefGroup>
           </>}
           {section === "money" && <>
             <PrefGroup order={0} title="الخصوصية" caption="لمن يرى شاشتك أو إشعاراتك.">
@@ -353,6 +408,7 @@ export function PreferencesScreen({ value, save, onBack, backLabel = "رجوع �
           {/* No «done» morph: the review closes and the toast confirms. A new theme's reveal starts where she pressed. */}
           {/* An error above the buttons pushes them down with a glide, not a jump. */}
           <Reanimated.View layout={motion ? rowMove : undefined} style={{ gap: 8 }}>
+          {impact}
           <Button testID="prefs-review-apply" label={applying ? "جارٍ الاعتماد…" : "اعتماد التفضيلات"} disabled={!changes || applying}
             onPress={(event) => {
               const count = changes;
@@ -432,4 +488,26 @@ function LensPreferences({ value, onChange }: { value: Preferences; onChange: (p
       ))}
     </View>
   );
+}
+
+function SaleExamples({draft,currency}:{draft:Preferences;currency:string}) {
+  const {s,colors}=useTheme();
+  const [sample,select]=useState(0);
+  const samples=[
+    {label:"زيت",admin_price:80000,profit_cap:15},
+    {label:"صابونة",admin_price:35000,profit_cap:1500/350},
+    {label:"شامبو",admin_price:60000,profit_cap:0},
+  ];
+  const p=samples[sample];
+  const profit=suggestion(p,draft);
+  const capped=draft.privateProfit && draft.saleMargin!=="manual" && profit<Math.floor(p.admin_price*Number(draft.saleMargin)/100);
+  return <View style={{gap:6,padding:12,backgroundColor:colors.soft}}>
+    <Text style={s.muted}>مثال تجريبي · اختر صنفاً</Text>
+    <View style={s.row}>{samples.map((v,i)=><Pressable key={v.label} accessibilityRole="button" accessibilityState={{selected:sample===i}}
+      onPress={()=>select(i)} style={{flex:1,minHeight:44,justifyContent:"center",alignItems:"center",borderRadius:14,backgroundColor:sample===i?colors.card:colors.soft}}>
+      <Text style={{fontWeight:"700"}}>{v.label}</Text></Pressable>)}</View>
+    <Text>الإدارة {money(p.admin_price,currency)} · ربحك {money(profit,currency)}</Text>
+    <Text style={{fontWeight:"700",color:colors.primary}} accessibilityLiveRegion="polite">للزبون {money(p.admin_price+profit,currency)}</Text>
+    {capped && <Text style={s.muted}>{p.profit_cap?"وصلت لسقف ربح الصنف":"هذا الصنف بلا ربح مسموح"}</Text>}
+  </View>;
 }

@@ -1112,11 +1112,29 @@ async function unfoldQuick(page, id) {
     stockFillers=true;
     await page.getByRole("radio",{name:"منخفض 1",exact:true}).click();
     await page.getByRole("radio",{name:"الكل 55",exact:true}).click();
+    // A large warehouse opens on categories, with an explicit path to the full paged list.
+    await page.getByTestId("stock-categories").getByRole("button",{name:"عرض القائمة",exact:true}).click();
     await page.getByText("عرض 50 من 55 منتج",{exact:true}).waitFor();
+    const inventoryList=page.getByTestId("stock-list");
+    // A windowed list measures items as it goes. Reach the true last row before tapping the footer.
+    const bottomInventory=async(label)=>{
+      const row=page.getByRole("button",{name:label,exact:true});
+      for(let n=0;n<18;n++){
+        await inventoryList.evaluate(el=>el.scrollTop=el.scrollHeight);
+        await page.waitForTimeout(140);
+        if(await row.count() && await row.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight))return;
+      }
+      await row.waitFor();
+    };
+    await bottomInventory("منتج تجريبي 47، متاح 20");
     await page.getByRole("button",{name:"عرض المزيد (5)",exact:true}).click();
     await page.getByText("55 منتج",{exact:true}).waitFor();
     assert.equal(stockCalls().at(-1).body.p_offset,50,"the next page starts after the rows shown");
-    assert.equal(await page.getByRole("button",{name:/^منتج تجريبي \d+، متاح 20$/}).count(),52);
+    await bottomInventory("منتج تجريبي 52، متاح 20");
+    await page.getByRole("button",{name:"منتج تجريبي 52، متاح 20",exact:true}).waitFor();
+    const mountedProducts=await page.getByRole("button",{name:/^منتج تجريبي \d+، متاح 20$/}).count();
+    assert.ok(mountedProducts < 52,"only the window around the captain is mounted");
+    await inventoryList.evaluate(el=>el.scrollTop=0);
     stockFillers=false;
     await page.getByRole("radio",{name:"منخفض 1",exact:true}).click();
     await page.getByRole("radio",{name:"الكل 3",exact:true}).click();
@@ -2092,7 +2110,7 @@ async function unfoldQuick(page, id) {
     // Every section whole, on a tall phone, for the design review.
     const prefsSize = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 1800 });
-    for (const [title, key] of [["المظهر", "look"], ["التنقل", "nav"], ["البطاقات", "cards"], ["الطلبات", "orders"], ["التسليم", "delivery"], ["المال", "money"]]) {
+    for (const [title, key] of [["المظهر", "look"], ["التنقل", "nav"], ["البطاقات", "cards"], ["الطلبات", "orders"], ["التسليم", "delivery"], ["البيع الخاص","sale"], ["المال", "money"]]) {
       await prefSection(title);
       await page.getByTestId("pref-section-" + key).waitFor();
       await page.waitForTimeout(500);
@@ -2118,6 +2136,12 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("cart-profit-p1").fill("2500");
     await page.getByTestId("cart-total").getByText("55,000 ل.س").waitFor();
     await page.screenshot({ path: path.join(out, "sale-cart.png") });
+    await page.getByTestId("sale-quote").click();
+    const publicQuote=page.getByTestId("customer-quote");
+    await publicQuote.waitFor();
+    assert.doesNotMatch(await publicQuote.innerText(),/الملاحظة|ربحك|الإدارة/);
+    assert.match(await publicQuote.innerText(),/55,000/);
+    await publicQuote.getByRole("button",{name:"عودة للسلة"}).click();
     await page.getByTestId("cart-submit").click();
     await page.getByTestId("private-section").waitFor();
     await page.getByTestId("private-order-1300").waitFor();
@@ -2151,6 +2175,9 @@ async function unfoldQuick(page, id) {
     await page.screenshot({ path: path.join(out, "context-menu.png") });
     await menu.getByRole("menuitem", { name: "تفاصيل الطلب", exact: true }).click();
     await page.getByTestId("order-products").waitFor();
+    await page.getByTestId("order-eye").click();
+    await page.getByText(/فحص مؤقت لا يسجّل التسليم/).waitFor();
+    await page.getByTestId("order-inspection-close").click();
     await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
     await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
     // Pull to refresh: a short pull does nothing, a full pull refreshes once and the list settles back.

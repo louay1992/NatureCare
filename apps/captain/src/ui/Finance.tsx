@@ -1,3 +1,4 @@
+import { useLiveRevision } from "../services/liveBus";
 // «حسابي» as the captain's financial centre (3.4): what he owes now and how it formed, the day's ledger with the
 // balance before and after every entry, receipts, and statements (PDF and Excel) — all from the one custody ledger.
 // Since 2 December 2026 it reads like a bank's home screen (owner's request, direction A «بطاقة العهدة»), without a
@@ -12,6 +13,7 @@
 // numbers load (keeping its context); day groups fade in one after another; «كيف تكوّن؟» builds its waterfall step by
 // step; the receipt's stamp draws itself. Route transitions own opacity so the financial blocks stay visible.
 // Reduced motion lands everything at once.
+import { CashMatch } from "./WorkSections";
 import { countAr, ORDERS } from "../domain/arabic";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Platform, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
@@ -259,6 +261,7 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
   const [receipt, setReceipt] = useState<number | null>(null);
   const read = useRef(0);
   const m = useCallback((n: number) => (hidden ? "••••" : money(n, currency)), [hidden, currency]);
+  const revision=useLiveRevision("money",!receipt&&to>=today&&rows.length<=50);
   const load = useCallback(async (offset = 0) => {
     const n = ++read.current;
     if (offset) setMore(true); else setLoading(true);
@@ -277,7 +280,7 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
   useEffect(() => {
     const t = setTimeout(() => void load(0), search ? 280 : 0);
     return () => clearTimeout(t);
-  }, [load, search]);
+  }, [load, search,revision]);
   const single = day === to;
   const filtered = !!(kind || dir || search.trim());
   // The kind and the direction as chips above the list: the kind rail scrolls sideways and «حسابي» opens the ledger
@@ -736,14 +739,14 @@ const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "ت
 const investFeedKind: [FeedKind, string] = ["invest", "إيداعات"];
 const FEED_LIMIT = 30;
 
-export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts, onPaymentRequest, onTelecom, onIncentives }: {
+export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onSettings, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts, onPaymentRequest, onTelecom, onIncentives }: {
   onTelecom?: () => void;
   captain: string; currency: string; hidden: boolean; refresh?: Refresh; pickupsOpen?: number;
   /** «إيداعات المحفظة»: present only when the captain has that task; `investOpen` is how many wait for him. */
   onInvestDeposits?: () => void; investOpen?: number;
   /** From a receipt: the order or the peer transfer the entry belongs to. */
   onOrder?: (id: string) => void; onPeerTransfer?: (id: string) => void;
-  onToggleHidden: () => void; onHub: () => void; onLedger: (q: { from?: string; to?: string; kind?: string | null }) => void;
+  onToggleHidden: () => void; onHub: () => void; onSettings:()=>void; onLedger: (q: { from?: string; to?: string; kind?: string | null }) => void;
   onStatement: (kind?: StatementDoc["kind"]) => void; onRound: () => void; onPickups: () => void;
   onPeer?: () => void;
   /** «الشحن والتسوية»: his accounts with the shipping companies (a captain who runs shipping areas). */
@@ -776,6 +779,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
     try { const x = await api.accountOverview(r.from, r.to); if (n === read.current) setO(x); }
     catch (e) { if (n === read.current) setError((e as Error).message); }
     finally { if (n === read.current) setLoading(false); }
+    if(n!==read.current)return;
     api.custodyLog({ from: r.from, to: r.to, desc: true, limit: FEED_LIMIT }).then((x) => { if (n === read.current) setLog(x); })
       .catch((e) => { if (n === read.current) setLogError((e as Error).message); });
     // Optional on older servers: pending transfers and the last round only add context. Pending transfers are read
@@ -784,7 +788,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
     api.rounds().then((x) => { if (n === read.current) setRound(x?.[0] || null); }).catch(() => {});
     api.paymentBreakdown(r.from, r.to).then((x) => { if (n === read.current) setPay(x ?? null); }).catch(() => {});
   }, [r]);
-  useEffect(() => { queueMicrotask(() => void load()); }, [load]);
+  const revision=useLiveRevision("money");
+  useEffect(() => { let alive=true; queueMicrotask(() => {if(alive)void load()});return ()=>{alive=false;read.current++} }, [load,revision]);
   const maxDay = Math.max(1, ...(o?.days || []).map((d) => d.delivered));
   const rangeText = r.from === r.to ? dayTitle(r.from, today) : `${dayDate(r.from)} ← ${dayDate(r.to)}`;
   const syncState: "fresh" | "refreshing" | "stale" = loading ? "refreshing" : error && o ? "stale" : "fresh";
@@ -838,7 +843,9 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
               <Text numberOfLines={1} style={[s.muted, { fontSize: 13 }]}>مركزك المالي</Text>
             </View>
             <EyeToggle hidden={hidden} onPress={onToggleHidden} />
-            {/* Every section that is not on the bar, and the settings: one door, with its own icon (the sliders are the filters'). */}
+            <Pressable testID="account-preferences" accessibilityRole="button" accessibilityLabel="الإعدادات" onPress={onSettings} style={s.iconButton}>
+              <Icon name="sliders" size={18}/>
+            </Pressable>
             <Pressable testID="open-hub" accessibilityRole="button" accessibilityLabel="الأقسام والإعدادات" onPress={onHub}
               style={({ pressed }) => [s.row, { minHeight: 48, paddingHorizontal: 10, gap: 5, borderWidth: 1,
                 borderColor: colors.border, borderRadius: 16, backgroundColor: pressed ? colors.soft : colors.card }]}>
@@ -850,7 +857,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
         {/* The custody card: what is owed to the administration now, split into available and reserved. */}
         <Rise order={1}>
           <LinearGradient testID="custody-card" colors={colors.dark ? ["#123528", "#1E4F3E"] : [colors.navy, colors.action]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }}
-            style={{ borderRadius: 24, padding: 18, gap: 10, overflow: "hidden" }}>
+            style={{ borderRadius: 22, padding: 14, gap: 6, overflow: "hidden" }}>
             {/* The NatureCare emblem rests as a faint watermark; it breathes in the middle while the first numbers load. */}
             {/* Up in the far corner, behind nothing that is read (it lay over «رصيد الشحن» and the note under it). */}
             {o && <View pointerEvents="none" style={{ position: "absolute", left: -46, top: -46, opacity: 0.07 }}><KitLogo size={140} active={false} label="" /></View>}
@@ -906,13 +913,14 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                 { key: "reserved", label: "محجوز لتحويل معلّق", value: Number(o.peer_reserved), text: m(Number(o.peer_reserved)), tone: "accent" },
               ]} />
             )}
-            <View style={[s.row, { gap: 10, marginTop: 2 }]}>
+            <View style={[s.row, { gap: 6, marginTop: 2, flexWrap:"wrap" }]}>
               <Pressable testID="how-formed" accessibilityRole="button" accessibilityLabel="كيف تكوّن هذا المبلغ؟" disabled={!o} onPress={() => setHow(true)}
                 style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, flexShrink: 0, paddingHorizontal: 14, borderRadius: 20, backgroundColor: pressed ? "rgba(255,255,255,.26)" : "rgba(255,255,255,.18)" }]}>
                 <Icon name="chart" size={16} color="#fff" />
                 <Text numberOfLines={1} style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>كيف تكوّن؟</Text>
               </Pressable>
-              <Text style={{ color: "rgba(255,255,255,.78)", fontSize: 12, flex: 1 }}>نقد الشركة بعهدتك، وليس أرباحك</Text>
+              {o&&!hidden&&!error&&Number(o.balance)>=0?<CashMatch balance={Number(o.balance)} split={split} currency={currency} ledger={()=>onLedger({})}/>:
+                <Text style={{color:"#fff",fontSize:12,flex:1}}>نقد الشركة بعهدتك</Text>}
             </View>
           </LinearGradient>
         </Rise>

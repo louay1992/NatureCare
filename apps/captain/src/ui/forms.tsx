@@ -1,6 +1,7 @@
+import { CashCheck, ProductCheck } from "./OrderChecks";
 import { Express } from "./Express";
 import React, { useEffect, useState } from "react";
-import { Animated, Easing, View, TextInput, Pressable, Linking, Share } from "react-native";
+import { Animated, Easing, View, TextInput, Pressable, Linking, Share, useWindowDimensions } from "react-native";
 import { useAnimatedValue } from "./animation";
 import { Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
 import { HoldStrip } from "./StockHold";
@@ -108,12 +109,15 @@ const statusHelp: Partial<Record<Status, { label: string; hint: string; icon: st
   cancelled: { label: "إلغاء الطلب", hint: "لا يُسلَّم الطلب، والسبب مطلوب", icon: "xc" },
 };
 export function StatusForm({
+  currency,onNote,
   order,
   onSave,
   busy,
   initial,
 }: {
   order: Order;
+  currency:string;
+  onNote?:()=>void;
   onSave: (status: Status, note: string) => void;
   busy: boolean;
   /** Opened from a card's «إلغاء الطلب»: the status is chosen and the reason field waits. */
@@ -123,8 +127,10 @@ export function StatusForm({
   const [chosen, setChosen] = useState<Status | null>(
       initial ?? (statusActions.includes(order.status) ? order.status : null),
     ),
-    [note, setNote] = useState(order.captain_note || ""),
+    [note, setNote] = useState(initial==="cancelled"?"":order.captain_note || ""),
     [error, setError] = useState("");
+  const {width,fontScale}=useWindowDimensions();
+  const wide=width / fontScale >= 340;
   const allowed = statusActions.filter((k) => orderActionAllowed(order, k));
   const required = !!chosen && statusNoteRequired(chosen);
   const row = (k: Status) => {
@@ -138,19 +144,22 @@ export function StatusForm({
         accessibilityRole="radio"
         accessibilityLabel={help.label + "، " + help.hint}
         accessibilityState={{ checked: on }}
-        onPress={() => { setChosen(k); setError(""); }}
+        onPress={() => {
+          if(k!==chosen && (k==="cancelled"||chosen==="cancelled"))setNote("");
+          setChosen(k);setError("");
+        }} disabled={busy}
         style={({ pressed }) => [s.row, {
-          gap: 12, minHeight: 60, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16,
+          gap: 6, minHeight: 52, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 14, flexGrow:1, flexBasis:danger?undefined:wide?"46%":"100%",
           borderWidth: on ? 2 : 1, borderColor: on ? (danger ? colors.red : colors.primary) : colors.border,
           backgroundColor: on ? (danger ? colors.dangerFill : colors.soft) : pressed ? colors.soft : colors.card,
         }]}
       >
-        <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: danger ? colors.dangerFill : colors.soft }}>
+        <View style={{ width: 26, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: danger ? colors.dangerFill : colors.soft }}>
           <Icon name={help.icon} size={18} color={ink} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ fontSize: 15, fontWeight: "700", color: danger ? colors.red : colors.text }}>{help.label}</Text>
-          {!!help.hint && <Text style={{ fontSize: 12, lineHeight: 20, color: colors.muted }}>{help.hint}</Text>}
+          {(!wide || danger) && !!help.hint && <Text style={{ fontSize: 12, lineHeight: 20, color: colors.muted }}>{help.hint}</Text>}
         </View>
         {/* The radio: a ring, filled when chosen. */}
         <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? (danger ? colors.red : colors.primary) : colors.field, alignItems: "center", justifyContent: "center" }}>
@@ -162,7 +171,16 @@ export function StatusForm({
   const chosenLabel = chosen ? (statusHelp[chosen]?.label || statuses[chosen].label) : "";
   return (
     <View style={{ gap: 10 }} accessibilityRole="radiogroup">
-      {allowed.filter((k) => k !== "cancelled").map(row)}
+      <View style={[s.row,{justifyContent:"space-between",gap:6}]}>
+        <Text style={{flex:1,fontWeight:"700"}}>#{order.order_no} · {order.customer_name}</Text>
+        <Text style={s.muted}>{statuses[order.status].label}</Text>
+      </View>
+      <View style={[s.row,{gap:6,justifyContent:"space-between",flexWrap:"wrap"}]}>
+        <Text style={{fontWeight:"700"}}>{awaitingPayment(order)?"راجع الدفع":cashDue(order)>0?"للتحصيل "+money(cashDue(order),currency):"لا تحصيل نقدي"}</Text>
+        {onNote&&<Button outline icon="note" label="ملاحظة فقط" disabled={busy} onPress={onNote}/>}
+      </View>
+      <View style={[s.row,{flexWrap:"wrap",gap:7}]}>{allowed.filter((k) => k !== "cancelled").map(row)}</View>
+      {wide && chosen && chosen!=="cancelled" && <Text accessibilityLiveRegion="polite" style={s.muted}>{statusHelp[chosen]?.hint}</Text>}
       {/* The cancel stands apart, last, in the danger colour: it ends the order. */}
       {allowed.includes("cancelled") && (
         <View style={{ gap: 10, borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 }}>{row("cancelled")}</View>
@@ -179,7 +197,7 @@ export function StatusForm({
           placeholderTextColor={colors.muted}
           autoFocus={initial === "cancelled"}
           placeholder={chosen === "cancelled" ? "لماذا لن يُسلَّم الطلب؟" : "مثلاً: طلب التوصيل بعد الخامسة"}
-          style={[s.input, { height: 96, textAlignVertical: "top" }, error ? { borderColor: colors.red, borderWidth: 2 } : null]}
+          style={[s.input, { height: required ? 82 : 60, textAlignVertical: "top" }, error ? { borderColor: colors.red, borderWidth: 2 } : null]}
         />
       </View>
       {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
@@ -388,7 +406,7 @@ export function OrderDetails({
   const tone = isRestored(o) ? ("info" as const) : status.tone;
   const statusLabel = isRestored(o) ? "مسترجع من الإلغاء" : isPrivate(o) ? "طلب خاص" : status.label;
   return (
-    <View style={{ gap: 13 }}>
+    <View style={{ gap: 8 }}>
       <Express mode="detail" orderId={o.id} onHoldChange={setDisputedOrder} disabled={readonly} refresh={()=>onOpenOrder?.(o.id)}/>
       <View style={{ gap: 6 }}>
         <View style={[s.row, { justifyContent: "space-between" }]}>
@@ -397,8 +415,11 @@ export function OrderDetails({
             #{o.order_no} · {date(o.created_at)}
           </Text>
         </View>
-        <Text style={{ fontWeight: "700", fontSize: 20 }}>{o.customer_name}</Text>
-        <Text style={s.muted}>آخر تغيير للحالة {date(o.status_at)}</Text>
+        <View style={[s.row,{flexWrap:"wrap",gap:8,justifyContent:"space-between"}]}>
+          <View style={[s.row,{gap:4,flexShrink:1}]}><Text style={{ fontWeight: "700", fontSize: 18,flexShrink:1 }}>{o.customer_name}</Text><TrustedMark variant="icon" trusted={isTrustedCustomer(o)} testID="order-trusted" /></View>
+          <View><Text style={s.muted}>{disputed?"التحصيل موقوف":awaitingPayment(o)?"بانتظار الدفع":cashDue(o)>0?"للتحصيل":"لا تحصيل"}</Text>
+            {!disputed && !awaitingPayment(o) && <Text style={{fontWeight:"700",fontSize:19}}>{money(cashDue(o),currency)}</Text>}</View>
+        </View>
       </View>
       <DuplicateMark
         variant="notice"
@@ -407,9 +428,9 @@ export function OrderDetails({
         canOpen={(n) => snapshot.orders.some((x) => x.order_no === n)}
         onOpen={onOpenOrder ? (n) => { const other = snapshot.orders.find((x) => x.order_no === n); if (other) onOpenOrder(other.id); } : undefined}
       />
-      <TrustedMark variant="notice" trusted={isTrustedCustomer(o)} testID="order-trusted" />
+
       <CustomerChannelMark variant="notice" customer={isCustomerChannel(o)} testID="order-channel" />
-      <OrderStepper order={o} />
+
       {(() => {
         const hold = snapshot.holds?.find((h) => h.order_id === o.id);
         const wait = openStatuses.includes(o.status) ? waitByOrder(snapshot.waitSupply).get(o.id) : undefined;
@@ -457,6 +478,45 @@ export function OrderDetails({
           {mapLink(o) && <Button style={{ flex: 1 }} label="الخريطة" outline icon="pin" onPress={() => link(mapLink(o)!)} />}
         </View>
       </Card>
+      <View style={[s.row,{flexWrap:"wrap",gap:6}]}>
+        {openStatuses.includes(o.status) && <Button style={{flexGrow:1}} label="تغيير الحالة / ملاحظة" icon="flag" disabled={readonly} onPress={onStatus}/>}
+        <Button style={{flexGrow:1}} label={show?"تحديث السجل":"سجل الطلب"} outline icon="note" onPress={load}/>
+      </View>
+      {show && (
+        <View style={{ gap: 8 }}>
+          {error ? (
+            <Text style={{ color: colors.red }}>{error}</Text>
+          ) : events === null ? (
+            <ListLoading label="جارٍ تحميل السجل" count={2} lines={1} amount={false} />
+          ) : events.length ? (
+            events.slice(0, historyLimit).map((e, i) => (
+              <View
+                key={e.id || i}
+                style={{
+                  borderRightWidth: 2,
+                  borderColor: statuses[e.status] ? toneColors(colors, statuses[e.status].tone).ink : colors.primary,
+                  paddingRight: 10,
+                }}
+              >
+                <Text style={{ fontWeight: "700" }}>
+                  {statuses[e.status]?.label || e.status} · {date(e.created_at)}
+                </Text>
+                {e.note && <Text style={s.muted}>{e.note}</Text>}
+              </View>
+            ))
+          ) : (
+            <Text>لا أحداث مسجلة لهذا الطلب</Text>
+          )}
+          {events && events.length > historyLimit && (
+            <Button
+              label="أحداث أقدم"
+              outline
+              onPress={() => setHistoryLimit(historyLimit + 50)}
+            />
+          )}
+        </View>
+      )}
+      <ProductCheck key={JSON.stringify(o.order_items.map(i=>[i.id,i.product_id,i.qty]))} order={o} stock={snapshot.stock}/>
       <Accordion title={"المنتجات (" + o.order_items.reduce((n, i) => n + Number(i.qty), 0) + " قطعة)"} initiallyOpen testID="order-products">
         {o.order_items.map((i) => (
           <View key={i.id} style={{ borderBottomWidth: 1, borderColor: colors.border }}>
@@ -475,6 +535,7 @@ export function OrderDetails({
         </Text>
         {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontWeight: "700" }} testID="order-offer-line">{orderOfferLine(o, currency)}</Text>}
         {disputed ? <Text style={{ color: colors.red }}>التحصيل موقوف للمراجعة</Text> : <Text testID="order-cash-due" style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>المطلوب {money(cashDue(o), currency)}</Text>}
+        {!disputed && !awaitingPayment(o) && cashDue(o)>0 && openStatuses.includes(o.status) && (!o.payment_method||o.payment_method==="cash") && <CashCheck key={o.id} order={o} currency={currency}/>}
         <WalletPaidNote order={o} currency={currency} testID="order-wallet-note" />
       </Accordion>
       {!!o.payment_method && (o.payment_method !== "cash" || o.delivery_mode === "door" || canChangePayment(o)) && (
@@ -555,54 +616,10 @@ export function OrderDetails({
           )}
         </View>
       )}
-      <Button
-        label={show ? "إعادة تحميل سجل الطلب" : "سجل الطلب"}
-        outline
-        icon="note"
-        onPress={load}
-      />
-      {show && (
-        <View style={{ gap: 8 }}>
-          {error ? (
-            <Text style={{ color: colors.red }}>{error}</Text>
-          ) : events === null ? (
-            <ListLoading label="جارٍ تحميل السجل" count={2} lines={1} amount={false} />
-          ) : events.length ? (
-            events.slice(0, historyLimit).map((e, i) => (
-              <View
-                key={e.id || i}
-                style={{
-                  borderRightWidth: 2,
-                  borderColor: statuses[e.status] ? toneColors(colors, statuses[e.status].tone).ink : colors.primary,
-                  paddingRight: 10,
-                }}
-              >
-                <Text style={{ fontWeight: "700" }}>
-                  {statuses[e.status]?.label || e.status} · {date(e.created_at)}
-                </Text>
-                {e.note && <Text style={s.muted}>{e.note}</Text>}
-              </View>
-            ))
-          ) : (
-            <Text>لا أحداث مسجلة لهذا الطلب</Text>
-          )}
-          {events && events.length > historyLimit && (
-            <Button
-              label="أحداث أقدم"
-              outline
-              onPress={() => setHistoryLimit(historyLimit + 50)}
-            />
-          )}
-        </View>
-      )}
+      <OrderStepper order={o} />
+      <Text style={s.muted}>آخر تغيير للحالة {date(o.status_at)}</Text>
       {openStatuses.includes(o.status) && (
         <>
-          <Button
-            label="تغيير الحالة / ملاحظة"
-            icon="note"
-            disabled={readonly}
-            onPress={onStatus}
-          />
           {onEdit && canEditItems(o) && (
             <Button label="تعديل المنتجات" icon="edit" outline disabled={readonly} onPress={onEdit} testID="edit-items" />
           )}

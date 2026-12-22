@@ -1,3 +1,4 @@
+import { useLiveRevision } from "../services/liveBus";
 // Captain stock (hundreds of products): one screen for finding a product and seeing what is free to sell.
 // Journey: entry (content-shaped rows) → search by name or code / scan a barcode / state filter / category → the list
 // swaps → more pages → tap → detail sheet with the product's movements → restock → back.
@@ -5,7 +6,7 @@
 // reads the saved snapshot, read-only. Numbers belong to each product (store-wide totals add unlike products).
 // NatureCare identity, RTL, card densities from the preferences; every motion has a still alternative.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Image, Platform, Pressable, ScrollView, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Easing, FlatList, Image, Platform, Pressable, ScrollView, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Pull, Stagger, type Refresh } from "./motion";
 import { Button, Icon, RollingNumber, Sheet, StatusBadge, Text, UiContext, useMotion, useTheme } from "./primitives";
@@ -13,9 +14,10 @@ import { useAnimatedValue } from "./animation";
 import { SkeletonBlock } from "./Loading";
 import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
 import { api, NetworkError } from "../services/api";
-import { when } from "../domain/operations34";
+import { digits, invoiceStatusLabels, type StockInvoiceDetails } from "../domain/inventory";
+import { damascusDay, shiftDay, when } from "../domain/operations34";
 import {
-  STOCK_PAGE, categoryKey, localStockPage, narrowRows, movementIcon, movementNote, movementReference, movementTitle, movementTone, signedQty,
+  validPeriod, type HistoryFilter, type ProductInvoice, STOCK_PAGE, categoryKey, rowFromStock, localStockPage, narrowRows, movementIcon, movementNote, movementReference, movementTitle, movementTone, signedQty,
   type MovementPage, type StockFilter, type StockFilters, type StockPage, type StockRow, type StockState,
 } from "../domain/stock";
 import type { Snapshot } from "../domain/types";
@@ -40,10 +42,11 @@ function useHaptic() {
 }
 
 /** Press feedback (Motion UI 1): dips to `depth` while held and springs back. */
-function Tap({ children, onPress, depth = 0.97, style, ...a11y }: {
+function Tap({ children, onPress, depth = 0.97, style, outer, ...a11y }: {
   children: React.ReactNode;
   onPress: () => void;
   depth?: number;
+  outer?:StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
   accessibilityRole?: "button" | "radio" | "switch";
   accessibilityLabel?: string;
@@ -56,7 +59,7 @@ function Tap({ children, onPress, depth = 0.97, style, ...a11y }: {
     if (motion) Animated.spring(v, { toValue: x, useNativeDriver: native, speed: 40, bounciness: x === 1 ? 8 : 0 }).start();
   };
   return (
-    <Pressable onPressIn={() => to(depth)} onPressOut={() => to(1)} onPress={onPress} {...a11y}>
+    <Pressable style={outer} onPressIn={() => to(depth)} onPressOut={() => to(1)} onPress={onPress} {...a11y}>
       <Animated.View style={[{ transform: [{ scale: v }] }, style]}>{children}</Animated.View>
     </Pressable>
   );
@@ -393,7 +396,104 @@ function MovementRow({ m, index, group }: { m: MovementPage["rows"][number]; ind
 }
 
 /** The product's movements in the captain's warehouse: newest first, 30 at a time, with the paper behind each. */
-function Movements({ productId, live, readonly }: { productId: string; live: boolean; readonly: boolean }) {
+function HistoryOptions({items,value,select}:{items:[string,string][];value:string;select:(v:string)=>void}){
+  const {s,colors}=useTheme();
+  return <View style={[s.row,{gap:5,flexWrap:"wrap"}]}>{items.map(([id,label])=><Pressable
+    key={id} accessibilityRole="radio" accessibilityState={{checked:value===id}}
+    onPress={()=>select(id)} style={{flexGrow:1,minWidth:48,minHeight:48,paddingHorizontal:7,borderRadius:12,
+      alignItems:"center",justifyContent:"center",backgroundColor:value===id?colors.primary:colors.soft}}>
+    <Text style={{fontWeight:"700",color:value===id?"#fff":colors.primary,fontSize:13}}>{label}</Text>
+  </Pressable>)}</View>;
+}
+function ProductHistory({productId,live,readonly}:{productId:string;live:boolean;readonly:boolean}){
+  const [mode,change]=useState<"moves"|"invoices">("moves");
+  const [aspect,setAspect]=useState("all"),[status,setStatus]=useState("all");
+  const [period,setPeriod]=useState("all"),[ref,setRef]=useState(""),[more,setMore]=useState(false);
+  const today=damascusDay();
+  const [start,setStart]=useState(shiftDay(today,-6)),[end,setEnd]=useState(today);
+  const {s,colors}=useTheme();
+  const from=period==="custom"?start:period==="all"?"":shiftDay(today,1-Number(period));
+  const to=period==="custom"?end:period==="all"?"":today;
+  const query=useMemo<HistoryFilter>(()=>({mode,aspect,status,reference:digits(ref).trim().replace(/^#/,""),from,to}),[mode,aspect,status,ref,from,to]);
+  const active=!!ref||period!=="all"||aspect!=="all"||status!=="all";
+  const revision=useLiveRevision(mode==="invoices"?"invoices":"stock",live);
+  const key=JSON.stringify(query)+":"+revision;
+  return <View style={{gap:8}}>
+    <HistoryOptions items={[["moves","الحركات"],["invoices","الفواتير"]]} value={mode} select={k=>{
+      change(k==="moves"?"moves":"invoices");setAspect("all");setStatus("all");setRef("");
+    }}/>
+    {live && <>
+      <HistoryOptions items={mode==="moves"?[["all","الكل"],["in","وارد"],["out","صادر"],["transfer","مناقلات"]]:
+        [["all","الكل"],["self","ذاتية"],["admin","إدارية"]]} value={aspect} select={setAspect}/>
+      {mode==="invoices"&& <HistoryOptions value={status} select={setStatus}
+        items={[["all","كل الحالات"],["approved","معتمدة"],["pending","معلّقة"],["rejected","مرفوضة"]]}/>}
+      <View style={[s.row,{gap:6}]}>
+        <Button style={{flex:1}} label={more?"طيّ الفلاتر":active?"الفترة والبحث · مفلتر":"الفترة والبحث"} outline icon="sliders" onPress={()=>setMore(!more)}/>
+        {active&&<Button outline label="مسح" onPress={()=>{setRef("");setPeriod("all");setAspect("all");setStatus("all")}}/>}
+      </View>
+      {more&&<>
+        <HistoryOptions value={period} select={setPeriod} items={[["all","كل الوقت"],["1","اليوم"],["7","7 أيام"],["30","30 يوماً"],["custom","فترة"]]}/>
+        {period==="custom"&&<View style={[s.row,{gap:6}]}>{[start,end].map((value,i)=>
+          <View key={i} style={{flex:1}}><Text style={s.muted}>{i?"إلى":"من"} · سنة-شهر-يوم</Text>
+            <TextInput accessibilityLabel={i?"نهاية الفترة":"بداية الفترة"} style={s.input} value={value}
+              onChangeText={v=>(i?setEnd:setStart)(digits(v))} maxLength={10}/></View>)}</View>}
+        <TextInput style={s.input} placeholderTextColor={colors.muted} placeholder="رقم المرجع أو النص" accessibilityLabel="البحث في سجل المنتج" value={ref} maxLength={60} onChangeText={setRef}/>
+      </>}
+      {!!from&&<Text style={s.muted}>{from} — {to} · دمشق</Text>}
+    </>}
+    {period==="custom"&&!validPeriod(from,to)?<Text accessibilityRole="alert" style={{color:colors.red}}>راجع تاريخ البداية والنهاية</Text>:
+      mode==="moves"?<Movements key={key} productId={productId} live={live} readonly={readonly} query={query}/>:
+      live?<ProductInvoices key={key} product={productId} query={query}/>:<Text style={s.muted}>يتطلب سجل الفواتير اتصالاً بالخادم.</Text>}
+  </View>;
+}
+
+function ProductInvoices({product,query}:{product:string;query:HistoryFilter}){
+  const {colors,s}=useTheme();
+  const [page,setPage]=useState<{rows:ProductInvoice[];total:number}>();
+  const [error,setError]=useState(""),[loading,setLoading]=useState(true);
+  const [invoice,setInvoice]=useState<StockInvoiceDetails>();
+  const version=useRef(0);
+  const load=useCallback(async(offset:number)=>{
+    const seq=++version.current;
+    setError("");setLoading(true);
+    try {
+      const result=await api.productHistory<ProductInvoice>(product,query,offset);
+      if(seq===version.current)setPage(old=>({...result, rows:offset?[...(old?.rows||[]),...result.rows]:result.rows}));
+    }catch(e){if(seq===version.current)setError(message(e))}
+    finally{if(seq===version.current)setLoading(false)}
+  },[product,query]);
+  useEffect(()=>{
+    const timer=setTimeout(()=>void load(0),query.reference?280:0);
+    return ()=>{clearTimeout(timer);version.current++};
+  },[load,query.reference]);
+  const inspect=async(id:string)=>{
+    const seq=++version.current;
+    setError("");setLoading(true);
+    try{const entry=await api.stockInvoice(id);if(seq===version.current)setInvoice(entry)}
+    catch(e){if(seq===version.current)setError(message(e))}
+    finally{if(seq===version.current)setLoading(false)}
+  };
+  return <View testID="product-invoices" style={{gap:8}}>
+    {page&&<Text style={s.muted}>فواتير الصنف · {page.total}</Text>}
+    {page?.rows.map(r=><View key={r.id} style={{gap:5,borderBottomWidth:1,borderColor:colors.border,paddingVertical:6}}>
+      <Pressable disabled={loading} accessibilityRole="button" accessibilityState={{expanded:invoice?.id===r.id}}
+        onPress={()=>invoice?.id===r.id?setInvoice(undefined):void inspect(r.id)} style={{minHeight:50}}>
+        <Text style={{fontWeight:"700"}}>#{r.invoice_no} · {r.submitted_by_admin?"إدارية":"ذاتية"} · {invoiceStatusLabels[r.status]} · ×{r.qty}</Text>
+        <Text style={s.muted}>{r.received_on} · {r.reference} · {r.source}</Text>
+      </Pressable>
+      {invoice?.id===r.id&&<View style={{padding:10,borderRadius:12,backgroundColor:colors.soft}}>
+        {invoice.items.map(x=><Text key={x.product_id} style={{fontWeight:x.product_id===product?"700":"400"}}>{x.name} × {x.qty}</Text>)}
+        {!!invoice.note&&<Text>{invoice.note}</Text>}{!!invoice.decision_note&&<Text>{invoice.decision_note}</Text>}
+      </View>}
+    </View>)}
+    {loading&&<MovementSkeleton count={2}/>}
+    {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
+    {!loading&&(error||page&&page.rows.length<page.total)?<Button outline label={error?"إعادة المحاولة":"فواتير أقدم"} onPress={()=>void load(error?0:page?.rows.length||0)}/>:null}
+    {page?.total===0&&<Text style={s.muted}>لا فواتير مطابقة لهذا الصنف.</Text>}
+  </View>;
+}
+
+function Movements({ productId, live, readonly, query }: { productId: string; live: boolean; readonly: boolean; query:HistoryFilter }) {
   const { colors, s } = useTheme();
   const [state, setState] = useState<{ page?: MovementPage; rows: MovementPage["rows"]; loading: boolean; more: boolean; error: string; missing: boolean }>(
     { rows: [], loading: live, more: false, error: "", missing: false });
@@ -402,18 +502,19 @@ function Movements({ productId, live, readonly }: { productId: string; live: boo
     const v = ++version.current;
     setState((x) => ({ ...x, loading: offset === 0, more: offset > 0, error: "" }));
     try {
-      const page = await api.stockMovements(productId, offset);
+      const page = query.aspect==="all"&&!query.reference&&!query.from ? await api.stockMovements(productId, offset)
+        : {...await api.productHistory<MovementPage["rows"][number]>(productId,query,offset),offset,page_size:30,on_hand:null};
       if (v !== version.current) return;
       if (!page) setState((x) => ({ ...x, loading: false, more: false, missing: true }));
       else setState((x) => ({ page, rows: offset ? [...x.rows, ...page.rows] : page.rows, loading: false, more: false, error: "", missing: false }));
     } catch (e) {
       if (v === version.current) setState((x) => ({ ...x, loading: false, more: false, error: message(e) }));
     }
-  }, [productId]);
+  }, [productId,query]);
   useEffect(() => {
-    if (live) void load(0);
-    return () => { version.current++; };
-  }, [live, load]);
+    const timer=live?setTimeout(()=>void load(0),query.reference?280:0):undefined;
+    return () => { clearTimeout(timer);version.current++; };
+  }, [live,load,query.reference]);
   const total = state.page?.total ?? 0;
   const note = (icon: string, text: string, action?: React.ReactNode) => (
     <View style={[s.row, { gap: 10, backgroundColor: colors.soft, borderRadius: 14, padding: 12 }]}>
@@ -444,8 +545,8 @@ function Movements({ productId, live, readonly }: { productId: string; live: boo
             {state.rows.map((m, i) => <MovementRow key={m.id} m={m} index={i} group={"movements:" + productId} />)}
             {state.more ? <MovementSkeleton count={2} /> : null}
             {state.error ? <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{state.error}</Text> : null}
-            {!state.more && state.rows.length < total ? (
-              <Button label={`عرض حركات أقدم (${total - state.rows.length})`} outline onPress={() => void load(state.rows.length)} />
+            {state.rows.length < total ? (
+              <Button disabled={state.more} label={`عرض حركات أقدم (${total - state.rows.length})`} outline onPress={() => void load(state.rows.length)} />
             ) : null}
           </View>
         )}
@@ -514,7 +615,7 @@ function Detail({ item, low, levels, live, readonly, onClose, onRestock }: {
         {state === "low" ? <Text style={{ color: colors.warning, textAlign: "center", fontWeight: "700" }}>يُعدّ المنتج منخفضاً عند {low} قطع أو أقل</Text> : null}
         {state === "out" ? <Text style={{ color: colors.red, textAlign: "center", fontWeight: "700" }}>لا متاح للبيع حالياً</Text> : null}
         <View style={{ height: 1, backgroundColor: colors.border }} />
-        <Movements productId={item.product_id} live={live} readonly={readonly} />
+        <ProductHistory key={item.product_id} productId={item.product_id} live={live} readonly={readonly} />
       </View>
     </Sheet>
   );
@@ -583,12 +684,12 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
     return () => clearTimeout(t);
   }, [readonly, fetchPage, filters.search]);
   // The header's refresh (a new snapshot) reloads the first page too.
-  const stamp = useRef(data.savedAt);
+  const stamp = useRef(data.stock);
   useEffect(() => {
-    if (stamp.current === data.savedAt) return;
-    stamp.current = data.savedAt;
+    if (stamp.current === data.stock) return;
+    stamp.current = data.stock;
     if (!readonly && memory.server !== false) queueMicrotask(() => void fetchPage(0));
-  }, [data.savedAt, readonly, fetchPage]);
+  }, [data.stock, readonly, fetchPage]);
   // Offline is the saved list whatever the server said before.
   const effective: Source = readonly ? "local" : source;
   const local = useMemo(() => (effective === "local" ? localStockPage(data.stock, low, filters, 0, shown) : undefined),
@@ -632,6 +733,7 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
     [filter, setFilter] = useState<StockFilter>(initialFilter),
     [category, setCategory] = useState<string | null>(memory.category),
     [grouped, setGrouped] = useState(memory.grouped),
+    [listMode,setListMode]=useState(false),
     [collapsed, setCollapsed] = useState<string[]>(memory.collapsed),
     [shown, setShown] = useState(STOCK_PAGE),
     [open, setOpen] = useState<StockRow | null>(null),
@@ -665,6 +767,7 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
   const warehouseTotal = categories.length ? categories.reduce((n, c) => n + c.total, 0) : (page?.categories ?? []).reduce((n, c) => n + c.total, 0);
   // A remembered category the list no longer has (another account, another source) is ignored, not shown empty.
   const activeCategory = category && page && !page.categories.some((c) => categoryKey(c) === category) ? null : category;
+  const directory=warehouseTotal>4&&!!categories.length&&!activeCategory&&!needle&&filter==="all"&&!grouped&&!listMode;
   const useGroups = grouped && !activeCategory;
   const counts = page?.counts ?? { all: 0, low: 0, out: 0, reserved: 0 };
   const filtering = filter !== "all" || !!activeCategory || !!needle;
@@ -706,12 +809,14 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
     return { kind: "missing", title: "لا منتج بهذا الباركود", detail: "تأكد من الرقم، أو اطلب من الإدارة تسجيل الباركود على المنتج." };
   }, [data.stock, stock.low, stock.source]);
   const density = prefs.cardDensity;
-  const rows: React.ReactNode[] = [];
+  const latest=open&&data.stock.find(x=>x.product_id===open.product_id);
+  const detail=open&&(stock.rows.find(x=>x.product_id===open.product_id)??(latest?rowFromStock(latest,stock.low):open));
+  const rows: React.ReactElement[] = [];
   let lastGroup: string | null = null;
   let n = 0;
   const groups = page?.groups ?? [];
   // A box and its sachets are one card, where the first of the two stood (docs/packs.ar.md).
-  for (const item of packPairs(stock.rows)) {
+  for (const item of packPairs(directory ? [] : stock.rows)) {
     const i = item.kind === "row" ? item.row : (item.box ?? item.sachet)!;
     const g = i.category_id ?? "none";
     if (useGroups && g !== lastGroup) {
@@ -738,13 +843,37 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
   return (
     <>
     <Pull refresh={refresh}>
-      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <FlatList
+        testID="stock-list" data={stock.loading||directory?[]:rows}
+        keyExtractor={item=>String(item.key)}
+        initialNumToRender={8} windowSize={7} maxToRenderPerBatch={6}
+        contentContainerStyle={s.content}
+        keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+        renderItem={({item})=><View style={{opacity:stock.refreshing?0.55:1}}>{item}</View>}
+        ListHeaderComponent={<View style={{gap:10}}>
         {header}
         <SearchBar value={q} onChange={(v) => pick(() => setQ(v))} onScan={() => { tick(); setScanning(true); }} />
         <StateTabs value={filter} onChange={(f) => pick(() => setFilter(f))} counts={counts} reserved={stock.levels} />
-        {categories.length ? (
-          // One line that scrolls sideways: the list stays on the first screen however many categories exist.
-          // The layout is mirrored by hand (row-reverse), so the scroll starts at the right edge, where Arabic starts.
+        {directory ? <View testID="stock-categories" style={{gap:8}}>
+          <View style={[s.row,{gap:8}]}>
+            <Text style={{flex:1,fontWeight:"700"}}>التصنيفات · {categories.length}</Text>
+            <Button outline icon="list" label="عرض القائمة" onPress={()=>setListMode(true)}/>
+          </View>
+          <View style={[s.row,{flexWrap:"wrap",gap:8}]}>
+            {categories.map(c=>{
+              const label=c.name||NONE,k=categoryKey(c);
+              return <Tap outer={{flexBasis:"47%",flexGrow:1}} key={k} accessibilityRole="radio" accessibilityLabel={label+" "+c.total} accessibilityState={{checked:false}}
+                onPress={()=>pick(()=>{memory.category=k;setCategory(k)})} style={[s.card,s.row,{flexGrow:1,padding:10,minHeight:72,gap:8}]}>
+                <View style={{backgroundColor:colors.soft,padding:8,borderRadius:12}}><Icon name="tag" size={20} color={colors.primary}/></View>
+                <View style={{flex:1}}><Text style={{fontWeight:"700"}}>{label}</Text><Text style={s.muted}>{c.total} صنف</Text></View>
+              </Tap>
+            })}
+          </View>
+        </View> : categories.length ? (
+          <View style={{gap:4}}>
+          {(activeCategory||listMode||grouped) && <Pressable accessibilityRole="button" onPress={()=>pick(()=>{reset();setListMode(false);memory.grouped=false;setGrouped(false)})}
+            style={[s.row,{minHeight:48,gap:6}]}><Icon name="grid" size={18} color={colors.primary}/><Text style={{color:colors.primary,fontWeight:"700"}}>التصنيفات</Text>
+            <Text style={{flex:1}}>{categories.find(c=>categoryKey(c)===activeCategory)?.name}</Text></Pressable>}
           <ScrollView ref={catScroll} horizontal showsHorizontalScrollIndicator={false} onContentSizeChange={() => catScroll.current?.scrollToEnd({ animated: false })} testID="stock-categories" contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
             {!activeCategory ? (
               <Tap accessibilityRole="switch" accessibilityLabel="عرض المنتجات حسب التصنيف" accessibilityState={{ checked: grouped }} onPress={() => pick(() => { memory.grouped = !grouped; setGrouped(!grouped); })} style={[...chipStyle(grouped), s.row, { gap: 6, borderColor: colors.action }]}>
@@ -764,15 +893,16 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
                 </Tap>
               );
             })}
-          </ScrollView>
+          </ScrollView></View>
         ) : null}
         {stock.source === "local" && (readonly || stock.fallback) ? (
           <SourceNotice text={readonly ? "بلا اتصال: تعرض آخر جرد محفوظ للقراءة فقط." : "تعذّر الوصول إلى الخادم؛ تعرض آخر جرد محفوظ."} onRetry={readonly ? undefined : stock.retry} />
         ) : null}
-        {stock.loading ? (
+        {directory ? null : stock.loading ? (
           <StockSkeleton density={density} />
         ) : stock.rows.length ? (
           <>
+            <SwapIn identity={`${filter}|${activeCategory}|${useGroups}`}>
             <View style={[s.row, { justifyContent: "space-between", minHeight: 28 }]}>
               <Text testID="stock-count" style={{ color: colors.muted, fontSize: 13 }}>{total > stock.rows.length ? `عرض ${stock.rows.length} من ${total} منتج` : `${total} منتج`}</Text>
               {filtering ? (
@@ -780,11 +910,15 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
                   <Text style={{ color: colors.action, fontSize: 13, fontWeight: "700" }}>مسح الفلاتر</Text>
                 </Pressable>
               ) : null}
-            </View>
-            <SwapIn identity={`${filter}|${activeCategory}|${useGroups}`}>
-              {/* While a new filter loads, the current rows stay readable and dim instead of flashing to a skeleton. */}
-              <View style={{ gap: 10, opacity: stock.refreshing ? 0.55 : 1 }} accessibilityState={{ busy: stock.refreshing }}>{rows}</View>
-            </SwapIn>
+            </View></SwapIn>
+          </>
+        ) : stock.refreshing || stock.source === "probe" ? (
+          <StockSkeleton count={3} density={density} />
+        ) : (
+          <Hint kind={!warehouseTotal ? "none" : needle || activeCategory ? "match" : filter === "all" ? "match" : filter} onReset={warehouseTotal && filtering ? reset : undefined} />
+        )}
+        </View>}
+        ListFooterComponent={!directory&&stock.rows.length?<View style={{gap:8}}>
             {stock.more ? <StockSkeleton count={2} density={density} label="جارٍ تحميل المزيد" /> : null}
             {stock.error ? (
               <View style={[s.row, { gap: 8 }]}>
@@ -793,15 +927,10 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
               </View>
             ) : null}
             {stock.hasMore && !stock.more && !stock.error ? <Button label={`عرض المزيد (${total - stock.rows.length})`} outline onPress={loadMore} /> : null}
-          </>
-        ) : stock.refreshing || stock.source === "probe" ? (
-          <StockSkeleton count={3} density={density} />
-        ) : (
-          <Hint kind={!warehouseTotal ? "none" : needle || activeCategory ? "match" : filter === "all" ? "match" : filter} onReset={warehouseTotal && filtering ? reset : undefined} />
-        )}
-      </ScrollView>
+        </View>:undefined}
+      />
     </Pull>
-      {open ? <Detail item={open} low={stock.low} levels={stock.levels} live={stock.source === "server" && !readonly} readonly={readonly} onClose={() => setOpen(null)} onRestock={onRestock} /> : null}
+      {detail ? <Detail item={detail} low={stock.low} levels={stock.levels} live={stock.source === "server" && !readonly} readonly={readonly} onClose={() => setOpen(null)} onRestock={onRestock} /> : null}
       {packSheet ? <PackSheet pack={packSheet.pack} action={packSheet.action} onClose={() => setPackSheet(null)} onDone={packDoneFor(packSheet.pack, packSheet.action)} /> : null}
       {scanning ? (
         <BarcodeScanner title="البحث بالباركود" hint="امسح باركود المنتج لتفتح بطاقته وحركته." onCode={onCode} onClose={() => setScanning(false)} />
