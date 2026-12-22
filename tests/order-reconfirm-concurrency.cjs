@@ -141,5 +141,27 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    assert.equal(await orders(),before);
   }
   console.log('5. an offer cancelled while five sends wait: all refused at the old price');
+
+  // 6. An offer whose time runs out while the sends wait: a request that reached the server before the end keeps the price
+  //    she confirmed (the order's own time is before the end too); one that reaches it after the end is refused.
+  {
+   const quotes=[];
+   await raw(`insert into product_offers(id,title,kind,scope,product_ids,discount_type,discount_value,position,active,starts_at,ends_at,channels)
+    values(gen_random_uuid(),'Last seconds','discount','products',array[$1::uuid],'percent',20,1,true,now()-interval '1 hour',clock_timestamp()+interval '4 seconds',array['customer','personal'])`,[id(1)]);
+   for(const [i,name] of names.entries())quotes.push(await channels[name].quote(sellers[i]));
+   const before=await orders(),base=n;n+=names.length*2;
+   await admin.query('begin');await admin.query('select pg_advisory_xact_lock(61371,1)');
+   const sends=names.map((name,i)=>channels[name].submit(sellers[i],base+1+i,quotes[i]));
+   await sleep(200);
+   await raw("select pg_sleep(greatest(0,extract(epoch from ends_at-clock_timestamp()))+0.3) from product_offers where title='Last seconds'");
+   await admin.query('commit');
+   const ids=await Promise.all(sends);
+   assert.equal(await orders(),before+names.length);
+   for(const [i,name] of names.entries())assert.equal(Number((await raw('select total from orders where id=$1',[ids[i]]))[0].total),Number(quotes[i].total),name);
+   assert.equal(Number((await raw("select count(*) n from orders o,product_offers f where f.title='Last seconds' and o.id=any($1::uuid[]) and o.created_at<f.ends_at",[ids]))[0].n),names.length);
+   for(const [i,name] of names.entries())await assert.rejects(channels[name].submit(sellers[i],base+1+names.length+i,quotes[i]),/تغيّر السعر|changed/,name);
+   assert.equal(await orders(),before+names.length);
+  }
+  console.log('6. an offer that runs out: kept for a request that arrived before its end, refused for one after it');
  }finally{await Promise.allSettled(conns.map(x=>x.end()));}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});
