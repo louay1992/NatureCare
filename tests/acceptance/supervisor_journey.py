@@ -1031,6 +1031,10 @@ def due_today(flag):
 def check_today_badge(expected):
     # «تابعي اليوم: N» sits on the row of the heading «بانتظار المتابعة»: bring the heading on screen first (it can be on either
     # side), then read that row, so a badge off screen is never taken for a missing one.
+    # It heads the home, above the card just used: go back to the top first. The search alone swiped down to the end of the
+    # list first and spent its 40 s one swipe short of the heading (job 157216838079, API 30).
+    for _ in range(4):
+        page_swipe(900, 1500)
     find("بانتظار المتابعة", exact=True, timeout=40, back="both")
     badges = [n for n in dump().iter("node") if (n.get("resource-id") or "").endswith("inbox-today")]
     if expected:
