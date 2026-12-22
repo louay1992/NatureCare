@@ -9,7 +9,8 @@
 --
 -- With close = true an attempt that never arrived is closed as well: a send still on its way finds it closed and is
 -- answered 'conflict' by customer_submit_order (its content is not this one's), so what she orders next cannot become a
--- second order. An attempt that did arrive is answered as above and stays as it is.
+-- second order. An attempt that did arrive is answered as above and stays as it is. Each closing keeps one small row, so
+-- one customer closes twenty attempts in a day at most ('TOO_MANY'); asking and ordering have no such limit.
 --
 -- Nothing that exists changes: no table, policy, function or grant. Rollback: docs/verification/order-reconfirm-rollback.sql.
 create function public.customer_order_answer(p_request uuid, p_close boolean default false) returns jsonb
@@ -24,6 +25,12 @@ begin
   select * into attempt from public.customer_order_submissions where customer_id = me and request_id = p_request;
   if attempt.request_id is null then
     if coalesce(p_close, false) then
+      -- One closing of hers at a time from here, so two at once cannot both be the twentieth.
+      perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('customer-close:' || me::text, 0));
+      if (select count(*) from public.customer_order_submissions where customer_id = me and fingerprint = ''::bytea
+        and created_at > pg_catalog.now() - interval '24 hours') >= 20 then
+        raise exception 'TOO_MANY' using errcode = 'P0001', detail = 'بدأت من جديد مرات كثيرة خلال يوم. أعد المحاولة لاحقاً.';
+      end if;
       insert into public.customer_order_submissions(customer_id, request_id, fingerprint) values (me, p_request, ''::bytea);
       return '{"status":"closed"}'::jsonb;
     end if;

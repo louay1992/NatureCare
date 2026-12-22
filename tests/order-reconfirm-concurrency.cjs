@@ -188,7 +188,14 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     seen[closed.status]++;
     assert.equal(sent.status,closed.status==='closed'?'conflict':'ok',`round ${round}`);
     assert.equal(await orders(),before+(closed.status==='closed'?0:1),`round ${round}`);
+    // Each round is another day: one customer closes twenty attempts a day at most.
+    await raw("update customer_order_submissions set created_at=created_at-interval '1 day' where fingerprint=''::bytea");
    }
+   // Eighteen closed today, then five closings at once: two of them are the last of the day.
+   for(let i=0;i<18;i++)assert.equal((await ask(sellers[0],++n,true)).status,'closed');
+   const last=await Promise.allSettled(sellers.slice(0,5).map(x=>ask(x,++n,true)));
+   assert.equal(last.filter(r=>r.status==='fulfilled').length,2);
+   for(const r of last)if(r.status==='rejected')assert.match(r.reason.message,/TOO_MANY/);
    console.log(`7. a lost answer asked for while its send runs: the answer waits for it; forty closings against a send: ${seen.closed} closed without an order, ${seen.placed} gave the order back`);
   }
  }finally{await Promise.allSettled(conns.map(x=>x.end()));}

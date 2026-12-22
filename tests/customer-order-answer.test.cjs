@@ -53,6 +53,22 @@ test('order answer | closing an attempt that did arrive gives its order back and
  assert.deepEqual(await answer(21),{status:'gone'},'an order removed since is not called one that never arrived');
 });
 
+test('order answer | twenty attempts closed in a day, and no more: asking, closing one again and ordering still work',async t=>{
+ const {quote,submit,answer,orders,customer,c}=await world(t);
+ const closed=async()=>Number((await c.raw("select count(*) n from customer_order_submissions where fingerprint=''::bytea"))[0].n);
+ for(let n=0;n<20;n++)assert.deepEqual(await answer(100+n,true),{status:'closed'});
+ await assert.rejects(answer(120,true),e=>/TOO_MANY/.test(e.message)&&/خلال يوم/.test(e.detail));
+ assert.equal(await closed(),20,'the refused one left no row');
+ assert.deepEqual([await answer(120),await answer(119,true)],[{status:'none'},{status:'closed'}]);
+ assert.equal((await submit(121,await quote())).status,'ok','an order of hers is no closed attempt');
+ assert.equal((await answer(121,true)).status,'placed');
+ assert.equal(await orders(),1);
+ const reem=await customer('0944300002','ريم');
+ assert.deepEqual(await answer(120,true,reem),{status:'closed'},'each customer has her own');
+ await c.raw("update customer_order_submissions set created_at=now()-interval '25 hours' where request_id=$1",[key(100)]);
+ assert.deepEqual(await answer(120,true),{status:'closed'},'yesterday counts no more');
+});
+
 test('order answer | another customer, a guest, a seller and the staff learn nothing of her attempt',async t=>{
  const {quote,submit,answer,customer,c,ahmad,call}=await world(t);
  await submit(31,await quote());
