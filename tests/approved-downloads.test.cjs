@@ -62,7 +62,7 @@ test('no partial bootstrap or mismatched baseline, stale role does not block the
   await assert.rejects(sync([release('marketer', '1.9.3', 123), supervisor], null, accept), /baseline/);
   await assert.rejects(sync([marketer, supervisor], null, async () => { throw Error('certificate'); }), /certificate/);
   const previous = await pair();
-  const updates = [release('supervisor', '1.1.4', 123), release('marketer', '1.9.5', 124)];
+  const updates = [release('supervisor', '1.1.4', 123, 'b'.repeat(64)), release('marketer', '1.9.5', 124, 'c'.repeat(64))];
   const result = await sync(updates, previous, async role => { if (role === 'marketer') throw Error('bad checksum'); });
   assert.equal(result.changed, true);
   assert.deepEqual(result.failures, ['marketer: bad checksum']);
@@ -114,4 +114,55 @@ test('publishing runs only from trusted inputs and is separate from read-only AP
   assert.match(publish, /branch=approved-downloads/);
   assert.match(publish, /sha="\$PRIOR"/);
   assert.doesNotMatch(publish, /actions\/checkout|--force|git push|secrets\./);
+});
+
+test('manual audits reverify both signed packages but never rewrite an identical registry', async () => {
+  const prior = await pair();
+  const calls = [];
+  const result = await sync([marketer, supervisor], prior, async role => calls.push(role), true);
+  assert.deepEqual(calls, ['marketer', 'supervisor']);
+  assert.deepEqual(result, { next: prior, failures: [], changed: false });
+  const held = await sync([marketer, supervisor], prior, async role => {
+    if (role === 'supervisor') throw Error('wrong signer');
+  }, true);
+  assert.deepEqual(held, { next: prior, failures: ['supervisor: wrong signer'], changed: false });
+});
+
+test('both apps advance independently, converge on a retry and refuse to republish the same bytes', async () => {
+  const previous = await pair();
+  const nextM = release('marketer', '1.9.5', 121, 'b'.repeat(64));
+  const nextS = release('supervisor', '1.1.4', 124, 'c'.repeat(64));
+  for (const role of ['marketer', 'supervisor']) {
+    const candidates = [nextM, nextS, marketer, supervisor];
+    const held = await sync(candidates, previous, async key => { if (key === role) throw Error('unavailable'); });
+    assert.equal(held.changed, true);
+    assert.deepEqual(held.next.apps[role], previous.apps[role]);
+    const calls = [];
+    const retry = await sync(candidates, held.next, async key => calls.push(key));
+    assert.deepEqual(calls, [role]);
+    assert.deepEqual(retry.failures, []);
+    assert.deepEqual(Object.values(retry.next.apps).map(x => x.version), ['1.9.5', '1.1.4']);
+  }
+  for (const bad of [release('marketer', '1.9.5', 121), { ...nextM, published_at: '2025-01-01T00:00:00Z' }]) {
+    const held = await sync([bad, supervisor], previous, () => assert.fail('invalid advance'));
+    assert.equal(held.changed, false);
+    assert.match(held.failures[0], /refused by the account client/);
+  }
+});
+
+test('a missed tick is covered by staggered schedules and a trusted scheduled backup completion only', () => {
+  const file = readFileSync('.github/workflows/approved-downloads.yml', 'utf8');
+  assert.deepEqual([...file.matchAll(/cron: '([^']+)'\n +timezone: Asia\/Damascus/g)].map(m => m[1]),
+    ['17 7 * * *', '37 12 * * *', '47 18 * * *']);
+  for (const [path, event] of [['backup', 'schedule'], ['marketer-release', 'workflow_dispatch']]) {
+    const workflow = '.github/workflows/' + path + '.yml';
+    const name = readFileSync(workflow, 'utf8').match(/^name: (.*)$/m)[1];
+    assert.ok(file.includes('      - ' + name + '\n'));
+    assert.ok(file.includes("workflow_run.path == '" + workflow + "' &&\n      github.event.workflow_run.event == '" + event + "'"));
+  }
+  assert.match(file, /workflow_run.head_repository.full_name == github.repository/);
+  assert.match(file, /workflow_run.head_branch == 'main'/);
+  assert.match(file, /cancel-in-progress: false/);
+  assert.match(file, /release.tag_name, 'marketer-v'/);
+  assert.match(file, /release.tag_name, 'supervisor-v'/);
 });

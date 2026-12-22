@@ -22,12 +22,19 @@ function app(count = 650, pageSize = 300) {
   const calls: string[] = [];
   let server = Array.from({ length: count }, (_, i) => order(count - i)); // newest first
   let catalogues = 0;
+  let held: Catalog | undefined;
   let cursors: SyncCursors = {};
   let shown = { catalog: false, orders: false };
   let confirmed: { catalog?: Catalog; orders?: Order[] } = {};
   const landed: string[] = [];
   const source = {
-    catalog: async () => { calls.push("commerce_catalog"); return { products: ["p1"], read: ++catalogues }; },
+    // A light sync is the catalogue delta (catalogue_sync with her cursor): nothing changed on the server, so the very
+    // catalogue she holds comes back. Any other reload also runs the sync, named here as the explicit read.
+    catalog: async (light?: boolean) => {
+      if (light && held) { calls.push("catalogue_sync(light)"); return held; }
+      calls.push("commerce_catalog");
+      return (held = { products: ["p1"], read: ++catalogues });
+    },
     orders: async () => { calls.push("marketer_order_window(all)"); return server.map((o) => ({ ...o })); },
     orderPage: async () => { calls.push("marketer_order_window(first)"); return { rows: server.slice(0, pageSize).map((o) => ({ ...o })), complete: server.length <= pageSize }; },
   };
@@ -51,7 +58,7 @@ function app(count = 650, pageSize = 300) {
   };
 }
 
-test("a light sync keeps the confirmed catalogue (no call, nothing landed), however long the app stays open", async () => {
+test("a light sync asks only the catalogue delta and keeps the confirmed catalogue object, however long the app stays open", async () => {
   // Owner, 19 December 2026: no periodic full catalogue reload. Eight hours of safety cycles (15 minutes each).
   const s = app();
   await s.sync(0);
@@ -64,7 +71,7 @@ test("a light sync keeps the confirmed catalogue (no call, nothing landed), howe
     assert.equal(result.catalog.status === "fulfilled" && result.catalog.value, first, "the kept catalogue is the confirmed object");
   }
   assert.equal(s.count("commerce_catalog"), 1);
-  assert.ok(!s.landed.includes("catalog"), "a kept catalogue is not put on screen again");
+  assert.equal(s.count("catalogue_sync(light)"), end / cycle, "one tiny delta per safety cycle (catalogue-delta spec §10.3)");
   assert.equal(s.count("marketer_order_window(all)"), 1 + end / ORDERS_FULL_EVERY, "first entry and the hourly full re-read");
   assert.equal(s.count("marketer_order_window(first)"), end / cycle - end / ORDERS_FULL_EVERY);
   assert.equal("catalogueAt" in s.cursors, false, "the catalogue has no cursor: nothing reads it on a clock");
@@ -75,7 +82,8 @@ test("pull to refresh and an offer boundary each trigger exactly one catalogue c
   const s = app();
   await s.sync(0);
   for (let t = MIN; t <= 120 * MIN; t += MIN) await s.sync(t, { light: true });
-  assert.equal(s.count("commerce_catalog"), 1, "two hours of light syncs read it never");
+  assert.equal(s.count("commerce_catalog"), 1, "two hours of light syncs never read it whole");
+  assert.equal(s.count("catalogue_sync(light)"), 120, "each light sync asks the delta");
   await s.sync(121 * MIN, { keepSnapshot: true });
   assert.equal(s.count("commerce_catalog"), 2, "pull to refresh");
   await s.sync(122 * MIN, { light: true });
@@ -104,7 +112,7 @@ test("an order notification inside the first page reads that page only", async (
   s.change(640, "in_delivery"); // among the newest 300
   const calls = s.calls.length;
   await s.sync(MIN, { light: true, order: id(640) });
-  assert.deepEqual(s.calls.slice(calls), ["marketer_session_check", "staff_my_profile", "marketer_order_window(first)"]);
+  assert.deepEqual(s.calls.slice(calls), ["marketer_session_check", "staff_my_profile", "catalogue_sync(light)", "marketer_order_window(first)"]);
   assert.equal(s.orders.find((o) => o.id === id(640))?.status, "in_delivery");
 });
 
@@ -114,7 +122,7 @@ test("an order notification about an order behind the first page reads the full 
   s.change(20, "returned"); // an old order, on the third page
   const calls = s.calls.length;
   await s.sync(MIN, { light: true, order: id(20) });
-  assert.deepEqual(s.calls.slice(calls), ["marketer_session_check", "staff_my_profile", "marketer_order_window(first)", "marketer_order_window(all)"]);
+  assert.deepEqual(s.calls.slice(calls), ["marketer_session_check", "staff_my_profile", "catalogue_sync(light)", "marketer_order_window(first)", "marketer_order_window(all)"]);
   assert.equal(s.orders.find((o) => o.id === id(20))?.status, "returned", "the order opens with its new status, not after 10 minutes");
   assert.equal(s.orders.length, 650);
   assert.equal(s.cursors.ordersAt, MIN, "a full read moves the full-history cursor");

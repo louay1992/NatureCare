@@ -67,7 +67,14 @@ export function IconBadge({ count, tone, beat, entrance, style, testID }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
   useEffect(() => {
-    if (entrance?.seq && text) appear(entrance.delay);
+    if (!entrance?.seq || !text) return;
+    // On a busy phone the text brings the badge in a few frames before its icon's entrance: one already partly on
+    // screen finishes coming in (starting over would dip it back to nothing). Read once per entrance, not per frame.
+    if (!reduced && active) {
+      const part = opacity.get();
+      if (part > 0 && part < 1) return;
+    }
+    appear(entrance.delay);
     // Only a new entrance plays.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entrance?.seq]);

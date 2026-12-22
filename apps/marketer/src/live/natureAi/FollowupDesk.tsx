@@ -38,8 +38,12 @@ import { type Tools, type Work } from "./FollowupKit";
 import { ExpansionDesk } from "./ExpansionDesk";
 import { OrderDesk } from "./OrderDesk";
 import { ProductDesk } from "./ProductDesk";
+import { WritingPreferences } from "./WritingPreferences";
+import { forgetWriting, rememberWriting, type WritingChoices } from "./writingMemory";
 import { PracticeDesk } from "./PracticeDesk";
 export type Entry = {
+  privateChat?: boolean;
+  suggestion?: Partial<WritingChoices>;
   giftOptions?: import("../storefront/checkoutOptions").CheckoutOptions | null;
   target?: import("./conversation").Tool;
   reply?: import("./conversation").Answer;
@@ -275,9 +279,16 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
   };
   const warda = plan === "warda";
   const local = temporary ? newBook() : book;
+  const [edited, setEdited] = useState(false);
   async function save(next: Book, note = "") {
     if (temporary) throw new ReviewProblem("هالمحادثة مؤقتة.");
-    await session.access();
+    const permission = await session.access();
+    if (next.writing !== book.writing && next.writing && !permission.conversation)
+      throw new ReviewProblem("تغيّر إذن المحادثة. ما حفظت التفضيلات.");
+    // A second tab may have disabled or erased memory while this screen was open.
+    const latest = (await lab.journal()).book;
+    if (JSON.stringify(latest?.writing) !== JSON.stringify(book.writing) || latest?.disabled !== book.disabled)
+      throw new ReviewProblem("تغيّرت تفضيلاتك. افتحي المساعدة من جديد لتراجعيها.");
     await lab.journal(next);
     setBook(next);
     session.setNote(note);
@@ -390,7 +401,7 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
   const tone = (warda && board.tone) || book.tone;
   return (
     <>
-      {page !== "expand" && (
+      {page !== "expand" && !(page === "memory" && initial.target === "memory") && (
         <Button
           title={page === "home" ? "رجوع للأدوات" : "رجوع للبيع والمتابعة"}
           variant="ghost"
@@ -503,6 +514,20 @@ export function FollowupDesk({ initial, index, session, desk, start, back, draft
         ) : page === "memory" ? (
           <>
             <Txt kind="heading">شو بتتذكّري عنّي؟</Txt>
+            {initial.privateChat && !temporary && (
+              <WritingPreferences
+                key={String(book.writing?.savedAt) + String(book.disabled)}
+                book={book}
+                suggestion={edited ? undefined : initial.suggestion}
+                ephemeral={initial.ephemeral}
+                change={(choice) => void session.task(async () => {
+                  const next = choice ? rememberWriting(book, choice, true) : forgetWriting(book);
+                  await save(next, choice ? "حفظت اختيارك. فيكي تغيّريه أو تمسحيه بأي وقت." : "مسحت تفضيلات المحادثة.");
+                  setEdited(true);
+                })}
+              />
+            )}
+            <Txt kind="heading">أسلوبي بالتدريب</Txt>
             <Txt>بس أسلوب الردّ، من دون رسائل أو أسعار أو بيانات زبائن.</Txt>
             <Txt tone="brand">
               {book.disabled

@@ -35,6 +35,9 @@ on:
       - 'supabase/migrations/20261203020000_club_tier_push.sql'
       - 'index.html'
       - 'console-assets/marketer-icon-*.png'
+      - 'tests/catalogue-offer-fixture.cjs'
+      - 'tests/support/catalogue-delta-fixture.cjs'
+      - 'tests/support/catalogue-sync-client.cjs'
 permissions:
   contents: read
 concurrency:
@@ -147,6 +150,10 @@ jobs:
         working-directory: apps/marketer
       - run: mkdir -p dist && node scripts/build-marketer-web.cjs
       - run: node tests/e2e/web-sales-access.cjs ../../dist/marketer out/shots/ai-system --ai-system
+        working-directory: apps/marketer
+      - run: node tests/e2e/web-sales-access.cjs ../../dist/marketer out/shots/ai-system --ai-system --outside-trial
+        working-directory: apps/marketer
+      - run: node tests/e2e/web-sales-access.cjs ../../dist/marketer out/shots/ai-system --ai-system --writing-memory
         working-directory: apps/marketer
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

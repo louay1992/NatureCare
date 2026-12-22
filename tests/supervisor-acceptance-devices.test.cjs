@@ -23,11 +23,12 @@ test('Android 12, 13 and 14 each check the invitation of a new second team witho
   assert.match(journey,/settings put global animator_duration_scale 0/);
 });
 
-test('both isolated stacks use a database port outside the Linux ephemeral range',()=>{
+test('every isolated stack uses a database port outside the Linux ephemeral range',()=>{
   for (const variant of ['marketer','supervisor']) {
     const workflow=fs.readFileSync(path.join(__dirname,'../.github/workflows/'+variant+'-acceptance.yml'),'utf8');
     const starts=workflow.split('npx -y "$SUPABASE_CLI" start -x').slice(0,-1);
-    assert.equal(starts.length,variant==='marketer'?2:1);
+    // Marketer: http, the web and the Android catalogue at 5,200 products, and the device parts.
+    assert.equal(starts.length,variant==='marketer'?4:1);
     for (const part of starts) assert.ok(part.includes('[db]\\nport = 25432\\nmajor_version = 17'));
   }
 });

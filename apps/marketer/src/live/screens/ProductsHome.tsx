@@ -11,9 +11,10 @@ import { inCartIds } from "../storefront/options";
 // «الأكثر طلباً», each a right-to-left rail of shop cards with «عرض الكل» opening the full list in its own sort. A rail with
 // nothing in it is not drawn. They arrive once as one short wave (railEntrance), the first time the entry is on screen.
 // Phase 2 puts «عروض محدودة» first (the live offers, the soonest ending first; «عرض الكل» opens «العروض أولاً»).
-import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
+import { productRowKey, renderProductRow } from "../cataloguePages";
 import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
@@ -226,7 +227,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   // Each category's count and picture, for the search's results (the same rule as the circles).
   const places = useMemo(() => new Map(row.items.map((item) => [item.id, item])), [row]);
   const columns = layout.columns;
-  const { rows, more } = useProductRows(items, columns, JSON.stringify([search, category]));
+  const { rows, scope: answer, more } = useProductRows(items, columns, JSON.stringify([search, category]));
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const automatic = useHomeRails(catalog);
@@ -285,13 +286,15 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
     stripChoice.current = { id, y: Math.max(0, current) };
     setCategory(id);
   }, [setCategory]);
-  useEffect(() => {
+  const placeAnswer = useEffectEvent(() => {
     const choice = stripChoice.current;
     stripChoice.current = null;
     const y = choice?.id === category ? choice.y : 0;
     offset.current = y;
     listRef.current?.scrollToOffset({ offset: y, animated: false });
-  }, [search, category]);
+  });
+  // `answer` changes with the rows, once they are in the list (useProductRows).
+  useEffect(() => { placeAnswer(); }, [answer]);
 
   if (loading && !catalog.products.length) {
     return <HomeSkeleton banner={layout.banner} circle={layout.circle} columns={Math.min(layout.columns, 2)} aspect={aspect} gutter={layout.gutter} />;
@@ -375,7 +378,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
 
   return (
     <View style={styles.flex} accessibilityLabel={scope.placeholder}>
-      <FlashList ref={listRef} key={layout.columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={(cells) => cells[0].id}
+      <FlashList ref={listRef} key={layout.columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
         onScroll={(event) => { cardPass.scroll(); if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
         contentContainerStyle={{ paddingTop: 12 + inset.top, paddingBottom: space.lg + inset.bottom }}
@@ -388,12 +391,12 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
             primary={{ title: "ابحثي في كل المنتجات", onPress: () => openAll({ category: "", query: search }) }} secondary={{ title: "مسح البحث", onPress: () => setQuery("") }} />
           : <Notice icon={Leaf} title="لا منتجات في هذا التصنيف بعد" body="اختاري تصنيفاً آخر، أو اعرضي كل المنتجات."
             primary={{ title: "عرض كل المنتجات", onPress: () => setCategory("") }} />}
-        renderItem={({ item: cells }) => (
+        renderItem={({ item }) => renderProductRow(item, (cells) => (
           <GridRow appear={appear} style={[styles.gridRow, { paddingHorizontal: layout.gutter - 5 }]}>
             {cells.map((product, column) => <View key={column} style={styles.cell}>{shopCard(product, "grid")}</View>)}
             {Array.from({ length: layout.columns - cells.length }, (_, index) => <View key={index + cells.length} style={styles.cell} />)}
           </GridRow>
-        )} />
+        ))} />
     </View>
   );
 });

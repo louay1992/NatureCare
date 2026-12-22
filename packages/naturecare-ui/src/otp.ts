@@ -69,6 +69,27 @@ export function cleanCode(text: string, length = OTP_LENGTH): string {
   return out;
 }
 
+/**
+ * The code after one change of the field's hidden input, always in typing order. The tiles draw no caret of their own,
+ * so where the native cursor stood never matters: a typed digit joins the end, a deletion takes the last digits, and a
+ * whole code pasted or filled in by the keyboard replaces what was there. A slow Android emulator once turned
+ * `adb input text 123456` into 213456: a stale cursor at 0 was put back between two keys (CI, 21 December 2026).
+ */
+export function nextCode(prev: string, text: string, length = OTP_LENGTH): string {
+  const before = cleanCode(prev, length);
+  const now = cleanCode(text, Infinity);
+  // The change sits between the part both share at the start and the part both share at the end.
+  let head = 0;
+  while (head < before.length && head < now.length && before[head] === now[head]) head++;
+  let tail = 0;
+  while (tail < before.length - head && tail < now.length - head
+    && before[before.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
+  const added = now.slice(head, now.length - tail);
+  const removed = before.length - head - tail;
+  if (added.length >= length) return added.slice(0, length);
+  return (before.slice(0, before.length - removed) + added).slice(0, length);
+}
+
 /** «09•• ••• 111»: the destination with only its last three digits. A phone the server already masked is kept. */
 export function maskPhone(phone: string): string {
   if (!phone) return "";

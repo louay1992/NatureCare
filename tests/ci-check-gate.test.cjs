@@ -291,7 +291,7 @@ const read=(file)=>fs.readFileSync(path.join(root,file),'utf8');
 // Every workflow a pull request starts either sits behind the gate, job by job, or is named here with the reason.
 const gated={
   'marketer-check':['static','journeys'],
-  'marketer-acceptance':['apk','http','acceptance'],
+  'marketer-acceptance':['apk','http','web-export','web-catalogue','acceptance','catalogue'],
   // «مشرفة NatureCare»: its acceptance APK built once, then each device part on its own emulator and server.
   'supervisor-acceptance':['apk','device'],
   'marketer-apk':['marketer'],
@@ -306,6 +306,10 @@ const gated={
   'captain-peer-validation':['database','captain'],
   // The customer store: its static checks and its journeys in a browser on the isolated local server.
   'customer-check':['static','journeys'],
+  // The change-only catalogue sync under real concurrent transactions on PostgreSQL 17.
+  'catalogue-concurrency':['catalogue-concurrency'],
+  // The marketer app's sync driver against a wide event at 5,200 SKUs on PostgreSQL 17 (phase B acceptance).
+  'catalogue-wide-narrow':['wide-narrow'],
 };
 const ungated={
   'catalogue-cutouts':'narrow path filter on the image worker, gallery and workflow; verify runs on every matching PR, isolation only on main',
@@ -339,6 +343,10 @@ test('every workflow a pull request starts is either behind the gate or named wi
   for (const name of Object.keys(ungated)) assert.doesNotMatch(read(`.github/workflows/${name}.yml`),/check-gate\.cjs/,name);
 });
 
+// Jobs a workflow's nightly run on main leaves out: the catalogue checks at 5,200 products measure a change under review
+// and run on pull requests and manual runs only.
+const notNightly={'marketer-acceptance:web-export':true,'marketer-acceptance:web-catalogue':true,'marketer-acceptance:catalogue':true};
+
 test('each gated workflow runs the gate against itself, and each long job waits on it', () => {
   for (const [name,jobs] of Object.entries(gated)) {
     const file=`.github/workflows/${name}.yml`;
@@ -355,9 +363,10 @@ test('each gated workflow runs the gate against itself, and each long job waits 
     for (const job of jobs) {
       const block=jobBlock(yml,job);
       assert.match(block,/\n    needs: (changes|\[changes(, [a-z-]+)*\])\n/,`${file}: ${job} waits on the gate`);
-      const deferredBuild=(name==='marketer-acceptance' && ['apk','acceptance'].includes(job))
+      const deferredBuild=(name==='marketer-acceptance' && ['apk','acceptance','catalogue'].includes(job))
         || (name==='marketer-apk' && job==='marketer');
-      const condition="needs.changes.outputs.run == 'true'"+(deferredBuild?" && needs.changes.outputs.android == 'true'":"");
+      const condition="needs.changes.outputs.run == 'true'"+(deferredBuild?" && needs.changes.outputs.android == 'true'":"")
+        +(notNightly[`${name}:${job}`]?" && github.event_name != 'schedule'":"");
       assert.ok(block.includes(`\n    if: ${condition}\n`),`${file}: ${job} obeys the gate and any owner build policy`);
     }
   }
@@ -418,11 +427,12 @@ test('every file a gated check names or imports is inside its own filter', () =>
 // Split checks (owner's decision, 6 December 2026): the APK is built once in its own job behind the gate, and the device
 // job waits on it and installs that APK, so «Re-run failed jobs» repeats the device part alone and never the build.
 test('each Android device journey installs an APK built once in its own job', () => {
-  for (const [file,job] of [['.github/workflows/marketer-acceptance.yml','acceptance'],['.github/workflows/captain-transfer-acceptance.yml','android'],['.github/workflows/captain-transfer-acceptance.yml','incentives']]) {
+  for (const [file,job] of [['.github/workflows/marketer-acceptance.yml','acceptance'],['.github/workflows/marketer-acceptance.yml','catalogue'],['.github/workflows/captain-transfer-acceptance.yml','android'],['.github/workflows/captain-transfer-acceptance.yml','incentives']]) {
     const yml=read(file);
     const condition="needs.changes.outputs.run == 'true'"+(file.includes('marketer-acceptance')?" && needs.changes.outputs.android == 'true'":"");
+    const night=job==='catalogue'?" && github.event_name != 'schedule'":"";
     assert.ok(yml.includes(`\n  apk:\n    needs: changes\n    if: ${condition}\n`),file+': the build waits on the gate and owner policy');
-    assert.ok(yml.includes(`\n  ${job}:\n    needs: [changes, apk]\n    if: ${condition}\n`),file+': journey waits on the gate and the build');
+    assert.ok(yml.includes(`\n  ${job}:\n    needs: [changes, apk]\n    if: ${condition}${night}\n`),file+': journey waits on the gate and the build');
     const device=yml.slice(yml.indexOf(`\n  ${job}:\n`));
     assert.match(device,/actions\/download-artifact@/,file+': the device job installs the APK built once');
     assert.doesNotMatch(device,/gradlew /,file+': the device job builds nothing');

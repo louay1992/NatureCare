@@ -9,8 +9,9 @@ const hook = readFileSync(new URL("../src/services/useCaptain.ts", import.meta.u
 const express = readFileSync(new URL("../src/ui/Express.tsx", import.meta.url), "utf8");
 
 test("the captain joins only his private Broadcast topic, never public postgres_changes", () => {
-  assert.match(hook, /client\.channel\(topic, \{ config: \{ private: true \} \}\)/);
-  assert.match(hook, /channel\.on\("broadcast", \{ event: "changed" \}/);
+  // The private Broadcast channel is captain-live.js's transport, shared with the web app (tests/captain-live-transport.test.cjs).
+  assert.match(hook, /transport: createTransport\(client as unknown as RealtimeClientLike\),/);
+  assert.doesNotMatch(hook, /client\.channel\(/, "no channel of its own");
   assert.doesNotMatch(hook, /postgres_changes/);
   assert.doesNotMatch(hook, /captain-native-/);
   assert.match(hook, /controller\.start\(captainId\)/);
@@ -57,5 +58,4 @@ test("the order lane uses the shared helpers, failed lanes are named back, and a
   assert.match(hook, /readOrders\(owner, captain\.id, ctx\.from\.orders \?\? null\)/, "reads start at the margin cursor");
   assert.match(hook, /catch \{\s*failed\.push\(lane\);\s*\}[\s\S]{0,60}return \{ failed \};/);
   assert.match(hook, /if \(!result && patched && !again\.current/);
-  assert.match(hook, /if \(!leftChannels\.has\(channel\)\) channel\.subscribe/, "a channel left before setAuth() is never subscribed");
 });

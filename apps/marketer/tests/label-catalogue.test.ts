@@ -122,3 +122,74 @@ test("availabilityService runs the label catalogue", () => {
   assert.match(service, /export const forgetAvailabilityCatalogue = \(\) => labelCatalogue\.forget\(\);/);
   assert.ok(!/let labelsGeneration/.test(service), "one copy of the state, in labelCatalogue.ts");
 });
+
+// Phase B of the change-only catalogue sync (catalogue-delta spec §7, §10.2, §21.3): the labels come with the catalogue
+// sync as a lane, kept with the workspace copy. Once the sync gives them, the separate read and its copy stop.
+test("labels from the catalogue sync: shown at once, no separate read or copy, the old copy removed once", async () => {
+  const h = harness();
+  const lane = labels("immediate");
+  h.catalogue.accept(lane);
+  assert.equal(h.shown.get(), lane);
+  assert.deepEqual(h.status.get(), { failures: 0, at: h.now, loading: false, next: 0 });
+  await settle();
+  assert.deepEqual(h.writes, ["remove " + LABELS_KEY], "the separate copy goes once");
+  await h.catalogue.load(true);
+  assert.equal(h.reads.length, 0, "no marketer_availability_catalogue read while the sync gives the labels");
+  h.tick(1_000);
+  h.catalogue.accept(lane);
+  assert.equal(h.status.get().at, h.now, "an unchanged lane still says when the labels were confirmed");
+  assert.deepEqual(h.writes, ["remove " + LABELS_KEY]);
+  const next = labels("hidden");
+  h.catalogue.accept(next);
+  assert.equal(h.shown.get(), next);
+  // A server without the sync (the old full read): back to the separate read.
+  h.catalogue.accept(null);
+  const read = h.catalogue.load(true);
+  assert.equal(h.reads.length, 1);
+  h.reads[0].resolve(labels("immediate")); await read;
+  // Sign-out leaves the sync mode too: the next account starts as a fresh launch.
+  h.catalogue.accept(lane);
+  await h.catalogue.forget();
+  const again = h.catalogue.load(true);
+  assert.equal(h.reads.length, 2);
+  h.reads[1].resolve(null); await again;
+});
+
+test("labels restored with the copy on the phone keep the copy's time: an old copy still looks old", () => {
+  const h = harness();
+  const keptAt = h.now - 900_000;
+  h.catalogue.accept(labels("immediate"), keptAt);
+  assert.equal(h.status.get().at, keptAt, "not «confirmed now»: the notice that labels may have changed stays");
+  h.catalogue.accept(labels("immediate"));
+  assert.equal(h.status.get().at, h.now, "the next sync confirms them now");
+});
+
+// Review of round 5: a wait retry that brought no new label re-rendered every label and its notice every 2-3 s, or (when
+// it was skipped) left the time of the last confirmation behind.
+test("labels confirmed again by a wait retry: their time moves, nothing is drawn again", () => {
+  const h = harness();
+  h.catalogue.accept(labels("immediate"));
+  const shown = h.shown.get(), status = h.status.get();
+  let sets = 0;
+  for (const c of [h.shown, h.status] as { set(next: unknown): void }[]) { const set = c.set; c.set = function (next) { sets++; set.call(this, next); }; }
+  h.tick(2_000);
+  h.catalogue.confirm("2026-12-19T10:00:02Z");
+  assert.equal(sets, 0, "no store is set: no listener runs");
+  assert.equal(h.shown.get(), shown);
+  assert.equal(h.status.get(), status);
+  assert.equal(h.status.get().at, h.now, "confirmed now");
+  assert.equal(h.shown.get()!.checked_at, "2026-12-19T10:00:02Z", "the notice's «آخر تحقق»");
+  // The separate read's labels (a server without the sync) are not the sync's to confirm.
+  h.catalogue.accept(null);
+  h.tick(2_000);
+  h.catalogue.confirm("2026-12-19T10:00:04Z");
+  assert.equal(h.status.get().at, h.now - 2_000);
+});
+
+test("App confirms unchanged labels on a wait retry without showing them again", () => {
+  const app = readFileSync(new URL("../src/live/App.tsx", import.meta.url), "utf8");
+  const sync = app.slice(app.indexOf("const syncCatalog = async"), app.indexOf("const usableCache ="));
+  assert.match(sync, /if \(retry && out\.state\.labels === start\.labels\) \{ if \(out\.mode !== "legacy"\) confirmSyncedLabels\(out\.state\.labels\); \}\s+else acceptSyncedLabels\(out\.mode === "legacy" \? null : out\.state\.labels\);/);
+  const service = readFileSync(new URL("../src/live/storefront/availabilityService.ts", import.meta.url), "utf8");
+  assert.match(service, /export const confirmSyncedLabels = [^\n]+labelCatalogue\.confirm\(/);
+});
