@@ -1,4 +1,4 @@
--- Rollback of 20261222120000_catalogue_wait_cards.sql alone: the three functions it patched get their bodies of
+-- Rollback of 20261222122000_catalogue_wait_cards.sql alone: the three functions it patched get their bodies of
 -- 20261222103000 and 20261222103500 back, and its helper is dropped. The whole stage's rollback is
 -- docs/verification/catalogue-delta-rollback.sql. Apps are unaffected: a wait answer has no `place` nor `since` again, a card
 -- the phone lacks waits for the event to end, and an app that gives a `since` back is refused once (22023), then asks
@@ -12,7 +12,7 @@ begin
     (1, 'naturecare_private.catalogue_sync_core_before_labels("char", text, text, uuid)'::regprocedure,
       $from$    -- A wait goes on where the device's last one ended$from$, $to$    -- The narrow families of the whole window (every page)$to$),
     (2, 'naturecare_private.catalogue_sync_core_before_labels("char", text, text, uuid)'::regprocedure,
-      $from$    -- Where its narrow part ends (20261222120000)$from$, $to$    perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);$to$),
+      $from$    -- Where its narrow part ends (20261222122000)$from$, $to$    perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);$to$),
     (3, 'naturecare_private.catalogue_changed("char", uuid, uuid, pg_snapshot, pg_snapshot, timestamptz, timestamptz)'::regprocedure,
       $from$ 'ord', pg_catalog.to_jsonb(v_ord),$from$, $to$
 $to$),

@@ -34,7 +34,7 @@ export type SyncAnswer = {
   cards?: Product[]; removed?: string[]; patches?: PatchBlock[]; dict?: Record<string, unknown>;
   after?: Record<string, string | null>; order_hash?: string; order?: string[];
   /** With `mode: 'wait'`: the nearest keys before each of its cards that may have appeared or moved, null at the start
-   *  (a server from 20261222120000 on). */
+   *  (a server from 20261222122000 on). */
   place?: Record<string, (string | null)[]>;
   /** With `mode: 'wait'`: where this answer's narrow part ends (the same servers). Given back with the next ask (sync.ts
    *  narrowSuffix), what it already carried is not sent again. */

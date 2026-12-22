@@ -57,7 +57,7 @@ const tokenFor = (token: string | null, page: number) => {
   const m = PAGE_TOKEN.exec(token ?? "");
   return m && page > Number(m[1]) && page < Number(m[2]) ? `p1.${page}.${token!.slice(m[1].length + 4)}` : null;
 };
-/** What a wait answer already brought is not asked again (20261222120000_catalogue_wait_cards.sql): the ask that follows
+/** What a wait answer already brought is not asked again (20261222122000_catalogue_wait_cards.sql): the ask that follows
  *  gives back its `since` after the page (`<page>|<since>`), with the ids of the cards the server named that she lacks
  *  (`.<id>,<id>…`, `names` at most), and gets what changed after it, with the first `cards` of those whole, in the
  *  catalogue's order, and their places. The rest are asked for at once, one answer after the other (`rounds` at most),

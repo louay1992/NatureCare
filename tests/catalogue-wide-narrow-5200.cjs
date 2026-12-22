@@ -7,7 +7,7 @@
    2. A wide event starts: a store-wide offer AND team 2's default margin, while both of the server's wide slots
       (naturecare.catalogue_wide_slots, default 2) are held by another session, so every answer is `mode: 'wait'`.
    3. During the event one product is hidden, another's price changes and a third's stock goes to zero, then back; then
-      the hidden product is shown again at another price, and is back at its place (20261222120000).
+      the hidden product is shown again at another price, and is back at its place (20261222122000).
       Each change must reach every viewer's merged catalogue on her first wait retry that starts after it was
       committed, within the wait budget, while the wide event is still waiting; nothing else may be lost, duplicated or
       changed meanwhile.
@@ -110,7 +110,7 @@ const withoutChecked=l=>{if(!l)return l;const {checked_at,...rest}=l;return rest
     call:async(name,args)=>{
      assert.equal(name,v.supervisor?'supervisor_catalogue_sync':'catalogue_sync',`${v.name}: the sync RPC of her role`);
      const a=await rpc(v.client,v,`select ${name}($1,$2)`,[args.p_cursor,args.p_page]);
-     // The page asked for, without what a wait gives back after it (20261222120000: `|<since>`).
+     // The page asked for, without what a wait gives back after it (20261222122000: `|<since>`).
      const page=args.p_page?.split('|')[0]||null;
      (v.asked||(v.asked=[])).push(page===null?0:/^p1\.\d+\./.test(page)?Number(page.split('.')[1]):page);
      count(a);
