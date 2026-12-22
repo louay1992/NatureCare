@@ -131,7 +131,11 @@ async function journey(browser, kind, existing = false) {
         await require("./products-entry.cjs").openAllProducts(page);
         await page.getByRole("button",{name:/سيروم فيتامين سي/}).first().click();
         if (process.argv.includes("--outside-trial")) {
-          await page.waitForTimeout(1000);
+          await assert.doesNotReject(async () => {
+            const until = Date.now() + 10000;
+            while (!aiActions.includes("workspace") && Date.now() < until) await page.waitForTimeout(50);
+            await page.waitForLoadState("networkidle");
+          });
           assert.deepEqual(aiActions, ["workspace"]);
           assert.equal(await id("nature-ai-open").count(),0);
           assert.deepEqual(errors,[]);

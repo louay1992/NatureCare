@@ -17,6 +17,10 @@ test("writing memory · only approved options enter memory, never a message, nam
   const request = writingRequest("تذكّري إنّي بحب البوستات قصيرة وبدون إيموجي. جوالي ٠٩١٢٣٤٥٦٧٨");
   assert.deepEqual(request, choices);
   assert.deepEqual(writingRequest("شو بتتذكّري عنّي؟"), {});
+  assert.deepEqual(writingRequest("يا وردة، ممكن تتذكّري إني بفضّل ردود مختصرة؟"), { short: true });
+  assert.deepEqual(writingRequest("بدي ياكي تذكري أسلوبي بلا رموز"), { plain: true });
+  assert.deepEqual(writingRequest("لو سمحتي احفظي تفضيلاتي"), {});
+  assert.equal(writingRequest("ذكريني تابع طلباتي"), undefined);
   assert.deepEqual(writingRequest("انسي أسلوبي"), {});
   assert.deepEqual(writingRequest("تذكّري رقم زبونتي ٠٩١٢٣٤٥٦٧٨"), {});
   assert.equal(writingRequest("اكتبيلي بوست قصير"), undefined);

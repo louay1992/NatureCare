@@ -7,14 +7,16 @@ export type WritingRecord = WritingChoices & { savedAt: number };
 // Return an allow-listed suggestion, never a message or a phrase copied from the chat.
 // Asking to remember something only opens the local editor. Nothing is saved here.
 export function writingRequest(raw: string): Partial<WritingChoices> | undefined {
-  const q = normalize(raw);
+  const q = normalize(raw)
+    .replace(/^(?:يا )?(?:زهره|ورده) /, "")
+    .replace(/^(?:ممكن|لو سمحتي|من فضلك|بدي(?: ياكي| منك)?) /, "");
   if (
-    /^(?:(?:يا )?(?:زهره|ورده) )?(?:(?:شو|ماذا|ايش) (?:بتتذكري|تتذكرين|بتعرفي|بتحفظي|حافظه|بتتذكريه) عني|(?:شو )?(?:تفضيلاتي|ذاكرتك|ذاكره الكتابه)|(?:انسي|امسحي|احذفي) (?:اسلوبي|تفضيلاتي|ذاكرتك|الذاكره|كل شي))(?: |$)/.test(
+    /^(?:(?:شو|ماذا|ايش) (?:بتتذكري|تتذكرين|بتعرفي|بتحفظي|حافظه|بتتذكريه) عني|(?:شو )?(?:تفضيلاتي|ذاكرتك|ذاكره الكتابه)|(?:انسي|امسحي|احذفي) (?:اسلوبي|تفضيلاتي|ذاكرتك|الذاكره|كل شي))(?: |$)/.test(
       q,
     )
   )
     return {};
-  if (!/^(?:(?:يا )?(?:زهره|ورده) )?(?:تذكري|اتذكري|احفظي تفضيلاتي|احفظي اسلوبي)(?: |$)/.test(q)) return;
+  if (!/^(?:[ات]?تذكري|احفظي تفضيلاتي|احفظي اسلوبي)(?: |$)/.test(q)) return;
   return {
     ...(/قصير|مختصر|اختصر|اقصر/.test(q) ? { short: true } : {}),
     ...(/(?:بلا|بدون|من دون) (?:ايموجي|رموز)/.test(q) ? { plain: true } : {}),
