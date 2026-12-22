@@ -94,6 +94,15 @@ export function createLabelCatalogue<L extends Labels>(deps: {
         void deps.vault.remove(LABELS_KEY).catch(() => {});
       }
     },
+    /** The labels shown are still the server's (a wide event's wait retry that brought none, `checkedAt` its time): the
+     *  time they were confirmed moves in place, with no listener told, so nothing is drawn again every 2-3 s. The
+     *  notice reads it at its next look (every 30 s). */
+    confirm(checkedAt?: string) {
+      const held = deps.labels.get();
+      if (!lane || !held) return;
+      if (checkedAt !== undefined) held.checked_at = checkedAt;
+      deps.status.get().at = now();
+    },
     forget() {
       generation++;
       savedAt = 0;

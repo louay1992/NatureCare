@@ -14,8 +14,9 @@
 //   rest of this launch, with no cursor. That read runs only on the same events as the sync, never on a timer, and only
 //   from a full load: a light sync (an event, the boundary timer, a wait retry) with a catalogue held fails instead, so a
 //   proxy's or captive portal's 404 never starts an 8.5 MB read.
-// - A wide event's page not ready yet (`mode: 'wait'`) on a page after the first: the pages that came are kept with the
-//   page token of the one that waits (WAIT.resume), and the next run from the same cursor asks that page alone.
+// - A wide event's page not ready yet (`mode: 'wait'`) on a page after the first: the next run from the same cursor asks
+//   the first page afresh, then that page, and the pages before it last (tokenFor). Every page of a run carries the
+//   first one's snapshot, and nothing is kept between runs but that page's number and her copy at the cursor.
 // Pure, erasable TypeScript: the server is passed in (`io`), so the tests drive it with a stub.
 import type { Catalog } from "../model.ts";
 import { applyAnswers, applyNarrow, applyOrder, checkedOrder, gkey, orderHash, stateFromCatalog, type CatalogueState, type MergeResult, type SyncAnswer } from "./merge.ts";
@@ -37,13 +38,20 @@ const UNREPAIRED = new Set(["catalogue_sync_unrepaired", "catalogue_sync_order"]
  *  when absent) times a random 0.75–1.25, clamped to min–max. The tries in a row end once `budget` ms of waiting were
  *  planned (App): a wide event converges within that (doc §21.2), and short hints of a small backlog do not end them
  *  early. After that the next event or the 15-minute safety check asks again. */
-export const WAIT = { min: 700, max: 10_000, fallback: 2_000, budget: 300_000, resume: 30_000 };
-/** `resume`: a wait on page k>0 keeps pages 0..k−1 and the token of page k, and the next run from the same cursor and
- *  storefront asks page k alone (review of the app, acceptance round 5: every retry downloaded the earlier pages again, up
- *  to 60 calls and 4.0 MB instead of 16 and 1.14 MB at 5,200 SKUs). Only for `resume` ms after the first page was
- *  asked: the pages carry that page's snapshot, so older ones are asked again from the first page and a hide made
- *  meanwhile still reaches her within that bound. A run that ends a resumed wait asks once more from its new cursor
- *  (what changed during the wait). */
+export const WAIT = { min: 700, max: 10_000, fallback: 2_000, budget: 300_000 };
+/** A page token of the server (catalogue_sync_core: `p1.<page>.<pages>.<time>.<snapshot>.<hash>`), and the token of
+ *  another page of the same answer: only the page number is changed, so it names the same snapshot. The server checks it;
+ *  null for a token of another form or a page the answer does not have (the pages are then asked in order).
+ *  A retry must bring every hide, price, stock change, sold-out offer and label flip made since the last one: a wait
+ *  answer carries the narrow part of every page, but at its token's snapshot, and a ready page only its own families'.
+ *  So the page that waited is asked with the fresh token of the first page, never with the token kept from an earlier
+ *  run (review of round 5: those changes then waited up to 30 s). */
+const PAGE_TOKEN = /^p1\.(\d+)\.(\d+)\./;
+const pageNumber = (token: string | null) => Number(PAGE_TOKEN.exec(token ?? "")?.[1] ?? 0);
+const tokenFor = (token: string | null, page: number) => {
+  const m = PAGE_TOKEN.exec(token ?? "");
+  return m && page > Number(m[1]) && page < Number(m[2]) ? `p1.${page}.${token!.slice(m[1].length + 4)}` : null;
+};
 /** The next try after a wait: `tries` waits so far in a row and `waited` ms planned for them; null once the budget is
  *  spent. */
 export function waitRetry(tries: number, retryMs: unknown, random: () => number, waited = 0): { delay: number; tries: number; waited: number } | null {
@@ -104,8 +112,8 @@ const aborted = (signal?: AbortSignal) => {
 export function createCatalogueSync(io: SyncIo) {
   /** RPCs this launch found missing on the server (PGRST202). */
   const missing = new Set<string>();
-  /** The pages of a wait on a later page, for the next run from the same cursor (WAIT.resume). */
-  let resume: { rpc: string; cursor: string | null; page: string; answers: SyncAnswer[]; at: number } | null = null;
+  /** Whether the server takes a token made by tokenFor; refused once (22023), the pages are asked in order. */
+  let jumps = true;
   /** Consecutive resets to a complete set, and the time before which none is tried again. */
   let heals = 0;
   let healAfter = 0;
@@ -198,37 +206,44 @@ export function createCatalogueSync(io: SyncIo) {
         return next;
       };
       const attempt = async (state: CatalogueState): Promise<SyncOutcome> => {
-        // The pages kept from a wait on a later page, when they still fit: the same storefront, cursor and snapshot age.
-        const kept = resume && resume.rpc === rpc && resume.cursor === state.cursor && now() - resume.at <= WAIT.resume ? resume : null;
-        resume = null;
-        const answers: SyncAnswer[] = kept ? [...kept.answers] : [];
-        let page: string | null = kept ? kept.page : null;
-        const asked = kept ? kept.at : now();
+        // Her copy at her cursor: the state on screen, but for what the waits since that cursor put there.
+        const from = state.wait?.from ?? state;
+        const answers: SyncAnswer[] = [];
+        let page: string | null = null;
         let fetched = 0;
+        // After a wait on page k: the first page, then k to the last, then 1 to k-1 (`before`: the token of page 1,
+        // `left`: how many of them), each put at its place (`at`). Whatever k is, the run holds every page once.
+        let before: string | null = null;
+        let left = 0;
+        let at = 0;
+        let jumped = false;
         try {
           do {
             const answer = await ask(state.cursor, page);
             // Not an answer of the sync at all (a proxy, a stub): treated as a server without it.
             if (!fetched && (!answer || typeof answer !== "object" || answer.schema !== 2)) throw Object.assign(Error("not_a_sync_answer"), { code: "PGRST202" });
             fetched++;
+            stats.pages++;
             if (answer.mode === "wait") {
               // A wide event's page is not ready: what came so far is applied as narrow parts, her cursor stays, and
-              // nothing is repaired (no order while the event is pending); App asks the same sync again after retry_ms,
-              // from this very page when it is not the first.
-              if (page !== null && answers.length) resume = { rpc, cursor: state.cursor, page, answers: [...answers], at: asked };
-              answers.push(answer);
-              stats.pages++;
-              const narrow = applyNarrow(state, answers);
-              return { state: narrow.state, mode: "wait", retryMs: typeof answer.retry_ms === "number" ? answer.retry_ms : WAIT.fallback, changed: narrow.changed, stats, clockOffset };
+              // nothing is repaired (no order while the event is pending); App asks the same sync again after retry_ms.
+              const narrow = applyNarrow(state, [...answers, answer]);
+              return { state: { ...narrow.state, wait: { page: pageNumber(page) || (state.wait?.page ?? 0), from } }, mode: "wait",
+                retryMs: typeof answer.retry_ms === "number" ? answer.retry_ms : WAIT.fallback, changed: narrow.changed, stats, clockOffset };
             }
-            answers.push(answer);
-            stats.pages++;
+            answers.splice(at++, 0, answer);
             stats.cards += answer.cards?.length ?? 0;
             for (const block of answer.patches ?? []) stats.patches += block.r.length;
-            page = answer.page || null;
+            const next: string | null = answer.page || null;
+            const waited = state.wait?.page ?? 0;
+            const jump: string | null = fetched === 1 && jumps && !answer.complete ? tokenFor(next, waited) : null;
+            if (jump) { jumped = true; before = next; page = jump; }
+            else if (before && !next) { page = before; before = null; at = 1; left = waited - 1; }
+            else { page = next; if (left && --left === 0) page = null; }
           } while (page);
         } catch (problem) {
-          if (missingRpc(problem) && !fetched && !kept) {
+          if (jumped && codeOf(problem) === "22023") jumps = false;
+          if (missingRpc(problem) && !fetched) {
             // A light sync with a catalogue held keeps it on screen: a 404 there may be a proxy's, never worth 8.5 MB.
             if (options.light && state.byKey.size) throw problem;
             missing.add(rpc);
@@ -236,7 +251,7 @@ export function createCatalogueSync(io: SyncIo) {
           }
           throw problem;
         }
-        let result: MergeResult = await verify(applyAnswers(state, answers, { checkHash: false }));
+        let result: MergeResult = await verify(applyAnswers(from, answers, { checkHash: false }));
         let changed = result.changed;
         for (let round = 0; round < 4 && (result.needCards.length || result.needsOrder); round++) {
           stats.repairs++;
@@ -257,17 +272,9 @@ export function createCatalogueSync(io: SyncIo) {
           }
         }
         if (result.needCards.length || result.needsOrder) throw Error("catalogue_sync_unrepaired");
-        const out: SyncOutcome = { state: result.state, mode: answers[0]?.complete ? "full" : "delta", changed, stats, clockOffset };
-        if (!kept) return out;
-        // A resumed wait ended on the snapshot of its first page: what changed since comes with one more call from the
-        // new cursor (usually "nothing changed"); a failure there leaves the result as it is, for the next event.
-        try {
-          const after = await attempt(out.state);
-          return { ...after, changed: changed || after.changed, stats, clockOffset: after.clockOffset ?? clockOffset };
-        } catch (problem) {
-          if ((problem as Error)?.name === "AbortError") throw problem;
-          return out;
-        }
+        // Against what is on screen, not only her copy at the cursor.
+        changed ||= result.state.catalog !== state.catalog || result.state.labels !== state.labels;
+        return { state: result.state, mode: answers[0]?.complete ? "full" : "delta", changed, stats, clockOffset };
       };
       try {
         const out = await attempt(state);
