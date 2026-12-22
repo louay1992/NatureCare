@@ -3074,9 +3074,11 @@ function AppContent() {
                     <Text accessibilityRole="header" style={{fontSize:screenTitle?19:16,fontWeight:"700",color:colors.text}} numberOfLines={1}>
                       {screenTitle||data.captain.name}
                     </Text>
-                    <Text style={{fontSize:12,lineHeight:18,color:colors.muted}} numberOfLines={1}>
-                      {screenTitle?data.captain.name+" · "+headerLine:headerLine}
-                    </Text>
+                    <View style={[s.row,{gap:3,minWidth:0}]}>
+                      {!!screenTitle && <Text style={{fontSize:12,lineHeight:18,color:colors.muted,flexShrink:1}} numberOfLines={1}>{data.captain.name}</Text>}
+                      {!!screenTitle && !!headerLine && <Text style={{fontSize:12,lineHeight:18,color:colors.muted}}>·</Text>}
+                      {!!headerLine && <Text style={{fontSize:12,lineHeight:18,color:colors.muted,flexShrink:1}} numberOfLines={1}>{headerLine}</Text>}
+                    </View>
                   </View>}
                   {screen==="account"&&!!data.operations&&<Tool icon="sliders" testID="account-preferences" label="تفضيلات الكابتن" onPress={()=>{navigate("preferences");setPrefTab("look");}}/>}
                   {screen==="home"&&<Tool icon="search" label="بحث في الطلبات" onPress={()=>navigate("orders")}/>}
