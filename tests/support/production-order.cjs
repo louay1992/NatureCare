@@ -1,8 +1,8 @@
 /* Production's real migration order (acceptance, 21 December 2026), shared by tests/catalogue-production-order.test.cjs
    (the schema, the checker, the grants and the old catalogue answers on it) and tests/catalogue-app-rpc-compat.test.cjs
-   (the installed apps' RPCs on it). Production's journal ends at LATEST (nature_ai_order_review, #521) without the six
-   Realtime files, which it receives next; then any file numbered between LATEST and the catalogue eight, the eight,
-   and any file after them. Production also recorded 20261202020000_captain_delivery_plan.sql after the shipping
+   (the installed apps' RPCs on it). Production's journal ended at LATEST (nature_ai_order_review, #521) without the six
+   Realtime files; it then received the six, the catalogue eight and what follows them in number order, up to
+   20261222121000 as read on 22 December 2026 at 19:41 UTC. The files after that one are still to come. Production also recorded 20261202020000_captain_delivery_plan.sql after the shipping
    settlements (20261202060000): its orders.captain_eta is column 56 there and 44 in filename order. */
 const {sourceMigrationFiles}=require('../../scripts/production-ads-plan.cjs');
 

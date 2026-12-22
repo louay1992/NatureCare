@@ -1121,7 +1121,8 @@ async function unfoldQuick(page, id) {
     // A windowed list measures items as it goes. Reach the true last row before tapping the footer.
     const bottomInventory=async(label)=>{
       const row=page.getByRole("button",{name:label,exact:true});
-      for(let n=0;n<18;n++){
+      // The list grows as its rows are measured, so a slow machine needs more turns than a fast one: a time limit, not a count.
+      for(const end=Date.now()+30000;Date.now()<end;){
         await inventoryList.evaluate(el=>el.scrollTop=el.scrollHeight);
         await page.waitForTimeout(140);
         if(await row.count() && await row.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight))return;
@@ -2081,6 +2082,8 @@ async function unfoldQuick(page, id) {
     await page.screenshot({ path: path.join(out, "edit-items-review.png") });
     // A second change, taken back in the review: the footer («حفظ التعديل») stays put while the row fades and the rest glide.
     await page.getByRole("button", { name: "رجوع للتعديل", exact: true }).click();
+    // The list that left for the review lingers the same way when she comes straight back: wait for the one list.
+    await page.waitForFunction(() => document.querySelectorAll('[aria-label="زيادة مجموعة العناية اليومية"]').length === 1);
     await page.getByRole("button", { name: "زيادة مجموعة العناية اليومية", exact: true }).click();
     await page.getByTestId("changes-bar").getByText("تغييران", { exact: true }).waitFor();
     await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
