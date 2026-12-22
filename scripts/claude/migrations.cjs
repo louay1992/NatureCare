@@ -1,7 +1,7 @@
 'use strict';
 // The migration rules of docs/working-rules.ar.md section 3, in one place for the Claude Code hook (hook-guard.cjs), the
-// merge check (merge-ready.cjs) and the apply scripts (migration-apply.cjs): a file on main never changes, and a new one
-// is numbered above the last one on main.
+// merge check (merge-ready.cjs), the apply scripts (migration-apply.cjs) and the GitHub check of every pull request
+// (scripts/ci/migration-check.cjs): a file on main never changes, and a new one is numbered above the last one on main.
 const { spawnSync } = require('node:child_process');
 
 const DIRECTORY = 'supabase/migrations/';

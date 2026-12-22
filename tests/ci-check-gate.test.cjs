@@ -311,6 +311,8 @@ const ungated={
   'catalogue-cutouts':'narrow path filter on the image worker, gallery and workflow; verify runs on every matching PR, isolation only on main',
   'notifications':'required on every pull request, documentation included',
   'commerce-validation':'required on every pull request, documentation included',
+  // Seconds of git, less than the gate's own job. It reads main as it is now, so an unchanged branch can turn wrong.
+  'migration-check':'runs on every pull request, and its answer depends on main, not only on the files of the branch',
   'marketer-preview':'the preview contract is short and guards the OTA channel; publishing is a manual dispatch',
   // Its browser test drives the built site (npm run build reads the whole web root) and the rest is one test of a few
   // seconds, less than the gate's own job: about a minute in all, it runs whenever GitHub starts it.
