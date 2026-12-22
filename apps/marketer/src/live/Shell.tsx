@@ -859,8 +859,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
   const openTeamPricing = useStableCallback(() => { void enterTeam(); });
   const [galleryMode, setGalleryMode] = useState<GalleryMode>();
+  const [pricingHint,setPricingHint]=useState<{owner:string;team:typeof shownCatalog.team_id;supervisor:boolean;proposal:import("./storefront/guidedPricing").ReviewProposal}>();
   const pricingOpen = showPricing && homeShown && !inTeam && galleryMode;
   if (galleryMode && !pricingOpen) setGalleryMode(undefined);
+  if (pricingHint && (!pricingOpen || pricingHint.owner!==owner || pricingHint.team!==shownCatalog.team_id || pricingHint.supervisor!==supervisorSale)) setPricingHint(undefined);
   const customerTools = useMemo(() => showPricing ? (
     <PersonalPricing products={shownCatalog.products} saved={profitOwner===owner?profits:undefined} start={setGalleryMode} supervisor={supervisorSale} audit={!!shownCatalog.price_guidance} />
   ) : undefined, [showPricing, shownCatalog.price_guidance, shownCatalog.products, supervisorSale, profitOwner, owner, profits]);
@@ -1545,7 +1547,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         </TabPane>
         <TabPane gallery shown={homeShown} enter={paneEnter} delay={paneDelay}>
           {pricingOpen ? <React.Suspense fallback={<Txt>جارٍ فتح التسعير…</Txt>}>
-            <PricingGallery refreshCatalog={()=>void refresh(true)} key={owner} mode={pricingOpen} owner={owner} supervisor={supervisorSale} catalog={shownCatalog}
+            <PricingGallery proposal={pricingHint?.proposal} refreshCatalog={()=>void refresh(true)} key={owner} mode={pricingOpen} owner={owner} supervisor={supervisorSale} catalog={shownCatalog}
               category={category} offline={offline} onClose={() => setGalleryMode(undefined)}
               onTeam={teamSpace ? () => { setGalleryMode(undefined); openTeamPricing(); } : undefined}
               onSaved={saved => { profitRevision.current++; setProfits(saved); setProfitOwner(owner); }} />
@@ -1814,7 +1816,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           pendingCount={outbox.entries.length} canPersonal={personalShop}
           canDesign={id=>templates.some(t=>(!t.spec.product||t.spec.product===id)&&(!t.spec.category||t.spec.category===shownCatalog.products.find(p=>p.id===id||p.options?.some(o=>o.id===id))?.category_id))}
           design={id=>{closeAssistant();setStudio({from:studioOrigin,id});}}
-          openPricing={mode=>{closeAssistant();setHomeQuery("");go("home");setGalleryMode(mode);}}
+          openPricing={(mode,proposal)=>{
+            closeAssistant();
+            browse("");
+            setPricingHint(proposal?{owner,team:shownCatalog.team_id,supervisor:supervisorSale,proposal}:undefined);
+            setGalleryMode(mode);
+          }}
           viewProduct={id=>{closeAssistant();push({k:"product",id});}}
           viewOrder={id=>{closeAssistant();setTab("orders");setLayers([{k:"order",id}]);void syncLight({order:id}).catch(()=>{});}}
           visit={to=>{

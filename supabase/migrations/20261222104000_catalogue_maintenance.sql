@@ -295,14 +295,14 @@ begin
   -- download of the morning reads the cache instead of computing every label in the viewer's call, which took more
   -- than the 8 s timeout with a day's open reservations on 5,200 products (review finding). A newer label (a sync
   -- that computed one meanwhile) is never replaced.
-  -- The cache's global lock: no sync keeps a first label meanwhile (20261221163500).
+  -- The cache's global lock: no sync keeps a first label meanwhile (20261222103500).
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_cache'));
   -- Then every kept label's row, in id order, before the labels are read (review finding of 2026-12-21): a sync keeping
   -- a stale label holds its row until it commits, and its flip (`L`) went to its viewer. The statement below starts
   -- after that commit, so `old` is the label it actually replaces and a change of it is logged as a flip. (Reading
   -- `old` under a snapshot taken before the sync committed, the night replaced the sync's label with no `L` row, and
   -- the viewer kept it for good.) No sync waits on these rows meanwhile: the syncs and the lap take rows FOR UPDATE SKIP
-  -- LOCKED and the cache's lock without waiting (20261221163500); a held stale label is answered from the cache and
+  -- LOCKED and the cache's lock without waiting (20261222103500); a held stale label is answered from the cache and
   -- left to the lap.
   perform k.product_id from naturecare_private.catalogue_label_cache k order by k.product_id for update;
   with l as materialized (

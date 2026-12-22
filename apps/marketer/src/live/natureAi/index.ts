@@ -80,7 +80,7 @@ export function openNatureAiLab(current: () => Workspace | null, online: () => b
         data: { session },
       } = await client.auth.getSession();
       if (!session || session.user.id !== accountId || signal.aborted) throw Error("stale_workspace");
-      if (server.production && (body.action === "eligibility" || body.action === "conversation")) {
+      if (server.production && (body.action === "eligibility" || (body.action === "conversation" || body.action === "orderReview"))) {
         const controller = new AbortController();
         const abort = () => controller.abort();
         signal.addEventListener("abort", abort, { once: true });
@@ -98,7 +98,7 @@ export function openNatureAiLab(current: () => Workspace | null, online: () => b
             cache: "no-store",
           });
           const payload = await reply.json();
-          if (typeof payload?.ok === "boolean" && (reply.ok || body.action === "conversation"))
+          if (typeof payload?.ok === "boolean" && (reply.ok || (body.action === "conversation" || body.action === "orderReview")))
             return payload;
         } catch {
           if (signal.aborted) throw Error("stale_workspace");
@@ -107,7 +107,7 @@ export function openNatureAiLab(current: () => Workspace | null, online: () => b
           signal.removeEventListener("abort", abort);
         }
         // Unavailable gateway: eligibility can still read local permission. Never retry a paid question.
-        if (body.action === "conversation") return { ok: false, code: "unavailable" };
+        if ((body.action === "conversation" || body.action === "orderReview")) return { ok: false, code: "unavailable" };
       }
       const { data, error } = await client.functions.invoke("nature-ai", {
         body,

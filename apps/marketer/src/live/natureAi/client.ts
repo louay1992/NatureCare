@@ -40,6 +40,7 @@ type Access = { ok: true; conversation?:boolean; eligible: boolean; consent: boo
 type Intake = {ok:true; accepting:boolean};
 type Handoff = {ok:true; transferred:boolean; operationId:string};
 type Request = BoardAction
+  | {action:"orderReview";days:1|7|30}
   | {action:"conversation";accept:typeof acceptance;operationId:string;question:Question}
   | { action:"expand"; tool:import("./expansion").Tool; params:object }
   | { action: "eligibility" | "balance" | "history" }
@@ -222,6 +223,24 @@ export function createNatureAiClient(options: Options) {
         return;
       }
       return "direction" in response&&isDirection(response.direction)?response.direction:undefined;
+    },
+    async orderReview(days:1|7|30, cancel:AbortSignal){
+      const signal=generation.signal;
+      check(signal,true);
+      if(!options.online()||view!=="personal"||platform!=="web"||cancel.aborted)throw Error("manual_only");
+      const controller=new AbortController();
+      const stop=()=>controller.abort();
+      signal.addEventListener("abort",stop);
+      cancel.addEventListener("abort",stop);
+      try{
+        const reply=await options.invoke({action:"orderReview",days,scope},controller.signal);
+        check(signal,true);
+        if(controller.signal.aborted||!reply.ok||!("report" in reply))throw Error("review_unavailable");
+        return reply.report as import("./agentReview").Report;
+      }finally{
+        cancel.removeEventListener("abort",stop);
+        signal.removeEventListener("abort",stop);
+      }
     },
     sellerScope(){check(generation.signal,true);return scope;},
     async board(input:BoardAction={action:"desk"}):Promise<Board>{

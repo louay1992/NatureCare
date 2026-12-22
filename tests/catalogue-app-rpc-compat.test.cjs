@@ -3,7 +3,7 @@
    call their RPCs by name and named arguments. Every public RPC they call whose path reaches a function that the eight
    create or replace (by name, through any chain of calls; found on the chain itself) and that catalogue-sync-compat does
    not already call is called here, for the roles that use it, on the chain as it stood before
-   20261221160000_catalogue_rank_snapshot.sql and again after the eight, in one transaction (one now()):
+   20261222100000_catalogue_rank_snapshot.sql and again after the eight, in one transaction (one now()):
    - every public function keeps its name, its arguments with their defaults, its result type and its grants, so an
      installed app reaches the same function and PostgREST never answers PGRST202 or PGRST203;
    - every answer is the same JSON, errors included; an RPC that places an order or saves a price is compared through
@@ -16,8 +16,8 @@ const {productionOrder,SUPABASE_DEFAULTS}=require('./support/production-order.cj
 const {REALTIME_STUB}=require('./realtime-stub.cjs');
 const {installPeerStorageFixture}=require('./captain-peer-storage-fixture.cjs');
 
-const FIRST='20261221160000_catalogue_rank_snapshot.sql';
-const LAST='20261221164500_catalogue_cron.sql';   // the chain stops after the eight: only they lie between the two reads
+const FIRST='20261222100000_catalogue_rank_snapshot.sql';
+const LAST='20261222104500_catalogue_cron.sql';   // the chain stops after the eight: only they lie between the two reads
 // The RPCs of the installed apps (1.9.3/1.1.2 and main) that reach a function the eight create or replace and that
 // catalogue-sync-compat leaves out. (main's apps add express_submit, marketer_design_quote, seller_commit_pricing,
 // showcase_publish, showcase_set_status and supervisor_design_quote.)

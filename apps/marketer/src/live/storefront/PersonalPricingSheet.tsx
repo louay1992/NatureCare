@@ -34,6 +34,8 @@ import {
   payload,
   recent,
   ruleSet,
+  resolveProposal,
+  type ReviewProposal,
   samples,
   savedMap,
   scopeFor,
@@ -50,6 +52,7 @@ import {
 } from "./guidedPricing";
 
 type Props = {
+  proposal?:ReviewProposal;
   mode: Mode;
   catalog: Catalog;
   category: string;
@@ -162,6 +165,7 @@ export default function PersonalPricingSheet(props: Props) {
   );
 }
 function Gallery({
+  proposal,
   mode,
   catalog,
   category,
@@ -183,7 +187,8 @@ function Gallery({
   const last = recent(d),
     fresh = mode === "last" || mode === "new",
     resume = mode === "last" && last;
-  const [nav, route] = useState<Screen[]>(() => [
+  const [suggestion]=useState(()=>mode==="help"&&proposal?resolveProposal(proposal,d,saleUnits(catalog.products)):undefined);
+  const [nav, route] = useState<Screen[]>(() => suggestion?["methods","plans","preview"]:[
     mode === "audit" || mode === "saved"
       ? mode
       : resume
@@ -214,7 +219,7 @@ function Gallery({
   const [draftMethod, editKind] = useState<Method>();
   const [scope, setScope] = useState(() => ({
     ...scopeFor(fresh ? "" : category),
-    ...(fresh ? { kind: "new" as const } : {}),
+    ...(suggestion?{kind:"items" as const,ids:suggestion.ids}:fresh ? { kind: "new" as const } : {}),
   }));
   const [saved, setSaved] = useState(new Set<string>()),
     [tab, setTab] = useState(0),
@@ -233,11 +238,11 @@ function Gallery({
     );
   const [picks, pick] = useState<Partial<Record<Method, Picked>>>({});
   const [options, set] = useState<Omit<Params, "policy" | "direct">>(() => ({
-    choice: resume ? resume.choice : { plan: d.book.percent[1], method: "percent", slot: 1 },
-    step: resume ? resume.old.rounding : 0,
+    choice: suggestion?suggestion.choice:resume ? resume.choice : { plan: d.book.percent[1], method: "percent", slot: 1 },
+    step: suggestion?suggestion.step:resume ? resume.old.rounding : 0,
     op: "plan",
     allow: new Set(),
-    avoidLoss: false,
+    avoidLoss: suggestion?.noLoss??false,
     decision: "keep",
   }));
   const patch = (v: Partial<typeof options>) => {
@@ -667,8 +672,10 @@ function Gallery({
           </Txt>
         </>
       )}
+      {proposal&&!suggestion&&screen==="methods"&&<Banner message="تغيّرت الخطة أو الخيارات. اختاري خطة من النسخة الحالية."/>}
       {screen === "preview" && (
         <>
+          {!!suggestion&&<Txt tone="brand">معاينة بالأسعار الحالية · راجعي الخيارات قبل الحفظ</Txt>}
           <View style={between}>
             <Txt style={bold}>
               {direct
@@ -845,7 +852,7 @@ function Gallery({
         title={
           scoped.length
             ? apply.length
-              ? (direct ? "مراجعة الأسعار" : "تطبيق الخطة") + " · " + apply.length
+              ? (direct ? "مراجعة الأسعار" : suggestion ? "مراجعة التغييرات" : "تطبيق الخطة") + " · " + apply.length
               : frozen.length
                 ? "مراجعة الأرباح المثبّتة"
                 : "عرض أسباب الاستثناء"
