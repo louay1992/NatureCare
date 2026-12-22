@@ -166,6 +166,15 @@ export function finishPart(parts: WorkspaceParts, part: WorkspacePart, error?: s
   return { ...parts, [part]: error && waited ? { loading: false, error } : { loading: false }, refreshing: parts.refreshing.filter((p) => p !== part) };
 }
 
+/** The copy kept on the phone, read after the load started: it takes the place of each part the server has not answered
+ *  (`shown` false). One still on its way is then refreshed; one that failed shows the copy without its message. */
+export function fillParts(parts: WorkspaceParts, shown: Record<WorkspacePart, boolean>): WorkspaceParts {
+  const late = (["catalog", "orders"] as const).filter((part) => !shown[part]);
+  const filled = { ...parts, refreshing: [...parts.refreshing, ...late.filter((part) => parts[part].loading)] };
+  for (const part of late) filled[part] = { loading: false };
+  return filled;
+}
+
 type KeptWorkspace = { at: number; sessionId?: string; supervisorSale?: boolean; snapshot: { profile: { role?: string; membership?: string | null; must_change_password?: boolean | null } } };
 
 /** Only compare sessions already received from Auth. This claim is never used to authenticate a request. */

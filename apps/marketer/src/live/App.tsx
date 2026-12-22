@@ -42,7 +42,7 @@ import { adsMetaHandoff } from "./ads/metaHandoff";
 import { legacyVaultCleared, requestDurableStorage, vault, vaultIsEphemeral } from "./vault";
 import { criticalEntry } from "./vaultCore";
 import { keepsSnapshot } from "./authStatus";
-import { cachedWorkspaceUsable, createWaitRetries, createWorkspaceRequests, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId, type ConfirmedRole, type WorkspacePart, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
+import { cachedWorkspaceUsable, createWaitRetries, createWorkspaceRequests, fillParts, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId, type ConfirmedRole, type WorkspacePart, type WorkspaceParts, type WorkspaceReloadOptions } from "./workspaceLoad";
 import { readStorefrontOptions, type InvestLayout, type StorefrontOptions } from "./storefront/preferences";
 import { color, space } from "../design/tokens";
 import { WEB_COLUMN } from "../design/webColumn";
@@ -488,6 +488,20 @@ function Home() {
     if (roleChanged) catalogueSync.current = null;
     setSnapshot((s) => (s && !roleChanged ? (s.profile === profile ? s : { ...s, profile }) : { profile, catalog: empty, orders: [] }));
     setParts((x) => same(x, startParts(before, before.kept !== undefined)));
+    // The copy kept on the phone may be read after her profile answered (a large catalogue, a weak phone). It still fills
+    // each part the server has not answered yet, with the light refresh indicator: never an answered part, never the copy
+    // of another role or team.
+    if (!roleChanged && !before.catalog && !before.orders) {
+      void getCache().then((kept) => {
+        const now = onScreen();
+        if (!current() || (now.catalog && now.orders) || !usableCache(kept)
+          || kept.snapshot.profile.role !== profile.role || kept.snapshot.profile.team !== profile.team) return;
+        shown.current = { owner: user, catalog: true, orders: true, kept: kept.at };
+        adoptKept(kept);
+        setSnapshot((s) => (s ? { ...s, ...(now.catalog ? {} : { catalog: kept.snapshot.catalog }), ...(now.orders ? {} : { orders: kept.snapshot.orders }) } : s));
+        setParts((x) => fillParts(x, now));
+      }).catch(() => {});
+    }
     const load = <K extends WorkspacePart>(part: K, fetch: () => Promise<Snapshot[K]>) => fetch().then((value) => {
       if (current()) {
         shown.current = { ...onScreen(), [part]: true };
