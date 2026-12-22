@@ -5,8 +5,8 @@
 -- and paid − returned = net. Never a note, shares, margins, points or cost. The newest event rules: a postponement after
 -- a missed call shows the window, a missed call after a postponement shows the missed call. An order that is not hers
 -- reads exactly like one that does not exist, and a phone match alone grants nothing (ق8).
--- To undo: drop the seven functions below; nothing else is created or changed.
-begin;
+-- To undo: drop the seven functions below; nothing else is created or changed. No begin/commit: the chain test
+-- (catalogue-sync-compat) runs every migration after 20261222100000 in one transaction, and the apply wraps each in one.
 
 -- The open postponement of an order: the window the captain proposed, or agreed with her.
 create function naturecare_private.customer_order_window(p_order uuid)
@@ -204,4 +204,3 @@ grant execute on function public.customer_my_orders(text, text, integer), public
   to authenticated, service_role;
 
 notify pgrst, 'reload schema';
-commit;
