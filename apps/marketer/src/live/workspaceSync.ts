@@ -81,14 +81,12 @@ export function afterWorkspaceRead(cursors: SyncCursors, plan: ReadPlan, arrived
   return plan.orders === "full" && arrived.orders ? { ...cursors, ordersAt: now } : { ...cursors };
 }
 
-/** What the copy on the phone holds of a catalogue state (App save()). While a wide event waits, the screen is ahead of
- *  the cursor. The products stay as she sees them: the delta since the cursor names every product touched since. It
- *  compares the top-level keys (basket tiers, daily deals, collections) with their value at the cursor and does not name
- *  one that went back to it, so those are kept as they were at the cursor: a tier that ended before a relaunch otherwise
- *  stayed in her cart for good. The first answer after the relaunch brings them as they are. */
+/** What the copy on the phone holds of a catalogue state (App save()): the catalogue, labels and cursor of one moment.
+ *  While a wide event waits, the screen is ahead of the cursor, and the delta since the cursor names neither a top-level
+ *  key that went back meanwhile nor every card of a wide page: kept with that cursor, they would stay wrong after a
+ *  relaunch. The copy is then hers at the cursor; the first answer after a relaunch brings what changed since. */
 export function copyAtCursor(state: CatalogueState): CatalogueState {
-  const from = state.wait?.from;
-  return from && from.cursor !== null ? { ...state, catalog: { ...from.catalog, products: state.catalog.products } } : state;
+  return state.wait && state.wait.from.cursor !== null ? state.wait.from : state;
 }
 
 /** The copy on the phone is written only when what it holds changed: compared by identity, since a kept catalogue, an

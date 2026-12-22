@@ -242,10 +242,13 @@ test("a wait retry whose answer was lost is asked again, later each time, within
   // retries, and a hide, a price or a sold-out option waited for the 15-minute safety check.
   const middle = () => 0.5;
   const first = failedWaitPlan({ delay: 2_000, tries: 3, waited: 8_000 }, { connection: true }, middle);
-  assert.deepEqual(first, { delay: 4_000, tries: 4, waited: 12_000 });
+  assert.deepEqual(first, { delay: 4_000, tries: 4, waited: 12_000, failed: true });
   assert.equal(failedWaitPlan({ delay: 9_000, tries: 3, waited: 8_000 }, { connection: true }, middle)?.delay, WAIT.max, "never slower than the longest wait");
   assert.equal(failedWaitPlan({ delay: 2_000, tries: 9, waited: WAIT.budget }, { connection: true }, middle), null, "the budget ends them");
   assert.equal(failedWaitPlan(null, { connection: true }, middle), null, "no wait, no retry");
+  // The server stayed busy through the driver's own tries (sync.ts BUSY): asked again at the longest wait, not sooner.
+  for (const code of ["55P03", "57014"])
+    assert.equal(failedWaitPlan({ delay: 2_000, tries: 3, waited: 8_000 }, { connection: false, code }, middle)?.delay, WAIT.max, code);
   for (const problem of [{ connection: false }, Error("x"), null, undefined, "x"])
     assert.equal(failedWaitPlan({ delay: 2_000, tries: 3, waited: 8_000 }, problem, middle), null, "a refusal ends the wait");
   const app = read("live/App.tsx");
@@ -253,11 +256,26 @@ test("a wait retry whose answer was lost is asked again, later each time, within
   assert.match(branch, /waitPlan\.current = failedWaitPlan\(waitPlan\.current, problem, Math\.random\);\s+waitRetries\.current\?\.plan\(waitPlan\.current \? waitPlan\.current\.delay : null\)/);
 });
 
-test("a load that ends in a wide event's wait keeps the top-level keys of its cursor in the copy", () => {
+test("a load that ends in a wide event's wait keeps the copy at its cursor, and stamps nothing as confirmed", () => {
   const app = read("live/App.tsx");
   const save = app.slice(app.indexOf("const save = (catalog: Catalog, orders: Order[]) => {"), app.indexOf("if (!keepLocal) {"));
   assert.match(save, /const held = synced \? copyAtCursor\(synced\) : null;/);
   assert.match(save, /cursor: held\.cursor, labels: held\.labels, nextChangeAt: held\.nextChangeAt/);
   assert.match(save, /const record = \{ catalog: held\?\.catalog \?\? catalog, /);
+  assert.match(save, /if \(held !== synced && unchangedWorkspace\(saved\?\.record, record\)\) return;/);
   assert.match(save, /snapshot: \{ profile: \{ \.\.\.profile, supervision: undefined \}, catalog: record\.catalog, orders \}/, "the copy written is the record compared");
+});
+
+test("tries that failed without an answer leave the next event a budget of its own", () => {
+  // Review of the combined version: five minutes offline with the screen on spent the wait's budget on failed tries, and
+  // the load of the returning connection, answered `wait`, then planned nothing: the change came 13 to 18 minutes later.
+  const middle = () => 0.5, wait = { mode: "wait" as const, retryMs: 2_000 };
+  let plan = nextWaitPlan(null, wait, false, middle);
+  while (plan) { const next = failedWaitPlan(plan, { connection: true }, middle); if (!next) break; plan = next; }
+  assert.ok(plan && plan.waited >= WAIT.budget - WAIT.max, "the failed tries spent it");
+  assert.deepEqual(nextWaitPlan(plan, wait, false, middle), { delay: 2_000, tries: 1, waited: 2_000 }, "the connection back: a new wait");
+  const retried = nextWaitPlan({ delay: 4_000, tries: 4, waited: 12_000, failed: true as const }, wait, true, middle);
+  assert.deepEqual(retried, { delay: 2_000, tries: 5, waited: 14_000 }, "a retry that got through goes on in the same budget");
+  const answered = { delay: 2_000, tries: 9, waited: 100_000 };
+  assert.equal(nextWaitPlan(answered, wait, false, middle)?.waited, 102_000, "a wait that was answered is one budget, as before");
 });

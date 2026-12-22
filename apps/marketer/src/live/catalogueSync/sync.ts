@@ -23,6 +23,11 @@ import { applyAnswers, applyNarrow, applyOrder, checkedOrder, gkey, orderHash, s
 
 /** A busy server is asked again after base·2^n ms, times a random 0.5–1.5, never above max; at most `tries` times. */
 export const RETRY = { base: 1_000, max: 8_000, tries: 3 };
+/** The first download (no cursor: nothing on the phone to show) is some sixteen pages: one whose answer was lost, or took
+ *  longer than a request may, is asked again this many times with the spread above, and the pages that came are kept.
+ *  Otherwise one lost page threw the whole download away until she pressed «إعادة المحاولة» or the 15-minute safety
+ *  check. With a cursor her copy is on screen, and the offline mode or the next event asks. */
+export const LOST_TRIES = 2;
 /** Ids per `cards:` call. The server answers at most 300 families a call (supabase/migrations/…_catalogue_sync.sql:
  *  `distinct (family of id ∪ id) … limit 300`, no order): an option's id counts twice, so 150 ids never lose one. */
 export const CARDS_PER_CALL = 150;
@@ -61,21 +66,26 @@ export function waitRetry(tries: number, retryMs: unknown, random: () => number,
   const delay = Math.min(WAIT.max, Math.max(WAIT.min, spread));
   return { delay, tries: tries + 1, waited: waited + delay };
 }
-export type WaitPlan = { delay: number; tries: number; waited: number };
+/** `failed`: the last try got no answer (failedWaitPlan). */
+export type WaitPlan = { delay: number; tries: number; waited: number; failed?: true };
 /** The wait plan after a catalogue sync's outcome (App). Any answer but a wait ends it. A wait continues the budget
  *  running; once it is spent (or none runs), only an event (opening the app, a return, the connection back, pull to
  *  refresh, a notification, an offer boundary's one fire, the 15-minute safety check) starts another, never a retry
- *  (`retry`: the outcome of a wait retry itself), so the waits never restart on their own. */
+ *  (`retry`: the outcome of a wait retry itself), so the waits never restart on their own. An event after tries that got
+ *  no answer starts one too: minutes offline with the screen on must not leave the return without retries. */
 export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mode"]; retryMs?: number }, retry: boolean, random: () => number): WaitPlan | null {
   if (out.mode !== "wait" || (retry && !prev)) return null;
-  return waitRetry(prev?.tries ?? 0, out.retryMs, random, prev?.waited ?? 0);
+  const running = prev?.failed && !retry ? null : prev;
+  return waitRetry(running?.tries ?? 0, out.retryMs, random, running?.waited ?? 0);
 }
-/** The wait plan after a wait retry that failed (App): a lost or late answer or a busy server (ServerError `connection`)
- *  is asked again after twice the last delay, within the same budget, since nothing else would ask before the next event
- *  or the 15-minute safety check. A refusal (her session, her account, a request the server rejects) ends the waits. */
+/** The wait plan after a wait retry that failed (App): a lost or late answer (ServerError `connection`) is asked again
+ *  after twice the last delay, and a server still busy after the driver's own tries (BUSY) after the longest wait, both
+ *  within the same budget, since nothing else would ask before the next event or the 15-minute safety check. A refusal (her session, her account, a request the server rejects) ends the waits. */
 export function failedWaitPlan(prev: WaitPlan | null, problem: unknown, random: () => number): WaitPlan | null {
-  if (!prev || (problem as { connection?: unknown } | null | undefined)?.connection !== true) return null;
-  return waitRetry(prev.tries, prev.delay * 2, random, prev.waited);
+  const busy = BUSY.has(String(codeOf(problem)));
+  if (!prev || (!busy && (problem as { connection?: unknown } | null | undefined)?.connection !== true)) return null;
+  const next = waitRetry(prev.tries, busy ? WAIT.max : prev.delay * 2, random, prev.waited);
+  return next && { ...next, failed: true };
 }
 export type SyncIo = {
   call(rpc: string, args: { p_cursor: string | null; p_page: string | null }, signal?: AbortSignal): Promise<SyncAnswer>;
@@ -151,8 +161,10 @@ export function createCatalogueSync(io: SyncIo) {
             if (Number.isFinite(serverTime)) clockOffset = serverTime - now();
             return answer;
           } catch (problem) {
-            if (!BUSY.has(String(codeOf(problem)))) throw problem;
-            if (attempt >= RETRY.tries) {
+            const busy = BUSY.has(String(codeOf(problem)));
+            const lost = !busy && cursor === null && (problem as { connection?: unknown } | null)?.connection === true;
+            if (!busy && !(lost && attempt < LOST_TRIES)) throw problem;
+            if (busy && attempt >= RETRY.tries) {
               // Still busy: an online error with its code (not the offline mode, not a definitive refusal).
               if (problem && typeof problem === "object") Object.assign(problem, { connection: false, definitive: false, message: BUSY_MESSAGE });
               throw problem;

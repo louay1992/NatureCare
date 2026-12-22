@@ -114,6 +114,7 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
  /** One screen drawn: each field moves only forward through what the server showed since the case began. */
  const drawn=p=>(app,catalog,labels)=>{
   if(app!==p.app||!p.truths.length)return;
+  if(p.before&&app.log.some(good)){for(const [path,at] of p.before)p.seen.set(path,Math.max(at,p.seen.get(path)??0));p.before=null;}
   const now=allFields(catalog,labels);
   const keys=catalog.products.map(keyOf);
   if(new Set(keys).size!==keys.length)p.problems.push('a card is shown twice');
@@ -188,10 +189,15 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
  const interruptions=[
   {name:'the network lost in the middle of an answer',mid:true,cut:()=>net.lose(),wait:8_000,mend:()=>net.back()},
   {name:'the network lost between two answers',mid:false,cut:()=>net.lose(),wait:20_000,mend:()=>net.back()},
+  // Longer than a wait's whole budget: the tries that failed without a network must leave the return one of its own.
+  {name:'the network lost for 5 minutes',mid:false,cut:()=>net.lose(),wait:300_000,mend:()=>net.back()},
   {name:'away 5 s',...away(5_000,true)},
   {name:'away 65 s',...away(65_000,true)},
   {name:'away 10 minutes',...away(600_000,false)},
-  {name:'killed and opened again',mid:true,cut:()=>people.forEach(p=>p.app.kill()),wait:30_000,mend:()=>people.forEach(open)},
+  // Opened again, she first sees the copy kept on the phone, which is hers at the cursor while an event waits (workspaceSync.ts
+  // copyAtCursor). Until her first answer the fields may start again from the case's first state; from that answer on,
+  // nothing older than what she had seen before the kill (drawn, `before`).
+  {name:'killed and opened again',mid:true,cut:()=>people.forEach(p=>p.app.kill()),wait:30_000,mend:()=>people.forEach(p=>{p.before=p.seen;p.seen=new Map();open(p);})},
   // A loss the phone does not report: one wait retry's answer lost, the network still up. The retries go on.
   {name:'one answer lost, unreported',mid:true,cut:()=>net.drop(),wait:0,mend:()=>{}},
  ];
@@ -215,7 +221,7 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
    // A minute of quiet first, so no case inherits another's timers.
    await clock.advance(60_000);
    await committed(true);
-   for(const p of people){p.zero=clock.now();p.problems=[];p.answers=[];p.app.log.length=0;p.app.fallbacks=0;}
+   for(const p of people){p.zero=clock.now();p.problems=[];p.answers=[];p.before=null;p.app.log.length=0;p.app.fallbacks=0;}
    const wide=back?change.wide||change.backWide:change.wide;
    // The event: a store-wide offer, every wide slot held (from the first page, or once one page was computed).
    await write('insert into naturecare_private.test_wide_hold values($1,$3),($2,$3) on conflict(kind) do update set free=excluded.free',['m','s',place]);

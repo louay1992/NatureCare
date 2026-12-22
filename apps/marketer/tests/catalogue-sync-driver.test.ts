@@ -4,7 +4,7 @@
 // server that does not have the sync yet (PGRST202). Driven with a stub server.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BUSY_MESSAGE, createCatalogueSync, RETRY, WAIT, waitRetry } from "../src/live/catalogueSync/sync.ts";
+import { BUSY_MESSAGE, createCatalogueSync, LOST_TRIES, RETRY, WAIT, waitRetry } from "../src/live/catalogueSync/sync.ts";
 import { emptyState, gkey, orderHash, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
 import type { Product } from "../src/live/model.ts";
 import { createHash } from "node:crypto";
@@ -71,6 +71,37 @@ test("a busy server (55P03, 57014) is asked again after a random spread that gro
   const always = server(() => fail("55P03"));
   await assert.rejects(createCatalogueSync(always.io).run(emptyState(), { supervisorSale: false }), (e: { code?: string }) => e.code === "55P03");
   assert.equal(always.calls.length, RETRY.tries + 1);
+});
+
+test("the first download asks a lost page again and keeps the pages that came; a later sync does not", async () => {
+  // Web check at 5,200 products on 3G with a six times slower CPU: one page of sixteen passed the 15 s of a request, the
+  // whole download was thrown away, and nothing asked again before the 15-minute safety check: no catalogue for 13 minutes.
+  const lost = () => Object.assign(Error("lost"), { connection: true, status: 0 });
+  const pages: Record<string, SyncAnswer> = {
+    "": { schema: 2, mode: "full", complete: true, reason: "first", cards: [card("a")], top, page: "p1.1" },
+    "p1.1": { schema: 2, mode: "full", complete: true, cards: [card("b")], page: "p1.2" },
+    "p1.2": { schema: 2, mode: "full", complete: true, cards: [card("c")], order: ["s:a", "s:b", "s:c"], cursor: "c1.x" },
+  };
+  const s = server((call, n) => (n === 1 || n === 3 || n === 4 ? lost() : pages[call.page ?? ""]));
+  const r = await createCatalogueSync(s.io).run(emptyState(), { supervisorSale: false });
+  assert.deepEqual(s.calls.map((c) => c.page), [null, null, "p1.1", "p1.1", "p1.1", "p1.2"], "only the lost page, never the ones before it");
+  assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["a", "b", "c"]);
+  assert.equal(r.state.cursor, "c1.x");
+  assert.ok(s.sleeps.every((ms) => ms >= RETRY.base / 2 && ms <= RETRY.max));
+  // Out of reach for good: the error she can act on comes after LOST_TRIES more tries of that page.
+  const gone = server(() => lost());
+  await assert.rejects(createCatalogueSync(gone.io).run(emptyState(), { supervisorSale: false }), /lost/);
+  assert.equal(gone.calls.length, LOST_TRIES + 1);
+  // With a catalogue held, the offline mode and the next event take over at once, as before.
+  const held = server(() => lost());
+  await assert.rejects(createCatalogueSync(held.io).run({ ...emptyState(), cursor: "c1.x" }, { supervisorSale: false }), /lost/);
+  assert.equal(held.calls.length, 1);
+  // Signed out or replaced by another load while it waited: nothing more is asked.
+  const stop = new AbortController();
+  const left = server(() => lost());
+  left.io.sleep = async () => { stop.abort(); };
+  await assert.rejects(createCatalogueSync(left.io).run(emptyState(), { supervisorSale: false, signal: stop.signal }), { name: "AbortError" });
+  assert.equal(left.calls.length, 1);
 });
 
 test("other errors (a gate refusal) are thrown at once, for the definitive-denial path", async () => {
