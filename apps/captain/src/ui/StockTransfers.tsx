@@ -1,3 +1,4 @@
+import { useLiveRevision } from "../services/liveBus";
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Pull } from "./motion";
 import { BackHandler, ScrollView, TextInput, View } from "react-native";
@@ -46,13 +47,15 @@ export function StockTransfers({ readonly, header, onStockChanged, stamp, initia
     return ()=>{active=false;cancelRead();};
   },[load,readonly,cancelRead]);
   // The header's refresh reloads this list too, at the page the captain is on.
-  const offset=useRef(0), stamped=useRef(stamp);
+  const liveTick=useLiveRevision("transfers",!readonly);
+  const freshness=String(stamp)+":"+liveTick;
+  const offset=useRef(0), stamped=useRef(freshness);
   useEffect(()=>{offset.current=page?.offset??0;},[page]);
   useEffect(()=>{
-    if(stamped.current===stamp)return;
-    stamped.current=stamp;
+    if(stamped.current===freshness)return;
+    stamped.current=freshness;
     if(!readonly)queueMicrotask(()=>void load(offset.current));
-  },[stamp,readonly,load]);
+  },[freshness,readonly,load]);
   useEffect(()=>{
     if(!detail)return;
     const handler=BackHandler.addEventListener("hardwareBackPress",()=>{
