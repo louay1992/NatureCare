@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccountError, hasSession, linkStore, readSession, saveCart, signOut as endSession, type Session, type StoreLine } from "./account";
 import { cartFromServer, mergeCarts, serverItems, type ServerItem } from "./checkout";
+import type { Cart, CartAction } from "./cart";
 import { canOrder } from "./config";
 import type { OpenStore } from "./model";
 import { forgetCarts } from "./storage";
@@ -80,20 +81,22 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
   }, [cart]);
 
   /** After her order: the server took the ordered lines out of her account's cart and moved its revision on. The device
-   * takes that cart and revision as they are, so nothing is saved over it with the old revision. */
-  const ordered = useCallback(async () => {
+   * takes that cart and revision as they are, so nothing is saved over it with the old revision. `kept` is her cart when
+   * she edited it before this order was known to have arrived: it stays, and goes to her account. */
+  const ordered = useCallback(async (kept?: Cart) => {
+    const left = (): CartAction => (kept ? { type: "replace", cart: kept } : { type: "clear" });
     try {
       const session = await readSession(code);
       revision.current = session.cart.revision;
       savedItems.current = session.cart.items;
       merged.current = true;
-      cart.dispatch(store ? { type: "replace", cart: { ...cartFromServer(code, session.cart.items, store), ...(cart.cart.aside ? { aside: cart.cart.aside } : {}) } } : { type: "clear" });
+      cart.dispatch(store && !kept ? { type: "replace", cart: { ...cartFromServer(code, session.cart.items, store), ...(cart.cart.aside ? { aside: cart.cart.aside } : {}) } } : left());
       setState({ phase: "ready", session });
     } catch {
       // Unread: the next session read meets whatever the server kept.
       merged.current = true;
       savedItems.current = [];
-      cart.dispatch({ type: "clear" });
+      cart.dispatch(left());
       void load();
     }
   }, [code, store, cart, load]);

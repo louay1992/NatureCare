@@ -1,7 +1,8 @@
 // Her order at its last moment, in a real browser on the isolated local server (the real functions, synthetic data;
 // owner's acceptance request of 22 December 2026, section 2): a price that rises after her review is shown beside the
-// old one and needs her yes before one order is placed at it; an answer lost on the way is asked for again, after the
-// page was closed too, and never becomes a second order; a product hidden while she orders leaves the order with a word
+// old one and needs her yes before one order is placed at it; after an answer lost on the way she asks whether the order
+// arrived, after the page was closed too: asking places nothing, an order that arrived is found (and what she put in her
+// cart since stays), and one that never arrived is hers to review and confirm again, once; a product hidden while she orders leaves the order with a word
 // about it and comes back to the cart, with its count, once it is shown again.
 //
 //   (cd apps/customer && ./scripts/export-local.sh) && node --test apps/customer/e2e/reconfirm.e2e.cjs
@@ -107,14 +108,14 @@ test("a price that rose after her review: both prices, no order until she agrees
   await context.close();
 });
 
-test("an answer lost on the way: the same order is asked for again, after closing the page too, and there is only one", async () => {
+test("an answer lost on the way: the order is found again, after closing the page too, and there is only one", async () => {
   const { context, page, errors } = await ready("0944400012", [[ROSE, 2]]);
   await id(page, "checkout-summary").waitFor();
   const { orders } = await admin();
-  // The server places the order; its answer never arrives, twice.
+  // The server places the order; its answer never arrives, and neither does the first answer about it.
   let lost = 0;
   const lose = async (route) => { await route.fetch(); lost++; await route.abort("failed"); };
-  await page.route("**/rpc/customer_submit_order", lose);
+  await page.route(/\/rpc\/customer_(submit_order|order_answer)$/, lose);
   await id(page, "checkout-confirm").click();
   await id(page, "checkout-sent").waitFor();
   assert.equal(await id(page, "checkout-confirm").count(), 0, "nothing else can be ordered over it");
@@ -128,7 +129,7 @@ test("an answer lost on the way: the same order is asked for again, after closin
   await id(again, "checkout-sent").waitFor();
   await id(again, "checkout-recover").click();
   await id(again, "checkout-done").waitFor();
-  assert.equal((await admin()).orders, orders + 1, "one order for three sends");
+  assert.equal((await admin()).orders, orders + 1, "one order for one send and two questions");
   await again.goto(`${BASE}/s/${stores.sara}/checkout`);
   await id(again, "checkout-message-info").waitFor();
   assert.equal(await id(again, "checkout-sent").count(), 0, "answered: nothing left to check");
@@ -154,6 +155,113 @@ test("a product hidden while she orders: it leaves with a word, the rest is pric
   assert.match(await id(page, "cart-changes").innerText(), /عاد إلى المعرض/);
   assert.equal(await id(page, `cart-qty-${line(OIL)}-input`).inputValue(), "3", "with the three she had chosen");
   await shot(page, "360-back-in-cart");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** A send that never reaches the server, or whose answer never comes back; everything after it works. */
+async function loseSend(page, arrives) {
+  await page.route("**/rpc/customer_submit_order", async (route) => { if (arrives) await route.fetch(); await route.abort("failed"); }, { times: 1 });
+  await id(page, "checkout-confirm").click();
+  await id(page, "checkout-sent").waitFor();
+}
+/** Back in the store, she adds the oil; the page then opens the checkout again. */
+async function addOil(page) {
+  await page.goto(`${BASE}/s/${stores.sara}/p/${OIL}`);
+  await id(page, "product-add").click();
+  await page.waitForTimeout(900);
+  await page.goto(`${BASE}/s/${stores.sara}/checkout`);
+  await id(page, "checkout-sent").waitFor();
+}
+/** What the browser asks the server to order. */
+const countSends = (page) => { const sends = []; page.on("request", (q) => { if (q.url().endsWith("/rpc/customer_submit_order") && q.method() === "POST") sends.push(q.postDataJSON()); }); return sends; };
+
+test("an order that never arrived, her cart edited since: both are shown, nothing goes until she confirms, then one order", async () => {
+  const { context, page, errors } = await ready("0944400014", [[ROSE, 1]], { width: 320, height: 640 });
+  await id(page, "checkout-summary").waitFor();
+  const { orders } = await admin();
+  const sends = countSends(page);
+  await loseSend(page, false);
+  await addOil(page);
+  assert.match(await id(page, "checkout-sent").innerText(), /التحقق لا يرسل أي طلب/);
+  // The price moved in the days between.
+  await admin({ product: ROSE, price: 120 });
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-lost-continue").waitFor();
+  assert.deepEqual([(await admin()).orders, sends.length], [orders, 1], "asking placed nothing and sent nothing");
+  assert.match(latin(await id(page, "checkout-lost-lines").innerText()), /كريم الورد[\s\S]*122/, "what it held, and its total then");
+  assert.doesNotMatch(await id(page, "checkout-lost-lines").innerText(), /زيت الأرغان/);
+  assert.match(await id(page, "checkout-lost-cart").innerText(), /كريم الورد[\s\S]*زيت الأرغان/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+  await shot(page, "320-never-arrived-edited");
+  await id(page, "checkout-lost-continue").click();
+  await id(page, "checkout-summary").waitFor();
+  await id(page, "checkout-confirm").filter({ hasText: "·" }).waitFor();
+  assert.equal(await id(page, "checkout-address").inputValue(), "المزة، شارع الجلاء، بناء 4", "her place and address are still there");
+  assert.match(await id(page, "checkout-summary").innerText(), /زيت الأرغان/, "her edited cart");
+  const now = await total(page);
+  assert.ok(now > 142, "at the price of now: " + now);
+  assert.deepEqual([(await admin()).orders, sends.length], [orders, 1], "still nothing sent");
+  await shot(page, "320-never-arrived-review");
+  await id(page, "checkout-confirm").click();
+  await id(page, "checkout-done").waitFor();
+  assert.equal((await admin()).orders, orders + 1);
+  assert.notEqual(sends[0].p_request, sends[1].p_request, "the old attempt is closed, not used again");
+  // The first send turns up late: it finds its attempt closed.
+  const late = await page.evaluate(async ([url, body]) => {
+    const key = Object.keys(localStorage).find((k) => /auth/i.test(k) && localStorage.getItem(k)?.includes("access_token"));
+    const token = JSON.parse(localStorage.getItem(key)).access_token;
+    return (await fetch(url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) })).json();
+  }, [`${BASE}/rest/v1/rpc/customer_submit_order`, sends[0]]);
+  assert.equal(late.status, "conflict");
+  assert.equal((await admin()).orders, orders + 1, "no second order from the old send");
+  assert.deepEqual(errors, []);
+  await admin({ product: ROSE, price: 100 });
+  await context.close();
+});
+
+test("an order that never arrived: she may take back what it held, and an unedited cart is only reviewed again", async () => {
+  const { context, page, errors } = await ready("0944400015", [[ROSE, 2]]);
+  await id(page, "checkout-summary").waitFor();
+  const { orders } = await admin();
+  await loseSend(page, false);
+  await addOil(page);
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-lost-restore").click();
+  await id(page, "checkout-confirm").filter({ hasText: "·" }).waitFor();
+  assert.doesNotMatch(await id(page, "checkout-summary").innerText(), /زيت الأرغان/);
+  assert.equal((await admin()).orders, orders);
+  // Lost again, with nothing edited: one way on.
+  await loseSend(page, false);
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-lost-continue").waitFor();
+  assert.deepEqual([await id(page, "checkout-lost-restore").count(), await id(page, "checkout-lost-cart").count()], [0, 0]);
+  await shot(page, "360-never-arrived");
+  await id(page, "checkout-lost-continue").click();
+  await id(page, "checkout-confirm").filter({ hasText: "·" }).click();
+  await id(page, "checkout-done").waitFor();
+  assert.equal((await admin()).orders, orders + 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("an order that did arrive, her cart edited since: it is found, never doubled, and the edit stays in her cart", async () => {
+  const { context, page, errors } = await ready("0944400016", [[ROSE, 2]]);
+  await id(page, "checkout-summary").waitFor();
+  const { orders } = await admin();
+  const sends = countSends(page);
+  await loseSend(page, true);
+  await addOil(page);
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-done").waitFor();
+  assert.match(await id(page, "checkout-done-left").innerText(), /قطعة واحدة خارج هذا الطلب/);
+  await shot(page, "360-arrived-edited");
+  assert.deepEqual([(await admin()).orders, sends.length], [orders + 1, 1]);
+  await page.waitForTimeout(900);
+  await page.goto(`${BASE}/s/${stores.sara}?cart`);
+  await id(page, `cart-line-${line(OIL)}`).waitFor();
+  await page.waitForTimeout(900);
+  assert.equal(await id(page, `cart-line-${line(ROSE)}`).count(), 0, "what was ordered left the cart");
   assert.deepEqual(errors, []);
   await context.close();
 });

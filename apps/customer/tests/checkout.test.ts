@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyCart, lineFor } from "../src/cart.ts";
-import { attemptFor, cartFromServer, keepAttempt, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
+import { attemptFor, cartAfterOrder, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
   syrianMobile, type ContactForm, type QuoteAnswer } from "../src/checkout.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
@@ -52,6 +52,33 @@ test("a send whose answer never came is kept as it was sent, for the same person
   assert.equal(readAttempt(raw, "SARA25", "0944300002"), null, "another account on this device");
   assert.equal(readAttempt(raw, "HALA25", "0944300001"), null, "another store");
   for (const broken of [null, "", "{", "[]", JSON.stringify({ v: 1, code: "SARA25", phone: "0944300001" })]) assert.equal(readAttempt(broken, "SARA25", "0944300001"), null);
+});
+
+test("what went out is kept with its contents, place and recipient; a send kept by an earlier build has none to show", () => {
+  const lines = [lineFor(s, product(ROSE), "red", 2)!];
+  const sent = { key: "k1", content: "quote-1|ahmad", quote: "quote-1", payload: { address: "المزة" }, total: 237, lines,
+    draft: { province: "p", area: "a", door: false, form: form() } };
+  assert.deepEqual(readAttempt(keepAttempt("SARA25", "0944300001", sent), "SARA25", "0944300001"), sent);
+  const { lines: _lines, draft: _draft, ...older } = sent;
+  assert.deepEqual(readAttempt(keepAttempt("SARA25", "0944300001", older), "SARA25", "0944300001"), older);
+  assert.deepEqual(lostOrder({ ...emptyCart("SARA25", 1), lines }, older), { lines: null, edited: false });
+});
+
+test("her cart after a lost order: the same, or edited since (count, option, a product more or less)", () => {
+  const rose = lineFor(s, product(ROSE), "red", 2)!, oil = lineFor(s, product(OIL), null, 1)!, soap = lineFor(s, product(SOAP), null, 1)!;
+  const cart = (...lines: typeof rose[]) => ({ ...emptyCart("SARA25", 1), lines });
+  const sent = { key: "k", content: "c", quote: "q", payload: {}, total: 1, lines: [rose, oil] };
+  assert.deepEqual(lostOrder(cart(oil, { ...rose, price: rose.price + 5 }), sent), { lines: [rose, oil], edited: false }, "the order of the lines and a new price are not her edits");
+  for (const now of [cart(rose), cart(rose, oil, soap), cart({ ...rose, qty: 3 }, oil), cart()]) assert.equal(lostOrder(now, sent).edited, true);
+});
+
+test("a lost order that did arrive takes its own lines out of the cart, and keeps every edit made since", () => {
+  const rose = lineFor(s, product(ROSE), "red", 2)!, oil = lineFor(s, product(OIL), null, 1)!, soap = lineFor(s, product(SOAP), null, 1)!;
+  const cart = { ...emptyCart("SARA25", 1), lines: [rose, { ...oil, qty: 4 }, soap], aside: [{ ...soap, since: 1 }] };
+  const after = cartAfterOrder(cart, [rose, oil], 5);
+  assert.deepEqual(after.lines, [{ ...oil, qty: 4 }, soap]);
+  assert.deepEqual(after.aside, cart.aside);
+  assert.deepEqual(cartAfterOrder({ ...cart, lines: [rose, oil] }, [rose, oil], 5).lines, []);
 });
 
 const answer = (over: Partial<QuoteAnswer> = {}): QuoteAnswer => ({

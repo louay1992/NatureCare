@@ -119,6 +119,14 @@ export type SubmitReply =
 export const submitOrder = (request: string, quote: string, contact: Record<string, unknown>) =>
   rpc<SubmitReply>("customer_submit_order", { p_request: request, p_quote: quote, p_contact: contact });
 
+/** Whether an attempt whose answer was lost gave an order. It only asks; `close` also closes an attempt that never
+ *  arrived, so a send still on its way cannot become an order after she starts another. */
+export type OrderAnswer =
+  | { status: "placed"; order: { id: string; order_no: number | string; total: number } }
+  | { status: "none" | "closed" | "gone" };
+export const orderAnswer = (request: string, close = false) =>
+  rpc<OrderAnswer>("customer_order_answer", { p_request: request, p_close: close });
+
 /** A fresh attempt key (RFC 4122 v4). */
 export function newKey(): string {
   const c = globalThis.crypto;
