@@ -11,7 +11,7 @@ import { inCartIds } from "../storefront/options";
 // «الأكثر طلباً», each a right-to-left rail of shop cards with «عرض الكل» opening the full list in its own sort. A rail with
 // nothing in it is not drawn. They arrive once as one short wave (railEntrance), the first time the entry is on screen.
 // Phase 2 puts «عروض محدودة» first (the live offers, the soonest ending first; «عرض الكل» opens «العروض أولاً»).
-import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
 import { useProductRows } from "../storefront/useProductRows";
@@ -226,7 +226,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   // Each category's count and picture, for the search's results (the same rule as the circles).
   const places = useMemo(() => new Map(row.items.map((item) => [item.id, item])), [row]);
   const columns = layout.columns;
-  const { rows, more } = useProductRows(items, columns, JSON.stringify([search, category]));
+  const { rows, scope: answer, more } = useProductRows(items, columns, JSON.stringify([search, category]));
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const automatic = useHomeRails(catalog);
@@ -285,13 +285,15 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
     stripChoice.current = { id, y: Math.max(0, current) };
     setCategory(id);
   }, [setCategory]);
-  useEffect(() => {
+  const placeAnswer = useEffectEvent(() => {
     const choice = stripChoice.current;
     stripChoice.current = null;
     const y = choice?.id === category ? choice.y : 0;
     offset.current = y;
     listRef.current?.scrollToOffset({ offset: y, animated: false });
-  }, [search, category]);
+  });
+  // `answer` changes with the rows, once they are in the list (useProductRows).
+  useEffect(() => { placeAnswer(); }, [answer]);
 
   if (loading && !catalog.products.length) {
     return <HomeSkeleton banner={layout.banner} circle={layout.circle} columns={Math.min(layout.columns, 2)} aspect={aspect} gutter={layout.gutter} />;

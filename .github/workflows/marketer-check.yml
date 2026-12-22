@@ -303,6 +303,11 @@ jobs:
               REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=673 VIEWPORT_HEIGHT=841 node tests/e2e/web-journey.cjs dist out/shots/products-home-fold
               REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/products-home-landscape
               PRODUCTS_HOME_STATE=empty REVIEW_PRODUCTS_HOME=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/products-home-empty
+          - group: catalogue-search
+            title: 'Quick searches over 4,603 products on a slowed processor'
+            runs: |
+              # The full list and the products entry: codes typed over one another at many speeds never end in the error screen, and each settles on its own product (22 December 2026)
+              REVIEW_CATALOGUE_SEARCH=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/catalogue-search
           - group: limited-offers
             title: 'Limited offers on home and products: shared actions, expiry and responsive layout'
             runs: |
