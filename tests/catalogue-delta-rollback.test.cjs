@@ -1,5 +1,5 @@
 // T14 of the change-only catalogue (catalogue-delta spec §16): docs/verification/catalogue-delta-rollback.sql undoes
-// every migration of the change-only sync (20261222100000 to 20261222104500). On the chain up to the last of them, with
+// every migration of the change-only sync (20261222100000 to 20261222123000: the eight and their corrections). On the chain up to the last of them, with
 // the delta fixture seeded just before the first and every later migration run in the same transaction (one now()):
 // after the rollback script, every function (definition, owner, grants), table, column, index, trigger, view and policy
 // of public and naturecare_private is exactly as it was before 20261222100000, and every old catalogue RPC answers
@@ -11,7 +11,7 @@ const path=require('node:path');
 const {captureAll,chainAround}=require('./support/catalogue-delta-fixture.cjs');
 
 const FIRST='20261222100000_catalogue_rank_snapshot.sql';
-const LAST='20261222104500_catalogue_cron.sql';
+const LAST='20261222123000_catalogue_night_locks.sql';
 const SCRIPT=path.join(__dirname,'../docs/verification/catalogue-delta-rollback.sql');
 
 // Everything the migrations could have added or changed in the two schemas.
