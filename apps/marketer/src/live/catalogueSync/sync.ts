@@ -67,14 +67,20 @@ export function waitRetry(tries: number, retryMs: unknown, random: () => number,
   return { delay, tries: tries + 1, waited: waited + delay };
 }
 /** `failed`: a try of this wait got no answer (failedWaitPlan). It stays until an event starts a new wait, also when a
- *  retry gets through first. */
-export type WaitPlan = { delay: number; tries: number; waited: number; failed?: true };
-/** The wait plan after a catalogue sync's outcome (App). Any answer but a wait ends it. A wait continues the budget
+ *  retry gets through first. `catchUp`: the one sync after a set of several pages (nextWaitPlan), not a wait. */
+export type WaitPlan = { delay: number; tries: number; waited: number; failed?: true; catchUp?: true };
+/** The catch-up: one sync at once, then the budget and delays of a wait when it gets no answer. */
+const CATCH_UP: WaitPlan = { delay: 0, tries: 0, waited: 0, catchUp: true };
+/** The wait plan after a catalogue sync's outcome (App). Any answer but a wait ends it, but for a set of several pages
+ *  (the first download, a store-wide event): each page is read at its own moment and the cursor is the first page's, so
+ *  a change made meanwhile to a page that had arrived is still to come. It is asked for at once, by one sync from that
+ *  cursor (about 150 bytes when nothing changed) that plans no other, whatever it brings: not a loop nor a timer. A wait continues the budget
  *  running; once it is spent (or none runs), only an event (opening the app, a return, the connection back, pull to
  *  refresh, a notification, an offer boundary's one fire, the 15-minute safety check) starts another, never a retry
  *  (`retry`: the outcome of a wait retry itself), so the waits never restart on their own. An event after tries that got
  *  no answer starts one too: minutes offline with the screen on must not leave the return without retries. */
-export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mode"]; retryMs?: number }, retry: boolean, random: () => number): WaitPlan | null {
+export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mode"]; retryMs?: number; stats?: Pick<SyncStats, "pages"> }, retry: boolean, random: () => number): WaitPlan | null {
+  if ((out.mode === "full" || out.mode === "delta") && (out.stats?.pages ?? 0) > 1 && !(retry && prev?.catchUp)) return CATCH_UP;
   if (out.mode !== "wait" || (retry && !prev)) return null;
   const running = prev?.failed && !retry ? null : prev;
   const next = waitRetry(running?.tries ?? 0, out.retryMs, random, running?.waited ?? 0);
@@ -87,7 +93,7 @@ export function failedWaitPlan(prev: WaitPlan | null, problem: unknown, random: 
   const busy = BUSY.has(String(codeOf(problem)));
   if (!prev || (!busy && (problem as { connection?: unknown } | null | undefined)?.connection !== true)) return null;
   const next = waitRetry(prev.tries, busy ? WAIT.max : prev.delay * 2, random, prev.waited);
-  return next && { ...next, failed: true };
+  return next && { ...next, failed: true, ...(prev.catchUp ? { catchUp: true as const } : {}) };
 }
 export type SyncIo = {
   call(rpc: string, args: { p_cursor: string | null; p_page: string | null }, signal?: AbortSignal): Promise<SyncAnswer>;

@@ -294,3 +294,25 @@ test("tries that failed without an answer leave the next event a budget of its o
   const answered = { delay: 2_000, tries: 9, waited: 100_000 };
   assert.equal(nextWaitPlan(answered, wait, false, middle)?.waited, 102_000, "a wait that was answered is one budget, as before");
 });
+
+test("a set of several pages is followed by one catalogue sync at once; it plans none after it, and a lost one is asked again", () => {
+  // Each page is read at its own moment and the cursor is the first page's: a price changed meanwhile on a page that had
+  // arrived stayed old until the next event, up to the 15-minute safety check (review of 22 December 2026).
+  const middle = () => 0.5;
+  const pages = (n: number) => ({ pages: n } as SyncOutcome["stats"]);
+  const now = { delay: 0, tries: 0, waited: 0, catchUp: true };
+  assert.deepEqual(nextWaitPlan(null, { mode: "full", stats: pages(16) }, false, middle), now, "the first download");
+  assert.deepEqual(nextWaitPlan({ delay: 2_000, tries: 3, waited: 6_000 }, { mode: "delta", stats: pages(16) }, true, middle), now, "the pages of a store-wide event");
+  for (const mode of ["full", "delta"] as const) assert.equal(nextWaitPlan(null, { mode, stats: pages(1) }, false, middle), null, "one page is one moment");
+  assert.equal(nextWaitPlan(null, { mode: "legacy", stats: pages(0) }, false, middle), null, "the old full read has no cursor to ask from");
+  // Never a loop: the catch-up itself, whatever it brings, plans nothing more.
+  assert.equal(nextWaitPlan(now as never, { mode: "delta", stats: pages(1) }, true, middle), null);
+  assert.equal(nextWaitPlan(now as never, { mode: "delta", stats: pages(4) }, true, middle), null);
+  // Its answer lost: the rules of a wait retry (later each time, one budget), and still no second one after it.
+  const lost = failedWaitPlan(now as never, { connection: true }, middle)!;
+  assert.deepEqual(lost, { delay: WAIT.min, tries: 1, waited: WAIT.min, failed: true, catchUp: true });
+  assert.equal(nextWaitPlan(lost, { mode: "delta", stats: pages(4) }, true, middle), null);
+  assert.equal(failedWaitPlan(now as never, { connection: false }, middle), null, "a refusal ends it");
+  // A store-wide event it meets is waited for as any other.
+  assert.deepEqual(nextWaitPlan(now as never, { mode: "wait", retryMs: 2_000 }, true, middle), { delay: 2_000, tries: 1, waited: 2_000 });
+});

@@ -295,8 +295,15 @@ function Home() {
       setSnapshot((s) => (s && s.catalog !== catalog ? { ...s, catalog } : s));
       // The event is over: until now the copy was hers at the cursor before it (copyAtCursor). As old as its orders.
       const ended = catalogueSync.current, saved = savedWorkspace.current;
-      if (ended?.owner === user && !ended.state.wait && saved?.owner === user)
-        keepCopy({ ...saved.record, profile, catalog, labels: ended.state.labels }, catalogueMeta(ended.state), lastSyncAt.current ?? ended.at);
+      if (ended?.owner === user && !ended.state.wait && saved?.owner === user) {
+        const at = lastSyncAt.current ?? ended.at;
+        // The sync that follows a set of several pages usually finds nothing: the copy just written stays (its stamp takes
+        // the new cursor), so a first download is not written twice.
+        if (unchangedWorkspace(saved.record, { ...saved.record, profile, catalog, labels: ended.state.labels })) {
+          const stamp = confirmedStamp(saved, at, ended.state.cursor);
+          if (stamp) void vault.set(confirmedKey(user), stamp).catch(() => {});
+        } else keepCopy({ ...saved.record, profile, catalog, labels: ended.state.labels }, catalogueMeta(ended.state), at);
+      }
       return;
     }
     if (downloadRef.current) { setDownloadProof(undefined); fail(""); }
