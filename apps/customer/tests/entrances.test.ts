@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { entrancesIn } from "../../../packages/naturecare-ui/testing/enteringRule.ts";
 import { playsIn, stale, unreviewed, type Reviewed } from "../../../packages/naturecare-ui/testing/handRule.ts";
-import { endsReadable, nothing, text, wait, type Kit, type Scene } from "../../../packages/naturecare-ui/testing/lostAnimation.ts";
+import { endsReadable, nothing, text, type Kit, type Scene } from "../../../packages/naturecare-ui/testing/lostAnimation.ts";
 
 const customer = "apps/customer/src/";
 /** Reviewed: file, the function, the value, how many plays, and why it may stay plain. */

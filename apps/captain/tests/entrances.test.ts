@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { entrancesIn } from "../../../packages/naturecare-ui/testing/enteringRule.ts";
 import { playsIn, stale, unreviewed, type Reviewed } from "../../../packages/naturecare-ui/testing/handRule.ts";
-import { endsReadable, nothing, staysAway, text, wait, type Kit, type Scene } from "../../../packages/naturecare-ui/testing/lostAnimation.ts";
+import { endsReadable, nothing, staysAway, text, type Kit, type Scene } from "../../../packages/naturecare-ui/testing/lostAnimation.ts";
 
 const captain = "apps/captain/src/ui/";
 /** Reviewed: file, the function, the value, how many plays, and why it may stay plain. */

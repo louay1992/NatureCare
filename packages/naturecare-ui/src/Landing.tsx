@@ -5,7 +5,7 @@
 // Why not Reanimated's `entering`: on Android it mounts the view at opacity 0 and keeps the way back in its native
 // bookkeeping, where the last frame can be lost if React commits as the fade ends; no later render brings the view back
 // (the supervisor's «انتقلت … إلى فريقها الجديد», Android 15, 22 December 2026). `entering` stays for decoration only:
-// docs/entering-animations.ar.md lists every place, and tests/entering-rule.test.ts refuses a new one.
+// docs/entering-animations.ar.md lists every place, and the entrance rules in each app's tests refuse a new one.
 //
 // Leaving and making room stay Reanimated's (`exiting`, `layout`): put them on an Animated.View around this one.
 //

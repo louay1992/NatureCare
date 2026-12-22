@@ -76,7 +76,7 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
 - `StatePanel`: empty and error states with an icon tile, a title, one line of help and one action.
 - `Landing`: the entrance of whatever must be read or pressed (a result, an error, an instruction, a button). It always
   ends visible, even if its animation is cut short or never reports; never use Reanimated's `entering` for these
-  (`docs/entering-animations.ar.md`, `apps/marketer/tests/entering-rule.test.ts`). `landRun` gives the same promise to an
+  (`docs/entering-animations.ar.md`, `testing/`, run by each app's own tests). `landRun` gives the same promise to an
   entrance with a value of its own (one that replays, or shares its value with an exit).
 - `Arrival`: the rare entrance of something earned (a new voucher): the card rises and a gold ring breathes out once.
 - Pending changes, one pattern for every setting that waits for a confirmation:
