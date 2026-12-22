@@ -46,7 +46,7 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const server = { price: { p1: 45000, p2: 30000 }, fee: 5000, hidden: new Set(), orders: [], quotes: 0, sends: [], down: false, policy: null, stamp: 0, terms: 0, captain: true, areasDown: false, areasDelay: 0, quoteAt: 0, termsAt: 0 };
 let told = { ...server.price };
 const names = { p1: "كريم مرطّب", p2: "شامبو بالأعشاب" };
-const catalog = () => ({ team_id: "t1", team: "فريق دمشق", categories: [{ id: "c1", name: "العناية بالبشرة" }], provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1", delivery_fee: 5000 }],
+const catalog = () => ({ team_id: "t1", team: "فريق دمشق", categories: [{ id: "c1", name: "العناية بالبشرة" }], provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1", delivery_fee: 5000 }, { id: "a2", name: "المالكي", province_id: "pr1", delivery_fee: 5000 }], // a2 never has Express
   products: Object.keys(names).filter((id) => !server.hidden.has(id)).map((id) => ({ id, name: names[id], category_id: "c1", description: "وصف " + names[id], price: told[id], max_profit: 5000, max_order_qty: 20, media: [{ kind: "image", url: "https://img.test/p.png" }] })) });
 const refuse = (message) => [{ message, code: "P0001" }, 400];
 function price(items, balance) {
