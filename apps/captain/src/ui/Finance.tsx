@@ -789,7 +789,12 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
     api.paymentBreakdown(r.from, r.to).then((x) => { if (n === read.current) setPay(x ?? null); }).catch(() => {});
   }, [r]);
   const revision=useLiveRevision("money");
-  useEffect(() => { let alive=true; queueMicrotask(() => {if(alive)void load()});return ()=>{alive=false;read.current++} }, [load,revision]);
+  useEffect(() => {
+    const sequence=read;
+    let alive=true;
+    queueMicrotask(() => { if(alive)void load() });
+    return ()=>{alive=false;sequence.current++};
+  }, [load,revision]);
   const maxDay = Math.max(1, ...(o?.days || []).map((d) => d.delivered));
   const rangeText = r.from === r.to ? dayTitle(r.from, today) : `${dayDate(r.from)} ← ${dayDate(r.to)}`;
   const syncState: "fresh" | "refreshing" | "stale" = loading ? "refreshing" : error && o ? "stale" : "fresh";

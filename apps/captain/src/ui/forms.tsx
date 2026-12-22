@@ -1,4 +1,4 @@
-import { CashCheck, ProductCheck } from "./OrderChecks";
+import { CashCheck, OrderTool, ProductCheck } from "./OrderChecks";
 import { Express } from "./Express";
 import React, { useEffect, useState } from "react";
 import { Animated, Easing, View, TextInput, Pressable, Linking, Share, useWindowDimensions } from "react-native";
@@ -409,11 +409,11 @@ export function OrderDetails({
     <View style={{ gap: 8 }}>
       <Express mode="detail" orderId={o.id} onHoldChange={setDisputedOrder} disabled={readonly} refresh={()=>onOpenOrder?.(o.id)}/>
       <View style={{ gap: 6 }}>
-        <View style={[s.row, { justifyContent: "space-between" }]}>
-          <StatusBadge label={statusLabel} tone={tone} icon={isRestored(o) ? "undo" : status.icon} />
-          <Text style={s.muted}>
-            #{o.order_no} · {date(o.created_at)}
-          </Text>
+        <View style={[s.row, { justifyContent: "space-between", flexWrap:"wrap", gap:6 }]}>
+          <View style={{maxWidth:"100%"}}>
+            <StatusBadge label={statusLabel} tone={tone} icon={isRestored(o) ? "undo" : status.icon} />
+          </View>
+          <Text style={[s.muted,{maxWidth:"100%"}]}>#{o.order_no} · {date(o.created_at)}</Text>
         </View>
         <View style={[s.row,{flexWrap:"wrap",gap:8,justifyContent:"space-between"}]}>
           <View style={[s.row,{gap:4,flexShrink:1}]}><Text style={{ fontWeight: "700", fontSize: 18,flexShrink:1 }}>{o.customer_name}</Text><TrustedMark variant="icon" trusted={isTrustedCustomer(o)} testID="order-trusted" /></View>
@@ -478,12 +478,14 @@ export function OrderDetails({
           {mapLink(o) && <Button style={{ flex: 1 }} label="الخريطة" outline icon="pin" onPress={() => link(mapLink(o)!)} />}
         </View>
       </Card>
-      <View style={[s.row,{flexWrap:"wrap",gap:6}]}>
-        {openStatuses.includes(o.status) && <Button style={{flexGrow:1}} label="تغيير الحالة / ملاحظة" icon="flag" disabled={readonly} onPress={onStatus}/>}
-        <Button style={{flexGrow:1}} label={show?"تحديث السجل":"سجل الطلب"} outline icon="note" onPress={load}/>
-      </View>
+      <ProductCheck key={JSON.stringify([o.id,o.order_items.map(i=>[i.id,i.product_id,i.qty])])} order={o} stock={snapshot.stock}>
+        {openStatuses.includes(o.status) && <OrderTool primary label="تغيير الحالة / ملاحظة" title="تغيير الحالة" icon="flag" disabled={readonly} onPress={onStatus}/>}
+        <OrderTool label={show?"طي سجل الطلب":"سجل الطلب"} title={show?"طي السجل":"السجل"} icon="note" expanded={show}
+          onPress={()=>show?setShow(false):load()}/>
+      </ProductCheck>
       {show && (
         <View style={{ gap: 8 }}>
+          <Button label="تحديث السجل" icon="refresh" outline onPress={load}/>
           {error ? (
             <Text style={{ color: colors.red }}>{error}</Text>
           ) : events === null ? (
@@ -516,7 +518,6 @@ export function OrderDetails({
           )}
         </View>
       )}
-      <ProductCheck key={JSON.stringify(o.order_items.map(i=>[i.id,i.product_id,i.qty]))} order={o} stock={snapshot.stock}/>
       <Accordion title={"المنتجات (" + o.order_items.reduce((n, i) => n + Number(i.qty), 0) + " قطعة)"} initiallyOpen testID="order-products">
         {o.order_items.map((i) => (
           <View key={i.id} style={{ borderBottomWidth: 1, borderColor: colors.border }}>

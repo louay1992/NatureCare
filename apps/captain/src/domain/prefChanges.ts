@@ -82,7 +82,7 @@ export const prefFields: Field[] = [
   field("sale", "saleQuick", "إضافة بلمسة", v => onOff(v.saleQuick)),
   field("sale", "saleAvailable", "إخفاء النافد", v => onOff(v.saleAvailable)),
   field("sale", "saleAgain", "بيع جديد بعد الإنشاء", v => onOff(v.saleAgain)),
-  field("money", "privateProfit", "إضافة ربحي على البيع الخاص", (v) => onOff(v.privateProfit)),
+  field("sale", "privateProfit", "إضافة ربحي على البيع الخاص", (v) => onOff(v.privateProfit)),
 ];
 
 /** The section that holds a change, for the gold dot on its tile. */

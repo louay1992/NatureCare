@@ -463,8 +463,9 @@ function ProductInvoices({product,query}:{product:string;query:HistoryFilter}){
     finally{if(seq===version.current)setLoading(false)}
   },[product,query]);
   useEffect(()=>{
+    const sequence=version;
     const timer=setTimeout(()=>void load(0),query.reference?280:0);
-    return ()=>{clearTimeout(timer);version.current++};
+    return ()=>{clearTimeout(timer);sequence.current++};
   },[load,query.reference]);
   const inspect=async(id:string)=>{
     const seq=++version.current;
@@ -512,8 +513,9 @@ function Movements({ productId, live, readonly, query }: { productId: string; li
     }
   }, [productId,query]);
   useEffect(() => {
+    const sequence=version;
     const timer=live?setTimeout(()=>void load(0),query.reference?280:0):undefined;
-    return () => { clearTimeout(timer);version.current++; };
+    return () => { clearTimeout(timer);sequence.current++; };
   }, [live,load,query.reference]);
   const total = state.page?.total ?? 0;
   const note = (icon: string, text: string, action?: React.ReactNode) => (

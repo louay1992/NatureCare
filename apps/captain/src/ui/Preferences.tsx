@@ -46,7 +46,7 @@ const sections: { key: SectionKey; title: string; short?: string; icon: string }
   { key: "cards", title: "البطاقات", icon: "receipt" },
   { key: "orders", title: "الطلبات", icon: "box" },
   { key: "delivery", title: "التسليم", icon: "truck" },
-  { key: "sale", title: "البيع الخاص", icon: "cart" },
+  { key: "sale", title: "البيع الخاص", short: "البيع", icon: "cart" },
   { key: "money", title: "المال", icon: "wallet" },
   // Only for a shipping officer: days per area, collection fees per company and the pickup reminder, each saved on its own.
   { key: "shipping", title: "الشحن", icon: "pin" },
@@ -348,7 +348,7 @@ export function PreferencesScreen({ start, cart=[], currency="ل.س", value, sav
           </>}
           {section === "sale" && <>
             <PrefGroup order={0} title="السعر والربح">
-              {toggle("privateProfit","إضافة ربحي","cash","للقطع المدفوعة فقط. تقدر تعدّل الاقتراح لكل صنف ضمن سقفه.","sale-profit")}
+              {toggle("privateProfit","إضافة ربحي","cash","للقطع المدفوعة فقط. تقدر تعدّل الاقتراح لكل صنف ضمن سقفه.","pref-private-profit")}
               {draft.privateProfit && choice("saleMargin","اقتراح لكل قطعة","tag",[
                 {key:"manual",label:"يدوي"},{key:"5",label:"5%"},{key:"10",label:"10%"}],
                 "من سعر الإدارة. نحترم سقف المنتج ونحافظ على ما عدّلته بيدك.")}
@@ -369,9 +369,8 @@ export function PreferencesScreen({ start, cart=[], currency="ل.س", value, sav
               {toggle("hideNotificationAmounts", "إخفاء المبالغ في الإشعارات", "bell", "تظهر «••••» فلا تُقرأ على شاشة القفل، وتراها كاملة داخل التطبيق.")}
             </PrefGroup>
             <PrefGroup order={1} title="البيع الخاص">
-              {toggle("privateProfit", "إضافة ربحي على طلبات البيع الخاصة", "cash", draft.privateProfit
-                ? "تكتب ربحك لكل منتج ضمن سقفه عند البيع من زر «+»، ويحفظه التطبيق في «أرباحي الخاصة»."
-                : "طلبات البيع الخاصة بسعر الإدارة دون إضافة ربح.", "pref-private-profit")}
+              <PrefAction icon={icon("cart")} title="السعر والربح" detail={draft.privateProfit
+                ? "الربح مفعّل · راجع الاقتراح والسقف لكل صنف" : "الربح متوقف · راجع أثره قبل تفعيله"} onPress={()=>pick("sale")} />
             </PrefGroup>
           </>}
         </PrefSectionBody>

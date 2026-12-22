@@ -21,7 +21,7 @@ import {
 import { vault } from "../services/vault";
 import { useLiveRevision } from "../services/liveBus";
 import { recentSales, suggestion } from "../domain/salePreset";
-import { Button, UiContext, Sheet, Card, Empty, Icon, StatusBadge, TabLabel, Text, useMotion, useTheme } from "./primitives";
+import { Button, UiContext, Sheet, Card, Empty, Icon, RtlStrip, StatusBadge, TabLabel, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import Reanimated, { FadeIn, FadeOut, LayoutAnimationConfig, ReduceMotion } from "react-native-reanimated";
 import { KIT_EASE_OUT } from "./easing";
@@ -173,19 +173,19 @@ export function SaleGallery({
             style={s.input}
           />
           {!query && mode==="catalog" && categories.length > 1 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row-reverse" }}>
+            <RtlStrip testID="sale-category-strip" fade={colors.bg} contentContainerStyle={{ gap: 8, flexDirection: "row-reverse" }}>
               {[null, ...categories].map((c) => (
                 <Pressable
                   key={c || "all"}
                   accessibilityRole="button"
                   accessibilityState={{ selected: category === c }}
                   onPress={() => setCategory(c)}
-                  style={[s.chip, { minHeight: 40, backgroundColor: category === c ? colors.primary : colors.card }]}
+                  style={[s.chip, { minHeight: 48, backgroundColor: category === c ? colors.primary : colors.card }]}
                 >
                   <Text style={{ fontWeight: "700", color: category === c ? "#fff" : colors.text }}>{c || "الكل"}</Text>
                 </Pressable>
               ))}
-            </ScrollView>
+            </RtlStrip>
           )}
           {!!error && (
             <View style={{ gap: 8 }}>

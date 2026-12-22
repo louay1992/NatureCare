@@ -848,6 +848,8 @@ async function unfoldQuick(page, id) {
     };
     const verifyPreferencesWriteFailure = async () => {
       await prefSection("المال");
+      await page.getByTestId("pref-section-money").getByText("السعر والربح",{exact:true}).first().click();
+      await page.getByTestId("pref-section-sale").waitFor();
     // A save that fails on the phone says so in Arabic and keeps the draft; the next try applies it.
     await page.getByTestId("pref-private-profit").click();
     await page.evaluate(() => {
@@ -1874,7 +1876,8 @@ async function unfoldQuick(page, id) {
     await planBadgeOnCard.click();
     await page.getByText("خطتك لهذا الطلب", { exact: true }).waitFor();
     await page.getByTestId("plan-clear").waitFor();
-    await page.getByTestId("plan-sheet").getByRole("button", { name: "إغلاق", exact: true }).click().catch(() => page.getByRole("button", { name: "إغلاق", exact: true }).first().click());
+    // The close button is in the sheet header, a sibling of the plan content.
+    await page.getByTestId("sheet-panel").filter({has:planSheet}).getByRole("button", { name: "إغلاق", exact: true }).click();
     await page.getByTestId("plan-sheet").waitFor({ state: "detached" });
     // 3.7: the basket is a small living logo: loaded it shows the count, the first time it says it can be moved, and it
     // follows a drag to the other side, where it stays.

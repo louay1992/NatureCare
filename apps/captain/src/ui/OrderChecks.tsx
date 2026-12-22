@@ -4,7 +4,22 @@ import { amount, cashDue, money } from "../domain/model";
 import type { Order, Stock } from "../domain/types";
 import { Button, Icon, Text, useTheme } from "./primitives";
 
-export function ProductCheck({ order, stock }: {order:Order; stock:Stock[]}) {
+// Keep the three frequent actions together without shrinking a full sentence on narrow phones.
+export function OrderTool({ label, title, icon, onPress, disabled=false, primary=false, testID, expanded }:
+  {label:string;title:string;icon:string;onPress:()=>void;disabled?:boolean;primary?:boolean;testID?:string;expanded?:boolean}) {
+  const { colors }=useTheme();
+  const ink=primary?"#fff":colors.primary;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,expanded}}
+    testID={testID} disabled={disabled} onPress={onPress}
+    style={({pressed})=>({flex:primary?1.35:1,minWidth:54,minHeight:56,paddingVertical:6,paddingHorizontal:3,
+      borderRadius:15,gap:3,alignItems:"center",justifyContent:"center",backgroundColor:primary?colors.action:colors.soft,
+      opacity:disabled?0.48:pressed?0.75:1})}>
+    <Icon name={icon} color={ink} size={19}/>
+    <Text style={{textAlign:"center",color:ink,fontWeight:"700",fontSize:14}}>{title}</Text>
+  </Pressable>;
+}
+
+export function ProductCheck({ order, stock, children }: {order:Order; stock:Stock[]; children:React.ReactNode}) {
   const {s,colors} = useTheme();
   const [index,setIndex] = useState<number|null>(null);
   const [failed,setFailed] = useState("");
@@ -15,11 +30,14 @@ export function ProductCheck({ order, stock }: {order:Order; stock:Stock[]}) {
   const lines=order.order_items;
   const item=index===null?null:lines[index];
   const src=item?.product_id && images?.get(item.product_id);
-  if(!lines.length)return null;
-  if(!item||index===null)return <Button testID="order-eye" outline icon="eye" label="صور المنتجات ومطابقتها" onPress={()=>setIndex(0)}/>;
+  if(!item||index===null)return <View style={[s.row,{gap:6,alignItems:"stretch",flexWrap:"wrap"}]}>
+    {children}
+    {!!lines.length && <OrderTool testID="order-eye" icon="eye" label="صور المنتجات ومطابقتها"
+      title={checked.length?"طابقت "+checked.length+" من "+lines.length:"الصور"} onPress={()=>setIndex(0)}/>}
+  </View>;
   const done=checked.includes(item.id);
-  return <View style={{gap:6}}>
-    <View style={[s.row,{gap:8}]}>
+  return <View style={{gap:6,backgroundColor:colors.card,padding:10,borderRadius:16}}>
+    <View style={[s.row,{gap:8,flexWrap:"wrap"}]}>
       <Text style={{flex:1,fontWeight:"700"}}>{item.products.name} × {item.qty}</Text>
       <Text>{index+1} من {lines.length}</Text>
       <Button testID="order-inspection-close" outline label="إغلاق الصور" onPress={()=>setIndex(null)}/>
