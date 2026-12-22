@@ -570,6 +570,28 @@ const files = http.createServer((q, r) => {
     assert.deepEqual([server.orders.length, server.orders.at(-1).total], [saved + 1, 103000]);
     mark("the terms unread after a refusal: a retry of hers, no claim and no loop; the question survives closing the app");
 
+    // Her Express, then the order corrected to an area that has none: a regular order she can send, and why it is one.
+    terms();
+    for (const payer of ["customer", "profit"]) {
+      await express(payer);
+      await agree(payer === "customer" ? "101,000" : "99,000");
+      await tap(button("تعديل البيانات"));
+      await tap(button("اختاري المنطقة"));
+      await tap(page.getByRole("radio", { name: /المالكي/ }).or(page.getByRole("button", { name: /المالكي/ })).filter({ visible: true }).first());
+      await tap(button("مراجعة السعر وأجرة التوصيل"));
+      await reviewed();
+      const why = text(/لا يتوفر Express في هذه المنطقة/);
+      await why.waitFor();
+      assert.equal(await page.getByTestId("express-review").filter({ visible: true }).count(), 0, "no Express to choose there");
+      await page.waitForFunction(() => { const b = [...document.querySelectorAll("[role=button]")].find((one) => one.checkVisibility() && /تأكيد وإرسال الطلب/.test(one.textContent)); return b && b.getAttribute("aria-disabled") !== "true"; }, null, { timeout: 10000 });
+      await shot("05c-area-without-express-" + payer, why);
+      const placed = server.orders.length;
+      await tap(sendButton());
+      await done();
+      assert.deepEqual([server.orders.length, server.orders.at(-1).total, server.orders.at(-1).express], [placed + 1, 99000, undefined], "one regular order, at its price");
+    }
+    mark("Express chosen, then an area without it: said, and the order goes as regular delivery, for each payer");
+
     // 8. Express chosen and confirmed, then no connection: whoever pays the difference, it waits for her word.
     const everywhere = async () => (await said(page.locator("body"))).replace(/\n+/g, " | ");
     /** The review she confirmed, reopened from a closed app without a connection. */

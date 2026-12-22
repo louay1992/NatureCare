@@ -29,6 +29,13 @@ export function serviceNow(policy: Policy | undefined, payer: Payer, q: Quote, m
   return { payer: fast ? payer : "regular", extra: fast ? delta : 0, terms: policy ? [policy.factor, policy.minutes, policy.available, policy.rural, policy.messages].join() : "" };
 }
 
+/** Who pays the delivery of the order on screen: her choice, unless Express is not to be had. A change beside her agreed
+ *  price is shown at the terms of now; and once the areas were read, an area without Express has regular delivery alone,
+ *  so a choice she made for another area must not hold this order back. */
+export function payerNow({ read, policy, express, picked, changed }: { read: boolean; policy: Policy | undefined; express: Service | undefined; picked: Payer; changed: boolean }): Payer {
+  return express && (changed || (read && !policy)) ? express.payer : picked;
+}
+
 /** The server's refusals of the Express itself, not of the price (express_submit): the order can still go as regular. */
 export const expressRefused = (message: string) => /^لا يوجد كابتن جاهز|^التوصيل السريع غير متاح|^ربح الطلب لا يكفي/.test(message.trim());
 

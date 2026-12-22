@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { cartNames, chosenExpress, priceChange, priceStamp, pricedAgain, quoteRefused, requestKey, type Priced, type Request } from "../src/live/storefront/reconfirm.ts";
 import { accepted, asksFirst, customerTotal, expressReview, newEntry, offlineEstimate, quoteChange, readOutbox, refusedPrice, retried } from "../src/live/storefront/outboxModel.ts";
-import { expressGone, expressRefused, serviceChoice, serviceNow, type Policy } from "../src/live/storefront/expressLive.ts";
+import { expressGone, expressRefused, payerNow, serviceChoice, serviceNow, type Policy } from "../src/live/storefront/expressLive.ts";
 import type { Catalog, Quote } from "../src/live/model.ts";
 
 const quote = (over: Partial<Quote> = {}): Quote => ({ revision: "r1", items_total: 92000, delivery_fee: 5000, total: 97000,
@@ -277,6 +277,17 @@ test("an order kept without Express is as it was: no question unless its price m
   assert.deepEqual([asksFirst(entry), "express" in entry, customerTotal(entry), quoteChange(entry.expected, today())], [false, false, 103000, null]);
   assert.equal(refusedPrice(entry, "لا يوجد كابتن جاهز"), null);
   assert.deepEqual(refusedPrice(entry, "تغيّر السعر أو أجرة التوصيل؛ راجع الملخص وأكد مجددًا"), { packet, state: "queued", reached: false });
+});
+
+test("her Express in an area that has none is regular delivery she can send, once the areas were read", () => {
+  const wished = now(policy(), "customer"), none = now(undefined, "customer");
+  assert.equal(none.payer, "regular");
+  assert.equal(payerNow({ read: true, policy: undefined, express: none, picked: "customer", changed: false }), "regular");
+  assert.equal(payerNow({ read: true, policy: undefined, express: now(undefined, "profit"), picked: "profit", changed: false }), "regular");
+  assert.equal(payerNow({ read: false, policy: undefined, express: wished, picked: "customer", changed: false }), "customer", "nothing is decided before the areas are read");
+  assert.equal(payerNow({ read: true, policy: policy(), express: now(policy({ available: false }), "customer"), picked: "customer", changed: false }), "customer", "an area with Express keeps its own card");
+  assert.equal(payerNow({ read: true, policy: policy(), express: now(policy({ available: false }), "customer"), picked: "customer", changed: true }), "regular");
+  assert.equal(payerNow({ read: true, policy: undefined, express: undefined, picked: "customer", changed: false }), "customer");
 });
 
 test("the Express she chose is still known after her own change of the order, until she chooses regular delivery", () => {

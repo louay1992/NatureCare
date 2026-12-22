@@ -1,7 +1,7 @@
 import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
 import { assess } from "../storefront/priceGuidance";
 import { DeliveryReview, OrderServiceStatus, PriceShare, useServiceAreas, useServiceOrder } from "../storefront/Express";
-import { expressGone, serviceChoice, serviceNow, type Payer, type ServiceSelection } from "../storefront/expressLive";
+import { expressGone, payerNow, serviceChoice, serviceNow, type Payer, type ServiceSelection } from "../storefront/expressLive";
 import { personalCartAccess } from "../personalAccess";
 import { matchDelivery, promiseProblem } from "../studio/price";
 import { wheelSaleBonus } from "../plus/wheelStock";
@@ -687,12 +687,14 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   // stands and nothing is sent on it.
   const express = q && !wallet && !shipped ? (policies ? serviceNow(policy,picked,q,margin,!!ad) : sales.express) : undefined;
   const change = sales.changeFor(express);
-  const payer = change && express ? express.payer : picked;
+  const payer = payerNow({ read: !!policies, policy, express, picked, changed: !!change });
   // Offline, the review falls back to an estimate: the last total the server gave her for this very order stays beside it.
   const { reviewedTotal } = sales;
   const preview = q ? serviceChoice(policy,payer,q,margin,!!ad) : null;
   const checked = !!current?.checked && current.payer === payer && current.version === policy?.updated;
-  const policyDoubt = !!q && !recovering && !wallet && !shipped && policyStale && (!!policy || payer !== "regular");
+  const policyDoubt = !!q && !recovering && !wallet && !shipped && policyStale && (!!policy || picked !== "regular");
+  // She chose Express for another area (or this one left it since): said, for the order now goes as regular delivery.
+  const noExpressHere = !!policies && !policy && !policyDoubt && !change && picked !== "regular";
   // On an estimate nobody can say whether Express can still be had: the order is kept with her choice, for her to confirm.
   const wished = shipping ? undefined : sales.chosenExpress;
   const wishedExtra = (who: Payer) => (wished?.payer === who ? wished.extra : 0);
@@ -1141,6 +1143,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                   approve={()=>{ setDelivery({quote:q,area:sales.area,payer,checked:!checked,version:policy?.updated}); if (express) sales.agreeExpress(express); }}/>
                   : <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />}
                 {!serviceReview && !shipped && !wallet && !recovering && <>
+                  {noExpressHere && <Banner tone="info" message="لا يتوفر Express في هذه المنطقة، فيصل هذا الطلب بالتوصيل العادي." />}
                   <Txt tone="success">عادي · خلال ٤٨ ساعة وحتى ٧٢ ساعة للريف</Txt>
                   <Txt>بإرسال الطلب تؤكدين أنك أبلغتِ الزبون بالمجموع شامل التوصيل · {formatMoney(q.total)}</Txt>
                   {!hideAmounts && !unsure && !change && <PriceShare total={q.total} phone={c.phone}/>}
