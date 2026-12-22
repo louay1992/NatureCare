@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from
 import { cooldown, readyText, type OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { useOrderLink } from "@naturecare/ui/src/useOrderConfirmation";
 import { api } from "../services/api";
+import { countAr, PIECES } from "../domain/arabic";
 import { money, ascii } from "../domain/model";
 import {
   checkWatch,
@@ -167,11 +168,14 @@ function WhatsApp({ order, info, reply, disabled, select, close }: Content) {
     ? "لا يمكن تجهيز رسالة الآن. تحقّق من الاتصال وتحديث الطلب."
     : whatsappBlock(reply, info.order);
   const eligible = !blocked && consent && (!recent || validReminder(reason)) && !busy;
-  const phone = ascii(info.order?.customer_phone ?? "")
+  const recipient = ascii(info.order?.customer_phone ?? "");
+  const phone = recipient
     .replace(/\D/g, "")
     .replace(/^(?:00)?963(?=9\d{8}$)/, "0");
   const caption =
-    phone && phone.length >= 6 ? "\u200e" + phone.slice(0, 2) + "•• ••• •" + phone.slice(-2) + "\u200e" : "";
+    (phone.length >= 6 || (phone.length===4 && /[•*]/.test(recipient))) ? "\u200e" + phone.slice(0, 2) + "•• ••• •" + phone.slice(-2) + "\u200e" : "";
+  // Keep the text identical to the server's draft. Only style its total.
+  const preview = draftText(info).split(/([0-9][0-9,.]* ل\.س)/);
   const send = () => {
     if (!eligible) return;
     void open("whatsapp", async () => {
@@ -200,10 +204,9 @@ function WhatsApp({ order, info, reply, disabled, select, close }: Content) {
     <>
       <Subtitle title="معاينة الرسالة" note={caption} />
       <View style={[styles.bubble, { backgroundColor: c.successFill }]}>
-        <Text style={{ fontSize: 14.6, lineHeight: 27 }}>
-          {prefs.hideBalance
-            ? draftText(info).replace(/إجمالي الفاتورة .*? ل\.س/, "إجمالي الفاتورة ••••• ل.س")
-            : draftText(info)}
+        <Text style={{ fontSize: 14.2, lineHeight: 28 }}>
+          {preview.map((part, i) => i % 2 === 0 ? part :
+            <Text key={i} style={{fontWeight:"700",fontSize:14.2}}>{prefs.hideBalance ? "••••• ل.س" : part}</Text>)}
         </Text>
         <View style={[s.row, { gap: 6, marginTop: 7 }]}>
           <Icon name="replyPage" color={c.green} size={15} />
@@ -433,12 +436,12 @@ function ReadOnlyPage({ order, info, reply, disabled }: Content) {
               <View style={{ flex: 1 }}>
                 <Text style={{ fontWeight: "700", fontSize: 14.2 }}>{item.name}</Text>
                 <Text style={{ color: c.muted, fontSize: 12.4 }}>
-                  {!item.image && !item.thumb ? "الصورة غير متاحة · " : ""}الكمية {item.qty}
+                  {!item.image && !item.thumb ? "الصورة غير متاحة · " : ""}{countAr(item.qty, PIECES)}
                   {item.gift ? " · هدية" : ""}
                 </Text>
               </View>
               {matches.length === 1 && (
-                <Text style={{ fontWeight: "700", fontSize: 13.8 }}>{fmt(+matches[0].unit_price * item.qty)}</Text>
+                <Text style={{ fontWeight: "700", fontSize: 15 }}>{fmt(+matches[0].unit_price * item.qty)}</Text>
               )}
             </View>
           );
@@ -508,7 +511,7 @@ export function ReplyPanel(props: PanelProps) {
               "•••••"
             ) : (
               <>
-                {money(info.total, "")}
+                {money(info.total, "").trim()}
                 <Text style={{ fontWeight: "700", fontSize: 13.1 }}>{"\u00a0" + (info.currency ?? "ل.س")}</Text>
               </>
             )}
@@ -519,9 +522,9 @@ export function ReplyPanel(props: PanelProps) {
       {mode === "log" ? (
         <History {...props} />
       ) : wa ? (
-        <WhatsApp {...props} />
+        <WhatsApp key={JSON.stringify([props.order, reply.revision, info.order?.customer_phone])} {...props} />
       ) : (
-        <ReadOnlyPage key={String(props.disabled)} {...props} />
+        <ReadOnlyPage key={JSON.stringify([props.order,reply.revision,props.disabled])} {...props} />
       )}
     </View>
   );
@@ -545,6 +548,6 @@ const styles = StyleSheet.create({
   },
   box: { width: 21, height: 21, borderWidth: 1, borderRadius: 4 },
   thumb: { width: 46, height: 46, borderRadius: 11, overflow: "hidden" },
-  frame: { paddingVertical: 10, borderWidth: 1, borderRadius: 14 },
+  frame: { paddingVertical: 12, borderWidth: 1, borderRadius: 14 },
   divider: { borderTopWidth: 1, paddingTop: 8 },
 });

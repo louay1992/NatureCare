@@ -1,14 +1,17 @@
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { LinearGradient } from "expo-linear-gradient";
 import { CustomerReply } from "./CustomerReply";
+import { defaultTemplates, fill, messageFor } from "../domain/whatsapp";
+import { followupsByOrder } from "../domain/operations34";
 import { Band, Tool } from "./FieldKit";
 import { replyClock, replyStamp } from "../domain/customerReply";
+import { orderPhoto } from "../domain/field-stop";
 import { CashCheck, OrderTool, ProductCheck } from "./OrderChecks";
 import { Express } from "./Express";
 import React, { useEffect, useState } from "react";
 import { Image, Modal, Animated, Easing, View, TextInput, Pressable, Linking, Share, useWindowDimensions } from "react-native";
 import { useAnimatedValue } from "./animation";
-import { Sheet, Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
+import { Sheet, Motion, Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
 import { HoldStrip } from "./StockHold";
 import { WaitPanel } from "./WaitSupply";
 import { waitByOrder } from "../domain/wait-supply";
@@ -149,7 +152,7 @@ export function StatusForm({
 }: {
   order: Order;
   currency:string;
-  onSave: (status: Status, note: string) => void;
+  onSave: (status: Status, note: string, reminder?: 15 | 30 | 60) => void;
   busy: boolean;
   /** Opened from a card's «إلغاء الطلب»: the status is chosen and the reason field waits. */
   initial?: Status;
@@ -158,7 +161,10 @@ export function StatusForm({
   const [chosen, setChosen] = useState<Status | null>(
       initial ?? (statusActions.includes(order.status) ? order.status : null),
     ),
-    [note, setNote] = useState(initial==="cancelled"?"":order.captain_note || ""),
+    [note, setNote] = useState(order.captain_note || ""),
+    [reason, setReason] = useState(""),
+    [minutes, setMinutes] = useState<0 | 15 | 30 | 60>(0),
+    [editing, setEditing] = useState(false),
     [error, setError] = useState("");
   const {width,fontScale}=useWindowDimensions();
   const wide=width / fontScale >= 312;
@@ -166,11 +172,20 @@ export function StatusForm({
   const blocked=!!customerReply&&(customerReply.review||customerReply.approval==="unknown"||customerReply.approval==="dispute");
   const allowed = statusActions.filter((k) => orderActionAllowed(order, k)&&!(blocked&&(k==="delivered"||k==="in_delivery")));
   const area=snapshot.operations?.areas?.find(a=>a.id===order.area_id)?.name;
+  const cancelling = chosen === "cancelled";
+  const contact = chosen && messageFor(chosen);
+  const existing = React.useMemo(() => followupsByOrder(snapshot.operations?.followups).get(order.id)?.call,
+    [order.id,snapshot.operations?.followups]);
+  const settings = snapshot.operations?.settings;
+  const reminderAllowed = !!snapshot.operations && !!contact && order.fulfillment_type !== "shipping";
+  const message = contact && fill((contact === "no_answer" ? settings?.wa_no_answer : settings?.wa_phone_off) ||
+    defaultTemplates[contact], { customer: order.customer_name, captain: snapshot.captain.name, orderNo: order.order_no });
+  const [fullMessage, expand] = useState(false);
   const [history,setHistory]=useState<OrderEvent[]>();
   const [historyError,setHistoryError]=useState("");
   const [loading,setLoading]=useState(false);
   const [more,setMore]=useState(false);
-  const {tools,picker}=useOrderTools(order,{snapshot,onOpenOrder,onClose,closeRef},()=>setMore(!more),busy||note!==(order.captain_note||""));
+  const {tools,picker}=useOrderTools(order,{snapshot,onOpenOrder,onClose,closeRef},()=>setMore(!more),busy||!!reason||minutes>0||note!==(order.captain_note||""));
   const toggleHistory=()=>{
     if(history){setHistory(undefined);return}
     setHistoryError("");setLoading(true);
@@ -189,7 +204,7 @@ export function StatusForm({
         accessibilityLabel={help.label + "، " + help.hint}
         accessibilityState={{ checked: on }}
         onPress={() => {
-          if(k!==chosen && (k==="cancelled"||chosen==="cancelled"))setNote("");
+          if(k!==chosen){setMinutes(0);expand(false)}
           setChosen(k);setError("");
         }} disabled={busy}
         style={({ pressed }) => [s.row, {
@@ -198,65 +213,76 @@ export function StatusForm({
           backgroundColor: on ? (danger ? colors.dangerFill : colors.soft) : pressed ? colors.soft : colors.card,
         }]}
       >
-        <View style={{ width: dense?26:34, height: dense?26:34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: danger ? colors.dangerFill : k===next?colors.successFill:colors.soft }}>
-          <Icon name={help.icon} size={18} color={ink} />
+        <View style={{ width: dense?26:34, height: dense?26:34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: on ? colors.action : danger ? colors.dangerFill : k===next?colors.successFill:colors.soft }}>
+          <Icon name={help.icon} size={18} color={on?"#fff":ink} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ fontSize: dense?13.5:15, fontWeight: "700", color: danger ? colors.red : colors.text }}>{help.label}</Text>
+          <Text style={{ fontSize: dense?13.5:k===next?17:15, fontWeight: "700", color: on?ink:colors.text }}>{help.label}</Text>
           {(!wide || danger) && !!help.hint && <Text style={{ fontSize: 12, lineHeight: 20, color: colors.muted }}>{help.hint}</Text>}
         </View>
         {/* The radio: a ring, filled when chosen. */}
-        <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: on ? (danger ? colors.red : colors.primary) : colors.field, alignItems: "center", justifyContent: "center" }}>
-          {on && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: danger ? colors.red : colors.primary }} />}
+        <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, backgroundColor: on ? colors.action : undefined, borderColor: on ? colors.action : colors.field, alignItems: "center", justifyContent: "center" }}>
+          {on && <Icon name="check" size={14} color="#fff"/>}
         </View>
       </Pressable>
     );
   };
   const chosenLabel = chosen ? (statusHelp[chosen]?.label || statuses[chosen].label) : "";
   const next=order.status==="in_delivery"?"delivered":"in_delivery";
+  const inactive = busy || !chosen || !allowed.includes(chosen);
+  const value = cancelling ? reason : note;
+  const missing = required && !value.trim();
+  const submit = () => {
+    if (!chosen || inactive) return;
+    if (missing) {
+      setError(cancelling ? "اكتب سبب الإلغاء" : "اكتب الملاحظة");
+      return;
+    }
+    onSave(chosen, value, reminderAllowed && minutes ? minutes : undefined);
+  };
+  const action = busy ? "جارٍ الحفظ…" : !chosen ? "اختر الحالة" : cancelling ? "مراجعة الإلغاء" :
+    chosen==="no_answer" ? "تسجيل عدم الرد" : chosen==="closed" ? "تسجيل إغلاق الهاتف" : "احفظ: " + chosenLabel;
   const footer=<View style={[s.row,{gap:9,flexWrap:"wrap"}]}>
     {allowed.includes("cancelled")&&<Pressable accessibilityRole="radio" testID="status-choice-cancelled"
-      accessibilityState={{checked:chosen==="cancelled"}} disabled={busy} onPress={()=>{setNote("");setChosen(chosen==="cancelled"?null:"cancelled");setError("")}}
-      style={{minHeight:52,justifyContent:"center",paddingHorizontal:6}}>
-      <Text style={{fontWeight:"700",fontSize:14,color:colors.red}}>{chosen==="cancelled"?"تراجع":"إلغاء الطلب"}</Text>
+      accessibilityState={{checked:cancelling,disabled:busy}} disabled={busy}
+      onPress={()=>{setMinutes(0);setChosen(cancelling?null:"cancelled");setError("")}}
+      style={{minHeight:52,justifyContent:"center",paddingHorizontal:dense?6:9,borderRadius:14,
+        borderWidth:1,borderColor:cancelling?colors.red:"transparent",backgroundColor:cancelling?colors.dangerFill:undefined}}>
+      <Text style={{fontWeight:"700",fontSize:14,color:colors.red}}>إلغاء الطلب</Text>
     </Pressable>}
-      <Button field style={{flex:1,minHeight:52}} icon="checkc"
-        label={busy ? "جارٍ الحفظ…" : chosen ? (chosen === "cancelled" ? "تأكيد إلغاء الطلب" : "احفظ: " + chosenLabel) : "اختر الحالة"}
-        color={chosen === "cancelled" ? colors.dangerAction : undefined}
-        disabled={busy || !chosen || !allowed.includes(chosen)}
-        onPress={() => {
-          if (chosen && statusNoteRequired(chosen) && !note.trim()) {
-            setError(chosen === "cancelled" ? "اكتب سبب الإلغاء" : "اكتب الملاحظة");
-            return;
-          }
-          if (chosen) onSave(chosen, note);
-        }}
-      />
-
-    </View>;
+    <Pressable testID="status-submit" accessibilityRole="button"
+      accessibilityLabel={busy || !chosen ? action : cancelling ? "تأكيد إلغاء الطلب" : "احفظ: " + chosenLabel}
+      accessibilityHint={cancelling?"راجع السبب قبل تأكيد الإلغاء":undefined}
+      accessibilityState={{disabled:inactive,busy}} disabled={inactive} onPress={submit}
+      style={({pressed})=>[s.row,{flex:1,minHeight:52,paddingHorizontal:9,borderRadius:14,gap:6,justifyContent:"center",
+        opacity:pressed?.78:1,backgroundColor:inactive||missing?colors.border:cancelling?colors.dangerAction:colors.action}]}>
+      <Icon name={cancelling?"xc":"checkc"} size={19} color={inactive||missing?colors.muted:"#fff"}/>
+      <Text style={{fontWeight:"700",fontSize:16,flexShrink:1,color:inactive||missing?colors.muted:"#fff"}}>{action}</Text>
+    </Pressable>
+  </View>;
   return <Sheet edge="details" title="تغيير الحالة" closeRef={closeRef} headerTools={tools} onClose={onClose} footer={footer}>
     {picker}
     {more&&<Card><Text style={{fontWeight:"700"}}>{order.customer_name} · {order.customer_phone}</Text>
       <Text>{order.customer_address||area}</Text>
       <Button label="تفاصيل الطلب" outline onPress={()=>onOpenOrder?.(order.id)}/>
     </Card>}
-    <View style={{gap:dense?6:14}} accessibilityRole="radiogroup">
+    <View style={{gap:dense?6:13,marginTop:dense?0:3}} accessibilityRole="radiogroup">
       <Band style={{gap:dense?5:8,padding:dense?10:14}}>
         <View style={[s.row,{justifyContent:"space-between"}]}>
-          <Text style={{color:"#fff",fontWeight:"700",fontSize:17,flex:1}}>{order.customer_name}{area?" · "+area:""}</Text>
+          <Text style={{color:"#fff",fontWeight:"700",fontSize:17,flex:1}}>{order.customer_name}{!!area&&<Text style={{fontWeight:"400",color:"#fff",fontSize:15}}>{" · "+area}</Text>}</Text>
           <Text style={{backgroundColor:"#fff",color:colors.navy,borderRadius:7,fontSize:13,paddingHorizontal:7,paddingVertical:3,fontWeight:"700"}}>{statuses[order.status].label}</Text>
         </View>
         <View style={[s.row,{justifyContent:"space-between",flexWrap:"wrap"}]}>
-          <Text style={{color:"#fff",fontSize:13}}>{customerReply?replyStamp(customerReply).title:paymentLabels[order.payment_method||"cash"]}</Text>
+          <Text style={{color:"#fff",fontSize:14}}>{customerReply?(customerReply.approval==="pending"&&!customerReply.review&&!customerReply.first_opened?"بانتظار تأكيد الزبون":replyStamp(customerReply).title):paymentLabels[order.payment_method||"cash"]}</Text>
           <Text style={{color:"#fff",fontWeight:"700"}}>{blocked?"التحصيل موقوف":awaitingPayment(order)?"راجع الدفع":cashDue(order)>0?money(cashDue(order),currency):"لا تحصيل نقدي"}</Text>
         </View>
-        <View style={[s.row,{borderTopWidth:1,borderTopColor:"#ffffff40",paddingTop:9,gap:5,flexWrap:"wrap"}]}>
+        {!chosen&&<View style={[s.row,{borderTopWidth:1,borderTopColor:"#ffffff40",paddingTop:9,gap:5,flexWrap:"wrap"}]}>
           {["استلام","قيد التوصيل","تسليم"].map((item,i)=><React.Fragment key={item}>
             {i>0&&<View style={{height:1,flex:1,backgroundColor:"#ffffff50"}}/>}
-            <Icon name={["checkc","motorcycle","flag"][i]} color="#fff" size={15}/>
+            <Icon name={["checkc","motorcycle","flag"][i]} color={i===0?"#9CE8C7":"#fff"} size={15}/>
             <Text style={{fontWeight:i===(order.status==="in_delivery"?1:0)?"700":"400",fontSize:13,color:"#fff"}}>{item}</Text>
           </React.Fragment>)}
-        </View>
+        </View>}
       </Band>
       {blocked&&<Text style={{color:colors.red}}>التنفيذ والتحصيل موقوفان بانتظار المراجعة</Text>}
       {allowed.includes(next)&&<>
@@ -275,25 +301,70 @@ export function StatusForm({
           <View style={{width:18,height:18,borderRadius:9,borderWidth:1.5,borderColor:colors.field}}/>
         </Pressable>
       </View>
-      {chosen&&<><Text accessibilityLiveRegion="polite" style={s.muted}>{statusHelp[chosen]?.hint}</Text>
-      <View style={{ gap: 4 }}>
-        <Text style={{ fontSize: 13, fontWeight: "700", color: required ? (chosen === "cancelled" ? colors.red : colors.text) : colors.muted }}>
-          {chosen === "cancelled" ? "سبب الإلغاء (مطلوب)" : required ? "الملاحظة (مطلوبة)" : "ملاحظة (اختيارية)"}
-        </Text>
-        <TextInput
-          accessibilityLabel={chosen === "cancelled" ? "سبب الإلغاء" : "ملاحظة الحالة"}
-          value={note}
-          onChangeText={(v) => { setNote(v); if (v.trim()) setError(""); }}
-          multiline
-          placeholderTextColor={colors.muted}
-          autoFocus={initial === "cancelled"}
-          placeholder={chosen === "cancelled" ? "لماذا لن يُسلَّم الطلب؟" : "مثلاً: طلب التوصيل بعد الخامسة"}
-          style={[s.input, { height: required ? 82 : 60, textAlignVertical: "top" }, error ? { borderColor: colors.red, borderWidth: 2 } : null]}
-        />
-      </View>
-      {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-      </>}
-      <Card style={{paddingVertical:6,gap:4}}>
+      {chosen&&<Motion identity={chosen} fill={false}>
+        <View style={{padding:12,borderWidth:1,borderRadius:16,borderColor:colors.border,backgroundColor:colors.card,gap:8}}>
+          {cancelling?<><View style={[s.row,{padding:11,gap:7,borderRadius:12,backgroundColor:colors.dangerFill}]}>
+              <Icon name="info" size={17} color={colors.red}/>
+              <Text style={{color:colors.red,fontSize:14,flex:1}}>يخرج الطلب من الجولة بعد المراجعة والتأكيد.</Text>
+            </View>
+            <Text style={{fontSize:15,fontWeight:"700"}}>سبب الإلغاء · مطلوب</Text>
+            <View style={[s.row,{gap:5,flexWrap:"wrap"}]}>
+              {["طلب الزبون الإلغاء","طلب مكرّر"].map((item,i)=><Pressable key={item}
+                accessibilityRole="button" disabled={busy} accessibilityState={{selected:reason===item}}
+                onPress={()=>{setReason(item);setError("")}}
+                style={[s.row,{minHeight:48,flexGrow:i?1:1.3,justifyContent:"center",borderRadius:12,paddingHorizontal:6,
+                  borderWidth:1,borderColor:reason===item?colors.primary:colors.border,backgroundColor:reason===item?colors.soft:colors.card}]}>
+                <Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>{item}</Text>
+              </Pressable>)}
+            </View>
+          </>:contact?<>{reminderAllowed&&<>
+            <View style={[s.row,{flexWrap:"wrap",justifyContent:"space-between"}]}>
+              <Text style={{fontWeight:"700",fontSize:15}}>ذكّرني بالاتصال</Text>
+              <Text accessibilityLiveRegion="polite" style={{color:colors.primary,fontSize:13}}>
+                {minutes?"بعد "+minutes+" دقيقة":existing?"تذكيرك "+replyClock(existing.due_at,true):"بلا تذكير"}
+              </Text>
+            </View>
+            <View style={[s.row,{gap:5,flexWrap:"wrap"}]} accessibilityRole="radiogroup">
+              {([0,15,30,60] as const).map(m=><Pressable key={m} testID={"status-reminder-"+m}
+                accessibilityRole="radio" accessibilityState={{checked:minutes===m,disabled:busy}} disabled={busy}
+                onPress={()=>setMinutes(m)}
+                style={[s.row,{flexGrow:m?1.25:1,minHeight:48,paddingHorizontal:7,justifyContent:"center",borderWidth:1,
+                  borderColor:minutes===m?colors.action:colors.border,borderRadius:12,backgroundColor:minutes===m?colors.action:colors.card}]}>
+                <Text style={{fontWeight:"700",fontSize:14,color:minutes===m?"#fff":colors.primary}}>
+                  {m===0?existing?"إبقاء":"بلا":m===60?"ساعة":m+" د"}
+                </Text>
+              </Pressable>)}
+            </View>
+          </>}
+          <Pressable accessibilityRole="button" accessibilityLabel="معاينة رسالة واتساب" accessibilityState={{expanded:fullMessage}}
+            onPress={()=>expand(!fullMessage)}
+            style={[s.row,{padding:10,borderRadius:12,backgroundColor:colors.soft,alignItems:"flex-start",gap:6}]}>
+            <Icon name="wa" size={17}/><Text numberOfLines={fullMessage?undefined:2} style={{flex:1,fontSize:13.6,lineHeight:22,color:colors.primary}}>
+              {fullMessage?message:message?.replace(/\s+/g," ")}
+            </Text>
+          </Pressable></>:<Text accessibilityLiveRegion="polite" style={s.muted}>{statusHelp[chosen]?.hint}</Text>}
+          {!contact&&!cancelling&&<Text style={{fontSize:13,fontWeight:"700",color:colors.muted}}>
+            {required?"الملاحظة (مطلوبة)":"ملاحظة (اختيارية)"}
+          </Text>}
+          <TextInput
+            accessibilityLabel={cancelling ? "سبب الإلغاء" : "ملاحظة الحالة"}
+            value={value}
+            editable={!busy}
+            onChangeText={(v) => { if(cancelling)setReason(v);else setNote(v); if (v.trim()) setError(""); }}
+            multiline
+            placeholderTextColor={contact ? colors.primary : colors.muted}
+            onFocus={()=>setEditing(true)} onBlur={()=>setEditing(false)}
+            autoFocus={initial === "cancelled" && cancelling}
+            placeholder={cancelling ? "اكتب هنا…" : contact ? "＋  إضافة ملاحظة اختيارية" : "مثلاً: طلب التوصيل بعد الخامسة"}
+            style={[s.input, {height:required?72:60,textAlignVertical:"top",backgroundColor:colors.bg,borderRadius:12},
+              contact&&!editing&&!note?{height:48,minHeight:48,borderWidth:0,textAlign:"center",textAlignVertical:"center",
+                paddingVertical:12,fontWeight:"700",fontSize:14,backgroundColor:colors.card}:null,
+              error ? {borderColor:colors.red,borderWidth:2}:null]}
+          />
+          {!!error && <Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
+        </View>
+      </Motion>}
+      {(!chosen||more)&&<Card style={{paddingVertical:3,paddingHorizontal:12,gap:1,elevation:0,shadowOpacity:0}}>
         <View style={[s.row,{justifyContent:"space-between"}]}>
           <Text style={{fontWeight:"700"}}>آخر حركة</Text><Tool plain icon="replyHistory" label="سجل الطلب" caption={loading?"تحميل…":history?"طي السجل":"السجل"} disabled={loading} onPress={toggleHistory}/>
         </View>
@@ -304,8 +375,8 @@ export function StatusForm({
         {!!historyError&&<Text style={{color:colors.red}}>{historyError}</Text>}
         {history?.map((e,i)=><Text key={e.id||i}>{statuses[e.status]?.label||e.status} · {date(e.created_at)} {e.note||""}</Text>)}
         {history?.length===0&&<Text style={s.muted}>لا أحداث مسجّلة</Text>}
-      </Card>
-      {!chosen&&<View style={[s.row,{gap:6}]}><Icon name="info" size={15} color={colors.muted}/><Text style={[s.muted,{flex:1}]}>اختر إجراءً، ثم راجع التفاصيل قبل الحفظ.</Text></View>}
+      </Card>}
+      {!chosen&&<View style={[s.row,{gap:6,paddingHorizontal:12,marginTop:8}]}><Icon name="info" size={16} color={colors.muted}/><Text style={[s.muted,{flex:1,fontSize:14}]}>اختر إجراءً، ثم راجع التفاصيل قبل الحفظ.</Text></View>}
       {(more||!customerReply||!allowed.includes(next))&&allowed.filter(k=>k!==next&&(k==="delivered"||k==="in_delivery")).map(k=><View key={k} style={s.row}>{row(k)}</View>)}
     </View>
   </Sheet>
@@ -517,7 +588,10 @@ export function OrderDetails({
   const totalQty=o.order_items.reduce((n,i)=>n+Number(i.qty),0);
   const pieceLabel=totalQty===1?"قطعة واحدة":totalQty===2?"قطعتان":totalQty+(totalQty>=3&&totalQty<=10?" قطع":" قطعة");
   const createdLabel=replyClock(o.created_at,true);
-  const images=React.useMemo(()=>new Map(snapshot.stock.map(r=>[r.product_id,r.image])),[snapshot.stock]);
+  const images=React.useMemo(()=>{
+    const products=new Map(snapshot.stock.map(r=>[r.product_id,r]));
+    return new Map(o.order_items.map(item=>[item.id,orderPhoto(item,products.get(item.product_id))]));
+  },[snapshot.stock,o.order_items]);
   const [missing,setMissing]=useState<string[]>([]);
   const share=()=>void Share.share({message:orderShareText(o,currency)}).catch(()=>onError("تعذّرت المشاركة"));
   const timeline=show?<View style={{ gap: 8 }}>
@@ -723,7 +797,7 @@ export function OrderDetails({
           :mapLink(o) && <Button style={{ flex: 1,minWidth:tight?84:90 }} label="الخريطة" field={!!directReply} compact outline icon={inlineTools?"pin":undefined} onPress={() => link(mapLink(o)!)} />}
         </View>
       </Card>
-      {!directReply&&<ProductCheck key={JSON.stringify([o.id,o.order_items.map(i=>[i.id,i.product_id,i.qty])])} order={o} stock={snapshot.stock}>
+      {!directReply&&<ProductCheck key={JSON.stringify([o.id,o.order_items.map(i=>[i.id,i.product_id,i.qty])])} order={o} currency={currency} area={area??undefined} blocked={!!disputed} stock={snapshot.stock}>
         {openStatuses.includes(o.status) && <OrderTool primary label="تغيير الحالة / ملاحظة" title="تغيير الحالة" icon="flag" disabled={readonly} onPress={onStatus}/>}
         <OrderTool label={show?"طي سجل الطلب":"سجل الطلب"} title={show?"طي السجل":"السجل"} icon="note" expanded={show}
           onPress={()=>show?setShow(false):load()}/>
@@ -732,14 +806,14 @@ export function OrderDetails({
         <Sheet title={"سجل الطلب #"+o.order_no} edge onClose={()=>setShow(false)}>{timeline}</Sheet>
       </Modal>:timeline)}
       <Accordion title={directReply?"المنتجات":"المنتجات  "+pieceLabel} subtitle={directReply?pieceLabel:undefined} initiallyOpen testID="order-products"
-        tool={directReply&&<ProductCheck compact key={JSON.stringify(o.order_items.map(i=>[i.id,i.product_id,i.qty]))} order={o} stock={snapshot.stock}/>}>
+        tool={directReply&&<ProductCheck compact key={JSON.stringify(o.order_items.map(i=>[i.id,i.product_id,i.qty]))} order={o} currency={currency} area={area??undefined} blocked={!!disputed} stock={snapshot.stock}/>}>
         {o.order_items.map((i) => (
           <View key={i.id} style={{ borderBottomWidth: 1, borderColor: colors.border }}>
             {directReply?<View style={[s.row,{paddingVertical:tight?3:6,gap:9,flexWrap:"wrap"}]}>
-              {i.product_id&&images.get(i.product_id)&&!missing.includes(i.id)?<Image resizeMode="contain" source={{uri:images.get(i.product_id)!}} onError={()=>setMissing(xs=>xs.concat(i.id))} style={{width:tight?48:60,height:tight?48:60,borderRadius:12}}/>:
+              {images.get(i.id)&&!images.get(i.id)?.mismatch&&!missing.includes(i.id)?<Image resizeMode="contain" source={{uri:images.get(i.id)!.uri}} onError={()=>setMissing(xs=>xs.concat(i.id))} style={{width:tight?48:60,height:tight?48:60,borderRadius:12}}/>:
                 <View accessibilityLabel="الصورة غير متاحة" style={{width:tight?48:60,height:tight?48:60,backgroundColor:colors.warningFill,alignItems:"center",justifyContent:"center",borderRadius:12}}><Icon name="unavailable" color={colors.warning}/></View>}
               <View style={{flex:1,minWidth:84}}><Text style={{fontWeight:"700"}}>{i.products.name}</Text>
-                {(!i.product_id||!images.get(i.product_id)||missing.includes(i.id))&&<Text style={{fontSize:12,color:colors.warning}}>الصورة غير متاحة</Text>}</View>
+                {(!images.get(i.id)||images.get(i.id)?.mismatch||missing.includes(i.id))&&<Text style={{fontSize:12,color:colors.warning}}>{images.get(i.id)?.mismatch?"الصورة قيد المراجعة":"الصورة غير متاحة"}</Text>}</View>
               <View style={{maxWidth:"100%"}}>
                 <Text style={{fontWeight:"700",fontVariant:["tabular-nums"]}}>{money(Number(i.qty)*Number(i.unit_price),"")}</Text>
                 <Text style={[s.muted,{writingDirection:"ltr",fontSize:13}]}>{i.qty} × {money(i.unit_price,"")}</Text>

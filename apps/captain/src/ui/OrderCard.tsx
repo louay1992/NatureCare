@@ -9,7 +9,6 @@ import { ShippingBadge } from "./ShippingBadge";
 import { isResting } from "./shippingBadgeCore";
 import React, { useContext, useEffect, useState } from "react";
 import {
-  Modal,
   AccessibilityInfo,
   Animated,
   Platform,
@@ -21,7 +20,7 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { Sheet, Text, Icon, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
+import { Text, Icon, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
 import { CustomerChannelMark, DuplicateMark, duplicateNumbers, ease, isCustomerChannel, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
@@ -787,11 +786,9 @@ export function OrderCard({
         </Pressable>
         {tools}
       </View>}
-      {images&&<Modal visible transparent onRequestClose={()=>setImages(false)}>
-        <Sheet title={"صور الطلب #"+o.order_no} onClose={()=>setImages(false)}>
-          <ProductCheck key={JSON.stringify(o.order_items.map(i=>[i.id,i.product_id,i.qty]))} order={o} stock={stock??[]} onExit={()=>setImages(false)}/>
-        </Sheet>
-      </Modal>}
+      {images&&<ProductCheck key={JSON.stringify([o.id,o.order_items.map(i=>[i.id,i.product_id,i.qty])])}
+        order={o} stock={stock??[]} currency={currency} blocked={!!stopped} area={ops?.area??undefined}
+        onExit={()=>setImages(false)} onReview={()=>{setImages(false);onDetail(o)}}/>}
       {!compactReply&&(action || isOpen || showContacts) && (
         // A shipping card keeps one row: the main button (full label, up to two lines) and the call button; WhatsApp, the map
         // and the state live in «⋯» (one primary action per card, like a status list's single action per row).

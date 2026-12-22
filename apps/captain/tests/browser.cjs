@@ -2677,7 +2677,12 @@ async function unfoldQuick(page, id) {
     assert.equal(await page.getByTestId("feed-kind-invest").count(), 0);
     await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-screen").waitFor();
+    const financialHub = page.getByRole("button",{name:"العمليات المالية",exact:true});
+    await financialHub.click();
+    await page.getByTestId("hub-payment-requests").waitFor();
     assert.equal(await page.getByTestId("hub-invest-deposits").count(), 0);
+    await page.getByRole("button",{name:"العمل",exact:true}).click();
+    await page.getByTestId("hub-exchanges").waitFor();
     // The section is switched on. One deposit of two days ago was corrected by the administration this morning (its
     // correction is the day's first ledger entry); seven requests wait: one taken as asked, one the console edits while
     // he confirms and of which he then takes less, one whose answer is lost, one whose answer is lost with the
@@ -2717,7 +2722,10 @@ async function unfoldQuick(page, id) {
     const inorm = (v) => norm(v).replace(/[\u2066-\u2069\u202a-\u202e]/g, "");
     const invCalls = (fn, dep) => calls.filter((c) => c.path.endsWith("/" + fn) && (!dep || c.body.p_id === dep));
     // The ways in: «الإعدادات», «اليوم» while something waits, the financial centre, and its notification.
-    await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
+    // The newly available tasks insert a row above the tabs. Wait for this refresh
+    // to reach the screen so the control cannot move away between press and release.
+    await page.getByRole("button", { name: "إيداعات المحفظة، 7", exact: true }).waitFor();
+    await financialHub.click();
     await page.getByTestId("hub-invest-deposits").waitFor();
     assert.match(inorm(await page.getByTestId("hub-invest-deposits").innerText()), /إيداعات المحفظة/);
     await page.getByTestId("tab-home").click();

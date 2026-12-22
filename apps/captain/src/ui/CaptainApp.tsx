@@ -78,6 +78,7 @@ import { CaptainTelecom } from "./CaptainTelecom";
 import { biometric } from "../services/biometric";
 import { OrderCard } from "./OrderCard";
 import { BasketBubble } from "./BasketBubble";
+import { AreaOrderSheet } from "./AreaOrderSheet";
 import { ArrangeHint, ArrangePanel, HoldToArrange, LensSheet, PlanSheet, type ArrangeItem } from "./OrderLens";
 import {
   applyLens, isDefaultLens, lensKeyOf, lensLabels, orderBy, parseIdList, parseLenses, parseManual, planBadge, serializeLenses, serializeManual,
@@ -363,6 +364,7 @@ function AppContent() {
     [showMoreFilters, setShowMoreFilters] = useState(false),
     // 3.7: the lens sheet of the current state, and the arranging mode with its unsaved order.
     [lensOpen, setLensOpen] = useState(false),
+    [areaOrderOpen, setAreaOrderOpen] = useState(false),
     [densityOpen, setDensityOpen] = useState(false),
     [arrangeHint, setArrangeHint] = useState<{ kind: "" | "hold" | "tap"; at: number }>({ kind: "", at: 0 }),
     [arrange, setArrange] = useState<null | {
@@ -814,6 +816,7 @@ function AppContent() {
     if (!data) { setBioChecked(undefined); setBioOwner(null); setBioLocked(false); }
     setOverlay(null);
     setDensityOpen(false);
+    setAreaOrderOpen(false);
     setConfirmation(null);
     setQuery("");
     setLimit(100);
@@ -1161,7 +1164,7 @@ function AppContent() {
       throw e;
     }
   }
-  function changeStatus(o: Order, status: Status, note = "", planned = false) {
+  function changeStatus(o: Order, status: Status, note = "", planned = false, reminder?: 15 | 30 | 60) {
     if (model.busy || changingOrder) return;
     // A shipping order never starts delivery or confirms cash: it has its own steps.
     if (isShipping(o) && (status === "in_delivery" || status === "delivered")) {
@@ -1201,12 +1204,31 @@ function AppContent() {
     }
     const doIt = async () => {
       let deliveredAt: string | undefined;
+      let scheduled: Followup | undefined;
+      let missedReminder = false;
+      const call = byOrder.get(o.id)?.call;
       setChangingOrder(o.id);
       try {
         await run(
           // Delivery confirms the revision the captain saw; a change in between is refused by the server (3.4).
           async () => {
-            if (status !== "delivered") return api.status(o.id, status, note);
+            if (status !== "delivered") {
+              await api.status(o.id, status, note);
+              // Scheduling is optional and is never attempted before the status is accepted.
+              // A failed reminder must not make the captain repeat an already committed status.
+              if (reminder && messageFor(status) && !isShipping(o) && ops && data) {
+                try {
+                  if (!await model.validateAccount(data.owner, data.captain.id, model.accountEpoch)) {
+                    missedReminder = true;
+                    return;
+                  }
+                  scheduled = await api.setCallReminder(o.id, new Date(Date.now() + reminder * 60_000), randomUUID(), call?.version);
+                } catch {
+                  missedReminder = true;
+                }
+              }
+              return;
+            }
             const result = await api.deliver(o.id, o.content_revision, note, o.total);
             deliveredAt = result.delivered_at;
           },
@@ -1218,6 +1240,10 @@ function AppContent() {
           true,
           (snapshot) => ({
             ...snapshot,
+            operations: scheduled && snapshot.operations ? {
+              ...snapshot.operations,
+              followups: [...snapshot.operations.followups.filter(f => f.id !== scheduled?.id && f.id !== call?.id), scheduled],
+            } : snapshot.operations,
             orders: snapshot.orders.map((order) => {
               if (order.id !== o.id) return order;
               const captainNote =
@@ -1237,7 +1263,10 @@ function AppContent() {
         if (status === "delivered")
           setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: deliveredAt ?? new Date().toISOString() } });
         // After «لم يتم الرد» or «الهاتف مغلق» is saved, offer the WhatsApp message once (only for this change).
-        else if (messageFor(status)) setOverlay({ kind: "whatsapp", order: { ...o, status } });
+        else if (messageFor(status)) {
+          setOverlay({ kind: "whatsapp", order: { ...o, status } });
+          if (missedReminder) show("حُفظت الحالة. تعذّر تأكيد التذكير، راجع «ذكّرني أتصل».", true);
+        }
       } catch (e) {
         if (e instanceof ConflictError && e.detail.code === "revision_changed") {
           setConfirmation(null);
@@ -1419,7 +1448,7 @@ function AppContent() {
     haptics: prefs.haptics,
     calm: !!phoneId && calmMoment({
       loaded: !!data && !model.loading, readonly: model.readonly, gated: !!model.gate || !!model.stopped, locked: bioLocked,
-      busy: model.busy, overlay: !!overlay, confirmation: !!confirmation, updatePrompt: !!updatePrompt, arranging: !!arrange || lensOpen || densityOpen, screen,
+      busy: model.busy, overlay: !!overlay, confirmation: !!confirmation, updatePrompt: !!updatePrompt, arranging: !!arrange || lensOpen || densityOpen || areaOrderOpen, screen,
     }),
   });
   const awayAt = useRef(0);
@@ -1625,16 +1654,7 @@ function AppContent() {
   const salesLoad = useCallback((days: number) => api.salesSummary(days), []);
   const quiet = (work: () => Promise<unknown>, message: string) => run(work, message, false).catch(() => {});
   const cartSum = cartTotals(cart, prefs.privateProfit);
-  const stockHeader = (
-    <View style={{gap:7}}>
-      <View accessibilityRole="tablist" style={[s.row,{gap:0,borderBottomWidth:1,borderBottomColor:colors.border}]}>
-        {([["stock","الجرد","الجرد"],["stock-transfers","الوارد","المناقلات الواردة"],["stock-invoices","الفواتير","فواتير المنتجات"]] as const).map(([key,title,label])=>
-          <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===key}}
-            onPress={()=>{setTransferTarget(undefined);navigate(key,"fade")}}
-            style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderBottomColor:screen===key?colors.primary:"transparent",borderBottomWidth:3}}>
-            <Text style={{fontWeight:"700",fontSize:14,color:screen===key?colors.primary:colors.muted}}>{title}</Text>
-          </Pressable>)}
-      </View>
+  const stockActions = (
       <Band style={{...s.row,paddingHorizontal:3,paddingVertical:2,gap:0}}>
         {data?.holds!==undefined&&!model.readonly&&
           <Pressable testID="stock-supply" accessibilityLabel="طلب من مسؤول التوريد" accessibilityRole="button"
@@ -1647,6 +1667,18 @@ function AppContent() {
         </Pressable>}
         {data&&<StockCount key={data.captain.id} data={data}/>}
       </Band>
+  );
+  const stockHeader = (
+    <View style={{gap:7}}>
+      <View accessibilityRole="tablist" style={[s.row,{gap:0,borderBottomWidth:1,borderBottomColor:colors.border}]}>
+        {([["stock","الجرد","الجرد"],["stock-transfers","الوارد","المناقلات الواردة"],["stock-invoices","الفواتير","فواتير المنتجات"]] as const).map(([key,title,label])=>
+          <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===key}}
+            onPress={()=>{setTransferTarget(undefined);navigate(key,"fade")}}
+            style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderBottomColor:screen===key?colors.primary:"transparent",borderBottomWidth:3}}>
+            <Text style={{fontWeight:"700",fontSize:14,color:screen===key?colors.primary:colors.muted}}>{title}</Text>
+          </Pressable>)}
+      </View>
+      {screen!=="stock"&&stockActions}
       {!!data?.waitSupply?.length&&<Button testID="stock-pickup" label={`قائمة الاستلام · ${pickupCount(pickup) ? pickupCount(pickup) + " للاستلام" : waitOrders.size + " بانتظار التوفّر"}`}
           icon="boxes" outline onPress={() => setOverlay({ kind: "pickup" })} />}
     </View>
@@ -2079,7 +2111,7 @@ function AppContent() {
                 <Button outline label="التالي" disabled={focusIndex===groups.length-1} onPress={()=>focusArea(groups[focusIndex+1].key)}/>
               </View>}
               {(groups.length>1||fieldList)&&focusIndex<0&&<View style={[s.row,{gap:4,flexWrap:"wrap",justifyContent:"space-between"}]}>
-                <Tool testID="area-sort" icon="sort" label="ترتيب المناطق" selected caption="ترتيب المناطق" onPress={()=>startArrange("areas")}/>
+                <Tool testID="area-sort" icon="sort" label="ترتيب المناطق" selected caption="ترتيب المناطق" onPress={()=>setAreaOrderOpen(true)}/>
                 {groups.length>1&&<Tool testID="area-focus" plain icon="focus" label="تركيز" caption="تركيز" onPress={()=>focusArea(groups[0].key)}/>}
                 {fieldList&&<Tool testID="lens-open" icon="sliders" label="ترتيب الطلبات" onPress={()=>setLensOpen(true)}/>}
                 <Pressable testID="area-fold" accessibilityRole="button" onPress={foldVisible} style={[s.row,{minHeight:48,gap:4,paddingHorizontal:5}]}>
@@ -2482,7 +2514,7 @@ function AppContent() {
         />
       );
     else if (screen === "stock")
-      page = <StockScreen key={stockFilter} data={data} header={stockHeader} refresh={refreshControl} readonly={model.readonly} initialFilter={stockFilter} onRestock={() => navigate("stock-invoices")} />;
+      page = <StockScreen actions={stockActions} key={stockFilter} data={data} header={stockHeader} refresh={refreshControl} readonly={model.readonly} initialFilter={stockFilter} onRestock={() => navigate("stock-invoices")} />;
     else if (screen === "stock-invoices")
       page = data.captain.warehouse_id ? <StockInvoices
         key={data.owner+":"+data.captain.warehouse_id}
@@ -2899,7 +2931,7 @@ function AppContent() {
             order={currentOrder}
             initial={overlay.initial} currency={currency}
             busy={model.busy || model.readonly}
-            onSave={(status, note) => changeStatus(currentOrder, status, note)}
+            onSave={(status, note, reminder) => changeStatus(currentOrder, status, note, false, reminder)}
           />
       return <OrderDetails {...frame}
             onDial={()=>dialOrder(currentOrder)}
@@ -3515,6 +3547,12 @@ function AppContent() {
                 />
               )}
             {renderOverlay()}
+            {areaOrderOpen && screen === "orders" && ordersMode==="delivery" && data && (
+              <AreaOrderSheet key={data.owner} saved={prefs.areaOrder}
+                groups={groupByArea(shownOrders,ops?.areas,ops?.provinces)}
+                onSave={order=>model.savePreferences({areaOrder:order})}
+                onClose={()=>setAreaOrderOpen(false)}/>
+            )}
             {densityOpen && screen === "orders" && ordersMode==="delivery" && <Modal visible transparent onRequestClose={()=>setDensityOpen(false)}><Sheet edge title="عرض الطلبات" testID="orders-view-sheet" onClose={()=>setDensityOpen(false)}>
               <Text style={{fontWeight:"700",fontSize:15}}>كثافة البطاقة</Text>
               <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>

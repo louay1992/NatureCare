@@ -10,7 +10,7 @@
 // Every motion settles at once when motion is reduced; every gesture has a tap alternative (arrows).
 import { planDraftKey } from "../domain/plan-draft";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Animated as RNAnimated, Easing, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Animated as RNAnimated, Easing, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { ease } from "@naturecare/ui";
 import Animated, { Easing as REasing, cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -455,10 +455,15 @@ export function ArrangeHint({ kind, at, bottom }: { kind: "" | "hold" | "tap"; a
 }
 
 export interface ArrangeItem { id: string; title: string; subtitle?: string; badge?: string }
-const ROW = 64, GAP = 8, STEP = ROW + GAP;
+type ArrangeMode = "drag" | "arrows" | "areas";
+const GAP = 8;
 
 /** The captain's own order: drag rows by their handle, or move them with arrows. Changes stay local until «تم». */
-export function ArrangePanel({ items, mode, onChange }: { items: ArrangeItem[]; mode: "drag" | "arrows"; onChange: (ids: string[]) => void }) {
+export function ArrangePanel({ items, mode, onChange }: { items: ArrangeItem[]; mode: ArrangeMode; onChange: (ids: string[]) => void }) {
+  const { fontScale } = useWindowDimensions();
+  const { prefs } = React.useContext(UiContext);
+  const scale = Math.max(1,fontScale) * (prefs.font === "large" ? 1.15 : 1);
+  const height = mode === "areas" ? Math.max(74, Math.ceil(51 * scale) + 18) : 64;
   const active = useSharedValue(-1);
   const hover = useSharedValue(-1);
   const instant = useSharedValue(0);
@@ -483,21 +488,23 @@ export function ArrangePanel({ items, mode, onChange }: { items: ArrangeItem[]; 
     onChange(next);
   };
   return (
-    <View style={{ height: items.length * STEP - GAP }} testID="arrange-panel">
+    <View style={{ height: Math.max(0, items.length * (height + GAP) - GAP) }} testID="arrange-panel">
       {items.map((item, index) => (
-        <ArrangeRow key={item.id} item={item} index={index} count={items.length} mode={mode} active={active} hover={hover} instant={instant} settling={settling} onMove={move} />
+        <ArrangeRow height={height} key={item.id} item={item} index={index} count={items.length} mode={mode} active={active} hover={hover} instant={instant} settling={settling} onMove={move} />
       ))}
     </View>
   );
 }
 
 type Shared = ReturnType<typeof useSharedValue<number>>;
-function ArrangeRow({ item, index, count, mode, active, hover, instant, settling, onMove }: {
-  item: ArrangeItem; index: number; count: number; mode: "drag" | "arrows";
+function ArrangeRow({ item, index, count, mode, height, active, hover, instant, settling, onMove }: {
+  item: ArrangeItem; index: number; count: number; mode: ArrangeMode; height:number;
   active: Shared; hover: Shared; instant: Shared; settling: Shared;
   onMove: (from: number, to: number) => void;
 }) {
   const { colors, s } = useTheme();
+  const areas = mode === "areas";
+  const step = height + GAP;
   const motion = useMotion();
   const tick = useTick();
   const dy = useSharedValue(0);
@@ -519,7 +526,7 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
     // there is dropped and the row would never move. A drop that is still settling refuses a new drag.
     .minDistance(0)
     .onTouchesDown((_e, manager) => {
-      if (settling.get()) manager.fail();
+      if (settling.get() || active.get() >= 0) manager.fail();
     })
     .onStart(() => {
       active.set(slot.get());
@@ -527,8 +534,9 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
       lift.set(motion ? withTiming(1, { duration: 150 }) : 1);
     })
     .onUpdate((e) => {
-      dy.set(e.translationY);
-      hover.set(Math.max(0, Math.min(count - 1, slot.get() + Math.round(e.translationY / STEP))));
+      const delta = areas ? Math.max(-step * slot.get(), Math.min((count - 1 - slot.get()) * step, e.translationY)) : e.translationY;
+      dy.set(delta);
+      hover.set(Math.max(0, Math.min(count - 1, slot.get() + Math.round(e.translationY / step))));
     })
     .onEnd((e, success) => {
       const from = slot.get();
@@ -550,7 +558,7 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
       // A spring carries the row onto its slot with the finger's speed, then the new order is committed (the reset
       // happens before it paints). An interrupted spring commits nothing.
       if (motion) {
-        dy.set(withSpring((to - from) * STEP, { duration: 400, dampingRatio: 0.8, velocity: e.velocityY }, (finished) => {
+        dy.set(withSpring((to - from) * step, { duration: 400, dampingRatio: 0.8, velocity: e.velocityY }, (finished) => {
           if (finished) scheduleOnRN(settle, from, to);
           else { dy.set(0); back(); }
         }));
@@ -560,12 +568,12 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
     const a = active.get(), h = hover.get(), at = slot.get();
     let shift = 0;
     if (a >= 0 && a !== at) {
-      if (a < at && h >= at) shift = -STEP;
-      else if (a > at && h <= at) shift = STEP;
+      if (a < at && h >= at) shift = -step;
+      else if (a > at && h <= at) shift = step;
     }
     const mine = a === at;
     return {
-      top: at * STEP,
+      top: at * step,
       zIndex: mine ? 10 : 0,
       transform: [
         { translateY: mine ? dy.get() : motion && !instant.get() ? withTiming(shift, { duration: 200 }) : shift },
@@ -575,40 +583,55 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
       elevation: mine ? 6 : 0,
     };
   });
+  const nudge = (to:number) => {
+    if (active.get() < 0 && !settling.get() && to >= 0 && to < count) settle(index,to);
+  };
   const arrow = (dir: -1 | 1) => {
     const to = index + dir;
     const disabled = to < 0 || to >= count;
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={(dir < 0 ? "أعلى: " : "أسفل: ") + item.title} disabled={disabled}
-        onPress={() => settle(index, to)} style={[s.iconButton, { width: 44, height: 44, opacity: disabled ? 0.35 : 1 }]}>
-        <View style={{ transform: [{ rotate: dir < 0 ? "180deg" : "0deg" }] }}><Icon name="chev" size={18} /></View>
+      <Pressable accessibilityRole="button" accessibilityLabel={(dir < 0 ? "أعلى: " : "أسفل: ") + item.title}
+        testID={areas ? "area-" + (dir < 0 ? "up-" : "down-") + item.id : undefined}
+        disabled={disabled} accessibilityState={{disabled}}
+        onPress={() => nudge(to)} style={({pressed})=>[s.iconButton,
+          areas ? {borderWidth:0,borderRadius:13,backgroundColor:colors.soft} : {width:44,height:44},
+          {opacity: disabled ? 0.35 : pressed ? 0.72 : 1}]}>
+        <View style={{ transform: [{ rotate: areas ? dir < 0 ? "-90deg" : "90deg" : dir < 0 ? "180deg" : "0deg" }] }}>
+          <Icon name={areas?"back":"chev"} size={areas?20:18} />
+        </View>
       </Pressable>
     );
   };
+  const handle = mode !== "arrows" && (
+    <GestureDetector gesture={pan}>
+      <View accessible accessibilityLabel={"اسحب لترتيب " + item.title}
+        testID={areas ? "area-grip-" + item.id : undefined}
+        accessibilityActions={[...(index > 0 ? [{ name: "moveUp", label: "نقل للأعلى" }] : []), ...(index < count - 1 ? [{ name: "moveDown", label: "نقل للأسفل" }] : [])]}
+        onAccessibilityAction={(e) => nudge(index + (e.nativeEvent.actionName === "moveUp" ? -1 : 1))}
+        style={{ width: areas?48:44, height: areas?48:44, marginRight:areas?-4:0, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ gap: areas?3:4 }}>
+          {[0, 1, 2].map((n) => areas ? (
+            <View key={n} style={[s.row,{gap:4}]}>
+              {[0,1].map(col=><View key={col} style={{width:3,height:3,borderRadius:2,backgroundColor:colors.primary}}/>)}
+            </View>
+          ) : <View key={n} style={{ width: 18, height: 2.5, borderRadius: 2, backgroundColor: colors.muted }} />)}
+        </View>
+      </View>
+    </GestureDetector>
+  );
   return (
-    <Animated.View testID={"arrange-" + item.id} style={[{ position: "absolute", left: 0, right: 0, height: ROW, shadowColor: "#000", shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }, style]}>
-      <View style={[s.card, s.row, { height: ROW, paddingVertical: 0, paddingHorizontal: 12, gap: 10 }]}>
-        <Text style={{ width: 24, textAlign: "center", color: colors.muted, fontVariant: ["tabular-nums"] }}>{toHindi(index + 1)}</Text>
+    <Animated.View testID={"arrange-" + item.id} style={[{ position: "absolute", left: 0, right: 0, height, shadowColor: "#000", shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }, style]}>
+      <View style={[s.card, s.row, { height, paddingVertical: 0, paddingHorizontal: 12, gap: 10 },
+        areas&&{paddingHorizontal:7,gap:5,shadowOpacity:0,elevation:0,borderRadius:16}]}>
+        {areas ? handle : <Text style={{ width: 24, textAlign: "center", color: colors.muted, fontVariant: ["tabular-nums"] }}>{toHindi(index + 1)}</Text>}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ fontWeight: "700" }}>{item.title}</Text>
-          {!!item.subtitle && <Text numberOfLines={1} style={[s.muted, { fontSize: 13 }]}>{item.subtitle}</Text>}
+          <Text numberOfLines={1} adjustsFontSizeToFit={areas} minimumFontScale={0.75} style={{ fontWeight: "700" }}>{areas ? (index+1)+" · "+item.title : item.title}</Text>
+          {!!item.subtitle && <Text numberOfLines={1} adjustsFontSizeToFit={areas} minimumFontScale={0.75} style={[s.muted, { fontSize: 13 }]}>{item.subtitle}</Text>}
         </View>
         {!!item.badge && <Text numberOfLines={1} style={{ color: colors.primary, fontSize: 13, fontWeight: "700", maxWidth: 110 }}>{item.badge}</Text>}
-        {mode === "arrows" ? (
+        {mode !== "drag" ? (
           <View style={[s.row, { gap: 4 }]}>{arrow(-1)}{arrow(1)}</View>
-        ) : (
-          <GestureDetector gesture={pan}>
-            <View accessible accessibilityLabel={"اسحب لترتيب " + item.title}
-              // A single-pointer alternative to the drag (WCAG 2.5.7): move the row with the screen reader's actions.
-              accessibilityActions={[...(index > 0 ? [{ name: "moveUp", label: "نقل للأعلى" }] : []), ...(index < count - 1 ? [{ name: "moveDown", label: "نقل للأسفل" }] : [])]}
-              onAccessibilityAction={(e) => settle(index, index + (e.nativeEvent.actionName === "moveUp" ? -1 : 1))}
-              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <View style={{ gap: 4 }}>
-                {[0, 1, 2].map((n) => <View key={n} style={{ width: 18, height: 2.5, borderRadius: 2, backgroundColor: colors.muted }} />)}
-              </View>
-            </View>
-          </GestureDetector>
-        )}
+        ) : handle}
       </View>
     </Animated.View>
   );

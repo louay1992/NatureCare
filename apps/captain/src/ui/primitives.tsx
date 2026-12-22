@@ -747,6 +747,7 @@ export function Sheet({
   holdHeight = false,
   steady = false,
   edge = false,
+  outlineClose = false,
   headerTools,
   scrollRef,
 }: {
@@ -770,6 +771,7 @@ export function Sheet({
   ownFrame?: boolean;
   /** Compact, edge-to-edge sheet used by the customer confirmation shortcuts. */
   edge?: boolean | "details";
+  outlineClose?: boolean;
   headerTools?: React.ReactNode;
   /** The scrolling body, for a sheet that brings a section into view. */
   scrollRef?: React.Ref<any>;
@@ -870,7 +872,7 @@ export function Sheet({
                 accessibilityState={{ disabled: closeDisabled }}
                 disabled={closeDisabled}
                 onPress={close}
-                style={[s.iconButton,edge==="details"&&{borderWidth:0,backgroundColor:"transparent"},edge===true&&{borderRadius:24,borderWidth:0,backgroundColor:colors.soft}]}
+                style={[s.iconButton,edge==="details"&&{borderWidth:0,backgroundColor:"transparent"},edge===true&&{borderRadius:24,borderWidth:0,backgroundColor:colors.soft},outlineClose&&{borderWidth:2,borderColor:colors.primary}]}
               >
                 <Icon name={edge==="details"?"back":"x"} />
               </Pressable>
