@@ -173,6 +173,8 @@ laterConsoleFiles.push(
   '20261217030000_catalogue_gallery_covers.sql',
   // «طلباتي» and the order screen read the customer's orders (20261216140000) and her captain's follow-ups.
   '20261222120000_customer_orders.sql',
+  // The console's reconciliation of one order reads the customer columns, the ledger and the custody of the chain.
+  '20261222121000_order_reconciliation.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
