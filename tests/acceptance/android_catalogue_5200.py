@@ -54,6 +54,8 @@ AWAY_S = 65
 # Under the app's earliest safety sync (12 minutes, catalogue_device_metrics.EARLIEST_SAFETY_SYNC_S) with room to spare,
 # and short enough to keep the part near the owner's eight minutes a job.
 IDLE_S = 300
+# What the products tab draws only from a catalogue: a category's circle (its id) or a «عرض الكل», of a rail or a section.
+CATALOGUE_SHOWN = re.compile(r"(?:category-[0-9a-f]{8}-|(?:[a-z-]*-)?see-all)")
 
 
 class AndroidCatalogue5200:
@@ -124,15 +126,16 @@ class AndroidCatalogue5200:
         return False
 
     def poll_usable(self, started, timeout):
-        """Milliseconds from `started` until the products tab shows the catalogue («عرض الكل» of its first section), or
-        None. Opens the products tab when another tab is showing; never scrolls."""
+        """Milliseconds from `started` until the products tab shows the catalogue (a circle of one of its categories, or a
+        «عرض الكل»), or None. Opens the products tab when another tab is showing; never scrolls: with 5,200 products the
+        first «عرض الكل» is below the fold, and waiting for it spent the whole 420 s on a catalogue already on screen."""
         end = time.time() + timeout
         tapped = 0.0
         while time.time() < end:
             root = self.ui.dump()
             self.anr_dialog(root)
             for n in self.ui.nodes(root):
-                if (n.get("resource-id") or "").endswith("see-all") and self.ui.on_screen(n):
+                if CATALOGUE_SHOWN.match((n.get("resource-id") or "").split(":id/")[-1]) and self.ui.on_screen(n):
                     return int((time.time() - started) * 1000)
             if time.time() - tapped > 3:
                 tab = next((n for n in self.ui.nodes(root) if "المنتجات" in (n.get("content-desc"), n.get("text"))
@@ -143,9 +146,18 @@ class AndroidCatalogue5200:
             time.sleep(0.3)
         return None
 
+    def open_full_list(self):
+        """Every product, as the browser journeys open it (products-entry.cjs): «كل المنتجات» in the entry's options.
+        «عرض الكل» opens the section shown, which here is the HTTP journey's collection of one product."""
+        if self.ui.visible("الفلاتر والترتيب", timeout=3):
+            return
+        self.ui.tap("خيارات الكتالوج", exact=True, timeout=40)
+        self.ui.tap("كل المنتجات", timeout=20)  # the option's label also says what it opens
+        self.ui.find("الفلاتر والترتيب", timeout=30)
+
     def list_count(self, timeout=120):
         """The full list's result count («N منتج») once it is at least 90 % of the seeded cards, or the last count seen."""
-        self.ui.open_all_products()
+        self.open_full_list()
         end = time.time() + timeout
         count = None
         while time.time() < end:
@@ -193,6 +205,7 @@ class AndroidCatalogue5200:
         rows = self.wait_sync(after, timeout=300)
         listed = self.list_count(timeout=180)
         ui.shot("c5200-first-open-list")
+        assert listed and listed >= 0.9 * self.expected, "the full list shows %s of %s products" % (listed, self.expected)
         download = parse_gfxinfo(ui.sh("dumpsys gfxinfo %s" % ui.PKG))
         memory = self.meminfo("first")
         server = classify_calls(rows)
@@ -254,7 +267,7 @@ class AndroidCatalogue5200:
         if any(n.get("class") == "android.widget.EditText" and n.get("content-desc") == "بحث" and self.ui.on_screen(n) for n in self.ui.nodes(root)):
             return
         self.poll_usable(time.time(), timeout=60)
-        self.ui.open_all_products()
+        self.open_full_list()
 
     def search(self, code):
         """Types a product code into the list's search and returns the app's texts and the result count."""
@@ -418,10 +431,17 @@ class AndroidCatalogue5200:
         return any(self.ui.PKG in line for line in text.splitlines() if "mResumedActivity" in line or "topResumedActivity" in line)
 
     def idle(self):
-        """The first open, then nothing for IDLE_S with the app in the foreground and the screen on: no catalogue call."""
+        """The first open, a return after a minute away (which syncs), then nothing for IDLE_S with the app in the foreground
+        and the screen on: no catalogue call. The return starts the window at a fresh sync: on a slow emulator the first
+        open alone took ten minutes, and the 15-minute safety check fell inside the window (jobs 157261146267 and ...269)."""
         ui = self.ui
         self.clear_logcat()
         first = self.first_open()
+        synced = self.watermark()
+        ui.adb("shell", "input keyevent KEYCODE_HOME")
+        time.sleep(AWAY_S)
+        self.am_start()
+        assert self.wait_sync(synced, timeout=60), "the return after a minute away asked for no sync"
         time.sleep(5)
         pid = self.pid()
         start_memory = self.meminfo("idle-start")
@@ -446,7 +466,7 @@ class AndroidCatalogue5200:
     def scroll(self, seconds):
         """Flings down the full list for `seconds` and reads Android's frame statistics for that window."""
         ui = self.ui
-        ui.open_all_products()
+        self.open_full_list()
         ui.sh("dumpsys gfxinfo %s reset" % ui.PKG)
         started, swipes = time.time(), 0
         while time.time() - started < seconds:
