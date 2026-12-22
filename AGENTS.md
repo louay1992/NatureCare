@@ -75,7 +75,7 @@ every device, silently. So:
 - A script that writes catalogue tables with `session_replication_role = replica` (triggers off) must end with
   `insert into naturecare_private.catalogue_changes(kind) values ('g');` or be followed by the reconciler.
 - The night jobs (`naturecare-catalogue-nightly`, `-nightly-1`, `naturecare-catalogue-prune`) are recorded as active on
-  production since 22 December 2026 (handoff `2026-12-22-0954`), without `20261222190500_catalogue_night_locks`, which is
+  production since 22 December 2026 (handoff `2026-12-22-0954`), without `20261222230500_catalogue_night_locks`, which is
   still to be applied and then needs `catalogue_jobs_schedule()` once (it replaces the old jobs with short runs; the
   migration changes no job): how, between two nights, and how to watch, stop and undo them is
   `docs/catalogue-night-jobs.ar.md`. Schedule them again only after that migration and with the owner's opt-in, never in a

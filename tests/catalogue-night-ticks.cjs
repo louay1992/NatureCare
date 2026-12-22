@@ -1,5 +1,5 @@
 /* The night of the change-only catalogue on a server that cuts every long statement (owner's acceptance request of
-   22 December 2026, section 3; migration 20261222190500). Supabase caps a statement at 2 minutes for the whole server
+   22 December 2026, section 3; migration 20261222230500). Supabase caps a statement at 2 minutes for the whole server
    (statement_timeout, from the configuration file), pg_cron sends each run as one statement, and the commits inside a
    procedure do not restart that timer: the night, 18 minutes at 5,200 products, was cut after 2 minutes, every night.
    Here a real PostgreSQL 17 has a server-wide limit of LIMIT_MS and every audience is slowed, so that the night is longer
@@ -106,7 +106,7 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   console.log(`1. without the correction: 57014 after ${LIMIT_MS} ms, two nights, ${nights.map(n=>n.length).join(' and ')} of ${AUDIENCES} audiences, the same first ones, never the end`);
 
   // 2. The correction applied, the jobs not scheduled again yet: the old command does one short piece.
-  await main.query('begin');await main.query(read('supabase/migrations/20261222190500_catalogue_night_locks.sql'));await main.query('commit');
+  await main.query('begin');await main.query(read('supabase/migrations/20261222230500_catalogue_night_locks.sql'));await main.query('commit');
   assert.equal(await command(),'call naturecare_private.catalogue_nightly(1)','the migration changes no job');
   await fresh();
   const between=cron('00:29');await between.run({until:'00:31'});

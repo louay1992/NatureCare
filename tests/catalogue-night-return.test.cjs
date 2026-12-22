@@ -1,5 +1,5 @@
 // The night's work is finished whatever stops it, and a viewer who comes back within or past the kept week gets the
-// differences (owner's acceptance request of 22 December 2026, section 3; migration 20261222190500). The locks between the
+// differences (owner's acceptance request of 22 December 2026, section 3; migration 20261222230500). The locks between the
 // jobs, the syncs and the orders are proved on PostgreSQL 17 (tests/catalogue-night-locks.cjs); here, on one connection:
 // - returns after 6, 7 and 8 days, with a night and a prune every day, and with every night missed: always a delta,
 //   deep-equal to a fresh full read, for marketers and supervisors, with the availability labels;
@@ -93,11 +93,11 @@ test('catalogue night | the plan: what it says to paste works, before and after 
  await db.exec('select naturecare_private.catalogue_jobs_schedule()');
 
  await t.test('it names the very file it tells to apply',()=>{
-  const file=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261222190500_catalogue_night_locks.sql'));
-  assert.ok(plan.text.includes('`'+crypto.createHash('md5').update(file).digest('hex')+'`'),'the md5 of 20261222190500 is the one in the plan');
+  const file=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261222230500_catalogue_night_locks.sql'));
+  assert.ok(plan.text.includes('`'+crypto.createHash('md5').update(file).digest('hex')+'`'),'the md5 of 20261222230500 is the one in the plan');
  });
 
- // Changed with the short runs of 20261222190500: five jobs instead of three, and a line of `runs` is a part of a night (its
+ // Changed with the short runs of 20261222230500: five jobs instead of three, and a line of `runs` is a part of a night (its
  // runs counted, its failures and the last message with them), not a run.
  await t.test('the state it describes: the correction is in, the five jobs are scheduled, none runs',async()=>{
   const [[state],jobs]=await run('state');

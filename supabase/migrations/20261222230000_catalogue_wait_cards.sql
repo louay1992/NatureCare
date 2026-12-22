@@ -111,10 +111,10 @@ begin
     (2, 'naturecare_private.catalogue_sync_core_before_labels("char", text, text, uuid)'::regprocedure,
       $old$  v_ordered boolean := false; v_wwait boolean := false;$old$,
       $new$  v_ordered boolean := false; v_wwait boolean := false;
-  v_ssnap pg_snapshot; v_sat timestamptz; v_asked uuid[] := '{}'; v_nwin integer; -- a wait that goes on (20261222190000)$new$),
+  v_ssnap pg_snapshot; v_sat timestamptz; v_asked uuid[] := '{}'; v_nwin integer; -- a wait that goes on (20261222230000)$new$),
     (3, 'naturecare_private.catalogue_sync_core_before_labels("char", text, text, uuid)'::regprocedure,
       $old$    -- The narrow families of the whole window (every page): when they outnumber the card memo's cap, the narrow part is$old$,
-      $new$    -- A wait goes on where the device's last one ended, with the cards it lacks by name (20261222190000).
+      $new$    -- A wait goes on where the device's last one ended, with the cards it lacks by name (20261222230000).
     if v_wait and pg_catalog.current_setting('naturecare.catalogue_since', true) <> '' then
       begin
         v_parts := pg_catalog.string_to_array(pg_catalog.current_setting('naturecare.catalogue_since', true), '.');
@@ -156,7 +156,7 @@ begin
       $old$  if v_wait then
     perform pg_catalog.set_config('naturecare.catalogue_viewer', '', true);$old$,
       $new$  if v_wait then
-    -- Where its narrow part ends (20261222190000): not when it holds one page's families only, or when the window memo
+    -- Where its narrow part ends (20261222230000): not when it holds one page's families only, or when the window memo
     -- was busy and some are left out.
     if not v_wwait and (not v_win or not exists (select 1 from pg_catalog.unnest(v_cards || v_patch) f where not v_whit ? f::text)) then
       v_out := v_out || pg_catalog.jsonb_build_object('since', 'w1.' || (extract(epoch from v_t_first) * 1000000)::bigint || '.' || v_first::text);
@@ -187,7 +187,7 @@ begin
     -- What follows the page token, for the core: kept in a setting of this transaction, empty for every other call.
     (6, 'naturecare_private.catalogue_sync_core("char", text, text, uuid)'::regprocedure,
       $old$  -- The lane's own marks ride after the top-level hash$old$,
-      $new$  -- A wait that goes on: `<page token>|<since>` (20261222190000).
+      $new$  -- A wait that goes on: `<page token>|<since>` (20261222230000).
   perform pg_catalog.set_config('naturecare.catalogue_since', coalesce(pg_catalog.split_part(p_page, '|', 2), ''), true);
   perform pg_catalog.set_config('naturecare.catalogue_since_snap', '', true);
   if pg_catalog.strpos(p_page, '|') > 0 then p_page := nullif(pg_catalog.split_part(p_page, '|', 1), ''); end if;

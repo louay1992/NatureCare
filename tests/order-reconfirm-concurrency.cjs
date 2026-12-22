@@ -164,7 +164,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   }
   console.log('6. an offer that runs out: kept for a request that arrived before its end, refused for one after it');
 
-  // 7. The customer asks about a send whose answer was lost (20261222191000) while that send may still be running: the
+  // 7. The customer asks about a send whose answer was lost (20261222231000) while that send may still be running: the
   //    answer waits for it, and closing against it leaves one order or none, never an order of a closed attempt.
   {
    const ask=(x,request,close)=>call(x,'ahmad','select customer_order_answer($1,$2)',[key(request),close]);

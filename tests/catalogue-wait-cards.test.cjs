@@ -1,4 +1,4 @@
-// A product shown again during a store-wide event is back with the next answer (20261222190000_catalogue_wait_cards.sql).
+// A product shown again during a store-wide event is back with the next answer (20261222230000_catalogue_wait_cards.sql).
 // The answers given while the event's pages are being computed (`mode: 'wait'`) carry the place of their cards that may
 // have appeared, vanished or moved, and say where they end (`since`): the app gives that back with the names of the
 // cards it lacks, so every product shown again comes before the event ends, in answers of at most 100 cards, and what
@@ -14,7 +14,7 @@ const {P,D}=require('./support/catalogue-delta-fixture.cjs');
 
 const live='../apps/marketer/src/live/';
 const keyOf=card=>card.family?'f:'+card.family.id:'s:'+card.id;
-const FILE='20261222190000_catalogue_wait_cards.sql';
+const FILE='20261222230000_catalogue_wait_cards.sql';
 const sql=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
 const UNDO='docs/verification/catalogue-wait-cards-rollback.sql';
 /** An answer as a server (or for an app) of before this change has it. */

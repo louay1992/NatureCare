@@ -1,4 +1,4 @@
--- Rollback of 20261222191000_order_reconfirm.sql: takes away customer_order_answer, the only thing it added. Safe to run
+-- Rollback of 20261222231000_order_reconfirm.sql: takes away customer_order_answer, the only thing it added. Safe to run
 -- twice; it changes no data. tests/customer-order-answer.test.cjs runs it.
 --
 -- After it a customer whose answer was lost cannot ask whether her order arrived: the store says it could not check and

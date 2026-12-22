@@ -1,4 +1,4 @@
-// An order whose answer was lost (migration 20261222191000; owner's acceptance request of 22 December 2026, section 2):
+// An order whose answer was lost (migration 20261222231000; owner's acceptance request of 22 December 2026, section 2):
 // the customer asks whether it arrived without placing one, and may close the attempt so it can never arrive later.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -101,7 +101,7 @@ test('order answer | the rollback takes the function away and nothing else: a cl
  assert.deepEqual((await submit(42,q)).order,placed);
  assert.equal(await orders(),held);
  await c.db.exec('reset role');
- await c.db.exec(read('supabase/migrations/20261222191000_order_reconfirm.sql'));
+ await c.db.exec(read('supabase/migrations/20261222231000_order_reconfirm.sql'));
  assert.deepEqual(await answer(41),{status:'closed'});
  assert.equal((await answer(42)).status,'placed');
 });
