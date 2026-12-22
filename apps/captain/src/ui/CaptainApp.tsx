@@ -448,9 +448,9 @@ function AppContent() {
   const liveExpress = useLiveExpress();
   const customerReplies = useOrderReplies((deliveryVisible || screen==="home") && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period });
   const [areaFocus,focusArea]=useState("");
-  const [deliveryState,setDeliveryState]=useState({visible:deliveryVisible,owner:settingsOwner,initial:{x:0,y:0}});
-  if(deliveryState.visible!==deliveryVisible||deliveryState.owner!==settingsOwner){
-    setDeliveryState({visible:deliveryVisible,owner:settingsOwner,initial:{x:0,y:scrollMemory.offset()}});
+  const [deliveryState,setDeliveryState]=useState({visible:deliveryVisible,owner:settingsOwner,filter,initial:{x:0,y:0}});
+  if(deliveryState.visible!==deliveryVisible||deliveryState.owner!==settingsOwner||deliveryState.filter!==filter){
+    setDeliveryState({visible:deliveryVisible,owner:settingsOwner,filter,initial:{x:0,y:deliveryState.filter===filter?scrollMemory.offset():0}});
   }
   const shippingOnline = Boolean(data) && !model.readonly && showShip;
   const dueKey = useMemo(() => shippingOrders.map((o) => o.id + ":" + o.shipping_stage).join(","), [shippingOrders]);
@@ -1742,8 +1742,14 @@ function AppContent() {
         <Pull refresh={refreshControl}>
         <View style={{ flex: 1 }}>
         <FlatList
+          // A status switch starts at the top. Do not anchor the new area headers to a removed
+          // row from the previous status. Searches and live events keep the same list and focus.
+          key={Platform.OS === "android" ? filter : "orders"}
           ref={list}
           testID="orders-list"
+          // On Android a sticky section turns clipping off internally. Keep it off even when
+          // temporarily empty so the next header and its rows aren't left detached.
+          removeClippedSubviews={false}
           windowSize={9} initialNumToRender={7} maxToRenderPerBatch={6}
           data={rowsData as Order[]}
           stickyHeaderIndices={grouped ? rowsData.flatMap((r,n)=>"header" in r?[n+1]:[]) : undefined}
