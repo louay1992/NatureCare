@@ -2216,6 +2216,14 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("order-products").waitFor();
     await page.getByTestId("order-eye").click();
     await page.getByText(/فحص مؤقت لا يسجّل التسليم/).waitFor();
+    const inspected = page.getByTestId("order-inspection-match");
+    const deliveries = () => calls.filter(c => /\/(captain_deliver_order|set_order_status)$/.test(c.path)).length;
+    const beforeInspection = deliveries();
+    await inspected.click();
+    await inspected.getByText("تراجع عن المطابقة").waitFor();
+    await inspected.click();
+    await inspected.getByText("طابقت القطع").waitFor();
+    assert.equal(deliveries(), beforeInspection);
     await page.getByTestId("order-inspection-close").click();
     await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
     await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
