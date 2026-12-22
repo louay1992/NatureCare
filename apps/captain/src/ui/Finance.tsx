@@ -15,7 +15,7 @@
 import { countAr, ORDERS } from "../domain/arabic";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Platform, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
-import { AnimatedLogo as KitLogo, DayHeader, FilterChips, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
+import { landRun, AnimatedLogo as KitLogo, DayHeader, FilterChips, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as Clipboard from "expo-clipboard";
@@ -605,7 +605,9 @@ function EyeToggle({ hidden, onPress }: { hidden: boolean; onPress: () => void }
     was.current = hidden;
     if (!motion) return;
     turn.setValue(0);
-    Animated.timing(turn, { toValue: 1, duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+    const land = () => turn.setValue(1);
+    const stop = landRun(Animated.timing(turn, { toValue: 1, duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }), land, 220);
+    return () => { stop(); land(); };
   }, [hidden, motion, turn]);
   return (
     <Pressable testID="toggle-amounts" accessibilityRole="switch" accessibilityState={{ checked: hidden }} accessibilityLabel={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"}

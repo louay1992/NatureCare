@@ -13,6 +13,7 @@ import type { HapticHandler } from "./haptics";
 import { rtlRow, T } from "./internal";
 import { meterCrossing, pumpMeterModel, type MeterMark } from "./meter";
 import { duration, ease, native } from "./motion";
+import { landRun } from "./readableFade";
 import { PumpCounter } from "./PumpCounter";
 import { meaningColors, useReduceMotion, useUITheme } from "./theme";
 
@@ -61,7 +62,8 @@ export function PumpMeter({ available, requested, marks, hidden = false, still =
   const toneLayer = useRef(new Animated.Value(over ? 1 : 0)).current;
   const content = useRef(new Animated.Value(1)).current;
   const shake = useRef(new Animated.Value(0)).current;
-  const crossing = useRef<Animated.CompositeAnimation | null>(null);
+  /** Stops the crossing still playing, where it stands. */
+  const crossing = useRef<(() => void) | null>(null);
   const wasOver = useRef(over);
   useEffect(() => {
     const change = meterCrossing(wasOver.current, over);
@@ -69,9 +71,10 @@ export function PumpMeter({ available, requested, marks, hidden = false, still =
     if (!change) return;
     if (change === "over") onHaptic?.("warning");
     // A new crossing takes over from one still playing.
-    crossing.current?.stop();
+    crossing.current?.();
     crossing.current = null;
-    if (calm) { toneLayer.setValue(over ? 1 : 0); content.setValue(1); shake.setValue(0); setDipping(false); setTone(over); return; }
+    const land = () => { crossing.current = null; toneLayer.setValue(over ? 1 : 0); content.setValue(1); shake.setValue(0); setDipping(false); };
+    if (calm) { land(); setTone(over); return; }
     setDipping(true);
     // The ink changes while the content is faded down, so it never sits on a half-changed ground.
     const dip = Animated.timing(content, { toValue: 0.2, duration: 100, easing: ease.inOut, useNativeDriver: native });
@@ -84,26 +87,21 @@ export function PumpMeter({ available, requested, marks, hidden = false, still =
     }
     // The ink swaps at the bottom of the dip.
     const swap = setTimeout(() => setTone(over), 100);
-    const run = Animated.parallel(parts);
-    crossing.current = run;
-    run.start(({ finished }) => {
-      if (crossing.current === run) crossing.current = null;
-      if (finished) setDipping(false);
-    });
+    // Lands readable even if the phone never reports the end: a figure left half dipped, or red over a good amount.
+    crossing.current = landRun(Animated.parallel(parts), land, duration.enter);
     return () => clearTimeout(swap);
     // Only a crossing plays; the handler and the motion setting are read as they are at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over]);
   useEffect(() => { if (hidden) { toneLayer.setValue(0); setTone(false); } }, [hidden, toneLayer]);
-  useEffect(() => () => crossing.current?.stop(), []);
+  useEffect(() => () => crossing.current?.(), []);
 
   // ---- Arrival: the meter rises in once the step has arrived (and the hero has folded away). ----
   const rise = useRef(new Animated.Value(enter && !calm ? 0 : 1)).current;
   useEffect(() => {
     if (!enter || calm) { rise.setValue(1); return; }
     const run = Animated.timing(rise, { toValue: 1, duration: duration.enter, delay: enterDelay, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
+    return landRun(run, () => rise.setValue(1), enterDelay + duration.enter);
     // Plays once, on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -116,8 +114,8 @@ export function PumpMeter({ available, requested, marks, hidden = false, still =
     if (calm) return;
     form.setValue(0.35);
     const run = Animated.timing(form, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
+    const land = () => form.setValue(1), stop = landRun(run, land, duration.feedback);
+    return () => { stop(); land(); };
   }, [compact, calm, form]);
 
   const ink = tone ? attention.ink : theme.onHero;

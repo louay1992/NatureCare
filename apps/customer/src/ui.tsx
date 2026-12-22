@@ -7,6 +7,7 @@ import { Search, X } from "lucide-react-native";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { T, rtlRow } from "@naturecare/ui/src/internal";
 import { duration, ease, native, pressTo } from "@naturecare/ui/src/motion";
+import { landRun } from "@naturecare/ui/src/readableFade";
 import { NatureCareFlower } from "@naturecare/ui/src/Flower";
 import { photoUrl } from "./api";
 import { config } from "./config";
@@ -123,7 +124,7 @@ export function Picture({ uri, style, label }: { uri?: string; style: ViewStyle;
       {!!uri && <Animated.View style={{ flex: 1, opacity: fade }}>
         <Image source={{ uri }} resizeMode="cover" accessibilityLabel={label} accessibilityIgnoresInvertColors
           style={{ width: "100%", height: "100%" }}
-          onLoad={() => (reduced ? fade.setValue(1) : Animated.timing(fade, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start())} />
+          onLoad={() => (reduced ? fade.setValue(1) : landRun(Animated.timing(fade, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }), () => fade.setValue(1), duration.feedback))} />
       </Animated.View>}
     </View>
   );

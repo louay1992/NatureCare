@@ -17,10 +17,11 @@
 // flight is drawn over the app (pointer events off): nothing waits for it, and Back on the way in returns the flower
 // from where it is to the mark's kept place. Coordinates are the overlay's own (the app's root view). Reduced motion
 // never flies (the shell crossfades instead).
-import React, { useEffect, useImperativeHandle } from "react";
+import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { LANDING_GRACE } from "@naturecare/ui/src/readableFade";
 import { FLOWER_SHADE_DROP, FlowerShade, NatureCareFlower, PORTAL_FRAME, PORTAL_MOTION, PlusLetter, isLight, plusLayout, plusWordHeight, type MarkRelief, type Rect } from "@naturecare/ui";
 import type { SharedValue } from "react-native-reanimated";
 import { usePalette } from "../../../design/Theme";
@@ -99,6 +100,18 @@ export const PortalFlight = React.forwardRef<FlightHandle, {
   const ready = useSharedValue(0);
   const landed = useSharedValue(0);
 
+  const finish = useRef(() => {});
+  useLayoutEffect(() => {
+    finish.current = () => {
+      if (landed.get()) return;
+      [t, grow, cover, shrink, melt, ret, land].forEach(cancelAnimation);
+      landed.set(1);
+      const reversed = !!back.get();
+      if (!reversed && !covered.get()) { covered.set(1); onCovered(plan.id); }
+      onLanded(plan.id, reversed);
+    };
+  });
+
   useEffect(() => {
     const ease = { easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
     // Closing, the flower is home a moment before the surface has shrunk away (an ease-out's tail would creep after it).
@@ -129,7 +142,10 @@ export const PortalFlight = React.forwardRef<FlightHandle, {
         }));
       }));
     }
-    return () => { clearTimeout(tap); [t, grow, cover, shrink, melt, ret, land].forEach(cancelAnimation); };
+    // The covered screen and the finger's way are given back at `onLanded`: when the steps' ends are never told, the
+    // flight is finished for her (as a tap would) once its whole time is over.
+    const limit = setTimeout(() => finish.current(), total + VEIL.melt + LANDING_GRACE);
+    return () => { clearTimeout(limit); clearTimeout(tap); [t, grow, cover, shrink, melt, ret, land].forEach(cancelAnimation); };
   }, [plan.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // On the way in, the circle melts once Plus is under it and laid out (or once the flower has landed, at the latest).
@@ -171,14 +187,7 @@ export const PortalFlight = React.forwardRef<FlightHandle, {
     current() {
       return flowerAt({ back: back.get(), k: t.get(), r: ret.get(), from: plan.logoFrom, to: to.get().logo, src: from.get().logo, home: plan.logoHome ?? plan.logoFrom });
     },
-    finish() {
-      [t, grow, cover, shrink, melt, ret, land].forEach(cancelAnimation);
-      if (landed.get()) return;
-      landed.set(1);
-      const reversed = !!back.get();
-      if (!reversed && !covered.get()) { covered.set(1); onCovered(plan.id); }
-      onLanded(plan.id, reversed);
-    },
+    finish() { finish.current(); },
   }), [plan.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The circle: centred on the mark (its small end), big enough to cover the farthest corner, clipped to the app above

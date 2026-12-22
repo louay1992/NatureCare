@@ -12,14 +12,13 @@
 //   it, and switching views keeps it.
 import React, { useCallback, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
 import { CircleCheck, Hourglass, LockKeyhole, UsersRound } from "lucide-react-native";
-import { CountStepper, ShareBar, SlideToConfirm, StatePanel } from "@naturecare/ui";
+import { Landing, CountStepper, ShareBar, SlideToConfirm, StatePanel } from "@naturecare/ui";
 import { CardGallery, RevealRing, ViewToggle } from "@naturecare/ui/src/CardGallery";
 import { focusIndex } from "@naturecare/ui/src/gallery";
 import { Banner, Button, Txt } from "../../design/kit";
 import { useFeedback, useKitHaptics, useNotify } from "../../design/Feedback";
-import { EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
+import { useReducedMotionSetting } from "../../design/motion";
 import { keepUnit } from "../../design/format";
 import { usePalette, useThemeName } from "../../design/Theme";
 import { isDark } from "../../design/palettes";
@@ -96,7 +95,7 @@ export function CampaignsScreen() {
           aside={campaignsCount(rows.length)} onTick={feedback} />
       )}
       {!!rows.length && !!layout && (
-        <Animated.View key={layout} entering={FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>
+        <Landing key={layout} style={{ gap: space.md }}>
           {layout === "cards"
             ? <CampaignGallery rows={rows} currency={currency} hidden={hidden} focus={focus} onFocus={setFocus} onOpen={open} />
             : rows.map((campaign) => (
@@ -105,7 +104,7 @@ export function CampaignsScreen() {
                 {campaign.id === arrival.arrived && <RevealRing reduced={reduced} />}
               </View>
             ))}
-        </Animated.View>
+        </Landing>
       )}
     </Page>
   );

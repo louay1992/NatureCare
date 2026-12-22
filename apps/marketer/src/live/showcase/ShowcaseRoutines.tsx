@@ -7,7 +7,8 @@
 // into their new places (200ms, ease out) when one moves or leaves. Reduced motion: the system setting turns them off.
 import React, { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { Landing } from "@naturecare/ui";
+import Animated, { Easing, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { ArrowDown, ArrowUp, X } from "lucide-react-native";
 import {
   SHOWCASE_LIMITS, moveStep, removeRoutine, routineId, routineProblem, routinesOf, saveRoutine, stepsCount, visibleInDraft,
@@ -20,7 +21,7 @@ import { IconButton, Sheet, rtlRow } from "../storefront/controls";
 import { LeavePrompt } from "../storefront/DraftSheet";
 
 const easeOut = Easing.bezier(0.16, 1, 0.3, 1);
-const stepIn = FadeInDown.duration(200).easing(easeOut).reduceMotion(ReduceMotion.System);
+const stepIn = { from: "below", ms: 200 } as const;
 const stepOut = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
 const slide = LinearTransition.duration(200).easing(easeOut).reduceMotion(ReduceMotion.System);
 
@@ -99,8 +100,7 @@ export function RoutineSheet({ draft, id, lines, name, onClose, onSave, refused 
             const line = byId.get(step.product_id);
             const hidden = line ? !visibleInDraft(line) : true;
             return (
-              <Animated.View key={step.product_id} entering={stepIn} exiting={stepOut} layout={slide} style={[styles.card, { gap: space.sm }]}
-                testID={`showcase-routine-step-${at + 1}`}>
+              <Animated.View key={step.product_id} exiting={stepOut} layout={slide}><Landing {...stepIn} style={[styles.card, { gap: space.sm }]} testID={`showcase-routine-step-${at + 1}`}>
                 <View style={[rtlRow, styles.row]}>
                   <View style={[styles.number, { backgroundColor: colors.brand }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
                     <Txt kind="small" style={{ color: colors.onBrand, fontWeight: "700" }}>{String(at + 1)}</Txt>
@@ -118,7 +118,7 @@ export function RoutineSheet({ draft, id, lines, name, onClose, onSave, refused 
                 </View>
                 <Field label={`اسم الخطوة ${at + 1} (اختياري)`} value={step.label} onChangeText={(v) => setLabel(at, v)}
                   maxLength={SHOWCASE_LIMITS.stepLabel} placeholder="مثل: غسول" testID={`showcase-routine-label-${at + 1}`} />
-              </Animated.View>
+              </Landing></Animated.View>
             );
           })}
         </View>

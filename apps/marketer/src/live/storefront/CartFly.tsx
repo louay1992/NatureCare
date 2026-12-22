@@ -2,8 +2,8 @@ import React, { useEffect } from "react";
 import { StyleSheet } from "react-native";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { ShoppingBag } from "lucide-react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming, Easing, ReduceMotion } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import Animated, { useAnimatedStyle, useSharedValue, Easing, ReduceMotion } from "react-native-reanimated";
+import { landTiming } from "@naturecare/ui/src/landTiming";
 import { usePalette } from "../../design/Theme";
 import { bagHints } from "../../design/icons";
 import { useReducedMotionSetting } from "../../design/motion";
@@ -17,8 +17,8 @@ export function CartFly({ flight, done }: { flight: CartFlight; done: () => void
   const progress = useSharedValue(0);
   useEffect(() => {
     if (reduce) { done(); return; }
-    progress.set(withTiming(1, { duration: 420, easing: Easing.inOut(Easing.cubic),
-      reduceMotion: ReduceMotion.System }, (finished) => { if (finished) scheduleOnRN(done); }));
+    // Landed on the cart, and taken away, even if the phone never reports the flight's end.
+    return landTiming(progress, 1, { duration: 420, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.System }, done);
   }, [flight, progress, done, reduce]);
   const style = useAnimatedStyle(() => {
     const t = progress.get();

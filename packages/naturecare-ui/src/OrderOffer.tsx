@@ -16,6 +16,7 @@
 // Reduced motion: drawn in place, no scale or rise; the haptic and the announced words remain.
 import React, { useEffect, useRef, type ReactNode } from "react";
 import { Animated, View, type StyleProp, type ViewStyle } from "react-native";
+import { landRun } from "./readableFade";
 import { GoalBar } from "./GoalBar";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -61,8 +62,7 @@ function useArrival(arriveOnMount: boolean, onLand?: () => void) {
     if (!arriveOnMount) return;
     if (reduced) { shown.setValue(1); onLand?.(); return; }
     const run = Animated.timing(shown, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native });
-    run.start(({ finished }) => { if (finished) onLand?.(); });
-    return () => run.stop();
+    return landRun(run, () => { shown.setValue(1); onLand?.(); }, duration.enter);
     // Once, when the quote that brought it mounts the card.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

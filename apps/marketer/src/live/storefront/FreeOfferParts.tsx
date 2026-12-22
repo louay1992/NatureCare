@@ -18,10 +18,10 @@
 // haptic is a «selection»; the arrival's a «success».
 import React, { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { Gift, RotateCcw, X } from "lucide-react-native";
 import {
-  BasketBar, BasketBlocked, BasketGiftList, BasketGiftOffer, BasketTiers, FreeHint, FreeLine, basketChosen, basketGiftImage, basketOfferCopy, freeLineNote, freeLinesOf, readBasket, basketNote, duration, useReduceMotion,
+  Landing, BasketBar, BasketBlocked, BasketGiftList, BasketGiftOffer, BasketTiers, FreeHint, FreeLine, basketChosen, basketGiftImage, basketOfferCopy, freeLineNote, freeLinesOf, readBasket, basketNote, duration, useReduceMotion,
   type BasketChoice, type BasketStep, type BasketTier,
 } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
@@ -35,8 +35,8 @@ import type { FreeOffer } from "../../../../../packages/naturecare-ui/src/freeOf
 
 // Opacity fades play under reduced motion too (gentler, not none); the rows making room (on-screen movement,
 // ease-in-out) do not.
+const fadeIn = { ms: duration.feedback, gentle: true } as const;
 const fade = {
-  entering: FadeIn.duration(duration.feedback).easing(EASE_OUT).reduceMotion(ReduceMotion.Never),
   exiting: FadeOut.duration(duration.exit).easing(EASE_OUT).reduceMotion(ReduceMotion.Never),
   layout: LinearTransition.duration(duration.exit).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System),
 };
@@ -57,17 +57,17 @@ export function FreeOfferBlock({ free, arrive = false, toggle, testID }: {
   const press = (remove: boolean) => { haptic("selection"); toggle?.(remove); };
   return (
     <View style={{ gap: space.sm }} testID={id}>
-      {free.line && <Animated.View entering={arrive && !reduced ? undefined : fade.entering} exiting={fade.exiting} layout={fade.layout}>
+      {free.line && <Animated.View exiting={fade.exiting} layout={fade.layout}><Landing {...fadeIn} play={!arrive || reduced}>
         <FreeLine name={free.line.name} qty={free.line.qty} message={free.message} arriveOnMount={arrive} icon={giftIcon(17)} onHaptic={haptic}
           note={freeLineNote(free.offer)} testID={`${id}-line`} />
-      </Animated.View>}
-      {!!free.hint && <Animated.View {...fade}><FreeHint text={free.hint} icon={giftIcon(16)} testID={`${id}-hint`} /></Animated.View>}
+      </Landing></Animated.View>}
+      {!!free.hint && <Animated.View {...fade}><Landing {...fadeIn}><FreeHint text={free.hint} icon={giftIcon(16)} testID={`${id}-hint`} /></Landing></Animated.View>}
       {!!free.limit && <Txt kind="caption" tone="warning" testID={`${id}-limit`}>{free.limit}</Txt>}
-      {free.removed && <Animated.View {...fade}>
+      {free.removed && <Animated.View {...fade}><Landing {...fadeIn}>
         <Txt kind="small" tone="soft" testID={`${id}-removed`} accessibilityLiveRegion="polite">
           أزلتِ عرض «{free.offer.title}» من هذا البند: يُباع بسعره العادي مع ربحك، بلا قطع مجانية.
         </Txt>
-      </Animated.View>}
+      </Landing></Animated.View>}
       {!!toggle && (free.removed
         ? <Button small variant="secondary" icon={RotateCcw} title="إعادة العرض" onPress={() => press(false)} testID={`${id}-restore`} />
         : (free.free > 0 || !!free.hint) && <Button small variant="ghost" icon={X} title="إزالة العرض" onPress={() => press(true)} testID={`${id}-remove`} />)}
@@ -174,9 +174,9 @@ export function QuoteBasketGift({ basket, busy = false, onPick, testID = "basket
 export function CartBasketTiers({ tiers, hideAmounts = false, balance = false }: { tiers: readonly BasketTier[]; hideAmounts?: boolean; balance?: boolean }) {
   if (!tiers.length) return null;
   return (
-    <Animated.View {...fade}>
+    <Animated.View {...fade}><Landing {...fadeIn}>
       <BasketTiers tiers={tiers} money={hideAmounts ? () => "••••" : formatMoney} basis={balance ? "buyer" : "board"} icon={giftIcon(17)} testID="cart-basket-tiers"
         note="يظهر تقدّمك نحو الهدية في مراجعة الطلب بعد اختيار المنطقة، وفيها تختارين الهدية." />
-    </Animated.View>
+    </Landing></Animated.View>
   );
 }

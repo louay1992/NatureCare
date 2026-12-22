@@ -17,6 +17,7 @@ import Animated, { Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, 
 import { scheduleOnRN } from "react-native-worklets";
 import Svg, { Circle } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
+import { landTiming } from "@naturecare/ui/src/landTiming";
 import { DeckDots, SwipeDeck } from "@naturecare/ui/src/SwipeDeck";
 import { useSound } from "../../sound/SoundProvider";
 import { DownloadButton } from "@naturecare/ui/src/DownloadButton";
@@ -692,6 +693,9 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onSelec
   useEffect(() => {
     progress.set(withTiming(1, { duration: reduced ? 160 : 260, easing: EASE_OUT }));
   }, [progress, reduced]);
+  // What waits for the way out, and for the media sliding out: gone with the viewer.
+  const leaving = useRef<(() => void) | null>(null), slide = useRef<(() => void) | null>(null);
+  useEffect(() => () => { leaving.current?.(); slide.current?.(); }, []);
   const close = () => {
     if (closing.current) return;
     closing.current = true;
@@ -699,7 +703,8 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onSelec
     // From a drag down the media travels from where the finger left it back into the card.
     lift.set(withTiming(0, leave));
     const at = current.current;
-    progress.set(withTiming(0, leave, (done) => { if (done) scheduleOnRN(onClosed, at); }));
+    // Unseen and still mounted, it would keep every touch of the page: it goes even if its end is never told.
+    leaving.current = landTiming(progress, 0, leave, () => onClosed(at));
   };
   // The browser's Back (the Android gesture, the iOS swipe) closes the viewer first, like Android's Back.
   useWebBack(true, close);
@@ -743,7 +748,7 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onSelec
     }
     turning.current = target;
     const out = step > 0 ? screen.width : -screen.width;
-    page.set(withTiming(out, { duration: 180, easing: EASE_OUT }, (done) => { if (done) scheduleOnRN(landTurn, target, -out); }));
+    slide.current = landTiming(page, out, { duration: 180, easing: EASE_OUT }, () => landTurn(target, -out));
   };
   useEffect(() => {
     const from = comeIn.current;

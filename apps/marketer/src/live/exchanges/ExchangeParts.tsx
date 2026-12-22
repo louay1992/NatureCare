@@ -3,12 +3,10 @@ import { Pressable, StyleSheet, View, type ViewProps } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeftRight, Check, Circle, Package, type LucideIcon } from "lucide-react-native";
-import Animated, { FadeInDown, ReduceMotion } from "react-native-reanimated";
-import { PumpCounter } from "@naturecare/ui";
+import { Landing, PumpCounter } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { usePalette, themedStyles } from "../../design/Theme";
-import { useReducedMotionSetting } from "../../design/motion";
 import { font, radius, space, touch } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
 
@@ -37,8 +35,7 @@ export const useExchangeStyles = themedStyles((color) => StyleSheet.create({
 }));
 
 export function Reveal({ children, ...rest }: ViewProps) {
-  const reduced = useReducedMotionSetting();
-  return <Animated.View {...rest} entering={reduced ? undefined : FadeInDown.duration(210).reduceMotion(ReduceMotion.System)}>{children}</Animated.View>;
+  return <Landing {...rest} from="below" ms={210}>{children}</Landing>;
 }
 
 export function Header({ step, title, description, icon: Icon = ArrowLeftRight }: {

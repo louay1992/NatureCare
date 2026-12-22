@@ -10,7 +10,7 @@
 // Every motion settles at once when motion is reduced; every gesture has a tap alternative (arrows).
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated as RNAnimated, Easing, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
-import { ease } from "@naturecare/ui";
+import { LANDING_GRACE, landRun, ease } from "@naturecare/ui";
 import Animated, { Easing as REasing, cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -384,9 +384,10 @@ export function ArrangeHint({ kind, at, bottom }: { kind: "" | "hold" | "tap"; a
   const ring = useAnimatedProps(() => ({ strokeDashoffset: c * (1 - fill.get()) }));
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
+    let landed: (() => void) | undefined;
     if (kind) {
       queueMicrotask(() => setVisible(kind));
-      RNAnimated.timing(shown, { toValue: 1, duration: motion ? 140 : 0, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
+      landed = landRun(RNAnimated.timing(shown, { toValue: 1, duration: motion ? 140 : 0, easing: Easing.out(Easing.quad), useNativeDriver: native }), () => shown.setValue(1), 140);
     } else {
       RNAnimated.timing(shown, { toValue: 0, duration: motion ? 120 : 0, easing: ease.out, useNativeDriver: native }).start();
       timers.push(setTimeout(() => setVisible(""), motion ? 130 : 0));
@@ -398,7 +399,7 @@ export function ArrangeHint({ kind, at, bottom }: { kind: "" | "hold" | "tap"; a
       queueMicrotask(() => setLeft(spent < 1000 ? 2 : 1));
       if (spent < 1000) timers.push(setTimeout(() => setLeft(1), 1000 - spent));
     }
-    return () => { timers.forEach(clearTimeout); cancelAnimation(fill); };
+    return () => { timers.forEach(clearTimeout); cancelAnimation(fill); landed?.(); };
   }, [kind, at, motion, fill, shown]);
   if (!visible) return null;
   return (
@@ -423,6 +424,8 @@ export function ArrangeHint({ kind, at, bottom }: { kind: "" | "hold" | "tap"; a
 
 export interface ArrangeItem { id: string; title: string; subtitle?: string; badge?: string }
 const ROW = 64, GAP = 8, STEP = ROW + GAP;
+/** When a dropped row's spring is over for certain (ms). */
+const DROP_MS = 900;
 
 /** The captain's own order: drag rows by their handle, or move them with arrows. Changes stay local until «تم». */
 export function ArrangePanel({ items, mode, onChange }: { items: ArrangeItem[]; mode: "drag" | "arrows"; onChange: (ids: string[]) => void }) {
@@ -480,6 +483,25 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
     onMove(from, to);
     tick();
   };
+  // A drop refuses every new drag until its spring has settled: when that end is never told, the drop is completed as it
+  // would have been, once the spring is over for certain.
+  const [drop, awaitDrop] = useState<{ from: number; to: number } | null>(null);
+  useEffect(() => {
+    // Committed, the row is in its new slot and waits for nothing.
+    if (!drop || drop.from !== index) return;
+    const { from, to } = drop;
+    const limit = setTimeout(() => {
+      if (!settling.get() || active.get() !== from) return;
+      if (to !== from) { settle(from, to); return; }
+      dy.set(0);
+      active.set(-1);
+      hover.set(-1);
+      settling.set(0);
+    }, DROP_MS + LANDING_GRACE);
+    return () => clearTimeout(limit);
+    // Counted from the release alone: a render on the way never starts it again, and the next release replaces it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drop, index]);
   const pan = Gesture.Pan()
     // The handle owns the touch at once (no competition with the list's scroll): a zero distance activates it on the
     // touch itself. Not by hand: on Android the touch-down reaches the gesture before it has begun, so a hand activation
@@ -508,6 +530,7 @@ function ArrangeRow({ item, index, count, mode, active, hover, instant, settling
         hover.set(-1);
         settling.set(0);
       };
+      if (motion) scheduleOnRN(awaitDrop, { from, to });
       if (to === from) {
         // Dropped where it started: it springs back above its neighbours, then lets go.
         if (motion) dy.set(withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: e.velocityY }, () => { back(); }));

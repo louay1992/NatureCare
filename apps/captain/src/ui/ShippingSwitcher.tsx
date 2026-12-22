@@ -7,10 +7,10 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Platform, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { ease } from "@naturecare/ui";
+import { landTiming } from "@naturecare/ui/src/landTiming";
 import { Icon, RollingNumber, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import RAnimated, { Easing as REasing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 
 const native = Platform.OS !== "web";
 export type OrdersMode = "delivery" | "shipping";
@@ -162,9 +162,9 @@ export function Collapsible({ open, children, testID, keepMounted = false }: { o
   const progress = useSharedValue(open ? 1 : 0);
   useEffect(() => {
     if (instant) { progress.set(open ? 1 : 0); return; }
-    progress.set(withTiming(open ? 1 : 0, { duration: open ? 180 : 150, easing: EASE_OUT }, (finished) => {
-      if (finished && !open && !keepMounted) scheduleOnRN(setMounted, false);
-    }));
+    if (open || keepMounted) { progress.set(withTiming(open ? 1 : 0, { duration: open ? 180 : 150, easing: EASE_OUT })); return; }
+    // Unmounted after it has folded, and even if that end is never told. Opened again meanwhile, it stays.
+    return landTiming(progress, 0, { duration: 150, easing: EASE_OUT }, () => setMounted(false));
   }, [open, instant, keepMounted, progress]);
   const style = useAnimatedStyle(() => ({ height: height.get() * progress.get(), opacity: progress.get() }));
   if (!mounted) return null;

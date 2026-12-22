@@ -12,6 +12,7 @@
 // Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, View } from "react-native";
+import { landRun } from "./readableFade";
 import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { digits, rtlRow, T, touch } from "./internal";
@@ -133,8 +134,9 @@ export function QuickActions({ items, max = 4, moreIcon, testID }: {
   const reduced = useReduceMotion();
   const reveal = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (reduced) reveal.setValue(open ? 1 : 0);
-    else Animated.timing(reveal, { toValue: open ? 1 : 0, duration: open ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: native }).start();
+    const run = Animated.timing(reveal, { toValue: open ? 1 : 0, duration: open ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: native });
+    if (reduced) { reveal.setValue(open ? 1 : 0); return; }
+    return landRun(run, () => reveal.setValue(open ? 1 : 0), duration.enter);
   }, [open, reduced, reveal]);
   const folded = items.length > max;
   // What is waiting never hides: actions with a badge take the visible places first, then the rest in order; both rows

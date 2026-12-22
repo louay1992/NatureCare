@@ -19,14 +19,14 @@ import {
 } from "react-native";
 import { Button, Card, Empty, Icon, StatusBadge, TabLabel, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
-import Reanimated, { FadeIn, FadeOut, LayoutAnimationConfig, ReduceMotion } from "react-native-reanimated";
+import Reanimated, { FadeOut, LayoutAnimationConfig, ReduceMotion } from "react-native-reanimated";
 import { KIT_EASE_OUT } from "./easing";
 import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
 import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
 import { cartSavings, isFreeItem, privateQtyMax, productClearance, productOffer, saleBasket, saleFree, saleLine, saleOrderNext, saleOrderOffer } from "../domain/offers";
 import { sachetMark, saleOpensBox } from "../domain/packs";
-import { BasketBar, BasketGiftList, BasketGiftOffer, ClearanceNote, DailyDealCard, DiscountTag, readDailyDeals, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
+import { landRun, Landing, BasketBar, BasketGiftList, BasketGiftOffer, ClearanceNote, DailyDealCard, DiscountTag, readDailyDeals, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
   freeLineNote, freeOfferSpoken, offerQtyLimit, basketNote, basketDroppedText, BasketBlocked, OrderOfferNext, OrderOfferReached, perOrderLabel, remainingHint, type BasketChoice, type BasketTier, type OrderTier } from "@naturecare/ui";
 import { duration, pressTo } from "@naturecare/ui/src/motion";
 import type { CatalogProduct, Order, SalesSummary } from "../domain/types";
@@ -48,7 +48,7 @@ const FLIGHT_MS = duration.screen;
 // leaves the same way. The hint fades in and out. Opacity only, so the fades also play with reduced motion (gentler,
 // not none), as the edit sheet's do (EditItems.tsx); nothing in the slot ever moves.
 const freeOut = FadeOut.duration(duration.exit).easing(KIT_EASE_OUT).reduceMotion(ReduceMotion.Never);
-const hintIn = FadeIn.duration(duration.feedback).easing(KIT_EASE_OUT).reduceMotion(ReduceMotion.Never);
+const hintIn = { ms: duration.feedback, gentle: true } as const;
 // The hint leaves faster than it came (180ms in, 120ms out), as every exit in the kit does.
 const hintOut = FadeOut.duration(duration.press).easing(KIT_EASE_OUT).reduceMotion(ReduceMotion.Never);
 
@@ -319,9 +319,7 @@ export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect
   const end = useRef(onEnd);
   useEffect(() => { end.current = onEnd; }, [onEnd]);
   useEffect(() => {
-    const flight = Animated.timing(t, { toValue: 1, duration: FLIGHT_MS, easing: ease.inOut, useNativeDriver: native });
-    flight.start(({ finished }) => { if (finished) end.current(); });
-    return () => flight.stop();
+    return landRun(Animated.timing(t, { toValue: 1, duration: FLIGHT_MS, easing: ease.inOut, useNativeDriver: native }), () => end.current(), FLIGHT_MS);
   }, [t]);
   const size = 56;
   const sx = from.x + from.width / 2 - size / 2,
@@ -387,6 +385,7 @@ export function CartForm({
 }) {
   const { colors, s } = useTheme();
   const motion = useMotion();
+  const [first] = useState(lines); // the cart as the sheet opened with it
   const [note, setNote] = useState(""),
     [giftId, setGiftId] = useState<string | null>(null),
     [giftDropped, setGiftDropped] = useState(""),
@@ -414,11 +413,11 @@ export function CartForm({
   const off = tierOff?.discount ?? 0;
   const update = (id: string, patch: Partial<CartLine>) =>
     onChange(lines.map((l) => (l.product.id === id ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
-  // Nothing in the cart fades in when the sheet opens (skipEntering). When the whole cart or one of its lines goes, the
+  // Nothing in the cart fades in when the sheet opens (`first`). When the whole cart or one of its lines goes, the
   // free-piece fades inside it are skipped (skipExiting): Reanimated would otherwise keep the removed card on screen
   // until a child's fade ends.
   return (
-    <LayoutAnimationConfig skipEntering skipExiting>
+    <LayoutAnimationConfig skipExiting>
     <View style={{ gap: 12 }}>
       {lines.map((l) => {
         const most = privateQtyMax(l.product);
@@ -457,9 +456,9 @@ export function CartForm({
               </Reanimated.View>
             )}
             {sale.hint && (
-              <Reanimated.View entering={hintIn} exiting={hintOut}>
+              <Reanimated.View exiting={hintOut}><Landing {...hintIn} play={lines !== first}>
                 <FreeHint text={sale.hint} testID={"cart-free-hint-" + l.product.id} icon={(ink) => <Icon name="gift" size={15} color={ink} />} />
-              </Reanimated.View>
+              </Landing></Reanimated.View>
             )}
             {!!sale.limit && <Text style={{ color: colors.warning, fontSize: 13 }} testID={"cart-free-limit-" + l.product.id}>{sale.limit}</Text>}
             {withProfit && sale.bundle && (
@@ -574,15 +573,7 @@ function SaleBasketGift({ choices, chosen, currency, onPick }: {
 }
 /** The gift list opening under its card: a short rise and fade (200 ms, ease-out); instant with reduced motion. */
 function GiftListIn({ children }: { children: React.ReactNode }) {
-  const motion = useMotion();
-  const v = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) return;
-    const a = Animated.timing(v, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: native });
-    a.start();
-    return () => a.stop();
-  }, [motion, v]);
-  return <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>{children}</Animated.View>;
+  return <Landing from={{ y: 6 }} ms={200}>{children}</Landing>;
 }
 
 /* ---------- "my private orders" section ---------- */
@@ -621,8 +612,9 @@ export function PrivateSection({
   useEffect(() => {
     if (live && !shownRef.current) {
       shownRef.current = true;
-      if (motion) Animated.timing(appear, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
-      else appear.setValue(1);
+      const land = () => { if (shownRef.current) appear.setValue(1); };
+      if (motion) landRun(Animated.timing(appear, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }), land, duration.enter);
+      else land();
     } else if (!live && shownRef.current && !rows.length) {
       shownRef.current = false;
       appear.setValue(0);
@@ -695,7 +687,11 @@ function PrivateCard({
     y = useAnimatedValue(0),
     scale = useAnimatedValue(1),
     fade = useAnimatedValue(landingFrom === undefined ? 1 : 0),
-    started = useRef(false);
+    started = useRef(false),
+    away = useRef(false);
+  // The parent passes a new onGone on every render: a re-render must neither restart the leaving nor end it.
+  const gone = useRef(onGone);
+  useEffect(() => { gone.current = onGone; }, [onGone]);
   const pieces = o.order_items.reduce((n, i) => n + Number(i.qty), 0);
   const profit = o.order_items.reduce((n, i) => n + (Number(i.unit_price) - Number(i.list_price)) * Number(i.qty), 0);
   // Jump in: from the cart's place on screen, along an arc, then a spring settle.
@@ -715,29 +711,34 @@ function PrivateCard({
       y.setValue(dy);
       scale.setValue(0.35);
       fade.setValue(1);
-      Animated.parallel([
+      // In its place and whole, whether or not the phone reports the jump's end (520, then the spring's settle).
+      landRun(Animated.parallel([
         Animated.timing(x, { toValue: 0, duration: 520, easing: ease.inOut, useNativeDriver: native }),
         Animated.timing(y, { toValue: 0, duration: 520, easing: Easing.bezier(0.3, -0.45, 0.4, 1), useNativeDriver: native }),
         Animated.sequence([
           Animated.timing(scale, { toValue: 1.06, duration: 520, easing: ease.out, useNativeDriver: native }),
           Animated.spring(scale, { toValue: 1, useNativeDriver: native, speed: 14, bounciness: 12 }),
         ]),
-      ]).start(() => onLanded());
+      ]), () => {
+        if (!away.current) { x.setValue(0); y.setValue(0); scale.setValue(1); }
+        onLanded();
+      }, 1250);
     });
   };
   // Leave: the delivered order checks out and folds away (400 ms), then the section closes the gap.
   useEffect(() => {
     if (!leaving) return;
+    away.current = true;
     if (!motion) {
-      onGone();
+      gone.current();
       return;
     }
-    Animated.parallel([
+    return landRun(Animated.parallel([
       Animated.timing(fade, { toValue: 0, duration: 400, easing: ease.out, useNativeDriver: native }),
       Animated.timing(scale, { toValue: 0.86, duration: 400, easing: ease.out, useNativeDriver: native }),
       Animated.timing(x, { toValue: -40, duration: 400, easing: ease.out, useNativeDriver: native }),
-    ]).start(() => onGone());
-  }, [leaving, motion, fade, scale, x, onGone]);
+    ]), () => gone.current(), 400);
+  }, [leaving, motion, fade, scale, x]);
   return (
     <Animated.View
       ref={box as any}

@@ -3,6 +3,7 @@
 // «اعتماد التفضيلات» (see Preferences.tsx); a new theme lands with a circular reveal from the point that was pressed.
 import React, { useContext, useEffect, useRef } from "react";
 import { Animated, Easing, Modal, Platform, Pressable, View, useWindowDimensions } from "react-native";
+import { landRun } from "@naturecare/ui";
 import { Icon, StatusBadge, Text, UiContext, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { palettes } from "./palettes";
@@ -100,10 +101,11 @@ export function CircularReveal({ at, onCovered, onDone }: { at: { x: number; y: 
     if (!at) return;
     grow.setValue(0);
     fade.setValue(1);
-    Animated.timing(grow, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.cubic), useNativeDriver: native }).start(() => {
+    // The window covers the whole app until `done`: both steps come even if the phone never reports an end.
+    landRun(Animated.timing(grow, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.cubic), useNativeDriver: native }), () => {
       covered.current();
-      Animated.timing(fade, { toValue: 0, duration: 220, delay: 80, useNativeDriver: native }).start(() => done.current());
-    });
+      landRun(Animated.timing(fade, { toValue: 0, duration: 220, delay: 80, useNativeDriver: native }), () => done.current(), 300);
+    }, 420);
   }, [at, grow, fade]);
   if (!at) return null;
   // The radius that reaches the farthest corner from the tap.

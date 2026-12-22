@@ -17,7 +17,7 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, AppState, Platform, StyleSheet, View } from "react-native";
 import { BellRing, Copy, ExternalLink, Gift, Package, RefreshCw, Settings, Smartphone, Wallet } from "lucide-react-native";
-import { AddToHomeGlyph, InstallBenefits, InstallSteps, ShareGlyph, type InstallStep } from "@naturecare/ui";
+import { landRun, AddToHomeGlyph, InstallBenefits, InstallSteps, ShareGlyph, type InstallStep } from "@naturecare/ui";
 import { Banner, Button, Txt } from "../../design/kit";
 import { radius, space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
@@ -157,8 +157,7 @@ function Step({ phase, children }: { phase: Phase; children: React.ReactNode }) 
     if (reduced) { enter.setValue(1); return; }
     enter.setValue(0);
     const run = Animated.timing(enter, { toValue: 1, duration: 220, useNativeDriver: Platform.OS !== "web" });
-    run.start();
-    return () => run.stop();
+    return landRun(run, () => enter.setValue(1), 220);
   }, [family, enter, reduced]);
   return <Animated.View testID={"push-sheet-" + phase} style={{ gap: space.md, opacity: enter,
     transform: [{ translateY: rise }] }}>{children}</Animated.View>;

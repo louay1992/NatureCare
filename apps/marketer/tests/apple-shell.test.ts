@@ -232,7 +232,7 @@ test("a refused sign-in is felt as well as seen (SA-15)", () => {
 
 test("the page turn under reduced motion is a short cross-fade, and the page takes touches as soon as it turns in (SA-6)", () => {
   const pages = read("live/AuthPages.tsx");
-  assert.match(pages, /FadeIn\.duration\(160\)[^;]*ReduceMotion\.Never/);
+  assert.match(pages, /<Landing key=\{page\} testID="auth-page" ms=\{160\} play=\{reduced\} gentle>/);
   const reveal = pages.slice(pages.indexOf("function reveal("), pages.indexOf("function flip("));
   assert.match(reveal, /setTurning\(false\)/, "touch comes back when the new page starts turning in");
 });

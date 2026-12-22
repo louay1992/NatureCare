@@ -4,6 +4,7 @@
 // A new message arrives once: it fades in and rises 6 px over duration.enter on the out curve; reduced motion shows it.
 import React, { useEffect, useState, type ReactNode } from "react";
 import { Animated, View } from "react-native";
+import { landRun } from "../readableFade";
 import { duration, ease, native } from "../motion";
 import { T, rtlRow } from "../internal";
 import { useReduceMotion, useUITheme } from "../theme";
@@ -22,8 +23,7 @@ export function ChatBubble({ mine, body, header, footer, grouped = false, arrive
   useEffect(() => {
     if (!arrive || reduced) return undefined;
     const run = Animated.timing(enter, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
+    return landRun(run, () => enter.setValue(1), duration.enter);
   }, [arrive, reduced, enter]);
   const corner = theme.radius.lg;
   return (

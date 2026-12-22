@@ -11,14 +11,13 @@
 // in over 180ms once encoded (none under reduced motion).
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Linking, Platform, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import * as Sharing from "expo-sharing";
 import { Directory, File, Paths } from "expo-file-system";
 import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 import { Link2 } from "lucide-react-native";
 import { QrCode } from "@naturecare/ui/src/QrCode";
-import { GradientFill } from "@naturecare/ui";
+import { Landing, GradientFill } from "@naturecare/ui";
 import { SHOWCASE_COVERS, showcaseShareText, type ShowcaseIdentity, type ShowcaseStore } from "@naturecare/ui/src/showcase";
 import { Banner, Button, Txt } from "../../design/kit";
 import { isolateLtr } from "../../design/format";
@@ -196,9 +195,9 @@ export function ShowcaseShare({ store, identity, close, notify }: {
             </View>
           </View>
           <View style={styles.body}>
-            <Animated.View entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={styles.qrFrame}>
+            <Landing style={styles.qrFrame}>
               <QrCode matrix={matrix} size={176} label={`رمز QR يفتح معرض ${identity.display_name}`} testID="showcase-share-qr" />
-            </Animated.View>
+            </Landing>
             <Txt kind="small" style={styles.dark}>بكاميرا الهاتف يفتح المعرض مباشرة</Txt>
             <View style={styles.codeBox}>
               <Txt kind="caption" style={styles.soft}>أو بالرمز</Txt>

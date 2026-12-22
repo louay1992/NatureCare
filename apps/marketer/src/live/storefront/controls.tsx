@@ -13,6 +13,7 @@ import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 import { useWebBack } from "../web/history";
 import { dragSurface, endTouchHere, KeyboardRoom, revealFocusedField, ToastLayer } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
+import { LANDING_GRACE, landFade } from "@naturecare/ui/src/readableFade";
 import { swallowDragClick } from "./dragClick";
 
 import Animated, { cancelAnimation, Easing, LinearTransition, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -20,6 +21,8 @@ import { scheduleOnRN } from "react-native-worklets";
 import { timing, EASE_IN_OUT, EASE_OUT, ReduceMotion, springRelease, useReducedMotionSetting } from "../../design/motion";
 
 export const rtlRow = { flexDirection: "row-reverse", alignItems: "center" } as const;
+/** When a sheet's spring home is over, from the foot of a tall panel too (ms). */
+const HOME_MS = 900;
 const frameTransition = LinearTransition.duration(200).easing(EASE_IN_OUT).reduceMotion(ReduceMotion.System);
 
 type BrandOptions = BrandIconProps extends infer P ? P extends unknown ? Omit<P, "classic" | "pressed"> : never : never;
@@ -348,14 +351,18 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
   // finger and the grab would start from wherever it had got to. Cleared when the spring ends or the finger takes it.
   const moving = useRef(false);
   const springs = useRef(0);
-  const homeDone = useCallback((run: number) => { if (springs.current === run) moving.current = false; }, []);
+  const homeDone = useCallback((run: number) => { if (springs.current !== run) return; drag.set(0); moving.current = false; }, [drag]);
   const pull = useMemo(() => {
     const note = (e: GestureResponderEvent) => trail.note(stampOf(e), e.nativeEvent.pageX, e.nativeEvent.pageY);
     const settle = (offset: number, velocity: number) => {
       const run = ++springs.current;
       if (still.current) { cancelAnimation(drag); moving.current = false; drag.set(0); return; }
       moving.current = true;
-      drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity)), (finished) => { if (finished) scheduleOnRN(homeDone, run); }));
+      // Home, and the sheet's own touches back, even if the spring's end is never told. A grab counts as a new run.
+      landFade((ended) => {
+        drag.set(withSpring(0, springRelease(pullSpeed(offset, velocity)), (finished) => { if (finished) scheduleOnRN(ended); }));
+        return () => cancelAnimation(drag);
+      }, () => homeDone(run), HOME_MS + LANDING_GRACE);
     };
     const catchable = () => moving.current && !(busyRef.current || closing.current || keyboardRef.current || typingOnWeb());
     // PanResponder stores these callbacks and invokes them only during a gesture.

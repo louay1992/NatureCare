@@ -26,20 +26,19 @@
 // Motion: sections rise in on entry (50 ms apart), cards stagger in once per list, the list cross-fades when the tab
 // or the company changes, and the receipt rises in. Everything lands at once with reduced motion.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Linking, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Linking, Pressable, ScrollView, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { randomUUID } from "expo-crypto";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
-import { duration, ease } from "@naturecare/ui";
-import { BackBar, Button, Empty, Icon, RtlStrip, SegmentTabs, Sheet, StatusBadge, Text, toneColors, useMotion, useTheme } from "./primitives";
+import { Landing, duration } from "@naturecare/ui";
+import { BackBar, Button, Empty, Icon, RtlStrip, SegmentTabs, Sheet, StatusBadge, Text, toneColors, useTheme } from "./primitives";
 import { Stagger } from "./motion";
 import { ListLoading } from "./Loading";
 import { StateButton } from "./StateButton";
 import { base64, carrierStatementHtml, carrierStatementName, carrierStatementXlsx } from "../services/exporters";
-import { useAnimatedValue } from "./animation";
 import { AccessError, api, NetworkError } from "../services/api";
 import { damascusDay, shiftDay } from "../domain/operations34";
 import {
@@ -58,13 +57,7 @@ const day = (at?: string | null) => {
 const message = (e: unknown) => (e as Error)?.message || "تعذّر الاتصال بالخادم";
 
 function Rise({ order = 0, children }: { order?: number; children: React.ReactNode }) {
-  const motion = useMotion();
-  const a = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) return;
-    Animated.timing(a, { toValue: 1, duration: duration.enter, delay: order * 50, easing: ease.out, useNativeDriver: true }).start();
-  }, [a, motion, order]);
-  return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
+  return <Landing from={{ y: 10 }} ms={duration.enter} delay={order * 50}>{children}</Landing>;
 }
 
 type BackSlot = React.MutableRefObject<(() => void) | null>;
@@ -383,13 +376,7 @@ export function ShippingSettlementScreen({ currency, captain = "", hidden, reado
 
 /** The list cross-fades in when its filter changes (a short rise; nothing with reduced motion). */
 function ListFade({ children }: { children: React.ReactNode }) {
-  const motion = useMotion();
-  const v = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) return;
-    Animated.timing(v, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: true }).start();
-  }, [v, motion]);
-  return <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>{children}</Animated.View>;
+  return <Landing from={{ y: 6 }}>{children}</Landing>;
 }
 
 function StateBadge({ state }: { state: string }) {

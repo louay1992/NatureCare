@@ -15,14 +15,14 @@
 // - Terms changed since the preview (NC409): the sheet returns to the picker with a fresh preview and says so.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ChevronDown, CircleCheck, Hourglass, PackageSearch } from "lucide-react-native";
-import { CountStepper, SlideToConfirm, StatePanel } from "@naturecare/ui";
+import { Landing, CountStepper, SlideToConfirm, StatePanel } from "@naturecare/ui";
 import { CardGallery, RevealRing, ViewToggle } from "@naturecare/ui/src/CardGallery";
 import { focusIndex } from "@naturecare/ui/src/gallery";
 import { Banner, Button, Txt } from "../../design/kit";
 import { useFeedback, useKitHaptics, useNotify } from "../../design/Feedback";
-import { EASE_OUT, ReduceMotion, timing, useReducedMotionSetting } from "../../design/motion";
+import { timing, useReducedMotionSetting } from "../../design/motion";
 import { keepUnit } from "../../design/format";
 import { themedStyles, usePalette, useTextScale, useThemeName } from "../../design/Theme";
 import { isDark } from "../../design/palettes";
@@ -126,7 +126,7 @@ export function ProductsScreen() {
               aside={productsCount(rows.length)} onTick={feedback} />
           )}
           {!!rows.length && !!layout && (
-            <Animated.View key={layout} entering={FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>
+            <Landing key={layout} style={{ gap: space.md }}>
               {layout === "cards"
                 ? <ProductGallery rows={rows} currency={currency} hidden={hidden} focus={focus} onFocus={setFocus} onOpen={(row) => open(row.product_id, "details")} />
                 : rows.map((row, index) => (
@@ -137,7 +137,7 @@ export function ProductsScreen() {
                     {row.product_id === arrival.arrived && <RevealRing reduced={reduced} />}
                   </View>
                 ))}
-            </Animated.View>
+            </Landing>
           )}
         </>
       )}
@@ -194,10 +194,10 @@ function ProductCard({ product, currency, hidden, open, onToggle, onPick, index 
         </View>
       </View>
       {open && (
-        <Animated.View testID={`invest-product-details-${index}`} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={{ gap: space.sm }}>
+        <Landing testID={`invest-product-details-${index}`} style={{ gap: space.sm }}>
           <Divider dashed />
           <ProductDetails product={product} />
-        </Animated.View>
+        </Landing>
       )}
       <View style={[rtl, { gap: space.sm }]}>
         <View style={{ flex: 1 }}>
@@ -362,7 +362,7 @@ function PieceSheet({ product, start, currency, write, onClose, onDone, onMoved,
         </>
       )}>
       {reading ? (
-        <Animated.View testID="invest-product-sheet" entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }}>
+        <Landing testID="invest-product-sheet" style={{ gap: space.md }}>
           <View style={[rtl, { gap: space.md, alignItems: "flex-start" }]}>
             <Thumb uri={product.image} name={product.name} size={72} />
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
@@ -378,7 +378,7 @@ function PieceSheet({ product, start, currency, write, onClose, onDone, onMoved,
           <Panel style={{ gap: space.sm, padding: space.md }}>
             <ProductDetails product={product} />
           </Panel>
-        </Animated.View>
+        </Landing>
       ) : !reviewing ? (
         <View testID="invest-selected-pick" style={{ gap: space.md }}>
           <PickHead image={product.image} name={product.name} caption={`تكلفة القطعة ${amount(current?.terms.unit_cost ?? product.unit_cost)}`} count={pieces}

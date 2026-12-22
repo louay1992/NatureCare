@@ -5,6 +5,7 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { landRun } from "./readableFade";
 import { T, rtlRow } from "./internal";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -24,8 +25,8 @@ export function BalanceShift({ label, before, after, tone = "plain", stacked = f
     if (reduced) return;
     settle.setValue(0.35);
     const run = Animated.timing(settle, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
+    const land = () => settle.setValue(1), stop = landRun(run, land, duration.feedback);
+    return () => { stop(); land(); };
   }, [after, reduced, settle]);
   const ink = tone === "up" ? theme.success : theme.ink;
   const figures = (

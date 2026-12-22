@@ -17,7 +17,7 @@
 import React, { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { PanResponder, Pressable, StyleSheet, View, type AccessibilityActionEvent } from "react-native";
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { landTiming } from "./landTiming";
 import { useReduceMotion, useUITheme } from "./theme";
 import { PageDots } from "./PageDots";
 import { swipeSurface } from "./webTouch";
@@ -72,18 +72,24 @@ export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, 
   const heading = useSharedValue(index), anchor = useSharedValue(index);
 
   const report = useCallback((target: number) => { if (target !== index) onIndex(target); }, [index, onIndex]);
+  // The settle in progress: whatever takes the deck from it (a grab, another settle, an index from outside) stops its
+  // landing too. When its end is never told, the picture is put in front and reported all the same.
+  const landing = useRef<(() => void) | null>(null);
+  useEffect(() => () => landing.current?.(), []);
   const settleOn = useCallback((target: number, instant = false) => {
+    landing.current?.();
     heading.set(target);
     if (target !== index) onStep?.(target);
     cancelAnimation(position);
     if (instant) { position.set(target); report(target); return; }
-    position.set(withTiming(target, reduced ? SETTLE_REDUCED : SETTLE, (finished) => { if (finished) scheduleOnRN(report, target); }));
+    landing.current = landTiming(position, target, reduced ? SETTLE_REDUCED : SETTLE, () => report(target));
   }, [heading, index, onStep, position, reduced, report]);
 
   // A new index from outside (a dot, a button, the viewer closed on another picture): the deck moves there, at once
   // with reduced motion.
   useEffect(() => {
     if (heading.get() === index) return;
+    landing.current?.();
     heading.set(index);
     cancelAnimation(position);
     position.set(reduced ? index : withTiming(index, SETTLE));
@@ -116,6 +122,7 @@ export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, 
   const [drag] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => live.current.count > 1 && axisLock(g.dx, g.dy) === "x",
     onPanResponderGrant: () => {
+      landing.current?.();
       cancelAnimation(position);
       // The finger catches a settle where it is: the drag continues from the nearest picture.
       const at = Math.round(position.get());

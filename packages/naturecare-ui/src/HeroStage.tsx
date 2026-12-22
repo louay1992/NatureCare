@@ -27,6 +27,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import { landTiming } from "./landTiming";
+import { LANDING_GRACE, landFade } from "./readableFade";
 import { useReduceMotion, useUITheme } from "./theme";
 import { withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
@@ -35,6 +37,8 @@ import { EASE_OUT } from "./curves";
 import { circlePath, rectPath } from "./svgPath";
 
 const NEVER = ReduceMotion.Never;
+/** A swipe's turn: the content goes on under the finger's way for this long, then the panels change (ms). */
+const RELEASE_MS = 140;
 
 export type StagePanel = {
   id: string;
@@ -136,11 +140,16 @@ export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: f
   const [paused, setPaused] = useState(false);
   const [holding, setHolding] = useState(false);
   const playing = autoplay && !reduced && !paused && !holding && count > 1;
+  // A swipe's turn waits for its 140 ms release, and for no longer than its deadline: `told` is the release's own end.
+  const release = useRef<{ told: () => void; drop: () => void } | null>(null);
+  const dropRelease = useCallback(() => { release.current?.drop(); release.current = null; }, []);
+  useEffect(() => dropRelease, [dropRelease]);
   const step = useCallback((by: number, cause: StageCause) => {
+    dropRelease();
     pending.current = { dir: by, quick: cause === "drag" };
     progress.set(0);
     onStep(by, cause);
-  }, [onStep, progress]);
+  }, [dropRelease, onStep, progress]);
   const dwell = current?.dwell ?? STAGE_DWELL;
   useEffect(() => {
     if (!playing) { cancelAnimation(progress); return; }
@@ -157,11 +166,19 @@ export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: f
   // When the finger last moved (ms): a finger held still before it lifts lets go with no speed (stageReleaseSpeed).
   const movedAt = useSharedValue(0);
   const commitDrag = useCallback((by: number) => { onHaptic?.("light"); step(by, "drag"); }, [onHaptic, step]);
+  const awaitRelease = useCallback((by: number) => {
+    dropRelease();
+    let told = () => {};
+    const drop = landFade((ended) => { told = ended; return () => {}; }, () => commitDrag(by), RELEASE_MS + LANDING_GRACE);
+    release.current = { told, drop };
+  }, [commitDrag, dropRelease]);
+  const releaseTold = useCallback(() => release.current?.told(), []);
+  const grabbed = useCallback(() => { dropRelease(); setHolding(true); }, [dropRelease]);
   const pan = usePanGesture({
     enabled: count > 1,
     activeOffsetX: [-12, 12],
     failOffsetY: [-12, 12],
-    onActivate: () => { "worklet"; scheduleOnRN(setHolding, true); },
+    onActivate: () => { "worklet"; scheduleOnRN(grabbed); },
     onUpdate: (e) => { "worklet"; movedAt.set(Date.now()); drag.set(stageDrag(e.translationX, count)); },
     onDeactivate: (e) => {
       "worklet";
@@ -171,10 +188,13 @@ export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: f
       // short drag is simply back in place.
       if (by !== 0) {
         if (reduced) scheduleOnRN(commitDrag, by);
-        else drag.set(withTiming(by * width * 0.42, { duration: 140, easing: EASE_OUT, reduceMotion: NEVER }, (finished) => {
-          "worklet";
-          if (finished) scheduleOnRN(commitDrag, by);
-        }));
+        else {
+          scheduleOnRN(awaitRelease, by);
+          drag.set(withTiming(by * width * 0.42, { duration: RELEASE_MS, easing: EASE_OUT, reduceMotion: NEVER }, (finished) => {
+            "worklet";
+            if (finished) scheduleOnRN(releaseTold);
+          }));
+        }
       } else {
         drag.set(reduced ? 0 : withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: speed, reduceMotion: NEVER }));
       }
@@ -223,11 +243,8 @@ const StageLayer = memo(function StageLayer({ layer, panel, width, height, drag,
   const backdrop = useSharedValue(arriving && !reduced ? 0 : 1);
   useEffect(() => {
     if (layer.leaving) {
-      presence.set(withTiming(0, { duration: stageMotion.exit, easing: EASE_OUT, reduceMotion: NEVER }, (finished) => {
-        "worklet";
-        if (finished) scheduleOnRN(onGone, layer.key);
-      }));
-      return;
+      // Taken away after its exit, and even if that end is never told.
+      return landTiming(presence, 0, { duration: stageMotion.exit, easing: EASE_OUT, reduceMotion: NEVER }, () => onGone(layer.key));
     }
     // Reduced motion keeps the fade that tells a new panel came, and drops the travel.
     presence.set(withTiming(1, { duration: reduced ? stageMotion.exit : stageMotion.enter, easing: EASE_OUT, reduceMotion: NEVER }));

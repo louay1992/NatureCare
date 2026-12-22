@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Landing } from "@naturecare/ui";
 import { ArrowLeft, CloudUpload, X } from "lucide-react-native";
-import Animated, { FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { formatDate, formatMoney, formatPhone, isolateLtr } from "../../design/format";
 import { continuous, font, space, touch } from "../../design/tokens";
@@ -68,11 +69,10 @@ export function OutboxPanel({ entries, hideAmounts, actions, offline }: { entrie
       {offline && counts.waiting > 0 && <Txt kind="caption" tone="soft">تُرسل تلقائياً بالترتيب حين يعود الاتصال، بالمعرّف نفسه فلا يتكرر أي طلب.</Txt>}
       {!!hideError && <Banner tone="danger" message={hideError} />}
       {entries.map((entry) => (
-        <Animated.View key={entry.id} entering={FadeInDown.duration(220).reduceMotion(ReduceMotion.System)}
-          exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}>
+        <Animated.View key={entry.id} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}><Landing from="below" ms={220}>
           <OutboxCard entry={entry} hideAmounts={hideAmounts} actions={actions} discard={() => { setError(""); setClosing(false); setDiscarding(entry); }}
             hide={() => hide(entry.id)} hiding={hiding === entry.id} />
-        </Animated.View>
+        </Landing></Animated.View>
       ))}
     </View>}
     {discardSheet}
