@@ -210,6 +210,8 @@ laterConsoleFiles.push('20261222103500_catalogue_labels.sql');
 laterConsoleFiles.push('20261222104000_catalogue_maintenance.sql');
 // The cron schedules the night jobs of 20261222104000.
 laterConsoleFiles.push('20261222104500_catalogue_cron.sql');
+// The wait answers' places patch the sync core (20261222103500) and what it reads (20261222103000).
+laterConsoleFiles.push('20261222120000_catalogue_wait_cards.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // The first four can ship before Realtime. None of these ten belongs to the historical Ads baseline.
 // A live journal may stop after any file, but cannot skip an earlier step in this rollout.

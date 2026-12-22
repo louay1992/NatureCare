@@ -6,7 +6,8 @@
    1. Each viewer downloads the catalogue once; it equals a fresh full read.
    2. A wide event starts: a store-wide offer AND team 2's default margin, while both of the server's wide slots
       (naturecare.catalogue_wide_slots, default 2) are held by another session, so every answer is `mode: 'wait'`.
-   3. During the event one product is hidden, another's price changes and a third's stock goes to zero, then back.
+   3. During the event one product is hidden, another's price changes and a third's stock goes to zero, then back; then
+      the hidden product is shown again at another price, and is back at its place (20261222120000).
       Each change must reach every viewer's merged catalogue on her first wait retry that starts after it was
       committed, within the wait budget, while the wide event is still waiting; nothing else may be lost, duplicated or
       changed meanwhile.
@@ -288,6 +289,12 @@ const withoutChecked=l=>{if(!l)return l;const {checked_at,...rest}=l;return rest
   }
   const e2=await step('stock back',stockS.map(r=>['update public.stock set qty=$3 where product_id=$1 and warehouse_id=$2',[S,r.warehouse_id,r.qty]]),true);
   for(const v of VIEWERS)assert.equal(e2[v.name].S.available,true,`${v.name}: S is available again in the fresh read`);
+  // Shown again, at another price: back with the same answer as any narrow change, at the place it had.
+  await step('shown again',[['update public.products set app_published=true,price=price+2000 where id=$1',[H]]],false);
+  for(const v of VIEWERS){
+   assert.deepEqual(v.state.order,v.beforeOrder,`${v.name}: the product shown again is at its place`);
+   assert.ok(v.state.byKey.get(kH).price>v.before.get(kH).price,`${v.name}: at its new price`);
+  }
   // The wide event is still waiting: the slots are held, so no viewer has had a page of it.
   for(const v of VIEWERS)assert.ok(v.runs.filter(r=>r.phase==='event').every(r=>r.mode==='wait'),`${v.name}: only wait answers so far`);
   assert.deepEqual(violations,[],'nothing else lost, doubled or changed during the wait');

@@ -284,6 +284,56 @@ test("a wait retry whose labels differ only in checked_at changes nothing, and t
 
 // Random answer sequences through both merges: the app's catalogue must equal the reference client's assembly.
 function rng(seed: number) { return () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }; }
+// Acceptance, 22 December 2026: a product hidden and shown again during a store-wide event stayed missing until the event
+// ended, since its card had nowhere to go. The wait answer now names the nearest cards before it (`place`).
+test("a wait answer places a card she lacks after the nearest card before it that she holds: hidden then shown is back at once", () => {
+  const s0 = applyAnswers(emptyState(), [full(["a", "b", "c", "d"].map((id) => card(id)))]).state;
+  const hidden = applyNarrow(s0, [{ schema: 2, mode: "wait", removed: ["s:c"] }]).state;
+  assert.deepEqual(hidden.order, ["s:a", "s:b", "s:d"]);
+  // `s:n` is a card the event itself will bring: not on her screen yet, so the one before it is taken.
+  const back: SyncAnswer = { schema: 2, mode: "wait", cards: [card("c", { price: 90 })], place: { "s:c": ["s:n", "s:b", "s:a", null] } };
+  const r = applyNarrow(hidden, [back]);
+  assert.deepEqual(r.state.order, s0.order);
+  assert.deepEqual(r.state.catalog.products.map((p) => [p.id, p.price]), [["a", 100], ["b", 100], ["c", 90], ["d", 100]]);
+  assert.equal(r.state.cursor, "c1.a", "her cursor stays");
+  assert.deepEqual([r.needsOrder, r.needCards], [false, []], "nothing is asked");
+  assert.equal(r.state.catalog.products[0], s0.catalog.products[0], "the others keep their objects");
+  const again = applyNarrow(r.state, [back]);
+  assert.equal(again.state.catalog, r.state.catalog, "sent again by the next retry: nothing is drawn again");
+  assert.equal(again.changed, false);
+  const first = applyNarrow(applyNarrow(s0, [{ schema: 2, mode: "wait", removed: ["s:a"] }]).state,
+    [{ schema: 2, mode: "wait", cards: [card("a")], place: { "s:a": [null] } }]);
+  assert.deepEqual(first.state.order, s0.order, "the first card of the catalogue");
+});
+
+test("a wait answer with several cards to place keeps the server's order; one with no known neighbour waits, as from an earlier server", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a"), card("k"), card("z")])]).state;
+  const cards = ["d", "c", "b", "y"].map((id) => card(id));
+  const place = { "s:b": ["s:a", null], "s:c": ["s:b", "s:a", null], "s:d": ["s:c", "s:b", "s:a", null], "s:y": ["s:x1", "s:x2", "s:x3", "s:x4", "s:x5"] };
+  const r = applyNarrow(s0, [{ schema: 2, mode: "wait", cards, place }]);
+  assert.deepEqual(r.state.order, ["s:a", "s:b", "s:c", "s:d", "s:k", "s:z"]);
+  // A ready page sent the same card before the page that waits: it is there once.
+  const twice = applyNarrow(s0, [{ schema: 2, mode: "delta", cards: [card("b")], after: { "s:b": "s:a" } }, { schema: 2, mode: "wait", cards, place }]);
+  assert.deepEqual(twice.state.order, r.state.order);
+  // A card before it that this very answer removes is no neighbour.
+  const gone = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [card("m")], removed: ["s:k"], place: { "s:m": ["s:k", "s:a", null] } }]);
+  assert.deepEqual(gone.state.order, ["s:a", "s:m", "s:z"]);
+  // Renamed: it moves, and what follows it goes after it.
+  const moved = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [card("z", { name: "أول" }), card("n")], place: { "s:z": [null], "s:n": ["s:z", null] } }]);
+  assert.deepEqual(moved.state.order, ["s:z", "s:n", "s:a", "s:k"]);
+  const old = applyNarrow(s0, [{ schema: 2, mode: "wait", cards }]);
+  assert.equal(old.state.catalog, s0.catalog, "no place (an earlier server): they wait for the end of the event");
+});
+
+test("a wait answer that places a product's new card replaces the old one at once, with no product lost or doubled", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a"), card("x"), family("G", ["m", "n"])])]).state;
+  const r = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [family("G", ["n"]), family("F", ["x", "m"])], removed: ["s:x"],
+    place: { "f:F": ["s:a", null], "f:G": ["f:F", "s:a", null] } }]);
+  assert.deepEqual(r.state.order, ["s:a", "f:F", "f:G"]);
+  const ids = r.state.catalog.products.flatMap((p) => p.options?.map((o) => o.id) ?? [p.id]);
+  assert.deepEqual(ids, ["a", "x", "m", "n"]);
+});
+
 test("random answer sequences: the app's merge equals the server tests' reference client", () => {
   for (let seed = 1; seed <= 60; seed++) {
     const random = rng(seed);

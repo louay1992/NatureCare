@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /* Generates docs/verification/catalogue-delta-rollback.sql (catalogue-delta spec §16): the rollback of the change-only
-   catalogue sync, 20261222100000 to 20261222104500. It runs the migration chain on PGlite, reads every function,
-   relation, index and trigger of public and naturecare_private just before 20261222100000 and again after
-   20261222104500, and writes the difference as SQL:
+   catalogue sync, 20261222100000 to the last of its corrections (20261222…_catalogue_…). It runs the migration chain on
+   PGlite, reads every function, relation, index and trigger of public and naturecare_private just before 20261222100000
+   and again after the last one, and writes the difference as SQL:
    - the night jobs (the shards' too) unscheduled where pg_cron exists;
-   - a guard: every function the script restores must still have the body 20261222104500 left (md5 of its source), so a
+   - a guard: every function the script restores must still have the body the stage left (md5 of its source), so a
      later migration that changed one of them stops the rollback instead of being silently undone;
    - the triggers the chain added, dropped;
    - every function it changed, back to its previous definition (pg_get_functiondef), with its previous grants;
@@ -17,7 +17,8 @@ const crypto=require('node:crypto');
 const {bootstrap}=require('../tests/database-fixture.cjs');
 
 const FIRST='20261222100000_catalogue_rank_snapshot.sql';
-const LAST='20261222104500_catalogue_cron.sql';
+// The stage's last migration: the cron's, or a later correction of the sync.
+const LAST=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).filter(f=>/^20261222\d{6}_catalogue_\w+\.sql$/.test(f)).sort().at(-1);
 const OUT=path.join(__dirname,'../docs/verification/catalogue-delta-rollback.sql');
 const S=`n.nspname in ('public','naturecare_private')`;
 const md5=s=>crypto.createHash('md5').update(s,'utf8').digest('hex');
@@ -115,4 +116,4 @@ if(require.main===module){
  generate().then(sql=>{fs.writeFileSync(OUT,sql);console.log(`wrote ${path.relative(process.cwd(),OUT)} (${sql.length} bytes, md5 ${md5(sql)})`);})
   .catch(e=>{console.error(e);process.exit(1);});
 }
-module.exports={generate,snapshot};
+module.exports={generate,snapshot,FIRST,LAST};
