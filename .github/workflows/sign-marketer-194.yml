@@ -1,0 +1,21 @@
+name: Run approved NatureCare workflows (sign-marketer-194)
+on:
+  push:
+    branches: ['chatgpt/sign-marketer-194']
+    paths: ['.github/workflows/sign-marketer-194.yml']
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dispatch:
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'aac5bf996ae9bb3efce0beff5d315803af6ffcf4' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Confirm the source and request each workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = aac5bf996ae9bb3efce0beff5d315803af6ffcf4
+          gh workflow run marketer-release.yml -f build_run=51037892130 -f publish=true --repo "$GITHUB_REPOSITORY" --ref main
