@@ -20,8 +20,8 @@ test("the supervisor app is its own package, name, version, icon and scheme, bui
   assert.equal(c.name, "مشرفة NatureCare");
   assert.equal(c.android.package, "net.naturecare.supervisor");
   assert.equal(c.ios.bundleIdentifier, "net.naturecare.supervisor");
-  assert.equal(c.version, "1.1.2");
-  assert.equal(c.android.versionCode, 10102);
+  assert.equal(c.version, "1.1.3");
+  assert.equal(c.android.versionCode, 10103);
   assert.equal(c.scheme, "naturecare-supervisor");
   assert.equal(c.extra.appVariant, "supervisor");
   assert.equal(c.updates.enabled, false);
