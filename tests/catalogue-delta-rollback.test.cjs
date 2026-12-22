@@ -9,6 +9,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {captureAll,chainAround}=require('./support/catalogue-delta-fixture.cjs');
+const {bootstrap}=require('./database-fixture.cjs');
 
 const {FIRST,LAST}=require('../scripts/catalogue-delta-rollback.cjs');
 const SCRIPT=path.join(__dirname,'../docs/verification/catalogue-delta-rollback.sql');
@@ -50,7 +51,18 @@ test('catalogue delta rollback | the script restores every object and every old 
  assert.match(sql,/^begin;$/m);assert.match(sql,/^commit;$/m);
  await db.exec(sql.replace(/^begin;$/m,'').replace(/^commit;$/m,''));
  const after=await schema(db);
- for(const k of Object.keys(state.schema))assert.deepEqual(after[k],state.schema[k],`${k} as before ${FIRST}`);
+ // As before the stage; when migrations of other work stand between its own (20261222110000), as the chain leaves the
+ // schema without the stage: the script keeps what they did.
+ const all=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(f=>f<=LAST);
+ const chain=all.filter(f=>!/^20261222\d{6}_catalogue_/.test(f));
+ let before=state.schema;
+ if(chain.at(-1)>FIRST){
+  const {PGlite}=await import('@electric-sql/pglite');
+  const other=new PGlite();t.after(()=>other.close());
+  await bootstrap(other,{availability:true,migrationFiles:chain});
+  before=await schema(other);
+ }
+ for(const k of Object.keys(state.schema))assert.deepEqual(after[k],before[k],`${k} as before ${FIRST}, with the other migrations up to ${LAST}`);
  const answers=await captureAll(c);
  assert.deepEqual(Object.keys(answers),Object.keys(state.answers));
  for(const key of Object.keys(state.answers))assert.equal(answers[key],state.answers[key],key);

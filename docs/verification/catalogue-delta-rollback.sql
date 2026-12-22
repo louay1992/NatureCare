@@ -763,7 +763,7 @@ drop function if exists naturecare_private.catalogue_top();
 drop function if exists naturecare_private.catalogue_unlaned(jsonb);
 drop function if exists naturecare_private.catalogue_viewer_bind();
 drop function if exists naturecare_private.catalogue_vis_moved(uuid[],numeric[],numeric[],numeric[],numeric[]);
-drop function if exists naturecare_private.catalogue_wait_places("char",uuid,uuid,uuid,uuid[]);
+drop function if exists naturecare_private.catalogue_wait_places("char",uuid,uuid,uuid,uuid[],integer);
 drop function if exists naturecare_private.catalogue_wide_build("char",uuid,text,text,integer,integer[],boolean);
 drop function if exists naturecare_private.catalogue_wide_event("char",uuid);
 drop function if exists naturecare_private.catalogue_wide_page("char",uuid,text,text,integer,integer,boolean);
