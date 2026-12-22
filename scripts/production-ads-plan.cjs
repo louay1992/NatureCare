@@ -175,6 +175,8 @@ laterConsoleFiles.push(
   '20261222120000_customer_orders.sql',
   // The console's reconciliation of one order reads the customer columns, the ledger and the custody of the chain.
   '20261222121000_order_reconciliation.sql',
+  // The receipt's collection fee, the older full return, exchange and custody figures and the window rule (20261222190000).
+  '20261222190000_order_money_followups.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
