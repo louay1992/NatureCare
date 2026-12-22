@@ -66,7 +66,8 @@ export function waitRetry(tries: number, retryMs: unknown, random: () => number,
   const delay = Math.min(WAIT.max, Math.max(WAIT.min, spread));
   return { delay, tries: tries + 1, waited: waited + delay };
 }
-/** `failed`: the last try got no answer (failedWaitPlan). */
+/** `failed`: a try of this wait got no answer (failedWaitPlan). It stays until an event starts a new wait, also when a
+ *  retry gets through first. */
 export type WaitPlan = { delay: number; tries: number; waited: number; failed?: true };
 /** The wait plan after a catalogue sync's outcome (App). Any answer but a wait ends it. A wait continues the budget
  *  running; once it is spent (or none runs), only an event (opening the app, a return, the connection back, pull to
@@ -76,7 +77,8 @@ export type WaitPlan = { delay: number; tries: number; waited: number; failed?: 
 export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mode"]; retryMs?: number }, retry: boolean, random: () => number): WaitPlan | null {
   if (out.mode !== "wait" || (retry && !prev)) return null;
   const running = prev?.failed && !retry ? null : prev;
-  return waitRetry(running?.tries ?? 0, out.retryMs, random, running?.waited ?? 0);
+  const next = waitRetry(running?.tries ?? 0, out.retryMs, random, running?.waited ?? 0);
+  return next && running?.failed ? { ...next, failed: true } : next;
 }
 /** The wait plan after a wait retry that failed (App): a lost or late answer (ServerError `connection`) is asked again
  *  after twice the last delay, and a server still busy after the driver's own tries (BUSY) after the longest wait, both

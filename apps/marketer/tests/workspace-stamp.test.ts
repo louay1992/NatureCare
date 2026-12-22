@@ -275,7 +275,13 @@ test("tries that failed without an answer leave the next event a budget of its o
   assert.ok(plan && plan.waited >= WAIT.budget - WAIT.max, "the failed tries spent it");
   assert.deepEqual(nextWaitPlan(plan, wait, false, middle), { delay: 2_000, tries: 1, waited: 2_000 }, "the connection back: a new wait");
   const retried = nextWaitPlan({ delay: 4_000, tries: 4, waited: 12_000, failed: true as const }, wait, true, middle);
-  assert.deepEqual(retried, { delay: 2_000, tries: 5, waited: 14_000 }, "a retry that got through goes on in the same budget");
+  assert.deepEqual(retried, { delay: 2_000, tries: 5, waited: 14_000, failed: true }, "a retry that got through goes on in the same budget");
+  // The retry due first after the loss can get through before the load of the returning connection: that load still
+  // starts a wait of its own (found in the review of #527), once.
+  const spent = nextWaitPlan({ delay: 10_000, tries: 40, waited: 295_000, failed: true }, wait, true, middle);
+  const back = nextWaitPlan(spent, wait, false, middle);
+  assert.deepEqual(back, { delay: 2_000, tries: 1, waited: 2_000 }, "a retry that got through first does not hide the loss");
+  assert.equal(nextWaitPlan(back, wait, false, middle)?.waited, 4_000, "the next event goes on in that budget");
   const answered = { delay: 2_000, tries: 9, waited: 100_000 };
   assert.equal(nextWaitPlan(answered, wait, false, middle)?.waited, 102_000, "a wait that was answered is one budget, as before");
 });
