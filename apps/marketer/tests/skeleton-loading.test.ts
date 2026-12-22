@@ -164,3 +164,12 @@ test("the copy kept on the phone, read after her profile, fills only the parts t
   assert.deepEqual(fillParts(finishPart(waiting, "orders", "x"), { catalog: false, orders: false }),
     { catalog: { loading: false }, orders: { loading: false }, refreshing: ["catalog"] }, "a failed part shows the copy, not an endless refresh");
 });
+
+test("a kept copy that lands after the connection was lost starts the offline mode, as one that landed before", async () => {
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../src/live/App.tsx", import.meta.url), "utf8");
+  const load = app.slice(app.indexOf("// The copy kept on the phone may be read after her profile answered"), app.indexOf("const reload = useCallback("));
+  // The reads end first: the loss is remembered for the copy still being read; the copy lands first: its time is shown now.
+  assert.match(load, /if \(connectionLost\) setCachedAt\(kept\.at\);/);
+  assert.match(load, /if \(problem instanceof ServerError && problem\.connection\) \{\s*connectionLost = true;\s*const kept = onScreen\(\)\.kept;\s*if \(kept !== undefined\) setCachedAt\(kept\);/);
+});

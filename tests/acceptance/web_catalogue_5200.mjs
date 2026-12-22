@@ -28,6 +28,7 @@ import os from "node:os";
 import path from "node:path";
 import pg from "pg";
 import { chromium } from "playwright";
+import { openAllProducts } from "../../apps/marketer/tests/e2e/products-entry.cjs";
 import { classifyCalls, longTaskSummary, markdown, memoryGrowth, numbersIn, productsCount, summarize, syncEnded, verdicts } from "./catalogue_web_metrics.mjs";
 import { serveWebSite } from "./web_site.mjs";
 
@@ -130,8 +131,10 @@ async function longTasks() {
   health.longest_task_ms = Math.max(health.longest_task_ms, summary.longest_ms);
   return summary;
 }
-const texts = () => page.evaluate(() => [...document.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"))
-  .concat(document.body.innerText.split("\n")).filter(Boolean));
+// What the page shows. The screens under it stay mounted (TabPane: display:none, or visibility:hidden for the products entry),
+// and their labels carry other products' prices and offers, which are not on the card under check.
+const texts = () => page.evaluate(() => [...document.querySelectorAll("[aria-label]")].filter((e) => e.checkVisibility({ visibilityProperty: true }))
+  .map((e) => e.getAttribute("aria-label")).concat(document.body.innerText.split("\n")).filter(Boolean));
 
 /** Milliseconds from `started` until the products tab shows the catalogue («عرض الكل» of its first section). */
 async function usable(started, timeout) {
@@ -150,11 +153,14 @@ async function usable(started, timeout) {
   }
   return null;
 }
+/** The search on screen: the orders tab, once visited, stays mounted out of sight with a search of the same name. */
+const listSearch = () => page.locator('input[aria-label="بحث"]').filter({ visible: true });
+/** The full list, opened as the browser journeys do: «كل المنتجات» in the entry's options. «عرض الكل» opens the section
+ *  shown, which here is the journey's collection of one product («اختيارات الإدارة»). */
 async function openList() {
-  if (await page.locator('input[aria-label="بحث"]').isVisible().catch(() => false)) return;
+  if (await listSearch().count()) return;
   await usable(Date.now(), 60_000);
-  await page.getByTestId("see-all").first().click();
-  await page.locator('input[aria-label="بحث"]').waitFor();
+  await openAllProducts(page);
 }
 async function listCount(timeout = 120_000) {
   await openList();
@@ -220,7 +226,7 @@ async function warmOpen(label) {
 
 async function search(code) {
   await openList();
-  await page.locator('input[aria-label="بحث"]').fill(code);
+  await listSearch().fill(code);
   await sleep(1500);
   const all = await texts();
   return { texts: all, count: productsCount(all) };
@@ -295,7 +301,7 @@ async function live() {
     await sleep(3000);
   }
   await shot("live-after");
-  await page.locator('input[aria-label="بحث"]').fill("").catch(() => {});
+  await listSearch().fill("").catch(() => {});
   const server = classifyCalls(await calls(after));
   const killed = await killedReopen(seededPrice);
   return { before, after: seen, away_s: AWAY_MS / 1000, visible_ms: visibleMs, hidden_gone_ms: hiddenGoneMs, back_to_delta_ms: firstAnswerAfter(rows, back),

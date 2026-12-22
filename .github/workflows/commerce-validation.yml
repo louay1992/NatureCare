@@ -64,6 +64,9 @@ jobs:
           - {group: labels, files: 'tests/catalogue-availability-labels.test.cjs tests/catalogue-availability-labels-budget.test.cjs tests/catalogue-label-batch.test.cjs tests/catalogue-label-flips.test.cjs tests/catalogue-label-lap.test.cjs tests/catalogue-labels-after-prune.test.cjs tests/catalogue-labels-changed-only.test.cjs tests/catalogue-night-shards.test.cjs'}
           # Production's real migration order and column order, and the installed apps' RPCs, against the catalogue eight.
           - {group: compat, files: 'tests/catalogue-production-order.test.cjs tests/catalogue-app-rpc-compat.test.cjs'}
+          # The marketer app through a store-wide event with the network or the app interrupted, half of the cases each.
+          - {group: interruptions-1, files: tests/catalogue-event-interruptions.test.cjs, shard: 1/2}
+          - {group: interruptions-2, files: tests/catalogue-event-interruptions.test.cjs, shard: 2/2}
           - {group: rest, files: rest}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -75,9 +78,10 @@ jobs:
           FILES: ${{ matrix.files }}
           CATALOGUE_SYNC_SEED: ${{ matrix.seed }}
           CATALOGUE_SYNC_STEPS: ${{ matrix.steps }}
+          EVENT_SHARD: ${{ matrix.shard }}
         run: |
           if [ "$FILES" = rest ]; then
-            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|production-order|app-rpc-compat)\.test\.cjs$')
+            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|production-order|app-rpc-compat|event-interruptions)\.test\.cjs$')
           fi
           node --test --test-concurrency=1 $FILES
   # The Realtime chat database tests (team chat on Realtime, PR C1): tests/chat/*.test.cjs, which `npm test` and the

@@ -68,10 +68,10 @@ import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallationOnce, syncCampaigns } from "./programme";
-import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeTimer, readWorkspace, unchangedWorkspace } from "./workspaceSync";
+import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, copyAtCursor, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeTimer, readWorkspace, unchangedWorkspace } from "./workspaceSync";
 import { acceptSyncedLabels, confirmSyncedLabels, forgetAvailabilityCatalogue } from "./storefront/availabilityService";
 import { stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge";
-import { nextWaitPlan, type WaitPlan } from "./catalogueSync/sync";
+import { failedWaitPlan, nextWaitPlan, type WaitPlan } from "./catalogueSync/sync";
 import { completedEntry } from "./transitionAccess";
 import { AuthPages, SessionEntry } from "./AuthPages";
 import { OtpScreen } from "./OtpScreen";
@@ -257,7 +257,8 @@ function Home() {
     // A wide event's wait retry (the wait timer below): the catalogue sync alone, from the state held for her, on the
     // storefront of the workspace on screen, and only its catalogue lands. No session check, profile, orders, sync
     // cursors (it never counts toward ORDERS_FULL_EVERY) or copy on the phone: the event that started the wait read
-    // those, and the next event writes the copy. A failed retry ends the wait; the next event asks again.
+    // those, and the next event writes the copy. A retry that lost its answer is asked again within
+    // the same budget (failedWaitPlan); a refused one ends the wait, and the next event asks again.
     if (options?.waitRetry) {
       const held = catalogueSync.current?.owner === user ? catalogueSync.current.state : null;
       const profile = snapshotRef.current?.profile;
@@ -270,7 +271,10 @@ function Home() {
       const sale = supervisorWorkspace(supervisorApp, sharedSalesWeb, profile.role);
       const storefront = sellerWorkspace(sale, profile) ? sale : supervisorApp;
       const catalog = await syncCatalog(true, storefront, true).catch((problem: unknown) => {
-        if (current()) { waitPlan.current = null; waitRetries.current?.plan(null); }
+        if (current()) {
+          waitPlan.current = failedWaitPlan(waitPlan.current, problem, Math.random);
+          waitRetries.current?.plan(waitPlan.current ? waitPlan.current.delay : null);
+        }
         throw problem;
       });
       if (!current()) return;
@@ -437,8 +441,10 @@ function Home() {
         // The catalogue sync's cursor and labels go with the copy (catalogueSync/). Only the labels count as a change: a
         // new cursor alone rides on the stamp, so an idle sync writes nothing but the stamp.
         const synced = catalogueSync.current?.owner === user && catalogueSync.current.state.catalog === catalog ? catalogueSync.current.state : null;
-        const meta: CatalogueMeta | null = synced ? { cursor: synced.cursor, labels: synced.labels, nextChangeAt: synced.nextChangeAt } : null;
-        const record = { catalog, orders, profile, sessionId: id, supervisorSale, labels: meta?.labels ?? null };
+        // A wide event still waits: the top-level keys as at her cursor, not as on the screen ahead of it (copyAtCursor).
+        const held = synced ? copyAtCursor(synced) : null;
+        const meta: CatalogueMeta | null = held ? { cursor: held.cursor, labels: held.labels, nextChangeAt: held.nextChangeAt } : null;
+        const record = { catalog: held?.catalog ?? catalog, orders, profile, sessionId: id, supervisorSale, labels: meta?.labels ?? null };
         const saved = savedWorkspace.current?.owner === user ? savedWorkspace.current : undefined;
         if (unchangedWorkspace(saved?.record, record)) {
           const stamp = confirmedStamp(saved, Date.now(), meta?.cursor);
@@ -449,7 +455,7 @@ function Home() {
         savedWorkspace.current = entry;
         // Do not persist team codes, pending applications or team permissions in the sales cache.
         void vault.set(cacheKey(user), { at: entry.at, sessionId: id, supervisorSale,
-          snapshot: { profile: { ...profile, supervision: undefined }, catalog, orders }, catalogue: meta }).then(() => { entry.written = true; }).catch(() => {});
+          snapshot: { profile: { ...profile, supervision: undefined }, catalog: record.catalog, orders }, catalogue: meta }).then(() => { entry.written = true; }).catch(() => {});
       } else {
         savedWorkspace.current = undefined;
         tracking.clear();
@@ -491,6 +497,7 @@ function Home() {
     // The copy kept on the phone may be read after her profile answered (a large catalogue, a weak phone). It still fills
     // each part the server has not answered yet, with the light refresh indicator: never an answered part, never the copy
     // of another role or team.
+    let connectionLost = false;
     if (!roleChanged && !before.catalog && !before.orders) {
       void getCache().then((kept) => {
         const now = onScreen();
@@ -500,6 +507,8 @@ function Home() {
         adoptKept(kept);
         setSnapshot((s) => (s ? { ...s, ...(now.catalog ? {} : { catalog: kept.snapshot.catalog }), ...(now.orders ? {} : { orders: kept.snapshot.orders }) } : s));
         setParts((x) => fillParts(x, now));
+        // The reads already ended without a connection: the offline mode starts with this copy (its banner, its recheck).
+        if (connectionLost) setCachedAt(kept.at);
       }).catch(() => {});
     }
     const load = <K extends WorkspacePart>(part: K, fetch: () => Promise<Snapshot[K]>) => fetch().then((value) => {
@@ -533,8 +542,11 @@ function Home() {
     const problem = catalog.status === "rejected" ? catalog.reason : (orders as PromiseRejectedResult).reason;
     // Opened from the copy kept on the phone and the server is out of reach: the offline mode takes over (its banner,
     // its check every 15 seconds), as when the profile itself could not be read.
-    const kept = onScreen().kept;
-    if (kept !== undefined && problem instanceof ServerError && problem.connection) setCachedAt(kept);
+    if (problem instanceof ServerError && problem.connection) {
+      connectionLost = true;
+      const kept = onScreen().kept;
+      if (kept !== undefined) setCachedAt(kept);
+    }
     throw problem;
   }, []);
   const reload = useCallback((options?: WorkspaceReloadOptions) =>
