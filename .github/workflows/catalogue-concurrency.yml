@@ -10,9 +10,11 @@ on:
       - 'supabase/migrations/**'
       - 'tests/catalogue-sync-concurrency.cjs'
       - 'tests/catalogue-night-locks.cjs'
+      - 'tests/catalogue-night-ticks.cjs'
       - 'tests/support/catalogue-delta-fixture.cjs'
       - 'tests/support/catalogue-sync-client.cjs'
       - 'tests/support/night-plan-sql.cjs'
+      - 'tests/support/pg-cron-stand-in.cjs'
       - 'docs/catalogue-night-jobs.ar.md'
       - 'docs/verification/catalogue-night-locks-rollback.sql'
       - 'tests/catalogue-offer-fixture.cjs'
@@ -66,7 +68,10 @@ jobs:
   # before it, runs a job twice, kills one in the middle and runs it again, holds a row or the jobs' own lock past its
   # timeout, and applies the correction while a night of the old functions runs;
   # `storm` repeats the ranks, the end of «new», the reconciler in two shards, the prune, label batches, syncs of both
-  # roles and order saves together, with both shards killed every third round. PostgreSQL's own deadlock count must be 0.
+  # roles and order saves together, with both shards killed every third round. PostgreSQL's own deadlock count must be 0;
+  # `ticks` is the night on a server that cuts every long statement, as Supabase does after 2 minutes: the jobs run through
+  # a stand-in of pg_cron on a server whose own statement_timeout is 5 seconds. Without the correction the night is cut
+  # (57014) every night at the same place; with it no run is cut and killed runs are continued. One to two minutes.
   catalogue-night-locks:
     name: catalogue-night-locks (${{ matrix.part }})
     needs: changes
@@ -76,11 +81,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [cases, storm]
+        include:
+          - {part: cases, script: tests/catalogue-night-locks.cjs cases}
+          - {part: storm, script: tests/catalogue-night-locks.cjs storm}
+          - {part: ticks, script: tests/catalogue-night-ticks.cjs}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      - run: bash scripts/ci/postgres-17.sh catalogue_night_locks node tests/catalogue-night-locks.cjs ${{ matrix.part }}
+      - run: bash scripts/ci/postgres-17.sh catalogue_night_locks node ${{ matrix.script }}
