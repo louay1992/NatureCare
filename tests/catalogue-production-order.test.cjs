@@ -1,4 +1,4 @@
-/* The catalogue eight (20261221160000 to 20261221164500) in production's real order (acceptance, 21 December 2026).
+/* The catalogue eight (20261222100000 to 20261222104500) in production's real order (acceptance, 21 December 2026).
    Production's journal ends at 20261221135600 (nature_ai_initiative_web, #512): it holds the six NatureCare AI files,
    nature_ai_web (20261221120500, #513) and #512's nature_ai_initiative (20261221135500) and nature_ai_initiative_web,
    and not the six Realtime files (20261220090000 to 20261220100300), which the preview holds and production receives
