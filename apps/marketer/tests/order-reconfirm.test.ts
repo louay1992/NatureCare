@@ -2,8 +2,9 @@
 // and after, its effect on the total and on her profit, and when a price on her screen has to be checked again.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { priceChange, priceStamp, pricedAgain, quoteRefused, requestKey, type Priced, type Request } from "../src/live/storefront/reconfirm.ts";
+import { cartNames, priceChange, priceStamp, pricedAgain, quoteRefused, requestKey, type Priced, type Request } from "../src/live/storefront/reconfirm.ts";
 import { newEntry, offlineEstimate, quoteChange, retried } from "../src/live/storefront/outboxModel.ts";
+import { expressRefused, serviceChoice, serviceNow, type Policy } from "../src/live/storefront/expressLive.ts";
 import type { Catalog, Quote } from "../src/live/model.ts";
 
 const quote = (over: Partial<Quote> = {}): Quote => ({ revision: "r1", items_total: 92000, delivery_fee: 5000, total: 97000,
@@ -47,6 +48,68 @@ test("the half-price piece is its own line, and the fees of a shipping order are
 test("a purchase from the balance has no profit to show", () => {
   const paid = (unit: number): Priced => ({ items: [{ product_id: "p1", name: "كريم", qty: 1, unit_price: unit }], items_total: unit, delivery_fee: 5000, total: unit + 5000 });
   assert.equal(priceChange(paid(40000), paid(41000))?.profit, null);
+});
+
+// Express: the area's policy beside the price (express_areas), and what it adds to this order for whoever pays it.
+const policy = (over: Partial<Policy> = {}): Policy => ({ updated: "2026-12-22T08:00:00Z", available: true, rural: false, minutes: 180, factor: 2, messages: false, ...over });
+const now = (p: Policy | undefined, payer: "regular" | "customer" | "profit", q = quote(), margin = 2000) => serviceNow(p, payer, q, margin, false);
+
+test("a dearer Express the customer pays: its difference and the total on the bill, before and after", () => {
+  const before = { ...quote(), express: now(policy(), "customer") }, after = { ...quote(), express: now(policy({ factor: 3 }), "customer") };
+  assert.deepEqual(priceChange(before, after), { rows: [{ key: "express-customer", label: "فرق Express على الزبون", unit: "money", before: 5000, after: 10000 }],
+    total: { before: 102000, after: 107000 }, profit: { before: 2000, after: 2000 } });
+  // The bill, the card and what is sent are one figure.
+  const sent = serviceChoice(policy({ factor: 3 }), "customer", quote(), 2000, false);
+  assert.deepEqual([sent.total, sent.selection?.total, sent.selection?.extra], [107000, 107000, 10000]);
+});
+
+test("a dearer Express she pays: the customer's total stands and her profit moves", () => {
+  const hers = quote({ items: [{ ...quote().items[0], profit: 6000 }] });
+  const before = { ...hers, express: now(policy(), "profit", hers, 12000) }, after = { ...hers, express: now(policy({ factor: 3 }), "profit", hers, 12000) };
+  assert.deepEqual(priceChange(before, after), { rows: [{ key: "express-profit", label: "فرق Express من ربحك", unit: "money", before: 5000, after: 10000 }],
+    total: { before: 97000, after: 97000 }, profit: { before: 7000, after: 2000 } });
+});
+
+test("a delivery fee that rose raises its Express difference with it", () => {
+  const dearer = quote({ delivery_fee: 6000, total: 98000 });
+  assert.deepEqual(priceChange({ ...quote(), express: now(policy(), "customer") }, { ...dearer, express: now(policy(), "customer", dearer) }), {
+    rows: [{ key: "delivery", label: "أجرة التوصيل", unit: "money", before: 5000, after: 6000 },
+      { key: "express-customer", label: "فرق Express على الزبون", unit: "money", before: 5000, after: 6000 }],
+    total: { before: 102000, after: 104000 }, profit: { before: 2000, after: 2000 } });
+});
+
+test("Express switched off, the area out of it, or more than her profit: the order is regular again, and the card says what left it", () => {
+  const before = { ...quote(), express: now(policy(), "customer") };
+  for (const gone of [policy({ available: false, updated: "later" }), undefined]) {
+    assert.deepEqual([now(gone, "customer").payer, now(gone, "customer").extra], ["regular", 0]);
+    assert.deepEqual(priceChange(before, { ...quote(), express: now(gone, "customer") }), {
+      rows: [{ key: "express-customer", label: "فرق Express على الزبون", unit: "money", before: 5000, after: null }],
+      total: { before: 102000, after: 97000 }, profit: { before: 2000, after: 2000 } });
+  }
+  assert.equal(now(policy({ factor: 3 }), "profit", quote(), 6000).payer, "regular");
+});
+
+test("regular delivery: new Express terms move no amount of hers, and are still not «nothing changed»", () => {
+  const was = now(policy(), "regular"), then = now(policy({ factor: 3 }), "regular");
+  assert.equal(priceChange({ ...quote(), express: was }, { ...quote(), express: then }), null);
+  assert.notEqual(was.terms, then.terms);
+  for (const gone of [policy({ available: false }), undefined]) assert.notEqual(was.terms, now(gone, "regular").terms);
+  assert.equal(was.terms, now(policy({ updated: "2026-12-22T09:00:00Z" }), "regular").terms, "saved again as it was: nothing differs for her");
+});
+
+test("the Express she agreed to stays with the price she agreed to, through a second question and a restart", () => {
+  const key = requestKey(request()), express = now(policy(), "customer");
+  const agreed = { ...pricedAgain(null, key, key, quote()), express };
+  assert.deepEqual(pricedAgain(JSON.parse(JSON.stringify(agreed)), key, key, quote({ revision: "r2" })).express, express);
+  assert.deepEqual(pricedAgain(agreed, key, key, quote({ delivery_fee: 6000, total: 98000 })).express, express);
+  assert.equal(pricedAgain(agreed, "other", "other", quote()).express, undefined, "her own change starts afresh");
+});
+
+test("an Express no captain can take now is asked again like a price, and only it is taken as the reason", () => {
+  for (const text of ["لا يوجد كابتن جاهز أو مخزون كافٍ، راجعي التوصيل", "التوصيل السريع غير متاح لهذا الطلب", "ربح الطلب لا يكفي لفرق الاستعجال"]) {
+    assert.ok(expressRefused(text) && quoteRefused(text), text);
+  }
+  assert.equal(expressRefused("تغيّر السعر أو أجرة التوصيل؛ راجع الملخص وأكد مجددًا"), false);
 });
 
 test("the same request is compared with the price she saw; a change of her own is a new request", () => {
@@ -128,4 +191,15 @@ test("an order kept on the phone asks her about its total and her profit too, an
   // Still waiting for an answer: the same packet, or a second order could be created.
   const waiting = { ...failed, state: "queued" as const };
   assert.equal(retried(waiting).packet.p_revision, "old");
+});
+
+test("a product the sync took out of the catalogue keeps its name in her cart, and only the lines of her cart are kept", () => {
+  const lines = [{ product_id: "p1", qty: 3, profit: 1000 }];
+  const held = cartNames({}, lines, catalog());
+  assert.deepEqual(held, { p1: "كريم" });
+  assert.equal(cartNames(held, lines, catalog()), held, "nothing new: the same object, no write to the draft");
+  const gone = { ...catalog(), products: [] };
+  assert.equal(cartNames(held, lines, gone), held);
+  assert.deepEqual(cartNames(held, lines, catalog({ name: "كريم الليل" })), { p1: "كريم الليل" });
+  assert.deepEqual(cartNames(held, [{ product_id: "p2", qty: 1, profit: 0 }], catalog()), { p2: "شامبو" });
 });

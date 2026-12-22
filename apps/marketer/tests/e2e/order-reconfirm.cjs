@@ -14,6 +14,9 @@
 // - A product hidden after the review: the reason, the way to her cart, and the line still there with its quantity.
 // - A purchase from the balance: what is taken from it before and after, with no profit row (marketer).
 // - An order kept without a connection: the new price beside the kept one before it is sent (marketer).
+// - Express: its terms change after her review (dearer, saved again as they were, switched off, no captain, the area out of
+//   it), whoever pays it and for regular delivery too: read again with the price, shown on the bill, the card and the send
+//   as one figure, never a loop of refusals and never «nothing changed» when something did.
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const http = require("http");
 const fs = require("fs");
@@ -36,11 +39,12 @@ const user = { id: "u1", aud: "authenticated", role: "authenticated", email: "09
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 
 // The server: what it sells now, what the phone was told last (`told`), and what it recorded.
-const server = { price: { p1: 45000, p2: 30000 }, fee: 5000, hidden: new Set(), orders: [], quotes: 0, sends: [], down: false };
+// `policy`: the area's Express terms (none at first), `terms`: how often the phone read them.
+const server = { price: { p1: 45000, p2: 30000 }, fee: 5000, hidden: new Set(), orders: [], quotes: 0, sends: [], down: false, policy: null, stamp: 0, terms: 0, captain: true, areasDown: false };
 let told = { ...server.price };
 const names = { p1: "كريم مرطّب", p2: "شامبو بالأعشاب" };
 const catalog = () => ({ team_id: "t1", team: "فريق دمشق", categories: [{ id: "c1", name: "العناية بالبشرة" }], provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1", delivery_fee: 5000 }],
-  products: Object.keys(names).map((id) => ({ id, name: names[id], category_id: "c1", description: "وصف " + names[id], price: told[id], max_profit: 5000, max_order_qty: 20, media: [{ kind: "image", url: "https://img.test/p.png" }] })) });
+  products: Object.keys(names).filter((id) => !server.hidden.has(id)).map((id) => ({ id, name: names[id], category_id: "c1", description: "وصف " + names[id], price: told[id], max_profit: 5000, max_order_qty: 20, media: [{ kind: "image", url: "https://img.test/p.png" }] })) });
 const refuse = (message) => [{ message, code: "P0001" }, 400];
 function price(items, balance) {
   const lines = items.filter((i) => i.product_id);
@@ -60,8 +64,24 @@ function submit(body, balance) {
   if (q.revision !== body.p_revision) return refuse(balance ? "تغيّر السعر أو الأجرة أو الحصص؛ راجعي الملخص مجدداً"
     : role === "supervisor" ? "تغيّر السعر أو أجرة التوصيل أو فريقكِ الأساسي؛ راجعي الطلب من جديد" : "تغيّر السعر أو أجرة التوصيل؛ راجع الملخص وأكد مجددًا");
   const id = "order-" + (server.orders.length + 1);
-  server.orders.push({ id, request: body.p_request, total: q.total, items: q.items, customer: body.p_customer, balance });
+  const service = body.p_service, express = service && service.payer !== "regular" ? difference(q, server.policy) : 0;
+  server.orders.push({ id, request: body.p_request, total: q.total + (service?.payer === "customer" ? express : 0), items: q.items, customer: body.p_customer, balance, ...(service ? { payer: service.payer, express } : {}) });
   return id;
+}
+/** Exact, as the database's numeric is: 5,000 at ×1.6 adds 3,000. */
+const difference = (q, p) => Math.ceil((q.delivery_fee * (Math.round(p.factor * 100) - 100)) / 100);
+/** express_submit: the order as the plain function saves it, then the area's terms and the amount she confirmed, or nothing. */
+function submitExpress(body) {
+  if (server.orders.some((o) => o.request === body.p_request)) return submit(body, false);
+  const q = price(body.p_items, false), s = body.p_service, p = server.policy;
+  if (!q || q.revision !== body.p_revision) return submit(body, false);
+  if (!p || s.updated !== p.updated) return refuse("تغيّرت خيارات المنطقة، راجعي السعر مجدداً");
+  const extra = s.payer === "regular" ? 0 : difference(q, p);
+  if (extra && !p.enabled) return refuse("التوصيل السريع غير متاح لهذا الطلب");
+  if (s.payer === "profit" && q.items.reduce((sum, i) => sum + i.profit * i.qty, 0) < extra) return refuse("ربح الطلب لا يكفي لفرق الاستعجال");
+  if (s.total !== q.total + (s.payer === "customer" ? extra : 0) || s.extra !== extra) return refuse("تغيّر المبلغ، أكّدي السعر مجدداً");
+  if (extra && !server.captain) return refuse("لا يوجد كابتن جاهز أو مخزون كافٍ، راجعي التوصيل");
+  return submit(body, false);
 }
 const history = () => server.orders.filter((o) => !o.balance).map((o, i) => ({ id: o.id, order_no: 201 + i, status: "new", customer_name: o.customer.name, customer_phone: o.customer.phone,
   customer_address: o.customer.address, created_at: new Date().toISOString(), delivery_fee: server.fee, total: o.total, assignment_reason: null, items: o.items, adjustments: [] }));
@@ -77,14 +97,17 @@ function answer(u, body) {
   if (name === "marketer_availability_check") return { province_id: body.p_province, area_id: body.p_area, items: body.p_items.map(({ product_id, qty }) => ({ product_id, qty, state: "immediate" })) };
   // The change-only sync: every card at first, then only what moved since her cursor.
   if (name === (role === "supervisor" ? "supervisor_catalogue_sync" : "catalogue_sync")) {
-    const { products, ...top } = catalog(), cursor = "c1." + Buffer.from(JSON.stringify(told)).toString("hex");
+    const { products, ...top } = catalog(), shown = Object.fromEntries(products.map((p) => [p.id, p.price]));
+    const cursor = "c1." + Buffer.from(JSON.stringify(shown)).toString("hex");
     if (body.p_cursor === cursor) return { schema: 2, mode: "delta", cursor };
     const held = body.p_cursor ? JSON.parse(Buffer.from(body.p_cursor.slice(3), "hex").toString()) : null;
-    return held ? { schema: 2, mode: "delta", cards: products.filter((p) => held[p.id] !== p.price), cursor }
+    return held ? { schema: 2, mode: "delta", cards: products.filter((p) => held[p.id] !== p.price), removed: Object.keys(held).filter((id) => !(id in shown)).map((id) => "s:" + id), cursor }
       : { schema: 2, mode: "full", complete: true, cards: products, top, order: products.map((p) => "s:" + p.id), cursor };
   }
   if (name === (role === "supervisor" ? "supervisor_quote_sale" : "commerce_quote_order")) { server.quotes++; return price(body.p_items, false) ?? refuse(HIDDEN); }
   if (name === (role === "supervisor" ? "supervisor_submit_sale" : "commerce_submit_order")) { server.sends.push(body); return submit(body, false); }
+  if (name === "express_areas") { server.terms++; const { enabled, ...p } = server.policy ?? {}; return server.policy ? { a1: { ...p, available: enabled } } : {}; }
+  if (name === "express_submit") { server.sends.push(body); return submitExpress(body); }
   if (name === "personal_order_quote") { const q = price(body.p_items, true); return q ? { ...q, available: 500000, remaining: 500000 - q.total } : refuse(HIDDEN); }
   if (name === "personal_order_submit") { server.sends.push(body); return submit(body, true); }
   const personal = { enabled: role === "marketer", held: 0, available: 500000, role, name: "ليلى حسن", phone: "0912345678", offers: [], team_id: "t1", teams: [{ id: "t1", name: "فريق دمشق" }],
@@ -126,7 +149,7 @@ const files = http.createServer((q, r) => {
   await page.route("https://kppfaheorfkpifihjcpw.supabase.co/**", async (r) => {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers });
-    if (server.down) return r.abort("failed");
+    if (server.down || (server.areasDown && r.request().url().endsWith("/express_areas"))) return r.abort("failed");
     let body = {};
     try { body = JSON.parse(r.request().postData() || "{}"); } catch { /* not JSON */ }
     const result = answer(new URL(r.request().url()), body);
@@ -161,7 +184,7 @@ const files = http.createServer((q, r) => {
     await tap(button("التالي"));
     await tap(button("اختاري المحافظة"));
     await page.getByRole("textbox", { name: "ابحثي عن منطقة أو محافظة", exact: true }).fill("مزه");
-    await tap(page.getByRole("radio", { name: "المزة، دمشق", exact: true }));
+    await tap(page.getByRole("radio", { name: /^المزة.*دمشق$/ }));
     await page.getByRole("heading", { name: "أين يصل الطلب؟", exact: true }).waitFor({ state: "detached" });
     await page.fill('textarea[aria-label="العنوان التفصيلي"], input[aria-label="العنوان التفصيلي"]', "شارع المزة بجانب الجامع");
     await tap(button("مراجعة السعر وأجرة التوصيل"));
@@ -169,6 +192,25 @@ const files = http.createServer((q, r) => {
   const sendButton = () => button("تأكيد وإرسال الطلب");
   const reviewed = async () => { await sendButton().waitFor(); await page.waitForFunction(() => ![...document.querySelectorAll('[aria-label="تأكيد وإرسال الطلب"]')].some((b) => b.getAttribute("aria-disabled") === "true")); };
   const done = async () => { await text(/استلم النظام طلبك/).waitFor(); };
+  /** The connection lost and back: the phone asks for what changed. */
+  const sync = async () => {
+    await page.evaluate(() => { window.dispatchEvent(new Event("offline")); });
+    await page.evaluate(() => { window.dispatchEvent(new Event("online")); });
+  };
+  // Express, an order of two creams (profit 4,000 with 2,000 each).
+  const agree = async (total) => tap(page.getByRole("switch", { name: new RegExp("^تأكيد المبلغ\\D*" + total) }).filter({ visible: true }).first());
+  /** The send button of an area with Express names the amount. */
+  const fix = () => page.getByRole("button", { name: /^تثبيت الطلب بمبلغ/ }).filter({ visible: true }).first();
+  /** What the bill, the button and the card say now, and that the order can go. */
+  const bill = async () => (await said(text("على الزبون شامل التوصيل").locator("xpath=.."))).match(/[\d,]+/)[0];
+  const terms = (over = {}) => { server.policy = { updated: "u" + ++server.stamp, enabled: true, rural: false, minutes: 180, factor: 1.4, messages: false, ...over }; };
+  const express = async (payer) => {
+    told = { ...server.price };
+    await cart("p1", 2);
+    await review();
+    await id("express-review").waitFor();
+    if (payer !== "regular") await tap(page.getByRole("button", { name: payer === "customer" ? /^من الزبون/ : /^من ربحي/ }).filter({ visible: true }).first());
+  };
 
   try {
     await page.goto(base + "/");
@@ -229,13 +271,11 @@ const files = http.createServer((q, r) => {
     // 3. A sync under the open review: another product changes nothing, hers asks again at once.
     const quotes = server.quotes;
     server.price.p2 = 31000; told = { ...server.price, p1: 48000 };
-    await page.evaluate(() => { window.dispatchEvent(new Event("offline")); });
-    await page.evaluate(() => { window.dispatchEvent(new Event("online")); });
+    await sync();
     await page.waitForTimeout(6500);
     assert.equal(server.quotes, quotes, "a product that is not in her order: no question to the server");
     server.price.p1 = 47000; told = { ...server.price };
-    await page.evaluate(() => { window.dispatchEvent(new Event("offline")); });
-    await page.evaluate(() => { window.dispatchEvent(new Event("online")); });
+    await sync();
     await id("price-change").waitFor({ timeout: 20000 });
     assert.match(await said(id("price-change-total")), /149,000[\s\S]*152,000/);
     await tap(button("أوافق على السعر الجديد"));
@@ -253,7 +293,14 @@ const files = http.createServer((q, r) => {
     await tap(button("مراجعة السلة"));
     await button("إتمام الطلب").waitFor();
     assert.match(await said(page.locator("body")), /كريم مرطّب/, "the line is still in her cart");
+    // The sync then takes the product out of the phone's catalogue: the line keeps its name and says how many she had.
+    await sync();
+    await text(/الكمية 3 · لم يعد في الكتالوج/).waitFor();
+    assert.match(await said(page.locator("body")), /كريم مرطّب/, "its name is still on the line");
+    await shot("03b-removed-product", text(/لم يعد في الكتالوج/));
     server.hidden.clear();
+    await sync();
+    await text(/لم يعد في الكتالوج/).waitFor({ state: "detached" });
     await tap(button("إتمام الطلب"));
     await reviewed();
     assert.equal(await page.getByTestId("price-change").count(), 0, "back at the price she agreed to: nothing to agree to");
@@ -304,7 +351,217 @@ const files = http.createServer((q, r) => {
       await text(/أُرسل الطلب المحفوظ/).waitFor();
       assert.deepEqual([server.orders.length, server.orders.at(-1).total], [kept + 1, 60000]);
       mark("an order kept offline: its lines, total and profit beside the new ones, one order after her yes");
+
+      // 6b. A review of hers opened again without a connection: the estimate says what the system's last total was.
+      told = { ...server.price, p1: 50000 };
+      await cart("p1", 1);
+      await review();
+      await reviewed();
+      await page.waitForTimeout(500);
+      await page.goto(base + "/");
+      await page.getByRole("tab", { name: "حسابي", exact: true }).waitFor();
+      await tap(page.getByRole("button", { name: /^السلة/ }).filter({ visible: true }).first());
+      await button("إتمام الطلب").waitFor();
+      server.down = true;
+      await tap(button("إتمام الطلب"));
+      await text(/آخر إجمالي راجعتِه من النظام/).waitFor();
+      assert.match(await said(text(/آخر إجمالي راجعتِه من النظام/)), /60,000/);
+      assert.match(await said(text(/\(تقديري\)$/).locator("xpath=..")), /57,000/);
+      await shot("04b-estimate", text(/آخر إجمالي راجعتِه من النظام/));
+      server.down = false;
+      await tap(button("إعادة المحاولة بالاتصال الآن"));
+      await reviewed();
+      assert.equal(await page.getByTestId("price-change").count(), 0, "the price she had reviewed is still the price");
+      await tap(sendButton());
+      await done();
+      assert.equal(server.orders.at(-1).total, 60000);
+      mark("a review reopened offline: the last total of the system beside the estimate, then the same price confirmed");
     }
+    // 7. Express. Its terms are read again with the price after a refusal, whoever pays the difference.
+    Object.assign(server, { price: { p1: 45000, p2: 30000 }, fee: 5000 });
+    let sent, saved, reads;
+    const refused = async () => { [sent, saved, reads] = [server.sends.length, server.orders.length, server.terms]; await tap(fix()); };
+    const go = async (total) => { assert.match(await said(fix()), new RegExp(total), "the button says what is sent"); await tap(fix()); await done(); };
+    const nothingSaved = () => assert.deepEqual([server.sends.length, server.orders.length], [sent + 1, saved], "one refused send, no order, and no second send on its own");
+
+    // Dearer, the customer pays: the card, the bill and what is sent are one figure.
+    terms();
+    await express("customer");
+    await agree("101,000");
+    assert.equal(await bill(), "101,000");
+    terms({ factor: 1.8 });
+    await refused();
+    await id("price-change").waitFor();
+    nothingSaved();
+    assert.equal(server.terms, reads + 1, "the terms were read once, at once");
+    assert.match(await said(id("price-change-express-customer")), /فرق Express على الزبون[\s\S]*2,000[\s\S]*4,000/);
+    assert.match(await said(id("price-change-total")), /101,000[\s\S]*103,000/);
+    assert.match(await said(id("price-change-profit")), /كما هو[\s\S]*4,000/);
+    assert.equal(await bill(), "103,000", "the bill on the same screen");
+    assert.equal(await page.getByText(/لم يتغيّر/).filter({ visible: true }).count(), 0, "never «nothing changed»");
+    assert.equal(await page.getByRole("switch", { name: /^تأكيد المبلغ/ }).filter({ visible: true }).count(), 0, "one question at a time");
+    assert.ok(await inactive(fix()));
+    await shot("05-express-dearer", id("price-change"));
+    await tap(button("أوافق على السعر الجديد"));
+    await id("price-change").waitFor({ state: "detached" });
+    assert.equal(await page.getByText(/لم يتغيّر/).filter({ visible: true }).count(), 0, "nor after her yes");
+    await agree("103,000");
+    await go("103,000");
+    assert.deepEqual([server.sends.length, server.orders.length, server.orders.at(-1).total, server.orders.at(-1).payer, server.orders.at(-1).express], [sent + 2, saved + 1, 103000, "customer", 4000]);
+    mark("Express dearer, paid by the customer: its difference and the total before and after, one order at the figure she agreed to");
+
+    // Dearer, out of her profit: the customer's total stands, her profit moves.
+    terms();
+    await express("profit");
+    await agree("99,000");
+    terms({ factor: 1.6 });
+    await refused();
+    await id("price-change").waitFor();
+    nothingSaved();
+    assert.match(await said(id("price-change-express-profit")), /فرق Express من ربحك[\s\S]*2,000[\s\S]*3,000/);
+    assert.match(await said(id("price-change-total")), /كما هو[\s\S]*99,000/);
+    assert.match(await said(id("price-change-profit")), /2,000[\s\S]*1,000/);
+    await tap(button("أوافق على السعر الجديد"));
+    await agree("99,000");
+    await go("99,000");
+    assert.deepEqual([server.orders.length, server.orders.at(-1).total, server.orders.at(-1).payer, server.orders.at(-1).express], [saved + 1, 99000, "profit", 3000]);
+    mark("Express dearer, out of her profit: her profit before and after, the customer's total the same");
+
+    // The delivery fee and with it the difference; the product's price stands.
+    terms();
+    await express("customer");
+    await agree("101,000");
+    server.fee = 6000;
+    await refused();
+    await id("price-change").waitFor();
+    nothingSaved();
+    assert.match(await said(id("price-change-delivery")), /5,000[\s\S]*6,000/);
+    assert.match(await said(id("price-change-express-customer")), /2,000[\s\S]*2,400/);
+    assert.match(await said(id("price-change-total")), /101,000[\s\S]*102,400/);
+    assert.equal(await bill(), "102,400");
+    await tap(button("أوافق على السعر الجديد"));
+    await agree("102,400");
+    await go("102,400");
+    assert.equal(server.orders.at(-1).total, 102400);
+    server.fee = 5000;
+    mark("a delivery fee that rose: its Express difference rises with it, on the card and on the bill");
+
+    // Saved again as they were: nothing of hers moved, she is told so, and the next send goes through.
+    terms();
+    await express("customer");
+    await agree("101,000");
+    terms();
+    await refused();
+    await text(/لم يتغيّر عليكِ شيء/).waitFor();
+    nothingSaved();
+    assert.equal(await page.getByTestId("price-change").count(), 0);
+    await agree("101,000");
+    await go("101,000");
+    assert.deepEqual([server.sends.length, server.orders.at(-1).total], [sent + 2, 101000], "no loop of refusals");
+    mark("Express saved again as it was: the truth in words, and the next send goes through");
+
+    // Switched off after her review: the order goes on as regular delivery, only after her yes.
+    terms();
+    await express("customer");
+    await agree("101,000");
+    terms({ enabled: false });
+    await refused();
+    await id("price-change").waitFor();
+    nothingSaved();
+    assert.match(await said(id("price-change")), /يصل بالتوصيل العادي/);
+    assert.match(await said(id("price-change-total")), /101,000[\s\S]*99,000/);
+    assert.equal(await bill(), "99,000");
+    await shot("06-express-off", id("price-change"));
+    await tap(button("أوافق على السعر الجديد"));
+    await agree("99,000");
+    await go("99,000");
+    assert.deepEqual([server.sends.length, server.orders.at(-1).total, server.orders.at(-1).payer], [sent + 2, 99000, "regular"]);
+    mark("Express switched off: its difference leaves the bill, and the order goes as regular delivery after her yes");
+
+    // No captain can take it now, although the area's terms did not move: not offered on this order again.
+    terms();
+    await express("customer");
+    await agree("101,000");
+    server.captain = false;
+    await refused();
+    await id("price-change").waitFor();
+    nothingSaved();
+    assert.match(await said(id("price-change")), /لا يوجد كابتن جاهز[\s\S]*يصل بالتوصيل العادي/);
+    await tap(button("أوافق على السعر الجديد"));
+    await agree("99,000");
+    await go("99,000");
+    assert.deepEqual([server.sends.length, server.orders.at(-1).total], [sent + 2, 99000]);
+    server.captain = true;
+    mark("no captain for Express: the server's reason, then the order as regular delivery after her yes");
+
+    // The area out of Express: her Express first, then a regular order there.
+    terms();
+    await express("customer");
+    await agree("101,000");
+    server.policy = null;
+    await refused();
+    await id("price-change").waitFor();
+    nothingSaved();
+    assert.match(await said(id("price-change-total")), /101,000[\s\S]*99,000/);
+    await tap(button("أوافق على السعر الجديد"));
+    await reviewed();
+    await tap(sendButton());
+    await done();
+    assert.deepEqual([server.sends.length, server.orders.at(-1).total, server.orders.at(-1).payer], [sent + 2, 99000, undefined]);
+
+    // Regular delivery where Express runs: other terms move no amount of hers, and she is not told that nothing changed.
+    terms();
+    await express("regular");
+    await agree("99,000");
+    terms({ factor: 2 });
+    await refused();
+    await text(/تغيّرت خيارات التوصيل في هذه المنطقة، ولم يتغيّر مبلغ طلبك ولا ربحك/).waitFor();
+    nothingSaved();
+    assert.equal(await page.getByText(/لم يتغيّر عليكِ شيء/).filter({ visible: true }).count(), 0);
+    await shot("07-regular-new-terms", text(/تغيّرت خيارات التوصيل/));
+    await agree("99,000");
+    // Confirmed: the word about the terms goes, so the next one is the next refusal's.
+    await text(/تغيّرت خيارات التوصيل/).waitFor({ state: "detached" });
+    server.policy = null;
+    await refused();
+    await text(/تغيّرت خيارات التوصيل في هذه المنطقة/).waitFor();
+    nothingSaved();
+    await reviewed();
+    await tap(sendButton());
+    await done();
+    assert.deepEqual([server.sends.length, server.orders.at(-1).total], [sent + 2, 99000]);
+    mark("the area out of Express, and regular delivery under new terms: said as it is, and the order still goes");
+
+    // The terms cannot be read after the refusal: nothing is claimed and nothing goes until they are.
+    terms();
+    await express("customer");
+    await agree("101,000");
+    terms({ factor: 1.8 });
+    server.areasDown = true;
+    await refused();
+    await text(/تعذّر التحقق من خيارات Express/).waitFor();
+    assert.ok(await inactive(fix()));
+    assert.equal(await page.getByText(/لم يتغيّر/).filter({ visible: true }).count(), 0);
+    const quoted = server.quotes;
+    await page.waitForTimeout(2500);
+    assert.equal(server.quotes, quoted, "no loop of questions");
+    server.areasDown = false;
+    await tap(button("إعادة المحاولة"));
+    await id("price-change").waitFor();
+    assert.match(await said(id("price-change-total")), /101,000[\s\S]*103,000/);
+    nothingSaved();
+    // Closed and opened again: her Express, its difference and the question are still there.
+    await page.waitForTimeout(500);
+    await page.goto(base + "/");
+    await tap(page.getByRole("button", { name: /^السلة/ }).filter({ visible: true }).first());
+    await tap(button("إتمام الطلب"));
+    await id("price-change").waitFor();
+    assert.match(await said(id("price-change-total")), /101,000[\s\S]*103,000/);
+    await tap(button("أوافق على السعر الجديد"));
+    await agree("103,000");
+    await go("103,000");
+    assert.deepEqual([server.orders.length, server.orders.at(-1).total], [saved + 1, 103000]);
+    mark("the terms unread after a refusal: a retry of hers, no claim and no loop; the question survives closing the app");
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(out, `${role}-${device}.json`), JSON.stringify({ role, device, scope: "production marketer web; fake server", checks }, null, 2));
     console.log(`order-reconfirm (${role}, ${device}): ${checks.length} checks passed`);

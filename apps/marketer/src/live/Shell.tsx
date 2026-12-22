@@ -208,7 +208,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const narrowHeader = header.narrow;
   const tinyHeader = header.tiny;
   const supervisorSale = supervisorApp || !!teamSpace;
-  const sales = useSales(owner, supervisorSale);
+  const sales = useSales(owner, supervisorSale, catalog);
   const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute | TeamShortcut>(false);
   const inTeam = !!teamSpace && !!teamRequested;
   const openingTeam = useRef(false);
@@ -1094,7 +1094,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     if (portal.failed) toast.show({ title: "تعذّر حفظ إعدادات شعار Plus على الهاتف", message: "تبقى كما هي الآن، وقد تعود إلى حالتها السابقة عند فتح التطبيق مجدداً.", meaning: "problem", action: { label: "إعادة المحاولة", onPress: portal.retry } });
   }, [portal.failed, toast]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function confirm(selection?: import("./storefront/Express").ServiceSelection) {
+  async function confirm(selection?: import("./storefront/expressLive").ServiceSelection) {
     const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
     if (wallet && !sales.pending && protection.locks.payout && !await confirmOnDevice("تأكيد الدفع من رصيدك المالي")) { setError("أُلغي التحقق؛ لم يُرسل الطلب."); return false; }
     // Already running another operation: nothing was tried, so nothing failed (undefined, not false).

@@ -106,7 +106,9 @@ export function PersonalShop({
     [giftNotice, setGiftNotice] = useState("");
   // The price she agreed to last: a new one is shown beside it and confirmed again (storefront/reconfirm.ts).
   const [seen, setSeen] = useState<Seen<PersonalQuote> | null>(null),
-    [sameAgain, setSameAgain] = useState(false);
+    [sameAgain, setSameAgain] = useState(false),
+    // Refused for its price: the last one she reviewed stays on screen, and says so, until the new one is here.
+    [checking, setChecking] = useState(false);
   const priceMove = seen && quote ? priceChange(seen.quote, quote) : null;
   const [view, setView] = useState<"shop" | "checkout" | "history">(initialView ?? "shop"),
     [confirmation, setConfirmation] = useState<string>();
@@ -301,13 +303,16 @@ export function PersonalShop({
       if (e instanceof ServerError && e.definitive) {
         await vault.remove(key + ".pending");
         setPending(null);
-        setQuote(undefined);
         // The price moved: nothing was created, and the new one is shown beside the one she agreed to.
         if (quoteRefused(e.message)) {
-          const fresh = await review();
-          setSameAgain(!!quote && !priceChange(quote, fresh));
+          setChecking(true);
+          try {
+            const fresh = await review();
+            setSameAgain(!!quote && !priceChange(quote, fresh));
+          } catch (problem) { setQuote(undefined); throw problem; } finally { setChecking(false); }
           return;
         }
+        setQuote(undefined);
       }
       throw e;
     }
@@ -675,7 +680,8 @@ export function PersonalShop({
                   <QuoteBasket basket={quote.basket} tiers={readBasketTiers(context.basket_offers)} arrive balance testID="personal-basket" />
                   <QuoteBasketGift basket={quote.basket} busy={busy || !!priceMove} testID="personal-basket-gift" onPick={pickGift} />
                   {!!giftNotice && <Banner tone="warning" message={giftNotice} />}
-                  {sameAgain && !priceMove && <Banner tone="info" message="تحققنا من السعر من جديد ولم يتغيّر عليكِ شيء. أكّدي الطلب." />}
+                  {checking && <Banner tone="info" message="نتحقق من السعر الآن. الأرقام أعلاه هي آخر سعر راجعتِه، ولن يُرسل الطلب قبل التأكد منها." />}
+                  {sameAgain && !priceMove && !checking && <Banner tone="info" message="تحققنا من السعر من جديد ولم يتغيّر عليكِ شيء. أكّدي الطلب." />}
                   {priceMove && <PriceChangeCard change={priceMove} total="يُحجز من رصيدك" money={money} busy={busy}
                     accept={() => { if (seen) setSeen({ keys: seen.keys, quote }); }} testID="personal-price-change" />}
                   <View ref={keyboardAction} collapsable={false} style={{ gap: space.sm }}>

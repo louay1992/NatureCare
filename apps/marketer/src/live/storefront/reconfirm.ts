@@ -4,6 +4,7 @@
 // both, with the effect on the total and on her profit, and confirms again. Pure logic only (the card is PriceChange.tsx).
 import type { Catalog, Item } from "../model";
 import type { OptionsPacket } from "./checkoutOptions";
+import { expressRefused, type Service } from "./expressLive.ts";
 import { liveOffer } from "./offers.ts";
 import { productIndex } from "./options.ts";
 import { wheelSaleBonus } from "../plus/wheelStock.ts";
@@ -13,7 +14,9 @@ import { readDealOffer, readDeliveryOffer } from "../../../../../packages/nature
 type PricedLine = { product_id?: string; name: string; qty: number; unit_price: number; profit?: number; offer?: unknown };
 /** A priced order as she sees it: her sale's quote, a balance quote (its lines carry no profit), or the offline estimate. */
 export type Priced = { items: PricedLine[]; items_total: number; delivery_fee: number | null; total: number | null; discount?: number;
-  delivery_discount?: number; collection_fee?: number | null; reward_voucher?: Parameters<typeof wheelSaleBonus>[0] };
+  delivery_discount?: number; collection_fee?: number | null; reward_voucher?: Parameters<typeof wheelSaleBonus>[0];
+  /** The Express she chose: its difference is on the customer's total or off her profit, never in the server's quote. */
+  express?: Service };
 /** One thing that moved. `null`: it was not there (a new free piece), or it is gone (an offer that ended). */
 export type PriceRow = { key: string; label: string; unit: "money" | "count"; before: number | null; after: number | null };
 export type PriceChange = { rows: PriceRow[]; total: { before: number | null; after: number | null }; profit: { before: number; after: number } | null };
@@ -63,8 +66,13 @@ export function priceChange(before: Priced, after: Priced): PriceChange | null {
   sum("collection", "رسوم التحصيل", before.collection_fee, after.collection_fee);
   sum("discount", "خصم العرض", before.discount, after.discount);
   sum("delivery_discount", "توصيل مجاني", before.delivery_discount, after.delivery_discount);
-  const total = { before: before.total == null ? null : Number(before.total), after: after.total == null ? null : Number(after.total) };
-  const a = orderMargin(before), b = orderMargin(after);
+  const paid = (q: Priced, payer: Service["payer"]) => (q.express?.payer === payer ? q.express.extra : 0);
+  sum("express-customer", "فرق Express على الزبون", paid(before, "customer"), paid(after, "customer"));
+  sum("express-profit", "فرق Express من ربحك", paid(before, "profit"), paid(after, "profit"));
+  const bill = (q: Priced) => (q.total == null ? null : Number(q.total) + paid(q, "customer"));
+  const total = { before: bill(before), after: bill(after) };
+  const hers = (q: Priced) => { const margin = orderMargin(q); return margin == null ? null : cents(margin - paid(q, "profit")); };
+  const a = hers(before), b = hers(after);
   const profit = a == null || b == null ? null : { before: a, after: b };
   return rows.length || !same(total.before, total.after) || (profit && !same(profit.before, profit.after)) ? { rows, total, profit } : null;
 }
@@ -79,17 +87,20 @@ export function requestKey(r: Request): string {
 
 /** The last price she agreed to, and the requests it answers (the same order may be asked again without a gift the server
  *  dropped or with a payment method it replaced). Kept with the draft, so closing the app forgets nothing. */
-export type Seen<Q extends Priced = Priced> = { keys: string[]; quote: Q };
+export type Seen<Q extends Priced = Priced> = { keys: string[]; quote: Q;
+  /** The delivery she chose and confirmed with that price. */
+  express?: Service };
 
 /** A new price arrived for `key` (`effective`: the same request as the server's answer left it). For the order she already
  *  saw a price of, that price stays the reference while anything differs; for anything else the new one becomes it. */
 export function pricedAgain<Q extends Priced>(seen: Seen<Q> | null, key: string, effective: string, quote: Q): Seen<Q> {
-  if (seen?.keys.includes(key) && priceChange(seen.quote, quote)) return { keys: [...new Set([...seen.keys, effective])], quote: seen.quote };
-  return { keys: [...new Set([key, effective])], quote };
+  const known = seen?.keys.includes(key) ? seen : null;
+  if (known && priceChange(known.quote, quote)) return { ...known, keys: [...new Set([...known.keys, effective])] };
+  return { ...(known?.express ? { express: known.express } : {}), keys: [...new Set([key, effective])], quote };
 }
 
 /** A refusal that means the price on her screen is no longer the price: nothing was created, and it is asked again. */
-export const quoteRefused = (message: string) => /^تغيّر السعر|^تغيّر المبلغ|^تغيّرت خيارات المنطقة/.test(message.trim());
+export const quoteRefused = (message: string) => /^تغيّر السعر|^تغيّر المبلغ|^تغيّرت خيارات المنطقة/.test(message.trim()) || expressRefused(message);
 
 /** What the catalogue on the phone says about this order's price. It changes when a sync (or an offer's end) touches one
  *  of its products or its delivery fee, and then the price on her screen is checked again; nothing else asks. */
@@ -103,4 +114,13 @@ export function priceStamp(catalog: Catalog, items: readonly Item[], area: strin
       deal?.remaining != null && item.qty > deal.remaining, liveFreeOffer(p.free_offer, now)?.id ?? null, readDealOffer(p.deal_offer, now)?.id ?? null,
       readDeliveryOffer(p.delivery_offer, now)?.id ?? null];
   })]);
+}
+
+/** The names of the products in her cart, kept with the draft: a product a sync took out of the catalogue still says what
+ *  it is beside her quantity. The same object when nothing moved. */
+export function cartNames(held: Record<string, string>, items: readonly Item[], catalog: Catalog): Record<string, string> {
+  const byId = productIndex(catalog), next: Record<string, string> = {};
+  for (const { product_id: id } of items) { const name = byId.get(id)?.name ?? held[id]; if (name) next[id] = name; }
+  const keys = Object.keys(next);
+  return keys.length === Object.keys(held).length && keys.every((id) => held[id] === next[id]) ? held : next;
 }

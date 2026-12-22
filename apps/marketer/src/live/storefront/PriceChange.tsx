@@ -26,7 +26,8 @@ export function PriceChangeRows({ change, total, money = formatMoney, profit, te
     <View style={{ gap: space.sm }} testID={`${testID}-rows`}>
       {change.rows.map((row) => <BalanceShift key={row.key} stacked={stacked} label={row.label} testID={`${testID}-${row.key}`}
         before={value(row, row.before, "لا يوجد")} after={value(row, row.after, "لم يعد")} />)}
-      {t.after != null && <BalanceShift stacked={stacked} label={total} testID={`${testID}-total`} before={t.before == null ? "—" : money(t.before)} after={money(t.after)} />}
+      {t.after != null && t.before === t.after && <Txt kind="small" tone="soft" testID={`${testID}-total`}>{total} كما هو: {money(t.after)}</Txt>}
+      {t.after != null && t.before !== t.after && <BalanceShift stacked={stacked} label={total} testID={`${testID}-total`} before={t.before == null ? "—" : money(t.before)} after={money(t.after)} />}
       {/* Her profit is said even when it did not move: it is the first thing a new price makes her ask. */}
       {p && profit && (p.before === p.after
         ? <Txt kind="small" tone="soft" testID={`${testID}-profit`}>ربحك من الطلب كما هو: {profit(p.after)}</Txt>
@@ -36,7 +37,9 @@ export function PriceChangeRows({ change, total, money = formatMoney, profit, te
 }
 
 /** The question itself, right above the button that sends: the send waits until she agrees. */
-export function PriceChangeCard({ change, total, money = formatMoney, profit, busy, accept, testID = "price-change" }: {
+export function PriceChangeCard({ change, total, money = formatMoney, profit, busy, accept, note, testID = "price-change" }: {
+  /** Why something left her order, in words. */
+  note?: string;
   change: Change; total: string; money?: (n: number) => string; profit?: (n: number) => string; busy: boolean; accept: () => void; testID?: string;
 }) {
   return (
@@ -47,6 +50,7 @@ export function PriceChangeCard({ change, total, money = formatMoney, profit, bu
           <Txt kind="heading" style={{ flex: 1 }} accessibilityRole="header">تغيّر السعر منذ راجعتِه</Txt>
         </View>
         <Txt kind="small">لم يُرسل الطلب. هذا ما تغيّر، ويلزم أن توافقي عليه قبل الإرسال.</Txt>
+        {!!note && <Txt kind="small">{note}</Txt>}
         <PriceChangeRows change={change} total={total} money={money} profit={profit} testID={testID} />
       </View>
       <Button title="أوافق على السعر الجديد" disabled={busy} onPress={accept} />

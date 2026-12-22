@@ -1,6 +1,7 @@
 import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
 import { assess } from "../storefront/priceGuidance";
-import { DeliveryReview, OrderServiceStatus, PriceShare, serviceChoice, useServiceAreas, useServiceOrder, type Payer, type ServiceSelection } from "../storefront/Express";
+import { DeliveryReview, OrderServiceStatus, PriceShare, useServiceAreas, useServiceOrder } from "../storefront/Express";
+import { serviceChoice, serviceNow, type Payer, type ServiceSelection } from "../storefront/expressLive";
 import { personalCartAccess } from "../personalAccess";
 import { matchDelivery, promiseProblem } from "../studio/price";
 import { wheelSaleBonus } from "../plus/wheelStock";
@@ -221,11 +222,12 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>
             <View style={{ width: touch }}>{p && (coverOf(p) ? <Photo product={p} uri={coverOf(p)} label={p.name} height={touch} /> : <View accessible accessibilityLabel="صورة المنتج غير متاحة" style={{ height: touch, borderRadius: corners.md, backgroundColor: color.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Package size={24} color={color.brand} /></View>)}</View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Txt style={{ fontFamily: "ArabicBold" }}>{p?.name || "منتج خارج الكتالوج"}</Txt>
+              <Txt style={{ fontFamily: "ArabicBold" }}>{p?.name || sales.names[i.product_id] || "منتج خارج الكتالوج"}</Txt>
+              {!p && <Txt kind="small" tone="soft">{`الكمية ${i.qty} · لم يعد في الكتالوج`}</Txt>}
               {p && <CartUnit product={p} unit={preview?.free?.bundle ? preview.unit : undefined} removed={i.offer === false} />}
             </View>
             {/* A small icon (with undo) instead of a full-width red button under every product. */}
-            <DeleteButton label={`إزالة ${p?.name || "المنتج"} من السلة`} remove={() => remove(i)} />
+            <DeleteButton label={`إزالة ${p?.name || sales.names[i.product_id] || "المنتج"} من السلة`} remove={() => remove(i)} />
           </View>
           {p && (
             <>
@@ -665,8 +667,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const tiers = useMemo(() => readBasketTiers(wallet ? context?.basket_offers ?? catalog.basket_offers : catalog.basket_offers),
     [wallet, context?.basket_offers, catalog.basket_offers]);
   const shipped = q?.fulfillment === "shipping";
-  const policies = useServiceAreas(!wallet && !confirmationId && (stage === "place" || stage === "review"));
-  const policy = policies?.[sales.area || ""];
+  const { areas: policies, stale: policyStale, read: readPolicies } = useServiceAreas(!wallet && !confirmationId && (stage === "place" || stage === "review"));
+  const listed = policies?.[sales.area || ""];
+  // An Express the server refused for this very order is not offered on it again.
+  const policy = listed && sales.expressOff ? { ...listed, available: false } : listed;
   const receiptId = confirmationId || (queued?.state === "sent" ? queued.orderId : "");
   const receiptService = useServiceOrder(receiptId || "", Boolean(receiptId && !wallet && !confirmationWallet));
   const disputed = receiptService?.approval === "dispute" || receiptService?.approval === "unknown";
@@ -676,11 +680,22 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const whatsapp = !!q && consentQuote?.quote === q && consentQuote.phone === c.phone && !!policy;
   const current = delivery?.quote === q ? delivery : undefined;
   // A price asked again keeps the delivery she chose for this area; only her approval of its amount is asked again.
-  const payer = delivery?.area === sales.area ? delivery.payer : "regular";
+  const picked = (delivery?.area === sales.area ? delivery.payer : sales.express?.payer) ?? "regular";
   const margin = q ? q.items.reduce((a,i)=>a+i.profit*i.qty,0)+wheelSaleBonus(q.reward_voucher) : 0;
+  // The whole bill she agrees to is the server's quote and the Express on it. When her Express is not to be had any more
+  // the order on screen is the regular one, shown against what she agreed to; until the terms are read, what she agreed to
+  // stands and nothing is sent on it.
+  const express = q && !wallet && !shipped ? (policies ? serviceNow(policy,picked,q,margin,!!ad) : sales.express) : undefined;
+  const change = sales.changeFor(express);
+  const payer = change && express ? express.payer : picked;
+  // Offline, the review falls back to an estimate: the last total the server gave her for this very order stays beside it.
+  const { reviewedTotal } = sales;
   const preview = q ? serviceChoice(policy,payer,q,margin,!!ad) : null;
-  const checked = !!current?.checked && current.version === policy?.updated;
-  const reviewBlocked = !recovering && !wallet && !shipped && ((serviceReview && (!checked || !preview?.allowed)) || (!!current?.version && !policy));
+  const checked = !!current?.checked && current.payer === payer && current.version === policy?.updated;
+  const policyDoubt = !recovering && !wallet && !shipped && policyStale && (!!policy || payer !== "regular");
+  const reviewBlocked = !recovering && !wallet && !shipped && (policyDoubt || (serviceReview ? !checked || !preview?.allowed : payer !== "regular"));
+  const expressLost = change && sales.express?.extra && !express?.extra
+    ? `${sales.expressOff.replace(/[.\s]+$/u, "") || (policy?.available ? "ربحك لا يغطي فرق Express بشروطه الجديدة" : "لم يعد Express متاحاً لهذا الطلب")}. إن وافقتِ يصل بالتوصيل العادي.` : undefined;
   const serviceAreas = useMemo(()=>catalog.areas.map(a=>policies?.[a.id]?.available ? {...a,name:a.name+" · ⚡ Express متاح"} : a),[catalog.areas,policies]);
   const stages = checkoutStages(choices);
   const stageTitles: Record<Stage, string> = { customer: "الزبون", place: shipping ? "الشحن" : choices ? "التوصيل" : "العنوان", payment: "الدفع", review: "المراجعة" };
@@ -736,7 +751,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const [openedAt] = useState(Date.now);
   const offerNow = useOfferTime() ?? openedAt;
   function review() {
-    void run(async () => { await sales.review(catalog, sendOptions, undefined, offerNow); setStage("review"); });
+    // A price in doubt puts the area's Express terms in doubt too: both are read before anything is said about either.
+    const again = !wallet && (unsure || policyStale);
+    void run(async () => { if (again) await readPolicies(); await sales.review(catalog, sendOptions, undefined, offerNow); setStage("review"); });
   }
   // The price on the review is the server's word when it was asked. A synced change to one of her products or to the
   // area's fee, an offer that ended, a draft reopened later or a send refused for its price make it the last price she
@@ -1062,7 +1079,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
                     suggestion once the basket reaches one. */}
                 <QuoteBasket basket={sales.balanceQuote.basket} tiers={tiers} arrive hideAmounts={hideAmounts} balance testID="balance-basket" />
-                <QuoteBasketGift basket={sales.balanceQuote.basket} busy={busy || !!sales.change} testID="balance-basket-gift" onPick={pickGift} />
+                <QuoteBasketGift basket={sales.balanceQuote.basket} busy={busy || !!change} testID="balance-basket-gift" onPick={pickGift} />
               </>
             )
           ) : sales.estimate && !q ? (
@@ -1081,6 +1098,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
               {(choices || shipping) && <Row label="طريقة الدفع" value={methodLabel(choice.payment, shipping)} tone="soft" />}
               <Row label="ربحك المتوقع" value={hide(sales.estimate.profit)} tone="success" />
               <Row label={totalLabel(choice.payment, shipping) + " (تقديري)"} value={sales.estimate.total == null ? "—" : hide(sales.estimate.total)} strong tone="brand" />
+              {!!reviewedTotal && reviewedTotal !== sales.estimate.total && <Banner tone="warning" message={`آخر إجمالي راجعتِه من النظام ${hide(reviewedTotal)}، وهذا تقدير من أسعار جهازك${sales.express?.extra ? " بالتوصيل العادي دون Express" : ""}. يتحقق النظام من السعر قبل أن يُسجَّل الطلب.`} />}
               {readOrderTiers(catalog.order_offers).length > 0 && <Txt kind="caption" tone="soft">عرض السلة (الخصم أو التوصيل المجاني) يحسبه النظام عند الإرسال، فلا يظهر في هذا التقدير.</Txt>}
             </>
           ) : (
@@ -1108,20 +1126,21 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
                 <OrderOfferRows source={q} money={q.reward_voucher ? hide : formatMoney} testID="quote-order-offer-rows" />
                 {q.payment_method && <Row label="طريقة الدفع" value={methodLabel(q.payment_method, shipped)} />}
                 <Row label="ربحك المتوقع" value={hide(serviceReview && preview?.allowed ? preview.profit : margin)} tone="success" />
-                {serviceReview ? <DeliveryReview q={q} policy={policy} margin={margin} ad={!!ad} phone={c.phone} payer={payer} checked={checked} hide={hide} whatsapp={whatsapp} consent={()=>setConsentQuote(whatsapp ? undefined : {quote:q, phone:c.phone})}
-                  pick={value=>setDelivery({quote:q,area:sales.area,payer:value,checked:false,version:policy?.updated})}
-                  approve={()=>setDelivery({quote:q,area:sales.area,payer,checked:!checked,version:policy?.updated})}/>
+                {serviceReview ? <DeliveryReview settled={!unsure && !change && !policyDoubt} q={q} policy={policy} margin={margin} ad={!!ad} phone={c.phone} payer={payer} checked={checked} hide={hide} whatsapp={whatsapp} consent={()=>setConsentQuote(whatsapp ? undefined : {quote:q, phone:c.phone})}
+                  pick={value=>{ setDelivery({quote:q,area:sales.area,payer:value,checked:false,version:policy?.updated});
+                    if (value !== picked) sales.agreeExpress(serviceNow(policy,value,q,margin,!!ad)); }}
+                  approve={()=>{ setDelivery({quote:q,area:sales.area,payer,checked:!checked,version:policy?.updated}); if (express) sales.agreeExpress(express); }}/>
                   : <Row label={totalLabel(q.payment_method, shipped)} value={formatMoney(q.total)} strong tone="brand" />}
                 {!serviceReview && !shipped && !wallet && !recovering && <>
                   <Txt tone="success">عادي · خلال ٤٨ ساعة وحتى ٧٢ ساعة للريف</Txt>
                   <Txt>بإرسال الطلب تؤكدين أنك أبلغتِ الزبون بالمجموع شامل التوصيل · {formatMoney(q.total)}</Txt>
-                  {!hideAmounts && !unsure && !sales.change && <PriceShare total={q.total} phone={c.phone}/>}
+                  {!hideAmounts && !unsure && !change && <PriceShare total={q.total} phone={c.phone}/>}
                 </>}
                 {!q.reward_voucher && <QuoteOrderOffer quote={q} arrive />}
                 {/* Basket gifts, just before she confirms (owner, 7 December 2026): what still reaches a gift, or the
                     suggestion once the basket reaches one. */}
                 <QuoteBasket basket={q.basket} tiers={tiers} arrive testID="quote-basket" />
-                <QuoteBasketGift basket={q.basket} busy={busy || !!sales.change} onPick={pickGift} />
+                <QuoteBasketGift basket={q.basket} busy={busy || !!change} onPick={pickGift} />
               </>
             )
           )}
@@ -1138,15 +1157,19 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           </View>}
           {actionError}
           {unsure && !errors.action && <Banner tone="info" message="نتحقق من السعر الآن. الأرقام أعلاه هي آخر سعر راجعتِه، ولن يُرسل الطلب قبل التأكد منها." />}
-          {reviewing && sales.checked && sales.sameAgain && !sales.change && <Banner tone="info" message="تحققنا من السعر من جديد ولم يتغيّر عليكِ شيء. أكّدي الإرسال." />}
-          {reviewing && sales.checked && sales.change && <PriceChangeCard change={sales.change} busy={busy} accept={sales.acceptPrice}
+          {policyDoubt && !busy && !errors.action && <Banner tone="warning" message="تعذّر التحقق من خيارات Express في المنطقة. لن يُرسل الطلب قبل التأكد منها." action={{ title: "إعادة المحاولة", onPress: review }} />}
+          {reviewing && sales.checked && sales.askedAgain && !change && !policyDoubt && <Banner tone="info" message={express && sales.express && express.terms !== sales.express.terms
+            ? "تغيّرت خيارات التوصيل في هذه المنطقة، ولم يتغيّر مبلغ طلبك ولا ربحك. راجعي المبلغ وأكّدي الإرسال."
+            : "تحققنا من السعر من جديد ولم يتغيّر عليكِ شيء. أكّدي الإرسال."} />}
+          {reviewing && sales.checked && change && <PriceChangeCard change={change} note={expressLost} busy={busy}
+            accept={() => { sales.acceptPrice(express); if (express && q) setDelivery({ quote: q, area: sales.area, payer: express.payer, checked: false, version: policy?.updated }); }}
             total={wallet ? "يُخصم من رصيدك" : totalLabel(q?.payment_method, shipped)} money={wallet ? hide : formatMoney} profit={wallet ? undefined : hide} />}
           {sales.estimate && !q && !sales.pending && !wallet && keepOffline ? <>
             <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(sendOptions)} />
             <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={review} />
           </> : <Button send title={recovering ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : serviceReview && preview ? "تثبيت الطلب بمبلغ "+formatMoney(preview.total) : "تأكيد وإرسال الطلب"} loading={busy}
             loadingIcon={sendBag("sending")} glyph={sendBag(sendFailed ? "failed" : undefined)}
-            disabled={reviewBlocked || !sales.ready || !!duplicate || !!adProblem || unsure || (reviewing && !!sales.change) || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
+            disabled={reviewBlocked || !sales.ready || !!duplicate || !!adProblem || unsure || (reviewing && !!change) || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
           {askAgain && openCart && <Button variant="secondary" title="مراجعة السلة" onPress={openCart} />}
           {askAgain && <Button variant="secondary" title={quoteRefused(errors.action) ? "مراجعة السعر الجديد" : "إعادة المحاولة"} onPress={review} />}
           {!recovering && <Button variant="ghost" title="تعديل البيانات" sound={null} disabled={phase === "sending"} onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
