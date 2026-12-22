@@ -49,7 +49,7 @@ export function PriceChangeCard({ change, total, money = formatMoney, profit, bu
         <Txt kind="small">لم يُرسل الطلب. هذا ما تغيّر، ويلزم أن توافقي عليه قبل الإرسال.</Txt>
         <PriceChangeRows change={change} total={total} money={money} profit={profit} testID={testID} />
       </View>
-      <Button title={`أوافق على السعر الجديد${change.total.after == null ? "" : " · " + money(change.total.after)}`} variant="secondary" disabled={busy} onPress={accept} />
+      <Button title="أوافق على السعر الجديد" disabled={busy} onPress={accept} />
     </Card>
   );
 }

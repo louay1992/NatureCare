@@ -923,13 +923,11 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   // keyboard is measured against) never changes. The web has no keyboard events: KeyboardRoom measures the browser's
   // on-screen keyboard (visualViewport) instead and keeps the field and the step's action above it (reveal).
   // A request that failed (a price review, the send), right above the button that asked for it: the place and payment
-  // steps' review buttons and the review's send, with the way to try again: on the review a price that moved offers the
-  // new review in place; a review that did not go through (no connection, a refusal) is asked again from the same step,
-  // the inputs untouched.
+  // steps' review buttons and the review's send, with the way to try again, the inputs untouched. On the review nothing
+  // comes between the reason and the send, so what she can do about it (askAgain, her cart) sits right below it.
   const actionError = !!errors.action && <Banner tone="danger" message={errors.action}
-    action={sales.pending || busy ? undefined
-      : stage === "review" && (unsure || (!shownQuote && !sales.estimate)) ? { title: quoteRefused(errors.action) ? "مراجعة السعر الجديد" : "إعادة المحاولة", onPress: review }
-      : stage === "place" || stage === "payment" ? { title: "إعادة المحاولة", onPress: next } : undefined} />;
+    action={!sales.pending && !busy && (stage === "place" || stage === "payment") ? { title: "إعادة المحاولة", onPress: next } : undefined} />;
+  const askAgain = stage === "review" && !!errors.action && !sales.pending && !busy && (unsure || (!shownQuote && !sales.estimate));
   const voucherAdvice = !sales.pending && <RewardAdvice key={sales.owner} channel={wallet ? "personal" : "customer"}
     items={sales.cart} area={sales.area} province={sales.province} team={wallet ? context?.team_id : null}
     gift={sales.basketGift} selected={sales.rewardVoucher} choose={pickVoucher} hidden={hideAmounts} disabled={busy} browse={newOrder} />;
@@ -1139,7 +1137,6 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>جارٍ إرسال الطلب… انتظري تأكيد النظام، ولن يُرسل مرتين.</Txt>
           </View>}
           {actionError}
-          {unsure && !!errors.action && !busy && openCart && <Button variant="secondary" title="مراجعة السلة" onPress={openCart} />}
           {unsure && !errors.action && <Banner tone="info" message="نتحقق من السعر الآن. الأرقام أعلاه هي آخر سعر راجعتِه، ولن يُرسل الطلب قبل التأكد منها." />}
           {reviewing && sales.checked && sales.sameAgain && !sales.change && <Banner tone="info" message="تحققنا من السعر من جديد ولم يتغيّر عليكِ شيء. أكّدي الإرسال." />}
           {reviewing && sales.checked && sales.change && <PriceChangeCard change={sales.change} busy={busy} accept={sales.acceptPrice}
@@ -1150,6 +1147,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           </> : <Button send title={recovering ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : serviceReview && preview ? "تثبيت الطلب بمبلغ "+formatMoney(preview.total) : "تأكيد وإرسال الطلب"} loading={busy}
             loadingIcon={sendBag("sending")} glyph={sendBag(sendFailed ? "failed" : undefined)}
             disabled={reviewBlocked || !sales.ready || !!duplicate || !!adProblem || unsure || (reviewing && !!sales.change) || (wallet ? !sales.pending && (!sales.balanceQuote || sales.balanceQuote.remaining < 0) : !q && !sales.pending)} onPress={() => void send()} />}
+          {askAgain && openCart && <Button variant="secondary" title="مراجعة السلة" onPress={openCart} />}
+          {askAgain && <Button variant="secondary" title={quoteRefused(errors.action) ? "مراجعة السعر الجديد" : "إعادة المحاولة"} onPress={review} />}
           {!recovering && <Button variant="ghost" title="تعديل البيانات" sound={null} disabled={phase === "sending"} onPress={() => { sales.setQuote(null); setStage(choices ? "payment" : "place"); }} />}
         </Card>
       )}

@@ -75,6 +75,14 @@ function answer(u, body) {
   if (u.pathname.endsWith("/auth/v1/logout")) return [null, 204];
   if (u.pathname.endsWith("/functions/v1/app-diagnostics")) return [{ accepted: true }, 202];
   if (name === "marketer_availability_check") return { province_id: body.p_province, area_id: body.p_area, items: body.p_items.map(({ product_id, qty }) => ({ product_id, qty, state: "immediate" })) };
+  // The change-only sync: every card at first, then only what moved since her cursor.
+  if (name === (role === "supervisor" ? "supervisor_catalogue_sync" : "catalogue_sync")) {
+    const { products, ...top } = catalog(), cursor = "c1." + Buffer.from(JSON.stringify(told)).toString("hex");
+    if (body.p_cursor === cursor) return { schema: 2, mode: "delta", cursor };
+    const held = body.p_cursor ? JSON.parse(Buffer.from(body.p_cursor.slice(3), "hex").toString()) : null;
+    return held ? { schema: 2, mode: "delta", cards: products.filter((p) => held[p.id] !== p.price), cursor }
+      : { schema: 2, mode: "full", complete: true, cards: products, top, order: products.map((p) => "s:" + p.id), cursor };
+  }
   if (name === (role === "supervisor" ? "supervisor_quote_sale" : "commerce_quote_order")) { server.quotes++; return price(body.p_items, false) ?? refuse(HIDDEN); }
   if (name === (role === "supervisor" ? "supervisor_submit_sale" : "commerce_submit_order")) { server.sends.push(body); return submit(body, false); }
   if (name === "personal_order_quote") { const q = price(body.p_items, true); return q ? { ...q, available: 500000, remaining: 500000 - q.total } : refuse(HIDDEN); }
@@ -137,6 +145,8 @@ const files = http.createServer((q, r) => {
   const cart = async (product, qty) => {
     await page.goto(base + "/?s=home/product:" + product);
     await button("أضيفي إلى السلة").waitFor();
+    // Her saved profit arrives a moment after a page opened from its link; the field shows zero until then.
+    await page.waitForFunction(() => [...document.querySelectorAll("input")].some((i) => i.checkVisibility() && i.value.replace(/\D/g, "") === "2000"));
     for (let n = 1; n < qty; n++) await tap(page.getByRole("button", { name: /^زيادة/ }).filter({ visible: true }).first());
     await tap(button("أضيفي إلى السلة"));
     await button("أُضيف إلى السلة").waitFor();
@@ -185,7 +195,7 @@ const files = http.createServer((q, r) => {
     const box = await id("price-change").boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= viewport.width + 1, "the card fits the screen");
     await shot("01-price-moved", id("price-change"));
-    await tap(button("أوافق على السعر الجديد · 105,000 ل.س"));
+    await tap(button("أوافق على السعر الجديد"));
     await id("price-change").waitFor({ state: "detached" });
     await reviewed();
     await tap(sendButton());
@@ -212,7 +222,7 @@ const files = http.createServer((q, r) => {
     assert.match(await said(id("price-change-total")), /155,000[\s\S]*149,000/, "three pieces, as she left them");
     assert.ok(await inactive(sendButton()));
     await shot("02-reopened-review", id("price-change"));
-    await tap(button("أوافق على السعر الجديد · 149,000 ل.س"));
+    await tap(button("أوافق على السعر الجديد"));
     await reviewed();
     mark("a review reopened after closing the app: asked again once, shown beside the one she reviewed");
 
@@ -228,7 +238,7 @@ const files = http.createServer((q, r) => {
     await page.evaluate(() => { window.dispatchEvent(new Event("online")); });
     await id("price-change").waitFor({ timeout: 20000 });
     assert.match(await said(id("price-change-total")), /149,000[\s\S]*152,000/);
-    await tap(button("أوافق على السعر الجديد · 152,000 ل.س"));
+    await tap(button("أوافق على السعر الجديد"));
     await reviewed();
     await page.waitForTimeout(1500);
     assert.equal(server.quotes, quotes + 1, "asked once for one change");
@@ -265,7 +275,7 @@ const files = http.createServer((q, r) => {
       assert.equal(await page.getByTestId("price-change-profit").count(), 0, "a purchase has no profit row");
       const before = server.orders.length;
       assert.ok(await inactive(pay));
-      await tap(button("أوافق على السعر الجديد · 50,000 ل.س"));
+      await tap(button("أوافق على السعر الجديد"));
       await page.waitForTimeout(300);
       await tap(pay);
       await text(/استلم النظام طلبك/).waitFor();
@@ -282,7 +292,8 @@ const files = http.createServer((q, r) => {
       const kept = server.orders.length;
       server.price.p1 = 53000;
       server.down = false;
-      await tap(button("إعادة المحاولة"));
+      // The app asks by itself once the connection is back; her «إعادة المحاولة» only brings it forward, if still offered.
+      await button("إعادة المحاولة").tap({ timeout: 3000 }).catch(() => {});
       await id("outbox-change-rows").waitFor();
       assert.match(await said(id("outbox-change-p1:")), /52,000[\s\S]*55,000/);
       assert.match(await said(id("outbox-change-total")), /57,000[\s\S]*60,000/);
