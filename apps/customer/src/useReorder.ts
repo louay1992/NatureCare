@@ -16,14 +16,17 @@ export type ReorderState =
   | { phase: "loading"; slow: boolean }
   | { phase: "signedOut" }
   | { phase: "failed"; kind: "offline" | "server"; message: string }
-  /** `pricing`: a new area is being priced; what is shown stays (dimmed) until the answer lands. */
+  /** `pricing`: a new area (or a retry) is being priced; what is shown stays (dimmed) until the answer lands. */
   | { phase: "ready"; answer: ReorderAnswer; pricing: boolean; error: string | null };
 
-/** Her order at today's prices. `session` changes when she signs in, to read again; `area` asks for another area. */
-export function useReorder(id: string, session: number) {
-  const [area, setArea] = useState<string | null>(null);
+type Inner = Exclude<ReorderState, { phase: "ready" }> | { phase: "ready"; answer: ReorderAnswer; for: string; retrying: boolean; error: string | null };
+
+/** Her order at today's prices. `session` changes when she signs in, to read again; `area` (from the address) asks for
+ *  another area than the order's. */
+export function useReorder(id: string, session: number, area: string | null) {
+  const key = area ?? "";
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<ReorderState>({ phase: "loading", slow: false });
+  const [state, setState] = useState<Inner>({ phase: "loading", slow: false });
   const shown = useRef<ReorderAnswer | null>(null);
   useEffect(() => {
     let alive = true;
@@ -31,10 +34,10 @@ export function useReorder(id: string, session: number) {
     void (async () => {
       try {
         if (!(await sessionUser())) { if (alive) setState({ phase: "signedOut" }); return; }
-        const answer = await reorderPreview(id, area);
+        const answer = await reorderPreview(id, key || null);
         if (!alive) return;
         shown.current = answer;
-        setState({ phase: "ready", answer, pricing: false, error: null });
+        setState({ phase: "ready", answer, for: key, retrying: false, error: null });
       } catch (error) {
         if (!alive) return;
         if (error instanceof AccountError && signedOutError(error.code)) { setState({ phase: "signedOut" }); return; }
@@ -42,17 +45,39 @@ export function useReorder(id: string, session: number) {
         const message = offline ? error.message : error instanceof AccountError && error.code === "AREA" ? error.message
           : "تعذّر تسعير الطلب الآن. أعد المحاولة بعد قليل.";
         // A new area that could not be priced leaves the last comparison in place, with the reason beside it.
-        if (shown.current) setState({ phase: "ready", answer: shown.current, pricing: false, error: message });
+        if (shown.current) setState({ phase: "ready", answer: shown.current, for: key, retrying: false, error: message });
         else setState({ phase: "failed", kind: offline ? "offline" : "server", message });
       } finally { clearTimeout(slow); }
     })();
     return () => { alive = false; clearTimeout(slow); };
-  }, [id, session, area, attempt]);
-  // What is shown stays, dimmed, while the new answer comes.
-  const busy = () => setState((s) => (s.phase === "ready" ? { ...s, pricing: true, error: null } : { phase: "loading", slow: false }));
-  const retry = useCallback(() => { busy(); setAttempt((n) => n + 1); }, []);
-  const chooseArea = useCallback((next: string) => { if (next === area) return; busy(); setArea(next); }, [area]);
-  return { state, retry, area, chooseArea };
+  }, [id, session, key, attempt]);
+  const retry = useCallback(() => {
+    setState((s) => (s.phase === "ready" ? { ...s, retrying: true, error: null } : { phase: "loading", slow: false }));
+    setAttempt((n) => n + 1);
+  }, []);
+  // A new area is priced from the moment the address names it: what she reads stays, dimmed, until its answer.
+  const view: ReorderState = state.phase === "ready"
+    ? { phase: "ready", answer: state.answer, pricing: state.for !== key || state.retrying, error: state.for === key ? state.error : null }
+    : state;
+  return { state: view, retry };
+}
+
+const PLACED = "naturecare.customer.orders.reorder-placed.";
+export type Placed = { id: string; order_no: number | string };
+/** The order a reorder already gave, so Back onto its comparison says so before a second one. */
+export async function keepPlaced(order: string, placed: Placed) { await save(PLACED + order, JSON.stringify(placed)); }
+export function usePlaced(order: string) {
+  const [placed, setPlaced] = useState<{ order: string; value: Placed | null } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void load(PLACED + order).then((text) => {
+      let value: Placed | null = null;
+      try { value = text ? (JSON.parse(text) as Placed) : null; } catch { value = null; }
+      if (alive) setPlaced({ order, value });
+    });
+    return () => { alive = false; };
+  }, [order]);
+  return placed && placed.order === order ? placed.value : null;
 }
 
 const kept = new Map<string, ReorderDraft>();

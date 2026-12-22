@@ -22,23 +22,25 @@ import { arDigits, money, piecesText } from "../format";
 import { PageHeader, tabular } from "../orderParts";
 import { changeLook, differenceWords, headline, missingWords, piecesAt, placeNotes, totalRows, type ReorderAnswer, type ReorderArea,
   type ReorderLine, type ReorderOk } from "../reorder";
-import type { ReorderState } from "../useReorder";
+import type { Placed, ReorderState } from "../useReorder";
 import { Column, Picture, PrimaryButton, T, rtlRow } from "../ui";
 import { placeWords } from "./CheckoutScreen";
 
 const WIDE = 900;
 const RISE = 6;
 
-export function ReorderScreen({ state, retry, chooseArea, back, signIn, openOrders, shop, confirm, toCart }: {
+export function ReorderScreen({ state, retry, chooseArea, back, signIn, openOrders, openOrder, shop, confirm, toCart, placed }: {
   state: ReorderState; retry: () => void; chooseArea: (area: string) => void; back: () => void; signIn: () => void;
-  openOrders: () => void; shop: (code: string | null) => void;
+  openOrders: () => void; openOrder: (id: string) => void; shop: (code: string | null) => void;
   confirm: (answer: ReorderOk) => void; toCart: (code: string, answer: ReorderOk) => void;
+  /** The order this comparison already gave on this device (Back from «وصل طلبك»), said before a second one. */
+  placed: Placed | null;
 }) {
   const theme = useUITheme();
   const frame = (child: React.ReactNode, testID: string) => (
     <ScrollView contentContainerStyle={{ paddingBottom: 32 }} testID="reorder">
       <Column style={{ maxWidth: 640, gap: 16 }}>
-        <PageHeader title="أعد الطلب" subtitle="بأسعار اليوم، قبل أن يُسجَّل أي طلب" back={back} backLabel="رجوع إلى الطلب" testID="reorder" />
+        <PageHeader title="أعد الطلب" subtitle="بأسعار اليوم، قبل أن يُسجَّل أي طلب" back={back} backLabel="رجوع" testID="reorder" />
         <View testID={testID}>{child}</View>
       </Column>
     </ScrollView>
@@ -84,13 +86,14 @@ export function ReorderScreen({ state, retry, chooseArea, back, signIn, openOrde
         body={`عرض المعرض على هذه المنتجات يحتاج منتجات أكثر. افتح المعرض وعدّل السلة.${a.missing.length ? ` وبعضها غير متاح الآن: ${a.missing.map((l) => l.name ?? "منتج").join("، ")}.` : ""}`}
         action={<PrimaryButton tone="soft" label={a.store.name ? `تسوّق من ${a.store.name}` : "افتح المعرض"} onPress={() => shop(a.store.code)} testID="reorder-profit-shop" />} />,
       "reorder-needs-profit");
-    default: return <Comparison answer={a} pricing={state.pricing} error={state.error} back={back} chooseArea={chooseArea} confirm={confirm} toCart={toCart} />;
+    default: return <Comparison answer={a} pricing={state.pricing} error={state.error} back={back} chooseArea={chooseArea} confirm={confirm} toCart={toCart}
+      placed={placed} openOrder={openOrder} />;
   }
 }
 
-function Comparison({ answer, pricing, error, back, chooseArea, confirm, toCart }: {
+function Comparison({ answer, pricing, error, back, chooseArea, confirm, toCart, placed, openOrder }: {
   answer: ReorderOk; pricing: boolean; error: string | null; back: () => void; chooseArea: (area: string) => void;
-  confirm: (answer: ReorderOk) => void; toCart: (code: string, answer: ReorderOk) => void;
+  confirm: (answer: ReorderOk) => void; toCart: (code: string, answer: ReorderOk) => void; placed: Placed | null; openOrder: (id: string) => void;
 }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
@@ -109,13 +112,27 @@ function Comparison({ answer, pricing, error, back, chooseArea, confirm, toCart 
   const notes = placeNotes(answer);
   const no = arDigits(String(answer.order.order_no));
   const code = answer.store.code;
+  const placedNo = placed ? arDigits(String(placed.order_no)) : null;
   const actions = (
     <View style={{ gap: 8 }}>
       {!!error && <Note tone="problem" text={error} />}
-      <PrimaryButton label="تأكيد الطلب بأسعار اليوم" onPress={() => confirm(answer)} disabled={pricing} testID="reorder-confirm"
+      {/* While a new area is priced the buttons wait, and say why. */}
+      {pricing && <View style={[rtlRow, { gap: 8, justifyContent: "center" }]} accessibilityLiveRegion="polite" testID="reorder-pricing">
+        <StateGlyph meaning="info" size={16} play={false} /><T size={13} color={theme.inkSoft}>نسعّر طلبك بأسعار اليوم للمنطقة التي اخترتها…</T>
+      </View>}
+      {placed && <PrimaryButton label={`افتح طلبك الجديد رقم ${placedNo}`} onPress={() => openOrder(placed.id)} testID="reorder-placed-open" />}
+      <PrimaryButton label={placed ? "اطلبه مرة أخرى بأسعار اليوم" : "تأكيد الطلب بأسعار اليوم"} onPress={() => confirm(answer)} disabled={pricing}
+        tone={placed ? "soft" : "brand"} testID="reorder-confirm"
         hint={`يفتح تأكيد الطلب بإجمالي ${money(answer.totals.now_total)}، ولا يُسجَّل شيء قبل أن تؤكد هناك`} />
       {!!code && <PrimaryButton tone="soft" label="تعديل السلة" onPress={() => toCart(code, answer)} disabled={pricing} testID="reorder-cart"
         icon={<ShoppingCart size={18} color={theme.brand} />} hint="يضع منتجات اليوم في سلتك لتعدّلها قبل الطلب" />}
+    </View>
+  );
+  const done = placed && (
+    <View style={[rtlRow, { gap: 10, alignItems: "flex-start", backgroundColor: theme.successSoft, borderRadius: theme.radius.lg, padding: 14 }]}
+      accessibilityLiveRegion="polite" testID="reorder-placed">
+      <StateGlyph meaning="done" size={22} play={false} />
+      <T size={14} color={theme.success} style={{ flex: 1 }}>أكّدتَ إعادة هذا الطلب، وهو طلبك رقم {placedNo}. لا حاجة لتأكيده مرة ثانية.</T>
     </View>
   );
   const list = (
@@ -150,6 +167,7 @@ function Comparison({ answer, pricing, error, back, chooseArea, confirm, toCart 
         <Column style={{ maxWidth: wide ? 1080 : 640, gap: 16 }}>
           <PageHeader title="أعد الطلب" subtitle={`طلبك رقم ${no} بأسعار اليوم${answer.store.name ? `، من ${answer.store.name}` : ""}`} back={back}
             backLabel="رجوع إلى الطلب" testID="reorder" />
+          {done}
           <Animated.View style={{ opacity: dim }} accessibilityState={{ busy: pricing }} aria-busy={pricing}>
             {wide ? (
               <View style={[rtlRow, { gap: 20, alignItems: "flex-start" }]}>
@@ -206,7 +224,7 @@ function Change({ look }: { look: ReturnType<typeof changeLook> }) {
   const c = meaningColors(theme, look.meaning);
   const Icon = CHANGE_ICONS[look.icon];
   return (
-    <View style={[rtlRow, { alignSelf: "flex-start", gap: 4, backgroundColor: c.fill, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }]}>
+    <View style={[rtlRow, { alignSelf: "flex-end", gap: 4, backgroundColor: c.fill, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }]}>
       <Icon size={14} color={c.ink} />
       <T size={12} bold color={c.ink}>{look.label}</T>
     </View>
@@ -221,12 +239,14 @@ function AreaCard({ code, area, chooseArea, pricing, notes = [] }: {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
   const [places, setPlaces] = useState<Places | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!code) return;
     let alive = true;
-    readPlaces(code).then((p) => { if (alive) setPlaces(p); }).catch(() => undefined);
+    readPlaces(code).then((p) => { if (alive) { setPlaces(p); setFailed(false); } }).catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [code]);
+  }, [code, attempt]);
   const now = area.now;
   return (
     <Card title="إلى أين يصل" icon={<MapPin size={18} color={theme.brand} />} testID="reorder-area">
@@ -238,34 +258,51 @@ function AreaCard({ code, area, chooseArea, pricing, notes = [] }: {
         provinces={places.provinces.map((p) => ({ id: p.id, name: p.name }))}
         areas={places.provinces.flatMap((p) => p.areas.map((x) => ({ id: x.id, name: x.name, province_id: p.id })))}
         onChange={(_p, next) => { if (!pricing && next) chooseArea(next); }} />}
+      {failed && !places && <View style={{ gap: 8 }} testID="reorder-area-failed">
+        <Note tone="problem" text="تعذّر فتح قائمة المناطق، فلا يمكن تغيير المنطقة الآن. الأسعار أعلاه لهذه المنطقة." />
+        <PrimaryButton tone="soft" label="حاول مجدداً" onPress={() => setAttempt((n) => n + 1)} testID="reorder-area-retry" />
+      </View>}
       {notes.map((n) => <Note key={n} tone="info" text={n} />)}
     </Card>
   );
 }
 
-/** The totals then and now, side by side, and the difference in words. */
+/** The totals then and now, side by side (each its own line on the narrowest phones), and the difference in words: a
+ *  real drop in green, a rise in the warning ink, and a total that is lower only because a line is left out said so. */
 function Totals({ answer }: { answer: ReorderOk }) {
   const theme = useUITheme();
+  const { width } = useWindowDimensions();
+  const narrow = width < 360;
   const rows = totalRows(answer.totals);
+  const diff = differenceWords(answer);
   return (
     <Card title="المبلغ" testID="reorder-totals">
-      <View style={[rtlRow, { gap: 8 }]} importantForAccessibility="no-hide-descendants" aria-hidden>
+      {!narrow && <View style={[rtlRow, { gap: 8 }]} importantForAccessibility="no-hide-descendants" aria-hidden>
         <View style={{ flex: 1 }} />
-        <T size={12} color={theme.inkSoft} center style={{ width: 92 }}>طلبك السابق</T>
-        <T size={12} bold color={theme.inkSoft} center style={{ width: 96 }}>اليوم</T>
-      </View>
-      {rows.map((r) => (
-        <View key={r.key} style={[rtlRow, { gap: 8, alignItems: "center" }]} testID={`reorder-total-${r.key}`} accessible
-          accessibilityLabel={`${r.label}: في طلبك السابق ${money(r.then)}، واليوم ${money(r.now)}`}>
-          <T size={r.strong ? 15 : 14} bold={r.strong} style={{ flex: 1 }}>{r.label}</T>
-          <T size={13} color={theme.inkSoft} center style={[tabular, { width: 92 }]}>{money(r.then)}</T>
-          <View style={{ width: 96, alignItems: "center" }}>
-            {r.strong ? <OfferPrice amount={money(r.now)} size="regular" emphasize accessible={false} />
-              : <T size={14} center style={tabular}>{money(r.now)}</T>}
+        <T size={12} color={theme.inkSoft} center style={{ minWidth: 92 }}>طلبك السابق</T>
+        <T size={12} bold color={theme.inkSoft} center style={{ minWidth: 104 }}>اليوم</T>
+      </View>}
+      {rows.map((r) => {
+        const now = r.strong ? <OfferPrice amount={money(r.now)} size="regular" emphasize accessible={false} /> : <T size={14} center style={tabular}>{money(r.now)}</T>;
+        return (
+          <View key={r.key} testID={`reorder-total-${r.key}`} accessible accessibilityLabel={`${r.label}: في طلبك السابق ${money(r.then)}، واليوم ${money(r.now)}`}
+            style={narrow ? { gap: 2 } : [rtlRow, { gap: 8, alignItems: "center" }]}>
+            <T size={r.strong ? 15 : 14} bold={r.strong} style={narrow ? undefined : { flex: 1 }}>{r.label}</T>
+            {narrow ? (
+              <View style={[rtlRow, { justifyContent: "space-between", gap: 8, flexWrap: "wrap" }]}>
+                <T size={13} color={theme.inkSoft} style={tabular}>كان {money(r.then)}</T>
+                <View style={[rtlRow, { gap: 4 }]}><T size={13} color={theme.inkSoft}>اليوم</T>{now}</View>
+              </View>
+            ) : <>
+              <T size={13} color={theme.inkSoft} center style={[tabular, { minWidth: 92, flexShrink: 0 }]}>{money(r.then)}</T>
+              <View style={{ minWidth: 104, flexShrink: 0, alignItems: "center" }}>{now}</View>
+            </>}
           </View>
-        </View>
-      ))}
-      <T size={13} bold color={theme.brand} testID="reorder-difference">{differenceWords(answer.totals.then_total, answer.totals.now_total)}</T>
+        );
+      })}
+      <T size={13} bold color={diff.meaning === "done" ? theme.success : diff.meaning === "attention" ? theme.warning : theme.ink} testID="reorder-difference">
+        {diff.text}
+      </T>
       {answer.missing.length > 0 && <T size={12} color={theme.inkSoft}>إجمالي اليوم بلا المنتجات غير المتاحة، ومعه أجرة التوصيل والعروض كما هي اليوم.</T>}
     </Card>
   );

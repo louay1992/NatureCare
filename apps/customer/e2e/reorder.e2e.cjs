@@ -84,11 +84,13 @@ test("a delivered order → «أعد الطلب» → a dearer line and a missin
 
   assert.equal(await id(page, "reorder-headline").innerText(), "ارتفع سعر منتج واحد، ومنتج واحد غير متاح الآن. لن يُسجَّل طلب قبل أن تؤكد.");
   // The rose: then and now, and its move in words beside its icon.
-  assert.match(await id(page, `reorder-line-${ROSE}`).innerText(), /كريم الورد[\s\S]*كان ٢ × ١١٥ ل\.س[\s\S]*اليوم ٢ × ١١٩ ل\.س[\s\S]*ارتفع السعر/);
-  assert.equal(await id(page, `reorder-line-${ROSE}`).getAttribute("aria-label"), "كريم الورد المرطّب · أحمر، قطعتان، كان ٢٣٠ ل.س، اليوم ٢٣٨ ل.س، ارتفع السعر");
+  assert.match(await id(page, `reorder-line-${ROSE}`).innerText(), /كريم الورد[\s\S]*كان ٢ × ١١٥\sل\.س[\s\S]*اليوم ٢ × ١١٩\sل\.س[\s\S]*ارتفع السعر/);
+  assert.equal(await id(page, `reorder-line-${ROSE}`).getAttribute("aria-label"), "كريم الورد المرطّب · أحمر، قطعتان، كان ٢٣٠\u00a0ل.س، اليوم ٢٣٨\u00a0ل.س، ارتفع السعر");
   // The oil is said, with its reason, apart: not added, not swapped.
   assert.match(await id(page, "reorder-missing").innerText(), /لن يدخل الطلب الجديد[\s\S]*لم تُضف ولم تُستبدل[\s\S]*زيت الأرغان النقي[\s\S]*لم يعد في المعرض/);
-  assert.match(await id(page, "reorder-total-total").getAttribute("aria-label"), /الإجمالي: في طلبك السابق .* واليوم ٢٤٥ ل\.س/);
+  assert.match(await id(page, "reorder-total-total").getAttribute("aria-label"), /الإجمالي: في طلبك السابق .* واليوم ٢٤٥\sل\.س/);
+  // Lower only because the oil does not come: said so, and the prices of what comes are compared on their own.
+  assert.equal(await id(page, "reorder-difference").innerText(), "الإجمالي أقل لأن منتجاً واحداً لن يدخل الطلب الجديد. أسعار ما يدخله أكثر بـ ٨\u00a0ل.س.");
   assert.match(await id(page, "reorder-area").innerText(), /إلى أين يصل[\s\S]*Mazza/);
   await shot(page, "390-reorder");
   await fullShot(page, "reorder", "390-reorder-full");
@@ -103,7 +105,7 @@ test("a delivered order → «أعد الطلب» → a dearer line and a missin
   await id(page, "reorder-confirm").click();
   await page.waitForURL(`${BASE}/s/${ready.stores.rana}/checkout?reorder=${order}`);
   await id(page, "checkout-summary").waitFor();
-  assert.match(await id(page, "checkout-summary").innerText(), /كريم الورد المرطّب · أحمر × 2[\s\S]*٢٣٨ ل\.س/);
+  assert.match(await id(page, "checkout-summary").innerText(), /كريم الورد المرطّب · أحمر × 2[\s\S]*٢٣٨\sل\.س/);
   assert.doesNotMatch(await id(page, "checkout-summary").innerText(), /زيت/);
   assert.match(await id(page, "checkout-total").innerText(), /٢٤٥/);
   assert.equal(await id(page, "checkout-name").inputValue(), ready.reorder.name);
@@ -117,18 +119,28 @@ test("a delivered order → «أعد الطلب» → a dearer line and a missin
   // The store's name reads after the verb, whatever it starts with (never «تتابع معرض …»).
   assert.equal(await id(page, "checkout-done-follows").innerText(), "يتابع طلبك معرض رنا، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.");
   await shot(page, "390-reorder-done");
-  await id(page, "checkout-done-follow").click();
+  // «العودة إلى المعرض» goes to the store, in place of the confirmation; Back from there lands on the comparison, which
+  // says the order is in and leads to it, before any second one.
+  await id(page, "checkout-done-back").click();
+  await page.waitForURL(`${BASE}/s/${ready.stores.rana}`);
+  await page.goBack();
+  await page.waitForURL(`${BASE}/orders/${order}/reorder`);
+  await id(page, "reorder-placed").waitFor();
+  assert.match(await id(page, "reorder-placed").innerText(), new RegExp(`طلبك رقم ${no}`));
+  assert.match(await id(page, "reorder-confirm").innerText(), /اطلبه مرة أخرى/);
+  await shot(page, "390-reorder-placed");
+  await id(page, "reorder-placed-open").click();
   await id(page, "order-hero").waitFor();
-  assert.match(await id(page, "order-items").innerText(), /كريم الورد[\s\S]*٢ × ١١٩ ل\.س/);
+  assert.match(await id(page, "order-items").innerText(), /كريم الورد[\s\S]*٢ × ١١٩\sل\.س/);
   assert.doesNotMatch(await id(page, "order-items").innerText(), /زيت/);
 
   // The old order is as it was.
   await page.goto(`${BASE}/orders/${order}`);
   await id(page, "order-receipt").waitFor();
   assert.equal(await id(page, "order-receipt").innerText(), oldReceipt);
+  // Her list (first from what the device kept, then read afresh) holds both orders.
   await page.goto(`${BASE}/orders`);
-  await cards(page).first().waitFor();
-  assert.equal(await cards(page).count(), 2);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid^="order-card-"]').length === 2, null, { timeout: 10000 });
   muna = await context.storageState();
   assert.deepEqual(errors, []);
   await context.close();
@@ -196,7 +208,7 @@ test("offline, a server fault, nothing left and a paused store: each says what i
   const area = { then: null, now: null, changed: false };
   await page.route(preview, (route) => route.fulfill({ json: { status: "nothing", area, store, missing: [
     { product_id: ROSE, option_id: ROSE, name: "كريم الورد المرطّب · أحمر", qty: 2, then_unit_price: 115, then_line_total: 230, change: "missing", reason: "unavailable" },
-    { product_id: OIL, name: "زيت الأرغان النقي", qty: 1, then_unit_price: 58, then_line_total: 58, change: "missing", reason: "short", available: 1 }] } }));
+    { product_id: OIL, name: "زيت الأرغان النقي", qty: 2, then_unit_price: 58, then_line_total: 116, change: "missing", reason: "short", available: 1 }] } }));
   await page.reload();
   await id(page, "reorder-nothing").waitFor();
   assert.match(await id(page, "reorder-nothing").innerText(), /لا شيء من هذا الطلب متاح الآن[\s\S]*غير متوفر في منطقتك الآن[\s\S]*المتوفر قطعة واحدة فقط/);

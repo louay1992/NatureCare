@@ -37,7 +37,7 @@ test("each line's move is told in words, with an icon that only repeats them", (
   assert.equal(changeLook({ change: "missing", reason: "not_in_store" }).label, "لم يعد في المعرض");
   assert.equal(missingWords({ reason: "unavailable" }), "غير متوفر في منطقتك الآن");
   assert.equal(missingWords({ reason: "short", available: 2 }), "المتوفر قطعتان فقط في منطقتك الآن");
-  assert.equal(piecesAt(2, 115), "٢ × ١١٥ ل.س");
+  assert.equal(piecesAt(2, 115), "٢ × ١١٥\u00a0ل.س");
 });
 
 test("the headline says what moved and what cannot come, and that nothing is ordered yet", () => {
@@ -45,6 +45,9 @@ test("the headline says what moved and what cannot come, and that nothing is ord
   assert.equal(headline({ lines: [line({}), line({ product_id: OIL })], missing: [] }), "الأسعار اليوم كما دفعتها في طلبك السابق. لن يُسجَّل طلب قبل أن تؤكد.");
   assert.equal(headline({ lines: [line({ change: "down" }), line({ change: "down" })], missing: [line({ change: "missing" }), line({ change: "missing" })] }),
     "انخفض سعر منتجين، ومنتجان غير متاحين الآن. لن يُسجَّل طلب قبل أن تؤكد.");
+  const gone = (n: number) => Array.from({ length: n }, () => line({ change: "missing" }));
+  assert.match(headline({ lines: [], missing: gone(3) }), /^٣ منتجات غير متاحة الآن\./);
+  assert.match(headline({ lines: [], missing: gone(11) }), /^١١ منتجاً غير متاح الآن\./);
 });
 
 test("another area, a door delivery the area no longer offers, and another store are each said", () => {
@@ -60,9 +63,13 @@ test("another area, a door delivery the area no longer offers, and another store
 
 test("the totals then and now, and the difference in words", () => {
   assert.deepEqual(totalRows(answer().totals).map((r) => [r.key, r.then, r.now]), [["items", 288, 238], ["delivery", 0, 7], ["total", 288, 245]]);
-  assert.equal(differenceWords(288, 245), "أقل بـ ٤٣ ل.س من طلبك السابق");
-  assert.equal(differenceWords(237, 245), "أكثر بـ ٨ ل.س من طلبك السابق");
-  assert.equal(differenceWords(237, 237), "المبلغ نفسه كطلبك السابق");
+  // A line left out is not a saving: the total is lower because the oil does not come, while the rose's price rose.
+  assert.deepEqual(differenceWords(answer()), { meaning: "attention",
+    text: "الإجمالي أقل لأن منتجاً واحداً لن يدخل الطلب الجديد. أسعار ما يدخله أكثر بـ ٨\u00a0ل.س." });
+  const all = (then_total: number, now_total: number) => ({ lines: [line({})], missing: [], totals: { ...answer().totals, then_total, now_total } });
+  assert.deepEqual(differenceWords(all(288, 245)), { text: "أقل بـ ٤٣\u00a0ل.س من طلبك السابق", meaning: "done" });
+  assert.deepEqual(differenceWords(all(237, 245)), { text: "أكثر بـ ٨\u00a0ل.س من طلبك السابق", meaning: "attention" });
+  assert.deepEqual(differenceWords(all(237, 237)), { text: "المبلغ نفسه كطلبك السابق", meaning: "none" });
 });
 
 test("the confirmation takes the quoted request as it is, and the old order's recipient fills its form", () => {

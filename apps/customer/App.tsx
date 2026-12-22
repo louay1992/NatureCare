@@ -23,7 +23,7 @@ import { OrderScreen } from "./src/screens/OrderScreen";
 import { OrdersScreen } from "./src/screens/OrdersScreen";
 import { ReorderScreen } from "./src/screens/ReorderScreen";
 import { addToCart, checkoutDraft } from "./src/reorder";
-import { keepCartLines, keepDraft, takeCartLines, useDraft, useReorder } from "./src/useReorder";
+import { keepCartLines, keepDraft, takeCartLines, useDraft, usePlaced, useReorder } from "./src/useReorder";
 import { useAccount } from "./src/useAccount";
 import { PreviewBanner } from "./src/ui";
 import { useCart } from "./src/useCart";
@@ -109,7 +109,9 @@ function OrdersRoute({ route, go, back, step }: {
               back={() => back({ kind: "orders", view: { tab: route.tab } })} openOrders={() => go({ kind: "orders", view: {} }, "replace")}
               reorder={() => go({ kind: "reorder", id: route.id, tab: route.tab })} />
           : route.kind === "reorder"
-          ? <ReorderPage id={route.id} session={session} signIn={signIn}
+          ? <ReorderPage id={route.id} area={route.area ?? null} session={session} signIn={signIn}
+              chooseArea={(area) => go({ ...route, area }, "replace")}
+              openOrder={(id) => go({ kind: "order", id })}
               back={() => back({ kind: "order", id: route.id, tab: route.tab })} openOrders={() => go({ kind: "orders", view: {} }, "replace")}
               shop={(code) => go(code ? { kind: "store", code, view: {} } : store ? { kind: "store", code: store.code, view: {} } : { kind: "home" })}
               // On to the confirmation with exactly these lines and this quote, kept for it first (a reload of it finds them).
@@ -137,9 +139,11 @@ function OrderPage({ id, session, ...rest }: { id: string; session: number; sign
   return <OrderScreen state={state} retry={retry} {...rest} />;
 }
 
-function ReorderPage({ id, session, ...rest }: { id: string; session: number } & Omit<React.ComponentProps<typeof ReorderScreen>, "state" | "retry" | "chooseArea">) {
-  const { state, retry, chooseArea } = useReorder(id, session);
-  return <ReorderScreen state={state} retry={retry} chooseArea={chooseArea} {...rest} />;
+function ReorderPage({ id, area, session, ...rest }: { id: string; area: string | null; session: number }
+  & Omit<React.ComponentProps<typeof ReorderScreen>, "state" | "retry" | "placed">) {
+  const { state, retry } = useReorder(id, session, area);
+  const placed = usePlaced(id);
+  return <ReorderScreen state={state} retry={retry} placed={placed} {...rest} />;
 }
 
 function StoreRoute({ route, go, back, step }: {
@@ -217,6 +221,8 @@ function StoreRoute({ route, go, back, step }: {
             : route.kind === "checkout"
             ? <CheckoutScreen store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)}
                 reorder={reorder ? { order: reorder, draft: draft.draft } : undefined}
+                // «العودة إلى المعرض» after an order goes to the store, never back to the comparison it came from.
+                leave={reorder ? () => go({ kind: "store", code: route.code, view: {} }, "replace") : undefined}
                 toCart={(items) => { putInCart(items); go({ kind: "store", code: route.code, view: { cart: true } }, "replace"); }}
                 goToStore={(code) => go({ kind: "store", code, view: {} })} openOrder={(id) => {
                   // One move (both updates land in one render): the finished checkout becomes «طلباتي» in the history and

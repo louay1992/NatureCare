@@ -65,7 +65,11 @@ export function changeLook(line: Pick<ReorderLine, "change" | "reason" | "availa
 export const piecesAt = (qty: number, unit: number) => `${qty.toLocaleString("ar-SY")} × ${money(unit)}`;
 
 const counted = (n: number) => plural(n, "منتج واحد", "منتجين", "منتجات", "منتجاً");
-const notAvailable = (n: number) => (n === 1 ? "منتج واحد غير متاح الآن" : n === 2 ? "منتجان غير متاحين الآن" : `${plural(n, "", "", "منتجات", "منتجاً")} غير متاحة الآن`);
+// «٣ منتجات غير متاحة» (3–10, plural) but «١١ منتجاً غير متاح» (11 and above, the singular accusative).
+const notAvailable = (n: number) => (n === 1 ? "منتج واحد غير متاح الآن" : n === 2 ? "منتجان غير متاحين الآن"
+  : `${plural(n, "", "", "منتجات", "منتجاً")} ${n % 100 >= 3 && n % 100 <= 10 ? "غير متاحة" : "غير متاح"} الآن`);
+const leftOut = (n: number) => (n === 1 ? "منتجاً واحداً لن يدخل الطلب الجديد" : n === 2 ? "منتجين لن يدخلا الطلب الجديد"
+  : `${plural(n, "", "", "منتجات", "منتجاً")} لن تدخل الطلب الجديد`);
 
 /** The sentence over the comparison: what moved, what cannot come, and that nothing is ordered before she confirms. */
 export function headline(answer: Pick<ReorderOk, "lines" | "missing">): string {
@@ -102,10 +106,17 @@ export function totalRows(t: ReorderOk["totals"]): TotalRow[] {
   ];
 }
 
-/** Today's total against the old one, in words. */
-export function differenceWords(then: number, now: number) {
-  const d = Math.round(Number(now) - Number(then));
-  return d > 0 ? `أكثر بـ ${money(d)} من طلبك السابق` : d < 0 ? `أقل بـ ${money(-d)} من طلبك السابق` : "المبلغ نفسه كطلبك السابق";
+/** Today against the old order, in words, and what the move means. A line left out is not a saving: when one is, the
+ *  total's move is said with its reason, and the prices are compared on the lines that come only. */
+export function differenceWords(answer: Pick<ReorderOk, "lines" | "missing" | "totals">): { text: string; meaning: Meaning | "none" } {
+  const move = (d: number, more: string, less: string, same: string) => (d > 0 ? `${more} ${money(d)}` : d < 0 ? `${less} ${money(-d)}` : same);
+  const tone = (d: number): Meaning | "none" => (d > 0 ? "attention" : d < 0 ? "done" : "none");
+  const total = Math.round(Number(answer.totals.now_total) - Number(answer.totals.then_total));
+  if (!answer.missing.length) return { text: move(total, "أكثر بـ", "أقل بـ", "المبلغ نفسه كطلبك السابق") + (total ? " من طلبك السابق" : ""), meaning: tone(total) };
+  const kept = answer.lines.filter((l) => l.change !== "missing");
+  const prices = Math.round(kept.reduce((n, l) => n + Number(l.now_line_total ?? 0) - Number(l.then_line_total), 0));
+  const why = `الإجمالي ${total < 0 ? "أقل" : total > 0 ? "أكثر" : "كما كان"} لأن ${leftOut(answer.missing.length)}.`;
+  return { text: `${why} ${move(prices, "أسعار ما يدخله أكثر بـ", "أسعار ما يدخله أقل بـ", "أسعار ما يدخله كما كانت")}.`, meaning: tone(prices) };
 }
 
 /** What the confirmation takes from the comparison: exactly the request the fresh quote answered (its lines, place and

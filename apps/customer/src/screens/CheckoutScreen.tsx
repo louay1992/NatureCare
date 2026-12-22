@@ -32,7 +32,7 @@ import { Column, IconButton, PrimaryButton, Press, T, rtlRow } from "../ui";
 import { THRESHOLD_EXCLUDED, thresholdNextText } from "../threshold";
 import { RETURN_POLICY } from "../orders";
 import { draftForm, type ReorderDraft } from "../reorder";
-import { forgetDraft } from "../useReorder";
+import { forgetDraft, keepPlaced } from "../useReorder";
 
 type Ok = Extract<QuoteReply, { status: "ok" }>;
 type Changed = Extract<SubmitReply, { status: "changed" }>;
@@ -48,7 +48,7 @@ export const placeWords = {
   tryAnother: "جرّب اسماً آخر.", tryAnotherOrBrowse: "جرّب اسماً آخر أو تصفّح المحافظات.",
 };
 
-export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore, openOrder, reorder, toCart }: {
+export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore, openOrder, reorder, toCart, leave }: {
   store: OpenStore; cart: CartApi; account: AccountApi; back: () => void; openCart: () => void; openSignIn: () => void; goToStore: (code: string) => void;
   /** «تابع طلبك»: from «وصل طلبك» into the order itself. */
   openOrder: (id: string) => void;
@@ -56,6 +56,8 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   reorder?: { order: string; draft: ReorderDraft | null };
   /** A reorder's lines into her cart, to change them there (a line short in her area). */
   toCart?: (items: ServerItem[]) => void;
+  /** «العودة إلى المعرض» once the order is in (the store, in place of this page); `back` otherwise. */
+  leave?: () => void;
 }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
@@ -138,7 +140,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       const reply = await submitOrder(attempt.current.key, ok.quote.id, payload);
       if (reply.status === "ok") {
         attempt.current = null; setSaved(quoteSaving(ok)); setPlaced(reply); void account.ordered();
-        if (fixed) void forgetDraft(fixed.order);
+        if (fixed) { void forgetDraft(fixed.order); void keepPlaced(fixed.order, { id: reply.order.id, order_no: reply.order.order_no }); }
         return;
       }
       if (reply.status === "changed") { setChanged({ key: request, reply }); return; }
@@ -176,7 +178,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     </View>
   );
 
-  if (placed) return <Placed placed={placed} saved={saved} seller={store.store.display_name} back={back} follow={() => openOrder(placed.order.id)} />;
+  if (placed) return <Placed placed={placed} saved={saved} seller={store.store.display_name} back={leave ?? back} follow={() => openOrder(placed.order.id)} />;
 
   const gate = (() => {
     if (state.phase === "checking") return <T size={15} center color={theme.inkSoft}>نتحقق من حسابك…</T>;

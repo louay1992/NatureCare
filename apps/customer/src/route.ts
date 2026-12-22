@@ -8,7 +8,8 @@
 //   /c/<token>                 a cart she prepared for this customer (stage 3; read here so a link never falls through)
 //   /orders[?tab=active]       «طلباتي»: her orders, one tab at a time (signed in; a signed-out visit signs in and stays)
 //   /orders/<orderId>          one of her orders: where it is now, what comes next, its steps and its receipt
-//   /orders/<orderId>/reorder  «أعد الطلب»: that order at today's prices, then and now, before anything is created
+//   /orders/<orderId>/reorder[?area=]  «أعد الطلب»: that order at today's prices, then and now, before anything is
+//                              created (`area`: another area she chose, kept through the confirmation and Back)
 //
 // The store's own view state (search, sort, category, the open cart) rides in the query, so a reload or the browser's
 // back button returns to exactly what the customer was looking at.
@@ -33,7 +34,7 @@ export type Route =
   | { kind: "orders"; view: OrdersView }
   /** `tab`: the list it was opened from, so Back from a link lands on that tab. */
   | { kind: "order"; id: string; tab?: OrdersView["tab"] }
-  | { kind: "reorder"; id: string; tab?: OrdersView["tab"] }
+  | { kind: "reorder"; id: string; tab?: OrdersView["tab"]; area?: string }
   | { kind: "unknown"; path: string };
 
 const CODE = /^[A-Za-z0-9]{5,12}$/;
@@ -80,7 +81,11 @@ export function parseRoute(path: string, query = ""): Route {
   }
   if (parts[0] === "orders" && parts.length === 3 && UUID.test(parts[1]) && parts[2] === "reorder") {
     const { tab } = readTab(query);
-    return tab ? { kind: "reorder", id: parts[1].toLowerCase(), tab } : { kind: "reorder", id: parts[1].toLowerCase() };
+    const area = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query).get("area");
+    const route: Extract<Route, { kind: "reorder" }> = { kind: "reorder", id: parts[1].toLowerCase() };
+    if (tab) route.tab = tab;
+    if (area && UUID.test(area)) route.area = area.toLowerCase();
+    return route;
   }
   return { kind: "unknown", path };
 }
@@ -105,7 +110,13 @@ export function routePath(route: Route): string {
     case "prepared": return `/c/${route.token}`;
     case "orders": return `/orders${route.view.tab ? `?tab=${route.view.tab}` : ""}`;
     case "order": return `/orders/${route.id}${route.tab ? `?tab=${route.tab}` : ""}`;
-    case "reorder": return `/orders/${route.id}/reorder${route.tab ? `?tab=${route.tab}` : ""}`;
+    case "reorder": {
+      const params = new URLSearchParams();
+      if (route.tab) params.set("tab", route.tab);
+      if (route.area) params.set("area", route.area);
+      const text = params.toString();
+      return `/orders/${route.id}/reorder${text ? `?${text}` : ""}`;
+    }
     case "unknown": return route.path;
   }
 }
