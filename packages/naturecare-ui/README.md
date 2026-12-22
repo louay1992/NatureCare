@@ -78,6 +78,9 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
   ends visible, even if its animation is cut short or never reports; never use Reanimated's `entering` for these
   (`docs/entering-animations.ar.md`, `testing/`, run by each app's own tests). `landRun` gives the same promise to an
   entrance with a value of its own (one that replays, or shares its value with an exit).
+  What waits for an animation's end (a window taken away, a step swapped, a button freed) goes through `landRun`,
+  `landFade` or, for a Reanimated shared value, `landTiming` (imported from `@naturecare/ui/src/landTiming`): they land at
+  a deadline when the end is never told. A plain `.start(callback)` or `withTiming(…, callback)` fails each app's tests.
 - `Arrival`: the rare entrance of something earned (a new voucher): the card rises and a gold ring breathes out once.
 - Pending changes, one pattern for every setting that waits for a confirmation:
   - `useDraft(applied, fields, { save })` keeps the draft and counts, describes, undoes and applies its changes.
