@@ -143,6 +143,7 @@ export function callChoices(now: number = Date.now()) {
   return [
     { key: "15", label: "بعد 15 دقيقة", at: new Date(now + 15 * 60_000) },
     { key: "30", label: "بعد 30 دقيقة", at: new Date(now + 30 * 60_000) },
+    { key: "60", label: "بعد ساعة", at: new Date(now + 60 * 60_000) },
   ];
 }
 function hm(v: string | undefined, fallback: number) {

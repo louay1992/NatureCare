@@ -36,6 +36,7 @@ export function privateMaxProfit(p: Pick<CatalogProduct, "admin_price" | "profit
 }
 
 export interface CartLine {
+  manual?: boolean;
   product: CatalogProduct;
   qty: number;
   profit: number;

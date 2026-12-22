@@ -52,6 +52,13 @@ export type StockMovement = {
   peer_no?: number | null;
   peer_name?: string | null;
 };
+export type ProductInvoice = { id:string; invoice_no:number; source:string; reference:string; submitted_by_admin:boolean;
+  received_on:string; status:import("./inventory.ts").InvoiceStatus; qty:number; decision_note?:string };
+export type HistoryFilter = {mode:"moves"|"invoices";aspect:string;status:string;reference:string;from:string;to:string};
+export function validPeriod(from:string, to:string) {
+  const valid=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+  return valid(from)&&valid(to)&&from<=to;
+}
 export type MovementPage = { page_size: number; offset: number; total: number; on_hand: number | null; rows: StockMovement[] };
 
 /** The key of a category chip or group: id on the server, name in the snapshot, "none" without a category. */

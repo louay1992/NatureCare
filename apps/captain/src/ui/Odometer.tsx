@@ -61,7 +61,8 @@ export function Odometer({ value, ink }: { value: number; ink: string }) {
 const GAIN_STILL = 2400;
 /** The floating custody counter. `drop` (a number) makes «−amount» rise from it once; `gain` settles «+amount» above
  *  it once (cash that entered his custody), then lets it go. */
-export function CustodyFab({ value, currency, hidden, drop, gain = null, onPress, onLayoutWindow, nodeRef }: {
+export function CustodyFab({ docked=false, value, currency, hidden, drop, gain = null, onPress, onLayoutWindow, nodeRef }: {
+  docked?:boolean;
   value: number; currency: string; hidden: boolean; drop: { id: number; amount: number } | null;
   /** `landed`: the amount flew here and is already in place, so it only rests and leaves (no entrance of its own). */
   gain?: { id: number; amount: number; landed?: boolean } | null;
@@ -117,14 +118,14 @@ export function CustodyFab({ value, currency, hidden, drop, gain = null, onPress
     ]).start();
   }, [drop, motion, rise, pop, currency]);
   return (
-    <View pointerEvents="box-none" style={{ position: "absolute", left: 16, bottom: 18, alignItems: "flex-start" }}>
-      {drop && (
+    <View pointerEvents="box-none" style={docked?{paddingHorizontal:12,paddingVertical:6,alignItems:"center",backgroundColor:colors.bg}:{ position:"absolute",left:16,bottom:18,alignItems:"flex-start" }}>
+      {drop && !hidden && (
         <Animated.View pointerEvents="none" style={{ position: "absolute", left: 10, bottom: 54, opacity: motion ? rise.interpolate({ inputRange: [0, 0.15, 0.8, 1], outputRange: [0, 1, 1, 0] }) : 1,
           transform: [{ translateY: motion ? rise.interpolate({ inputRange: [0, 1], outputRange: [6, -46] }) : 0 }] }}>
           <Text testID="custody-drop" style={{ color: colors.red, fontWeight: "700", fontSize: 18, fontVariant: ["tabular-nums"] }}>−{money(drop.amount, currency)}</Text>
         </Animated.View>
       )}
-      {gain && gain.id !== gone && (
+      {gain && !hidden && gain.id !== gone && (
         <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
           // An amount that flew here is in place from its first frame (no entrance of its own): it takes over from
           // the flying chip without a gap. Otherwise it rises in.

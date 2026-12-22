@@ -6,7 +6,7 @@ import { parseLenses, serializeLenses, lensKeys, lensLabels, sortChoices, type L
 import { parseTabs, tabCatalog } from "./navigation.ts";
 import type { Preferences } from "./preferences.ts";
 
-export type PrefSection = "look" | "nav" | "cards" | "orders" | "delivery" | "money";
+export type PrefSection = "look" | "nav" | "cards" | "orders" | "delivery" | "money" | "sale";
 
 const onOff = (v: boolean) => (v ? "مفعّل" : "متوقف");
 const shown = (v: boolean) => (v ? "ظاهر" : "مخفي");
@@ -74,7 +74,15 @@ export const prefFields: Field[] = [
   field("delivery", "scanVolumeKey", "زر الصوت يمسح الباركود", (v) => onOff(v.scanVolumeKey)),
   field("money", "hideBalance", "إخفاء الرصيد على الشاشة", (v) => onOff(v.hideBalance)),
   field("money", "hideNotificationAmounts", "إخفاء المبالغ في الإشعارات", (v) => onOff(v.hideNotificationAmounts)),
-  field("money", "privateProfit", "إضافة ربحي على البيع الخاص", (v) => onOff(v.privateProfit)),
+  field("cards", "swipeOrder", "سحب الطلب", v => onOff(v.swipeOrder)),
+  field("cards", "swipeFast", "السحب السريع", v => onOff(v.swipeFast)),
+  field("sale", "saleLayout", "عرض المنتجات", v => v.saleLayout === "grid" ? "شبكة" : "قائمة"),
+  field("sale", "saleStart", "بداية البيع", v => ({catalog:"التصنيفات",fav:"المفضّلة",recent:"الأخيرة"})[v.saleStart]),
+  field("sale", "saleMargin", "اقتراح الربح", v => v.saleMargin === "manual" ? "يدوي" : v.saleMargin + "%"),
+  field("sale", "saleQuick", "إضافة بلمسة", v => onOff(v.saleQuick)),
+  field("sale", "saleAvailable", "إخفاء النافد", v => onOff(v.saleAvailable)),
+  field("sale", "saleAgain", "بيع جديد بعد الإنشاء", v => onOff(v.saleAgain)),
+  field("sale", "privateProfit", "إضافة ربحي على البيع الخاص", (v) => onOff(v.privateProfit)),
 ];
 
 /** The section that holds a change, for the gold dot on its tile. */

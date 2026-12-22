@@ -1,5 +1,7 @@
+import { WorkSections } from "./WorkSections";
 import { useOrderReplies } from "@naturecare/ui/src/useOrderConfirmation";
-import { useLiveExpress } from "../services/liveBus";
+import { suggestion, repeatCart, previewCart, refreshCart } from "../domain/salePreset";
+import { watchReading, useLiveExpress } from "../services/liveBus";
 import { Express } from "./Express";
 import { pickupAttempt } from "../domain/pickupReceipt";
 import { rememberPickup } from "../services/pickupAttempts";
@@ -55,6 +57,7 @@ import {
   SegmentTabs,
   RtlStrip,
   TabLabel,
+  useTheme,
   useSystemReducedMotion,
   themes,
   type Anchor,
@@ -295,12 +298,12 @@ function AppContent() {
   ).includes(route)
     ? (route as Screen)
     : "home";
-  const pendingTransition = useRef<{ from: Screen; to: Screen; kind?: ScreenMotionKind } | null>(null);
+  const [pendingTransition,requestTransition] = useState<{ from: Screen; to: Screen; kind?: ScreenMotionKind } | null>(null);
   const [exchangeTarget, setExchangeTarget] = useState<ExchangeNotice & { owner: string; generation: number; request: number }>();
   const exchangeRequest = useRef(0);
   const setScreen = useCallback((to: Screen, kind?: ScreenMotionKind) => {
     if (to !== "exchanges") setExchangeTarget(undefined);
-    pendingTransition.current = to === screen ? null : { from: screen, to, kind };
+    requestTransition(to === screen ? null : { from: screen, to, kind });
     router.replace(to === "home" ? "/" : `/${to}`);
   }, [screen]);
   const [filter, setFilter] = useState<OrderFilter>("assigned"),
@@ -334,6 +337,10 @@ function AppContent() {
     [saleOrderTiers, setSaleOrderTiers] = useState<OrderTier[]>([]),
     [saleDaily, setSaleDaily] = useState<unknown>(null),
     [saleError, setSaleError] = useState(""),
+    [saleReturn,setSaleReturn]=useState(false),
+    [saleNote,setSaleNote]=useState(""),
+    [saleGift,setSaleGift]=useState<string|null>(null),
+    [stockChanged,setStockChanged]=useState(false),
     [cart, setCart] = useState<CartLine[]>([]),
     [flight, setFlight] = useState<{ from: Rect; to: Rect; image?: string | null; label: string; key: number } | null>(null),
     [landing, setLanding] = useState<{ id: string; from: Rect | null } | null>(null),
@@ -350,6 +357,11 @@ function AppContent() {
     [arrangeReview, setArrangeReview] = useState(false),
     [arrangeError, setArrangeError] = useState(""),
     [arrangeSaving, setArrangeSaving] = useState(false);
+  const [bioOwner, setBioOwner] = useState<string | null>(null);
+  const [bioLocked, setBioLocked] = useState(false);
+  const [incentiveTick, setIncentiveTick] = useState(0);
+  const show = (text: string, error = false) => setToast({ text, error });
+  const [bioChecked, setBioChecked] = useState<string>();
   const lastUnread = useRef(0);
   const cartAnchor = useRef<View | null>(null),
     saleRequest = useRef(randomUUID());
@@ -395,7 +407,8 @@ function AppContent() {
   // The actual action decides the direction, even when two screens can both be opened from the tab bar.
   const [seen, setSeen] = useState<{ screen: Screen; kind: ScreenMotionKind }>({ screen, kind: "fade" });
   if (seen.screen !== screen) {
-    const request = pendingTransition.current;
+    const request = pendingTransition;
+    if(pendingTransition)requestTransition(null);
     const d = (x: string) => screenDepth[x] ?? 1;
     // An explicit kind wins (the bar's fade, every Back: each Back path passes "back" itself). Otherwise a bar
     // destination fades wherever it was opened from (tabs are peers: they never slide), and every other move is a push
@@ -406,9 +419,6 @@ function AppContent() {
       : d(screen) === 0 ? "fade" : "forward";
     setSeen({ screen, kind });
   }
-  useEffect(() => {
-    if (pendingTransition.current?.to === screen) pendingTransition.current = null;
-  }, [screen]);
   const unread =
     data?.notifications.filter((n) => notificationUnread(n, data.captain.email))
       .length || 0;
@@ -428,27 +438,19 @@ function AppContent() {
     }).catch(() => {});
     return () => { live = false; };
   }, [settingsOwner, model.readonly]);
-  const shippingListMemory = useRef<ShippingListMemory>({ owner: undefined, query: "", toggled: {}, filters: {}, limits: {}, offset: 0 });
-  if (shippingListMemory.current.owner !== settingsOwner) {
-    shippingListMemory.current = { owner: settingsOwner, query: "", toggled: {}, filters: {}, limits: {}, offset: 0 };
-  }
-  const rememberShippingList = useCallback((patch: Partial<Omit<ShippingListMemory, "owner">>) => {
-    if (shippingListMemory.current.owner === settingsOwner) Object.assign(shippingListMemory.current, patch);
-  }, [settingsOwner]);
-  const deliveryScroll = useRef({ owner: settingsOwner, offset: 0, initial: { x: 0, y: 0 } });
+  const scrollMemory=useMemo(()=>newScrollMemory(settingsOwner),[settingsOwner]);
   const deliveryHeaderHeight = useRef(0);
-  if (deliveryScroll.current.owner !== settingsOwner) deliveryScroll.current = { owner: settingsOwner, offset: 0, initial: { x: 0, y: 0 } };
   const showShip = shippingOrders.length > 0 || Boolean(shippingAreas && shippingAreas.owner === settingsOwner && shippingAreas.count);
   const ordersMode = showShip ? prefs.ordersMode : "delivery";
   const deliveryVisible = screen === "orders" && ordersMode === "delivery" && !arrange;
   // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
   // is covered (15 s otherwise, as before).
   const liveExpress = useLiveExpress();
-  const customerReplies = useOrderReplies(deliveryVisible && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period });
-  const [deliveryWasVisible, setDeliveryWasVisible] = useState(deliveryVisible);
-  if (deliveryWasVisible !== deliveryVisible) {
-    setDeliveryWasVisible(deliveryVisible);
-    if (deliveryVisible) deliveryScroll.current.initial = { x: 0, y: deliveryScroll.current.offset };
+  const customerReplies = useOrderReplies((deliveryVisible || screen==="home") && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period });
+  const [areaFocus,focusArea]=useState("");
+  const [deliveryState,setDeliveryState]=useState({visible:deliveryVisible,owner:settingsOwner,filter,initial:{x:0,y:0}});
+  if(deliveryState.visible!==deliveryVisible||deliveryState.owner!==settingsOwner||deliveryState.filter!==filter){
+    setDeliveryState({visible:deliveryVisible,owner:settingsOwner,filter,initial:{x:0,y:deliveryState.filter===filter?scrollMemory.offset():0}});
   }
   const shippingOnline = Boolean(data) && !model.readonly && showShip;
   const dueKey = useMemo(() => shippingOrders.map((o) => o.id + ":" + o.shipping_stage).join(","), [shippingOrders]);
@@ -596,11 +598,11 @@ function AppContent() {
     prefs.basketCount === "kinds"
       ? rows.length
       : rows.reduce((sum, row) => sum + row.quantity, 0);
-  const show = (text: string, error = false) => setToast({ text, error });
   const markBasketHint = () => {
     if (!prefs.basketHintSeen) void model.savePreferences({ ...prefs, basketHintSeen: true });
   };
   const telecomBack = useRef<(() => boolean) | null>(null);
+  const [prefTab,setPrefTab]=useState<"nav"|"sale"|"orders"|undefined>(undefined);
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
   const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
   const [peerBack, setPeerBack] = useState<Screen>("hub");
@@ -620,7 +622,6 @@ function AppContent() {
   const [incentiveList, setIncentiveList] = useState<{ cycle: string; span: string; group: OrdersGroup; open: boolean }>({ cycle: "", span: "", group: "affecting", open: true });
   /** The cycle on «حوافز التوصيل» (null: the latest), so the way back from its orders returns to it. */
   const [incentiveCycle, setIncentiveCycle] = useState<string | null>(null);
-  const [incentiveTick, setIncentiveTick] = useState(0);
   const [phoneId, setPhoneId] = useState("");
   useEffect(() => { void deviceId().then(setPhoneId).catch(() => setPhoneId("device")); }, []);
   // «الشحن والتسوية» returns the same way: to «حسابي» or «متجرك», wherever it was opened from.
@@ -664,9 +665,11 @@ function AppContent() {
       setScreen(saleBack, "back");
       return;
     }
-    if (to === "sale") setSaleBack(screen);
-    if (to === "preferences" && screen !== "preferences")
+    if (to === "sale" && screen!=="preferences") setSaleBack(screen);
+    if (to === "preferences" && screen !== "preferences") {
+      setPrefTab(screen==="sale"?"sale":undefined);
       setPreferencesBack(screen);
+    }
     if (to === "updates" && screen !== "updates") {
       setUpdatesBack(screen);
       dismissUpdate();
@@ -731,7 +734,10 @@ function AppContent() {
     return () => shake.stopAnimation();
   }, [unread, motion, shake, overlay?.kind]);
   const resetAccountUi = useEffectEvent(() => {
-    setExchangeTarget(undefined);
+    setExchangeTarget(undefined);focusArea("");
+    setCart([]);setSaleGift(null);setSaleNote("");setSaleProducts(null);
+    setSaleDaily(null);setSaleTiers([]);setSaleOrderTiers([]);setStockChanged(false);setSaleReturn(false);
+    setSaleError("");saleRequest.current=randomUUID();
     if (!data) { setBioChecked(undefined); setBioOwner(null); setBioLocked(false); }
     setOverlay(null);
     setConfirmation(null);
@@ -909,11 +915,12 @@ function AppContent() {
   }, []);
   // 3.4 list context: the first visible order (for switching views) and moving to a given order.
   const topVisible = useRef<string | null>(null);
-  const onViewable = useRef(({ viewableItems }: { viewableItems: { item: unknown }[] }) => {
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: { item: unknown }[] }) => {
     const first = viewableItems.find((v) => v.item && !("header" in (v.item as object)));
     topVisible.current = first ? (first.item as Order).id : topVisible.current;
-  });
+  },[]);
   const scrollToOrder = (id: string, openGroup = false) => {
+    focusArea("");
     if (openGroup && lens.group) {
       const o = data?.orders.find((x) => x.id === id), key = o?.area_id && areaById.has(o.area_id) ? o.area_id : "none";
       const folded = prefs.collapsedAreas.split(",").filter(Boolean);
@@ -1322,8 +1329,6 @@ function AppContent() {
   const refreshControl: Refresh = { refreshing, onRefresh: () => void refreshData().then(() => setBaseline(null)) };
   // Saved login with biometrics (3.2.0): checked once per launch for the signed-in account, and again after five
   // minutes in the background. Logout, another account or new fingerprints remove it.
-  const [bioOwner, setBioOwner] = useState<string | null>(null);
-  const [bioLocked, setBioLocked] = useState(false);
   // «مبروك يا كابتن!»: one window per tier per month, asked for only at a calm moment.
   const celebration = useIncentiveCelebration({
     owner: data?.owner ?? null,
@@ -1334,8 +1339,7 @@ function AppContent() {
       busy: model.busy, overlay: !!overlay, confirmation: !!confirmation, updatePrompt: !!updatePrompt, arranging: !!arrange || lensOpen, screen,
     }),
   });
-  const [bioChecked, setBioChecked] = useState<string>(),
-    awayAt = useRef(0);
+  const awayAt = useRef(0);
   useEffect(() => {
     if (!owner) return;
     let live = true;
@@ -1437,36 +1441,44 @@ function AppContent() {
       );
     });
   };
-  const menu = (label: string, icon: string, onPress: () => void, testID?: string) => (
-    <Pressable
-      key={label}
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={[s.card, s.row, { minHeight: 80 }]}
-    >
-      <View
-        style={{ backgroundColor: colors.soft, padding: 13, borderRadius: 14 }}
-      >
-        <Icon name={icon} size={26} />
-      </View>
-      <Text style={{ fontWeight: "700", flex: 1 }}>{label}</Text>
-      <Text style={{ color: "#94a3b8" }}>‹</Text>
-    </Pressable>
-  );
   /* ---- captain 3.x operations ---- */
   const loadSale = useCallback(() => {
     setSaleError("");
     setSaleProducts(null);
   }, []);
   const hasData = Boolean(data);
+  const hasCart=cart.length>0;
+  useEffect(()=>{
+    if(!saleProducts)return;
+    return watchReading("stock",()=>{
+      if(hasCart)setStockChanged(true);
+      else loadSale();
+    });
+  },[saleProducts,hasCart,loadSale]);
+  useEffect(()=>{
+    if(screen==="preferences" || !saleReturn)return;
+    let active=true;
+    queueMicrotask(()=>{
+      if(!active)return;
+      setSaleReturn(false);
+      if(screen==="sale"&&hasCart)setOverlay({kind:"cart"});
+    });
+    return ()=>{active=false;};
+  },[screen,saleReturn,hasCart]);
+  const configureSale=()=>{
+    setSaleReturn(overlay?.kind==="cart");
+    setOverlay(null);
+    navigate("preferences");
+  };
   useEffect(() => {
     if (screen !== "sale" || !hasData || saleProducts !== null || saleError || model.readonly) return;
     let live = true;
     api
       .saleCatalog()
-      .then((v) => { if (!live) return; setSaleProducts(v.products); setSaleTiers(readBasketTiers(v.basket_offers)); setSaleOrderTiers(readOrderTiers(v.order_offers)); setSaleDaily(v.daily_deals ?? null); })
+      .then((v) => { if (!live) return; setSaleProducts(v.products);
+        setCart(lines=>lines.length?refreshCart(lines,v.products):lines);
+        setStockChanged(false);
+        setSaleTiers(readBasketTiers(v.basket_offers)); setSaleOrderTiers(readOrderTiers(v.order_offers)); setSaleDaily(v.daily_deals ?? null); })
       .catch((e) => live && setSaleError(e.message));
     return () => {
       live = false;
@@ -1482,7 +1494,7 @@ function AppContent() {
     setCart((c) =>
       c.some((l) => l.product.id === p.id)
         ? c.map((l) => (l.product.id === p.id ? { ...l, qty: Math.min(l.qty + 1, privateQtyMax(p)) } : l))
-        : [...c, { product: p, qty: 1, profit: 0 }],
+        : [...c, { product: p, qty: 1, profit: suggestion(p,prefs) }],
     );
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});
     if (!motion || !from) return;
@@ -1498,12 +1510,15 @@ function AppContent() {
       const result = await model.mutate(() => api.submitSale(saleRequest.current, cartPayload(cart, prefs.privateProfit), note, gift));
       saleRequest.current = randomUUID();
       setCart([]);
+      setSaleGift(null); setSaleNote(""); setStockChanged(false);
       setOverlay(null);
       setSaleProducts(null);
-      setLanding({ id: result.order_id, from });
-      setQuery("");
-      navigate("orders");
-      list.current?.scrollToOffset({ offset: 0, animated: false });
+      if (!prefs.saleAgain) {
+        setLanding({ id: result.order_id, from });
+        setQuery("");
+        navigate("orders");
+        list.current?.scrollToOffset({ offset: 0, animated: false });
+      }
       // With the basket gift the server gave it (its own word, after the sale).
       const added = basketChosen(readBasket(result.basket));
       show(added ? `أُنشئ الطلب الخاص #${result.order_no} مع هدية السلة: ${basketGift({ get_qty: added.get_qty, gift_name: added.name })}` : `أُنشئ الطلب الخاص #${result.order_no}`);
@@ -1552,9 +1567,49 @@ function AppContent() {
   );
   let page: React.ReactNode = null;
   if (data) {
+    const renderStop=(item:Order)=>(
+            <OrderCard
+              key={item.id + prefs.cards}
+              order={item}
+              customerReply={customerReplies?.[item.id]}
+              // The list is filtered to this state already (outside a search): the card does not repeat «جديد».
+              statusShown={screen==="home" || !!query.trim() || statuses[item.status].label !== filters.find((f) => f.key === filter)?.label}
+              currency={currency}
+              business={business}
+              country={data.settings.phone_country || ""}
+              captain={data.captain.name}
+              requests={data.prices}
+              changing={changingOrder === item.id}
+              actionsDisabled={
+                model.busy || model.readonly || Boolean(changingOrder)
+              }
+              onAction={(o, k) => changeStatus(o, k)}
+              onDetail={(o) => setOverlay({ kind: "details", order: o })}
+              onStatus={(o) => setOverlay({ kind: "status", order: o })}
+              onHandoff={(o) => setOverlay({ kind: "handoff", order: o })}
+              onEdit={(o) => setOverlay({ kind: "edit", order: o })}
+              onError={(m) => show(m, true)}
+              ops={ops ? {
+                call: byOrder.get(item.id)?.call, postpone: byOrder.get(item.id)?.postpone, revision: revByOrder.get(item.id),
+                decision: decByOrder.get(item.id), area: item.area_id ? areaById.get(item.area_id)?.name : null,
+                province: item.area_id ? areaById.get(item.area_id)?.province : null, now,
+              } : undefined}
+              onOps={ops ? (kind, o) => (kind === "resume" ? void resume(o) : setOverlay({ kind, order: o })) : undefined}
+              onPlan={model.readonly ? undefined : (o) => setOverlay({ kind: "plan", order: o, start: false })}
+              hold={holdByOrder.get(item.id)}
+              onHold={(o) => setOverlay({ kind: "hold", order: o, hold: holdByOrder.get(o.id) })}
+              wait={waitOrders.get(item.id)}
+              onWait={(o) => setOverlay({ kind: "wait", order: o })}
+              ready={readyOrders.has(item.id)}
+              onReady={(o) => hideReady(o.id)}
+              onPayment={model.readonly ? undefined : (kind, o) => setOverlay(kind === "confirm" ? { kind: "payment", order: o } : { kind: "payment-method", order: o })}
+            />
+    );
     if (screen === "home") {
       page = (
         <Dashboard
+          renderStop={renderStop} areas={ops?.areas} provinces={ops?.provinces}
+          onSale={()=>navigate("sale")} separateShipping={showShip}
           followups={followSummary}
           onFollowups={(f) => { setQuery(""); setFilter(f); setLimit(100); navigate("orders"); }}
           data={data}
@@ -1578,8 +1633,8 @@ function AppContent() {
           onAction={(order, to) => changeStatus(order, to)}
           top={
             <>
-              {!!data.exchangeAttention && menu("مهام تبديل بانتظارك (" + data.exchangeAttention + ")", "swap", () => navigate("exchanges"), "home-exchanges")}
-              {!!data.peerAttention && menu(`عمليات بانتظارك (${data.peerAttention})`, "inbox", () => openPeer())}
+              {!!data.exchangeAttention && <WorkAction label={"مهام تبديل بانتظارك (" + data.exchangeAttention + ")"} icon="swap" onPress={() => navigate("exchanges")} testID="home-exchanges"/>}
+              {!!data.peerAttention && <WorkAction label={`عمليات بانتظارك (${data.peerAttention})`} icon="inbox" onPress={() => openPeer()}/>}
               <WaitFollowEntry orders={waitOrders.size} products={pickupCount(pickup)} ready={readyOrders.size} onPress={() => setOverlay({ kind: "pickup" })} />
               <IncomingHandoffs
                 items={data.workbench?.incoming || []}
@@ -1590,10 +1645,10 @@ function AppContent() {
                 }
               />
               {!!data.withdrawals?.open.length &&
-                menu(`طلبات القبض معك (${data.withdrawals.open.length})`, "cash", () => navigate("withdrawals"))}
+                <WorkAction label={`طلبات القبض معك (${data.withdrawals.open.length})`} icon="cash" onPress={() => navigate("withdrawals")}/>}
               {/* Cash to collect for a wallet: the opposite direction of a pickup, so its own mark and words. */}
               {invest.open > 0 &&
-                menu(`إيداعات محفظة بانتظار استلامك (${invest.open})`, "walletin", () => navigate("invest-deposits"), "home-invest-deposits")}
+                <WorkAction label={`إيداعات محفظة بانتظار استلامك (${invest.open})`} icon="walletin" onPress={() => navigate("invest-deposits")} testID="home-invest-deposits"/>}
             </>
           }
         />
@@ -1639,8 +1694,8 @@ function AppContent() {
               {...extra}
             />
           )}
-          initialList={shippingListMemory.current}
-          onRememberList={rememberShippingList}
+          initialList={scrollMemory.shipping()}
+          onRememberList={scrollMemory.remember}
         />
       );
     } else if (screen === "orders") {
@@ -1662,12 +1717,23 @@ function AppContent() {
       const grouped = lens.group && !query.trim();
       const folded = new Set(prefs.collapsedAreas.split(",").filter(Boolean));
       const groups = grouped ? orderBy(groupByArea(filtered, ops?.areas, ops?.provinces), (g) => g.key, parseIdList(prefs.areaOrder)) : [];
-      type Row = Order | { header: true; key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; due: number; open: boolean };
+      const focusIndex=groups.findIndex(g=>g.key===areaFocus);
+      const visibleGroups=focusIndex>=0?[groups[focusIndex]]:groups;
+      type Row = Order | { header: true; rank:number; key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; due: number; open: boolean };
       const rowsData: Row[] = grouped
-        ? groups.flatMap((g) => [{ header: true as const, key: "area-" + g.key, area: g.area, province: g.province, showProvince: g.showProvince,
-            count: g.orders.length, pieces: g.pieces, due: g.orders.reduce((n, o) => n + (isShipping(o) ? 0 : cashDue(o)), 0), open: !folded.has(g.key) }, ...(folded.has(g.key) ? [] : g.orders)])
+        ? visibleGroups.flatMap((g,i) => [{ header: true as const, rank:(focusIndex>=0?focusIndex:i)+1, key: "area-" + g.key, area: g.area, province: g.province, showProvince: g.showProvince,
+            count: g.orders.length, pieces: g.pieces, due: g.orders.reduce((n, o) => n + (isShipping(o) ? 0 : cashDue(o)), 0), open: focusIndex>=0||!folded.has(g.key) }, ...(focusIndex<0&&folded.has(g.key) ? [] : g.orders)])
         : filtered.slice(0, limit);
+      const allFolded = groups.length>0 && groups.every(g=>folded.has(g.key));
+      const foldVisible=()=>{
+        const next=new Set(folded);
+        for(const g of groups) {
+          if(allFolded)next.delete(g.key);else next.add(g.key);
+        }
+        void model.savePreferences({collapsedAreas:[...next].join(",")});
+      };
       const toggleArea = (key: string) => {
+        if(focusIndex>=0){focusArea("");return;}
         const k = key.replace(/^area-/, ""), next = new Set(folded);
         if (next.has(k)) next.delete(k); else next.add(k);
         void model.savePreferences({ ...prefs, collapsedAreas: [...next].join(",") });
@@ -1676,9 +1742,17 @@ function AppContent() {
         <Pull refresh={refreshControl}>
         <View style={{ flex: 1 }}>
         <FlatList
+          // A status switch starts at the top. Do not anchor the new area headers to a removed
+          // row from the previous status. Searches and live events keep the same list and focus.
+          key={Platform.OS === "android" ? filter : "orders"}
           ref={list}
           testID="orders-list"
+          // On Android a sticky section turns clipping off internally. Keep it off even when
+          // temporarily empty so the next header and its rows aren't left detached.
+          removeClippedSubviews={false}
+          windowSize={9} initialNumToRender={7} maxToRenderPerBatch={6}
           data={rowsData as Order[]}
+          stickyHeaderIndices={grouped ? rowsData.flatMap((r,n)=>"header" in r?[n+1]:[]) : undefined}
           keyExtractor={(o) => ("header" in o ? (o as unknown as { key: string }).key : o.id)}
           extraData={[prefs, ops, now, flash, customerReplies]}
           // The card the captain looks at keeps its place when cards above it change or leave (3.4).
@@ -1686,10 +1760,10 @@ function AppContent() {
           onScrollBeginDrag={() => setScrolling(true)}
           onMomentumScrollEnd={() => setScrolling(false)}
           onScrollEndDrag={() => setTimeout(() => setScrolling(false), 400)}
-          contentOffset={deliveryScroll.current.initial}
+          contentOffset={deliveryState.initial}
           onScroll={(e) => {
-            deliveryScroll.current.offset = e.nativeEvent.contentOffset.y;
-            const d = deliveryScroll.current.offset > Math.max(320, deliveryHeaderHeight.current);
+            scrollMemory.scroll(e.nativeEvent.contentOffset.y);
+            const d = scrollMemory.offset() > Math.max(320, deliveryHeaderHeight.current);
             if (d !== deep) setDeep(d);
           }}
           scrollEventThrottle={64}
@@ -1703,7 +1777,7 @@ function AppContent() {
           ListHeaderComponent={
             <View style={{ gap: 12, marginBottom: 12 }} onLayout={(e) => {
               deliveryHeaderHeight.current = e.nativeEvent.layout.height;
-              setDeep(deliveryScroll.current.offset > Math.max(320, deliveryHeaderHeight.current));
+              setDeep(scrollMemory.offset() > Math.max(320, deliveryHeaderHeight.current));
             }}>
               <Express mode="jobs" disabled={model.readonly} open={id=>void openOrder(id)} refresh={refreshControl.onRefresh}/>
               <PrivateSection
@@ -1715,7 +1789,7 @@ function AppContent() {
                 onDeliver={(o) => changeStatus(o, "delivered")}
                 onOpen={(o) => setOverlay({ kind: "details", order: o })}
               />
-              {!!data.exchangeAttention && menu("مهام تبديل بانتظارك (" + data.exchangeAttention + ")", "swap", () => navigate("exchanges"), "orders-exchanges")}
+              {!!data.exchangeAttention && <WorkAction label={"مهام تبديل بانتظارك (" + data.exchangeAttention + ")"} icon="swap" onPress={() => navigate("exchanges")} testID="orders-exchanges"/>}
               <View accessible accessibilityRole="header" accessibilityLabel="الطلبات" style={{ position: "absolute", top: 0, right: 0, width: 1, height: 1 }} />
               <View style={[s.row, { gap: 4, flexWrap: searchOnOwnRow ? "wrap" : "nowrap" }]}>
                 <View
@@ -1786,7 +1860,7 @@ function AppContent() {
                       accessibilityLabel={"حالة " + label}
                       accessibilityState={{ selected: filter === k }}
                       onPress={() => {
-                        setFilter(k);
+                        setFilter(k);focusArea("");
                         setLimit(100);
                         list.current?.scrollToOffset({
                           offset: 0,
@@ -1890,31 +1964,48 @@ function AppContent() {
                   {countAr(filtered.length, ORDERS)}
                 </Text>
               </View>
+              {groups.length>1&&focusIndex>=0&&<View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+                <Button outline label="السابق" disabled={focusIndex===0} onPress={()=>focusArea(groups[focusIndex-1].key)}/>
+                <Button outline label="كل المناطق" onPress={()=>focusArea("")}/>
+                <Button outline label="التالي" disabled={focusIndex===groups.length-1} onPress={()=>focusArea(groups[focusIndex+1].key)}/>
+              </View>}
+              {groups.length>1&&focusIndex<0&&<View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+                <Pressable testID="area-focus" accessibilityRole="button" onPress={()=>focusArea(groups[0].key)} style={[s.chip,{minHeight:44,justifyContent:"center"}]}>
+                  <Text style={{fontWeight:"700"}}>تركيز</Text>
+                </Pressable>
+                <Pressable testID="area-sort" accessibilityRole="button" onPress={()=>startArrange("areas")} style={[s.row,{flex:1,minHeight:44,gap:6}]}>
+                  <Icon name="sort" size={18}/><Text style={{fontWeight:"700",color:colors.primary}}>ترتيب المناطق · {groups.length}</Text>
+                </Pressable>
+                <Pressable testID="area-fold" accessibilityRole="button" onPress={foldVisible} style={[s.chip,{minHeight:44,justifyContent:"center"}]}>
+                  <Text style={{fontWeight:"700"}}>{allFolded?"فتح الكل":"طيّ الكل"}</Text>
+                </Pressable>
+              </View>}
             </View>
           }
-          onViewableItemsChanged={onViewable.current}
+          onViewableItemsChanged={onViewable}
           viewabilityConfig={{ itemVisiblePercentThreshold: 40 }}
           onScrollToIndexFailed={(info) => setTimeout(() => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true }), 60)}
           renderItem={({ item, index }) => "header" in item ? (() => {
-            const h = item as unknown as { key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; due: number; open: boolean };
+            const h = item as unknown as { rank:number; key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; due: number; open: boolean };
             return (
               <Pressable
                 testID={h.key}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: h.open }}
                 accessibilityLabel={`${h.area}${h.showProvince && h.province ? "، " + h.province : ""}: ${countAr(h.count, ORDERS)}، ${countAr(h.pieces, PIECES)}${h.due > 0 && !prefs.hideBalance ? "، للتحصيل " + money(h.due, currency) : ""}`}
-                onPress={() => toggleArea(h.key)}
-                style={({ pressed }) => [s.row, { minHeight: 48, paddingHorizontal: 12, borderRadius: 16, gap: 8, marginTop: index ? 6 : 0,
-                  backgroundColor: pressed ? colors.soft : colors.bg, borderWidth: 1, borderColor: colors.border }]}
-              >
-                <Icon name="pin" size={16} color={colors.primary} />
-                <Text style={{ fontWeight: "700", flex: 1 }} numberOfLines={1}>
-                  {h.area}{h.showProvince && h.province ? <Text style={[s.muted, { fontWeight: "400" }]}> · {h.province}</Text> : null}
-                </Text>
-                <View style={{ alignItems: "flex-start" }}>
-                  <Text style={[s.muted, { fontSize: 12, lineHeight: 19 }]}>{countAr(h.count, ORDERS)} · {countAr(h.pieces, PIECES)}</Text>
-                  {/* What the area brings in cash: the captain plans the round with it. */}
-                  {h.due > 0 && <Text style={{ fontSize: 12, lineHeight: 19, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{prefs.hideBalance ? "••••" : money(h.due, currency)}</Text>}
+                onPress={() => toggleArea(h.key)} onLongPress={()=>focusArea(focusIndex>=0?"":h.key.slice(5))}
+                style={({pressed})=>[s.row,{minHeight:66,padding:10,borderRadius:16,gap:8,marginTop:index?6:0,
+                  backgroundColor:pressed||h.open?colors.soft:colors.card,borderWidth:1,borderColor:h.open?colors.primary:colors.border}]}>
+                <View style={{backgroundColor:h.open?colors.primary:colors.soft,width:32,height:32,borderRadius:16,justifyContent:"center",alignItems:"center"}}>
+                  <Text style={{color:h.open?"#fff":colors.primary,fontWeight:"700"}}>{h.rank}</Text>
+                </View>
+                <View style={{flex:1,gap:3}}>
+                  <Text style={{fontWeight:"700"}}>{h.area}{h.showProvince&&h.province?" · "+h.province:""}</Text>
+                  <Text style={[s.muted,{fontSize:13}]}>{countAr(h.count, ORDERS)} · {countAr(h.pieces, PIECES)}</Text>
+                </View>
+                <View style={{alignItems:"flex-start",maxWidth:"49%",flexShrink:1}}>
+                  <Text style={[s.muted,{fontSize:12}]}>للتحصيل</Text>
+                  <Text style={{fontSize:money(h.due,currency).length>14?12:14,fontWeight:"700",fontVariant:["tabular-nums"]}}>{prefs.hideBalance?"••••":money(h.due,currency).replace(/\u00a0/g," ")}</Text>
                 </View>
                 {/* An accordion's chevron: down while folded, up while open. */}
                 <View style={{ transform: [{ rotate: h.open ? "180deg" : "0deg" }] }}><Icon name="chev" size={14} color={colors.muted} /></View>
@@ -1923,42 +2014,7 @@ function AppContent() {
           })() : (
             <Stagger index={index} group="orders">
             <FlashFrame on={flash === item.id}>
-            <OrderCard
-              key={item.id + prefs.cards}
-              order={item}
-              customerReply={customerReplies?.[item.id]}
-              // The list is filtered to this state already (outside a search): the card does not repeat «جديد».
-              statusShown={!!query.trim() || statuses[item.status].label !== filters.find((f) => f.key === filter)?.label}
-              currency={currency}
-              business={business}
-              country={data.settings.phone_country || ""}
-              captain={data.captain.name}
-              requests={data.prices}
-              changing={changingOrder === item.id}
-              actionsDisabled={
-                model.busy || model.readonly || Boolean(changingOrder)
-              }
-              onAction={(o, k) => changeStatus(o, k)}
-              onDetail={(o) => setOverlay({ kind: "details", order: o })}
-              onStatus={(o) => setOverlay({ kind: "status", order: o })}
-              onHandoff={(o) => setOverlay({ kind: "handoff", order: o })}
-              onEdit={(o) => setOverlay({ kind: "edit", order: o })}
-              onError={(m) => show(m, true)}
-              ops={ops ? {
-                call: byOrder.get(item.id)?.call, postpone: byOrder.get(item.id)?.postpone, revision: revByOrder.get(item.id),
-                decision: decByOrder.get(item.id), area: item.area_id ? areaById.get(item.area_id)?.name : null,
-                province: item.area_id ? areaById.get(item.area_id)?.province : null, now,
-              } : undefined}
-              onOps={ops ? (kind, o) => (kind === "resume" ? void resume(o) : setOverlay({ kind, order: o })) : undefined}
-              onPlan={model.readonly ? undefined : (o) => setOverlay({ kind: "plan", order: o, start: false })}
-              hold={holdByOrder.get(item.id)}
-              onHold={(o) => setOverlay({ kind: "hold", order: o, hold: holdByOrder.get(o.id) })}
-              wait={waitOrders.get(item.id)}
-              onWait={(o) => setOverlay({ kind: "wait", order: o })}
-              ready={readyOrders.has(item.id)}
-              onReady={(o) => hideReady(o.id)}
-              onPayment={model.readonly ? undefined : (kind, o) => setOverlay(kind === "confirm" ? { kind: "payment", order: o } : { kind: "payment-method", order: o })}
-            />
+            {renderStop(item)}
             </FlashFrame>
             </Stagger>
           )}
@@ -2013,7 +2069,17 @@ function AppContent() {
       );
     } else if (screen === "sale") {
       page = (
-        <SaleGallery
+        <SaleGallery key={data.owner+":"+data.captain.id}
+          scope={data.owner+":"+data.captain.id} orders={data.orders}
+          customize={configureSale} notify={m=>show(m,true)}
+          repeat={order=>{
+            if(cart.length||!saleProducts)return;
+            const result=repeatCart(order,saleProducts,prefs);
+            if(result.problem){show(result.problem,true);return;}
+            setCart(result.lines); setSaleGift(null); setSaleNote("");
+            setOverlay({kind:"cart"});
+            show("راجع الكميات بأسعار اليوم. لم تُنسخ الملاحظة أو الهدية.");
+          }}
           products={saleProducts}
           daily={saleDaily}
           error={model.readonly && saleProducts === null ? "قائمة المنتجات تحتاج اتصالًا بالخادم" : saleError}
@@ -2170,7 +2236,7 @@ function AppContent() {
           hidden={prefs.hideBalance}
           refresh={refreshControl}
           onToggleHidden={() => void model.savePreferences({ hideBalance: !prefs.hideBalance }).catch((e) => show(e.message, true))}
-          onHub={() => navigate("hub")}
+          onHub={() => navigate("hub")} onSettings={()=>navigate("preferences")}
           onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }}
           onStatement={(k) => { setStatementKind(k || "all"); navigate("statement"); }}
           onRound={() => navigate("round")}
@@ -2208,36 +2274,43 @@ function AppContent() {
       page = <RoundCloseScreen currency={currency} hidden={prefs.hideBalance} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)}
         onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }} />;
     else if (screen === "hub")
-      // Settings hub: the captain's identity, then every destination that is not on the captain's bar
-      // (the stock never hides), then the account and the app, as grouped rows from the shared kit.
       page = (
-        <ScrollView contentContainerStyle={s.content} testID="hub-screen" stickyHeaderIndices={[0]}>
-          {/* The title stays pinned while the long list scrolls under it. */}
-          <View style={{ backgroundColor: colors.bg, paddingVertical: 4 }}>
-            <BackBar label="رجوع إلى حسابي" onPress={() => navigateBack("account")} title="الأقسام والإعدادات" />
+        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" testID="hub-screen" stickyHeaderIndices={[0]}>
+          <View style={{backgroundColor:colors.bg,paddingVertical:4}}>
+            <BackBar label="رجوع إلى حسابي" onPress={()=>navigateBack("account")} title="الأقسام"/>
           </View>
-          <View testID="store-card" style={[s.card, s.row, { gap: 14, padding: 16 }]}>
-            <View style={{ width: 64, height: 64, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
-              <KitLogo size={64} image={brandSource} label={"شعار " + business} once="captain-card" />
+          <View testID="store-card" style={[s.card, s.row, { gap: 10, padding: 10 }]}>
+            <View style={{ width: 46, height: 46, borderRadius: 20, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}>
+              <KitLogo size={46} image={brandSource} label={"شعار " + business} once="captain-card" />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 18 }}>{data.captain.name}</Text>
+              <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 16 }}>{data.captain.name}</Text>
               <Text numberOfLines={2} style={s.muted}>{captainContactLine}</Text>
             </View>
           </View>
-          {(
-            <PrefGroup order={0} title={hiddenDestinations(myTabs, prefs.privateProfit).length > 0 || !prefs.navPlus ? "وجهات ليست في شريطك" : "شريطك"}>
+          <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+            <Pressable testID="hub-preferences" accessibilityLabel="تفضيلات الكابتن" accessibilityRole="button"
+              onPress={()=>navigate("preferences")} style={[s.row,s.chip,{gap:6,minHeight:46,flexGrow:1,justifyContent:"center"}]}>
+              <Icon name="sliders" size={18}/><Text style={{fontWeight:"700"}}>الإعدادات</Text>
+            </Pressable>
+            <Pressable testID="hub-settings" accessibilityLabel="الأمان والتحديثات" accessibilityRole="button"
+              onPress={()=>navigate("settings")} style={[s.row,s.chip,{gap:6,minHeight:46,flexGrow:1,justifyContent:"center"}]}>
+              <Icon name="shield" size={18}/><Text style={{fontWeight:"700"}}>الأمان والتحديثات{release?" · 1":""}</Text>
+            </Pressable>
+          </View>
+          <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+            <View style={{flexGrow:1}}>
+              <Button testID="hub-sale" label={cart.length?"متابعة السلة · "+cartSum.pieces:"بدء بيع خاص"} icon="plus"
+                onPress={()=>{navigate("sale");if(cart.length)setOverlay({kind:"cart"});}}/>
+            </View>
+            <Pressable accessibilityRole="button" onPress={()=>{navigate("preferences");setPrefTab("sale");}} style={s.iconButton} accessibilityLabel="تفضيلات البيع"><Icon name="tag" size={19}/></Pressable>
+          </View>
+          <WorkSections>
               {hiddenDestinations(myTabs, prefs.privateProfit).map((id) => (
                 <PrefAction key={id} testID={"hub-" + id} icon={<Icon name={tabCatalog[id].icon} size={18} color={colors.primary} />}
                   title={id === "withdrawals" ? "طلبات القبض" : tabCatalog[id].label} detail={tabCatalog[id].hint}
                   badge={id === "withdrawals" ? data.withdrawals?.open.length || 0 : 0} onPress={() => navigate(id as Screen)} />
               ))}
-              {!prefs.navPlus && <PrefAction icon={<Icon name="plus" size={18} color={colors.primary} />} title="بيع خاص" detail="طلب لصالحك من مخزونك" onPress={() => navigate("sale")} />}
-              <PrefAction testID="hub-customize-bar" icon={<Icon name="grid" size={18} color={colors.primary} />} title="تخصيص الشريط" detail="اختر ما يظهر في القائمة السفلية"
-                onPress={() => navigate("preferences")} />
-            </PrefGroup>
-          )}
-          <PrefGroup order={1} title="مع الفريق">
             <PrefAction testID="hub-exchanges" icon={<Icon name="swap" size={18} color={colors.primary} />} title="مهام التبديل" detail="استلام القطع وتسليم البديل وتسوية الفرق" badge={data.exchangeAttention} onPress={() => navigate("exchanges")} />
             <PrefAction testID="hub-club-rewards" icon={<Icon name="gift" size={18} color={colors.primary} />} title="جوائز NatureCare Plus" detail="هدايا المسوّقات المسندة إليك وتسليمها" onPress={() => navigate("club-rewards")} />
             {invest.visible && <PrefAction testID="hub-invest-deposits" icon={<Icon name="walletin" size={18} color={colors.primary} />} title="إيداعات المحفظة" detail="نقد تستلمه لمحفظة صاحبة الطلب ويزيد عهدتك"
@@ -2248,13 +2321,16 @@ function AppContent() {
               onPress={() => navigate("payment-requests")} />
             {showShip && <PrefAction testID="hub-shipping-accounts" icon={<Icon name="truck" size={18} color={colors.primary} />} title="الشحن والتسوية" detail="حساباتك مع شركات الشحن: المقبوض وغير المقبوض والدفعات"
               onPress={() => navigate("shipping-accounts")} />}
-            {data.peerAvailable && <PrefAction icon={<Icon name="swap" size={18} color={colors.primary} />} title="عمليات بين الكباتن" detail="تحويل عهدة أو مخزون إلى كابتن آخر، وما يصلك" onPress={() => openPeer()} />}
-          </PrefGroup>
-          <PrefGroup order={2} title="الحساب والتطبيق">
-            <PrefAction testID="hub-preferences" icon={<Icon name="sliders" size={18} color={colors.primary} />} title="تفضيلات الكابتن" detail="المظهر والتنقل والبطاقات والطلبات والتسليم" onPress={() => navigate("preferences")} />
-            <PrefAction testID="hub-settings" icon={<Icon name="shield" size={18} color={colors.primary} />} title="الأمان والتحديثات" detail="الإشعارات والبصمة والتحديث والخروج"
-              badge={release ? 1 : 0} onPress={() => navigate("settings")} />
-          </PrefGroup>
+            {data.peerAvailable && <PrefAction testID="hub-peer" badge={data.peerAttention} icon={<Icon name="swap" size={18} color={colors.primary} />} title="عمليات بين الكباتن" detail="تحويل عهدة أو مخزون إلى كابتن آخر، وما يصلك" onPress={() => openPeer()} />}
+            {!model.readonly&&<PrefAction icon={<Icon name="phone" size={18}/>} title="خدمات الاتصالات" onPress={()=>navigate("telecom")}/>}
+            <PrefAction testID="hub-round" icon={<Icon name="lock" size={18}/>} title="إقفال الجولة" onPress={()=>navigate("round")}/>
+            <PrefAction testID="hub-log" icon={<Icon name="wallet" size={18}/>} title="حركات العهدة" onPress={()=>{setLedgerQuery({});navigate("finance-log");}}/>
+            <PrefAction testID="hub-statement" icon={<Icon name="receipt" size={18}/>} title="كشف حساب" onPress={()=>{setStatementKind("all");navigate("statement");}}/>
+            <PrefAction testID="hub-wages" icon={<Icon name="star" size={18}/>} title="أجوري" onPress={()=>{setStatementKind("wages");navigate("statement");}}/>
+            <PrefAction testID="hub-bell" icon={<Icon name="bell" size={18}/>} title="التنبيهات" onPress={openBell}/>
+            <PrefAction testID="hub-updates" icon={<Icon name="refresh" size={18}/>} title="تحديث التطبيق" onPress={()=>navigate("updates")}/>
+          </WorkSections>
+          <PrefAction testID="hub-customize-bar" icon={<Icon name="grid" size={18}/>} title="تخصيص الشريط" onPress={()=>{navigate("preferences");setPrefTab("nav");}}/>
           <View style={[s.row, { justifyContent: "center", gap: 8, paddingVertical: 8 }]}>
             <KitLogo size={22} active={false} label="" />
             <Text style={[s.muted, { fontSize: 12 }]}>NatureCare · {appVersion}{config.preview ? " · معاينة" : ""}</Text>
@@ -2279,18 +2355,14 @@ function AppContent() {
           onStock={() => navigate("stock")}
           footer={
             <View style={{ gap: 12 }}>
-              {menu(
-                data.withdrawals?.open.length ? `طلبات القبض (${data.withdrawals.open.length})` : "طلبات القبض",
-                "handcash",
-                () => navigate("withdrawals"),
-              )}
-              {invest.visible && menu(invest.open ? `إيداعات المحفظة (${invest.open})` : "إيداعات المحفظة", "walletin", () => navigate("invest-deposits"), "account-invest-deposits")}
-              {!model.readonly && menu("خدمات الاتصالات", "phone", () => navigate("telecom"), "account-telecom")}
-              {menu("تسجيل دفعة: تحويل أو مصاريف عمل", "payout", () => navigate("payment-requests"), "account-payment-requests")}
-              {!prefs.navPlus && menu("بيع خاص: إضافة طلب لصالحك", "plus", () => navigate("sale"))}
-              {prefs.privateProfit && menu("أرباحي الخاصة", "chart", () => navigate("profits"))}
-              {menu("تفضيلات الكابتن", "sparkle", () => navigate("preferences"))}
-              {menu("الأقسام والإعدادات", "grid", () => navigate("hub"), "open-hub")}
+              {<WorkAction label={data.withdrawals?.open.length ? `طلبات القبض (${data.withdrawals.open.length})` : "طلبات القبض"} icon="handcash" onPress={() => navigate("withdrawals")}/>}
+              {invest.visible && <WorkAction label={invest.open ? `إيداعات المحفظة (${invest.open})` : "إيداعات المحفظة"} icon="walletin" onPress={() => navigate("invest-deposits")} testID="account-invest-deposits"/>}
+              {!model.readonly && <WorkAction label={"خدمات الاتصالات"} icon="phone" onPress={() => navigate("telecom")} testID="account-telecom"/>}
+              {<WorkAction label={"تسجيل دفعة: تحويل أو مصاريف عمل"} icon="payout" onPress={() => navigate("payment-requests")} testID="account-payment-requests"/>}
+              {!prefs.navPlus && <WorkAction label={"بيع خاص: إضافة طلب لصالحك"} icon="plus" onPress={() => navigate("sale")}/>}
+              {prefs.privateProfit && <WorkAction label={"أرباحي الخاصة"} icon="chart" onPress={() => navigate("profits")}/>}
+              {<WorkAction label={"تفضيلات الكابتن"} icon="sparkle" onPress={() => navigate("preferences")}/>}
+              {<WorkAction label={"الأقسام والإعدادات"} icon="grid" onPress={() => navigate("hub")} testID="open-hub"/>}
               <Card style={s.row}>
                 <BrandImage style={{ width: 48, height: 48, borderRadius: 14 }} />
                 <View style={{ flex: 1 }}>
@@ -2353,16 +2425,17 @@ function AppContent() {
     else if (screen === "preferences")
       page = (
         <PreferencesScreen
+          start={prefTab} currency={currency} cart={cart}
           value={prefs}
           // The shipping keys are saved by their own cards (the reminder message, the mode switch, the reminded marks), so the
           // draft never writes back a stale copy of them.
-          save={(next) => { const { pickupReminderTemplate: _t, pickupReminded: _r, ordersMode: _m, ...rest } = next; return model.savePreferences(rest); }}
+          save={(next) => { const { pickupReminderTemplate: _t, pickupReminded: _r, ordersMode: _m, ...rest } = next; return model.savePreferences(rest).then(()=>{setCart(lines=>previewCart(lines,prefs,next));}); }}
           onBack={() => go(preferencesBack, "back")}
           onGuard={setPrefsGuard}
           followups={ops ? (order) => <FollowupPreferences order={order} settings={ops.settings || {}} captain={data.captain.name} onSaved={(st) => patchOps((x) => ({ ...x, settings: st }))} /> : undefined}
           shipping={showShip ? <ShippingSettings prefs={prefs} readonly={model.readonly} onSave={(c) => model.savePreferences(c)} /> : undefined}
           backLabel={
-            preferencesBack === "home"
+            preferencesBack === "sale" ? "رجوع إلى البيع" : preferencesBack === "home"
               ? "رجوع إلى اليوم"
               : preferencesBack === "orders"
                 ? "رجوع إلى الطلبات"
@@ -2633,7 +2706,8 @@ function AppContent() {
           const kind = messageFor(overlay.order.status);
           if (!kind) return null;
           return <WhatsAppSheet order={o} kind={kind} captain={data.captain.name} country={data.settings.phone_country || ""} settings={settings}
-            onClose={close} onCustomize={() => { close(); navigate("preferences"); }} />;
+            onClose={close} onCustomize={() => { close(); navigate("preferences");setPrefTab("orders"); }}
+            onRemind={ops&&!model.readonly?()=>setOverlay({kind:"call",order:o}):undefined} />;
         }
         case "decision":
           return <DecisionSheet order={o} current={decByOrder.get(o.id)} onClose={close}
@@ -2774,20 +2848,24 @@ function AppContent() {
           />
         ) : overlay.kind === "cart" ? (
           <CartForm
+            note={saleNote} setNote={setSaleNote} giftId={saleGift} setGiftId={setSaleGift}
+            customize={configureSale} reload={loadSale}
+            stale={saleError||(!saleProducts?"بانتظار تحديث الأسعار والكميات":stockChanged?"تغيّر المخزون. حدّث السلة وراجع الكميات والأسعار قبل الإنشاء.":undefined)}
             lines={cart}
             tiers={saleTiers}
             orderTiers={saleOrderTiers}
             withProfit={prefs.privateProfit}
             currency={currency}
             readonly={model.readonly}
-            onChange={setCart}
+            onChange={lines=>{setCart(lines);if(!lines.length){setSaleGift(null);setSaleNote("");}}}
             onSubmit={submitSale}
           />
         ) : overlay.kind === "status" ? (
           <StatusForm
             key={overlay.order.id}
             order={overlay.order}
-            initial={overlay.initial}
+            initial={overlay.initial} currency={currency}
+            onNote={overlay.order.status==="in_delivery"&&!model.readonly?()=>setOverlay({kind:"plan",order:overlay.order,start:false}):undefined}
             busy={model.busy || model.readonly}
             onSave={(status, note) => changeStatus(overlay.order, status, note)}
           />
@@ -3422,5 +3500,39 @@ export default function CaptainApp({
       {children}
       <AppContent />
     </SafeAreaProvider>
+  );
+}
+
+// Per-account list positions. Scroll events update the buffer without rerendering the entire captain tree.
+function newScrollMemory(owner:ShippingListMemory["owner"]) {
+  let list:ShippingListMemory={owner,query:"",toggled:{},filters:{},limits:{},offset:0};
+  let y=0;
+  return {
+    shipping:()=>list,
+    remember:(patch:Partial<Omit<ShippingListMemory,"owner">>)=>{list={...list,...patch};},
+    scroll:(value:number)=>{y=value;},
+    offset:()=>y,
+  };
+}
+
+function WorkAction({label,icon,onPress,testID}:{label:string;icon:string;onPress:()=>void;testID?:string}){
+  const {s,colors}=useTheme();
+  return (
+    <Pressable
+      key={label}
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={[s.card, s.row, { minHeight: 52, paddingVertical:6 }]}
+    >
+      <View
+        style={{ backgroundColor: colors.soft, padding: 8, borderRadius: 14 }}
+      >
+        <Icon name={icon} size={20} />
+      </View>
+      <Text style={{ fontWeight: "700", flex: 1 }}>{label}</Text>
+      <Text style={{ color: colors.muted }}>‹</Text>
+    </Pressable>
   );
 }
