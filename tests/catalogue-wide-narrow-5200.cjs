@@ -340,24 +340,31 @@ const withoutChecked=l=>{if(!l)return l;const {checked_at,...rest}=l;return rest
   const bucketOf=new Map((await main.query('select id::text,naturecare_private.catalogue_bucket(coalesce(family_id,id),$1) b from public.products',[pages])).rows.map(r=>[r.id,r.b]));
   const free=singles.map(k=>k.slice(2)).filter(id=>id!==H&&id!==Q);
   const picks=[0,1,2,3,pages-2,pages-1].map(b=>{const [hide,price]=free.filter(id=>bucketOf.get(id)===b);assert.ok(hide&&price,`two products on page ${b}`);return {b,hide,price};});
-  for(const p of picks){
-   await main.query('update public.products set app_published=false where id=$1',[p.hide]);
-   await main.query('update public.products set price=price+5000 where id=$1',[p.price]);
-  }
-  await main.query('update public.stock set qty=0 where product_id=$1',[S]);
-  for(const v of pair){
+  const next=async(v,what)=>{
    v.asked=[];
    const out=await v.driver.run(v.state,{supervisorSale:false,light:true});
    v.state=out.state;
-   assert.equal(out.mode,'wait',`${v.name}: the wide event is still waiting`);
-   const want=new Map((await fresh(v)).products.map(p=>[p.id,p]));
+   assert.equal(out.mode,'wait',`${v.name}: the wide event is still waiting (${what})`);
+   return new Map((await fresh(v)).products.map(p=>[p.id,p]));
+  };
+  for(const p of picks)await main.query('update public.products set price=price+5000 where id=$1',[p.price]);
+  for(const v of pair){
+   const want=await next(v,'prices');
+   for(const {b,price} of picks)assert.equal(v.state.byKey.get('s:'+price).price,want.get(price).price,`${v.name}: the price changed on page ${b} is hers at her next sync`);
+   assert.deepEqual(v.asked,[0,3],`${v.name}: the first page afresh, then the page that waits`);
+  }
+  for(const p of picks)await main.query('update public.products set app_published=false where id=$1',[p.hide]);
+  await main.query('update public.stock set qty=0 where product_id=$1',[S]);
+  for(const v of pair){
+   const want=await next(v,'hides');
    for(const {b,hide,price} of picks){
     assert.equal(v.state.byKey.has('s:'+hide),false,`${v.name}: the product hidden on page ${b} is gone at her next sync`);
-    assert.equal(v.state.byKey.get('s:'+price).price,want.get(price).price,`${v.name}: the price changed on page ${b} is hers at her next sync`);
+    assert.equal(v.state.byKey.get('s:'+price).price,want.get(price).price,`${v.name}: the price changed on page ${b} stays hers`);
    }
    assert.equal(optionOf(v.state.byKey.get(kS),S).available,false,`${v.name}: the sold-out option at her next sync`);
    assert.deepEqual(v.state.labels.products[S],(await freshLabels(v)).products[S],`${v.name}: its availability label at her next sync`);
-   assert.deepEqual(v.asked,[0,3],`${v.name}: the first page afresh, then the page that waits`);
+   // The first page needs the order for the card hidden on it, which waits for a wide slot too: its wait carries it all.
+   assert.deepEqual(v.asked,v.asked.length===1?[0]:[0,3],`${v.name}: the first page, then at most the page that waits`);
   }
   for(const s of SLOTS)await X.query(`select pg_advisory_unlock(${s})`);
   for(const v of pair){
@@ -369,7 +376,7 @@ const withoutChecked=l=>{if(!l)return l;const {checked_at,...rest}=l;return rest
   }
   for(const v of VIEWERS)if(!pair.includes(v))await appSync(v);
   await exact('after a wait on a later page');
-  console.log(`5. a wait on page 3 of ${pages}: hides and prices on pages ${picks.map(p=>p.b).join(', ')} and a sold-out option reached ${pair.map(v=>v.name).join(' and ')} at the next sync, in two calls; exact after it`);
+  console.log(`5. a wait on page 3 of ${pages}: hides and prices on pages ${picks.map(p=>p.b).join(', ')} and a sold-out option reached ${pair.map(v=>v.name).join(' and ')} at the next sync, in at most two calls; exact after it`);
   for(const v of VIEWERS){
    assert.equal(v.fallbacks,0,`${v.name}: never the old full read`);
    assert.ok(v.complete.length&&v.complete.every(p=>p==='first'),`${v.name}: a complete set only on the first download (${v.complete.join(',')})`);

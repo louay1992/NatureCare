@@ -480,6 +480,16 @@ test("a wait on a later page: each retry asks the first page and that page; the 
   assert.deepEqual([out.mode, s.asked()], ["delta", [0, 2, 3, 4, 5, 1]]);
   assert.deepEqual(seen(out.state), s.sums(s.world()));
   assert.equal(out.state.wait, undefined, "nothing of the wait is held once it ended");
+  // The first page itself waits meanwhile (the order it needs for a card that moved): the page known to wait stays known.
+  s.commit(reprice(9));
+  s.ready[4] = false;
+  out = await sync.run(out.state, { supervisorSale: false });
+  s.ready[0] = false;
+  out = await sync.run(out.state, { supervisorSale: false, light: true });
+  s.asked();
+  s.ready[0] = true;
+  out = await sync.run(out.state, { supervisorSale: false, light: true });
+  assert.deepEqual([out.mode, s.asked()], ["wait", [0, 4]]);
 });
 
 test("a value that went back during the wait to what she held at her cursor is exact at its end", async () => {

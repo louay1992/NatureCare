@@ -228,7 +228,7 @@ export function createCatalogueSync(io: SyncIo) {
               // A wide event's page is not ready: what came so far is applied as narrow parts, her cursor stays, and
               // nothing is repaired (no order while the event is pending); App asks the same sync again after retry_ms.
               const narrow = applyNarrow(state, [...answers, answer]);
-              return { state: { ...narrow.state, wait: { page: pageNumber(page), from } }, mode: "wait",
+              return { state: { ...narrow.state, wait: { page: pageNumber(page) || (state.wait?.page ?? 0), from } }, mode: "wait",
                 retryMs: typeof answer.retry_ms === "number" ? answer.retry_ms : WAIT.fallback, changed: narrow.changed, stats, clockOffset };
             }
             answers.splice(at++, 0, answer);
