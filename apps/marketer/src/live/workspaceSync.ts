@@ -81,6 +81,14 @@ export function afterWorkspaceRead(cursors: SyncCursors, plan: ReadPlan, arrived
   return plan.orders === "full" && arrived.orders ? { ...cursors, ordersAt: now } : { ...cursors };
 }
 
+/** What the copy on the phone holds of a catalogue state (App save()): the catalogue, labels and cursor of one moment.
+ *  While a wide event waits, the screen is ahead of the cursor, and the delta since the cursor does not name a value that
+ *  went back meanwhile: kept with that cursor, it would stay wrong after a relaunch. The copy is then hers at the cursor;
+ *  the first answer after a relaunch brings what changed since. */
+export function copyAtCursor(state: CatalogueState): CatalogueState {
+  return state.wait && state.wait.from.cursor !== null ? state.wait.from : state;
+}
+
 /** The copy on the phone is written only when what it holds changed: compared by identity, since a kept catalogue, an
  *  unchanged order list (shareOrders) and an unchanged profile are the very objects already saved. */
 export function unchangedWorkspace(saved: Readonly<Record<string, unknown>> | undefined, next: Readonly<Record<string, unknown>>) {

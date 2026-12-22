@@ -68,7 +68,7 @@ import { push } from "./push";
 import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallationOnce, syncCampaigns } from "./programme";
-import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeTimer, readWorkspace, unchangedWorkspace } from "./workspaceSync";
+import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, copyAtCursor, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeTimer, readWorkspace, unchangedWorkspace } from "./workspaceSync";
 import { acceptSyncedLabels, confirmSyncedLabels, forgetAvailabilityCatalogue } from "./storefront/availabilityService";
 import { stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge";
 import { failedWaitPlan, nextWaitPlan, type WaitPlan } from "./catalogueSync/sync";
@@ -441,9 +441,13 @@ function Home() {
         // The catalogue sync's cursor and labels go with the copy (catalogueSync/). Only the labels count as a change: a
         // new cursor alone rides on the stamp, so an idle sync writes nothing but the stamp.
         const synced = catalogueSync.current?.owner === user && catalogueSync.current.state.catalog === catalog ? catalogueSync.current.state : null;
-        const meta: CatalogueMeta | null = synced ? { cursor: synced.cursor, labels: synced.labels, nextChangeAt: synced.nextChangeAt } : null;
-        const record = { catalog, orders, profile, sessionId: id, supervisorSale, labels: meta?.labels ?? null };
+        // A wide event still waits: the copy at her cursor, not the screen that is ahead of it (copyAtCursor).
+        const held = synced ? copyAtCursor(synced) : null;
+        const meta: CatalogueMeta | null = held ? { cursor: held.cursor, labels: held.labels, nextChangeAt: held.nextChangeAt } : null;
+        const record = { catalog: held?.catalog ?? catalog, orders, profile, sessionId: id, supervisorSale, labels: meta?.labels ?? null };
         const saved = savedWorkspace.current?.owner === user ? savedWorkspace.current : undefined;
+        // Nothing to write, and nothing the server confirmed as of now: the event's end stamps or writes the copy.
+        if (held !== synced && unchangedWorkspace(saved?.record, record)) return;
         if (unchangedWorkspace(saved?.record, record)) {
           const stamp = confirmedStamp(saved, Date.now(), meta?.cursor);
           if (stamp) void vault.set(confirmedKey(user), stamp).catch(() => {});
@@ -453,7 +457,7 @@ function Home() {
         savedWorkspace.current = entry;
         // Do not persist team codes, pending applications or team permissions in the sales cache.
         void vault.set(cacheKey(user), { at: entry.at, sessionId: id, supervisorSale,
-          snapshot: { profile: { ...profile, supervision: undefined }, catalog, orders }, catalogue: meta }).then(() => { entry.written = true; }).catch(() => {});
+          snapshot: { profile: { ...profile, supervision: undefined }, catalog: record.catalog, orders }, catalogue: meta }).then(() => { entry.written = true; }).catch(() => {});
       } else {
         savedWorkspace.current = undefined;
         tracking.clear();

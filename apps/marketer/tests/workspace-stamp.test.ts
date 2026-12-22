@@ -252,3 +252,13 @@ test("a wait retry whose answer was lost is asked again, later each time, within
   const branch = app.slice(app.indexOf("if (options?.waitRetry) {"), app.indexOf("if (options?.waitRetry) {") + 2600);
   assert.match(branch, /waitPlan\.current = failedWaitPlan\(waitPlan\.current, problem, Math\.random\);\s+waitRetries\.current\?\.plan\(waitPlan\.current \? waitPlan\.current\.delay : null\)/);
 });
+
+test("a load that ends in a wide event's wait keeps the copy at its cursor, and stamps nothing as confirmed", () => {
+  const app = read("live/App.tsx");
+  const save = app.slice(app.indexOf("const save = (catalog: Catalog, orders: Order[]) => {"), app.indexOf("if (!keepLocal) {"));
+  assert.match(save, /const held = synced \? copyAtCursor\(synced\) : null;/);
+  assert.match(save, /cursor: held\.cursor, labels: held\.labels, nextChangeAt: held\.nextChangeAt/);
+  assert.match(save, /const record = \{ catalog: held\?\.catalog \?\? catalog, /);
+  assert.match(save, /if \(held !== synced && unchangedWorkspace\(saved\?\.record, record\)\) return;\s+if \(unchangedWorkspace/);
+  assert.match(save, /snapshot: \{ profile: \{ \.\.\.profile, supervision: undefined \}, catalog: record\.catalog, orders \}/, "the copy written is the record compared");
+});
