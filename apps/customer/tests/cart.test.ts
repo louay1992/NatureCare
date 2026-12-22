@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addRoutine, cartCount, cartReducer, cartTotal, emptyCart, lineFor, lineKey, readCart, reconcile } from "../src/cart.ts";
+import { addRoutine, cartCount, cartReducer, changeText, cartTotal, emptyCart, lineFor, lineKey, readCart, reconcile } from "../src/cart.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
 const s = store();
@@ -61,4 +61,28 @@ test("adding a routine adds each step on sale once and says what it left out", (
   assert.equal(again.cart.lines.length, 2, "nothing doubled");
   const soldOut = store({ products: s.products.map((p) => (p.id === SOAP ? { ...p, available: false } : p)) });
   assert.deepEqual(addRoutine(emptyCart("SARA25"), soldOut, routine).skipped, [{ name: "صابونة الغار", why: "نفد حالياً" }]);
+});
+
+test("a product hidden and shown again comes back to the cart with its count and option; one that stays away is let go", () => {
+  let cart = emptyCart("SARA25", 1);
+  cart = cartReducer(cart, { type: "add", line: lineFor(s, byId(ROSE), "red")!, max: 20 }, 2);
+  cart = cartReducer(cart, { type: "set", key: `${ROSE}:red`, qty: 4, max: 20 }, 3);
+  cart = cartReducer(cart, { type: "add", line: lineFor(s, byId(OIL), null)!, max: 20 }, 4);
+  const without = { ...s, products: s.products.filter((p) => p.id !== ROSE) };
+  const hidden = reconcile(cart, without, 1000);
+  assert.deepEqual(hidden.changes.map((c) => c.kind), ["withdrawn"]);
+  assert.deepEqual(hidden.cart.lines.map((l) => l.product_id), [OIL], "it is neither counted nor ordered meanwhile");
+  const kept = readCart(JSON.stringify(hidden.cart), "SARA25");
+  assert.deepEqual(kept, JSON.parse(JSON.stringify(hidden.cart)), "closing the page keeps it");
+  assert.equal(reconcile(kept, without, 2000).cart, kept, "still away: nothing to say or save");
+  const back = reconcile(kept, s, 3000);
+  assert.deepEqual(back.changes.map((c) => [c.kind, c.name]), [["back", byId(ROSE).name]]);
+  assert.deepEqual(back.cart.lines.map((l) => [l.product_id, l.option_id, l.qty]), [[OIL, null, 1], [ROSE, "red", 4]]);
+  assert.equal(back.cart.aside, undefined);
+  assert.match(changeText(back.changes[0], String), /عاد إلى المعرض/);
+  // She added it again herself in the meantime: her new line stands.
+  const again = reconcile({ ...kept, lines: [...kept.lines, { ...lineFor(s, byId(ROSE), "red")!, qty: 1 }] }, s, 3000);
+  assert.deepEqual(again.cart.lines.map((l) => [l.product_id, l.qty]), [[OIL, 1], [ROSE, 1]]);
+  assert.equal(reconcile(kept, s, 1000 + 8 * 86400_000).cart.lines.length, 1, "after a week it is forgotten");
+  assert.equal(cartReducer(kept, { type: "clear" }).aside, undefined);
 });

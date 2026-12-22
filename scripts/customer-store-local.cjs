@@ -201,6 +201,16 @@ async function main() {
         token_type: "bearer", expires_in: 3600, expires_at: exp, refresh_token: session, user });
     }
     if (url.pathname === "/auth/v1/logout") { res.writeHead(204, cors); return res.end(); }
+    // The administration, for the journeys: a price or a product that changes while she is ordering, and what was saved.
+    if (url.pathname === "/local/admin" && req.method === "POST") {
+      const { product, price, published } = await json();
+      const row = await (queue = queue.then(async () => {
+        await c.db.exec("reset role");
+        if (product) await c.db.query("update products set price = coalesce($2, price), app_published = coalesce($3, app_published) where id = $1", [product, price ?? null, published ?? null]);
+        return (await c.db.query("select (select count(*) from orders)::int orders, (select max(total) from orders)::float8 dearest, (select sum(qty) from order_items)::int pieces")).rows[0];
+      }));
+      return reply(200, row);
+    }
     const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(customer_[a-z_]+)$/);
     if (rpc && req.method === "POST" && signatures[rpc[1]]) {
       const sig = signatures[rpc[1]], body = await json();

@@ -75,7 +75,9 @@ async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T>
   const { data, error } = await sb.rpc(name, params);
   if (error) {
     if (!error.code && /fetch|network/i.test(error.message)) throw new AccountError("offline", OFFLINE);
-    throw new AccountError(error.message || "server", error.details || error.hint || "تعذّر إكمال الطلب الآن.");
+    // A refusal carries the database's code, and its transaction was undone. An answer without one (a gateway, a cut
+    // connection) says nothing about whether the request was carried out.
+    throw new AccountError(error.message || "server", error.code ? error.details || error.hint || "تعذّر إكمال الطلب الآن." : "تعذّر إكمال الطلب الآن.", { refused: !!error.code });
   }
   return data as T;
 }

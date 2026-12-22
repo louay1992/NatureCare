@@ -102,7 +102,7 @@ jobs:
       - name: The customer's journeys
         env:
           SHOTS: apps/customer/out/shots
-        run: node --test apps/customer/e2e/store.e2e.cjs
+        run: node --test --test-concurrency=1 apps/customer/e2e/store.e2e.cjs apps/customer/e2e/reconfirm.e2e.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

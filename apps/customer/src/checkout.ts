@@ -57,6 +57,23 @@ export function attemptFor(previous: Attempt | null, content: string, newKey: ()
   return previous && previous.content === content ? previous : { key: newKey(), content };
 }
 
+/** A send whose answer has not come: exactly what went out, so the same order is asked for again and never a second one.
+ *  It is written on the device before it leaves, and gone once the server answers; closing the page keeps it. */
+export type SentAttempt = Attempt & { quote: string; payload: Record<string, unknown>; total: number };
+export const keepAttempt = (code: string, phone: string, attempt: SentAttempt, now = Date.now()) =>
+  JSON.stringify({ v: 1, code, phone, at: now, attempt });
+/** Read back for the person signed in and the store on screen only; anything else, or a broken value, is no attempt. */
+export function readAttempt(raw: string | null | undefined, code: string, phone: string): SentAttempt | null {
+  try {
+    const value = JSON.parse(raw || "null") as { v?: number; code?: string; phone?: string; attempt?: SentAttempt } | null;
+    const a = value?.attempt;
+    return value?.v === 1 && value.code === code && value.phone === phone && a && typeof a.key === "string" && typeof a.content === "string"
+      && typeof a.quote === "string" && !!a.payload && typeof a.payload === "object" && typeof a.total === "number" ? a : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A server reason, then what to do: each its own sentence, whatever ending the reason came with. */
 export const reasonThen = (reason: string, next: string) => `${reason.trim().replace(/[.…]+$/u, "").trim()}. ${next}`;
 

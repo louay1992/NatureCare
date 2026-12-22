@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyCart, lineFor } from "../src/cart.ts";
-import { attemptFor, cartFromServer, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
+import { attemptFor, cartFromServer, keepAttempt, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
   syrianMobile, type ContactForm, type QuoteAnswer } from "../src/checkout.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
@@ -43,6 +43,15 @@ test("an attempt keeps its key while she confirms the same order, and takes a ne
   const first = attemptFor(null, "quote-1|ahmad", key);
   assert.equal(attemptFor(first, "quote-1|ahmad", key), first);
   assert.equal(attemptFor(first, "quote-2|ahmad", key).key, "k2");
+});
+
+test("a send whose answer never came is kept as it was sent, for the same person and store only", () => {
+  const sent = { key: "k1", content: "quote-1|ahmad", quote: "quote-1", payload: { address: "المزة" }, total: 237 };
+  const raw = keepAttempt("SARA25", "0944300001", sent, 1000);
+  assert.deepEqual(readAttempt(raw, "SARA25", "0944300001"), sent, "the same key, quote and contact go again");
+  assert.equal(readAttempt(raw, "SARA25", "0944300002"), null, "another account on this device");
+  assert.equal(readAttempt(raw, "HALA25", "0944300001"), null, "another store");
+  for (const broken of [null, "", "{", "[]", JSON.stringify({ v: 1, code: "SARA25", phone: "0944300001" })]) assert.equal(readAttempt(broken, "SARA25", "0944300001"), null);
 });
 
 const answer = (over: Partial<QuoteAnswer> = {}): QuoteAnswer => ({

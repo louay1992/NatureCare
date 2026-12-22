@@ -87,7 +87,7 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
       revision.current = session.cart.revision;
       savedItems.current = session.cart.items;
       merged.current = true;
-      cart.dispatch(store ? { type: "replace", cart: cartFromServer(code, session.cart.items, store) } : { type: "clear" });
+      cart.dispatch(store ? { type: "replace", cart: { ...cartFromServer(code, session.cart.items, store), ...(cart.cart.aside ? { aside: cart.cart.aside } : {}) } } : { type: "clear" });
       setState({ phase: "ready", session });
     } catch {
       // Unread: the next session read meets whatever the server kept.
@@ -103,7 +103,7 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
   useEffect(() => {
     if (!ready || !store || !cart.loaded || merged.current) return;
     merged.current = true;
-    const next = cart.cart.lines.length ? mergeCarts(cart.cart, ready.cart.items, store) : cartFromServer(code, ready.cart.items, store);
+    const next = cart.cart.lines.length || cart.cart.aside?.length ? mergeCarts(cart.cart, ready.cart.items, store) : cartFromServer(code, ready.cart.items, store);
     if (next !== cart.cart) cart.dispatch({ type: "replace", cart: next });
   }, [ready, store, cart, code]);
 
