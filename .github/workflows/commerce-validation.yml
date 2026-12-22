@@ -256,6 +256,8 @@ jobs:
         run: bash scripts/ci/postgres-17.sh commerce_concurrency node tests/commerce-concurrency.cjs
       - name: Exercise a team challenge prize under real concurrent transactions
         run: bash scripts/ci/postgres-17.sh goals_concurrency node tests/goals-concurrency.cjs
+      - name: Every kind of order at its last moment, with the price, the offer and the last piece moving under it
+        run: bash scripts/ci/postgres-17.sh order_reconfirm node tests/order-reconfirm-concurrency.cjs
   nature-ai-lab:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
