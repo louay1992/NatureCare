@@ -1,8 +1,9 @@
 // The marketer app during a store-wide event that makes its viewers wait, interrupted: the network lost and back (in the
 // middle of an answer, and between two), the app left for 5 s, 65 s and 10 minutes, and the app killed and opened again
-// from the copy kept on the phone. In each, one change is made while she is cut off: a product hidden, an option sold
-// out, a limited offer ended by the sale of its last piece, a price, the team's margin; once as a new value, once as a
-// value that goes back after she saw the change (what she holds, and what the phone kept, is then ahead of the change).
+// from the copy kept on the phone. In each, one change is made while she is cut off: a product hidden, one published for
+// the first time, one the team's own margin hides, an option sold out, a limited offer ended by the sale of its last
+// piece, a price, the team's margin; once as a new value, once as a value that goes back after she saw the change (what
+// she holds, and what the phone kept, is then ahead of the change).
 //
 // The app is the app's own sync driver, merge, retry chain, connection handling and their wiring in App.tsx and
 // Shell.tsx on a virtual clock (tests/support/marketer-app-sim.cjs); the server is the real migration chain on PGlite.
@@ -11,10 +12,12 @@
 //
 // In every case, for both:
 // - the change is on screen at the first answer asked after the network or the app is back, a wait's included, within
-//   RETURN_WITHIN. Two come with the answer that ends the wait, by design: the margin, a store-wide change for her team,
-//   and a hidden product shown again, whose card needs its place in the order;
+//   RETURN_WITHIN, a hidden product shown again at its right place included (20261222120000_catalogue_wait_cards.sql).
+//   One comes with the answer that ends the wait, by design: the margin, a store-wide change for her team;
 // - no field of any card, on any screen drawn, takes a value the server had already replaced in what she saw; no card
 //   shown twice, and none lost while the server still offered it;
+// - from the wait to the answer that ends it, the prices are said to wait for their confirmation, with the time of the
+//   last one, whatever failed meanwhile (`unconfirmedAt`, PriceCheckNotice); not after it;
 // - never a complete set nor the old full read;
 // - the retries go on while the event is pending, stop once it is over, and nothing is asked after that;
 // - her catalogue and her availability labels then equal a fresh full read.
@@ -162,9 +165,16 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
  const price=async n=>write('update products set price=$2 where id=$1',[P(6),n]);
  const prices={is:Number((await write('select price from products where id=$1',[P(6)]))[0].price)};
  let sale=0;
+ const blocked=P(9),unseen=P(8);
+ await write('update products set app_published=false where id=$1',[unseen]);
+ await write('delete from team_product_margins where team_id=$1 and product_id=$2',[c.teams.A,blocked]);
  const changes=[
-  // A card she lacks (hidden, then shown again) comes back with the answer that ends the wait (merge.ts applyNarrow).
-  {name:'a product hidden',backWide:true,make:()=>write('update products set app_published=false where id=$1',[P(20)]),undo:()=>write('update products set app_published=true where id=$1',[P(20)]),paths:['s:'+P(20)]},
+  {name:'a product hidden',make:()=>write('update products set app_published=false where id=$1',[P(20)]),undo:()=>write('update products set app_published=true where id=$1',[P(20)]),paths:['s:'+P(20)]},
+  // Not on sale when the event starts: neither her copy at the cursor nor her screen ever had its card.
+  {name:'a product published',make:()=>write('update products set app_published=true where id=$1',[unseen]),undo:()=>write('update products set app_published=false where id=$1',[unseen]),paths:['s:'+unseen]},
+  // Hidden and shown again by a price rule of her team: the change log names it as a price, not as a new content.
+  {name:"a product the team's own margin hides",make:()=>write('insert into team_product_margins(team_id,product_id,margin,pin_blocked) values($1,$2,10,true)',[c.teams.A,blocked]),
+   undo:()=>write('delete from team_product_margins where team_id=$1 and product_id=$2',[c.teams.A,blocked]),paths:['s:'+blocked]},
   {name:'an option sold out',make:()=>write('update stock set qty=0 where product_id=$1',[sold]),undo:()=>write('update stock set qty=40 where product_id=$1',[sold]),paths:[`${soldKey}/${sold}.available`,'label '+sold]},
   {name:'a limited offer sold to its last piece',make:async()=>{
     const n=await left(),order=D(800+ ++sale);assert.ok(n>0);
@@ -223,8 +233,9 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
    await clock.advance(60_000);
    await committed(true);
    for(const p of people){p.zero=clock.now();p.problems=[];p.answers=[];p.before=null;p.app.log.length=0;p.app.fallbacks=0;}
-   const wide=back?change.wide||change.backWide:change.wide;
+   const wide=change.wide;
    // The event: a store-wide offer, every wide slot held (from the first page, or once one page was computed).
+   const started=clock.now();
    await write('insert into naturecare_private.test_wide_hold values($1,$3),($2,$3) on conflict(kind) do update set free=excluded.free',['m','s',place]);
    await write(`insert into product_offers(id,title,kind,scope,discount_type,discount_value,position,active,starts_at,channels)
     values($1,'Store-wide event','discount','all','percent',4,99,true,now(),array['customer','personal'])`,[D(990)]);
@@ -250,10 +261,17 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
     const now=catalog?allFields(catalog,p.app.held()?.labels):new Map(),want=p.truths.at(-1);
     return change.paths.filter(path=>now.get(path)!==want.get(path)).map(path=>`${path} is ${String(now.get(path)).slice(0,80)}, the server says ${String(want.get(path)).slice(0,80)}`);
    };
+   // A product back on her screen is between the same neighbours as in a full read, of those she holds.
+   const placed=(p,path)=>{
+    const key=path.split('/')[0],mine=p.app.catalogue().products.map(keyOf),held=new Set(mine),real=p.fresh.catalog.products.map(keyOf).filter(k=>held.has(k));
+    const at=mine.indexOf(key);
+    if(at<0||mine[at-1]===real[real.indexOf(key)-1])return [];
+    return [`${key} comes after ${mine[at-1]}, the server's order has it after ${real[real.indexOf(key)-1]}`];
+   };
    for(const p of people)p.late=undefined;
    // Looked at when it lands, before anything later can cover it.
    await clock.until(()=>people.map(p=>{
-    if(p.late===undefined&&asked(p,mended)){const wrong=wide?[]:showing(p);p.late=wrong.length?`her first answer after the return (${tail(p)}) does not show it: ${wrong.join('; ')}`:null;}
+    if(p.late===undefined&&asked(p,mended)){const wrong=wide?[]:[...showing(p),...change.paths.flatMap(path=>path.includes('/')||path.startsWith('label')||path.includes('.')?[]:placed(p,path))];p.late=wrong.length?`her first answer after the return (${tail(p)}) does not show it: ${wrong.join('; ')}`:null;}
     return p.late!==undefined;
    }).every(Boolean),RETURN_WITHIN);
    for(const p of people)if(p.late===undefined)p.late=`no answer within ${RETURN_WITHIN} ms of the return (${tail(p)}; ${p.app.waiting()?'waiting':'no retry planned'}, ${p.app.offline()?'shown offline':'shown online'})`;
@@ -264,6 +282,7 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
     const runs=p.app.log.filter(r=>r.started>=from);
     p.chain=runs.length<2?`${runs.length} retries in ${EVENT_GOES_ON} ms of the event (${tail(p)})`:runs.length>EVENT_GOES_ON/700?`too many retries: ${runs.length} in ${EVENT_GOES_ON} ms`:null;
    }
+   for(const p of people)if(!(p.app.state.unconfirmedAt<=started))p.problems.push(`the prices are said confirmed ${p.app.state.unconfirmedAt===undefined?'':(p.app.state.unconfirmedAt-started)+' ms after the event began '}while it waits`);
    // It ends.
    await write('delete from naturecare_private.test_wide_hold');
    const over=await clock.until(()=>people.every(settled),30_000);
@@ -285,6 +304,7 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
     if(p.late)found.push(`${p.role}: ${p.late}`);
     if(p.chain)found.push(`${p.role}: ${p.chain}`);
     found.push(...p.problems.map(x=>`${p.role}: ${x}`));
+    if(!stuck.length&&p.app.state.unconfirmedAt!==undefined)found.push(`${p.role}: the prices still said to wait for a confirmation`);
     if(p.answers.some(a=>a.complete))found.push(`${p.role}: a complete set was sent`);
     if(p.app.fallbacks)found.push(`${p.role}: the old full read was asked`);
     if(p.app.unknown.length)found.push(`${p.role}: ${p.app.unknown[0].message}`);

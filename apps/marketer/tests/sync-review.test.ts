@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import * as sync from "../src/live/workspaceSync.ts";
 import { syncDelay } from "../../../packages/naturecare-ui/src/syncScheduler.ts";
 import { connectionChange, createConnectionWatch, readingOnline } from "../src/live/connectionState.ts";
+import { priceCheckMessage } from "../src/live/storefront/priceCheck.ts";
 import { labelLifetime, labelNoticeAfter, labelsLookStale } from "../src/live/storefront/availabilityRefresh.ts";
 
 const MIN = 60_000;
@@ -144,4 +145,14 @@ test("the catalogue has no cursor of its own: nothing read it", () => {
   const moved = afterWorkspaceRead({}, { catalogue: "read", orders: "full" }, { catalogue: true, orders: true }, 7);
   assert.deepEqual(moved, { ordersAt: 7 });
   assert.ok(!/catalogueAt/.test(read("live/workspaceSync.ts")));
+});
+
+test("prices that wait for the server's confirmation say so, with the time of the last one, and an offline phone gives that time too", () => {
+  assert.equal(priceCheckMessage(0, 30_000), "الأسعار والعروض بانتظار التأكيد، وقد يتغيّر بعضها بعد قليل. تابعي التصفّح. آخر تأكيد قبل أقل من دقيقة.");
+  assert.match(priceCheckMessage(0, 5 * MIN), /آخر تأكيد قبل 5 دقائق\.$/);
+  const app = read("live/App.tsx"), shell = read("live/Shell.tsx");
+  assert.match(app, /setUnconfirmedAt\(out\.mode === "wait" \? catalogueSync\.current\.at : undefined\)/, "a wait confirms nothing; any other answer does");
+  assert.match(app, /setUnconfirmedAt\(kept\.at\)/, "the copy kept on the phone is as old as its own time");
+  assert.match(shell, /\{!offline && pricesShown && unconfirmedAt !== undefined && <PriceCheckNotice since=\{unconfirmedAt\} \/>\}/);
+  assert.match(shell, /<OfflineBanner syncedAt=\{cachedAt \?\? unconfirmedAt \?\? syncedNow\}/);
 });

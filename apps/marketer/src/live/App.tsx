@@ -202,6 +202,10 @@ function Home() {
   // re-renders nothing (review of the app, acceptance round 5: the storefront re-rendered every 2-3 s for five minutes).
   const waitPlan = useRef<WaitPlan | null>(null);
   const waitRetries = useRef<ReturnType<typeof createWaitRetries> | null>(null);
+  // When the server last confirmed the prices on screen, while they wait for a new confirmation: the copy kept on the
+  // phone until the server answers, a wide event being prepared, a check that got no answer. Undefined: confirmed. The
+  // shell says so (PriceCheckNotice), and never gives them the time of a sync that did not confirm them.
+  const [unconfirmedAt, setUnconfirmedAt] = useState<number>();
   const [resumeGate] = useState(() => createResumeGate());
   // When the return's light sync landed: the shell moves every lane with it, as for its own syncs (workspaceSync.ts).
   const [resumedAt, setResumedAt] = useState<number>();
@@ -228,6 +232,7 @@ function Home() {
       if (catalogueSync.current?.owner === user) return;
       const meta = kept.catalogue ?? null;
       catalogueSync.current = { owner: user, state: stateFromCatalog(kept.snapshot.catalog, kept.cursor ?? null, meta?.labels ?? null, meta?.nextChangeAt ?? null), at: kept.at };
+      setUnconfirmedAt(kept.at);
       // As old as the copy: the notice that the labels may have changed stays until a sync confirms them.
       if (meta?.labels) acceptSyncedLabels(meta.labels, kept.at);
     };
@@ -247,6 +252,7 @@ function Home() {
       if (current()) {
         const before = catalogueSync.current?.owner === user ? catalogueSync.current.at : kept?.at;
         catalogueSync.current = { owner: user, state: out.state, at: out.mode === "wait" && before !== undefined ? before : Date.now() };
+        setUnconfirmedAt(out.mode === "wait" ? catalogueSync.current.at : undefined);
         // A wait retry that brought no new label draws none again: only the time they were confirmed moves.
         if (retry && out.state.labels === start.labels) { if (out.mode !== "legacy") confirmSyncedLabels(out.state.labels); }
         else acceptSyncedLabels(out.mode === "legacy" ? null : out.state.labels);
@@ -287,6 +293,7 @@ function Home() {
         if (current()) {
           waitPlan.current = failedWaitPlan(waitPlan.current, problem, Math.random);
           waitRetries.current?.plan(waitPlan.current ? waitPlan.current.delay : null);
+          setUnconfirmedAt(catalogueSync.current?.at);
         }
         throw problem;
       });
@@ -663,6 +670,7 @@ function Home() {
         snapshotRef.current = null;
         setSnapshot(null);
         setCachedAt(undefined);
+        setUnconfirmedAt(undefined);
         setCheckedAt(undefined);
         setFailedAt(undefined);
         setLoadedAt(undefined);
@@ -1063,6 +1071,7 @@ function Home() {
           reload={reload}
           logout={logout}
           cachedAt={cachedAt}
+          unconfirmedAt={unconfirmedAt}
           resumedAt={resumedAt}
           parts={parts}
           protection={{ saved: savedLogin, remember: rememberLogin, locks, setLock: changeLock }}

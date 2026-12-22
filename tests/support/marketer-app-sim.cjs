@@ -171,7 +171,7 @@ function launch({user,supervisor=false,clock,net,vault,storage,server,random,wat
   },net.travel('out'));
  });
  // ---- React's part: state applied at once, effects run again when what they depend on moved ----
- const state={snapshot:null,cachedAt:undefined,stale:false,nextChangeAt:null,changeTick:0,parts:load.idleParts,error:''};
+ const state={snapshot:null,cachedAt:undefined,unconfirmedAt:undefined,stale:false,nextChangeAt:null,changeTick:0,parts:load.idleParts,error:''};
  const ref=current=>({current});
  const snapshotRef=ref(null);
  let scheduled=false,effects={};
@@ -227,7 +227,7 @@ function launch({user,supervisor=false,clock,net,vault,storage,server,random,wat
    if(!next?.catalog?.products?.length||next.catalog===shown.catalog)return;
    shown.catalog=next.catalog;watch.shown?.(app,next.catalog,catalogueSync.current?.state.labels??null);
   }),
-  setParts:setter('parts'),setCachedAt:setter('cachedAt'),setNextChangeAt:setter('nextChangeAt'),setChangeTick:setter('changeTick'),
+  setParts:setter('parts'),setCachedAt:setter('cachedAt'),setUnconfirmedAt:setter('unconfirmedAt'),setNextChangeAt:setter('nextChangeAt'),setChangeTick:setter('changeTick'),
   fail:setter('error'),setLoadedAt:nothing,setConfirmedRole:nothing,setOtpGate:nothing,setDownloadProof:nothing,
   setDownloadRequested:nothing,setResumedAt:nothing,setLocked:nothing,finishDownload:nothing,destination:()=>null,
   acceptSyncedLabels:nothing,confirmSyncedLabels:nothing,reportInstallationOnce:no,syncCampaigns:no,tracking:{clear:nothing},

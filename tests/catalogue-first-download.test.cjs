@@ -126,6 +126,7 @@ test('catalogue sync | a first download while the catalogue changes: the app cat
    assert.equal(own.calls.length,quiet,`${own.role}: nothing more is asked (calls: ${own.said()})`);
    assert.ok([deltas].flat().includes(own.count('delta')),`${own.role}: the syncs after the pages, not a loop (calls: ${own.said()})`);
    assert.ok([full].flat().includes(own.count(0)),`${own.role}: complete sets (calls: ${own.said()})`);
+   assert.equal(own.app.state.unconfirmedAt,undefined,'the prices are confirmed');
    assert.equal(own.app.fallbacks??0,0);
    assert.deepEqual(own.app.unknown,[]);
    assert.deepEqual(own.problems,[]);
@@ -212,8 +213,12 @@ test('catalogue sync | a first download while the catalogue changes: the app cat
   p.open();
   await p.pagesIn();
   const shown=p.app.catalogue().products.length;
-  p.at('read','delta',()=>p.net.drop());p.at('read','delta',()=>p.net.drop());
+  // Until it is answered the prices are said to wait for it, with the time of the pages, never a later one.
+  const confirmed=p.clock.now(),said=new Set();
+  p.at('read','delta',()=>p.net.drop());p.at('read','delta',()=>{said.add(p.app.state.unconfirmedAt);p.net.drop();});
+  p.at('read','delta',()=>{said.add(p.app.state.unconfirmedAt);});
   await p.settles({deltas:3});
+  assert.ok([...said].every(at=>at<=confirmed),`said: ${[...said]}, the pages came at ${confirmed}`);
   assert.equal(p.app.catalogue().products.length,shown);
   p.app.kill();
  });
