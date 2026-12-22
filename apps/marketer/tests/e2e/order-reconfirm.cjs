@@ -45,7 +45,7 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 // The server: what it sells now, what the phone was told last (`told`), and what it recorded.
 // `policy`: the area's Express terms (none at first), `terms`: how often the phone read them.
-const server = { price: { p1: 45000, p2: 30000 }, fee: 5000, hidden: new Set(), orders: [], quotes: 0, sends: [], down: false, policy: null, stamp: 0, terms: 0, captain: true, areasDown: false, areasDelay: 0, quoteAt: 0, termsAt: 0, quoteDelay: 0, quoteLost: false, far: false };
+const server = { price: { p1: 45000, p2: 30000 }, fee: 5000, hidden: new Set(), orders: [], quotes: 0, sends: [], down: false, policy: null, stamp: 0, terms: 0, captain: true, areasDown: false, areasDelay: 0, stockDelay: 0, quoteAt: 0, termsAt: 0, quoteDelay: 0, quoteLost: false, far: false };
 // `far`: the second area costs 9,000 to deliver to.
 const feeOf = (area) => (server.far && area === "a2" ? 9000 : server.fee);
 let told = { ...server.price };
@@ -158,6 +158,7 @@ const files = http.createServer((q, r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers });
     if (server.down || (server.areasDown && r.request().url().endsWith("/express_areas"))) return r.abort("failed");
     if (server.areasDelay && r.request().url().endsWith("/express_areas")) { await new Promise((next) => setTimeout(next, server.areasDelay)); server.termsAt = Date.now(); }
+    if (server.stockDelay && r.request().url().endsWith("/marketer_availability_check")) await new Promise((next) => setTimeout(next, server.stockDelay));
     if (server.quoteDelay && /quote/.test(r.request().url())) {
       const lost = server.quoteLost;
       await new Promise((next) => setTimeout(next, server.quoteDelay));
@@ -259,6 +260,23 @@ const files = http.createServer((q, r) => {
     assert.deepEqual(server.orders.map((o) => [o.total, o.items[0].qty, o.items[0].profit]), [[105000, 2, 2000]], "one order, at the price she agreed to, with her quantity and profit");
     assert.equal(new Set(server.sends.map((s) => s.p_request)).size, 2, "the refused request is not reused for other terms");
     mark("a price that rose after the review: both prices, the total and her profit, one order after her yes");
+
+    // 1b. The last look at availability is slow: from the tap the screen shows the send, and nothing can be edited behind it.
+    server.price.p1 = 45000; told = { ...server.price };
+    await cart("p1", 2);
+    await review();
+    await reviewed();
+    server.stockDelay = 3000;
+    const [sends, orders] = [server.sends.length, server.orders.length];
+    await tap(sendButton());
+    await id("checkout-sending").waitFor({ timeout: 1500 });
+    assert.ok(await inactive(button("تعديل البيانات")), "what she would change now would not reach the order");
+    assert.equal(server.sends.length, sends, "the send still waits for the last look");
+    await done();
+    server.stockDelay = 0;
+    server.price.p1 = 48000;
+    assert.deepEqual([server.sends.length, server.orders.length, server.orders.at(-1).total], [sends + 1, orders + 1, 99000]);
+    mark("a slow last look at availability: the screen says the order is being sent from the tap, and the details stay as sent");
 
     // 2. A review kept through closing the app: checked before it can be sent, nothing of hers lost.
     told = { ...server.price };

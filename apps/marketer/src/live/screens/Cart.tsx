@@ -508,7 +508,7 @@ async function rememberShippingArea(area: string, company: string | null) {
   await vault.set(shippingAreasKey, next).catch(() => {});
 }
 
-export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts, busy, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, confirmationWallet = false, openWalletOrders, walletLocked = false, autofill = false, backToOrders, refresh, queued, keepOffline, outboxActions, newOrder, openCart }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: (selection?: ServiceSelection) => Promise<boolean | void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; confirmationWallet?: boolean; openWalletOrders?: () => void; walletLocked?: boolean; autofill?: boolean; backToOrders?: () => void; refresh?: () => void;
+export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts, busy: working, error, run, confirm, customers = [], orders = [], openOrder, confirmationId, confirmationWallet = false, openWalletOrders, walletLocked = false, autofill = false, backToOrders, refresh, queued, keepOffline, outboxActions, newOrder, openCart }: { sales: Sales; catalog: Catalog; hideAmounts: boolean; busy: boolean; error: string; run: (t: () => Promise<void>) => Promise<boolean>; confirm: (selection?: ServiceSelection) => Promise<boolean | void>; customers?: KnownCustomer[]; orders?: Order[]; openOrder?: (id: string) => void; confirmationId?: string; confirmationWallet?: boolean; openWalletOrders?: () => void; walletLocked?: boolean; autofill?: boolean; backToOrders?: () => void; refresh?: () => void;
   /** The order just kept on the phone without a connection, and how to keep one (see ../outbox.ts). */
   queued?: OutboxEntry; keepOffline?: (options: CheckoutOptions | null) => Promise<void>; outboxActions?: OutboxActions; newOrder?: () => void;
   /** Back to her cart, when a price can no longer be given for what is in it. */
@@ -516,6 +516,10 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   /** The cart shape she chose: the animated bag of the send button follows it. */
   cartShape?: BagShape }) {
   const color = usePalette();
+  // The send starts at her tap, with the last look at availability: the screen waits from then on, so nothing she would
+  // still change behind it is missing from the order.
+  const [leaving, setLeaving] = useState(false);
+  const busy = working || leaving;
   type Stage = CheckoutStage;
   const [stage, setStage] = useState<Stage>(sales.pending ? "review" : sales.quote || sales.estimate || (sales.fromBalance && sales.balanceQuote && sales.balanceQuote.remaining >= 0) ? "review" : "customer");
   // Door delivery and Sham Cash (20261202150000): what the administration allows now, read when the area is known.
@@ -556,7 +560,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   }, [orders, c.phone]);
   const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
   // A send in flight keeps the summary with a waiting state; only an unconfirmed earlier send shows the recovery card.
-  const phase = sendPhase(sales);
+  const phase = sendPhase({ pending: sales.pending, sending: sales.sending || leaving });
   const recovering = phase === "recovering";
   // The balance and role prices are read once the checkout opens; the toggle appears only while the administration enables it.
   const [context, setContext] = useState<PersonalContext | null>(null);
@@ -846,7 +850,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   async function send() {
     if (sendingNow.current) return;
     sendingNow.current = true;
-    try { await sendOnce(); } finally { sendingNow.current = false; }
+    setLeaving(true);
+    try { await sendOnce(); } finally { sendingNow.current = false; setLeaving(false); }
   }
   async function sendOnce() {
     setSendFailed(false);
