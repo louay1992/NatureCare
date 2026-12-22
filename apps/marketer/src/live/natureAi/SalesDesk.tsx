@@ -334,7 +334,18 @@ export function SalesDesk(
       return;
     }
     if (tool === "repeat") return begin({ ...empty(), intent: "repeat" });
-    if (tool === "pricing") return props.openPricing("help");
+    if (tool === "pricing") {
+      if(!r?.proposal)return props.openPricing("help");
+      const proposal=r.proposal;
+      void task(async()=>{
+        const a=await session.access();
+        const board=await lab.board();
+        if (!a.conversation || board.routes.sales.provider!=="local" || hidden)
+          throw new ReviewProblem("تغيّر الإذن. راجعي التسعير من المعرض.");
+        props.openPricing("help",proposal);
+      });
+      return;
+    }
     if (tool === "wallet") return props.visit("wallet");
     if (tool === "quote" && r?.state.focus)
       return begin({ ...empty(), intent: "ask", lines: [lineForId(r.state.focus)] });

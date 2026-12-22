@@ -47,6 +47,7 @@ type Dependencies = {
 const input: Record<string, string[]> = {
   ...fields,
   expand: ["tool", "params"],
+  orderReview: ["days"],
   conversation: ["operationId","accept","question"],
   overview: [],
   configure: ["revision", "patch"],
@@ -180,6 +181,16 @@ async function execute(deps: Dependencies, token: string, body: Data, verifiedMa
     (!deps.webRelease || verifiedMarket) && deps.conversation.authorized(seat) &&
     hasConsent(snap.permissions,"assistant") && snap.permissions.assistant.grantedAt===state.permissions.assistant?.grantedAt &&
     snap.revision===state.revision && !snap.paused.length && authorizeTask(salesProbe,actor,effective(snap)).ok);
+  if (action === "orderReview") {
+    if (!deps.webRelease || !canChat(state) || !await stillMember()) return fail("forbidden");
+    if (body.days !== 1 && body.days !== 7 && body.days !== 30) return fail("invalid_period");
+    const report = await deps.rpc("nature_ai_order_review", {
+      p_scope: scope,
+      p_data: { days: body.days, revision: state.revision, granted: state.permissions.assistant.grantedAt },
+    });
+    if (!await stillMember() || !canChat(await read())) return fail("access_changed");
+    return { ok: true, report };
+  }
   if(action==="conversation"){
     const provider=deps.conversation;
     if (deps.webRelease && (!verifiedMarket || (seat && provider && !provider.authorized(seat))))
@@ -544,7 +555,7 @@ export function createNatureAiHandler(deps: Dependencies) {
           return reply(fail("forbidden"), 403);
         }
       }
-      const market = deps.webRelease && ["eligibility", "conversation"].includes(String(body.action))
+      const market = deps.webRelease && ["eligibility", "conversation", "orderReview"].includes(String(body.action))
         ? await verifyMarket(deps.marketPublicKey, request.headers.get("x-nature-ai-market"), token, raw)
         : undefined;
       const response = await execute(deps, token, body, market);
