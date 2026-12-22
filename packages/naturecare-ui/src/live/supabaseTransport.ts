@@ -44,6 +44,15 @@ export function createSupabaseTransport(client: RealtimeClientLike, { event = "c
   // that has failed is never subscribed a second time.
   const open = new Map<string, ChannelEntry>();
   const leaving = new Map<string, ChannelEntry>();
+  // The socket close this transport started, until it finishes: realtime-js skips connect() while the socket is closing,
+  // so a channel subscribed meanwhile would sit in the send buffer until its 10 s join timeout. Joins wait for the close.
+  let closing: Promise<void> | null = null;
+  // A second disconnect() is answered at once while the first close runs, so the wait covers both.
+  const closeSocket = () => {
+    const closed: Promise<void> = Promise.all([closing, Promise.resolve(client.realtime.disconnect()).catch(() => undefined)])
+      .then(() => { if (closing === closed) closing = null; });
+    closing = closed;
+  };
 
   const fanOut = (entry: ChannelEntry, call: (member: ChannelMember) => void) => {
     for (const member of [...entry.members]) if (!member.left) call(member);
@@ -75,12 +84,15 @@ export function createSupabaseTransport(client: RealtimeClientLike, { event = "c
       });
     }
     // The private join must carry the user's token; a channel left meanwhile is never subscribed.
-    Promise.resolve(client.realtime.setAuth()).then(
-      () => {
-        if (!entry.retired) channel.subscribe((status, error) => report(entry, status, error));
-      },
-      (error: unknown) => report(entry, "CHANNEL_ERROR", error),
-    );
+    // It also waits for a socket close still in progress, so the join opens a fresh socket instead of timing out.
+    Promise.resolve(closing)
+      .then(() => client.realtime.setAuth())
+      .then(
+        () => {
+          if (!entry.retired) channel.subscribe((status, error) => report(entry, status, error));
+        },
+        (error: unknown) => report(entry, "CHANNEL_ERROR", error),
+      );
   }
 
   function retire(entry: ChannelEntry) {
@@ -90,7 +102,7 @@ export function createSupabaseTransport(client: RealtimeClientLike, { event = "c
     const finish = () => {
       if (leaving.get(entry.topic) === entry) leaving.delete(entry.topic);
       // The socket closes once no channel is left and no room is waiting for one.
-      if (open.size === 0 && client.getChannels().length === 0) client.realtime.disconnect();
+      if (open.size === 0 && client.getChannels().length === 0) closeSocket();
       entry.done();
     };
     if (!entry.channel) return finish();
@@ -138,7 +150,7 @@ export function createSupabaseTransport(client: RealtimeClientLike, { event = "c
       Promise.resolve(member.entry.channel.track({ ...meta })).catch(() => undefined);
     },
     disconnect() {
-      client.realtime.disconnect();
+      closeSocket();
     },
   };
 }

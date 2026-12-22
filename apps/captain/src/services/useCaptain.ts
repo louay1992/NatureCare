@@ -25,6 +25,7 @@ import { createRefreshQueue } from "./refreshQueue";
 import { liveBus } from "./liveBus";
 import {
   createController,
+  createTransport,
   ordersMerge,
   ordersPlan,
   type Controller,
@@ -32,6 +33,7 @@ import {
   type LaneContext,
   type LaneResult,
   type LiveState,
+  type RealtimeClientLike,
   type SignalKind,
 } from "../../../../captain-live.js";
 type Gate = "checking" | "offline" | "unavailable" | "access" | "expired";
@@ -41,8 +43,6 @@ const syncInterval = 20_000;
 // The live controller (captain-live.js) covers the data while it is joining, live, polling its digest or paused; the
 // 20 s full refresh then stays off and returns only on an older server (legacy) or before a captain is known.
 const covered = (s: LiveState) => s === "live" || s === "fallback" || s === "joining" || s === "paused";
-// Channels the controller has left (see transport.join below).
-const leftChannels = new WeakSet<object>();
 const closed = (status: string) => status === "delivered" || status === "returned" || status === "cancelled";
 // A list patched with one row read by id: null removes it, a known id is replaced in place, a new one goes first.
 function upsert<T extends { id: string }>(list: T[], id: string, row: T | null | undefined, limit?: number) {
@@ -485,28 +485,9 @@ export function useCaptain() {
   const makeLiveController = () =>
     createController({
       clock: { now: Date.now, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>), random: Math.random },
-      transport: {
-        join(topic, handlers) {
-          const channel = client.channel(topic, { config: { private: true } });
-          channel.on("broadcast", { event: "changed" }, (message) => handlers.signal(message.payload as never));
-          // Private channels authorise with the signed-in token (realtime.messages policies, 20261220090000). A channel
-          // left before setAuth() answered (a quick trip to the background) is never subscribed: subscribe() would
-          // reopen the socket for a channel nobody follows, with its 25 s heartbeat in the background.
-          void Promise.resolve(client.realtime.setAuth())
-            .catch(() => {})
-            .then(() => {
-              if (!leftChannels.has(channel)) channel.subscribe((status, error) => handlers.status(status, error));
-            });
-          return channel;
-        },
-        leave(channel) {
-          leftChannels.add(channel as object);
-          void client.removeChannel(channel as ReturnType<typeof client.channel>).then(() => {
-            // No channel left: close the socket so the radio can sleep (no 25 s heartbeat in the background).
-            if (!client.getChannels().length) void client.realtime.disconnect();
-          }).catch(() => {});
-        },
-      },
+      // The private channel captain:<id> (captain-live.js, shared with the web app): joins wait for the socket's close and
+      // the topic's previous channel, and the socket closes once no channel is left (no 25 s heartbeat in the background).
+      transport: createTransport(client as unknown as RealtimeClientLike),
       reads: {
         async digest() {
           const digest = await api.liveDigest();

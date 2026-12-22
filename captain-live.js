@@ -77,6 +77,56 @@
   let kept=0;
   return orders.filter(o=>!closed(o.status)||kept++<history);
  }
+ /* The captain's private channel over a supabase-js client, shared by both captain apps (the transport createController
+    takes): every channel is private Broadcast, joined with the signed-in token (realtime.messages policies,
+    20261220090000), and the socket closes once no channel is left, so a hidden app sends no 25 s heartbeat.
+    realtime-js 2.119.2 skips connect() while its socket is closing and rejoins a timed-out channel only on an open
+    socket, so a join made inside that close sat in the send buffer until its 10 s timeout and then stayed off (PR #515):
+    a join waits for the close this transport started, and for the removal of the topic's previous channel, since
+    client.channel(topic) returns the channel still on that topic even while it is being removed. */
+ function createTransport(client,{event='changed'}={}){
+  // The handles the controller holds: the socket closes only once none is held and no channel is left.
+  const held=new Set();
+  // The removal of each topic's last channel, until it finishes.
+  const gone=new Map();
+  // The socket close this transport started, until it finishes. A second disconnect() is answered at once while the
+  // first close runs, so the wait covers both.
+  let closing=null;
+  const closeSocket=()=>{
+   const closed=Promise.all([closing,Promise.resolve().then(()=>client.realtime?.disconnect?.()).catch(()=>{})])
+    .then(()=>{if(closing===closed)closing=null;});
+   closing=closed;
+  };
+  return {
+   join(topic,handlers){
+    const handle={topic,channel:null,left:false};
+    held.add(handle);
+    // A handle left before setAuth() answered (a quick trip to the background) is never subscribed, since subscribe()
+    // would reopen the socket for a channel nobody follows; nor does it hear its channel's last statuses.
+    Promise.resolve(gone.get(topic)).then(()=>closing).then(()=>{
+     if(handle.left)return;
+     const channel=handle.channel=client.channel(topic,{config:{private:true}});
+     channel.on('broadcast',{event},message=>{if(!handle.left)handlers.signal(message?.payload);});
+     return Promise.resolve().then(()=>client.realtime?.setAuth?.()).catch(()=>{}).then(()=>{
+      if(!handle.left)channel.subscribe((status,error)=>{if(!handle.left)handlers.status(status,error);});
+     });
+    }).catch(()=>{});
+    return handle;
+   },
+   leave(handle){
+    if(!handle||handle.left)return;
+    handle.left=true;held.delete(handle);
+    const channel=handle.channel,topic=handle.topic;
+    if(!channel)return;
+    // removeChannel also stops the library's own rejoin timer.
+    const removed=Promise.resolve().then(()=>client.removeChannel?.(channel)).catch(()=>{}).then(()=>{
+     if(gone.get(topic)===removed)gone.delete(topic);
+     if(!held.size&&!(client.getChannels?.()||[]).length)closeSocket();
+    });
+    gone.set(topic,removed);
+   },
+  };
+ }
  function createController({clock,transport,reads,apply,onState}){
   let captain=null,state='off',handle=null,timer=null,last=null,checking=null,retry=false,again=false,checkToken=null,subscribed=false,epoch=0,lastEpoch=-1,heard=new Set(),revisionOf=apply.revision||null,loadedAt=0,front=true,online=true,dueAt=0,rejoinTimer=null,attempts=0,errors=0;
   // Signals waiting for their read, keyed kind:id (latest revision wins), and the debounce timers.
@@ -297,9 +347,12 @@
       // would only repeat the refusal. A channel the server closed (phx_close) is dropped by realtime-js and never
       // rejoined. Either way the channel is released and joined again after a back-off.
       // After three errors in a row realtime-js's own retry (about every 10 s, without end) is replaced by this one.
+      // A join that timed out is released at once, like a closed channel: realtime-js rejoins it only while its socket
+      // is open and never reopens a closed one, so it could leave the captain on the fallback poll until his next trip
+      // to the background.
       const refused=s==='CHANNEL_ERROR'&&core.isRefused(err);
       errors++;
-      if(refused||s==='CLOSED'||errors>=MAX_ERRORS){const failing=s!=='CLOSED'&&!refused;handle=null;errors=0;transport.leave(mine);rejoinLater(refused,failing);}
+      if(refused||s==='CLOSED'||s==='TIMED_OUT'||errors>=MAX_ERRORS){const failing=s==='CHANNEL_ERROR'&&!refused;handle=null;errors=0;transport.leave(mine);rejoinLater(refused,failing);}
      }
     },
     signal(payload){if(handle===mine){heardSignal(payload);enqueue(payload);}},
@@ -329,5 +382,5 @@
    status:()=>({state,period:period(),digest:last}),
   };
  }
- return {SAFETY_MS,expressSafetyMs,fallbackMs,createController,ordersPlan,ordersMerge};
+ return {SAFETY_MS,expressSafetyMs,fallbackMs,createController,createTransport,ordersPlan,ordersMerge};
 });
