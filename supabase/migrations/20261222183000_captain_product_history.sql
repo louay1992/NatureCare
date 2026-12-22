@@ -1,5 +1,5 @@
 -- Filter before paging. The client cannot choose a warehouse, actor or captain.
-begin;
+-- The migration runner owns the transaction, including grants and schema reload.
 create or replace function public.captain_product_history(p_product uuid, p_filters jsonb, p_offset integer)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -60,4 +60,3 @@ end $$;
 revoke all on function public.captain_product_history(uuid,jsonb,integer) from public,anon,authenticated;
 grant execute on function public.captain_product_history(uuid,jsonb,integer) to authenticated;
 notify pgrst,'reload schema';
-commit;

@@ -160,6 +160,8 @@ jobs:
           if java -jar "$BT/lib/apksigner.jar" verify "$APK" >/dev/null 2>&1; then echo 'Production candidate must not use an unexpected signing key'; exit 1; fi
           cp "$APK" out/NatureCare-Captain-4.1.6-UNSIGNED.apk
           git rev-parse HEAD > out/SOURCE_COMMIT.txt
+          git rev-parse 'HEAD^{tree}' > out/SOURCE_TREE.txt
+          printf '%s\n' "$EXPO_PUBLIC_SOURCE_COMMIT" > out/APP_SOURCE_COMMIT.txt
           sha256sum out/*.apk > out/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
