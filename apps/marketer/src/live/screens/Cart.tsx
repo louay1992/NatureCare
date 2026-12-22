@@ -18,6 +18,7 @@ import { ArrowLeft, CircleCheck, CirclePlus, Gift, Package, Pencil, Plus, Trash2
 import { Banner, Button, Card, Field, Row, Txt } from "../../design/kit";
 import { EmptyCart } from "../storefront/EmptyCart";
 import { cartView } from "../storefront/cartView";
+import { leavingLine } from "../storefront/lineExit";
 import { Receipt } from "../../design/Receipt";
 import { radius, space, touch } from "../../design/tokens";
 import { useCorners, usePalette, useTextScale } from "../../design/Theme";
@@ -108,6 +109,9 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   const [undo, setUndo] = useState<Item | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [undoError, setUndoError] = useState("");
+  // Lines on their way out: inert for one render before they leave the cart, so the copy that plays their exit can
+  // never be pressed or read beside a line restored by «تراجع» inside that window (storefront/lineExit.ts).
+  const [leaving, setLeaving] = useState<Item[]>([]);
   // Counts the times the last line was removed here: the empty scene replays its arrival on each.
   const [emptied, setEmptied] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -165,6 +169,15 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
   );
   if (view === "empty") return <EmptyCart browse={browse} undo={undo ? restore : undefined} undoError={undoError} play={emptied} />;
   function remove(i: Item) {
+    if (leaving.some((l) => l.product_id === i.product_id)) return;
+    setLeaving((now) => [...now, i]);
+    // Two frames later, once the inert line is on screen (mounted on the phones, painted on the web), the cart drops it.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      setLeaving((now) => now.filter((l) => l.product_id !== i.product_id));
+      drop(i);
+    }));
+  }
+  function drop(i: Item) {
     // The last line removed: the empty scene plays its arrival (the «تراجع» stays above it).
     if (sales.cart.length === 1 && sales.cart[0].product_id === i.product_id) setEmptied((n) => n + 1);
     sales.remove(i.product_id);
@@ -201,7 +214,7 @@ export function CartScreen({ sales, catalog, hideAmounts, profits, browse, check
       {!!stock.swapped && <Banner tone="success" message={`استبدلتِ المنتج بـ${stock.swapped}.`} action={{ title: "حسناً", onPress: stock.clearSwapped }} />}
       {lines.map(({ i, p, preview }) => (
         <Animated.View key={i.product_id} layout={reduced ? undefined : LINE_SHIFT}
-          exiting={reduced ? LINE_EXIT_QUIET : LINE_EXIT}>
+          exiting={reduced ? LINE_EXIT_QUIET : LINE_EXIT} {...leavingLine(leaving.some((l) => l.product_id === i.product_id))}>
           <Card style={{ padding: space.md, gap: space.sm }}>
 {p && !liveOffer(p) && !productFree(p) && <PointCampaign product={p} qty={i.qty} compact />}
           <View style={{ flexDirection: "row-reverse", gap: space.md }}>

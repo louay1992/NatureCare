@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import { CircleX, DoorClosed, MapPin, Motorbike, Package, PackageCheck, PhoneCall, PhoneOff, Shuffle, StickyNote, Truck, Undo2, UserCheck, type LucideIcon } from "lucide-react-native";
+import { DoorClosed, PackageCheck, PhoneCall, PhoneOff, Shuffle, StickyNote, Undo2, type LucideIcon } from "lucide-react-native";
+import { CircleX, MapPin, Motorbike, Package, Truck, UserCheck } from "../../design/icons/pathGlyphs";
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence } from "react-native-reanimated";
 import { timing, useReducedMotionSetting } from "../../design/motion";
 import type { ShippingStop, TrackingStatus } from "./orderTracking";
