@@ -633,17 +633,17 @@ export function OrderDetails({
           <View style={[s.row,{justifyContent:"space-between",flexWrap:"wrap"}]}>
             <Pressable testID="details-door" accessibilityRole="button" disabled={!onDoor||!!disputed} accessibilityLabel={"عند الباب · "+(disputed?"مراجعة معلقة":money(cashDue(o),currency))} onPress={onDoor} style={{flexShrink:1,minHeight:48}}>
               <Text style={{color:"#fff",fontSize:13.6}}>{disputed?"التحصيل موقوف":awaitingPayment(o)?"بانتظار الدفع":cashDue(o)>0?"المطلوب من الزبون":"لا تحصيل"}</Text>
-              {!disputed && !awaitingPayment(o)&&<Text testID="order-cash-due" adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{color:"#fff",fontSize:25.6,fontWeight:"700"}}>{money(cashDue(o),"")}<Text style={{fontSize:17,fontWeight:"700",color:"#fff"}}>{"\u00a0"+currency}</Text></Text>}
+              {!disputed && !awaitingPayment(o)&&<Text testID="order-cash-due" adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{color:"#fff",fontSize:tight?23:25.6,fontWeight:"700"}}>{money(cashDue(o),"")}<Text style={{fontSize:17,fontWeight:"700",color:"#fff"}}>{"\u00a0"+currency}</Text></Text>}
             </Pressable>
             {canCount&&<Pressable accessibilityRole="button" accessibilityLabel="احسب الباقي" accessibilityState={{expanded:changeOpen}} onPress={()=>setChangeOpen(!changeOpen)}
               style={[s.row,{minHeight:48,gap:6,paddingHorizontal:12,borderRadius:12,borderWidth:1,borderColor:"#ffffff55",backgroundColor:"#ffffff18"}]}>
               <Icon name="calc" color="#fff" size={18}/><Text style={{color:"#fff",fontSize:14.5,fontWeight:"700"}}>الباقي</Text>
             </Pressable>}
           </View>
-          <View style={[s.row,{borderTopWidth:1,borderTopColor:"#ffffff40",paddingTop:6,justifyContent:"space-between",flexWrap:"wrap"}]}>
+          <View style={[s.row,{borderTopWidth:1,borderTopColor:"#ffffff40",paddingTop:tight?3:6,justifyContent:"space-between",flexWrap:"wrap"}]}>
             <View style={[s.row,{gap:5}]}><Icon name="wallet" color={colors.accent} size={15}/><Text style={{color:"#fff",fontSize:12.4}}>{paymentLabels[o.payment_method||"cash"]}</Text></View>
             <View style={[s.row,{gap:5}]}><Icon name="truck" color={colors.accent} size={15}/><Text style={{color:"#fff",fontSize:12.4}}>{o.delivery_mode==="door"?"لباب المنزل":"عادي"}</Text></View>
-            <View style={[s.row,{gap:5}]}><Icon name="box" color={colors.accent} size={15}/><Text style={{color:"#fff",fontSize:12.4}}>{totalQty===2?"قطعتان":totalQty+" قطعة"}</Text></View>
+            <View style={[s.row,{gap:5}]}><Icon name="box" color={colors.accent} size={15}/><Text style={{color:"#fff",fontSize:12.4}}>{pieceLabel}</Text></View>
           </View>
         </LinearGradient>:<View style={[s.row,{flexWrap:"wrap",gap:8,justifyContent:"space-between"}]}>
           <View style={[s.row,{gap:4,flexShrink:1}]}><Text style={{ fontWeight: "700", fontSize: 18,flexShrink:1 }}>{o.customer_name}</Text><TrustedMark variant="icon" trusted={isTrustedCustomer(o)} testID="order-trusted" /></View>
@@ -735,9 +735,9 @@ export function OrderDetails({
         tool={directReply&&<ProductCheck compact key={JSON.stringify(o.order_items.map(i=>[i.id,i.product_id,i.qty]))} order={o} stock={snapshot.stock}/>}>
         {o.order_items.map((i) => (
           <View key={i.id} style={{ borderBottomWidth: 1, borderColor: colors.border }}>
-            {directReply?<View style={[s.row,{paddingVertical:6,gap:9,flexWrap:"wrap"}]}>
-              {i.product_id&&images.get(i.product_id)&&!missing.includes(i.id)?<Image resizeMode="contain" source={{uri:images.get(i.product_id)!}} onError={()=>setMissing(xs=>xs.concat(i.id))} style={{width:60,height:60,borderRadius:12}}/>:
-                <View accessibilityLabel="الصورة غير متاحة" style={{width:60,height:60,backgroundColor:colors.warningFill,alignItems:"center",justifyContent:"center",borderRadius:12}}><Icon name="unavailable" color={colors.warning}/></View>}
+            {directReply?<View style={[s.row,{paddingVertical:tight?3:6,gap:9,flexWrap:"wrap"}]}>
+              {i.product_id&&images.get(i.product_id)&&!missing.includes(i.id)?<Image resizeMode="contain" source={{uri:images.get(i.product_id)!}} onError={()=>setMissing(xs=>xs.concat(i.id))} style={{width:tight?48:60,height:tight?48:60,borderRadius:12}}/>:
+                <View accessibilityLabel="الصورة غير متاحة" style={{width:tight?48:60,height:tight?48:60,backgroundColor:colors.warningFill,alignItems:"center",justifyContent:"center",borderRadius:12}}><Icon name="unavailable" color={colors.warning}/></View>}
               <View style={{flex:1,minWidth:84}}><Text style={{fontWeight:"700"}}>{i.products.name}</Text>
                 {(!i.product_id||!images.get(i.product_id)||missing.includes(i.id))&&<Text style={{fontSize:12,color:colors.warning}}>الصورة غير متاحة</Text>}</View>
               <View style={{maxWidth:"100%"}}>
