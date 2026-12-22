@@ -78,17 +78,26 @@ export function readAttempt(raw: string | null | undefined, code: string, phone:
   }
 }
 
-/** The contents of a lost order (null: kept by an earlier build, without them), and whether her cart was edited since. */
+/** The contents of a lost order (null: kept by an earlier build, without them), and whether her cart now holds anything else. */
 export function lostOrder(cart: Cart, sent: SentAttempt): { lines: CartLine[] | null; edited: boolean } {
   if (!Array.isArray(sent.lines)) return { lines: null, edited: false };
   const counts = new Map(sent.lines.map((l) => [lineKey(l), l.qty]));
   return { lines: sent.lines, edited: cart.lines.length !== counts.size || cart.lines.some((l) => counts.get(lineKey(l)) !== l.qty) };
 }
 
-/** Her cart once a lost order turns out to have arrived: its lines leave, and what she added or changed since stays. */
+/** Whether she changed her cart since that order herself: a line the store hid meanwhile (kept aside) or ran out of is
+ *  not her doing. */
+export function editedSince(cart: Cart, sent: SentAttempt, soldOut: readonly string[]): boolean {
+  const counts = new Map((sent.lines ?? []).map((l) => [lineKey(l), l.qty])), held = new Map([...(cart.aside ?? []), ...cart.lines].map((l) => [lineKey(l), l.qty]));
+  return !!sent.lines && ([...counts].some(([key, qty]) => held.get(key) !== qty) || cart.lines.some((l) => !counts.has(lineKey(l)) && !soldOut.includes(lineKey(l))));
+}
+
+/** Her cart once a lost order turns out to have arrived: its lines leave, those the store hid since too (they would come
+ *  back to the cart once shown again), and what she added or changed since stays. */
 export function cartAfterOrder(cart: Cart, sent: readonly CartLine[], now = Date.now()): Cart {
-  const counts = new Map(sent.map((l) => [lineKey(l), l.qty]));
-  return { ...cart, lines: cart.lines.filter((l) => counts.get(lineKey(l)) !== l.qty), updated_at: now };
+  const counts = new Map(sent.map((l) => [lineKey(l), l.qty])), { aside, ...rest } = cart;
+  const hers = (l: CartLine) => counts.get(lineKey(l)) !== l.qty, kept = aside?.filter(hers);
+  return { ...rest, lines: cart.lines.filter(hers), updated_at: now, ...(kept?.length ? { aside: kept } : {}) };
 }
 
 /** A server reason, then what to do: each its own sentence, whatever ending the reason came with. */

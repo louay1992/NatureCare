@@ -19,8 +19,8 @@ import { StateGlyph, glyphDraw } from "@naturecare/ui/src/StateGlyph";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { AccountError, newKey, orderAnswer, quoteOrder, readPlaces, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
-import { cartCount, changeText, lineKey, type CartLine } from "../cart";
-import { attemptFor, cartAfterOrder, checkContact, contactPayload, deliveryOptions, differences, keepAttempt, lostOrder, quoteSaving, readAttempt, reasonThen, serverItems, type Attempt,
+import { cartCount, changeText, lineKey, type Cart, type CartLine } from "../cart";
+import { attemptFor, cartAfterOrder, checkContact, contactPayload, deliveryOptions, differences, editedSince, keepAttempt, lostOrder, quoteSaving, readAttempt, reasonThen, serverItems, type Attempt,
   type ContactErrors, type ContactForm, type QuoteAnswer, type SentAttempt } from "../checkout";
 import { testOrders } from "../config";
 import { attemptStorageKey, forget, load, save } from "../storage";
@@ -191,8 +191,9 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
         return false;
       }
       return true;
-    } catch {
-      setNotice({ tone: "danger", text: "تعذّر التحقق الآن، ولم نرسل أي طلب. أعد المحاولة حين يعود الاتصال." });
+    } catch (e) {
+      setNotice({ tone: "danger", text: e instanceof AccountError && e.extra.refused === true ? `${e.message} لم نرسل أي طلب.`
+        : "تعذّر التحقق الآن، ولم نرسل أي طلب. أعد المحاولة حين يعود الاتصال." });
       return false;
     } finally { setSending(false); }
   };
@@ -269,7 +270,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     );
     if (!session) return null;
     if (sent === undefined) return <T size={15} center color={theme.inkSoft}>نتحقق من طلباتك…</T>;
-    if (sent) return <LostOrder sent={sent} cart={orderable.lines} missing={missing} busy={sending}
+    if (sent) return <LostOrder sent={sent} cart={orderable.lines} whole={cart.cart} soldOut={cart.soldOut} missing={missing} busy={sending}
       check={() => void askLost(false).then((none) => { if (none) setMissing(true); })} again={(lines) => void startAgain(lines)} />;
     if (session.relation === "other" && session.link) return (
       <View style={{ gap: 12 }} testID="checkout-linked-elsewhere">
@@ -417,12 +418,14 @@ function Placed({ placed, saved, left, seller, back }: { placed: Extract<SubmitR
 }
 
 /** An order whose answer was lost. First the question, with what the order held: asking it sends nothing. When nothing
- *  arrived, she chooses what to order now: the cart as she left it since, or the contents of that order. */
-function LostOrder({ sent, cart, missing, busy, check, again }: {
-  sent: SentAttempt; cart: CartLine[]; missing: boolean; busy: boolean; check: () => void; again: (lines?: CartLine[]) => void;
+ *  arrived, she chooses what to order now: her cart as it is, or the contents of that order, which take its place. `cart`:
+ *  the lines of `whole` that can be ordered; the sold-out ones are listed too, since the old contents would replace them. */
+function LostOrder({ sent, cart, whole, soldOut, missing, busy, check, again }: {
+  sent: SentAttempt; cart: CartLine[]; whole: Cart; soldOut: string[]; missing: boolean; busy: boolean; check: () => void; again: (lines?: CartLine[]) => void;
 }) {
   const { lines, edited } = lostOrder({ v: 1, code: "", lines: cart, updated_at: 0 }, sent);
-  const list = (of: CartLine[]) => of.map((l) => <Row key={lineKey(l)} label={l.option ? `${l.name} (${l.option})` : l.name} value={piecesText(l.qty)} />);
+  const list = (of: CartLine[], out: string[] = []) => of.map((l) => <Row key={lineKey(l)} label={l.option ? `${l.name} (${l.option})` : l.name}
+    value={`${piecesText(l.qty)}${out.includes(lineKey(l)) ? "، نفد حالياً" : ""}`} />);
   const choose = edited && cart.length > 0;
   return (
     <View style={{ gap: 12 }} testID="checkout-sent">
@@ -432,7 +435,8 @@ function LostOrder({ sent, cart, missing, busy, check, again }: {
         {list(lines)}
         <Row label={missing ? "الإجمالي وقتها" : "الإجمالي"} value={money(sent.total)} strong />
       </Section></View>}
-      {missing && choose && <View testID="checkout-lost-cart"><Section title="سلتك الآن، بعد تعديلك">{list(cart)}</Section></View>}
+      {missing && edited && whole.lines.length > 0 && <View testID="checkout-lost-cart">
+        <Section title={editedSince(whole, sent, soldOut) ? "سلتك الآن، بعد تعديلك" : "سلتك الآن"}>{list(whole.lines, soldOut)}</Section></View>}
       {!missing ? <PrimaryButton label={busy ? "نتحقق من طلبك…" : "تحقق من طلبي"} disabled={busy} onPress={check} testID="checkout-recover" />
         : <>
           {(choose || !edited) && <PrimaryButton label={busy ? "لحظة…" : choose ? "أكمل بسلتي الحالية" : "راجع السعر وأكّد من جديد"} disabled={busy} onPress={() => again()} testID="checkout-lost-continue" />}

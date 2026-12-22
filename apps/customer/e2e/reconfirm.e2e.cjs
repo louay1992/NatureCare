@@ -265,3 +265,66 @@ test("an order that did arrive, her cart edited since: it is found, never double
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("the store hid a product of the lost order: not called her edit, and once the order did arrive it never comes back", async () => {
+  const { context, page, errors } = await ready("0944400017", [[ROSE, 2], [OIL, 1]]);
+  await id(page, "checkout-summary").waitFor();
+  const { orders } = await admin();
+  /** The product hidden or shown again, and the checkout opened afresh. */
+  const publish = async (published) => { await admin({ product: ROSE, published }); await page.waitForTimeout(700); await page.goto(`${BASE}/s/${stores.sara}/checkout`); };
+  await loseSend(page, false);
+  await publish(false);
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-lost-cart").waitFor();
+  const now = await id(page, "checkout-lost-cart").innerText();
+  assert.match(now, /سلتك الآن[\s\S]*زيت الأرغان/);
+  assert.doesNotMatch(now, /تعديلك|كريم الورد/, "she edited nothing");
+  await shot(page, "360-never-arrived-hidden");
+  await publish(true);
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-lost-continue").click();
+  await id(page, "checkout-confirm").filter({ hasText: "·" }).waitFor();
+  // This one arrives; its product is hidden before she asks, and shown again after.
+  await loseSend(page, true);
+  await publish(false);
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-done").waitFor();
+  assert.equal((await admin()).orders, orders + 1);
+  await page.waitForTimeout(900);
+  await publish(true);
+  await page.goto(`${BASE}/s/${stores.sara}?cart`);
+  await page.waitForTimeout(1500);
+  assert.equal(await id(page, `cart-line-${line(ROSE)}`).count(), 0, "already ordered: not in her cart again");
+  assert.equal(await id(page, `cart-line-${line(OIL)}`).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("a sold-out line of her cart is listed beside the lost order, whose contents would replace it", async () => {
+  const { context, page, errors } = await ready("0944400018", [[ROSE, 1]]);
+  await id(page, "checkout-summary").waitFor();
+  await loseSend(page, false);
+  await addOil(page);
+  // The oil runs out: the store says so on its next reading.
+  await page.route("**/rpc/customer_store", async (route) => {
+    const response = await route.fetch(), body = await response.json();
+    for (const product of body.products ?? []) if (product.id === OIL) product.available = false;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`${BASE}/s/${stores.sara}/p/${ROSE}`);
+  await id(page, "product-add").click();
+  await page.waitForTimeout(700);
+  await page.goto(`${BASE}/s/${stores.sara}/checkout`);
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-lost-restore").waitFor();
+  assert.match(await id(page, "checkout-lost-cart").innerText(), /بعد تعديلك[\s\S]*كريم الورد[\s\S]*زيت الأرغان[\s\S]*قطعة واحدة، نفد حالياً/);
+  await shot(page, "360-never-arrived-sold-out");
+  // The day's limit of closed attempts (the server's own test holds it): its reason, with no word of a connection.
+  await page.route("**/rpc/customer_order_answer", (route) => route.fulfill({ status: 400, contentType: "application/json",
+    body: JSON.stringify({ code: "P0001", message: "TOO_MANY", details: "بدأت من جديد مرات كثيرة خلال يوم. أعد المحاولة لاحقاً.", hint: null }) }));
+  await id(page, "checkout-lost-continue").click();
+  await id(page, "checkout-message-danger").filter({ hasText: "مرات كثيرة خلال يوم. أعد المحاولة لاحقاً. لم نرسل أي طلب." }).waitFor();
+  assert.doesNotMatch(await id(page, "checkout-message-danger").innerText(), /الاتصال/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

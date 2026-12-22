@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyCart, lineFor } from "../src/cart.ts";
-import { attemptFor, cartAfterOrder, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
+import { emptyCart, lineFor, lineKey } from "../src/cart.ts";
+import { attemptFor, cartAfterOrder, editedSince, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
   syrianMobile, type ContactForm, type QuoteAnswer } from "../src/checkout.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
@@ -79,6 +79,25 @@ test("a lost order that did arrive takes its own lines out of the cart, and keep
   assert.deepEqual(after.lines, [{ ...oil, qty: 4 }, soap]);
   assert.deepEqual(after.aside, cart.aside);
   assert.deepEqual(cartAfterOrder({ ...cart, lines: [rose, oil] }, [rose, oil], 5).lines, []);
+});
+
+test("a product of the order that did arrive, hidden since: it is not kept aside to come back to her cart", () => {
+  const rose = lineFor(s, product(ROSE), "red", 2)!, oil = lineFor(s, product(OIL), null, 1)!, soap = lineFor(s, product(SOAP), null, 1)!;
+  const cart = { ...emptyCart("SARA25", 1), lines: [oil], aside: [{ ...rose, since: 1 }, { ...soap, since: 1 }] };
+  assert.deepEqual(cartAfterOrder(cart, [rose, oil], 5), { ...emptyCart("SARA25", 5), aside: [{ ...soap, since: 1 }] });
+  assert.equal("aside" in cartAfterOrder({ ...cart, aside: [{ ...rose, since: 1 }] }, [rose, oil], 5), false);
+  // She had asked for more of it before it was hidden: that is hers since, as it is for a line still in the cart.
+  assert.deepEqual(cartAfterOrder({ ...cart, aside: [{ ...rose, qty: 5, since: 1 }] }, [rose], 5).aside, [{ ...rose, qty: 5, since: 1 }]);
+});
+
+test("what the store hid or ran out of is not her edit of the cart", () => {
+  const rose = lineFor(s, product(ROSE), "red", 2)!, oil = lineFor(s, product(OIL), null, 1)!, soap = lineFor(s, product(SOAP), null, 1)!;
+  const base = emptyCart("SARA25", 1), sent = { key: "k", content: "c", quote: "q", payload: {}, total: 1, lines: [rose, oil] };
+  assert.equal(editedSince({ ...base, lines: [rose], aside: [{ ...oil, since: 1 }] }, sent, []), false, "hidden");
+  assert.equal(editedSince({ ...base, lines: [rose, oil] }, sent, [lineKey(oil)]), false, "sold out");
+  assert.equal(editedSince({ ...base, lines: [rose, oil, soap] }, sent, [lineKey(soap)]), false, "sold out before that order, so never part of it");
+  for (const cart of [{ ...base, lines: [rose] }, { ...base, lines: [rose, oil, soap] }, { ...base, lines: [rose], aside: [{ ...oil, qty: 3, since: 1 }] }, { ...base, lines: [{ ...rose, qty: 1 }, oil] }])
+    assert.equal(editedSince(cart, sent, []), true);
 });
 
 const answer = (over: Partial<QuoteAnswer> = {}): QuoteAnswer => ({
