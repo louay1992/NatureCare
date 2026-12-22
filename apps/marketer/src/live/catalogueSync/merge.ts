@@ -36,6 +36,9 @@ export type SyncAnswer = {
   /** With `mode: 'wait'`: the nearest keys before each of its cards that may have appeared or moved, null at the start
    *  (a server from 20261222120000 on). */
   place?: Record<string, (string | null)[]>;
+  /** With `mode: 'wait'`: where this answer's narrow part ends (the same servers). Given back with the next ask (sync.ts
+   *  narrowSuffix), what it already carried is not sent again. */
+  since?: string;
   top?: Record<string, unknown>; top_patch?: Record<string, unknown>;
   remaining?: Record<string, number>; stock?: Record<string, boolean>; labels?: LabelLane;
 };
@@ -57,8 +60,11 @@ export type CatalogueState = {
   orderHash?: string | null;
   /** Only during a wide event's wait (sync.ts): the page that was not ready, asked right after the first one next time,
    *  and her copy as it was at `cursor`. The waits' narrow parts go on the state on screen; the answer that ends the
-   *  wait is what changed since `cursor`, so it goes on that copy: a value that went back meanwhile is not named in it. */
-  wait?: { page: number; from: CatalogueState };
+   *  wait is what changed since `cursor`, so it goes on that copy: a value that went back meanwhile is not named in it.
+   *  `since`: the narrow part on screen is complete up to there; `missing`: the group keys of the cards the server named
+   *  that she still lacks, asked for by name (NarrowResult); `unplaced`: those of them that came and had no place on her
+   *  screen, asked again only once a card was added to it. */
+  wait?: { page: number; from: CatalogueState; since?: string; missing?: string[]; unplaced?: string[] };
 };
 export type MergeResult = {
   state: CatalogueState; needCards: string[]; needsOrder: boolean; changed: boolean;
@@ -68,6 +74,10 @@ export type MergeResult = {
    *  the JS thread, then calls checkedOrder); null when there is none or this very order was already found equal to it. */
   orderCheck: string | null;
 };
+/** `missing`: the cards the wait answer (or one before it) named that she lacks: a card with no place, or a patch that
+ *  does not fit what she holds. `stranded`: a product was kept in its old card for want of its new one's place, so that
+ *  card is not yet as the server has it and must be sent again. */
+export type NarrowResult = MergeResult & { missing: string[]; stranded: boolean };
 /** `retry`: a wait's narrow parts (applyNarrow), sent again every 2-3 s: what comes equal to what she holds keeps its
  *  objects. Not on a delta or a complete set, where the deep comparison costs and finds nothing. */
 export type ApplyOptions = { checkHash?: boolean; retry?: boolean };
@@ -381,7 +391,7 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
  *  else in that card applies at once (review of the app, acceptance round 5: a sibling's hide and price waited for the
  *  whole wait): a replaced family card is the server's new card plus the held options that wait, and a removed one keeps
  *  only those. A product hidden (removed with no card anywhere) goes at once. */
-export function applyNarrow(state: CatalogueState, answers: SyncAnswer[]): MergeResult {
+export function applyNarrow(state: CatalogueState, answers: SyncAnswer[]): NarrowResult {
   const idsOf = (card: Product) => [card.id, ...(card.options ?? []).map((o) => o.id)];
   // The last answer (the wait) carries the narrow part of every page, and the places. A card goes after the nearest key
   // before it that is on her screen or comes with it: one the event itself will bring is not there yet.
@@ -421,12 +431,18 @@ export function applyNarrow(state: CatalogueState, answers: SyncAnswer[]): Merge
     const { option_value: _value, option_swatch: _swatch, available: _available, ...doc } = options[0];
     return { ...held, ...doc, name: held.name, family: held.family, options } as Product;
   };
+  let stranded = false;
   const narrow = answers.map(({ cards, patches, dict, removed, top, top_patch, remaining, stock, labels }): SyncAnswer => {
     const out: Product[] = [];
-    for (const card of cards ?? []) if (fits(card)) out.push(keep(gkey(card), card) ?? card);
+    for (const card of cards ?? []) if (fits(card)) {
+      const kept = keep(gkey(card), card);
+      stranded ||= !!kept;
+      out.push(kept ?? card);
+    }
     const gone: string[] = [];
     for (const key of removed ?? []) {
       const held = keep(key);
+      stranded ||= !!held;
       if (!held) gone.push(key);
       else if (held !== state.byKey.get(key)) out.push(held);
     }
@@ -434,8 +450,14 @@ export function applyNarrow(state: CatalogueState, answers: SyncAnswer[]): Merge
   });
   if (narrow.length) narrow[narrow.length - 1].after = after;
   const r = applyAnswers(state, narrow, { checkHash: false, retry: true });
+  // Only the wait answer names cards to ask for: what a ready page's event shows comes with the end of the event.
+  const unfit = new Set(Object.values(r.needKeys)), settled = new Set(last?.removed ?? []), named = new Set<string>();
+  const note = (key: string, here: boolean) => { if (here) { settled.add(key); named.delete(key); } else if (!settled.has(key)) named.add(key); };
+  for (const card of last?.cards ?? []) note(gkey(card), fits(card));
+  for (const block of last?.patches ?? []) for (const row of block.r) note(String(row[0]), !unfit.has(String(row[0])));
+  const missing = [...new Set([...(state.wait?.missing ?? []).filter((key) => !settled.has(key)), ...named])];
   return {
-    ...r, state: { ...r.state, cursor: state.cursor, nextChangeAt: state.nextChangeAt },
+    ...r, missing, stranded, state: { ...r.state, cursor: state.cursor, nextChangeAt: state.nextChangeAt },
     needCards: [], needKeys: {}, needsOrder: false, orderCheck: null,
   };
 }

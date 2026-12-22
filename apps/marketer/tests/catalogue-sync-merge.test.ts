@@ -334,6 +334,31 @@ test("a wait answer that places a product's new card replaces the old one at onc
   assert.deepEqual(ids, ["a", "x", "m", "n"]);
 });
 
+// Review of 22 December 2026: the server sent whole cards for the products an offer, a price or a margin may have shown
+// again, the same 100 on every retry. It now sends their fields, and the app asks the cards it lacks by name.
+test("a wait answer names the cards she lacks, each until it comes or goes", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a"), family("G", ["m", "n"]), card("z")])]).state;
+  const rows = (...keys: string[]) => [{ f: ["price"], r: keys.map((k) => [k, k.slice(2), 5]) }];
+  const first = applyNarrow(s0, [{ schema: 2, mode: "wait", patches: rows("s:a", "s:q", "s:b"), cards: [card("c")] }]);
+  assert.deepEqual(first.missing, ["s:c", "s:q", "s:b"], "a card with no place, and patches of cards she does not hold");
+  assert.equal(first.stranded, false);
+  const wait = { page: 0, from: s0, missing: first.missing };
+  // One comes with its place, one is hidden again, one is not named: still missing.
+  const next = applyNarrow({ ...first.state, wait }, [{ schema: 2, mode: "wait", cards: [card("q")], place: { "s:q": ["s:a", null] }, removed: ["s:c"] }]);
+  assert.deepEqual(next.missing, ["s:b"]);
+  assert.deepEqual(next.state.order, ["s:a", "s:q", "f:G", "s:z"]);
+  // Her own card with other options: the whole card is needed; a patch that fits settles it.
+  const other = applyNarrow(s0, [{ schema: 2, mode: "wait", patches: [{ f: ["price"], r: [["f:G", "m", 5, [["m", 5]]]] }] }]);
+  assert.deepEqual(other.missing, ["f:G"]);
+  const fits = applyNarrow({ ...s0, wait: { page: 0, from: s0, missing: ["f:G"] } }, [{ schema: 2, mode: "wait", patches: [{ f: ["price"], r: [["f:G", "m", 5, [["m", 5], ["n", 5]]]] }] }]);
+  assert.deepEqual(fits.missing, []);
+  // Only the wait answer names them: what a ready page's event shows comes with the end of the event.
+  const page = applyNarrow(s0, [{ schema: 2, mode: "delta", patches: rows("s:event") }, { schema: 2, mode: "wait", patches: rows("s:q") }]);
+  assert.deepEqual(page.missing, ["s:q"]);
+  // A product kept in its old card until its new one has a place: that old card's change must be sent again.
+  assert.equal(applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [family("F", ["a"])], removed: ["s:a"] }]).stranded, true);
+});
+
 test("random answer sequences: the app's merge equals the server tests' reference client", () => {
   for (let seed = 1; seed <= 60; seed++) {
     const random = rng(seed);
