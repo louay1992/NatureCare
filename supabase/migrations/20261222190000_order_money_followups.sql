@@ -4,17 +4,21 @@
 --      (items − discount + area + door + collection − delivery discount = total), and its lines no longer carry the
 --      console's list price.
 --   2. A full return through the console's older path (return_order) marks no piece and refunds nothing on the order.
---      Such an order now reads, for the customer and the console alike, as every piece back and all she paid for them
---      returned (the total less the delivery and collection fees); she never reads «returned in full» with 0 returned.
+--      Such an order now reads, for the customer and the console alike, as every piece back and what a full return
+--      through the receipts refunds (items − discount, order_return_compute); she never reads «returned in full» with
+--      0 returned.
 --   3. The reconciliation reads each share as the ledger credits it (order_share_participants, or a purchase from the
 --      seller's balance by its own lines), counts exchange profit as earned and shows the seller's part of an exchange
 --      wage apart, takes what the captain owes from his custody, shows the exchange's cash, wage and points apart, and
 --      for a shipping order the collection fee and what the shipping company collects and keeps.
---   4. A delivery window counts only if the captain set it (created or changed it) at or after the order's last change
---      of status: a snooze or an outcome on the follow-up no longer brings an older window back over a newer missed
---      call, and the card shows a window only when the stage is scheduled or postponed.
--- It only reads. To undo: drop the three helpers below and re-run the function bodies of 20261222120000 and
--- 20261222121000. No begin/commit: the chain test (catalogue-sync-compat) runs every migration after 20261222100000 in
+--   4. A delivery window counts only if it was set (created or changed) or moved to a new captain with the order
+--      (transferred, A16) at or after the order's last change of status: a snooze or an outcome on the follow-up no
+--      longer brings an older window back over a newer missed call, a reassignment keeps an agreed window, and the
+--      card shows a window only when the stage is scheduled or postponed.
+-- It only reads. To undo, in this order: re-run with create or replace the definitions of customer_order_stage,
+-- customer_order_card and customer_order_view from 20261222120000 and of admin_order_reconciliation from 20261222121000
+-- (they restore the four functions and no longer call the helpers), then drop the three helpers below
+-- (order_returned_unmarked, order_customer_returned, customer_window_set_at). No begin/commit: the chain test (catalogue-sync-compat) runs every migration after 20261222100000 in
 -- one transaction, and the apply wraps each in one.
 
 -- Whether a returned order came back through the older full return: some piece is still not marked as returned.
@@ -24,21 +28,22 @@ returns boolean language sql stable security definer set search_path = '' as $$
     where i.order_id = o.id and i.qty > coalesce(i.wallet_returned_qty, 0))
 $$;
 
--- What came back to the customer: the refunds on the order, or, after the older full return, all she paid for the
--- pieces (the delivery and collection fees stay paid, as with a full return through the receipts).
+-- What came back to the customer: the refunds on the order, or, after the older full return, what a full return
+-- through the receipts refunds: the refunds so far plus the pieces still unmarked, items − discount in all
+-- (order_return_compute). The delivery and collection fees, and a waived delivery, stay as they were.
 create function naturecare_private.order_customer_returned(o public.orders)
 returns numeric language sql stable security definer set search_path = '' as $$
-  select case when naturecare_private.order_returned_unmarked(o)
-    then greatest(coalesce(o.wallet_refunded_total, 0), o.total - o.delivery_fee - coalesce(o.collection_fee, 0))
-    else coalesce(o.wallet_refunded_total, 0) end
+  select coalesce(o.wallet_refunded_total, 0) + case when naturecare_private.order_returned_unmarked(o)
+    then greatest(0, o.items_total - coalesce(o.discount, 0) - coalesce(o.wallet_refunded_total, 0)) else 0 end
 $$;
 
--- When the captain last set the window of a postponement: its creation or a change of the window. A snooze, an
--- outcome or a transfer touches the follow-up but moves no window.
+-- When the window of a postponement was last set: its creation, a change of the window, or its move to the order's
+-- new captain (trg_followups_order writes 'transferred' when the console reassigns the order or a handoff is
+-- accepted, which also moves status_at). A snooze or an outcome touches the follow-up but moves no window.
 create function naturecare_private.customer_window_set_at(f naturecare_private.order_followups)
 returns timestamptz language sql stable security definer set search_path = '' as $$
   select max(e.at) from naturecare_private.order_followup_events e
-  where e.order_id = f.order_id and e.followup_id = f.id and e.kind in ('created','changed')
+  where e.order_id = f.order_id and e.followup_id = f.id and e.kind in ('created','changed','transferred')
 $$;
 
 -- The stage a customer reads now. The newest event rules: a window set after the last change of status, or that status.
