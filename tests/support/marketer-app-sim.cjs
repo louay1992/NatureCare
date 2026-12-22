@@ -210,7 +210,7 @@ function launch({user,supervisor=false,clock,net,vault,server,random,watch}){
   unknown,AppState,Date:PhoneDate,Math:phoneMath,setTimeout:setTimer,clearTimeout:clearTimer,
   useCallback:f=>f,useEffect:f=>f(),ServerError,
   ...load,...sync,supervisorWorkspace,activeSupervisor,sellerWorkspace,keepsSnapshot,
-  stateFromCatalog:merge.stateFromCatalog,nextWaitPlan:drv.nextWaitPlan,
+  stateFromCatalog:merge.stateFromCatalog,nextWaitPlan:drv.nextWaitPlan,failedWaitPlan:drv.failedWaitPlan,
   createWaitRetries:deps=>load.createWaitRetries({...deps,timers:{set:setTimer,clear:clearTimer}}),
   supervisorApp:supervisor,sharedSalesWeb:false,
   owner:ref(user),currentSessionId:ref('session-'+user),sessionRef:ref({expires_at:4e9}),downloadRef:ref(false),

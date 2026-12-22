@@ -192,10 +192,8 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
   {name:'away 65 s',...away(65_000,true)},
   {name:'away 10 minutes',...away(600_000,false)},
   {name:'killed and opened again',mid:true,cut:()=>people.forEach(p=>p.app.kill()),wait:30_000,mend:()=>people.forEach(open)},
-  // A loss the phone does not report: one answer lost, the network still up. A failed wait retry ends the wait (App.tsx
-  // loadWorkspace, `waitRetry`), so the change waits for the next event or the 15-minute safety check: a defect found by
-  // this test, kept as `todo` until the app is fixed.
-  {name:'one answer lost, unreported',todo:'a failed wait retry ends the retries although the network is up',mid:true,cut:()=>net.drop(),wait:0,mend:()=>{}},
+  // A loss the phone does not report: one wait retry's answer lost, the network still up. The retries go on.
+  {name:'one answer lost, unreported',mid:true,cut:()=>net.drop(),wait:0,mend:()=>{}},
  ];
 
  // ---- The first download, the only complete set ----
@@ -213,7 +211,7 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
   if((number++)%shards!==shard-1)continue;
   if(process.env.EVENT_CASES&&!name.includes(process.env.EVENT_CASES))continue;
   const real=Date.now();
-  await t.test(name,{todo:cut.todo},async()=>{
+  await t.test(name,async()=>{
    // A minute of quiet first, so no case inherits another's timers.
    await clock.advance(60_000);
    await committed(true);

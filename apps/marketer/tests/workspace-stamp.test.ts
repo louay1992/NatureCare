@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, keptAt, keptCursor, nextChangeDelay, nextChangeTimer, NEXT_CHANGE_SPREAD } from "../src/live/workspaceSync.ts";
-import { nextWaitPlan, WAIT, type SyncOutcome } from "../src/live/catalogueSync/sync.ts";
+import { failedWaitPlan, nextWaitPlan, WAIT, type SyncOutcome } from "../src/live/catalogueSync/sync.ts";
 
 const read = (path: string) => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
 
@@ -235,4 +235,20 @@ test("a boundary fire that reached the server early is not counted as fired; one
   const app = read("live/App.tsx");
   const effect = app.slice(app.indexOf("nextChangeTimer("), app.indexOf("nextChangeTimer(") + 1500);
   assert.match(effect, /boundaryFired\(nextChangeAt, Date\.now\(\) \+ clockOffset\.current\)/, "the fire's sync decides, on the offset it set");
+});
+
+test("a wait retry whose answer was lost is asked again, later each time, within the wait's one budget", () => {
+  // The scenarios test (tests/catalogue-event-interruptions.test.cjs): one lost answer with the network up ended the
+  // retries, and a hide, a price or a sold-out option waited for the 15-minute safety check.
+  const middle = () => 0.5;
+  const first = failedWaitPlan({ delay: 2_000, tries: 3, waited: 8_000 }, { connection: true }, middle);
+  assert.deepEqual(first, { delay: 4_000, tries: 4, waited: 12_000 });
+  assert.equal(failedWaitPlan({ delay: 9_000, tries: 3, waited: 8_000 }, { connection: true }, middle)?.delay, WAIT.max, "never slower than the longest wait");
+  assert.equal(failedWaitPlan({ delay: 2_000, tries: 9, waited: WAIT.budget }, { connection: true }, middle), null, "the budget ends them");
+  assert.equal(failedWaitPlan(null, { connection: true }, middle), null, "no wait, no retry");
+  for (const problem of [{ connection: false }, Error("x"), null, undefined, "x"])
+    assert.equal(failedWaitPlan({ delay: 2_000, tries: 3, waited: 8_000 }, problem, middle), null, "a refusal ends the wait");
+  const app = read("live/App.tsx");
+  const branch = app.slice(app.indexOf("if (options?.waitRetry) {"), app.indexOf("if (options?.waitRetry) {") + 2600);
+  assert.match(branch, /waitPlan\.current = failedWaitPlan\(waitPlan\.current, problem, Math\.random\);\s+waitRetries\.current\?\.plan\(waitPlan\.current \? waitPlan\.current\.delay : null\)/);
 });

@@ -70,6 +70,13 @@ export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mo
   if (out.mode !== "wait" || (retry && !prev)) return null;
   return waitRetry(prev?.tries ?? 0, out.retryMs, random, prev?.waited ?? 0);
 }
+/** The wait plan after a wait retry that failed (App): a lost or late answer or a busy server (ServerError `connection`)
+ *  is asked again after twice the last delay, within the same budget, since nothing else would ask before the next event
+ *  or the 15-minute safety check. A refusal (her session, her account, a request the server rejects) ends the waits. */
+export function failedWaitPlan(prev: WaitPlan | null, problem: unknown, random: () => number): WaitPlan | null {
+  if (!prev || (problem as { connection?: unknown } | null | undefined)?.connection !== true) return null;
+  return waitRetry(prev.tries, prev.delay * 2, random, prev.waited);
+}
 export type SyncIo = {
   call(rpc: string, args: { p_cursor: string | null; p_page: string | null }, signal?: AbortSignal): Promise<SyncAnswer>;
   /** The old full read (service.catalog), for a server without the sync. */
