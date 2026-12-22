@@ -1,3 +1,4 @@
+import { sortStock, stockOrder, collectPages, type ExtraFilters, finerHistory, localHistory, type StockOrder } from "../domain/stockTools";
 import { FamilyArt } from "./FieldKit";
 import { useLiveRevision } from "../services/liveBus";
 // Captain stock (hundreds of products): one screen for finding a product and seeing what is free to sell.
@@ -7,7 +8,7 @@ import { useLiveRevision } from "../services/liveBus";
 // reads the saved snapshot, read-only. Numbers belong to each product (store-wide totals add unlike products).
 // NatureCare identity, RTL, card densities from the preferences; every motion has a still alternative.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Animated, Easing, FlatList, Image, Platform, Pressable, ScrollView, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
+import { Modal, Animated, useWindowDimensions, Easing, FlatList, Image, Platform, Pressable, ScrollView, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Pull, Stagger, type Refresh } from "./motion";
 import { Button, Icon, RollingNumber, Sheet, StatusBadge, Text, UiContext, useMotion, useTheme } from "./primitives";
@@ -129,7 +130,7 @@ export function StockCount({data}:{data:Snapshot}){
         <Text style={s.muted}>قارن عدد القطع مع آخر جرد على الهاتف. لا تتغيّر كميات المستودع.</Text>
         {item?<View style={{gap:10}}>
           <Text style={s.heading}>{item.products.name}</Text>
-          <Text>الموجود {item.qty} · منه محجوز {item.reserved||0}</Text>
+          <Text>الموجود {item.qty} · {item.reserved!=null?"منه محجوز "+item.reserved:""}</Text>
           <TextInput autoFocus style={s.input} value={entry} onChangeText={text=>setEntry(digits(text).replace(/[^0-9]/g,"").slice(0,8))}
             accessibilityLabel="عدد القطع الفعلي" placeholder="عدد القطع الفعلي" placeholderTextColor={colors.muted} keyboardType="number-pad"/>
           {!!entry&&<Text accessibilityLiveRegion="polite" style={{fontWeight:"700",color:diff?colors.warning:colors.green}}>
@@ -210,9 +211,9 @@ function StateTabs({ value, onChange, counts, reserved }: { value: StockFilter; 
   const pos = useAnimatedValue(0);
   const items: { key: StockFilter; label: string; dot?: string }[] = [
     { key: "all", label: "الكل" },
-    { key: "low", label: "منخفض", dot: colors.warning },
     { key: "out", label: "نفد", dot: colors.red },
-    ...(reserved ? [{ key: "reserved" as const, label: "محجوز", dot: colors.accent }] : []),
+    { key: "low", label: "منخفض", dot: colors.warning },
+    ...(reserved ? [{ key: "reserved" as const, label: "محجوز" }] : []),
   ];
   const index = Math.max(0, items.findIndex((i) => i.key === value));
   const slot = width / items.length;
@@ -227,10 +228,11 @@ function StateTabs({ value, onChange, counts, reserved }: { value: StockFilter; 
       {items.map((i) => {
         const on = i.key === value;
         return (
-          <Pressable key={i.key} accessibilityRole="radio" accessibilityLabel={`${i.label} ${counts[i.key]}`} accessibilityState={{ checked: on }} onPress={() => onChange(i.key)} style={[s.row, { flex: 1, minHeight: 44, justifyContent: "center", gap: items.length > 3 ? 5 : 7 }]}>
-            {i.dot&&!on&&slot>105 ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: i.dot, opacity: counts[i.key] ? 1 : 0.35 }} /> : null}
-            <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 22, fontWeight: "700", color: on ? "#fff" : colors.muted }}>{i.label}</Text>
-            <Text style={{ fontSize: 13, lineHeight: 20, fontVariant: ["tabular-nums"], color: on ? "#fff" : colors.muted }}>{counts[i.key]}</Text>
+          <Pressable key={i.key} accessibilityRole="radio" accessibilityLabel={`${i.label} ${counts[i.key]}`} accessibilityState={{ checked: on }} onPress={() => onChange(i.key)} style={[s.row, { flex: 1, minHeight: 48, justifyContent: "center", flexWrap:"wrap", gap: 3 }]}>
+            <Text style={{ fontSize: 13, lineHeight: 21, fontWeight: "700", color: on ? "#fff" : i.dot||colors.text }}>{i.label}</Text>
+            <Text style={{ fontSize: 12, lineHeight: 21, paddingHorizontal:4, borderRadius:6, fontWeight:"700",
+              backgroundColor:on?"#ffffff33":i.key==="out"?colors.dangerFill:i.key==="low"?colors.warningFill:colors.soft,
+              fontVariant: ["tabular-nums"], color: on ? "#fff" : i.dot||colors.text }}>{counts[i.key]}</Text>
           </Pressable>
         );
       })}
@@ -255,6 +257,30 @@ const Row = memo(function Row({ item, low, levels, index, density, onOpen }: {
   const c = stateColor(colors, state);
   const tile = density === "comfortable" ? 52 : density === "compact" ? 46 : 36;
   const name = item.name;
+  const {width,fontScale}=useWindowDimensions();
+  if (levels && width / fontScale >= 300) return (
+    <Stagger index={index} group="stock">
+      <Tap accessibilityRole="button" accessibilityLabel={name+"، متاح "+item.available} onPress={()=>onOpen(item)}
+        style={[s.row,{backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,borderTopWidth:0,gap:0,
+          minHeight:64,paddingVertical:density==="comfortable"?10:density==="compact"?6:4}]}>
+        <View style={[s.row,{flex:1,minWidth:0,gap:6,paddingRight:6}]}>
+          {width/fontScale>=355 && (item.image?
+            <Image source={{uri:item.image}} style={{width:36,height:36,borderRadius:9}} resizeMode="contain" />:
+            <FamilyArt name={item.category||name}/>)}
+          <View style={{flex:1,minWidth:0}}>
+            <Text numberOfLines={2} style={{fontWeight:"700",fontSize:14,lineHeight:21}}>{name}</Text>
+            <Text style={{fontSize:12,lineHeight:18,color:c}}>{state==="out"?"نفد":state==="low"?"منخفض":"متاح"}</Text>
+          </View>
+        </View>
+        {[item.on_hand,item.reserved,item.available].map((value,i)=>
+          <View key={i} style={{width:"17%",alignItems:"center"}}>
+            <Text style={{fontWeight:i===1?"400":"700",fontSize:i===2?16:14,lineHeight:24,
+              paddingHorizontal:4,borderRadius:9,backgroundColor:i!==2?"transparent":state==="out"?colors.dangerFill:state==="low"?colors.warningFill:colors.successFill,
+              textAlign:"center",fontVariant:["tabular-nums"],color:i===2?c:i===1?colors.muted:colors.text}}>{i===1&&item.reserved>0?"محجوز "+value:value}</Text>
+          </View>)}
+      </Tap>
+    </Stagger>
+  );
   return (
     <Stagger index={index} group="stock">
       <Tap
@@ -271,7 +297,6 @@ const Row = memo(function Row({ item, low, levels, index, density, onOpen }: {
           <Text numberOfLines={density === "comfortable" ? 2 : 1} style={{ fontWeight: "700", fontSize: 16, lineHeight: 24 }}>{name}</Text>
           {density !== "dense" ? (
             <View style={[s.row, { gap: 8 }]}>
-              <Text style={{fontWeight:"700"}}>{item.name}</Text>
             {item.category ? <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13, lineHeight: 20, flexShrink: 1 }}>{item.category}</Text> : null}
               {levels && item.reserved > 0 ? (
                 <View style={[s.row, { gap: 4, backgroundColor: colors.warningFill, borderRadius: 9, paddingHorizontal: 7 }]}>
@@ -445,10 +470,19 @@ function HistoryOptions({items,value,select}:{items:[string,string][];value:stri
     <Text style={{fontWeight:"700",color:value===id?"#fff":colors.primary,fontSize:13}}>{label}</Text>
   </Pressable>)}</View>;
 }
+type HistorySettings = { min:string; max:string; side:string; oldest:boolean; aspect:string; status:string;
+  ref:string; period:string; start:string; end:string; more:boolean };
+function makeHistoryCache(){
+  const entries=new Map<string,HistorySettings>();
+  return {save:(key:string,settings:HistorySettings)=>entries.set(key,settings),load:(key:string)=>entries.get(key)};
+}
+type HistoryCache=ReturnType<typeof makeHistoryCache>;
 const overviewQuery:HistoryFilter={mode:"moves",aspect:"all",status:"all",reference:"",from:"",to:""};
-function ProductHistory({productId,live,readonly,summary}:{productId:string;live:boolean;readonly:boolean;summary:React.ReactNode}){
+function ProductHistory({cache,productId,live,readonly,summary}:{cache:HistoryCache;productId:string;live:boolean;readonly:boolean;summary:React.ReactNode}){
   const [overview,setOverview]=useState(true);
   const [mode,change]=useState<"moves"|"invoices">("moves");
+  const [min,setMin]=useState(""),[max,setMax]=useState(""),[side,setSide]=useState("all"),[oldest,setOldest]=useState(false);
+  const clearExtra=()=>{setMin("");setMax("");setSide("all");setOldest(false)};
   const [aspect,setAspect]=useState("all"),[status,setStatus]=useState("all");
   const [period,setPeriod]=useState("all"),[ref,setRef]=useState(""),[more,setMore]=useState(false);
   const today=damascusDay();
@@ -456,32 +490,41 @@ function ProductHistory({productId,live,readonly,summary}:{productId:string;live
   const {s,colors}=useTheme();
   const from=period==="custom"?start:period==="all"?"":shiftDay(today,1-Number(period));
   const to=period==="custom"?end:period==="all"?"":today;
-  const query=useMemo<HistoryFilter>(()=>({mode,aspect,status,reference:digits(ref).trim().replace(/^#/,""),from,to}),[mode,aspect,status,ref,from,to]);
-  const active=!!ref||period!=="all"||aspect!=="all"||status!=="all";
-  const revision=useLiveRevision(mode==="invoices"?"invoices":"stock",live);
+  const query=useMemo<HistoryFilter&ExtraFilters>(()=>({mode,aspect,status,min,max,oldest,side,reference:digits(ref).trim().replace(/^#/,""),from,to}),[mode,aspect,status,ref,from,to,min,max,oldest,side]);
+  const active=finerHistory(query)||!!ref||period!=="all"||aspect!=="all"||status!=="all";
+  useEffect(()=>{
+    if(!overview)cache.save(productId+":"+mode,{min,max,side,oldest,aspect,status,ref,period,start,end,more});
+  },[cache,productId,overview,mode,min,max,side,oldest,aspect,status,ref,period,start,end,more]);
+  const revision=useLiveRevision(!overview&&mode==="invoices"?"invoices":"stock",live);
   const key=JSON.stringify(query)+":"+revision;
   return <View style={{gap:8}}>
     <View style={s.row}>{[["overview","الملخّص"],["moves","الحركات"],["invoices","الفواتير"]].map(([key,title])=>{
       const active=overview?key==="overview":key===mode;
       return <Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:active}} onPress={()=>{
         setOverview(key==="overview");
-        if(key!=="overview"&&key!==mode){change(key==="moves"?"moves":"invoices");setAspect("all");setStatus("all");setRef("")}
+        if(key!=="overview"&&(overview||key!==mode)){
+          const saved=cache.load(productId+":"+key);
+          change(key==="moves"?"moves":"invoices");
+          setMin(saved?.min??"");setMax(saved?.max??"");setOldest(saved?.oldest??false);setSide(saved?.side??"all");
+          setAspect(saved?.aspect??"all");setStatus(saved?.status??"all");setRef(saved?.ref??"");setPeriod(saved?.period??"all");
+          setStart(saved?.start??shiftDay(today,-6));setEnd(saved?.end??today);setMore(saved?.more??false);
+        }
       }} style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderBottomWidth:active?3:1,borderColor:active?colors.primary:colors.border}}>
         <Text style={{fontWeight:"700",fontSize:14,color:active?colors.primary:colors.muted}}>{title}</Text>
       </Pressable>
     })}</View>
     {overview?<>{summary}
-      <Movements key={productId+":"+revision} productId={productId} live={live} readonly={readonly} query={overviewQuery} latest={()=>{change("moves");setOverview(false);setAspect("all");setRef("");setPeriod("all");setStatus("all")}}/>
+      <Movements key={productId+":"+revision} productId={productId} live={live} readonly={readonly} query={overviewQuery} latest={()=>{clearExtra();change("moves");setOverview(false);setAspect("all");setRef("");setPeriod("all");setStatus("all")}}/>
     </>:<>
 
     {live && <>
       <HistoryOptions items={mode==="moves"?[["all","الكل"],["in","وارد"],["out","صادر"],["transfer","مناقلات"]]:
-        [["all","الكل"],["self","ذاتية"],["admin","إدارية"]]} value={aspect} select={setAspect}/>
+        [["all","الكل"],["self","ذاتية"],["admin","إدارية"]]} value={aspect} select={v=>{setAspect(v);if(v==="in"||v==="out")setSide("all")}}/>
       {mode==="invoices"&& <HistoryOptions value={status} select={setStatus}
         items={[["all","كل الحالات"],["approved","معتمدة"],["pending","معلّقة"],["rejected","مرفوضة"]]}/>}
       <View style={[s.row,{gap:6}]}>
         <Button style={{flex:1}} label={more?"طيّ الفلاتر":active?"الفترة والبحث · مفلتر":"الفترة والبحث"} outline icon="sliders" onPress={()=>setMore(!more)}/>
-        {active&&<Button outline label="مسح" onPress={()=>{setRef("");setPeriod("all");setAspect("all");setStatus("all")}}/>}
+        {active&&<Button outline label="مسح" onPress={()=>{clearExtra();setRef("");setPeriod("all");setAspect("all");setStatus("all")}}/>}
       </View>
       {more&&<>
         <HistoryOptions value={period} select={setPeriod} items={[["all","كل الوقت"],["1","اليوم"],["7","7 أيام"],["30","30 يوماً"],["custom","فترة"]]}/>
@@ -489,19 +532,37 @@ function ProductHistory({productId,live,readonly,summary}:{productId:string;live
           <View key={i} style={{flex:1}}><Text style={s.muted}>{i?"إلى":"من"} · سنة-شهر-يوم</Text>
             <TextInput accessibilityLabel={i?"نهاية الفترة":"بداية الفترة"} style={s.input} value={value}
               onChangeText={v=>(i?setEnd:setStart)(digits(v))} maxLength={10}/></View>)}</View>}
+        <HistoryOptions items={[["desc","الأحدث أولاً"],["asc","الأقدم أولاً"]]} value={oldest?"asc":"desc"} select={v=>setOldest(v==="asc")}/>
+        {mode==="moves"&&<>
+          <HistoryOptions value={aspect} select={setAspect} items={[["sale","تسليم"],["return","مرتجع"],["invoice","فاتورة"],["adjust","جرد"],["pack","تجميع"],["unpack","تفكيك"]]}/>
+          <HistoryOptions items={[["all","الاتجاهان"],["up","زيادة"],["down","نقص"]]} value={side} select={v=>{setSide(v);if(aspect==="in"||aspect==="out")setAspect("all")}}/>
+        </>}
+        <Text style={{fontWeight:"700"}}>{mode==="moves"?"مقدار الحركة":"كمية الصنف في الفاتورة"}</Text>
+        <View style={[s.row,{gap:8}]}>{[min,max].map((value,i)=>
+          <TextInput key={i} style={[s.input,{flex:1}]} accessibilityLabel={i?"أقصى كمية":"أقل كمية"} keyboardType="number-pad"
+            value={value} onChangeText={v=>(i?setMax:setMin)(digits(v).replace(/[^0-9]/g,"").slice(0,8))} placeholderTextColor={colors.muted} placeholder={i?"إلى":"من"}/>)}</View>
         <TextInput style={s.input} placeholderTextColor={colors.muted} placeholder="رقم المرجع أو النص" accessibilityLabel="البحث في سجل المنتج" value={ref} maxLength={60} onChangeText={setRef}/>
       </>}
       {!!from&&<Text style={s.muted}>{from} — {to} · دمشق</Text>}
     </>}
-    {period==="custom"&&!validPeriod(from,to)?<Text accessibilityRole="alert" style={{color:colors.red}}>راجع تاريخ البداية والنهاية</Text>:
+    {min&&max&&Number(min)>Number(max)?<Text accessibilityRole="alert" style={{color:colors.red}}>راجع مجال الكمية</Text>:period==="custom"&&!validPeriod(from,to)?<Text accessibilityRole="alert" style={{color:colors.red}}>راجع تاريخ البداية والنهاية</Text>:
       mode==="moves"?<Movements key={key} productId={productId} live={live} readonly={readonly} query={query}/>:
       live?<ProductInvoices key={key} product={productId} query={query}/>:<Text style={s.muted}>يتطلب سجل الفواتير اتصالاً بالخادم.</Text>}
     </>}
   </View>;
 }
 
-function ProductInvoices({product,query}:{product:string;query:HistoryFilter}){
+async function historyPage<T extends ProductInvoice|MovementPage["rows"][number]>(product:string, query:HistoryFilter&ExtraFilters, offset:number, current:()=>boolean) {
+  const read=(n:number)=>api.productHistory<T>(product,query,n);
+  const page=await read(offset);
+  if(!finerHistory(query))return page;
+  if(page.total>600)throw Error("اختر فترة أقصر لتصفية 600 حركة أو فاتورة كحد أقصى.");
+  const rows=localHistory(await collectPages(page,r=>r.id,read,current),query);
+  return {rows,total:rows.length};
+}
+function ProductInvoices({product,query}:{product:string;query:HistoryFilter&ExtraFilters}){
   const {colors,s}=useTheme();
+  const [limit,extend]=useState(30);
   const [page,setPage]=useState<{rows:ProductInvoice[];total:number}>();
   const [error,setError]=useState(""),[loading,setLoading]=useState(true);
   const [invoice,setInvoice]=useState<StockInvoiceDetails>();
@@ -510,16 +571,16 @@ function ProductInvoices({product,query}:{product:string;query:HistoryFilter}){
     const seq=++version.current;
     setError("");setLoading(true);
     try {
-      const result=await api.productHistory<ProductInvoice>(product,query,offset);
+      const result=await historyPage<ProductInvoice>(product,query,offset,()=>seq===version.current);
       if(seq===version.current)setPage(old=>({...result, rows:offset?[...(old?.rows||[]),...result.rows]:result.rows}));
     }catch(e){if(seq===version.current)setError(message(e))}
     finally{if(seq===version.current)setLoading(false)}
   },[product,query]);
   useEffect(()=>{
     const sequence=version;
-    const timer=setTimeout(()=>void load(0),query.reference?280:0);
+    const timer=setTimeout(()=>void load(0),query.reference||finerHistory(query)?300:0);
     return ()=>{clearTimeout(timer);sequence.current++};
-  },[load,query.reference]);
+  },[load,query]);
   const inspect=async(id:string)=>{
     const seq=++version.current;
     setError("");setLoading(true);
@@ -529,25 +590,28 @@ function ProductInvoices({product,query}:{product:string;query:HistoryFilter}){
   };
   return <View testID="product-invoices" style={{gap:8}}>
     {page&&<Text style={s.muted}>فواتير الصنف · {page.total}</Text>}
-    {page?.rows.map(r=><View key={r.id} style={{gap:5,borderBottomWidth:1,borderColor:colors.border,paddingVertical:6}}>
+    {page&&<Text style={s.muted}>{page.total>page.rows.length?"القطع المعتمدة المعروضة":"مجموع القطع المعتمدة"} · {page.rows.reduce((n,r)=>n+(r.status==="approved"?r.qty:0),0)}</Text>}
+    {page?.rows.slice(0,limit).map(r=><View key={r.id} style={{gap:5,borderBottomWidth:1,borderColor:colors.border,paddingVertical:6}}>
       <Pressable disabled={loading} accessibilityRole="button" accessibilityState={{expanded:invoice?.id===r.id}}
         onPress={()=>invoice?.id===r.id?setInvoice(undefined):void inspect(r.id)} style={{minHeight:50}}>
         <Text style={{fontWeight:"700"}}>#{r.invoice_no} · {r.submitted_by_admin?"إدارية":"ذاتية"} · {invoiceStatusLabels[r.status]} · ×{r.qty}</Text>
         <Text style={s.muted}>{r.received_on} · {r.reference} · {r.source}</Text>
       </Pressable>
       {invoice?.id===r.id&&<View style={{padding:10,borderRadius:12,backgroundColor:colors.soft}}>
-        {invoice.items.map(x=><Text key={x.product_id} style={{fontWeight:x.product_id===product?"700":"400"}}>{x.name} × {x.qty}</Text>)}
+        <Text style={s.muted}>مجموع قطع الفاتورة · {invoice.items.reduce((n,x)=>n+x.qty,0)}</Text>
+        {[...invoice.items].sort((a,b)=>Number(b.product_id===product)-Number(a.product_id===product)).map(x=><Text key={x.product_id} style={{fontWeight:x.product_id===product?"700":"400"}}>{x.name} × {x.qty}</Text>)}
         {!!invoice.note&&<Text>{invoice.note}</Text>}{!!invoice.decision_note&&<Text>{invoice.decision_note}</Text>}
       </View>}
     </View>)}
     {loading&&<MovementSkeleton count={2}/>}
     {!!error&&<Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
-    {!loading&&(error||page&&page.rows.length<page.total)?<Button outline label={error?"إعادة المحاولة":"فواتير أقدم"} onPress={()=>void load(error?0:page?.rows.length||0)}/>:null}
+    {page&&limit<page.rows.length&&<Button outline label="المزيد من الفواتير" onPress={()=>extend(limit+30)}/>}
+    {!loading&&(error||page&&page.rows.length<page.total)?<Button outline label={error?"إعادة المحاولة":"فواتير أقدم"} onPress={()=>{extend(limit+30);void load(error?0:page?.rows.length||0)}}/>:null}
     {page?.total===0&&<Text style={s.muted}>لا فواتير مطابقة لهذا الصنف.</Text>}
   </View>;
 }
 
-function Movements({ productId, live, readonly, query, latest }: { latest?:()=>void; productId: string; live: boolean; readonly: boolean; query:HistoryFilter }) {
+function Movements({ productId, live, readonly, query, latest }: { latest?:()=>void; productId: string; live: boolean; readonly: boolean; query:HistoryFilter&ExtraFilters }) {
   const { colors, s } = useTheme();
   const [state, setState] = useState<{ page?: MovementPage; rows: MovementPage["rows"]; loading: boolean; more: boolean; error: string; missing: boolean }>(
     { rows: [], loading: live, more: false, error: "", missing: false });
@@ -556,8 +620,8 @@ function Movements({ productId, live, readonly, query, latest }: { latest?:()=>v
     const v = ++version.current;
     setState((x) => ({ ...x, loading: offset === 0, more: offset > 0, error: "" }));
     try {
-      const page = query.aspect==="all"&&!query.reference&&!query.from ? await api.stockMovements(productId, offset)
-        : {...await api.productHistory<MovementPage["rows"][number]>(productId,query,offset),offset,page_size:30,on_hand:null};
+      const page = !finerHistory(query)&&query.aspect==="all"&&!query.reference&&!query.from ? await api.stockMovements(productId, offset)
+        : {...await historyPage<MovementPage["rows"][number]>(productId,query,offset,()=>v===version.current),offset,page_size:30,on_hand:null};
       if (v !== version.current) return;
       if (!page) setState((x) => ({ ...x, loading: false, more: false, missing: true }));
       else setState((x) => ({ page, rows: offset ? [...x.rows, ...page.rows] : page.rows, loading: false, more: false, error: "", missing: false }));
@@ -567,9 +631,10 @@ function Movements({ productId, live, readonly, query, latest }: { latest?:()=>v
   }, [productId,query]);
   useEffect(() => {
     const sequence=version;
-    const timer=live?setTimeout(()=>void load(0),query.reference?280:0):undefined;
+    const timer=live?setTimeout(()=>void load(0),query.reference||finerHistory(query)?300:0):undefined;
     return () => { clearTimeout(timer);sequence.current++; };
-  }, [live,load,query.reference]);
+  }, [live,load,query]);
+  const [limit,extend]=useState(30);
   const total = state.page?.total ?? 0;
   const note = (icon: string, text: string, action?: React.ReactNode) => (
     <View style={[s.row, { gap: 10, backgroundColor: colors.soft, borderRadius: 14, padding: 12 }]}>
@@ -599,11 +664,12 @@ function Movements({ productId, live, readonly, query, latest }: { latest?:()=>v
           <View style={{ gap: 14 }}>
             {latest?<Pressable accessibilityRole="button" accessibilityLabel="عرض حركات الصنف" onPress={latest}>
               <MovementRow m={state.rows[0]} index={0} group={"latest:"+productId}/>
-            </Pressable>:state.rows.map((m, i) => <MovementRow key={m.id} m={m} index={i} group={"movements:" + productId} />)}
+            </Pressable>:state.rows.slice(0,limit).map((m, i) => <MovementRow key={m.id} m={m} index={i} group={"movements:" + productId} />)}
             {state.more ? <MovementSkeleton count={2} /> : null}
             {state.error ? <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{state.error}</Text> : null}
+            {!latest&&limit<state.rows.length&&<Button outline label="المزيد من الحركات" onPress={()=>extend(limit+30)}/>}
             {!latest && state.rows.length < total ? (
-              <Button disabled={state.more} label={`عرض حركات أقدم (${total - state.rows.length})`} outline onPress={() => void load(state.rows.length)} />
+              <Button disabled={state.more} label={`عرض حركات أقدم (${total - state.rows.length})`} outline onPress={() => {extend(limit+30);void load(state.rows.length)}} />
             ) : null}
           </View>
         )}
@@ -611,7 +677,8 @@ function Movements({ productId, live, readonly, query, latest }: { latest?:()=>v
   );
 }
 
-function Detail({ item, low, levels, live, readonly, onClose, onRestock }: {
+function Detail({ cache, item, low, levels, live, readonly, onClose, onRestock }: {
+  cache:HistoryCache;
   item: StockRow;
   low: number;
   levels: boolean;
@@ -643,6 +710,7 @@ function Detail({ item, low, levels, live, readonly, onClose, onRestock }: {
             {item.image ? <Image source={{ uri: item.image }} style={{ width: 64, height: 64 }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <Text style={{ color: c, fontWeight: "700", fontSize: 26 }}>{item.name.charAt(0)}</Text>}
           </View>
           <View style={{ flex: 1, gap: 6, alignItems: "flex-end" }}>
+            <Text style={{fontWeight:"700"}}>{item.name}</Text>
             {item.category ? <Text style={{ color: colors.muted }}>{item.category}</Text> : null}
             {item.barcode ? (
               <View style={[s.row, { gap: 6 }]}>
@@ -658,7 +726,7 @@ function Detail({ item, low, levels, live, readonly, onClose, onRestock }: {
             <Count value={value} style={{fontSize:22,fontWeight:"700",color,fontVariant:["tabular-nums"]}}/>
           </View>)}
         </View>
-        <ProductHistory key={item.product_id} productId={item.product_id} live={live} readonly={readonly} summary={<>
+        <ProductHistory cache={cache} key={item.product_id} productId={item.product_id} live={live} readonly={readonly} summary={<>
           <View style={[s.row,{justifyContent:"space-between"}]}>
             <StatusBadge label={state==="out"?"نفد":state==="low"?"منخفض":"متاح"} tone={state==="out"?"danger":state==="low"?"warning":"success"}/>
             {state==="low"?<Text style={{flex:1,fontSize:13,color:colors.warning}}>يُعدّ المنتج منخفضاً عند {low} قطع أو أقل</Text>
@@ -689,7 +757,7 @@ type Loaded = { page: StockPage; rows: StockRow[]; key: string };
  * The server when it can answer, the saved snapshot otherwise. Filters reload page one (the search waits for a pause
  * in typing); "more" appends the next page; the header's refresh reloads from page one.
  */
-function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, shown: number) {
+function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, shown: number, sort:StockOrder) {
   const low = Number(data.settings.low_stock || 3);
   const [source, setSource] = useState<Source>(readonly || memory.server === false ? "local" : "probe");
   const [loaded, setLoaded] = useState<Loaded>();
@@ -699,7 +767,7 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
   const [error, setError] = useState("");
   const [fallback, setFallback] = useState("");
   const version = useRef(0);
-  const key = JSON.stringify(filters);
+  const key = JSON.stringify(filters)+":"+sort;
   const fetchPage = useCallback(async (offset: number) => {
     const v = ++version.current;
     setBusy(offset ? "more" : "first");
@@ -712,10 +780,15 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
         setSource("local");
         setLoaded(undefined);
       } else {
+        if(sort!=="priority"){
+          if(page.total>1200)throw Error("حدّد تصنيفاً لترتيب هذه النتائج");
+          const rows=await collectPages(page,r=>r.product_id,n=>api.stockPage(filters,n),()=>v===version.current);
+          if(v!==version.current)return;
+          setLoaded({page,rows:sortStock(rows,sort),key});
+        } else setLoaded((old) => ({ page, rows: offset && old ? [...old.rows, ...page.rows] : page.rows, key }));
         memory.server = true;
         setSource("server");
         setFallback("");
-        setLoaded((old) => ({ page, rows: offset && old ? [...old.rows, ...page.rows] : page.rows, key }));
         setPages((n) => n + 1);
       }
     } catch (e) {
@@ -740,7 +813,7 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
     }
     if (memory.server === false) return;
     const t = setTimeout(() => void fetchPage(0), filters.search ? 320 : 0);
-    return () => clearTimeout(t);
+    const seq=version;return () => {clearTimeout(t);seq.current++};
   }, [readonly, fetchPage, filters.search]);
   // The header's refresh (a new snapshot) reloads the first page too.
   const stamp = useRef(data.stock);
@@ -751,7 +824,7 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
   }, [data.stock, readonly, fetchPage]);
   // Offline is the saved list whatever the server said before.
   const effective: Source = readonly ? "local" : source;
-  const local = useMemo(() => (effective === "local" ? localStockPage(data.stock, low, filters, 0, shown) : undefined),
+  const local = useMemo(() => (effective === "local" ? localStockPage(data.stock, low, filters, 0, sort==="priority"?shown:data.stock.length) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [effective, data.stock, low, key, shown]);
   const retry = () => { memory.server = null; setFallback(""); setSource("probe"); void fetchPage(0); };
@@ -759,17 +832,17 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
   const reload = () => { if (effective === "server") void fetchPage(0); };
   if (local) {
     return {
-      source: effective, page: local, rows: local.rows, low, levels: data.stock.some((i) => i.reserved !== undefined),
+      source: effective, page: local, rows: sortStock(local.rows,sort).slice(0,shown), low, levels: data.stock.some((i) => i.reserved !== undefined),
       loading: false, refreshing: false, more: false, error: "", fallback, readonly,
-      loadMore: () => {}, retry, reload, stamp: pages, hasMore: local.total > local.rows.length,
+      loadMore: () => {}, retry, reload, stamp: pages, hasMore: local.total > shown,
     };
   }
   return {
-    source: effective, page: loaded?.page, rows: !loaded ? [] : loaded.key === key ? loaded.rows : narrowRows(loaded.rows, filters),
+    source: effective, page: loaded?.page, rows: !loaded ? [] : loaded.key === key ? (sort==="priority"?loaded.rows:loaded.rows.slice(0,shown)) : narrowRows(loaded.rows, filters),
     low: loaded?.page.low ?? low, levels: true,
     loading: !loaded, refreshing: !!loaded && (busy === "first" || loaded.key !== key), more: busy === "more", error, fallback, readonly,
     loadMore: () => { if (!busy && loaded) void fetchPage(loaded.rows.length); },
-    retry, reload, stamp: pages, hasMore: !!loaded && loaded.page.total > loaded.rows.length,
+    retry, reload, stamp: pages, hasMore: !!loaded && loaded.page.total > (sort==="priority"?loaded.rows.length:shown),
   };
 }
 
@@ -803,11 +876,15 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
     [packFlows, setPackFlows] = useState<Record<string, PackFlow>>({}),
     catScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const toast = useToast();
-  const needle = q.trim();
+  const {width,fontScale}=useWindowDimensions();
+  const [sort,setSort]=useState<StockOrder>("priority");
+  const order=grouped?"priority":sort;
+  const historyCache=useMemo(()=>({owner:data.owner,...makeHistoryCache()}),[data.owner]);
+  const needle = digits(q.trim());
   // A remembered category the current list does not have is ignored by the server and by the snapshot alike.
-  const filters = useMemo<StockFilters>(() => ({ search: needle || undefined, category: category || undefined, state: filter, grouped: grouped && !category }),
-    [needle, category, filter, grouped]);
-  const stock = useStock(data, readonly, filters, shown);
+  const filters = useMemo<StockFilters>(() => ({ search: needle || undefined, category: category || undefined, state: filter, grouped: !category&&(grouped||(!listMode&&!needle&&filter!=="all")) }),
+    [needle, category, filter, grouped,listMode]);
+  const stock = useStock(data, readonly, filters, shown, order);
   const page = stock.page;
   // A page read again carries the server's numbers: the answers kept since the action give way to it.
   const packAnswers = packAnswered.stamp === stock.stamp ? packAnswered.map : {};
@@ -826,7 +903,8 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
   const warehouseTotal = categories.length ? categories.reduce((n, c) => n + c.total, 0) : (page?.categories ?? []).reduce((n, c) => n + c.total, 0);
   // A remembered category the list no longer has (another account, another source) is ignored, not shown empty.
   const activeCategory = category && page && !page.categories.some((c) => categoryKey(c) === category) ? null : category;
-  const directory=warehouseTotal>4&&!!categories.length&&!activeCategory&&!needle&&filter==="all"&&!grouped&&!listMode;
+  const directory=warehouseTotal>4&&!!categories.length&&!activeCategory&&!needle&&!grouped&&!listMode;
+  const directoryItems=filter==="all"?categories:page?.groups||[];
   const useGroups = grouped && !activeCategory;
   const counts = page?.counts ?? { all: 0, low: 0, out: 0, reserved: 0 };
   const filtering = filter !== "all" || !!activeCategory || !!needle;
@@ -896,7 +974,7 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
   const chipStyle = (on: boolean) => [s.chip, { minHeight: 48, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: on ? colors.action : colors.card, borderColor: on ? colors.action : colors.border }];
   const total = page?.total ?? 0;
   const loadMore = () => {
-    if (stock.source === "local") setShown(shown + STOCK_PAGE);
+    if (stock.source === "local"||order!=="priority") setShown(shown + STOCK_PAGE);
     else stock.loadMore();
   };
   return (
@@ -905,8 +983,8 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
       <FlatList
         testID="stock-list" data={stock.loading||directory?[]:rows}
         keyExtractor={item=>String(item.key)}
-        initialNumToRender={8} windowSize={7} maxToRenderPerBatch={6}
-        contentContainerStyle={[s.content,{paddingHorizontal:12,paddingTop:0}]}
+        initialNumToRender={8} windowSize={5} maxToRenderPerBatch={6}
+        contentContainerStyle={[s.content,{gap:0,paddingHorizontal:12,paddingTop:0}]}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         renderItem={({item})=><View style={{opacity:stock.refreshing?0.55:1}}>{item}</View>}
         ListHeaderComponent={<View style={{gap:6}}>
@@ -920,7 +998,7 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
         <StateTabs value={filter} onChange={(f) => pick(() => setFilter(f))} counts={counts} reserved={stock.levels} />
         {directory ? <View testID="stock-categories" style={{gap:8}}>
           <View style={[s.row,{flexWrap:"wrap",gap:6}]}>
-            {categories.map(c=>{
+            {stock.refreshing?<StockSkeleton density={density} count={2}/>:!directoryItems.length?<Hint kind={filter==="all"?"match":filter} onReset={reset}/>:directoryItems.map(c=>{
               const label=c.name||NONE,k=categoryKey(c);
               return <Tap outer={{flexBasis:"47%",flexGrow:1}} key={k} accessibilityRole="radio" accessibilityLabel={label+" "+c.total} accessibilityState={{checked:false}}
                 onPress={()=>pick(()=>{memory.category=k;setCategory(k)})} style={[s.card,s.row,{flexGrow:1,padding:6,minHeight:65,gap:6}]}>
@@ -959,6 +1037,7 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
         {stock.source === "local" && (readonly || stock.fallback) ? (
           <SourceNotice text={readonly ? "بلا اتصال: تعرض آخر جرد محفوظ للقراءة فقط." : "تعذّر الوصول إلى الخادم؛ تعرض آخر جرد محفوظ."} onRetry={readonly ? undefined : stock.retry} />
         ) : null}
+        {!!stock.error&&<SourceNotice text={stock.error} onRetry={stock.retry}/>}
         {directory ? null : stock.loading ? (
           <StockSkeleton density={density} />
         ) : stock.rows.length ? (
@@ -971,7 +1050,12 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
                   <Text style={{ color: colors.action, fontSize: 13, fontWeight: "700" }}>مسح الفلاتر</Text>
                 </Pressable>
               ) : null}
-            </View></SwapIn>
+            </View>
+            {stock.levels&&width/fontScale>=300&&<View style={[s.row,{gap:0,backgroundColor:colors.soft,minHeight:42,borderTopLeftRadius:14,borderTopRightRadius:14}]}>
+              <Text style={{flex:1,paddingRight:10,fontSize:13,fontWeight:"700"}}>الصنف</Text>
+              {["موجود","محجوز","متاح"].map(t=><Text key={t} style={{width:"17%",textAlign:"center",fontWeight:"700",fontSize:12,color:colors.primary}}>{t}</Text>)}
+            </View>}
+            </SwapIn>
           </>
         ) : stock.refreshing || stock.source === "probe" ? (
           <StockSkeleton count={3} density={density} />
@@ -995,9 +1079,11 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
         {(["التصنيفات","قائمة الأصناف","تجميع حسب التصنيف"] as const).map((label,i)=>
           <Button key={label} label={label} disabled={!categories.length&&i!==1} outline={directory?i!==0:grouped?i!==2:i!==1}
             onPress={()=>{reset();setListMode(i===1);memory.grouped=i===2;setGrouped(i===2);showDisplay(false)}}/>)}
+        {!grouped&&<><Text style={s.heading}>ترتيب الأصناف</Text>
+          {(Object.keys(stockOrder) as StockOrder[]).map(k=><Button key={k} label={stockOrder[k]} outline={order!==k} onPress={()=>{pick(()=>setSort(k));showDisplay(false)}}/>)}</>}
         <Text style={s.muted}>الموجود يشمل المحجوز. المتاح هو ما يمكنك بيعه بعد استبعاد المحجوز.</Text>
       </Sheet>}
-      {detail ? <Detail item={detail} low={stock.low} levels={stock.levels} live={stock.source === "server" && !readonly} readonly={readonly} onClose={() => setOpen(null)} onRestock={onRestock} /> : null}
+      {detail ? <Detail cache={historyCache} item={detail} low={stock.low} levels={stock.levels} live={stock.source === "server" && !readonly} readonly={readonly} onClose={() => setOpen(null)} onRestock={onRestock} /> : null}
       {packSheet ? <PackSheet pack={packSheet.pack} action={packSheet.action} onClose={() => setPackSheet(null)} onDone={packDoneFor(packSheet.pack, packSheet.action)} /> : null}
       {scanning ? (
         <BarcodeScanner title="البحث بالباركود" hint="امسح باركود المنتج لتفتح بطاقته وحركته." onCode={onCode} onClose={() => setScanning(false)} />

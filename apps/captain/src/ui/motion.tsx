@@ -530,16 +530,21 @@ export function UpdateBanner({ label, version, active, onPress }: { label: strin
   );
 }
 
-/** The chosen tab's icon pops once (1 → 1.18 → 1) when it becomes active; still when motion is reduced. */
+/** Lift the active destination, then settle. Interrupted or reduced motion always leaves a still icon. */
 export function TabIcon({ on, children }: { on: boolean; children: React.ReactNode }) {
   const motion = useMotion();
-  const pop = useAnimatedValue(1);
+  const phase = useAnimatedValue(1);
   useEffect(() => {
-    if (!on || !motion) return;
-    pop.setValue(0.86);
-    Animated.spring(pop, { toValue: 1, useNativeDriver: native, speed: 18, bounciness: 14 }).start();
-  }, [on, motion, pop]);
-  return <Animated.View style={{ transform: [{ scale: pop }] }}>{children}</Animated.View>;
+    if (!on || !motion) { phase.setValue(1); return; }
+    phase.setValue(0);
+    const run = Animated.timing(phase, { toValue:1, duration:260, useNativeDriver:native, isInteraction:false, easing:ease.out });
+    run.start();
+    return ()=>run.stop();
+  }, [on, motion, phase]);
+  return <Animated.View style={motion&&on?{transform:[
+    {scale:phase.interpolate({inputRange:[0,.52,1],outputRange:[.91,1.08,1]})},
+    {translateY:phase.interpolate({inputRange:[0,.52,1],outputRange:[1,-2,0]})}
+  ]}:undefined}>{children}</Animated.View>;
 }
 
 /** A short highlight for the card the captain was taken to (a new order, a due follow-up); nothing when motion is off. */

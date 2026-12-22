@@ -97,6 +97,7 @@ import { StockInvoices } from "./StockInvoices";
 import { StockTransfers } from "./StockTransfers";
 import { PeerTransfers } from "./PeerTransfers";
 import { Dashboard } from "./Dashboard";
+import type { PackingDraft } from "../domain/packing";
 import { Basket } from "./Basket";
 import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ShippingSheet } from "./ShippingSheet";
@@ -106,6 +107,10 @@ import { ModeStage, ShippingSwitcher } from "./ShippingSwitcher";
 import { ShippingReassign } from "./ShippingReassign";
 import { ShippingSettings } from "./ShippingSettings";
 import { isResting } from "./shippingBadgeCore";
+import { matchesRouteSearch } from "../domain/route-assistant";
+import { AtDoor, CallReturn } from "./FieldStop";
+import { clearPlanDrafts, planDraftKey } from "../domain/plan-draft";
+import { pausedOrder, canReviewCall, deliveryChanged, phoneTarget } from "../domain/field-stop";
 import { isShipping } from "../domain/shipping";
 import { opTitles } from "../domain/shipping-flow";
 import { findReassignableOrders, markReminded, remindedToday } from "../domain/shipping-match";
@@ -134,6 +139,7 @@ import { SaleGallery, CartButton, CartForm, Flight, PrivateSection, PrivateProfi
 import { isPrivate, privateOpen, cartTotals, cartPayload, type CartLine } from "../domain/operations";
 import { privateQtyMax } from "../domain/offers";
 import { randomUUID } from "expo-crypto";
+import { useRoundUpdates } from "../services/useRoundUpdates";
 import { useCaptain } from "../services/useCaptain";
 import { api, ConflictError } from "../services/api";
 import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, RevisionSheet, WhatsAppSheet } from "./OpsSheets";
@@ -202,6 +208,7 @@ type Screen =
   | "shipping-accounts"
   | "supply";
 type Overlay =
+  | { kind: "door" | "call-result"; order: Order; priceMode?: undefined; fromDetails?:boolean }
   | { kind: "profile" }
   | { kind: "my-sales" }
   | {
@@ -459,7 +466,9 @@ function AppContent() {
   // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
   // is covered (15 s otherwise, as before).
   const liveExpress = useLiveExpress();
-  const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || overlay?.kind==="details") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
+  const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || overlay?.kind==="details" || overlay?.kind==="door" || !!confirmation?.delivery || overlay?.kind==="call-result") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
+  const latestChanges=useRoundUpdates(data,customerReplies||undefined);
+  const [packingDraft,setPackingDraft]=useState<PackingDraft>({});
   const [areaFocus,focusArea]=useState("");
   const [deliveryState,setDeliveryState]=useState({visible:deliveryVisible,owner:settingsOwner,filter,initial:{x:0,y:0}});
   if(deliveryState.visible!==deliveryVisible||deliveryState.owner!==settingsOwner||deliveryState.filter!==filter){
@@ -527,11 +536,12 @@ function AppContent() {
   const filteredOrders = useMemo(() => {
     if(allSelected&&!query.trim())return applyLens(openList,lens.sort,lensCtx);
     if (filter === "postponed" && !query.trim()) return applyLens(postponedList, lens.sort, lensCtx);
-    const base = query.trim() ? work : current;
+    if(query.trim())return work.filter(o=>(!showShip||!isShipping(o))&&matchesRouteSearch(o,query,areaById.get(o.area_id || "")?.name)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
+    const base = current;
     const list = filterOrders(showShip ? base.filter((o) => !isShipping(o)) : base, filter === "postponed" ? "followup" : filter, query, "newest");
     // A search reads across every state, newest first; a state reads through its lens.
-    return query.trim() ? list : applyLens(list, lens.sort, lensCtx);
-  }, [work, current, postponedList, filter, query, lens.sort, lensCtx, showShip,allSelected,openList]);
+    return applyLens(list, lens.sort, lensCtx);
+  }, [work, current, postponedList, filter, query, lens.sort, lensCtx, showShip,allSelected,openList,areaById]);
   // «طلبات جديدة (N)»: orders that arrive while the captain works wait behind a badge; changes to orders already on
   // the list apply at once. The baseline is every order known when the list was last applied.
   const listKey = `${allSelected?"open":filter}|${query.trim()}|${prefs.lenses}|${prefs.manualOrders}|${prefs.areaOrder}`;
@@ -750,7 +760,56 @@ function AppContent() {
     ).start();
     return () => shake.stopAnimation();
   }, [unread, motion, shake, overlay?.kind]);
+  // Only a dial launched from an order, followed by a real foreground transition.
+  // Never infer that a call connected, and never write on resume.
+  const callTicket=useRef<{owner:string;epoch:number;id:string;when:number;left:boolean;phone:string}|null>(null);
+  function dialOrder(o:Order){
+    const phone=phoneTarget(o.customer_phone);
+    if(!phone||!data){show("راجع رقم الزبون قبل الاتصال",true);return;}
+    const ticket={owner:data.owner,epoch:model.accountEpoch,id:o.id,when:Date.now(),left:false,phone};
+    callTicket.current=canReviewCall(o,data.captain.id,0)?ticket:null;
+    void Linking.openURL("tel:"+phone).catch(()=>{
+      if(callTicket.current===ticket)callTicket.current=null;
+      show("تعذّر فتح الاتصال",true);
+    });
+  }
+  // Session-scoped, encrypted resume hint. No payment state, amount, address or pending operation.
+  const backgroundPlace=useEffectEvent(()=>{
+    if(!data||model.gate||model.stopped||bioLocked||config.quickPreview||model.busy||confirmation||
+       (screen!=="home"&&screen!=="orders"&&screen!=="stock")||
+       (overlay&&overlay.kind!=="details"&&overlay.kind!=="door")) {
+      model.rememberPlace(null);return;
+    }
+    const order=overlay?.order;
+    model.rememberPlace({owner:data.owner,captain:data.captain.id,screen,at:Date.now(),
+      order:order&&openStatuses.includes(order.status)?order.id:undefined});
+  });
+  const point=model.resumePoint;
+  const pausedStop=point?.order?work.find(o=>o.id===point.order&&o.captain_id===data?.captain.id&&openStatuses.includes(o.status)):undefined;
+  const returning=useEffectEvent(()=>{
+    const ticket=callTicket.current;
+    callTicket.current=null;
+    if(!ticket?.left||!data||ticket.owner!==data.owner||ticket.epoch!==model.accountEpoch||
+      model.gate||model.stopped||model.busy||confirmation||updatePrompt||
+      (overlay&&(overlay.kind!=="details"||overlay.order.id!==ticket.id)))return;
+    const o=data.orders.find(x=>x.id===ticket.id);
+    if(o&&phoneTarget(o.customer_phone)===ticket.phone&&canReviewCall(o,data.captain.id,Date.now()-ticket.when)){
+      setOverlay({kind:"call-result",order:o,fromDetails:!!overlay});
+    }
+  });
+  useEffect(()=>{
+    const sub=AppState.addEventListener("change",state=>{
+      if(state==="background"){
+        backgroundPlace();
+        if(callTicket.current)callTicket.current.left=true;
+      }
+      if(state==="active"&&callTicket.current?.left)returning();
+    });
+    return ()=>sub.remove();
+  },[]);
   const resetAccountUi = useEffectEvent(() => {
+    callTicket.current=null;
+    clearPlanDrafts();setPackingDraft({});
     setExchangeTarget(undefined);focusArea("");
     setCart([]);setSaleGift(null);setSaleNote("");setSaleProducts(null);
     setSaleDaily(null);setSaleTiers([]);setSaleOrderTiers([]);setStockChanged(false);setSaleReturn(false);
@@ -872,9 +931,7 @@ function AppContent() {
       const o = data.orders.find((o) => o.id === id) || (!model.readonly ? await api.order(id, data.captain.id) : null);
       if (!o) throw Error("هذا الطلب غير متاح لحسابك الحالي أو غير محفوظ على الجهاز");
       if (kind === "call") {
-        const dial = (o.customer_phone || "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^+0-9]/g, "");
-        if (!dial) throw Error("لا يوجد رقم مسجّل لهذا الطلب");
-        await Linking.openURL("tel:" + dial).catch(() => { throw Error("تعذّر فتح الاتصال"); });
+        dialOrder(o);
         return;
       }
       if (kind === "details") { setOverlay({ kind: "details", order: o }); return; }
@@ -1274,13 +1331,17 @@ function AppContent() {
     const before = confirmation.delivery;
     if (before) {
       const latest = data?.orders.find((order) => order.id === before.id);
+      if (latest && !model.readonly && unseen(revByOrder.get(before.id))) {
+        // Treat a revision already received on the device like a conflict returned by deliver().
+        // The driver must review it and start a fresh confirmation. Never resubmit on acknowledgement.
+        setConfirmation(null);
+        setToast(null);
+        setOverlay({ kind: "revision", order: latest, conflict: true });
+        return;
+      }
       if (
         !latest ||
-        latest.status !== before.status ||
-        Number(latest.total) !== Number(before.total) ||
-        latest.fulfillment_warehouse_id !== before.fulfillment_warehouse_id ||
-        latest.customer_name !== before.customer_name ||
-        latest.customer_address !== before.customer_address
+        deliveryChanged(before,latest,customerReplies?.[before.id]) || model.readonly || holdByOrder.has(before.id) || !!waitOrders.get(before.id)?.length
       ) {
         setConfirmation(null);
         show("تغيّرت بيانات الطلب. افتحه مجددًا وراجع المبلغ والحالة.", true);
@@ -1600,6 +1661,8 @@ function AppContent() {
               key={item.id + prefs.cards}
               order={item}
               stock={data.stock}
+              onDoor={(o)=>setOverlay({kind:"door",order:o})}
+              onDial={dialOrder}
               joined={joined} lead={lead}
               customerReply={customerReplies?.[item.id]}
               // The list is filtered to this state already (outside a search): the card does not repeat «جديد».
@@ -1638,6 +1701,8 @@ function AppContent() {
     if (screen === "home") {
       page = (
         <Dashboard
+          dueCall={o=>isDue(byOrder.get(o.id)?.call,now)}
+          postponed={o=>!!byOrder.get(o.id)?.postpone}
           hasCall={o=>!!byOrder.get(o.id)?.call||isDue(byOrder.get(o.id)?.postpone,now)}
           hasBlock={o=>holdByOrder.has(o.id)||waitOrders.has(o.id)||unseen(revByOrder.get(o.id))}
           renderStop={renderStop} replies={customerReplies||undefined} readonly={model.readonly} areas={ops?.areas} provinces={ops?.provinces}
@@ -1760,6 +1825,7 @@ function AppContent() {
       const pieces=selectedOrders.reduce((n,o)=>n+o.order_items.reduce((v,i)=>v+Number(i.qty),0),0);
       const paused=selectedOrders.filter(o=>collectable(o)===0&&cashDue(o)>0&&!isShipping(o)).length;
       const fieldList=grouped&&!!customerReplies&&!!selectedOrders.length&&selectedOrders.some(o=>customerReplies[o.id])&&selectedOrders.every(o=>!isShipping(o)&&openStatuses.includes(o.status));
+      const basketInHeader = fieldList && allSelected && rows.length > 0;
       type Row = Order | { header: true; rank:number; key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; due: number; open: boolean };
       const rowsData: Row[] = grouped
         ? visibleGroups.flatMap((g,i) => [{ header: true as const, rank:(focusIndex>=0?focusIndex:i)+1, key: "area-" + g.key, area: g.area, province: g.province, showProvince: g.showProvince,
@@ -1836,7 +1902,7 @@ function AppContent() {
             return <View style={{height:7}}/>;
           }}
           ListHeaderComponent={
-            <View style={{ gap: 5, marginBottom: 6 }} onLayout={(e) => {
+            <View style={{ gap: fieldList?3:5, marginBottom: fieldList?4:6 }} onLayout={(e) => {
               deliveryHeaderHeight.current = e.nativeEvent.layout.height;
               setDeep(scrollMemory.offset() > Math.max(320, deliveryHeaderHeight.current));
             }}>
@@ -1864,8 +1930,8 @@ function AppContent() {
                   <TextInput
                     testID="orders-search"
                     accessibilityLabel="بحث في الطلبات"
-                    accessibilityHint="الاسم أو رقم الموبايل أو الطلب"
-                    placeholder="ابحث في الطلبات"
+                    accessibilityHint="اسم الزبون أو المنطقة أو المنتج أو الهاتف أو رقم الطلب"
+                    placeholder="رقم، اسم أو منطقة"
                     placeholderTextColor={colors.muted}
                     value={query}
                     onChangeText={(v) => {
@@ -1894,7 +1960,7 @@ function AppContent() {
                 </View>
                 <View style={[s.row, { gap: 4 }]}>
                   {/* 3.7: hold two seconds to arrange; the state's sort is the labelled chip under the states. */}
-                  {!query.trim() && filter !== "postponed" && lensKey !== "done" && (
+                  {!basketInHeader && !query.trim() && filter !== "postponed" && lensKey !== "done" && (
                     <HoldToArrange testID="arrange-hold" onHint={(kind, at = 0) => setArrangeHint({ kind, at })} onStart={() => startArrange(grouped && lens.sort !== "manual" ? "areas" : "orders")} />
                   )}
                   <Pressable
@@ -1906,6 +1972,16 @@ function AppContent() {
                     <Icon name="sliders" size={18} />
                     {width>=360&&<Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>العرض</Text>}
                   </Pressable>
+                  {basketInHeader && <Pressable testID="orders-picking" accessibilityRole="button"
+                    accessibilityLabel={remaining ? "سلة المنتجات · " + remaining : "سلة المنتجات · جاهزة"}
+                    onPress={openBasket} style={({ pressed }) => [s.iconButton, pressed && {backgroundColor:colors.soft}]}>
+                    <Icon name="cart" size={21} />
+                    <View style={{position:"absolute",top:1,right:1,minWidth:18,height:18,paddingHorizontal:3,borderRadius:9,
+                      alignItems:"center",justifyContent:"center",backgroundColor:remaining?colors.accent:colors.successFill}}>
+                      {remaining ? <Text style={{fontWeight:"700",fontSize:11,color:colors.onAccent}}>{remaining>99?"99+":remaining}</Text>
+                        : <Icon name="checkc" size={15} color={colors.green}/>}
+                    </View>
+                  </Pressable>}
                 </View>
               </View>
               <RtlStrip fade={colors.bg} contentContainerStyle={[s.row,{gap:3}]}>
@@ -1941,8 +2017,10 @@ function AppContent() {
                   <Text style={{fontWeight:"700",color:"#fff",fontSize:15}}>الطلبات {selectedOrders.length} · القطع {pieces}</Text>
                 </Pressable>
                 <Pressable testID="orders-amount" accessibilityRole="button" accessibilityState={{expanded:totalsOpen}} onPress={()=>showTotals(!totalsOpen)}
-                  style={{alignItems:"flex-start",justifyContent:"center",minHeight:56,maxWidth:"50%",paddingVertical:4}}>
-                  <Text style={{color:"#fff",fontSize:13}}>التحصيل المتوقّع</Text>
+                  style={{alignItems:"flex-start",justifyContent:"center",minHeight:52,maxWidth:"50%",paddingVertical:2}}>
+                  <View style={[s.row,{gap:4}]}><Text style={{color:"#fff",fontSize:13}}>التحصيل المتوقّع</Text>
+                    <View style={{transform:[{rotate:totalsOpen?"180deg":"0deg"}]}}><Icon name="chev" size={14} color="#fff"/></View>
+                  </View>
                   <Text adjustsFontSizeToFit numberOfLines={1} style={{color:"#fff",fontSize:18,fontWeight:"700"}}>{prefs.hideBalance?"••••":money(amountDue,currency)}</Text>
                 </Pressable>
               </Band>
@@ -2004,10 +2082,11 @@ function AppContent() {
                 <Button outline label="التالي" disabled={focusIndex===groups.length-1} onPress={()=>focusArea(groups[focusIndex+1].key)}/>
               </View>}
               {(groups.length>1||fieldList)&&focusIndex<0&&<View style={[s.row,{gap:4,flexWrap:"wrap",justifyContent:"space-between"}]}>
-                <Tool testID="area-sort" icon="sort" label="ترتيب المناطق" caption="ترتيب المناطق" onPress={()=>startArrange("areas")}/>
+                <Tool testID="area-sort" icon="sort" label="ترتيب المناطق" selected caption="ترتيب المناطق" onPress={()=>startArrange("areas")}/>
                 {groups.length>1&&<Tool testID="area-focus" icon="scan" label="تركيز" caption="تركيز" onPress={()=>focusArea(groups[0].key)}/>}
                 {fieldList&&<Tool testID="lens-open" icon="sliders" label="ترتيب الطلبات" onPress={()=>setLensOpen(true)}/>}
                 <Pressable testID="area-fold" accessibilityRole="button" onPress={foldVisible} style={[s.row,{minHeight:48,gap:4,paddingHorizontal:5}]}>
+                  <View style={{transform:[{rotate:allFolded?"0deg":"180deg"}]}}><Icon name="chev" size={14} color={colors.primary}/></View>
                   <Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>{allFolded?"فتح الكل":"طيّ الكل"}</Text>
                 </Pressable>
               </View>}
@@ -2037,7 +2116,7 @@ function AppContent() {
                 </View>
                 <View style={{flex:1,gap:3}}>
                   <View style={[s.row,{gap:5,flexWrap:"wrap"}]}><Text style={{fontWeight:"700",color:ink}}>{h.area}{h.showProvince&&h.province?" · "+h.province:""}</Text>
-                    {!!amended&&<Text style={{fontSize:12,paddingHorizontal:5,borderRadius:6,backgroundColor:colors.soft,color:colors.warning}}>{amended} معدّل</Text>}</View>
+                    {!!amended&&<Text style={{fontSize:12,paddingHorizontal:5,borderRadius:6,backgroundColor:colors.warningFill,color:colors.warning,fontWeight:"700"}}>{amended} معدّل</Text>}</View>
                   <Text style={[s.muted,{fontSize:13,color:subInk}]}>{joined?"الطلبات "+h.count+"  ·  القطع "+h.pieces:countAr(h.count, ORDERS)+" · "+countAr(h.pieces, PIECES)}</Text>
                 </View>
                 <View style={{alignItems:"flex-start",maxWidth:"49%",flexShrink:1}}>
@@ -2307,9 +2386,10 @@ function AppContent() {
     else if (screen === "finance-log")
       page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
     else if (screen === "statement")
-      page = <StatementScreen key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigateBack("account")} />;
+      page = <StatementScreen onLedger={q=>{setLedgerQuery(q);navigate("finance-log")}} key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigateBack("account")} />;
     else if (screen === "round")
-      page = <RoundCloseScreen currency={currency} hidden={prefs.hideBalance} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)}
+      page = <RoundCloseScreen key={data.owner} stock={data.stock} orders={work} followups={ops?.followups}
+        onPayments={()=>navigate("payment-requests")} onPeer={data.peerAvailable?(kind,id)=>openPeer(kind,id):undefined} readonly={model.readonly} currency={currency} hidden={prefs.hideBalance} onBack={() => navigateBack("account")} onOrder={(id) => void openOrder(id)}
         onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }} />;
     else if (screen === "hub")
       page = (
@@ -2323,7 +2403,7 @@ function AppContent() {
               </View>
             </Pressable>
             <Tool icon={hubSearch?"x":"search"} label="بحث في الأقسام" onPress={()=>findAction(!hubSearch)}/>
-            <Tool testID="hub-preferences" icon="sliders" caption="الإعدادات" label="تفضيلات الكابتن" onPress={()=>navigate("preferences")}/>
+            <Tool testID="hub-preferences" icon="gear" caption="الإعدادات" label="تفضيلات الكابتن" onPress={()=>navigate("preferences")}/>
           </View>
           {!hubSearch&&<SaleIntro pieces={cartSum.pieces}
             start={()=>{navigate("sale");if(cart.length)setOverlay({kind:"cart"});}}
@@ -2424,7 +2504,7 @@ function AppContent() {
         initialRequestId={peerRequestId}
         onBack={() => navigateBack(peerBack)} onChanged={() => { void model.refresh(); }} />;
     else if (screen === "supply")
-      page = data.captain.warehouse_id ? <SupplyScreen key={data.owner} readonly={model.readonly} onBack={() => navigateBack(supplyBack)}
+      page = data.captain.warehouse_id ? <SupplyScreen key={data.owner} warehouse={data.captain.warehouse_id} captain={data.captain.id} readonly={model.readonly} onBack={() => navigateBack(supplyBack)}
         onTransfer={(id) => openTransfer(id)} /> : <View style={s.content}><Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." /></View>;
     else if (screen === "stock-transfers")
       page = data.captain.warehouse_id ? <StockTransfers
@@ -2626,13 +2706,35 @@ function AppContent() {
         </Pressable>)}
       </Sheet>;
     }
+    if(overlay.kind==="door"||overlay.kind==="call-result"){
+      const o=data.orders.find(x=>x.id===overlay.order.id);
+      if(!o||isShipping(o)||!openStatuses.includes(o.status)||o.captain_id!==data.captain.id)
+        return <Sheet title="تغيّر الطلب" onClose={()=>setOverlay(null)}><Text>لم يعد هذا الطلب ضمن جولتك النشطة.</Text></Sheet>;
+      const close=()=>setOverlay(overlay.fromDetails?{kind:"details",order:o}:null);
+      const blocked=pausedOrder(customerReplies?.[o.id])||holdByOrder.has(o.id)||!!waitOrders.get(o.id)?.length||unseen(revByOrder.get(o.id));
+      const locked=model.readonly||model.busy||!!changingOrder;
+      if(overlay.kind==="call-result")return <CallReturn order={o} onClose={close} locked={locked} canPlan={!!ops}
+        blocked={blocked} onStatus={initial=>setOverlay({kind:"status",order:o,initial})}
+        onTiming={kind=>setOverlay(kind==="plan"?{kind,order:o,start:false}:{kind,order:o})}/>;
+      if(deliveryChanged(overlay.order,o)){
+        return <Sheet title="راجع التعديل" onClose={close}>
+          <Text>تغيّر الطلب أثناء المراجعة. تأكد من المنتجات والدفع قبل المتابعة.</Text>
+          <Text>السابق {money(overlay.order.total,currency)} · الحالي {money(o.total,currency)}</Text>
+          <Button label="عرض الطلب المحدّث" onPress={()=>setOverlay({...overlay,order:o})}/>
+        </Sheet>;
+      }
+      return <AtDoor key={o.id} order={o} stock={data.stock} currency={currency} blocked={blocked} locked={locked}
+        onClose={close} onPayment={()=>setOverlay({kind:"payment-method",order:o})}
+        onNote={()=>setOverlay({kind:"plan",order:o,start:false})}
+        onPrimary={()=>changeStatus(o,o.status==="in_delivery"?"delivered":"in_delivery")}/>;
+    }
     if (overlay.kind === "plan") {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
       const recent = [...new Set(data.orders.filter((x) => x.status === "in_delivery" && x.captain_note).map((x) => x.captain_note!.trim()))].slice(0, 5);
       return (
         <PlanSheet
-          key={o.id + String(overlay.start)}
-          order={overlay.start ? overlay.order : o}
+          key={planDraftKey(o)+String(overlay.start)}
+          order={o}
           start={overlay.start}
           area={o.area_id ? areaById.get(o.area_id)?.name : null}
           recent={recent}
@@ -2796,6 +2898,9 @@ function AppContent() {
             onSave={(status, note) => changeStatus(currentOrder, status, note)}
           />
       return <OrderDetails {...frame}
+            onDial={()=>dialOrder(currentOrder)}
+            onDoor={!isShipping(currentOrder)&&openStatuses.includes(currentOrder.status)&&data.orders.some(x=>x.id===currentOrder.id)
+              ?()=>setOverlay({kind:"door",order:currentOrder,fromDetails:true}):undefined}
             key={currentOrder.id}
             order={currentOrder}
             readonly={model.readonly}
@@ -2844,6 +2949,7 @@ function AppContent() {
       >
         {overlay.kind === "notifications" ? (
           <NotificationsPanel
+            changes={latestChanges} maskAmounts={prefs.hideBalance||prefs.hideNotificationAmounts}
             data={data}
             busy={model.busy}
             readonly={model.readonly}
@@ -2870,6 +2976,8 @@ function AppContent() {
           />
         ) : overlay.kind === "basket" ? (
           <Basket
+            draft={packingDraft} setDraft={setPackingDraft}
+            key={data.owner} orders={work} stock={data.stock} prepared={model.prepared} onSave={model.savePrepared}
             rows={rows}
             ordersCount={counts.in_delivery || 0}
             remaining={remaining}
@@ -3156,6 +3264,19 @@ function AppContent() {
                 </View>
                 {switchBelowHeader && orderSwitcher && <View style={{ marginTop: 6, minHeight: 54 }}>{orderSwitcher}</View>}
               </View>}
+              {point&&!overlay&&!confirmation&&!bioLocked&&screen===prefs.home&&now-point.at<900000&&
+                (pausedStop||(!point.order&&screen!==point.screen))&&
+                <View style={[s.row,{paddingHorizontal:10,backgroundColor:colors.soft}]}>
+                  <Pressable accessibilityRole="button" onPress={()=>{
+                    model.rememberPlace(null);
+                    navigate(point.screen);
+                    if(pausedStop)setOverlay({kind:"details",order:pausedStop});
+                  }} style={[s.row,{minHeight:46,flex:1}]}>
+                    <Icon name="replyHistory" size={18}/>
+                    <Text style={{fontWeight:"700"}}>{pausedStop?"متابعة الطلب #"+pausedStop.order_no:point.screen==="stock"?"متابعة الجرد":point.screen==="orders"?"متابعة الطلبات":"متابعة اليوم"}</Text>
+                  </Pressable>
+                  <Tool label="إخفاء المتابعة" icon="x" onPress={()=>model.rememberPlace(null)}/>
+                </View>}
               {(model.readonly || model.error) && (
                 <Pressable
                   onPress={() => void refreshData()}
@@ -3175,6 +3296,7 @@ function AppContent() {
                   >
                     {model.error ||
                       "وضع القراءة دون اتصال — اضغط لإعادة الاتصال"}
+                    {model.readonly&&!!data.savedAt&&" · آخر نسخة محفوظة "+new Date(data.savedAt).toLocaleString("ar-SY",{timeZone:"Asia/Damascus",day:"numeric",month:"numeric",hour:"numeric",minute:"2-digit"})}
                   </Text>
                 </Pressable>
               )}
@@ -3370,7 +3492,7 @@ function AppContent() {
             {screen === "orders" &&
               !arrange &&
               ordersMode === "delivery" &&
-              filter === "in_delivery" &&
+              filter === "in_delivery" && !allSelected &&
               rows.length > 0 && (
                 // 3.7: the basket as a small living logo the captain can drag anywhere (saved), never a pill over the cards.
                 <BasketBubble

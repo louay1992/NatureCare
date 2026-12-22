@@ -62,7 +62,9 @@ const refersBeyondOrder = (n: { order_id?: string | null; kind?: string } & Reco
   ["peer_transfer_id", "peer_stock_request_id", "stock_transfer_id", "inventory_invoice_id", "exchange_id", "invest_deposit_id"]
     .some((k) => n[k] != null) || !n.order_id;
 
+type ResumePoint={owner:string;captain:string;at:number;screen:"home"|"orders"|"stock";order?:string};
 export function useCaptain() {
+  const [resumePoint,setPoint]=useState<ResumePoint>();
   const [accountEpoch, setAccountEpoch] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
     [loading, setLoading] = useState(true),
@@ -112,9 +114,27 @@ export function useCaptain() {
     writes.current = next.catch(() => {});
     return next;
   }, []);
+  const scope=snapshot?.owner,profile=snapshot?.captain.id;
+  useEffect(()=>{
+    if(!scope||!profile)return;
+    let active=true;
+    const key=privateKey(scope,"return");
+    void vault.get<ResumePoint>(key).then(p=>{
+      if(!active||!p||p.owner!==scope||p.captain!==profile)return;
+      const age=Date.now()-p.at;
+      if(age>=0&&age<900000&&["home","orders","stock"].includes(p.screen))setPoint(p);
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[scope,profile]);
+  const rememberPlace=useCallback((point:ResumePoint|null)=>{
+    if(!scope||locked.current||current.current?.owner!==scope)return;
+    if(!point)setPoint(undefined);
+    void persist(privateKey(scope,"return"),point).catch(()=>{});
+  },[scope,persist]);
   const discardSnapshot = useCallback(async (owner: string) => {
     await writes.current;
     await vault.remove(privateKey(owner, "snapshot"));
+    await vault.remove(privateKey(owner,"return"));
   }, []);
   const clear = useCallback(async () => {
     const owner = current.current?.owner;
@@ -665,6 +685,7 @@ export function useCaptain() {
     locked.current = true;
     setBusy(true);
     setAccountEpoch(++epoch.current);
+    setPoint(undefined);
     const owner = current.current?.owner;
     assign(null);
     setPrepared({});
@@ -809,6 +830,7 @@ export function useCaptain() {
   }, []);
   return {
     validateAccount,
+    resumePoint:resumePoint?.owner===scope&&resumePoint?.captain===profile?resumePoint:undefined,rememberPlace,
     accountEpoch,
     snapshot,
     loading,

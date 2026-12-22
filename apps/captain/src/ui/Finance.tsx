@@ -13,10 +13,11 @@ import { useLiveRevision } from "../services/liveBus";
 // numbers load (keeping its context); day groups fade in one after another; «كيف تكوّن؟» builds its waterfall step by
 // step; the receipt's stamp draws itself. Route transitions own opacity so the financial blocks stay visible.
 // Reduced motion lands everything at once.
+import { FinanceWindow } from "./FinanceWindow";
 import { CashMatch } from "./WorkSections";
 import { countAr, ORDERS } from "../domain/arabic";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, FlatList, Platform, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, FlatList, Modal, Platform, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import { AnimatedLogo as KitLogo, DayHeader, FilterChips, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
@@ -24,9 +25,10 @@ import * as Clipboard from "expo-clipboard";
 import * as FileSystem from "expo-file-system/legacy";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pull, type Refresh } from "./motion";
-import { BackBar, Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme, RollingNumber } from "./primitives";
+import { Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme, RollingNumber } from "./primitives";
 import { useAnimatedValue } from "./animation";
-import { SkeletonBlock } from "./Loading";
+import { AnimatedLogo } from "./AnimatedLogo";
+import { SkeletonBlock, SummaryLoading } from "./Loading";
 import { StateButton } from "./StateButton";
 import { api } from "../services/api";
 import { base64, statementHtml, statementName, statementXlsx } from "../services/exporters";
@@ -179,7 +181,7 @@ function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { seq: num
     </View>
   );
   return (
-    <Sheet title="إيصال الحركة" onClose={onClose} footer={actions || undefined}>
+    <Sheet edge title="إيصال الحركة" onClose={onClose} footer={actions || undefined}>
       {!e && !error && <View style={{ gap: 10 }}><Skeleton h={120} /><Skeleton h={28} w="60%" /><Skeleton h={90} /></View>}
       {!!error && (
         <View style={{ gap: 8 }}>
@@ -289,7 +291,7 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
   const unfilter = (key: LedgerFilterKey | "all") => { const next = clearLedgerFilter({ kind, dir }, key); setKind(next.kind); setDir(next.dir); };
   const go = (by: number) => { const d = shiftDay(day, by); if (d > today) return; setDay(d); setTo(d); };
   return (
-    <View style={{ flex: 1 }} testID="ledger-screen">
+    <FinanceWindow title="الحركات" onBack={onBack} inline testID="ledger-screen">
       <FlatList
         data={rows}
         keyExtractor={(r) => String(r.seq)}
@@ -299,10 +301,6 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
         onEndReached={() => { if (log && rows.length < Number(log.filtered.count) && !more && !loading) void load(rows.length); }}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 8 }}>
-            <View style={[s.row, { gap: 8 }]}>
-              <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى حسابي" onPress={onBack} style={s.iconButton}><Icon name="back" size={20} /></Pressable>
-              <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>سجل الحركات اليومية</Text>
-            </View>
             {/* Date: previous, today, next; a short strip of recent days as the calendar. */}
             <View style={[s.row, { gap: 8 }]}>
               <Pressable accessibilityRole="button" accessibilityLabel="اليوم السابق" onPress={() => go(-1)} style={s.iconButton}><Icon name="chev" size={18} /></Pressable>
@@ -385,7 +383,7 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
         ListFooterComponent={more ? <Skeleton h={60} /> : undefined}
       />
       {receipt !== null && <EntryReceipt seq={receipt} currency={currency} m={m} onClose={() => setReceipt(null)} onOrder={onOrder} onPeer={onPeer} />}
-    </View>
+    </FinanceWindow>
   );
 }
 
@@ -396,10 +394,46 @@ const kindHint: Record<StatementDoc["kind"], string> = {
   payments: "ما سلّمته للإدارة في الفترة",
   wages: "أجور التوصيل والقبض، وليست جزءاً من العهدة",
 };
+// A read-only view of the selected period. Issuing a numbered document remains a separate explicit action.
+function StatementPreview({from,to,kind,m,onEntry}:{from:string;to:string;kind:StatementDoc["kind"];m:(value:number)=>string;onEntry:(id:number)=>void}) {
+  const {s,colors} = useTheme();
+  const [summary,setSummary] = useState<AccountOverview | null>();
+  const [retry,again] = useState(0);
+  const revision = useLiveRevision("money",to>=damascusDay());
+  useEffect(()=>{
+    let active=true;
+    void api.accountOverview(from,to).then(a=>{if(active)setSummary(a);},()=>{if(active)setSummary(null);});
+    return ()=>{active=false;};
+  },[from,to,retry,revision]);
+  if(summary===undefined)return <SummaryLoading label="جارٍ إعداد المعاينة"/>;
+  if(!summary)return <Pressable onPress={()=>{setSummary(undefined);again(n=>n+1);}} accessibilityRole="button" style={[s.row,{minHeight:48,gap:8}]}>
+    <Icon name="refresh"/><Text style={{flex:1}}>تعذّرت المعاينة. أعد المحاولة</Text>
+  </Pressable>;
+  const a=summary;
+  const lines:[string,string][]=kind==="wages"?[
+    ["أجور التوصيل",m(a.wages.delivery)],["أجور القبض",m(a.wages.pickup)],["إجمالي الأجور",m(Number(a.wages.delivery)+Number(a.wages.pickup))],
+  ]:kind==="payments"?[["التسديدات والمصاريف المعتمدة · "+a.payments.count,m(a.payments.total)]]:
+    kind==="pickups"?[["للمسوّقات",m(a.pickups.net)],["أجورك",m(a.pickups.fees)],["خرج من العهدة",m(a.pickups.deducted)]]:
+    [["بداية الفترة",m(a.opening)],["دخل",m(a.flow.in)],["خرج",m(a.flow.out)],["صافي التغيّر",signed(a.flow.net,m)],["نهاية الفترة",m(a.closing)]];
+  const sample=a.recent.filter(x=>kind==="all"||(kind==="payments"&&x.kind==="admin_payment")||(kind==="pickups"&&x.kind==="pickup_payout")).slice(0,4);
+  return <Rise>
+    <View testID="statement-summary" style={[s.card,{gap:5,padding:12}]}>
+      {lines.map(([label,value],i)=><View key={label} style={[s.row,{gap:6,flexWrap:"wrap"},i===lines.length-1&&i>0&&{borderTopWidth:1,borderColor:colors.border,paddingTop:7}]}>
+        <Text style={[s.muted,{flex:1,fontSize:14}]}>{label}</Text>
+        <Text style={{fontWeight:"700",fontSize:i===lines.length-1?16:14,color:i===lines.length-1?colors.primary:colors.text}}>{value}</Text>
+      </View>)}
+    </View>
+    {!!sample.length&&<View style={{gap:6,marginTop:8}}>
+      <Text style={{fontWeight:"700"}}>أحدث حركات الفترة</Text>
+      <View style={[s.card,{padding:0,gap:0}]}>{sample.map(x=><FeedRow key={x.seq} r={x} m={m} onPress={()=>onEntry(x.seq)}/>)}</View>
+    </View>}
+  </Rise>;
+}
+
 /** «كشف حساب» (redesigned 2 December 2026): the kind and the period as segmented choices (a real calendar for a custom
  *  period), a waiting state with the NatureCare logo while it is issued, then the statement as a document: its number
  *  (copyable), the four totals, its entries (the first twenty, the rest unfold), and PDF or Excel. */
-export function StatementScreen({ currency, hidden, start, onBack }: { currency: string; hidden: boolean; start?: StatementDoc["kind"]; onBack: () => void }) {
+export function StatementScreen({ currency, hidden, start, onBack, onLedger }: { onLedger?:(q:{from:string;to:string;kind?:string|null})=>void; currency: string; hidden: boolean; start?: StatementDoc["kind"]; onBack: () => void }) {
   const { colors, s } = useTheme();
   const [today] = useState(() => damascusDay());
   const [kind, setKind] = useState<StatementDoc["kind"]>(start || "all");
@@ -408,6 +442,7 @@ export function StatementScreen({ currency, hidden, start, onBack }: { currency:
   const [picking, setPicking] = useState(false);
   const [doc, setDoc] = useState<StatementDoc | null>(null), [error, setError] = useState(""), [issuing, setIssuing] = useState(false);
   const [all, setAll] = useState(false), [copied, setCopied] = useState(false);
+  const [receipt,setReceipt] = useState<number|null>(null);
   const r = range(period, custom, today);
   const m = (n: number) => (hidden ? "••••" : money(n, currency));
   const share = async (uri: string, mime: string) => {
@@ -422,16 +457,14 @@ export function StatementScreen({ currency, hidden, start, onBack }: { currency:
   const rangeText = r.from === r.to ? dayTitle(r.from, today) : `${weekday(r.from)} ${dayDate(r.from)} ← ${weekday(r.to)} ${dayDate(r.to)}`;
   const rows = doc ? (all ? doc.rows : doc.rows.slice(0, 20)) : [];
   return (
-    <View style={{ flex: 1 }}>
+    <FinanceWindow title="كشف حساب" onBack={onBack} busy={issuing} backStep={picking?()=>setPicking(false):receipt!==null?()=>setReceipt(null):undefined}>
     <ScrollView contentContainerStyle={s.content} testID="statement-screen">
-      <BackBar label="رجوع إلى حسابي" onPress={onBack} title="كشف حساب" />
       <Rise>
-        <Card style={{ gap: 12 }}>
+        <View pointerEvents={issuing?"none":"auto"} style={{ gap: 8 }}>
           <Segmented maxInTrack={4} label="نوع الكشف" value={kind} onChange={(k) => { setKind(k); setDoc(null); }} options={statementKinds.map(([k, label]) => ({
             key: k, label: label.replace(/^كشف /, ""), accessibilityLabel: label, testID: "statement-kind-" + k,
           }))} />
-          <Text style={[s.muted, { fontSize: 13 }]}>{kindHint[kind]}</Text>
-          <View style={s.hr} />
+          {kind!=="all"&&<Text style={[s.muted,{fontSize:13}]}>{kindHint[kind]}</Text>}
           <View style={[s.row, { gap: 8 }]}>
             <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>الفترة</Text>
             {period === "custom" && (
@@ -446,12 +479,12 @@ export function StatementScreen({ currency, hidden, start, onBack }: { currency:
             { key: "today", label: "اليوم" }, { key: "week", label: "7 أيام", accessibilityLabel: "آخر 7 أيام" },
             { key: "month", label: "الشهر", accessibilityLabel: "هذا الشهر" }, { key: "custom", label: "فترة", accessibilityLabel: "فترة مخصصة" },
           ]} />
-          <StateButton testID="statement-preview" label={doc ? "تحديث الكشف" : "إصدار الكشف"} icon="eye" doneLabel="جاهز" onPress={issue} />
-        </Card>
+        </View>
       </Rise>
+      {!issuing&&!doc&&<StatementPreview key={r.from+r.to} from={r.from} to={r.to} kind={kind} m={m} onEntry={setReceipt}/>}
       {issuing && !doc && (
         <View style={[s.card, { alignItems: "center", gap: 8, paddingVertical: 24 }]}>
-          <KitLogo size={56} mode="wait" label="جارٍ إصدار الكشف" />
+          <AnimatedLogo size={56} mode="wait" once="captain-wait" label="جارٍ إصدار الكشف" />
           <Text style={s.muted}>جارٍ إصدار الكشف…</Text>
         </View>
       )}
@@ -538,11 +571,16 @@ export function StatementScreen({ currency, hidden, start, onBack }: { currency:
         </Rise>
       )}
     </ScrollView>
+      <View style={[s.sheetFooter,s.row,{gap:8,backgroundColor:colors.card}]}>
+        <View style={{flex:1.55}}><StateButton testID="statement-preview" label={doc ? "تحديث الكشف" : "إصدار الكشف"} icon="receipt" doneLabel="جاهز" onPress={issue} /></View>
+        {onLedger&&<View style={{flex:1}}><Button outline disabled={issuing} label="السجل" icon="receipt" onPress={()=>onLedger({...r,kind:kind==="pickups"?"pickup_payout":kind==="payments"?"admin_payment":null})}/></View>}
+      </View>
+      {receipt!==null&&<EntryReceipt seq={receipt} currency={currency} m={m} onClose={()=>setReceipt(null)}/>}
       {picking && (
         <RangeSheet today={today} initial={period === "custom" ? custom : { from: r.from, to: r.to }} onClose={() => setPicking(false)}
           onApply={(x) => { setCustom(x); setPeriod("custom"); setPicking(false); setDoc(null); }} />
       )}
-    </View>
+    </FinanceWindow>
   );
 }
 
@@ -667,7 +705,7 @@ function RangeSheet({ today, initial, onApply, onClose }: { today: string; initi
     ["الشهر الماضي", lastMonthEnd.slice(0, 8) + "01", lastMonthEnd], ["آخر 30 يوماً", shiftDay(today, -29), today],
   ];
   return (
-    <Sheet title="اختر الفترة" onClose={onClose} footer={
+    <Sheet edge title="اختر الفترة" onClose={onClose} footer={
       <View style={{ gap: 8 }}>
         <View style={[s.row, { gap: 8 }]}>
           {[["من", from], ["إلى", end]].map(([k, v]) => (
@@ -873,7 +911,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                     {!!currency && <Text style={{ color: "rgba(255,255,255,.86)", fontSize: Math.round(amountSize * 0.5), fontWeight: "700" }}>{currency}</Text>}
                   </View>
             ) : (
-              <View style={{ height: 56, alignItems: "center", justifyContent: "center" }}><KitLogo size={44} mode="wait" label="جارٍ تحميل المركز المالي" /></View>
+              <View style={{ height: 56, alignItems: "center", justifyContent: "center" }}><AnimatedLogo size={44} mode="wait" once="captain-wait" label="جارٍ تحميل المركز المالي" /></View>
             )}
               </View>
               <Pressable testID="how-formed" accessibilityRole="button" accessibilityLabel="كيف تكوّن هذا المبلغ؟" disabled={!o} onPress={()=>setHow(true)}
@@ -1129,7 +1167,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
       </ScrollView>
     </Pull>
       {how && o && (
-        <Sheet title="كيف تكوّن هذا المبلغ؟" onClose={() => setHow(false)} footer={
+        <Modal visible transparent onRequestClose={()=>setHow(false)}><Sheet edge title="تفصيل العهدة" onClose={() => setHow(false)} footer={
           <Button outline label="عرض الحركات التي كوّنته" icon="receipt" onPress={() => { setHow(false); onLedger({ from: r.from, to: r.to }); }} />
         }>
           <Text style={s.muted}>{periodLabel[period]}: {rangeText}</Text>
@@ -1156,7 +1194,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             </View>
           )}
           <Text style={[s.muted, { fontSize: 12 }]}>طلب القبض يخصم قيمته كاملة مرة واحدة.{Number(o.invest_deposits?.total) ? " إيداع المحفظة يزيد عهدتك بما استلمته مرة واحدة، دون أجرة." : ""} أجورك ليست جزءاً من العهدة.</Text>
-        </Sheet>
+        </Sheet></Modal>
       )}
       {picking && (
         <RangeSheet today={today} initial={period === "custom" ? custom : { from: r.from, to: r.to }} onClose={() => setPicking(false)}
