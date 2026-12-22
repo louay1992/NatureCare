@@ -21,7 +21,9 @@ export function serviceChoice(policy: Policy | undefined, payer: Payer, q: Quote
 }
 
 /** What Express adds to her order, and the area's terms she can see (its factor, its time, whether it runs now, the regular time). */
-export type Service = { payer: Payer; extra: number; terms: string };
+export type Service = { payer: Payer; extra: number; terms: string;
+  /** The area she chose it for: its difference is that area's alone. */
+  area?: string };
 /** Her choice on the terms of now: an Express that is not to be had any more is regular delivery. */
 export function serviceNow(policy: Policy | undefined, payer: Payer, q: Quote, margin: number, ad: boolean): Service {
   const { allowed, delta } = serviceChoice(policy, payer, q, margin, ad);
