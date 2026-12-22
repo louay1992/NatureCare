@@ -61,3 +61,16 @@ test("stock and history sort the complete result before quantity filtering",asyn
   assert.equal(sortStock(stock,"reserved")[0].reserved,1);
   assert.equal(stock[0].available,5);
 });
+
+test("a snapshot during pagination restores the requested stock window, not the entire catalogue", async () => {
+  const page = {rows:[1,2],total:6};
+  const calls:number[]=[];
+  const read = async (n:number) => { calls.push(n); return {rows:[n+1,n+2],total:6}; };
+  assert.deepEqual(await collectPages(page,String,read,()=>true,3),[1,2,3,4]);
+  assert.deepEqual(calls,[2]);
+  assert.deepEqual(await collectPages({...page,total:2},String,read,()=>true,5),[1,2]);
+  assert.deepEqual(await collectPages(page,String,read,()=>false,4),[]);
+  assert.deepEqual(calls,[2]);
+  await assert.rejects(collectPages(page,String,async()=>({rows:[2,3],total:6}),()=>true,3));
+  await assert.rejects(collectPages(page,String,async()=>({rows:[3,4],total:5}),()=>true,3));
+});

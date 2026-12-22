@@ -768,8 +768,14 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
   const [fallback, setFallback] = useState("");
   const version = useRef(0);
   const key = JSON.stringify(filters)+":"+sort;
+  const depth = useRef({ key, through: 0 });
   const fetchPage = useCallback(async (offset: number) => {
     const v = ++version.current;
+    if (depth.current.key !== key) depth.current = {key, through:0};
+    // A snapshot can arrive before "more" resolves. Its replacement must include
+    // the requested page too, and swap the visible rows only once.
+    if (offset) depth.current.through = offset + 1;
+    const through = depth.current.through;
     setBusy(offset ? "more" : "first");
     setError("");
     try {
@@ -785,7 +791,15 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
           const rows=await collectPages(page,r=>r.product_id,n=>api.stockPage(filters,n),()=>v===version.current);
           if(v!==version.current)return;
           setLoaded({page,rows:sortStock(rows,sort),key});
-        } else setLoaded((old) => ({ page, rows: offset && old ? [...old.rows, ...page.rows] : page.rows, key }));
+        } else if (!offset && through > page.rows.length) {
+          const rows = await collectPages(page, r=>r.product_id, n=>api.stockPage(filters,n), ()=>v===version.current, through);
+          if (v !== version.current) return;
+          depth.current.through = rows.length;
+          setLoaded({page, rows, key});
+        } else {
+          depth.current.through = offset + page.rows.length;
+          setLoaded((old) => ({ page, rows: offset && old?.key === key ? [...old.rows, ...page.rows] : page.rows, key }));
+        }
         memory.server = true;
         setSource("server");
         setFallback("");
