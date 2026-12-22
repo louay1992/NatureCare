@@ -116,7 +116,7 @@ export function OutboxCard({ entry, hideAmounts, actions, discard, hide, hiding 
       <Txt kind="small" tone="soft" numberOfLines={receipt ? undefined : 2}>{entry.lines.map((l) => `${l.name} × ${l.qty}`).join("، ")}</Txt>
       {entry.state !== "review" && <Row label={entry.packet.p_revision ? "المطلوب من الزبون" : "المطلوب من الزبون (تقديري)"} value={money(before)} numeric />}
       {express && entry.state !== "review" && <Txt kind="small" tone="soft" testID="outbox-express">
-        {`Express · الفرق ${money(express.extra)} ${express.payer === "profit" ? "من ربحك" : "على الزبون"}${asks ? ". يُرسل بعد تأكيدك شروطه حين يعود الاتصال." : ""}`}</Txt>}
+        {`Express · الفرق ${express.extra ? money(express.extra) : "يُحسب عند الاتصال"} ${express.payer === "profit" ? "من ربحك" : "على الزبون"}${asks ? ". يُرسل بعد تأكيدك شروطه حين يعود الاتصال." : ""}`}</Txt>}
       <Txt kind="caption" tone="faint">حُفظ {formatDate(new Date(entry.createdAt).toISOString())}{entry.attempts ? ` · محاولات الإرسال ${entry.attempts}` : ""}</Txt>
       {entry.state === "queued" && !!entry.error && <Txt kind="caption" tone="warning">{entry.error}</Txt>}
       {entry.state === "failed" && <Banner tone="danger" animate={false} message={`رفض النظام الطلب: ${entry.error ?? "سبب غير معروف"}`} />}

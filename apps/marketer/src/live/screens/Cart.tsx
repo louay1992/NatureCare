@@ -700,8 +700,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const wishedExtra = (who: Payer) => (wished?.payer === who ? wished.extra : 0);
   const estimated = sales.estimate?.total == null ? null : sales.estimate.total + wishedExtra("customer");
   const reviewBlocked = !recovering && !wallet && !shipped && (policyDoubt || (serviceReview ? !checked || !preview?.allowed : payer !== "regular"));
-  const expressLost = change && sales.express?.extra && !express?.extra
-    ? `${expressGone(sales.expressOff, policy, sales.express.payer, !!preview?.eligible)}. إن وافقتِ يصل بالتوصيل العادي.` : undefined;
+  // Whether she agreed to it on this price or chose it for another area: beside a price that moved, the card says it is gone.
+  const expressLost = change && sales.chosenExpress && (express || sales.express) && !express?.extra
+    ? `${expressGone(sales.expressOff, policy, sales.chosenExpress.payer, !!preview?.eligible)}. إن وافقتِ يصل بالتوصيل العادي.` : undefined;
   const serviceAreas = useMemo(()=>catalog.areas.map(a=>policies?.[a.id]?.available ? {...a,name:a.name+" · ⚡ Express متاح"} : a),[catalog.areas,policies]);
   const stages = checkoutStages(choices);
   const stageTitles: Record<Stage, string> = { customer: "الزبون", place: shipping ? "الشحن" : choices ? "التوصيل" : "العنوان", payment: "الدفع", review: "المراجعة" };
@@ -756,10 +757,16 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   }, [confirmationId]);
   const [openedAt] = useState(Date.now);
   const offerNow = useOfferTime() ?? openedAt;
+  // She changed the order while its price was being asked: that price was dropped, and the next one is hers to ask for.
+  const [orderMoved, setOrderMoved] = useState(false);
+  const priceLanded = (answer: unknown) => { setOrderMoved(answer === undefined); return answer !== undefined; };
   function review() {
     // A price in doubt puts the area's Express terms in doubt too: both are read before anything is said about either.
     const again = !wallet && (unsure || policyStale);
-    void run(async () => { await sales.review(catalog, sendOptions, undefined, offerNow, again ? readPolicies() : undefined); setStage("review"); });
+    void run(async () => {
+      setOrderMoved(false);
+      if (priceLanded(await sales.review(catalog, sendOptions, undefined, offerNow, again ? readPolicies() : undefined))) setStage("review");
+    });
   }
   // The price on the review is the server's word when it was asked. A synced change to one of her products or to the
   // area's fee, an offer that ended, a draft reopened later or a send refused for its price make it the last price she
@@ -782,6 +789,8 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
     askedFor.current = sales.unchecks;
     review();
   });
+  // On the review itself (a product replaced there) nothing else would ask for the changed order's price.
+  useEffect(() => { if (orderMoved && reviewing && !busy && optionsRead && !shownQuote && !sales.estimate) review(); });
   useEffect(() => { requoteRef.current = () => { if (stage === "review") review(); }; });
   // The server refused the send for availability: back to the place step, where each named line says why; the cart and
   // the customer stay as they were.
@@ -804,7 +813,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   };
   /** Picks the basket gift (null removes it) and prices the order again: the gift adds nothing to its totals. */
   function pickGift(gift: string | null) {
-    void run(async () => { await sales.pickBasketGift(gift, catalog, sendOptions, offerNow); });
+    void run(async () => { priceLanded(await sales.pickBasketGift(gift, catalog, sendOptions, offerNow)); });
   }
   // The first field that needs a fix takes the focus (and so the keyboard and the reveal above it), so she never hunts
   // for it under a banner. A picker has no field to focus: its error line says what to choose.
@@ -953,6 +962,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   // comes between the reason and the send, so what she can do about it (askAgain, her cart) sits right below it.
   const actionError = !!errors.action && <Banner tone="danger" message={errors.action}
     action={!sales.pending && !busy && (stage === "place" || stage === "payment") ? { title: "إعادة المحاولة", onPress: next } : undefined} />;
+  const movedNote = orderMoved && !errors.action && !busy && <Banner tone="info" message="غيّرتِ الطلب ونحن نحسب سعره، فلم نعتمد السعر السابق. حين تنتهين راجعي السعر من جديد." />;
   const askAgain = stage === "review" && !!errors.action && !sales.pending && !busy && (unsure || (!shownQuote && !sales.estimate));
   const voucherAdvice = !sales.pending && <RewardAdvice key={sales.owner} channel={wallet ? "personal" : "customer"}
     items={sales.cart} area={sales.area} province={sales.province} team={wallet ? context?.team_id : null}
@@ -1048,6 +1058,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           {balanceBlocked && <Banner tone="danger" message={balanceShort} />}
           <View ref={keyboardAction} collapsable={false} style={{ gap: space.md }}>
             {actionError}
+            {movedNote}
             <Button title={choices ? "التالي: طريقة الدفع" : shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} disabled={balanceBlocked || (options === undefined || optionsFor !== (sales.area || "")) && !wallet} sound={null} onPress={next} />
           </View>
           <Button variant="ghost" title="رجوع" sound={null} onPress={() => setStage("customer")} />
@@ -1058,6 +1069,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           <Txt kind="heading">طريقة الدفع</Txt>
           <PaymentChoice options={options} choice={choice} offline={optionsSaved} onChange={(next) => { setFieldError(""); sales.setChoice(next); }} />
           {actionError}
+          {movedNote}
           <Button title={shipping ? "مراجعة السعر وأجرة الشحن" : "مراجعة السعر وأجرة التوصيل"} loading={busy} sound={null} onPress={next} />
           <Button variant="ghost" title="رجوع" sound={null} onPress={() => setStage("place")} />
         </Card>
@@ -1105,7 +1117,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
               {shipping && choice.payment === "cash" && <Row label="رسوم التحصيل" value="تُحسب عند الإرسال" tone="soft" />}
               {shipping && choice.payment === "shamcash_prepaid" && <CollectionRow method="shamcash_prepaid" fee={0} money={hide} />}
               {(choices || shipping) && <Row label="طريقة الدفع" value={methodLabel(choice.payment, shipping)} tone="soft" />}
-              {wished && <Row label={wished.payer === "profit" ? "فرق Express من ربحك (آخر ما راجعتِه)" : "فرق Express على الزبون (آخر ما راجعتِه)"} value={hide(wished.extra)} />}
+              {wished && <Row label={(wished.payer === "profit" ? "فرق Express من ربحك" : "فرق Express على الزبون") + (wished.extra ? " (آخر ما راجعتِه)" : "")} value={wished.extra ? hide(wished.extra) : "يُحسب عند الاتصال"} />}
               <Row label="ربحك المتوقع" value={hide(sales.estimate.profit - wishedExtra("profit"))} tone="success" />
               <Row label={totalLabel(choice.payment, shipping) + " (تقديري)"} value={estimated == null ? "—" : hide(estimated)} strong tone="brand" />
               {!!reviewedTotal && reviewedTotal !== estimated && <Banner tone="warning" message={`آخر إجمالي راجعتِه من النظام ${hide(reviewedTotal)}، وهذا تقدير من أسعار جهازك. يتحقق النظام من السعر قبل أن يُسجَّل الطلب.`} />}

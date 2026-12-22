@@ -2,7 +2,7 @@
 // and after, its effect on the total and on her profit, and when a price on her screen has to be checked again.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cartNames, chosenExpress, priceChange, priceStamp, pricedAgain, quoteRefused, requestKey, type Priced, type Request } from "../src/live/storefront/reconfirm.ts";
+import { agreedPrice, cartNames, chosenExpress, orderWatch, priceChange, priceStamp, pricedAgain, quoteRefused, requestKey, type Priced, type Request } from "../src/live/storefront/reconfirm.ts";
 import { accepted, asksFirst, customerTotal, expressReview, newEntry, offlineEstimate, quoteChange, readOutbox, refusedPrice, retried } from "../src/live/storefront/outboxModel.ts";
 import { expressGone, expressRefused, payerNow, serviceChoice, serviceNow, type Policy } from "../src/live/storefront/expressLive.ts";
 import type { Catalog, Quote } from "../src/live/model.ts";
@@ -295,4 +295,69 @@ test("the Express she chose is still known after her own change of the order, un
   const agreed = { ...pricedAgain(null, key, key, quote()), express }, edited = pricedAgain(agreed, "other", "other", quote());
   assert.deepEqual([chosenExpress(null), chosenExpress(agreed), chosenExpress(edited), chosenExpress(pricedAgain(JSON.parse(JSON.stringify(edited)), "third", "third", quote()))], [undefined, express, express, express]);
   assert.equal(chosenExpress({ ...edited, express: now(policy(), "regular") }), undefined);
+});
+
+// A price is asked over a slow network while her order stays open to her: the answer belongs to the order it was asked for.
+const later = <T,>() => { let give!: (value: T) => void, fail!: (problem: Error) => void; const promise = new Promise<T>((yes, no) => { give = yes; fail = no; }); return { promise, give, fail }; };
+
+test("an answer to an order she has changed since is not its price: neither a quote nor a refusal, and she is free at once", async () => {
+  for (const land of [(ask: ReturnType<typeof later<string>>) => ask.give("99,000"), (ask: ReturnType<typeof later<string>>) => ask.fail(Error("تعذر الاتصال")), () => {}]) {
+    const watch = orderWatch(), ask = later<string>(), written: string[] = [];
+    const asked = watch.price(async (held) => {
+      try { written.push(await held(ask.promise)); } catch (problem) { if ((problem as Error).message === "تعذر الاتصال") written.push("estimate"); throw problem; }
+      return "priced";
+    });
+    watch.changed();
+    // Before the old answer is in: nothing keeps her waiting for it.
+    assert.equal(await Promise.race([asked, new Promise((next) => setTimeout(next, 50, "still waiting"))]), undefined);
+    land(ask);
+    await new Promise((next) => setTimeout(next, 0));
+    assert.deepEqual(written, []);
+  }
+});
+
+test("an answer in the very moment she changes the order is not its price either", async () => {
+  for (const ends of ["give", "fail"] as const) {
+    const watch = orderWatch(), ask = later<string>(), written: string[] = [];
+    const asked = watch.price(async (held) => { try { written.push(await held(ask.promise)); } catch { written.push("problem"); } return "priced"; });
+    if (ends === "give") ask.give("99,000"); else ask.fail(Error("x"));
+    watch.changed();
+    assert.equal(await asked, undefined, ends);
+  }
+});
+
+test("the order she did not change keeps its answer and its refusal, and the next question is its own", async () => {
+  const watch = orderWatch(), first = later<number>(), second = later<number>();
+  const old = watch.price((held) => held(first.promise));
+  watch.changed();
+  const now = watch.price((held) => held(second.promise));
+  first.give(99000); second.give(103000);
+  assert.deepEqual([await old, await now], [undefined, 103000]);
+  await assert.rejects(watch.price((held) => held(Promise.reject(Error("منتج غير متاح")))), /منتج غير متاح/);
+});
+
+test("«nothing changed» needs a price she agreed to for this very request", () => {
+  const key = requestKey(request()), agreed = pricedAgain(null, key, key, quote());
+  assert.equal(agreedPrice(agreed, key), agreed);
+  assert.equal(agreedPrice(agreed, requestKey(request({ area: "a2" }))), null, "another area: nothing she agreed to");
+  assert.equal(agreedPrice(null, key), null);
+});
+
+test("a price asked again while it is on her screen is compared with it, whatever the server made of the request", () => {
+  // The administration took the payment choices away: her order is the same, only the request reads otherwise.
+  const key = requestKey(request()), plain = requestKey(request({ options: null })), agreed = pricedAgain(null, key, key, quote());
+  const dearer = quote({ delivery_fee: 9000, total: 101000 }), next = pricedAgain(agreed, plain, plain, dearer, true);
+  assert.deepEqual(priceChange(next.quote, dearer)?.total, { before: 97000, after: 101000 });
+  assert.equal(agreedPrice(agreed, plain, true), agreed);
+  assert.deepEqual(priceChange(pricedAgain(next, plain, plain, dearer).quote, dearer)?.total, { before: 97000, after: 101000 }, "and it stays so when asked once more");
+  assert.equal(pricedAgain(agreed, plain, plain, dearer).quote, dearer, "her own change starts from its own first price");
+});
+
+test("the difference of an Express she chose for one area is not added in another, and her choice is not forgotten", () => {
+  const key = requestKey(request()), express = { ...now(policy(), "customer"), area: "a1" }, agreed = { ...pricedAgain(null, key, key, quote()), express };
+  assert.deepEqual(chosenExpress(agreed, "a1"), express);
+  assert.deepEqual(chosenExpress(agreed, "a2"), { ...express, extra: 0 });
+  assert.deepEqual(chosenExpress(pricedAgain(agreed, "other", "other", quote()), "a1"), express, "the first area again: its difference is known");
+  const packet = { ...keptWith("customer").packet, p_area: "a2" }, entry = newEntry(packet, offlineEstimate(catalog(), packet.p_items, "pr1", "a1"), 1000, chosenExpress(agreed, "a2"));
+  assert.deepEqual([asksFirst(entry), customerTotal(entry)], [true, 103000], "kept: it still waits for her word, at the estimate alone");
 });

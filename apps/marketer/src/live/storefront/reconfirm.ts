@@ -98,19 +98,46 @@ export type Seen<Q extends Priced = Priced> = { keys: string[]; quote: Q;
   /** The delivery she chose before a change of her own to the order: not confirmed with this price, and not forgotten. */
   chosen?: Service };
 
-/** The Express she chose for this order; undefined when she chose regular delivery, or nothing yet. */
-export function chosenExpress(seen: Seen | null): Service | undefined {
+/** The Express she chose for this order; undefined when she chose regular delivery, or nothing yet. In another `area` than
+ *  the one she chose it for, its difference is not known (0) until the server prices it there. */
+export function chosenExpress(seen: Seen | null, area?: string): Service | undefined {
   const service = seen?.express ?? seen?.chosen;
-  return service && service.payer !== "regular" ? service : undefined;
+  if (!service || service.payer === "regular") return undefined;
+  return area && service.area && service.area !== area ? { ...service, extra: 0 } : service;
 }
+
+/** What she agreed to for this request, if she did: only then can a new price be said to have moved or not. A price
+ *  asked again while it stands on her screen (`onScreen`) is the same order, whatever the request reads by now. */
+export const agreedPrice = <Q extends Priced>(seen: Seen<Q> | null, key: string, onScreen = false) =>
+  (seen && (onScreen || seen.keys.includes(key)) ? seen : null);
 
 /** A new price arrived for `key` (`effective`: the same request as the server's answer left it). For the order she already
  *  saw a price of, that price stays the reference while anything differs; for anything else the new one becomes it. */
-export function pricedAgain<Q extends Priced>(seen: Seen<Q> | null, key: string, effective: string, quote: Q): Seen<Q> {
-  const known = seen?.keys.includes(key) ? seen : null;
-  if (known && priceChange(known.quote, quote)) return { ...known, keys: [...new Set([...known.keys, effective])] };
+export function pricedAgain<Q extends Priced>(seen: Seen<Q> | null, key: string, effective: string, quote: Q, onScreen = false): Seen<Q> {
+  const known = agreedPrice(seen, key, onScreen);
+  if (known && priceChange(known.quote, quote)) return { ...known, keys: [...new Set([...known.keys, key, effective])] };
   const chosen = known ? undefined : chosenExpress(seen);
   return { ...(known?.express ? { express: known.express } : {}), ...(chosen ?? known?.chosen ? { chosen: chosen ?? known?.chosen } : {}), keys: [...new Set([key, effective])], quote };
+}
+
+/** Passes an answer on only while the order it was asked for is still hers. */
+export type Held = <A>(answer: Promise<A>) => Promise<A>;
+/** Her order while its price is being asked. The answer belongs to the order it was asked for: once she changes the order,
+ *  neither a price nor a failure on its way reaches her, and the question ends there instead of keeping her waiting. */
+export function orderWatch() {
+  let order = 0, leave = () => {};
+  return {
+    /** Another area, cart, profit, delivery, payment, gift, voucher or payer: another order. */
+    changed() { order++; leave(); },
+    /** Runs `ask`, whose every answer comes through `held`; undefined when the order changed before it ended. */
+    async price<T>(ask: (held: Held) => Promise<T>): Promise<T | undefined> {
+      const mine = order, gone = new Promise<never>((_, reject) => { leave = () => reject(Error("the order changed")); });
+      gone.catch(() => {});
+      const held: Held = (answer) => Promise.race([answer, gone]).finally(() => { if (order !== mine) throw Error("the order changed"); });
+      try { const done = await ask(held); return order === mine ? done : undefined; }
+      catch (problem) { if (order !== mine) return undefined; throw problem; }
+    },
+  };
 }
 
 /** A refusal that means the price on her screen is no longer the price: nothing was created, and it is asked again. */
