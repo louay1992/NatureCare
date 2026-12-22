@@ -1,5 +1,5 @@
 // T14 of the change-only catalogue (catalogue-delta spec §16): docs/verification/catalogue-delta-rollback.sql undoes
-// every migration of the change-only sync (20261222100000 to 20261222104500). On the chain up to the last of them, with
+// every migration of the change-only sync (20261222100000 to 20261222123000: the eight and their corrections). On the chain up to the last of them, with
 // the delta fixture seeded just before the first and every later migration run in the same transaction (one now()):
 // after the rollback script, every function (definition, owner, grants), table, column, index, trigger, view and policy
 // of public and naturecare_private is exactly as it was before 20261222100000, and every old catalogue RPC answers
@@ -11,7 +11,8 @@ const path=require('node:path');
 const {captureAll,chainAround}=require('./support/catalogue-delta-fixture.cjs');
 
 const FIRST='20261222100000_catalogue_rank_snapshot.sql';
-const LAST='20261222104500_catalogue_cron.sql';
+const LAST='20261222123000_catalogue_night_locks.sql';
+const NIGHT='20261222123000_catalogue_night_locks.sql';
 const SCRIPT=path.join(__dirname,'../docs/verification/catalogue-delta-rollback.sql');
 
 // Everything the migrations could have added or changed in the two schemas.
@@ -41,8 +42,33 @@ async function schema(db){
  };
 }
 
+// The correction of the night jobs alone: production has run the eight since 22 December 2026, so undoing 20261222123000
+// must leave the sync, its tables and its answers as they are, and only bring back the four functions it replaced.
+test('catalogue night locks rollback | only the correction is undone, and the jobs are stopped',async t=>{
+ const {db,state}=await chainAround(t,{before:NIGHT,until:NIGHT,inside:async c=>({schema:await schema(c.db)})});
+ assert.ok(state,`${NIGHT} ran on the chain`);
+ const has=async()=>(await db.query(`select to_regprocedure('naturecare_private.catalogue_reconcile_end(timestamptz,integer,integer)') is not null h`)).rows[0].h;
+ assert.equal(await has(),true,'the correction is in');
+ await db.exec(`create schema cron;create table cron.job(jobid bigserial primary key,jobname text,schedule text,command text);
+  create function cron.unschedule(p_id bigint) returns boolean language sql as 'delete from cron.job where jobid=p_id returning true';
+  insert into cron.job(jobname) values('naturecare-catalogue-nightly'),('naturecare-catalogue-nightly-1'),('naturecare-catalogue-prune'),('another')`);
+ const sql=fs.readFileSync(path.join(__dirname,'../docs/verification/catalogue-night-locks-rollback.sql'),'utf8');
+ assert.match(sql,/^begin;$/m);assert.match(sql,/^commit;$/m);
+ assert.doesNotMatch(sql,/drop (table|trigger|index|view)/,'no data is touched');
+ await db.exec(sql.replace(/^begin;$/m,'').replace(/^commit;$/m,''));
+ assert.equal(await has(),false);
+ const after=await schema(db);
+ for(const k of Object.keys(state.schema))assert.deepEqual(after[k],state.schema[k],`${k} as before ${NIGHT}`);
+ assert.deepEqual((await db.query('select jobname from cron.job')).rows,[{jobname:'another'}],'the night jobs are stopped, no other');
+ await db.exec('rollback');
+});
+
 test('catalogue delta rollback | the script restores every object and every old answer',async t=>{
- const {db,c,state}=await chainAround(t,{before:FIRST,until:LAST,inside:async c=>({answers:await captureAll(c),schema:await schema(c.db)})});
+ // A migration of other work whose number lies between the stage's (20261222110000, Nature AI) runs before them here, so
+ // what it did is part of the state the script must leave alone.
+ const all=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort(),stage=f=>f>=FIRST&&/^\d+_catalogue_/.test(f);
+ const order=[...all.filter(f=>!stage(f)),...all.filter(stage)];
+ const {db,c,state}=await chainAround(t,{before:FIRST,until:LAST,order,inside:async c=>({answers:await captureAll(c),schema:await schema(c.db)})});
  assert.ok(state,`${FIRST} ran on the chain`);
  assert.ok((await db.query(`select to_regprocedure('naturecare_private.catalogue_prune(interval)') p`)).rows[0].p,`${LAST}'s chain ran`);
  // The script is one transaction; here it runs inside the test's own (same now() as the capture).

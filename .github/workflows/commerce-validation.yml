@@ -4,7 +4,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['scripts/ci/postgres-17.sh', 'scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'docs/verification/**', 'scripts/realtime-production-apply.cjs', 'docs/perf/catalogue-delta-measure.json', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
+    paths: ['scripts/ci/postgres-17.sh', 'scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'docs/verification/**', 'docs/catalogue-night-jobs.ar.md', 'scripts/realtime-production-apply.cjs', 'docs/perf/catalogue-delta-measure.json', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
 permissions:
   contents: read
 # Superseded commits of the same PR cannot ship. Never cancel another PR or a main run.
@@ -61,6 +61,8 @@ jobs:
           - {group: subset, files: 'tests/catalogue-subset-core.test.cjs tests/catalogue-sync-roles.test.cjs'}
           - {group: patches, files: 'tests/catalogue-sync-offers.test.cjs tests/catalogue-sync-pricing.test.cjs'}
           - {group: maintenance, files: 'tests/catalogue-maintenance.test.cjs tests/catalogue-subset-work.test.cjs tests/catalogue-rank-snapshot.test.cjs'}
+          # Returns after 6, 7 and 8 days, and what stops a night (20261222123000).
+          - {group: night, files: 'tests/catalogue-night-return.test.cjs'}
           - {group: labels, files: 'tests/catalogue-availability-labels.test.cjs tests/catalogue-availability-labels-budget.test.cjs tests/catalogue-label-batch.test.cjs tests/catalogue-label-flips.test.cjs tests/catalogue-label-lap.test.cjs tests/catalogue-labels-after-prune.test.cjs tests/catalogue-labels-changed-only.test.cjs tests/catalogue-night-shards.test.cjs'}
           # Production's real migration order and column order, and the installed apps' RPCs, against the catalogue eight.
           - {group: compat, files: 'tests/catalogue-production-order.test.cjs tests/catalogue-app-rpc-compat.test.cjs'}
@@ -83,7 +85,7 @@ jobs:
           EVENT_SHARD: ${{ matrix.shard }}
         run: |
           if [ "$FILES" = rest ]; then
-            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|production-order|app-rpc-compat|event-interruptions|card-memo|memo-caps|order-memo|order-memo-refresh|top-memo|wide-memo|window-memo|wait-copy)\.test\.cjs$')
+            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|night-return|production-order|app-rpc-compat|event-interruptions|card-memo|memo-caps|order-memo|order-memo-refresh|top-memo|wide-memo|window-memo|wait-copy)\.test\.cjs$')
           fi
           node --test --test-concurrency=1 $FILES
   # The Realtime chat database tests (team chat on Realtime, PR C1): tests/chat/*.test.cjs, which `npm test` and the

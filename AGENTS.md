@@ -63,8 +63,9 @@ every device, silently. So:
   `supervisor_storefront_catalog` or `marketer_availability_catalogue` must update `tests/fixtures/catalogue-closure.json`
   (the md5 the test prints, the migration's file name, and one decision), and carry the decision out:
   - `identical`: a parity test in the same pull request proves every answer byte-identical;
-  - `reconcile`: some cards may change; after deploy, off-peak, run `call naturecare_private.catalogue_reconcile();`
-    (it logs exactly the changed cards) and record it in the handoff entry;
+  - `reconcile`: some cards may change; after deploy, off-peak and outside the night's window (03:30 to 04:30 Damascus), run
+    `call naturecare_private.catalogue_reconcile();` until `finished_at` of shard 0 in `catalogue_reconcile_runs` is set (each
+    call ends within about a minute; together they log exactly the changed cards) and record it in the handoff entry;
   - `replace`: the migration ends with `insert into naturecare_private.catalogue_changes(kind) values ('g');` (every
     app takes a complete set at its next sync);
   - `epoch`: the card's shape changed; the migration bumps `naturecare_private.catalogue_log_state.schema_epoch`.
@@ -73,7 +74,14 @@ every device, silently. So:
   `tests/catalogue-capture-allowlist.json` (`tests/catalogue-trigger-coverage.test.cjs`).
 - A script that writes catalogue tables with `session_replication_role = replica` (triggers off) must end with
   `insert into naturecare_private.catalogue_changes(kind) values ('g');` or be followed by the reconciler.
-- The night jobs (`naturecare-catalogue-nightly`, `naturecare-catalogue-prune`) run only after the owner's review:
-  schedule them with `select naturecare_private.catalogue_jobs_schedule();`, never in a migration without the owner's
-  opt-in. The rollback of the whole stage is `docs/verification/catalogue-delta-rollback.sql` (regenerate it with
-  `node scripts/catalogue-delta-rollback.cjs` when a migration of the stage changes).
+- The night jobs (`naturecare-catalogue-nightly`, `-nightly-1`, `naturecare-catalogue-prune`) are recorded as active on
+  production since 22 December 2026 (handoff `2026-12-22-0954`), without `20261222123000_catalogue_night_locks`, which is
+  still to be applied and then needs `catalogue_jobs_schedule()` once (it replaces the old jobs with short runs; the
+  migration changes no job): how, between two nights, and how to watch, stop and undo them is
+  `docs/catalogue-night-jobs.ar.md`. Schedule them again only after that migration and with the owner's opt-in, never in a
+  migration without it. The server cuts every statement after 2 minutes, so a new night step is its own transaction of a few
+  seconds inside `catalogue_night_run` or `catalogue_prune_tick`, never a longer statement. Their one lock
+  order is in that migration's header; a new path that locks the label cache, the memos or `catalogue_log_state` follows it
+  and gets a case in `tests/catalogue-night-locks.cjs`. The rollback of the whole stage is
+  `docs/verification/catalogue-delta-rollback.sql`, and of that migration alone `catalogue-night-locks-rollback.sql` beside
+  it (regenerate both with `node scripts/catalogue-delta-rollback.cjs` when a migration of the stage changes).
