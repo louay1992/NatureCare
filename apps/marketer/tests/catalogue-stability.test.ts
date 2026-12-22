@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { isSnapshot, pageSize, readPages, snapshotQueue, visibleRows, writePages } from "../src/live/cataloguePages.ts";
+import { productRowKey, renderProductRow, isSnapshot, pageSize, readPages, snapshotQueue, visibleRows, writePages } from "../src/live/cataloguePages.ts";
 import { availabilityAge, retryDelay } from "../src/live/storefront/availabilityRefresh.ts";
 
 const products = Array.from({ length: 5200 }, (_, i) => ({
@@ -88,6 +88,25 @@ test("the last partial row stays reachable after expansion and column changes", 
     assert.equal(visibleRows(products, columns, 72).flat().length, 72);
     assert.deepEqual(visibleRows(products, columns, 5256).flat(), products);
     assert.deepEqual(visibleRows(products.slice(-1), columns, 72).flat(), [products[5199]]);
+  }
+});
+
+test("a recycled holder left behind when 5,200 search results shrink never draws an absent or stale row", () => {
+  for (const columns of [1, 2, 3, 4]) {
+    const full = visibleRows(products, columns, 72);
+    const single = visibleRows(products.slice(-1), columns, 72);
+    const draw = (row: typeof products) => row.map(p => p.id);
+    for (const rows of [full, single, [], full]) {
+      const keys = new Set<string>();
+      for (let index = 0; index < full.length; index++) {
+        const row = rows[index];
+        keys.add(productRowKey(row, index));
+        assert.deepEqual(renderProductRow(row, draw), row ? draw(row) : null);
+        if (row) assert.equal(productRowKey(row, index), row[0].id);
+      }
+      assert.equal(keys.size, full.length);
+    }
+    assert.equal(renderProductRow([], draw), null);
   }
 });
 

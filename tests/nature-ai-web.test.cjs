@@ -25,7 +25,7 @@ test('web release | live membership without a public store, role plans, consent,
   };
   const errors=[];
   let calls=0;
-  const conversation={model:"test",pricing:{input:100000,output:200000,account:20000,daily:200000,monthly:1000000,total:10000000},
+  const conversation={approved:account=>[c.who("seller").uid,c.who("sup").uid].includes(account),model:"test",pricing:{input:100000,output:200000,account:20000,daily:200000,monthly:1000000,total:10000000},
     authorized:seat=>seat.account===c.who("seller").uid && ["AE","FR"].includes(seat.country),respond:async()=>{calls++;return {cost:40,direction:{intent:"discover",keywords:"سيروم",pick:0,copy:""}}}};
   const keys=await crypto.subtle.generateKey("Ed25519",true,["sign","verify"]);
   const privateKey=Buffer.from(await crypto.subtle.exportKey("pkcs8",keys.privateKey)).toString("base64");
@@ -51,6 +51,21 @@ test('web release | live membership without a public store, role plans, consent,
   assert.equal(await identify('seller',scope),null);
   await c.db.exec('reset role; select naturecare_private.launch_nature_ai_web()');
   const m=await send('seller','workspace',scope),s=await send('sup','workspace',supervisor);
+  assert.equal(m.privateAccess,true);
+  assert.equal(s.privateAccess,true);
+  const approved=conversation.approved;
+  for(const allow of [undefined,()=>false]){
+    conversation.approved=allow;
+    for(const [who,selector] of [['seller',scope],['sup',supervisor]]){
+      const ctx={...selector,teamId:c.teams.A,storeId:c.who(who).uid};
+      for(const [action,extra] of [['workspace',{}],['eligibility',{}],['desk',{}],['consent',{purpose:"assistant"}],['expand',{tool:"plans",params:{}}],['orderReview',{days:7}]]){
+        const result=await send(who,action,action==='workspace'?selector:ctx,extra);
+        assert.equal(result.ok,false,action);
+        assert.equal(result.teamId,undefined);
+      }
+    }
+  }
+  conversation.approved=approved;
   assert.equal(m.plan,'zahra');assert.equal(s.plan,'warda');
   assert.equal(m.teamId,c.teams.A);assert.notEqual(m.storeId,s.storeId);
   assert.equal((await send('seller','workspace',supervisor)).ok,false);
@@ -112,6 +127,14 @@ test('web release | live membership without a public store, role plans, consent,
   assert.equal((await review('seller',a,60)).code,'invalid_period');
   assert.equal((await send('seller','orderReview',a,{days:7},sellerOrigin,null)).ok,false);
   await assert.rejects(c.call('seller','select nature_ai_order_review($1,$2)',[a,{}]),/permission denied/);
+  // A previous permission cannot reopen the assistant after removal.
+  conversation.approved=()=>false;
+  assert.equal((await send("seller","eligibility",a)).ok,false);
+  assert.equal((await send("seller","workspace",scope)).ok,false);
+  assert.equal((await send("seller","desk",a)).ok,false);
+  assert.equal((await review("seller",a)).ok,false);
+  assert.equal((await send("seller","export",a)).ok,true);
+  conversation.approved=approved;
   const mine=await c.sell('seller',id(987));
   const {report}=await review('seller',a);
   assert.equal(report.total,1);

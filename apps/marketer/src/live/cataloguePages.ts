@@ -14,6 +14,17 @@ export function visibleRows<T>(items: T[], columns: number, limit: number) {
   return result;
 }
 
+// FlashList can still read data[oldIndex] while a deferred search or an
+// availability update shrinks the list. Retire that holder without painting
+// a previous product, remounting the list or losing focus in the search box.
+export function productRowKey(row: { id: string }[] | undefined, index: number) {
+  return row?.[0]?.id ?? `missing-row:${index}`;
+}
+
+export function renderProductRow<T, R>(row: T[] | undefined, draw: (items: T[]) => R) {
+  return row?.length ? draw(row) : null;
+}
+
 type Workspace = { snapshot: { catalog: Catalog; orders: Order[] } };
 type Labels = { products: Record<string, unknown> };
 type Manifest = { version: 1; counts: number[]; base: Workspace | Labels };

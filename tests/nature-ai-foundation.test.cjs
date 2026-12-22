@@ -534,6 +534,26 @@ test('phase 1 | app → handler → signed scope, real lab migrations, atomic re
     for(let i=0;i<4;i++)await c.marketer('new'+i,id(801+i),id(811+i),'تجربة '+i,'090000079'+i,c.teams.A,'sup');
     const r=await team();
     assert.ok(r.summary.members>=5);assert.doesNotMatch(JSON.stringify(r),/phone|profit|customer|تجربة/);
+    assert.equal(r.teamId,c.teams.A);
+    assert.equal(r.period,7);
+    assert.equal(r.previous,null); // Members who joined today cannot establish last week's cohort.
+    await c.raw("update naturecare_private.membership_periods set started_at=now()-interval '25 days' where team_id=$1 and ended_at is null",[c.teams.A]);
+    await c.raw("update orders set created_at=$1::timestamptz-interval '8 days' where membership_id=$2",[r.end,c.members.seller]);
+    const compared=await team();
+    assert.equal(compared.previous.end,compared.start);
+    assert.equal(Date.parse(compared.end)-Date.parse(compared.previous.start),14*86400000);
+    assert.equal(compared.previous.orders,1);
+    assert.equal(compared.previous.active,1);
+    assert.equal(compared.summary.orders,0);
+    assert.doesNotMatch(JSON.stringify(compared.previous),/name|phone|item|profit|customer|تجربة/);
+    await c.raw("update orders set created_at=$1::timestamptz where membership_id=$2",[compared.start,c.members.seller]);
+    const boundary=await team();
+    assert.equal(boundary.summary.orders,1);
+    assert.equal(boundary.previous.orders,0);
+    const month=await supervisor({action:'expand',tool:'team',params:{period:30}});
+    assert.equal(month.previous,null);
+    assert.equal(month.summary.orders,1);
+
     assert.equal((await supervisor({action:'expand',tool:'plans',params:{}})).rows.length,0);
     assert.equal((await send({action:'expand',scope:{...other,teamId:c.teams.B},tool:'team',params:{period:7}},'sup')).ok,false);
     seats.pop();

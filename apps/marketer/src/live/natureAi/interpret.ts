@@ -1,3 +1,4 @@
+import { customerVoice } from "./customerReply.ts";
 import { answer, newChat, type Answer, type ChatState, type Environment } from "./conversation.ts";
 import { normalize } from "./message.ts";
 import {
@@ -17,6 +18,16 @@ export function projectQuestion(
   if (
     /^«.*»$/.test(text) ||
     !shareable(text) ||
+    customerVoice(normalize(text)) ||
+    local.state?.customer ||
+    (local.state?.post &&
+      (/كيتو سمارت|keto smart/.test(normalize(local.draft ?? "")) ||
+        local.kind !== "write" ||
+        !!local.variants?.length ||
+        local.state.post.short ||
+        local.state.post.plain ||
+        !!local.state.post.angle ||
+        !!state.post)) ||
     local.kind === "safety" ||
     local.selection ||
     local.state?.review ||
@@ -49,6 +60,7 @@ export function projectQuestion(
 export function directed(local: Answer, plan: Direction, state: ChatState, env: Environment): Answer {
   if (
     local.kind === "safety" ||
+    local.state?.customer ||
     local.selection ||
     local.state?.review ||
     local.state?.fact ||
@@ -65,6 +77,21 @@ export function directed(local: Answer, plan: Direction, state: ChatState, env: 
       text: "فيني ساعدك بالمعلومات المكتوبة على العبوة فقط. للحالات الصحية راجعي طبيب أو صيدلي.",
     };
   if (intent === "local") return local;
+  // A product must come from the user's local selection. Preserve the existing
+  // copy and its focus if the provider returns a title, an offer to write or a detour.
+  if (
+    local.state.post &&
+    (intent !== "post" ||
+      !local.draft ||
+      local.variants?.length ||
+      local.state.post.short ||
+      local.state.post.plain ||
+      local.state.post.angle ||
+      (pick && state.ids[pick - 1] !== local.state.focus))
+  )
+    return local;
+  if (intent === "post" && ((!local.ids.length && !pick) || (local.kind === "write" && !local.state.post)))
+    return local;
   const allowed = local.group ?? (intent === "coach" ? "practice" : "sales");
   if (env.disabled?.includes(allowed) || (intent === "coach" && env.disabled?.includes("practice")))
     return local;
@@ -130,6 +157,23 @@ export function directed(local: Answer, plan: Direction, state: ChatState, env: 
       result = planned;
     }
   }
+  if (intent === "post") {
+    if (!result.state.post || !result.draft || result.ids.length !== 1 || copy.split("[المنتج]").length !== 2)
+      return result;
+    const label = env.index.get(result.ids[0])?.name;
+    if (!label || !result.draft.includes(label) || /كيتو سمارت|keto smart/.test(normalize(label)))
+      return result;
+    const body = normalize(copy.replace("[المنتج]", ""));
+    if (
+      body.length < 17 ||
+      /[\[\]]/.test(copy.replace("[المنتج]", "")) ||
+      /فيني|اكتب|بكتب|جهزلك|بحضرلك|بوست|منشور|كابشن|مسوده|صياغه|تسويق|اكتبلك|اعلان|ادعي|بدك ياه|الزبونه|منتجك|قبل النسخ|اذا بتحبي ب|تنحيف|نحافه|وزن|يحرق|دهون|نقصان|حصري|مجرب|عضوي|طبيعي|اصلي|افضل|يساعد|يعزز|يخفف|صحي|فعال|كيلو|فقط اليوم|محدود|خصائص|مفيد|مميزاته/.test(
+        body,
+      ) ||
+      !/(?:ابعتي|راسل|تواصل|شاركينا|جربي|خبرينا|احكيلي|[؟?])/.test(copy)
+    )
+      return result;
+  }
   // Customer copy can refer only to verified rows through a single slot. Never add company prices.
   if (
     copy &&
@@ -149,7 +193,7 @@ export function directed(local: Answer, plan: Direction, state: ChatState, env: 
         kind: "write",
         group: allowed,
         state: { ...result.state, writing: intent },
-        text: "عدّلي هالمسوّدة قبل النسخ.",
+        text: intent === "post" ? result.text : "عدّلي هالمسوّدة قبل النسخ.",
         draft,
       };
     }
