@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { entrancesIn } from "../../../packages/naturecare-ui/testing/enteringRule.ts";
+import { endsIn } from "../../../packages/naturecare-ui/testing/endRule.ts";
 import { playsIn, stale, unreviewed, type Reviewed } from "../../../packages/naturecare-ui/testing/handRule.ts";
 import { endsReadable, nothing, staysAway, text, type Kit, type Scene } from "../../../packages/naturecare-ui/testing/lostAnimation.ts";
 
@@ -15,14 +16,11 @@ const reviewed: Reviewed[] = [
   [captain + "BarcodeScanner.tsx", "Result", "pulse", 2, "decoration: the dot beside «جارٍ البحث عن», a loop that never goes under 0.35"],
   [captain + "Dashboard.tsx", "DayRing", "pop", 1, "a mark: the count stays written in the ring until the tick takes its place"],
   [captain + "InvestDeposits.tsx", "ReceiptTicket", "land", 1, "decoration: the stamp, hidden from screen readers; the receipt says «استُلم» in words"],
-  [captain + "Odometer.tsx", "CustodyFab", "gainIn", 1, "the passing «+amount» over a counter that already holds the new figure, and is spoken"],
-  [captain + "Odometer.tsx", "CustodyFab", "gainOut", 1, "an exit: the passing «+amount» leaving"],
   [captain + "Odometer.tsx", "CustodyFab", "rise", 1, "the passing «−amount» over a counter that already holds the new figure, and is spoken"],
   [captain + "OrderLens.tsx", "Choice", "check", 1, "a mark that follows a state; the row's own colour and words say it too"],
   [captain + "PeerMotion.tsx", "PeerAmount", "reveal", 1, "read from its first frame: it starts at 0.72"],
   [captain + "PeerMotion.tsx", "PeerRecipientMark", "selection", 1, "a mark that follows a state; the name stands beside it"],
   [captain + "PlusMark.tsx", "PlusMark", "rise", 1, "decoration: the mark's petals"],
-  [captain + "PrivateSale.tsx", "Flight", "t", 1, "an exit: the thumbnail flying to the cart fades as it gets there"],
   [captain + "ShippingBadge.tsx", "JourneyBar", "v", 1, "bars that fill by width; the stage is written beside them"],
   [captain + "ShippingCamera.tsx", "ShippingCamera", "flash", 1, "decoration: the white flash of a photo"],
   [captain + "ShippingMotion.tsx", "ShippingGlyph", "t", 4, "decoration: the drawing of a state whose title and buttons stand under it"],
@@ -51,6 +49,24 @@ test("an entrance written by hand lands through the kit's landRun", () => {
   const read = (file: string) => readFileSync(path.join(import.meta.dirname, "../src/ui", file), "utf8");
   assert.match(read("primitives.tsx"), /const deadline = setTimeout\(settle, duration \+ 120\);/);
   assert.match(read("ShippingSheet.tsx"), /Animated\.timing\(accept, \{[^}]*useNativeDriver: false/);
+});
+
+/** Reviewed: file, the function, what tells the end, how many callbacks, and why it may stay plain. */
+const ends: Reviewed[] = [
+  [captain + "Dashboard.tsx", "DayRing", "start", 1, "a plain wait, always counted from JavaScript; the count stays written in the ring until the tick takes its place"],
+  [captain + "InvestDeposits.tsx", "InvestDepositsScreen", "start", 1, "driven from JavaScript with the height, which always reports"],
+  [captain + "OrderLens.tsx", "ArrangeRow", "withSpring", 2, "a row let go in the list: awaitDrop delivers the drop at a deadline of its own"],
+  [captain + "primitives.tsx", "Motion", "start", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
+];
+test("what waits for an animation's end lands through the kit", () => {
+  const waiting = endsIn(folders), code = (file: string) => readFileSync(path.join(import.meta.dirname, "../src/ui", file), "utf8");
+  assert.deepEqual(unreviewed(waiting, ends), [], "hand it to landRun, landFade or landTiming; only what strands nobody may join the reviewed list, with its reason");
+  assert.deepEqual(stale(waiting, ends), [], "the reviewed list says what is really there");
+  assert.ok(waiting.some((one) => one.landed), "and the scan really sees them");
+  // The reasons above that rest on the code itself (Motion's deadline is read above).
+  assert.match(code("Dashboard.tsx"), /const wait = Animated\.delay\(600\);\n\s*wait\.start\(/);
+  assert.match(code("InvestDeposits.tsx"), /Animated\.timing\(room, \{ toValue: 0, [^}]*useNativeDriver: false \}\)\.start\(/);
+  assert.match(code("OrderLens.tsx"), /if \(motion\) scheduleOnRN\(awaitDrop, \{ from, to \}\);\n\s*if \(to === from\) \{/, "every release, before either spring starts");
 });
 
 const scenes: Scene[] = [

@@ -80,6 +80,7 @@ const kitScenes: Scene[] = [
 ];
 
 
+const changesBar = (p: Phone, count: number) => p.React.createElement(el(p.kit() as Kit, "ChangesBar"), { count, onDiscard: nothing, onReview: nothing } as never);
 function toaster(p: Phone, h: Make, kit: Kit) {
   let api: { show: (toast: object) => void } | undefined;
   const Hand = () => { api = (kit.useToast as unknown as () => typeof api)(); return null; };
@@ -93,6 +94,7 @@ const leaving: Leaving[] = [
   { name: "a message tapped away (Toast)", reads: "حُفظ التغيير", starts: (p, h, kit) => { toaster(p, h, kit)({ title: "حُفظ التغيير" }); }, leave: (p) => p.press("حُفظ التغيير") },
   { name: "a list closed (ChoiceField)", reads: "دمشق", starts: kitScenes.find((one) => one.name.includes("(ChoiceField)"))!.starts, leave: (p) => p.press("إغلاق القائمة") },
   { name: "the places closed (PlacePicker)", reads: "دمشق", starts: kitScenes.find((one) => one.name.includes("(PlacePicker)"))!.starts, leave: (p) => p.press("إغلاق النافذة") },
+  { name: "the changes dropped (ChangesBar)", reads: "changes-bar", starts: (p) => { p.show(changesBar(p, 0)); p.render(changesBar(p, 2)); }, leave: (p) => p.render(changesBar(p, 0)) },
 ];
 staysAway(leaving);
 

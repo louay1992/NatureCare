@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { entrancesIn } from "../../../packages/naturecare-ui/testing/enteringRule.ts";
+import { endsIn } from "../../../packages/naturecare-ui/testing/endRule.ts";
 import { playsIn, stale, unreviewed, type Reviewed } from "../../../packages/naturecare-ui/testing/handRule.ts";
 import { endsReadable, nothing, text, type Kit, type Scene } from "../../../packages/naturecare-ui/testing/lostAnimation.ts";
 
@@ -23,6 +24,10 @@ test("an entrance written by hand lands through the kit's landRun", () => {
   assert.deepEqual(unreviewed(all, reviewed), [], "hand it to landRun; only what carries no result, error, instruction or button may join the reviewed list, with its reason");
   assert.deepEqual(stale(all, reviewed), [], "the reviewed list says what is really there");
   assert.ok(all.filter((one) => one.landed).length >= 5, "and the scan really sees them");
+});
+
+test("what waits for an animation's end lands through the kit", () => {
+  assert.deepEqual(unreviewed(endsIn(folders), []), [], "hand it to landRun, landFade or landTiming");
 });
 
 const scenes: Scene[] = [
