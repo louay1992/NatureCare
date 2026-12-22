@@ -92,6 +92,8 @@ export function acceptSyncedLabels(lane: { checked_at?: string; products: Record
   if (lane !== laneSeen) { laneSeen = lane; laneParsed = readCatalogue(lane); }
   if (laneParsed) labelCatalogue.accept(laneParsed, confirmedAt);
 }
+/** The labels on screen, confirmed by a wait retry that brought no new one (App.tsx): nothing is drawn again. */
+export const confirmSyncedLabels = (lane: { checked_at?: string } | null) => { if (lane) labelCatalogue.confirm(lane.checked_at); };
 /** Sign-out and a change of account (App.tsx, with the sync cursors): the labels, their refresh state and the copy on the
  *  phone go; the next account reads its own with its first catalogue. */
 export const forgetAvailabilityCatalogue = () => labelCatalogue.forget();

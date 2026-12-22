@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { shouldAnnounce, skeletonSheen } from "../../../packages/naturecare-ui/src/skeletonRules.ts";
-import { cachedWorkspaceUsable, createWorkspaceRequests, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId } from "../src/live/workspaceLoad.ts";
+import { cachedWorkspaceUsable, createWorkspaceRequests, fillParts, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId } from "../src/live/workspaceLoad.ts";
 import { productLink } from "../src/live/productLink.ts";
 
 // Loading templates: the shimmer's tone per theme, one announcement per wait, and the staged load of the workspace
@@ -152,4 +152,15 @@ test("the supervisor's «إعلاناتي» asks the server only once her role i
   const app = readFileSync(new URL("../src/live/App.tsx", import.meta.url), "utf8");
   assert.match(app, /canRequestAds=\{roleConfirmed\(confirmedRole, session\.user\.id, "supervisor"\)\}/);
   assert.match(app, /setConfirmedRole\(\{ owner: user, role: profile\.role \}\)/);
+});
+
+test("the copy kept on the phone, read after her profile, fills only the parts the server has not answered", () => {
+  const waiting = startParts({ catalog: false, orders: false });
+  const both = fillParts(waiting, { catalog: false, orders: false });
+  assert.deepEqual(both, { catalog: { loading: false }, orders: { loading: false }, refreshing: ["catalog", "orders"] });
+  assert.deepEqual(finishPart(finishPart(both, "orders"), "catalog"), idleParts);
+  assert.deepEqual(fillParts(finishPart(waiting, "orders"), { catalog: false, orders: true }),
+    { catalog: { loading: false }, orders: { loading: false }, refreshing: ["catalog"] }, "an answered part is left alone");
+  assert.deepEqual(fillParts(finishPart(waiting, "orders", "x"), { catalog: false, orders: false }),
+    { catalog: { loading: false }, orders: { loading: false }, refreshing: ["catalog"] }, "a failed part shows the copy, not an endless refresh");
 });

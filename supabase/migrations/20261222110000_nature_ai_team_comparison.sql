@@ -1,11 +1,9 @@
-begin;
-set local lock_timeout='5s';
-
 -- Keep the existing function, grants, consent, team checks and small-team suppression.
 -- The second window belongs to the same authorised team and request. Never return
 -- historical names, item rows, or activity from an ended membership.
 do $migration$
 declare
+  set_timeout boolean := current_setting('lock_timeout') = '0';
   target regprocedure := 'public.nature_ai_expand(text,jsonb,jsonb)'::regprocedure;
   definition text := pg_get_functiondef(target);
   marker text := $old$return jsonb_build_object('ok',true,'summary',report,'at',now(),'end',boundary);$old$;
@@ -38,7 +36,9 @@ begin
   if array_length(string_to_array(definition,marker),1) is distinct from 2 then
     raise exception 'unexpected team summary implementation in %',target;
   end if;
+  -- Keep the caller's transaction and any existing deployment timeout intact.
+  if set_timeout then perform set_config('lock_timeout','5s',true); end if;
   execute replace(definition,marker,replacement);
+  if set_timeout then perform set_config('lock_timeout','0',true); end if;
 end;
 $migration$;
-commit;

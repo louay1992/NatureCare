@@ -52,6 +52,10 @@ export type CatalogueState = {
   /** The server's order hash this very `order` was last found equal to (absent: never checked). An answer that moves
    *  nothing and names the same hash is not hashed again (sha256 of ~190 KB in JS stalls Hermes, which has no JIT). */
   orderHash?: string | null;
+  /** Only during a wide event's wait (sync.ts): the page that was not ready, asked right after the first one next time,
+   *  and her copy as it was at `cursor`. The waits' narrow parts go on the state on screen; the answer that ends the
+   *  wait is what changed since `cursor`, so it goes on that copy: a value that went back meanwhile is not named in it. */
+  wait?: { page: number; from: CatalogueState };
 };
 export type MergeResult = {
   state: CatalogueState; needCards: string[]; needsOrder: boolean; changed: boolean;
@@ -61,7 +65,9 @@ export type MergeResult = {
    *  the JS thread, then calls checkedOrder); null when there is none or this very order was already found equal to it. */
   orderCheck: string | null;
 };
-export type ApplyOptions = { checkHash?: boolean };
+/** `retry`: a wait's narrow parts (applyNarrow), sent again every 2-3 s: what comes equal to what she holds keeps its
+ *  objects. Not on a delta or a complete set, where the deep comparison costs and finds nothing. */
+export type ApplyOptions = { checkHash?: boolean; retry?: boolean };
 
 export const gkey = (card: Pick<Product, "id" | "family">) => (card.family ? "f:" + card.family.id : "s:" + card.id);
 export const orderHash = (order: readonly string[]) => sha256Hex(order.join(",")).slice(0, 16);
@@ -213,7 +219,7 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
   let byKey = state.byKey;
   let owned = false;
   const write = () => { if (!owned) { byKey = complete ? new Map() : new Map(state.byKey); owned = true; } return byKey; };
-  // The keys set by this answer: one that ends up equal to the card she holds keeps the held object (below).
+  // The keys set by this answer: on a wait retry, one equal to the card she holds keeps the held object (below).
   const touched = new Set<string>();
   const put = (k: string, card: Product) => { write().set(k, card); touched.add(k); };
   if (complete) write();
@@ -273,10 +279,14 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
     const next = topLane(top, remaining);
     if (next !== top) { top = next; topChanged = true; }
   }
-  // Top-level keys and labels sent again as she holds them keep their objects: an answer that carries nothing new
-  // changes nothing (a wide event's wait retries resend the same narrow parts every 2-3 s).
-  if (topChanged && same(top, state.top)) { top = state.top; topChanged = false; }
-  if (labels !== state.labels && labels && state.labels && same(labels, state.labels)) labels = state.labels;
+  // Top-level keys and labels a wait retry sends again as she holds them keep their objects: it changes nothing. The
+  // labels lane's `checked_at` is the time of the call: alone, it is noted on the labels she holds, no new object.
+  if (options.retry && topChanged && same(top, state.top)) { top = state.top; topChanged = false; }
+  if (options.retry && labels !== state.labels && labels && state.labels
+    && same(labels.products, state.labels.products) && same(labels.multi_provinces, state.labels.multi_provinces)) {
+    if (labels.checked_at !== undefined) state.labels.checked_at = labels.checked_at;
+    labels = state.labels;
+  }
   // Open profits (priceGuidance.flagOpenPrices) follow the top-level price guidance: re-flag every card when its open
   // list changed, else only the cards that arrived or were patched (a server card never carries the flag).
   const open = openProfitIds(top as Catalog);
@@ -288,9 +298,9 @@ export function applyAnswers(state: CatalogueState, answers: SyncAnswer[], optio
       if (flagged !== card) put(k, flagged);
     }
   }
-  // A card sent again (or patched) exactly as she holds it keeps the held object, and when every card does, the very
-  // same map: unchanged cards keep their identity for the screens' WeakMaps, and nothing is copied or re-rendered.
-  if (owned && !complete) {
+  // A card a wait retry sends again (or patches) exactly as she holds it keeps the held object, and when every card does,
+  // the very same map: unchanged cards keep their identity for the screens' WeakMaps, and nothing is re-rendered.
+  if (options.retry && owned && !complete) {
     let all = byKey.size === state.byKey.size;
     for (const k of touched) {
       const held = state.byKey.get(k), now = byKey.get(k);
@@ -399,7 +409,7 @@ export function applyNarrow(state: CatalogueState, answers: SyncAnswer[]): Merge
     }
     return { cards: out, patches, dict, removed: gone, top, top_patch, remaining, stock, labels };
   });
-  const r = applyAnswers(state, narrow, { checkHash: false });
+  const r = applyAnswers(state, narrow, { checkHash: false, retry: true });
   return {
     ...r, state: { ...r.state, cursor: state.cursor, nextChangeAt: state.nextChangeAt },
     needCards: [], needKeys: {}, needsOrder: false, orderCheck: null,
