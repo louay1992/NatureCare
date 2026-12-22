@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   balanced, callChoices, changeSummary, damascusDay, fromDamascus, groupByArea, isPostponedAway, pendingNew, postponeChoices,
   postponedGroups, reminderChoices, relative, shiftDay, sortWithDue, successor, unseen, validateCall, validatePostpone, when,
-  type Followup,
+  custodySteps, ledgerIcon, ledgerKindChoices, ledgerKinds, ledgerRef, roundMoneyRows, stepsGap, investSummary,
+  type AccountOverview, type RoundSummary, type Followup,
 } from "../src/domain/operations34.ts";
 import { fill, messageFor, unresolved, waNumber, waLink, defaultTemplates } from "../src/domain/whatsapp.ts";
 import { destination, fullAddress } from "../src/domain/location.ts";
@@ -121,7 +122,6 @@ test("saved destinations and full addresses", () => {
 });
 
 // ───────── Investment wallet deposits in the custody ledger (server contract, section 4) ─────────
-import { custodySteps, ledgerIcon, ledgerKindChoices, ledgerKinds, ledgerRef, roundMoneyRows, stepsGap, type AccountOverview, type RoundSummary } from "../src/domain/operations34.ts";
 
 const overview = (extra: Partial<AccountOverview> = {}) => ({
   opening: 500000, closing: 350000, orders: { count: 2, value: 100000, collected: 100000 }, pickups: { count: 1, deducted: 50000, net: 48000, fees: 2000 },
@@ -178,7 +178,6 @@ test("ledger rows of a wallet deposit: their own icon, filter and reference", ()
   assert.deepEqual(ledgerKindChoices(true).filter(([k]) => !ledgerKinds.some(([x]) => x === k)), [["invest_deposit", "إيداعات المحفظة"]]);
 });
 
-import { investSummary } from "../src/domain/operations34.ts";
 test("wallet deposits in the period's summary and the round: the server's net, named by its direction", () => {
   // An older server, or a period without deposits: no line.
   assert.equal(investSummary(undefined), null);
