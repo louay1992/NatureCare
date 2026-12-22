@@ -67,6 +67,8 @@ jobs:
           # The marketer app through a store-wide event with the network or the app interrupted, half of the cases each.
           - {group: interruptions-1, files: tests/catalogue-event-interruptions.test.cjs, shard: 1/2}
           - {group: interruptions-2, files: tests/catalogue-event-interruptions.test.cjs, shard: 2/2}
+          # The bounded memos and the kept copy after a relaunch: half of what `rest` took before (12 minutes).
+          - {group: memos, files: 'tests/catalogue-card-memo.test.cjs tests/catalogue-memo-caps.test.cjs tests/catalogue-order-memo.test.cjs tests/catalogue-order-memo-refresh.test.cjs tests/catalogue-top-memo.test.cjs tests/catalogue-wide-memo.test.cjs tests/catalogue-window-memo.test.cjs tests/catalogue-wait-copy.test.cjs'}
           - {group: rest, files: rest}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -81,7 +83,7 @@ jobs:
           EVENT_SHARD: ${{ matrix.shard }}
         run: |
           if [ "$FILES" = rest ]; then
-            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|production-order|app-rpc-compat|event-interruptions)\.test\.cjs$')
+            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|production-order|app-rpc-compat|event-interruptions|card-memo|memo-caps|order-memo|order-memo-refresh|top-memo|wide-memo|window-memo|wait-copy)\.test\.cjs$')
           fi
           node --test --test-concurrency=1 $FILES
   # The Realtime chat database tests (team chat on Realtime, PR C1): tests/chat/*.test.cjs, which `npm test` and the
