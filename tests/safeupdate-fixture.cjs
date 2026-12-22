@@ -7,7 +7,7 @@ const path=require('node:path');
 const {seedAccount,userId,claims,id}=require('./database-fixture.cjs');
 
 const root=path.join(__dirname,'..');
-const MIGRATION='20261222192000_safeupdate_three_functions.sql';
+const MIGRATION='20261222232000_safeupdate_three_functions.sql';
 const migration=()=>fs.readFileSync(path.join(root,'supabase/migrations',MIGRATION),'utf8');
 const rollback=()=>fs.readFileSync(path.join(root,'docs/verification/safeupdate-three-rollback.sql'),'utf8');
 const THREE={

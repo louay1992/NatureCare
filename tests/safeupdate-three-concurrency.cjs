@@ -1,4 +1,4 @@
-// Two at once on PostgreSQL 17, for the three functions of 20261222192000_safeupdate_three_functions.sql.
+// Two at once on PostgreSQL 17, for the three functions of 20261222232000_safeupdate_three_functions.sql.
 // Run via bash scripts/ci/postgres-17.sh safeupdate_race node tests/safeupdate-three-concurrency.cjs
 // SAFEUPDATE_LIBRARY=<name> loads a real refusing library on every racing connection (a local build of pg-safeupdate or
 // its stand-in); without it the refusal is the fixture's trigger, as in the PGlite suite.
