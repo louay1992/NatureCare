@@ -2,7 +2,7 @@
 // the real migration chain, synthetic data). Muna's delivered order is from Rana's store, where the rose is dearer now and
 // the oil is no longer sold: the comparison shows both before anything is created; confirming at today's prices gives a
 // new order with a new number, and the old one stays as it was. «تعديل السلة» puts today's lines in her cart. Then the
-// states: offline, a server fault (never the wifi-off icon), nothing left, a paused store; and the same fix on «طلباتي»
+// states: offline, a server fault (never the wifi-off icon), nothing left, paused intake, a paused store; and the same fix on «طلباتي»
 // and the order screen. Screenshots at 320, 390, 768 and 1280 px go to $SHOTS (if set). A group of its own beside
 // store.e2e.cjs and orders.e2e.cjs (customer-check.yml's journeys matrix).
 //
@@ -203,6 +203,14 @@ test("offline, a server fault, nothing left and a paused store: each says what i
   await shot(page, "390-reorder-nothing");
   await id(page, "reorder-nothing-shop").click();
   await page.waitForURL(`${BASE}/s/${ready.stores.rana}`);
+
+  await page.unroute(preview);
+  await page.route(preview, (route) => route.fulfill({ json: { status: "intake_paused", store,
+    area: { then: { id: "a1", name: "Mazza", province_id: "p1", province: "Damascus" }, now: { id: "a1", name: "Mazza", province_id: "p1", province: "Damascus" }, changed: false } } }));
+  await page.goto(`${BASE}/orders/${order}/reorder`);
+  await id(page, "reorder-intake-paused").waitFor();
+  assert.match(await id(page, "reorder-intake-paused").innerText(), /الطلبات الجديدة متوقفة مؤقتاً[\s\S]*في Mazza[\s\S]*تتبّع طلباتك/);
+  await shot(page, "390-reorder-intake-paused");
 
   await page.unroute(preview);
   await page.route(preview, (route) => route.fulfill({ json: { status: "paused", store } }));

@@ -67,6 +67,10 @@ export function ReorderScreen({ state, retry, chooseArea, back, signIn, openOrde
         title={a.status === "paused" ? `${a.store.name ?? "المعرض"} متوقف مؤقتاً` : `${a.store.name ?? "المعرض"} لا يستقبل طلبات`}
         body="لا يستقبل طلبات جديدة الآن، فلم نسعّر طلبك. طلبك السابق باقٍ في «طلباتي»، وأعد المحاولة لاحقاً."
         action={<PrimaryButton tone="soft" label="رجوع إلى الطلب" onPress={back} testID="reorder-paused-back" />} />, `reorder-${a.status}`);
+    case "intake_paused": return frame(
+      <StatePanel tone="gold" icon={<CirclePause size={28} color={theme.goldInk} />} title="الطلبات الجديدة متوقفة مؤقتاً"
+        body={`لا نستقبل طلبات جديدة${a.area.now ? ` في ${a.area.now.name}` : ""} الآن، فلم نسعّر طلبك. تتبّع طلباتك وتسليمها والإرجاع تعمل كالمعتاد، وأعد المحاولة لاحقاً.`}
+        action={<PrimaryButton tone="soft" label="رجوع إلى الطلب" onPress={back} testID="reorder-intake-back" />} />, "reorder-intake-paused");
     case "nothing": return frame(<Nothing answer={a} shop={() => shop(a.store.code)} />, "reorder-nothing");
     case "area_unserved": return frame(
       <View style={{ gap: 16 }}>
@@ -77,7 +81,7 @@ export function ReorderScreen({ state, retry, chooseArea, back, signIn, openOrde
       </View>, "reorder-area-unserved");
     case "needs_order_profit": return frame(
       <StatePanel tone="gold" icon={<Info size={28} color={theme.goldInk} />} title="يحتاج هذا الطلب تعديلاً قبل تأكيده"
-        body="عرض المعرض على هذه المنتجات يحتاج منتجات أكثر. افتح المعرض وعدّل السلة."
+        body={`عرض المعرض على هذه المنتجات يحتاج منتجات أكثر. افتح المعرض وعدّل السلة.${a.missing.length ? ` وبعضها غير متاح الآن: ${a.missing.map((l) => l.name ?? "منتج").join("، ")}.` : ""}`}
         action={<PrimaryButton tone="soft" label={a.store.name ? `تسوّق من ${a.store.name}` : "افتح المعرض"} onPress={() => shop(a.store.code)} testID="reorder-profit-shop" />} />,
       "reorder-needs-profit");
     default: return <Comparison answer={a} pricing={state.pricing} error={state.error} back={back} chooseArea={chooseArea} confirm={confirm} toCart={toCart} />;
@@ -273,7 +277,7 @@ function Nothing({ answer, shop }: { answer: Extract<ReorderAnswer, { status: "n
   return (
     <View style={{ gap: 16 }}>
       <StatePanel tone="gold" icon={<ShoppingBag size={28} color={theme.goldInk} />} title="لا شيء من هذا الطلب متاح الآن"
-        body="لم نسجّل طلباً، ولم نستبدل شيئاً بغيره. هذا ما تغيّر:"
+        body={answer.missing.length ? "لم نسجّل طلباً، ولم نستبدل شيئاً بغيره. هذا ما تغيّر:" : "أعدتَ كل قطع هذا الطلب، فلا شيء منه نعيد طلبه. لم نسجّل طلباً."}
         action={<PrimaryButton label={answer.store.name ? `تسوّق من ${answer.store.name}` : "افتح المعرض"} onPress={shop} testID="reorder-nothing-shop" />} />
       {answer.missing.length > 0 && <Card testID="reorder-missing">
         <View style={{ gap: 14 }}>{answer.missing.map((l) => <LineRow key={`${l.product_id}:${l.option_id ?? ""}`} line={l} />)}</View>

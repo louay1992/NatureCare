@@ -1,7 +1,8 @@
 -- «أعد الطلب» (docs/customer-app-plan.ar.md, sections 4.3 and 5.1; phase 4; acceptance A25, its reorder part): one of
 -- her orders, priced again today, shown to her before anything is created.
 --
--- customer_reorder_preview(order, options) takes the pieces she paid for in that order, in the same quantities, to the
+-- customer_reorder_preview(order, options) takes the pieces she paid for and kept (a piece she sent back is not bought
+-- again by default), in the same quantities, to the
 -- store her account follows now, for the order's area unless she names another one (options.area). A free piece of an
 -- offer (role 'free' or 'gift', or a line at 0) is left out: it comes back only if an offer gives it today. A piece at
 -- a lower price of a «third at a lower price» offer (role 'half') is a piece she paid for, so it counts in its line.
@@ -18,8 +19,9 @@
 -- her confirmation), and the fresh quote. No order is created: she confirms that
 -- quote with customer_submit_order, as any other quote, and a price that moves before she does shows her before and
 -- after again there. Statuses: ok, nothing, not_found (not her order: exactly as customer_order_view), not_linked (her
--- account follows no store), paused or closed (her store), area_unserved (nobody delivers to the area now), and the
--- quote's own refusals (needs_order_profit). Only her last quote of a preview is kept.
+-- account follows no store), paused or closed (her store), area_unserved (nobody delivers to the area now),
+-- intake_paused (new customer orders paused, everywhere or in the area), and the quote's own refusals
+-- (needs_order_profit, without the seller's shortage). Only her last quote of a preview is kept.
 --
 -- To undo: drop the two functions below; nothing else is created or changed. No begin/commit: the chain test
 -- (catalogue-sync-compat) runs every migration after 20261222100000 in one transaction, and the apply wraps each in one.
@@ -36,7 +38,7 @@ returns jsonb language plpgsql volatile security definer set search_path = '' as
 declare
   me uuid := naturecare_private.customer_required();
   options jsonb := coalesce(p_options, '{}'::jsonb);
-  o public.orders; cs public.commerce_settings; then_store uuid; now_store uuid; shown jsonb; store jsonb;
+  o public.orders; cs public.commerce_settings; cfg public.customer_app_settings; then_store uuid; now_store uuid; shown jsonb; store jsonb;
   area uuid; province uuid; place jsonb; mode text := 'street'; door jsonb; quote_options jsonb;
   wanted jsonb; w jsonb; a jsonb; gone jsonb := '{}'::jsonb; items jsonb; q jsonb; previous uuid; more boolean; tries integer := 0;
   sku text; now_unit numeric; now_total numeric; change text; line jsonb; lines jsonb := '[]'::jsonb; missing jsonb := '[]'::jsonb;
@@ -77,6 +79,12 @@ begin
     return pg_catalog.jsonb_build_object('status', 'area_unserved', 'area', place, 'store', store);
   end if;
   province := (place -> 'now' ->> 'province_id')::uuid;
+  -- New customer orders paused, everywhere or in this area: nothing to confirm, so nothing is priced or kept (tracking,
+  -- delivery and returns go on, as customer_submit_order says).
+  select * into cfg from public.customer_app_settings where id;
+  if cfg.intake_paused or area = any(cfg.paused_areas) then
+    return pg_catalog.jsonb_build_object('status', 'intake_paused', 'area', place, 'store', store);
+  end if;
 
   -- Door delivery again when the area still offers it and the old door address is whole.
   select * into cs from public.commerce_settings where id;
@@ -100,11 +108,13 @@ begin
         and v.kind = 'image' order by (v.role = 'card') desc, v.position, v.id limit 1),
       'qty', x.qty, 'then_unit_price', x.unit, 'then_line_total', x.total)) order by p.name, x.product_id), '[]'::jsonb)
     into wanted
-  from (select i.product_id, sum(i.qty)::integer qty, max(i.unit_price) unit, sum(i.qty * i.unit_price) total
+  from (select i.product_id, sum(i.qty - coalesce(i.wallet_returned_qty, 0))::integer qty, max(i.unit_price) unit,
+        sum((i.qty - coalesce(i.wallet_returned_qty, 0)) * i.unit_price) total
       from public.order_items i
       where i.order_id = o.id and i.product_id is not null and i.unit_price > 0
         and coalesce(i.offer ->> 'role', '') not in ('free', 'gift')
-      group by i.product_id) x
+      group by i.product_id
+      having sum(i.qty - coalesce(i.wallet_returned_qty, 0)) > 0) x
     left join public.products p on p.id = x.product_id;
   if pg_catalog.jsonb_array_length(wanted) = 0 then
     return pg_catalog.jsonb_build_object('status', 'nothing', 'missing', '[]'::jsonb, 'area', place, 'store', store);
@@ -128,7 +138,11 @@ begin
       continue;
     end if;
     if q ->> 'status' <> 'ok' then
-      return (q - 'status') || pg_catalog.jsonb_build_object('status', q ->> 'status', 'area', place, 'store', store);
+      -- The quote's own refusal, without the seller's figures (a needs_order_profit shortage is hers, not the customer's),
+      -- and with what was already left out.
+      select coalesce(pg_catalog.jsonb_agg((e - 'sku') || pg_catalog.jsonb_build_object('change', 'missing') || (gone -> (e ->> 'sku'))), '[]'::jsonb)
+        into missing from pg_catalog.jsonb_array_elements(wanted) e where gone ? (e ->> 'sku');
+      return (q - 'status' - 'shortage') || pg_catalog.jsonb_build_object('status', q ->> 'status', 'missing', missing, 'area', place, 'store', store);
     end if;
     more := false;
     for a in select value from pg_catalog.jsonb_array_elements(q -> 'availability') loop

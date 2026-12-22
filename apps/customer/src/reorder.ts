@@ -1,8 +1,8 @@
 // «أعد الطلب» (docs/customer-app-plan.ar.md §5.1, phase 4; acceptance A25): one of her orders priced again today
-// (customer_reorder_preview, migration 20261222200000), as pure rules over the server's answer: how each line's price
-// moved, told in words with its icon key (never colour alone), why a line cannot be ordered now, the sentence that heads
-// the comparison, the totals then and now, what the confirmation takes from it, and her cart with its lines added. No
-// React here, so node tests read it.
+// (customer_reorder_preview, migration 20261222200000: the pieces she kept; a returned piece is not bought again), as
+// pure rules over the server's answer: how each line's price moved, told in words with its icon key (never colour
+// alone), why a line cannot be ordered now, the sentence that heads the comparison, the totals then and now, what the
+// confirmation takes from it, and her cart with its lines added. No React here, so node tests read it.
 import type { QuoteReply } from "./account.ts";
 import { cartReducer, lineFor, lineKey, maxQty, type Cart } from "./cart.ts";
 import type { ContactForm, ServerItem } from "./checkout.ts";
@@ -34,7 +34,9 @@ export type ReorderAnswer =
   | ReorderOk
   | { status: "nothing"; missing: ReorderLine[]; area: ReorderArea; store: ReorderStore }
   | { status: "area_unserved"; area: ReorderArea; store: ReorderStore }
-  | { status: "needs_order_profit"; area: ReorderArea; store: ReorderStore }
+  | { status: "needs_order_profit"; missing: ReorderLine[]; area: ReorderArea; store: ReorderStore }
+  /** New customer orders paused, everywhere or in the area: nothing priced; tracking, delivery and returns go on. */
+  | { status: "intake_paused"; area: ReorderArea; store: ReorderStore }
   | { status: "paused" | "closed"; store: ReorderStore }
   | { status: "not_found" | "not_linked" };
 
