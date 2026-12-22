@@ -1,184 +1,176 @@
-import React, { useState } from "react";
-import { View, TextInput, Pressable } from "react-native";
-import {
-  replyLabel,
-  replyTime,
-  readyText,
-  cooldown,
-  historyLines,
-  type OrderReply,
-} from "@naturecare/ui/src/orderConfirmation";
-import { useOrderLink } from "@naturecare/ui/src/useOrderConfirmation";
-import { api } from "../services/api";
-import { Button, Icon, Text, useTheme } from "./primitives";
+import { useTapGuard } from "./useTapGuard";
+import React, { useContext, useState } from "react";
+import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import type { AnimatedRef } from "react-native-reanimated";
+import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import { whatsappBlock, type ReplyMode, type ReplySummary } from "../domain/customerReply";
+import { Icon, Sheet, Text, UiContext, useTheme } from "./primitives";
+import { ReplyStamp } from "./ReplyStamp";
+import { ReplyPanel } from "./ReplyPanel";
 
-// The order list mounts only the summary. Link preparation, timeline and consent are opt-in.
-export function CustomerReply(props: { order: string; reply: OrderReply; disabled?: boolean }) {
-  const { colors, s } = useTheme();
-  const [expanded, setExpanded] = useState(false);
-  const { reply } = props;
-  const blocked = reply.approval === "unknown" || reply.approval === "dispute";
-  const confirmed = reply.approval === "confirmed" || !!reply.decision_at;
-  const title = blocked || reply.review ? replyLabel(reply) : confirmed
-    ? reply.decision_at && reply.approval !== "confirmed" ? "تأكيد هاتفي موثّق" : "أكّد الزبون الطلب"
-    : reply.first_opened ? "فتح الصفحة · بانتظار التأكيد" : "بانتظار التأكيد · لم يُسجَّل فتح";
-  const ink = blocked ? colors.red : confirmed ? colors.green : colors.primary;
-  return <View testID={"customer-reply-" + props.order}>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={replyLabel(reply) + "، المتابعة والسجل"}
-      onPress={() => setExpanded(v => !v)} style={({pressed})=>[s.row,{minHeight:48,gap:6,paddingHorizontal:9,borderRadius:12,
-        backgroundColor:blocked ? colors.dangerFill : colors.soft,opacity:pressed ? 0.78 : 1}]}>
-      <Icon name={blocked ? "flag" : confirmed ? "checkc" : "hourglass"} size={17} color={ink}/>
-      <Text style={{flex:1,fontSize:13,lineHeight:20,fontWeight:"700",color:ink}}>{title}</Text>
-      <Text style={{fontWeight:"700",fontSize:12,color:ink}}>{expanded ? "طيّ" : "متابعة"}</Text>
-      <View style={{transform:[{rotate:expanded?"180deg":"0deg"}]}}><Icon name="chev" size={14} color={ink}/></View>
-    </Pressable>
-    {expanded && <ReplyActions {...props}/>}
-  </View>;
-}
+const tools = {
+  log: { icon: "replyHistory", label: "السجل", title: "سجل المتابعة" },
+  whats: { icon: "wa", label: "واتساب", title: "تأكيد عبر واتساب" },
+  page: { icon: "replyPage", label: "الصفحة", title: "صفحة الزبون" },
+};
+const modes: ReplyMode[] = ["log", "whats", "page"];
 
-function ReplyActions({
-  order,
-  reply,
-  disabled = false,
-}: {
+type Props = {
   order: string;
   reply: OrderReply;
+  info: ReplySummary;
   disabled?: boolean;
-}) {
-  const { colors, s } = useTheme();
-  const { open, busy, problem } = useOrderLink(order, reply.revision);
-  const [reason, setReason] = useState(""),
-    [history, setHistory] = useState(false);
-  const recent = cooldown(reply, "whatsapp");
-  const [ask, setAsk] = useState(false);
-  const [prepared, setPrepared] = useState(false);
-  const stopped = ["unknown", "dispute"].includes(reply.approval);
-  function draft(consent: boolean) {
-    if (!consent) {
-      setAsk(true);
-      return;
-    }
-    setAsk(false);
-    void open("whatsapp", async () => {
-      const result = await api.confirmationLink(
+  detail?: boolean;
+  /** In the dense list only, share one action row with the eye, call and menu. */
+  adjacent?: React.ReactNode;
+  protect?: AnimatedRef<View>;
+  due?: string;
+  amountChanged?: boolean;
+};
+
+// No requests, timers or hidden sheets per card. A change of recipient or
+// revision destroys all input (including consent) and any in-flight watch.
+export function CustomerReply(props: Props) {
+  const { order, reply, info } = props;
+  return (
+    <Controls
+      key={JSON.stringify([
         order,
         reply.revision,
-        "whatsapp",
-        consent,
-        recent ? reason.trim() : undefined,
-      );
-      setPrepared(true);
-      return result;
-    });
-  }
+        info.order?.customer_phone,
+        info.total,
+        info.paid,
+        !!props.disabled,
+      ])}
+      {...props}
+    />
+  );
+}
+function Controls({ order, reply, info, disabled, detail, adjacent, protect, due, amountChanged }: Props) {
+  const { colors, s } = useTheme();
+  const { prefs } = useContext(UiContext);
+  const { width } = useWindowDimensions();
+  const [mode, setMode] = useState<ReplyMode | null>(null);
+  const { events, isTap } = useTapGuard();
+  const dense = !!adjacent;
+  const frozen = !!disabled || !!whatsappBlock(reply, info.order);
+  const strip = (
+    <View
+      ref={protect}
+      collapsable={false}
+      {...events}
+      style={[s.row, { gap: 0 }, dense && { flex: 1, justifyContent: "space-around" }]}
+    >
+      {modes.map((k) => {
+        const tool = tools[k];
+        const inactive = k === "whats" && frozen;
+        const color = inactive ? colors.muted : k === "whats" ? colors.green : colors.primary;
+        const bg = inactive ? colors.bg : k === "whats" ? colors.successFill : colors.soft;
+        return (
+          <Pressable
+            key={k}
+            testID={"reply-" + k + "-" + order}
+            accessibilityRole="button"
+            accessibilityLabel={tool.title + " للطلب " + info.number + (inactive ? "، عرض السبب" : "")}
+            accessibilityHint="يفتح نافذة مستقلة"
+            onPress={(e) => {
+              if (!isTap(e)) return;
+              setMode(k);
+            }}
+            style={({ pressed }) => [
+              css.center,
+              {
+                width: dense && width <= 350 ? 44 : 48,
+                minHeight: 48,
+                opacity: pressed ? 0.72 : 1,
+                transform: [{ scale: pressed ? 0.94 : 1 }],
+              },
+            ]}
+          >
+            <View
+              style={[
+                css.center,
+                { width: dense ? 38 : 44, minHeight: dense ? 34 : 42, borderRadius: 11, backgroundColor: bg },
+              ]}
+            >
+              <Icon name={tool.icon} size={21} color={color} />
+              {!dense && (
+                <Text
+                  maxFontSizeMultiplier={1.08}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                  numberOfLines={1}
+                  style={{
+                    color,
+                    fontSize: prefs.font === "large" ? 9.5 : 10.6,
+                    fontWeight: "700",
+                    textAlign: "center",
+                  }}
+                >
+                  {tool.label}
+                </Text>
+              )}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
   return (
     <View
-      style={{ gap: 8, paddingVertical: 8 }}
-      testID={"customer-reply-actions-" + order}
+      testID={"customer-reply-" + order}
+      style={
+        detail && {
+          borderWidth: 1,
+          borderRadius: 15,
+          borderColor: colors.border,
+          backgroundColor: colors.card,
+          paddingVertical: 3,
+          paddingRight: 8,
+          paddingLeft: 4,
+        }
+      }
     >
-      <Text
-        accessibilityLiveRegion="polite"
-        style={{
-          fontWeight: "700",
-          color: stopped
-            ? colors.red
-            : reply.approval === "confirmed"
-              ? colors.green
-              : colors.text,
-        }}
-      >
-        {replyLabel(reply)}
-      </Text>
-      {!!replyTime(reply) && <Text style={s.muted}>{replyTime(reply)}</Text>}
-      {!!readyText(reply) && (
-        <Text accessibilityLiveRegion="polite">{readyText(reply)}</Text>
-      )}
-      {!!reply.timeline?.length && (
-        <Button
-          outline
-          label={history ? "إخفاء السجل" : "سجل المتابعة"}
-          onPress={() => setHistory(!history)}
-        />
-      )}
-      {history &&
-        historyLines(reply).map((line, i) => <Text key={i}>{line}</Text>)}
-      {recent && reply.can_share && (
-        <View style={{ gap: 6 }}>
-          <Text>
-            سبقت متابعة الطلب. انتظر حتى{" "}
-            {new Date(reply.cool_until!).toLocaleTimeString("ar-SY")} أو اذكر
-            سبب التذكير. تجهيز واتساب لا يثبت الإرسال.
-          </Text>
-          <TextInput
-            value={reason}
-            onChangeText={setReason}
-            placeholderTextColor={colors.muted}
-            placeholder="سبب التذكير"
-            accessibilityLabel="سبب التذكير"
-            maxLength={160}
-            style={{
-              backgroundColor: colors.card,
-              color: colors.text,
-              borderWidth: 1,
-              borderColor: colors.field,
-              borderRadius: 12,
-              padding: 12,
-              minHeight: 48,
-              textAlign: "right",
-            }}
-          />
+      {dense ? (
+        <>
+          <View style={[s.row, { minHeight: 26 }]}>
+            <ReplyStamp reply={reply} dense due={due} amountChanged={amountChanged} />
+          </View>
+          <View style={[s.row, { gap: 0 }]}>
+            {adjacent}
+            <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
+            {strip}
+          </View>
+        </>
+      ) : (
+        <View style={[s.row, { minHeight: 48, gap: 4 }]}>
+          <ReplyStamp reply={reply} detail={detail} amountChanged={amountChanged} />
+          {strip}
         </View>
       )}
-      {reply.can_share && (
-        <>
-          {ask && (
-            <Text style={s.muted}>
-              لم تُسجّل موافقة على واتساب. هل وافق الزبون على استلام رابط الطلب
-              عبر واتساب؟
-            </Text>
-          )}
-          <Button
-            testID={"customer-wa-" + order}
-            label={
-              busy === "whatsapp"
-                ? "جارٍ تجهيز الرسالة…"
-                : ask
-                  ? "نعم، افتح واتساب"
-                  : "تأكيد عبر واتساب"
-            }
-            icon="wa"
-            disabled={
-              disabled || !!busy || (recent && reason.trim().length < 4)
-            }
-            onPress={() => draft(reply.consent || ask)}
-          />
-          {ask ? (
-            <Button outline label="تراجع" onPress={() => setAsk(false)} />
-          ) : (
-            <Text style={s.muted}>
-              {prepared && !problem
-                ? "تأكّد من إرسال الرسالة في واتساب. ننتظر ردّ الزبون من الرابط."
-                : "تفتح رسالة جاهزة. اضغط إرسال داخل واتساب."}
-            </Text>
-          )}
-        </>
-      )}
-      <Button
-        testID={"customer-watch-" + order}
-        label={busy === "captain" ? "جارٍ فتح المتابعة…" : "متابعة صفحة الزبون"}
-        outline
-        disabled={disabled || !!busy}
-        onPress={() =>
-          void open("captain", () =>
-            api.confirmationLink(order, reply.revision, "captain"),
-          )
-        }
-      />
-      {!!problem && (
-        <Text accessibilityRole="alert" style={{ color: colors.red }}>
-          {problem}
-        </Text>
+      {mode && (
+        <Modal transparent animationType="none" visible onRequestClose={() => setMode(null)}>
+          <Sheet
+            edge
+            steady
+            testID={"reply-dialog-" + mode}
+            title={tools[mode].title}
+            onClose={() => setMode(null)}
+          >
+            <ReplyPanel
+              mode={mode}
+              select={setMode}
+              order={order}
+              reply={reply}
+              disabled={disabled}
+              info={info}
+              icon={tools[mode].icon}
+              close={() => setMode(null)}
+            />
+          </Sheet>
+        </Modal>
       )}
     </View>
   );
 }
+const css = StyleSheet.create({ center: { alignItems: "center", justifyContent: "center" } });

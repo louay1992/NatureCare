@@ -733,6 +733,7 @@ export function Sheet({
   testID,
   holdHeight = false,
   steady = false,
+  edge = false,
   scrollRef,
 }: {
   title: string;
@@ -751,12 +752,14 @@ export function Sheet({
   /** No layout glide: the frame and its parts take a new size at once. For a sheet that holds its height and fades the
    *  content that changes (the web draws a gliding frame by scaling its content, which distorts it for a few frames). */
   steady?: boolean;
+  /** Compact, edge-to-edge sheet used by the customer confirmation shortcuts. */
+  edge?: boolean | "details";
   /** The scrolling body, for a sheet that brings a section into view. */
   scrollRef?: React.Ref<any>;
   /** Actions that stay in view under the scrolling content, so a long sheet never hides its main button. */
   footer?: React.ReactNode;
 }) {
-  const { s } = useTheme();
+  const { s,colors } = useTheme();
   const motion = useMotion();
   const closing = useRef(false);
   const animateOnMount = useRef(motion);
@@ -772,8 +775,8 @@ export function Sheet({
   if (!holdHeight && held != null) setHeld(null);
   const frame = motion && !keyboardHold && !steady ? sheetFrame : undefined;
   const panelWidth = Math.min(
-    width - insets.left - insets.right - 24,
-    anchor ? 480 : 760,
+    width - insets.left - insets.right - (edge ? 0 : 24),
+    edge ? 480 : anchor ? 480 : 760,
   );
   const top = anchor
     ? Math.min(
@@ -784,8 +787,8 @@ export function Sheet({
   const panelHeight = Math.max(
     120,
     Math.min(
-      anchor ? 640 : height * 0.88,
-      availableHeight - top - insets.bottom - 12,
+      anchor ? 640 : edge==="details"?height:edge ? Math.min(780, height * .90) : height * 0.88,
+      edge==="details"?availableHeight-insets.top:availableHeight - top - insets.bottom - 12,
     ),
   );
   useLayoutEffect(() => {
@@ -840,7 +843,8 @@ export function Sheet({
     : (width - panelWidth) / 2;
   const body = (
     <>
-          <View style={s.sheetHeading}>
+          <View style={[s.sheetHeading,edge&&{paddingTop:13,paddingBottom:8,paddingHorizontal:0,marginHorizontal:16},edge==="details"&&{paddingTop:5,paddingBottom:5}]}>
+              {edge===true && <View style={{position:"absolute",top:5,left:"50%",marginLeft:-18,width:36,height:4,borderRadius:2,backgroundColor:colors.muted,opacity:.55}}/>}
               <Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>
                 {title}
               </Text>
@@ -850,7 +854,7 @@ export function Sheet({
                 accessibilityState={{ disabled: closeDisabled }}
                 disabled={closeDisabled}
                 onPress={close}
-                style={s.iconButton}
+                style={[s.iconButton,edge&&{borderRadius:24,borderWidth:0,backgroundColor:colors.soft}]}
               >
                 <Icon name="x" />
               </Pressable>
@@ -863,7 +867,7 @@ export function Sheet({
               style={{ flexGrow: held != null ? 1 : 0, flexShrink: 1 }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
-              contentContainerStyle={{ padding: 16, paddingBottom: 30, gap: 12 }}
+              contentContainerStyle={{ padding: edge==="details"?13:16, paddingTop:edge==="details"?10:edge?13:16, paddingBottom: edge?16+insets.bottom:30, gap: 12 }}
             >
               {children}
             </Reanimated.ScrollView>
@@ -912,8 +916,8 @@ export function Sheet({
             justifyContent: anchor ? "flex-start" : "flex-end",
             alignItems: anchor ? "flex-start" : "center",
             paddingTop: top,
-            paddingHorizontal: 12,
-            paddingBottom: insets.bottom + 12,
+            paddingHorizontal: edge?0:12,
+            paddingBottom: edge?0:insets.bottom + 12,
           },
         ]}
         pointerEvents="box-none"
@@ -961,7 +965,7 @@ export function Sheet({
               testID={testID ?? "sheet-panel"}
               layout={frame}
               onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}
-              style={[s.sheet, { flexShrink: 1, maxHeight: panelHeight }, held != null && !keyboardHold && { minHeight: Math.min(held, panelHeight) }]}
+              style={[s.sheet, edge&&{borderBottomLeftRadius:0,borderBottomRightRadius:0},edge==="details"&&{borderRadius:0,backgroundColor:colors.bg,minHeight:panelHeight}, { flexShrink: 1, maxHeight: panelHeight }, held != null && !keyboardHold && { minHeight: Math.min(held, panelHeight) }]}
             >
               <View style={{ flexShrink: 1, flexGrow: held != null ? 1 : 0, backgroundColor: s.sheet.backgroundColor }}>
                 <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: s.sheet.backgroundColor }} />

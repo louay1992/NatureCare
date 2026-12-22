@@ -12,7 +12,7 @@
 // SwipeConfirm is, so the marketer app never bundles it.
 import React, { useState } from "react";
 import { Platform, StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import Animated, { interpolate, Extrapolation, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { type AnimatedRef, measure, interpolate, Extrapolation, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import * as Haptics from "expo-haptics";
@@ -37,6 +37,7 @@ export function SwipeActions({
   haptics = true,
   quick = true,
   guardEdges = 0,
+  protectedGroup,
   radius = 16,
   testID,
   children,
@@ -49,6 +50,8 @@ export function SwipeActions({
   haptics?: boolean;
   quick?: boolean;
   guardEdges?: number;
+  /** Ignore gestures starting on a row of shortcuts without disabling the whole card. */
+  protectedGroup?: AnimatedRef<View>;
   radius?: number;
   testID?: string;
   children: React.ReactNode;
@@ -58,6 +61,7 @@ export function SwipeActions({
   const x = useSharedValue(0);
   const start = useSharedValue(0);
   const armed = useSharedValue(0);
+  const guarded = useSharedValue(false);
   const w = useSharedValue(0);
   const sides = { forward: !!forward, back: !!back };
   const live = enabled && (sides.forward || sides.back) && width > 0;
@@ -89,9 +93,20 @@ export function SwipeActions({
     .hitSlop({ left: -guardEdges, right: -guardEdges })
     .activeOffsetX([-16, 16])
     .failOffsetY([-10, 10])
-    .onBegin(() => { armed.value = 0; start.value = x.value; })
-    .onUpdate((e) => { x.value = swipeOffset(start.value + e.translationX, w.value, sides); })
+    .onBegin((e) => {
+      armed.value = 0;
+      start.value = x.value;
+      // Remember the original hit target even after the pointer has left it.
+      // Failing a touches-down handler alone does not cancel every web pan.
+      const rect = protectedGroup ? measure(protectedGroup) : null;
+      guarded.value = !!protectedGroup && (!rect || (
+        e.absoluteX >= rect.pageX && e.absoluteX <= rect.pageX + rect.width &&
+        e.absoluteY >= rect.pageY && e.absoluteY <= rect.pageY + rect.height
+      ));
+    })
+    .onUpdate((e) => { if (guarded.value) return; x.value = swipeOffset(start.value + e.translationX, w.value, sides); })
     .onEnd((e) => {
+      if (guarded.value) return;
       const side = swipeRelease(x.value, quick || Math.abs(x.value)>=swipeThreshold(w.value) ? e.velocityX / 1000 : 0, w.value, sides);
       home(e.velocityX);
       if (side) scheduleOnRN(commit, side);

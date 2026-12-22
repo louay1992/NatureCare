@@ -23,6 +23,7 @@ import {
   BackHandler,
   FlatList,
   Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -348,6 +349,7 @@ function AppContent() {
     [showMoreFilters, setShowMoreFilters] = useState(false),
     // 3.7: the lens sheet of the current state, and the arranging mode with its unsaved order.
     [lensOpen, setLensOpen] = useState(false),
+    [densityOpen, setDensityOpen] = useState(false),
     [arrangeHint, setArrangeHint] = useState<{ kind: "" | "hold" | "tap"; at: number }>({ kind: "", at: 0 }),
     [arrange, setArrange] = useState<null | {
       tab: "orders" | "areas" | "states"; orders: string[]; areas: string[]; states: string[];
@@ -446,7 +448,7 @@ function AppContent() {
   // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
   // is covered (15 s otherwise, as before).
   const liveExpress = useLiveExpress();
-  const customerReplies = useOrderReplies((deliveryVisible || screen==="home") && !config.quickPreview && !model.readonly && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period });
+  const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || overlay?.kind==="details") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
   const [areaFocus,focusArea]=useState("");
   const [deliveryState,setDeliveryState]=useState({visible:deliveryVisible,owner:settingsOwner,filter,initial:{x:0,y:0}});
   if(deliveryState.visible!==deliveryVisible||deliveryState.owner!==settingsOwner||deliveryState.filter!==filter){
@@ -740,6 +742,7 @@ function AppContent() {
     setSaleError("");saleRequest.current=randomUUID();
     if (!data) { setBioChecked(undefined); setBioOwner(null); setBioLocked(false); }
     setOverlay(null);
+    setDensityOpen(false);
     setConfirmation(null);
     setQuery("");
     setLimit(100);
@@ -1095,6 +1098,12 @@ function AppContent() {
       setOverlay({ kind: "shipping", order: o });
       return;
     }
+    const confirmationState = customerReplies?.[o.id];
+    if ((status === "in_delivery" || status === "delivered") && confirmationState &&
+        (confirmationState.review || confirmationState.approval === "dispute" || confirmationState.approval === "unknown")) {
+      show("التنفيذ والتحصيل موقوفان بانتظار مراجعة الطلب.",true);
+      return;
+    }
     // A cancellation always says why: a card's «إلغاء الطلب» opens the status sheet on «ملغى» with the reason field.
     if (status === "cancelled" && !note.trim()) {
       setOverlay({ kind: "status", order: o, initial: "cancelled" });
@@ -1336,7 +1345,7 @@ function AppContent() {
     haptics: prefs.haptics,
     calm: !!phoneId && calmMoment({
       loaded: !!data && !model.loading, readonly: model.readonly, gated: !!model.gate || !!model.stopped, locked: bioLocked,
-      busy: model.busy, overlay: !!overlay, confirmation: !!confirmation, updatePrompt: !!updatePrompt, arranging: !!arrange || lensOpen, screen,
+      busy: model.busy, overlay: !!overlay, confirmation: !!confirmation, updatePrompt: !!updatePrompt, arranging: !!arrange || lensOpen || densityOpen, screen,
     }),
   });
   const awayAt = useRef(0);
@@ -1567,10 +1576,12 @@ function AppContent() {
   );
   let page: React.ReactNode = null;
   if (data) {
-    const renderStop=(item:Order)=>(
+    const renderStop=(item:Order,joined?:"last"|"middle")=>(
             <OrderCard
               key={item.id + prefs.cards}
               order={item}
+              stock={data.stock}
+              joined={joined}
               customerReply={customerReplies?.[item.id]}
               // The list is filtered to this state already (outside a search): the card does not repeat «جديد».
               statusShown={screen==="home" || !!query.trim() || statuses[item.status].label !== filters.find((f) => f.key === filter)?.label}
@@ -1608,7 +1619,7 @@ function AppContent() {
     if (screen === "home") {
       page = (
         <Dashboard
-          renderStop={renderStop} areas={ops?.areas} provinces={ops?.provinces}
+          renderStop={renderStop} replies={customerReplies||undefined} readonly={model.readonly} areas={ops?.areas} provinces={ops?.provinces}
           onSale={()=>navigate("sale")} separateShipping={showShip}
           followups={followSummary}
           onFollowups={(f) => { setQuery(""); setFilter(f); setLimit(100); navigate("orders"); }}
@@ -1724,6 +1735,19 @@ function AppContent() {
         ? visibleGroups.flatMap((g,i) => [{ header: true as const, rank:(focusIndex>=0?focusIndex:i)+1, key: "area-" + g.key, area: g.area, province: g.province, showProvince: g.showProvince,
             count: g.orders.length, pieces: g.pieces, due: g.orders.reduce((n, o) => n + (isShipping(o) ? 0 : cashDue(o)), 0), open: focusIndex>=0||!folded.has(g.key) }, ...(focusIndex<0&&folded.has(g.key) ? [] : g.orders)])
         : filtered.slice(0, limit);
+      // A section forms one continuous card. Only join groups whose rows all
+      // have a reply so that a legacy/shipping row keeps its original spacing.
+      const joinedRows = new Map<string,"middle"|"last">();
+      const joinedHeaders = new Set<string>();
+      if (prefs.cardDensity !== "comfortable" && customerReplies) {
+        for (const g of visibleGroups) {
+          if (!g.orders.every(o => customerReplies[o.id] && !isShipping(o) && openStatuses.includes(o.status))) continue;
+          joinedHeaders.add("area-" + g.key);
+          g.orders.forEach((o,k) => joinedRows.set(o.id,k===g.orders.length - 1 ? "last" : "middle"));
+        }
+      }
+      const listedReplies=new Set(rowsData.flatMap(row =>
+        !("header" in row) && customerReplies?.[row.id] && !isShipping(row) && openStatuses.includes(row.status) ? [row.id] : []));
       const allFolded = groups.length>0 && groups.every(g=>folded.has(g.key));
       const foldVisible=()=>{
         const next=new Set(folded);
@@ -1771,15 +1795,22 @@ function AppContent() {
           keyboardDismissMode="on-drag"
           contentContainerStyle={[
             s.content,
-            { gap: 0, paddingBottom: filter === "in_delivery" ? 112 : 32 },
+            { gap: 0, paddingHorizontal:joinedHeaders.size?12:16, paddingBottom: filter === "in_delivery" ? 112 : 32 },
           ]}
-          ItemSeparatorComponent={() => <View style={{ height: 7 }} />}
+          ItemSeparatorComponent={({leadingItem}:{leadingItem:Row}) => {
+            if ("header" in leadingItem && leadingItem.open && joinedHeaders.has(leadingItem.key)) return null;
+            if (!("header" in leadingItem) && joinedRows.get(leadingItem.id)==="middle")
+              return <View style={{backgroundColor:colors.card,borderColor:colors.primary,borderLeftWidth:1,borderRightWidth:1,paddingHorizontal:10}}>
+                <View style={{height:1,backgroundColor:colors.border}}/>
+              </View>;
+            return <View style={{height:7}}/>;
+          }}
           ListHeaderComponent={
-            <View style={{ gap: 12, marginBottom: 12 }} onLayout={(e) => {
+            <View style={{ gap: 8, marginBottom: 8 }} onLayout={(e) => {
               deliveryHeaderHeight.current = e.nativeEvent.layout.height;
               setDeep(scrollMemory.offset() > Math.max(320, deliveryHeaderHeight.current));
             }}>
-              <Express mode="jobs" disabled={model.readonly} open={id=>void openOrder(id)} refresh={refreshControl.onRefresh}/>
+              <Express mode="jobs" listedReplies={listedReplies} orders={data.orders} disabled={model.readonly} open={id=>void openOrder(id)} refresh={refreshControl.onRefresh}/>
               <PrivateSection
                 orders={privateOrders}
                 currency={currency}
@@ -1837,12 +1868,13 @@ function AppContent() {
                     <HoldToArrange testID="arrange-hold" onHint={(kind, at = 0) => setArrangeHint({ kind, at })} onStart={() => startArrange(grouped && lens.sort !== "manual" ? "areas" : "orders")} />
                   )}
                   <Pressable
-                    accessibilityRole="button"
+                    accessibilityRole="button" testID="orders-view"
                     accessibilityLabel="تخصيص عرض الطلبات"
-                    onPress={() => navigate("preferences")}
-                    style={s.iconButton}
+                    onPress={() => setDensityOpen(true)}
+                    style={[s.iconButton,s.row,{width:width<360?48:86,justifyContent:"center",gap:6,borderColor:colors.primary}]}
                   >
-                    <Icon name="sliders" size={20} />
+                    <Icon name="sliders" size={18} />
+                    {width>=360&&<Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>العرض</Text>}
                   </Pressable>
                 </View>
               </View>
@@ -1987,6 +2019,9 @@ function AppContent() {
           onScrollToIndexFailed={(info) => setTimeout(() => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true }), 60)}
           renderItem={({ item, index }) => "header" in item ? (() => {
             const h = item as unknown as { rank:number; key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; due: number; open: boolean };
+            const joined = h.open && joinedHeaders.has(h.key);
+            const ink = joined ? "#fff" : colors.text;
+            const subInk = joined ? "#e1edf2" : colors.muted;
             return (
               <Pressable
                 testID={h.key}
@@ -1995,26 +2030,27 @@ function AppContent() {
                 accessibilityLabel={`${h.area}${h.showProvince && h.province ? "، " + h.province : ""}: ${countAr(h.count, ORDERS)}، ${countAr(h.pieces, PIECES)}${h.due > 0 && !prefs.hideBalance ? "، للتحصيل " + money(h.due, currency) : ""}`}
                 onPress={() => toggleArea(h.key)} onLongPress={()=>focusArea(focusIndex>=0?"":h.key.slice(5))}
                 style={({pressed})=>[s.row,{minHeight:66,padding:10,borderRadius:16,gap:8,marginTop:index?6:0,
-                  backgroundColor:pressed||h.open?colors.soft:colors.card,borderWidth:1,borderColor:h.open?colors.primary:colors.border}]}>
-                <View style={{backgroundColor:h.open?colors.primary:colors.soft,width:32,height:32,borderRadius:16,justifyContent:"center",alignItems:"center"}}>
-                  <Text style={{color:h.open?"#fff":colors.primary,fontWeight:"700"}}>{h.rank}</Text>
+                  backgroundColor:joined?colors.primary:pressed||h.open?colors.soft:colors.card,borderWidth:1,borderColor:h.open?colors.primary:colors.border},
+                  joined&&{borderBottomLeftRadius:0,borderBottomRightRadius:0,paddingHorizontal:8,opacity:pressed?.88:1}]}>
+                <View style={{backgroundColor:joined?colors.accent:h.open?colors.primary:colors.soft,width:joined?30:32,height:joined?34:32,borderRadius:joined?10:16,justifyContent:"center",alignItems:"center"}}>
+                  <Text style={{color:joined?colors.onAccent:h.open?"#fff":colors.primary,fontWeight:"700"}}>{h.rank}</Text>
                 </View>
                 <View style={{flex:1,gap:3}}>
-                  <Text style={{fontWeight:"700"}}>{h.area}{h.showProvince&&h.province?" · "+h.province:""}</Text>
-                  <Text style={[s.muted,{fontSize:13}]}>{countAr(h.count, ORDERS)} · {countAr(h.pieces, PIECES)}</Text>
+                  <Text style={{fontWeight:"700",color:ink}}>{h.area}{h.showProvince&&h.province?" · "+h.province:""}</Text>
+                  <Text style={[s.muted,{fontSize:13,color:subInk}]}>{joined?"الطلبات "+h.count+"  ·  القطع "+h.pieces:countAr(h.count, ORDERS)+" · "+countAr(h.pieces, PIECES)}</Text>
                 </View>
                 <View style={{alignItems:"flex-start",maxWidth:"49%",flexShrink:1}}>
-                  <Text style={[s.muted,{fontSize:12}]}>للتحصيل</Text>
-                  <Text style={{fontSize:money(h.due,currency).length>14?12:14,fontWeight:"700",fontVariant:["tabular-nums"]}}>{prefs.hideBalance?"••••":money(h.due,currency).replace(/\u00a0/g," ")}</Text>
+                  <Text style={[s.muted,{fontSize:12,color:subInk}]}>{joined?"التحصيل المتوقّع":"للتحصيل"}</Text>
+                  <Text style={{color:ink,fontSize:money(h.due,currency).length>14?12:joined?16:14,fontWeight:"700",fontVariant:["tabular-nums"]}}>{prefs.hideBalance?"••••":money(h.due,currency).replace(/\u00a0/g," ")}</Text>
                 </View>
                 {/* An accordion's chevron: down while folded, up while open. */}
-                <View style={{ transform: [{ rotate: h.open ? "180deg" : "0deg" }] }}><Icon name="chev" size={14} color={colors.muted} /></View>
+                <View style={[{ transform: [{ rotate: h.open && !joined ? "180deg" : "0deg" }] },joined&&{width:30,height:30,borderRadius:10,alignItems:"center",justifyContent:"center",backgroundColor:"#ffffff26"}]}><Icon name="chev" size={16} color={subInk} /></View>
               </Pressable>
             );
           })() : (
             <Stagger index={index} group="orders">
             <FlashFrame on={flash === item.id}>
-            {renderStop(item)}
+            {renderStop(item,joinedRows.get(item.id))}
             </FlashFrame>
             </Stagger>
           )}
@@ -2736,6 +2772,7 @@ function AppContent() {
     return (
       <Sheet
         key={overlay.kind}
+        edge={overlay.kind==="details" && !!customerReplies?.[overlay.order.id] ? "details" : false}
         closeRef={overlayClose}
         title={
           overlay.kind === "notifications"
@@ -2799,7 +2836,8 @@ function AppContent() {
         ) : overlay.kind === "details" ? (
           <OrderDetails
             key={overlay.order.id}
-            order={overlay.order}
+            customerReply={customerReplies?.[overlay.order.id]}
+            order={data.orders.find(row=>row.id===overlay.order.id)??overlay.order}
             snapshot={data}
             readonly={model.readonly}
             onStatus={() =>
@@ -3344,6 +3382,24 @@ function AppContent() {
                 />
               )}
             {renderOverlay()}
+            {densityOpen && screen === "orders" && ordersMode==="delivery" && <Modal visible transparent onRequestClose={()=>setDensityOpen(false)}><Sheet edge title="عرض الطلبات" testID="orders-view-sheet" onClose={()=>setDensityOpen(false)}>
+              <Text style={{fontWeight:"700",fontSize:15}}>كثافة البطاقة</Text>
+              <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+                {([["comfortable","مريح"],["compact","متوازن"],["dense","مكثّف"]] as const).map(([key,title])=>{
+                  const checked=prefs.cardDensity===key;
+                  return <Pressable key={key} accessibilityRole="radio" accessibilityState={{checked}} accessibilityLabel={title}
+                    testID={"density-"+key} onPress={()=>{
+                      setDensityOpen(false);
+                      if (!checked) void model.savePreferences({cardDensity:key}).catch(e=>show(e.message,true));
+                    }} style={{flex:1,minWidth:74,minHeight:48,alignItems:"center",justifyContent:"center",backgroundColor:checked?colors.primary:colors.soft,borderRadius:12}}>
+                    <Text style={{fontSize:14,fontWeight:"700",color:checked?"#fff":colors.primary}}>{title}</Text>
+                  </Pressable>;
+                })}
+              </View>
+              <Text style={s.muted}>يعرض المتوازن أسماء الاختصارات. يجمع المكثّف الأدوات في صف واحد.</Text>
+              <Button outline icon="sliders" label="تفضيلات الكابتن" onPress={()=>{setDensityOpen(false);navigate("preferences");}}/>
+              <Button label="رجوع إلى الطلبات" onPress={()=>setDensityOpen(false)}/>
+            </Sheet></Modal>}
             {lensOpen && screen === "orders" && ordersMode === "delivery" && data && (
               <LensSheet
                 key={lensKey}
