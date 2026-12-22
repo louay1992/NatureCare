@@ -3,16 +3,18 @@
 // It runs on a local PostgreSQL 17 cluster built by scripts/perf/catalogue-delta-load.cjs --build-only --keep <dir>
 // (synthetic data only; the Unix socket of <dir> and nothing else). Never run it against production or preview.
 //
-//   node scripts/perf/catalogue-night-live.cjs --dir <dir> --phase <phase> [--shards N] [--pair a,b] [--beside i] [--seconds S] [--quiet] [--out <json>]
+//   node scripts/perf/catalogue-night-live.cjs --dir <dir> --phase <phase> [--shards N] [--seconds S] [--quiet] [--out <json>]
 //
-// The night is long, so it runs in phases, each one its own call; the wall times of `ranks`, of every pair of shards and
-// of `end` add up to the night of two sessions side by side:
+// The night runs as the owner's schedule runs it, one short run a minute (catalogue_jobs_schedule, 20261222123000), through
+// the stand-in of pg_cron of tests/support/pg-cron-stand-in.cjs, and the server cuts every statement after its own limit:
+// put `statement_timeout = 120000` in <dir>/data/postgresql.conf first, as on Supabase.
 //   week      every log row moved back 8 days, then one change (as scripts/perf/catalogue-delta-night.cjs)
 //   baseline  the traffic alone for --seconds (60)
-//   ranks     refresh_catalogue_ranks
-//   shards    `call catalogue_reconcile(null, i, N)` for both shards of --pair side by side (N even: the owner's schedule
-//             runs shards 0 and 1 of 2; shards 2k and 2k+1 of N are the same work in N/2 parts); never shard 0 (use `end`)
-//   end       shard 0 of N, beside shard --beside, which then ends the night (labels, reconciled snapshot)
+//   night     the jobs from 03:29 Damascus, at the real pace (a minute is a minute), for at most --seconds (then the runs at
+//             work end by themselves). Called again, it goes on from the minute it stopped: the pause is taken out of the
+//             night's clocks, and the runs that waited are forgotten, as when pg_cron restarts. `night_s` is the sum of the
+//             parts up to the end of the night. With the old functions and jobs it shows the cut instead (`cut`)
+//   fold      --rows (400,000) log rows of ten days ago and --memo (200,000) kept cards, then the prune's runs
 //   prune     the prune, once as the job runs it, then --seconds of prunes that keep nothing beside the night's labels
 //             step, over and over: the two jobs that used to deadlock, as close together as they can be
 // Beside every phase (unless --quiet): two sellers saving orders through commerce_quote_order and commerce_submit_order,
@@ -27,8 +29,10 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) =>
   if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : 'true']);
   return acc;
 }, []));
-if (!args.dir || !args.phase) throw new Error('--dir <cluster> --phase week|baseline|ranks|shards|end|prune');
-const N = Number(args.shards || 6); const SECONDS = Number(args.seconds || 60);
+if (!args.dir || !args.phase) throw new Error('--dir <cluster> --phase week|baseline|night|fold|prune');
+const N = Number(args.shards || 2); const SECONDS = Number(args.seconds || 60);
+const { CronStandIn } = require('../../tests/support/pg-cron-stand-in.cjs');
+const { CRON } = require('../../tests/support/night-plan-sql.cjs');
 const u = (t) => crypto.createHash('md5').update(t).digest('hex').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const report = (xs) => { const s = [...xs].sort((a, b) => a - b); const at = (p) => Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))]);
@@ -39,6 +43,7 @@ const report = (xs) => { const s = [...xs].sort((a, b) => a - b); const at = (p)
   const connect = async () => { const c = new Client({ host: args.dir, port: 5432, user: 'postgres', database: 'catalogue_load' });
     c.on('error', () => {}); await c.connect(); all.push(c); return c; };
   const adm = await connect(); const watch = await connect();
+  await adm.query('set statement_timeout = 0');
   const one = async (sql, params) => (await adm.query(sql, params)).rows[0];
   const deadlocks = async () => { await adm.query('select pg_stat_clear_snapshot()'); return Number((await one('select deadlocks n from pg_stat_database where datname = current_database()')).n); };
 
@@ -121,23 +126,57 @@ const report = (xs) => { const s = [...xs].sort((a, b) => a - b); const at = (p)
   const drift0 = Number((await one('select coalesce(max(id), 0) n from naturecare_private.catalogue_drift')).n);
   const t0 = performance.now(); const wall = async (f) => { const t = performance.now(); const r = await f(); return { s: Math.round((performance.now() - t) / 100) / 10, r }; };
   if (args.phase === 'baseline') await sleep(SECONDS * 1000);
-  else if (args.phase === 'ranks') await night[0].query('select naturecare_private.refresh_catalogue_ranks()');
-  else if (args.phase === 'shards') {
-    const pair = String(args.pair).split(',').map(Number);
-    if (pair.some((i) => !(i > 0 && i < N))) throw new Error('--pair a,b inside 1..N-1');
-    out.shards = Object.fromEntries(await Promise.all(pair.map(async (i, k) => [i, (await wall(() => night[k].query('call naturecare_private.catalogue_reconcile(null, $1, $2)', [i, N]))).s])));
-    out.audiences = Number((await one(`select count(*) n from naturecare_private.catalogue_reconcile_state s where s.kind <> 'L'
-      and (hashtext(s.aud::text) & 2147483647) % $1 = any($2)`, [N, pair])).n);
-  } else if (args.phase === 'end') {
-    await night[0].query("set naturecare.catalogue_shard_grace = '0'");
-    const beside = args.beside ? Number(args.beside) : null;
-    const other = beside === null ? null : wall(() => night[1].query('call naturecare_private.catalogue_reconcile(null, $1, $2)', [beside, N]));
-    if (other) await sleep(500);   // shard 0 then finds it running, and ends the night after it
-    out.shard0_and_end_s = (await wall(() => night[0].query('call naturecare_private.catalogue_reconcile(null, 0, $1)', [N]))).s;
-    if (other) out.shards = { [beside]: (await other).s };
-    out.audiences = Number((await one(`select count(*) n from naturecare_private.catalogue_reconcile_state s where s.kind <> 'L' and (hashtext(s.aud::text) & 2147483647) % $1 = 0`, [N])).n);
-    out.end_ms = Number((await one(`select round(extract(epoch from (r.finished_at - s.at)) * 1000) n from naturecare_private.catalogue_reconcile_runs r,
+  else if (args.phase === 'night') {
+    if (!(await one("select to_regclass('cron.job') r")).r) await adm.query(CRON);
+    if (!Number((await one('select count(*) n from cron.job')).n)) await adm.query('select naturecare_private.catalogue_jobs_schedule($1)', [N]);
+    await adm.query('create table if not exists public.night_clock(minute text, stopped_at timestamptz, active_s numeric)');
+    const was = (await adm.query('select *, (clock_timestamp() - stopped_at)::text as pause from public.night_clock')).rows[0];
+    // The pause between two parts is taken out of every time, by the same amount: the shards of a night share their start.
+    if (was) for (const [t, cols] of [['reconcile_runs', ['started_at', 'beat_at', 'finished_at']], ['reconcile_state', ['at']], ['rank_state', ['built_at']]])
+      await adm.query(`update naturecare_private.catalogue_${t} set ${cols.map((c) => `${c} = ${c} + $1::interval`).join(', ')} where true`, [was.pause]);
+    const cron = new CronStandIn({ admin: adm, from: was ? was.minute : '00:29', connect: async () => { const c = await connect(); c.on('end', () => all.splice(all.indexOf(c), 1)); return c; } });
+    const ended = async () => (await watch.query(`select extract(epoch from clock_timestamp() - finished_at)::float ago from naturecare_private.catalogue_reconcile_runs
+      where shard = 0 and shards = $1 and finished_at is not null and started_at >= date_trunc('day', now(), 'UTC')`, [N])).rows[0]?.ago;
+    const t1 = performance.now(); let end = null; let next = 0;
+    await cron.run({ until: args.until || '01:15', stop: async () => {
+      if (performance.now() < next) return false; next = performance.now() + 500;
+      const ago = end === null ? await ended() : null; if (ago != null) end = (performance.now() - t1) / 1000 - ago;
+      return (performance.now() - t1) / 1000 >= SECONDS || (end !== null && performance.now() - t1 > end * 1000 + 130000); } });
+    const active = (performance.now() - t1) / 1000 + Number(was?.active_s || 0);
+    const minute = `${String(Math.floor((cron.minute + 1) / 60)).padStart(2, '0')}:${String((cron.minute + 1) % 60).padStart(2, '0')}`;
+    await adm.query('delete from public.night_clock where true'); await adm.query('insert into public.night_clock values ($1, clock_timestamp(), $2)', [minute, active]);
+    const work = cron.runs.filter((r) => r.ms > 1000);
+    Object.assign(out, { next_minute: minute, night_ended: end !== null, night_s: Math.round(end === null ? active : end + Number(was?.active_s || 0)), runs: cron.runs.length,
+      cut: cron.runs.filter((r) => r.code === '57014').length, failed: cron.runs.filter((r) => r.status !== 'succeeded').map((r) => `${r.jobname}: ${r.message}`),
+      longest_run_s: Math.round(Math.max(...cron.runs.map((r) => r.ms)) / 100) / 10, idle_runs_ms: report(cron.runs.filter((r) => r.ms <= 1000).map((r) => r.ms)), working_runs: work.length });
+    // The steps: the time between two of them in the same run (each one's clock is its transaction's start).
+    const steps = async (sql) => report((await adm.query(sql)).rows.map((r) => Number(r.ms)).filter((ms) => ms < 60000));
+    out.audience_ms = await steps(`select extract(epoch from lead(at) over (partition by (hashtext(aud::text) & 2147483647) % ${N} order by at) - at) * 1000 ms
+      from naturecare_private.catalogue_reconcile_state s where kind <> 'L' and at >= (select started_at from naturecare_private.catalogue_reconcile_runs where shard = 0)`);
+    out.ranking_ms = await steps(`select extract(epoch from lead(built_at) over (order by built_at) - built_at) * 1000 ms
+      from naturecare_private.catalogue_rank_state where built_at >= (select started_at from naturecare_private.catalogue_reconcile_runs where shard = 0)`);
+    out.parts = (await adm.query(`select shard, shards, extract(epoch from finished_at - started_at)::int s from naturecare_private.catalogue_reconcile_runs order by 1`)).rows;
+    out.done = (await adm.query(`select (select count(*) from naturecare_private.catalogue_rank_state k where k.built_at >= u.started_at)::int rankings,
+      (select count(*) from naturecare_private.catalogue_reconcile_state k where k.at >= u.started_at and k.kind <> 'L')::int audiences,
+      (select count(*) from naturecare_private.catalogue_reconcile_state k where k.at >= u.started_at and k.kind = 'L')::int labels
+      from naturecare_private.catalogue_reconcile_runs u where u.shard = 0`)).rows[0];
+    if (end !== null) out.end_ms = Number((await one(`select round(extract(epoch from (r.finished_at - s.at)) * 1000) n from naturecare_private.catalogue_reconcile_runs r,
       naturecare_private.catalogue_reconcile_state s where r.shard = 0 and s.kind = 'L'`)).n);
+  } else if (args.phase === 'fold') {
+    const rows = Number(args.rows || 400000); const memo = Number(args.memo || 200000);
+    await adm.query('delete from naturecare_private.catalogue_reconcile_runs where shard = -1');
+    for (let i = 0; i < 400; i += 1) await adm.query(`insert into naturecare_private.catalogue_changes(kind, key, at) select 'a', md5('k' || (g + $1) % 8000)::uuid, now() - interval '10 days' from generate_series(1, $2) g`, [i * 37, Math.ceil(rows / 400)]);
+    await adm.query(`insert into naturecare_private.catalogue_card_memo (maud, kind, fam, snap, cards, at) select md5('m' || g % 400)::uuid, 'm', md5('f' || g)::uuid, pg_current_snapshot(), '[]'::jsonb, now()
+      from generate_series(1, $1) g on conflict do nothing`, [memo]).catch((e) => { throw new Error('card memo: ' + e.message); });
+    // Everything written so far is old, and the night that kept the labels came after it: the whole log may be folded.
+    await adm.query("update naturecare_private.catalogue_changes set at = now() - interval '10 days' where at > now() - interval '10 days'");
+    await adm.query("update naturecare_private.catalogue_reconcile_state set snap = pg_current_snapshot() where kind = 'L'");
+    out.old = Number((await one("select count(*) n from naturecare_private.catalogue_changes where at < now() - interval '7 days'")).n);
+    out.memo = Number((await one('select count(*) n from naturecare_private.catalogue_card_memo')).n);
+    const runs = []; for (let i = 0; i < 30; i += 1) { const r = await wall(() => night[0].query('call naturecare_private.catalogue_prune_tick()')); runs.push(r.s);
+      if ((await one('select finished_at f from naturecare_private.catalogue_reconcile_runs where shard = -1')).f) break; }
+    out.runs_s = runs; out.left = Number((await one("select count(*) n from naturecare_private.catalogue_changes where at < now() - interval '7 days'")).n);
+    const w = await wall(() => night[0].query('select naturecare_private.catalogue_prune_rest(interval \'7 days\')')); out.rest_again_s = w.s;
   } else if (args.phase === 'prune') {
     const p = await wall(() => night[0].query('select naturecare_private.catalogue_prune() r')); out.prune_s = p.s; out.prune = p.r.rows[0].r;
     const pr = []; const lb = []; const until = performance.now() + SECONDS * 1000;
