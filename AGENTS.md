@@ -75,5 +75,7 @@ every device, silently. So:
   `insert into naturecare_private.catalogue_changes(kind) values ('g');` or be followed by the reconciler.
 - The night jobs (`naturecare-catalogue-nightly`, `naturecare-catalogue-prune`) run only after the owner's review:
   schedule them with `select naturecare_private.catalogue_jobs_schedule();`, never in a migration without the owner's
-  opt-in. The rollback of the whole stage is `docs/verification/catalogue-delta-rollback.sql` (regenerate it with
+  opt-in, and only after `20261222123000_catalogue_night_locks` (activation, watching, stopping and undoing:
+  `docs/catalogue-night-jobs.ar.md`). Their one lock order is in that migration's header; a new path that locks the label
+  cache, the memos or `catalogue_log_state` follows it and gets a case in `tests/catalogue-night-locks.cjs`. The rollback of the whole stage is `docs/verification/catalogue-delta-rollback.sql` (regenerate it with
   `node scripts/catalogue-delta-rollback.cjs` when a migration of the stage changes).
