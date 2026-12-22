@@ -151,7 +151,7 @@ test("«ماذا بعد؟» follows the stage, names the amount when she pays ne
 test("the steps end with the stage she reads now, even when no status change brought it", () => {
   const scheduled = detail();
   assert.deepEqual(timelineSteps(scheduled).map((s) => [s.stage, s.label]), [["placed", "استلمنا طلبك"], ["scheduled", "تمت جدولة طلبك"]]);
-  assert.equal(timelineSteps(scheduled)[1].at, scheduled.updated_at);
+  assert.equal(timelineSteps(scheduled)[1].at, null, "no time is invented for a step no event brought");
   const delivered = detail({ stage: "delivered", stage_label: "تم التوصيل", timeline: [
     { stage: "placed", at: "2026-12-16T10:00:00Z", label: "استلمنا طلبك" }, { stage: "delivered", at: "2026-12-16T12:00:00Z", label: "تم التوصيل" }] });
   assert.equal(timelineSteps(delivered).length, 2, "a stage already last is not repeated");

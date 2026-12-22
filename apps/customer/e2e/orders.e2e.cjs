@@ -98,6 +98,10 @@ test("sign in, order, «وصل طلبك» → the order, a change while she read
   assert.match(await id(page, "order-stage").innerText(), /جاري التحضير/);
   assert.match(await id(page, "order-window").innerText(), /لم يُحدّد وقت الوصول بعد/, "no window yet, and no invented hour");
   assert.match(await id(page, "order-courier").innerText(), /كابتن التوصيل[\s\S]*Sami/);
+  // A Latin name beside Arabic falls to a sans serif, never the browser's default serif.
+  const face = await id(page, "order-courier").getByText("Sami").evaluate((el) => getComputedStyle(el).fontFamily);
+  assert.match(face, /^Arabic(Bold)?, system-ui,.*sans-serif$/, face);
+  assert.equal(await id(page, "order-courier-call").getAttribute("aria-label"), "اتصل بالكابتن Sami");
   assert.match(await id(page, "order-call").innerText(), /اتصل بالكابتن/);
   const box = await id(page, "order-call").boundingBox();
   assert.ok(box && box.y + box.height <= 844, "the primary action is on screen, within thumb reach");
@@ -176,6 +180,8 @@ test("an order link opened signed out resumes after signing in; one that is not 
     await id(page, "order-hero").waitFor();
     assert.equal(page.url(), `${BASE}/orders/${scheduled}`);
     assert.match(await id(page, "order-window").innerText(), /موعد التوصيل مؤكَّد[\s\S]*من .* إلى .*[\s\S]*بتوقيت دمشق/);
+    // The scheduled stage came with no status change: it closes the steps with no time of its own.
+    assert.match(await id(page, "order-timeline").innerText(), /الحالة الآن[\s\S]*تمت جدولة طلبك/);
     // An id that is nobody's reads the same as one that is someone else's.
     await page.goto(`${BASE}/orders/00000000-0000-4000-8000-00000000dead`);
     await id(page, "order-not-found").waitFor();
@@ -215,6 +221,40 @@ test("every width from 320 to a wide desktop: the list, an order on its way, and
     await id(page, "store-orders").click();
     await page.waitForURL(`${BASE}/orders`);
     await cards(page).first().waitFor();
+    await context.close();
+  }
+  {
+    // Her captain is named but his number has not come: no call is offered; the action that works is help with the
+    // order, brought into view. Then the connection drops: the order stays, said offline beside the action, and
+    // nothing above moves.
+    const { context, page, errors } = await phone(390, 844, { storageState: layla });
+    await page.route("**/rest/v1/rpc/customer_order_view", async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      if (body.order?.courier) body.order.courier.phone = null;
+      await route.fulfill({ response: res, json: body });
+    });
+    await page.goto(`${BASE}/orders/${scheduled}`);
+    await id(page, "order-courier").waitFor();
+    assert.match(await id(page, "order-courier-phone").innerText(), /لم يصلنا رقم الكابتن بعد/);
+    assert.equal(await id(page, "order-courier-call").count(), 0, "no call button without a number");
+    assert.equal(await id(page, "order-call").count(), 0);
+    await id(page, "order-help-action").click();
+    await page.waitForTimeout(800);
+    const help = await id(page, "order-help").boundingBox();
+    assert.ok(help && help.y >= 0 && help.y < 844, "help is brought into view");
+    assert.match(await id(page, "order-help-courier").innerText(), /لم يصلنا رقم الكابتن بعد/);
+    await shot(page, "390-order-no-courier-phone");
+    await page.evaluate(() => document.querySelector('[data-testid="order"]').scrollTop = 0);
+    const hero = await id(page, "order-hero").boundingBox();
+    await page.unroute("**/rest/v1/rpc/customer_order_view");
+    await page.route("**/rest/v1/rpc/customer_order_view", (route) => route.abort("internetdisconnected"));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await id(page, "order-stale").waitFor();
+    assert.equal((await id(page, "order-hero").boundingBox()).y, hero.y, "the offline line does not push the order down");
+    assert.match(await id(page, "order-stage").innerText(), /تمت جدولة طلبك/);
+    await shot(page, "390-order-offline");
+    assert.ok(errors.every((e) => /fetch|network|Failed/i.test(e)), errors.join("\n"));
     await context.close();
   }
   for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1280, 900]]) {

@@ -1,7 +1,7 @@
 // NatureCare's customer store (web first): a seller's link opens her store, its products and a cart kept on the device.
 // Orders stay closed until the owner opens the store (config.ordersOpen); every build says what it is at the top.
 import React, { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { useFonts } from "expo-font";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -27,7 +27,11 @@ import { useCart } from "./src/useCart";
 import { useMe, useOrder, useOrderList, useSignedIn } from "./src/useOrders";
 import { useStore } from "./src/useStore";
 
-const theme: Partial<UITheme> = { font: { regular: "Arabic", bold: "ArabicBold" } };
+// The Arabic face has no Latin letters: on the web a captain's Latin name or an order's link falls to the system's sans
+// serif beside it, never to the browser's default serif. A phone takes the loaded family by its exact name.
+const LATIN = ', system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif';
+const face = (name: string) => (Platform.OS === "web" ? `${name}${LATIN}` : name);
+const theme: Partial<UITheme> = { font: { regular: face("Arabic"), bold: face("ArabicBold") } };
 
 export default function App() {
   const [fonts] = useFonts({
@@ -169,7 +173,11 @@ function StoreRoute({ route, go, back, step }: {
             ? <ProductScreen store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} />
             : route.kind === "checkout"
             ? <CheckoutScreen store={read} cart={cart} account={account} back={backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)}
-                goToStore={(code) => go({ kind: "store", code, view: {} })} openOrder={(id) => { go({ kind: "orders", view: {} }, "replace"); go({ kind: "order", id }); }} />
+                goToStore={(code) => go({ kind: "store", code, view: {} })} openOrder={(id) => {
+                  // One move (both updates land in one render): the finished checkout becomes «طلباتي» in the history and
+                  // the order goes on top, so Back from the order lands on the list.
+                  go({ kind: "orders", view: {} }, "replace"); go({ kind: "order", id });
+                }} />
             : <StoreScreen store={read} view={storeView} setView={setView} openProduct={openProduct} openCart={openCart} cart={cart}
                 restoreScroll={step === "back"} openOrders={account.state.phase === "ready" ? () => go({ kind: "orders", view: {} }) : undefined} />}
         </ScreenSwap>

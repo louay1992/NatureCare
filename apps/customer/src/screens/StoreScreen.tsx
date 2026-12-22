@@ -80,7 +80,7 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart,
         <Column style={{ gap: 20 }}>
           {openOrders && <View style={[rtlRow, { justifyContent: "flex-end", marginBottom: -8 }]}>
             <Press onPress={openOrders} label="طلباتي" hint="يفتح طلباتك وحالة كل منها" testID="store-orders"
-              style={{ minHeight: 40, borderRadius: 999, paddingHorizontal: 14, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line }}>
+              style={{ minHeight: 44, borderRadius: 999, paddingHorizontal: 14, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line }}>
               <View style={[rtlRow, { gap: 6 }]}>
                 <ClipboardList size={18} color={theme.brand} />
                 <T size={14} bold color={theme.brand}>طلباتي</T>

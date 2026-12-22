@@ -7,23 +7,22 @@
 // shown one in place (nothing moves above it, focus stays), a screen reader hears one sentence, and the stage's mark
 // settles once. Reduced motion: the words fade, nothing scales.
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Linking, Platform, ScrollView, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Animated, Linking, Platform, ScrollView, View, findNodeHandle, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarCheck, CalendarClock, Clock, Gift, Headset, LogIn, MapPin, Phone, SearchX, ShoppingBag, Undo2, WifiOff } from "lucide-react-native";
+import { CalendarCheck, CalendarClock, Clock, Gift, Headset, LogIn, MapPin, Phone, SearchX, ShoppingBag, Undo2, UserRound, WifiOff } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
 import { StatePanel } from "@naturecare/ui/src/StatePanel";
 import { Timeline } from "@naturecare/ui/src/Timeline";
-import { useToast } from "@naturecare/ui/src/Toast";
 import { meaningColors, useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { testOrders } from "../config";
 import { arDigits, damascusDate, damascusMoment, money } from "../format";
-import { appointmentWords, deliveryWords, moneyRows, nextWords, NO_APPOINTMENT, orderLink, receiptLines, RETURN_POLICY, returnsBadge, stageLook,
+import { appointmentWords, deliveryWords, moneyRows, nextWords, NO_APPOINTMENT, NO_COURIER_PHONE, orderLink, receiptLines, RETURN_POLICY, returnsBadge, stageLook,
   timelineSteps, type OrderDetail } from "../orders";
 import { OrderQr, PageHeader, StageIconGlyph, StaleLine, StatusLine, tabular } from "../orderParts";
 import type { OrderState } from "../useOrders";
-import { Column, Picture, PrimaryButton, T, rtlRow } from "../ui";
+import { Column, Picture, Press, PrimaryButton, T, rtlRow } from "../ui";
 
 const PAGE_MAX = 1080;
 const WIDE = 900;
@@ -64,7 +63,6 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName }: {
 }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
-  const toast = useToast();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
   const [bar, setBar] = useState(96);
@@ -73,24 +71,45 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName }: {
   const receipt = order.stage === "delivered" || order.stage === "returned" || order.returns !== "none";
   const link = Platform.OS === "web" && typeof window !== "undefined" ? orderLink(window.location.origin, order.id) : null;
 
-  // The one action of the state: call the captain while it is on its way (explaining, when there is none yet, what is
-  // missing), or go back to her store once it is over.
-  const call = () => {
-    if (order.courier?.phone) { void Linking.openURL(`tel:${order.courier.phone}`); return; }
-    toast.show({ meaning: "info", title: "لم يُعيَّن كابتن بعد", message: "يظهر اسم الكابتن ورقمه هنا حين يُعيَّن لطلبك." });
+  // The one action of the state, and always one that does something: call her captain while the order is on its way
+  // and his number has come; until then, help with this order (the help card, brought into view and focused); once it
+  // is over, back to her store.
+  const reduced = useReduceMotion();
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const content = useRef<React.ComponentRef<typeof View>>(null);
+  const helpRef = useRef<React.ComponentRef<typeof View>>(null);
+  const phone = !final ? order.courier?.phone ?? null : null;
+  const showHelp = () => {
+    const node = helpRef.current;
+    if (!node) return;
+    if (Platform.OS === "web") {
+      const el = node as unknown as HTMLElement;
+      el.scrollIntoView?.({ block: "center", behavior: reduced ? "auto" : "smooth" });
+      el.setAttribute?.("tabindex", "-1");
+      el.focus?.({ preventScroll: true });
+      return;
+    }
+    if (content.current) node.measureLayout(content.current, (_x: number, y: number) => scroller.current?.scrollTo({ y: Math.max(0, y - 16), animated: !reduced }));
+    const handle = findNodeHandle(node);
+    if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
   };
   const primary = final
-    ? { label: shopName ? `تسوّق من ${shopName}` : "تسوّق من جديد", onPress: shop, icon: <ShoppingBag size={20} color={theme.onBrand} />, testID: "order-shop" }
-    : { label: order.courier ? `اتصل بالكابتن ${order.courier.name}` : "اتصل بالكابتن", onPress: call, icon: <Phone size={20} color={theme.onBrand} />, testID: "order-call" };
+    ? { label: shopName ? `تسوّق من ${shopName}` : "تسوّق من جديد", onPress: shop, icon: <ShoppingBag size={20} color={theme.onBrand} />, testID: "order-shop", hint: undefined }
+    : phone
+      ? { label: `اتصل بالكابتن ${order.courier!.name}`, onPress: () => void Linking.openURL(`tel:${phone}`), icon: <Phone size={20} color={theme.onBrand} />,
+          testID: "order-call", hint: `يتصل بالرقم ${phone}` }
+      : { label: "المساعدة في هذا الطلب", onPress: showHelp, icon: <Headset size={20} color={theme.onBrand} />, testID: "order-help-action",
+          hint: "ينتقل إلى طريقة التواصل بخصوص هذا الطلب" };
 
   const where = <Hero order={order} />;
   const steps = <Steps order={order} />;
   const items = <Items order={order} receipt={receipt} link={link} no={no} />;
   const place = <Place order={order} />;
-  const help = <Help order={order} no={no} />;
+  const help = <View ref={helpRef}><Help order={order} no={no} /></View>;
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: bar + 16 }} testID="order">
+      <ScrollView ref={scroller} contentContainerStyle={{ paddingBottom: bar + 16 }} testID="order">
+        <View ref={content}>
         <Column style={{ maxWidth: wide ? PAGE_MAX : 640, gap: 16 }}>
           <PageHeader title={`طلب رقم ${no}`} subtitle={`${damascusDate(order.created_at)}${order.seller.name ? `، ${order.seller.name}` : ""}`} back={back}
             backLabel="رجوع إلى طلباتي" testID="order">
@@ -98,7 +117,6 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName }: {
               <T size={12} bold color={theme.goldInk}>طلب تجريبي</T>
             </View>}
           </PageHeader>
-          {stale && <StaleLine at={stale} retry={retry} testID="order-stale" />}
           {wide ? (
             <View style={[rtlRow, { gap: 20, alignItems: "flex-start" }]}>
               <View style={{ flex: 5, gap: 16, minWidth: 0 }}>{where}{steps}</View>
@@ -106,13 +124,15 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName }: {
             </View>
           ) : <>{where}{steps}{items}{place}{help}</>}
         </Column>
+        </View>
       </ScrollView>
       <StatusLine text={news} testID="order-status" />
       <View onLayout={(e) => setBar(e.nativeEvent.layout.height)} style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: theme.surface,
         borderTopWidth: 1, borderTopColor: theme.line, paddingTop: 12, paddingBottom: 12 + insets.bottom }}>
-        <Column style={{ maxWidth: 640 }}>
-          <PrimaryButton label={primary.label} onPress={primary.onPress} icon={primary.icon} testID={primary.testID}
-            hint={final ? undefined : order.courier?.phone ? `يتصل بالرقم ${order.courier.phone}` : "يوضح متى يظهر رقم الكابتن"} />
+        <Column style={{ maxWidth: 640, gap: 8 }}>
+          {/* Offline, said beside the action and not above the order: nothing she reads moves when it comes or goes. */}
+          {stale && <StaleLine at={stale} retry={retry} compact testID="order-stale" />}
+          <PrimaryButton label={primary.label} onPress={primary.onPress} icon={primary.icon} testID={primary.testID} hint={primary.hint} />
         </Column>
       </View>
     </View>
@@ -177,15 +197,23 @@ function Hero({ order }: { order: OrderDetail }) {
         </View>
       )}
       {order.courier && (
-        <View style={[rtlRow, { gap: 10, alignItems: "flex-start" }]} testID="order-courier" accessible
-          accessibilityLabel={`كابتن التوصيل: ${order.courier.name}${order.courier.phone ? `، رقمه ${order.courier.phone}` : ""}`}>
-          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.brandSoft, alignItems: "center", justifyContent: "center" }}>
-            <Phone size={18} color={theme.brand} />
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={[rtlRow, { gap: 10, alignItems: "center" }]} testID="order-courier">
+          {order.tab === "active" && order.courier.phone
+            ? <Press onPress={() => void Linking.openURL(`tel:${order.courier!.phone}`)} label={`اتصل بالكابتن ${order.courier.name}`} hint={`يتصل بالرقم ${order.courier.phone}`}
+                testID="order-courier-call" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: theme.brandSoft, alignItems: "center" }}>
+                <Phone size={20} color={theme.brand} />
+              </Press>
+            : <View importantForAccessibility="no-hide-descendants" aria-hidden
+                style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: theme.surfaceAlt, alignItems: "center", justifyContent: "center" }}>
+                <UserRound size={20} color={theme.inkSoft} />
+              </View>}
+          <View style={{ flex: 1, minWidth: 0 }} accessible
+            accessibilityLabel={`كابتن التوصيل: ${order.courier.name}، ${order.courier.phone ? `رقمه ${order.courier.phone}` : NO_COURIER_PHONE}`}>
             <T size={12} color={theme.inkSoft}>كابتن التوصيل</T>
             <T size={15} bold>{order.courier.name}</T>
-            {!!order.courier.phone && <T size={13} color={theme.inkSoft} style={tabular}>{order.courier.phone}</T>}
+            <T size={13} color={theme.inkSoft} style={order.courier.phone ? tabular : undefined} testID="order-courier-phone">
+              {order.courier.phone ?? NO_COURIER_PHONE}
+            </T>
           </View>
         </View>
       )}
@@ -198,17 +226,23 @@ function Hero({ order }: { order: OrderDetail }) {
   );
 }
 
-/** The steps so far, oldest first down to the newest, which is stressed (and called «الآن» while on its way). */
+/** The steps so far, oldest first down to the newest, which is stressed (and called «الآن» while on its way). A screen
+ *  reader hears each step's stage before its time. */
 function Steps({ order }: { order: OrderDetail }) {
   const steps = timelineSteps(order);
   const last = steps.length - 1;
   const active = order.tab === "active";
   return (
     <Card title="مراحل الطلب">
-      <Timeline testID="order-timeline" label="مراحل الطلب" steps={steps.map((step, i) => ({
-        key: `${step.stage}-${step.at}`, label: damascusMoment(step.at), value: step.label,
-        state: i === last && active ? "current" : "done", tag: i === last && active ? "الآن" : undefined,
-      }))} />
+      <Timeline testID="order-timeline" label="مراحل الطلب" steps={steps.map((step, i) => {
+        // A stage no event brought has no time of its own: it says it is where the order is now.
+        const when = step.at ? damascusMoment(step.at) : "الحالة الآن";
+        return {
+          key: `${step.stage}-${step.at ?? "now"}`, label: when, value: step.label,
+          state: i === last ? "current" : "done", tag: i === last && active ? "الآن" : undefined,
+          spoken: [step.label, step.at ? when : null, i === last ? (active ? "الآن" : "آخر مرحلة") : "تمّ"].filter(Boolean).join("، "),
+        };
+      })} />
     </Card>
   );
 }
@@ -295,6 +329,9 @@ function Help({ order, no }: { order: OrderDetail; no: string }) {
     <Card title="المساعدة" icon={<Headset size={18} color={theme.brand} />} testID="order-help">
       <T size={14}>يتابع طلبك <T size={14} bold>{seller}</T>.</T>
       <T size={13} color={theme.inkSoft}>لأي سؤال عن هذا الطلب تواصل مع {seller} واذكر رقم الطلب {no}.</T>
+      {order.tab === "active" && !order.courier?.phone && <T size={13} color={theme.inkSoft} testID="order-help-courier">
+        {order.courier ? `${NO_COURIER_PHONE} حين يصل يظهر هنا زر الاتصال بالكابتن.` : "حين يُعيَّن كابتن التوصيل يظهر اسمه ورقمه في أعلى هذه الشاشة."}
+      </T>}
     </Card>
   );
 }

@@ -1,8 +1,8 @@
 // Pieces «طلباتي» and the order screen share: a stage told in words with its icon (never colour alone), the page's
 // header with its way back, the line that says what is shown from the device while offline, the status line a screen
 // reader hears when an order changes, and the QR code of an order's link.
-import React, { useMemo } from "react";
-import { View, type TextStyle, type ViewStyle } from "react-native";
+import React, { useEffect, useMemo } from "react";
+import { AccessibilityInfo, Platform, View, type TextStyle, type ViewStyle } from "react-native";
 import { ArrowRight, Bike, CalendarCheck, CalendarClock, CircleCheck, CircleX, Clock, Package, PhoneMissed, PhoneOff, ReceiptText, Store, TriangleAlert,
   Truck, Undo2, WifiOff } from "lucide-react-native";
 import makeQr from "qrcode-generator";
@@ -10,7 +10,7 @@ import { QrCode } from "@naturecare/ui/src/QrCode";
 import { meaningColors, useUITheme } from "@naturecare/ui/src/theme";
 import { damascusTime } from "./format";
 import { stageLook, type Stage, type StageIcon } from "./orders";
-import { IconButton, PrimaryButton, T, rtlRow } from "./ui";
+import { IconButton, Press, PrimaryButton, T, rtlRow } from "./ui";
 
 /** Amounts, order numbers and hours keep their width as they change (a refresh never shifts a column). */
 export const tabular: TextStyle = { fontVariant: ["tabular-nums"] };
@@ -55,35 +55,51 @@ export function PageHeader({ title, subtitle, back, backLabel = "رجوع", chil
       <IconButton label={backLabel} onPress={back} testID={testID ? `${testID}-back` : undefined}><ArrowRight size={22} color={theme.ink} /></IconButton>
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={20} bold accessibilityRole="header" numberOfLines={1} style={tabular}>{title}</T>
-        {!!subtitle && <T size={13} color={theme.inkSoft} numberOfLines={1}>{subtitle}</T>}
+        {!!subtitle && <T size={13} color={theme.inkSoft} numberOfLines={2}>{subtitle}</T>}
       </View>
       {children}
     </View>
   );
 }
 
-/** Shown from what the device kept, because the server could not be reached. */
-export function StaleLine({ at, retry, testID }: { at: string | null; retry: () => void; testID?: string }) {
+/** Shown from what the device kept, because the server could not be reached. `compact`: one line and a small retry,
+ *  for the bar at the bottom of a screen. */
+export function StaleLine({ at, retry, compact, testID }: { at: string | null; retry: () => void; compact?: boolean; testID?: string }) {
   const theme = useUITheme();
+  const words = `دون اتصال. هذا آخر ما حفظناه على جهازك${at ? `، الساعة ${damascusTime(at)}` : ""}، وقد يكون تغيّر.`;
+  if (compact) return (
+    <View testID={testID} accessibilityLiveRegion="polite"
+      style={[rtlRow, { gap: 8, backgroundColor: theme.goldSoft, borderRadius: theme.radius.md, paddingHorizontal: 12, paddingVertical: 4 }]}>
+      <WifiOff size={16} color={theme.goldInk} />
+      <T size={12} color={theme.goldInk} style={{ flex: 1 }}>{words}</T>
+      <Press onPress={retry} label="حاول مجدداً" testID={testID ? `${testID}-retry` : undefined} style={{ paddingHorizontal: 6 }}>
+        <T size={13} bold color={theme.goldInk} style={{ textDecorationLine: "underline" }}>حاول مجدداً</T>
+      </Press>
+    </View>
+  );
   return (
     <View testID={testID} accessibilityLiveRegion="polite"
       style={{ backgroundColor: theme.goldSoft, borderRadius: theme.radius.md, padding: 12, gap: 8 }}>
       <View style={[rtlRow, { gap: 8, alignItems: "flex-start" }]}>
         <WifiOff size={18} color={theme.goldInk} />
-        <T size={13} color={theme.goldInk} style={{ flex: 1 }}>
-          دون اتصال. هذا آخر ما حفظناه على جهازك{at ? `، الساعة ${damascusTime(at)}` : ""}، وقد يكون تغيّر.
-        </T>
+        <T size={13} color={theme.goldInk} style={{ flex: 1 }}>{words}</T>
       </View>
       <PrimaryButton tone="soft" label="حاول مجدداً" onPress={retry} testID={testID ? `${testID}-retry` : undefined} />
     </View>
   );
 }
 
-/** What a screen reader hears when the order changes: one sentence, politely, kept off the screen so nothing moves. */
-const offscreen: ViewStyle = { position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0, left: 0, top: 0 };
+/** What a screen reader hears when the order changes: one sentence, politely. On the web it sits in a visually hidden
+ *  live region (clipped to one pixel, never `opacity: 0`, which some readers skip), so nothing on screen moves; on a
+ *  phone the system reads it out (announceForAccessibility). */
+const visuallyHidden = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", borderWidth: 0,
+  clip: "rect(0 0 0 0)", clipPath: "inset(50%)", whiteSpace: "nowrap" } as unknown as ViewStyle;
 export function StatusLine({ text, testID }: { text: string | null; testID?: string }) {
+  useEffect(() => {
+    if (text && Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(text);
+  }, [text]);
   return (
-    <View style={offscreen} pointerEvents="none" accessibilityLiveRegion="polite" role="status" testID={testID}>
+    <View style={visuallyHidden} pointerEvents="none" accessibilityLiveRegion="polite" role="status" testID={testID}>
       <T size={12}>{text ?? ""}</T>
     </View>
   );

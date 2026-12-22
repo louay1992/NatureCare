@@ -97,6 +97,8 @@ export function returnsBadge(card: Pick<OrderCard, "returns">) {
 }
 
 export const NO_APPOINTMENT = "لم يُحدّد وقت الوصول بعد";
+/** Her captain is named, but his number has not reached us. */
+export const NO_COURIER_PHONE = "لم يصلنا رقم الكابتن بعد.";
 
 /** The delivery window, told apart: confirmed with her, or proposed by the captain and not yet agreed. Damascus time;
  *  never an hour the server did not give. */
@@ -155,12 +157,13 @@ export function nextWords(order: Pick<OrderDetail, "stage" | "total" | "appointm
   }
 }
 
-/** The steps so far, oldest first. The server's steps are the order's status changes; a window agreed or a postponement
- *  changes the stage without one, so the stage she reads now closes the list (at the time the order last changed). */
-export function timelineSteps(order: Pick<OrderDetail, "timeline" | "stage" | "stage_label" | "updated_at">) {
-  const steps = [...order.timeline];
+/** The steps so far, oldest first. The server's steps are the order's status changes, each at its own time. A window
+ *  agreed or a postponement changes the stage without one, so the stage she reads now closes the list, with no time of
+ *  its own (`at: null`): the order's last change may be something else, and a step is never given a time it did not have. */
+export function timelineSteps(order: Pick<OrderDetail, "timeline" | "stage" | "stage_label">): { stage: Stage; at: string | null; label: string }[] {
+  const steps: { stage: Stage; at: string | null; label: string }[] = [...order.timeline];
   const last = steps[steps.length - 1];
-  if (!last || last.stage !== order.stage) steps.push({ stage: order.stage, at: order.updated_at, label: order.stage_label });
+  if (!last || last.stage !== order.stage) steps.push({ stage: order.stage, at: null, label: order.stage_label });
   return steps;
 }
 
