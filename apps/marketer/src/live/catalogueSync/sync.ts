@@ -66,8 +66,9 @@ export function waitRetry(tries: number, retryMs: unknown, random: () => number,
   const delay = Math.min(WAIT.max, Math.max(WAIT.min, spread));
   return { delay, tries: tries + 1, waited: waited + delay };
 }
-/** `failed`: the last try got no answer (failedWaitPlan). */
-export type WaitPlan = { delay: number; tries: number; waited: number; failed?: true; interrupted?: true };
+/** `failed`: a try of this wait got no answer (failedWaitPlan). It stays until an event starts a new wait, also when a
+ *  retry gets through first. */
+export type WaitPlan = { delay: number; tries: number; waited: number; failed?: true };
 /** The wait plan after a catalogue sync's outcome (App). Any answer but a wait ends it. A wait continues the budget
  *  running; once it is spent (or none runs), only an event (opening the app, a return, the connection back, pull to
  *  refresh, a notification, an offer boundary's one fire, the 15-minute safety check) starts another, never a retry
@@ -75,11 +76,9 @@ export type WaitPlan = { delay: number; tries: number; waited: number; failed?: 
  *  no answer starts one too: minutes offline with the screen on must not leave the return without retries. */
 export function nextWaitPlan(prev: WaitPlan | null, out: { mode: SyncOutcome["mode"]; retryMs?: number }, retry: boolean, random: () => number): WaitPlan | null {
   if (out.mode !== "wait" || (retry && !prev)) return null;
-  // A retry can get through before the jittered reconnect load. After consecutive
-  // failures remember the outage until that load, without renewing a retry's budget.
-  const running = !retry && (prev?.failed || prev?.interrupted) ? null : prev;
+  const running = prev?.failed && !retry ? null : prev;
   const next = waitRetry(running?.tries ?? 0, out.retryMs, random, running?.waited ?? 0);
-  return next && running?.interrupted ? { ...next, interrupted: true } : next;
+  return next && running?.failed ? { ...next, failed: true } : next;
 }
 /** The wait plan after a wait retry that failed (App): a lost or late answer (ServerError `connection`) is asked again
  *  after twice the last delay, and a server still busy after the driver's own tries (BUSY) after the longest wait, both
@@ -88,9 +87,7 @@ export function failedWaitPlan(prev: WaitPlan | null, problem: unknown, random: 
   const busy = BUSY.has(String(codeOf(problem)));
   if (!prev || (!busy && (problem as { connection?: unknown } | null | undefined)?.connection !== true)) return null;
   const next = waitRetry(prev.tries, busy ? WAIT.max : prev.delay * 2, random, prev.waited);
-  if (!next) return null;
-  if (prev.interrupted || (prev.failed && !busy)) return { ...next, failed: true, interrupted: true };
-  return { ...next, failed: true };
+  return next && { ...next, failed: true };
 }
 export type SyncIo = {
   call(rpc: string, args: { p_cursor: string | null; p_page: string | null }, signal?: AbortSignal): Promise<SyncAnswer>;
@@ -156,6 +153,9 @@ export function createCatalogueSync(io: SyncIo) {
         if (options.light && state.byKey.size) return { state, mode: "legacy", changed: false, stats, clockOffset: null };
         return legacy();
       }
+      // The first download, with the cards and the order it may still ask at its end (LOST_TRIES); a complete set that heals
+      // a broken copy has no cursor either.
+      const first = state.cursor === null;
       const ask = async (cursor: string | null, page: string | null): Promise<SyncAnswer> => {
         for (let attempt = 0; ; attempt++) {
           aborted(signal);
@@ -167,7 +167,7 @@ export function createCatalogueSync(io: SyncIo) {
             return answer;
           } catch (problem) {
             const busy = BUSY.has(String(codeOf(problem)));
-            const lost = !busy && cursor === null && (problem as { connection?: unknown } | null)?.connection === true;
+            const lost = !busy && (first || cursor === null) && (problem as { connection?: unknown } | null)?.connection === true;
             if (!busy && !(lost && attempt < LOST_TRIES)) throw problem;
             if (busy && attempt >= RETRY.tries) {
               // Still busy: an online error with its code (not the offline mode, not a definitive refusal).

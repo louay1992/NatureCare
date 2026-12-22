@@ -114,11 +114,15 @@ class AndroidCatalogue5200:
         return parse_am_start(self.ui.adb("shell", "am start -W -n %s/.MainActivity" % self.ui.PKG, check=False))
 
     def app_texts(self, root):
-        return [t for n in self.ui.nodes(root) if n.get("package") == self.ui.PKG
+        """What the app shows, without what she typed: the search box keeps the code, and says nothing about the list."""
+        return [t for n in self.ui.nodes(root) if n.get("package") == self.ui.PKG and n.get("class") != "android.widget.EditText"
                 for t in (n.get("text") or "", n.get("content-desc") or "") if t]
 
     def anr_dialog(self, root):
         for n in self.ui.nodes(root):
+            # The app's own error screen (DiagnosticBoundary): a crash of the interface, named as one.
+            if "تعذّر عرض هذه الصفحة" in (n.get("text") or ""):
+                raise AssertionError("the app crashed to its error screen «تعذّر عرض هذه الصفحة»")
             if n.get("resource-id") == "android:id/aerr_wait":
                 self.health["anr_dialogs"] += 1
                 self.ui.adb("shell", "input tap %d %d" % self.ui.center(n), check=False)

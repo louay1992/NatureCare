@@ -87,6 +87,9 @@ const placeReview = process.env.REVIEW_PLACE === "1" ? require("./review-place.c
 // The home's hero stage (review-home-stage.cjs): every panel filled with synthetic data, for the owner's preview.
 const homeStageReview = process.env.REVIEW_HOME_STAGE === "1" ? require("./review-home-stage.cjs").createHomeStageFixture(catalog) : null;
 homeStageReview?.install(catalog);
+// Quick searches over 4,603 products on a slowed processor (22 December 2026): review-catalogue-search.cjs.
+const catalogueSearchReview = process.env.REVIEW_CATALOGUE_SEARCH === "1" ? require("./review-catalogue-search.cjs").createCatalogueSearchFixture() : null;
+catalogueSearchReview?.install(catalog);
 const productsHomeReview = process.env.REVIEW_PRODUCTS_HOME === "1" ? require("./review-products-home.cjs").createProductsHomeFixture(catalog) : null;
 productsHomeReview?.install(catalog);
 // Time-limited discounts (offers phase 2, 7 December 2026): review-offers.cjs, on top of the products entry's fixture.
@@ -776,6 +779,11 @@ const server = http.createServer((q, r) => {
   if (offersReview) {
     await require("./review-offers.cjs").runOffersReview({ page, shot, out, fixture: offersReview });
     assert.deepEqual(errors, [], "the offers review has no browser runtime errors");
+    return;
+  }
+  if (catalogueSearchReview) {
+    await require("./review-catalogue-search.cjs").runCatalogueSearchReview({ page, shot, out, openAllProducts });
+    if (process.env.SEARCH_COUNT_ONLY !== "1") assert.deepEqual(errors, [], "the quick catalogue searches have no browser runtime errors");
     return;
   }
   if (productsHomeReview) {

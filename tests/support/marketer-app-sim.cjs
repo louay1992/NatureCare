@@ -52,6 +52,7 @@ function effect(text,mark,file){
 const appText=stripTypeScriptTypes(`
 const cacheKey = (owner: string) => "workspace." + owner;
 ${piece(APP,'const same = <T,>(','\nconst empty','App.tsx').replace('<T,>','<T>').replace(/\nconst empty$/,'')}
+${piece(APP,'const catalogueMeta = (','});','App.tsx')}
 ${piece(APP,'function partProblem(','\n}','App.tsx')}
 ${piece(APP,'const loadWorkspace = useCallback(','\n  }, []);','App.tsx')}
 ${piece(APP,'const reload = useCallback(','[loadWorkspace, workspaceRequests]);','App.tsx')}

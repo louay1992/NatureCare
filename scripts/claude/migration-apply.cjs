@@ -65,7 +65,11 @@ function plan({ files, journal: saved, database, held = [] }) {
 /** The reason a text cannot run inside one guarded transaction, or null. */
 function textProblem(source) {
   if (source.includes(tag)) return `contains the quoting tag ${tag}`;
-  const own = source.split('\n').filter(line => /^\s*(?:begin|commit|rollback|start\s+transaction)(?:\s+(?:work|transaction))?\s*;/i.test(line));
+  // The lines of the migration itself: a procedure may commit inside its dollar-quoted body. Such a line stays indented,
+  // because the script takes the first whole-line begin; and commit; away (`strip` below).
+  const outside = source.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|(\$(?:[A-Za-z_]\w*)?\$)([\s\S]*?)\1/g,
+    (all, quote, body) => (quote && !/^(?:begin|commit);$/m.test(body) ? quote + quote : all));
+  const own = outside.split('\n').filter(line => /^\s*(?:begin|commit|rollback|start\s+transaction)(?:\s+(?:work|transaction))?\s*;/i.test(line));
   if (own.length && own.join() !== 'begin;,commit;') return 'has transaction lines other than one whole-line begin; and commit;';
   const code = source.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
   if (/\b(?:create|drop)\s+(?:unique\s+)?index\s+concurrently\b|\breindex\b[^;]*\bconcurrently\b|^\s*vacuum\b/im.test(code)) return 'has a statement that cannot run in a transaction';

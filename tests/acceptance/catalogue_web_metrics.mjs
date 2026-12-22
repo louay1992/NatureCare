@@ -90,6 +90,9 @@ export function verdicts(report) {
     const s = opens.second?.server ?? {};
     out.push(["second open is a delta, never a full download", (s.sync_calls ?? 0) >= 1 && !s.full_download,
       `sync calls ${s.sync_calls}, complete ${s.complete_calls}, old full reads ${s.legacy_full_reads}, bytes ${s.bytes}`]);
+    const later = [["second", opens.second ?? {}], ...["cold", "warm"].flatMap((kind) => (opens[kind] ?? []).map((r, i) => [`${kind} ${i + 1}`, r]))];
+    const blank = later.filter(([, r]) => r.usable_ms == null).map(([name]) => name);
+    out.push(["every later open makes the catalogue usable", !blank.length, blank.length ? `never usable: ${blank.join(", ")}` : `${later.length} opens`]);
     for (const kind of ["cold", "warm"]) {
       const runs = opens[kind] ?? [];
       const full = runs.flatMap((r, i) => (r.server?.full_download ? [i + 1] : []));

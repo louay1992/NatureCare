@@ -51,8 +51,8 @@ test("heap growth is unbounded only when it climbs at every open, by 30 % and 10
 const report = ({ second = [row()], heaps = [40 * MB, 41 * MB, 40 * MB, 42 * MB, 41 * MB], live = true, wide = true, health = { crashes: 0, longest_task_ms: 900 } } = {}) => ({
   opens: { first: { usable_ms: 20000, listed: 4612, server: classifyCalls([row({ complete: true, cards: 4600 })]) },
     second: { usable_ms: 1800, server: classifyCalls(second) },
-    cold: heaps.map((h) => ({ server: classifyCalls([row()]), heap: { used_after_gc: h } })),
-    warm: heaps.map((h) => ({ server: classifyCalls([row()]), heap: { used_after_gc: h } })) },
+    cold: heaps.map((h) => ({ usable_ms: 1500, server: classifyCalls([row()]), heap: { used_after_gc: h } })),
+    warm: heaps.map((h) => ({ usable_ms: 1200, server: classifyCalls([row()]), heap: { used_after_gc: h } })) },
   live: { away_s: 65, visible_ms: 4000, server: classifyCalls([row({ patch_rows: 2, removed: 1 })]), hidden: { ok: live, detail: "count 0" },
     price: { ok: true, detail: "1085700" }, availability: { ok: true, detail: "shown" }, wide: { ok: wide, detail: "«عرض المتجر الشامل NCW» on NCX00033" } },
   health,
@@ -64,6 +64,15 @@ test("a healthy run passes every check", () => assert.deepEqual(failing(report()
 test("a second open that downloads everything, or does not sync at all, fails", () => {
   assert.deepEqual(failing(report({ second: [row({ complete: true })] })), ["second open is a delta, never a full download"]);
   assert.deepEqual(failing(report({ second: [] })), ["second open is a delta, never a full download"]);
+});
+
+test("a later open that never shows the catalogue fails", () => {
+  for (const [kind, name] of [["second", "second"], ["cold", "cold 2"], ["warm", "warm 2"]]) {
+    const r = report();
+    (kind === "second" ? r.opens.second : r.opens[kind][1]).usable_ms = null;
+    assert.deepEqual(failing(r), ["every later open makes the catalogue usable"], name);
+    assert.match(verdicts(r).find(([, ok]) => !ok)[2], new RegExp(name));
+  }
 });
 
 test("a climbing heap, a missed live change, a crash and a freeze fail", () => {

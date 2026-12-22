@@ -104,7 +104,10 @@ const phoneOf = (session: Session | null) => session?.user.email?.split("@")[0] 
 type Snapshot = { profile: Profile; catalog: Catalog; orders: Order[] };
 /** `catalogue`: the change-only sync's cursor and labels (catalogueSync/), absent in a copy of an earlier version. */
 type CatalogueMeta = { cursor: string | null; labels: LabelState | null; nextChangeAt: string | null };
+const catalogueMeta = (state: CatalogueState): CatalogueMeta => ({ cursor: state.cursor, labels: state.labels, nextChangeAt: state.nextChangeAt });
 type CachedWorkspace = { supervisorSale?: boolean; at: number; sessionId?: string; snapshot: Snapshot; catalogue?: CatalogueMeta | null; cursor?: string | null };
+/** What the copy on the phone was written from, compared part by part before the next write (unchangedWorkspace). */
+type SavedWorkspace = Snapshot & { sessionId: string | undefined; supervisorSale: boolean; labels: LabelState | null };
 const cacheKey = (owner: string) => "workspace." + owner;
 /** Per account: when the catalogue and the full order history were last read, and the day of the installation report
  *  (workspaceSync.ts). Forgotten with the account. */
@@ -180,13 +183,14 @@ function Home() {
   // The last successful load (any kind), for the return-to-the-app gate; what was last written to the phone.
   const lastSyncAt = useRef<number | undefined>(undefined);
   // `at`: the time written into that copy; `written`: the vault took it (a confirmation stamp names only such a copy).
-  const savedWorkspace = useRef<{ owner: string; record: Record<string, unknown>; at: number; written: boolean } | undefined>(undefined);
+  const savedWorkspace = useRef<{ owner: string; record: SavedWorkspace; at: number; written: boolean } | undefined>(undefined);
   // The parts the server last answered for the account, kept as they land (the rendered snapshot reaches snapshotRef only
   // after a commit): what a light sync keeps or merges into.
   const confirmed = useRef<{ owner: string; catalog?: Catalog; orders?: Order[] }>({ owner: "" });
   // The change-only catalogue sync's state for the account (catalogueSync/merge.ts): her cards by key, their order, the
   // top-level keys, the cursor and the availability labels. Each sync asks only what changed since the cursor.
-  const catalogueSync = useRef<{ owner: string; state: CatalogueState } | null>(null);
+  // `at`: when the server last confirmed the catalogue at that cursor (a wide event's wait confirms nothing).
+  const catalogueSync = useRef<{ owner: string; state: CatalogueState; at: number } | null>(null);
   // The catalogue's next offer, campaign or collection boundary (a foreground sync then, catalogue-delta spec §10.3).
   const [nextChangeAt, setNextChangeAt] = useState<string | null>(null);
   const [changeTick, setChangeTick] = useState(0);
@@ -223,7 +227,7 @@ function Home() {
     const adoptKept = (kept: CachedWorkspace) => {
       if (catalogueSync.current?.owner === user) return;
       const meta = kept.catalogue ?? null;
-      catalogueSync.current = { owner: user, state: stateFromCatalog(kept.snapshot.catalog, kept.cursor ?? null, meta?.labels ?? null, meta?.nextChangeAt ?? null) };
+      catalogueSync.current = { owner: user, state: stateFromCatalog(kept.snapshot.catalog, kept.cursor ?? null, meta?.labels ?? null, meta?.nextChangeAt ?? null), at: kept.at };
       // As old as the copy: the notice that the labels may have changed stays until a sync confirms them.
       if (meta?.labels) acceptSyncedLabels(meta.labels, kept.at);
     };
@@ -241,7 +245,8 @@ function Home() {
       const start = catalogueStart({ held: known(), onScreen: onScreen(), kept, supervisorSale: sale });
       const out = await service.catalogueSync(start, { supervisorSale: sale, signal, light });
       if (current()) {
-        catalogueSync.current = { owner: user, state: out.state };
+        const before = catalogueSync.current?.owner === user ? catalogueSync.current.at : kept?.at;
+        catalogueSync.current = { owner: user, state: out.state, at: out.mode === "wait" && before !== undefined ? before : Date.now() };
         // A wait retry that brought no new label draws none again: only the time they were confirmed moves.
         if (retry && out.state.labels === start.labels) { if (out.mode !== "legacy") confirmSyncedLabels(out.state.labels); }
         else acceptSyncedLabels(out.mode === "legacy" ? null : out.state.labels);
@@ -254,10 +259,18 @@ function Home() {
       }
       return out.state.catalog;
     };
+    const keepCopy = (record: SavedWorkspace, meta: CatalogueMeta | null, at: number) => {
+      const entry = { owner: user, record, at, written: false };
+      savedWorkspace.current = entry;
+      // Do not persist team codes, pending applications or team permissions in the sales cache.
+      void vault.set(cacheKey(user), { at, sessionId: record.sessionId, supervisorSale: record.supervisorSale,
+        snapshot: { profile: { ...record.profile, supervision: undefined }, catalog: record.catalog, orders: record.orders }, catalogue: meta })
+        .then(() => { entry.written = true; }).catch(() => {});
+    };
     // A wide event's wait retry (the wait timer below): the catalogue sync alone, from the state held for her, on the
-    // storefront of the workspace on screen, and only its catalogue lands. No session check, profile, orders, sync
-    // cursors (it never counts toward ORDERS_FULL_EVERY) or copy on the phone: the event that started the wait read
-    // those, and the next event writes the copy. A retry that lost its answer is asked again within
+    // storefront of the workspace on screen, and only its catalogue lands. No session check, profile, orders or sync
+    // cursors (it never counts toward ORDERS_FULL_EVERY): the event that started the wait read those. The retry that ends
+    // the wait writes the copy on the phone, with the orders that event read. A retry that lost its answer is asked again within
     // the same budget (failedWaitPlan); a refused one ends the wait, and the next event asks again.
     if (options?.waitRetry) {
       const held = catalogueSync.current?.owner === user ? catalogueSync.current.state : null;
@@ -280,6 +293,10 @@ function Home() {
       if (!current()) return;
       if (confirmed.current.owner === user && confirmed.current.catalog !== undefined) confirmed.current = { ...confirmed.current, catalog };
       setSnapshot((s) => (s && s.catalog !== catalog ? { ...s, catalog } : s));
+      // The event is over: until now the copy was hers at the cursor before it (copyAtCursor). As old as its orders.
+      const ended = catalogueSync.current, saved = savedWorkspace.current;
+      if (ended?.owner === user && !ended.state.wait && saved?.owner === user)
+        keepCopy({ ...saved.record, profile, catalog, labels: ended.state.labels }, catalogueMeta(ended.state), lastSyncAt.current ?? ended.at);
       return;
     }
     if (downloadRef.current) { setDownloadProof(undefined); fail(""); }
@@ -443,21 +460,18 @@ function Home() {
         const synced = catalogueSync.current?.owner === user && catalogueSync.current.state.catalog === catalog ? catalogueSync.current.state : null;
         // A wide event still waits: the copy at her cursor, not the screen that is ahead of it (copyAtCursor).
         const held = synced ? copyAtCursor(synced) : null;
-        const meta: CatalogueMeta | null = held ? { cursor: held.cursor, labels: held.labels, nextChangeAt: held.nextChangeAt } : null;
+        const meta = held ? catalogueMeta(held) : null;
         const record = { catalog: held?.catalog ?? catalog, orders, profile, sessionId: id, supervisorSale, labels: meta?.labels ?? null };
         const saved = savedWorkspace.current?.owner === user ? savedWorkspace.current : undefined;
-        // Nothing to write, and nothing the server confirmed as of now: the event's end stamps or writes the copy.
+        // Nothing to write, and nothing the server confirmed as of now: the retry that ends the event writes the copy.
         if (held !== synced && unchangedWorkspace(saved?.record, record)) return;
         if (unchangedWorkspace(saved?.record, record)) {
           const stamp = confirmedStamp(saved, Date.now(), meta?.cursor);
           if (stamp) void vault.set(confirmedKey(user), stamp).catch(() => {});
           return;
         }
-        const entry = { owner: user, record, at: Date.now(), written: false };
-        savedWorkspace.current = entry;
-        // Do not persist team codes, pending applications or team permissions in the sales cache.
-        void vault.set(cacheKey(user), { at: entry.at, sessionId: id, supervisorSale,
-          snapshot: { profile: { ...profile, supervision: undefined }, catalog: record.catalog, orders }, catalogue: meta }).then(() => { entry.written = true; }).catch(() => {});
+        // Written for its new orders or profile while the event waits, it is still as old as its catalogue.
+        keepCopy(record, meta, held !== synced ? catalogueSync.current!.at : Date.now());
       } else {
         savedWorkspace.current = undefined;
         tracking.clear();

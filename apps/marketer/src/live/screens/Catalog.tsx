@@ -208,13 +208,14 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     return provinceFilter ? found.filter((p) => inProvince(provinceFilter, p.id, familyOptions(p).map((o) => o.id))) : found;
   }, [source, category, search, favoriteIds, offerTime, provinceFilter, pricing, availability, need, hideAmounts]);
   const items = useMemo(() => results(filters,shown.sort),[results,filters,shown.sort]);
-  const { rows, more } = useProductRows(items, columns, JSON.stringify([search, category, collection, filters, shown.sort, provinceFilter?.province_id]));
+  const { rows, scope, more } = useProductRows(items, columns, JSON.stringify([search, category, collection, filters, shown.sort, provinceFilter?.province_id]));
   const active = filterCount(filters);
   const hasFilters = Boolean(query || active || category || current || provinceFilter);
   // The chip shows inside a category and a search (and stays while it filters, with its ✕).
   const showProvinceChip = !pricing && availability != null && Boolean(provinceFilter || category || search.trim());
   const categoryName = catalog.categories.find((place) => place.id === category)?.name;
-  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, shown.sort, provinceFilter]);
+  // A new answer starts from its top, once its rows are in the list.
+  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [scope]);
   // The web hides this tab with display:none while a product is open, and the browser forgets the list's offset: it is
   // kept here and put back when the tab shows again (web/paneOffset.ts). The phones keep their native scroll.
   const [paneOffset] = useState(() => (Platform.OS === "web" ? createPaneOffset() : null));

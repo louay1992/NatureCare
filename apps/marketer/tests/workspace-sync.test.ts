@@ -175,7 +175,7 @@ test("unchanged data writes nothing to the phone", () => {
   const app = read("live/App.tsx");
   const save = app.slice(app.indexOf("const save = ("), app.indexOf("if (!keepLocal) {", app.indexOf("const save = (")));
   assert.ok(save.includes("unchangedWorkspace("), "save compares before writing");
-  assert.ok(save.indexOf("unchangedWorkspace(") < save.indexOf("vault.set(cacheKey(user)"));
+  assert.ok(save.indexOf("unchangedWorkspace(") < save.indexOf("keepCopy("));
   assert.ok(save.includes("reportInstallationOnce(user, syncCursors)") && !/reportInstallation\(\)/.test(save));
 });
 

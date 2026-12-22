@@ -31,7 +31,7 @@ test("App stamps an unchanged sync, reads the stamp with the copy and forgets it
   const save = app.slice(app.indexOf("const save = ("), app.indexOf("if (!keepLocal) {", app.indexOf("const save = (")));
   const unchanged = save.slice(save.indexOf("if (unchangedWorkspace("));
   assert.match(unchanged, /^if \(unchangedWorkspace\(saved\?\.record, record\)\) \{\s*const stamp = confirmedStamp\(saved, Date\.now\(\), [^)]*\);\s*if \(stamp\) void vault\.set\(confirmedKey\(user\), stamp\)/);
-  assert.match(save, /\.then\(\(\) => \{ entry\.written = true; \}\)/, "a copy counts as written once the vault took it");
+  assert.match(app, /\.then\(\(\) => \{ entry\.written = true; \}\)/, "a copy counts as written once the vault took it");
   assert.match(app, /keptAt\(kept, stamp\)/, "the copy read on the phone carries the confirmed time");
   const logout = app.slice(app.indexOf("async function logout()"), app.indexOf("async function loginWithBiometric()"));
   assert.ok(logout.includes("vault.remove(confirmedKey(current))"));
@@ -260,10 +260,19 @@ test("a load that ends in a wide event's wait keeps the copy at its cursor, and 
   const app = read("live/App.tsx");
   const save = app.slice(app.indexOf("const save = (catalog: Catalog, orders: Order[]) => {"), app.indexOf("if (!keepLocal) {"));
   assert.match(save, /const held = synced \? copyAtCursor\(synced\) : null;/);
-  assert.match(save, /cursor: held\.cursor, labels: held\.labels, nextChangeAt: held\.nextChangeAt/);
+  assert.match(save, /const meta = held \? catalogueMeta\(held\) : null;/);
+  assert.match(app, /const catalogueMeta = \(state: CatalogueState\): CatalogueMeta => \(\{ cursor: state\.cursor, labels: state\.labels, nextChangeAt: state\.nextChangeAt \}\);/);
   assert.match(save, /const record = \{ catalog: held\?\.catalog \?\? catalog, /);
   assert.match(save, /if \(held !== synced && unchangedWorkspace\(saved\?\.record, record\)\) return;/);
-  assert.match(save, /snapshot: \{ profile: \{ \.\.\.profile, supervision: undefined \}, catalog: record\.catalog, orders \}/, "the copy written is the record compared");
+  assert.match(save, /keepCopy\(record, meta, held !== synced \? catalogueSync\.current!\.at : Date\.now\(\)\);/, "a copy at the cursor is as old as its catalogue");
+  assert.match(app, /snapshot: \{ profile: \{ \.\.\.record\.profile, supervision: undefined \}, catalog: record\.catalog, orders: record\.orders \}/, "the copy written is the record compared");
+});
+
+test("the retry that ends a wait keeps the profile she has now with its catalogue", () => {
+  // Her team changed during the wait and that load lost its parts: the last record still named the team before.
+  const app = read("live/App.tsx");
+  const from = app.indexOf("if (options?.waitRetry) {"), branch = app.slice(from, app.indexOf("if (downloadRef.current) { setDownloadProof", from));
+  assert.match(branch, /keepCopy\(\{ \.\.\.saved\.record, profile, catalog, labels: ended\.state\.labels \}/);
 });
 
 test("tries that failed without an answer leave the next event a budget of its own", () => {
@@ -275,7 +284,13 @@ test("tries that failed without an answer leave the next event a budget of its o
   assert.ok(plan && plan.waited >= WAIT.budget - WAIT.max, "the failed tries spent it");
   assert.deepEqual(nextWaitPlan(plan, wait, false, middle), { delay: 2_000, tries: 1, waited: 2_000 }, "the connection back: a new wait");
   const retried = nextWaitPlan({ delay: 4_000, tries: 4, waited: 12_000, failed: true as const }, wait, true, middle);
-  assert.deepEqual(retried, { delay: 2_000, tries: 5, waited: 14_000 }, "a retry that got through goes on in the same budget");
+  assert.deepEqual(retried, { delay: 2_000, tries: 5, waited: 14_000, failed: true }, "a retry that got through goes on in the same budget");
+  // The retry due first after the loss can get through before the load of the returning connection: that load still
+  // starts a wait of its own (found in the review of #527), once.
+  const spent = nextWaitPlan({ delay: 10_000, tries: 40, waited: 295_000, failed: true }, wait, true, middle);
+  const back = nextWaitPlan(spent, wait, false, middle);
+  assert.deepEqual(back, { delay: 2_000, tries: 1, waited: 2_000 }, "a retry that got through first does not hide the loss");
+  assert.equal(nextWaitPlan(back, wait, false, middle)?.waited, 4_000, "the next event goes on in that budget");
   const answered = { delay: 2_000, tries: 9, waited: 100_000 };
   assert.equal(nextWaitPlan(answered, wait, false, middle)?.waited, 102_000, "a wait that was answered is one budget, as before");
 });
