@@ -43,6 +43,7 @@ export async function resolveWorkspace(
     error ||
     signal.aborted ||
     !data?.ok ||
+    (server.production && (data.privateAccess !== true || data.storeId !== accountId)) ||
     data.role !== role ||
     !data.teamId ||
     !data.storeId ||

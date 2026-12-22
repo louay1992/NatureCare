@@ -129,12 +129,17 @@ async function execute(deps: Dependencies, token: string, body: Data, verifiedMa
   if (deps.webRelease && !owner && !seat) return fail("forbidden");
   if (!seat && !owner && !["revoke", "export", "delete"].includes(action)) return fail("outside_sample");
   actor.country = seat?.country ?? "XX";
+  // Check the verified identity before disclosing a workspace or reading
+  // any assistant data. Keep withdrawal and data rights available on removal.
+  const privacy = ["revoke", "delete", "export"].includes(action);
+  const privateAccess = !!(deps.webRelease && !owner && deps.conversation?.approved?.(actor.account));
+  if (deps.webRelease && !owner && !privateAccess && !privacy) return fail("forbidden");
   if (action === "workspace") {
     if (
       !seat || owner || seat.role !== selector.role || !seat.skills.includes("sale.prepare") ||
       (selector.teamId !== undefined && selector.teamId !== seat.team)
     ) return fail("outside_sample");
-    return { ok: true, role: seat.role, teamId: seat.team, storeId: seat.store, plan: seat.plan };
+    return { ok: true, ...(privateAccess ? { privateAccess: true } : {}), role: seat.role, teamId: seat.team, storeId: seat.store, plan: seat.plan };
   }
   const scope = {
     accountId: actor.account,
@@ -273,6 +278,7 @@ async function execute(deps: Dependencies, token: string, body: Data, verifiedMa
     const latest = await read();
     if (!await stillMember()) return fail("forbidden");
     if (action === "export") return { ok: true, permissions: latest.permissions };
+    if (deps.webRelease && !privateAccess) return { ok: true, eligible: false, consent: false };
     const access = effective(latest);
     const sales = !!seat && authorizeTask(salesProbe, actor, access).ok;
     const eligible = sales ||

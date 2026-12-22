@@ -23,7 +23,7 @@ import Animated, {
   Easing, ReduceMotion, cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withRepeat,
   withSequence, withTiming, type SharedValue,
 } from "react-native-reanimated";
-import { OTP_COLS, OTP_LENGTH, SWEEP_LOOP, cleanCode, otpTimeline as T, scramble, slotOf } from "./otp.ts";
+import { OTP_COLS, OTP_LENGTH, SWEEP_LOOP, cleanCode, nextCode, otpTimeline as T, scramble, slotOf } from "./otp.ts";
 import { EASE_IN_OUT, EASE_OUT } from "./curves";
 import type { HapticHandler } from "./haptics";
 import type { SoundHandler } from "./sound";
@@ -238,13 +238,21 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
     for (let i = before; i < code.length; i++) arrival.current[i] = (i - before) * T.flipStagger;
     previous.current = code;
   }
+  // The code as the field last reported it: two keys can arrive before the screen hands the first one back as `value`.
+  const latest = useRef(code);
+  const given = useRef(code);
+  if (given.current !== code) { given.current = code; latest.current = code; }
   const change = (text: string) => {
     if (disabled || phase !== "entry" || clearing) return;
-    const next = cleanCode(text);
-    if (next === code) return;
-    if (next.length > code.length) {
-      const pasted = next.length - code.length > 1;
-      if (pasted) for (let i = code.length; i < next.length; i++) later((i - code.length) * T.flipStagger, () => sound?.("otp_digit", { index: i }));
+    // In typing order whatever the native cursor did: the input has no controlled selection, which a slow phone could
+    // put back stale between two keys (213456 instead of 123456).
+    const prev = latest.current;
+    const next = nextCode(prev, text);
+    if (next === prev) return;
+    latest.current = next;
+    if (next.length > prev.length) {
+      const pasted = next.length - prev.length > 1;
+      if (pasted) for (let i = prev.length; i < next.length; i++) later((i - prev.length) * T.flipStagger, () => sound?.("otp_digit", { index: i }));
       else sound?.("otp_digit", { index: next.length - 1 });
       haptic?.("selection");
     } else haptic?.("light");
@@ -324,7 +332,6 @@ export const OtpField = forwardRef<OtpFieldHandle, OtpFieldProps>(function OtpFi
           spellCheck={false}
           caretHidden
           contextMenuHidden={false}
-          selection={{ start: code.length, end: code.length }}
           accessibilityLabel={label}
           accessibilityHint="اكتبي الأرقام أو الصقي الرمز من الرسالة."
           accessibilityValue={{ text: status }}

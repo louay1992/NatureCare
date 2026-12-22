@@ -22,6 +22,9 @@ on:
       - 'supabase/functions/_shared/diagnostics-core.js'
       - 'tests/database-fixture.cjs'
       - 'tests/goals-fixture.cjs'
+      - 'tests/catalogue-offer-fixture.cjs'
+      - 'tests/support/catalogue-delta-fixture.cjs'
+      - 'tests/support/catalogue-sync-client.cjs'
       - 'diagnostics-core.*'
       - 'packages/diagnostics-native/**'
       - 'supabase/migrations/20261203020000_club_tier_push.sql'
@@ -107,12 +110,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir output
-          apk=output/NatureCare-Marketer-1.9.3-candidate.apk
+          apk=output/NatureCare-Marketer-1.9.4-candidate.apk
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
           tools="$ANDROID_HOME/build-tools/37.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk" > output/signature.txt
           "$tools/aapt2" dump badging "$apk" > output/badging.txt
-          grep -F "package: name='net.naturecare.marketer' versionCode='10903' versionName='1.9.3'" output/badging.txt
+          grep -F "package: name='net.naturecare.marketer' versionCode='10904' versionName='1.9.4'" output/badging.txt
           unzip -tq "$apk"
           unzip -Z1 "$apk" > output/contents.txt
           grep -Fx 'assets/index.android.bundle' output/contents.txt
@@ -126,6 +129,6 @@ jobs:
           (cd output && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: NatureCare-Marketer-1.9.3-candidate
+          name: NatureCare-Marketer-1.9.4-candidate
           path: apps/marketer/output/
           retention-days: 14

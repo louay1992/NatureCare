@@ -14,7 +14,9 @@ export const idleParts: WorkspaceParts = { catalog: { loading: false }, orders: 
 /** `light`: a background sync of a workspace already on screen (workspaceSync.ts planWorkspaceRead): the catalogue only
  *  when due, the first page of orders merged by id. `catalogue`: read the catalogue in that sync (an offer boundary).
  *  `order`: an order notification's order, read in full history when the first page does not hold it (readWorkspace). */
-export type WorkspaceReloadOptions = { keepSnapshot?: boolean; background?: boolean; light?: boolean; catalogue?: boolean; order?: string };
+/** `waitRetry`: a wide event's wait retry (App's wait timer, catalogueSync/sync.ts `wait`): the catalogue sync alone, from
+ *  the state held for her, run beside the loads (createWorkspaceRequests `side`); no session check, profile or orders. */
+export type WorkspaceReloadOptions = { keepSnapshot?: boolean; background?: boolean; light?: boolean; catalogue?: boolean; order?: string; waitRetry?: boolean };
 
 function cancelledLoad() {
   const error = Error("Workspace load cancelled");
@@ -26,9 +28,13 @@ function cancelledLoad() {
 export function createWorkspaceRequests() {
   type Request = { controller: AbortController; promise: Promise<void>; replacement?: Promise<void> };
   let active: Request | undefined;
+  let beside: AbortController | undefined;
   return {
     run(load: (signal: AbortSignal) => Promise<void>, background = false): Promise<void> {
       if (background && active) return active.promise;
+      // A load reads the catalogue too: a wait retry running beside it is no longer needed.
+      beside?.abort();
+      beside = undefined;
       const previous = active;
       const controller = new AbortController();
       const { signal } = controller;
@@ -53,9 +59,92 @@ export function createWorkspaceRequests() {
       }
       return promise;
     },
+    /** Whether a load is in flight (a background reload now would join it). */
+    busy: () => !!active,
+    /** A wait retry (App): it joins a load in flight, which reads the catalogue too; alone it runs on its own signal and
+     *  never becomes the active load, so an automatic reload meanwhile is not joined to it (it would lose its session,
+     *  profile and orders reads) but starts in full and cancels it. A sign-out (cancel) stops it too. */
+    side(load: (signal: AbortSignal) => Promise<void>): Promise<void> {
+      if (active) return active.promise;
+      beside?.abort();
+      const controller = new AbortController();
+      beside = controller;
+      return Promise.resolve().then(async () => {
+        if (controller.signal.aborted) throw cancelledLoad();
+        await load(controller.signal);
+        if (controller.signal.aborted) throw cancelledLoad();
+      }).finally(() => { if (beside === controller) beside = undefined; });
+    },
     cancel() {
       active?.controller.abort();
       active = undefined;
+      beside?.abort();
+      beside = undefined;
+    },
+  };
+}
+
+export type WaitTimers = { set(run: () => void, ms: number): unknown; clear(timer: unknown): void };
+/** A wide event's wait retries (catalogueSync/sync.ts `wait`, App): each catalogue sync's outcome calls `plan` with the
+ *  next try's delay, or null to end the waits; the timer then runs one retry (`retry`, the catalogue sync alone) through
+ *  the workspace requests' `side`, only while `active` (the foreground). `pause` and `resume` follow the app's state,
+ *  `stop` ends the waits (a sign-out, another account).
+ *  A retry that joined a load in flight is not the try it was meant to be when that load's catalogue answer had already
+ *  landed (or the load read none): once the load ends with no outcome planned meanwhile, the retry runs at once. A retry
+ *  cancelled by a load that read no catalogue is armed again after its delay. An outcome planned meanwhile (the joined
+ *  load's own answer) is the try, so a load is never doubled; and the chain never stalls until the safety check
+ *  (review of the app, acceptance round 5: one retry in 60 s instead of 25 when the orders read outlasted the delay). */
+export function createWaitRetries(deps: {
+  requests: { busy(): boolean; side(load: (signal: AbortSignal) => Promise<void>): Promise<void> };
+  retry: (signal: AbortSignal) => Promise<void>;
+  active: () => boolean;
+  timers?: WaitTimers;
+}) {
+  const timers: WaitTimers = deps.timers ?? { set: (run, ms) => setTimeout(run, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) };
+  /** The planned delay (null: no wait), the delay of the next arming, and each outcome's turn. */
+  let delay: number | null = null;
+  let next = 0;
+  let turn = 0;
+  let timer: { id: unknown } | null = null;
+  let running: object | null = null;
+  const disarm = () => { if (timer) { timers.clear(timer.id); timer = null; } };
+  const arm = () => {
+    if (delay === null || running || timer || !deps.active()) return;
+    const own: { id: unknown } = { id: undefined };
+    timer = own;
+    own.id = timers.set(() => { if (timer === own) { timer = null; fire(); } }, next);
+  };
+  const fire = () => {
+    if (delay === null) return;
+    const token = {};
+    running = token;
+    const seen = turn;
+    const joined = deps.requests.busy();
+    void deps.requests.side(deps.retry).catch(() => {}).then(() => {
+      if (running !== token) return;
+      running = null;
+      // An outcome came meanwhile: `plan` armed what follows (or ended the waits).
+      if (seen !== turn || delay === null) return;
+      next = joined ? 0 : delay;
+      arm();
+    });
+  };
+  return {
+    plan(ms: number | null) {
+      turn++;
+      disarm();
+      running = null;
+      delay = ms;
+      next = ms ?? 0;
+      arm();
+    },
+    pause: disarm,
+    resume: arm,
+    stop() {
+      turn++;
+      disarm();
+      running = null;
+      delay = null;
     },
   };
 }
@@ -75,6 +164,15 @@ export function startParts(shown: Record<WorkspacePart, boolean>, fromCache = fa
 export function finishPart(parts: WorkspaceParts, part: WorkspacePart, error?: string): WorkspaceParts {
   const waited = parts[part].loading;
   return { ...parts, [part]: error && waited ? { loading: false, error } : { loading: false }, refreshing: parts.refreshing.filter((p) => p !== part) };
+}
+
+/** The copy kept on the phone, read after the load started: it takes the place of each part the server has not answered
+ *  (`shown` false). One still on its way is then refreshed; one that failed shows the copy without its message. */
+export function fillParts(parts: WorkspaceParts, shown: Record<WorkspacePart, boolean>): WorkspaceParts {
+  const late = (["catalog", "orders"] as const).filter((part) => !shown[part]);
+  const filled = { ...parts, refreshing: [...parts.refreshing, ...late.filter((part) => parts[part].loading)] };
+  for (const part of late) filled[part] = { loading: false };
+  return filled;
 }
 
 type KeptWorkspace = { at: number; sessionId?: string; supervisorSale?: boolean; snapshot: { profile: { role?: string; membership?: string | null; must_change_password?: boolean | null } } };

@@ -1,3 +1,4 @@
+import { salesDay } from "./salesCoach.ts";
 import { normalize } from "./message.ts";
 import { sellable, type Group, type Board } from "./followup.ts";
 import { orderStatusLabel, type Product, type OrderEvent } from "../model.ts";
@@ -15,6 +16,7 @@ import {
 
 export type ReviewPlan = {
   orders: boolean;
+  coach?: true;
   pricing: boolean;
   days: 1 | 7 | 30;
   goal: 0 | 1 | 2;
@@ -86,8 +88,15 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
   )
     return;
   if (/كم طلب|قديش عدد|شقد عدد|كم منتج|كم قطعه/.test(q)) return;
+  const salesPlan =
+    /خطه (?:ال)?(?:بيع|مبيعات|للبيع)|(?:ال)?خطه (?:اليوم|يوميه) (?:للبيع|للمبيعات)|شو (?:اعمل|اشتغل) (?:اليوم )?لازيد مبيعات/.test(
+      q,
+    );
+  const requestedCoach =
+    salesPlan || /(?:^| )(?:ادائي|مبيعاتي|بيعي الشخصي)(?: |$)|تحليل (?:ال)?مبيعات/.test(q);
   const daily = /تقرير (?:نهايه )?اليوم|ملخص يومي|حصيله اليوم/.test(q);
   const explicitOrder =
+    requestedCoach ||
     daily ||
     /^(?:طلباتي|طلباتي بس|الطلبات|اوردراتي)$/.test(q) ||
     (/(?:طلباتي|طلبات هال|طلبات اليوم|طلباتي السابقه|الطلبات|للطلبات|الطلبيات|طلبياتي|اوردراتي|اوردرات|طلبات البيع|طلبات سابقه|طلباتي القديمه|my orders|order history)/.test(
@@ -124,15 +133,19 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
   const orders = explicitOrder || !!(follow && prior.orders && !pricingHint);
   const pricing = explicitPrice || !!(follow && prior.pricing && !orderHint);
   if (!orders && !pricing) return;
-  const days = /اليوم|يومي|(?:^| )1 يوم/.test(q)
-    ? 1
-    : /اسبوع|(?:7|سبع|سبعه) ايام/.test(q)
-      ? 7
-      : /شهر|30 يوم/.test(q)
-        ? 30
-        : follow
-          ? prior.days
-          : 30;
+  const coach = requestedCoach || !!(follow && prior.coach && orders);
+  const days =
+    !salesPlan && /اليوم|يومي|(?:^| )1 يوم/.test(q) && !/خطه اليوم/.test(q)
+      ? 1
+      : /اسبوع|(?:7|سبع|سبعه) ايام/.test(q)
+        ? 7
+        : /شهر|30 يوم/.test(q)
+          ? 30
+          : follow
+            ? prior.days
+            : coach
+              ? 7
+              : 30;
   const ordinal = ["الاول", "الثاني", "الثالث", "الرابع", "الخامس"].findIndex((w) =>
     q.split(" ").includes(w),
   );
@@ -153,6 +166,7 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
     orders,
     pricing,
     days,
+    ...(coach ? { coach: true as const } : {}),
     goal: /بيع (?:ال)?سريع|تنافس|ارخص/.test(q)
       ? 0
       : /ربح اعلي|اعلي ربح|اكبر ربح/.test(q)
@@ -166,7 +180,7 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
     noLoss: !/مع التخفيض/.test(q) && (/بدون ما ينقص|استثني النقص/.test(q) || !!(follow && prior.noLoss)),
     onlyNew: !/الكل حتي المسعر/.test(q) && (/غير المسعره فقط/.test(q) || !!(follow && prior.onlyNew)),
     compose: orders && /نص|رد للمتابعه|رساله/.test(q),
-    compare: /قارن|مقارنه|الفتره السابقه|الخطط الست/.test(q),
+    compare: coach || /قارن|مقارنه|الفتره السابقه|الخطط الست/.test(q),
     deep: /تفاصيل|اعمق|فصلي|راجع(?:ي)?(?:هن|هم)|تاخر/.test(q),
     focus,
     category: follow ? prior.category : undefined,
@@ -230,7 +244,7 @@ export function orderResult(p: ReviewPlan, r: Report) {
     order: h.id,
   }));
   return {
-    text,
+    text: p.coach ? text + "\n\n" + salesDay(r, p.short) : text,
     cards,
     source: "طلباتي · الحالة عند " + time(r.at) + " بتوقيت دمشق",
     refs: cards.map((c) => c.order),

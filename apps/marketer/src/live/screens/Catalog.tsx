@@ -3,6 +3,7 @@ import React, { useDeferredValue, useEffect, useEffectEvent, useImperativeHandle
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { columnWidth } from "../../design/webColumn";
+import { productRowKey, renderProductRow } from "../cataloguePages";
 import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
 import { createPaneOffset } from "../web/paneOffset";
@@ -207,13 +208,14 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     return provinceFilter ? found.filter((p) => inProvince(provinceFilter, p.id, familyOptions(p).map((o) => o.id))) : found;
   }, [source, category, search, favoriteIds, offerTime, provinceFilter, pricing, availability, need, hideAmounts]);
   const items = useMemo(() => results(filters,shown.sort),[results,filters,shown.sort]);
-  const { rows, more } = useProductRows(items, columns, JSON.stringify([search, category, collection, filters, shown.sort, provinceFilter?.province_id]));
+  const { rows, scope, more } = useProductRows(items, columns, JSON.stringify([search, category, collection, filters, shown.sort, provinceFilter?.province_id]));
   const active = filterCount(filters);
   const hasFilters = Boolean(query || active || category || current || provinceFilter);
   // The chip shows inside a category and a search (and stays while it filters, with its ✕).
   const showProvinceChip = !pricing && availability != null && Boolean(provinceFilter || category || search.trim());
   const categoryName = catalog.categories.find((place) => place.id === category)?.name;
-  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search, category, collection, filters, shown.sort, provinceFilter]);
+  // A new answer starts from its top, once its rows are in the list.
+  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [scope]);
   // The web hides this tab with display:none while a product is open, and the browser forgets the list's offset: it is
   // kept here and put back when the tab shows again (web/paneOffset.ts). The phones keep their native scroll.
   const [paneOffset] = useState(() => (Platform.OS === "web" ? createPaneOffset() : null));
@@ -329,7 +331,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     <View ref={root} style={styles.flex} onLayout={animated ? measureArea : undefined}>
       {!scrollToolbar && toolbar}
       <ProvinceScope.Provider value={provinceFilter}>
-      <FlashList ref={listRef} key={columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={(row) => row[0].id}
+      <FlashList ref={listRef} key={columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
         initialScrollIndex={place.startRow(columns, rows.length)}
         viewabilityConfig={viewability} onViewableItemsChanged={onViewable} scrollEventThrottle={64} onScroll={(event) => {
           cardPass.scroll();
@@ -349,7 +351,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
           : <Empty title={hasFilters ? "لا توجد منتجات مطابقة" : "الكتالوج فارغ حالياً"}
             action={hasFilters ? { title: "عرض كل المنتجات", onPress: reset } : { title: "تحديث الكتالوج", onPress: onRetry }} />
         }
-        renderItem={({ item: row }) => (
+        renderItem={({ item }) => renderProductRow(item, (row) => (
           <View style={styles.gridRow}>
             {row.map((item, column) => (
               <View key={column} style={styles.cell}>
@@ -360,7 +362,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             ))}
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index + row.length} style={styles.cell} />)}
           </View>
-        )} />
+        ))} />
       </ProvinceScope.Provider>
       {pickingProvince && <ProvinceFilterSheet catalog={catalog} current={provinceFilter?.province_id} close={() => setPickingProvince(false)} apply={changeProvince} />}
       {filterPanel}

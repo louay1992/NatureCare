@@ -29,10 +29,14 @@ export function createLabelCatalogue<L extends Labels>(deps: {
   let generation = 0;
   /** When the copy on the phone was last written (0: not this launch). */
   let savedAt = 0;
+  /** The labels come with the catalogue sync (its labels lane, kept with the workspace copy): no separate read, no
+   *  separate copy. Off on a server without the sync, and with the account. */
+  let lane = false;
+  let separateCopyRemoved = false;
   return {
     /** The copy on the phone, once per launch, unless a read or a change of account came first. */
     restore() {
-      if (restored) return;
+      if (restored || lane) return;
       restored = true;
       const started = generation;
       void deps.vault.get<L>(LABELS_KEY).then((saved) => {
@@ -41,6 +45,7 @@ export function createLabelCatalogue<L extends Labels>(deps: {
       }).catch(() => {});
     },
     load(force = false): Promise<void> {
+      if (lane) return Promise.resolve();
       if (reading) return reading;
       const previous = deps.status.get();
       if (!force && previous.next > now()) return Promise.resolve();
@@ -73,9 +78,36 @@ export function createLabelCatalogue<L extends Labels>(deps: {
     },
     /** Sign-out and a change of account: the labels, their refresh state and the copy on the phone go; a read or a
      *  restore still in flight is dropped when it lands; the next account reads its own with its first catalogue. */
+    /** The labels of a catalogue sync (catalogueSync/merge.ts LabelState, checked by `parse`'s caller): shown at once and
+     *  confirmed now, or at `confirmedAt` (labels restored with the copy on the phone are as old as that copy, so the
+     *  notice that they may have changed still shows). `null`: the server has no sync (the old full read), so the
+     *  separate read takes over again. */
+    accept(next: L | null, confirmedAt?: number) {
+      if (next === null) { lane = false; return; }
+      if (!lane) { generation++; reading = null; }
+      lane = true;
+      if (deps.labels.get() !== next) deps.labels.set(next);
+      deps.status.set({ at: confirmedAt ?? now(), failures: 0, loading: false, next: 0 });
+      if (!separateCopyRemoved) {
+        separateCopyRemoved = true;
+        savedAt = 0;
+        void deps.vault.remove(LABELS_KEY).catch(() => {});
+      }
+    },
+    /** The labels shown are still the server's (a wide event's wait retry that brought none, `checkedAt` its time): the
+     *  time they were confirmed moves in place, with no listener told, so nothing is drawn again every 2-3 s. The
+     *  notice reads it at its next look (every 30 s). */
+    confirm(checkedAt?: string) {
+      const held = deps.labels.get();
+      if (!lane || !held) return;
+      if (checkedAt !== undefined) held.checked_at = checkedAt;
+      deps.status.get().at = now();
+    },
     forget() {
       generation++;
       savedAt = 0;
+      lane = false;
+      separateCopyRemoved = false;
       reading = null;
       deps.labels.set(undefined);
       deps.status.set({ failures: 0, at: 0, loading: false, next: 0 });

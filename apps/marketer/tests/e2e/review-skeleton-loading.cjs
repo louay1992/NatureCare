@@ -22,8 +22,10 @@ const slow = process.env.SLOW_NETWORK === "1";
 const API_MS = Number(process.env.SLOW_API_MS || 2200), PHOTO_MS = Number(process.env.SLOW_PHOTO_MS || 3200);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // The copy kept on the phone lives in the browser's vault (vault.web.ts): IndexedDB «naturecare-marketer», store «sealed»,
-// under the entry's own name. Forgetting it never creates the database before the app does (the upgrade is aborted).
-const forgetKept = (page, name = "workspace.u1") => page.evaluate((entry) => new Promise((resolve, reject) => {
+// as its manifest and pages «snap:workspace.<id>:…» (cataloguePages.ts recordPageIo) and, from an earlier version, one
+// record under the entry's own name. Forgetting it removes them all, after a save in progress (the app's own lock for the
+// copy, withTabLock), and never creates the database before the app does (the upgrade is aborted).
+const forgetKept = (page, name = "workspace.u1") => page.evaluate((entry) => navigator.locks.request("naturecare-snapshot:" + entry, () => new Promise((resolve, reject) => {
   const open = indexedDB.open("naturecare-marketer");
   open.onupgradeneeded = () => open.transaction.abort();
   open.onerror = () => resolve();
@@ -32,10 +34,29 @@ const forgetKept = (page, name = "workspace.u1") => page.evaluate((entry) => new
     if (!db.objectStoreNames.contains("sealed")) { db.close(); resolve(); return; }
     const tx = db.transaction("sealed", "readwrite");
     tx.objectStore("sealed").delete(entry);
+    tx.objectStore("sealed").delete(IDBKeyRange.bound("snap:" + entry + ":", "snap:" + entry + ":\uffff"));
     tx.oncomplete = () => { db.close(); resolve(); };
     tx.onerror = () => { db.close(); reject(tx.error); };
   };
+})), name);
+// The copy is on the phone once its manifest is there: it is published after its last page.
+const keptNow = (page, name) => page.evaluate((entry) => new Promise((resolve) => {
+  const open = indexedDB.open("naturecare-marketer");
+  open.onupgradeneeded = () => open.transaction.abort();
+  open.onerror = () => resolve(false);
+  open.onsuccess = () => {
+    const db = open.result;
+    const count = db.transaction("sealed", "readonly").objectStore("sealed").count("snap:" + entry + ":manifest");
+    count.onsuccess = () => { db.close(); resolve(count.result === 1); };
+    count.onerror = () => { db.close(); resolve(false); };
+  };
 }), name);
+async function keptOnPhone(page, name = "workspace.u1") {
+  for (const until = Date.now() + 8000; !(await keptNow(page, name));) {
+    assert.ok(Date.now() < until, "her workspace is kept on the phone once the server answered both parts");
+    await page.waitForTimeout(50);
+  }
+}
 
 function createSkeletonFixture() {
   const gates = {};
@@ -241,6 +262,8 @@ async function runSkeletonReview({ page, shot, out, fixture }) {
   mark("orders: the retry shows the templates again, then the cards");
 
   // ---- Opening with the copy kept on the phone: the data at once, a light refresh line, then confirmed -----------
+  // The retry above brought both parts, so the app keeps a new copy (the earlier one was forgotten).
+  await keptOnPhone(page);
   releaseCatalog = fixture.hold("catalog");
   releaseOrders = fixture.hold("orders");
   await page.reload();

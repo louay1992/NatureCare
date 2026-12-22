@@ -47,6 +47,42 @@ test('the gallery and Realtime rollout rejects gaps, duplicate rows and the obso
   }
 });
 
+// Production's real order (owner, 21 December 2026): the four gallery files went out, then the six NatureCare AI files
+// (20261220235500 to 20261221023000), NatureCare AI on the web (20261221120500), the daily initiative of #512
+// (20261221135500 and 20261221135600) and the order review of #521 (20261221234500, the latest), and the six Realtime
+// files follow them, each one recorded by its guarded script.
+test('production after NatureCare AI accepts each prefix of the six Realtime files on top and rejects any skip within them', () => {
+  const { realtimeRollout } = require('../scripts/realtime-production-apply.cjs');
+  const { latest, predecessor, migrations } = realtimeRollout();
+  assert.equal(latest, '20261221234500');
+  assert.equal(predecessor, '20261220003000');
+  const six = migrations.map(migration => migration.version);
+  assert.deepEqual(six, ['20261220090000', '20261220093000', '20261220100000', '20261220100100', '20261220100200', '20261220100300']);
+  const files = sourceMigrationFiles.filter(file => file.slice(0, 14) <= latest);
+  const plan = productionMigrationPlan(files);
+  const live = files.filter(file => !six.includes(file.slice(0, 14))).map(journalEntry);
+  assert.deepEqual(live.slice(-4), [{ version: '20261221120500', name: 'nature_ai_web' },
+    { version: '20261221135500', name: 'nature_ai_initiative' }, { version: '20261221135600', name: 'nature_ai_initiative_web' },
+    { version: '20261221234500', name: 'nature_ai_order_review' }]);
+  for (const version of [predecessor, '20261205040000', '20261220235500', '20261221002000', '20261221023000', '20261221120500', '20261221135600']) {
+    assert.ok(live.some(row => row.version === version), version);
+  }
+  const realtime = migrations.map(({ version, name }) => ({ version, name }));
+  for (let count = 0; count <= realtime.length; count++) {
+    const journal = byVersion([...live, ...realtime.slice(0, count)]);
+    assert.deepEqual(productionReleaseState(journal, plan), { adsState: 'applied', ownerAccessState: 'applied' }, 'after ' + count);
+  }
+  for (let count = 2; count <= realtime.length; count++) {
+    for (let skipped = 0; skipped < count - 1; skipped++) {
+      const journal = byVersion([...live, ...realtime.slice(0, count).filter((_, index) => index !== skipped)]);
+      assert.throws(() => productionReleaseState(journal, plan), /rollout/, `${count} with ${realtime[skipped].name} skipped`);
+    }
+  }
+  // Without the gallery file before them, even the first Realtime file is a gap.
+  const noGallery = byVersion([...live.filter(row => row.version !== predecessor), realtime[0]]);
+  assert.throws(() => productionReleaseState(noGallery, plan), /rollout/);
+});
+
 test('production accepts only the exact reviewed owner-access releases in order', () => {
   const plan = productionMigrationPlan(sourceMigrationFiles);
   const sources = reviewedOwnerAccessSources();

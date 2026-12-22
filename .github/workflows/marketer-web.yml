@@ -37,6 +37,9 @@ on:
       - 'supabase/migrations/20261203020000_club_tier_push.sql'
       - 'index.html'
       - 'console-assets/marketer-icon-*.png'
+      - 'tests/catalogue-offer-fixture.cjs'
+      - 'tests/support/catalogue-delta-fixture.cjs'
+      - 'tests/support/catalogue-sync-client.cjs'
 permissions:
   contents: read
 concurrency:

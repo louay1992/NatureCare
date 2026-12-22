@@ -23,10 +23,10 @@ test("the plan: only a light sync of a workspace already on screen can keep the 
   const light = { light: true };
   const on = (cursors: SyncCursors, now: number, request: object = light, state = shown, hasSnapshot = true) =>
     planWorkspaceRead(request, { cursors, shown: state, hasSnapshot }, now);
-  assert.deepEqual(on(fresh, 5 * MIN), { catalogue: "keep", orders: "page" });
-  assert.deepEqual(on(fresh, ORDERS_FULL_EVERY - 1), { catalogue: "keep", orders: "page" });
-  assert.deepEqual(on(fresh, ORDERS_FULL_EVERY), { catalogue: "keep", orders: "full" }, "the full history is read again every hour");
-  assert.deepEqual(on(fresh, 24 * ORDERS_FULL_EVERY), { catalogue: "keep", orders: "full" }, "the catalogue never on its own (owner, 19 December 2026)");
+  assert.deepEqual(on(fresh, 5 * MIN), { catalogue: "sync", orders: "page" });
+  assert.deepEqual(on(fresh, ORDERS_FULL_EVERY - 1), { catalogue: "sync", orders: "page" });
+  assert.deepEqual(on(fresh, ORDERS_FULL_EVERY), { catalogue: "sync", orders: "full" }, "the full history is read again every hour");
+  assert.deepEqual(on(fresh, 24 * ORDERS_FULL_EVERY), { catalogue: "sync", orders: "full" }, "the catalogue never on its own (owner, 19 December 2026)");
   // Pull to refresh, «إعادة المحاولة», sign-in and every other explicit reload read everything.
   assert.deepEqual(on(fresh, 1, {}), { catalogue: "read", orders: "full" });
   assert.deepEqual(on(fresh, 1, { keepSnapshot: true }), { catalogue: "read", orders: "full" });
@@ -38,8 +38,8 @@ test("the plan: only a light sync of a workspace already on screen can keep the 
   assert.deepEqual(on(fresh, 1, light, { ...shown, kept: 123 } as never), { catalogue: "read", orders: "full" });
   assert.deepEqual(on(fresh, 1, light, shown, false), { catalogue: "read", orders: "full" });
   // No cursor yet, or a clock that went back: the full history (the catalogue on screen came from a full read).
-  assert.deepEqual(on({}, 1), { catalogue: "keep", orders: "full" });
-  assert.deepEqual(on({ ordersAt: 10 * MIN }, 5 * MIN), { catalogue: "keep", orders: "full" });
+  assert.deepEqual(on({}, 1), { catalogue: "sync", orders: "full" });
+  assert.deepEqual(on({ ordersAt: 10 * MIN }, 5 * MIN), { catalogue: "sync", orders: "full" });
 });
 
 test("the cursors move only for a part that was read and arrived", () => {
@@ -47,7 +47,7 @@ test("the cursors move only for a part that was read and arrived", () => {
   assert.deepEqual(afterWorkspaceRead({}, plan, { catalogue: true, orders: true }, 7), { ordersAt: 7 });
   assert.deepEqual(afterWorkspaceRead({ ordersAt: 2 }, plan, { catalogue: false, orders: true }, 7), { ordersAt: 7 });
   assert.deepEqual(afterWorkspaceRead({ ordersAt: 2 }, plan, { catalogue: true, orders: false }, 7), { ordersAt: 2 }, "the orders did not arrive");
-  assert.deepEqual(afterWorkspaceRead({ ordersAt: 2 }, { catalogue: "keep", orders: "page" }, { catalogue: true, orders: true }, 7),
+  assert.deepEqual(afterWorkspaceRead({ ordersAt: 2 }, { catalogue: "sync", orders: "page" }, { catalogue: true, orders: true }, 7),
     { ordersAt: 2 }, "a first page moves nothing");
 });
 
@@ -175,7 +175,7 @@ test("unchanged data writes nothing to the phone", () => {
   const app = read("live/App.tsx");
   const save = app.slice(app.indexOf("const save = ("), app.indexOf("if (!keepLocal) {", app.indexOf("const save = (")));
   assert.ok(save.includes("unchangedWorkspace("), "save compares before writing");
-  assert.ok(save.indexOf("unchangedWorkspace(") < save.indexOf("vault.set(cacheKey(user)"));
+  assert.ok(save.indexOf("unchangedWorkspace(") < save.indexOf("keepCopy("));
   assert.ok(save.includes("reportInstallationOnce(user, syncCursors)") && !/reportInstallation\(\)/.test(save));
 });
 

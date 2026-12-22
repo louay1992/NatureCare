@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { shouldAnnounce, skeletonSheen } from "../../../packages/naturecare-ui/src/skeletonRules.ts";
-import { cachedWorkspaceUsable, createWorkspaceRequests, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId } from "../src/live/workspaceLoad.ts";
+import { cachedWorkspaceUsable, createWorkspaceRequests, fillParts, finishPart, idleParts, roleConfirmed, startParts, workspaceSessionId } from "../src/live/workspaceLoad.ts";
 import { productLink } from "../src/live/productLink.ts";
 
 // Loading templates: the shimmer's tone per theme, one announcement per wait, and the staged load of the workspace
@@ -98,6 +98,36 @@ test("ending a session cancels its workspace load without joining a later sessio
   await latest;
 });
 
+test("a wait retry runs beside the loads: it joins one in flight, never becomes one, and any new load or the end cancels it", async () => {
+  const loads = createWorkspaceRequests();
+  assert.equal(loads.busy(), false);
+  // A load in flight reads the catalogue too: the retry joins it rather than asking again.
+  const first = loads.run(() => new Promise<void>((resolve) => setTimeout(resolve, 5)));
+  assert.equal(loads.busy(), true);
+  assert.equal(loads.side(async () => assert.fail("a second catalogue read beside the load")), first);
+  await first;
+  assert.equal(loads.busy(), false);
+  // Alone, the retry is not a load: an automatic reload meanwhile is not joined to it (it would lose its session,
+  // profile and orders), it starts its own and cancels the retry, which it covers.
+  const signals: AbortSignal[] = [];
+  const retry = loads.side((signal) => { signals.push(signal); return new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(Object.assign(Error("cancelled"), { name: "AbortError" })), { once: true })); });
+  await Promise.resolve();
+  assert.equal(loads.busy(), false, "a retry is never the active load");
+  let reloaded = false;
+  const next = loads.run(async () => { reloaded = true; }, true);
+  await next;
+  assert.equal(reloaded, true, "the automatic reload ran in full");
+  assert.equal(signals[0].aborted, true);
+  await assert.rejects(retry, { name: "AbortError" });
+  // A sign-out (cancel) stops a retry too.
+  const late: AbortSignal[] = [];
+  const again = loads.side((signal) => { late.push(signal); return new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(Error("cancelled")), { once: true })); });
+  await Promise.resolve();
+  loads.cancel();
+  assert.equal(late[0].aborted, true);
+  await assert.rejects(again);
+});
+
 test("a product link opens that product: web query, path, or the app's scheme", () => {
   const id = "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c";
   assert.equal(productLink(`https://marketer.naturecare.app/?product=${id}`), id);
@@ -122,4 +152,24 @@ test("the supervisor's «إعلاناتي» asks the server only once her role i
   const app = readFileSync(new URL("../src/live/App.tsx", import.meta.url), "utf8");
   assert.match(app, /canRequestAds=\{roleConfirmed\(confirmedRole, session\.user\.id, "supervisor"\)\}/);
   assert.match(app, /setConfirmedRole\(\{ owner: user, role: profile\.role \}\)/);
+});
+
+test("the copy kept on the phone, read after her profile, fills only the parts the server has not answered", () => {
+  const waiting = startParts({ catalog: false, orders: false });
+  const both = fillParts(waiting, { catalog: false, orders: false });
+  assert.deepEqual(both, { catalog: { loading: false }, orders: { loading: false }, refreshing: ["catalog", "orders"] });
+  assert.deepEqual(finishPart(finishPart(both, "orders"), "catalog"), idleParts);
+  assert.deepEqual(fillParts(finishPart(waiting, "orders"), { catalog: false, orders: true }),
+    { catalog: { loading: false }, orders: { loading: false }, refreshing: ["catalog"] }, "an answered part is left alone");
+  assert.deepEqual(fillParts(finishPart(waiting, "orders", "x"), { catalog: false, orders: false }),
+    { catalog: { loading: false }, orders: { loading: false }, refreshing: ["catalog"] }, "a failed part shows the copy, not an endless refresh");
+});
+
+test("a kept copy that lands after the connection was lost starts the offline mode, as one that landed before", async () => {
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../src/live/App.tsx", import.meta.url), "utf8");
+  const load = app.slice(app.indexOf("// The copy kept on the phone may be read after her profile answered"), app.indexOf("const reload = useCallback("));
+  // The reads end first: the loss is remembered for the copy still being read; the copy lands first: its time is shown now.
+  assert.match(load, /if \(connectionLost\) setCachedAt\(kept\.at\);/);
+  assert.match(load, /if \(problem instanceof ServerError && problem\.connection\) \{\s*connectionLost = true;\s*const kept = onScreen\(\)\.kept;\s*if \(kept !== undefined\) setCachedAt\(kept\);/);
 });

@@ -3,6 +3,7 @@
 // entries. Every tab and every launch of the installed app opens the same data, and the key and the data live and go
 // together. Metro picks this file for the web; the phone keeps vault.ts (SecureStore key, AsyncStorage entries).
 import { diagnostics } from "../diagnostics";
+import { createSnapshotPages, recordPageIo, snapshotQueue, withTabLock, type RecordStore, type TabLocks } from "./cataloguePages";
 import { chooseStore, createSealedVault, criticalEntry, legacyEntries, migrateLegacy, retryWhenConnectionLost,
   type SealedRecord, type SealedStore } from "./vaultCore";
 
@@ -73,6 +74,8 @@ function indexedStore(): SealedStore {
     read: (name) => run("readonly", (store) => store.get(name)),
     write: async (name, record: SealedRecord) => { await run("readwrite", (store) => store.put(record, name)); },
     delete: async (name) => { await run("readwrite", (store) => store.delete(name)); },
+    names: async (prefix) => (await run("readonly", (store) => store.getAllKeys(IDBKeyRange.bound(prefix, prefix + "\uffff"))))
+      .filter((name): name is string => typeof name === "string"),
   };
 }
 
@@ -128,10 +131,46 @@ function migrated() {
   return migration;
 }
 
+// The copy of a workspace (catalogue-delta spec §10.2): pages plus a manifest, each its own sealed record, so that a
+// catalogue of 5,200 products is kept at all (one 8.5 MB record was refused by VAULT_LIMIT and every launch downloaded it
+// again) and a sync that changes a few products writes a few pages. Pages first, then the manifest, then the pages no
+// manifest names (cataloguePages.ts recordPageIo); a crash leaves the earlier copy readable. Deviation from §10.2: the
+// records are written one by one (each is sealed with WebCrypto, which cannot run inside one IndexedDB transaction).
+// Every tab of the account shares these records: each job on a copy holds the tabs' Web Lock for it (withTabLock), and
+// a remembered page is reused only while the committed manifest still names it, so one tab's sweep never leaves another
+// tab's manifest naming a page that is gone. Under the lock the pages of an interrupted write are swept by the next one.
+const webPages = createSnapshotPages();
+const snapshots = snapshotQueue();
+const paged = (key: string) => key.startsWith("workspace.");
+const records: RecordStore = {
+  get: (name) => sealed.get(name),
+  set: (name, value) => sealed.set(name, value),
+  remove: (name) => sealed.remove(name),
+  names: async (prefix) => (await migrated()).names?.(prefix) ?? [],
+};
+const tabLocks = (): TabLocks | undefined => (typeof navigator !== "undefined" ? (navigator as { locks?: TabLocks }).locks : undefined);
+
 export const vault = {
-  set: (key: string, value: unknown) => sealed.set(key, value),
-  get: <T>(key: string): Promise<T | null> => sealed.get<T>(key),
-  remove: (key: string) => sealed.remove(key),
+  set: (key: string, value: unknown) => (paged(key)
+    ? snapshots(key, true, (current) => withTabLock(tabLocks(), key, async (exclusive) => {
+      if (!current()) return;
+      try { await webPages.write(key, value, recordPageIo(key, records, current, exclusive), current); } catch (problem) {
+        if ((problem as Error)?.message !== "superseded") throw problem;
+      }
+    }))
+    : sealed.set(key, value)),
+  get: <T>(key: string): Promise<T | null> => (paged(key)
+    ? snapshots(key, false, () => withTabLock(tabLocks(), key, async () => {
+      const copy = await webPages.read(key, recordPageIo(key, records));
+      return (copy ?? await sealed.get<T>(key)) as T | null;
+    }))
+    : sealed.get<T>(key)),
+  remove: (key: string) => (paged(key)
+    ? snapshots(key, true, () => withTabLock(tabLocks(), key, async (exclusive) => {
+      webPages.forget(key);
+      await recordPageIo(key, records, () => true, exclusive).removeAll();
+    }))
+    : sealed.remove(key)),
 };
 
 /** The logical names the earlier browser vault left unreadable and this launch removed (once per browser). */

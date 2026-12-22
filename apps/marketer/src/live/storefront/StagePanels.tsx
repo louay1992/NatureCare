@@ -12,9 +12,10 @@ import { Pressable, Share, StyleSheet, View } from "react-native";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  ArrowLeft, ArrowUpLeft, Award, ChartNoAxesColumnIncreasing, Check, ClipboardList, Crown, Gift, Leaf, Megaphone, PartyPopper,
-  ReceiptText, Repeat2, Share2, Percent, Smartphone, Sparkles, Tag, Target, TrendingUp, Truck, Wallet, type LucideIcon,
+  ArrowLeft, ArrowUpLeft, ChartNoAxesColumnIncreasing, Check, Crown, Leaf, Megaphone, PartyPopper, ReceiptText,
+  Repeat2, TrendingUp, Wallet, type LucideIcon,
 } from "lucide-react-native";
+import { Award, ClipboardList, Gift, Share2, Percent, Smartphone, Sparkles, Tag, Target, Truck } from "../../design/icons/pathGlyphs";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { withAlpha } from "@naturecare/ui";
 import { StageRise, useStageEntry, type StagePanel } from "@naturecare/ui/src/HeroStage";

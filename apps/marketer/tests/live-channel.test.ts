@@ -201,6 +201,80 @@ test("a join while the topic's channel is still being removed waits, then opens 
   assert.equal(client.disconnects, 0, "the socket stays for the new room");
 });
 
+/**
+ * realtime-js's socket close: disconnect() answers only once the socket has closed (about 3.3 s on the preview
+ * project), connect() does nothing while it is closing, and a channel subscribed meanwhile has its join buffered
+ * until the 10 s join timeout, then reports TIMED_OUT. The fake answers that timeout at once.
+ */
+function closingClient() {
+  const client = dedupingClient();
+  const plain = client.channel.bind(client);
+  let closed: (() => void) | null = null;
+  const socket = { closing: false, subscribedWhileClosing: 0 };
+  Object.assign(client, {
+    socket,
+    finishClose() { socket.closing = false; closed?.(); },
+    channel(topic: string, options: { config: Record<string, unknown> }) {
+      const ch = plain(topic, options);
+      const record = ch.subscribe.bind(ch);
+      ch.subscribe = (cb: (s: string, e?: Error) => void) => {
+        record(cb);
+        if (socket.closing) { socket.subscribedWhileClosing++; queueMicrotask(() => cb("TIMED_OUT")); }
+        else queueMicrotask(() => cb("SUBSCRIBED"));
+        return ch;
+      };
+      return ch;
+    },
+  });
+  const counted = client.realtime.disconnect.bind(client.realtime);
+  client.realtime.disconnect = () => {
+    counted();
+    if (socket.closing) return Promise.resolve("ok");
+    socket.closing = true;
+    return new Promise<void>((done) => { closed = done; });
+  };
+  return client as typeof client & { socket: typeof socket; finishClose(): void };
+}
+
+test("a join while the socket is still closing waits for the close, then subscribes once, without a timeout", async () => {
+  const client = closingClient();
+  const transport = createSupabaseTransport(client);
+  const states: string[] = [];
+  const first = transport.join("seller:1", { status: (s) => states.push("1:" + s), signal: () => {}, presence: () => {} });
+  await settle();
+  assert.deepEqual(states, ["1:SUBSCRIBED"]);
+  // Offline, or the app in the background: the last room leaves and the transport closes the socket.
+  transport.leave(first);
+  await settle();
+  assert.equal(client.disconnects, 1);
+  assert.equal(client.socket.closing, true);
+  // Back online before the close has finished.
+  transport.join("seller:1", { status: (s) => states.push("2:" + s), signal: () => {}, presence: () => {} });
+  await settle();
+  assert.equal(client.socket.subscribedWhileClosing, 0, "never subscribed while the socket is closing");
+  assert.deepEqual(states, ["1:SUBSCRIBED"], "no TIMED_OUT, nothing yet");
+  client.finishClose();
+  await settle();
+  assert.deepEqual(states, ["1:SUBSCRIBED", "2:SUBSCRIBED"], "subscribed as soon as the close is done");
+  assert.equal(client.disconnects, 1, "no second close while a channel is open");
+});
+
+test("a join after the transport's own disconnect() waits for that close, even when asked twice", async () => {
+  const client = closingClient();
+  const transport = createSupabaseTransport(client);
+  const states: string[] = [];
+  transport.disconnect?.();
+  // realtime-js answers a second disconnect() at once while the first close is still running.
+  transport.disconnect?.();
+  transport.join("seller:2", { status: (s) => states.push(s), signal: () => {}, presence: () => {} });
+  await settle();
+  assert.equal(client.socket.subscribedWhileClosing, 0);
+  assert.deepEqual(states, []);
+  client.finishClose();
+  await settle();
+  assert.deepEqual(states, ["SUBSCRIBED"]);
+});
+
 test("a channel error reaches every room on the topic, and the next join opens a fresh channel", async () => {
   const client = dedupingClient();
   const transport = createSupabaseTransport(client);
