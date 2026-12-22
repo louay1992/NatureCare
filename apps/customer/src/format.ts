@@ -15,3 +15,29 @@ export const productsText = (n: number) => plural(n, "منتج واحد", "من�
 
 /** Latin figures and the percent sign as the store writes them: «خصم 10%» → «خصم ١٠٪». */
 export const arDigits = (text: string) => text.replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]).replace(/%/g, "٪");
+
+// Dates and hours as she lives them: in Damascus (Asia/Damascus), whatever the device's own zone, in the store's digits.
+const DAMASCUS = "Asia/Damascus";
+const dayKey = (at: Date) => at.toLocaleDateString("en-CA", { timeZone: DAMASCUS });
+
+/** «٥:٠٠ م» */
+export const damascusTime = (iso: string) => new Date(iso).toLocaleTimeString("ar-SY", { timeZone: DAMASCUS, hour: "numeric", minute: "2-digit" });
+
+/** «الأربعاء، ٢٣ كانون الأول», led by «اليوم» or «غداً» when it is one of those (counted in Damascus). */
+export function damascusDay(iso: string, now: Date = new Date()) {
+  const at = new Date(iso);
+  const words = at.toLocaleDateString("ar-SY", { timeZone: DAMASCUS, weekday: "long", day: "numeric", month: "long" });
+  const today = dayKey(now), tomorrow = dayKey(new Date(now.getTime() + 86400000)), yesterday = dayKey(new Date(now.getTime() - 86400000));
+  const day = dayKey(at);
+  return day === today ? `اليوم، ${words}` : day === tomorrow ? `غداً، ${words}` : day === yesterday ? `أمس، ${words}` : words;
+}
+
+/** «٢٣ كانون الأول ٢٠٢٦»: a list's date, the year only when it is not this year. */
+export function damascusDate(iso: string, now: Date = new Date()) {
+  const at = new Date(iso);
+  const sameYear = dayKey(at).slice(0, 4) === dayKey(now).slice(0, 4);
+  return at.toLocaleDateString("ar-SY", { timeZone: DAMASCUS, day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+/** «الأربعاء، ٢٣ كانون الأول، الساعة ٥:٠٠ م» for a step of an order (words, never «·», beside Arabic digits). */
+export const damascusMoment = (iso: string, now: Date = new Date()) => `${damascusDay(iso, now)}، الساعة ${damascusTime(iso)}`;
