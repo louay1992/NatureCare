@@ -270,6 +270,7 @@ function Home() {
         // hint, in a row until WAIT.budget of waiting is spent (only an event starts another). Any other answer ends it.
         waitPlan.current = nextWaitPlan(waitPlan.current, out, retry, Math.random, copied);
         waitRetries.current?.plan(waitPlan.current ? waitPlan.current.delay : null);
+        if (several && !waitPlan.current) follow.spent();
       }
       return out.state.catalog;
     };

@@ -399,16 +399,24 @@ export function applyNarrow(state: CatalogueState, answers: SyncAnswer[]): Narro
   const places = last?.place ?? {};
   const leaving = new Set(last?.removed ?? []);
   const before = new Map<string, string | null | undefined>((last?.cards ?? []).map(gkey).filter((k) => places[k]).map((k) => [k, undefined]));
+  // A neighbour that comes with it is placed first. A stack of its own: products published together are each other's
+  // neighbours by the thousand, more than calls inside one another can hold.
   const seen = new Set<string>();
-  const placeOf = (k: string): string | null | undefined => {
-    if (seen.has(k)) return before.get(k);
-    seen.add(k);
-    const at = places[k].find((p) => p === null || (before.has(p) ? placeOf(p) !== undefined : state.byKey.has(p) && !leaving.has(p)));
-    before.set(k, at);
-    return at;
+  const place = (key: string) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    const stack = [{ key, i: 0 }];
+    while (stack.length) {
+      const top = stack[stack.length - 1], near = places[top.key];
+      if (top.i >= near.length) { stack.pop(); continue; }
+      const p = near[top.i];
+      if (p !== null && before.has(p) && !seen.has(p)) { seen.add(p); stack.push({ key: p, i: 0 }); continue; }
+      if (p === null || (before.has(p) ? before.get(p) !== undefined : state.byKey.has(p) && !leaving.has(p))) { before.set(top.key, p); stack.pop(); }
+      else top.i++;
+    }
   };
   const after: Record<string, string | null> = {};
-  for (const k of before.keys()) { const at = placeOf(k); if (at !== undefined) after[k] = at; }
+  for (const k of before.keys()) { place(k); const at = before.get(k); if (at !== undefined) after[k] = at; }
   const fits = (card: Product) => state.byKey.has(gkey(card)) || gkey(card) in after;
   // The products of the cards she lacks, which wait for their place.
   const waiting = new Set<string>();

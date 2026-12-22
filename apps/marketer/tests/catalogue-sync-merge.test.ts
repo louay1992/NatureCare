@@ -325,6 +325,21 @@ test("a wait answer with several cards to place keeps the server's order; one wi
   assert.equal(old.state.catalog, s0.catalog, "no place (an earlier server): they wait for the end of the event");
 });
 
+// Second review of the catch-up: thousands of products published together during a store-wide event come in one answer,
+// each after the one before it, and following those neighbours one inside the other ran out of stack.
+test("thousands of neighbouring cards in one wait answer all find their places, whatever their order", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a"), card("z")])]).state;
+  const keys = Array.from({ length: 6_000 }, (_, i) => "p" + String(i).padStart(5, "0"));
+  const place = Object.fromEntries(keys.map((id, i) => ["s:" + id, [i ? "s:" + keys[i - 1] : "s:a", null]]));
+  for (const ids of [[...keys].reverse(), keys]) {
+    const r = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: ids.map((id) => card(id)), place }]);
+    assert.deepEqual(r.state.order, ["s:a", ...keys.map((id) => "s:" + id), "s:z"]);
+  }
+  // Two that name each other, and nothing she holds: neither has a place, and nothing hangs.
+  const loop = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [card("x"), card("y")], place: { "s:x": ["s:y"], "s:y": ["s:x"] } }]);
+  assert.deepEqual(loop.state.order, s0.order);
+});
+
 test("a wait answer that places a product's new card replaces the old one at once, with no product lost or doubled", () => {
   const s0 = applyAnswers(emptyState(), [full([card("a"), card("x"), family("G", ["m", "n"])])]).state;
   const r = applyNarrow(s0, [{ schema: 2, mode: "wait", cards: [family("G", ["n"]), family("F", ["x", "m"])], removed: ["s:x"],

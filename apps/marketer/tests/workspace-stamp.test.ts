@@ -379,6 +379,30 @@ test("store-wide events that follow one another never make a tight loop: the ask
   assert.equal(nextWaitPlan(spent, { mode: "delta", stats: { pages: 4 } as SyncOutcome["stats"] }, false, () => 0.5)?.delay, 0, "an event's own sync has its own");
 });
 
+test("once the budget of the asks is spent, the copy of their pages does not start them again; an event does", () => {
+  // Second review of the catch-up: with a store-wide change at every ask, each chain that ended was started again by its
+  // own copy, and the app asked for as long as the changes went on (388 syncs in an hour).
+  const several = { mode: "delta" as const, stats: { pages: 4 } as SyncOutcome["stats"] };
+  const follow = createCopyFollowUp();
+  const ask = (plan: ReturnType<typeof nextWaitPlan>, retry: boolean) => {
+    follow.started();
+    const next = nextWaitPlan(plan, several, retry, () => 0.5, follow.landed(true));
+    if (!next) follow.spent();
+    return next;
+  };
+  let plan = ask(null, false), asks = 0;
+  const slow = follow.writing();
+  while (plan) { assert.ok(asks++ < 60, "it ends"); plan = ask(plan, true); }
+  assert.equal(follow.ended(slow), false, "a copy that was still being written");
+  assert.equal(follow.ended(follow.writing()), false, "and the copy of the last pages");
+  // The next event asks, and its copy too.
+  plan = ask(null, false);
+  assert.equal(plan?.delay, 0);
+  assert.equal(follow.ended(follow.writing()), true);
+  const app = read("live/App.tsx");
+  assert.match(app, /if \(several && !waitPlan\.current\) follow\.spent\(\);/);
+});
+
 test("a copy of several pages written after the last ask asks once more; one asked after it does not", () => {
   const one = { mode: "delta" as const, stats: { pages: 1 } as SyncOutcome["stats"] }, middle = () => 0.5;
   assert.deepEqual(nextWaitPlan(null, one, true, middle, true), { delay: 0, tries: 0, waited: 0, catchUp: true });
