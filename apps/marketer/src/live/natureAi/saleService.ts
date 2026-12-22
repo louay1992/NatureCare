@@ -2,7 +2,7 @@ import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { service, rpc } from "../api";
 import { savedProfits } from "../account";
 import type { Item, Product } from "../model";
-import { serviceChoice } from "../storefront/Express";
+import { serviceChoice } from "../storefront/expressLive";
 import { availabilityService } from "../storefront/availabilityService";
 import { hasChoices, isShipping, optionsPacket, type CheckoutChoice } from "../storefront/checkoutOptions";
 import type { Lab } from "./SalesAssistant";

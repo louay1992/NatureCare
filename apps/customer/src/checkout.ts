@@ -1,7 +1,7 @@
 // The pure side of signing in and ordering (docs/customer-app-plan.ar.md, phase 3): the cart kept on the device meets the
 // cart kept on her account, a phone is written the one way the server keeps it, an attempt keeps one key until it gives
 // an order, and a changed price is told as «before → after». No screen, no network: the screens and tests share it.
-import { cartReducer, emptyCart, lineFor, lineKey, maxQty, type Cart } from "./cart.ts";
+import { cartReducer, emptyCart, lineFor, lineKey, maxQty, type Cart, type CartLine } from "./cart.ts";
 import type { OpenStore } from "./model.ts";
 
 /** A line as the server keeps a cart (customer_cart_save) and prices it (customer_quote_order). */
@@ -55,6 +55,49 @@ export function syrianMobile(typed: string): string | null {
 export type Attempt = { key: string; content: string };
 export function attemptFor(previous: Attempt | null, content: string, newKey: () => string): Attempt {
   return previous && previous.content === content ? previous : { key: newKey(), content };
+}
+
+/** A send whose answer has not come: what went out, so the server can be asked whether it arrived (customer_order_answer).
+ *  It is never sent again: when it did not arrive, she reviews and confirms a new one. Written on the device before it
+ *  leaves, and gone once the server answers; closing the page keeps it. */
+export type SentAttempt = Attempt & { quote: string; payload: Record<string, unknown>; total: number;
+  /** The lines that went out, and what she had filled in. */
+  lines?: CartLine[]; draft?: OrderDraft };
+export type OrderDraft = { province: string; area: string; door: boolean; form: ContactForm };
+export const keepAttempt = (code: string, phone: string, attempt: SentAttempt, now = Date.now()) =>
+  JSON.stringify({ v: 1, code, phone, at: now, attempt });
+/** Read back for the person signed in and the store on screen only; anything else, or a broken value, is no attempt. */
+export function readAttempt(raw: string | null | undefined, code: string, phone: string): SentAttempt | null {
+  try {
+    const value = JSON.parse(raw || "null") as { v?: number; code?: string; phone?: string; attempt?: SentAttempt } | null;
+    const a = value?.attempt;
+    return value?.v === 1 && value.code === code && value.phone === phone && a && typeof a.key === "string" && typeof a.content === "string"
+      && typeof a.quote === "string" && !!a.payload && typeof a.payload === "object" && typeof a.total === "number" ? a : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The contents of a lost order (null: kept by an earlier build, without them), and whether her cart now holds anything else. */
+export function lostOrder(cart: Cart, sent: SentAttempt): { lines: CartLine[] | null; edited: boolean } {
+  if (!Array.isArray(sent.lines)) return { lines: null, edited: false };
+  const counts = new Map(sent.lines.map((l) => [lineKey(l), l.qty]));
+  return { lines: sent.lines, edited: cart.lines.length !== counts.size || cart.lines.some((l) => counts.get(lineKey(l)) !== l.qty) };
+}
+
+/** Whether she changed her cart since that order herself: a line the store hid meanwhile (kept aside) or ran out of is
+ *  not her doing. */
+export function editedSince(cart: Cart, sent: SentAttempt, soldOut: readonly string[]): boolean {
+  const counts = new Map((sent.lines ?? []).map((l) => [lineKey(l), l.qty])), held = new Map([...(cart.aside ?? []), ...cart.lines].map((l) => [lineKey(l), l.qty]));
+  return !!sent.lines && ([...counts].some(([key, qty]) => held.get(key) !== qty) || cart.lines.some((l) => !counts.has(lineKey(l)) && !soldOut.includes(lineKey(l))));
+}
+
+/** Her cart once a lost order turns out to have arrived: its lines leave, those the store hid since too (they would come
+ *  back to the cart once shown again), and what she added or changed since stays. */
+export function cartAfterOrder(cart: Cart, sent: readonly CartLine[], now = Date.now()): Cart {
+  const counts = new Map(sent.map((l) => [lineKey(l), l.qty])), { aside, ...rest } = cart;
+  const hers = (l: CartLine) => counts.get(lineKey(l)) !== l.qty, kept = aside?.filter(hers);
+  return { ...rest, lines: cart.lines.filter(hers), updated_at: now, ...(kept?.length ? { aside: kept } : {}) };
 }
 
 /** A server reason, then what to do: each its own sentence, whatever ending the reason came with. */

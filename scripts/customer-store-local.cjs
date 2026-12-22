@@ -282,6 +282,16 @@ async function main() {
         return reply(200, { ok: true });
       } catch (error) { return reply(400, { error: String(error?.message ?? error) }); }
     }
+    // The administration, for the journeys: a price or a product that changes while she is ordering, and what was saved.
+    if (url.pathname === "/local/admin" && req.method === "POST") {
+      const { product, price, published } = await json();
+      const row = await serial(async () => {
+        await c.db.exec("reset role");
+        if (product) await c.db.query("update products set price = coalesce($2, price), app_published = coalesce($3, app_published) where id = $1", [product, price ?? null, published ?? null]);
+        return (await c.db.query("select (select count(*) from orders)::int orders, (select total from orders order by created_at desc limit 1)::float8 latest, (select sum(qty) from order_items)::int pieces")).rows[0];
+      });
+      return reply(200, row);
+    }
     const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(customer_[a-z_]+)$/);
     if (rpc && req.method === "POST" && signatures[rpc[1]]) {
       const sig = signatures[rpc[1]], body = await json();

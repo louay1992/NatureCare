@@ -19,9 +19,11 @@ import { rtlRow } from "./controls";
 // The web app may run on a computer as well as a phone: it names «هذا الجهاز» there.
 const savedPlace = Platform.OS === "web" ? "هذا الجهاز" : "الهاتف";
 
-export function OfflineBanner({ syncedAt, waiting, checking, retry, openQueue }: {
+export function OfflineBanner({ syncedAt, waiting, asks, checking, retry, openQueue }: {
   syncedAt: number;
   waiting: number;
+  /** One of them waits for her word on its Express: it is not sent by itself. */
+  asks: boolean;
   checking: boolean;
   retry: () => void;
   openQueue?: () => void;
@@ -58,7 +60,7 @@ export function OfflineBanner({ syncedAt, waiting, checking, retry, openQueue }:
       {waiting > 0 && <Pressable accessibilityRole="button" accessibilityLabel={`${ordersCount(waiting)} بانتظار الإرسال، عرض الطلبات المحفوظة`}
         disabled={!openQueue} onPress={openQueue} style={({ pressed }) => [styles.queue, pressed && styles.pressed]}>
         <View style={styles.dot} />
-        <Txt kind="caption" tone="warning" style={[styles.flex, styles.bold]}>{ordersCount(waiting)} بانتظار الإرسال · يُرسل تلقائياً عند الاتصال</Txt>
+        <Txt kind="caption" tone="warning" style={[styles.flex, styles.bold]}>{ordersCount(waiting)} بانتظار الإرسال · {asks ? "طلب Express يُرسل بعد تأكيدك" : "يُرسل تلقائياً عند الاتصال"}</Txt>
         {openQueue && <Txt kind="caption" tone="warning">عرض</Txt>}
       </Pressable>}
     </Landing></Animated.View>

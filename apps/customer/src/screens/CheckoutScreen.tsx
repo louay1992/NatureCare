@@ -2,7 +2,9 @@
 // who receives it and on which phones, and the price the server quotes for exactly this cart, line by line with the
 // delivery split out. The confirm button names the amount and sits within thumb reach above the keyboard. A price that
 // changed since the quote is shown before and after and needs a new yes; an attempt keeps its key until it gives an order,
-// so a lost reply or a second tap never makes two. In a preview, every word says the order is a test.
+// so a second tap never makes two. When the reply is lost she asks whether the order arrived: asking sends nothing, and an
+// order that never arrived is placed only when she reviews and confirms it again (LostOrder). In a preview, every word
+// says the order is a test.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,11 +19,12 @@ import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
 import { StateGlyph, glyphDraw } from "@naturecare/ui/src/StateGlyph";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
-import { AccountError, newKey, quoteOrder, readPlaces, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
-import { cartCount } from "../cart";
-import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, quoteSaving, reasonThen, serverItems, type Attempt, type ContactErrors,
-  type ContactForm, type QuoteAnswer } from "../checkout";
+import { AccountError, newKey, orderAnswer, quoteOrder, readPlaces, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
+import { cartCount, changeText, lineKey, type Cart, type CartLine } from "../cart";
+import { attemptFor, cartAfterOrder, checkContact, contactPayload, deliveryOptions, differences, editedSince, keepAttempt, lostOrder, quoteSaving, readAttempt, reasonThen, serverItems, type Attempt,
+  type ContactErrors, type ContactForm, type QuoteAnswer, type SentAttempt } from "../checkout";
 import { testOrders } from "../config";
+import { attemptStorageKey, forget, load, save } from "../storage";
 import { Field } from "../form";
 import { arDigits, money, piecesText } from "../format";
 import type { OpenStore } from "../model";
@@ -45,10 +48,12 @@ const placeWords = {
   tryAnother: "جرّب اسماً آخر.", tryAnotherOrBrowse: "جرّب اسماً آخر أو تصفّح المحافظات.",
 };
 
-export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore, openOrder }: {
+export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore, openOrder, refreshStore }: {
   store: OpenStore; cart: CartApi; account: AccountApi; back: () => void; openCart: () => void; openSignIn: () => void; goToStore: (code: string) => void;
   /** «تابع طلبك»: from «وصل طلبك» into the order itself. */
   openOrder: (id: string) => void;
+  /** Read the store again: what it sells moved under her cart. */
+  refreshStore: () => void;
 }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
@@ -73,6 +78,22 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   // The sticky bar grows with a notice; the form scrolls clear of it.
   const [bar, setBar] = useState(140);
   const attempt = useRef<Attempt | null>(null);
+  // An order sent whose answer never came, from this visit or an earlier one: whether it arrived is asked before anything
+  // else can be ordered, so a lost answer never becomes a second order. `undefined` while it is read.
+  const [sent, setSent] = useState<SentAttempt | null | undefined>(undefined);
+  // The server says it holds no such order: what to order now is her choice.
+  const [missing, setMissing] = useState(false);
+  // Pieces she put in her cart after that order went out: they are not in it.
+  const [left, setLeft] = useState(0);
+  // Each fresh start asks for a fresh quote, even for the same cart and area.
+  const [round, setRound] = useState(0);
+  const mine = session?.me.phone;
+  useEffect(() => {
+    if (!mine) return;
+    let alive = true;
+    void load(attemptStorageKey(code)).then((raw) => { if (alive) setSent(readAttempt(raw, code, mine)); });
+    return () => { alive = false; };
+  }, [mine, code]);
   const linked = session?.relation === "linked" && session.link?.status === "open";
 
   // Her name and phone fill the recipient once her account is read; she may change them for someone else.
@@ -93,7 +114,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
 
   // A quote for exactly this cart, area and delivery: again whenever one of them changes (not when a name is typed).
   const eligible = linked && !!area && !!province && items.length > 0 && !!areaInfo?.served && doorReady;
-  const request = eligible ? JSON.stringify([province, area, itemsKey, doorOn, doorKey]) : "";
+  const request = eligible ? JSON.stringify([province, area, itemsKey, doorOn, doorKey, round]) : "";
   const current = priced && priced.key === request ? priced : null;
   const quote = current?.reply ?? null;
   const quoteError = current?.error ?? null;
@@ -115,9 +136,83 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
 
+  // Something in her cart left the store since it was read: read it again once for this request. The cart then sets the
+  // line aside, says so, and the rest is quoted on its own.
+  const gone = quote?.status === "unavailable";
+  const refreshedFor = useRef("");
+  useEffect(() => {
+    if (!gone || refreshedFor.current === request) return;
+    refreshedFor.current = request;
+    refreshStore();
+  }, [gone, request, refreshStore]);
+
   const ok: Ok | null = quote?.status === "ok" ? quote : null;
   // A line her area's stock cannot cover holds the confirm button, with the reason beside it and the way back to the cart.
   const short = ok ? ok.availability.filter((a) => a.state === "unavailable") : [];
+  /** Sends one attempt as it stands: written on the device first, forgotten once the server answers it. */
+  const send = useCallback(async (going: SentAttempt) => {
+    setSending(true); setNotice(null);
+    await save(attemptStorageKey(code), keepAttempt(code, mine ?? "", going));
+    try {
+      const reply = await submitOrder(going.key, going.quote, going.payload);
+      await forget(attemptStorageKey(code));
+      setSent(null);
+      return reply;
+    } catch (e) {
+      if (e instanceof AccountError && e.extra.refused === true) {
+        await forget(attemptStorageKey(code));
+        setSent(null); attempt.current = null;
+        setNotice({ tone: "danger", text: `${e.message} لم يُسجَّل الطلب.` });
+      } else {
+        setSent(going);
+      }
+      return null;
+    } finally { setSending(false); }
+  }, [code, mine]);
+  const orderable = useMemo(() => ({ ...cart.cart, lines: cart.cart.lines.filter((l) => !cart.soldOut.includes(lineKey(l))) }), [cart.cart, cart.soldOut]);
+  const settled = async () => {
+    await forget(attemptStorageKey(code));
+    attempt.current = null;
+    setSent(null); setMissing(false);
+  };
+  /** Did it arrive? Asking sends no order; `close` also shuts the attempt, before she starts another. True: nothing came. */
+  const askLost = async (close: boolean) => {
+    if (!sent) return false;
+    setSending(true); setNotice(null);
+    try {
+      const reply = await orderAnswer(sent.key, close);
+      if (reply.status === "placed") {
+        const kept = sent.lines && cartAfterOrder(cart.cart, sent.lines);
+        await settled();
+        setLeft(kept ? cartCount(kept) : 0);
+        setPlaced({ status: "ok", replayed: true, order: reply.order });
+        void account.ordered(kept);
+        return false;
+      }
+      if (reply.status === "gone") {
+        await settled();
+        setNotice({ tone: "info", text: "وصل طلبك السابق ثم أُلغي، ولم يعد قائماً. سلتك كما هي." });
+        return false;
+      }
+      return true;
+    } catch (e) {
+      setNotice({ tone: "danger", text: e instanceof AccountError && e.extra.refused === true ? `${e.message} لم نرسل أي طلب.`
+        : "تعذّر التحقق الآن، ولم نرسل أي طلب. أعد المحاولة حين يعود الاتصال." });
+      return false;
+    } finally { setSending(false); }
+  };
+  /** She goes on with one of the two carts: a new order, reviewed and confirmed at the price of now. */
+  const startAgain = async (lines?: CartLine[]) => {
+    const draft = sent?.draft;
+    if (!await askLost(true)) return;
+    if (lines) cart.dispatch({ type: "replace", cart: { ...cart.cart, lines, updated_at: Date.now() } });
+    if (draft) { setProvince(draft.province); setArea(draft.area); setDoor(draft.door); setForm(draft.form); }
+    await settled();
+    setRound((n) => n + 1);
+    if (lines) refreshStore();
+    setNotice({ tone: "info", text: "لم يُسجَّل أي طلب بعد. راجع السعر الحالي ثم أكّد." });
+  };
+
   const confirm = useCallback(async () => {
     if (!ok) return;
     const found = checkContact(form, { door: doorOn, shipping });
@@ -125,26 +220,28 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     if (Object.keys(found).length) { setNotice({ tone: "danger", text: "أكمل ما هو مطلوب في الحقول المعلَّمة." }); return; }
     const payload = contactPayload(form);
     attempt.current = attemptFor(attempt.current, `${ok.quote.id}|${JSON.stringify(payload)}`, newKey);
-    setSending(true); setNotice(null);
-    try {
-      const reply = await submitOrder(attempt.current.key, ok.quote.id, payload);
-      if (reply.status === "ok") { attempt.current = null; setSaved(quoteSaving(ok)); setPlaced(reply); void account.ordered(); return; }
-      if (reply.status === "changed") { setChanged({ key: request, reply }); return; }
-      attempt.current = null;
-      const text = reply.status === "needs_order_profit" ? "عرض البائعة على هذه السلة يحتاج منتجات أكثر من معرضها. أضف منتجاً آخر أو عدّل الكمية."
-        : reply.status === "unavailable" ? reasonThen(reply.reason ?? "بعض المنتجات لم تعد متاحة بهذه الكمية", "راجع السلة.")
-        : reply.status === "intake_paused" ? "استقبال الطلبات الجديدة متوقف مؤقتاً. سلتك محفوظة، وأعد المحاولة لاحقاً."
-        : reply.status === "conflict" ? "تغيّرت تفاصيل الطلب أثناء الإرسال. راجعها وأكّد من جديد."
-        : "المعرض لا يستقبل طلبات الآن.";
-      setNotice({ tone: "danger", text });
-    } catch (e) {
-      // The reply was lost: the same key goes again, and the server returns the order if it was placed.
-      setNotice({ tone: "info", text: e instanceof AccountError && e.code === "offline"
-        ? "لم نتأكد من وصول طلبك بسبب الاتصال. أعد المحاولة: لن يُسجَّل الطلب مرتين."
-        : `${e instanceof Error ? e.message : String(e)} أعد المحاولة.` });
-    } finally { setSending(false); }
-  }, [ok, form, doorOn, shipping, account, request]);
+    const reply = await send({ ...attempt.current, quote: ok.quote.id, payload, total: ok.total, lines: orderable.lines, draft: { province, area, door: doorOn, form } });
+    if (!reply) return;
+    if (reply.status === "ok") { attempt.current = null; setSaved(quoteSaving(ok)); setPlaced(reply); void account.ordered(); return; }
+    if (reply.status === "changed") { setChanged({ key: request, reply }); return; }
+    attempt.current = null;
+    // The store on this device is older than the refusal: read it again, so the cart names what changed.
+    if (reply.status === "unavailable") refreshStore();
+    if (reply.status === "unavailable" && reply.lines) {
+      setNotice({ tone: "info", text: "لم نسجّل الطلب: تغيّر ما في سلتك. راجع الإجمالي الجديد وأكّد." });
+      return;
+    }
+    const text = reply.status === "needs_order_profit" ? "عرض البائعة على هذه السلة يحتاج منتجات أكثر من معرضها. أضف منتجاً آخر أو عدّل الكمية."
+      : reply.status === "unavailable" ? reasonThen(reply.reason ?? "بعض المنتجات لم تعد متاحة بهذه الكمية", "راجع السلة.")
+      : reply.status === "intake_paused" ? "استقبال الطلبات الجديدة متوقف مؤقتاً. سلتك محفوظة، وأعد المحاولة لاحقاً."
+      : reply.status === "conflict" ? "تغيّرت تفاصيل الطلب أثناء الإرسال. راجعها وأكّد من جديد."
+      : "المعرض لا يستقبل طلبات الآن.";
+    setNotice({ tone: "danger", text });
+  }, [ok, form, doorOn, shipping, account, request, send, refreshStore, orderable, province, area]);
 
+  const page = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const reducedMotion = useReduceMotion();
+  const showChange = () => page.current?.scrollToEnd({ animated: !reducedMotion });
   const acceptChange = () => {
     if (!changed || !ok) return;
     setPriced({ key: request, error: null, reply: { ...ok, ...(changed.after as QuoteAnswer), status: "ok",
@@ -164,7 +261,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     </View>
   );
 
-  if (placed) return <Placed placed={placed} saved={saved} seller={store.store.display_name} back={back} follow={() => openOrder(placed.order.id)} />;
+  if (placed) return <Placed placed={placed} saved={saved} left={left} seller={store.store.display_name} back={back} follow={() => openOrder(placed.order.id)} />;
 
   const gate = (() => {
     if (state.phase === "checking") return <T size={15} center color={theme.inkSoft}>نتحقق من حسابك…</T>;
@@ -176,6 +273,9 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       </View>
     );
     if (!session) return null;
+    if (sent === undefined) return <T size={15} center color={theme.inkSoft}>نتحقق من طلباتك…</T>;
+    if (sent) return <LostOrder sent={sent} cart={orderable.lines} whole={cart.cart} soldOut={cart.soldOut} missing={missing} busy={sending}
+      check={() => void askLost(false).then((none) => { if (none) setMissing(true); })} again={(lines) => void startAgain(lines)} />;
     if (session.relation === "other" && session.link) return (
       <View style={{ gap: 12 }} testID="checkout-linked-elsewhere">
         <Message tone="info" text={`حسابك يتابع ${session.link.display_name}. لم ننقل حسابك ولا سلتك إلى هذا المعرض.`} />
@@ -192,7 +292,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
 
   return (
     <KeyboardRoom reveal style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: bar + 16 }} testID="checkout">
+      <ScrollView ref={page} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: bar + 16 }} testID="checkout">
         <Column style={{ maxWidth: 640, gap: 16 }}>
           {header}
           {session && <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
@@ -241,9 +341,11 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
               <Field label="ملاحظة (اختياري)" value={form.note} onChange={(note) => setForm({ ...form, note })} testID="checkout-note" />
             </Section>
             <Section title="الفاتورة">
-              <Summary quote={shownQuote} quoting={quoting} error={quoteError} needArea={!area} needDoor={doorOn && !doorReady} />
+              {/* A price that moved: the invoice is the new one, and the panel under it says what it was. */}
+              <Summary quote={changed && ok ? { ...ok, ...changed.after, status: "ok" } : shownQuote} quoting={quoting} error={quoteError} needArea={!area} needDoor={doorOn && !doorReady} />
             </Section>
-            {changed && <ChangedPanel changed={changed} accept={acceptChange} />}
+            {/* It arrives under the invoice, far below the button she just pressed on a phone: the page goes to it. */}
+            {changed && <View onLayout={showChange}><ChangedPanel changed={changed} accept={acceptChange} /></View>}
           </>}
           {gate && notice && <Message tone={notice.tone} text={notice.text} />}
         </Column>
@@ -253,15 +355,25 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
         <Column style={{ maxWidth: 640, gap: 6 }}>
           {/* What happened to her last tap, and what holds the button, sit by the button she is looking at. */}
           {notice && <Message tone={notice.tone} text={notice.text} />}
+          {/* What left her cart or came back to it, beside the total it moved. */}
+          {cart.changes.length > 0 && <View testID="checkout-cart-changes" accessibilityLiveRegion="polite"
+            style={[rtlRow, { backgroundColor: theme.infoSoft, borderRadius: theme.radius.md, paddingHorizontal: 12, paddingVertical: 8, gap: 8 }]}>
+            <View style={{ flex: 1, gap: 4 }}>
+              {cart.changes.slice(0, 2).map((c) => <T key={c.key + c.kind} size={13} color={theme.ink}>{changeText(c, money)}</T>)}
+              {cart.changes.length > 2 && <T size={12} color={theme.inkSoft}>وتغييرات أخرى تجدها في السلة.</T>}
+            </View>
+            <Press onPress={cart.dismissChanges} label="فهمت" style={{ minHeight: 44, justifyContent: "center" }}><T size={13} bold color={theme.info}>فهمت</T></Press>
+          </View>}
           {short.length > 0 && <View testID="checkout-blocked">
             <Message tone="danger" text={`${short.map((a) => `${a.name}: لا يتوفر بالكمية كاملة في منطقتك الآن${a.short ? ` (ينقص ${piecesText(a.short)})` : ""}.`).join(" ")} عدّل الكمية لتتمكن من التأكيد.`}
               action={{ label: "عدّل السلة", onPress: openCart }} />
           </View>}
           {ok && <T size={12} color={theme.inkSoft} center testID="checkout-validity">
-            السعر محفوظ حتى {new Date(ok.quote.expires_at).toLocaleTimeString("ar-SY", { hour: "2-digit", minute: "2-digit" })} · الدفع عند الاستلام
+            نتحقق من السعر مرة أخيرة حين تؤكد، ولا نغيّره دون موافقتك · الدفع عند الاستلام
           </T>}
-          <PrimaryButton testID="checkout-confirm" disabled={!ok || sending || quoting || !!changed || short.length > 0}
-            label={sending ? "نرسل طلبك…" : ok ? `${testOrders() ? "أكّد الطلب التجريبي" : "أكّد الطلب"} · ${money(ok.total)}` : "أكّد الطلب"} onPress={() => void confirm()} />
+          {changed ? <PrimaryButton testID="checkout-see-change" label="راجع السعر الجديد أولاً" onPress={showChange} />
+          : <PrimaryButton testID="checkout-confirm" disabled={!ok || sending || quoting || short.length > 0}
+            label={sending ? "نرسل طلبك…" : ok ? `${testOrders() ? "أكّد الطلب التجريبي" : "أكّد الطلب"} · ${money(ok.total)}` : "أكّد الطلب"} onPress={() => void confirm()} />}
         </Column>
       </View>}
     </KeyboardRoom>
@@ -276,8 +388,8 @@ const PLACED_BEAT = 120;
  *  words rise into place as one group; once the check has landed, what her offers saved rolls up from zero. This happens
  *  once per order, so it may take its time; the way back is in place from the first frame. Reduced motion: the check is
  *  drawn and still, the words only fade in, and the saving shows its figure at once. */
-function Placed({ placed, saved, seller, back, follow }: {
-  placed: Extract<SubmitReply, { status: "ok" }>; saved: number; seller: string; back: () => void; follow: () => void;
+function Placed({ placed, saved, left, seller, back, follow }: {
+  placed: Extract<SubmitReply, { status: "ok" }>; saved: number; left: number; seller: string; back: () => void; follow: () => void;
 }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
@@ -297,6 +409,7 @@ function Placed({ placed, saved, seller, back, follow }: {
           <T size={16} center>رقم الطلب {arDigits(String(placed.order.order_no))}، والمجموع {money(placed.order.total)}</T>
           {saved > 0 && <OfferSavingsMeter amount={reduced || landed ? saved : 0} reserve label="وفّرت بالعروض في هذا الطلب" numerals="arabic" testID="checkout-done-saving" />}
           <T size={14} center color={theme.inkSoft}>تتابع {seller} طلبك، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
+          {left > 0 && <T size={14} bold center testID="checkout-done-left">بقي في سلتك {piecesText(left)} خارج هذا الطلب.</T>}
           {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}
         </Landing>
         {/* On into the order she just placed: its state, its window once the captain calls, and its receipt later. */}
@@ -306,6 +419,35 @@ function Placed({ placed, saved, seller, back, follow }: {
         </View>
       </Column>
     </ScrollView>
+  );
+}
+
+/** An order whose answer was lost. First the question, with what the order held: asking it sends nothing. When nothing
+ *  arrived, she chooses what to order now: her cart as it is, or the contents of that order, which take its place. `cart`:
+ *  the lines of `whole` that can be ordered; the sold-out ones are listed too, since the old contents would replace them. */
+function LostOrder({ sent, cart, whole, soldOut, missing, busy, check, again }: {
+  sent: SentAttempt; cart: CartLine[]; whole: Cart; soldOut: string[]; missing: boolean; busy: boolean; check: () => void; again: (lines?: CartLine[]) => void;
+}) {
+  const { lines, edited } = lostOrder({ v: 1, code: "", lines: cart, updated_at: 0 }, sent);
+  const list = (of: CartLine[], out: string[] = []) => of.map((l) => <Row key={lineKey(l)} label={l.option ? `${l.name} (${l.option})` : l.name}
+    value={`${piecesText(l.qty)}${out.includes(lineKey(l)) ? "، نفد حالياً" : ""}`} />);
+  const choose = edited && cart.length > 0;
+  return (
+    <View style={{ gap: 12 }} testID="checkout-sent">
+      <Message tone="info" text={missing ? "لم يصل طلبك السابق إلى المعرض، ولم يُسجَّل أي طلب. لن نرسل شيئاً حتى تراجع السعر الحالي وتؤكد."
+        : `أرسلنا طلباً بقيمة ${money(sent.total)} ولم يصلنا تأكيده بسبب الاتصال. تحقق أولاً هل وصل: التحقق لا يرسل أي طلب.`} />
+      {lines && <View testID="checkout-lost-lines"><Section title={missing ? "الطلب الذي لم يصل" : "ما أرسلته"}>
+        {list(lines)}
+        <Row label={missing ? "الإجمالي وقتها" : "الإجمالي"} value={money(sent.total)} strong />
+      </Section></View>}
+      {missing && edited && whole.lines.length > 0 && <View testID="checkout-lost-cart">
+        <Section title={editedSince(whole, sent, soldOut) ? "سلتك الآن، بعد تعديلك" : "سلتك الآن"}>{list(whole.lines, soldOut)}</Section></View>}
+      {!missing ? <PrimaryButton label={busy ? "نتحقق من طلبك…" : "تحقق من طلبي"} disabled={busy} onPress={check} testID="checkout-recover" />
+        : <>
+          {(choose || !edited) && <PrimaryButton label={busy ? "لحظة…" : choose ? "أكمل بسلتي الحالية" : "راجع السعر وأكّد من جديد"} disabled={busy} onPress={() => again()} testID="checkout-lost-continue" />}
+          {edited && lines && <PrimaryButton tone={choose ? "soft" : undefined} label="أعد محتوى الطلب السابق إلى السلة" disabled={busy} onPress={() => again(lines)} testID="checkout-lost-restore" />}
+        </>}
+    </View>
   );
 }
 

@@ -85,7 +85,9 @@ async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T>
   const { data, error } = await sb.rpc(name, params);
   if (error) {
     if (!error.code && /fetch|network/i.test(error.message)) throw new AccountError("offline", OFFLINE);
-    throw new AccountError(error.message || "server", error.details || error.hint || "تعذّر إكمال الطلب الآن.");
+    // A refusal carries the database's code, and its transaction was undone. An answer without one (a gateway, a cut
+    // connection) says nothing about whether the request was carried out.
+    throw new AccountError(error.message || "server", error.code ? error.details || error.hint || "تعذّر إكمال الطلب الآن." : "تعذّر إكمال الطلب الآن.", { refused: !!error.code });
   }
   return data as T;
 }
@@ -134,6 +136,14 @@ export type SubmitReply =
   | { status: "conflict" | "intake_paused" | "paused" | "closed" };
 export const submitOrder = (request: string, quote: string, contact: Record<string, unknown>) =>
   rpc<SubmitReply>("customer_submit_order", { p_request: request, p_quote: quote, p_contact: contact });
+
+/** Whether an attempt whose answer was lost gave an order. It only asks; `close` also closes an attempt that never
+ *  arrived, so a send still on its way cannot become an order after she starts another. */
+export type OrderAnswer =
+  | { status: "placed"; order: { id: string; order_no: number | string; total: number } }
+  | { status: "none" | "closed" | "gone" };
+export const orderAnswer = (request: string, close = false) =>
+  rpc<OrderAnswer>("customer_order_answer", { p_request: request, p_close: close });
 
 /** A fresh attempt key (RFC 4122 v4). */
 export function newKey(): string {

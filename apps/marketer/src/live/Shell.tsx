@@ -4,7 +4,7 @@ import { SEND_CONFIRMATION, SYNC_INTERVAL, initialLanes, labelsDue, lanesAfterSy
 import { watchConnection } from "./connection";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
-import { server } from "./api";
+import { server, ServerError } from "./api";
 import type { Launch } from "./natureAi/SalesAssistant";
 import { Studio } from "./studio/StudioEntry";
 import { useTemplates } from "./studio/useTemplates";
@@ -125,7 +125,7 @@ import { useOutbox } from "./outbox";
 import { useBannerPress } from "./storefront/useBannerPress";
 import { OfflineBanner } from "./storefront/OfflineBanner";
 import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
-import { outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
+import { asksFirst, outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
 import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettingsEntry";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
@@ -208,7 +208,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const narrowHeader = header.narrow;
   const tinyHeader = header.tiny;
   const supervisorSale = supervisorApp || !!teamSpace;
-  const sales = useSales(owner, supervisorSale);
+  const sales = useSales(owner, supervisorSale, catalog);
   const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute | TeamShortcut>(false);
   const inTeam = !!teamSpace && !!teamRequested;
   const openingTeam = useRef(false);
@@ -915,6 +915,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [toast]);
   const outbox = useOutbox(owner, onSent, supervisorSale, netDown);
   const queueCounts = outboxCounts(outbox.entries);
+  const queueAsks = outbox.entries.some((entry) => (entry.state === "queued" || entry.state === "sending") && asksFirst(entry));
   const check = useCallback(async () => {
     setChecking(true);
     try { await syncRef.current(); return true; } catch { /* still offline: the banner stays */ return false; } finally { if (mounted.current) setChecking(false); }
@@ -928,14 +929,14 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       // Back online: the panels whose reads were asked while offline (wallet, Plus, home cards, templates, ads, the
       // orders' side reads) read again, as the full refresh of the offline check did; a light probe moved the notices only.
       setLanes((current) => lanesOnReconnect(current, offlineUntil.current, Date.now()));
-      toast.show({ title: "عاد الاتصال", message: queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
+      toast.show({ title: "عاد الاتصال", message: queueAsks ? "نتابع الطلبات المحفوظة. ما اخترتِ له Express يُرسل بعد تأكيدك." : queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
       void outbox.flush();
     }
     wasOffline.current = offline;
-  }, [offline, toast, outbox, queueCounts.waiting]);
+  }, [offline, toast, outbox, queueCounts.waiting, queueAsks]);
   const outboxActions: OutboxActions = {
     retry: (id) => void outbox.retry(id),
-    accept: (id) => void outbox.accept(id),
+    accept: (id, regular) => void outbox.accept(id, regular),
     discard: (id) => outbox.remove(id),
     resume: (entry) => {
       try {
@@ -1094,13 +1095,18 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     if (portal.failed) toast.show({ title: "تعذّر حفظ إعدادات شعار Plus على الهاتف", message: "تبقى كما هي الآن، وقد تعود إلى حالتها السابقة عند فتح التطبيق مجدداً.", meaning: "problem", action: { label: "إعادة المحاولة", onPress: portal.retry } });
   }, [portal.failed, toast]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function confirm(selection?: import("./storefront/Express").ServiceSelection) {
+  async function confirm(selection?: import("./storefront/expressLive").ServiceSelection) {
     const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
     if (wallet && !sales.pending && protection.locks.payout && !await confirmOnDevice("تأكيد الدفع من رصيدك المالي")) { setError("أُلغي التحقق؛ لم يُرسل الطلب."); return false; }
     // Already running another operation: nothing was tried, so nothing failed (undefined, not false).
     if (locked.current) return undefined;
     return run(async () => {
-      const id = await sales.send(selection);
+      const id = await sales.send(selection).catch((problem) => {
+        // Refused for good: what the server sells moved, and the catalogue on this phone is older. One light sync, so
+        // her cart shows the product, the price or the limit the refusal speaks of.
+        if (problem instanceof ServerError && problem.definitive) void refresh({ light: true }).catch(() => {});
+        throw problem;
+      });
       if (!mounted.current) return;
       setConfirmationWallet(wallet);
       setLayers((current) => current[current.length - 1]?.k === "checkout" ? current : [{ k: "checkout" }]);
@@ -1270,7 +1276,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     await run(async () => {
       const data = repeatDraft(await loadRepeatOrder(previous.id), catalog, profits);
       if (!data.items.length) throw Error("لم يعد أي منتج من الطلب السابق متاحاً.");
-      sales.changeCart(data.items);
+      sales.changeCart(data.items, true);
       sales.editCustomer(data.customer);
       sales.setPlace(data.province, data.area);
       setRepeatNotes(data.issues);
@@ -1544,7 +1550,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       <WebColumn>
       {!top && tab === "home" && <UpdateNotice />}
       {((!top && tab === "products") || top?.k === "product" || top?.k === "cart") && <AvailabilityNotice offline={shownOffline} />}
-      {shownOffline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} checking={checking} retry={() => void check()}
+      {shownOffline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} asks={queueAsks} checking={checking} retry={() => void check()}
         openQueue={tab === "orders" && !top ? undefined : () => go("orders")} />}
       {!shownOffline && queueCounts.attention > 0 && !(tab === "orders" && !top) && <View style={{ paddingHorizontal: space.md }}>
         <Banner tone="warning" message={queueCounts.attention === 1 ? `طلب محفوظ على ${Platform.OS === "web" ? "هذا الجهاز" : "الهاتف"} يحتاج مراجعتك قبل إرساله.` : `${queueCounts.attention} طلبات محفوظة تحتاج مراجعتك قبل إرسالها.`}
@@ -1703,7 +1709,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             </>}
             {top.k === "checkout" && catalogWaiting && <CartTemplate />}
             {top.k === "checkout" && !catalogWaiting && <CheckoutScreen cartShape={prefs.storefront.cartIcon} queued={outbox.entries.find((entry) => entry.id === queuedId)} keepOffline={keepOffline}
-              outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
+              outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} openCart={() => setLayers([{ k: "cart" }])} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
               confirmationId={confirmationId} confirmationWallet={confirmationWallet} walletLocked={protection.locks.wallet} autofill={prefs.storefront.autofillFromBalance}
               openWalletOrders={() => { setConfirmationId(undefined); setLayers([{ k: "personalShop", view: "history" }]); }} backToOrders={() => go("orders")} refresh={() => void run(refresh)}
               openOrder={(id) => {
