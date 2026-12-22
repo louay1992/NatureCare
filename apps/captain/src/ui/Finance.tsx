@@ -17,7 +17,7 @@ import { CashMatch } from "./WorkSections";
 import { countAr, ORDERS } from "../domain/arabic";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Platform, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
-import { AnimatedLogo as KitLogo, DayHeader, FilterChips, FlowBars, QuickActions, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, DayHeader, FilterChips, Segmented, SplitBar, StateGlyph, SyncChip, Waterfall, type QuickActionItem } from "@naturecare/ui";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as Clipboard from "expo-clipboard";
@@ -427,8 +427,7 @@ export function StatementScreen({ currency, hidden, start, onBack }: { currency:
       <BackBar label="رجوع إلى حسابي" onPress={onBack} title="كشف حساب" />
       <Rise>
         <Card style={{ gap: 12 }}>
-          <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17 }}>نوع الكشف</Text>
-          <Segmented label="نوع الكشف" value={kind} onChange={(k) => { setKind(k); setDoc(null); }} options={statementKinds.map(([k, label]) => ({
+          <Segmented maxInTrack={4} label="نوع الكشف" value={kind} onChange={(k) => { setKind(k); setDoc(null); }} options={statementKinds.map(([k, label]) => ({
             key: k, label: label.replace(/^كشف /, ""), accessibilityLabel: label, testID: "statement-kind-" + k,
           }))} />
           <Text style={[s.muted, { fontSize: 13 }]}>{kindHint[kind]}</Text>
@@ -612,10 +611,10 @@ function EyeToggle({ hidden, onPress }: { hidden: boolean; onPress: () => void }
   }, [hidden, motion, turn]);
   return (
     <Pressable testID="toggle-amounts" accessibilityRole="switch" accessibilityState={{ checked: hidden }} accessibilityLabel={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"}
-      onPress={onPress} style={s.iconButton}>
+      onPress={onPress} style={[s.iconButton,{backgroundColor:"transparent",borderWidth:0}]}>
       <Animated.View style={{ opacity: turn, transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["-35deg", "0deg"] }) },
         { scale: turn.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }}>
-        <Icon name={hidden ? "eyeoff" : "eye"} size={20} />
+        <Icon name={hidden ? "eyeoff" : "eye"} color="#fff" size={20} />
       </Animated.View>
     </Pressable>
   );
@@ -739,14 +738,14 @@ const feedKinds: [FeedKind, string][] = [["all", "الكل"], ["collection", "ت
 const investFeedKind: [FeedKind, string] = ["invest", "إيداعات"];
 const FEED_LIMIT = 30;
 
-export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onHub, onSettings, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts, onPaymentRequest, onTelecom, onIncentives }: {
+export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onLedger, onStatement, onRound, onPickups, onPeer, onOrder, onPeerTransfer, onInvestDeposits, onShippingAccounts, onPaymentRequest, onTelecom, onIncentives }: {
   onTelecom?: () => void;
   captain: string; currency: string; hidden: boolean; refresh?: Refresh; pickupsOpen?: number;
   /** «إيداعات المحفظة»: present only when the captain has that task; `investOpen` is how many wait for him. */
   onInvestDeposits?: () => void; investOpen?: number;
   /** From a receipt: the order or the peer transfer the entry belongs to. */
   onOrder?: (id: string) => void; onPeerTransfer?: (id: string) => void;
-  onToggleHidden: () => void; onHub: () => void; onSettings:()=>void; onLedger: (q: { from?: string; to?: string; kind?: string | null }) => void;
+  onToggleHidden: () => void; onLedger: (q: { from?: string; to?: string; kind?: string | null }) => void;
   onStatement: (kind?: StatementDoc["kind"]) => void; onRound: () => void; onPickups: () => void;
   onPeer?: () => void;
   /** «الشحن والتسوية»: his accounts with the shipping companies (a captain who runs shipping areas). */
@@ -836,45 +835,35 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   // The balance stays on one line on a 320 phone: the size follows the room for its digits, never wrapping «ل.س».
   const { width } = useWindowDimensions();
   const digitsLong = o ? money(o.balance, currency).length : 10;
-  const amountSize = Math.max(26, Math.min(40, Math.floor((Math.min(width, 760) - 80) / (digitsLong * 0.62))));
+  const amountSize = Math.max(18, Math.min(31, Math.floor((Math.min(width,760)-162) / (digitsLong * 0.55))));
+  const [detail,details]=useState(false);
+  const [more,setMore]=useState(false);
+  const topKeys=["pay","statement","round","pickups"];
+  const quick=topKeys.map(k=>actions.find(a=>a.key===k)).filter((a):a is QuickActionItem=>!!a);
+  const extras=actions.filter(a=>!topKeys.includes(a.key)&&a.key!=="incentives");
   return (
     <View style={{ flex: 1 }}>
     <Pull refresh={refresh ? { ...refresh, onRefresh: () => { refresh.onRefresh(); void load(); } } : undefined}>
       <ScrollView contentContainerStyle={s.content} testID="account-screen">
-        <Rise>
-          <View style={[s.row, { gap: 8 }]}>
-            <View style={{ flex: 1 }}>
-              <Text accessibilityRole="header" style={s.pageTitle}>حسابي</Text>
-              <Text numberOfLines={1} style={[s.muted, { fontSize: 13 }]}>مركزك المالي</Text>
-            </View>
-            <EyeToggle hidden={hidden} onPress={onToggleHidden} />
-            <Pressable testID="account-preferences" accessibilityRole="button" accessibilityLabel="الإعدادات" onPress={onSettings} style={s.iconButton}>
-              <Icon name="sliders" size={18}/>
-            </Pressable>
-            <Pressable testID="open-hub" accessibilityRole="button" accessibilityLabel="الأقسام والإعدادات" onPress={onHub}
-              style={({ pressed }) => [s.row, { minHeight: 48, paddingHorizontal: 10, gap: 5, borderWidth: 1,
-                borderColor: colors.border, borderRadius: 16, backgroundColor: pressed ? colors.soft : colors.card }]}>
-              <Icon name="grid" size={18} />
-              <Text style={{ fontSize: 13, fontWeight: "700" }}>الأقسام</Text>
-            </Pressable>
-          </View>
-        </Rise>
         {/* The custody card: what is owed to the administration now, split into available and reserved. */}
         <Rise order={1}>
           <LinearGradient testID="custody-card" colors={colors.dark ? ["#123528", "#1E4F3E"] : [colors.navy, colors.action]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }}
-            style={{ borderRadius: 22, padding: 14, gap: 6, overflow: "hidden" }}>
+            style={{borderRadius:21,paddingHorizontal:14,paddingVertical:7,gap:0,overflow:"hidden"}}>
             {/* The NatureCare emblem rests as a faint watermark; it breathes in the middle while the first numbers load. */}
             {/* Up in the far corner, behind nothing that is read (it lay over «رصيد الشحن» and the note under it). */}
             {o && <View pointerEvents="none" style={{ position: "absolute", left: -46, top: -46, opacity: 0.07 }}><KitLogo size={140} active={false} label="" /></View>}
-            <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-              <View style={[s.row, { gap: 6, paddingHorizontal: 10, minHeight: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,.14)" }]}>
-                <Icon name="wallet" size={14} color="#fff" />
-                <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>عهدة نقدية للإدارة</Text>
-              </View>
-              <View style={{ flex: 1 }} />
-              <SyncChip testID="sync-chip" onDark state={syncState} label={syncLabel} />
+            <View style={[s.row,{gap:5,flexWrap:"wrap"}]}>
+              <Icon name="wallet" size={15} color="#fff"/>
+              <Text style={{color:"#fff",fontWeight:"700",fontSize:14,flex:1}}>المتبقي للإدارة</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="تحديث البيانات" accessibilityHint={syncLabel}
+                disabled={!refresh||refresh.refreshing} onPress={()=>{refresh?.onRefresh();void load()}}
+                style={{minHeight:46,justifyContent:"center"}}>
+                <SyncChip testID="sync-chip" onDark state={syncState} label={syncLabel}/>
+              </Pressable>
+              <EyeToggle hidden={hidden} onPress={onToggleHidden}/>
             </View>
-            <Text style={{ color: "rgba(255,255,255,.82)", fontSize: 13 }}>المتبقي لتسليمه للإدارة</Text>
+            <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+              <View style={{flex:1,minWidth:150}}>
             {o ? (
               hidden ? <Text accessibilityLabel="المبلغ مخفي" style={{ color: "#fff", fontSize: 40, lineHeight: 56, fontWeight: "700" }}>••••</Text>
                 // The digits loud, the currency at half their size beside them.
@@ -886,17 +875,22 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             ) : (
               <View style={{ height: 56, alignItems: "center", justifyContent: "center" }}><KitLogo size={44} mode="wait" label="جارٍ تحميل المركز المالي" /></View>
             )}
+              </View>
+              <Pressable testID="how-formed" accessibilityRole="button" accessibilityLabel="كيف تكوّن هذا المبلغ؟" disabled={!o} onPress={()=>setHow(true)}
+                style={[s.row,{minHeight:48,gap:4,paddingHorizontal:9,borderRadius:14,backgroundColor:"#ffffff13"}]}>
+                <Text style={{fontSize:13,fontWeight:"700",color:"#fff"}}>كيف حُسب؟</Text><Icon name="chev" size={14} color="#fff"/>
+              </Pressable>
+            </View>
             {/* A captain who runs shipping areas: the same total as two balances, the shipping one opening its accounts. */}
             {!!split && (
-              <View testID="custody-scopes" style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
+              <View testID="custody-scopes" style={[s.row, { gap:8,flexWrap:"wrap",borderTopWidth:1,borderColor:"#ffffff33" }]}>
                 {([["delivery", "رصيد التوصيل", "home", split.delivery], ["shipping", "رصيد الشحن", "truck", split.shipping]] as const).map(([key, label, icon, value]) => {
                   // Both balances open their accounts, so both carry the same chevron (only one did).
                   const open = key === "shipping" ? onShippingAccounts : () => onStatement("all");
                   return (
                     <Pressable key={key} testID={`custody-scope-${key}`} disabled={!open} onPress={open} accessibilityRole={open ? "button" : "text"}
                       accessibilityLabel={`${label} ${hidden ? "مخفي" : money(value, currency)}`} accessibilityHint={key === "shipping" ? "يفتح الشحن والتسوية" : "يفتح كشف الحساب"}
-                      style={({ pressed }) => [{ flexGrow: 1, flexBasis: 130, minHeight: 64, gap: 2, padding: 10, borderRadius: 16,
-                        backgroundColor: pressed ? "rgba(255,255,255,.24)" : "rgba(255,255,255,.12)", borderWidth: 1, borderColor: "rgba(255,255,255,.16)" }]}>
+                      style={({ pressed }) => [{ flexGrow: 1, flexBasis: 130, minHeight:54,gap:0,padding:4,borderRadius:10,backgroundColor:pressed?"#ffffff33":"transparent" }]}>
                       <View style={[s.row, { gap: 6 }]}>
                         <Icon name={icon} size={14} color="rgba(255,255,255,.86)" />
                         <Text numberOfLines={1} style={{ color: "rgba(255,255,255,.86)", fontSize: 12, fontWeight: "700", flex: 1 }}>{label}</Text>
@@ -918,18 +912,31 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                 { key: "reserved", label: "محجوز لتحويل معلّق", value: Number(o.peer_reserved), text: m(Number(o.peer_reserved)), tone: "accent" },
               ]} />
             )}
-            <View style={[s.row, { gap: 6, marginTop: 2, flexWrap:"wrap" }]}>
-              <Pressable testID="how-formed" accessibilityRole="button" accessibilityLabel="كيف تكوّن هذا المبلغ؟" disabled={!o} onPress={() => setHow(true)}
-                style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, flexShrink: 0, paddingHorizontal: 14, borderRadius: 20, backgroundColor: pressed ? "rgba(255,255,255,.26)" : "rgba(255,255,255,.18)" }]}>
-                <Icon name="chart" size={16} color="#fff" />
-                <Text numberOfLines={1} style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>كيف تكوّن؟</Text>
-              </Pressable>
-              {o&&!hidden&&!error&&Number(o.balance)>=0?<CashMatch balance={Number(o.balance)} split={split} currency={currency} ledger={()=>onLedger({})}/>:
-                <Text style={{color:"#fff",fontSize:12,flex:1}}>نقد الشركة بعهدتك</Text>}
-            </View>
           </LinearGradient>
         </Rise>
-        <Rise order={2}><QuickActions testID="quick-actions" items={actions} moreIcon={(c) => <Icon name="more" size={22} color={c} />} /></Rise>
+        <Rise order={2}>
+          <View testID="quick-actions" style={[s.row,{gap:2,alignItems:"flex-start"}]}>
+            {quick.map(a=><Pressable key={a.key} testID={a.testID} accessibilityRole="button" accessibilityLabel={a.label} onPress={a.onPress}
+              style={({pressed})=>({flex:1,alignItems:"center",opacity:pressed?0.65:1,gap:2})}>
+              <View style={{width:44,height:44,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:a.key==="pay"?colors.accent:colors.soft}}>
+                {a.icon(a.key==="pay"?colors.onAccent:colors.primary)}
+                {!!a.badge&&<Text style={{position:"absolute",top:-6,right:-6,fontSize:12,color:colors.onAccent,backgroundColor:colors.accent,fontWeight:"700",borderRadius:10,paddingHorizontal:6}}>{a.badge}</Text>}
+              </View>
+              <Text style={{fontWeight:"700",fontSize:13,textAlign:"center"}}>{a.label}</Text>
+              {!!a.caption&&<Text style={{fontSize:11,color:colors.muted,textAlign:"center"}}>{a.caption}</Text>}
+            </Pressable>)}
+          </View>
+        </Rise>
+        <View style={s.row}>
+          {!!onIncentives&&<Pressable accessibilityRole="button" testID="quick-incentives" onPress={onIncentives} style={[s.card,s.row,{flex:1,minHeight:65,padding:8,gap:6}]}>
+            <View style={{width:41,height:41,borderRadius:22,borderWidth:3,borderColor:colors.soft,alignItems:"center",justifyContent:"center"}}><Icon name="star" size={18}/></View>
+            <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>حوافز التوصيل</Text><Text style={{fontSize:12,color:colors.muted}}>نسبة التسليم والباقات</Text></View>
+          </Pressable>}
+          {o&&!hidden&&!error&&Number(o.balance)>=0&&<CashMatch balance={Number(o.balance)} split={split} currency={currency} ledger={()=>onLedger({})}/>}
+        </View>
+        {!!extras.length&&more&&<Card>{extras.map(a=><Pressable testID={a.testID} key={a.key} disabled={a.disabled} onPress={a.onPress} accessibilityRole="button" style={[s.row,{minHeight:48}]}>
+          {a.icon(colors.primary)}<Text style={{flex:1}}>{a.label}</Text>{!!a.badge&&<Text>{a.badge}</Text>}<Icon name="chev" size={14}/>
+        </Pressable>)}</Card>}
         {!!error && (
           <View style={[s.notice, { backgroundColor: colors.dangerFill, gap: 6 }]}>
             <Text accessibilityRole="alert" style={{ color: colors.red, fontWeight: "700" }}>{o ? "تعذّر تحديث المركز المالي. تبقى آخر قيم محفوظة ظاهرة." : error}</Text>
@@ -938,7 +945,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
         )}
         {/* The period: what came in and went out of the custody, and where from. */}
         <Rise order={3}>
-          <Card style={{ gap: 12, padding: 0, paddingTop: 14, overflow: "hidden" }}>
+          <Card style={{ gap:7,padding:0,paddingTop:10,overflow:"hidden" }}>
             <View style={[s.row, { gap: 8, paddingHorizontal: 14 }]}>
               <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>ملخّص الفترة</Text>
               {period === "custom" && (
@@ -960,17 +967,27 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             ) : o && (
               <View style={{ gap: 4, opacity: loading ? 0.55 : 1 }}>
                 <View style={{ paddingHorizontal: 14 }}>
-                  <FlowBars rows={[
-                    { key: "in", label: "دخل العهدة", value: Number(o.flow.in), text: signedText("+", m(o.flow.in)) },
-                    { key: "out", label: "خرج منها", value: Number(o.flow.out), text: signedText("−", m(o.flow.out)) },
-                  ]} footer={
-                    <View style={[s.row, { gap: 8 }]}>
-                      <Text style={[s.muted, { fontSize: 12, flex: 1 }]}>رصيد البداية {m(o.opening)}</Text>
-                      <Text style={{ fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] }}>صافي التغيّر {signedText(Number(o.flow.net) >= 0 ? "+" : "−", m(Math.abs(o.flow.net)))}</Text>
-                    </View>
-                  } />
+                  <View style={[s.row,{gap:0}]}>
+                    {([["دخل العهدة",o.flow.in,colors.green],["خرج منها",o.flow.out,colors.text],["صافي التغيّر",o.flow.net,colors.primary]] as const).map(([label,v,color],i)=>
+                      <Pressable accessibilityRole="button" testID={"period-total-"+i} accessibilityState={{expanded:detail}} key={label} onPress={()=>details(!detail)}
+                        style={{flex:1,alignItems:"center",minHeight:55,justifyContent:"center",borderRightWidth:i?1:0,borderColor:colors.border}}>
+                        <Text style={{fontSize:12,color:colors.muted}}>{label}</Text>
+                        <Text style={{fontSize:14,fontWeight:"700",color,textAlign:"center"}}>{hidden?"••••":(i===2&&Number(v)>0?"+":"")+money(Number(v),"").trim()}</Text>
+                      </Pressable>)}
+                  </View>
                 </View>
-                <View style={{ borderTopWidth: 1, borderColor: colors.border, marginTop: 8 }}>
+                <Pressable testID="wages-card" accessibilityRole="button" accessibilityLabel={`أجورك: ${m(wages)}. ليست جزءاً من العهدة`} onPress={() => onStatement("wages")}
+              style={({ pressed }) => [s.row, { gap:8,paddingHorizontal:9,paddingVertical:4,marginHorizontal:12,marginBottom:10,minHeight:52,borderRadius:14,backgroundColor:colors.successFill, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}>
+              <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}><Icon name="star" size={20} color={colors.green} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontWeight: "700" }}>أجورك</Text>
+                <Text numberOfLines={2} style={[s.muted, { fontSize: 12 }]}>منفصلة عن العهدة</Text>
+              </View>
+              <Text style={{ fontWeight: "700", fontSize: 14, color: colors.green, fontVariant: ["tabular-nums"] }}>{m(wages)}</Text>
+            </Pressable>
+                {detail&&<View style={{borderTopWidth:1,borderColor:colors.border}}>
+                  <Text style={[s.muted,{paddingHorizontal:12}]}>أجور التوصيل {m(o.wages.delivery)} · أجور القبض {m(o.wages.pickup)}</Text>
+                  <Text style={[s.muted,{paddingHorizontal:12,paddingVertical:6}]}>رصيد البداية {m(o.opening)}</Text>
                   <MoneyLine testID="summary-orders" icon="box" title="الطلبات المسلّمة" value={m(o.orders.collected)}
                     detail={`${o.orders.count} طلب${Number(o.orders.collected) !== Number(o.orders.value) ? " · قيمتها " + m(o.orders.value) : ""}`}
                     onPress={() => onLedger({ from: r.from, to: r.to, kind: "collection" })} />
@@ -994,25 +1011,11 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                     detail={`${o.payments.count} قيد معتمد · النوع والتفاصيل في الإيصال`} onPress={() => onLedger({ from: r.from, to: r.to, kind: "admin_payment" })} />
                   {Number(o.adjustments.count) > 0 && <MoneyLine testID="summary-adjust" icon="undo" title="تسويات ومرتجعات" value={m(o.adjustments.total)}
                     detail={`${o.adjustments.count} قيد`} onPress={() => onLedger({ from: r.from, to: r.to, kind: "adjustment" })} />}
-                </View>
+                </View>}
               </View>
             )}
           </Card>
         </Rise>
-        {/* The captain's own money, apart from the custody. */}
-        {o && (
-          <Rise order={4}>
-            <Pressable testID="wages-card" accessibilityRole="button" accessibilityLabel={`أجورك: ${m(wages)}. ليست جزءاً من العهدة`} onPress={() => onStatement("wages")}
-              style={({ pressed }) => [s.row, { gap: 12, padding: 14, borderRadius: 20, backgroundColor: colors.successFill, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}>
-              <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}><Icon name="star" size={20} color={colors.green} /></View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ fontWeight: "700" }}>أجورك</Text>
-                <Text numberOfLines={3} style={[s.muted, { fontSize: 12 }]}>توصيل {m(o.wages.delivery)} · قبض {m(o.wages.pickup)} · ليست من العهدة</Text>
-              </View>
-              <Text style={{ fontWeight: "700", fontSize: 17, color: colors.green, fontVariant: ["tabular-nums"] }}>{m(wages)}</Text>
-            </Pressable>
-          </Rise>
-        )}
         {/* How customers paid in the period: cash in hand and Sham Cash received. The custody rules are the same. */}
         {pay && (pay.totals.orders > 0 || pay.awaiting > 0) && (
           <Rise order={4}>
@@ -1023,10 +1026,12 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
         <Rise order={5}>
           <View style={{ gap: 8 }}>
             <View style={[s.row, { gap: 8 }]}>
-              <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>الحركات</Text>
+              <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>آخر الحركات</Text>
+              {!!extras.length&&<Pressable accessibilityRole="button" accessibilityLabel="اختصارات إضافية" testID="quick-actions-more" accessibilityState={{expanded:more}} onPress={()=>setMore(!more)}
+                style={[s.row,{minWidth:48,minHeight:48,justifyContent:"center"}]}><Icon name={more?"x":"more"} size={18}/></Pressable>}
               <Pressable testID="ledger-all" accessibilityRole="button" accessibilityLabel="عرض كل الحركات" onPress={() => onLedger({ from: r.from, to: r.to })}
                 style={[s.row, { gap: 4, minHeight: 40, paddingHorizontal: 6 }]}>
-                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>عرض الكل</Text>
+                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>السجل الكامل</Text>
                 <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={14} color={colors.primary} /></View>
               </Pressable>
             </View>

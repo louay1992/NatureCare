@@ -704,7 +704,7 @@ async function unfoldQuick(page, id) {
       else if (name === "captain_followup_outcome") { result = { ...o.followups.find((x) => x.id === body.p_id), outcome: body.p_outcome }; }
       else if (name === "captain_request_decision") { const d = { id: "d1", order_id: body.p_order, order_no: 0, reason: body.p_reason, note: body.p_note, status: "open", seen: false, created_at: now() }; o.decisions = [d]; result = d; }
       else if (name === "captain_seen_decision") { o.decisions = o.decisions.map((d) => ({ ...d, seen: true })); result = o.decisions[0]; }
-      else if (name === "captain_save_settings") { o.settings = { ...o.settings, ...body.p_data }; for (const k of Object.keys(body.p_data)) if (k.endsWith("_default")) delete o.settings[k.replace("_default", "")], delete o.settings[k]; result = o.settings; }
+      else if (name === "captain_save_settings") { o.settings = { ...o.settings, ...body.p_data }; for (const k of Object.keys(body.p_data)) if (k.endsWith("_default")) { delete o.settings[k.replace("_default", "")]; delete o.settings[k]; } result = o.settings; }
       else if (name === "captain_pickups") {
         const rows = [...withdrawals.open.map((w) => ({ ...w, state: w.stage || "new" })), ...(withdrawals.done || []).map((d) => ({ ...d, state: "delivered", requested_at: d.delivered_at, decided_at: d.delivered_at })),
           ...(withdrawals.cancelled || []).map((d) => ({ ...d, state: "cancelled" }))];
@@ -905,7 +905,9 @@ async function unfoldQuick(page, id) {
       return;
     }
     const identity = page.getByTestId("captain-header-identity");
-    const identityCard = page.getByTestId("store-card");
+    const identityCard = page.getByTestId("profile-identity");
+    const showProfile = async () => {await page.getByTestId("store-card").click();await identityCard.waitFor();};
+    const closeProfile = async () => {await page.getByTestId("sheet-panel").getByRole("button",{name:"إغلاق",exact:true}).click();await identityCard.waitFor({state:"hidden"});};
     const openSettings = page.getByTestId("open-hub");
     const backToAccount = page.getByRole("button", { name: "رجوع إلى حسابي", exact: true });
     const observeTransition = (destination) => page.evaluate(async (id) => {
@@ -953,12 +955,14 @@ async function unfoldQuick(page, id) {
     assert.ok(entranceFrames.every(({ opacity }) => opacity >= 0.87), "content stays visible throughout the opening");
     await identity.getByText("محمد التجريبي", { exact: true }).waitFor();
     await identity.getByText("حلب", { exact: true }).waitFor();
+    await showProfile();
     await identityCard.getByText("محمد التجريبي", { exact: true }).waitFor();
     await identityCard.getByText("حلب · 0991234567", { exact: true }).waitFor();
     await page.setViewportSize({ width: 375, height: 812 });
     await page.screenshot({ path: path.join(out, "captain-settings-identity.png") });
     await page.setViewportSize({ width: 812, height: 375 });
     await identityCard.getByText("حلب · 0991234567", { exact: true }).waitFor();
+    await closeProfile();
     await page.setViewportSize({ width: 390, height: 844 });
     const returning = observeTransition("account-screen");
     await backToAccount.click();
@@ -1004,7 +1008,9 @@ async function unfoldQuick(page, id) {
     staffProvince = null;
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     await identity.getByText("حمص", { exact: true }).waitFor();
+    await showProfile();
     await identityCard.getByText("حمص · 0991234567", { exact: true }).waitFor();
+    await closeProfile();
     staffProvince = "حلب";
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     await identity.getByText("حلب", { exact: true }).waitFor();
@@ -1118,6 +1124,8 @@ async function unfoldQuick(page, id) {
     assert.ok(stockCalls().some((c) => c.body.p_filters?.search === "لا يوجد هذا"), "the search goes to the server");
     // Each product's movements: newest first, the paper behind each, 30 at a time.
     await page.getByRole("button",{name:"مجموعة العناية اليومية، متاح 9",exact:true}).click();
+    await stockSheet.getByText("آخر حركة",{exact:true}).waitFor();
+    await stockSheet.getByRole("tab",{name:"الحركات",exact:true}).click();
     const moves=stockSheet.getByTestId("stock-movements");
     await moves.getByText("تسليم طلب",{exact:true}).waitFor();
     for (const ref of ["طلب #1235","فاتورة #81","مناقلة #7 · نور"]) await moves.getByText(ref,{exact:true}).waitFor();
@@ -1390,6 +1398,7 @@ async function unfoldQuick(page, id) {
       assert.equal(status.y, primary.y);
     }
     await control("تغيير حالة الطلب").click();
+    await page.getByTestId("status-choice-no_answer").click();
     await page.getByRole("textbox", { name: "ملاحظة الحالة" }).waitFor();
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
     assert.equal(
@@ -2280,7 +2289,7 @@ async function unfoldQuick(page, id) {
     await renewing;
     finishRenewal();
     // Still on the preferences after the renewal, on their first section.
-    await page.getByTestId("pref-section-look").getByRole("heading", { name: "الثيم", exact: true }).waitFor();
+    await page.getByTestId("pref-section-look").getByRole("heading", { name: "ثيم التطبيق", exact: true }).waitFor();
     await page.reload();
     await home.waitFor();
     await page.getByTestId("captain-theme-night").waitFor();
@@ -2295,7 +2304,6 @@ async function unfoldQuick(page, id) {
     const t = orders.find((o) => o.status === "in_delivery" && o.order_source !== "captain_sale");
     assert.ok(t, "an order in delivery for the 3.4 checks");
     orders = orders.map((o) => (o.id === t.id ? { ...o, content_revision: 1, area_id: "a1", total: 60000 } : o));
-    const later = new Date(Date.now() + 86400000).toISOString();
     const ledgerRows = [
       { seq: 11, at: now(), kind: "collection", title: "تحصيل طلب", amount: 100000, currency: "ل.س", direction: "in", before: 500000, after: 600000, source: "live", status: "posted", order_no: 1235, party: "سارة أحمد" },
       { seq: 12, at: now(), kind: "pickup_payout", title: "صرف طلب قبض", amount: -50000, currency: "ل.س", direction: "out", before: 600000, after: 550000, source: "live", status: "posted", request_no: 4, party: "ميرا", fee: 2000, net: 48000 },
@@ -2477,8 +2485,10 @@ async function unfoldQuick(page, id) {
     const themeFromHub = async (theme) => {
       await page.getByTestId("open-hub").click();
       await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+      await page.getByTestId("settings-look").click();
       await page.getByTestId("theme-" + theme).click();
       await applyPrefs();
+      await page.getByRole("button",{name:"رجوع إلى الإعدادات",exact:true}).click();
       await leavePrefs();
       await page.getByTestId("tab-account").click();
       await page.getByTestId("custody-card").waitFor();
@@ -2548,7 +2558,8 @@ async function unfoldQuick(page, id) {
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     // «المزيد»: destinations that are not on the bar stay reachable.
     await page.getByTestId("open-hub").click();
-    await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).waitFor();
+    await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
+    await page.getByTestId("hub-withdrawals").waitFor();
     await page.screenshot({ path: path.join(out, "ops-hub.png") });
     // Preferences opened from «الإعدادات» say where back goes, and go there.
     await page.getByTestId("hub-preferences").click();
@@ -2640,7 +2651,8 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("hub-screen").waitFor();
     await page.getByTestId("tab-account").click();await page.getByTestId("open-hub").click();
     // Pickups: every state as a filter, the floating custody counter.
-    await page.getByTestId("hub-screen").getByRole("button", { name: /طلبات القبض/ }).click();
+    await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
+    await page.getByTestId("hub-withdrawals").click();
     await page.getByTestId("pickup-filter-all").waitFor();
     await page.getByTestId("custody-fab").waitFor();
     await page.screenshot({ path: path.join(out, "ops-pickups.png") });
@@ -2701,6 +2713,7 @@ async function unfoldQuick(page, id) {
     const inorm = (v) => norm(v).replace(/[\u2066-\u2069\u202a-\u202e]/g, "");
     const invCalls = (fn, dep) => calls.filter((c) => c.path.endsWith("/" + fn) && (!dep || c.body.p_id === dep));
     // The ways in: «الإعدادات», «اليوم» while something waits, the financial centre, and its notification.
+    await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
     await page.getByTestId("hub-invest-deposits").waitFor();
     assert.match(inorm(await page.getByTestId("hub-invest-deposits").innerText()), /إيداعات المحفظة/);
     await page.getByTestId("tab-home").click();
@@ -2981,6 +2994,7 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("custody-fab").click();
     await page.getByTestId("custody-card").getByLabel(/870,000/).first().waitFor();
     await (await unfoldQuick(page, "quick-invest-deposits")).waitFor();
+    await page.getByTestId("period-total-0").click();
     assert.equal(inorm(await page.getByTestId("summary-invest").getAttribute("aria-label")), "إيداعات المحفظة المستلمة: 400,000 ل.س. 4 إيداع · صافي ما دخل عهدتك منها");
     await page.getByTestId("how-formed").click();
     assert.match(inorm(await page.getByTestId("how-waterfall").innerText()), /\+ استلام إيداعات المحفظة[\s\S]*400,000 ل\.س/);
