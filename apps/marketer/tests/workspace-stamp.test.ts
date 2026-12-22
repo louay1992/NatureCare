@@ -268,6 +268,13 @@ test("a load that ends in a wide event's wait keeps the copy at its cursor, and 
   assert.match(app, /snapshot: \{ profile: \{ \.\.\.record\.profile, supervision: undefined \}, catalog: record\.catalog, orders: record\.orders \}/, "the copy written is the record compared");
 });
 
+test("the retry that ends a wait keeps the profile she has now with its catalogue", () => {
+  // Her team changed during the wait and that load lost its parts: the last record still named the team before.
+  const app = read("live/App.tsx");
+  const from = app.indexOf("if (options?.waitRetry) {"), branch = app.slice(from, app.indexOf("if (downloadRef.current) { setDownloadProof", from));
+  assert.match(branch, /keepCopy\(\{ \.\.\.saved\.record, profile, catalog, labels: ended\.state\.labels \}/);
+});
+
 test("tries that failed without an answer leave the next event a budget of its own", () => {
   // Review of the combined version: five minutes offline with the screen on spent the wait's budget on failed tries, and
   // the load of the returning connection, answered `wait`, then planned nothing: the change came 13 to 18 minutes later.

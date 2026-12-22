@@ -98,6 +98,15 @@ test("the first download asks a lost page again and keeps the pages that came; a
   const repaired = await createCatalogueSync(repair.io).run(emptyState(), { supervisorSale: false });
   assert.deepEqual(repaired.state.catalog.products.map((p) => p.id), ["a", "b"]);
   assert.equal(repair.calls.filter((c) => c.page === null).length, 1, "the pages that came are kept");
+  // So is the complete set a broken copy is healed with (HEAL), though its run started from a cursor.
+  let gap = true;
+  const healed = server((call) => {
+    if (call.cursor !== null) return call.page === null ? { schema: 2, mode: "delta", cursor: "c1.z", patches: [{ f: ["price"], r: [["s:gone", 2]] }] } : { schema: 2, mode: "delta", cursor: "c1.z" };
+    if (call.page === "p1.1" && gap) { gap = false; return lost(); }
+    return pages[call.page ?? ""];
+  });
+  const whole = await createCatalogueSync(healed.io).run({ ...emptyState(), cursor: "c1.y" }, { supervisorSale: false });
+  assert.deepEqual(whole.state.catalog.products.map((p) => p.id), ["a", "b", "c"]);
   // Out of reach for good: the error she can act on comes after LOST_TRIES more tries of that page.
   const gone = server(() => lost());
   await assert.rejects(createCatalogueSync(gone.io).run(emptyState(), { supervisorSale: false }), /lost/);

@@ -153,7 +153,8 @@ export function createCatalogueSync(io: SyncIo) {
         if (options.light && state.byKey.size) return { state, mode: "legacy", changed: false, stats, clockOffset: null };
         return legacy();
       }
-      // The first download, with the cards and the order it may still ask at its end (LOST_TRIES).
+      // The first download, with the cards and the order it may still ask at its end (LOST_TRIES); a complete set that heals
+      // a broken copy has no cursor either.
       const first = state.cursor === null;
       const ask = async (cursor: string | null, page: string | null): Promise<SyncAnswer> => {
         for (let attempt = 0; ; attempt++) {
@@ -166,7 +167,7 @@ export function createCatalogueSync(io: SyncIo) {
             return answer;
           } catch (problem) {
             const busy = BUSY.has(String(codeOf(problem)));
-            const lost = !busy && first && (problem as { connection?: unknown } | null)?.connection === true;
+            const lost = !busy && (first || cursor === null) && (problem as { connection?: unknown } | null)?.connection === true;
             if (!busy && !(lost && attempt < LOST_TRIES)) throw problem;
             if (busy && attempt >= RETRY.tries) {
               // Still busy: an online error with its code (not the offline mode, not a definitive refusal).

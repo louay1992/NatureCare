@@ -296,7 +296,7 @@ function Home() {
       // The event is over: until now the copy was hers at the cursor before it (copyAtCursor). As old as its orders.
       const ended = catalogueSync.current, saved = savedWorkspace.current;
       if (ended?.owner === user && !ended.state.wait && saved?.owner === user)
-        keepCopy({ ...saved.record, catalog, labels: ended.state.labels }, catalogueMeta(ended.state), lastSyncAt.current ?? ended.at);
+        keepCopy({ ...saved.record, profile, catalog, labels: ended.state.labels }, catalogueMeta(ended.state), lastSyncAt.current ?? ended.at);
       return;
     }
     if (downloadRef.current) { setDownloadProof(undefined); fail(""); }
