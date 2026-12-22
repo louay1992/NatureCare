@@ -1,6 +1,6 @@
 // Three functions wrote without a WHERE, which pg-safeupdate refuses for every request that comes through the API:
 // resuming Express from the console, every change to the NatureCare AI lab (its safety stop included), and the base of
-// the custody rebuild. 20261222140000_safeupdate_three_functions.sql names the rows each of them means. This suite calls
+// the custody rebuild. 20261222192000_safeupdate_three_functions.sql names the rows each of them means. This suite calls
 // them with the refusal on, on the real migration chain; tests/safeupdate-three-concurrency.cjs holds two at once.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

@@ -280,7 +280,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: bash scripts/ci/postgres-17.sh telecom_race node tests/telecom-ledger-concurrency.cjs
-      # Two at once for the three writes that name their rows (20261222140000), the custody rebuild among them.
+      # Two at once for the three writes that name their rows (20261222192000), the custody rebuild among them.
       - run: bash scripts/ci/postgres-17.sh safeupdate_race node tests/safeupdate-three-concurrency.cjs
   admin-identity-concurrency:
     runs-on: ubuntu-24.04
