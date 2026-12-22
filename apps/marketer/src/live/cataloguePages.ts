@@ -76,6 +76,11 @@ export async function readPages(key: string, read: Reader) {
 export const CARD_BUCKETS = 64;
 export const LABEL_BUCKETS = 16;
 export const ORDER_KEYS_PER_PAGE = 500;
+/** Pages read at once (`read`). One after another, 64 card buckets waited behind the opening shell's own work (2.5 s on
+ *  the web for ten products), so the server's answer for her profile always came first and the copy was never shown. */
+export const READS_AT_ONCE = 8;
+/** The manifest's name for a page with nothing in it: neither written nor read (a small catalogue fills few buckets). */
+const EMPTY = "";
 
 type GroupId = "c" | "o" | "r" | "l";
 type ManifestV2 = {
@@ -170,7 +175,8 @@ export function createSnapshotPages() {
         for (const [index, page] of groups[group].entries()) {
           const before = known?.[group]?.[index];
           let name: string;
-          if (before && sameRefs(before.refs, page.refs) && (live === undefined || !!live?.has(before.name))) name = before.name;
+          if (!page.data.length) name = EMPTY;
+          else if (before && before.name !== EMPTY && sameRefs(before.refs, page.refs) && (live === undefined || !!live?.has(before.name))) name = before.name;
           else {
             if (!current()) throw Error("superseded");
             name = pageName();
@@ -198,18 +204,31 @@ export function createSnapshotPages() {
       }
       if (manifest.version !== 2 || !manifest.pages || !manifest.counts) throw Error("snapshot_index");
       const remembered = {} as Record<GroupId, Remembered[]>;
-      const read = async (group: GroupId) => {
-        remembered[group] = [];
-        const out: unknown[][] = [];
-        for (const name of manifest.pages[group] ?? []) {
-          const data = await io.readPage(name);
-          if (!Array.isArray(data)) throw Error("snapshot_page");
-          remembered[group].push({ refs: group === "l" ? (data as unknown[][]).flat() : data, name });
-          out.push(data);
+      const wanted = (["c", "o", "r", "l"] as GroupId[]).flatMap((group) => (manifest.pages[group] ?? []).map((name, index) => ({ group, name, index })));
+      const found: Record<GroupId, unknown[][]> = { c: [], o: [], r: [], l: [] };
+      let next = 0;
+      const reader = async () => {
+        while (next < wanted.length) {
+          const { group, name, index } = wanted[next++];
+          try {
+            const data = name === EMPTY ? [] : await io.readPage(name);
+            if (!Array.isArray(data)) throw Error("snapshot_page");
+            found[group][index] = data;
+          } catch (problem) {
+            // One page lost refuses the copy: the other readers stop too.
+            next = wanted.length;
+            throw problem;
+          }
         }
-        return out;
       };
-      const cardPages = await read("c"), orderPages = await read("o"), rowPages = await read("r"), labelPages = await read("l");
+      await Promise.all(Array.from({ length: READS_AT_ONCE }, reader));
+      for (const group of ["c", "o", "r", "l"] as GroupId[]) {
+        remembered[group] = (manifest.pages[group] ?? []).map((name, index) => {
+          const data = found[group][index];
+          return { refs: group === "l" ? (data as unknown[][]).flat() : data, name };
+        });
+      }
+      const { c: cardPages, o: orderPages, r: rowPages, l: labelPages } = found;
       const byKey = new Map<string, unknown>();
       for (const page of cardPages) for (const card of page) byKey.set(groupKey(card as { id: string }), card);
       const order = orderPages.flat() as string[];
@@ -250,7 +269,7 @@ export type RecordStore = {
 const manifestRecord = (key: string) => "snap:" + key + ":manifest";
 const pagePrefix = (key: string) => "snap:" + key + ":page:";
 const namesOf = (manifest: unknown) =>
-  new Set(Object.values((manifest as { pages?: Record<string, string[]> } | null)?.pages ?? {}).flat());
+  new Set(Object.values((manifest as { pages?: Record<string, string[]> } | null)?.pages ?? {}).flat().filter((name) => name !== EMPTY));
 export function recordPageIo(key: string, store: RecordStore, current: () => boolean = () => true, exclusive = false) {
   let replaced = new Set<string>();
   const unnamed = async (keep: Set<string>) => {

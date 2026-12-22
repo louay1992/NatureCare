@@ -187,3 +187,45 @@ test("a copy forgotten (sign-out) while its write is under way is not remembered
   await pages.write("workspace.u", workspace(changed), phone);
   assert.deepEqual((await createSnapshotPages().read("workspace.u", phone) as ReturnType<typeof workspace>).snapshot.catalog.products, changed);
 });
+
+// Opening with the copy kept on the phone (tests/e2e/review-skeleton-loading.cjs, #525): read one record after another,
+// 64 card buckets took 2.5 s while the shell opened, so her profile always answered first and the copy was never shown.
+test("a small catalogue's copy is a few pages: an empty bucket is neither written nor read", async () => {
+  const m = memory();
+  const products = Array.from({ length: 5 }, (_, i) => card("p" + i));
+  const value = workspace(products, [{ id: "o1" }]);
+  const pages = createSnapshotPages();
+  await pages.write("workspace.u", value, m.io);
+  const written = m.log.filter((x) => x === "page").length;
+  assert.ok(written <= 7, `${written} pages for 5 cards, their order and one order`);
+  let reads = 0;
+  const io = { ...m.io, readPage: async (name: string) => { reads++; return m.io.readPage(name); } };
+  const relaunch = createSnapshotPages();
+  assert.deepEqual(await relaunch.read("workspace.u", io), value);
+  assert.equal(reads, written);
+  // A bucket that empties and one that fills again still round-trip, with only their own pages written.
+  m.reset();
+  await pages.write("workspace.u", workspace(products.slice(1), [{ id: "o1" }]), m.io);
+  assert.deepEqual((await createSnapshotPages().read("workspace.u", m.io) as typeof value).snapshot.catalog.products, products.slice(1));
+  await pages.write("workspace.u", value, m.io);
+  assert.deepEqual(await createSnapshotPages().read("workspace.u", m.io), value);
+});
+
+test("the pages are read a few at a time, each in its own place; a missing one refuses the copy", async () => {
+  const m = memory();
+  const products = Array.from({ length: 1200 }, (_, i) => card("p" + i));
+  const value = workspace(products, Array.from({ length: 200 }, (_, i) => ({ id: "o" + i })), { p1: { s: 1 }, p2: { s: 2 } });
+  await createSnapshotPages().write("workspace.u", value, m.io);
+  let inFlight = 0, most = 0, turn = 0;
+  // Later pages answer before earlier ones, as a store may.
+  const readPage = async (name: string) => {
+    most = Math.max(most, ++inFlight);
+    await new Promise((resolve) => setTimeout(resolve, turn++ % 2 ? 0 : 3));
+    inFlight--;
+    return m.io.readPage(name);
+  };
+  assert.deepEqual(await createSnapshotPages().read("workspace.u", { ...m.io, readPage }), value);
+  assert.equal(most, 8, "eight at once, not one after another and not all of them");
+  m.pages.delete([...m.pages.keys()][20]);
+  await assert.rejects(createSnapshotPages().read("workspace.u", m.io), /missing/);
+});
