@@ -77,7 +77,7 @@ export const CARD_BUCKETS = 64;
 export const LABEL_BUCKETS = 16;
 export const ORDER_KEYS_PER_PAGE = 500;
 /** Pages read at once (`read`). One after another, 64 card buckets waited behind the opening shell's own work (2.5 s on
- *  the web for ten products), so the server's answer for her profile always came first and the copy was never shown. */
+ *  the web for a handful of products), so the server's answer for her profile always came first and the copy was never shown. */
 export const READS_AT_ONCE = 8;
 /** The manifest's name for a page with nothing in it: neither written nor read (a small catalogue fills few buckets). */
 const EMPTY = "";
