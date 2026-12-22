@@ -109,3 +109,48 @@ test('catalogue sync | a copy kept during an event edited between two of its pag
   assert.deepEqual(await wrong(again),[],role+': after another sync');
  }
 });
+
+// The third finding of the review: the copy at the cursor was written with the current time, and nothing replaced it when
+// a retry ended the event. Opened offline, the app then showed last night's price and a hidden product as updated now.
+test('catalogue sync | opened without a connection after an event, the app shows what she last saw, or says how old it is',async t=>{
+ const {createClock,createNetwork,launch}=require('./support/marketer-app-sim.cjs');
+ const {c,db}=await syncFixture(t);
+ await c.raw('select naturecare_private.refresh_catalogue_ranks()');
+ await db.exec(`reset role;create table naturecare_private.test_hold(held boolean);
+  alter function naturecare_private.catalogue_wide_slot(uuid,"char") rename to catalogue_wide_slot_free;
+  create function naturecare_private.catalogue_wide_slot(p_aud uuid,p_kind "char") returns boolean language plpgsql volatile security definer set search_path='' as $$
+  begin if exists(select 1 from naturecare_private.test_hold) then return false; end if; return naturecare_private.catalogue_wide_slot_free(p_aud,p_kind); end $$`);
+ let line=Promise.resolve();
+ const alone=work=>{const p=line.then(work);line=p.catch(()=>{});return p;};
+ for(const [i,role] of ['A1','sup'].entries())for(const [j,how] of ['a retry ended the event','closed while it waited','an order came while it waited'].entries()){
+  let orders=[];
+  const clock=createClock(),net=createNetwork(clock),vault=new Map(),offer=D(6000+10*i+j),label=`${role}, ${how}`;
+  const server=(name,a)=>name==='marketer_session_check'?Promise.resolve({otp_required:false}):name==='orders'?Promise.resolve(orders)
+   :alone(()=>name.endsWith('catalogue_sync')?c.call(role,`select ${name}($1,$2)`,[a.p_cursor,a.p_page],name):c.call(role,`select ${name}()`,[],name));
+  const open=()=>launch({user:'u',supervisor:role==='sup',clock,net,vault,server,random:()=>.5,watch:{}});
+  const seen=app=>({price:app.catalogue()?.products.find(p=>p.id===P(6))?.price,hidden:!app.catalogue()?.products.some(p=>p.id===P(20))});
+  let app=open();await clock.advance(60_000);
+  const evening=seen(app),confirmed=clock.now();
+  app.kill();await clock.advance(8*3_600_000);
+  // Overnight a price rises and a product is hidden; in the morning a store-wide offer is still being computed.
+  await c.raw('update products set price=price+37 where id=$1',[P(6)]);await c.raw('update products set app_published=false where id=$1',[P(20)]);
+  await c.raw('insert into naturecare_private.test_hold values(true)');
+  await c.raw(`insert into product_offers(id,title,kind,scope,discount_type,discount_value,position,active,starts_at,channels)
+   values($1,'Flash','discount','all','percent',6,99,true,now()-interval '1 hour',array['customer','personal'])`,[offer]);
+  const opened=clock.now();
+  app=open();await clock.advance(20_000);
+  assert.ok(app.waiting(),label+': the event waits');
+  const morning=seen(app);assert.ok(morning.hidden&&morning.price>evening.price,label);
+  if(j===2){orders=[{id:D(7000+i),created_at:'2026-12-22T08:00:00Z'}];app.notify();await clock.advance(10_000);assert.ok(app.waiting());}
+  if(j===0){await c.raw('delete from naturecare_private.test_hold');await clock.advance(120_000);assert.ok(!app.waiting(),label+': over');}
+  const last=seen(app);
+  app.kill();net.lose();await clock.advance(60_000);
+  app=open();await clock.advance(5_000);
+  assert.ok(app.offline(),label);
+  if(j===0){assert.deepEqual(seen(app),last,label+': the copy is the one after the event');assert.ok(app.state.cachedAt>=opened,label+': dated this morning');}
+  else{assert.deepEqual(seen(app),evening,label+': the copy at her cursor');assert.ok(app.state.cachedAt<=confirmed,`${label}: dated when the server last confirmed it, not ${Math.round((app.state.cachedAt-confirmed)/60_000)} minutes later`);}
+  app.kill();net.back();
+  await c.raw('delete from naturecare_private.test_hold');await c.raw('update product_offers set active=false where id=$1',[offer]);
+  await c.raw('update products set price=price-37 where id=$1',[P(6)]);await c.raw('update products set app_published=true where id=$1',[P(20)]);
+ }
+});

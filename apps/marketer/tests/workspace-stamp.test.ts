@@ -31,7 +31,7 @@ test("App stamps an unchanged sync, reads the stamp with the copy and forgets it
   const save = app.slice(app.indexOf("const save = ("), app.indexOf("if (!keepLocal) {", app.indexOf("const save = (")));
   const unchanged = save.slice(save.indexOf("if (unchangedWorkspace("));
   assert.match(unchanged, /^if \(unchangedWorkspace\(saved\?\.record, record\)\) \{\s*const stamp = confirmedStamp\(saved, Date\.now\(\), [^)]*\);\s*if \(stamp\) void vault\.set\(confirmedKey\(user\), stamp\)/);
-  assert.match(save, /\.then\(\(\) => \{ entry\.written = true; \}\)/, "a copy counts as written once the vault took it");
+  assert.match(app, /\.then\(\(\) => \{ entry\.written = true; \}\)/, "a copy counts as written once the vault took it");
   assert.match(app, /keptAt\(kept, stamp\)/, "the copy read on the phone carries the confirmed time");
   const logout = app.slice(app.indexOf("async function logout()"), app.indexOf("async function loginWithBiometric()"));
   assert.ok(logout.includes("vault.remove(confirmedKey(current))"));
@@ -260,10 +260,12 @@ test("a load that ends in a wide event's wait keeps the copy at its cursor, and 
   const app = read("live/App.tsx");
   const save = app.slice(app.indexOf("const save = (catalog: Catalog, orders: Order[]) => {"), app.indexOf("if (!keepLocal) {"));
   assert.match(save, /const held = synced \? copyAtCursor\(synced\) : null;/);
-  assert.match(save, /cursor: held\.cursor, labels: held\.labels, nextChangeAt: held\.nextChangeAt/);
+  assert.match(save, /const meta = held \? catalogueMeta\(held\) : null;/);
+  assert.match(app, /const catalogueMeta = \(state: CatalogueState\): CatalogueMeta => \(\{ cursor: state\.cursor, labels: state\.labels, nextChangeAt: state\.nextChangeAt \}\);/);
   assert.match(save, /const record = \{ catalog: held\?\.catalog \?\? catalog, /);
   assert.match(save, /if \(held !== synced && unchangedWorkspace\(saved\?\.record, record\)\) return;/);
-  assert.match(save, /snapshot: \{ profile: \{ \.\.\.profile, supervision: undefined \}, catalog: record\.catalog, orders \}/, "the copy written is the record compared");
+  assert.match(save, /keepCopy\(record, meta, held !== synced \? catalogueSync\.current!\.at : Date\.now\(\)\);/, "a copy at the cursor is as old as its catalogue");
+  assert.match(app, /snapshot: \{ profile: \{ \.\.\.record\.profile, supervision: undefined \}, catalog: record\.catalog, orders: record\.orders \}/, "the copy written is the record compared");
 });
 
 test("tries that failed without an answer leave the next event a budget of its own", () => {

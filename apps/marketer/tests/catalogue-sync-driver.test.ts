@@ -88,6 +88,16 @@ test("the first download asks a lost page again and keeps the pages that came; a
   assert.deepEqual(r.state.catalog.products.map((p) => p.id), ["a", "b", "c"]);
   assert.equal(r.state.cursor, "c1.x");
   assert.ok(s.sleeps.every((ms) => ms >= RETRY.base / 2 && ms <= RETRY.max));
+  // The cards and the order a first download may still ask at its end are part of it.
+  let dropped = false;
+  const repair = server((call) => {
+    if (call.page === null) return { schema: 2, mode: "full", complete: true, reason: "first", cards: [card("a")], top, order: ["s:a", "s:b"], cursor: "c1.x" };
+    if (!dropped) { dropped = true; return lost(); }
+    return { schema: 2, mode: "delta", cursor: "c1.x", ...(call.page === "order" ? { order: ["s:a", "s:b"] } : { cards: [card("b")] }) };
+  });
+  const repaired = await createCatalogueSync(repair.io).run(emptyState(), { supervisorSale: false });
+  assert.deepEqual(repaired.state.catalog.products.map((p) => p.id), ["a", "b"]);
+  assert.equal(repair.calls.filter((c) => c.page === null).length, 1, "the pages that came are kept");
   // Out of reach for good: the error she can act on comes after LOST_TRIES more tries of that page.
   const gone = server(() => lost());
   await assert.rejects(createCatalogueSync(gone.io).run(emptyState(), { supervisorSale: false }), /lost/);
