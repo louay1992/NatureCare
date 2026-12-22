@@ -8,7 +8,8 @@
 // every catalogue answer (catalogue_5200_probe.sql). This script serves the web export built for this server itself
 // (web_site.mjs), at the production site's origin, the only one of the marketer web that sign-in's Edge Functions answer,
 // and with its cache headers (netlify.toml: hashed bundles immutable, index.html no-cache), so a reopen reads the bundle
-// from the browser's cache as a phone does. WEB_FLOW picks what runs (default all):
+// from the browser's cache as a phone does; the server's JSON answers reach the page compressed, as from the
+// hosted service. WEB_FLOW picks what runs (default all):
 // - opens: the first open (sign-in, then the complete catalogue downloaded once into IndexedDB), the second open (a new
 //   browser on the same profile: the saved copy, then a delta only), five more cold opens and five warm opens (reloads);
 //   after each the time until the catalogue is usable, the server's answers, the JS heap after a garbage collection (CDP
@@ -49,7 +50,7 @@ const PROFILES = {
 const PROFILE = PROFILES[process.env.WEB_PROFILE || "normal"];
 if (!PROFILE || !["all", "opens", "live", "idle"].includes(FLOW)) throw Error("WEB_PROFILE is normal, cpu4-3g or cpu6-3g; WEB_FLOW is all, opens, live or idle");
 
-const site = await serveWebSite(DIST);
+const site = await serveWebSite(DIST, { api: API_URL });
 fs.mkdirSync(OUT, { recursive: true });
 const fx = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
 const HIDE = "NCX00011", PRICE = "NCX00022", FAMILY = "NCF0007", NEW_PRICE = 987000, PRICE_MARK = 900000, OUT_OF_STOCK = "نفد حالياً";

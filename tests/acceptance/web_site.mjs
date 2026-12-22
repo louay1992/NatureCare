@@ -11,6 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID, X509Certificate } from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
@@ -41,8 +42,30 @@ const types = { ".js": "text/javascript", ".html": "text/html; charset=utf-8", "
   ".css": "text/css", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".wasm": "application/wasm" };
 const compressed = new Set([".js", ".html", ".css", ".json", ".svg", ".webmanifest", ".ttf"]);
 
-/** Serves `dist`; `args` and `bypass` are what the Chromium that opens it needs, `open(page)` loads the page. */
-export async function serveWebSite(dist) {
+// The isolated server's JSON as the hosted service sends it: the page calls the server's own address, and its answers reach
+// it compressed (the local gateway sends them as they are: the first sync's 18.6 MB instead of 1.3 MB, which on the 3G
+// profile runs the first page into the app's 15 s limit, as no visitor of the site sees). Nothing else changes on the way.
+function compressApi(api) {
+  const target = new URL(api);
+  return http.createServer((q, r) => {
+    const onward = http.request({ host: target.hostname, port: target.port, method: q.method, path: q.url, headers: q.headers }, (answer) => {
+      const headers = { ...answer.headers };
+      const gzip = q.method !== "HEAD" && /^application\/json/.test(headers["content-type"] ?? "") && !headers["content-encoding"]
+        && ![204, 304].includes(answer.statusCode) && /\bgzip\b/.test(q.headers["accept-encoding"] ?? "");
+      if (gzip) { delete headers["content-length"]; headers["content-encoding"] = "gzip"; headers.vary = [headers.vary, "Accept-Encoding"].filter(Boolean).join(", "); }
+      r.writeHead(answer.statusCode, headers);
+      if (gzip) answer.pipe(createGzip()).pipe(r); else answer.pipe(r);
+      answer.on("error", () => r.destroy());
+    });
+    onward.on("error", () => r.destroy());
+    r.on("close", () => onward.destroy());
+    q.pipe(onward);
+  });
+}
+
+/** Serves `dist`; `args` and `bypass` are what the Chromium that opens it needs, `open(page)` loads the page. With `api`
+ *  (the isolated server's address) that Chromium alone gets the server's JSON answers compressed. */
+export async function serveWebSite(dist, { api } = {}) {
   const root = path.resolve(dist), run = randomUUID();
   const { key, cert, pin } = certificate();
   const server = https.createServer({ key, cert }, (q, r) => {
@@ -56,15 +79,22 @@ export async function serveWebSite(dist) {
       "cache-control": immutable && file !== path.join(root, "index.html") ? "public, max-age=31536000, immutable" : "no-cache" });
     if (gzip) fs.createReadStream(file).pipe(createGzip()).pipe(r); else fs.createReadStream(file).pipe(r);
   });
-  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  const listen = (one) => new Promise((resolve, reject) => one.once("error", reject).listen(0, "127.0.0.1", resolve));
+  await listen(server);
+  const rules = [`MAP ${HOST} 127.0.0.1:${server.address().port}`];
+  const gateway = api ? compressApi(api) : null;
+  if (gateway) {
+    await listen(gateway);
+    rules.push(`MAP ${new URL(api).host} 127.0.0.1:${gateway.address().port}`);
+  }
   return {
     origin: WEB_ORIGIN,
-    args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1:${server.address().port}`, `--ignore-certificate-errors-spki-list=${pin}`],
+    args: [`--host-resolver-rules=${rules.join(",")}`, `--ignore-certificate-errors-spki-list=${pin}`],
     bypass: HOST,
     async open(page) {
       const response = await page.goto(WEB_ORIGIN, { waitUntil: "domcontentloaded" });
       if (response?.headers()[MARKER] !== run) throw Error(`${WEB_ORIGIN} was not answered by this runner`);
     },
-    close: () => server.close(),
+    close: () => { server.close(); gateway?.close(); },
   };
 }

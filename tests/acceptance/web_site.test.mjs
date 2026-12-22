@@ -28,6 +28,8 @@ const otp = marketerOtpHandler({
 // The local gateway answers with its own CORS headers (the refusal reached the page as text), so this one does too.
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const api = http.createServer(async (q, r) => {
+  if (q.url === "/json") return r.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*" })
+    .end(JSON.stringify({ text: "وصف تجريبي ".repeat(2000), key: q.headers.apikey ?? null }));
   if (q.url.startsWith("/catalogue-media/")) return r.writeHead(200, { "content-type": "image/png", "access-control-allow-origin": "*" }).end(PIXEL);
   const chunks = [];
   for await (const chunk of q) chunks.push(chunk);
@@ -43,7 +45,7 @@ const dist = fs.mkdtempSync(path.join(os.tmpdir(), "nc-web-dist-")), profile = f
 fs.mkdirSync(path.join(dist, "_expo"));
 fs.writeFileSync(path.join(dist, "_expo/app.js"), "window.loaded = true;");
 fs.writeFileSync(path.join(dist, "index.html"), '<!doctype html><title>x</title><script src="/_expo/app.js"></script>');
-const site = await serveWebSite(dist);
+const site = await serveWebSite(dist, { api: `http://127.0.0.1:${api.address().port}` });
 // The proxy that refuses every other host, as in web_catalogue_5200.mjs.
 const context = await chromium.launchPersistentContext(profile, { args: site.args, proxy: { server: "http://127.0.0.1:9", bypass: `localhost,127.0.0.1,${site.bypass}` } });
 after(async () => {
@@ -93,6 +95,21 @@ test("a reload reads the bundle from the browser's cache, as on the site", async
   await site.open(page);
   const bundle = await page.evaluate(() => performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/_expo/app.js")).map((e) => [window.loaded, e.transferSize, e.decodedBodySize > 0]));
   assert.deepEqual(bundle, [[true, 0, true]]);
+});
+
+test("the page gets the server's JSON answers compressed, at the server's own address", async () => {
+  const page = await context.newPage();
+  await site.open(page);
+  const answer = await page.evaluate(async (url) => {
+    const body = await (await fetch(url, { headers: { apikey: "k" } })).json();
+    return { key: body.key, letters: body.text.length };
+  }, new URL("/json", API).href);
+  assert.deepEqual(answer, { key: "k", letters: 22000 });
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  const wire = new Promise((resolve) => cdp.on("Network.loadingFinished", (e) => resolve(e.encodedDataLength)));
+  await page.evaluate((url) => fetch(url).then((r) => r.text()).then(() => {}), new URL("/json", API).href);
+  assert.ok(await wire < 4000, `about 40 KB of JSON crossed the network as ${await wire} bytes`);
 });
 
 test("a page that did not come from this runner is refused", async () => {
