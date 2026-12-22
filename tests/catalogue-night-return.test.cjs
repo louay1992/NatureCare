@@ -3,7 +3,8 @@
 // jobs, the syncs and the orders are proved on PostgreSQL 17 (tests/catalogue-night-locks.cjs); here, on one connection:
 // - returns after 6, 7 and 8 days, with a night and a prune every day, and with every night missed: always a delta,
 //   deep-equal to a fresh full read, for marketers and supervisors, with the availability labels;
-// - a night run again after it was killed continues where it stopped, for three hours; later it is a new night;
+// - a night run again by hand after it was killed continues where it stopped, for three hours; later it is a new night (the
+//   scheduled runs continue it for its whole day: tests/catalogue-night-ticks.cjs, case 6);
 // - an audience and the end of the night stopped by another session's lock are tried again the same night.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -91,31 +92,39 @@ test('catalogue night | the plan: what it says to paste works, before and after 
   assert.ok(plan.text.includes('`'+crypto.createHash('md5').update(file).digest('hex')+'`'),'the md5 of 20261222123000 is the one in the plan');
  });
 
- await t.test('the state it describes: the correction is in, the three jobs are scheduled, none runs',async()=>{
+ // Changed with the short runs of 20261222123000: five jobs instead of three, and a line of `runs` is a part of a night (its
+ // runs counted, its failures and the last message with them), not a run.
+ await t.test('the state it describes: the correction is in, the five jobs are scheduled, none runs',async()=>{
   const [[state],jobs]=await run('state');
-  assert.deepEqual(state,{pg_cron:true,night_locks:true,jobs:3});
-  assert.deepEqual(jobs.map(j=>[j.jobname,j.schedule,j.active]),[['naturecare-catalogue-nightly','30 0 * * *',true],
-   ['naturecare-catalogue-nightly-1','31 0 * * *',true],['naturecare-catalogue-prune','20 1 * * *',true]]);
+  assert.deepEqual(state,{pg_cron:true,night_locks:true,jobs:5,old_jobs:0});
+  assert.deepEqual(jobs.map(j=>[j.jobname,j.schedule,j.active]),[['naturecare-catalogue-nightly','30-59 0 * * *',true],
+   ['naturecare-catalogue-nightly-0-late','0-14 1 * * *',true],['naturecare-catalogue-nightly-1','30-59 0 * * *',true],
+   ['naturecare-catalogue-nightly-1-late','0-14 1 * * *',true],['naturecare-catalogue-prune','20-29 1 * * *',true]]);
   assert.deepEqual(await run('running'),[[]],'nobody runs a job or holds its lock');
  });
 
  await t.test('the runs and their messages are still there once the jobs are stopped',async()=>{
   await db.exec(`insert into cron.job_run_details(jobid,command,status,return_message,start_time,end_time)
-    select jobid,command,'succeeded','CALL',now()-interval '40 minutes',now()-interval '20 minutes' from cron.job where jobname<>'naturecare-catalogue-prune';
+    select jobid,command,'succeeded','CALL',x.at+n*interval '1 minute',x.at+n*interval '1 minute'+interval '30 seconds'
+    from cron.job cross join generate_series(0,3) n cross join (select date_trunc('day',now(),'UTC')-interval '23 hours' as at) x where jobname<>'naturecare-catalogue-prune';
    insert into cron.job_run_details(jobid,command,status,return_message,start_time,end_time)
-    select jobid,command,'failed','ERROR: canceling statement due to lock timeout',now()-interval '15 minutes',now()-interval '5 minutes' from cron.job where jobname='naturecare-catalogue-prune';
+    select jobid,command,'failed','ERROR: canceling statement due to lock timeout',x.at,x.at+interval '1 minute'
+    from cron.job cross join (select date_trunc('day',now(),'UTC')-interval '22 hours 30 minutes' as at) x where jobname='naturecare-catalogue-prune';
    insert into cron.job(jobname,schedule,command) values('another','* * * * *','select 1');
    insert into cron.job_run_details(jobid,command,status,start_time,end_time) select jobid,command,'succeeded',now(),now() from cron.job where jobname='another'`);
   const [before]=await run('runs');
-  assert.deepEqual(before.map(r=>[r.job,r.status,Number(r.minutes)]).sort(),[['naturecare-catalogue-nightly','succeeded',20],
-   ['naturecare-catalogue-nightly-1','succeeded',20],['naturecare-catalogue-prune','failed',10]],'the three jobs, no other');
+  assert.deepEqual(before.map(r=>[r.command,Number(r.runs),Number(r.failed),Number(r.work_minutes)]).sort(),[
+   ['call naturecare_private.catalogue_night_tick(0, 2)',8,0,4],['call naturecare_private.catalogue_night_tick(1, 2)',8,0,4],
+   ['call naturecare_private.catalogue_prune_tick()',1,1,1]],'the night\'s two parts and the prune, no other job');
+  assert.ok(before.every(r=>r.scheduled));
   const [[stopped]]=await run('stop');
-  assert.equal(stopped.catalogue_jobs_unschedule,3);
+  assert.equal(stopped.catalogue_jobs_unschedule,5);
   assert.equal((await run('state'))[0][0].jobs,0);
   const [after]=await run('runs');
-  assert.deepEqual(after.map(r=>[r.status,r.command,r.message]),before.map(r=>[r.status,r.command,r.message]),'the same runs, the failure and its message included');
-  assert.ok(after.every(r=>r.job===null),'marked as no longer scheduled');
-  for(const name of ['shards','drift','health','waiting','limits'])assert.equal((await run(name)).length,1,`${name} answers`);
+  assert.deepEqual(after.map(r=>[r.command,r.runs,r.failed,r.message]),before.map(r=>[r.command,r.runs,r.failed,r.message]),'the same runs, the failure and its message included');
+  assert.match(after.find(r=>/prune/.test(r.command)).message,/lock timeout/);
+  assert.ok(after.every(r=>r.scheduled===false),'marked as no longer scheduled');
+  for(const name of ['shards','drift','health','waiting','limits'])assert.ok((await run(name)).length>=1,`${name} answers`);
  });
 
  await t.test('a stopped night is finished by the line it gives: a shard that ended is not done again',async()=>{
@@ -131,11 +140,14 @@ test('catalogue night | the plan: what it says to paste works, before and after 
   await c.raw(`insert into naturecare_private.catalogue_reconcile_runs(shard,shards,started_at,beat_at,finished_at)
    values(0,$1,now()-interval '20 minutes',now()-interval '6 minutes',null)`,[n]);
   const [shards]=await run('shards');
-  assert.deepEqual(shards.map(s=>s.finish_with),[`call naturecare_private.catalogue_reconcile(null, 0, ${n})`,...Array(n-1).fill(null)],'only the shard that did not end');
+  assert.deepEqual(shards.map(s=>s.finish_with),[`call naturecare_private.catalogue_night_tick(0, ${n})`,...Array(n-1).fill(null)],'only the shard that did not end');
   await c.raw(shards[0].finish_with);
   assert.deepEqual(await others(),done,'the shard that ended was not done again');
   assert.deepEqual((await run('shards'))[0].map(s=>s.finish_with),Array(n).fill(null),'nothing is left');
-  // What the plan warns of: the line of a shard that ended starts it afresh, the same results and all of its time.
+  // The scheduled line of a shard that ended does nothing. What the plan warns of is catalogue_reconcile: it starts that
+  // shard afresh, the same results and all of its time.
+  for(let i=0;i<n;i++)await c.raw(`call naturecare_private.catalogue_night_tick(${i}, ${n})`);
+  assert.deepEqual(await others(),done);
   const [{shard}]=await c.raw('select (hashtext($1::text) & 2147483647)%$2::int shard',[done[0].aud,n]);
   await c.raw(`call naturecare_private.catalogue_reconcile(null,${shard},${n})`);
   assert.notEqual(+(await others())[0].at,+done[0].at,'a finished shard run again does its audiences again');
@@ -153,7 +165,7 @@ test('catalogue night | what stops it is finished the same night',async t=>{
  const audiences=(await kept()).length;
  assert.ok(audiences>=4);
 
- await t.test('run again within three hours, a killed night does only what is left',async()=>{
+ await t.test('run again the same night, a killed night does only what is left',async()=>{
   // As the kill left it: started ten minutes ago, never finished, half of its audiences done since.
   await q(`update naturecare_private.catalogue_reconcile_runs set started_at=now()-interval '10 minutes',beat_at=now()-interval '9 minutes',finished_at=null`);
   await q(`update naturecare_private.catalogue_reconcile_state set at=now()-interval '1 day'`);
@@ -215,7 +227,8 @@ test('catalogue night | what stops it is finished the same night',async t=>{
  await t.test('its functions are closed to clients',async()=>{
   assert.deepEqual(await q(`select p.oid::regprocedure::text f,r.r from pg_proc p join pg_namespace n on n.oid=p.pronamespace
    cross join (values ('anon'),('authenticated')) r(r) where n.nspname='naturecare_private'
-    and p.proname in ('catalogue_prune','catalogue_reconcile','catalogue_reconcile_end','catalogue_reconcile_labels','catalogue_reconcile_step')
+    and (p.proname in ('catalogue_prune','catalogue_reconcile','catalogue_reconcile_end','catalogue_reconcile_labels','catalogue_reconcile_step','catalogue_jobs_schedule')
+     or p.proname ~ '^catalogue_(night|prune)_?')
     and has_function_privilege(r.r,p.oid,'execute')`),[]);
   assert.equal(Number((await q(`select count(*) n from pg_proc p join pg_namespace n on n.oid=p.pronamespace
    where n.nspname='naturecare_private' and p.proname='catalogue_reconcile_end'`))[0].n),1);

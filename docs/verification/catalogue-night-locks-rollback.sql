@@ -21,9 +21,11 @@ end $$;
 do $$ declare v text; begin
   select string_agg(x.sig, ', ') into v from (values
     ('naturecare_private.catalogue_reconcile_labels()', '74cf35cc199b0efdc549fd12cb89329d'),
-    ('naturecare_private.catalogue_reconcile_step("char",uuid,timestamp with time zone,integer)', '839f067b95153c3181e1b63bddffb21c'),
-    ('naturecare_private.catalogue_reconcile(uuid,integer,integer)', '0b88b642313d9d2b35d15886e3afe4d3'),
-    ('naturecare_private.catalogue_prune(interval)', '1f3cdb9d1978353c544f3471af98b99d')) x(sig, src)
+    ('naturecare_private.catalogue_reconcile_step("char",uuid,timestamp with time zone,integer)', '54463d052640e503dffda9f765c46fcc'),
+    ('naturecare_private.catalogue_reconcile(uuid,integer,integer)', 'ca5d23622c7567e09b9645a0e1471a32'),
+    ('naturecare_private.catalogue_nightly(integer)', '0ef1facc0cbbc61e6d613a81e41053be'),
+    ('naturecare_private.catalogue_prune(interval)', '106cd21b13c5176bd2d3aa9f75772422'),
+    ('naturecare_private.catalogue_jobs_schedule(integer)', '39317f8463ea1a8efa15609ed96074d3')) x(sig, src)
     left join pg_catalog.pg_proc p on p.oid = pg_catalog.to_regprocedure(x.sig)
   where p.oid is null or pg_catalog.md5(p.prosrc) <> x.src;
   if v is not null then raise exception 'catalogue rollback: changed after 20261222123000_catalogue_night_locks.sql: %. Regenerate the script.', v; end if;
@@ -244,6 +246,15 @@ begin
   commit;
 end $procedure$;
 
+CREATE OR REPLACE PROCEDURE naturecare_private.catalogue_nightly(IN p_shards integer DEFAULT 1)
+ LANGUAGE plpgsql
+AS $procedure$
+begin
+  perform naturecare_private.refresh_catalogue_ranks();
+  commit;
+  call naturecare_private.catalogue_reconcile(null, 0, p_shards);
+end $procedure$;
+
 CREATE OR REPLACE FUNCTION naturecare_private.catalogue_prune(p_keep interval DEFAULT '7 days'::interval)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -329,7 +340,39 @@ begin
   return pg_catalog.jsonb_build_object('cutoff', v_cut::text, 'deleted', v_deleted, 'folded', v_folded, 'job_runs', v_jobs);
 end $function$;
 
+CREATE OR REPLACE FUNCTION naturecare_private.catalogue_jobs_schedule(p_shards integer DEFAULT 2)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if pg_catalog.to_regprocedure('cron.schedule(text,text,text)') is null then
+    raise exception 'pg_cron is not available' using errcode = '55000';
+  end if;
+  if p_shards is null or p_shards < 1 or p_shards > 16 then raise exception 'shards: % (1 to 16)', p_shards; end if;
+  perform naturecare_private.catalogue_jobs_unschedule();
+  perform cron.schedule('naturecare-catalogue-nightly', '30 0 * * *',
+    'call naturecare_private.catalogue_nightly(' || p_shards::text || ')');
+  for i in 1 .. p_shards - 1 loop
+    perform cron.schedule('naturecare-catalogue-nightly-' || i::text, '31 0 * * *',
+      'call naturecare_private.catalogue_reconcile(null, ' || i::text || ', ' || p_shards::text || ')');
+  end loop;
+  perform cron.schedule('naturecare-catalogue-prune', '20 1 * * *', 'select naturecare_private.catalogue_prune()');
+  return p_shards + 1;
+end $function$;
+
 -- 5. What the stage added.
+drop function if exists naturecare_private.catalogue_night_audiences(integer);
+drop function if exists naturecare_private.catalogue_night_limit(text,interval,integer);
+drop function if exists naturecare_private.catalogue_night_lock_timeout(text,interval);
+drop function if exists naturecare_private.catalogue_night_mine(integer);
+drop function if exists naturecare_private.catalogue_night_rank(uuid,timestamp with time zone);
+drop procedure if exists naturecare_private.catalogue_night_run(integer,integer,boolean,boolean);
+drop procedure if exists naturecare_private.catalogue_night_tick(integer,integer);
+drop function if exists naturecare_private.catalogue_prune_log(interval,integer);
+drop function if exists naturecare_private.catalogue_prune_rest(interval);
+drop procedure if exists naturecare_private.catalogue_prune_tick(interval);
 drop function if exists naturecare_private.catalogue_reconcile_end(timestamp with time zone,integer,integer);
 
 commit;
