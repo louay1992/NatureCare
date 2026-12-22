@@ -7,9 +7,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import vm from "node:vm";
 
-const require = createRequire(import.meta.url);
+// The app whose tests are running lends its own React, as it does to the kit's source.
+const require = createRequire(path.join(process.cwd(), "package.json"));
 const ts = require("typescript") as typeof import("typescript");
-export const root = path.resolve(import.meta.dirname, "../../../..");
+export const root = path.resolve(import.meta.dirname, "../../..");
 type Props = Record<string, unknown> & { style?: unknown; children?: unknown };
 
 // Loaded before the page exists, as on a server: only its Animated is used, never its views.

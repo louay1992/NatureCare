@@ -1,20 +1,13 @@
 // The entrances written by hand on a value of their own (docs/entering-animations.ar.md, second table): each kind of
 // place that carries a result, an error, an instruction or a button runs here from its own source, on the installed
 // React, with an animation that starts and is then lost: no frame drawn, no end reported. It must land all the same, and
-// what is on its way out must stay out. A plain `run.start()` in place of the kit's landRun fails its scene.
+// what is on its way out must stay out. (The captain's and the customer's own pieces: entrances.test.ts in their tests.) A plain `run.start()` in place of the kit's landRun fails its scene.
 import assert from "node:assert/strict";
-import { mock, test, type TestContext } from "node:test";
-import { phone, type Shown } from "./fixtures/screenRig.ts";
+import { test } from "node:test";
+import { clock, el, endsReadable, nothing, seenAt, staysAway, text, wait, type Kit, type Leaving, type Make, type Phone, type Scene } from "../../../packages/naturecare-ui/testing/lostAnimation.ts";
+import { phone } from "../../../packages/naturecare-ui/testing/screenRig.ts";
 
-type Phone = ReturnType<typeof phone>;
-type Kit = Record<string, never>;
 const money = (n: number) => `${n} ل.س`;
-const nothing = () => {};
-/** `starts`: puts the piece on screen up to the moment its entrance begins; `reads`: what must be readable once it is over. */
-/** `beside`: what else is on that screen and stays readable whatever happens (the pressed card behind a menu, a few
- *  hundredths larger). */
-type Scene = { name: string; beside?: string[]; starts: (p: Phone, h: Phone["React"]["createElement"], kit: Kit) => void; reads: string[] };
-const el = (kit: Kit, name: string) => kit[name] as never;
 
 const kitScenes: Scene[] = [
   { name: "a failure and its retry button (StatePanel)", reads: ["تعذّر التحميل", "تحققي من الاتصال", "إعادة المحاولة"],
@@ -37,6 +30,8 @@ const kitScenes: Scene[] = [
     starts: (p, h, kit) => p.show(h(el(kit, "BasketBlocked"), { progress: { blocked: [{ id: "a", title: "خصم الزيت" }] }, arriveOnMount: true, testID: "blocked" } as never)) },
   { name: "a basket gift and its choice (BasketGiftOffer)", reads: ["gift"],
     starts: (p, h, kit) => p.show(h(el(kit, "BasketGiftOffer"), { gifts: [{ product_id: "g", name: "ماء الورد", qty: 1, tier_id: "t" }], chosen: null, copy: { title: "هدية", body: "اختاري هدية", add: "أضيفي هدية", note: "" }, zero: "0 ل.س", arriveOnMount: true, onAdd: nothing, onRemove: nothing, testID: "gift" } as never)) },
+  { name: "a basket gift she has just chosen, and its buttons (BasketGiftOffer)", reads: ["ماء الورد", "إزالة الهدية"],
+    starts: (p, h, kit) => { const gift = { product_id: "g", name: "ماء الورد", qty: 1, tier_id: "t" }, at = (chosen: unknown) => h(el(kit, "BasketGiftOffer"), { gifts: [gift], chosen, copy: { title: "هدية", body: "اختاري هدية", add: "أضيفي هدية", remove: "إزالة الهدية", note: "" }, zero: "0 ل.س", onAdd: nothing, onRemove: nothing, testID: "gift" } as never); p.show(at(null)); wait(p, 900); p.render(at(gift)); } },
   { name: "a prize and its buttons (Celebration)", reads: ["ربحتِ هدية", "استلام الجائزة"],
     starts: (p, h, kit) => p.show(h(el(kit, "Celebration"), { visible: true, eyebrow: "مبروك", title: "ربحتِ هدية", art: null, primary: { label: "استلام الجائزة", onPress: nothing }, onClose: nothing } as never)) },
   { name: "the way to her changes (ChangesBar)", reads: ["changes-bar"],
@@ -84,109 +79,25 @@ const kitScenes: Scene[] = [
   { name: "what she can still take, arriving (PumpMeter)", reads: ["المتاح للقبض"], starts: (p, h, kit) => p.show(h(el(kit, "PumpMeter"), { available: 1000, requested: 200 } as never)) },
 ];
 
-const captain = "apps/captain/src/ui/", customer = "apps/customer/src/";
-const text = (p: Phone, words: string) => p.React.createElement(p.native.Text as never, { key: words } as never, words);
-const appScenes: Scene[] = [
-  { name: "captain: a step of a transfer between captains (PeerStage)", reads: ["راجع المبلغ"],
-    starts: (p, h) => { const at = (step: string) => h(p.use<Kit>(captain + "PeerMotion").PeerStage as never, { stageKey: step } as never, text(p, step)); p.show(at("اكتب المبلغ")); p.render(at("راجع المبلغ")); } },
-  { name: "captain: the record of a transfer (PeerReceiptReveal)", reads: ["رقم العملية ٧"],
-    starts: (p, h) => p.show(h(p.use<Kit>(captain + "PeerMotion").PeerReceiptReveal as never, { kind: "cash", accepted: true } as never, text(p, "رقم العملية ٧"))) },
-  { name: "captain: the receipt of a delivery and its mark (DeliveryReceipt, SuccessCheck)", reads: ["إيصال الطلب #", "تم بنجاح"],
-    starts: (p, h) => p.show(h(p.use<Kit>(captain + "Receipt").DeliveryReceipt as never, { order: { id: "o", order_no: 12, customer_name: "زبون", total: 100, delivery_fee: 0, items: [], delivered_at: "2026-12-22T10:00:00Z" }, currency: "ل.س", captain: "كابتن", hasNext: false, onNext: nothing, onClose: nothing } as never)) },
-  { name: "captain: every sheet and its foot (Sheet)", reads: ["نص النافذة", "حفظ"],
-    starts: (p, h) => p.show(h(p.use<Kit>(captain + "primitives").Sheet as never, { title: "نافذة", onClose: nothing, footer: text(p, "حفظ") } as never, text(p, "نص النافذة"))) },
-  { name: "captain: an order's menu (LongPressMenu)", beside: ["order", "طلب"], reads: ["context-menu", "اتصال"],
-    starts: (p, h) => { p.show(h(p.use<Kit>(captain + "motion").LongPressMenu as never, { title: "الطلب", actions: [{ label: "اتصال", icon: "phone", onPress: nothing }] } as never, ((open: () => void) => h(p.native.Pressable as never, { testID: "order", onPress: open } as never, "طلب")) as never)); p.press("order"); } },
-  { name: "captain: the stage of a shipment (ShippingBadge)", reads: ["تم التسليم"],
-    starts: (p, h) => { const at = (stage: string) => h(p.use<Kit>(captain + "ShippingBadge").ShippingBadge as never, { stage } as never); p.show(at("in_transit")); p.render(at("delivered_by_carrier")); } },
-  { name: "captain: the custody in figures that roll (Odometer)", reads: [],
-    starts: (p, h) => { const at = (value: number) => h(p.use<Kit>(captain + "Odometer").Odometer as never, { value, ink: "#000" } as never); p.show(at(900)); p.render(at(750)); } },
-  { name: "customer: the cart and its button (CartSheet)", reads: ["السلة فارغة"],
-    starts: (p, h) => { const cart = { cart: { lines: [] }, soldOut: [], changes: [] }, store = { products: [], offers: [], store: {} };
-      const at = (open: boolean) => h(p.use<Kit>(customer + "CartSheet").CartSheet as never, { open, close: nothing, store, cart, openProduct: nothing } as never); p.show(at(false)); p.render(at(true)); } },
-  { name: "customer: a form's sheet (Sheet)", reads: ["رقم الهاتف"],
-    starts: (p, h) => { const at = (open: boolean) => h(p.use<Kit>(customer + "form").Sheet as never, { open, close: nothing, title: "الدخول" } as never, text(p, "رقم الهاتف")); p.show(at(false)); p.render(at(true)); } },
-  { name: "customer: the way to the cart (CartBar)", reads: ["cart-bar"],
-    starts: (p, h) => { p.show(h(p.use<Kit>(customer + "screens/StoreScreen").CartBar as never, { count: 2, total: 100, rise: true, onPress: nothing } as never)); p.layout(76); } },
-  { name: "customer: a product's picture (Picture)", reads: ["صورة المنتج"],
-    starts: (p, h) => { p.show(h(p.use<Kit>(customer + "ui").Picture as never, { uri: "https://example.test/a.jpg", label: "صورة المنتج", style: {} } as never)); p.fire("onLoad"); } },
-];
 
-function toaster(p: Phone, h: Phone["React"]["createElement"], kit: Kit) {
+function toaster(p: Phone, h: Make, kit: Kit) {
   let api: { show: (toast: object) => void } | undefined;
   const Hand = () => { api = (kit.useToast as unknown as () => typeof api)(); return null; };
   p.show(h(el(kit, "ToastProvider"), null as never, h(Hand)));
   return (toast: object) => p.act(() => api!.show(toast));
 }
-const wait = (p: Phone, ms: number) => p.pass(ms, (step) => mock.timers.tick(step));
-const clock = (t: TestContext) => { mock.timers.enable({ apis: ["setTimeout", "Date"] }); t.after(() => mock.timers.reset()); };
-/** How well `text` is seen: the faintest of its places (a crossfade may hold the old and the new words together). */
-const seenAt = (all: Shown[], text: string) => { const hits = all.filter((one) => one.text.includes(text)); return hits.length ? Math.max(...hits.map((one) => one.opacity)) : null; };
-
-const stands = { "apps/captain/src/services/config.ts": { config: {}, isTestApp: false }, "apps/captain/src/services/branding.tsx": { useBranding: () => ({}) } };
-const screen = (p: Phone) => p.seen().map((one) => ({ ...one, opacity: Math.round(one.opacity * 1000) / 1000 }));
-
-function check(scenes: Scene[]) {
-  for (const { name, starts, reads, beside = [] } of scenes) {
-    test(`${name}: its animation is lost, and it ends as if it had played whole`, (t) => {
-      clock(t);
-      // `drawn`: how long the native side draws before the rest is lost.
-      const run = (drawn: number) => {
-        const p = phone({ stands });
-        starts(p, p.React.createElement, p.kit() as Kit);
-        const first = screen(p);
-        p.pass(drawn, (ms) => mock.timers.tick(ms));
-        p.pass(2400 - drawn, (ms) => mock.timers.tick(ms), true);
-        const last = screen(p).filter((one) => !beside.includes(one.text));
-        p.leave();
-        return { first, last };
-      };
-      const whole = run(2400);
-      assert.notDeepEqual(whole.first, whole.last, "the scene really begins with an entrance");
-      assert.deepEqual(reads.map((words) => [words, seenAt(whole.last, words)]), reads.map((words) => [words, 1]));
-      assert.deepEqual(run(0).last, whole.last, "no frame drawn");
-      assert.deepEqual(run(120).last, whole.last, "the frames after the first 120 ms lost");
-    });
-  }
-}
-check(kitScenes);
-check(appScenes);
+endsReadable(kitScenes);
 
 // ---- Sent away while it is still arriving: it goes, and its own landing never brings it back.
-const leaving: { name: string; reads: string; starts: Scene["starts"]; leave: (p: Phone) => void; gone?: (p: Phone) => boolean }[] = [
+const leaving: Leaving[] = [
   { name: "a message tapped away (Toast)", reads: "حُفظ التغيير", starts: (p, h, kit) => { toaster(p, h, kit)({ title: "حُفظ التغيير" }); }, leave: (p) => p.press("حُفظ التغيير") },
   { name: "a list closed (ChoiceField)", reads: "دمشق", starts: kitScenes.find((one) => one.name.includes("(ChoiceField)"))!.starts, leave: (p) => p.press("إغلاق القائمة") },
   { name: "the places closed (PlacePicker)", reads: "دمشق", starts: kitScenes.find((one) => one.name.includes("(PlacePicker)"))!.starts, leave: (p) => p.press("إغلاق النافذة") },
-  { name: "captain: a sheet closed (Sheet)", reads: "نص النافذة",
-    starts: (p, h) => { const Page = () => { const [open, setOpen] = p.React.useState(true); return open ? h(p.use<Kit>(captain + "primitives").Sheet as never, { title: "نافذة", onClose: () => setOpen(false) } as never, text(p, "نص النافذة")) : null; }; p.show(h(Page)); },
-    leave: (p) => p.press("إغلاق النافذة") },
 ];
-for (const { name, reads, starts, leave } of leaving) {
-  test(`${name} while it is still arriving goes, and does not come back`, (t) => {
-    clock(t);
-    const p = phone({ stands });
-    t.after(() => p.leave());
-    starts(p, p.React.createElement, p.kit() as Kit);
-    wait(p, 80);
-    // What it looks like: how visible it is, and how far from its place.
-    const look = () => { const one = p.seen().find((shown) => shown.text.includes(reads)); return one && { opacity: one.opacity, away: Math.abs(Number(/"translateY":(-?[\d.]+)/.exec(one.place)?.[1] ?? 0)) }; };
-    const before = look();
-    assert.ok(before, "on screen");
-    leave(p);
-    let last = before;
-    for (let ms = 0; ms < 1600; ms += 40) {
-      wait(p, 40);
-      const at = look();
-      if (!at) return;
-      assert.ok(at.opacity <= last.opacity + 0.001 && at.away >= last.away - 0.001, `${ms} ms after: ${JSON.stringify(last)} then ${JSON.stringify(at)}`);
-      last = at;
-    }
-    assert.fail("it is still there");
-  });
-}
+staysAway(leaving);
 
 // ---- Reduced motion turned on half way (from the app's settings or the phone's): in place at once, not when time is up.
-const turned: { name: string; reads: string; node: (p: Phone, h: Phone["React"]["createElement"], kit: Kit) => unknown }[] = [
+const turned: { name: string; reads: string; node: (p: Phone, h: Make, kit: Kit) => unknown }[] = [
   { name: "a failure and its retry button (StatePanel)", reads: "إعادة المحاولة", node: (p, h, kit) => h(el(kit, "StatePanel"), { title: "تعذّر التحميل", tone: "problem", action: text(p, "إعادة المحاولة") } as never) },
   { name: "a card of the showcase (useArrival)", reads: "أضيفي العرض", node: (p, h, kit) => { const Card = kept(p, "card", () => h((p.native.Animated as { View: never }).View, { style: (kit.useArrival as unknown as (d: number, r: number) => object)(90, 12) } as never, "أضيفي العرض")); return h(Card as never); } },
   { name: "a coupon (Arrival)", reads: "قسيمة جديدة", node: (p, h, kit) => h(el(kit, "Arrival"), { play: true } as never, text(p, "قسيمة جديدة")) },

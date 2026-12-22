@@ -122,8 +122,8 @@ export function BasketGiftOffer({ gifts, chosen, copy, zero, voice = "her", icon
     if (first.current) { first.current = false; return; }
     swap.setValue(0.35);
     const run = Animated.timing(swap, { toValue: 1, duration: basketGiftTiming.swap, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => { run.stop(); swap.setValue(1); };
+    const land = () => swap.setValue(1), stop = landRun(run, land, basketGiftTiming.swap);
+    return () => { stop(); land(); };
   }, [picked, swap]);
   if (!gifts.length && !chosen) return null;
   const line = basketOfferLine(gifts, chosen, zero, voice);

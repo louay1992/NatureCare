@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { expandStart } from "../src/live/layerMotion.ts";
-import { root, sources } from "./fixtures/screenRig.ts";
+import { root, sources } from "../../../packages/naturecare-ui/testing/screenRig.ts";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 const room = { left: 20, right: 20, top: 20, bottom: 30 };
