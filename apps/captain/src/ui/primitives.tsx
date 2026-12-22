@@ -788,6 +788,9 @@ export function Sheet({
       availableHeight - top - insets.bottom - 12,
     ),
   );
+  // A sheet taken away while it closes says nothing more: its parent may already show another.
+  const leaving = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => leaving.current?.(), []);
   useLayoutEffect(() => {
     if (animateOnMount.current) {
       // The sheet ends whole even if its animation never reports, unless it is already closing.
@@ -808,16 +811,13 @@ export function Sheet({
       onClose();
       return;
     }
-    Animated.timing(a, {
+    leaving.current = landRun(Animated.timing(a, {
       toValue: 0,
       duration: motionDuration.feedback,
       easing: ease.out,
       useNativeDriver: Platform.OS !== "web",
       isInteraction: false,
-    }).start(({ finished }) => {
-      if (finished) onClose();
-      else closing.current = false;
-    });
+    }), onClose, motionDuration.feedback);
   };
   const close = () => {
     if (holdClose?.()) return;

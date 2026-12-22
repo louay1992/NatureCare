@@ -101,8 +101,8 @@ export function CustodyFab({ value, currency, hidden, drop, gain = null, onPress
       ]),
     ]);
     // Gone: the fade is rewound while nothing is drawn, so the next gain is whole in its first frame.
-    a.start(({ finished }) => { if (finished) { setGone(id); gainOut.setValue(0); } });
-    return () => { a.stop(); pop.setValue(1); };
+    const leave = landRun(a, () => { setGone(id); gainOut.setValue(0); pop.setValue(1); }, duration.brand);
+    return () => { leave(); pop.setValue(1); };
   }, [gain, motion, gainIn, gainOut, pop, currency]);
   useEffect(() => {
     if (!drop) return;

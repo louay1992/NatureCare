@@ -37,7 +37,8 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
   useEffect(() => {
     const run = Animated.timing(shown, { toValue: open ? 1 : 0, duration: reduced ? 120 : open ? duration.screen : duration.exit, easing: open ? ease.drawer : ease.out, useNativeDriver: native });
     if (open) return landRun(run, () => shown.setValue(1), duration.screen);
-    run.start(({ finished }) => { if (finished) setMounted(false); });
+    // Unseen and still mounted, it would keep every touch of the page: it goes even if its exit never reports.
+    return landRun(run, () => setMounted(false), duration.exit);
   }, [open, shown, reduced]);
   useEffect(() => {
     if (!open || typeof document === "undefined") return;

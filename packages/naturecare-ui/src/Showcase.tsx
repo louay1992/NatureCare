@@ -25,6 +25,7 @@ import { duration, ease, native, pressTo } from "./motion";
 import { useArrival } from "./useArrival";
 import { useReduceMotion, useUITheme, type Meaning } from "./theme";
 import { T, rtlRow, useType } from "./internal";
+import { landRun } from "./readableFade";
 import { SHOWCASE_COVERS, type ShowcaseCover as CoverKey } from "./showcase";
 
 const STAGGER_CAP = 5;
@@ -71,12 +72,12 @@ export function ShowcaseCover({ name, bio, welcome, cover, status, photo, avatar
   // the 180ms fade lays the cover that was fading in (the one on screen) under the new one, instead of dropping back to
   // the cover before it; after a finished fade that cover is already `under`, so this changes nothing.
   useLayoutEffect(() => {
-    if (top.current === palette) return;
+    if (top.current === palette) { fresh.setValue(1); return; }
     setUnder(top.current);
     top.current = palette;
     fresh.setValue(0);
-    Animated.timing(fresh, { toValue: 1, duration: reduced ? duration.press : duration.feedback, easing: ease.out, useNativeDriver: native })
-      .start(({ finished }) => { if (finished) setUnder(palette); });
+    return landRun(Animated.timing(fresh, { toValue: 1, duration: reduced ? duration.press : duration.feedback, easing: ease.out, useNativeDriver: native }),
+      () => { fresh.setValue(1); setUnder(palette); }, duration.feedback);
   }, [palette, fresh, reduced]);
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ["-18deg", "0deg"] });
   // On a photo the words are always light, over a wash that darkens towards them (at least 4.5:1 on any picture's middle).

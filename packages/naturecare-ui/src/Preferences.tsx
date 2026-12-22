@@ -264,7 +264,7 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
       // Under reduced motion the question only fades in.
       return landRun(Animated.timing(rise, { toValue: 1, duration: reduced ? 150 : 220, easing: ease.out, useNativeDriver: native }), () => rise.setValue(1), 220);
     }
-    Animated.timing(rise, { toValue: 0, duration: 150, easing: ease.out, useNativeDriver: native }).start(({ finished }) => { if (finished) setQuestion(false); });
+    return landRun(Animated.timing(rise, { toValue: 0, duration: 150, easing: ease.out, useNativeDriver: native }), () => setQuestion(false), 150);
   }, [asking, reduced, rise]);
   // Shown only while something waits for approval (owner, 2 December 2026): a change, the way-out question or a save in
   // flight. It slides up from the bottom edge when needed and back down when not, so the screen never jumps by its height
@@ -283,9 +283,7 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
   useEffect(() => {
     if (reduced) { slide.setValue(wanted ? 1 : 0); return; }
     const move = Animated.timing(slide, { toValue: wanted ? 1 : 0, duration: wanted ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: native });
-    if (wanted) return landRun(move, () => slide.setValue(1), duration.enter);
-    move.start(({ finished }) => { if (finished) setPresent(false); });
-    return () => move.stop();
+    return landRun(move, () => wanted ? slide.setValue(1) : setPresent(false), wanted ? duration.enter : duration.exit);
   }, [wanted, reduced, slide]);
   const run = async (event: GestureResponderEvent | null) => {
     if (flight.current) return;

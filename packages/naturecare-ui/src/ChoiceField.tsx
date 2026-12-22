@@ -144,10 +144,11 @@ function ChoiceSheet({ labels, list, value, bottomInset, onSearching, onClose, o
     closing.current = true;
     setLeaving(true);
     Keyboard.dismiss();
-    Animated.timing(rise, { toValue: 0, duration: reduced ? 1 : choiceTiming.close, easing: ease.out, useNativeDriver: native }).start(() => {
+    // Her pick is delivered with the sheet's end, whether or not the phone reports it.
+    landRun(Animated.timing(rise, { toValue: 0, duration: reduced ? 1 : choiceTiming.close, easing: ease.out, useNativeDriver: native }), () => {
       then?.();
       onClose();
-    });
+    }, choiceTiming.close);
   };
   const pick = (item: ChoiceItem) => {
     if (leaving) return;

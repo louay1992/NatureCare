@@ -2,7 +2,6 @@ import React, { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useRiseSound } from "../../../sound/useRiseSound";
 import { PanResponder, Platform, Pressable, StyleSheet, View, type PointerEvent } from "react-native";
 import Animated, { Easing, ReduceMotion, cancelAnimation, interpolate, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 import { LinearGradient } from "expo-linear-gradient";
 import { ChevronDown, CircleCheck, HandCoins, LockKeyhole, RotateCcw, TrendingUp, Wallet as WalletIcon } from "lucide-react-native";
 import { Txt } from "../../../design/kit";
@@ -14,6 +13,7 @@ import { useFeedback, useImpact } from "../../../design/Feedback";
 import { rtlRow } from "../../storefront/controls";
 import type { WalletStatement } from "../../storefront/walletRecords";
 import { Landing, PumpCounter, SkeletonBlock, dragSurface, releaseVelocity, type PointerSample } from "@naturecare/ui";
+import { landTiming } from "@naturecare/ui/src/landTiming";
 import { ROPE_CATCH, pullFromTravel, ropeGrab, ropeMove, ropeRelease, type RopeGrab } from "./rope";
 
 // The balance card: the amount as a running meter, what came in this month (the motivating line), what is held and the
@@ -253,6 +253,9 @@ function RopeTag({ grab, settled, active, away, pull, turn, disabled, pending, o
     // The hint arrives as the weight comes to rest, together with its tug, not while it is still swinging.
     return hintAfter(settle);
   }, [active, reduced, drop, time, pull, hand, bob, looping]);
+  // The turn that opens the composer; gone with the card.
+  const opening = useRef<(() => void) | null>(null);
+  useEffect(() => () => opening.current?.(), []);
   // The initializer only builds closures; `latest` is read inside gesture events, never during render.
   // eslint-disable-next-line react-hooks/refs
   const [responder] = useState(() => {
@@ -267,9 +270,8 @@ function RopeTag({ grab, settled, active, away, pull, turn, disabled, pending, o
         latest.current.impact(true);
         hand.set(withSpring(0, { duration: 220, dampingRatio: 1 }));
         // The card carries on turning the way the finger turned it; at edge-on the composer arrives from the other side.
-        turn.set(withTiming(1, { duration: 200, easing: Easing.linear, reduceMotion: ReduceMotion.System }, (finished) => {
-          if (finished) scheduleOnRN(fire);
-        }));
+        // It opens even if the turn's end is never told.
+        opening.current = landTiming(turn, 1, { duration: 200, easing: Easing.linear, reduceMotion: ReduceMotion.System }, fire);
       } else if (latest.current.reduced) {
         // Reduced motion: a short, calm settle back to rest, no recoil and no swing.
         const calm = { duration: motion.fast, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };

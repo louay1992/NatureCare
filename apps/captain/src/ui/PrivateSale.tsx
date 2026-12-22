@@ -319,9 +319,7 @@ export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect
   const end = useRef(onEnd);
   useEffect(() => { end.current = onEnd; }, [onEnd]);
   useEffect(() => {
-    const flight = Animated.timing(t, { toValue: 1, duration: FLIGHT_MS, easing: ease.inOut, useNativeDriver: native });
-    flight.start(({ finished }) => { if (finished) end.current(); });
-    return () => flight.stop();
+    return landRun(Animated.timing(t, { toValue: 1, duration: FLIGHT_MS, easing: ease.inOut, useNativeDriver: native }), () => end.current(), FLIGHT_MS);
   }, [t]);
   const size = 56;
   const sx = from.x + from.width / 2 - size / 2,
@@ -689,7 +687,11 @@ function PrivateCard({
     y = useAnimatedValue(0),
     scale = useAnimatedValue(1),
     fade = useAnimatedValue(landingFrom === undefined ? 1 : 0),
-    started = useRef(false);
+    started = useRef(false),
+    away = useRef(false);
+  // The parent passes a new onGone on every render: a re-render must neither restart the leaving nor end it.
+  const gone = useRef(onGone);
+  useEffect(() => { gone.current = onGone; }, [onGone]);
   const pieces = o.order_items.reduce((n, i) => n + Number(i.qty), 0);
   const profit = o.order_items.reduce((n, i) => n + (Number(i.unit_price) - Number(i.list_price)) * Number(i.qty), 0);
   // Jump in: from the cart's place on screen, along an arc, then a spring settle.
@@ -709,29 +711,34 @@ function PrivateCard({
       y.setValue(dy);
       scale.setValue(0.35);
       fade.setValue(1);
-      Animated.parallel([
+      // In its place and whole, whether or not the phone reports the jump's end (520, then the spring's settle).
+      landRun(Animated.parallel([
         Animated.timing(x, { toValue: 0, duration: 520, easing: ease.inOut, useNativeDriver: native }),
         Animated.timing(y, { toValue: 0, duration: 520, easing: Easing.bezier(0.3, -0.45, 0.4, 1), useNativeDriver: native }),
         Animated.sequence([
           Animated.timing(scale, { toValue: 1.06, duration: 520, easing: ease.out, useNativeDriver: native }),
           Animated.spring(scale, { toValue: 1, useNativeDriver: native, speed: 14, bounciness: 12 }),
         ]),
-      ]).start(() => onLanded());
+      ]), () => {
+        if (!away.current) { x.setValue(0); y.setValue(0); scale.setValue(1); }
+        onLanded();
+      }, 1250);
     });
   };
   // Leave: the delivered order checks out and folds away (400 ms), then the section closes the gap.
   useEffect(() => {
     if (!leaving) return;
+    away.current = true;
     if (!motion) {
-      onGone();
+      gone.current();
       return;
     }
-    Animated.parallel([
+    return landRun(Animated.parallel([
       Animated.timing(fade, { toValue: 0, duration: 400, easing: ease.out, useNativeDriver: native }),
       Animated.timing(scale, { toValue: 0.86, duration: 400, easing: ease.out, useNativeDriver: native }),
       Animated.timing(x, { toValue: -40, duration: 400, easing: ease.out, useNativeDriver: native }),
-    ]).start(() => onGone());
-  }, [leaving, motion, fade, scale, x, onGone]);
+    ]), () => gone.current(), 400);
+  }, [leaving, motion, fade, scale, x]);
   return (
     <Animated.View
       ref={box as any}

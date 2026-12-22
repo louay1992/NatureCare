@@ -106,7 +106,8 @@ function compiled(file: string, name: string) {
   return ready.get(file)!;
 }
 
-/** One phone: its modules are loaded for it alone. `files` stand in for a module of the apps (path from the root). */
+/** One phone: its modules are loaded for it alone. `stands` stand in for a module: one of the apps' by its
+ *  path from the root, a library by its name. */
 export function phone({ platform = "android", reduced = false, stands = {} }: { platform?: "android" | "ios"; reduced?: boolean; stands?: Record<string, unknown> } = {}) {
   let body = new Item(1, "SCREEN"), over = new Item(1, "OVER"), at: { render(node: unknown): void; unmount(): void } | null = null;
   // A Modal is a window of its own: nothing around it in the page dims it.
@@ -140,12 +141,20 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
       if (key === "default") return { View: hostOf("Reanimated.View"), Text: hostOf("Reanimated.Text"), ScrollView: hostOf("ScrollView"), Image: hostOf("Image"), createAnimatedComponent: (C: unknown) => C };
       if (/^use(SharedValue|DerivedValue)$/.test(key)) return (first: unknown) => { const [box] = React.useState(() => ({ value: typeof first === "function" ? (first as () => unknown)() : first, get() { return this.value; }, set(next: unknown) { this.value = next; } })); return box; };
       if (key === "useAnimatedStyle" || key === "useAnimatedProps") return (run: () => object) => { try { return run(); } catch { return {}; } };
-      if (/^with/.test(key)) return (to: unknown) => key === "withDelay" || key === "withRepeat" ? undefined : to;
+      // The value is at its end at once; what waits for that end is told after the animation's own time, by a frame of the
+      // native side, so a lost one never tells it.
+      if (/^with/.test(key)) return (to: unknown, config?: { duration?: number }, ...rest: unknown[]) => { const told = [config, ...rest].find((one) => typeof one === "function") as ((finished: boolean) => void) | undefined;
+        if (told) { const due = Date.now() + (config?.duration ?? 400), step = () => { if (losing) return; if (Date.now() < due) requestAnimationFrame(step); else told(true); }; requestAnimationFrame(step); }
+        return key === "withDelay" || key === "withRepeat" ? undefined : to; };
       if (key === "useReducedMotion") return () => reduced;
+      // Read again at every frame of the native side, as there: a lost frame reads nothing.
+      if (key === "useAnimatedReaction") return (read: () => unknown, act: (now: unknown, before: unknown) => void) => { const latest = React.useRef({ read, act }); latest.current = { read, act };
+        React.useEffect(() => { let before: unknown = null, here = true; const step = () => { if (!here) return; if (!losing) { const now = latest.current.read(); if (now !== before) { const was = before; before = now; latest.current.act(now, was); } } requestAnimationFrame(step); }; requestAnimationFrame(step); return () => { here = false; }; }, []); };
       if (key === "interpolate") return (_: number, __: number[], out: number[]) => out.at(-1);
       if (/^use/.test(key)) return () => undefined;
       return quiet;
     }
+    if (id === "react-native-worklets" && /^schedule|^runOn/.test(key)) return (run: (...sent: unknown[]) => void, ...sent: unknown[]) => run(...sent);
     if (/^use/.test(key)) return () => key === "useSafeAreaInsets" ? { top: 24, bottom: 0, left: 0, right: 0 } : quiet;
     return own[key] = /^[A-Z]/.test(key) || key === "default" ? id.startsWith("expo-haptics") ? quiet : hostOf(key === "default" ? id : key) : quiet;
   } });
@@ -167,6 +176,7 @@ export function phone({ platform = "android", reduced = false, stands = {} }: { 
     const need = (id: string): unknown => {
       if (id === "react" || id.startsWith("react/")) return require(id);
       if (id === "react-native") return natives;
+      if (id in stands) return stands[id];
       const inside = find(file, id);
       if (inside) return load(inside);
       if (!externals.has(id)) externals.set(id, stand(id));

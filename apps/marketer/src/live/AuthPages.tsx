@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, Platform, View, useWindowDimensions } from "react-native";
 import { Landing } from "@naturecare/ui";
+import { landTiming } from "@naturecare/ui/src/landTiming";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 import { timing, ease, ReduceMotion, useReducedMotionSetting } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
 import { randomUUID } from "expo-crypto";
@@ -146,14 +146,18 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
   const entryStyle = useAnimatedStyle(() => ({ opacity: entry.get(), transform: [{ translateY: (1 - entry.get()) * 8 }] }));
   const announce = (next: AuthPage) => AccessibilityInfo.announceForAccessibility(next === "register" && registeringSupervisor ? "إنشاء حساب مشرفة" : announcements[next]);
   function finish() { running.current = false; setTurning(false); announce(pageRef.current); }
+  // The half of the turn in progress; the next one takes over from it. The new page, and her touches, come even if the
+  // end of a half is never told.
+  const half = useRef<(() => void) | null>(null);
+  useEffect(() => () => half.current?.(), []);
   function reveal(next: AuthPage, forward: boolean) {
     pageRef.current = next;
     // The new page takes touches as soon as it starts turning in, and a tap on it turns it back from where it is
-    // (withTiming starts from the current phase; this turn's end is then cancelled).
+    // (withTiming starts from the current phase; this turn's end is then dropped).
     running.current = false; setTurning(false);
     setPage(next);
     phase.set(turnPhases(forward).enter);
-    phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) scheduleOnRN(finish);}));
+    half.current = landTiming(phase, 0, {duration:350,easing:ease,reduceMotion:ReduceMotion.System}, finish);
   }
   function flip(next: AuthPage) {
     if (running.current || next === pageRef.current) return;
@@ -162,7 +166,8 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
     const forward = pageForward(pageRef.current, next);
     if (reduced) { pageRef.current = next; setPage(next); announce(next); return; }
     running.current=true;setTurning(true);
-    phase.set(withTiming(turnPhases(forward).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) scheduleOnRN(reveal, next, forward);}));
+    half.current?.();
+    half.current = landTiming(phase, turnPhases(forward).leave, {duration:230,easing:ease,reduceMotion:ReduceMotion.System}, () => reveal(next, forward));
   }
   const fresh = (purpose: "register" | "reset", phone: string) => {
     const t = ticket.current;

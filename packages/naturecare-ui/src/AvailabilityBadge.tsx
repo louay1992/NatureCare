@@ -48,7 +48,7 @@ export function AvailabilityBadge({ view, size = "small", showSoon = false, test
   const [rect, setRect] = useState<LayoutRectangle | null>(null);
   const appear = useRef(new Animated.Value(0)).current;
   const close = useCallback(() => {
-    Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.out, useNativeDriver: native }).start(() => setRect(null));
+    landRun(Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.out, useNativeDriver: native }), () => setRect(null), duration.exit);
   }, [appear, reduced]);
   useLayerBack(!!rect, close);
   useEffect(() => {

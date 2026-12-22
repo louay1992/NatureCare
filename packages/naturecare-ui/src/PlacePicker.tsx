@@ -176,6 +176,9 @@ function PlaceField({ label, placeholder, value, error, onPress, delay, area = f
 // passing the open position), carrying the panel's speed.
 const HOME_STIFFNESS = 300;
 const home = { stiffness: HOME_STIFFNESS, damping: 2 * Math.sqrt(HOME_STIFFNESS), mass: 1 } as const;
+/** When that spring is over even from the foot of a tall panel (under a thousandth of a dp away): its end is not waited for
+ *  past this. */
+const HOME_MS = 1100;
 
 const stampOf = (e: GestureResponderEvent) => {
   const t = e.nativeEvent.timestamp;
@@ -299,9 +302,13 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
     const goHome = (velocity: number) => {
       const run = ++springs.current;
       moving.current = true;
-      Animated.spring(drag, { toValue: 0, velocity, ...home, useNativeDriver: native }).start(() => {
-        if (springs.current === run) moving.current = false;
-      });
+      // The panel is home and her touches reach the page again, even if the spring's end is never told. A grab counts as
+      // a new run, so this one then does nothing.
+      landRun(Animated.spring(drag, { toValue: 0, velocity, ...home, useNativeDriver: native }), () => {
+        if (springs.current !== run) return;
+        drag.setValue(0);
+        moving.current = false;
+      }, HOME_MS);
     };
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: () => moving.current && !closing.current,
@@ -383,7 +390,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
     if (!flight || flight.to) return;
     setFlight({ ...flight, to: { ...layout, y: layout.y + bodyTop } });
     fly.setValue(0);
-    Animated.timing(fly, { toValue: 1, duration: 300, easing: ease.out, useNativeDriver: native }).start(() => setFlight(null));
+    // The name in the bar and its back button wait for the pill: they come even if its end is never told.
+    landRun(Animated.timing(fly, { toValue: 1, duration: 300, easing: ease.out, useNativeDriver: native }), () => setFlight(null), 300);
   };
   const back = () => {
     if (planting || closing.current) return;

@@ -119,7 +119,7 @@ function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss
     if (leaving.current) return;
     leaving.current = true;
     marks.set(item.id, "leaving");
-    Animated.timing(enter, { toValue: 0, duration: reduced ? duration.press : duration.exit, easing: ease.out, useNativeDriver: native }).start(() => onDone());
+    landRun(Animated.timing(enter, { toValue: 0, duration: reduced ? duration.press : duration.exit, easing: ease.out, useNativeDriver: native }), onDone, duration.exit);
   }, [enter, onDone, reduced, marks, item.id]);
   useEffect(() => {
     // It was tapped away just as its host changed: finish leaving rather than come back.

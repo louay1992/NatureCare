@@ -2,10 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useImperative
 import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type KeyboardEvent } from "react-native";
 import { KeyboardFocus } from "../../../design/KeyboardFocus";
 import Animated, { Easing, FadeOut, ReduceMotion, interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 import { LinearGradient } from "expo-linear-gradient";
 import { Check, ChevronDown, X } from "lucide-react-native";
 import { Landing, PumpCounter, coarsePointer, useHoldKeyboardRoom, withAlpha } from "@naturecare/ui";
+import { landTiming } from "@naturecare/ui/src/landTiming";
 import { Txt } from "../../../design/kit";
 import { formatMoney } from "../../../design/format";
 import { font, radius, space, touch } from "../../../design/tokens";
@@ -117,9 +117,10 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
     if (!size.w) return;
     // From a hand-off the turn is already moving: the second half carries it on at the same speed, without a jolt.
     const handOff = visible && !!origin?.turned;
-    p.set(withTiming(visible ? 1 : 0, { duration: handOff ? 420 : visible ? 480 : 360, easing: handOff ? HAND_OFF : EASE_IN_OUT, reduceMotion: ReduceMotion.System }, (finished) => {
-      if (finished && !visible) scheduleOnRN(onExited);
-    }));
+    const turn = { duration: handOff ? 420 : visible ? 480 : 360, easing: handOff ? HAND_OFF : EASE_IN_OUT, reduceMotion: ReduceMotion.System };
+    // Closed, it leaves the wallet to her even if the turn's end is never told: unseen, it would still cover it.
+    if (!visible) return landTiming(p, 0, turn, onExited);
+    p.set(withTiming(1, turn));
   }, [visible, size.w, p, onExited, origin?.turned]);
 
   // ---- Keyboard ------------------------------------------------------------------------------------------------

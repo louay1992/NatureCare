@@ -9,6 +9,7 @@ import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { cssStep } from "./cssStep";
 import { curve, duration, ease, native } from "./motion";
+import { landRun } from "./readableFade";
 import { ScreenTransition, type TransitionKind } from "./ScreenTransition";
 import { useReduceMotion } from "./theme";
 
@@ -76,9 +77,7 @@ function Layer({ kind, leaving, done, initial, children }: {
     if (!key) return;
     if (web) { const timer = setTimeout(() => done?.(key), duration.exit + 50); return () => clearTimeout(timer); }
     out.setValue(0);
-    const run = Animated.timing(out, { toValue: 1, duration: duration.exit, easing: ease.out, useNativeDriver: native });
-    run.start(({ finished }) => { if (finished) done?.(key); });
-    return () => run.stop();
+    return landRun(Animated.timing(out, { toValue: 1, duration: duration.exit, easing: ease.out, useNativeDriver: native }), () => done?.(key), duration.exit);
   }, [key, out, done]);
   const exit = !leaving ? { flex: 1 }
     : web ? [StyleSheet.absoluteFill, webExits?.[String(shift)]]
