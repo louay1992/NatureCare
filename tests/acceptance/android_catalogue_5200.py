@@ -362,7 +362,9 @@ class AndroidCatalogue5200:
         while time.time() < end:
             root = self.ui.dump()
             self.anr_dialog(root)
-            texts = self.app_texts(root)
+            # The search box keeps the code she typed: only what is under it says whether the product is still listed.
+            typed = {n.get("text") for n in self.ui.nodes(root) if n.get("class") == "android.widget.EditText"}
+            texts = [t for t in self.app_texts(root) if t not in typed]
             if not any(code in t for t in texts) and (products_count(texts) == 0 or any("لا توجد منتجات مطابقة" in t for t in texts)):
                 return int((time.time() - since) * 1000)
             time.sleep(0.4)
