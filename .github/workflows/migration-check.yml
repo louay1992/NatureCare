@@ -1,0 +1,44 @@
+name: Migration check
+# Keeps the migration rules of docs/working-rules.ar.md section 3 on every pull request, whoever opened it (owner's
+# decision, 21 December 2026). scripts/ci/migration-check.cjs explains it; the rules are scripts/claude/migrations.cjs.
+# No paths filter and no gate: it takes seconds, and its answer depends on main as it is now, not only on the branch.
+# It never connects to a database, applies nothing, and uses no secret beyond the run's own GitHub token.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ['supabase/migrations/**']
+permissions:
+  contents: read
+concurrency:
+  group: migration-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  migrations:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Every commit and tree, but no file content except scripts/: the rules compare names and git ids only. The token
+      # (read only here) stays in the checkout because the script fetches main again.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {fetch-depth: 0, filter: 'blob:none', sparse-checkout: scripts}
+      - run: node scripts/ci/migration-check.cjs "$HEAD"
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+  # Main has gained a migration: an open pull request that passed before may now be out of order. This runs main's own
+  # code, and may only re-run checks.
+  open-pull-requests:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {fetch-depth: 0, filter: 'blob:none', sparse-checkout: scripts}
+      - run: node scripts/ci/migration-check.cjs --open
+        env:
+          GH_TOKEN: ${{ github.token }}

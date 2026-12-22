@@ -60,6 +60,9 @@ failed jobs (`rerun-failed-jobs`), never the whole run. A re-run keeps the workf
 - `hook-guard.cjs` keeps the migration rules: it denies an edit of a migration on `main` and a new number not above the
   last, asks the owner before a commit, push or merge that changes one, and reminds once of a missing handoff entry before
   a merge. Fix what it names; never work around it.
+- `.github/workflows/migration-check.yml` applies the same rules (`scripts/claude/migrations.cjs`) to every pull request,
+  ChatGPT's included, against `main` as it is then, and checks the open ones again when `main` gains a migration. It takes
+  seconds, so it has no paths filter or gate, and it never touches a database.
 - `hook-typecheck.cjs` reports TypeScript errors after an edit in an app or the shared kit. It stands in for the
   `typescript-lsp` plugin, because cloud sessions start no plugin language server.
 - `merge-ready` (skill) checks a pull request and merges it by the rules above. `apply-migrations` applies merged
