@@ -73,9 +73,11 @@ every device, silently. So:
   `tests/catalogue-capture-allowlist.json` (`tests/catalogue-trigger-coverage.test.cjs`).
 - A script that writes catalogue tables with `session_replication_role = replica` (triggers off) must end with
   `insert into naturecare_private.catalogue_changes(kind) values ('g');` or be followed by the reconciler.
-- The night jobs (`naturecare-catalogue-nightly`, `naturecare-catalogue-prune`) run only after the owner's review:
-  schedule them with `select naturecare_private.catalogue_jobs_schedule();`, never in a migration without the owner's
-  opt-in, and only after `20261222123000_catalogue_night_locks` (activation, watching, stopping and undoing:
-  `docs/catalogue-night-jobs.ar.md`). Their one lock order is in that migration's header; a new path that locks the label
-  cache, the memos or `catalogue_log_state` follows it and gets a case in `tests/catalogue-night-locks.cjs`. The rollback of the whole stage is `docs/verification/catalogue-delta-rollback.sql` (regenerate it with
-  `node scripts/catalogue-delta-rollback.cjs` when a migration of the stage changes).
+- The night jobs (`naturecare-catalogue-nightly`, `-nightly-1`, `naturecare-catalogue-prune`) are recorded as active on
+  production since 22 December 2026 (handoff `2026-12-22-0954`), without `20261222123000_catalogue_night_locks`, which is
+  still to be applied: how, between two nights, and how to watch, stop and undo them is `docs/catalogue-night-jobs.ar.md`.
+  Schedule them again only after that migration and with the owner's opt-in, never in a migration without it. Their one lock
+  order is in that migration's header; a new path that locks the label cache, the memos or `catalogue_log_state` follows it
+  and gets a case in `tests/catalogue-night-locks.cjs`. The rollback of the whole stage is
+  `docs/verification/catalogue-delta-rollback.sql`, and of that migration alone `catalogue-night-locks-rollback.sql` beside
+  it (regenerate both with `node scripts/catalogue-delta-rollback.cjs` when a migration of the stage changes).
