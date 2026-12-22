@@ -93,7 +93,77 @@ async function seed() {
   await c.raw("update commerce_settings set door_delivery_enabled = true, door_delivery_fee = 8");
   await c.raw("update customer_app_settings set welcome_points = 50, test_values = true");
   await c.call("admin", "select commerce_save($1,$2,$3::jsonb)", ["area", null, JSON.stringify({ name: "Kafarsouseh", province_id: c.province, delivery_fee: 9 })]);
-  return { c, stores: { sara: (await open("Sara")).store.code, hala } };
+  const sara = (await open("Sara")).store.code;
+  const customer = await seedOrders(c, sara);
+  return { c, stores: { sara, hala }, customer };
+}
+
+// «طلباتي» (20261222120000): Layla, a customer of Sara's, with orders in every state the list and the order screen show,
+// placed through the customer's own functions and moved on as the captain and the administration move them. Older
+// orders are moved back in time (their events with them) so the list reads as weeks of orders. A second page exists.
+const LAYLA = { phone: "0944300009", name: "ليلى التجريبية" };
+async function seedOrders(c, code) {
+  await c.db.exec("reset role; set role service_role; select set_config('request.jwt.claims','',false)");
+  const started = (await c.db.query("select customer_otp_start($1,$2) r", [LAYLA.phone, "local-seed-client-01"])).rows[0].r;
+  const ticket = (await c.db.query("select marketer_otp_verify($1,$2,null,null) r", [started.challenge, started.code])).rows[0].r.ticket;
+  const opened = (await c.db.query("select customer_otp_session($1,$2) r", [ticket, LAYLA.name])).rows[0].r;
+  await c.db.exec("reset role");
+  const uid = (await c.raw("insert into auth.users(id,email,raw_app_meta_data) values(gen_random_uuid(),$1,jsonb_build_object('nc_customer_signup',$2::text)) returning id",
+    [opened.email, opened.signup]))[0].id;
+  await c.raw("insert into auth.sessions(id,user_id) values($1,$1)", [uid]);
+  const as = async (sql, params) => {
+    await c.db.exec("reset role");
+    await c.db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ sub: uid, email: opened.email, role: "authenticated", session_id: uid })]);
+    await c.db.exec("set role authenticated");
+    try { return Object.values((await c.db.query(sql, params)).rows[0])[0]; } finally { await c.db.exec("reset role"); }
+  };
+  await as("select customer_link($1,false)", [code]);
+  const contact = { recipient: { name: LAYLA.name, phone: LAYLA.phone }, address: "المزة، شارع الجلاء، بناء 4، الطابق الثاني" };
+  let n = 0;
+  const place = async (items) => {
+    n += 1;
+    const q = await as("select customer_quote_order($1,$2,$3,$4::jsonb,$5::jsonb)", [code, c.province, c.area, JSON.stringify(items), "{}"]);
+    const key = `00000000-0000-4000-8000-0000000c${String(n).padStart(4, "0")}`;
+    return (await as("select customer_submit_order($1,$2,$3::jsonb)", [key, q.quote.id, JSON.stringify(contact)])).order.id;
+  };
+  // Every time of an order and its events, `days` earlier (the window of a postponement too).
+  const back = async (order, days) => {
+    const by = `${days} days`;
+    await c.raw(`update orders set created_at = created_at - $2::interval, status_at = status_at - $2::interval,
+      delivered_at = delivered_at - $2::interval, tracking_updated_at = tracking_updated_at - $2::interval where id = $1`, [order, by]);
+    await c.raw("update order_events set created_at = created_at - $2::interval where order_id = $1", [order, by]);
+  };
+  const rose = (qty) => ({ product_id: ROSE, qty }), oil = (qty) => ({ product_id: OIL, qty });
+  // Seven older delivered orders, beyond the first page of ten.
+  for (let i = 0; i < 7; i++) {
+    const o = await place([rose(1)]);
+    await c.deliver(o);
+    await back(o, 40 - i * 3);
+  }
+  // Delivered, one rose of two given back: paid − returned = net.
+  const returned = await place([rose(2), oil(1)]);
+  await c.deliver(returned);
+  const ctx = await c.call("admin", "select order_return_context($1)", [returned]);
+  const roseLine = ctx.items.find((i) => i.product_id === ROSE) ?? ctx.items[0];
+  await c.call("admin", "select order_return_submit($1,$2,$3,$4::jsonb,$5,true)",
+    [id(192), returned, ctx.revision, JSON.stringify([{ item_id: roseLine.item_id, qty: 1 }]), "أعادت قطعة"]);
+  await back(returned, 6);
+  // Cancelled at her request.
+  const cancelled = await place([oil(1)]);
+  await c.call("admin", "select cancel_order($1,$2)", [cancelled, "طلب الزبونة"]);
+  await back(cancelled, 4);
+  // Active, the captain proposed a window and has not confirmed it.
+  const day = 86400000;
+  const proposed = await place([rose(1)]);
+  const at = (d, h) => { const t = new Date(Date.now() + d * day); t.setUTCHours(h, 0, 0, 0); return t.toISOString(); };
+  await c.call("cap1", "select captain_postpone_order($1,$2,$3,$4,$5,$6,$7,false,$8)",
+    [proposed, "customer_request", null, null, at(3, 13), at(3, 16), at(2, 9), id(193)]);
+  await back(proposed, 1);
+  // Active, newest: a confirmed window and her captain.
+  const scheduled = await place([rose(1), oil(2)]);
+  await c.call("cap1", "select captain_postpone_order($1,$2,$3,$4,$5,$6,$7,true,$8)",
+    [scheduled, "customer_request", null, null, at(1, 14), at(1, 17), at(1, 10), id(194)]);
+  return { phone: LAYLA.phone, name: LAYLA.name, orders: { scheduled, proposed, cancelled, returned } };
 }
 
 function serveFile(res, file) {
@@ -103,13 +173,15 @@ function serveFile(res, file) {
 }
 
 async function main() {
-  const { c, stores } = await seed();
+  const { c, stores, customer } = await seed();
   // One guest call at a time: PGlite is a single connection, and the role switch must not interleave.
+  // A call that fails must not fail the ones queued after it (a signed-out read of her orders, then her sign-in).
   let queue = Promise.resolve();
-  const guest = (code) => (queue = queue.then(async () => {
+  const serial = (fn) => { const run = queue.then(fn); queue = run.catch(() => {}); return run; };
+  const guest = (code) => serial(async () => {
     await c.db.exec("reset role; set role anon");
     try { return (await c.db.query("select customer_store($1) r", [code])).rows[0].r; } finally { await c.db.exec("reset role"); }
-  }));
+  });
   const delay = Number(process.env.STORE_DELAY_MS || 0);
   const one = async (sql, params) => Object.values((await c.db.query(sql, params)).rows[0] ?? {})[0];
   // The customer_* functions she may call, with their argument names and types, read from the database itself.
@@ -126,16 +198,16 @@ async function main() {
     const bearer = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     try { const c2 = JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()); return c2.role === "authenticated" ? c2 : null; } catch { return null; }
   };
-  const service = (fn) => (queue = queue.then(async () => {
+  const service = (fn) => serial(async () => {
     await c.db.exec("reset role; set role service_role; select set_config('request.jwt.claims','',false)");
     try { return await fn(); } finally { await c.db.exec("reset role"); }
-  }));
-  const asCustomer = (claims, fn) => (queue = queue.then(async () => {
+  });
+  const asCustomer = (claims, fn) => serial(async () => {
     await c.db.exec("reset role");
     await c.db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify(claims ?? { role: "anon" })]);
     await c.db.exec(claims ? "set role authenticated" : "set role anon");
     try { return await fn(); } finally { await c.db.exec("reset role"); }
-  }));
+  });
   const authErrors = { mismatch: 400, locked: 429, expired: 410, wait: 429, limit: 429, name: 422, suspended: 403, invalid: 400 };
   const customerAuth = async (body) => {
     if (body.action === "start") {
@@ -201,6 +273,15 @@ async function main() {
         token_type: "bearer", expires_in: 3600, expires_at: exp, refresh_token: session, user });
     }
     if (url.pathname === "/auth/v1/logout") { res.writeHead(204, cors); return res.end(); }
+    // The journeys' captain, here only (this server is local): takes one order on its way, as set_order_status does
+    // when he leaves with it, so the order screen's refresh meets a newer revision.
+    if (url.pathname === "/__local/on-the-way" && req.method === "POST") {
+      const { order } = await json();
+      try {
+        await serial(() => c.call("cap1", "select set_order_status($1,'in_delivery',null)", [order]).finally(() => c.db.exec("reset role")));
+        return reply(200, { ok: true });
+      } catch (error) { return reply(400, { error: String(error?.message ?? error) }); }
+    }
     const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(customer_[a-z_]+)$/);
     if (rpc && req.method === "POST" && signatures[rpc[1]]) {
       const sig = signatures[rpc[1]], body = await json();
@@ -212,7 +293,8 @@ async function main() {
       try {
         if (delay) await new Promise((r) => setTimeout(r, delay));
         const value = await asCustomer(claimsOf(req), async () => (await c.db.query(`select public.${rpc[1]}(${args}) r`, values)).rows[0].r);
-        return reply(200, value);
+        // Her orders name the synthetic pictures too (customer_order_view's lines): served from here, as the store's.
+        return reply(200, JSON.parse(JSON.stringify(value).split(FIXTURES).join(`${BASE}/fixtures/`)));
       } catch (error) {
         return reply(error?.message === "permission denied for function " + rpc[1] ? 401 : 400,
           { code: error?.code ?? "P0001", message: error?.message ?? String(error), details: error?.detail ?? null, hint: null });
@@ -229,7 +311,7 @@ async function main() {
     if (fs.existsSync(path.join(DIST, "index.html"))) return serveFile(res, path.join(DIST, "index.html"));
     res.writeHead(404); res.end("no web export at " + DIST);
   });
-  server.listen(PORT, "127.0.0.1", () => console.log(JSON.stringify({ ready: true, url: BASE, stores })));
+  server.listen(PORT, "127.0.0.1", () => console.log(JSON.stringify({ ready: true, url: BASE, stores, customer })));
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });

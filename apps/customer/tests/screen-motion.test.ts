@@ -74,3 +74,16 @@ test("the slow line's logo assembles once a session, then only breathes", () => 
   const states = read("src/screens/StateScreens.tsx");
   assert.match(states, /<AnimatedLogo size=\{56\} mode="wait" label="" once="customer-slow" \/>/);
 });
+
+test("«طلباتي» opens and switches tabs at once; an order's stage settles once when it changes, and only fades under reduced motion", () => {
+  const list = read("src/screens/OrdersScreen.tsx");
+  assert.doesNotMatch(list, /useArrival|Animated\.timing|ScreenTransition/, "the cards are simply there");
+  assert.match(list, /<FlatList ref=\{list\}/, "a virtualised list");
+  assert.match(list, /const OrderRow = memo\(/, "memoised rows");
+  const order = read("src/screens/OrderScreen.tsx");
+  assert.match(order, /if \(seen\.current === order\.stage\) return;/, "the first showing is still");
+  assert.match(order, /if \(reduced\) \{ fade\.start\(\); return \(\) => fade\.stop\(\); \}/, "reduced motion: the words fade, nothing scales");
+  assert.match(order, /mark\.setValue\(0\.86\)/);
+  assert.match(order, /duration: duration\.pop, easing: ease\.pop, useNativeDriver: native/);
+  assert.match(read("src/orderParts.tsx"), /accessibilityLiveRegion="polite" role="status"/, "a change is heard as one sentence");
+});

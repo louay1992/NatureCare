@@ -2,7 +2,7 @@
 // offers, the categories, and the search. The cart bar sits within thumb reach at the bottom once something is in it.
 import React, { useMemo, useRef, useState } from "react";
 import { Animated, ScrollView, View, type LayoutChangeEvent } from "react-native";
-import { ShoppingBag } from "lucide-react-native";
+import { ClipboardList, ShoppingBag } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
@@ -20,8 +20,10 @@ import { Chip, Column, Picture, Press, SearchField, T, rtlRow, usePageWidth, use
 /** Where she was in each store and view this session (code, search, category, sort): Back returns there. */
 const scrolls = new Map<string, number>();
 
-export function StoreScreen({ store, view, setView, openProduct, openCart, cart, restoreScroll = false }: {
+export function StoreScreen({ store, view, setView, openProduct, openCart, cart, restoreScroll = false, openOrders }: {
   store: OpenStore; view: StoreView; setView: (view: StoreView) => void; openProduct: (id: string) => void; openCart: () => void; cart: CartApi;
+  /** «طلباتي», for a customer signed in on this device. */
+  openOrders?: () => void;
   /** Back to the store: return to where she was in it. */
   restoreScroll?: boolean;
 }) {
@@ -76,6 +78,15 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart,
         scrollEventThrottle={32} onScroll={(e) => scrolls.set(scrollKey, e.nativeEvent.contentOffset.y)}
         onContentSizeChange={(_, h) => { if (!restored.current && h >= target) { restored.current = true; scroller.current?.scrollTo({ y: target, animated: false }); } }}>
         <Column style={{ gap: 20 }}>
+          {openOrders && <View style={[rtlRow, { justifyContent: "flex-end", marginBottom: -8 }]}>
+            <Press onPress={openOrders} label="طلباتي" hint="يفتح طلباتك وحالة كل منها" testID="store-orders"
+              style={{ minHeight: 40, borderRadius: 999, paddingHorizontal: 14, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line }}>
+              <View style={[rtlRow, { gap: 6 }]}>
+                <ClipboardList size={18} color={theme.brand} />
+                <T size={14} bold color={theme.brand}>طلباتي</T>
+              </View>
+            </Press>
+          </View>}
           <ShowcaseCover testID="store-cover" arrivalKey={arrivalKey} name={store.store.display_name} bio={store.store.bio ?? undefined} welcome={store.store.welcome ?? undefined}
             cover={store.store.cover} photo={coverPhoto} avatar={photo}>
             {!!hours && <T size={12} color={store.store.cover_photo || ["leaf", "rose", "night"].includes(store.store.cover) ? "#fffaf0" : theme.ink} style={{ opacity: 0.9 }}>{hours}</T>}
