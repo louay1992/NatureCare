@@ -8,6 +8,7 @@ import { Animated, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowRight, MapPin, TriangleAlert } from "lucide-react-native";
 import { KeyboardRoom } from "@naturecare/ui/src/KeyboardRoom";
+import { Landing } from "@naturecare/ui/src/Landing";
 import { OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
 import { OfferPrice } from "@naturecare/ui/src/OfferPrice";
 import { PlacePicker } from "@naturecare/ui/src/PlacePicker";
@@ -276,28 +277,23 @@ function Placed({ placed, saved, seller, back }: { placed: Extract<SubmitReply, 
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
   const reduced = useReduceMotion();
-  const [group] = useState(() => new Animated.Value(0));
   const [landed, setLanded] = useState(false);
   useEffect(() => {
-    const rise = Animated.timing(group, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native });
-    const run = reduced ? rise : Animated.sequence([Animated.delay(PLACED_BEAT), rise]);
-    run.start();
     const timer = setTimeout(() => setLanded(true), glyphDraw.ring + glyphDraw.mark);
-    return () => { run.stop(); clearTimeout(timer); };
-  }, [group, reduced]);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 32 + insets.bottom }} testID="checkout-done">
       <Column style={{ maxWidth: 560, gap: 16, paddingTop: 32, alignItems: "center" }}>
         <StateGlyph meaning="done" size={64} />
-        <Animated.View style={{ alignSelf: "stretch", alignItems: "center", gap: 16, opacity: group,
-          transform: [{ translateY: group.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 8, 0] }) }] }}>
+        <Landing from={{ y: 8 }} ms={duration.enter} delay={reduced ? 0 : PLACED_BEAT} gentle style={{ alignSelf: "stretch", alignItems: "center", gap: 16 }}>
           <T size={22} bold center accessibilityRole="header">وصل طلبك</T>
           {/* Words, not a middle dot, between the two figures: in Arabic digits «·» reads as a zero (١ · ١٢٢ looks like ١٠١٢٢). */}
           <T size={16} center>رقم الطلب {arDigits(String(placed.order.order_no))}، والمجموع {money(placed.order.total)}</T>
           {saved > 0 && <OfferSavingsMeter amount={reduced || landed ? saved : 0} reserve label="وفّرت بالعروض في هذا الطلب" numerals="arabic" testID="checkout-done-saving" />}
           <T size={14} center color={theme.inkSoft}>تتابع {seller} طلبك، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
           {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}
-        </Animated.View>
+        </Landing>
         <PrimaryButton label="العودة إلى المعرض" onPress={back} testID="checkout-done-back" />
       </Column>
     </ScrollView>

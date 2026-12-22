@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { MeaningBadge, StateGlyph } from "@naturecare/ui";
+import { Landing, MeaningBadge, StateGlyph } from "@naturecare/ui";
 import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { AnimatedLogo } from "./AnimatedLogo";
@@ -52,15 +52,9 @@ export function HoldStrip({ hold, onPress, dense }: { hold: StockHold; onPress: 
 /** One short line: the product, why, when, and the transfer bringing it. Rows arrive one after another. */
 function LineRow({ line, index, onTransfer }: { line: HoldLine; index: number; onTransfer?: (id: string) => void }) {
   const { colors, s } = useTheme();
-  const motion = useMotion();
-  const a = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) { a.setValue(1); return; }
-    Animated.timing(a, { toValue: 1, duration: 260, delay: 60 + index * 45, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
-  }, [a, index, motion]);
   const t = line.transfer;
   return (
-    <Animated.View testID={"hold-line-" + line.product_id} style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
+    <Landing testID={"hold-line-" + line.product_id} from={{ y: 8 }} ms={260} delay={60 + index * 45} style={{
       borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 12, gap: 6 }}>
       <View style={[s.row, { gap: 8 }]}>
         <Text style={{ flex: 1, fontWeight: "700", fontSize: 15 }}>{line.name}</Text>
@@ -83,7 +77,7 @@ function LineRow({ line, index, onTransfer }: { line: HoldLine; index: number; o
           {onTransfer && <Text style={{ fontSize: 12, color: colors.info }}>استلام</Text>}
         </Pressable>
       )}
-    </Animated.View>
+    </Landing>
   );
 }
 

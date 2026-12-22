@@ -10,7 +10,7 @@
 // Every motion settles at once when motion is reduced; every gesture has a tap alternative (arrows).
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated as RNAnimated, Easing, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
-import { ease } from "@naturecare/ui";
+import { landRun, ease } from "@naturecare/ui";
 import Animated, { Easing as REasing, cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -384,9 +384,10 @@ export function ArrangeHint({ kind, at, bottom }: { kind: "" | "hold" | "tap"; a
   const ring = useAnimatedProps(() => ({ strokeDashoffset: c * (1 - fill.get()) }));
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
+    let landed: (() => void) | undefined;
     if (kind) {
       queueMicrotask(() => setVisible(kind));
-      RNAnimated.timing(shown, { toValue: 1, duration: motion ? 140 : 0, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
+      landed = landRun(RNAnimated.timing(shown, { toValue: 1, duration: motion ? 140 : 0, easing: Easing.out(Easing.quad), useNativeDriver: native }), () => shown.setValue(1), 140);
     } else {
       RNAnimated.timing(shown, { toValue: 0, duration: motion ? 120 : 0, easing: ease.out, useNativeDriver: native }).start();
       timers.push(setTimeout(() => setVisible(""), motion ? 130 : 0));
@@ -398,7 +399,7 @@ export function ArrangeHint({ kind, at, bottom }: { kind: "" | "hold" | "tap"; a
       queueMicrotask(() => setLeft(spent < 1000 ? 2 : 1));
       if (spent < 1000) timers.push(setTimeout(() => setLeft(1), 1000 - spent));
     }
-    return () => { timers.forEach(clearTimeout); cancelAnimation(fill); };
+    return () => { timers.forEach(clearTimeout); cancelAnimation(fill); landed?.(); };
   }, [kind, at, motion, fill, shown]);
   if (!visible) return null;
   return (

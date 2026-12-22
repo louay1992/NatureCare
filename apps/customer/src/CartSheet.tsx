@@ -9,6 +9,7 @@ import { CountStepper } from "@naturecare/ui/src/CountStepper";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
+import { landRun } from "@naturecare/ui/src/readableFade";
 import { cartCount, changeText, lineKey, maxQty, orderableTotal } from "./cart";
 import { config } from "./config";
 import { money, piecesText } from "./format";
@@ -34,8 +35,9 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
   // Opening mounts the sheet at once; closing keeps it until its exit has played.
   if (open && !mounted) setMounted(true);
   useEffect(() => {
-    Animated.timing(shown, { toValue: open ? 1 : 0, duration: reduced ? 120 : open ? duration.screen : duration.exit, easing: open ? ease.drawer : ease.out, useNativeDriver: native })
-      .start(({ finished }) => { if (finished && !open) setMounted(false); });
+    const run = Animated.timing(shown, { toValue: open ? 1 : 0, duration: reduced ? 120 : open ? duration.screen : duration.exit, easing: open ? ease.drawer : ease.out, useNativeDriver: native });
+    if (open) return landRun(run, () => shown.setValue(1), duration.screen);
+    run.start(({ finished }) => { if (finished) setMounted(false); });
   }, [open, shown, reduced]);
   useEffect(() => {
     if (!open || typeof document === "undefined") return;

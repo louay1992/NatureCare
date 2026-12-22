@@ -12,6 +12,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Animated, FlatList, Keyboard, Modal, Platform, Pressable, TextInput, View, findNodeHandle,
   StyleSheet, useWindowDimensions } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
+import { landRun } from "./readableFade";
 import { choiceName, choiceOrder, filterChoices, type ChoiceItem } from "./choice.ts";
 import { FocusGlow } from "./FocusGlow";
 import { KeyboardRoom } from "./KeyboardRoom";
@@ -124,20 +125,23 @@ function ChoiceSheet({ labels, list, value, bottomInset, onSearching, onClose, o
   const [focused, setFocused] = useState(false);
   const [chosen, setChosen] = useState(value);
   const [leaving, setLeaving] = useState(false);
+  const closing = useRef(false);
   const rise = useRef(new Animated.Value(0)).current;
   const shown = useMemo(() => filterChoices(list, query), [list, query]);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const listRef = useRef<FlatList<ChoiceItem>>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    Animated.timing(rise, { toValue: 1, duration: reduced ? 1 : choiceTiming.rise, easing: ease.out, useNativeDriver: native }).start();
-    return () => clearTimeout(timer.current);
+    const settle = landRun(Animated.timing(rise, { toValue: 1, duration: reduced ? 1 : choiceTiming.rise, easing: ease.out, useNativeDriver: native }),
+      () => { if (!closing.current) rise.setValue(1); }, choiceTiming.rise);
+    return () => { clearTimeout(timer.current); settle(); };
   }, [rise, reduced]);
   useEffect(() => { onSearching(focused); }, [focused, onSearching]);
   // Reopened with a choice: the list starts at it, so she sees her governorate marked without scrolling for it.
   const start = Math.max(0, list.findIndex((item) => item.id === value));
   const close = (then?: () => void) => {
     if (leaving) return;
+    closing.current = true;
     setLeaving(true);
     Keyboard.dismiss();
     Animated.timing(rise, { toValue: 0, duration: reduced ? 1 : choiceTiming.close, easing: ease.out, useNativeDriver: native }).start(() => {

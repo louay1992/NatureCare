@@ -2,13 +2,13 @@
 // pieces waiting for it, urgent rows first and marked. He picks what to ask for and how much; the request is recorded
 // for the console (idempotent per request id) and shared as an Arabic PDF or a WhatsApp message.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, TextInput, View } from "react-native";
+import { Animated, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
-import { MeaningBadge, Segmented, SkeletonBlock, SkeletonList, StateGlyph } from "@naturecare/ui";
+import { Landing, MeaningBadge, Segmented, SkeletonBlock, SkeletonList, StateGlyph } from "@naturecare/ui";
 import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { StateButton } from "./StateButton";
@@ -72,18 +72,12 @@ function SupplyRowCard({ row, qty, index, onToggle, onQty, onTransfer }: {
   row: SupplyRow; qty?: number; index: number; onToggle: () => void; onQty: (n: number) => void; onTransfer?: () => void;
 }) {
   const { colors, s } = useTheme();
-  const motion = useMotion();
-  const a = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) return;
-    Animated.timing(a, { toValue: 1, duration: 240, delay: Math.min(index, 8) * 40, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
-  }, [a, index, motion]);
   const picked = qty !== undefined;
   const waiting = row.pending_orders > 0
     ? `${row.pending_orders} طلب ينتظر · ${row.pending_qty} قطعة`
     : "لا طلبات تنتظره";
   return (
-    <Animated.View testID={"supply-row-" + row.product_id} style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+    <Landing testID={"supply-row-" + row.product_id} from={{ y: 10 }} ms={240} delay={Math.min(index, 8) * 40} style={{
       borderRadius: 16, borderWidth: 1, borderColor: row.urgent ? colors.red + "55" : colors.border,
       backgroundColor: colors.card, overflow: "hidden" }}>
       {row.urgent && <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 4, backgroundColor: colors.red }} />}
@@ -119,7 +113,7 @@ function SupplyRowCard({ row, qty, index, onToggle, onQty, onTransfer }: {
           {picked && <QtyStepper name={row.name} value={qty!} onChange={onQty} />}
         </View>
       )}
-    </Animated.View>
+    </Landing>
   );
 }
 

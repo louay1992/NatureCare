@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
+import { landRun } from "@naturecare/ui/src/readableFade";
 import { IconButton, T, rtlRow } from "./ui";
 
 export function Field({ label, value, onChange, error, hint, testID, ...input }: {
@@ -39,8 +40,9 @@ export function Sheet({ open, close, title, children, testID }: {
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
   useEffect(() => {
-    Animated.timing(shown, { toValue: open ? 1 : 0, duration: reduced ? 120 : open ? duration.screen : duration.exit, easing: open ? ease.drawer : ease.out, useNativeDriver: native })
-      .start(({ finished }) => { if (finished && !open) setMounted(false); });
+    const run = Animated.timing(shown, { toValue: open ? 1 : 0, duration: reduced ? 120 : open ? duration.screen : duration.exit, easing: open ? ease.drawer : ease.out, useNativeDriver: native });
+    if (open) return landRun(run, () => shown.setValue(1), duration.screen);
+    run.start(({ finished }) => { if (finished) setMounted(false); });
   }, [open, shown, reduced]);
   useEffect(() => {
     if (!open || typeof document === "undefined") return;

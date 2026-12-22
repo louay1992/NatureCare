@@ -15,6 +15,7 @@
 // Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from "react-native";
+import { landRun } from "./readableFade";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { StateGlyph } from "./StateGlyph";
 import { ScreenTransition } from "./ScreenTransition";
@@ -129,8 +130,7 @@ export function PrefGroup({ title, caption, order = 0, children, testID }: { tit
     if (reduced) { appear.setValue(1); return; }
     // The body already slides in from the chosen side; the groups only follow it in, 40ms apart.
     const run = Animated.timing(appear, { toValue: 1, duration: 240, delay: order * 40, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
+    return landRun(run, () => appear.setValue(1), 240 + order * 40);
   }, [appear, order, reduced]);
   const rows = React.Children.toArray(children).filter(Boolean);
   return (
@@ -262,8 +262,7 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
     if (asking) {
       rise.setValue(0);
       // Under reduced motion the question only fades in.
-      Animated.timing(rise, { toValue: 1, duration: reduced ? 150 : 220, easing: ease.out, useNativeDriver: native }).start();
-      return;
+      return landRun(Animated.timing(rise, { toValue: 1, duration: reduced ? 150 : 220, easing: ease.out, useNativeDriver: native }), () => rise.setValue(1), 220);
     }
     Animated.timing(rise, { toValue: 0, duration: 150, easing: ease.out, useNativeDriver: native }).start(({ finished }) => { if (finished) setQuestion(false); });
   }, [asking, reduced, rise]);
@@ -284,7 +283,8 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
   useEffect(() => {
     if (reduced) { slide.setValue(wanted ? 1 : 0); return; }
     const move = Animated.timing(slide, { toValue: wanted ? 1 : 0, duration: wanted ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: native });
-    move.start(({ finished }) => { if (finished && !wanted) setPresent(false); });
+    if (wanted) return landRun(move, () => slide.setValue(1), duration.enter);
+    move.start(({ finished }) => { if (finished) setPresent(false); });
     return () => move.stop();
   }, [wanted, reduced, slide]);
   const run = async (event: GestureResponderEvent | null) => {

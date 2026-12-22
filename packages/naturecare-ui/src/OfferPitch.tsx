@@ -24,6 +24,7 @@
 // Reduced motion: everything is in place at once; a reached offer keeps its words and its check, without the light.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { landRun } from "./readableFade";
 import { OfferTag, offerTagColors, type OfferTagSize } from "./OfferTag";
 import { PumpCounter, pumpSpoken } from "./PumpCounter";
 import { duration, ease, native, washTiming } from "./motion";
@@ -69,8 +70,7 @@ export function OfferBadge({ label, spoken, icon, tone = "deal", size = "small",
       ...(sweeps ? [Animated.delay(offerMotion.shineDelay),
         Animated.timing(sweep, { toValue: 1, duration: offerMotion.shine, easing: ease.inOut, useNativeDriver: native })] : []),
     ]);
-    run.start();
-    return () => run.stop();
+    return landRun(run, () => pop.setValue(1), wait + offerMotion.pop + (sweeps ? offerMotion.shineDelay + offerMotion.shine : 0));
   }, [pop, sweep, reduced]);
   const band = Math.max(18, Math.round(width * 0.35));
   return (
@@ -138,7 +138,7 @@ export function useOfferNudge(reached: boolean, { level = reached ? 1 : 0, onHap
     if (reduced) { check.setValue(reached ? 1 : 0); return; }
     if (reach) {
       enter.setValue(0);
-      Animated.timing(enter, { toValue: 1, duration: offerMotion.nudge, easing: ease.out, useNativeDriver: native }).start();
+      landRun(Animated.timing(enter, { toValue: 1, duration: offerMotion.nudge, easing: ease.out, useNativeDriver: native }), () => enter.setValue(1), offerMotion.nudge);
       check.setValue(0.6);
       Animated.timing(check, { toValue: 1, duration: offerMotion.check, easing: ease.pop, useNativeDriver: native }).start();
       Animated.sequence([
@@ -192,7 +192,7 @@ export function OfferSavingsMeter({ amount, label = "توفيرك مع العر�
   const fade = useRef(new Animated.Value(amount > 0 ? 1 : 0)).current;
   const shown = amount > 0;
   useEffect(() => {
-    Animated.timing(fade, { toValue: shown ? 1 : 0, duration: reduced ? 0 : duration.feedback, easing: ease.out, useNativeDriver: native }).start();
+    return landRun(Animated.timing(fade, { toValue: shown ? 1 : 0, duration: reduced ? 0 : duration.feedback, easing: ease.out, useNativeDriver: native }), () => fade.setValue(shown ? 1 : 0), duration.feedback);
   }, [fade, shown, reduced]);
   if (!shown && !reserve) return null;
   const spoken = pumpSpoken(amount, numerals, currency);

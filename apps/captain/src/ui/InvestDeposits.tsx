@@ -20,7 +20,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import { AccessibilityInfo, Animated, AppState, BackHandler, Easing, Linking, Platform, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import Reanimated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
-import { duration, ease } from "@naturecare/ui";
+import { Landing, duration, ease } from "@naturecare/ui";
 import { Button, Empty, Icon, RollingNumber, SegmentTabs, Sheet, StatusBadge, Text, toneColors, UiContext, useMotion, useTheme, type Tone } from "./primitives";
 import { HoldToConfirm } from "./DeliveryConfirm";
 import { PullRefresh, Stagger } from "./motion";
@@ -63,31 +63,12 @@ type Measurable = { measureInWindow: (done: (x: number, y: number, width: number
 /** Content that appears inside a steady frame: opacity only, the kit's exit beat (200 ms), ease-out. Remount (key) to
  *  replay. With `rise` it also settles 8 points up into place (an empty or failed list arriving). */
 function FadeIn({ children, testID, rise = false }: { children: React.ReactNode; testID?: string; rise?: boolean }) {
-  const motion = useMotion();
-  const v = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) return;
-    const a = Animated.timing(v, { toValue: 1, duration: rise ? duration.enter : duration.exit, easing: ease.out, useNativeDriver: native });
-    a.start();
-    return () => a.stop();
-  }, [motion, v, rise]);
-  return (
-    <Animated.View testID={testID} style={{ opacity: v, transform: rise ? [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] : [] }}>
-      {children}
-    </Animated.View>
-  );
+  return <Landing testID={testID} from={rise ? { y: 8 } : "fade"} ms={rise ? duration.enter : duration.exit}>{children}</Landing>;
 }
 
 /** A filter change swaps the whole list: it fades in over 160 ms so it does not jump. Nothing moves. */
 function SwapFade({ play, children }: { play: boolean; children: React.ReactNode }) {
-  const v = useAnimatedValue(play ? 0 : 1);
-  useEffect(() => {
-    if (!play) return;
-    const a = Animated.timing(v, { toValue: 1, duration: 160, easing: ease.out, useNativeDriver: native });
-    a.start();
-    return () => a.stop();
-  }, [play, v]);
-  return <Animated.View style={{ opacity: v, gap: 12 }}>{children}</Animated.View>;
+  return <Landing play={play} ms={160} style={{ gap: 12 }}>{children}</Landing>;
 }
 
 /** A card dips to 98% under the finger (the kit's press beat) and comes back on release. */

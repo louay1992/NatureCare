@@ -5,7 +5,7 @@ import {
   Animated, AppState, Easing, Platform, StyleSheet, View, useWindowDimensions,
   type StyleProp, type TextStyle, type ViewStyle,
 } from "react-native";
-import { ease } from "@naturecare/ui";
+import { landRun, ease } from "@naturecare/ui";
 import Svg, { Circle, Path } from "react-native-svg";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { useAnimatedValue } from "./animation";
@@ -263,8 +263,7 @@ export function PeerReceiptReveal({ kind, accepted, children, testID = "peer-rec
     if (!motion) { reveal.setValue(1); return; }
     reveal.setValue(0);
     const a = Animated.timing(reveal, { toValue: 1, duration: motionTimes.receipt, easing: Easing.out(Easing.cubic), useNativeDriver: native });
-    a.start();
-    return () => { a.stop(); reveal.stopAnimation(); };
+    return landRun(a, () => reveal.setValue(1), motionTimes.receipt);
   }, [accepted, motion, reveal]);
   return <View testID={testID} style={{ gap: 12, alignSelf: "stretch" }}>
     <PeerTransferMark kind={kind} phase={accepted ? "accepted" : "sent"} />

@@ -3,6 +3,7 @@
 // skeleton or a list), and reduced motion shows it in place. The app passes its own icon (lucide) and its own button.
 import React, { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Text, View } from "react-native";
+import { landRun } from "./readableFade";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
@@ -17,8 +18,7 @@ export function StatePanel({ icon, title, body, tone = "neutral", action, testID
   useEffect(() => {
     if (reduced) { enter.setValue(1); return; }
     const run = Animated.timing(enter, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
+    return landRun(run, () => enter.setValue(1), duration.enter);
   }, [reduced, enter]);
   const tile = { neutral: theme.brandSoft, gold: theme.goldSoft, problem: theme.dangerSoft }[tone];
   const scale = theme.textScale ?? 1;

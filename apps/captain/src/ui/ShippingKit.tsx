@@ -1,9 +1,9 @@
 // Small shared pieces of the officer's shipping UI (sheet, receipt capture, share): the reduced-motion switch, haptics,
 // the rise-in wrapper, press feedback, field label/error and the pill button. Transform/opacity use the native driver.
-import React, { useEffect, type ReactNode } from "react";
+import React, { type ReactNode } from "react";
 import { Animated, Platform, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { ease, useReduceMotion } from "@naturecare/ui";
+import { Landing, useReduceMotion } from "@naturecare/ui";
 import { Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { NatureLogoLoader, shippingMotion } from "./ShippingMotion";
@@ -27,18 +27,7 @@ export const buzz = (kind: "select" | "success" | "error") => {
 /** Rises (or fades) into place once. `instant`: already in place (content that arrives with its container's own motion). */
 export function Reveal({ children, delay = 0, kind = "rise", ms = shippingMotion.stage.in, instant = false }: { children: ReactNode; delay?: number; kind?: "rise" | "fade"; ms?: number; instant?: boolean }) {
   const still = useStill() || instant;
-  const t = useAnimatedValue(still ? 1 : 0);
-  useEffect(() => {
-    if (still) { t.setValue(1); return; }
-    const run = Animated.timing(t, { toValue: 1, duration: ms, delay, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
-  }, [still, t, delay, ms]);
-  return (
-    <Animated.View style={{ opacity: t, transform: kind === "rise" ? [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] : [] }}>
-      {children}
-    </Animated.View>
-  );
+  return <Landing play={!still} from={kind === "rise" ? { y: 16 } : "fade"} ms={ms} delay={delay}>{children}</Landing>;
 }
 
 /** Press feedback shared by rows and buttons: scale 1 -> .96 -> 1 (spring), or only a dimmer face without motion. */

@@ -5,9 +5,9 @@
 // the existing hold clears and the card shows «تم تأكيد توفّر المنتجات». Core Animated only (as in StockHold.tsx);
 // every movement is skipped under reduced motion.
 import React, { useEffect } from "react";
-import { AccessibilityInfo, Animated, Easing, Linking, Platform, Pressable, Share, View } from "react-native";
+import { AccessibilityInfo, Animated, Linking, Platform, Pressable, Share, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { MeaningBadge, StateGlyph } from "@naturecare/ui";
+import { Landing, MeaningBadge, StateGlyph } from "@naturecare/ui";
 import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import {
@@ -21,17 +21,7 @@ const routeIcon = (l: Pick<OrderWaitLine, "route">) => (l.route === "shipping" ?
 
 /** Fades and rises in once (index staggers a list by 50ms); still under reduced motion. */
 function Rise({ index = 0, children, style, testID }: { index?: number; children: React.ReactNode; style?: any; testID?: string }) {
-  const motion = useMotion();
-  const a = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) { a.setValue(1); return; }
-    Animated.timing(a, { toValue: 1, duration: 240, delay: 40 + Math.min(index, 8) * 50, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
-  }, [a, index, motion]);
-  return (
-    <Animated.View testID={testID} style={[style, { opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
-      {children}
-    </Animated.View>
-  );
+  return <Landing testID={testID} from={{ y: 8 }} ms={240} delay={40 + Math.min(index, 8) * 50} style={style}>{children}</Landing>;
 }
 
 const call = (phone: string | null) => { if (phone) void Linking.openURL("tel:" + phone.replace(/[^\d+]/g, "")).catch(() => {}); };

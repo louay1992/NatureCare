@@ -18,7 +18,7 @@ import { ListLoading } from "./Loading";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { PlusMark } from "./PlusMark";
 import { useAnimatedValue } from "./animation";
-import { ease } from "@naturecare/ui";
+import { Landing, ease } from "@naturecare/ui";
 import { api, NetworkError } from "../services/api";
 import { date, money, phone } from "../domain/model";
 import {
@@ -44,15 +44,7 @@ function BoldMixed({ text }: { text: string }) {
 }
 /** Content that appears inside a steady frame: opacity only, 200 ms, the kit's ease-out. Remount (key) to replay. */
 function FadeIn({ children, testID }: { children: React.ReactNode; testID?: string }) {
-  const motion = useMotion();
-  const v = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) return;
-    const a = Animated.timing(v, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: native });
-    a.start();
-    return () => a.stop();
-  }, [motion, v]);
-  return <Animated.View testID={testID} style={{ opacity: v }}>{children}</Animated.View>;
+  return <Landing testID={testID} ms={200}>{children}</Landing>;
 }
 
 export function ClubRewards({ prefs, readonly, onBack }: { prefs: Preferences; readonly: boolean; onBack?: () => void }) {
@@ -315,14 +307,7 @@ function RefreshButton({ busy, disabled, retry, onPress }: { busy: boolean; disa
 
 /** A filter change swaps the whole list: it fades in over 160 ms so it does not jump. Nothing moves. */
 function SwapFade({ play, children }: { play: boolean; children: React.ReactNode }) {
-  const v = useAnimatedValue(play ? 0 : 1);
-  useEffect(() => {
-    if (!play) return;
-    const a = Animated.timing(v, { toValue: 1, duration: 160, easing: ease.out, useNativeDriver: native });
-    a.start();
-    return () => a.stop();
-  }, [play, v]);
-  return <Animated.View style={{ opacity: v, gap: 12 }}>{children}</Animated.View>;
+  return <Landing play={play} ms={160} style={{ gap: 12 }}>{children}</Landing>;
 }
 
 function RewardThumb({ task, size }: { task: ClubRewardTask; size: number }) {

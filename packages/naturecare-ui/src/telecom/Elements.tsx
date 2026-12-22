@@ -3,6 +3,7 @@ import { Animated, Image, Pressable, Text, View, type ViewStyle } from "react-na
 import Svg, { Path } from "react-native-svg";
 import { useUITheme, useReduceMotion } from "../theme";
 import { duration, ease, native } from "../motion";
+import { landRun } from "../readableFade";
 import type { Service } from "./model";
 
 export const disabledSurface = "rgba(128,128,128,0.12)";
@@ -126,8 +127,7 @@ export function Reveal({
       easing: mode === "pop" ? ease.pop : ease.out,
       useNativeDriver: native,
     });
-    run.start();
-    return () => run.stop();
+    return landRun(run, () => v.setValue(1), duration.enter);
   }, [v, reduce, mode]);
   const from = mode === "pop" ? 0.82 : mode === "forward" ? -24 : mode === "back" ? 24 : mode === "sheet" ? 70 : 10;
   const pos = v.interpolate({ inputRange: [0, 1], outputRange: [from, mode === "pop" ? 1 : 0] });
