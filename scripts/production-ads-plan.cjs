@@ -226,6 +226,8 @@ laterConsoleFiles.push(
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
 laterConsoleFiles.push('20261216210000_ads_page_access.sql');
+// The three guarded writes patch Express (20261216190000), the AI lab (20261220235700) and the custody rebuild.
+laterConsoleFiles.push('20261222140000_safeupdate_three_functions.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
