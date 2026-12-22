@@ -125,7 +125,7 @@ import { useOutbox } from "./outbox";
 import { useBannerPress } from "./storefront/useBannerPress";
 import { OfflineBanner } from "./storefront/OfflineBanner";
 import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
-import { outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
+import { asksFirst, outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
 import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettingsEntry";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
@@ -915,6 +915,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [toast]);
   const outbox = useOutbox(owner, onSent, supervisorSale, netDown);
   const queueCounts = outboxCounts(outbox.entries);
+  const queueAsks = outbox.entries.some((entry) => (entry.state === "queued" || entry.state === "sending") && asksFirst(entry));
   const check = useCallback(async () => {
     setChecking(true);
     try { await syncRef.current(); return true; } catch { /* still offline: the banner stays */ return false; } finally { if (mounted.current) setChecking(false); }
@@ -928,14 +929,14 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       // Back online: the panels whose reads were asked while offline (wallet, Plus, home cards, templates, ads, the
       // orders' side reads) read again, as the full refresh of the offline check did; a light probe moved the notices only.
       setLanes((current) => lanesOnReconnect(current, offlineUntil.current, Date.now()));
-      toast.show({ title: "عاد الاتصال", message: queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
+      toast.show({ title: "عاد الاتصال", message: queueAsks ? "نتابع الطلبات المحفوظة. ما اخترتِ له Express يُرسل بعد تأكيدك." : queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
       void outbox.flush();
     }
     wasOffline.current = offline;
-  }, [offline, toast, outbox, queueCounts.waiting]);
+  }, [offline, toast, outbox, queueCounts.waiting, queueAsks]);
   const outboxActions: OutboxActions = {
     retry: (id) => void outbox.retry(id),
-    accept: (id) => void outbox.accept(id),
+    accept: (id, regular) => void outbox.accept(id, regular),
     discard: (id) => outbox.remove(id),
     resume: (entry) => {
       try {
@@ -1272,7 +1273,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     await run(async () => {
       const data = repeatDraft(await loadRepeatOrder(previous.id), catalog, profits);
       if (!data.items.length) throw Error("لم يعد أي منتج من الطلب السابق متاحاً.");
-      sales.changeCart(data.items);
+      sales.changeCart(data.items, true);
       sales.editCustomer(data.customer);
       sales.setPlace(data.province, data.area);
       setRepeatNotes(data.issues);
@@ -1546,7 +1547,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       <WebColumn>
       {!top && tab === "home" && <UpdateNotice />}
       {((!top && tab === "products") || top?.k === "product" || top?.k === "cart") && <AvailabilityNotice offline={shownOffline} />}
-      {shownOffline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} checking={checking} retry={() => void check()}
+      {shownOffline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} asks={queueAsks} checking={checking} retry={() => void check()}
         openQueue={tab === "orders" && !top ? undefined : () => go("orders")} />}
       {!shownOffline && queueCounts.attention > 0 && !(tab === "orders" && !top) && <View style={{ paddingHorizontal: space.md }}>
         <Banner tone="warning" message={queueCounts.attention === 1 ? `طلب محفوظ على ${Platform.OS === "web" ? "هذا الجهاز" : "الهاتف"} يحتاج مراجعتك قبل إرساله.` : `${queueCounts.attention} طلبات محفوظة تحتاج مراجعتك قبل إرسالها.`}

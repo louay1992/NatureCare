@@ -1,7 +1,7 @@
 import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
 import { assess } from "../storefront/priceGuidance";
 import { DeliveryReview, OrderServiceStatus, PriceShare, useServiceAreas, useServiceOrder } from "../storefront/Express";
-import { serviceChoice, serviceNow, type Payer, type ServiceSelection } from "../storefront/expressLive";
+import { expressGone, serviceChoice, serviceNow, type Payer, type ServiceSelection } from "../storefront/expressLive";
 import { personalCartAccess } from "../personalAccess";
 import { matchDelivery, promiseProblem } from "../studio/price";
 import { wheelSaleBonus } from "../plus/wheelStock";
@@ -69,7 +69,7 @@ import { CollectionRow, DeliveryModeChoice, DoorFields, PaymentChoice, PaymentTa
 import { allowedChoice, allowedMethods, doorProblems, doorSentence, hasChoices, isShipping, methodLabel, shippingLine, totalLabel,
   type CheckoutOptions, type PaymentMethod } from "../storefront/checkoutOptions";
 import { OutboxCard, type OutboxActions } from "../storefront/OutboxPanel";
-import type { OutboxEntry } from "../storefront/outboxModel";
+import { asksFirst, type OutboxEntry } from "../storefront/outboxModel";
 import { AlternativesGallery, StockLineNote, StockReviewCard, useCartStock } from "../storefront/StockNotice";
 import { productIndex } from "../storefront/options";
 import { CartLineAvailability, PlaceAvailabilityCard, WaitingSummary, useCartAvailability } from "../storefront/AvailabilityParts";
@@ -680,7 +680,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const whatsapp = !!q && consentQuote?.quote === q && consentQuote.phone === c.phone && !!policy;
   const current = delivery?.quote === q ? delivery : undefined;
   // A price asked again keeps the delivery she chose for this area; only her approval of its amount is asked again.
-  const picked = (delivery?.area === sales.area ? delivery.payer : sales.express?.payer) ?? "regular";
+  const picked = (delivery?.area === sales.area ? delivery.payer : sales.chosenExpress?.payer) ?? "regular";
   const margin = q ? q.items.reduce((a,i)=>a+i.profit*i.qty,0)+wheelSaleBonus(q.reward_voucher) : 0;
   // The whole bill she agrees to is the server's quote and the Express on it. When her Express is not to be had any more
   // the order on screen is the regular one, shown against what she agreed to; until the terms are read, what she agreed to
@@ -692,10 +692,14 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const { reviewedTotal } = sales;
   const preview = q ? serviceChoice(policy,payer,q,margin,!!ad) : null;
   const checked = !!current?.checked && current.payer === payer && current.version === policy?.updated;
-  const policyDoubt = !recovering && !wallet && !shipped && policyStale && (!!policy || payer !== "regular");
+  const policyDoubt = !!q && !recovering && !wallet && !shipped && policyStale && (!!policy || payer !== "regular");
+  // On an estimate nobody can say whether Express can still be had: the order is kept with her choice, for her to confirm.
+  const wished = shipping ? undefined : sales.chosenExpress;
+  const wishedExtra = (who: Payer) => (wished?.payer === who ? wished.extra : 0);
+  const estimated = sales.estimate?.total == null ? null : sales.estimate.total + wishedExtra("customer");
   const reviewBlocked = !recovering && !wallet && !shipped && (policyDoubt || (serviceReview ? !checked || !preview?.allowed : payer !== "regular"));
   const expressLost = change && sales.express?.extra && !express?.extra
-    ? `${sales.expressOff.replace(/[.\s]+$/u, "") || (policy?.available ? "ربحك لا يغطي فرق Express بشروطه الجديدة" : "لم يعد Express متاحاً لهذا الطلب")}. إن وافقتِ يصل بالتوصيل العادي.` : undefined;
+    ? `${expressGone(sales.expressOff, policy, sales.express.payer, !!preview?.eligible)}. إن وافقتِ يصل بالتوصيل العادي.` : undefined;
   const serviceAreas = useMemo(()=>catalog.areas.map(a=>policies?.[a.id]?.available ? {...a,name:a.name+" · ⚡ Express متاح"} : a),[catalog.areas,policies]);
   const stages = checkoutStages(choices);
   const stageTitles: Record<Stage, string> = { customer: "الزبون", place: shipping ? "الشحن" : choices ? "التوصيل" : "العنوان", payment: "الدفع", review: "المراجعة" };
@@ -753,7 +757,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   function review() {
     // A price in doubt puts the area's Express terms in doubt too: both are read before anything is said about either.
     const again = !wallet && (unsure || policyStale);
-    void run(async () => { if (again) await readPolicies(); await sales.review(catalog, sendOptions, undefined, offerNow); setStage("review"); });
+    void run(async () => { await sales.review(catalog, sendOptions, undefined, offerNow, again ? readPolicies() : undefined); setStage("review"); });
   }
   // The price on the review is the server's word when it was asked. A synced change to one of her products or to the
   // area's fee, an offer that ended, a draft reopened later or a send refused for its price make it the last price she
@@ -885,6 +889,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
         <Txt kind="title" style={{ textAlign: "center" }} accessibilityRole="header">{sent ? "أُرسل الطلب المحفوظ" : (Platform.OS === "web" ? "حُفظ الطلب على هذا الجهاز" : "حُفظ الطلب على هذا الهاتف")}</Txt>
         <Txt tone="soft" style={{ textAlign: "center" }}>{sent
           ? "عاد الاتصال واستلم النظام الطلب."
+          : queued.state === "failed" ? "لم يُرسل الطلب. السبب أدناه."
+          : queued.state === "review" ? "لم يُرسل الطلب بعد. راجعي ما يلي وأكّدي كيف يُرسل."
+          : asksFirst(queued) ? "اخترتِ Express، فلا يُرسل وحده. حين يعود الاتصال نعرض شروطه وإجمالي الطلب وربحك الآن، ويُرسل بعد تأكيدك."
           : "يُرسل تلقائياً حين يعود الاتصال، بالمعرّف نفسه فلا يتكرر. إن تغيّر السعر نطلب موافقتك أولاً."}</Txt>
       </View>
       {sent && <OrderServiceStatus info={receiptService} hideAmounts={hideAmounts} />}
@@ -1096,9 +1103,11 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
               {shipping && choice.payment === "cash" && <Row label="رسوم التحصيل" value="تُحسب عند الإرسال" tone="soft" />}
               {shipping && choice.payment === "shamcash_prepaid" && <CollectionRow method="shamcash_prepaid" fee={0} money={hide} />}
               {(choices || shipping) && <Row label="طريقة الدفع" value={methodLabel(choice.payment, shipping)} tone="soft" />}
-              <Row label="ربحك المتوقع" value={hide(sales.estimate.profit)} tone="success" />
-              <Row label={totalLabel(choice.payment, shipping) + " (تقديري)"} value={sales.estimate.total == null ? "—" : hide(sales.estimate.total)} strong tone="brand" />
-              {!!reviewedTotal && reviewedTotal !== sales.estimate.total && <Banner tone="warning" message={`آخر إجمالي راجعتِه من النظام ${hide(reviewedTotal)}، وهذا تقدير من أسعار جهازك${sales.express?.extra ? " بالتوصيل العادي دون Express" : ""}. يتحقق النظام من السعر قبل أن يُسجَّل الطلب.`} />}
+              {wished && <Row label={wished.payer === "profit" ? "فرق Express من ربحك (آخر ما راجعتِه)" : "فرق Express على الزبون (آخر ما راجعتِه)"} value={hide(wished.extra)} />}
+              <Row label="ربحك المتوقع" value={hide(sales.estimate.profit - wishedExtra("profit"))} tone="success" />
+              <Row label={totalLabel(choice.payment, shipping) + " (تقديري)"} value={estimated == null ? "—" : hide(estimated)} strong tone="brand" />
+              {!!reviewedTotal && reviewedTotal !== estimated && <Banner tone="warning" message={`آخر إجمالي راجعتِه من النظام ${hide(reviewedTotal)}، وهذا تقدير من أسعار جهازك. يتحقق النظام من السعر قبل أن يُسجَّل الطلب.`} />}
+              {wished && <View testID="estimate-express"><Banner tone="info" message="اخترتِ Express، ولا يمكن التحقق من شروطه دون اتصال. لن يُرسل الطلب وحده: حين يعود الاتصال نعرض لك شروطه والإجمالي وربحك، ثم تؤكدين إرساله مع Express أو بالتوصيل العادي." /></View>}
               {readOrderTiers(catalog.order_offers).length > 0 && <Txt kind="caption" tone="soft">عرض السلة (الخصم أو التوصيل المجاني) يحسبه النظام عند الإرسال، فلا يظهر في هذا التقدير.</Txt>}
             </>
           ) : (
@@ -1165,7 +1174,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
             accept={() => { sales.acceptPrice(express); if (express && q) setDelivery({ quote: q, area: sales.area, payer: express.payer, checked: false, version: policy?.updated }); }}
             total={wallet ? "يُخصم من رصيدك" : totalLabel(q?.payment_method, shipped)} money={wallet ? hide : formatMoney} profit={wallet ? undefined : hide} />}
           {sales.estimate && !q && !sales.pending && !wallet && keepOffline ? <>
-            <Button send title="حفظ الطلب وإرساله عند الاتصال" loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(sendOptions)} />
+            <Button send title={wished ? "حفظ الطلب لتأكيده عند الاتصال" : "حفظ الطلب وإرساله عند الاتصال"} loading={busy} disabled={!sales.ready || !!duplicate} onPress={() => void keepOffline(sendOptions)} />
             <Button variant="secondary" title="إعادة المحاولة بالاتصال الآن" disabled={busy} onPress={review} />
           </> : <Button send title={recovering ? "تأكيد الإرسال والتحقق" : wallet ? "تأكيد والدفع من رصيدي" : serviceReview && preview ? "تثبيت الطلب بمبلغ "+formatMoney(preview.total) : "تأكيد وإرسال الطلب"} loading={busy}
             loadingIcon={sendBag("sending")} glyph={sendBag(sendFailed ? "failed" : undefined)}

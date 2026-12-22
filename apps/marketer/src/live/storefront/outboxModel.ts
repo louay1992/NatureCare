@@ -7,7 +7,8 @@ import type { Meaning } from "./meaning";
 import type { OptionsPacket } from "./checkoutOptions";
 import { productIndex } from "./options.ts";
 import { linePreview } from "./freeOffers.ts";
-import { orderMargin, type Priced } from "./reconfirm.ts";
+import { comparePrices, orderMargin, quoteRefused, type PriceChange, type Priced } from "./reconfirm.ts";
+import { expressGone, expressRefused, serviceChoice, serviceNow, type Policy, type Service, type ServiceSelection } from "./expressLive.ts";
 
 export type OutboxState = "queued" | "sending" | "sent" | "failed" | "review";
 export type OutboxPacket = {
@@ -20,6 +21,8 @@ export type OutboxPacket = {
   p_items: Item[];
   /** Door delivery and payment on delivery (a prepaid order is never queued); priced again by the v2 quote. */
   p_options?: OptionsPacket;
+  /** The Express she confirmed at the server's terms, once they were read (`express` below is what she wants until then). */
+  p_service?: ServiceSelection;
 };
 export type OutboxTotals = { items_total: number; delivery_fee: number | null; total: number | null; profit: number };
 export type OutboxEntry = {
@@ -35,7 +38,14 @@ export type OutboxEntry = {
   /** A submit with a fixed revision left the phone at least once: the order may already exist on the server. */
   reached?: boolean;
   error?: string;
-  review?: { revision: string; items_total: number; delivery_fee: number; total: number; reason: string; priced?: Priced };
+  review?: { revision: string; items_total: number; delivery_fee: number; total: number; reason: string; priced?: Priced;
+    /** For an order she chose Express for: what she kept beside what it is now, and the Express to send if it is to be had. */
+    change?: PriceChange; service?: ServiceSelection };
+  /** The Express she chose and who pays it. `expected` and `packet` never hold it: until she confirms its terms nothing is
+   *  sent, neither with it nor without it. */
+  express?: Service;
+  /** The server's reason for refusing that Express: not offered on this order again. */
+  off?: string;
   /** The price she confirmed, line by line, so a new one is shown beside it (absent on entries kept by older builds). */
   priced?: Priced;
   orderId?: string;
@@ -108,16 +118,60 @@ export function quoteChange(expected: OutboxTotals, quote: Pick<Quote, "items_to
  *  price again under the same id; one still waiting for an answer goes out as the same packet, or it could be ordered twice. */
 export function retried(entry: OutboxEntry): OutboxEntry {
   const next = { ...entry, state: "queued" as const, error: undefined };
-  return entry.state === "failed" ? { ...next, attempts: 0, reached: false, packet: { ...entry.packet, p_revision: "" } } : next;
+  return entry.state === "failed" ? { ...next, attempts: 0, reached: false, packet: unpriced(entry.packet) } : next;
+}
+/** The same order, to be priced again: neither the revision nor the Express terms that were refused go with it. */
+function unpriced({ p_service: _refused, ...packet }: OutboxPacket): OutboxPacket {
+  return { ...packet, p_revision: "" };
+}
+/** The server refused the price, or the Express she confirmed, before creating anything: it is asked again and so is she.
+ *  Null for any other refusal. */
+export function refusedPrice(entry: OutboxEntry, message: string): Partial<OutboxEntry> | null {
+  if (!priceMoved(message) && !(entry.packet.p_service && quoteRefused(message))) return null;
+  return { packet: unpriced(entry.packet), state: "queued", reached: false, ...(expressRefused(message) ? { off: message } : {}) };
+}
+
+/** An order she chose Express for, before she has confirmed its terms: it is never sent on its own. */
+export const asksFirst = (entry: OutboxEntry) => !!entry.express && !entry.packet.p_service;
+/** What the customer pays on a kept order, her Express included. */
+export const customerTotal = ({ expected, express }: Pick<OutboxEntry, "expected" | "express">) =>
+  (expected.total == null ? null : cents(expected.total + (express?.payer === "customer" ? express.extra : 0)));
+
+/** The connection is back for an order she chose Express for: the server's price and the area's terms of now, beside what
+ *  she kept. Always hers to confirm, even when nothing moved. */
+export function expressReview(entry: OutboxEntry, quote: Quote, terms: Policy | undefined): Pick<OutboxEntry, "state"> & { review: NonNullable<OutboxEntry["review"]> } {
+  const payer = entry.express!.payer, policy = terms && entry.off ? { ...terms, available: false } : terms;
+  const margin = orderMargin(quote) ?? 0, choice = serviceChoice(policy, payer, quote, margin, false);
+  const now: Priced = { ...quote, express: serviceNow(policy, payer, quote, margin, false) };
+  const here = choice.allowed && policy && choice.selection;
+  const { minutes = 0, factor } = policy ?? {}, hours = minutes / 60;
+  return { state: "review", review: { revision: quote.revision, items_total: quote.items_total, delivery_fee: quote.delivery_fee, total: quote.total, priced: now,
+    reason: here ? `اخترتِ Express لهذا الطلب. شروطه الآن: أجرة التوصيل ×${factor}، خلال ${minutes % 60 ? `${minutes} دقيقة` : hours === 1 ? "ساعة" : hours === 2 ? "ساعتين" : hours < 11 ? `${hours} ساعات` : `${hours} ساعة`} من التسجيل وبعد قبول الكابتن.`
+      : `${expressGone(entry.off ?? "", policy, payer, !!choice.eligible)}. لن يُرسل بالتوصيل العادي إلا بموافقتك.`,
+    ...(entry.priced ? { change: comparePrices(entry.priced, now) } : {}),
+    ...(here ? { service: { ...here, whatsapp: false } } : {}) } };
+}
+
+/** Her yes to what the review shows; `regular`: without the Express she had chosen. Sent as this one packet from here on. */
+export function accepted(entry: OutboxEntry, regular = false): Partial<OutboxEntry> {
+  const { review } = entry;
+  if (!review) return {};
+  const { priced } = review, service = regular ? undefined : review.service;
+  const { express, ...plain } = priced ?? {} as Partial<Priced>;
+  return { state: "queued", review: undefined, off: undefined, express: service && express, packet: { ...unpriced(entry.packet), p_revision: review.revision, ...(service ? { p_service: service } : {}) },
+    ...(priced ? { priced: service ? priced : plain as Priced } : {}),
+    expected: { items_total: review.items_total, delivery_fee: review.delivery_fee, total: review.total, profit: (priced && orderMargin(priced)) ?? entry.expected.profit } };
 }
 
 /** A refusal that means the price moved, not that the order is wrong: price it again and ask her. */
 export const priceMoved = (message: string) => /تغيّر السعر|أجرة التوصيل؛ راجع/.test(message);
 
-export function newEntry(packet: OutboxPacket, estimate: OfflineEstimate, now: number): OutboxEntry {
+/** `express`: the Express she chose for it, at the last terms she saw. */
+export function newEntry(packet: OutboxPacket, estimate: OfflineEstimate, now: number, express?: Service): OutboxEntry {
   return {
     id: packet.p_request, packet, expected: { items_total: estimate.items_total, delivery_fee: estimate.delivery_fee, total: estimate.total, profit: estimate.profit },
-    lines: estimate.lines.map(({ name, qty }) => ({ name, qty })), place: estimate.place, ...(estimate.priced ? { priced: estimate.priced } : {}),
+    lines: estimate.lines.map(({ name, qty }) => ({ name, qty })), place: estimate.place, ...(estimate.priced ? { priced: express ? { ...estimate.priced, express } : estimate.priced } : {}),
+    ...(express ? { express } : {}),
     state: "queued", attempts: 0, createdAt: now, updatedAt: now,
   };
 }

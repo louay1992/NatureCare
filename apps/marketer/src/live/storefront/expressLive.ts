@@ -32,6 +32,10 @@ export function serviceNow(policy: Policy | undefined, payer: Payer, q: Quote, m
 /** The server's refusals of the Express itself, not of the price (express_submit): the order can still go as regular. */
 export const expressRefused = (message: string) => /^لا يوجد كابتن جاهز|^التوصيل السريع غير متاح|^ربح الطلب لا يكفي/.test(message.trim());
 
+/** Why the Express she chose is not on this order now, in words. `eligible`: this order could take one. */
+export const expressGone = (off: string, policy: Policy | undefined, payer: Payer, eligible: boolean) => off.replace(/[.\s]+$/u, "")
+  || (policy?.available && eligible && payer === "profit" ? "ربحك لا يغطي فرق Express بشروطه الجديدة" : "لم يعد Express متاحاً لهذا الطلب");
+
 /** The receipt's room: 30 s reads while not live, the room's own 15 min safety read while live, and the old 15 s poll
  *  against a server without safety_s. A next change is read up to 5 s after its boundary, so open apps do not arrive in
  *  the same second. */

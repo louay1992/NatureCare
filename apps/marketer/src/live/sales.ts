@@ -20,7 +20,7 @@ import { discountLines, endedFree } from "./storefront/freeOffers";
 import { basketDroppedText, readBasket } from "../../../../packages/naturecare-ui/src/basket.ts";
 import { itemsWithConsent, readRefusal, type CheckLine, type WaitConsent } from "./storefront/availability";
 import { expressRefused, type Service } from "./storefront/expressLive";
-import { cartNames, priceChange, priceStamp, pricedAgain, quoteRefused, requestKey, type Seen } from "./storefront/reconfirm";
+import { cartNames, chosenExpress, priceChange, priceStamp, pricedAgain, quoteRefused, requestKey, type Seen } from "./storefront/reconfirm";
 
 /** A cart line as the balance functions take it: no profit; a line sold without its offer says so. */
 const personalItem = (item: Item) => ({ product_id: item.product_id, qty: item.qty, ...(item.offer === false ? { offer: false as const } : {}),
@@ -185,19 +185,26 @@ export function useSales(owner: string, supervisorSale = supervisorApp, products
   const acceptPrice = (express?: Service) => { if (seen && shown) setSeen({ keys: seen.keys, quote: shown, ...(express ? { express } : {}) }); setAskedAgain(false); };
   /** The delivery she chose, or confirmed the amount of: a later change of the area's Express is shown against it. */
   const agreeExpress = (express: Service) => { setSeen((held) => held && { ...held, express }); setAskedAgain(false); };
-  const changeCart = useCallback((next: Item[]) => {
+  const empty = !cart.length;
+  /** Another order: what she agreed to on the one she emptied, her Express with it, is not hers (a line of it put back is). */
+  const startOver = useCallback((next: Item[]) => setSeen((held) => (held?.quote.items.some((item) => next.some((line) => line.product_id === item.product_id)) ? held : null)), []);
+  /** `other`: a whole other order takes the place of this one. */
+  const changeCart = useCallback((next: Item[], other = false) => {
     setRefusal(null);
     if (!next.length) setAd(null);
+    if (other) setSeen(null);
+    else if (empty) startOver(next);
     setCart(next);
     forget();
-  }, [forget]);
+  }, [forget, empty, startOver]);
   const upsert = useCallback((line: Item) => {
     setRefusal(null);
     setCart((items) => items.some((item) => item.product_id === line.product_id)
       ? items.map((item) => item.product_id === line.product_id ? line : item)
       : [...items, line]);
+    if (empty) startOver([line]);
     forget();
-  }, [forget]);
+  }, [forget, empty, startOver]);
   const remove = useCallback((id: string) => {
     setRefusal(null);
     if (cart.length === 1 && cart[0].product_id === id) setAd(null);
@@ -334,8 +341,9 @@ export function useSales(owner: string, supervisorSale = supervisorApp, products
     };
   }
 
-  /** `now`: the clock the screen reads its offers by, so a price is asked again when one ends there (priceStamp). */
-  async function review(catalog?: Catalog, options?: CheckoutOptions | null, gift: string | null = basketGift, now?: number) {
+  /** `now`: the clock the screen reads its offers by, so a price is asked again when one ends there (priceStamp). `terms`: the
+   *  area's Express terms being read again beside the price, so both land on the screen together. */
+  async function review(catalog?: Catalog, options?: CheckoutOptions | null, gift: string | null = basketGift, now?: number, terms?: Promise<void>) {
     const shipping = !fromBalance && isShipping(options);
     checkoutCustomer(orderCustomer(customer, shipping), shipping);
     if (!area || !province || !cart.length) throw Error("اختاري المحافظة والمنطقة وأضيفي منتجاً.");
@@ -360,7 +368,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp, products
     const asked = keyFor(chosen ? optionsPacket(choice) : null, gift);
     if (chosen && (chosen.mode !== choice.mode || chosen.payment !== choice.payment)) setChoiceState(chosen);
     try {
-      const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined, gift, rewardVoucher, supervisorSale);
+      const [q] = await Promise.all([service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined, gift, rewardVoucher, supervisorSale), terms]);
       // Before: the previous quote, else what the saved catalogue promised (an offer stopped since it was loaded). A free
       // offer below its condition or removed by her did not end; one the catalogue promised and the quote dropped did.
       const promised: { product_id?: string; name: string; offer?: unknown }[] | null = lastLines.current ?? (catalog ? predictedLines(catalog, cart) : null);
@@ -393,7 +401,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp, products
     const shipping = isShipping(options);
     const entry = newEntry({ p_request: randomUUID(), p_revision: "", p_province: province, p_area: area,
       p_customer: checkoutCustomer(orderCustomer(customer, shipping), shipping), p_items: cart,
-      ...(options ? { p_options: optionsPacket(shipping ? allowedChoice(choice, options) : choice) } : {}) }, estimate, Date.now());
+      ...(options ? { p_options: optionsPacket(shipping ? allowedChoice(choice, options) : choice) } : {}) }, estimate, Date.now(), shipping ? undefined : chosenExpress(seen));
     await keep(entry);
     await saves.current;
     await vault.remove(draftKey).catch(() => {});
@@ -418,6 +426,9 @@ export function useSales(owner: string, supervisorSale = supervisorApp, products
     setFromBalanceState(false);
     const o = entry.packet.p_options;
     setChoiceState(o ? { mode: o.delivery_mode, payment: o.payment_method, door: { ...blankChoice().door, ...(o.door_address ?? {}) } } : blankChoice());
+    // What she kept, and the Express on it, stay what the next price is compared with.
+    setSeen(entry.express && entry.priced ? { keys: [requestKey({ balance: false, province: entry.packet.p_province, area: entry.packet.p_area,
+      items: entry.packet.p_items, options: o ?? null, gift: null, voucher: null })], quote: entry.priced as Quote, express: entry.express } : null);
     forget();
   }
 
@@ -520,7 +531,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp, products
 
   return { ad, startAdvertisedOrder, matchAdvertisedOrder, owner, supervisorSale, offerNotice, names, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, previewCart, review, send, queue, resume, flushDraft,
     choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift, rewardVoucher, setRewardVoucher, setLineWait, refusal,
-    checked, unchecks, uncheck, stamp, changeFor, acceptPrice, askedAgain, reviewedTotal, express: seen?.express, agreeExpress, expressOff,
+    checked, unchecks, uncheck, stamp, changeFor, acceptPrice, askedAgain, reviewedTotal, express: seen?.express, chosenExpress: chosenExpress(seen), agreeExpress, expressOff,
     clearRefusal: useCallback(() => setRefusal(null), []) };
 }
 export type Sales = ReturnType<typeof useSales>;

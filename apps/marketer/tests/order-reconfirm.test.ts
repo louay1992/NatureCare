@@ -2,9 +2,9 @@
 // and after, its effect on the total and on her profit, and when a price on her screen has to be checked again.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cartNames, priceChange, priceStamp, pricedAgain, quoteRefused, requestKey, type Priced, type Request } from "../src/live/storefront/reconfirm.ts";
-import { newEntry, offlineEstimate, quoteChange, retried } from "../src/live/storefront/outboxModel.ts";
-import { expressRefused, serviceChoice, serviceNow, type Policy } from "../src/live/storefront/expressLive.ts";
+import { cartNames, chosenExpress, priceChange, priceStamp, pricedAgain, quoteRefused, requestKey, type Priced, type Request } from "../src/live/storefront/reconfirm.ts";
+import { accepted, asksFirst, customerTotal, expressReview, newEntry, offlineEstimate, quoteChange, readOutbox, refusedPrice, retried } from "../src/live/storefront/outboxModel.ts";
+import { expressGone, expressRefused, serviceChoice, serviceNow, type Policy } from "../src/live/storefront/expressLive.ts";
 import type { Catalog, Quote } from "../src/live/model.ts";
 
 const quote = (over: Partial<Quote> = {}): Quote => ({ revision: "r1", items_total: 92000, delivery_fee: 5000, total: 97000,
@@ -202,4 +202,86 @@ test("a product the sync took out of the catalogue keeps its name in her cart, a
   assert.equal(cartNames(held, lines, gone), held);
   assert.deepEqual(cartNames(held, lines, catalog({ name: "كريم الليل" })), { p1: "كريم الليل" });
   assert.deepEqual(cartNames(held, [{ product_id: "p2", qty: 1, profit: 0 }], catalog()), { p2: "شامبو" });
+});
+
+// An order kept without a connection whose delivery she chose as Express: the server is the only one who knows the terms
+// it can go on, so it waits for her once they are read, whoever pays the difference, and never leaves as regular by itself.
+const keptWith = (payer: "customer" | "profit") => {
+  const packet = { p_request: "req-9", p_revision: "", p_province: "pr1", p_area: "a1", p_customer: { name: "سلمى", phone: "0944000111", address: "المزة", note: "" },
+    p_items: [{ product_id: "p1", qty: 2, profit: 4000 }] };
+  return newEntry(packet, offlineEstimate(catalog(), packet.p_items, "pr1", "a1"), 1000, now(policy({ factor: 1.4 }), payer, quote(), 8000));
+};
+const today = (over: Partial<Quote> = {}) => quote({ items_total: 98000, total: 103000, items: [{ product_id: "p1", name: "كريم", qty: 2, unit_price: 49000, profit: 4000 }], ...over });
+
+test("kept offline with her Express: the packet remembers it and who pays, through closing the app, and waits for her", () => {
+  for (const [payer, total, profit] of [["customer", 105000, 8000], ["profit", 103000, 6000]] as const) {
+    const entry = readOutbox(JSON.parse(JSON.stringify([keptWith(payer)])), 2000)[0];
+    assert.deepEqual([entry.express?.payer, entry.express?.extra, asksFirst(entry), customerTotal(entry)], [payer, 2000, true, total]);
+    const seen = expressReview(entry, today({ revision: "r7" }), policy({ factor: 1.4 }));
+    assert.equal(seen.state, "review");
+    // Nothing moved: she is still asked, with the same total and profit before and after.
+    assert.deepEqual(seen.review?.change, { rows: [], total: { before: total, after: total }, profit: { before: profit, after: profit } });
+    const yes = accepted({ ...entry, ...seen });
+    assert.deepEqual([yes.state, yes.review, yes.packet?.p_revision, yes.packet?.p_request], ["queued", undefined, "r7", "req-9"]);
+    assert.deepEqual(yes.packet?.p_service, { payer, updated: policy().updated, method: "seller", total, extra: 2000, whatsapp: false });
+    const going = { ...entry, ...seen, ...yes };
+    assert.equal(asksFirst(going), false, "confirmed: it goes, and an answer that is lost sends the same packet again");
+    assert.equal(retried({ ...going, reached: true }).packet, going.packet);
+  }
+});
+
+test("Express dearer on the return: what she kept beside what it is now, on the total or on her profit", () => {
+  const customer = expressReview(keptWith("customer"), today(), policy({ factor: 1.8 })).review!.change!;
+  assert.deepEqual([customer.rows.map((r) => [r.key, r.before, r.after]), customer.total, customer.profit],
+    [[["express-customer", 2000, 4000]], { before: 105000, after: 107000 }, { before: 8000, after: 8000 }]);
+  const profit = expressReview(keptWith("profit"), today(), policy({ factor: 1.8 })).review!.change!;
+  assert.deepEqual([profit.rows.map((r) => [r.key, r.before, r.after]), profit.total, profit.profit],
+    [[["express-profit", 2000, 4000]], { before: 103000, after: 103000 }, { before: 6000, after: 4000 }]);
+});
+
+test("she may choose regular delivery then: her word only, at its own total and profit, and without Express for good", () => {
+  const entry = keptWith("profit"), held = { ...entry, ...expressReview(entry, today({ revision: "r7" }), policy({ factor: 1.4 })) };
+  const plain = { ...held, ...accepted(held, true) };
+  assert.deepEqual([plain.state, plain.express, "p_service" in plain.packet, plain.packet.p_revision, customerTotal(plain), plain.expected.profit, asksFirst(plain)],
+    ["queued", undefined, false, "r7", 103000, 8000, false]);
+});
+
+test("no Express to be had on the return: the reason, and only regular delivery is offered", () => {
+  for (const [terms, off, says] of [[policy({ available: false }), undefined, /لم يعد Express متاحاً/], [undefined, undefined, /لم يعد Express متاحاً/],
+    [policy(), "لا يوجد كابتن جاهز أو مخزون كافٍ، راجعي التوصيل", /لا يوجد كابتن جاهز/]] as const) {
+    const entry = { ...keptWith("customer"), ...(off ? { off } : {}) }, { review } = expressReview(entry, today(), terms);
+    assert.match(review!.reason, says);
+    assert.equal(review!.service, undefined);
+    assert.deepEqual(review!.change?.total, { before: 105000, after: 103000 });
+    // Even the main button cannot send an Express that is not there.
+    assert.equal(accepted({ ...entry, review }).express, undefined);
+  }
+  assert.match(expressReview(keptWith("profit"), today(), policy({ factor: 3 })).review!.reason, /ربحك لا يغطي/);
+  assert.doesNotMatch(expressGone("", policy(), "customer", false), /ربحك/, "her profit is not the reason when the customer pays, or when the order cannot take Express");
+});
+
+test("the server refuses the confirmed Express: nothing was created, so its price and terms are asked again, and she is", () => {
+  const entry = keptWith("customer"), held = { ...entry, ...expressReview(entry, today(), policy({ factor: 1.4 })) }, sent = { ...held, ...accepted(held), attempts: 1, reached: true };
+  for (const text of ["تغيّرت خيارات المنطقة، راجعي السعر مجدداً", "تغيّر المبلغ، أكّدي السعر مجدداً", "تغيّر السعر أو أجرة التوصيل؛ راجع الملخص وأكد مجددًا"]) {
+    const again = { ...sent, ...refusedPrice(sent, text) };
+    assert.deepEqual([again.state, again.packet.p_revision, "p_service" in again.packet, again.packet.p_request, asksFirst(again), again.off], ["queued", "", false, "req-9", true, undefined], text);
+  }
+  assert.equal(refusedPrice(sent, "لا يوجد كابتن جاهز أو مخزون كافٍ، راجعي التوصيل")?.off, "لا يوجد كابتن جاهز أو مخزون كافٍ، راجعي التوصيل");
+  assert.equal(refusedPrice(sent, "منتج غير متاح أو تسعيره يحتاج مراجعة"), null);
+  const failed = retried({ ...sent, state: "failed" });
+  assert.deepEqual([failed.packet.p_revision, "p_service" in failed.packet, asksFirst(failed)], ["", false, true]);
+});
+
+test("an order kept without Express is as it was: no question unless its price moved, and no Express on it", () => {
+  const packet = { ...keptWith("customer").packet }, entry = newEntry(packet, offlineEstimate(catalog(), packet.p_items, "pr1", "a1"), 1000);
+  assert.deepEqual([asksFirst(entry), "express" in entry, customerTotal(entry), quoteChange(entry.expected, today())], [false, false, 103000, null]);
+  assert.equal(refusedPrice(entry, "لا يوجد كابتن جاهز"), null);
+  assert.deepEqual(refusedPrice(entry, "تغيّر السعر أو أجرة التوصيل؛ راجع الملخص وأكد مجددًا"), { packet, state: "queued", reached: false });
+});
+
+test("the Express she chose is still known after her own change of the order, until she chooses regular delivery", () => {
+  const key = requestKey(request()), express = now(policy(), "customer");
+  const agreed = { ...pricedAgain(null, key, key, quote()), express }, edited = pricedAgain(agreed, "other", "other", quote());
+  assert.deepEqual([chosenExpress(null), chosenExpress(agreed), chosenExpress(edited), chosenExpress(pricedAgain(JSON.parse(JSON.stringify(edited)), "third", "third", quote()))], [undefined, express, express, express]);
+  assert.equal(chosenExpress({ ...edited, express: now(policy(), "regular") }), undefined);
 });

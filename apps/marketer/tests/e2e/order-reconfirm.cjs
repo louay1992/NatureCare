@@ -17,6 +17,9 @@
 // - Express: its terms change after her review (dearer, saved again as they were, switched off, no captain, the area out of
 //   it), whoever pays it and for regular delivery too: read again with the price, shown on the bill, the card and the send
 //   as one figure, never a loop of refusals and never «nothing changed» when something did.
+// - Express chosen and confirmed, then the app closed and opened again without a connection, for each payer: the screens say
+//   that the order waits for her word, it never leaves as regular delivery on its own, and once the connection is back she
+//   sends it with Express at the terms of now, or as regular delivery. An order without Express still goes by itself, once.
 const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const http = require("http");
 const fs = require("fs");
@@ -40,7 +43,7 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 // The server: what it sells now, what the phone was told last (`told`), and what it recorded.
 // `policy`: the area's Express terms (none at first), `terms`: how often the phone read them.
-const server = { price: { p1: 45000, p2: 30000 }, fee: 5000, hidden: new Set(), orders: [], quotes: 0, sends: [], down: false, policy: null, stamp: 0, terms: 0, captain: true, areasDown: false };
+const server = { price: { p1: 45000, p2: 30000 }, fee: 5000, hidden: new Set(), orders: [], quotes: 0, sends: [], down: false, policy: null, stamp: 0, terms: 0, captain: true, areasDown: false, areasDelay: 0, quoteAt: 0, termsAt: 0 };
 let told = { ...server.price };
 const names = { p1: "كريم مرطّب", p2: "شامبو بالأعشاب" };
 const catalog = () => ({ team_id: "t1", team: "فريق دمشق", categories: [{ id: "c1", name: "العناية بالبشرة" }], provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1", delivery_fee: 5000 }],
@@ -104,7 +107,7 @@ function answer(u, body) {
     return held ? { schema: 2, mode: "delta", cards: products.filter((p) => held[p.id] !== p.price), removed: Object.keys(held).filter((id) => !(id in shown)).map((id) => "s:" + id), cursor }
       : { schema: 2, mode: "full", complete: true, cards: products, top, order: products.map((p) => "s:" + p.id), cursor };
   }
-  if (name === (role === "supervisor" ? "supervisor_quote_sale" : "commerce_quote_order")) { server.quotes++; return price(body.p_items, false) ?? refuse(HIDDEN); }
+  if (name === (role === "supervisor" ? "supervisor_quote_sale" : "commerce_quote_order")) { server.quotes++; server.quoteAt = Date.now(); return price(body.p_items, false) ?? refuse(HIDDEN); }
   if (name === (role === "supervisor" ? "supervisor_submit_sale" : "commerce_submit_order")) { server.sends.push(body); return submit(body, false); }
   if (name === "express_areas") { server.terms++; const { enabled, ...p } = server.policy ?? {}; return server.policy ? { a1: { ...p, available: enabled } } : {}; }
   if (name === "express_submit") { server.sends.push(body); return submitExpress(body); }
@@ -150,6 +153,7 @@ const files = http.createServer((q, r) => {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers });
     if (server.down || (server.areasDown && r.request().url().endsWith("/express_areas"))) return r.abort("failed");
+    if (server.areasDelay && r.request().url().endsWith("/express_areas")) { await new Promise((next) => setTimeout(next, server.areasDelay)); server.termsAt = Date.now(); }
     let body = {};
     try { body = JSON.parse(r.request().postData() || "{}"); } catch { /* not JSON */ }
     const result = answer(new URL(r.request().url()), body);
@@ -390,9 +394,12 @@ const files = http.createServer((q, r) => {
     await agree("101,000");
     assert.equal(await bill(), "101,000");
     terms({ factor: 1.8 });
+    server.areasDelay = 1200;
     await refused();
     await id("price-change").waitFor();
+    server.areasDelay = 0;
     nothingSaved();
+    assert.ok(server.quoteAt < server.termsAt, "the new price is asked for beside the terms, not after them");
     assert.equal(server.terms, reads + 1, "the terms were read once, at once");
     assert.match(await said(id("price-change-express-customer")), /فرق Express على الزبون[\s\S]*2,000[\s\S]*4,000/);
     assert.match(await said(id("price-change-total")), /101,000[\s\S]*103,000/);
@@ -562,6 +569,121 @@ const files = http.createServer((q, r) => {
     await go("103,000");
     assert.deepEqual([server.orders.length, server.orders.at(-1).total], [saved + 1, 103000]);
     mark("the terms unread after a refusal: a retry of hers, no claim and no loop; the question survives closing the app");
+
+    // 8. Express chosen and confirmed, then no connection: whoever pays the difference, it waits for her word.
+    const everywhere = async () => (await said(page.locator("body"))).replace(/\n+/g, " | ");
+    /** The review she confirmed, reopened from a closed app without a connection. */
+    const reopenedOffline = async () => {
+      await page.waitForTimeout(600);
+      await page.goto(base + "/");
+      await page.getByRole("tab", { name: "حسابي", exact: true }).waitFor();
+      await tap(page.getByRole("button", { name: /^السلة/ }).filter({ visible: true }).first());
+      await button("إتمام الطلب").waitFor();
+      server.down = true;
+      await tap(button("إتمام الطلب"));
+      await text("مراجعة الطلب دون اتصال").waitFor();
+      await page.waitForTimeout(500);
+    };
+    const amount = async (label) => (await said(text(label).locator("xpath=.."))).match(/[\d,]+(?=\D*$)/)[0];
+    const kept = async (payer, total, profit) => {
+      terms();
+      await express(payer);
+      await agree(total);
+      await reopenedOffline();
+      assert.doesNotMatch(await everywhere(), /لن يُرسل الطلب قبل التأكد|تعذّر التحقق من خيارات Express|يُرسل تلقائياً|وإرساله عند الاتصال/, "nothing on the screen that will not be so");
+      assert.match(await said(id("estimate-express")), /لن يُرسل الطلب وحده[\s\S]*مع Express أو بالتوصيل العادي/);
+      assert.deepEqual([await amount(/^فرق Express/), await amount(/^ربحك المتوقع/), await amount(/\(تقديري\)$/)], ["2,000", profit, total], "her Express is in the estimate, on whoever pays it");
+      await shot(`08-${payer}-offline`, button("حفظ الطلب لتأكيده عند الاتصال"));
+      [sent, saved] = [server.sends.length, server.orders.length];
+      await tap(button("حفظ الطلب لتأكيده عند الاتصال"));
+      await text(/اخترتِ Express، فلا يُرسل وحده/).waitFor();
+      assert.match(await said(id("outbox-express")), /الفرق 2,000[\s\S]*يُرسل بعد تأكيدك/);
+      assert.doesNotMatch(await everywhere(), /تلقائي/);
+    };
+    const waitsForHer = async () => {
+      await id("outbox-change-rows").waitFor();
+      await page.waitForTimeout(1500);
+      assert.deepEqual([server.sends.length, server.orders.length], [sent, saved], "back online: nothing sent before her word");
+      assert.doesNotMatch(await everywhere(), /تلقائي/);
+    };
+    const sentOnce = async (sends) => {
+      await page.waitForFunction(() => /أُرسل الطلب المحفوظ|استلم النظام الطلب/.test(document.body.innerText));
+      await sync();
+      await page.waitForTimeout(6500);
+      assert.deepEqual([server.sends.length, server.orders.length], [sent + sends, saved + 1], "one order");
+    };
+
+    // The customer pays. The app is closed a second time before the connection is back, and Express is dearer then.
+    await kept("customer", "101,000", "4,000");
+    // The marketer's app opens from the copy on the phone; the supervisor's workspace has none and says so until she is back.
+    await page.goto(base + "/");
+    if (role === "marketer") {
+      await page.getByRole("tab", { name: "حسابي", exact: true }).waitFor();
+      await id("offline-banner").waitFor();
+      assert.match(await everywhere(), /طلب Express يُرسل بعد تأكيدك/);
+      await tap(page.getByRole("tab", { name: "طلباتي", exact: true }));
+      await id("outbox-express").waitFor();
+      assert.doesNotMatch(await everywhere(), /تلقائي/);
+      await shot("08-customer-kept", id("outbox-express"));
+    } else await button("إعادة تحميل الحساب").waitFor();
+    terms({ factor: 1.8 });
+    server.down = false;
+    if (role === "marketer") await sync();
+    else {
+      await tap(button("إعادة تحميل الحساب"));
+      await tap(page.getByRole("tab", { name: "طلباتي", exact: true }));
+    }
+    await waitsForHer();
+    assert.match(await said(id("outbox-panel")), /اخترتِ Express لهذا الطلب[\s\S]*×1\.8، خلال 3 ساعات/, "the terms of now");
+    assert.match(await said(id("outbox-change-express-customer")), /2,000[\s\S]*4,000/);
+    assert.match(await said(id("outbox-change-total")), /101,000[\s\S]*103,000/);
+    assert.match(await said(id("outbox-change-profit")), /كما هو[\s\S]*4,000/);
+    assert.match(await said(id("outbox-regular")), /بالتوصيل العادي[\s\S]*99,000[\s\S]*4,000/);
+    const panel = await id("outbox-panel").boundingBox();
+    assert.ok(panel.x >= 0 && panel.x + panel.width <= viewport.width + 1, "the question fits the screen");
+    await shot("08-customer-back", id("outbox-regular"));
+    await tap(page.getByRole("button", { name: /^إرسال مع Express · 103,000/ }).filter({ visible: true }).first());
+    await sentOnce(1);
+    assert.deepEqual([server.orders.at(-1).total, server.orders.at(-1).payer, server.orders.at(-1).express], [103000, "customer", 4000]);
+    mark("Express paid by the customer, kept offline and the app closed twice: never sent alone, then once at the terms she confirmed");
+
+    // Her profit pays. No captain can take it once she confirms: the reason, and regular delivery only by her word.
+    await kept("profit", "99,000", "2,000");
+    server.captain = false;
+    server.down = false;
+    await sync();
+    await waitsForHer();
+    assert.match(await said(id("outbox-change-total")), /كما هو[\s\S]*99,000/);
+    assert.match(await said(id("outbox-change-profit")), /كما هو[\s\S]*2,000/);
+    assert.match(await said(id("outbox-regular")), /99,000[\s\S]*4,000/, "what regular delivery leaves her");
+    await shot("08-profit-back", id("outbox-regular"));
+    await tap(page.getByRole("button", { name: /^إرسال مع Express · 99,000/ }).filter({ visible: true }).first());
+    await text(/لا يوجد كابتن جاهز[\s\S]*لن يُرسل بالتوصيل العادي إلا بموافقتك/).waitFor();
+    assert.deepEqual([server.sends.length, server.orders.length], [sent + 1, saved]);
+    assert.equal(await page.getByRole("button", { name: /^إرسال مع Express/ }).filter({ visible: true }).count(), 0);
+    assert.match(await said(id("outbox-change-profit")), /2,000[\s\S]*4,000/);
+    await shot("08-profit-refused", id("outbox-change-rows"));
+    await tap(page.getByRole("button", { name: /^إرسال بالتوصيل العادي · 99,000/ }).filter({ visible: true }).first());
+    await sentOnce(2);
+    assert.deepEqual([server.orders.at(-1).total, server.orders.at(-1).payer], [99000, undefined]);
+    server.captain = true;
+    mark("Express out of her profit, kept offline: her profit before and after, the refusal's reason, regular delivery only after her word");
+
+    // Without Express, as before: kept, and sent by itself, once.
+    terms();
+    await express("regular");
+    await agree("99,000");
+    await reopenedOffline();
+    assert.equal(await page.getByTestId("estimate-express").count(), 0);
+    [sent, saved] = [server.sends.length, server.orders.length];
+    await tap(button("حفظ الطلب وإرساله عند الاتصال"));
+    await text(/يُرسل تلقائياً حين يعود الاتصال/).waitFor();
+    server.down = false;
+    await sync();
+    await sentOnce(1);
+    assert.equal(server.orders.at(-1).total, 99000);
+    server.policy = null;
+    mark("regular delivery kept offline: sent by itself once the connection is back, one order");
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(out, `${role}-${device}.json`), JSON.stringify({ role, device, scope: "production marketer web; fake server", checks }, null, 2));
     console.log(`order-reconfirm (${role}, ${device}): ${checks.length} checks passed`);

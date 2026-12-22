@@ -50,6 +50,11 @@ function parts(q: Priced) {
 
 /** What moved between two prices of the same order, in the order she reads it; null when nothing she sees did. */
 export function priceChange(before: Priced, after: Priced): PriceChange | null {
+  const change = comparePrices(before, after), { total, profit } = change;
+  return change.rows.length || !same(total.before, total.after) || (profit && !same(profit.before, profit.after)) ? change : null;
+}
+/** The same two prices side by side, whether or not anything moved. */
+export function comparePrices(before: Priced, after: Priced): PriceChange {
   const rows: PriceRow[] = [];
   const was = parts(before), now = parts(after);
   for (const key of new Set([...was.keys(), ...now.keys()])) {
@@ -74,7 +79,7 @@ export function priceChange(before: Priced, after: Priced): PriceChange | null {
   const hers = (q: Priced) => { const margin = orderMargin(q); return margin == null ? null : cents(margin - paid(q, "profit")); };
   const a = hers(before), b = hers(after);
   const profit = a == null || b == null ? null : { before: a, after: b };
-  return rows.length || !same(total.before, total.after) || (profit && !same(profit.before, profit.after)) ? { rows, total, profit } : null;
+  return { rows, total, profit };
 }
 
 /** What she asked the price of. Her consent to wait, the customer and the door address are not part of it. */
@@ -89,14 +94,23 @@ export function requestKey(r: Request): string {
  *  dropped or with a payment method it replaced). Kept with the draft, so closing the app forgets nothing. */
 export type Seen<Q extends Priced = Priced> = { keys: string[]; quote: Q;
   /** The delivery she chose and confirmed with that price. */
-  express?: Service };
+  express?: Service;
+  /** The delivery she chose before a change of her own to the order: not confirmed with this price, and not forgotten. */
+  chosen?: Service };
+
+/** The Express she chose for this order; undefined when she chose regular delivery, or nothing yet. */
+export function chosenExpress(seen: Seen | null): Service | undefined {
+  const service = seen?.express ?? seen?.chosen;
+  return service && service.payer !== "regular" ? service : undefined;
+}
 
 /** A new price arrived for `key` (`effective`: the same request as the server's answer left it). For the order she already
  *  saw a price of, that price stays the reference while anything differs; for anything else the new one becomes it. */
 export function pricedAgain<Q extends Priced>(seen: Seen<Q> | null, key: string, effective: string, quote: Q): Seen<Q> {
   const known = seen?.keys.includes(key) ? seen : null;
   if (known && priceChange(known.quote, quote)) return { ...known, keys: [...new Set([...known.keys, effective])] };
-  return { ...(known?.express ? { express: known.express } : {}), keys: [...new Set([key, effective])], quote };
+  const chosen = known ? undefined : chosenExpress(seen);
+  return { ...(known?.express ? { express: known.express } : {}), ...(chosen ?? known?.chosen ? { chosen: chosen ?? known?.chosen } : {}), keys: [...new Set([key, effective])], quote };
 }
 
 /** A refusal that means the price on her screen is no longer the price: nothing was created, and it is asked again. */
