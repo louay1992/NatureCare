@@ -238,6 +238,7 @@ laterConsoleFiles.push(
   '20261221135500_nature_ai_initiative.sql',
   '20261221135600_nature_ai_initiative_web.sql',
   '20261221234500_nature_ai_order_review.sql',
+  '20261222110000_nature_ai_team_comparison.sql',
 );
 // Independent follow-up to the already released twelve. Keep the historical release boundary intact.
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
