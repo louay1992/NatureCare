@@ -108,7 +108,7 @@ begin
   )
   select (select count(*) from gone), (select count(*) from folded) into v_deleted, v_folded;
 
-  update naturecare_private.catalogue_log_state set pruned_through = greatest(pruned_through, v_cut);
+  update naturecare_private.catalogue_log_state g set pruned_through = greatest(g.pruned_through, v_cut) where g.id;
   -- Memos of the pruned window: the wide patches are keyed by their change, the cached labels by their snapshot.
   -- The latest wide patch of each audience and page is kept: it is the base the next one is compared with.
   delete from naturecare_private.catalogue_team_patches t where t.at < pg_catalog.now() - p_keep
@@ -295,14 +295,14 @@ begin
   -- download of the morning reads the cache instead of computing every label in the viewer's call, which took more
   -- than the 8 s timeout with a day's open reservations on 5,200 products (review finding). A newer label (a sync
   -- that computed one meanwhile) is never replaced.
-  -- The cache's global lock: no sync keeps a first label meanwhile (20261221163500).
+  -- The cache's global lock: no sync keeps a first label meanwhile (20261222103500).
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('naturecare.catalogue_label_cache'));
   -- Then every kept label's row, in id order, before the labels are read (review finding of 2026-12-21): a sync keeping
   -- a stale label holds its row until it commits, and its flip (`L`) went to its viewer. The statement below starts
   -- after that commit, so `old` is the label it actually replaces and a change of it is logged as a flip. (Reading
   -- `old` under a snapshot taken before the sync committed, the night replaced the sync's label with no `L` row, and
   -- the viewer kept it for good.) No sync waits on these rows meanwhile: the syncs and the lap take rows FOR UPDATE SKIP
-  -- LOCKED and the cache's lock without waiting (20261221163500); a held stale label is answered from the cache and
+  -- LOCKED and the cache's lock without waiting (20261222103500); a held stale label is answered from the cache and
   -- left to the lap.
   perform k.product_id from naturecare_private.catalogue_label_cache k order by k.product_id for update;
   with l as materialized (
@@ -360,7 +360,7 @@ begin
       get diagnostics v_drift = row_count;
     end if;
   end if;
-  delete from naturecare_private.catalogue_label_fingerprints;
+  delete from naturecare_private.catalogue_label_fingerprints where true;
   insert into naturecare_private.catalogue_label_fingerprints(product_id, fp)
   select e.key::uuid, e.value #>> '{}' from pg_catalog.jsonb_each(v_map) e;
   insert into naturecare_private.catalogue_reconcile_state(kind, aud, snap, at) values ('L', zero, v_now, v_t)
@@ -497,8 +497,8 @@ begin
   perform pg_catalog.set_config('lock_timeout',
     coalesce(nullif(pg_catalog.current_setting('naturecare.catalogue_night_lock_timeout', true), ''), '60s'), true);
   perform naturecare_private.catalogue_reconcile_labels();
-  update naturecare_private.catalogue_log_state
-  set reconciled_snapshot = pg_catalog.pg_current_snapshot(), reconciled_at = pg_catalog.now();
+  update naturecare_private.catalogue_log_state g
+  set reconciled_snapshot = pg_catalog.pg_current_snapshot(), reconciled_at = pg_catalog.now() where g.id;
   update naturecare_private.catalogue_reconcile_runs u set beat_at = pg_catalog.clock_timestamp(), finished_at = pg_catalog.clock_timestamp()
   where u.shard = 0;
   commit;

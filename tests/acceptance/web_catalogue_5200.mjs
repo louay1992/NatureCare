@@ -5,9 +5,10 @@
 //     node tests/acceptance/web_catalogue_5200.mjs apps/marketer/dist acceptance-report/device-fixture.json acceptance-report/catalogue-5200-web
 //
 // The workflow seeds the products (catalogue_5200_seed.sql), serves their images (catalogue_media_server.py) and records
-// every catalogue answer (catalogue_5200_probe.sql). This script serves the web export built for this server itself, with
-// the production site's cache headers (netlify.toml: hashed bundles immutable, index.html no-cache), so a reopen reads the
-// bundle from the browser's cache as a phone does. WEB_FLOW picks what runs (default all):
+// every catalogue answer (catalogue_5200_probe.sql). This script serves the web export built for this server itself
+// (web_site.mjs), at the production site's origin, the only one of the marketer web that sign-in's Edge Functions answer,
+// and with its cache headers (netlify.toml: hashed bundles immutable, index.html no-cache), so a reopen reads the bundle
+// from the browser's cache as a phone does. WEB_FLOW picks what runs (default all):
 // - opens: the first open (sign-in, then the complete catalogue downloaded once into IndexedDB), the second open (a new
 //   browser on the same profile: the saved copy, then a delta only), five more cold opens and five warm opens (reloads);
 //   after each the time until the catalogue is usable, the server's answers, the JS heap after a garbage collection (CDP
@@ -23,13 +24,12 @@
 // and a 3G network: 300 ms latency, 1.6 Mbps down, 750 kbps up).
 // Writes report.json and report.md into the output directory. Correctness fails; timings and memory are reported.
 import fs from "node:fs";
-import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { createGzip } from "node:zlib";
 import pg from "pg";
 import { chromium } from "playwright";
 import { classifyCalls, longTaskSummary, markdown, memoryGrowth, numbersIn, productsCount, summarize, syncEnded, verdicts } from "./catalogue_web_metrics.mjs";
+import { serveWebSite } from "./web_site.mjs";
 
 const [DIST, FIXTURE, OUT] = process.argv.slice(2);
 const { API_URL, DB_URL } = process.env;
@@ -48,26 +48,7 @@ const PROFILES = {
 const PROFILE = PROFILES[process.env.WEB_PROFILE || "normal"];
 if (!PROFILE || !["all", "opens", "live", "idle"].includes(FLOW)) throw Error("WEB_PROFILE is normal, cpu4-3g or cpu6-3g; WEB_FLOW is all, opens, live or idle");
 
-// The export as the production site serves it (netlify.toml): hashed bundles and assets cached for a year, index.html
-// revalidated, every other path the app's own route (index.html), and text compressed (Netlify answers gzip or br; the
-// 6.2 MB bundle uncompressed takes 31 s on the 3G profile, which no visitor of the site sees).
-const root = path.resolve(DIST);
-const types = { ".js": "text/javascript", ".html": "text/html; charset=utf-8", ".png": "image/png", ".ttf": "font/ttf", ".json": "application/json",
-  ".css": "text/css", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".wasm": "application/wasm" };
-const compressed = new Set([".js", ".html", ".css", ".json", ".svg", ".webmanifest", ".ttf"]);
-const server = http.createServer((q, r) => {
-  const url = decodeURIComponent(q.url.split("?")[0]);
-  let file = path.join(root, url);
-  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, "index.html");
-  const immutable = /^\/(_expo|assets)\//.test(url) || /^\/boot\./.test(url);
-  const gzip = compressed.has(path.extname(file)) && /\bgzip\b/.test(q.headers["accept-encoding"] ?? "");
-  r.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream", vary: "Accept-Encoding",
-    ...(gzip ? { "content-encoding": "gzip" } : {}),
-    "cache-control": immutable && file !== path.join(root, "index.html") ? "public, max-age=31536000, immutable" : "no-cache" });
-  if (gzip) fs.createReadStream(file).pipe(createGzip()).pipe(r); else fs.createReadStream(file).pipe(r);
-});
-await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-const WEB = `http://127.0.0.1:${server.address().port}`;
+const site = await serveWebSite(DIST);
 fs.mkdirSync(OUT, { recursive: true });
 const fx = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
 const HIDE = "NCX00011", PRICE = "NCX00022", FAMILY = "NCF0007", NEW_PRICE = 987000, PRICE_MARK = 900000, OUT_OF_STOCK = "نفد حالياً";
@@ -117,7 +98,7 @@ async function launch() {
   // A phone-sized Chromium (Android Chrome), the service worker kept out, and a proxy that refuses every host but this
   // machine: the page reaches the local server, the web export and the image server, nothing else.
   context = await chromium.launchPersistentContext(profile, { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
-    locale: "ar", serviceWorkers: "block", proxy: { server: "http://127.0.0.1:9", bypass: "localhost,127.0.0.1" } });
+    locale: "ar", serviceWorkers: "block", args: site.args, proxy: { server: "http://127.0.0.1:9", bypass: `localhost,127.0.0.1,${site.bypass}` } });
   await context.addInitScript(observeLongTasks);
   await context.addInitScript(skipInstallInvite);
   page = context.pages()[0] ?? await context.newPage();
@@ -206,7 +187,7 @@ async function signIn() {
 async function firstOpen() {
   const after = await watermark();
   await launch();
-  await page.goto(WEB, { waitUntil: "domcontentloaded" });
+  await site.open(page);
   const started = await signIn();
   const usableMs = await usable(started, 420_000 * SLOW);
   const rows = await waitSync(after, 300_000 * SLOW);
@@ -221,7 +202,7 @@ async function coldOpen(label, syncTimeout = 45_000 * SLOW) {
   const after = await watermark();
   const started = Date.now();
   await launch();
-  await page.goto(WEB, { waitUntil: "domcontentloaded" });
+  await site.open(page);
   const usableMs = await usable(started, 180_000 * SLOW);
   const rows = await waitSync(after, syncTimeout);
   if (usableMs == null) await shot(label + "-not-usable");
@@ -336,7 +317,7 @@ async function killedReopen(seededPrice) {
     update public.product_offers set active = false where id = ${WIDE_OFFER}; commit`);
   const started = Date.now();
   await launch();
-  await page.goto(WEB, { waitUntil: "domcontentloaded" });
+  await site.open(page);
   const usableMs = await usable(started, 180_000 * SLOW);
   const rows = await waitSync(after, 90_000 * SLOW);
   let seen = null, visibleMs = null;
@@ -404,7 +385,7 @@ try {
 } finally {
   await close();
   await db.end();
-  server.close();
+  site.close();
 }
 report.verdicts = verdicts(report).map(([check, ok, detail]) => ({ check, ok, detail }));
 fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify(report, null, 2));

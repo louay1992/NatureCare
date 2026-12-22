@@ -65,6 +65,7 @@ Deno.serve(createNatureAiHandler({
     if (
       !service ||
       ![
+        "nature_ai_order_review",
         "nature_ai_expand",
         "nature_ai_followup",
         "nature_ai_control",

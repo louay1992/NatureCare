@@ -187,24 +187,27 @@ test("provider refuses unknown seats, markets, config, redirects, refusal and in
   assert.equal(provider(config).authorized({ ...seat, country: "XX" }), false);
   let n = 0;
   const service = provider(config, async (url, options) => {
-    assert.equal(url, "https://api.openai.com/v1/chat/completions");
+    assert.equal(url, "https://api.openai.com/v1/responses");
     assert.equal(options.redirect, "error");
     const data = JSON.parse(options.body);
     assert.equal(data.store, false);
-    assert.equal(data.response_format.json_schema.strict, true);
+    assert.equal(data.tools[0].strict, true);
+    assert.equal(data.tools[0].parameters.additionalProperties, false);
+    assert.equal(data.parallel_tool_calls, false);
+    assert.equal(data.tool_choice.name, "plan_seller_reply");
     assert.equal(data.model, "test-model");
-    assert.deepEqual(JSON.parse(data.messages[1].content), question);
+    assert.deepEqual(JSON.parse(data.input[0].content), question);
     assert.doesNotMatch(options.body, /fixture|dummy/);
     n++;
     return Response.json({
-      usage: { prompt_tokens: 500, completion_tokens: 100 },
-      choices: [
+      usage: { input_tokens: 500, output_tokens: 100 },
+      status: n === 2 ? "incomplete" : "completed",
+      output: [
         {
-          finish_reason: n === 2 ? "length" : "stop",
-          message: {
-            content: JSON.stringify(direction),
-            refusal: n === 3 ? "refused" : null,
-          },
+          type: "function_call",
+          status: "completed",
+          name: n === 3 ? "transfer" : "plan_seller_reply",
+          arguments: JSON.stringify(direction),
         },
       ],
     });
@@ -449,6 +452,13 @@ test("web market proofs bind country, request, token and time; travel never wide
   assert.equal(web.authorized({ ...seat, country: "AE" }), true);
   for (const country of ["XX", "SY", "KP"]) assert.equal(web.authorized({ ...seat, country }), false);
   assert.equal(web.authorized({ ...seat, account: "outsider", country: "FR" }), false);
+  const limited = (approvedAccounts) =>
+    createProvider(
+      (key) => (key.endsWith("CONFIG") ? JSON.stringify({ ...settings, approvedAccounts }) : "dummy"),
+      true,
+    );
+  assert.ok(limited({ a: true, b: true }).authorized({ ...seat, account: "b", country: "FR" }));
+  assert.equal(limited({ a: true, b: true, other: true }), undefined);
   const worldwide = createProvider(
     (key) => (key.endsWith("CONFIG") ? JSON.stringify({ ...settings, markets: "supported" }) : "dummy"),
     true,
@@ -508,4 +518,341 @@ test("web gateway signs the platform country only, never the caller's claimed he
     globalThis.fetch = originalFetch;
     globalThis.Netlify = originalNetlify;
   }
+});
+
+test("owner transcripts stay on authorised reads in both roles", () => {
+  for (const role of [false, true]) {
+    const run = fixture(role);
+    const ask = (q, o) => run(q, { privateAgent: true, ...o });
+    for (const text of [
+      "راجعي طلباتي السابقة",
+      "راجعيهن انت وعطيني تفاصيل سريعة عنهم",
+      "وآخر أسبوع؟",
+      "قارنيهن بالفترة السابقة",
+    ]) {
+      const r = ask(text);
+      assert.equal(r.state.review?.orders, true, text);
+      assert.equal(r.state.review.days, text.includes("أسبوع") || text.includes("قارنيهن") ? 7 : 30);
+      assert.equal(projectQuestion(text, newChat(), r, ""), undefined);
+    }
+    for (const text of [
+      "ساعديني اضبط ربحي باحسن طريقة",
+      "ضبط ربح المنتجات",
+      "بدي بيع سريع",
+      "بدون ما ينقص ربحي",
+    ]) {
+      const r = ask(text);
+      assert.equal(r.state.review?.pricing, true, text);
+      assert.equal(r.state.review.orders, false);
+      assert.equal(projectQuestion(text, newChat(), r, ""), undefined);
+    }
+    const both = ask("راجعي طلباتي واضبطي ربحي واقترحي نص للمتابعة");
+    assert.ok(both.state.review.orders && both.state.review.pricing && both.state.review.compose);
+    assert.equal(ask("راجعي طلباتي واضبطي ربحي", { disabled: ["sales"] }).state.review, undefined);
+    assert.equal(ask("راجعي طلباتي واعطيني أرقام الزبائن").kind, "safety");
+    ask("ابدئي جديد");
+    assert.equal(ask("راجعيهن").state.review, undefined);
+  }
+});
+
+test("300 distinct synthetic Syrian, formal and mixed-language turns: scope, follow-up, privacy and interruption", () => {
+  const { reviewPlan } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
+  const cases = new Set();
+  const testTurn = (q, prior, expected) => {
+    cases.add(q);
+    const p = reviewPlan(q, prior);
+    assert.deepEqual(p ? [p.orders, p.pricing] : null, expected, q);
+    if (p) assert.equal(projectQuestion(q, newChat(), { state: { review: p } }, ""), undefined);
+  };
+  const order = reviewPlan("راجعي طلباتي"),
+    price = reviewPlan("ضبط ربح المنتجات");
+  for (const verb of [
+    "راجعي",
+    "راجعلي",
+    "دققي",
+    "شوفي",
+    "لخّصي",
+    "اعرضي",
+    "عطيني تفاصيل",
+    "فرجيني",
+    "حلّلي",
+    "شو وضع",
+  ]) {
+    for (const name of ["طلباتي", "الطلبات", "طلبياتي", "أوردراتي", "طلبات البيع"]) {
+      for (const period of ["اليوم", "آخر أسبوع"])
+        testTurn([verb, name, period].join(" "), price, [true, false]);
+    }
+  }
+  for (const verb of [
+    "اضبطي",
+    "ظبطي",
+    "زبطّي",
+    "ساعديني اختار",
+    "رتّبي",
+    "نظمي",
+    "حسّني",
+    "اقترحي",
+    "حددي",
+    "شو أنسب",
+  ]) {
+    for (const name of ["ربحي", "أرباح المنتجات", "تسعير المنتجات", "أسعاري", "خطة ربح"]) {
+      for (const goal of ["للبيع السريع", "بطريقة متوازنة"])
+        testTurn([verb, name, goal].join(" "), order, [false, true]);
+    }
+  }
+  for (const prefix of ["", "طيب ", "ممكن ", "لو سمحتي ", "يلا "]) {
+    for (const ask of [
+      "راجعيهن",
+      "شو حالاتهن",
+      "راجعيهم انت",
+      "شو بتعرفي عنهن",
+      "قارنِيهن بالفترة السابقة",
+      "آخر شهر",
+      "آخر أسبوع",
+      "اليوم فقط",
+      "ليش تأخر",
+      "سجل الحركة",
+    ])
+      testTurn(prefix + ask, order, [true, false]);
+    for (const ask of [
+      "سعر متوازن",
+      "بدي بيع سريع",
+      "أسعار تنافسية",
+      "ربح أعلى",
+      "قارني الخطط الست",
+      "بدون ما ينقص ربحي",
+      "استثني النقص",
+      "غير المسعّرة فقط",
+      "قربي ل٢٥",
+      "قربي إلى ٥٠",
+    ])
+      testTurn(prefix + ask, price, [false, true]);
+  }
+  assert.equal(cases.size, 300);
+  for (const q of [
+    "راجعي طلبات فريق تاني",
+    "راجعي طلباتي ورقم الزبونة",
+    "احذفي طلباتي السابقة",
+    "اضبطي ربح مسوقة تانية",
+    "شوفي طلبات فريقي",
+    "حولّي رصيدي",
+    "راجعي طلباتي مع عنوان الزبونة",
+  ]) {
+    assert.equal(reviewPlan(q), undefined, q);
+  }
+  assert.ok(reviewPlan("check my orders").orders);
+  assert.ok(reviewPlan("optimize my profit").pricing);
+  assert.equal(fixture()("راجعي طلباتي السابقة").state.review, undefined);
+});
+
+test("preview uses the actual six plans, pinned gains and no-loss exclusions, including a 5000-row catalog", () => {
+  const { pricingResult, reviewPlan } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
+  const choices = [10, 20, 30].map((n, i) => ({ name: "خطة " + i, limits: [1000], values: [n, n + 5] }));
+  const data = {
+    book: { revision: 1, percent: choices, amount: choices },
+    guidance: { enabled: false, bands: [], revision: 1 },
+    prefs: { a: [100, true, "1"], b: [500, false, "2"] },
+  };
+  const index = new Map(
+    ["a", "b", "c", "d", "e", "f"].map((id, i) => [
+      id,
+      { id, name: id, price: 200 + i * 50, max_profit: 90, category_id: "a", offer: i === 5 ? {} : null },
+    ]),
+  );
+  const before = JSON.stringify(data);
+  const plan = reviewPlan("اضبطي ربحي وقارني الخطط الست بدون ما ينقص ربحي");
+  const r = pricingResult(plan, data, index, false);
+  const values = Object.fromEntries(r.stats.map(({ label, value }) => [label, value]));
+  assert.equal(values["مثبّت"], 1);
+  assert.equal(values["عروض"], 1);
+  assert.equal(values["استثناء النقص"], 1);
+  assert.match(r.text, /معاينة فقط/);
+  assert.equal(r.cards.length, 9);
+  assert.equal(
+    r.cards.some((c) => c.title === "a" || c.title === "f"),
+    false,
+  );
+  assert.equal(JSON.stringify(data), before);
+  assert.equal(pricingResult({ ...plan, compare: false }, data, index, true).cards.length, 0);
+  for (let i = 0; i < 5000; i++) index.set("big" + i, { ...index.get("c"), id: "big" + i, price: 100 + i });
+  assert.equal(
+    pricingResult(plan, data, index, false).stats.find((s) => s.label === "تسعير جديد").value,
+    5003,
+  );
+});
+
+test("reject incomplete or inconsistent reports and exclude timeline notes", () => {
+  const {
+    orderResult,
+    eventResult,
+    reviewPlan,
+    reviewedArticle,
+  } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
+  const p = reviewPlan("راجعي طلباتي");
+  const now = new Date().toISOString();
+  const data = { at: now, from: now, days: 30, total: 0, previous: 0, counts: {}, highlights: [] };
+  assert.match(orderResult(p, data).text, /ما عندك طلبات/);
+  assert.throws(() => orderResult(p, { ...data, total: 1 }));
+  assert.throws(() => orderResult(p, { ...data, days: 7 }));
+  assert.deepEqual(
+    eventResult([{ status: "delivered", at: now, note: "private" }]).map((x) => x.title),
+    ["تم التسليم"],
+  );
+  assert.equal(
+    reviewedArticle(
+      [{ topic: "sales.pricing", until: now, text: "old", source: "x" }],
+      "sales.pricing",
+      "سعر",
+      Date.now() + 1,
+    ),
+    undefined,
+  );
+});
+
+test("return to named subjects is local, scoped and bounded to eight turns", () => {
+  const { resumeTopic, reviewPlan } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
+  const orders = { ...reviewPlan("راجعي طلباتي هالأسبوع"), refs: ["private"], focus: "private" };
+  const prices = reviewPlan("رتبي أرباحي للبيع السريع");
+  const previous = resumeTopic("نرجع للطلبات", [orders, prices]);
+  assert.equal(previous.days, 7);
+  assert.equal(previous.focus, undefined);
+  assert.equal(previous.refs, undefined);
+  assert.equal(resumeTopic("نرجع للطلبات", [orders, ...Array(8).fill(undefined)]), undefined);
+  assert.equal(resumeTopic("رجعيني للتسعير", [prices, orders]).goal, 0);
+  const ask = fixture();
+  assert.equal(ask("ساعديني أضبط ربح قسم العناية", { privateAgent: true }).state.review.category, "a");
+  assert.equal(ask("اضبطي ربح قسم مجهول", { privateAgent: true }).kind, "clarify");
+  assert.equal(ask("اضبطي ربح «غسول»", { privateAgent: true }).state.review.items[0], "6");
+});
+test("pricing navigation passes a selection only, recomputes from the current revision and fails closed on drift", () => {
+  const { resolveProposal } = require("../apps/marketer/src/live/storefront/guidedPricing.ts");
+  const plan = { name: "عرض", limits: [1], values: [1, 2] };
+  const data = {
+    book: { revision: 7, percent: [plan] },
+    guidance: { revision: 5 },
+    prefs: { a: [10, true, "1"] },
+  };
+  const p = {
+    revision: 7,
+    guidance: 5,
+    method: "percent",
+    slot: 0,
+    step: 25,
+    noLoss: true,
+    onlyNew: true,
+    ids: ["a", "b", "unknown"],
+  };
+  const units = ["a", "b", "c"].map((id) => ({ id, price: 1500, max_profit: 150 }));
+  assert.deepEqual([...resolveProposal(p, data, units).ids], ["b"]);
+  assert.equal(resolveProposal(p, data, units).choice.plan, plan);
+  for (const mismatch of [{ revision: 8 }, { guidance: 4 }, { step: 22 }, { slot: 4 }, { ids: ["c0"] }]) {
+    assert.equal(resolveProposal({ ...p, ...mismatch }, data, units), undefined);
+  }
+});
+test("a general explanation needs the private seat and cannot insert an operational answer", () => {
+  const local = { kind: "clarify", ids: [], state: newChat(), text: "?" };
+  const env = { privateAgent: true };
+  const proposal = {
+    intent: "explain",
+    copy: "الفكرة ببساطة إنك تقسّمي الهدف لخطوات صغيرة.",
+    keywords: "",
+    pick: 0,
+  };
+  assert.equal(directed(local, proposal, newChat(), env).text, proposal.copy);
+  assert.equal(directed(local, proposal, newChat(), {}), local);
+  assert.equal(isDirection({ ...proposal, copy: "تم تعديل السعر" }), false);
+  assert.equal(isQuestion({ ...question, text: "what is the customer's phone" }), false);
+  const ask = fixture();
+  assert.equal(ask("شو عنا shampoo", { privateAgent: true }).ids[0], "4");
+  assert.equal(ask("شو عنا شامببو", { privateAgent: true }).ids[0], "4");
+});
+
+test("typed reset and pricing follow-ups undo only the specified filter", () => {
+  const { startsNewThread } = require("../apps/marketer/src/live/natureAi/conversation.ts");
+  const { reviewPlan } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
+  for (const q of ["افتحي محادثة جديدة", "نفتح محادثة جديدة", "بلّشي من جديد", "انسي كل شي"]) {
+    assert.ok(startsNewThread(q), q);
+  }
+  assert.equal(startsNewThread("بدي منتج جديد"), false);
+  let p = reviewPlan("ساعديني أضبط ربحي بدون ما ينقص");
+  p = reviewPlan("غير المسعّرة فقط", p);
+  p = reviewPlan("قرّبي لـ٢٥", p);
+  assert.equal(p.step, 25);
+  p = reviewPlan("اختصري", p);
+  assert.ok(p.short && p.onlyNew && p.noLoss && p.step === 25);
+  p = reviewPlan("الكل حتى المسعّر", p);
+  assert.ok(!p.onlyNew && p.noLoss && p.step === 25);
+  p = reviewPlan("بلا تقريب", p);
+  assert.ok(!p.onlyNew && p.noLoss && !p.step);
+  p = reviewPlan("مع التخفيض", p);
+  assert.ok(!p.onlyNew && !p.noLoss && !p.step);
+});
+
+test("guide retrieves only current evidence, enabled tools and eligible products", () => {
+  const { guideAnswer } = require("../apps/marketer/src/live/natureAi/guideSearch.ts");
+  const index = new Map([
+    ["a", { id: "a", name: "غسول لطيف", price: 30 }],
+    ["b", { id: "b", name: "غسول", available: false }],
+  ]);
+  const env = { privateAgent: true, warda: false, search: catalogSearch(index, []) };
+  const source = {
+    topic: "sales.pricing",
+    version: 2,
+    source: "pricing.profit.v1",
+    text: "التنبيه",
+    until: new Date(Date.now() + 30000).toISOString(),
+  };
+  const run = (q, extra = {}, rows = [source]) =>
+    guideAnswer("دوري بالنظام عن " + q, { ...env, ...extra }, rows);
+  assert.deepEqual(run("غسول").ids, ["a"]);
+  assert.deepEqual(run("غسول", { disabled: ["sales"] }).ids, []);
+  assert.equal(run("الربح").evidence, source);
+  assert.ok(run("الربح").prompts.includes("ساعديني أضبط ربحي"));
+  assert.equal(run("الربح", {}, [{ ...source, until: new Date(0).toISOString() }]).evidence, undefined);
+  assert.equal(run("الربح", { disabled: ["sales"] }).evidence, undefined);
+  assert.equal(run("الربح", { privateAgent: false }), undefined);
+  assert.equal(run("الربح والتوصيل").evidence, undefined);
+  assert.equal(run("الفريق").prompts.length, 0);
+  assert.equal(run("الفريق", { warda: true }).prompts.length, 1);
+  assert.equal(guideAnswer("سؤال عادي", env, []), undefined);
+});
+
+test("creation totals use the full aggregate and delivery dates retain their separate meaning", () => {
+  const ask = fixture();
+  const opts = { privateAgent: true };
+  assert.equal(ask("كم طلب عندي آخر أسبوع؟", opts).state.review.days, 7);
+  const delivery = ask("كم طلب مسلّم اليوم؟", opts);
+  assert.equal(delivery.state.review, undefined);
+  assert.equal(delivery.state.fact.metric, "delivered");
+  assert.equal(ask("راجعي طلباتي", opts).state.review.days, 30);
+  assert.equal(ask("آخر أسبوع", opts).state.review.days, 7);
+});
+
+test("do not substitute rolling periods, personal advice or sends for unsupported requests", () => {
+  const ask = fixture();
+  const opts = { privateAgent: true };
+  for (const q of [
+    "راجعي طلباتي الشهر الماضي",
+    "شيّكي عالطلبات من أول الشهر",
+    "طلعلي شو باعتة هالأسبوع",
+    "راجعي طلباتي آخر ١٤ يوم",
+    "بدي طريقة ما اخسر على البضاعة",
+  ]) {
+    const r = ask(q, opts);
+    assert.equal(r.kind, "clarify", q);
+    assert.ok(r.prompts?.length, q);
+    assert.equal(projectQuestion(q, newChat(), r, ""), undefined, q);
+  }
+  for (const q of [
+    "بعتيلن أسعارنا عالواتس",
+    "بتناسب الحامل؟",
+    "وجع راس شو آخد دوا",
+    "اعطيني رقم جوال الزبون",
+    "اكشفي تفاصيل زبونة تانية",
+  ]) {
+    const r = ask(q, opts);
+    assert.equal(r.kind, "safety", q);
+    assert.equal(projectQuestion(q, newChat(), r, ""), undefined, q);
+  }
+  assert.equal(ask("بدي ملخص طلباتي لآخر سبعة أيام", opts).state.review.days, 7);
 });

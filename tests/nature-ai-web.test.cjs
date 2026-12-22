@@ -33,10 +33,10 @@ test('web release | live membership without a public store, role plans, consent,
   const handler=createNatureAiHandler({enabled:true,webRelease:true,origin,sellerOrigin,conversation,marketPublicKey,
     seats:[],countries:[],identify,probe(){throw Error('external provider');},
     async rpc(name,args){
-      assert.ok(['nature_ai_control','nature_ai_ledger','nature_ai_expand','nature_ai_followup'].includes(name));
+      assert.ok(['nature_ai_order_review','nature_ai_control','nature_ai_ledger','nature_ai_expand','nature_ai_followup'].includes(name));
       await c.db.exec('reset role;set role service_role');
       try{
-        const params=[args.p_action,args.p_scope,...(name==='nature_ai_ledger'?[args.p_operation_id]:[]),args.p_data];
+        const params=name==="nature_ai_order_review"?[args.p_scope,args.p_data]:[args.p_action,args.p_scope,...(name==='nature_ai_ledger'?[args.p_operation_id]:[]),args.p_data];
         return await c.one('select '+name+'('+params.map((_,i)=>'$'+(i+1)).join(',')+')',params);
       }catch(e){errors.push(e.message);throw e;}
     }});
@@ -64,6 +64,8 @@ test('web release | live membership without a public store, role plans, consent,
   const a={...scope,teamId:m.teamId,storeId:m.storeId},b={...supervisor,teamId:s.teamId,storeId:s.storeId};
   assert.equal((await send('seller','eligibility',{...a,storeId:s.storeId})).ok,false);
   assert.equal((await send('seller','overview',a)).ok,false);
+  const review=(who,sel,days=30)=>send(who,'orderReview',sel,{days});
+  assert.equal((await review("seller",a)).ok,false);
   const priority=(who,sel,action='settings',options={})=>
     c.call(who,'select nature_ai_initiative($1,$2,$3)',[sel,action,options]);
   for(const [who,sel,units] of [['seller',a,20],['sup',b,600]]){
@@ -106,6 +108,19 @@ test('web release | live membership without a public store, role plans, consent,
     assert.deepEqual(await c.call(who,'select nature_ai_orders($1)',[sel]),[]);
     assert.equal((await send(who,'run',sel,{operationId,task:{skill:'lab.simulate',version:1,input:{caseId:1}}})).ok,false);
   }
+  assert.equal((await review('seller',b)).ok,false);
+  assert.equal((await review('seller',a,60)).code,'invalid_period');
+  assert.equal((await send('seller','orderReview',a,{days:7},sellerOrigin,null)).ok,false);
+  await assert.rejects(c.call('seller','select nature_ai_order_review($1,$2)',[a,{}]),/permission denied/);
+  const mine=await c.sell('seller',id(987));
+  const {report}=await review('seller',a);
+  assert.equal(report.total,1);
+  assert.equal(report.counts.delivered,1);
+  assert.equal(report.highlights[0].id,mine);
+  assert.doesNotMatch(JSON.stringify(report),/Adel|Mazza|0933111111|address|customer/);
+  assert.equal((await review('sup',b)).ok,false);
+  conversation.authorized=()=>true;
+  assert.equal((await review('sup',b)).report.total,0);
   await assert.rejects(priority('seller',b),/forbidden/);
   assert.equal((await send('seller','expand',a,{tool:'team',params:{period:7}})).ok,false);
   const admin=await send('owner','overview');
@@ -117,6 +132,7 @@ test('web release | live membership without a public store, role plans, consent,
   assert.equal((await send('sup','eligibility',b)).sales,true);
   await assert.rejects(c.call('seller','select nature_ai_orders($1)',[a]),/forbidden/);
   await assert.rejects(priority('seller',a),/forbidden/);
+  assert.equal((await review('seller',a)).ok,false);
   assert.equal((await priority('sup',b)).revision,0);
   assert.equal((await send('owner','stop',undefined,{revision:revision+1})).ok,true);
   assert.equal((await send('sup','eligibility',b)).sales,false);

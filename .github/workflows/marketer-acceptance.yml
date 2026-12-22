@@ -254,7 +254,8 @@ jobs:
           retention-days: 3
   # The marketer web with 5,200 products (owner's brief, 21 December 2026), in headless Chromium sized like an Android
   # phone, against the same seed, image server and call record as the catalogue-5200 device parts:
-  # tests/acceptance/web_catalogue_5200.mjs serves the export with the production cache headers and runs one flow (opens;
+  # tests/acceptance/web_catalogue_5200.mjs serves the export at the production site's origin (web_site.mjs: the Edge
+  # Functions refuse any other page), with its cache headers, and runs one flow (opens;
   # the live change with return from background and reopen after a kill; five minutes idle) under one profile (none,
   # or CPU 4× or 6× slower with a 3G network, through CDP). Idle runs unthrottled only: throttling changes no timer.
   # Not Android: these run even when the app-build policy holds Android back.
@@ -321,6 +322,8 @@ jobs:
           python3 -m unittest discover -s tests/acceptance -p 'catalogue_*_test.py'
           node --test tests/acceptance/catalogue_web_metrics.test.mjs
       - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
+      - name: The page's origin is one that sign-in's Edge Functions answer
+        run: node --test tests/acceptance/web_site.test.mjs
       - name: Prepare the fixture through the HTTP journey
         run: node tests/acceptance/journey.mjs acceptance-report
       - name: Seed 5,200 products, serve their images and record the catalogue answers
@@ -499,13 +502,23 @@ jobs:
   catalogue:
     needs: [changes, apk]
     if: needs.changes.outputs.run == 'true' && needs.changes.outputs.android == 'true' && github.event_name != 'schedule'
-    name: catalogue (${{ matrix.part }})
+    name: catalogue (${{ matrix.part }}, API ${{ matrix.api }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         part: [catalogue-5200-opens, catalogue-5200-live, catalogue-5200-idle, catalogue-5200-opens-low, catalogue-5200-live-low, catalogue-5200-idle-low]
+        api: [35]
+        # Every part on Android 15. The opens (memory, one full download) and the live change (hidden, repriced and sold-out
+        # products during a store-wide offer, back from the background, reopened after a kill) also on Android 11, and the
+        # live change on Android 12 to 14 (owner, 22 December 2026: Android 11 to 15).
+        include:
+          - {part: catalogue-5200-opens, api: 30}
+          - {part: catalogue-5200-live, api: 30}
+          - {part: catalogue-5200-live, api: 31}
+          - {part: catalogue-5200-live, api: 33}
+          - {part: catalogue-5200-live, api: 34}
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
@@ -538,7 +551,7 @@ jobs:
       # The emulator boots while the server starts; the boot is awaited after the server is up.
       # The parts ending in -low run on a weak phone: 2 GB, 2 cores, the low-RAM flag and a smaller app heap (the image may
       # refuse a property; the report reads back what the device has).
-      - name: Start Android 15 emulator
+      - name: Start the API ${{ matrix.api }} emulator
         env:
           PART: ${{ matrix.part }}
         run: |
@@ -547,10 +560,10 @@ jobs:
           sudo apt-get install -y postgresql-client >/dev/null
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
-          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android 35
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android ${{ matrix.api }}
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$manager/avdmanager" create avd --name acceptance --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          echo no | "$manager/avdmanager" create avd --name acceptance --package 'system-images;android-${{ matrix.api }};google_apis;x86_64' --device pixel_6
           profile=(-memory 4096)
           if [[ "$PART" == *-low ]]; then
             profile=(-memory 2048 -cores 2 -prop ro.config.low_ram=true -prop dalvik.vm.heapgrowthlimit=128m -prop dalvik.vm.heapsize=256m)
@@ -649,6 +662,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: marketer-acceptance-${{ matrix.part }}
+          name: marketer-acceptance-${{ matrix.part }}-android-${{ matrix.api }}
           path: acceptance-report/
           retention-days: 14

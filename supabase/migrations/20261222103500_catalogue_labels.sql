@@ -496,7 +496,7 @@ begin
     end if;
   end if;
   update naturecare_private.catalogue_label_lap l set pos = s.pos, lap_start = s.lap_start, wrapped = s.wrapped,
-    geo_snap = s.geo_snap, pruned_seen = s.pruned_seen, stepped_at = pg_catalog.now();
+    geo_snap = s.geo_snap, pruned_seen = s.pruned_seen, stepped_at = pg_catalog.now() where l.id;
   return v_flips;
 end $$;
 
