@@ -175,6 +175,8 @@ laterConsoleFiles.push(
   '20261222120000_customer_orders.sql',
   // The console's reconciliation of one order reads the customer columns, the ledger and the custody of the chain.
   '20261222121000_order_reconciliation.sql',
+  // «أعد الطلب» prices one of her orders again through customer_quote_order (20261216130000) and reads it as «طلباتي» does.
+  '20261222200000_customer_reorder.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

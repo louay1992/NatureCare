@@ -135,6 +135,11 @@ export function contactPayload(form: ContactForm) {
   };
 }
 
+/** One quote request (the lines, where they go, and how): a quote answers its own request only, so a new one waits for
+ *  the server, and a quote she already has (from «أعد الطلب») is shown at once when the request is the same. */
+export const quoteKey = (province: string, area: string, items: readonly ServerItem[], door: boolean, doorForm: ContactForm["door"]) =>
+  JSON.stringify([province, area, JSON.stringify(items), door, door ? JSON.stringify(doorForm) : ""]);
+
 /** The delivery choice as the quote takes it. */
 export function deliveryOptions(door: boolean, form: ContactForm) {
   if (!door) return { delivery_mode: "street", payment_method: "cash" };

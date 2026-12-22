@@ -1,0 +1,243 @@
+// «أعد الطلب» in a real browser (phase 4; acceptance A25), on the isolated local server (scripts/customer-store-local.cjs:
+// the real migration chain, synthetic data). Muna's delivered order is from Rana's store, where the rose is dearer now and
+// the oil is no longer sold: the comparison shows both before anything is created; confirming at today's prices gives a
+// new order with a new number, and the old one stays as it was. «تعديل السلة» puts today's lines in her cart. Then the
+// states: offline, a server fault (never the wifi-off icon), nothing left, a paused store; and the same fix on «طلباتي»
+// and the order screen. Screenshots at 320, 390, 768 and 1280 px go to $SHOTS (if set). A group of its own beside
+// store.e2e.cjs and orders.e2e.cjs (customer-check.yml's journeys matrix).
+//
+//   (cd apps/customer && ./scripts/export-local.sh) && node --test apps/customer/e2e/reorder.e2e.cjs
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const path = require("node:path");
+const fs = require("node:fs");
+const { chromium } = require("playwright");
+
+const ROOT = path.resolve(__dirname, "../../..");
+const PORT = Number(process.env.PORT || 8787);
+const BASE = `http://127.0.0.1:${PORT}`;
+const SHOTS = process.env.SHOTS;
+const ROSE = "00000000-0000-4000-8000-000000000001";
+const OIL = "00000000-0000-4000-8000-000000000004";
+let server, ready, browser, muna;
+
+before(async () => {
+  server = spawn(process.execPath, [path.join(ROOT, "scripts/customer-store-local.cjs"), "--port", String(PORT)], { stdio: ["ignore", "pipe", "inherit"] });
+  ready = await new Promise((resolve, reject) => {
+    let out = "";
+    server.stdout.on("data", (d) => { out += d; const line = out.split("\n").find((l) => l.startsWith("{")); if (line) resolve(JSON.parse(line)); });
+    server.on("exit", (code) => reject(new Error(`server exited ${code}`)));
+  });
+  browser = await chromium.launch(process.env.CI ? {} : { executablePath: process.env.BROWSER_BINARY || "/opt/pw-browsers/chromium" });
+  if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+});
+after(async () => { await browser?.close(); server?.kill(); });
+
+async function phone(width = 390, height = 844, extra = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: width < 700, hasTouch: width < 700, locale: "ar-SY", ...extra });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  return { context, page, errors };
+}
+const id = (page, testId) => page.getByTestId(testId);
+const cards = (page) => page.locator('[data-testid^="order-card-"]');
+const arDigits = (n) => String(n).replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+const shot = async (page, name) => { if (!SHOTS) return; await page.waitForTimeout(500); await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
+/** The whole screen, however tall: the viewport grows to the scroller's height for one picture. */
+async function fullShot(page, testId, name) {
+  if (!SHOTS) return;
+  await page.waitForTimeout(500);
+  const size = page.viewportSize();
+  const extra = await page.evaluate((t) => { const el = document.querySelector(`[data-testid="${t}"]`); return el.scrollHeight - el.clientHeight; }, testId);
+  await page.setViewportSize({ width: size.width, height: size.height + Math.max(0, extra) });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+  await page.setViewportSize(size);
+}
+
+async function signIn(page, number) {
+  await id(page, "sign-in-phone").fill(number);
+  await id(page, "sign-in-send").click();
+  const demo = (await id(page, "sign-in-demo").innerText()).match(/\d{6}/)[0];
+  await page.keyboard.type(demo);
+  await id(page, "sign-in").waitFor({ state: "detached", timeout: 15000 });
+}
+
+test("a delivered order → «أعد الطلب» → a dearer line and a missing one before anything is created → confirm at today's prices → a new order; the old one as it was", async () => {
+  const { context, page, errors } = await phone();
+  const { order, phone: number, order_no } = ready.reorder;
+  await page.goto(`${BASE}/orders/${order}`);
+  await id(page, "order-sign-in").click();
+  await signIn(page, number);
+  await id(page, "order-receipt").waitFor();
+  const oldReceipt = await id(page, "order-receipt").innerText();
+  assert.match(oldReceipt, /زيت الأرغان/);
+  // A finished order offers the same order again, within thumb reach; her store stays a quieter way beside it.
+  const box = await id(page, "order-reorder").boundingBox();
+  assert.ok(box && box.y + box.height <= 844, "«أعد الطلب» is on screen");
+  assert.equal(await id(page, "order-shop").getAttribute("aria-label"), "تسوّق من معرض رنا");
+  await id(page, "order-reorder").click();
+  await page.waitForURL(`${BASE}/orders/${order}/reorder`);
+  await id(page, "reorder-lines").waitFor();
+
+  assert.equal(await id(page, "reorder-headline").innerText(), "ارتفع سعر منتج واحد، ومنتج واحد غير متاح الآن. لن يُسجَّل طلب قبل أن تؤكد.");
+  // The rose: then and now, and its move in words beside its icon.
+  assert.match(await id(page, `reorder-line-${ROSE}`).innerText(), /كريم الورد[\s\S]*كان ٢ × ١١٥ ل\.س[\s\S]*اليوم ٢ × ١١٩ ل\.س[\s\S]*ارتفع السعر/);
+  assert.equal(await id(page, `reorder-line-${ROSE}`).getAttribute("aria-label"), "كريم الورد المرطّب · أحمر، قطعتان، كان ٢٣٠ ل.س، اليوم ٢٣٨ ل.س، ارتفع السعر");
+  // The oil is said, with its reason, apart: not added, not swapped.
+  assert.match(await id(page, "reorder-missing").innerText(), /لن يدخل الطلب الجديد[\s\S]*لم تُضف ولم تُستبدل[\s\S]*زيت الأرغان النقي[\s\S]*لم يعد في المعرض/);
+  assert.match(await id(page, "reorder-total-total").getAttribute("aria-label"), /الإجمالي: في طلبك السابق .* واليوم ٢٤٥ ل\.س/);
+  assert.match(await id(page, "reorder-area").innerText(), /إلى أين يصل[\s\S]*Mazza/);
+  await shot(page, "390-reorder");
+  await fullShot(page, "reorder", "390-reorder-full");
+
+  // Nothing was ordered by looking: her list still has the one order.
+  await page.goto(`${BASE}/orders`);
+  await cards(page).first().waitFor();
+  assert.equal(await cards(page).count(), 1);
+
+  // Confirm at today's prices: the confirmation opens with these lines, this quote and her old recipient and address.
+  await page.goto(`${BASE}/orders/${order}/reorder`);
+  await id(page, "reorder-confirm").click();
+  await page.waitForURL(`${BASE}/s/${ready.stores.rana}/checkout?reorder=${order}`);
+  await id(page, "checkout-summary").waitFor();
+  assert.match(await id(page, "checkout-summary").innerText(), /كريم الورد المرطّب · أحمر × 2[\s\S]*٢٣٨ ل\.س/);
+  assert.doesNotMatch(await id(page, "checkout-summary").innerText(), /زيت/);
+  assert.match(await id(page, "checkout-total").innerText(), /٢٤٥/);
+  assert.equal(await id(page, "checkout-name").inputValue(), ready.reorder.name);
+  assert.match(await id(page, "checkout-address").inputValue(), /أوتستراد المزة/);
+  await shot(page, "390-reorder-checkout");
+  await id(page, "checkout-confirm").click();
+  await id(page, "checkout-done").waitFor();
+  const done = await id(page, "checkout-done").innerText();
+  const no = done.match(/رقم الطلب ([٠-٩]+)/)[1];
+  assert.notEqual(no, arDigits(order_no), "a new order, with a new number");
+  // The store's name reads after the verb, whatever it starts with (never «تتابع معرض …»).
+  assert.equal(await id(page, "checkout-done-follows").innerText(), "يتابع طلبك معرض رنا، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.");
+  await shot(page, "390-reorder-done");
+  await id(page, "checkout-done-follow").click();
+  await id(page, "order-hero").waitFor();
+  assert.match(await id(page, "order-items").innerText(), /كريم الورد[\s\S]*٢ × ١١٩ ل\.س/);
+  assert.doesNotMatch(await id(page, "order-items").innerText(), /زيت/);
+
+  // The old order is as it was.
+  await page.goto(`${BASE}/orders/${order}`);
+  await id(page, "order-receipt").waitFor();
+  assert.equal(await id(page, "order-receipt").innerText(), oldReceipt);
+  await page.goto(`${BASE}/orders`);
+  await cards(page).first().waitFor();
+  assert.equal(await cards(page).count(), 2);
+  muna = await context.storageState();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("«تعديل السلة» puts today's lines in her cart; every width from 320 to a wide desktop", async () => {
+  assert.ok(muna, "the first journey signed in");
+  const { order } = ready.reorder;
+  {
+    const { context, page, errors } = await phone(390, 844, { storageState: muna });
+    await page.goto(`${BASE}/orders/${order}/reorder`);
+    await id(page, "reorder-cart").click();
+    await page.waitForURL(`${BASE}/s/${ready.stores.rana}?cart`);
+    await id(page, "cart-sheet").waitFor();
+    const line = id(page, `cart-line-${ROSE}:${ROSE}`);
+    await line.waitFor();
+    assert.match(await line.innerText(), /كريم الورد/);
+    assert.equal(await id(page, `cart-line-${OIL}:`).count(), 0, "the oil, no longer sold, is not put in");
+    await shot(page, "390-reorder-cart");
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1280, 900]]) {
+    const { context, page, errors } = await phone(w, h, { storageState: muna, reducedMotion: w >= 768 ? "reduce" : "no-preference" });
+    await page.goto(`${BASE}/orders/${order}/reorder`);
+    await id(page, "reorder-lines").waitFor();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflow <= 0, `${w}: no sideways scroll`);
+    const confirm = await id(page, "reorder-confirm").boundingBox();
+    assert.ok(confirm && confirm.y + confirm.height <= h, `${w}: the confirmation is on screen`);
+    await shot(page, `${w}-reorder`);
+    await fullShot(page, "reorder", `${w}-reorder-full`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test("offline, a server fault, nothing left and a paused store: each says what it is, and the wifi-off icon means offline only", async () => {
+  const { order } = ready.reorder;
+  const { context, page } = await phone(390, 844, { storageState: muna });
+  const preview = "**/rest/v1/rpc/customer_reorder_preview";
+  const fault = (route) => route.fulfill({ status: 400, json: { code: "P0001", message: "boom", details: null, hint: null } });
+
+  await page.route(preview, (route) => route.abort("internetdisconnected"));
+  await page.goto(`${BASE}/orders/${order}/reorder`);
+  await id(page, "reorder-failed").waitFor();
+  assert.match(await id(page, "reorder-failed").innerText(), /لا اتصال بالإنترنت/);
+  assert.equal(await id(page, "reorder-offline-icon").count(), 1);
+  await shot(page, "390-reorder-offline");
+
+  await page.unroute(preview);
+  await page.route(preview, fault);
+  await page.reload();
+  await id(page, "reorder-failed").waitFor();
+  assert.match(await id(page, "reorder-failed").innerText(), /تعذّر تسعير الطلب/);
+  assert.equal(await id(page, "reorder-offline-icon").count(), 0, "a server fault never shows the wifi-off icon");
+  assert.equal(await id(page, "reorder-problem-icon").count(), 1);
+  // Retry, with the server back: the comparison.
+  await page.unroute(preview);
+  await id(page, "reorder-retry").click();
+  await id(page, "reorder-lines").waitFor();
+  await shot(page, "390-reorder-retried");
+
+  const store = { name: "معرض رنا", code: ready.stores.rana, changed: false };
+  const area = { then: null, now: null, changed: false };
+  await page.route(preview, (route) => route.fulfill({ json: { status: "nothing", area, store, missing: [
+    { product_id: ROSE, option_id: ROSE, name: "كريم الورد المرطّب · أحمر", qty: 2, then_unit_price: 115, then_line_total: 230, change: "missing", reason: "unavailable" },
+    { product_id: OIL, name: "زيت الأرغان النقي", qty: 1, then_unit_price: 58, then_line_total: 58, change: "missing", reason: "short", available: 1 }] } }));
+  await page.reload();
+  await id(page, "reorder-nothing").waitFor();
+  assert.match(await id(page, "reorder-nothing").innerText(), /لا شيء من هذا الطلب متاح الآن[\s\S]*غير متوفر في منطقتك الآن[\s\S]*المتوفر قطعة واحدة فقط/);
+  await shot(page, "390-reorder-nothing");
+  await id(page, "reorder-nothing-shop").click();
+  await page.waitForURL(`${BASE}/s/${ready.stores.rana}`);
+
+  await page.unroute(preview);
+  await page.route(preview, (route) => route.fulfill({ json: { status: "paused", store } }));
+  await page.goto(`${BASE}/orders/${order}/reorder`);
+  await id(page, "reorder-paused").waitFor();
+  assert.match(await id(page, "reorder-paused").innerText(), /معرض رنا متوقف مؤقتاً/);
+  await shot(page, "390-reorder-paused");
+  await page.unroute(preview);
+
+  // «طلباتي» and the order screen, with nothing of them kept on the device: a server fault shows the problem glyph, and
+  // only a lost connection shows the wifi-off icon.
+  const forget = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("naturecare.customer.orders.")).forEach((k) => localStorage.removeItem(k)));
+  const list = "**/rest/v1/rpc/customer_my_orders", view = "**/rest/v1/rpc/customer_order_view";
+  await forget();
+  await page.route(list, fault);
+  await page.goto(`${BASE}/orders`);
+  await id(page, "orders-failed").waitFor();
+  assert.equal(await id(page, "orders-failed-offline").count(), 0);
+  assert.equal(await id(page, "orders-failed-problem").count(), 1);
+  await shot(page, "390-orders-server-fault");
+  await page.unroute(list);
+  await page.route(list, (route) => route.abort("internetdisconnected"));
+  await forget();
+  await page.reload();
+  await id(page, "orders-failed").waitFor();
+  assert.equal(await id(page, "orders-failed-offline").count(), 1);
+  assert.equal(await id(page, "orders-failed-problem").count(), 0);
+  await page.unroute(list);
+  await page.route(view, fault);
+  await forget();
+  await page.goto(`${BASE}/orders/${order}`);
+  await id(page, "order-failed").waitFor();
+  assert.equal(await id(page, "order-failed-offline").count(), 0);
+  assert.equal(await id(page, "order-failed-problem").count(), 1);
+  await shot(page, "390-order-server-fault");
+  await page.unroute(view);
+  await context.close();
+});

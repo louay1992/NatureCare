@@ -4,9 +4,11 @@
 //   /s/<code>                  her store
 //   /s/<code>/p/<productId>    one product in it
 //   /s/<code>/checkout         confirming her order (signed in, linked to this store)
+//   /s/<code>/checkout?reorder=<orderId>   confirming one of her orders again, at today's prices (its lines, not the cart)
 //   /c/<token>                 a cart she prepared for this customer (stage 3; read here so a link never falls through)
 //   /orders[?tab=active]       «طلباتي»: her orders, one tab at a time (signed in; a signed-out visit signs in and stays)
 //   /orders/<orderId>          one of her orders: where it is now, what comes next, its steps and its receipt
+//   /orders/<orderId>/reorder  «أعد الطلب»: that order at today's prices, then and now, before anything is created
 //
 // The store's own view state (search, sort, category, the open cart) rides in the query, so a reload or the browser's
 // back button returns to exactly what the customer was looking at.
@@ -25,11 +27,13 @@ export type Route =
   | { kind: "home" }
   | { kind: "store"; code: string; view: StoreView }
   | { kind: "product"; code: string; id: string; view: StoreView }
-  | { kind: "checkout"; code: string }
+  /** `reorder`: the order whose lines she confirms again (its comparison), instead of the cart. */
+  | { kind: "checkout"; code: string; reorder?: string }
   | { kind: "prepared"; token: string }
   | { kind: "orders"; view: OrdersView }
   /** `tab`: the list it was opened from, so Back from a link lands on that tab. */
   | { kind: "order"; id: string; tab?: OrdersView["tab"] }
+  | { kind: "reorder"; id: string; tab?: OrdersView["tab"] }
   | { kind: "unknown"; path: string };
 
 const CODE = /^[A-Za-z0-9]{5,12}$/;
@@ -63,13 +67,20 @@ export function parseRoute(path: string, query = ""): Route {
     const code = parts[1].toUpperCase();
     if (parts.length === 2) return { kind: "store", code, view: readView(query) };
     if (parts.length === 4 && parts[2] === "p" && ID.test(parts[3])) return { kind: "product", code, id: parts[3], view: readView(query) };
-    if (parts.length === 3 && parts[2] === "checkout") return { kind: "checkout", code };
+    if (parts.length === 3 && parts[2] === "checkout") {
+      const reorder = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query).get("reorder");
+      return reorder && UUID.test(reorder) ? { kind: "checkout", code, reorder: reorder.toLowerCase() } : { kind: "checkout", code };
+    }
   }
   if (parts[0] === "c" && parts.length === 2 && TOKEN.test(parts[1])) return { kind: "prepared", token: parts[1] };
   if (parts[0] === "orders" && parts.length === 1) return { kind: "orders", view: readTab(query) };
   if (parts[0] === "orders" && parts.length === 2 && UUID.test(parts[1])) {
     const { tab } = readTab(query);
     return tab ? { kind: "order", id: parts[1].toLowerCase(), tab } : { kind: "order", id: parts[1].toLowerCase() };
+  }
+  if (parts[0] === "orders" && parts.length === 3 && UUID.test(parts[1]) && parts[2] === "reorder") {
+    const { tab } = readTab(query);
+    return tab ? { kind: "reorder", id: parts[1].toLowerCase(), tab } : { kind: "reorder", id: parts[1].toLowerCase() };
   }
   return { kind: "unknown", path };
 }
@@ -90,10 +101,11 @@ export function routePath(route: Route): string {
     case "home": return "/";
     case "store": return `/s/${route.code}${writeView(route.view)}`;
     case "product": return `/s/${route.code}/p/${encodeURIComponent(route.id)}${writeView(route.view)}`;
-    case "checkout": return `/s/${route.code}/checkout`;
+    case "checkout": return `/s/${route.code}/checkout${route.reorder ? `?reorder=${route.reorder}` : ""}`;
     case "prepared": return `/c/${route.token}`;
     case "orders": return `/orders${route.view.tab ? `?tab=${route.view.tab}` : ""}`;
     case "order": return `/orders/${route.id}${route.tab ? `?tab=${route.tab}` : ""}`;
+    case "reorder": return `/orders/${route.id}/reorder${route.tab ? `?tab=${route.tab}` : ""}`;
     case "unknown": return route.path;
   }
 }
@@ -101,7 +113,8 @@ export function routePath(route: Route): string {
 /** Whether moving from one route to another is a step deeper (the new screen enters from the left in right-to-left)
  *  or a step back. Same depth (a filter, the cart) is neither: the screen stays and only its content changes. */
 export function depthOf(route: Route) {
-  return route.kind === "product" || route.kind === "checkout" || route.kind === "order" ? 2
+  return route.kind === "reorder" ? 3
+    : route.kind === "product" || route.kind === "checkout" || route.kind === "order" ? 2
     : route.kind === "store" || route.kind === "prepared" || route.kind === "orders" ? 1 : 0;
 }
 

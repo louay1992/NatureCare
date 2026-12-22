@@ -1,0 +1,149 @@
+// «أعد الطلب» (docs/customer-app-plan.ar.md §5.1, phase 4; acceptance A25): one of her orders priced again today
+// (customer_reorder_preview, migration 20261222200000), as pure rules over the server's answer: how each line's price
+// moved, told in words with its icon key (never colour alone), why a line cannot be ordered now, the sentence that heads
+// the comparison, the totals then and now, what the confirmation takes from it, and her cart with its lines added. No
+// React here, so node tests read it.
+import type { QuoteReply } from "./account.ts";
+import { cartReducer, lineFor, lineKey, maxQty, type Cart } from "./cart.ts";
+import type { ContactForm, ServerItem } from "./checkout.ts";
+import { money, piecesText, plural } from "./format.ts";
+import type { OpenStore } from "./model.ts";
+import type { DoorAddress } from "./orders.ts";
+
+export type ReorderChange = "same" | "up" | "down" | "missing";
+export type MissingReason = "not_in_store" | "unavailable" | "short";
+export type ReorderLine = {
+  product_id: string; option_id?: string; name?: string; image?: string; qty: number;
+  then_unit_price: number; then_line_total: number; now_unit_price?: number; now_line_total?: number;
+  change: ReorderChange; reason?: MissingReason; available?: number;
+};
+export type ReorderPlace = { id: string; name: string; province_id: string; province: string } | null;
+export type ReorderArea = { then: ReorderPlace; now: ReorderPlace; changed: boolean };
+export type ReorderStore = { name: string | null; code: string | null; changed: boolean; then_name?: string | null };
+export type QuoteOk = Extract<QuoteReply, { status: "ok" }>;
+export type ReorderOk = {
+  status: "ok"; order: { order_no: number | string; created_at: string };
+  lines: ReorderLine[]; missing: ReorderLine[]; area: ReorderArea; store: ReorderStore;
+  delivery: { then: "street" | "door"; now: "street" | "door" };
+  totals: { then_total: number; now_total: number; then_items: number; now_items: number; then_delivery: number; now_delivery: number };
+  request: { province: string; area: string; items: ServerItem[]; options: { delivery_mode?: string; door_address?: DoorAddress } };
+  contact: { name: string | null; phone: string | null; address: string | null; contact_phone: string | null };
+  quote: QuoteOk;
+};
+export type ReorderAnswer =
+  | ReorderOk
+  | { status: "nothing"; missing: ReorderLine[]; area: ReorderArea; store: ReorderStore }
+  | { status: "area_unserved"; area: ReorderArea; store: ReorderStore }
+  | { status: "needs_order_profit"; area: ReorderArea; store: ReorderStore }
+  | { status: "paused" | "closed"; store: ReorderStore }
+  | { status: "not_found" | "not_linked" };
+
+export type Meaning = "done" | "attention" | "problem" | "info";
+
+/** Why a line is not in today's order, in her words. */
+export function missingWords(line: Pick<ReorderLine, "reason" | "available">) {
+  switch (line.reason) {
+    case "short": return line.available ? `المتوفر ${piecesText(line.available)} فقط في منطقتك الآن` : "غير متوفر بالكمية كاملة في منطقتك الآن";
+    case "unavailable": return "غير متوفر في منطقتك الآن";
+    default: return "لم يعد في المعرض";
+  }
+}
+
+/** How a line's price moved: its words, its meaning and its icon. The words always say it; the icon and colour repeat them. */
+export function changeLook(line: Pick<ReorderLine, "change" | "reason" | "available">): { label: string; meaning: Meaning; icon: ReorderChange } {
+  switch (line.change) {
+    case "up": return { label: "ارتفع السعر", meaning: "attention", icon: "up" };
+    case "down": return { label: "انخفض السعر", meaning: "done", icon: "down" };
+    case "same": return { label: "السعر نفسه", meaning: "info", icon: "same" };
+    default: return { label: missingWords(line), meaning: "problem", icon: "missing" };
+  }
+}
+
+/** «٢ × ١١٥ ل.س»: a line's pieces and unit price, then or now. */
+export const piecesAt = (qty: number, unit: number) => `${qty.toLocaleString("ar-SY")} × ${money(unit)}`;
+
+const counted = (n: number) => plural(n, "منتج واحد", "منتجين", "منتجات", "منتجاً");
+const notAvailable = (n: number) => (n === 1 ? "منتج واحد غير متاح الآن" : n === 2 ? "منتجان غير متاحين الآن" : `${plural(n, "", "", "منتجات", "منتجاً")} غير متاحة الآن`);
+
+/** The sentence over the comparison: what moved, what cannot come, and that nothing is ordered before she confirms. */
+export function headline(answer: Pick<ReorderOk, "lines" | "missing">): string {
+  const up = answer.lines.filter((l) => l.change === "up").length;
+  const down = answer.lines.filter((l) => l.change === "down").length;
+  const gone = answer.missing.length;
+  const parts: string[] = [];
+  if (up) parts.push(`ارتفع سعر ${counted(up)}`);
+  if (down) parts.push(`انخفض سعر ${counted(down)}`);
+  if (gone) parts.push(notAvailable(gone));
+  const said = parts.length ? `${parts.join("، و")}.` : "الأسعار اليوم كما دفعتها في طلبك السابق.";
+  return `${said} لن يُسجَّل طلب قبل أن تؤكد.`;
+}
+
+/** What changed in where it goes and how: another area she chose, a door delivery the area no longer offers, another store. */
+export function placeNotes(answer: Pick<ReorderOk, "area" | "delivery" | "store">): string[] {
+  const notes: string[] = [];
+  const { then, now, changed } = answer.area;
+  if (changed && now) notes.push(`يصل الطلب الجديد إلى ${now.name}${then ? `، بدلاً من ${then.name}` : ""}، وأجرة التوصيل أجرة هذه المنطقة.`);
+  if (answer.delivery.then === "door" && answer.delivery.now !== "door") notes.push("التوصيل إلى باب البيت غير متاح في هذه المنطقة الآن، فحسبنا التسليم في الشارع.");
+  if (answer.store.changed && answer.store.name) {
+    notes.push(`${answer.store.then_name ? `طلبك السابق كان من ${answer.store.then_name}. ` : ""}يُطلب الجديد من ${answer.store.name}، المعرض الذي يتابعه حسابك الآن.`);
+  }
+  return notes;
+}
+
+export type TotalRow = { key: "items" | "delivery" | "total"; label: string; then: number; now: number; strong?: boolean };
+/** The totals then and now. Today's leave out what cannot be ordered now. */
+export function totalRows(t: ReorderOk["totals"]): TotalRow[] {
+  return [
+    { key: "items", label: "المنتجات", then: Number(t.then_items), now: Number(t.now_items) },
+    { key: "delivery", label: "التوصيل", then: Number(t.then_delivery), now: Number(t.now_delivery) },
+    { key: "total", label: "الإجمالي", then: Number(t.then_total), now: Number(t.now_total), strong: true },
+  ];
+}
+
+/** Today's total against the old one, in words. */
+export function differenceWords(then: number, now: number) {
+  const d = Math.round(Number(now) - Number(then));
+  return d > 0 ? `أكثر بـ ${money(d)} من طلبك السابق` : d < 0 ? `أقل بـ ${money(-d)} من طلبك السابق` : "المبلغ نفسه كطلبك السابق";
+}
+
+/** What the confirmation takes from the comparison: exactly the request the fresh quote answered (its lines, place and
+ *  delivery), the quote itself, and the old order's recipient and address to fill the form (she may change any of it). */
+export type ReorderDraft = {
+  order: string; code: string; province: string; area: string; items: ServerItem[]; door: DoorAddress;
+  quote: QuoteOk; contact: ReorderOk["contact"];
+};
+export function checkoutDraft(order: string, answer: ReorderOk): ReorderDraft {
+  const door = answer.request.options.delivery_mode === "door" ? answer.request.options.door_address ?? null : null;
+  return { order, code: answer.store.code ?? "", province: answer.request.province, area: answer.request.area, items: answer.request.items,
+    door, quote: answer.quote, contact: answer.contact };
+}
+
+/** The confirmation's form, filled from the old order. A contact phone the same as the recipient's is left empty. */
+export function draftForm(draft: Pick<ReorderDraft, "contact" | "door">): ContactForm {
+  const c = draft.contact;
+  const d = draft.door ?? {};
+  return {
+    name: c.name ?? "", phone: c.phone ?? "", contactPhone: c.contact_phone && c.contact_phone !== c.phone ? c.contact_phone : "", backupPhone: "",
+    address: c.address ?? "", note: "",
+    door: { street: d.street ?? "", building: d.building ?? "", floor: d.floor ?? "", apartment: d.apartment ?? "", landmark: d.landmark ?? "" },
+  };
+}
+
+/** «تعديل السلة»: today's lines into her cart, each at least at its count (a line already there at a larger count stays). A
+ *  line her store no longer sells is not added, and is said. */
+export function addToCart(cart: Cart, store: OpenStore, items: readonly ServerItem[], now = Date.now()): { cart: Cart; added: number; skipped: number } {
+  let next = cart;
+  let added = 0, skipped = 0;
+  for (const item of items) {
+    const product = store.products.find((p) => p.id === item.product_id);
+    const line = product ? lineFor(store, product, item.option_id ?? null, item.qty) : null;
+    if (!product || !line) { skipped += 1; continue; }
+    const key = lineKey(line);
+    const here = next.lines.find((l) => lineKey(l) === key);
+    const before = next;
+    if (here) { if (here.qty < item.qty) next = cartReducer(next, { type: "set", key, qty: item.qty, max: maxQty(product) }, now); }
+    else next = cartReducer(next, { type: "add", line, max: maxQty(product) }, now);
+    if (next === before && !here) skipped += 1; else added += 1;
+  }
+  return { cart: next, added, skipped };
+}
