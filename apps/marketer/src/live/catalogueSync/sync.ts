@@ -321,4 +321,3 @@ export function createCatalogueSync(io: SyncIo) {
     },
   };
 }
-

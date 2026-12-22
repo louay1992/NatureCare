@@ -316,3 +316,19 @@ test("a set of several pages is followed by one catalogue sync at once; it plans
   // A store-wide event it meets is waited for as any other.
   assert.deepEqual(nextWaitPlan(now as never, { mode: "wait", retryMs: 2_000 }, true, middle), { delay: 2_000, tries: 1, waited: 2_000 });
 });
+
+test("the first retry to get through cannot consume a delayed reconnect event", () => {
+  const middle = () => 0.5, wait = { mode: "wait" as const, retryMs: 2_000 };
+  const lost = { connection: true };
+  const first = failedWaitPlan({ delay: 5000, tries: 30, waited: WAIT.budget - 26_000 }, lost, middle);
+  const offline = failedWaitPlan(first, lost, middle);
+  // A retry gets the first answer before the connection scheduler's delayed refresh.
+  const early = nextWaitPlan(offline, wait, true, middle);
+  const earlierThanReconnect = nextWaitPlan(early, wait, true, middle);
+  assert.equal(earlierThanReconnect?.waited, WAIT.budget - 2_000, "retries alone cannot renew the budget");
+  const back = nextWaitPlan(earlierThanReconnect, wait, false, middle);
+  assert.equal(back?.waited, 2_000, "the separately scheduled reconnect has its own budget");
+  assert.equal(nextWaitPlan(back, wait, false, middle)?.waited, 4_000, "the interruption is consumed once");
+  const last = nextWaitPlan(earlierThanReconnect, wait, true, middle);
+  assert.equal(nextWaitPlan(last, wait, true, middle), null, "uninterrupted retries still stop");
+});

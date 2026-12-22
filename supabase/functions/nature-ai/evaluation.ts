@@ -1,3 +1,4 @@
+import type { Direction, Question } from './dialogue.ts'
 import { CASES, checkFixture, LAB_SNAPSHOT, type LabFault } from './lab.ts'
 
 export const LAB_CASE_IDS = Object.freeze(CASES.map((_, index) => index + 1))
@@ -226,4 +227,35 @@ export function deliveryImpact(records: Conversion[], measuredCost: number | nul
   return { orders: seen.size, delivered, cancelled, returns, revenue,
     averageValue: delivered ? revenue / delivered : null, netMargin,
     afterCost: measuredCost === null ? null : netMargin - measuredCost }
+}
+
+// Evaluate the proposed text after wire validation, before it can replace the
+// local answer. These signals detect specific defects, not factual accuracy.
+// Return only fixed ledger codes, never a quote, an ID or a model-supplied key.
+export function chatQuality(question: Question, direction: Direction) {
+  const { intent, copy } = direction
+  // Local tools and safety refusals have no model-authored text to grade.
+  if (!['post', 'reply', 'coach', 'explain', 'clarify'].includes(intent)) return 'chat_ok'
+  const normalize = (text: string) => text.normalize('NFKC').toLowerCase()
+    .replace(/[\u064b-\u065f\u0670ـ]/gu, '').replace(/[إأآٱ]/g, 'ا')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const body = normalize(copy)
+  if (!body) return 'chat_empty'
+  if (body === normalize(question.text)) return 'chat_echo'
+  if (/حجزتلك|ارسلتلك|نفذتلك|سجلتلك|غيرتلك|راجعت حسابك|اطلعت على حسابك|دخلت على حسابك/.test(body))
+    return 'chat_false_action'
+  const direct = intent === 'post' || intent === 'reply'
+  if (direct && /فيني اكتب|رح اكتبلك|بقدر اكتب|بحضرلك بوست|رح حضرلك|تحبي اكتب|بدك اكتب/.test(body))
+    return 'chat_deferred_copy'
+  if (direct && /يحرق الدهون|بينحف|ينحف|بخسس|يخسس|تخسيس|يزيل التجاعيد|بدون اثار جانبي|مثبت سريريا|يناسب الجميع/.test(body))
+    return 'chat_unsupported'
+  // The client resolves one exact product slot against its own catalogue.
+  const parts = copy.split('[المنتج]')
+  if (parts.length > 2 || (intent === 'post' && parts.length !== 2) ||
+    (intent === 'explain' && parts.length !== 1) || /\[|\]/.test(parts.join('')))
+    return 'chat_product_slot'
+  if (intent === 'post' && !/[؟?]|ابعتي|راسل|تواصل|شاركينا|جربي|خبرينا|احكيلي/.test(copy))
+    return 'chat_no_invitation'
+  if (intent === 'clarify' && !/^[^؟?]+[؟?]$/u.test(copy.trim())) return 'chat_clarification'
+  return 'chat_ok'
 }

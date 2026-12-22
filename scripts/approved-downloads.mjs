@@ -112,7 +112,7 @@ export async function verifyRelease(role, release, info) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-export async function sync(releases, previous, verify = verifyRelease) {
+export async function sync(releases, previous, verify = verifyRelease, recheck = false) {
   const next = { schema: 1, apps: {} };
   const failures = [];
   for (const role of Object.keys(apps)) {
@@ -133,7 +133,12 @@ export async function sync(releases, previous, verify = verifyRelease) {
       const info = metadata(role, newest);
       if (info.code === current?.code) {
         requireThat(isDeepStrictEqual(current, info), 'Approved APK replaced without a version bump');
-        continue;
+        // Routine runs compare the immutable release identity. A manual audit also
+        // downloads both existing artifacts and repeats the entire signing check.
+        if (!recheck) continue;
+      } else if (current) {
+        requireThat(info.publishedAt >= current.publishedAt && info.assetId !== current.assetId &&
+          info.sha256 !== current.sha256, 'Release would be refused by the account client');
       }
       await verify(role, newest, info);
       next.apps[role] = info;
@@ -159,7 +164,19 @@ async function main() {
     releases.push(...batch);
     if (batch.length < 100) break;
   }
-  const { next, failures, changed } = await sync(releases, previous);
+  const full = process.env.GITHUB_EVENT_NAME === 'workflow_dispatch';
+  const { next, failures, changed } = await sync(releases, previous, verifyRelease, full);
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (summary) {
+    const rows = Object.entries(next.apps).map(([role, item]) => {
+      const held = failures.some(message => message.startsWith(role + ':'));
+      const status = held ? 'Held · prior approval retained' : item.code !== previous?.apps[role]?.code
+        ? 'Verified for publication' : full ? 'Reverified · no change' : 'Unchanged';
+      return '| ' + role + ' | ' + item.version + ' | ' + status + ' |';
+    });
+    appendFileSync(summary, ['### Android account downloads', '', '| App | Version | Inspection |',
+      '| --- | --- | --- |', ...rows, ''].join('\n'));
+  }
   const json = JSON.stringify(next, null, 2) + '\n';
   process.stdout.write(json);
   for (const reason of failures) console.error('Approval withheld for ' + reason);

@@ -14,6 +14,7 @@ import { inCartIds } from "../storefront/options";
 import React, { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { WEB_COLUMN, columnWidth } from "../../design/webColumn";
+import { productRowKey, renderProductRow } from "../cataloguePages";
 import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
@@ -377,7 +378,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
 
   return (
     <View style={styles.flex} accessibilityLabel={scope.placeholder}>
-      <FlashList ref={listRef} key={layout.columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={(cells) => cells[0].id}
+      <FlashList ref={listRef} key={layout.columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
         onScroll={(event) => { cardPass.scroll(); if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
         contentContainerStyle={{ paddingTop: 12 + inset.top, paddingBottom: space.lg + inset.bottom }}
@@ -390,12 +391,12 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
             primary={{ title: "ابحثي في كل المنتجات", onPress: () => openAll({ category: "", query: search }) }} secondary={{ title: "مسح البحث", onPress: () => setQuery("") }} />
           : <Notice icon={Leaf} title="لا منتجات في هذا التصنيف بعد" body="اختاري تصنيفاً آخر، أو اعرضي كل المنتجات."
             primary={{ title: "عرض كل المنتجات", onPress: () => setCategory("") }} />}
-        renderItem={({ item: cells }) => (
+        renderItem={({ item }) => renderProductRow(item, (cells) => (
           <GridRow appear={appear} style={[styles.gridRow, { paddingHorizontal: layout.gutter - 5 }]}>
             {cells.map((product, column) => <View key={column} style={styles.cell}>{shopCard(product, "grid")}</View>)}
             {Array.from({ length: layout.columns - cells.length }, (_, index) => <View key={index + cells.length} style={styles.cell} />)}
           </GridRow>
-        )} />
+        ))} />
     </View>
   );
 });

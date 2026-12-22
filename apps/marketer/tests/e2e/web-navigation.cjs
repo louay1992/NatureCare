@@ -267,6 +267,31 @@ const server = http.createServer((q, r) => {
     await back();
     await atHome();
 
+    // Drop the connection between down and up, with a real mouse or a held touchscreen contact.
+    // The row must stay under the pointer and still open its own sheet. Never retry a missed click.
+    if (engine === "chromium") {
+      await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
+      const row = page.getByRole("button", { name: /تفضيلات العرض/ }).first();
+      await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await row.click({ trial: true });
+      const box = await row.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const touch = sizes[device].hasTouch ? await ctx.newCDPSession(page) : null;
+      if (touch) await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      else { await page.mouse.move(x, y); await page.mouse.down(); }
+      await page.evaluate(async () => {
+        window.dispatchEvent(new Event("offline"));
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      const shift = (await row.boundingBox()).y - box.y;
+      if (touch) await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      else await page.mouse.up();
+      assert.ok(Math.abs(shift) < 1, "account row moved during press by " + shift + " px");
+      await page.getByRole("dialog", { name: "تفضيلات العرض" }).waitFor();
+      await page.getByTestId("offline-banner").waitFor();
+      console.log("offline during press:", tag, shift, "px");
+    }
+
     // A hand-made or stale address keeps the app's own entry gates: no «إعلاناتي» outside Plus, no personal shop this
     // account does not have, the same screen twice is one.
     await page.goto(base + "/?s=home/ads");

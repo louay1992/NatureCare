@@ -1,3 +1,6 @@
+import { writingPreferences, writingRequest, type WritingChoices } from "./writingMemory";
+import { PhotoLookup } from "./PhotoLookup";
+import { teamCoaching, type TeamRead } from "./salesCoach";
 import { guideAnswer } from "./guideSearch";
 import {
   orderResult,
@@ -23,6 +26,7 @@ import {
   ArrowUp,
   ChevronLeft,
   History,
+  NotebookPen,
   Plus,
   ShoppingBag,
   MessageCircle,
@@ -51,7 +55,7 @@ import {
 } from "./conversation";
 import { priorities, type Group } from "./followup";
 import { followupService } from "./followupService";
-import type { GroupSummary, Period } from "./expansion";
+import type { Period } from "./expansion";
 import type { Desk, useSaleReview } from "./useSaleReview";
 import { ReviewProblem } from "./review";
 import { previewPhoto } from "../imageCache/engine";
@@ -85,7 +89,7 @@ type Props = {
   env: Environment;
   thread: Thread;
   setThread: (t: Thread) => void;
-  open: (tool: Tool, r?: Answer) => void;
+  open: (tool: Tool, r?: Answer, suggestion?: Partial<WritingChoices>) => void;
   review: (s: NonNullable<Answer["selection"]>) => void;
   reset: () => void;
 };
@@ -142,10 +146,9 @@ async function enrich(
             "تقرير نشاط الفريق بالمحادثة بيعتمد أيام كاملة حتى نهاية مبارح. لتفاصيل اليوم افتحي شاشة فريقي؛ أو فيني راجع آخر أسبوع أو شهر.",
             "ملخص فريقي",
           );
-        const data = await lab.expand<{
-          summary?: GroupSummary;
-          suppressed?: boolean;
-        }>("team", { period: f.days === 30 ? 30 : 7 });
+        const period = f.days === 30 ? 30 : 7;
+        const data = await lab.expand<TeamRead>("team", { period });
+        teamCoaching(data, period, desk.catalog.team_id ?? lab.sellerScope().teamId);
         return result(teamActivityFact(f, data.summary, data.suppressed), "ملخص فريقي");
       }
       return result(
@@ -233,34 +236,18 @@ async function enrich(
     };
   }
   if (r.tool === "team" || r.tool === "personal") {
-    const team = r.tool === "team";
     if (desk.plan !== "warda" || !desk.supervisor) throw Error();
-    const data = await lab.expand<{
-      summary?: GroupSummary;
-      rows: Period[];
-      suppressed?: boolean;
-    }>(team ? "team" : "performance", { period });
-    const g = data.summary;
-    const text = team
-      ? data.suppressed || !g || g.members < 5
-        ? "العينة أصغر من خمس مسوّقات. ما فيني أعرض أرقام الفريق."
-        : g.delivered +
-          " طلب مسلّم من " +
-          g.orders +
-          " مسجّل. شاركت " +
-          g.active +
-          " مسوّقة من " +
-          g.members +
-          ".\n" +
-          (g.late ? "في " + g.late + " متابعة بانتظار الردّ. منبلّش فيهن؟" : "فينا نحضّر تمرين بيع للفريق.")
-      : data.rows[0]
-        ? data.rows[0].accepted + " طلب مقبول · " + data.rows[0].delivered + " مسلّم ضمن مبيعاتك الشخصية."
-        : "ما في بيانات كافية لهالفترة.";
-    return {
-      ...r,
-      text,
-      source: (team ? "فريقي" : "بيعي الشخصي") + " · آخر " + period + " أيام",
-    };
+    if (r.tool === "team") {
+      const data = await lab.expand<TeamRead>("team", { period });
+      return { ...r, ...teamCoaching(data, period, desk.catalog.team_id ?? lab.sellerScope().teamId) };
+    }
+    const data = await lab.expand<{ rows: Period[] }>("performance", {
+      period,
+    });
+    const text = data.rows[0]
+      ? data.rows[0].accepted + " طلب مقبول · " + data.rows[0].delivered + " مسلّم ضمن مبيعاتك الشخصية."
+      : "ما في بيانات كافية لهالفترة.";
+    return { ...r, text, source: "بيعي الشخصي · آخر " + period + " أيام" };
   }
   if (r.tool === "account") {
     const programme = await followupService.rewards();
@@ -315,7 +302,7 @@ export function Chat({
   const [pending, setPending] = useState("");
   const [focus, setFocus] = useState(false);
   const [copied, copy] = useState("");
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const scale = useTextScale();
   const { state, turns } = thread;
   const last = turns[turns.length - 1];
@@ -329,7 +316,7 @@ export function Chat({
   const answerTop = useRef<{ id: number; y: number } | undefined>(undefined);
   const end = () => {
     const top = answerTop.current;
-    if (!busy && last?.reply.cards?.length && top?.id === last.id) {
+    if (!busy && (last?.reply.cards?.length || last?.reply.variants?.length) && top?.id === last.id) {
       scroll.current?.scrollTo({ y: Math.max(0, top.y - 10), animated: !reduced });
     } else scroll.current?.scrollToEnd({ animated: !reduced });
   };
@@ -346,6 +333,14 @@ export function Chat({
     if (!message || busy || message.length > 1200) return;
     if (active.current) return;
     if (offered && startsNewThread(message)) return clearThread();
+    const suggestion = offered ? writingRequest(message) : undefined;
+    if (suggestion) {
+      // Never pass a request to remember personal information to the model or the thread.
+      Keyboard.dismiss();
+      setInput("");
+      previous.current = "";
+      return open("memory", undefined, suggestion);
+    }
     const job = new AbortController();
     active.current = job;
     showPermission(false);
@@ -358,7 +353,12 @@ export function Chat({
         const board = await lab.board();
         const groups: Group[] = ["account", "practice", "orders", "sales"];
         const disabled = groups.filter((g) => board.routes[g].provider !== "local");
-        const live = { ...env, disabled, privateAgent: !!access.conversation && offered };
+        const privateAgent = !!access.conversation && offered;
+        const preferences =
+          privateAgent && !disabled.includes("account")
+            ? writingPreferences((await lab.journal()).book)
+            : undefined;
+        const live = { ...env, disabled, privateAgent, preferences };
         if (job.signal.aborted) return;
         const resumed = live.privateAgent
           ? resumeTopic(
@@ -441,6 +441,8 @@ export function Chat({
             sources.push(result.source);
             cards.push(...result.cards);
             r.state = { ...r.state, review: { ...plan, refs: result.refs ?? state.review?.refs } };
+            if (!plan.focus && !plan.coach && !plan.pricing)
+              prompts.push("حلّلي أدائي وحضّري خطة بيع");
             if (!plan.focus)
               prompts.push(
                 plan.days === 7 ? "آخر شهر" : "آخر أسبوع",
@@ -544,10 +546,22 @@ export function Chat({
         setPending("");
       });
   }
-  function useDraft(value: string) {
+  function copyDraft(value: string, slot = 0) {
     setThread({
       ...thread,
-      turns: turns.map((t) => (t.id === last.id ? { ...t, reply: { ...t.reply, draft: value } } : t)),
+      turns: turns.map((t) =>
+        t.id === last.id
+          ? {
+              ...t,
+              reply: {
+                ...t.reply,
+                ...(slot
+                  ? { variants: t.reply.variants?.map((v, i) => (i === slot - 1 ? value : v)) }
+                  : { draft: value }),
+              },
+            }
+          : t,
+      ),
     });
     void session.task(async () => {
       await session.access();
@@ -561,7 +575,11 @@ export function Chat({
       )
         throw new ReviewProblem("توقّفت المساعدة لهالخدمة.");
       await copyReply(value);
-      copy("نسختلك النص. ما انبعت شي.");
+      copy(
+        last.reply.variants?.length
+          ? "نسختلك البوست " + (slot + 1) + ". ما انبعت شي."
+          : "نسختلك النص. ما انبعت شي.",
+      );
     });
   }
   const examples = [
@@ -586,6 +604,19 @@ export function Chat({
       q: p ? "اكتبيلي بوست عن هالمنتج" : "بدي غسولين ومرطّب للمزة",
     },
   ];
+  const narrow = width < 375 || scale > 1.15;
+  const photo = offered && (
+    <PhotoLookup
+      key={last?.id ?? "new"}
+      env={env}
+      disabled={busy}
+      onPick={(name) => {
+        const value = (input.trim() ? input.trim() + " " : "") + "«" + name + "»";
+        if (value.length > 1200) session.setNote("اختصري رسالتك شوي قبل إضافة اسم المنتج.");
+        else setInput(value);
+      }}
+    />
+  );
   return (
     <View style={offered ? { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" } : { flex: 1 }}>
       <View
@@ -611,10 +642,35 @@ export function Chat({
           })}
         >
           <History size={17} color={c.inkSoft} />
-          <Txt kind="small" tone="soft">
+          <Txt kind="small" tone="soft" style={{ flexShrink: 1 }}>
             {balance?.remaining} وحدة · {plan === "warda" ? "شهري" : "يومي"}
           </Txt>
         </Pressable>
+        {offered && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="ذاكرة الكتابة وتفضيلاتي"
+            disabled={busy}
+            onPress={() => open("memory")}
+            style={({ pressed }) => ({
+              minHeight: 48,
+              minWidth: 48,
+              flexDirection: "row-reverse",
+              gap: 5,
+              justifyContent: "center",
+              alignItems: "center",
+              opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <NotebookPen size={19} color={c.brand} />
+            {!narrow && (
+              <Txt kind="small" tone="brand">
+                الذاكرة
+              </Txt>
+            )}
+          </Pressable>
+        )}
+        {narrow && photo}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="محادثة جديدة"
@@ -622,6 +678,8 @@ export function Chat({
           onPress={clearThread}
           style={({ pressed }) => ({
             minHeight: 48,
+            minWidth: 48,
+            justifyContent: "center",
             flexDirection: "row-reverse",
             gap: 5,
             alignItems: "center",
@@ -629,9 +687,11 @@ export function Chat({
           })}
         >
           <Plus size={18} color={c.brand} />
-          <Txt tone="brand" kind="small">
-            محادثة جديدة
-          </Txt>
+          {(!offered || !narrow) && (
+            <Txt tone="brand" kind="small">
+              محادثة جديدة
+            </Txt>
+          )}
         </Pressable>
       </View>
       <ScrollView
@@ -734,7 +794,7 @@ export function Chat({
             key={id}
             style={{ gap: 10 }}
             onLayout={(e) => {
-              if (last.id === id && r.cards?.length) {
+              if (last.id === id && (r.cards?.length || r.variants?.length)) {
                 answerTop.current = { id, y: e.nativeEvent.layout.y };
                 if (!busy && !permission) end();
               }
@@ -875,9 +935,11 @@ export function Chat({
                     .join("، ")}
                 </Txt>
               )}
-              {id !== last.id && !!r.draft && <Txt tone="soft">{r.draft}</Txt>}
+              {id !== last.id && !!r.draft && (
+                <Txt tone="soft">{[r.draft, ...(r.variants ?? [])].join("\n\n")}</Txt>
+              )}
             </View>
-            {id === last.id && !busy && (
+            {id === last.id && (!busy || (!!r.variants?.length && !pending)) && (
               <>
                 {r.kind !== "write" &&
                   r.ids.map((key, i) => {
@@ -933,7 +995,25 @@ export function Chat({
                     onPress={() => desk.viewProduct(r.ids[0])}
                   />
                 )}
-                {!!r.draft && <Message initial={r.draft} copy={useDraft} />}
+                {!!r.draft &&
+                  [r.draft, ...(r.variants ?? [])].map((draft, i) => (
+                    <Message
+                      key={id + "-" + i}
+                      initial={draft}
+                      disabled={busy}
+                      copyTitle={
+                        r.variants?.length ? "نسخ البوست " + (i + 1) : r.state.post ? "نسخ البوست" : undefined
+                      }
+                      caption={
+                        r.variants?.length
+                          ? "بوست " + (i + 1) + " من " + (r.variants.length + 1)
+                          : r.state.post
+                            ? "بوست جاهز للنسخ"
+                            : undefined
+                      }
+                      copy={(value) => copyDraft(value, i)}
+                    />
+                  ))}
                 {!!copied && (
                   <Txt tone="brand" accessibilityLiveRegion="polite">
                     {copied}
@@ -1039,6 +1119,7 @@ export function Chat({
           >
             <LayoutGrid size={22} color={c.brand} />
           </Pressable>
+          {!narrow && photo}
           <TextInput
             numberOfLines={offered ? 1 : undefined}
             testID="nature-ai-chat"

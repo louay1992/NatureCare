@@ -1,9 +1,11 @@
+import { customerReply, selectionDraft, type CustomerBrief } from "./customerReply.ts";
+import { marketingPost, type PostBrief } from "./marketingPost.ts";
 import { reviewPlan, reads, type ReviewPlan, type ReviewCard } from "./agentReview.ts";
 import type { Catalog, Order, Product, ProductOption } from "../model.ts";
 import { cents, orderStatusLabel } from "../model.ts";
 import { formatMoney } from "../../design/format.ts";
-import { normalize, empty, project, vocabulary, type Selection } from "./message.ts";
-import { objection, coaching, related, sellable, type Group } from "./followup.ts";
+import { normalize, empty, project, type Selection } from "./message.ts";
+import { coaching, related, sellable, type Group } from "./followup.ts";
 import type { catalogSearch } from "./catalogSearch.ts";
 import { systemFact, type Fact } from "./systemFacts.ts";
 
@@ -37,6 +39,8 @@ export type ChatState = {
   budget?: number;
   math?: { base: number; profit: number; fee: number; qty: number };
   selection?: Selection;
+  post?: PostBrief;
+  customer?: CustomerBrief;
   writing?: "later" | "expensive" | "post" | "reply" | "contact";
   training?: boolean;
   pending?: "compare" | "alternative" | "complement" | "write" | "design" | "fact";
@@ -51,6 +55,7 @@ export type Answer = {
   ids: string[];
   text: string;
   draft?: string;
+  variants?: string[];
   selection?: Selection;
   tool?: Tool;
   prompts?: string[];
@@ -82,6 +87,7 @@ export type Environment = {
   warda: boolean;
   disabled?: Group[];
   privateAgent?: boolean;
+  preferences?: { short: boolean; plain: boolean };
 };
 export function newChat(context?: { product?: string; order?: string }): ChatState {
   const ids = context?.product ? [context.product] : [];
@@ -110,11 +116,6 @@ function safeDraft(p: Product) {
   return p.name.replace(/\([^)]*ضمان[^)]*\)/g, "").trim();
 }
 function content(type: NonNullable<ChatState["writing"]>, rows: Product[], short: boolean) {
-  if (type === "later" || type === "expensive") return objection(type, short ? "short" : "warm");
-  if (type === "contact")
-    return short
-      ? "إذا لسا مهتمّة فيني ساعدك، وخدي راحتك بالقرار."
-      : "أهلاً فيكي، حبيت اسألك إذا ضلّ شي حابّة تعرفيه عن الخيارات. إذا الوقت مو مناسب خدي راحتك، أنا هون وقت بتحبّي.";
   const list = rows
     .slice(0, short ? 2 : 3)
     .map(safeDraft)
@@ -193,6 +194,10 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
       "تأكّدي من الرقم والاتصال وراجعي خيار إعادة الإرسال بشاشة الدخول. لا تشاركي رمز التحقّق معي أو مع أي شخص. إعدادات الحماية ضمن حسابي ثم الأمان.",
       { group: "account" },
     );
+  const reply = customerReply(raw, prior, env);
+  if (reply) return reply;
+  const post = marketingPost(raw, prior, env);
+  if (post) return post;
   const fact = systemFact(q, prior.fact);
   if (env.privateAgent) {
     const requestedDays = q.match(/(?:^| )(\d+) (?:يوم|ايام)(?: |$)/)?.[1];
@@ -201,7 +206,20 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
         q,
       ) ||
       (requestedDays && !["1", "7", "30"].includes(requestedDays));
-    if (otherPeriod && !/فريق|مسوق/.test(q) && (/طلبات|طلبيات|اوردرات/.test(q) || prior.review?.orders))
+    if (
+      warda &&
+      (otherPeriod || /اليوم/.test(q)) &&
+      /فريق|مسوقاتي/.test(q) &&
+      /اداء|حللي|مبيعات|مقارنه|قارني/.test(q)
+    )
+      return done(fresh(), "clarify", "فيني قارن أداء الفريق بآخر ٧ أو ٣٠ يوم كامل لحدّ مبارح.", {
+        group: "account",
+      });
+    if (
+      otherPeriod &&
+      !/فريق|مسوق/.test(q) &&
+      (/طلبات|طلبيات|اوردرات|ادائي|مبيعات|خطه (?:ال)?بيع/.test(q) || prior.review?.orders)
+    )
       return done(
         fresh(),
         "clarify",
@@ -449,29 +467,13 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
       { group: "sales", tool: "pricing" },
     );
   }
-  const tone = /اختصر|قصير|اقصر|قصري|سطرين|بسطر|٣ سطور/.test(q);
+  const tone =
+    /اختصر|قصير|اقصر|قصري|سطرين|بسطر|3 سطور/.test(q) ||
+    (!!env.preferences?.short && !/طويل|ادفي|مفصل|اطول/.test(q));
   const editText =
     /اختصر|قصري|خلي|ضيفي سؤال|بالشامي|الطف|ادفي|بلا ايموجي|بدون ايموجي|بدون اسعار|بلا سعر|حطيلي سؤال|للواتس|نسخه للواتس|لا تذكري|بلا ما اوعدها|اساليها|بس مسوده/.test(
       q,
     );
-  const objectionKind = /غالي|غاليه/.test(q)
-    ? "expensive"
-    : /بدي فكر|بدها تفكر/.test(q)
-      ? "later"
-      : /اختفت|ما ردت|تذكير|متابعه لبقه/.test(q)
-        ? "contact"
-        : undefined;
-  if (
-    objectionKind ||
-    (prior.writing && ["contact", "expensive", "later"].includes(prior.writing) && editText)
-  ) {
-    const writing = objectionKind ?? prior.writing!;
-    return done({ ...fresh(), writing }, "write", "جرّبي هالرد، وعدّليه قبل النسخ.", {
-      group: "practice",
-      draft: content(writing, [], tone),
-      prompts: ["اختصريه", "خلّيه أدفى"],
-    });
-  }
   if (/دربيني|تدريب|مثلي دور|تدربي/.test(q))
     return done(
       { ...fresh(), training: true },
@@ -499,36 +501,11 @@ export function answer(raw: string, prior: ChatState, env: Environment): Answer 
       q,
     ) && !/اكتب|صوره|الفرق|مقارنه|معلومات|صمم|اعرف|منتجات|خيارات|شو الموجود|سيرومات بس/.test(q);
   if (correction || buying) {
-    const selection = project(
-      raw,
-      correction ? prior.selection! : empty(),
-      env.known ?? vocabulary([...index.values()]),
-      catalog.provinces,
-      catalog.areas,
-    );
-    if (
-      selection.intent === "manual" ||
-      selection.intent === "medical" ||
-      !selection.lines.length ||
-      selection.lines.some((l) => l.qty < 1 || l.qty > 10000)
-    )
-      return done(prior, "clarify", "شو اسم المنتج والعدد؟ اكتبي اسم المنطقة بس، بلا اسم الزبونة أو رقمها.", {
+    return (
+      selectionDraft(raw, correction ? prior.selection : undefined, env) ??
+      done(prior, "clarify", "شو اسم المنتج والعدد؟ اكتبي اسم المنطقة بس، بلا اسم الزبونة أو رقمها.", {
         group: "sales",
-      });
-    const region = catalog.areas.find((a) => a.id === selection.area);
-    const summary = selection.lines
-      .map(
-        (l) =>
-          ((l.id && index.get(l.id)?.name) || [l.term, ...l.hints].join(" ").trim() || "عبوة للتحديد") +
-          " × " +
-          l.qty,
-      )
-      .join("، ");
-    return done(
-      { ...fresh(), selection },
-      "draft",
-      summary + (region ? " · " + region.name : "") + "\nفيني عدّل الكميات هون. ما انضاف شي للسلة.",
-      { selection, group: "sales" },
+      })
     );
   }
   const asked = fields.find(([, pattern]) => pattern.test(q))?.[0];

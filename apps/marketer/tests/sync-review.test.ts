@@ -153,7 +153,8 @@ test("prices that wait for the server's confirmation say so, with the time of th
   const app = read("live/App.tsx"), shell = read("live/Shell.tsx");
   assert.match(app, /setUnconfirmedAt\(out\.mode === "wait" \? catalogueSync\.current\.at : undefined\)/, "a wait confirms nothing; any other answer does");
   assert.match(app, /setUnconfirmedAt\(kept\.at\)/, "the copy kept on the phone is as old as its own time");
-  assert.match(shell, /\{!offline && pricesShown && unconfirmedAt !== undefined && <PriceCheckNotice since=\{unconfirmedAt\} \/>\}/);
+  assert.match(shell, /\{!shownOffline && pricesShown && shownUnconfirmedAt !== undefined && <PriceCheckNotice since=\{shownUnconfirmedAt\} \/>\}/);
+  assert.match(shell, /useBannerPress\(offline, unconfirmedAt\)/, "like the offline banner, it never moves the screen under a press");
   assert.match(shell, /<OfflineBanner syncedAt=\{cachedAt \?\? unconfirmedAt \?\? syncedNow\}/);
   // The toast of the return says «محدّثة الآن» only when they are: seen in a browser over a store-wide event being prepared.
   assert.match(shell, /: unconfirmedAt !== undefined \? PRICES_WAIT_AFTER_RETURN : "البيانات محدّثة الآن\."/);

@@ -36,6 +36,7 @@ export type Book = import("./expansion").WorkspaceBook & {
   threads: Thread[];
   tone?: Tone;
   memoryOf?: string;
+  writing?: import("./writingMemory").WritingRecord;
   auto?: boolean;
   disabled?: boolean;
   muted: Record<string, number>;

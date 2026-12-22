@@ -43,7 +43,7 @@ export function SalesDesk(
   const [remote, setRemote] = useState(false);
   const [thread, setThread] = useState(() => startChat(context));
   const search = useMemo(() => catalogSearch(index, catalog.categories), [index, catalog.categories]);
-  function follow(gift = false, target?: Tool, reply?: Answer) {
+  function follow(gift = false, target?: Tool, reply?: Answer, suggestion?: Entry["suggestion"]) {
     void task(async () => {
       const a = await session.access();
       const board = await lab.board();
@@ -56,10 +56,12 @@ export function SalesDesk(
         gift && reply?.state.area && board.routes.sales.provider === "local"
           ? await io.options(reply.state.area)
           : undefined;
-      await session.access();
+      const current = await session.access();
       if (target === "orders" && !today && board.routes.orders.provider === "local")
         throw new ReviewProblem("تعذّر فتح المتابعات. راجعي سجل الطلبات.");
       enter({
+        privateChat: !!(props.conversation && current.conversation),
+        suggestion,
         target,
         reply,
         giftOptions,
@@ -322,7 +324,7 @@ export function SalesDesk(
     setMessage("");
     session.setNote("");
   };
-  const open = (tool: Tool, r?: Answer) => {
+  const open = (tool: Tool, r?: Answer, suggestion?: Entry["suggestion"]) => {
     if (tool === "day") {
       showDay(true);
       toTop();
@@ -349,7 +351,7 @@ export function SalesDesk(
     if (tool === "wallet") return props.visit("wallet");
     if (tool === "quote" && r?.state.focus)
       return begin({ ...empty(), intent: "ask", lines: [lineForId(r.state.focus)] });
-    follow(tool === "gift", tool, r);
+    follow(tool === "gift", tool, r, suggestion);
   };
   if (mode === "chat" && !day && !entry && !hidden && !paused)
     return (
