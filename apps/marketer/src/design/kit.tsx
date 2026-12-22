@@ -3,7 +3,6 @@ import { rowLayout } from "./webLayout";
 import { KeyboardFocus } from "./KeyboardFocus";
 import {
   ActivityIndicator,
-  Animated as Native,
   Platform,
   Pressable,
   StyleSheet,
@@ -17,29 +16,20 @@ import {
   type ViewStyle,
 } from "react-native";
 import { ActionPressable } from "./ActionPressable";
-import Animated, {
-  cubicBezier,
-  FadeIn,
-  FadeOut,
-  ReduceMotion,
-  useAnimatedStyle,
-  useSharedValue,
-} from "react-native-reanimated";
+import Animated, { cubicBezier, FadeOut, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useFeedback } from "./Feedback";
 import { useSound } from "../sound/SoundProvider";
-import { duration, ease, type SoundId } from "@naturecare/ui";
-import { native } from "@naturecare/ui/src/motion";
+import type { SoundId } from "@naturecare/ui";
 import { SuccessCheck } from "./SuccessCheck";
 import { LinearGradient } from "expo-linear-gradient";
 import { CheckCircle2, Eye, EyeOff, Send, type LucideIcon } from "lucide-react-native";
 import { MotionIcon } from "./MotionIcon";
 import { ToggleIcon } from "./StateIcon";
 import { font, radius, scale, shadow, space, tabular, touch, type TypeRole } from "./tokens";
-import { FocusGlow, StatePanel } from "@naturecare/ui";
+import { Landing, FocusGlow, StatePanel } from "@naturecare/ui";
 import { useCorners, usePalette, useTextScale, useThemeName, themedStyles } from "./Theme";
 import { accentInk, isDark } from "./palettes";
-import { timing, useReducedMotionSetting } from "./motion";
-import { landFade } from "./readableFade";
+import { timing } from "./motion";
 import { SkeletonBlock } from "@naturecare/ui/src/Skeleton";
 
 // ---- Text -------------------------------------------------------------------------------------------------
@@ -390,11 +380,11 @@ export function Field({
       </View>
       </FocusGlow>
       {!!error && (
-        <Animated.View entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}>
+        <Landing ms={140}>
           <Txt kind="small" tone="danger" accessibilityRole="alert" accessibilityLiveRegion="polite">
             {error}
           </Txt>
-        </Animated.View>
+        </Landing>
       )}
       {!error && !!hint && (
         <Txt kind="caption" tone="faint">
@@ -546,32 +536,13 @@ export function Banner({
   const tones = useTones();
   const textScale = useTextScale();
   const t = tones[tone];
-  // Its entrance is the kit's own fade, not Reanimated's `entering`: on Android that one mounts the view at opacity 0 and
-  // keeps the way back in its native bookkeeping, which can lose the last frame when React commits as the fade ends. No
-  // later render brings the message back, as its style names no opacity (reanimated#12021 is a sibling of this loss).
-  // Here the message always lands: when the fade ends, is cut short, or never reports.
-  const reduced = useReducedMotionSetting();
-  const [fade] = useState(() => new Native.Value(reduced ? 1 : 0));
-  const [settled, setSettled] = useState(reduced);
-  useEffect(() => {
-    if (!animate || settled) return;
-    // Opacity 1 goes down both ways: setValue to the native driver, whose last opacity Android keeps over React's, and
-    // the render to React's own style. `fade` stays attached at rest, so the native side cannot miss it.
-    const land = () => { fade.setValue(1); setSettled(true); };
-    if (reduced) { land(); return; }
-    return landFade((ended) => {
-      const run = Native.timing(fade, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native });
-      run.start(ended);
-      return () => run.stop();
-    }, land, duration.feedback * 2);
-  }, [animate, settled, reduced, fade]);
-  const Container = (animate ? Native.View : View) as typeof Native.View;
+  // A result or an error: its entrance always lands readable (Landing), whatever happens to its animation.
   const banner = (
-    <Container
+    <Landing
+      play={animate}
       accessibilityLiveRegion="polite"
       accessibilityRole={announce ? "alert" : undefined}
-      style={[{ backgroundColor: t.bg, borderRadius: radius.md, borderCurve: "continuous", padding: space.md, gap: space.sm },
-        animate && { opacity: fade }]}
+      style={{ backgroundColor: t.bg, borderRadius: radius.md, borderCurve: "continuous", padding: space.md, gap: space.sm }}
     >
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
         {tone === "success" && <MotionIcon icon={CheckCircle2} size={19} color={t.fg} selected />}
@@ -582,7 +553,7 @@ export function Banner({
         </Txt>
       </View>
       {action && <Button small variant="ghost" title={action.title} onPress={action.onPress} />}
-    </Container>
+    </Landing>
   );
   // Leaving is still Reanimated's: it holds the removed view for the fade, and never hides one that stays.
   return animate ? <Animated.View exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)}>{banner}</Animated.View> : banner;
