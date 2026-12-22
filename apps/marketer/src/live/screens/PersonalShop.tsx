@@ -42,6 +42,8 @@ import { client, ServerError } from "../api";
 import { vault } from "../vault";
 import { OffersCard } from "./PersonalOffers";
 import { applyOffers, offerLines } from "../balance";
+import { PriceChangeCard } from "../storefront/PriceChange";
+import { priceChange, pricedAgain, quoteRefused, requestKey, type Seen } from "../storefront/reconfirm";
 import {
   personalOrders,
   personalOrderState,
@@ -102,6 +104,10 @@ export function PersonalShop({
   const [rewardVoucher, setRewardVoucher] = useState<string | null>(null);
   const [basketGift, setBasketGift] = useState<string | null>(null),
     [giftNotice, setGiftNotice] = useState("");
+  // The price she agreed to last: a new one is shown beside it and confirmed again (storefront/reconfirm.ts).
+  const [seen, setSeen] = useState<Seen<PersonalQuote> | null>(null),
+    [sameAgain, setSameAgain] = useState(false);
+  const priceMove = seen && quote ? priceChange(seen.quote, quote) : null;
   const [view, setView] = useState<"shop" | "checkout" | "history">(initialView ?? "shop"),
     [confirmation, setConfirmation] = useState<string>();
   const [busy, setBusy] = useState(false),
@@ -211,7 +217,7 @@ export function PersonalShop({
     return () => sub.remove();
   }, [walletLock]);
   /** Runs one action at a time; its failure is shown `at` the place that asked for it (the page by default). */
-  async function run(task: () => Promise<void>, at: ErrorAt = "page") {
+  async function run(task: () => Promise<unknown>, at: ErrorAt = "page") {
     if (running.current) return;
     running.current = true;
     setBusy(true);
@@ -243,10 +249,15 @@ export function PersonalShop({
     const q = await personalOrders.quote(team, area, items, gift, rewardVoucher);
     setQuote(q);
     const kept = readBasket(q.basket)?.chosen ?? null;
+    const key = (chosen: string | null) => requestKey({ balance: true, province: team, area, items: items.map((i) => ({ ...i, profit: 0 })), options: null, gift: chosen, voucher: rewardVoucher });
+    const next = pricedAgain(seen, key(gift), key(kept), q);
+    setSeen(next);
+    setSameAgain(false);
     if (gift && kept !== gift) {
       setBasketGift(null);
       setGiftNotice(basketDroppedText(readBasket(q.basket)));
     } else setGiftNotice("");
+    return q;
   }
   function pickGift(gift: string | null) {
     setBasketGift(gift);
@@ -264,6 +275,7 @@ export function PersonalShop({
       if (!quote) throw Error("راجعي السعر والرصيد أولاً.");
       if (quote.remaining < 0)
         throw Error("الرصيد المتاح لا يكفي للطلب والتوصيل.");
+      if (priceMove) throw Error("تغيّر السعر منذ راجعتِه. راجعيه ووافقي عليه قبل الإرسال.");
       packet = {
         p_request: randomUUID(),
         p_revision: quote.revision,
@@ -290,6 +302,12 @@ export function PersonalShop({
         await vault.remove(key + ".pending");
         setPending(null);
         setQuote(undefined);
+        // The price moved: nothing was created, and the new one is shown beside the one she agreed to.
+        if (quoteRefused(e.message)) {
+          const fresh = await review();
+          setSameAgain(!!quote && !priceChange(quote, fresh));
+          return;
+        }
       }
       throw e;
     }
@@ -304,6 +322,7 @@ export function PersonalShop({
     setRewardVoucher(null);
     setBasketGift(null);
     setQuote(undefined);
+    setSeen(null);
     setView("history");
     onChanged?.();
     await refresh(team || undefined);
@@ -654,8 +673,11 @@ export function PersonalShop({
                   </Txt>
                   {/* Basket gifts, just before she confirms (owner, 7 December 2026). */}
                   <QuoteBasket basket={quote.basket} tiers={readBasketTiers(context.basket_offers)} arrive balance testID="personal-basket" />
-                  <QuoteBasketGift basket={quote.basket} busy={busy} testID="personal-basket-gift" onPick={pickGift} />
+                  <QuoteBasketGift basket={quote.basket} busy={busy || !!priceMove} testID="personal-basket-gift" onPick={pickGift} />
                   {!!giftNotice && <Banner tone="warning" message={giftNotice} />}
+                  {sameAgain && !priceMove && <Banner tone="info" message="تحققنا من السعر من جديد ولم يتغيّر عليكِ شيء. أكّدي الطلب." />}
+                  {priceMove && <PriceChangeCard change={priceMove} total="يُحجز من رصيدك" money={money} busy={busy}
+                    accept={() => { if (seen) setSeen({ keys: seen.keys, quote }); }} testID="personal-price-change" />}
                   <View ref={keyboardAction} collapsable={false} style={{ gap: space.sm }}>
                     {checkoutError}
                     <Button
@@ -663,7 +685,7 @@ export function PersonalShop({
                       send
                       loading={busy}
                       disabled={
-                        quote.remaining < 0 || context.enabled === false
+                        quote.remaining < 0 || context.enabled === false || !!priceMove
                       }
                       onPress={() => void run(send, "checkout")}
                     />

@@ -4,7 +4,7 @@ import { supervisorApp } from "./variant";
 import { voucherSelection, wheelSaleBonus } from "./plus/wheelStock";
 import { receiptRef } from "./plus/rewardVoucherModel";
 import { promiseProblem, matchDelivery, type AdvertisedOrder } from "./studio/price";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { checkoutCustomer, type Catalog, type Customer, type Item, type Quote, type Submission } from "./model";
 import { endedMessage, endedOffers } from "../../../../packages/naturecare-ui/src/offer.ts";
@@ -19,13 +19,14 @@ import { productIndex } from "./storefront/options";
 import { discountLines, endedFree } from "./storefront/freeOffers";
 import { basketDroppedText, readBasket } from "../../../../packages/naturecare-ui/src/basket.ts";
 import { itemsWithConsent, readRefusal, type CheckLine, type WaitConsent } from "./storefront/availability";
+import { priceChange, priceStamp, pricedAgain, quoteRefused, requestKey, type Seen } from "./storefront/reconfirm";
 
 /** A cart line as the balance functions take it: no profit; a line sold without its offer says so. */
 const personalItem = (item: Item) => ({ product_id: item.product_id, qty: item.qty, ...(item.offer === false ? { offer: false as const } : {}),
   ...(item.wait ? { wait: item.wait } : {}) });
 
 export const blankCustomer = (): Customer => ({ name: "", phone: "", address: "", note: "" });
-type Draft = { ad?: AdvertisedOrder | null; cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice; basketGift?: string | null; rewardVoucher?: string | null };
+type Draft = { ad?: AdvertisedOrder | null; cart: Item[]; customer: Customer; province: string; area: string; quote?: Quote | null; fromBalance?: boolean; balanceQuote?: PersonalQuote | null; balanceTeam?: string; choice?: CheckoutChoice; basketGift?: string | null; rewardVoucher?: string | null; seen?: Seen | null };
 
 /** The basket gift a quote holds (the one she picked, when a reached tier still offers it). */
 const quotedGift = (basket: unknown) => readBasket(basket)?.chosen ?? undefined;
@@ -66,6 +67,18 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
   // The availability gate refused the send (server 20261213100000): the lines it named, shown beside each line until the
   // next check; the cart and the customer stay as they were.
   const [refusal, setRefusal] = useState<{ lines: CheckLine[]; at: number } | null>(null);
+  // The price she agreed to last (storefront/reconfirm.ts): it stays the reference until she agrees to another, so a price
+  // that moved is always shown beside it and confirmed again. Kept with the draft.
+  const [seen, setSeen] = useState<Seen | null>(null);
+  // Whether the quote on screen is the server's word now. A quote restored from the phone, refused at the send or touched
+  // by a synced change (`uncheck`) is only the last price she reviewed: it is asked again, and nothing is sent on it.
+  const [checked, setChecked] = useState(false);
+  const [unchecks, setUnchecks] = useState(0);
+  // Refused for its price, asked again and nothing she sees moved: she is told, or her tap would seem to have done nothing.
+  const [sameAgain, setSameAgain] = useState(false);
+  const refusedPrice = useRef(false);
+  // What the catalogue on the phone said about this order when it was priced (priceStamp).
+  const [stamp, setStamp] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState("");
   // A failed restore can be tried again from the cart (owner's brief, 7 December 2026: the error stays until a result).
@@ -93,6 +106,12 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
           if (d.choice) setChoiceState({ ...blankChoice(), ...d.choice, door: { ...blankChoice().door, ...d.choice.door } });
           setBasketGift(d.basketGift ?? null);
           setRewardVoucherState(d.rewardVoucher ?? null);
+          // A draft of an earlier build holds the quote alone: that quote is the price she saw.
+          const q = d.fromBalance ? d.balanceQuote : d.quote;
+          const key = requestKey({ balance: d.fromBalance === true, province: d.province, area: d.area, items: d.cart ?? [],
+            options: d.choice && d.quote?.payment_method ? optionsPacket(d.choice) : null, gift: d.basketGift ?? null, voucher: d.rewardVoucher ?? null });
+          setSeen(d.seen ?? (q ? { keys: [key], quote: q } : null));
+          setChecked(false);
         }
         if (p) setPending(p);
         setReady(true);
@@ -111,26 +130,45 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
   }, [draftKey]);
   useEffect(() => {
     if (!ready || pending) return;
-    void saveDraft({ ad, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, rewardVoucher }).then(() => {
+    void saveDraft({ ad, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, rewardVoucher, seen }).then(() => {
       if (mounted.current) setStorageError("");
     }).catch(() => {
       if (mounted.current) setStorageError("تعذر حفظ مسودة الطلب على الجهاز.");
     });
-  }, [ready, pending, ad, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, rewardVoucher, saveDraft]);
+  }, [ready, pending, ad, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, rewardVoucher, seen, saveDraft]);
 
   async function flushDraft() {
     if (!ready || pending) {
       await saves.current;
       return;
     }
-    await saveDraft({ ad, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, rewardVoucher });
+    await saveDraft({ ad, cart, customer, province, area, quote, fromBalance, balanceQuote, balanceTeam, choice, basketGift, rewardVoucher, seen });
   }
 
   const forget = useCallback(() => {
     setQuote(null);
     setBalanceQuote(null);
     setEstimate(null);
+    setSameAgain(false);
   }, []);
+  /** The price on screen is no longer known to be the price: it is asked again before anything is sent on it. */
+  const uncheck = useCallback(() => { setChecked(false); setUnchecks((n) => n + 1); }, []);
+  /** A price the server just gave, for this request (`effective`: as its answer left the request). */
+  const priced = (q: Quote | PersonalQuote, key: string, effective: string, catalog?: Catalog, now?: number) => {
+    const next = pricedAgain(seen, key, effective, q);
+    setSeen(next);
+    setChecked(true);
+    setSameAgain(refusedPrice.current && !priceChange(next.quote, q));
+    refusedPrice.current = false;
+    setStamp(catalog ? priceStamp(catalog, cart, area, now) : null);
+  };
+  const keyFor = (options: ReturnType<typeof optionsPacket> | null, gift: string | null, items: Item[] = cart) =>
+    requestKey({ balance: fromBalance, province, area, items, options, gift, voucher: rewardVoucher });
+  const shown = fromBalance ? balanceQuote : quote;
+  /** What moved since the price she agreed to; null when there is nothing to agree to. */
+  const change = useMemo(() => (seen && shown ? priceChange(seen.quote, shown) : null), [seen, shown]);
+  /** Her yes to the new price: from here on it is the price she agreed to. */
+  const acceptPrice = () => { if (seen && shown) setSeen({ keys: seen.keys, quote: shown }); };
   const changeCart = useCallback((next: Item[]) => {
     setRefusal(null);
     if (!next.length) setAd(null);
@@ -196,7 +234,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
     lastLines.current = null;
     forget();
   }
-  async function matchAdvertisedOrder(catalog: Catalog) {
+  async function matchAdvertisedOrder(catalog: Catalog, now?: number) {
     if (!ad || !quote || pending || fromBalance || rewardVoucher) throw Error("راجعي الطلب قبل تعديل الربح.");
     const products = productIndex(catalog);
     const proposal = matchDelivery(ad,quote,cart,(id)=>products.get(id)?.max_profit);
@@ -207,6 +245,11 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
     if (!mounted.current) return;
     setCart(proposal.items);
     setQuote(fresh);
+    // She agreed to this very change of her profit: its price is the one she agreed to.
+    const key = keyFor(quote.payment_method ? optionsPacket(choice) : null, basketGift, proposal.items);
+    setSeen({ keys: [key], quote: fresh });
+    setChecked(true);
+    setStamp(priceStamp(catalog, proposal.items, area, now));
     lastLines.current = fresh.items;
     checkGift(fresh.basket,basketGift);
   }
@@ -238,10 +281,10 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
   }
 
   /** Picks the basket gift (or removes it, null) and prices the order again with it. */
-  async function pickBasketGift(gift: string | null, catalog?: Catalog, options?: CheckoutOptions | null) {
+  async function pickBasketGift(gift: string | null, catalog?: Catalog, options?: CheckoutOptions | null, now?: number) {
     setBasketGift(gift);
     setGiftNotice("");
-    return review(catalog, options, gift);
+    return review(catalog, options, gift, now);
   }
 
   /** Price a proposed replacement with the same account, payment, gifts and voucher as review.
@@ -275,7 +318,8 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
     };
   }
 
-  async function review(catalog?: Catalog, options?: CheckoutOptions | null, gift: string | null = basketGift) {
+  /** `now`: the clock the screen reads its offers by, so a price is asked again when one ends there (priceStamp). */
+  async function review(catalog?: Catalog, options?: CheckoutOptions | null, gift: string | null = basketGift, now?: number) {
     const shipping = !fromBalance && isShipping(options);
     checkoutCustomer(orderCustomer(customer, shipping), shipping);
     if (!area || !province || !cart.length) throw Error("اختاري المحافظة والمنطقة وأضيفي منتجاً.");
@@ -287,6 +331,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
       const q = await personalOrders.quote(context.team_id, area, cart.map(personalItem), gift, rewardVoucher);
       setBalanceTeam(context.team_id);
       setBalanceQuote(q);
+      priced(q, keyFor(null, gift), keyFor(null, quotedGift(q.basket) ?? null), catalog, now);
       checkGift(q.basket, gift);
       if (q.remaining < 0) throw Error(balanceShort);
       return q;
@@ -296,6 +341,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
     if (problem) throw Error(problem);
     // A shipping area always goes through v2 (street, cash): only v2 takes a shipping order without a street address.
     const chosen = hasChoices(options) || shipping ? allowedChoice(choice, options) : null;
+    const asked = keyFor(chosen ? optionsPacket(choice) : null, gift);
     if (chosen && (chosen.mode !== choice.mode || chosen.payment !== choice.payment)) setChoiceState(chosen);
     try {
       const q = await service.quote(province, area, cart, chosen ? optionsPacket(chosen) : undefined, gift, rewardVoucher, supervisorSale);
@@ -306,6 +352,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
       setOfferNotice(endedMessage([...endedOffers(before, q.items ?? []), ...(catalog ? endedFree(cart, catalog, q.items ?? []) : [])]));
       lastLines.current = q.items ?? null;
       setQuote(q);
+      priced(q, asked, keyFor(chosen ? optionsPacket(chosen) : null, quotedGift(q.basket) ?? null), catalog, now);
       checkGift(q.basket, gift);
       return q;
     } catch (problem) {
@@ -334,6 +381,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
     await saves.current;
     await vault.remove(draftKey).catch(() => {});
     setEstimate(null);
+    setSeen(null);
     changeCart([]);
     setCustomer(blankCustomer());
     clearPlace();
@@ -366,6 +414,8 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
   async function deliver(selection?: Submission["p_service"]): Promise<string> {
     let packet = pending;
     if (!packet) {
+      if (shown && !checked) throw Error("نتحقق من السعر أولاً. راجعي الطلب ثم أرسليه.");
+      if (change) throw Error("تغيّر السعر منذ راجعتِه. راجعيه ووافقي عليه قبل الإرسال.");
       if (ad) {
         if (!quote || fromBalance) throw Error("راجعي سعر إعلان الزبونة أولاً.");
         const problem = promiseProblem(ad,quote);
@@ -420,13 +470,19 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
           setArea(packet.p_area);
         }
         setCustomer(packet.p_customer);
-        forget();
+        // Nothing was created. The price she reviewed stays on screen as the last one she saw, to be asked again: a new
+        // price is then shown beside it, never put in its place silently.
+        refusedPrice.current = quoteRefused(e.message);
+        setSameAgain(false);
+        setEstimate(null);
+        uncheck();
         setPending(null);
       }
       throw e;
     }
     if (!id) throw Error("تعذر تأكيد الاستلام. أعيدي التحقق من نفس الإرسال.");
     lastLines.current = null;
+    setSeen(null);
     setOfferNotice("");
     setRefusal(null);
     await saves.current;
@@ -446,6 +502,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp) {
 
   return { ad, startAdvertisedOrder, matchAdvertisedOrder, owner, supervisorSale, offerNotice, cart, customer, province, area, quote, estimate, balanceQuote, fromBalance, setFromBalance, pending, sending, ready, storageError, retryRestore, upsert, remove, changeCart, setPlace, editCustomer, setQuote: clearQuote, previewCart, review, send, queue, resume, flushDraft,
     choice, setChoice, orderCustomer, basketGift, giftNotice, pickBasketGift, rewardVoucher, setRewardVoucher, setLineWait, refusal,
+    checked, unchecks, uncheck, stamp, change, acceptPrice, sameAgain,
     clearRefusal: useCallback(() => setRefusal(null), []) };
 }
 export type Sales = ReturnType<typeof useSales>;

@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { service, ServerError } from "./api";
 import { vault } from "./vault";
-import { priceMoved, quoteChange, readOutbox, type OutboxEntry } from "./storefront/outboxModel";
+import { priceMoved, quoteChange, readOutbox, retried, type OutboxEntry } from "./storefront/outboxModel";
+import { orderMargin } from "./storefront/reconfirm";
 import { createSyncScheduler } from "../../../../packages/naturecare-ui/src/syncScheduler";
 import { OUTBOX_RETRY } from "./workspaceSync";
 
@@ -64,12 +65,12 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
             const reason = quoteChange(entry.expected, quote);
             if (reason) {
               await patch(entry.id, { state: "review", review: { revision: quote.revision, items_total: quote.items_total,
-                delivery_fee: quote.delivery_fee, total: quote.total, reason } });
+                delivery_fee: quote.delivery_fee, total: quote.total, reason, priced: quote } });
               continue;
             }
             packet = { ...packet, p_revision: quote.revision };
             // The fixed revision is stored before the order leaves the phone, so every resend is the same packet.
-            await patch(entry.id, { packet, expected: { ...entry.expected, delivery_fee: quote.delivery_fee, total: quote.total } });
+            await patch(entry.id, { packet, priced: quote, expected: { ...entry.expected, delivery_fee: quote.delivery_fee, total: quote.total } });
           }
           await patch(entry.id, { reached: true, attempts: entry.attempts + 1 });
           const orderId = await service.submit(packet, supervisorSale);
@@ -100,15 +101,18 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
     void flush();
   }, [commit, flush]);
   const retry = useCallback(async (id: string) => {
-    await patch(id, { state: "queued", error: undefined });
+    const entry = list.current.find((e) => e.id === id);
+    if (entry) await patch(id, retried(entry));
     void flush();
   }, [patch, flush]);
   /** She accepts the new price the server quoted: the entry is sent with that revision. */
   const accept = useCallback(async (id: string) => {
     const entry = list.current.find((e) => e.id === id);
     if (!entry?.review) return;
-    await patch(id, { state: "queued", review: undefined, packet: { ...entry.packet, p_revision: entry.review.revision },
-      expected: { ...entry.expected, items_total: entry.review.items_total, delivery_fee: entry.review.delivery_fee, total: entry.review.total } });
+    const { priced } = entry.review;
+    await patch(id, { state: "queued", review: undefined, packet: { ...entry.packet, p_revision: entry.review.revision }, ...(priced ? { priced } : {}),
+      expected: { items_total: entry.review.items_total, delivery_fee: entry.review.delivery_fee, total: entry.review.total,
+        profit: (priced && orderMargin(priced)) ?? entry.expected.profit } });
     void flush();
   }, [patch, flush]);
   const remove = useCallback((id: string) => commit(list.current.filter((e) => e.id !== id)), [commit]);

@@ -4,7 +4,7 @@ import { SEND_CONFIRMATION, SYNC_INTERVAL, initialLanes, labelsDue, lanesAfterSy
 import { watchConnection } from "./connection";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
-import { server } from "./api";
+import { server, ServerError } from "./api";
 import type { Launch } from "./natureAi/SalesAssistant";
 import { Studio } from "./studio/StudioEntry";
 import { useTemplates } from "./studio/useTemplates";
@@ -1098,7 +1098,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     // Already running another operation: nothing was tried, so nothing failed (undefined, not false).
     if (locked.current) return undefined;
     return run(async () => {
-      const id = await sales.send(selection);
+      const id = await sales.send(selection).catch((problem) => {
+        // Refused for good: what the server sells moved, and the catalogue on this phone is older. One light sync, so
+        // her cart shows the product, the price or the limit the refusal speaks of.
+        if (problem instanceof ServerError && problem.definitive) void refresh({ light: true }).catch(() => {});
+        throw problem;
+      });
       if (!mounted.current) return;
       setConfirmationWallet(wallet);
       setLayers((current) => current[current.length - 1]?.k === "checkout" ? current : [{ k: "checkout" }]);
@@ -1670,7 +1675,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             </>}
             {top.k === "checkout" && catalogWaiting && <CartTemplate />}
             {top.k === "checkout" && !catalogWaiting && <CheckoutScreen cartShape={prefs.storefront.cartIcon} queued={outbox.entries.find((entry) => entry.id === queuedId)} keepOffline={keepOffline}
-              outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
+              outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} openCart={() => setLayers([{ k: "cart" }])} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
               confirmationId={confirmationId} confirmationWallet={confirmationWallet} walletLocked={protection.locks.wallet} autofill={prefs.storefront.autofillFromBalance}
               openWalletOrders={() => { setConfirmationId(undefined); setLayers([{ k: "personalShop", view: "history" }]); }} backToOrders={() => go("orders")} refresh={() => void run(refresh)}
               openOrder={(id) => {

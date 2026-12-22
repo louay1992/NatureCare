@@ -7,6 +7,7 @@ import type { Meaning } from "./meaning";
 import type { OptionsPacket } from "./checkoutOptions";
 import { productIndex } from "./options.ts";
 import { linePreview } from "./freeOffers.ts";
+import { orderMargin, type Priced } from "./reconfirm.ts";
 
 export type OutboxState = "queued" | "sending" | "sent" | "failed" | "review";
 export type OutboxPacket = {
@@ -34,13 +35,17 @@ export type OutboxEntry = {
   /** A submit with a fixed revision left the phone at least once: the order may already exist on the server. */
   reached?: boolean;
   error?: string;
-  review?: { revision: string; items_total: number; delivery_fee: number; total: number; reason: string };
+  review?: { revision: string; items_total: number; delivery_fee: number; total: number; reason: string; priced?: Priced };
+  /** The price she confirmed, line by line, so a new one is shown beside it (absent on entries kept by older builds). */
+  priced?: Priced;
   orderId?: string;
   sentAt?: number;
 };
 
 // A line's `offer` is only set on a predicted free line (role «free», phase 5), so the review shows it as the quote would.
-export type OfflineEstimate = OutboxTotals & { lines: { name: string; qty: number; unit_price: number; offer?: unknown }[]; missing: string[]; place: string };
+export type OfflineEstimate = OutboxTotals & { lines: { name: string; qty: number; unit_price: number; offer?: unknown }[]; missing: string[]; place: string;
+  /** The same estimate as a quote reads, with each line's product and her profit. */
+  priced?: Priced };
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
@@ -52,6 +57,7 @@ export function offlineEstimate(catalog: Catalog, cart: Item[], province: string
   let itemsTotal = 0;
   let profit = 0;
   const free: OfflineEstimate["lines"] = [];
+  const items: Priced["items"] = [], gifts: Priced["items"] = [];
   for (const item of cart) {
     const product = byId.get(item.product_id);
     if (!product) { missing.push(item.product_id); continue; }
@@ -61,6 +67,7 @@ export function offlineEstimate(catalog: Catalog, cart: Item[], province: string
     const unit = priced.line ? priced.unit : cents(Number(product.price) + Number(item.profit));
     const each = priced.line ? priced.profit : Number(item.profit);
     lines.push({ name: product.name, qty: item.qty, unit_price: unit });
+    items.push({ product_id: product.id, name: product.name, qty: item.qty, unit_price: unit, profit: each });
     itemsTotal += unit * item.qty;
     profit += each * item.qty;
     const extra = priced.free?.line;
@@ -68,6 +75,7 @@ export function offlineEstimate(catalog: Catalog, cart: Item[], province: string
       const o = priced.free.offer;
       free.push({ name: extra.name, qty: extra.qty, unit_price: 0, offer: { id: o.id, kind: o.kind, role: "free", title: o.title, buy_qty: o.buy_qty, get_qty: o.get_qty,
         gift_product_id: o.gift_product_id, gift_name: o.gift_name, ends_at: o.ends_at, for_product: product.id } });
+      gifts.push({ product_id: extra.product_id, name: extra.name, qty: extra.qty, unit_price: 0, profit: 0, offer: { role: "free" } });
     }
   }
   lines.push(...free);
@@ -78,17 +86,29 @@ export function offlineEstimate(catalog: Catalog, cart: Item[], province: string
   return {
     items_total: cents(itemsTotal), delivery_fee: fee, total: fee == null ? null : cents(itemsTotal + fee), profit: cents(profit),
     lines, missing, place: [provinceName, place?.name].filter(Boolean).join(" · "),
+    priced: { items: [...items, ...gifts], items_total: cents(itemsTotal), delivery_fee: fee, total: fee == null ? null : cents(itemsTotal + fee) },
   };
 }
 
-/** Why a fresh server quote needs her decision before sending, or null when it matches what she confirmed. */
-export function quoteChange(expected: OutboxTotals, quote: Pick<Quote, "items_total" | "delivery_fee" | "total">): string | null {
+/** Why a fresh server quote needs her decision before sending, or null when it matches what she confirmed: the products,
+ *  the delivery, then the whole total (a collection fee, an order offer) and her own profit. */
+export function quoteChange(expected: OutboxTotals, quote: Pick<Quote, "items_total" | "delivery_fee" | "total"> & Partial<Quote>): string | null {
   const same = (a: number | null, b: number) => a != null && Math.abs(a - Number(b)) < 0.005;
   const items = same(expected.items_total, quote.items_total);
   const fee = expected.delivery_fee == null || same(expected.delivery_fee, quote.delivery_fee);
-  if (items && fee) return null;
   if (!items && !fee) return "تغيّر سعر المنتجات وأجرة التوصيل منذ حفظ الطلب.";
-  return items ? "تغيّرت أجرة التوصيل منذ حفظ الطلب." : "تغيّر سعر المنتجات منذ حفظ الطلب.";
+  if (!items) return "تغيّر سعر المنتجات منذ حفظ الطلب.";
+  if (!fee) return "تغيّرت أجرة التوصيل منذ حفظ الطلب.";
+  if (expected.total != null && !same(expected.total, quote.total)) return "تغيّر إجمالي الطلب منذ حفظه.";
+  const profit = quote.items ? orderMargin(quote as Priced) : null;
+  return profit == null || same(expected.profit, profit) ? null : "تغيّر ربحك من الطلب منذ حفظه.";
+}
+
+/** «إعادة المحاولة» on a kept order. The server refused a failed one before creating anything, so it asks for today's
+ *  price again under the same id; one still waiting for an answer goes out as the same packet, or it could be ordered twice. */
+export function retried(entry: OutboxEntry): OutboxEntry {
+  const next = { ...entry, state: "queued" as const, error: undefined };
+  return entry.state === "failed" ? { ...next, attempts: 0, reached: false, packet: { ...entry.packet, p_revision: "" } } : next;
 }
 
 /** A refusal that means the price moved, not that the order is wrong: price it again and ask her. */
@@ -97,7 +117,7 @@ export const priceMoved = (message: string) => /تغيّر السعر|أجرة �
 export function newEntry(packet: OutboxPacket, estimate: OfflineEstimate, now: number): OutboxEntry {
   return {
     id: packet.p_request, packet, expected: { items_total: estimate.items_total, delivery_fee: estimate.delivery_fee, total: estimate.total, profit: estimate.profit },
-    lines: estimate.lines.map(({ name, qty }) => ({ name, qty })), place: estimate.place,
+    lines: estimate.lines.map(({ name, qty }) => ({ name, qty })), place: estimate.place, ...(estimate.priced ? { priced: estimate.priced } : {}),
     state: "queued", attempts: 0, createdAt: now, updatedAt: now,
   };
 }

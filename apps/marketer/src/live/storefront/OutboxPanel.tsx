@@ -8,6 +8,8 @@ import { continuous, font, space, touch } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { StateBadge } from "../parts";
 import { outboxCounts, outboxStates, ordersCount, type OutboxEntry } from "./outboxModel";
+import { PriceChangeRows } from "./PriceChange";
+import { priceChange } from "./reconfirm";
 import { rtlRow, Sheet } from "./controls";
 
 export type OutboxActions = {
@@ -91,6 +93,8 @@ export function OutboxCard({ entry, hideAmounts, actions, discard, hide, hiding 
   const state = outboxStates[entry.state];
   const money = (n: number | null) => (hideAmounts ? "••••" : n == null ? "يُحسب عند الإرسال" : formatMoney(n));
   const pieces = entry.lines.reduce((a, l) => a + l.qty, 0);
+  // What moved since she kept it, line by line (an entry kept by an older build holds only its totals).
+  const moved = entry.priced && entry.review?.priced ? priceChange(entry.priced, entry.review.priced) : null;
   return (
     <View style={[styles.card, entry.state === "failed" && { borderColor: color.danger }, entry.state === "review" && { borderColor: color.warning }]}
       accessible={false}>
@@ -111,8 +115,10 @@ export function OutboxCard({ entry, hideAmounts, actions, discard, hide, hiding 
       {entry.state === "failed" && <Banner tone="danger" animate={false} message={`رفض النظام الطلب: ${entry.error ?? "سبب غير معروف"}`} />}
       {entry.state === "review" && entry.review && <View style={styles.review}>
         <Txt kind="small" tone="warning" style={styles.bold}>{entry.review.reason}</Txt>
-        <Row label="عند الحفظ" value={money(entry.expected.total)} numeric />
-        <Row label="السعر الآن" value={money(entry.review.total)} strong numeric />
+        {moved ? <PriceChangeRows change={moved} total="المطلوب من الزبون" money={money} profit={money} testID="outbox-change" /> : <>
+          <Row label="عند الحفظ" value={money(entry.expected.total)} numeric />
+          <Row label="السعر الآن" value={money(entry.review.total)} strong numeric />
+        </>}
       </View>}
       {entry.state === "sent" && <Txt kind="small" tone="success" style={styles.bold}>استلم النظام الطلب.</Txt>}
       <View style={styles.actions}>
