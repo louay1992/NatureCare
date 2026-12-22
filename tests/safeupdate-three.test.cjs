@@ -170,6 +170,20 @@ test('safeupdate | the three functions with the refusal on',async t=>{
   assert.deepEqual(await ledger(),rows);
  });
 
+ // A new column that refers to another table would make the rebuild wait for a row while it holds the ledger: this fails
+ // until rebuild_custody_before_invest takes that table's rows too, and the race file gets a writer for it.
+ const held=['public.captains','naturecare_private.peer_transfers','naturecare_private.invest_deposits','naturecare_private.marketer_reward_claims',
+  'naturecare_private.exchange_receipts','naturecare_private.captain_incentive_ledger','naturecare_private.telecom_transfers'];
+ await t.test('Custody: the rebuild holds a row of every table a ledger entry refers to, before it writes',async()=>{
+  const refers=(await raw(`select distinct n.nspname||'.'||c.relname name from pg_constraint k join pg_class c on c.oid=k.confrelid
+   join pg_namespace n on n.oid=c.relnamespace where k.contype='f' and k.conrelid='${LEDGER}'::regclass`)).map(r=>r.name);
+  assert.deepEqual([...held].sort(),refers.sort());
+  const src=(await raw("select prosrc from pg_proc where oid='naturecare_private.rebuild_custody_before_invest()'::regprocedure"))[0].prosrc;
+  const taken=[...src.slice(0,src.indexOf('delete from')).matchAll(/perform 1 from (\S+) for key share nowait;/g)].map(m=>m[1]);
+  assert.deepEqual(taken,held);
+  assert.deepEqual(Object.keys(f.referenced).concat('naturecare_private.telecom_transfers').filter((x,i,all)=>all.indexOf(x)===i).sort(),refers,'a race for each');
+ });
+
  await t.test('Custody: no API role may rebuild it',async()=>{
   const {tables}=await changedBy(async()=>{
    for(const [role,claim] of [['authenticated',f.adminClaims()],['anon'],['service_role']]){
@@ -185,7 +199,8 @@ test('safeupdate | the three functions with the refusal on',async t=>{
   assert.equal(main?.length,3);
   const rest=rows=>rows.map(({def,...r})=>r);
   assert.deepEqual(rest(fixed),rest(main),'grants, owner, definer and settings');
-  const lines=(a,b)=>a.def.split('\n').filter(l=>!b.def.split('\n').includes(l)).map(l=>l.trim());
+  // Comments apart, every line that is not in the other version.
+  const lines=(a,b)=>a.def.split('\n').filter(l=>!b.def.split('\n').includes(l)).map(l=>l.trim()).filter(l=>!l.startsWith('--'));
   const changed=Object.fromEntries(main.map((m,i)=>[m.name.replace(/\(.*/,''),[lines(m,fixed[i]),lines(fixed[i],m)]]));
   assert.deepEqual(changed,{
    express_admin:[['else delete from naturecare_private.express_pause; end if;'],
@@ -194,7 +209,14 @@ test('safeupdate | the three functions with the refusal on',async t=>{
     ['facts=s.facts, comparison=s.comparison, paused=s.paused, fallback=s.fallback',
      'where singleton=s.singleton returning singleton into strict s.singleton;']],
    'naturecare_private.rebuild_custody_before_invest':[['declare n integer;','delete from naturecare_private.custody_entries;'],
-    ['declare n integer; last_seq bigint;','lock table naturecare_private.custody_entries in share row exclusive mode;',
+    ["declare n integer; last_seq bigint; asked text:=current_setting('lock_timeout'); patience integer; give_up timestamptz;",
+     "select setting::integer into patience from pg_catalog.pg_settings where name='lock_timeout';",
+     'give_up:=clock_timestamp()+make_interval(secs=>coalesce(nullif(patience,0),60000)/1000.0);','loop','begin',
+     "perform set_config('lock_timeout',least(coalesce(nullif(patience,0),500),500)||'ms',true);",
+     'lock table naturecare_private.custody_entries in share row exclusive mode;',
+     ...held.map(t=>`perform 1 from ${t} for key share nowait;`),
+     "perform set_config('lock_timeout',asked,true);",'exit;','exception when lock_not_available then',
+     'if clock_timestamp()>=give_up then raise; end if;','end;','perform pg_sleep(0.02+random()*0.03);','end loop;',
      'select max(seq) into last_seq from naturecare_private.custody_entries;',
      'delete from naturecare_private.custody_entries where seq<=last_seq;']],
   });
