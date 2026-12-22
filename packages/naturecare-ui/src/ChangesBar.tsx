@@ -32,8 +32,7 @@ function alpha(color: string, a: number) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-const run = (value: Animated.Value, toValue: number, ms: number, done?: (finished: boolean) => void) =>
-  Animated.timing(value, { toValue, duration: ms, easing: ease.out, useNativeDriver: native }).start(({ finished }) => done?.(finished));
+const run = (value: Animated.Value, toValue: number, ms: number) => Animated.timing(value, { toValue, duration: ms, easing: ease.out, useNativeDriver: native }).start();
 
 /** A pressable that dips to 0.97 over 120ms and comes back in 120ms (at once under reduced motion, so it still shows). */
 export function Press({ label, onPress, disabled, style, children, testID }: {
@@ -97,11 +96,11 @@ export function ChangesBar({ count, onDiscard, onReview, disabled = false, idle,
       }
     } else if (before > 0) {
       setMoving(true);
-      run(quiet, 1, FADE);
+      landRun(Animated.timing(quiet, { toValue: 1, duration: FADE, easing: ease.out, useNativeDriver: native }), () => { if (last.current === 0) quiet.setValue(1); }, FADE);
       if (!reduced) run(lift, 0, 160);
-      run(fade, 0, reduced ? FADE : 160, (finished) => {
-        if (finished && last.current === 0) { setShown(false); setMoving(false); }
-      });
+      // Gone even if its fade never reports, so it never lies over the line that takes its place.
+      landRun(Animated.timing(fade, { toValue: 0, duration: reduced ? FADE : 160, easing: ease.out, useNativeDriver: native }),
+        () => { if (last.current === 0) { setShown(false); setMoving(false); } }, reduced ? FADE : 160);
     }
   }, [count, reduced, fade, lift, quiet, pop]);
   const fill = theme.brandFill ?? theme.brand;

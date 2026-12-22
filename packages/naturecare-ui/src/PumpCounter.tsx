@@ -10,6 +10,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { withAlpha } from "./color";
 import { briskSlotTiming, carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, type DrumFlight, type DrumSlot, type RollDirection, type RollPace } from "./drum";
 import { duration, ease, native } from "./motion";
+import { landRun } from "./readableFade";
 import { useReduceMotion, useUITheme } from "./theme";
 
 const FIGURES = drumStrip();
@@ -192,8 +193,10 @@ function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
     position.setValue(roll.start);
     flight.current = { start: roll.start, end: roll.end, t0: now, delay, duration: timing.duration };
     resting.current = roll.end;
-    Animated.timing(position, { toValue: roll.end, delay, duration: timing.duration, easing: ease.out, useNativeDriver: native })
-      .start(({ finished }) => { if (finished) flight.current = null; });
+    // A wheel left short of its digit would show another amount: it lands on it even if the phone never reports the end.
+    // A change that comes mid-roll reads where the wheel is, then stops this roll, then starts from there.
+    landRun(Animated.timing(position, { toValue: roll.end, delay, duration: timing.duration, easing: ease.out, useNativeDriver: native }),
+      () => { flight.current = null; position.setValue(roll.end); }, delay + timing.duration);
     // Only the digit starts a roll: the direction belongs to the change that brought it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [digit, moving]);

@@ -4,7 +4,7 @@
 // while it rolls up to the server's new figure.
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View } from "react-native";
-import { duration, ease } from "@naturecare/ui";
+import { duration, ease, landRun } from "@naturecare/ui";
 import { Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { money } from "../domain/model";
@@ -23,8 +23,9 @@ function Wheel({ digit, turns, delay, ink }: { digit: number; turns: number; del
     if (!motion) { pos.setValue(-(20 + digit) * H); return; }
     // Down-counting: start a few rows up and roll to the new digit in the middle strip.
     pos.setValue(-(20 + from) * H);
-    Animated.timing(pos, { toValue: -(20 + digit) * H - turns * 10 * H, duration: 900 + turns * 250, delay, easing: Easing.out(Easing.cubic), useNativeDriver: native })
-      .start(() => pos.setValue(-(20 + digit) * H));
+    // On its digit even if the phone never reports the end: a wheel left short would show another amount.
+    landRun(Animated.timing(pos, { toValue: -(20 + digit) * H - turns * 10 * H, duration: 900 + turns * 250, delay, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+      () => pos.setValue(-(20 + digit) * H), delay + 900 + turns * 250);
   }, [digit, turns, delay, motion, pos]);
   return (
     <View style={{ height: H, width: 15, overflow: "hidden" }}>

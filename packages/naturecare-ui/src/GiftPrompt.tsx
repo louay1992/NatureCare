@@ -17,6 +17,7 @@ import { Animated, Image, View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { Celebration, type CelebrationArtState } from "./Celebration";
 import { ease, native } from "./motion";
+import { landRun } from "./readableFade";
 import { useUITheme } from "./theme";
 import { withAlpha } from "./color";
 import type { giftPromptCopy } from "./freeOffer";
@@ -61,9 +62,9 @@ export function GiftBoxArt({ image, fallback, height, width, entered, reduced, o
       Animated.sequence([Animated.delay(t.riseAfter), Animated.timing(rise, { toValue: 1, duration: t.rise, easing: ease.out, useNativeDriver: native })]),
       Animated.sequence([Animated.delay(t.sparkleAfter), Animated.timing(spark, { toValue: 1, duration: t.sparkle, easing: ease.out, useNativeDriver: native })]),
     ]);
-    run.start();
+    const land = () => { open.setValue(1); rise.setValue(1); spark.setValue(0); }, stop = landRun(run, land, t.sparkleAfter + t.sparkle);
     // Interrupted (the window closes mid-way): land on the open box instead of freezing half way.
-    return () => { clearTimeout(timer); run.stop(); open.setValue(1); rise.setValue(1); spark.setValue(0); };
+    return () => { clearTimeout(timer); stop(); land(); };
   }, [entered, reduced, open, rise, spark]);
 
   const cx = w / 2, cy = photoTop + d / 2;

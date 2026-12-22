@@ -20,7 +20,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import { AccessibilityInfo, Animated, AppState, BackHandler, Easing, Linking, Platform, Pressable, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
 import Reanimated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
-import { Landing, duration, ease } from "@naturecare/ui";
+import { Landing, duration, ease, landRun } from "@naturecare/ui";
 import { Button, Empty, Icon, RollingNumber, SegmentTabs, Sheet, StatusBadge, Text, toneColors, UiContext, useMotion, useTheme, type Tone } from "./primitives";
 import { HoldToConfirm } from "./DeliveryConfirm";
 import { PullRefresh, Stagger } from "./motion";
@@ -427,7 +427,10 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
           // (the counter draws its chip 8 points above itself, 6 in from its left), whatever the text size.
           setFlyer({ amount: delta, from: { x: x - rx, y: y + height - ry - rh }, to: { x: fx - rx + 6, y: fy - 8 - ry - rh } });
           fly.setValue(0);
-          Animated.timing(fly, { toValue: 1, duration: FLIGHT, easing: ease.inOut, useNativeDriver: native }).start(({ finished }) => land(finished));
+          // The counter keeps the old figure until the flight is over, so it ends even if the phone never reports it.
+          let arrived = false;
+          const flight = Animated.timing(fly, { toValue: 1, duration: FLIGHT, easing: ease.inOut, useNativeDriver: native });
+          landRun({ start: (ended) => flight.start(({ finished }) => { arrived = finished; ended?.(); }), stop: () => flight.stop() }, () => land(arrived), FLIGHT);
         });
       });
     });

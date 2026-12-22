@@ -10,6 +10,7 @@
 import React, { useEffect, useRef, type ReactNode } from "react";
 import { Animated, View } from "react-native";
 import { duration, ease, native } from "./motion";
+import { landRun } from "./readableFade";
 import { useReduceMotion, useUITheme, type UITheme } from "./theme";
 import { T, rtlRow } from "./internal";
 import { arabicDigits } from "./steps";
@@ -43,8 +44,7 @@ export function PlatformNote({ icon, title, body, steps = [], tone = "gold", chi
     if (reduced) { all.forEach((value) => value.setValue(1)); return; }
     const run = Animated.stagger(duration.stagger, all.map((value) =>
       Animated.timing(value, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native })));
-    run.start();
-    return () => run.stop();
+    return landRun(run, () => all.forEach((value) => value.setValue(1)), duration.stagger * count + duration.enter);
   }, [reduced, enter, lines, count]);
   const rise = (value: Animated.Value) => ({ opacity: value, transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] });
   const pad = theme.density === "compact" ? 14 : 16;
