@@ -114,6 +114,86 @@ for(const [what,{before,change,back,not=[]}] of Object.entries(refusals))test(`r
  for(const [name,channel] of Object.entries(channels)){n++;assert.ok(await channel.submit(n,await channel.quote()),name);}
 });
 
+/** Express in the shop's area (fee doubled, a captain on shift) and one way to review and send per seller and payer: the
+ *  terms she reviewed are the area's policy and the price together, and her app sends the amount she confirmed. */
+async function express(t){
+ const s=await world(t),{c}=s,options=JSON.stringify({delivery_mode:'street',payment_method:'cash'});
+ await c.raw("create or replace function naturecare_private.express_local_time() returns timestamp language sql stable as $$ select timestamp '2026-12-16 12:00' $$");
+ await c.raw('insert into naturecare_private.express_policy(area,enabled,factor,capacity) values($1,true,2,20)',[c.area]);
+ await c.raw("insert into naturecare_private.express_shift values($1,array[$2::uuid],now()+interval '8 hours')",[id(2),c.area]);
+ const items=JSON.stringify([{product_id:id(1),qty:2,profit:10}]),channels={};
+ for(const [name,role,payer] of [['marketer regular','Sara','regular'],['marketer customer','Sara','customer'],['marketer profit','Sara','profit'],
+  ['supervisor regular','sup','regular'],['supervisor customer','sup','customer'],['supervisor profit','sup','profit']]){
+  const own=role==='sup';
+  channels[name]={payer,
+   review:async()=>{
+    const policy=(await c.call(role,'select express_areas()',[]))[c.area];
+    const q=await c.call(role,own?'select supervisor_quote_sale($1,$2,$3::jsonb,$4::jsonb)':'select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)',[c.province,c.area,items,options]);
+    const extra=payer==='regular'||!policy?0:Math.ceil(Number(q.delivery_fee)*(policy.factor-1));
+    return {q,policy,extra,total:Number(q.total)+(payer==='customer'?extra:0)};},
+   submit:(n,r)=>c.call(role,'select express_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9::jsonb)',[key(n),r.q.revision,c.province,c.area,JSON.stringify(buyer),items,
+    JSON.stringify({payer,updated:r.policy.updated,method:'seller',total:r.total,extra:r.extra}),own,options])};
+ }
+ const written=async()=>({...await s.written(),contracts:(await c.raw('select count(*)::int n from naturecare_private.express_contract'))[0].n});
+ return {...s,channels,written};
+}
+// Each change lands after the review; `kept` payers are those whose reviewed terms still stand.
+const policies={
+ 'the Express factor changed':{change:c=>c.raw('update naturecare_private.express_policy set factor=3,updated=clock_timestamp()'),reason:/تغيّرت خيارات المنطقة/},
+ 'the policy was saved again unchanged':{change:c=>c.raw('update naturecare_private.express_policy set updated=clock_timestamp()'),reason:/تغيّرت خيارات المنطقة/,same:true},
+ 'the price of the product rose':{change:c=>c.raw('update products set price=price+10 where id=$1',[id(1)]),reason:/تغيّر السعر/},
+ 'the delivery fee changed':{change:c=>c.raw('update delivery_areas set delivery_fee=9 where id=$1',[c.area]),reason:/تغيّر السعر/},
+};
+for(const [what,{change,reason,same}] of Object.entries(policies))test(`reconfirm | Express, ${what} after the review: refused with nothing written, whoever pays it, and the fresh terms go through under the same request`,async t=>{
+ const {c,channels,written,total}=await express(t),reviewed={};
+ for(const name of Object.keys(channels))reviewed[name]=await channels[name].review();
+ await change(c);
+ let n=800;
+ for(const [name,channel] of Object.entries(channels)){
+  n++;const held=await written(),was=reviewed[name];
+  await assert.rejects(channel.submit(n,was),reason,name);
+  assert.deepEqual(await written(),held,`${name}: the refusal wrote nothing`);
+  const now=await channel.review();
+  if(same)assert.deepEqual([now.total,now.extra],[was.total,was.extra],`${name}: the same amounts`);
+  else if(channel.payer!=='regular'||what!=='the Express factor changed')assert.notDeepEqual([now.total,now.extra],[was.total,was.extra],`${name}: the review names the new amounts`);
+  // The price alone read again is not enough: the area's terms are part of what she confirms.
+  if(/خيارات/.test(reason.source))await assert.rejects(channel.submit(n,{...now,policy:was.policy}),reason,`${name}: still refused with the old policy`);
+  const oid=await channel.submit(n,now);
+  assert.equal(await total(oid),now.total,`${name}: saved at the amount she confirmed`);
+  const [x]=await c.raw('select payer,extra::float8 extra from naturecare_private.express_contract where id=$1',[oid]);
+  assert.deepEqual(x,{payer:channel.payer,extra:now.extra},name);
+  assert.equal(await channel.submit(n,now),oid,`${name}: a send repeated is the same order`);
+ }
+});
+
+test('reconfirm | Express switched off, its captain gone or the area out of it after the review: refused, and the regular way stays open',async t=>{
+ const {c,channels,written,total}=await express(t),names=Object.keys(channels),options=JSON.stringify({delivery_mode:'street',payment_method:'cash'});
+ const reviewed={};for(const name of names)reviewed[name]=await channels[name].review();
+ const held=await written(),refused=async(from,list,reason)=>{
+  for(const [i,name] of list.entries())await assert.rejects(channels[name].submit(from+i,reviewed[name]),reason,name);
+  assert.deepEqual(await written(),held);
+ };
+ const fast=names.filter(n=>channels[n].payer!=='regular');
+ // No captain on shift: the policy itself did not move, so only the fast sends are refused.
+ await c.raw('delete from naturecare_private.express_shift where captain=$1',[id(2)]);
+ await refused(841,fast,/لا يوجد كابتن جاهز/);
+ assert.equal((await channels['marketer customer'].review()).policy.available,false,'her next read says so');
+ // Switched off: every send of the old terms is refused; the fresh read is not available, and regular goes through.
+ await c.raw('update naturecare_private.express_policy set enabled=false,updated=clock_timestamp()');
+ await refused(851,names,/تغيّرت خيارات المنطقة/);
+ for(const name of fast)await assert.rejects(channels[name].submit(861,await channels[name].review()),/غير متاح لهذا الطلب/,name);
+ for(const [i,name] of names.filter(n=>!fast.includes(n)).entries())assert.ok(await channels[name].submit(871+i,await channels[name].review()),name);
+ // The area out of it altogether: no policy to read, and the order goes the way it did before Express.
+ const later=await written();
+ await c.raw('delete from naturecare_private.express_policy where area=$1',[c.area]);
+ for(const [i,name] of names.entries())await assert.rejects(channels[name].submit(881+i,reviewed[name]),/تغيّرت خيارات المنطقة/,name);
+ assert.deepEqual(await written(),later);
+ assert.equal((await channels['marketer regular'].review()).policy,undefined);
+ const plain=await c.call('Sara','select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',[key(891),reviewed['marketer regular'].q.revision,c.province,c.area,
+  JSON.stringify(buyer),JSON.stringify([{product_id:id(1),qty:2,profit:10}]),options]);
+ assert.equal(await total(plain),reviewed['marketer regular'].total);
+});
+
 test('reconfirm | the right to sell ends after the review: no order for a marketer whose membership or team stopped',async t=>{
  const {c,channels,written}=await world(t);
  const names=['marketer','marketer_v2','customer'];
