@@ -236,6 +236,10 @@ def verdicts(report):
         out.append(("second open is a delta, never a full download", s.get("sync_calls", 0) >= 1 and not s.get("full_download"),
                     "sync calls %s, complete %s, old full reads %s, bytes %s" % (s.get("sync_calls"), s.get("complete_calls"),
                                                                                   s.get("legacy_full_reads"), s.get("bytes"))))
+        later = [("second", second)] + [("%s %d" % (kind, i + 1), r) for kind in ("cold", "warm") for i, r in enumerate(opens.get(kind) or [])]
+        blank = [name for name, r in later if r.get("usable_ms") is None]
+        out.append(("every later open makes the catalogue usable", not blank,
+                    "never usable: %s" % ", ".join(blank) if blank else "%d opens" % len(later)))
         for kind in ("cold", "warm"):
             runs = opens.get(kind) or []
             full = [i + 1 for i, r in enumerate(runs) if (r.get("server") or {}).get("full_download")]

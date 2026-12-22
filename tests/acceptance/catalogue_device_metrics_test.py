@@ -230,8 +230,8 @@ class CallsTest(unittest.TestCase):
 def report(second_rows, cold_pss=(200000,) * 5, warm_pss=(210000,) * 5, live_ok=True, health=None, wide_ok=True):
     opens = {"first": {"usable_ms": 30000, "listed": 4612, "server": classify_calls([row(complete=True, cursor_null=True, cards=4600)])},
              "second": {"usable_ms": 2500, "server": classify_calls(second_rows)},
-             "cold": [{"server": classify_calls([row()]), "memory": {"total_pss_kb": v}} for v in cold_pss],
-             "warm": [{"server": classify_calls([]), "memory": {"total_pss_kb": v}, "process_restarted": False} for v in warm_pss]}
+             "cold": [{"usable_ms": 2400, "server": classify_calls([row()]), "memory": {"total_pss_kb": v}} for v in cold_pss],
+             "warm": [{"usable_ms": 900, "server": classify_calls([]), "memory": {"total_pss_kb": v}, "process_restarted": False} for v in warm_pss]}
     live = {"server": classify_calls([row(patch_rows=2, removed=1)]), "hidden": {"ok": live_ok, "detail": "count 0"},
             "price": {"ok": True, "detail": "1085700"}, "availability": {"ok": True, "detail": "shown"},
             "wide": {"ok": wide_ok, "detail": "«عرض المتجر الشامل NCW» on NCX00033"}}
@@ -251,6 +251,13 @@ class VerdictsTest(unittest.TestCase):
 
     def test_a_second_open_with_no_sync_at_all_fails(self):
         self.assertIn("second open is a delta, never a full download", self.failing(report([])))
+
+    def test_a_later_open_that_never_shows_the_catalogue_fails(self):
+        for kind, name in (("second", "second"), ("cold", "cold 2"), ("warm", "warm 2")):
+            r = report([row()])
+            (r["opens"]["second"] if kind == "second" else r["opens"][kind][1])["usable_ms"] = None
+            self.assertEqual(self.failing(r), ["every later open makes the catalogue usable"])
+            self.assertIn(name, next(detail for _, ok, detail in verdicts(r) if not ok))
 
     def test_memory_that_climbs_at_every_open_fails(self):
         failing = self.failing(report([row()], cold_pss=(150000, 180000, 210000, 240000, 270000)))
