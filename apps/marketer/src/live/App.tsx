@@ -69,7 +69,7 @@ import { AccessGate } from "./AccessGate";
 import { AccountLoadError, ChangePasswordScreen, WaitingScreen } from "./AuthScreen";
 import { reportInstallationOnce, syncCampaigns } from "./programme";
 import { boundaryFired, catalogueStart, confirmedKey, confirmedStamp, createResumeGate, createSyncCursors, keptAt, keptCursor, nextChangeTimer, readWorkspace, unchangedWorkspace } from "./workspaceSync";
-import { acceptSyncedLabels, forgetAvailabilityCatalogue } from "./storefront/availabilityService";
+import { acceptSyncedLabels, confirmSyncedLabels, forgetAvailabilityCatalogue } from "./storefront/availabilityService";
 import { stateFromCatalog, type CatalogueState, type LabelState } from "./catalogueSync/merge";
 import { nextWaitPlan, type WaitPlan } from "./catalogueSync/sync";
 import { completedEntry } from "./transitionAccess";
@@ -242,8 +242,9 @@ function Home() {
       const out = await service.catalogueSync(start, { supervisorSale: sale, signal, light });
       if (current()) {
         catalogueSync.current = { owner: user, state: out.state };
-        // A wait retry that brought nothing new touches nothing on screen (the labels' confirmation time included).
-        if (!retry || out.changed) acceptSyncedLabels(out.mode === "legacy" ? null : out.state.labels);
+        // A wait retry that brought no new label draws none again: only the time they were confirmed moves.
+        if (retry && out.state.labels === start.labels) { if (out.mode !== "legacy") confirmSyncedLabels(out.state.labels); }
+        else acceptSyncedLabels(out.mode === "legacy" ? null : out.state.labels);
         if (out.clockOffset !== null) clockOffset.current = out.clockOffset;
         setNextChangeAt(out.state.nextChangeAt);
         // A wait: its narrow parts are on screen and her cursor kept; the same sync is asked again after the server's

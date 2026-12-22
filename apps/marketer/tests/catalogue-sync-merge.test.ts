@@ -248,17 +248,38 @@ test("an answer that carries nothing new keeps the very same catalogue, cards, t
   assert.equal(again.state.byKey, first.state.byKey);
   assert.equal(again.state.labels, first.state.labels);
   assert.equal(again.state.top, first.state.top);
-  // A delta that re-sends cards she already holds as they are: only the cursor moves.
-  const delta = applyAnswers(again.state, [{ schema: 2, mode: "delta", cursor: "c1.c", cards: [JSON.parse(JSON.stringify(again.state.byKey.get("s:a")))],
-    patches: [{ f: ["price"], r: [["s:b", "b", 9]] }], top_patch: { categories: top.categories } }]);
-  assert.equal(delta.state.catalog, again.state.catalog);
-  assert.equal(delta.changed, false);
+  // Outside a wait the deep comparison is not run (review of round 5: it made every wide delta dearer on Hermes): what a
+  // delta re-sends replaces her copy, equal, and the cards it does not name keep their objects.
+  const delta = applyAnswers(again.state, [{ schema: 2, mode: "delta", cursor: "c1.c", cards: [JSON.parse(JSON.stringify(again.state.byKey.get("s:a")))] }]);
+  assert.notEqual(delta.state.byKey.get("s:a"), again.state.byKey.get("s:a"), "no deep comparison of the cards of a delta");
+  assert.deepEqual(delta.state.catalog, again.state.catalog);
+  assert.equal(delta.state.byKey.get("s:b"), again.state.byKey.get("s:b"));
   assert.equal(delta.state.cursor, "c1.c");
   // A real change still lands, and only on its own card.
   const priceChange = applyAnswers(delta.state, [{ schema: 2, mode: "delta", cursor: "c1.d", patches: [{ f: ["price"], r: [["s:b", "b", 8]] }] }]);
   assert.notEqual(priceChange.state.catalog, delta.state.catalog);
   assert.equal(priceChange.state.byKey.get("s:a"), delta.state.byKey.get("s:a"));
   assert.equal(priceChange.state.byKey.get("s:b")?.price, 8);
+});
+
+// Review of round 5: the server builds the labels lane with `checked_at` = the time of the call, so every identical wait
+// retry whose first page carries it counted as a change and re-rendered every availability label.
+test("a wait retry whose labels differ only in checked_at changes nothing, and the time they were confirmed moves", () => {
+  const s0 = applyAnswers(emptyState(), [full([card("a")], { labels: { all: true, checked_at: "2026-12-21T09:00:00Z", dict: { k1: { label: "available" } }, set: { a: "k1" } } })]).state;
+  const wait = (checked_at: string, label = "out"): SyncAnswer => ({ schema: 2, mode: "wait", labels: { checked_at, dict: { k2: { label } }, set: { a: "k2" }, del: [] } });
+  const first = applyNarrow(s0, [wait("2026-12-21T09:00:02Z")]);
+  assert.equal(first.changed, true);
+  const again = applyNarrow(first.state, [wait("2026-12-21T09:00:04Z")]);
+  assert.equal(again.changed, false);
+  assert.equal(again.state.labels, first.state.labels, "the very same labels: no label is drawn again");
+  assert.equal(again.state.labels!.checked_at, "2026-12-21T09:00:04Z", "confirmed by the retry");
+  const flip = applyNarrow(again.state, [wait("2026-12-21T09:00:06Z", "low")]);
+  assert.equal(flip.changed, true);
+  assert.notEqual(flip.state.labels, again.state.labels);
+  // Outside a wait, a lane is new labels, as before.
+  const delta = applyAnswers(flip.state, [{ ...wait("2026-12-21T09:00:08Z", "low"), mode: "delta", cursor: "c1.b" }]);
+  assert.equal(delta.changed, true);
+  assert.equal(delta.state.labels!.checked_at, "2026-12-21T09:00:08Z");
 });
 
 // Random answer sequences through both merges: the app's catalogue must equal the reference client's assembly.

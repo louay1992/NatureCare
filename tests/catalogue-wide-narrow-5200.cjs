@@ -12,6 +12,8 @@
       changed meanwhile.
    4. The slots are released: every viewer converges by a delta (never a complete set, never the old full read), and
       her catalogue (and a marketer's availability labels) equals a fresh full read.
+   5. The same with the first pages ready and a later one waiting (doc §28.5): every narrow change, whatever page it is on,
+      reaches her at her next sync, which asks two pages; the end is exact.
    Bytes and RPC calls are printed per viewer and phase (and written to $WIDE_NARROW_OUT as JSON when set).
    Destructive only to an explicitly supplied EMPTY disposable database:
      bash scripts/ci/postgres-17.sh catalogue_wide_narrow node tests/catalogue-wide-narrow-5200.cjs */
@@ -107,6 +109,7 @@ const withoutChecked=l=>{if(!l)return l;const {checked_at,...rest}=l;return rest
     call:async(name,args)=>{
      assert.equal(name,v.supervisor?'supervisor_catalogue_sync':'catalogue_sync',`${v.name}: the sync RPC of her role`);
      const a=await rpc(v.client,v,`select ${name}($1,$2)`,[args.p_cursor,args.p_page]);
+     (v.asked||(v.asked=[])).push(args.p_page===null?0:/^p1\.\d+\./.test(args.p_page)?Number(args.p_page.split('.')[1]):args.p_page);
      count(a);
      if(a&&a.complete)v.complete.push(phase);
      return a;
@@ -311,6 +314,62 @@ const withoutChecked=l=>{if(!l)return l;const {checked_at,...rest}=l;return rest
   phase='after';
   for(const v of VIEWERS){const out=await appSync(v);assert.equal(out.mode,'delta',`${v.name}: the next sync is a delta`);}
   await exact('the sync after');
+
+  // 5. The wait on a later page (doc §28.5): team 2's margin moves again; a member's calls compute pages 0 to 2, then the
+  //    wide slots are held, so the others are answered three pages and wait on page 3. Hides and price changes on ready
+  //    pages, on the waiting page and past it, and a sold-out option, all reach her at her very next sync, which asks two
+  //    pages; the sync that ends the wait asks every page once and is exact.
+  phase='later page';
+  await main.query('update public.sales_teams set default_margin=default_margin+1 where id=$1',[u('team2')]);
+  let token=null,pages=0;
+  for(let b=0;b<3;b++){
+   const a=await rpc(F,VIEWERS[2],'select catalogue_sync($1,$2)',[VIEWERS[2].state.cursor,token]);
+   assert.equal(a.mode,'delta',`page ${b} is computed`);
+   token=a.page;pages=Number(token.split('.')[2]);
+  }
+  assert.ok(pages>=8,`${pages} pages`);
+  for(const s of SLOTS)await X.query(`select pg_advisory_lock(${s})`);
+  const pair=VIEWERS.slice(0,2);
+  for(const v of pair){
+   v.asked=[];
+   const out=await v.driver.run(v.state,{supervisorSale:false});
+   assert.equal(out.mode,'wait');
+   assert.deepEqual(v.asked,[0,1,2,3],`${v.name}: three pages, and the fourth waits`);
+   v.state=out.state;
+  }
+  const bucketOf=new Map((await main.query('select id::text,naturecare_private.catalogue_bucket(coalesce(family_id,id),$1) b from public.products',[pages])).rows.map(r=>[r.id,r.b]));
+  const free=singles.map(k=>k.slice(2)).filter(id=>id!==H&&id!==Q);
+  const picks=[0,1,2,3,pages-2,pages-1].map(b=>{const [hide,price]=free.filter(id=>bucketOf.get(id)===b);assert.ok(hide&&price,`two products on page ${b}`);return {b,hide,price};});
+  for(const p of picks){
+   await main.query('update public.products set app_published=false where id=$1',[p.hide]);
+   await main.query('update public.products set price=price+5000 where id=$1',[p.price]);
+  }
+  await main.query('update public.stock set qty=0 where product_id=$1',[S]);
+  for(const v of pair){
+   v.asked=[];
+   const out=await v.driver.run(v.state,{supervisorSale:false,light:true});
+   v.state=out.state;
+   assert.equal(out.mode,'wait',`${v.name}: the wide event is still waiting`);
+   const want=new Map((await fresh(v)).products.map(p=>[p.id,p]));
+   for(const {b,hide,price} of picks){
+    assert.equal(v.state.byKey.has('s:'+hide),false,`${v.name}: the product hidden on page ${b} is gone at her next sync`);
+    assert.equal(v.state.byKey.get('s:'+price).price,want.get(price).price,`${v.name}: the price changed on page ${b} is hers at her next sync`);
+   }
+   assert.equal(optionOf(v.state.byKey.get(kS),S).available,false,`${v.name}: the sold-out option at her next sync`);
+   assert.deepEqual(v.state.labels.products[S],(await freshLabels(v)).products[S],`${v.name}: its availability label at her next sync`);
+   assert.deepEqual(v.asked,[0,3],`${v.name}: the first page afresh, then the page that waits`);
+  }
+  for(const s of SLOTS)await X.query(`select pg_advisory_unlock(${s})`);
+  for(const v of pair){
+   v.asked=[];
+   const out=await appSync(v);
+   assert.equal(out.mode,'delta');
+   const last=v.asked.slice(v.asked.lastIndexOf(0)).filter(p=>typeof p==='number');
+   assert.deepEqual([...last].sort((a,b)=>a-b),Array.from({length:pages},(_,i)=>i),`${v.name}: every page once (${last.join(',')})`);
+  }
+  for(const v of VIEWERS)if(!pair.includes(v))await appSync(v);
+  await exact('after a wait on a later page');
+  console.log(`5. a wait on page 3 of ${pages}: hides and prices on pages ${picks.map(p=>p.b).join(', ')} and a sold-out option reached ${pair.map(v=>v.name).join(' and ')} at the next sync, in two calls; exact after it`);
   for(const v of VIEWERS){
    assert.equal(v.fallbacks,0,`${v.name}: never the old full read`);
    assert.ok(v.complete.length&&v.complete.every(p=>p==='first'),`${v.name}: a complete set only on the first download (${v.complete.join(',')})`);

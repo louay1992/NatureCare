@@ -315,67 +315,267 @@ test("the waits end on a time budget, not a count: many short hints keep trying,
   assert.equal(waitRetry(0, 8_000, () => 0.5)!.waited, 8_000);
 });
 
-// Review of the app (acceptance round 5): a wait on page k>0 returned, and the retry started again from page 0, so every
-// retry downloaded the pages before k again (phase B: up to 60 calls and 4.0 MB instead of 16 and 1.14 MB at 5,200
-// SKUs). The pages that came are kept with the page token of the one that waits, for the same cursor and storefront,
-// within WAIT.resume of the first page: the retry asks that page alone. Older, the sync starts again from the first page
-// (whose snapshot is fresh), so a hide made meanwhile still reaches her within that bound; and a sync that ended a
-// resumed wait asks once more from its new cursor, which brings what changed during the wait.
-function paged(held: Awaited<ReturnType<typeof heldWithLabels>>, script: (call: Call, n: number) => SyncAnswer | Error) {
-  let t = Date.UTC(2026, 12 - 1, 21, 9);
-  const s = server(script);
-  const sync = createCatalogueSync({ ...s.io, now: () => t });
-  return { s, sync, held, tick: (ms: number) => { t += ms; } };
+// Reviews of the app (acceptance rounds 5 and 6): a wide event whose page k>0 is not ready. Asking every page again on
+// each retry downloaded up to 60 pages at 5,200 SKUs; keeping the pages that came (round 5) made a hide, a price, a stock
+// change, an offer that ran out or a label flip wait up to 30 s, because the kept pages and the token of page k carry the
+// first page's snapshot. Now every sync asks the first page afresh, then the page that waited with that fresh token
+// (`p1.<page>.<pages>.…`: only its page number is changed), and the pages before it last: every page of a sync carries
+// one snapshot, a wait answer carries the narrow part of every page at it, and nothing is kept between syncs.
+//
+// The server here is a model of catalogue_sync_core: a page's token carries the first page's snapshot; a ready page
+// carries the narrow part of its own families only, a wait that of every page; the lanes, the labels and the top-level
+// keys ride on the first page; a page sends only what differs between her cursor and the snapshot.
+type Item = { price: number; stock: boolean; hidden: boolean; name?: string };
+type World = { items: Map<string, Item>; remaining: number; label: string; title: string };
+const clone = (w: World): World => ({ ...w, items: new Map([...w.items].map(([k, v]) => [k, { ...v }])) });
+function wideServer(count: number, pages: number) {
+  const history: { at: number; world: World; touched: Set<string> }[] = [];
+  const items = new Map<string, Item>();
+  for (let i = 0; i < count; i++) items.set("p" + String(i).padStart(3, "0"), { price: 100 + i, stock: true, hidden: false });
+  history.push({ at: 0, world: { items, remaining: 5, label: "available", title: "home" }, touched: new Set() });
+  let t = 1;
+  const ready = Array.from({ length: pages }, () => true);
+  const calls: Call[] = [];
+  const at = (time: number) => history.filter((h) => h.at <= time).at(-1)!.world;
+  const bucket = (id: string) => Number(id.slice(1)) % pages;
+  const cardOf = (id: string, w: World) => {
+    const x = w.items.get(id)!;
+    return card(id, { price: x.price, family: { id: "f" + id }, options: [{ ...card(id), option_value: "1", available: x.stock }],
+      ...(id === "p001" ? { offer: offerOf("o1", w.remaining) } : {}) });
+  };
+  const shown = (w: World) => [...w.items].filter(([, x]) => !x.hidden).map(([id]) => id).sort();
+  const keyOf = (id: string) => "f:f" + id;
+  /** A change commits: `narrow` names the products it logs one by one; the wide event logs none. */
+  const commit = (change: (w: World) => void, narrow: string[] = []) => {
+    const world = clone(history.at(-1)!.world);
+    change(world);
+    history.push({ at: ++t, world, touched: new Set(narrow) });
+  };
+  const call = (c: Call): SyncAnswer | Error => {
+    calls.push(c);
+    const now = ++t;
+    const old = Number(c.cursor!.split(".")[1]);
+    let page = 0, first = now;
+    if (c.page === "order") return { schema: 2, order: shown(at(now)).map(keyOf) };
+    if (c.page?.startsWith("cards:")) {
+      const ids = c.page.slice(6).split(","), w = at(now);
+      return { schema: 2, cards: ids.filter((id) => !w.items.get(id)!.hidden).map((id) => cardOf(id, w)), removed: ids.filter((id) => w.items.get(id)!.hidden).map(keyOf) };
+    }
+    if (c.page) {
+      const m = /^p1\.(\d+)\.(\d+)\.(\d+)\.snap\.-$/.exec(c.page);
+      if (!m || Number(m[2]) !== pages || Number(m[1]) < 1 || Number(m[1]) >= pages || Number(m[3]) > now || Number(m[3]) < old) return fail("22023");
+      page = Number(m[1]); first = Number(m[3]);
+    }
+    const before = at(old), after = at(first);
+    const touched = new Set(history.filter((h) => h.at > old && h.at <= first).flatMap((h) => [...h.touched]));
+    const waits = !ready[page];
+    const rows: unknown[][] = [], cards: Product[] = [], removed: string[] = [];
+    const place = shown(after);
+    const out: SyncAnswer = { schema: 2, server_time: new Date(Date.UTC(2026, 11, 21) + now).toISOString() };
+    for (const [id, x] of after.items) {
+      const mine = bucket(id) === page, y = before.items.get(id)!;
+      if (!(waits ? touched.has(id) : mine)) continue;
+      if (x.hidden) { if (!y.hidden) removed.push(keyOf(id)); }
+      else if (y.hidden) { cards.push(cardOf(id, after)); (out.after ??= {})[keyOf(id)] = keyOf(place[place.indexOf(id) - 1] ?? "") === "f:f" ? null : keyOf(place[place.indexOf(id) - 1]); }
+      else if (x.price !== y.price) rows.push([keyOf(id), id, x.price, [[id, x.price]]]);
+    }
+    if (rows.length) out.patches = [{ f: ["price"], r: rows }];
+    if (cards.length) out.cards = cards;
+    if (removed.length) out.removed = removed;
+    if (page === 0) {
+      const w = at(now); // the lanes are read at the call
+      if (w.remaining !== before.remaining || touched.has("o1")) out.remaining = { o1: w.remaining };
+      out.stock = Object.fromEntries([...after.items].filter(([id]) => touched.has("stock:" + id)).map(([id]) => [id, w.items.get(id)!.stock]));
+      if (touched.has("label")) out.labels = { checked_at: out.server_time, dict: { k: { label: after.label } }, set: { p002: "k" } };
+      if (after.title !== before.title) out.top_patch = { home: after.title };
+    }
+    if (waits) { delete out.after; return { ...out, mode: "wait", retry_ms: 2_000 }; }
+    return { ...out, mode: "delta", ...(page < pages - 1 ? { page: `p1.${page + 1}.${pages}.${first}.snap.-` } : { cursor: "c1." + first }) };
+  };
+  const sums = (w: World) => shown(w).map((id) => `${id}=${w.items.get(id)!.price},${w.items.get(id)!.stock}`);
+  return {
+    calls, ready, commit, bucket, at, sums, world: () => history.at(-1)!.world,
+    touchedSince: (from: number) => new Set(history.filter((h) => h.at > from).flatMap((h) => [...h.touched])),
+    /** The page numbers asked since the last look. */
+    asked: () => calls.splice(0).map((c) => (c.page === null ? 0 : Number(c.page.split(".")[1]) || c.page)),
+    async start() {
+      const w = at(0);
+      const s = server(() => ({ schema: 2, mode: "full", complete: true, cards: shown(w).map((id) => cardOf(id, w)), top: { ...top, home: w.title } as Record<string, unknown>,
+        order: shown(w).map(keyOf), cursor: "c1.0", labels: { all: true, checked_at: "2026-12-21T00:00:00Z", dict: { k: { label: "available" } }, set: { p002: "k" } } }));
+      return (await createCatalogueSync(s.io).run(emptyState(), { supervisorSale: false })).state;
+    },
+    io: { ...server(() => Error("unused")).io, call: async (rpc: string, a: { p_cursor: string | null; p_page: string | null }) => {
+      const r = call({ rpc, cursor: a.p_cursor, page: a.p_page });
+      if (r instanceof Error) throw r;
+      return JSON.parse(JSON.stringify(r)) as SyncAnswer;
+    } },
+  };
 }
-const page0: SyncAnswer = { schema: 2, mode: "delta", server_time: "2026-12-21T09:00:00Z", patches: [{ f: ["price"], r: [["s:a", "a", 4]] }],
-  cards: [card("m")], after: { "s:m": "s:a" }, page: "p.1", next_change_at: "2026-12-21T12:00:00Z" };
-const waitPage: SyncAnswer = { schema: 2, mode: "wait", retry_ms: 900, server_time: "2026-12-21T09:00:01Z", removed: ["s:b"] };
+type View = Awaited<ReturnType<ReturnType<typeof createCatalogueSync>["run"]>>["state"];
+const seen = (s: View) => s.catalog.products.map((p) => `${p.id}=${p.price},${p.options![0].available}`).sort();
+const offerLeft = (s: View) => (s.catalog.products.find((p) => p.id === "p001")?.offer as { remaining?: number } | undefined)?.remaining;
+const homeOf = (s: View) => (s.catalog as unknown as { home: string }).home;
+const reprice = (by: number) => (w: World) => { for (const x of w.items.values()) x.price += by; };
 
-test("a wait on a later page is resumed at that page: the pages before it are not downloaded again", async () => {
-  let ready = false;
-  const p = paged(await heldWithLabels(), (call) => {
-    if (call.cursor === "c1.a" && call.page === null) return page0;
-    if (call.cursor === "c1.a" && call.page === "p.1") return ready ? { schema: 2, mode: "delta", removed: ["s:b"], cursor: "c1.b" } : waitPage;
-    if (call.cursor === "c1.b" && call.page === null) return { schema: 2, mode: "delta", cursor: "c1.c", server_time: "2026-12-21T09:00:05Z" };
-    if (call.cursor === "c1.c" && call.page === null) return { schema: 2, mode: "delta", cursor: "c1.c" };
-    return Error("unexpected " + call.cursor + " " + call.page);
-  });
-  const first = await p.sync.run(p.held, { supervisorSale: false });
-  assert.equal(first.mode, "wait");
-  p.tick(1_000);
-  // Still waiting: the retry asks the waiting page alone, and applies the kept pages' narrow parts again with it.
-  const second = await p.sync.run(first.state, { supervisorSale: false, light: true });
-  assert.equal(second.mode, "wait");
-  assert.deepEqual(second.state.catalog.products.map((x) => [x.id, x.price]), [["a", 4]]);
-  p.tick(1_000);
-  ready = true;
-  const done = await p.sync.run(second.state, { supervisorSale: false, light: true });
-  assert.deepEqual(p.s.calls.map((c) => [c.cursor, c.page]), [["c1.a", null], ["c1.a", "p.1"], ["c1.a", "p.1"], ["c1.a", "p.1"], ["c1.b", null]],
-    "page 0 once; then the waiting page alone; then one call from the new cursor for what changed meanwhile");
-  assert.equal(done.mode, "delta");
-  assert.equal(done.state.cursor, "c1.c");
-  assert.deepEqual(done.state.order, ["s:a", "s:m"]);
-  assert.deepEqual(done.state.catalog.products.map((x) => [x.id, x.price]), [["a", 4], ["m", 1]]);
-  assert.equal(done.changed, true);
-  // The kept pages are gone with the wait: the next sync starts from the new cursor's first page.
-  await p.sync.run(done.state, { supervisorSale: false, light: true });
-  assert.deepEqual(p.s.calls.at(-1), { rpc: "catalogue_sync", cursor: "c1.c", page: null });
+test("while a later page waits, a hide, price, stock, sold-out offer or label flip on any page reaches her at the next sync", async () => {
+  for (const waiting of [1, 3, 5]) {
+    const s = wideServer(24, 6);
+    const sync = createCatalogueSync(s.io);
+    let state = await s.start();
+    s.commit(reprice(1_000));
+    s.ready[waiting] = false;
+    const first = await sync.run(state, { supervisorSale: false });
+    assert.equal(first.mode, "wait");
+    state = first.state;
+    s.asked();
+    // One hide and one price change on every page of the event, made after the first wait.
+    for (let page = 0; page < 6; page++) {
+      const hide = "p" + String(page + 6).padStart(3, "0"), price = "p" + String(page + 12).padStart(3, "0");
+      s.commit((w) => { w.items.get(hide)!.hidden = true; w.items.get(price)!.price = 7; }, [hide, price]);
+    }
+    s.commit((w) => { w.remaining = 0; w.items.get("p020")!.stock = false; w.label = "out"; }, ["o1", "stock:p020", "label"]);
+    const next = await sync.run(state, { supervisorSale: false, light: true });
+    assert.equal(next.mode, "wait", "the wide event is still waiting");
+    for (let page = 0; page < 6; page++) {
+      assert.equal(next.state.byKey.has("f:fp" + String(page + 6).padStart(3, "0")), false, `page ${page}: hidden at the next sync (page ${waiting} waits)`);
+      assert.equal(next.state.byKey.get("f:fp" + String(page + 12).padStart(3, "0"))!.price, 7, `page ${page}: its new price at the next sync (page ${waiting} waits)`);
+    }
+    assert.equal(offerLeft(next.state), 0, "the offer that ran out");
+    assert.equal(next.state.byKey.get("f:fp020")!.options![0].available, false, "the stock lane");
+    assert.deepEqual(next.state.labels!.products.p002, { label: "out" });
+    assert.deepEqual(s.asked(), waiting === 1 ? [0, 1] : [0, waiting], "the first page afresh, then the page that waited");
+  }
 });
 
-test("resumed pages are kept only for WAIT.resume, for the same cursor and storefront, and dropped after a failed page", async () => {
-  const p = paged(await heldWithLabels(), (call) => (call.page === null ? page0 : call.page === "p.1" ? waitPage : Error("unexpected " + call.page)));
-  const first = await p.sync.run(p.held, { supervisorSale: false });
-  p.tick(WAIT.resume + 1);
-  await p.sync.run(first.state, { supervisorSale: false, light: true });
-  assert.deepEqual(p.s.calls.map((c) => c.page), [null, "p.1", null, "p.1"], "too old: from the first page again, for a fresh snapshot");
-  p.tick(1_000);
-  await p.sync.run(first.state, { supervisorSale: true, light: true });
-  assert.deepEqual(p.s.calls.slice(4).map((c) => [c.rpc, c.page]), [["supervisor_catalogue_sync", null], ["supervisor_catalogue_sync", "p.1"]], "another storefront");
-  const broken = paged(await heldWithLabels(), (call, n) => (call.page === null ? page0 : n === 3 ? Object.assign(Error("صفحة غير صالحة"), { code: "22023" }) : waitPage));
-  const w = await broken.sync.run(broken.held, { supervisorSale: false });
-  await assert.rejects(broken.sync.run(w.state, { supervisorSale: false, light: true }), /صفحة غير صالحة/);
-  await broken.sync.run(w.state, { supervisorSale: false, light: true });
-  assert.deepEqual(broken.s.calls.map((c) => c.page), [null, "p.1", "p.1", null, "p.1"], "a refused page token is not asked again");
+test("a wait on a later page: each retry asks the first page and that page; the sync that ends it asks every page once, exact", async () => {
+  const s = wideServer(24, 6);
+  const sync = createCatalogueSync(s.io);
+  s.commit(reprice(1_000));
+  s.ready[3] = s.ready[5] = false;
+  let out = await sync.run(await s.start(), { supervisorSale: false });
+  assert.deepEqual([out.mode, s.asked()], ["wait", [0, 1, 2, 3]]);
+  out = await sync.run(out.state, { supervisorSale: false, light: true });
+  assert.deepEqual([out.mode, s.asked()], ["wait", [0, 3]]);
+  s.ready[3] = true;
+  out = await sync.run(out.state, { supervisorSale: false, light: true });
+  assert.deepEqual([out.mode, s.asked()], ["wait", [0, 3, 4, 5]]);
+  assert.equal(out.state.cursor, "c1.0");
+  s.commit((w) => { w.items.get("p001")!.hidden = true; }, ["p001"]);
+  s.ready[5] = true;
+  out = await sync.run(out.state, { supervisorSale: false, light: true });
+  assert.deepEqual([out.mode, s.asked()], ["delta", [0, 5, 1, 2, 3, 4]], "every page at one snapshot, the one that waited first");
+  assert.deepEqual(seen(out.state), s.sums(s.world()));
+  // A page before it that waits (its patch was dropped meanwhile) is the one asked first next.
+  s.commit(reprice(5));
+  s.ready[4] = false;
+  out = await sync.run(out.state, { supervisorSale: false });
+  s.asked();
+  s.ready[4] = true; s.ready[2] = false;
+  out = await sync.run(out.state, { supervisorSale: false, light: true });
+  assert.deepEqual([out.mode, s.asked()], ["wait", [0, 4, 5, 1, 2]]);
+  out = await sync.run(out.state, { supervisorSale: false, light: true });
+  assert.deepEqual([out.mode, s.asked()], ["wait", [0, 2]]);
+  s.ready[2] = true;
+  out = await sync.run(out.state, { supervisorSale: false, light: true });
+  assert.deepEqual([out.mode, s.asked()], ["delta", [0, 2, 3, 4, 5, 1]]);
+  assert.deepEqual(seen(out.state), s.sums(s.world()));
+  assert.equal(out.state.wait, undefined, "nothing of the wait is held once it ended");
+});
+
+test("a value that went back during the wait to what she held at her cursor is exact at its end", async () => {
+  // The delta sends what differs between her cursor and its snapshot (the top-level keys by their hash), so it does not
+  // name a value that came back. The answer that ends the wait is applied to the copy she held at that cursor, not to
+  // what the waits put on screen since.
+  const s = wideServer(12, 3);
+  const sync = createCatalogueSync(s.io);
+  let state = await s.start();
+  s.commit(reprice(1_000));
+  s.commit((w) => { w.title = "sale"; }, ["p000"]);
+  s.ready[2] = false;
+  state = (await sync.run(state, { supervisorSale: false })).state;
+  assert.equal(homeOf(state), "sale");
+  s.commit(reprice(-1_000));
+  s.commit((w) => { w.title = "home"; }, ["p000"]);
+  s.ready[2] = true;
+  const end = await sync.run(state, { supervisorSale: false, light: true });
+  assert.equal(end.mode, "delta");
+  assert.deepEqual(seen(end.state), s.sums(s.world()));
+  assert.equal(homeOf(end.state), "home");
+  assert.equal(end.changed, true, "what is on screen changed, though it equals her copy at the cursor");
+});
+
+test("random narrow changes during wide events: no sync ever shows an older value than the one before it, and every end is exact", async () => {
+  let seed = 11;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  let waits = 0;
+  for (let round = 0; round < 150; round++) {
+    const pages = 2 + Math.floor(rnd() * 5);
+    const s = wideServer(24, pages);
+    // The phone's clock jumps about: nothing here may depend on it.
+    const sync = createCatalogueSync({ ...s.io, now: () => Math.floor(rnd() * 1e12) });
+    let state = await s.start();
+    s.commit(reprice(1_000));
+    for (let p = 0; p < pages; p++) s.ready[p] = rnd() < 0.4;
+    let ended = false;
+    for (let n = 0; n < 60 && !ended; n++) {
+      for (let k = Math.floor(rnd() * 3); k > 0; k--) {
+        const id = "p" + String(Math.floor(rnd() * 24)).padStart(3, "0"), what = rnd();
+        if (what < 0.3) s.commit((w) => { w.items.get(id)!.hidden = !w.items.get(id)!.hidden; }, [id]);
+        else if (what < 0.7) s.commit((w) => { w.items.get(id)!.price = rnd() < 0.3 ? 100 + Number(id.slice(1)) : Math.floor(rnd() * 500); }, [id]);
+        else if (what < 0.8) s.commit((w) => { w.items.get(id)!.stock = !w.items.get(id)!.stock; }, ["stock:" + id]);
+        else if (what < 0.9) s.commit((w) => { w.remaining = Math.floor(rnd() * 5); }, ["o1"]);
+        else s.commit((w) => { w.title = rnd() < 0.5 ? "home" : "t" + n; }, ["p000"]);
+      }
+      if (n > 20) s.ready.fill(true); else for (let p = 0; p < pages; p++) if (rnd() < 0.2) s.ready[p] = !s.ready[p];
+      const cursor = Number(state.cursor!.split(".")[1]);
+      const out = await sync.run(state, { supervisorSale: false, light: true });
+      state = out.state;
+      const truth = s.world(), shown = new Map(state.catalog.products.map((p) => [p.id, p]));
+      if (out.mode !== "wait") {
+        assert.deepEqual(seen(state), s.sums(truth), `round ${round}: exact at the end`);
+        assert.equal(homeOf(state), truth.title);
+        ended = true;
+      } else waits++;
+      // On screen after every sync: every narrow change committed so far, at its latest value.
+      for (const id of s.touchedSince(cursor)) {
+        const x = truth.items.get(id), p = shown.get(id);
+        if (!x) continue;
+        if (x.hidden) assert.equal(p, undefined, `round ${round} sync ${n}: ${id} is hidden`);
+        // A product shown again waits for its place, as before.
+        else if (p && x.price !== s.at(cursor).items.get(id)!.price) assert.equal(p.price, x.price, `round ${round} sync ${n}: ${id}'s latest price`);
+      }
+      const o = shown.get("p001");
+      if (o && s.touchedSince(cursor).has("o1")) assert.equal(offerLeft(state), truth.remaining, `round ${round} sync ${n}: the offer's latest count`);
+    }
+    assert.ok(ended, `round ${round} ended`);
+  }
+  assert.ok(waits > 300, `${waits} waits`);
+});
+
+test("page tokens of another form, or refused, fall back to the pages in order; a failed page applies nothing", async () => {
+  // A token whose form is not known is never edited (heldWithLabels' "p.1").
+  const page0: SyncAnswer = { schema: 2, mode: "delta", patches: [{ f: ["price"], r: [["s:a", "a", 4]] }], page: "p.1" };
+  const other = server((call) => (call.page === null ? page0 : call.page === "p.1" ? { schema: 2, mode: "delta", page: "p.2" } : { schema: 2, mode: "wait", retry_ms: 900 }));
+  const sync = createCatalogueSync(other.io);
+  const w = await sync.run(await heldWithLabels(), { supervisorSale: false });
+  await sync.run(w.state, { supervisorSale: false, light: true });
+  assert.deepEqual(other.calls.map((c) => c.page), [null, "p.1", "p.2", null, "p.1", "p.2"]);
+  // An edited token the server refuses: that sync fails and keeps what she holds, and the next asks the pages in order.
+  const s = wideServer(24, 6);
+  s.commit(reprice(1_000));
+  s.ready[3] = false;
+  let refuse = false;
+  const strict = createCatalogueSync({ ...s.io, call: async (rpc, a) => {
+    if (refuse && a.p_page?.startsWith("p1.3.") && s.calls.at(-1)?.page === null) { s.calls.push({ rpc, cursor: a.p_cursor, page: a.p_page }); throw fail("22023"); }
+    return s.io.call(rpc, a);
+  } });
+  const held = (await strict.run(await s.start(), { supervisorSale: false })).state;
+  s.asked();
+  refuse = true;
+  await assert.rejects(strict.run(held, { supervisorSale: false, light: true }), /22023/);
+  assert.deepEqual(s.asked(), [0, 3]);
+  const after = await strict.run(held, { supervisorSale: false, light: true });
+  assert.deepEqual([after.mode, s.asked()], ["wait", [0, 1, 2, 3]]);
 });
 
 // Review of the app (acceptance round 5, nit): a proxy's or captive portal's 404, or an answer that is not the sync's, on
