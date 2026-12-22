@@ -1,0 +1,23 @@
+name: Run approved NatureCare workflows (build-verified-530)
+on:
+  push:
+    branches: ['chatgpt/build-verified-530']
+    paths: ['.github/workflows/build-verified-530.yml']
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dispatch:
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'aac5bf996ae9bb3efce0beff5d315803af6ffcf4' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Confirm the source and request each workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = aac5bf996ae9bb3efce0beff5d315803af6ffcf4
+          gh workflow run supervisor-apk.yml --repo "$GITHUB_REPOSITORY" --ref main
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = aac5bf996ae9bb3efce0beff5d315803af6ffcf4
+          gh workflow run captain-native.yml --repo "$GITHUB_REPOSITORY" --ref main
