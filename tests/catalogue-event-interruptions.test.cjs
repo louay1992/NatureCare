@@ -117,7 +117,15 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
  /** One screen drawn: each field moves only forward through what the server showed since the case began. */
  const drawn=p=>(app,catalog,labels)=>{
   if(app!==p.app||!p.truths.length)return;
-  if(p.before&&app.log.some(good)){for(const [path,at] of p.before)p.seen.set(path,Math.max(at,p.seen.get(path)??0));p.before=null;}
+  if(p.before&&app.log.some(good)){
+   // The event's own values only with a page of it: a product published since then can make its first page be computed again.
+   const page=p.answers.slice(p.reopened).some(a=>a.mode&&a.mode!=='wait'),wait=new Map();
+   for(const [path,at] of p.before){
+    if(!page&&p.truths[0].get(path)!==p.truths[1].get(path))wait.set(path,at);
+    else p.seen.set(path,Math.max(at,p.seen.get(path)??0));
+   }
+   p.before=wait.size?wait:null;
+  }
   const now=allFields(catalog,labels);
   const keys=catalog.products.map(keyOf);
   if(new Set(keys).size!==keys.length)p.problems.push('a card is shown twice');
@@ -207,8 +215,9 @@ test('catalogue sync | a store-wide event, one change, and the network or the ap
   // Opened again, she first sees the copy kept on the phone, which is hers at the cursor while an event waits (workspaceSync.ts
   // copyAtCursor). Until an answer changes the screen the fields may start again from the case's first state; from then
   // on, nothing older than what she had seen before the kill (drawn, `before`). A hide, a price, stock or a sold-out offer
-  // is in her first answer (`late`); the store-wide event's own prices come back with its pages, once they are ready.
-  {name:'killed and opened again',mid:true,cut:()=>people.forEach(p=>p.app.kill()),wait:30_000,mend:()=>people.forEach(p=>{p.before=p.seen;p.seen=new Map();open(p);})},
+  // is in her first answer (`late`); the store-wide event's own prices come back with its pages, once they are ready: until
+  // one is, the kept copy's stay, said to wait for their confirmation (`unconfirmedAt`).
+  {name:'killed and opened again',mid:true,cut:()=>people.forEach(p=>p.app.kill()),wait:30_000,mend:()=>people.forEach(p=>{p.before=p.seen;p.seen=new Map();p.reopened=p.answers.length;open(p);})},
   // A loss the phone does not report: one wait retry's answer lost, the network still up. The retries go on.
   {name:'one answer lost, unreported',mid:true,cut:()=>net.drop(),wait:0,mend:()=>{}},
  ];
