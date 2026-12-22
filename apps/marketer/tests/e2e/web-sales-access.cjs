@@ -46,7 +46,7 @@ async function journey(browser, kind, existing = false) {
     if (aiSystem && (p.endsWith("/nature-ai") || p === "/api/nature-ai-chat")) {
       aiActions.push(body.action);
       const plan = kind === "supervisor" ? "warda" : "zahra";
-      if (body.action === "workspace") return answer({ok:true,role:kind,teamId:"t1",storeId:user.id,plan});
+      if (body.action === "workspace") return answer({ok:true,privateAccess:!process.argv.includes("--outside-trial"),role:kind,teamId:"t1",storeId:user.id,plan});
       if (body.action === "eligibility") return answer({ok:true,eligible:true,sales:true,consent:true,plan,conversation:true});
       if (body.action === "balance") return answer({ok:true,remaining:12,allowance:20,renewsAt:new Date(Date.now()+3600000).toISOString(),costs:{"sale.prepare":2}});
       if (body.action === "desk") return answer({ok:true,version:1,tone:null,articles:[],routes:Object.fromEntries(["orders","practice","sales","account"].map(g=>[g,{provider:"local",limit:3,timeout:15}]))});
@@ -130,10 +130,61 @@ async function journey(browser, kind, existing = false) {
       if (aiSystem) {
         await require("./products-entry.cjs").openAllProducts(page);
         await page.getByRole("button",{name:/سيروم فيتامين سي/}).first().click();
+        if (process.argv.includes("--outside-trial")) {
+          await assert.doesNotReject(async () => {
+            const until = Date.now() + 10000;
+            while (!aiActions.includes("workspace") && Date.now() < until) await page.waitForTimeout(50);
+            await page.waitForLoadState("networkidle");
+          });
+          assert.deepEqual(aiActions, ["workspace"]);
+          assert.equal(await id("nature-ai-open").count(),0);
+          assert.deepEqual(errors,[]);
+          console.log("PASS private trial hidden",width,kind);
+          return;
+        }
         await id("nature-ai-open").click();
         await id("nature-ai-chat").waitFor();
         const ask = async (q, expected) => { await id("nature-ai-chat").fill(q); await id("nature-ai-send").click(); await page.getByText(expected).first().waitFor(); await page.waitForFunction(()=>document.querySelector('[data-testid="nature-ai-chat"]')?.value==="" && !document.querySelector('[data-testid="nature-ai-chat"]')?.readOnly); };
         await shot("welcome");
+        if (process.argv.includes("--writing-memory")) {
+          const memory = button("ذاكرة الكتابة وتفضيلاتي");
+          const back = button("رجوع للمحادثة");
+          const draft = page.getByLabel("بوست جاهز للنسخ", { exact: true }).last();
+          const prompt = "اكتبيلي بوست عن سيروم فيتامين سي";
+          await page.getByText("وضع محلي · فعّلي الذكاء الاصطناعي", { exact: true }).click();
+          await button("موافقة لهالمحادثة").click();
+          await id("nature-ai-chat").fill("تذكري إني بحب البوستات قصيرة وبدون إيموجي");
+          await id("nature-ai-send").click();
+          await page.getByText(/هالتعديل بانتظار موافقتك/).waitFor();
+          await shot("writing-proposal");
+          await back.click();
+          await memory.click();
+          await page.getByText(/ما في تفضيلات محادثة محفوظة/).waitFor();
+          await button("نصوص قصيرة").click();
+          await button("بلا إيموجي").click();
+          await button("بوافق، احفظي اختياري").click();
+          await page.getByText(/اختيارك المحفوظ/).waitFor();
+          await shot("writing-saved");
+          await back.click();
+          assert.ok(!aiActions.includes("conversation"));
+          await button("محادثة جديدة").click();
+          await ask(prompt, /بوست جاهز للنسخ/);
+          const brief = await draft.inputValue();
+          assert.doesNotMatch(brief, /\p{Extended_Pictographic}/u);
+          await memory.click();
+          await button("انسي تفضيلات المحادثة").click();
+          await button("نعم، امسحيها").click();
+          await page.getByText(/ما في تفضيلات محادثة محفوظة/).waitFor();
+          await back.click();
+          await button("محادثة جديدة").click();
+          await ask(prompt, /بوست جاهز للنسخ/);
+          const standard = await draft.inputValue();
+          assert.match(standard, /\p{Extended_Pictographic}/u);
+          assert.ok(standard.length > brief.length);
+          assert.deepEqual(errors, []);
+          console.log("PASS local writing consent, reset and deletion", width, kind);
+          return;
+        }
         const reads = rosterReads;
         await ask("كم مسوقة عندي؟", kind === "supervisor" ? /عندك 17 مسوّقة مقبولة/ : /عدد المسوّقات وبيانات الفريق متاحة للمشرفة فقط/);
         assert.equal(rosterReads-reads,kind === "supervisor" ? 1 : 0);

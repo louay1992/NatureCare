@@ -5,7 +5,9 @@ on:
     types: [published, released]
   # A release created with GITHUB_TOKEN does not dispatch a second release event.
   workflow_run:
-    workflows: [Sign and release marketer APK]
+    workflows:
+      - Sign and release marketer APK
+      - Production backup to Backblaze B2
     types: [completed]
     branches: [main]
   push:
@@ -14,7 +16,13 @@ on:
       - .github/workflows/approved-downloads.yml
       - scripts/approved-downloads.mjs
   schedule:
-    - cron: '17 4 * * *'
+    # Stagger the reconciliations. A missed scheduler event has no failed job to retry.
+    - cron: '17 7 * * *'
+      timezone: Asia/Damascus
+    - cron: '37 12 * * *'
+      timezone: Asia/Damascus
+    - cron: '47 18 * * *'
+      timezone: Asia/Damascus
   workflow_dispatch:
 
 permissions:
@@ -31,7 +39,11 @@ jobs:
       (startsWith(github.event.release.tag_name, 'marketer-v') || startsWith(github.event.release.tag_name, 'supervisor-v'))) ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.path == '.github/workflows/marketer-release.yml') ||
+      github.event.workflow_run.head_branch == 'main' &&
+      ((github.event.workflow_run.path == '.github/workflows/marketer-release.yml' &&
+      github.event.workflow_run.event == 'workflow_dispatch') ||
+      (github.event.workflow_run.path == '.github/workflows/backup.yml' &&
+      github.event.workflow_run.event == 'schedule'))) ||
       (github.event_name != 'workflow_run' && github.event_name != 'release' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 8

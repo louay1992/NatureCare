@@ -7,7 +7,8 @@
 -- its own migration (20261220090000) left it: its two restrictive policies are put back with their original text.
 -- Nothing in the supabase_realtime publication is touched (C1 added nothing to it). The ledger rows of the four C1
 -- versions are removed at the end. tests/chat/team-chat-rollback-calls.test.cjs runs it on a database with C1 data and
--- checks that the old calls still work.
+-- checks that the old calls still work. It also runs where only some of the four were applied (newest first, without a
+-- gap), down to the signal core alone: every section only drops what exists or puts back the earlier text.
 begin;
 
 -- 20261220100300_express_areas_next_change.sql
@@ -128,7 +129,9 @@ begin
 end $$;
 
 drop function if exists public.team_chat(uuid,uuid,text,uuid,uuid,uuid[],text,uuid,uuid,uuid[],bigint);
-create function public.team_chat(p_team uuid,p_member uuid,p_thread text,p_visit uuid,
+-- create or replace: where 20261220100100 never ran (an apply that stopped after the signal core), the ten-argument
+-- team_chat of the chat context is still there with this same text, and this leaves it as it is.
+create or replace function public.team_chat(p_team uuid,p_member uuid,p_thread text,p_visit uuid,
   p_before uuid default null,p_seen uuid[] default null,p_body text default null,
   p_key uuid default null,p_order uuid default null,p_receipts uuid[] default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$

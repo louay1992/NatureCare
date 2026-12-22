@@ -294,3 +294,19 @@ test("tries that failed without an answer leave the next event a budget of its o
   const answered = { delay: 2_000, tries: 9, waited: 100_000 };
   assert.equal(nextWaitPlan(answered, wait, false, middle)?.waited, 102_000, "a wait that was answered is one budget, as before");
 });
+
+test("the first retry to get through cannot consume a delayed reconnect event", () => {
+  const middle = () => 0.5, wait = { mode: "wait" as const, retryMs: 2_000 };
+  const lost = { connection: true };
+  const first = failedWaitPlan({ delay: 5000, tries: 30, waited: WAIT.budget - 26_000 }, lost, middle);
+  const offline = failedWaitPlan(first, lost, middle);
+  // A retry gets the first answer before the connection scheduler's delayed refresh.
+  const early = nextWaitPlan(offline, wait, true, middle);
+  const earlierThanReconnect = nextWaitPlan(early, wait, true, middle);
+  assert.equal(earlierThanReconnect?.waited, WAIT.budget - 2_000, "retries alone cannot renew the budget");
+  const back = nextWaitPlan(earlierThanReconnect, wait, false, middle);
+  assert.equal(back?.waited, 2_000, "the separately scheduled reconnect has its own budget");
+  assert.equal(nextWaitPlan(back, wait, false, middle)?.waited, 4_000, "the interruption is consumed once");
+  const last = nextWaitPlan(earlierThanReconnect, wait, true, middle);
+  assert.equal(nextWaitPlan(last, wait, true, middle), null, "uninterrupted retries still stop");
+});

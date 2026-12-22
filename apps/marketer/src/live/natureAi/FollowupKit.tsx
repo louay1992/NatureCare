@@ -30,16 +30,20 @@ export function Message({
   initial,
   copy,
   caption = "عدّلي الرد قبل النسخ",
+  disabled = false,
+  copyTitle = "راجعت النص · نسخ",
 }: {
   initial: string;
   copy: (s: string) => void;
   caption?: string;
+  disabled?: boolean;
+  copyTitle?: string;
 }) {
   const [value, set] = useState(initial);
   return (
     <Card style={{ gap: 10 }}>
       <Field label={caption} multiline value={value} maxLength={700} onChangeText={set} />
-      <Button title="راجعت النص · نسخ" disabled={!value.trim()} onPress={() => copy(value.trim())} />
+      <Button title={copyTitle} disabled={disabled || !value.trim()} onPress={() => copy(value.trim())} />
       <Txt kind="small" tone="soft">
         النسخ ما بيبعت شي وما بيغيّر حالة الطلب.
       </Txt>

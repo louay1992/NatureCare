@@ -25,8 +25,7 @@ jobs:
   # Eighteen shards keep each one well under its eight minutes as the suite grows (four reached the limit; with six, shard 3
   # reached 8m14s on #355 at a5727e4 with every test passing; with eight, shard 8 was cancelled at the limit on #355 at
   # 31cdf969 after its tests passed; with twelve, one more test file moved the heavy files into shard 12, which took
-  # 7m51s at 2c3f024b and was cancelled at the limit at eda5414e; with sixteen, one more test file gathered the heavy files in shard 1, which
-  # was cancelled at the limit twice on #515, at 5f8d7f21 and 22f274bf). Files go to shards by index, so a new file reshuffles them.
+  # 7m51s at 2c3f024b and was cancelled at the limit at eda5414e). Files go to shards by index, so a new file reshuffles them.
   node-tests:
     name: notification tests (${{ matrix.shard }}/18)
     runs-on: ubuntu-24.04

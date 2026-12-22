@@ -3,6 +3,7 @@ import React, { useDeferredValue, useEffect, useEffectEvent, useImperativeHandle
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { columnWidth } from "../../design/webColumn";
+import { productRowKey, renderProductRow } from "../cataloguePages";
 import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
 import { createPaneOffset } from "../web/paneOffset";
@@ -330,7 +331,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     <View ref={root} style={styles.flex} onLayout={animated ? measureArea : undefined}>
       {!scrollToolbar && toolbar}
       <ProvinceScope.Provider value={provinceFilter}>
-      <FlashList ref={listRef} key={columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={(row) => row[0].id}
+      <FlashList ref={listRef} key={columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
         initialScrollIndex={place.startRow(columns, rows.length)}
         viewabilityConfig={viewability} onViewableItemsChanged={onViewable} scrollEventThrottle={64} onScroll={(event) => {
           cardPass.scroll();
@@ -350,7 +351,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
           : <Empty title={hasFilters ? "لا توجد منتجات مطابقة" : "الكتالوج فارغ حالياً"}
             action={hasFilters ? { title: "عرض كل المنتجات", onPress: reset } : { title: "تحديث الكتالوج", onPress: onRetry }} />
         }
-        renderItem={({ item: row }) => (
+        renderItem={({ item }) => renderProductRow(item, (row) => (
           <View style={styles.gridRow}>
             {row.map((item, column) => (
               <View key={column} style={styles.cell}>
@@ -361,7 +362,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             ))}
             {Array.from({ length: columns - row.length }, (_, index) => <View key={index + row.length} style={styles.cell} />)}
           </View>
-        )} />
+        ))} />
       </ProvinceScope.Provider>
       {pickingProvince && <ProvinceFilterSheet catalog={catalog} current={provinceFilter?.province_id} close={() => setPickingProvince(false)} apply={changeProvince} />}
       {filterPanel}
