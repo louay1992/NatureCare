@@ -1,5 +1,5 @@
 /* The night jobs of the change-only catalogue beside each other and beside the day's work, on real concurrent
-   transactions of PostgreSQL 17 (owner's acceptance request of 22 December 2026, section 3; migration 20261222123000).
+   transactions of PostgreSQL 17 (owner's acceptance request of 22 December 2026, section 3; migration 20261222190500).
    Cases 1 to 4 rebuild, one by one, the lock cycles that existed before that migration: the night's labels against the
    prune (their rows in two orders, and the log state row), and the prune against a sync that writes the audience's card
    memo. Each one ended in 40P01 there. Cases 5 to 7 run a job twice, kill one in the middle and run it again, and let a
@@ -355,7 +355,7 @@ const outcome=p=>p.then(r=>({ok:true,rows:r?.rows}),e=>({ok:false,code:e.code,me
    night=start(F,'call naturecare_private.catalogue_nightly(1)');
    assert.equal(await settled(F.processID,()=>night.over),'waits','a night of the old functions is held at its last audience');
    assert.deepEqual((await running()),[[F.processID,'active',false]],'the check shows the night');
-   await main.query('begin');await main.query(read('supabase/migrations/20261222123000_catalogue_night_locks.sql'));await main.query('commit');
+   await main.query('begin');await main.query(read('supabase/migrations/20261222190500_catalogue_night_locks.sql'));await main.query('commit');
    assert.equal(await corrected(),true);
    await H.query('commit');
    const n11=await night.result;

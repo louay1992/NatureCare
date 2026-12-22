@@ -351,7 +351,7 @@ function JobCard({
           onPress={() => act("refresh", job.id)}
           disabled={busy}
         />
-      ) : (
+      ) : detail ? null : (
         <Text>
           {job.paid
             ? "مدفوع مسبقاً · لا تحصيل"
@@ -496,27 +496,32 @@ export function Express({
   const home = mode === "home";
   if (!jobs.length && (!home || !snapshot.areas.length)) return null;
   const active = snapshot.shift?.areas.length ?? 0;
+  // Plain follow-ups are already in the route. Keep offers and disputes actionable even when folded.
+  const urgent = jobs.filter(j => ["offered","moving","accepted"].includes(j.phase) || ["dispute","unknown"].includes(j.approval));
+  const shown = expanded || mode === "detail" ? visibleJobs : urgent;
+  const pending = jobs.filter(j => followTasks(j.response).length).length;
   const change = (name: string, order: string) =>
     void run(name, {
       order,
       note: name === "arrive" ? "وصلت ولم يرد الزبون" : undefined,
     });
   return (
-    <Card style={{ gap: 10 }} testID="express-captain">
+    <Card style={{ gap: 7, ...(!expanded && !shown.length ? { padding: 0, borderWidth: 0 } : {padding: 10}) }} testID="express-captain">
       {mode !== "detail" && (
         <Button
-          accent
+          outline={!urgent.length}
+          accent={!!urgent.length}
           label={
             home
               ? active
                 ? "Express · جاهز في " + active + " من " + snapshot.areas.length
                 : "جاهز لاستقبال Express"
-              : "Express والمتابعة · " + jobs.length
+              : (expanded ? "طيّ المتابعة" : "Express والمتابعة") + " · " + jobs.length + (pending ? " · بانتظارك " + pending : "")
           }
           onPress={() => setExpanded(!expanded)}
         />
       )}
-      {home && (
+      {home && expanded && (
         <>
           {!!active && snapshot.shift && (
             <Text style={s.muted}>
@@ -612,7 +617,7 @@ export function Express({
           )}
         </View>
       )}
-      {(expanded || mode === "detail" ? visibleJobs : jobs.slice(0, 1)).map(
+      {shown.map(
         (j, i) => (
           <Stagger key={j.id} index={i} group={j.phase}>
             <JobCard

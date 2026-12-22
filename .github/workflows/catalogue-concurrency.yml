@@ -64,7 +64,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: bash scripts/ci/postgres-17.sh catalogue_concurrency node tests/catalogue-sync-concurrency.cjs
   # The night jobs beside each other and beside the day's work (owner's acceptance request of 22 December 2026, section 3;
-  # migration 20261222123000), a server of its own per part: `cases` rebuilds the three lock cycles that ended in 40P01
+  # migration 20261222190500), a server of its own per part: `cases` rebuilds the three lock cycles that ended in 40P01
   # before it, runs a job twice, kills one in the middle and runs it again, holds a row or the jobs' own lock past its
   # timeout, and applies the correction while a night of the old functions runs;
   # `storm` repeats the ranks, the end of «new», the reconciler in two shards, the prune, label batches, syncs of both

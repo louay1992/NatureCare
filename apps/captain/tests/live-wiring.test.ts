@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { liveBus } from "../src/services/liveBus.ts";
+import { liveBus, watchReading } from "../src/services/liveBus.ts";
 
 // The native wiring of the captain live channel (captain-live.js, docs/captain-realtime-performance.ar.md). React
 // Native cannot run here, so the hook's source is checked for the contract and the bus is exercised directly.
@@ -58,4 +58,28 @@ test("the order lane uses the shared helpers, failed lanes are named back, and a
   assert.match(hook, /readOrders\(owner, captain\.id, ctx\.from\.orders \?\? null\)/, "reads start at the margin cursor");
   assert.match(hook, /catch \{\s*failed\.push\(lane\);\s*\}[\s\S]{0,60}return \{ failed \};/);
   assert.match(hook, /if \(!result && patched && !again\.current/);
+});
+
+test("a burst invalidates a mounted reader once, never other lanes, paused or disposed screens",async()=>{
+  liveBus.setState("live");
+  let reads=0;
+  const off=watchReading("invoices",()=>reads++,5);
+  const wait=()=>new Promise(resolve=>setTimeout(resolve,25));
+  try {
+    liveBus.emit("stock",null);
+    await wait();
+    assert.equal(reads,0);
+    for(let n=0;n<40;n++)liveBus.emit("invoices",String(n));
+    await wait();
+    assert.equal(reads,1);
+    liveBus.emit("invoices","old");
+    liveBus.setState("paused");
+    await wait();
+    assert.equal(reads,1);
+    liveBus.setState("live");
+    liveBus.emit("invoices","exit");
+    off();
+    await wait();
+    assert.equal(reads,1);
+  } finally {off();liveBus.setState("off");}
 });

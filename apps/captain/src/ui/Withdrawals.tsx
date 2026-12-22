@@ -174,7 +174,7 @@ export function WithdrawalsScreen({
   return (
     <View style={{ flex: 1 }}>
     <Pull refresh={refresh ? { ...refresh, onRefresh: () => { refresh.onRefresh(); void load(filter); } } : undefined}>
-    <ScrollView contentContainerStyle={[s.content, { paddingBottom: 96 }]} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={[s.content, { paddingBottom: 16 }]} keyboardShouldPersistTaps="handled">
       <View style={[s.row, { justifyContent: "space-between" }]}>
         <Text accessibilityRole="header" style={s.pageTitle}>طلبات القبض</Text>
         {loading && <Text style={[s.muted, { fontSize: 13 }]}>جارٍ التحديث…</Text>}
@@ -239,7 +239,7 @@ export function WithdrawalsScreen({
       )}
     </ScrollView>
     </Pull>
-    {flyer && fab && (
+    {flyer && fab && !hideBalance && (
       <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, zIndex: 9, transform: [
         { translateX: fly.interpolate({ inputRange: [0, 1], outputRange: [flyer.from.x, fab.x + 20] }) },
         { translateY: fly.interpolate({ inputRange: [0, 0.45, 1], outputRange: [flyer.from.y, flyer.from.y - 60, fab.y] }) },
@@ -251,7 +251,7 @@ export function WithdrawalsScreen({
       </Animated.View>
     )}
     {view && (
-      <CustodyFab value={custody} currency={currency} hidden={hideBalance} drop={drop} onPress={() => onOpenAccount?.()}
+      <CustodyFab docked value={custody} currency={currency} hidden={hideBalance} drop={drop} onPress={() => onOpenAccount?.()}
         onLayoutWindow={setFab} />
     )}
     {receipt && (

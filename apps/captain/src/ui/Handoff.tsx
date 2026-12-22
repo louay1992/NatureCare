@@ -148,7 +148,7 @@ export function IncomingHandoffs({
     <View style={{ gap: 10 }} testID="incoming-handoffs">
       <Text style={s.heading}>أُسند إليك ({items.length})</Text>
       {items.map((h) => (
-        <Card key={h.id} style={{ gap: 8, borderWidth: 1, borderColor: colors.accent }}>
+        <Card key={h.id} style={{ gap: 5,padding:11, borderWidth: 1, borderColor: colors.accent }}>
           <View style={s.row}>
             <Icon name="swap" size={20} />
             <Text style={{ fontWeight: "700", flex: 1 }}>
@@ -163,7 +163,8 @@ export function IncomingHandoffs({
             {h.pieces} قطعة: {h.items.map((i) => i.name + " ×" + i.qty).join("، ")}
           </Text>
           {!!h.note && <Text style={{ color: colors.primary }}>«{h.note}»</Text>}
-          <Button
+          <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+          <Button style={{flexGrow:2}}
             label="قبول الطلب"
             icon="check"
             accent
@@ -171,8 +172,7 @@ export function IncomingHandoffs({
             testID={"handoff-accept-" + h.id}
             onPress={() => onDecide(h, true)}
           />
-          <View style={s.row}>
-            <Button style={{ flex: 1 }} label="رفض" outline disabled={busy} onPress={() => onDecide(h, false)} />
+            <Button style={{ flexGrow:1 }} label="رفض" outline disabled={busy} onPress={() => onDecide(h, false)} />
             {!!h.from_phone && (
               <Pressable
                 accessibilityRole="button"

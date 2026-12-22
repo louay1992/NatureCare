@@ -12,7 +12,7 @@ const {captureAll,chainAround}=require('./support/catalogue-delta-fixture.cjs');
 const {bootstrap}=require('./database-fixture.cjs');
 
 const {FIRST,LAST}=require('../scripts/catalogue-delta-rollback.cjs');
-const NIGHT='20261222123000_catalogue_night_locks.sql';
+const NIGHT='20261222190500_catalogue_night_locks.sql';
 const SCRIPT=path.join(__dirname,'../docs/verification/catalogue-delta-rollback.sql');
 
 // Everything the migrations could have added or changed in the two schemas.
@@ -42,7 +42,7 @@ async function schema(db){
  };
 }
 
-// The correction of the night jobs alone: production has run the eight since 22 December 2026, so undoing 20261222123000
+// The correction of the night jobs alone: production has run the eight since 22 December 2026, so undoing 20261222190500
 // must leave the sync, its tables and its answers as they are, and only bring back the four functions it replaced.
 test('catalogue night locks rollback | only the correction is undone, and the jobs are stopped',async t=>{
  const {db,state}=await chainAround(t,{before:NIGHT,until:NIGHT,inside:async c=>({schema:await schema(c.db)})});

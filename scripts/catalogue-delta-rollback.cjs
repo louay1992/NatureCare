@@ -11,7 +11,7 @@
    - every function it changed, back to its previous definition (pg_get_functiondef), with its previous grants;
    - every function, procedure, index and table it added, dropped.
    The same way it writes docs/verification/catalogue-night-locks-rollback.sql, which undoes only the night jobs'
-   correction 20261222123000 and leaves the sync in place (production has run the eight since 22 December 2026).
+   correction 20261222190500 and leaves the sync in place (production has run the eight since 22 December 2026).
    tests/catalogue-delta-rollback.test.cjs runs both after the chain and checks the schema and every old answer.
    Usage: node scripts/catalogue-delta-rollback.cjs   (writes both files; run from the repository root) */
 const fs=require('node:fs');
@@ -23,7 +23,7 @@ const FIRST='20261222100000_catalogue_rank_snapshot.sql';
 // The stage's last migration: the cron's, or a later correction (the wait answers', the night jobs').
 const ofStage=f=>/^20261222\d{6}_catalogue_\w+\.sql$/.test(f);
 const LAST=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).filter(ofStage).sort().at(-1);
-const NIGHT='20261222123000_catalogue_night_locks.sql';
+const NIGHT='20261222190500_catalogue_night_locks.sql';
 const VERIFICATION=path.join(__dirname,'../docs/verification');
 const STAGE={first:FIRST,last:LAST,out:path.join(VERIFICATION,'catalogue-delta-rollback.sql'),
  what:'the change-only catalogue sync',

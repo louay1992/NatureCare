@@ -7,7 +7,7 @@
 // The cluster must be running (as root: runuser -u postgres -- pg_ctl -D <dir>/data -l <dir>/server.log start).
 //
 // In the order the jobs run, as the owner, with no statement timeout and with the night's budget lifted, so that one call does
-// a whole part: the time of the work itself. As scheduled since 20261222123000 (short runs under the server's 2 minutes),
+// a whole part: the time of the work itself. As scheduled since 20261222190500 (short runs under the server's 2 minutes),
 // the night is measured by scripts/perf/catalogue-night-live.cjs --phase night.
 // 1. The week: every log row of the load day is moved back 8 days, then one product changes "yesterday" (so the
 //    prune's cutoff stops at that change, as it does after a real week, instead of passing every row).

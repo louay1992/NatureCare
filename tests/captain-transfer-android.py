@@ -440,7 +440,11 @@ def recovery_journey():
         assert all(p['balance_before'] is None and p['balance_after'] is None for p in details()['profits'])
         tap('تحديث البيانات')
         status_chip('حالة قيد التوصيل', reveal_left=False)
+        # A non-zero chip isn't enough. After the last cancelled order leaves, both the
+        # sticky area header and its newly assigned card must be on screen without a scroll.
+        find('area-', exact=False)
         find('إعادة الإسناد التجريبية', exact=False)
+        snapshot('reassigned-in-delivery')
         tap('تم التسليم')
         hold('confirm-delivery-hold', move='down')
         # Await the UI's receipt, then query the real ledger and read the console's own detail RPC immediately.
@@ -488,7 +492,7 @@ print('The Captain signed in on Android.', flush=True)
 # Native regression: loading must not pass a web-only accessibility role to Android.
 tap('open-hub')
 # «جوائز المسوّقات» became «جوائز NatureCare Plus» (NatureCare Plus, 3 December 2026).
-tap('جوائز NatureCare Plus')
+tap('جوائز NatureCare Plus', move='down', above=find('tab-sale')[1] - 140)
 find('لا جوائز بانتظارك الآن', timeout=60)
 find('تحديث الجوائز')
 snapshot('club-empty-native')

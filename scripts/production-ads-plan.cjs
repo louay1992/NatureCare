@@ -214,10 +214,12 @@ laterConsoleFiles.push('20261222103500_catalogue_labels.sql');
 laterConsoleFiles.push('20261222104000_catalogue_maintenance.sql');
 // The cron schedules the night jobs of 20261222104000.
 laterConsoleFiles.push('20261222104500_catalogue_cron.sql');
+// The captain's scoped product history follows the catalogue rollout and is absent from earlier journals.
+laterConsoleFiles.push('20261222183000_captain_product_history.sql');
 // The wait answers' places patch the sync core (20261222103500) and what it reads (20261222103000).
-laterConsoleFiles.push('20261222122000_catalogue_wait_cards.sql');
+laterConsoleFiles.push('20261222190000_catalogue_wait_cards.sql');
 // One order of locks for the night jobs of 20261222104000 (it replaces their functions).
-laterConsoleFiles.push('20261222123000_catalogue_night_locks.sql');
+laterConsoleFiles.push('20261222190500_catalogue_night_locks.sql');
 laterConsoleFiles.push('20261216190000_express_delivery.sql', '20261216200000_delivery_insights.sql');
 // The first four can ship before Realtime. None of these ten belongs to the historical Ads baseline.
 // A live journal may stop after any file, but cannot skip an earlier step in this rollout.
@@ -252,7 +254,7 @@ laterConsoleFiles.push(
 laterConsoleFiles.push('20261215020000_catalogue_image_previews.sql','20261215020100_admin_ai_usage_receipt.sql');
 laterConsoleFiles.push('20261216210000_ads_page_access.sql');
 // The customer's lost answer reads the attempts of 20261216140000_customer_submit.sql.
-laterConsoleFiles.push('20261222130000_order_reconfirm.sql');
+laterConsoleFiles.push('20261222191000_order_reconfirm.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

@@ -10,6 +10,7 @@ import {
   FlatList,
   Image,
   LayoutAnimation,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -17,7 +18,10 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Button, Card, Empty, Icon, StatusBadge, TabLabel, Text, useMotion, useTheme } from "./primitives";
+import { vault } from "../services/vault";
+import { useLiveRevision } from "../services/liveBus";
+import { recentSales, suggestion } from "../domain/salePreset";
+import { Button, UiContext, Sheet, Card, Empty, Icon, RtlStrip, StatusBadge, TabLabel, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import Reanimated, { FadeOut, LayoutAnimationConfig, ReduceMotion } from "react-native-reanimated";
 import { KIT_EASE_OUT } from "./easing";
@@ -54,6 +58,7 @@ const hintOut = FadeOut.duration(duration.press).easing(KIT_EASE_OUT).reduceMoti
 
 /* ---------- gallery ---------- */
 export function SaleGallery({
+  scope, orders, customize, repeat, notify,
   products,
   error,
   withProfit,
@@ -64,6 +69,11 @@ export function SaleGallery({
   header,
   daily,
 }: {
+  scope:string;
+  orders:Order[];
+  customize:()=>void;
+  repeat:(order:Order)=>void;
+  notify:(message:string)=>void;
   products: CatalogProduct[] | null;
   /** captain_catalog's daily_deals: today's 24-hour offer, drawn above the products (8 December 2026). */
   daily?: unknown;
@@ -79,37 +89,75 @@ export function SaleGallery({
   const { width } = useWindowDimensions();
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState<string | null>(null);
+  const {prefs}=React.useContext(UiContext);
+  const [mode,choose]=useState(prefs.saleStart);
+  const [selected,inspect]=useState("");
+  const focus=products?.find(p=>p.id===selected);
+  const storage="sale-favourites-"+scope;
+  const [saved,store]=useState<string[]|null>(null);
+  const saving=useRef(false);
+  useEffect(()=>{
+    let live=true;
+    void vault.get<string[]>(storage).then(ids=>{if(live)store(Array.isArray(ids)?ids:[]);}).catch(()=>{if(live)store([]);});
+    return ()=>{live=false};
+  },[storage]);
+  const favourites=useMemo(()=>new Set(saved),[saved]);
+  const favourite=async(id:string)=>{
+    if(!saved||saving.current)return;
+    saving.current=true;
+    const ids=favourites.has(id)?saved.filter(x=>x!==id):[...saved,id];
+    try{await vault.set(storage,ids);store(ids);}
+    catch{notify("تعذّر حفظ المفضّلة على الجهاز");}
+    finally{saving.current=false;}
+  };
+  const last=useMemo(()=>recentSales(orders),[orders]);
+  const recent=useMemo(()=>new Set(last.flatMap(o=>o.order_items.filter(i=>!isFreeItem(i)).map(i=>i.product_id))),[last]);
   const categories = useMemo(() => [...new Set((products || []).map((p) => p.category).filter(Boolean) as string[])], [products]);
+  const ordered=useMemo(()=>[...(products??[])].sort((a,b)=>Number(b.available>0)-Number(a.available>0)||a.name.localeCompare(b.name,"ar")),[products]);
   const shown = useMemo(() => {
     const q = ascii(query.trim()).toLowerCase();
-    return (products || [])
-      .filter((p) => (!category || p.category === category) && (!q || p.name.toLowerCase().includes(q) || (p.code || "").includes(q)))
-      .sort((a, b) => Number(b.available > 0) - Number(a.available > 0) || a.name.localeCompare(b.name, "ar"));
-  }, [products, query, category]);
+    return ordered.filter(p=>(!prefs.saleAvailable||p.available>0) && (q
+      ? [p.name,p.code,p.barcode].some(v=>v&&ascii(v).toLowerCase().includes(q))
+      : mode==="fav"?favourites.has(p.id):mode==="recent"?recent.has(p.id):!category||p.category===category));
+  }, [ordered,query,category,mode,favourites,recent,prefs.saleAvailable]);
+  const list=prefs.saleLayout==="list"||width<335;
   const tile = Math.floor((Math.min(width, 760) - 16 * 2 - 12) / 2);
-  const inCart = (id: string) => cart.find((l) => l.product.id === id)?.qty || 0;
+  const counts=useMemo(()=>new Map(cart.map(l=>[l.product.id,l.qty])),[cart]);
+  const inCart = (id: string) => counts.get(id) || 0;
   // Today's 24-hour offer (a discount the private sale applies): its card opens the product by name in the search.
   const deals = useMemo(() => readDailyDeals(daily), [daily]);
   const today = deals.live ? (products || []).find((p) => p.id === deals.live!.product_id) : undefined;
   const todayDeal = today && productOffer(today);
   return (
+    <>
     <FlatList
+      key={list?"list":"grid"}
+      initialNumToRender={6}
+      maxToRenderPerBatch={6}
+      windowSize={7}
       data={shown}
       keyExtractor={(p) => p.id}
-      numColumns={2}
-      columnWrapperStyle={{ gap: 12, flexDirection: "row-reverse" }}
+      numColumns={list?1:2}
+      columnWrapperStyle={list?undefined:{ gap: 12, flexDirection: "row-reverse" }}
       contentContainerStyle={[s.content, { gap: 12, paddingBottom: 140 }]}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <View style={{ gap: 12 }}>
           {header}
-          <Text accessibilityRole="header" style={s.pageTitle}>بيع خاص</Text>
-          <Text style={s.muted}>
-            {withProfit
-              ? "اختر ما بعته من مخزونك. السعر سعر الإدارة ويمكنك إضافة ربحك ضمن سقف كل منتج."
-              : "اختر ما بعته من مخزونك بسعر الإدارة. يُنشأ الطلب باسمك ورقمك."}
-          </Text>
-          {!!deals.live && !query && (
+          <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+            <Text accessibilityRole="header" style={[s.pageTitle,{flexGrow:1}]}>بيع خاص</Text>
+            {last[0] && !cart.length && products && <Pressable accessibilityRole="button" onPress={()=>repeat(last[0])} style={s.chip}>
+              <Text>كرّر بيع #{last[0].order_no}</Text></Pressable>}
+            <Pressable testID="sale-settings" accessibilityRole="button" accessibilityLabel="تفضيلات البيع" onPress={customize}
+              style={{minWidth:46,minHeight:46,justifyContent:"center",alignItems:"center"}}><Icon name="sliders" size={21}/></Pressable>
+          </View>
+          <View style={[s.row,{gap:4}]}>
+            {([["catalog","التصنيفات"],["fav","المفضّلة"],["recent","الأخيرة"]] as const).map(([id,label])=>
+              <Pressable key={id} accessibilityRole="button" accessibilityState={{selected:mode===id&&!query}} onPress={()=>{choose(id);setCategory(null);setQuery("");}}
+                style={[s.chip,{flex:1,minHeight:44,paddingHorizontal:3,alignItems:"center",justifyContent:"center",backgroundColor:mode===id&&!query?colors.primary:colors.card}]}>
+                <Text style={{fontWeight:"700",color:mode===id&&!query?"#fff":colors.text}}>{label}</Text></Pressable>)}
+          </View>
+          {!!deals.live && !query && mode==="catalog" && (
             <DailyDealCard deals={deals} price={today ? money(today.admin_price, currency) : undefined}
               regular={todayDeal?.regular != null ? money(todayDeal.regular, "") : undefined}
               icons={{ clock: (ink) => <Icon name="hourglass" size={15} color={ink} />, image: (ink) => <Icon name="box" size={26} color={ink} />,
@@ -119,25 +167,25 @@ export function SaleGallery({
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="ابحث عن منتج"
+            placeholder="بحث في الكل بالاسم أو الرمز أو الباركود"
             placeholderTextColor={colors.muted}
             accessibilityLabel="ابحث عن منتج"
             style={s.input}
           />
-          {categories.length > 1 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row-reverse" }}>
+          {!query && mode==="catalog" && categories.length > 1 && (
+            <RtlStrip testID="sale-category-strip" fade={colors.bg} contentContainerStyle={{ gap: 8, flexDirection: "row-reverse" }}>
               {[null, ...categories].map((c) => (
                 <Pressable
                   key={c || "all"}
                   accessibilityRole="button"
                   accessibilityState={{ selected: category === c }}
                   onPress={() => setCategory(c)}
-                  style={[s.chip, { minHeight: 40, backgroundColor: category === c ? colors.primary : colors.card }]}
+                  style={[s.chip, { minHeight: 48, backgroundColor: category === c ? colors.primary : colors.card }]}
                 >
                   <Text style={{ fontWeight: "700", color: category === c ? "#fff" : colors.text }}>{c || "الكل"}</Text>
                 </Pressable>
               ))}
-            </ScrollView>
+            </RtlStrip>
           )}
           {!!error && (
             <View style={{ gap: 8 }}>
@@ -148,16 +196,32 @@ export function SaleGallery({
           {products === null && !error && <ListLoading label="جارٍ تحميل المنتجات" count={4} lines={1} />}
         </View>
       }
-      ListEmptyComponent={products ? <Empty title="لا منتجات مطابقة" detail="جرّب اسمًا آخر أو صنفًا آخر." /> : undefined}
+      ListEmptyComponent={products ? <Empty title="لا منتجات مطابقة" detail={!query&&mode==="fav"?"اختر النجمة بجانب المنتج لإضافته هنا.":"جرّب اسمًا آخر أو صنفًا آخر."} /> : undefined}
       renderItem={({ item }) => (
-        <GalleryCard p={item} size={tile} withProfit={withProfit} currency={currency} count={inCart(item.id)} onAdd={onAdd}
-          opensBox={saleOpensBox(item, products ?? [], inCart(item.id) + 1)} />
+        <View style={{width:list?"100%":tile}}>
+          <GalleryCard p={item} size={tile} list={list} quick={prefs.saleQuick} withProfit={withProfit} currency={currency} count={inCart(item.id)}
+            onAdd={prefs.saleQuick?onAdd:p=>inspect(p.id)}
+            opensBox={saleOpensBox(item, products ?? [], inCart(item.id) + 1)} />
+          <Pressable accessibilityRole="button" accessibilityLabel={"تفضيل "+item.name} accessibilityState={{selected:favourites.has(item.id)}}
+            disabled={!saved} onPress={()=>void favourite(item.id)}
+            style={{position:"absolute",bottom:3,left:3,minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center"}}>
+            <Text style={{fontSize:23,color:favourites.has(item.id)?colors.warning:colors.muted}}>{favourites.has(item.id)?"★":"☆"}</Text>
+          </Pressable>
+        </View>
       )}
     />
+    {focus && <Sheet title={focus.name} onClose={()=>inspect("")}>
+      <Text>المتاح {focus.available} · في السلة {inCart(focus.id)}</Text>
+      <Text>سعر الإدارة {money(focus.admin_price,currency)}</Text>
+      {withProfit && <Text>سقف الربح {money(privateMaxProfit(focus),currency)} · المقترح {money(suggestion(focus,prefs),currency)}</Text>}
+      <Button label="أضف قطعة" disabled={inCart(focus.id)>=privateQtyMax(focus)} onPress={()=>{inspect("");onAdd(focus,null);}}/>
+    </Sheet>}
+    </>
   );
 }
 
 function GalleryCard({
+  list,quick,
   p,
   size,
   withProfit,
@@ -166,6 +230,8 @@ function GalleryCard({
   onAdd,
   opensBox = false,
 }: {
+  list:boolean;
+  quick:boolean;
   p: CatalogProduct;
   size: number;
   withProfit: boolean;
@@ -190,12 +256,12 @@ function GalleryCard({
   const motion = useMotion();
   const cap = privateMaxProfit(p);
   return (
-    <Animated.View style={{ width: size, transform: [{ scale: press }] }}>
+    <Animated.View style={{ width: list?"100%":size,flexGrow:1,transform: [{ scale: press }] }}>
       <Pressable
         testID={"sale-product-" + p.id}
         accessibilityRole="button"
         accessibilityLabel={`${p.name}، ${free ? `${freeOfferSpoken(free)}، ` : ""}${deal ? `عرض «${deal.offer.title}»، ${discountSpoken(deal.offer)}، ` : ""}${deal?.regular != null ? `السعر قبل العرض ${money(deal.regular, currency)}، السعر الآن ` : ""}${money(p.admin_price, currency)}، المتاح ${p.available}${opensBox && !out ? "، يُفتح من علبة" : ""}`}
-        accessibilityHint={out ? "لا كمية متاحة" : "يضيف قطعة إلى السلة"}
+        accessibilityHint={out ? "لا كمية متاحة" : quick?"يضيف قطعة إلى السلة":"يفتح تفاصيل الصنف"}
         disabled={out}
         onPressIn={() => pressTo(press, 0.95, duration.press, !motion)}
         onPressOut={() => pressTo(press, 1, duration.feedback, !motion)}
@@ -205,9 +271,9 @@ function GalleryCard({
           else onAdd(p, null);
         }}
         // The card fills its row, so an offer's extra line (time left) keeps the cards of a row the same height.
-        style={[s.card, { flexGrow: 1, padding: 10, gap: 6, opacity: out ? 0.55 : 1 }]}
+        style={[s.card, { flexGrow: 1, padding: 10,paddingLeft:list?48:10, paddingBottom:list?10:48, flexDirection:list?"row-reverse":"column", gap: 6, opacity: out ? 0.55 : 1 }]}
       >
-        <View ref={image} collapsable={false} style={{ width: "100%", aspectRatio: 1, borderRadius: 14, overflow: "hidden", backgroundColor: colors.soft }}>
+        <View ref={image} collapsable={false} style={{ width: list?88:"100%", aspectRatio: 1, borderRadius: 14, overflow: "hidden", backgroundColor: colors.soft }}>
           {p.image ? (
             <Image source={{ uri: p.image }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
           ) : (
@@ -223,7 +289,8 @@ function GalleryCard({
           {free ? <FreeOfferTag offer={free} size="small" testID={"sale-free-" + p.id} style={{ position: "absolute", top: 8, right: 8 }} />
             : deal && <DiscountTag offer={deal.offer} size="small" style={{ position: "absolute", top: 8, right: 8 }} />}
         </View>
-        <Text numberOfLines={2} style={{ fontWeight: "700", minHeight: 44 }}>{p.name}</Text>
+        <View style={{flex:1,gap:5}}>
+        <Text numberOfLines={2} style={{ fontWeight: "700", minHeight: list?22:44 }}>{p.name}</Text>
         {deal ? (
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ gap: 2 }}>
             <OfferPrice size="compact" color={colors.text} accessible={false} amount={money(p.admin_price, currency)} drawKey={`sale:${p.id}:${deal.offer.id}`}
@@ -244,6 +311,7 @@ function GalleryCard({
         <View style={[s.row, { justifyContent: "space-between", marginTop: "auto" }]}>
           <Text style={[s.muted, { fontSize: 12 }]}>{out ? (p.available && max < p.available ? "بلغت حد العرض" : p.available ? "كلها في السلة" : "نفد") : "المتاح " + (max - count)}</Text>
           {withProfit && cap > 0 && <Text style={[s.muted, { fontSize: 12 }]}>{deal ? "سقف العرض " : "ربح حتى "}{money(cap, "")}</Text>}
+        </View>
         </View>
       </Pressable>
     </Animated.View>
@@ -362,6 +430,7 @@ export function Flight({ from, to, image, label, onEnd }: { from: Rect; to: Rect
 
 /* ---------- cart ---------- */
 export function CartForm({
+  note,setNote,giftId,setGiftId,customize,stale,reload,
   lines,
   tiers = [],
   orderTiers = [],
@@ -371,6 +440,9 @@ export function CartForm({
   onChange,
   onSubmit,
 }: {
+  note:string; setNote:(v:string)=>void;
+  giftId:string|null; setGiftId:(v:string|null)=>void;
+  customize:()=>void; stale?:string; reload:()=>void;
   lines: CartLine[];
   /** captain_catalog's live basket gift tiers (phase 6). */
   tiers?: readonly BasketTier[];
@@ -386,8 +458,7 @@ export function CartForm({
   const { colors, s } = useTheme();
   const motion = useMotion();
   const [first] = useState(lines); // the cart as the sheet opened with it
-  const [note, setNote] = useState(""),
-    [giftId, setGiftId] = useState<string | null>(null),
+  const [quote,setQuote]=useState(false),
     [giftDropped, setGiftDropped] = useState(""),
     [saving, setSaving] = useState(false),
     [texts, setTexts] = useState<Record<string, string>>({});
@@ -419,6 +490,33 @@ export function CartForm({
   return (
     <LayoutAnimationConfig skipExiting>
     <View style={{ gap: 12 }}>
+      <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+        <Button testID="sale-quote" label="عرض للزبون" icon="eye" outline disabled={!!problem||!!stale||saving} onPress={()=>setQuote(true)}/>
+        <Button label="تفضيلات البيع" outline icon="sliders" disabled={saving} onPress={customize}/>
+      </View>
+      {!!stale && <View><Text style={{color:colors.warning}}>{stale}</Text>
+        <Button label="تحديث السلة" outline onPress={reload} disabled={saving}/></View>}
+      {readonly && <Text style={s.muted}>الإنشاء يحتاج اتصالاً. تبقى السلة مفتوحة.</Text>}
+      {quote && <Modal visible animationType={motion?"fade":"none"} onRequestClose={()=>setQuote(false)}>
+        <View style={{flex:1,backgroundColor:colors.bg,paddingVertical:44,paddingHorizontal:18,gap:16}} testID="customer-quote">
+          <Text style={s.pageTitle}>ملخّص الطلب</Text>
+          <ScrollView contentContainerStyle={{gap:12}}>
+            {lines.map(l=>{
+              const sale=saleLine(l.product,l.qty,withProfit?l.profit:0);
+              return <View style={s.card} key={l.product.id}>
+                <Text style={{fontWeight:"700"}}>{l.product.name}</Text>
+                <Text>{l.qty} × {money(sale.unit+sale.profit,currency)}</Text>
+                {sale.line&&<Text>هدية · {sale.line.name} × {sale.line.qty}</Text>}
+              </View>;
+            })}
+            {gift&&<Text>هدية · {gift.name} × {gift.get_qty}</Text>}
+            {off>0&&<Text>حسم الطلب {money(off,currency)}</Text>}
+          </ScrollView>
+          <Text style={{fontSize:22,fontWeight:"700"}}>الإجمالي {money(totals.total-off,currency)}</Text>
+          {!!stale && <Text>يلزم تحديث الأسعار والكميات</Text>}
+          <Button label="عودة للسلة" onPress={()=>setQuote(false)}/>
+        </View>
+      </Modal>}
       {lines.map((l) => {
         const most = privateQtyMax(l.product);
         // A free-piece offer: the free pieces the line brings now, the hint below the condition, and at a bundle's
@@ -472,7 +570,7 @@ export function CartForm({
                   onChangeText={(v) => {
                     setTexts({ ...texts, [l.product.id]: v });
                     const value = amount(v);
-                    update(l.product.id, { profit: value === null ? (v.trim() ? NaN : 0) : value });
+                    update(l.product.id, { manual:true, profit: value === null ? (v.trim() ? NaN : 0) : value });
                   }}
                   keyboardType="decimal-pad"
                   placeholder="0"
@@ -532,7 +630,7 @@ export function CartForm({
         label={saving ? "جارٍ إنشاء الطلب…" : "إتمام الطلب"}
         icon="check"
         testID="cart-submit"
-        disabled={readonly || saving || !!problem}
+        disabled={readonly || saving || !!problem || !!stale}
         onPress={() => {
           setSaving(true);
           void onSubmit(note, gift?.product_id ?? null).finally(() => setSaving(false));
@@ -784,6 +882,7 @@ export function PrivateProfits({
   hideBalance: boolean;
 }) {
   const { colors, s } = useTheme();
+  const revision=useLiveRevision("sales");
   const [days, setDays] = useState(30),
     [result, setResult] = useState<{ days: number; data?: SalesSummary; error?: string } | null>(null);
   useEffect(() => {
@@ -794,7 +893,7 @@ export function PrivateProfits({
     return () => {
       live = false;
     };
-  }, [days, load]);
+  }, [days, load, revision]);
   const current = result?.days === days ? result : null;
   const data = current?.data || null,
     error = current?.error || "";
