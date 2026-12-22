@@ -389,7 +389,8 @@ export function OrderCard({
     <SwipeActions
       testID={"swipe-" + o.id}
       radius={20}
-      enabled={!changing}
+      enabled={!changing && prefs.swipeOrder}
+      haptics={prefs.haptics} quick={prefs.swipeFast} guardEdges={16}
       forward={dial ? { label: "اتصال", icon: <Icon name="phone" size={22} color="#fff" />, color: colors.primary, onAction: () => link("tel:" + dial) } : undefined}
       back={isOpen && !actionsDisabled ? { label: "الحالة", icon: <Icon name="flag" size={22} color="#fff" />, color: colors.navy, onAction: () => onStatus(o) } : undefined}
     >
@@ -409,7 +410,7 @@ export function OrderCard({
       )}
       {/* Identity: the name opens the order; the amount sits beside it (one loud element each). */}
       <View style={[s.row, { gap: 8, minHeight: 44 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onPress={() => onDetail(o)} style={{ flex: 1, minWidth: 0, minHeight: 44, paddingVertical: dense ? 2 : 6, paddingHorizontal: 6, justifyContent: "center" }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onLongPress={openMenu} onPress={() => onDetail(o)} style={{ flex: 1, minWidth: 0, minHeight: 44, paddingVertical: dense ? 2 : 6, paddingHorizontal: 6, justifyContent: "center" }}>
           {/* Never cut: the name is how the captain tells orders apart. */}
           <View style={[s.row, { gap: 4 }]}>
             <Text testID={"card-name-" + o.id} style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.7), flexShrink: 1 }]}>

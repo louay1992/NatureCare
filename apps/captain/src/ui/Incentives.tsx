@@ -10,6 +10,7 @@
 // Shipping orders never appear here: the server leaves them out of every number, list and alert.
 // Motion: the hero rises in, the medal crossfades on a tier change, the ladder's bar glides to the ratio, cards stagger
 // in once; reduced motion (the app's switch or the system's) shows each state at once.
+import { useLiveRevision } from "../services/liveBus";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -163,16 +164,23 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
 
+  const revision=useLiveRevision("deliveries",!readonly&&!cycle);
+  const latest=useRef(0);
   const load = useCallback(async (c: string | null = cycle) => {
+    const n=++latest.current;
     try {
       const h = await api.incentives(c);
-      if (!mounted.current) return;
+      if (!mounted.current||n!==latest.current) return;
       setHome(h); setLoadError("");
     } catch (e) {
-      if (mounted.current) setLoadError(message(e));
+      if (mounted.current&&n===latest.current) setLoadError(message(e));
     }
   }, [cycle]);
-  useEffect(() => { queueMicrotask(() => void load(cycle)); }, [cycle, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let active=true;
+    queueMicrotask(()=>{if(active)void load(cycle);});
+    return ()=>{active=false;};
+  }, [cycle,refreshKey,revision,load]);
   const pick = (c: string) => { setHome(undefined); setCycle(c); onCycle?.(c); };
 
   const header = <Header testID="incentives-back" title="حوافز التوصيل" detail="حافز فوق أجر التوصيل، في دورة شهر من تفعيلها، حسب نسبة تسليمك." backLabel={backLabel} onBack={onBack} />;

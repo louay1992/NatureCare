@@ -1,3 +1,4 @@
+import { useLiveRevision } from "../services/liveBus";
 // «تسجيل دفعة» (owner, 6 December 2026): the captain records a transfer to the company (cash with a note, a postal
 // transfer with its receipt photo, Sham Cash with its notice photo) or a work expense, for the administration to confirm.
 // Journey: his balance and what still waits → the kind → the method → the amount → the photo and/or the note → «إرسال
@@ -234,14 +235,17 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
   useEffect(() => { onBusy?.(sending || photo.phase === "uploading"); }, [sending, photo.phase, onBusy]);
   useEffect(() => () => onBusy?.(false), [onBusy]);
 
+  const revision=useLiveRevision("payments",!readonly);
+  const read=useRef(0);
   const load = useCallback(async () => {
+    const n=++read.current;
     try {
       const next = await api.paymentRequests();
-      if (!mounted.current) return;
+      if (!mounted.current||n!==read.current) return;
       setPage(next); setLoadError("");
-    } catch (e) { if (mounted.current) setLoadError(requestRefusal(e)); }
+    } catch (e) { if (mounted.current&&n===read.current) setLoadError(requestRefusal(e)); }
   }, []);
-  useEffect(() => { let live = true; queueMicrotask(() => { if (live) void load(); }); return () => { live = false; }; }, [load]);
+  useEffect(() => { let live = true; queueMicrotask(() => { if (live) void load(); }); return () => { live = false; }; }, [load,revision]);
 
   const balance = page?.balance;
   const room = balance ? requestRoom(balance, draft.scope) : 0;
@@ -430,11 +434,14 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
                     {value !== null ? <Text style={{ fontSize: 13, color: colors.muted }}>{money(value, currency)}</Text> : null}
                     {room > 0 && !hidden ? (
                       <Pressable testID="payment-amount-all" accessibilityRole="button" accessibilityLabel={"كامل المتاح " + money(room, currency)}
-                        onPress={() => edit({ amount: String(room) })} style={{ paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: 16, backgroundColor: colors.soft }}>
+                        onPress={() => edit({ amount: String(room) })} style={{ paddingHorizontal: 12, minHeight: 44, justifyContent: "center", borderRadius: 16, backgroundColor: colors.soft }}>
                         <Text style={{ fontSize: 13, color: colors.primary, fontWeight: "700" }}>كامل المتاح {money(room, currency)}</Text>
                       </Pressable>
                     ) : null}
                   </View>
+                  {value!==null&&value>0&&!hidden&&<Text accessibilityLiveRegion="polite" style={{fontWeight:"700",color:value>room?colors.red:colors.primary}}>
+                    {value>room?"تجاوزت المتاح بـ "+money(value-room,currency):"متاح للتسجيل بعد الطلب · "+money(room-value,currency)}
+                  </Text>}
                   <FieldError message={fieldError("amount") ?? ""} />
                 </Animated.View>
 

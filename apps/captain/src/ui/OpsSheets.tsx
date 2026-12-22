@@ -96,7 +96,7 @@ export function CallReminderSheet({ order, current, onClose, onSaved }: {
   order: Order; current?: Followup; onClose: () => void; onSaved: (f: Followup | null) => void;
 }) {
   const { colors, s } = useTheme();
-  const [mode, setMode] = useState<"15" | "30" | "custom">(current ? "custom" : "15");
+  const [mode, setMode] = useState<"15" | "30" | "60" | "custom">(current ? "custom" : "15");
   const [custom, setCustom] = useState<Date | null>(current ? new Date(current.due_at) : null);
   const [error, setError] = useState("");
   const request = useRef(randomUUID());
@@ -125,7 +125,7 @@ export function CallReminderSheet({ order, current, onClose, onSaved }: {
     }>
       <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name}. التذكير لا يغيّر حالة الطلب.</Text>
       <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        {choices.map((c) => <Choice key={c.key} testID={"call-" + c.key} label={c.label} on={mode === c.key} onPress={() => setMode(c.key as "15" | "30")} />)}
+        {choices.map((c) => <Choice key={c.key} testID={"call-" + c.key} label={c.label} on={mode === c.key} onPress={() => setMode(c.key as "15" | "30" | "60")} />)}
         <Choice testID="call-custom" label="وقت مخصص" on={mode === "custom"} onPress={() => { setMode("custom"); if (!custom) setCustom(new Date(Date.now() + 3600_000)); }} />
       </View>
       {mode === "custom" && <WhenPicker label="موعد الاتصال" value={custom} onChange={setCustom} />}
@@ -261,7 +261,8 @@ export function OutcomeSheet({ order, followup, onClose, onSaved, onResume }: {
 }
 
 // ───────── WhatsApp after no answer / phone off ─────────
-export function WhatsAppSheet({ order, kind, captain, country, settings, onClose, onCustomize }: {
+export function WhatsAppSheet({ onRemind, order, kind, captain, country, settings, onClose, onCustomize }: {
+  onRemind?:()=>void;
   order: Order; kind: MessageKind; captain: string; country: string; settings: CaptainSettings; onClose: () => void; onCustomize: () => void;
 }) {
   const { colors, s } = useTheme();
@@ -280,6 +281,7 @@ export function WhatsAppSheet({ order, kind, captain, country, settings, onClose
     <Sheet title="إبلاغ الزبون عبر واتساب؟" onClose={onClose} footer={
       <View style={{ gap: 8 }}>
         {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
+        {onRemind&&<StateButton outline testID="wa-remind" icon="hourglass" label="ذكّرني بالاتصال" onPress={async()=>onRemind()}/>}
         <StateButton testID="wa-open" label="فتح واتساب" icon="wa" doneLabel="فُتح واتساب" onPress={open} />
         <View style={[s.row, { gap: 8 }]}>
           <View style={{ flex: 1 }}><StateButton outline label="لاحقاً" onPress={async () => onClose()} /></View>

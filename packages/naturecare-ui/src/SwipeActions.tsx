@@ -1,6 +1,6 @@
 // Swipe actions on a list card (owner's request, 8 December 2026: the order card ideas). The card travels with the
 // finger 1:1 on the UI thread and uncovers a coloured action behind it:
-//   - A finger moving left (forward in Arabic) uncovers the action on the left edge; moving right, the one on the right.
+//   - A finger moving left (forward in Arabic) uncovers the action on the right edge; moving right, the one on the left.
 //   - The action's icon grows from 0.7 to 1 as the pull nears the threshold and a light haptic marks crossing it, so
 //     the captain knows before letting go. Past the threshold, or flung, it commits; short of it, it springs home.
 //   - The gesture only starts on a clear horizontal pull (16dp) and gives way to a vertical one (10dp), so the list
@@ -34,6 +34,9 @@ export function SwipeActions({
   forward,
   back,
   enabled = true,
+  haptics = true,
+  quick = true,
+  guardEdges = 0,
   radius = 16,
   testID,
   children,
@@ -43,6 +46,9 @@ export function SwipeActions({
   /** Uncovered by a pull to the right. */
   back?: SwipeAction;
   enabled?: boolean;
+  haptics?: boolean;
+  quick?: boolean;
+  guardEdges?: number;
   radius?: number;
   testID?: string;
   children: React.ReactNode;
@@ -56,19 +62,18 @@ export function SwipeActions({
   const sides = { forward: !!forward, back: !!back };
   const live = enabled && (sides.forward || sides.back) && width > 0;
 
-  const tick = () => { if (native) void Haptics.selectionAsync().catch(() => undefined); };
+  const tick = () => { if (native && haptics) void Haptics.selectionAsync().catch(() => undefined); };
   const commit = (side: SwipeSide) => {
-    if (native) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+    if (native && haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
     (side === "forward" ? forward : back)?.onAction();
   };
 
-  // A light tick each time the pull crosses the threshold, either way.
+  // One tick per gesture, even when the finger hovers at the threshold.
   useAnimatedReaction(
     () => (Math.abs(x.value) >= swipeThreshold(w.value) ? 1 : 0),
     (now, before) => {
       if (before !== null && now !== before) {
-        armed.value = now;
-        if (now === 1) scheduleOnRN(tick);
+        if (now === 1 && !armed.value) { armed.value = 1; scheduleOnRN(tick); }
       }
     },
   );
@@ -80,16 +85,18 @@ export function SwipeActions({
 
   const pan = Gesture.Pan()
     .enabled(live)
+    .maxPointers(1)
+    .hitSlop({ left: -guardEdges, right: -guardEdges })
     .activeOffsetX([-16, 16])
     .failOffsetY([-10, 10])
-    .onBegin(() => { start.value = x.value; })
+    .onBegin(() => { armed.value = 0; start.value = x.value; })
     .onUpdate((e) => { x.value = swipeOffset(start.value + e.translationX, w.value, sides); })
     .onEnd((e) => {
-      const side = swipeRelease(x.value, e.velocityX / 1000, w.value, sides);
+      const side = swipeRelease(x.value, quick || Math.abs(x.value)>=swipeThreshold(w.value) ? e.velocityX / 1000 : 0, w.value, sides);
       home(e.velocityX);
       if (side) scheduleOnRN(commit, side);
     })
-    .onFinalize(() => { if (x.value !== 0 && Math.abs(x.value) < 1) x.value = 0; });
+    .onFinalize((_event, success) => { if (!success && x.value) home(); });
 
   const card = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const reveal = (sign: 1 | -1) => () => {
@@ -101,6 +108,13 @@ export function SwipeActions({
       transform: [{ scale: reduce ? (d >= t ? 1 : 0.85) : interpolate(d, [0, t], [0.7, 1], Extrapolation.CLAMP) }],
     };
   };
+  const readiness = useAnimatedStyle(() => ({
+    opacity: Math.abs(x.value) >= swipeThreshold(w.value) ? 1 : 0,
+  }));
+  const progress=useAnimatedStyle(()=>({
+    transform:[{scaleX:Math.min(1,Math.abs(x.value)/swipeThreshold(w.value))}],
+  }));
+  const hint = <><Animated.View style={[{height:3,width:44,borderRadius:2,backgroundColor:"#fff"},progress]}/><Animated.View style={readiness}><T style={{fontWeight:"700", fontSize:11,color:"#fff"}}>أفلت الآن</T></Animated.View></>;
   const forwardStyle = useAnimatedStyle(reveal(-1));
   const backStyle = useAnimatedStyle(reveal(1));
   const fillForward = useAnimatedStyle(() => ({ opacity: x.value < -2 ? 1 : 0 }));
@@ -113,18 +127,20 @@ export function SwipeActions({
       {live && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           {forward && (
-            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: forward.color, alignItems: "flex-start", justifyContent: "center", paddingHorizontal: 22 }, fillForward]}>
+            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: forward.color, alignItems: "flex-end", justifyContent: "center", paddingHorizontal: 14 }, fillForward]}>
               <Animated.View style={[{ alignItems: "center", gap: 4 }, forwardStyle]}>
                 {forward.icon}
                 <T style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>{forward.label}</T>
+                {hint}
               </Animated.View>
             </Animated.View>
           )}
           {back && (
-            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: back.color, alignItems: "flex-end", justifyContent: "center", paddingHorizontal: 22 }, fillBack]}>
+            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: back.color, alignItems: "flex-start", justifyContent: "center", paddingHorizontal: 14 }, fillBack]}>
               <Animated.View style={[{ alignItems: "center", gap: 4 }, backStyle]}>
                 {back.icon}
                 <T style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>{back.label}</T>
+                {hint}
               </Animated.View>
             </Animated.View>
           )}

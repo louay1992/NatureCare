@@ -614,6 +614,14 @@ const methods = {
     return validStockPage(page) ? page : undefined;
   },
   /** One product's movements in the captain's warehouse, newest first; undefined on an older server. */
+  async productHistory<T extends import("../domain/stock").StockMovement | import("../domain/stock").ProductInvoice>(
+    product:string,filters:import("../domain/stock").HistoryFilter,offset:number) {
+    const page=optional<{rows:T[];total:number}>(await client.rpc("captain_product_history",{
+      p_product:product,p_filters:filters,p_offset:offset,
+    }));
+    if(!page||!Array.isArray(page.rows))throw new Error("فلترة سجل الصنف تحتاج تحديث الخادم");
+    return page;
+  },
   async stockMovements(product: string, offset = 0) {
     const page = optional<MovementPage>(await client.rpc("captain_stock_movements", { p_product: product, p_offset: offset }));
     return page && Array.isArray(page.rows) ? page : undefined;

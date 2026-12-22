@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, TextInput } from "react-native";
+import { View, TextInput, Pressable } from "react-native";
 import {
   replyLabel,
   replyTime,
@@ -10,9 +10,33 @@ import {
 } from "@naturecare/ui/src/orderConfirmation";
 import { useOrderLink } from "@naturecare/ui/src/useOrderConfirmation";
 import { api } from "../services/api";
-import { Button, Text, useTheme } from "./primitives";
+import { Button, Icon, Text, useTheme } from "./primitives";
 
-export function CustomerReply({
+// The order list mounts only the summary. Link preparation, timeline and consent are opt-in.
+export function CustomerReply(props: { order: string; reply: OrderReply; disabled?: boolean }) {
+  const { colors, s } = useTheme();
+  const [expanded, setExpanded] = useState(false);
+  const { reply } = props;
+  const blocked = reply.approval === "unknown" || reply.approval === "dispute";
+  const confirmed = reply.approval === "confirmed" || !!reply.decision_at;
+  const title = blocked || reply.review ? replyLabel(reply) : confirmed
+    ? reply.decision_at && reply.approval !== "confirmed" ? "تأكيد هاتفي موثّق" : "أكّد الزبون الطلب"
+    : reply.first_opened ? "فتح الصفحة · بانتظار التأكيد" : "بانتظار التأكيد · لم يُسجَّل فتح";
+  const ink = blocked ? colors.red : confirmed ? colors.green : colors.primary;
+  return <View testID={"customer-reply-" + props.order}>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={replyLabel(reply) + "، المتابعة والسجل"}
+      onPress={() => setExpanded(v => !v)} style={({pressed})=>[s.row,{minHeight:48,gap:6,paddingHorizontal:9,borderRadius:12,
+        backgroundColor:blocked ? colors.dangerFill : colors.soft,opacity:pressed ? 0.78 : 1}]}>
+      <Icon name={blocked ? "flag" : confirmed ? "checkc" : "hourglass"} size={17} color={ink}/>
+      <Text style={{flex:1,fontSize:13,lineHeight:20,fontWeight:"700",color:ink}}>{title}</Text>
+      <Text style={{fontWeight:"700",fontSize:12,color:ink}}>{expanded ? "طيّ" : "متابعة"}</Text>
+      <View style={{transform:[{rotate:expanded?"180deg":"0deg"}]}}><Icon name="chev" size={14} color={ink}/></View>
+    </Pressable>
+    {expanded && <ReplyActions {...props}/>}
+  </View>;
+}
+
+function ReplyActions({
   order,
   reply,
   disabled = false,
@@ -50,7 +74,7 @@ export function CustomerReply({
   return (
     <View
       style={{ gap: 8, paddingVertical: 8 }}
-      testID={"customer-reply-" + order}
+      testID={"customer-reply-actions-" + order}
     >
       <Text
         accessibilityLiveRegion="polite"
@@ -88,14 +112,15 @@ export function CustomerReply({
           <TextInput
             value={reason}
             onChangeText={setReason}
+            placeholderTextColor={colors.muted}
             placeholder="سبب التذكير"
             accessibilityLabel="سبب التذكير"
             maxLength={160}
             style={{
-              backgroundColor: "#fff",
-              color: "#183e35",
+              backgroundColor: colors.card,
+              color: colors.text,
               borderWidth: 1,
-              borderColor: "#739689",
+              borderColor: colors.field,
               borderRadius: 12,
               padding: 12,
               minHeight: 48,

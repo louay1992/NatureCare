@@ -1,3 +1,6 @@
+import { parseIdList, orderBy } from "../domain/lens";
+import { groupByArea } from "../domain/operations34";
+import { isShipping } from "../domain/shipping";
 import { Express } from "./Express";
 // "Today", the captain's most important screen. Read top to bottom it answers, in order:
 //   1. How is my day going?      → the day pulse: a ring of today's deliveries, today's fees, what is still open.
@@ -212,6 +215,7 @@ function SwapNext({ id, children }: { id: string; children: React.ReactNode }) {
 }
 
 export function Dashboard({
+  renderStop,areas,provinces,onSale,separateShipping,
   data,
   remaining,
   preparationTotal,
@@ -227,6 +231,11 @@ export function Dashboard({
   refresh,
   top,
 }: {
+  renderStop?:(item:Order)=>React.ReactNode;
+  areas?:Parameters<typeof groupByArea>[1];
+  provinces?:Parameters<typeof groupByArea>[2];
+  onSale?:()=>void;
+  separateShipping?:boolean;
   data: Snapshot;
   remaining: number;
   preparationTotal: number;
@@ -257,7 +266,10 @@ export function Dashboard({
   }, [itemsOpen, motion, turn]);
   const currency = data.settings.currency || "";
   // Private sales have their own section in the orders tab.
-  const work = data.orders.filter((o) => o.order_source !== "captain_sale");
+  const [route,setRoute]=useState(false);
+  const [page,setPage]=useState(0);
+  const [area,select]=useState("");
+  const work = data.orders.filter((o) => o.order_source !== "captain_sale" && !(separateShipping&&isShipping(o)));
   const assigned = work.filter((o) => o.status === "assigned").sort(byAge);
   const enRoute = work.filter((o) => o.status === "in_delivery").sort(byAge);
   const followup = work.filter((o) => followupStatuses.includes(o.status)).sort(byAge);
@@ -272,6 +284,17 @@ export function Dashboard({
   // allocation independent of this row, so moving the row cannot oscillate.
   const { fontScale } = useWindowDimensions();
   const { prefs: dayPrefs } = React.useContext(UiContext);
+  const stops=React.useMemo(()=>{
+    if(!route)return [];
+    const open=data.orders.filter(o=>o.order_source!=="captain_sale"&&!isShipping(o));
+    const rank=(o:Order)=>o.status==="in_delivery"?0:o.status==="assigned"?1:2;
+    const pending=open.filter(o=>rank(o)<2||followupStatuses.includes(o.status)).sort((a,b)=>rank(a)-rank(b)||byAge(a,b));
+    return orderBy(groupByArea(pending,areas,provinces),g=>g.key,parseIdList(dayPrefs.areaOrder));
+  },[route,data.orders,areas,provinces,dayPrefs.areaOrder]);
+  const selected=stops.find(g=>g.key===area);
+  const routeOrders=selected?.orders??stops.flatMap(g=>g.orders);
+  const offset=Math.min(page,Math.max(0,Math.ceil(routeOrders.length/6)-1))*6;
+  const fieldMode=route&&!!renderStop&&routeOrders.length>0;
   const [feeWidth, setFeeWidth] = useState(0);
   const scale = Math.max(1, fontScale) * (dayPrefs.font === "large" ? 1.15 : 1);
   const amountWidth = (hideBalance ? 48 : money(feesToday, currency).length * 10 + 12) * scale;
@@ -321,18 +344,44 @@ export function Dashboard({
     <Pull refresh={refresh}>
     <ScrollView contentContainerStyle={s.content} testID="dashboard-screen">
       <Rise index={section++} play={play}>
-        <View style={{ gap: 2 }}>
-          <Text style={s.muted}>
-            {greeting(hourOf(now))}{firstName ? "، " + firstName : ""} · {workDate.format(now)}
-          </Text>
-          <Text accessibilityRole="header" style={s.pageTitle}>
-            اليوم
-          </Text>
+        <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+          <View style={{flex:1,minWidth:120}}>
+            <Text accessibilityRole="header" style={s.pageTitle}>اليوم</Text>
+            <Text style={[s.muted,{fontSize:12}]}>{greeting(hourOf(now))}{firstName?"، "+firstName:""} · {workDate.format(now)}</Text>
+          </View>
+          {!!onSale && <Pressable accessibilityRole="button" accessibilityLabel="بيع خاص من اليوم" onPress={onSale} style={s.iconButton}><Icon name="plus" size={19}/></Pressable>}
+          {!!renderStop&&queue.length>0&&<Pressable testID="today-route" accessibilityRole="button" accessibilityState={{selected:fieldMode}}
+            style={[s.row,{borderRadius:15,gap:5,backgroundColor:fieldMode?colors.primary:colors.soft,minHeight:46,paddingHorizontal:12}]}
+            onPress={()=>setRoute(!route)}>
+            <Icon name="pin" size={17} color={fieldMode?"#fff":colors.primary}/>
+            <Text style={{fontWeight:"700",color:fieldMode?"#fff":colors.primary}}>{fieldMode?"الملخّص":"جولتي"}</Text>
+          </Pressable>}
         </View>
       </Rise>
       {top}
       <Express mode="home" hideBalance={hideBalance} refresh={refresh?.onRefresh} open={id=>{const order=data.orders.find(o=>o.id===id);if(order)onOrder(order);else refresh?.onRefresh();}}/>
 
+      {fieldMode?<View style={{gap:8}}>
+        <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+          <Text style={{fontWeight:"700",flexGrow:1}}>{countAr(routeOrders.length,ORDERS)} · {hideBalance?"••••":money(routeOrders.reduce((v,o)=>v+cashDue(o),0),currency)}</Text>
+          <Pressable accessibilityRole="button" onPress={onBasket} style={[s.chip,{minHeight:44,justifyContent:"center"}]}><Text>التجهيز · {remaining}</Text></Pressable>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{flexDirection:"row-reverse",gap:6}}>
+          {[{key:"",area:"الكل",orders:queue,province:null,showProvince:false},...stops].map(g=>{
+            const current=(selected?.key??"")===g.key;
+            return <Pressable key={g.key} accessibilityRole="button" accessibilityState={{selected:current}} onPress={()=>{setPage(0);select(g.key);}}
+              style={[s.chip,{minHeight:44,justifyContent:"center",backgroundColor:current?colors.primary:colors.card}]}>
+              <Text style={{color:current?"#fff":colors.text,fontWeight:"700"}}>{g.area}{g.showProvince?" · "+g.province:""} · {g.orders.length}</Text>
+            </Pressable>;
+          })}
+        </ScrollView>
+        {routeOrders.slice(offset,offset+6).map(order=><React.Fragment key={order.id}>{renderStop(order)}</React.Fragment>)}
+        {routeOrders.length>6&&<View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+          <Button outline label="السابقة" disabled={!offset} onPress={()=>setPage(offset/6-1)}/>
+          <Text>{offset+1} – {Math.min(offset+6,routeOrders.length)}</Text>
+          <Button outline label="التالية" disabled={offset+6>=routeOrders.length} onPress={()=>setPage(offset/6+1)}/>
+        </View>}
+      </View>:<>
       {/* 1. The day pulse. A tap opens what was delivered today. */}
       <Rise index={section++} play={play}>
         <Press
@@ -344,7 +393,7 @@ export function Dashboard({
         >
           <View style={[s.row, { gap: 14 }]}>
             {/* The track is drawn in the border colour so an empty ring (0 of N) still reads as a ring. */}
-            <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={84} track={colors.border} fill={colors.green} ink={colors.text} muted={colors.muted} />
+            <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={68} track={colors.border} fill={colors.green} ink={colors.text} muted={colors.muted} />
             <View onLayout={(e) => setFeeWidth(e.nativeEvent.layout.width)} style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>نبض يومك</Text>
               <Text style={{ fontWeight: "700", fontSize: 17, lineHeight: 26 }} numberOfLines={2}>{dayLine}</Text>
@@ -359,7 +408,7 @@ export function Dashboard({
       {/* 2. The next order: everything needed to act on it, and the screen's one gold action. */}
       {next ? (
         <Rise index={section++} play={play}>
-          <LinearGradient testID="today-next" colors={[colors.navy, colors.dark ? colors.action : colors.primary]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ borderRadius: 24, padding: 18, gap: 12 }}>
+          <LinearGradient testID="today-next" colors={[colors.navy, colors.dark ? colors.action : colors.primary]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={{ borderRadius: 24, padding: 13, gap: 8 }}>
             <SwapNext id={next.id}>
               <View style={[s.row, { justifyContent: "space-between" }]}>
                 <Text style={{ color: colors.headerText, fontSize: 13, lineHeight: 21 }}>
@@ -472,6 +521,7 @@ export function Dashboard({
         </Rise>
       )}
 
+      </>}
       {/* 3. What needs the captain, worst first, as rows of one card. */}
       {needsAction && (
         <Rise index={section++} play={play}>
@@ -569,7 +619,7 @@ export function Dashboard({
       )}
 
       {/* 4. The route after the next order: a short timeline, nearest first. */}
-      {after.length > 0 && (
+      {!fieldMode&&after.length > 0 && (
         <Rise index={section++} play={play}>
           <View style={{ gap: 8 }}>
             <View style={[s.row, { justifyContent: "space-between" }]}>

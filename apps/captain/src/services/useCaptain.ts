@@ -347,8 +347,22 @@ export function useCaptain() {
       const next = update(s);
       if (next === s) return;
       revision.current++;
-      const updatedPacking = reconcilePrepared(next.orders, packing.current);
-      if (JSON.stringify(updatedPacking) !== JSON.stringify(packing.current)) {
+      if (next.stock !== s.stock) liveBus.emit("stock", null);
+      if (next.balance !== s.balance && JSON.stringify(next.balance)!==JSON.stringify(s.balance)) liveBus.emit("money", null);
+      if (next.payments !== s.payments) liveBus.emit("payments", null);
+      if (next.orders !== s.orders) {
+        const previous=new Map(s.orders.map(o=>[o.id,o]));
+        // The incentive reader cares about delivery outcomes, not a private sale, shipping or a changed phone number.
+        const participates=(o:Snapshot["orders"][number])=>o.order_source!=="captain_sale"&&o.fulfillment_type!=="shipping";
+        const relevant=next.orders.filter(participates);
+        if(relevant.length!==s.orders.filter(participates).length ||
+          relevant.some(o=>o.status!==previous.get(o.id)?.status))liveBus.emit("deliveries",null);
+        const sales=next.orders.filter(o=>o.order_source==="captain_sale");
+        if(sales.length!==s.orders.filter(o=>o.order_source==="captain_sale").length || sales.some(o=>o!==previous.get(o.id)))
+          liveBus.emit("sales", null);
+      }
+      const updatedPacking = next.orders===s.orders ? packing.current : reconcilePrepared(next.orders, packing.current);
+      if (updatedPacking !== packing.current && JSON.stringify(updatedPacking) !== JSON.stringify(packing.current)) {
         packing.current = updatedPacking;
         setPrepared(updatedPacking);
         void persist(privateKey(owner, "prepared"), updatedPacking).catch(() => {});
@@ -407,6 +421,9 @@ export function useCaptain() {
       const row = await api.notice(id, captain.id);
       await patchRef.current(owner, (x) => ({ ...x, notifications: upsert(x.notifications, id, row, 150) }));
       if (row && refersBeyondOrder(row as unknown as Record<string, unknown>)) await readExtras(owner, captain.id);
+      if (row?.inventory_invoice_id) liveBus.emit("invoices",row.inventory_invoice_id);
+      if (row?.stock_transfer_id) liveBus.emit("transfers",row.stock_transfer_id);
+      if (row && /payment|expense|custody/.test(row.kind)) liveBus.emit("payments",null);
       if (row && (row.stock_transfer_id || row.inventory_invoice_id)) {
         const stock = await api.stockLane(captain);
         await patchRef.current(owner, (x) => ({ ...x, stock }));
@@ -442,6 +459,9 @@ export function useCaptain() {
       await patchRef.current(owner, (x) => ({ ...x, prices: mergeNewest(x.prices, rows, 300) }));
     } else if (lane === "notices") {
       const rows = await api.noticesSince(captain.id, ctx.from.notices ?? null);
+      if(rows.some(r=>r.inventory_invoice_id))liveBus.emit("invoices",null);
+      if(rows.some(r=>r.stock_transfer_id))liveBus.emit("transfers",null);
+      if(rows.some(r=>/payment|expense|custody/.test(r.kind)))liveBus.emit("payments",null);
       let notifications = mergeNewest(current.current?.notifications || [], rows, 150);
       // A count the delta cannot explain (a notice removed): read the newest 150 again (below the list's cap only).
       const n = ctx.digest?.notices?.n;
