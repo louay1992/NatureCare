@@ -491,6 +491,7 @@ function Home() {
     // The copy kept on the phone may be read after her profile answered (a large catalogue, a weak phone). It still fills
     // each part the server has not answered yet, with the light refresh indicator: never an answered part, never the copy
     // of another role or team.
+    let connectionLost = false;
     if (!roleChanged && !before.catalog && !before.orders) {
       void getCache().then((kept) => {
         const now = onScreen();
@@ -500,6 +501,8 @@ function Home() {
         adoptKept(kept);
         setSnapshot((s) => (s ? { ...s, ...(now.catalog ? {} : { catalog: kept.snapshot.catalog }), ...(now.orders ? {} : { orders: kept.snapshot.orders }) } : s));
         setParts((x) => fillParts(x, now));
+        // The reads already ended without a connection: the offline mode starts with this copy (its banner, its recheck).
+        if (connectionLost) setCachedAt(kept.at);
       }).catch(() => {});
     }
     const load = <K extends WorkspacePart>(part: K, fetch: () => Promise<Snapshot[K]>) => fetch().then((value) => {
@@ -533,8 +536,11 @@ function Home() {
     const problem = catalog.status === "rejected" ? catalog.reason : (orders as PromiseRejectedResult).reason;
     // Opened from the copy kept on the phone and the server is out of reach: the offline mode takes over (its banner,
     // its check every 15 seconds), as when the profile itself could not be read.
-    const kept = onScreen().kept;
-    if (kept !== undefined && problem instanceof ServerError && problem.connection) setCachedAt(kept);
+    if (problem instanceof ServerError && problem.connection) {
+      connectionLost = true;
+      const kept = onScreen().kept;
+      if (kept !== undefined) setCachedAt(kept);
+    }
     throw problem;
   }, []);
   const reload = useCallback((options?: WorkspaceReloadOptions) =>
