@@ -163,5 +163,33 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    assert.equal(await orders(),before+names.length);
   }
   console.log('6. an offer that runs out: kept for a request that arrived before its end, refused for one after it');
+
+  // 7. The customer asks about a send whose answer was lost (20261222130000) while that send may still be running: the
+  //    answer waits for it, and closing against it leaves one order or none, never an order of a closed attempt.
+  {
+   const ask=(x,request,close)=>call(x,'ahmad','select customer_order_answer($1,$2)',[key(request),close]);
+   const send=(x,request,q)=>call(x,'ahmad','select customer_submit_order($1,$2,$3::jsonb)',[key(request),q.quote.id,contact]);
+   for(const close of [false,true]){
+    const q=await channels.customer.quote(sellers[0]),before=await orders();n++;const mine=n;
+    await admin.query('begin');await admin.query('select pg_advisory_xact_lock(61371,1)');
+    const going=send(sellers[0],mine,q);await sleep(200);
+    let answered=false;const asked=ask(sellers[1],mine,close).then(r=>(answered=true,r));
+    await sleep(300);assert.equal(answered,false,'no answer while the send is still running');
+    await admin.query('commit');
+    const [placed,answer]=await Promise.all([going,asked]);
+    assert.equal(placed.status,'ok');assert.deepEqual(answer,{status:'placed',order:placed.order});
+    assert.equal(await orders(),before+1);
+   }
+   const seen={closed:0,placed:0};
+   for(let round=0;round<40;round++){
+    const q=await channels.customer.quote(sellers[0]),before=await orders();n++;const mine=n,first=round%2;
+    const calls=[()=>send(sellers[1],mine,q),()=>ask(sellers[2],mine,true)];
+    const [a,b]=await Promise.all([calls[first](),calls[1-first]()]),[sent,closed]=first?[b,a]:[a,b];
+    seen[closed.status]++;
+    assert.equal(sent.status,closed.status==='closed'?'conflict':'ok',`round ${round}`);
+    assert.equal(await orders(),before+(closed.status==='closed'?0:1),`round ${round}`);
+   }
+   console.log(`7. a lost answer asked for while its send runs: the answer waits for it; forty closings against a send: ${seen.closed} closed without an order, ${seen.placed} gave the order back`);
+  }
  }finally{await Promise.allSettled(conns.map(x=>x.end()));}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});
