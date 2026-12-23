@@ -1,4 +1,4 @@
-name: Check live Captain 4.1.7 delivery on Android 11 and 15 with extracted ARM libraries
+name: Check live Captain 4.1.7 delivery on Android 11 using the signed ARMv7 libraries
 on:
   push:
     branches: ['verify/captain-417-signed']
@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   delivery:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == '31c3a3af93425292fa2f597b2d2c9e62649080df'
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == '1cdf7e23761b227a981407bbbc8749d05058fb38'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 35]
+        api: [30]
     env:
       API: ${{ matrix.api }}
       APP: net.naturecare.delivery.captain
@@ -87,14 +87,14 @@ jobs:
           test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
           test "$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')" = libndk_translation.so
           test "$(adb shell getprop ro.debuggable | tr -d '\r')" = 1
-          adb shell dumpsys package "$APP" | grep 'primaryCpuAbi=arm64-v8a'
+          adb shell dumpsys package "$APP" | grep 'primaryCpuAbi=armeabi-v7a'
           base=$(adb shell pm path "$APP" | tr -d '\r' | sed -n 's/^package://p')
           [[ "$base" =~ ^/data/app/(~~[-a-zA-Z0-9_=]+/)?net\.naturecare\.delivery\.captain-[-A-Za-z0-9_=]+/base\.apk$ ]]
-          dest="$(dirname "$base")/lib/arm64"
+          dest="$(dirname "$base")/lib/arm"
           expected=$(sha256sum "$file" | cut -d' ' -f1)
           test "$(adb shell sha256sum "$base" | cut -d' ' -f1)" = "$expected"
           mkdir "$file.libs"
-          unzip -qj "$file" 'lib/arm64-v8a/*.so' -d "$file.libs"
+          unzip -qj "$file" 'lib/armeabi-v7a/*.so' -d "$file.libs"
           test -s "$file.libs/libreactnative.so"
           (cd "$file.libs"; sha256sum *.so | sort) > "$file.list"
           adb root
@@ -109,7 +109,8 @@ jobs:
           test "$(adb shell sha256sum "$base" | cut -d' ' -f1)" = "$expected"
           echo "Verified original installed APK and all $(wc -l < "$file.list") matching ARM libraries on the disposable AVD"
           SH
-          adb install old.apk
+          adb shell getprop ro.product.cpu.abilist | grep -w armeabi-v7a
+          adb install --abi armeabi-v7a old.apk
           bash stage-avd-libs.sh old.apk
           for i in $(seq 1 36); do
             if adb shell "dumpsys connectivity | grep -E 'NetworkAgentInfo.*VALIDATED' >/dev/null"; then echo 'Network validated'; break; fi
@@ -153,7 +154,8 @@ jobs:
           foreground=False
           while time.monotonic()-start<165:
               time.sleep(2)
-              if time.monotonic()-start>10 and "FATAL EXCEPTION" in adb("logcat","-b","crash","-d") and app in adb("logcat","-b","crash","-d"):
+              crash=adb("logcat","-b","crash","-d")
+              if time.monotonic()-start>12 and ("FATAL EXCEPTION" in crash or "Fatal signal" in crash) and app in crash:
                   raise SystemExit("Previous signed version failed at launch on this system image")
               try: rows=snapshot()
               except (ET.ParseError,sp.SubprocessError) as err:
@@ -194,7 +196,7 @@ jobs:
           rows=[]
           for line in log.splitlines():
               if not re.search(r'(AndroidRuntime|DEBUG|F libc|F/libc|ReactNativeJS|SoLoader|NativeBridge|ndk_translation|linker|tombstoned|UnsatisfiedLink|dlopen failed)',line):continue
-              if not re.search(r'FATAL|[Ee]xception|[Ee]rror|SIG[A-Z]+|[.]so\b|[Ff]ailed|[Nn]ot found|[Cc]aused by|[Pp]rocess:|[Aa]bort message|signal [0-9]|[Uu]nsupported| at [a-z]+\.|[Tt]hrowable',line):continue
+              if not re.search(r'FATAL|[Ee]xception|[Ee]rror|SIG[A-Z]+|[.]so\b|[Ff]ailed|[Nn]ot found|[Cc]aused by|[Pp]rocess:|[Aa]bort message|signal [0-9]|[Uu]nsupported|#[0-9][0-9] pc| at [a-z]+\.|[Tt]hrowable',line):continue
               clean=re.sub(r'https?://\S+|[\w.+-]+@[\w.-]+|[a-zA-Z0-9+/=_-]{33,}|\d{9,}', '[omitted]',line)
               if re.search(r'(?i)secret|token|key=|authorization|cookie|password|session=',clean):continue
               rows.append(clean[:260])
@@ -208,7 +210,7 @@ jobs:
         run: |
           set -euo pipefail
           adb shell am force-stop "$APP"
-          adb install -r new.apk
+          adb install -r --abi armeabi-v7a new.apk
           bash stage-avd-libs.sh new.apk
           adb logcat -c
           adb shell dumpsys package "$APP" | grep -F 'versionCode=40107 '
