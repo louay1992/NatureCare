@@ -89,5 +89,7 @@
  $('owner-backup-files').onclick=event=>{const button=event.target.closest('button[data-backup-action]');if(!button||busy)return;if(button.dataset.backupAction==='restore')showRestore(button.dataset.key);else void queue('download',button.dataset.key);};
  $('owner-backup-jobs').onclick=event=>{const button=event.target.closest('button[data-resume-id]');if(button&&!busy)showRestore(button.dataset.resumeId,true);};
  $('owner-restore-cancel').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{$('owner-restore-form').reset();});
+ // No refresh while the page is hidden (load above); one at once when it is shown again.
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void load();});
  global.OwnerOperations={activate(nextClient,key,current){if(client!==nextClient||!valid()){++generation;client=nextClient;}valid=current;void load();},reset(){++generation;clearTimeout(timer);client=null;valid=()=>false;loading=false;busy=false;consoleData=null;resources=null;allFiles=[];dialog.close();$('owner-backup-files').replaceChildren();$('owner-backup-jobs').replaceChildren();$('owner-resource-content').replaceChildren();$('owner-cleanup-preview').replaceChildren();message('');},cacheCandidates};
 })(globalThis);
