@@ -1,4 +1,4 @@
-import { Band, Tool } from "./FieldKit";
+import { Band, FamilyArt, Tool } from "./FieldKit";
 // «تفضيلات الكابتن», arranged like the marketer's (owner, 2 December 2026): six section tiles, grouped cards of divided
 // rows, segmented choices and switches from the shared kit, and one draft for everything. Since 2 December 2026 the foot
 // is the same «N تغييرات · تجاهل · مراجعة» bar as every marketer setting (owner): nothing changes in the app until
@@ -230,10 +230,10 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
   ) : null;
   const routes:{key:string;title:string;icon:string;detail:string}[]=[
     {key:"nav",title:"البداية والشريط",icon:"grid",detail:"شاشة الدخول واختصارات التنقل"},
-    {key:"look",title:"المظهر والحركة",icon:"palette",detail:"الألوان والخط والحركة"},
+    {key:"look",title:"المظهر والحركة",icon:"palette",detail:"الألوان والخط وتقليل الحركة"},
     {key:"cards",title:"بطاقات الطلبات",icon:"receipt",detail:"التفاصيل والسحب"},
     {key:"orders",title:"ترتيب الجولة",icon:"sort",detail:"الحالات والمناطق والمواعيد"},
-    {key:"delivery",title:"التجهيز والتسليم",icon:"boxes",detail:"السلة والتأكيد والمسح"},
+    {key:"delivery",title:"التجهيز والتسليم",icon:"box",detail:"التأكيد والسلة والباركود"},
     ...(followups?[{key:"messages",title:"رسائل واتساب",icon:"wa",detail:"لم يردّ، الهاتف مغلق"}]:[]),
     ...(shipping?[{key:"shipping",title:"إعدادات الشحن",icon:"truck",detail:"المواعيد ورسالة الاستلام"}]:[]),
     {key:"money",title:"الخصوصية والأمان",icon:"shield",detail:"الرصيد والبصمة على هذا الجهاز"},
@@ -251,7 +251,7 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
         ref={scroll}
         layout={motion && !keyboardHold ? footerFrame : undefined}
         testID="preferences"
-        contentContainerStyle={[s.content, { paddingBottom: 24 }]}
+        contentContainerStyle={[s.content, { paddingTop:4, gap:8, paddingBottom: 24 }]}
         stickyHeaderIndices={[0]}
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={32}
@@ -262,7 +262,7 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
             <Tool label={directory||start?backLabel:"رجوع إلى الإعدادات"} icon="back" onPress={back}/>
             <View style={{flex:1}}>
               <Text accessibilityRole="header" style={{fontWeight:"700",fontSize:19}}>{directory?"الإعدادات":sectionName}</Text>
-              {directory&&<Text style={{fontSize:12,color:colors.muted}}>تفضيلات الكابتن</Text>}
+              {(directory||section==="sale")&&<Text style={{fontSize:12,color:colors.muted}}>{directory?"تفضيلات الكابتن":"تجربة قبل الاعتماد"}</Text>}
             </View>
             <Tool label="بحث في الإعدادات" icon={find?"x":"search"} onPress={()=>search(!find)}/>
             <Tool label="استعادة الافتراضي" icon="undo" testID="prefs-reset" onPress={reset}/>
@@ -274,31 +274,29 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
             {!tiles.some(({key,title})=>(title+" "+terms[key]).includes(needle.trim()))&&<Text style={s.muted}>لا يوجد إعداد بهذا الاسم</Text>}
           </View>}
         </View>
-        {directory?<View testID="pref-sections" style={{gap:9}}>
+        {directory?<View testID="pref-sections" style={{gap:10}}>
           <Pressable testID="settings-sale" accessibilityRole="button" onPress={()=>pick("sale")}>
-            <Band style={{...s.row,minHeight:74}}>
+            <Band style={{...s.row,minHeight:73,gap:8,paddingHorizontal:14}}>
               <View style={{width:43,height:43,borderRadius:13,alignItems:"center",justifyContent:"center",backgroundColor:colors.accent}}><Icon name="bag" size={20} color={colors.onAccent}/></View>
-              <View style={{flex:1}}><Text style={{fontSize:16,fontWeight:"700",color:"#fff"}}>البيع الخاص</Text>
+              <View style={{flex:1}}><Text style={{fontSize:17,fontWeight:"700",color:"#fff"}}>البيع الخاص</Text>
               <Text style={{fontSize:12,color:colors.headerText}}>الربح والمفضّلة وطريقة الإضافة</Text></View><Icon name="leftArrow" size={15} color="#fff"/>
             </Band>
           </Pressable>
           <View style={[s.row,{gap:8,flexWrap:"wrap",alignItems:"stretch"}]}>
             {routes.map(r=><Pressable key={r.key} testID={"settings-"+r.key} accessibilityRole="button"
-              onPress={()=>{if(r.key==="profile")profile();else if(r.key==="security")security();else if(r.key==="messages")pick("orders",true);else pick(r.key as SectionKey)}} style={({pressed})=>[s.card,{width:wide?"48%":"100%",flexGrow:1,paddingHorizontal:10,paddingVertical:9,minHeight:76,
+              onPress={()=>{if(r.key==="profile")profile();else if(r.key==="security")security();else if(r.key==="messages")pick("orders",true);else pick(r.key as SectionKey)}} style={({pressed})=>[s.card,{width:wide?"48%":"100%",flexGrow:1,paddingHorizontal:12,paddingVertical:11,minHeight:77, borderRadius:13,gap:3,
                 backgroundColor:pressed?colors.soft:colors.card,justifyContent:"center"}]}>
-              <View style={[s.row,{gap:5}]}><Icon name={r.icon} size={19}/><Text style={{fontSize:14,flexShrink:1,fontWeight:"700"}}>{r.title}</Text>
+              <View style={[s.row,{gap:5}]}><Icon name={r.icon} size={19}/><Text style={{fontSize:15,flexShrink:1,fontWeight:"700"}}>{r.title}</Text>
               {tiles.find(t=>t.key===r.key)?.dot&&<View style={{width:7,height:7,borderRadius:4,backgroundColor:colors.accent}}/>}</View>
-              <Text style={{fontSize:12,color:colors.muted}}>{r.detail}</Text>
+              <Text style={{fontSize:12,lineHeight:20,color:colors.muted}}>{r.detail}</Text>
             </Pressable>)}
           </View>
           <View style={[s.row,{justifyContent:"space-between"}]}>
             <Pressable accessibilityRole="button" onPress={reset} style={[s.row,{minHeight:48}]}><Icon name="refresh" size={17}/><Text style={{fontSize:14,fontWeight:"700",color:colors.primary}}>إعادة الضبط</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={()=>changes?setLeaving(()=>signOut):signOut()} style={[s.row,{minHeight:48}]}><Icon name="logout" size={17}/><Text style={{fontSize:14,color:colors.primary}}>تسجيل الخروج</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={()=>changes?setLeaving(()=>signOut):signOut()} style={[s.row,{minHeight:48}]}><Icon name="logout" size={17}/><Text style={{fontSize:14,fontWeight:"700",color:colors.primary}}>تسجيل الخروج</Text></Pressable>
           </View>
         </View>:<>
-        <View>
-          {start&&<PrefSections testID="pref-sections" items={tiles} value={section} onChange={k=>pick(k)} />}
-        </View>
+        {start&&<PrefSections testID="pref-sections" items={tiles} value={section} onChange={k=>pick(k)} />}
         <PrefSectionBody sectionKey={section} direction={direction} testID={"pref-section-" + section}>
           {section === "look" && <>
             <ThemePreview look={look} />
@@ -398,28 +396,37 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
               </PrefGroup>
             )}
           </>}
-          {section === "sale" && <>
-            <View style={[s.row,{borderRadius:15,padding:4,backgroundColor:colors.card,gap:3}]}>
+          {section === "sale" && <View style={{gap:10}}>
+            <View style={[s.row,{borderRadius:15,padding:3,borderWidth:1,borderColor:colors.border,backgroundColor:colors.card,gap:3}]}>
               {["السعر والربح","المنتجات والسلة"].map((label,i)=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:saleShelf===!!i}} onPress={()=>setShelf(!!i)}
                  style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderRadius:12,backgroundColor:saleShelf===!!i?colors.primary:colors.card}}>
                  <Text style={{fontSize:14,fontWeight:"700",color:saleShelf===!!i?"#fff":colors.primary}}>{label}</Text>
               </Pressable>)}
             </View>
-            {!saleShelf?<PrefGroup order={0} title="السعر والربح">
-              {toggle("privateProfit","إضافة ربحي","cash","للقطع المدفوعة فقط. تقدر تعدّل الاقتراح لكل صنف ضمن سقفه.","pref-private-profit")}
+            {!saleShelf?<View style={{gap:10}}>
+              <SaleExamples draft={draft} currency={currency} />
+              <View style={[s.card,{padding:12,borderRadius:17,gap:7}]}>
+              <View style={[s.row,{minHeight:48}]}>
+                <View style={{flex:1}}>
+                  <Text style={{fontWeight:"700",fontSize:15}}>إضافة ربحي</Text>
+                  <Text style={{fontSize:12,color:colors.muted}}>يُحسب لكل قطعة مدفوعة فقط.</Text>
+                </View>
+                <FlexSwitch testID="pref-private-profit" label="إضافة ربحي" value={draft.privateProfit} onChange={privateProfit=>set({privateProfit})}/>
+              </View>
+              {!draft.privateProfit&&<Text style={{fontSize:13,color:colors.muted}}>يُنشأ البيع بسعر الإدارة. لا يُضاف ربح تلقائي.</Text>}
               {draft.privateProfit && choice("saleMargin","اقتراح لكل قطعة","tag",[
                 {key:"manual",label:"يدوي"},{key:"5",label:"5%"},{key:"10",label:"10%"}],
                 "من سعر الإدارة. نحترم سقف المنتج ونحافظ على ما عدّلته بيدك.")}
-              <SaleExamples draft={draft} currency={currency} />
               {impact}
-            </PrefGroup>:<PrefGroup order={1} title="المنتجات والسلة">
+              </View>
+            </View>:<PrefGroup order={1} title="المنتجات والسلة">
               {choice("saleStart","ابدأ من","home",[{key:"catalog",label:"التصنيفات"},{key:"fav",label:"المفضّلة"},{key:"recent",label:"الأخيرة"}])}
               {choice("saleLayout","طريقة العرض","grid",[{key:"grid",label:"شبكة"},{key:"list",label:"قائمة"}])}
               {toggle("saleAvailable","إخفاء النافد","box")}
               {toggle("saleQuick","إضافة بلمسة","plus","عند إيقافها تراجع السعر والكمية قبل الإضافة.")}
               {toggle("saleAgain","بدء بيع آخر بعد الإنشاء","cart","عند إيقافه تنتقل إلى الطلب الذي أنشأته.")}
             </PrefGroup>}
-          </>}
+          </View>}
           {section === "money" && <>
             <PrefGroup order={0} title="الخصوصية" caption="لمن يرى شاشتك أو إشعاراتك.">
               {toggle("hideBalance", "إخفاء الرصيد على الشاشة", "eye")}
@@ -440,8 +447,12 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
       {/* The footer's height changes with the question; its frame carries the change (200ms, ease in-out). */}
       <Reanimated.View layout={motion && !keyboardHold ? footerFrame : undefined}>
         <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: colors.card }} />
-        {directory&&!changes&&<View style={{backgroundColor:colors.card,padding:10}}>
-          <Button icon="home" outline label="تجربة شاشة البداية" onPress={()=>preview(draft.home)}/>
+        {!changes&&(directory||!start)&&<View style={{backgroundColor:colors.card,paddingVertical:10,paddingHorizontal:12,borderTopWidth:1,borderColor:colors.border}}>
+          <Pressable accessibilityRole="button" onPress={directory?()=>preview(draft.home):back}
+            style={({pressed})=>[s.row,{minHeight:50,justifyContent:"center",backgroundColor:colors.soft,borderRadius:14,gap:6,opacity:pressed?0.7:1}]}>
+            <Icon name={directory?"home":"back"} size={17}/>
+            <Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>{directory?"تجربة شاشة البداية":"كل الإعدادات"}</Text>
+          </Pressable>
         </View>}
         <PrefDraftFooter
           changes={changes}
@@ -550,20 +561,39 @@ function SaleExamples({draft,currency}:{draft:Preferences;currency:string}) {
   const {s,colors}=useTheme();
   const [sample,select]=useState(0);
   const samples=[
-    {label:"زيت",admin_price:80000,profit_cap:15},
-    {label:"صابونة",admin_price:35000,profit_cap:1500/350},
-    {label:"شامبو",admin_price:60000,profit_cap:0},
+    {label:"زيت",name:"زيت الروزماري والنعناع",family:"سيروم",admin_price:80000,profit_cap:15},
+    {label:"شامبو",name:"شامبو Dexe",family:"الشعر",admin_price:60000,profit_cap:0},
+    {label:"صابونة",name:"صابونة الفحم",family:"تنظيف",admin_price:35000,profit_cap:1500/350},
   ];
   const p=samples[sample];
   const profit=suggestion(p,draft);
   const capped=draft.privateProfit && draft.saleMargin!=="manual" && profit<Math.floor(p.admin_price*Number(draft.saleMargin)/100);
-  return <View style={{gap:6,padding:12,backgroundColor:colors.soft}}>
-    <Text style={s.muted}>مثال تجريبي · اختر صنفاً</Text>
-    <View style={s.row}>{samples.map((v,i)=><Pressable key={v.label} accessibilityRole="button" accessibilityState={{selected:sample===i}}
-      onPress={()=>select(i)} style={{flex:1,minHeight:44,justifyContent:"center",alignItems:"center",borderRadius:14,backgroundColor:sample===i?colors.card:colors.soft}}>
-      <Text style={{fontWeight:"700"}}>{v.label}</Text></Pressable>)}</View>
-    <Text>الإدارة {money(p.admin_price,currency)} · ربحك {money(profit,currency)}</Text>
-    <Text style={{fontWeight:"700",color:colors.primary}} accessibilityLiveRegion="polite">للزبون {money(p.admin_price+profit,currency)}</Text>
+  return <View style={{gap:8,paddingHorizontal:12,paddingVertical:10,borderWidth:1,borderColor:colors.border,borderRadius:17,backgroundColor:colors.soft}}>
+    <View style={[s.row,{gap:6}]}>
+      <Icon name="eye" size={17}/>
+      <Text style={{fontSize:14,fontWeight:"700",color:colors.primary,flex:1}}>جرّب صنفاً</Text>
+      <Text style={{fontSize:12,color:colors.primary}}>{draft.privateProfit?"الربح مفعّل":"سعر الإدارة"}</Text>
+    </View>
+    <View style={[s.row,{backgroundColor:colors.bg,padding:3,borderRadius:14,gap:3}]}>{samples.map((v,i)=>
+      <Pressable key={v.label} accessibilityRole="button" accessibilityState={{selected:sample===i}}
+        onPress={()=>select(i)} style={({pressed})=>({flex:1,minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:12,
+          backgroundColor:sample===i?colors.action:colors.bg,opacity:pressed?0.7:1})}>
+        <Text style={{fontWeight:"700",fontSize:14,color:sample===i?"#fff":colors.muted}}>{v.label}</Text>
+      </Pressable>)}</View>
+    <View style={[s.row,{backgroundColor:colors.card,borderRadius:12,minHeight:67,padding:8}]}>
+      <FamilyArt name={p.family}/>
+      <View style={{flex:1}}>
+        <Text style={{fontWeight:"700",fontSize:15}}>{p.name}</Text>
+        <Text style={{fontSize:12,color:colors.primary}}>سعر الإدارة {money(p.admin_price,currency)}</Text>
+      </View>
+    </View>
+    <View accessibilityLiveRegion="polite" style={[s.row,{backgroundColor:colors.card,borderRadius:12,minHeight:65,paddingHorizontal:11,paddingVertical:7,flexWrap:"wrap"}]}>
+      {[["ربحك",money(profit,currency)],["للزبون",money(p.admin_price+profit,currency)]].map(([label,price],i)=>
+        <View key={label} style={{flexGrow:1,flexBasis:118}}>
+          <Text style={{fontSize:12,color:colors.muted}}>{label}</Text>
+          <Text style={{fontWeight:"700",fontSize:16,fontVariant:["tabular-nums"],color:i?colors.text:colors.green}}>{price}</Text>
+        </View>)}
+    </View>
     {capped && <Text style={s.muted}>{p.profit_cap?"وصلت لسقف ربح الصنف":"هذا الصنف بلا ربح مسموح"}</Text>}
   </View>;
 }

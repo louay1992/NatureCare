@@ -1,5 +1,5 @@
 import { staggeredPoll } from "../../../../packages/naturecare-ui/src/staggeredPoll";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import { applyNotificationPrivacy, native } from "./native";
@@ -7,6 +7,9 @@ import { reportAppVersion } from "./deviceReport";
 import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
 import { api, client, AccessError, NetworkError } from "./api";
 import { vault, authStorage } from "./vault";
+import { createFieldDrafts, fieldKey, fieldScope, type FieldArchive } from "../domain/field-drafts";
+import { reviewPackingDraft, type PackingDraft } from "../domain/packing";
+import { planDraftKey } from "../domain/plan-draft";
 import { push } from "./push";
 import {
   readableOffline,
@@ -22,6 +25,7 @@ import {
 } from "../domain/preferences";
 import { reconcilePrepared, type Prepared } from "../domain/picking";
 import { createRefreshQueue } from "./refreshQueue";
+import { liveScope, ownsRead, checkOrderBase, changedNotice, type LiveScope } from "./liveRead";
 import { liveBus } from "./liveBus";
 import {
   createController,
@@ -63,6 +67,32 @@ const refersBeyondOrder = (n: { order_id?: string | null; kind?: string } & Reco
     .some((k) => n[k] != null) || !n.order_id;
 
 type ResumePoint={owner:string;captain:string;at:number;screen:"home"|"orders"|"stock";order?:string};
+// Use one queue for snapshots, preparation and drafts so sign-out can drain
+// outstanding writes. Coalesce queued keystrokes while a write is in flight.
+function createLocalWriter() {
+  let pending = Promise.resolve();
+  function enqueue(write: () => Promise<void>) {
+    const next = pending.then(write);
+    pending = next.catch(() => {});
+    return next;
+  }
+  let latest = 0;
+  const field = createFieldDrafts((owner, value) => {
+    const sequence = ++latest;
+    const key = fieldKey(owner);
+    return enqueue(async () => {
+      if (sequence !== latest && value) return;
+      if (value) await vault.set(key, value);
+      else await vault.remove(key);
+    });
+  });
+  return {
+    field,
+    drain: () => pending,
+    persist: (key:string, value:unknown) => enqueue(() => vault.set(key,value)),
+  };
+}
+
 export function useCaptain() {
   const [resumePoint,setPoint]=useState<ResumePoint>();
   const [accountEpoch, setAccountEpoch] = useState(0);
@@ -88,7 +118,6 @@ export function useCaptain() {
     gateRef = useRef<Gate | null>(null),
     savedPreferences = useRef(defaults),
     packing = useRef<Prepared>({}),
-    writes = useRef(Promise.resolve()),
     clock = useRef({ start: 0, savedAt: 0, elapsed: 0 }),
     live = useRef<Controller | null>(null),
     liveState = useRef<LiveState>("off"),
@@ -99,6 +128,15 @@ export function useCaptain() {
     gateRef.current = value;
     setGate(value);
   }, []);
+  const [{field,drain,persist}] = useState(createLocalWriter);
+  const fieldState = useSyncExternalStore(field.subscribe,field.snapshot,field.snapshot);
+  const activateDrafts = useCallback(async (s: Snapshot, session: Session | null, valid: () => boolean) => {
+    if (!session || session.user.id !== s.owner) return;
+    const id = fieldScope(s, session.user.last_sign_in_at);
+    if (field.matches(id)) return;
+    const archive = await vault.get<FieldArchive>(fieldKey(s.owner)).catch(() => null);
+    if (valid()) field.open(id,s,packing.current,archive);
+  }, [field]);
   const assign = useCallback((s: Snapshot | null) => {
     if (
       s &&
@@ -106,14 +144,11 @@ export function useCaptain() {
         clock.current.savedAt !== s.savedAt)
     )
       clock.current = leaseClock(s.savedAt);
+    if (!s) field.clear();
+    else if (current.current?.orders !== s.orders) field.reconcile(s,packing.current);
     current.current = s;
     setSnapshot(s);
-  }, []);
-  const persist = useCallback((key: string, value: unknown) => {
-    const next = writes.current.then(() => vault.set(key, value));
-    writes.current = next.catch(() => {});
-    return next;
-  }, []);
+  }, [field]);
   const scope=snapshot?.owner,profile=snapshot?.captain.id;
   useEffect(()=>{
     if(!scope||!profile)return;
@@ -132,10 +167,12 @@ export function useCaptain() {
     void persist(privateKey(scope,"return"),point).catch(()=>{});
   },[scope,persist]);
   const discardSnapshot = useCallback(async (owner: string) => {
-    await writes.current;
+    field.clear();
+    await drain();
+    await vault.remove(fieldKey(owner));
     await vault.remove(privateKey(owner, "snapshot"));
     await vault.remove(privateKey(owner,"return"));
-  }, []);
+  }, [field, drain]);
   const clear = useCallback(async () => {
     const owner = current.current?.owner;
     // Auth expiry / account replacement also invalidate posted Android taps.
@@ -149,10 +186,10 @@ export function useCaptain() {
     setReadonly(false);
     lastRenewal.current = 0;
     if (owner) {
-      await writes.current;
+      await drain();
       await vault.clearAccount(owner);
     }
-  }, [assign]);
+  }, [assign, drain]);
   const refresh = useCallback(async (): Promise<boolean> => {
     if (locked.current) return false;
     if (flight.current) return flight.current;
@@ -248,6 +285,8 @@ export function useCaptain() {
           guard(localSubscriptionExpired(data) ? "expired" : "unavailable");
           return false;
         }
+        await activateDrafts(data,latest.data.session,fresh);
+        if (!fresh()) return false;
         blocked.current = false;
         setPrepared(packing.current);
         setStopped(null);
@@ -309,6 +348,8 @@ export function useCaptain() {
             packing.current = saved || {};
             setPrepared(packing.current);
           }
+          await activateDrafts(cached,session,fresh);
+          if (!fresh()) return false;
           setReadonly(true);
           setError("تُعرض آخر نسخة محفوظة؛ العمليات تحتاج اتصالًا");
           assign(cached);
@@ -353,7 +394,7 @@ export function useCaptain() {
       }
     }
     return result;
-  }, [assign, clear, discardSnapshot, guard, persist]);
+  }, [activateDrafts, assign, clear, discardSnapshot, guard, persist]);
   const refreshAfterChange = useCallback(() => {
     refreshQueue.current ??= createRefreshQueue();
     return refreshQueue.current(() => flight.current, refresh);
@@ -361,12 +402,20 @@ export function useCaptain() {
   // A live read patches the snapshot in place. A full load in flight is awaited first; the patch then moves the
   // revision so a slower full load that read before this change cannot overwrite it.
   const patch = useCallback(
-    async (owner: string, update: (s: Snapshot) => Snapshot) => {
+    async (token: LiveScope, update: (s: Snapshot) => Snapshot) => {
       const s = current.current;
-      if (!s || s.owner !== owner || locked.current || blocked.current) return;
+      if (!s || !ownsRead(token, s, epoch.current) || locked.current || blocked.current || gateRef.current) return;
+      const owner = token.owner;
       const next = update(s);
       if (next === s) return;
       revision.current++;
+      if (next.notifications !== s.notifications) {
+        const previous = new Map(s.notifications.map(n => [n.id, n]));
+        const changed = next.notifications.filter(n => changedNotice(previous.get(n.id), n));
+        if (changed.some(n => n.inventory_invoice_id)) liveBus.emit("invoices", null);
+        if (changed.some(n => n.stock_transfer_id || n.peer_stock_request_id)) liveBus.emit("transfers", null);
+        if (changed.some(n => /payment|expense|custody/.test(n.kind))) liveBus.emit("payments", null);
+      }
       if (next.stock !== s.stock) liveBus.emit("stock", null);
       if (next.balance !== s.balance && JSON.stringify(next.balance)!==JSON.stringify(s.balance)) liveBus.emit("money", null);
       if (next.payments !== s.payments) liveBus.emit("payments", null);
@@ -396,29 +445,47 @@ export function useCaptain() {
   const patchRef = useRef(patch);
   // The account context of a live read, or null when there is nothing to patch (signed out, gated, a full load
   // running: that load carries the change).
+  const canRead = (token: LiveScope) => ownsRead(token, current.current, epoch.current) &&
+    !locked.current && !blocked.current && !gateRef.current;
   const liveContext = async () => {
+    const start = current.current;
+    if (!start) return null;
+    const token = liveScope(start, epoch.current);
     if (flight.current) await flight.current;
     const s = current.current;
-    if (!s || locked.current || blocked.current || gateRef.current) return null;
-    return { owner: s.owner, captain: s.captain };
+    if (!s || !canRead(token)) return null;
+    return { owner: s.owner, captain: s.captain, token };
   };
   const readExtras = async (owner: string, captain: string) => {
+    const start = current.current;
+    if (!start || start.owner !== owner || start.captain.id !== captain) return;
+    const token = liveScope(start, epoch.current);
+    if (!canRead(token)) return;
     extrasAt.current = Date.now();
     const extras = await api.extrasLane(captain);
-    await patchRef.current(owner, (x) => ({ ...x, ...extras }));
+    await patchRef.current(token, (x) => ({ ...x, ...extras }));
   };
   // The order lane through the helpers the web app shares (captain-live.js, tests/captain-live-model.test.cjs): the
   // ids newer than the list, from the changed rows and the open orders alike, read by id; an open order that left
   // him dropped; closed history kept to 200 as the full load keeps it.
   const readOrders = async (owner: string, captain: string, from: string | null) => {
+    const start = current.current;
+    if (!start || start.owner !== owner || start.captain.id !== captain) return;
+    const token = liveScope(start, epoch.current);
     const delta = await api.ordersSince(from);
+    if (!canRead(token)) return;
+    checkOrderBase(start.orders, current.current?.orders);
     const plan = ordersPlan(current.current?.orders || [], delta);
     if (plan.full) {
       const [orders, balance] = await Promise.all([api.workingOrders(captain), api.balance(captain)]);
-      return patchRef.current(owner, (x) => ({ ...x, orders, balance: balance ?? x.balance }));
+      if (!canRead(token)) return;
+      checkOrderBase(start.orders, current.current?.orders);
+      return patchRef.current(token, (x) => ({ ...x, orders, balance: balance ?? x.balance }));
     }
     const [rows, balance] = await Promise.all([Promise.all(plan.stale.map((id) => api.order(id, captain))), api.balance(captain)]);
-    await patchRef.current(owner, (x) => ({
+    if (!canRead(token)) return;
+    checkOrderBase(start.orders, current.current?.orders);
+    await patchRef.current(token, (x) => ({
       ...x,
       orders: ordersMerge(x.orders, plan.stale, rows as (Snapshot["orders"][number] | null)[], delta.open, { closed }),
       balance: balance ?? x.balance,
@@ -426,27 +493,32 @@ export function useCaptain() {
   };
   const liveSignal = async (kind: SignalKind, id: string) => {
     const at = await liveContext();
-    if (!at) return;
-    const { owner, captain } = at;
+    if (!at || !canRead(at.token)) return;
+    const { owner, captain, token } = at;
     if (kind === "order") {
+      const before = current.current?.orders.find(o => o.id === id);
       const [row, balance] = await Promise.all([api.order(id, captain.id), api.balance(captain.id)]);
-      await patchRef.current(owner, (x) => ({ ...x, orders: ordersMerge(x.orders, [id], [row as Snapshot["orders"][number] | null], null, { closed }), balance: balance ?? x.balance }));
+      if (!canRead(token)) return;
+      checkOrderBase(before, current.current?.orders.find(o => o.id === id));
+      await patchRef.current(token, (x) => ({ ...x, orders: ordersMerge(x.orders, [id], [row as Snapshot["orders"][number] | null], null, { closed }), balance: balance ?? x.balance }));
     } else if (kind === "payment") {
       const [row, balance] = await Promise.all([api.payment(id, captain.id), api.balance(captain.id)]);
-      await patchRef.current(owner, (x) => ({ ...x, payments: upsert(x.payments, id, row as Snapshot["payments"][number] | null), balance: balance ?? x.balance }));
+      await patchRef.current(token, (x) => ({ ...x, payments: upsert(x.payments, id, row as Snapshot["payments"][number] | null), balance: balance ?? x.balance }));
     } else if (kind === "price") {
       const row = await api.priceRequest(id, captain.id);
-      await patchRef.current(owner, (x) => ({ ...x, prices: upsert(x.prices, id, row) }));
+      await patchRef.current(token, (x) => ({ ...x, prices: upsert(x.prices, id, row) }));
     } else if (kind === "notice") {
       const row = await api.notice(id, captain.id);
-      await patchRef.current(owner, (x) => ({ ...x, notifications: upsert(x.notifications, id, row, 150) }));
-      if (row && refersBeyondOrder(row as unknown as Record<string, unknown>)) await readExtras(owner, captain.id);
-      if (row?.inventory_invoice_id) liveBus.emit("invoices",row.inventory_invoice_id);
-      if (row?.stock_transfer_id) liveBus.emit("transfers",row.stock_transfer_id);
-      if (row && /payment|expense|custody/.test(row.kind)) liveBus.emit("payments",null);
-      if (row && (row.stock_transfer_id || row.inventory_invoice_id)) {
+      if (!canRead(token)) return;
+      const previous = current.current?.notifications.find(n => n.id === id);
+      await patchRef.current(token, (x) => ({ ...x, notifications: upsert(x.notifications, id, row, 150) }));
+      if (!canRead(token)) return;
+      if (!row || !changedNotice(previous, row)) return;
+      if (refersBeyondOrder(row as unknown as Record<string, unknown>)) await readExtras(owner, captain.id);
+      if (!canRead(token)) return;
+      if (row.stock_transfer_id || row.inventory_invoice_id) {
         const stock = await api.stockLane(captain);
-        await patchRef.current(owner, (x) => ({ ...x, stock }));
+        await patchRef.current(token, (x) => ({ ...x, stock }));
       }
     } else if (kind === "express") liveBus.emit("express", id);
   };
@@ -454,68 +526,71 @@ export function useCaptain() {
   // fallback period from the same cursor, and never stops the others.
   const liveLanes = async (list: Lane[], ctx: LaneContext): Promise<LaneResult | void> => {
     const at = await liveContext();
-    if (!at) return;
-    const { owner, captain } = at;
+    if (!at || !canRead(at.token)) return;
+    const { owner, captain, token } = at;
     const failed: Lane[] = [];
     for (const lane of list) {
       try {
-        await readLane(lane, owner, captain, ctx);
+        if (!canRead(token)) return { failed: list };
+        await readLane(lane, owner, captain, ctx, token);
       } catch {
         failed.push(lane);
       }
     }
     return { failed };
   };
-  const readLane = async (lane: Lane, owner: string, captain: Snapshot["captain"], ctx: LaneContext) => {
+  const readLane = async (lane: Lane, owner: string, captain: Snapshot["captain"], ctx: LaneContext, token: LiveScope) => {
     if (lane === "orders") await readOrders(owner, captain.id, ctx.from.orders ?? null);
     else if (lane === "payments") {
       const [rows, balance] = await Promise.all([api.paymentsSince(captain.id, ctx.from.payments ?? null), api.balance(captain.id)]);
+      if (!canRead(token)) return;
       let payments = mergeNewest(current.current?.payments || [], rows, Number.MAX_SAFE_INTEGER);
       // A count the delta cannot explain (a payment removed or edited before the cursor): read the history again.
       if (ctx.digest?.payments && payments.length !== ctx.digest.payments.n) payments = await api.payments(captain.id);
-      await patchRef.current(owner, (x) => ({ ...x, payments, balance: balance ?? x.balance }));
+      await patchRef.current(token, (x) => ({ ...x, payments, balance: balance ?? x.balance }));
     } else if (lane === "prices") {
       const rows = await api.pricesSince(captain.id, ctx.from.prices ?? null);
-      await patchRef.current(owner, (x) => ({ ...x, prices: mergeNewest(x.prices, rows, 300) }));
+      await patchRef.current(token, (x) => ({ ...x, prices: mergeNewest(x.prices, rows, 300) }));
     } else if (lane === "notices") {
       const rows = await api.noticesSince(captain.id, ctx.from.notices ?? null);
-      if(rows.some(r=>r.inventory_invoice_id))liveBus.emit("invoices",null);
-      if(rows.some(r=>r.stock_transfer_id))liveBus.emit("transfers",null);
-      if(rows.some(r=>/payment|expense|custody/.test(r.kind)))liveBus.emit("payments",null);
+      if (!canRead(token)) return;
       let notifications = mergeNewest(current.current?.notifications || [], rows, 150);
       // A count the delta cannot explain (a notice removed): read the newest 150 again (below the list's cap only).
       const n = ctx.digest?.notices?.n;
       if (typeof n === "number" && n < 150 && notifications.length !== n) notifications = await api.noticesSince(captain.id, null);
-      await patchRef.current(owner, (x) => ({ ...x, notifications }));
-      await readExtras(owner, captain.id);
+      await patchRef.current(token, (x) => ({ ...x, notifications }));
+      if (canRead(token)) await readExtras(owner, captain.id);
     } else if (lane === "stock") {
       const stock = await api.stockLane(captain);
-      await patchRef.current(owner, (x) => ({ ...x, stock }));
+      await patchRef.current(token, (x) => ({ ...x, stock }));
     } else if (lane === "express") liveBus.emit("express", null);
   };
-  const liveRef = useRef({ signal: liveSignal, lanes: liveLanes, readExtras });
+  const liveRef = useRef({ signal: liveSignal, lanes: liveLanes, readExtras, canRead });
   // The latest callbacks for the live controller and the async reads, kept after each render (never during it).
   useLayoutEffect(() => {
     refreshRef.current = refresh;
     patchRef.current = patch;
-    liveRef.current = { signal: liveSignal, lanes: liveLanes, readExtras };
+    liveRef.current = { signal: liveSignal, lanes: liveLanes, readExtras, canRead };
   });
   // The access check that renews the offline lease (token and 4-hour limit) without reloading every list: the live
   // channel keeps the lists current. Anything unexpected falls back to the full refresh, which gates the app.
   const renewLease = useCallback(async () => {
     const s = current.current;
     if (!s || renewing.current || locked.current) return;
+    const token = liveScope(s, epoch.current);
     renewing.current = true;
     try {
       const auth = await client.auth.getSession();
+      if (!ownsRead(token, current.current, epoch.current)) return;
       const session = auth.data.session;
       if (auth.error || !session || session.user.id !== s.owner) return void refreshRef.current();
       const subscription = await api.access();
+      if (!ownsRead(token, current.current, epoch.current)) return;
       if (!subscription.allowed) return void refreshRef.current();
-      await patchRef.current(s.owner, (x) => ({ ...x, subscription, savedAt: Date.now(), tokenUntil: Number(session.expires_at || 0) * 1000 }));
-      setReadonly(!online.current);
+      await patchRef.current(token, (x) => ({ ...x, subscription, savedAt: Date.now(), tokenUntil: Number(session.expires_at || 0) * 1000 }));
+      if (ownsRead(token, current.current, epoch.current)) setReadonly(!online.current);
     } catch {
-      void refreshRef.current();
+      if (ownsRead(token, current.current, epoch.current)) void refreshRef.current();
     } finally {
       renewing.current = false;
     }
@@ -530,10 +605,11 @@ export function useCaptain() {
       transport: createTransport(client as unknown as RealtimeClientLike),
       reads: {
         async digest() {
+          const scope = current.current && liveScope(current.current, epoch.current);
           const digest = await api.liveDigest();
           // The owner's 15-minute safety check also covers the small reads that have no fingerprint in the digest.
           const s = current.current;
-          if (s && Date.now() - extrasAt.current >= 15 * 60_000) void liveRef.current.readExtras(s.owner, s.captain.id).catch(() => {});
+          if (s && scope && liveRef.current.canRead(scope) && Date.now() - extrasAt.current >= 15 * 60_000) void liveRef.current.readExtras(s.owner, s.captain.id).catch(() => {});
           return digest;
         },
       },
@@ -600,6 +676,7 @@ export function useCaptain() {
     });
     const app = AppState.addEventListener("change", (state) => {
       if (state === "active") {
+        field.expire();
         client.auth.startAutoRefresh();
         reportAppVersion(current.current?.owner);
         void NetInfo.refresh().catch(() => {});
@@ -630,6 +707,7 @@ export function useCaptain() {
       }
     });
     const expiry = setInterval(() => {
+      field.expire();
       if (canSync()) revalidate();
     }, 1000);
     return () => {
@@ -639,7 +717,7 @@ export function useCaptain() {
       app.remove();
       net();
     };
-  }, [refresh, clear, guard, renewLease]);
+  }, [refresh, clear, guard, renewLease, field]);
   const captainId = snapshot?.captain.id;
   // The captain's private Broadcast topic captain:<id> (20261220090000). Old servers answer the digest with "not
   // found": the controller then goes "legacy" and the 20 s refresh above takes over again, as before this change.
@@ -667,7 +745,12 @@ export function useCaptain() {
       setAccountEpoch(++epoch.current);
       locked.current = true;
       if (flight.current) await flight.current;
-      await api.login(id, password);
+      const signedIn = await api.login(id, password);
+      // A new sign-in must never inherit a previous session, including on legacy
+      // profiles without last_sign_in_at.
+      field.clear();
+      await drain();
+      if (signedIn.user) await vault.remove(fieldKey(signedIn.user.id));
       await vault.remove("logged-out");
       locked.current = false;
       await refresh();
@@ -702,7 +785,7 @@ export function useCaptain() {
       await client.auth.signOut({ scope: "local" }).catch(() => {});
     } finally {
       if (flight.current) await flight.current;
-      await writes.current;
+      await drain();
       await authStorage.clear();
       if (owner) await vault.clearAccount(owner);
       locked.current = false;
@@ -815,7 +898,10 @@ export function useCaptain() {
     packing.current = next;
     try {
       await persist(privateKey(data.owner, "prepared"), next);
-      if (current.current?.owner === data.owner) setPrepared(packing.current);
+      if (current.current?.owner === data.owner) {
+        field.reconcile(current.current,packing.current);
+        setPrepared(packing.current);
+      }
     } catch (e) {
       if (packing.current === next) packing.current = previous;
       throw e;
@@ -830,6 +916,31 @@ export function useCaptain() {
   }, []);
   return {
     validateAccount,
+    packingDraft:fieldState.packing,
+    draftError:fieldState.error,
+    readNote:field.read,
+    keepNote:(order: Snapshot["orders"][number],text:string) => {
+      const active=current.current;
+      if (!active||active.owner!==scope||active.captain.id!==profile||epoch.current!==accountEpoch||
+          locked.current||blocked.current||gateRef.current)return;
+      const latest=active.orders.find(o=>o.id===order.id&&o.captain_id===profile);
+      if (latest&&planDraftKey(latest)===planDraftKey(order))field.note(latest,text);
+    },
+    setPackingDraft:(draft:PackingDraft) => {
+      const active=current.current;
+      if (!active||active.owner!==scope||active.captain.id!==profile||epoch.current!==accountEpoch||
+          locked.current||blocked.current||gateRef.current)return;
+      if (Object.keys(draft).length && (active.orders!==snapshot?.orders || field.snapshot().packing!==fieldState.packing))return;
+      field.pack(draft,active.orders);
+    },
+    applyPackingDraft:(draft:PackingDraft) => savePrepared(saved=>{
+      field.expire();
+      const active=current.current;
+      if (!active||active.owner!==scope||active.captain.id!==profile||epoch.current!==accountEpoch||
+          locked.current||field.snapshot().packing!==draft)
+        throw Error("انتهت المسودة أو تغيّر الطلب. راجع القطع من جديد.");
+      return reviewPackingDraft(draft,active.orders,saved);
+    }),
     resumePoint:resumePoint?.owner===scope&&resumePoint?.captain===profile?resumePoint:undefined,rememberPlace,
     accountEpoch,
     snapshot,

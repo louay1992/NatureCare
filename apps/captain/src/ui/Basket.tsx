@@ -4,7 +4,7 @@ import { Segmented } from "@naturecare/ui";
 import * as Haptics from "expo-haptics";
 import type { Order, Stock } from "../domain/types";
 import type { Prepared, PickingRow } from "../domain/picking";
-import { reviewPackingDraft,type PackingDraft,assignScan, numberBags, packingLines, setPacked, type BagLine } from "../domain/packing";
+import { type PackingDraft,assignScan, numberBags, packingLines, setPacked, type BagLine } from "../domain/packing";
 import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
 import { Stagger } from "./motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,7 +12,7 @@ import { Button, Card, Empty, Icon, Text, useTheme } from "./primitives";
 import type { Preferences } from "../domain/preferences";
 
 export function Basket({
-  orders, stock, prepared, onSave, draft, setDraft,
+  orders, stock, prepared, onSave, draft, setDraft, draftError, onApply,
   rows,
   ordersCount,
   remaining,
@@ -23,6 +23,8 @@ export function Basket({
   error,
 }: {
   draft:PackingDraft;
+  draftError:boolean;
+  onApply:(d:PackingDraft)=>Promise<void>;
   setDraft:(d:PackingDraft)=>void;
   orders:Order[];
   stock:Stock[];
@@ -81,7 +83,7 @@ export function Basket({
   const applyDraft=async()=>{
     if(saving||disabled)return;
     setSaving("draft");setProblem("");
-    try{await onSave(saved=>reviewPackingDraft(draft,orders,saved));setDraft({});}
+    try{await onApply(draft);}
     catch(e){setProblem((e as Error).message);}
     finally{setSaving("");}
   };
@@ -187,8 +189,10 @@ export function Basket({
       </Card>
       <Segmented label="تجميع التجهيز" options={[{key:"product",label:"حسب الصنف"},{key:"order",label:"حسب الطلب"}]} value={mode} onChange={change}/>
       <Text style={s.muted}>أرقام الأكياس مؤقتة حتى إغلاق السلّة. المطابقة لا تُسجّل تسليماً أو تحصيلاً.</Text>
-      {(disabled||!!pending.length)&&<Card style={{gap:6}}>
+      {draftError&&<Text accessibilityRole="alert" style={{color:colors.red}}>تعذّر تحديث المسودة على الجهاز. راجع التجهيز قبل الإغلاق.</Text>}
+      {(disabled||!!pending.length)&&<Card style={{gap:6}} testID="packing-draft">
         <Text style={{fontWeight:"700"}}>مسودة تجهيز مؤقتة · {pending.length}</Text>
+        {!!pending.length&&<Text style={s.muted}>تبقى 15 دقيقة من آخر تعديل. تُستبعد القطع التي تغيّر طلبها.</Text>}
         <Text style={s.muted}>{disabled?"من «حسب الطلب» حدّد القطع لتراجعها عند الاتصال. لا تتغيّر أعداد التجهيز.":"راجع القطع قبل حفظ التجهيز محلياً. لن تُرسَل أي عملية."}</Text>
         {pending.map(({line,quantity})=><Text key={line.id}>#{line.number} · {line.name} × {quantity}</Text>)}
         {!!pending.length&&<View style={[s.row,{flexWrap:"wrap"}]}>
