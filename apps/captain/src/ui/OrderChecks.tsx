@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Image, Modal, Pressable, TextInput, View } from "react-native";
+import { tenderOptions } from "../domain/field-stop";
 import { amount, cashDue, money } from "../domain/model";
 import type { Order, Stock } from "../domain/types";
 import { Button, Icon, Sheet, Text, useTheme } from "./primitives";
@@ -65,7 +66,7 @@ export function ProductCheck({ order, stock, children, onExit, compact }: {
   </Modal>:panel;
 }
 
-export function CashCheck({ order,currency,inline=false }:{order:Order;currency:string;inline?:boolean}){
+export function CashCheck({ order,currency,inline=false,suggest=false }:{order:Order;currency:string;inline?:boolean;suggest?:boolean}){
   const [raw,setRaw]=useState("");
   const [show,setShow]=useState(false);
   const {s,colors}=useTheme();
@@ -78,6 +79,13 @@ export function CashCheck({ order,currency,inline=false }:{order:Order;currency:
       <Text style={{color:colors.primary}}>{show?"طيّ":"فتح"}</Text>
     </Pressable>}
     {(inline||show)&&<>
+      {suggest&&<View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+        {tenderOptions(due).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:diff===v}}
+          onPress={()=>setRaw(String(v))} style={{flexGrow:1,alignItems:"center",justifyContent:"center",borderRadius:13,minHeight:44,paddingHorizontal:9,
+            backgroundColor:diff===v?colors.action:colors.soft}}>
+          <Text style={{fontWeight:"700",color:diff===v?"#fff":colors.primary}}>{v===due?"المبلغ نفسه":money(v,"")}</Text>
+        </Pressable>)}
+      </View>}
       <TextInput value={raw} onChangeText={setRaw} keyboardType="number-pad" accessibilityLabel="النقد الذي أعطاك الزبون" placeholder="النقد الذي أعطاك الزبون" placeholderTextColor={colors.muted} style={s.input}/>
       <Text accessibilityLiveRegion="polite" style={{fontWeight:"700",color:diff!==null&&diff<due?colors.red:colors.text}}>
         {diff===null?"أدخل المبلغ للحساب فقط":diff<due?"ناقص "+money(due-diff,currency):diff===due?"المبلغ مطابق":"أعد للزبون "+money(diff-due,currency)}

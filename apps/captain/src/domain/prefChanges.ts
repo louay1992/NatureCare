@@ -12,7 +12,7 @@ const onOff = (v: boolean) => (v ? "مفعّل" : "متوقف");
 const shown = (v: boolean) => (v ? "ظاهر" : "مخفي");
 const pick = <K extends string>(labels: Record<K, string>) => (v: K) => labels[v] ?? v;
 
-const themes = pick({ cedar: "أخضر NatureCare", coast: "أزرق الساحل", night: "ليل عميق" });
+const themes = pick({ cedar: "أخضر NatureCare", coast: "أزرق الساحل", night: "ليل عميق", sun:"وضوح تحت الشمس" });
 const fonts = pick({ normal: "عادي", large: "كبير" });
 const motions = pick({ full: "كاملة", reduced: "مخففة" });
 const homes = pick({ home: "اليوم", orders: "الطلبات", account: "حسابي" });
@@ -74,6 +74,8 @@ export const prefFields: Field[] = [
   field("delivery", "scanVolumeKey", "زر الصوت يمسح الباركود", (v) => onOff(v.scanVolumeKey)),
   field("money", "hideBalance", "إخفاء الرصيد على الشاشة", (v) => onOff(v.hideBalance)),
   field("money", "hideNotificationAmounts", "إخفاء المبالغ في الإشعارات", (v) => onOff(v.hideNotificationAmounts)),
+  field("cards", "hand", "اليد المفضلة", v => v.hand==="right"?"اليمنى":"اليسرى"),
+  field("cards", "quickAction", "اختصار التأكيد الأول", v => ({log:"السجل",whatsapp:"واتساب",page:"صفحة الزبون"})[v.quickAction]),
   field("cards", "swipeOrder", "سحب الطلب", v => onOff(v.swipeOrder)),
   field("cards", "swipeFast", "السحب السريع", v => onOff(v.swipeFast)),
   field("sale", "saleLayout", "عرض المنتجات", v => v.saleLayout === "grid" ? "شبكة" : "قائمة"),

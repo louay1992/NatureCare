@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
-import { PrefAction } from "@naturecare/ui";
+import { Modal, Pressable, TextInput, View } from "react-native";
+import { PrefAction, Segmented } from "@naturecare/ui";
 import { Icon, Sheet, Text, useTheme } from "./primitives";
-import { ascii, amount, money } from "../domain/model";
+import { actualCount } from "../domain/round-review";
+import { ascii, money } from "../domain/model";
 
 type Entry = React.ReactElement<React.ComponentProps<typeof PrefAction>>;
 const normalize=(q:string)=>q.replace(/[\u064B-\u065F]/g,"").replace(/[إأآ]/g,"ا").trim().toLowerCase();
@@ -80,8 +81,8 @@ export function CashMatch({balance,currency,split,ledger}:{
   const [notes,byNote]=useState(false);
   const [counts,setCounts]=useState<Record<string,string>>({});
   const expected=!split||scope==="all"?balance:split[scope];
-  const counted=notes?(Object.values(counts).some(v=>v!=="")?Object.entries(counts).reduce((n,[v,count])=>n+Number(v)*Number(count),0):null):amount(value);
-  const diff=counted==null?null:counted-expected;
+  const counted=notes?(Object.values(counts).some(v=>v!=="")?Object.entries(counts).reduce((n,[v,count])=>n+Number(v)*Number(count),0):null):actualCount(value);
+  const diff=counted==null?null:(Math.round(counted*100)-Math.round(expected*100))/100;
   const clear=()=>{setValue("");setCounts({});};
   const close=()=>{setOpen(false);clear();setScope("all");byNote(false);};
   return <>
@@ -90,19 +91,24 @@ export function CashMatch({balance,currency,split,ledger}:{
         <Icon name="cash" size={21}/></View>
       <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>طابق النقد</Text><Text style={{fontSize:12,color:colors.muted}}>عدّ وتحقّق</Text></View>
     </Pressable>
-    {open&&<Sheet title="مطابقة النقد" onClose={close}>
-      <Text style={s.muted}>أدخل نقد الشركة معك دون أجورك. هذه مقارنة فقط ولا تسجّل دفعة.</Text>
-      {split&&<View style={[s.row,{gap:6}]}>
-        {(["all","delivery","shipping"] as const).map(key=><Pressable key={key} accessibilityRole="button"
-          accessibilityState={{selected:scope===key}} style={[s.chip,{flex:1,minHeight:44,backgroundColor:scope===key?colors.soft:colors.card,justifyContent:"center",alignItems:"center"}]}
-          onPress={()=>{clear();setScope(key);}}>
-          <Text style={{fontWeight:scope===key?"700":"400"}}>{key==="all"?"الكل":key==="delivery"?"التوصيل":"الشحن"}</Text>
-        </Pressable>)}
-      </View>}
-      <Text style={{fontWeight:"700"}}>العهدة الحالية · {money(expected,currency)}</Text>
-      <Pressable accessibilityRole="button" onPress={()=>byNote(!notes)} style={[s.row,{minHeight:44,gap:6}]}>
-        <Icon name="cash" size={18}/><Text style={{color:colors.primary,fontWeight:"700"}}>{notes?"إدخال الإجمالي":"العدّ حسب فئة الورقة"}</Text>
-      </Pressable>
+    {open&&<Modal visible transparent onRequestClose={close}>
+      <Sheet edge title="مطابقة النقد" onClose={close} footer={<View style={[s.row,{gap:8}]}>
+        <Pressable accessibilityRole="button" onPress={()=>{close();ledger();}} style={[s.row,{flex:1.55,minHeight:50,gap:6,backgroundColor:colors.action,borderRadius:14,justifyContent:"center"}]}>
+          <Icon name="receipt" size={17} color="#fff"/><Text style={{fontWeight:"700",color:"#fff"}}>راجع الحركات</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={clear} style={[s.row,{flex:1,minHeight:50,gap:6,backgroundColor:colors.soft,borderRadius:14,justifyContent:"center"}]}>
+          <Icon name="refresh" size={17}/><Text style={{fontWeight:"700",color:colors.primary}}>مسح</Text>
+        </Pressable>
+      </View>}>
+      <View style={[s.row,{backgroundColor:colors.soft,borderRadius:12,padding:9,gap:7}]}>
+        <Icon name="info" size={15}/>
+        <Text style={{fontSize:13,flex:1,color:colors.primary}}>أدخل نقد الشركة الذي معك فقط، بعد فصل أجورك وأموالك الشخصية. اختر العهدة التي تعدّها.</Text>
+      </View>
+      {split&&<Segmented label="العهدة" value={scope} maxInTrack={3} onChange={(v)=>{clear();setScope(v);}}
+        options={[{key:"all",label:"العهدتان"},{key:"delivery",label:"التوصيل"},{key:"shipping",label:"الشحن"}]}/>}
+      <Segmented label="طريقة العد" value={notes?"notes":"sum"} onChange={v=>byNote(v==="notes")}
+        options={[{key:"sum",label:"مبلغ واحد"},{key:"notes",label:"حسب الفئات"}]}/>
+      <Text style={{fontWeight:"700"}}>النقد الموجود</Text>
       {notes?<View style={{gap:6}}>
         {[5000,2000,1000,500,200,100,50].map(v=><View key={v} style={[s.row,{gap:6}]}>
           <Text style={{flex:1}}>{money(v,currency)}</Text>
@@ -113,12 +119,14 @@ export function CashMatch({balance,currency,split,ledger}:{
         <Text>المجموع {money(counted??0,currency)}</Text>
       </View>:<TextInput style={s.input} accessibilityLabel="النقد المعدود" placeholder="النقد المعدود" placeholderTextColor={colors.muted}
         keyboardType="decimal-pad" maxLength={14} onChangeText={setValue} value={value}/>}
+      <View style={[s.row,{gap:6,minHeight:48,paddingHorizontal:9,borderRadius:15,borderWidth:1,borderColor:colors.border}]}>
+        <Text style={[s.muted,{flex:1}]}>المطلوب للإدارة</Text><Text style={{fontWeight:"700"}}>{money(expected,currency)}</Text>
+      </View>
       {(notes?counted!==null:!!value.trim())&&<Text style={{fontWeight:"700",color:diff===0?colors.green:colors.warning}} accessibilityLiveRegion="polite">
         {diff===null||Number(counted)<0?"راجع المبلغ":diff===0?"مطابق تماماً":(diff>0?"زيادة ":"نقص ")+money(Math.abs(diff),currency)}
       </Text>}
-      <Pressable accessibilityRole="button" onPress={()=>{close();ledger();}} style={[s.row,{minHeight:46,gap:8}]}>
-        <Icon name="receipt" size={18}/><Text>مراجعة الحركات</Text>
-      </Pressable>
-    </Sheet>}
+      <Text style={[s.muted,{fontSize:13}]}>للمقارنة فقط. قد يظهر فرق بسبب دفعة معلّقة أو تحصيل شحن لم تستلمه بعد. لا تُجرى تسوية تلقائياً.</Text>
+      </Sheet>
+    </Modal>}
   </>;
 }
