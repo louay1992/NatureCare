@@ -179,7 +179,9 @@ laterConsoleFiles.push(
   '20261222195000_order_money_followups.sql',
   // «أعد الطلب» prices one of her orders again through customer_quote_order (20261216130000) and reads it as «طلباتي» does.
   '20261222200000_customer_reorder.sql',
-  // The captain keeps his wage on a full return of an order whose delivery an offer waived (owner, 23 December 2026).
+  // «أعد الطلب» after the reviewer's notes: a line above 99 pieces compared, and its totals, at the 99 a new order takes.
+  '20261223090000_order_review_notes.sql',
+  // The captain keeps his wage on a full return of an order whose delivery he did not collect (owner, 23 December 2026).
   '20261223100000_return_waived_wage.sql',
 );
 
