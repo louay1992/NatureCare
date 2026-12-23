@@ -10,9 +10,25 @@
 --      «الهاتف مغلق») reads phone_off. address_closed is only an attempt with the status no_answer.
 --    - Any other status clears both, whoever writes it (an older app, the console, a shipping step).
 --
--- To undo: create public.set_order_status(uuid,text,text) again from 20261126163501, drop
--- public.captain_record_attempt(uuid,text,text,text),
--- drop the trigger nc_order_attempt and its function, then the columns. No begin/commit: the chain test
+-- To undo, in this order:
+--   1. Create again, each from the migration named:
+--      - public.set_order_status(uuid,text,text) from 20261126163501;
+--      - the trigger function public.trg_orders_push_admin() from 20261204120600;
+--      - naturecare_private.customer_stage_label(text) from 20261222120000;
+--      - naturecare_private.customer_order_stage(public.orders) and public.customer_order_view(uuid) from 20261222195000;
+--      - naturecare_private.followup_json(order_followups) and naturecare_private.actor_kind() from 20261201000000;
+--      - naturecare_private.incentive_saved_label(text) and incentive_saved_reason from 20261213130000;
+--      - naturecare_private.push_order_to_marketer from 20261207160000;
+--      - public.marketer_order_followup(uuid) and naturecare_private.marketer_log_order_change() from 20261214101000
+--        (as that migration leaves them).
+--   2. Drop public.captain_record_attempt(uuid,text,text,text), public.captain_set_public_note(uuid,text),
+--      public.customer_available_now(uuid,jsonb) and naturecare_private.customer_available_answer(order_followups).
+--   3. Drop the triggers nc_order_attempt and nc_order_public_note and their functions.
+--   4. Drop the index order_followups_customer_attempt_idx, then the columns: orders.attempt_result, attempt_at,
+--      public_note, public_note_at; order_events.attempt_result; order_followups.requested_by, requested_at,
+--      attempt_key, suits_from, suits_to (with order_followups_suits_check). Follow-ups the customer asked for stay
+--      as ordinary call follow-ups.
+-- No begin/commit: the chain test
 -- (catalogue-sync-compat) runs every migration after 20261222100000 in one transaction, and the apply wraps each in one.
 
 -- 1) The attempt and what it came to ------------------------------------------------------------------------------
@@ -33,7 +49,11 @@ begin
       new.attempt_result := case new.status when 'closed' then 'phone_off' else 'no_answer' end;
       new.attempt_at := now();
     end if;
-    if new.status = 'closed' and new.attempt_result is distinct from 'phone_off' then
+    -- An order closed before attempts carried a result has none: a new closed write on it (a shipping contact, the
+    -- console) is still a phone-off attempt. Only a different result is refused.
+    if new.status = 'closed' and new.attempt_result is null then
+      new.attempt_result := 'phone_off'; new.attempt_at := coalesce(new.attempt_at, now());
+    elsif new.status = 'closed' and new.attempt_result <> 'phone_off' then
       raise exception 'العنوان المغلق محاولة حالتها «لم يتم الرد»' using errcode = '22023';
     end if;
   elsif new.attempt_result is not null or new.attempt_at is not null then
@@ -49,7 +69,7 @@ create trigger nc_order_attempt before update of status, attempt_result, attempt
 -- call it by name, and catalogue-sync-compat holds every old RPC to its argument list); it records the attempt here.
 create function public.captain_record_attempt(p_order uuid, p_status text, p_note text default null::text,
   p_attempt_result text default null::text)
- returns void language plpgsql security definer set search_path to 'public' as $function$
+ returns void language plpgsql security definer set search_path to 'public', 'pg_temp' as $function$
 declare o orders; n text := nullif(trim(coalesce(p_note, '')), ''); result text;
 begin
   select * into o from orders where id = p_order for update;
@@ -65,6 +85,18 @@ begin
       or p_attempt_result not in ('no_answer', 'phone_off', 'address_closed')
       or (p_status = 'closed') <> (p_attempt_result = 'phone_off')) then
     raise exception 'نتيجة المحاولة لا تطابق الحالة' using errcode = '22023';
+  end if;
+  -- A retry of the same attempt (the same status, result and note a moment later, after a lost reply) is not a new
+  -- attempt: nothing is recorded again, so nobody is told twice and «أنا متاح الآن» keeps its one request. Only while
+  -- that attempt is still the order's last event: once anyone answered it (the seller confirmed the customer), the same
+  -- status again is a new attempt.
+  if result is not null and o.status = p_status and o.attempt_result is not distinct from result
+      and o.captain_note is not distinct from n and o.attempt_at > now() - interval '2 minutes'
+      and exists (select 1 from (select ev.status, ev.note, ev.attempt_result from order_events ev
+        where ev.order_id = p_order order by ev.created_at desc limit 1) last
+        where last.status = p_status and last.note is not distinct from n
+          and last.attempt_result is not distinct from result) then
+    return;
   end if;
   update orders set status = p_status, captain_note = n, attempt_result = result,
     attempt_at = case when result is not null then now() end where id = p_order;
@@ -142,6 +174,20 @@ end $$;
 revoke all on function public.captain_set_public_note(uuid, text) from public, anon, authenticated;
 grant execute on function public.captain_set_public_note(uuid, text) to authenticated;
 
+-- The note is the captain's own words: when the order moves to another captain it is cleared, so the customer never
+-- reads the previous captain's promise as the new one's.
+create function naturecare_private.trg_order_public_note() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.captain_id is distinct from old.captain_id and new.public_note is not distinct from old.public_note then
+    new.public_note := null; new.public_note_at := null;
+  end if;
+  return new;
+end $$;
+revoke all on function naturecare_private.trg_order_public_note() from public, anon, authenticated;
+create trigger nc_order_public_note before update of captain_id on public.orders
+  for each row execute function naturecare_private.trg_order_public_note();
+
 -- 4) «أنا متاح الآن» ---------------------------------------------------------------------------------------------
 -- After a missed attempt (the stage missed_call, phone_off or address_closed) the customer tells the order's current
 -- captain she can answer now. One request per recorded attempt (keyed on attempt_at): a repeated tap or a retry returns
@@ -158,6 +204,8 @@ alter table naturecare_private.order_followups
   add column suits_from timestamptz,
   add column suits_to timestamptz,
   add constraint order_followups_suits_check check ((suits_from is null) = (suits_to is null) and suits_to >= suits_from);
+create index order_followups_customer_attempt_idx on naturecare_private.order_followups(order_id, attempt_key)
+  where requested_by = 'customer';
 
 create function naturecare_private.customer_available_answer(f naturecare_private.order_followups) returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -183,8 +231,13 @@ begin
     where order_id = o.id and requested_by = 'customer' and attempt_key = o.attempt_at
     order by requested_at desc limit 1;
   if f.id is not null then return naturecare_private.customer_available_answer(f); end if;
-  -- A time that suits her: soon, short, at sane hours (Damascus).
+  -- A time that suits her: soon, short, at sane hours (Damascus). Each end carries its offset, so a time without one is
+  -- never read as UTC.
   if p_suits is not null and p_suits <> 'null'::jsonb then
+    if coalesce(p_suits ->> 'from', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}.*(Z|[+-][0-9]{2}(:?[0-9]{2})?)$'
+        or coalesce(p_suits ->> 'to', '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}.*(Z|[+-][0-9]{2}(:?[0-9]{2})?)$' then
+      raise exception 'SUITS' using errcode = '22023', detail = 'اختر وقتاً صحيحاً يناسبك.';
+    end if;
     begin
       s_from := (p_suits ->> 'from')::timestamptz; s_to := (p_suits ->> 'to')::timestamptz;
     exception when others then
@@ -223,6 +276,9 @@ begin
     insert into naturecare_private.marketer_notices(member_id, kind, order_id, title, body)
       values (o.membership_id, 'order', o.id, 'طلب ' || o.order_no, 'الزبون متاح الآن ليتصل به الكابتن.');
     perform naturecare_private.push_marketer_order(o.id, 'الزبون متاح الآن للطلب #' || o.order_no);
+  elsif o.seller_role = 'supervisor' then
+    perform naturecare_private.leader_notify(o.seller_auth_id, 'order', 'طلب ' || o.order_no,
+      'الزبون متاح الآن ليتصل به الكابتن.', o.origin_team_id, null, o.id, 'customer-available:' || o.id || ':' || o.attempt_at);
   end if;
   return naturecare_private.customer_available_answer(f);
 end $$;
@@ -263,7 +319,7 @@ begin
   select * into call_f from naturecare_private.order_followups where order_id = p_order and kind = 'call' and status = 'open';
   return (select jsonb_build_object('postponed', f.kind = 'postpone', 'deliver_from', f.deliver_from, 'deliver_to', f.deliver_to,
       'confirmed', f.confirmed, 'shared_note', f.shared_note, 'reason', f.reason, 'postpone_count', f.postpone_count,
-      'call_at', call_f.due_at, 'customer_available', coalesce(call_f.requested_by = 'customer', false),
+      'call_at', call_f.due_at, 'customer_available', coalesce(call_f.requested_by = 'customer' and call_f.due_at <= now(), false),
       'suits_from', case when call_f.requested_by = 'customer' then call_f.suits_from end,
       'suits_to', case when call_f.requested_by = 'customer' then call_f.suits_to end)
     from naturecare_private.order_followups f where f.order_id = p_order and f.status = 'open'
