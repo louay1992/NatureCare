@@ -1,7 +1,7 @@
 name: Captain transfers on Android
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/captain-field-round-*']
     # What this check reads. The gate skips it when none of these changed since it last passed (scripts/ci/check-gate.cjs),
     # and tests/ci-check-gate.test.cjs fails when the check names or imports a file this list leaves out.
     paths:
@@ -153,6 +153,12 @@ jobs:
   android:
     needs: [changes, apk]
     if: needs.changes.outputs.run == 'true'
+    # Exercise the combined field review on 11 through 15 with the same
+    # isolated build. Keep the nightly and regular PR workload unchanged.
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON(startsWith(github.head_ref, 'codex/captain-field-review-') && '[30,31,33,34,35]' || '[35]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -180,7 +186,7 @@ jobs:
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Start Android 15 (it boots while the server starts)
+      - name: Start Android API ${{ matrix.api }} (it boots while the server starts)
         run: |
           set -euo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -189,8 +195,8 @@ jobs:
           export ANDROID_USER_HOME="$RUNNER_TEMP/captain-android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/captain-android-user/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
-          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android 35
-          echo no | "$manager/avdmanager" create avd --name captain-transfer --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android ${{ matrix.api }}
+          echo no | "$manager/avdmanager" create avd --name captain-transfer --package 'system-images;android-${{ matrix.api }};google_apis;x86_64' --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd captain-transfer -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/captain-emulator.log" 2>&1 &
       - name: Start a disposable Supabase stack from the same source
         run: |
@@ -210,7 +216,7 @@ jobs:
             echo "DB_URL=$DB_URL"
           } >> "$GITHUB_ENV"
           sudo apt-get install -y postgresql-client >/dev/null
-      - name: Wait for Android 15 to boot
+      - name: Wait for Android API ${{ matrix.api }} to boot
         run: |
           set -euo pipefail
           timeout 180 adb wait-for-device
@@ -241,7 +247,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: captain-transfer-device-evidence
+          name: captain-transfer-device-evidence-${{ matrix.api }}
           path: captain-android-report/
           retention-days: 14
 

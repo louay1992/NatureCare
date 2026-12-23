@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Order, Stock, Status } from "../domain/types";
 import { awaitingPayment, canChangePayment, cashDue, money, paymentLabels, walletPaid } from "../domain/model";
 import { Button, Card, Icon, Sheet, Text, useMotion, useTheme } from "./primitives";
+import { orderPhoto } from "../domain/field-stop";
 import { CashCheck, ProductCheck } from "./OrderChecks";
 
 type Stop = { order:Order; stock:Stock[]; currency:string; onClose:()=>void };
@@ -11,7 +12,7 @@ type Stop = { order:Order; stock:Stock[]; currency:string; onClose:()=>void };
 // A separate opaque surface. No sharing, phone, address, notes, earnings, order history or editing.
 function CustomerView({order:o,stock,currency,onClose}:Stop) {
   const {s,colors}=useTheme(), motion=useMotion(), insets=useSafeAreaInsets();
-  const images=useMemo(()=>new Map(stock.map(row=>[row.product_id,row.image])),[stock]);
+  const images=useMemo(()=>new Map(stock.map(row=>[row.product_id,row])),[stock]);
   const [failed,setFailed]=useState<string[]>([]);
   const discount=Number(o.items_total)+Number(o.delivery_fee)-Number(o.total);
   return <Modal visible animationType={motion?"fade":"none"} onRequestClose={onClose}>
@@ -20,7 +21,8 @@ function CustomerView({order:o,stock,currency,onClose}:Stop) {
       <Text style={s.pageTitle}>ملخّص الطلب</Text>
       <ScrollView contentContainerStyle={{gap:10}}>
         {o.order_items.map(i=>{
-          const uri=i.product_id&&images.get(i.product_id);
+          const photo=orderPhoto(i,images.get(i.product_id));
+          const uri=photo&&!photo.mismatch&&photo.uri;
           return <Card key={i.id} style={[s.row,{gap:10,flexWrap:"wrap"}]}>
             {uri&&!failed.includes(i.id)?<Image style={{width:56,height:56,borderRadius:12}} source={{uri}} resizeMode="contain"
               onError={()=>setFailed(old=>old.concat(i.id))}/>:<Icon name="box" size={28}/>}
@@ -65,7 +67,7 @@ export function AtDoor({order:o,stock,currency,onClose,blocked,locked,onPrimary,
     {blocked&&<Text accessibilityRole="alert" style={{color:colors.red}}>راجع التأكيد والتعديلات وتوفّر المنتجات قبل المتابعة.</Text>}
     {!blocked&&cash&&<CashCheck order={o} currency={currency} inline suggest/>}
     <Card style={{gap:7}}>
-      <ProductCheck compact order={o} stock={stock}>
+      <ProductCheck compact key={JSON.stringify([o.id,o.order_items.map(i=>[i.id,i.product_id,i.qty])])} order={o} stock={stock} currency={currency} blocked={blocked}>
         <Text style={{fontWeight:"700",flex:1,alignSelf:"center"}}>مطابقة المنتجات</Text>
       </ProductCheck>
       {o.order_items.map(i=><View key={i.id} style={s.row}>

@@ -888,10 +888,10 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
         {/* The custody card: what is owed to the administration now, split into available and reserved. */}
         <Rise order={1}>
           <LinearGradient testID="custody-card" colors={colors.dark ? ["#123528", "#1E4F3E"] : [colors.navy, colors.action]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }}
-            style={{borderRadius:21,paddingHorizontal:14,paddingVertical:7,gap:0,overflow:"hidden"}}>
+            style={{borderRadius:21,paddingHorizontal:16,paddingVertical:5,gap:0,overflow:"hidden"}}>
             {/* The NatureCare emblem rests as a faint watermark; it breathes in the middle while the first numbers load. */}
             {/* Up in the far corner, behind nothing that is read (it lay over «رصيد الشحن» and the note under it). */}
-            {o && <View pointerEvents="none" style={{ position: "absolute", left: -46, top: -46, opacity: 0.07 }}><KitLogo size={140} active={false} label="" /></View>}
+            {o && <View pointerEvents="none" style={{ position: "absolute", left: -15, top: -19, opacity: 0.08 }}><KitLogo size={140} active={false} label="" /></View>}
             <View style={[s.row,{gap:5,flexWrap:"wrap"}]}>
               <Icon name="wallet" size={15} color="#fff"/>
               <Text style={{color:"#fff",fontWeight:"700",fontSize:14,flex:1}}>المتبقي للإدارة</Text>
@@ -917,8 +917,8 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             )}
               </View>
               <Pressable testID="how-formed" accessibilityRole="button" accessibilityLabel="كيف تكوّن هذا المبلغ؟" disabled={!o} onPress={()=>setHow(true)}
-                style={[s.row,{minHeight:48,gap:4,paddingHorizontal:9,borderRadius:14,backgroundColor:"#ffffff13"}]}>
-                <Text style={{fontSize:13,fontWeight:"700",color:"#fff"}}>كيف حُسب؟</Text><Icon name="chev" size={14} color="#fff"/>
+                style={[s.row,{minHeight:44,gap:4,paddingHorizontal:9,borderRadius:12,backgroundColor:"#ffffff13"}]}>
+                <Text style={{fontSize:13,fontWeight:"700",color:"#fff"}}>كيف حُسب؟</Text><Icon name="leftArrow" size={14} color="#fff"/>
               </Pressable>
             </View>
             {/* A captain who runs shipping areas: the same total as two balances, the shipping one opening its accounts. */}
@@ -988,13 +988,12 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
           <Card style={{ gap:7,padding:0,paddingTop:10,overflow:"hidden" }}>
             <View style={[s.row, { gap: 8, paddingHorizontal: 14 }]}>
               <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>ملخّص الفترة</Text>
-              {period === "custom" && (
-                <Pressable testID="range-edit" accessibilityRole="button" accessibilityLabel="تعديل الفترة" onPress={() => setPicking(true)} style={[s.row, { gap: 4, minHeight: 36, paddingHorizontal: 8 }]}>
-                  <Icon name="calendar" size={14} color={colors.primary} />
-                  <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>تعديل</Text>
-                </Pressable>
-              )}
-              <Text style={[s.muted, { fontSize: 12 }]}>{rangeText}</Text>
+              <Pressable testID={period==="custom"?"range-edit":"range-open"} accessibilityRole="button"
+                accessibilityLabel={"تعديل الفترة، "+rangeText} onPress={()=>setPicking(true)} hitSlop={6}
+                style={[s.row,{gap:5,flexShrink:1,minHeight:32}]}>
+                <Icon name="calendar" size={15} color={colors.primary}/>
+                <Text style={{color:colors.primary,fontSize:13,fontWeight:"700",flexShrink:1}}>{rangeText}</Text>
+              </Pressable>
             </View>
             <View style={{ paddingHorizontal: 14 }}>
               <Segmented label="فترة الملخّص" maxInTrack={4} value={period} onChange={(p) => { if (p === "custom") setPicking(true); else setPeriod(p); }} options={[
@@ -1012,18 +1011,19 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                       <Pressable accessibilityRole="button" testID={"period-total-"+i} accessibilityState={{expanded:detail}} key={label} onPress={()=>details(!detail)}
                         style={{flex:1,alignItems:"center",minHeight:55,justifyContent:"center",borderRightWidth:i?1:0,borderColor:colors.border}}>
                         <Text style={{fontSize:12,color:colors.muted}}>{label}</Text>
-                        <Text style={{fontSize:14,fontWeight:"700",color,textAlign:"center"}}>{hidden?"••••":(i===2&&Number(v)>0?"+":"")+money(Number(v),"").trim()}</Text>
+                        <Text style={{fontSize:14,fontWeight:"700",color,textAlign:"center",fontVariant:["tabular-nums"],writingDirection:"ltr"}}>{hidden?"••••":(i===2&&Number(v)>0?"+":"")+money(Number(v),"").trim()}</Text>
                       </Pressable>)}
                   </View>
                 </View>
                 <Pressable testID="wages-card" accessibilityRole="button" accessibilityLabel={`أجورك: ${m(wages)}. ليست جزءاً من العهدة`} onPress={() => onStatement("wages")}
               style={({ pressed }) => [s.row, { gap:8,paddingHorizontal:9,paddingVertical:4,marginHorizontal:12,marginBottom:10,minHeight:52,borderRadius:14,backgroundColor:colors.successFill, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}>
-              <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}><Icon name="star" size={20} color={colors.green} /></View>
+              <View style={{ width: 35, height: 35, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}><Icon name="cash" size={19} color={colors.green} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ fontWeight: "700" }}>أجورك</Text>
-                <Text numberOfLines={2} style={[s.muted, { fontSize: 12 }]}>منفصلة عن العهدة</Text>
+                <Text style={{ fontWeight: "700", color:colors.green, fontSize:15 }}>أجورك</Text>
+                <Text numberOfLines={2} style={{ color:colors.green,fontSize:12 }}>منفصلة عن العهدة</Text>
               </View>
               <Text style={{ fontWeight: "700", fontSize: 14, color: colors.green, fontVariant: ["tabular-nums"] }}>{m(wages)}</Text>
+              <Icon name="leftArrow" size={14} color={colors.green}/>
             </Pressable>
                 {detail&&<View style={{borderTopWidth:1,borderColor:colors.border}}>
                   <Text style={[s.muted,{paddingHorizontal:12}]}>أجور التوصيل {m(o.wages.delivery)} · أجور القبض {m(o.wages.pickup)}</Text>
