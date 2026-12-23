@@ -1,4 +1,4 @@
-name: Verify signed Captain 4.1.7 on Android 13 ARM64
+name: Verify signed Captain 4.1.7 on Android 13 ARM64 with software emulation
 on:
   push:
     branches: ['verify/captain-417-signed']
@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'fa7787b31de9cb76e7578cf6af0c6d5227834ca2'
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == '8525ce322f70bae6ed75ceed54b0bdaf21e98685'
     runs-on: macos-15
     timeout-minutes: 32
     strategy:
@@ -79,17 +79,16 @@ jobs:
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$manager/avdmanager" create avd --name captain-upgrade --package "$image" --device pixel_6
-          # Hosted Apple Silicon may not expose nested hardware acceleration.
-          accel=(-accel on)
-          if ! "$ANDROID_HOME/emulator/emulator" -accel-check; then accel=(-accel off); fi
+          # HVF is reported available by -accel-check but fails to initialize in this hosted VM.
+          echo 'Running ARM64 with software emulation on an ARM64 runner'
           logfile="$RUNNER_TEMP/emulator.log"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade "${accel[@]}" -cores 3 -memory 3072 -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$logfile" 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -accel off -cores 2 -memory 3072 -skin 480x800 -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$logfile" 2>&1 &
           pid=$!
           adb start-server
-          for attempt in $(seq 1 270); do
+          for attempt in $(seq 1 310); do
             if ! kill -0 "$pid" 2>/dev/null; then tail -80 "$logfile"; exit 1; fi
             if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then exit 0; fi
-            if (( attempt % 15 == 0 )); then adb devices; tail -10 "$logfile"; fi
+            if (( attempt % 15 == 0 )); then adb devices; adb shell getprop init.svc.bootanim || true; tail -10 "$logfile"; fi
             sleep 5
           done
           tail -80 "$logfile"
