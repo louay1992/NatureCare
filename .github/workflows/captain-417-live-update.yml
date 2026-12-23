@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   delivery:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'bcb94c01a1903c66ea4d0558012b1c0ff27b5590'
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'd8a6b5f4136afaaf1f844e34b890d0f4e2364907'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
@@ -67,9 +67,20 @@ jobs:
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
+          adb shell input keyevent 82
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global "$scale" 0
+          done
+          adb shell svc wifi enable
           adb install old.apk
+          for i in $(seq 1 36); do
+            if adb shell "dumpsys connectivity | grep -E 'NetworkAgentInfo.*VALIDATED' >/dev/null"; then echo 'Network validated'; break; fi
+            sleep 2
+          done
+          adb shell 'dumpsys connectivity | grep -c VALIDATED'
+          adb shell 'getprop ro.product.cpu.abilist'
           adb shell dumpsys package "$APP" | grep -F 'versionCode=40105 '
-          adb shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1
+          adb shell am start -W -n "$APP/.MainActivity"
       - name: Verify the automatic update prompt and the in-app download through native verification
         run: |
           python3 - <<'PY'
@@ -80,19 +91,37 @@ jobs:
           def snapshot():
               adb("shell","uiautomator","dump","/sdcard/rollout.xml")
               root=ET.fromstring(adb("exec-out","cat","/sdcard/rollout.xml"))
-              nodes=[n for n in root.iter("node") if n.get("package")==app]
-              return [(n, " ".join((n.get("text",""),n.get("content-desc",""))).strip()) for n in nodes]
+              allnodes=list(root.iter("node"))
+              nodes=[n for n in allnodes if n.get("package")==app]
+              stat=sorted(set(n.get("package","") for n in allnodes))
+              print("Visible packages",stat,"app nodes",len(nodes),flush=True)
+              for n in allnodes:
+                  if n.get("package")!="android": continue
+                  if n.get("resource-id")=="android:id/aerr_wait":
+                      print("Android shows an unresponsive process. Waiting for recovery.",flush=True)
+                      tap(n)
+                      return []
+              if not nodes:
+                  adb("shell","wm","dismiss-keyguard")
+              return [(n, v.strip()) for n in nodes for v in [n.get("content-desc",""),n.get("text","")] if v.strip()]
+          def tap(n):
+              x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds","")))
+              adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
+
           start=time.monotonic()
           clicked=False
           foreground=False
           while time.monotonic()-start<180:
               time.sleep(2)
               try: rows=snapshot()
-              except (ET.ParseError,sp.SubprocessError): continue
+              except (ET.ParseError,sp.SubprocessError) as err:
+                  print("Hierarchy unavailable:", type(err).__name__,flush=True)
+                  continue
               labels=" ".join(s for _,s in rows)
+              print([s for s in ["تحديث جديد متاح","4.1.7","تحديث الآن","تثبيت التحديث","جارٍ التنزيل","الدخول","إذن تثبيت"] if s in labels],flush=True)
               if not clicked and "4.1.7" in labels:
                   for n,s in rows:
-                      if s!="تحديث الآن" or n.get("enabled")!="true": continue
+                      if "تحديث الآن" not in s or n.get("enabled")!="true": continue
                       x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds","")))
                       print("PASS: original 40105 automatically offered 4.1.7 before login.",flush=True)
                       adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
@@ -104,7 +133,7 @@ jobs:
               elif not clicked and not foreground and time.monotonic()-start>48:
                   adb("shell","input","keyevent","KEYCODE_HOME")
                   time.sleep(2)
-                  adb("shell","monkey","-p",app,"-c","android.intent.category.LAUNCHER","1")
+                  adb("shell","am","start","-W","-n",app+"/.MainActivity")
                   foreground=True
               if clicked and any(t in labels for t in ["فشل التحقق","تعذّر تنزيل","غير صالح للتثبيت"]):
                   raise SystemExit("Native download or verification failure")
@@ -119,11 +148,22 @@ jobs:
           set -euo pipefail
           adb install -r new.apk
           adb shell dumpsys package "$APP" | grep -F 'versionCode=40107 '
-          adb shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1
-          sleep 15
+          adb shell am start -W -n "$APP/.MainActivity"
+          sleep 30
           adb shell pidof "$APP"
-          adb shell uiautomator dump /sdcard/updated.xml
-          adb exec-out cat /sdcard/updated.xml > updated.xml
+          for attempt in $(seq 1 14); do
+            adb shell uiautomator dump /sdcard/updated.xml || true
+            adb exec-out cat /sdcard/updated.xml > updated.xml || true
+            if grep -q "package=\"$APP\"" updated.xml; then break; fi
+            sleep 3
+          done
           grep -q "package=\"$APP\"" updated.xml
           if grep -Fq 'تحديث الآن' updated.xml; then exit 1; fi
           echo "PASS: 40107 running without a repeat update."
+      - name: Summarize emulator state without user data
+        if: failure()
+        run: |
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+          adb shell dumpsys activity activities | grep mResumedActivity || true
+          adb logcat -d -s AndroidRuntime:E ReactNativeJS:E ActivityManager:E | grep -Eo 'FATAL EXCEPTION|[A-Za-z0-9._]+(Error|Exception)|ANR in [A-Za-z._]+' | sort | uniq -c || true
+          adb shell dumpsys activity exit-info "$APP" | grep -Eo 'reason=[0-9]+ *\([A-Za-z0-9 -]+\)' | sort | uniq -c || true
