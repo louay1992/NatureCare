@@ -1,3 +1,5 @@
+import type { ReplyList } from "@naturecare/ui/src/orderConfirmation";
+import { CustomerReply } from "./CustomerReply";
 import { parseIdList, orderBy } from "../domain/lens";
 import { groupByArea } from "../domain/operations34";
 import { isShipping } from "../domain/shipping";
@@ -215,7 +217,7 @@ function SwapNext({ id, children }: { id: string; children: React.ReactNode }) {
 }
 
 export function Dashboard({
-  renderStop,areas,provinces,onSale,separateShipping,
+  renderStop,areas,provinces,onSale,separateShipping,replies,readonly,
   data,
   remaining,
   preparationTotal,
@@ -232,6 +234,8 @@ export function Dashboard({
   top,
 }: {
   renderStop?:(item:Order)=>React.ReactNode;
+  replies?:ReplyList;
+  readonly?:boolean;
   areas?:Parameters<typeof groupByArea>[1];
   provinces?:Parameters<typeof groupByArea>[2];
   onSale?:()=>void;
@@ -275,6 +279,8 @@ export function Dashboard({
   const followup = work.filter((o) => followupStatuses.includes(o.status)).sort(byAge);
   const queue = [...enRoute, ...assigned, ...followup];
   const next = queue[0];
+  const nextReply=next&&!isShipping(next)?replies?.[next.id]:undefined;
+  const suspended=nextReply?.review||nextReply?.approval==="dispute"||nextReply?.approval==="unknown";
   const after = queue.slice(1, 4);
   const now = new Date();
   const today = dayKey(now);
@@ -359,7 +365,8 @@ export function Dashboard({
         </View>
       </Rise>
       {top}
-      <Express mode="home" hideBalance={hideBalance} refresh={refresh?.onRefresh} open={id=>{const order=data.orders.find(o=>o.id===id);if(order)onOrder(order);else refresh?.onRefresh();}}/>
+      <Express mode="home" disabled={readonly} listedReplies={new Set((fieldMode?routeOrders.slice(offset,offset+6):queue.slice(0,1))
+        .filter(o=>replies?.[o.id]&&!isShipping(o)).map(o=>o.id))} orders={data.orders} hideBalance={hideBalance} refresh={refresh?.onRefresh} open={id=>{const order=data.orders.find(o=>o.id===id);if(order)onOrder(order);else refresh?.onRefresh();}}/>
 
       {fieldMode?<View style={{gap:8}}>
         <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
@@ -435,11 +442,13 @@ export function Dashboard({
                   )}
                 </Pressable>
                 <View style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "50%", gap: 0 }}>
-                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: "#FFFAF0", fontSize: 22, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(cashDue(next), currency)}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: "#FFFAF0", fontSize: 22, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{suspended?"موقوف":hideBalance?"••••":money(cashDue(next), currency)}</Text>
                   <Text style={{ color: colors.headerText, fontSize: 12, lineHeight: 20 }}>{walletPaid(next) ? "مدفوع من الرصيد" : collectLabel(next, true)}</Text>
                   <Text style={{ color: colors.headerText, fontSize: 12, lineHeight: 18 }}>#{next.order_no}</Text>
                 </View>
               </View>
+              {nextReply&&<CustomerReply order={next.id} reply={nextReply} disabled={readonly} detail
+                info={{number:next.order_no,total:next.total,paid:next.payment_status==="paid",currency,order:next,area:areas?.find(a=>a.id===next.area_id)?.name}}/>}
               {!!next.note && (
                 <View style={[s.row, { backgroundColor: "rgba(255,255,255,.1)", borderRadius: 12, padding: 8, alignItems: "flex-start" }]}>
                   <Icon name="note" size={16} color={colors.accent} />
@@ -499,7 +508,7 @@ export function Dashboard({
                   </View>
                 ))}
               </View>
-              {onAction && (
+              {onAction && !suspended && !(nextReply?.required&&nextReply.approval==="pending") && (
                 <Button
                   accent
                   icon={next.status === "in_delivery" ? "checkc" : "motorcycle"}

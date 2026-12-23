@@ -1,4 +1,9 @@
 {
+  "clock": "<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>",
+  "external": "<path d='M14 4h6v6M20 4l-9 9M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4'/>",
+  "replyHistory": "<path d='M3 11a9 9 0 1 1 2.4 7M3 5v6h6m3-4v5l3 2'/>",
+  "replyPage": "<rect x='2.6' y='3' width='18.8' height='18' rx='3'/><path d='M3 7.5h18M6 5.3h.1m2.6 0h.1'/><circle cx='12' cy='12' r='2'/><path d='M7.9 18c.7-3.1 7.5-3.1 8.2 0'/>",
+  "replyWait": "<path d='M6 3h12M6 21h12M7.5 3v3.7c0 3 2.5 3.6 4.5 5.3s4.5 2.3 4.5 5.3V21M16.5 3v3.7c0 3-2.5 3.6-4.5 5.3s-4.5 2.3-4.5 5.3V21'/><path d='m9 20 3-3 3 3'/>",
   "box": "<path d=\"M21 8l-9-5-9 5v8l9 5 9-5V8z\"/><path d=\"M3 8l9 5 9-5M12 13v8\"/>",
   "store": "<path d=\"M3 21V9l9-6 9 6v12\"/><path d=\"M8 21v-7h8v7\"/>",
   "wallet": "<path d=\"M3 7a2 2 0 012-2h13v4\"/><path d=\"M3 7v11a2 2 0 002 2h15V9H5a2 2 0 01-2-2z\"/><circle cx=\"16.5\" cy=\"14.5\" r=\"1\"/>",

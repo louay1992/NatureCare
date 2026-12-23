@@ -227,6 +227,10 @@ jobs:
         env:
           CAPTAIN_TELECOM_ONLY: '1'
         run: npm run test:browser
+      - name: Customer confirmation shortcuts, swipe isolation and read-only view
+        env:
+          CAPTAIN_CONFIRMATION_ONLY: '1'
+        run: npm run test:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:

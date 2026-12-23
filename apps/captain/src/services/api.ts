@@ -196,6 +196,11 @@ const methods = {
   async orderReplies() {
     return unwrap<import("@naturecare/ui/src/orderConfirmation").ReplyList>(await client.rpc("express_replies",{p_captain:true}));
   },
+  async watchedOrder(ticket: string) {
+    return unwrap<import("../domain/customerReply").WatchedOrder>(
+      await client.rpc("express_watch", { p_ticket: ticket }),
+    );
+  },
   async confirmationLink(order:string,revision:number,mode:"captain"|"whatsapp",consent=false,reason?:string) {
     return unwrap<import("@naturecare/ui/src/orderConfirmation").OrderLink>(await client.rpc("express_order_link",{p_order:order,p_revision:revision,p_mode:mode,p_consent:consent,p_reason:reason??null}));
   },

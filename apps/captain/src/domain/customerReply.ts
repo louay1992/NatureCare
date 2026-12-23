@@ -1,0 +1,184 @@
+import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import type { Order } from "./types";
+
+export type ReplyMode = "log" | "whats" | "page";
+export type ReplySummary = {
+  number: number;
+  total: number;
+  paid: boolean;
+  area?: string | null;
+  order?: Order;
+  currency?: string;
+};
+export type WatchedOrder = {
+  readonly: true;
+  number: number;
+  amount: number;
+  paid: boolean;
+  revision: number;
+  until_at: string;
+  products: { line: string; name: string; qty: number; image?: string; thumb?: string; gift?: boolean }[];
+};
+
+const local = "Asia/Damascus";
+const clock = new Intl.DateTimeFormat("ar-SY-u-nu-latn", {
+  timeZone: local,
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+const day = new Intl.DateTimeFormat("en-GB", {
+  timeZone: local,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+export function replyClock(at?: string | null, withDay = false, now = Date.now()) {
+  if (!at || !Number.isFinite(Date.parse(at))) return "";
+  const time = Date.parse(at);
+  return (withDay && day.format(time) !== day.format(now) ? day.format(time) + " · " : "") + clock.format(time);
+}
+export function replyStamp(r: OrderReply) {
+  const decision = replyClock(r.decision_at);
+  if (r.approval === "unknown" || r.approval === "dispute")
+    return {
+      icon: "lock",
+      tone: "danger",
+      title:
+        r.approval === "unknown"
+          ? "الطلب لا يخصّ المستلم"
+          : r.issue === "items"
+            ? "اعتراض على المنتجات أو الكميات"
+            : r.issue === "price"
+              ? "اعتراض على المبلغ"
+              : r.issue === "both"
+                ? "اعتراض على المنتجات والمبلغ"
+                : "اعتراض على الطلب",
+      sub: "التنفيذ والتحصيل موقوفان",
+    } as const;
+  if (r.review)
+    return { icon: "replyWait", tone: "warning", title: "قيد المراجعة", sub: "بانتظار قرار الإدارة" } as const;
+  if (r.approval === "confirmed" || r.decision_at)
+    return {
+      icon: "checkc",
+      tone: "success",
+      title: r.approval === "confirmed" ? "أكّد الزبون" : "تأكيد هاتفي موثّق",
+      sub: decision ? "الساعة " + decision : "المنتجات والكميات والمبلغ",
+    } as const;
+  if (r.first_opened || r.last_opened)
+    return {
+      icon: "eye",
+      tone: "info",
+      title: "بانتظار الرد",
+      sub: ["فُتحت الصفحة", replyClock(r.last_opened || r.first_opened)].filter(Boolean).join(" · "),
+    } as const;
+  return { icon: "replyWait", tone: "warning", title: "بانتظار التأكيد", sub: "لم يُسجَّل فتح" } as const;
+}
+
+export function whatsappBlock(r: OrderReply, order?: Order) {
+  if (r.approval === "unknown" || r.approval === "dispute") return "تأكيد واتساب متوقف حتى ينتهي فحص الاعتراض.";
+  if (r.review) return "الطلب بانتظار مراجعة الإدارة.";
+  if (r.approval === "confirmed" || r.decision_at)
+    return "وصل تأكيد الزبون على هذه النسخة. لا حاجة إلى طلب تأكيد جديد.";
+  if (order && order.status !== "new" && order.status !== "assigned")
+    return "تجهيز رابط التأكيد متاح للطلبات الجديدة فقط.";
+  return r.can_share ? "" : "لا يمكن تجهيز رابط التأكيد حالياً. حدّث الطلب وتحقّق من المهلة.";
+}
+
+export function validReminder(reason: string) {
+  const n = Array.from(reason.trim()).length;
+  return n >= 4 && n <= 160;
+}
+
+// Keep this in sync with express_order_link. Only that RPC can issue the private URL.
+export function draftText(info: ReplySummary) {
+  const total = Number(info.total).toLocaleString("en-US", {
+    minimumFractionDigits: Number.isInteger(Number(info.total)) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  return (
+    "مرحباً، معك كابتن توصيل NatureCare.\nطلبك رقم " +
+    info.number +
+    ".\nإجمالي الفاتورة " +
+    total +
+    " ل.س شامل التوصيل." +
+    (info.paid ? " تم الدفع مسبقاً. لا تدفع عند الاستلام." : "") +
+    "\nراجع صور المنتجات والكميات وأكّد الإجمالي، أو أخبرنا بأي اختلاف عبر الرابط الخاص بطلبك."
+  );
+}
+
+// Keep the entire customer session in memory only while the sheet is visible.
+export function checkWatch(value: WatchedOrder, revision: number, expected: number, now = Date.now()) {
+  if (
+    value?.readonly !== true ||
+    value.revision !== revision ||
+    !Number.isFinite(value.amount) ||
+    value.amount < 0 ||
+    !value.number ||
+    value.number !== expected ||
+    !(Date.parse(value.until_at) > now) ||
+    typeof value.paid !== "boolean" ||
+    !Array.isArray(value.products) ||
+    value.products.some((p) => !p?.line || !p.name || !Number.isFinite(p.qty) || p.qty <= 0)
+  )
+    throw new Error("تعذّر التحقق من نسخة الطلب.");
+  return value;
+}
+
+export type ReplyEvent = { at: string; icon: string; title: string; detail?: string };
+const names: Record<string, string> = {
+  ack: "متابعة الكابتن",
+  registered: "تسجيل الطلب",
+  seller_whatsapp_draft: "جهّزت المسوّقة رسالة",
+  whatsapp_draft: "تجهيز رسالة التأكيد",
+  opened: "فتح الصفحة",
+  dispute: "اعتراض",
+  confirmed: "أكّد الزبون الطلب",
+  accepted: "قبول الطلب",
+  price: "تعديل الفاتورة",
+  offered: "عرض على الكابتن",
+  departed: "انطلاق",
+  nearby: "تقدير الوصول",
+  door: "وصول",
+  located: "مشاركة الموقع",
+  upgrade: "ترقية Express",
+  verified: "تحقّق الاستلام",
+  help_admin: "تصعيد للإدارة",
+  help_supervisor: "تصعيد للمشرفة",
+  unknown: "الطلب لا يخصّ المستلم",
+  override: "تذكير استثنائي",
+};
+export function timeline(r: OrderReply) {
+  const rows: ReplyEvent[] = [];
+  const add = (at: string | null | undefined, icon: string, title: string, detail?: string) => {
+    if (at && Number.isFinite(Date.parse(at))) rows.push({ at, icon, title, detail });
+  };
+  const identical = (a?: string | null, b?: string | null) => !!a && !!b && Date.parse(a) === Date.parse(b);
+  add(r.first_opened, "replyPage", "أول فتح للصفحة");
+  if (!identical(r.last_opened, r.first_opened)) add(r.last_opened, "replyHistory", "آخر فتح للصفحة");
+  if (r.decision_at) {
+    const stamp = replyStamp(r);
+    add(
+      r.decision_at,
+      stamp.icon,
+      stamp.title,
+      r.approval === "confirmed" ? "المنتجات والكميات والمبلغ" : stamp.tone === "danger" ? stamp.sub : undefined,
+    );
+  }
+  for (const { event, at } of r.timeline || []) {
+    if (event === "opened" && (identical(at, r.first_opened) || identical(at, r.last_opened))) continue;
+    if (["confirmed", "unknown", "dispute"].includes(event) && identical(at, r.decision_at)) continue;
+    const label =
+      names[event] ||
+      (event.startsWith("auto_") ? "محاولة إرسال آلي" : event.startsWith("ready_") ? "تحديث الجاهزية" : null);
+    if (!label || typeof label !== "string") continue;
+    const draft = event.endsWith("whatsapp_draft");
+    add(
+      at,
+      draft ? "wa" : event === "registered" ? "box" : event === "opened" ? "replyPage" : "replyHistory",
+      label,
+      draft ? "لا يثبت إرسال الرسالة." : undefined,
+    );
+  }
+  return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
