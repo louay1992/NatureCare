@@ -7,6 +7,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config, configured } from "./config";
 import type { QuoteAnswer, ServerItem } from "./checkout";
 import type { OrdersPage, OrderView } from "./orders";
+import type { ReorderAnswer } from "./reorder";
 import type { OrdersTab } from "./route";
 
 let client: SupabaseClient | null = null;
@@ -125,6 +126,11 @@ export type QuoteReply =
   | { status: "paused" | "closed" };
 export const quoteOrder = (code: string, province: string, area: string, items: ServerItem[], options: Record<string, unknown>) =>
   rpc<QuoteReply>("customer_quote_order", { p_code: code, p_province: province, p_area: area, p_items: items, p_options: options });
+
+/** «أعد الطلب» (20261222200000): one of her orders priced again today, before anything is created. `area` asks for
+ *  another area than the order's. */
+export const reorderPreview = (order: string, area?: string | null) =>
+  rpc<ReorderAnswer>("customer_reorder_preview", { p_order: order, p_options: area ? { area } : {} });
 
 export type SubmitReply =
   | { status: "ok"; replayed: boolean; order: { id: string; order_no: number | string; total: number } }
