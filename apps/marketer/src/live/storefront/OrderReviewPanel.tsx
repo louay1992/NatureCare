@@ -13,7 +13,7 @@ import { timing } from "../../design/motion";
 import { service } from "../api";
 import type { Order } from "../model";
 import { rtlRow } from "./controls";
-import { deliveryWindow, followupConfirmation, reviewDate, revisionActor, revisionLines, type OrderFollowup, type OrderRevision } from "./orderReview";
+import { customerAvailableWords, deliveryWindow, followupConfirmation, reviewDate, revisionActor, revisionLines, type OrderFollowup, type OrderRevision } from "./orderReview";
 import { orderReadView } from "./orderRead";
 
 function useOrderRead<T>(order: Order, read: (id: string, signal?: AbortSignal) => Promise<T | null>, revision: number, enabled = true) {
@@ -39,13 +39,20 @@ export function useOrderFollowup(order: Order, revision = 0, enabled = true) {
 
 export function OrderFollowupView({ followup, compact = false }: { followup: OrderFollowup; compact?: boolean }) {
   const styles = useStyles();
-  return <StateReveal stateKey={`${followup.deliver_from}:${followup.confirmed}`} style={styles.followup}>
+  const available = customerAvailableWords(followup);
+  return <StateReveal stateKey={`${followup.deliver_from}:${followup.confirmed}:${followup.customer_available}`} style={styles.followup}>
+    {!!available && <View style={styles.row}>
+      <StateBadge label="الزبون متاح الآن" meaning="attention" align="auto" />
+      <Txt kind="small" style={[styles.bold, styles.flex]}>{available}</Txt>
+    </View>}
+    {followup.postponed && <>
     <View style={styles.row}>
       <StateBadge label="مؤجل" meaning={postponedMeaning} align="auto" />
       {!compact && <Txt kind="caption" tone="soft" style={styles.flex}>بتوقيت دمشق</Txt>}
     </View>
     <Txt kind="small" style={styles.bold}>{deliveryWindow(followup)}</Txt>
     <Txt kind="caption" tone={followup.confirmed ? "success" : "warning"}>{followupConfirmation(followup)}</Txt>
+    </>}
     {!!followup.shared_note && <Txt kind="small" tone="soft" numberOfLines={compact ? 2 : undefined}>{followup.shared_note}</Txt>}
     {!compact && followup.deliver_from && <Txt kind="caption" tone="soft">الموعد · {reviewDate(followup.deliver_from)}</Txt>}
     {!compact && followup.call_at && <Txt kind="caption" tone="soft">الكابتن سيعاود الاتصال · {reviewDate(followup.call_at)}</Txt>}

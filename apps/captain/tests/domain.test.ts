@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   cashDue,
+  statusLook,
   cashPaid,
   orderShareText,
   walletFee,
@@ -374,4 +375,12 @@ test("cancelling an order and «other» need a written note; the other statuses 
     (["assigned", "in_delivery", "no_answer", "closed", "other", "cancelled", "delivered"] as const).filter(statusNoteRequired),
     ["other", "cancelled"],
   );
+});
+
+test("an attempt at a closed address reads «العنوان مغلق», and closed is the customer's phone", () => {
+  assert.deepEqual(statusLook({ status: "no_answer", attempt_result: "address_closed" }), { label: "العنوان مغلق", tone: "warning", icon: "door" });
+  assert.equal(statusLook({ status: "no_answer", attempt_result: "no_answer" }).label, "لم يتم الرد");
+  assert.equal(statusLook({ status: "closed", attempt_result: "phone_off" }).label, "الهاتف مغلق");
+  assert.equal(statusLook({ status: "closed" }).label, "الهاتف مغلق", "an order closed before attempts had results");
+  assert.equal(statusLook({ status: "in_delivery" }).label, "قيد التوصيل");
 });

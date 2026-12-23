@@ -8,6 +8,8 @@ export type OrderTracking = {
   id: string; order_no: number; status: TrackingStatus; revision: number;
   updated_at: string; started: boolean; profit: number | null; profit_recorded: boolean;
   status_note?: string | null;
+  /** What the captain's latest attempt came to (20261224001000): an address nobody opened is no_answer with this. */
+  attempt_result?: "no_answer" | "phone_off" | "address_closed" | null;
   /** Set for a shipping order (server 20261202120000): the card follows the shipping stages instead of the delivery steps. */
   shipping_stage?: ShippingStage;
 };
@@ -31,6 +33,7 @@ export function readOrderTracking(input: unknown): OrderTracking[] {
     rows.set(v.id, { id: v.id, order_no: v.order_no, status: v.status, revision: v.revision,
       updated_at: v.updated_at, started: v.started, profit: v.profit, profit_recorded: v.profit_recorded,
       ...(typeof v.status_note === "string" ? { status_note: v.status_note.trim().slice(0, 600) } : {}),
+      ...(v.attempt_result === "no_answer" || v.attempt_result === "phone_off" || v.attempt_result === "address_closed" ? { attempt_result: v.attempt_result } : {}),
       ...(shippingStages.includes(v.shipping_stage as ShippingStage) ? { shipping_stage: v.shipping_stage } : {}) });
   }
   return [...rows.values()];
@@ -78,14 +81,16 @@ function shippingPresentation(row: OrderTracking, stage: ShippingStage) {
 export function trackingPresentation(row: OrderTracking) {
   if (row.shipping_stage) return shippingPresentation(row, row.shipping_stage);
   const exception = ["no_answer", "closed", "other"].includes(row.status);
+  const closedAddress = row.status === "no_answer" && row.attempt_result === "address_closed";
   const title = row.status === "delivered" ? "تم توصيل طلبك" : row.status === "cancelled" ? "أُلغي الطلب" :
-    row.status === "returned" ? "أُعيد الطلب" : row.status === "no_answer" ? "بانتظار ردّ الزبون" :
-      row.status === "closed" ? "العنوان مغلق" : row.status === "other" ? "ملاحظة من الكابتن" :
+    row.status === "returned" ? "أُعيد الطلب" : closedAddress ? "العنوان مغلق" : row.status === "no_answer" ? "بانتظار ردّ الزبون" :
+      row.status === "closed" ? "هاتف الزبون مغلق" : row.status === "other" ? "ملاحظة من الكابتن" :
         row.status === "assigned" ? "طلبك مع الكابتن" : row.status === "new" ? "تم تسجيل طلبك" : "طلبك في طريقه";
   const detail = row.status === "delivered" ? (row.profit_recorded ? "ربحك المُسجّل لهذا الطلب" : "ربح الطلب · راجعي كشف الحركات") :
     row.status === "returned" ? "راجعي تفاصيل المرتجع وكشف الحركات" : row.status === "cancelled" ? "توقفت متابعة التوصيل" :
       row.status === "other" ? row.status_note || "لا توجد ملاحظة مرفقة بهذا التحديث" :
-        row.status === "no_answer" ? "بانتظار ردّ الزبون لاستكمال التوصيل" : row.status === "closed" ? "التوصيل متوقف مؤقتاً · العنوان مغلق" :
+        closedAddress ? "وصل الكابتن ولم يجد من يستلم الطلب · تابعي مع الزبون" :
+        row.status === "no_answer" ? "بانتظار ردّ الزبون لاستكمال التوصيل" : row.status === "closed" ? "التوصيل متوقف مؤقتاً · هاتف الزبون مغلق" :
           "تتحدّث المراحل مع حالة الطلب الفعلية";
   const step = row.status === "delivered" ? 3 : row.status === "new" ? 0 : row.status === "assigned" ? 1 : 2;
   return { title, detail, step, exception, terminal: trackingTerminal(row.status), success: row.status === "delivered" };
@@ -93,7 +98,7 @@ export function trackingPresentation(row: OrderTracking) {
 
 export const trackingStatusLabels: Record<TrackingStatus, string> = {
   new: "تم التسجيل", assigned: "مع الكابتن", in_delivery: "قيد التوصيل", no_answer: "لم يردّ",
-  closed: "العنوان مغلق", other: "ملاحظة أخرى", delivered: "تم التسليم", cancelled: "أُلغي الطلب", returned: "أُعيد الطلب",
+  closed: "الهاتف مغلق", other: "ملاحظة أخرى", delivered: "تم التسليم", cancelled: "أُلغي الطلب", returned: "أُعيد الطلب",
 };
 /** The kinds of stop a route can show: the delivery statuses, and the shipping stops. */
 export type ShippingStop = "confirm" | "carrier" | "transit" | "arrived" | "failed" | "back" | "moved";

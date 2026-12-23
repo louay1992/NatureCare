@@ -144,7 +144,7 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
           accessibilityRole="button" accessibilityLabel={`فتح طلب ${order.order_no}، ${order.customer_name}`}
           onPress={() => openOrder(order.id)}>
           <Txt kind="small" style={styles.bold} numberOfLines={2}>طلب {order.order_no} · {order.customer_name}</Txt>
-          <StatusBadge status={order.status} />
+          <StatusBadge status={order.status} attempt={order.attempt_result} />
         </Pressable>
         <ContactButtons name={order.customer_name} phone={order.customer_phone} orderNo={order.order_no} />
       </View>

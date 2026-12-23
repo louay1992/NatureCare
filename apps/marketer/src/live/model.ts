@@ -100,6 +100,8 @@ export type Order = {
   id: string;
   order_no: number;
   status: string;
+  /** What the captain's latest attempt came to (20261224001000): an address nobody opened is no_answer with this. */
+  attempt_result?: "no_answer" | "phone_off" | "address_closed" | null;
   customer_name: string;
   customer_address: string;
   customer_note?: string | null;
@@ -196,13 +198,16 @@ export const statuses: Record<string, string> = {
   assigned: "أُسند للكابتن",
   in_delivery: "قيد التوصيل",
   no_answer: "لم يردّ الزبون",
-  closed: "مغلق",
+  closed: "الهاتف مغلق",
   other: "ملاحظة من الكابتن",
   delivered: "تم التسليم",
   cancelled: "ملغي",
   returned: "مرتجع",
 };
-export function orderStatusLabel(status: unknown): string {
+/** The status in her words. `closed` is the customer's phone; an attempt at an address nobody opened says so («العنوان
+ *  مغلق»), apart from «لم يردّ الزبون» (owner's decision, 23 December 2026). */
+export function orderStatusLabel(status: unknown, attempt?: unknown): string {
+  if (status === "no_answer" && attempt === "address_closed") return "العنوان مغلق";
   return typeof status === "string" && Object.hasOwn(statuses, status) ? statuses[status] : "حالة غير معروفة";
 }
 export const digits = (s: string) =>

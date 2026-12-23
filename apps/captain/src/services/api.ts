@@ -863,8 +863,14 @@ const methods = {
       throw Error("تعذّر تحميل كشف الحساب الكامل");
     return result;
   },
-  async status(id: string, status: Status, note: string) {
+  async status(id: string, status: Status, note: string, result?: "address_closed") {
     if (status === "delivered") throw Error("راجع نسخة الطلب قبل تأكيد التسليم.");
+    // An attempt at a closed address has its own result (20261223235000); set_order_status keeps its three arguments
+    // for the apps already built.
+    if (result) {
+      if (status !== "no_answer") throw Error("العنوان المغلق محاولة حالتها «لم يتم الرد».");
+      return unwrap(await client.rpc("captain_record_attempt", { p_order: id, p_status: status, p_note: note.trim() || null, p_attempt_result: result }));
+    }
     const name = status === "cancelled"
           ? "cancel_order"
           : status === "assigned"
@@ -879,6 +885,10 @@ const methods = {
           : { p_status: status }),
       }),
     );
+  },
+  /** The note the customer reads on her order (20261223235000), at most 200 characters; empty clears it. */
+  async setPublicNote(id: string, note: string) {
+    return unwrap<{ public_note: string | null }>(await client.rpc("captain_set_public_note", { p_order: id, p_note: note.trim() || null }));
   },
   /** 3.7: the captain's private note and planned time on his order in delivery (empty clears). */
   async setPlan(id: string, note: string, eta: string | null) {

@@ -31,7 +31,7 @@ import { RtlRail } from "../storefront/RtlRail";
 import { ShippingBadge, ShippingBlock, ShippingLine, ShippingOutcome } from "../storefront/ShippingParts";
 import { isShippingOutcome, shippingEventLabel, shippingOutcomeText, shippingStageLabel, type ShippingOrder } from "../storefront/shipping";
 import { OrderFollowupView, OrderRevisionsView, useOrderFollowup } from "../storefront/OrderReviewPanel";
-import { deliveryWindow, followupConfirmation } from "../storefront/orderReview";
+import { customerAvailableWords, deliveryWindow, followupConfirmation } from "../storefront/orderReview";
 import { OrderHoldCard, OrderHoldTag } from "../storefront/StockNotice";
 import { useHeldOrders, useOrderHolds, waitingTag, type OrderHold } from "../storefront/stockAvailability";
 import { PaymentRows, PaymentTags, PrepaidCodeCard } from "../storefront/CheckoutChoices";
@@ -80,9 +80,10 @@ export function OrderCard({ order, customerReply, hideAmounts, open, density = "
   const shade = ended ? color.dangerSoft : order.status === "delivered" ? color.successSoft : color.brandSoft;
   const followup = useOrderFollowup(order, refreshRevision, loadFollowup);
   const replyText = customerReply && !closed && !shipping ? [replyLabel(customerReply),readyText(customerReply)].filter(Boolean).join(" · ") : "";
-  const followupLabel = followup.value ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "";
+  const available = followup.value ? customerAvailableWords(followup.value) : null;
+  const followupLabel = (available ? `، ${available}` : "") + (followup.value?.postponed ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "");
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status)}${returnTagLabel(order) ? "، " + returnTagLabel(order) : ""}${hold ? "، " + waitingTag : ""}${duplicateNumbers(order).length ? "، " + duplicateSpoken(duplicateNumbers(order)) : ""}${isTrustedCustomer(order) ? "، " + TRUSTED_CUSTOMER : ""}${followupLabel}${replyText ? "، " + replyText : ""}`} onPress={open}
+    <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status, order.attempt_result)}${returnTagLabel(order) ? "، " + returnTagLabel(order) : ""}${hold ? "، " + waitingTag : ""}${duplicateNumbers(order).length ? "، " + duplicateSpoken(duplicateNumbers(order)) : ""}${isTrustedCustomer(order) ? "، " + TRUSTED_CUSTOMER : ""}${followupLabel}${replyText ? "، " + replyText : ""}`} onPress={open}
       style={({ pressed }) => [orderStyles.record, pressed && orderStyles.pressed]}>
       <View style={orderStyles.row}>
         <View style={orderStyles.flex}>
@@ -90,7 +91,7 @@ export function OrderCard({ order, customerReply, hideAmounts, open, density = "
           <Txt kind="small" tone="soft" numberOfLines={2}>{order.customer_name}</Txt>
         </View>
         <View style={{ alignItems: "flex-start", gap: space.xs, maxWidth: "48%" }}>
-          {shipping ? <ShippingBadge shipping={shipping} /> : <StatusBadge status={order.status} />}
+          {shipping ? <ShippingBadge shipping={shipping} /> : <StatusBadge status={order.status} attempt={order.attempt_result} />}
           {density === "compact" && !line.below && compactMoment}
         </View>
       </View>
@@ -613,7 +614,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {/* A long shipping stage at a large text size drops under the title instead of running off the card. */}
         <View style={orderStyles.header}>
           <Txt kind="title" selectable style={orderStyles.title}>طلب {o.order_no}</Txt>
-          {shipping ? <ShippingBadge shipping={shipping} /> : <StatusBadge status={o.status} />}
+          {shipping ? <ShippingBadge shipping={shipping} /> : <StatusBadge status={o.status} attempt={o.attempt_result} />}
         </View>
         <DuplicateMark variant="notice" orders={duplicateNumbers(o)} testID="order-duplicates"
           hint="رقم الزبون نفسه والمنتجات نفسها في طلب آخر لم يُسلَّم بعد. تواصلي مع الزبون أو الإدارة لإلغاء الطلب الزائد." />

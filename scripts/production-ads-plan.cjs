@@ -188,6 +188,7 @@ laterConsoleFiles.push(
   '20261223235000_customer_available_now.sql',
   '20261223235500_followup_receipt_scope.sql',
   '20261224000500_customer_available_view.sql',
+  '20261224001000_marketer_attempt_result.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

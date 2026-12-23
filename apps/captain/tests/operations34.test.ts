@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  balanced, callChoices, changeSummary, damascusDay, fromDamascus, groupByArea, isPostponedAway, pendingNew, postponeChoices,
+  balanced, callChoices, changeSummary, customerAsked, damascusDay, fromDamascus, groupByArea, isPostponedAway, pendingNew, postponeChoices,
   postponedGroups, reminderChoices, relative, shiftDay, sortWithDue, successor, unseen, validateCall, validatePostpone, when,
   custodySteps, ledgerIcon, ledgerKindChoices, ledgerKinds, ledgerRef, roundMoneyRows, stepsGap, investSummary,
   type AccountOverview, type RoundSummary, type Followup,
@@ -210,4 +210,17 @@ test("the custody explanation includes both peer directions and company-funded r
   assert.equal(ledgerRef({reward_no:41}),"جائزة #41");
   const money: RoundSummary["money"] = { opening:1000,collections:0,pickups:0,payments:0,adjustments:0,closing:-500,reward_delivery_fees:1500 };
   assert.ok(roundMoneyRows(money).some(([label,value]) => label === "− أجور توصيل الجوائز" && value === -1500));
+});
+
+test("a call the customer asked for is urgent while due, with the time that suits her", () => {
+  const noon = fromDamascus(2026, 12, 3, 12, 0).getTime();
+  const past = new Date(noon - 60_000).toISOString();
+  assert.equal(customerAsked(f({ due_at: past }), noon), null, "his own reminder is not hers");
+  assert.deepEqual(customerAsked(f({ due_at: past, requested_by: "customer" }), noon),
+    { text: "الزبون متاح الآن", label: "طلب الزبون أن تتصل به الآن", suits: null });
+  const asked = customerAsked(f({ due_at: past, requested_by: "customer", suits_from: fromDamascus(2026, 12, 3, 15, 0).toISOString(),
+    suits_to: fromDamascus(2026, 12, 3, 17, 0).toISOString() }), noon);
+  assert.equal(asked?.text, "الزبون متاح · يناسبها اليوم، 3:00 م–5:00 م");
+  assert.equal(customerAsked(f({ due_at: new Date(noon + 3600_000).toISOString(), requested_by: "customer" }), noon), null, "moved later: an ordinary reminder");
+  assert.equal(customerAsked(f({ due_at: past, requested_by: "customer", status: "done" }), noon), null);
 });

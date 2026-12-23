@@ -8,7 +8,7 @@ const followup = { postponed: true, deliver_from: "2026-12-03T08:00:00Z", delive
 
 test("followup exposes only shared fields and handles null or malformed optional contracts", () => {
   const read = readOrderFollowup({ ...followup, internal_note: "not shared", captain_id: "private", call_at: "bad-date" });
-  assert.deepEqual(read, { ...followup, call_at: null });
+  assert.deepEqual(read, { ...followup, call_at: null, customer_available: false, suits_from: null, suits_to: null });
   assert.equal("internal_note" in read!, false);
   for (const value of [null, undefined, [], {}, "", { postponed: "true" }, { postponed: false }]) assert.equal(readOrderFollowup(value), null);
   const malformed = readOrderFollowup({ postponed: true, confirmed: "false", shared_note: { private: true }, deliver_from: "2026-12-03T08:00:00" });
@@ -128,4 +128,29 @@ test("recycling a card cancels its active transport and frees the slot for the n
   controller.abort();
   await cancellation;
   assert.equal(await second, "next order");
+});
+
+test("her customer's «أنا متاح الآن» reaches the seller, with the time that suits her, and never as a window", async () => {
+  const { customerAvailableWords } = await import("../src/live/storefront/orderReview.ts");
+  const asked = readOrderFollowup({ postponed: false, customer_available: true, call_at: "2026-12-23T10:00:00+00:00",
+    suits_from: "2026-12-23T12:00:00+00:00", suits_to: "2026-12-23T14:00:00+00:00", shared_note: "private?" })!;
+  assert.equal(asked.postponed, false);
+  assert.equal(asked.customer_available, true);
+  assert.equal(asked.deliver_from, null, "a time that suits her is not the order's window");
+  assert.equal(asked.shared_note, null);
+  assert.match(customerAvailableWords(asked)!, /^الزبون متاح، ويناسبه .*15:00.*17:00/);
+  assert.equal(customerAvailableWords(readOrderFollowup({ postponed: false, customer_available: true })!), "الزبون متاح الآن ليتصل به الكابتن");
+  assert.equal(readOrderFollowup({ postponed: false, customer_available: false }), null);
+});
+
+test("closed is the customer's phone, and an address nobody opened says so", async () => {
+  const { orderStatusLabel } = await import("../src/live/model.ts");
+  const { trackingPresentation } = await import("../src/live/storefront/orderTracking.ts");
+  assert.equal(orderStatusLabel("closed"), "الهاتف مغلق");
+  assert.equal(orderStatusLabel("no_answer"), "لم يردّ الزبون");
+  assert.equal(orderStatusLabel("no_answer", "address_closed"), "العنوان مغلق");
+  const row = { id: "x", order_no: 1, revision: 1, updated_at: "2026-12-23T10:00:00Z", started: true, profit: null, profit_recorded: false };
+  assert.equal(trackingPresentation({ ...row, status: "closed" } as never).title, "هاتف الزبون مغلق");
+  assert.equal(trackingPresentation({ ...row, status: "no_answer", attempt_result: "address_closed" } as never).title, "العنوان مغلق");
+  assert.equal(trackingPresentation({ ...row, status: "no_answer" } as never).title, "بانتظار ردّ الزبون");
 });

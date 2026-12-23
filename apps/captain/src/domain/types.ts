@@ -60,6 +60,12 @@ export interface Order {
   captain_note_at?: string;
   /** The captain's planned time for an order in delivery (captain_set_plan); cleared when it leaves delivery. */
   captain_eta?: string | null;
+  /** What the latest attempt came to (20261223235000): no_answer, phone_off, or address_closed (status no_answer). */
+  attempt_result?: "no_answer" | "phone_off" | "address_closed" | null;
+  attempt_at?: string | null;
+  /** A note the customer reads on her order (captain_set_public_note), at most 200 characters; never the captain_note. */
+  public_note?: string | null;
+  public_note_at?: string | null;
   note?: string;
   restored_at?: string | null;
   list_total?: number;
