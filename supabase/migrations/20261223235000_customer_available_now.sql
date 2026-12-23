@@ -3,14 +3,15 @@
 --
 -- 1) orders.attempt_result ('no_answer' | 'phone_off' | 'address_closed') and orders.attempt_at say what the latest
 --    attempt came to and when. order_events.attempt_result keeps it on each event, for the customer's timeline.
---    - set_order_status takes it as a fourth argument, p_attempt_result, defaulting to null. The function is replaced
---      in place (dropped and created again with the same name, grants and search_path): an overload would leave
---      PostgREST unable to choose for the captain apps already built, which call it with three named arguments.
+--    - captain_record_attempt(order, status, note, attempt_result) records an attempt with what it came to.
+--      set_order_status keeps exactly its name, three arguments, grants and search_path (the captain apps already built
+--      call it by name, and catalogue-sync-compat holds every old RPC to its argument list); it calls the new one.
 --    - Without it the result follows the status, as those apps mean it: no_answer reads no_answer and closed (their
 --      «الهاتف مغلق») reads phone_off. address_closed is only an attempt with the status no_answer.
 --    - Any other status clears both, whoever writes it (an older app, the console, a shipping step).
 --
--- To undo: drop public.set_order_status(uuid,text,text,text) and create it again from 20261126163501 with its grants,
+-- To undo: create public.set_order_status(uuid,text,text) again from 20261126163501, drop
+-- public.captain_record_attempt(uuid,text,text,text),
 -- drop the trigger nc_order_attempt and its function, then the columns. No begin/commit: the chain test
 -- (catalogue-sync-compat) runs every migration after 20261222100000 in one transaction, and the apply wraps each in one.
 
@@ -44,8 +45,9 @@ revoke all on function naturecare_private.trg_order_attempt() from public, anon,
 create trigger nc_order_attempt before update of status, attempt_result, attempt_at on public.orders
   for each row execute function naturecare_private.trg_order_attempt();
 
-drop function public.set_order_status(uuid, text, text);
-create function public.set_order_status(p_order uuid, p_status text, p_note text default null::text,
+-- The attempt with what it came to. set_order_status keeps exactly its name and three arguments (the apps already built
+-- call it by name, and catalogue-sync-compat holds every old RPC to its argument list); it records the attempt here.
+create function public.captain_record_attempt(p_order uuid, p_status text, p_note text default null::text,
   p_attempt_result text default null::text)
  returns void language plpgsql security definer set search_path to 'public' as $function$
 declare o orders; n text := nullif(trim(coalesce(p_note, '')), ''); result text;
@@ -68,8 +70,14 @@ begin
     attempt_at = case when result is not null then now() end where id = p_order;
   insert into order_events(order_id, status, note, attempt_result) values (p_order, p_status, n, result);
 end $function$;
-revoke execute on function public.set_order_status(uuid, text, text, text) from public, anon, authenticated, service_role;
-grant execute on function public.set_order_status(uuid, text, text, text) to authenticated;
+revoke execute on function public.captain_record_attempt(uuid, text, text, text) from public, anon, authenticated, service_role;
+grant execute on function public.captain_record_attempt(uuid, text, text, text) to authenticated;
+
+create or replace function public.set_order_status(p_order uuid, p_status text, p_note text default null::text)
+ returns void language plpgsql security definer set search_path to 'public' as $function$
+begin
+  perform public.captain_record_attempt(p_order, p_status, p_note, null);
+end $function$;
 
 -- 2) What the customer reads of it ------------------------------------------------------------------------------
 -- An attempt at a closed address is its own stage, in the order and in its steps. The newest event rules: a window set
@@ -234,6 +242,34 @@ language sql stable security definer set search_path = '' as $$
     'requested_by', f.requested_by, 'requested_at', f.requested_at, 'suits_from', f.suits_from, 'suits_to', f.suits_to)
 $$;
 
+create or replace function naturecare_private.incentive_saved_label(p_stall text) returns text
+language sql immutable set search_path = '' as $$
+  select case p_stall when 'no_answer' then 'لم يرد الزبون' when 'closed' then 'هاتف الزبون مغلق'
+    when 'address_closed' then 'العنوان مغلق'
+    when 'postponed_no_answer' then 'أُجّل لأن الزبون لم يرد' when 'postponed_unreachable' then 'أُجّل لتعذّر الوصول'
+    when 'postponed_not_available' then 'أُجّل لغياب الزبون' else 'تعثّر التسليم' end
+$$;
+
+-- What the seller reads of the order's follow-up: also that her customer asked to be called now, and when it suits her.
+create or replace function public.marketer_order_followup(p_order uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare member uuid := naturecare_private.member_id(); call_f naturecare_private.order_followups;
+begin
+  -- The access of 20261214101000: her own orders, or a supervisor's own sale.
+  if (member is null and naturecare_private.supervisor_storefront_user() is null) or not exists (select 1 from public.orders owned
+      where id = p_order and (owned.membership_id = member
+        or naturecare_private.supervisor_owns_sale(owned, naturecare_private.supervisor_storefront_user()))) then
+    raise exception 'الطلب غير متاح'; end if;
+  select * into call_f from naturecare_private.order_followups where order_id = p_order and kind = 'call' and status = 'open';
+  return (select jsonb_build_object('postponed', f.kind = 'postpone', 'deliver_from', f.deliver_from, 'deliver_to', f.deliver_to,
+      'confirmed', f.confirmed, 'shared_note', f.shared_note, 'reason', f.reason, 'postpone_count', f.postpone_count,
+      'call_at', call_f.due_at, 'customer_available', coalesce(call_f.requested_by = 'customer', false),
+      'suits_from', case when call_f.requested_by = 'customer' then call_f.suits_from end,
+      'suits_to', case when call_f.requested_by = 'customer' then call_f.suits_to end)
+    from naturecare_private.order_followups f where f.order_id = p_order and f.status = 'open'
+    order by case when f.kind = 'postpone' then 0 else 1 end limit 1);
+end $$;
+
 -- Who acted on a follow-up: the customer is now one of them.
 create or replace function naturecare_private.actor_kind() returns text
 language sql stable security definer set search_path = '' as $$
@@ -256,4 +292,28 @@ begin
  perform naturecare_private.an_patch(view, $$'lines', lines, 'timeline', timeline, 'delivered_at', o.delivered_at));$$,
    $$'lines', lines, 'timeline', timeline, 'delivered_at', o.delivered_at,
       'public_note', case when o.status not in ('delivered', 'cancelled', 'returned') then o.public_note end));$$);
+
+ -- 5) The seller and the administration read the real reason: an attempt at a closed address says so, and the phone
+ -- that was off says «الهاتف مغلق» (the seller's app used to read 'closed' as the address).
+ perform naturecare_private.an_patch('naturecare_private.marketer_log_order_change()'::regprocedure,
+   $$when 'no_answer' then 'لم يردّ الزبون. تابعي التواصل معه.' when 'closed' then 'مغلق'$$,
+   $$when 'no_answer' then case when new.attempt_result = 'address_closed' then 'العنوان مغلق. تابعي التواصل مع الزبون.'
+      else 'لم يردّ الزبون. تابعي التواصل معه.' end when 'closed' then 'الهاتف مغلق'$$);
+ perform naturecare_private.an_patch('naturecare_private.marketer_log_order_change()'::regprocedure,
+   $$'محاولة توصيل جديدة، لم يردّ الزبون'$$,
+   $$case when new.attempt_result = 'address_closed' then 'محاولة توصيل جديدة، العنوان مغلق' else 'محاولة توصيل جديدة، لم يردّ الزبون' end$$);
+ perform naturecare_private.an_patch('naturecare_private.push_order_to_marketer()'::regprocedure,
+   $$when 'no_answer' then 'لم يردّ الزبون' when 'closed' then 'مغلق — يحتاج متابعتك'$$,
+   $$when 'no_answer' then case when new.attempt_result = 'address_closed' then 'العنوان مغلق' else 'لم يردّ الزبون' end
+      when 'closed' then 'الهاتف مغلق — يحتاج متابعتك'$$);
+ perform naturecare_private.an_patch('public.trg_orders_push_admin()'::regprocedure,
+   $$when 'no_answer' then '📵 الزبون لم يرد — طلب #'||new.order_no$$,
+   $$when 'no_answer' then case when new.attempt_result = 'address_closed' then '🚪 العنوان مغلق — طلب #' else '📵 الزبون لم يرد — طلب #' end||new.order_no$$);
+
+ -- 6) The captain's saved orders: an attempt at a closed address counts as an unanswered call, with its own reason.
+ perform naturecare_private.an_patch('naturecare_private.incentive_saved_reason(uuid,uuid,timestamptz)'::regprocedure,
+   $$(select ev.status from public.order_events ev$$,
+   $$(select case when ev.attempt_result = 'address_closed' then 'address_closed' else ev.status end from public.order_events ev$$);
 end $patch$;
+
+drop function naturecare_private.an_patch(regprocedure, text, text);
