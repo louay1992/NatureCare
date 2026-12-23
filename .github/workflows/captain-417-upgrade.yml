@@ -1,4 +1,4 @@
-name: Verify signed Captain 4.1.7 on Android 13 ARM64 with software emulation
+name: Verify signed Captain 4.1.7 on Android 13 ARM64 with QEMU TCG
 on:
   push:
     branches: ['verify/captain-417-signed']
@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == '8525ce322f70bae6ed75ceed54b0bdaf21e98685'
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == '68e98c55171be20547897e26254975445e957caf'
     runs-on: macos-15
     timeout-minutes: 32
     strategy:
@@ -80,9 +80,10 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$manager/avdmanager" create avd --name captain-upgrade --package "$image" --device pixel_6
           # HVF is reported available by -accel-check but fails to initialize in this hosted VM.
-          echo 'Running ARM64 with software emulation on an ARM64 runner'
+          echo 'Running ARM64 with QEMU TCG on an ARM64 runner'
+          export ANDROID_I_WANT_MY_TCG=yes
           logfile="$RUNNER_TEMP/emulator.log"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -accel off -cores 2 -memory 3072 -skin 480x800 -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$logfile" 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -accel off -cores 2 -memory 3072 -skin 480x800 -no-window -no-metrics -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$logfile" 2>&1 &
           pid=$!
           adb start-server
           for attempt in $(seq 1 310); do
