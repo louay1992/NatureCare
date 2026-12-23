@@ -76,8 +76,11 @@ export function followPerson() {
   return onOtherTab(SESSION, check);
 }
 
+/** Nobody is signed in here any more, and this page knows it: the next one to sign in on it is no change of person. */
+export const personLeft = () => { here = null; };
+
 export async function signOut() {
-  here = null;
+  personLeft();
   await supabase()?.auth.signOut({ scope: "local" }).catch(() => undefined);
 }
 

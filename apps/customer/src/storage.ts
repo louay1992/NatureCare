@@ -1,5 +1,6 @@
 // The cart's own corner of the device's storage, apart from any other NatureCare app on the same device or domain.
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { CartShelf } from "./cartSync";
 import { answeredAttempt, attemptAfterSignOut, keepAttempt, lostAmong, readAttempt, type LostAttempt, type SentAttempt } from "./checkout";
 
 const PREFIX = "naturecare.customer.";
@@ -10,15 +11,20 @@ export const cartStorageKey = (code: string) => `${PREFIX}cart.${code}`;
 const ATTEMPT = `${PREFIX}attempt.`;
 const slot = (code: string, user: string) => `${ATTEMPT}${code}.${user}`;
 
+/** What a full or blocked storage would not take, for as long as this page is open. */
+const unkept = new Map<string, string>();
 export async function load(key: string): Promise<string | null> {
+  const here = unkept.get(key);
+  if (here !== undefined) return here;
   try { return await AsyncStorage.getItem(key); } catch { return null; }
 }
 
 export async function save(key: string, value: string) {
-  try { await AsyncStorage.setItem(key, value); } catch { /* full or blocked storage: the cart lives on in memory */ }
+  try { await AsyncStorage.setItem(key, value); unkept.delete(key); } catch { unkept.set(key, value); }
 }
 
 export async function forget(key: string) {
+  unkept.delete(key);
   try { await AsyncStorage.removeItem(key); } catch { /* storage blocked: nothing was kept */ }
 }
 
@@ -26,15 +32,32 @@ export async function forget(key: string) {
  *  A browser hands what one tab wrote to the others a moment later, so the next tab waits that long too: let in at once,
  *  it would not see the attempt just written, and would send a second order. The answer itself does not wait. */
 const SEEN_BY_OTHERS_MS = 500;
-export const alone = <T,>(work: () => Promise<T>): Promise<T> =>
+const oneTab = <T,>(name: string, work: () => Promise<T>): Promise<T> =>
   typeof navigator !== "undefined" && navigator.locks
     ? new Promise<T>((resolve, reject) => {
-      navigator.locks.request("naturecare.customer.order", async () => {
+      navigator.locks.request(name, async () => {
         await work().then(resolve, reject);
         await new Promise((next) => setTimeout(next, SEEN_BY_OTHERS_MS));
       }).catch(reject);
     })
     : work();
+export const alone = <T,>(work: () => Promise<T>) => oneTab(`${PREFIX}order`, work);
+
+/** One after another on this page. */
+function queue() {
+  let last: Promise<unknown> = Promise.resolve();
+  return <T,>(work: () => Promise<T>): Promise<T> => { const mine = last.then(work); last = mine.catch(() => undefined); return mine; };
+}
+const syncs = queue(), steps = queue();
+/** Her cart meets her account's one sync at a time on this device (cartSync.ts), apart from the orders: a slow save never
+ *  holds a confirmation back. */
+export const inTurn = <T,>(code: string, work: () => Promise<T>) => syncs(() => oneTab(`${PREFIX}cart.${code}`, work));
+
+/** One store's cart as this device keeps it, and beside it what her account was last known to hold (cartSync.ts). */
+export function cartKept(code: string, user: string): Pick<CartShelf, "user" | "code" | "cart" | "putCart" | "met" | "putMet" | "now" | "hold"> {
+  const cart = cartStorageKey(code), met = `${cart}.account`;
+  return { user, code, cart: () => load(cart), putCart: (raw) => save(cart, raw), met: () => load(met), putMet: (raw) => save(met, raw), now: Date.now, hold: steps };
+}
 export const saveAttempt = (code: string, user: string, attempt: SentAttempt) => save(slot(code, user), keepAttempt(code, user, attempt));
 /** The unseen order to ask her about before anything leaves (checkout.ts, lostAmong), as the device holds it now: another
  *  tab, or an earlier visit, may have sent one since this page opened. */
@@ -64,6 +87,7 @@ export async function forgetCarts() {
       const bare = attemptAfterSignOut(await load(key));
       await (bare ? save(key, bare) : forget(key));
     }
+    for (const key of [...unkept.keys()]) if (key.startsWith(`${PREFIX}cart.`) || key.startsWith(`${PREFIX}orders.`)) unkept.delete(key);
     await AsyncStorage.multiRemove(keys.filter((k) => k.startsWith(`${PREFIX}cart.`) || k.startsWith(`${PREFIX}orders.`)));
   } catch { /* storage blocked: nothing kept to forget */ }
 }

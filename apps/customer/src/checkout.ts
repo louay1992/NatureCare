@@ -16,6 +16,12 @@ export function serverItems(cart: Cart, soldOut: readonly string[] = [], withPri
   });
 }
 
+/** The same lines and counts, in any order and at any price. */
+export const sameItems = (a: readonly ServerItem[], b: readonly ServerItem[]) => {
+  const of = (items: readonly ServerItem[]) => items.map((i) => `${i.product_id}:${i.option_id ?? ""}=${i.qty}`).sort().join();
+  return of(a) === of(b);
+};
+
 /** Her account's cart and the one on this device, as one: every line of either, the larger count where both have it.
  *  A line the store no longer sells is left out (the store says what it sells now). */
 export function mergeCarts(local: Cart, saved: readonly ServerItem[], store: OpenStore, now = Date.now()): Cart {
@@ -177,6 +183,10 @@ export function cartWithout(cart: Cart, ordered: readonly CartLine[], held?: Rec
   const hers = (l: CartLine) => !keys.has(lineKey(l)) || (!!held && held[lineKey(l)] !== l.qty), kept = aside?.filter(hers);
   return { ...rest, lines: cart.lines.filter(hers), updated_at: now, ...(kept?.length ? { aside: kept } : {}) };
 }
+
+/** Her cart once this order was placed, whichever way it went out. */
+export const leftAfter = (cart: Cart, sent: Pick<SentAttempt, "lines" | "reorder" | "held">, now = Date.now()): Cart =>
+  sent.reorder ? cartWithout(cart, sent.lines ?? [], sent.held, now) : cartAfterOrder(cart, sent.lines ?? [], now);
 
 /** A reorder's lines with their names, to show what was sent: as the store sells them now, or as they were priced when it
  *  no longer shows one. */

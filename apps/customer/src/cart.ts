@@ -32,18 +32,20 @@ export const maxQty = (product: Pick<StoreProduct, "max_order_qty">) =>
 
 /** A cart read back from storage: anything that is not a cart of this store (an old version, another store, a broken
  *  value) starts an empty one instead of failing. */
-export function readCart(raw: string | null | undefined, code: string, now = Date.now()): Cart {
-  if (!raw) return emptyCart(code, now);
+export const readCart = (raw: string | null | undefined, code: string, now = Date.now()): Cart => storedCart(raw, code, now) ?? emptyCart(code, now);
+/** The same, telling an empty cart she left from no cart at all. */
+export function storedCart(raw: string | null | undefined, code: string, now = Date.now()): Cart | null {
+  if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<Cart>;
-    if (value?.v !== CART_VERSION || value.code !== code || !Array.isArray(value.lines)) return emptyCart(code, now);
+    if (value?.v !== CART_VERSION || value.code !== code || !Array.isArray(value.lines)) return null;
     const whole = (l: CartLine | null | undefined): l is CartLine => !!l && typeof l.product_id === "string" && Number.isInteger(l.qty) && l.qty > 0
       && typeof l.price === "number" && typeof l.name === "string";
     const lines = value.lines.filter(whole).slice(0, MAX_LINES);
     const aside = Array.isArray(value.aside) ? value.aside.filter((l) => whole(l) && typeof l.since === "number").slice(0, MAX_LINES) : [];
     return { v: CART_VERSION, code, lines, updated_at: typeof value.updated_at === "number" ? value.updated_at : now, ...(aside.length ? { aside } : {}) };
   } catch {
-    return emptyCart(code, now);
+    return null;
   }
 }
 

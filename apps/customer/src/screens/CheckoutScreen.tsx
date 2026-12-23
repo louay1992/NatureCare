@@ -23,10 +23,11 @@ import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { AccountError, newKey, orderAnswer, orderView, quoteOrder, readPlaces, sessionUser, storedUser, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
 import { cartCount, changeText, lineKey, readCart, type Cart, type CartLine } from "../cart";
-import { attemptFor, cartAfterOrder, cartWithout, checkContact, contactPayload, deliveryOptions, differences, draftStillFits, editedSince, heldOf, lostOrder, orderedOf, quoteKey, quoteSaving, reasonThen, sameLines,
+import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, draftStillFits, editedSince, heldOf, leftAfter, lostOrder, orderedOf, quoteKey, quoteSaving, reasonThen, sameLines,
   serverItems, sentLines, type Attempt, type ContactErrors, type ContactForm, type LostAttempt, type QuoteAnswer, type SentAttempt, type ServerItem } from "../checkout";
 import { testOrders } from "../config";
-import { alone, answerAttempt, cartStorageKey, forgetAttempt, load, lostAttempt, save, saveAttempt } from "../storage";
+import { orderLeaves } from "../cartSync";
+import { alone, answerAttempt, cartKept, cartStorageKey, forgetAttempt, load, lostAttempt, saveAttempt } from "../storage";
 import { Field } from "../form";
 import { arDigits, money, piecesText } from "../format";
 import type { OpenStore } from "../model";
@@ -202,10 +203,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       if (reply.status === "ok") {
         if (going.reorder) await reordered(going.reorder, reply.order);
         // Another tab still showing this cart finds it ordered before the attempt is gone.
-        else if (open.current) await alone(async () => {
-          const raw = await load(cartStorageKey(code));
-          if (raw) await save(cartStorageKey(code), JSON.stringify(cartAfterOrder(readCart(raw, code), going.lines ?? [])));
-        });
+        else if (open.current) await alone(() => orderLeaves(cartKept(code, sender), going));
       }
       // Nowhere to tell her: it is kept, to be shown before another order.
       if (!open.current && !await tell() && reply.status === "ok") { await answerAttempt(code, sender, going.key, reply.order.id); return null; }
@@ -242,13 +240,12 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       const reply = await orderAnswer(sent.key, close);
       if (reply.status === "placed") {
         // A reorder never came from her cart: what she ordered leaves it, as on the server, and the rest is untouched.
-        const left = (from: Cart, lines: CartLine[]) => (sent.reorder ? cartWithout(from, lines, sent.held) : cartAfterOrder(from, lines));
         const here = sent.code === code;
         // Kept over a sign-out it has no lines of its own: the order itself says what it held.
         const lines = sent.lines ?? (here ? await orderView(reply.order.id).then((v) => (v.status === "ok" ? orderedOf(cart.cart, v.order.lines) : undefined)).catch(() => undefined) : undefined);
-        const kept = lines && left(cart.cart, lines);
+        const kept = lines && leftAfter(cart.cart, { ...sent, lines });
         // Sent from another store, it leaves that store's cart on this device, never this one's.
-        if (!here && lines) { const raw = await load(cartStorageKey(sent.code)); if (raw) await save(cartStorageKey(sent.code), JSON.stringify(left(readCart(raw, sent.code), lines))); }
+        if (!here && lines) await orderLeaves(cartKept(sent.code, user ?? ""), { ...sent, lines });
         if (sent.reorder) await reordered(sent.reorder, reply.order);
         await settled(sent);
         // What she put in her cart since is told; after a reorder, only its own products are in question.
@@ -256,7 +253,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
         setLeft(kept && here ? cartCount(sent.reorder ? { ...kept, lines: kept.lines.filter((l) => asked.has(lineKey(l))) } : kept) : 0);
         setFollower(here ? null : sent.seller ?? "المعرض الذي أرسلته إليه");
         setPlaced({ status: "ok", replayed: true, order: reply.order });
-        if (here) void account.ordered(lines && ((now) => left(now, lines)));
+        if (here) void account.ordered(user ?? "", { ...sent, lines });
         return false;
       }
       if (reply.status === "gone") {
@@ -327,7 +324,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     const reply = await send(leaving);
     going.current = false;
     if (!reply) return;
-    if (reply.status === "ok") { attempt.current = null; setSaved(quoteSaving(ok)); setPlaced(reply); void account.ordered((now) => leaving.reorder ? cartWithout(now, leaving.lines ?? [], leaving.held) : cartAfterOrder(now, leaving.lines ?? []), true); return; }
+    if (reply.status === "ok") { attempt.current = null; setSaved(quoteSaving(ok)); setPlaced(reply); void account.ordered(user ?? "", leaving); return; }
     if (reply.status === "changed") { setChanged({ key: request, reply }); return; }
     attempt.current = null;
     // A reorder's lines stay as its comparison gave them: that comparison, asked again, names what cannot come now.

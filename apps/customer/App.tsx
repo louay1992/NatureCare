@@ -11,8 +11,7 @@ import type { TransitionKind } from "@naturecare/ui/src/ScreenTransition";
 import { ToastProvider, useToast } from "@naturecare/ui/src/Toast";
 import { CartSheet } from "./src/CartSheet";
 import { SignInSheet } from "./src/SignInSheet";
-import type { Cart } from "./src/cart";
-import { cartAfterOrder, cartWithout, type SentAttempt } from "./src/checkout";
+import type { SentAttempt } from "./src/checkout";
 import { followPerson } from "./src/account";
 import { canOrder } from "./src/config";
 import { looking } from "./src/device";
@@ -199,13 +198,7 @@ function StoreRoute({ route, go, back, step }: {
   }, [account.state]);
   const arrived = useCallback(async (sent: SentAttempt, user: string, order: { order_no: number | string }) => {
     if (here.current !== user) return false;
-    const lines = sent.lines ?? [];
-    let left = 0;
-    await account.ordered((cart: Cart) => {
-      const next = sent.reorder ? cartWithout(cart, lines, sent.held) : cartAfterOrder(cart, lines);
-      left = next.lines.length;
-      return next;
-    });
+    const left = (await account.ordered(user, sent)).lines.length;
     await looking();
     // Gone from the store while her cart was put right: not told, so it waits like any other.
     if (here.current !== user) return false;

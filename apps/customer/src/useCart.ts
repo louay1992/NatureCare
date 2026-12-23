@@ -56,8 +56,6 @@ export function useCart(code: string, store: OpenStore | null) {
   }, [cart, code, loaded]);
 
   const dismissChanges = useCallback(() => setChanges([]), []);
-  /** Whether this cart is as another tab left it: that tab saves it to her account, not this one. */
-  const followed = useCallback((of: Cart) => others.current && of === read.current, []);
-  return useMemo(() => ({ cart, dispatch, loaded, changes, soldOut, dismissChanges, followed }), [cart, loaded, changes, soldOut, dismissChanges, followed]);
+  return useMemo(() => ({ cart, dispatch, loaded, changes, soldOut, dismissChanges }), [cart, loaded, changes, soldOut, dismissChanges]);
 }
 export type CartApi = ReturnType<typeof useCart>;
