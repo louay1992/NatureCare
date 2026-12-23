@@ -1,0 +1,101 @@
+name: Publish the verified Captain 4.1.7 release
+on:
+  push:
+    branches: ['verify/captain-417-signed']
+    paths: ['.github/workflows/captain-417-publish.yml']
+permissions: {}
+jobs:
+  prepare:
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'a106d582e32511b8082729b8389a3625b4035074'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 'a106d582e32511b8082729b8389a3625b4035074'
+          persist-credentials: false
+      - name: Require the exact merge, tested build, installation matrix and source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/pulls/544" --jq 'select(.merged==true and .base.ref=="main" and .head.sha=="046274c5d582a354fa8014b68640b9eb3ae007bf") | .merge_commit_sha')" = b7216efc8e0aa4b1c2c8312b2c43114d92a82d75
+          test "$(gh api "$repo/git/commits/b7216efc8e0aa4b1c2c8312b2c43114d92a82d75" --jq .tree.sha)" = 3decc3344dad576a20ff9b429a318a90909f55c1
+          # Bind the four successful installs and archive to the first verification SHA.
+          # The Android 13 Google Play job must prove the same APK hashes separately.
+          test "$(gh api "$repo/actions/runs/51344024301" --jq 'select(.status=="completed" and .path==".github/workflows/captain-417-upgrade.yml") | .head_sha')" = e745903292fd07a67fe9241b27b2ca72e4f10d47
+          test "$(gh api "$repo/actions/runs/51344024301/jobs?per_page=100" --jq '[.jobs[]|select(.conclusion=="success")|.name]|sort|join(",")')" = 'archive,verify (30),verify (31),verify (34),verify (35)'
+          test "$(gh api "$repo/actions/runs/51357244121" --jq 'select(.conclusion=="success" and .path==".github/workflows/captain-417-upgrade.yml") | .head_sha')" = a106d582e32511b8082729b8389a3625b4035074
+          test "$(gh api "$repo/actions/runs/51357244121/jobs?per_page=100" --jq '[.jobs[]|select(.conclusion=="success")|.name]|join(",")')" = 'verify (33)'
+          for id in 51343443009 51343442843; do
+            test "$(gh api "$repo/actions/runs/$id" --jq 'select(.conclusion=="success" and .event=="push") | .head_sha')" = b7216efc8e0aa4b1c2c8312b2c43114d92a82d75
+          done
+          for sha in e745903292fd07a67fe9241b27b2ca72e4f10d47 a106d582e32511b8082729b8389a3625b4035074; do
+            test "$(gh api "$repo/contents/captain-public-signature.json?ref=$sha" --jq '.sha')" = af20015b86b78876844a313457f230ece17bf106
+            test "$(gh api "$repo/contents/restore-captain.py?ref=$sha" --jq '.sha')" = ce5b4a1889bb48b1b5ee97a4be886a591331bd9d
+          done
+          test "$(gh api "$repo/actions/runs/51325311964" --jq 'select(.conclusion=="success" and .path==".github/workflows/captain-native.yml") | .head_sha')" = 046274c5d582a354fa8014b68640b9eb3ae007bf
+          test "$(gh api "$repo/actions/runs/51325312063" --jq 'select(.conclusion=="success" and .path==".github/workflows/captain-transfer-acceptance.yml") | .head_sha')" = 046274c5d582a354fa8014b68640b9eb3ae007bf
+          gh run download 51325311964 -R "$GITHUB_REPOSITORY" -n NatureCare-Captain-Production-Candidate-Unsigned -D candidate
+          test "$(cat candidate/SOURCE_TREE.txt)" = 3decc3344dad576a20ff9b429a318a90909f55c1
+          test "$(cat candidate/SOURCE_COMMIT.txt)" = 4730994972c6114d6f681d8d093a8324bc7c592d
+          test "$(cat candidate/APP_SOURCE_COMMIT.txt)" = 046274c5d582a354fa8014b68640b9eb3ae007bf
+          python3 restore-captain.py
+          mkdir signed
+          mv Delivery-Captain-4.1.7.apk signed/
+          gh run download 51344024301 -R "$GITHUB_REPOSITORY" -n NatureCare-Captain-4.1.7-source -D signed
+          cd signed
+          echo 'b7216efc8e0aa4b1c2c8312b2c43114d92a82d75' > SOURCE_COMMIT.txt
+          echo '893aa5324bacf9e045c89b3adb1203dc86fac71af6b6afb3a3ad7d1a103e1051  Delivery-Captain-4.1.7.apk' > SHA256SUMS
+          echo 'eacbd37684bc5e3c8be14e25700b5d87d298708c3ea87ffd7a012bb79190bbce  NatureCare-Captain-4.1.7-source.zip' >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Captain-4.1.7-verified-assets
+          path: signed/
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Captain-4.1.7-verified-assets
+          path: signed
+      - name: Publish Captain only and compare the downloaded assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd signed
+          test "$(cat SOURCE_COMMIT.txt)" = b7216efc8e0aa4b1c2c8312b2c43114d92a82d75
+          echo '893aa5324bacf9e045c89b3adb1203dc86fac71af6b6afb3a3ad7d1a103e1051  Delivery-Captain-4.1.7.apk' | sha256sum -c -
+          echo 'eacbd37684bc5e3c8be14e25700b5d87d298708c3ea87ffd7a012bb79190bbce  NatureCare-Captain-4.1.7-source.zip' | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          tag=captain-v4.1.7
+          if gh release view "$tag" || gh api repos/$GH_REPO/git/ref/tags/$tag; then
+            echo "Tag or release exists. Stopping for review."
+            exit 1
+          fi
+          gh release create "$tag" --target b7216efc8e0aa4b1c2c8312b2c43114d92a82d75 --latest=false \
+            --title "NatureCare Captain 4.1.7 (40107)" \
+            --notes 'تطبيق الكابتن 4.1.7، بناء 40107. يضم تحسينات جولة التوصيل والتجهيز وعند الباب ومراجعة الإقفال والمخزون. نجحت الترقية من 4.1.6 والتثبيت على محاكيات أندرويد 11 حتى 15. [أندرويد 11 و12 و14 و15](https://github.com/louay1992/NatureCare/actions/runs/51344024301) و[أندرويد 13](https://github.com/louay1992/NatureCare/actions/runs/51357244121) و[مصدر الإصدار](https://github.com/louay1992/NatureCare/commit/b7216efc8e0aa4b1c2c8312b2c43114d92a82d75).' \
+            Delivery-Captain-4.1.7.apk NatureCare-Captain-4.1.7-source.zip SHA256SUMS SOURCE_COMMIT.txt
+          gh release download "$tag" --dir ../published
+          for file in Delivery-Captain-4.1.7.apk NatureCare-Captain-4.1.7-source.zip SHA256SUMS SOURCE_COMMIT.txt; do
+            cmp "$file" "../published/$file"
+          done
+          cd ../published
+          sha256sum -c SHA256SUMS
+          test "$(gh api repos/$GH_REPO/git/ref/tags/$tag --jq .object.sha)" = b7216efc8e0aa4b1c2c8312b2c43114d92a82d75
