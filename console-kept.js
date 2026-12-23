@@ -20,24 +20,22 @@ export function knownOf(held){
  if(!held)return null;
  return Object.fromEntries(Object.entries(held).map(([name,v])=>[name,v.marks||v.hash]));
 }
+// Thousands of rows are read and written in 128 small pieces, with a `yield` after each, so the page can be given a turn
+// between them (inTurns below) instead of standing still for all of them.
 const sameMarks=marks=>Array.isArray(marks)&&marks.length===PARTS&&marks.every(isMark);
-function wholeList(marks,rows){
+function* wholeList(marks,rows){
  const texts=Array.from({length:PARTS},()=>[]),order=[];
  for(const row of rows){
   if(!ID.test(row?.id))return null;
   order.push(row.id);texts[partOf(row.id)].push(row);
  }
  if(new Set(order).size!==order.length)return null;
- return {marks,order,texts:texts.map(part=>JSON.stringify(part))};
-}
-function rowsOf(list){
- const byId=new Map();
- for(const text of list.texts)for(const row of JSON.parse(text))byId.set(row.id,row);
- return byId;
+ for(let n=0;n<PARTS;n++){texts[n]=JSON.stringify(texts[n]);yield;}
+ return {marks,order,texts};
 }
 // The parts that changed, put into the list held: each row that did not change still follows the row it followed, each
 // row sent names the one before it, and the walk from the first must meet every row once.
-function changedList(list,part){
+function* changedList(list,part){
  const marks=[...list.marks],texts=[...list.texts],fresh=new Map();
  const changed=Object.entries(part.marks);
  if(!changed.length)return null;
@@ -56,16 +54,22 @@ function changedList(list,part){
  const order=[];
  for(let id=next.get(null);id!==undefined&&order.length<=next.size;id=next.get(id))order.push(id);
  if(order.length!==part.count||next.size!==part.count||new Set(order).size!==part.count)return null;
- for(const [n,rows] of fresh)texts[n]=JSON.stringify(rows);
+ for(const [n,rows] of fresh){texts[n]=JSON.stringify(rows);yield;}
  return {marks,order,texts};
 }
-const read=v=>{
+function* read(v){
  if(!v.marks)return JSON.parse(v.text);
- const rows=rowsOf(v),list=v.order.map(id=>rows.get(id));
+ const rows=new Map();
+ for(const text of v.texts){for(const row of JSON.parse(text))rows.set(row.id,row);yield;}
+ const list=v.order.map(id=>rows.get(id));
  return rows.size===list.length&&list.every(Boolean)?list:null;
-};
+}
 // The server's answer put together with what is held: {held,value}, or null when it does not fit.
 export function take(held,answer){
+ const work=taking(held,answer);
+ for(;;){const step=work.next();if(step.done)return step.value;}
+}
+export function* taking(held,answer){
  if(answer?.schema!==1||!isMap(answer.parts)||!Object.keys(answer.parts).length)return null;
  const next={},value={};
  for(const [name,part] of Object.entries(answer.parts)){
@@ -73,18 +77,45 @@ export function take(held,answer){
   if(!isMap(part))return null;
   if('value' in part){
    if(typeof part.hash==='string')next[name]={hash:part.hash,text:JSON.stringify(part.value)};
-   else if(sameMarks(part.marks)&&Array.isArray(part.value))next[name]=wholeList(part.marks,part.value);
+   else if(sameMarks(part.marks)&&Array.isArray(part.value))next[name]=yield* wholeList(part.marks,part.value);
    if(!next[name])return null;
    value[name]=part.value;
    continue;
   }
   if(part.same===true)next[name]=had;
-  else if(had?.marks&&isMap(part.marks)&&Array.isArray(part.rows)&&Number.isSafeInteger(part.count))next[name]=changedList(had,part);
+  else if(had?.marks&&isMap(part.marks)&&Array.isArray(part.rows)&&Number.isSafeInteger(part.count))next[name]=yield* changedList(had,part);
   if(!next[name])return null;
-  value[name]=read(next[name]);
+  value[name]=yield* read(next[name]);
+  yield;
   if(value[name]===null&&next[name].marks)return null;
  }
  return {held:next,value};
+}
+const pause=()=>globalThis.scheduler?.yield?scheduler.yield():new Promise(done=>setTimeout(done,0));
+async function inTurns(work){
+ for(let at=performance.now();;){
+  const step=work.next();
+  if(step.done)return step.value;
+  if(performance.now()-at>12){await pause();at=performance.now();}
+ }
+}
+
+// What is held as one text and back: a line that says what follows, then each value's JSON as it is.
+export function pack(held){
+ const head=[],pieces=[];
+ for(const [name,v] of Object.entries(held)){
+  head.push(v.marks?[name,v.marks,v.order,v.texts.map(t=>t.length)]:[name,v.hash,v.text.length]);
+  pieces.push(...(v.marks?v.texts:[v.text]));
+ }
+ return [JSON.stringify(head),'\n',...pieces];
+}
+export function unpack(text){
+ let at=text.indexOf('\n')+1;
+ const next=length=>text.slice(at,at+=length),held={};
+ for(const [name,mark,second,lengths] of JSON.parse(text.slice(0,at)))
+  held[name]=lengths?{marks:mark,order:second,texts:lengths.map(next)}:{hash:mark,text:next(second)};
+ if(at!==text.length)throw Error('Incomplete');
+ return held;
 }
 
 // ---- On this browser between visits, for one full administrator at a time ----
@@ -110,9 +141,11 @@ export class KeptShelf{
   const kept=new Map(),mine=await settled((await this.store('readonly')).get('owner'));
   if(mine?.owner===owner){
    this.owner=owner;this.key=mine.cryptoKey;
-   for(const entry of await settled((await this.store('readonly')).getAll()))if(entry.body)try{
-    const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:entry.iv,additionalData:this.bound(entry.key,owner)},this.key,entry.body);
-    kept.set(entry.key,JSON.parse(new TextDecoder().decode(clear)));
+   // One at a time: together they are megabytes, and the page is still drawing its frame.
+   for(const key of await settled((await this.store('readonly')).getAllKeys()))if(key!=='owner')try{
+    const {iv,body}=await settled((await this.store('readonly')).get(key));
+    const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:this.bound(key,owner)},this.key,body);
+    kept.set(key,unpack(new TextDecoder().decode(clear)));
    }catch{/* Unreadable: read whole again. */}
    return kept;
   }
@@ -124,10 +157,10 @@ export class KeptShelf{
  }
  async put(key,held){
   const {owner,key:cryptoKey}=this;if(!owner)return;
-  const text=JSON.stringify(held);
-  if(text.length>TOP_CHARS){await settled((await this.store('readwrite')).delete(key));return;}
+  const pieces=pack(held);
+  if(pieces.reduce((sum,piece)=>sum+piece.length,0)>TOP_CHARS){await settled((await this.store('readwrite')).delete(key));return;}
   const iv=crypto.getRandomValues(new Uint8Array(12));
-  const body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:this.bound(key,owner)},cryptoKey,new TextEncoder().encode(text));
+  const body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:this.bound(key,owner)},cryptoKey,await new Blob(pieces).arrayBuffer());
   // Erased, or taken by another account, while this was being written: nothing goes back in.
   const store=await this.store('readwrite'),mine=await settled(store.get('owner'));
   if(this.owner!==owner||mine?.owner!==owner)return;
@@ -164,7 +197,7 @@ export class KeptLists{
   for(const base of held?[held,null]:[null]){
    const answer=await ask(knownOf(base));
    if(answer===null)return whole();
-   try{got=take(base,answer);}catch{got=null;}
+   try{got=await inTurns(taking(base,answer));}catch{got=null;}
    if(got)break;
   }
   if(!got)return whole();

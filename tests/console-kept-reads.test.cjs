@@ -140,6 +140,17 @@ test('console lists | once the session is over nothing is held, and a late answe
  assert.deepEqual(s.names(),['admin_catalogue'],'whole reads again until an administrator is confirmed');
 });
 
+test('console lists | what the browser stores is one text, and reads back as it was',async()=>{
+ const {pack,unpack}=await import('../console-kept.js');
+ const row=n=>({id:`00000000-0000-4000-8000-0000000000${n}`,name:'سطر\nثانٍ «"\\» 🌿 \ud83c'});
+ const texts=Array(128).fill('[]');texts[1]=JSON.stringify([row('01')]);texts[2]=JSON.stringify([row('02')]);
+ const held={tags:{hash:'abc',text:JSON.stringify(['ترطيب\n'])},products:{marks:Array(128).fill('m'),order:[row('02').id,row('01').id],texts},none:{hash:'x',text:'null'}};
+ const text=new TextDecoder().decode(await new Blob(pack(held)).arrayBuffer());
+ assert.deepEqual(unpack(text),held);
+ assert.deepEqual(unpack(pack({}).join('')),{});
+ for(const cut of [text.slice(0,-1),text+' ',text.slice(20)])assert.throws(()=>unpack(cut));
+});
+
 test('console lists | a storage that fails or never answers costs nothing but the saving',async()=>{
  for(const shelf of [{start:()=>Promise.reject(Error('no storage')),put:()=>Promise.reject(Error('full')),erase:()=>Promise.reject(Error('no storage'))},
   {start:()=>new Promise(()=>{}),put:async()=>{},erase:async()=>{}}]){
