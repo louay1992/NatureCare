@@ -835,6 +835,7 @@ async function unfoldQuick(page, id) {
     }
     if (confirmationOnly) {
       await require("./confirmation-journey.cjs")({page,id,calls,base});
+      await require("./field-journey.cjs")({page,id,calls,base,out});
       assert.deepEqual(errors,[]);
       console.log("PASS Captain compact customer confirmation, isolated gestures, consent and read-only watch");
       return;
@@ -1166,6 +1167,7 @@ async function unfoldQuick(page, id) {
     await page.getByRole("button",{name:"عرض المزيد (5)",exact:true}).click();
     await page.getByText("55 منتج",{exact:true}).waitFor();
     assert.equal(stockCalls().at(-1).body.p_offset,50,"the next page starts after the rows shown");
+    assert.ok(await inventoryList.evaluate(el=>el.scrollTop>0),"appending stock keeps the captain's scroll position");
     await bottomInventory("منتج تجريبي 52، متاح 20");
     await page.getByRole("button",{name:"منتج تجريبي 52، متاح 20",exact:true}).waitFor();
     const mountedProducts=await page.getByRole("button",{name:/^منتج تجريبي \d+، متاح 20$/}).count();
@@ -2215,6 +2217,14 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("order-products").waitFor();
     await page.getByTestId("order-eye").click();
     await page.getByText(/فحص مؤقت لا يسجّل التسليم/).waitFor();
+    const inspected = page.getByTestId("order-inspection-match");
+    const deliveries = () => calls.filter(c => /\/(captain_deliver_order|set_order_status)$/.test(c.path)).length;
+    const beforeInspection = deliveries();
+    await inspected.click();
+    await inspected.getByText("تراجع عن المطابقة").waitFor();
+    await inspected.click();
+    await inspected.getByText("طابقت القطع").waitFor();
+    assert.equal(deliveries(), beforeInspection);
     await page.getByTestId("order-inspection-close").click();
     await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
     await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
@@ -2328,7 +2338,8 @@ async function unfoldQuick(page, id) {
     await revPill.waitFor();
     assert.match(norm(await revPill.innerText()), /المطلوب صار 60,000 ل\.س بدل 65,000 ل\.س/);
     await page.screenshot({ path: path.join(out, "ops-revision-pill.png") });
-    // A delivery confirmed on the old revision is refused and shows what changed.
+    // A revision already received on this device must stop delivery without even calling the server.
+    const writesBeforeReview = getDeliveries().length;
     await page.getByTestId("order-" + t.id).getByRole("button", { name: "تم التسليم", exact: true }).click();
     await page.getByTestId("confirm-delivery-hold").click({ delay: 3200 });
     await page.getByText("تغيّر الطلب أثناء التأكيد", { exact: true }).waitFor();
@@ -2337,6 +2348,7 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("revision-ack").click();
     await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
     assert.equal(calls.filter((c) => c.path.endsWith("/captain_ack_revision")).at(-1).body.p_revision, 2);
+    assert.equal(getDeliveries().length, writesBeforeReview, "review and acknowledgement must never submit a delivery");
     orders = orders.map((o) => (o.id === t.id ? { ...o, content_revision: 2 } : o));
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     assert.equal(await page.getByTestId("ops-rev-" + t.id).count(), 0, "the acknowledged revision clears the alert");

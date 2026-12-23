@@ -45,7 +45,7 @@ module.exports = {
     name: quickPreview ? "كابتن NatureCare — معاينة" : preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
     slug: quickPreview ? previewProject.slug : "naturecare-captain",
     ...(quickPreview ? {owner:previewProject.owner} : {}),
-    version: quickPreview ? previewProject.version : preview ? "4.1.95" : "4.1.6",
+    version: quickPreview ? previewProject.version : preview ? "4.1.96" : "4.1.7",
     orientation: "default",
     scheme: sharedPreview || quickPreview ? "naturecare-captain-preview" : "naturecare-captain",
     icon: "./assets/captain-512.png",
@@ -53,7 +53,7 @@ module.exports = {
     newArchEnabled: true,
     android: {
       package: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
-      versionCode: quickPreview ? previewProject.versionCode : preview ? 40195 : 40106,
+      versionCode: quickPreview ? previewProject.versionCode : preview ? 40196 : 40107,
       allowBackup: false,
       ...(firebaseConfigured
         ? { googleServicesFile: google }

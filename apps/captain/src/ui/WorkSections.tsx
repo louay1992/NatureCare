@@ -29,7 +29,7 @@ export function WorkSections({children,finding,closeSearch}:{children:React.Reac
   const q=finding?normalize(query):"";
   const shown=items.filter(({props:p})=>finding?normalize(p.title+" "+(p.detail??"")).includes(q)
     :tab===-2?!!p.badge:section(p.testID)===tab);
-  return <View style={{gap:10}}>
+  return <View style={{gap:10,marginTop:-4}}>
     {finding?<View style={[s.input,s.row,{gap:8,paddingVertical:0}]}>
       <Icon name="search" size={18}/>
       <TextInput autoFocus testID="section-query" accessibilityLabel="ابحث في الأقسام" value={query} onChangeText={search}
@@ -41,7 +41,7 @@ export function WorkSections({children,finding,closeSearch}:{children:React.Reac
         <Text style={{flex:1,fontWeight:"700"}}>بانتظارك</Text>
         <Pressable accessibilityRole="button" accessibilityState={{selected:tab===-2}} onPress={()=>choose(tab===-2?0:-2)}
           style={[s.row,{minHeight:48}]}>
-         <Text style={{fontSize:14,fontWeight:"700",color:colors.primary}}>{tab===-2?"عرض الأقسام":"كل المهام · "+tasks}</Text><Icon name="chev" size={14}/>
+         <Text style={{fontSize:14,fontWeight:"700",color:colors.primary}}>{tab===-2?"عرض الأقسام":"كل المهام · "+tasks}</Text><Icon name="leftArrow" size={14}/>
         </Pressable>
        </View>
        <View style={[s.row,{backgroundColor:colors.card,borderWidth:1,borderColor:colors.border,borderRadius:16,gap:0,marginTop:-6,paddingVertical:7}]}>
@@ -65,7 +65,7 @@ export function WorkSections({children,finding,closeSearch}:{children:React.Reac
         <View style={{backgroundColor:colors.soft,width:37,height:37,borderRadius:12,alignItems:"center",justifyContent:"center"}}>{p.icon}</View>
         <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:14}}>{p.title}</Text>{!!p.detail&&<Text style={[s.muted,{fontSize:12}]}>{p.detail}</Text>}</View>
         {!!p.badge&&<Text style={{fontWeight:"700",fontSize:13,borderRadius:8,paddingHorizontal:6,backgroundColor:colors.soft}}>{p.badge}</Text>}
-        <Icon name="chev" size={14}/>
+        <Icon name="leftArrow" size={14}/>
       </Pressable>)}
     </View>:<Text style={s.muted}>{tab===-2&&!finding?"أنهيت كل المهام":"لا نتائج. جرّب اسم الإجراء أو جزءاً منه."}</Text>}
   </View>;
@@ -88,7 +88,7 @@ export function CashMatch({balance,currency,split,ledger}:{
   return <>
     <Pressable accessibilityRole="button" testID="cash-match" accessibilityLabel="مطابقة النقد" onPress={()=>setOpen(true)} style={[s.card,s.row,{flex:1,minHeight:65,padding:8,gap:6}]}>
       <View style={{backgroundColor:colors.soft,width:39,height:39,alignItems:"center",justifyContent:"center",borderRadius:13}}>
-        <Icon name="cash" size={21}/></View>
+        <Icon name="calc" size={21}/></View>
       <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>طابق النقد</Text><Text style={{fontSize:12,color:colors.muted}}>عدّ وتحقّق</Text></View>
     </Pressable>
     {open&&<Modal visible transparent onRequestClose={close}>
