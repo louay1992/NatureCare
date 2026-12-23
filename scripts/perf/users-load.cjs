@@ -3,15 +3,19 @@
 // a database URL, so it cannot reach production or the preview.
 //
 //   node scripts/perf/catalogue-delta-load.cjs --skus 2000 --keep /var/tmp/nc-load --build-only      (once, 1-2 minutes)
-//   node scripts/perf/users-load.cjs --dir /var/tmp/nc-load [--steps 100,300,1000] [--seconds 15] [--cpus 2]
-//     [--pool 10] [--think 10] [--scenario rush|browse|both] [--probe-only | --no-probe] [--old-app] [--out <file>]
+//   node scripts/perf/users-load.cjs --dir /var/tmp/nc-load [--steps 100,300,1000] [--seconds 60] [--cpus 2]
+//     [--pool 10] [--think 10] [--sell 12] [--scenario browse|rush|store|all] [--probe-only | --no-probe] [--old-app] [--out <file>]
 //
 // What a virtual user is: a phone (or a console) that opens its app and then browses.
-// - Opening sends the calls the app sends (apps/marketer/src/live, apps/captain/src/services/api.ts load(),
-//   console-data.js load()), at most 5 at once from a phone (OkHttp's limit per host) and 6 from the console (its ReadPool).
+// - Opening sends the calls the app sends (apps/marketer/src/live and live/supervisor, apps/captain/src/services/api.ts
+//   load(), and in the console load() and its home), at most 5 at once from a phone (OkHttp's limit per host) and 6 from the
+//   console (its ReadPool).
 // - Browsing sends one screen's calls, then waits a think time (--think seconds on average, 0.5x to 1.5x).
-// - One marketer screen in twelve quotes an order and submits it, so writes run under the reads.
+// - One marketer screen in twelve (--sell) quotes an order and submits it, so writes run under the reads. That is an order
+//   every two minutes from each marketer, far more than a real day; --sell 120 is one every twenty minutes.
 // The mix of 1,000: 890 marketers, 50 supervisors, 40 captains, 20 console sessions.
+// Not in it: photos and files (Storage and its CDN), the Edge Functions, Realtime, sign-in, a first install's whole catalogue
+// (every phone here holds one), the order tracking page and the screens nobody opens often.
 //
 // What stands for the server: PostgREST's pool (--pool connections, a request that waits 10 s for one fails, as PGRST003
 // does), each call in its own transaction with the role, the claims, the 8 s statement timeout and the pre-request check
@@ -20,6 +24,9 @@
 //
 // Steps of "rush": every user of the step opens the app at a random moment of the window and then browses until it ends.
 // Steps of "browse": the users already have the app open. Each step starts with the queue empty.
+// Steps of "store": customers without an account, each opening a seller's link once at a random moment of the window (the
+// customer app reads the store once and keeps it). Forty stores of 30 products, ten of 200.
+// The window must be long enough for the queue to settle: with 12 seconds, 1,000 users looked served while 700 calls waited.
 // The times come from this machine's cores, not from production; the call counts, rows and the order of the slow
 // functions carry over, and a breaking point is reported as calls a second, not as a promise about production.
 const fs = require('node:fs');
@@ -35,11 +42,12 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) =>
 }, []));
 const DIR = path.resolve(args.dir || '/var/tmp/nc-load');
 const STEPS = (args.steps || '100,300,1000').split(',').map(Number);
-const SECONDS = Number(args.seconds || 15);
+const SECONDS = Number(args.seconds || 60);
 const POOL = Number(args.pool || 10);
 const CPUS = Number(args.cpus || 2);
 const THINK = Number(args.think || 10);
-const SCENARIO = args.scenario || 'both';
+const SELL = Number(args.sell || 12);
+const SCENARIO = args.scenario || 'all';
 const ACQUIRE_MS = 10000;
 const CLIENT_MS = 15000;
 const BIN = process.env.NC_PG17_BIN || '/usr/lib/postgresql/17/bin';
@@ -93,12 +101,19 @@ async function prepare(db) {
     insert into naturecare_private.otp_verified_sessions(session_id,user_id) select md5('mu'||i)::uuid,md5('mu'||i)::uuid from generate_series(1,5400) i on conflict do nothing;
     insert into auth.sessions(id,user_id) select md5('supu'||i)::uuid,md5('supu'||i)::uuid from generate_series(1,100) i on conflict do nothing;
     insert into naturecare_private.otp_verified_sessions(session_id,user_id) select md5('supu'||i)::uuid,md5('supu'||i)::uuid from generate_series(1,100) i on conflict do nothing;
+    insert into public.seller_stores(id,seller_auth_id,code,display_name,status,published_revision,published_at)
+      select md5('store'||i)::uuid,md5('mu'||i)::uuid,'LOAD'||lpad(i::text,3,'0'),'Load store '||i,'active',1,now() from generate_series(1,50) i on conflict do nothing;
+    insert into public.seller_showcases(store_id,draft,published,prices)
+      select md5('store'||i)::uuid,'{}','{}',(select jsonb_object_agg(p.id,1000) from (select id from public.products order by md5(id::text||i) limit case when i%5=0 then 200 else 30 end) p)
+      from generate_series(1,50) i on conflict do nothing;
     commit;`);
 }
 const claims = (s) => {
+  if (s.role === 'anon') return '{"role":"anon"}';
   const at = Math.floor(Date.now() / 1000) - 60;
   return JSON.stringify({ email: s.email, sub: s.uid, role: 'authenticated', aal: 'aal2', iat: at, session_id: s.uid, amr: [{ method: 'password', timestamp: at }] });
 };
+const guest = (i) => ({ kind: 'customer', role: 'anon', limit: 5, store: 'LOAD' + String(1 + i % 50).padStart(3, '0') });
 function userOf(i) {
   const k = i % 100;
   if (k < 2) { const n = 1 + Math.floor(i / 100) * 2 + k; return { kind: 'console', limit: 6, uid: u('admin'), email: 'admin@load.test', n }; }
@@ -117,6 +132,7 @@ const setRows = (name, sig, params) => ({ name, sql: `select coalesce(jsonb_agg(
 const BALANCE = args['old-app']
   ? { marketer: f('personal_order_context'), supervisor: f('supervisor_personal_order_context') }
   : { marketer: f('personal_order_access', 'false'), supervisor: f('personal_order_access', 'true') };
+const today = () => new Date().toISOString().slice(0, 10);
 const OPEN = {
   marketer: [
     [f('marketer_session_check'), f('staff_my_profile'), f('my_access')],
@@ -129,8 +145,9 @@ const OPEN = {
   supervisor: [
     [f('supervisor_session'), f('staff_my_profile')],
     [f('supervisor_catalogue_sync', '$1,$2', (s) => [s.cursor || null, null]), BALANCE.supervisor,
-      f('commerce_team_console', '$1::uuid', (s) => [s.team]), f('app_brand_logo', "'supervisor'")],
+      f('supervisor_home', '$1::uuid,30', (s) => [s.team]), f('app_brand_logo', "'supervisor'")],
   ],
+  customer: [[f('customer_store', '$1', (s) => [s.store])]],
   captain: [
     [f('subscription_access')],
     [setRows('working_orders', '200,$1::uuid', (s) => [s.captain]),
@@ -151,7 +168,9 @@ const OPEN = {
       rows('captain_payments', 'select captain_id,amount,note,created_at,kind from public.captain_payments order by created_at desc limit 100'),
       rows('notifications', "select title,body,created_at,kind from public.notifications where audience='admin' order by created_at desc limit 100"),
       f('commerce_sales_results'), rows('price_requests', "select id,order_id,status,reason,old_total,new_total from public.price_requests where status='pending' order by created_at"),
-      f('earnings_admin_overview'), f('admin_leadership_summary')],
+      f('earnings_admin_overview'), f('admin_leadership_summary'), f('admin_attention'), f('admin_stock_attention'),
+      f('admin_wait_supply_drafts'), f('admin_open_inquiry_count'), f('admin_home_trends', '14')],
+    [f('admin_profitability_report', '$1::jsonb', () => [{ from: today(), to: today(), date_basis: 'delivered', limit: 1 }])],
   ],
 };
 // One screen of browsing: the calls it sends together.
@@ -165,7 +184,9 @@ const SCREENS = {
     () => [f('marketer_live_orders')],
   ],
   supervisor: [
-    () => [f('commerce_team_console', '$1::uuid', (s) => [s.team])],
+    () => [f('supervisor_home', '$1::uuid,30', (s) => [s.team])],
+    () => [f('supervisor_members', "$1::uuid,'all',null,30,30,0", (s) => [s.team])],
+    () => [f('supervisor_team_orders', "$1::uuid,'all',30,null,null,null,30", (s) => [s.team])],
     () => [f('supervisor_catalogue_sync', '$1,$2', (s) => [s.cursor || null, null])],
     () => [BALANCE.supervisor],
   ],
@@ -208,11 +229,10 @@ async function call(gate, s, c, out) {
   const t0 = performance.now();
   let waited = 0; let error = null; let text = null;
   try {
-    await gate.take();
-    waited = performance.now() - t0;
+    try { await gate.take(); } finally { waited = performance.now() - t0; }
     const db = await gate.pool.connect();
     try {
-      await db.query("begin; set local role authenticated; set local statement_timeout = '8s'");
+      await db.query(`begin; set local role ${s.role || 'authenticated'}; set local statement_timeout = '${s.role === 'anon' ? 3 : 8}s'`);
       await db.query("select set_config('request.jwt.claims',$1,true),set_config('request.path',$2,true)", [claims(s), c.name.startsWith('table ') ? '/' + c.name.slice(6) : '/rpc/' + c.name]);
       await db.query('select public.enforce_subscription_request()');
       text = (await db.query(c.sql, c.params(s))).rows[0]?.r ?? null;
@@ -252,7 +272,7 @@ async function sell(gate, s, out) {
   try { s.sale.revision = JSON.parse(await call(gate, s, QUOTE, out)).revision; await call(gate, s, SUBMIT, out); } catch { /* counted */ }
 }
 async function browse(gate, s, out) {
-  if (s.kind === 'marketer' && random() < 1 / 12) return sell(gate, s, out);
+  if (s.kind === 'marketer' && random() < 1 / SELL) return sell(gate, s, out);
   let list = pick(SCREENS[s.kind])();
   if (!s.order) list = list.filter((c) => !/order_followup|order_events/.test(c.name));
   learn(s, (await together(gate, s, list, out)).texts);
@@ -286,10 +306,11 @@ async function holdCatalogue(gate, db, users) {
 // ---------------------------------------------------------------- the run
 const newOut = () => ({ calls: {}, ms: [], wait: [], errors: {}, opens: {}, bytes: 0, closed: false });
 async function step(gate, db, pid, scenario, users) {
-  const out = newOut(); const list = Array.from({ length: users }, (_, i) => userOf(i));
+  const out = newOut(); const list = Array.from({ length: users }, (_, i) => (scenario === 'store' ? guest(i) : userOf(i)));
   await holdCatalogue(gate, db, list);
   const t0 = performance.now(); const until = t0 + SECONDS * 1000; const cpu0 = postgresCpu(pid);
   const running = list.map(async (s) => {
+    if (scenario === 'store') { await sleep(random() * SECONDS * 1000); return open(gate, s, out); }
     if (scenario === 'rush') { await sleep(random() * SECONDS * 1000 * 0.75); if (performance.now() < until) await open(gate, s, out); }
     else await sleep(random() * THINK * 1000);
     while (performance.now() < until) { await browse(gate, s, out); await sleep(Math.max(0, Math.min(until - performance.now(), THINK * 1000 * (0.5 + random())))); }
@@ -300,7 +321,7 @@ async function step(gate, db, pid, scenario, users) {
   await Promise.all(running);   // what was already asked for finishes and is counted: a late answer is part of the step
   out.closed = true;
   const failed = Object.values(out.errors).reduce((a, b) => a + b, 0);
-  const r = { scenario, users, calls: out.ms.length, calls_per_s: round(out.ms.length / SECONDS), p50: pct(out.ms, 50), p95: pct(out.ms, 95), p99: pct(out.ms, 99),
+  const r = { scenario, users, seconds: SECONDS, ...(scenario === 'browse' ? {} : { opens_per_s: round(users / (SECONDS * (scenario === 'rush' ? 0.75 : 1))) }), calls: out.ms.length, calls_per_s: round(out.ms.length / SECONDS), p50: pct(out.ms, 50), p95: pct(out.ms, 95), p99: pct(out.ms, 99),
     wait_p95: pct(out.wait, 95), failed, failed_pct: round(100 * failed / Math.max(1, out.ms.length), 2), errors: out.errors, cores: round(cores, 2), backlog_at_end: backlog,
     mb: round(out.bytes / 1e6), opens: Object.fromEntries(Object.entries(out.opens).map(([k, x]) => [k, { n: x.n, p50: pct(x.ms, 50), p95: pct(x.ms, 95), with_a_failed_call: x.partial }])) };
   r.top = Object.entries(out.calls).map(([name, x]) => ({ name, n: x.n, db_s: round(x.work / 1000), avg_ms: round(x.work / x.n), p95: pct(x.ms, 95), errors: Object.keys(x.errors).length ? x.errors : undefined, sample: x.sample }))
@@ -309,8 +330,8 @@ async function step(gate, db, pid, scenario, users) {
 }
 async function probe(gate) {   // each call alone, three times: the cost of one call with nothing else running
   const out = {}; const seen = new Set();
-  for (const s of [userOf(11), userOf(12), userOf(13), userOf(6), userOf(7), userOf(2), userOf(3), userOf(0)]) {
-    const one = newOut(); await open(gate, s, one); for (const make of SCREENS[s.kind]) { const l = make().filter((c) => s.order || !/order_followup|order_events/.test(c.name)); await together(gate, s, l, one); }
+  for (const s of [userOf(11), userOf(12), userOf(13), userOf(6), userOf(7), userOf(2), userOf(3), userOf(0), guest(0), guest(4)]) {
+    const one = newOut(); await open(gate, s, one); for (const make of SCREENS[s.kind] ?? []) { const l = make().filter((c) => s.order || !/order_followup|order_events/.test(c.name)); await together(gate, s, l, one); }
     s.limit = 1; await open(gate, s, one); if (s.kind === 'marketer') await sell(gate, s, one);
     for (const [name, x] of Object.entries(one.calls)) {
       const o = out[s.kind + ' ' + name] || (out[s.kind + ' ' + name] = { ms: [], errors: {} });
@@ -327,7 +348,7 @@ async function probe(gate) {   // each call alone, three times: the cost of one 
   if (report.probe.length) console.log('one call alone (ms)'); if (report.probe.length) console.table(report.probe.slice(0, 25).map((x) => ({ ...x, errors: x.errors && JSON.stringify(x.errors) })));
   for (const x of report.probe.filter((y) => y.errors)) console.log('FAILS ALONE', x.name, JSON.stringify(x.errors), x.sample);
   if (!args['probe-only']) {
-    for (const scenario of SCENARIO === 'both' ? ['browse', 'rush'] : [SCENARIO]) for (const users of STEPS) {
+    for (const scenario of SCENARIO === 'all' ? ['browse', 'rush', 'store'] : SCENARIO.split(',')) for (const users of STEPS) {
       const r = await step(gate, db, pid, scenario, users); report.steps.push(r);
       console.log(`${scenario} ${users}: ${r.calls_per_s} calls/s, p50 ${r.p50} p95 ${r.p95} p99 ${r.p99} ms, wait p95 ${r.wait_p95} ms, failed ${r.failed_pct}% ${JSON.stringify(r.errors)}, cores ${r.cores}, opens ${JSON.stringify(r.opens)}`);
       if (users === STEPS.at(-1)) console.table(r.top.slice(0, 12).map(({ name, n, db_s, avg_ms, p95, errors }) => ({ name, n, db_s, avg_ms, p95, errors: errors && JSON.stringify(errors) })));

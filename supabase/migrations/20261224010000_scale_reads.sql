@@ -13,15 +13,15 @@
 -- * captain_balances read a captain's delivered orders once for each of its seven totals. It now reads them once.
 -- * norm_phone (the key of orders_customer_phone_norm_idx, called for every row of the two above) keeps its plan. The
 --   same text comes out, so the index stays valid.
-set local lock_timeout = '5s';
 
 -- ---------------------------------------------------------------- indexes for the orders lists
+-- The first column of orders_captain_created and of orders_captain_tracking: a third copy only slows the writes. It goes
+-- first: its lock is the stronger one, and taking it after the others could meet a captain's update half way.
+drop index if exists public.idx_orders_captain_id;
 -- A captain's newest closed orders, and everybody's open ones (a small index: closed orders leave it).
 create index if not exists orders_captain_created on public.orders (captain_id, created_at desc, id desc);
 create index if not exists orders_open on public.orders (captain_id, created_at desc)
   where status not in ('delivered', 'returned', 'cancelled');
--- The first column of orders_captain_created and of orders_captain_tracking: a third copy only slows the writes.
-drop index if exists public.idx_orders_captain_id;
 
 create or replace function public.norm_phone(p text) returns text language plpgsql immutable set search_path = '' as $$
 begin return (
@@ -47,27 +47,32 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- ---------------------------------------------------------------- the working list of the captain and the console
--- plpgsql with a custom plan: with p_captain known, «captain_id = p_captain» can use the indexes above.
+-- The orders are chosen first, with or without a captain, so that each case has its own index. (One query for both needs
+-- plan_cache_mode = force_custom_plan, which also plans every query of the functions it calls again, order by order: 0.9 s
+-- instead of 0.3 s for 1,300 orders.)
 create or replace function public.working_orders(p_history_limit integer default 300, p_captain uuid default null)
-returns jsonb language plpgsql stable security invoker set search_path = 'public' set plan_cache_mode = 'force_custom_plan' as $$
+returns jsonb language plpgsql stable security invoker set search_path = 'public' as $$
+declare v_ids uuid[]; v_closed integer := greatest(0,least(coalesce(p_history_limit,300),1000));
 begin
- return (with chosen as (
-  select o.* from orders o
-   where (p_captain is null or o.captain_id=p_captain) and o.status not in ('delivered','returned','cancelled')
-  union all (select o.* from orders o
-   where (p_captain is null or o.captain_id=p_captain) and o.status in ('delivered','returned','cancelled')
-   order by o.created_at desc,o.id desc limit greatest(0,least(coalesce(p_history_limit,300),1000)))
- ), marks as (
-  select * from public.order_marks(array(select id from chosen))
- ) select coalesce(jsonb_agg(to_jsonb(o)||jsonb_build_object('order_items',
+ if p_captain is null then
+  v_ids := array(select o.id from orders o where o.status not in ('delivered','returned','cancelled'))
+   || array(select o.id from orders o where o.status in ('delivered','returned','cancelled')
+     order by o.created_at desc,o.id desc limit v_closed);
+ else
+  v_ids := array(select o.id from orders o where o.captain_id=p_captain and o.status not in ('delivered','returned','cancelled'))
+   || array(select o.id from orders o where o.captain_id=p_captain and o.status in ('delivered','returned','cancelled')
+     order by o.created_at desc,o.id desc limit v_closed);
+ end if;
+ return (with marks as materialized (select * from public.order_marks(v_ids))
+  select coalesce(jsonb_agg(to_jsonb(o)||jsonb_build_object('order_items',
     coalesce((select jsonb_agg(jsonb_build_object('id',i.id,'product_id',i.product_id,'qty',i.qty,
      'unit_price',i.unit_price,'list_price',i.list_price,'products',jsonb_build_object('name',p.name,'pack_of',p.pack_of,'pack_size',p.pack_size),
      'offer',i.offer-'regular_admin_price'-'admin_price') order by i.id)
      from order_items i join products p on p.id=i.product_id where i.order_id=o.id),'[]'::jsonb),
-    'duplicates',coalesce((select jsonb_agg(jsonb_build_object('order_no',n) order by n)
-     from marks m cross join unnest(m.duplicate_nos) n where m.order_id=o.id),'[]'::jsonb),
-    'trusted_customer',coalesce((select m.trusted_customer from marks m where m.order_id=o.id),false))
-    order by o.created_at desc,o.id desc),'[]'::jsonb) from chosen o);
+    'duplicates',coalesce((select jsonb_agg(jsonb_build_object('order_no',n) order by n) from unnest(m.duplicate_nos) n),'[]'::jsonb),
+    'trusted_customer',coalesce(m.trusted_customer,false))
+    order by o.created_at desc,o.id desc),'[]'::jsonb)
+  from orders o left join marks m on m.order_id=o.id where o.id=any(v_ids));
 end $$;
 
 -- ---------------------------------------------------------------- the captains' balances, one read of the orders
@@ -133,6 +138,7 @@ begin
 end $$;
 
 -- The filters of order_matches as a condition on «o», the same rule for each key. check_order_filters runs before it.
+-- A filter added to order_matches is added here too: the list would otherwise ignore it.
 -- The keys that need another table's rules stay with order_matches, called only for the orders the rest lets through.
 create function naturecare_private.order_filter_sql(f jsonb) returns text
 language plpgsql stable set search_path = '' as $$

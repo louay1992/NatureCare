@@ -6,7 +6,11 @@
 --
 -- A plain CREATE INDEX: these tables hold at most a few thousand rows today, so each takes milliseconds. On a project whose
 -- tables are large, create them first by hand with CONCURRENTLY; the file then finds them.
-set local lock_timeout = '5s';
+
+-- The unique price_requests_one_pending is the same index on the same rows; captain_payments_recent starts with captain_id.
+-- They go first: a drop takes a stronger lock than a new index, and taking it later could meet a write half way.
+drop index if exists public.price_requests_pending_order;
+drop index if exists public.idx_captain_payments_captain_id;
 
 -- Points: a returned order, or a correction, looks for its lot.
 create index if not exists marketer_point_lots_order_ref on naturecare_private.marketer_point_lots (order_ref) where order_ref is not null;
@@ -26,7 +30,3 @@ create index if not exists price_requests_order on public.price_requests (order_
 -- Notices that name an order or a product.
 create index if not exists marketer_notices_order on naturecare_private.marketer_notices (order_id) where order_id is not null;
 create index if not exists marketer_notices_product on naturecare_private.marketer_notices (product_id) where product_id is not null;
-
--- The unique price_requests_one_pending is the same index on the same rows; captain_payments_recent starts with captain_id.
-drop index if exists public.price_requests_pending_order;
-drop index if exists public.idx_captain_payments_captain_id;

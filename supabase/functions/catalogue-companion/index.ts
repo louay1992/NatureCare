@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { businessRequestOrigin, marketerRequestOrigin } from "../_shared/app-origins.ts";
 import { runtimeSettings } from "../_shared/runtime-settings.ts";
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { validNeed, prompt, consult, remembered } from "./policy.js";
 
 const url = Deno.env.get("SUPABASE_URL")!;
@@ -11,7 +12,7 @@ const {appOrigin} = runtimeSettings(Deno.env);
 const auth = { persistSession:false, autoRefreshToken:false, detectSessionInUrl:false };
 const meter = service ? createClient(url, service, {auth}) : null;
 
-Deno.serve(async (req:Request) => {
+serveWithDiagnostics("catalogue-companion", async (req:Request) => {
   const origin=req.headers.get("origin");
   const allowed=marketerRequestOrigin(origin,appOrigin);
   if(!allowed)return new Response(null,{status:403});

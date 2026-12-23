@@ -77,13 +77,14 @@ export async function consult(mode,input,account,invoke){
 }
 /** One paid call per question: the same question, with the same product facts, gets the answer kept for it (a week,
  *  20261224020000_ai_answer_cache.sql). The key is a fingerprint, so the words of a question are never stored, and a product
- *  whose facts change is a new question. No answer is lost when the kept ones cannot be read or written: it is asked again. */
+ *  whose facts change is a new question. An answer that settles nothing is not kept, so asking again can do better. No answer
+ *  is lost when the kept ones cannot be read or written: it is asked again. */
 export async function remembered(mode,input,account,ask){
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([mode,input])));
  const p_key=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
  const kept=await account('ai_answer_read',{p_key}).catch(()=>null);
  if(kept)return kept;
  const answer=await ask();
- if(answer)await account('ai_answer_keep',{p_key,p_answer:answer}).catch(()=>null);
+ if(answer&&!['other','unclear'].includes(answer.choice))await account('ai_answer_keep',{p_key,p_answer:answer}).catch(()=>null);
  return answer;
 }

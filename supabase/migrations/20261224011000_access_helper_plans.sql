@@ -9,7 +9,6 @@
 -- arguments, results, STABLE, SECURITY DEFINER, search_path, owner and grants stay (create or replace keeps the last two).
 -- tests/access-helper-plans.test.cjs asks the old and the new ones the same questions for every kind of session: roles,
 -- inactive accounts, limited administrators, expired sessions and subscriptions, maintenance, telecom and customers.
-set local lock_timeout = '5s';
 
 create or replace function public.is_telecom_session() returns boolean language plpgsql stable security definer set search_path = '' as $$
 begin return (

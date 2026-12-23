@@ -1,9 +1,9 @@
 // The server's health in one answer (/api/health and health.html). Read-only, with the public key only: it says whether a
 // part answers and how fast, never what is in it.
-/** 503 when the service does not work, so an uptime service needs no rule of its own. The site answers from its own copy for
- *  15 seconds: however often it is asked, the server is asked four times a minute. */
+/** 503 when the service does not work, so an uptime service needs no rule of its own. The site keeps one copy for 15 seconds,
+ *  shared by its edge servers (durable) and by every address that differs only after the «?» (query=none). */
 export const healthResponse = (answer) => Response.json(answer, { status: answer.ok ? 200 : 503,
-  headers: { 'cache-control': 'no-store', 'netlify-cdn-cache-control': 'public, max-age=15' } });
+  headers: { 'cache-control': 'no-store', 'netlify-cdn-cache-control': 'public, durable, max-age=15', 'netlify-vary': 'query=none' } });
 
 export async function checkHealth({ config, fetch = globalThis.fetch, now = Date.now, timeout = 3000 }) {
   const headers = { apikey: config.supabaseAnonKey, 'content-type': 'application/json' };

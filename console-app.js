@@ -779,7 +779,7 @@ async function exportOrders(){
  const session=generation, f=structuredClone(state.orders.filters);
  const current=()=>session===generation&&state.route==='orders'&&JSON.stringify(f)===JSON.stringify(state.orders.filters);
  try{
-  const data=await backend.orderExport(serverFilters(f));
+  const data=await backend.orderExport(serverFilters(f),(done,total)=>{if(current())notify('جارٍ تجهيز ملف الطلبات… '+done+' من '+Math.min(total,5000));});
   if(!current())return;
   const labels={};
   for(const key of ['provinces','areas','warehouses','products','captains']){

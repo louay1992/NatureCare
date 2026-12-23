@@ -11,10 +11,10 @@
   const EVERY = 30000;
   const clock = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
   const names = (parts) => parts.map((part) => PARTS[part.name][0]).join('، ');
-  let timer = 0, asking = false, answered = false;
+  let timer = 0, asking = false, answered = false, pressed = false;
 
   // `said` is what a screen reader hears: when the result changes, and after every press of the button.
-  function show(state, title, note, pressed) {
+  function show(state, title, note) {
     const changed = $('health-title').textContent !== title || $('health-note').textContent !== note;
     page.dataset.state = state;
     if (!changed && !pressed) return;
@@ -37,11 +37,9 @@
       return row;
     }));
   }
-  async function check(pressed = false) {
+  async function check() {
     if (asking) return;
     asking = true; clearTimeout(timer);
-    // Only a press changes the button, and it stays focusable: `disabled` would drop the keyboard's place.
-    if (pressed) { button.setAttribute('aria-disabled', 'true'); button.textContent = 'نفحص…'; }
     try {
       const answer = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
       const health = await answer.json();
@@ -51,23 +49,28 @@
       const unknown = parts.filter((part) => !['ok', 'down', 'high', 'late'].includes(part.state));
       rows(parts); answered = true;
       $('health-time').textContent = 'آخر جواب: ' + clock.format(new Date());
-      if (!health.ok) show('down', 'الخدمة متوقفة الآن', `متوقف: ${names(down)}. إن لم يعد خلال دقائق، افتح لوحة Supabase وتحقق من حالة المشروع.`, pressed);
-      else if (health.maintenance) show('warn', 'الخدمة في وضع الصيانة', 'التطبيقات متوقفة مؤقتًا بقرار من المالك.', pressed);
-      else if (weak.length) show('warn', 'الخدمة تعمل مع ملاحظة', `التطبيقات تعمل. يحتاج متابعة: ${names(weak)}.`, pressed);
-      else if (unknown.length) show('ok', 'الخدمة تعمل', `لم تُعرف حالة: ${names(unknown)}.`, pressed);
-      else show('ok', 'الخدمة تعمل', 'كل الأجزاء أجابت.', pressed);
+      if (!health.ok) show('down', 'الخدمة متوقفة الآن', `متوقف: ${names(down)}. إن لم يعد خلال دقائق، افتح لوحة Supabase وتحقق من حالة المشروع.`);
+      else if (health.maintenance) show('warn', 'الخدمة في وضع الصيانة', 'التطبيقات متوقفة مؤقتًا بقرار من المالك.');
+      else if (weak.length) show('warn', 'الخدمة تعمل مع ملاحظة', `التطبيقات تعمل. يحتاج متابعة: ${names(weak)}.`);
+      else if (unknown.length) show('ok', 'الخدمة تعمل', `لم تُعرف حالة: ${names(unknown)}.`);
+      else show('ok', 'الخدمة تعمل', 'كل الأجزاء أجابت.');
     } catch {
       // No answer says nothing about the service: the last result stays, with its own time, under a neutral heading.
       if (!answered) rows(Object.keys(PARTS).map((name) => ({ name, state: 'unknown' })));
-      if (navigator.onLine === false) show('idle', 'جهازك غير متصل بالإنترنت', answered ? 'القائمة من آخر جواب. نعيد الفحص عند عودة الاتصال.' : 'نعيد الفحص عند عودة الاتصال.', pressed);
-      else show('idle', 'لم يكتمل الفحص', answered ? 'لم يصل جواب من الموقع، والقائمة من آخر جواب. نعيد المحاولة كل 30 ثانية.' : 'لم يصل جواب من الموقع. نعيد المحاولة كل 30 ثانية.', pressed);
+      if (navigator.onLine === false) show('idle', 'جهازك غير متصل بالإنترنت', answered ? 'القائمة من آخر جواب. نعيد الفحص عند عودة الاتصال.' : 'نعيد الفحص عند عودة الاتصال.');
+      else show('idle', 'لم يكتمل الفحص', answered ? 'لم يصل جواب من الموقع، والقائمة من آخر جواب. نعيد المحاولة كل 30 ثانية.' : 'لم يصل جواب من الموقع. نعيد المحاولة كل 30 ثانية.');
     } finally {
-      asking = false;
+      asking = pressed = false;
       button.removeAttribute('aria-disabled'); button.textContent = 'افحص الآن';
       if (!document.hidden) timer = setTimeout(() => void check(), EVERY);
     }
   }
-  button.addEventListener('click', () => void check(true));
+  // Only a press changes the button, and it stays focusable: `disabled` would drop the keyboard's place. A press during a
+  // check waits for that check's answer.
+  button.addEventListener('click', () => {
+    pressed = true; button.setAttribute('aria-disabled', 'true'); button.textContent = 'نفحص…';
+    void check();
+  });
   addEventListener('online', () => void check());
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else void check(); });
   rows(Object.keys(PARTS).map((name) => ({ name, state: 'wait' })));

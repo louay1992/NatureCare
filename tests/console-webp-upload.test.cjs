@@ -17,3 +17,14 @@ test('a photo is stored as WebP for the screens, with its original kept aside',a
  assert.deepEqual([stored.mime,stored.bytes,stored.width,stored.height],['image/webp',120_000,1600,1200]);
  assert.deepEqual(uploads,[{path:id+'.webp',body:copy,type:'image/webp'},{path:'originals/'+id+'.jpg',body:photo,type:'image/jpeg'}]);
 });
+
+test('a photo whose original cannot be kept is not saved in silence',async()=>{
+ const {ConsoleBackend}=await import('../console-data.js');
+ let tries=0;
+ const backend=new ConsoleBackend({storage:{from:()=>({
+  upload:async path=>path.startsWith('originals/')&&++tries?{error:{message:'full'}}:{error:null},
+  getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}}),
+ })}});
+ await assert.rejects(backend.uploadPicture({type:'image/jpeg',size:900_000},{shrink:async()=>({blob:{size:1},width:1,height:1})}),/الأصل/);
+ assert.equal(tries,2);
+});

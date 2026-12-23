@@ -1,11 +1,12 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { handler } from "./handler.js";
 
 const env = (key: string) => Deno.env.get(key);
 const client = createClient(env("SUPABASE_URL")!, env("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: {persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}
 });
-Deno.serve(handler({
+serveWithDiagnostics("telecom-worker", handler({
   env,
   async catalogTarget(jwt: string, provider: string) {
     const {data:identity,error:authError} = await client.auth.getUser(jwt);
