@@ -1,4 +1,4 @@
--- The captain's wage on a full return of an order whose delivery an offer waived (owner's decision, 23 December 2026).
+-- The captain's wage on a full return of an order whose delivery he did not collect (owner's decisions, 23 December 2026).
 --
 -- The company bears the waived delivery and the captain's wage stays the whole delivery fee (20261207150000, rules 6
 -- and 7): at delivery he owes the products less the discount and the waived part. When such an order comes back whole,
@@ -9,12 +9,11 @@
 --
 -- What this does:
 --   1) naturecare_private.order_return_wage(order): the part of the delivery the captain did not collect
---      (delivery_discount), which the company owes him on a returned order; 0 for every other order. It covers what an
---      offer waived and the express extra a seller pays from her profit (express_contract payer 'profit'): the owner
---      decided on 23 December 2026 that the company bears that extra too on a full return, and her net from the order
---      is already 0 then (her profit, the extra taken from it, is reversed whole). Only a captain's delivery (not a
---      shipping company's), not a purchase from the seller's balance, and not a reward-voucher order (the owner kept
---      those as they are: their return is computed differently).
+--      (delivery_discount), which the company owes him on a returned order; 0 for every other order. The owner decided
+--      on 23 December 2026 that the company bears all of it on a full return: what an offer waived, what a reward voucher
+--      waived, and the express extra a seller pays from her profit (express_contract payer 'profit'; her net from the
+--      order is already 0 then, her profit, the extra taken from it, being reversed whole). Only a captain's delivery
+--      (not a shipping company's) and not a purchase from the seller's balance.
 --   2) trg_custody_order posts it once, when the order goes from delivered to returned: the usual reversal of what he
 --      owed, then one 'collection_adjust' of minus the waived part with its own note. A later update of a returned order
 --      posts nothing, and a unique index refuses a second one. The entry stays with the captain who delivered.
@@ -38,7 +37,7 @@ create function naturecare_private.order_return_wage(o public.orders) returns nu
 language sql stable security definer set search_path = '' as $$
   select case when o.status = 'returned' and o.captain_id is not null and o.delivered_at is not null
       and o.fulfillment_type is distinct from 'shipping' and o.order_source is distinct from 'personal_wallet'
-      and o.reward_voucher is null and coalesce(o.delivery_discount, 0) > 0
+      and coalesce(o.delivery_discount, 0) > 0
     then coalesce(o.delivery_discount, 0)
     else 0 end
 $$;
