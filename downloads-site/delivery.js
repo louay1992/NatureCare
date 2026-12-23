@@ -45,7 +45,7 @@ function instructions(key){
 }
 NC.install=function(mode){
  const env=device(),target=env.inside?'inside':env.ios?'ios':env.android?'android':'desktop'
- const host=NC.modal({title:'افتحي تطبيقك',width:472,className:'dl-center',onClose(){
+ const host=NC.modal({title:NC.config.cta,width:472,className:'dl-center',onClose(){
     removeEventListener('offline',network);removeEventListener('online',network)
     removeEventListener('pageshow',network)
  }})

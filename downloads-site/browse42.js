@@ -187,9 +187,7 @@ NC.browseHint=()=>{
   return help[key]||help.help
  }
  if(id==='tools'){
-  const wheel=$('#ng-wheel')
-  if(wheel&&wheel.getBoundingClientRect().top<innerHeight*.55)return help.plus
-  return help.target
+  return $('#ng-wheel')?.hidden===false?help.plus:help.target
  }
  return help[{order:'order',growth:'target',apps:'install',journeys:'order',voices:'team',help:'install'}[id]]||help.install
 }

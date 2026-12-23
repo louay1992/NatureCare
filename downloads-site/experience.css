@@ -7,7 +7,8 @@
 :is([data-season=neroli],[data-season=dusk]) :is(#hl em,.he-eyebrow){color:#f6d78d}
 :is([data-season=neroli],[data-season=dusk]) .he-cta .nc-primary{background:#f6d78d;color:#123826}
 :is([data-season=neroli],[data-season=dusk]) .he-scroll{color:#16371f}
-#anchor-cta{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));right:clamp(14px,3.2vw,60px);border-radius:52px;display:flex;align-items:center;justify-content:center;gap:9px;max-width:54vw;min-height:51px;padding:10px 21px;font-weight:700;background:#f5cb7c;color:#0d3624;z-index:42;box-shadow:0 0 0 1px #fff5 inset,0 8px 30px -8px #25160363;animation:ctaLift .47s var(--ease) backwards;transition:scale .26s var(--ease)}
+#anchor-cta{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));right:clamp(14px,3.2vw,60px);border-radius:52px;display:flex;align-items:center;justify-content:center;gap:9px;max-width:54vw;min-height:51px;padding:10px 21px;font-weight:700;background:#f5cb7c;color:#0d3624;z-index:42;box-shadow:0 0 0 1px #fff5 inset,0 8px 30px -8px #25160363;transition:scale .26s var(--ease),opacity .2s ease-out,translate .26s var(--ease)}
+#anchor-cta.is-away{opacity:0;translate:0 10px;pointer-events:none}
 #anchor-cta:hover{scale:1.035}#anchor-cta:active{scale:.965;transition-duration:var(--press-in)}#anchor-cta:hover svg{animation:dlHint .56s var(--ease)}
 @keyframes ctaLift{from{translate:0 32px;opacity:0}}
 #showroom{height:calc(100svh + 185svh);position:relative;background:#0b281c;scroll-margin-top:-86px}
@@ -108,7 +109,7 @@
 .mix-slider>span{font-weight:400;min-height:38px}.mix-slider output{font-weight:700}
 .mix-status{color:var(--accent);font-weight:700;margin:4px 0 0}.mix-disclaimer{margin:12px 0 0}
 [data-pace=calm]{scroll-behavior:auto}
-[data-pace=calm] *,[data-pace=calm] *:before,[data-pace=calm] *:after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;animation-delay:0s!important}
+[data-pace=calm] *,[data-pace=calm] *:before,[data-pace=calm] *:after{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-property:opacity!important;transition-duration:.15s!important;transition-delay:0s!important}
 :is([data-pace=light],[data-lite=true]) :is(.he-phone,.tour-land>div,.nv-bar){filter:none;backdrop-filter:none}
 :is([data-lite=true],[data-pace=light],[data-pace=calm]) :is(.tour-float,.he-chip,.he-scroll svg,.nv-sound i){animation:none}
 [data-pace=light] .tour-land>div{transform:none}

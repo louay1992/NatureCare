@@ -32,9 +32,12 @@ menu.onclick=e=>{
  switchMenu(opening)
  if(opening&&!e.detail)$('a:not([hidden])',nav)?.focus({preventScroll:true})
 }
-sound.onclick=()=>{NC.toggleSound();syncHeader();toast(NC.sound()?'الصوت شغّال':'انكتم الصوت')}
+sound.onclick=()=>{NC.toggleSound();toast(NC.sound()?'الصوت شغّال':'انكتم الصوت')}
+// Sound can also be switched from the opening, a challenge or the settings; the look can follow the device.
+window.addEventListener('nc:sound',syncHeader)
+new MutationObserver(syncHeader).observe(root,{attributes:true,attributeFilter:['data-theme']})
 night.onclick=()=>{
- const update=()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';set('theme',root.dataset.theme);syncHeader()}
+ const update=()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';set('theme',root.dataset.theme)}
  if(document.startViewTransition&&!reduced())document.startViewTransition(update);else update()
 }
 $('.ne-lite').onclick=()=>{
@@ -56,7 +59,8 @@ const h=c.headline.trim(),words=h.split(/\s+/),split=words.length===5?3:Math.max
 $('#hl').innerHTML=E(words.slice(0,split).join(' '))+(words.length>1?' <br><em>'+E(words.slice(split).join(' '))+'</em>':'')
 if(h.length>26)home.classList.add('he-long')
 if(h.length>44)home.classList.add('he-xlong')
-all('[data-access]').forEach(el=>{el.setAttribute('aria-haspopup','dialog');el.innerHTML='<i class="dl-glyph">'+I('download')+'</i><span>'+E(c.cta)+'</span>'})
+all('[data-access]').forEach(el=>{el.setAttribute('aria-haspopup','dialog');el.innerHTML='<i class="dl-glyph">'+I('phone')+'</i><span>'+E(c.cta)+'</span>'})
+$('.nc-skip').textContent='انتقلي إلى «'+c.cta+'»'
 const closing=c.closing||'نحن نصنع فرصًا،',tail=c.tail||'لا مجرد مبيعات'
 $('.ne-text h2').innerHTML=E(closing)+' <em style="display:block;color:#f5d390">'+E(tail)+'</em>'
 $('#tiles').innerHTML=L(32).repeat(4)
@@ -212,7 +216,7 @@ bloom.addEventListener('click',e=>{
   const [,,,,,g,num,key]=petals[activePetal]
   if(key==='ad'&&allowed('order'))return NC.createAd()
   if(key==='order'&&allowed('order'))return NC.startOrder()
-  if(key==='spin'&&allowed('tools')){go('tools');return NC.spin()}
+  if(key==='spin'&&allowed('tools'))return NC.spin()
   if(key==='support')return NC.assist()
   tour(g,num)
  }
@@ -227,7 +231,7 @@ function tour(g,index=0){
  let current=index, timer=null,swipe,remaining=0
  const small=matchMedia('(max-width:750px), (max-height:630px)')
  const d=modal({title:'جولة '+names[g],width:890,className:'p-viewer',body:
-  '<div class="pv-holder"><div class="pv-device"><div class="pv-canvas"><img alt="" draggable="false"><div class="pv-spots"></div></div></div><div class="pv-copy"><div class="pv-count"><bdi></bdi> لقطة فعلية ببيانات تجريبية</div><div class="pv-blurb" aria-live="polite"></div><div class="pv-controls"><button class="nc-x pv-prev" aria-label="الشاشة السابقة">'+I('right')+'</button><button class="nc-x pv-next" aria-label="الشاشة التالية">'+I('left')+'</button><button class="nc-secondary pv-auto" aria-pressed="false">'+I('play')+' شغّلي العرض</button></div><div class="pv-extras"><button class="pv-help">'+I('eye')+'فرجيني كيف</button><button class="pv-access" data-access>'+I('download')+'افتحي تطبيقك</button></div><div class="pv-options">'+group.map(([,label],i)=>'<button data-page="'+i+'">'+E(label)+'</button>').join('')+'</div><div class="pv-hint"></div></div></div>',onClose:()=>{clearInterval(timer);small.removeEventListener('change',pin)}})
+  '<div class="pv-holder"><div class="pv-device"><div class="pv-canvas"><img alt="" draggable="false"><div class="pv-spots"></div></div></div><div class="pv-copy"><div class="pv-count"><bdi></bdi> لقطة فعلية ببيانات تجريبية</div><div class="pv-blurb" aria-live="polite"></div><div class="pv-controls"><button class="nc-x pv-prev" aria-label="الشاشة السابقة">'+I('right')+'</button><button class="nc-x pv-next" aria-label="الشاشة التالية">'+I('left')+'</button><button class="nc-secondary pv-auto" aria-pressed="false">'+I('play')+' شغّلي العرض</button></div><div class="pv-extras"><button class="pv-help">'+I('eye')+'فرجيني كيف</button><button class="pv-access" data-access>'+I('phone')+E(c.cta)+'</button></div><div class="pv-options">'+group.map(([,label],i)=>'<button data-page="'+i+'">'+E(label)+'</button>').join('')+'</div><div class="pv-hint"></div></div></div>',onClose:()=>{clearInterval(timer);small.removeEventListener('change',pin)}})
  const image=$('img',d),canvas=$('.pv-canvas',d),auto=$('.pv-auto',d)
  const zoom=document.createElement('button')
  zoom.className='nc-x pv-zoom';zoom.type='button'
@@ -303,7 +307,7 @@ const voices=$('#voices')
 function voiceView(){
  const hasReal=c.stories.length>0||c.founder.id,featureList=c.features.length?'<div class="pv-updates">'+c.features.map(t=>'<span>'+I('spark')+E(t)+'</span>').join('')+'</div>':''
  const roles=['كيف بسعّر منتج لزبونتي؟','كيف بساعد مسوّقة بفريقي؟']
- voices.innerHTML=featureList+'<div class="v-grove"><figure data-layer="quote" data-reveal>'+L(63,'success')+'<blockquote>'+E(closing)+'<br><em>'+E(tail)+'</em></blockquote><figcaption lang="en" dir="ltr">NatureCare</figcaption>'+(c.founder.id?'<button class="nc-primary" data-voice="-1">'+I('play')+E(c.founder.title)+'</button>':'<a class="v-film" href="film/index.html">'+I('play')+' شوفي الجولة بالصوت</a>')+'</figure></div><div class="v-cases nc-wrap" data-reveal><h2>'+(c.stories.length?'قصص من فريقنا':'من يوميات الفريق')+'</h2><div class="v-stories">'+(c.stories.length?c.stories.map((v,i)=>'<button data-voice="'+i+'">'+I('play')+'<span>'+E(v.title)+'</span></button>').join(''):roles.map((title,i)=>'<button data-scene="'+i+'"><img alt="" loading="lazy" width="68" height="68" src="assets/portrait-'+(2-i)+'.webp"><span><small>تدريب · '+names[i]+'</small>'+title+'</span>'+I('arrow')+'</button>').join(''))+'</div></div>'
+ voices.innerHTML=featureList+'<div class="v-cases nc-wrap" data-reveal><div class="v-lead"><h2>'+(c.stories.length?'قصص من فريقنا':'من يوميات الفريق')+'</h2>'+(c.founder.id?'<button class="v-film" data-voice="-1">'+I('play')+E(c.founder.title)+'</button>':'<a class="v-film" href="film/index.html">'+I('play')+' شوفي الجولة بالصوت</a>')+'</div><div class="v-stories">'+(c.stories.length?c.stories.map((v,i)=>'<button data-voice="'+i+'">'+I('play')+'<span>'+E(v.title)+'</span></button>').join(''):roles.map((title,i)=>'<button data-scene="'+i+'"><img alt="" loading="lazy" width="68" height="68" src="assets/portrait-'+(2-i)+'.webp"><span><small>تدريب · '+names[i]+'</small>'+title+'</span>'+I('arrow')+'</button>').join(''))+'</div></div>'
  $('.v-film',voices)?.addEventListener('click',()=>track('film'))
 }
 voiceView()

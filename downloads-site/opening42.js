@@ -5,15 +5,15 @@ const $=q=>document.querySelector(q),root=document.documentElement
 const home=$('#home'),mark=$('#nc-nav .brand img'),bar=$('#nc-nav'),skip=$('#skip-intro'),replay=$('.ne-intro')
 if(NC.config.intro===false||NC.config.flower==='static'){replay.hidden=true;skip.hidden=true;return}
 const {ease,opening,pull}=NCKinetics,{min,max,sin,PI,exp}=Math
-const reduced=NC.reduced,emit=name=>document.dispatchEvent(new CustomEvent('nc:'+name))
+const reduced=NC.reduced
 const still=()=>root.hasAttribute('data-still'),pct=n=>min(1,max(0,n)),lerp=(a,b,t)=>a+(b-a)*t
 const src=n=>'assets/bud-'+n+'.webp',seen=()=>{try{return !!sessionStorage.getItem('nc4.intro')}catch{return false}}
 const scene=document.createElement('div')
 scene.className='nc-germ';scene.hidden=true
 scene.innerHTML='<div class="ng-set"></div><div class="ng-final" aria-hidden="true"><img alt="" src="assets/rosette.webp"><canvas hidden></canvas></div><div dir="ltr" class="ng-mark">NatureCare</div><div class="ng-ins"><b>اسحبي لتفتّح الزهرة</b><span><i></i></span></div><div class="ng-track"><i></i></div>'
-skip.dataset.ncSilent='';skip.innerHTML+=' '+NC.icon('left')
+skip.innerHTML+=' '+NC.icon('left')
 const speaker=document.createElement('button')
-speaker.type='button';speaker.className='ng-audio';speaker.dataset.ncSilent=''
+speaker.type='button';speaker.className='ng-audio'
 speaker.innerHTML=NC.icon('sound')+'شغّلي الصوت'
 speaker.addEventListener('click',()=>{
  if(!NC.sound())NC.toggleSound()
@@ -26,7 +26,7 @@ const plane=$('.ng-final'),poster=$('.ng-final img'),canvas=$('.ng-final canvas'
 const grip=document.createElement('button'),encore=document.createElement('button')
 grip.className='he-pull';grip.title='اسحبي لتفتّح الزهرة';grip.setAttribute('aria-label','اسحبي للأسفل أو اضغطي لتفتّح الزهرة');grip.innerHTML=NC.icon('down')
 encore.className='he-encore';encore.innerHTML=NC.icon('refresh')+' عيدي المقدّمة'
-for(const e of [replay,grip,encore]){e.type='button';e.dataset.ncSilent=''}
+for(const e of [replay,grip,encore])e.type='button'
 bar.append(grip);home.append(encore)
 let rig=null,frame=0,seq=0,mode='',input=null,progress=0,photo=-1,restoreFocus=false,lastDrag=-1e4
 let cache=[],width=0,height=0,radius=0,from=0,startTime=-1
@@ -44,7 +44,6 @@ function reset(){
   scene.hidden=true;skip.hidden=true;scene.removeAttribute('data-arm')
   root.removeAttribute('data-germ');home.classList.remove('he-opening')
   home.style.removeProperty('--he-rise');home.style.removeProperty('--he-shown')
-  emit('opening-end')
  }
  if(rig){rig.release();rig=null;canvas.width=canvas.height=1}
  cache=[];controls()
@@ -108,7 +107,7 @@ function chart(t,pose){
  home.style.setProperty('--he-rise',46*(1-ease(1.39,2.18,t2))+'px')
  home.style.setProperty('--he-shown',ease(1.42,2.07,t2))
  skip.hidden=t2>1.87
- speaker.hidden=skip.hidden||pose!=='open'||(NC.sound()&&NC.fx.canPlay?.())
+ speaker.hidden=skip.hidden||pose!=='open'||NC.sound()
  paint(s,n,dx,y,side,pose==='open'&&t>.55&&t<1.11)
 }
 function drag(f,echo=true){
@@ -126,7 +125,6 @@ function run(ts){
  if(!mode)return
  if(startTime<0){
   startTime=ts
-  if(mode==='open')emit('opening')
  }
  const t=max(0,(ts-startTime)/1000)
  if(mode==='pull'){
@@ -163,24 +161,23 @@ grip.addEventListener('click',e=>{if(!e.detail||performance.now()-lastDrag>420)r
 grip.addEventListener('pointerdown',e=>{
  if(!e.isPrimary||e.button!==0||mode||scrollY>16||reduced())return
  begin('pull');if(!mode)return
- input={id:e.pointerId,y:e.clientY,heard:false}
+ input={id:e.pointerId,y:e.clientY}
  grip.setPointerCapture(e.pointerId)
 })
 grip.addEventListener('pointermove',e=>{
  if(!input||input.id!==e.pointerId)return
  progress=pct((e.clientY-input.y)/min(114,max(80,innerHeight*.135)))
- if(progress>.085&&!input.heard){NC.fx('rustle');input.heard=true}
+ if(progress>.085)input.pulled=true
  if(!frame)frame=requestAnimationFrame(run)
 })
 function release(e){
  if(!input||input.id!==e.pointerId)return
- const ok=e.type==='pointerup',moved=input.heard
+ const ok=e.type==='pointerup',moved=input.pulled
  input=null;lastDrag=performance.now()
  if(grip.hasPointerCapture(e.pointerId))grip.releasePointerCapture(e.pointerId)
  if(ok&&!moved&&progress<.055){repeat();return}
  from=progress;startTime=-1
  mode=ok&&progress>=.83?'blossom':'return'
- if(moved&&ok)NC.fx(mode==='blossom'?'unfurl':'dew')
  if(!frame)frame=requestAnimationFrame(run)
 }
 for(const type of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(type,release)

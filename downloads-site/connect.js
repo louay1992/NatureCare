@@ -17,6 +17,12 @@
  })
  const root=document.documentElement
  root.dataset.connecting=''
+ // Dress the waiting screen before the first paint: her own choice, then the device.
+ let look=''
+ if(!preview)try{look=localStorage.getItem('nc4.theme')||''}catch{}
+ if(!/^(light|dark)$/.test(look))look=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'
+ root.dataset.theme=look
+ document.querySelector('meta[name="theme-color"]').content=look==='dark'?'#071e16':'#f8f8f1'
  function receive(){
    return new Promise((resolve,reject)=>{
      if(!opener||!trusted)return reject(Error('preview'))
@@ -104,10 +110,10 @@
    const wait=document.getElementById('nc-wait')
    if(!wait||!root.hasAttribute('data-connecting'))return
    const hint=document.createElement('p')
-   hint.textContent='عم نحمّل آخر تحديث للصفحة. فيك تفتحي حسابك مباشرة.'
+   hint.textContent='عم نحمّل آخر تحديث للصفحة. فيك تفتحي تطبيقك مباشرة.'
    const account=document.createElement('a')
    account.href='https://web.nature-care.net/?download=account'
-   account.textContent='فتح حسابي'
+   account.textContent='افتحي تطبيقك'
    wait.append(hint,account)
  },2600)
  Promise.all([ready,initial]).then(async([,{content,assets={},offline}])=>{
@@ -141,7 +147,7 @@
    p.textContent=preview?'ارجع للوحة الإدارة وافتح المعاينة منها من جديد.':'جرّبي تحديث الصفحة أو تابعي إلى حسابك.'
    const a=document.createElement('a')
    a.href=preview?site+'/':'https://web.nature-care.net/?download=account'
-   a.textContent=preview?'فتح النسخة المنشورة':'فتح حسابي'
+   a.textContent=preview?'فتح النسخة المنشورة':'افتحي تطبيقك'
    wait.append(h,p,a)
  })
 })()

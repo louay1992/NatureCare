@@ -14,9 +14,9 @@
 .nc-status button,.nc-status a{color:#ffe2a4;padding:5px;white-space:nowrap;min-height:44px;min-width:44px}
 [data-silent] :is(.ng-audio,.nv-sound,.ne-sound,[data-chime],[data-cx="sound"],[data-do="sound"]) {display:none!important}
 [data-fixed-flower] .nc-logo *{animation:none!important}
-[data-motion=reduced] *,[data-motion=reduced] *::before,[data-motion=reduced] *::after {animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+[data-motion=reduced] *,[data-motion=reduced] *::before,[data-motion=reduced] *::after {animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-property:opacity!important;transition-duration:.15s!important;transition-delay:0s!important}
 @media(prefers-reduced-motion:reduce){#nc-wait img{animation:none}}
-:is(.he-eyebrow,#hl,.nc-end h2,.v-grove blockquote,.pv-updates,.nc-promotion strong,.nc-promotion div,.nc-primary,.v-stories button,.he-season){overflow-wrap:anywhere}
+:is(.he-eyebrow,#hl,.nc-end h2,.pv-updates,.nc-promotion strong,.nc-promotion div,.nc-primary,.v-stories button,.he-season){overflow-wrap:anywhere}
 :is(.he-eyebrow,#hl,.nc-end h2){text-wrap:balance}
 .nc-promotion .nc-wrap > div{min-width:0}
 #home-cta,#anchor-cta{max-width:min(90vw,100%);white-space:normal}

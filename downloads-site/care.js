@@ -173,7 +173,7 @@ function diagnostics(){
  state.details=lines.map(([,a,b])=>a+' — '+b)
  const explain=!d.online?'جرّبي شبكة تانية، وبعدها أعيدي الفحص.':d.inner?'من القائمة افتحي رابط الدخول بمتصفّح الجهاز، أو انسخيه والصقيه هناك.':d.slow?'إذا كان الاتصال ضعيف فيك تكمّلي على الويب.':d.id==='android'?'حضّري مساحة كافية للتثبيت. إذا التطبيق عندك أصلًا افتحيه من أيقونته.':'على هالجهاز فيك تتابعي من الويب.'
  flip('فحص الجهاز','<div class="cr-reportstatus">'+L(44,'success')+'<div><b>نتيجة الفحص المحلي</b><p>'+explain+'</p></div></div><ul class="cr-results">'+lines.map(([ic,t,s,ok],j)=>'<li style="--j:'+j+'">'+I(ic)+'<span>'+t+'</span><strong>'+s+'</strong>'+I(ok?'check':'info')+'</li>').join('')+'</ul>'+note('النتيجة مبنيّة على إشارات المتصفّح. ما في وصول للحساب أو خادم الشركة أو سعة الجهاز أو التطبيقات المثبّتة.','shield')+line('report','copy','ملخّص للدعم')+line('ask','message','ساعديني بالخطوة الجاية'),
-  (d.online?action('access',I('user')+' حسابي'):action('check',I('refresh')+' إعادة الفحص'))+(d.online?ico('check','refresh','إعادة الفحص'):''),'check')
+  (d.online?action('access',I('phone')+' '+E(NC.config.cta)):action('check',I('refresh')+' إعادة الفحص'))+(d.online?ico('check','refresh','إعادة الفحص'):''),'check')
 }
 const nextSteps=[
  ['راجعي الحساب','في نسخة الويب، تأكّدي إنك داخلة بنفس حساب الشغل. إذا تغيّر دورك، احفظي شغلك وسجّلي خروج ودخول من جديد.','إذا الدور لسه غلط، توقّفي عن التنزيل واطلبي من إدارة فريقك مراجعة ربط الحساب.'],
@@ -426,7 +426,7 @@ function readStep(){
 function lessonLibrary(){
  flip('فرجيني كيف',heading('شو حابّة تتعلّمي؟','شوفي الخطوات على شاشة التطبيق. فيكي تتصفّحي كل الشروحات، وتطبيقك بيتحدّد من حسابك.')+
  '<div class="cr-search cr-library">'+I('search')+'<input type="search" placeholder="متل التسعير أو الفريق" aria-label="ابحثي بالشروحات" autocomplete="off" maxlength="70"></div><div class="cr-lessons"></div>',
- action('return-help',I('right')+' المساعدة','cr-mini')+action('access',I('user')+' تطبيق حسابي'),'library')
+ action('return-help',I('right')+' المساعدة','cr-mini')+action('access',I('phone')+' '+E(NC.config.cta)),'library')
  lessonFilter('')
 }
 function lessonFilter(text){
@@ -450,7 +450,7 @@ function showHow(slug){
  action('walk-issue',I('help')+' علقتِ؟','cr-link')+'</div></div>'+
  '<div class="cr-devicecase"><div class="cr-glass"><img alt="شاشة '+E(title)+' من التطبيق" width="780" height="1600" src="'+src+'">'+
  action('next-step','<span class="cr-dot"></span>','cr-beam','aria-label="تابعي من المكان المحدّد"')+'</div></div></div>'
- flip('فرجيني كيف',body,action('prev-step',I('right')+' الشروحات','cr-mini')+action('next-step','التالي '+I('left'))+ico('access','user','تطبيق حسابي'),'walk')
+ flip('فرجيني كيف',body,action('prev-step',I('right')+' الشروحات','cr-mini')+action('next-step','التالي '+I('left'))+ico('access','phone',NC.config.cta),'walk')
  const img=$('.cr-glass img',dialog)
  img.addEventListener('error',()=>{
    if(state.mode!=='walk'||!img.isConnected)return
@@ -508,7 +508,7 @@ function endWalk(){
  state.attempts.add('شرح '+title)
  flip('فرجيني كيف','<div class="cr-success">'+L(64,'success')+'<h3>خلص شرح '+E(title)+'</h3><p>هاي جولة على لقطات التطبيق. ما تغيّر أي شي بحسابك.</p></div>'+
  line('how-'+next,'eye','شوفي كمان '+E(stories[next][0]))+line('reload-story','refresh','عيدي الشرح')+line('walk-issue','message','بعدني بحاجة مساعدة'),
- action('library',I('right')+' الشروحات','cr-mini')+action('access',I('user')+' تطبيق حسابي'),'walk-end')
+ action('library',I('right')+' الشروحات','cr-mini')+action('access',I('phone')+' '+E(NC.config.cta)),'walk-end')
  NC.fx('done')
 }
 function whyStuck(){
@@ -545,7 +545,7 @@ function launchModule(id){
 function directory(){
  flip('تجارب ناتشر كير',heading('وين بدك تروحي؟','من هون فيك تفتحي تجارب الصفحة. كل شي هون للتدريب.')+
  '<div class="cr-directory">'+entryPoints.map(([key,icon,title])=>action('launch-'+key,I(icon)+title,'cr-mini')).join('')+'</div>',
- action('return-help',I('right')+' المساعدة','cr-mini')+action('access',I('user')+' تطبيق حسابي'),'directory')
+ action('return-help',I('right')+' المساعدة','cr-mini')+action('access',I('phone')+' '+E(NC.config.cta)),'directory')
 }
 function routeQuery(command,raw){
  const direct=/فرجيني|فرجيني كيف|ورجيني|كيف ب|كيف فيني|شرح|اشرح|علمني|وين بلاقي|وين الاقي|فهميني|ارني/.test(command)

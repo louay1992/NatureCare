@@ -8,7 +8,8 @@ const icon=NC.icon, q=(el,s)=>el.querySelector(s), qa=(el,s)=>Array.from(el.quer
 const reduce=()=>NC.reduced()
 const ease='cubic-bezier(.22,1,.36,1)'
 const animate=(el,keyframes,duration=420,delay=0)=>{
- if(el?.animate&&!reduce())return el.animate(keyframes,{duration,easing:ease,delay})
+ if(reduce())return NC.play(el,keyframes)
+ return el?.animate?.(keyframes,{duration,easing:ease,delay})
 }
 const times=(length,fn)=>Array.from({length},(_,i)=>fn(i)).join('')
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
@@ -264,10 +265,19 @@ function wheelArt(){
  '<button class="ng-seal" type="button" tabindex="-1" aria-label="دوران تجريبي لقرص الجوائز"><img width="80" height="80" loading="lazy" src="assets/rosette.webp" alt=""></button></div></div>'
 }
 
+const toolTabs=[['dream','target','هدفي'],['ng-calc','wallet','ربحي'],['ng-wheel','gift','الجوائز']]
+let openTool
+const showTool=id=>{
+ openTool(id)
+ tools.scrollIntoView({block:'start',behavior:reduce()?'instant':'smooth'})
+}
+
 function buildTools(){
  tools.setAttribute('aria-label','حاسبة حلمك والأرباح وقرص الجوائز')
- tools.innerHTML='<div class="nc-wrap ng-tools"><section class="ng-plan" id="ng-calc" aria-labelledby="ng-profit-title">'+
-  '<h2 id="ng-profit-title">قدّيش ممكن تربحي؟</h2>'+
+ tools.innerHTML='<div class="nc-wrap ng-switch"><div class="ng-tabs" role="tablist" aria-label="أدوات الأرباح"><i aria-hidden="true"></i>'+toolTabs.map(([id,name,title])=>
+   '<button type="button" role="tab" id="ng-tab-'+id+'" aria-controls="'+id+'">'+icon(name)+'<span>'+title+'</span></button>').join('')+'</div></div>'+
+  '<div class="nc-wrap ng-tools"><section class="ng-plan" id="ng-calc" role="tabpanel" aria-labelledby="ng-tab-ng-calc">'+
+  '<h2>قدّيش ممكن تربحي؟</h2>'+
   '<div class="ng-summary"><div><p>ربح الشهر التقديري</p><div class="ng-number"><bdi dir="ltr" class="ng-total"></bdi><span>ل.س</span></div><p class="ng-day"></p><output aria-live="polite" class="ng-reader"></output></div><div class="ng-coins">'+coinArt()+'</div></div>'+
   '<div class="ng-inputs">'+fields.map(([name,unit,min,max,step,scale],i)=>
    '<div class="ng-field"><div class="ng-field-title"><label for="ng-value-'+i+'">'+name+'</label>'+
@@ -282,95 +292,174 @@ function buildTools(){
   '<details class="ng-fine"><summary>الأرقام تقريبية. كيف حسبناها؟ '+icon('down')+'</summary><p class="ng-equation"></p>'+
   '<p>منفترض إن كل القطع تسلّمت. المرتجعات والمصاريف وتغيّر الطلب ممكن يغيّروا الربح، وما في دخل مضمون.</p></details>'+
   '<button type="button" class="ngd-reverse">'+icon('target')+' جرّبي هالربح بحاسبة حلمك '+icon('arrow')+'</button>'+
-  '</section><section class="ng-play" id="ng-wheel" aria-labelledby="ng-win-title">'+
-  '<div class="ng-fan" aria-hidden="true"></div><div class="ng-plus"><bdi>NatureCare Plus</bdi></div><h2 id="ng-win-title">جرّبي قرص الجوائز</h2>'+
-  wheelArt()+'<div class="ng-win" role="status" aria-live="polite"><span>اسحبي القرص يمين أو يسار لتجرّبي</span></div>'+
+  '</section><section class="ng-play" id="ng-wheel" role="tabpanel" aria-labelledby="ng-tab-ng-wheel">'+
+  '<div class="ng-fan" aria-hidden="true"></div><div class="ng-plus"><bdi>NatureCare Plus</bdi></div><h2>جرّبي قرص الجوائز</h2>'+
+  wheelArt()+'<div class="ng-win" role="status" aria-live="polite"><span>لفّي القرص بإصبعك، أو اضغطي الزر</span></div>'+
   '<button type="button" class="ng-draw">'+icon('refresh')+' <span>لفّي القرص</span></button>'+
   '<p class="ng-disclaimer">تجربة للتسلية، ما بتنضاف أي جائزة لحسابك.</p></section></div>'
  setupCalculator()
  setupWheel()
  buildDream()
+ setupTabs()
 }
 
+// One tool at a time. Every shortcut into this section opens its own tab first.
+function setupTabs(){
+ const strip=q(tools,'.ng-tabs'),tabs=qa(strip,'[role="tab"]'),pair=q(tools,'.ng-tools')
+ const panels=toolTabs.map(([id])=>document.getElementById(id))
+ openTool=id=>{
+  const at=panels.findIndex(panel=>panel.id===id),fresh=panels[at].hidden
+  panels.forEach((panel,i)=>{
+   panel.hidden=i!==at
+   tabs[i].setAttribute('aria-selected',String(i===at))
+   tabs[i].tabIndex=i===at?0:-1
+  })
+  pair.hidden=!pair.contains(panels[at])
+  strip.style.setProperty('--ng-at',at)
+  if(fresh)animate(panels[at],[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],240)
+ }
+ strip.addEventListener('click',e=>{
+  const tab=e.target.closest('[role="tab"]')
+  if(tab)openTool(tab.getAttribute('aria-controls'))
+ })
+ strip.addEventListener('keydown',e=>{
+  const from=tabs.indexOf(e.target),to={ArrowLeft:from+1,ArrowRight:from-1,Home:0,End:tabs.length-1}[e.key]
+  if(from<0||to===undefined)return
+  e.preventDefault()
+  const tab=tabs[(to+tabs.length)%tabs.length]
+  openTool(tab.getAttribute('aria-controls'));tab.focus({preventScroll:true})
+ })
+ openTool('dream')
+}
 
 function setupWheel(){
  const panel=q(tools,'.ng-play'),dial=q(panel,'.ng-rotor'),needle=q(panel,'.ng-pointer')
  const button=q(panel,'.ng-draw'),seal=q(panel,'.ng-seal'),status=q(panel,'.ng-win')
  const labels=['50 نقطة','رصيد 500 ل.س','منتج هديّة','توصيل مجّاني','خصم 10٪','20 نقطة','هديّة عناية','خصم 5٪']
- const ring=q(panel,'.ng-ring')
- let angle=0,busy=false,gesture=null
+ const ring=q(panel,'.ng-ring'),WEDGE=360/labels.length
+ // Degrees per millisecond. Below FLICK a release only settles; FADE is how the wheel loses speed.
+ const FLICK=.13,FASTEST=2.4,FADE=2.6
+ let angle=0,run=null,hold=null,ticked=0
  // Integrate a linear acceleration, short cruise and quadratic deceleration to the chosen wedge.
  function angularProgress(t){
   const accel=.16,coast=.37,brake=1-coast
   const distance=coast-accel/2+brake/3
   return (t<accel?t*t/(2*accel):t<coast?t-accel/2:coast-accel/2+brake/3*(1-((1-t)/brake)**3))/distance
  }
- function rotate(a){dial.setAttribute('transform','rotate('+a.toFixed(3)+' 200 197)')}
- function spin(){
-  if(busy)return
-  busy=true;button.setAttribute('aria-disabled','true');seal.setAttribute('aria-disabled','true')
-  const stop=Math.floor(Math.random()*labels.length)
-  const delta=4*360+((360-stop*45-angle)%360+360)%360
-  const t0=performance.now(),duration=3920
-  let tick=0,skipped=false
-  q(dial,'.ng-picked')?.classList.remove('ng-picked')
-  NC.fx('spin');NC.track('spin')
-  panel.classList.add('ng-spinning')
-  animate(seal,[{transform:'scale(1)'},{transform:'scale(.83)'},{transform:'scale(1)'}],450)
-  status.innerHTML='<span>عم يدور القرص…</span><button type="button" class="ng-skip">تخطّي الحركة</button>'
-  q(button,'span').textContent='لحظة…'
-  q(status,'.ng-skip').addEventListener('click',()=>{
-   skipped=true;button.focus({preventScroll:true})
-  },{once:true})
-  function frame(t){
-   const k=skipped||reduce()||document.hidden?1:clamp((t-t0)/duration,0,1)
-   const turned=delta*angularProgress(k)
-   rotate(angle+turned)
-   const passed=Math.floor((turned+22.5)/45)
-   if(k<1){
-    if(passed!==tick){
-     tick=passed
-     if(k>.48)NC.fx('tick')
-     if(k>.21)animate(needle,[{transform:'rotate(0)'},{transform:'rotate(10deg)'},{transform:'rotate(0)'}],105)
-    }
-    requestAnimationFrame(frame)
-    return
-   }
-   angle=(360-stop*45)%360;rotate(angle)
-   dial.children[stop].classList.add('ng-picked')
-   panel.classList.remove('ng-spinning')
-   busy=false;button.removeAttribute('aria-disabled');seal.removeAttribute('aria-disabled')
-   q(button,'span').textContent='جرّبي مرّة تانية'
-   status.innerHTML='<span>نتيجة تجريبية</span> <strong>'+labels[stop]+'</strong>'
-   if(!document.hidden){
-    NC.fx('done')
-    if(skipped)return
-    burst(q(panel,'.ng-wheel-scene'),18,55)
-    animate(status,[{opacity:.1,transform:'translateY(12px)'},{opacity:1,transform:'none'}])
-   }
+ const fade=k=>1-(1-k)**FADE
+ const wedgeAt=a=>Math.floor((a+WEDGE/2)/WEDGE)
+ function rotate(next){
+  const crossed=wedgeAt(next)!==wedgeAt(angle),way=next>angle?-1:1,now=performance.now()
+  angle=next
+  dial.setAttribute('transform','rotate('+angle.toFixed(3)+' 200 197)')
+  // The needle bends the way the wedges push it. At full speed it cannot follow every one.
+  if(crossed&&!reduce()&&now-ticked>70){
+   ticked=now
+   animate(needle,[{transform:'rotate(0)'},{transform:'rotate('+way*10+'deg)'},{transform:'rotate(0)'}],105)
   }
+ }
+ const say=text=>{status.innerHTML='<span>'+text+'</span>'}
+ function turning(on){
+  panel.classList.toggle('ng-spinning',on)
+  for(const el of [button,seal])on?el.setAttribute('aria-disabled','true'):el.removeAttribute('aria-disabled')
+  if(!on)return
+  q(button,'span').textContent='لحظة…'
+  say('عم يدور القرص…')
+  status.insertAdjacentHTML('beforeend','<button type="button" class="ng-skip">تخطّي الحركة</button>')
+  q(status,'.ng-skip').addEventListener('click',()=>{
+   if(run)run.skipped=true
+   button.focus({preventScroll:true})
+  },{once:true})
+ }
+ function unpick(){q(dial,'.ng-picked')?.classList.remove('ng-picked')}
+ // prize: the trip ends with an example result. Without it the wheel only comes to rest.
+ function start(turn,duration,ease,prize){
+  if(run)cancelAnimationFrame(run.frame)
+  unpick()
+  const t0=performance.now()
+  run={from:angle,turn,duration,ease,prize,t0,skipped:false}
+  if(prize)turning(true)
   frame(t0)
  }
+ function frame(t){
+  const k=run.skipped||reduce()||document.hidden?1:clamp((t-run.t0)/run.duration,0,1)
+  rotate(run.from+run.turn*run.ease(k))
+  if(k<1){run.frame=requestAnimationFrame(frame);return}
+  const {prize,skipped}=run
+  run=null
+  if(prize)land(skipped)
+ }
+ function land(skipped){
+  const stop=((-Math.round(angle/WEDGE))%labels.length+labels.length)%labels.length
+  rotate((360-stop*WEDGE)%360)
+  dial.children[stop].classList.add('ng-picked')
+  turning(false)
+  q(button,'span').textContent='جرّبي مرّة تانية'
+  status.innerHTML='<span>نتيجة تجريبية</span> <strong>'+labels[stop]+'</strong>'
+  if(document.hidden)return
+  NC.fx('done')
+  if(skipped)return
+  burst(q(panel,'.ng-wheel-scene'),18,55)
+  animate(status,[{opacity:.1,transform:'translateY(12px)'},{opacity:1,transform:'none'}])
+ }
+ function spin(){
+  if(hold||run?.prize)return
+  const stop=Math.floor(Math.random()*labels.length)
+  NC.track('spin')
+  animate(seal,[{transform:'scale(1)'},{transform:'scale(.83)'},{transform:'scale(1)'}],450)
+  start(4*360+((360-stop*WEDGE-angle)%360+360)%360,3920,angularProgress,true)
+ }
+ // The speed and direction of the finger decide the trip. Only its length bends, to end on a wedge.
+ function fling(speed){
+  const v=clamp(speed,-FASTEST,FASTEST),free=v*(900+1500*Math.abs(v))/FADE
+  const turn=Math.round((angle+free)/WEDGE)*WEDGE-angle
+  NC.track('spin')
+  start(turn,FADE*turn/v,fade,true)
+ }
+ const settle=prize=>start(Math.round(angle/WEDGE)*WEDGE-angle,260,fade,prize)
  button.addEventListener('click',spin);seal.addEventListener('click',spin)
- // Pan-y preserves normal vertical page scrolling. Only a deliberate horizontal gesture starts a trial.
+ // The wedge under the finger stays under it, and a turning wheel stops where it is caught.
+ // Pan-y leaves vertical scrolling to the page: a drag that starts upwards never reaches the wheel.
  ring.addEventListener('pointerdown',e=>{
-  if(!e.isPrimary||e.button!==0||busy||e.target.closest('.ng-seal'))return
-  gesture={id:e.pointerId,x:e.clientX,y:e.clientY}
+  if(!e.isPrimary||e.button!==0||hold||e.target.closest('.ng-seal'))return
+  const box=q(ring,'.ng-dial').getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height*197/400
+  hold={id:e.pointerId,x,y,hub:box.width*.16,to:Math.atan2(e.clientY-y,e.clientX-x),moved:0,trail:[[e.timeStamp,angle]],caught:run?.prize?run:null,at:performance.now()}
+  if(run){cancelAnimationFrame(run.frame);run=null}
   ring.setPointerCapture(e.pointerId)
  })
  ring.addEventListener('pointermove',e=>{
-  if(gesture?.id!==e.pointerId||busy||reduce())return
-  const dx=e.clientX-gesture.x
-  if(Math.abs(dx)>Math.abs(e.clientY-gesture.y))ring.style.setProperty('--ng-tilt',clamp(dx/8,-11,11)+'deg')
+  if(hold?.id!==e.pointerId)return
+  const dx=e.clientX-hold.x,dy=e.clientY-hold.y,to=Math.atan2(dy,dx)
+  // Next to the hub a hair of movement is a wide angle, so the hold loosens there.
+  const step=Math.atan2(Math.sin(to-hold.to),Math.cos(to-hold.to))*180/Math.PI*Math.min(1,Math.hypot(dx,dy)/hold.hub)
+  hold.to=to;hold.moved+=Math.abs(step)
+  rotate(angle+step)
+  hold.trail.push([e.timeStamp,angle])
  })
  function release(e){
-  if(gesture?.id!==e.pointerId)return
-  const x=Math.abs(e.clientX-gesture.x),y=Math.abs(e.clientY-gesture.y)
-  gesture=null;ring.style.removeProperty('--ng-tilt')
-  if(e.type==='pointerup'&&x>34&&x>y*1.5)spin()
+  if(hold?.id!==e.pointerId)return
+  const {caught,moved,trail,at}=hold
+  hold=null
+  // The touch turned out to be a page scroll: the wheel goes back to what it was doing.
+  if(e.type!=='pointerup'&&moved<WEDGE/2){
+   rotate(trail[0][1])
+   if(!caught)return
+   run=caught;run.t0+=performance.now()-at
+   run.frame=requestAnimationFrame(frame)
+   return
+  }
+  const first=trail.find(([t])=>e.timeStamp-t<90)
+  const speed=first?(angle-first[1])/Math.max(8,e.timeStamp-first[0]):0
+  if(e.type==='pointerup'&&moved>8&&Math.abs(speed)>=FLICK)return fling(speed)
+  if(caught)return settle(true)
+  if(moved<=1)return
+  settle(false);say('لفّيه أسرع شوي ليدور، أو اضغطي الزر')
  }
  for(const type of ['pointerup','pointercancel','lostpointercapture'])ring.addEventListener(type,release)
- NC.spin=()=>{if(tools.hidden)return NC.toast('قرص الجوائز غير متاح حاليًا.','error');panel.scrollIntoView({behavior:reduce()?'instant':'smooth',block:'center'});spin()}
+ NC.spin=()=>{
+  if(tools.hidden)return NC.toast('قرص الجوائز غير متاح حاليًا.','error')
+  showTool('ng-wheel');spin()
+ }
 }
 function setupCalculator(){
  const panel=q(tools,'.ng-plan'),summary=q(panel,'.ng-summary'),amount=q(summary,'.ng-total')
@@ -531,13 +620,12 @@ function setupCalculator(){
    values[i]=Math.round(val*fields[i][5])
    present(i,true,true);draw()
   })
-  slider.addEventListener('change',()=>NC.fx('coin'))
  })
  q(panel,'.ngd-reverse').onclick=()=>NC.dream(values[1]/100)
  load();apply(defaults)
  NC.calc=()=>{
   if(tools.hidden)return NC.toast('الحاسبة غير متاحة حاليًا.','error')
-  track();panel.scrollIntoView({behavior:reduce()?'instant':'smooth',block:'center'})
+  track();showTool('ng-calc')
   animate(summary,[{transform:'translateY(8px)'},{transform:'translateY(0)'}],650)
  }
 }
@@ -599,8 +687,8 @@ function dreamIssue(input,i,valid){
 }
 function buildDream(){
  const panel=document.createElement('section')
- panel.id='dream';panel.className='nc-wrap ngd';panel.setAttribute('aria-labelledby','ngd-title')
- panel.innerHTML='<header class="ngd-head"><div><h2 id="ngd-title">حاسبة <em>حلمك</em></h2><p>حدّدي الربح اللي ببالك، وشوفي كم طلب بدّك كل يوم.</p></div>'+
+ panel.id='dream';panel.className='nc-wrap ngd';panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','ng-tab-dream')
+ panel.innerHTML='<header class="ngd-head"><div><h2>حاسبة <em>حلمك</em></h2><p>حدّدي الربح اللي ببالك، وشوفي كم طلب بدّك كل يوم.</p></div>'+
   dreamHow('targets')+'</header><div class="ngd-grid"><div class="ngd-form">'+
   '<div class="ngd-goal">'+dreamField(0)+'<input class="ngd-range" dir="rtl" type="range" min="1" max="1000000" step="1" aria-label="تعديل هدف الربح الشهري"></div>'+
   '<div class="ngd-entry">'+[1,2,3,4,5].map(dreamField).join('')+dreamButton('chart','احسبي ربح القطعة','price','ngd-price')+'</div>'+
@@ -615,13 +703,13 @@ function buildDream(){
   '<div class="ngd-mini">'+dreamButton('clock','أسبوع بأسبوع','week')+dreamButton('save','احفظي خطتي','save')+'</div></div></div>'+
   '<div class="ngd-invalid" hidden>'+icon('edit')+'<p>خلّينا نراجع الأرقام المعلّمة ونرجع نحسبها.</p>'+dreamButton('left','راجعي الأرقام','fix')+'</div></div></div>'+
   '<div class="ngd-live ng-reader" role="status" aria-live="polite"></div>'+
-  '<div class="ngd-actions">'+dreamButton('image','نزّلي صورة الخطة','download','nc-secondary')+dreamButton('share','شاركي الخطة','share','nc-secondary')+dreamButton('download','تطبيق حسابي','access','nc-primary')+'</div>'+
-  '<div class="ngd-try"><header><h3>ولو غيّرنا رقم واحد؟</h3>'+dreamButton('refresh','تراجعي عن التغيير','undo')+'</header><div class="ngd-options"></div></div>'+
+  '<div class="ngd-actions">'+dreamButton('image','نزّلي صورة الخطة','download','nc-secondary')+dreamButton('share','شاركي الخطة','share','nc-secondary')+dreamButton('phone',NC.esc(NC.config.cta),'access','nc-primary')+'</div>'+
+  '<details class="ngd-try"'+(matchMedia('(min-width:841px)').matches?' open':'')+'><summary><h3>ولو غيّرنا رقم واحد؟</h3>'+icon('down')+'</summary><div class="ngd-options"></div>'+dreamButton('refresh','تراجعي عن التغيير','undo')+'</details>'+
   '<details class="ngd-explain"><summary>كيف حسبنا الطلبات؟ '+icon('down')+'</summary><div><p class="ngd-math"></p>'+
   '<p>منقسم الهدف والمصاريف سوا على ربح الطلب بعد خصم نسبة المرتجعات، ومنقرّب عدد الطلبات للأعلى. منوزّعها على أيّام عملك، وكل أسبوع هون حتى 7 أيام عمل.</p>'+
   '<p>منفترض ربح ثابت للقطعة، وما في ربح من المرتجع. ضيفي أي رسوم أو تكاليف ما حسبتيها ضمن المصاريف.</p>'+dreamHow('wallet','فرجيني الرصيد')+'</div></details>'+
   '<p class="ngd-caveat">'+icon('info')+'الأرقام للتخطيط فقط. النتيجة تقديرية، وما في ربح مضمون أو أي حركة بحسابك.</p>'
- tools.prepend(panel)
+ q(tools,'.ng-switch').after(panel)
  const key='nc4.dream.plans', range=q(panel,'.ngd-range')
  const inputs=[0,1,2,3,4,5].map(i=>q(panel,'#ngd-n'+i))
  const act=(name)=>q(panel,'[data-dream="'+name+'"]')
@@ -650,8 +738,7 @@ function buildDream(){
  }
  function enterGoal(){
   if(tools.hidden)return NC.toast('الحاسبة غير متاحة حاليًا.','error')
-  track()
-  panel.scrollIntoView({block:'start',behavior:reduce()?'instant':'smooth'})
+  track();showTool('dream')
   animate(q(panel,'.ngd-goal'),[{transform:'scale(.96)'},{transform:'scale(1)'}])
  }
  NC.dream=profit=>{
@@ -930,7 +1017,6 @@ function buildDream(){
    if(!choice)return
    const [i,n]=choice
    undo=v.slice();v[i]=n;field(i,true);render()
-   NC.fx('coin')
    const result=views.amount.closest('.ngd-score')
    if(result.getBoundingClientRect().bottom<innerHeight*.3)result.scrollIntoView({block:'center',behavior:reduce()?'instant':'smooth'})
    if(event.detail===0)act('undo').focus({preventScroll:true})
@@ -939,11 +1025,11 @@ function buildDream(){
  inputs.forEach((input,i)=>{
   input.addEventListener('focus',()=>{if(validDreamValue(v[i],i))input.value=String(v[i]/dreamFields[i][4]);input.select()})
   input.addEventListener('input',()=>{track();undo=null;v[i]=readDream(input.value,i);field(i);render(true)})
-  input.addEventListener('blur',()=>{field(i,true);if(goodDream(v)){NC.fx('coin');chartMotion()}})
+  input.addEventListener('blur',()=>{field(i,true);if(goodDream(v))chartMotion()})
   input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();input.blur()}})
  })
  range.addEventListener('input',()=>{track();undo=null;v[0]=Math.round(Number(range.value)*100);field(0,true,true);render(true)})
- range.addEventListener('change',()=>{if(goodDream(v)){NC.fx('coin');chartMotion()}})
+ range.addEventListener('change',()=>{if(goodDream(v))chartMotion()})
  readPlans();load(example)
  if('IntersectionObserver' in window){
   const watch=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){chartMotion();watch.disconnect()}},{threshold:.22})

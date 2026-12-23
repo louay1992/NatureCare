@@ -15,9 +15,9 @@ const defaults={
  distribution:Object.fromEntries(roles.map(k=>[k,{paused:false,reason:'',notes:''}])),
  season:{enabled:false,name:'',background:'orchard',music:'off',start:'',end:''},
  sections,hidden:[],welcome:'تطبيقات ناتشر كير',headline:'من أوّل طلب لفريق كامل',cta:'افتحي تطبيقك',
- theme:'light',density:'normal',lite:false,stories:[],founder:{title:'كلمة المؤسّس',text:'',id:''},screens:{},features:[],
+ theme:'auto',density:'normal',lite:false,stories:[],founder:{title:'كلمة المؤسّس',text:'',id:''},screens:{},features:[],
  promo:{enabled:false,title:'',text:'',action:'order',start:'',end:''},
- ab:{enabled:false,headline:'من أوّل فرصة لفريق كامل',cta:'الوصول لتطبيقي',key:'',share:50},drafts:[],
+ ab:{enabled:false,headline:'من أوّل فرصة لفريق كامل',cta:'افتحي تطبيقك',key:'',share:50},drafts:[],
  faq:[
  ["حسابي عم يفتح تطبيق غير دوري","تأكّدي إنك داخلة برقم حساب الشغل. إذا تبدّل دورك، سجّلي خروج وادخلي من جديد. إذا ظلّ الدور غلط، اطلبي من إدارة الفريق مراجعة ربط الحساب قبل أي تنزيل.","صلاحية دور مسوقة مشرفة خطأ تطبيق غلط ترقية"],
  ["التنزيل توقّف أو الملف ما بيفتح","افتحي التنزيلات بالمتصفّح وتحققي من اكتمال الملف. إذا توقّف، ثبّتي الاتصال وراجعي المساحة المتاحة قبل المحاولة من نفس الحساب. تجنّبي فتح نسختين من الملف.","التحميل علق نت انترنت مساحة ذاكرة بطيء تنزيل ناقص apk"],

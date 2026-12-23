@@ -44,7 +44,7 @@
 .he-cta{gap:27px}
 .he-cta .nc-primary{min-height:64px;background:#0c492b;color:white;padding:14px 33px;font-size:1.16rem;box-shadow:0 8px 18px #0b331e1f;max-width:60%}
 .he-cta .nc-primary:hover svg{animation:dlHint .6s var(--ease)}
-@keyframes dlHint{45%{translate:0 5px;opacity:.5}58%{translate:0 -6px;opacity:.1}}
+@keyframes dlHint{35%{rotate:-11deg}70%{rotate:7deg}}
 .he-try{min-height:48px;gap:9px;font-weight:bold;font-size:1.08rem}
 .he-try:hover .nc-icon{transform:translateX(-6px)}
 #tiles{display:none;gap:8px;direction:ltr}
@@ -103,7 +103,7 @@
 .bl-about{background:#fbf6e8;color:#123b29;border-radius:30px;box-shadow:0 21px 65px -20px #001c12a3;padding:clamp(21px,2.1vw,34px);min-width:0}
 .bl-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}
 .bl-card-top span{display:grid;place-items:center;width:55px;height:55px;background:#e2edd3;color:#226337;border-radius:50%;font-size:1.35rem}
-.bl-card-top bdi{font:600 14px system-ui;color:#657957;letter-spacing:.08em}
+.bl-card-top bdi{font:600 14px system-ui;color:#4d6143;letter-spacing:.08em}
 .bl-about h3{font-size:clamp(1.28rem,1.78vw,1.65rem);line-height:1.48}
 .bl-about p{min-height:7.1em;margin:12px 0 18px;line-height:1.77;color:#455d50}
 .bl-about .nc-primary{color:white;background:#12452a;padding-inline:14px;width:100%;font-size:.97rem}
@@ -148,14 +148,9 @@
 .pv-options button{white-space:nowrap;padding:8px 13px;min-height:41px;color:var(--ink);background:var(--surface);border-radius:16px;border:1px solid var(--line);font-size:.92rem}
 .pv-options button[aria-pressed=true]{border-color:var(--accent);background:var(--soft);color:var(--accent);font-weight:bold}
 .pv-hint{font-size:.92rem;color:var(--muted)}
-/* Story and closing */
-.v-grove{position:relative;display:grid;place-items:center;background:url(assets/neroli.webp) center/cover;min-height:clamp(470px,44vw,680px);padding:44px var(--pad);isolation:isolate}
-.v-grove:before{content:"";position:absolute;inset:0;background:#041d0b14;z-index:-1}
-.v-grove figure{display:grid;justify-items:center;width:min(100%,675px);background:#fcfbf2;color:#103924;border-radius:33px;border:12px solid white;padding:40px 14px;text-align:center;box-shadow:0 21px 58px #26300d35;gap:6px}
-.v-grove blockquote{font-size:clamp(1.65rem,3.6vw,3.3rem);font-weight:700;line-height:1.44;margin-top:8px}
-.v-grove em{font:1.25em/1.38 Naskh,serif;color:#467737;display:inline-block;transform:skewX(-9deg)}
-.v-grove figcaption{font:700 1.38rem PF,serif}
-.v-film{min-height:44px;color:#244e30;gap:10px;font-size:.92rem;padding:9px 20px;background:#e5efda;border-radius:40px;margin-top:16px;font-weight:bold}
+/* Stories */
+.v-film{min-height:44px;color:#244e30;gap:10px;font-size:.92rem;padding:9px 20px;background:#e5efda;border-radius:40px;font-weight:bold}
+.v-lead{display:grid;justify-items:start;gap:14px}
 .v-cases{display:grid;grid-template-columns:1fr 2.6fr;align-items:center;gap:32px}
 .v-cases h2{font-size:clamp(1.65rem,2.9vw,2.7rem)}
 .v-stories,.pv-updates{display:flex;flex-wrap:wrap;gap:16px}
@@ -203,7 +198,7 @@
  .bl-wrap{grid-template-columns:1.3fr 1fr;grid-template-rows:auto auto;gap:20px 32px}
  .bl-stage{grid-column:1;grid-row:1 / 3}.bl-center h2 br{display:none}.bl-center h2{font-size:2.25rem}.bl-center h2 em:before{content:' '}
  .bl-progress{margin:12px 0 0}.bl-card-top{margin-bottom:12px}.bl-about p{min-height:4.8em}
- .v-cases{grid-template-columns:1fr;text-align:center}
+ .v-cases{grid-template-columns:1fr;text-align:center}.v-lead{justify-items:center}
  .ne-rail{gap:12px 20px;justify-content:center}.ne-rail .brand{width:100%;justify-content:center;margin:0}
 }
 @media(max-width:740px){
@@ -240,9 +235,10 @@
  .bl-card-top span{display:none}.bl-card-top bdi{font-size:13px;line-height:28px}
  .bl-about h3{padding-left:60px;font-size:1.22rem}.bl-about p{margin:9px 0 14px;min-height:3.65em}
  .p-head{margin-bottom:25px}.p-cards{grid-template-columns:1fr;max-width:468px;margin:auto}
- .p-card{border-radius:27px;padding:10px}.p-pic{aspect-ratio:1.54;border-radius:19px}.p-pic img{object-position:50% 25%}
- .p-cardbody{padding:15px 9px 9px}.p-role h3{font-size:1.34rem}.p-role img{width:41px;height:41px}
- .p-cardbody ul{font-size:.86rem;margin:12px 0 18px}.p-cardbody p{margin-top:10px}
+ .p-cards{container-type:inline-size}
+ .p-card{display:grid;grid-template-columns:36% minmax(0,1fr);gap:4px;border-radius:27px;padding:10px}.p-pic{aspect-ratio:auto;border-radius:19px}.p-pic img{object-position:50% 25%}
+ .p-cardbody{padding:8px 9px 5px}.p-role{gap:9px}.p-role h3{font-size:1.24rem}.p-role img{width:36px;height:36px;border-radius:11px}
+ .p-cardbody ul{display:grid;gap:5px;font-size:.88rem;margin:10px 0 14px}.p-cardbody p{font-size:.95rem;margin-top:8px;line-height:1.6}.p-cardbody button{font-size:.95rem;padding-inline:14px}
  .p-note{align-items:start;max-width:458px;margin-inline:auto;font-size:.87rem}.p-note svg{margin-top:4px}
  .pv-holder{display:flex;flex-direction:column;gap:12px;text-align:center}.pv-copy{width:100%}
  .p-viewer .nc-body{padding:12px 12px 18px}
@@ -251,8 +247,7 @@
  .pv-blurb h3{margin:7px 0 2px;font-size:1.24rem}.pv-blurb p{font-size:.91rem;min-height:3.3em}
  .pv-controls{justify-content:center;margin:11px 0}.pv-options{flex-wrap:nowrap;overflow:auto;margin:8px auto;padding:3px;scrollbar-width:thin}
  .pv-hint{font-size:.85rem}
- .v-grove{min-height:420px}.v-grove figure{border-width:7px;padding:29px 8px;border-radius:25px}
- .v-grove .nc-logo{--size:50px!important}.v-grove figcaption{font-size:1.05rem}.v-cases{gap:18px}
+ .v-cases{gap:18px}
  .v-stories button{font-size:1rem;padding:15px;gap:11px}.v-stories img{width:54px;height:54px}
  .vs-main{flex-direction:column;gap:12px;text-align:center}.vs-main img{width:min(220px,26dvh)}.vs-main h3{font-size:1.28rem;margin:5px 0}
  .v-scene .nc-foot button{font-size:.93rem;padding:9px 12px}
@@ -260,6 +255,8 @@
  .ne-rail button,.ne-rail a{font-size:.83rem}.ne-text>div{gap:17px}.ne-text h2{font-size:1.9rem}
  .nc-end:after{width:90%;right:-28%}
 }
+/* Large text needs the whole card width: the photo goes back above it. */
+@media(max-width:740px){@container(max-width:16em){.p-card{grid-template-columns:minmax(0,1fr)}.p-pic{aspect-ratio:1.54}.p-role h3{overflow-wrap:anywhere}}}
 @media(max-width:435px){
  .nv-watch span+span{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
  .nv-watch{height:44px;width:44px;padding:0;justify-content:center;background:radial-gradient(circle,var(--accent) 18.5px,transparent 19.5px);color:var(--onaccent)}
@@ -272,8 +269,7 @@
  .he-desc{font-size:.91rem}.he-cta{column-gap:12px}.he-cta .nc-primary{font-size:.94rem;padding:10px 16px}.he-try{font-size:.88rem;gap:5px}
  .hero-bg{height:420px;background-size:750px 420px;background-position:calc(50% + 180px) center}
  .he-copy{margin-inline:10px}.he-stage{margin-bottom:78px}.he-tip{font-size:.78rem}
- .bl-leaf small{font-size:.75rem}.bl-about h3{font-size:1.12rem}.v-grove figure{padding-inline:4px}
- .v-grove blockquote{font-size:1.52rem}
+ .bl-leaf small{font-size:.75rem}.bl-about h3{font-size:1.12rem}
 }
 [data-lite=true] .he-chip,[data-lite=true] .he-scroll svg,[data-lite=true] .nv-sound i,[data-still] .nv-sound i{animation:none!important}
 [data-still] .he-opening .he-seed{display:none!important}

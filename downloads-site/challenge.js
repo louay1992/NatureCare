@@ -111,7 +111,7 @@ const circle=(s,max=100)=>'<div class="cx-orbit" style="--cx-score:'+s/max*100+'
 const compact=(label,value)=>'<div class="cx-row"><span>'+label+'</span><b>'+(/^\d+ \/ \d+$/.test(value)?'<bdi dir="ltr">'+value+'</bdi>':value)+'</b></div>'
 const pairNav=()=>button('pair','التدريب الثنائي','team')
 const retry=()=>button('saleRetry','أعيدي المحاولة','refresh')
-const access=()=>primary('access','تطبيق حسابي','download')
+const access=()=>primary('access',nc.esc(nc.config.cta),'phone')
 const practice='كل الأرقام تدريبية. التجربة ما بتنشئ طلب ولا بتغيّر رصيدك.'
 function opts(answers,selected){
   return '<div class="cx-options" role="group" aria-label="اختاري إجابة">'+answers.map((a,i)=>button('answer',a.title||a,'','cx-option','aria-pressed="'+(selected===i)+'" data-k="'+i+'"')).join('')+'</div>'
@@ -144,7 +144,7 @@ function show(name,title,body,footer='',back=false){
       halt();dialog=null
     }})
     dialog=d
-    $('.nc-x',d).insertAdjacentHTML('beforebegin',button('sound','','','cx-sound','data-nc-silent'))
+    $('.nc-x',d).insertAdjacentHTML('beforebegin',button('sound','','','cx-sound'))
     soundState()
     d.addEventListener('click',action)
     d.addEventListener('input',event=>{

@@ -69,7 +69,14 @@
 .ng-pagers bdi{font:600 .88rem/1.2 system-ui}
 .ng-pagers button{font-size:.94rem;gap:4px;padding-inline:12px}
 /* Profit studio */
-.ng-tools{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:clamp(20px,2vw,34px)}
+/* One tool at a time. The three share one place, so the page asks for one decision. */
+.ng-switch{container-type:inline-size;margin-bottom:clamp(22px,2.6vw,38px)}
+.ng-tabs{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:540px;margin-inline:auto;padding:5px;border-radius:40px;background:var(--surface);box-shadow:0 0 0 1px var(--line),0 14px 30px -26px #12371dcc}
+.ng-tabs>i{position:absolute;z-index:-1;inset-block:5px;inset-inline-start:5px;width:calc((100% - 10px)/3);border-radius:35px;background:var(--accent);translate:calc(-100% * var(--ng-at,0)) 0;transition:translate .32s var(--ease)}
+.ng-tabs button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:48px;padding-inline:8px;border-radius:35px;color:var(--muted);font-weight:700;font-size:1rem;line-height:1.4;transition:color .22s,scale var(--press-out) var(--ease)}
+.ng-tabs button:hover{color:var(--ink)}
+.ng-tabs [aria-selected="true"],.ng-tabs [aria-selected="true"]:hover{color:var(--onaccent)}
+.ng-tools{display:grid;grid-template-columns:minmax(0,1fr);max-width:calc(620px + 2 * var(--pad))}
 .ng-plan,.ng-play{position:relative;min-width:0;padding:clamp(28px,3vw,46px);border-radius:clamp(24px,2.6vw,40px);scroll-margin-top:98px}
 .ng-plan{background:var(--ng-sheet);border:1px solid var(--line);box-shadow:0 20px 46px -44px #12371db5}
 .ng-plan h2,.ng-play h2{font-size:clamp(1.8rem,2.6vw,2.6rem);line-height:1.4;text-wrap:balance}
@@ -136,7 +143,7 @@
 .ng-plus::before{rotate:180deg}
 .ng-play h2{margin-top:6px;color:white}
 .ng-wheel-scene{position:relative;width:min(99%,375px);aspect-ratio:1;margin:12px auto 6px;isolation:isolate;perspective:1000px}
-.ng-ring{position:absolute;inset:0;transform:rotateX(8deg) rotateY(var(--ng-tilt,0deg));transition:transform .19s var(--ease);touch-action:pan-y pinch-zoom;user-select:none;cursor:grab;filter:drop-shadow(0 12px 8px #06211c73)}
+.ng-ring{position:absolute;inset:0;transform:rotateX(8deg);touch-action:pan-y pinch-zoom;user-select:none;cursor:grab;filter:drop-shadow(0 12px 8px #06211c73)}
 .ng-ring:active{cursor:grabbing}
 .ng-picked>path{stroke:#fff2b3;stroke-width:3.6}
 .ng-dial{display:block;width:100%;height:auto;overflow:visible}
@@ -160,7 +167,6 @@
 @keyframes ng-spin{to{rotate:360deg}}
 @keyframes ng-glisten{to{transform:translateX(110%)}}
 @media(max-width:1060px){
- .ng-tools{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr)}
  .ng-plan,.ng-play{padding:24px}
  .ng-actions button{padding-inline:14px;font-size:.92rem}
  .ng-field-title label{font-size:.94rem}
@@ -172,7 +178,6 @@
  .ng-note{font-size:.82rem}
 }
 @media(max-width:840px){
- .ng-tools{grid-template-columns:minmax(0,1fr);max-width:590px}
  .ng-path{display:flex;max-width:590px;flex-direction:column;gap:23px}
  .ng-top{text-align:center;align-self:center}
  .ng-kicker{justify-content:center}
@@ -217,6 +222,8 @@
  .ng-disclaimer{font-size:.86rem}
 }
 @media(max-width:375px){
+ .ng-tabs button{gap:5px;padding-inline:4px;font-size:.9rem}
+ .ng-tabs button svg{width:17px}
  .ng-plan,.ng-play{padding:18px 13px}
  .ng-field-title label{font-size:.84rem}
  .ng-win{min-height:68px;gap:4px;font-size:.88rem}
@@ -234,12 +241,16 @@
  .ng-pagers{gap:6px}
  .ng-pagers button{padding-inline:8px;font-size:.83rem}
 }
+@container(max-width:16em){
+ .ng-tabs button{font-size:min(1rem,8cqi)}
+ .ng-tabs button svg{display:none}
+}
 @container(max-width:306px){
  :is(.ng-huge,.ng-big) .ng-coins{display:none}
  .ng-number bdi{font-size:.97em}
 }
 @media(prefers-reduced-motion:reduce){
- :is(#growth,#tools,.ng-preview,.ng-compare) *{animation:none!important;transition:none!important}
+ :is(#growth,#tools,.ng-preview,.ng-compare) *{animation:none!important}
 }
 :root:is([data-lite="true"],[data-still]) :is(#growth,#tools,.ng-preview,.ng-compare) *{animation:none!important;transition:none!important}
 
@@ -247,9 +258,8 @@
 /* Dream planner. The foliage and totals belong to the same printed plan. */
 .ngd,.ngd-dialog{--nd-fill:color-mix(in srgb,var(--surface) 53%,var(--soft));--nd-red:#992b25;--nd-green:#0a402b;--nd-gold:#ffdc8a;--nd-deep:#073823;--nd-sage:#edffdf;--nd-pad:clamp(23px,3.1vw,48px)}
 [data-theme=dark] :is(.ngd,.ngd-dialog){--nd-red:#ffb9b1}
-.ngd{margin-bottom:calc(var(--ds) * clamp(54px,6vw,105px))}
-.ngd-head,.ngd-how,.ngd-how>span,.ngd-btn,.ngd-adjust,.ngd-box,.ngd-price-tip,.ngd-mini,.ngd-number,.ngd-actions,.ngd-axis,.ngd-try header,.ngd-options button>span,.ngd-options small,.ngd-explain summary,.ngd-caveat,.ngd-editing,.ngd-quote,.ngd-weeks summary,.ngd-row>div,.ngd-row summary,.ngd-reverse{display:flex;align-items:center;gap:10px}
-.ngd-head,.ngd-adjust,.ngd-editing,.ngd-axis,.ngd-try header,.ngd-quote,.ngd-row>div{justify-content:space-between;flex-wrap:wrap}
+.ngd-head,.ngd-how,.ngd-how>span,.ngd-btn,.ngd-adjust,.ngd-box,.ngd-price-tip,.ngd-mini,.ngd-number,.ngd-actions,.ngd-axis,.ngd-options button>span,.ngd-options small,.ngd-explain summary,.ngd-caveat,.ngd-editing,.ngd-quote,.ngd-weeks summary,.ngd-row>div,.ngd-row summary,.ngd-reverse{display:flex;align-items:center;gap:10px}
+.ngd-head,.ngd-adjust,.ngd-editing,.ngd-axis,.ngd-quote,.ngd-row>div{justify-content:space-between;flex-wrap:wrap}
 .ngd-head{margin:0 4px calc(1.6 * var(--ng-space));gap:20px}
 .ngd-head h2{font-size:clamp(2.2rem,4.35vw,4.2rem);line-height:1.36}
 .ngd-head h2 em{font-style:normal;color:var(--accent);position:relative}
@@ -328,9 +338,10 @@
 .ngd-actions{justify-content:center;flex-wrap:wrap;gap:10px;margin-top:var(--ng-space)}
 .ngd-actions .ngd-btn{min-height:48px;padding-inline:20px;font-size:.96rem}
 .ngd-try{margin:calc(1.5 * var(--ng-space)) auto 14px}
-.ngd-try header{min-height:44px;gap:2px 8px;margin-bottom:9px}
-.ngd-try header h3{font-size:clamp(1.24rem,1.8vw,1.6rem)}
-.ngd-try header .ngd-btn{font-size:.92rem}
+.ngd-try summary{display:flex;align-items:center;gap:8px;width:fit-content;min-height:44px;margin-bottom:9px;cursor:pointer;list-style:none;color:var(--accent)}
+.ngd-try summary h3{color:var(--ink);font-size:clamp(1.24rem,1.8vw,1.6rem)}
+.ngd-try summary svg{transition:rotate .24s var(--ease)}
+.ngd-try>.ngd-btn{margin-top:8px;font-size:.92rem}
 .ngd-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .ngd-options button{text-align:right;color:var(--ink);background:var(--surface);border-radius:22px;border:1px solid var(--line);padding:15px 21px;transition:box-shadow .35s,transform .3s var(--ease),border-color .3s,scale var(--press-out) var(--ease)}
 .ngd-options button:hover{box-shadow:var(--shadow);border-color:var(--accent);transform:translateY(-2px)}
@@ -339,8 +350,8 @@
 .ngd-options small{color:var(--accent);font-size:.9rem;justify-content:space-between}
 .ngd-options button:hover small svg{transform:translateX(-4px)}
 .ngd-explain summary,.ngd-row summary,.ngd-weeks summary{cursor:pointer;list-style:none;min-height:44px;font-weight:700;color:var(--accent)}
-.ngd-explain summary::-webkit-details-marker,.ngd-dialog summary::-webkit-details-marker{display:none}
-.ngd-explain[open] summary svg,.ngd-dialog details[open] summary svg{rotate:180deg}
+:is(.ngd-explain,.ngd-try) summary::-webkit-details-marker,.ngd-dialog summary::-webkit-details-marker{display:none}
+:is(.ngd-explain,.ngd-try)[open] summary svg,.ngd-dialog details[open] summary svg{rotate:180deg}
 .ngd-explain>div{color:var(--muted);max-width:68ch;line-height:1.84;margin-block:7px 12px}
 .ngd-explain>div p{margin-bottom:9px}
 .ngd-caveat{margin-top:2px}
@@ -405,7 +416,7 @@
  .ngd-mini .ngd-btn{font-size:.88rem;gap:5px}
  .ngd-output{padding:15px 13px}
  .ngd-rounding{font-size:.85rem}
- .ngd-try header .ngd-btn{font-size:.82rem}
+ .ngd-try>.ngd-btn{font-size:.82rem}
  .ngd-dialog .nc-foot .ngd-btn,.ngd-dialog .nc-foot .nc-secondary{flex:auto;padding-inline:10px;font-size:.91rem}
  .ngd-row,.ngd-weeks details{padding:12px}
  .ngd-dialog .ngd-guide{grid-template-columns:1fr;gap:12px}

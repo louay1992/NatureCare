@@ -13,7 +13,7 @@ const previewAction=fn=>{if(typeof fn==='function')fn();else NC.toast('تعذّ�
 const soundLimits=()=>root.dataset.lite==='true'||root.hasAttribute('data-still')||document.hidden
 const videoActive=()=>all('video').some(v=>!v.paused&&!v.ended)
 const level=(key,defaultValue)=>{const n=Number(get(key,defaultValue));return Number.isFinite(n)?clamp(n,0,100):Number(defaultValue)}
-let unlocked=false,chapter=0,baseTime=0,musicRAF=0,duck=false,lastSample=0
+let started=false,chapter=0,baseTime=0,musicRAF=0,duck=false,lastSample=0
 const records=['garden','score','twilight'].map((name)=>({name,clip:null,fade:0,goal:0}))
 let season=null,seasonTimeout=0
 function refreshSeason(){
@@ -40,7 +40,7 @@ function refreshSeason(){
 refreshSeason()
 document.addEventListener('visibilitychange',refreshSeason)
 function soundtrack(force=false){
- if(!unlocked||still)return
+ if(!started||still)return
  const current=season?season.music:records[chapter].name
  const volume=(NC.sound()&&!soundLimits()&&get('music','on')==='on'&&!videoActive())?level('mix',48)/100*.42*(duck?.28:1):0
  const immediate=force||!NC.sound()||soundLimits()||get('music','on')!=='on'||level('mix',48)===0
@@ -82,57 +82,15 @@ function mix(t){
  }
  musicRAF=more?requestAnimationFrame(mix):0
 }
-// Keep the visual VU meter and the first explicit sound tap consistent with autoplay rules.
-const headerSound=$('.nv-sound')
-let pendingSound=false
-function syncSoundLabel(){
- const playing=unlocked&&NC.sound()&&!pendingSound
- headerSound.setAttribute('aria-pressed',String(playing))
- headerSound.title=playing?'كتم الصوت':'تشغيل الصوت'
- headerSound.setAttribute('aria-label',headerSound.title)
-}
-syncSoundLabel()
-headerSound.addEventListener('click',e=>{
- if(!pendingSound||!e.isTrusted)return
- pendingSound=false
- if(!NC.sound())return
- e.stopImmediatePropagation()
- syncSoundLabel();soundtrack(true);fx('ok')
- NC.toast('الصوت شغّال')
-},true)
-window.addEventListener('nc:sound',syncSoundLabel)
-function unlock(e){
- if(unlocked||!e.isTrusted||e.type==='keydown'&&!['Enter',' ','ArrowDown','PageDown'].includes(e.key))return
- unlocked=true;baseTime=performance.now()
- pendingSound=!!e.target.closest?.('.nv-sound')
- if(!pendingSound){syncSoundLabel();soundtrack()}
-
-}
-for(const e of ['keydown','pointerup','click'])window.addEventListener(e,unlock,true)
-// Drop stale cues instead of playing a backlog after a slow frame.
-fx.canPlay=()=>unlocked&&!pendingSound&&!videoActive()
-const openingCues=[[90,'dew'],[430,'rustle'],[980,'unfurl'],[1670,'glide']]
-let cueTimers=[]
-function stopOpening(){
- for(const job of cueTimers)clearTimeout(job)
- cueTimers=[];fx.stop('opening')
-}
-function startOpening(){
- stopOpening()
- if(soundLimits()||reduced()||!NC.sound())return
- const start=performance.now()
- cueTimers=openingCues.map(([delay,name])=>setTimeout(()=>{
-   if(soundLimits()||reduced()||duck||!unlocked||!NC.sound())return
-   if(performance.now()-start-delay>165)return
-   fx(name,'opening')
- },delay))
-}
-document.addEventListener('nc:opening',startOpening)
-document.addEventListener('nc:opening-end',stopOpening)
-window.addEventListener('nc:sound',()=>{if(!NC.sound())stopOpening();soundtrack(true)})
-window.addEventListener('nc:modal',e=>{duck=e.detail;if(duck)stopOpening();soundtrack()})
+// The page never starts a melody by itself. It begins with the sound button and stops with it.
+window.addEventListener('nc:sound',e=>{
+ if(e.detail&&!started){started=true;baseTime=performance.now()}
+ soundtrack(!e.detail)
+})
+fx.canPlay=()=>!videoActive()
+window.addEventListener('nc:modal',e=>{duck=e.detail;soundtrack()})
 function suspend(){
- stopOpening();fx.stop()
+ fx.stop()
  if(musicRAF){cancelAnimationFrame(musicRAF);musicRAF=0}
  records.forEach(r=>{r.fade=r.goal=0;if(r.clip){r.clip.volume=0;r.clip.pause()}})
 }
@@ -144,23 +102,19 @@ for(const evt of ['play','pause','ended'])document.addEventListener(evt,e=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();else soundtrack()})
 window.addEventListener('pageshow',()=>soundtrack())
 window.addEventListener('pagehide',suspend)
-new MutationObserver(()=>{
- if(reduced())stopOpening()
- if(soundLimits())suspend()
-}).observe(root,{attributes:true,attributeFilter:['data-lite','data-pace','data-still']})
-matchMedia('(prefers-reduced-motion:reduce)').addEventListener?.('change',()=>{if(reduced())stopOpening()})
+new MutationObserver(()=>{if(soundLimits())suspend()}).observe(root,{attributes:true,attributeFilter:['data-lite','data-still']})
 const prefs=$('.ne-sound')
 prefs.innerHTML=I('sound')+'الصوت والحركة'
-const setting=(name,lbl,defaultValue)=>'<label class="mix-row">'+lbl+' <input type="checkbox" role="switch" data-setting="'+name+'" '+(get(name,defaultValue)==='on'?'checked':'')+'></label>'
+const setting=(name,lbl,on)=>'<label class="mix-row">'+lbl+' <input type="checkbox" role="switch" data-setting="'+name+'" '+(on?'checked':'')+'></label>'
 const slider=(name,lbl,value)=>'<label class="mix-slider"><span>'+lbl+' <output dir="ltr">'+level(name,value)+'%</output></span><input type="range" min="0" max="100" value="'+level(name,value)+'" data-mix="'+name+'"></label>'
 prefs.onclick=()=>{
- const d=modal({title:'الصوت والحركة',className:'v4-audio',body:'<div class="mix-note">'+L(54,'success')+'<div><h3>على إيقاعك</h3><p>اللحن بيتغيّر مع الجولة وبيهدأ وقت الشرح.</p></div></div>'+
-  setting('fx','الصوت العام','on')+setting('music','موسيقى الخلفية','on')+slider('mix','مستوى الموسيقى','48')+slider('effects','مؤثرات التفاعل','85')+setting('haptic','اهتزاز خفيف عند النجاح','on')+setting('calm','تقليل الحركة','off')+'<p class="mix-disclaimer">الاهتزاز للأجهزة المدعومة. توفير البيانات بيوقف الموسيقى وأصوات المشاهد، وتقليل الحركة بالجهاز إله الأولوية.</p><p class="mix-status" role="status"></p>',
+ const d=modal({title:'الصوت والحركة',className:'v4-audio',body:'<div class="mix-note">'+L(54,'success')+'<div><h3>على إيقاعك</h3><p>الصفحة بتفتح صامتة. شغّلي الصوت وقت ما بدّك، واللحن بيتغيّر مع الجولة وبيهدأ وقت الشرح.</p></div></div>'+
+  setting('fx','الصوت العام',NC.sound())+setting('music','موسيقى الخلفية',get('music','on')==='on')+slider('mix','مستوى الموسيقى','48')+slider('effects','أصوات النجاح والتنبيه','85')+setting('haptic','اهتزاز خفيف عند النجاح',get('haptic','on')==='on')+setting('calm','تقليل الحركة',get('calm','off')==='on')+'<p class="mix-disclaimer">الاهتزاز للأجهزة المدعومة. توفير البيانات بيوقف الموسيقى، وتقليل الحركة بالجهاز إله الأولوية.</p><p class="mix-status" role="status"></p>',
  footer:btn('nc-secondary','جرّبي النغمة','play','data-chime')+btn('nc-primary','تمّ','check','data-nc-close')})
  const refresh=()=>{
   all('[data-mix],[data-setting=music],[data-chime]',d).forEach(x=>x.disabled=!NC.sound())
   $('[data-mix=mix]',d).disabled=!NC.sound()||get('music','on')==='off'||soundLimits()
-  $('.mix-status',d).textContent=NC.get('fx','?')==='?'?'الإعدادات لهالجلسة فقط.':'حُفظت تفضيلاتك على الجهاز.'
+  $('.mix-status',d).textContent=get('music','?')==='?'?'الإعدادات لهالجلسة فقط.':'المستويات محفوظة على الجهاز.'
  }
  d.addEventListener('change',e=>{
   const name=e.target.dataset.setting
@@ -179,7 +133,7 @@ prefs.onclick=()=>{
   refresh();soundtrack()
  })
  $('[data-chime]',d).onclick=()=>fx(soundLimits()?'done':'bloom')
- if(get('fx','?')==='?')set('fx',NC.sound()?'on':'off')
+ set('music',get('music','on'))
  refresh()
 }
 // Reduce non-essential visual work if actual scroll frames stay slow. Never change page geometry mid-gesture.
@@ -230,7 +184,7 @@ const bridge=document.createElement('div')
 bridge.className='tour-transfer';bridge.setAttribute('aria-hidden','true');bridge.hidden=true;bridge.innerHTML=handset()
 document.body.append(bridge)
 const selectNav=()=>marks.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===active)))
-const story=NCStory42({show,device,stories,unlocked:()=>unlocked})
+const story=NCStory42({show,device,stories})
 let active=-1,jump=null,slide=null
 function select(i,animate=true){
  if(i===active)return
@@ -342,7 +296,35 @@ $('.tour-skip button').onclick=()=>go('journeys')
 select(0,false);story.paint(0,true)
 // Use geometry from the two actual elements. The browser retains native scroll, including overscroll and reverse.
 const dock=$('#anchor-cta'),cta=$('#home-cta'),end=$('.nc-end'),menu=$('#nv-links')
-let frame=0
+let frame=0,resting=0,dockAllowed=false
+dock.hidden=false;showDock(false)
+function showDock(on){dock.classList.toggle('is-away',!on);dock.inert=!on}
+// Anything to read or press in the button's place, up to a small margin around it.
+function dockCovers(){
+ const box=dock.getBoundingClientRect(),gap=6,range=document.createRange(),parts=new Set()
+ const meets=r=>r.width>0&&r.right>box.left-gap&&r.left<box.right+gap&&r.bottom>box.top-gap&&r.top<box.bottom+gap
+ for(let i=0;i<=6;i++)for(let j=0;j<=3;j++)for(const el of document.elementsFromPoint(box.left+box.width*i/6,box.top+box.height*j/3)){
+  if(dock.contains(el)||el.closest('.cr-fab'))continue
+  if(el.closest('button,a,summary,input,label,textarea,select,[role="button"]'))return true
+  const part=el.closest('#page>*,.nc-end')
+  if(part)parts.add(part)
+ }
+ for(const part of parts){
+  const words=document.createTreeWalker(part,NodeFilter.SHOW_TEXT)
+  while(words.nextNode()){
+   const node=words.currentNode
+   if(!node.data.trim())continue
+   range.selectNodeContents(node)
+   if([...range.getClientRects()].some(meets)&&(node.parentElement.checkVisibility?.({checkOpacity:true,checkVisibilityCSS:true})??true))return true
+  }
+ }
+ return false
+}
+// The button makes up its mind only when the page is still: it steps aside for text and returns at the next clear stop.
+function settleDock(){
+ clearTimeout(resting)
+ resting=setTimeout(()=>showDock(dockAllowed&&!dockCovers()),140)
+}
 function schedule(){if(!frame)frame=requestAnimationFrame(update)}
 function update(t){
  frame=0
@@ -374,22 +356,15 @@ function update(t){
  if(bridge.hidden===carry){bridge.hidden=!carry;root.toggleAttribute('data-carry',carry)}
  const focus=document.activeElement
  const kb=focus.matches('input,textarea,select,[contenteditable]')||focus.closest('dialog')
- let showDock=cta.getBoundingClientRect().bottom<72&&end.getBoundingClientRect().top>h-96&&!menu.classList.contains('open')&&!kb&&!$('dialog[open]')&&!$('.nc-reload')&&!still
+ dockAllowed=cta.getBoundingClientRect().bottom<72&&end.getBoundingClientRect().top>h-96&&!menu.classList.contains('open')&&!kb&&!$('dialog[open]')&&!$('.nc-reload')&&!still
  if(narrow){
   const area=$('#bloom').getBoundingClientRect()
   const coversDial=area.top<h-16&&area.bottom>h-68
   root.toggleAttribute('data-dial-clear',coversDial)
-  if(coversDial)showDock=false
+  if(coversDial)dockAllowed=false
  }else root.removeAttribute('data-dial-clear')
- if(showDock){
-   const right=innerWidth-Math.max(14,innerWidth*.032),top=h-(narrow?62:78)
-   const left=right-Math.min(innerWidth*.56,narrow?155:210)
-   const beneath=document.elementsFromPoint.bind(document)
-   for(const x of [left+16,(left+right)/2,right-16]){
-    if([top+5,top+38].some(y=>beneath(x,y).some(n=>n!==dock&&!dock.contains(n)&&n.closest('h2,h3,summary,button,a,input,label,textarea,select,[role="button"]')))){showDock=false;break}
-   }
- }
- if(showDock===dock.hidden)dock.hidden=!showDock
+ if(!dockAllowed)showDock(false)
+ settleDock()
 }
 const alt=$('.tour-app',bridge).cloneNode();alt.src=shot('catalog');alt.classList.add('tour-alt')
 $('.tour-glass',bridge).append(alt)
@@ -397,7 +372,7 @@ $('.tour-app',bridge).src=$('img',hand).src
 all('.jh-card,.jh-head').forEach(n=>n.setAttribute('data-reveal',''))
 const adjustStages=()=>root.toggleAttribute('data-manual',reduced()||innerHeight<595||(innerWidth<1025&&innerWidth>740&&innerHeight<685))
 const onResize=()=>{adjustStages();schedule()}
-for(const type of ['scroll','focusin','focusout','load','pageshow','nc:modal'])window.addEventListener(type,schedule,{passive:true})
+for(const type of ['scroll','focusin','focusout','click','load','pageshow','nc:modal'])window.addEventListener(type,schedule,{passive:true})
 for(const type of ['resize','orientationchange'])window.addEventListener(type,onResize,{passive:true})
 matchMedia('(prefers-reduced-motion:reduce)').addEventListener?.('change',onResize)
 new MutationObserver(schedule).observe(menu,{attributes:true,attributeFilter:['class']})

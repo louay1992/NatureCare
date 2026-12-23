@@ -54,23 +54,22 @@ const reduced=()=>s.motion==='reduced'||prefers.matches||root.dataset.lite==='tr
 root.dataset.theme=theme();root.dataset.lite=String(s.lite||navigator.connection?.saveData===true||get('lite','')==='true')
 root.dataset.density=s.density
 dark.addEventListener?.('change',()=>{root.dataset.theme=theme()})
-const map={ok:'otp_ok',swipe:'swipe_photo-1'}
+// Every visit opens silent. Sound belongs to the visitor who asks for it, and then only to an outcome:
+// the other names passed to fx() mark steps that already answer on screen.
+const outcomes=/^(coin|done|goal|ok|bloom|error)$/
+const map={ok:'otp_ok'}
 const media=new Map()
-let enabled=s.sound!==false&&get('fx','on')!=='off',lastAction=-100,toastJob,seq=0
-function fx(name='tap',source='ui'){
+let enabled=false,lastAction=-100,toastJob,seq=0
+function fx(name){
  // One foreground effect at a time. Never queue audio that belongs to an old gesture.
- if(!enabled||document.hidden||root.hasAttribute('data-still')||!fx.canPlay?.())return
+ if(!outcomes.test(name)||document.hidden||root.hasAttribute('data-still'))return
  const now=performance.now()
- const foley=/^(dew|rustle|unfurl|glide|petal|bloom|quote|design|parcel|courier|profit|team)$/.test(name)
- if(!foley&&!/^(ok|swipe|add|goal|tab|tap|coin|done|error|tick|pop|send|whoosh|spin)$/.test(name))name='tap'
- if(foley&&root.dataset.lite==='true')return
- const success=/^(coin|done|goal|ok|bloom)$/.test(name)
- const gap=now-lastAction
- if(name===fx.previous&&gap<(foley?145:name==='tick'?42:80))return
- if(!success&&name!=='error'&&gap<(source==='opening'?34:name==='tick'?36:52))return
- if(success&&navigator.userActivation?.hasBeenActive&&get('haptic','on')==='on'&&!reduced()&&navigator.vibrate&&matchMedia('(pointer:coarse)').matches){
+ if(name===fx.previous&&now-lastAction<145)return
+ fx.previous=name;lastAction=now
+ if(name!=='error'&&navigator.userActivation?.hasBeenActive&&get('haptic','on')==='on'&&!reduced()&&navigator.vibrate&&matchMedia('(pointer:coarse)').matches){
   try{navigator.vibrate(name==='done'||name==='bloom'?[12,48,14]:12)}catch{}
  }
+ if(!enabled||!fx.canPlay?.()||name==='bloom'&&root.dataset.lite==='true')return
  const gain=Math.min(1,Math.max(0,Number(get('effects','85'))/100))
  if(!gain)return
  const tag=map[name]||name
@@ -80,30 +79,31 @@ function fx(name='tap',source='ui'){
   media.set(tag,clip)
  }
  fx.stop()
- fx.current={clip,source}
- fx.previous=name
- lastAction=now
+ fx.current=clip
  try{
-  clip.volume=(name==='tick'?.19:foley?.45:.48)*gain
+  clip.volume=(name==='bloom'?.45:.48)*gain
   clip.currentTime=0
   clip.play().catch(()=>{})
-  window.dispatchEvent(new CustomEvent('nc:fx',{detail:name}))
  }catch{}
 }
-fx.stop=source=>{
- if(!fx.current||source&&fx.current.source!==source)return
- fx.current.clip.pause()
+fx.stop=()=>{
+ fx.current?.pause()
  fx.current=null
 }
 function toggleSound(){
  if(s.sound===false)return
- enabled=!enabled;set('fx',enabled?'on':'off')
- if(!enabled)media.forEach(x=>x.pause());else fx('ok')
+ enabled=!enabled
  window.dispatchEvent(new CustomEvent('nc:sound',{detail:enabled}))
+ if(enabled)fx('ok');else fx.stop()
  return enabled
 }
 function play(el,frames,ms=400){
- if(!reduced()&&el?.animate)return el.animate(frames,{duration:ms,easing:'cubic-bezier(.22,1,.36,1)'})
+ if(!el?.animate)return
+ if(!reduced())return el.animate(frames,{duration:ms,easing:'cubic-bezier(.22,1,.36,1)'})
+ if(root.dataset.lite==='true'||root.hasAttribute('data-still'))return
+ // Less motion keeps the change readable: the same step arrives as a short fade, with no travel.
+ const fade=frames.map(f=>({opacity:Number(f.opacity??1)}))
+ if(fade.some(f=>f.opacity!==fade[0].opacity))return el.animate(fade,{duration:Math.min(ms,150),easing:'ease-out'})
 }
 function toast(text,kind='success'){
  let node=$('.nc-toast')
@@ -174,9 +174,4 @@ document.addEventListener('error',e=>{
 },true)
 const ready=Promise.resolve()
 window.NC={esc,logo,icon,modal,go,fx,toast,reduced,play,get,set,theme,shot,ready,config:s,track:store.track,toggleSound,sound:()=>enabled}
-document.addEventListener('click',e=>{
- const el=e.target.closest('button,a,summary')
- if(!el||el.disabled||el.hasAttribute('data-nc-silent'))return
- queueMicrotask(()=>{if(performance.now()-lastAction>96)fx('tap')})
-})
 })()

@@ -1,7 +1,7 @@
 /* A single sample item. Scroll or drag is the clock, including on the way back. */
 (() => {
  'use strict'
- window.NCStory42=({show,device,stories,unlocked})=>{
+ window.NCStory42=({show,device,stories})=>{
   const {icon,logo,shot}=NC
   const get=selector=>show.querySelector(selector)
   const root=document.documentElement
@@ -12,7 +12,7 @@
   const {cost,cap,suggested}=NC.storyProduct||{cost:473,cap:236,suggested:57}
   const money=v=>'<bdi>'+v+'</bdi> ل.س'
   const storageKey='nc4.story42'
-  let gain=suggested,undo=[],index=-1,settle=0,spoken=-1
+  let gain=suggested,undo=[],index=-1,settle=0
   const valid=v=>Number.isInteger(v)&&v>=0&&v<=cap
   try{
    const s=JSON.parse(sessionStorage.getItem(storageKey))
@@ -66,7 +66,6 @@
     ][index]
    }
   }
-  const tick=()=>{if(unlocked()&&!still()&&!document.hidden)NC.fx('quote')}
   function applyPrice(v){
     if(!valid(v)||gain===v)return
     undo.push(gain);if(undo.length>32)undo.shift()
@@ -77,7 +76,7 @@
     if(base===null)return
     if(base!==gain){
       undo.push(base);if(undo.length>32)undo.shift()
-      remember();recalc();tick()
+      remember();recalc()
     }
     base=null
   }
@@ -97,7 +96,7 @@
       }
       get('.s42-undo').onclick=()=>{
         if(!undo.length)return
-        gain=undo.pop();remember();recalc();tick()
+        gain=undo.pop();remember();recalc()
         if(!undo.length)slider.focus({preventScroll:true})
       }
     }
@@ -107,8 +106,6 @@
       if(document.hidden||document.querySelector('dialog[open]'))return
       const r=device.getBoundingClientRect()
       if(r.top>innerHeight*.85||r.bottom<innerHeight*.15)return
-      if(unlocked()&&spoken!==index)NC.fx(['rustle','quote','design','parcel','profit','team'][index])
-      spoken=index
       NC.track('story_step',{section:'showroom'})
     },190)
   }

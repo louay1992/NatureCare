@@ -398,7 +398,7 @@ html[data-theme=dark] .ncj-problem{color:#ffb5a3}
 @keyframes ncj-zip{to{stroke-dashoffset:90}}
 @keyframes ncj-burst{0%{opacity:0;transform:rotate(calc(var(--n)*30deg)) translateY(-22px)}28%{opacity:1}100%{opacity:0;transform:rotate(calc(var(--n)*30deg)) translateY(calc(-60px - var(--n)*3px)) rotate(40deg)}}
 @media(prefers-reduced-motion:reduce){
- :is(#order,.ncj-dialog) *{animation:none!important;transition:none!important}
+ :is(#order,.ncj-dialog) *{animation:none!important}
 }
 :is(html[data-lite=true],html[data-still]) :is(#order,.ncj-dialog) *{animation:none!important;transition:none!important}
 /* Product gallery. Names, prices and activities belong to the same active order. */

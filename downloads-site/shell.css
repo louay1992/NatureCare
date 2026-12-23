@@ -59,4 +59,16 @@ dialog.nc-modal::backdrop{background:#071e168e;backdrop-filter:blur(7px);animati
 @media(max-height:490px){.nc-modal>.nc-head,.nc-modal>.nc-foot{padding-block:6px}.nc-modal .nc-x{position:relative;min-height:37px;height:37px}.nc-modal .nc-x:before{content:"";position:absolute;inset:-4px 0}}
 [data-lite=true],[data-still]{scroll-behavior:auto}
 :is([data-lite=true],[data-still]) *,:is([data-lite=true],[data-still]) *:before,:is([data-lite=true],[data-still]) *:after{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.001ms!important}
-@media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}:root :is(button,summary,a[href]):not(:disabled,[aria-disabled=true]):active{scale:none;opacity:.62}*,*:before,*:after{transition-duration:.001ms!important;animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important}}
+@media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}:root :is(button,summary,a[href]):not(:disabled,[aria-disabled=true]):active{scale:none;opacity:.62}*,*:before,*:after{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-property:opacity!important;transition-duration:.15s!important;transition-delay:0s!important}}
+/* Less transparency: the same surfaces, solid. */
+@media(prefers-reduced-transparency:reduce){
+ :root,:root[data-theme=dark]{--frost:var(--surface)}
+ *,*::before,*::after,::backdrop{backdrop-filter:none!important}
+ dialog.nc-modal::backdrop,.s42-guard{background:#071e16f2!important}
+}
+/* More contrast: quiet text and hairlines step forward, the palette stays. */
+@media(prefers-contrast:more){
+ :root{--muted:#294536;--line:#6d8875}
+ :root[data-theme=dark]{--muted:#e7f2e5;--line:#8fb59c}
+ .nv-bar,.nc-secondary,.p-card,.v-stories button,.ng-plan,.ng-tabs{border:1px solid var(--line)}
+}

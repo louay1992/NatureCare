@@ -192,7 +192,7 @@ dialog.cx-sheet{
 @keyframes cx-meter{from{scale:0 1}to{scale:1}}
 @keyframes cx-pass{0%{inset-inline-start:0;opacity:.15}45%{opacity:1}100%{inset-inline-start:85%;opacity:0}}
 @media(prefers-reduced-motion:reduce){
- .cx-sheet *, .cx-sheet *::before,.cx-sheet *::after{transition:none!important;animation:none!important}
+ .cx-sheet *, .cx-sheet *::before,.cx-sheet *::after{animation:none!important}
 }
 :is([data-lite=true],[data-still]) .cx-sheet *,:is([data-lite=true],[data-still]) .cx-sheet *::before,:is([data-lite=true],[data-still]) .cx-sheet *::after{animation:none!important;transition:none!important}
 .cx-sheet>.nc-head{gap:8px}
