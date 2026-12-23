@@ -187,6 +187,7 @@ laterConsoleFiles.push(
   // Phase 4.2: what an attempt came to («العنوان مغلق»), the customer's note, and «أنا متاح الآن».
   '20261223235000_customer_available_now.sql',
   '20261223235500_followup_receipt_scope.sql',
+  '20261223235800_express_settle_fixes.sql',
   '20261224000500_customer_available_view.sql',
   '20261224001000_marketer_attempt_result.sql',
 );

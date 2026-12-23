@@ -5,18 +5,31 @@ import { Button, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { rpc } from "../api";
 
+/** Why a product was disputed, in the seller's words. */
+export const itemReasons = {
+  wrong: "طلب منتجاً مختلفاً",
+  unrequested: "لم يطلب هذا المنتج",
+  quantity: "الكمية مختلفة",
+};
+
 export function ResolveDispute({
   order,
   revision,
   total,
   onRefresh,
+  onSaved,
   disabled,
+  by = "seller",
 }: {
   order: string;
   revision: number;
   total: number;
   onRefresh?: () => void;
+  /** Told once the resolution is saved (the supervisor's card keeps a line after the objection leaves). */
+  onSaved?: () => void;
   disabled?: boolean;
+  /** The supervisor never sees the customer's number: she reaches the customer through the marketer or the captain. */
+  by?: "seller" | "supervisor";
 }) {
   const [reason, select] = useState<string | null>(null);
   const [saving, busy] = useState(false);
@@ -35,6 +48,7 @@ export function ResolveDispute({
         p_data: { reason, total, contacted: true },
       });
       markSaved(true);
+      onSaved?.();
       onRefresh?.();
     } catch (e) {
       show((e as Error).message);
@@ -58,8 +72,10 @@ export function ResolveDispute({
       ) : (
         <>
           <Txt>
-            تواصلي مع الزبون واحفظي أي تعديل مطلوب قبل تسجيل الحل. الإجمالي
-            الحالي {formatMoney(total)}
+            {by === "supervisor"
+              ? "اطلبي من المسوّقة حفظ أي تعديل مطلوب قبل تسجيل الحل."
+              : "تواصلي مع الزبون واحفظي أي تعديل مطلوب قبل تسجيل الحل."}{" "}
+            هذا الإجراء لا يغيّر الفاتورة. الإجمالي الحالي {formatMoney(total)}
           </Txt>
           {Object.entries(resolutionReasons).map(([key, label]) => (
             <Button
@@ -71,7 +87,9 @@ export function ResolveDispute({
             />
           ))}
           <Txt>
-            بتسجيل الحل أؤكد أنني تواصلت مع الزبون واتفقنا على تفاصيل الطلب.
+            {by === "supervisor"
+              ? "بتسجيل الحل أؤكد أن التواصل مع الزبون تمّ، مني أو عبر المسوّقة أو الكابتن، وأنه اتفق على تفاصيل الطلب."
+              : "بتسجيل الحل أؤكد أنني تواصلت مع الزبون واتفقنا على تفاصيل الطلب."}
           </Txt>
           <Button
             title="تم حل الاعتراض"

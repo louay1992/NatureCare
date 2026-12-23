@@ -189,6 +189,7 @@ export function historyLines(r: OrderReply) {
     help_admin: "تصعيد للإدارة",
     help_supervisor: "تصعيد للمشرفة",
     unknown: "رقم غير صحيح",
+    recipient: "تصحيح رقم المستلم",
     override: "تذكير استثنائي",
   };
   return (r.timeline ?? [])

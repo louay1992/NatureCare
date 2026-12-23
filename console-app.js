@@ -3002,7 +3002,7 @@ document.addEventListener('click',async e=>{
   try{
    const {expressPanel}=await import('./console-express.js');
    if(session===generation&&b.isConnected&&!state.scoped&&!document.querySelector('.ex-dialog'))
-    expressPanel(backend,{areas:state.coverageOptions?.areas??state.data.areas,captains:state.data.captains,provinces:state.data.provinces});
+    expressPanel(backend,{areas:state.coverageOptions?.areas??state.data.areas,captains:state.data.captains,provinces:state.data.provinces},{confirm:confirmAction});
   }catch{if(session===generation)notify('تعذّر فتح إعدادات التوصيل السريع. حاول مجدداً.');}
   finally{b.disabled=false;}
   return;
