@@ -46,8 +46,8 @@ begin
    if x.approval='unknown' and public.norm_phone(new.customer_phone) is distinct from public.norm_phone(old.customer_phone) then
      update naturecare_private.express_contract set approval='pending',dispute=null,decision_at=null where id=x.id;
      perform naturecare_private.express_log(x.id,'recipient',jsonb_build_object('previous','unknown'));
-     if new.captain_id is not null then
-       perform public.notify('captain',new.captain_id,'status','info','تصحّح رقم الطلب #'||new.order_no,
+     if old.captain_id is not null then
+       perform public.notify('captain',old.captain_id,'status','info','تصحّح رقم المستلم للطلب #'||new.order_no,
          'تصحّح رقم المستلم. يمكن متابعة الطلب.',new.id);
      end if;
    end if;
