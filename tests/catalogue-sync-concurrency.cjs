@@ -104,6 +104,34 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   await exact('after pages read while writes land');
   console.log(`5. ${k} commits landed between pages: nothing lost`);
 
+  // 5b. A first download beside two transactions that started before its first page (acceptance, 22 December 2026): one
+  //     commits between the first page and the next, the other after the last. Each re-prices a product of the first page
+  //     and one of the last. The cursor is the first page's snapshot, in which both are still open, so it names every
+  //     change the pages did not show: the next sync brings them, and only one sync is needed.
+  const nb5=Number((await c.raw('select naturecare_private.catalogue_pages((select count(*) from naturecare_private.catalogue_base_fams())) n'))[0].n);
+  const page5=async b=>(await c.raw('select id from products p where id=any($1::uuid[]) and family_id is null and naturecare_private.catalogue_bucket(id,$2)=$3 order by id limit 2',
+   [c.bulk.slice(60,200),nb5,b])).map(x=>x.id);
+  const [firstPage,lastPage]=[await page5(0),await page5(nb5-1)];
+  assert.ok(nb5>=2&&firstPage.length===2&&lastPage.length===2,`${nb5} pages`);
+  for(const v of ['A1','sup']){
+   await L.query('begin');await X.query('begin');
+   await L.query('update products set price=price+11 where id=any($1::uuid[])',[[firstPage[0],lastPage[0]]]);
+   await X.query('update products set price=price+13 where id=any($1::uuid[])',[[firstPage[1],lastPage[1]]]);
+   let asked=0;
+   const via={call:async(...a)=>{const x=await r.call(...a);if(++asked===1)await L.query('commit');return x;}};
+   const got=await sync(via,v,empty());
+   await X.query('commit');
+   const real=new Map((await fresh(v)).products.map(x=>[x.id,x.price])),shown=new Map(assemble(got.state).products.map(x=>[x.id,x.price]));
+   assert.deepEqual([firstPage[0],firstPage[1],lastPage[0],lastPage[1]].map(x=>shown.get(x)===real.get(x)),[false,false,true,false],`${v}: what the pages show`);
+   states[v]=got.state;
+   const next=await syncOne(v);
+   assert.equal(next.complete,false);
+   for(const x of [firstPage[0],firstPage[1],lastPage[1]])assert.ok(sent(next).includes('s:'+x),`${v}: the cursor names it`);
+   assert.deepEqual(assemble(states[v]),await fresh(v),`${v}: one sync after the pages`);
+  }
+  await exact('after downloads beside open transactions');
+  console.log(`5b. a first download of ${nb5} pages beside two open transactions: the cursor passed neither; one sync brought both`);
+
   // 6. Pruning beside syncs and writes.
   const [S1,S2,S3]=more;
   const syncs=[on(S1),on(S2),on(S3)];
@@ -327,6 +355,54 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   await exact('after a burst beside the held cache lock');
   await labelsExact('labels after a burst beside the held cache lock');
   console.log(`14. a burst of 150 flips beside the held cache lock: the sync answered in ${waited} ms; every viewer exact`);
+
+  // 14b. The lost request (acceptance, 23 December 2026; migration 20261223230200): a session takes the named request of
+  //     a stale label, computes it and has not committed when the stock runs out. The viewer's sync meanwhile finds the
+  //     label stale, its row held and the request still standing to its snapshot; the holder's commit then removes that
+  //     request and leaves the label of before. The sync asks again, so the viewer's next one brings the label.
+  const lost=c.bulk[22];
+  const labelOf=async()=>(await c.call('A1','select marketer_availability_catalogue()')).products[lost];
+  await exact('before the lost request');
+  assert.equal(states.A1.labels.products[lost].state,'available','the device holds «available»');
+  await W.query('update stock set qty=9 where product_id=$1',[lost]);
+  await W.query('insert into naturecare_private.catalogue_label_requests(product_id) values($1)',[lost]);
+  await Y.query('begin');await Y.query('select naturecare_private.catalogue_label_advance()');
+  // The setup is real: the holder took the request and has the label's row, and everyone else still sees the request.
+  const requests='select count(*)::int n from naturecare_private.catalogue_label_requests where product_id=$1';
+  assert.equal((await Y.query(requests,[lost])).rows[0].n,0,'the holder took the request');
+  assert.equal((await c.raw(requests,[lost]))[0].n,1,'which still stands for the others');
+  assert.deepEqual(await c.raw('select 1 from naturecare_private.catalogue_label_cache where product_id=$1 for update skip locked',[lost]),[],
+   "the holder has the label's row");
+  await W.query('update stock set qty=0 where product_id=$1',[lost]);
+  await syncOne('A1');
+  await Y.query('commit');
+  await syncOne('A1');
+  const real14b=await labelOf(),held14b=states.A1.labels.products[lost];
+  assert.equal(real14b.state,'out','the product has run out');
+  assert.deepEqual(held14b,real14b,`14b. the device holds «${held14b.state}» for a product that is «${real14b.state}»`);
+  await W.query('update stock set qty=5 where product_id=$1',[lost]);
+  await exact('after the lost request');
+  await labelsExact('labels after the lost request');
+  console.log("14b. a request taken by a call that computed before the stock ran out: asked for again; the device's next sync says «out»");
+
+  // 14c. Repeated requests (review, 23 December 2026; migration 20261223230200): many syncs can each name the same label,
+  //     and a step's limit of 200 counts products, not requests. Five products are named 60 times each before the only
+  //     request of a sixth: one step, with nothing held, computes all six.
+  const six=c.bulk.slice(31,37).sort();
+  await W.query('update stock set qty=0 where product_id=any($1::uuid[])',[six]);
+  await W.query(`insert into naturecare_private.catalogue_label_requests(product_id)
+   select x from unnest($1::uuid[]) with ordinality p(x,n) cross join generate_series(1,60) order by n`,[six.slice(0,5)]);
+  await W.query('insert into naturecare_private.catalogue_label_requests(product_id) values($1)',[six[5]]);
+  const stale=async()=>(await c.raw('select unnest(naturecare_private.catalogue_label_stale($1::uuid[]))::text id order by 1',[six])).map(x=>x.id);
+  assert.deepEqual(await stale(),six,'the six labels are stale');
+  await W.query('select naturecare_private.catalogue_label_advance()');
+  assert.deepEqual(await stale(),[],'14c. one step leaves none of the six labels stale');
+  assert.equal((await c.raw('select count(*)::int n from naturecare_private.catalogue_label_requests where product_id=any($1::uuid[])',[six]))[0].n,0,
+   'and none of their requests');
+  await W.query('update stock set qty=5 where product_id=any($1::uuid[])',[six]);
+  await exact('after the repeated requests');
+  await labelsExact('labels after the repeated requests');
+  console.log('14c. 300 repeated requests for five products before the only one of a sixth: one step computed the six labels');
 
   // 15. A label flipped while another session holds the label cache's lock (as the night does), then flipped back: the
   //    viewer that was sent the flip is sent the way back (review finding exactness-labels-unkept-flip-back).

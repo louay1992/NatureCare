@@ -14,6 +14,7 @@ import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Rect, Stop } from "re
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useToast } from "@naturecare/ui";
+import { LANDING_GRACE, landFade } from "@naturecare/ui/src/readableFade";
 import { usePalette, useCorners, useThemeName } from "../../design/Theme";
 import type { Palette } from "../../design/palettes";
 import { Button, Txt } from "../../design/kit";
@@ -346,7 +347,8 @@ export function ClubGarden({
     // Only a new owed tier restarts the timeline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owedId]);
-  // The timeline settles on the UI clock; unmounting cancels it and nothing is recorded.
+  // The timeline settles on the UI clock (and at its deadline at the latest); unmounting cancels it and nothing is
+  // recorded.
   const clock = useSharedValue(0);
   const remember = useCallback((to: number) => {
     settled.current = to;
@@ -363,11 +365,14 @@ export function ClubGarden({
     cancelAnimation(clock);
     if (reduced || play.end <= 0) { settle(play.token); return; }
     const token = play.token;
-    clock.set(0);
-    clock.set(withDelay(play.end, withTiming(1, { duration: 16, reduceMotion: ReduceMotion.Never }, (finished) => {
-      if (finished) scheduleOnRN(settle, token);
-    })));
-    return () => cancelAnimation(clock);
+    // The points count as seen, and the garden leaves the celebrated plant, even if the clock's end is never told.
+    return landFade((ended) => {
+      clock.set(0);
+      clock.set(withDelay(play.end, withTiming(1, { duration: 16, reduceMotion: ReduceMotion.Never }, (finished) => {
+        if (finished) scheduleOnRN(ended);
+      })));
+      return () => cancelAnimation(clock);
+    }, () => settle(token), play.end + 16 + LANDING_GRACE);
   }, [play, reduced, settle, clock]);
   const timeline = play?.timeline ?? null;
   const party = club ? timeline?.celebrate?.tier : undefined;

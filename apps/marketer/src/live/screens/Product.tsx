@@ -3,12 +3,12 @@ import { assess } from "../storefront/priceGuidance";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BookmarkPlus, BookmarkX, CircleCheck, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Palette, Share2, Tags, Timer, Truck, type LucideIcon } from "lucide-react-native";
-import { ClearanceNote, DealPanel, DeliveryTag, DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, KeyboardRoom, OptionPicker, PumpCounter, deliveryNote, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
+import { Landing, ClearanceNote, DealPanel, DeliveryTag, DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, KeyboardRoom, OptionPicker, PumpCounter, deliveryNote, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import { Disclosure } from "@naturecare/ui/src/Disclosure";
 import { useKitHaptics } from "../../design/Feedback";
 import { pieces } from "../storefront/stockWords";
-import Animated, { FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
-import { EASE_IN_OUT, EASE_OUT } from "../../design/motion";
+import Animated, { LinearTransition } from "react-native-reanimated";
+import { EASE_IN_OUT } from "../../design/motion";
 import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { productStackedAction } from "../../design/webLayout";
@@ -20,7 +20,6 @@ import { SellHelper } from "./SellHelper";
 import { formatMoney, formatAmount } from "../../design/format";
 import type { Catalog, Item, Product } from "../model";
 import { Photo, Stepper, coverOf } from "../parts";
-import { webUnpin } from "../web/unpinLayer";
 import { productDeckHeight, stackedProductAction } from "../storefront/productLayout";
 import { IconButton, Sheet, rtlRow, windowFrame } from "../storefront/controls";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
@@ -44,8 +43,7 @@ import { familyOptions, initialOption, optionAvailable, optionDoc, optionSwatch,
 
 // «عرض السلة» arrives after the add button's tick (plan 009): it rises 6pt and fades in once the confirmation has
 // landed, and the column grows to make room instead of jumping. With reduced motion it only fades.
-const CART_ENTER = FadeInDown.duration(200).delay(360).easing(EASE_OUT).withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] });
-const CART_ENTER_QUIET = FadeIn.duration(160);
+const CART_ENTER = { from: { y: 6 }, ms: 200, gentle: true } as const;
 const ACTION_GROW = LinearTransition.duration(220).easing(EASE_IN_OUT);
 
 export type CartOrigin = { x: number; y: number; size: number; uri?: string };
@@ -287,7 +285,6 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   closeRef?: React.MutableRefObject<(() => void) | null> }) {
   const styles = useStyles();
   const color = usePalette();
-  const reduced = useReduceMotion();
   const pick = useOption(card, cart, cardLine);
   const product = pick.active, current = pick.line;
   const remembered = profitMap ? profitMap[product.id] : fallbackProfit;
@@ -308,9 +305,9 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
       <View style={styles.quickTitle}>
         <View ref={source} collapsable={false} style={styles.quickImage}>
           {/* The chosen option's picture fades in over the last one's place (220ms; at once with reduced motion). */}
-          <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(EASE_OUT) : undefined}>
+          <Landing key={product.id} ms={220} play={pick.changed.current}>
             <Photo product={product} uri={coverOf(product)} label={product.name} height={64} />
-          </Animated.View>
+          </Landing>
         </View>
         <View style={styles.flex}>
           <Txt kind="heading" numberOfLines={2}>{card.name}</Txt>
@@ -522,9 +519,9 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         {/* The profit field asks to be revealed on focus (kit Field): this page answers by scrolling it above the keyboard. */}
         <KeyboardFocus.Provider value={reveal}>
         {/* The chosen option's pictures fade in over the last one's (220ms ease-out; at once with reduced motion). */}
-        <Animated.View key={product.id} entering={pick.changed.current && !reduced ? FadeIn.duration(220).easing(EASE_OUT) : undefined}>
+        <Landing key={product.id} ms={220} play={pick.changed.current}>
           <Gallery product={product} height={height} originRef={source} />
-        </Animated.View>
+        </Landing>
         <View style={styles.productTitle} onLayout={(e) => { titleTop.current = e.nativeEvent.layout.y; }}>
           {/* The category and the two actions share one line above the name, so the name has the full width: a long
               one wraps across the page instead of a narrow column beside the buttons. */}
@@ -615,9 +612,9 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           <Animated.View layout={reduced ? undefined : ACTION_GROW} style={!stackedAction && styles.actionButton}>
             <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
               disabled={!purchase.preview.line || pick.out} onPress={purchase.submit} testID="product-add" />
-            {!!purchase.saved && <Animated.View entering={reduced ? CART_ENTER_QUIET : CART_ENTER} ref={webUnpin}>
+            {!!purchase.saved && <Landing {...CART_ENTER} delay={reduced ? 0 : 360}>
               <Button title="عرض السلة" variant="secondary" onPress={openCart} testID="product-open-cart" />
-            </Animated.View>}
+            </Landing>}
           </Animated.View>
         </View>
         {/* One quiet line under the bar: the total is the products' only; the delivery comes at the review. */}

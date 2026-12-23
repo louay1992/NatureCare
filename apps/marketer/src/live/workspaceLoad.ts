@@ -84,6 +84,44 @@ export function createWorkspaceRequests() {
   };
 }
 
+/** The one ask that follows the copy of several pages (App keepCopy). A first download or a store-wide event writes most
+ *  of her catalogue again, seconds on a weak phone, and the sync that follows those pages is asked at once, never held
+ *  for the copy: a change made after it was read, while the copy was still written, would wait for the next event. So a
+ *  copy of several pages that ends asks once more, unless a sync that starts after it does already. Only that copy
+ *  counts, once: the small ones that syncs of one page write ask for nothing. Nor does any after the asks that follow
+ *  one another spent their budget (`spent`): the copy would start them again for as long as the store changes. */
+export function createCopyFollowUp() {
+  let over = false;
+  let pages = false;
+  let late = false;
+  let out = 0;
+  return {
+    /** A catalogue sync starts: it reads everything committed until now. */
+    started() { late = false; over = false; out++; },
+    /** It was answered (`several`: a complete answer of several pages); whether a copy of several pages ended meanwhile. */
+    landed(several: boolean) {
+      out--;
+      pages ||= several;
+      const owed = late;
+      late = false;
+      return owed;
+    },
+    failed() { out--; },
+    /** The last ask was several pages again and no budget is left (sync.ts nextWaitPlan): the next event asks. */
+    spent() { over = true; },
+    /** A copy starts: whether it is the one of several pages, for `ended`. */
+    writing() { const own = pages; pages = false; return own; },
+    /** Those pages needed no new copy. */
+    unchanged() { pages = false; },
+    /** The copy ended, written or refused: whether to ask now; a sync that is out plans it as it lands. */
+    ended(several: boolean) {
+      if (!several || over) return false;
+      if (out > 0) late = true;
+      return out <= 0;
+    },
+  };
+}
+
 export type WaitTimers = { set(run: () => void, ms: number): unknown; clear(timer: unknown): void };
 /** A wide event's wait retries (catalogueSync/sync.ts `wait`, App): each catalogue sync's outcome calls `plan` with the
  *  next try's delay, or null to end the waits; the timer then runs one retry (`retry`, the catalogue sync alone) through

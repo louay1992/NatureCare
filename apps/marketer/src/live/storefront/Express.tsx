@@ -12,7 +12,8 @@ import {
   useOrderLink,
   useOrderReplies,
 } from "@naturecare/ui/src/useOrderConfirmation";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ResolveDispute } from "./ResolveDispute";
 import { MessageCircle } from "lucide-react-native";
 import { AppState, Linking, View, TextInput } from "react-native";
 import { Button, Card, Row, Txt } from "../../design/kit";
@@ -26,25 +27,8 @@ import { useLiveChannel } from "../../../../../packages/naturecare-ui/src/live/u
 import { createSyncScheduler } from "../../../../../packages/naturecare-ui/src/syncScheduler";
 import { watchConnection } from "../connection";
 import { liveNetwork, liveTransport, useSellerTopic } from "../realtime";
-import { AREAS_CYCLE, ORDER_LIVE, nextChangeDelay, orderRead, orderReadDelay, orderSignal, splitAreas } from "./expressLive";
+import { AREAS_CYCLE, ORDER_LIVE, nextChangeDelay, orderRead, orderReadDelay, orderSignal, serviceChoice, splitAreas, type Payer, type Policy } from "./expressLive";
 
-type Policy = {
-  updated: string;
-  available: boolean;
-  rural: boolean;
-  minutes: number;
-  factor: number;
-  messages: boolean;
-};
-export type Payer = "regular" | "customer" | "profit";
-export type ServiceSelection = {
-  payer: Payer;
-  updated: string;
-  total: number;
-  extra: number;
-  whatsapp?: boolean;
-  method: "seller";
-};
 const itemReasons = {
   wrong: "طلب منتجاً مختلفاً",
   unrequested: "لم يطلب هذا المنتج",
@@ -124,14 +108,29 @@ export function useServiceOrder(id: string, active: boolean) {
     const timer = setTimeout(refresh, wait);
     return () => clearTimeout(timer);
   }, [active, shown, state, refresh, failed]);
-  return active ? shown : null;
+  // A local decision should not wait for a broadcast or the fallback polling interval.
+  return { info: active ? shown : null, refresh };
 }
 
 /** The Express areas (spec C1.4): no Realtime topic. Read on entering the place or review stage, on each return to the
  *  app, when the connection comes back, 0–20 s after the next window boundary the server names, and every 5 minutes
- *  while the stage is shown (the shared sync scheduler, was 45 s). Placing the order checks again on the server. */
+ *  while the stage is shown (the shared sync scheduler, was 45 s). Placing the order checks again on the server.
+ *  `read` asks at once, when a refusal or a synced change puts the terms on screen in doubt; `stale` while that failed. */
 export function useServiceAreas(active: boolean) {
   const [areas, setAreas] = useState<Record<string, Policy> | null>(null);
+  const [stale, setStale] = useState(false);
+  // An answer that was asked for before the one on screen never replaces it.
+  const asked = useRef(0), shown = useRef(0);
+  const load = useCallback(async () => {
+    const turn = ++asked.current;
+    const split = splitAreas(await rpc<Record<string, Policy | string>>("express_areas", {}));
+    if (turn < shown.current) return split;
+    shown.current = turn;
+    setAreas(split.areas);
+    setStale(false);
+    return split;
+  }, []);
+  const read = useCallback(() => load().then(() => {}, () => setStale(true)), [load]);
   useEffect(() => {
     if (!active) return undefined;
     let alive = true;
@@ -141,15 +140,15 @@ export function useServiceAreas(active: boolean) {
       hidden: AppState.currentState === "background",
       run: async () => {
         try {
-          const split = splitAreas(await rpc<Record<string, Policy | string>>("express_areas", {}));
+          const split = await load();
           if (!alive) return true;
-          setAreas(split.areas);
           if (boundary) clearTimeout(boundary);
           const wait = nextChangeDelay(split.nextChangeAt, Date.now(), AREAS_CYCLE.spreadMs, Math.random);
           boundary = wait === null ? undefined : setTimeout(() => cycle.now(), wait);
           return true;
         } catch {
           /* Keep the last quote policy. The server verifies its revision. */
+          if (alive && !shown.current) setStale(true);
           return false;
         }
       },
@@ -166,8 +165,8 @@ export function useServiceAreas(active: boolean) {
       sub.remove();
       connection();
     };
-  }, [active]);
-  return active ? areas : null;
+  }, [active, load]);
+  return { areas: active ? areas : null, stale: active && stale, read };
 }
 
 const loadReplies = () =>
@@ -321,7 +320,7 @@ function ClaimTools({
       setReview(false);
       setMessage(
         action === "cover"
-          ? "تم تعديل الإجمالي. تابعي الزبون لتأكيد النسخة الجديدة."
+          ? "تم تعديل الإجمالي. بعد الاتفاق مع الزبون اختاري «تم حل الاعتراض»."
           : action === "release"
             ? "أُوقف الاستعجال. راجعي الطلب وعدّليه."
             : "تم إرسال طلب المساعدة",
@@ -340,7 +339,7 @@ function ClaimTools({
           {release && (
             <Txt tone="danger">
               إيقاف السريع يلغي الزيادة ويُبقي الطلب موقوفاً بانتظار التصحيح
-              والتأكيد.
+              وتسجيل الحل.
             </Txt>
           )}
           <Button
@@ -370,9 +369,9 @@ function ClaimTools({
                 value={formatMoney(info.total - diff)}
                 strong
               />
-              <Txt>يتوقف التنفيذ حتى تأكيد الزبون للفاتورة المعدّلة.</Txt>
+              <Txt>بعد حفظ الخصم، سجّلي حل الاعتراض إذا اتفقتِ مع الزبون.</Txt>
               <Button
-                title="أوافق على الخصم وإعادة التأكيد"
+                title="أوافق على الخصم"
                 disabled={saving}
                 onPress={() => void act("cover")}
               />
@@ -395,6 +394,10 @@ function ClaimTools({
         تواصلي مع الزبون من بياناته أعلاه. للتعديل أو الإلغاء استخدمي إدارة
         الطلب أدناه قبل الانطلاق. يحتاج السريع إيقاف الاستعجال أولاً.
       </Txt>
+      {info.response.can_settle && !review && !release && (
+        <ResolveDispute order={info.id} revision={info.response.revision} total={info.total}
+          disabled={saving} onRefresh={onRefresh} />
+      )}
       {(["supervisor", "admin"] as const).map((target) => (
         <Button
           key={target}
@@ -437,6 +440,7 @@ export function OrderServiceStatus({
     cancelled: "ملغى",
   };
   const decision: Record<string, string> = {
+    resolved: "تم حل الاعتراض",
     pending: "لم يؤكد الزبون إلكترونياً",
     confirmed: "أكّد الزبون المنتجات والكميات والمبلغ",
     dispute: "اعترض الزبون · التنفيذ موقوف للمراجعة",
@@ -451,11 +455,11 @@ export function OrderServiceStatus({
         </Txt>
       )}
       {waiting && (
-        <Txt kind="heading">الطلب بانتظار تأكيد الزبون عبر صفحته الخاصة.</Txt>
+        <Txt kind="small" tone="soft">تأكيد الزبون اختياري ولا يؤخّر التوصيل.</Txt>
       )}
       <Txt
         tone={
-          info.approval === "confirmed"
+          info.approval === "confirmed" || info.approval === "resolved"
             ? "success"
             : info.approval === "pending"
               ? "soft"
@@ -514,11 +518,11 @@ export function OrderServiceStatus({
             <Txt tone="soft">ملاحظة الزبون «{claim.note}»</Txt>
           )}
           <Txt tone="soft">
-            راجعي التفاصيل مع الزبون والإدارة. لم يتغيّر المبلغ تلقائياً.
+            راجعي التفاصيل مع الزبون. لم يتغيّر المبلغ تلقائياً.
           </Txt>
           {!hideAmounts && !receipt && info.response && (
             <ClaimTools
-              key={info.id + info.response.revision}
+              key={info.id + ":" + info.response.revision + ":" + info.total}
               info={info}
               onRefresh={onRefresh}
             />
@@ -588,48 +592,6 @@ export function PriceShare({
   );
 }
 
-export function serviceChoice(
-  policy: Policy | undefined,
-  payer: Payer,
-  q: Quote,
-  margin: number,
-  ad: boolean,
-) {
-  const delta = policy
-    ? Math.ceil(
-        (Math.round(q.delivery_fee * 100) *
-          (Math.round(policy.factor * 100) - 100)) /
-          10000,
-      )
-    : 0;
-  const eligible =
-    policy?.available &&
-    !q.reward_voucher &&
-    !q.delivery_discount &&
-    (!q.payment_method || q.payment_method === "cash") &&
-    delta > 0;
-  const allowed =
-    payer === "regular" ||
-    (!!eligible && (payer === "profit" ? margin >= delta : !ad));
-  const extra = payer === "regular" ? 0 : delta;
-  const total = q.total + (payer === "customer" ? extra : 0);
-  const selection: ServiceSelection | undefined = policy && {
-    payer,
-    updated: policy.updated,
-    method: "seller",
-    total,
-    extra,
-  };
-  return {
-    eligible,
-    allowed,
-    delta,
-    total,
-    selection,
-    profit: margin - (payer === "profit" ? extra : 0),
-  };
-}
-
 export function DeliveryReview({
   q,
   policy,
@@ -643,7 +605,10 @@ export function DeliveryReview({
   hide,
   whatsapp,
   consent,
+  settled,
 }: {
+  /** Nothing about the amount is in doubt or waits for her yes: only then is it shared and confirmed. */
+  settled: boolean;
   q: Quote;
   policy?: Policy;
   margin: number;
@@ -723,13 +688,13 @@ export function DeliveryReview({
         </Txt>
       ) : (
         <>
-          {payer === "customer" && (
+          {settled && payer === "customer" && (
             <Txt>
               كان الإجمالي {formatMoney(q.total)} وأصبح {formatMoney(total)}.
               أبلغي الزبون بالسعر الجديد.
             </Txt>
           )}
-          {payer === "profit" && (
+          {settled && payer === "profit" && (
             <Txt>
               كان ربحك {hide(margin)} وأصبح {hide(profit)}. يدفع الزبون المبلغ
               نفسه.
@@ -743,7 +708,7 @@ export function DeliveryReview({
               strong
             />
           </ValuePulse>
-          <PriceShare total={total} phone={phone} />
+          {settled && <PriceShare total={total} phone={phone} />}
           {policy && (
             <View
               style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
@@ -762,7 +727,7 @@ export function DeliveryReview({
               </Txt>
             </View>
           )}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          {settled && <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <FlexSwitch
               value={checked}
               onValueChange={approve}
@@ -773,7 +738,7 @@ export function DeliveryReview({
                 "أكّدت مع الزبون مبلغ " +
                 formatMoney(total)}
             </Txt>
-          </View>
+          </View>}
         </>
       )}
     </View>

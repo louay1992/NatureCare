@@ -8,9 +8,9 @@ import * as Sharing from "expo-sharing";
 import { File, Paths } from "expo-file-system";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Download, ExternalLink, ImageOff, MessageCircle, RefreshCw, Send, Truck, X } from "lucide-react-native";
-import Animated, { cancelAnimation, Easing, FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Txt } from "../../design/kit";
-import { ToastLayer } from "@naturecare/ui";
+import { Landing, ToastLayer } from "@naturecare/ui";
 import { NightDim } from "../../design/NightDim";
 import { StateReveal } from "../../design/StateReveal";
 import { radius, space, touch } from "../../design/tokens";
@@ -62,11 +62,11 @@ export function ShippingOutcome({ shipping }: { shipping: ShippingOrder }) {
   const color = usePalette(), styles = useStyles();
   const text = shippingOutcomeText(shipping);
   if (!text) return null;
-  return <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={[styles.outcome, { backgroundColor: color.infoSoft }]}
+  return <Landing ms={200} style={[styles.outcome, { backgroundColor: color.infoSoft }]}
     accessible accessibilityLabel={text} testID="shipping-outcome">
     <Truck size={17} color={color.info} />
     <Txt kind="small" tone="info" style={[styles.shrink, styles.bold]}>{text}</Txt>
-  </Animated.View>;
+  </Landing>;
 }
 
 // Reduced motion is followed live: turned on while the spinner turns or the placeholder pulses, they stop at rest.

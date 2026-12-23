@@ -13,6 +13,7 @@
 // clock (toast.ts): no second drop-in, no fresh timer.
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, Text, View } from "react-native";
+import { landRun } from "./readableFade";
 import { StateGlyph } from "./StateGlyph";
 import { duration, ease, native } from "./motion";
 import { meaningColors, useReduceMotion, useUITheme, type Meaning } from "./theme";
@@ -118,15 +119,18 @@ function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss
     if (leaving.current) return;
     leaving.current = true;
     marks.set(item.id, "leaving");
-    Animated.timing(enter, { toValue: 0, duration: reduced ? duration.press : duration.exit, easing: ease.out, useNativeDriver: native }).start(() => onDone());
+    landRun(Animated.timing(enter, { toValue: 0, duration: reduced ? duration.press : duration.exit, easing: ease.out, useNativeDriver: native }), onDone, duration.exit);
   }, [enter, onDone, reduced, marks, item.id]);
   useEffect(() => {
     // It was tapped away just as its host changed: finish leaving rather than come back.
     if (marks.get(item.id) === "leaving") { onDone(); return; }
     marks.set(item.id, "drawn");
-    if (!clock.entered) Animated.timing(enter, { toValue: 1, duration: reduced ? duration.feedback : duration.enter, easing: ease.out, useNativeDriver: native }).start();
+    // It lands readable even if its fade never reports; once it is leaving, nothing brings it back.
+    const ms = reduced ? duration.feedback : duration.enter;
+    const settle = clock.entered ? undefined
+      : landRun(Animated.timing(enter, { toValue: 1, duration: ms, easing: ease.out, useNativeDriver: native }), () => { if (!leaving.current) enter.setValue(1); }, ms);
     const timer = clock.remaining == null ? undefined : setTimeout(leave, clock.remaining);
-    return () => { if (timer) clearTimeout(timer); };
+    return () => { if (timer) clearTimeout(timer); settle?.(); };
   }, [enter, leave, reduced, clock, marks, item.id, onDone]);
   return (
     // Announced once: a card that only changed host (a sheet opened or closed) is not read out a second time.

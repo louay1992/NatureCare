@@ -3,6 +3,7 @@
 // narrow widths and flips below the target near the top edge. The child keeps its own press behaviour.
 import React, { cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { Animated, Modal, Pressable, Text, View, useWindowDimensions, type LayoutRectangle } from "react-native";
+import { landRun } from "./readableFade";
 import { useLayerBack } from "./layerBack";
 import { duration, ease, native } from "./motion";
 import { tooltipOrigin } from "./trackMath";
@@ -20,7 +21,7 @@ export function Tooltip({ label, children, trigger = "longPress", maxWidth = 240
   const [bubble, setBubble] = useState({ width: 0, height: 0 });
   const appear = useRef(new Animated.Value(0)).current;
   const hide = useCallback(() => {
-    Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.out, useNativeDriver: native }).start(() => setRect(null));
+    landRun(Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.out, useNativeDriver: native }), () => setRect(null), duration.exit);
   }, [appear, reduced]);
   // The browser's Back hides an open tip, like Android's Back.
   useLayerBack(!!rect, hide);
@@ -30,9 +31,9 @@ export function Tooltip({ label, children, trigger = "longPress", maxWidth = 240
   useEffect(() => {
     if (!rect) return;
     appear.setValue(reduced ? 1 : 0);
-    if (!reduced) Animated.timing(appear, { toValue: 1, duration: duration.feedback, easing: ease.pop, useNativeDriver: native }).start();
+    const settle = reduced ? undefined : landRun(Animated.timing(appear, { toValue: 1, duration: duration.feedback, easing: ease.pop, useNativeDriver: native }), () => appear.setValue(1), duration.feedback);
     const timer = setTimeout(hide, 2600);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); settle?.(); };
   }, [rect, appear, reduced, hide]);
   if (!isValidElement(children)) return children;
   const child = cloneElement(children as ReactElement<any>, {

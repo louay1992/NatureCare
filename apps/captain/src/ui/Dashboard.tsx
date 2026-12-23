@@ -29,6 +29,7 @@ import { Express } from "./Express";
 import { Pull, type Refresh } from "./motion";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Linking, Modal, Platform, Pressable, ScrollView, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { Landing, landRun } from "@naturecare/ui";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
@@ -54,13 +55,8 @@ let introPlayed = false;
 
 /** One section of the entrance: rises 10 px and fades in after `index` × 55 ms. */
 function Rise({ index, play, children }: { index: number; play: boolean; children: React.ReactNode }) {
-  const v = useAnimatedValue(play ? 0 : 1);
-  useEffect(() => {
-    if (!play) return;
-    Animated.timing(v, { toValue: 1, duration: 280, delay: index * 55, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
-  }, [play, index, v]);
   if (!play) return <>{children}</>;
-  return <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
+  return <Landing from={{ y: 10 }} ms={280} delay={index * 55}>{children}</Landing>;
 }
 
 /** Press feedback: dips to `depth` in 90 ms and returns in 140 ms (timing, no bounce: a tap carries no momentum). */
@@ -214,7 +210,9 @@ function SwapNext({ id, children }: { id: string; children: React.ReactNode }) {
     last.current = id;
     if (!motion) return;
     v.setValue(0);
-    Animated.timing(v, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+    const land = () => v.setValue(1);
+    const stop = landRun(Animated.timing(v, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: native }), land, 240);
+    return () => { stop(); land(); };
   }, [id, motion, v]);
   return <Animated.View style={{ gap: 12, opacity: v, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }] }}>{children}</Animated.View>;
 }
@@ -642,7 +640,7 @@ export function Dashboard({
                   </View>
                 ))}
               </View>
-              {onAction && !suspended && !(nextReply?.required&&nextReply.approval==="pending") && (
+              {onAction && !suspended && (
                 <Button
                   accent
                   icon={next.status === "in_delivery" ? "checkc" : "motorcycle"}

@@ -5,9 +5,9 @@
 // The server decides; the screens only explain (storefront/availability.ts holds every word).
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { ArrowLeftRight, Bell, BellRing, Check, CircleAlert, Hourglass, MapPin, Package, PackageCheck, PackageX, RotateCw, Trash2, Truck, X } from "lucide-react-native";
-import { AvailabilityBadge, HeightReveal, MeaningBadge, Nudge, availabilityBadge, provinceScopeBadge } from "@naturecare/ui";
+import { Landing, AvailabilityBadge, HeightReveal, MeaningBadge, Nudge, availabilityBadge, provinceScopeBadge } from "@naturecare/ui";
 import { Banner, Button, Card, Chip, Row, Skeleton, Txt } from "../../design/kit";
 import { radius, space, touch } from "../../design/tokens";
 import { useCorners, usePalette } from "../../design/Theme";
@@ -31,7 +31,7 @@ import {
   availabilityService, setAvailabilityPlace, useAvailabilityCatalogue, useAvailabilityCheck, useAvailabilityPlace, useAvailabilityRecheck, type CartCheck,
 } from "./availabilityService";
 
-const enter = (i = 0) => FadeInDown.duration(240).delay(Math.min(i, 8) * 60).reduceMotion(ReduceMotion.System);
+const enter = (i = 0) => ({ from: "below", ms: 240, delay: Math.min(i, 8) * 60 } as const);
 const toneColors = (color: ReturnType<typeof usePalette>, tone: LineView["tone"]) =>
   tone === "done" ? { ink: color.success, fill: color.successSoft } : tone === "attention" ? { ink: color.warning, fill: color.warningSoft }
   : tone === "problem" ? { ink: color.danger, fill: color.dangerSoft } : { ink: color.info, fill: color.infoSoft };
@@ -199,7 +199,7 @@ export function PlaceAvailabilityCard({ availability, sales, catalog }: { availa
   const attention = lines.filter((l) => l.shown && l.shown.view.tone !== "done");
   const allReady = !!availability.merged && !availability.failed && !availability.loading && lines.every((l) => l.shown?.view.tone === "done");
   return (
-    <Animated.View entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)} testID="place-availability">
+    <Animated.View layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}><Landing ms={220} testID="place-availability">
       <View style={{ gap: space.sm, borderTopWidth: 1, borderColor: color.line, paddingTop: space.md }}>
         <View style={[rtlRow, { gap: space.sm }]}>
           <PackageCheck size={20} color={allReady ? color.success : color.brand} strokeWidth={1.9} />
@@ -210,13 +210,13 @@ export function PlaceAvailabilityCard({ availability, sales, catalog }: { availa
         {availability.failed && !availability.merged && <Banner tone="warning" message={failedView.title} action={{ title: actionTitles.retry, onPress: availability.retry }} />}
         {allReady && <Txt kind="small" tone="success" accessibilityLiveRegion="polite">كل منتجات السلة متاحة للطلب في {availability.provinceName}.</Txt>}
         {attention.map(({ item, name }, i) => (
-          <Animated.View key={item.product_id} entering={enter(i)} style={{ gap: 4 }}>
+          <Landing key={item.product_id} {...enter(i)} style={{ gap: 4 }}>
             <Txt kind="small" style={{ fontFamily: "ArabicBold" }} numberOfLines={2}>{name} × {item.qty}</Txt>
             <CartLineAvailability availability={availability} item={item} productName={name} />
-          </Animated.View>
+          </Landing>
         ))}
       </View>
-    </Animated.View>
+    </Landing></Animated.View>
   );
 }
 
@@ -226,7 +226,7 @@ export function WaitingSummary({ availability, catalog }: { availability: CartAv
   if (!availability.waiting.length) return null;
   const index = productIndex(catalog);
   return (
-    <Animated.View entering={FadeInDown.duration(260).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
+    <Animated.View exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}><Landing from="below" ms={260}>
       <Card tone="gold" style={{ gap: space.sm }}>
         <View style={[rtlRow, { gap: space.sm }]} testID="waiting-summary">
           <Hourglass size={20} color={color.goldInk} />
@@ -245,7 +245,7 @@ export function WaitingSummary({ availability, catalog }: { availability: CartAv
         })}
         <Txt kind="caption" tone="soft">يصل الطلب للكابتن بانتظار التوريد، ونخبرك حين تتوفر المنتجات.</Txt>
       </Card>
-    </Animated.View>
+    </Landing></Animated.View>
   );
 }
 
@@ -336,7 +336,7 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
     const before = comparison?.before, after = comparison?.after;
     const change = (a: number, b: number) => hideAmounts ? "••••" : money(b) + " (" + signed(b - a) + ")";
     return (
-      <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={{ gap: space.md }} testID="alternative-compare">
+      <Landing ms={200} style={{ gap: space.md }} testID="alternative-compare">
         <Txt kind="heading">قبل الاستبدال</Txt>
         <View style={[rtlRow, { gap: space.sm }]}>
           <Txt kind="small" style={{ flex: 1, textAlign: "center" }} numberOfLines={2}>{current.name}</Txt>
@@ -363,7 +363,7 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
         </>}
         {!pricing && !comparison && <Button title="إعادة المقارنة" onPress={() => void compare(picked)} />}
         <Button title="رجوع إلى البدائل" variant="ghost" onPress={() => { ++request.current; setPicked(null); setAttempt((n) => n + 1); }} />
-      </Animated.View>
+      </Landing>
     );
   }
   return (
@@ -373,7 +373,7 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
       {state.list.map((cand, i) => {
         const cover = coverOf(cand.product);
         return (
-          <Animated.View key={cand.product.id} entering={enter(i)}>
+          <Landing key={cand.product.id} {...enter(i)}>
             <Pressable accessibilityRole="button" accessibilityLabel={`${cand.product.name}، ${cand.line.state === "immediate" ? "متاح الآن" : "بانتظار التوريد"}، يقارن قبل الاستبدال`}
               onPress={() => void compare(cand)} testID={`alternative-${cand.product.id}`}
               style={({ pressed }) => [rtlRow, { gap: space.md, padding: space.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, backgroundColor: pressed ? color.surfaceAlt : color.surface }]}>
@@ -384,7 +384,7 @@ function AlternativesBody({ line, catalog, province, area, provinceName, profits
                 <Txt kind="caption" tone="soft">الكمية بعد الاستبدال {cand.qty} · قارني الإجمالي</Txt>
               </View>
             </Pressable>
-          </Animated.View>
+          </Landing>
         );
       })}
     </View>
@@ -439,13 +439,13 @@ function NotifyBody({ product, catalog, startProvince, startArea, qty, replaceWa
   if (done) {
     const words = watchWords(done, provinceName);
     return (
-      <Animated.View entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={{ gap: space.md, alignItems: "center", paddingVertical: space.md }} testID="notify-done">
+      <Landing ms={220} style={{ gap: space.md, alignItems: "center", paddingVertical: space.md }} testID="notify-done">
         <Nudge play={rung}>{done.state === "immediate" ? <PackageCheck size={44} color={color.success} strokeWidth={1.7} /> : <BellRing size={44} color={color.brand} strokeWidth={1.7} />}</Nudge>
         <Txt kind="heading" style={{ textAlign: "center" }} accessibilityRole="header">{words.title}</Txt>
         <Txt tone="soft" style={{ textAlign: "center" }}>{words.body}</Txt>
         {words.inquiry && <Banner tone="info" message="أرسلنا استعلام توفّر للإدارة" />}
         <Button title="تم" style={{ alignSelf: "stretch" }} onPress={closeNow} />
-      </Animated.View>
+      </Landing>
     );
   }
   return (
@@ -510,8 +510,7 @@ export function ProvinceFilterChip({ filter, open, clear }: { filter: ProvinceAv
   const color = usePalette();
   const active = !!filter;
   return (
-    <Animated.View entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}
-      style={[rtlRow, { borderRadius: radius.pill, borderWidth: 1, borderColor: active ? color.brand : color.line, backgroundColor: active ? color.brandSoft : color.surface, minHeight: touch - 8, flexShrink: 1 }]}>
+    <Animated.View layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)} style={{ flexShrink: 1 }}><Landing style={[rtlRow, { borderRadius: radius.pill, borderWidth: 1, borderColor: active ? color.brand : color.line, backgroundColor: active ? color.brandSoft : color.surface, minHeight: touch - 8, flexShrink: 1 }]}>
       <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={open} testID="province-filter-chip"
         accessibilityLabel={active ? `المتوفر في ${filter.province_name}، تغيير المحافظة` : "المتوفر في محافظة، اختيار المحافظة"}
         style={({ pressed }) => [rtlRow, { gap: 4, paddingHorizontal: space.sm, minHeight: touch, opacity: pressed ? 0.75 : 1, flexShrink: 1 }]}>
@@ -522,7 +521,7 @@ export function ProvinceFilterChip({ filter, open, clear }: { filter: ProvinceAv
         style={({ pressed }) => ({ width: touch - 8, height: touch, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
         <X size={16} color={color.brand} />
       </Pressable>}
-    </Animated.View>
+    </Landing></Animated.View>
   );
 }
 
@@ -566,10 +565,10 @@ export function ProductAvailability({ product, catalog, qty = 1 }: { product: Pr
             {state.key !== key ? <Skeleton height={18} width="70%" />
               : state.failed ? <Txt kind="small" tone="warning">{failedView.title}</Txt>
               : state.line?.state === "no_coverage" ? <Txt kind="small" tone="warning">لا توجد تغطية توصيل محلية في هذه المنطقة.</Txt>
-              : view ? <Animated.View key={view.title} entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}>
+              : view ? <Landing key={view.title} ms={200}>
                 <Txt kind="small" tone={view.tone === "done" ? "success" : view.tone === "problem" ? "danger" : view.tone === "attention" ? "warning" : "info"} style={{ fontFamily: "ArabicBold" }}>{view.title}</Txt>
                 {!!view.body && <Txt kind="caption" tone="soft">{view.body}</Txt>}
-              </Animated.View>
+              </Landing>
               : <Txt kind="small" tone="soft">في {place.province_name}{place.area_name ? ` · ${place.area_name}` : ""}</Txt>}
           </View>
           {state.failed ? <Button title="إعادة المحاولة" small variant="ghost" onPress={() => setAttempt((n) => n + 1)} />
@@ -642,7 +641,7 @@ function WatchesBody({ catalog, openProduct }: { catalog: Catalog; openProduct?:
         const product = index.get(w.product_id);
         const answer = inquiryWords(w.inquiry);
         return (
-          <Animated.View key={w.id} entering={enter(i)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}>
+          <Animated.View key={w.id} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}><Landing {...enter(i)}>
             <Card style={{ gap: space.sm }}>
               <View style={[rtlRow, { gap: space.sm }]}>
                 {w.notified_at ? <PackageCheck size={20} color={color.success} /> : <Bell size={20} color={color.brand} />}
@@ -659,7 +658,7 @@ function WatchesBody({ catalog, openProduct }: { catalog: Catalog; openProduct?:
                 {!w.notified_at && <Button title="إلغاء التنبيه" small variant="ghost" icon={X} loading={busy === w.id} onPress={() => void cancel(w)} />}
               </View>
             </Card>
-          </Animated.View>
+          </Landing></Animated.View>
         );
       })}
       {editing && <NotifySheet product={index.get(editing.product_id)} catalog={catalog}

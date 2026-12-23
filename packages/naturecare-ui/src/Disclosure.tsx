@@ -8,8 +8,9 @@
 // the body appears at once and the chevron flips without turning.
 import React, { type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeIn, FadeOut, LinearTransition, ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
+import Animated, { FadeOut, LinearTransition, ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
+import { Landing } from "./Landing";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T, touch } from "./internal";
 import { EASE_IN_OUT, EASE_OUT } from "./curves";
@@ -44,10 +45,9 @@ export function Disclosure({ title, open, onToggle, preview, children, testID }:
       </Pressable>
       {!open && !!preview && <T size={14} color={theme.inkSoft} numberOfLines={2} accessible={false} importantForAccessibility="no">{preview}</T>}
       {open && (
-        <Animated.View entering={reduced ? undefined : FadeIn.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
-          exiting={reduced ? undefined : FadeOut.duration(140).reduceMotion(ReduceMotion.System)} style={styles.body}>
+        <Animated.View exiting={reduced ? undefined : FadeOut.duration(140).reduceMotion(ReduceMotion.System)}><Landing ms={220} style={styles.body}>
           {children}
-        </Animated.View>
+        </Landing></Animated.View>
       )}
     </Animated.View>
   );

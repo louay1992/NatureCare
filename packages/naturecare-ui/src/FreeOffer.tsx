@@ -22,6 +22,7 @@
 // Reduced motion: everything is in place at once; the haptic and the announced words remain.
 import React, { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Image, View, type StyleProp, type ViewStyle } from "react-native";
+import { landRun } from "./readableFade";
 import { OfferTag, type OfferTagSize } from "./OfferTag";
 import { OfferCountdown } from "./Offer";
 import { duration, ease, native, washTiming } from "./motion";
@@ -151,9 +152,10 @@ export function FreeLine({ name, qty, note, message, zero = "0\u00A0ل.س", arri
         Animated.timing(wash, { toValue: 0, duration: freeLineTiming.washOut, easing: ease.out, useNativeDriver: native }),
       ]),
     ]);
-    run.start();
-    // Interrupted (a new count, or the line leaves): land on the final frame instead of freezing half way.
-    return () => { run.stop(); rise.setValue(1); pop.setValue(1); wash.setValue(0); };
+    // Interrupted (a new count, or the line leaves) or never reported: land on the final frame instead of freezing half way.
+    const land = () => { rise.setValue(1); pop.setValue(1); wash.setValue(0); };
+    const stop = landRun(run, land, freeLineTiming.washIn + freeLineTiming.washOut);
+    return () => { stop(); land(); };
     // Only a new count replays it; the handler and the flags are read when it plays.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qty]);

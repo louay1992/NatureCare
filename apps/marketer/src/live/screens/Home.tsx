@@ -11,7 +11,6 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ListChecks, Package, ReceiptText 
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { columnWidth } from "../../design/webColumn";
 import { Txt } from "../../design/kit";
-import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { usePalette, themedStyles } from "../../design/Theme";
 import { type Catalog, type Order, type Product, type Profile } from "../model";
@@ -37,7 +36,7 @@ import { RtlRail } from "../storefront/RtlRail";
 import { CategoryArt } from "../storefront/CategoryArt";
 import { categorySummary, railEdges, type RailEdges } from "../storefront/productsHome";
 import { BrandIcon } from "../../design/icons";
-import { snapItem, snapRail } from "@naturecare/ui";
+import { Landing, snapItem, snapRail } from "@naturecare/ui";
 
 // A right-to-left rail: its first card sits at the start edge, behind the content's gutter.
 const railSnap = snapRail(space.lg);
@@ -175,7 +174,7 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
           </View>
           <HomeLink label={openActions ? "كل المهام" : "الطلبات"} onPress={openActions ?? goOrders} />
         </View>
-        <Animated.View key={taskKey(taskCards[taskIndex], taskIndex)} entering={FadeInUp.duration(180).reduceMotion(ReduceMotion.System)}>{taskCards[taskIndex]}</Animated.View>
+        <Landing key={taskKey(taskCards[taskIndex], taskIndex)} from="above">{taskCards[taskIndex]}</Landing>
         {taskCount > taskCards.length && <Txt kind="caption" tone="soft">{taskCount - taskCards.length} مهام أخرى متاحة من الإشعارات والطلبات.</Txt>}
         {taskCards.length > 1 && <View style={styles.taskControls}>
           <IconButton icon={ChevronRight} label="المهمة السابقة" onPress={() => changeTask(-1)} />

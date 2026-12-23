@@ -118,7 +118,16 @@ function fakePushService() {
   const kept = JSON.parse(localStorage.getItem("__push") || "null") || { subscribed: 0, unsubscribed: 0, endpoint: null, key: null };
   const save = () => localStorage.setItem("__push", JSON.stringify({ subscribed: window.__push.subscribed, unsubscribed: window.__push.unsubscribed,
     endpoint: window.__push.current?.endpoint ?? null, key: window.__push.current ? kept.key : null }));
-  window.__push = { subscribed: kept.subscribed, unsubscribed: kept.unsubscribed, current: null };
+  window.__push = { subscribed: kept.subscribed, unsubscribed: kept.unsubscribed, current: null, reads: 0 };
+  // Leaving the account, the app reads what is on screen and closes it (webPush.ts disable): how many reads have ended.
+  if (typeof ServiceWorkerRegistration !== "undefined") {
+    const read = ServiceWorkerRegistration.prototype.getNotifications;
+    ServiceWorkerRegistration.prototype.getNotifications = async function (...options) {
+      const shown = await read.apply(this, options);
+      window.__push.reads++;
+      return shown;
+    };
+  }
   const make = (endpoint, key) => {
     const p256dh = b64url([4, ...Array.from({ length: 64 }, (_, i) => (i * 7 + 3) % 256)]);
     const auth = b64url(Array.from({ length: 16 }, (_, i) => (i * 13 + 1) % 256));
@@ -434,7 +443,11 @@ async function android(base, open, h) {
       await tap(page.getByTestId("push-finish"));
       await page.getByText("مفعّلة على هذا المتصفح: رقم الطلب وحالته فقط").waitFor();
     };
-    const left = async (label) => {
+    // The app closes what is on screen `times` times as she leaves, the last one after the sign-in page is already there:
+    // the message comes once that is over, or it would be closed with the rest before anyone reads it.
+    const reads = () => page.evaluate(() => window.__push.reads);
+    const left = async (label, before, times) => {
+      await page.waitForFunction((n) => window.__push.reads >= n, before + times, { timeout: 15000 });
       assert.equal(await page.evaluate(async () => !!(await (await caches.open("naturecare-push")).match("/marketer/push-binding"))), false, `${label}: the worker forgets the binding`);
       assert.equal(await page.evaluate(() => window.__push.current), null, `${label}: the browser unsubscribes`);
       await deliver(ctx, page, base, { title: "تحديث طلبك رقم 101", body: "خرج الطلب للتوصيل " + label, tag: "m-" + label, app_scope: "marketer", binding_id: BINDING, url: "/?order=" + ORDER });
@@ -446,12 +459,13 @@ async function android(base, open, h) {
     await h.signIn(page);
     await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
     await enable();
+    const beforeRevoked = await reads();
     calls.revoked = true;
     // Her access token runs out, then she comes back to the app: the refresh is refused and the session ends.
     await page.waitForTimeout(calls.expiresIn * 1000 + 500);
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await page.locator('input[aria-label="رقم الموبايل"]').waitFor({ timeout: 40000 });
-    await left("revoked");
+    await left("revoked", beforeRevoked, 1); // the session that ended (App.tsx onAuthStateChange)
     await shot("10-revoked-signed-out");
     calls.revoked = false;
     calls.removed.length = 0;
@@ -459,9 +473,10 @@ async function android(base, open, h) {
     await h.account(page, tap);
     await page.getByText("عند تغيّر حالة طلباتك، دون اسم الزبون أو رقمه").waitFor({ timeout: 10000 });
     await enable();
+    const beforeSignOut = await reads();
     await h.signOut(page, tap);
     assert.deepEqual(calls.removed.map((r) => r.p_endpoint), ["https://fcm.googleapis.com/fcm/send/e2e-2"], "«تسجيل الخروج» removes it on the server");
-    await left("sign-out");
+    await left("sign-out", beforeSignOut, 2); // «تسجيل الخروج» itself, then the session that ended
     await ctx.close();
   }
 }

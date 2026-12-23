@@ -5,7 +5,7 @@ import {
   Animated, AppState, Easing, Platform, StyleSheet, View, useWindowDimensions,
   type StyleProp, type TextStyle, type ViewStyle,
 } from "react-native";
-import { ease } from "@naturecare/ui";
+import { landRun, ease } from "@naturecare/ui";
 import Svg, { Circle, Path } from "react-native-svg";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { useAnimatedValue } from "./animation";
@@ -51,8 +51,8 @@ export function PeerStage({ stageKey, direction = "forward", children, style, te
   });
   useLayoutEffect(() => {
     let alive = true;
-    let entry: Animated.CompositeAnimation | undefined;
-    let exit: Animated.CompositeAnimation | undefined;
+    let entry: (() => void) | undefined;
+    let exit: (() => void) | undefined;
     const sign = direction === "forward" ? -1 : 1;
     opacity.stopAnimation(); x.stopAnimation();
     const swap = () => {
@@ -61,22 +61,21 @@ export function PeerStage({ stageKey, direction = "forward", children, style, te
       setShown(latest.current);
       if (!motion) { opacity.setValue(1); x.setValue(0); return; }
       opacity.setValue(0); x.setValue(sign * 18);
-      entry = Animated.parallel([
+      entry = landRun(Animated.parallel([
         Animated.timing(opacity, { toValue: 1, duration: motionTimes.enter, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
         Animated.timing(x, { toValue: 0, duration: motionTimes.enter, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
-      ]);
-      entry.start();
+      ]), () => { opacity.setValue(1); x.setValue(0); }, motionTimes.enter);
     };
     if (currentKey.current === stageKey) { opacity.setValue(1); x.setValue(0); }
     else if (!motion) swap();
     else {
-      exit = Animated.parallel([
+      // The next step comes when the old one has left, or soon after its time if that never reports.
+      exit = landRun(Animated.parallel([
         Animated.timing(opacity, { toValue: 0, duration: motionTimes.leave, easing: ease.out, useNativeDriver: native }),
         Animated.timing(x, { toValue: -sign * 10, duration: motionTimes.leave, easing: ease.out, useNativeDriver: native }),
-      ]);
-      exit.start(({ finished }) => { if (finished && alive) swap(); });
+      ]), swap, motionTimes.leave);
     }
-    return () => { alive = false; exit?.stop(); entry?.stop(); opacity.stopAnimation(); x.stopAnimation(); };
+    return () => { alive = false; exit?.(); entry?.(); opacity.stopAnimation(); x.stopAnimation(); };
   }, [stageKey, direction, motion, opacity, x]);
   return <Animated.View testID={testID} pointerEvents={shown.key === stageKey ? "auto" : "none"}
     style={[{ alignSelf: "stretch" }, style, { opacity, transform: [{ translateX: x }] }]}>
@@ -263,8 +262,7 @@ export function PeerReceiptReveal({ kind, accepted, children, testID = "peer-rec
     if (!motion) { reveal.setValue(1); return; }
     reveal.setValue(0);
     const a = Animated.timing(reveal, { toValue: 1, duration: motionTimes.receipt, easing: Easing.out(Easing.cubic), useNativeDriver: native });
-    a.start();
-    return () => { a.stop(); reveal.stopAnimation(); };
+    return landRun(a, () => reveal.setValue(1), motionTimes.receipt);
   }, [accepted, motion, reveal]);
   return <View testID={testID} style={{ gap: 12, alignSelf: "stretch" }}>
     <PeerTransferMark kind={kind} phase={accepted ? "accepted" : "sent"} />

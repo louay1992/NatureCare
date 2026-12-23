@@ -6,7 +6,9 @@
 //
 // The cluster must be running (as root: runuser -u postgres -- pg_ctl -D <dir>/data -l <dir>/server.log start).
 //
-// In the order the jobs run (pg_cron, 00:30 and 01:20 UTC), as the owner, with no statement timeout (pg_cron's):
+// In the order the jobs run, as the owner, with no statement timeout and with the night's budget lifted, so that one call does
+// a whole part: the time of the work itself. As scheduled since 20261223230500 (short runs under the server's 2 minutes),
+// the night is measured by scripts/perf/catalogue-night-live.cjs --phase night.
 // 1. The week: every log row of the load day is moved back 8 days, then one product changes "yesterday" (so the
 //    prune's cutoff stops at that change, as it does after a real week, instead of passing every row).
 // 2. The night as the owner's schedule runs it (catalogue_jobs_schedule(N)): refresh_catalogue_ranks, then the procedure
@@ -14,7 +16,7 @@
 //    no longer re-implements the shards). Shard 0 waits for the others and ends the night (overdue audiences, gone
 //    audiences, catalogue_reconcile_labels, which also keeps every label in the cache). Each audience's time is read
 //    from its run's start (catalogue_reconcile_state.at, one transaction each); `audiences_over_8s` counts those longer
-//    than the 8 s an authenticated call would get (pg_cron has no such limit, so nothing is aborted).
+//    than the 8 s an authenticated call would get (this harness has no limit, so nothing is aborted).
 //    With --schedule, the night starts as catalogue_jobs_schedule(N) starts it: `call catalogue_nightly(N)` (the ranks,
 //    then shard 0) at once, and shards 1..N-1 --stagger-s seconds later (60: their jobs run at 00:31, shard 0's at 00:30).
 //    total_min is then the whole night from 00:30 (ranks included); reconcile_min is from shard 0's reconcile start.
@@ -40,7 +42,7 @@ const stats = (xs) => { const s = [...xs].sort((a, b) => a - b);
 (async () => {
   const c = new Client({ host: args.dir, port: 5432, user: 'postgres', database: 'catalogue_load' });
   await c.connect();
-  await c.query('set statement_timeout = 0');
+  await c.query("set statement_timeout = 0; set naturecare.catalogue_night_budget = '6 hours'");
   const timed = async (sql, params = []) => { const t = performance.now(); const r = await c.query(sql, params); return { ms: performance.now() - t, row: r.rows[0] }; };
   const out = { skus: Number((await c.query('select count(*) n from public.products')).rows[0].n),
     open_reservations: Number((await c.query('select count(*) n from public.stock_reservations')).rows[0].n) };
@@ -64,7 +66,7 @@ const stats = (xs) => { const s = [...xs].sort((a, b) => a - b);
   // --shards N: N sessions side by side, one per shard job, each running the procedure.
   const shards = Math.max(1, Number(args.shards || 1));
   const conns = [c];
-  for (let i = 1; i < shards; i += 1) { const x = new Client({ host: args.dir, port: 5432, user: 'postgres', database: 'catalogue_load' }); await x.connect(); await x.query('set statement_timeout = 0'); conns.push(x); }
+  for (let i = 1; i < shards; i += 1) { const x = new Client({ host: args.dir, port: 5432, user: 'postgres', database: 'catalogue_load' }); await x.connect(); await x.query("set statement_timeout = 0; set naturecare.catalogue_night_budget = '6 hours'"); conns.push(x); }
   const reconcile = async (name) => {
     const drift0 = Number((await c.query('select coalesce(max(id), 0) n from naturecare_private.catalogue_drift')).rows[0].n);
     const since = (await c.query('select clock_timestamp() t')).rows[0].t;

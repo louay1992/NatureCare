@@ -11,7 +11,11 @@ import type { TransitionKind } from "@naturecare/ui/src/ScreenTransition";
 import { ToastProvider, useToast } from "@naturecare/ui/src/Toast";
 import { CartSheet } from "./src/CartSheet";
 import { SignInSheet } from "./src/SignInSheet";
+import type { SentAttempt } from "./src/checkout";
+import { followPerson } from "./src/account";
 import { canOrder } from "./src/config";
+import { looking } from "./src/device";
+import { arDigits } from "./src/format";
 import { useRoute } from "./src/history";
 import { type OrdersTab, type Route, type Step, type StoreView } from "./src/route";
 import { HomeScreen } from "./src/screens/HomeScreen";
@@ -22,7 +26,7 @@ import { CheckoutScreen } from "./src/screens/CheckoutScreen";
 import { OrderScreen } from "./src/screens/OrderScreen";
 import { OrdersScreen } from "./src/screens/OrdersScreen";
 import { ReorderScreen } from "./src/screens/ReorderScreen";
-import { addToCart, checkoutDraft } from "./src/reorder";
+import { addToCart, checkoutDraft, type ReorderOk } from "./src/reorder";
 import { keepCartLines, keepDraft, takeCartLines, useDraft, usePlaced, useReorder } from "./src/useReorder";
 import { useAccount } from "./src/useAccount";
 import { PreviewBanner } from "./src/ui";
@@ -66,6 +70,7 @@ const kindOf = (step: Step): TransitionKind => (step === "forward" ? "forward" :
 function Router() {
   const { route, step, go, back } = useRoute();
   const signedIn = useSignedIn();
+  useEffect(followPerson, []);
   // The front door, each store and «طلباتي» are pages of their own; the page leaving steps aside under the new one (ScreenSwap).
   const page = route.kind === "store" || route.kind === "product" || route.kind === "checkout" ? `store:${route.code}`
     : route.kind === "orders" || route.kind === "order" || route.kind === "reorder" ? "orders" : "home";
@@ -115,7 +120,7 @@ function OrdersRoute({ route, go, back, step }: {
               back={() => back({ kind: "order", id: route.id, tab: route.tab })} openOrders={() => go({ kind: "orders", view: {} }, "replace")}
               shop={(code) => go(code ? { kind: "store", code, view: {} } : store ? { kind: "store", code: store.code, view: {} } : { kind: "home" })}
               // On to the confirmation with exactly these lines and this quote, kept for it first (a reload of it finds them).
-              confirm={(answer) => { void keepDraft(checkoutDraft(route.id, answer)).then(() => go({ kind: "checkout", code: answer.store.code!, reorder: route.id })); }}
+              confirm={(answer, after) => { void keepDraft(checkoutDraft(route.id, answer, after)).then(() => go({ kind: "checkout", code: answer.store.code!, reorder: route.id })); }}
               toCart={(code, answer) => { void keepCartLines(code, answer.request.items).then(() => go({ kind: "store", code, view: { cart: true } })); }} />
           : <OrdersPage tab={tab} session={session} signIn={signIn} shop={shop} store={store} name={me.name ?? undefined} restoreScroll={step !== "forward"}
               setTab={(next) => go({ kind: "orders", view: { tab: next === "all" ? undefined : next } }, "replace")}
@@ -139,11 +144,11 @@ function OrderPage({ id, session, ...rest }: { id: string; session: number; sign
   return <OrderScreen state={state} retry={retry} {...rest} />;
 }
 
-function ReorderPage({ id, area, session, ...rest }: { id: string; area: string | null; session: number }
-  & Omit<React.ComponentProps<typeof ReorderScreen>, "state" | "retry" | "placed">) {
+function ReorderPage({ id, area, session, confirm, ...rest }: { id: string; area: string | null; session: number;
+  confirm: (answer: ReorderOk, after?: string) => void } & Omit<React.ComponentProps<typeof ReorderScreen>, "state" | "retry" | "placed" | "confirm">) {
   const { state, retry } = useReorder(id, session, area);
   const placed = usePlaced(id);
-  return <ReorderScreen state={state} retry={retry} placed={placed} {...rest} />;
+  return <ReorderScreen state={state} retry={retry} placed={placed} confirm={(answer) => confirm(answer, placed?.id)} {...rest} />;
 }
 
 function StoreRoute({ route, go, back, step }: {
@@ -158,7 +163,7 @@ function StoreRoute({ route, go, back, step }: {
   const toast = useToast();
   // «أعد الطلب»: the confirmation of one of her orders (its lines and quote, kept by the comparison).
   const reorder = route.kind === "checkout" ? route.reorder : undefined;
-  const draft = useDraft(reorder);
+  const draft = useDraft(reorder, account.person);
   const home = useCallback(() => go({ kind: "home" }), [go]);
   const routeView = route.kind === "checkout" ? undefined : route.view;
   const storeView: StoreView = React.useMemo(() => routeView ?? {}, [routeView]);
@@ -184,6 +189,27 @@ function StoreRoute({ route, go, back, step }: {
       message: out.skipped ? "بعضها لم يعد في المعرض، فلم نضفه." : "عدّل الكميات كما تريد، ثم تابع الطلب." }
       : { title: "لم يُضف شيء", meaning: "info", message: "منتجات هذا الطلب لم تعد في المعرض." });
   }, [open, cart, toast]);
+  // An order that landed after she left its checkout: told here while this store is on screen, its lines leaving her cart
+  // and what she added since staying. On any other page it waits on the device, and her next checkout shows it first.
+  const here = useRef<string | null>(null);
+  useEffect(() => {
+    here.current = account.state.phase === "ready" ? account.state.user : null;
+    return () => { here.current = null; };
+  }, [account.state]);
+  const arrived = useCallback(async (sent: SentAttempt, user: string, order: { order_no: number | string }) => {
+    if (here.current !== user) return false;
+    const left = (await account.ordered(user, sent)).lines.length;
+    await looking();
+    // Gone from the store while her cart was put right: not told, so it waits like any other.
+    if (here.current !== user) return false;
+    toast.show({ title: `وصل طلبك رقم ${arDigits(String(order.order_no))}`, meaning: "done", message: left ? "تجده في «طلباتي». وبقي في سلتك ما لم تطلبه." : "تجده في «طلباتي»." });
+    return true;
+  }, [account, toast]);
+  const unplaced = useCallback(async (sent: SentAttempt, title: string, message: string) => {
+    await looking();
+    toast.show({ title, message, meaning: "problem",
+      action: { label: "افتح الطلب", onPress: () => go({ kind: "checkout", code: route.code, ...(sent.reorder ? { reorder: sent.reorder } : {}) }) } });
+  }, [toast, go, route.code]);
   useEffect(() => {
     if (!open || !cart.loaded || took.current === route.code) return;
     took.current = route.code;
@@ -219,7 +245,7 @@ function StoreRoute({ route, go, back, step }: {
             : route.kind === "checkout" && reorder && !draft.ready
             ? <View style={{ flex: 1 }} testID="checkout-reorder-loading" />
             : route.kind === "checkout"
-            ? <CheckoutScreen store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)}
+            ? <CheckoutScreen key={account.person} store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)} refreshStore={retry} arrived={arrived} unplaced={unplaced}
                 reorder={reorder ? { order: reorder, draft: draft.draft } : undefined}
                 // «العودة إلى المعرض» after an order goes to the store, never back to the comparison it came from.
                 leave={reorder ? () => go({ kind: "store", code: route.code, view: {} }, "replace") : undefined}

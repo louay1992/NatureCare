@@ -124,11 +124,13 @@ export function differenceWords(answer: Pick<ReorderOk, "lines" | "missing" | "t
 export type ReorderDraft = {
   order: string; code: string; province: string; area: string; items: ServerItem[]; door: DoorAddress;
   quote: QuoteOk; contact: ReorderOk["contact"];
+  /** The order this reorder had already given when she confirmed again, as the comparison told her. */
+  after?: string;
 };
-export function checkoutDraft(order: string, answer: ReorderOk): ReorderDraft {
+export function checkoutDraft(order: string, answer: ReorderOk, after?: string): ReorderDraft {
   const door = answer.request.options.delivery_mode === "door" ? answer.request.options.door_address ?? null : null;
   return { order, code: answer.store.code ?? "", province: answer.request.province, area: answer.request.area, items: answer.request.items,
-    door, quote: answer.quote, contact: answer.contact };
+    door, quote: answer.quote, contact: answer.contact, ...(after ? { after } : {}) };
 }
 
 /** The confirmation's form, filled from the old order. A contact phone the same as the recipient's is left empty. */

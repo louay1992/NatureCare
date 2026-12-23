@@ -2,6 +2,49 @@
 // 20261220100200 and 20261220100300). Pure, so the tests pin it; Express.tsx wires it to the live channel and the shared
 // sync scheduler.
 
+import type { Quote } from "../model.ts";
+
+/** An area's Express terms (express_areas), who pays the difference, and what goes with the order (express_submit). */
+export type Policy = { updated: string; available: boolean; rural: boolean; minutes: number; factor: number; messages: boolean };
+export type Payer = "regular" | "customer" | "profit";
+export type ServiceSelection = { payer: Payer; updated: string; total: number; extra: number; whatsapp?: boolean; method: "seller" };
+
+/** One choice of delivery on this quote, in the server's own figures: the bill, the button and what is sent read it. */
+export function serviceChoice(policy: Policy | undefined, payer: Payer, q: Quote, margin: number, ad: boolean) {
+  const delta = policy ? Math.ceil((Math.round(q.delivery_fee * 100) * (Math.round(policy.factor * 100) - 100)) / 10000) : 0;
+  const eligible = policy?.available && !q.reward_voucher && !q.delivery_discount && (!q.payment_method || q.payment_method === "cash") && delta > 0;
+  const allowed = payer === "regular" || (!!eligible && (payer === "profit" ? margin >= delta : !ad));
+  const extra = payer === "regular" ? 0 : delta;
+  const total = q.total + (payer === "customer" ? extra : 0);
+  const selection: ServiceSelection | undefined = policy && { payer, updated: policy.updated, method: "seller", total, extra };
+  return { eligible, allowed, delta, total, selection, profit: margin - (payer === "profit" ? extra : 0) };
+}
+
+/** What Express adds to her order, and the area's terms she can see (its factor, its time, whether it runs now, the regular time). */
+export type Service = { payer: Payer; extra: number; terms: string;
+  /** The area she chose it for: its difference is that area's alone. */
+  area?: string };
+/** Her choice on the terms of now: an Express that is not to be had any more is regular delivery. */
+export function serviceNow(policy: Policy | undefined, payer: Payer, q: Quote, margin: number, ad: boolean): Service {
+  const { allowed, delta } = serviceChoice(policy, payer, q, margin, ad);
+  const fast = allowed && payer !== "regular";
+  return { payer: fast ? payer : "regular", extra: fast ? delta : 0, terms: policy ? [policy.factor, policy.minutes, policy.available, policy.rural, policy.messages].join() : "" };
+}
+
+/** Who pays the delivery of the order on screen: her choice, unless Express is not to be had. A change beside her agreed
+ *  price is shown at the terms of now; and once the areas were read, an area without Express has regular delivery alone,
+ *  so a choice she made for another area must not hold this order back. */
+export function payerNow({ read, policy, express, picked, changed }: { read: boolean; policy: Policy | undefined; express: Service | undefined; picked: Payer; changed: boolean }): Payer {
+  return express && (changed || (read && !policy)) ? express.payer : picked;
+}
+
+/** The server's refusals of the Express itself, not of the price (express_submit): the order can still go as regular. */
+export const expressRefused = (message: string) => /^لا يوجد كابتن جاهز|^التوصيل السريع غير متاح|^ربح الطلب لا يكفي/.test(message.trim());
+
+/** Why the Express she chose is not on this order now, in words. `eligible`: this order could take one. */
+export const expressGone = (off: string, policy: Policy | undefined, payer: Payer, eligible: boolean) => off.replace(/[.\s]+$/u, "")
+  || (policy?.available && eligible && payer === "profit" ? "ربحك لا يغطي فرق Express بشروطه الجديدة" : "لم يعد Express متاحاً لهذا الطلب");
+
 /** The receipt's room: 30 s reads while not live, the room's own 15 min safety read while live, and the old 15 s poll
  *  against a server without safety_s. A next change is read up to 5 s after its boundary, so open apps do not arrive in
  *  the same second. */

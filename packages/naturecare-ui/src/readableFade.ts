@@ -15,3 +15,12 @@ export function landFade(play: (ended: () => void) => () => void, land: () => vo
   const stop = play(finish);
   return () => { over = true; clearTimeout(limit); stop(); };
 }
+
+/** How long after its own time an entrance that never reported is taken as over. */
+export const LANDING_GRACE = 180;
+
+/** The same promise for an entrance written by hand on a value of its own (one that replays, or shares its value with an
+ *  exit): plays `run`, whose whole time is `ms` (delay included), and always lands. Returns the effect's clean-up. */
+export function landRun(run: { start: (ended?: () => void) => void; stop: () => void }, land: () => void, ms: number) {
+  return landFade((ended) => { run.start(() => ended()); return () => run.stop(); }, land, ms + LANDING_GRACE);
+}

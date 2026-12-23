@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, BackHandler, Linking, Pressable, TextInput, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { ScreenTransition, StateGlyph, ease, type TransitionKind } from "@naturecare/ui";
+import { ScreenTransition, StateGlyph, ease, landRun, type TransitionKind } from "@naturecare/ui";
 import { Card, CopyButton, Icon, RollingNumber, Sheet, StatusBadge, Text, UiContext, fitFont, toneColors, useTheme } from "./primitives";
 import { canChangePayment, money } from "../domain/model";
 import { api } from "../services/api";
@@ -149,7 +149,8 @@ export function ShippingSheet({
     setKind(stepOrder[next] >= stepOrder[step] ? "forward" : "back");
     const swap = () => { setStep(next); out.setValue(1); swapping.current = false; };
     if (still) { swap(); return; }
-    Animated.timing(out, { toValue: 0, duration: 120, easing: ease.out, useNativeDriver: native }).start(({ finished }) => (finished ? swap() : (swapping.current = false)));
+    // The next view opens after the fade, and even if the phone never reports its end.
+    landRun(Animated.timing(out, { toValue: 0, duration: 120, easing: ease.out, useNativeDriver: native }), swap, 120);
   };
 
   const choose = (next: ShippingOp) => {

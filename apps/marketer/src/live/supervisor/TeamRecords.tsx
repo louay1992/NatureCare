@@ -22,6 +22,7 @@ import { dayTime } from "./data";
 import { Line, ListCard, Loading, Problem, ScreenHeader, StatusPill, TeamHeading } from "./parts";
 import { shownMoney } from "./overview";
 import { growthLabel } from "./priorities";
+import { ResolveDispute } from "../storefront/ResolveDispute";
 import { useLoad } from "./useLoad";
 
 export function Updated({ at, compact }: { at?: string; compact?: boolean }) {
@@ -36,6 +37,7 @@ export function Updated({ at, compact }: { at?: string; compact?: boolean }) {
 }
 
 type Detail = {
+  objection?: { revision: number; issue: string; can_settle: boolean } | null;
   order_no: number; status: string; marketer: string | null; created_at: string; delivered_at: string | null;
   items_total: number; total: number; items: { name: string; qty: number; returned: number }[];
 };
@@ -77,6 +79,12 @@ export function TeamRecord({ team, id, order, hidden, back, profile, manage }: {
             <Line label="قيمة المنتجات" value={shownMoney(d.items_total, hidden)} />
             <Line label="إجمالي الطلب" value={shownMoney(d.total, hidden)} strong />
           </ListCard>
+          {!!d.objection?.can_settle && <ListCard>
+            <Txt tone="danger">{d.objection.issue === "items" ? "اعتراض على المنتجات أو الكميات" :
+              d.objection.issue === "price" ? "اعتراض على المبلغ" : "اعتراض على المنتجات والمبلغ"}</Txt>
+            {!hidden && <ResolveDispute key={id + ":" + d.objection.revision + ":" + d.total}
+              order={id} total={d.total} revision={d.objection.revision} onRefresh={read.reload} />}
+          </ListCard>}
           <Updated at={read.updatedAt} />
           <Button title="تحديث حالة الطلب" variant="secondary" loading={read.loading} onPress={read.reload} />
         </> : <ListCard testID="team-decision">

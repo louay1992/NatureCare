@@ -59,8 +59,9 @@ test('catalogue maintenance | returns after 8 and 30 days with real pruning are 
  await c.raw('update products set price=price+7 where id=$1',[P(1)]);
  await c.raw('update products set family_id=null,family_name=null,option_name=null,option_value=null where id=$1',[c.loose[1]]);
  await c.raw(`insert into product_offers(id,title,kind,scope,product_ids,discount_type,discount_value,position,active,starts_at,ends_at,channels)
-  values($1,'Towel hour','discount','products',array[$2]::uuid[],'amount',3,5,true,now()+interval '2 seconds',now()+interval '9 seconds',
+  values($1,'Towel hour','discount','products',array[$2]::uuid[],'amount',3,5,true,now()+interval '2 seconds',now()+interval '1 hour',
    array['customer','personal'])`,[D(520),P(20)]);
+ const towelLive=s=>JSON.stringify([...s.byKey.values()]).includes(D(520));
  const left=Number(await c.one('select total_limit-naturecare_private.offer_used(id) from product_offers where id=$1',[O(1)]));
  assert.ok(left>=1,`${left} left of the limited offer`);
  await sale(1,left);
@@ -74,6 +75,7 @@ test('catalogue maintenance | returns after 8 and 30 days with real pruning are 
  // The 8-day viewers synced on day 22 (itself a 22-day return over the compacted log).
  const away8=clone(away30);
  const mid=await syncAll(c,away8,'day 22 return');
+ for(const [v,s] of Object.entries(away8))assert.ok(towelLive(s),`${v}: the offer that started by the clock is on`);
  for(const [v,s] of Object.entries(mid)){
   assert.equal(s.complete,false,`${v}: a delta after 22 days`);
   const gone=removedOf(s);
@@ -89,7 +91,16 @@ test('catalogue maintenance | returns after 8 and 30 days with real pruning are 
  await c.raw('update products set price=price+3 where id=any($1::uuid[])',[[P(1),P(2)]]);
  await c.raw(`update products set family_id=$2,family_name='Musk',option_name='الحجم',option_value='10 مل',option_position=1 where id=$1`,[c.loose[1],c.loose[0]]);
  await c.raw("update orders set status='cancelled' where id=$1",[D(821)]);
- await sleep(7000);
+ // The offer ends by the clock, after every sync above and before the prune, on a machine of any speed: its end is moved
+ // to this moment with the triggers off, so nobody logs it (it was nine real seconds after its insert, and on a slow
+ // machine that fell between a sync and the fresh read it is compared with).
+ const logged=async()=>Number((await c.raw('select count(*) n from naturecare_private.catalogue_changes'))[0].n);
+ const rows=await logged();
+ await c.raw('set session_replication_role=replica');
+ await c.raw('update product_offers set ends_at=clock_timestamp() where id=$1',[D(520)]);
+ await c.raw('set session_replication_role=origin');
+ assert.equal(await logged(),rows,'only the clock ends it: the log has no row of it');
+ await sleep(50);
  await age(c,8);
  // Day 30: recent changes that stay in the log.
  await c.raw('update products set price=price+1 where id=$1',[P(4)]);
@@ -104,6 +115,7 @@ test('catalogue maintenance | returns after 8 and 30 days with real pruning are 
    const gone=removedOf(x);
    for(const k of [D(911),c.bulk[6],c.bulk[7]])assert.ok(gone.has('s:'+k),`${label} · ${v}: ${k} removed`);
    if(label==='30 days')assert.ok(gone.has('s:'+D(910)),`${v}: the product deleted on day 1 is removed`);
+   assert.ok(!towelLive(group[v]),`${label} · ${v}: the offer that ended by the clock is off`);
    assert.ok(group[v].byKey.has('s:'+c.bulk[5]),`${label} · ${v}: the product shown again is back`);
    assert.equal(group[v].byKey.get('s:'+D(912))?.fresh,true,`${label} · ${v}: the new product is «new»`);
    assert.ok(x.cards<group[v].order.length/4,`${label} · ${v}: ${x.cards} cards of ${group[v].order.length}`);

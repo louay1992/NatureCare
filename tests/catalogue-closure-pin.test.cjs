@@ -75,8 +75,11 @@ test('catalogue closure pin | the catalogue code matches its pinned md5 and deci
  // The pinned migration is the last one that defines a function of the closure.
  const defines=new RegExp(`create\\s+(or\\s+replace\\s+)?(function|procedure)\\s+(public|naturecare_private)\\.(${now.names.join('|')})\\s*\\(`,'i');
  const renames=new RegExp(`alter\\s+function\\s+(public|naturecare_private)\\.(${now.names.join('|')})\\s*\\(`,'i');
+ // One patched in place: its definition read, replaced in part and executed (20261223230200).
+ const patched=new RegExp(`'(public|naturecare_private)\\.(${now.names.join('|')})\\([^']*\\)'::regprocedure`,'i');
+ const patches=s=>/pg_get_functiondef/i.test(s)&&/\bexecute\s+(pg_catalog\.)?replace\s*\(/i.test(s)&&patched.test(s);
  const last=fs.readdirSync(MIGRATIONS).filter(f=>f.endsWith('.sql')).sort().filter(f=>{
-  const s=fs.readFileSync(path.join(MIGRATIONS,f),'utf8');return defines.test(s)||renames.test(s);
+  const s=fs.readFileSync(path.join(MIGRATIONS,f),'utf8');return defines.test(s)||renames.test(s)||patches(s);
  }).at(-1);
  assert.equal(pin.migration,last,`the last migration that changes the closure is ${last}`);
 });

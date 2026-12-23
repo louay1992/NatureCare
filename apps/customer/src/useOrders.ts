@@ -3,9 +3,10 @@
 // and a reload show the list at once and a lost connection still shows the last state, marked as such. An older answer
 // never replaces a newer one (the order's revision only goes up). Signing out forgets it all (storage.forgetCarts).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { Platform } from "react-native";
 import { AccountError, hasSession, myOrders, orderView, readMe, sessionUser, type StoreLine } from "./account";
 import { canOrder } from "./config";
+import { onReturn } from "./device";
 import { appendPage, changeSentence, isNewer, PAGE, signedOutError, type OrderCard, type OrderDetail } from "./orders";
 import type { OrdersTab } from "./route";
 import { load, save } from "./storage";
@@ -16,10 +17,14 @@ const SLOW_MS = 6000;
 export const REFRESH_MS = 30000;
 
 type Kept<T> = { value: T; at: string };
+type Me = { name: string | null; store: StoreLine | null };
+let me: Promise<Me> | null = null;
 /** The user these caches belong to, from the last session read: a cache under another id is never shown. */
 let who: string | null = null;
 const lists = new Map<string, Kept<{ orders: OrderCard[]; next: string | null }>>();
 const views = new Map<string, Kept<OrderDetail>>();
+/** Signing out: what this visit held of her orders, name and store goes with her. */
+export function forgetOrders() { who = null; me = null; lists.clear(); views.clear(); }
 
 async function remember<T>(key: string, value: T) {
   const kept: Kept<T> = { value, at: new Date().toISOString() };
@@ -54,17 +59,7 @@ const pickCard = (o: OrderDetail): OrderCard => ({ id: o.id, order_no: o.order_n
 function useOnReturn(fn: () => void) {
   const latest = useRef(fn);
   useEffect(() => { latest.current = fn; });
-  useEffect(() => {
-    if (Platform.OS === "web" && typeof document !== "undefined") {
-      const onVisible = () => { if (document.visibilityState === "visible") latest.current(); };
-      const onFocus = () => latest.current();
-      document.addEventListener("visibilitychange", onVisible);
-      window.addEventListener("focus", onFocus);
-      return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onFocus); };
-    }
-    const sub = AppState.addEventListener("change", (s) => { if (s === "active") latest.current(); });
-    return () => sub.remove();
-  }, []);
+  useEffect(() => onReturn(() => latest.current()), []);
 }
 
 export type ListState =
@@ -182,6 +177,8 @@ export function useOrder(id: string, session: number) {
       }
       try {
         const answer = await orderView(id);
+        // She signed out while it was on its way: nothing of it is kept.
+        if (who !== user) return;
         if (answer.status !== "ok") {
           // Not hers, or not there: the same neutral answer, and nothing of it kept.
           views.delete(`${user}|${id}`); current.current = null;
@@ -230,8 +227,6 @@ export function useOrder(id: string, session: number) {
 
 /** Her name and the store her account follows, for the list's header, «تسوّق من …» and the way back to it. Read once a
  *  visit, and again after she signs in. */
-type Me = { name: string | null; store: StoreLine | null };
-let me: Promise<Me> | null = null;
 export function useMe(session: number) {
   const [value, setValue] = useState<Me>({ name: null, store: null });
   useEffect(() => {

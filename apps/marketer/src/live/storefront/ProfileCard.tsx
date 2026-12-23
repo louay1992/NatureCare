@@ -1,10 +1,11 @@
 import React from "react";
 import { useRiseSound } from "../../sound/useRiseSound";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Landing } from "@naturecare/ui";
 import { columnWidth as readingWidth } from "../../design/webColumn";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ArrowLeft, Coins, Eye, EyeOff, SlidersHorizontal, TrendingUp, UserRound, Wallet } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { usePalette, useCorners, useTextScale, themedStyles } from "../../design/Theme";
@@ -76,7 +77,7 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
         onPress={preview ? null : undefined} style={styles.rank} under={underRank} testID={preview ? "rank-badge-card-preview" : "rank-badge-account"} />}
       <Animated.View style={teamStyle}><Txt kind="caption" tone="onHero">{[profile.team, profile.province].filter(Boolean).join(" · ")}</Txt></Animated.View></View>
   </View>;
-  return <Animated.View entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}>
+  return <Landing from="above" ms={220}>
   <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={[styles.hero, { borderRadius: corners.xl }]}>
     <View style={styles.heading}>
       <View style={styles.flex}>{identity}</View>
@@ -96,7 +97,7 @@ export function ProfileCard({ profile, photo, overview, options, hidden, locked,
     </View>}
     {!detailed && options.balance && <Pressable accessibilityRole="button" accessibilityLabel="فتح كشف الرصيد من بطاقتي" accessibilityValue={{ text: money(overview.wallet?.balance) }} disabled={preview} accessibilityState={{ disabled: preview }} onPress={wallet}
       style={({ pressed }) => [styles.heading, pressed && styles.pressed]}><Txt kind="small" tone="onHero" style={styles.flex}>رصيدك {money(overview.wallet?.balance)}</Txt><ArrowLeft color={color.onHero} size={18} /></Pressable>}
-  </LinearGradient></Animated.View>;
+  </LinearGradient></Landing>;
 }
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
   hero: { borderRadius: corners.xl, padding: space.lg, gap: space.sm },

@@ -55,11 +55,11 @@ test("staff ticket URLs never route to the customer reply form", () => {
 });
 test("receipt, page view, documented call, approval, disputes and denial have distinct labels", () => {
   const at = "2026-12-16T13:00:00Z";
-  assert.match(replyLabel(reply), /لم يُسجَّل/);
+  assert.match(replyLabel(reply), /لم تُفتح/);
   assert.equal(replyTime(reply), "");
   assert.match(
     replyLabel({ ...reply, first_opened: at }),
-    /فُتحت الصفحة.*بانتظار/,
+    /فُتحت صفحة.*اختياري/,
   );
   assert.match(replyTime({ ...reply, last_opened: at }), /آخر فتح.*دمشق/);
   assert.match(replyLabel({ ...reply, decision_at: at }), /هاتفي/);

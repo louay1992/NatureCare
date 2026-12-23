@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AppState, View } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { Landing } from "@naturecare/ui";
 import { BadgePercent, Gift, ShoppingBag, Truck } from "lucide-react-native";
 import { formatMoney } from "../../design/format";
 import { usePalette } from "../../design/Theme";
@@ -66,7 +66,7 @@ export function RewardAdviceCard(props: RewardAdviceProps) {
   const title = near
     ? hidden ? "اقتربتِ من شرط القسيمة" : `باقي ${money(hint.missing)} ${v.kind === "delivery_min" ? "للتوصيل المجاني" : "لهديتكِ"}`
     : selected ? "اخترتِ القسيمة لهذا الطلب" : "لديكِ قسيمة لهذا الطلب";
-  return <Animated.View entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} testID="reward-advice">
+  return <Landing testID="reward-advice">
     <Card tone="gold" style={{ padding: space.md, gap: space.sm }}>
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
         <Icon size={24} color={palette.ink} aria-hidden />
@@ -83,5 +83,5 @@ export function RewardAdviceCard(props: RewardAdviceProps) {
         }} />}
       {remove}
     </Card>
-  </Animated.View>;
+  </Landing>;
 }

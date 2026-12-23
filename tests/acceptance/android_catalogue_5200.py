@@ -177,7 +177,7 @@ class AndroidCatalogue5200:
         """The prepared marketer's sign-in (android_journey.sign_in_prepared) with the time of the last tap, after which
         the app downloads her catalogue."""
         ui = self.ui
-        assert "Success" in ui.sh("pm clear " + ui.PKG)
+        ui.clear_data()
         ui.launch()
         ui.find("تسجيل الدخول", timeout=30)
         ui.type_into("رقم الموبايل", self.fx["phone"])

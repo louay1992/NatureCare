@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Stop } from "react-native-svg";
 import Animated, { cancelAnimation, Easing, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 import { NatureCareFlower } from "@naturecare/ui";
+import { landTiming } from "@naturecare/ui/src/landTiming";
 import { Sparkles } from "lucide-react-native";
 import { ActionPressable } from "../../design/ActionPressable";
 import { Txt } from "../../design/kit";
@@ -130,9 +130,8 @@ export function WheelGift({choice,draw,disabled,onOpen,onSettled,skip,sound}:{
       announced.current=draw;
       if(sound)play("toss_throw",{intensity:.55});
     }
-    lift.set(withTiming(1,{duration:1120,easing:Easing.linear,reduceMotion:ReduceMotion.System},
-      finished=>{if(finished)scheduleOnRN(settle,draw);}));
-    return ()=>cancelAnimation(lift);
+    // Her prize is shown once the lid is off, and even if that end is never told.
+    return landTiming(lift,1,{duration:1120,easing:Easing.linear,reduceMotion:ReduceMotion.System},()=>settle(draw));
   },[draw,lift,animate,play,settle,sound]);
   const entrance=useAnimatedStyle(()=>({transform:[{scale:interpolate(arrive.get(),[0,.75,1],[.85,1.035,1])}]}));
   const cover=useAnimatedStyle(()=>{

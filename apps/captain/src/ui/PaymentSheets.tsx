@@ -2,12 +2,11 @@
 // «تأكيد الدفع» for a prepaid Sham Cash order (then nothing is collected at the door), and «تغيير طريقة الدفع», which
 // the administration and the marketer are told about. Custody is unchanged: the products stay owed to the company.
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Platform, Pressable, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { ChoiceCards, SkeletonBlock, StateGlyph, ease } from "@naturecare/ui";
+import { Landing, ChoiceCards, SkeletonBlock, StateGlyph } from "@naturecare/ui";
 import type { ChoiceOption } from "@naturecare/ui";
-import { Button, Icon, Sheet, Text, toneColors, useMotion, useTheme } from "./primitives";
-import { useAnimatedValue } from "./animation";
+import { Button, Icon, Sheet, Text, toneColors, useTheme } from "./primitives";
 import { StateButton } from "./StateButton";
 import { doorLine, money, paymentLabels, paymentPills, type PaymentPill } from "../domain/model";
 import { methodChange, shippingMethodGlow, shippingMethodTitles, type MethodChange, type MethodQuote } from "../domain/shipping";
@@ -193,22 +192,13 @@ export function PaymentMethodSheet({ order, currency, onClose, onDone }: { order
 /** The fee and the total before and after a change, under the cards. It rises into place (200ms, ease out). */
 function ChangeSummary({ change }: { change: MethodChange }) {
   const { colors, s } = useTheme();
-  const motion = useMotion();
   const tone = toneColors(colors, change.fee === "added" ? "warning" : change.fee ? "success" : "info");
-  const rise = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) { rise.setValue(1); return; }
-    const a = Animated.timing(rise, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: Platform.OS !== "web" });
-    a.start();
-    return () => a.stop();
-  }, [motion, rise]);
   return (
-    <Animated.View testID="method-change-summary" style={{ gap: 6, padding: 12, borderRadius: 14, backgroundColor: tone.fill, opacity: rise,
-      transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
+    <Landing testID="method-change-summary" from={{ y: 6 }} ms={200} style={{ gap: 6, padding: 12, borderRadius: 14, backgroundColor: tone.fill }}>
       <Text style={{ fontWeight: "700", color: tone.ink }}>{change.headline}</Text>
       <AmountChange rows={change.rows} />
       {!!change.reconfirm && <Text style={[s.muted, { fontSize: 13 }]}>{change.reconfirm}</Text>}
-    </Animated.View>
+    </Landing>
   );
 }
 

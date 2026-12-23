@@ -6,7 +6,7 @@
 // accordion. Opening an order is not an achievement: nothing here celebrates.
 import React, { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import { Landing } from "@naturecare/ui";
 import { Bike, Building2, ChevronLeft, Footprints, Hand, Hourglass, PackageSearch, Scale, UserRound, type LucideIcon } from "lucide-react-native";
 import { Card, Txt } from "../../design/kit";
 import { themedStyles, usePalette } from "../../design/Theme";
@@ -46,7 +46,7 @@ export function NextStepCard({ home, goal, leader, onNewOrder, onOpenOrder }: {
           <View style={s.tile}><Footprints size={16} color={c.brand} strokeWidth={1.9} aria-hidden /></View>
           <Txt kind="small" tone="brand" accessibilityRole="header" style={s.bold}>خطوتكِ الأقرب</Txt>
         </View>
-        <Animated.View key={key} entering={changed ? FadeIn.duration(GOALS_MOTION.swap).reduceMotion(ReduceMotion.System) : undefined}>
+        <Landing key={key} ms={GOALS_MOTION.swap} play={changed}>
           {act ? (
             <PressCard label={`${step.cta}: ${step.title}`} hint={step.reason} onPress={act} style={s.step} testID="goal-step-action">
               {words}
@@ -56,7 +56,7 @@ export function NextStepCard({ home, goal, leader, onNewOrder, onOpenOrder }: {
               </View>
             </PressCard>
           ) : <View style={s.step}>{words}</View>}
-        </Animated.View>
+        </Landing>
         <Pressable accessibilityRole="button" accessibilityLabel="ميزان التحكّم" accessibilityHint="ما بيدكِ الآن وما ينتظر غيركِ" accessibilityState={{ expanded: open }} aria-expanded={open}
           onPress={() => setOpen((value) => !value)} style={({ pressed }) => [s.toggle, { opacity: pressed ? 0.7 : 1 }]}>
           <Scale size={16} color={c.brand} strokeWidth={1.9} aria-hidden />

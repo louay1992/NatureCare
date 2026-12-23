@@ -10,6 +10,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Animated, ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowDown, ArrowUp, Ban, Equal, Gift, Info, LogIn, MapPin, CirclePause, SearchX, ShoppingBag, ShoppingCart, Store, WifiOff } from "lucide-react-native";
+import { Landing } from "@naturecare/ui/src/Landing";
 import { OfferPrice } from "@naturecare/ui/src/OfferPrice";
 import { PlacePicker } from "@naturecare/ui/src/PlacePicker";
 import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
@@ -347,17 +348,7 @@ function Note({ tone, text }: { tone: "info" | "problem"; text: string }) {
 
 /** A line rising into place once, a beat after the one before it (the first six only; the rest are simply there). */
 function Rise({ index, children }: { index: number; children: React.ReactNode }) {
-  const reduced = useReduceMotion();
-  const still = reduced || index >= RISE;
-  const [value] = useState(() => new Animated.Value(still ? 1 : 0));
-  useEffect(() => {
-    if (still) return;
-    const run = Animated.sequence([Animated.delay(index * duration.stagger),
-      Animated.timing(value, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native })]);
-    run.start();
-    return () => run.stop();
-  }, [still, index, value]);
-  return <Animated.View style={{ opacity: value, transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>{children}</Animated.View>;
+  return <Landing from={{ y: 8 }} ms={duration.enter} delay={index * duration.stagger} play={index < RISE}>{children}</Landing>;
 }
 
 /** The comparison's shape while it is priced: the lines with their pictures, then the totals. */

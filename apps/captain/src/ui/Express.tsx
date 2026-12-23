@@ -546,7 +546,7 @@ export function Express({
     ? [...urgent, ...visibleJobs.filter(j=>!urgent.includes(j))] : visibleJobs) :
     urgent.filter(j=>!listedReplies?.has(j.id)||["offered","moving","accepted"].includes(j.phase));
   if (routeOpen === false && !shown.length) return null;
-  const pending = jobs.filter(j => followTasks(j.response).length).length;
+  const pending = jobs.filter(j => followTasks(j.response).some(k => k !== "unopened" && k !== "opened")).length;
   const change = (name: string, order: string) =>
     void run(name, {
       order,
@@ -636,7 +636,7 @@ export function Express({
         <View style={{ gap: 6 }}>
           <Text style={{ fontWeight: "700" }}>
             طلبات بحاجة متابعة ·{" "}
-            {jobs.filter((j) => followTasks(j.response).length).length}
+            {pending}
           </Text>
           <View
             style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}

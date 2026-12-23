@@ -64,23 +64,32 @@ export function useReorder(id: string, session: number, area: string | null) {
 
 const PLACED = "naturecare.customer.orders.reorder-placed.";
 export type Placed = { id: string; order_no: number | string };
-/** The order a reorder already gave, so Back onto its comparison says so before a second one. */
-export async function keepPlaced(order: string, placed: Placed) { await save(PLACED + order, JSON.stringify(placed)); }
+const placedNow = new Set<(order: string, placed: Placed) => void>();
+/** The order a reorder already gave, so its comparison says so before a second one: at once where it is on screen (she
+ *  went back while it was being sent), and whenever it opens. */
+export async function keepPlaced(order: string, placed: Placed) {
+  placedNow.forEach((tell) => tell(order, placed));
+  await save(PLACED + order, JSON.stringify(placed));
+}
+export async function readPlaced(order: string): Promise<Placed | null> {
+  const text = await load(PLACED + order);
+  try { return text ? (JSON.parse(text) as Placed) : null; } catch { return null; }
+}
 export function usePlaced(order: string) {
   const [placed, setPlaced] = useState<{ order: string; value: Placed | null } | null>(null);
   useEffect(() => {
-    let alive = true;
-    void load(PLACED + order).then((text) => {
-      let value: Placed | null = null;
-      try { value = text ? (JSON.parse(text) as Placed) : null; } catch { value = null; }
-      if (alive) setPlaced({ order, value });
-    });
-    return () => { alive = false; };
+    let alive = true, told = false;
+    const tell = (of: string, value: Placed) => { if (of === order) { told = true; setPlaced({ order, value }); } };
+    placedNow.add(tell);
+    void readPlaced(order).then((value) => { if (alive && !told) setPlaced({ order, value }); });
+    return () => { alive = false; placedNow.delete(tell); };
   }, [order]);
   return placed && placed.order === order ? placed.value : null;
 }
 
 const kept = new Map<string, ReorderDraft>();
+/** Signing out: the lines, recipient and address of her orders leave the memory too. */
+export const forgetDrafts = () => kept.clear();
 
 /** The confirmation of a reorder: its lines, place and quote, for the checkout it opens (a reload of it finds them too). */
 export async function keepDraft(draft: ReorderDraft) {
@@ -109,14 +118,15 @@ export async function takeCartLines(code: string): Promise<ServerItem[] | null> 
   try { const items = JSON.parse(text) as ServerItem[]; return Array.isArray(items) && items.length ? items : null; } catch { return null; }
 }
 
-/** The confirmation's draft for a checkout opened from a link or a reload: read once, `null` when there is none. */
-export function useDraft(order: string | undefined) {
-  const [draft, setDraft] = useState<{ order: string; value: ReorderDraft | null } | null>(null);
+/** The confirmation's draft for a checkout opened from a link or a reload: read once for each person (`person`,
+ *  useAccount), `null` when there is none. */
+export function useDraft(order: string | undefined, person: number) {
+  const [draft, setDraft] = useState<{ order: string; person: number; value: ReorderDraft | null } | null>(null);
   useEffect(() => {
     if (!order) return;
     let alive = true;
-    void readDraft(order).then((value) => { if (alive) setDraft({ order, value }); });
+    void readDraft(order).then((value) => { if (alive) setDraft({ order, person, value }); });
     return () => { alive = false; };
-  }, [order]);
-  return !order ? { ready: true, draft: null } : draft && draft.order === order ? { ready: true, draft: draft.value } : { ready: false, draft: null };
+  }, [order, person]);
+  return !order ? { ready: true, draft: null } : draft && draft.order === order && draft.person === person ? { ready: true, draft: draft.value } : { ready: false, draft: null };
 }

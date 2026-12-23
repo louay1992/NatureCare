@@ -82,7 +82,8 @@ test("«طلباتي» opens and switches tabs at once; an order's stage settles
   assert.match(list, /const OrderRow = memo\(/, "memoised rows");
   const order = read("src/screens/OrderScreen.tsx");
   assert.match(order, /if \(seen\.current === order\.stage\) return;/, "the first showing is still");
-  assert.match(order, /if \(reduced\) \{ fade\.start\(\); return \(\) => fade\.stop\(\); \}/, "reduced motion: the words fade, nothing scales");
+  assert.match(order, /if \(reduced\) return landRun\(fade, \(\) => words\.setValue\(1\), duration\.feedback\);/, "reduced motion: the words fade, nothing scales, and the stage is read even if the end is never told");
+  assert.match(order, /return landRun\(run, \(\) => \{ words\.setValue\(1\); mark\.setValue\(1\); \}/, "and so with motion");
   assert.match(order, /mark\.setValue\(0\.86\)/);
   assert.match(order, /duration: duration\.pop, easing: ease\.pop, useNativeDriver: native/);
   assert.match(read("src/orderParts.tsx"), /accessibilityLiveRegion="polite" role="status"/, "a change is heard as one sentence");
