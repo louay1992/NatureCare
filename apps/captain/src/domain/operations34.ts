@@ -213,14 +213,14 @@ export function isDue(f: Followup | undefined, now: number = Date.now()) {
   return !!f && f.status === "open" && new Date(f.due_at).getTime() <= now;
 }
 /** The customer asked to be called («أنا متاح الآن»): while that call is due it is urgent and says so, with the time
- *  that suits her («يناسبها»), which is never the order's window. Moved later by the captain, it is an ordinary
+ *  that suits him («يناسبه»), which is never the order's window. Moved later by the captain, it is an ordinary
  *  reminder again (null here). */
 export function customerAsked(f: Followup | undefined, now: number = Date.now()) {
   if (!f || f.kind !== "call" || f.requested_by !== "customer" || !isDue(f, now)) return null;
   const suits = f.suits_from ? windowLabel(f.suits_from, f.suits_to, now) : null;
   return {
-    text: suits ? `الزبون متاح · يناسبها ${suits}` : "الزبون متاح الآن",
-    label: suits ? `طلب الزبون أن تتصل به، يناسبها ${suits}` : "طلب الزبون أن تتصل به الآن",
+    text: suits ? `الزبون متاح · يناسبه ${suits}` : "الزبون متاح الآن",
+    label: suits ? `طلب الزبون أن تتصل به، ويناسبه ${suits}` : "طلب الزبون أن تتصل به الآن",
     suits,
   };
 }

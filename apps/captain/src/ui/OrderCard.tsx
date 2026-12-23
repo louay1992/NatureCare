@@ -321,7 +321,7 @@ export function OrderCard({
   // The customer asked to be called («أنا متاح الآن»): her call says so, with the time that suits her.
   const asked=ops?.call?customerAsked(ops.call,ops.now):null;
   const dueCall=compactReply&&!stopped&&!ops?.postpone&&ops?.call&&isDue(ops.call,ops.now)&&dial
-    ? asked?.text ?? "حان الاتصال · "+at(ops.call.due_at,ops.now).replace(/^اليوم، /,"") : undefined;
+    ? asked ? "اتصل بالزبون" : "حان الاتصال · "+at(ops.call.due_at,ops.now).replace(/^اليوم، /,"") : undefined;
   const checkRevision=changed&&onOps&&!stopped;
   const atDoor=!!onDoor&&action==="delivered"&&!stopped&&!hold&&!wait?.length&&!ops?.postpone&&!unseen(ops?.revision);
   const pinAllowed=route&&!waiting&&!officerConfirms(o)&&!!action&&!hold&&!wait?.length&&!ops?.postpone&&!unseen(ops?.revision)&&(o.status==="assigned"||o.status==="in_delivery");
@@ -602,7 +602,7 @@ export function OrderCard({
           const p = ops.postpone, due = isDue(p, ops.now);
           pills.push({ key: "pp", icon: "hourglass", text: (due ? "تواصل الآن · " : "مؤجل · ") + windowLabel(p.deliver_from!, p.deliver_to, ops.now) + (p.confirmed ? " · مؤكد" : " · مقترح"),
             tone: due ? "danger" : "info", kind: due ? "outcome" : "postpone", label: "طلب مؤجل، التوصيل " + windowLabel(p.deliver_from!, p.deliver_to, ops.now) });
-        } else if (ops.call && (!dueCall || checkRevision)) {
+        } else if (ops.call && (!dueCall || checkRevision || asked)) {
           const due = isDue(ops.call, ops.now);
           if (asked) pills.push({ key: "call", icon: "phone", text: asked.text, tone: "danger", kind: "outcome", label: asked.label });
           else pills.push({ key: "call", icon: "hourglass", text: due ? "حان الاتصال · " + relative(ops.call.due_at, ops.now) : "متابعة " + at(ops.call.due_at, ops.now),

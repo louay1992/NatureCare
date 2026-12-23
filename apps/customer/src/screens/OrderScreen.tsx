@@ -115,7 +115,7 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName, reorder }:
   };
   const primary = offer === "ask"
     ? { label: "أنا متاح الآن", onPress: () => setAsking(true), icon: <PhoneCall size={20} color={theme.onBrand} />, testID: "order-available",
-        hint: `يخبر ${order.courier?.name ? `الكابتن ${order.courier.name}` : "الكابتن"} أنك تستطيع الرد الآن` }
+        hint: `يخبر ${order.courier?.name ? `الكابتن ${order.courier.name}` : "الكابتن"} أنك متاح للرد` }
     : final
     ? { label: "أعد الطلب", onPress: reorder, icon: <RotateCcw size={20} color={theme.onBrand} />, testID: "order-reorder",
         hint: "يعرض هذا الطلب بأسعار اليوم وما تغيّر فيه، قبل أن يُسجَّل أي طلب" }
@@ -172,8 +172,9 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName, reorder }:
           setSent({ revision: order.revision, request: { requested_at: answer.requested_at, suits: answer.suits } });
           setJustSent(true);
         }
-        // Told, or the order moved on: either way the sheet closes and the order is read again.
-        if (answer.status === "ok" || answer.status === "not_now") { setAsking(false); retry(); }
+        // Told: the sheet closes. The order moved on, or is not hers: the sheet keeps its message, and the order is read again.
+        if (answer.status === "ok") setAsking(false);
+        retry();
       }} />
     </View>
   );

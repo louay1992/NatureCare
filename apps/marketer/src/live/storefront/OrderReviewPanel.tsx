@@ -42,7 +42,7 @@ export function OrderFollowupView({ followup, compact = false }: { followup: Ord
   const available = customerAvailableWords(followup);
   return <StateReveal stateKey={`${followup.deliver_from}:${followup.confirmed}:${followup.customer_available}`} style={styles.followup}>
     {!!available && <View style={styles.row}>
-      <StateBadge label="الزبون متاح الآن" meaning="attention" align="auto" />
+      <StateBadge label={followup.suits_from ? "الزبون متاح" : "الزبون متاح الآن"} meaning="attention" align="auto" />
       <Txt kind="small" style={[styles.bold, styles.flex]}>{available}</Txt>
     </View>}
     {followup.postponed && <>

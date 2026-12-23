@@ -181,7 +181,9 @@ test("orders | once she said she is available, «ماذا بعد» is his call, 
 test("orders | a request sent says when it suits her, in Damascus time, or that he calls soon", () => {
   assert.match(availableWords({ requested_at: "2026-12-22T12:00:00Z", suits: null }, NOW).body, /أقرب وقت/);
   const w = availableWords({ requested_at: "2026-12-22T12:00:00Z", suits: { from: "2026-12-22T14:00:00Z", to: "2026-12-22T16:00:00Z" } }, NOW);
-  assert.equal(w.suits, `${damascusDay("2026-12-22T14:00:00Z", NOW)}، من ${damascusTime("2026-12-22T14:00:00Z")} إلى ${damascusTime("2026-12-22T16:00:00Z")}`);
+  const keep = (t: string) => t.replace(/ /g, "\u00a0");
+  assert.equal(w.suits, `${damascusDay("2026-12-22T14:00:00Z", NOW)}، من ${keep(damascusTime("2026-12-22T14:00:00Z"))} إلى ${keep(damascusTime("2026-12-22T16:00:00Z"))}`);
+  assert.doesNotMatch(w.suits!, /[٠-٩0-9] [صم]/, "an hour never wraps away from its «ص/م»");
 });
 
 test("orders | the times she may offer are «الآن» then windows the server accepts", () => {

@@ -220,7 +220,7 @@ test("a call the customer asked for is urgent while due, with the time that suit
     { text: "الزبون متاح الآن", label: "طلب الزبون أن تتصل به الآن", suits: null });
   const asked = customerAsked(f({ due_at: past, requested_by: "customer", suits_from: fromDamascus(2026, 12, 3, 15, 0).toISOString(),
     suits_to: fromDamascus(2026, 12, 3, 17, 0).toISOString() }), noon);
-  assert.equal(asked?.text, "الزبون متاح · يناسبها اليوم، 3:00 م–5:00 م");
+  assert.equal(asked?.text, "الزبون متاح · يناسبه اليوم، 3:00 م–5:00 م");
   assert.equal(customerAsked(f({ due_at: new Date(noon + 3600_000).toISOString(), requested_by: "customer" }), noon), null, "moved later: an ordinary reminder");
   assert.equal(customerAsked(f({ due_at: past, requested_by: "customer", status: "done" }), noon), null);
 });

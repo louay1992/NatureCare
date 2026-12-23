@@ -257,7 +257,7 @@ export function availableOffer(order: Pick<OrderDetail, "tab" | "stage" | "couri
 /** A request already sent, in her words: when it suits her (Damascus time), or that he will call soon. */
 export function availableWords(request: AvailableRequest, now: Date = new Date()) {
   const suits = request.suits
-    ? `${damascusDay(request.suits.from, now)}، من ${damascusTime(request.suits.from)} إلى ${damascusTime(request.suits.to)}`
+    ? `${damascusDay(request.suits.from, now)}، من ${keep(damascusTime(request.suits.from))} إلى ${keep(damascusTime(request.suits.to))}`
     : null;
   return {
     title: "أبلغنا الكابتن أنك متاح",
@@ -266,6 +266,8 @@ export function availableWords(request: AvailableRequest, now: Date = new Date()
   };
 }
 
+/** An hour and its «ص/م» never break apart in a wrapped line. */
+const keep = (time: string) => time.replace(/ /g, "\u00a0");
 const HOUR = 3600000;
 /** Damascus is UTC+3 all year (since 2022). */
 const DAMASCUS_MS = 3 * HOUR;
@@ -281,7 +283,7 @@ export function suitsOptions(now: Date = new Date()): SuitsOption[] {
   const window = (startMs: number, key: string) => {
     const from = startMs - DAMASCUS_MS, to = from + 2 * HOUR;
     const fromIso = damascusIso(from), toIso = damascusIso(to);
-    options.push({ key, label: `${damascusDay(fromIso, now)}، من ${damascusTime(fromIso)} إلى ${damascusTime(toIso)}`, from: fromIso, to: toIso });
+    options.push({ key, label: `${damascusDay(fromIso, now)}، من ${keep(damascusTime(fromIso))} إلى ${keep(damascusTime(toIso))}`, from: fromIso, to: toIso });
   };
   let start = Math.max(Math.ceil(local / HOUR) * HOUR, dayStart + 8 * HOUR);
   for (let i = 0; i < 2 && start + 2 * HOUR <= dayStart + 22 * HOUR; i++, start += 2 * HOUR) window(start, `today-${i}`);

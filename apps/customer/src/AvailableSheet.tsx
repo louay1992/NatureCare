@@ -46,7 +46,7 @@ export function AvailableSheet({ open, close, order, done }: {
   return (
     <Sheet open={open} close={close} title="أنا متاح الآن" testID="available">
       <T size={14} color={theme.inkSoft}>
-        نخبر {captain} أنك تستطيع الرد الآن، ونخبر {order.seller.name ?? "مسوّقتك"}. لا يتغيّر موعد طلبك.
+        نخبر {captain} أنك متاح للرد، في الوقت الذي تختاره، ونخبر {order.seller.name ?? "مسوّقتك"}. لا يتغيّر موعد طلبك.
       </T>
       <ChoiceCards label="متى يتصل بك؟" value={choice} onChange={(k) => { setChoice(k); setError(null); }} testID="available-when"
         options={options.map((o) => ({

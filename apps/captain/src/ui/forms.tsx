@@ -11,6 +11,7 @@ import { Express } from "./Express";
 import React, { useEffect, useState } from "react";
 import { Image, Modal, Animated, Easing, View, TextInput, Pressable, Linking, Share, useWindowDimensions } from "react-native";
 import { useAnimatedValue } from "./animation";
+import { countAr } from "../domain/arabic";
 import { Sheet, Motion, Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
 import { HoldStrip } from "./StockHold";
 import { WaitPanel } from "./WaitSupply";
@@ -111,6 +112,7 @@ export function Confirm({
 /** An attempt at a closed address, beside «الهاتف مغلق» (phase 4.2b): saved as no_answer with its own result. */
 const addressHelp = { label: "العنوان مغلق", hint: "وصلت ولم أجد أحداً يستلم الطلب", icon: "door" };
 export type AttemptExtra = { result: "address_closed"; publicNote?: string };
+const letters = { one: "حرف واحد", two: "حرفان", few: "أحرف", many: "حرفاً" };
 /** The note the customer reads on her order (captain_set_public_note): apart from the private note, at most 200
  *  characters, with what is left counted as she types. Empty clears it. */
 export function PublicNoteField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
@@ -120,7 +122,9 @@ export function PublicNoteField({ value, onChange, disabled }: { value: string; 
     <View style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
       <View style={[s.row, { gap: 6, flexShrink: 1 }]}><Icon name="eye" size={16} color={colors.primary} />
         <Text style={{ fontWeight: "700", fontSize: 15, flexShrink: 1 }}>ملاحظة يراها الزبون</Text></View>
-      <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, color: left < 0 ? colors.red : colors.muted }}>{left < 0 ? `زادت ${-left} حرفاً` : `بقي ${left} حرفاً`}</Text>
+      {/* Heard only near the limit and past it, never on every letter. */}
+      <Text accessibilityLiveRegion={left <= 20 ? "polite" : "none"} style={{ fontSize: 12.5, color: left < 0 ? colors.red : colors.muted }}>
+        {left < 0 ? `زاد ${countAr(-left, letters)} على الحد` : left === 0 ? "بلغت الحد" : `بقي ${countAr(left, letters)}`}</Text>
     </View>
     <TextInput accessibilityLabel="ملاحظة يراها الزبون على طلبه" testID="public-note" value={value} editable={!disabled} multiline
       onChangeText={onChange} placeholder="مثلاً: وصلت ولم أجد أحداً، أعود بعد العصر" placeholderTextColor={colors.muted}
@@ -144,7 +148,8 @@ function PublicNoteCard({ order, onSave }: { order: Order; onSave?: (note: strin
     catch (e) { setError((e as Error)?.message || "تعذّر حفظ الملاحظة"); }
     finally { setBusy(false); }
   };
-  return <View style={[s.notice, { gap: 8 }]} testID="public-note-card">
+  // Plain information, not a warning: the card's own surface, not the notice tint.
+  return <View style={{ gap: 8, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }} testID="public-note-card">
     {open ? <>
       <PublicNoteField value={text} onChange={(v) => { setText(v); setError(""); }} disabled={busy} />
       {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}

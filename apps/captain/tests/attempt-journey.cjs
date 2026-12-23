@@ -2,7 +2,7 @@
 // fixtures of browser.cjs (no real account). An order from the customer's own app: the captain records that nobody was
 // at the address, beside «الهاتف مغلق», with a note she will read; it is saved through captain_record_attempt with its
 // own result and captain_set_public_note, and the card says «العنوان مغلق». The note can be changed from the details.
-// Then she asks to be called: the due call says «الزبون متاح · يناسبها …». The order is put back as it was at the end.
+// Then she asks to be called: the due call says «الزبون متاح · يناسبه …», and its button is «اتصل بالزبون». The order is put back as it was at the end.
 const assert = require("node:assert/strict");
 const path = require("node:path");
 module.exports = async ({ page, id, calls, out, fixture }) => {
@@ -64,7 +64,7 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
     postpone_count: 0, version: 2, requested_by: "customer", requested_at: new Date().toISOString(), suits_from: from.toISOString(), suits_to: to.toISOString() }]);
   await page.reload();
   await card.waitFor();
-  const asked = card.getByText(/^الزبون متاح · يناسبها /).first();
+  const asked = card.getByText(/^الزبون متاح · يناسبه /).first();
   await asked.waitFor();
   await shot("customer-asked");
 
