@@ -1,0 +1,129 @@
+name: Check live Captain 4.1.5 to 4.1.7 update on Android 15
+on:
+  push:
+    branches: ['verify/captain-417-signed']
+    paths: ['.github/workflows/captain-417-live-update.yml']
+permissions:
+  contents: read
+jobs:
+  delivery:
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'bcb94c01a1903c66ea4d0558012b1c0ff27b5590'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      APP: net.naturecare.delivery.captain
+      OLD: 96823966efacf64bd30374f4373318d6a1d0c38a9d5a228f909031a486d7ba18
+      NEW: 893aa5324bacf9e045c89b3adb1203dc86fac71af6b6afb3a3ad7d1a103e1051
+      CERT: a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62
+      ORIGIN: https://naturecare-operations.netlify.app
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b7216efc8e0aa4b1c2c8312b2c43114d92a82d75
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Check both production feeds and download the exact signed APKs
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 25 "$ORIGIN/downloads/latest.json" -o site.json
+          for attempt in 1 2 3 4 5; do
+            curl -fsS --max-time 25 'https://raw.githubusercontent.com/louay1992/NatureCare/android-releases/latest.json' -o fallback.json
+            if jq -e '.apps.captain.versionCode==40107' fallback.json >/dev/null; then break; fi
+            sleep 20
+          done
+          for feed in site.json fallback.json; do
+            jq -e --arg hash "$NEW" --arg pkg "$APP" --arg cert "$CERT" '
+              .sourceCommit=="b7216efc8e0aa4b1c2c8312b2c43114d92a82d75" and
+              (.apps.captain | .sha256==$hash and .versionCode==40107 and .versionName=="4.1.7" and
+              .packageName==$pkg and .signingCertificateSha256==$cert and .size==69003102)' "$feed"
+          done
+          test "$(jq -r '.apps.captain.url' site.json)" = "$ORIGIN/downloads/releases/4.1.7/$NEW/delivery-captain.apk"
+          curl -fsSL --proto '=https' --max-time 80 'https://github.com/louay1992/NatureCare/releases/download/captain-v4.1.5/Delivery-Captain-4.1.5.apk' -o old.apk
+          curl -fsS --max-time 80 "$(jq -r '.apps.captain.url' site.json)" -o new.apk
+          printf '%s  old.apk\n%s  new.apk\n' "$OLD" "$NEW" | sha256sum -c -
+          sha256sum old.apk new.apk
+          for file in old.apk new.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$file" > "$file.cert"
+            grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" "$file.cert"
+          done
+      - name: Start clean Android 15 emulator and launch the public 4.1.5 APK without signing in
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          bash scripts/ci/runner-tools.sh android 35
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name live-check --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd live-check -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 160 adb wait-for-device
+          for attempt in $(seq 1 60); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb install old.apk
+          adb shell dumpsys package "$APP" | grep -F 'versionCode=40105 '
+          adb shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1
+      - name: Verify the automatic update prompt and the in-app download through native verification
+        run: |
+          python3 - <<'PY'
+          import os,re,subprocess as sp,time,xml.etree.ElementTree as ET
+          app=os.environ["APP"]
+          def adb(*args):
+              return sp.check_output(["adb",*args],timeout=18,stderr=sp.STDOUT).decode("utf-8","replace")
+          def snapshot():
+              adb("shell","uiautomator","dump","/sdcard/rollout.xml")
+              root=ET.fromstring(adb("exec-out","cat","/sdcard/rollout.xml"))
+              nodes=[n for n in root.iter("node") if n.get("package")==app]
+              return [(n, " ".join((n.get("text",""),n.get("content-desc",""))).strip()) for n in nodes]
+          start=time.monotonic()
+          clicked=False
+          foreground=False
+          while time.monotonic()-start<180:
+              time.sleep(2)
+              try: rows=snapshot()
+              except (ET.ParseError,sp.SubprocessError): continue
+              labels=" ".join(s for _,s in rows)
+              if not clicked and "4.1.7" in labels:
+                  for n,s in rows:
+                      if s!="تحديث الآن" or n.get("enabled")!="true": continue
+                      x,y,r,b=map(int,re.findall(r"\d+",n.get("bounds","")))
+                      print("PASS: original 40105 automatically offered 4.1.7 before login.",flush=True)
+                      adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
+                      clicked=True
+                      break
+              elif clicked and "4.1.7" in labels and "تثبيت التحديث" in labels:
+                  print("PASS: APK downloaded and accepted by the installed app. Ready to install.",flush=True)
+                  break
+              elif not clicked and not foreground and time.monotonic()-start>48:
+                  adb("shell","input","keyevent","KEYCODE_HOME")
+                  time.sleep(2)
+                  adb("shell","monkey","-p",app,"-c","android.intent.category.LAUNCHER","1")
+                  foreground=True
+              if clicked and any(t in labels for t in ["فشل التحقق","تعذّر تنزيل","غير صالح للتثبيت"]):
+                  raise SystemExit("Native download or verification failure")
+          else:
+              print("Observed in-app nodes:",len(rows) if 'rows' in locals() else 0)
+              print("Foreground markers:", [s for s in ["تحديث جديد متاح","4.1.7","تحديث الآن","تثبيت التحديث","جارٍ التنزيل","الدخول","إذن تثبيت"] if s in labels] if 'labels' in locals() else [])
+              print("Application running:",bool(adb("shell","pidof",app).strip()))
+              raise SystemExit("No ready state" if clicked else "No 4.1.7 prompt")
+          PY
+      - name: Apply the independently hashed production download over 4.1.5 on the disposable emulator
+        run: |
+          set -euo pipefail
+          adb install -r new.apk
+          adb shell dumpsys package "$APP" | grep -F 'versionCode=40107 '
+          adb shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1
+          sleep 15
+          adb shell pidof "$APP"
+          adb shell uiautomator dump /sdcard/updated.xml
+          adb exec-out cat /sdcard/updated.xml > updated.xml
+          grep -q "package=\"$APP\"" updated.xml
+          if grep -Fq 'تحديث الآن' updated.xml; then exit 1; fi
+          echo "PASS: 40107 running without a repeat update."
