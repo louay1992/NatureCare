@@ -1,60 +1,75 @@
 // The service status page: asks /api/health on opening, on the button, and every 30 seconds while the page is on screen.
 (() => {
-  const $ = (id) => document.getElementById(id), page = document.querySelector('.health');
+  const $ = (id) => document.getElementById(id), page = document.querySelector('.health'), button = $('health-refresh');
   const PARTS = {
     database: ['قاعدة البيانات', 'الطلبات والأرصدة والمنتجات'], accounts: ['الحسابات والدخول', 'تسجيل الدخول والجلسات'],
     files: ['الصور والملفات', 'صور المنتجات والمرفقات'], functions: ['خدمات الخادم', 'الرسائل والإشعارات والمساعد'],
     jobs: ['المهام المجدولة', 'المتابعات والتذكيرات الدورية'],
   };
-  const STATES = { ok: ['يعمل', 'ok'], high: ['مزدحم', 'warn'], late: ['متأخر', 'warn'], unknown: ['غير معروف', ''], down: ['متوقف', 'down'] };
+  const STATES = { ok: ['يعمل', 'ok'], high: ['مزدحم', 'warn'], late: ['متأخر', 'warn'], unknown: ['غير معروف', 'idle'], down: ['متوقف', 'down'], wait: ['', 'wait'] };
+  const ICONS = { ok: 'M3 8.5l3.2 3.2L13 5', warn: 'M8 4v4.2l2.6 1.6M8 1.8a6.2 6.2 0 1 1 0 12.4A6.2 6.2 0 0 1 8 1.8', down: 'M4 4l8 8M12 4l-8 8', idle: 'M4 8h8' };
   const EVERY = 30000;
-  let timer = 0, asking = false;
+  const clock = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const names = (parts) => parts.map((part) => PARTS[part.name][0]).join('، ');
+  let timer = 0, asking = false, answered = false;
 
-  function show(state, title, note) {
+  // `said` is what a screen reader hears: when the result changes, and after every press of the button.
+  function show(state, title, note, pressed) {
+    const changed = $('health-title').textContent !== title || $('health-note').textContent !== note;
     page.dataset.state = state;
-    // Written only when it changes, so a screen reader is not told the same line every 30 seconds.
-    if ($('health-title').textContent !== title) $('health-title').textContent = title;
-    if ($('health-note').textContent !== note) $('health-note').textContent = note;
+    if (!changed && !pressed) return;
+    $('health-title').textContent = title; $('health-note').textContent = note; document.title = `${title} · NatureCare`;
+    $('health-said').textContent = '';
+    setTimeout(() => { $('health-said').textContent = `${title}. ${note}`; }, 100);
   }
   function rows(parts) {
-    $('health-parts').replaceChildren(...parts.filter((part) => PARTS[part.name]).map((part) => {
+    $('health-parts').replaceChildren(...parts.map((part) => {
       const [name, about] = PARTS[part.name], [word, tone] = STATES[part.state] ?? STATES.unknown;
       const row = document.createElement('li'), text = document.createElement('div'), pill = document.createElement('span');
       const title = document.createElement('b'), small = document.createElement('small');
       title.textContent = name;
-      small.textContent = part.state === 'down' || part.name === 'jobs' ? about : `${about} · أجاب خلال ${part.ms} مللي ثانية`;
+      small.textContent = part.state === 'ok' && part.ms >= 1000 ? `بطيء: أجاب بعد ${(part.ms / 1000).toFixed(1)} ثانية` : about;
       text.append(title, small);
-      pill.className = 'pill'; pill.dataset.tone = tone; pill.textContent = word;
+      pill.className = 'pill'; pill.dataset.tone = tone;
+      if (ICONS[tone]) pill.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ICONS[tone]}"/></svg>`;
+      pill.append(word);
       row.append(text, pill);
       return row;
     }));
   }
-  async function check() {
+  async function check(pressed = false) {
     if (asking) return;
     asking = true; clearTimeout(timer);
-    $('health-refresh').disabled = true; $('health-refresh').textContent = 'نفحص…';
+    // Only a press changes the button, and it stays focusable: `disabled` would drop the keyboard's place.
+    if (pressed) { button.setAttribute('aria-disabled', 'true'); button.textContent = 'نفحص…'; }
     try {
       const answer = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
       const health = await answer.json();
       if (!Array.isArray(health.parts)) throw Error('not a health answer');
-      rows(health.parts);
-      const weak = health.parts.filter((part) => part.state !== 'ok' && part.state !== 'unknown');
-      if (!health.ok) show('down', 'الخدمة متوقفة الآن', 'لا يمكن استعمال التطبيقات حتى يعود الجزء المتوقف في القائمة.');
-      else if (health.maintenance) show('warn', 'الخدمة في وضع الصيانة', 'التطبيقات متوقفة مؤقتًا بقرار من المالك.');
-      else if (weak.length) show('warn', 'الخدمة تعمل مع ملاحظة', 'التطبيقات تعمل، وجزء واحد على الأقل يحتاج متابعة.');
-      else show('ok', 'الخدمة تعمل', 'كل الأجزاء أجابت.');
+      const parts = health.parts.filter((part) => PARTS[part.name]);
+      const down = parts.filter((part) => part.state === 'down'), weak = parts.filter((part) => ['down', 'high', 'late'].includes(part.state));
+      const unknown = parts.filter((part) => !['ok', 'down', 'high', 'late'].includes(part.state));
+      rows(parts); answered = true;
+      $('health-time').textContent = 'آخر جواب: ' + clock.format(new Date());
+      if (!health.ok) show('down', 'الخدمة متوقفة الآن', `متوقف: ${names(down)}. إن لم يعد خلال دقائق، افتح لوحة Supabase وتحقق من حالة المشروع.`, pressed);
+      else if (health.maintenance) show('warn', 'الخدمة في وضع الصيانة', 'التطبيقات متوقفة مؤقتًا بقرار من المالك.', pressed);
+      else if (weak.length) show('warn', 'الخدمة تعمل مع ملاحظة', `التطبيقات تعمل. يحتاج متابعة: ${names(weak)}.`, pressed);
+      else if (unknown.length) show('ok', 'الخدمة تعمل', `لم تُعرف حالة: ${names(unknown)}.`, pressed);
+      else show('ok', 'الخدمة تعمل', 'كل الأجزاء أجابت.', pressed);
     } catch {
-      $('health-parts').replaceChildren();
-      show('down', navigator.onLine === false ? 'لا يوجد اتصال بالإنترنت' : 'تعذّر إجراء الفحص',
-        navigator.onLine === false ? 'تحقق من اتصال جهازك ثم أعد الفحص.' : 'لم يصل جواب من الموقع. أعد الفحص بعد دقيقة.');
+      // No answer says nothing about the service: the last result stays, with its own time, under a neutral heading.
+      if (!answered) rows(Object.keys(PARTS).map((name) => ({ name, state: 'unknown' })));
+      if (navigator.onLine === false) show('idle', 'جهازك غير متصل بالإنترنت', answered ? 'القائمة من آخر جواب. نعيد الفحص عند عودة الاتصال.' : 'نعيد الفحص عند عودة الاتصال.', pressed);
+      else show('idle', 'لم يكتمل الفحص', answered ? 'لم يصل جواب من الموقع، والقائمة من آخر جواب. نعيد المحاولة كل 30 ثانية.' : 'لم يصل جواب من الموقع. نعيد المحاولة كل 30 ثانية.', pressed);
     } finally {
       asking = false;
-      $('health-refresh').disabled = false; $('health-refresh').textContent = 'افحص الآن';
-      $('health-time').textContent = 'آخر فحص: ' + new Intl.DateTimeFormat('ar-SY-u-nu-latn', { hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(new Date());
-      if (!document.hidden) timer = setTimeout(check, EVERY);
+      button.removeAttribute('aria-disabled'); button.textContent = 'افحص الآن';
+      if (!document.hidden) timer = setTimeout(() => void check(), EVERY);
     }
   }
-  $('health-refresh').addEventListener('click', () => void check());
+  button.addEventListener('click', () => void check(true));
+  addEventListener('online', () => void check());
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else void check(); });
+  rows(Object.keys(PARTS).map((name) => ({ name, state: 'wait' })));
   void check();
 })();

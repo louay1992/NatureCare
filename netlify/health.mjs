@@ -21,6 +21,9 @@ export async function checkHealth({ config, fetch = globalThis.fetch, now = Date
     part('accounts', '/auth/v1/health'), part('files', '/storage/v1/status'), part('functions', '/functions/v1/_internal/health'),
   ]);
   const figures = database.body;
+  // The database answered that service_health() is not there yet (the site deploys before its migration): it is up, and
+  // its jobs stay unknown.
+  if (figures?.code === 'PGRST202') database.state = 'ok';
   if (figures?.connections === 'high') database.state = 'high';
   const jobs = { name: 'jobs', state: figures?.scheduler ?? 'unknown', ms: database.ms };
   const parts = [database, ...others, jobs].map(({ name, state, ms }) => ({ name, state, ms }));

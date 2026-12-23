@@ -4,7 +4,7 @@ begin;
 -- 20261224020000_ai_answer_cache.sql
 drop function if exists public.ai_answer_read(text), public.ai_answer_keep(text, jsonb);
 drop table if exists naturecare_private.ai_answers;
--- 20261224015000_service_health.sql (the status page then says the database is down)
+-- 20261224015000_service_health.sql (the status page then does not know the state of the scheduled jobs)
 drop function if exists public.service_health();
 -- 20261224014000_job_log_cleanup.sql (unschedule first, if it was scheduled)
 --   select cron.unschedule('naturecare-job-log-cleanup');

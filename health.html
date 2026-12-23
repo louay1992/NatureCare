@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#173f36">
-  <title>NatureCare · حالة الخدمة</title>
+  <title>حالة الخدمة · NatureCare</title>
   <link rel="icon" href="/icons/admin-192.png">
   <link rel="stylesheet" href="/health.css">
   <script src="/health.js" defer></script>
@@ -13,13 +13,14 @@
 <body>
   <main class="health" data-state="loading">
     <header>
-      <p class="eyebrow">NatureCare</p>
-      <h1 id="health-title" role="status" aria-live="polite">نفحص الخدمة…</h1>
+      <p class="mark"><img src="/icons/admin-192.png" alt="" width="28" height="28"><bdi>NatureCare</bdi></p>
+      <h1 id="health-title">نفحص الخدمة…</h1>
       <p id="health-note">يستغرق الفحص بضع ثوانٍ.</p>
     </header>
+    <p id="health-said" class="said" role="status"></p>
     <ul id="health-parts" aria-label="أجزاء الخدمة"></ul>
     <footer>
-      <p id="health-time" aria-live="off"></p>
+      <p id="health-time"></p>
       <button id="health-refresh" type="button">افحص الآن</button>
     </footer>
   </main>
