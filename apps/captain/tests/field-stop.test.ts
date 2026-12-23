@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { canReviewCall, deliveryChanged, phoneTarget, tenderOptions } from "../src/domain/field-stop.ts";
+import { canReviewCall, deliveryChanged, orderPhoto, phoneTarget, tenderOptions } from "../src/domain/field-stop.ts";
 import { reviewPackingDraft, numberBags, packingLines } from "../src/domain/packing.ts";
 import { roundUpdates, mergeUpdates } from "../src/domain/round-updates.ts";
 import { normalizePreferences,defaults } from "../src/domain/preferences.ts";
@@ -73,4 +73,14 @@ test("Android privacy plugin is idempotent and refuses unknown activity hooks",(
   assert.match(code,/SDK_INT < 33/);
   assert.equal(instrument(code),code);
   assert.throws(()=>instrument(source+"override fun onPause(){}"));
+});
+
+test("product photos use the exact stock ID and report a label conflict before matching or showing a customer",()=>{
+  const item=o.order_items[0];
+  const stock={product_id:"p",qty:3,products:{name:" صنف "},image:"image-A"};
+  assert.deepEqual(orderPhoto(item,stock),{uri:"image-A",mismatch:false});
+  assert.equal(orderPhoto(item,{...stock,product_id:"same-name"}),null);
+  assert.equal(orderPhoto({...item,product_id:undefined},{...stock,product_id:undefined}),null);
+  assert.equal(orderPhoto(item,{...stock,image:null}),null);
+  assert.equal(orderPhoto(item,{...stock,products:{name:"صنف آخر"}})?.mismatch,true);
 });
