@@ -22,7 +22,9 @@ function attach(d,finish){
  const handle=document.createElement('span')
  handle.className='s42-grip';handle.setAttribute('aria-hidden','true')
  heading.prepend(handle)
- let question=null,pull=null,settling=0,latch=false,exiting=false,dragExit=false
+ let question=null,pull=null,latch=false,exiting=false,dragExit=false
+ // The sheet's own offset (px), its speed (px/s), the way out of the screen, and the running spring.
+ let y=0,speed=0,room=0,spring=0,leaving=false
  let reportEdited=false,retain=null,lastField
  const baseline=new WeakMap(),changed=new Set(),ctrl=new AbortController()
  const at={x:scrollX,y:scrollY}
@@ -92,10 +94,11 @@ function attach(d,finish){
   if(exiting||!d.open)return
   if(question){question();return}
   const close=()=>{
-   exiting=true;d.classList.add('s42-exit')
-   finish(dragExit?Math.max(56,innerHeight-d.getBoundingClientRect().top+14):22)
+   exiting=true
+   if(dragExit){leave();return}
+   d.classList.add('s42-exit');finish()
   }
-  if(pending()){resetPull();dragExit=false;ask(close)}
+  if(pending()){settle();dragExit=false;ask(close)}
   else close()
  }
  // A dragged cover goes through the same cancellation path as Escape, including
@@ -103,65 +106,124 @@ function attach(d,finish){
  function cancel(){
   dragExit=true
   d.dispatchEvent(new Event('cancel',{cancelable:true}))
-  if(!exiting){dragExit=false;resetPull()}
+  if(!exiting)settle()
+  dragExit=false
  }
- function resetPull(){
-  if(!d.classList.contains('s42-moving'))return
-  clearTimeout(settling)
+ // While the finger is down the sheet is the finger: 1:1, no easing. On release a spring takes over
+ // at the finger's own speed, and a new touch catches it wherever it is on screen.
+ function place(next){
+  y=next
+  d.style.translate='0 '+y.toFixed(2)+'px'
+  d.style.setProperty('--s42-veil',(1-limit(y/room,0,1)).toFixed(3))
+ }
+ function hold(){
+  if(d.classList.contains('s42-moving'))return
+  room=Math.max(1,innerHeight-d.getBoundingClientRect().top)
+  d.classList.add('s42-moving')
+ }
+ function rest(){
+  cancelAnimationFrame(spring);spring=0;y=speed=0
   d.classList.remove('s42-moving','s42-ready')
-  d.classList.add('s42-return')
-  for(const prop of ['--s42-dy','--s42-shrink','--s42-radius','--s42-veil','--s42-grip'])d.style.removeProperty(prop)
-  settling=setTimeout(()=>d.classList.remove('s42-return'),N.reduced()?0:330)
+  d.style.removeProperty('translate');d.style.removeProperty('--s42-veil');handle.style.removeProperty('--s42-grip')
+ }
+ // Damping ratio and response (seconds), stepped from the live offset and speed.
+ function glide(to,damping,response,done){
+  cancelAnimationFrame(spring)
+  const w=2*Math.PI/response
+  let then=performance.now()
+  spring=requestAnimationFrame(function step(now){
+   const h=limit((now-then)/1000,0,.034)/4
+   let at=y
+   then=now
+   for(let i=0;i<4;i++){speed-=(w*w*(at-to)+2*damping*w*speed)*h;at+=speed*h}
+   place(at)
+   if(done()){spring=0;return}
+   spring=requestAnimationFrame(step)
+  })
+ }
+ function settle(){
+  if(!d.classList.contains('s42-moving'))return
+  d.classList.remove('s42-ready');handle.style.removeProperty('--s42-grip')
+  const quiet=N.reduced()
+  if(quiet)speed=0
+  glide(0,quiet?1:.86,quiet?.2:.32,()=>{
+   if(Math.abs(y)>.4||Math.abs(speed)>12)return false
+   rest();return true
+  })
+ }
+ function leave(){
+  leaving=true
+  room=Math.max(1,innerHeight-d.getBoundingClientRect().top+y)
+  if(N.reduced()){finish(0,true);return}
+  // The target lies past the edge so the sheet crosses it still moving.
+  glide(room+90,1,.3,()=>{
+   if(y<room)return false
+   finish(0,true);return true
+  })
  }
  function abandon(){
   const old=pull;pull=null
   if(old&&d.hasPointerCapture(old.id))d.releasePointerCapture(old.id)
-  resetPull()
+  if(leaving){if(document.hidden)finish(0,true);return}
+  if(document.hidden)rest()
+  else if(old?.moving){speed=0;settle()}
  }
+ // Where the finger's speed would carry the sheet: the scroll-deceleration projection.
+ const project=v=>v/1000*.998/(1-.998)
+ const line=()=>limit(room*.45,90,240)
+ // Past the top the sheet follows less and less instead of stopping dead.
+ const band=over=>over*90*.55/(90+.55*over)
  function start(e){
-  if(pull&&e.pointerId!==pull.id){abandon();return}
-  const header=heading.contains(e.target)
-  if(!e.isPrimary||e.button!==0||question||exiting||e.target.closest(buttons)||(!header&&e.target!==body))return
-  if(body.scrollTop>1||window.visualViewport?.scale>1.02)return
-  if(document.activeElement?.matches('input,textarea,[contenteditable]')&&innerHeight-(window.visualViewport?.height||innerHeight)>90)return
-  // Gesture starts only on the grip/head or actual body padding, never a form, gallery or canvas.
-  const bounds=d.getBoundingClientRect()
-  pull={id:e.pointerId,header,x:e.clientX,y:e.clientY,last:0,peak:0,start:e.timeStamp,threshold:limit(bounds.height*.22,74,138),quiet:N.reduced()}
+  if(pull){if(e.pointerId!==pull.id)abandon();return}
+  // A sheet in flight can be caught anywhere on it. At rest the gesture starts only on the grip/head
+  // or actual body padding, never a form, gallery or canvas.
+  const header=heading.contains(e.target),caught=!!spring
+  if(!e.isPrimary||e.button!==0||question||e.target===d||e.target.closest(buttons)||(!caught&&!header&&e.target!==body))return
+  if(exiting&&!leaving)return
+  if(!caught){
+   if(!header&&body.scrollTop>1||window.visualViewport?.scale>1.02)return
+   if(document.activeElement?.matches('input,textarea,[contenteditable]')&&innerHeight-(window.visualViewport?.height||innerHeight)>90)return
+  }
+  pull={id:e.pointerId,header,x:e.clientX,y:e.clientY,from:y,trail:[[e.timeStamp,e.clientY]]}
+  if(!caught)return
+  cancelAnimationFrame(spring);spring=0;speed=0
+  leaving=exiting=false
+  grab(e)
+ }
+ function grab(e){
+  pull.moving=true;pull.y=e.clientY
+  hold()
+  if(e.pointerType!=='touch'){try{d.setPointerCapture(e.pointerId)}catch{}}
  }
  function move(e){
   if(e.pointerId!==pull?.id)return
-  const s=pull,dx=e.clientX-s.x,dy=e.clientY-s.y
+  const s=pull
   if(!s.moving){
-   if(Math.abs(dx)<6&&Math.abs(dy)<6)return
-   if(dy<=0||dy<Math.abs(dx)*1.35||body.scrollTop>1){abandon();return}
-   s.moving=true
-   clearTimeout(settling)
-   d.classList.remove('s42-return')
-   d.classList.add('s42-moving')
-   if(e.pointerType!=='touch'){try{d.setPointerCapture(s.id)}catch{}}
+   const dx=Math.abs(e.clientX-s.x),dy=e.clientY-s.y
+   if(dx<6&&Math.abs(dy)<6)return
+   if(Math.abs(dy)<dx*1.35||!s.header&&(dy<0||body.scrollTop>1)){pull=null;return}
+   grab(e)
   }
-  if(body.scrollTop>1||Math.abs(dx)>Math.max(55,dy*.88)){abandon();return}
-  s.last=Math.max(0,dy);s.peak=Math.max(s.peak,s.last)
-  const amount=limit(s.last/s.threshold,0,1)
-  const step=Math.min(s.last,s.threshold)+(Math.max(0,s.last-s.threshold)**.8)
-  d.style.setProperty('--s42-grip',(1+amount*.46).toFixed(3))
+  s.trail.push([e.timeStamp,e.clientY])
+  while(s.trail.length>1&&e.timeStamp-s.trail[0][0]>100)s.trail.shift()
+  const at=s.from+e.clientY-s.y
+  place(at<0?-band(-at):at)
+  const amount=limit(y/line(),0,1)
+  handle.style.setProperty('--s42-grip',(1+amount*.46).toFixed(3))
   d.classList.toggle('s42-ready',amount===1)
-  if(s.quiet)return
-  d.style.setProperty('--s42-dy',step.toFixed(2)+'px')
-  d.style.setProperty('--s42-shrink',(1-.018*amount).toFixed(4))
-  d.style.setProperty('--s42-radius',(26+amount*16).toFixed(1)+'px')
-  d.style.setProperty('--s42-veil',(1-amount*.67).toFixed(3))
  }
  function release(e){
   if(e.pointerId!==pull?.id)return
   const s=pull;pull=null
   if(!s.moving)return
   if(d.hasPointerCapture(s.id))d.releasePointerCapture(s.id)
-  const speed=s.last/Math.max(16,e.timeStamp-s.start)
-  if(body.scrollTop<=1&&s.peak-s.last<26&&(s.last>=s.threshold||s.last>=49&&speed>.82)){
+  // Speed at release, not the average of the whole drag. A finger that paused has none.
+  const first=s.trail[0],last=s.trail.at(-1)
+  speed=e.timeStamp-last[0]<70?limit((last[1]-first[1])/Math.max(8,last[0]-first[0])*1000,-3200,3200):0
+  if(speed>-120&&y+project(speed)>=line()){
    N.fx('swipe')
    cancel()
-  }else resetPull()
+  }else settle()
  }
  d.addEventListener('pointerdown',start)
  d.addEventListener('pointermove',move)
@@ -170,8 +232,10 @@ function attach(d,finish){
  // Keep native upward scrolling and pinch zoom. Suppress overscroll only when a
  // touch began on bare padding at the top and clearly travels down.
  body.addEventListener('touchmove',e=>{
-  if(!pull||pull.header||body.scrollTop>1)return
+  if(!pull||pull.header)return
   if(e.touches.length!==1){abandon();return}
+  if(pull.moving){if(e.cancelable)e.preventDefault();return}
+  if(body.scrollTop>1)return
   const p=e.touches[0],dx=p.clientX-pull.x,dy=p.clientY-pull.y
   if(dy>0&&dy>Math.abs(dx)*1.35&&e.cancelable)e.preventDefault()
  },{passive:false})
@@ -204,7 +268,7 @@ function attach(d,finish){
   },
   transfer(){const x=retain;retain=null;return x},
   done(){
-   ctrl.abort();intake.disconnect();clearTimeout(settling)
+   ctrl.abort();intake.disconnect();cancelAnimationFrame(spring)
    changed.clear();controllers.delete(d)
    if(document.querySelector('dialog[open]'))return
    if(retain){retain();return}

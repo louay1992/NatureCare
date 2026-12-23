@@ -9,8 +9,7 @@
 .ng-path,.ng-tools,.ng-row,.ng-stepdetail,.ng-top,.ng-inputs{min-width:0}
 .ng-reader{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ng-note,.ng-kicker,.ng-steps,.ng-view,.ng-pagers,.ng-pagers button,.ng-number,.ng-field-title,.ng-actions,.ng-draw,.ng-win,.ng-row>div,.ng-row-actions button,.ng-undo,.ng-none{display:flex;gap:10px;align-items:center}
-.ng-view,.ng-pagers button,.ng-draw,.ng-row-actions button,.ng-undo{border:0;border-radius:100px;min-height:48px;color:var(--ink);background:var(--soft);justify-content:center;transition:transform .32s var(--ease),background .28s var(--ease),color .28s var(--ease);font-weight:700;padding:9px 19px}
-:is(.ng-view,.ng-pagers button,.ng-draw,.ng-row-actions button,.ng-undo):active{transform:scale(.97)}
+.ng-view,.ng-pagers button,.ng-draw,.ng-row-actions button,.ng-undo{border:0;border-radius:100px;min-height:48px;color:var(--ink);background:var(--soft);justify-content:center;transition:transform .32s var(--ease),background .28s var(--ease),color .28s var(--ease),scale var(--press-out) var(--ease);font-weight:700;padding:9px 19px}
 .ng-view svg,.ng-row-actions button svg,.ng-pagers svg{transition:transform .45s var(--ease)}
 .ng-view:hover svg:last-child,.ng-pagers button:last-child:hover svg{transform:translateX(-4px)}
 .ng-row-actions button:hover svg{transform:rotate(-12deg)}
@@ -39,7 +38,7 @@
 .ng-steps{gap:0;position:relative;isolation:isolate}
 .ng-steps::before,.ng-steps::after{content:"";position:absolute;top:24px;right:12.5%;height:2px;background:var(--line);width:75%;z-index:-1}
 .ng-steps::after{background:var(--accent);width:calc(.75 * var(--ng-progress,0%));transition:width .75s var(--ease)}
-.ng-node{display:flex;align-items:center;flex-direction:column;gap:10px;width:25%;min-width:0;align-self:stretch;border:0;color:var(--muted);background:none;padding:0 2px;cursor:pointer;text-align:center;transition:color .3s}
+.ng-node{display:flex;align-items:center;flex-direction:column;gap:10px;width:25%;min-width:0;align-self:stretch;border:0;color:var(--muted);background:none;padding:0 2px;cursor:pointer;text-align:center;transition:color .3s,scale var(--press-out) var(--ease)}
 .ng-node span{display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--line);box-shadow:0 0 0 6px var(--bg);border-radius:50%;font:600 1rem/1 system-ui,sans-serif;letter-spacing:.01em;background:var(--surface);color:var(--muted);transition:color .3s,background .3s,translate .45s var(--ease)}
 .ng-node b{font-size:clamp(.82rem,1.04vw,1rem);line-height:1.55;max-width:12ch;text-wrap:balance}
 .ng-node.ng-visited span{background:var(--soft);color:var(--accent);border-color:var(--accent)}
@@ -81,7 +80,7 @@
 .ng-day bdi{font-weight:700;white-space:nowrap}
 .ng-number{font-size:clamp(1.8rem,8.8cqw,3.3rem);color:var(--ng-honey);gap:8px;min-height:1.52em;align-items:baseline;line-height:1.4;flex-wrap:wrap;row-gap:0}
 .ng-number bdi{font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.ng-number span{font-size:.46em;font-weight:700}
+.ng-number span{font-size:max(12px,.46em);font-weight:700}
 .ng-big .ng-number{font-size:clamp(1.4rem,7.2cqw,2.9rem)}
 .ng-huge .ng-number{font-size:clamp(1.13rem,6.6cqw,2.65rem)}
 .ng-coins{width:clamp(65px,27%,125px);flex-shrink:0}
@@ -91,11 +90,11 @@
 .ng-field{min-width:0}
 .ng-field-title{justify-content:space-between;gap:8px;flex-wrap:wrap}
 .ng-field-title label{font-size:1rem;font-weight:700;color:var(--ink)}
-.ng-val{display:inline-flex;align-items:center;gap:7px;min-height:44px;max-width:100%;padding:5px 12px;border-radius:14px;background:var(--ng-soft);color:var(--muted);border:1px solid var(--line);font-size:.84rem}
+.ng-val{display:inline-flex;align-items:center;gap:7px;min-height:46px;max-width:100%;padding:0 12px;border-radius:14px;background:var(--ng-soft);color:var(--muted);border:1px solid var(--line);font-size:.84rem}
 .ng-val:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent)}
-.ng-val input{width:4ch;min-width:0;text-align:center;line-height:1.5;color:var(--accent);border:none;padding:0;outline:none;background:none;font-size:1.05rem;font-weight:700}
+.ng-val input{width:4ch;min-width:44px;min-height:44px;text-align:center;line-height:1.5;color:var(--accent);border:none;padding:0;outline:none;background:none;font-size:1.05rem;font-weight:700}
 #ng-value-1{width:10.1ch}
-:is(.ng-range,.ngd-range){--ng-track:linear-gradient(to left,var(--accent) 0% var(--ng-fill),var(--soft) var(--ng-fill) 100%);display:block;margin:0;padding:0;appearance:none;-webkit-appearance:none;width:100%;height:42px;background:transparent;cursor:pointer;border:none;accent-color:var(--accent);touch-action:pan-y}
+:is(.ng-range,.ngd-range){--ng-track:linear-gradient(to left,var(--accent) 0% var(--ng-fill),var(--soft) var(--ng-fill) 100%);display:block;margin:0;padding:0;appearance:none;-webkit-appearance:none;width:100%;height:44px;background:transparent;cursor:pointer;border:none;accent-color:var(--accent);touch-action:pan-y}
 :is(.ng-range,.ngd-range)::-webkit-slider-runnable-track{height:7px;background:var(--ng-track);border-radius:8px}
 :is(.ng-range,.ngd-range)::-moz-range-track{height:7px;background:var(--ng-track);border-radius:8px}
 :is(.ng-range,.ngd-range)::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:23px;height:23px;background:var(--gold);border:4px solid var(--surface);outline:1px solid var(--accent);border-radius:50%;margin-top:-8px;box-shadow:0 4px 8px #20392527;transition:scale .25s var(--ease)}
@@ -193,7 +192,7 @@
  .ng-summary{padding:13px 15px;border-radius:18px}
  .ng-summary p{font-size:.86rem}
  .ng-field-title label{font-size:.9rem}
- .ng-val{padding-inline:8px;gap:3px;font-size:.8rem;min-height:40px}
+ .ng-val{padding-inline:8px;gap:3px;font-size:.8rem}
  .ng-val input{font-size:1rem}
  .ng-field{padding-top:2px}
  .ng-actions{gap:7px}
@@ -256,7 +255,7 @@
 .ngd-head h2 em{font-style:normal;color:var(--accent);position:relative}
 .ngd-head h2 em:after{content:"";position:absolute;right:0;left:0;bottom:.13em;height:12%;border-top:4px solid #cd933c;border-radius:50%;rotate:-4deg;pointer-events:none}
 .ngd-head p{font-size:clamp(1rem,1.44vw,1.28rem);margin-top:8px;color:var(--muted)}
-.ngd-how{background:var(--surface);color:var(--accent);border:1px solid var(--line);font-weight:700;min-height:52px;padding:6px 7px 6px 20px;border-radius:50px;transition:translate .32s var(--ease),box-shadow .4s var(--ease)}
+.ngd-how{background:var(--surface);color:var(--accent);border:1px solid var(--line);font-weight:700;min-height:52px;padding:6px 7px 6px 20px;border-radius:50px;transition:translate .32s var(--ease),box-shadow .4s var(--ease),scale var(--press-out) var(--ease)}
 .ngd-how>span{position:relative;background:var(--accent);color:var(--onaccent);border-radius:50%;justify-content:center;width:38px;height:38px;flex:none}
 .ngd-how>span::after{position:absolute;content:"";inset:0;border:1.5px solid var(--accent);border-radius:50%;opacity:0}
 .ngd-how svg{width:16px;height:16px;fill:currentColor}
@@ -269,9 +268,9 @@
 .ngd-entry,.ngd-guide{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:calc(.88 * var(--ng-space)) 16px}
 .ngd-field{min-width:0;position:relative}
 .ngd-field label{display:block;margin-bottom:6px;font-weight:700;line-height:1.5;font-size:1rem}
-.ngd-box{background:var(--nd-fill);color:var(--muted);border:1px solid var(--line);border-radius:15px;min-height:50px;padding:5px 14px;gap:9px;transition:border-color .26s,background-color .26s,box-shadow .3s}
+.ngd-box{background:var(--nd-fill);color:var(--muted);border:1px solid var(--line);border-radius:15px;min-height:50px;padding:0 14px;gap:9px;transition:border-color .26s,background-color .26s,box-shadow .3s}
 .ngd-box:focus-within{border-color:var(--accent);background:var(--surface);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
-.ngd-box input{flex:1;min-width:0;width:100%;font:700 1.2rem/1.55 NC,sans-serif;color:var(--ink);background:transparent;padding:0;border:none;text-align:right;outline:none;font-variant-numeric:tabular-nums}
+.ngd-box input{flex:1;min-width:0;min-height:44px;width:100%;font:700 1.2rem/1.55 NC,sans-serif;color:var(--ink);background:transparent;padding:0;border:none;text-align:right;outline:none;font-variant-numeric:tabular-nums}
 .ngd-box input:focus{outline:none}
 .ngd-box:has([aria-invalid=true]){border-color:var(--nd-red)}
 .ngd-box span{flex:none;font-size:.82rem}
@@ -283,11 +282,10 @@
 .ngd-field-0 .ngd-box input.ngd-wide{font-size:clamp(1.8rem,2.8vw,2.54rem)}
 .ngd-field-0 label{font-size:1.05rem;color:var(--muted);margin-bottom:2px}
 .ngd-field-0 .ngd-box span{font-size:1.3rem;font-weight:700;color:var(--accent)}
-.ngd-goal .ngd-range{height:41px}
-.ngd-btn,.ngd-reverse{font-weight:700;color:var(--accent);min-height:44px;min-width:0;line-height:1.53;text-align:center;justify-content:center;transition:transform .25s var(--ease),opacity .14s,background-color .25s,color .25s}
+.ngd-goal .ngd-range{height:44px}
+.ngd-btn,.ngd-reverse{font-weight:700;color:var(--accent);min-height:44px;min-width:0;line-height:1.53;text-align:center;justify-content:center;transition:transform .25s var(--ease),opacity .14s,background-color .25s,color .25s,scale var(--press-out) var(--ease)}
 .ngd-btn.nc-primary{color:var(--onaccent)}
 .ngd-btn.nc-secondary{color:var(--ink)}
-.ngd-btn:active,.ngd-reverse:active,.ngd-how:active,.ngd-options button:active{transform:scale(.965)}
 .ngd-btn:not(:disabled):hover svg,.ngd-reverse:not(:disabled):hover svg{transform:translateY(-2px) rotate(-7deg)}
 .ngd-btn:disabled,.ngd-reverse:disabled{opacity:.5}
 .ngd-price{align-self:end;min-height:50px;gap:7px;background:var(--soft);border:1px dashed color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:15px;padding:4px 8px;font-size:.94rem}
@@ -334,7 +332,7 @@
 .ngd-try header h3{font-size:clamp(1.24rem,1.8vw,1.6rem)}
 .ngd-try header .ngd-btn{font-size:.92rem}
 .ngd-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.ngd-options button{text-align:right;color:var(--ink);background:var(--surface);border-radius:22px;border:1px solid var(--line);padding:15px 21px;transition:box-shadow .35s,transform .3s var(--ease),border-color .3s}
+.ngd-options button{text-align:right;color:var(--ink);background:var(--surface);border-radius:22px;border:1px solid var(--line);padding:15px 21px;transition:box-shadow .35s,transform .3s var(--ease),border-color .3s,scale var(--press-out) var(--ease)}
 .ngd-options button:hover{box-shadow:var(--shadow);border-color:var(--accent);transform:translateY(-2px)}
 .ngd-options button>span{color:var(--muted);font-size:.95rem}
 .ngd-options strong{display:block;margin-block:4px;font-size:clamp(1.13rem,1.5vw,1.4rem)}
@@ -428,7 +426,7 @@
  .ngd-field-0 .ngd-box input.ngd-wide{font-size:1.56rem}
  .ngd-actions .ngd-btn{font-size:.82rem}
  .ngd-row-acts .ngd-btn{font-size:.84rem}
- .ngd-axis{font-size:.71rem}
+ .ngd-axis{font-size:.75rem}
 }
 @media(prefers-reduced-motion:reduce){
  :is(.ngd,.ngd-dialog) *::after{animation:none!important}

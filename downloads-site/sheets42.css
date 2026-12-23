@@ -8,16 +8,16 @@ dialog.nc-modal .s42-grip{
  content:"";width:39px;height:4px;border-radius:20px;background-color:color-mix(in srgb,currentColor 30%,transparent);
  transform:scaleX(var(--s42-grip,1));transition:background-color .18s ease,transform .24s var(--ease)
 }
-.s42-moving .s42-grip:before{background-color:var(--accent);transition:none}
+.s42-moving .s42-grip:before{background-color:var(--accent);transition:background-color .18s ease}
 .s42-ready .s42-grip:before,.s42-grip:hover:before{background-color:var(--gold)}
 dialog.s42-moving .s42-grip{cursor:grabbing}
-dialog.nc-modal:is(.s42-moving,.s42-return){
- translate:0 var(--s42-dy,0);scale:var(--s42-shrink,1);transform-origin:center bottom;
- border-start-start-radius:var(--s42-radius,29px);border-start-end-radius:var(--s42-radius,29px)
+/* sheets42.js writes the offset itself. Nothing here may ease it while a finger or the spring drives it. */
+dialog.s42-moving{will-change:translate}
+dialog.s42-moving::backdrop{opacity:var(--s42-veil,1);animation:none}
+@media(max-width:640px){
+ /* Pulled past the top, a sheet docked to the bottom edge shows more of itself, not the page beneath. */
+ dialog.nc-modal.s42-moving{box-shadow:0 96px 0 var(--s42-base,var(--surface)),0 28px 95px -20px #08261b6e}
 }
-dialog.s42-moving::backdrop{opacity:var(--s42-veil,1)}
-dialog.s42-return{transition:translate .31s cubic-bezier(.2,.85,.22,1.09),scale .28s var(--ease),border-radius .25s var(--ease)}
-dialog.s42-return::backdrop{transition:opacity .24s var(--ease)}
 dialog.s42-exit::backdrop{opacity:0;transition:opacity .17s ease-out}
 dialog.s42-exit{pointer-events:none}
 dialog.nc-modal.s42-asking{min-height:min(202px,calc(var(--vvh,100dvh) - 40px))}
@@ -37,8 +37,7 @@ dialog.nc-modal.s42-asking{min-height:min(202px,calc(var(--vvh,100dvh) - 40px))}
 .s42-actions button{
  min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;min-height:45px;padding:7px 8px;border-radius:24px;
  font-size:.88rem;font-weight:700;line-height:1.5;flex:1.1;transition:transform .22s var(--ease),background-color .22s linear
-}
-.s42-actions button:active{transform:scale(.967)}
+,scale var(--press-out) var(--ease)}
 .s42-actions .s42-keep{color:var(--onaccent);background:var(--accent)}
 .s42-actions .s42-leave{color:var(--ink);background:var(--soft);flex:1}
 .s42-actions button:hover{filter:brightness(1.05)}

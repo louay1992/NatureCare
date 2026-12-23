@@ -131,9 +131,11 @@ function modal({title='',body='',footer='',className='',width=560,onClose}={}){
  const sheet=window.NCSheet42?.attach(d,finish)
  if(resume)sheet?.remember(resume)
  function exit(){if(sheet)sheet.request();else finish()}
- function finish(dy=22){
+ // A sheet the finger already carried off the screen closes where it is.
+ function finish(dy=22,gone=false){
   if(ending||!d.open)return
   ending=true
+  if(gone){d.close();return}
   const a=play(d,[{transform:'none',opacity:1},{transform:'translateY('+dy+'px) scale(.98)',opacity:0}],155)
   if(a)a.finished.then(()=>d.close()).catch(()=>d.close());else d.close()
  }

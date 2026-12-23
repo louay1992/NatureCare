@@ -2,7 +2,7 @@
 @font-face{font-family:NC;src:url(assets/Arabic-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:Naskh;src:url(assets/Naskh.woff2);font-display:swap}
 @font-face{font-family:PF;src:url(assets/PlayfairDisplay-Bold.woff2);font-weight:700;font-display:swap}
-:root{--bg:#f8f8f1;--surface:#fff;--soft:#edf2e7;--ink:#0b3826;--muted:#51685b;--line:#d9e2d6;--accent:#125334;--onaccent:#fff;--gold:#efc16b;--ease:cubic-bezier(.22,1,.36,1);--pad:clamp(16px,5vw,88px);--ds:1;--shadow:0 18px 58px -22px #12382037;--forest:#093824;--frost:rgba(255,255,255,.91);scroll-padding-top:86px;scroll-behavior:smooth;background:var(--bg);color:var(--ink);font-family:NC,Tahoma,Arial,sans-serif;line-height:1.65;-webkit-text-size-adjust:100%;text-size-adjust:100%;accent-color:var(--accent)}
+:root{--bg:#f8f8f1;--surface:#fff;--soft:#edf2e7;--ink:#0b3826;--muted:#51685b;--line:#d9e2d6;--accent:#125334;--onaccent:#fff;--gold:#efc16b;--ease:cubic-bezier(.22,1,.36,1);--press-in:.1s;--press-out:.24s;--pad:clamp(16px,5vw,88px);--ds:1;--shadow:0 18px 58px -22px #12382037;--forest:#093824;--frost:rgba(255,255,255,.91);scroll-padding-top:86px;scroll-behavior:smooth;background:var(--bg);color:var(--ink);font-family:NC,Tahoma,Arial,sans-serif;line-height:1.65;-webkit-text-size-adjust:100%;text-size-adjust:100%;accent-color:var(--accent)}
 :root[data-theme=dark]{--bg:#071e16;--surface:#102c22;--soft:#193c2e;--ink:#f2f7e9;--muted:#c0d6c6;--line:#325541;--accent:#bce396;--onaccent:#0d2d1e;--gold:#f3c775;--shadow:0 18px 58px -22px #0007;--frost:rgba(12,41,29,.93);color-scheme:dark}
 :root[data-density=compact]{--ds:.84}:root[data-density=roomy]{--ds:1.12}
 *,:before,:after{box-sizing:border-box}
@@ -10,6 +10,12 @@ html,body,h1,h2,h3,h4,h5,p,figure,blockquote,fieldset,dl,dd{margin:0}
 body{overflow-x:clip;background:var(--bg)}
 button,a,input,select,textarea,summary{-webkit-tap-highlight-color:transparent;color:inherit;font:inherit}
 button,summary{cursor:pointer}button{appearance:none;border:none;padding:0;background:none}
+/* Press: every control answers the moment it is touched and lets go softly. `scale` is its own property, so it
+   composes with the hover lift instead of losing to it. Wide surfaces move less; bare text dims. */
+:where(button,summary,a[href]){transition:scale var(--press-out) var(--ease)}
+:root :is(button,summary,a[href]):not(:disabled,[aria-disabled=true],.he-pull):active{scale:var(--press,.965);transition-duration:var(--press-in)}
+.jh-card,.cr-ask,.cr-row,.cr-panelhow,.v-stories button,.p-cardbody button,.tour-device,.he-phone,.p-pic,summary{--press:.985}
+:is(#nv-links a,.ne-rail a,.ne-rail button,.ne-web,.ne-sound,.tour-skip button,.he-try,.bl-expand,.bl-how,summary,.ncj-link,.cr-link):active{opacity:.62}
 button:disabled{cursor:default}a{text-decoration:none}
 h1,h2,h3{line-height:1.43}img,video{max-width:100%;vertical-align:middle}
 :focus-visible{outline:3px solid #d4881a;outline-offset:4px}
@@ -17,11 +23,10 @@ h1,h2,h3{line-height:1.43}img,video{max-width:100%;vertical-align:middle}
 ::selection{background:#f2cf85;color:#0b3323}
 .nc-wrap{width:min(1250px,100% - 2 * var(--pad));margin-inline:auto}
 .nc-icon{display:inline-block;width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round;flex-shrink:0;vertical-align:middle;transition:transform .34s var(--ease)}
-.nc-primary,.nc-secondary,.nc-x{display:inline-flex;justify-content:center;align-items:center;gap:10px;min-height:48px;max-width:100%;padding:10px 23px;font-weight:700;line-height:1.6;border-radius:100px;background:var(--accent);color:var(--onaccent);transition:transform .32s var(--ease),color .25s var(--ease),box-shadow .28s,background-color .28s;white-space:normal}
+.nc-primary,.nc-secondary,.nc-x{display:inline-flex;justify-content:center;align-items:center;gap:10px;min-height:48px;max-width:100%;padding:10px 23px;font-weight:700;line-height:1.6;border-radius:100px;background:var(--accent);color:var(--onaccent);transition:transform .32s var(--ease),color .25s var(--ease),box-shadow .28s,background-color .28s,scale var(--press-out) var(--ease);white-space:normal}
 .nc-secondary,.nc-x{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
-.nc-x{background:var(--soft);border:none;padding:0;min-height:42px;height:42px;width:42px;flex-shrink:0}
+.nc-x{background:var(--soft);border:none;padding:0;min-height:44px;height:44px;width:44px;flex-shrink:0}
 .nc-primary:is(:disabled,[aria-disabled=true]),.nc-secondary:is(:disabled,[aria-disabled=true]){box-shadow:none;opacity:.55}
-.nc-primary:not(:disabled):active,.nc-secondary:not(:disabled):active,.nc-x:active{transform:scale(.975)}
 @media(hover:hover){.nc-primary:not(:disabled):hover{box-shadow:0 7px 20px -5px #0d361e44;transform:translateY(-2px)}.nc-secondary:not(:disabled):hover,.nc-x:hover{background:var(--soft)}.nc-x:hover .nc-icon{transform:rotate(90deg)}
 :is(.nc-secondary,.nc-primary):hover .nc-icon{transform:translateY(-1px) scale(1.085)}}
 .nc-logo{display:inline-grid;vertical-align:middle;position:relative;width:var(--size);height:var(--size);flex:none;line-height:1}
@@ -51,7 +56,7 @@ dialog.nc-modal::backdrop{background:#071e168e;backdrop-filter:blur(7px);animati
  dialog.nc-modal{width:100%;border-radius:25px 25px 0 0;margin:auto auto 0;max-height:calc(var(--vvh,100dvh) - max(10px,env(safe-area-inset-top)));border:none}
  .nc-modal>.nc-head{padding:12px 17px}.nc-modal>.nc-body{padding:17px}.nc-modal>.nc-foot{padding:13px 17px max(16px,env(safe-area-inset-bottom))}
  .nc-modal :is(input,textarea,select){font-size:16px}}
-@media(max-height:490px){.nc-modal>.nc-head,.nc-modal>.nc-foot{padding-block:6px}.nc-modal .nc-x{min-height:37px;height:37px}}
+@media(max-height:490px){.nc-modal>.nc-head,.nc-modal>.nc-foot{padding-block:6px}.nc-modal .nc-x{position:relative;min-height:37px;height:37px}.nc-modal .nc-x:before{content:"";position:absolute;inset:-4px 0}}
 [data-lite=true],[data-still]{scroll-behavior:auto}
 :is([data-lite=true],[data-still]) *,:is([data-lite=true],[data-still]) *:before,:is([data-lite=true],[data-still]) *:after{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.001ms!important}
-@media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*,*:before,*:after{transition-duration:.001ms!important;animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important}}
+@media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}:root :is(button,summary,a[href]):not(:disabled,[aria-disabled=true]):active{scale:none;opacity:.62}*,*:before,*:after{transition-duration:.001ms!important;animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important}}

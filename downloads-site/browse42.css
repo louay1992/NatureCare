@@ -1,6 +1,6 @@
 /* The ten reading leaves tuck under the wordmark in the existing header footprint. */
 #nc-nav.b42-ready .nv-progress{display:none}
-#nc-nav.b42-ready .brand{min-height:42px}
+#nc-nav.b42-ready .brand{min-height:44px}
 #nc-nav.b42-ready .nv-bar{transition:max-width .44s var(--ease),padding .38s var(--ease),min-height .38s var(--ease)}
 #nc-nav.b42-down{padding-top:max(6px,env(safe-area-inset-top))}
 #nc-nav.b42-down .nv-bar{max-width:1160px;min-height:54px;padding-block:3px}
@@ -16,7 +16,7 @@
 [data-theme=dark] .b42-meter i.b42-now{background:#f3cb7e}
 .he-eyebrow.b42-saved{visibility:hidden}
 /* A real button uses the previous eyebrow's slot, so resuming never changes layout. */
-.b42-continue{position:absolute;inset:0 0 auto auto;z-index:2;display:flex;align-items:center;gap:9px;max-width:100%;min-height:40px;translate:0 -7px;color:#175134;font-weight:700;font-size:.99rem;white-space:nowrap}
+.b42-continue{position:absolute;inset:0 0 auto auto;z-index:2;display:flex;align-items:center;gap:9px;max-width:100%;min-height:44px;translate:0 -9px;color:#175134;font-weight:700;font-size:.99rem;white-space:nowrap}
 .b42-continue b{font-size:.89em;font-weight:600;background:#e0ebcf;border-radius:22px;padding:3px 10px;color:#13452e;overflow:hidden;text-overflow:ellipsis}
 .b42-continue .nc-icon:last-child{width:1.05em;transition:translate .34s var(--ease)}
 .b42-continue:hover .nc-icon:last-child{translate:-3px}
@@ -30,15 +30,14 @@
  #nc-nav.b42-down .nv-bar{min-height:48px;padding-block:2px}
  #nc-nav.stuck .b42-word{translate:0 -4px}
  .b42-meter{inset-block-start:calc(100% + 1px)}
- .b42-continue{inset-inline:0;margin-inline:auto;width:max-content;font-size:.89rem;gap:7px;translate:0 -2px}
+ .b42-continue{inset-inline:0;margin-inline:auto;width:max-content;font-size:.89rem;gap:7px;translate:0 -4px}
  .b42-advice>.cr-row{gap:9px;padding:10px;font-size:.94rem}
  .b42-advice>.cr-row small{font-size:.84rem}
 }
-@media(max-width:480px){
- #nc-nav .nv-watch{min-height:40px;min-width:36px}
+@media(max-width:345px){
+ #nc-nav :is(.nv-menu,.nv-sound,.nv-theme,.nv-watch){width:41px}
 }
 @media(max-width:370px){
- #nc-nav :is(.nv-menu,.nv-sound,.nv-theme){width:36px}
  #nc-nav .nv-bar{padding-inline-start:8px}
 }
 [data-still] :is(.b42-continue,.b42-meter),.he-opening .b42-continue{display:none}
