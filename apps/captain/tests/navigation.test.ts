@@ -2,19 +2,19 @@
 // swaps instead of repeats, and the right tab lit for every screen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeTab, barTabs, defaultTabs, moveTab, parseTabs, placeTab } from "../src/domain/navigation.ts";
+import { hiddenDestinations, tabPresets as presets34, tabIds as ids34, parseTabs as parse34, activeTab, barTabs, defaultTabs, moveTab, parseTabs, placeTab } from "../src/domain/navigation.ts";
 import { normalizePreferences } from "../src/domain/preferences.ts";
 
 test("parseTabs keeps known tabs once, keeps حسابي and fills to four", () => {
   assert.deepEqual(parseTabs(undefined, false), defaultTabs);
-  assert.deepEqual(parseTabs("withdrawals,home,withdrawals,bogus", false), ["withdrawals", "home", "account", "orders"]);
+  assert.deepEqual(parseTabs("withdrawals,home,withdrawals,bogus", false), ["withdrawals", "home", "account", "stock"]);
   assert.deepEqual(parseTabs("home,orders,stock,withdrawals,profits", true), ["home", "orders", "stock", "account"], "حسابي replaces the last slot");
   assert.deepEqual(parseTabs("profits,home,orders,account", false), ["home", "orders", "account", "stock"], "أرباحي needs private profit");
   assert.deepEqual(parseTabs("profits,home,orders,account", true), ["profits", "home", "orders", "account"]);
 });
 
 test("barTabs puts the + in the middle only when kept", () => {
-  assert.deepEqual(barTabs(defaultTabs, true).map((t) => t[0]), ["home", "orders", "sale", "stock", "account"]);
+  assert.deepEqual(barTabs(defaultTabs, true).map((t) => t[0]), ["home", "stock", "sale", "orders", "account"]);
   assert.deepEqual(barTabs(defaultTabs, false).map((t) => t[0]), defaultTabs);
 });
 
@@ -38,12 +38,12 @@ test("activeTab lights the screen's own tab, else the tab that leads to it", () 
 });
 
 test("saved preferences normalise the bar", () => {
-  assert.equal(normalizePreferences({}).navTabs, "home,orders,stock,account");
+  assert.equal(normalizePreferences({}).navTabs, "home,stock,orders,account");
   assert.equal(normalizePreferences({ navTabs: "withdrawals,orders" }).navTabs, "withdrawals,orders,account,home");
+  assert.equal(normalizePreferences({navTabs:"home,orders,stock,account"}).navTabs,"home,orders,stock,account","existing captains keep their chosen order");
   assert.equal(normalizePreferences({ navPlus: false }).navPlus, false);
 });
 
-import { hiddenDestinations, tabPresets as presets34, tabIds as ids34, parseTabs as parse34 } from "../src/domain/navigation.ts";
 test("every destination stays reachable for every preset (bar or «المزيد»)", () => {
   for (const privateProfit of [false, true]) {
     for (const p of presets34) {
