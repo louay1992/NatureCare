@@ -1115,6 +1115,9 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
     <AuditContext.Provider value={{start:()=>showAudit(true),compact:!!currentFamily}}>
     <Pull refresh={refresh}>
       <FlatList
+        // A category directory has only a header. Start the explicit list with fresh
+        // measurements, but keep the same window through searches and pagination.
+        key={listMode ? "products" : "browse"}
         testID="stock-list" data={stock.loading||directory?[]:rows}
         keyExtractor={item=>String(item.key)}
         initialNumToRender={8} windowSize={5} maxToRenderPerBatch={6}

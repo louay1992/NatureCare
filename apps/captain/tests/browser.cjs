@@ -1167,6 +1167,7 @@ async function unfoldQuick(page, id) {
     await page.getByRole("button",{name:"عرض المزيد (5)",exact:true}).click();
     await page.getByText("55 منتج",{exact:true}).waitFor();
     assert.equal(stockCalls().at(-1).body.p_offset,50,"the next page starts after the rows shown");
+    assert.ok(await inventoryList.evaluate(el=>el.scrollTop>0),"appending stock keeps the captain's scroll position");
     await bottomInventory("منتج تجريبي 52، متاح 20");
     await page.getByRole("button",{name:"منتج تجريبي 52، متاح 20",exact:true}).waitFor();
     const mountedProducts=await page.getByRole("button",{name:/^منتج تجريبي \d+، متاح 20$/}).count();
