@@ -38,10 +38,12 @@ export function createAdminAiHandler({ origin, enabled, session, interpret, cons
       Vary: 'Origin',
     };
     const json = (body, status = 200) => Response.json(body, { status, headers });
+    // «X-Planned»: not a fault, so the error centre does not record it (_shared/serve-diagnostics.ts).
+    const planned = code => Response.json({ code }, { status: 503, headers: { ...headers, 'X-Planned': '1' } });
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (request.method !== 'POST') return json({ code: 'method_not_allowed' }, 405);
-    if (!enabled) return json({ code: 'disabled' }, 503);
+    if (!enabled) return planned('disabled');
     const token = request.headers.get('authorization')?.match(/^Bearer ([^\s,]+)$/i)?.[1];
     if (!token) return json({ code: 'sign_in' }, 401);
 
@@ -75,7 +77,7 @@ export function createAdminAiHandler({ origin, enabled, session, interpret, cons
       const input = readInput(payload, owner);
       if (!input) return json({ code: 'invalid_question' }, 400);
       if (input.mode === 'research' && !owner) return json({ code: 'forbidden' }, 403);
-      if (input.mode === 'research' && !(consultant && modelRpc)) return json({ code: 'model_pending' }, 503);
+      if (input.mode === 'research' && !(consultant && modelRpc)) return planned('model_pending');
 
       const refs = input.mode === 'research' ? [] : [...new Set([input.reference, ...questionReferences(input.question)].filter(Boolean))];
       const operational = knownIntent(input.question, Boolean(refs.length || input.context));

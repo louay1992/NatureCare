@@ -4,8 +4,9 @@
 -- The console asked for the whole file in one call: about 5 ms an order, so from some 1,500 orders on the call passed the
 -- 8 seconds a request may take and no file came out. Two changes, the same rows:
 --
--- * p_offset: the console now asks for 500 orders at a time and joins them. The call without it stays beside it for a
---   console open since before, with the same answer.
+-- * p_after_at and p_after_id: the console now asks for 500 orders at a time, each page from the last order it holds, and
+--   joins them. A place and not a count: an order that leaves the filter between two pages moves no other out of sight.
+--   The call without them stays beside it for a console open since before, with the same answer.
 -- * order_row and the functions it is made of are planned once per connection and not once per order (the same reason and
 --   the same change as 20261224011000): 1.3 ms an order. The order list, which shows 50 of them, gains too. Each body is
 --   the current one, word for word, inside «begin return ( … ); end»; owner and grants stay (create or replace).
@@ -133,26 +134,26 @@ begin return (
       from public.customer_accounts a where a.id = o.customer_account_id))
 ); end $$;
 
--- The inner function takes the new argument, so the old one goes, and its grants are given again.
+-- The inner function takes the new arguments, so the old one goes, and its grants are given again.
 drop function naturecare_private.admin_order_export_before_team_deputy(jsonb, integer);
 
-CREATE OR REPLACE FUNCTION naturecare_private.admin_order_export_before_team_deputy(p_filters jsonb DEFAULT '{}'::jsonb, p_limit integer DEFAULT 5000, p_offset integer DEFAULT 0)
+CREATE OR REPLACE FUNCTION naturecare_private.admin_order_export_before_team_deputy(p_filters jsonb DEFAULT '{}'::jsonb, p_limit integer DEFAULT 5000, p_after_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_after_id uuid DEFAULT NULL::uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare f jsonb := coalesce(p_filters, '{}'::jsonb) - 'sort'; lim integer := least(greatest(coalesce(p_limit, 5000), 1), 10000); total bigint;
-  skip integer := greatest(coalesce(p_offset, 0), 0);
-  cond text; chosen uuid[];
+declare f jsonb := coalesce(p_filters, '{}'::jsonb) - 'sort'; lim integer := least(greatest(coalesce(p_limit, 5000), 1), 10000); total bigint; left_over bigint;
+  cond text; chosen uuid[]; after text := 'true';
 begin
   if not public.is_admin() then raise exception 'يلزم حساب الإدارة الكامل'; end if;
   perform naturecare_private.check_order_filters(f);
   cond := naturecare_private.order_filter_sql(f);
-  execute pg_catalog.format('select count(*) from public.orders o where %s', cond) into total;
-  execute pg_catalog.format('select array(select o.id from public.orders o where %s order by o.created_at desc, o.id desc limit %s offset %s)', cond, lim, skip) into chosen;
+  if p_after_id is not null then after := pg_catalog.format('(o.created_at, o.id) < (%L::timestamptz, %L::uuid)', p_after_at, p_after_id); end if;
+  execute pg_catalog.format('select count(*), count(*) filter (where %2$s) from public.orders o where %1$s', cond, after) into total, left_over;
+  execute pg_catalog.format('select array(select o.id from public.orders o where %s and %s order by o.created_at desc, o.id desc limit %s)', cond, after, lim) into chosen;
   return (with picked as (select o r from public.orders o where o.id = any(chosen))
-    select jsonb_build_object('total', total, 'truncated', total > skip + lim,
+    select jsonb_build_object('total', total, 'truncated', left_over > lim,
       'orders', coalesce((select jsonb_agg(naturecare_private.order_row(p.r) || jsonb_build_object('map_url', (p.r).map_url,
           'warehouse', (select name from public.warehouses where id = coalesce((p.r).fulfillment_warehouse_id, (select warehouse_id from public.captains where id = (p.r).captain_id))))
         order by (p.r).created_at desc, (p.r).id desc) from picked p), '[]'::jsonb),
@@ -164,16 +165,16 @@ begin
         left join public.products pr on pr.id = i.product_id), '[]'::jsonb)));
 end $function$;
 
-revoke all on function naturecare_private.admin_order_export_before_team_deputy(jsonb, integer, integer) from public, anon, authenticated, service_role;
+revoke all on function naturecare_private.admin_order_export_before_team_deputy(jsonb, integer, timestamptz, uuid) from public, anon, authenticated, service_role;
 
 -- No defaults here: a call with two arguments can only mean the one below.
-CREATE FUNCTION public.admin_order_export(p_filters jsonb, p_limit integer, p_offset integer)
+CREATE FUNCTION public.admin_order_export(p_filters jsonb, p_limit integer, p_after_at timestamp with time zone, p_after_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-declare r jsonb := naturecare_private.admin_order_export_before_team_deputy(p_filters, p_limit, p_offset);
+declare r jsonb := naturecare_private.admin_order_export_before_team_deputy(p_filters, p_limit, p_after_at, p_after_id);
 begin
   return r || jsonb_build_object('items', coalesce((
     select jsonb_agg(jsonb_build_object('order_no', o.order_no, 'product', coalesce(s.product_name, pr.name, 'منتج'),
@@ -189,7 +190,7 @@ begin
     left join public.products pr on pr.id = i.product_id), '[]'::jsonb));
 end $function$;
 
-revoke all on function public.admin_order_export(jsonb, integer, integer) from public, anon;
-grant execute on function public.admin_order_export(jsonb, integer, integer) to authenticated;
+revoke all on function public.admin_order_export(jsonb, integer, timestamptz, uuid) from public, anon;
+grant execute on function public.admin_order_export(jsonb, integer, timestamptz, uuid) to authenticated;
 create or replace function public.admin_order_export(p_filters jsonb default '{}'::jsonb, p_limit integer default 5000) returns jsonb
-language sql stable security definer set search_path = '' as $$ select public.admin_order_export(p_filters, p_limit, 0) $$;
+language sql stable security definer set search_path = '' as $$ select public.admin_order_export(p_filters, p_limit, null, null) $$;

@@ -16,7 +16,14 @@ test('the columns production searches lead an index',async()=>{
    'naturecare_private.order_followups.order_id','naturecare_private.order_followups.due_at','price_requests.order_id',
    'naturecare_private.marketer_notices.order_id','naturecare_private.marketer_notices.product_id',
    'naturecare_private.withdrawals.delivered_by_captain','naturecare_private.withdrawals.handoff_from',
+   'naturecare_private.reward_delivery_payments.captain_id','naturecare_private.captain_incentive_ledger.captain_id',
    'orders.captain_id','captain_payments.captain_id','stock_reservations.warehouse_id'].filter(k=>!leads.includes(k));
   assert.deepEqual(missing,[]);
+  // The console opens with the last 100 of these two: from an index, in its order, and not by sorting the whole table.
+  await db.exec('set enable_seqscan=off;set enable_sort=off');
+  for(const last of ['captain_payments',"notifications where audience='admin'"]){
+   const plan=(await db.query('explain select * from '+last+' order by created_at desc limit 100')).rows.map(r=>r['QUERY PLAN']).join('\n');
+   assert.doesNotMatch(plan,/Sort|Seq Scan/,last);
+  }
  }finally{await db.close();}
 });

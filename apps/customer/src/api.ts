@@ -14,9 +14,10 @@ const headers = () => ({ apikey: config.anonKey, Authorization: `Bearer ${config
 
 async function post(path: string, body: unknown, signal?: AbortSignal) {
   if (!config.url || !config.anonKey) throw new ReadError("unconfigured", "no server configured for this build");
-  let response: Response;
+  let response: Response, text: string;
   try {
     response = await send(`${config.url}${path}`, { method: "POST", headers: headers(), body: JSON.stringify(body), signal });
+    text = await response.text();   // the line can also go while the answer arrives
   } catch (error) {
     if ((error as Error)?.name === "AbortError") throw error;
     throw new ReadError("offline", String(error));
@@ -26,7 +27,7 @@ async function post(path: string, body: unknown, signal?: AbortSignal) {
 async function call(path: string, body: unknown, signal?: AbortSignal) {
   const response = await post(path, body, signal);
   if (!response.ok) throw new ReadError("server", `${response.status}`);
-  return response.json();
+  return JSON.parse(text);
 }
 
 /** Until the server has customer_store_sync (20261224001000), the whole store is read at each visit. */

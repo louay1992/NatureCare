@@ -1,8 +1,8 @@
 -- Rollback of 20261224023000_order_export_pages.sql: one call for the whole file, and the row in SQL. The console of this
 -- change asks for pages, so publish the console before it first. Run only on the owner's decision.
 begin;
-drop function public.admin_order_export(jsonb, integer, integer);
-drop function naturecare_private.admin_order_export_before_team_deputy(jsonb, integer, integer);
+drop function public.admin_order_export(jsonb, integer, timestamptz, uuid);
+drop function naturecare_private.admin_order_export_before_team_deputy(jsonb, integer, timestamptz, uuid);
 
 CREATE OR REPLACE FUNCTION naturecare_private.order_product_set(p_order uuid)
  RETURNS uuid[]

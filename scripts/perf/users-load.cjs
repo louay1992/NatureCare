@@ -18,7 +18,7 @@
 // (every phone here holds one), the order tracking page and the screens nobody opens often.
 //
 // What stands for the server: PostgREST's pool (--pool connections, a request that waits 10 s for one fails, as PGRST003
-// does), each call in its own transaction with the role, the claims, the 8 s statement timeout and the pre-request check
+// does), each call in its own transaction with the role, the claims, its statement timeout (8 s, 3 s without an account) and the pre-request check
 // (enforce_subscription_request), and PostgreSQL pinned to --cpus cores with 256 MB of shared buffers, as the project's
 // Micro instance has. A call that takes over 15 s in all is a failure too: the apps give up at 15 s (requestRpc).
 //
@@ -28,7 +28,7 @@
 // customer app reads the store once and keeps it). Forty stores of 30 products, ten of 200.
 // The window must be long enough for the queue to settle: with 12 seconds, 1,000 users looked served while 700 calls waited.
 // The times come from this machine's cores, not from production; the call counts, rows and the order of the slow
-// functions carry over, and a breaking point is reported as calls a second, not as a promise about production.
+// functions carry over. «served» counts the calls answered within the window, «asked» all that were sent.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -227,12 +227,12 @@ class Gate {   // PostgREST's pool: a first-in first-out wait with a limit
 }
 async function call(gate, s, c, out) {
   const t0 = performance.now();
-  let waited = 0; let error = null; let text = null;
+  let waited = 0; let ran = 0; let error = null; let text = null; const limit = s.role === 'anon' ? 3 : 8;
   try {
-    try { await gate.take(); } finally { waited = performance.now() - t0; }
+    try { await gate.take(); ran = 1; } finally { waited = performance.now() - t0; }
     const db = await gate.pool.connect();
     try {
-      await db.query(`begin; set local role ${s.role || 'authenticated'}; set local statement_timeout = '${s.role === 'anon' ? 3 : 8}s'`);
+      await db.query(`begin; set local role ${s.role || 'authenticated'}; set local statement_timeout = '${limit}s'`);
       await db.query("select set_config('request.jwt.claims',$1,true),set_config('request.path',$2,true)", [claims(s), c.name.startsWith('table ') ? '/' + c.name.slice(6) : '/rpc/' + c.name]);
       await db.query('select public.enforce_subscription_request()');
       text = (await db.query(c.sql, c.params(s))).rows[0]?.r ?? null;
@@ -242,10 +242,11 @@ async function call(gate, s, c, out) {
   const ms = performance.now() - t0;
   if (!error && ms > CLIENT_MS) error = Object.assign(new Error('client gave up'), { code: 'CLIENT15S' });
   if (out && !out.closed) {
-    const x = out.calls[c.name] || (out.calls[c.name] = { n: 0, ms: [], work: 0, errors: {} });
-    x.n++; x.ms.push(ms); x.work += ms - waited; out.ms.push(ms); out.wait.push(waited);
-    if (text) out.bytes += text.length;
-    if (error) { const code = error.code === '57014' ? 'TIMEOUT8S' : error.code || error.message; x.errors[code] = (x.errors[code] || 0) + 1; out.errors[code] = (out.errors[code] || 0) + 1; x.sample ||= error.message; }
+    const x = out.calls[c.name] || (out.calls[c.name] = { n: 0, ran: 0, ms: [], work: 0, errors: {} });
+    x.n++; x.ran += ran; x.ms.push(ms); x.work += ms - waited; out.ms.push(ms); out.wait.push(waited);
+    if (text) out.bytes += Buffer.byteLength(text);
+    if (!error && performance.now() < out.until) out.served++;
+    if (error) { const code = error.code === '57014' ? `TIMEOUT${limit}S` : error.code || error.message; x.errors[code] = (x.errors[code] || 0) + 1; out.errors[code] = (out.errors[code] || 0) + 1; x.sample ||= error.message; }
   }
   if (error) throw error;
   return text;
@@ -304,11 +305,11 @@ async function holdCatalogue(gate, db, users) {
 }
 
 // ---------------------------------------------------------------- the run
-const newOut = () => ({ calls: {}, ms: [], wait: [], errors: {}, opens: {}, bytes: 0, closed: false });
+const newOut = () => ({ calls: {}, ms: [], wait: [], errors: {}, opens: {}, bytes: 0, served: 0, until: Infinity, closed: false });
 async function step(gate, db, pid, scenario, users) {
   const out = newOut(); const list = Array.from({ length: users }, (_, i) => (scenario === 'store' ? guest(i) : userOf(i)));
   await holdCatalogue(gate, db, list);
-  const t0 = performance.now(); const until = t0 + SECONDS * 1000; const cpu0 = postgresCpu(pid);
+  const t0 = performance.now(); const until = out.until = t0 + SECONDS * 1000; const cpu0 = postgresCpu(pid);
   const running = list.map(async (s) => {
     if (scenario === 'store') { await sleep(random() * SECONDS * 1000); return open(gate, s, out); }
     if (scenario === 'rush') { await sleep(random() * SECONDS * 1000 * 0.75); if (performance.now() < until) await open(gate, s, out); }
@@ -321,10 +322,10 @@ async function step(gate, db, pid, scenario, users) {
   await Promise.all(running);   // what was already asked for finishes and is counted: a late answer is part of the step
   out.closed = true;
   const failed = Object.values(out.errors).reduce((a, b) => a + b, 0);
-  const r = { scenario, users, seconds: SECONDS, ...(scenario === 'browse' ? {} : { opens_per_s: round(users / (SECONDS * (scenario === 'rush' ? 0.75 : 1))) }), calls: out.ms.length, calls_per_s: round(out.ms.length / SECONDS), p50: pct(out.ms, 50), p95: pct(out.ms, 95), p99: pct(out.ms, 99),
+  const r = { scenario, users, seconds: SECONDS, ...(scenario === 'browse' ? {} : { opens_per_s: round(users / (SECONDS * (scenario === 'rush' ? 0.75 : 1))) }), calls: out.ms.length, asked_per_s: round(out.ms.length / SECONDS), served_per_s: round(out.served / SECONDS), p50: pct(out.ms, 50), p95: pct(out.ms, 95), p99: pct(out.ms, 99),
     wait_p95: pct(out.wait, 95), failed, failed_pct: round(100 * failed / Math.max(1, out.ms.length), 2), errors: out.errors, cores: round(cores, 2), backlog_at_end: backlog,
     mb: round(out.bytes / 1e6), opens: Object.fromEntries(Object.entries(out.opens).map(([k, x]) => [k, { n: x.n, p50: pct(x.ms, 50), p95: pct(x.ms, 95), with_a_failed_call: x.partial }])) };
-  r.top = Object.entries(out.calls).map(([name, x]) => ({ name, n: x.n, db_s: round(x.work / 1000), avg_ms: round(x.work / x.n), p95: pct(x.ms, 95), errors: Object.keys(x.errors).length ? x.errors : undefined, sample: x.sample }))
+  r.top = Object.entries(out.calls).map(([name, x]) => ({ name, n: x.n, db_s: round(x.work / 1000), avg_ms: round(x.work / Math.max(1, x.ran)), p95: pct(x.ms, 95), errors: Object.keys(x.errors).length ? x.errors : undefined, sample: x.sample }))
     .sort((a, b) => b.db_s - a.db_s);
   return r;
 }
@@ -350,7 +351,7 @@ async function probe(gate) {   // each call alone, three times: the cost of one 
   if (!args['probe-only']) {
     for (const scenario of SCENARIO === 'all' ? ['browse', 'rush', 'store'] : SCENARIO.split(',')) for (const users of STEPS) {
       const r = await step(gate, db, pid, scenario, users); report.steps.push(r);
-      console.log(`${scenario} ${users}: ${r.calls_per_s} calls/s, p50 ${r.p50} p95 ${r.p95} p99 ${r.p99} ms, wait p95 ${r.wait_p95} ms, failed ${r.failed_pct}% ${JSON.stringify(r.errors)}, cores ${r.cores}, opens ${JSON.stringify(r.opens)}`);
+      console.log(`${scenario} ${users}: asked ${r.asked_per_s} served ${r.served_per_s} calls/s, p50 ${r.p50} p95 ${r.p95} p99 ${r.p99} ms, wait p95 ${r.wait_p95} ms, failed ${r.failed_pct}% ${JSON.stringify(r.errors)}, cores ${r.cores}, still waiting ${r.backlog_at_end}, opens ${JSON.stringify(r.opens)}`);
       if (users === STEPS.at(-1)) console.table(r.top.slice(0, 12).map(({ name, n, db_s, avg_ms, p95, errors }) => ({ name, n, db_s, avg_ms, p95, errors: errors && JSON.stringify(errors) })));
     }
   }

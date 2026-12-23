@@ -28,3 +28,18 @@ test('a photo whose original cannot be kept is not saved in silence',async()=>{
  await assert.rejects(backend.uploadPicture({type:'image/jpeg',size:900_000},{shrink:async()=>({blob:{size:1},width:1,height:1})}),/الأصل/);
  assert.equal(tries,2);
 });
+
+test('an original that was stored although its answer was lost counts as kept',async()=>{
+ const {ConsoleBackend}=await import('../console-data.js');
+ const kept=new Set();
+ const backend=new ConsoleBackend({storage:{from:()=>({
+  upload:async path=>{
+   if(!path.startsWith('originals/'))return {error:null};
+   if(kept.has(path))return {error:{statusCode:'409',message:'The resource already exists'}};
+   kept.add(path);return {error:{message:'Network request failed'}};
+  },
+  getPublicUrl:path=>({data:{publicUrl:'https://assets.example/'+path}}),
+ })}});
+ const stored=await backend.uploadPicture({type:'image/jpeg',size:900_000},{shrink:async()=>({blob:{size:1},width:1,height:1})});
+ assert.match(stored.url,/\.webp$/);
+});
