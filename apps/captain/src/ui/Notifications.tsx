@@ -10,7 +10,8 @@ import {
   useTheme,
   RtlStrip,
 } from "./primitives";
-import { date } from "../domain/model";
+import type { RoundUpdate } from "../domain/round-updates";
+import { date, money } from "../domain/model";
 import { investNoticeKind } from "../domain/invest-deposits";
 import { noticeCategory } from "../domain/notices";
 import type { Notice, Snapshot } from "../domain/types";
@@ -38,6 +39,7 @@ export function notificationUnread(n: Notice, email?: string) {
 }
 
 export function NotificationsPanel({
+  changes=[],maskAmounts=true,
   data,
   readonly,
   busy,
@@ -52,6 +54,7 @@ export function NotificationsPanel({
   onExchanges,
   onIncentives,
 }: {
+  changes?:RoundUpdate[];maskAmounts?:boolean;
   data: Snapshot;
   readonly: boolean;
   busy: boolean;
@@ -88,6 +91,16 @@ export function NotificationsPanel({
   };
   return (
     <View style={{ gap: 12 }}>
+      {!!changes.length&&<Card testID="round-updates" style={{gap:6}}>
+        <Text style={{fontWeight:"700"}}>آخر تغييرات الجولة</Text>
+        {changes.slice(0,3).map(x=><Pressable key={x.key} accessibilityRole={x.order?"button":"text"}
+          disabled={!x.order} onPress={()=>x.order&&onOrder(x.order)}
+          style={{minHeight:44,justifyContent:"center",gap:3}}>
+          <Text style={{fontWeight:"700"}}>{x.label}</Text>
+          {!maskAmounts&&x.amounts&&<Text style={s.muted}>من {money(x.amounts[0],"")} إلى {money(x.amounts[1],data.settings.currency||"")} ·
+            {x.amounts[1]>x.amounts[0]?" زيادة ":" نقص "}{money(Math.abs(x.amounts[1]-x.amounts[0]),data.settings.currency||"")}</Text>}
+        </Pressable>)}
+      </Card>}
       <View
         style={[s.row, { justifyContent: "space-between", flexWrap: "wrap" }]}
       >

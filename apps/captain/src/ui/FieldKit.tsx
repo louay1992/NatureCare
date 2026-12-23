@@ -60,11 +60,11 @@ export function SaleIntro({pieces,start,sales,profits}:{pieces:number;start:()=>
    </Band>
    <View style={s.row}>
      <Pressable accessibilityRole="button" testID="hub-sales" onPress={sales} style={[s.row,{flex:1,minHeight:53,justifyContent:"center"}]}>
-       <Icon name="store" size={18}/><Text style={{color:colors.primary,fontWeight:"700",fontSize:14}}>مبيعاتي</Text><Icon name="chev" size={14}/>
+       <Icon name="bag" size={18}/><Text style={{color:colors.primary,fontWeight:"700",fontSize:14}}>مبيعاتي</Text><Icon name="leftArrow" size={14}/>
      </Pressable>
      {!!profits&&<><View style={{height:24,width:1,backgroundColor:colors.border}}/>
       <Pressable accessibilityRole="button" testID="hub-profit" onPress={profits} style={[s.row,{flex:1,minHeight:53,justifyContent:"center"}]}>
-        <Icon name="chart" size={18}/><Text style={{color:colors.primary,fontWeight:"700",fontSize:14}}>أرباحي الخاصة</Text><Icon name="chev" size={14}/>
+        <Icon name="chart" size={18}/><Text style={{color:colors.primary,fontWeight:"700",fontSize:14}}>أرباحي الخاصة</Text><Icon name="leftArrow" size={14}/>
       </Pressable></>}
    </View>
  </View>

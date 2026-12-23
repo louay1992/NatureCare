@@ -7,7 +7,7 @@ import {
   type OrderReply,
 } from "@naturecare/ui/src/orderConfirmation";
 import React, { useEffect, useRef, useState } from "react";
-import { AppState, Linking, TextInput, View } from "react-native";
+import { AppState, Linking, Modal, TextInput, View } from "react-native";
 import { api } from "../services/api";
 import { config } from "../services/config";
 import { money } from "../domain/model";
@@ -16,6 +16,7 @@ import {
   Card,
   FlexSwitch,
   SegmentTabs,
+  Sheet,
   Text,
   useTheme,
 } from "./primitives";
@@ -403,7 +404,7 @@ function JobCard({
 export function Express({
   orders,
   listedReplies,
-  routeOpen,
+  routeOpen, onReadyChange, onRouteClose,
   omitReply,
   mode,
   open,
@@ -417,6 +418,8 @@ export function Express({
   orders?:Order[];
   listedReplies?:ReadonlySet<string>;
   routeOpen?:boolean;
+  onReadyChange?:(ready:boolean)=>void;
+  onRouteClose?:()=>void;
   omitReply?:boolean;
   open?: (id: string) => void;
   refresh?: () => void;
@@ -433,6 +436,7 @@ export function Express({
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [message,setMessage] = useState("");
   const version = useRef(0);
   const lock = useRef(false);
   const { s } = useTheme();
@@ -440,7 +444,7 @@ export function Express({
     if (config.quickPreview || disabled || lock.current) return;
     const n = ++version.current;
     lock.current = name !== "read";
-    if (lock.current) setBusy(true);
+    if (lock.current) { setBusy(true); setMessage(""); }
     try {
       const next = await api.express(
         name,
@@ -457,6 +461,7 @@ export function Express({
       }
       setError("");
       if (name === "shift") {
+        setMessage(next.shift?.areas.length ? "تم حفظ الجاهزية" : "تم إيقاف استقبال العروض");
         setSelected(undefined);
         setExpanded(false);
         // The live controller re-reads its digest: an Express shift shortens its safety check to the offer window.
@@ -502,8 +507,25 @@ export function Express({
       listener.remove();
     };
   }, [disabled, orderId]);
-  if (!snapshot || disabled) return routeOpen ? <Text style={s.muted}>{disabled || config.quickPreview
-    ? "التوصيل السريع غير متاح في هذا الوضع" : error || "جارٍ التحقق من التوصيل السريع…"}</Text> : null;
+  const ready = !!snapshot?.shift?.areas.length && !disabled;
+  useEffect(() => { onReadyChange?.(!!ready); }, [ready,onReadyChange]);
+  const close = () => {
+    if (lock.current) return;
+    setMessage(""); setFilter(undefined); setSelected(undefined); setExpanded(false);
+    onRouteClose?.();
+  };
+  const display = (content: React.ReactNode) => routeOpen && onRouteClose ? (
+    <Modal visible transparent onRequestClose={close}>
+      <Sheet edge title="جاهزية Express" onClose={close} closeDisabled={busy}>
+        {content}
+      </Sheet>
+    </Modal>
+  ) : content;
+  if (!snapshot || disabled) return routeOpen ? display(<>
+    <Text style={s.muted}>{disabled || config.quickPreview
+      ? "التوصيل السريع غير متاح في هذا الوضع" : error || "جارٍ التحقق من التوصيل السريع…"}</Text>
+    {!!error&&!disabled&&<Button outline label="إعادة المحاولة" onPress={()=>void run()}/>}
+  </>) : null;
   const jobs = snapshot.jobs.filter((j) => !orderId || orderId === j.id);
   const visibleJobs =
     filter && (routeOpen ?? expanded)
@@ -512,7 +534,7 @@ export function Express({
   const chosen = selected ?? snapshot.shift?.areas ?? [];
   const home = mode === "home";
   if (!jobs.length && (!home || !snapshot.areas.length))
-    return routeOpen ? <Text style={s.muted}>لا توجد مناطق متاحة للتوصيل السريع حالياً</Text> : null;
+    return routeOpen ? display(<Text style={s.muted}>لا توجد مناطق متاحة للتوصيل السريع حالياً</Text>) : null;
   const active = snapshot.shift?.areas.length ?? 0;
   // Plain follow-ups are already in the route. Keep offers and disputes actionable even when folded.
   const urgent = jobs.filter(j => ["offered","moving","accepted"].includes(j.phase) || ["dispute","unknown"].includes(j.approval));
@@ -520,7 +542,8 @@ export function Express({
   // disputed order visible below already carries the same controls and stop.
   // Keep the live subscription and urgent offers active when the route tool is folded.
   const showControls = routeOpen ?? expanded;
-  const shown = showControls || mode === "detail" ? visibleJobs :
+  const shown = showControls || mode === "detail" ? (routeOpen
+    ? [...urgent, ...visibleJobs.filter(j=>!urgent.includes(j))] : visibleJobs) :
     urgent.filter(j=>!listedReplies?.has(j.id)||["offered","moving","accepted"].includes(j.phase));
   if (routeOpen === false && !shown.length) return null;
   const pending = jobs.filter(j => followTasks(j.response).length).length;
@@ -529,8 +552,8 @@ export function Express({
       order,
       note: name === "arrive" ? "وصلت ولم يرد الزبون" : undefined,
     });
-  return (
-    <Card style={{ gap: 7, ...(!showControls && !shown.length ? { padding: 0, borderWidth: 0 } : {padding: 10}) }} testID="express-captain">
+  return display(
+    <Card style={{ gap: 7, ...(routeOpen?{borderWidth:0,padding:0,shadowOpacity:0,elevation:0}:!showControls && !shown.length ? { padding: 0, borderWidth: 0 } : {padding: 10}) }} testID="express-captain">
       {mode !== "detail" && routeOpen === undefined && (
         <Button
           outline={!urgent.length}
@@ -547,15 +570,19 @@ export function Express({
       )}
       {home && showControls && (
         <>
-          {!!active && snapshot.shift && (
-            <Text style={s.muted}>
-              متاح حتى {clock(snapshot.shift.until_at)} ضمن أوقات كل منطقة
-            </Text>
-          )}
+          {!!message&&<Text accessibilityLiveRegion="polite" style={{fontWeight:"700"}}>{message}</Text>}
+          {routeOpen&&<View style={s.notice}>
+            <Text style={{fontWeight:"700"}}>{ready&&snapshot.shift
+              ? "جاهز في "+snapshot.areas.filter(a=>snapshot.shift?.areas.includes(a.id)).map(a=>a.name).join("، ")+" حتى "+clock(snapshot.shift.until_at)
+              : "استقبال عروض Express متوقّف"}</Text>
+            <Text style={s.muted}>الجاهزية لاستقبال عروض جديدة ضمن أوقات الخدمة. تختار قبول كل عرض على حدة.</Text>
+          </View>}
+          {!routeOpen&&!!active&&snapshot.shift&&<Text style={s.muted}>متاح حتى {clock(snapshot.shift.until_at)} ضمن أوقات كل منطقة</Text>}
           {!hideBalance && (
             <Text>زيادة أجرتك اليوم · {money(snapshot.earned)}</Text>
           )}
-          {showControls && (
+          {!!routeOpen&&!!active&&<Button label={expanded?"إخفاء المناطق":"تعديل المناطق والمدة"} outline disabled={busy} onPress={()=>setExpanded(!expanded)}/>}
+          {(!routeOpen || !active || expanded) && (
             <>
               <Button
                 outline
@@ -592,24 +619,20 @@ export function Express({
                 onChange={setMinutes}
               />
               <Button
-                label="حفظ الجاهزية"
+                label={busy?"جارٍ الحفظ…":"حفظ الجاهزية"}
                 disabled={busy || !chosen.length}
                 onPress={() =>
                   void run("shift", { areas: chosen, minutes: Number(minutes) })
                 }
               />
-              <Button
-                outline
-                label="إيقاف الاستقبال بالكامل"
-                disabled={busy}
-                onPress={() => void run("shift", { areas: [], minutes: 1 })}
-              />
             </>
           )}
+          {!!active&&<Button outline label="إيقاف الاستقبال بالكامل" disabled={busy}
+            onPress={() => void run("shift", { areas: [], minutes: 1 })}/>}
         </>
       )}
       {!!error && <Text accessibilityRole="alert">{error}</Text>}
-      {showControls && mode !== "detail" && (
+      {showControls && mode !== "detail" && (!routeOpen||!!pending||!!filter) && (
         <View style={{ gap: 6 }}>
           <Text style={{ fontWeight: "700" }}>
             طلبات بحاجة متابعة ·{" "}
@@ -653,7 +676,7 @@ export function Express({
               act={change}
               refresh={() => void run()}
               detail={mode === "detail"}
-              open={open ? () => open(j.id) : undefined}
+              open={open && !busy ? () => { if (routeOpen) close(); open(j.id); } : undefined}
             />
           </Stagger>
         ),
