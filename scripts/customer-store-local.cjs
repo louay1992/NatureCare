@@ -323,10 +323,12 @@ async function main() {
     }
     // The administration, for the journeys: a price or a product that changes while she is ordering, and what was saved.
     if (url.pathname === "/local/admin" && req.method === "POST") {
-      const { product, price, published } = await json();
+      const { product, price, published, serve } = await json();
       const row = await serial(async () => {
         await c.db.exec("reset role");
         if (product) await c.db.query("update products set price = coalesce($2, price), app_published = coalesce($3, app_published) where id = $1", [product, price ?? null, published ?? null]);
+        // An area nobody served (by name) gets the captain of the areas that are.
+        if (serve) await c.db.query("update delivery_areas set captain_id = (select captain_id from delivery_areas where captain_id is not null limit 1) where name = $1", [serve]);
         return (await c.db.query("select (select count(*) from orders)::int orders, (select total from orders order by created_at desc limit 1)::float8 latest, (select sum(qty) from order_items)::int pieces")).rows[0];
       });
       return reply(200, row);

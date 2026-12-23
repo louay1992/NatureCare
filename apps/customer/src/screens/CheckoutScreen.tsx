@@ -21,12 +21,12 @@ import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
 import { StateGlyph, glyphDraw } from "@naturecare/ui/src/StateGlyph";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
-import { AccountError, newKey, orderAnswer, quoteOrder, readPlaces, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
+import { AccountError, newKey, orderAnswer, quoteOrder, readPlaces, sessionUser, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
 import { cartCount, changeText, lineKey, type Cart, type CartLine } from "../cart";
-import { attemptFor, cartAfterOrder, cartWithout, checkContact, contactPayload, deliveryOptions, differences, editedSince, keepAttempt, lostOrder, quoteKey, quoteSaving, readAttempt, reasonThen,
-  serverItems, sentLines, type Attempt, type ContactErrors, type ContactForm, type QuoteAnswer, type SentAttempt, type ServerItem } from "../checkout";
+import { attemptFor, cartAfterOrder, cartWithout, checkContact, contactPayload, deliveryOptions, differences, draftStillFits, editedSince, heldOf, keepAttempt, lostOrder, quoteKey, quoteSaving, reasonThen,
+  serverItems, sentLines, type Attempt, type ContactErrors, type ContactForm, type LostAttempt, type QuoteAnswer, type SentAttempt, type ServerItem } from "../checkout";
 import { testOrders } from "../config";
-import { attemptStorageKey, forget, load, save } from "../storage";
+import { attemptStorageKey, forgetAttempt, lostAttempt, save } from "../storage";
 import { Field } from "../form";
 import { arDigits, money, piecesText } from "../format";
 import type { OpenStore } from "../model";
@@ -36,7 +36,7 @@ import { Column, IconButton, PrimaryButton, Press, T, rtlRow } from "../ui";
 import { THRESHOLD_EXCLUDED, thresholdNextText } from "../threshold";
 import { RETURN_POLICY } from "../orders";
 import { addToCart, draftForm, type ReorderDraft } from "../reorder";
-import { forgetDraft, keepPlaced } from "../useReorder";
+import { forgetDraft, keepPlaced, readPlaced } from "../useReorder";
 
 type Ok = Extract<QuoteReply, { status: "ok" }>;
 type Changed = Extract<SubmitReply, { status: "changed" }>;
@@ -46,7 +46,7 @@ const emptyForm = (name = "", phone = ""): ContactForm => ({ name, phone, contac
 
 const REORDER_MOVED = "بعض منتجات هذا الطلب لم تعد متاحة كما سعّرناها. أعد تسعيره لترى ما بقي منها.";
 /** A reorder gave its order: its comparison says so before a second one. */
-const reordered = (from: string, order: { id: string; order_no: number | string }) => { void forgetDraft(from); void keepPlaced(from, { id: order.id, order_no: order.order_no }); };
+const reordered = async (from: string, order: { id: string; order_no: number | string }) => { void forgetDraft(from); await keepPlaced(from, { id: order.id, order_no: order.order_no }); };
 
 // The kit's place picker speaks to a woman (the marketer); the store speaks to its customer as a man.
 export const placeWords = {
@@ -97,20 +97,23 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const attempt = useRef<Attempt | null>(null);
   // An order sent whose answer never came, from this visit or an earlier one: whether it arrived is asked before anything
   // else can be ordered, so a lost answer never becomes a second order. `undefined` while it is read.
-  const [sent, setSent] = useState<SentAttempt | null | undefined>(undefined);
+  const [sent, setSent] = useState<LostAttempt | null | undefined>(undefined);
   // The server says it holds no such order: what to order now is her choice.
   const [missing, setMissing] = useState(false);
   // Pieces she put in her cart after that order went out: they are not in it.
   const [left, setLeft] = useState(0);
   // Each fresh start asks for a fresh quote, even for the same cart and area.
   const [round, setRound] = useState(0);
-  const mine = session?.me.phone;
+  // The store that follows an order found to have arrived, when it is not this one.
+  const [follower, setFollower] = useState<string | null>(null);
+  const mine = session?.me.phone, reordering = reorder?.order;
+  const lost = useCallback(async () => (mine ? lostAttempt(code, mine, await sessionUser(), reordering) : null), [mine, code, reordering]);
   useEffect(() => {
     if (!mine) return;
     let alive = true;
-    void load(attemptStorageKey(code)).then((raw) => { if (alive) setSent(readAttempt(raw, code, mine)); });
+    void lost().then((found) => { if (alive) setSent(found); });
     return () => { alive = false; };
-  }, [mine, code]);
+  }, [mine, lost]);
   const linked = session?.relation === "linked" && session.link?.status === "open";
 
   // Her name and phone fill the recipient once her account is read; she may change them for someone else.
@@ -170,28 +173,31 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   /** Sends one attempt as it stands: written on the device first, forgotten once the server answers it. */
   const send = useCallback(async (going: SentAttempt) => {
     setSending(true); setNotice(null);
-    await save(attemptStorageKey(code), keepAttempt(code, mine ?? "", going));
+    const user = await sessionUser();
+    await save(attemptStorageKey(code), keepAttempt(code, mine ?? "", going, Date.now(), user));
     try {
       const reply = await submitOrder(going.key, going.quote, going.payload);
-      await forget(attemptStorageKey(code));
+      // Its comparison knows of the order before the attempt leaves: gone back there meanwhile, she meets one or the other.
+      if (reply.status === "ok" && going.reorder) await reordered(going.reorder, reply.order);
+      await forgetAttempt(code, going.key, mine ?? "", user);
       setSent(null);
       return reply;
     } catch (e) {
       if (e instanceof AccountError && e.extra.refused === true) {
-        await forget(attemptStorageKey(code));
+        await forgetAttempt(code, going.key, mine ?? "", user);
         setSent(null); attempt.current = null;
         setNotice({ tone: "danger", text: `${e.message} لم يُسجَّل الطلب.` });
       } else {
-        setSent(going);
+        setSent({ ...going, code });
       }
       return null;
     } finally { setSending(false); }
   }, [code, mine]);
   const orderable = useMemo(() => ({ ...cart.cart, lines: cart.cart.lines.filter((l) => !cart.soldOut.includes(lineKey(l))) }), [cart.cart, cart.soldOut]);
-  const settled = async () => {
-    await forget(attemptStorageKey(code));
+  const settled = async (of: LostAttempt) => {
+    await forgetAttempt(of.code, of.key, mine ?? "", await sessionUser());
     attempt.current = null;
-    setSent(null); setMissing(false);
+    setSent(await lost()); setMissing(false);
   };
   /** Did it arrive? Asking sends no order; `close` also shuts the attempt, before she starts another. True: nothing came. */
   const askLost = async (close: boolean) => {
@@ -201,16 +207,21 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       const reply = await orderAnswer(sent.key, close);
       if (reply.status === "placed") {
         // A reorder never came from her cart: what she ordered leaves it, as on the server, and the rest is untouched.
-        const kept = sent.lines && (sent.reorder ? cartWithout(cart.cart, sent.lines) : cartAfterOrder(cart.cart, sent.lines));
-        await settled();
-        if (sent.reorder) reordered(sent.reorder, reply.order);
-        setLeft(kept && !sent.reorder ? cartCount(kept) : 0);
+        const kept = sent.lines && (sent.reorder ? cartWithout(cart.cart, sent.lines, sent.held) : cartAfterOrder(cart.cart, sent.lines));
+        if (sent.reorder) await reordered(sent.reorder, reply.order);
+        await settled(sent);
+        // What she put in her cart since is told; after a reorder, only its own products are in question.
+        const asked = new Set(sent.reorder ? sent.lines?.map(lineKey) : []);
+        const here = sent.code === code;
+        setLeft(kept && here ? cartCount(sent.reorder ? { ...kept, lines: kept.lines.filter((l) => asked.has(lineKey(l))) } : kept) : 0);
+        setFollower(here ? null : sent.seller ?? "المعرض الذي أرسلته إليه");
         setPlaced({ status: "ok", replayed: true, order: reply.order });
-        void account.ordered(kept);
+        // Sent from another store, it leaves this store's cart as it is.
+        if (here) void account.ordered(kept);
         return false;
       }
       if (reply.status === "gone") {
-        await settled();
+        await settled(sent);
         setNotice({ tone: "info", text: "وصل طلبك السابق ثم أُلغي، ولم يعد قائماً. سلتك كما هي." });
         return false;
       }
@@ -224,28 +235,41 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   /** She goes on with one of the two carts: a new order, reviewed and confirmed at the price of now. */
   const startAgain = async (lines?: CartLine[]) => {
     const draft = sent?.draft;
-    if (!await askLost(true)) return;
+    if (!await askLost(true) || !sent) return;
     // Her own cart takes back what it held; a reorder's lines, never hers there, join it.
-    if (lines) cart.dispatch({ type: "replace", cart: sent?.reorder ? addToCart(cart.cart, store, lines).cart : { ...cart.cart, lines, updated_at: Date.now() } });
-    // On another order's «أعد الطلب» the form is that order's, not the lost one's.
-    if (draft && (!fixed || sent?.reorder === fixed.order)) { setProvince(draft.province); setArea(draft.area); setDoor(draft.door); setForm(draft.form); }
-    await settled();
+    if (lines) cart.dispatch({ type: "replace", cart: sent.reorder ? addToCart(cart.cart, store, lines).cart : { ...cart.cart, lines, updated_at: Date.now() } });
+    // On another order's «أعد الطلب», or on this one's for an area she chose since, the form is that one's, not the lost one's.
+    if (draft && (!fixed || (sent.reorder === fixed.order && draftStillFits(sent, { area: fixed.area, base: fixed.quote.quote.id })))) { setProvince(draft.province); setArea(draft.area); setDoor(draft.door); setForm(draft.form); }
+    await settled(sent);
     setRound((n) => n + 1);
     if (lines) refreshStore();
     setNotice({ tone: "info", text: "لم يُسجَّل أي طلب بعد. راجع السعر الحالي ثم أكّد." });
   };
 
+  // A second tap while the first is on its way does nothing.
+  const going = useRef(false);
   const confirm = useCallback(async () => {
-    if (!ok) return;
+    if (!ok || going.current) return;
     const found = checkContact(form, { door: doorOn, shipping });
     setErrors(found);
     if (Object.keys(found).length) { setNotice({ tone: "danger", text: "أكمل ما هو مطلوب في الحقول المعلَّمة." }); return; }
     const payload = contactPayload(form);
+    // Another tab or visit may have sent one since this page opened: it is asked about first, never overwritten.
+    going.current = true; setSending(true);
+    const other = await lost(), gave = fixed && await readPlaced(fixed.order);
+    if (other && other.key !== attempt.current?.key) { going.current = false; setSending(false); setNotice(null); setSent(other); return; }
+    if (gave && gave.id !== fixed.after) {
+      going.current = false; setSending(false);
+      setNotice({ tone: "info", again: true, text: `أكّدتَ إعادة هذا الطلب من قبل، وهو طلبك رقم ${arDigits(String(gave.order_no))}. لم نرسل طلباً ثانياً.` });
+      return;
+    }
     attempt.current = attemptFor(attempt.current, `${ok.quote.id}|${JSON.stringify(payload)}`, newKey);
-    const reply = await send({ ...attempt.current, quote: ok.quote.id, payload, total: ok.total, draft: { province, area, door: doorOn, form },
-      ...(fixed ? { lines: sentLines(store, fixed.items, ok.lines), reorder: fixed.order } : { lines: orderable.lines }) });
+    const lines = fixed && sentLines(store, fixed.items, ok.lines);
+    const reply = await send({ ...attempt.current, quote: ok.quote.id, payload, total: ok.total, draft: { province, area, door: doorOn, form }, seller: store.store.display_name,
+      ...(lines ? { lines, reorder: fixed.order, base: fixed.quote.quote.id, held: heldOf(cart.cart, lines) } : { lines: orderable.lines }) });
+    going.current = false;
     if (!reply) return;
-    if (reply.status === "ok") { attempt.current = null; setSaved(quoteSaving(ok)); setPlaced(reply); void account.ordered(); if (fixed) reordered(fixed.order, reply.order); return; }
+    if (reply.status === "ok") { attempt.current = null; setSaved(quoteSaving(ok)); setPlaced(reply); void account.ordered(); return; }
     if (reply.status === "changed") { setChanged({ key: request, reply }); return; }
     attempt.current = null;
     // A reorder's lines stay as its comparison gave them: that comparison, asked again, names what cannot come now.
@@ -265,7 +289,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       : reply.status === "conflict" ? "تغيّرت تفاصيل الطلب أثناء الإرسال. راجعها وأكّد من جديد."
       : "المعرض لا يستقبل طلبات الآن.";
     setNotice({ tone: "danger", text });
-  }, [ok, form, doorOn, shipping, account, request, send, refreshStore, orderable, province, area, fixed, store]);
+  }, [ok, form, doorOn, shipping, account, request, send, lost, refreshStore, orderable, province, area, fixed, store, cart.cart]);
 
   const page = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const reducedMotion = useReduceMotion();
@@ -289,7 +313,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     </View>
   );
 
-  if (placed) return <Placed placed={placed} saved={saved} left={left} seller={store.store.display_name} back={leave ?? back} follow={() => openOrder(placed.order.id)} />;
+  if (placed) return <Placed placed={placed} saved={saved} left={left} seller={follower ?? store.store.display_name} back={leave ?? back} follow={() => openOrder(placed.order.id)} />;
 
   const gate = (() => {
     if (state.phase === "checking") return <T size={15} center color={theme.inkSoft}>نتحقق من حسابك…</T>;
@@ -335,7 +359,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
               {session.me.name} · {session.me.phone}{session.points.balance > 0
                 ? ` · نقاطك ${session.points.balance}${session.points.entries.some((e) => e.test) ? " (قيمة تجريبية)" : ""}` : ""}
             </T>
-            <Press label="الخروج من حسابي" onPress={() => void account.signOut()} testID="checkout-sign-out">
+            <Press label="الخروج من حسابي" disabled={sending} onPress={() => void account.signOut()} testID="checkout-sign-out">
               <T size={13} bold color={theme.brand}>خروج</T>
             </Press>
           </View>}

@@ -3,13 +3,14 @@
 // seller's link never moves her (she is shown where she belongs and may switch on purpose). Signing out leaves nothing of
 // her account on the device.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccountError, hasSession, linkStore, readSession, saveCart, signOut as endSession, type Session, type StoreLine } from "./account";
+import { AccountError, hasSession, linkStore, readSession, saveCart, sessionUser, signOut as endSession, type Session, type StoreLine } from "./account";
 import { cartFromServer, mergeCarts, serverItems, type ServerItem } from "./checkout";
 import type { Cart, CartAction } from "./cart";
 import { canOrder } from "./config";
 import type { OpenStore } from "./model";
 import { forgetCarts } from "./storage";
 import type { CartApi } from "./useCart";
+import { forgetDrafts } from "./useReorder";
 
 export type AccountState =
   | { phase: "off" }
@@ -23,6 +24,8 @@ const same = (a: readonly ServerItem[], b: readonly ServerItem[]) =>
 
 export function useAccount(code: string, store: OpenStore | null, cart: CartApi) {
   const [state, setState] = useState<AccountState>(canOrder() ? { phase: "checking" } : { phase: "off" });
+  // Counts the people of this page: what one of them filled in never waits for the next (App's checkout starts over).
+  const [person, setPerson] = useState(0);
   const revision = useRef(0);
   const savedItems = useRef<ServerItem[]>([]);
   const merged = useRef(false);
@@ -73,11 +76,14 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
   }, [code, load]);
 
   const signOut = useCallback(async () => {
+    const user = await sessionUser();
     await endSession();
-    await forgetCarts();
+    forgetDrafts();
+    await forgetCarts(user);
     cart.dispatch({ type: "clear" });
     revision.current = 0; savedItems.current = []; merged.current = false;
     setState({ phase: "guest" });
+    setPerson((n) => n + 1);
   }, [cart]);
 
   /** After her order: the server took the ordered lines out of her account's cart and moved its revision on. The device
@@ -125,7 +131,7 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
     return () => clearTimeout(timer);
   }, [ready, cart.cart, cart.loaded, code, load]);
 
-  return useMemo(() => ({ state, signedIn, switchHere, signOut, ordered, reload: load }), [state, signedIn, switchHere, signOut, ordered, load]);
+  return useMemo(() => ({ state, person, signedIn, switchHere, signOut, ordered, reload: load }), [state, person, signedIn, switchHere, signOut, ordered, load]);
 }
 export type AccountApi = ReturnType<typeof useAccount>;
 export type { StoreLine };

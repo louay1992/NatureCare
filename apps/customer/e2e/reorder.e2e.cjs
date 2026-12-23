@@ -368,3 +368,174 @@ test("a reorder that turns dearer, then loses its product, before she confirms: 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+/** What the device holds of an unanswered order. */
+const kept = (page) => page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes(".attempt.")).map(([k, v]) => k + v).join(""));
+const comparison = async (page) => { await page.goto(`${BASE}/orders/${ready.reorder.order}/reorder`); await id(page, "reorder-confirm").waitFor(); };
+const place = async (page) => { await id(page, "checkout-confirm").click(); await id(page, "checkout-done").waitFor(); };
+
+test("back while the reorder is being sent: the comparison already on screen says it was placed; one answered in another tab is told before a second", async () => {
+  const { context, page, errors } = await phone(390, 844, { storageState: muna });
+  const { orders } = await admin();
+  // Forget the order an earlier journey made of it: this one starts as if never reordered.
+  await page.goto(`${BASE}/orders`);
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("reorder-placed.")).forEach((k) => localStorage.removeItem(k)));
+  await openConfirmation(page);
+  const second = await context.newPage();
+  await openConfirmation(second);
+  await page.route("**/rpc/customer_submit_order", async (route) => { const response = await route.fetch(); await new Promise((r) => setTimeout(r, 2500)); await route.fulfill({ response }); }, { times: 1 });
+  await page.bringToFront();
+  await id(page, "checkout-confirm").click();
+  await page.waitForTimeout(300);
+  await id(page, "checkout-back").click();
+  await id(page, "reorder-lines").waitFor();
+  assert.equal(await id(page, "reorder-placed").count(), 0, "not answered yet");
+  await id(page, "reorder-placed").waitFor();
+  await page.waitForFunction(() => !Object.keys(localStorage).some((k) => k.includes(".attempt.")));
+  assert.match(await id(page, "reorder-confirm").innerText(), /اطلبه مرة أخرى/);
+  await shot(page, "390-reorder-placed-after-back");
+  // The other tab, opened before any of it.
+  await second.bringToFront();
+  await id(second, "checkout-confirm").click();
+  await id(second, "checkout-message-info").filter({ hasText: "لم نرسل طلباً ثانياً" }).waitFor();
+  assert.equal((await admin()).orders, orders + 1);
+  await shot(second, "390-reorder-placed-elsewhere");
+  await second.getByText("أعد تسعير الطلب").click();
+  await id(second, "reorder-placed").waitFor();
+  // Told of it, she may still order it again.
+  await page.bringToFront();
+  await id(page, "reorder-confirm").click();
+  await id(page, "checkout-confirm").filter({ hasText: "·" }).waitFor();
+  await place(page);
+  assert.equal((await admin()).orders, orders + 2);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("an unanswered reorder is asked about first in another tab, and after signing out and back in; nothing of her stays on the device meanwhile", async () => {
+  const { context, page, errors } = await phone(390, 844, { storageState: muna });
+  const { orders } = await admin();
+  await openConfirmation(page);
+  const second = await context.newPage();
+  await openConfirmation(second);
+  await page.bringToFront();
+  await loseSend(page, true);
+  await second.bringToFront();
+  await id(second, "checkout-confirm").click();
+  await id(second, "checkout-sent").waitFor();
+  assert.equal((await admin()).orders, orders + 1, "asked about, not sent again");
+  await second.close();
+
+  await id(page, "checkout-sign-out").click();
+  await id(page, "checkout-open-sign-in").waitFor();
+  assert.match(await kept(page), /"key"/);
+  assert.doesNotMatch(await kept(page), new RegExp(`${ready.reorder.phone}|كريم|المزة|recipient|address`));
+  assert.equal(await page.evaluate(() => Object.entries(localStorage).some(([k, v]) => /customer\.orders\./.test(k) || (/customer\.cart\./.test(k) && !!JSON.parse(v).lines.length))), false);
+  await id(page, "checkout-open-sign-in").click();
+  await signIn(page, ready.reorder.phone);
+  await id(page, "checkout-sent").waitFor();
+  assert.equal(await id(page, "checkout-lost-lines").count(), 0);
+  await shot(page, "390-reorder-lost-after-sign-in");
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-done").waitFor();
+  assert.equal((await admin()).orders, orders + 1);
+  assert.equal(await kept(page), "");
+  await comparison(page);
+  await id(page, "reorder-placed").waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("another person signing in on her confirmation sees nothing of it, and is not asked about her order", async () => {
+  const { context, page, errors } = await phone(390, 844, { storageState: muna });
+  const { orders } = await admin();
+  await openConfirmation(page);
+  await loseSend(page, false);
+  await id(page, "checkout-sign-out").click();
+  await id(page, "checkout-open-sign-in").click();
+  await id(page, "sign-in-phone").fill("0944400077");
+  await id(page, "sign-in-send").click();
+  await page.keyboard.type((await id(page, "sign-in-demo").innerText()).match(/\d{6}/)[0]);
+  await id(page, "sign-in-name").fill("سلمى أخرى");
+  await id(page, "sign-in-name-done").click();
+  await id(page, "sign-in").waitFor({ state: "detached" });
+  await id(page, "checkout-reorder-gone").waitFor();
+  assert.equal(await id(page, "checkout-sent").count(), 0);
+  assert.doesNotMatch(await page.locator("body").innerText(), /كريم الورد|أوتستراد/);
+  assert.equal(await id(page, "checkout-address").count(), 0);
+  // Hers is still waiting for her, not lost with the other's sign-out.
+  await id(page, "checkout-sign-out").click();
+  await id(page, "checkout-open-sign-in").click();
+  await signIn(page, ready.reorder.phone);
+  await id(page, "checkout-sent").waitFor();
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-lost-continue").click();
+  await id(page, "checkout-reorder-gone").waitFor();
+  assert.equal((await admin()).orders, orders);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("a reorder that never arrived, then another area chosen: the new one goes to the area she chose", async () => {
+  await admin({ serve: "Kafarsouseh" });
+  const { context, page, errors } = await phone(390, 844, { storageState: muna });
+  const { orders } = await admin();
+  await openConfirmation(page);
+  await loseSend(page, false);
+  await id(page, "checkout-back").click();
+  await id(page, "reorder-lines").waitFor();
+  await id(page, "reorder-place").getByRole("button").last().click();
+  await page.getByText("Kafarsouseh").last().click();
+  await id(page, "reorder-area").filter({ hasText: "Kafarsouseh" }).waitFor();
+  await id(page, "reorder-pricing").waitFor({ state: "detached" });
+  await id(page, "reorder-confirm").click();
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-lost-continue").click();
+  await id(page, "checkout-confirm").filter({ hasText: "·" }).waitFor();
+  assert.match(await id(page, "checkout-place").innerText(), /Kafarsouseh/);
+  await place(page);
+  assert.equal((await admin()).orders, orders + 1);
+  const view = page.waitForResponse("**/rpc/customer_order_view");
+  await id(page, "checkout-done-follow").click();
+  assert.equal((await (await view).json()).order.money.area_fee, 9, "Kafarsouseh's fee, not Mazza's 7");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("what she added to her cart after a lost reorder went out stays hers when it turns out to have arrived", async () => {
+  const { context, page, errors } = await phone(390, 844, { storageState: muna });
+  assert.equal((await cartOf(page)).some((l) => l.includes(ROSE)), false);
+  await openConfirmation(page);
+  await loseSend(page, true);
+  await page.goto(`${BASE}/s/${ready.stores.rana}/p/${ROSE}`);
+  await id(page, "product-add").click();
+  await page.waitForTimeout(1200);
+  await page.goto(`${BASE}/s/${ready.stores.rana}/checkout`);
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-done").waitFor();
+  assert.match(await id(page, "checkout-done-left").innerText(), /بقي في سلتك قطعة/);
+  await page.waitForTimeout(1200);
+  assert.equal((await cartOf(page)).filter((l) => l.includes(ROSE)).length, 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("her account moved to another store after a lost reorder: it is asked about there, and found once", async () => {
+  const { context, page, errors } = await phone(390, 844, { storageState: muna });
+  const { orders } = await admin();
+  await openConfirmation(page);
+  await loseSend(page, true);
+  await page.goto(`${BASE}/s/${ready.stores.sara}/checkout`);
+  await id(page, "checkout-switch").click();
+  await id(page, "checkout-linked-elsewhere").waitFor({ state: "detached" });
+  await comparison(page);
+  await id(page, "reorder-confirm").click();
+  await page.waitForURL(new RegExp(`/s/${ready.stores.sara}/checkout`));
+  await id(page, "checkout-sent").waitFor();
+  await id(page, "checkout-recover").click();
+  await id(page, "checkout-done").waitFor();
+  assert.match(await id(page, "checkout-done-follows").innerText(), /رنا/, "the store it was sent to follows it");
+  assert.equal((await admin()).orders, orders + 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

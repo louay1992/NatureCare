@@ -22,7 +22,7 @@ import { CheckoutScreen } from "./src/screens/CheckoutScreen";
 import { OrderScreen } from "./src/screens/OrderScreen";
 import { OrdersScreen } from "./src/screens/OrdersScreen";
 import { ReorderScreen } from "./src/screens/ReorderScreen";
-import { addToCart, checkoutDraft } from "./src/reorder";
+import { addToCart, checkoutDraft, type ReorderOk } from "./src/reorder";
 import { keepCartLines, keepDraft, takeCartLines, useDraft, usePlaced, useReorder } from "./src/useReorder";
 import { useAccount } from "./src/useAccount";
 import { PreviewBanner } from "./src/ui";
@@ -115,7 +115,7 @@ function OrdersRoute({ route, go, back, step }: {
               back={() => back({ kind: "order", id: route.id, tab: route.tab })} openOrders={() => go({ kind: "orders", view: {} }, "replace")}
               shop={(code) => go(code ? { kind: "store", code, view: {} } : store ? { kind: "store", code: store.code, view: {} } : { kind: "home" })}
               // On to the confirmation with exactly these lines and this quote, kept for it first (a reload of it finds them).
-              confirm={(answer) => { void keepDraft(checkoutDraft(route.id, answer)).then(() => go({ kind: "checkout", code: answer.store.code!, reorder: route.id })); }}
+              confirm={(answer, after) => { void keepDraft(checkoutDraft(route.id, answer, after)).then(() => go({ kind: "checkout", code: answer.store.code!, reorder: route.id })); }}
               toCart={(code, answer) => { void keepCartLines(code, answer.request.items).then(() => go({ kind: "store", code, view: { cart: true } })); }} />
           : <OrdersPage tab={tab} session={session} signIn={signIn} shop={shop} store={store} name={me.name ?? undefined} restoreScroll={step !== "forward"}
               setTab={(next) => go({ kind: "orders", view: { tab: next === "all" ? undefined : next } }, "replace")}
@@ -139,11 +139,11 @@ function OrderPage({ id, session, ...rest }: { id: string; session: number; sign
   return <OrderScreen state={state} retry={retry} {...rest} />;
 }
 
-function ReorderPage({ id, area, session, ...rest }: { id: string; area: string | null; session: number }
-  & Omit<React.ComponentProps<typeof ReorderScreen>, "state" | "retry" | "placed">) {
+function ReorderPage({ id, area, session, confirm, ...rest }: { id: string; area: string | null; session: number;
+  confirm: (answer: ReorderOk, after?: string) => void } & Omit<React.ComponentProps<typeof ReorderScreen>, "state" | "retry" | "placed" | "confirm">) {
   const { state, retry } = useReorder(id, session, area);
   const placed = usePlaced(id);
-  return <ReorderScreen state={state} retry={retry} placed={placed} {...rest} />;
+  return <ReorderScreen state={state} retry={retry} placed={placed} confirm={(answer) => confirm(answer, placed?.id)} {...rest} />;
 }
 
 function StoreRoute({ route, go, back, step }: {
@@ -158,7 +158,7 @@ function StoreRoute({ route, go, back, step }: {
   const toast = useToast();
   // «أعد الطلب»: the confirmation of one of her orders (its lines and quote, kept by the comparison).
   const reorder = route.kind === "checkout" ? route.reorder : undefined;
-  const draft = useDraft(reorder);
+  const draft = useDraft(reorder, account.person);
   const home = useCallback(() => go({ kind: "home" }), [go]);
   const routeView = route.kind === "checkout" ? undefined : route.view;
   const storeView: StoreView = React.useMemo(() => routeView ?? {}, [routeView]);
@@ -219,7 +219,7 @@ function StoreRoute({ route, go, back, step }: {
             : route.kind === "checkout" && reorder && !draft.ready
             ? <View style={{ flex: 1 }} testID="checkout-reorder-loading" />
             : route.kind === "checkout"
-            ? <CheckoutScreen store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)} refreshStore={retry}
+            ? <CheckoutScreen key={account.person} store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)} refreshStore={retry}
                 reorder={reorder ? { order: reorder, draft: draft.draft } : undefined}
                 // «العودة إلى المعرض» after an order goes to the store, never back to the comparison it came from.
                 leave={reorder ? () => go({ kind: "store", code: route.code, view: {} }, "replace") : undefined}

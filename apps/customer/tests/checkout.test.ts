@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyCart, lineFor, lineKey } from "../src/cart.ts";
-import { attemptFor, cartAfterOrder, cartWithout, quoteKey, sentLines, editedSince, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
+import { attemptAfterSignOut, draftStillFits, heldOf, lostAmong, attemptFor, cartAfterOrder, cartWithout, quoteKey, sentLines, editedSince, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
   syrianMobile, type ContactForm, type QuoteAnswer } from "../src/checkout.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
@@ -93,7 +93,51 @@ test("a product of the order that did arrive, hidden since: it is not kept aside
 test("a reorder that did arrive takes its products out of her cart whatever their count, and nothing else", () => {
   const cart = { ...emptyCart("SARA25", 1), lines: [lineFor(s, product(ROSE), "red", 1)!, lineFor(s, product(OIL), null, 3)!] };
   const sent = sentLines(s, [{ product_id: ROSE, option_id: "red", qty: 2 }], []);
-  assert.deepEqual(cartWithout(cart, sent, 5).lines.map((l) => [l.product_id, l.qty]), [[OIL, 3]]);
+  assert.deepEqual(cartWithout(cart, sent, undefined, 5).lines.map((l) => [l.product_id, l.qty]), [[OIL, 3]]);
+});
+
+test("a reorder that did arrive leaves what she added to her cart, or changed there, after it went out", () => {
+  const rose = lineFor(s, product(ROSE), "red", 1)!, oil = lineFor(s, product(OIL), null, 3)!, soap = lineFor(s, product(SOAP), null, 1)!;
+  const sent = sentLines(s, [{ product_id: ROSE, option_id: "red", qty: 2 }, { product_id: OIL, qty: 1 }], []);
+  const then = { ...emptyCart("SARA25", 1), lines: [oil, soap] }, held = heldOf(then, sent);
+  assert.deepEqual(held, { [lineKey(oil)]: 3 }, "only what the reorder also holds");
+  assert.deepEqual(cartWithout({ ...then, lines: [oil, soap, rose] }, sent, held, 5).lines, [soap, rose], "the rose came later: hers");
+  assert.deepEqual(cartWithout({ ...then, lines: [{ ...oil, qty: 5 }, soap] }, sent, held, 5).lines, [{ ...oil, qty: 5 }, soap], "asked for more of it since");
+  assert.deepEqual(cartWithout({ ...then, lines: [soap], aside: [{ ...oil, since: 1 }] }, sent, held, 5), { ...emptyCart("SARA25", 5), lines: [soap] }, "hidden since: it does not come back");
+});
+
+test("signing out keeps of an unanswered order only its key, store and total, for the same account", () => {
+  const sent = { key: "k1", content: "quote-1|منى", quote: "quote-1", payload: { recipient: { name: "منى", phone: "0944300001" }, address: "المزة" }, total: 237,
+    lines: [lineFor(s, product(ROSE), "red", 2)!], draft: { province: "p", area: "a", door: false, form: form() }, reorder: "o1", held: {}, seller: "سارة" };
+  const kept = attemptAfterSignOut(keepAttempt("SARA25", "0944300001", sent, 1000, "u1"), "u1")!;
+  assert.deepEqual(JSON.parse(kept), { v: 1, code: "SARA25", user: "u1", attempt: { key: "k1", content: "", quote: "", payload: {}, total: 237, reorder: "o1" } });
+  assert.doesNotMatch(kept, /منى|0944|المزة|كريم|سارة/);
+  assert.equal(readAttempt(kept, "SARA25", "0944300001", "u1")?.key, "k1", "hers again when she is back");
+  assert.equal(readAttempt(kept, "SARA25", "0944300002", "u2"), null, "never the next person's");
+  assert.equal(attemptAfterSignOut(kept, "u2"), kept, "the next person signing out leaves it hers");
+  assert.equal(JSON.parse(attemptAfterSignOut(keepAttempt("SARA25", "0944300001", sent), "u1")!).user, "u1", "one kept by an earlier build");
+  for (const none of [null, "", "{", "{}"]) assert.equal(attemptAfterSignOut(none, "u1"), null);
+  assert.equal(attemptAfterSignOut(keepAttempt("SARA25", "0944300001", sent), null), null, "no account to keep it for");
+});
+
+test("which unanswered order is asked about first: this store's own, and the same reorder wherever it was sent from", () => {
+  const sent = (key: string, reorder?: string) => ({ key, content: "c", quote: "q", payload: {}, total: 1, ...(reorder ? { reorder } : {}) });
+  const rana = { code: "RANA25", raw: keepAttempt("RANA25", "0944300001", sent("k1", "o1")) }, sara = { code: "SARA25", raw: keepAttempt("SARA25", "0944300001", sent("k2")) };
+  const ask = (kept: typeof rana[], code: string, reorder?: string, phone = "0944300001") => lostAmong(kept, code, phone, null, reorder)?.key ?? null;
+  assert.equal(ask([rana], "SARA25", "o1"), "k1", "her account moved to Sara's store since");
+  assert.equal(ask([rana], "SARA25"), null, "another store's order is no part of this cart");
+  assert.equal(ask([rana], "SARA25", "o2"), null);
+  assert.equal(ask([rana, sara], "SARA25", "o1"), "k2", "one at a time, this store's first");
+  assert.equal(ask([rana, sara], "RANA25"), "k1");
+  assert.equal(ask([rana], "RANA25", "o1", "0944300002"), null);
+});
+
+test("what she had filled in for a lost reorder comes back, never over an area she chose since", () => {
+  const sent = { key: "k", content: "c", quote: "q", payload: {}, total: 1, base: "q1", draft: { province: "p", area: "a", door: false, form: form() } };
+  assert.equal(draftStillFits(sent, { area: "b", base: "q1" }), true, "the same comparison: the area she had changed in the confirmation");
+  assert.equal(draftStillFits(sent, { area: "a", base: "q2" }), true);
+  assert.equal(draftStillFits(sent, { area: "b", base: "q2" }), false);
+  assert.equal(draftStillFits({ ...sent, draft: undefined }, { area: "a", base: "q1" }), false);
 });
 
 test("a reorder's sent lines have their names, those the store no longer shows from the price she was given", () => {
