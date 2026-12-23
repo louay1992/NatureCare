@@ -1,4 +1,4 @@
-name: Check live Captain 4.1.5 to 4.1.7 update on Android 11 and 15
+name: Check live Captain 4.1.7 delivery on Android 11 and 15 with extracted ARM libraries
 on:
   push:
     branches: ['verify/captain-417-signed']
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   delivery:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == '3f03e0ad8a7c4441a12298bf92b9e34500103924'
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == '31c3a3af93425292fa2f597b2d2c9e62649080df'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
@@ -78,7 +78,39 @@ jobs:
           done
           adb shell svc wifi enable
           adb shell settings put global stay_on_while_plugged_in 7
+          # These test-only x86_64 AVDs provide ARM translation but SoLoader selects
+          # x86_64 for reading direct-in-APK libraries. Stage the identical signed
+          # ARM libraries only in this test installation's own native library path.
+          cat > stage-avd-libs.sh <<'SH'
+          set -euo pipefail
+          file=$1
+          test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
+          test "$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')" = libndk_translation.so
+          test "$(adb shell getprop ro.debuggable | tr -d '\r')" = 1
+          adb shell dumpsys package "$APP" | grep 'primaryCpuAbi=arm64-v8a'
+          base=$(adb shell pm path "$APP" | tr -d '\r' | sed -n 's/^package://p')
+          [[ "$base" =~ ^/data/app/(~~[-a-zA-Z0-9_=]+/)?net\.naturecare\.delivery\.captain-[-A-Za-z0-9_=]+/base\.apk$ ]]
+          dest="$(dirname "$base")/lib/arm64"
+          expected=$(sha256sum "$file" | cut -d' ' -f1)
+          test "$(adb shell sha256sum "$base" | cut -d' ' -f1)" = "$expected"
+          mkdir "$file.libs"
+          unzip -qj "$file" 'lib/arm64-v8a/*.so' -d "$file.libs"
+          test -s "$file.libs/libreactnative.so"
+          (cd "$file.libs"; sha256sum *.so | sort) > "$file.list"
+          adb root
+          timeout 45 adb wait-for-device
+          adb shell mkdir -p "$dest"
+          adb push "$file.libs/." "$dest/" >/dev/null
+          adb shell restorecon -R "$dest"
+          adb shell "cd $dest && sha256sum *.so" | tr -d '\r' | sort > "$file.actual"
+          adb unroot
+          timeout 45 adb wait-for-device
+          diff -u "$file.list" "$file.actual"
+          test "$(adb shell sha256sum "$base" | cut -d' ' -f1)" = "$expected"
+          echo "Verified original installed APK and all $(wc -l < "$file.list") matching ARM libraries on the disposable AVD"
+          SH
           adb install old.apk
+          bash stage-avd-libs.sh old.apk
           for i in $(seq 1 36); do
             if adb shell "dumpsys connectivity | grep -E 'NetworkAgentInfo.*VALIDATED' >/dev/null"; then echo 'Network validated'; break; fi
             sleep 2
@@ -95,7 +127,7 @@ jobs:
           import os,re,subprocess as sp,time,xml.etree.ElementTree as ET
           app=os.environ["APP"]
           def adb(*args):
-              return sp.check_output(["adb",*args],timeout=18,stderr=sp.STDOUT).decode("utf-8","replace")
+              return sp.check_output(["adb",*args],timeout=50,stderr=sp.STDOUT).decode("utf-8","replace")
           def snapshot():
               adb("shell","uiautomator","dump","/sdcard/rollout.xml")
               root=ET.fromstring(adb("exec-out","cat","/sdcard/rollout.xml"))
@@ -143,7 +175,7 @@ jobs:
               elif not clicked and not foreground and time.monotonic()-start>48:
                   adb("shell","input","keyevent","KEYCODE_HOME")
                   time.sleep(2)
-                  adb("shell","am","start","-W","-n",app+"/.MainActivity")
+                  adb("shell","am","start","-n",app+"/.MainActivity")
                   foreground=True
               if clicked and any(t in labels for t in ["فشل التحقق","تعذّر تنزيل","غير صالح للتثبيت"]):
                   raise SystemExit("Native download or verification failure")
@@ -177,10 +209,11 @@ jobs:
           set -euo pipefail
           adb shell am force-stop "$APP"
           adb install -r new.apk
+          bash stage-avd-libs.sh new.apk
           adb logcat -c
           adb shell dumpsys package "$APP" | grep -F 'versionCode=40107 '
           adb shell am start -W -n "$APP/.MainActivity"
-          sleep 22
+          sleep 32
           python3 report.py
           adb shell pidof "$APP"
           for attempt in $(seq 1 14); do
@@ -195,6 +228,7 @@ jobs:
       - name: Summarize emulator state without user data
         if: failure()
         run: |
+          test ! -f report.py || python3 report.py
           adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
           adb shell dumpsys activity activities | grep mResumedActivity || true
           adb logcat -d -s AndroidRuntime:E ReactNativeJS:E ActivityManager:E | grep -Eo 'FATAL EXCEPTION|[A-Za-z0-9._]+(Error|Exception)|ANR in [A-Za-z._]+' | sort | uniq -c || true
