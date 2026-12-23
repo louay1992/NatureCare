@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Ban, Gift, PencilLine, RotateCcw, Trash2 } from "lucide-react-native";
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { randomUUID } from "expo-crypto";
-import { ChangesBar, DealLineTag, FreeLine, StateGlyph, basketEditNote, basketGiftImage, readBasketTiers, readOrderOffer, useToast } from "@naturecare/ui";
+import { Landing, ChangesBar, DealLineTag, FreeLine, StateGlyph, basketEditNote, basketGiftImage, readBasketTiers, readOrderOffer, useToast } from "@naturecare/ui";
 import { Banner, Button, Card, Chip, Field, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { continuous, font, space, touch } from "../../design/tokens";
@@ -43,7 +43,7 @@ export function OrderChangesCard({ order, catalog, offline, hideAmounts, onChang
   if (!canChangeOrder(order)) return null;
   const editable = order.items.every((i) => !!i.product_id);
   return (
-    <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} testID="order-changes"><Card>
+    <Landing ms={200} testID="order-changes"><Card>
       <Txt kind="heading" accessibilityRole="header">تعديل الطلب أو إلغاؤه</Txt>
       <Txt kind="small" tone="soft">{order.status === "assigned"
         ? "متاح حتى يبدأ الكابتن التوصيل. يصله إشعار بأي تعديل أو إلغاء."
@@ -56,7 +56,7 @@ export function OrderChangesCard({ order, catalog, offline, hideAmounts, onChang
       {!editable && <Txt kind="caption" tone="soft">تعذّر قراءة منتجات هذا الطلب للتعديل. حدّثي الطلبات ثم أعيدي المحاولة؛ الإلغاء متاح.</Txt>}
       {open === "edit" && <EditOrderSheet order={order} catalog={catalog} hideAmounts={hideAmounts} close={() => setOpen(undefined)} onChanged={onChanged} />}
       {open === "cancel" && <CancelOrderSheet order={order} close={() => setOpen(undefined)} onChanged={onChanged} />}
-    </Card></Animated.View>
+    </Card></Landing>
   );
 }
 
@@ -69,12 +69,12 @@ function outcomeOf(problem: unknown): Outcome {
 
 function MovedOn({ message, refresh }: { message: string; refresh: () => void }) {
   const styles = useStyles();
-  return <Animated.View entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)} style={styles.moved} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+  return <Landing from="below" ms={240} style={styles.moved} accessibilityRole="alert" accessibilityLiveRegion="assertive">
     <StateGlyph meaning="problem" size={40} />
     <Txt kind="heading" accessibilityRole="header" style={styles.center}>تغيّر الطلب قبل الحفظ</Txt>
     <Txt tone="soft" style={styles.center}>{message}</Txt>
     <Button title="تحديث الطلب" onPress={refresh} style={styles.stretch} />
-  </Animated.View>;
+  </Landing>;
 }
 
 /** Why the edited total waits for the server: the tier stays while the basket reaches it, lapses below, and is never added. */
@@ -310,9 +310,9 @@ function CancelOrderSheet({ order, close, onChanged }: { order: Order; close: ()
         <View style={styles.reasons} accessibilityRole="radiogroup" accessibilityLabel="سبب الإلغاء">
           {[...cancelReasons, otherReason].map((r) => <Chip key={r} title={r} radio active={choice === r} disabled={busy} onPress={() => { setChoice(r); setOutcome(undefined); }} />)}
         </View>
-        {choice === otherReason && <Animated.View entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(140).reduceMotion(ReduceMotion.System)}>
+        {choice === otherReason && <Animated.View exiting={FadeOut.duration(140).reduceMotion(ReduceMotion.System)}><Landing from="below" ms={200}>
           <Field label="اكتبي السبب" value={other} maxLength={300} multiline onChangeText={setOther} hint="من 3 أحرف على الأقل" />
-        </Animated.View>}
+        </Landing></Animated.View>}
       </>}
     </Sheet>
   );

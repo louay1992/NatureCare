@@ -3,7 +3,7 @@
 import { Pull, type Refresh } from "./motion";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Linking, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
-import { ease } from "@naturecare/ui";
+import { ease, landRun } from "@naturecare/ui";
 import { Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { CustodyFab } from "./Odometer";
@@ -149,12 +149,13 @@ export function WithdrawalsScreen({
     if (motion && from && fab) {
       setFlyer({ amount: Number(w.amount), from });
       fly.setValue(0);
-      Animated.timing(fly, { toValue: 1, duration: 650, easing: Easing.inOut(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start(() => {
+      // His custody and the receipt wait for the flight, so they come even if the phone never reports its end.
+      landRun(Animated.timing(fly, { toValue: 1, duration: 650, easing: Easing.inOut(Easing.cubic), useNativeDriver: Platform.OS !== "web" }), () => {
         setFlyer(null);
         setShown(Number(r.custody_after));
         setDrop({ id: Date.now(), amount: Number(w.amount) });
         setTimeout(() => { setReceipt({ posted: r, attempt }); setLeaving(null); setShown(null); void load(filter); }, motion ? 1300 : 0);
-      });
+      }, 650);
     } else {
       setShown(Number(r.custody_after));
       setDrop({ id: Date.now(), amount: Number(w.amount) });

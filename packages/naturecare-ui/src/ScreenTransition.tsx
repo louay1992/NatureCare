@@ -90,9 +90,9 @@ export function ScreenTransition({ kind = "fade", transitionKey, children, style
     t.setValue(0);
     const run = Animated.timing(t, { toValue: 1, duration: ms, delay, easing: kind === "pop" ? ease.pop : ease.out, useNativeDriver: native });
     run.start();
-    if (Platform.OS !== "android") return () => run.stop();
-    // Android can interrupt a native transition between its zero-opacity frame
-    // and completion. Settle that turn only, including after a suspend/resume.
+    // A native transition can be interrupted between its zero-opacity frame and
+    // completion (proven on Android 15; nothing proves an iPhone never does it).
+    // Settle that turn only, including after a suspend/resume.
     let settled = false;
     const settle = () => {
       if (settled) return;

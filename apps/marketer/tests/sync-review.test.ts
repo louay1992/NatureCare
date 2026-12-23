@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import * as sync from "../src/live/workspaceSync.ts";
 import { syncDelay } from "../../../packages/naturecare-ui/src/syncScheduler.ts";
 import { connectionChange, createConnectionWatch, readingOnline } from "../src/live/connectionState.ts";
+import { PRICES_WAIT_AFTER_RETURN, priceCheckMessage } from "../src/live/storefront/priceCheck.ts";
 import { labelLifetime, labelNoticeAfter, labelsLookStale } from "../src/live/storefront/availabilityRefresh.ts";
 
 const MIN = 60_000;
@@ -144,4 +145,19 @@ test("the catalogue has no cursor of its own: nothing read it", () => {
   const moved = afterWorkspaceRead({}, { catalogue: "read", orders: "full" }, { catalogue: true, orders: true }, 7);
   assert.deepEqual(moved, { ordersAt: 7 });
   assert.ok(!/catalogueAt/.test(read("live/workspaceSync.ts")));
+});
+
+test("prices that wait for the server's confirmation say so, with the time of the last one, and an offline phone gives that time too", () => {
+  assert.equal(priceCheckMessage(0, 30_000), "الأسعار والعروض بانتظار التأكيد، وقد يتغيّر بعضها بعد قليل. تابعي التصفّح. آخر تأكيد قبل أقل من دقيقة.");
+  assert.match(priceCheckMessage(0, 5 * MIN), /آخر تأكيد قبل 5 دقائق\.$/);
+  const app = read("live/App.tsx"), shell = read("live/Shell.tsx");
+  assert.match(app, /setUnconfirmedAt\(out\.mode === "wait" \|\| several \? catalogueSync\.current\.at : undefined\)/,
+    "a wait confirms nothing, and several pages, read one after the other, not before the ask that follows them; one page does");
+  assert.match(app, /setUnconfirmedAt\(kept\.at\)/, "the copy kept on the phone is as old as its own time");
+  assert.match(shell, /\{!shownOffline && pricesShown && shownUnconfirmedAt !== undefined && <PriceCheckNotice since=\{shownUnconfirmedAt\} \/>\}/);
+  assert.match(shell, /useBannerPress\(offline, unconfirmedAt\)/, "like the offline banner, it never moves the screen under a press");
+  assert.match(shell, /<OfflineBanner syncedAt=\{cachedAt \?\? unconfirmedAt \?\? syncedNow\}/);
+  // The toast of the return says «محدّثة الآن» only when they are: seen in a browser over a store-wide event being prepared.
+  assert.match(shell, /: unconfirmedAt !== undefined \? PRICES_WAIT_AFTER_RETURN : "البيانات محدّثة الآن\."/);
+  assert.match(PRICES_WAIT_AFTER_RETURN, /الأسعار والعروض بانتظار التأكيد/);
 });

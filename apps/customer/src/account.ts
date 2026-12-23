@@ -5,16 +5,19 @@ import "react-native-url-polyfill/auto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config, configured } from "./config";
+import { onOtherTab } from "./device";
 import type { QuoteAnswer, ServerItem } from "./checkout";
 import type { OrdersPage, OrderView } from "./orders";
 import type { ReorderAnswer } from "./reorder";
 import type { OrdersTab } from "./route";
+import { forgetAccounts } from "./storage";
 
+const SESSION = "naturecare.customer.auth";
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient | null {
   if (!configured()) return null;
   client ??= createClient(config.url, config.anonKey, {
-    auth: { storage: AsyncStorage, storageKey: "naturecare.customer.auth", persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    auth: { storage: AsyncStorage, storageKey: SESSION, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   });
   return client;
 }
@@ -54,13 +57,32 @@ export async function openSession(ticket: string, name?: string) {
   const value = await auth({ action: "session", ticket, name });
   const sb = supabase();
   if (!sb) throw new AccountError("unconfigured", "هذه النسخة غير متصلة بخادم.");
+  await forgetAccounts();
   // GoTrue refuses a token_hash sent with an email or phone ("Only the token_hash and type should be provided").
   const { error } = await sb.auth.verifyOtp({ token_hash: String(value.token_hash), type: "magiclink" });
   if (error) throw new AccountError("unavailable", "تعذّر إكمال الدخول الآن. أعد المحاولة بعد قليل.");
+  here = await storedUser();
   return { created: value.created === true };
 }
 
+/** Whose session the device holds now, read without the network (an expired one is still hers until it is refused). */
+export async function storedUser(): Promise<string | null> {
+  try { return (JSON.parse((await AsyncStorage.getItem(SESSION)) || "null") as { user?: { id?: string } } | null)?.user?.id ?? null; } catch { return null; }
+}
+/** The person this page is showing. When another tab signs her out, or someone in, the page starts over: nothing of hers
+ *  stays on screen or in memory, and nothing is written under the next person, whose page this now is. */
+let here: string | null = null;
+export function followPerson() {
+  const check = (changed: boolean) => void storedUser().then((now) => { if (now !== here && (here || changed)) window.location.reload(); else here = now; });
+  check(false);
+  return onOtherTab(SESSION, check);
+}
+
+/** Nobody is signed in here any more, and this page knows it: the next one to sign in on it is no change of person. */
+export const personLeft = () => { here = null; };
+
 export async function signOut() {
+  personLeft();
   await supabase()?.auth.signOut({ scope: "local" }).catch(() => undefined);
 }
 
@@ -79,6 +101,14 @@ export async function hasSession() {
   return !!data.session;
 }
 
+/** Her cart's calls take turns on the device: one without an answer is given up, so it never holds the next change back.
+ *  It may have been carried out, as any call whose answer was lost (cartSync.ts). */
+const CART_CALL_MS = 20_000;
+export function inTime<T>(work: Promise<T>, ms = CART_CALL_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([work, new Promise<T>((_, no) => { timer = setTimeout(() => no(new AccountError("offline", OFFLINE)), ms); })]).finally(() => clearTimeout(timer));
+}
+
 /** A customer_* function, as her. Server refusals keep their code (CUSTOMER_REQUIRED, NOT_LINKED…) and Arabic detail. */
 async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
   const sb = supabase();
@@ -86,7 +116,9 @@ async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T>
   const { data, error } = await sb.rpc(name, params);
   if (error) {
     if (!error.code && /fetch|network/i.test(error.message)) throw new AccountError("offline", OFFLINE);
-    throw new AccountError(error.message || "server", error.details || error.hint || "تعذّر إكمال الطلب الآن.");
+    // A refusal carries the database's code, and its transaction was undone. An answer without one (a gateway, a cut
+    // connection) says nothing about whether the request was carried out.
+    throw new AccountError(error.message || "server", error.code ? error.details || error.hint || "تعذّر إكمال الطلب الآن." : "تعذّر إكمال الطلب الآن.", { refused: !!error.code });
   }
   return data as T;
 }
@@ -140,6 +172,14 @@ export type SubmitReply =
   | { status: "conflict" | "intake_paused" | "paused" | "closed" };
 export const submitOrder = (request: string, quote: string, contact: Record<string, unknown>) =>
   rpc<SubmitReply>("customer_submit_order", { p_request: request, p_quote: quote, p_contact: contact });
+
+/** Whether an attempt whose answer was lost gave an order. It only asks; `close` also closes an attempt that never
+ *  arrived, so a send still on its way cannot become an order after she starts another. */
+export type OrderAnswer =
+  | { status: "placed"; order: { id: string; order_no: number | string; total: number } }
+  | { status: "none" | "closed" | "gone" };
+export const orderAnswer = (request: string, close = false) =>
+  rpc<OrderAnswer>("customer_order_answer", { p_request: request, p_close: close });
 
 /** A fresh attempt key (RFC 4122 v4). */
 export function newKey(): string {

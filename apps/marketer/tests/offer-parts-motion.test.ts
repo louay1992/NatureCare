@@ -8,11 +8,13 @@ const source = (path: string) => readFileSync(new URL(`../src/${path}`, import.m
 
 test("the free offer's fades run on the kit's durations with ease-out, and an arriving free line has one entrance", () => {
   const parts = source("live/storefront/FreeOfferParts.tsx");
-  assert.match(parts, /entering: FadeIn\.duration\(duration\.feedback\)\.easing\(EASE_OUT\)\.reduceMotion\(ReduceMotion\.Never\)/);
+  // The same fade in the kit's Landing (its curve is ease.out), kept under reduced motion (`gentle`).
+  assert.match(parts, /const fadeIn = \{ ms: duration\.feedback, gentle: true \} as const;/);
+  assert.equal((parts.match(/<Landing \{\.\.\.fadeIn\}/g) ?? []).length, 4);
   assert.match(parts, /exiting: FadeOut\.duration\(duration\.exit\)\.easing\(EASE_OUT\)\.reduceMotion\(ReduceMotion\.Never\)/);
   assert.match(parts, /layout: LinearTransition\.duration\(duration\.exit\)\.easing\(EASE_IN_OUT\)\.reduceMotion\(ReduceMotion\.System\)/);
   assert.doesNotMatch(parts, /\.duration\(\d+\)/, "no hand-typed durations");
-  assert.match(parts, /entering=\{arrive && !reduced \? undefined : fade\.entering\}/, "the kit's FreeLine arrival plays alone");
+  assert.match(parts, /<Landing \{\.\.\.fadeIn\} play=\{!arrive \|\| reduced\}>/, "the kit's FreeLine arrival plays alone");
 });
 
 test("a removed cart line eases out on the exit's clock, and only fades with reduced motion", () => {
@@ -39,7 +41,6 @@ test("a bundle that becomes whole in the cart pops its tag once, as the kit's Co
 
 test("the offers sheet's faces rise 6pt as they fade in, and only fade with reduced motion", () => {
   const offers = source("live/showcase/ShowcaseOffers.tsx");
-  assert.match(offers, /const appear = FadeInDown\.duration\(200\)\.easing\(EASE_OUT\)\.withInitialValues\(\{ opacity: 0, transform: \[\{ translateY: 6 \}\] \}\)\.reduceMotion\(ReduceMotion\.System\);/);
-  assert.match(offers, /const appearQuiet = FadeIn\.duration\(200\)\.easing\(EASE_OUT\)\.reduceMotion\(ReduceMotion\.Never\);/);
-  assert.equal((offers.match(/entering=\{reduced \? appearQuiet : appear\}/g) ?? []).length, 3);
+  assert.match(offers, /const appear = \{ from: \{ y: 6 \}, ms: 200, gentle: true \} as const;/, "gentle: only the fade under reduced motion");
+  assert.equal((offers.match(/<Landing \{\.\.\.appear\}/g) ?? []).length, 3);
 });

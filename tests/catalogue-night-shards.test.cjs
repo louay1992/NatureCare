@@ -25,12 +25,19 @@ async function cronDb(t){
 test('catalogue night shards | the jobs',async t=>{
  const {db,q,jobs}=await cronDb(t);
 
- await t.test('the owner\'s schedule runs the night in two sessions side by side',async()=>{
-  await q('select naturecare_private.catalogue_jobs_schedule()');
+ // Changed with 20261223230500: one run a night of each part was cut by the server's 2-minute statement limit, so the
+ // schedule is now many short runs (a window for each part), and it replaces the three jobs of before by name.
+ await t.test('the owner\'s schedule runs the night in two sessions side by side, in short runs, and replaces the old jobs',async()=>{
+  await db.exec(`select cron.schedule('naturecare-catalogue-nightly','30 0 * * *','call naturecare_private.catalogue_nightly(2)');
+   select cron.schedule('naturecare-catalogue-nightly-1','31 0 * * *','call naturecare_private.catalogue_reconcile(null, 1, 2)');
+   select cron.schedule('naturecare-catalogue-prune','20 1 * * *','select naturecare_private.catalogue_prune()');`);
+  assert.deepEqual(await q('select naturecare_private.catalogue_jobs_schedule() n'),[{n:5}]);
   assert.deepEqual(await jobs(),[
-   {jobname:'naturecare-catalogue-nightly',schedule:'30 0 * * *',command:'call naturecare_private.catalogue_nightly(2)'},
-   {jobname:'naturecare-catalogue-nightly-1',schedule:'31 0 * * *',command:'call naturecare_private.catalogue_reconcile(null, 1, 2)'},
-   {jobname:'naturecare-catalogue-prune',schedule:'20 1 * * *',command:'select naturecare_private.catalogue_prune()'}]);
+   {jobname:'naturecare-catalogue-nightly',schedule:'30-59 0 * * *',command:'call naturecare_private.catalogue_night_tick(0, 2)'},
+   {jobname:'naturecare-catalogue-nightly-0-late',schedule:'0-14 1 * * *',command:'call naturecare_private.catalogue_night_tick(0, 2)'},
+   {jobname:'naturecare-catalogue-nightly-1',schedule:'30-59 0 * * *',command:'call naturecare_private.catalogue_night_tick(1, 2)'},
+   {jobname:'naturecare-catalogue-nightly-1-late',schedule:'0-14 1 * * *',command:'call naturecare_private.catalogue_night_tick(1, 2)'},
+   {jobname:'naturecare-catalogue-prune',schedule:'20-29 1 * * *',command:'call naturecare_private.catalogue_prune_tick()'}]);
  });
 
  await t.test('unscheduling removes every shard\'s job',async()=>{

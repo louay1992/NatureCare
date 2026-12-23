@@ -1,24 +1,39 @@
 #!/usr/bin/env node
 /* Generates docs/verification/catalogue-delta-rollback.sql (catalogue-delta spec §16): the rollback of the change-only
-   catalogue sync, 20261222100000 to 20261222104500. It runs the migration chain on PGlite, reads every function,
-   relation, index and trigger of public and naturecare_private just before 20261222100000 and again after
-   20261222104500, and writes the difference as SQL:
+   catalogue sync, 20261222100000 to the last of its corrections (20261222…_catalogue_… and 202612232…_catalogue_…). It runs the migration chain on
+   PGlite, reads every function, relation, index and trigger of public and naturecare_private just before 20261222100000
+   and again after the last one, and writes the difference as SQL (what a migration of other work between them did is
+   kept):
    - the night jobs (the shards' too) unscheduled where pg_cron exists;
-   - a guard: every function the script restores must still have the body 20261222104500 left (md5 of its source), so a
+   - a guard: every function the script restores must still have the body the stage left (md5 of its source), so a
      later migration that changed one of them stops the rollback instead of being silently undone;
    - the triggers the chain added, dropped;
    - every function it changed, back to its previous definition (pg_get_functiondef), with its previous grants;
    - every function, procedure, index and table it added, dropped.
-   tests/catalogue-delta-rollback.test.cjs runs the result after the chain and checks the schema and every old answer.
-   Usage: node scripts/catalogue-delta-rollback.cjs   (writes the file; run from the repository root) */
+   The same way it writes docs/verification/catalogue-night-locks-rollback.sql, which undoes only the night jobs'
+   correction 20261223230500 and leaves the sync in place (production has run the eight since 22 December 2026).
+   tests/catalogue-delta-rollback.test.cjs runs both after the chain and checks the schema and every old answer.
+   Usage: node scripts/catalogue-delta-rollback.cjs   (writes both files; run from the repository root) */
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const {bootstrap}=require('../tests/database-fixture.cjs');
 
 const FIRST='20261222100000_catalogue_rank_snapshot.sql';
-const LAST='20261222104500_catalogue_cron.sql';
-const OUT=path.join(__dirname,'../docs/verification/catalogue-delta-rollback.sql');
+// The stage's last migration: the cron's, or a later correction (the wait answers', the label requests', the night jobs').
+const ofStage=f=>/^(20261222\d{6}|202612232\d{5})_catalogue_\w+\.sql$/.test(f);
+const LAST=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).filter(ofStage).sort().at(-1);
+const NIGHT='20261223230500_catalogue_night_locks.sql';
+const VERIFICATION=path.join(__dirname,'../docs/verification');
+const STAGE={first:FIRST,last:LAST,out:path.join(VERIFICATION,'catalogue-delta-rollback.sql'),
+ what:'the change-only catalogue sync',
+ after:['-- After it: new apps get PGRST202 from the sync RPCs and fall back to the old ones; old apps are unaffected; ranks are',
+  '-- live again.']};
+const NIGHT_ONLY={first:NIGHT,last:NIGHT,out:path.join(VERIFICATION,'catalogue-night-locks-rollback.sql'),
+ what:"the night jobs' correction alone",
+ after:['-- After it: the sync, its data and every answer stay as they are; the night jobs are stopped and have the locks of',
+  '-- 20261222104000 again, whose end of the night and prune can deadlock (docs/catalogue-night-jobs.ar.md). Run it only when no',
+  '-- night job runs (the same document, section 3).']};
 const S=`n.nspname in ('public','naturecare_private')`;
 const md5=s=>crypto.createHash('md5').update(s,'utf8').digest('hex');
 
@@ -50,28 +65,46 @@ const grantsSql=(f)=>{
   ...f.grants.map(g=>`grant ${g.priv.toLowerCase()} on ${what} to ${g.grantee};`)].join('\n');
 };
 
-async function generate(){
+async function generate({first,last,what,after}=STAGE){
  const {PGlite}=await import('@electric-sql/pglite');
  const db=new PGlite();
- const files=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(f=>f.endsWith('.sql')&&f<=LAST);
- let pre;
- await bootstrap(db,{availability:true,migrationFiles:files,beforeMigration:async file=>{if(file===FIRST)pre=await snapshot(db);}});
- if(!pre)throw new Error(`${FIRST} is not in the chain`);
+ const files=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(f=>f.endsWith('.sql')&&f<=last);
+ let pre,open;
+ // A migration of other work between the stage's own (20261222110000): what it did stays, so it becomes part of the
+ // state the script goes back to. If the stage had changed the same object before it, the two cannot be told apart.
+ const close=async()=>{
+  if(!open)return;
+  const now=await snapshot(db);
+  for(const k of Object.keys(now))for(const name of new Set([...open.at[k].keys(),...now[k].keys()])){
+   const a=JSON.stringify(open.at[k].get(name)),b=now[k].get(name);
+   if(a===JSON.stringify(b))continue;
+   if(a!==JSON.stringify(pre[k].get(name)))throw new Error(`${open.file} changes ${name}, which the stage changed before it`);
+   if(b)pre[k].set(name,b);else pre[k].delete(name);
+  }
+  open=null;
+ };
+ await bootstrap(db,{availability:true,migrationFiles:files,beforeMigration:async file=>{
+  await close();
+  if(file===first)pre=await snapshot(db);
+  else if(pre&&!ofStage(file))open={file,at:await snapshot(db)};
+ }});
+ if(!pre)throw new Error(`${first} is not in the chain`);
  const post=await snapshot(db);
  await db.close();
 
  const out=[];
  const added=[...post.functions.values()].filter(f=>!pre.functions.has(f.sig));
  const changed=[...pre.functions.values()].filter(f=>{const p=post.functions.get(f.sig);return !p||p.def!==f.def||p.acl!==f.acl;});
- out.push(`-- Rollback of the change-only catalogue sync, ${FIRST} to ${LAST} (catalogue-delta spec §16).`,
+ out.push(`-- Rollback of ${what}, ${first===last?first:`${first} to ${last}`} (catalogue-delta spec §16).`,
   '-- Generated by scripts/catalogue-delta-rollback.cjs from the migration chain (do not edit by hand; regenerate it when a',
   '-- migration of the stage changes). The previous bodies are pg_get_functiondef output taken just before the first',
   '-- migration. Run it in one transaction, on preview first, with the same md5 guard as a migration; it stops at the guard',
   '-- if a later migration changed a function it restores. tests/catalogue-delta-rollback.test.cjs runs it after the chain',
   '-- and checks every function, grant, table, index, trigger and old catalogue answer against the state before the stage.',
-  '-- After it: new apps get PGRST202 from the sync RPCs and fall back to the old ones; old apps are unaffected; ranks are',
-  '-- live again.',
-  'begin;','',
+  ...after,
+  '-- It locks tables that every order and every catalogue read use. When a session holds one of them, it gives up after 3 s',
+  '-- with nothing done, instead of keeping them all behind it: run it again then.',
+  "begin;\nset local lock_timeout = '3s';",'',
   '-- 1. The night jobs, where pg_cron exists.',
   `do $$ begin
   if pg_catalog.to_regclass('cron.job') is not null and pg_catalog.to_regprocedure('cron.unschedule(bigint)') is not null then
@@ -86,11 +119,13 @@ end $$;`,'',
  out.push(guarded.map(f=>`    ('${f.sig.replace(/'/g,"''")}', '${post.functions.get(f.sig).src}')`).join(',\n')
   +`) x(sig, src)\n    left join pg_catalog.pg_proc p on p.oid = pg_catalog.to_regprocedure(x.sig)
   where p.oid is null or pg_catalog.md5(p.prosrc) <> x.src;
-  if v is not null then raise exception 'catalogue rollback: changed after ${LAST}: %. Regenerate the script.', v; end if;
+  if v is not null then raise exception 'catalogue rollback: changed after ${last}: %. Regenerate the script.', v; end if;
 end $$;`,'');
- out.push('-- 3. The capture triggers.');
- for(const [name] of post.triggers)if(!pre.triggers.has(name))out.push(`drop trigger if exists ${name};`);
- out.push('','-- 4. The previous definitions and grants.');
+ const newTriggers=[...post.triggers.keys()].filter(name=>!pre.triggers.has(name));
+ if(newTriggers.length)out.push('-- 3. The capture triggers.');
+ for(const name of newTriggers)out.push(`drop trigger if exists ${name};`);
+ if(newTriggers.length)out.push('');
+ out.push('-- 4. The previous definitions and grants.');
  for(const f of changed){
   const p=post.functions.get(f.sig);
   const replace=p&&p.args===f.args&&p.ret===f.ret&&p.kind===f.kind;
@@ -112,7 +147,9 @@ end $$;`,'');
 }
 
 if(require.main===module){
- generate().then(sql=>{fs.writeFileSync(OUT,sql);console.log(`wrote ${path.relative(process.cwd(),OUT)} (${sql.length} bytes, md5 ${md5(sql)})`);})
-  .catch(e=>{console.error(e);process.exit(1);});
+ (async()=>{for(const plan of [STAGE,NIGHT_ONLY]){
+  const sql=await generate(plan);fs.writeFileSync(plan.out,sql);
+  console.log(`wrote ${path.relative(process.cwd(),plan.out)} (${sql.length} bytes, md5 ${md5(sql)})`);
+ }})().catch(e=>{console.error(e);process.exit(1);});
 }
-module.exports={generate,snapshot};
+module.exports={generate,snapshot,ofStage,FIRST,LAST};

@@ -27,7 +27,7 @@ const {sourceMigrationFiles,migrationDirectory,productionMigrationPlan}=require(
 const {productionReleaseState}=require('../scripts/production-owner-access-plan.cjs');
 const {deltaCatalogue,captureAll}=require('./support/catalogue-delta-fixture.cjs');
 
-const {LATEST,realtime,catalogue,firstCatalogue,between,later,productionBase,productionOrder,JOURNAL_TAIL,SUPABASE_DEFAULTS}=
+const {LATEST,realtime,catalogue,firstCatalogue,between,later,productionBase,productionOrder,JOURNAL_TAIL,NOW,applied,pending,TAIL_NOW,SUPABASE_DEFAULTS}=
  require('./support/production-order.cjs');
 const plan=productionMigrationPlan(sourceMigrationFiles);
 const source=f=>fs.readFileSync(path.join(migrationDirectory,f),'utf8');
@@ -36,7 +36,7 @@ const apply=(db,f)=>db.exec(source(f).replace(/create extension if not exists pg
 const identity=rows=>rows.map(({version,name})=>({version,name}));
 const entry=f=>({version:f.slice(0,14),name:f.slice(15,-4)});
 
-let PGlite,fileOrder,production,today,beforeEight,afterEight;
+let PGlite,fileOrder,production,today,beforeEight,afterEight,atNow;
 const open=async image=>{const db=new PGlite(image?{loadDataDir:image}:undefined);await db.waitReady;return db;};
 async function build(order,stops={}){
  const db=await open();
@@ -111,8 +111,10 @@ before(async()=>{
  await full.close();
  const db=await build(productionOrder,{[realtime[0]]:async db=>{today=await db.dumpDataDir('none');},
   [firstCatalogue]:async db=>{beforeEight=await db.dumpDataDir('none');},
-  ...later.length?{[later[0]]:async db=>{afterEight=await db.dumpDataDir('none');}}:{}});
+  ...later.length?{[later[0]]:async db=>{afterEight=await db.dumpDataDir('none');}}:{},
+  ...pending.length?{[pending[0]]:async db=>{atNow=await db.dumpDataDir('none');}}:{}});
  production={snapshot:await snapshot(db),order:await order(db),eta:await position(db,'public.orders','captain_eta')};
+ if(!pending.length)atNow=await db.dumpDataDir('none');
  if(!later.length)afterEight=await db.dumpDataDir('none');
  await db.close();
 });
@@ -201,4 +203,27 @@ test('every old catalogue answer is the same after the eight, on production\'s o
  const errors=Object.entries(old).filter(([,v])=>v?.startsWith('error ')).length;
  assert.ok(Object.keys(old).length-errors>=60,`${Object.keys(old).length-errors} answers that are not errors`);
  for(const key of Object.keys(old))assert.equal(now[key],old[key],key);
+});
+
+test('from production\'s journal after the rollout of 22 December, every file merged since leaves the old answers as they are',async t=>{
+ assert.deepEqual(applied.slice(-3),TAIL_NOW);assert.equal(TAIL_NOW.at(-1).slice(0,14),NOW);
+ const db=await open(atNow);
+ t.after(()=>db.close());
+ await journalOf(db,applied);
+ const journal=async()=>identity((await db.query('select version,name from supabase_migrations.schema_migrations order by version')).rows);
+ assert.equal((await journal()).at(-1).version,NOW);
+ assert.deepEqual(productionReleaseState(await journal(),plan),{adsState:'applied',ownerAccessState:'applied'},'now');
+ const c=await deltaCatalogue(db);
+ for(const role of ['A2','B1','sup','supB'])await c.call(role,'select showcase_open()');
+ await db.exec('begin');
+ const old=await captureAll(c);
+ for(const f of pending){
+  await apply(db,f);
+  await db.query('insert into supabase_migrations.schema_migrations(version,name,statements) values($1,$2,$3)',[f.slice(0,14),f.slice(15,-4),[source(f)]]);
+  assert.deepEqual(productionReleaseState(await journal(),plan),{adsState:'applied',ownerAccessState:'applied'},f);
+ }
+ const now=await captureAll(c);
+ await db.exec('rollback');
+ for(const key of Object.keys(old))assert.equal(now[key],old[key],key);
+ t.diagnostic(`${pending.length} files, ${Object.keys(old).length} answers`);
 });

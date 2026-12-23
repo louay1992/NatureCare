@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
-import { landFade } from "../src/design/readableFade.ts";
+import { landFade, landRun, LANDING_GRACE } from "../../../packages/naturecare-ui/src/readableFade.ts";
 
 const fadeWithin = 360;
 const setup = () => {
@@ -42,13 +42,40 @@ test("a message that left stops its fade and lands nothing", (t) => {
   assert.deepEqual(seen, { landed: 0, stopped: 1 });
 });
 
+test("an entrance written on its own value: whole when it ends, when it is cut short, and when it never reports", (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  const play = (ms: number) => {
+    const seen = { landed: 0, stopped: 0, ended: () => {} };
+    const leave = landRun({ start: (ended) => { seen.ended = ended ?? (() => {}); }, stop: () => { seen.stopped++; } }, () => { seen.landed++; }, ms);
+    return { seen, leave };
+  };
+  const whole = play(200);
+  whole.seen.ended();
+  assert.equal(whole.seen.landed, 1);
+  const silent = play(200);
+  mock.timers.tick(200 + LANDING_GRACE - 1);
+  assert.equal(silent.seen.landed, 0, "a slow animation keeps its own time");
+  mock.timers.tick(1);
+  assert.equal(silent.seen.landed, 1);
+  const left = play(200);
+  left.leave();
+  left.seen.ended();
+  mock.timers.tick(1000);
+  assert.deepEqual([left.seen.landed, left.seen.stopped], [0, 1], "a panel that closed is not brought back");
+});
+
 test("the kit's Banner owns its entrance: no layout animation can leave it hidden", () => {
   const kit = readFileSync(new URL("../src/design/kit.tsx", import.meta.url), "utf8");
   const banner = kit.slice(kit.indexOf("export function Banner"), kit.indexOf("export function Empty"));
   assert.doesNotMatch(banner, /entering[=:]/, "its opacity 0 would belong to Reanimated's native bookkeeping, which can lose the last frame");
-  assert.match(banner, /landFade\([\s\S]*duration\.feedback \* 2\)/, "it lands soon even if the fade never reports");
-  assert.match(banner, /const land = \(\) => \{ fade\.setValue\(1\); setSettled\(true\); \};/, "opacity 1 reaches the native driver and React's own style");
-  assert.match(banner, /animate && \{ opacity: fade \}/, "the value stays attached at rest: a detach could overtake its last opacity");
-  assert.match(banner, /new Native\.Value\(reduced \? 1 : 0\)/, "reduced motion: in place at once");
+  assert.match(banner, /<Landing\s+play=\{animate\}/);
   assert.match(banner, /exiting=\{FadeOut\.duration\(120\)/, "it leaves as before");
+  // The fade itself, as it was written in the Banner until 22 December 2026 (tests/landing.test.ts runs it).
+  const landing = readFileSync(new URL("../../../packages/naturecare-ui/src/Landing.tsx", import.meta.url), "utf8");
+  assert.match(landing, /ms = duration\.feedback/);
+  assert.match(landing, /\}, land, entrance\.delay \+ entrance\.ms \+ LANDING_GRACE\);/, "it lands soon even if the fade never reports");
+  assert.match(landing, /const land = \(\) => \{ t\.setValue\(1\); setLanded\(true\); \};/, "opacity 1 reaches the native driver and React's own style");
+  assert.match(landing, /else if \(entrance\.plays\) \{/, "the value stays attached at rest: a detach could overtake its last opacity");
+  assert.match(landing, /new Animated\.Value\(entrance\.plays \? 0 : 1\)/, "reduced motion: in place at once");
 });

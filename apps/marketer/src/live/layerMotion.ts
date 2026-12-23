@@ -60,6 +60,23 @@ export function layerEntrance(mode: LayerMode, move: LayerMove, _platform: Layer
   return { kind: "fadeIn", duration: 170 };
 }
 
+/** The size «توسّع» grows from. */
+export const EXPAND_FROM = 0.88;
+/** How far from its place a button may stand while its screen arrives, in points: one less than what React Native allows
+ *  a finger around a press (Pressability). Its record of the place is the starting one until the entrance ends. */
+const PRESS_ROOM = 19;
+
+/** Where «توسّع» starts on the phone: the whole area drawn small around the point she tapped (offsets from its centre, in
+ *  points). From EXPAND_FROM at the smallest, and nearer to whole on a large area, so that nothing starts further than
+ *  PRESS_ROOM from its place: at 0.88 the far end of a phone's screen started 40 to 80 points away, and a press there in
+ *  the first 260 ms was lost at the finger's first move. The browser keeps EXPAND_FROM (it presses what it draws). */
+export function expandStart(origin: { fx: number; fy: number }, area: { width: number; height: number }): { x: number; y: number; scale: number } {
+  // The points that move the most are at the end furthest from the tap, on each side.
+  const reach = Math.max(Math.max(origin.fx, 1 - origin.fx) * area.width, Math.max(origin.fy, 1 - origin.fy) * area.height);
+  const scale = Math.max(EXPAND_FROM, 1 - PRESS_ROOM / Math.max(reach, 1));
+  return { x: (origin.fx - 0.5) * area.width * (1 - scale), y: (origin.fy - 0.5) * area.height * (1 - scale), scale };
+}
+
 /** A screen's exit, shorter than the entrances, the same on the phone and in the browser. */
 export function layerExit(mode: LayerMode, move: LayerMove, _platform: LayerPlatform): LayerExit | null {
   if (move.system) return null;

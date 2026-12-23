@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useRef, useState, type ReactNode } from "rea
 import { Animated, Image, Text, View, type ImageSourcePropType } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { duration, ease, native } from "./motion";
+import { landRun } from "./readableFade";
 import { useReduceMotion, useUITheme } from "./theme";
 
 export const installGuideTiming = { slots: 40, land: 560, landDelay: 260, glow: 900, step: 1700, benefit: 70 } as const;
@@ -124,8 +125,9 @@ export function InstallChips({ chips, testID }: { chips: { icon: ReactNode; labe
       Animated.delay(installGuideTiming.landDelay * 2),
       Animated.stagger(installGuideTiming.benefit, enter.map((v) => Animated.timing(v, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }))),
     ]);
-    run.start();
-    return () => { run.stop(); enter.forEach((v) => v.setValue(1)); };
+    const land = () => enter.forEach((v) => v.setValue(1));
+    const stop = landRun(run, land, installGuideTiming.landDelay * 2 + installGuideTiming.benefit * enter.length + duration.enter);
+    return () => { stop(); land(); };
   }, [reduced, enter]);
   const scale = theme.textScale ?? 1;
   return (
@@ -150,10 +152,11 @@ export function InstallBenefits({ items }: { items: { icon: ReactNode; title: st
   const enter = useMemo(() => items.map(() => new Animated.Value(reduced ? 1 : 0)), [items.length, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (reduced) return;
-    const run = Animated.stagger(installGuideTiming.benefit, enter.map((v) =>
-      Animated.timing(v, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native })));
-    const start = setTimeout(() => run.start(), installGuideTiming.landDelay);
-    return () => { clearTimeout(start); run.stop(); enter.forEach((v) => v.setValue(1)); };
+    const run = Animated.sequence([Animated.delay(installGuideTiming.landDelay), Animated.stagger(installGuideTiming.benefit, enter.map((v) =>
+      Animated.timing(v, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native })))]);
+    const land = () => enter.forEach((v) => v.setValue(1));
+    const stop = landRun(run, land, installGuideTiming.landDelay + installGuideTiming.benefit * enter.length + duration.enter);
+    return () => { stop(); land(); };
   }, [enter, reduced]);
   const scale = theme.textScale ?? 1;
   return (

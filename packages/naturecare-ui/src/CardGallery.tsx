@@ -18,10 +18,10 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState, type Re
 import { AccessibilityInfo, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { swipeSurface } from "./webTouch";
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T } from "./internal";
 import { kitShadow } from "./shadow";
+import { landTiming } from "./landTiming";
 import { cardPose, focusIndex, galleryCounter, galleryPosition, galleryTarget, galleryWindow } from "./gallery";
 import { GradientFill } from "./GradientFill";
 import { PageDots } from "./PageDots";
@@ -140,8 +140,12 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
   // the one the gallery itself just reported is already where it is going. Shared values (not refs), as the drag's
   // handlers read them.
   const heading = useSharedValue(index), anchor = useSharedValue(index), origin = useSharedValue(0);
+  // The settle in progress: whatever takes the stage from it (a grab, another settle, new results) stops its landing too.
+  const landing = useRef<(() => void) | null>(null);
+  useEffect(() => () => landing.current?.(), []);
   useEffect(() => {
     if (heading.get() === index) return;
+    landing.current?.();
     heading.set(index);
     cancelAnimation(position);
     position.set(index);
@@ -149,13 +153,16 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
 
   // The item it settled on is reported when the settle ends, so the screen's work (the counter, the action, the cards
   // drawn around the new middle) never lands on the settle's first frames. A drag that catches it midway reports later.
+  // If the settle's end is never told, the card is put in the middle and reported all the same: without it the action
+  // under the stage would stay that of the card before.
   const report = useCallback((target: number) => {
     if (ids[target] && ids[target] !== ids[index]) onFocus(ids[target]);
   }, [ids, index, onFocus]);
   const settleOn = useCallback((target: number) => {
     heading.set(target);
     if (ids[target] && ids[target] !== ids[index]) onStep?.();
-    position.set(withTiming(target, reduced ? SETTLE_REDUCED : SETTLE, (finished) => { if (finished) scheduleOnRN(report, target); }));
+    landing.current?.();
+    landing.current = landTiming(position, target, reduced ? SETTLE_REDUCED : SETTLE, () => report(target));
   }, [heading, ids, index, onStep, position, reduced, report]);
 
   // New results (a filter, a search, a refresh with other items): their pictures are fetched ahead, and the stage fades
@@ -191,6 +198,7 @@ export function CardGallery<T>({ items, keyOf, focus, onFocus, renderCard, rende
     onPanResponderGrant: () => {
       // Her finger takes over: a keyboard step it interrupts moves no focus when the drag settles elsewhere.
       setFollowTo(null);
+      landing.current?.();
       cancelAnimation(position);
       anchor.set(heading.get());
       origin.set((position.get() - heading.get()) * live.current.step);

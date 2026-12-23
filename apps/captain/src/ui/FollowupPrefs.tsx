@@ -4,7 +4,7 @@
 // at once on the server (they are not part of the device draft), and each message opens only when the captain edits it.
 import React, { useEffect, useState } from "react";
 import { Animated, Easing, Pressable, TextInput, View } from "react-native";
-import { PrefGroup, PrefRow } from "@naturecare/ui";
+import { landRun, PrefGroup, PrefRow } from "@naturecare/ui";
 import { Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { StateButton } from "./StateButton";
@@ -113,9 +113,10 @@ function TemplateRow({ kind, saved, captain, onSaved }: { kind: MessageKind; sav
 function Rise({ motion, play = true, children }: { motion: boolean; play?: boolean; children: React.ReactNode }) {
   const a = useAnimatedValue(motion ? 0 : 1);
   useEffect(() => {
-    if (!motion || !play) return;
+    if (!motion) { a.setValue(1); return; }
+    if (!play) return;
     a.setValue(0);
-    Animated.timing(a, { toValue: 1, duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+    return landRun(Animated.timing(a, { toValue: 1, duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }), () => a.setValue(1), 220);
   }, [a, motion, play]);
   return <Animated.View style={{ opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] }}>{children}</Animated.View>;
 }

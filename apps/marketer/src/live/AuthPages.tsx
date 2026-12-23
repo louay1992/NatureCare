@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Keyboard, Platform, View, useWindowDimensions } from "react-native";
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { Landing } from "@naturecare/ui";
+import { landTiming } from "@naturecare/ui/src/landTiming";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { timing, ease, ReduceMotion, useReducedMotionSetting } from "../design/motion";
 import { AuthScreen, type AuthNotice } from "./AuthScreen";
 import { randomUUID } from "expo-crypto";
@@ -145,14 +146,18 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
   const entryStyle = useAnimatedStyle(() => ({ opacity: entry.get(), transform: [{ translateY: (1 - entry.get()) * 8 }] }));
   const announce = (next: AuthPage) => AccessibilityInfo.announceForAccessibility(next === "register" && registeringSupervisor ? "إنشاء حساب مشرفة" : announcements[next]);
   function finish() { running.current = false; setTurning(false); announce(pageRef.current); }
+  // The half of the turn in progress; the next one takes over from it. The new page, and her touches, come even if the
+  // end of a half is never told.
+  const half = useRef<(() => void) | null>(null);
+  useEffect(() => () => half.current?.(), []);
   function reveal(next: AuthPage, forward: boolean) {
     pageRef.current = next;
     // The new page takes touches as soon as it starts turning in, and a tap on it turns it back from where it is
-    // (withTiming starts from the current phase; this turn's end is then cancelled).
+    // (withTiming starts from the current phase; this turn's end is then dropped).
     running.current = false; setTurning(false);
     setPage(next);
     phase.set(turnPhases(forward).enter);
-    phase.set(withTiming(0,{duration:350,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) scheduleOnRN(finish);}));
+    half.current = landTiming(phase, 0, {duration:350,easing:ease,reduceMotion:ReduceMotion.System}, finish);
   }
   function flip(next: AuthPage) {
     if (running.current || next === pageRef.current) return;
@@ -161,7 +166,8 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
     const forward = pageForward(pageRef.current, next);
     if (reduced) { pageRef.current = next; setPage(next); announce(next); return; }
     running.current=true;setTurning(true);
-    phase.set(withTiming(turnPhases(forward).leave,{duration:230,easing:ease,reduceMotion:ReduceMotion.System},(done)=>{if(done) scheduleOnRN(reveal, next, forward);}));
+    half.current?.();
+    half.current = landTiming(phase, turnPhases(forward).leave, {duration:230,easing:ease,reduceMotion:ReduceMotion.System}, () => reveal(next, forward));
   }
   const fresh = (purpose: "register" | "reset", phone: string) => {
     const t = ticket.current;
@@ -298,7 +304,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
     <Animated.View style={entryStyle}>
     <Animated.View testID="auth-turn" style={[{backfaceVisibility:"hidden"},pageStyle]} pointerEvents={turning ? "none" : "auto"} accessibilityElementsHidden={turning} importantForAccessibility={turning ? "no-hide-descendants" : "auto"}>
       {/* Reduced motion swaps the page without the turn, as a short cross-fade so the change is still seen. */}
-      <Animated.View key={page} testID="auth-page" entering={reduced ? FadeIn.duration(160).reduceMotion(ReduceMotion.Never) : undefined}>
+      <Landing key={page} testID="auth-page" ms={160} play={reduced} gentle>
       {previewOnly ? <View pointerEvents="none" accessibilityElementsHidden><AuthScreen smart={preview === "smart"}
           busy={false} error="" onLogin={() => {}} onGoogle={onGoogle ? () => {} : undefined}
           onSwitch={preview === "smart" ? () => {} : undefined} onHelp={preview === "smart" ? () => {} : undefined}
@@ -347,7 +353,7 @@ export function AuthPages({ busy, error, notice, googleOpening, googlePending, e
       : <AuthScreen onRegister={()=>{ if (!busy) flip("register"); }} onSwitch={mode ? () => switchPage("smart") : undefined} onForgot={()=>{ if (!busy) flip("forgot"); }} busy={busy} error={error} notice={problem ? { tone: "info", message: problem } : notice} googleOpening={googleOpening} googlePending={googlePending} environment={environment} onLogin={(phone, password) => { setProblem(""); onLogin(phone, password); }} onGoogle={onGoogle}
           phone={drafts.phone} password={drafts.loginPassword}
           onPhone={(v)=>setDrafts((d)=>withLoginPhone(d,v))} onPassword={(v)=>setDrafts((d)=>withLoginPassword(d,v))} />}
-      </Animated.View>
+      </Landing>
     </Animated.View>
     </Animated.View>
   </AuthScene></View>;

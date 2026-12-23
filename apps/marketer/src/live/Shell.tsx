@@ -4,7 +4,7 @@ import { SEND_CONFIRMATION, SYNC_INTERVAL, initialLanes, labelsDue, lanesAfterSy
 import { watchConnection } from "./connection";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
-import { server } from "./api";
+import { server, ServerError } from "./api";
 import type { Launch } from "./natureAi/SalesAssistant";
 import { Studio } from "./studio/StudioEntry";
 import { useTemplates } from "./studio/useTemplates";
@@ -20,7 +20,7 @@ import { deliveredCustomers } from "./storefront/orderHistory";
 import { LiveBrandMark } from "./BrandLogo";
 import { AccessibilityInfo, AppState, BackHandler, Linking, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { ArrowLeft, ChevronRight, UsersRound, Gift, Heart, LayoutGrid, Menu, ReceiptText, Settings, ShoppingBag, SlidersHorizontal, Store, Tag, type LucideIcon } from "lucide-react-native";
-import Animated, { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
 import { webUnpin } from "./web/unpinLayer";
 import { gateRestored, navDirection, readRoute, routeHref, type Layer, type ProductsView, type RestoreGates } from "./web/routes";
@@ -105,9 +105,9 @@ import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from 
 import type { PortalWord } from "./plus/portal/PlusPortal";
 import { markEstimate } from "./plus/portal/flight";
 import { PortalFlight, type FlightHandle, type FlightPlan } from "./plus/portal/PortalFlight";
-import { DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, provideLayerBack, readCombos, RefreshStrip, restingPoint, ScreenTransition, SkeletonRegion, useToast, type PortalSurface, type Rect, type TransitionKind } from "@naturecare/ui";
+import { Landing, DEFAULT_SPOT, PORTAL_FRAME, boundsOf, plusWordHeight, plusWordWidth, portalFrame, portalInset, provideLayerBack, readCombos, RefreshStrip, restingPoint, ScreenTransition, SkeletonRegion, useToast, type PortalSurface, type Rect, type TransitionKind } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../design/motion";
-import { layerEntrance, layerExit, moveCommitsFirst, OVER_TAB_FROM, paneEntrance, paneUncovered } from "./layerMotion";
+import { EXPAND_FROM, expandStart, layerEntrance, layerExit, moveCommitsFirst, OVER_TAB_FROM, paneEntrance, paneUncovered } from "./layerMotion";
 import { PricingApproval, PricingNotice } from "./screens/PricingApproval";
 import type { PricingRequest } from "./storefront/fulfilment";
 import { Appearance } from "./screens/Appearance";
@@ -125,7 +125,7 @@ import { useOutbox } from "./outbox";
 import { useBannerPress } from "./storefront/useBannerPress";
 import { OfflineBanner } from "./storefront/OfflineBanner";
 import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
-import { outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
+import { asksFirst, outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
 import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettingsEntry";
 import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
@@ -137,6 +137,8 @@ import { productLink, productLinkProvince } from "./productLink";
 import { hiddenProducts } from "./storefront/availability";
 import { WatchesSheet } from "./storefront/AvailabilityParts";
 import { AvailabilityNotice } from "./storefront/AvailabilityNotice";
+import { PriceCheckNotice } from "./storefront/PriceCheckNotice";
+import { PRICES_WAIT_AFTER_RETURN } from "./storefront/priceCheck";
 import { useLabelRetry, useLabelRefresh, loadAvailabilityCatalogue, requestAvailabilityRecheck, setAvailabilityPlace, useAvailabilityCatalogue } from "./storefront/availabilityService";
 import { CartTemplate, OrderCardTemplate, ProductTemplate, RegionProblem } from "./storefront/LoadingTemplates";
 
@@ -166,7 +168,7 @@ export type TeamControls = {
 type ShellProps = {
   /** Injected only by the active supervisor app. Never fork the seller's layer stack. */
   teamSpace?: { pending: number; render: (controls: TeamControls) => React.ReactNode };
-  owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; resumedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
+  owner: string; profile: Profile; catalog: Catalog; orders: Order[]; reload: (options?: WorkspaceReloadOptions) => Promise<void>; logout: () => Promise<void>; cachedAt?: number; unconfirmedAt?: number; resumedAt?: number; parts?: WorkspaceParts; protection: Protection; initialAppearance?: AppearanceOptions; onAppearance?: (value: AppearanceOptions) => void;
   /** Where the app opens instead of «الرئيسية» (read once): «حسابي › الأمان» after Google came back from linking. */
   landing?: "settings" };
 
@@ -196,7 +198,7 @@ export function Shell(props: ShellProps) {
   </IconRuntime></ThemeProvider>;
 }
 
-function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout, cachedAt, resumedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
+function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout, cachedAt, unconfirmedAt, resumedAt, parts = idleParts, protection, landing, appearance, previewAppearance, saveAppearance }: ShellProps & {
   appearance: AppearanceOptions; previewAppearance: (value?: AppearanceOptions) => void; saveAppearance: (value: AppearanceOptions) => Promise<void>;
 }) {
   const color = usePalette();
@@ -208,7 +210,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const narrowHeader = header.narrow;
   const tinyHeader = header.tiny;
   const supervisorSale = supervisorApp || !!teamSpace;
-  const sales = useSales(owner, supervisorSale);
+  const sales = useSales(owner, supervisorSale, catalog);
   const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute | TeamShortcut>(false);
   const inTeam = !!teamSpace && !!teamRequested;
   const openingTeam = useRef(false);
@@ -857,7 +859,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // Offline: the copy saved on the phone is shown, the connection coming back (connection.ts) checks it at once, and
   // orders kept on the phone are sent as soon as the server answers again.
   const offline = !!cachedAt || stale;
-  const { shownOffline, touchHandlers } = useBannerPress(offline);
+  const { shownOffline, shownUnconfirmedAt, touchHandlers } = useBannerPress(offline, unconfirmedAt);
   const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
   const openTeamPricing = useStableCallback(() => { void enterTeam(); });
   const [galleryMode, setGalleryMode] = useState<GalleryMode>();
@@ -869,6 +871,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     <PersonalPricing products={shownCatalog.products} saved={profitOwner===owner?profits:undefined} start={setGalleryMode} supervisor={supervisorSale} audit={!!shownCatalog.price_guidance} />
   ) : undefined, [showPricing, shownCatalog.price_guidance, shownCatalog.products, supervisorSale, profitOwner, owner, profits]);
   const syncedAt = cachedAt ?? syncedNow;
+  // The prices still wait for the server's confirmation (App.tsx): said over the screens that show them, and the offline
+  // banner gives the time of their last confirmation, not of a sync that did not confirm them.
+  const pricesShown = !!catalog.products.length && !inTeam && (top ? top.k === "product" || top.k === "cart" || top.k === "offers" : tab === "home" || tab === "products");
   useLabelRetry(!offline && !!catalog.products.length);
   // The shared availability labels: read with every new catalogue, and again once their lifetime (120 s) passed while a
   // screen that shows them is visible (they no longer ride on a catalogue reload every 30 s).
@@ -915,6 +920,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [toast]);
   const outbox = useOutbox(owner, onSent, supervisorSale, netDown);
   const queueCounts = outboxCounts(outbox.entries);
+  const queueAsks = outbox.entries.some((entry) => (entry.state === "queued" || entry.state === "sending") && asksFirst(entry));
   const check = useCallback(async () => {
     setChecking(true);
     try { await syncRef.current(); return true; } catch { /* still offline: the banner stays */ return false; } finally { if (mounted.current) setChecking(false); }
@@ -928,14 +934,14 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       // Back online: the panels whose reads were asked while offline (wallet, Plus, home cards, templates, ads, the
       // orders' side reads) read again, as the full refresh of the offline check did; a light probe moved the notices only.
       setLanes((current) => lanesOnReconnect(current, offlineUntil.current, Date.now()));
-      toast.show({ title: "عاد الاتصال", message: queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
+      toast.show({ title: "عاد الاتصال", message: queueAsks ? "نتابع الطلبات المحفوظة. ما اخترتِ له Express يُرسل بعد تأكيدك." : queueCounts.waiting ? "جارٍ إرسال الطلبات المحفوظة." : unconfirmedAt !== undefined ? PRICES_WAIT_AFTER_RETURN : "البيانات محدّثة الآن.", meaning: "done", durationMs: 2600 });
       void outbox.flush();
     }
     wasOffline.current = offline;
-  }, [offline, toast, outbox, queueCounts.waiting]);
+  }, [offline, toast, outbox, queueCounts.waiting, queueAsks, unconfirmedAt]);
   const outboxActions: OutboxActions = {
     retry: (id) => void outbox.retry(id),
-    accept: (id) => void outbox.accept(id),
+    accept: (id, regular) => void outbox.accept(id, regular),
     discard: (id) => outbox.remove(id),
     resume: (entry) => {
       try {
@@ -1094,13 +1100,18 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     if (portal.failed) toast.show({ title: "تعذّر حفظ إعدادات شعار Plus على الهاتف", message: "تبقى كما هي الآن، وقد تعود إلى حالتها السابقة عند فتح التطبيق مجدداً.", meaning: "problem", action: { label: "إعادة المحاولة", onPress: portal.retry } });
   }, [portal.failed, toast]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function confirm(selection?: import("./storefront/Express").ServiceSelection) {
+  async function confirm(selection?: import("./storefront/expressLive").ServiceSelection) {
     const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
     if (wallet && !sales.pending && protection.locks.payout && !await confirmOnDevice("تأكيد الدفع من رصيدك المالي")) { setError("أُلغي التحقق؛ لم يُرسل الطلب."); return false; }
     // Already running another operation: nothing was tried, so nothing failed (undefined, not false).
     if (locked.current) return undefined;
     return run(async () => {
-      const id = await sales.send(selection);
+      const id = await sales.send(selection).catch((problem) => {
+        // Refused for good: what the server sells moved, and the catalogue on this phone is older. One light sync, so
+        // her cart shows the product, the price or the limit the refusal speaks of.
+        if (problem instanceof ServerError && problem.definitive) void refresh({ light: true }).catch(() => {});
+        throw problem;
+      });
       if (!mounted.current) return;
       setConfirmationWallet(wallet);
       setLayers((current) => current[current.length - 1]?.k === "checkout" ? current : [{ k: "checkout" }]);
@@ -1211,8 +1222,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const paneEnter = uncovered ? uncovered.kind : paneEntrance(prefs.storefront.transition, motion);
   const paneDelay = uncovered?.delay ?? 0;
   // In the browser a screen opened over a tab arrives through a CSS animation instead of Reanimated's `entering`
-  // (WebArrival). Read only when the screen mounts.
+  // (LayerArrival). Read only when the screen mounts.
   const arrival = web && top && !(top.k === "programme" && top.via === "portal") ? webArrival(prefs.storefront.transition, motion, !!columnArea, !topBefore.current) : null;
+  // On the phone a screen's entrance is the kit's Landing, never Reanimated's: a whole screen must not stay hidden.
+  const layerIn = web || !top ? null : top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_LANDING : null)
+    : layerLanding(prefs.storefront.transition, motion, columnArea, !topBefore.current);
   // «المنتجات»: a list or the category directory (homeShown, above, is its entry).
   const productsSub = !top && tab === "products" && productsView !== "home";
   const offersOnly = productsView === "offers";
@@ -1267,7 +1281,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     await run(async () => {
       const data = repeatDraft(await loadRepeatOrder(previous.id), catalog, profits);
       if (!data.items.length) throw Error("لم يعد أي منتج من الطلب السابق متاحاً.");
-      sales.changeCart(data.items);
+      sales.changeCart(data.items, true);
       sales.editCustomer(data.customer);
       sales.setPlace(data.province, data.area);
       setRepeatNotes(data.issues);
@@ -1514,12 +1528,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           ) : top?.k === "product" ? (
             // The name, once it has scrolled away from the page (one line; the page keeps it whole), faded in over
             // «تفاصيل المنتج» in 160ms ease-out, and back. Reduced motion keeps the fade: it explains the change.
-            <Animated.View key={productNamed ? "name" : "screen"} style={styles.flex}
-              entering={FadeIn.duration(160).easing(Easing.bezier(0.23, 1, 0.32, 1)).reduceMotion(ReduceMotion.Never)}>
+            <Landing key={productNamed ? "name" : "screen"} style={styles.flex}
+              ms={160} gentle>
               <Txt kind={productNamed ? "heading" : "title"} numberOfLines={1} style={styles.screenTitle} accessibilityRole="header" testID="product-header-title">
                 {productNamed && product ? product.name : "تفاصيل المنتج"}
               </Txt>
-            </Animated.View>
+            </Landing>
           ) : <HeaderFade key={title} style={styles.flex}><Txt kind="title" numberOfLines={top?.k === "ads" ? undefined : header.titleLines} style={[styles.flex, styles.screenTitle]} accessibilityRole="header" testID="shell-title">
             {title}
           </Txt></HeaderFade>}
@@ -1541,7 +1555,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       <WebColumn>
       {!top && tab === "home" && <UpdateNotice />}
       {((!top && tab === "products") || top?.k === "product" || top?.k === "cart") && <AvailabilityNotice offline={shownOffline} />}
-      {shownOffline && <OfflineBanner syncedAt={syncedAt} waiting={queueCounts.waiting} checking={checking} retry={() => void check()}
+      {!shownOffline && pricesShown && shownUnconfirmedAt !== undefined && <PriceCheckNotice since={shownUnconfirmedAt} />}
+      {shownOffline && <OfflineBanner syncedAt={cachedAt ?? unconfirmedAt ?? syncedNow} waiting={queueCounts.waiting} asks={queueAsks} checking={checking} retry={() => void check()}
         openQueue={tab === "orders" && !top ? undefined : () => go("orders")} />}
       {!shownOffline && queueCounts.attention > 0 && !(tab === "orders" && !top) && <View style={{ paddingHorizontal: space.md }}>
         <Banner tone="warning" message={queueCounts.attention === 1 ? `طلب محفوظ على ${Platform.OS === "web" ? "هذا الجهاز" : "الهاتف"} يحتاج مراجعتك قبل إرساله.` : `${queueCounts.attention} طلبات محفوظة تحتاج مراجعتك قبل إرسالها.`}
@@ -1627,9 +1642,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           // Reanimated's web exit retains the children. Remove Ads immediately so a fast reopening cannot leave an old
           // balance or campaign controls alongside the next workspace.
           <Animated.View key={(notificationVisible ? layers.length - 1 : layers.length) + (top.k === "product" || top.k === "order" ? top.id : top.k)}
-            entering={top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : arrival ? undefined : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
+            entering={!web || arrival ? undefined : top.k === "programme" && top.via === "portal" ? (motionReduced ? PORTAL_FADE : undefined) : layerEntering(prefs.storefront.transition, motion, motionReduced, columnArea, !topBefore.current)}
             exiting={plusClosing || top.k === "ads" ? undefined : layerExiting(prefs.storefront.transition, motion, motionReduced)} style={{ flex: 1 }} ref={webUnpin} testID="shell-layer">
-            <WebArrival arrival={arrival}>
+            <LayerArrival arrival={arrival} landing={layerIn}>
             {top.k === "product" && (product ? <ProductScreen askAssistant={id => <>{initiative(id, true)}{ask({ product: id })}</>} onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
@@ -1700,7 +1715,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             </>}
             {top.k === "checkout" && catalogWaiting && <CartTemplate />}
             {top.k === "checkout" && !catalogWaiting && <CheckoutScreen cartShape={prefs.storefront.cartIcon} queued={outbox.entries.find((entry) => entry.id === queuedId)} keepOffline={keepOffline}
-              outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
+              outboxActions={outboxActions} newOrder={() => { setQueuedId(undefined); browse(""); }} openCart={() => setLayers([{ k: "cart" }])} sales={sales} catalog={catalog} hideAmounts={prefs.hideAmounts} busy={busy} error={error} run={run} confirm={confirm} customers={knownCustomers} orders={orders}
               confirmationId={confirmationId} confirmationWallet={confirmationWallet} walletLocked={protection.locks.wallet} autofill={prefs.storefront.autofillFromBalance}
               openWalletOrders={() => { setConfirmationId(undefined); setLayers([{ k: "personalShop", view: "history" }]); }} backToOrders={() => go("orders")} refresh={() => void run(refresh)}
               openOrder={(id) => {
@@ -1713,16 +1728,14 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
                 <OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={() => syncLight({ order: order.id, background: false })} />}
               actionCards={<>{initiative(order.id)}{ask({ order: order.id })}{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
               : parts.orders.error ? <RegionProblem title="تعذّر تحميل الطلب" message={parts.orders.error} retry={retryParts} /> : <OrderMissing key={top.id} refresh={() => syncLight({ order: top.id, background: false })} back={() => go("orders")} />)}
-            </WebArrival>
+            </LayerArrival>
           </Animated.View>
         )}
         {emptyCartHint && !top && tab === "products" && (
-          <Animated.View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite"
-            entering={FadeInUp.duration(210).reduceMotion(reduceMotionOf(motionReduced))}
-            exiting={FadeOutDown.duration(150).reduceMotion(reduceMotionOf(motionReduced))} style={styles.cartHint}>
+          <Animated.View pointerEvents="none" style={styles.cartHintPlace} exiting={FadeOutDown.duration(150).reduceMotion(reduceMotionOf(motionReduced))}><Landing from="above" ms={210} accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.cartHint}>
             <ShoppingBag size={18} color={color.brand} />
             <Txt kind="small" tone="brand" style={styles.flex}>سلة المنتجات فارغة. اختاري المنتجات للطلب.</Txt>
-          </Animated.View>
+          </Landing></Animated.View>
         )}
       </View>
       </PortalInset.Provider>
@@ -1736,9 +1749,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
       </View>
       {!!added && !top && tab === "products" && (
-        <Animated.View entering={FadeIn.duration(150).reduceMotion(reduceMotionOf(motionReduced))} style={[styles.toast, web && styles.column]}>
+        <Landing ms={150} style={[styles.toast, web && styles.column]}>
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
-        </Animated.View>
+        </Landing>
       )}
       {!pricingOpen && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav homeTap={flip ? tapHome : undefined} mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
@@ -1905,6 +1918,7 @@ function TeamEntry({ pending, onOpen }: { pending: number; onOpen: () => void })
 
 /** Plus from the portal with reduced motion: a plain crossfade, no flight. */
 const PORTAL_FADE = FadeIn.duration(160).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+const PORTAL_LANDING = { ms: 160, gentle: true };
 const NO_INSET = { top: 0, bottom: 0 } as const;
 // The rail's add buttons and their hit slop, including the card/row padding and the scroll rounding.
 const OFFER_ACTION_BAND = touch + space.xl;
@@ -1958,7 +1972,7 @@ type TransitionMode = StorefrontOptions["transition"];
  *  Back) it fades. Kept per position (a 5×5 grid) and area size, so the same few keyframes are reused. */
 const expandFrames = new Map<string, InstanceType<typeof Keyframe>>();
 function expandFrom(origin: { fx: number; fy: number }, area: { width: number; height: number }, start = 0) {
-  const scale = 0.88;
+  const scale = EXPAND_FROM;
   const fx = Math.round(origin.fx * 4) / 4, fy = Math.round(origin.fy * 4) / 4;
   const width = Math.round(area.width / 40) * 40, height = Math.round(area.height / 40) * 40;
   const key = [fx, fy, width, height, start].join(",");
@@ -1998,7 +2012,25 @@ const LEAN_IN_BACK = leanIn(12);
 const LEAN_OUT_FORWARD = leanOut(12);
 const LEAN_OUT_BACK = leanOut(-12);
 
-/** A screen's entrance (layerMotion.ts holds the table, shared by the phone and the browser): in right-to-left, forward
+type LayerLanding = Pick<React.ComponentProps<typeof Landing>, "from" | "ms" | "delay" | "start" | "gentle">;
+/** layerMotion's table on the phone: the same moves and times as layerEntering below, as a Landing, so a screen is whole
+ *  when its entrance ends, is cut short, or never reports. No further than a press reaches: 20 points instead of 25, and
+ *  «توسّع» from a size nearer to whole (expandStart). */
+function layerLanding(mode: TransitionMode, motion: NavMotion, area: { width: number; height: number } | null, overTab: boolean): LayerLanding | null {
+  const entrance = layerEntrance(mode, motion, "native", !!area, overTab);
+  if (!entrance) return null;
+  const shared = { ms: entrance.duration, start: entrance.from ?? 0, delay: "delay" in entrance ? entrance.delay : 0 };
+  switch (entrance.kind) {
+    case "fadeInLeft": return { ...shared, from: "left" };
+    case "fadeInRight": return { ...shared, from: "right" };
+    case "fadeInUp": return { ...shared, from: "below" };
+    case "leanForward": return { ...shared, from: { x: -12 } };
+    case "leanBack": return { ...shared, from: { x: 12 } };
+    case "expand": return area ? { ...shared, from: expandStart(entrance.origin, area) } : { ...shared, ms: 170 };
+    default: return shared;
+  }
+}
+/** A screen's entrance in the browser (layerMotion.ts holds the table, shared with the phone's layerLanding): in right-to-left, forward
  *  enters from the left and Back from the right; «صعود» rises, «توسّع» grows from the tapped card; a tab or a swap fades.
  *  Nothing when the browser already animated the move (the iOS edge swipe). */
 function layerEntering(mode: TransitionMode, motion: NavMotion, reduced: boolean, area: { width: number; height: number } | null, overTab = false) {
@@ -2036,10 +2068,11 @@ function webArrival(mode: TransitionMode, motion: NavMotion, area: boolean, over
   return null;
 }
 /** Frozen when the screen mounts, so a later render neither replays nor removes it, and always the same wrapper in the
- *  browser, so the screen under it is never mounted again; on the phone, the screen as it is. */
-function WebArrival({ arrival, children }: { arrival: { kind: TransitionKind; duration: number } | null; children: React.ReactNode }) {
+ *  browser, so the screen under it is never mounted again; on the phone, the kit's Landing (it reads its entrance once,
+ *  when it mounts, too). */
+function LayerArrival({ arrival, landing, children }: { arrival: { kind: TransitionKind; duration: number } | null; landing: LayerLanding | null; children: React.ReactNode }) {
   const [frozen] = useState(arrival);
-  if (!web) return <>{children}</>;
+  if (!web) return <Landing {...landing} play={!!landing} style={{ flex: 1 }}>{children}</Landing>;
   return <ScreenTransition kind={frozen?.kind ?? "fade"} initial={!!frozen} duration={frozen?.duration}>{children}</ScreenTransition>;
 }
 
@@ -2079,7 +2112,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   screenTitle: { minWidth: 0 },
   noLetterWrap: Platform.OS === "web" ? ({ whiteSpace: "nowrap" } as object) : {},
   cartState: { ...rtlRow, minHeight: 48, borderRadius: radius.pill, gap: space.xs, paddingHorizontal: space.sm },
-  cartHint: { ...shadow.card, ...rtlRow, position: "absolute", bottom: space.sm, right: space.lg, left: space.lg,
+  cartHintPlace: { position: "absolute", bottom: space.sm, right: space.lg, left: space.lg },
+  cartHint: { ...shadow.card, ...rtlRow,
     backgroundColor: color.brandSoft, borderColor: color.lineStrong, borderWidth: 1, borderRadius: radius.md,
     gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
   unread: { position: "absolute", top: 8, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: color.danger },

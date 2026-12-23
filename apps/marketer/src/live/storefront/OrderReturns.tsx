@@ -3,9 +3,8 @@
 // list tag is a MeaningBadge, the pieces a PartsBar, the receipts an EventTimeline and her profit a Waterfall.
 import React from "react";
 import { View } from "react-native";
-import Animated, { FadeIn, FadeInDown, ReduceMotion } from "react-native-reanimated";
 import { RotateCcw } from "lucide-react-native";
-import { EventTimeline, MeaningBadge, PartsBar, Waterfall } from "@naturecare/ui";
+import { Landing, EventTimeline, MeaningBadge, PartsBar, Waterfall } from "@naturecare/ui";
 import { Card, Row, Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
 import { usePalette } from "../../design/Theme";
@@ -29,9 +28,9 @@ export function OrderReturnTag({ order }: { order: Order }) {
   const label = returnTagLabel(order);
   if (!label) return null;
   return (
-    <Animated.View entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={[rtlRow, { gap: space.xs }]}>
+    <Landing ms={220} style={[rtlRow, { gap: space.xs }]}>
       <MeaningBadge label={label} meaning="attention" icon testID={"order-return-tag-" + order.id} />
-    </Animated.View>
+    </Landing>
   );
 }
 
@@ -44,7 +43,7 @@ export function OrderReturnsCard({ order, hideAmounts }: { order: Order; hideAmo
   const full = order.status === "returned";
   const receipts = [...back.receipts].reverse();
   return (
-    <Animated.View entering={FadeInDown.duration(260).reduceMotion(ReduceMotion.System)}>
+    <Landing from="below" ms={260}>
       <Card style={{ gap: space.md }}>
         <View style={[rtlRow, { gap: space.sm, alignItems: "center" }]} testID="order-returns-card">
           <RotateCcw size={20} color={color.warning} />
@@ -75,7 +74,7 @@ export function OrderReturnsCard({ order, hideAmounts }: { order: Order; hideAmo
           }))} />
         </View>}
       </Card>
-    </Animated.View>
+    </Landing>
   );
 }
 

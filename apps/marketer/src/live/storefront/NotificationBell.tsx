@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AppState, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Landing } from "@naturecare/ui";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Bell } from "lucide-react-native";
-import Animated, { FadeIn, FadeOut, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
+import Animated, { FadeOut, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
 import { EASE_OUT, timing } from "../../design/motion";
 import { usePalette } from "../../design/Theme";
 import { useFeedback, useImpact } from "../../design/Feedback";
@@ -56,7 +57,7 @@ export function unreadHint(n: number) {
 }
 // Unread news already reminded about this session (its count and newest notice), so returning home does not ring again.
 let reminded = "";
-const hintIn = FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+const hintIn = { ms: 180, gentle: true } as const;
 const hintOut = FadeOut.duration(160).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 
 /** The bell's voice (owner, 9 December 2026): a notice arriving rings it (bell_new); unread news found on the home
@@ -93,11 +94,9 @@ function useBellCue(notices: Notice[] | undefined, unread: number) {
 }
 function BellHint({ text }: { text: string }) {
   const color = usePalette();
-  return <Animated.View entering={hintIn} exiting={hintOut} pointerEvents="none" testID="bell-unread-hint"
-    accessible accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={text}
-    style={[styles.hint, shadow.card, { backgroundColor: color.ink }]}>
+  return <Animated.View exiting={hintOut} pointerEvents="none" style={styles.hintPlace}><Landing {...hintIn} testID="bell-unread-hint" accessible accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={text} style={[styles.hint, shadow.card, { backgroundColor: color.ink }]}>
     <Txt kind="caption" style={{ color: color.surface, fontFamily: "ArabicBold" }} numberOfLines={2}>{text}</Txt>
-  </Animated.View>;
+  </Landing></Animated.View>;
 }
 
 /** The phone's notification state for the bell: read when it appears and whenever the app comes back to the front. */
@@ -199,6 +198,7 @@ function ClassicBell({ notices, unread, open, expanded }: { notices?: Notice[]; 
 }
 const styles = StyleSheet.create({
   badge: { position: "absolute", top: 0, right: -3, minWidth: 20, height: 20, paddingHorizontal: 3, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  hint: { position: "absolute", top: 46, left: -6, width: 196, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.md, zIndex: 20 },
+  hintPlace: { position: "absolute", top: 46, left: -6, width: 196, zIndex: 20 },
+  hint: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.md },
   count: { fontSize: 11, lineHeight: 17, textAlign: "center", writingDirection: "ltr" },
 });

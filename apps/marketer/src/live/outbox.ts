@@ -3,11 +3,16 @@ import { sellerStorage } from "./web/salesAccess";
 import { supervisorApp } from "./variant";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
-import { service, ServerError } from "./api";
+import { rpc, service, ServerError } from "./api";
 import { vault } from "./vault";
-import { priceMoved, quoteChange, readOutbox, type OutboxEntry } from "./storefront/outboxModel";
+import { accepted, asksFirst, expressReview, quoteChange, readOutbox, refusedPrice, retried, type OutboxEntry } from "./storefront/outboxModel";
+import { splitAreas, type Policy } from "./storefront/expressLive";
 import { createSyncScheduler } from "../../../../packages/naturecare-ui/src/syncScheduler";
 import { OUTBOX_RETRY } from "./workspaceSync";
+
+/** The area's Express terms; unread for any reason, the order stays kept and is tried again (never called a refusal of it). */
+const expressTerms = (area: string) => rpc<Record<string, Policy | string>>("express_areas", {}).then((all) => splitAreas(all).areas[area] as Policy | undefined,
+  (e) => { throw new ServerError((e as Error).message, false, true, e instanceof ServerError ? e.status : undefined); });
 
 // The phone's queue of orders confirmed without a connection, stored encrypted per account. Each entry is sent in
 // turn when the server answers again: on opening the app, when it returns to the foreground, when the connection comes
@@ -60,16 +65,20 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
         try {
           let packet = entry.packet;
           if (!packet.p_revision) {
-            const quote = await service.quote(packet.p_province, packet.p_area, packet.p_items, packet.p_options, undefined, undefined, supervisorSale);
+            const asks = asksFirst(entry);
+            const [quote, terms] = await Promise.all([service.quote(packet.p_province, packet.p_area, packet.p_items, packet.p_options, undefined, undefined, supervisorSale),
+              asks ? expressTerms(packet.p_area) : undefined]);
+            // She chose Express for it: it waits for her at the terms of now, and is never sent as regular delivery instead.
+            if (asks) { await patch(entry.id, expressReview(entry, quote, terms)); continue; }
             const reason = quoteChange(entry.expected, quote);
             if (reason) {
               await patch(entry.id, { state: "review", review: { revision: quote.revision, items_total: quote.items_total,
-                delivery_fee: quote.delivery_fee, total: quote.total, reason } });
+                delivery_fee: quote.delivery_fee, total: quote.total, reason, priced: quote } });
               continue;
             }
             packet = { ...packet, p_revision: quote.revision };
             // The fixed revision is stored before the order leaves the phone, so every resend is the same packet.
-            await patch(entry.id, { packet, expected: { ...entry.expected, delivery_fee: quote.delivery_fee, total: quote.total } });
+            await patch(entry.id, { packet, priced: quote, expected: { ...entry.expected, delivery_fee: quote.delivery_fee, total: quote.total } });
           }
           await patch(entry.id, { reached: true, attempts: entry.attempts + 1 });
           const orderId = await service.submit(packet, supervisorSale);
@@ -77,11 +86,9 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
           sent.current(entry, orderId);
         } catch (problem) {
           const error = problem instanceof ServerError ? problem : null;
-          if (error?.definitive && priceMoved(error.message) && entry.attempts < 4) {
-            // The server refused the old price before creating anything: price it again and ask her.
-            await patch(entry.id, { packet: { ...entry.packet, p_revision: "" }, state: "queued", reached: false });
-            continue;
-          }
+          // Express goes out only on her word, so asking her again is never a loop; a price alone is asked again four times.
+          const again = error?.definitive && (entry.packet.p_service || entry.attempts < 4) ? refusedPrice(entry, error.message) : null;
+          if (again) { await patch(entry.id, again); continue; }
           if (error?.definitive) {
             await patch(entry.id, { state: "failed", error: error.message });
             continue;
@@ -100,15 +107,15 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
     void flush();
   }, [commit, flush]);
   const retry = useCallback(async (id: string) => {
-    await patch(id, { state: "queued", error: undefined });
+    const entry = list.current.find((e) => e.id === id);
+    if (entry) await patch(id, retried(entry));
     void flush();
   }, [patch, flush]);
-  /** She accepts the new price the server quoted: the entry is sent with that revision. */
-  const accept = useCallback(async (id: string) => {
+  /** She accepts the new price the server quoted (`regular`: without her Express): the entry is sent with that revision. */
+  const accept = useCallback(async (id: string, regular?: boolean) => {
     const entry = list.current.find((e) => e.id === id);
     if (!entry?.review) return;
-    await patch(id, { state: "queued", review: undefined, packet: { ...entry.packet, p_revision: entry.review.revision },
-      expected: { ...entry.expected, items_total: entry.review.items_total, delivery_fee: entry.review.delivery_fee, total: entry.review.total } });
+    await patch(id, accepted(entry, regular));
     void flush();
   }, [patch, flush]);
   const remove = useCallback((id: string) => commit(list.current.filter((e) => e.id !== id)), [commit]);

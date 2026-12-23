@@ -1345,8 +1345,23 @@ def _():
     shot("47-shared-account")
     tap("الرئيسية", exact=True, scroll=False)
     wait_storefront()
-    tap("NatureCare Plus — المكافآت والنمو", exact=True, scroll=False)
-    find("مكافآتي", timeout=30, scroll=False)
+    # Run 51293129677 (API 35): the floating Plus flower can hop off its corner, by design, between the dump and the
+    # tap, which then opens the product card under it. Only that is aimed again; a Plus that does not open still fails.
+    for attempt in range(3):
+        tap("NatureCare Plus — المكافآت والنمو", exact=True, scroll=False)
+        try:
+            find("مكافآتي", timeout=30, scroll=False)
+            break
+        except RuntimeError as missing:
+            if attempt == 2:
+                raise
+            try:
+                # The product page's own title, exactly: a storefront card's hint contains the same words.
+                find("تفاصيل المنتج", exact=True, timeout=4, scroll=False)
+            except RuntimeError:
+                raise missing
+            adb("shell", "input keyevent KEYCODE_BACK")
+            wait_storefront()
     shot("48-shared-plus")
     stop_recording()
     return {}

@@ -24,7 +24,7 @@ import {
 } from "../domain/stock";
 import type { Snapshot } from "../domain/types";
 import { packDone, packPairs, pairRow, type PackAction, type PackState } from "../domain/packs";
-import { useToast, type PackFlow } from "@naturecare/ui";
+import { landRun, useToast, type PackFlow } from "@naturecare/ui";
 import { PackCard, PackSheet } from "./Packs";
 
 const native = Platform.OS !== "web";
@@ -77,9 +77,9 @@ function SwapIn({ identity, children }: { identity: string; children: React.Reac
       first.current = false;
       return;
     }
-    if (!motion) return;
+    if (!motion) { v.setValue(1); return; }
     v.setValue(0);
-    Animated.timing(v, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+    return landRun(Animated.timing(v, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: native }), () => v.setValue(1), 240);
   }, [identity, motion, v]);
   return <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
 }

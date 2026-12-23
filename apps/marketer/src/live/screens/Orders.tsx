@@ -7,7 +7,7 @@ import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWi
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { createPaneOffset } from "../web/paneOffset";
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
-import Animated, { FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
 import { OrdersTemplate, RegionProblem } from "../storefront/LoadingTemplates";
 import { continuous, font, space } from "../../design/tokens";
@@ -42,7 +42,7 @@ import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches
 import { WebRefreshButton } from "../storefront/WebRefresh";
 import { activeOrderFilters, applyButton, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, dateRangeProblem, rememberSearch, toolbarFlags, toolbarScroll, topArea, type OrderPreset, type ToolbarFlags, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
-import { DealLineTag, DuplicateMark, FreeLineTag, dealLineRegular, dealLineTag, OfferLineTag, OfferPrice, RefreshControl, SkeletonBlock, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
+import { Landing, DealLineTag, DuplicateMark, FreeLineTag, dealLineRegular, dealLineTag, OfferLineTag, OfferPrice, RefreshControl, SkeletonBlock, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
   TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
 
 const groups = [
@@ -557,8 +557,8 @@ function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder 
       {(expanded ? events : events?.slice(-2))?.map((e, index) => {
         const n = expanded ? index : Math.max(0, (events?.length ?? 0) - 2) + index;
         return (
-        <Animated.View key={`${e.at}-${n}`}
-          entering={n === (events?.length ?? 0) - 1 ? FadeIn.duration(240).reduceMotion(ReduceMotion.System) : undefined}
+        <Landing key={`${e.at}-${n}`}
+          ms={240} play={n === (events?.length ?? 0) - 1}
           style={{ flexDirection: "row-reverse", gap: space.md, alignItems: "flex-start" }}>
           <View style={{ alignItems: "center", width: 14, paddingTop: 8 }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: e.kind === "partial_return" ? color.warning : e.status === "delivered" ? color.success :
@@ -577,7 +577,7 @@ function Timeline({ order, shipping }: { order: Order; shipping?: ShippingOrder 
             {e.kind === "payment_method" && !!e.note && <Txt kind="small" tone="soft">{e.note}</Txt>}
             <Txt kind="caption" tone="faint">{formatDate(e.at)}</Txt>
           </View>
-        </Animated.View>
+        </Landing>
       ); })}
       {shipping?.reassigned && <ShippingOutcome shipping={shipping} />}
       {(events?.length ?? 0) > 2 && <Button title={expanded ? "اختصار المراحل" : `عرض كل المراحل (${events!.length})`} variant="ghost" small onPress={() => setExpanded(!expanded)} />}

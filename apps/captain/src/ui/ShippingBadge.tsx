@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AppState, Animated, Platform, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { ease } from "@naturecare/ui";
+import { landRun, Landing, ease } from "@naturecare/ui";
 import { Text, Icon, useTheme, useMotion, toneColors } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { ShippingGlyph, shippingMotion } from "./ShippingMotion";
@@ -109,6 +109,7 @@ export function ShippingBadge({
   }, [copied]);
 
   // The chip changes in two beats: the old one leaves, the new one arrives; the swap is one state change between them.
+  const leaving = useRef(false);
   const op = useAnimatedValue(1), ty = useAnimatedValue(0), sc = useAnimatedValue(1);
   useEffect(() => {
     if (stage === shown) return;
@@ -117,19 +118,21 @@ export function ShippingBadge({
     if (!motion) { setShown(stage); return; }
     const arrive = () => {
       if (!alive.current) return;
+      leaving.current = false;
       setShown(stage);
       op.setValue(0); ty.setValue(0); sc.setValue(0.9);
-      Animated.parallel([
+      landRun(Animated.parallel([
         Animated.timing(op, { toValue: 1, duration: shippingMotion.stage.in, easing: ease.out, useNativeDriver: native }),
         Animated.timing(sc, { toValue: 1, duration: shippingMotion.stage.in, easing: ease.pop, useNativeDriver: native }),
-      ]).start();
+      ]), () => { if (!leaving.current) { op.setValue(1); sc.setValue(1); } }, shippingMotion.stage.in);
     };
+    leaving.current = true;
     const leave = Animated.parallel([
       Animated.timing(op, { toValue: 0, duration: shippingMotion.stage.out, easing: ease.out, useNativeDriver: native }),
       Animated.timing(ty, { toValue: -6, duration: shippingMotion.stage.out, easing: ease.out, useNativeDriver: native }),
     ]);
-    leave.start(({ finished }) => { if (finished) arrive(); });
-    return () => leave.stop();
+    // The new stage arrives when the old one has left, or soon after its time if that never reports.
+    return landRun(leave, arrive, shippingMotion.stage.out);
   }, [stage, shown, motion, op, ty, sc]);
 
   const meta = shippingStages[shown];
@@ -248,13 +251,5 @@ export function ShippingBadge({
 
 /** The details arrive with a short rise and fade (280ms, native); with reduced motion they are simply there. */
 function DetailsIn({ children }: { children: React.ReactNode }) {
-  const motion = useMotion();
-  const v = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) { v.setValue(1); return; }
-    const a = Animated.timing(v, { toValue: 1, duration: shippingMotion.stage.in, easing: ease.out, useNativeDriver: native });
-    a.start();
-    return () => a.stop();
-  }, [motion, v]);
-  return <Animated.View style={{ gap: 4, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>{children}</Animated.View>;
+  return <Landing from={{ y: 6 }} ms={shippingMotion.stage.in} style={{ gap: 4 }}>{children}</Landing>;
 }

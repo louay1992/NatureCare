@@ -14,6 +14,7 @@ import React, { memo, useCallback, useEffect, useImperativeHandle, useMemo, useR
 import { Animated, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, SectionList, Text, TextInput, View, useWindowDimensions,
   type GestureResponderEvent, type LayoutRectangle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
+import { landRun } from "./readableFade";
 import { isLight, withAlpha } from "./color";
 import type { HapticHandler } from "./haptics";
 import { Chevron, T, rtlRow, touch, useType } from "./internal";
@@ -137,11 +138,11 @@ function PlaceField({ label, placeholder, value, error, onPress, delay, area = f
     land.stopAnimation(); flash.stopAnimation();
     if (!value || reduced) { land.setValue(value ? 1 : 0); flash.setValue(0); return; }
     land.setValue(0);
-    Animated.parallel([
+    return landRun(Animated.parallel([
       Animated.timing(land, { toValue: 1, duration: placeTiming.land, delay, easing: ease.out, useNativeDriver: native }),
       Animated.sequence([Animated.delay(delay), Animated.timing(flash, { toValue: 1, duration: 110, easing: ease.out, useNativeDriver: native }),
         Animated.timing(flash, { toValue: 0, duration: 320, easing: ease.out, useNativeDriver: native })]),
-    ]).start();
+    ]), () => { land.setValue(1); flash.setValue(0); }, delay + 430);
   }, [value, reduced, delay, land, flash]);
   const edge = error ? theme.danger : theme.fieldLine ?? theme.inkSoft;
   return (
@@ -175,6 +176,9 @@ function PlaceField({ label, placeholder, value, error, onPress, delay, area = f
 // passing the open position), carrying the panel's speed.
 const HOME_STIFFNESS = 300;
 const home = { stiffness: HOME_STIFFNESS, damping: 2 * Math.sqrt(HOME_STIFFNESS), mass: 1 } as const;
+/** When that spring is over even from the foot of a tall panel (under a thousandth of a dp away): its end is not waited for
+ *  past this. */
+const HOME_MS = 1100;
 
 const stampOf = (e: GestureResponderEvent) => {
   const t = e.nativeEvent.timestamp;
@@ -249,10 +253,11 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
 
   useEffect(() => {
     const open = { toValue: 1, duration: reduced ? 150 : duration.screen, easing: ease.drawer, useNativeDriver: native };
-    Animated.timing(show, open).start();
-    Animated.timing(rise, open).start();
+    // Open for good even if its animation never reports; a sheet already on its way down is left to go.
+    const settle = landRun(Animated.parallel([Animated.timing(show, open), Animated.timing(rise, open)]),
+      () => { if (!closing.current) { show.setValue(1); rise.setValue(1); } }, open.duration);
     const pending = timers.current;
-    return () => { pending.forEach(clearTimeout); };
+    return () => { pending.forEach(clearTimeout); settle(); };
   }, [show, rise, reduced]);
 
   // `release` comes only from a drag let go to close: where the panel was (dp) and how fast her finger was moving down
@@ -297,9 +302,13 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
     const goHome = (velocity: number) => {
       const run = ++springs.current;
       moving.current = true;
-      Animated.spring(drag, { toValue: 0, velocity, ...home, useNativeDriver: native }).start(() => {
-        if (springs.current === run) moving.current = false;
-      });
+      // The panel is home and her touches reach the page again, even if the spring's end is never told. A grab counts as
+      // a new run, so this one then does nothing.
+      landRun(Animated.spring(drag, { toValue: 0, velocity, ...home, useNativeDriver: native }), () => {
+        if (springs.current !== run) return;
+        drag.setValue(0);
+        moving.current = false;
+      }, HOME_MS);
     };
     return PanResponder.create({
       onStartShouldSetPanResponderCapture: () => moving.current && !closing.current,
@@ -358,8 +367,7 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
   useEffect(() => {
     if (!swaps) return;
     const run = Animated.timing(swap, { toValue: 1, duration: reduced ? 150 : 260, easing: ease.out, useNativeDriver: native });
-    run.start(({ finished }) => { if (finished) setLeaving(null); });
-    return () => run.stop();
+    return landRun(run, () => { swap.setValue(1); setLeaving(null); }, 260);
   }, [swaps, swap, reduced]);
   const type = (text: string) => {
     if (planting) return;
@@ -382,7 +390,8 @@ function PlaceSheet({ provinces, areas, province, area, suggestions, words, star
     if (!flight || flight.to) return;
     setFlight({ ...flight, to: { ...layout, y: layout.y + bodyTop } });
     fly.setValue(0);
-    Animated.timing(fly, { toValue: 1, duration: 300, easing: ease.out, useNativeDriver: native }).start(() => setFlight(null));
+    // The name in the bar and its back button wait for the pill: they come even if its end is never told.
+    landRun(Animated.timing(fly, { toValue: 1, duration: 300, easing: ease.out, useNativeDriver: native }), () => setFlight(null), 300);
   };
   const back = () => {
     if (planting || closing.current) return;
@@ -609,7 +618,7 @@ function AreaList({ list, area, planting, onPick, bottomInset, header, empty }: 
   const reveal = () => {
     if (revealed.current) return;
     revealed.current = true;
-    Animated.timing(shown, { toValue: 1, duration: reduced ? 120 : 160, easing: ease.out, useNativeDriver: native }).start(() => setWide(false));
+    landRun(Animated.timing(shown, { toValue: 1, duration: reduced ? 120 : 160, easing: ease.out, useNativeDriver: native }), () => { shown.setValue(1); setWide(false); }, 160);
   };
   const aim = () => {
     if (!target) return;

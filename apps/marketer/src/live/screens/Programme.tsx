@@ -17,9 +17,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { CloudOff, Gift, Megaphone, Palette, Star, Target, TrendingUp } from "lucide-react-native";
-import { PORTAL_MOTION, RefreshControl, StatePanel, useToast } from "@naturecare/ui";
+import { Landing, PORTAL_MOTION, RefreshControl, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
-import Animated, { FadeInUp, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { Banner, Button } from "../../design/kit";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
@@ -99,8 +99,7 @@ const softIn = (ms: number) => ({ animationName: { from: { opacity: 0.4 }, to: {
 /** Plus arriving from the floating portal: the membership card, the tabs and the content rise into place one after the
  * other (50 ms apart, 200 ms each, 10 dp) as the portal's surface melts away over them. They mount under the surface,
  * so they wait a moment of its melt (40 ms): they rise in sight, not under it. */
-const portalArrival = (step: number) =>
-  FadeInUp.delay(VEIL.rise + step * PORTAL_MOTION.stagger).duration(200).easing(EASE_OUT).withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] });
+const portalArrival = (step: number) => ({ from: { y: 10 }, ms: 200, delay: VEIL.rise + step * PORTAL_MOTION.stagger } as const);
 /** The card grows when a seasonal scene with a title arrives (or shrinks when it ends): the card's frame, the tabs and the
  * content glide to their new places instead of jumping (none of this under reduced motion). */
 const glide = LinearTransition.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
@@ -297,7 +296,7 @@ export function ProgrammeScreen({
   const [firstTab] = useState(nav.place.tab);
   const [tabChanged, setTabChanged] = useState(false);
   if (!tabChanged && nav.place.tab !== firstTab) setTabChanged(true);
-  const enter = (step: number) => (arriving ? portalArrival(step) : undefined);
+  const enter = (step: number) => ({ ...portalArrival(step), play: arriving });
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null),
     layout = useRef({ y: 0, view: 0, tabs: -1, section: -1, sections: -1, card: -1, cardHeight: 0, want: false }),
     stored = useRef<CelebrationMemory | null | undefined>(undefined);
@@ -797,20 +796,20 @@ export function ProgrammeScreen({
       refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} tintColor={c.brand} />}
     >
       <WebRefreshBar refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} />
-      <Animated.View entering={enter(0)} layout={reduced ? undefined : glide} ref={webUnpin}>
+      <Animated.View layout={reduced ? undefined : glide} ref={webUnpin}><Landing {...enter(0)}>
         <PlusHeader owner={owner} revised={revised} name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
           onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party}
           still={!!offer || !!selected || !!voucher || !!party?.open} />
-      </Animated.View>
+      </Landing></Animated.View>
       {assistant}
       {placeReady && (
-        <Animated.View entering={enter(1)} layout={reduced ? undefined : glide} ref={webUnpin} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}>
+        <Animated.View layout={reduced ? undefined : glide} ref={webUnpin} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}><Landing {...enter(1)}>
           <PlusTabs label="أقسام NatureCare Plus" items={tabs} value={tab} onChange={(next) => {
             if (next === "studio") onStudio?.();
             else if (next === "ads") onAds?.();
             else choose(next);
           }} />
-        </Animated.View>
+        </Landing></Animated.View>
       )}
       {tab !== "goals" && !firstLoad && !!error && (
         <Banner tone="warning" message={stale ? `${error} تُعرض آخر نسخة وصلت في هذه الجلسة، وقد لا تكون محدّثة.` : error}
@@ -824,9 +823,9 @@ export function ProgrammeScreen({
       {placeReady && (
         // The arriving tab starts at 40% and settles in 160 ms (a CSS animation on mount: no layout animation, so nothing is
         // lifted or offset while the page scrolls): never an empty frame, and no leaving copy that could still take a tap.
-        <Animated.View key={tab} entering={byPortal && !tabChanged ? enter(2) : undefined} layout={reduced ? undefined : glide} ref={webUnpin}
-          style={[s.section, !reduced && (!byPortal || tabChanged) && softIn(PLUS_MOTION.content)]} testID={`plus-tab-${tab}`}
-          onLayout={(e) => { layout.current.section = e.nativeEvent.layout.y; revealGarden(); }}>
+        <Animated.View key={tab} layout={reduced ? undefined : glide} ref={webUnpin}
+          style={!reduced && (!byPortal || tabChanged) && softIn(PLUS_MOTION.content)} testID={`plus-tab-${tab}`}
+          onLayout={(e) => { layout.current.section = e.nativeEvent.layout.y; revealGarden(); }}><Landing {...enter(2)} play={arriving && byPortal && !tabChanged} style={s.section}>
           {/* «استثماري»: the introduction exactly as before while the server has no section or keeps it off; the wallet
               and its entries once the server opens it for this account. */}
           {tab === "invest" && (onInvest ? <InvestTab owner={owner} hidden={hidden} turn={sectionTurn} onOpen={onInvest} /> : <InvestIntro />)}
@@ -871,7 +870,7 @@ export function ProgrammeScreen({
                 busy={busy || !!pending} quiet={quiet} browse={browse} requested={id}
                 onRetry={() => void refresh()} onClaim={claimGoal} onTrack={() => go("rewards", "claims")} onVouchers={() => go("rewards", "vouchers")} />;
             }} />}
-        </Animated.View>
+        </Landing></Animated.View>
       )}
       {!placeReady && <ClubSkeleton layout={rewardsLayout ?? "cards"} />}
       {needsRewardSheets && !rewardSheets && <Sheet title="تفاصيل الجائزة" onClose={dismissSheetsPlaceholder} holdClose={dismissSheetsPlaceholder}>

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { LANDING_GRACE, landFade } from "@naturecare/ui/src/readableFade";
 import { WheelMedallion } from "./WheelMedallion";
 import { Txt } from "../../design/kit";
 import { maskMoney } from "../storefront/club";
@@ -50,7 +51,8 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, season = "
   const audio = useRef(play);
   const drawId = draw?.id;
   const slices = useMemo(() => wheelSectors(prizes), [prizes]);
-  const landed = slices.find(({ prize }) => prize.id === draw?.prize_id);
+  const stopsAt = slices.findIndex(({ prize }) => prize.id === draw?.prize_id);
+  const landed = slices[stopsAt];
   const target = landed?.mid;
   const edges = useMemo(() => slices.map(s => s.start), [slices]);
   const moving = !!drawId && !skip && !reduced && active && target !== undefined;
@@ -111,18 +113,25 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, season = "
       return;
     }
     stop.set(plan.stop);
-    angle.set(withTiming(plan.stop, {
-      duration: SPIN_MS, easing: Easing.bezier(.35, .01, .15, 1), reduceMotion: ReduceMotion.System,
-    }, finished => {
-      if (finished) {
-        gleam.set(withSequence(ReduceMotion.System, withTiming(1, { duration: 110 }),
-          withTiming(.16, { duration: 170 }, done => {
-            if (done) scheduleOnRN(settle, drawId);
-          })));
-      }
-    }));
-    return () => { cancelAnimation(angle); cancelAnimation(flick); cancelAnimation(gleam); };
-  }, [angle, drawId, flick, gleam, moving, settle, target, stop]);
+    // Her prize is told after the spin and its gleam, and even if their end never is: the wheel then stands at the prize.
+    return landFade(ended => {
+      angle.set(withTiming(plan.stop, {
+        duration: SPIN_MS, easing: Easing.bezier(.35, .01, .15, 1), reduceMotion: ReduceMotion.System,
+      }, finished => {
+        if (finished) {
+          gleam.set(withSequence(ReduceMotion.System, withTiming(1, { duration: 110 }),
+            withTiming(.16, { duration: 170 }, done => {
+              if (done) scheduleOnRN(ended);
+            })));
+        }
+      }));
+      return () => { cancelAnimation(angle); cancelAnimation(flick); cancelAnimation(gleam); };
+    }, () => {
+      angle.set(plan.stop);
+      read(now => now?.id === drawId && now.index === stopsAt ? now : { id: drawId, index: stopsAt });
+      settle(drawId);
+    }, SPIN_MS + 280 + LANDING_GRACE);
+  }, [angle, drawId, flick, gleam, moving, settle, stopsAt, target, stop]);
 
   const rotation = useAnimatedStyle(() => ({ transform: [{ rotate: `${angle.get()}deg` }] }));
   const pointer = useAnimatedStyle(() => ({ transform: [{ rotate: `${flick.get()}deg` }] }));

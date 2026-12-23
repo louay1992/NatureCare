@@ -15,6 +15,7 @@
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { landRun } from "./readableFade";
 import { changesCount, type Change } from "./draft";
 import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -31,8 +32,7 @@ function alpha(color: string, a: number) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-const run = (value: Animated.Value, toValue: number, ms: number, done?: (finished: boolean) => void) =>
-  Animated.timing(value, { toValue, duration: ms, easing: ease.out, useNativeDriver: native }).start(({ finished }) => done?.(finished));
+const run = (value: Animated.Value, toValue: number, ms: number) => Animated.timing(value, { toValue, duration: ms, easing: ease.out, useNativeDriver: native }).start();
 
 /** A pressable that dips to 0.97 over 120ms and comes back in 120ms (at once under reduced motion, so it still shows). */
 export function Press({ label, onPress, disabled, style, children, testID }: {
@@ -69,9 +69,12 @@ export function ChangesBar({ count, onDiscard, onReview, disabled = false, idle,
   const quiet = useRef(new Animated.Value(count > 0 ? 0 : 1)).current;
   const pop = useRef(new Animated.Value(1)).current;
   const last = useRef(count);
+  // The bar holds the way to her review: it ends whole even if its fade never reports, unless it is already sinking away.
+  const appearIn = (ms: number) => landRun(Animated.timing(fade, { toValue: 1, duration: ms, easing: ease.out, useNativeDriver: native }),
+    () => { if (last.current > 0) { fade.setValue(1); lift.setValue(1); setMoving(false); } }, ms);
   useEffect(() => {
     // Mounted with changes already (the bar back from the leave question): a short fade only.
-    if (count > 0) run(fade, 1, FADE, () => setMoving(false));
+    if (count > 0) appearIn(FADE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -83,7 +86,7 @@ export function ChangesBar({ count, onDiscard, onReview, disabled = false, idle,
       if (before === 0) {
         setMoving(true);
         run(quiet, 0, FADE);
-        run(fade, 1, reduced ? FADE : 240, () => setMoving(false));
+        appearIn(reduced ? FADE : 240);
         if (!reduced) run(lift, 1, 240); else lift.setValue(1);
       } else if (before !== count && !reduced) {
         Animated.sequence([
@@ -93,11 +96,11 @@ export function ChangesBar({ count, onDiscard, onReview, disabled = false, idle,
       }
     } else if (before > 0) {
       setMoving(true);
-      run(quiet, 1, FADE);
+      landRun(Animated.timing(quiet, { toValue: 1, duration: FADE, easing: ease.out, useNativeDriver: native }), () => { if (last.current === 0) quiet.setValue(1); }, FADE);
       if (!reduced) run(lift, 0, 160);
-      run(fade, 0, reduced ? FADE : 160, (finished) => {
-        if (finished && last.current === 0) { setShown(false); setMoving(false); }
-      });
+      // Gone even if its fade never reports, so it never lies over the line that takes its place.
+      landRun(Animated.timing(fade, { toValue: 0, duration: reduced ? FADE : 160, easing: ease.out, useNativeDriver: native }),
+        () => { if (last.current === 0) { setShown(false); setMoving(false); } }, reduced ? FADE : 160);
     }
   }, [count, reduced, fade, lift, quiet, pop]);
   const fill = theme.brandFill ?? theme.brand;
@@ -160,8 +163,7 @@ export function ChangeRow({ change, index = 0, onUndo, disabled = false, before,
     if (still) return;
     const anim = Animated.timing(appear, { toValue: 1, duration: reduced ? FADE : 220, delay: reduced ? 0 : Math.min(index, 2) * duration.stagger,
       easing: ease.out, useNativeDriver: native });
-    anim.start();
-    return () => anim.stop();
+    return landRun(anim, () => appear.setValue(1), 220 + 2 * duration.stagger);
     // Only the arrival is staggered; a row that moves up after an undo keeps its place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appear, reduced]);

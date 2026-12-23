@@ -9,6 +9,7 @@ import React, { useEffect, useRef } from "react";
 import { Animated, Easing, View } from "react-native";
 import { native } from "./motion";
 import { T } from "./internal";
+import { landRun } from "./readableFade";
 import { useReduceMotion, useUITheme } from "./theme";
 
 export type Person = { key: string; initials: string; me?: boolean };
@@ -45,9 +46,9 @@ export function PeopleRow({ people, label, max = 6, size = 40, entering, enterMs
     if (reduced) { arrive.setValue(1); done.current?.(); return; }
     arrive.setValue(0);
     const run = Animated.timing(arrive, { toValue: 1, duration: enterMs, easing: ARRIVE, useNativeDriver: native });
-    run.start(({ finished }) => { if (finished) done.current?.(); });
+    const leave = landRun(run, () => { arrive.setValue(1); done.current?.(); }, enterMs);
     // Leaving or changing mid-way lands on the end state; it never replays.
-    return () => { run.stop(); arrive.setValue(1); };
+    return () => { leave(); arrive.setValue(1); };
   }, [present, entering, reduced, arrive, enterMs]);
   const at = shown.findIndex((p) => p.key === entering);
   // The chips after the arriving one start where they stood before it came (one step towards the start side).

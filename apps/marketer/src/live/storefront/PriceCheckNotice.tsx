@@ -1,0 +1,22 @@
+import React, { useEffect, useState } from "react";
+import { AppState, View } from "react-native";
+import { Banner } from "../../design/kit";
+import { space } from "../../design/tokens";
+import { PRICE_CHECK_AFTER, priceCheckMessage } from "./priceCheck";
+
+/** The prices on screen are not confirmed yet: a store-wide offer is being prepared on the server, or a check got no
+ *  answer (App `unconfirmedAt`: when the server last confirmed them). She keeps browsing, and the line leaves by itself
+ *  with the answer that confirms them. It waits a moment first, so a check that ends at once says nothing. */
+export function PriceCheckNotice({ since }: { since: number }) {
+  const [now, setNow] = useState<number>();
+  useEffect(() => {
+    const update = () => { if (AppState.currentState === "active") setNow(Date.now()); };
+    const first = setTimeout(update, PRICE_CHECK_AFTER);
+    const timer = setInterval(update, 30_000);
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, []);
+  if (now === undefined) return null;
+  return <View testID="price-check-notice" style={{ paddingHorizontal: space.md }}>
+    <Banner tone="info" message={priceCheckMessage(since, now)} />
+  </View>;
+}

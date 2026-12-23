@@ -4,6 +4,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
+import { landRun } from "../readableFade";
 import { duration, ease, native } from "../motion";
 import { T, rtlRow } from "../internal";
 import { useReduceMotion, useUITheme } from "../theme";
@@ -22,8 +23,7 @@ export function ReadTicks({ state, color, label, testID }: { state: TickState; c
     if (reduced) { show.setValue(1); return undefined; }
     show.setValue(0);
     const fade = Animated.timing(show, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native });
-    fade.start();
-    return () => fade.stop();
+    return landRun(fade, () => show.setValue(1), duration.feedback);
   }, [state, reduced, show]);
   return (
     <Animated.View style={[rtlRow, { gap: 4, opacity: show }]} testID={testID}>

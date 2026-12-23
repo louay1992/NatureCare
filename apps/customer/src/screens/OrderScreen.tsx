@@ -17,6 +17,7 @@ import { StatePanel } from "@naturecare/ui/src/StatePanel";
 import { Timeline } from "@naturecare/ui/src/Timeline";
 import { meaningColors, useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
+import { landRun } from "@naturecare/ui/src/readableFade";
 import { testOrders } from "../config";
 import { arDigits, damascusDate, damascusMoment, money } from "../format";
 import { appointmentWords, deliveryWords, moneyRows, nextWords, NO_APPOINTMENT, NO_COURIER_PHONE, orderLink, receiptLines, RETURN_POLICY, returnsBadge, stageLook,
@@ -181,11 +182,11 @@ function Hero({ order }: { order: OrderDetail }) {
     seen.current = order.stage;
     words.setValue(0);
     const fade = Animated.timing(words, { toValue: 1, duration: reduced ? duration.feedback : duration.enter, easing: ease.out, useNativeDriver: native });
-    if (reduced) { fade.start(); return () => fade.stop(); }
+    // The stage must be read whatever becomes of its animation: landRun shows it even when the end is never reported.
+    if (reduced) return landRun(fade, () => words.setValue(1), duration.feedback);
     mark.setValue(0.86);
     const run = Animated.parallel([fade, Animated.timing(mark, { toValue: 1, duration: duration.pop, easing: ease.pop, useNativeDriver: native })]);
-    run.start();
-    return () => run.stop();
+    return landRun(run, () => { words.setValue(1); mark.setValue(1); }, Math.max(duration.enter, duration.pop));
   }, [order.stage, reduced, words, mark]);
   const slot = order.tab === "active" ? appointmentWords(order.appointment) : null;
   const badge = returnsBadge(order);

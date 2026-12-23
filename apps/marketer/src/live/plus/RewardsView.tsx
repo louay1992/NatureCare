@@ -10,14 +10,14 @@
 // and opens the reward in the middle.
 import React, { useCallback } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import { Landing } from "@naturecare/ui";
 import { CircleCheck, Gift, Heart, Hourglass, PackageX } from "lucide-react-native";
 import { CardGallery, RevealRing, ViewToggle } from "@naturecare/ui/src/CardGallery";
 import { focusIndex } from "@naturecare/ui/src/gallery";
 import { Button, Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
 import { useFeedback } from "../../design/Feedback";
-import { EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
+import { useReducedMotionSetting } from "../../design/motion";
 import { keepUnit, pointsCount } from "../../design/format";
 import { themedStyles, usePalette, useThemeName } from "../../design/Theme";
 import { isDark } from "../../design/palettes";
@@ -175,11 +175,11 @@ export function RewardsResults(p: ViewProps & {
   return (
     <>
       <RewardsViewToggle value={layout} count={p.offers.length} onChange={change} />
-      <Animated.View key={layout} entering={FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}>
+      <Landing key={layout}>
         {layout === "cards"
           ? <RewardGallery {...p} focus={focus} onFocus={onFocus} />
           : <RewardsList {...p} arrival={arrival} onReview={(r) => { onFocus(r.id); p.onReview(r); }} />}
-      </Animated.View>
+      </Landing>
     </>
   );
 }

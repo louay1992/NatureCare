@@ -8,10 +8,10 @@
 // cross-fades 140 ms when its level changes.
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type TextInput } from "react-native";
-import Animated, { cubicBezier, FadeIn, ReduceMotion } from "react-native-reanimated";
+import Animated, { cubicBezier } from "react-native-reanimated";
 import { randomUUID } from "expo-crypto";
 import { Check, Lock, Mountain, Sprout, TrendingUp, Waves, type LucideIcon } from "lucide-react-native";
-import { Segmented } from "@naturecare/ui";
+import { Landing, Segmented } from "@naturecare/ui";
 import { useFeedback, useNotify } from "../../design/Feedback";
 import { Button, Chip, Field, Txt } from "../../design/kit";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
@@ -73,14 +73,14 @@ function FitNote({ fit, hidden }: { fit: GoalFit; hidden: boolean }) {
   const s = useStyles();
   const Icon = FIT_ICON[fit.level];
   return (
-    <Animated.View key={fit.level} entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)} style={s.fit} accessible accessibilityLiveRegion="polite"
+    <Landing key={fit.level} ms={140} style={s.fit} accessible accessibilityLiveRegion="polite"
       accessibilityLabel={`ملاءمة الهدف: ${fit.title}. ${maskMoney(fit.body, hidden)}`} testID="goal-fit">
       <View style={s.fitTile}><Icon size={17} color={c.brand} strokeWidth={1.8} aria-hidden /></View>
       <View style={s.flex}>
         <Txt kind="small" style={s.bold}>{fit.title}</Txt>
         <Txt kind="caption" tone="soft" style={tabular}>{maskMoney(fit.body, hidden)}</Txt>
       </View>
-    </Animated.View>
+    </Landing>
   );
 }
 

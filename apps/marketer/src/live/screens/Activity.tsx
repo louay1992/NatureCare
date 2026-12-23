@@ -6,9 +6,8 @@ import { useSound } from "../../sound/SoundProvider";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { UsersRound, Bell, CalendarClock, ChevronDown, ChevronLeft, CircleCheck, Link2, Megaphone, PackageCheck, ReceiptText, Tag, Undo2, Wallet, X, type LucideIcon, PackageSearch } from "lucide-react-native";
-import Animated, { FadeIn, FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { FlashList, type ViewToken } from "@shopify/flash-list";
-import { RefreshControl, Segmented, SkeletonBlock } from "@naturecare/ui";
+import { Landing, RefreshControl, Segmented, SkeletonBlock } from "@naturecare/ui";
 import { Banner, Button, Card, Empty, Txt } from "../../design/kit";
 import { BrandLoading } from "../../design/BrandLoading";
 import { useFeedback } from "../../design/Feedback";
@@ -257,7 +256,7 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
     {header}
     {!activity && loading ? <View style={styles.skeletons} accessibilityRole="progressbar" accessibilityLabel="نحمّل الإشعارات">
       {Array.from({ length: 6 }, (_, i) => <RowSkeleton key={i} />)}
-    </View> : <Animated.View key={filter + ":" + (kind ?? "")} entering={reduced ? undefined : FadeIn.duration(140)} style={styles.fill}>
+    </View> : <Landing key={filter + ":" + (kind ?? "")} ms={140} style={styles.fill}>
       <FlashList ref={list} data={items} keyExtractor={(item) => item.key} getItemType={(item) => item.type} style={styles.fill}
         contentContainerStyle={styles.page} maintainVisibleContentPosition={{ disabled: true }}
         viewabilityConfig={{ itemVisiblePercentThreshold: 90, minimumViewTime: 250 }} onViewableItemsChanged={viewable}
@@ -275,7 +274,7 @@ export function ActivityScreen({ activity, reload, open, markAll, loading = fals
             ? <BrandLoading compact size={22} label="نحمّل الإشعارات الأقدم…" />
             : <Button title="تحميل إشعارات أقدم" variant="secondary" disabled={loading || busy} onPress={() => void act(olderPage)} />)}
         </View>} />
-    </Animated.View>}
+    </Landing>}
     {choosing && <KindSheet kinds={kindCounts} value={kind} total={byRead.length} onClose={() => setChoosing(false)} onChoose={chooseKind} />}
   </View>;
 }
@@ -334,8 +333,8 @@ function NoticeRow({ notice, hidden, ads, busy, first, last, focus, onFocused, e
     disabled={busy} onPress={() => onOpen(target)}
     style={({ pressed }) => [styles.row, { backgroundColor: pressed ? color.brandSoft : "transparent" }]}>{body}</Pressable>
     : <View ref={node} accessible accessibilityLabel={spoken} style={styles.row}>{body}</View>;
-  return <Animated.View entering={enter >= 0 ? FadeInUp.duration(180).delay(Math.min(enter, 6) * 24).reduceMotion(ReduceMotion.System) : undefined}
-    style={[styles.group, first && styles.groupTop, last && styles.groupEnd, { backgroundColor: color.surface, borderColor: color.line }]}>{row}{line}</Animated.View>;
+  return <Landing from="above" delay={Math.min(enter, 6) * 24} play={enter >= 0}
+    style={[styles.group, first && styles.groupTop, last && styles.groupEnd, { backgroundColor: color.surface, borderColor: color.line }]}>{row}{line}</Landing>;
 }
 
 /** A notice row while the inbox loads: the icon tile and two lines, the kit's placeholder (its light sweeps right to left and
@@ -392,7 +391,7 @@ export function FollowupCard({ task, order, confirm }: { task: Followup; order: 
     try { await confirm(task); } catch (problem) { setError((problem as Error).message); }
     finally { running.current = false; setBusy(false); }
   }
-  return <Animated.View entering={FadeInUp.duration(180).reduceMotion(ReduceMotion.System)}>
+  return <Landing from="above">
     <Card>
       <View style={styles.heading}>
         <Txt kind="heading" style={styles.flex}>لم يردّ الزبون</Txt>
@@ -402,7 +401,7 @@ export function FollowupCard({ task, order, confirm }: { task: Followup; order: 
       {!!error && <Banner tone="warning" message={error} />}
       <Button title="أكّد الزبون الطلب" loading={busy} small onPress={() => void finish()} />
     </Card>
-  </Animated.View>;
+  </Landing>;
 }
 const styles = StyleSheet.create({
   fill: { flex: 1, width: "100%" },

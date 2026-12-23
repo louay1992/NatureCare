@@ -10,16 +10,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
 import { assess } from "../storefront/priceGuidance";
 import { Keyboard, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
-import Animated, {
-  Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, FadeOutDown, ReduceMotion, useAnimatedStyle, withTiming,
-} from "react-native-reanimated";
+import Animated, { Easing, FadeOut, FadeOutDown, ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   BadgePercent, ChevronRight, Eye, EyeOff, FolderPlus, LayoutList, Link2, ListOrdered, Pause, Pencil, Pin, PinOff, Play, Heart, QrCode as QrIcon, Share2, Store, Tags,
 } from "lucide-react-native";
 import { SortableList } from "@naturecare/ui/src/SortableList";
 import { moveItem } from "@naturecare/ui/src/sortable";
-import { CopyCode, GradientFill, MeaningBadge, Segmented, SkeletonList, useReduceMotion, useToast } from "@naturecare/ui";
+import { Landing, CopyCode, GradientFill, MeaningBadge, Segmented, SkeletonList, useReduceMotion, useToast } from "@naturecare/ui";
 import { ShowcaseCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
 import {
   COVER_KEYS, IDENTITY_TITLES, PINS_TITLE, SECTION_TITLES, SHOWCASE_COVERS, SHOWCASE_FILTERS, SHOWCASE_LIMITS,
@@ -71,12 +69,12 @@ const noCart: Item[] = [];
 const noProfits: Record<string, number> = {};
 const noFlight = () => {};
 const problemText = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
-const enter = (delay = 0) => FadeInDown.duration(260).delay(delay).reduceMotion(ReduceMotion.System);
+const enter = (delay = 0) => ({ from: "below", ms: 260, delay } as const);
 // Emil's strong ease-out, as the kit's motion.ts curve for arrivals (the arrange sheet's rows move in SortableList).
 const easeOut = Easing.bezier(0.16, 1, 0.3, 1);
 // The publish bar lives at the bottom edge: it rises into place from below and sinks back, never drops in from above or
 // bounces (it comes and goes with every first edit and every publish, so it stays quiet).
-const barIn = FadeInUp.duration(240).easing(easeOut).reduceMotion(ReduceMotion.System);
+const barIn = { from: "below", ms: 240 } as const;
 const barOut = FadeOutDown.duration(180).reduceMotion(ReduceMotion.System);
 /** A price and its currency never part across lines («32,000» on one line, «ل.س» on the next). */
 const keepTogether = (text: string) => text.replace(/ /g, "\u00A0");
@@ -336,13 +334,13 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       <Segmented label="طريقة عرض المعرض" value={mode} onChange={(m) => switchMode(m)} testID="showcase-mode"
         options={[{ key: "customer", label: "كما يراه الزبون" }, { key: "edit", label: "تحرير" }]} />
       {waiting > 0 && (
-        <Animated.View entering={enter()} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
+        <Animated.View exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}><Landing {...enter()}>
           <Banner tone="warning" message={`${productsCount(waiting)} بلا ربح صالح لا ${waiting === 1 ? "يراه" : "يراها"} زبائنكِ. أضيفي ربحاً لنشرها.`}
             action={editing && filter === "unpublished" ? undefined : { title: "عرضها", onPress: () => switchMode("edit", "unpublished") }} />
-        </Animated.View>
+        </Landing></Animated.View>
       )}
       {editing && (
-        <Animated.View key="tools" entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={{ gap: space.sm }}>
+        <Landing key="tools" ms={200} style={{ gap: space.sm }}>
           {/* Two rows that scroll sideways (right to left) instead of wrapping: the cards stay near the top of the screen. */}
           <RtlRail fade={colors.ivory} accessibilityLabel="تصفية المنتجات" contentContainerStyle={[styles.strip, { paddingHorizontal: layout.gutter }]}
             style={{ marginHorizontal: -layout.gutter }}>
@@ -372,7 +370,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
                 onPress={() => setOpen({ k: "routine", id: r.id })} testID={`showcase-routine-edit-${r.id}`} />
             ))}
           </RtlRail>
-        </Animated.View>
+        </Landing>
       )}
     </View>
   );
@@ -449,8 +447,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
       </>}
 
       {changes > 0 && !viewer && (
-        <Animated.View entering={barIn} exiting={barOut}
-          style={[styles.publishBar, { paddingBottom: space.md + insets.bottom, backgroundColor: colors.surface, borderColor: colors.line }]}>
+        <Animated.View exiting={barOut}><Landing {...barIn} style={[styles.publishBar, { paddingBottom: space.md + insets.bottom, backgroundColor: colors.surface, borderColor: colors.line }]}>
           {/* The button keeps its row beside the words while both fit, and takes the full width under them when they do not
               (a small phone, larger text). A short window (landscape) keeps the count alone. */}
           <View style={[rtlRow, styles.publishRow]}>
@@ -462,7 +459,7 @@ export function ShowcaseScreen({ catalog, profits, saveProfit, hideAmounts, offl
               <Button title="مراجعة ونشر" accent onPress={() => setOpen({ k: "review" })} testID="showcase-review" />
             </View>
           </View>
-        </Animated.View>
+        </Landing></Animated.View>
       )}
 
       {open?.k === "product" && view.lines.get(open.id) && (
@@ -636,11 +633,11 @@ function ProductSheet({ line, card, draft, editing, profits, hideAmounts, link, 
           </View>
         )}
         {editing && pin && (
-          <Animated.View entering={enter()}>
+          <Landing {...enter()}>
             <Field label="سطركِ تحت المنتج" value={note} onChangeText={(t) => setNote(t.slice(0, SHOWCASE_LIMITS.pinNote))} onBlur={saveNote}
               onSubmitEditing={saveNote} returnKeyType="done" maxLength={SHOWCASE_LIMITS.pinNote} placeholder="مثل: أستعمله كل صباح"
               hint={`${note.length}/${SHOWCASE_LIMITS.pinNote} · يقرؤه الزبون على البطاقة. تجنّبي وعود العلاج والشفاء.`} testID="showcase-pin-note" />
-          </Animated.View>
+          </Landing>
         )}
         {link && line.live && <Button small variant="ghost" icon={Link2} title="مشاركة رابط المنتج" onPress={() => void shareLink()} />}
         {!!(card?.summary || card?.description) && (
@@ -918,13 +915,13 @@ function ReviewSheet({ state, name, money, onClose, publish }: {
       footer={<Button title="نشر التغييرات" accent send loading={busy} onPress={() => void run()} testID="showcase-publish" />}>
       <View style={{ gap: space.sm }}>
         {lines.map((l, i) => (
-          <Animated.View key={l.key} entering={enter(Math.min(i, 5) * 45)} style={styles.reviewRow}>
+          <Landing key={l.key} {...enter(Math.min(i, 5) * 45)} style={styles.reviewRow}>
             <View style={[rtlRow, { gap: space.sm, alignItems: "center" }]}>
               <MeaningBadge label={l.meaning === "attention" ? "تنبيه" : l.meaning === "done" ? "جديد" : "تغيير"} meaning={l.meaning} />
               <Txt kind="body" style={[styles.flex, { fontWeight: "700" }]}>{l.title}</Txt>
             </View>
             {!!l.detail && <Txt kind="small" tone="soft">{l.detail}</Txt>}
-          </Animated.View>
+          </Landing>
         ))}
         {!!problem && <Banner tone="danger" message={problem} />}
       </View>

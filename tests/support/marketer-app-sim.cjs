@@ -11,8 +11,10 @@
    The phone: `clock` is virtual (nothing sleeps for real); timers stop while the app is in the background and fire on
    the return, as Android does; a request takes LATENCY each way, reaches the server or not, and fails when the
    connection drops while it is out (its answer is lost, although the server gave it), when the app was away longer than
-   SOCKET_LIFE, or after the app's 15 s; `vault` is the phone's storage and survives `kill()`. The server's own clock is
-   PostgreSQL's and does not jump with the phone's. */
+   SOCKET_LIFE, or after the app's 15 s; `net.travel(way, value)` may give another time ('out': the request; 'in': the
+   answer `value`), a weak network's or a late answer's; `vault` is the phone's storage and survives `kill()`, and
+   `storage` may take its place (the paged copy); `signIn(user)` is Auth's event for another account. The server's own
+   clock is PostgreSQL's and does not jump with the phone's. */
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
@@ -58,8 +60,9 @@ ${piece(APP,'const loadWorkspace = useCallback(','\n  }, []);','App.tsx')}
 ${piece(APP,'const reload = useCallback(','[loadWorkspace, workspaceRequests]);','App.tsx')}
 const boundaryEffect = (nextChangeAt: string | null, changeTick: number) => ${effect(APP,'nextChangeTimer(nextChangeAt','App.tsx')}
 const waitEffect = () => ${effect(APP,'createWaitRetries({','App.tsx')}
+const authEffect = () => { let active = true; ${piece(APP,'const { data } = client.auth.onAuthStateChange((_event, next) => {','\n    });','App.tsx')} };
 const returnEffect = () => { ${piece(APP,'const sub = AppState.addEventListener("change", (st) => {','\n    });','App.tsx')} };`)
- +'\nreturn { reload, boundaryEffect, waitEffect, returnEffect };';
+ +'\nreturn { reload, boundaryEffect, waitEffect, authEffect, returnEffect };';
 const shellText=stripTypeScriptTypes(`
 ${piece(SHELL,'const syncWorkspace = useCallback(','\n  }, [reload]);','Shell.tsx')}
 ${piece(SHELL,'const refresh = useCallback((request','[syncWorkspace]);','Shell.tsx')}
@@ -120,7 +123,7 @@ function createClock(){
  *  loss too short, or too partial, for the system to report). */
 function createNetwork(clock){
  const out=new Set(),listeners=new Set();
- const net={up:true,out,
+ const net={up:true,out,travel:()=>LATENCY,
   listen(fn){listeners.add(fn);fn({isConnected:net.up,isInternetReachable:net.up});return ()=>listeners.delete(fn);},
   drop(){for(const r of [...out])r.fail();},
   lose(){net.up=false;net.drop();for(const f of [...listeners])f({isConnected:false,isInternetReachable:false});},
@@ -132,7 +135,7 @@ function createNetwork(clock){
 /** One launch of the app for `user`. `server(name,args)` runs an RPC (rejects with PostgreSQL's error); `vault` is the
  *  phone's storage; `watch` hears each catalogue drawn (`shown`), each catalogue sync ended (`ran`) and each sync RPC the
  *  server answered, before the answer travels back (`answered`). */
-function launch({user,supervisor=false,clock,net,vault,server,random,watch}){
+function launch({user,supervisor=false,clock,net,vault,storage,server,random,watch}){
  const app={alive:true,active:true,leftAt:0,longAway:-1,due:[],log:[]};
  // ---- The phone ----
  const setTimer=(fn,ms)=>{
@@ -162,13 +165,13 @@ function launch({user,supervisor=false,clock,net,vault,server,random,watch}){
       const code=answer.error.code,definitive=!['55P03','57014','42501'].includes(code);
       end(()=>reject(new ServerError(answer.error.message,definitive,['55P03','57014'].includes(code),definitive?400:500,code)));
      }else end(()=>resolve(answer.value));
-    },LATENCY);
+    },net.travel('in',answer.value));
     watch.answered?.(app,name,args,answer.value);
    });
-  },LATENCY);
+  },net.travel('out'));
  });
  // ---- React's part: state applied at once, effects run again when what they depend on moved ----
- const state={snapshot:null,cachedAt:undefined,stale:false,nextChangeAt:null,changeTick:0,parts:load.idleParts,error:''};
+ const state={snapshot:null,cachedAt:undefined,unconfirmedAt:undefined,stale:false,nextChangeAt:null,changeTick:0,parts:load.idleParts,error:''};
  const ref=current=>({current});
  const snapshotRef=ref(null);
  let scheduled=false,effects={};
@@ -201,22 +204,22 @@ function launch({user,supervisor=false,clock,net,vault,server,random,watch}){
   digest:async text=>crypto.createHash('sha256').update(text,'utf8').digest('hex'),
  };
  const driver=drv.createCatalogueSync(io);
- const catalogueSync=ref(null),waitPlan=ref(null);
+ const catalogueSync=ref(null),waitPlan=ref(null),copyFollowUp=ref(load.createCopyFollowUp());
  const workspaceRequests=load.createWorkspaceRequests();
  const nothing=()=>{},no=async()=>undefined;
  const unknown=[];
- const store={get:async k=>(vault.has(k)?JSON.parse(vault.get(k)):null),set:async(k,v)=>{if(app.alive)vault.set(k,JSON.stringify(v));},remove:async k=>{if(app.alive)vault.delete(k);}};
+ const store=storage?{get:k=>storage.get(k),set:async(k,v)=>{if(app.alive)await storage.set(k,v,()=>app.alive);},remove:async k=>{if(app.alive)await storage.remove(k);}}:{get:async k=>(vault.has(k)?JSON.parse(vault.get(k)):null),set:async(k,v)=>{if(app.alive)vault.set(k,JSON.stringify(v));},remove:async k=>{if(app.alive)vault.delete(k);}};
  const shown={catalog:null};
  const scope={
   unknown,AppState,Date:PhoneDate,Math:phoneMath,setTimeout:setTimer,clearTimeout:clearTimer,
   useCallback:f=>f,useEffect:f=>f(),ServerError,
   ...load,...sync,supervisorWorkspace,activeSupervisor,sellerWorkspace,keepsSnapshot,
-  stateFromCatalog:merge.stateFromCatalog,nextWaitPlan:drv.nextWaitPlan,failedWaitPlan:drv.failedWaitPlan,
+  stateFromCatalog:merge.stateFromCatalog,nextWaitPlan:drv.nextWaitPlan,CATCH_UP:drv.CATCH_UP,failedWaitPlan:drv.failedWaitPlan,
   createWaitRetries:deps=>load.createWaitRetries({...deps,timers:{set:setTimer,clear:clearTimer}}),
   supervisorApp:supervisor,sharedSalesWeb:false,
   owner:ref(user),currentSessionId:ref('session-'+user),sessionRef:ref({expires_at:4e9}),downloadRef:ref(false),
   claimTicket:ref(null),existingProof:ref(false),lockRef:ref({app:false}),trustKey:id=>'trust.'+id,otp:{claim:no,trust:no},
-  shown:ref({owner:user,catalog:false,orders:false}),confirmed:ref({owner:user}),snapshotRef,catalogueSync,waitPlan,
+  shown:ref({owner:user,catalog:false,orders:false}),confirmed:ref({owner:user}),snapshotRef,catalogueSync,waitPlan,copyFollowUp,
   waitRetries:ref(null),clockOffset:ref(0),changeFired:ref(null),lastSyncAt:ref(undefined),savedWorkspace:ref(undefined),
   syncCursors:sync.createSyncCursors(store),vault:store,workspaceRequests,resumeGate:sync.createResumeGate(clock.now),
   empty:{categories:[],products:[],provinces:[],areas:[]},
@@ -224,11 +227,14 @@ function launch({user,supervisor=false,clock,net,vault,server,random,watch}){
    if(!next?.catalog?.products?.length||next.catalog===shown.catalog)return;
    shown.catalog=next.catalog;watch.shown?.(app,next.catalog,catalogueSync.current?.state.labels??null);
   }),
-  setParts:setter('parts'),setCachedAt:setter('cachedAt'),setNextChangeAt:setter('nextChangeAt'),setChangeTick:setter('changeTick'),
+  setParts:setter('parts'),setCachedAt:setter('cachedAt'),setUnconfirmedAt:setter('unconfirmedAt'),setNextChangeAt:setter('nextChangeAt'),setChangeTick:setter('changeTick'),
   fail:setter('error'),setLoadedAt:nothing,setConfirmedRole:nothing,setOtpGate:nothing,setDownloadProof:nothing,
   setDownloadRequested:nothing,setResumedAt:nothing,setLocked:nothing,finishDownload:nothing,destination:()=>null,
   acceptSyncedLabels:nothing,confirmSyncedLabels:nothing,reportInstallationOnce:no,syncCampaigns:no,tracking:{clear:nothing},
-  adsMetaHandoff:{suspend:nothing},client:{auth:{startAutoRefresh:nothing,stopAutoRefresh:nothing}},
+  adsMetaHandoff:{suspend:nothing,clear:nothing},push:{forget:no},forgetAvailabilityCatalogue:no,
+  client:{auth:{startAutoRefresh:nothing,stopAutoRefresh:nothing,onAuthStateChange:fn=>{app.auth=fn;return {data:null};}}},
+  passwordLogin:ref(false),biometricOwner:ref(undefined),signupLink:ref(null),noLocks:{app:false},defaultAppearance:null,setGoogleSignupUser:nothing,
+  setCheckedAt:nothing,setFailedAt:nothing,setLocks:nothing,setGateAppearance:nothing,setNotice:nothing,setSession:nothing,setAuthReady:nothing,
   sessionCheck:signal=>request('marketer_session_check',{},signal),
   rpc:(name,args,signal)=>request(name,args,signal),
   service:{
@@ -257,6 +263,7 @@ function launch({user,supervisor=false,clock,net,vault,server,random,watch}){
   },
  })};
  effects.wait=glue.waitEffect();
+ glue.authEffect();
  glue.returnEffect();
  commit();
  void glue.reload({background:true}).catch(()=>{});
@@ -269,6 +276,12 @@ function launch({user,supervisor=false,clock,net,vault,server,random,watch}){
   offline:()=>offlineNow.current,
   /** A notification, or anything else that syncs lightly now. */
   notify:()=>void shell.syncLight({}).catch(()=>{}),
+  /** Another account signs in on the same launch: Auth's event, then App's load for the new session. */
+  signIn(next){
+   const claim=Buffer.from(JSON.stringify({session_id:'session-'+next})).toString('base64');
+   app.auth('SIGNED_IN',{user:{id:next},access_token:`x.${claim}.x`,expires_at:4e9});
+   void glue.reload({background:true}).catch(()=>{});
+  },
   leave(){app.active=false;app.leftAt=clock.now();say('background');},
   back(){
    if(clock.now()-app.leftAt>SOCKET_LIFE)app.longAway=app.leftAt;
