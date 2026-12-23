@@ -1,4 +1,4 @@
-name: Verify the signed Captain 4.1.7 APK
+name: Verify signed Captain 4.1.7 on Android 13 with ARM support
 on:
   push:
     branches: ['verify/captain-417-signed']
@@ -8,13 +8,13 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'b7216efc8e0aa4b1c2c8312b2c43114d92a82d75'
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'e745903292fd07a67fe9241b27b2ca72e4f10d47'
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 31, 33, 34, 35]
+        api: [33]
     env:
       CERT: a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62
       PACKAGE: net.naturecare.delivery.captain
@@ -69,12 +69,15 @@ jobs:
           set -euo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
-          bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android ${{ matrix.api }}
+          # The generic API 33 image rejected the preceding ARM APK before the upgrade.
+          image='system-images;android-33;google_apis_playstore;x86_64'
+          "$manager/sdkmanager" --install "$image" 'emulator' >/dev/null
+          grep -E '^(Pkg.Revision|SystemImage.Abi|AndroidVersion.ApiLevel)' "$ANDROID_HOME/system-images/android-33/google_apis_playstore/x86_64/source.properties"
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$manager/avdmanager" create avd --name captain-upgrade --package 'system-images;android-${{ matrix.api }};google_apis;x86_64' --device pixel_6
+          echo no | "$manager/avdmanager" create avd --name captain-upgrade --package "$image" --device pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 180 adb wait-for-device
           for attempt in $(seq 1 90); do
@@ -90,6 +93,10 @@ jobs:
             grep -F "versionCode=$1 " installed.txt
           }
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "${{ matrix.api }}"
+          abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
+          echo "Android 13 runtime ABIs $abis"
+          adb shell getprop ro.dalvik.vm.native.bridge
+          grep -Eq '(^|,)(arm64-v8a|armeabi-v7a)(,|$)' <<< "$abis"
           test -z "$(adb shell pm list packages | grep -Fx "package:$PACKAGE" || true)"
           adb install previous.apk
           check_version 40106
@@ -101,26 +108,3 @@ jobs:
           sha256sum "$APK"
 
 
-  archive:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'b7216efc8e0aa4b1c2c8312b2c43114d92a82d75'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: 'b7216efc8e0aa4b1c2c8312b2c43114d92a82d75'
-          persist-credentials: false
-      - name: Export only tracked files at the verified merge
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = b7216efc8e0aa4b1c2c8312b2c43114d92a82d75
-          test "$(git rev-parse 'HEAD^{tree}')" = 3decc3344dad576a20ff9b429a318a90909f55c1
-          git archive --format=zip --prefix=NatureCare-Captain-4.1.7/ HEAD -o "$RUNNER_TEMP/NatureCare-Captain-4.1.7-source.zip"
-          sha256sum "$RUNNER_TEMP/NatureCare-Captain-4.1.7-source.zip"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: NatureCare-Captain-4.1.7-source
-          path: ${{ runner.temp }}/NatureCare-Captain-4.1.7-source.zip
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 7
