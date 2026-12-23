@@ -19,12 +19,15 @@
 --      posts nothing, and a unique index refuses a second one. The entry stays with the captain who delivered.
 --   3) The readers that do not read the ledger agree with it: the captain_balances view (its balance counts the waived
 --      part owed to him), the custody audit's expected side, and rebuild_custody (a restore keeps the entry).
+--   4) What the wage is read from stays as it was posted (nc_return_wage_frozen): a returned order that owes its
+--      captain the wage keeps its captain and its waived delivery, so the ledger and the readers never part.
 --   admin_order_reconciliation needs no change: the entry is a collection_adjust on the order, so the captain owes
 --   -delivery_discount and the order reads balanced because the money is right.
 -- Unchanged: an ordinary delivery, a shipping order, a partial return (it already keeps the wage), the shares, the
 -- points and the customer's refund. No existing row is changed or backfilled.
 --
--- To undo: drop the index custody_return_wage_once, restore trg_custody_order from 20261215000900, the captain_balances
+-- To undo: drop the trigger nc_return_wage_frozen and its function, drop the index custody_return_wage_once, restore
+-- trg_custody_order from 20261215000900, the captain_balances
 -- view without `- public.captain_return_wages(id)`, custody_audit_snapshot and rebuild_custody without the returned
 -- union, then drop public.captain_return_wages(uuid) and naturecare_private.order_return_wage(public.orders). Entries
 -- already posted would then disagree with the readers: before dropping the readers' part, post for each entry whose
@@ -49,10 +52,32 @@ revoke all on function naturecare_private.order_return_wage(public.orders) from 
 -- applied, stop here and let the owner decide a correcting entry; nothing is backfilled silently.
 do $check$
 begin
-  if exists (select 1 from public.orders o where naturecare_private.order_return_wage(o) > 0) then
+  if exists (select 1 from public.orders o where o.status = 'returned' and naturecare_private.order_return_wage(o) > 0) then
     raise exception 'Returned orders already carry a waived delivery; the owner decides a correcting entry before this migration';
   end if;
 end $check$;
+
+-- What the wage is read from stays as it was posted. The readers below recompute it from the order, while the ledger
+-- posted it once to the captain who delivered: moving a returned order that owes its captain the wage to another
+-- captain, dropping its captain, or changing its waived delivery (or what makes it count) would part them. Coming back
+-- whole with another captain in the same update would post it to one captain and read it on another.
+create function naturecare_private.trg_return_wage_frozen() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if naturecare_private.order_return_wage(old) > 0
+    and row(new.status, new.captain_id, new.delivery_discount, new.fulfillment_type, new.order_source, new.delivered_at)
+      is distinct from row(old.status, old.captain_id, old.delivery_discount, old.fulfillment_type, old.order_source, old.delivered_at) then
+    raise exception 'أجر التوصيل المتنازل عنه لهذا الطلب المُرجَع سُجّل لكابتنه؛ لا يتغيّر كابتن الطلب ولا توصيله بعد الإرجاع';
+  end if;
+  if old.status = 'delivered' and new.status = 'returned' and new.captain_id is distinct from old.captain_id
+    and naturecare_private.order_return_wage(new) > 0 then
+    raise exception 'أجر التوصيل المتنازل عنه يُسجَّل للكابتن الذي سلّم الطلب؛ أرجِع الطلب دون تغيير كابتنه';
+  end if;
+  return new;
+end $$;
+revoke all on function naturecare_private.trg_return_wage_frozen() from public, anon, authenticated;
+create trigger nc_return_wage_frozen before update on public.orders
+  for each row execute function naturecare_private.trg_return_wage_frozen();
 
 -- 2) Posted once, when the order comes back ------------------------------------------------------------------------
 create unique index custody_return_wage_once on naturecare_private.custody_entries(order_id)
