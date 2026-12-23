@@ -184,6 +184,8 @@ laterConsoleFiles.push(
   // The captain keeps his wage on a full return of an order whose delivery he did not collect (owner, 23 December 2026).
   '20261223100000_return_waived_wage.sql',
   '20261223233000_delivery_reply_resolution.sql',
+  // Phase 4.2: what an attempt came to («العنوان مغلق»), the customer's note, and «أنا متاح الآن».
+  '20261223235000_customer_available_now.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
