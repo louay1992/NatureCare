@@ -12,6 +12,7 @@ import { reviewPackingDraft, type PackingDraft } from "../domain/packing";
 import { planDraftKey } from "../domain/plan-draft";
 import { push } from "./push";
 import {
+  launchCopy,
   readableOffline,
   leaseClock,
   leaseAge,
@@ -99,6 +100,8 @@ export function useCaptain() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
     [loading, setLoading] = useState(true),
     [readonly, setReadonly] = useState(false),
+    // The phone's own copy is on screen while the first full load of this launch reads (launchCopy).
+    [opening, setOpening] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [stopped, setStopped] = useState<Subscription | null>(null),
@@ -123,7 +126,12 @@ export function useCaptain() {
     liveState = useRef<LiveState>("off"),
     extrasAt = useRef(0),
     again = useRef(false),
-    renewing = useRef(false);
+    renewing = useRef(false),
+    // The phone's copy as it was saved, while it (and no full load) is what the screen shows: its own lease, not the one
+    // of this launch, decides whether it may stay when the load fails.
+    phoneCopy = useRef<Snapshot | null>(null),
+    // A full load failed while the screen kept data the server had confirmed: read-only until the server answers again.
+    unconfirmed = useRef(false);
   const guard = useCallback((value: Gate | null) => {
     gateRef.current = value;
     setGate(value);
@@ -144,6 +152,7 @@ export function useCaptain() {
         clock.current.savedAt !== s.savedAt)
     )
       clock.current = leaseClock(s.savedAt);
+    if (s?.keptAt === undefined) phoneCopy.current = null;
     if (!s) field.clear();
     else if (current.current?.orders !== s.orders) field.reconcile(s,packing.current);
     current.current = s;
@@ -184,6 +193,7 @@ export function useCaptain() {
     setPrepared({});
     setPrefs(defaults);
     setReadonly(false);
+    setOpening(false);
     lastRenewal.current = 0;
     if (owner) {
       await drain();
@@ -205,6 +215,35 @@ export function useCaptain() {
       return ok;
     };
     const started = Date.now();
+    // The full load answered: a slow read of the phone's copy must not put it over the server's data.
+    let landed = false;
+    // A launch with a copy on the phone: once the server confirmed the session, the subscription and the captain, the copy
+    // opens at once, read-only and named as a copy, while the full load below reads. Nothing is decided on it, nothing is
+    // written from it, and the live channel waits for that load (keptAt).
+    const openCopy = async (session: Session, captain: Snapshot["captain"], subscription: Subscription) => {
+      const wanted = () => !landed && !current.current && !blocked.current && generation === epoch.current && !locked.current;
+      if (!wanted()) return;
+      const [saved, preferences, packed] = await Promise.all([
+        vault.get<Snapshot>(privateKey(session.user.id, "snapshot")).catch(() => null),
+        vault.get("preferences:" + session.user.id).catch(() => null),
+        vault.get<Prepared>(privateKey(session.user.id, "prepared")).catch(() => null),
+      ]);
+      const copy = saved && launchCopy(saved, { owner: session.user.id, captain, subscription, tokenUntil: Number(session.expires_at || 0) * 1000 });
+      if (!saved || !copy || !wanted()) return;
+      packing.current = packed || {};
+      await activateDrafts(copy, session, wanted);
+      if (!wanted()) return;
+      savedPreferences.current = normalizePreferences(preferences);
+      setPrefs(savedPreferences.current);
+      setPrepared(packing.current);
+      setReadonly(true);
+      setError("");
+      setStopped(null);
+      setOpening(true);
+      assign(copy);
+      phoneCopy.current = saved;
+      guard(null);
+    };
     const work = (async () => {
       let session: Session | null = null;
       try {
@@ -258,7 +297,9 @@ export function useCaptain() {
         }
         const captain = await api.profile(session);
         if (!fresh()) return false;
+        void openCopy(session, captain, subscription).catch(() => {});
         const data = await api.load(session, captain, subscription);
+        landed = true;
         if (!fresh()) return false;
         const latest = await client.auth.getSession();
         if (!fresh()) return false;
@@ -290,7 +331,9 @@ export function useCaptain() {
         blocked.current = false;
         setPrepared(packing.current);
         setStopped(null);
+        unconfirmed.current = false;
         setReadonly(!online.current);
+        setOpening(false);
         setError("");
         assign(data);
         guard(null);
@@ -303,13 +346,15 @@ export function useCaptain() {
           void persist(privateKey(data.owner, "prepared"), reconciled).catch(() => {});
         return true;
       } catch (e) {
+        landed = true;
         if (!fresh()) return false;
         const err = e instanceof Error ? e : Error("تعذّر الاتصال");
         const networkError =
           err instanceof NetworkError ||
           isAuthRetryableFetchError(err) ||
           /network|fetch|timeout|اتصال/i.test(err.message);
-        const memory = current.current;
+        // The phone's copy is judged by its own lease, never by the one this launch renewed to show it.
+        const memory = phoneCopy.current ?? current.current;
         let cached: Snapshot | null = null;
         if (networkError && !blocked.current) {
           cached =
@@ -350,9 +395,12 @@ export function useCaptain() {
           }
           await activateDrafts(cached,session,fresh);
           if (!fresh()) return false;
+          const confirmed = cached === current.current && cached.keptAt === undefined;
+          unconfirmed.current = confirmed;
           setReadonly(true);
           setError("تُعرض آخر نسخة محفوظة؛ العمليات تحتاج اتصالًا");
-          assign(cached);
+          assign(confirmed ? cached : { ...cached, keptAt: cached.keptAt ?? cached.savedAt });
+          if (!confirmed) phoneCopy.current = cached;
           guard(null);
         } else {
           if (err instanceof AccessError) {
@@ -375,7 +423,8 @@ export function useCaptain() {
         }
         return false;
       } finally {
-        if (generation === epoch.current) setLoading(false);
+        landed = true;
+        if (generation === epoch.current) { setLoading(false); setOpening(false); }
       }
     })();
     flight.current = work;
@@ -588,13 +637,17 @@ export function useCaptain() {
       if (!ownsRead(token, current.current, epoch.current)) return;
       if (!subscription.allowed) return void refreshRef.current();
       await patchRef.current(token, (x) => ({ ...x, subscription, savedAt: Date.now(), tokenUntil: Number(session.expires_at || 0) * 1000 }));
-      if (ownsRead(token, current.current, epoch.current)) setReadonly(!online.current);
+      if (ownsRead(token, current.current, epoch.current)) {
+        setReadonly(!online.current);
+        if (online.current && unconfirmed.current) { unconfirmed.current = false; setError(""); }
+      }
     } catch {
       if (ownsRead(token, current.current, epoch.current)) void refreshRef.current();
     } finally {
       renewing.current = false;
     }
   }, []);
+  const renewLeaseRef = useRef(renewLease);
   // One controller for the life of the hook, made once after the first render (before any effect reads it); it joins
   // the private topic captain:<id> once a captain is known.
   const makeLiveController = () =>
@@ -609,6 +662,9 @@ export function useCaptain() {
           const digest = await api.liveDigest();
           // The owner's 15-minute safety check also covers the small reads that have no fingerprint in the digest.
           const s = current.current;
+          // The server answers again after a full load failed: the access check ends the read-only state by itself, and
+          // this digest brings what moved meanwhile.
+          if (unconfirmed.current && online.current && s && scope && liveRef.current.canRead(scope)) void renewLeaseRef.current();
           if (s && scope && liveRef.current.canRead(scope) && Date.now() - extrasAt.current >= 15 * 60_000) void liveRef.current.readExtras(s.owner, s.captain.id).catch(() => {});
           return digest;
         },
@@ -703,7 +759,10 @@ export function useCaptain() {
         if (gateRef.current && current.current) guard("checking");
         // The controller catches up when its channel is back; a gated or legacy app reloads as before.
         if (gateRef.current || !covered(liveState.current)) void refresh();
-        else setReadonly(false);
+        else {
+          setReadonly(false);
+          if (unconfirmed.current) { unconfirmed.current = false; setError(""); }
+        }
       }
     });
     const expiry = setInterval(() => {
@@ -718,7 +777,10 @@ export function useCaptain() {
       net();
     };
   }, [refresh, clear, guard, renewLease, field]);
-  const captainId = snapshot?.captain.id;
+  // Not from the phone's own copy: the channel compares its digest with a full load, and without one it would take the
+  // server's state of now as already read and leave the copy on screen as if it were current. Until that load lands the
+  // 20 s refresh above keeps asking.
+  const captainId = snapshot && snapshot.keptAt === undefined ? snapshot.captain.id : undefined;
   // The captain's private Broadcast topic captain:<id> (20261220090000). Old servers answer the digest with "not
   // found": the controller then goes "legacy" and the 20 s refresh above takes over again, as before this change.
   useEffect(() => {
@@ -807,7 +869,7 @@ export function useCaptain() {
       !online.current ||
       !readableOffline(s, s.owner, Date.now(), leaseAge(clock.current))
     )
-      throw Error("هذه العملية تحتاج اتصالًا وجلسة صالحة");
+      throw Error(opening ? "يجري تحديث بياناتك الآن. أعد المحاولة بعد لحظات." : "هذه العملية تحتاج اتصالًا وجلسة صالحة");
     mutation.current = true;
     setBusy(true);
     const generation = epoch.current;
@@ -946,6 +1008,7 @@ export function useCaptain() {
     snapshot,
     loading,
     readonly,
+    opening,
     busy,
     error,
     stopped,
