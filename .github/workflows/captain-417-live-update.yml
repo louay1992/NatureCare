@@ -1,4 +1,4 @@
-name: Check live Captain 4.1.5 to 4.1.7 update on Android 15
+name: Check live Captain 4.1.5 to 4.1.7 update on Android 11 and 15
 on:
   push:
     branches: ['verify/captain-417-signed']
@@ -7,10 +7,15 @@ permissions:
   contents: read
 jobs:
   delivery:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'd8a6b5f4136afaaf1f844e34b890d0f4e2364907'
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == '3f03e0ad8a7c4441a12298bf92b9e34500103924'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
     env:
+      API: ${{ matrix.api }}
       APP: net.naturecare.delivery.captain
       OLD: 96823966efacf64bd30374f4373318d6a1d0c38a9d5a228f909031a486d7ba18
       NEW: 893aa5324bacf9e045c89b3adb1203dc86fac71af6b6afb3a3ad7d1a103e1051
@@ -50,21 +55,21 @@ jobs:
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$file" > "$file.cert"
             grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" "$file.cert"
           done
-      - name: Start clean Android 15 emulator and launch the public 4.1.5 APK without signing in
+      - name: Start clean Android emulator and launch the public 4.1.5 APK without signing in
         run: |
           set -euo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          bash scripts/ci/runner-tools.sh android 35
+          bash scripts/ci/runner-tools.sh android "$API"
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name live-check --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd live-check -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name live-check --package "system-images;android-$API;google_apis;x86_64" --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd live-check -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 160 adb wait-for-device
           for attempt in $(seq 1 60); do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
             sleep 3
           done
-          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$API"
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb shell input keyevent 82
@@ -72,6 +77,7 @@ jobs:
             adb shell settings put global "$scale" 0
           done
           adb shell svc wifi enable
+          adb shell settings put global stay_on_while_plugged_in 7
           adb install old.apk
           for i in $(seq 1 36); do
             if adb shell "dumpsys connectivity | grep -E 'NetworkAgentInfo.*VALIDATED' >/dev/null"; then echo 'Network validated'; break; fi
@@ -80,7 +86,9 @@ jobs:
           adb shell 'dumpsys connectivity | grep -c VALIDATED'
           adb shell 'getprop ro.product.cpu.abilist'
           adb shell dumpsys package "$APP" | grep -F 'versionCode=40105 '
+          adb logcat -c
           adb shell am start -W -n "$APP/.MainActivity"
+          touch old-started
       - name: Verify the automatic update prompt and the in-app download through native verification
         run: |
           python3 - <<'PY'
@@ -111,8 +119,10 @@ jobs:
           start=time.monotonic()
           clicked=False
           foreground=False
-          while time.monotonic()-start<180:
+          while time.monotonic()-start<165:
               time.sleep(2)
+              if time.monotonic()-start>10 and "FATAL EXCEPTION" in adb("logcat","-b","crash","-d") and app in adb("logcat","-b","crash","-d"):
+                  raise SystemExit("Previous signed version failed at launch on this system image")
               try: rows=snapshot()
               except (ET.ParseError,sp.SubprocessError) as err:
                   print("Hierarchy unavailable:", type(err).__name__,flush=True)
@@ -143,13 +153,35 @@ jobs:
               print("Application running:",bool(adb("shell","pidof",app).strip()))
               raise SystemExit("No ready state" if clicked else "No 4.1.7 prompt")
           PY
+      - name: Inspect Android crash class, bridge and loaded libraries without dumping app content
+        if: always() && hashFiles('old-started') != ''
+        run: |
+          cat > report.py <<'PY'
+          import subprocess as sp,re
+          log=sp.check_output(["adb","logcat","-d","-b","crash","-b","main","-v","brief"],errors="replace",text=True)
+          rows=[]
+          for line in log.splitlines():
+              if not re.search(r'(AndroidRuntime|DEBUG|F libc|F/libc|ReactNativeJS|SoLoader|NativeBridge|ndk_translation|linker|tombstoned|UnsatisfiedLink|dlopen failed)',line):continue
+              if not re.search(r'FATAL|[Ee]xception|[Ee]rror|SIG[A-Z]+|[.]so\b|[Ff]ailed|[Nn]ot found|[Cc]aused by|[Pp]rocess:|[Aa]bort message|signal [0-9]|[Uu]nsupported| at [a-z]+\.|[Tt]hrowable',line):continue
+              clean=re.sub(r'https?://\S+|[\w.+-]+@[\w.-]+|[a-zA-Z0-9+/=_-]{33,}|\d{9,}', '[omitted]',line)
+              if re.search(r'(?i)secret|token|key=|authorization|cookie|password|session=',clean):continue
+              rows.append(clean[:260])
+          print("\n".join(rows[-52:]))
+          PY
+          python3 report.py
+          adb shell getprop ro.dalvik.vm.native.bridge
+          adb shell dumpsys package "$APP" | grep -E 'primaryCpuAbi|secondaryCpuAbi|versionCode='
       - name: Apply the independently hashed production download over 4.1.5 on the disposable emulator
+        if: always() && hashFiles('old-started') != ''
         run: |
           set -euo pipefail
+          adb shell am force-stop "$APP"
           adb install -r new.apk
+          adb logcat -c
           adb shell dumpsys package "$APP" | grep -F 'versionCode=40107 '
           adb shell am start -W -n "$APP/.MainActivity"
-          sleep 30
+          sleep 22
+          python3 report.py
           adb shell pidof "$APP"
           for attempt in $(seq 1 14); do
             adb shell uiautomator dump /sdcard/updated.xml || true
