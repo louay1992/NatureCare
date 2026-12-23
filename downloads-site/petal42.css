@@ -1,0 +1,32 @@
+/* Native page scrolling takes priority over an unconfirmed arc. */
+.bl-orbit,.bl-leaf{touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.bl-glyph{position:relative}
+.bl-leaf.seen .bl-glyph::after{content:"";position:absolute;right:-2px;top:0;width:11px;height:8px;box-shadow:0 0 0 2px #073725;background:linear-gradient(130deg,#ffedbf,#d5a141);border-radius:85% 10% 85% 10%;transform:rotate(-14deg)}
+.is-peeking .bl-mark,.is-peeking .bl-leaf{cursor:grabbing}
+.is-peeking .bl-leaf:not(.is-peek) .bl-glyph{background:#113e2c;color:#f6fff9;transform:none}
+.is-peeking .bl-leaf:not(.is-peek) small{color:#fff}
+.bl-leaf.is-peek .bl-glyph{background:#ffe0a0;color:#073725;transform:scale(1.13) rotate(-7deg);transition-duration:.175s}
+.bl-leaf.is-peek small{color:#ffe0a0}
+.bl-peek[hidden]{display:none!important}
+.bl-peek{pointer-events:none;position:fixed;z-index:29;display:flex;flex-direction:column;padding:13px;gap:11px;border-radius:26px;background:#fbf6e8;color:#163f2c;box-shadow:0 15px 48px #001b1761;overflow:hidden;box-sizing:border-box}
+.bl-peek-head{display:flex;gap:8px;padding:0 5px;align-items:center;flex:none}
+.bl-peek-head b{font-size:1.06rem}
+.bl-peek-head small{margin-inline-start:auto;color:#416048;font-size:.81rem;font-weight:700}
+.bl-screen42{flex:auto;min-height:0;overflow:hidden;border-radius:15px;background:#f2f3ea;border:1px solid #0f41261a}
+.bl-screen42>img{display:block;width:100%;height:100%;object-fit:cover}
+.bl-peek.compact{padding:8px;gap:6px;border-radius:19px}
+.bl-peek.compact .bl-peek-head{line-height:1.43}
+.bl-ad42,.bl-bot42{height:100%;display:flex;justify-content:center;align-items:center;gap:8px;padding:8px 10px;font-weight:700}
+.bl-ad42{background:center/cover url("order/plate-0.webp");font-size:1.08rem}
+.bl-ad42 span{max-width:8em}
+.bl-ad42 img{width:43%;height:98%;object-fit:contain;filter:drop-shadow(2px 6px 6px #0e422c37)}
+.bl-bot42{background:#edf4e6}
+.bl-bot42 span{padding:10px 12px;background:#fff;border-radius:17px 3px 17px 17px;font-size:.92rem;line-height:1.6}
+@media(min-width:741px) and (max-width:1024px){#bloom{padding-top:max(84px,7.4vw)}}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-lite=true]):not([data-pace=calm]):not([data-still]) .bl-peek:not([hidden]){animation:nc42Peek .18s ease-out both}
+ html:not([data-lite=true]):not([data-pace=calm]):not([data-still]) .bl-leaf.seen .bl-glyph::after{animation:nc42Pin .32s var(--ease) both}
+}
+@keyframes nc42Peek{from{transform:translateY(6px);opacity:.7}}
+@keyframes nc42Pin{from{scale:.32}65%{scale:1.22}}
+#bloom[data-preview=card] .bl-about,#bloom[data-preview=heading] .bl-center{visibility:hidden}

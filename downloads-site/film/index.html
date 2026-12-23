@@ -1,0 +1,25 @@
+<!doctype html><html dir="rtl" lang="ar"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3f5f6"><title>جولة المسوّقة والمشرفة | NatureCare</title>
+<link rel="icon" href="../assets/rosette.webp">
+<style>
+@font-face{font-family:NC;src:url(../assets/Arabic-Regular.woff2)}
+@font-face{font-family:NC;src:url(../assets/Arabic-Bold.woff2);font-weight:700}
+@font-face{font-family:Naskh;src:url(../assets/Naskh.woff2)}
+@font-face{font-family:PF;src:url(../assets/PlayfairDisplay-Bold.woff2);font-weight:700}
+*{box-sizing:border-box}body{margin:0;background:#f3f5f6;color:#14301f;font:16px/1.6 NC,sans-serif;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:14px}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;width:min(100%,980px)}
+strong{font:700 1.35rem PF;direction:ltr;display:flex;align-items:center;gap:8px}
+strong img{width:32px}a,button{font:inherit;color:inherit;border:0;cursor:pointer;text-decoration:none;padding:9px 16px;border-radius:40px;background:white;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover,a:hover,button[aria-current=true]{background:#e0ebdf}
+#stage{width:min(100%,calc((100dvh - 204px)*1.25),1440px);min-width:min(460px,100%);position:relative;aspect-ratio:5/4;border-radius:24px;overflow:hidden}
+canvas,#still{width:100%;height:100%;display:block}#still{position:absolute;top:0;left:0;object-fit:contain}button:disabled{cursor:default;opacity:.55}
+#play{background:#0f4a2b;color:white;min-width:122px;padding-inline:20px}#play svg,#sound svg{width:22px;height:22px;fill:currentColor}#sound{padding-inline:13px}#rail{min-width:48px;flex:1;accent-color:#0f4a2b;cursor:pointer;direction:ltr}output{font:500 15px sans-serif;font-variant-numeric:tabular-nums;direction:ltr}
+nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;direction:ltr}nav button{min-width:62px;font:500 15px sans-serif}
+#info{font-size:14px;text-align:center;margin:0}#info:empty,[hidden]{display:none!important}html.render body{padding:0;display:block;background:#f3f5f6;min-height:0}html.render #stage{width:100%;min-width:0;border-radius:0}html.render body>*:not(#stage){display:none}
+@media(max-width:650px){body{padding:8px;gap:20px}header{font-size:14px}header a{padding:8px 12px}strong{font-size:1.1rem}nav{gap:4px}nav button{font-size:13px;min-width:40px;padding:8px 9px}footer{gap:6px;flex-wrap:wrap}#play{font-size:14px;min-width:92px;padding:8px 11px}#sound{padding-inline:10px}output{font-size:12px}}
+</style></head>
+<body><header><strong><img src="../assets/rosette.webp" alt="">NatureCare</strong><a href="/#apps">صفحة التحميل</a></header>
+<div id="stage"><canvas id="film" width="1440" height="1152" aria-label="جولة من أعلى صفحة التطبيقات إلى ختام نحن نصنع فرصًا، لا مجرد مبيعات"></canvas><img hidden id="still" alt="لقطة من الجولة"></div>
+<footer dir="ltr"><button id="play" disabled>تشغيل</button><input aria-label="موضع العرض" id="rail" type="range" min="0" max="14.5" step=".001" value="0"><output id="clock">0.00 / 14.50</output><button id="sound" aria-label="كتم الصوت" aria-pressed="false">صوت</button></footer>
+<nav aria-label="اللقطات السبع"></nav><p id="info" role="status">تجهيز الجولة…</p><audio src="score.mp3" preload="none" id="audio"></audio>
+<script src="layout.js"></script><script src="camera.js"></script><script src="stage.js"></script><script src="player.js"></script></body></html>

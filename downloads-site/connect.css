@@ -1,0 +1,24 @@
+#nc-wait {display:none}
+:root:is([data-connecting],[data-unavailable]) body > :not(#nc-wait):not(.nc-status) {visibility:hidden}
+:root:is([data-connecting],[data-unavailable]) #nc-wait {
+ display:grid;position:fixed;inset:0;z-index:9000;place-items:center;align-content:center;
+ background:var(--paper,#faf9f2);color:#104331;text-align:center;padding:20px;gap:10px
+}
+#nc-wait img {animation:nc-breathe 1.5s cubic-bezier(.39,0,.4,1) infinite alternate}
+#nc-wait p {max-width:23em;margin:8px auto 0;line-height:1.75;text-wrap:balance}
+#nc-wait :is(b,p){color:var(--ink,#104331)}
+#nc-wait a:focus-visible{outline:3px solid #c68a29;outline-offset:4px}
+#nc-wait a {padding:12px 20px;border-radius:40px;background:#104331;color:#fff;margin-top:12px}
+@keyframes nc-breathe{from{transform:scale(.88) rotate(-6deg);opacity:.7}to{transform:scale(1.02) rotate(3deg);opacity:1}}
+.nc-status {display:flex;align-items:center;gap:15px;background:#123f32;color:#fff;padding:9px 16px;border-radius:15px;position:fixed;inset:auto 50% calc(92px + env(safe-area-inset-bottom)) auto;transform:translateX(50%);max-width:min(94vw,540px);width:max-content;z-index:880;box-shadow:0 8px 30px #0529162b;font-size:.875rem}
+.nc-status button,.nc-status a{color:#ffe2a4;padding:5px;white-space:nowrap;min-height:40px}
+[data-silent] :is(.ng-audio,.nv-sound,.ne-sound,[data-chime],[data-cx="sound"],[data-do="sound"]) {display:none!important}
+[data-fixed-flower] .nc-logo *{animation:none!important}
+[data-motion=reduced] *,[data-motion=reduced] *::before,[data-motion=reduced] *::after {animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){#nc-wait img{animation:none}}
+:is(.he-eyebrow,#hl,.nc-end h2,.v-grove blockquote,.pv-updates,.nc-promotion strong,.nc-promotion div,.nc-primary,.v-stories button,.he-season){overflow-wrap:anywhere}
+:is(.he-eyebrow,#hl,.nc-end h2){text-wrap:balance}
+.nc-promotion .nc-wrap > div{min-width:0}
+#home-cta,#anchor-cta{max-width:min(90vw,100%);white-space:normal}
+#anchor-cta span{overflow-wrap:anywhere}
+:root[data-preview] .nc-status{border:1px solid #e5bf79}

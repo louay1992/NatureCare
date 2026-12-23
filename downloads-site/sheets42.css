@@ -1,0 +1,53 @@
+/* The header carries the handle so the title, content and sticky actions keep their space. */
+dialog.nc-modal>.nc-head{position:relative;touch-action:pan-x pinch-zoom;user-select:none}
+dialog.nc-modal .s42-grip{
+ position:absolute;top:0;left:50%;translate:-50% 0;width:min(46%,164px);height:19px;
+ display:flex;justify-content:center;align-items:center;cursor:grab;touch-action:pan-x pinch-zoom
+}
+.s42-grip:before{
+ content:"";width:39px;height:4px;border-radius:20px;background-color:color-mix(in srgb,currentColor 30%,transparent);
+ transform:scaleX(var(--s42-grip,1));transition:background-color .18s ease,transform .24s var(--ease)
+}
+.s42-moving .s42-grip:before{background-color:var(--accent);transition:none}
+.s42-ready .s42-grip:before,.s42-grip:hover:before{background-color:var(--gold)}
+dialog.s42-moving .s42-grip{cursor:grabbing}
+dialog.nc-modal:is(.s42-moving,.s42-return){
+ translate:0 var(--s42-dy,0);scale:var(--s42-shrink,1);transform-origin:center bottom;
+ border-start-start-radius:var(--s42-radius,29px);border-start-end-radius:var(--s42-radius,29px)
+}
+dialog.s42-moving::backdrop{opacity:var(--s42-veil,1)}
+dialog.s42-return{transition:translate .31s cubic-bezier(.2,.85,.22,1.09),scale .28s var(--ease),border-radius .25s var(--ease)}
+dialog.s42-return::backdrop{transition:opacity .24s var(--ease)}
+dialog.s42-exit::backdrop{opacity:0;transition:opacity .17s ease-out}
+dialog.s42-exit{pointer-events:none}
+dialog.nc-modal.s42-asking{min-height:min(202px,calc(var(--vvh,100dvh) - 40px))}
+.s42-guard{
+ position:absolute;inset:0;z-index:1800;display:grid;align-items:center;justify-items:center;
+ padding:12px;background:#031c12a3;backdrop-filter:blur(6px);overscroll-behavior:contain;overflow-y:auto;touch-action:pan-y pinch-zoom
+}
+.s42-question{
+ color:var(--ink);background:var(--surface);width:min(100%,364px);padding:18px 19px;
+ border-radius:23px;box-shadow:0 14px 38px #00180e49;border:1px solid var(--line);text-align:start
+}
+.s42-caption{display:flex;align-items:center;gap:10px}
+.s42-caption>span{display:grid;place-items:center;flex:none;background:#f4d696;color:#123923;border-radius:50%;width:34px;height:34px}
+.s42-caption h3{font-size:1.05rem;line-height:1.5;color:var(--ink)}
+.s42-question p{color:var(--muted);font-size:.93rem;line-height:1.7;margin:9px 0 14px}
+.s42-actions{display:flex;gap:7px;align-items:stretch}
+.s42-actions button{
+ min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;min-height:45px;padding:7px 8px;border-radius:24px;
+ font-size:.88rem;font-weight:700;line-height:1.5;flex:1.1;transition:transform .22s var(--ease),background-color .22s linear
+}
+.s42-actions button:active{transform:scale(.967)}
+.s42-actions .s42-keep{color:var(--onaccent);background:var(--accent)}
+.s42-actions .s42-leave{color:var(--ink);background:var(--soft);flex:1}
+.s42-actions button:hover{filter:brightness(1.05)}
+@media (max-width:360px),(max-height:450px){
+ .s42-guard{padding:9px}
+ .s42-question{padding:13px}
+ .s42-caption h3{font-size:.99rem}
+ .s42-actions button{font-size:.82rem}
+ .s42-question p{margin:6px 0 10px;font-size:.885rem}
+}
+@media(max-height:490px){dialog.nc-modal .s42-grip{height:13px}.s42-grip:before{height:3px}}
+:is([data-pace=calm],[data-lite=true]) .s42-grip:before{transition:none}
