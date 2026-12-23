@@ -4,10 +4,10 @@
 import React, { useContext, useEffect, useRef } from "react";
 import { Animated, Easing, Modal, Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { landRun } from "@naturecare/ui";
-import { Icon, StatusBadge, Text, UiContext, useTheme } from "./primitives";
+import { Icon, Text, UiContext, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { palettes } from "./palettes";
-import { themeIds, type Preferences } from "../domain/preferences";
+import { type Preferences } from "../domain/preferences";
 
 const native = Platform.OS !== "web";
 export type Look = Pick<Preferences, "theme" | "font" | "navStyle">;
@@ -47,43 +47,20 @@ function NavPreview() {
   );
 }
 
-/** A miniature of the captain's day in the candidate look: header, an order card with its action, the bottom bar. */
+/** Compact example rendered with the candidate palette, including text scale. */
 function Preview() {
   const { colors, s } = useTheme();
-  return (
-    <View
-      testID="theme-preview"
-      accessible
-      accessibilityLabel="معاينة المظهر"
-      style={{ backgroundColor: colors.bg, borderRadius: 22, borderWidth: 1, borderColor: colors.border, overflow: "hidden" }}
-    >
-      <View style={[s.row, { paddingHorizontal: 12, paddingVertical: 10, gap: 8 }]}>
-        <View style={{ width: 30, height: 30, borderRadius: 10, backgroundColor: colors.navy }} />
-        <Text style={{ flex: 1, fontWeight: "700" }}>اليوم</Text>
-        <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="bell" size={15} color={colors.text} />
-        </View>
-      </View>
-      <View style={{ marginHorizontal: 12, backgroundColor: colors.navy, borderRadius: 18, padding: 12, gap: 6 }}>
-        <View style={[s.row, { justifyContent: "space-between" }]}>
-          <StatusBadge label="قيد التوصيل" tone="info" icon="truck" />
-          <Text style={{ color: colors.headerText, fontSize: 12 }}>الطلب التالي</Text>
-        </View>
-        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 18 }}>سارة أحمد</Text>
-        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 20, fontVariant: ["tabular-nums"] }}>65,000 ل.س</Text>
-        <View style={[s.row, { minHeight: 40, borderRadius: 20, backgroundColor: colors.accent, justifyContent: "center", gap: 6 }]}>
-          <Icon name="check" size={16} color={colors.onAccent} />
-          <Text style={{ color: colors.onAccent, fontWeight: "700" }}>تم التسليم</Text>
-        </View>
-      </View>
-      <View style={[s.row, { marginHorizontal: 12, marginTop: 8, backgroundColor: colors.card, borderRadius: 14, padding: 10, gap: 8, borderWidth: 1, borderColor: colors.border }]}>
-        <Icon name="box" size={18} color={colors.primary} />
-        <Text style={{ flex: 1 }}>جهّز منتجات الطلبات</Text>
-        <Text style={[s.muted, { fontSize: 12 }]}>3 قطع</Text>
-      </View>
-      <NavPreview />
+  const { prefs } = useContext(UiContext);
+  return <View testID="theme-preview" accessible accessibilityLabel="معاينة المظهر"
+    style={{backgroundColor:colors.bg,padding:12,borderRadius:16,borderWidth:1,borderColor:colors.border,gap:12}}>
+    <View style={[s.row,{gap:5}]}><Icon name="eye" size={16}/>
+      <Text style={{flex:1,fontWeight:"700"}}>مثال للمظهر</Text><Text style={s.muted}>{prefs.font==="large"?"خط أكبر":"خط عادي"}</Text>
     </View>
-  );
+    <View style={[s.row,{backgroundColor:colors.card,padding:10,borderRadius:14,gap:6,flexWrap:"wrap"}]}>
+      <Icon name="box" size={16}/><Text style={{flex:1,fontWeight:"700"}}>طلب #45 · المزّة</Text>
+      <View style={{backgroundColor:colors.primary,borderRadius:10,padding:8}}><Text style={{color:"#fff",fontSize:13}}>فتح الطلب</Text></View>
+    </View>
+  </View>;
 }
 
 /** Circular reveal: the new background grows from the tapped point, the theme switches underneath, then it fades. */
@@ -161,8 +138,8 @@ export function NavShapePreview({ navStyle }: { navStyle: Look["navStyle"] }) {
 export function ThemeList({ value, saved, onChange }: { value: Look["theme"]; saved: Look["theme"]; onChange: (theme: Look["theme"]) => void }) {
   const { colors, s } = useTheme();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="الثيم" style={{ gap: 8, padding: 12 }}>
-      {themeIds.map((id) => {
+    <View accessibilityRole="radiogroup" accessibilityLabel="الثيم" style={[s.row,{gap:4,padding:8}]}>
+      {(["coast","cedar","night"] as const).map((id) => {
         const palette = palettes[id];
         const selected = value === id;
         return (
@@ -173,21 +150,12 @@ export function ThemeList({ value, saved, onChange }: { value: Look["theme"]; sa
             accessibilityLabel={palette.name + (saved === id ? "، المعتمد حالياً" : "")}
             accessibilityState={{ checked: selected }}
             onPress={() => onChange(id)}
-            style={({ pressed }) => [s.row, { minHeight: 52, paddingHorizontal: 12, paddingVertical: 8, gap: 10, backgroundColor: selected ? colors.soft : colors.card,
-              borderWidth: selected ? 2 : 1, borderColor: selected ? colors.primary : colors.border, borderRadius: 14, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+            style={({pressed})=>[s.row,{flex:1,minHeight:48,gap:5,justifyContent:"center",backgroundColor:selected?colors.soft:colors.card,borderRadius:12,opacity:pressed?0.76:1}]}
           >
-            <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: selected ? colors.primary : colors.field, alignItems: "center", justifyContent: "center" }}>
-              {selected && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary }} />}
+            <View style={{width:22,height:22,borderRadius:11,backgroundColor:palette.primary,alignItems:"center",justifyContent:"center"}}>
+              {selected&&<Icon name="check" size={15} color="#fff"/>}
             </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ fontWeight: "700" }}>{palette.name}</Text>
-              {saved === id && <Text style={[s.muted, { fontSize: 12 }]}>المعتمد حالياً</Text>}
-            </View>
-            <View style={{ width: 64, height: 20, borderRadius: 6, overflow: "hidden", flexDirection: "row", flexShrink: 0, borderWidth: 1, borderColor: colors.border }}>
-              <View style={{ flex: 6, backgroundColor: palette.bg }} />
-              <View style={{ flex: 3, backgroundColor: palette.navy }} />
-              <View style={{ flex: 1, backgroundColor: palette.accent }} />
-            </View>
+            <Text style={{fontWeight:"700",fontSize:14,flexShrink:1}}>{{coast:"الساحل",cedar:"الأخضر",night:"الليل"}[id]}</Text>
           </Pressable>
         );
       })}

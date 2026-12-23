@@ -1,3 +1,4 @@
+import { FamilyArt } from "./FieldKit";
 import { useLiveRevision } from "../services/liveBus";
 // Captain stock (hundreds of products): one screen for finding a product and seeing what is free to sell.
 // Journey: entry (content-shaped rows) → search by name or code / scan a barcode / state filter / category → the list
@@ -6,7 +7,7 @@ import { useLiveRevision } from "../services/liveBus";
 // reads the saved snapshot, read-only. Numbers belong to each product (store-wide totals add unlike products).
 // NatureCare identity, RTL, card densities from the preferences; every motion has a still alternative.
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, FlatList, Image, Platform, Pressable, ScrollView, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
+import { Modal, Animated, Easing, FlatList, Image, Platform, Pressable, ScrollView, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Pull, Stagger, type Refresh } from "./motion";
 import { Button, Icon, RollingNumber, Sheet, StatusBadge, Text, UiContext, useMotion, useTheme } from "./primitives";
@@ -110,6 +111,44 @@ function Count({ value, style }: { value: number; style: React.ComponentProps<ty
   return <RollingNumber value={v} format={(n) => String(n)} style={style} />;
 }
 
+/** Local check against physical stock, never the available-to-sell number. No write to the warehouse. */
+export function StockCount({data}:{data:Snapshot}){
+  const {s,colors}=useTheme();
+  const [open,show]=useState(false),[q,search]=useState(""),[product,pick]=useState(""),[entry,setEntry]=useState("");
+  const item=product?data.stock.find(r=>r.product_id===product):undefined;
+  const close=()=>{show(false);search("");pick("");setEntry("")};
+  const diff=Number(entry)-Number(item?.qty);
+  const matches=open&&!item?data.stock.filter(r=>r.product_id&&(r.products.name.toLowerCase().includes(q.trim().toLowerCase())||r.barcode?.includes(q.trim()))):[];
+  return <>
+    <Pressable testID="stock-audit" accessibilityRole="button" onPress={()=>show(true)}
+      style={[s.row,{flex:1,minHeight:48,justifyContent:"center",gap:7,borderRightWidth:1,borderRightColor:"#ffffff40"}]}>
+      <Icon name="note" size={16} color={colors.accent}/><Text style={{fontWeight:"700",color:"#fff",fontSize:14}}>عدّ سريع</Text>
+    </Pressable>
+    {open&&<Modal visible transparent onRequestClose={close}>
+      <Sheet title="عدّ سريع" onClose={close}>
+        <Text style={s.muted}>قارن عدد القطع مع آخر جرد على الهاتف. لا تتغيّر كميات المستودع.</Text>
+        {item?<View style={{gap:10}}>
+          <Text style={s.heading}>{item.products.name}</Text>
+          <Text>الموجود {item.qty} · منه محجوز {item.reserved||0}</Text>
+          <TextInput autoFocus style={s.input} value={entry} onChangeText={text=>setEntry(digits(text).replace(/[^0-9]/g,"").slice(0,8))}
+            accessibilityLabel="عدد القطع الفعلي" placeholder="عدد القطع الفعلي" placeholderTextColor={colors.muted} keyboardType="number-pad"/>
+          {!!entry&&<Text accessibilityLiveRegion="polite" style={{fontWeight:"700",color:diff?colors.warning:colors.green}}>
+            {diff===0?"مطابق":(diff>0?"زيادة ":"نقص ")+Math.abs(diff)}
+          </Text>}
+          <Button label="عدّ صنف آخر" onPress={()=>{pick("");setEntry("");search("")}}/>
+        </View>:<>
+          <TextInput value={q} onChangeText={search} style={s.input} placeholder="الصنف أو الباركود" accessibilityLabel="بحث للعدّ" placeholderTextColor={colors.muted}/>
+          {matches.slice(0,10).map(r=><Pressable accessibilityRole="button" key={r.product_id} onPress={()=>pick(r.product_id!)} style={[s.row,{minHeight:48,justifyContent:"space-between"}]}>
+              <Text style={{flex:1}}>{r.products.name}</Text><Icon name="chev" size={16}/>
+          </Pressable>)}
+          {matches.length>10&&<Text style={s.muted}>اكتب جزءاً من الاسم لتضييق النتائج</Text>}
+          {!matches.length&&<Text>لا يوجد صنف مطابق في الجرد المحفوظ</Text>}
+        </>}
+      </Sheet>
+    </Modal>}
+  </>;
+}
+
 function SearchBar({ value, onChange, onScan }: { value: string; onChange: (v: string) => void; onScan: () => void }) {
   const { colors, s } = useTheme();
   const motion = useMotion();
@@ -127,8 +166,8 @@ function SearchBar({ value, onChange, onScan }: { value: string; onChange: (v: s
         alignItems: "center",
         gap: 10,
         minHeight: 52,
-        paddingStart: 14,
-        paddingEnd: 6,
+        paddingStart: 6,
+        paddingEnd: 9,
         borderRadius: 16,
         backgroundColor: colors.card,
         borderWidth: 1.5,
@@ -149,7 +188,7 @@ function SearchBar({ value, onChange, onScan }: { value: string; onChange: (v: s
         style={[s.input, { minWidth: 0, width: "100%", minHeight: 46, borderWidth: 0, backgroundColor: "transparent", paddingHorizontal: 0, paddingVertical: 0 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
       />
       </View>
-      <Animated.View style={{ opacity: clear, transform: [{ scale: clear }] }} pointerEvents={value ? "auto" : "none"}>
+      <Animated.View style={{ opacity: clear, display:value?"flex":"none", transform: [{ scale: clear }] }} pointerEvents={value ? "auto" : "none"}>
         <Pressable accessibilityRole="button" accessibilityLabel="مسح البحث" hitSlop={10} onPress={() => onChange("")} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
           <Icon name="x" size={16} color={colors.text} />
         </Pressable>
@@ -183,15 +222,15 @@ function StateTabs({ value, onChange, counts, reserved }: { value: StockFilter; 
     else pos.setValue(to);
   }, [slot, index, items.length, motion, pos]);
   return (
-    <View accessibilityRole="radiogroup" onLayout={(e) => setWidth(e.nativeEvent.layout.width - 8)} style={{ flexDirection: "row-reverse", backgroundColor: colors.soft, borderRadius: 18, padding: 4 }}>
-      {width > 0 && <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, bottom: 4, left: 4, width: slot, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, transform: [{ translateX: pos }] }} />}
+    <View accessibilityRole="radiogroup" onLayout={(e) => setWidth(e.nativeEvent.layout.width - 8)} style={{ flexDirection: "row-reverse", padding: 4 }}>
+      {width > 0 && <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, bottom: 4, left: 4, width: slot, borderRadius: 11, backgroundColor: colors.action, borderWidth: 1, borderColor: colors.border, transform: [{ translateX: pos }] }} />}
       {items.map((i) => {
         const on = i.key === value;
         return (
-          <Pressable key={i.key} accessibilityRole="radio" accessibilityLabel={`${i.label} ${counts[i.key]}`} accessibilityState={{ checked: on }} onPress={() => onChange(i.key)} style={[s.row, { flex: 1, minHeight: 46, justifyContent: "center", gap: items.length > 3 ? 5 : 7 }]}>
-            {i.dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: i.dot, opacity: counts[i.key] ? 1 : 0.35 }} /> : null}
-            <Text numberOfLines={1} style={{ fontSize: 14, lineHeight: 22, fontWeight: "700", color: on ? colors.primary : colors.muted }}>{i.label}</Text>
-            <Text style={{ fontSize: 13, lineHeight: 20, fontVariant: ["tabular-nums"], color: on ? colors.primary : colors.muted }}>{counts[i.key]}</Text>
+          <Pressable key={i.key} accessibilityRole="radio" accessibilityLabel={`${i.label} ${counts[i.key]}`} accessibilityState={{ checked: on }} onPress={() => onChange(i.key)} style={[s.row, { flex: 1, minHeight: 44, justifyContent: "center", gap: items.length > 3 ? 5 : 7 }]}>
+            {i.dot&&!on&&slot>105 ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: i.dot, opacity: counts[i.key] ? 1 : 0.35 }} /> : null}
+            <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 22, fontWeight: "700", color: on ? "#fff" : colors.muted }}>{i.label}</Text>
+            <Text style={{ fontSize: 13, lineHeight: 20, fontVariant: ["tabular-nums"], color: on ? "#fff" : colors.muted }}>{counts[i.key]}</Text>
           </Pressable>
         );
       })}
@@ -232,7 +271,8 @@ const Row = memo(function Row({ item, low, levels, index, density, onOpen }: {
           <Text numberOfLines={density === "comfortable" ? 2 : 1} style={{ fontWeight: "700", fontSize: 16, lineHeight: 24 }}>{name}</Text>
           {density !== "dense" ? (
             <View style={[s.row, { gap: 8 }]}>
-              {item.category ? <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13, lineHeight: 20, flexShrink: 1 }}>{item.category}</Text> : null}
+              <Text style={{fontWeight:"700"}}>{item.name}</Text>
+            {item.category ? <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13, lineHeight: 20, flexShrink: 1 }}>{item.category}</Text> : null}
               {levels && item.reserved > 0 ? (
                 <View style={[s.row, { gap: 4, backgroundColor: colors.warningFill, borderRadius: 9, paddingHorizontal: 7 }]}>
                   <Text style={{ fontSize: 12, lineHeight: 20, color: colors.warning, fontWeight: "700" }}>محجوز {item.reserved}</Text>
@@ -405,7 +445,9 @@ function HistoryOptions({items,value,select}:{items:[string,string][];value:stri
     <Text style={{fontWeight:"700",color:value===id?"#fff":colors.primary,fontSize:13}}>{label}</Text>
   </Pressable>)}</View>;
 }
-function ProductHistory({productId,live,readonly}:{productId:string;live:boolean;readonly:boolean}){
+const overviewQuery:HistoryFilter={mode:"moves",aspect:"all",status:"all",reference:"",from:"",to:""};
+function ProductHistory({productId,live,readonly,summary}:{productId:string;live:boolean;readonly:boolean;summary:React.ReactNode}){
+  const [overview,setOverview]=useState(true);
   const [mode,change]=useState<"moves"|"invoices">("moves");
   const [aspect,setAspect]=useState("all"),[status,setStatus]=useState("all");
   const [period,setPeriod]=useState("all"),[ref,setRef]=useState(""),[more,setMore]=useState(false);
@@ -419,9 +461,19 @@ function ProductHistory({productId,live,readonly}:{productId:string;live:boolean
   const revision=useLiveRevision(mode==="invoices"?"invoices":"stock",live);
   const key=JSON.stringify(query)+":"+revision;
   return <View style={{gap:8}}>
-    <HistoryOptions items={[["moves","الحركات"],["invoices","الفواتير"]]} value={mode} select={k=>{
-      change(k==="moves"?"moves":"invoices");setAspect("all");setStatus("all");setRef("");
-    }}/>
+    <View style={s.row}>{[["overview","الملخّص"],["moves","الحركات"],["invoices","الفواتير"]].map(([key,title])=>{
+      const active=overview?key==="overview":key===mode;
+      return <Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:active}} onPress={()=>{
+        setOverview(key==="overview");
+        if(key!=="overview"&&key!==mode){change(key==="moves"?"moves":"invoices");setAspect("all");setStatus("all");setRef("")}
+      }} style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderBottomWidth:active?3:1,borderColor:active?colors.primary:colors.border}}>
+        <Text style={{fontWeight:"700",fontSize:14,color:active?colors.primary:colors.muted}}>{title}</Text>
+      </Pressable>
+    })}</View>
+    {overview?<>{summary}
+      <Movements key={productId+":"+revision} productId={productId} live={live} readonly={readonly} query={overviewQuery} latest={()=>{change("moves");setOverview(false);setAspect("all");setRef("");setPeriod("all");setStatus("all")}}/>
+    </>:<>
+
     {live && <>
       <HistoryOptions items={mode==="moves"?[["all","الكل"],["in","وارد"],["out","صادر"],["transfer","مناقلات"]]:
         [["all","الكل"],["self","ذاتية"],["admin","إدارية"]]} value={aspect} select={setAspect}/>
@@ -444,6 +496,7 @@ function ProductHistory({productId,live,readonly}:{productId:string;live:boolean
     {period==="custom"&&!validPeriod(from,to)?<Text accessibilityRole="alert" style={{color:colors.red}}>راجع تاريخ البداية والنهاية</Text>:
       mode==="moves"?<Movements key={key} productId={productId} live={live} readonly={readonly} query={query}/>:
       live?<ProductInvoices key={key} product={productId} query={query}/>:<Text style={s.muted}>يتطلب سجل الفواتير اتصالاً بالخادم.</Text>}
+    </>}
   </View>;
 }
 
@@ -494,7 +547,7 @@ function ProductInvoices({product,query}:{product:string;query:HistoryFilter}){
   </View>;
 }
 
-function Movements({ productId, live, readonly, query }: { productId: string; live: boolean; readonly: boolean; query:HistoryFilter }) {
+function Movements({ productId, live, readonly, query, latest }: { latest?:()=>void; productId: string; live: boolean; readonly: boolean; query:HistoryFilter }) {
   const { colors, s } = useTheme();
   const [state, setState] = useState<{ page?: MovementPage; rows: MovementPage["rows"]; loading: boolean; more: boolean; error: string; missing: boolean }>(
     { rows: [], loading: live, more: false, error: "", missing: false });
@@ -529,7 +582,7 @@ function Movements({ productId, live, readonly, query }: { productId: string; li
     <View testID="stock-movements" style={{ gap: 12 }}>
       <View style={[s.row, { gap: 8 }]}>
         <Icon name="swap" size={18} color={colors.primary} />
-        <Text style={{ fontWeight: "700", fontSize: 16 }}>حركة المنتج</Text>
+        <Text style={{ fontWeight: "700", fontSize: 16 }}>{latest?"آخر حركة":"حركة المنتج"}</Text>
         {state.page ? <Text style={{ color: colors.muted, fontSize: 13, fontVariant: ["tabular-nums"] }}>{total}</Text> : null}
       </View>
       {!live ? note("inbox", readonly ? "اتصل بالإنترنت لعرض حركة هذا المنتج." : "سجل الحركة غير متاح بعد على الخادم.")
@@ -544,10 +597,12 @@ function Movements({ productId, live, readonly, query }: { productId: string; li
         : !state.rows.length ? note("box", "لا حركة مسجّلة لهذا المنتج في مستودعك بعد.")
         : (
           <View style={{ gap: 14 }}>
-            {state.rows.map((m, i) => <MovementRow key={m.id} m={m} index={i} group={"movements:" + productId} />)}
+            {latest?<Pressable accessibilityRole="button" accessibilityLabel="عرض حركات الصنف" onPress={latest}>
+              <MovementRow m={state.rows[0]} index={0} group={"latest:"+productId}/>
+            </Pressable>:state.rows.map((m, i) => <MovementRow key={m.id} m={m} index={i} group={"movements:" + productId} />)}
             {state.more ? <MovementSkeleton count={2} /> : null}
             {state.error ? <Text accessibilityRole="alert" style={{ color: colors.red, fontSize: 13 }}>{state.error}</Text> : null}
-            {state.rows.length < total ? (
+            {!latest && state.rows.length < total ? (
               <Button disabled={state.more} label={`عرض حركات أقدم (${total - state.rows.length})`} outline onPress={() => void load(state.rows.length)} />
             ) : null}
           </View>
@@ -568,12 +623,13 @@ function Detail({ item, low, levels, live, readonly, onClose, onRestock }: {
   const { colors, s } = useTheme();
   const { state, available: free, reserved: held, on_hand: onHand } = item;
   const c = stateColor(colors, state);
+  const [count,setCount]=useState<string>();
   const tiles: [string, number, string][] = levels
-    ? [["المتاح", free, c], ["المحجوز", held, colors.warning], ["الموجود", onHand, colors.text]]
+    ? [["الموجود", onHand, colors.text], ["المحجوز", held, colors.warning], ["المتاح", free, c]]
     : [["الموجود", onHand, colors.text]];
   return (
     <Sheet
-      title={item.name}
+      title="بطاقة الصنف" edge
       onClose={onClose}
       footer={
         onRestock && state !== "ok" ? (
@@ -581,8 +637,8 @@ function Detail({ item, low, levels, live, readonly, onClose, onRestock }: {
         ) : undefined
       }
     >
-      <View style={{ gap: 16 }}>
-        <View style={[s.row, { gap: 12 }]}>
+      <View style={{ gap: 8 }}>
+        <View style={[s.row, { gap: 10 }]}>
           <View style={{ width: 64, height: 64, borderRadius: 18, overflow: "hidden", backgroundColor: c + "18", alignItems: "center", justifyContent: "center" }}>
             {item.image ? <Image source={{ uri: item.image }} style={{ width: 64, height: 64 }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <Text style={{ color: c, fontWeight: "700", fontSize: 26 }}>{item.name.charAt(0)}</Text>}
           </View>
@@ -594,30 +650,31 @@ function Detail({ item, low, levels, live, readonly, onClose, onRestock }: {
                 <Text style={{ color: colors.muted, fontSize: 13, fontVariant: ["tabular-nums"] }}>{item.barcode}</Text>
               </View>
             ) : null}
-            <StatusBadge label={state === "out" ? "نفد" : state === "low" ? "منخفض" : "متوفر"} tone={state === "out" ? "danger" : state === "low" ? "warning" : "success"} />
           </View>
         </View>
-        {levels && onHand > 0 ? (
-          <View style={{ gap: 6 }}>
-            <View style={{ height: 14, borderRadius: 7, backgroundColor: colors.soft, overflow: "hidden", flexDirection: "row-reverse" }}>
-              <View style={{ flex: Math.max(free, 0.0001), backgroundColor: c }} />
-              <View style={{ flex: Math.max(held, 0.0001), backgroundColor: colors.accent }} />
-            </View>
-          </View>
-        ) : null}
-        <View style={[s.row, { gap: 8 }]}>
-          {tiles.map(([label, value, color]) => (
-            <View key={label} style={{ flex: 1, backgroundColor: colors.soft, borderRadius: 16, paddingVertical: 12, alignItems: "center", gap: 2 }}>
-              <Count value={value} style={{ fontSize: 28, lineHeight: 34, fontWeight: "700", color, fontVariant: ["tabular-nums"] }} />
-              <Text style={{ color: colors.muted, fontSize: 13 }}>{label}</Text>
-            </View>
-          ))}
+        <View style={[s.row,{backgroundColor:colors.bg,borderRadius:14,paddingVertical:9}]}>
+          {tiles.map(([label,value,color],i)=><View key={label} style={{flex:1,alignItems:"center",borderRightWidth:i?1:0,borderRightColor:colors.border}}>
+            <Text style={[s.muted,{fontSize:13}]}>{label}</Text>
+            <Count value={value} style={{fontSize:22,fontWeight:"700",color,fontVariant:["tabular-nums"]}}/>
+          </View>)}
         </View>
+        <ProductHistory key={item.product_id} productId={item.product_id} live={live} readonly={readonly} summary={<>
+          <View style={[s.row,{justifyContent:"space-between"}]}>
+            <StatusBadge label={state==="out"?"نفد":state==="low"?"منخفض":"متاح"} tone={state==="out"?"danger":state==="low"?"warning":"success"}/>
+            {state==="low"?<Text style={{flex:1,fontSize:13,color:colors.warning}}>يُعدّ المنتج منخفضاً عند {low} قطع أو أقل</Text>
+            :state==="out"?<Text style={{flex:1,fontSize:13,color:colors.red}}>لا متاح للبيع حالياً</Text>:<Text style={s.muted}>حدّ التنبيه {low}</Text>}
+          </View>
         <Text style={{ color: colors.muted, textAlign: "center" }}>{levels ? `الموجود ${onHand} = المتاح ${free} + المحجوز ${held}` : `الموجود ${onHand}`}</Text>
-        {state === "low" ? <Text style={{ color: colors.warning, textAlign: "center", fontWeight: "700" }}>يُعدّ المنتج منخفضاً عند {low} قطع أو أقل</Text> : null}
-        {state === "out" ? <Text style={{ color: colors.red, textAlign: "center", fontWeight: "700" }}>لا متاح للبيع حالياً</Text> : null}
-        <View style={{ height: 1, backgroundColor: colors.border }} />
-        <ProductHistory key={item.product_id} productId={item.product_id} live={live} readonly={readonly} />
+        </>}/>
+        <Pressable accessibilityRole="button" accessibilityState={{expanded:count!==undefined}} onPress={()=>setCount(count===undefined?"":undefined)}
+          style={[s.row,{minHeight:48,gap:8,borderTopWidth:1,borderColor:colors.border}]}>
+          <Icon name="note" size={18}/><Text style={{flex:1,fontWeight:"700"}}>عدّ هذا الصنف</Text><Icon name="chev" size={16}/>
+        </Pressable>
+        {count!==undefined&&<>
+          <TextInput autoFocus accessibilityLabel="عدد القطع الفعلي" value={count} style={s.input} placeholder="عدد القطع الفعلي" keyboardType="number-pad"
+            onChangeText={v=>setCount(digits(v).replace(/[^0-9]/g,"").slice(0,8))}/>
+          <Text accessibilityLiveRegion="polite" style={s.muted}>{!count?"":Number(count)===onHand?"مطابق · ":(Number(count)>onHand?"زيادة ":"نقص ")+Math.abs(Number(count)-onHand)+" · "}مقارنة فقط دون تعديل الجرد</Text>
+        </>}
       </View>
     </Sheet>
   );
@@ -735,7 +792,7 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
     [filter, setFilter] = useState<StockFilter>(initialFilter),
     [category, setCategory] = useState<string | null>(memory.category),
     [grouped, setGrouped] = useState(memory.grouped),
-    [listMode,setListMode]=useState(false),
+    [listMode,setListMode]=useState(false),[display,showDisplay]=useState(false),
     [collapsed, setCollapsed] = useState<string[]>(memory.collapsed),
     [shown, setShown] = useState(STOCK_PAGE),
     [open, setOpen] = useState<StockRow | null>(null),
@@ -849,27 +906,29 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
         testID="stock-list" data={stock.loading||directory?[]:rows}
         keyExtractor={item=>String(item.key)}
         initialNumToRender={8} windowSize={7} maxToRenderPerBatch={6}
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content,{paddingHorizontal:12,paddingTop:0}]}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         renderItem={({item})=><View style={{opacity:stock.refreshing?0.55:1}}>{item}</View>}
-        ListHeaderComponent={<View style={{gap:10}}>
+        ListHeaderComponent={<View style={{gap:6}}>
         {header}
-        <SearchBar value={q} onChange={(v) => pick(() => setQ(v))} onScan={() => { tick(); setScanning(true); }} />
+        <View style={[s.row,{gap:8}]}><View style={{flex:1}}><SearchBar value={q} onChange={(v) => pick(() => setQ(v))} onScan={() => { tick(); setScanning(true); }} /></View>
+          <Pressable accessibilityRole="button" accessibilityLabel="عرض الجرد" onPress={()=>showDisplay(true)}
+            style={[s.row,{borderWidth:1,borderColor:colors.border,gap:5,minHeight:48,paddingHorizontal:9,borderRadius:14,backgroundColor:colors.card}]}>
+            <Icon name="sliders" size={17}/><Text style={{fontWeight:"700",color:colors.primary,fontSize:14}}>عرض</Text>
+          </Pressable>
+        </View>
         <StateTabs value={filter} onChange={(f) => pick(() => setFilter(f))} counts={counts} reserved={stock.levels} />
         {directory ? <View testID="stock-categories" style={{gap:8}}>
-          <View style={[s.row,{gap:8}]}>
-            <Text style={{flex:1,fontWeight:"700"}}>التصنيفات · {categories.length}</Text>
-            <Button outline icon="list" label="عرض القائمة" onPress={()=>setListMode(true)}/>
-          </View>
-          <View style={[s.row,{flexWrap:"wrap",gap:8}]}>
+          <View style={[s.row,{flexWrap:"wrap",gap:6}]}>
             {categories.map(c=>{
               const label=c.name||NONE,k=categoryKey(c);
               return <Tap outer={{flexBasis:"47%",flexGrow:1}} key={k} accessibilityRole="radio" accessibilityLabel={label+" "+c.total} accessibilityState={{checked:false}}
-                onPress={()=>pick(()=>{memory.category=k;setCategory(k)})} style={[s.card,s.row,{flexGrow:1,padding:10,minHeight:72,gap:8}]}>
-                <View style={{backgroundColor:colors.soft,padding:8,borderRadius:12}}><Icon name="tag" size={20} color={colors.primary}/></View>
-                <View style={{flex:1}}><Text style={{fontWeight:"700"}}>{label}</Text><Text style={s.muted}>{c.total} صنف</Text></View>
+                onPress={()=>pick(()=>{memory.category=k;setCategory(k)})} style={[s.card,s.row,{flexGrow:1,padding:6,minHeight:65,gap:6}]}>
+                <FamilyArt name={label}/>
+                <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:14}}>{label}</Text><Text style={[s.muted,{fontSize:12}]}>{c.total} صنف</Text></View>
               </Tap>
             })}
+            <Button style={{flexGrow:1,flexBasis:"47%"}} outline icon="boxes" label="عرض القائمة" onPress={()=>setListMode(true)}/>
           </View>
         </View> : categories.length ? (
           <View style={{gap:4}}>
@@ -932,6 +991,12 @@ export function StockScreen({ data, header, refresh, readonly = false, initialFi
         </View>:undefined}
       />
     </Pull>
+      {display&&<Sheet title="عرض الجرد" edge onClose={()=>showDisplay(false)}>
+        {(["التصنيفات","قائمة الأصناف","تجميع حسب التصنيف"] as const).map((label,i)=>
+          <Button key={label} label={label} disabled={!categories.length&&i!==1} outline={directory?i!==0:grouped?i!==2:i!==1}
+            onPress={()=>{reset();setListMode(i===1);memory.grouped=i===2;setGrouped(i===2);showDisplay(false)}}/>)}
+        <Text style={s.muted}>الموجود يشمل المحجوز. المتاح هو ما يمكنك بيعه بعد استبعاد المحجوز.</Text>
+      </Sheet>}
       {detail ? <Detail item={detail} low={stock.low} levels={stock.levels} live={stock.source === "server" && !readonly} readonly={readonly} onClose={() => setOpen(null)} onRestock={onRestock} /> : null}
       {packSheet ? <PackSheet pack={packSheet.pack} action={packSheet.action} onClose={() => setPackSheet(null)} onDone={packDoneFor(packSheet.pack, packSheet.action)} /> : null}
       {scanning ? (

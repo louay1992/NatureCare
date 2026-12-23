@@ -440,7 +440,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 /** A section that opens and closes; the chevron turns 180° (Motion UI 4). */
-export function Accordion({ title, children, initiallyOpen = false, testID }: { title: string; children: React.ReactNode; initiallyOpen?: boolean; testID?: string }) {
+export function Accordion({ title, children, initiallyOpen = false, testID, tool }: { tool?:React.ReactNode; title: string; children: React.ReactNode; initiallyOpen?: boolean; testID?: string }) {
   const { colors, s } = useTheme();
   const [open, setOpen] = useState(initiallyOpen);
   const turn = useAnimatedValue(initiallyOpen ? 1 : 0);
@@ -451,12 +451,12 @@ export function Accordion({ title, children, initiallyOpen = false, testID }: { 
   }, [open, motion, turn]);
   return (
     <View style={[s.card, { padding: 0 }]} testID={testID}>
-      <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[s.row, { minHeight: 52, paddingHorizontal: 16, justifyContent: "space-between" }]}>
+      <View style={[s.row,{paddingHorizontal:tool?12:0,flexWrap:"wrap"}]}><Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[s.row, { minHeight: 52, flex:1, paddingHorizontal: tool?0:16, justifyContent: "space-between" }]}>
         <Text style={{ fontWeight: "700", flex: 1 }}>{title}</Text>
         <Animated.View style={{ transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["90deg", "-90deg"] }) }] }}>
           <Icon name="chev" size={16} color={colors.muted} />
         </Animated.View>
-      </Pressable>
+      </Pressable>{tool}</View>
       {open && <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 8 }}>{children}</View>}
     </View>
   );
@@ -734,6 +734,7 @@ export function Sheet({
   holdHeight = false,
   steady = false,
   edge = false,
+  headerTools,
   scrollRef,
 }: {
   title: string;
@@ -754,6 +755,7 @@ export function Sheet({
   steady?: boolean;
   /** Compact, edge-to-edge sheet used by the customer confirmation shortcuts. */
   edge?: boolean | "details";
+  headerTools?: React.ReactNode;
   /** The scrolling body, for a sheet that brings a section into view. */
   scrollRef?: React.Ref<any>;
   /** Actions that stay in view under the scrolling content, so a long sheet never hides its main button. */
@@ -844,35 +846,37 @@ export function Sheet({
     : (width - panelWidth) / 2;
   const body = (
     <>
-          <View style={[s.sheetHeading,edge&&{paddingTop:13,paddingBottom:8,paddingHorizontal:0,marginHorizontal:16},edge==="details"&&{paddingTop:5,paddingBottom:5}]}>
+          <View style={[s.sheetHeading,edge&&{paddingTop:13,paddingBottom:8,paddingHorizontal:0,marginHorizontal:16},edge==="details"&&{paddingTop:5,paddingBottom:5,backgroundColor:colors.card,marginHorizontal:0,paddingHorizontal:7,gap:5}]}>
               {edge===true && <View style={{position:"absolute",top:5,left:"50%",marginLeft:-18,width:36,height:4,borderRadius:2,backgroundColor:colors.muted,opacity:.55}}/>}
-              <Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>
-                {title}
-              </Text>
+              {edge!=="details"&&<Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>{title}</Text>}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="إغلاق"
                 accessibilityState={{ disabled: closeDisabled }}
                 disabled={closeDisabled}
                 onPress={close}
-                style={[s.iconButton,edge&&{borderRadius:24,borderWidth:0,backgroundColor:colors.soft}]}
+                style={[s.iconButton,edge==="details"&&{borderWidth:0,backgroundColor:"transparent"},edge===true&&{borderRadius:24,borderWidth:0,backgroundColor:colors.soft}]}
               >
-                <Icon name="x" />
+                <Icon name={edge==="details"?"back":"x"} />
               </Pressable>
+              {edge==="details"&&<>
+                <Text numberOfLines={2} style={{fontWeight:"700",fontSize:18,flex:1}}>{title}</Text>
+                {headerTools}
+              </>}
             </View>
             {/* The list and the footer carry their own moves over the same 200ms as the frame, so when the sheet changes
                 height only its top edge glides: the footer never lurches and the list's foot never clips. */}
             <Reanimated.ScrollView
               ref={scrollRef}
               layout={frame}
-              style={{ flexGrow: held != null ? 1 : 0, flexShrink: 1 }}
+              style={{ flexGrow: edge==="details"||held != null ? 1 : 0, flexShrink: 1 }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               contentContainerStyle={{ padding: edge==="details"?13:16, paddingTop:edge==="details"?10:edge?13:16, paddingBottom: edge?16+insets.bottom:30, gap: 12 }}
             >
               {children}
             </Reanimated.ScrollView>
-            {footer && <Reanimated.View layout={frame} style={s.sheetFooter}>{footer}</Reanimated.View>}
+            {footer && <Reanimated.View layout={frame} style={[s.sheetFooter,edge==="details"&&{backgroundColor:colors.card,paddingBottom:10+insets.bottom,paddingHorizontal:13,paddingTop:10}]}>{footer}</Reanimated.View>}
       </>
   );
   const dx = anchor ? Math.max(-28, Math.min(28, anchor.x + anchor.width / 2 - (left + panelWidth / 2))) : 0;
@@ -968,7 +972,7 @@ export function Sheet({
               onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}
               style={[s.sheet, edge&&{borderBottomLeftRadius:0,borderBottomRightRadius:0},edge==="details"&&{borderRadius:0,backgroundColor:colors.bg,minHeight:panelHeight}, { flexShrink: 1, maxHeight: panelHeight }, held != null && !keyboardHold && { minHeight: Math.min(held, panelHeight) }]}
             >
-              <View style={{ flexShrink: 1, flexGrow: held != null ? 1 : 0, backgroundColor: s.sheet.backgroundColor }}>
+              <View style={{ flexShrink: 1, flexGrow: edge==="details"||held != null ? 1 : 0, backgroundColor: edge==="details"?colors.bg:s.sheet.backgroundColor }}>
                 <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: s.sheet.backgroundColor }} />
                 {body}
               </View>
@@ -995,28 +999,26 @@ const createStyles = (colors: Palette) =>
     row: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
     card: {
       backgroundColor: colors.card,
-      borderRadius: 20,
-      padding: 16,
+      borderRadius: 16,
+      padding: 12,
       borderWidth: 1,
       borderColor: colors.border,
       shadowColor: colors.navy,
-      shadowOpacity: colors.dark ? 0 : 0.07,
-      shadowOffset: { width: 0, height: 6 },
-      shadowRadius: 16,
-      elevation: colors.dark ? 0 : 2,
+      shadowOpacity: colors.dark ? 0 : 0.035,
+      shadowOffset: {width:0,height:2}, shadowRadius:4, elevation:colors.dark?0:1,
     },
     button: {
-      minHeight: 52,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderRadius: 26,
+      minHeight: 48,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 14,
       flexDirection: "row-reverse",
       alignItems: "center",
       justifyContent: "center",
       gap: 8,
     },
     buttonText: {
-      fontSize: 17,
+      fontSize: 15,
       lineHeight: 25,
       fontWeight: "700",
       textAlign: "center",
@@ -1034,17 +1036,17 @@ const createStyles = (colors: Palette) =>
       borderColor: colors.field,
       borderWidth: 1,
       borderRadius: 14,
-      minHeight: 56,
-      paddingHorizontal: 16,
-      paddingVertical: 14,
-      fontSize: 16,
+      minHeight: 48,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      fontSize: 15,
       fontFamily: family("Arabic"),
       textAlign: "right",
       color: colors.text,
     },
     muted: { color: colors.muted, fontSize: 13, lineHeight: 21 },
     heading: { fontSize: 20, lineHeight: 30, fontWeight: "700" },
-    pageTitle: { fontSize: 25, lineHeight: 36, fontWeight: "700" },
+    pageTitle: { fontSize: 20, lineHeight: 32, fontWeight: "700" },
     sheet: {
       backgroundColor: colors.card,
       borderRadius: 24,
@@ -1092,7 +1094,7 @@ const createStyles = (colors: Palette) =>
       alignItems: "center",
       gap: 8,
     },
-    content: { padding: 16, gap: 16, paddingBottom: 40 },
+    content: { paddingHorizontal: 12, paddingTop: 4, gap: 10, paddingBottom: 32 },
     notice: {
       borderRadius: 14,
       padding: 12,

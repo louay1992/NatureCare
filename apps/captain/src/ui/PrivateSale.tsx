@@ -1,3 +1,5 @@
+import { BarcodeScanner } from "./BarcodeScanner";
+import { Tool } from "./FieldKit";
 // Captain private sales: the "+" gallery, the cart, the "my private orders" section and "my private profits".
 // Motion follows the references: add-to-cart arc with a badge pulse (Motion UI 6 / Opus Motion), timed on the kit's
 // duration.screen (320 ms, ease.inOut) with the thumbnail fading into the cart, the order jumping from the cart into
@@ -58,7 +60,7 @@ const hintOut = FadeOut.duration(duration.press).easing(KIT_EASE_OUT).reduceMoti
 
 /* ---------- gallery ---------- */
 export function SaleGallery({
-  scope, orders, customize, repeat, notify,
+  scope, orders, customize, repeat, notify, goBack, sales,
   products,
   error,
   withProfit,
@@ -69,7 +71,7 @@ export function SaleGallery({
   header,
   daily,
 }: {
-  scope:string;
+  scope:string; goBack:()=>void; sales:()=>void;
   orders:Order[];
   customize:()=>void;
   repeat:(order:Order)=>void;
@@ -90,7 +92,9 @@ export function SaleGallery({
   const [query, setQuery] = useState(""),
     [category, setCategory] = useState<string | null>(null);
   const {prefs}=React.useContext(UiContext);
-  const [mode,choose]=useState(prefs.saleStart);
+  const [chosenMode,choose]=useState<typeof prefs.saleStart>();
+  const [layout,changeLayout]=useState<typeof prefs.saleLayout>();
+  const [scanner,setScanner]=useState(false);
   const [selected,inspect]=useState("");
   const focus=products?.find(p=>p.id===selected);
   const storage="sale-favourites-"+scope;
@@ -112,6 +116,9 @@ export function SaleGallery({
   };
   const last=useMemo(()=>recentSales(orders),[orders]);
   const recent=useMemo(()=>new Set(last.flatMap(o=>o.order_items.filter(i=>!isFreeItem(i)).map(i=>i.product_id))),[last]);
+  const availableHere=(p:CatalogProduct)=>!prefs.saleAvailable||p.available>0;
+  const mode=chosenMode??((prefs.saleStart==="fav"&&!products?.some(p=>availableHere(p)&&favourites.has(p.id)))||
+    (prefs.saleStart==="recent"&&!products?.some(p=>availableHere(p)&&recent.has(p.id)))?"catalog":prefs.saleStart);
   const categories = useMemo(() => [...new Set((products || []).map((p) => p.category).filter(Boolean) as string[])], [products]);
   const ordered=useMemo(()=>[...(products??[])].sort((a,b)=>Number(b.available>0)-Number(a.available>0)||a.name.localeCompare(b.name,"ar")),[products]);
   const shown = useMemo(() => {
@@ -120,7 +127,7 @@ export function SaleGallery({
       ? [p.name,p.code,p.barcode].some(v=>v&&ascii(v).toLowerCase().includes(q))
       : mode==="fav"?favourites.has(p.id):mode==="recent"?recent.has(p.id):!category||p.category===category));
   }, [ordered,query,category,mode,favourites,recent,prefs.saleAvailable]);
-  const list=prefs.saleLayout==="list"||width<335;
+  const list=(layout??prefs.saleLayout)==="list"||width<335;
   const tile = Math.floor((Math.min(width, 760) - 16 * 2 - 12) / 2);
   const counts=useMemo(()=>new Map(cart.map(l=>[l.product.id,l.qty])),[cart]);
   const inCart = (id: string) => counts.get(id) || 0;
@@ -139,23 +146,39 @@ export function SaleGallery({
       keyExtractor={(p) => p.id}
       numColumns={list?1:2}
       columnWrapperStyle={list?undefined:{ gap: 12, flexDirection: "row-reverse" }}
-      contentContainerStyle={[s.content, { gap: 12, paddingBottom: 140 }]}
+      contentContainerStyle={[s.content, {paddingHorizontal:list?12:16,paddingTop:6, gap: list?7:12, paddingBottom: 140 }]}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: 7 }}>
           {header}
-          <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
-            <Text accessibilityRole="header" style={[s.pageTitle,{flexGrow:1}]}>بيع خاص</Text>
-            {last[0] && !cart.length && products && <Pressable accessibilityRole="button" onPress={()=>repeat(last[0])} style={s.chip}>
-              <Text>كرّر بيع #{last[0].order_no}</Text></Pressable>}
-            <Pressable testID="sale-settings" accessibilityRole="button" accessibilityLabel="تفضيلات البيع" onPress={customize}
-              style={{minWidth:46,minHeight:46,justifyContent:"center",alignItems:"center"}}><Icon name="sliders" size={21}/></Pressable>
-          </View>
           <View style={[s.row,{gap:4}]}>
-            {([["catalog","التصنيفات"],["fav","المفضّلة"],["recent","الأخيرة"]] as const).map(([id,label])=>
-              <Pressable key={id} accessibilityRole="button" accessibilityState={{selected:mode===id&&!query}} onPress={()=>{choose(id);setCategory(null);setQuery("");}}
-                style={[s.chip,{flex:1,minHeight:44,paddingHorizontal:3,alignItems:"center",justifyContent:"center",backgroundColor:mode===id&&!query?colors.primary:colors.card}]}>
-                <Text style={{fontWeight:"700",color:mode===id&&!query?"#fff":colors.text}}>{label}</Text></Pressable>)}
+            <Tool icon="back" label="رجوع من البيع الخاص" onPress={goBack}/>
+            <View style={{flex:1}}><Text accessibilityRole="header" style={{fontWeight:"700",fontSize:19}}>بيع خاص</Text>
+            <Text style={{fontSize:12,color:colors.muted}}>{withProfit?"مع الربح":"بسعر الإدارة"}</Text></View>
+            <Tool icon="replyHistory" label="مبيعاتي" onPress={sales}/>
+            <Tool testID="sale-settings" label="تفضيلات البيع" caption={width>=360?"التفضيلات":undefined} icon="sliders" onPress={customize}/>
+          </View>
+          <View style={[s.row,{gap:7}]}>
+            <View style={[s.row,{minHeight:48,flex:1,borderRadius:14,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,paddingHorizontal:9}]}>
+              <Icon name="search" size={18}/><TextInput value={query} onChangeText={setQuery} accessibilityLabel="ابحث عن منتج"
+                placeholder="اسم المنتج، الرمز أو الباركود" placeholderTextColor={colors.muted} style={{flex:1,textAlign:"right",minHeight:46,color:colors.text}}/>
+              {!!query&&<Tool icon="x" label="مسح البحث" onPress={()=>setQuery("")}/>}
+            </View>
+            <Tool icon="scan" label="مسح باركود البيع" onPress={()=>setScanner(true)}/>
+          </View>
+          <View style={[s.row,{gap:5}]}>
+            <View style={[s.row,{flex:1,gap:2,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,borderRadius:14,padding:3}]}>
+              {([["fav","المفضّلة"],["recent","الأخيرة"],["catalog","التصنيفات"]] as const).map(([id,label])=>
+                <Pressable key={id} accessibilityRole="button" accessibilityState={{selected:mode===id&&!query}} onPress={()=>{choose(id);setCategory(null);setQuery("");}}
+                  style={{flex:1,minHeight:48,paddingHorizontal:1,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:mode===id&&!query?colors.primary:colors.card}}>
+                  <Text style={{fontWeight:"700",fontSize:13,color:mode===id&&!query?"#fff":colors.muted}}>{label}</Text></Pressable>)}
+            </View>
+            {width>=335&&<Tool icon={list?"grid":"boxes"} label={list?"عرض الشبكة":"عرض القائمة"} onPress={()=>changeLayout(list?"grid":"list")}/>}
+          </View>
+          <View style={[s.row,{gap:5,flexWrap:"wrap",minHeight:39}]}>
+            <Text style={{fontWeight:"700",flex:1,fontSize:15}}>{query?"نتائج البحث":mode==="fav"?"أصنافك المفضّلة":mode==="recent"?"آخر المبيعات":"الأصناف"} · {shown.length}</Text>
+            {last[0] && !cart.length && products && <Pressable accessibilityRole="button" onPress={()=>repeat(last[0])} style={[s.row,{minHeight:48}]}>
+              <Icon name="replyHistory" size={16}/><Text style={{color:colors.primary,fontSize:14,fontWeight:"700"}}>كرّر بيع #{last[0].order_no}</Text></Pressable>}
           </View>
           {!!deals.live && !query && mode==="catalog" && (
             <DailyDealCard deals={deals} price={today ? money(today.admin_price, currency) : undefined}
@@ -164,14 +187,6 @@ export function SaleGallery({
                 next: (ink) => <Icon name="calendar" size={14} color={ink} /> }}
               onOpen={today ? () => { setCategory(null); setQuery(today.name); } : undefined} />
           )}
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="بحث في الكل بالاسم أو الرمز أو الباركود"
-            placeholderTextColor={colors.muted}
-            accessibilityLabel="ابحث عن منتج"
-            style={s.input}
-          />
           {!query && mode==="catalog" && categories.length > 1 && (
             <RtlStrip testID="sale-category-strip" fade={colors.bg} contentContainerStyle={{ gap: 8, flexDirection: "row-reverse" }}>
               {[null, ...categories].map((c) => (
@@ -204,12 +219,22 @@ export function SaleGallery({
             opensBox={saleOpensBox(item, products ?? [], inCart(item.id) + 1)} />
           <Pressable accessibilityRole="button" accessibilityLabel={"تفضيل "+item.name} accessibilityState={{selected:favourites.has(item.id)}}
             disabled={!saved} onPress={()=>void favourite(item.id)}
-            style={{position:"absolute",bottom:3,left:3,minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center"}}>
+            style={{position:"absolute",bottom:list?9:3,left:list?51:3,minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center"}}>
             <Text style={{fontSize:23,color:favourites.has(item.id)?colors.warning:colors.muted}}>{favourites.has(item.id)?"★":"☆"}</Text>
           </Pressable>
         </View>
       )}
     />
+    {scanner&&<Modal visible transparent onRequestClose={()=>setScanner(false)}>
+      <BarcodeScanner title="البحث بالباركود" hint="امسح الصنف لمراجعة السعر والكمية قبل إضافته." onClose={()=>setScanner(false)}
+        onCode={async code=>{
+          const match=products?.find(p=>[p.code,p.barcode].some(v=>v&&ascii(v).trim()===ascii(code).trim()));
+          if(!match)return {kind:"missing",title:"الصنف غير موجود"};
+          if(match.available<=0&&prefs.saleAvailable)return {kind:"missing",title:"نفد الصنف"};
+          setQuery(code);setScanner(false);
+          return {kind:"close"};
+        }}/>
+    </Modal>}
     {focus && <Sheet title={focus.name} onClose={()=>inspect("")}>
       <Text>المتاح {focus.available} · في السلة {inCart(focus.id)}</Text>
       <Text>سعر الإدارة {money(focus.admin_price,currency)}</Text>
@@ -271,9 +296,9 @@ function GalleryCard({
           else onAdd(p, null);
         }}
         // The card fills its row, so an offer's extra line (time left) keeps the cards of a row the same height.
-        style={[s.card, { flexGrow: 1, padding: 10,paddingLeft:list?48:10, paddingBottom:list?10:48, flexDirection:list?"row-reverse":"column", gap: 6, opacity: out ? 0.55 : 1 }]}
+        style={[s.card, { flexGrow: 1, padding: list?7:10,paddingLeft:list?98:10, paddingBottom:list?7:48, flexDirection:list?"row-reverse":"column", gap: 6, opacity: out ? 0.55 : 1 }]}
       >
-        <View ref={image} collapsable={false} style={{ width: list?88:"100%", aspectRatio: 1, borderRadius: 14, overflow: "hidden", backgroundColor: colors.soft }}>
+        <View ref={image} collapsable={false} style={{ width: list?(deal||free?76:48):"100%", aspectRatio: 1, borderRadius: 14, overflow: "hidden", backgroundColor: colors.soft }}>
           {p.image ? (
             <Image source={{ uri: p.image }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
           ) : (
@@ -289,8 +314,9 @@ function GalleryCard({
           {free ? <FreeOfferTag offer={free} size="small" testID={"sale-free-" + p.id} style={{ position: "absolute", top: 8, right: 8 }} />
             : deal && <DiscountTag offer={deal.offer} size="small" style={{ position: "absolute", top: 8, right: 8 }} />}
         </View>
-        <View style={{flex:1,gap:5}}>
-        <Text numberOfLines={2} style={{ fontWeight: "700", minHeight: list?22:44 }}>{p.name}</Text>
+        {list&&<View pointerEvents="none" style={{position:"absolute",left:8,bottom:9,width:42,height:42,borderRadius:12,backgroundColor:colors.soft,justifyContent:"center",alignItems:"center"}}><Icon name={quick?"plus":"chev"} size={18}/></View>}
+        <View style={{flex:1,gap:list?0:5}}>
+        <Text numberOfLines={2} style={{ fontWeight: "700", fontSize:list?14:16,minHeight: list?22:44 }}>{p.name}</Text>
         {deal ? (
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ gap: 2 }}>
             <OfferPrice size="compact" color={colors.text} accessible={false} amount={money(p.admin_price, currency)} drawKey={`sale:${p.id}:${deal.offer.id}`}
@@ -298,7 +324,7 @@ function GalleryCard({
             <OfferCountdown endsAt={deal.offer.ends_at} size={11} />
           </View>
         ) : (
-          <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(p.admin_price, currency)}</Text>
+          <Text style={{ fontWeight: "700",fontSize:list?13:16,color:colors.primary, fontVariant: ["tabular-nums"] }}>{money(p.admin_price, currency)}{list&&!out?" · متاح "+(max-count):""}</Text>
         )}
         {clearance && <ClearanceNote remaining={clearance.remaining} total={clearance.total_limit} provinces={clearance.provinces} size={12}
           testID={"sale-clearance-" + p.id} />}
@@ -309,7 +335,7 @@ function GalleryCard({
           </View>
         ) : null}
         <View style={[s.row, { justifyContent: "space-between", marginTop: "auto" }]}>
-          <Text style={[s.muted, { fontSize: 12 }]}>{out ? (p.available && max < p.available ? "بلغت حد العرض" : p.available ? "كلها في السلة" : "نفد") : "المتاح " + (max - count)}</Text>
+          {(!list||out||!!deal)&&<Text style={[s.muted, { fontSize: 12 }]}>{out ? (p.available && max < p.available ? "بلغت حد العرض" : p.available ? "كلها في السلة" : "نفد") : "المتاح " + (max - count)}</Text>}
           {withProfit && cap > 0 && <Text style={[s.muted, { fontSize: 12 }]}>{deal ? "سقف العرض " : "ربح حتى "}{money(cap, "")}</Text>}
         </View>
         </View>
@@ -993,19 +1019,19 @@ export function PlusTab({ on, label, count, onPress, inline = false }: { on: boo
         style={{
           position: inline ? "relative" : "absolute",
           top: inline ? 0 : -30,
-          width: inline ? 36 : 64,
-          height: inline ? 36 : 64,
-          borderRadius: 32,
+          width: inline ? 32 : 64,
+          height: inline ? 32 : 64,
+          borderRadius: inline ? 12 : 32,
           borderWidth: inline ? 0 : 5,
           borderColor: colors.card,
           backgroundColor: on ? colors.navy : colors.action,
           alignItems: "center",
           justifyContent: "center",
           shadowColor: "#000",
-          shadowOpacity: 0.18,
+          shadowOpacity: inline?0:0.18,
           shadowRadius: 8,
           shadowOffset: { width: 0, height: 4 },
-          elevation: 6,
+          elevation: inline?0:6,
           transform: [{ scale: press }],
         }}
       >

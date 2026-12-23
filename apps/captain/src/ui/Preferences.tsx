@@ -1,3 +1,4 @@
+import { Band, Tool } from "./FieldKit";
 // «تفضيلات الكابتن», arranged like the marketer's (owner, 2 December 2026): six section tiles, grouped cards of divided
 // rows, segmented choices and switches from the shared kit, and one draft for everything. Since 2 December 2026 the foot
 // is the same «N تغييرات · تجاهل · مراجعة» bar as every marketer setting (owner): nothing changes in the app until
@@ -7,7 +8,7 @@
 // The foot shows only while something waits. The cards kept on the server (follow-up and WhatsApp in «الطلبات», the
 // shipping settings) report their changes to the same bar and are applied with the same press (PendingChanges).
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, View, TextInput, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Platform, Pressable, ScrollView, View, TextInput, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import * as Haptics from "expo-haptics";
 import { suggestion, previewCart } from "../domain/salePreset";
 import { cartTotals, type CartLine } from "../domain/operations";
@@ -15,7 +16,7 @@ import { money } from "../domain/model";
 import { scanKeysAvailable } from "../services/scanKeys";
 import { ChangeRow, changesCount, draftChanges, PrefAction, PrefChoice, PrefDraftFooter, PrefGroup, PrefRow, PrefSectionBody, PrefSections, undoChange, useToast,
   type PrefSectionItem } from "@naturecare/ui";
-import { BackBar, Button, FlexSwitch, Icon, RtlStrip, Sheet, Text, UiContext, useKeyboardHold, useMotion, useTheme } from "./primitives";
+import { Button, FlexSwitch, Icon, RtlStrip, Sheet, Text, UiContext, useKeyboardHold, useMotion, useTheme } from "./primitives";
 import Reanimated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
 import { prefFields, sectionOf } from "../domain/prefChanges";
@@ -88,9 +89,13 @@ const sampleOrder = {
 
 type Leave = (() => void) | null;
 
-export function PreferencesScreen({ start, cart=[], currency="ل.س", value, save, onBack, backLabel = "رجوع إلى حسابي", followups, shipping, onGuard }: {
+export function PreferencesScreen({security,profile,signOut,preview, start, cart=[], currency="ل.س", value, save, onBack, backLabel = "رجوع إلى حسابي", followups, shipping, onGuard }: {
   value: Preferences;
   start?:SectionKey;
+  security:()=>void;
+  profile:()=>void;
+  signOut:()=>void;
+  preview:(destination:Preferences["home"])=>void;
   cart?:CartLine[];
   currency?:string;
   /** Saves the whole draft; rejects with a message when it could not. */
@@ -111,6 +116,11 @@ export function PreferencesScreen({ start, cart=[], currency="ل.س", value, sav
   const [draft, setDraft] = useState(value);
   const [find,search]=useState(false);
   const [needle,query]=useState("");
+  const [directory,showDirectory]=useState(!start);
+  const [messages,showMessages]=useState(false);
+  const [saleShelf,setShelf]=useState(false);
+  const {width,fontScale}=useWindowDimensions();
+  const wide=width/(fontScale*(value.font==="large"?1.15:1))>=318;
   const [section, setSection] = useState<SectionKey>(start??"look");
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [leaving, setLeaving] = useState<Leave>(null);
@@ -156,15 +166,17 @@ export function PreferencesScreen({ start, cart=[], currency="ل.س", value, sav
   };
   // Switching sections keeps the bar in view: deep in a long section, the next one starts at its top.
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const y = useRef(0), barY = useRef(0);
-  const pick = (key: SectionKey) => {
-    tick();
+  const y = useRef(0);
+  const pick = (key: SectionKey,whats=false) => {
+    tick();showMessages(whats);showDirectory(false);setShelf(false);
     const from = sections.findIndex((x) => x.key === section), to = sections.findIndex((x) => x.key === key);
     setDirection(to > from ? "forward" : "back");
     setSection(key);
-    if (y.current > barY.current) scroll.current?.scrollTo({ y: barY.current, animated: false });
+    scroll.current?.scrollTo({y:0,animated:false});
   };
   const back = () => {
+    if(find){search(false);query("");return;}
+    if(!directory&&!start){showDirectory(true);showMessages(false);scroll.current?.scrollTo({y:0,animated:false});return;}
     if (changes) setLeaving(() => onBack);
     else onBack();
   };
@@ -216,6 +228,19 @@ export function PreferencesScreen({ start, cart=[], currency="ل.س", value, sav
       سلتك قبل حسم الطلب · من {money(cartTotals(cart,value.privateProfit).total,currency)} إلى {money(cartTotals(previewCart(cart,value,draft),draft.privateProfit).total,currency)}
     </Text>
   ) : null;
+  const routes:{key:string;title:string;icon:string;detail:string}[]=[
+    {key:"nav",title:"البداية والشريط",icon:"grid",detail:"شاشة الدخول واختصارات التنقل"},
+    {key:"look",title:"المظهر والحركة",icon:"palette",detail:"الألوان والخط والحركة"},
+    {key:"cards",title:"بطاقات الطلبات",icon:"receipt",detail:"التفاصيل والسحب"},
+    {key:"orders",title:"ترتيب الجولة",icon:"sort",detail:"الحالات والمناطق والمواعيد"},
+    {key:"delivery",title:"التجهيز والتسليم",icon:"boxes",detail:"السلة والتأكيد والمسح"},
+    ...(followups?[{key:"messages",title:"رسائل واتساب",icon:"wa",detail:"لم يردّ، الهاتف مغلق"}]:[]),
+    ...(shipping?[{key:"shipping",title:"إعدادات الشحن",icon:"truck",detail:"المواعيد ورسالة الاستلام"}]:[]),
+    {key:"money",title:"الخصوصية والأمان",icon:"shield",detail:"الرصيد والبصمة على هذا الجهاز"},
+    {key:"security",title:"التنبيهات والتحديث",icon:"bell",detail:"فحص الاتصال والإصدار"},
+    {key:"profile",title:"الملف الشخصي",icon:"user",detail:"الهاتف والحساب"}
+  ];
+  const sectionName=messages?"رسائل واتساب":routes.find(r=>r.key===section)?.title??"البيع الخاص";
   const look = { theme: draft.theme, font: draft.font, navStyle: draft.navStyle };
 
   return (
@@ -227,17 +252,20 @@ export function PreferencesScreen({ start, cart=[], currency="ل.س", value, sav
         layout={motion && !keyboardHold ? footerFrame : undefined}
         testID="preferences"
         contentContainerStyle={[s.content, { paddingBottom: 24 }]}
-        stickyHeaderIndices={[1]}
+        stickyHeaderIndices={[0]}
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={32}
         onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => { y.current = e.nativeEvent.contentOffset.y; }}
       >
-        <View>
-          <View style={[s.row,{gap:6}]}>
-            <View style={{flex:1}}><BackBar label={backLabel} onPress={back} title="تفضيلات الكابتن" /></View>
-            <Pressable accessibilityRole="button" accessibilityLabel="بحث في الإعدادات" onPress={()=>search(!find)} style={s.iconButton}>
-              <Icon name={find?"x":"search"} size={20}/>
-            </Pressable>
+        <View style={{backgroundColor:colors.bg}}>
+          <View style={[s.row,{gap:2}]}>
+            <Tool label={directory||start?backLabel:"رجوع إلى الإعدادات"} icon="back" onPress={back}/>
+            <View style={{flex:1}}>
+              <Text accessibilityRole="header" style={{fontWeight:"700",fontSize:19}}>{directory?"الإعدادات":sectionName}</Text>
+              {directory&&<Text style={{fontSize:12,color:colors.muted}}>تفضيلات الكابتن</Text>}
+            </View>
+            <Tool label="بحث في الإعدادات" icon={find?"x":"search"} onPress={()=>search(!find)}/>
+            <Tool label="استعادة الافتراضي" icon="undo" testID="prefs-reset" onPress={reset}/>
           </View>
           {find&&<View style={{gap:6}}>
             <TextInput accessibilityLabel="اسم الإعداد" autoFocus style={s.input} value={needle} onChangeText={query} placeholder="خط، اهتزاز، ربح، واتساب…" placeholderTextColor={colors.muted}/>
@@ -246,14 +274,35 @@ export function PreferencesScreen({ start, cart=[], currency="ل.س", value, sav
             {!tiles.some(({key,title})=>(title+" "+terms[key]).includes(needle.trim()))&&<Text style={s.muted}>لا يوجد إعداد بهذا الاسم</Text>}
           </View>}
         </View>
-        {/* The section bar stays at the top while a long section scrolls under it. */}
-        <View onLayout={(e) => { barY.current = e.nativeEvent.layout.y; }} style={{ backgroundColor: colors.bg, paddingVertical: 6, marginVertical: -6 }}>
-          <PrefSections testID="pref-sections" items={tiles} value={section} onChange={pick} />
+        {directory?<View testID="pref-sections" style={{gap:9}}>
+          <Pressable testID="settings-sale" accessibilityRole="button" onPress={()=>pick("sale")}>
+            <Band style={{...s.row,minHeight:74}}>
+              <View style={{width:43,height:43,borderRadius:13,alignItems:"center",justifyContent:"center",backgroundColor:colors.accent}}><Icon name="store" size={20} color={colors.onAccent}/></View>
+              <View style={{flex:1}}><Text style={{fontSize:16,fontWeight:"700",color:"#fff"}}>البيع الخاص</Text>
+              <Text style={{fontSize:12,color:colors.headerText}}>الربح والمفضّلة وطريقة الإضافة</Text></View><Icon name="chev" size={15} color="#fff"/>
+            </Band>
+          </Pressable>
+          <View style={[s.row,{gap:8,flexWrap:"wrap",alignItems:"stretch"}]}>
+            {routes.map(r=><Pressable key={r.key} testID={"settings-"+r.key} accessibilityRole="button"
+              onPress={()=>{if(r.key==="profile")profile();else if(r.key==="security")security();else if(r.key==="messages")pick("orders",true);else pick(r.key as SectionKey)}} style={({pressed})=>[s.card,{width:wide?"48%":"100%",flexGrow:1,paddingHorizontal:10,paddingVertical:9,minHeight:76,
+                backgroundColor:pressed?colors.soft:colors.card,justifyContent:"center"}]}>
+              <View style={[s.row,{gap:5}]}><Icon name={r.icon} size={19}/><Text style={{fontSize:14,fontWeight:"700"}}>{r.title}</Text>
+              {tiles.find(t=>t.key===r.key)?.dot&&<View style={{width:7,height:7,borderRadius:4,backgroundColor:colors.accent}}/>}</View>
+              <Text style={{fontSize:12,color:colors.muted}}>{r.detail}</Text>
+            </Pressable>)}
+          </View>
+          <View style={[s.row,{justifyContent:"space-between"}]}>
+            <Pressable accessibilityRole="button" onPress={reset} style={[s.row,{minHeight:48}]}><Icon name="refresh" size={17}/><Text style={{fontSize:14,color:colors.primary}}>إعادة الضبط</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={()=>changes?setLeaving(()=>signOut):signOut()} style={[s.row,{minHeight:48}]}><Icon name="logout" size={17}/><Text style={{fontSize:14,color:colors.primary}}>تسجيل الخروج</Text></Pressable>
+          </View>
+        </View>:<>
+        <View>
+          {start&&<PrefSections testID="pref-sections" items={tiles} value={section} onChange={k=>pick(k)} />}
         </View>
         <PrefSectionBody sectionKey={section} direction={direction} testID={"pref-section-" + section}>
           {section === "look" && <>
-            <PrefGroup order={0} title="الثيم" caption="60% للخلفيات، 30% للون الداعم، 10% للإبراز. تتغيّر المعاينة فوراً، والتطبيق بعد الاعتماد.">
-              <View style={{ padding: 12, paddingBottom: 0 }}><ThemePreview look={look} /></View>
+            <ThemePreview look={look} />
+            <PrefGroup order={0} title="ثيم التطبيق">
               <ThemeList value={draft.theme} saved={value.theme} onChange={(theme) => set({ theme })} />
             </PrefGroup>
             <PrefGroup order={1} title="النص">
@@ -312,7 +361,7 @@ export function PreferencesScreen({ start, cart=[], currency="ل.س", value, sav
             {toggle("swipeOrder","سحب بطاقة الطلب","phone","لليسار للاتصال، ولليمين لتغيير الحالة. تبقى الأزرار متاحة دائماً.")}
             {draft.swipeOrder && toggle("swipeFast","السحب السريع","flag","أوقفه إذا كنت تفضّل انتظار إشارة «أفلت الآن».")}
           </PrefGroup>}
-          {section === "orders" && <>
+          {section === "orders" && !messages && <>
             <PrefGroup order={0} title="ترتيب كل حالة" caption="لكل حالة ترتيبها الذي تفتح عليه، ويمكن تغييره من زر الترتيب في الطلبات أيضاً.">
               <LensPreferences value={draft} onChange={set} />
             </PrefGroup>
@@ -347,45 +396,50 @@ export function PreferencesScreen({ start, cart=[], currency="ل.س", value, sav
             )}
           </>}
           {section === "sale" && <>
-            <PrefGroup order={0} title="السعر والربح">
+            <View style={[s.row,{borderRadius:15,padding:4,backgroundColor:colors.card,gap:3}]}>
+              {["السعر والربح","المنتجات والسلة"].map((label,i)=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:saleShelf===!!i}} onPress={()=>setShelf(!!i)}
+                 style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderRadius:12,backgroundColor:saleShelf===!!i?colors.primary:colors.card}}>
+                 <Text style={{fontSize:14,fontWeight:"700",color:saleShelf===!!i?"#fff":colors.primary}}>{label}</Text>
+              </Pressable>)}
+            </View>
+            {!saleShelf?<PrefGroup order={0} title="السعر والربح">
               {toggle("privateProfit","إضافة ربحي","cash","للقطع المدفوعة فقط. تقدر تعدّل الاقتراح لكل صنف ضمن سقفه.","pref-private-profit")}
               {draft.privateProfit && choice("saleMargin","اقتراح لكل قطعة","tag",[
                 {key:"manual",label:"يدوي"},{key:"5",label:"5%"},{key:"10",label:"10%"}],
                 "من سعر الإدارة. نحترم سقف المنتج ونحافظ على ما عدّلته بيدك.")}
               <SaleExamples draft={draft} currency={currency} />
               {impact}
-            </PrefGroup>
-            <PrefGroup order={1} title="المنتجات والسلة">
+            </PrefGroup>:<PrefGroup order={1} title="المنتجات والسلة">
               {choice("saleStart","ابدأ من","home",[{key:"catalog",label:"التصنيفات"},{key:"fav",label:"المفضّلة"},{key:"recent",label:"الأخيرة"}])}
               {choice("saleLayout","طريقة العرض","grid",[{key:"grid",label:"شبكة"},{key:"list",label:"قائمة"}])}
               {toggle("saleAvailable","إخفاء النافد","box")}
               {toggle("saleQuick","إضافة بلمسة","plus","عند إيقافها تراجع السعر والكمية قبل الإضافة.")}
               {toggle("saleAgain","بدء بيع آخر بعد الإنشاء","cart","عند إيقافه تنتقل إلى الطلب الذي أنشأته.")}
-            </PrefGroup>
+            </PrefGroup>}
           </>}
           {section === "money" && <>
             <PrefGroup order={0} title="الخصوصية" caption="لمن يرى شاشتك أو إشعاراتك.">
               {toggle("hideBalance", "إخفاء الرصيد على الشاشة", "eye")}
               {toggle("hideNotificationAmounts", "إخفاء المبالغ في الإشعارات", "bell", "تظهر «••••» فلا تُقرأ على شاشة القفل، وتراها كاملة داخل التطبيق.")}
             </PrefGroup>
+            <PrefAction icon={icon("shield")} title="الأمان والتحديثات" detail="البصمة والإشعارات وتحديث التطبيق" onPress={security}/>
             <PrefGroup order={1} title="البيع الخاص">
               <PrefAction icon={icon("cart")} title="السعر والربح" detail={draft.privateProfit
                 ? "الربح مفعّل · راجع الاقتراح والسقف لكل صنف" : "الربح متوقف · راجع أثره قبل تفعيله"} onPress={()=>pick("sale")} />
             </PrefGroup>
           </>}
-        </PrefSectionBody>
+        </PrefSectionBody></>}
         {/* Cards with their own server settings stay mounted while another section shows, so a change survives switching
             sections until it is approved or dropped. */}
-        <View style={section === "orders" ? null : { display: "none" }}>{followups?.(2)}</View>
-        <View style={section === "shipping" ? null : { display: "none" }}>{shipping}</View>
-        <Pressable accessibilityRole="button" accessibilityLabel="استعادة الافتراضي" accessibilityHint="تعود الخيارات إلى الافتراضي ولا تُحفظ حتى تعتمدها"
-          onPress={reset} testID="prefs-reset" style={({ pressed }) => ({ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={{ color: colors.primary, fontWeight: "700", textDecorationLine: "underline" }}>استعادة الافتراضي</Text>
-        </Pressable>
+        <View style={!directory&&section === "orders"&&(messages||!!start) ? null : { display: "none" }}>{followups?.(2)}</View>
+        <View style={!directory&&section === "shipping" ? null : { display: "none" }}>{shipping}</View>
       </Reanimated.ScrollView>
       {/* The footer's height changes with the question; its frame carries the change (200ms, ease in-out). */}
       <Reanimated.View layout={motion && !keyboardHold ? footerFrame : undefined}>
         <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: colors.card }} />
+        {directory&&!changes&&<View style={{backgroundColor:colors.card,padding:10}}>
+          <Button icon="home" outline label="تجربة شاشة البداية" onPress={()=>preview(draft.home)}/>
+        </View>}
         <PrefDraftFooter
           changes={changes}
           apply={apply}

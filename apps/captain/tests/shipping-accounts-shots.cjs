@@ -207,8 +207,7 @@ const variants = {
       await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
       if (v.theme !== "cedar" || v.font) {
         await page.getByTestId("tab-account").click();
-        await page.getByTestId("open-hub").click();
-        await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+        await page.getByTestId("account-preferences").click();
         await page.getByTestId("pref-sections").waitFor();
         if (v.theme !== "cedar") await page.getByTestId("theme-" + v.theme).click();
         if (v.font) await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
@@ -313,6 +312,7 @@ const variants = {
         await screen.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
         await page.getByTestId("custody-scopes").waitFor(); await shot("18-back-to-account");
         await page.getByTestId("open-hub").click();
+        await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
         await page.getByTestId("hub-shipping-accounts").click();
         await screen.getByRole("button", { name: "رجوع إلى الأقسام", exact: true }).click();
         await page.getByTestId("hub-shipping-accounts").waitFor(); await shot("19-back-to-hub");

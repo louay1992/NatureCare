@@ -1,3 +1,4 @@
+import { Band, LineTab } from "./FieldKit";
 import type { ReplyList } from "@naturecare/ui/src/orderConfirmation";
 import { CustomerReply } from "./CustomerReply";
 import { parseIdList, orderBy } from "../domain/lens";
@@ -215,7 +216,7 @@ function SwapNext({ id, children }: { id: string; children: React.ReactNode }) {
 }
 
 export function Dashboard({
-  renderStop,areas,provinces,onSale,separateShipping,replies,readonly,
+  hasCall,hasBlock,renderStop,areas,provinces,onSale,separateShipping,replies,readonly,
   data,
   remaining,
   preparationTotal,
@@ -231,7 +232,9 @@ export function Dashboard({
   refresh,
   top,
 }: {
-  renderStop?:(item:Order)=>React.ReactNode;
+  hasCall?:(item:Order)=>boolean;
+  hasBlock?:(item:Order)=>boolean;
+  renderStop?:(item:Order,joined?:undefined,lead?:boolean)=>React.ReactNode;
   replies?:ReplyList;
   readonly?:boolean;
   areas?:Parameters<typeof groupByArea>[1];
@@ -268,7 +271,11 @@ export function Dashboard({
   }, [itemsOpen, motion, turn]);
   const currency = data.settings.currency || "";
   // Private sales have their own section in the orders tab.
-  const [route,setRoute]=useState(false);
+  const [manualRoute,setRoute]=useState<boolean>();
+  const route=manualRoute??(!!replies&&Object.keys(replies).length>0);
+  const [lane,setLane]=useState(0);
+  const [chooser,choose]=useState(false);
+  const [express,setExpress]=useState(false);
   const [page,setPage]=useState(0);
   const [area,select]=useState("");
   const work = data.orders.filter((o) => o.order_source !== "captain_sale" && !(separateShipping&&isShipping(o)));
@@ -296,9 +303,14 @@ export function Dashboard({
     return orderBy(groupByArea(pending,areas,provinces),g=>g.key,parseIdList(dayPrefs.areaOrder));
   },[route,data.orders,areas,provinces,dayPrefs.areaOrder]);
   const selected=stops.find(g=>g.key===area);
-  const routeOrders=selected?.orders??stops.flatMap(g=>g.orders);
+  const candidates=selected?.orders??stops.flatMap(g=>g.orders);
+  const lanes=[candidates,candidates.filter(o=>hasCall?.(o)||followupStatuses.includes(o.status)),candidates.filter(o=>{
+    const r=replies?.[o.id];
+    return hasBlock?.(o)||r?.review||r?.approval==="dispute"||r?.approval==="unknown";
+  })];
+  const routeOrders=lanes[lane];
   const offset=Math.min(page,Math.max(0,Math.ceil(routeOrders.length/6)-1))*6;
-  const fieldMode=route&&!!renderStop&&routeOrders.length>0;
+  const fieldMode=route&&!!renderStop&&stops.length>0;
   const [feeWidth, setFeeWidth] = useState(0);
   const scale = Math.max(1, fontScale) * (dayPrefs.font === "large" ? 1.15 : 1);
   const amountWidth = (hideBalance ? 48 : money(feesToday, currency).length * 10 + 12) * scale;
@@ -346,7 +358,8 @@ export function Dashboard({
   let section = 0;
   return (
     <Pull refresh={refresh}>
-    <ScrollView contentContainerStyle={s.content} testID="dashboard-screen">
+    <ScrollView contentContainerStyle={[s.content,fieldMode&&{paddingTop:0,paddingHorizontal:12,gap:6}]} testID="dashboard-screen">
+      {!fieldMode&&<>
       <Rise index={section++} play={play}>
         <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
           <View style={{flex:1,minWidth:120}}>
@@ -363,29 +376,53 @@ export function Dashboard({
         </View>
       </Rise>
       {top}
-      <Express mode="home" disabled={readonly} listedReplies={new Set((fieldMode?routeOrders.slice(offset,offset+6):queue.slice(0,1))
+      </>}
+      {fieldMode&&<>
+        <Pressable accessibilityRole="button" accessibilityLabel="ملخّص اليوم" testID="today-route" onPress={()=>setRoute(false)}>
+          <Band style={{...s.row,gap:0,paddingHorizontal:5}}>
+            {["تمّ التسليم","أجور اليوم","تحصيل اليوم"].map((label,i)=><View key={label} style={{flex:1,alignItems:"center",borderRightWidth:i?1:0,borderRightColor:"#ffffff40"}}>
+              <Text style={{fontSize:12,color:"#fff"}}>{label}</Text>
+              <Text adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{fontWeight:"700",fontSize:16,color:"#fff"}}>{i===0?deliveredToday.length+" من "+dayTotal:hideBalance?"••••":money(i===1?feesToday:deliveredToday.reduce((sum,o)=>sum+cashDue(o),0),currency)}</Text>
+              {!i&&<View style={{width:"64%",height:4,backgroundColor:"#ffffff36",borderRadius:3,alignItems:"flex-end"}}>
+                <View style={{height:4,borderRadius:3,width:dayTotal?(deliveredToday.length/dayTotal*100+"%") as `${number}%`:"0%",backgroundColor:colors.accent}}/>
+              </View>}
+            </View>)}
+          </Band>
+        </Pressable>
+        <View style={[s.row,{gap:6}]}>
+          {([["pin",selected?.area||"كل المناطق",()=>choose(!chooser)],["cart","تجهيز "+remaining,onBasket],["motorcycle","Express",()=>setExpress(!express)]] as const).map(([icon,label,action],i)=>
+            <Pressable key={icon} accessibilityRole="button" accessibilityState={{expanded:i===0?chooser:i===2?express:undefined}} onPress={action}
+              style={[s.row,{flex:i?1:1.22,minHeight:48,gap:5,justifyContent:"center",backgroundColor:(i===0&&chooser||i===2&&express)?colors.soft:colors.card,borderColor:colors.border,borderWidth:1,borderRadius:14}]}>
+              <Icon name={icon} size={16}/><Text numberOfLines={2} style={{fontSize:13,fontWeight:"700",flexShrink:1,color:colors.primary}}>{label}</Text>
+            </Pressable>)}
+        </View>
+      </>}
+      <Express routeOpen={fieldMode?express:undefined} mode="home" disabled={readonly} listedReplies={new Set((fieldMode?routeOrders.slice(offset,offset+6):queue.slice(0,1))
         .filter(o=>replies?.[o.id]&&!isShipping(o)).map(o=>o.id))} orders={data.orders} hideBalance={hideBalance} refresh={refresh?.onRefresh} open={id=>{const order=data.orders.find(o=>o.id===id);if(order)onOrder(order);else refresh?.onRefresh();}}/>
 
       {fieldMode?<View style={{gap:8}}>
-        <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
-          <Text style={{fontWeight:"700",flexGrow:1}}>{countAr(routeOrders.length,ORDERS)} · {hideBalance?"••••":money(routeOrders.reduce((v,o)=>v+cashDue(o),0),currency)}</Text>
-          <Pressable accessibilityRole="button" onPress={onBasket} style={[s.chip,{minHeight:44,justifyContent:"center"}]}><Text>التجهيز · {remaining}</Text></Pressable>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{flexDirection:"row-reverse",gap:6}}>
+        {chooser&&<View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
           {[{key:"",area:"الكل",orders:queue,province:null,showProvince:false},...stops].map(g=>{
             const current=(selected?.key??"")===g.key;
-            return <Pressable key={g.key} accessibilityRole="button" accessibilityState={{selected:current}} onPress={()=>{setPage(0);select(g.key);}}
+            return <Pressable key={g.key} accessibilityRole="button" accessibilityState={{selected:current}} onPress={()=>{setPage(0);select(g.key);choose(false);}}
               style={[s.chip,{minHeight:44,justifyContent:"center",backgroundColor:current?colors.primary:colors.card}]}>
               <Text style={{color:current?"#fff":colors.text,fontWeight:"700"}}>{g.area}{g.showProvince?" · "+g.province:""} · {g.orders.length}</Text>
             </Pressable>;
           })}
-        </ScrollView>
-        {routeOrders.slice(offset,offset+6).map(order=><React.Fragment key={order.id}>{renderStop(order)}</React.Fragment>)}
+        </View>}
+        <View style={[s.row,{gap:0,marginVertical:-4}]}>
+          {["الجولة","اتصالات","عوائق"].map((title,i)=><LineTab label={title} fit count={lanes[i].length} key={title} active={lane===i} select={()=>{setLane(i);setPage(0)}}/>)}
+        </View>
+        {!routeOrders.length&&<Text style={[s.muted,{textAlign:"center",paddingVertical:16}]}>{lane===2?"لا عوائق حالياً":"لا اتصالات بانتظارك"}</Text>}
+        {routeOrders.slice(offset,offset+6).map((order,i)=><React.Fragment key={order.id}>{renderStop(order,undefined,!lane&&!offset&&!i)}</React.Fragment>)}
         {routeOrders.length>6&&<View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
           <Button outline label="السابقة" disabled={!offset} onPress={()=>setPage(offset/6-1)}/>
           <Text>{offset+1} – {Math.min(offset+6,routeOrders.length)}</Text>
           <Button outline label="التالية" disabled={offset+6>=routeOrders.length} onPress={()=>setPage(offset/6+1)}/>
         </View>}
+        {top}
+        <Button label="ملخّص اليوم" outline icon="chart" onPress={()=>setRoute(false)}/>
+        {onSale&&<Button label="بيع خاص من اليوم" outline icon="plus" onPress={onSale}/>}
       </View>:<>
       {/* 1. The day pulse. A tap opens what was delivered today. */}
       <Rise index={section++} play={play}>
