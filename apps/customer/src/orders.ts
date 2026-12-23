@@ -7,7 +7,7 @@ import { damascusDay, damascusTime, money, piecesText, plural } from "./format.t
 import type { OrdersTab } from "./route.ts";
 
 export type Stage =
-  | "placed" | "awaiting_captain" | "preparing" | "scheduled" | "postponed" | "on_the_way" | "missed_call" | "phone_off"
+  | "placed" | "awaiting_captain" | "preparing" | "scheduled" | "postponed" | "on_the_way" | "missed_call" | "phone_off" | "address_closed"
   | "in_progress" | "ship_waiting" | "ship_moving" | "ship_branch" | "ship_failed" | "delivered" | "returning" | "returned"
   | "cancelled";
 
@@ -39,7 +39,12 @@ export type OrderDetail = OrderCard & {
   lines: OrderLine[];
   timeline: { stage: Stage; at: string; label: string }[];
   delivered_at: string | null;
+  /** What her captain wrote for her to read (at most 200 characters), while the order is on its way. */
+  public_note?: string | null;
+  /** She already told the captain she is available for the current attempt (migration 20261224000500). */
+  available?: AvailableRequest | null;
 };
+export type AvailableRequest = { requested_at: string; suits: { from: string; to: string } | null };
 export type OrderView = { status: "not_found" } | { status: "ok"; order: OrderDetail };
 
 /** The tabs' names. */
@@ -51,7 +56,7 @@ export const PAGE = 10;
 export type Tone = "done" | "attention" | "problem" | "info";
 /** The picture of a stage (the app maps the key to its icon) and its meaning. A stage is always told in words beside
  *  them: the icon and the colour only repeat what the words say. */
-export type StageIcon = "clock" | "package" | "calendar-check" | "calendar-clock" | "bike" | "phone-missed" | "phone-off" | "truck"
+export type StageIcon = "clock" | "package" | "calendar-check" | "calendar-clock" | "bike" | "phone-missed" | "phone-off" | "door-closed" | "truck"
   | "store" | "alert" | "check" | "undo" | "x" | "receipt";
 export function stageLook(stage: Stage): { icon: StageIcon; tone: Tone } {
   switch (stage) {
@@ -63,6 +68,7 @@ export function stageLook(stage: Stage): { icon: StageIcon; tone: Tone } {
     case "on_the_way": return { icon: "bike", tone: "info" };
     case "missed_call": return { icon: "phone-missed", tone: "attention" };
     case "phone_off": return { icon: "phone-off", tone: "attention" };
+    case "address_closed": return { icon: "door-closed", tone: "attention" };
     case "ship_waiting": return { icon: "package", tone: "info" };
     case "ship_moving": return { icon: "truck", tone: "info" };
     case "ship_branch": return { icon: "store", tone: "attention" };
@@ -133,12 +139,15 @@ export function changeSentence(prev: OrderDetail, next: OrderDetail, now: Date =
     return next.courier ? `كابتن التوصيل لطلبك الآن: ${next.courier.name}.` : "لم يعد للطلب كابتن توصيل معيَّن، ونعيّن له كابتناً.";
   }
   if (prev.money.returned !== next.money.returned) return "تحدّث إيصال طلبك بالقطع المُرجعة.";
+  if ((next.public_note ?? null) !== (prev.public_note ?? null) && next.public_note) return "كتب لك الكابتن ملاحظة.";
   return null;
 }
 
 /** «ماذا بعد؟»: what happens next, in one line under where the order is now. */
-export function nextWords(order: Pick<OrderDetail, "stage" | "total" | "appointment" | "seller" | "courier">) {
+export function nextWords(order: Pick<OrderDetail, "stage" | "total" | "appointment" | "seller" | "courier"> & { available?: AvailableRequest | null }) {
   const pay = `المبلغ عند الاستلام ${money(order.total)}.`;
+  // She already said when she can answer: what follows is his call, not another step of hers.
+  if (order.available && MISSED.includes(order.stage)) return "يتصل بك الكابتن كما طلبت. إن تغيّر وقتك، اتصل به.";
   switch (order.stage) {
     case "awaiting_captain": return "نعيّن كابتن التوصيل، ثم يتصل بك لتحديد الموعد.";
     case "preparing": return `يتصل بك ${order.courier ? `الكابتن ${order.courier.name}` : "الكابتن"} ليتفق معك على موعد التوصيل.`;
@@ -146,6 +155,7 @@ export function nextWords(order: Pick<OrderDetail, "stage" | "total" | "appointm
     case "postponed": return order.appointment?.kind === "proposed" ? "اتصل بالكابتن إن لم يناسبك الموعد المقترح." : "نوصل طلبك في الموعد الجديد.";
     case "on_the_way": return `أبقِ هاتفك قريباً، فالكابتن يتصل بك عند الوصول. ${pay}`;
     case "missed_call": case "phone_off": return "سيحاول الكابتن الاتصال بك مجدداً. أبقِ هاتفك متاحاً، أو اتصل به الآن.";
+    case "address_closed": return "وصل الكابتن ولم يجد أحداً يستلم الطلب. أخبره متى تكون متاحاً، أو اتصل به.";
     case "ship_waiting": case "ship_moving": return "تتابع شركة الشحن طلبك، ونحدّث حالته هنا.";
     case "ship_branch": return "طلبك في فرع شركة الشحن، جاهز للاستلام.";
     case "ship_failed": return `تواصل مع ${order.seller.name ?? "مسوّقتك"} لترتيب الاستلام.`;
@@ -231,4 +241,59 @@ export function emptyWords(tab: OrdersTab, store: string | null) {
     case "cancelled": return { title: "لا طلبات ملغاة", body: "لم يُلغَ أي طلب من طلباتك.", action: "كل الطلبات", to: "all" as const };
     default: return { title: "لا طلبات بعد", body: "اختر ما يعجبك وأكّد طلبك، فتجده هنا وتتابعه حتى يصلك.", action: shop, to: "shop" as const };
   }
+}
+
+/** The attempts that missed her: the captain called and she did not answer, her phone was off, or nobody was at the
+ *  address. Only after one of them may she say she is available now. */
+export const MISSED: readonly Stage[] = ["missed_call", "phone_off", "address_closed"];
+
+/** «أنا متاح الآن»: offered on an order on its way, after a missed attempt, while it has a captain to tell; once she
+ *  asked for this attempt, said as done instead (a newer attempt offers it again). */
+export function availableOffer(order: Pick<OrderDetail, "tab" | "stage" | "courier" | "available">): "ask" | "asked" | null {
+  if (order.tab !== "active" || !MISSED.includes(order.stage) || !order.courier) return null;
+  return order.available ? "asked" : "ask";
+}
+
+/** A request already sent, in her words: when it suits her (Damascus time), or that he will call soon. */
+export function availableWords(request: AvailableRequest, now: Date = new Date()) {
+  const suits = request.suits
+    ? `${damascusDay(request.suits.from, now)}، من ${damascusTime(request.suits.from)} إلى ${damascusTime(request.suits.to)}`
+    : null;
+  return {
+    title: "أبلغنا الكابتن أنك متاح",
+    body: suits ? `يتصل بك في الوقت الذي يناسبك: ${suits}.` : "يتصل بك في أقرب وقت. أبقِ هاتفك قريباً.",
+    suits,
+  };
+}
+
+const HOUR = 3600000;
+/** Damascus is UTC+3 all year (since 2022). */
+const DAMASCUS_MS = 3 * HOUR;
+const damascusIso = (ms: number) => `${new Date(ms + DAMASCUS_MS).toISOString().slice(0, 19)}+03:00`;
+
+export type SuitsOption = { key: string; label: string; from: string | null; to: string | null };
+/** The times she may offer: «الآن» first (no time), then two-hour windows the server accepts — within two days, between
+ *  08:00 and 22:00 in Damascus, on one day: the next two of today, and tomorrow morning. Each end carries its offset. */
+export function suitsOptions(now: Date = new Date()): SuitsOption[] {
+  const options: SuitsOption[] = [{ key: "now", label: "الآن", from: null, to: null }];
+  const local = now.getTime() + DAMASCUS_MS;
+  const dayStart = Math.floor(local / (24 * HOUR)) * 24 * HOUR;
+  const window = (startMs: number, key: string) => {
+    const from = startMs - DAMASCUS_MS, to = from + 2 * HOUR;
+    const fromIso = damascusIso(from), toIso = damascusIso(to);
+    options.push({ key, label: `${damascusDay(fromIso, now)}، من ${damascusTime(fromIso)} إلى ${damascusTime(toIso)}`, from: fromIso, to: toIso });
+  };
+  let start = Math.max(Math.ceil(local / HOUR) * HOUR, dayStart + 8 * HOUR);
+  for (let i = 0; i < 2 && start + 2 * HOUR <= dayStart + 22 * HOUR; i++, start += 2 * HOUR) window(start, `today-${i}`);
+  window(dayStart + 24 * HOUR + 10 * HOUR, "tomorrow");
+  return options;
+}
+
+/** The server's answer to «أنا متاح الآن», in her words: done, or why not. */
+export function availableFailure(code: string, detail?: string | null) {
+  if (code === "SUITS") return detail || "اختر وقتاً صحيحاً يناسبك.";
+  if (code === "not_now") return "تغيّرت حالة طلبك، فلم يعد ينتظر اتصالاً منك. حدّثنا الشاشة.";
+  if (code === "not_found") return "لم نجد هذا الطلب في حسابك.";
+  if (code === "offline") return "لا اتصال بالإنترنت. لم يصل طلبك إلى الكابتن، فأعد المحاولة.";
+  return "تعذّر إبلاغ الكابتن الآن. أعد المحاولة بعد قليل.";
 }

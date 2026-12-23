@@ -2,7 +2,7 @@
 // proposed or confirmed in Damascus time, the newer answer, the sentence a change is announced with, and the receipt.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendPage, appointmentWords, cardAction, changeSentence, deliveryWords, emptyWords, isNewer, moneyRows, orderLink, receiptLines,
+import { appendPage, appointmentWords, availableFailure, availableOffer, availableWords, suitsOptions, cardAction, changeSentence, deliveryWords, emptyWords, isNewer, moneyRows, orderLink, receiptLines,
   nextWords, returnsBadge, signedOutError, stageLook, summaryText, timelineSteps, NO_APPOINTMENT, RETURN_POLICY, type OrderCard, type OrderDetail } from "../src/orders.ts";
 import { damascusDate, damascusDay, damascusMoment, damascusTime } from "../src/format.ts";
 
@@ -155,4 +155,58 @@ test("the steps end with the stage she reads now, even when no status change bro
   const delivered = detail({ stage: "delivered", stage_label: "تم التوصيل", timeline: [
     { stage: "placed", at: "2026-12-16T10:00:00Z", label: "استلمنا طلبك" }, { stage: "delivered", at: "2026-12-16T12:00:00Z", label: "تم التوصيل" }] });
   assert.equal(timelineSteps(delivered).length, 2, "a stage already last is not repeated");
+});
+
+// Phase 4.2b: «العنوان مغلق», the captain's note and «أنا متاح الآن».
+
+test("orders | an attempt at a closed address is its own stage, a missed one", () => {
+  assert.deepEqual(stageLook("address_closed"), { icon: "door-closed", tone: "attention" });
+  assert.match(nextWords(detail({ stage: "address_closed" })), /لم يجد أحداً/);
+});
+
+test("orders | «أنا متاح الآن» is offered only after a missed attempt, with a captain, and once per attempt", () => {
+  for (const stage of ["missed_call", "phone_off", "address_closed"] as const) assert.equal(availableOffer(detail({ stage })), "ask");
+  assert.equal(availableOffer(detail({ stage: "scheduled" })), null);
+  assert.equal(availableOffer(detail({ stage: "phone_off", courier: null })), null);
+  assert.equal(availableOffer(detail({ stage: "phone_off", tab: "completed" })), null);
+  assert.equal(availableOffer(detail({ stage: "phone_off", available: { requested_at: "2026-12-22T12:00:00Z", suits: null } })), "asked");
+});
+
+test("orders | once she said she is available, «ماذا بعد» is his call, not another step of hers", () => {
+  const asked = { requested_at: "2026-12-22T12:00:00Z", suits: null };
+  assert.equal(nextWords(detail({ stage: "address_closed", available: asked })), "يتصل بك الكابتن كما طلبت. إن تغيّر وقتك، اتصل به.");
+  assert.match(nextWords(detail({ stage: "address_closed" })), /أخبره متى تكون متاحاً/);
+});
+
+test("orders | a request sent says when it suits her, in Damascus time, or that he calls soon", () => {
+  assert.match(availableWords({ requested_at: "2026-12-22T12:00:00Z", suits: null }, NOW).body, /أقرب وقت/);
+  const w = availableWords({ requested_at: "2026-12-22T12:00:00Z", suits: { from: "2026-12-22T14:00:00Z", to: "2026-12-22T16:00:00Z" } }, NOW);
+  assert.equal(w.suits, `${damascusDay("2026-12-22T14:00:00Z", NOW)}، من ${damascusTime("2026-12-22T14:00:00Z")} إلى ${damascusTime("2026-12-22T16:00:00Z")}`);
+});
+
+test("orders | the times she may offer are «الآن» then windows the server accepts", () => {
+  // 15:00 in Damascus: today 15–17 and 17–19, then tomorrow 10–12.
+  const options = suitsOptions(NOW);
+  assert.deepEqual(options.map((o) => [o.from, o.to]), [
+    [null, null], ["2026-12-22T15:00:00+03:00", "2026-12-22T17:00:00+03:00"], ["2026-12-22T17:00:00+03:00", "2026-12-22T19:00:00+03:00"],
+    ["2026-12-23T10:00:00+03:00", "2026-12-23T12:00:00+03:00"]]);
+  // 21:10: nothing fits today before 22:00, so only tomorrow morning; 06:00 starts at 08:00.
+  assert.deepEqual(suitsOptions(new Date("2026-12-22T18:10:00Z")).map((o) => o.key), ["now", "tomorrow"]);
+  assert.equal(suitsOptions(new Date("2026-12-22T03:00:00Z"))[1].from, "2026-12-22T08:00:00+03:00");
+  for (const o of options.slice(1)) {
+    assert.ok(new Date(o.to!).getTime() - new Date(o.from!).getTime() <= 4 * 3600000);
+    assert.ok(new Date(o.from!).getTime() <= NOW.getTime() + 2 * 86400000);
+  }
+});
+
+test("orders | a refusal of «أنا متاح الآن» is told in her words, never as a code", () => {
+  assert.equal(availableFailure("SUITS", "اختر وقتاً خلال يومين"), "اختر وقتاً خلال يومين");
+  assert.match(availableFailure("not_now"), /تغيّرت حالة طلبك/);
+  assert.match(availableFailure("offline"), /لم يصل طلبك/);
+  assert.doesNotMatch(availableFailure("XX000"), /XX000/);
+});
+
+test("orders | a new note from the captain is announced in one sentence", () => {
+  assert.equal(changeSentence(detail(), detail({ public_note: "أصل الساعة الخامسة" }), NOW), "كتب لك الكابتن ملاحظة.");
+  assert.equal(changeSentence(detail({ public_note: "أصل الساعة الخامسة" }), detail({ public_note: null }), NOW), null);
 });

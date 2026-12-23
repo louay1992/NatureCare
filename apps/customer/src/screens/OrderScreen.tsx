@@ -9,7 +9,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Linking, Platform, ScrollView, View, findNodeHandle, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarCheck, CalendarClock, Clock, Gift, Headset, LogIn, MapPin, Phone, RotateCcw, SearchX, ShoppingBag, Undo2, UserRound, WifiOff } from "lucide-react-native";
+import { CalendarCheck, CalendarClock, CircleCheck, Clock, Gift, Headset, LogIn, MapPin, MessageSquareText, Phone, PhoneCall, RotateCcw, SearchX, ShoppingBag, Undo2, UserRound,
+  WifiOff } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
 import { StateGlyph } from "@naturecare/ui/src/StateGlyph";
@@ -20,8 +21,9 @@ import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { landRun } from "@naturecare/ui/src/readableFade";
 import { testOrders } from "../config";
 import { arDigits, damascusDate, damascusMoment, money } from "../format";
-import { appointmentWords, deliveryWords, moneyRows, nextWords, NO_APPOINTMENT, NO_COURIER_PHONE, orderLink, receiptLines, RETURN_POLICY, returnsBadge, stageLook,
-  timelineSteps, type OrderDetail } from "../orders";
+import { appointmentWords, availableOffer, availableWords, deliveryWords, moneyRows, nextWords, NO_APPOINTMENT, NO_COURIER_PHONE, orderLink, receiptLines,
+  RETURN_POLICY, returnsBadge, stageLook, timelineSteps, type AvailableRequest, type OrderDetail } from "../orders";
+import { AvailableSheet } from "../AvailableSheet";
 import { OrderQr, PageHeader, StageIconGlyph, StaleLine, StatusLine, tabular } from "../orderParts";
 import type { OrderState } from "../useOrders";
 import { Column, Picture, Press, PrimaryButton, T, rtlRow } from "../ui";
@@ -80,6 +82,15 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName, reorder }:
   const receipt = order.stage === "delivered" || order.stage === "returned" || order.returns !== "none";
   const link = Platform.OS === "web" && typeof window !== "undefined" ? orderLink(window.location.origin, order.id) : null;
 
+  // «أنا متاح الآن» after a missed attempt. Her request shows as sent at once, for this revision of the order, until the
+  // read that follows brings it from the server (a newer attempt is a newer revision, which offers the button again).
+  const [asking, setAsking] = useState(false);
+  const [sent, setSent] = useState<{ revision: number; request: AvailableRequest } | null>(null);
+  const request = order.available ?? (sent && sent.revision === order.revision ? sent.request : null);
+  const shown = { ...order, available: request };
+  const offer = availableOffer(shown);
+  const [justSent, setJustSent] = useState(false);
+
   // The one action of the state, and always one that does something: call her captain while the order is on its way
   // and his number has come; until then, help with this order (the help card, brought into view and focused); once it
   // is over, the same order again at today's prices («أعد الطلب»), with her store a quieter way beside it.
@@ -102,7 +113,10 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName, reorder }:
     const handle = findNodeHandle(node);
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
   };
-  const primary = final
+  const primary = offer === "ask"
+    ? { label: "أنا متاح الآن", onPress: () => setAsking(true), icon: <PhoneCall size={20} color={theme.onBrand} />, testID: "order-available",
+        hint: `يخبر ${order.courier?.name ? `الكابتن ${order.courier.name}` : "الكابتن"} أنك تستطيع الرد الآن` }
+    : final
     ? { label: "أعد الطلب", onPress: reorder, icon: <RotateCcw size={20} color={theme.onBrand} />, testID: "order-reorder",
         hint: "يعرض هذا الطلب بأسعار اليوم وما تغيّر فيه، قبل أن يُسجَّل أي طلب" }
     : phone
@@ -111,7 +125,7 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName, reorder }:
       : { label: "المساعدة في هذا الطلب", onPress: showHelp, icon: <Headset size={20} color={theme.onBrand} />, testID: "order-help-action",
           hint: "ينتقل إلى طريقة التواصل بخصوص هذا الطلب" };
 
-  const where = <Hero order={order} />;
+  const where = <Hero order={shown} justSent={justSent} />;
   const steps = <Steps order={order} />;
   const items = <Items order={order} receipt={receipt} link={link} no={no} />;
   const place = <Place order={order} />;
@@ -153,6 +167,14 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName, reorder }:
           ) : <PrimaryButton label={primary.label} onPress={primary.onPress} icon={primary.icon} testID={primary.testID} hint={primary.hint} />}
         </Column>
       </View>
+      <AvailableSheet open={asking} close={() => setAsking(false)} order={order} done={(answer) => {
+        if (answer.status === "ok") {
+          setSent({ revision: order.revision, request: { requested_at: answer.requested_at, suits: answer.suits } });
+          setJustSent(true);
+        }
+        // Told, or the order moved on: either way the sheet closes and the order is read again.
+        if (answer.status === "ok" || answer.status === "not_now") { setAsking(false); retry(); }
+      }} />
     </View>
   );
 }
@@ -170,7 +192,7 @@ function Card({ title, icon, children, testID }: { title?: string; icon?: React.
 /** «أين طلبي الآن؟»: the stage in the server's words beside its mark, the window, her captain, and what comes next.
  *  A stage that changes while she reads settles once: its mark pops from 0.86 (duration.pop, ease.pop) and the words
  *  fade in (duration.enter, ease.out). The first showing is still. Reduced motion: the words fade, the mark does not move. */
-function Hero({ order }: { order: OrderDetail }) {
+function Hero({ order, justSent }: { order: OrderDetail; justSent: boolean }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const tone = meaningColors(theme, stageLook(order.stage).tone);
@@ -235,12 +257,49 @@ function Hero({ order }: { order: OrderDetail }) {
           </View>
         </View>
       )}
+      {order.tab === "active" && !!order.public_note && (
+        <View style={{ gap: 4, backgroundColor: theme.surfaceAlt, borderRadius: theme.radius.md, padding: 12 }} testID="order-public-note"
+          accessible accessibilityLabel={`ملاحظة من الكابتن: ${order.public_note}`}>
+          <View style={[rtlRow, { gap: 8 }]}>
+            <MessageSquareText size={18} color={theme.brand} />
+            <T size={13} bold color={theme.brand}>ملاحظة من الكابتن</T>
+          </View>
+          <T size={15}>{order.public_note}</T>
+        </View>
+      )}
+      {order.tab === "active" && order.available && <Sent request={order.available} play={justSent} />}
       <View style={{ height: 1, backgroundColor: theme.line }} />
       <View style={{ gap: 2 }}>
         <T size={13} color={theme.inkSoft}>ماذا بعد</T>
         <T size={15} testID="order-next">{nextWords(order)}</T>
       </View>
     </Card>
+  );
+}
+
+/** Her «أنا متاح الآن» sent: said in place of the button, with the time that suits her. Right after she sends it, it
+ *  settles in once (fades and rises 6 px, duration.enter, ease.out); read later, it is simply there. Reduced motion:
+ *  it fades only. */
+function Sent({ request, play }: { request: AvailableRequest; play: boolean }) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const [shown] = useState(() => new Animated.Value(play ? 0 : 1));
+  useEffect(() => {
+    if (!play) return;
+    const run = Animated.timing(shown, { toValue: 1, duration: reduced ? duration.feedback : duration.enter, easing: ease.out, useNativeDriver: native });
+    return landRun(run, () => shown.setValue(1), duration.enter);
+  }, [play, reduced, shown]);
+  const rise = shown.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 6, 0] });
+  const words = availableWords(request);
+  return (
+    <Animated.View style={{ opacity: shown, transform: [{ translateY: rise }], gap: 4, backgroundColor: theme.brandSoft, borderRadius: theme.radius.md, padding: 12 }}
+      testID="order-available-sent" accessible accessibilityLabel={`${words.title}. ${words.body}`} accessibilityLiveRegion={play ? "polite" : "none"}>
+      <View style={[rtlRow, { gap: 8 }]}>
+        <CircleCheck size={18} color={theme.brand} />
+        <T size={14} bold color={theme.brand} style={{ flex: 1 }}>{words.title}</T>
+      </View>
+      <T size={14}>{words.body}</T>
+    </Animated.View>
   );
 }
 

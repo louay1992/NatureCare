@@ -321,6 +321,20 @@ async function main() {
         return reply(200, { ok: true });
       } catch (error) { return reply(400, { error: String(error?.message ?? error) }); }
     }
+    // The journeys' captain, an attempt that missed her (captain_record_attempt: no_answer, closed, or no_answer with
+    // address_closed) and, if given, the note she may read (captain_set_public_note). Here only (this server is local).
+    if (url.pathname === "/__local/attempt" && req.method === "POST") {
+      const { order, status, result, note } = await json();
+      try {
+        await serial(async () => {
+          try {
+            await c.call("cap1", "select captain_record_attempt($1,$2,null,$3)", [order, status, result ?? null]);
+            if (note !== undefined) await c.call("cap1", "select captain_set_public_note($1,$2)", [order, note]);
+          } finally { await c.db.exec("reset role"); }
+        });
+        return reply(200, { ok: true });
+      } catch (error) { return reply(400, { error: String(error?.message ?? error) }); }
+    }
     // The administration, for the journeys: a price or a product that changes while she is ordering, and what was saved.
     if (url.pathname === "/local/admin" && req.method === "POST") {
       const { product, price, published, serve } = await json();

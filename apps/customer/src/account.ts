@@ -137,6 +137,14 @@ export const readMe = () => rpc<Session>("customer_session", { p_code: null });
 /** «طلباتي», one tab and one page at a time (20261222120000): `before` is the previous page's `next`. */
 export const myOrders = (tab: OrdersTab, before: string | null, limit: number) =>
   rpc<OrdersPage>("customer_my_orders", { p_tab: tab, p_before: before, p_limit: limit });
+/** «أنا متاح الآن» after a missed attempt (20261223235000): tells the order's captain, and her seller, once per attempt;
+ *  the same request again returns the same answer. `suits` is a time that suits her, each end with its offset. */
+export type AvailableAnswer =
+  | { status: "ok"; requested_at: string; suits: { from: string; to: string } | null }
+  | { status: "not_found" } | { status: "not_now"; stage: string };
+export const availableNow = (order: string, suits: { from: string; to: string } | null) =>
+  rpc<AvailableAnswer>("customer_available_now", { p_order: order, p_suits: suits });
+
 /** One of her orders in full; one that is not hers reads as not found. */
 export const orderView = (id: string) => rpc<OrderView>("customer_order_view", { p_order: id });
 

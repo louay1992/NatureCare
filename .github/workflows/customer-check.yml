@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [store, orders, reorder, reconfirm, unseen, shared]
+        suite: [store, orders, reorder, reconfirm, unseen, shared, available]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
