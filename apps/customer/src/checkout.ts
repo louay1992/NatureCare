@@ -62,7 +62,9 @@ export function attemptFor(previous: Attempt | null, content: string, newKey: ()
  *  leaves, and gone once the server answers; closing the page keeps it. */
 export type SentAttempt = Attempt & { quote: string; payload: Record<string, unknown>; total: number;
   /** The lines that went out, and what she had filled in. */
-  lines?: CartLine[]; draft?: OrderDraft };
+  lines?: CartLine[]; draft?: OrderDraft;
+  /** «أعد الطلب»: the old order these lines came from (they were never her cart). */
+  reorder?: string };
 export type OrderDraft = { province: string; area: string; door: boolean; form: ContactForm };
 export const keepAttempt = (code: string, phone: string, attempt: SentAttempt, now = Date.now()) =>
   JSON.stringify({ v: 1, code, phone, at: now, attempt });
@@ -99,6 +101,21 @@ export function cartAfterOrder(cart: Cart, sent: readonly CartLine[], now = Date
   const hers = (l: CartLine) => counts.get(lineKey(l)) !== l.qty, kept = aside?.filter(hers);
   return { ...rest, lines: cart.lines.filter(hers), updated_at: now, ...(kept?.length ? { aside: kept } : {}) };
 }
+
+/** Her cart without the lines of a reorder that arrived, whatever their count: what the server takes out with an order. */
+export function cartWithout(cart: Cart, ordered: readonly CartLine[], now = Date.now()): Cart {
+  const keys = new Set(ordered.map(lineKey));
+  return { ...cart, lines: cart.lines.filter((l) => !keys.has(lineKey(l))), updated_at: now };
+}
+
+/** A reorder's lines with their names, to show what was sent: as the store sells them now, or as they were priced when it
+ *  no longer shows one. */
+export const sentLines = (store: OpenStore, items: readonly ServerItem[], priced: readonly QuoteLine[]): CartLine[] => items.map((item) => {
+  const product = store.products.find((p) => p.id === item.product_id), option = item.option_id ?? null;
+  const was = priced.find((l) => !l.free && l.product_id === (option ?? item.product_id));
+  return (product && lineFor(store, product, option, item.qty))
+    ?? { product_id: item.product_id, option_id: option, qty: item.qty, price: was?.unit_price ?? 0, name: was?.name ?? "منتج" };
+});
 
 /** A server reason, then what to do: each its own sentence, whatever ending the reason came with. */
 export const reasonThen = (reason: string, next: string) => `${reason.trim().replace(/[.…]+$/u, "").trim()}. ${next}`;
@@ -177,6 +194,12 @@ export function contactPayload(form: ContactForm) {
     address: form.address.trim(), note: form.note.trim() || undefined,
   };
 }
+
+/** One quote request (the lines, where they go, and how): a quote answers its own request only, so a new one waits for
+ *  the server, and a quote she already has (from «أعد الطلب») is shown at once when the request is the same. `round`: a fresh start
+ *  (after an order that never arrived) asks again even for the same request. */
+export const quoteKey = (province: string, area: string, items: readonly ServerItem[], door: boolean, doorForm: ContactForm["door"], round = 0) =>
+  JSON.stringify([province, area, JSON.stringify(items), door, door ? JSON.stringify(doorForm) : "", ...(round ? [round] : [])]);
 
 /** The delivery choice as the quote takes it. */
 export function deliveryOptions(door: boolean, form: ContactForm) {

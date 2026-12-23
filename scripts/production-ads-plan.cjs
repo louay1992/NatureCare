@@ -177,6 +177,8 @@ laterConsoleFiles.push(
   '20261222121000_order_reconciliation.sql',
   // The receipt's collection fee, the older full return, exchange and custody figures and the window rule (20261222195000).
   '20261222195000_order_money_followups.sql',
+  // «أعد الطلب» prices one of her orders again through customer_quote_order (20261216130000) and reads it as «طلباتي» does.
+  '20261222200000_customer_reorder.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

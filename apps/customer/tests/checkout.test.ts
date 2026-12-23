@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyCart, lineFor, lineKey } from "../src/cart.ts";
-import { attemptFor, cartAfterOrder, editedSince, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
+import { attemptFor, cartAfterOrder, cartWithout, quoteKey, sentLines, editedSince, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
   syrianMobile, type ContactForm, type QuoteAnswer } from "../src/checkout.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
@@ -88,6 +88,24 @@ test("a product of the order that did arrive, hidden since: it is not kept aside
   assert.equal("aside" in cartAfterOrder({ ...cart, aside: [{ ...rose, since: 1 }] }, [rose, oil], 5), false);
   // She had asked for more of it before it was hidden: that is hers since, as it is for a line still in the cart.
   assert.deepEqual(cartAfterOrder({ ...cart, aside: [{ ...rose, qty: 5, since: 1 }] }, [rose], 5).aside, [{ ...rose, qty: 5, since: 1 }]);
+});
+
+test("a reorder that did arrive takes its products out of her cart whatever their count, and nothing else", () => {
+  const cart = { ...emptyCart("SARA25", 1), lines: [lineFor(s, product(ROSE), "red", 1)!, lineFor(s, product(OIL), null, 3)!] };
+  const sent = sentLines(s, [{ product_id: ROSE, option_id: "red", qty: 2 }], []);
+  assert.deepEqual(cartWithout(cart, sent, 5).lines.map((l) => [l.product_id, l.qty]), [[OIL, 3]]);
+});
+
+test("a reorder's sent lines have their names, those the store no longer shows from the price she was given", () => {
+  const priced = [{ product_id: "gone", name: "شامبو", qty: 1, unit_price: 40, line_total: 40 }];
+  assert.deepEqual(sentLines(s, [{ product_id: OIL, qty: 2 }, { product_id: "gone", qty: 1 }], priced).map((l) => [l.name, l.qty, l.option_id]),
+    [[product(OIL).name, 2, null], ["شامبو", 1, null]]);
+});
+
+test("a fresh start asks for a new price even for the same request; the first one matches the comparison's", () => {
+  const items = [{ product_id: OIL, qty: 1 }], door = form().door;
+  assert.equal(quoteKey("p", "a", items, false, door, 0), quoteKey("p", "a", items, false, door));
+  assert.notEqual(quoteKey("p", "a", items, false, door, 1), quoteKey("p", "a", items, false, door));
 });
 
 test("what the store hid or ran out of is not her edit of the cart", () => {

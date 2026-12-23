@@ -12,6 +12,7 @@ const customer = "apps/customer/src/";
 /** Reviewed: file, the function, the value, how many plays, and why it may stay plain. */
 const reviewed: Reviewed[] = [
   [customer + "screens/CheckoutScreen.tsx", "Summary", "dim", 1, "read all along: it never goes under 0.6"],
+  [customer + "screens/ReorderScreen.tsx", "Comparison", "dim", 1, "read all along: it never goes under 0.6"],
 ];
 const folders = ["apps/customer/src", "apps/customer/App.tsx"];
 const all = playsIn(folders);
@@ -40,5 +41,13 @@ const scenes: Scene[] = [
     starts: (p, h) => { p.show(h(p.use<Kit>(customer + "screens/StoreScreen").CartBar as never, { count: 2, total: 100, rise: true, onPress: nothing } as never)); p.layout(76); } },
   { name: "a product's picture (Picture)", reads: ["صورة المنتج"],
     starts: (p, h) => { p.show(h(p.use<Kit>(customer + "ui").Picture as never, { uri: "https://example.test/a.jpg", label: "صورة المنتج", style: {} } as never)); p.fire("onLoad"); } },
+  { name: "the lines of «أعد الطلب» (Comparison)", reads: ["ارتفع السعر", "لم يعد في المعرض"],
+    starts: (p, h) => { const place = { id: "a", name: "المزة", province_id: "p", province: "دمشق" }, line = { product_id: "x", name: "كريم الورد", qty: 2, then_unit_price: 115, then_line_total: 230 };
+      const missing = { ...line, product_id: "y", name: "زيت", change: "missing", reason: "not_in_store" };
+      const answer = { status: "ok", order: { order_no: 8, created_at: "2026-12-16T10:00:00Z" }, lines: [{ ...line, now_unit_price: 119, now_line_total: 238, change: "up" }, missing], missing: [missing],
+        area: { then: place, now: place, changed: false }, store: { name: "معرض رنا", code: "RANA25", changed: false }, delivery: { then: "street", now: "street" },
+        totals: { then_total: 288, now_total: 245, then_items: 288, now_items: 238, then_delivery: 0, now_delivery: 7 }, quote: { status: "ok", lines: [], total: 245 } };
+      p.show(h(p.use<Kit>(customer + "screens/ReorderScreen").ReorderScreen as never, { state: { phase: "ready", answer, pricing: false, error: null }, placed: null, retry: nothing,
+        back: nothing, chooseArea: nothing, confirm: nothing, toCart: nothing, openOrder: nothing, openOrders: nothing, signIn: nothing, shop: nothing } as never)); } },
 ];
 endsReadable(scenes);
