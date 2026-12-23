@@ -19,12 +19,17 @@ declare
         from jsonb_array_elements(x.dispute->'issues') i),'[]'::jsonb))$$;
   src text;
   patched text := $$when x.required and x.approval='pending' and x.decision_at is null and o.status<>'delivered' then 'unconfirmed'$$;
-  block text := $$
-   -- A new recipient decides for themselves: «ليس لي» was the old number's answer (20261223235800).
+  block text := $$   -- A new recipient decides for themselves: «ليس لي» was the old number's answer (20261223235800). Lifted before the
+   -- 'price' message below is queued, so the new number gets the new link; the captain told to stop hears it can go on.
    if x.approval='unknown' and public.norm_phone(new.customer_phone) is distinct from public.norm_phone(old.customer_phone) then
      update naturecare_private.express_contract set approval='pending',dispute=null,decision_at=null where id=x.id;
      perform naturecare_private.express_log(x.id,'recipient',jsonb_build_object('previous','unknown'));
-   end if;$$;
+     if new.captain_id is not null then
+       perform public.notify('captain',new.captain_id,'status','info','تصحّح رقم الطلب #'||new.order_no,
+         'تصحّح رقم المستلم. يمكن متابعة الطلب.',new.id);
+     end if;
+   end if;
+$$;
 begin
   src := pg_get_functiondef(facts);
   if strpos(src, patched) = 0 then raise exception 'delivery_facts is not as 20261223235800 left it'; end if;

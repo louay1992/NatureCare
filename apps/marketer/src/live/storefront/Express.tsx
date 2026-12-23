@@ -298,7 +298,7 @@ function ClaimTools({
   info: RecordForSeller;
   onRefresh?: () => void;
   /** Said by the card above this component, so a new total (which re-mounts it) keeps the message. */
-  setMessage: (text: string) => void;
+  setMessage: (message: { text: string; error?: boolean }) => void;
 }) {
   const [release, setRelease] = useState(false);
   const [review, setReview] = useState(false),
@@ -315,16 +315,15 @@ function ClaimTools({
         p_data: { difference: diff, profit: info.profit, total: info.total },
       });
       setReview(false);
-      setMessage(
+      setMessage({ text:
         action === "cover"
-          ? "تم تعديل الإجمالي. بعد الاتفاق مع الزبون اختاري «تم حل الاعتراض»."
+          ? "تم تعديل الإجمالي."
           : action === "release"
             ? "أُوقف الاستعجال. راجعي الطلب وعدّليه."
-            : "تم إرسال طلب المساعدة",
-      );
+            : "تم إرسال طلب المساعدة" });
       onRefresh?.();
     } catch (e) {
-      setMessage((e as Error).message);
+      setMessage({ text: (e as Error).message, error: true });
     } finally {
       setSaving(false);
     }
@@ -421,7 +420,7 @@ export function OrderServiceStatus({
   receipt?: boolean;
   hideAmounts: boolean;
 }) {
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<{ text: string; error?: boolean }>({ text: "" });
   if (!info) return null;
   const claim = info.dispute;
   // After she covers the difference the objection stays open: its amounts are those of the time it was made.
@@ -520,10 +519,12 @@ export function OrderServiceStatus({
           {moved && <Row label="الإجمالي الآن" value={money(info.total)} />}
           <Txt tone="soft">
             {moved
-              ? "تغيّر الإجمالي بعد الاعتراض. اتفقي عليه مع الزبون، ثم اختاري «تم حل الاعتراض»."
+              ? hideAmounts || receipt
+                ? "تغيّر الإجمالي بعد الاعتراض. أظهري المبالغ لتسجيل حل الاعتراض."
+                : "تغيّر الإجمالي بعد الاعتراض. اتفقي عليه مع الزبون، ثم اختاري «حل الاعتراض»."
               : "راجعي التفاصيل مع الزبون. لم يتغيّر المبلغ تلقائياً."}
           </Txt>
-          {!!message && <Txt accessibilityLiveRegion="polite">{message}</Txt>}
+          {!!message.text && <Txt accessibilityLiveRegion="polite" tone={message.error ? "danger" : undefined}>{message.text}</Txt>}
           {!hideAmounts && !receipt && info.response && (
             <ClaimTools
               key={info.id + ":" + info.response.revision + ":" + info.total}

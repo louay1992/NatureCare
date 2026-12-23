@@ -503,7 +503,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     <button data-log="${o.id}">السجل والمراسلات</button>
     ${o.phase === "review" && o.approval !== "unknown" ? `<button data-ordinary="${o.id}">عرض العادي لتأكيد جديد</button>` : ""}
     ${o.response?.can_settle ? `<div class="ex-settle"><label>سبب حل الاعتراض<select aria-describedby="ex-settle-${o.id}"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select></label>
-        <p class="ex-settle-error" id="ex-settle-${o.id}" role="alert"></p>
+        <p class="ex-settle-error" id="ex-settle-${o.id}"></p>
         <p class="ex-settle-note">هذا الإجراء لا يغيّر الفاتورة.</p>
         <button class="ex-primary" data-settle="${o.id}">تم حل الاعتراض</button></div>` : ""}
     ${o.approval === "dispute" && ["regular", "offered", "accepted", "moving", "late"].includes(o.phase) ? `<button data-confirm="${o.id}">إعادة طلب التأكيد</button>` : ""}
@@ -657,8 +657,14 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
           pause: "توقّف استقبال السريع في كل المناطق.",
           resume: "استؤنف الاستقبال حسب إعدادات المناطق.",
         };
-        dialog.querySelector("[role=alert]").textContent =
-          confirmation[action] || "تم الحفظ";
+        const notice = dialog.querySelector("[role=alert]");
+        notice.textContent = confirmation[action] || "تم الحفظ";
+        // The settled row leaves the list with its button: the focus goes to the result, not to the page's start.
+        if (action === "settle") {
+          notice.tabIndex = -1;
+          notice.focus();
+          notice.scrollIntoView({ block: "nearest" });
+        }
       }
     } catch (e) {
       if (!snapshot) body.textContent = "اضغط تحديث لإعادة المحاولة.";

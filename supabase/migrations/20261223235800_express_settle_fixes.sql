@@ -13,7 +13,9 @@
 --    decides for themselves. The change already makes a new revision and a new token (express_transition), so the old
 --    link does not open for the new number; the denial stays in express_events. A new price, items or address lifts
 --    nothing, and a 'dispute' stays on every revision, as 20261223233000 intends. This is a second update of the
---    contract that leaves its revision alone, so express_reset_view (which fires on revision) does not undo it.
+--    contract that leaves its revision alone, so express_reset_view (which fires on revision) does not undo it. It runs
+--    before the change's 'price' message is queued (express_log queues nothing for an 'unknown' order), so where the
+--    area sends messages the new number gets the new link; the captain who was told to stop is told it can go on.
 --
 -- 3) The supervisor settles a dispute knowing what it is about: supervisor_order_detail's objection gains the amounts
 --    of the objection (shown, agreed, difference) and the disputed items (name, quantity, reason). Still no customer
@@ -39,12 +41,17 @@ begin
 
   src := pg_get_functiondef(transition);
   if strpos(src, price_log) = 0 then raise exception 'Missing settle-fix anchor in %', transition; end if;
-  execute replace(src, price_log, price_log || $$
-   -- A new recipient decides for themselves: «ليس لي» was the old number's answer (20261223235800).
+  execute replace(src, price_log, $$   -- A new recipient decides for themselves: «ليس لي» was the old number's answer (20261223235800). Lifted before the
+   -- 'price' message below is queued, so the new number gets the new link; the captain told to stop hears it can go on.
    if x.approval='unknown' and public.norm_phone(new.customer_phone) is distinct from public.norm_phone(old.customer_phone) then
      update naturecare_private.express_contract set approval='pending',dispute=null,decision_at=null where id=x.id;
      perform naturecare_private.express_log(x.id,'recipient',jsonb_build_object('previous','unknown'));
-   end if;$$);
+     if new.captain_id is not null then
+       perform public.notify('captain',new.captain_id,'status','info','تصحّح رقم الطلب #'||new.order_no,
+         'تصحّح رقم المستلم. يمكن متابعة الطلب.',new.id);
+     end if;
+   end if;
+$$ || price_log);
 
   src := pg_get_functiondef(detail);
   if strpos(src, objection) = 0 then raise exception 'Missing settle-fix anchor in %', detail; end if;

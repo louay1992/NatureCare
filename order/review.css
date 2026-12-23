@@ -196,9 +196,14 @@
   }
 }
 
-/* Confirming is optional: one quiet line above the boxes. */
+/* Confirming is optional: one quiet line above the boxes, readable on both themes. */
 .review-optional {
   margin: 8px 0 0;
   color: #436154;
   font-size: 0.95rem;
+}
+@media (prefers-color-scheme: dark) {
+  .review-optional {
+    color: #cae2d4;
+  }
 }

@@ -714,7 +714,7 @@ dialog.ex-dialog {
   max-width: 420px;
 }
 .ex-settle-error {
-  color: #a3261b;
+  color: var(--ex-alert);
   font-weight: 700;
   margin: 0;
 }
@@ -722,9 +722,9 @@ dialog.ex-dialog {
   display: none;
 }
 .ex-settle-note {
-  color: #4a5a52;
+  color: var(--ex-muted);
   margin: 0;
 }
 .ex-dialog .ex-settle select[aria-invalid="true"] {
-  border: 2px solid #a3261b;
+  border: 2px solid var(--ex-alert);
 }
