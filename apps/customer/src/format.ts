@@ -1,5 +1,6 @@
 // Money and counts in the customer's words. Syrian pounds, whole liras, Arabic digits as the other apps write them.
-export const money = (n: number) => Number(n).toLocaleString("ar-SY", { maximumFractionDigits: 0 }) + " ل.س";
+// A no-break space before «ل.س», so the currency never wraps onto a line of its own.
+export const money = (n: number) => Number(n).toLocaleString("ar-SY", { maximumFractionDigits: 0 }) + "\u00a0ل.س";
 
 /** Arabic plural by count: «منتج واحد», «منتجان», «3 منتجات», «11 منتجاً». */
 export function plural(n: number, one: string, two: string, few: string, many: string) {

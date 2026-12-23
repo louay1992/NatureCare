@@ -9,9 +9,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Linking, Platform, ScrollView, View, findNodeHandle, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarCheck, CalendarClock, Clock, Gift, Headset, LogIn, MapPin, Phone, SearchX, ShoppingBag, Undo2, UserRound, WifiOff } from "lucide-react-native";
+import { CalendarCheck, CalendarClock, Clock, Gift, Headset, LogIn, MapPin, Phone, RotateCcw, SearchX, ShoppingBag, Undo2, UserRound, WifiOff } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
+import { StateGlyph } from "@naturecare/ui/src/StateGlyph";
 import { StatePanel } from "@naturecare/ui/src/StatePanel";
 import { Timeline } from "@naturecare/ui/src/Timeline";
 import { meaningColors, useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
@@ -27,8 +28,10 @@ import { Column, Picture, Press, PrimaryButton, T, rtlRow } from "../ui";
 const PAGE_MAX = 1080;
 const WIDE = 900;
 
-export function OrderScreen({ state, retry, back, signIn, openOrders, shop, shopName }: {
+export function OrderScreen({ state, retry, back, signIn, openOrders, shop, shopName, reorder }: {
   state: OrderState; retry: () => void; back: () => void; signIn: () => void; openOrders: () => void; shop: () => void; shopName: string | null;
+  /** «أعد الطلب»: this order at today's prices, before anything is created. */
+  reorder: () => void;
 }) {
   const theme = useUITheme();
   if (state.phase === "loading") return <OrderSkeleton slow={state.slow} back={back} />;
@@ -51,15 +54,20 @@ export function OrderScreen({ state, retry, back, signIn, openOrders, shop, shop
       action={<PrimaryButton tone="soft" label="طلباتي" onPress={openOrders} testID="order-not-found-orders" />} />,
   );
   if (state.phase === "failed") return frame(
-    <StatePanel testID="order-failed" tone="problem" icon={<WifiOff size={28} color={theme.danger} />}
+    // Wifi-off says the connection, and only the connection: a refusal or a server fault is the kit's problem glyph.
+    <StatePanel testID="order-failed" tone="problem" icon={state.kind === "offline"
+      ? <View testID="order-failed-offline"><WifiOff size={28} color={theme.danger} /></View>
+      : <View testID="order-failed-problem"><StateGlyph meaning="problem" size={30} /></View>}
       title={state.kind === "offline" ? "لا اتصال بالإنترنت" : "تعذّر فتح الطلب"} body={state.message}
       action={<PrimaryButton label="حاول مجدداً" onPress={retry} testID="order-retry" />} />,
   );
-  return <OrderBody order={state.order} stale={state.stale} news={state.news?.text ?? null} retry={retry} back={back} shop={shop} shopName={shopName} />;
+  return <OrderBody order={state.order} stale={state.stale} news={state.news?.text ?? null} retry={retry} back={back} shop={shop} shopName={shopName}
+    reorder={reorder} />;
 }
 
-function OrderBody({ order, stale, news, retry, back, shop, shopName }: {
+function OrderBody({ order, stale, news, retry, back, shop, shopName, reorder }: {
   order: OrderDetail; stale: string | null; news: string | null; retry: () => void; back: () => void; shop: () => void; shopName: string | null;
+  reorder: () => void;
 }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
@@ -73,7 +81,7 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName }: {
 
   // The one action of the state, and always one that does something: call her captain while the order is on its way
   // and his number has come; until then, help with this order (the help card, brought into view and focused); once it
-  // is over, back to her store.
+  // is over, the same order again at today's prices («أعد الطلب»), with her store a quieter way beside it.
   const reduced = useReduceMotion();
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const content = useRef<React.ComponentRef<typeof View>>(null);
@@ -94,7 +102,8 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName }: {
     if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
   };
   const primary = final
-    ? { label: shopName ? `تسوّق من ${shopName}` : "تسوّق من جديد", onPress: shop, icon: <ShoppingBag size={20} color={theme.onBrand} />, testID: "order-shop", hint: undefined }
+    ? { label: "أعد الطلب", onPress: reorder, icon: <RotateCcw size={20} color={theme.onBrand} />, testID: "order-reorder",
+        hint: "يعرض هذا الطلب بأسعار اليوم وما تغيّر فيه، قبل أن يُسجَّل أي طلب" }
     : phone
       ? { label: `اتصل بالكابتن ${order.courier!.name}`, onPress: () => void Linking.openURL(`tel:${phone}`), icon: <Phone size={20} color={theme.onBrand} />,
           testID: "order-call", hint: `يتصل بالرقم ${phone}` }
@@ -132,7 +141,15 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName }: {
         <Column style={{ maxWidth: 640, gap: 8 }}>
           {/* Offline, said beside the action and not above the order: nothing she reads moves when it comes or goes. */}
           {stale && <StaleLine at={stale} retry={retry} compact testID="order-stale" />}
-          <PrimaryButton label={primary.label} onPress={primary.onPress} icon={primary.icon} testID={primary.testID} hint={primary.hint} />
+          {final ? (
+            <View style={[rtlRow, { gap: 8 }]}>
+              <View style={{ flex: 1 }}><PrimaryButton label={primary.label} onPress={primary.onPress} icon={primary.icon} testID={primary.testID} hint={primary.hint} /></View>
+              <Press label={shopName ? `تسوّق من ${shopName}` : "تسوّق من جديد"} onPress={shop} testID="order-shop"
+                style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: theme.brandSoft, alignItems: "center" }}>
+                <ShoppingBag size={20} color={theme.brand} />
+              </Press>
+            </View>
+          ) : <PrimaryButton label={primary.label} onPress={primary.onPress} icon={primary.icon} testID={primary.testID} hint={primary.hint} />}
         </Column>
       </View>
     </View>
