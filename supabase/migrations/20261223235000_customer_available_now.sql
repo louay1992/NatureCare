@@ -222,6 +222,18 @@ revoke all on function naturecare_private.customer_available_answer(naturecare_p
 revoke all on function public.customer_available_now(uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.customer_available_now(uuid, jsonb) to authenticated;
 
+-- What the captain reads of a follow-up: whose request it is and the time that suits her («يناسبها»).
+create or replace function naturecare_private.followup_json(f naturecare_private.order_followups) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', f.id, 'order_id', f.order_id, 'kind', f.kind, 'status', f.status, 'due_at', f.due_at,
+    'deliver_from', f.deliver_from, 'deliver_to', f.deliver_to, 'confirmed', f.confirmed, 'reason', f.reason, 'note', f.note,
+    'shared_note', f.shared_note, 'postpone_count', f.postpone_count, 'first_due_at', f.first_due_at,
+    'escalated', f.escalated_at is not null, 'outcome', f.outcome, 'version', f.version, 'updated_at', f.updated_at,
+    'due', f.status = 'open' and f.due_at <= now(),
+    'delivery_due', f.kind = 'postpone' and f.status = 'open' and f.deliver_from <= now(),
+    'requested_by', f.requested_by, 'requested_at', f.requested_at, 'suits_from', f.suits_from, 'suits_to', f.suits_to)
+$$;
+
 -- Who acted on a follow-up: the customer is now one of them.
 create or replace function naturecare_private.actor_kind() returns text
 language sql stable security definer set search_path = '' as $$
