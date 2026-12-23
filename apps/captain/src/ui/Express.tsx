@@ -403,6 +403,7 @@ function JobCard({
 export function Express({
   orders,
   listedReplies,
+  routeOpen,
   omitReply,
   mode,
   open,
@@ -415,6 +416,7 @@ export function Express({
   mode: "home" | "jobs" | "detail";
   orders?:Order[];
   listedReplies?:ReadonlySet<string>;
+  routeOpen?:boolean;
   omitReply?:boolean;
   open?: (id: string) => void;
   refresh?: () => void;
@@ -500,22 +502,27 @@ export function Express({
       listener.remove();
     };
   }, [disabled, orderId]);
-  if (!snapshot || disabled) return null;
+  if (!snapshot || disabled) return routeOpen ? <Text style={s.muted}>{disabled || config.quickPreview
+    ? "التوصيل السريع غير متاح في هذا الوضع" : error || "جارٍ التحقق من التوصيل السريع…"}</Text> : null;
   const jobs = snapshot.jobs.filter((j) => !orderId || orderId === j.id);
   const visibleJobs =
-    filter && expanded
+    filter && (routeOpen ?? expanded)
       ? jobs.filter((j) => followTasks(j.response).includes(filter))
       : jobs;
   const chosen = selected ?? snapshot.shift?.areas ?? [];
   const home = mode === "home";
-  if (!jobs.length && (!home || !snapshot.areas.length)) return null;
+  if (!jobs.length && (!home || !snapshot.areas.length))
+    return routeOpen ? <Text style={s.muted}>لا توجد مناطق متاحة للتوصيل السريع حالياً</Text> : null;
   const active = snapshot.shift?.areas.length ?? 0;
   // Plain follow-ups are already in the route. Keep offers and disputes actionable even when folded.
   const urgent = jobs.filter(j => ["offered","moving","accepted"].includes(j.phase) || ["dispute","unknown"].includes(j.approval));
   // Keep urgent work available even outside the current filter. A regular
   // disputed order visible below already carries the same controls and stop.
-  const shown = expanded || mode === "detail" ? visibleJobs :
+  // Keep the live subscription and urgent offers active when the route tool is folded.
+  const showControls = routeOpen ?? expanded;
+  const shown = showControls || mode === "detail" ? visibleJobs :
     urgent.filter(j=>!listedReplies?.has(j.id)||["offered","moving","accepted"].includes(j.phase));
+  if (routeOpen === false && !shown.length) return null;
   const pending = jobs.filter(j => followTasks(j.response).length).length;
   const change = (name: string, order: string) =>
     void run(name, {
@@ -523,8 +530,8 @@ export function Express({
       note: name === "arrive" ? "وصلت ولم يرد الزبون" : undefined,
     });
   return (
-    <Card style={{ gap: 7, ...(!expanded && !shown.length ? { padding: 0, borderWidth: 0 } : {padding: 10}) }} testID="express-captain">
-      {mode !== "detail" && (
+    <Card style={{ gap: 7, ...(!showControls && !shown.length ? { padding: 0, borderWidth: 0 } : {padding: 10}) }} testID="express-captain">
+      {mode !== "detail" && routeOpen === undefined && (
         <Button
           outline={!urgent.length}
           accent={!!urgent.length}
@@ -538,7 +545,7 @@ export function Express({
           onPress={() => setExpanded(!expanded)}
         />
       )}
-      {home && expanded && (
+      {home && showControls && (
         <>
           {!!active && snapshot.shift && (
             <Text style={s.muted}>
@@ -548,7 +555,7 @@ export function Express({
           {!hideBalance && (
             <Text>زيادة أجرتك اليوم · {money(snapshot.earned)}</Text>
           )}
-          {expanded && (
+          {showControls && (
             <>
               <Button
                 outline
@@ -602,7 +609,7 @@ export function Express({
         </>
       )}
       {!!error && <Text accessibilityRole="alert">{error}</Text>}
-      {expanded && mode !== "detail" && (
+      {showControls && mode !== "detail" && (
         <View style={{ gap: 6 }}>
           <Text style={{ fontWeight: "700" }}>
             طلبات بحاجة متابعة ·{" "}
@@ -640,7 +647,7 @@ export function Express({
             <JobCard
               job={j}
               order={orders?.find(o=>o.id===j.id)}
-              omitReply={omitReply||(!expanded&&listedReplies?.has(j.id))}
+              omitReply={omitReply||(!showControls&&listedReplies?.has(j.id))}
               busy={busy}
               offset={offset}
               act={change}
