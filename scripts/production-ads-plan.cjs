@@ -179,6 +179,8 @@ laterConsoleFiles.push(
   '20261222195000_order_money_followups.sql',
   // «أعد الطلب» prices one of her orders again through customer_quote_order (20261216130000) and reads it as «طلباتي» does.
   '20261222200000_customer_reorder.sql',
+  // The reviewer's notes on the two above: the reconciliation of an older full return with free delivery, and reorder.
+  '20261223090000_order_review_notes.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
