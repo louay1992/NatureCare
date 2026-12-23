@@ -3,7 +3,7 @@
 // another tab is open. Each time she is told of it before a second one can be sent; what she added to her cart since stays,
 // what she filled in stays, and nobody is shown another person's orders, name or address.
 //
-//   (cd apps/customer && ./scripts/export-local.sh) && node --test apps/customer/e2e/unseen.e2e.cjs
+//   (cd apps/customer && ./scripts/export-local.sh) && node --test apps/customer/e2e/{unseen,shared}.e2e.cjs
 const { test, before, after, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
@@ -17,6 +17,9 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const SHOTS = process.env.SHOTS;
 const ROSE = "00000000-0000-4000-8000-000000000001";
 const OIL = "00000000-0000-4000-8000-000000000004";
+// Two groups in the checks: a device of her own, and one shared with another person or another tab (shared.e2e.cjs).
+const hers = (name, run) => process.env.SHARED || test(name, run);
+const shared = (name, run) => process.env.SHARED && test(name, run);
 let server, ready, browser, muna, context, page, errors;
 
 before(async () => {
@@ -69,7 +72,7 @@ async function nour() {
   await open();
   await page.goto(`${BASE}/s/${ready.stores.sara}/checkout`);
   await id("checkout-open-sign-in").click();
-  await signIn(`094440008${nours++}`, "نور التجريبية");
+  await signIn(`09444001${String(nours++).padStart(2, "0")}`, "نور التجريبية");
   await page.waitForTimeout(1000);
 }
 let salmaKnown = false;
@@ -124,7 +127,7 @@ async function hold() {
 }
 const forgetPlaced = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("reorder-placed")).forEach((k) => localStorage.removeItem(k)));
 
-test("back in the store while her order is on its way: she is told it arrived, its products leave the cart, and what she added stays", async () => {
+hers("back in the store while her order is on its way: she is told it arrived, its products leave the cart, and what she added stays", async () => {
   await nour();
   await toCheckout(ready.stores.sara);
   await filled();
@@ -148,7 +151,7 @@ test("back in the store while her order is on its way: she is told it arrived, i
   assert.deepEqual(await cart(ready.stores.sara), []);
 });
 
-test("a product added just before the answer comes stays in her cart", async () => {
+hers("a product added just before the answer comes stays in her cart", async () => {
   await nour();
   await toCheckout(ready.stores.sara);
   await filled();
@@ -167,7 +170,7 @@ test("a product added just before the answer comes stays in her cart", async () 
   assert.deepEqual(await cart(ready.stores.sara), [OIL]);
 });
 
-test("on «طلباتي» when the answer comes: her next checkout shows that order first, and only then lets her order again", async () => {
+hers("on «طلباتي» when the answer comes: her next checkout shows that order first, and only then lets her order again", async () => {
   await toCheckout();
   await filled();
   const n = await orders();
@@ -190,7 +193,7 @@ test("on «طلباتي» when the answer comes: her next checkout shows that or
   assert.equal(await unseen(), "");
 });
 
-test("another person orders on the same device meanwhile: the first one is still asked about hers", async () => {
+shared("another person orders on the same device meanwhile: the first one is still asked about hers", async () => {
   await openReorder();
   await priced();
   const n = await orders();
@@ -213,7 +216,7 @@ test("another person orders on the same device meanwhile: the first one is still
   assert.equal(await orders(), n + 2, "found, not sent again");
 });
 
-test("a lost cart order found after signing out and in: its product leaves her cart", async () => {
+hers("a lost cart order found after signing out and in: its product leaves her cart", async () => {
   await toCheckout();
   await filled();
   const n = await orders();
@@ -231,7 +234,7 @@ test("a lost cart order found after signing out and in: its product leaves her c
   assert.equal(await orders(), n + 1);
 });
 
-test("the next person sees nothing of the first one's orders, name or address, with the connection down too", async () => {
+shared("the next person sees nothing of the first one's orders, name or address, with the connection down too", async () => {
   await page.goto(`${BASE}/orders`);
   await page.locator('[data-testid^="order-card-"]').last().click();
   await id("order-reorder").click();
@@ -255,25 +258,178 @@ test("the next person sees nothing of the first one's orders, name or address, w
   assert.equal(await page.locator('[data-testid^="order-card-"]').count(), 1, "her own order only");
 });
 
-test("a tab left open on the first person's confirmation starts over for whoever is signed in now", async () => {
+shared("tabs left open on the first person's comparison and confirmation start over for whoever is signed in now", async () => {
   await forgetPlacedOnce();
   await openReorder();
   await priced();
-  const old = await context.newPage();
+  const old = await context.newPage(), compared = await context.newPage();
   await openReorder(old);
   await priced(old);
+  await compared.goto(`${BASE}/orders/${ready.reorder.order}/reorder`);
+  await id("reorder-confirm", compared).waitFor();
   const n = await orders();
   await page.bringToFront();
   await salma();
   await old.bringToFront();
-  await id("checkout-confirm", old).click();
-  await id("checkout-reorder-gone", old).waitFor();
-  assert.doesNotMatch(await old.locator("body").innerText(), /منى/);
+  await id("checkout-open-sign-in", old).or(id("checkout-reorder-gone", old)).first().waitFor();
+  await compared.bringToFront();
+  await id("reorder-confirm", compared).waitFor({ state: "detached" });
+  await compared.waitForTimeout(1500);
+  for (const tab of [old, compared]) assert.doesNotMatch(await tab.locator("body").innerText(), /منى|0944300|٠٩٤٤٣٠٠/);
+  assert.equal(await page.evaluate(() => Object.values(localStorage).some((v) => /منى|0944300/.test(v))), false);
   assert.equal(await unseen(), "");
   assert.equal(await orders(), n);
 });
 
-test("two tabs on one cart: the second does not order it again, and what she filled in there outlives the first one's lost order", async () => {
+shared("a store left open by the first person: what the next one adds there joins her own cart only", async () => {
+  await nour();
+  await toCheckout(ready.stores.sara);
+  await page.waitForTimeout(900);
+  const store = await context.newPage();
+  await store.goto(`${BASE}/s/${ready.stores.sara}`);
+  await id("cart-bar", store).waitFor();
+  await store.waitForTimeout(1200);
+  await page.bringToFront();
+  await id("checkout-sign-out").click();
+  await id("checkout-open-sign-in").click();
+  await signIn(`09444001${String(nours++).padStart(2, "0")}`, "سمر التجريبية");
+  await page.waitForTimeout(1200);
+  await store.bringToFront();
+  await id(`tile-${OIL}`, store).first().click();
+  await id("product-add", store).click();
+  await store.waitForTimeout(2000);
+  assert.deepEqual(await cart(ready.stores.sara), [OIL]);
+  await page.evaluate((c) => localStorage.removeItem(`naturecare.customer.cart.${c}`), ready.stores.sara);
+  await store.reload();
+  await store.waitForTimeout(1800);
+  assert.deepEqual(await cart(ready.stores.sara), [OIL], "her account holds the same");
+});
+
+hers("the answer comes as the page slides away: she is told in the store", async () => {
+  for (const gap of [20, 150]) {
+    await nour();
+    await toCheckout(ready.stores.sara);
+    await filled();
+    const answer = await hold();
+    await page.evaluate(() => document.querySelector('[data-testid="checkout-back"]').click());
+    await page.waitForTimeout(gap);
+    answer();
+    await page.getByText(/وصل طلبك رقم/).waitFor();
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await cart(ready.stores.sara), []);
+    assert.equal(await unseen(), "");
+  }
+});
+
+hers("she left and it was not placed, or its answer was lost: she is told so, with the way back to it", async () => {
+  const n = await orders();
+  for (const [reply, title] of [
+    [{ json: { status: "intake_paused" } }, "لم نسجّل طلبك"],
+    [{ status: 400, json: { code: "P0001", message: "X", details: "سبب من الخادم.", hint: null } }, "لم نسجّل طلبك"],
+    [null, "لم يصلنا تأكيد طلبك"],
+  ]) {
+    await nour();
+    await toCheckout(ready.stores.sara);
+    await filled();
+    await page.route("**/rpc/customer_submit_order", async (r) => { await new Promise((go) => setTimeout(go, 1500)); await (reply ? r.fulfill(reply) : r.abort("failed")); }, { times: 1 });
+    await id("checkout-confirm").click();
+    await id("checkout-back").click();
+    await page.getByText(title, { exact: true }).waitFor();
+    await page.waitForTimeout(4500);
+    await shot(`390-${reply ? "unplaced" : "unanswered"}-in-store`);
+    await page.getByText("افتح الطلب").click();
+    await id(reply ? "checkout-place" : "checkout-sent").waitFor();
+    assert.deepEqual(await cart(ready.stores.sara), [ROSE]);
+  }
+  assert.equal(await orders(), n);
+});
+
+hers("the answer comes while she is in another app: she is told when she is back", async () => {
+  await nour();
+  await toCheckout(ready.stores.sara);
+  await filled();
+  const answer = await hold();
+  await id("checkout-back").click();
+  await id("checkout").waitFor({ state: "detached" });
+  await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { get: () => "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+  answer();
+  await page.waitForTimeout(5000);
+  assert.notEqual(await unseen(), "", "kept until she has seen it");
+  await page.evaluate(() => { delete document.visibilityState; document.dispatchEvent(new Event("visibilitychange")); });
+  await page.getByText(/وصل طلبك رقم/).waitFor();
+  await page.waitForTimeout(800);
+  assert.equal(await unseen(), "");
+});
+
+hers("a product added right after an order, before her account is read again, stays", async () => {
+  await nour();
+  await toCheckout(ready.stores.sara);
+  await filled();
+  await page.route("**/rpc/customer_session", async (r) => { await new Promise((go) => setTimeout(go, 4000)); await r.continue(); });
+  await id("checkout-confirm").click();
+  await id("checkout-done").waitFor();
+  await id("checkout-done-back").click();
+  await id(`tile-${OIL}`).first().click();
+  await id("product-add").click();
+  await page.waitForTimeout(7000);
+  assert.deepEqual(await cart(ready.stores.sara), [OIL]);
+});
+
+shared("two tabs: what one ordered does not come back when she adds a product in the other", async () => {
+  await nour();
+  await toCheckout(ready.stores.sara);
+  const store = await context.newPage();
+  await store.goto(`${BASE}/s/${ready.stores.sara}`);
+  await id("cart-bar", store).waitFor();
+  await store.waitForTimeout(1200);
+  await page.bringToFront();
+  await filled();
+  await id("checkout-confirm").click();
+  await id("checkout-done").waitFor();
+  await page.waitForTimeout(1200);
+  await store.bringToFront();
+  await id(`tile-${OIL}`, store).first().click();
+  await id("product-add", store).click();
+  await store.waitForTimeout(2500);
+  assert.deepEqual(await cart(ready.stores.sara), [OIL]);
+  await store.evaluate((c) => localStorage.removeItem(`naturecare.customer.cart.${c}`), ready.stores.sara);
+  await store.reload();
+  await store.waitForTimeout(1800);
+  assert.deepEqual(await cart(ready.stores.sara), [OIL], "nor from her account");
+});
+
+shared("two tabs that read the store at different prices do not write the cart back and forth", async () => {
+  await nour();
+  await toCheckout(ready.stores.sara);
+  const later = await context.newPage();
+  await admin({ product: ROSE, price: 130 });
+  try {
+    await page.evaluate(() => { window.writes = 0; window.addEventListener("storage", (e) => { if (String(e.key).includes(".cart.")) window.writes += 1; }); });
+    await later.goto(`${BASE}/s/${ready.stores.sara}`);
+    await id("cart-bar", later).waitFor();
+    await later.waitForTimeout(3000);
+    assert.ok(await page.evaluate(() => window.writes) <= 3);
+    assert.deepEqual(await cart(ready.stores.sara), [ROSE]);
+  } finally { await admin({ product: ROSE, price: 115 }); }
+});
+
+shared("she signs out while one of her orders is still being read: nothing of it stays on the device", async () => {
+  await forgetPlacedOnce();
+  await page.goto(`${BASE}/orders`);
+  await page.locator('[data-testid^="order-card-"]').last().waitFor();
+  await page.route("**/rpc/customer_order_view", async (r) => { const answer = await r.fetch(); await new Promise((go) => setTimeout(go, 9000)); await r.fulfill({ response: answer }).catch(() => {}); }, { times: 1 });
+  const read = page.waitForResponse("**/rpc/customer_order_view", { timeout: 30000 });
+  await page.locator('[data-testid^="order-card-"]').last().click();
+  await id("order-reorder").click();
+  await id("reorder-confirm").click();
+  await id("checkout-sign-out").click();
+  await id("checkout-open-sign-in").waitFor();
+  await read;
+  await page.waitForTimeout(800);
+  assert.equal(await page.evaluate(() => Object.values(localStorage).some((v) => /منى|0944300/.test(v))), false);
+});
+
+shared("two tabs on one cart: the second does not order it again, and what she filled in there outlives the first one's lost order", async () => {
   await admin({ serve: "Kafarsouseh" });
   await toCheckout();
   await filled();
@@ -299,32 +455,37 @@ test("two tabs on one cart: the second does not order it again, and what she fil
   await id("checkout-done").waitFor();
   await page.waitForTimeout(1200);
   await second.bringToFront();
-  await id("checkout-confirm", second).click();
-  await second.getByText(/تغيّرت سلتك في نافذة أخرى|سلتك فارغة/).first().waitFor();
+  await second.getByText(/السلة فارغة/).first().waitFor();
+  assert.equal(await id("checkout-confirm", second).count(), 0);
   await second.waitForTimeout(800);
   assert.equal(await orders(), n + 1);
 });
 
-test("two tabs on one cart confirmed at the same moment: one order", async () => {
-  await toCheckout();
-  await filled();
-  const second = await context.newPage();
-  await second.goto(`${BASE}/s/${ready.stores.rana}/checkout`);
-  await id("checkout-place", second).waitFor();
-  await filled(second);
-  const n = await orders();
+shared("two tabs on one cart confirmed at the same moment: one order", async () => {
+  // The answer takes its time, so the second tap always lands while the first order is on its way.
+  await context.route("**/rpc/customer_submit_order", async (r) => { await new Promise((go) => setTimeout(go, 1500)); await r.continue(); });
   const tap = () => document.querySelector('[data-testid="checkout-confirm"]').click();
-  await Promise.all([page.evaluate(tap), second.evaluate(tap)]);
-  const [first, other] = await Promise.race([[page, second], [second, page]].map(async ([a, b]) => { await id("checkout-done", a).waitFor(); return [a, b]; }));
-  assert.ok(first);
-  await other.bringToFront();
-  await id("checkout-sent", other).or(other.getByText("تغيّرت سلتك في نافذة أخرى")).first().waitFor();
-  await other.waitForTimeout(1500);
-  assert.equal(await orders(), n + 1);
+  // A browser may show one tab what the other wrote a moment late, so once is not enough.
+  for (let round = 1; round <= 3; round++) {
+    await toCheckout();
+    await filled();
+    const second = await context.newPage();
+    await second.goto(`${BASE}/s/${ready.stores.rana}/checkout`);
+    await id("checkout-place", second).waitFor();
+    await filled(second);
+    const n = await orders();
+    await Promise.all([page.evaluate(tap), second.evaluate(tap)]);
+    const other = await Promise.race([[page, second], [second, page]].map(async ([a, b]) => { await id("checkout-done", a).waitFor(); return b; }));
+    await other.bringToFront();
+    await id("checkout-sent", other).waitFor();
+    await other.waitForTimeout(1500);
+    assert.equal(await orders(), n + 1, `round ${round}`);
+    await second.close();
+  }
 });
 
 // Last: it moves her account to another store.
-test("a lost reorder, then her account moved and its products taken through the cart of the new store: asked about first", async () => {
+hers("a lost reorder, then her account moved and its products taken through the cart of the new store: asked about first", async () => {
   await forgetPlacedOnce();
   await openReorder();
   await priced();

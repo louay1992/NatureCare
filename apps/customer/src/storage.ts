@@ -22,9 +22,19 @@ export async function forget(key: string) {
   try { await AsyncStorage.removeItem(key); } catch { /* storage blocked: nothing was kept */ }
 }
 
-/** One page of this device at a time (its tabs share the attempts and the cart), where the browser can hold the others back. */
+/** One page of this device at a time (its tabs share the attempts and the cart), where the browser can hold the others back.
+ *  A browser hands what one tab wrote to the others a moment later, so the next tab waits that long too: let in at once,
+ *  it would not see the attempt just written, and would send a second order. The answer itself does not wait. */
+const SEEN_BY_OTHERS_MS = 500;
 export const alone = <T,>(work: () => Promise<T>): Promise<T> =>
-  typeof navigator !== "undefined" && navigator.locks ? navigator.locks.request("naturecare.customer.order", work) as Promise<T> : work();
+  typeof navigator !== "undefined" && navigator.locks
+    ? new Promise<T>((resolve, reject) => {
+      navigator.locks.request("naturecare.customer.order", async () => {
+        await work().then(resolve, reject);
+        await new Promise((next) => setTimeout(next, SEEN_BY_OTHERS_MS));
+      }).catch(reject);
+    })
+    : work();
 export const saveAttempt = (code: string, user: string, attempt: SentAttempt) => save(slot(code, user), keepAttempt(code, user, attempt));
 /** The unseen order to ask her about before anything leaves (checkout.ts, lostAmong), as the device holds it now: another
  *  tab, or an earlier visit, may have sent one since this page opened. */

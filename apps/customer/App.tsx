@@ -13,7 +13,9 @@ import { CartSheet } from "./src/CartSheet";
 import { SignInSheet } from "./src/SignInSheet";
 import type { Cart } from "./src/cart";
 import { cartAfterOrder, cartWithout, type SentAttempt } from "./src/checkout";
+import { followPerson } from "./src/account";
 import { canOrder } from "./src/config";
+import { looking } from "./src/device";
 import { arDigits } from "./src/format";
 import { useRoute } from "./src/history";
 import { type OrdersTab, type Route, type Step, type StoreView } from "./src/route";
@@ -69,6 +71,7 @@ const kindOf = (step: Step): TransitionKind => (step === "forward" ? "forward" :
 function Router() {
   const { route, step, go, back } = useRoute();
   const signedIn = useSignedIn();
+  useEffect(followPerson, []);
   // The front door, each store and «طلباتي» are pages of their own; the page leaving steps aside under the new one (ScreenSwap).
   const page = route.kind === "store" || route.kind === "product" || route.kind === "checkout" ? `store:${route.code}`
     : route.kind === "orders" || route.kind === "order" || route.kind === "reorder" ? "orders" : "home";
@@ -197,12 +200,23 @@ function StoreRoute({ route, go, back, step }: {
   const arrived = useCallback(async (sent: SentAttempt, user: string, order: { order_no: number | string }) => {
     if (here.current !== user) return false;
     const lines = sent.lines ?? [];
-    await account.ordered((cart: Cart) => (sent.reorder ? cartWithout(cart, lines, sent.held) : cartAfterOrder(cart, lines)));
+    let left = 0;
+    await account.ordered((cart: Cart) => {
+      const next = sent.reorder ? cartWithout(cart, lines, sent.held) : cartAfterOrder(cart, lines);
+      left = next.lines.length;
+      return next;
+    });
+    await looking();
     // Gone from the store while her cart was put right: not told, so it waits like any other.
     if (here.current !== user) return false;
-    toast.show({ title: `وصل طلبك رقم ${arDigits(String(order.order_no))}`, meaning: "done", message: "تجده في «طلباتي»." });
+    toast.show({ title: `وصل طلبك رقم ${arDigits(String(order.order_no))}`, meaning: "done", message: left ? "تجده في «طلباتي». وبقي في سلتك ما لم تطلبه." : "تجده في «طلباتي»." });
     return true;
   }, [account, toast]);
+  const unplaced = useCallback(async (sent: SentAttempt, title: string, message: string) => {
+    await looking();
+    toast.show({ title, message, meaning: "problem",
+      action: { label: "افتح الطلب", onPress: () => go({ kind: "checkout", code: route.code, ...(sent.reorder ? { reorder: sent.reorder } : {}) }) } });
+  }, [toast, go, route.code]);
   useEffect(() => {
     if (!open || !cart.loaded || took.current === route.code) return;
     took.current = route.code;
@@ -238,7 +252,7 @@ function StoreRoute({ route, go, back, step }: {
             : route.kind === "checkout" && reorder && !draft.ready
             ? <View style={{ flex: 1 }} testID="checkout-reorder-loading" />
             : route.kind === "checkout"
-            ? <CheckoutScreen key={account.person} store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)} refreshStore={retry} arrived={arrived}
+            ? <CheckoutScreen key={account.person} store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)} refreshStore={retry} arrived={arrived} unplaced={unplaced}
                 reorder={reorder ? { order: reorder, draft: draft.draft } : undefined}
                 // «العودة إلى المعرض» after an order goes to the store, never back to the comparison it came from.
                 leave={reorder ? () => go({ kind: "store", code: route.code, view: {} }, "replace") : undefined}

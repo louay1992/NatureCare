@@ -3,12 +3,12 @@
 // seller's link never moves her (she is shown where she belongs and may switch on purpose). Signing out leaves nothing of
 // her account on the device.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccountError, hasSession, linkStore, readSession, saveCart, sessionUser, signOut as endSession, type Session, type StoreLine } from "./account";
+import { AccountError, hasSession, linkStore, readSession, saveCart, signOut as endSession, storedUser, type Session, type StoreLine } from "./account";
 import { cartFromServer, mergeCarts, serverItems, type ServerItem } from "./checkout";
-import { readCart, type Cart, type CartAction } from "./cart";
+import type { Cart, CartAction } from "./cart";
 import { canOrder } from "./config";
 import type { OpenStore } from "./model";
-import { cartStorageKey, forgetCarts, load as read } from "./storage";
+import { forgetCarts } from "./storage";
 import type { CartApi } from "./useCart";
 import { forgetOrders } from "./useOrders";
 import { forgetDrafts } from "./useReorder";
@@ -36,20 +36,9 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
   const { dispatch } = cart;
   const latest = useRef(cart.cart);
   useEffect(() => { latest.current = cart.cart; });
-  /** Whoever was here is not any more: what this page holds of her goes. */
-  const leave = useCallback(() => {
-    owner.current = null;
-    forgetDrafts(); forgetOrders();
-    setPerson((n) => n + 1);
-  }, []);
   const load = useCallback(async () => {
     try {
-      const user = await sessionUser();
-      // Another tab signed her out, or someone else in: this page starts over for whoever is here now.
-      if (owner.current && owner.current !== user) {
-        dispatch({ type: "replace", cart: readCart(await read(cartStorageKey(code)), code) });
-        leave();
-      }
+      const user = await storedUser();
       if (!user) { setState({ phase: "guest" }); return null; }
       const session = await readSession(code);
       owner.current = user;
@@ -67,7 +56,7 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
       setState({ phase: "failed", message: error instanceof Error ? error.message : String(error) });
       return null;
     }
-  }, [code, dispatch, leave]);
+  }, [code]);
 
   useEffect(() => {
     if (!canOrder()) return;
@@ -100,31 +89,36 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
     await forgetCarts();
     dispatch({ type: "clear" });
     revision.current = 0; savedItems.current = []; merged.current = false;
+    owner.current = null;
+    forgetDrafts(); forgetOrders();
     setState({ phase: "guest" });
-    leave();
-  }, [dispatch, leave]);
+    setPerson((n) => n + 1);
+  }, [dispatch]);
 
-  /** After her order: the server took the ordered lines out of her account's cart and moved its revision on. The device
-   * takes that cart and revision as they are, so nothing is saved over it with the old revision. `without` takes
-   * its lines out of her cart when she may have edited it before this order was known to have arrived: the rest of it, up
-   * to that moment, stays and goes to her account. */
-  const ordered = useCallback(async (without?: (cart: Cart) => Cart) => {
+  /** After her order: the server took the ordered lines out of her account's cart and moved its revision on, so its cart
+   *  and revision are read again and nothing is saved over them with the old one. `without` takes the order's lines out of
+   *  her cart, and what she added since stays. `now`: she has just been shown it placed, so they leave at once, and what
+   *  her account holds besides joins; otherwise she may have edited her cart since, and the device's is the later word. */
+  const ordered = useCallback(async (without?: (cart: Cart) => Cart, now = false) => {
     const left = (): CartAction => (without ? { type: "replace", cart: without(latest.current) } : { type: "clear" });
+    if (now) dispatch(left());
     try {
       const session = await readSession(code);
       revision.current = session.cart.revision;
       savedItems.current = session.cart.items;
       merged.current = true;
-      cart.dispatch(store && !without ? { type: "replace", cart: { ...cartFromServer(code, session.cart.items, store), ...(cart.cart.aside ? { aside: cart.cart.aside } : {}) } } : left());
+      const saved = store && cartFromServer(code, session.cart.items, store);
+      if (now && saved && without) dispatch({ type: "replace", cart: mergeCarts(latest.current, serverItems(without(saved)), store) });
+      else if (!now) dispatch(saved && !without ? { type: "replace", cart: { ...saved, ...(latest.current.aside ? { aside: latest.current.aside } : {}) } } : left());
       setState((s) => (s.phase === "ready" ? { ...s, session } : s));
     } catch {
       // Unread: the next session read meets whatever the server kept.
       merged.current = true;
       savedItems.current = [];
-      cart.dispatch(left());
+      if (!now) dispatch(left());
       void load();
     }
-  }, [code, store, cart, load]);
+  }, [code, store, dispatch, load]);
 
   // Her account's cart meets the device's once per session read, then every change goes to her account.
   const ready = state.phase === "ready" && state.session.relation === "linked" && state.session.link?.status === "open" ? state.session : null;
@@ -140,9 +134,9 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
     const items = serverItems(cart.cart);
     if (same(items, savedItems.current)) return;
     const timer = setTimeout(() => {
-      void sessionUser().then((user) => {
+      void storedUser().then((user) => {
         // Someone else signed in from another tab: this cart is not theirs to save.
-        if (user !== owner.current) { void load(); return; }
+        if (user !== owner.current) return;
         return saveCart(code, items, revision.current).then((saved) => { revision.current = saved.revision; savedItems.current = saved.items; });
       }).catch((error) => {
         // Another device saved since: read her account's cart again and meet it.

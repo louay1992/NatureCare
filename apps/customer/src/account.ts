@@ -5,16 +5,18 @@ import "react-native-url-polyfill/auto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config, configured } from "./config";
+import { onOtherTab } from "./device";
 import type { QuoteAnswer, ServerItem } from "./checkout";
 import type { OrdersPage, OrderView } from "./orders";
 import type { ReorderAnswer } from "./reorder";
 import type { OrdersTab } from "./route";
 
+const SESSION = "naturecare.customer.auth";
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient | null {
   if (!configured()) return null;
   client ??= createClient(config.url, config.anonKey, {
-    auth: { storage: AsyncStorage, storageKey: "naturecare.customer.auth", persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    auth: { storage: AsyncStorage, storageKey: SESSION, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   });
   return client;
 }
@@ -57,10 +59,25 @@ export async function openSession(ticket: string, name?: string) {
   // GoTrue refuses a token_hash sent with an email or phone ("Only the token_hash and type should be provided").
   const { error } = await sb.auth.verifyOtp({ token_hash: String(value.token_hash), type: "magiclink" });
   if (error) throw new AccountError("unavailable", "تعذّر إكمال الدخول الآن. أعد المحاولة بعد قليل.");
+  here = await storedUser();
   return { created: value.created === true };
 }
 
+/** Whose session the device holds now, read without the network (an expired one is still hers until it is refused). */
+export async function storedUser(): Promise<string | null> {
+  try { return (JSON.parse((await AsyncStorage.getItem(SESSION)) || "null") as { user?: { id?: string } } | null)?.user?.id ?? null; } catch { return null; }
+}
+/** The person this page is showing. When another tab signs her out, or someone else in, the page starts over: nothing of
+ *  hers stays on screen or in memory, and nothing is written under the next person. */
+let here: string | null = null;
+export function followPerson() {
+  const check = () => void storedUser().then((now) => { if (here && now !== here) window.location.reload(); else here = now; });
+  check();
+  return onOtherTab(SESSION, check);
+}
+
 export async function signOut() {
+  here = null;
   await supabase()?.auth.signOut({ scope: "local" }).catch(() => undefined);
 }
 

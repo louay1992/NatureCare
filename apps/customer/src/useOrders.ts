@@ -3,9 +3,10 @@
 // and a reload show the list at once and a lost connection still shows the last state, marked as such. An older answer
 // never replaces a newer one (the order's revision only goes up). Signing out forgets it all (storage.forgetCarts).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { Platform } from "react-native";
 import { AccountError, hasSession, myOrders, orderView, readMe, sessionUser, type StoreLine } from "./account";
 import { canOrder } from "./config";
+import { onReturn } from "./device";
 import { appendPage, changeSentence, isNewer, PAGE, signedOutError, type OrderCard, type OrderDetail } from "./orders";
 import type { OrdersTab } from "./route";
 import { load, save } from "./storage";
@@ -22,20 +23,8 @@ let me: Promise<Me> | null = null;
 let who: string | null = null;
 const lists = new Map<string, Kept<{ orders: OrderCard[]; next: string | null }>>();
 const views = new Map<string, Kept<OrderDetail>>();
-/** Whoever is signed in now: another person than these caches' means they go first. True: they went. */
-function meet(user: string) {
-  const other = !!who && who !== user;
-  if (other) forgetOrders();
-  who = user;
-  return other;
-}
-/** Signing out, or another person signing in: what this visit held of her orders, name and store goes with her. */
-export function forgetOrders() {
-  who = null; me = null; lists.clear(); views.clear();
-  for (const reread of named) reread();
-}
-/** The headers on screen that name her: read again when she goes. */
-const named = new Set<() => void>();
+/** Signing out: what this visit held of her orders, name and store goes with her. */
+export function forgetOrders() { who = null; me = null; lists.clear(); views.clear(); }
 
 async function remember<T>(key: string, value: T) {
   const kept: Kept<T> = { value, at: new Date().toISOString() };
@@ -70,17 +59,7 @@ const pickCard = (o: OrderDetail): OrderCard => ({ id: o.id, order_no: o.order_n
 function useOnReturn(fn: () => void) {
   const latest = useRef(fn);
   useEffect(() => { latest.current = fn; });
-  useEffect(() => {
-    if (Platform.OS === "web" && typeof document !== "undefined") {
-      const onVisible = () => { if (document.visibilityState === "visible") latest.current(); };
-      const onFocus = () => latest.current();
-      document.addEventListener("visibilitychange", onVisible);
-      window.addEventListener("focus", onFocus);
-      return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onFocus); };
-    }
-    const sub = AppState.addEventListener("change", (s) => { if (s === "active") latest.current(); });
-    return () => sub.remove();
-  }, []);
+  useEffect(() => onReturn(() => latest.current()), []);
 }
 
 export type ListState =
@@ -113,7 +92,7 @@ export function useOrderList(tab: OrdersTab, session: number) {
       const user = await sessionUser();
       if (!alive) return;
       if (!user) { setState({ phase: "signedOut" }); return; }
-      if (meet(user)) setState({ phase: "loading", slow: false });
+      who = user;
       const storeKey = `${KEY}${user}.list.${tab}`;
       let fallback = lists.get(`${user}|${tab}`) ?? null;
       if (!fallback) {
@@ -190,7 +169,7 @@ export function useOrder(id: string, session: number) {
     try {
       const user = await sessionUser();
       if (!user) { setState({ phase: "signedOut" }); return; }
-      if (meet(user)) { current.current = null; first = true; setState({ phase: "loading", slow: false }); }
+      who = user;
       const storeKey = `${KEY}${user}.order.${id}`;
       if (first && !current.current) {
         const kept = await recall<OrderDetail>(storeKey);
@@ -198,6 +177,8 @@ export function useOrder(id: string, session: number) {
       }
       try {
         const answer = await orderView(id);
+        // She signed out while it was on its way: nothing of it is kept.
+        if (who !== user) return;
         if (answer.status !== "ok") {
           // Not hers, or not there: the same neutral answer, and nothing of it kept.
           views.delete(`${user}|${id}`); current.current = null;
@@ -248,12 +229,6 @@ export function useOrder(id: string, session: number) {
  *  visit, and again after she signs in. */
 export function useMe(session: number) {
   const [value, setValue] = useState<Me>({ name: null, store: null });
-  const [again, setAgain] = useState(0);
-  useEffect(() => {
-    const reread = () => { setValue({ name: null, store: null }); setAgain((n) => n + 1); };
-    named.add(reread);
-    return () => { named.delete(reread); };
-  }, []);
   useEffect(() => {
     let alive = true;
     if (session || !me) {
@@ -262,7 +237,7 @@ export function useMe(session: number) {
     }
     void me.then((m) => { if (alive) setValue(m); });
     return () => { alive = false; };
-  }, [session, again]);
+  }, [session]);
   return value;
 }
 

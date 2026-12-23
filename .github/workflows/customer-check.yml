@@ -77,12 +77,12 @@ jobs:
     if: needs.changes.outputs.run == 'true'
     # One group per journeys file (store: the store, cart and checkout; orders: «طلباتي», the order screen and the
     # receipt; reorder: «أعد الطلب» and the error states; reconfirm: what changes while she orders; unseen: an order she has
-    # not seen placed), each on its own local server, so none grows past the eight minutes a job may take.
+    # not seen placed; shared: the same with another person or another tab on the device), each on its own local server, so none grows past the eight minutes a job may take.
     name: journeys in a browser (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
-        suite: [store, orders, reorder, reconfirm, unseen]
+        suite: [store, orders, reorder, reconfirm, unseen, shared]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
