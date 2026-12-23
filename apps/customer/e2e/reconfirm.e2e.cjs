@@ -306,9 +306,11 @@ test("a sold-out line of her cart is listed beside the lost order, whose content
   await loseSend(page, false);
   await addOil(page);
   // The oil runs out: the store says so on its next reading.
-  await page.route("**/rpc/customer_store", async (route) => {
-    const response = await route.fetch(), body = await response.json();
+  await page.route("**/rpc/customer_store_sync", async (route) => {
+    // The whole store, whatever this device holds: what it says of the oil is not what it said before, nor its hash.
+    const response = await route.fetch({ postData: JSON.stringify({ ...route.request().postDataJSON(), p_known: null }) }), body = await response.json();
     for (const product of body.products ?? []) if (product.id === OIL) product.available = false;
+    if (body.hash) body.hash = "0".repeat(32);
     await route.fulfill({ response, json: body });
   });
   await page.goto(`${BASE}/s/${stores.sara}/p/${ROSE}`);
