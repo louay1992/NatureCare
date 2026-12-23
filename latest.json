@@ -1,18 +1,18 @@
 {
   "schema": 1,
-  "sourceCommit": "aac5bf996ae9bb3efce0beff5d315803af6ffcf4",
-  "generatedAt": "2026-12-22T11:20:26.070Z",
+  "sourceCommit": "b7216efc8e0aa4b1c2c8312b2c43114d92a82d75",
+  "generatedAt": "2026-12-23T15:07:40.750Z",
   "apps": {
     "captain": {
       "packageName": "net.naturecare.delivery.captain",
-      "versionName": "4.1.5",
-      "versionCode": 40105,
+      "versionName": "4.1.7",
+      "versionCode": 40107,
       "minSdk": 24,
-      "size": 68473920,
-      "sha256": "96823966efacf64bd30374f4373318d6a1d0c38a9d5a228f909031a486d7ba18",
-      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v4.1.5/Delivery-Captain-4.1.5.apk",
+      "size": 69003102,
+      "sha256": "893aa5324bacf9e045c89b3adb1203dc86fac71af6b6afb3a3ad7d1a103e1051",
+      "url": "https://github.com/louay1992/NatureCare/releases/download/captain-v4.1.7/Delivery-Captain-4.1.7.apk",
       "signingCertificateSha256": "a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62",
-      "notes": "تحديث الطلبات والمدفوعات والإشعارات فوراً عبر قنوات خاصة، ومزامنة التغييرات بعد عودة الاتصال أو فتح التطبيق من الخلفية."
+      "notes": "رتّب مناطق جولتك، واستأنف التجهيز من آخر خطوة. تأكّد من القطع عند الباب، وراجع المخزون والإقفال قبل إنهاء الجولة."
     }
   }
 }
