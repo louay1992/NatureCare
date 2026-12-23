@@ -1,5 +1,5 @@
-import {blankData} from './console-model.js';
 import {KeptLists} from './console-kept.js';
+import {blankData} from './console-model.js';
 // Keep the initial dashboard burst inside one budget, including the independent badges.
 // Only known reads are scheduled. Auth, writes, search and interactive decisions never queue behind them.
 const DASHBOARD_READS=new Set([
