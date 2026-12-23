@@ -1,0 +1,38 @@
+-- Rollback of 20261223235800_express_settle_fixes.sql. Run only on the owner's decision, through the normal md5-guarded
+-- path, and before the rollback of 20261223233000 (docs/verification/20261223233000-rollback.sql) if both are undone.
+-- It takes the two text patches back out of the bodies as the chain leaves them, so nothing else in them changes:
+--   - delivery_facts labels a delivered order with a pending required confirmation 'unconfirmed' again (it leaves the
+--     captain's same-day cohort, fees and ratio, as before the fix);
+--   - a corrected phone no longer lifts «ليس لي»: the order stays 'unknown' until the administration acts.
+-- Orders already returned to 'pending' by a phone correction stay 'pending'; their 'recipient' events stay in
+-- express_events (the apps show them as «تصحيح رقم المستلم», or skip them where that label is missing).
+begin;
+do $rollback$
+declare
+  facts regprocedure := 'naturecare_private.delivery_facts(date,date,uuid)'::regprocedure;
+  transition regprocedure := 'naturecare_private.express_transition()'::regprocedure;
+  src text;
+  patched text := $$when x.required and x.approval='pending' and x.decision_at is null and o.status<>'delivered' then 'unconfirmed'$$;
+  block text := $$
+   -- A new recipient decides for themselves: «ليس لي» was the old number's answer (20261223235800).
+   if x.approval='unknown' and public.norm_phone(new.customer_phone) is distinct from public.norm_phone(old.customer_phone) then
+     update naturecare_private.express_contract set approval='pending',dispute=null,decision_at=null where id=x.id;
+     perform naturecare_private.express_log(x.id,'recipient',jsonb_build_object('previous','unknown'));
+   end if;$$;
+begin
+  src := pg_get_functiondef(facts);
+  if strpos(src, patched) = 0 then raise exception 'delivery_facts is not as 20261223235800 left it'; end if;
+  execute replace(src, patched, $$when x.required and x.approval='pending' and x.decision_at is null then 'unconfirmed'$$);
+  src := pg_get_functiondef(transition);
+  if strpos(src, block) = 0 then raise exception 'express_transition is not as 20261223235800 left it'; end if;
+  execute replace(src, block, '');
+end $rollback$;
+do $$
+begin
+  if to_regclass('supabase_migrations.schema_migrations') is not null then
+    delete from supabase_migrations.schema_migrations where version = '20261223235800';
+  end if;
+end $$;
+
+notify pgrst, 'reload schema';
+commit;

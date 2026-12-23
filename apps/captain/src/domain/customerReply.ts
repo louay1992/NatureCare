@@ -150,6 +150,7 @@ const names: Record<string, string> = {
   help_admin: "تصعيد للإدارة",
   help_supervisor: "تصعيد للمشرفة",
   unknown: "الطلب لا يخصّ المستلم",
+  recipient: "تصحيح رقم المستلم",
   override: "تذكير استثنائي",
 };
 export function timeline(r: OrderReply) {

@@ -16,6 +16,7 @@ const approval = {
   pending: "تأكيد اختياري",
   resolved: "تم حل الاعتراض",
   unknown: "لم يطلب",
+  recipient: "تصحيح رقم المستلم",
   dispute: "اعتراض",
   confirmed: "أكّد المنتجات والمبلغ",
 };
