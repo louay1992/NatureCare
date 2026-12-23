@@ -403,7 +403,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
         const huge = bitmap.width * bitmap.height > 16000000;
         bitmap.close();
         if (huge) throw Error("اختر صورة لا تتجاوز 16 مليون بكسل.");
-        asset[k] = await backend.uploadMedia(file);
+        asset[k] = await backend.uploadMedia(file, { side: 1920 });
         find('[data-clear="' + k + '"]').hidden = false;
         changed();
       });

@@ -129,7 +129,7 @@ function answer(u, body) {
     commerce_catalog: catalog(), supervisor_storefront_catalog: catalog(), commerce_my_orders: history(), marketer_order_history: history(), commerce_my_order_events: [],
     marketer_order_followup: null, marketer_order_revisions: null, earnings_my_statement: { balance: 500000, held: 0, settings: { enabled: true, min: 100, note: "", fee: null }, entries: [], withdrawals: [] },
     goals_home: { enabled: false }, team_challenges: { enabled: false }, marketer_google_signup_status: { available: false, eligible: false },
-    personal_order_context: personal, supervisor_personal_order_context: { ...personal, enabled: false }, personal_order_list: [],
+    personal_order_context: personal, personal_order_access: personal, supervisor_personal_order_context: { ...personal, enabled: false }, personal_order_list: [],
   };
   if (name in rpc) return rpc[name];
   return [{ message: "not in this fixture: " + u.pathname }, 404];

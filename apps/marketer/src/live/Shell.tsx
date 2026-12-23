@@ -508,7 +508,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   }, [setLayers]);
   useEffect(() => {
     let current = true;
-    void personalOrders.context(undefined, supervisorSale).then((context) => {
+    void personalOrders.access(supervisorSale).then((context) => {
       if (!current) return;
       const offers = context?.enabled === true ? context.offers ?? [] : [];
       setPersonalShop(personalShopOpen(context)); setPersonalMarketer(personalCartAccess(context, supervisorSale)); setPersonalOffers(offers);

@@ -48,6 +48,7 @@ export type PersonalContext = {
     offer?: PublicOffer | null;
   }[];
 };
+export type PersonalAccess = Omit<PersonalContext, "products" | "areas">;
 export type PersonalQuote = {
   reward_voucher?: RewardVoucherReceipt | null;
   revision: string;
@@ -112,6 +113,17 @@ export const personalOrders = {
       supervisorSale && !team ? "supervisor_personal_order_context" : "personal_order_context",
       team ? { p_team: team } : {},
     ),
+  /** The context without its products and areas: enough to know whether «طلب لنفسي» is open, for which team and with which
+   *  offers. The full one is 1.7 MB, so only the cart and the personal shop, which list its products, read it. */
+  access: async (supervisorSale = supervisorApp): Promise<PersonalAccess> => {
+    try {
+      return await rpc<PersonalAccess>("personal_order_access", { p_supervisor: supervisorSale });
+    } catch (e) {
+      // A server before 20261224012000 has only the full one.
+      if (e instanceof ServerError && personalMissing(e)) return personalOrders.context(undefined, supervisorSale);
+      throw e;
+    }
+  },
   quote: (team: string, area: string, items: PersonalItem[], gift?: string | null, voucher?: string | null) =>
     call<PersonalQuote>("personal_order_quote", {
       p_team: team,

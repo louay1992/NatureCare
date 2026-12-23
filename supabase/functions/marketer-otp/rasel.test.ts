@@ -121,3 +121,22 @@ test("WhatsApp failover uses the correct sales template only after a definite re
     if(expected) assert.deepEqual(sent[1].body.template,{key:"nc_otp_supervisor",variablesIndexed:[message("sms").code]});
   }
 });
+
+// 23 December 2026: Rasel answered 502 for the WhatsApp session, so every code of the apps failed while SMS worked.
+test("a WhatsApp outage (5xx answer) hands the code to SMS, except when the caller asked for WhatsApp only", async () => {
+  for (const status of [500, 502, 503]) {
+    const { sent, fetcher } = fake([{ status, body: { success: false } }, { status: 200, body: { success: true } }]);
+    assert.equal(await raselSender({ apiKey: "k", fetch: fetcher })({ ...message("whatsapp"), surface: "marketer" }), "sms");
+    assert.deepEqual(sent.map((s) => s.body.channel), ["whatsapp_user_session", "sms_syria"]);
+    assert.deepEqual(sent[1].body.template, { key: "nc_otp_marketer", variablesIndexed: ["482193"] });
+  }
+  const strict = fake([{ status: 502 }, { status: 200, body: { success: true } }]);
+  assert.equal(await raselSender({ apiKey: "k", fetch: strict.fetcher })({ ...message("whatsapp"), surface: "marketer", fallback: "none" }), false);
+  assert.equal(strict.sent.length, 1);
+  // Not an outage of the channel: a timeout, a conflict and a rate limit stay uncertain, so nothing is sent twice.
+  for (const status of [408, 409, 429]) {
+    const { sent, fetcher } = fake([{ status, body: { success: false } }, { status: 200, body: { success: true } }]);
+    assert.equal(await raselSender({ apiKey: "k", fetch: fetcher })({ ...message("whatsapp"), surface: "marketer" }), false);
+    assert.equal(sent.length, 1);
+  }
+});

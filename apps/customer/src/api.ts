@@ -1,4 +1,5 @@
 // The guest read and her photos, over the server's REST interface with its public key: no session, no account.
+import { limitedFetch } from "@naturecare/ui/src/limited-fetch";
 import { config } from "./config";
 import type { StoreRead } from "./model";
 import { shelf } from "./shelf";
@@ -8,13 +9,14 @@ export class ReadError extends Error {
   constructor(public kind: "offline" | "server" | "unconfigured", message: string) { super(message); }
 }
 
+const send = limitedFetch((input, init) => fetch(input, init));
 const headers = () => ({ apikey: config.anonKey, Authorization: `Bearer ${config.anonKey}`, "Content-Type": "application/json" });
 
 async function post(path: string, body: unknown, signal?: AbortSignal) {
   if (!config.url || !config.anonKey) throw new ReadError("unconfigured", "no server configured for this build");
   let response: Response;
   try {
-    response = await fetch(`${config.url}${path}`, { method: "POST", headers: headers(), body: JSON.stringify(body), signal });
+    response = await send(`${config.url}${path}`, { method: "POST", headers: headers(), body: JSON.stringify(body), signal });
   } catch (error) {
     if ((error as Error)?.name === "AbortError") throw error;
     throw new ReadError("offline", String(error));

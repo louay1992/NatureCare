@@ -9,6 +9,7 @@ import {escapeHTML as E,number as N,money as M,date,lookup} from './console-mode
 import {teamPriceSpan,wholeTeamPrice,marketerCeiling} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
 import {pager,lastOffset} from './console-pager.js';
+import {webpCopy} from './console-webp.js';
 import {icon,button,badge,empty} from './console-views.js';
 import {investStudioPanel} from './console-invest-product.js';
 import {blankThresholds,thresholdsWorkspace} from './console-customer-thresholds.js';
@@ -1967,25 +1968,6 @@ const SIGNATURES=[['image/jpeg',b=>b[0]===0xff&&b[1]===0xd8&&b[2]===0xff],['imag
  ['image/webp',b=>b[0]===0x52&&b[1]===0x49&&b[2]===0x46&&b[3]===0x46&&b[8]===0x57&&b[9]===0x45&&b[10]===0x42&&b[11]===0x50],
  ['image/avif',b=>String.fromCharCode(...b.slice(4,12))==='ftypavif'||String.fromCharCode(...b.slice(4,12))==='ftypavis'],
  ['video/mp4',b=>String.fromCharCode(...b.slice(4,8))==='ftyp'],['video/webm',b=>b[0]===0x1a&&b[1]===0x45&&b[2]===0xdf&&b[3]===0xa3]];
-// Keep media local. Queue the costly decode/resize on one worker, including simultaneous selections.
-let thumbnailQueue=Promise.resolve();
-function backgroundThumbnail(file){
- if(typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined')return Promise.resolve(null);
- const job=thumbnailQueue.then(()=>new Promise(resolve=>{
-  let worker,timer;
-  const finish=value=>{clearTimeout(timer);worker?.terminate();resolve(value);};
-  try{
-   worker=new Worker(new URL('./console-thumbnail-worker.js',import.meta.url));
-   timer=setTimeout(()=>finish(null),10000);
-   worker.onmessage=event=>finish(event.data);
-   worker.onerror=event=>{event.preventDefault();finish(null);};
-   worker.onmessageerror=()=>finish(null);
-   worker.postMessage(file);
-  }catch{finish(null);}
- }));
- thumbnailQueue=job.then(()=>undefined);
- return job;
-}
 export async function inspectMedia(file){
  if(!file.size||file.size>50*1024*1024)throw Error('حجم الملف '+file.name+' أكبر من 50 ميغابايت أو فارغ.');
  const head=new Uint8Array(await file.slice(0,16).arrayBuffer());
@@ -1993,8 +1975,8 @@ export async function inspectMedia(file){
  if(!real)throw Error('الملف '+file.name+' ليس صورة أو فيديو مدعوماً (JPEG، PNG، WebP، AVIF، MP4، WebM).');
  const info={mime:real,bytes:file.size,kind:real.startsWith('video/')?'video':'image'};
  if(info.kind==='image'){
-  const prepared=await backgroundThumbnail(file);
-  if(prepared?.blob?.type==='image/webp'){
+  const prepared=await webpCopy(file,480,.82);
+  if(prepared){
    info.width=prepared.width;info.height=prepared.height;
    if(Math.max(info.width,info.height)<300)info.warning='الصورة صغيرة ('+info.width+'×'+info.height+')؛ يُفضّل 800 بكسل على الأقل.';
    info.thumb=new File([prepared.blob],'thumb.webp',{type:'image/webp'});

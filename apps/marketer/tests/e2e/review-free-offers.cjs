@@ -151,7 +151,7 @@ function createFreeOffersFixture(catalog, orders) {
           : "لا تنزل قيمة المنتجات المحسوبة في هدية السلة «هدية 100 ألف» عن حدها (100000.00 بأسعار اللوحة)؛ لإزالة الهدية أزل منتجاتها كلها", details: null, hint: null }, 400);
         return true;
       }
-      if (phase === 6 && url.pathname.endsWith("/personal_order_context")) {
+      if (phase === 6 && /\/personal_order_(context|access)$/.test(url.pathname)) {
         json({ enabled: true, role: "marketer", name: "ليلى حسن", phone: "963912345678", available: 2000000, held: 0, offers: [], team_id: "team-1",
           teams: [{ id: "team-1", name: "فريق المزة" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1", delivery_fee: 5000 }],
           products: products.map((p) => ({ id: p.id, name: p.name, description: "", price: consolePrice(p), image: null, max_order_qty: 10 })), basket_offers: tiers });

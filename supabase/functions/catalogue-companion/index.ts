@@ -1,7 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { businessRequestOrigin, marketerRequestOrigin } from "../_shared/app-origins.ts";
 import { runtimeSettings } from "../_shared/runtime-settings.ts";
-import { validNeed, prompt, consult } from "./policy.js";
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
+import { validNeed, prompt, consult, remembered } from "./policy.js";
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const publishable = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -11,7 +12,7 @@ const {appOrigin} = runtimeSettings(Deno.env);
 const auth = { persistSession:false, autoRefreshToken:false, detectSessionInUrl:false };
 const meter = service ? createClient(url, service, {auth}) : null;
 
-Deno.serve(async (req:Request) => {
+serveWithDiagnostics("catalogue-companion", async (req:Request) => {
   const origin=req.headers.get("origin");
   const allowed=marketerRequestOrigin(origin,appOrigin);
   if(!allowed)return new Response(null,{status:403});
@@ -39,16 +40,17 @@ Deno.serve(async (req:Request) => {
     if(error||!data)return fail(403);
     const input=prompt(mode,data,query,url);
     if(!input)return fail(422);
-    const result=await consult(mode,input,async(name:string,args:Record<string,unknown>)=>{
+    const account=async(name:string,args:Record<string,unknown>)=>{
       const response=await meter.rpc(name,args);
       if(response.error)throw Error("meter");
       return response.data;
-    },async(payload:unknown)=>{
+    };
+    const result=await remembered(mode,input,account,()=>consult(mode,input,account,async(payload:unknown)=>{
       const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",
         headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
         signal:AbortSignal.timeout(20000),body:JSON.stringify(payload)});
       return response.ok?response.json():null;
-    });
+    }));
     return result?Response.json(result,{headers}):fail(503);
   }catch{return fail(503);}
 });

@@ -110,3 +110,9 @@ test("a card's picture is the chosen option's when it has one", () => {
   assert.equal(pictureOf(rose, rose.options[0]), "https://img/red.jpg");
   assert.equal(pictureOf(rose, rose.options[1]), "https://img/rose.jpg");
 });
+
+test("a card draws the small copy of a picture when there is one", () => {
+  const rose = store().products[0];
+  assert.equal(pictureOf({ ...rose, media: [{ kind: "image", url: "https://img/large.jpg", thumb: "https://img/small.webp" }] }), "https://img/small.webp");
+  assert.equal(pictureOf({ ...rose, media: [{ kind: "image", url: "https://img/large.jpg", thumb: "" }] }), "https://img/large.jpg");
+});
