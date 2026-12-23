@@ -1262,7 +1262,7 @@ function LeaderShop({ owner, canRequestAds, catalog, onAdsChanged, walletLock, r
   };
   useEffect(() => {
     let current = true;
-    void personalOrders.context().then((context) => { if (current) setAccess({ open: personalShopOpen(context) }); })
+    void personalOrders.access().then((context) => { if (current) setAccess({ open: personalShopOpen(context) }); })
       .catch((problem: Error) => { if (current) setAccess({ open: false, error: problem.message }); });
     return () => { current = false; };
   }, [owner, attempt]);

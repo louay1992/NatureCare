@@ -1,7 +1,8 @@
 import { canonicalSyrianMobile } from "../_shared/syrian-mobile.ts";
 // Delivery of the marketer one-time codes through Rasel (raselsms.com, owner's choice of 9 December 2026): SMS and
 // WhatsApp. The code is still made, hashed, counted and checked by the database (marketer_otp_*); Rasel only carries
-// it, as an `otp` message on POST /api/v2/messages/send. Sales clients can use an approved SMS template. Only explicit refusal can
+// it, as an `otp` message on POST /api/v2/messages/send. Sales clients can use an approved SMS template. Only an explicit refusal,
+// or a 5xx answer on WhatsApp, can
 // trigger automatic failover for those clients. Unversioned callers retain legacy WhatsApp fallback.
 //
 // The key lives in the Edge Function secret RASEL_API_KEY, never in the repository, the app or a request body.
@@ -60,7 +61,8 @@ export function raselSender(options: RaselOptions) {
           (!answer.status || ["sent","queued"].includes(answer.status))) return "ok";
       // Do not log provider errors (even failure bodies can include OTPs). Do not fail over on an ambiguous send.
       console.warn("rasel", via, response.status);
-      return answer?.success === false && response.status < 500 && ![207,408,409,429].includes(response.status) ? "refused" : "unknown";
+      if (response.status >= 500) return "down";
+      return answer?.success === false && ![207,408,409,429].includes(response.status) ? "refused" : "unknown";
     } catch {
       console.warn("rasel", via, "transport");
       return "unknown";
@@ -72,7 +74,10 @@ export function raselSender(options: RaselOptions) {
     if (!options.apiKey || !to || !/^\d{6}$/.test(message.code)) return false;
     const first = await deliver(to, message, message.channel);
     if (first === "ok") return message.channel;
-    if (message.fallback === "none" || (first === "unknown" && message.surface)) return false;
+    // A 5xx answer from WhatsApp means its session is down, not that the message is on its way: the same code goes by
+    // SMS, because a second copy of it is harmless and none at all locks the person out. SMS never fails over that way.
+    const uncertain = first === "unknown" || (first === "down" && message.channel === "sms");
+    if (message.fallback === "none" || (uncertain && message.surface)) return false;
     if (message.channel === "whatsapp") return await deliver(to, message, "sms") === "ok" ? "sms" : false;
     if (message.fallback === "whatsapp" && first === "refused")
       return await deliver(to, message, "whatsapp") === "ok" ? "whatsapp" : false;

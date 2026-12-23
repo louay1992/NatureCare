@@ -16,7 +16,7 @@
   if(gen!==generation||!valid())return;loading=false;
   if(result[0].status==='fulfilled'&&!result[0].value.error&&result[0].value.data){consoleData=result[0].value.data;const merged=new Map(allFiles.map(f=>[f.object_key,f]));for(const file of consoleData.files||[])merged.set(file.object_key,file);allFiles=[...merged.values()].sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.object_key.localeCompare(a.object_key));consoleData.files=allFiles;renderBackups();}else $('owner-backup-status').textContent='تعذّر تحميل النسخ. تحقق من الاتصال ثم حدّث الحالة.';
   if(result[1].status==='fulfilled'&&!result[1].value.error&&result[1].value.data){resources=result[1].value.data;renderResources(performance.now()-start);}else $('owner-resource-content').textContent='تعذّر تحميل الموارد. حدّث القياسات للمحاولة مجددًا.';
-  clearTimeout(timer);timer=setTimeout(()=>void load(),30000);
+  clearTimeout(timer);if(!document.hidden)timer=setTimeout(()=>void load(),30000);
  }
  function renderBackups(){
   const data=consoleData,jobs=data.jobs||[],worker=data.worker||{};

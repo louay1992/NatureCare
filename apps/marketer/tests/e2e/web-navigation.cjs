@@ -69,7 +69,7 @@ function answer(u, method, body) {
     goals_home: { enabled: false }, team_challenges: { enabled: false }, marketer_register_provinces: [{ id: "pr1", name: "دمشق" }],
     marketer_google_signup_status: { available: false, eligible: false },
     // The personal shop is closed for this account: a restored personal-shop screen must not come back.
-    personal_order_context: { enabled: false, held: 0, role: "marketer", offers: [] },
+    personal_order_context: { enabled: false, held: 0, role: "marketer", offers: [] }, personal_order_access: { enabled: false, held: 0, role: "marketer", offers: [] },
   };
   if (name in rpc) return rpc[name];
   return [{ message: "not in this fixture: " + u.pathname }, 404];

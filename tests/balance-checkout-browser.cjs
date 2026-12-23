@@ -21,7 +21,8 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'}});
     if(url.pathname.endsWith('/auth/v1/token'))return json({access_token:jwt,refresh_token:'fixture',token_type:'bearer',expires_in:3600,expires_at:exp,user});
     if(url.pathname.endsWith('/auth/v1/user'))return json(user);
-    const rpc=url.pathname.split('/rpc/')[1],args=req.postDataJSON()??{};
+    // The shell reads the light context, the cart the full one: this fixture answers both alike.
+    const rpc=url.pathname.split('/rpc/')[1]?.replace('personal_order_access','personal_order_context'),args=req.postDataJSON()??{};
     if(rpc==='staff_my_profile')return json({name:'ليلى حسن',role:'marketer',membership:'approved',team:'فريق الشام',province:'دمشق'});
     if(rpc==='personal_order_context')return json({enabled:scenario!=='disabled',name:'ليلى حسن',phone:'0912345678',role:'marketer',available,held:0,team_id:'t1',teams:[{id:'t1',name:'فريق الشام'}],areas:[{id:'a1',name:'المزة',province_id:'pr1',delivery_fee:5000}],products:[{id:'product1',name:'مجموعة العناية',description:'',price:100000,max_order_qty:20,image:null}],offers:[{scope:'order',min:100000,kind:'amount',value:5000,free_delivery:false,label:''},{scope:'order',min:500000,kind:'percent',value:10,free_delivery:true,label:'عرض كبير'},{scope:'product',product_id:'product1',product_name:'مجموعة العناية',min_qty:3,kind:'amount',value:2000,free_delivery:false,label:''}]});
     if(rpc==='personal_order_list')return json(history);

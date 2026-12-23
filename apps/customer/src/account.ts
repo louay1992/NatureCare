@@ -4,6 +4,7 @@
 import "react-native-url-polyfill/auto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { limitedFetch } from "@naturecare/ui/src/limited-fetch";
 import { config, configured } from "./config";
 import { onOtherTab } from "./device";
 import type { QuoteAnswer, ServerItem } from "./checkout";
@@ -13,10 +14,12 @@ import type { OrdersTab } from "./route";
 import { forgetAccounts } from "./storage";
 
 const SESSION = "naturecare.customer.auth";
+const send = limitedFetch((input, init) => fetch(input, init));
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient | null {
   if (!configured()) return null;
   client ??= createClient(config.url, config.anonKey, {
+    global: { fetch: send },
     auth: { storage: AsyncStorage, storageKey: SESSION, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   });
   return client;
@@ -33,7 +36,7 @@ async function auth(body: Record<string, unknown>) {
   if (!configured()) throw new AccountError("unconfigured", "هذه النسخة غير متصلة بخادم.");
   let response: Response;
   try {
-    response = await fetch(`${config.url}/functions/v1/customer-auth`, {
+    response = await send(`${config.url}/functions/v1/customer-auth`, {
       method: "POST", body: JSON.stringify(body),
       headers: { apikey: config.anonKey, Authorization: `Bearer ${config.anonKey}`, "Content-Type": "application/json" },
     });

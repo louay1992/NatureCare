@@ -143,6 +143,12 @@ from = "/console/practice"
 to = "/console-training.html"
 status = 200
 
+# The service status page; /api/health (netlify/functions/health.mjs) is what an uptime service watches.
+[[redirects]]
+from = "/health"
+to = "/health.html"
+status = 200
+
 [[redirects]]
 from = "/captain"
 to = "/captain.html"
@@ -152,6 +158,14 @@ status = 200
 # kept a year and never revalidated. The page, its build stamp (the app compares it to offer an update), the manifest and
 # the offline page are revalidated on every load. The service worker is checked for a new version on every load and may
 # control the whole origin from /marketer/sw.js.
+# The console's fonts, icons and prize drawings (1.5 MB): they change with a new name or once in months, so a browser keeps
+# them a day, then shows its copy while it asks for a newer one. The scripts and styles keep Netlify's default (ask each
+# time, answered 304 when unchanged): they have no hash in their names and must always match one another.
+[[headers]]
+for = "/console-assets/*"
+[headers.values]
+Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
+
 [[headers]]
 for = "/marketer/_expo/*"
 [headers.values]

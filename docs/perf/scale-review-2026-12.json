@@ -1,0 +1,1536 @@
+{
+ "script": "scripts/perf/users-load.cjs",
+ "date": "2026-12-23",
+ "machine": {
+  "cores_for_postgres": 2,
+  "shared_buffers": "256MB",
+  "pool": 10,
+  "think_s": 10,
+  "seconds": 12
+ },
+ "before": [
+  {
+   "scenario": "browse",
+   "users": 100,
+   "calls": 186,
+   "calls_per_s": 15.5,
+   "p50": 649,
+   "p95": 3443,
+   "p99": 5172,
+   "wait_p95": 1349,
+   "failed": 4,
+   "failed_pct": 2.15,
+   "errors": {
+    "P0001": 4
+   },
+   "cores": 1.92,
+   "backlog_at_end": 26,
+   "mb": 11.1,
+   "opens": {},
+   "top": [
+    {
+     "name": "catalogue_sync",
+     "n": 19,
+     "db_s": 39.4,
+     "avg_ms": 2071.7,
+     "p95": 3868,
+     "errors": null
+    },
+    {
+     "name": "commerce_submit_order",
+     "n": 18,
+     "db_s": 34.8,
+     "avg_ms": 1935.8,
+     "p95": 5172,
+     "errors": {
+      "P0001": 3
+     }
+    },
+    {
+     "name": "commerce_quote_order",
+     "n": 19,
+     "db_s": 15.5,
+     "avg_ms": 815.7,
+     "p95": 2522,
+     "errors": {
+      "P0001": 1
+     }
+    },
+    {
+     "name": "working_orders",
+     "n": 2,
+     "db_s": 11,
+     "avg_ms": 5493.3,
+     "p95": 7738,
+     "errors": null
+    },
+    {
+     "name": "supervisor_catalogue_sync",
+     "n": 2,
+     "db_s": 5.7,
+     "avg_ms": 2863.5,
+     "p95": 4152,
+     "errors": null
+    },
+    {
+     "name": "marketer_club_refresh",
+     "n": 12,
+     "db_s": 4.2,
+     "avg_ms": 353.2,
+     "p95": 1837,
+     "errors": null
+    },
+    {
+     "name": "marketer_order_window",
+     "n": 18,
+     "db_s": 4.2,
+     "avg_ms": 234.1,
+     "p95": 1704,
+     "errors": null
+    },
+    {
+     "name": "supervisor_personal_order_context",
+     "n": 3,
+     "db_s": 3.4,
+     "avg_ms": 1134.8,
+     "p95": 1746,
+     "errors": null
+    }
+   ]
+  },
+  {
+   "scenario": "browse",
+   "users": 300,
+   "calls": 497,
+   "calls_per_s": 41.4,
+   "p50": 4868,
+   "p95": 6570,
+   "p99": 8236,
+   "wait_p95": 5661,
+   "failed": 6,
+   "failed_pct": 1.21,
+   "errors": {
+    "P0001": 4,
+    "TIMEOUT8S": 2
+   },
+   "cores": 1.98,
+   "backlog_at_end": 204,
+   "mb": 20,
+   "opens": {},
+   "top": [
+    {
+     "name": "commerce_submit_order",
+     "n": 30,
+     "db_s": 71.2,
+     "avg_ms": 2374.7,
+     "p95": 7721,
+     "errors": null
+    },
+    {
+     "name": "working_orders",
+     "n": 8,
+     "db_s": 43.8,
+     "avg_ms": 5470.7,
+     "p95": 12169,
+     "errors": {
+      "TIMEOUT8S": 1
+     }
+    },
+    {
+     "name": "commerce_quote_order",
+     "n": 34,
+     "db_s": 33.2,
+     "avg_ms": 977,
+     "p95": 6699,
+     "errors": {
+      "P0001": 4
+     }
+    },
+    {
+     "name": "marketer_club_refresh",
+     "n": 40,
+     "db_s": 17.3,
+     "avg_ms": 433.3,
+     "p95": 5979,
+     "errors": null
+    },
+    {
+     "name": "marketer_order_window",
+     "n": 55,
+     "db_s": 10.7,
+     "avg_ms": 194.4,
+     "p95": 5941,
+     "errors": null
+    },
+    {
+     "name": "supervisor_personal_order_context",
+     "n": 5,
+     "db_s": 9.4,
+     "avg_ms": 1879.6,
+     "p95": 6387,
+     "errors": null
+    },
+    {
+     "name": "admin_order_directory",
+     "n": 1,
+     "db_s": 8,
+     "avg_ms": 8016.2,
+     "p95": 8016,
+     "errors": {
+      "TIMEOUT8S": 1
+     }
+    },
+    {
+     "name": "catalogue_sync",
+     "n": 51,
+     "db_s": 7.6,
+     "avg_ms": 149.6,
+     "p95": 5812,
+     "errors": null
+    }
+   ]
+  },
+  {
+   "scenario": "browse",
+   "users": 1000,
+   "calls": 1345,
+   "calls_per_s": 112.1,
+   "p50": 10000,
+   "p95": 10350,
+   "p99": 11171,
+   "wait_p95": 9992,
+   "failed": 741,
+   "failed_pct": 55.09,
+   "errors": {
+    "P0001": 5,
+    "TIMEOUT8S": 5,
+    "PGRST003": 731
+   },
+   "cores": 1.98,
+   "backlog_at_end": 977,
+   "mb": 29.5,
+   "opens": {},
+   "top": [
+    {
+     "name": "marketer_order_stock_holds",
+     "n": 138,
+     "db_s": 1022.6,
+     "avg_ms": 7410.3,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 102
+     }
+    },
+    {
+     "name": "marketer_shipping_orders",
+     "n": 138,
+     "db_s": 980.6,
+     "avg_ms": 7105.5,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 98
+     }
+    },
+    {
+     "name": "marketer_order_window",
+     "n": 138,
+     "db_s": 820.9,
+     "avg_ms": 5948.5,
+     "p95": 10180,
+     "errors": {
+      "PGRST003": 81
+     }
+    },
+    {
+     "name": "marketer_club_refresh",
+     "n": 136,
+     "db_s": 786.2,
+     "avg_ms": 5781.1,
+     "p95": 10468,
+     "errors": {
+      "PGRST003": 76
+     }
+    },
+    {
+     "name": "catalogue_sync",
+     "n": 146,
+     "db_s": 740.3,
+     "avg_ms": 5070.7,
+     "p95": 10143,
+     "errors": {
+      "PGRST003": 73
+     }
+    },
+    {
+     "name": "earnings_my_statement",
+     "n": 122,
+     "db_s": 625.5,
+     "avg_ms": 5127.3,
+     "p95": 10074,
+     "errors": {
+      "PGRST003": 62
+     }
+    },
+    {
+     "name": "marketer_activity",
+     "n": 127,
+     "db_s": 605.5,
+     "avg_ms": 4767.5,
+     "p95": 10079,
+     "errors": {
+      "PGRST003": 60
+     }
+    },
+    {
+     "name": "marketer_live_orders",
+     "n": 125,
+     "db_s": 575.5,
+     "avg_ms": 4604.1,
+     "p95": 10078,
+     "errors": {
+      "PGRST003": 57
+     }
+    }
+   ]
+  },
+  {
+   "scenario": "rush",
+   "users": 100,
+   "calls": 2015,
+   "calls_per_s": 167.9,
+   "p50": 5756,
+   "p95": 9962,
+   "p99": 11433,
+   "wait_p95": 9617,
+   "failed": 19,
+   "failed_pct": 0.94,
+   "errors": {
+    "TIMEOUT8S": 4,
+    "PGRST003": 15
+   },
+   "cores": 1.98,
+   "backlog_at_end": 358,
+   "mb": 185.6,
+   "opens": {
+    "marketer": {
+     "n": 89,
+     "p50": 31375,
+     "p95": 39890,
+     "with_a_failed_call": 5
+    },
+    "captain": {
+     "n": 4,
+     "p50": 27548,
+     "p95": 29274,
+     "with_a_failed_call": 0
+    },
+    "supervisor": {
+     "n": 5,
+     "p50": 10340,
+     "p95": 17140,
+     "with_a_failed_call": 0
+    },
+    "console": {
+     "n": 2,
+     "p50": 21662,
+     "p95": 21662,
+     "with_a_failed_call": 2
+    }
+   },
+   "top": [
+    {
+     "name": "personal_order_context",
+     "n": 89,
+     "db_s": 248.9,
+     "avg_ms": 2796.6,
+     "p95": 12168,
+     "errors": null
+    },
+    {
+     "name": "marketer_order_edit_requests",
+     "n": 89,
+     "db_s": 48.1,
+     "avg_ms": 539.9,
+     "p95": 10002,
+     "errors": {
+      "PGRST003": 4
+     }
+    },
+    {
+     "name": "marketer_club_refresh",
+     "n": 94,
+     "db_s": 47.2,
+     "avg_ms": 502,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 1
+     }
+    },
+    {
+     "name": "marketer_order_stock_holds",
+     "n": 90,
+     "db_s": 46,
+     "avg_ms": 510.6,
+     "p95": 10000,
+     "errors": {
+      "PGRST003": 4
+     }
+    },
+    {
+     "name": "working_orders",
+     "n": 7,
+     "db_s": 39.4,
+     "avg_ms": 5622.9,
+     "p95": 14387,
+     "errors": {
+      "TIMEOUT8S": 2
+     }
+    },
+    {
+     "name": "marketer_order_window",
+     "n": 90,
+     "db_s": 35.6,
+     "avg_ms": 395.2,
+     "p95": 10047,
+     "errors": {
+      "PGRST003": 2
+     }
+    },
+    {
+     "name": "marketer_shipping_orders",
+     "n": 90,
+     "db_s": 31.3,
+     "avg_ms": 347.2,
+     "p95": 9955,
+     "errors": {
+      "PGRST003": 3
+     }
+    },
+    {
+     "name": "catalogue_sync",
+     "n": 91,
+     "db_s": 19.8,
+     "avg_ms": 218.1,
+     "p95": 10032,
+     "errors": {
+      "PGRST003": 1
+     }
+    }
+   ]
+  },
+  {
+   "scenario": "rush",
+   "users": 300,
+   "calls": 5971,
+   "calls_per_s": 497.6,
+   "p50": 10000,
+   "p95": 10129,
+   "p99": 12376,
+   "wait_p95": 9994,
+   "failed": 2739,
+   "failed_pct": 45.87,
+   "errors": {
+    "TIMEOUT8S": 6,
+    "PGRST003": 2731,
+    "CLIENT15S": 2
+   },
+   "cores": 1.99,
+   "backlog_at_end": 1144,
+   "mb": 211.1,
+   "opens": {
+    "supervisor": {
+     "n": 15,
+     "p50": 16724,
+     "p95": 20798,
+     "with_a_failed_call": 5
+    },
+    "marketer": {
+     "n": 267,
+     "p50": 47623,
+     "p95": 51133,
+     "with_a_failed_call": 258
+    },
+    "captain": {
+     "n": 12,
+     "p50": 36794,
+     "p95": 44369,
+     "with_a_failed_call": 10
+    },
+    "console": {
+     "n": 6,
+     "p50": 22078,
+     "p95": 26794,
+     "with_a_failed_call": 6
+    }
+   },
+   "top": [
+    {
+     "name": "app_brand_logo",
+     "n": 282,
+     "db_s": 2170.9,
+     "avg_ms": 7698.2,
+     "p95": 10008,
+     "errors": {
+      "PGRST003": 217
+     }
+    },
+    {
+     "name": "personal_order_context",
+     "n": 267,
+     "db_s": 2043.5,
+     "avg_ms": 7653.5,
+     "p95": 12973,
+     "errors": {
+      "PGRST003": 182
+     }
+    },
+    {
+     "name": "invest_home",
+     "n": 267,
+     "db_s": 1991.6,
+     "avg_ms": 7459.2,
+     "p95": 10012,
+     "errors": {
+      "PGRST003": 199
+     }
+    },
+    {
+     "name": "marketer_order_edit_requests",
+     "n": 267,
+     "db_s": 1639.8,
+     "avg_ms": 6141.5,
+     "p95": 10044,
+     "errors": {
+      "PGRST003": 163
+     }
+    },
+    {
+     "name": "marketer_order_stock_holds",
+     "n": 267,
+     "db_s": 1598.1,
+     "avg_ms": 5985.2,
+     "p95": 10036,
+     "errors": {
+      "PGRST003": 159
+     }
+    },
+    {
+     "name": "marketer_activity",
+     "n": 267,
+     "db_s": 1518.4,
+     "avg_ms": 5686.8,
+     "p95": 10066,
+     "errors": {
+      "PGRST003": 151
+     }
+    },
+    {
+     "name": "marketer_shipping_orders",
+     "n": 267,
+     "db_s": 1461.8,
+     "avg_ms": 5474.9,
+     "p95": 10004,
+     "errors": {
+      "PGRST003": 146
+     }
+    },
+    {
+     "name": "marketer_scheduled_cards",
+     "n": 267,
+     "db_s": 1454.6,
+     "avg_ms": 5447.8,
+     "p95": 10116,
+     "errors": {
+      "PGRST003": 144
+     }
+    }
+   ]
+  },
+  {
+   "scenario": "rush",
+   "users": 1000,
+   "calls": 19873,
+   "calls_per_s": 1656.1,
+   "p50": 10000,
+   "p95": 10056,
+   "p99": 10385,
+   "wait_p95": 9995,
+   "failed": 16569,
+   "failed_pct": 83.37,
+   "errors": {
+    "TIMEOUT8S": 5,
+    "PGRST003": 16564
+   },
+   "cores": 1.99,
+   "backlog_at_end": 3413,
+   "mb": 239.5,
+   "opens": {
+    "supervisor": {
+     "n": 50,
+     "p50": 20001,
+     "p95": 21463,
+     "with_a_failed_call": 44
+    },
+    "marketer": {
+     "n": 890,
+     "p50": 50002,
+     "p95": 50118,
+     "with_a_failed_call": 880
+    },
+    "captain": {
+     "n": 40,
+     "p50": 40011,
+     "p95": 44525,
+     "with_a_failed_call": 40
+    },
+    "console": {
+     "n": 20,
+     "p50": 21044,
+     "p95": 28051,
+     "with_a_failed_call": 20
+    }
+   },
+   "top": [
+    {
+     "name": "app_brand_logo",
+     "n": 940,
+     "db_s": 9010.9,
+     "avg_ms": 9586.1,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 901
+     }
+    },
+    {
+     "name": "invest_home",
+     "n": 890,
+     "db_s": 8611,
+     "avg_ms": 9675.2,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 861
+     }
+    },
+    {
+     "name": "marketer_home_preferences",
+     "n": 890,
+     "db_s": 8394.1,
+     "avg_ms": 9431.6,
+     "p95": 10011,
+     "errors": {
+      "PGRST003": 839
+     }
+    },
+    {
+     "name": "personal_order_context",
+     "n": 890,
+     "db_s": 8363.8,
+     "avg_ms": 9397.6,
+     "p95": 12808,
+     "errors": {
+      "PGRST003": 815
+     }
+    },
+    {
+     "name": "marketer_order_edit_requests",
+     "n": 890,
+     "db_s": 8236.2,
+     "avg_ms": 9254.1,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 823
+     }
+    },
+    {
+     "name": "marketer_order_stock_holds",
+     "n": 890,
+     "db_s": 8205.3,
+     "avg_ms": 9219.4,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 820
+     }
+    },
+    {
+     "name": "marketer_account",
+     "n": 890,
+     "db_s": 8175.9,
+     "avg_ms": 9186.4,
+     "p95": 10048,
+     "errors": {
+      "PGRST003": 817
+     }
+    },
+    {
+     "name": "marketer_activity",
+     "n": 890,
+     "db_s": 8155.3,
+     "avg_ms": 9163.3,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 815
+     }
+    }
+   ]
+  }
+ ],
+ "before_single_calls_ms": [],
+ "after": [
+  {
+   "scenario": "browse",
+   "users": 100,
+   "calls": 182,
+   "calls_per_s": 15.2,
+   "p50": 18,
+   "p95": 927,
+   "p99": 1300,
+   "wait_p95": 0,
+   "failed": 4,
+   "failed_pct": 2.2,
+   "errors": {
+    "P0001": 4
+   },
+   "cores": 1.29,
+   "backlog_at_end": 0,
+   "mb": 3.4,
+   "opens": {},
+   "top": [
+    {
+     "name": "catalogue_sync",
+     "n": 22,
+     "db_s": 16,
+     "avg_ms": 728.1,
+     "p95": 1300,
+     "errors": null
+    },
+    {
+     "name": "commerce_quote_order",
+     "n": 14,
+     "db_s": 4.7,
+     "avg_ms": 332.5,
+     "p95": 841,
+     "errors": {
+      "P0001": 3
+     }
+    },
+    {
+     "name": "commerce_submit_order",
+     "n": 11,
+     "db_s": 4.3,
+     "avg_ms": 391.2,
+     "p95": 927,
+     "errors": {
+      "P0001": 1
+     }
+    },
+    {
+     "name": "supervisor_catalogue_sync",
+     "n": 5,
+     "db_s": 2.8,
+     "avg_ms": 558.2,
+     "p95": 1237,
+     "errors": null
+    },
+    {
+     "name": "admin_order_directory",
+     "n": 1,
+     "db_s": 0.9,
+     "avg_ms": 926.7,
+     "p95": 927,
+     "errors": null
+    },
+    {
+     "name": "marketer_order_window",
+     "n": 19,
+     "db_s": 0.6,
+     "avg_ms": 34.2,
+     "p95": 149,
+     "errors": null
+    },
+    {
+     "name": "earnings_my_statement",
+     "n": 13,
+     "db_s": 0.5,
+     "avg_ms": 38.7,
+     "p95": 90,
+     "errors": null
+    },
+    {
+     "name": "marketer_live_orders",
+     "n": 19,
+     "db_s": 0.3,
+     "avg_ms": 14.7,
+     "p95": 111,
+     "errors": null
+    }
+   ]
+  },
+  {
+   "scenario": "browse",
+   "users": 300,
+   "calls": 502,
+   "calls_per_s": 41.8,
+   "p50": 22,
+   "p95": 720,
+   "p99": 1200,
+   "wait_p95": 103,
+   "failed": 5,
+   "failed_pct": 1,
+   "errors": {
+    "P0001": 5
+   },
+   "cores": 1.6,
+   "backlog_at_end": 0,
+   "mb": 15.5,
+   "opens": {},
+   "top": [
+    {
+     "name": "commerce_submit_order",
+     "n": 28,
+     "db_s": 19.4,
+     "avg_ms": 691.6,
+     "p95": 1628,
+     "errors": {
+      "P0001": 4
+     }
+    },
+    {
+     "name": "commerce_quote_order",
+     "n": 29,
+     "db_s": 12.9,
+     "avg_ms": 443.2,
+     "p95": 844,
+     "errors": {
+      "P0001": 1
+     }
+    },
+    {
+     "name": "working_orders",
+     "n": 10,
+     "db_s": 7,
+     "avg_ms": 700,
+     "p95": 1574,
+     "errors": null
+    },
+    {
+     "name": "catalogue_sync",
+     "n": 55,
+     "db_s": 2.8,
+     "avg_ms": 51.7,
+     "p95": 227,
+     "errors": null
+    },
+    {
+     "name": "earnings_my_statement",
+     "n": 56,
+     "db_s": 2.5,
+     "avg_ms": 44.7,
+     "p95": 243,
+     "errors": null
+    },
+    {
+     "name": "admin_order_directory",
+     "n": 2,
+     "db_s": 2.2,
+     "avg_ms": 1114.2,
+     "p95": 1289,
+     "errors": null
+    },
+    {
+     "name": "marketer_order_window",
+     "n": 57,
+     "db_s": 1.5,
+     "avg_ms": 26.1,
+     "p95": 153,
+     "errors": null
+    },
+    {
+     "name": "marketer_club_refresh",
+     "n": 42,
+     "db_s": 0.9,
+     "avg_ms": 22.3,
+     "p95": 196,
+     "errors": null
+    }
+   ]
+  },
+  {
+   "scenario": "browse",
+   "users": 1000,
+   "calls": 1548,
+   "calls_per_s": 129,
+   "p50": 5208,
+   "p95": 9059,
+   "p99": 9794,
+   "wait_p95": 8343,
+   "failed": 13,
+   "failed_pct": 0.84,
+   "errors": {
+    "P0001": 13
+   },
+   "cores": 1.98,
+   "backlog_at_end": 697,
+   "mb": 40,
+   "opens": {},
+   "top": [
+    {
+     "name": "commerce_submit_order",
+     "n": 89,
+     "db_s": 182.8,
+     "avg_ms": 2054,
+     "p95": 11024,
+     "errors": {
+      "P0001": 8
+     }
+    },
+    {
+     "name": "commerce_quote_order",
+     "n": 94,
+     "db_s": 42,
+     "avg_ms": 446.8,
+     "p95": 8588,
+     "errors": {
+      "P0001": 5
+     }
+    },
+    {
+     "name": "working_orders",
+     "n": 23,
+     "db_s": 18.9,
+     "avg_ms": 823.3,
+     "p95": 9650,
+     "errors": null
+    },
+    {
+     "name": "catalogue_sync",
+     "n": 159,
+     "db_s": 18,
+     "avg_ms": 113.2,
+     "p95": 8954,
+     "errors": null
+    },
+    {
+     "name": "admin_order_directory",
+     "n": 5,
+     "db_s": 6.3,
+     "avg_ms": 1256.2,
+     "p95": 10160,
+     "errors": null
+    },
+    {
+     "name": "earnings_my_statement",
+     "n": 135,
+     "db_s": 5.3,
+     "avg_ms": 39.3,
+     "p95": 8734,
+     "errors": null
+    },
+    {
+     "name": "supervisor_catalogue_sync",
+     "n": 20,
+     "db_s": 3.4,
+     "avg_ms": 172.2,
+     "p95": 9747,
+     "errors": null
+    },
+    {
+     "name": "marketer_order_window",
+     "n": 158,
+     "db_s": 3.3,
+     "avg_ms": 21,
+     "p95": 8338,
+     "errors": null
+    }
+   ]
+  },
+  {
+   "scenario": "rush",
+   "users": 100,
+   "calls": 2216,
+   "calls_per_s": 184.7,
+   "p50": 15,
+   "p95": 112,
+   "p99": 388,
+   "wait_p95": 77,
+   "failed": 0,
+   "failed_pct": 0,
+   "errors": {},
+   "cores": 1.28,
+   "backlog_at_end": 44,
+   "mb": 31.1,
+   "opens": {
+    "marketer": {
+     "n": 89,
+     "p50": 83,
+     "p95": 446,
+     "with_a_failed_call": 0
+    },
+    "captain": {
+     "n": 4,
+     "p50": 900,
+     "p95": 1190,
+     "with_a_failed_call": 0
+    },
+    "supervisor": {
+     "n": 5,
+     "p50": 54,
+     "p95": 157,
+     "with_a_failed_call": 0
+    },
+    "console": {
+     "n": 2,
+     "p50": 3133,
+     "p95": 3133,
+     "with_a_failed_call": 0
+    }
+   },
+   "top": [
+    {
+     "name": "working_orders",
+     "n": 9,
+     "db_s": 9.3,
+     "avg_ms": 1038.6,
+     "p95": 3133,
+     "errors": null
+    },
+    {
+     "name": "earnings_my_statement",
+     "n": 110,
+     "db_s": 4.9,
+     "avg_ms": 44.9,
+     "p95": 192,
+     "errors": null
+    },
+    {
+     "name": "commerce_submit_order",
+     "n": 9,
+     "db_s": 4.1,
+     "avg_ms": 453.2,
+     "p95": 1075,
+     "errors": null
+    },
+    {
+     "name": "catalogue_sync",
+     "n": 117,
+     "db_s": 3.7,
+     "avg_ms": 31.5,
+     "p95": 111,
+     "errors": null
+    },
+    {
+     "name": "table captain_balances",
+     "n": 9,
+     "db_s": 3.3,
+     "avg_ms": 370.7,
+     "p95": 1436,
+     "errors": null
+    },
+    {
+     "name": "commerce_quote_order",
+     "n": 9,
+     "db_s": 3.3,
+     "avg_ms": 370.3,
+     "p95": 1173,
+     "errors": null
+    },
+    {
+     "name": "marketer_order_window",
+     "n": 103,
+     "db_s": 2.8,
+     "avg_ms": 27.7,
+     "p95": 93,
+     "errors": null
+    },
+    {
+     "name": "personal_order_access",
+     "n": 98,
+     "db_s": 2.5,
+     "avg_ms": 25.4,
+     "p95": 101,
+     "errors": null
+    }
+   ]
+  },
+  {
+   "scenario": "rush",
+   "users": 300,
+   "calls": 6133,
+   "calls_per_s": 511.1,
+   "p50": 2156,
+   "p95": 5212,
+   "p99": 5350,
+   "wait_p95": 5191,
+   "failed": 0,
+   "failed_pct": 0,
+   "errors": {},
+   "cores": 1.98,
+   "backlog_at_end": 993,
+   "mb": 86.7,
+   "opens": {
+    "marketer": {
+     "n": 267,
+     "p50": 13526,
+     "p95": 15169,
+     "with_a_failed_call": 0
+    },
+    "supervisor": {
+     "n": 15,
+     "p50": 4250,
+     "p95": 8948,
+     "with_a_failed_call": 0
+    },
+    "captain": {
+     "n": 12,
+     "p50": 12511,
+     "p95": 14351,
+     "with_a_failed_call": 0
+    },
+    "console": {
+     "n": 6,
+     "p50": 10892,
+     "p95": 11078,
+     "with_a_failed_call": 0
+    }
+   },
+   "top": [
+    {
+     "name": "working_orders",
+     "n": 22,
+     "db_s": 45.2,
+     "avg_ms": 2056.7,
+     "p95": 7995,
+     "errors": null
+    },
+    {
+     "name": "earnings_my_statement",
+     "n": 277,
+     "db_s": 18.7,
+     "avg_ms": 67.7,
+     "p95": 5130,
+     "errors": null
+    },
+    {
+     "name": "table captain_balances",
+     "n": 20,
+     "db_s": 15.5,
+     "avg_ms": 773.7,
+     "p95": 6334,
+     "errors": null
+    },
+    {
+     "name": "commerce_submit_order",
+     "n": 9,
+     "db_s": 14,
+     "avg_ms": 1554.1,
+     "p95": 6204,
+     "errors": null
+    },
+    {
+     "name": "marketer_order_window",
+     "n": 278,
+     "db_s": 13.9,
+     "avg_ms": 50,
+     "p95": 5329,
+     "errors": null
+    },
+    {
+     "name": "catalogue_sync",
+     "n": 284,
+     "db_s": 13.8,
+     "avg_ms": 48.6,
+     "p95": 5279,
+     "errors": null
+    },
+    {
+     "name": "captain_stock",
+     "n": 14,
+     "db_s": 9.7,
+     "avg_ms": 694.3,
+     "p95": 5940,
+     "errors": null
+    },
+    {
+     "name": "personal_order_access",
+     "n": 284,
+     "db_s": 9.4,
+     "avg_ms": 33.1,
+     "p95": 5204,
+     "errors": null
+    }
+   ]
+  },
+  {
+   "scenario": "rush",
+   "users": 1000,
+   "calls": 20006,
+   "calls_per_s": 1667.2,
+   "p50": 8414,
+   "p95": 10003,
+   "p99": 10046,
+   "wait_p95": 9989,
+   "failed": 2796,
+   "failed_pct": 13.98,
+   "errors": {
+    "PGRST003": 2795,
+    "P0001": 1
+   },
+   "cores": 2,
+   "backlog_at_end": 3658,
+   "mb": 208.4,
+   "opens": {
+    "marketer": {
+     "n": 890,
+     "p50": 39206,
+     "p95": 40736,
+     "with_a_failed_call": 568
+    },
+    "supervisor": {
+     "n": 50,
+     "p50": 16390,
+     "p95": 20001,
+     "with_a_failed_call": 24
+    },
+    "console": {
+     "n": 20,
+     "p50": 19449,
+     "p95": 23812,
+     "with_a_failed_call": 11
+    },
+    "captain": {
+     "n": 40,
+     "p50": 35241,
+     "p95": 36165,
+     "with_a_failed_call": 25
+    }
+   },
+   "top": [
+    {
+     "name": "marketer_order_edit_requests",
+     "n": 890,
+     "db_s": 3834.7,
+     "avg_ms": 4308.7,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 383
+     }
+    },
+    {
+     "name": "marketer_order_stock_holds",
+     "n": 905,
+     "db_s": 3714.7,
+     "avg_ms": 4104.7,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 371
+     }
+    },
+    {
+     "name": "marketer_shipping_orders",
+     "n": 905,
+     "db_s": 3355.8,
+     "avg_ms": 3708.1,
+     "p95": 10004,
+     "errors": {
+      "PGRST003": 335
+     }
+    },
+    {
+     "name": "marketer_order_window",
+     "n": 905,
+     "db_s": 2940.5,
+     "avg_ms": 3249.1,
+     "p95": 10040,
+     "errors": {
+      "PGRST003": 291
+     }
+    },
+    {
+     "name": "catalogue_sync",
+     "n": 895,
+     "db_s": 2099.8,
+     "avg_ms": 2346.2,
+     "p95": 10053,
+     "errors": {
+      "PGRST003": 207
+     }
+    },
+    {
+     "name": "my_access",
+     "n": 890,
+     "db_s": 1684.3,
+     "avg_ms": 1892.5,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 168
+     }
+    },
+    {
+     "name": "staff_my_profile",
+     "n": 940,
+     "db_s": 1626.4,
+     "avg_ms": 1730.2,
+     "p95": 10001,
+     "errors": {
+      "PGRST003": 162
+     }
+    },
+    {
+     "name": "marketer_session_check",
+     "n": 890,
+     "db_s": 1135.2,
+     "avg_ms": 1275.5,
+     "p95": 10002,
+     "errors": {
+      "PGRST003": 113
+     }
+    }
+   ]
+  }
+ ],
+ "after_single_calls_ms": [
+  {
+   "name": "console working_orders",
+   "ms": 678.6
+  },
+  {
+   "name": "marketer catalogue_sync",
+   "ms": 618.2
+  },
+  {
+   "name": "supervisor supervisor_catalogue_sync",
+   "ms": 499.1
+  },
+  {
+   "name": "console admin_order_directory",
+   "ms": 490.2
+  },
+  {
+   "name": "console table captain_balances",
+   "ms": 347.4
+  },
+  {
+   "name": "console commerce_admin_data",
+   "ms": 274.6
+  },
+  {
+   "name": "marketer commerce_submit_order",
+   "ms": 221.5
+  },
+  {
+   "name": "captain working_orders",
+   "ms": 184.8
+  },
+  {
+   "name": "marketer commerce_quote_order",
+   "ms": 176
+  },
+  {
+   "name": "captain captain_stock",
+   "ms": 134.6
+  },
+  {
+   "name": "console admin_products",
+   "ms": 45
+  },
+  {
+   "name": "captain table captain_balances",
+   "ms": 22.9
+  },
+  {
+   "name": "captain captain_live_digest",
+   "ms": 16.1
+  },
+  {
+   "name": "supervisor commerce_team_console",
+   "ms": 15.2
+  },
+  {
+   "name": "marketer earnings_my_statement",
+   "ms": 14.6
+  },
+  {
+   "name": "captain table stock",
+   "ms": 11.2
+  },
+  {
+   "name": "marketer marketer_order_window",
+   "ms": 10.3
+  },
+  {
+   "name": "marketer marketer_club_refresh",
+   "ms": 9.1
+  },
+  {
+   "name": "marketer personal_order_access",
+   "ms": 8.7
+  },
+  {
+   "name": "console admin_leadership_summary",
+   "ms": 8
+  },
+  {
+   "name": "console commerce_operations_summary",
+   "ms": 6.9
+  },
+  {
+   "name": "console commerce_sales_results",
+   "ms": 6.8
+  },
+  {
+   "name": "captain peer_transfer_page",
+   "ms": 6.4
+  },
+  {
+   "name": "supervisor personal_order_access",
+   "ms": 6.3
+  },
+  {
+   "name": "captain captain_operations",
+   "ms": 5.5
+  },
+  {
+   "name": "marketer invest_home",
+   "ms": 5.2
+  },
+  {
+   "name": "marketer marketer_live_orders",
+   "ms": 4.9
+  },
+  {
+   "name": "marketer marketer_deputy_space",
+   "ms": 4.8
+  },
+  {
+   "name": "marketer marketer_scheduled_cards",
+   "ms": 3.7
+  },
+  {
+   "name": "marketer commerce_my_order_events",
+   "ms": 3.7
+  },
+  {
+   "name": "marketer marketer_order_edit_requests",
+   "ms": 3.4
+  },
+  {
+   "name": "marketer marketer_order_stock_holds",
+   "ms": 3.4
+  },
+  {
+   "name": "captain captain_workbench",
+   "ms": 3.4
+  },
+  {
+   "name": "marketer marketer_order_followup",
+   "ms": 3.2
+  },
+  {
+   "name": "supervisor supervisor_session",
+   "ms": 3.2
+  },
+  {
+   "name": "console table captains",
+   "ms": 3.2
+  },
+  {
+   "name": "marketer staff_my_profile",
+   "ms": 3.1
+  },
+  {
+   "name": "marketer marketer_shipping_orders",
+   "ms": 3.1
+  },
+  {
+   "name": "marketer marketer_ambience",
+   "ms": 3
+  },
+  {
+   "name": "captain subscription_access",
+   "ms": 3
+  },
+  {
+   "name": "marketer marketer_activity",
+   "ms": 2.8
+  },
+  {
+   "name": "captain captain_wait_supply",
+   "ms": 2.8
+  },
+  {
+   "name": "supervisor staff_my_profile",
+   "ms": 2.7
+  },
+  {
+   "name": "marketer marketer_home_preferences",
+   "ms": 2.5
+  },
+  {
+   "name": "console table captain_payments",
+   "ms": 2.4
+  },
+  {
+   "name": "marketer marketer_account",
+   "ms": 2.3
+  },
+  {
+   "name": "marketer marketer_profit_preferences",
+   "ms": 2.3
+  },
+  {
+   "name": "captain captain_withdrawals",
+   "ms": 2.2
+  },
+  {
+   "name": "marketer app_brand_logo",
+   "ms": 2.1
+  },
+  {
+   "name": "supervisor app_brand_logo",
+   "ms": 2.1
+  },
+  {
+   "name": "captain table settings",
+   "ms": 2.1
+  },
+  {
+   "name": "marketer marketer_session_check",
+   "ms": 2
+  },
+  {
+   "name": "captain peer_stock_request_page",
+   "ms": 2
+  },
+  {
+   "name": "console table notifications",
+   "ms": 2
+  },
+  {
+   "name": "captain table captain_payments",
+   "ms": 1.9
+  },
+  {
+   "name": "captain captain_stock_holds",
+   "ms": 1.9
+  },
+  {
+   "name": "console earnings_admin_overview",
+   "ms": 1.7
+  },
+  {
+   "name": "console table price_requests",
+   "ms": 1.6
+  },
+  {
+   "name": "captain table price_requests",
+   "ms": 1.3
+  },
+  {
+   "name": "marketer my_access",
+   "ms": 1.2
+  },
+  {
+   "name": "captain table notifications",
+   "ms": 1.2
+  }
+ ]
+}

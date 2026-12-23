@@ -1,4 +1,5 @@
 import {blankData} from './console-model.js';
+import {forScreens} from './console-webp.js';
 // Keep the initial dashboard burst inside one budget, including the independent badges.
 // Only known reads are scheduled. Auth, writes, search and interactive decisions never queue behind them.
 const DASHBOARD_READS=new Set([
@@ -409,16 +410,23 @@ export class ConsoleBackend {
   saveProduct(id,create,data){
     return this.rpc('commerce_save_product',{p_id:id,p_create:create,p_data:data});
   }
-  async uploadMedia(file){
+  async uploadMedia(file,options){return (await this.uploadPicture(file,options)).url;}
+  // A JPEG or PNG is stored as WebP sized for screens (console-webp.js), which is what every app downloads. Its original
+  // goes to originals/ under the same name, so nothing is lost if a larger size is ever needed; no app reads it, and a
+  // failed copy of it does not stop the save. `asIs` keeps the file as chosen (the app logos).
+  async uploadPicture(file,{side,asIs=false,shrink=forScreens}={}){
     const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif','video/mp4':'mp4','video/webm':'webm'};
     const extension=extensions[file.type];
     if(!extension || !file.size || file.size>50*1024*1024)throw Error('اختر صورة أو فيديو مدعوماً بحجم أقصاه 50 ميغابايت.');
     const bucket=this.client.storage.from('catalogue-media');
-    const path=crypto.randomUUID()+'.'+extension;
+    const id=crypto.randomUUID(),screen=asIs?null:await shrink(file,side);
     // A new random name per file and no overwrite: the file never changes, so it is cached for a year (E38).
-    const result=await bucket.upload(path,file,{contentType:file.type,upsert:false,cacheControl:'31536000'});
+    const put=(path,body,contentType)=>bucket.upload(path,body,{contentType,upsert:false,cacheControl:'31536000'});
+    const path=id+'.'+(screen?'webp':extension),mime=screen?'image/webp':file.type;
+    const [result]=await Promise.all([put(path,screen?.blob??file,mime),
+      screen&&put('originals/'+id+'.'+extension,file,file.type).catch(()=>null)]);
     if(result.error)throw Error('تعذر رفع الملف. '+result.error.message);
-    return bucket.getPublicUrl(path).data.publicUrl;
+    return {url:bucket.getPublicUrl(path).data.publicUrl,mime,bytes:screen?.blob.size??file.size,width:screen?.width,height:screen?.height};
   }
   assign(order,captain){return this.rpc('assign_order',{p_order:order,p_captain:captain});}
   // Administrator-created area orders. The server prices, assigns and checks the quote revision again on submit.

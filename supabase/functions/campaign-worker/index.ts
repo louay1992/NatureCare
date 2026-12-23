@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
+import { timedFetch } from "../_shared/outside.ts";
 import { runtimeSettings } from "../_shared/runtime-settings.ts";
 import { createCompanyMetaProvider, createGraphClient, metaCompanySettings } from "../ads-meta-connect/provider.ts";
 import { run, type Graph, type Row, type Target } from "./engine.ts";
@@ -7,6 +8,7 @@ import { run, type Graph, type Row, type Target } from "./engine.ts";
 const env = Deno.env;
 const db = createClient(env.get("SUPABASE_URL")!, env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  global: { fetch: timedFetch(20000) },
 });
 const runtime = runtimeSettings(env);
 async function rpc(name: string, args: Row) {

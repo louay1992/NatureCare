@@ -45,6 +45,7 @@ import { Buffer } from "buffer";
 import { randomUUID } from "expo-crypto";
 import { Platform } from "react-native";
 import type { ConfirmResult, StockHold, SupplyReport, SupplyRequestRecord } from "../domain/supply";
+import { limitedFetch } from "@naturecare/ui/src/limited-fetch";
 import { validWaitGroups } from "../domain/wait-supply";
 import type {
   AccountOverview, CustodyLog, CustodyRow, Decision, DecisionReason, Followup, Operations, PickupPage, PickupState, PostponeReason,
@@ -64,7 +65,7 @@ export class ConflictError extends Error {
 const localPeerReview = process.env.EXPO_PUBLIC_PEER_REVIEW === "1" && config.preview
   && ["127.0.0.1", "localhost"].includes(new URL(config.supabaseUrl).hostname);
 export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
-  global: {fetch:diagnosticFetch},
+  global: {fetch:limitedFetch(diagnosticFetch)},
   auth: {
     storage: localPeerReview ? undefined : authStorage,
     storageKey: localPeerReview ? "sb-peer-acceptance-auth" : config.sessionNamespace ? config.sessionNamespace + "-captain-auth" : "sb-captain-native-auth",
