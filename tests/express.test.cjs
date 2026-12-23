@@ -787,6 +787,44 @@ test("Express delivery contracts", async () => {
       await settle(row, amount);
       await deliver(row);
     }
+    const discount = await create(893, "regular", 0);
+    const dkey = await token(discount);
+    const dquote = await track(dkey);
+    await track(dkey, "dispute", 1, null, {
+      shown: dquote.amount,
+      agreed: dquote.amount - 4,
+    });
+    const requestDiscount = (amount) =>
+      one("select express_staff($1,1,'request_discount',$2)", [
+        discount,
+        {
+          total: dquote.amount,
+          amount,
+          note: "تصحيح الإجمالي",
+        },
+      ]);
+    await as("Mira");
+    await assert.rejects(
+      requestDiscount(dquote.amount - 4),
+      /التعديل غير متاح/,
+    );
+    await as("cap1");
+    await assert.rejects(requestDiscount(dquote.amount + 4), /المخفّض/);
+    const reduction = await requestDiscount(dquote.amount - 4);
+    await assert.rejects(settle(discount, dquote.amount), /الموافقة/);
+    await as("admin");
+    await one("select decide_price_request($1,true,null)", [reduction.request]);
+    assert.equal(+(await order(discount)).total, dquote.amount - 4);
+    await as("cap1");
+    const adjusted = (await replies(true))[discount];
+    assert.equal(adjusted.approval, "dispute");
+    await settle(discount, dquote.amount - 4, adjusted.revision, {
+      reason: "price",
+    });
+    const solved = (await replies(true))[discount];
+    assert.equal(solved.decision_at, null);
+    assert.ok(solved.resolved_at);
+    await deliver(discount);
     const swapped = await create(632, "regular", 0);
     const oldLink = await token(swapped);
     await as("Mira");
@@ -1076,10 +1114,17 @@ test("Express delivery contracts", async () => {
     assert.equal(+(await order(contested)).total, cview.amount - 7);
     assert.equal((await track(ckey)).approval, "dispute");
     await as("cap1");
-    await one("select captain_edit_order($1,$2::jsonb,null)", [
+    const disputed = (await replies(true))[contested];
+    assert.ok(disputed.can_correct);
+    await staff(
       contested,
-      JSON.stringify([{ product_id: id(1), qty: 1 }]),
-    ]);
+      "correct_items",
+      {
+        total: cview.amount - 7,
+        items: [{ product_id: id(1), qty: 1 }],
+      },
+      disputed.revision,
+    );
     await assert.rejects(track(ckey), /الرابط/);
     await as("cap1");
     const edited = (await replies(true))[contested];

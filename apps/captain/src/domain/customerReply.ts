@@ -39,7 +39,7 @@ export function replyClock(at?: string | null, withDay = false, now = Date.now()
   return (withDay && day.format(time) !== day.format(now) ? day.format(time) + " · " : "") + clock.format(time);
 }
 export function replyStamp(r: OrderReply) {
-  const decision = replyClock(r.decision_at);
+  const decision = replyClock(r.resolved_at || r.decision_at);
   if (r.approval === "unknown" || r.approval === "dispute")
     return {
       icon: "lock",

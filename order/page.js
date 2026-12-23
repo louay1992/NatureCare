@@ -79,9 +79,9 @@
           ? " · آخر فتح " + stamp(v.last_opened)
           : "")
       : "";
-    by("responded").textContent = v.decision_at
+    by("responded").textContent = v.resolved_at || v.decision_at
       ? (v.approval === "resolved" ? "وقت الحل " : v.approval === "pending" ? "وقت التوثيق " : "وقت الردّ ") +
-        stamp(v.decision_at)
+        stamp(v.resolved_at || v.decision_at)
       : "";
     clearTimeout(expiry);
     expiry = setTimeout(

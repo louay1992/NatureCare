@@ -487,6 +487,10 @@ export function PriceForm({
             setError("اكتب سبب التعديل");
             return;
           }
+          if (!direct && order.order_source === "marketer_app" && (amount(total) ?? Infinity) >= Number(order.total)) {
+            setError("يمكن طلب تخفيض الإجمالي فقط بعد مراجعة الإدارة");
+            return;
+          }
           if (direct && !changed.length) {
             setError("لم تغيّر أي سعر");
             return;
@@ -658,6 +662,11 @@ export function OrderDetails({
             <Text style={s.muted}>
               منتجات الطلب ومبالغه مدفوعة من الرصيد ومحفوظة؛ لا تُعدَّل أسعاره أو منتجاته. للتصحيح تلغيه الإدارة.
             </Text>
+          )}
+          {!pending && o.order_source === "marketer_app" && directReply?.can_correct &&
+            (directReply.issue === "price" || directReply.issue === "both") && o.payment_status !== "paid" && (
+            <Button label="طلب تخفيض الإجمالي من الإدارة" icon="tag" outline disabled={readonly}
+              onPress={() => onPrice("request")} />
           )}
           {!pending && o.order_source !== "marketer_app" && !walletPaid(o) && (
             <Button

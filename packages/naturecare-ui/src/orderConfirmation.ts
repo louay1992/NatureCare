@@ -9,6 +9,8 @@ export const resolutionReasons = {
 export type ResolutionReason = keyof typeof resolutionReasons;
 export type OrderReply = {
   can_settle?: boolean;
+  can_correct?: boolean;
+  resolved_at?: string | null;
   approval: "pending" | "confirmed" | "dispute" | "unknown" | "resolved";
   first_opened: string | null;
   last_opened: string | null;
@@ -63,10 +65,10 @@ export function replyLabel(reply: OrderReply) {
   }
 }
 export function replyTime(reply: OrderReply) {
-  const at = reply.decision_at || reply.last_opened;
+  const at = reply.resolved_at || reply.decision_at || reply.last_opened;
   if (!at) return "";
   return (
-    (reply.decision_at
+    (reply.resolved_at || reply.decision_at
       ? reply.approval === "resolved" ? "وقت الحل " : reply.approval === "pending"
         ? "وقت التوثيق "
         : "وقت الردّ "

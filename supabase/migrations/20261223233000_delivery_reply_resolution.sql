@@ -122,7 +122,9 @@ end $$;
 create or replace function naturecare_private.express_reply(e naturecare_private.express_contract,stage text)
  returns jsonb language sql stable set search_path='' as $$
  select jsonb_build_object('stage',stage,'approval',e.approval,'revision',e.revision,'required',false, 'can_settle',e.approval='dispute' and e.phase in ('regular','offered','accepted','moving','late') and stage in ('new','assigned','in_delivery','no_answer','closed','other'),
-   'first_opened',e.first_opened,'last_opened',e.last_opened,'decision_at',e.decision_at,
+   'first_opened',e.first_opened,'last_opened',e.last_opened,'decision_at',case when e.approval<>'resolved' then e.decision_at end,
+   'resolved_at',case when e.approval='resolved' then e.decision_at end,
+   'can_correct',e.approval='dispute' and e.phase='regular' and e.payer='regular' and not e.covered and e.cover=0,
    'readiness',e.readiness,'ready_seen',e.ready_seen,'ready_at',e.ready_at,'eta',e.eta,'door',e.at_door,
    'pin_required',(e.policy->>'pin_required')::boolean,'verified',e.pin_verified is not null,'assistance',e.assistance,
    'risk',e.phase in ('offered','accepted','moving') and (case e.phase when 'offered' then e.offered_until when 'accepted' then e.start_by else e.due end)
@@ -287,7 +289,7 @@ create or replace function public.express_staff(p_order uuid,p_revision int,p_ac
 declare resolved_by text; result_text text; o public.orders; x naturecare_private.express_contract; actor uuid:=public.current_business_auth_id();
  cap uuid:=public.my_captain_id(); mins int; diff numeric; margin numeric; tid uuid; sup uuid; ts timestamptz:=clock_timestamp();
 begin
- if p_action='settle' then
+ if p_action in ('settle','correct_items','request_discount') then
    -- Lock in the same order as edits, customer responses and delivery.
    select * into strict o from public.orders where id=p_order and (
      captain_id=cap or seller_auth_id=actor or naturecare_private.console_full_admin() is true or
@@ -306,12 +308,29 @@ begin
      or o.status not in ('new','assigned','in_delivery','no_answer','closed','other')
      or x.revision is distinct from p_revision or p_data->'total' is distinct from to_jsonb(o.total)
      then raise exception 'تغيّرت حالة الطلب أو المبلغ. حدّث الطلب وراجع الاعتراض'; end if;
-   if p_data->'contacted' is distinct from 'true'::jsonb or
-      coalesce(p_data->>'reason','') not in ('clarified','price','items','both','mistake','other')
-     then raise exception 'أكّد التواصل مع الزبون وحدّد سبب الحل'; end if;
    if exists(select from public.price_requests where order_id=o.id and status='pending')
      or exists(select from naturecare_private.order_edit_requests where order_id=o.id and status='pending')
      then raise exception 'يوجد تعديل بانتظار الموافقة. راجع الطلب بعد البتّ فيه'; end if;
+   -- Delegate corrections to the existing RPCs with the same signed-in
+   -- identity. They never close the dispute, including on immediate success.
+   if p_action<>'settle' then
+     if resolved_by<>'captain' or x.phase<>'regular' or x.payer<>'regular'
+       or x.covered or x.cover<>0 or o.payment_status='paid' or o.order_source not in ('marketer_app','operations')
+       then raise exception 'التعديل غير متاح على هذا الطلب'; end if;
+     if p_action='correct_items' then
+       if jsonb_typeof(p_data->'items') is distinct from 'array' or pg_column_size(p_data)>32768
+        then raise exception 'راجع المنتجات والكميات'; end if;
+       return public.captain_edit_order(o.id,p_data->'items','تصحيح منتجات بعد التواصل مع الزبون',false);
+     end if;
+     if not (x.dispute ? 'agreed') or jsonb_typeof(p_data->'amount') is distinct from 'number'
+       or (p_data->>'amount') !~ '^[0-9]{1,10}([.][0-9]{1,2})?$'
+       or (p_data->>'amount')::numeric>=o.total or length(btrim(coalesce(p_data->>'note',''))) not between 1 and 500
+       then raise exception 'راجع الإجمالي المخفّض وسبب طلب التعديل'; end if;
+     return jsonb_build_object('request',public.request_price_change(o.id,(p_data->>'amount')::numeric,p_data->>'note'));
+   end if;
+   if p_data->'contacted' is distinct from 'true'::jsonb or
+      coalesce(p_data->>'reason','') not in ('clarified','price','items','both','mistake','other')
+     then raise exception 'أكّد التواصل مع الزبون وحدّد سبب الحل'; end if;
    -- No write to the order, inventory, PIN, amount, profit or payment state.
    update naturecare_private.express_contract set approval='resolved',dispute=null,
      decision_at=clock_timestamp(),assistance=null,escalated=false where id=o.id;

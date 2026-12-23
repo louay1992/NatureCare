@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 const {chromium}=require('playwright');
 const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={createClient:()=>{
  const role=location.pathname.includes('admin')?'admin':'captain';const id='00000000-0000-0000-0000-000000000001';
- const order={id,order_no:921,fulfillment:'delivery',status:role==='admin'?'new':'assigned',captain_id:'captain-1',customer_name:'زبون تجريبي',customer_phone:'0944000000',customer_address:'دمشق، المزة',created_at:'2026-11-25T09:00:00Z',status_at:'2026-11-25T09:00:00Z',total:30000,items_total:25000,list_total:25000,delivery_fee:5000,order_items:[{id:'item-1',qty:1,unit_price:25000,list_price:25000,products:{name:'منتج تجريبي'}}]};
+ const order={id,order_no:921,order_source:'marketer_app',fulfillment:'delivery',status:role==='admin'?'new':'assigned',captain_id:'captain-1',customer_name:'زبون تجريبي',customer_phone:'0944000000',customer_address:'دمشق، المزة',created_at:'2026-11-25T09:00:00Z',status_at:'2026-11-25T09:00:00Z',total:30000,items_total:25000,list_total:25000,delivery_fee:5000,order_items:[{id:'item-1',product_id:'p1',qty:1,unit_price:25000,list_price:25000,products:{name:'منتج تجريبي'}}]};
  const captain={id:'captain-1',auth_user_id:'fixture-user',email:'fixture@example.test',name:'كابتن تجريبي',active:true,warehouse_id:'warehouse-1'};
  const table=name=>{let signal,shipping=false;const q={select:()=>q,eq:(k,v)=>{if(k==='fulfillment')shipping=true;return q},order:()=>q,limit:()=>q,range:()=>q,abortSignal:s=>{signal=s;return q},maybeSingle:async()=>({data:captain,error:null}),then:resolve=>{
    fixtureApi.counts[name]=(fixtureApi.counts[name]||0)+1;
@@ -41,6 +41,10 @@ const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={
     window.openedDrafts=[];
     window.open=()=>({location:{replace:url=>window.openedDrafts.push(url)},close(){}});
     sb.rpc=(name,args)=>{
+      if(name==='express_staff'&&args.p_action==='correct_items'){
+        window.corrected=args;window.testReply.revision++;
+        return Promise.resolve({data:{changed:true}});
+      }
       if(name==='express_staff'&&args.p_action==='settle'){
         window.settled=args;
         Object.assign(window.testReply,{approval:'resolved',can_settle:false});
@@ -68,7 +72,7 @@ const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={
    await page.evaluate(async()=>{Object.assign(window.testReply,{approval:'confirmed',can_share:false});await refreshReplies()});
    assert.match(await slot.innerText(),/أكّد الزبون المنتجات/);
    assert.equal(await slot.locator('[data-reply-action=whatsapp]').count(),0);
-   await page.evaluate(async()=>{Object.assign(window.testReply,{approval:'dispute',issue:'items',can_settle:true});await refreshReplies();scrollTo(0,0)});
+   await page.evaluate(async()=>{Object.assign(window.testReply,{approval:'dispute',issue:'items',can_settle:true,can_correct:true});await refreshReplies();scrollTo(0,0)});
    assert.match(await slot.innerText(),/اعتراض على المنتجات/);
    const cdp=await context.newCDPSession(page);
    async function pull(x=190,y=330,dx=0,dy=185,cancel=false){
@@ -90,14 +94,24 @@ const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={
    before=await page.evaluate(()=>fixtureApi.counts.orders);await page.evaluate(()=>Promise.all([manualRefresh(),manualRefresh()]));assert.equal(await page.evaluate(()=>fixtureApi.counts.orders),before+1);
    const scroll=await page.evaluate(async()=>{fixtureApi.delay=60;const task=manualRefresh();scrollTo({top:240,behavior:'instant'});const before=scrollY;await task;fixtureApi.delay=0;return {before,after:scrollY}});assert.ok(scroll.before>100&&Math.abs(scroll.after-scroll.before)<=1,'scrolling during refresh must not jump back: '+JSON.stringify(scroll));await page.evaluate(()=>scrollTo(0,0));
    await slot.locator('summary').click();
-   await slot.locator('select').selectOption('clarified');
+   await slot.locator('[data-reply-action=correct_items]').click();
+   await page.fill('#claim-lines input','2');
+   await page.click('#claim-save');
+   await page.click('#dk');
+   await page.waitForFunction(()=>window.corrected&&!appRefresh.flight);
+   assert.deepEqual(await page.evaluate(()=>window.corrected.p_data.items),[{product_id:'p1',qty:2}]);
+   assert.equal(await page.evaluate(()=>window.settled),undefined);
+   await page.waitForFunction(()=>orderReplies[testOrder]?.revision===5);
+   await slot.locator('summary').click();
+   await slot.locator('select').selectOption('items');
    await slot.locator('[data-reply-action=settle]').click();
    await page.click('#dc');
    assert.equal(await page.evaluate(()=>window.settled),undefined);
    await slot.locator('[data-reply-action=settle]').click();
    await page.click('#dk');
    await slot.locator('strong',{hasText:'تم حل الاعتراض'}).waitFor();
-   assert.deepEqual(await page.evaluate(()=>window.settled.p_data),{reason:'clarified',contacted:true,total:30000});
+   assert.equal(await page.evaluate(()=>window.settled.p_revision),5);
+   assert.deepEqual(await page.evaluate(()=>window.settled.p_data),{reason:'items',contacted:true,total:30000});
    assert.equal(await slot.locator('[data-reply-action=settle]').count(),0);
    await page.evaluate(()=>scrollTo(0,0));
    await page.evaluate(()=>{fixtureApi.fail=true});await page.evaluate(()=>manualRefresh());

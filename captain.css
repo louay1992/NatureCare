@@ -295,3 +295,14 @@ textarea:focus,select:focus,input.tx:focus{outline:none;border-color:var(--p);ba
 .customer-reply:not(:empty){display:grid;gap:8px;padding:12px;margin:6px 0;border-radius:16px;background:#edf6ef;color:#194630;overflow-wrap:anywhere}
 .customer-reply .btn{width:100%;min-height:48px;white-space:normal}
 .customer-reply small{font-size:13px;line-height:1.55}
+
+/* Only a live objection needs the captain's attention. */
+.customer-reply:has(>small:first-child){background:transparent;color:var(--muted,#536574);padding-block:4px}
+.customer-reply:has([data-reply-action="settle"]){background:#fff5e6;color:#783c14}
+.customer-reply details>summary{cursor:pointer;min-height:44px;line-height:44px;font-weight:700}
+.customer-reply details>.btn,.customer-reply details>select{margin-top:8px}
+.customer-reply details>select{display:block;width:100%;min-height:48px;color:inherit;background:white;border:1px solid #bba78d;border-radius:12px;padding:8px;font:inherit}
+#claim-lines label,#claim-search label{display:block;font-weight:700}
+#claim-error{color:#982526}
+#claim-search .btn{margin-bottom:8px}
+.dlg .claim-summary{max-height:48vh;overflow-y:auto}
