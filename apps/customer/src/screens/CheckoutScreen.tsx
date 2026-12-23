@@ -3,6 +3,8 @@
 // delivery split out. The confirm button names the amount and sits within thumb reach above the keyboard. A price that
 // changed since the quote is shown before and after and needs a new yes; an attempt keeps its key until it gives an order,
 // so a lost reply or a second tap never makes two. In a preview, every word says the order is a test.
+// From «أعد الطلب» (`reorder`), it confirms that order's lines (not the cart) with the quote the comparison showed, its
+// recipient and address filled from the old order; the same request is not priced again until she changes it.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -18,8 +20,8 @@ import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { AccountError, newKey, quoteOrder, readPlaces, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
 import { cartCount } from "../cart";
-import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, quoteSaving, reasonThen, serverItems, type Attempt, type ContactErrors,
-  type ContactForm, type QuoteAnswer } from "../checkout";
+import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, quoteKey, quoteSaving, reasonThen, serverItems, type Attempt, type ContactErrors,
+  type ContactForm, type QuoteAnswer, type ServerItem } from "../checkout";
 import { testOrders } from "../config";
 import { Field } from "../form";
 import { arDigits, money, piecesText } from "../format";
@@ -29,6 +31,8 @@ import type { CartApi } from "../useCart";
 import { Column, IconButton, PrimaryButton, Press, T, rtlRow } from "../ui";
 import { THRESHOLD_EXCLUDED, thresholdNextText } from "../threshold";
 import { RETURN_POLICY } from "../orders";
+import { draftForm, type ReorderDraft } from "../reorder";
+import { forgetDraft, keepPlaced } from "../useReorder";
 
 type Ok = Extract<QuoteReply, { status: "ok" }>;
 type Changed = Extract<SubmitReply, { status: "changed" }>;
@@ -37,17 +41,23 @@ const emptyForm = (name = "", phone = ""): ContactForm => ({ name, phone, contac
   door: { street: "", building: "", floor: "", apartment: "", landmark: "" } });
 
 // The kit's place picker speaks to a woman (the marketer); the store speaks to its customer as a man.
-const placeWords = {
+export const placeWords = {
   chooseProvince: "اختر المحافظة", chooseArea: "اختر المنطقة", search: "ابحث عن منطقة أو محافظة",
   searchIn: (name: string) => name.length > 20 ? "ابحث في مناطق هذه المحافظة" : `ابحث في مناطق ${name}`,
   noAreasBody: "أعد المحاولة لاحقاً،\nأو تواصل مع الدعم.", moreLetters: "اكتب حروفاً أكثر لعرض البقية.",
   tryAnother: "جرّب اسماً آخر.", tryAnotherOrBrowse: "جرّب اسماً آخر أو تصفّح المحافظات.",
 };
 
-export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore, openOrder }: {
+export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore, openOrder, reorder, toCart, leave }: {
   store: OpenStore; cart: CartApi; account: AccountApi; back: () => void; openCart: () => void; openSignIn: () => void; goToStore: (code: string) => void;
   /** «تابع طلبك»: from «وصل طلبك» into the order itself. */
   openOrder: (id: string) => void;
+  /** «أعد الطلب»: the order she confirms again, and what its comparison kept (null: nothing kept on this device). */
+  reorder?: { order: string; draft: ReorderDraft | null };
+  /** A reorder's lines into her cart, to change them there (a line short in her area). */
+  toCart?: (items: ServerItem[]) => void;
+  /** «العودة إلى المعرض» once the order is in (the store, in place of this page); `back` otherwise. */
+  leave?: () => void;
 }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
@@ -56,13 +66,16 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const session = state.phase === "ready" ? state.session : null;
   const [places, setPlaces] = useState<Places | null>(null);
   const [placesError, setPlacesError] = useState<string | null>(null);
-  const [province, setProvince] = useState("");
-  const [area, setArea] = useState("");
-  const [door, setDoor] = useState(false);
-  const [form, setForm] = useState<ContactForm>(emptyForm());
+  const fixed = reorder?.draft ?? null;
+  const [province, setProvince] = useState(fixed?.province ?? "");
+  const [area, setArea] = useState(fixed?.area ?? "");
+  const [door, setDoor] = useState(!!fixed?.door);
+  const [form, setForm] = useState<ContactForm>(() => (fixed ? draftForm(fixed) : emptyForm()));
   const [errors, setErrors] = useState<ContactErrors>({});
-  // The quote of one request (cart, area, delivery): a different request has none until the server answers it.
-  const [priced, setPriced] = useState<{ key: string; reply: QuoteReply | null; error: string | null } | null>(null);
+  // The quote of one request (cart, area, delivery): a different request has none until the server answers it. A
+  // reorder starts with the quote its comparison showed, for exactly the request it answered.
+  const [priced, setPriced] = useState<{ key: string; reply: QuoteReply | null; error: string | null } | null>(() => (fixed
+    ? { key: quoteKey(fixed.province, fixed.area, fixed.items, !!fixed.door, draftForm(fixed).door), reply: fixed.quote, error: null } : null));
   const [changedFor, setChanged] = useState<{ key: string; reply: Changed } | null>(null);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ tone: "danger" | "info"; text: string } | null>(null);
@@ -86,13 +99,11 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const shipping = areaInfo?.fulfillment === "shipping";
   const doorOn = door && !!areaInfo?.door;
   const doorReady = !doorOn || (form.door.street.trim().length >= 3 && !!form.door.building.trim() && !!form.door.floor.trim());
-  const items = useMemo(() => serverItems(cart.cart, cart.soldOut, false), [cart.cart, cart.soldOut]);
-  const itemsKey = JSON.stringify(items);
-  const doorKey = doorOn ? JSON.stringify(form.door) : "";
+  const items = useMemo(() => fixed ? fixed.items : serverItems(cart.cart, cart.soldOut, false), [fixed, cart.cart, cart.soldOut]);
 
   // A quote for exactly this cart, area and delivery: again whenever one of them changes (not when a name is typed).
   const eligible = linked && !!area && !!province && items.length > 0 && !!areaInfo?.served && doorReady;
-  const request = eligible ? JSON.stringify([province, area, itemsKey, doorOn, doorKey]) : "";
+  const request = eligible ? quoteKey(province, area, items, doorOn, form.door) : "";
   const current = priced && priced.key === request ? priced : null;
   const quote = current?.reply ?? null;
   const quoteError = current?.error ?? null;
@@ -127,7 +138,11 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     setSending(true); setNotice(null);
     try {
       const reply = await submitOrder(attempt.current.key, ok.quote.id, payload);
-      if (reply.status === "ok") { attempt.current = null; setSaved(quoteSaving(ok)); setPlaced(reply); void account.ordered(); return; }
+      if (reply.status === "ok") {
+        attempt.current = null; setSaved(quoteSaving(ok)); setPlaced(reply); void account.ordered();
+        if (fixed) { void forgetDraft(fixed.order); void keepPlaced(fixed.order, { id: reply.order.id, order_no: reply.order.order_no }); }
+        return;
+      }
       if (reply.status === "changed") { setChanged({ key: request, reply }); return; }
       attempt.current = null;
       const text = reply.status === "needs_order_profit" ? "عرض البائعة على هذه السلة يحتاج منتجات أكثر من معرضها. أضف منتجاً آخر أو عدّل الكمية."
@@ -142,7 +157,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
         ? "لم نتأكد من وصول طلبك بسبب الاتصال. أعد المحاولة: لن يُسجَّل الطلب مرتين."
         : `${e instanceof Error ? e.message : String(e)} أعد المحاولة.` });
     } finally { setSending(false); }
-  }, [ok, form, doorOn, shipping, account, request]);
+  }, [ok, form, doorOn, shipping, account, request, fixed]);
 
   const acceptChange = () => {
     if (!changed || !ok) return;
@@ -156,14 +171,14 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const header = (
     <View style={[rtlRow, { gap: 8, paddingVertical: 8, alignItems: "center" }]}>
       <IconButton label="رجوع" onPress={back} testID="checkout-back"><ArrowRight size={22} color={theme.ink} /></IconButton>
-      <T size={20} bold accessibilityRole="header">تأكيد الطلب</T>
+      <T size={20} bold accessibilityRole="header" style={{ flex: 1 }}>{reorder ? "تأكيد الطلب بأسعار اليوم" : "تأكيد الطلب"}</T>
       {testOrders() && <View style={{ backgroundColor: theme.goldSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }} testID="checkout-test">
         <T size={12} bold color={theme.goldInk}>طلب تجريبي</T>
       </View>}
     </View>
   );
 
-  if (placed) return <Placed placed={placed} saved={saved} seller={store.store.display_name} back={back} follow={() => openOrder(placed.order.id)} />;
+  if (placed) return <Placed placed={placed} saved={saved} seller={store.store.display_name} back={leave ?? back} follow={() => openOrder(placed.order.id)} />;
 
   const gate = (() => {
     if (state.phase === "checking") return <T size={15} center color={theme.inkSoft}>نتحقق من حسابك…</T>;
@@ -185,7 +200,13 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       </View>
     );
     if (session.link?.status !== "open") return <Message tone="danger" text="المعرض الذي يتابعه حسابك لا يستقبل طلبات الآن. سلتك محفوظة." />;
-    if (cartCount(cart.cart) === 0) return <Message tone="info" text="السلة فارغة. أضف ما يعجبك من المعرض ثم عُد إلى هنا." />;
+    if (reorder && !fixed) return (
+      <View style={{ gap: 12 }} testID="checkout-reorder-gone">
+        <Message tone="info" text="لم نعد نجد أسعار هذا الطلب على هذا الجهاز. ارجع إليه لنسعّره لك بأسعار اليوم من جديد." />
+        <PrimaryButton label="أعد تسعير الطلب" onPress={back} testID="checkout-reorder-again" />
+      </View>
+    );
+    if (!fixed && cartCount(cart.cart) === 0) return <Message tone="info" text="السلة فارغة. أضف ما يعجبك من المعرض ثم عُد إلى هنا." />;
     return null;
   })();
 
@@ -254,7 +275,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
           {notice && <Message tone={notice.tone} text={notice.text} />}
           {short.length > 0 && <View testID="checkout-blocked">
             <Message tone="danger" text={`${short.map((a) => `${a.name}: لا يتوفر بالكمية كاملة في منطقتك الآن${a.short ? ` (ينقص ${piecesText(a.short)})` : ""}.`).join(" ")} عدّل الكمية لتتمكن من التأكيد.`}
-              action={{ label: "عدّل السلة", onPress: openCart }} />
+              action={{ label: fixed ? "عدّلها في السلة" : "عدّل السلة", onPress: fixed && toCart ? () => toCart(fixed.items) : openCart }} />
           </View>}
           {ok && <T size={12} color={theme.inkSoft} center testID="checkout-validity">
             السعر محفوظ حتى {new Date(ok.quote.expires_at).toLocaleTimeString("ar-SY", { hour: "2-digit", minute: "2-digit" })} · الدفع عند الاستلام
@@ -300,7 +321,8 @@ function Placed({ placed, saved, seller, back, follow }: {
           {/* Words, not a middle dot, between the two figures: in Arabic digits «·» reads as a zero (١ · ١٢٢ looks like ١٠١٢٢). */}
           <T size={16} center>رقم الطلب {arDigits(String(placed.order.order_no))}، والمجموع {money(placed.order.total)}</T>
           {saved > 0 && <OfferSavingsMeter amount={reduced || landed ? saved : 0} reserve label="وفّرت بالعروض في هذا الطلب" numerals="arabic" testID="checkout-done-saving" />}
-          <T size={14} center color={theme.inkSoft}>تتابع {seller} طلبك، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
+          {/* The verb before the name, so it reads for a seller's name («سارة») and a store's («معرض سارة») alike. */}
+          <T size={14} center color={theme.inkSoft} testID="checkout-done-follows">يتابع طلبك {seller}، ويتصل بك مسؤول التوصيل قبل الوصول. الدفع عند الاستلام.</T>
           {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}
         </Animated.View>
         {/* On into the order she just placed: its state, its window once the captain calls, and its receipt later. */}

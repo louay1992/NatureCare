@@ -9,6 +9,7 @@ import { CalendarCheck, CalendarClock, ChevronLeft, ClipboardList, LogIn, WifiOf
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { Segmented } from "@naturecare/ui/src/Segmented";
 import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
+import { StateGlyph } from "@naturecare/ui/src/StateGlyph";
 import { StatePanel } from "@naturecare/ui/src/StatePanel";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import type { StoreLine } from "../account";
@@ -78,7 +79,10 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
       action={<PrimaryButton label="الدخول برقم الموبايل" onPress={signIn} testID="orders-sign-in" />} />
   );
   else if (state.phase === "failed") body = (
-    <StatePanel testID="orders-failed" tone="problem" icon={<WifiOff size={28} color={theme.danger} />}
+    // Wifi-off says the connection, and only the connection: a refusal or a server fault is the kit's problem glyph.
+    <StatePanel testID="orders-failed" tone="problem" icon={state.kind === "offline"
+      ? <View testID="orders-failed-offline"><WifiOff size={28} color={theme.danger} /></View>
+      : <View testID="orders-failed-problem"><StateGlyph meaning="problem" size={30} /></View>}
       title={state.kind === "offline" ? "لا اتصال بالإنترنت" : "تعذّر فتح طلباتك"} body={state.message}
       action={<PrimaryButton label="حاول مجدداً" onPress={retry} testID="orders-retry" />} />
   );

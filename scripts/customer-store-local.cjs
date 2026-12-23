@@ -8,7 +8,8 @@
 //
 //   node scripts/customer-store-local.cjs [--port 8787] [--dist apps/customer/dist]
 //
-// Prints one JSON line when ready: {"ready":true,"url":...,"stores":{...}} with the codes of the synthetic stores.
+// Prints one JSON line when ready: {"ready":true,"url":...,"stores":{...},"customer":{...},"reorder":{...}}: the codes of the
+// synthetic stores, Layla's orders (her list) and Muna's order to reorder (Rana's store changed since).
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -95,7 +96,58 @@ async function seed() {
   await c.call("admin", "select commerce_save($1,$2,$3::jsonb)", ["area", null, JSON.stringify({ name: "Kafarsouseh", province_id: c.province, delivery_fee: 9 })]);
   const sara = (await open("Sara")).store.code;
   const customer = await seedOrders(c, sara);
-  return { c, stores: { sara, hala }, customer };
+  // «أعد الطلب» (20261222200000): Rana's store and her customer Muna, seeded after Layla's orders so their numbers stay.
+  await c.marketer("Rana", id(32), id(132), "Rana", "0900000803", c.teams.A, "sup");
+  for (const [p, v] of [[ROSE, 5], [OIL, 8]]) await c.call("Rana", "select marketer_save_profit($1,$2)", [p, v]);
+  await save("Rana", (d) => ({ ...d, identity: { ...d.identity, display_name: "معرض رنا", bio: "منتجات أطلبها لبيتي أولاً." } }));
+  await publish("Rana");
+  const rana = (await open("Rana")).store.code;
+  const reorder = await seedReorder(c, rana, {
+    // Since her order, Rana raised her profit on the rose and took the oil out of her store.
+    change: async () => {
+      await c.call("Rana", "select marketer_save_profit($1,$2)", [ROSE, 9]);
+      await save("Rana", (d) => ({ ...d, hidden: [OIL] }));
+      await publish("Rana");
+    },
+  });
+  return { c, stores: { sara, hala, rana }, customer, reorder };
+}
+
+/** A customer signed up as customer-auth does it (a verified code, the sign-up, Auth's insert, a live session), and her
+ *  calls as her. */
+async function signUp(c, person, client) {
+  await c.db.exec("reset role; set role service_role; select set_config('request.jwt.claims','',false)");
+  const started = (await c.db.query("select customer_otp_start($1,$2) r", [person.phone, client])).rows[0].r;
+  const ticket = (await c.db.query("select marketer_otp_verify($1,$2,null,null) r", [started.challenge, started.code])).rows[0].r.ticket;
+  const opened = (await c.db.query("select customer_otp_session($1,$2) r", [ticket, person.name])).rows[0].r;
+  await c.db.exec("reset role");
+  const uid = (await c.raw("insert into auth.users(id,email,raw_app_meta_data) values(gen_random_uuid(),$1,jsonb_build_object('nc_customer_signup',$2::text)) returning id",
+    [opened.email, opened.signup]))[0].id;
+  await c.raw("insert into auth.sessions(id,user_id) values($1,$1)", [uid]);
+  return async (sql, params) => {
+    await c.db.exec("reset role");
+    await c.db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ sub: uid, email: opened.email, role: "authenticated", session_id: uid })]);
+    await c.db.exec("set role authenticated");
+    try { return Object.values((await c.db.query(sql, params)).rows[0])[0]; } finally { await c.db.exec("reset role"); }
+  };
+}
+
+// «أعد الطلب»: Muna, a customer of Rana's, with one delivered order of two roses (red) and an oil, ten days ago. Then the
+// store changes (`change`), so the comparison has a dearer line and a line no longer in the store.
+const MUNA = { phone: "0944300010", name: "منى التجريبية" };
+async function seedReorder(c, code, { change }) {
+  const as = await signUp(c, MUNA, "local-seed-client-02");
+  await as("select customer_link($1,false)", [code]);
+  const q = await as("select customer_quote_order($1,$2,$3,$4::jsonb,$5::jsonb)",
+    [code, c.province, c.area, JSON.stringify([{ product_id: ROSE, option_id: ROSE, qty: 2 }, { product_id: OIL, qty: 1 }]), "{}"]);
+  const contact = { recipient: { name: MUNA.name, phone: MUNA.phone }, address: "المزة، أوتستراد المزة، بناء 12، الطابق الثالث" };
+  const order = (await as("select customer_submit_order($1,$2,$3::jsonb)", ["00000000-0000-4000-8000-0000000d0001", q.quote.id, JSON.stringify(contact)])).order;
+  await c.deliver(order.id);
+  await c.raw(`update orders set created_at = created_at - interval '10 days', status_at = status_at - interval '10 days',
+    delivered_at = delivered_at - interval '10 days', tracking_updated_at = tracking_updated_at - interval '10 days' where id = $1`, [order.id]);
+  await c.raw("update order_events set created_at = created_at - interval '10 days' where order_id = $1", [order.id]);
+  await change();
+  return { phone: MUNA.phone, name: MUNA.name, order: order.id, order_no: order.order_no, total: Number(order.total) };
 }
 
 // «طلباتي» (20261222120000): Layla, a customer of Sara's, with orders in every state the list and the order screen show,
@@ -103,20 +155,7 @@ async function seed() {
 // orders are moved back in time (their events with them) so the list reads as weeks of orders. A second page exists.
 const LAYLA = { phone: "0944300009", name: "ليلى التجريبية" };
 async function seedOrders(c, code) {
-  await c.db.exec("reset role; set role service_role; select set_config('request.jwt.claims','',false)");
-  const started = (await c.db.query("select customer_otp_start($1,$2) r", [LAYLA.phone, "local-seed-client-01"])).rows[0].r;
-  const ticket = (await c.db.query("select marketer_otp_verify($1,$2,null,null) r", [started.challenge, started.code])).rows[0].r.ticket;
-  const opened = (await c.db.query("select customer_otp_session($1,$2) r", [ticket, LAYLA.name])).rows[0].r;
-  await c.db.exec("reset role");
-  const uid = (await c.raw("insert into auth.users(id,email,raw_app_meta_data) values(gen_random_uuid(),$1,jsonb_build_object('nc_customer_signup',$2::text)) returning id",
-    [opened.email, opened.signup]))[0].id;
-  await c.raw("insert into auth.sessions(id,user_id) values($1,$1)", [uid]);
-  const as = async (sql, params) => {
-    await c.db.exec("reset role");
-    await c.db.query("select set_config('request.jwt.claims',$1,false)", [JSON.stringify({ sub: uid, email: opened.email, role: "authenticated", session_id: uid })]);
-    await c.db.exec("set role authenticated");
-    try { return Object.values((await c.db.query(sql, params)).rows[0])[0]; } finally { await c.db.exec("reset role"); }
-  };
+  const as = await signUp(c, LAYLA, "local-seed-client-01");
   await as("select customer_link($1,false)", [code]);
   const contact = { recipient: { name: LAYLA.name, phone: LAYLA.phone }, address: "المزة، شارع الجلاء، بناء 4، الطابق الثاني" };
   let n = 0;
@@ -173,7 +212,7 @@ function serveFile(res, file) {
 }
 
 async function main() {
-  const { c, stores, customer } = await seed();
+  const { c, stores, customer, reorder } = await seed();
   // One guest call at a time: PGlite is a single connection, and the role switch must not interleave.
   // A call that fails must not fail the ones queued after it (a signed-out read of her orders, then her sign-in).
   let queue = Promise.resolve();
@@ -311,7 +350,7 @@ async function main() {
     if (fs.existsSync(path.join(DIST, "index.html"))) return serveFile(res, path.join(DIST, "index.html"));
     res.writeHead(404); res.end("no web export at " + DIST);
   });
-  server.listen(PORT, "127.0.0.1", () => console.log(JSON.stringify({ ready: true, url: BASE, stores, customer })));
+  server.listen(PORT, "127.0.0.1", () => console.log(JSON.stringify({ ready: true, url: BASE, stores, customer, reorder })));
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });
