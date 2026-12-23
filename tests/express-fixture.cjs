@@ -72,6 +72,6 @@ async function express(t){
   await as(role);await one('select set_order_status($1,$2,null)',[oid,'in_delivery']);
   await as(role);await one('select captain_deliver_order($1,(select content_revision from orders where id=$1),null)',[oid]);
  };
- return {db,as,one,raw,id,area,province,create,contract,order,track,deliver};
+ return {db,as,one,raw,id,area,province,team,create,contract,order,track,deliver};
 }
 module.exports={express};

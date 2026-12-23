@@ -195,3 +195,10 @@
     }
   }
 }
+
+/* Confirming is optional: one quiet line above the boxes. */
+.review-optional {
+  margin: 8px 0 0;
+  color: #436154;
+  font-size: 0.95rem;
+}

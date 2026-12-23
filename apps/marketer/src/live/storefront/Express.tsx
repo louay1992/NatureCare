@@ -13,7 +13,7 @@ import {
   useOrderReplies,
 } from "@naturecare/ui/src/useOrderConfirmation";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ResolveDispute } from "./ResolveDispute";
+import { itemReasons, ResolveDispute } from "./ResolveDispute";
 import { MessageCircle } from "lucide-react-native";
 import { AppState, Linking, View, TextInput } from "react-native";
 import { Button, Card, Row, Txt } from "../../design/kit";
@@ -29,11 +29,6 @@ import { watchConnection } from "../connection";
 import { liveNetwork, liveTransport, useSellerTopic } from "../realtime";
 import { AREAS_CYCLE, ORDER_LIVE, nextChangeDelay, orderRead, orderReadDelay, orderSignal, serviceChoice, splitAreas, type Payer, type Policy } from "./expressLive";
 
-const itemReasons = {
-  wrong: "طلب منتجاً مختلفاً",
-  unrequested: "لم يطلب هذا المنتج",
-  quantity: "الكمية مختلفة",
-};
 type RecordForSeller = {
   can_cover?: boolean;
   cover?: number;
@@ -298,14 +293,16 @@ function WatchOrder({ id, reply }: { id: string; reply: OrderReply }) {
 function ClaimTools({
   info,
   onRefresh,
+  setMessage,
 }: {
   info: RecordForSeller;
   onRefresh?: () => void;
+  /** Said by the card above this component, so a new total (which re-mounts it) keeps the message. */
+  setMessage: (text: string) => void;
 }) {
   const [release, setRelease] = useState(false);
   const [review, setReview] = useState(false),
-    [saving, setSaving] = useState(false),
-    [message, setMessage] = useState("");
+    [saving, setSaving] = useState(false);
   const diff = info.dispute?.difference ?? 0;
   async function act(action: string) {
     if (saving) return;
@@ -409,7 +406,6 @@ function ClaimTools({
           onPress={() => void act(target)}
         />
       ))}
-      {!!message && <Txt accessibilityLiveRegion="polite">{message}</Txt>}
     </View>
   );
 }
@@ -425,8 +421,11 @@ export function OrderServiceStatus({
   receipt?: boolean;
   hideAmounts: boolean;
 }) {
+  const [message, setMessage] = useState("");
   if (!info) return null;
   const claim = info.dispute;
+  // After she covers the difference the objection stays open: its amounts are those of the time it was made.
+  const moved = !!claim && claim.shown !== info.total;
   const money = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const phase: Record<string, string> = {
     regular: "توصيل عادي",
@@ -493,7 +492,8 @@ export function OrderServiceStatus({
         <View style={{ gap: 8 }}>
           {claim.agreed != null && claim.difference != null && (
             <>
-              <Row label="المبلغ المعروض" value={money(claim.shown)} />
+              {moved && <Txt kind="small" tone="soft">المبالغ وقت الاعتراض</Txt>}
+              <Row label={moved ? "المبلغ المعروض وقت الاعتراض" : "المبلغ المعروض"} value={money(claim.shown)} />
               <Row
                 label="المتفق عليه بحسب الزبون"
                 value={money(claim.agreed)}
@@ -517,14 +517,19 @@ export function OrderServiceStatus({
           {!hideAmounts && !!claim.note && (
             <Txt tone="soft">ملاحظة الزبون «{claim.note}»</Txt>
           )}
+          {moved && <Row label="الإجمالي الآن" value={money(info.total)} />}
           <Txt tone="soft">
-            راجعي التفاصيل مع الزبون. لم يتغيّر المبلغ تلقائياً.
+            {moved
+              ? "تغيّر الإجمالي بعد الاعتراض. اتفقي عليه مع الزبون، ثم اختاري «تم حل الاعتراض»."
+              : "راجعي التفاصيل مع الزبون. لم يتغيّر المبلغ تلقائياً."}
           </Txt>
+          {!!message && <Txt accessibilityLiveRegion="polite">{message}</Txt>}
           {!hideAmounts && !receipt && info.response && (
             <ClaimTools
               key={info.id + ":" + info.response.revision + ":" + info.total}
               info={info}
               onRefresh={onRefresh}
+              setMessage={setMessage}
             />
           )}
         </View>

@@ -15,6 +15,10 @@
 --    nothing, and a 'dispute' stays on every revision, as 20261223233000 intends. This is a second update of the
 --    contract that leaves its revision alone, so express_reset_view (which fires on revision) does not undo it.
 --
+-- 3) The supervisor settles a dispute knowing what it is about: supervisor_order_detail's objection gains the amounts
+--    of the objection (shown, agreed, difference) and the disputed items (name, quantity, reason). Still no customer
+--    phone, note or link: contact goes through the marketer or the captain.
+--
 -- To undo: docs/verification/20261223235800-rollback.sql. No begin/commit: the chain test (catalogue-sync-compat) runs
 -- every migration after 20261222100000 in one transaction, and the apply wraps each in one.
 
@@ -22,6 +26,8 @@ do $patch$
 declare
   facts regprocedure := 'naturecare_private.delivery_facts(date,date,uuid)'::regprocedure;
   transition regprocedure := 'naturecare_private.express_transition()'::regprocedure;
+  detail regprocedure := 'public.supervisor_order_detail(uuid,uuid)'::regprocedure;
+  objection text := $$jsonb_build_object('revision',x.revision,'issue',r->>'issue','can_settle',r->'can_settle')$$;
   src text;
   unconfirmed text := $$when x.required and x.approval='pending' and x.decision_at is null then 'unconfirmed'$$;
   price_log text := $$perform naturecare_private.express_log(x.id,'price',jsonb_build_object('before',old.total,'after',new.total));$$;
@@ -39,4 +45,11 @@ begin
      update naturecare_private.express_contract set approval='pending',dispute=null,decision_at=null where id=x.id;
      perform naturecare_private.express_log(x.id,'recipient',jsonb_build_object('previous','unknown'));
    end if;$$);
+
+  src := pg_get_functiondef(detail);
+  if strpos(src, objection) = 0 then raise exception 'Missing settle-fix anchor in %', detail; end if;
+  execute replace(src, objection, $$jsonb_build_object('revision',x.revision,'issue',r->>'issue','can_settle',r->'can_settle',
+      'shown',x.dispute->'shown','agreed',x.dispute->'agreed','difference',x.dispute->'difference',
+      'items',coalesce((select jsonb_agg(jsonb_build_object('name',i->'name','qty',i->'qty','reason',i->'reason'))
+        from jsonb_array_elements(x.dispute->'issues') i),'[]'::jsonb))$$);
 end $patch$;

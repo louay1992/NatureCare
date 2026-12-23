@@ -102,7 +102,8 @@ const toggle = (name, label, on, value = "on") =>
   `<label class="ex-option"><input type="checkbox" name="${name}" value="${E(value)}" ${on ? "checked" : ""}>${E(label)}</label>`;
 const option = (id, label, selected) =>
   `<option value="${E(id)}" ${selected ? "selected" : ""}>${E(label)}</option>`;
-export function expressPanel(backend, data) {
+/** `confirm` is the console's own dialog (console-app.js confirmAction); the browser's is only a fallback. */
+export function expressPanel(backend, data, { confirm = async (title, text) => window.confirm(title + "\n" + text) } = {}) {
   const dialog = document.createElement("dialog");
   dialog.className = "ex-dialog";
   dialog.setAttribute("aria-label", "التوصيل السريع وتأكيد الطلبات");
@@ -501,8 +502,10 @@ export function expressPanel(backend, data) {
     ${o.response?.door && ["moving", "late", "regular"].includes(o.phase) ? `<button data-rotate="${o.id}">السماح بطلب رمز جديد</button>` : ""}
     <button data-log="${o.id}">السجل والمراسلات</button>
     ${o.phase === "review" && o.approval !== "unknown" ? `<button data-ordinary="${o.id}">عرض العادي لتأكيد جديد</button>` : ""}
-    ${o.response?.can_settle ? `<div><select aria-label="سبب حل الاعتراض"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select>
-        <button data-settle="${o.id}">تم حل الاعتراض</button></div>` : ""}
+    ${o.response?.can_settle ? `<div class="ex-settle"><label>سبب حل الاعتراض<select aria-describedby="ex-settle-${o.id}"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select></label>
+        <p class="ex-settle-error" id="ex-settle-${o.id}" role="alert"></p>
+        <p class="ex-settle-note">هذا الإجراء لا يغيّر الفاتورة.</p>
+        <button class="ex-primary" data-settle="${o.id}">تم حل الاعتراض</button></div>` : ""}
     ${o.approval === "dispute" && ["regular", "offered", "accepted", "moving", "late"].includes(o.phase) ? `<button data-confirm="${o.id}">إعادة طلب التأكيد</button>` : ""}
     <div role="status"></div></details>`,
        )
@@ -530,12 +533,19 @@ export function expressPanel(backend, data) {
         if (note) request("resolve", { order: d.resolve, note });
       } else if (d.settle) {
         const row = list.find((o) => o.id === d.settle);
-        const reason = e.target.parentNode.querySelector("select").value;
+        const box = e.target.closest(".ex-settle"), select = box.querySelector("select"), error = box.querySelector(".ex-settle-error");
+        const reason = select.value;
+        // Said beside the reason, where the eye and the focus already are, not at the top of the dialog.
         if (!reason) {
-          dialog.querySelector("[role=alert]").textContent = "اختر سبب الحل أولاً";
+          error.textContent = "اختر سبب الحل أولاً";
+          select.setAttribute("aria-invalid", "true");
+          select.focus();
+          select.addEventListener("change", () => { error.textContent = ""; select.removeAttribute("aria-invalid"); }, { once: true });
           return;
         }
-        if (row?.response?.can_settle && window.confirm("هل تواصلت مع الزبون واتفقتما على المنتجات والإجمالي " + M(row.total) + "؟"))
+        if (row?.response?.can_settle && await confirm("تأكيد حل الاعتراض",
+          "هل تواصلت مع الزبون واتفقتما على المنتجات والإجمالي " + M(row.total) + "؟ هذا الإجراء لا يغيّر الفاتورة، ويُسجَّل باسمك.",
+          "تم حل الاعتراض"))
           request("settle", {order: row.id, revision: row.revision, reason, total: row.total});
       } else if (d.phone) {
         const row = list.find((o) => o.id === d.phone);
