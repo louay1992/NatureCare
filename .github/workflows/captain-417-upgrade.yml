@@ -1,4 +1,4 @@
-name: Verify signed Captain 4.1.7 on an ARM-compatible Android 13 SDK image
+name: Verify signed Captain 4.1.7 on Android 13 SDK extension 4
 on:
   push:
     branches: ['verify/captain-417-signed']
@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'ad14a84c0f2ea0be0a926a9763b8ed6b930a5d98'
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == '5115bd9698964041102dbc4563a330743af10703'
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     strategy:
@@ -69,40 +69,35 @@ jobs:
           set -euo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$manager/sdkmanager" --list --channel=0 > "$RUNNER_TEMP/available"
-          awk -F' *[|] *' '{gsub(/^ +/,"",$1);print $1}' "$RUNNER_TEMP/available" | grep -E '^system-images;android-33(-ext[0-9]+)?;[^;]+;x86_64$' | sort -u > "$RUNNER_TEMP/api33"
-          cat "$RUNNER_TEMP/api33"
+          # The generic API 33 image rejected the preceding ARM APK before the upgrade.
+          image='system-images;android-33-ext4;google_apis_playstore;x86_64'
+          "$manager/sdkmanager" --install "$image" 'emulator' >/dev/null
+          grep -E '^(Pkg.Revision|SystemImage.Abi|AndroidVersion.ApiLevel)' "$ANDROID_HOME/system-images/android-33-ext4/google_apis_playstore/x86_64/source.properties"
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$ANDROID_AVD_HOME"
-          timeout 180 "$manager/sdkmanager" --install emulator >/dev/null
-          mapfile -t images < <(grep -E ';(google_apis|google_apis_playstore|google_atd|aosp_atd|default|google_apis_ps16k|google_apis_playstore_ps16k);' "$RUNNER_TEMP/api33" | grep -v -F 'android-33;google_apis_playstore;x86_64' | sort -rV)
-          for image in "${images[@]}"; do
-            echo "Inspecting $image"
-            if ! timeout 240 "$manager/sdkmanager" --install "$image" >/dev/null; then continue; fi
-            folder="$ANDROID_HOME/${image//;/\/}"
-            grep -E '^(Pkg.Revision|SystemImage.Abi|AndroidVersion.ApiLevel)' "$folder/source.properties"
-            # Inspect the official SDK files without modifying the guest or either APK.
-            if ! LC_ALL=C grep -aEqm1 'libndk_translation[.]so|libhoudini[.]so|arm64-v8a,armeabi-v7a|ro[.]product[.]cpu[.]abilist=[^[:space:]]*arm' "$folder/system.img" "$folder/vendor.img"; then
-              echo 'No ARM runtime in this SDK image'
-              continue
-            fi
-            echo no | "$manager/avdmanager" create avd --force --name captain-upgrade --package "$image" --device pixel_6
-            nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-            pid=$!
-            timeout 180 adb wait-for-device
-            for attempt in $(seq 1 90); do
-              if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
-              sleep 3
-            done
-            abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
-            echo "Reported ABIs $abis"
-            if grep -Eq '(^|,)(arm64-v8a|armeabi-v7a)(,|$)' <<< "$abis"; then exit 0; fi
-            adb emu kill
-            wait "$pid" || true
+          echo no | "$manager/avdmanager" create avd --name captain-upgrade --package "$image" --device pixel_6
+          df -h "$ANDROID_HOME"
+          grep -E '^image.sysdir|^abi.type|^hw.cpu.arch' "$ANDROID_AVD_HOME/captain-upgrade.avd/config.ini"
+          # The extension directory must point at the SDK image installed above.
+          image_path="system-images/android-33-ext4/google_apis_playstore/x86_64/"
+          test -s "$ANDROID_HOME/${image_path}system.img"
+          sed -i "s|^image.sysdir.1=.*|image.sysdir.1=$image_path|" "$ANDROID_AVD_HOME/captain-upgrade.avd/config.ini"
+          adb start-server
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          for attempt in $(seq 1 50); do
+            if ! kill -0 "$pid" 2>/dev/null; then tail -85 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if adb get-state 2>/dev/null | grep -q '^device'; then break; fi
+            sleep 3
           done
-          echo "::error::No official API 33 emulator with ARM support found in the SDK list"
+          if ! timeout 45 adb wait-for-device; then tail -85 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+          for attempt in $(seq 1 90); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then exit 0; fi
+            sleep 3
+          done
+          tail -85 "$RUNNER_TEMP/emulator.log"
           exit 1
       - name: Check upgrade and clean install of this package (installation only)
         run: |
@@ -116,7 +111,8 @@ jobs:
           echo "Android 13 runtime ABIs $abis"
           adb shell getprop ro.dalvik.vm.native.bridge
           grep -Eq '(^|,)(arm64-v8a|armeabi-v7a)(,|$)' <<< "$abis"
-          test -z "$(adb shell pm list packages | grep -Fx "package:$PACKAGE" || true)"
+          adb shell pm list packages > before.txt
+          test -z "$(grep -Fx "package:$PACKAGE" before.txt || true)"
           adb install previous.apk
           check_version 40106
           adb install -r "$APK"
