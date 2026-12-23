@@ -126,7 +126,12 @@ globalThis.mountOrderReview = function mountOrderReview(root, view, respond) {
     "products-confirmed",
     "أؤكّد أن المنتجات والكميات تطابق طلبي.",
   );
-  if (active) panel.append(checkItems);
+  // Optional, said before she is asked to tick anything: nothing waits on her answer.
+  if (active)
+    panel.append(
+      el("p", "review-optional", "التأكيد اختياري: راجع المنتجات والمبلغ، وأكّدها إن طابقت طلبك، أو أخبرنا بأي اختلاف."),
+      checkItems,
+    );
   panel.append(amount);
   if (!active) {
     if (view.dispute) {

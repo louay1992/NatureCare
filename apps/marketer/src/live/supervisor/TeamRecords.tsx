@@ -22,7 +22,7 @@ import { dayTime } from "./data";
 import { Line, ListCard, Loading, Problem, ScreenHeader, StatusPill, TeamHeading } from "./parts";
 import { shownMoney } from "./overview";
 import { growthLabel } from "./priorities";
-import { ResolveDispute } from "../storefront/ResolveDispute";
+import { itemReasons, ResolveDispute } from "../storefront/ResolveDispute";
 import { useLoad } from "./useLoad";
 
 export function Updated({ at, compact }: { at?: string; compact?: boolean }) {
@@ -37,7 +37,9 @@ export function Updated({ at, compact }: { at?: string; compact?: boolean }) {
 }
 
 type Detail = {
-  objection?: { revision: number; issue: string; can_settle: boolean } | null;
+  /** The objection's amounts and items (20261223235800); never the customer's number or note. */
+  objection?: { revision: number; issue: string; can_settle: boolean; shown?: number | null; agreed?: number | null;
+    difference?: number | null; items?: { name: string; qty: number; reason: string }[] } | null;
   order_no: number; status: string; marketer: string | null; created_at: string; delivered_at: string | null;
   items_total: number; total: number; items: { name: string; qty: number; returned: number }[];
 };
@@ -55,6 +57,8 @@ export function TeamRecord({ team, id, order, hidden, back, profile, manage }: {
     : rpc<Decision>("supervisor_decision", { p_notice: id }), `${team}:${order}:${id}`);
   const d = read.data;
   const c = usePalette();
+  // Saved here: after the reload the objection is gone, so the card says it was resolved instead of disappearing.
+  const [settled, setSettled] = useState(false);
   return <View style={{ flex: 1 }}>
     <ScreenHeader title={order ? "تفاصيل طلب الفريق" : "تفاصيل الإشعار"} onBack={back} />
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md }}>
@@ -79,11 +83,22 @@ export function TeamRecord({ team, id, order, hidden, back, profile, manage }: {
             <Line label="قيمة المنتجات" value={shownMoney(d.items_total, hidden)} />
             <Line label="إجمالي الطلب" value={shownMoney(d.total, hidden)} strong />
           </ListCard>
-          {!!d.objection?.can_settle && <ListCard>
+          {d.objection?.can_settle ? <ListCard testID="team-objection">
             <Txt tone="danger">{d.objection.issue === "items" ? "اعتراض على المنتجات أو الكميات" :
               d.objection.issue === "price" ? "اعتراض على المبلغ" : "اعتراض على المنتجات والمبلغ"}</Txt>
-            {!hidden && <ResolveDispute key={id + ":" + d.objection.revision + ":" + d.total}
-              order={id} total={d.total} revision={d.objection.revision} onRefresh={read.reload} />}
+            {d.objection.shown != null && <Line label="المبلغ المعروض وقت الاعتراض" value={shownMoney(d.objection.shown, hidden)} />}
+            {d.objection.agreed != null && <Line label="المتفق عليه بحسب الزبون" value={shownMoney(d.objection.agreed, hidden)} />}
+            {d.objection.difference != null && <Line label={d.objection.difference > 0 ? "المعروض أعلى بمقدار" : "المعروض أقل بمقدار"}
+              value={shownMoney(Math.abs(d.objection.difference), hidden)} strong />}
+            {d.objection.items?.map((row, i) => <Line key={i} label={row.name}
+              value={`× ${row.qty} · ${itemReasons[row.reason as keyof typeof itemReasons] ?? "مختلف"}`} />)}
+            {d.objection.shown != null && d.objection.shown !== d.total && <Line label="الإجمالي الآن" value={shownMoney(d.total, hidden)} />}
+            <Txt kind="small" tone="soft">يتم التواصل مع الزبون عبر المسوّقة أو الكابتن، ولا يظهر رقمه هنا.</Txt>
+            {hidden ? <Txt kind="small">أظهري المبالغ لتسجيل حل الاعتراض.</Txt>
+              : <ResolveDispute key={id + ":" + d.objection.revision + ":" + d.total} by="supervisor"
+                order={id} total={d.total} revision={d.objection.revision} onRefresh={read.reload} onSaved={() => setSettled(true)} />}
+          </ListCard> : settled && <ListCard testID="team-objection-resolved">
+            <Txt tone="success" accessibilityLiveRegion="polite">تم حل الاعتراض، وسُجّل الحل باسمك. لم تتغيّر الفاتورة.</Txt>
           </ListCard>}
           <Updated at={read.updatedAt} />
           <Button title="تحديث حالة الطلب" variant="secondary" loading={read.loading} onPress={read.reload} />

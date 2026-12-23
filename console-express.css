@@ -705,3 +705,26 @@ dialog.ex-dialog {
     white-space: normal;
   }
 }
+
+/* Settling a dispute: the reason, what is wrong with it, and the action, together and spaced. */
+.ex-settle {
+  display: grid;
+  gap: 8px;
+  margin-block: 10px;
+  max-width: 420px;
+}
+.ex-settle-error {
+  color: var(--ex-alert);
+  font-weight: 700;
+  margin: 0;
+}
+.ex-settle-error:empty {
+  display: none;
+}
+.ex-settle-note {
+  color: var(--ex-muted);
+  margin: 0;
+}
+.ex-dialog .ex-settle select[aria-invalid="true"] {
+  border: 2px solid var(--ex-alert);
+}
