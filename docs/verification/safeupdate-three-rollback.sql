@@ -1,4 +1,4 @@
--- Rollback of 20261222232000_safeupdate_three_functions.sql: puts the three writes back as they were, and only them, so
+-- Rollback of 20261223232000_safeupdate_three_functions.sql: puts the three writes back as they were, and only them, so
 -- a later change to another line of the same functions is kept. Grants, owners and settings stay. It changes no data. After
 -- it, the API refuses those three calls again (pg-safeupdate). It runs once, as one statement: if a definition is not the
 -- one the migration left, nothing changes. tests/safeupdate-three.test.cjs runs it and compares every definition.
