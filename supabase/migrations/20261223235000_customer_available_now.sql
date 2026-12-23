@@ -70,3 +70,81 @@ begin
 end $function$;
 revoke execute on function public.set_order_status(uuid, text, text, text) from public, anon, authenticated, service_role;
 grant execute on function public.set_order_status(uuid, text, text, text) to authenticated;
+
+-- 2) What the customer reads of it ------------------------------------------------------------------------------
+-- An attempt at a closed address is its own stage, in the order and in its steps. The newest event rules: a window set
+-- after the latest attempt (even one with the same status) or that attempt.
+create or replace function naturecare_private.customer_stage_label(p_stage text)
+returns text language sql immutable set search_path = '' as $$
+  select case p_stage
+    when 'placed' then 'استلمنا طلبك'
+    when 'awaiting_captain' then 'بانتظار تعيين كابتن التوصيل'
+    when 'preparing' then 'جاري التحضير. انتظر مكالمة من كابتن التوصيل لتحديد الموعد'
+    when 'scheduled' then 'تمت جدولة طلبك'
+    when 'postponed' then 'تأجّل التوصيل'
+    when 'on_the_way' then 'طلبك قيد التوصيل'
+    when 'missed_call' then 'تعذّر على الكابتن التواصل معك لتحديد موعد'
+    when 'phone_off' then 'كان هاتفك مغلقاً حين حاول الكابتن الاتصال بك'
+    when 'address_closed' then 'تعذّر الوصول إلى العنوان'
+    when 'ship_waiting' then 'بانتظار تسليمها للشركة'
+    when 'ship_moving' then 'مع شركة الشحن'
+    when 'ship_branch' then 'وصلت إلى الفرع'
+    when 'ship_failed' then 'تعذّر الاستلام'
+    when 'delivered' then 'تم التوصيل'
+    when 'returning' then 'طلبك في طريق العودة'
+    when 'returned' then 'أُعيد الطلب كاملاً'
+    when 'cancelled' then 'أُلغي الطلب'
+    else 'نتابع طلبك' end
+$$;
+
+create function naturecare_private.an_patch(fn regprocedure, needle text, replacement text) returns void
+language plpgsql set search_path = '' as $$
+declare src text := pg_get_functiondef(fn);
+begin
+ if strpos(src, needle) = 0 then raise exception 'Missing available-now anchor %: %', fn, needle; end if;
+ execute replace(src, needle, replacement);
+end $$;
+
+-- 3) A note the customer may read --------------------------------------------------------------------------------
+-- Apart from the captain's internal note (captain_note, which set_order_status rewrites on every change and the customer
+-- never reads): written only by the order's current captain or the administration, at most 200 characters, never copied
+-- from the internal note. Empty clears it.
+alter table public.orders
+  add column public_note text constraint orders_public_note_check check (char_length(public_note) <= 200),
+  add column public_note_at timestamptz;
+
+create function public.captain_set_public_note(p_order uuid, p_note text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare o public.orders; n text := nullif(pg_catalog.btrim(coalesce(p_note, '')), '');
+begin
+  select * into o from public.orders where id = p_order for update;
+  if o.id is null then raise exception 'ORDER' using errcode = '22023', detail = 'الطلب غير موجود.'; end if;
+  if not (public.is_admin() or coalesce(o.captain_id = public.my_captain_id(), false)) then
+    raise exception 'غير مسموح' using errcode = '42501';
+  end if;
+  if o.status in ('delivered', 'cancelled', 'returned') then
+    raise exception 'ORDER' using errcode = '22023', detail = 'انتهى الطلب، فلا تُكتب له ملاحظة للزبون.';
+  end if;
+  if char_length(n) > 200 then
+    raise exception 'ملاحظة الزبون 200 حرف على الأكثر' using errcode = '22023';
+  end if;
+  update public.orders set public_note = n, public_note_at = case when n is null then null else now() end where id = o.id;
+  return pg_catalog.jsonb_build_object('public_note', n);
+end $$;
+revoke all on function public.captain_set_public_note(uuid, text) from public, anon, authenticated;
+grant execute on function public.captain_set_public_note(uuid, text) to authenticated;
+
+do $patch$
+declare stage regprocedure := 'naturecare_private.customer_order_stage(public.orders)'::regprocedure;
+  view regprocedure := 'public.customer_order_view(uuid)'::regprocedure;
+begin
+ perform naturecare_private.an_patch(stage, 'naturecare_private.customer_window_set_at(f) >= coalesce(o.status_at, o.created_at)',
+   'naturecare_private.customer_window_set_at(f) >= greatest(coalesce(o.status_at, o.created_at), coalesce(o.attempt_at, o.created_at))');
+ perform naturecare_private.an_patch(stage, $$when o.status = 'no_answer' then 'missed_call'$$,
+   $$when o.status = 'no_answer' then case when o.attempt_result = 'address_closed' then 'address_closed' else 'missed_call' end$$);
+ perform naturecare_private.an_patch(view, 'naturecare_private.customer_event_stage(e.status, shipping)',
+   $$case when e.attempt_result = 'address_closed' then 'address_closed' else naturecare_private.customer_event_stage(e.status, shipping) end$$);
+ perform naturecare_private.an_patch(view, $$'lines', lines, 'timeline', timeline, 'delivered_at', o.delivered_at));$$,
+   $$'lines', lines, 'timeline', timeline, 'delivered_at', o.delivered_at,
+      'public_note', case when o.status not in ('delivered', 'cancelled', 'returned') then o.public_note end));$$);
+end $patch$;
