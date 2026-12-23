@@ -356,6 +356,35 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   await labelsExact('labels after a burst beside the held cache lock');
   console.log(`14. a burst of 150 flips beside the held cache lock: the sync answered in ${waited} ms; every viewer exact`);
 
+  // 14b. The lost request (acceptance, 23 December 2026; migration 20261223230200): a session takes the named request of
+  //     a stale label, computes it and has not committed when the stock runs out. The viewer's sync meanwhile finds the
+  //     label stale, its row held and the request still standing to its snapshot; the holder's commit then removes that
+  //     request and leaves the label of before. The sync asks again, so the viewer's next one brings the label.
+  const lost=c.bulk[22];
+  const labelOf=async()=>(await c.call('A1','select marketer_availability_catalogue()')).products[lost];
+  await exact('before the lost request');
+  assert.equal(states.A1.labels.products[lost].state,'available','the device holds «available»');
+  await W.query('update stock set qty=9 where product_id=$1',[lost]);
+  await W.query('insert into naturecare_private.catalogue_label_requests(product_id) values($1)',[lost]);
+  await Y.query('begin');await Y.query('select naturecare_private.catalogue_label_advance()');
+  // The setup is real: the holder took the request and has the label's row, and everyone else still sees the request.
+  const requests='select count(*)::int n from naturecare_private.catalogue_label_requests where product_id=$1';
+  assert.equal((await Y.query(requests,[lost])).rows[0].n,0,'the holder took the request');
+  assert.equal((await c.raw(requests,[lost]))[0].n,1,'which still stands for the others');
+  assert.deepEqual(await c.raw('select 1 from naturecare_private.catalogue_label_cache where product_id=$1 for update skip locked',[lost]),[],
+   "the holder has the label's row");
+  await W.query('update stock set qty=0 where product_id=$1',[lost]);
+  await syncOne('A1');
+  await Y.query('commit');
+  await syncOne('A1');
+  const real14b=await labelOf(),held14b=states.A1.labels.products[lost];
+  assert.equal(real14b.state,'out','the product has run out');
+  assert.deepEqual(held14b,real14b,`14b. the device holds «${held14b.state}» for a product that is «${real14b.state}»`);
+  await W.query('update stock set qty=5 where product_id=$1',[lost]);
+  await exact('after the lost request');
+  await labelsExact('labels after the lost request');
+  console.log("14b. a request taken by a call that computed before the stock ran out: asked for again; the device's next sync says «out»");
+
   // 15. A label flipped while another session holds the label cache's lock (as the night does), then flipped back: the
   //    viewer that was sent the flip is sent the way back (review finding exactness-labels-unkept-flip-back).
   const flip=c.bulk[20];

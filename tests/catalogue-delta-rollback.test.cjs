@@ -11,8 +11,8 @@ const path=require('node:path');
 const {captureAll,chainAround}=require('./support/catalogue-delta-fixture.cjs');
 const {bootstrap}=require('./database-fixture.cjs');
 
-const {FIRST,LAST}=require('../scripts/catalogue-delta-rollback.cjs');
-const NIGHT='20261222230500_catalogue_night_locks.sql';
+const {FIRST,LAST,ofStage}=require('../scripts/catalogue-delta-rollback.cjs');
+const NIGHT='20261223230500_catalogue_night_locks.sql';
 const SCRIPT=path.join(__dirname,'../docs/verification/catalogue-delta-rollback.sql');
 
 // Everything the migrations could have added or changed in the two schemas.
@@ -44,13 +44,13 @@ async function schema(db){
 
 // Rehearsal of the release on PostgreSQL 17 (22 December 2026): the whole-stage script waited 10 s behind one open order,
 // and a catalogue read that came behind its lock was cancelled at 8 s. It gives up after 3 s instead, with nothing done.
-for(const name of ['catalogue-delta-rollback','catalogue-night-locks-rollback','catalogue-wait-cards-rollback'])
+for(const name of ['catalogue-delta-rollback','catalogue-night-locks-rollback','catalogue-wait-cards-rollback','catalogue-label-requests-rollback'])
  test(`${name} | it never waits long for a lock, with every read of the catalogue behind it`,()=>{
   const sql=fs.readFileSync(path.join(__dirname,'../docs/verification',name+'.sql'),'utf8');
   assert.match(sql,/^begin;\nset local lock_timeout = '3s';$/m);
  });
 
-// The correction of the night jobs alone: production has run the eight since 22 December 2026, so undoing 20261222230500
+// The correction of the night jobs alone: production has run the eight since 22 December 2026, so undoing 20261223230500
 // must leave the sync, its tables and its answers as they are, and only bring back the four functions it replaced.
 test('catalogue night locks rollback | only the correction is undone, and the jobs are stopped',async t=>{
  const {db,state}=await chainAround(t,{before:NIGHT,until:NIGHT,inside:async c=>({schema:await schema(c.db)})});
@@ -71,6 +71,27 @@ test('catalogue night locks rollback | only the correction is undone, and the jo
  await db.exec('rollback');
 });
 
+// The correction of the label requests alone: undoing 20261223230200 gives catalogue_label_map its body of before and
+// touches nothing else, and the migration can be applied again after it.
+const REQUESTS='20261223230200_catalogue_label_requests.sql';
+test('catalogue label requests rollback | only the correction is undone, and it can be applied again',async t=>{
+ const {db,state}=await chainAround(t,{before:REQUESTS,until:REQUESTS,inside:async c=>({schema:await schema(c.db)})});
+ assert.ok(state,`${REQUESTS} ran on the chain`);
+ const applied=await schema(db);
+ assert.deepEqual(Object.keys(applied.functions).filter(f=>applied.functions[f].def!==state.schema.functions[f]?.def),
+  ['naturecare_private.catalogue_label_map(uuid[])'],'the correction is in, in one function');
+ const sql=fs.readFileSync(path.join(__dirname,'../docs/verification/catalogue-label-requests-rollback.sql'),'utf8');
+ assert.match(sql,/^begin;$/m);assert.match(sql,/^commit;$/m);
+ assert.doesNotMatch(sql,/drop (table|trigger|index|view)/,'no data is touched');
+ await db.exec(sql.replace(/^begin;$/m,'').replace(/^commit;$/m,''));
+ const after=await schema(db);
+ for(const k of Object.keys(state.schema))assert.deepEqual(after[k],state.schema[k],`${k} as before ${REQUESTS}`);
+ await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations',REQUESTS),'utf8'));
+ const again=await schema(db);
+ for(const k of Object.keys(applied))assert.deepEqual(again[k],applied[k],`${k} as after ${REQUESTS}`);
+ await db.exec('rollback');
+});
+
 test('catalogue delta rollback | the script restores every object and every old answer',async t=>{
  const {db,c,state}=await chainAround(t,{before:FIRST,until:LAST,inside:async c=>({answers:await captureAll(c),schema:await schema(c.db)})});
  assert.ok(state,`${FIRST} ran on the chain`);
@@ -84,7 +105,7 @@ test('catalogue delta rollback | the script restores every object and every old 
  // As before the stage; when migrations of other work stand between its own (20261222110000), as the chain leaves the
  // schema without the stage: the script keeps what they did.
  const all=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(f=>f<=LAST);
- const chain=all.filter(f=>!/^20261222\d{6}_catalogue_/.test(f));
+ const chain=all.filter(f=>!ofStage(f));
  let before=state.schema;
  if(chain.at(-1)>FIRST){
   const {PGlite}=await import('@electric-sql/pglite');

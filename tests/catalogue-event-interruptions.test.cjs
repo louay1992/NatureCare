@@ -12,7 +12,7 @@
 //
 // In every case, for both:
 // - the change is on screen at the first answer asked after the network or the app is back, a wait's included, within
-//   RETURN_WITHIN, a hidden product shown again at its right place included (20261222230000_catalogue_wait_cards.sql).
+//   RETURN_WITHIN, a hidden product shown again at its right place included (20261223230000_catalogue_wait_cards.sql).
 //   One comes with the answer that ends the wait, by design: the margin, a store-wide change for her team;
 // - no field of any card, on any screen drawn, takes a value the server had already replaced in what she saw; no card
 //   shown twice, and none lost while the server still offered it;

@@ -25,7 +25,7 @@ async function cronDb(t){
 test('catalogue night shards | the jobs',async t=>{
  const {db,q,jobs}=await cronDb(t);
 
- // Changed with 20261222230500: one run a night of each part was cut by the server's 2-minute statement limit, so the
+ // Changed with 20261223230500: one run a night of each part was cut by the server's 2-minute statement limit, so the
  // schedule is now many short runs (a window for each part), and it replaces the three jobs of before by name.
  await t.test('the owner\'s schedule runs the night in two sessions side by side, in short runs, and replaces the old jobs',async()=>{
   await db.exec(`select cron.schedule('naturecare-catalogue-nightly','30 0 * * *','call naturecare_private.catalogue_nightly(2)');
