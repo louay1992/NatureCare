@@ -1,7 +1,8 @@
 -- «أعد الطلب» after the migration-reviewer's notes on 20261222200000 (23 December 2026, before it was applied):
 --   1) a line is compared at the pieces a new order takes (at most 99 of a line, as customer_quote_order takes them),
 --      and the totals then leave out what the pieces above 99 cost then, so a line of an older order above 99 pieces
---      no longer reads cheaper now, nor the whole order «less than your previous order»;
+--      no longer reads cheaper now, nor the whole order «less than your previous order»; the order discount comes
+--      off with them in the same share, since it was earned on all the pieces;
 --   2) its «could not price it now» refusal (REORDER) carries the error code of the file's other refusals (22023).
 -- The signature is the same, so its grants stay as they are.
 --
@@ -16,7 +17,7 @@ declare
   area uuid; province uuid; place jsonb; mode text := 'street'; door jsonb; quote_options jsonb;
   wanted jsonb; w jsonb; a jsonb; gone jsonb := '{}'::jsonb; items jsonb; q jsonb; previous uuid; more boolean; tries integer := 0;
   sku text; now_unit numeric; now_total numeric; change text; line jsonb; lines jsonb := '[]'::jsonb; missing jsonb := '[]'::jsonb;
-  cut numeric := 0;
+  cut numeric := 0; cut_discount numeric := 0;
 begin
   if p_order is null then raise exception 'ORDER' using errcode = '22023', detail = 'رقم الطلب مطلوب.'; end if;
   if pg_catalog.jsonb_typeof(options) <> 'object' then
@@ -105,6 +106,8 @@ begin
       where i.order_id = o.id and i.product_id is not null and i.unit_price > 0
         and coalesce(i.offer ->> 'role', '') not in ('free', 'gift')
       group by i.product_id) y;
+  -- The order discount was earned on all its pieces: the share of it on the pieces left out goes with them.
+  cut_discount := coalesce(pg_catalog.round(coalesce(o.discount, 0) * cut / nullif(o.items_total, 0), 2), 0);
 
   -- Priced as a new order would be. What cannot be ordered now leaves the request, named, and the rest is priced again.
   loop
@@ -174,8 +177,8 @@ begin
     'lines', lines, 'missing', missing, 'area', place, 'store', store,
     'delivery', pg_catalog.jsonb_build_object('then', coalesce(o.delivery_mode, 'street'), 'now', mode),
     'totals', pg_catalog.jsonb_build_object(
-      'then_total', o.total - cut, 'now_total', (q ->> 'total')::numeric,
-      'then_items', o.items_total - coalesce(o.discount, 0) - cut, 'now_items', (q ->> 'items_total')::numeric - coalesce((q ->> 'discount')::numeric, 0),
+      'then_total', o.total - cut + cut_discount, 'now_total', (q ->> 'total')::numeric,
+      'then_items', o.items_total - coalesce(o.discount, 0) - cut + cut_discount, 'now_items', (q ->> 'items_total')::numeric - coalesce((q ->> 'discount')::numeric, 0),
       'then_delivery', o.total - o.items_total + coalesce(o.discount, 0),
       'now_delivery', (q ->> 'total')::numeric - (q ->> 'items_total')::numeric + coalesce((q ->> 'discount')::numeric, 0)),
     'request', pg_catalog.jsonb_build_object('province', province, 'area', area, 'items', items, 'options', quote_options),
