@@ -94,7 +94,23 @@ async function onlineBoot(){
   await offline.attach(session,{captain:me});
   $("login").style.display="none"; $("app").style.display="block";
   $("av").textContent=(me.name||"ك").trim().charAt(0); $("hn").textContent=me.name;
-  if(await load(true)===false)throw Error("core data unavailable"); if(authGate.blocked) return; go("orders"); appRefresh.restoreView(); hideSplash(); startLive(); initNotifUI(); ensurePush(); checkUpdate(); openPushTarget();
+  const kept=await openKept(); if(authGate.blocked) return;
+  if(await load(true)===false)throw Error("core data unavailable"); if(authGate.blocked) return;
+  // He may have moved to another screen on the copy: it is drawn again where he is, or once his open sheet closes.
+  if(!kept){ go("orders"); appRefresh.restoreView(); hideSplash(); }
+  else if(appRefresh.safe())render_if_idle(); else appRefresh.pending=true;
+  startLive(); initNotifUI(); ensurePush(); checkUpdate(); openPushTarget();
+}
+// The copy this browser kept opens the launch at once, read-only, while load() reads (offline-data.js launch()).
+async function openKept(){
+  const record=await offline.launch(); if(!record)return false;
+  if(authGate.blocked||!Array.isArray(record.data?.orders)||record.data.orders.some(o=>o.captain_id!==me.id)){ offline.opened(); return false; }
+  D=record.data; CUR=D.settings.currency||""; BIZ=D.settings.business_name||"";
+  const at=new Date(record.savedAt), today=at.toDateString()===new Date().toDateString();
+  $("hs").textContent="نسخة "+at.toLocaleString("ar-SY-u-nu-latn",{...(today?{}:{day:"numeric",month:"numeric"}),hour:"numeric",minute:"2-digit"})+" · يجري التحديث";
+  $("rf").classList.add("sp"); $("main").setAttribute("aria-busy","true");
+  setBadge(D.orders.filter(o=>OPEN.includes(o.status)).length); go("orders"); appRefresh.restoreView(); hideSplash();
+  return true;
 }
 function showLogin(){ notificationCenter.reset(); $("app").style.display="none"; $("login").style.display="flex"; hideSplash() }
 function offlineLogin(){live?.stop();me=null;LSEQ++;orderOpenRequest++;resetLedger();D={orders:[],stock:[],payments:[],balance:null,ev:{},settings:{},pr:{},notifs:[]};showLogin();$("main").innerHTML="";$("modal").style.display="none";document.querySelectorAll(".dlg").forEach(d=>d.remove());Promise.resolve(sb.removeAllChannels?.()).catch(()=>{});}
@@ -159,6 +175,7 @@ async function load(initial,{signal}={}){
   ].map(x=>signal&&x.abortSignal?x.abortSignal(signal):x));
   if(signal?.aborted||seq!==LSEQ||!me||me.id!==who||authGate.blocked) return false;
   const bad=r.find(x=>x.error); if(bad){ if(!initial) throw new Error('تعذّر تحميل البيانات'); toast('تعذّر تحميل البيانات. حاول مجددًا.','err'); return false; }
+  offline.opened();
   const prev=D.orders;
   D.orders=r[0].data||[]; D.stock=(r[1].data||[]).sort((a,b)=>(a.products?.name||"").localeCompare(b.products?.name||"","ar"));
   D.payments=r[2].data||[]; D.balance=(r[3].data||[])[0]||null;
@@ -200,7 +217,7 @@ function detect(prev){
 }
 function render_if_idle(){ if($("modal").style.display==="flex"||document.querySelector(".dlg")) return; if(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; const y=scrollY; render(); scrollTo(0,y) }
 async function refresh(){ return appRefresh.refresh({reason:'live'}); }
-async function manualRefresh(){ if(offline.readonly)return offline.retry(); return appRefresh.manual(); }
+async function manualRefresh(){ if(offline.opening)return; if(offline.readonly)return offline.retry(); return appRefresh.manual(); }
 function go(t){ if(t==="notifs")return notificationCenter.open(); tab=t; closeLedger();["orders","stock","acc"].forEach(k=>$("t_"+k).classList.toggle("on",k===t||(k==="acc"&&t==="stock"))); document.body.classList.add("anim"); render(); scrollTo({top:0,behavior:"instant"}); setTimeout(()=>document.body.classList.remove("anim"),700) }
 function render(){ ({orders:vOrders,stock:vStock,acc:vAcc})[tab]() }
 
@@ -1073,7 +1090,7 @@ const appRefresh=new DeliveryRefresh({
   offline,role:'captain',interval:20000,
   // The live controller covers the data: no 20 s full reload and no full reload on resume (it catches up itself).
   covered:()=>liveCovered(),
-  active:()=>!!me&&!authGate.blocked&&$('app').style.display!=='none'&&$('splash').classList.contains('off'),
+  active:()=>!!me&&!authGate.blocked&&!offline.opening&&$('app').style.display!=='none'&&$('splash').classList.contains('off'),
   safe:()=>busy===0&&!(pushClient.native?.pending?.size)&&!$('pdg')&&$('modal').style.display!=='flex'&&!document.querySelector('.dlg')&&!(document.activeElement&&document.activeElement.matches('input,textarea,select,[contenteditable]')),
   toast,
   fetchData:async({signal})=>{
@@ -1097,6 +1114,7 @@ offline.configure({
   sessionEnded:()=>{authGate.closed=true;authGate.storage.setItem(authGate.marker,"1");authGate.clearSession();showLogin();$("main").innerHTML="";$("modal").style.display="none";location.reload();},
   toast,login:offlineLogin,safe:()=>!appRefresh.hasDraft()&&appRefresh.options.safe(),
   capture:()=>appRefresh.options.captureView(),reconnected:v=>appRefresh.options.restoreView(v),
+  opened:()=>{ $("rf").classList.remove("sp"); $("main").removeAttribute("aria-busy"); $("hs").textContent=BIZ||"جاهز لاستلام الطلبات"; },
   restore:async record=>{
     me=record.profile.captain;D=record.data;CUR=D.settings.currency||"";BIZ=D.settings.business_name||"";
     $("av").textContent=(me.name||"ك").trim().charAt(0);$("hn").textContent=me.name;$("hs").textContent=BIZ||"جاهز لاستلام الطلبات";
