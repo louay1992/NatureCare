@@ -3,14 +3,21 @@
 -- Each function 20261223233000 replaced is created again exactly as the chain had it before (pg_get_functiondef on the
 -- chain up to 20261223232000); create or replace keeps their grants.
 --
--- The wider approval CHECK stays (it also allows 'resolved'): rows with approval='resolved' are kept as they are, with
--- their 'resolved' events. The earlier functions do not know that value: such an order is no longer blocked (only
--- 'dispute' and 'unknown' stop delivery), receives no reminders (they need 'pending'), cannot be settled again, and the
--- customer page shows it as decided. To bring the earlier CHECK back as well, first decide what each 'resolved' row
--- becomes (the owner's call), then run, outside this file:
---   alter table naturecare_private.express_contract drop constraint express_contract_approval_check,
---     add constraint express_contract_approval_check check (approval in ('pending','confirmed','dispute','unknown'));
+-- Retain all resolved rows, their events and the wider CHECK. The earlier trigger requires
+-- 'confirmed' on required orders, even after staff settled the dispute. Refuse to restore
+-- it while this would strand a live order. Never synthesize a customer confirmation.
 begin;
+set local lock_timeout = '3s';
+lock table public.orders, naturecare_private.express_contract in share row exclusive mode;
+do $guard$
+begin
+  if exists (
+    select from naturecare_private.express_contract x join public.orders o on o.id=x.id
+    where x.approval='resolved' and x.required and o.status not in ('delivered','returned','cancelled')
+  ) then
+    raise exception 'Rollback blocked: active resolved orders still require confirmation on the earlier server';
+  end if;
+end $guard$;
 
 CREATE OR REPLACE FUNCTION naturecare_private.express_reset_view()
  RETURNS trigger
