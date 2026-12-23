@@ -53,10 +53,18 @@ const syncs = queue(), steps = queue();
  *  holds a confirmation back. */
 export const inTurn = <T,>(code: string, work: () => Promise<T>) => syncs(() => oneTab(`${PREFIX}cart.${code}`, work));
 
+const ACCOUNT = ".account";
+/** Someone signs in: the carts here were not hers until now, and are compared with her account from the start. */
+export async function forgetAccounts() {
+  try { for (const key of await AsyncStorage.getAllKeys()) if (key.startsWith(`${PREFIX}cart.`) && key.endsWith(ACCOUNT)) await forget(key); } catch { /* storage blocked: nothing kept */ }
+}
+
 /** One store's cart as this device keeps it, and beside it what her account was last known to hold (cartSync.ts). */
 export function cartKept(code: string, user: string): Pick<CartShelf, "user" | "code" | "cart" | "putCart" | "met" | "putMet" | "now" | "hold"> {
-  const cart = cartStorageKey(code), met = `${cart}.account`;
-  return { user, code, cart: () => load(cart), putCart: (raw) => save(cart, raw), met: () => load(met), putMet: (raw) => save(met, raw), now: Date.now, hold: steps };
+  const cart = cartStorageKey(code), met = cart + ACCOUNT;
+  // Never newer on the device than the cart beside it: a product the storage had no room for would read as one she removed.
+  const putMet = async (raw: string) => { if (unkept.has(cart)) unkept.set(met, raw); else await save(met, raw); };
+  return { user, code, cart: () => load(cart), putCart: (raw) => save(cart, raw), met: () => load(met), putMet, now: Date.now, hold: steps };
 }
 export const saveAttempt = (code: string, user: string, attempt: SentAttempt) => save(slot(code, user), keepAttempt(code, user, attempt));
 /** The unseen order to ask her about before anything leaves (checkout.ts, lostAmong), as the device holds it now: another
@@ -80,7 +88,7 @@ export async function answerAttempt(code: string, user: string, key: string, ord
 /** Signing out leaves nothing of her account on the device: every store's cart goes (the next person starts empty, and
  *  her carts wait on her account), and so does what was kept of her orders. An order she has not seen placed leaves only
  *  what asking about it takes (checkout.ts, attemptAfterSignOut). */
-export async function forgetCarts() {
+export const forgetCarts = () => steps(async () => {
   try {
     const keys = await AsyncStorage.getAllKeys();
     for (const key of keys.filter((k) => k.startsWith(ATTEMPT))) {
@@ -90,4 +98,4 @@ export async function forgetCarts() {
     for (const key of [...unkept.keys()]) if (key.startsWith(`${PREFIX}cart.`) || key.startsWith(`${PREFIX}orders.`)) unkept.delete(key);
     await AsyncStorage.multiRemove(keys.filter((k) => k.startsWith(`${PREFIX}cart.`) || k.startsWith(`${PREFIX}orders.`)));
   } catch { /* storage blocked: nothing kept to forget */ }
-}
+});

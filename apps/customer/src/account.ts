@@ -10,6 +10,7 @@ import type { QuoteAnswer, ServerItem } from "./checkout";
 import type { OrdersPage, OrderView } from "./orders";
 import type { ReorderAnswer } from "./reorder";
 import type { OrdersTab } from "./route";
+import { forgetAccounts } from "./storage";
 
 const SESSION = "naturecare.customer.auth";
 let client: SupabaseClient | null = null;
@@ -56,6 +57,7 @@ export async function openSession(ticket: string, name?: string) {
   const value = await auth({ action: "session", ticket, name });
   const sb = supabase();
   if (!sb) throw new AccountError("unconfigured", "هذه النسخة غير متصلة بخادم.");
+  await forgetAccounts();
   // GoTrue refuses a token_hash sent with an email or phone ("Only the token_hash and type should be provided").
   const { error } = await sb.auth.verifyOtp({ token_hash: String(value.token_hash), type: "magiclink" });
   if (error) throw new AccountError("unavailable", "تعذّر إكمال الدخول الآن. أعد المحاولة بعد قليل.");
@@ -97,6 +99,14 @@ export async function hasSession() {
   if (!sb) return false;
   const { data } = await sb.auth.getSession();
   return !!data.session;
+}
+
+/** Her cart's calls take turns on the device: one without an answer is given up, so it never holds the next change back.
+ *  It may have been carried out, as any call whose answer was lost (cartSync.ts). */
+const CART_CALL_MS = 20_000;
+export function inTime<T>(work: Promise<T>, ms = CART_CALL_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([work, new Promise<T>((_, no) => { timer = setTimeout(() => no(new AccountError("offline", OFFLINE)), ms); })]).finally(() => clearTimeout(timer));
 }
 
 /** A customer_* function, as her. Server refusals keep their code (CUSTOMER_REQUIRED, NOT_LINKED…) and Arabic detail. */

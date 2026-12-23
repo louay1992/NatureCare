@@ -100,8 +100,13 @@ export async function syncCart(shelf: CartShelf, store: OpenStore, server?: Acco
     if (going === "unknown") { if (!await meet(shelf, store, await readNow(shelf))) return; continue; }
     try {
       const saved = await shelf.save(going.items, going.revision);
-      if (!await shelf.hers()) return;
-      await shelf.hold(async () => shelf.putMet(JSON.stringify({ user: shelf.user, revision: saved.revision, items: saved.items, ...after((await heldNow(shelf)).met?.placed) } satisfies Met)));
+      await shelf.hold(async () => {
+        const met = readMet(await shelf.met(), shelf.user);
+        // Gone from the device meanwhile: she signed out, even if she is back since. The cart there now was never compared
+        // with this answer, and an empty one would be taken for hers emptied.
+        if (!met || !await shelf.hers()) return;
+        await shelf.putMet(JSON.stringify({ user: shelf.user, revision: saved.revision, items: saved.items, ...after(met.placed) } satisfies Met));
+      });
     } catch (error) {
       if (!shelf.moved(error)) throw error;
       if (!await meet(shelf, store, await readNow(shelf))) return;

@@ -146,6 +146,23 @@ test("signed out while a save is on its way: nothing is written on the device af
   assert.deepEqual([d.kept.cart, d.kept.met], [null, null]);
 });
 
+test("signed out and in again as herself while a save is on its way: her account keeps its cart, and what she added since joins it", async () => {
+  for (const since of [{}, { [SOAP]: 1 }]) for (let at = 0; at < 9; at++) {
+    const server = account(), d = device(server, () => "ok", () => 3);
+    d.set(ROSE, 1); await d.sync(server.cart);
+    d.set(OIL, 1);
+    const going = d.sync();
+    await wait(at);
+    // Signing out empties the open page's cart, which writes it back as an empty one.
+    d.cart = emptyCart(CODE, 3); d.kept.met = null;
+    for (const [id, qty] of Object.entries(since)) d.set(id, qty);
+    const saved = server.cart.items.length > 1;
+    await Promise.all([going, d.sync(server.cart)]); await d.sync();
+    const want = { [ROSE]: 1, ...(saved ? { [OIL]: 1 } : has(server)[OIL] ? { [OIL]: 1 } : {}), ...since };
+    assert.deepEqual([d.has(), has(server)], [want, want], JSON.stringify({ since, at }));
+  }
+});
+
 /** A repeatable stream of numbers for each run. */
 const random = (seed: number) => (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
 

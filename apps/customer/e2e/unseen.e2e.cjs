@@ -436,6 +436,42 @@ hers("a save that landed unheard: the count she lowers after it stays lowered", 
   await page.waitForTimeout(3500);
   assert.deepEqual(await held(page), [[[ROSE, 1]], [[ROSE, 1]]]);
 });
+hers("signed out and in again as herself before a slow save is answered: her account keeps its cart", async () => {
+  await nour();
+  const number = `09444001${String(nours - 1).padStart(2, "0")}`;
+  await toCheckout(ready.stores.sara);
+  await page.goto(`${BASE}/s/${ready.stores.sara}/p/${OIL}`);
+  await page.waitForTimeout(1500);
+  const landed = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/rpc/customer_cart_save"));
+  await page.route("**/rpc/customer_cart_save", async (r) => { const answer = await r.fetch(); await new Promise((go) => setTimeout(go, 9000)); await r.fulfill({ response: answer }); }, { times: 1 });
+  await id("product-add").click();
+  await page.waitForTimeout(1200);
+  if (!await id("cart-checkout").isVisible()) { await id("product-back").click(); await id("cart-bar").click(); }
+  await id("cart-checkout").click();
+  await id("checkout-sign-out").click();
+  await id("checkout-open-sign-in").click();
+  await signIn(number);
+  await landed;
+  await page.waitForTimeout(3000);
+  assert.deepEqual(await held(page), [[[ROSE, 1], [OIL, 1]].sort(), [[ROSE, 1], [OIL, 1]].sort()]);
+});
+hers("a product her device had no room to keep stays on her account", async () => {
+  await nour();
+  await toCheckout(ready.stores.sara);
+  await page.addInitScript((oil) => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (sessionStorage.full && /[.]cart[.][^.]+$/.test(k) && v.includes(oil)) throw new DOMException("full", "QuotaExceededError"); set.call(this, k, v); };
+  }, OIL);
+  await page.goto(`${BASE}/s/${ready.stores.sara}/p/${OIL}`);
+  await page.evaluate(() => { sessionStorage.full = "1"; });
+  await page.waitForTimeout(1500);
+  await id("product-add").click();
+  await page.waitForTimeout(2500);
+  await page.reload();
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => { sessionStorage.removeItem("full"); });
+  assert.deepEqual((await held(page))[1], [[ROSE, 1], [OIL, 1]].sort());
+});
 hers("signing in again after her session ended: leaving for the message with the code keeps her place", async () => {
   await nour();
   await toCheckout(ready.stores.sara);
@@ -562,6 +598,18 @@ shared("a product one tab could not save, or had no time to, is saved by the oth
   await page.close();
   await second.waitForTimeout(3500);
   assert.deepEqual(await held(second), [[[ROSE, 3], [OIL, 1]].sort(), [[ROSE, 3], [OIL, 1]].sort()], "a tab closed at once");
+});
+
+shared("a save that is never answered in one tab does not hold back what she adds in the other", async () => {
+  const second = await twoTabs();
+  if (await id("cart-close").isVisible()) await id("cart-close").click();
+  await page.route("**/rpc/customer_cart_save", () => {}, { times: 1 });
+  await add(ROSE);
+  await page.waitForTimeout(1500);
+  await second.bringToFront();
+  await add(OIL, second);
+  await second.waitForTimeout(25000);
+  assert.deepEqual(await held(second), [[[ROSE, 2], [OIL, 1]].sort(), [[ROSE, 2], [OIL, 1]].sort()]);
 });
 
 shared("two tabs that read the store at different prices do not write the cart back and forth", async () => {

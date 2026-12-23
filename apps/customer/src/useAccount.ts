@@ -3,7 +3,7 @@
 // seller's link never moves her (she is shown where she belongs and may switch on purpose). Signing out leaves nothing of
 // her account on the device.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccountError, hasSession, linkStore, personLeft, readSession, saveCart, signOut as endSession, storedUser, type Session, type StoreLine } from "./account";
+import { AccountError, hasSession, inTime, linkStore, personLeft, readSession, saveCart, signOut as endSession, storedUser, type Session, type StoreLine } from "./account";
 import type { Cart } from "./cart";
 import { orderLeaves, syncCart, type Sent } from "./cartSync";
 import { canOrder } from "./config";
@@ -111,8 +111,8 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
       // Someone else signed in from another tab: this cart is not theirs to save.
       hers: async () => await storedUser() === user,
       unseen: async () => { const sent = await lostAttempt(code, user); return sent?.code === code ? sent : null; },
-      read: async () => (await readSession(code)).cart,
-      save: (items, revision) => saveCart(code, items, revision),
+      read: async () => (await inTime(readSession(code))).cart,
+      save: (items, revision) => inTime(saveCart(code, items, revision)),
       moved: (error) => error instanceof AccountError && /CART_REVISION/.test(error.code),
       show: (next) => { if (owner.current === user) dispatch({ type: "replace", cart: next }); },
     }, store, fresh ? { ...session.cart, at } : undefined)).catch(() => undefined);
