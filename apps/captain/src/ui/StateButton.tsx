@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AccessibilityInfo, Animated, Easing, Platform, Pressable, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, View } from "react-native";
+import { AnimatedLogo } from "@naturecare/ui";
 import * as Haptics from "expo-haptics";
 import { Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
@@ -32,12 +33,21 @@ export function StateButton({
   const flight = useRef(false);
   const press = useAnimatedValue(1), shake = useAnimatedValue(0), check = useAnimatedValue(0);
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  const reset = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; if (reset.current) clearTimeout(reset.current); };
+  }, []);
+  useEffect(()=>{
+    if(!motion){press.setValue(1); shake.setValue(0); check.setValue(1);}
+  },[motion,press,shake,check]);
   // An outlined button stays light whatever its tone; danger then colours only its border and text.
   const fill = outline ? colors.card : danger ? colors.red : colors.action;
   const ink = outline ? (danger ? colors.red : colors.primary) : "#fff";
   const run = async () => {
     if (flight.current || disabled) return;
+    if (reset.current) clearTimeout(reset.current);
+    shake.setValue(0);
     flight.current = true;
     setState("saving");
     try {
@@ -49,14 +59,14 @@ export function StateButton({
       else check.setValue(1);
       if (native) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       AccessibilityInfo.announceForAccessibility?.(doneLabel);
-      setTimeout(() => alive.current && setState("idle"), 1400);
+      reset.current = setTimeout(() => alive.current && setState("idle"), 1400);
     } catch {
       if (!alive.current) return;
       setState("error");
       if (motion)
         Animated.sequence([-6, 6, -4, 4, 0].map((x) => Animated.timing(shake, { toValue: x, duration: 55, easing: Easing.linear, useNativeDriver: native }))).start();
       if (native) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-      setTimeout(() => alive.current && setState("idle"), 1600);
+      reset.current = setTimeout(() => alive.current && setState("idle"), 1600);
     } finally {
       flight.current = false;
     }
@@ -68,10 +78,11 @@ export function StateButton({
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={text}
+        accessibilityLiveRegion="polite"
         accessibilityState={{ disabled: !!disabled || state === "saving", busy: state === "saving" }}
-        disabled={disabled}
+        disabled={disabled || state==="saving"}
         onPressIn={() => motion && Animated.timing(press, { toValue: 0.96, duration: 90, useNativeDriver: native }).start()}
-        onPressOut={() => Animated.spring(press, { toValue: 1, speed: 30, bounciness: 8, useNativeDriver: native }).start()}
+        onPressOut={() => motion && Animated.spring(press, { toValue: 1, speed: 30, bounciness: 8, useNativeDriver: native }).start()}
         onPress={() => void run()}
         style={{
           minHeight: 52, borderRadius: 26, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8,
@@ -81,7 +92,7 @@ export function StateButton({
       >
         <View style={{ width: 20, alignItems: "center" }}>
           {state === "saving" ? (
-            <ActivityIndicator size="small" color={state === "saving" && outline ? colors.primary : "#fff"} />
+            <AnimatedLogo variant="save" active={motion} size={20} label={savingLabel} />
           ) : state === "success" ? (
             <Animated.View style={{ transform: [{ scale: check }] }}><Icon name="checkc" size={20} color="#fff" /></Animated.View>
           ) : state === "error" ? (
