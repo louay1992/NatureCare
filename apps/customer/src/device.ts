@@ -22,11 +22,12 @@ export function looking() {
   return new Promise<void>((resolve) => { const stop = onReturn(() => { stop(); resolve(); }); });
 }
 
-/** Calls `fn` when another tab changed this key of the storage, and on every return (a sleeping tab may have missed it). */
-export function onOtherTab(key: string, fn: () => void) {
+/** Calls `fn(true)` when another tab changed this key of the storage, and `fn(false)` on every return (a sleeping tab may
+ *  have missed it). */
+export function onOtherTab(key: string, fn: (changed: boolean) => void) {
   if (!web) return () => undefined;
-  const onStorage = (e: StorageEvent) => { if (e.key === key || e.key === null) fn(); };
+  const onStorage = (e: StorageEvent) => { if (e.key === key || e.key === null) fn(true); };
   window.addEventListener("storage", onStorage);
-  const stop = onReturn(fn);
+  const stop = onReturn(() => fn(false));
   return () => { window.removeEventListener("storage", onStorage); stop(); };
 }

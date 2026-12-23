@@ -67,12 +67,12 @@ export async function openSession(ticket: string, name?: string) {
 export async function storedUser(): Promise<string | null> {
   try { return (JSON.parse((await AsyncStorage.getItem(SESSION)) || "null") as { user?: { id?: string } } | null)?.user?.id ?? null; } catch { return null; }
 }
-/** The person this page is showing. When another tab signs her out, or someone else in, the page starts over: nothing of
- *  hers stays on screen or in memory, and nothing is written under the next person. */
+/** The person this page is showing. When another tab signs her out, or someone in, the page starts over: nothing of hers
+ *  stays on screen or in memory, and nothing is written under the next person, whose page this now is. */
 let here: string | null = null;
 export function followPerson() {
-  const check = () => void storedUser().then((now) => { if (here && now !== here) window.location.reload(); else here = now; });
-  check();
+  const check = (changed: boolean) => void storedUser().then((now) => { if (now !== here && (here || changed)) window.location.reload(); else here = now; });
+  check(false);
   return onOtherTab(SESSION, check);
 }
 
