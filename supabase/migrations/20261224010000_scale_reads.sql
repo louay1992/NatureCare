@@ -13,7 +13,6 @@
 -- * captain_balances read a captain's delivered orders once for each of its seven totals. It now reads them once.
 -- * norm_phone (the key of orders_customer_phone_norm_idx, called for every row of the two above) keeps its plan. The
 --   same text comes out, so the index stays valid.
-begin;
 set local lock_timeout = '5s';
 
 -- ---------------------------------------------------------------- indexes for the orders lists
@@ -260,4 +259,3 @@ begin
         left join public.products pr on pr.id = i.product_id), '[]'::jsonb)));
 end $$;
 
-commit;

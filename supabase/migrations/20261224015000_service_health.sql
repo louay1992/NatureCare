@@ -3,7 +3,6 @@
 -- service has none. It reads one row of settings, the statistics view and the last rows of the job log by primary key, and
 -- the site keeps its answer for 15 seconds, so it costs nothing to ask often.
 -- An added read; rollback: drop function public.service_health().
-begin;
 create or replace function public.service_health() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -24,4 +23,3 @@ begin
 end $$;
 revoke all on function public.service_health() from public;
 grant execute on function public.service_health() to anon, authenticated;
-commit;

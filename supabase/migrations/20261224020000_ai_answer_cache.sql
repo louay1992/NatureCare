@@ -3,7 +3,6 @@
 -- fixed list of choices: no words of a customer, no account, no price. Only the Edge Functions' service key reaches it.
 -- The functions work before this migration too: a read that fails counts as "no kept answer".
 -- Rollback: drop function public.ai_answer_read(text), public.ai_answer_keep(text,jsonb); drop table naturecare_private.ai_answers;
-begin;
 create table naturecare_private.ai_answers(
   key text primary key check (key ~ '^[0-9a-f]{64}$'),
   answer jsonb not null check (pg_column_size(answer) < 2048),
@@ -32,4 +31,3 @@ revoke all on function public.ai_answer_read(text) from public, anon, authentica
 revoke all on function public.ai_answer_keep(text, jsonb) from public, anon, authenticated;
 grant execute on function public.ai_answer_read(text) to service_role;
 grant execute on function public.ai_answer_keep(text, jsonb) to service_role;
-commit;

@@ -7,7 +7,6 @@
 -- (naturecare.catalogue_fams), whose cards are proven equal to the full ones by the catalogue tests.
 -- The three functions are otherwise word for word as they were (20261217160000 and later): same checks, same messages,
 -- same grants. Rollback: docs/verification/20261224021000-rollback.sql.
-begin;
 create function naturecare_private.seller_catalog_of(p_products uuid[]) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v jsonb;
@@ -249,4 +248,3 @@ begin
   end if;
   return public.seller_pricing_workspace() || jsonb_build_object('count',total);
 end $function$;
-commit;

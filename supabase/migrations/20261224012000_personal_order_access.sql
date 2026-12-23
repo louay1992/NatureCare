@@ -9,7 +9,6 @@
 --
 -- An added read; nothing that exists changes. Rollback: drop function public.personal_order_access(boolean); an app that
 -- does not find it (PGRST202) reads the full context as before.
-begin;
 create or replace function public.personal_order_access(p_supervisor boolean default false) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -53,4 +52,3 @@ begin
 end $$;
 revoke all on function public.personal_order_access(boolean) from public, anon;
 grant execute on function public.personal_order_access(boolean) to authenticated;
-commit;

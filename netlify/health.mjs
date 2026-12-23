@@ -7,7 +7,12 @@ export const healthResponse = (answer) => Response.json(answer, { status: answer
 
 export async function checkHealth({ config, fetch = globalThis.fetch, now = Date.now, timeout = 3000 }) {
   const headers = { apikey: config.supabaseAnonKey, 'content-type': 'application/json' };
-  const part = async (name, path, init) => {
+  // Asked a second time before it is called down: the first question after a quiet time can take over 3 seconds.
+  const part = async (...asked) => {
+    const first = await ask(...asked);
+    return first.state === 'down' && first.body?.code !== 'PGRST202' ? ask(...asked) : first;
+  };
+  const ask = async (name, path, init) => {
     const started = now();
     try {
       const answer = await fetch(config.supabaseUrl + path, { ...init, headers, signal: AbortSignal.timeout(timeout) });

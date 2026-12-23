@@ -10,7 +10,6 @@
 -- and stops it with:   select cron.unschedule('naturecare-job-log-cleanup');
 -- The deleted space is reused by new rows; the file itself shrinks only with   vacuum full cron.job_run_details   (seconds,
 -- run once by hand after the first night, if wanted).
-begin;
 create or replace function naturecare_private.job_log_cleanup(p_rows integer default 20000) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare n integer := 0;
@@ -34,4 +33,3 @@ begin
   perform cron.schedule('naturecare-job-log-cleanup', '40-49 1 * * *', 'select naturecare_private.job_log_cleanup()');
 end $$;
 revoke all on function naturecare_private.job_log_cleanup(integer), naturecare_private.job_log_cleanup_schedule() from public, anon, authenticated;
-commit;
