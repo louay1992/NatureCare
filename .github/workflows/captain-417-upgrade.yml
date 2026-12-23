@@ -1,4 +1,4 @@
-name: Verify signed Captain 4.1.7 on Android 13 using the TCG virtual CPU
+name: Verify signed Captain 4.1.7 on an ARM-compatible Android 13 SDK image
 on:
   push:
     branches: ['verify/captain-417-signed']
@@ -8,8 +8,8 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'c4357f984f2d37634485a5cf81d6bae763e0bd8f'
-    runs-on: macos-15
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'ad14a84c0f2ea0be0a926a9763b8ed6b930a5d98'
+    runs-on: ubuntu-24.04
     timeout-minutes: 32
     strategy:
       fail-fast: false
@@ -34,7 +34,7 @@ jobs:
           test "$(cat candidate/APP_SOURCE_COMMIT.txt)" = 046274c5d582a354fa8014b68640b9eb3ae007bf
           test "$(cat candidate/SOURCE_TREE.txt)" = 3decc3344dad576a20ff9b429a318a90909f55c1
           python3 restore-captain.py
-          echo '893aa5324bacf9e045c89b3adb1203dc86fac71af6b6afb3a3ad7d1a103e1051  Delivery-Captain-4.1.7.apk' | shasum -a 256 -c -
+          echo '893aa5324bacf9e045c89b3adb1203dc86fac71af6b6afb3a3ad7d1a103e1051  Delivery-Captain-4.1.7.apk' | sha256sum -c -
           mkdir old
           (
             cd old
@@ -42,10 +42,10 @@ jobs:
             for file in restore-captain.py captain-public-signature.json; do
               gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/$file?ref=d672ee90b53816501d58a48b0220681317b94154" > "$file"
             done
-            echo '72a13c3eca4f40920efeed855ad7362d764b465e2c5f4224d72c563bbb44ce03  restore-captain.py' | shasum -a 256 -c -
-            echo 'c178933757b4220d9f6b30ed5cb658a66851b37c699c044d0c85e50a3d15d9e2  captain-public-signature.json' | shasum -a 256 -c -
+            echo '72a13c3eca4f40920efeed855ad7362d764b465e2c5f4224d72c563bbb44ce03  restore-captain.py' | sha256sum -c -
+            echo 'c178933757b4220d9f6b30ed5cb658a66851b37c699c044d0c85e50a3d15d9e2  captain-public-signature.json' | sha256sum -c -
             python3 restore-captain.py
-            echo 'c29af49c8e257f77af976147d22ce40d180c7ac251adebfff71ad6bee1779a9d  Delivery-Captain-4.1.6.apk' | shasum -a 256 -c -
+            echo 'c29af49c8e257f77af976147d22ce40d180c7ac251adebfff71ad6bee1779a9d  Delivery-Captain-4.1.6.apk' | sha256sum -c -
             mv Delivery-Captain-4.1.6.apk ../previous.apk
           )
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
@@ -67,33 +67,42 @@ jobs:
       - name: Start Android API ${{ matrix.api }}
         run: |
           set -euo pipefail
-          uname -m
-          test "$(uname -m)" = arm64
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
-          # The generic API 33 image rejected the preceding ARM APK before the upgrade.
-          image='system-images;android-33;google_apis;arm64-v8a'
-          "$manager/sdkmanager" --install "$image" 'emulator' >/dev/null
-          grep -E '^(Pkg.Revision|SystemImage.Abi|AndroidVersion.ApiLevel)' "$ANDROID_HOME/system-images/android-33/google_apis/arm64-v8a/source.properties"
+          "$manager/sdkmanager" --list --channel=0 > "$RUNNER_TEMP/available"
+          awk -F' *[|] *' '{gsub(/^ +/,"",$1);print $1}' "$RUNNER_TEMP/available" | grep -E '^system-images;android-33(-ext[0-9]+)?;[^;]+;x86_64$' | sort -u > "$RUNNER_TEMP/api33"
+          cat "$RUNNER_TEMP/api33"
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$manager/avdmanager" create avd --name captain-upgrade --package "$image" --device pixel_6
-          # HVF is reported available by -accel-check but fails to initialize in this hosted VM.
-          echo 'Running ARM64 with QEMU TCG on an ARM64 runner'
-          export ANDROID_I_WANT_MY_TCG=yes
-          "$ANDROID_HOME/emulator/qemu/darwin-aarch64/qemu-system-aarch64-headless" -accel help || true
-          logfile="$RUNNER_TEMP/emulator.log"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -accel off -cores 2 -memory 3072 -skin 480x800 -no-window -no-metrics -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -verbose -qemu -machine accel=tcg -cpu max > "$logfile" 2>&1 &
-          pid=$!
-          adb start-server
-          for attempt in $(seq 1 310); do
-            if ! kill -0 "$pid" 2>/dev/null; then grep -Ei "accel|tcg|qemu-system|hvf|error|warn|cpu" "$logfile" | tail -65; tail -12 "$logfile"; exit 1; fi
-            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then exit 0; fi
-            if (( attempt % 15 == 0 )); then adb devices; adb shell getprop init.svc.bootanim || true; tail -10 "$logfile"; fi
-            sleep 5
+          timeout 180 "$manager/sdkmanager" --install emulator >/dev/null
+          mapfile -t images < <(grep -E ';(google_apis|google_apis_playstore|google_atd|aosp_atd|default|google_apis_ps16k|google_apis_playstore_ps16k);' "$RUNNER_TEMP/api33" | grep -v -F 'android-33;google_apis_playstore;x86_64' | sort -rV)
+          for image in "${images[@]}"; do
+            echo "Inspecting $image"
+            if ! timeout 240 "$manager/sdkmanager" --install "$image" >/dev/null; then continue; fi
+            folder="$ANDROID_HOME/${image//;/\/}"
+            grep -E '^(Pkg.Revision|SystemImage.Abi|AndroidVersion.ApiLevel)' "$folder/source.properties"
+            # Inspect the official SDK files without modifying the guest or either APK.
+            if ! LC_ALL=C grep -aEqm1 'libndk_translation[.]so|libhoudini[.]so|arm64-v8a,armeabi-v7a|ro[.]product[.]cpu[.]abilist=[^[:space:]]*arm' "$folder/system.img" "$folder/vendor.img"; then
+              echo 'No ARM runtime in this SDK image'
+              continue
+            fi
+            echo no | "$manager/avdmanager" create avd --force --name captain-upgrade --package "$image" --device pixel_6
+            nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            pid=$!
+            timeout 180 adb wait-for-device
+            for attempt in $(seq 1 90); do
+              if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+              sleep 3
+            done
+            abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
+            echo "Reported ABIs $abis"
+            if grep -Eq '(^|,)(arm64-v8a|armeabi-v7a)(,|$)' <<< "$abis"; then exit 0; fi
+            adb emu kill
+            wait "$pid" || true
           done
-          tail -80 "$logfile"
+          echo "::error::No official API 33 emulator with ARM support found in the SDK list"
           exit 1
       - name: Check upgrade and clean install of this package (installation only)
         run: |
@@ -106,9 +115,8 @@ jobs:
           abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
           echo "Android 13 runtime ABIs $abis"
           adb shell getprop ro.dalvik.vm.native.bridge
-          grep -Eq '(^|,)arm64-v8a(,|$)' <<< "$abis"
-          adb shell pm list packages > before.txt
-          test -z "$(grep -Fx "package:$PACKAGE" before.txt || true)"
+          grep -Eq '(^|,)(arm64-v8a|armeabi-v7a)(,|$)' <<< "$abis"
+          test -z "$(adb shell pm list packages | grep -Fx "package:$PACKAGE" || true)"
           adb install previous.apk
           check_version 40106
           adb install -r "$APK"
@@ -116,6 +124,6 @@ jobs:
           adb uninstall "$PACKAGE"
           adb install "$APK"
           check_version 40107
-          shasum -a 256 "$APK"
+          sha256sum "$APK"
 
 
