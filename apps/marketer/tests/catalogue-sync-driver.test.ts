@@ -345,7 +345,7 @@ test("a wait retry is exactly one RPC, the storefront's sync: no order, no cards
   }
 });
 
-// A server of 20261222230000 (`since`): what it sent once is not sent again, and the cards she lacks come by name.
+// A server of 20261223230000 (`since`): what it sent once is not sent again, and the cards she lacks come by name.
 // `shown`: the products shown again since her cursor, side by side in the catalogue's order, named as fields in another
 // order; the first 100 in the catalogue's order of those she asks for are sent, each with the five keys before it.
 // `strange`: products the event itself shows, which come before every other and of which she knows nothing.

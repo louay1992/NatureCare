@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Generates docs/verification/catalogue-delta-rollback.sql (catalogue-delta spec §16): the rollback of the change-only
-   catalogue sync, 20261222100000 to the last of its corrections (20261222…_catalogue_…). It runs the migration chain on
+   catalogue sync, 20261222100000 to the last of its corrections (20261222…_catalogue_… and 202612232…_catalogue_…). It runs the migration chain on
    PGlite, reads every function, relation, index and trigger of public and naturecare_private just before 20261222100000
    and again after the last one, and writes the difference as SQL (what a migration of other work between them did is
    kept):
@@ -11,7 +11,7 @@
    - every function it changed, back to its previous definition (pg_get_functiondef), with its previous grants;
    - every function, procedure, index and table it added, dropped.
    The same way it writes docs/verification/catalogue-night-locks-rollback.sql, which undoes only the night jobs'
-   correction 20261222230500 and leaves the sync in place (production has run the eight since 22 December 2026).
+   correction 20261223230500 and leaves the sync in place (production has run the eight since 22 December 2026).
    tests/catalogue-delta-rollback.test.cjs runs both after the chain and checks the schema and every old answer.
    Usage: node scripts/catalogue-delta-rollback.cjs   (writes both files; run from the repository root) */
 const fs=require('node:fs');
@@ -20,10 +20,10 @@ const crypto=require('node:crypto');
 const {bootstrap}=require('../tests/database-fixture.cjs');
 
 const FIRST='20261222100000_catalogue_rank_snapshot.sql';
-// The stage's last migration: the cron's, or a later correction (the wait answers', the night jobs').
-const ofStage=f=>/^20261222\d{6}_catalogue_\w+\.sql$/.test(f);
+// The stage's last migration: the cron's, or a later correction (the wait answers', the label requests', the night jobs').
+const ofStage=f=>/^(20261222\d{6}|202612232\d{5})_catalogue_\w+\.sql$/.test(f);
 const LAST=fs.readdirSync(path.join(__dirname,'../supabase/migrations')).filter(ofStage).sort().at(-1);
-const NIGHT='20261222230500_catalogue_night_locks.sql';
+const NIGHT='20261223230500_catalogue_night_locks.sql';
 const VERIFICATION=path.join(__dirname,'../docs/verification');
 const STAGE={first:FIRST,last:LAST,out:path.join(VERIFICATION,'catalogue-delta-rollback.sql'),
  what:'the change-only catalogue sync',
@@ -152,4 +152,4 @@ if(require.main===module){
   console.log(`wrote ${path.relative(process.cwd(),plan.out)} (${sql.length} bytes, md5 ${md5(sql)})`);
  }})().catch(e=>{console.error(e);process.exit(1);});
 }
-module.exports={generate,snapshot,FIRST,LAST};
+module.exports={generate,snapshot,ofStage,FIRST,LAST};

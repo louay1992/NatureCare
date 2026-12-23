@@ -5,7 +5,7 @@
 //
 //   node scripts/perf/catalogue-night-live.cjs --dir <dir> --phase <phase> [--shards N] [--seconds S] [--quiet] [--out <json>]
 //
-// The night runs as the owner's schedule runs it, one short run a minute (catalogue_jobs_schedule, 20261222230500), through
+// The night runs as the owner's schedule runs it, one short run a minute (catalogue_jobs_schedule, 20261223230500), through
 // the stand-in of pg_cron of tests/support/pg-cron-stand-in.cjs, and the server cuts every statement after its own limit:
 // put `statement_timeout = 120000` in <dir>/data/postgresql.conf first, as on Supabase.
 //   week      every log row moved back 8 days, then one change (as scripts/perf/catalogue-delta-night.cjs)
