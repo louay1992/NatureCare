@@ -134,6 +134,103 @@ end $$;
 revoke all on function public.captain_set_public_note(uuid, text) from public, anon, authenticated;
 grant execute on function public.captain_set_public_note(uuid, text) to authenticated;
 
+-- 4) «أنا متاح الآن» ---------------------------------------------------------------------------------------------
+-- After a missed attempt (the stage missed_call, phone_off or address_closed) the customer tells the order's current
+-- captain she can answer now. One request per recorded attempt (keyed on attempt_at): a repeated tap or a retry returns
+-- the same request and tells nobody again; a newer attempt allows a new one. It is a follow-up call marked as hers, due
+-- now, held by the current captain (the existing trigger moves it to a new captain and closes it with the order). If
+-- the captain already has a call reminder open, it is moved to now and the earlier time is logged. It never changes the
+-- status, the window or a promised hour. She may add a time that suits her: the captain and the seller read it as
+-- «يناسبها», it never becomes the order's window until the captain sets one.
+alter table naturecare_private.order_followups
+  add column requested_by text not null default 'captain' constraint order_followups_requested_by_check
+    check (requested_by in ('captain', 'customer')),
+  add column requested_at timestamptz,
+  add column attempt_key timestamptz,
+  add column suits_from timestamptz,
+  add column suits_to timestamptz,
+  add constraint order_followups_suits_check check ((suits_from is null) = (suits_to is null) and suits_to >= suits_from);
+
+create function naturecare_private.customer_available_answer(f naturecare_private.order_followups) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select pg_catalog.jsonb_build_object('status', 'ok', 'requested_at', f.requested_at,
+    'suits', case when f.suits_from is not null then pg_catalog.jsonb_build_object('from', f.suits_from, 'to', f.suits_to) end)
+$$;
+
+create function public.customer_available_now(p_order uuid, p_suits jsonb default null)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare
+  me uuid := naturecare_private.customer_required();
+  o public.orders; f naturecare_private.order_followups; stage text; s_from timestamptz; s_to timestamptz; earlier timestamptz;
+begin
+  if p_order is null then raise exception 'ORDER' using errcode = '22023', detail = 'رقم الطلب مطلوب.'; end if;
+  select * into o from public.orders where id = p_order and customer_account_id = me and entry_channel = 'customer' for update;
+  if o.id is null then return pg_catalog.jsonb_build_object('status', 'not_found'); end if;
+  stage := naturecare_private.customer_order_stage(o);
+  if stage not in ('missed_call', 'phone_off', 'address_closed') or o.attempt_at is null or o.captain_id is null then
+    return pg_catalog.jsonb_build_object('status', 'not_now', 'stage', stage);
+  end if;
+  -- One request per attempt: the same answer again, nobody told twice.
+  select * into f from naturecare_private.order_followups
+    where order_id = o.id and requested_by = 'customer' and attempt_key = o.attempt_at
+    order by requested_at desc limit 1;
+  if f.id is not null then return naturecare_private.customer_available_answer(f); end if;
+  -- A time that suits her: soon, short, at sane hours (Damascus).
+  if p_suits is not null and p_suits <> 'null'::jsonb then
+    begin
+      s_from := (p_suits ->> 'from')::timestamptz; s_to := (p_suits ->> 'to')::timestamptz;
+    exception when others then
+      raise exception 'SUITS' using errcode = '22023', detail = 'اختر وقتاً صحيحاً يناسبك.';
+    end;
+    if s_from is null or s_to is null or s_from < now() - interval '5 minutes' or s_to <= s_from
+      or s_to - s_from > interval '4 hours' or s_from > now() + interval '2 days'
+      or (s_from at time zone 'Asia/Damascus')::time < time '08:00'
+      or (s_to at time zone 'Asia/Damascus')::time > time '22:00'
+      or (s_to at time zone 'Asia/Damascus')::date <> (s_from at time zone 'Asia/Damascus')::date then
+      raise exception 'SUITS' using errcode = '22023',
+        detail = 'اختر وقتاً خلال يومين، بين الثامنة صباحاً والعاشرة مساءً، ولا يزيد على أربع ساعات.';
+    end if;
+  end if;
+  select * into f from naturecare_private.order_followups where order_id = o.id and kind = 'call' and status = 'open' for update;
+  if f.id is not null then
+    earlier := f.due_at;
+    update naturecare_private.order_followups set due_at = now(), requested_by = 'customer', requested_at = now(),
+        attempt_key = o.attempt_at, suits_from = s_from, suits_to = s_to, notified_at = now(),
+        notify_count = notify_count + 1, updated_at = now(), version = version + 1
+      where id = f.id returning * into f;
+    perform naturecare_private.followup_event(f.id, o.id, 'changed',
+      pg_catalog.jsonb_build_object('by', 'customer', 'earlier_due_at', earlier, 'suits_from', s_from, 'suits_to', s_to));
+  else
+    insert into naturecare_private.order_followups(order_id, captain_id, kind, due_at, reason, requested_by, requested_at,
+        attempt_key, suits_from, suits_to, first_due_at, notified_at, notify_count, created_by)
+      values (o.id, o.captain_id, 'call', now(), 'customer_request', 'customer', now(), o.attempt_at, s_from, s_to, now(), now(), 1, auth.uid())
+      returning * into f;
+    perform naturecare_private.followup_event(f.id, o.id, 'created',
+      pg_catalog.jsonb_build_object('by', 'customer', 'suits_from', s_from, 'suits_to', s_to));
+  end if;
+  -- Told once: the captain in his app, the seller in hers. The lock screen sees the order number only.
+  perform public.notify('captain', o.captain_id, 'customer_available', 'warning', 'الزبون متاح الآن',
+    'الطلب #' || o.order_no || ' ينتظر اتصالك', o.id);
+  if o.membership_id is not null then
+    insert into naturecare_private.marketer_notices(member_id, kind, order_id, title, body)
+      values (o.membership_id, 'order', o.id, 'طلب ' || o.order_no, 'الزبون متاح الآن ليتصل به الكابتن.');
+    perform naturecare_private.push_marketer_order(o.id, 'الزبون متاح الآن للطلب #' || o.order_no);
+  end if;
+  return naturecare_private.customer_available_answer(f);
+end $$;
+revoke all on function naturecare_private.customer_available_answer(naturecare_private.order_followups) from public, anon, authenticated;
+revoke all on function public.customer_available_now(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.customer_available_now(uuid, jsonb) to authenticated;
+
+-- Who acted on a follow-up: the customer is now one of them.
+create or replace function naturecare_private.actor_kind() returns text
+language sql stable security definer set search_path = '' as $$
+  select case when public.is_admin() then 'admin' when public.my_captain_id() is not null then 'captain'
+    when naturecare_private.member_id() is not null then 'marketer'
+    when naturecare_private.customer_actor() is not null then 'customer'
+    when auth.uid() is null then 'system' else 'other' end
+$$;
+
 do $patch$
 declare stage regprocedure := 'naturecare_private.customer_order_stage(public.orders)'::regprocedure;
   view regprocedure := 'public.customer_order_view(uuid)'::regprocedure;
