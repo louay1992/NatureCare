@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyCart, lineFor, lineKey } from "../src/cart.ts";
-import { answeredAttempt, attemptAfterSignOut, orderedOf, sameLines, draftStillFits, heldOf, lostAmong, attemptFor, cartAfterOrder, cartWithout, quoteKey, sentLines, editedSince, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, quoteSaving, reasonThen, serverItems,
+import { answeredAttempt, attemptAfterSignOut, orderedOf, sameLines, draftStillFits, heldOf, lostAmong, attemptFor, cartAfterOrder, cartWithout, quoteKey, sentLines, editedSince, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, meetCart, quoteSaving, reasonThen, serverItems,
   syrianMobile, type ContactForm, type QuoteAnswer } from "../src/checkout.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
@@ -43,6 +43,21 @@ test("an attempt keeps its key while she confirms the same order, and takes a ne
   const first = attemptFor(null, "quote-1|ahmad", key);
   assert.equal(attemptFor(first, "quote-1|ahmad", key), first);
   assert.equal(attemptFor(first, "quote-2|ahmad", key).key, "k2");
+});
+
+test("her account changed elsewhere while this device was changing too: each side keeps what it alone changed", () => {
+  const cart = (...lines: [string, number][]) => cartFromServer("ABC234", lines.map(([product_id, qty]) => ({ product_id, qty })), s, 1);
+  const items = (...lines: [string, number][]) => lines.map(([product_id, qty]) => ({ product_id, qty }));
+  const met = (local: ReturnType<typeof cart>, saved: ReturnType<typeof items>, base: ReturnType<typeof items>) => meetCart(local, saved, base, s, 2).lines.map((l) => [l.product_id, l.qty]);
+  assert.deepEqual(met(cart([OIL, 1]), items([OIL, 2]), items([OIL, 2])), [[OIL, 1]], "a count lowered here stays lowered");
+  assert.deepEqual(met(cart([OIL, 2]), items([OIL, 1]), items([OIL, 2])), [[OIL, 1]], "one lowered elsewhere is taken");
+  assert.deepEqual(met(cart([SOAP, 1]), items([OIL, 1], [SOAP, 1]), items([OIL, 1], [SOAP, 1])), [[SOAP, 1]], "a line removed here does not come back");
+  assert.deepEqual(met(cart([OIL, 1], [SOAP, 1]), items([SOAP, 1]), items([OIL, 1], [SOAP, 1])), [[SOAP, 1]], "nor one removed, or ordered, elsewhere");
+  assert.deepEqual(met(cart([OIL, 1]), items([SOAP, 1]), []), [[OIL, 1], [SOAP, 1]], "what each added stays");
+  assert.deepEqual(met(cart([OIL, 3]), items([OIL, 2]), items([OIL, 1])), [[OIL, 3]], "changed on both: the larger");
+  assert.deepEqual(met(cart([OIL, 3]), [], items([OIL, 1])), [[OIL, 3]], "changed here, gone there: hers stays");
+  const same = cart([OIL, 1]);
+  assert.equal(meetCart(same, items([OIL, 1]), items([OIL, 1]), s, 2), same);
 });
 
 test("a send whose answer never came is kept as it was sent, for the account that sent it only", () => {

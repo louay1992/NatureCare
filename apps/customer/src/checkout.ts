@@ -37,6 +37,18 @@ export function mergeCarts(local: Cart, saved: readonly ServerItem[], store: Ope
   return cart.lines.length === local.lines.length && cart.lines.every((l, i) => l === local.lines[i]) ? local : cart;
 }
 
+/** The two again after they had already met, when her account was saved from elsewhere meanwhile. `base` is what both held
+ *  then: a line only one of them changed is as that one left it, so a count she lowered or a line she took out does not
+ *  come back; changed on both, the larger count. */
+export function meetCart(local: Cart, saved: readonly ServerItem[], base: readonly ServerItem[], store: OpenStore, now = Date.now()): Cart {
+  const keyOf = (item: ServerItem) => lineKey({ product_id: item.product_id, option_id: item.option_id ?? null });
+  const counts = (items: readonly ServerItem[]) => new Map(items.map((item) => [keyOf(item), item.qty]));
+  const then = counts(base), there = counts(saved);
+  const untouched = (l: CartLine) => then.get(lineKey(l)) === l.qty && there.get(lineKey(l)) !== l.qty;
+  const kept = local.lines.some(untouched) ? { ...local, lines: local.lines.filter((l) => !untouched(l)), updated_at: now } : local;
+  return mergeCarts(kept, saved.filter((item) => then.get(keyOf(item)) !== item.qty), store, now);
+}
+
 /** A cart from the server alone (a new device, or the other person's device after she signed out). */
 export const cartFromServer = (code: string, saved: readonly ServerItem[], store: OpenStore, now = Date.now()) =>
   mergeCarts(emptyCart(code, now), saved, store, now);

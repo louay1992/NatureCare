@@ -375,6 +375,71 @@ hers("a product added right after an order, before her account is read again, st
   assert.deepEqual(await cart(ready.stores.sara), [OIL]);
 });
 
+hers("the checkout twice in her history: after Back, the button still confirms, and a changed price is shown", async () => {
+  await nour();
+  await toCheckout(ready.stores.sara);
+  await filled();
+  await page.evaluate(() => { history.pushState({ depth: (history.state?.depth ?? 0) + 1 }, "", location.href); });
+  await id("checkout-back").click();
+  await page.waitForTimeout(600);
+  await priced();
+  const n = await orders();
+  await admin({ product: ROSE, price: 140 });
+  try {
+    await id("checkout-confirm").click();
+    await id("checkout-changed").waitFor();
+    assert.equal(await orders(), n);
+  } finally { await admin({ product: ROSE, price: 115 }); }
+});
+
+hers("her session ended while the checkout was open: confirming asks her to sign in, and her cart stays", async () => {
+  await nour();
+  await toCheckout(ready.stores.sara);
+  await filled();
+  const n = await orders();
+  await page.route("**/auth/v1/token**", (r) => r.fulfill({ status: 400, json: { code: "refresh_token_not_found", error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" } }));
+  await page.evaluate(() => { const k = "naturecare.customer.auth", v = JSON.parse(localStorage.getItem(k)); v.expires_at = Math.floor(Date.now() / 1000) - 10; localStorage.setItem(k, JSON.stringify(v)); });
+  await id("checkout-confirm").click();
+  await id("checkout-open-sign-in").waitFor();
+  assert.deepEqual(await cart(ready.stores.sara), [ROSE]);
+  assert.equal(await orders(), n);
+});
+
+const counts = () => page.evaluate((c) => (JSON.parse(localStorage.getItem(`naturecare.customer.cart.${c}`) || "{}").lines ?? []).map((l) => l.qty), ready.stores.sara);
+/** Raises a count and lowers it again `wait` ms later, on a slow line. */
+async function raiseAndLower(wait) {
+  await context.route("**/rpc/**", async (r) => { await new Promise((go) => setTimeout(go, 1200)); await r.continue(); });
+  await page.goto(`${BASE}/s/${ready.stores.sara}?cart`);
+  await page.getByRole("button", { name: /^زيادة عدد/ }).first().waitFor();
+  await page.waitForTimeout(4500);
+  await page.getByRole("button", { name: /^زيادة عدد/ }).first().click();
+  await page.waitForTimeout(wait);
+  assert.deepEqual(await counts(), [2]);
+  await page.getByRole("button", { name: /^إنقاص عدد/ }).first().click();
+  await page.waitForTimeout(9000);
+  assert.deepEqual(await counts(), [1]);
+  await context.unroute("**/rpc/**");
+  await page.evaluate((c) => localStorage.removeItem(`naturecare.customer.cart.${c}`), ready.stores.sara);
+  await page.reload();
+  await page.waitForTimeout(1800);
+  assert.deepEqual(await counts(), [1], "her account holds the same");
+}
+hers("a count she raises then lowers while it is still being saved stays as she left it", async () => {
+  await nour();
+  await toCheckout(ready.stores.sara);
+  await raiseAndLower(900);
+});
+shared("the same with the store open in a second tab", async () => {
+  await nour();
+  await toCheckout(ready.stores.sara);
+  const second = await context.newPage();
+  await second.goto(`${BASE}/s/${ready.stores.sara}`);
+  await id("cart-bar", second).waitFor();
+  await second.waitForTimeout(1200);
+  await page.bringToFront();
+  await raiseAndLower(2200);
+});
+
 shared("two tabs: what one ordered does not come back when she adds a product in the other", async () => {
   await nour();
   await toCheckout(ready.stores.sara);

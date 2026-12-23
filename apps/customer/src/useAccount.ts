@@ -4,7 +4,7 @@
 // her account on the device.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccountError, hasSession, linkStore, readSession, saveCart, signOut as endSession, storedUser, type Session, type StoreLine } from "./account";
-import { cartFromServer, mergeCarts, serverItems, type ServerItem } from "./checkout";
+import { cartFromServer, meetCart, mergeCarts, serverItems, type ServerItem } from "./checkout";
 import type { Cart, CartAction } from "./cart";
 import { canOrder } from "./config";
 import type { OpenStore } from "./model";
@@ -32,16 +32,27 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
   const revision = useRef(0);
   const savedItems = useRef<ServerItem[]>([]);
   const merged = useRef(false);
+  // What the device and her account both held when they last met; null before they have.
+  const base = useRef<ServerItem[] | null>(null);
+  const followed = useRef<Cart | null>(null);
+  const saving = useRef<Promise<void>>(Promise.resolve());
 
   const { dispatch } = cart;
   const latest = useRef(cart.cart);
   useEffect(() => { latest.current = cart.cart; });
+  /** Whoever was here is not any more: what this page holds of her goes. */
+  const leave = useCallback(() => {
+    if (owner.current) { forgetDrafts(); forgetOrders(); setPerson((n) => n + 1); }
+    owner.current = null; base.current = null; merged.current = false;
+    setState({ phase: "guest" });
+  }, []);
   const load = useCallback(async () => {
     try {
       const user = await storedUser();
-      if (!user) { setState({ phase: "guest" }); return null; }
+      if (!user) { leave(); return null; }
       const session = await readSession(code);
       owner.current = user;
+      if (merged.current) base.current = savedItems.current;
       revision.current = session.cart.revision;
       savedItems.current = session.cart.items;
       merged.current = false;
@@ -50,13 +61,13 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
     } catch (error) {
       if (error instanceof AccountError && /CUSTOMER_REQUIRED/.test(error.code)) {
         await endSession();
-        setState({ phase: "guest" });
+        leave();
         return null;
       }
       setState({ phase: "failed", message: error instanceof Error ? error.message : String(error) });
       return null;
     }
-  }, [code]);
+  }, [code, leave]);
 
   useEffect(() => {
     if (!canOrder()) return;
@@ -88,12 +99,9 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
     await endSession();
     await forgetCarts();
     dispatch({ type: "clear" });
-    revision.current = 0; savedItems.current = []; merged.current = false;
-    owner.current = null;
-    forgetDrafts(); forgetOrders();
-    setState({ phase: "guest" });
-    setPerson((n) => n + 1);
-  }, [dispatch]);
+    revision.current = 0; savedItems.current = [];
+    leave();
+  }, [dispatch, leave]);
 
   /** After her order: the server took the ordered lines out of her account's cart and moved its revision on, so its cart
    *  and revision are read again and nothing is saved over them with the old one. `without` takes the order's lines out of
@@ -120,31 +128,33 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
     }
   }, [code, store, dispatch, load]);
 
-  // Her account's cart meets the device's once per session read, then every change goes to her account.
+  // Her account's cart meets the device's once per session read, then every change goes to her account, one save at a time.
   const ready = state.phase === "ready" && state.session.relation === "linked" && state.session.link?.status === "open" ? state.session : null;
   useEffect(() => {
     if (!ready || !store || !cart.loaded || merged.current) return;
     merged.current = true;
-    const next = cart.cart.lines.length || cart.cart.aside?.length ? mergeCarts(cart.cart, ready.cart.items, store) : cartFromServer(code, ready.cart.items, store);
+    const next = base.current ? meetCart(cart.cart, ready.cart.items, base.current, store) : cart.cart.lines.length || cart.cart.aside?.length ? mergeCarts(cart.cart, ready.cart.items, store) : cartFromServer(code, ready.cart.items, store);
     if (next !== cart.cart) cart.dispatch({ type: "replace", cart: next });
   }, [ready, store, cart, code]);
 
   useEffect(() => {
     if (!ready || !merged.current || !cart.loaded) return;
-    const items = serverItems(cart.cart);
-    if (same(items, savedItems.current)) return;
+    if (cart.followed(cart.cart) && followed.current !== cart.cart) { followed.current = cart.cart; savedItems.current = serverItems(cart.cart); }
     const timer = setTimeout(() => {
-      void storedUser().then((user) => {
+      saving.current = saving.current.then(async () => {
+        // Compared once the save before it has landed: until then what her account holds is not known.
+        const now = serverItems(latest.current);
         // Someone else signed in from another tab: this cart is not theirs to save.
-        if (user !== owner.current) return;
-        return saveCart(code, items, revision.current).then((saved) => { revision.current = saved.revision; savedItems.current = saved.items; });
-      }).catch((error) => {
+        if (!merged.current || same(now, savedItems.current) || await storedUser() !== owner.current) return;
+        const saved = await saveCart(code, now, revision.current);
+        revision.current = saved.revision; savedItems.current = saved.items;
+      }).catch(async (error) => {
         // Another device saved since: read her account's cart again and meet it.
-        if (error instanceof AccountError && /CART_REVISION/.test(error.code)) void load();
+        if (error instanceof AccountError && /CART_REVISION/.test(error.code)) await load();
       });
     }, 600);
     return () => clearTimeout(timer);
-  }, [ready, cart.cart, cart.loaded, code, load]);
+  }, [ready, cart, code, load]);
 
   return useMemo(() => ({ state, person, signedIn, switchHere, signOut, ordered, reload: load }), [state, person, signedIn, switchHere, signOut, ordered, load]);
 }

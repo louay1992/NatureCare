@@ -21,7 +21,7 @@ import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
 import { StateGlyph, glyphDraw } from "@naturecare/ui/src/StateGlyph";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
-import { AccountError, newKey, orderAnswer, orderView, quoteOrder, readPlaces, storedUser, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
+import { AccountError, newKey, orderAnswer, orderView, quoteOrder, readPlaces, sessionUser, storedUser, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
 import { cartCount, changeText, lineKey, readCart, type Cart, type CartLine } from "../cart";
 import { attemptFor, cartAfterOrder, cartWithout, checkContact, contactPayload, deliveryOptions, differences, draftStillFits, editedSince, heldOf, lostOrder, orderedOf, quoteKey, quoteSaving, reasonThen, sameLines,
   serverItems, sentLines, type Attempt, type ContactErrors, type ContactForm, type LostAttempt, type QuoteAnswer, type SentAttempt, type ServerItem } from "../checkout";
@@ -120,12 +120,15 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   }, [user, lost]);
   // Whether this page is still open: an answer that comes after she left it is not hers to miss.
   const open = useRef(true);
-  // It closes when she goes back, not when the page has finished stepping aside.
+  // It closes when she goes back, not when the page has finished stepping aside. A Back that leads to this same address (the
+  // checkout twice in the history) leaves it open.
   useEffect(() => {
-    open.current = true;
-    const gone = () => { open.current = false; };
-    if (Platform.OS === "web") window.addEventListener("popstate", gone);
-    return () => { gone(); if (Platform.OS === "web") window.removeEventListener("popstate", gone); };
+    const web = Platform.OS === "web", at = () => (web ? window.location.pathname + window.location.search : ""), here = at();
+    let left = false;
+    const moved = () => { left ||= at() !== here; open.current = !left; };
+    moved();
+    if (web) window.addEventListener("popstate", moved);
+    return () => { open.current = false; if (web) window.removeEventListener("popstate", moved); };
   }, []);
   const linked = session?.relation === "linked" && session.link?.status === "open";
 
@@ -294,7 +297,9 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     const stop = (text?: string, again = false) => { going.current = false; setSending(false); setNotice(text ? { tone: "info", text, again } : null); };
     const payload = contactPayload(form);
     going.current = true; setSending(true);
-    if (await storedUser() !== user) { stop(); return; }
+    // Signed out, or her session ended: this page asks her to sign in. Someone else's sign-in reloads it (account.ts, followPerson).
+    const now = await sessionUser() ?? await storedUser();
+    if (now !== user) { stop(); if (!now) void account.reload(); return; }
     const lines = fixed && sentLines(store, fixed.items, ok.lines);
     // Checked and written as one step, so of two tabs confirming together the second finds the first one's order.
     const leaving = await alone(async (): Promise<SentAttempt | null> => {
