@@ -26,9 +26,9 @@
 .nv-play{justify-content:center;color:var(--onaccent);background:var(--accent);border-radius:50%;width:32px;height:32px;transition:transform .35s var(--ease)}
 .nv-play svg,.v-film svg{fill:currentColor;width:16px;height:16px}
 .nv-watch:hover .nv-play{transform:scale(1.1)}
-.nv-progress{display:block;position:absolute;top:0;right:0;left:0;height:3px;background:var(--gold);transform:scaleX(var(--read,0));transform-origin:right}
+.nv-progress{display:block;position:absolute;top:0;right:0;left:0;height:3px;background:var(--gold);transform:scaleX(0);transform-origin:right}
 .hero{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(760px,56vw,920px);display:grid;align-items:stretch;background:#eeefde;color:#0a3823}
-.hero-bg{position:absolute;inset:0;z-index:-1;background:#eeeedc url(assets/orchard.webp) no-repeat 29% 50%/100% 100%;transform:translateY(var(--drift,0))}
+.hero-bg{position:absolute;inset:0;z-index:-1;background:#eeeedc url(assets/orchard.webp) no-repeat 29% 50%/100% 100%}
 .he-inner{position:relative;width:100%;max-width:1740px;margin-inline:auto}
 .he-copy{position:absolute;top:53.5%;right:9.4%;transform:translateY(-50%);width:41%;z-index:1}
 .he-eyebrow,.p-tag{gap:9px;color:#35633a;font-weight:700;font-size:1.04rem;margin-bottom:13px}
@@ -130,6 +130,7 @@
 .pv-holder{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:clamp(18px,3.6vw,55px);max-width:780px;margin:auto}
 .pv-device{position:relative;width:clamp(204px,min(32vw,(100dvh - 175px)*.4875),340px);background:#141a16;border:2px solid #a3ab9d;padding:7px;border-radius:36px;box-shadow:0 10px 28px #11281827}
 .pv-canvas{aspect-ratio:390/800;position:relative;overflow:hidden;border-radius:28px;touch-action:pan-y pinch-zoom;background:#f6f6ee}
+.pv-face{position:absolute;inset:0}
 .pv-canvas img{display:block;width:100%;height:100%}
 .pv-spots button{position:absolute;translate:-50% -50%;width:35px;height:35px;border-radius:50%;display:grid;place-items:center}
 .pv-spots button:before,.pv-spots button:after{content:'';width:15px;height:15px;border-radius:50%;background:#eba234;border:2px solid white;box-shadow:0 0 0 1px #80500c}
@@ -185,7 +186,9 @@
  .bl-about{padding:20px}.bl-about p{font-size:.97rem}.bl-about button{font-size:.9rem}
 }
 @media(max-width:1030px){
- #nv-links{display:none}#nv-links.open{display:flex;position:absolute;top:calc(100% + 8px);right:0;border-radius:22px;background:var(--surface);max-height:68dvh;max-width:100%;width:350px;box-shadow:var(--shadow);padding:16px 22px;overflow:auto;flex-direction:column;align-items:stretch;gap:0;font-size:1rem}
+ /* Closed, it keeps its place unseen and out of reach, so it can leave as calmly as it came. */
+ #nv-links{visibility:hidden;opacity:0;translate:0 -10px;transition:opacity .16s var(--ease),translate .16s var(--ease),visibility 0s .16s;display:flex;position:absolute;top:calc(100% + 8px);right:0;border-radius:22px;background:var(--surface);max-height:68dvh;max-width:100%;width:350px;box-shadow:var(--shadow);padding:16px 22px;overflow:auto;flex-direction:column;align-items:stretch;gap:0;font-size:1rem}
+ #nv-links.open{visibility:visible;opacity:1;translate:none;transition-duration:.28s,.28s,0s;transition-delay:0s}
  #nv-links a{width:100%;min-height:47px}.nv-menu{display:inline-flex;margin-inline-start:5px}
  #hl{font-size:clamp(44px,5.7vw,58px)}.he-long #hl{font-size:36px}
  .hero{min-height:635px}.he-stage{left:26.5%;top:46%;height:clamp(334px,40.5vw,382px)}.hero-bg{background-size:auto 100%;background-position:25% center}

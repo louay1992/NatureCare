@@ -176,13 +176,21 @@ function buildGrowth(){
    stage((current+Number(b.dataset.move)+4)%4,true);update()
   }))
  }
+ // The branches lean on their own layer, and only when there is something new to show.
+ let sway=0,rise=0
+ function lean(x,y){
+  if(x===sway&&y===rise)return
+  sway=x;rise=y
+  const bough=q(art,'.ng-bough')
+  if(bough)bough.style.transform='translate('+x+'px,'+y+'px)'
+ }
  function frame(){
   raf=0
   if(!visible||reduce())return
   const r=growth.getBoundingClientRect()
   const t=clamp((innerHeight-r.top)/(r.height+innerHeight),0,1)
   if(!manual)stage(t<.35?0:t<.48?1:t<.62?2:3)
-  art.style.setProperty('--ng-parallax',Math.round((t-.5)*16)+'px')
+  lean(sway,Math.round((t-.5)*16))
  }
  const refresh=()=>{if(visible&&!raf)raf=requestAnimationFrame(frame)}
  steps.forEach((b,i)=>{
@@ -197,9 +205,9 @@ function buildGrowth(){
   if(e.pointerType!=='mouse'||reduce())return
   const bounds=art.getBoundingClientRect()
   const shift=((e.clientX-bounds.left)/bounds.width-.5)*12
-  art.style.setProperty('--ng-mouse',shift.toFixed(1)+'px')
+  lean(+shift.toFixed(1),rise)
  })
- art.addEventListener('pointerleave',()=>art.style.setProperty('--ng-mouse','0px'))
+ art.addEventListener('pointerleave',()=>lean(0,rise))
  stage(0)
  if('IntersectionObserver' in window)new IntersectionObserver(entries=>{
   visible=entries[0].isIntersecting;refresh()

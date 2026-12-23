@@ -30,15 +30,26 @@
    '<span class="s42-tag" dir="rtl"></span>'+
    '<span class="s42-box"><span></span><i></i><b dir="ltr">'+logo(32)+'</b></span>'+
    '<span class="s42-lane"><svg viewBox="0 0 160 69"><path d="M8 48 Q44 -4 70 28 T151 15" stroke="#10412c" stroke-width="7"/><path pathLength="1" d="M8 48 Q44 -4 70 28 T151 15" stroke="#ffd787" stroke-width="4"/><circle cx="8" cy="48" r="5"/><circle cx="151" cy="15" r="7"/></svg><i>'+icon('truck')+'</i></span>'+
-   '<span class="s42-coins">'+[0,1,2,3].map(i=>'<i style="--level:'+i+'"></i>').join('')+'<b>'+logo(46)+'</b></span>'+
-   '<span class="s42-team">'+icon('team')+'<span>'+[34,58,52,68,100].map((h,i)=>'<b style="height:'+h+'%;--level:'+i+'"></b>').join('')+'</span></span></span>')
+   '<span class="s42-coins">'+[0,1,2,3].map(i=>'<i></i>').join('')+'<b>'+logo(46)+'</b></span>'+
+   '<span class="s42-team">'+icon('team')+'<span>'+[34,58,52,68,100].map((h,i)=>'<b style="height:'+h+'%"></b>').join('')+'</span></span></span>')
   const art=get('.s42-art'),lane=get('.s42-lane')
+  const all=selector=>[...art.querySelectorAll(selector)]
+  const road=get('.s42-lane path+path'),truck=get('.s42-lane i'),flaps=[get('.s42-box>span'),get('.s42-box i')]
+  const coins=all('.s42-coins>i'),stamp=get('.s42-coins>b'),bars=all('.s42-team b')
   const nodes=['ring','card','jar','tag','box','lane','coins','team'].map(c=>get('.s42-'+c))
   const bar='<div class="s42-price"><label for="s42-slider">ربحك <output></output></label>'+
    '<input type="range" min="0" max="'+cap+'" step="1" id="s42-slider" aria-label="ربح القطعة بالليرة السورية">'+
    '<button type="button" class="s42-undo" aria-label="تراجعي عن آخر تعديل للربح">'+icon('right')+'تراجع</button></div>'
   const values=()=>[cost,cost+gain,cost+gain,cost+gain+50,gain,cost+gain]
   const labels=['سعر الماسك','بيع الماسك','إعلان الماسك','مع التوصيل','ربح الماسك','مبيعات الفريق']
+  // The moving parts are written one by one. A variable on their parent would restyle all of them every frame.
+  let earned=1
+  function stack(part){
+   earned=part
+   coins.forEach((coin,i)=>{coin.style.transform='translateY('+(-i*(6+6*gain/cap)*part).toFixed(2)+'cqi)'})
+   stamp.style.transform='translateY('+(-12*part).toFixed(2)+'cqi) rotate(-16deg)'
+   bars.forEach((b,i)=>{b.style.transform='scaleY('+Math.max(.14,Math.min(1,part*1.46-i*.11)).toFixed(4)+')'})
+  }
   function recalc(){
    const retail=cost+gain
    const label=money(values()[index])
@@ -46,7 +57,7 @@
    get('.s42-card strong').innerHTML=money(retail)
    get('.s42-tag').innerHTML='<small>الأساس</small>'+money(cost)
    art.style.setProperty('--sold',100*retail/(cap+cost)+'%')
-   art.style.setProperty('--gain',String(gain/cap))
+   stack(earned)
    art.toggleAttribute('data-zero',gain===0)
    if(index===1){
     const slider=get('#s42-slider')
@@ -109,32 +120,36 @@
       NC.track('story_step',{section:'showroom'})
     },190)
   }
-  let last=''
-  function paint(position,manual=false){
+  let last='',shown=0,phase=.5
+  // Scrolling eases from scene to scene. In a hand (`held`) the screen is the finger: position is where it stands,
+  // 1:1, and the art keeps the beat it had when it was picked up (`offset`) until the scene is left behind.
+  function paint(position,manual=false,held=null){
     const lite=root.dataset.lite==='true'||root.dataset.pace==='light'
     const frozen=still()||manual||NC.reduced()
-    const d=frozen?0:position-index
+    const d=frozen&&!held?0:position-index
     const sign=Math.sign(d)
     const distance=Math.abs(d)
-    const amount=distance<.5?.5*smooth((distance-.22)/.28):1-.5*smooth((.78-distance)/.28)
+    const amount=held?distance:distance<.5?.5*smooth((distance-.22)/.28):1-.5*smooth((.78-distance)/.28)
     const blend=sign*amount
     const adjacent=index+sign
-    const q=frozen?.52:clamp(d+.5)
-    const key=[index,q,lite,frozen,amount].join('/')
+    const scene=held?Math.round(position):index
+    const q=frozen?.52:held?clamp(position-scene+.5+held.offset*clamp(1-2*Math.abs(position-held.from))):clamp(d+.5)
+    shown=index+blend;phase=q
+    const key=[index,q,lite,frozen,blend].join('/')
     if(last===key)return
     last=key
-    if(amount>.0001&&stories[adjacent]){
-      const src=shot(stories[adjacent][0])
+    const beside=amount>.0001&&stories[adjacent]
+    if(beside){
+      const src=shot(beside[0])
       if(buddy.getAttribute('src')!==src)buddy.src=src
-      buddy.hidden=false
       buddy.style.transform='translate3d('+(100*blend-100*sign)+'%,0,0)'
-      main.style.transform='translate3d('+(100*blend)+'%,0,0)'
-    }else{
-      buddy.hidden=true;main.style.transform=''
     }
+    buddy.hidden=!beside
+    // Past the first or the last scene there is no neighbour, and the screen gives way a little on its own.
+    main.style.transform=beside||held&&amount>.0001?'translate3d('+(100*blend)+'%,0,0)':''
     const depth=lite||frozen?0:Math.sin(blend*Math.PI*2)
     device.style.transform=depth?'rotateY('+(-4*depth)+'deg) scale('+(1-.016*Math.abs(depth))+')':''
-    chip.style.translate=depth?(8*Math.abs(depth))+'px '+(-7*blend)+'px':''
+    chip.style.translate=depth?(8*Math.abs(depth))+'px '+(-2*depth)+'px':''
     const t=index+blend
     const delta=lite||frozen?0:Math.sin((q-.5)*Math.PI*2)
     const part=(i,v)=>{const n=nodes[i];n.hidden=v<=0;if(v>0)n.style.opacity=clamp(v)}
@@ -148,12 +163,15 @@
     part(3,1-Math.abs(1-t));part(4,packed-paid);part(5,packed-paid)
     part(6,paid-reported);part(7,reported)
     if(t>2&&t<4){
-      const prog=(index<3?0:index>3?1:journey)
-      lane.style.setProperty('--delivery',prog.toFixed(4))
-      nodes[4].style.setProperty('--fold',(73*(1-prog))+'deg')
+      const prog=(scene<3?0:scene>3?1:journey)
+      road.style.strokeDashoffset=(1-prog).toFixed(4)
+      truck.style.transform='translate('+(88*prog).toFixed(2)+'cqi,'+(-18.92*prog).toFixed(2)+'cqi)'
+      flaps.forEach((flap,i)=>{flap.style.transform='rotateY('+((i?-73:73)*(1-prog)).toFixed(2)+'deg)'})
     }
-    if(t>3)art.style.setProperty('--earned',String(frozen||lite?1:smooth((t-3.23)/.77)))
+    if(t>3)stack(frozen||lite?1:smooth((t-3.23)/.77))
   }
-  return {present,paint,open:()=>NC.fromTour(index,gain,applyPrice),profit:()=>gain}
+  // Pick up what is on screen: where the picture stands, and how far the art's own beat is from it.
+  const lift=()=>({from:shown,offset:NC.reduced()?0:phase-.5-(shown-Math.round(shown))})
+  return {present,paint,lift,open:()=>NC.fromTour(index,gain,applyPrice),profit:()=>gain}
  }
 })()

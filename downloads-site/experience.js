@@ -179,7 +179,7 @@ show.innerHTML='<div class="tour-stick"><div class="tour-land" aria-hidden="true
  '<div class="tour-deck"><button class="tour-device" aria-label="تكبير شاشة التطبيق">'+handset()+'</button><div class="tour-float" aria-hidden="true"></div></div>'+
  '<div class="tour-trail" role="group" aria-label="مراحل الجولة">'+stories.map((s,i)=>'<button aria-label="'+s[1]+'" data-stop="'+i+'"><span>'+I(s[5])+'</span><b>'+s[1]+'</b></button>').join('')+'</div>'+
  '<div class="tour-skip"><button>تخطّي الجولة '+I('down')+'</button><small>أسعار للتجربة</small></div></div></div>'
-const sticky=$('.tour-stick'),device=$('.tour-device'),marks=all('[data-stop]',show),hand=$('.he-main')
+const sticky=$('.tour-stick'),land=all('.tour-land>div',show),fading=all('.he-rear,.he-chip',hero),device=$('.tour-device'),marks=all('[data-stop]',show),hand=$('.he-main')
 const bridge=document.createElement('div')
 bridge.className='tour-transfer';bridge.setAttribute('aria-hidden','true');bridge.hidden=true;bridge.innerHTML=handset()
 document.body.append(bridge)
@@ -212,30 +212,28 @@ function select(i,animate=true){
  device.onclick=viewPage
  img.src=shot(slug);img.alt='شاشة '+tag
  selectNav();sticky.dataset.scene=i
- if(root.hasAttribute('data-manual'))sticky.style.setProperty('--sun',(i/5).toString())
+ if(root.hasAttribute('data-manual'))land[1].style.opacity=i/5
 }
-// Finish one direct gesture. A fresh pointer or a native scroll always wins.
-let settleFrame=0
-function finishSlide(from,to,instant=false){
- cancelAnimationFrame(settleFrame);settleFrame=0
- if(instant||reduced()||root.hasAttribute('data-still')||root.dataset.lite==='true'||root.dataset.pace==='light'||Math.abs(to-from)>1||from===to){
-   story.paint(to,true)
+// Finish one direct gesture, at the speed the finger left it. A fresh touch catches it, a native scroll always wins.
+let halt=null,held=null,place=0,rate=0
+function drop(){halt?.();halt=null;held=null;rate=0}
+function carryTo(at){place=at;story.paint(at,false,held)}
+function finishSlide(to,then,instant=false){
+ halt?.();halt=null
+ if(!held){held=story.lift();place=held.from}
+ const quiet=reduced()
+ if(instant||root.hasAttribute('data-still')||Math.abs(to-place)>1.2||!slide&&(quiet||root.dataset.pace==='light')){
+   drop();story.paint(to,true);then?.()
    return
  }
- const start=performance.now()
- const sample=t=>{
-   const part=clamp((t-start)/210)
-   story.paint(from+(to-from)*part)
-   settleFrame=part<1?requestAnimationFrame(sample):0
- }
- sample(start)
+ halt=NC.spring({at:place,speed:quiet?0:rate,to,response:quiet?.2:.36,near:.002,
+  draw:(at,v)=>{rate=v;carryTo(at)},done(){drop();then?.()}})
 }
 function navigate(i,restore=false){
- const origin=slide?.preview??active
  if(!Number.isFinite(i))return
  i=clamp(Math.round(i),0,5)
  select(i,!restore)
- finishSlide(origin,i,restore)
+ finishSlide(i,null,restore)
  const span=show.offsetHeight-sticky.offsetHeight
  if(span>5){
    const y=show.getBoundingClientRect().top+scrollY+span*((i+.5)/6)
@@ -251,47 +249,57 @@ $('.tour-trail').onkeydown=e=>{
  const i=e.key==='Home'?0:e.key==='End'?5:clamp(active+(['ArrowLeft','ArrowDown'].includes(e.key)?1:-1),0,5)
  navigate(i);marks[i].focus({preventScroll:true})
 }
-for(const event of ['wheel','touchstart','pointerdown'])window.addEventListener(event,()=>{jump=null;if(settleFrame){cancelAnimationFrame(settleFrame);settleFrame=0;story.paint(active)}},{passive:true})
+for(const event of ['wheel','touchstart','pointerdown'])window.addEventListener(event,()=>{jump=null;if(halt&&event==='wheel'){drop();story.paint(active)}},{passive:true})
 let suppressClick=false
 device.addEventListener('click',e=>{
  if(suppressClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}
 },true)
 device.onpointerdown=e=>{
- if(!e.isPrimary||e.button!==0){slide=null;schedule();return}
+ if(slide||!e.isPrimary||e.button!==0)return
  suppressClick=false
- slide={x:e.clientX,y:e.clientY,id:e.pointerId,axis:'',start:active,width:device.offsetWidth}
- if(device.hasPointerCapture?.(e.pointerId)===false){
-   try{device.setPointerCapture(e.pointerId)}catch{}
- }
+ // Still sliding from the last gesture: this touch catches it where it is.
+ const caught=!!halt
+ halt?.();halt=null;rate=0
+ if(!caught)held=null
+ slide={x:e.clientX,y:e.clientY,id:e.pointerId,axis:caught?'x':'',caught,start:active,width:$('.tour-glass',device).offsetWidth,trail:[]}
+ if(caught){slide.from=place;suppressClick=true}
+ try{device.setPointerCapture(e.pointerId)}catch{}
 }
+// Past the first and the last scene, and past one scene a gesture, the screen follows less and less.
+const band=over=>over*.16/(.16+over)
 function move(e){
- if(!slide||slide.id!==e.pointerId)return
+ if(slide?.id!==e.pointerId)return
  const dx=e.clientX-slide.x,dy=e.clientY-slide.y
- if(!slide.axis&&Math.hypot(dx,dy)>9){
-   slide.axis=Math.abs(dx)>Math.abs(dy)*1.42?'x':'y'
+ if(!slide.axis&&Math.hypot(dx,dy)>6){
+   slide.axis=Math.abs(dx)>Math.abs(dy)*1.2?'x':'y'
    suppressClick=true
+   if(slide.axis==='x'){held=story.lift();slide.from=held.from;slide.x=e.clientX}
  }
- if(slide.axis==='x'){
-   const shift=Math.sign(dx)*clamp(Math.abs(dx)/slide.width+.2,0,.5)
-   slide.preview=clamp(slide.start+shift,0,5)
-   story.paint(slide.preview)
- }
+ if(slide.axis!=='x')return
+ slide.trail.push([e.timeStamp,e.clientX])
+ while(slide.trail.length>1&&e.timeStamp-slide.trail[0][0]>100)slide.trail.shift()
+ const at=slide.from+(e.clientX-slide.x)/slide.width,low=Math.max(0,slide.start-1),high=Math.min(5,slide.start+1)
+ carryTo(at<low?low-band(low-at):at>high?high+band(at-high):at)
 }
 device.onpointermove=move
-device.onpointercancel=device.onlostpointercapture=e=>{
+function letGo(e,cancelled){
  if(slide?.id!==e.pointerId)return
- story.paint(active);slide=null;schedule()
-}
-device.onpointerup=e=>{
- if(slide?.id!==e.pointerId)return
- move(e)
- const dx=e.clientX-slide.x,dy=e.clientY-slide.y
- const commit=slide.axis==='x'&&Math.abs(dx)>34&&Math.abs(dx)>Math.abs(dy)*1.25
- const next=clamp(slide.start+Math.sign(dx),0,5)
- if(commit&&next!==active)navigate(next)
- else{finishSlide(slide.preview??active,active);schedule()}
+ const s=slide
+ if(s.axis==='x'){
+   const first=s.trail[0],last=s.trail.at(-1)
+   // Speed at release in scenes a second. A finger that paused has none.
+   rate=!cancelled&&last&&e.timeStamp-last[0]<70?Math.max(-11,Math.min(11,(last[1]-first[1])/Math.max(8,last[0]-first[0])*1000/s.width)):0
+   // Where that speed would carry the screen decides, so a short flick is enough and a turn back cancels.
+   const gone=place-s.start,ends=gone+rate*.499
+   const side=last&&!cancelled&&Math.abs(ends)>.4&&Math.sign(ends)===Math.sign(gone)?Math.sign(ends):0
+   const next=clamp(s.start+side,0,5)
+   if(next!==s.start||s.caught)navigate(next)
+   else finishSlide(held.from,schedule)
+ }else schedule()
  slide=null
 }
+device.onpointerup=e=>{move(e);letGo(e,false)}
+device.onpointercancel=device.onlostpointercapture=e=>letGo(e,true)
 $('.tour-skip button').onclick=()=>go('journeys')
 select(0,false);story.paint(0,true)
 // Use geometry from the two actual elements. The browser retains native scroll, including overscroll and reverse.
@@ -337,12 +345,16 @@ function update(t){
  const chapterNow=top>h*.42?0:$('#growth').getBoundingClientRect().top<h*.54&&!$('#growth').hidden||$('#voices').getBoundingClientRect().top<h*.54&&!$('#voices').hidden||end.getBoundingClientRect().top<h*.8?2:1
  if(chapter!==chapterNow){chapter=chapterNow;soundtrack()}
  if(jump&&(Math.abs(scrollY-jump.y)<2||t-jump.last>1450))jump=null
- if(inView&&span>5&&!jump&&!settleFrame&&slide?.axis!=='x'){
+ if(inView&&span>5&&!jump&&!halt&&slide?.axis!=='x'){
   const i=clamp(Math.floor(p*6),0,5)
   select(i,top<h*.25&&top+span>-h*.12&&!calm)
   story.paint(clamp(p*6-.5,0,5))
  }
- if(inView){sticky.style.setProperty('--sun',String(span>5?p:active/5));sticky.style.setProperty('--sweep',(8*p-4)+'%')}
+ if(inView){
+  const sweep=root.dataset.pace==='light'?'':'translate3d('+(8*p-4).toFixed(3)+'%,0,0)'
+  for(const layer of land)layer.style.transform=sweep
+  land[1].style.opacity=span>5?p:active/5
+ }
  if(carry){
   if(hero.classList.contains('he-opening'))$('#skip-intro').click()
   const a=hand.getBoundingClientRect(),b=device.getBoundingClientRect(),r=smooth(1-top/start),interp=(x,y)=>x+(y-x)*r
@@ -351,9 +363,12 @@ function update(t){
   bridge.style.width=device.offsetWidth+'px'
   bridge.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%) rotate('+interp(-6,0)+'deg) scale('+interp(hand.offsetWidth/device.offsetWidth,1)+')'
   $('.tour-alt',bridge).style.opacity=smooth((r-.68)/.32)
-  hero.style.setProperty('--recede',String(1-smooth(r*1.42)))
+  for(const el of fading)el.style.opacity=1-smooth(r*1.42)
  }
- if(bridge.hidden===carry){bridge.hidden=!carry;root.toggleAttribute('data-carry',carry)}
+ if(bridge.hidden===carry){
+  bridge.hidden=!carry;root.toggleAttribute('data-carry',carry)
+  if(!carry)for(const el of fading)el.style.opacity=''
+ }
  const focus=document.activeElement
  const kb=focus.matches('input,textarea,select,[contenteditable]')||focus.closest('dialog')
  dockAllowed=cta.getBoundingClientRect().bottom<72&&end.getBoundingClientRect().top>h-96&&!menu.classList.contains('open')&&!kb&&!$('dialog[open]')&&!$('.nc-reload')&&!still

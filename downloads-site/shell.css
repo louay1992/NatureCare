@@ -44,12 +44,16 @@ dialog.nc-modal{display:none;color:var(--ink);background:var(--surface);border-r
 dialog.nc-modal[open]{display:flex;flex-direction:column}
 dialog.nc-modal::backdrop{background:#071e168e;backdrop-filter:blur(7px);animation:ncVeil .24s ease-out}
 @keyframes ncVeil{from{opacity:0}}
+/* One window after another keeps the same veil. Fading it again would flash the page between them. */
+dialog.nc-modal[data-next]::backdrop{animation:none}
 .nc-modal>.nc-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 24px;min-width:0;border-bottom:1px solid var(--line);flex:none}
 .nc-modal .nc-title{font-size:clamp(17px,2vw,21px);overflow-wrap:anywhere}
 .nc-modal>.nc-body{padding:20px 24px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding:16px;scrollbar-color:var(--line) transparent}
 .nc-modal>.nc-foot{border-top:1px solid var(--line);padding:14px 24px max(17px,env(safe-area-inset-bottom));flex:none;display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;max-height:35dvh;overflow:auto}
 .nc-modal>.nc-foot:empty{display:none}
-.nc-toast{position:fixed;inset-inline:0;bottom:max(18px, env(safe-area-inset-bottom));z-index:2500;max-width:min(460px,92vw);width:fit-content;margin:auto;display:flex;align-items:center;gap:9px;padding:12px 20px;font-weight:700;background:#093a25;border:1px solid #8abc72;color:#fff;box-shadow:var(--shadow);border-radius:19px;pointer-events:none}
+.nc-toast{position:fixed;inset-inline:0;bottom:max(18px, env(safe-area-inset-bottom));z-index:2500;max-width:min(460px,92vw);width:fit-content;margin:auto;display:flex;align-items:center;gap:9px;padding:12px 20px;font-weight:700;background:#093a25;border:1px solid #8abc72;color:#fff;box-shadow:var(--shadow);border-radius:19px;pointer-events:none;opacity:0;translate:0 12px;transition:opacity .2s var(--ease),translate .2s var(--ease)}
+.nc-toast.is-on{opacity:1;translate:none;transition-duration:.28s}
+details[data-fold]{overflow:clip}
 .nc-toast.is-error{background:#762e21;border-color:#c76c54}
 .nc-modal>.nc-toast{position:absolute;bottom:12px;max-width:94%;font-size:.91rem}
 @media(max-width:640px){

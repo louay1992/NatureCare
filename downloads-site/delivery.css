@@ -32,8 +32,8 @@ dialog.dl-center{--dl-pad:clamp(16px,5.2vw,26px);--dl-pine:#0b422e;--dl-paper:#f
 .dl-topics summary{display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none;padding:calc(11px * var(--ds)) 2px;font-weight:700;min-height:48px;color:var(--ink);font-size:.96rem}
 .dl-topics summary::-webkit-details-marker{display:none}
 .dl-topics summary svg{width:20px;height:20px;transition:transform .28s var(--ease);color:var(--accent)}
-.dl-topics details[open] svg{transform:rotate(180deg)}
-.dl-topics details[open] summary{color:var(--accent)}
+.dl-topics details[open]:not([data-fold=out]) svg{transform:rotate(180deg)}
+.dl-topics details[open]:not([data-fold=out]) summary{color:var(--accent)}
 .dl-topics ol{list-style:none;counter-reset:dlStep;margin:0;padding:1px 0 14px;display:grid;gap:9px;color:var(--muted);font-size:.95rem;animation:dlText .24s var(--ease) both}
 .dl-topics li{display:flex;align-items:baseline;gap:10px}
 .dl-topics li:before{counter-increment:dlStep;content:counter(dlStep);display:inline-grid;place-items:center;flex:none;font-size:.86em;font-weight:700;min-width:26px;height:26px;border-radius:50%;background:var(--soft);color:var(--accent)}

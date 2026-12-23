@@ -16,7 +16,7 @@ function switchMenu(open){
  menu.setAttribute('aria-expanded',String(open))
  menu.innerHTML=I(open?'close':'menu')
  nav.classList.toggle('open',open)
- if(open){play(nav,[{opacity:0,transform:'translateY(-10px)'},{opacity:1,transform:'none'}]);all('a:not([hidden])',nav).forEach((el,i)=>play(el,[{opacity:0,translate:'0 -14px'},{opacity:1,translate:'0 0'}],285)?.effect.updateTiming({delay:28*i,fill:'backwards'}))}
+ if(open)all('a:not([hidden])',nav).forEach((el,i)=>play(el,[{opacity:0,translate:'0 -14px'},{opacity:1,translate:'0 0'}],285)?.effect.updateTiming({delay:28*i,fill:'backwards'}))
 }
 function syncHeader(){
  const dark=root.dataset.theme==='dark',lite=root.dataset.lite==='true'
@@ -84,24 +84,50 @@ function promotion(){
 promotion()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)promotion()})
 if(c.promo||NCConfig.get().promo?.enabled)setInterval(()=>{if(!document.hidden)promotion()},30000)
+// Sizes are read when they change, and each moving layer is written directly: scrolling asks for no layout.
+const meter=$('.nv-progress'),back=$('.hero-bg'),wide=matchMedia('(min-width:741px)')
+let pageHeight=0,homeHeight=0
+function sizes(){pageHeight=root.scrollHeight;homeHeight=home.clientHeight}
 function scrolled(){
  insideFrame=false;const y=scrollY
- const high=document.documentElement.scrollHeight-innerHeight
- bar.style.setProperty('--read',Math.min(1,Math.max(0,y/high)))
+ if(!bar.classList.contains('b42-ready'))meter.style.transform='scaleX('+Math.min(1,Math.max(0,y/(pageHeight-innerHeight)))+')'
  bar.classList.toggle('stuck',y>46)
- if(!reduced()&&y<home.clientHeight+100)home.style.setProperty('--drift',Math.round(y*.07)+'px')
+ if(!wide.matches)back.style.transform=''
+ else if(!reduced()&&y<homeHeight+100)back.style.transform='translateY('+Math.round(y*.07)+'px)'
  lastScroll=y
 }
-scrolled()
+sizes();scrolled()
+new ResizeObserver(()=>{sizes();scrolled()}).observe(main)
 window.addEventListener('scroll',()=>{if(!insideFrame){insideFrame=true;requestAnimationFrame(scrolled)}},{passive:true})
-const visible=new IntersectionObserver(rows=>rows.forEach(({target:t,isIntersecting:on})=>{
- if(on&&!t.classList.contains('nc-seen')){
-  t.classList.add('nc-seen')
-  all('[data-reveal]',t).forEach((n,i)=>{const a=play(n,[{opacity:.24,translate:'0 24px'},{opacity:1,translate:'0 0'}],580);if(a)a.effect.updateTiming({delay:i*50,fill:'backwards'})})
+// Each block waits just below the screen and enters when it arrives itself. What arrives together follows in turn.
+const waiting=new Map()
+const arrival=new IntersectionObserver(rows=>{
+ let turn=0
+ for(const {target,isIntersecting,boundingClientRect:box} of rows){
+  if(!isIntersecting)continue
+  const a=waiting.get(target)
+  arrival.unobserve(target);waiting.delete(target)
+  if(!a)continue
+  if(reduced()||box.top<0){a.cancel();continue}
+  a.effect.updateTiming({delay:45*turn++});a.play()
  }
+},{rootMargin:'0px 0px -7% 0px'})
+const nearing=new IntersectionObserver(rows=>rows.forEach(({target,isIntersecting})=>{
+ if(!isIntersecting)return
+ nearing.unobserve(target)
+ if(reduced())return
+ for(const n of all('[data-reveal]',target)){
+  if(waiting.has(n)||n.getBoundingClientRect().top<innerHeight)continue
+  const a=play(n,[{opacity:.24,translate:'0 24px'},{opacity:1,translate:'0 0'}],480)
+  if(!a)continue
+  a.effect.updateTiming({fill:'backwards'});a.pause();a.currentTime=0
+  waiting.set(n,a);arrival.observe(n)
+ }
+}),{rootMargin:'0px 0px 70% 0px'})
+const visible=new IntersectionObserver(rows=>rows.forEach(({target:t,isIntersecting:on})=>{
  t.classList.toggle('nc-on',on)
 }),{rootMargin:'0px 0px -4% 0px'})
-all('#page>section, .nc-end').forEach(n=>visible.observe(n))
+all('#page>section, .nc-end').forEach(n=>{visible.observe(n);nearing.observe(n)})
 const currentNav=new IntersectionObserver(rows=>rows.forEach(({target:t,isIntersecting:on})=>{
  if(on)all('a',nav).forEach(link=>{if(link.hash==='#'+t.id)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current')})
 }),{rootMargin:'-22% 0px -60% 0px'})
@@ -228,16 +254,21 @@ bloom.addEventListener('keydown',e=>{
 })
 function tour(g,index=0){
  const group=tours[g], n=group.length
- let current=index, timer=null,swipe,remaining=0
+ let current=index, timer=null,remaining=0
  const small=matchMedia('(max-width:750px), (max-height:630px)')
  const d=modal({title:'جولة '+names[g],width:890,className:'p-viewer',body:
-  '<div class="pv-holder"><div class="pv-device"><div class="pv-canvas"><img alt="" draggable="false"><div class="pv-spots"></div></div></div><div class="pv-copy"><div class="pv-count"><bdi></bdi> لقطة فعلية ببيانات تجريبية</div><div class="pv-blurb" aria-live="polite"></div><div class="pv-controls"><button class="nc-x pv-prev" aria-label="الشاشة السابقة">'+I('right')+'</button><button class="nc-x pv-next" aria-label="الشاشة التالية">'+I('left')+'</button><button class="nc-secondary pv-auto" aria-pressed="false">'+I('play')+' شغّلي العرض</button></div><div class="pv-extras"><button class="pv-help">'+I('eye')+'فرجيني كيف</button><button class="pv-access" data-access>'+I('phone')+E(c.cta)+'</button></div><div class="pv-options">'+group.map(([,label],i)=>'<button data-page="'+i+'">'+E(label)+'</button>').join('')+'</div><div class="pv-hint"></div></div></div>',onClose:()=>{clearInterval(timer);small.removeEventListener('change',pin)}})
- const image=$('img',d),canvas=$('.pv-canvas',d),auto=$('.pv-auto',d)
+  '<div class="pv-holder"><div class="pv-device"><div class="pv-canvas">'+'<div class="pv-face" hidden><img alt="" draggable="false"><div class="pv-spots"></div></div>'.repeat(3)+'</div></div><div class="pv-copy"><div class="pv-count"><bdi></bdi> لقطة فعلية ببيانات تجريبية</div><div class="pv-blurb" aria-live="polite"></div><div class="pv-controls"><button class="nc-x pv-prev" aria-label="الشاشة السابقة">'+I('right')+'</button><button class="nc-x pv-next" aria-label="الشاشة التالية">'+I('left')+'</button><button class="nc-secondary pv-auto" aria-pressed="false">'+I('play')+' شغّلي العرض</button></div><div class="pv-extras"><button class="pv-help">'+I('eye')+'فرجيني كيف</button><button class="pv-access" data-access>'+I('phone')+E(c.cta)+'</button></div><div class="pv-options">'+group.map(([,label],i)=>'<button data-page="'+i+'">'+E(label)+'</button>').join('')+'</div><div class="pv-hint"></div></div></div>',onClose:()=>{halt?.();clearInterval(timer);small.removeEventListener('change',pin)}})
+ const canvas=$('.pv-canvas',d),auto=$('.pv-auto',d)
+ // Three faces share the frame: slot 0 is the open screen, 1 the next (from the left), -1 the one before.
+ // `x` is how far the open screen stands from its place. The finger, the buttons and the slideshow all move it.
+ const faces=all('.pv-face',d).map(el=>({el,img:$('img',el),slot:null,page:-1,bad:false}))
+ const wrap=j=>(j+n)%n
+ let x=0,speed=0,span=1,halt=null,drag=null
  const zoom=document.createElement('button')
  zoom.className='nc-x pv-zoom';zoom.type='button'
  $('.nc-head [data-nc-close]',d).before(zoom)
  function expand(on){
-   stop()
+   stop();rest()
    zoom.setAttribute('aria-pressed',String(on))
    zoom.title=on?'تصغير الصورة':'تكبير الصورة';zoom.setAttribute('aria-label',zoom.title)
    zoom.innerHTML=I(on?'minus':'expand')
@@ -256,26 +287,86 @@ function tour(g,index=0){
   clearInterval(timer);timer=null
   auto.setAttribute('aria-pressed','false');auto.innerHTML=I('play')+' شغّلي العرض'
  }
- function show(j,source='touch'){
-  if(source!=='auto')stop()
-  if(d.classList.contains('pv-expanded'))$('.nc-body',d).scrollTop=0
-  const delta=j-current
-  current=(j+n)%n
-  const [id,title,desc]=group[current]
-  $('.pv-help',d).onclick=()=>NC.showHow(id)
-  image.alt=title;image.src=shot(id)
+function fill(face,page){
+  const [id,title]=group[page]
+  face.page=page;face.bad=false
+  face.img.alt=title;face.img.src=shot(id)
   const next=(targets[id]||[]).map(([x,y,dest])=>[x,y,group.findIndex(([slug])=>slug===dest)]).filter(([, ,i])=>i>=0)
-  $('.pv-spots',d).innerHTML=next.map(([x,y,i])=>'<button type="button" aria-label="عرض '+E(group[i][1])+'" data-page="'+i+'" style="left:'+x+'%;top:'+y+'%"></button>').join('')
+  $('.pv-spots',face.el).innerHTML=next.map(([x,y,i])=>'<button type="button" aria-label="عرض '+E(group[i][1])+'" data-page="'+i+'" style="left:'+x+'%;top:'+y+'%"></button>').join('')
+  face.spots=next.length
+ }
+ function at(slot){return faces.find(f=>f.slot===slot)}
+ function seat(slot,page){
+  let face=at(slot)
+  if(!face){
+   face=faces.find(f=>f.slot===null)||faces.filter(f=>f.slot).sort((a,b)=>Math.abs(x-b.slot*span)-Math.abs(x-a.slot*span))[0]
+   face.slot=slot
+  }
+  if(face.page!==page||face.bad)fill(face,page)
+  return face
+ }
+ function draw(next){
+  x=next
+  for(const s of new Set([Math.floor(x/span),Math.ceil(x/span)]))if(!at(s))seat(s,wrap(current+s))
+  for(const f of faces){
+   const off=f.slot===null?span:x-f.slot*span
+   f.el.hidden=Math.abs(off)>=span
+   f.el.inert=f.slot!==0
+   f.el.style.transform=off?'translate3d('+off.toFixed(2)+'px,0,0)':''
+  }
+ }
+ function rest(){
+  halt?.();halt=null;speed=0
+  for(const f of faces)if(f.slot)f.slot=null
+  if(at(0))draw(0)
+ }
+ function settle(){
+  halt?.()
+  const quiet=reduced()
+  halt=NC.spring({at:x,speed:quiet?0:speed,response:quiet?.2:.36,near:.5,draw:(p,v)=>{speed=v;draw(p)},done(){rest();ahead()}})
+ }
+ // The neighbours load before the finger asks for them, unless she is saving data.
+ function ahead(){if(root.dataset.lite!=='true'&&d.open)for(const j of [1,-1])new Image().src=shot(group[wrap(current+j)][0])}
+ // The face on that side becomes the open one. Nothing moves on screen: every place shifts by one.
+ function commit(slot,source){
+  const face=at(slot)||seat(slot,wrap(current+slot))
+  current=face.page;x-=slot*span
+  for(const f of faces)if(f.slot!==null){f.slot-=slot;if(Math.abs(f.slot)>2)f.slot=null}
+  describe(source)
+ }
+ function describe(source){
+  const [id,title,desc]=group[current],face=at(0)
+  $('.pv-help',d).onclick=()=>NC.showHow(id)
   $('.pv-count bdi',d).textContent=(current+1)+' / '+n
   $('.pv-blurb',d).innerHTML='<h3>'+E(title)+'</h3><p>'+E(desc)+'</p>'
-  $('.pv-hint',d).textContent=next.length?'المسي النقاط الذهبية أو اسحبي الشاشة لتتنقّلي.':'اسحبي الشاشة أو استخدمي الأسهم لتتنقّلي.'
+  hint(face)
   all('.pv-options button',d).forEach((b,i)=>b.setAttribute('aria-pressed',String(current===i)))
   const chosen=$('.pv-options [aria-pressed=true]',d),strip=$('.pv-options',d)
   if(strip.scrollWidth>strip.clientWidth)strip.scrollLeft+=(chosen.getBoundingClientRect().left-strip.getBoundingClientRect().left)-(strip.clientWidth-chosen.offsetWidth)/2
-  play(image,[{translate:(delta>0?'-':'')+'12% 0',opacity:.25},{translate:'0 0',opacity:1}],400)
   play($('.pv-blurb',d),[{opacity:.3,translate:'0 7px'},{opacity:1,translate:'0 0'}],300)
   if(source==='touch')fx('swipe')
   if(source!=='auto')track('feature')
+ }
+ function hint(face){
+  if(face.bad){stop();$('.pv-hint',d).innerHTML='<button data-page="'+current+'">تعذّر فتح الصورة، أعيدي المحاولة</button>'}
+  else $('.pv-hint',d).textContent=face.spots?'المسي النقاط الذهبية أو اسحبي الشاشة لتتنقّلي.':'اسحبي الشاشة أو استخدمي الأسهم لتتنقّلي.'
+ }
+ function show(j,source='touch',cut=false){
+  if(source!=='auto')stop()
+  if(d.classList.contains('pv-expanded'))$('.nc-body',d).scrollTop=0
+  const slot=j>current?1:-1,page=wrap(j)
+  span=canvas.clientWidth+10
+  if(source==='start'||page===current||cut||reduced()){
+   rest()
+   if(source!=='start'&&page===current&&!at(0).bad)return
+   current=page;seat(0,page);draw(0);describe(source)
+   if(source!=='start'&&!cut)play(at(0).el,[{opacity:.25},{opacity:1}],150)
+   ahead();return
+  }
+  if(Math.abs(x-slot*span)>span*1.6)rest()
+  const face=at(slot)
+  if(face&&face.page!==page)face.slot=null
+  seat(slot,page);commit(slot,source);draw(x);settle()
  }
  d.addEventListener('click',e=>{
   const b=e.target.closest('[data-page]')
@@ -291,15 +382,55 @@ function tour(g,index=0){
   function advance(){if(!d.open||document.hidden||--remaining<=0)return stop();show(current+1,'auto')}
   timer=setInterval(advance,3850);advance()
  }
- canvas.addEventListener('pointerdown',e=>{if(!e.target.closest('button')){swipe=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)}})
- canvas.onpointerup=e=>{
-  if(!swipe)return
-  const [x,y]=swipe,dx=e.clientX-x;swipe=null
-  if(Math.abs(dx)>27&&Math.abs(dx)>Math.abs(e.clientY-y))show(current+(dx>0?1:-1))
+// While the finger is down the screen is the finger, 1:1. A screen still sliding is caught where it is.
+ canvas.addEventListener('pointerdown',e=>{
+  if(drag||!e.isPrimary||e.button!==0)return
+  const caught=!!halt
+  halt?.();halt=null;speed=0
+  span=canvas.clientWidth+10
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,from:x,on:false,trail:[]}
+  if(caught)grab(e)
+ })
+ function grab(e){
+  stop()
+  drag.on=true;drag.x=e.clientX
+  try{canvas.setPointerCapture(e.pointerId)}catch{}
  }
- canvas.onpointercancel=()=>swipe=null
- d.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();show(current+(e.key==='ArrowLeft'?1:-1))}})
- image.onerror=()=>{stop();$('.pv-hint',d).innerHTML='<button data-page="'+current+'">تعذّر فتح الصورة، أعيدي المحاولة</button>'}
+ canvas.addEventListener('pointermove',e=>{
+  if(e.pointerId!==drag?.id)return
+  if(!drag.on){
+   const dx=Math.abs(e.clientX-drag.x),dy=Math.abs(e.clientY-drag.y)
+   if(dx<6&&dy<6)return
+   if(dx<dy*1.2){drag=null;return}
+   grab(e)
+  }
+  drag.trail.push([e.timeStamp,e.clientX])
+  while(drag.trail.length>1&&e.timeStamp-drag.trail[0][0]>100)drag.trail.shift()
+  draw(drag.from+e.clientX-drag.x)
+  // Carried past a whole screen: that one is open now, and the finger goes on to the next.
+  if(Math.abs(x)>=span){const side=Math.sign(x);commit(side,'drag');drag.from-=side*span;draw(x)}
+ })
+ function drop(e,cancelled){
+  if(e.pointerId!==drag?.id)return
+  const s=drag;drag=null
+  if(!s.on)return
+  const first=s.trail[0],last=s.trail.at(-1)
+  // Speed at release, not the average of the drag. A finger that paused has none.
+  speed=!cancelled&&last&&e.timeStamp-last[0]<70?Math.max(-2600,Math.min(2600,(last[1]-first[1])/Math.max(8,last[0]-first[0])*1000)):0
+  // Where that speed would carry the screen decides, so a short flick is enough and a turn back cancels.
+  const ends=x+speed*.499,side=Math.sign(ends)
+  if(last&&!cancelled&&Math.abs(ends)>span*.4&&side===Math.sign(x)){commit(side,'touch');draw(x)}
+  settle()
+ }
+ canvas.addEventListener('pointerup',e=>drop(e,false))
+ canvas.addEventListener('pointercancel',e=>drop(e,true))
+ // A touch belongs to the picture until the frame takes it over: that hand-over is not a loss.
+ canvas.addEventListener('lostpointercapture',e=>{if(e.target===canvas)drop(e,true)})
+ d.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();show(current+(e.key==='ArrowLeft'?1:-1),'touch',e.repeat)}})
+ for(const f of faces){
+  f.img.onerror=()=>{f.bad=true;if(f.slot===0)hint(f)}
+  f.img.onload=()=>{if(f.bad){f.bad=false;if(f.slot===0)hint(f)}}
+ }
  show(index,'start')
 }
 NC.tour=tour

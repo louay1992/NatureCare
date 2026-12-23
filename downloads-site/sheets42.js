@@ -25,7 +25,7 @@ function attach(d,finish){
  let question=null,pull=null,latch=false,exiting=false,dragExit=false
  // The sheet's own offset (px), its speed (px/s), the way out of the screen, and the running spring.
  let y=0,speed=0,room=0,spring=0,leaving=false
- let reportEdited=false,retain=null,lastField
+ let reportEdited=false,retain=null,under,lastField
  const baseline=new WeakMap(),changed=new Set(),ctrl=new AbortController()
  const at={x:scrollX,y:scrollY}
  const restoreFocus=node=>{if(node?.isConnected)node.focus?.({preventScroll:true})}
@@ -96,6 +96,8 @@ function attach(d,finish){
   const close=()=>{
    exiting=true
    if(dragExit){leave();return}
+   // Back to the window beneath: the veil and the sheet stay, only the contents step back.
+   if(retain){under=d.getBoundingClientRect();finish(true);return}
    d.classList.add('s42-exit');finish()
   }
   if(pending()){settle();dragExit=false;ask(close)}
@@ -154,17 +156,17 @@ function attach(d,finish){
  function leave(){
   leaving=true
   room=Math.max(1,innerHeight-d.getBoundingClientRect().top+y)
-  if(N.reduced()){finish(0,true);return}
+  if(N.reduced()){finish(true);return}
   // The target lies past the edge so the sheet crosses it still moving.
   glide(room+90,1,.3,()=>{
    if(y<room)return false
-   finish(0,true);return true
+   finish(true);return true
   })
  }
  function abandon(){
   const old=pull;pull=null
   if(old&&d.hasPointerCapture(old.id))d.releasePointerCapture(old.id)
-  if(leaving){if(document.hidden)finish(0,true);return}
+  if(leaving){if(document.hidden)finish(true);return}
   if(document.hidden)rest()
   else if(old?.moving){speed=0;settle()}
  }
@@ -259,11 +261,11 @@ function attach(d,finish){
    const pos=body.scrollTop,field=document.activeElement
    d.addEventListener('close',e=>e.stopImmediatePropagation(),{once:true,capture:true})
    d.close();d.remove()
-   return ()=>{
+   return from=>{
     document.body.append(d)
     d.showModal();body.scrollTop=pos
     restoreFocus(field)
-    N.play(d,[{opacity:.6,transform:'translateX(-14px)'},{opacity:1,transform:'none'}],240)
+    N.arrive(d,from,true)
    }
   },
   transfer(){const x=retain;retain=null;return x},
@@ -271,7 +273,7 @@ function attach(d,finish){
    ctrl.abort();intake.disconnect();cancelAnimationFrame(spring)
    changed.clear();controllers.delete(d)
    if(document.querySelector('dialog[open]'))return
-   if(retain){retain();return}
+   if(retain){retain(under);return}
    if(exiting&&(Math.abs(scrollY-at.y)>.5||Math.abs(scrollX-at.x)>.5))scrollTo({top:at.y,left:at.x,behavior:'instant'})
   }
  }

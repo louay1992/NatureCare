@@ -12,11 +12,11 @@
 #anchor-cta:hover{scale:1.035}#anchor-cta:active{scale:.965;transition-duration:var(--press-in)}#anchor-cta:hover svg{animation:dlHint .56s var(--ease)}
 @keyframes ctaLift{from{translate:0 32px;opacity:0}}
 #showroom{height:calc(100svh + 185svh);position:relative;background:#0b281c;scroll-margin-top:-86px}
-.tour-stick{position:sticky;top:0;height:100svh;isolation:isolate;display:grid;place-items:center;color:#fffdf2;overflow:clip;--sun:0;--sweep:0%}
+.tour-stick{position:sticky;top:0;height:100svh;isolation:isolate;display:grid;place-items:center;color:#fffdf2;overflow:clip}
 .tour-land,.tour-land>div,.tour-land:after{position:absolute;inset:0;z-index:-1}
-.tour-land>div{inset:-2% -6%;transform:translate3d(var(--sweep),0,0);background:url(assets/dusk.webp) center center / cover no-repeat}
+.tour-land>div{inset:-2% -6%;background:url(assets/dusk.webp) center center / cover no-repeat}
 .tour-land>div:first-child{filter:hue-rotate(22deg) saturate(.66);opacity:1}
-.tour-land>div+div{opacity:var(--sun)}
+.tour-land>div+div{opacity:0}
 .tour-land:after{content:"";background:linear-gradient(90deg,rgba(8,33,22,.95),rgba(8,36,22,.72) 18%,rgba(6,33,18,.07) 44%,rgba(6,33,18,.48) 61%,rgba(8,36,22,.93) 87%),linear-gradient(0deg,#071e17bd,transparent 50%,#061b1426)}
 .tour-grid{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(300px,1fr) minmax(0,.78fr);gap:3%;align-items:center;position:relative;padding:94px 0 70px;height:100%;grid-template-rows:minmax(0,1fr)}
 .tour-column{max-width:465px}
@@ -43,7 +43,6 @@
 .tour-float .nc-icon,.jh-cue{display:grid;width:39px;height:39px;padding:8px;background:#ebf5dc;color:#266c38;border-radius:50%}
 .tour-float small{color:#526752}.tour-float bdi{font-size:1.35em}.tour-float b{white-space:nowrap}
 [data-carry] :is(.tour-device,.tour-float,.he-main){opacity:0!important}
-[data-carry] .he-stage :is(.he-rear,.he-chip){opacity:var(--recede)}
 .tour-trail{display:grid;gap:clamp(6px,1.8svh,26px);justify-self:center}
 .tour-trail button{gap:16px;font-weight:400;font-size:1.03rem;line-height:1.2;color:#f3f8eb;transition:color .27s,transform .33s,scale var(--press-out) var(--ease);min-height:44px;text-align:start}
 .tour-trail span{display:grid;place-items:center;height:clamp(40px,6.2svh,56px);aspect-ratio:1;border:1px solid #ecf1dd70;border-radius:50%;background:#092d20a1;transition:background .37s,border .37s,scale .37s}
@@ -112,7 +111,6 @@
 [data-pace=calm] *,[data-pace=calm] *:before,[data-pace=calm] *:after{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-property:opacity!important;transition-duration:.15s!important;transition-delay:0s!important}
 :is([data-pace=light],[data-lite=true]) :is(.he-phone,.tour-land>div,.nv-bar){filter:none;backdrop-filter:none}
 :is([data-lite=true],[data-pace=light],[data-pace=calm]) :is(.tour-float,.he-chip,.he-scroll svg,.nv-sound i){animation:none}
-[data-pace=light] .tour-land>div{transform:none}
 [data-manual] #showroom{height:auto;scroll-margin-top:0}
 [data-manual] .tour-stick{position:relative;height:auto;min-height:0}
 [data-manual] .tour-grid{grid-template-rows:auto;height:auto;min-height:560px;padding-block:64px 88px}

@@ -131,7 +131,7 @@ function initPanel(){
  help.innerHTML='<div class="nc-wrap cr-grid"><div class="cr-aside"><div class="cr-eyebrow">'+I('help')+' مركز المساعدة</div><h2>وين علقتِ؟</h2><p>من تسجيل الدخول لأول طلب، منمشي معك خطوة بخطوة.</p><div class="cr-offer">'+action('ask','<span class="cr-orbit">'+L(42,'idle')+'</span><span>احكي مع المساعد<small>اكتبي، احكي، أو فرجيني لقطة</small></span>'+I('left'),'cr-ask')+action('check',I('shield')+' فحص الجهاز','cr-alt')+action('guide',I('phone')+' دليل التثبيت','cr-alt')+action('library',I('eye')+' فرجيني كيف'+'<small>٢١ شاشة من التطبيقين</small>'+I('left'),'cr-panelhow')+'</div></div><div class="cr-faq"><div class="cr-search">'+I('search')+'<input type="search" maxlength="90" autocomplete="off" aria-label="ابحثي في الحلول" placeholder="جرّبي «ما وصلني الرمز»">'+ico('reset-search','close','مسح البحث','cr-clear')+'</div><div class="cr-match" role="status"></div><div class="cr-list"></div>'+action('more','المزيد','cr-link cr-more')+'</div></div>'
  help.addEventListener('click',onClick)
  $('.cr-search input',help).addEventListener('input',renderFAQ)
- $('.cr-list',help).addEventListener('toggle',event=>{if(event.target.open){for(const d of help.querySelectorAll('details'))if(d!==event.target)d.open=false}},true)
+ $('.cr-list',help).addEventListener('toggle',event=>{if(event.target.open){for(const d of help.querySelectorAll('details'))if(d!==event.target)NC.fold(d,false)}},true)
  renderFAQ()
  const fab=document.createElement('button')
  fab.type='button';fab.className='cr-fab';fab.setAttribute('aria-label','مساعد ناتشر كير');fab.title='مساعد ناتشر كير'

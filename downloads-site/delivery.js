@@ -115,9 +115,10 @@ NC.install=function(mode){
    if(summary){
      NC.fx('tab')
      if(!summary.parentNode.open){
-       body.querySelectorAll('details[open]').forEach(item=>{item.open=false})
+       body.querySelectorAll('details[open]').forEach(item=>NC.fold(item,false))
        NC.track('install_help')
-       requestAnimationFrame(()=>{if(summary.isConnected)summary.parentNode.scrollIntoView({block:'nearest',behavior:NC.reduced()?'instant':'smooth'})})
+       // The block has its full height only once it has finished opening.
+       setTimeout(()=>{if(summary.isConnected)summary.parentNode.scrollIntoView({block:'nearest',behavior:NC.reduced()?'instant':'smooth'})},NC.reduced()?0:260)
      }
      return
    }

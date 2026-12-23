@@ -24,7 +24,7 @@
 .ng-canvas{position:relative;isolation:isolate;grid-column:2;grid-row:1/3;width:100%;max-width:596px;aspect-ratio:560/540;overflow:hidden;border-radius:48% 48% 6% 6% / 36% 36% 6% 6%;margin:auto;background:#decaa4;box-shadow:0 24px 48px -30px #172c1742}
 .ng-orchard{display:block;width:100%;height:auto}
 .ng-canvas::after{content:"";pointer-events:none;position:absolute;inset:0;box-shadow:inset 1px 1px 3px #fff4d8a8,inset 0 -8px 22px #75562a12;border-radius:inherit}
-.ng-orchard .ng-bough{transform:translate(var(--ng-mouse,0px),var(--ng-parallax,0px));transition:transform .72s var(--ease)}
+.ng-orchard .ng-bough{transition:transform .72s var(--ease)}
 .ng-orchard .ng-fruit,.ng-orchard .ng-flower{transform:scale(.05) rotate(-50deg);opacity:0;transition:transform .52s var(--ease),opacity .36s ease}
 .ng-orchard .ng-mature,.ng-orchard .ng-sapling,.ng-orchard .ng-extra,.ng-orchard .ng-sprout{transform-origin:50% 67%;transition:transform .94s var(--ease),opacity .52s ease}
 .ng-orchard .ng-mature,.ng-orchard .ng-sapling,.ng-orchard .ng-extra{opacity:0;transform:scale(.28,.15)}
@@ -116,7 +116,7 @@
 .ng-fine summary{display:flex;align-items:center;gap:6px;list-style:none;cursor:pointer;min-height:44px}
 .ng-fine summary::-webkit-details-marker{display:none}
 .ng-fine summary svg{transition:rotate .3s}
-.ng-fine[open] summary svg{rotate:180deg}
+.ng-fine[open]:not([data-fold=out]) summary svg{rotate:180deg}
 .ng-fine p{margin-top:4px;line-height:1.8}
 .ng-equation{color:var(--accent);font-weight:700}
 .ng-scenarios{display:grid;gap:14px;min-width:0}
@@ -351,7 +351,7 @@
 .ngd-options button:hover small svg{transform:translateX(-4px)}
 .ngd-explain summary,.ngd-row summary,.ngd-weeks summary{cursor:pointer;list-style:none;min-height:44px;font-weight:700;color:var(--accent)}
 :is(.ngd-explain,.ngd-try) summary::-webkit-details-marker,.ngd-dialog summary::-webkit-details-marker{display:none}
-:is(.ngd-explain,.ngd-try)[open] summary svg,.ngd-dialog details[open] summary svg{rotate:180deg}
+:is(.ngd-explain,.ngd-try)[open]:not([data-fold=out]) summary svg,.ngd-dialog details[open]:not([data-fold=out]) summary svg{rotate:180deg}
 .ngd-explain>div{color:var(--muted);max-width:68ch;line-height:1.84;margin-block:7px 12px}
 .ngd-explain>div p{margin-bottom:9px}
 .ngd-caveat{margin-top:2px}
