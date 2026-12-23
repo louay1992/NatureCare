@@ -12,11 +12,11 @@ export const tabCatalog = {
 } as const;
 export type TabId = keyof typeof tabCatalog;
 export const tabIds = Object.keys(tabCatalog) as TabId[];
-export const defaultTabs: TabId[] = ["home", "orders", "stock", "account"];
+export const defaultTabs: TabId[] = ["home", "stock", "orders", "account"];
 export const SLOTS = 4;
 
 export const tabPresets: { id: string; label: string; tabs: TabId[]; hint: string }[] = [
-  { id: "delivery", label: "التوصيل", tabs: ["home", "orders", "stock", "account"], hint: "الافتراضي" },
+  { id: "delivery", label: "التوصيل", tabs: ["home", "stock", "orders", "account"], hint: "الافتراضي" },
   { id: "cash", label: "القبض", tabs: ["home", "orders", "withdrawals", "account"], hint: "لمن يسلّم طلبات القبض كثيراً" },
   { id: "warehouse", label: "المستودع", tabs: ["orders", "stock", "stock-transfers", "account"], hint: "للجرد والاستلام" },
   { id: "seller", label: "البائع", tabs: ["home", "orders", "profits", "account"], hint: "مع أرباحي الخاصة" },

@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { Image, Pressable, TextInput, View } from "react-native";
+import { Image, Modal, Pressable, TextInput, View } from "react-native";
 import { amount, cashDue, money } from "../domain/model";
 import type { Order, Stock } from "../domain/types";
-import { Button, Icon, Text, useTheme } from "./primitives";
+import { Button, Icon, Sheet, Text, useTheme } from "./primitives";
 
 // Keep the three frequent actions together without shrinking a full sentence on narrow phones.
 export function OrderTool({ label, title, icon, onPress, disabled=false, primary=false, testID, expanded }:
@@ -19,8 +19,8 @@ export function OrderTool({ label, title, icon, onPress, disabled=false, primary
   </Pressable>;
 }
 
-export function ProductCheck({ order, stock, children, onExit }: {
-  order:Order; stock:Stock[]; children?:React.ReactNode; onExit?:()=>void;
+export function ProductCheck({ order, stock, children, onExit, compact }: {
+  order:Order; stock:Stock[]; compact?:boolean; children?:React.ReactNode; onExit?:()=>void;
 }) {
   const {s,colors} = useTheme();
   const [index,setIndex] = useState<number|null>(onExit&&order.order_items.length?0:null);
@@ -34,11 +34,14 @@ export function ProductCheck({ order, stock, children, onExit }: {
   const src=item?.product_id && images?.get(item.product_id);
   if(!item||index===null)return <View style={[s.row,{gap:6,alignItems:"stretch",flexWrap:"wrap"}]}>
     {children}
-    {!!lines.length && <OrderTool testID="order-eye" icon="eye" label="صور المنتجات ومطابقتها"
+    {compact&&!!lines.length?<Pressable testID="order-eye" accessibilityRole="button" accessibilityLabel="صور المنتجات ومطابقتها"
+      style={[s.row,{minHeight:44,gap:5,borderRadius:12,paddingHorizontal:10,backgroundColor:colors.soft}]} onPress={()=>setIndex(0)}>
+      <Icon name="eye" size={18}/><Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>{checked.length?checked.length+" / "+lines.length:lines.length>1?"الصور":"الصورة"}</Text>
+    </Pressable>:!!lines.length && <OrderTool testID="order-eye" icon="eye" label="صور المنتجات ومطابقتها"
       title={checked.length?"طابقت "+checked.length+" من "+lines.length:"الصور"} onPress={()=>setIndex(0)}/>}
   </View>;
   const done=checked.includes(item.id);
-  return <View style={{gap:6,backgroundColor:colors.card,padding:10,borderRadius:16}}>
+  const panel=<View style={{gap:6,backgroundColor:colors.card,padding:10,borderRadius:16}}>
     <View style={[s.row,{gap:8,flexWrap:"wrap"}]}>
       <Text style={{flex:1,fontWeight:"700"}}>{item.products.name} × {item.qty}</Text>
       <Text>{index+1} من {lines.length}</Text>
@@ -57,6 +60,9 @@ export function ProductCheck({ order, stock, children, onExit }: {
     </View>
     <Text style={s.muted}>طابقت {checked.length} من {lines.length} · فحص مؤقت لا يسجّل التسليم</Text>
   </View>;
+  return compact?<Modal visible transparent onRequestClose={()=>setIndex(null)}>
+    <Sheet title="صور المنتجات ومطابقتها" edge onClose={()=>setIndex(null)}>{panel}</Sheet>
+  </Modal>:panel;
 }
 
 export function CashCheck({ order,currency,inline=false }:{order:Order;currency:string;inline?:boolean}){

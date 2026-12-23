@@ -109,7 +109,7 @@ function Pin({ saved, onPress }: { saved: boolean; onPress: () => void }) {
 export function OrderCard({
   order: o,
   customerReply,
-  joined,
+  joined,lead=false,
   stock,
   currency,
   business,
@@ -146,6 +146,7 @@ export function OrderCard({
   order: Order;
   customerReply?: OrderReply;
   joined?: "last" | "middle";
+  lead?:boolean;
   stock?:Stock[];
   currency: string;
   business: string;
@@ -413,6 +414,7 @@ export function OrderCard({
             onPress={e=>{if(isTap(e))setImages(true)}} style={[styles.quick, {width:width<=350?44:48}]}><Icon name="eye" size={19}/></Pressable>}
           {showContacts&&!!dial&&<Pressable accessibilityRole="button" accessibilityLabel="اتصال" onPress={e=>{if(isTap(e))link("tel:"+dial)}}
             style={[styles.quick,{width:width<=350?44:48}]}><View style={[styles.quickPhone,{backgroundColor:colors.successFill}]}><Icon name="phone" size={18} color={colors.green}/></View></Pressable>}
+          {lead&&destination&&<Pressable accessibilityRole="button" accessibilityLabel="الخريطة" onPress={e=>{if(isTap(e))link(destination)}} style={[styles.quick,{width:44}]}><Icon name="pin" size={19}/></Pressable>}
           <Pressable accessibilityRole="button" accessibilityLabel={"إجراءات الطلب "+o.order_no} onPress={e=>{if(isTap(e))openMenu()}}
             style={[styles.quick,{width:width<=350?44:48}]}><Icon name="more" size={20}/></Pressable>
         </View>:null;
@@ -431,7 +433,10 @@ export function OrderCard({
     <View {...(compactReply?events:{})} testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, padding: dense ? 8 : comfy ? 16 : 12, gap: dense ? 3 : comfy ? 10 : 6 },compactReply&&{gap:0,borderRadius:16,paddingTop:dense?5:6.15,paddingHorizontal:width<360?6:8,paddingBottom:0},joined&&{
       borderRadius:0,borderTopWidth:0,borderBottomWidth:joined==="last"?1:0,borderColor:colors.primary,elevation:0,shadowOpacity:0,
       borderBottomRightRadius:joined==="last"?16:0,borderBottomLeftRadius:joined==="last"?16:0,paddingHorizontal:width<360?8:dense?10:12,
-    }]}>
+    },lead&&{borderColor:colors.primary,paddingHorizontal:10,paddingBottom:5,borderRadius:19}]}>
+      {lead&&<View style={[s.row,{gap:5,justifyContent:"flex-start",paddingVertical:1}]}>
+        <Icon name="motorcycle" size={16}/><Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>المحطة التالية</Text>
+      </View>}
       {compactReply?
         <View style={[s.row,{gap:6,minHeight:49}]}>
           <View style={{flex:1,minWidth:0}}>
@@ -736,9 +741,9 @@ export function OrderCard({
             if(checkRevision)return onOps("revision",o);
             if(dueCall)return link("tel:"+dial);
             return action?onAction(o,action):onDetail(o);
-          }} style={({pressed})=>[s.row,{minHeight:48,gap:6,flex:1,opacity:pressed||action&&actionsDisabled?.65:1}]}>
-          <Icon name={stopped?"lock":checkRevision?"edit":dueCall?"clock":action?travelIcon:"box"} size={17} color={stopped?colors.red:checkRevision?colors.warning:colors.primary}/>
-          <Text style={{flexShrink:1,color:stopped?colors.red:checkRevision?colors.warning:colors.primary,fontSize:12.96,fontWeight:"700"}}>{shortcut}</Text>
+          }} style={({pressed})=>[s.row,{minHeight:48,gap:6,flex:1,backgroundColor:lead?colors.action:"transparent",borderRadius:13,justifyContent:lead?"center":"flex-start",opacity:pressed||action&&actionsDisabled?.65:1}]}>
+          <Icon name={stopped?"lock":checkRevision?"edit":dueCall?"clock":action?travelIcon:"box"} size={17} color={lead?"#fff":stopped?colors.red:checkRevision?colors.warning:colors.primary}/>
+          <Text style={{flexShrink:1,color:lead?"#fff":stopped?colors.red:checkRevision?colors.warning:colors.primary,fontSize:12.96,fontWeight:"700"}}>{shortcut}</Text>
         </Pressable>
         {tools}
       </View>}

@@ -61,7 +61,7 @@ test("every hardware Back passes back", () => {
 
 test("every on-screen Back passes back", () => {
   const backs = [...app.matchAll(/\b(?:onBack|onExit)=\{\(\)\s*=>\s*([^}]+)\}/g)].map((m) => m[1]);
-  const bars = [...app.matchAll(/<BackBar[^>]*?onPress=\{\(\)\s*=>\s*([^}]+)\}/g)].map((m) => m[1]);
+  const bars = [...app.matchAll(/<(?:BackBar|Tool icon="back")[^>]*?onPress=\{\(\)\s*=>\s*([^}]+)\}/g)].map((m) => m[1]);
   assert.ok(backs.length >= 16, `found ${backs.length} onBack/onExit handlers`);
   assert.ok(bars.length >= 4, `found ${bars.length} BackBar handlers`);
   for (const call of [...backs, ...bars]) assert.match(call, /^navigateBack\(|, "back"\)$/, call);

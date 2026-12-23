@@ -182,8 +182,7 @@ const variants = {
       // The look of this run, through the app's own preferences.
       if (v.theme !== "cedar" || v.font || v.density) {
         await page.getByTestId("tab-account").click();
-        await page.getByTestId("open-hub").click();
-        await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+        await page.getByTestId("account-preferences").click();
         await page.getByTestId("pref-sections").waitFor();
         if (v.theme !== "cedar") await page.getByTestId("theme-" + v.theme).click();
         if (v.font) await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
@@ -264,6 +263,7 @@ const variants = {
       await shot("02-finance-quick-actions", 900); await fits("finance");
       if (v.full) {
         await page.getByTestId("open-hub").click();
+        await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
         await page.getByTestId("hub-invest-deposits").scrollIntoViewIfNeeded();
         await shot("03-hub-entry");
         await page.getByTestId("notifications-button").click();
@@ -381,6 +381,7 @@ const variants = {
 
       // ───── The money views ─────
       await page.getByTestId("custody-fab").click();
+      await page.getByTestId("period-total-0").click();
       await page.getByTestId("summary-invest").waitFor();
       await page.getByTestId("summary-invest").scrollIntoViewIfNeeded();
       await shot("28-finance-summary", 900); await fits("finance summary");
