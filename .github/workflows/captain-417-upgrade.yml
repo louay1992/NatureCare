@@ -1,4 +1,4 @@
-name: Verify signed Captain 4.1.7 on Android 13 with ARM support
+name: Verify signed Captain 4.1.7 on Android 13 ARM64
 on:
   push:
     branches: ['verify/captain-417-signed']
@@ -8,8 +8,8 @@ permissions:
   actions: read
 jobs:
   verify:
-    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'e745903292fd07a67fe9241b27b2ca72e4f10d47'
-    runs-on: ubuntu-24.04
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == 'fa7787b31de9cb76e7578cf6af0c6d5227834ca2'
+    runs-on: macos-15
     timeout-minutes: 32
     strategy:
       fail-fast: false
@@ -34,7 +34,7 @@ jobs:
           test "$(cat candidate/APP_SOURCE_COMMIT.txt)" = 046274c5d582a354fa8014b68640b9eb3ae007bf
           test "$(cat candidate/SOURCE_TREE.txt)" = 3decc3344dad576a20ff9b429a318a90909f55c1
           python3 restore-captain.py
-          echo '893aa5324bacf9e045c89b3adb1203dc86fac71af6b6afb3a3ad7d1a103e1051  Delivery-Captain-4.1.7.apk' | sha256sum -c -
+          echo '893aa5324bacf9e045c89b3adb1203dc86fac71af6b6afb3a3ad7d1a103e1051  Delivery-Captain-4.1.7.apk' | shasum -a 256 -c -
           mkdir old
           (
             cd old
@@ -42,10 +42,10 @@ jobs:
             for file in restore-captain.py captain-public-signature.json; do
               gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/$file?ref=d672ee90b53816501d58a48b0220681317b94154" > "$file"
             done
-            echo '72a13c3eca4f40920efeed855ad7362d764b465e2c5f4224d72c563bbb44ce03  restore-captain.py' | sha256sum -c -
-            echo 'c178933757b4220d9f6b30ed5cb658a66851b37c699c044d0c85e50a3d15d9e2  captain-public-signature.json' | sha256sum -c -
+            echo '72a13c3eca4f40920efeed855ad7362d764b465e2c5f4224d72c563bbb44ce03  restore-captain.py' | shasum -a 256 -c -
+            echo 'c178933757b4220d9f6b30ed5cb658a66851b37c699c044d0c85e50a3d15d9e2  captain-public-signature.json' | shasum -a 256 -c -
             python3 restore-captain.py
-            echo 'c29af49c8e257f77af976147d22ce40d180c7ac251adebfff71ad6bee1779a9d  Delivery-Captain-4.1.6.apk' | sha256sum -c -
+            echo 'c29af49c8e257f77af976147d22ce40d180c7ac251adebfff71ad6bee1779a9d  Delivery-Captain-4.1.6.apk' | shasum -a 256 -c -
             mv Delivery-Captain-4.1.6.apk ../previous.apk
           )
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
@@ -67,23 +67,32 @@ jobs:
       - name: Start Android API ${{ matrix.api }}
         run: |
           set -euo pipefail
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          uname -m
+          test "$(uname -m)" = arm64
           manager="$ANDROID_HOME/cmdline-tools/latest/bin"
           # The generic API 33 image rejected the preceding ARM APK before the upgrade.
-          image='system-images;android-33;google_apis_playstore;x86_64'
+          image='system-images;android-33;google_apis;arm64-v8a'
           "$manager/sdkmanager" --install "$image" 'emulator' >/dev/null
-          grep -E '^(Pkg.Revision|SystemImage.Abi|AndroidVersion.ApiLevel)' "$ANDROID_HOME/system-images/android-33/google_apis_playstore/x86_64/source.properties"
+          grep -E '^(Pkg.Revision|SystemImage.Abi|AndroidVersion.ApiLevel)' "$ANDROID_HOME/system-images/android-33/google_apis/arm64-v8a/source.properties"
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$manager/avdmanager" create avd --name captain-upgrade --package "$image" --device pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 180 adb wait-for-device
-          for attempt in $(seq 1 90); do
-            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then exit 0; fi
-            sleep 3
+          # Hosted Apple Silicon may not expose nested hardware acceleration.
+          accel=(-accel on)
+          if ! "$ANDROID_HOME/emulator/emulator" -accel-check; then accel=(-accel off); fi
+          logfile="$RUNNER_TEMP/emulator.log"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade "${accel[@]}" -cores 3 -memory 3072 -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$logfile" 2>&1 &
+          pid=$!
+          adb start-server
+          for attempt in $(seq 1 270); do
+            if ! kill -0 "$pid" 2>/dev/null; then tail -80 "$logfile"; exit 1; fi
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then exit 0; fi
+            if (( attempt % 15 == 0 )); then adb devices; tail -10 "$logfile"; fi
+            sleep 5
           done
+          tail -80 "$logfile"
           exit 1
       - name: Check upgrade and clean install of this package (installation only)
         run: |
@@ -96,8 +105,9 @@ jobs:
           abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
           echo "Android 13 runtime ABIs $abis"
           adb shell getprop ro.dalvik.vm.native.bridge
-          grep -Eq '(^|,)(arm64-v8a|armeabi-v7a)(,|$)' <<< "$abis"
-          test -z "$(adb shell pm list packages | grep -Fx "package:$PACKAGE" || true)"
+          grep -Eq '(^|,)arm64-v8a(,|$)' <<< "$abis"
+          adb shell pm list packages > before.txt
+          test -z "$(grep -Fx "package:$PACKAGE" before.txt || true)"
           adb install previous.apk
           check_version 40106
           adb install -r "$APK"
@@ -105,6 +115,6 @@ jobs:
           adb uninstall "$PACKAGE"
           adb install "$APK"
           check_version 40107
-          sha256sum "$APK"
+          shasum -a 256 "$APK"
 
 
