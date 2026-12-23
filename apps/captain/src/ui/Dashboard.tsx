@@ -642,7 +642,7 @@ export function Dashboard({
                   </View>
                 ))}
               </View>
-              {onAction && !suspended && !(nextReply?.required&&nextReply.approval==="pending") && (
+              {onAction && !suspended && (
                 <Button
                   accent
                   icon={next.status === "in_delivery" ? "checkc" : "motorcycle"}

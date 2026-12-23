@@ -77,7 +77,7 @@ test("Express validates the offending field, including hidden groups and the tra
   }))
     assert.ok((await read({ [key]: value })).errors[key], key);
   assert.ok(
-    (await read({ require_fast: "on", messages: "on", customer_wait: "30" }))
+    !(await read({ require_fast: "on", messages: "on", customer_wait: "30" }))
       .errors.customer_wait,
   );
   assert.ok((await read({ backups: "abc", blocked: "abc" })).errors.backups);

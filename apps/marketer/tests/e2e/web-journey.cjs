@@ -174,7 +174,7 @@ const server = http.createServer((q, r) => {
   const page = await ctx.newPage();
   const followup = width === 390 && height === 800 && process.env.TRACKING_JOURNEY === "1";
   const ticket = "12341234-abcd-4321-9988-111111111111";
-  const message = "تم إنشاء طلبك رقم 102 لدى NatureCare. طلبك بانتظار تأكيدك عبر صفحتك الخاصة.\nhttps://order.nature-care.net/#" + ticket;
+  const message = "تم إنشاء طلبك رقم 102 لدى NatureCare. التأكيد اختياري.\nhttps://order.nature-care.net/#" + ticket;
   let response = "pending", draftRequests = 0;
   if (["dual", "reprice", "additional"].includes(offersReview?.limitedState)) await page.clock.install();
   // The reviews reload to open the app afresh. The address now names the screen she was on (src/live/web/routes.ts) and
@@ -1252,7 +1252,7 @@ const server = http.createServer((q, r) => {
   await page.getByText("55,000 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
   await page.waitForTimeout(500); await shot("07-order-sent");
   if (followup) {
-    await page.getByText("الطلب بانتظار تأكيد الزبون عبر صفحته الخاصة.", {exact:true}).waitFor();
+    await page.getByText("تأكيد الزبون اختياري ولا يؤخّر التوصيل.", {exact:true}).waitFor();
     assert.equal(draftRequests,0);
     // Stub both navigations. The journey must never contact WhatsApp or a real order service.
     await page.evaluate(() => {

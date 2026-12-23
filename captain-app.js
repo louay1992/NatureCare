@@ -497,13 +497,18 @@ function replyHTML(id){
   const r=replyOwner===me?.id&&!offline.readonly&&orderReplies[id];
   if(!r)return "";
   const objection=r.issue==="price"?"على المبلغ":r.issue==="items"?"على المنتجات أو الكميات":"على المنتجات والمبلغ";
-  const status= r.approval==="confirmed"?"أكّد الزبون المنتجات والكميات والمبلغ":
+  const status= r.approval==="resolved"?"تم حل الاعتراض":r.approval==="confirmed"?"أكّد الزبون المنتجات والكميات والمبلغ":
     r.approval==="unknown"?"الطلب لا يخصّ المستلم · التنفيذ موقوف":
     r.approval==="dispute"?"اعتراض "+objection+" · التنفيذ موقوف":
     r.review?"بانتظار مراجعة الإدارة":r.decision_at?"تأكيد هاتفي موثّق من الإدارة":
-    r.first_opened?"فُتحت الصفحة · بانتظار تأكيد الزبون":"بانتظار تأكيد الزبون · لم يُسجَّل فتح الصفحة";
+    r.first_opened?"فُتحت الصفحة · التأكيد اختياري":"لم تُفتح الصفحة · التأكيد اختياري";
   const time=r.decision_at||r.last_opened;
-  return `<strong>${status}</strong>${time?`<small>${r.decision_at?(r.approval==="pending"?"وقت التوثيق":"وقت الردّ"):"آخر فتح"} · ${esc(dt(time))}</small>`:""}
+  const passive=r.approval==="pending"&&!r.review&&!r.decision_at;
+  return `${passive?`<small>${status}</small>`:`<strong>${status}</strong>`}${time?`<small>${r.decision_at?(r.approval==="resolved"?"وقت الحل":r.approval==="pending"?"وقت التوثيق":"وقت الردّ"):"آخر فتح"} · ${esc(dt(time))}</small>`:""}
+    ${r.approval==="dispute"&&r.can_settle?`<details><summary>حل الاعتراض</summary>
+      <p>تواصل مع الزبون واحفظ أي تعديل مطلوب قبل تسجيل الحل.</p>
+      <select aria-label="سبب حل الاعتراض" style="width:100%;min-height:44px"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select>
+      <button class="btn btn-g" data-reply-action="settle">تم حل الاعتراض</button></details>`:""}
     ${deliveryButtons(id,r)}
     ${r.can_share?`<button class="btn btn-g" data-reply-action="whatsapp">${waIc()} تأكيد عبر واتساب</button><small>اضغط إرسال داخل واتساب لإرسال الرابط.</small>`:""}
     <button class="btn btn-o" data-reply-action="captain">متابعة صفحة الزبون</button>`;
@@ -533,6 +538,30 @@ document.addEventListener("click",async ev=>{
   const id=button.closest("[data-customer-reply]").dataset.customerReply;
   const reply=orderReplies[id],mode=button.dataset.replyAction,wa=mode==="whatsapp",owner=me.id;
   if(!reply||(wa&&!reply.can_share))return;
+  if(mode==="settle"){
+    const order=D.orders.find(row=>row.id===id);
+    const reason=button.closest("details").querySelector("select").value;
+    if(!order||reply.approval!=="dispute"||!reply.can_settle)return;
+    if(!reason)return toast("اختر سبب الحل أولاً","err");
+    button.disabled=true;
+    try{
+      if(!await ask("حل اعتراض الطلب #"+esc(order.order_no),
+        "هل تواصلت مع الزبون واتفقتما على المنتجات والإجمالي "+money(order.total)+"؟ لن تتغيّر الفاتورة بهذا الإجراء.",
+        "تم حل الاعتراض","g","checkc"))return;
+      if(authGate.blocked||me?.id!==owner||offline.readonly)return;
+      const {error}=await sb.rpc("express_staff",{p_order:id,p_revision:reply.revision,p_action:"settle",
+        p_data:{reason,contacted:true,total:Number(order.total)}});
+      if(me?.id!==owner||authGate.blocked)return;
+      if(error)throw error;
+      toast("تم حل الاعتراض");
+    }catch(error){
+      if(me?.id===owner)toast(error?.code==="P0001"?error.message:"تعذّر تسجيل الحل. حدّث الطلب وراجع الاعتراض.","err");
+    }finally{
+      button.disabled=false;
+      if(me?.id===owner)await refreshReplies();
+    }
+    return;
+  }
   if(wa&&!reply.consent&&!window.confirm("هل وافق الزبون على استلام رابط الطلب عبر واتساب؟"))return;
   const recent=wa&&reply.contact_by!=="whatsapp"&&Date.parse(reply.cool_until)>Date.now();
   const reason=recent?prompt("سبقت متابعة الطلب. انتظر أو اذكر سبب التذكير")?.trim():null;

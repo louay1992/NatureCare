@@ -21,7 +21,7 @@ function productsChanged(a: Items, b: Items) {
   });
 }
 const free=(row:Stock)=>Math.max(0,Number(row.qty)-Number(row.reserved||0));
-const approval={confirmed:"أكّد الزبون",pending:"بانتظار التأكيد",unknown:"يحتاج مراجعة",dispute:"اعتراض الزبون"};
+const approval={confirmed:"أكّد الزبون",pending:"التأكيد اختياري",resolved:"تم حل الاعتراض",unknown:"يحتاج مراجعة",dispute:"اعتراض الزبون"};
 // Derive a small session-only view from authorized changes. No stored addresses or numbers.
 export function roundUpdates(a:Frame,b:Frame,at:number):RoundUpdate[] {
   if(!sameRound(a,b))return [];

@@ -225,6 +225,11 @@ test("Express delivery contracts", async () => {
       ],
     );
     await as("cap1");
+    await raw(
+      "update naturecare_private.express_contract set required=true where id=$1",
+      [supervisorSale],
+    );
+    await as("cap1");
     await captain("accept", { order: supervisorSale });
     await deliver(supervisorSale);
     assert.equal(
@@ -371,7 +376,7 @@ test("Express delivery contracts", async () => {
       sellerDraft.message.includes("تم إنشاء طلبك رقم " + receipt.number),
     );
     assert.match(sellerDraft.message, /إجمالي الفاتورة.*شامل التوصيل/);
-    assert.match(sellerDraft.message, /طلبك بانتظار تأكيدك عبر صفحتك الخاصة/);
+    assert.match(sellerDraft.message, /التأكيد اختياري/);
     assert.doesNotMatch(sellerDraft.message, /كابتن|ربح|أجرة|فرق|×/);
     assert.deepEqual(sellerDraft, await linkFor(y, "seller_whatsapp", 1, true));
     const fromSeller = sellerDraft.message.split("#")[1];
@@ -549,6 +554,33 @@ test("Express delivery contracts", async () => {
       "select captain_deliver_order($1,(select content_revision from orders where id=$1),null)",
       [y],
     );
+    // A captain changes the content in transit. No link visit, accepted
+    // notification, staff confirmation or new customer action is required.
+    const editedInTransit = await create(890, "regular", 0);
+    await as("cap1");
+    await one("select set_order_status($1,'in_delivery',null)", [
+      editedInTransit,
+    ]);
+    await as("cap1");
+    await one("select captain_edit_order($1,$2::jsonb,null)", [
+      editedInTransit,
+      JSON.stringify([{ product_id: id(1), qty: 1 }]),
+    ]);
+    await raw(
+      "update naturecare_private.express_contract set expires=now()-interval '1 minute' where id=$1",
+      [editedInTransit],
+    );
+    await as("cap1");
+    const passive = (await replies(true))[editedInTransit];
+    assert.equal(passive.first_opened, null);
+    assert.equal(passive.approval, "pending");
+    assert.equal(passive.required, false);
+    assert.equal(passive.can_share, false);
+    await one(
+      "select captain_deliver_order($1,(select content_revision from orders where id=$1),null)",
+      [editedInTransit],
+    );
+    assert.equal((await order(editedInTransit)).status, "delivered");
     const byCall = await create(636, "regular", 0);
     await raw("update order_items set qty=1 where order_id=$1", [byCall]);
     const callPrice = await track(await token(byCall));
@@ -642,7 +674,7 @@ test("Express delivery contracts", async () => {
     await as("cap1");
     await assert.rejects(
       one("select set_order_status($1,'in_delivery',null)", [z]),
-      /تأكيد/,
+      /الاعتراض/,
     );
     await as("admin");
     assert.deepEqual(
@@ -652,9 +684,9 @@ test("Express delivery contracts", async () => {
     await admin("reconfirm", { order: z });
     await assert.rejects(watch(cz), /المتابعة/);
     await assert.rejects(track(wz), /الرابط/);
-    assert.equal(
+    assert.deepEqual(
       (await admin("read", {})).orders.find((o) => o.id === z).dispute,
-      null,
+      mine.dispute,
     );
     assert.equal(
       (await admin("history", { order: z })).events.filter(
@@ -665,6 +697,12 @@ test("Express delivery contracts", async () => {
     await assert.rejects(track(tz), /الرابط/);
     await approve(await token(z), 2);
     await deliver(z);
+    const settle = (sale, total, rev = 1, extra = {}) =>
+      one("select express_staff($1,$2,'settle',$3)", [
+        sale,
+        rev,
+        { total, contacted: true, reason: "clarified", ...extra },
+      ]);
     const u = await create(630, "regular", 0);
     const tu = await token(u);
     await db.exec("set role anon");
@@ -675,6 +713,41 @@ test("Express delivery contracts", async () => {
     });
     assert.equal(reported.dispute.issues[0].reason, "unrequested");
     assert.ok(!("agreed" in reported.dispute));
+    await as("cap2");
+    await assert.rejects(settle(u, review.amount));
+    await as("Huda");
+    await assert.rejects(settle(u, review.amount));
+    await as("cap1");
+    assert.equal((await replies(true))[u].issue, "items");
+    await assert.rejects(settle(u, review.amount + 1), /المبلغ/);
+    await assert.rejects(
+      settle(u, review.amount, 1, { contacted: false }),
+      /التواصل/,
+    );
+    await assert.rejects(
+      settle(u, review.amount, 1, { reason: "invalid" }),
+      /سبب/,
+    );
+    await settle(u, review.amount);
+    assert.equal((await replies(true))[u].approval, "resolved");
+    await as("Mira");
+    await assert.rejects(settle(u, review.amount), /تغيّرت/);
+    assert.equal((await replies())[u].approval, "resolved");
+    await as("admin");
+    const resolutionLog = (await admin("history", { order: u })).events;
+    assert.equal(resolutionLog.filter((e) => e.event === "resolved").length, 1);
+    assert.equal(
+      resolutionLog.find((e) => e.event === "resolved").detail.role,
+      "captain",
+    );
+    assert.equal(
+      resolutionLog.find((e) => e.event === "resolved").actor,
+      who("cap1").uid,
+    );
+    assert.ok(resolutionLog.some((e) => e.event === "dispute"));
+    assert.ok(!resolutionLog.some((e) => e.event === "confirmed"));
+    await deliver(u);
+    assert.equal(+(await order(u)).total, review.amount);
     const v = await create(631, "regular", 0);
     const tv = await token(v);
     await db.exec("set role anon");
@@ -688,6 +761,32 @@ test("Express delivery contracts", async () => {
       ).dispute.difference,
       -4,
     );
+    await as("Mira");
+    await settle(v, vQuote.amount);
+    await deliver(v);
+    for (const [seq, role] of [
+      [891, "sup"],
+      [892, "admin"],
+    ]) {
+      const row = await create(seq, "regular", 0);
+      const key = await token(row);
+      const amount = (await track(key)).amount;
+      await track(key, "dispute", 1, null, {
+        shown: amount,
+        agreed: amount - 3,
+      });
+      await as(role);
+      if (role === "sup") {
+        const detail = await one("select supervisor_order_detail($1,$2)", [
+          team,
+          row,
+        ]);
+        assert.equal(detail.objection.issue, "price");
+        assert.ok(detail.objection.can_settle);
+      }
+      await settle(row, amount);
+      await deliver(row);
+    }
     const swapped = await create(632, "regular", 0);
     const oldLink = await token(swapped);
     await as("Mira");
@@ -724,10 +823,7 @@ test("Express delivery contracts", async () => {
     assert.equal(after.products[0].qty, 1);
     assert.equal(after.approval, "pending");
     await as("cap1");
-    await assert.rejects(
-      one("select set_order_status($1,'in_delivery',null)", [swapped]),
-      /تأكيد/,
-    );
+    assert.equal((await replies(true))[swapped].required, false);
     await as("admin");
     await assert.rejects(
       admin("phone", {
@@ -739,6 +835,7 @@ test("Express delivery contracts", async () => {
       }),
       /يلزم تأكيد/,
     );
+    await deliver(swapped);
     const denied = await create(635, "regular", 0);
     await as("cap1");
     const deniedLink = (
@@ -748,6 +845,8 @@ test("Express delivery contracts", async () => {
     await track(deniedLink, "unknown");
     await as("cap1");
     assert.equal((await replies(true))[denied].approval, "unknown");
+    await assert.rejects(settle(denied, shown), /تغيّرت/);
+    await assert.rejects(deliver(denied), /الإدارة/);
     await assert.rejects(linkFor(denied, "whatsapp", 1, true), /الحالة/);
     await as("Mira");
     assert.equal((await replies())[denied].approval, "unknown");
@@ -773,12 +872,9 @@ test("Express delivery contracts", async () => {
     await as("admin");
     await admin("ordinary", { order: w });
     await as("cap1");
-    await assert.rejects(
-      one("select set_order_status($1,'in_delivery',null)", [w]),
-      /تأكيد/,
-    );
-    await approve(await token(w), 3);
+    assert.equal((await replies(true))[w].required, false);
     await deliver(w);
+
     await as("admin");
     await one("select admin_save_checkout_settings(true,25,true)");
     await one("select admin_save_captain_payment_account($1,$2,$3)", [
@@ -979,8 +1075,27 @@ test("Express delivery contracts", async () => {
     await staff(contested, "release");
     assert.equal(+(await order(contested)).total, cview.amount - 7);
     assert.equal((await track(ckey)).approval, "dispute");
-    await raw("update order_items set qty=1 where order_id=$1", [contested]);
+    await as("cap1");
+    await one("select captain_edit_order($1,$2::jsonb,null)", [
+      contested,
+      JSON.stringify([{ product_id: id(1), qty: 1 }]),
+    ]);
     await assert.rejects(track(ckey), /الرابط/);
+    await as("cap1");
+    const edited = (await replies(true))[contested];
+    const revisedAmount = +(await order(contested)).total;
+    assert.ok(revisedAmount < cview.amount - 7);
+    await as("cap1");
+    assert.equal(edited.approval, "dispute");
+    await assert.rejects(deliver(contested), /الاعتراض/);
+    await assert.rejects(
+      settle(contested, revisedAmount, edited.revision - 1),
+      /تغيّرت/,
+    );
+    await settle(contested, revisedAmount, edited.revision, {
+      reason: "items",
+    });
+    await deliver(contested);
     await as("admin");
     const tiers = [
       { min: 40, rate: 5 },

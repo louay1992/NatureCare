@@ -41,6 +41,11 @@ const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={
     window.openedDrafts=[];
     window.open=()=>({location:{replace:url=>window.openedDrafts.push(url)},close(){}});
     sb.rpc=(name,args)=>{
+      if(name==='express_staff'&&args.p_action==='settle'){
+        window.settled=args;
+        Object.assign(window.testReply,{approval:'resolved',can_settle:false});
+        return Promise.resolve({data:{ok:true}});
+      }
       if(name==='express_replies')return Promise.resolve({data:{[testOrder]:{...testReply}}});
       if(name==='express_order_link'&&args.p_revision===4&&args.p_order===testOrder){
         return Promise.resolve({data:args.p_mode==='captain'?{ticket:'12341234-abcd-4321-9988-111111111111'}:
@@ -57,13 +62,13 @@ const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={
    assert.equal(new URL(urls[0]).pathname,'/963944000000');
    assert.equal(new URL(urls[0]).searchParams.get('text'),'طلب رقم 921\nhttps://order.nature-care.net/#32341234-abcd-4321-9988-111111111111');
    assert.equal(urls[1],'https://order.nature-care.net/#watch/12341234-abcd-4321-9988-111111111111');
-   assert.match(await slot.innerText(),/بانتظار تأكيد الزبون/);
+   assert.match(await slot.innerText(),/التأكيد اختياري/);
    await page.evaluate(async()=>{window.testReply.first_opened=new Date().toISOString();await refreshReplies()});
    assert.match(await slot.innerText(),/فُتحت الصفحة/);
    await page.evaluate(async()=>{Object.assign(window.testReply,{approval:'confirmed',can_share:false});await refreshReplies()});
    assert.match(await slot.innerText(),/أكّد الزبون المنتجات/);
    assert.equal(await slot.locator('[data-reply-action=whatsapp]').count(),0);
-   await page.evaluate(async()=>{Object.assign(window.testReply,{approval:'dispute',issue:'items'});await refreshReplies();scrollTo(0,0)});
+   await page.evaluate(async()=>{Object.assign(window.testReply,{approval:'dispute',issue:'items',can_settle:true});await refreshReplies();scrollTo(0,0)});
    assert.match(await slot.innerText(),/اعتراض على المنتجات/);
    const cdp=await context.newCDPSession(page);
    async function pull(x=190,y=330,dx=0,dy=185,cancel=false){
@@ -84,6 +89,17 @@ const sdk=`window.fixtureApi={counts:{},fail:false,hold:false};window.supabase={
    // Concurrent manual requests share one real page data load.
    before=await page.evaluate(()=>fixtureApi.counts.orders);await page.evaluate(()=>Promise.all([manualRefresh(),manualRefresh()]));assert.equal(await page.evaluate(()=>fixtureApi.counts.orders),before+1);
    const scroll=await page.evaluate(async()=>{fixtureApi.delay=60;const task=manualRefresh();scrollTo({top:240,behavior:'instant'});const before=scrollY;await task;fixtureApi.delay=0;return {before,after:scrollY}});assert.ok(scroll.before>100&&Math.abs(scroll.after-scroll.before)<=1,'scrolling during refresh must not jump back: '+JSON.stringify(scroll));await page.evaluate(()=>scrollTo(0,0));
+   await slot.locator('summary').click();
+   await slot.locator('select').selectOption('clarified');
+   await slot.locator('[data-reply-action=settle]').click();
+   await page.click('#dc');
+   assert.equal(await page.evaluate(()=>window.settled),undefined);
+   await slot.locator('[data-reply-action=settle]').click();
+   await page.click('#dk');
+   await slot.locator('strong',{hasText:'تم حل الاعتراض'}).waitFor();
+   assert.deepEqual(await page.evaluate(()=>window.settled.p_data),{reason:'clarified',contacted:true,total:30000});
+   assert.equal(await slot.locator('[data-reply-action=settle]').count(),0);
+   await page.evaluate(()=>scrollTo(0,0));
    await page.evaluate(()=>{fixtureApi.fail=true});await page.evaluate(()=>manualRefresh());
    assert.equal(await page.evaluate(()=>D.orders.length),1);assert.equal(await page.locator('#rf').evaluate(el=>el.classList.contains('sp')),false);assert.match(await page.locator('#toast').innerText(),/تعذّر التحديث/);
    await page.evaluate(()=>{fixtureApi.fail=false;fixtureApi.hold=true;appRefresh.timeout=40});await page.evaluate(()=>manualRefresh());assert.equal(await page.evaluate(()=>appRefresh.flight),null);

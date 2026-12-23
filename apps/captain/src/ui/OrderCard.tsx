@@ -218,7 +218,7 @@ export function OrderCard({
   );
   const isOpen = openStatuses.includes(o.status);
   const stopped = customerReply?.approval === "dispute" || customerReply?.approval === "unknown" || customerReply?.review;
-  const waiting = stopped || (customerReply?.required && customerReply.approval === "pending");
+  const waiting = stopped;
   const full = expanded,
     k = statuses[o.status],
     proposedAction = primaryAction(o.status),

@@ -13,6 +13,7 @@ import {
   useOrderReplies,
 } from "@naturecare/ui/src/useOrderConfirmation";
 import React, { useEffect, useState } from "react";
+import { ResolveDispute } from "./ResolveDispute";
 import { MessageCircle } from "lucide-react-native";
 import { AppState, Linking, View, TextInput } from "react-native";
 import { Button, Card, Row, Txt } from "../../design/kit";
@@ -321,7 +322,7 @@ function ClaimTools({
       setReview(false);
       setMessage(
         action === "cover"
-          ? "تم تعديل الإجمالي. تابعي الزبون لتأكيد النسخة الجديدة."
+          ? "تم تعديل الإجمالي. بعد الاتفاق مع الزبون اختاري «تم حل الاعتراض»."
           : action === "release"
             ? "أُوقف الاستعجال. راجعي الطلب وعدّليه."
             : "تم إرسال طلب المساعدة",
@@ -340,7 +341,7 @@ function ClaimTools({
           {release && (
             <Txt tone="danger">
               إيقاف السريع يلغي الزيادة ويُبقي الطلب موقوفاً بانتظار التصحيح
-              والتأكيد.
+              وتسجيل الحل.
             </Txt>
           )}
           <Button
@@ -370,9 +371,9 @@ function ClaimTools({
                 value={formatMoney(info.total - diff)}
                 strong
               />
-              <Txt>يتوقف التنفيذ حتى تأكيد الزبون للفاتورة المعدّلة.</Txt>
+              <Txt>بعد حفظ الخصم، سجّلي حل الاعتراض إذا اتفقتِ مع الزبون.</Txt>
               <Button
-                title="أوافق على الخصم وإعادة التأكيد"
+                title="أوافق على الخصم"
                 disabled={saving}
                 onPress={() => void act("cover")}
               />
@@ -395,6 +396,10 @@ function ClaimTools({
         تواصلي مع الزبون من بياناته أعلاه. للتعديل أو الإلغاء استخدمي إدارة
         الطلب أدناه قبل الانطلاق. يحتاج السريع إيقاف الاستعجال أولاً.
       </Txt>
+      {info.response.can_settle && !review && !release && (
+        <ResolveDispute order={info.id} revision={info.response.revision} total={info.total}
+          disabled={saving} onRefresh={onRefresh} />
+      )}
       {(["supervisor", "admin"] as const).map((target) => (
         <Button
           key={target}
@@ -437,6 +442,7 @@ export function OrderServiceStatus({
     cancelled: "ملغى",
   };
   const decision: Record<string, string> = {
+    resolved: "تم حل الاعتراض",
     pending: "لم يؤكد الزبون إلكترونياً",
     confirmed: "أكّد الزبون المنتجات والكميات والمبلغ",
     dispute: "اعترض الزبون · التنفيذ موقوف للمراجعة",
@@ -451,11 +457,11 @@ export function OrderServiceStatus({
         </Txt>
       )}
       {waiting && (
-        <Txt kind="heading">الطلب بانتظار تأكيد الزبون عبر صفحته الخاصة.</Txt>
+        <Txt kind="small" tone="soft">تأكيد الزبون اختياري ولا يؤخّر التوصيل.</Txt>
       )}
       <Txt
         tone={
-          info.approval === "confirmed"
+          info.approval === "confirmed" || info.approval === "resolved"
             ? "success"
             : info.approval === "pending"
               ? "soft"
@@ -514,11 +520,11 @@ export function OrderServiceStatus({
             <Txt tone="soft">ملاحظة الزبون «{claim.note}»</Txt>
           )}
           <Txt tone="soft">
-            راجعي التفاصيل مع الزبون والإدارة. لم يتغيّر المبلغ تلقائياً.
+            راجعي التفاصيل مع الزبون. لم يتغيّر المبلغ تلقائياً.
           </Txt>
           {!hideAmounts && !receipt && info.response && (
             <ClaimTools
-              key={info.id + info.response.revision}
+              key={info.id + ":" + info.response.revision + ":" + info.total}
               info={info}
               onRefresh={onRefresh}
             />

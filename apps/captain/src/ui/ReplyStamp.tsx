@@ -25,10 +25,11 @@ export function ReplyStamp({
   const sub =
     dense && due && tone !== "danger"
       ? due
-      : amountChanged && !reply.review && !reply.first_opened && !reply.last_opened && tone === "warning"
+      : amountChanged && !reply.review && !reply.first_opened && !reply.last_opened && reply.approval === "pending"
         ? "تغيّر المبلغ"
         : description;
-  const { ink, fill } = toneColors(colors, tone);
+  const { ink: statusInk, fill } = toneColors(colors, tone);
+  const ink = tone === "info" ? colors.muted : statusInk;
   const small = width <= 363 && !panel;
   const bubble = panel ? 34 : dense || small ? 16 : 29;
   return (

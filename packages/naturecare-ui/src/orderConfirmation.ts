@@ -1,5 +1,15 @@
+export const resolutionReasons = {
+  clarified: "توضيح سوء فهم",
+  price: "تصحيح السعر",
+  items: "تصحيح المنتجات أو الكميات",
+  both: "تصحيح المنتجات والسعر",
+  mistake: "اعتراض بالخطأ",
+  other: "حل آخر بالاتفاق مع الزبون",
+};
+export type ResolutionReason = keyof typeof resolutionReasons;
 export type OrderReply = {
-  approval: "pending" | "confirmed" | "dispute" | "unknown";
+  can_settle?: boolean;
+  approval: "pending" | "confirmed" | "dispute" | "unknown" | "resolved";
   first_opened: string | null;
   last_opened: string | null;
   decision_at: string | null;
@@ -14,7 +24,7 @@ export type OrderReply = {
   ready_at?: string | null;
   eta?: string | null;
   risk?: boolean;
-  timeline?: { event: string; at: string }[];
+  timeline?: { event: string; at: string; role?: string; reason?: ResolutionReason }[];
   assistance?: string;
   contact_by?: string;
   cool_until?: string;
@@ -28,6 +38,8 @@ export type LinkMode = "seller" | "captain" | "whatsapp";
 
 export function replyLabel(reply: OrderReply) {
   switch (reply.approval) {
+    case "resolved":
+      return "تم حل الاعتراض";
     case "confirmed":
       return "أكّد الزبون المنتجات والكميات والمبلغ";
     case "unknown":
@@ -46,8 +58,8 @@ export function replyLabel(reply: OrderReply) {
       if (reply.review) return "بانتظار مراجعة الإدارة";
       if (reply.decision_at) return "تأكيد هاتفي موثّق من الإدارة";
       return reply.first_opened
-        ? "فُتحت الصفحة · بانتظار تأكيد الزبون"
-        : "بانتظار تأكيد الزبون · لم يُسجَّل فتح الصفحة";
+        ? "فُتحت صفحة الزبون · التأكيد اختياري"
+        : "لم تُفتح صفحة الزبون · التأكيد اختياري";
   }
 }
 export function replyTime(reply: OrderReply) {
@@ -55,7 +67,7 @@ export function replyTime(reply: OrderReply) {
   if (!at) return "";
   return (
     (reply.decision_at
-      ? reply.approval === "pending"
+      ? reply.approval === "resolved" ? "وقت الحل " : reply.approval === "pending"
         ? "وقت التوثيق "
         : "وقت الردّ "
       : "آخر فتح ") +
@@ -99,7 +111,7 @@ export const followLabels = {
   ready: "جاهز الآن",
   later: "تأجيل أو موعد",
   opened: "فتح بلا تأكيد",
-  unopened: "بحاجة تذكير",
+  unopened: "لم تُفتح الصفحة",
 };
 export type FollowKey = keyof typeof followLabels;
 export function followTasks(r?: OrderReply): FollowKey[] {
@@ -161,6 +173,7 @@ export function historyLines(r: OrderReply) {
     whatsapp_draft: "جهّز الكابتن رسالة",
     opened: "فتح الرابط",
     dispute: "اعتراض",
+    resolved: "تم حل الاعتراض",
     confirmed: "تأكيد",
     accepted: "قبول",
     price: "تعديل الفاتورة",

@@ -4,7 +4,11 @@ import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-n
 import type { AnimatedRef } from "react-native-reanimated";
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { whatsappBlock, type ReplyMode, type ReplySummary } from "../domain/customerReply";
-import { Icon, Sheet, Text, UiContext, useTheme } from "./primitives";
+import { resolutionReasons } from "@naturecare/ui/src/orderConfirmation";
+import { api } from "../services/api";
+import { liveBus } from "../services/liveBus";
+import { money } from "../domain/model";
+import { Button, Icon, Sheet, Text, UiContext, useTheme } from "./primitives";
 import { ReplyStamp } from "./ReplyStamp";
 import { ReplyPanel } from "./ReplyPanel";
 
@@ -37,6 +41,7 @@ export function CustomerReply(props: Props) {
       key={JSON.stringify([
         order,
         reply.revision,
+        reply.approval,
         info.order?.customer_phone,
         info.total,
         info.paid,
@@ -151,6 +156,9 @@ function Controls({ order, reply, info, disabled, detail, adjacent, protect, due
           {strip}
         </View>
       )}
+      {reply.approval === "dispute" && reply.can_settle && !disabled && (
+        <ResolveDispute order={order} reply={reply} info={info} />
+      )}
       {mode && (
         <Modal transparent animationType="none" visible onRequestClose={() => setMode(null)}>
           <Sheet
@@ -174,6 +182,55 @@ function Controls({ order, reply, info, disabled, detail, adjacent, protect, due
         </Modal>
       )}
     </View>
+  );
+}
+function ResolveDispute({ order, info, reply }: Pick<Props, "order" | "info" | "reply">) {
+  const { colors, s } = useTheme();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const locked = React.useRef(false);
+  async function save() {
+    if (!reason || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    try {
+      await api.deliveryAction(order, reply.revision, "settle", { reason, contacted: true, total: info.total });
+      setOpen(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      liveBus.emit("express", order);
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+  function close() {
+    if (!locked.current) { setOpen(false); setReason(""); setError(""); }
+  }
+  return (
+    <>
+      <Button outline label="حل الاعتراض" onPress={() => setOpen(true)} />
+      {open && (
+        <Modal transparent visible animationType="none" onRequestClose={close}>
+          <Sheet edge steady title={"حل الاعتراض · #" + info.number} onClose={close}>
+            <View style={{ gap: 10 }}>
+              <Text>إجمالي الطلب الحالي {money(info.total, info.currency)}</Text>
+              <Text style={s.muted}>تواصل مع الزبون واحفظ أي تعديل مطلوب قبل تسجيل الحل. هذا الإجراء لا يغيّر الفاتورة.</Text>
+              {Object.entries(resolutionReasons).map(([key, label]) => (
+                <Button compact key={key} label={label} outline={key !== reason}
+                  disabled={busy} onPress={() => setReason(key)} />
+              ))}
+              {!!error && <Text style={{ color: colors.red }}>{error}</Text>}
+              <Text>بتسجيل الحل أؤكد أنني تواصلت مع الزبون واتفقنا على تفاصيل الطلب.</Text>
+              <Button label="تم حل الاعتراض" disabled={busy || !reason} onPress={() => void save()} />
+              <Button outline label="إلغاء" disabled={busy} onPress={close} />
+            </View>
+          </Sheet>
+        </Modal>
+      )}
+    </>
   );
 }
 const css = StyleSheet.create({ center: { alignItems: "center", justifyContent: "center" } });

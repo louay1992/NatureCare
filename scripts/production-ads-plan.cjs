@@ -181,6 +181,7 @@ laterConsoleFiles.push(
   '20261222200000_customer_reorder.sql',
   // «أعد الطلب» after the reviewer's notes: a line above 99 pieces compared, and its totals, at the 99 a new order takes.
   '20261223090000_order_review_notes.sql',
+  '20261223233000_delivery_reply_resolution.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

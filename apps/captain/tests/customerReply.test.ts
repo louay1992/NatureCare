@@ -27,14 +27,17 @@ const last = "2026-12-22T10:36:00Z";
 const end = "2026-12-22T11:20:00Z";
 
 test("opening, preparing and confirming are distinct events", () => {
-  assert.equal(replyStamp(reply).title, "بانتظار التأكيد");
+  assert.equal(replyStamp(reply).title, "التأكيد اختياري");
   assert.equal(whatsappBlock(reply), "");
   const seen = { ...reply, first_opened: start, last_opened: last };
-  assert.equal(replyStamp(seen).title, "بانتظار الرد");
+  assert.equal(replyStamp(seen).title, "التأكيد اختياري");
   assert.match(replyStamp(seen).sub, /1:36/);
   const confirmed = { ...seen, approval: "confirmed" as const, decision_at: end };
   assert.equal(replyStamp(confirmed).title, "أكّد الزبون");
   assert.ok(whatsappBlock(confirmed));
+  const settled = { ...confirmed, approval: "resolved" as const };
+  assert.equal(replyStamp(settled).title, "تم حل الاعتراض");
+  assert.doesNotMatch(whatsappBlock(settled), /وصل تأكيد/);
   assert.equal(replyStamp({ ...seen, decision_at: end }).title, "تأكيد هاتفي موثّق");
   assert.ok(whatsappBlock({ ...seen, decision_at: end }));
   assert.ok(whatsappBlock({ ...seen, can_share: false }));

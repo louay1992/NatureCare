@@ -36,18 +36,16 @@ export function routeBlocked(o: Order, signals: RouteSignals) {
 }
 
 function eligible(o: Order, signals: RouteSignals) {
-  const r = signals.replies?.[o.id];
   return (o.status === "in_delivery" || o.status === "assigned") &&
     o.fulfillment_type !== "shipping" && o.order_source !== "captain_sale" &&
     !signals.postponed?.(o) && !routeBlocked(o, signals) &&
-    !(r?.required && r.approval === "pending") &&
     orderActionAllowed(o, o.status === "assigned" ? "in_delivery" : "delivered");
 }
 
 export type Suggestion = { order: Order; why: string; area: string };
 
 /** Walk areas as supplied by the captain. Prefer his manual order within each
- *  group, then an imminent commitment, a confirmed delivery and an active stop.
+ *  group, then an imminent commitment and an active stop.
  *  Never silently move a blocked stop to the front, even after an explicit pin. */
 export function suggestStop(groups: Region[], signals: RouteSignals, now: number,
   manual: ReadonlyMap<string, number>, pin = ""): Suggestion | undefined {
@@ -58,21 +56,20 @@ export function suggestStop(groups: Region[], signals: RouteSignals, now: number
     for (const order of group.orders) {
       if (!eligible(order, signals)) continue;
       const reply = signals.replies?.[order.id];
-      const confirmed = reply?.approval === "confirmed";
       const active = order.status === "in_delivery";
       const time = Date.parse(order.captain_eta || reply?.eta || "");
       const imminent = time <= now + 15 * 60_000;
       const override = manual.get(order.id);
       const pinned = pin === order.id;
       const priority = pinned ? -Infinity : override !== undefined ? override - manual.size :
-        imminent ? 0 : confirmed && active ? 1 : active ? 2 : confirmed ? 3 : 4;
+        imminent ? 0 : active ? 1 : 2;
       const eta = imminent ? time : Infinity;
       if (priority > rank || (priority === rank && eta >= earliest)) continue;
       rank = priority;
       earliest = eta;
       pick = { order, area: group.key, why: pinned ? "مثبّت مؤقتاً" : override !== undefined ? "حسب ترتيبك" :
         imminent ? (time < now ? "تجاوز الموعد" : "اقترب الموعد") :
-        confirmed ? "أكّد الزبون" : active ? "قيد التوصيل" : "حسب ترتيب المناطق" };
+        active ? "قيد التوصيل" : "حسب ترتيب المناطق" };
     }
     if (pick) return pick;
   }
