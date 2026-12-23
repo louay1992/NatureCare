@@ -181,6 +181,8 @@ laterConsoleFiles.push(
   '20261222200000_customer_reorder.sql',
   // «أعد الطلب» after the reviewer's notes: a line above 99 pieces compared, and its totals, at the 99 a new order takes.
   '20261223090000_order_review_notes.sql',
+  // The captain keeps his wage on a full return of an order whose delivery he did not collect (owner, 23 December 2026).
+  '20261223100000_return_waived_wage.sql',
   '20261223233000_delivery_reply_resolution.sql',
 );
 
