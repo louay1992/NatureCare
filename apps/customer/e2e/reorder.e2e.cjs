@@ -391,7 +391,8 @@ test("back while the reorder is being sent: the comparison already on screen say
   await id(page, "reorder-lines").waitFor();
   assert.equal(await id(page, "reorder-placed").count(), 0, "not answered yet");
   await id(page, "reorder-placed").waitFor();
-  await page.waitForFunction(() => !Object.keys(localStorage).some((k) => k.includes(".attempt.")));
+  // Until she has seen it, her own cart may still hold what it took: it stays to be shown there, not asked about here again.
+  assert.match(await kept(page), /"answered"/);
   assert.match(await id(page, "reorder-confirm").innerText(), /اطلبه مرة أخرى/);
   await shot(page, "390-reorder-placed-after-back");
   // The other tab, opened before any of it.

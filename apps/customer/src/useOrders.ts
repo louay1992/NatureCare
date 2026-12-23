@@ -16,10 +16,26 @@ const SLOW_MS = 6000;
 export const REFRESH_MS = 30000;
 
 type Kept<T> = { value: T; at: string };
+type Me = { name: string | null; store: StoreLine | null };
+let me: Promise<Me> | null = null;
 /** The user these caches belong to, from the last session read: a cache under another id is never shown. */
 let who: string | null = null;
 const lists = new Map<string, Kept<{ orders: OrderCard[]; next: string | null }>>();
 const views = new Map<string, Kept<OrderDetail>>();
+/** Whoever is signed in now: another person than these caches' means they go first. True: they went. */
+function meet(user: string) {
+  const other = !!who && who !== user;
+  if (other) forgetOrders();
+  who = user;
+  return other;
+}
+/** Signing out, or another person signing in: what this visit held of her orders, name and store goes with her. */
+export function forgetOrders() {
+  who = null; me = null; lists.clear(); views.clear();
+  for (const reread of named) reread();
+}
+/** The headers on screen that name her: read again when she goes. */
+const named = new Set<() => void>();
 
 async function remember<T>(key: string, value: T) {
   const kept: Kept<T> = { value, at: new Date().toISOString() };
@@ -97,7 +113,7 @@ export function useOrderList(tab: OrdersTab, session: number) {
       const user = await sessionUser();
       if (!alive) return;
       if (!user) { setState({ phase: "signedOut" }); return; }
-      who = user;
+      if (meet(user)) setState({ phase: "loading", slow: false });
       const storeKey = `${KEY}${user}.list.${tab}`;
       let fallback = lists.get(`${user}|${tab}`) ?? null;
       if (!fallback) {
@@ -174,7 +190,7 @@ export function useOrder(id: string, session: number) {
     try {
       const user = await sessionUser();
       if (!user) { setState({ phase: "signedOut" }); return; }
-      who = user;
+      if (meet(user)) { current.current = null; first = true; setState({ phase: "loading", slow: false }); }
       const storeKey = `${KEY}${user}.order.${id}`;
       if (first && !current.current) {
         const kept = await recall<OrderDetail>(storeKey);
@@ -230,10 +246,14 @@ export function useOrder(id: string, session: number) {
 
 /** Her name and the store her account follows, for the list's header, «تسوّق من …» and the way back to it. Read once a
  *  visit, and again after she signs in. */
-type Me = { name: string | null; store: StoreLine | null };
-let me: Promise<Me> | null = null;
 export function useMe(session: number) {
   const [value, setValue] = useState<Me>({ name: null, store: null });
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    const reread = () => { setValue({ name: null, store: null }); setAgain((n) => n + 1); };
+    named.add(reread);
+    return () => { named.delete(reread); };
+  }, []);
   useEffect(() => {
     let alive = true;
     if (session || !me) {
@@ -242,7 +262,7 @@ export function useMe(session: number) {
     }
     void me.then((m) => { if (alive) setValue(m); });
     return () => { alive = false; };
-  }, [session]);
+  }, [session, again]);
   return value;
 }
 

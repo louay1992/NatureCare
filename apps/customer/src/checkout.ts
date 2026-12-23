@@ -57,9 +57,10 @@ export function attemptFor(previous: Attempt | null, content: string, newKey: ()
   return previous && previous.content === content ? previous : { key: newKey(), content };
 }
 
-/** A send whose answer has not come: what went out, so the server can be asked whether it arrived (customer_order_answer).
- *  It is never sent again: when it did not arrive, she reviews and confirms a new one. Written on the device before it
- *  leaves, and gone once the server answers; closing the page keeps it. */
+/** An order that went out and was never shown to her as placed: its answer was lost, or came after she had left the page.
+ *  What went out is kept so the server can be asked whether it arrived (customer_order_answer). It is never sent again:
+ *  when it did not arrive, she reviews and confirms a new one. Written on the device before it leaves, and gone once its
+ *  answer has reached her; closing the page keeps it. */
 export type SentAttempt = Attempt & { quote: string; payload: Record<string, unknown>; total: number;
   /** The lines that went out, and what she had filled in. */
   lines?: CartLine[]; draft?: OrderDraft;
@@ -67,47 +68,64 @@ export type SentAttempt = Attempt & { quote: string; payload: Record<string, unk
    *  from, and how many of its products her own cart held when it went out (lineKey → pieces). */
   reorder?: string; base?: string; held?: Record<string, number>;
   /** The store's name, for an order asked about from another store. */
-  seller?: string };
-/** An unanswered attempt and the store it was sent from. */
+  seller?: string;
+  /** The order it gave, when the answer came after she had left. */
+  answered?: string };
+/** Such an attempt and the store it was sent from. */
 export type LostAttempt = SentAttempt & { code: string };
 export type OrderDraft = { province: string; area: string; door: boolean; form: ContactForm };
-export const keepAttempt = (code: string, phone: string, attempt: SentAttempt, now = Date.now(), user?: string | null) =>
-  JSON.stringify({ v: 1, code, phone, ...(user ? { user } : {}), at: now, attempt });
-type KeptAttempt = { v?: number; code?: string; phone?: string; user?: string; attempt?: SentAttempt } | null;
-/** Read back for the person signed in and the store on screen only; anything else, or a broken value, is no attempt.
- *  `user`: her account's id, by which one kept over a sign-out is hers again. */
-export function readAttempt(raw: string | null | undefined, code: string, phone: string, user?: string | null): SentAttempt | null {
+/** Kept under the account that sent it (its opaque id), so it is asked about by that person only. */
+export const keepAttempt = (code: string, user: string, attempt: SentAttempt) => JSON.stringify({ v: 1, code, user, attempt });
+type KeptAttempt = { v?: number; code?: string; user?: string; attempt?: SentAttempt } | null;
+/** Read back for the account signed in only; anything else, or a broken value, is no attempt. */
+export function readAttempt(raw: string | null | undefined, user: string): LostAttempt | null {
   try {
     const value = JSON.parse(raw || "null") as KeptAttempt;
     const a = value?.attempt;
-    const hers = !!value && (value.phone === phone || (!!user && value.user === user));
-    return value?.v === 1 && value.code === code && hers && a && typeof a.key === "string" && typeof a.content === "string"
-      && typeof a.quote === "string" && !!a.payload && typeof a.payload === "object" && typeof a.total === "number" ? a : null;
+    return value?.v === 1 && typeof value.code === "string" && value.user === user && a && typeof a.key === "string" && typeof a.content === "string"
+      && typeof a.quote === "string" && !!a.payload && typeof a.payload === "object" && typeof a.total === "number" ? { ...a, code: value.code } : null;
   } catch {
     return null;
   }
 }
 
-/** Signing out leaves nothing of her account on the device, yet an order whose answer never came must still be asked about
+/** The kept attempt, now that its order is known though she was not there to see it. Null: another took its place. */
+export function answeredAttempt(raw: string | null | undefined, user: string, key: string, order: string): string | null {
+  const a = readAttempt(raw, user);
+  if (a?.key !== key) return null;
+  const { code, ...attempt } = a;
+  return keepAttempt(code, user, { ...attempt, answered: order });
+}
+
+/** Signing out leaves nothing of her account on the device, yet an order she never saw placed must still be asked about
  *  when she is back, or it becomes a second one. What stays says nothing of her: the attempt's own key, the store and the
  *  total, under her account's opaque id; no name, phone, address or product. Null: nothing to keep. */
-export function attemptAfterSignOut(raw: string | null | undefined, user: string | null): string | null {
-  try {
-    const value = JSON.parse(raw || "null") as KeptAttempt;
-    const who = value?.user ?? user, a = who && value?.code ? readAttempt(raw, value.code, value.phone ?? "", who) : null;
-    return a && JSON.stringify({ v: 1, code: value!.code, user: who,
-      attempt: { key: a.key, content: "", quote: "", payload: {}, total: a.total, ...(a.reorder ? { reorder: a.reorder } : {}) } });
-  } catch {
-    return null;
-  }
+export function attemptAfterSignOut(raw: string | null | undefined): string | null {
+  let user: string | undefined;
+  try { user = (JSON.parse(raw || "null") as KeptAttempt)?.user; } catch { return null; }
+  const a = user ? readAttempt(raw, user) : null;
+  return a && keepAttempt(a.code, user!, { key: a.key, content: "", quote: "", payload: {}, total: a.total,
+    ...(a.reorder ? { reorder: a.reorder } : {}), ...(a.answered ? { answered: a.answered } : {}) });
 }
 
-/** Which unanswered attempt to ask her about before an order leaves: this store's own, whatever it was; for «أعد الطلب»,
- *  also the same reorder sent from another store (her account moved since). `kept`: what the device holds, by store. */
-export function lostAmong(kept: readonly { code: string; raw: string | null }[], code: string, phone: string, user: string | null, reorder?: string): LostAttempt | null {
-  const read = kept.flatMap((k) => { const a = readAttempt(k.raw, k.code, phone, user); return a ? [{ ...a, code: k.code }] : []; });
-  return read.find((a) => a.code === code) ?? (reorder ? read.find((a) => a.reorder === reorder) : undefined) ?? null;
+/** Which of her unseen orders to ask about before another leaves: this store's first, then any other's (her account may
+ *  have moved since, and the same products can go out again from here). `raws`: all the device holds. `known`: the order
+ *  her comparison already told her of. */
+export function lostAmong(raws: readonly (string | null)[], code: string, user: string, known?: string): LostAttempt | null {
+  const hers = raws.flatMap((raw) => { const a = readAttempt(raw, user); return a && !(a.answered && a.answered === known) ? [a] : []; });
+  return hers.find((a) => a.code === code) ?? hers[0] ?? null;
 }
+
+/** An order's lines as her cart holds them, for an attempt that no longer has its own (kept over a sign-out): a line of
+ *  the same product and count. */
+export const orderedOf = (cart: Cart, lines: readonly { product_id: string; qty: number; free?: boolean }[]): CartLine[] =>
+  cart.lines.filter((c) => lines.some((l) => !l.free && l.qty === c.qty && (l.product_id === c.product_id || l.product_id === c.option_id)));
+
+/** Whether another tab changed this cart since it was read here. */
+export const sameLines = (a: Cart, b: Cart) => {
+  const of = (c: Cart) => c.lines.map((l) => `${lineKey(l)}=${l.qty}`).sort().join();
+  return of(a) === of(b);
+};
 
 /** Whether the form she had filled in for a lost reorder still fits the confirmation on screen: the same comparison, or a
  *  later one that goes to the same area. An area she chose since is what she wants now. */

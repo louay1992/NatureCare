@@ -11,7 +11,10 @@ import type { TransitionKind } from "@naturecare/ui/src/ScreenTransition";
 import { ToastProvider, useToast } from "@naturecare/ui/src/Toast";
 import { CartSheet } from "./src/CartSheet";
 import { SignInSheet } from "./src/SignInSheet";
+import type { Cart } from "./src/cart";
+import { cartAfterOrder, cartWithout, type SentAttempt } from "./src/checkout";
 import { canOrder } from "./src/config";
+import { arDigits } from "./src/format";
 import { useRoute } from "./src/history";
 import { type OrdersTab, type Route, type Step, type StoreView } from "./src/route";
 import { HomeScreen } from "./src/screens/HomeScreen";
@@ -184,6 +187,22 @@ function StoreRoute({ route, go, back, step }: {
       message: out.skipped ? "بعضها لم يعد في المعرض، فلم نضفه." : "عدّل الكميات كما تريد، ثم تابع الطلب." }
       : { title: "لم يُضف شيء", meaning: "info", message: "منتجات هذا الطلب لم تعد في المعرض." });
   }, [open, cart, toast]);
+  // An order that landed after she left its checkout: told here while this store is on screen, its lines leaving her cart
+  // and what she added since staying. On any other page it waits on the device, and her next checkout shows it first.
+  const here = useRef<string | null>(null);
+  useEffect(() => {
+    here.current = account.state.phase === "ready" ? account.state.user : null;
+    return () => { here.current = null; };
+  }, [account.state]);
+  const arrived = useCallback(async (sent: SentAttempt, user: string, order: { order_no: number | string }) => {
+    if (here.current !== user) return false;
+    const lines = sent.lines ?? [];
+    await account.ordered((cart: Cart) => (sent.reorder ? cartWithout(cart, lines, sent.held) : cartAfterOrder(cart, lines)));
+    // Gone from the store while her cart was put right: not told, so it waits like any other.
+    if (here.current !== user) return false;
+    toast.show({ title: `وصل طلبك رقم ${arDigits(String(order.order_no))}`, meaning: "done", message: "تجده في «طلباتي»." });
+    return true;
+  }, [account, toast]);
   useEffect(() => {
     if (!open || !cart.loaded || took.current === route.code) return;
     took.current = route.code;
@@ -219,7 +238,7 @@ function StoreRoute({ route, go, back, step }: {
             : route.kind === "checkout" && reorder && !draft.ready
             ? <View style={{ flex: 1 }} testID="checkout-reorder-loading" />
             : route.kind === "checkout"
-            ? <CheckoutScreen key={account.person} store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)} refreshStore={retry}
+            ? <CheckoutScreen key={account.person} store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)} refreshStore={retry} arrived={arrived}
                 reorder={reorder ? { order: reorder, draft: draft.draft } : undefined}
                 // «العودة إلى المعرض» after an order goes to the store, never back to the comparison it came from.
                 leave={reorder ? () => go({ kind: "store", code: route.code, view: {} }, "replace") : undefined}
