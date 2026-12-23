@@ -1,0 +1,119 @@
+import { strict as assert } from "node:assert";
+import test from "node:test";
+import {
+  checkWatch,
+  draftText,
+  replyClock,
+  replyStamp,
+  timeline,
+  validReminder,
+  whatsappBlock,
+} from "../src/domain/customerReply.ts";
+
+const reply: Parameters<typeof replyStamp>[0] = {
+  revision: 3,
+  approval: "pending",
+  consent: false,
+  required: true,
+  review: false,
+  can_share: true,
+  issue: null,
+  first_opened: null,
+  last_opened: null,
+  decision_at: null,
+};
+const start = "2026-12-22T10:03:00Z";
+const last = "2026-12-22T10:36:00Z";
+const end = "2026-12-22T11:20:00Z";
+
+test("opening, preparing and confirming are distinct events", () => {
+  assert.equal(replyStamp(reply).title, "بانتظار التأكيد");
+  assert.equal(whatsappBlock(reply), "");
+  const seen = { ...reply, first_opened: start, last_opened: last };
+  assert.equal(replyStamp(seen).title, "بانتظار الرد");
+  assert.match(replyStamp(seen).sub, /1:36/);
+  const confirmed = { ...seen, approval: "confirmed" as const, decision_at: end };
+  assert.equal(replyStamp(confirmed).title, "أكّد الزبون");
+  assert.ok(whatsappBlock(confirmed));
+  assert.equal(replyStamp({ ...seen, decision_at: end }).title, "تأكيد هاتفي موثّق");
+  assert.ok(whatsappBlock({ ...seen, decision_at: end }));
+  assert.ok(whatsappBlock({ ...seen, can_share: false }));
+});
+
+test("objections and administrative review supersede every tentative green state", () => {
+  for (const approval of ["unknown", "dispute"] as const) {
+    for (const issue of [null, "both", "price", "items"] as const) {
+      const row = { ...reply, approval, issue, decision_at: end, first_opened: start, review: true };
+      assert.equal(replyStamp(row).tone, "danger");
+      assert.ok(whatsappBlock(row));
+    }
+  }
+  assert.equal(replyStamp({ ...reply, review: true, decision_at: end }).tone, "warning");
+  assert.ok(whatsappBlock({ ...reply, review: true }));
+});
+test("chronology uses Damascus dates, never assumes a missing open or shows raw payloads", () => {
+  const events = timeline({
+    ...reply,
+    approval: "confirmed",
+    first_opened: start,
+    last_opened: last,
+    decision_at: end,
+    timeline: [
+      { event: "opened", at: start },
+      { event: "confirmed", at: end },
+      { event: "opened", at: last },
+      { event: "whatsapp_draft", at: "2026-12-22T09:00:00Z" },
+      { event: "private-text", at: end },
+      { event: "registered", at: "invalid" },
+    ],
+  });
+  assert.deepEqual(
+    events.map((x) => x.title),
+    ["أكّد الزبون", "آخر فتح للصفحة", "أول فتح للصفحة", "تجهيز رسالة التأكيد"],
+  );
+  assert.match(events[3].detail!, /لا يثبت/);
+  assert.equal(timeline({ ...reply, first_opened: start, last_opened: start }).length, 1);
+  assert.equal(replyClock("invalid"), "");
+  assert.match(replyClock("2026-12-22T21:15:00Z", true, Date.parse(end)), /23\/12\/2026/);
+  assert.equal(timeline(reply).length, 0);
+});
+test("the reminder reason is trimmed and bounded in Unicode code points", () => {
+  assert.equal(validReminder("  نعم   "), false);
+  assert.ok(validReminder("طلب الزبون نسخة"));
+  assert.equal(validReminder("📱📱"), false);
+  assert.ok(validReminder("س".repeat(160)));
+  assert.equal(validReminder("س".repeat(161)), false);
+});
+test("draft includes delivery, clearly marks paid orders and has no customer URL", () => {
+  const base = { number: 47, total: 358102, paid: false };
+  assert.match(draftText(base), /رقم 47.*\nإجمالي الفاتورة 358,102 ل.س شامل التوصيل/);
+  assert.doesNotMatch(draftText(base), /تم الدفع|https|ticket/);
+  assert.match(draftText({ ...base, paid: true }), /لا تدفع عند الاستلام/);
+});
+test("read-only view rejects the wrong order, version, expiry and malformed totals or lines", () => {
+  const page = {
+    readonly: true as const,
+    revision: 3,
+    number: 47,
+    amount: 358102,
+    paid: false,
+    until_at: end,
+    products: [{ line: "1", name: "منتج", qty: 2 }],
+  };
+  const verify = (value: typeof page) => checkWatch(value, 3, 47, Date.parse(last));
+  assert.equal(verify(page), page);
+  for (const change of [
+    { readonly: false },
+    { revision: 2 },
+    { number: 48 },
+    { until_at: last },
+    { until_at: "" },
+    { amount: null },
+    { amount: -1 },
+    { amount: NaN },
+    { products: [{}] },
+    { products: [{ line: "1", name: "منتج", qty: 0 }] },
+  ]) {
+    assert.throws(() => verify({ ...page, ...change } as typeof page));
+  }
+});

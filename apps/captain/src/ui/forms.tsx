@@ -1,3 +1,6 @@
+import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import { LinearGradient } from "expo-linear-gradient";
+import { CustomerReply } from "./CustomerReply";
 import { CashCheck, OrderTool, ProductCheck } from "./OrderChecks";
 import { Express } from "./Express";
 import React, { useEffect, useState } from "react";
@@ -336,6 +339,7 @@ export function PriceForm({
   );
 }
 export function OrderDetails({
+  customerReply,
   order: o,
   snapshot,
   onStatus,
@@ -354,6 +358,7 @@ export function OrderDetails({
 }: {
   order: Order;
   snapshot: Snapshot;
+  customerReply?:OrderReply;
   /** Opens another of his orders (the repeat of this one, when it is also his). */
   onOpenOrder?: (id: string) => void;
   /** Opens the stock-hold actions when this order waits for stock. */
@@ -378,7 +383,10 @@ export function OrderDetails({
     [show, setShow] = useState(false),
     [error, setError] = useState("");
   const [disputedOrder, setDisputedOrder] = useState<string | null>(null);
-  const disputed = disputedOrder === o.id;
+  const [changeOpen,setChangeOpen]=useState(false);
+  const directReply=o.fulfillment_type!=="shipping" && openStatuses.includes(o.status) ? customerReply : undefined;
+  const disputed = disputedOrder === o.id || directReply?.review || directReply?.approval==="dispute" || directReply?.approval==="unknown";
+  const canCount = !disputed && !awaitingPayment(o) && cashDue(o)>0 && openStatuses.includes(o.status) && (!o.payment_method||o.payment_method==="cash");
   const note = fulfillmentNote(o);
   const currency = snapshot.settings.currency || "",
     pending = snapshot.prices.find(
@@ -407,20 +415,40 @@ export function OrderDetails({
   const statusLabel = isRestored(o) ? "مسترجع من الإلغاء" : isPrivate(o) ? "طلب خاص" : status.label;
   return (
     <View style={{ gap: 8 }}>
-      <Express mode="detail" orderId={o.id} onHoldChange={setDisputedOrder} disabled={readonly} refresh={()=>onOpenOrder?.(o.id)}/>
-      <View style={{ gap: 6 }}>
+
+      <View style={{ gap: 8 }}>
         <View style={[s.row, { justifyContent: "space-between", flexWrap:"wrap", gap:6 }]}>
           <View style={{maxWidth:"100%"}}>
             <StatusBadge label={statusLabel} tone={tone} icon={isRestored(o) ? "undo" : status.icon} />
           </View>
           <Text style={[s.muted,{maxWidth:"100%"}]}>#{o.order_no} · {date(o.created_at)}</Text>
         </View>
-        <View style={[s.row,{flexWrap:"wrap",gap:8,justifyContent:"space-between"}]}>
+        {directReply?<LinearGradient colors={[colors.navy,colors.dark?colors.action:colors.primary]} start={{x:0,y:0}} end={{x:1,y:1}} style={{paddingHorizontal:15,paddingVertical:11,borderRadius:17,gap:8}}>
+          <View style={[s.row,{justifyContent:"space-between",flexWrap:"wrap"}]}>
+            <View style={{flexShrink:1}}>
+              <Text style={{color:"#fff",fontSize:13.6}}>{disputed?"التحصيل موقوف":awaitingPayment(o)?"بانتظار الدفع":cashDue(o)>0?"المطلوب من الزبون":"لا تحصيل"}</Text>
+              {!disputed && !awaitingPayment(o)&&<Text adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{color:"#fff",fontSize:25.6,fontWeight:"700"}}>{money(cashDue(o),currency)}</Text>}
+            </View>
+            {canCount&&<Pressable accessibilityRole="button" accessibilityLabel="احسب الباقي" accessibilityState={{expanded:changeOpen}} onPress={()=>setChangeOpen(!changeOpen)}
+              style={[s.row,{minHeight:48,gap:6,paddingHorizontal:12,borderRadius:12,borderWidth:1,borderColor:"#ffffff55",backgroundColor:"#ffffff18"}]}>
+              <Icon name="cash" color="#fff" size={18}/><Text style={{color:"#fff",fontSize:14.5,fontWeight:"700"}}>الباقي</Text>
+            </Pressable>}
+          </View>
+          <View style={[s.row,{borderTopWidth:1,borderTopColor:"#ffffff40",paddingTop:6,justifyContent:"space-between",flexWrap:"wrap"}]}>
+            <View style={[s.row,{gap:5}]}><Icon name="wallet" color={colors.accent} size={15}/><Text style={{color:"#fff",fontSize:12.4}}>{paymentLabels[o.payment_method||"cash"]}</Text></View>
+            <View style={[s.row,{gap:5}]}><Icon name="truck" color={colors.accent} size={15}/><Text style={{color:"#fff",fontSize:12.4}}>{o.delivery_mode==="door"?"لباب المنزل":"عادي"}</Text></View>
+            <View style={[s.row,{gap:5}]}><Icon name="box" color={colors.accent} size={15}/><Text style={{color:"#fff",fontSize:12.4}}>{o.order_items.reduce((n,i)=>n+Number(i.qty),0)} قطعة</Text></View>
+          </View>
+        </LinearGradient>:<View style={[s.row,{flexWrap:"wrap",gap:8,justifyContent:"space-between"}]}>
           <View style={[s.row,{gap:4,flexShrink:1}]}><Text style={{ fontWeight: "700", fontSize: 18,flexShrink:1 }}>{o.customer_name}</Text><TrustedMark variant="icon" trusted={isTrustedCustomer(o)} testID="order-trusted" /></View>
           <View><Text style={s.muted}>{disputed?"التحصيل موقوف":awaitingPayment(o)?"بانتظار الدفع":cashDue(o)>0?"للتحصيل":"لا تحصيل"}</Text>
             {!disputed && !awaitingPayment(o) && <Text style={{fontWeight:"700",fontSize:19}}>{money(cashDue(o),currency)}</Text>}</View>
-        </View>
+        </View>}
       </View>
+      {directReply&&<CustomerReply order={o.id} detail disabled={readonly} reply={directReply}
+        info={{number:o.order_no,total:o.total,paid:o.payment_status==="paid",area:snapshot.operations?.areas?.find(a=>a.id===o.area_id)?.name,order:o,currency}}/>}
+      {directReply&&canCount&&changeOpen&&<CashCheck key={o.id} order={o} currency={currency} inline/>}
+      <Express mode="detail" orders={snapshot.orders} omitReply={!!directReply} orderId={o.id} onHoldChange={setDisputedOrder} disabled={readonly} refresh={()=>onOpenOrder?.(o.id)}/>
       <DuplicateMark
         variant="notice"
         orders={duplicateNumbers(o)}
@@ -444,8 +472,9 @@ export function OrderDetails({
       })()}
       <Card style={{ gap: 10 }}>
         <View style={[s.row, { justifyContent: "space-between" }]}>
+          {directReply&&<View style={[s.row,{gap:4,flex:1}]}><Text numberOfLines={2} style={{fontWeight:"700",fontSize:16,flexShrink:1}}>{o.customer_name}</Text><TrustedMark variant="icon" trusted={isTrustedCustomer(o)} testID="order-trusted"/></View>}
           <Pressable accessibilityRole="button" accessibilityLabel={"اتصال " + o.customer_phone} onPress={() => link("tel:" + o.customer_phone)} style={{ minHeight: 44, justifyContent: "center", flex: 1 }}>
-            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.green, fontVariant: ["tabular-nums"] }}>{o.customer_phone}</Text>
+            <Text style={{ fontSize: directReply?15:20, fontWeight: "700", color: colors.green, fontVariant: ["tabular-nums"] }}>{o.customer_phone}</Text>
           </Pressable>
           <CopyButton value={o.customer_phone} label="الرقم" />
         </View>
@@ -536,7 +565,7 @@ export function OrderDetails({
         </Text>
         {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontWeight: "700" }} testID="order-offer-line">{orderOfferLine(o, currency)}</Text>}
         {disputed ? <Text style={{ color: colors.red }}>التحصيل موقوف للمراجعة</Text> : <Text testID="order-cash-due" style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>المطلوب {money(cashDue(o), currency)}</Text>}
-        {!disputed && !awaitingPayment(o) && cashDue(o)>0 && openStatuses.includes(o.status) && (!o.payment_method||o.payment_method==="cash") && <CashCheck key={o.id} order={o} currency={currency}/>}
+        {!directReply&&canCount&&<CashCheck key={o.id} order={o} currency={currency}/>}
         <WalletPaidNote order={o} currency={currency} testID="order-wallet-note" />
       </Accordion>
       {!!o.payment_method && (o.payment_method !== "cash" || o.delivery_mode === "door" || canChangePayment(o)) && (

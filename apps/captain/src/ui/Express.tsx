@@ -1,3 +1,4 @@
+import type { Order } from "../domain/types";
 import { CustomerReply } from "./CustomerReply";
 import {
   followLabels,
@@ -236,6 +237,8 @@ function DeliveryTools({
   );
 }
 function JobCard({
+  order,
+  omitReply,
   refresh,
   detail,
   job,
@@ -245,6 +248,8 @@ function JobCard({
   open,
 }: {
   job: Job;
+  order?: Order;
+  omitReply?: boolean;
   offset: number;
   act: (name: string, order: string) => void;
   refresh: () => void;
@@ -278,23 +283,26 @@ function JobCard({
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
   const objection = ["dispute", "unknown"].includes(job.approval);
+  const simple=detail && job.phase==="regular" && !deadline;
   return (
     <View
       style={{
         gap: 8,
-        borderTopWidth: 1,
+        borderTopWidth: simple?0:1,
         borderColor: colors.border,
-        paddingTop: 10,
+        paddingTop: simple?0:10,
       }}
     >
-      <Text style={{ fontWeight: "700" }}>
+      {!simple&&<><Text style={{ fontWeight: "700" }}>
         #{job.number} · {job.area} · {job.pieces} قطع
       </Text>
-      <Text>{phases[job.phase]}</Text>
-      {job.response && (
+      <Text>{phases[job.phase]}</Text></>}
+      {!omitReply && job.response && (
         <CustomerReply
           key={job.id + ":" + job.response.revision}
           order={job.id}
+          info={{number:job.number,total:job.total,paid:job.paid,area:job.area,order}}
+          detail={detail}
           reply={job.response}
           disabled={busy}
         />
@@ -341,7 +349,7 @@ function JobCard({
           {clock(job.due)}
         </Text>
       )}
-      {objection ? (
+      {objection ? (job.response && (!omitReply || detail) ? null :
         <Text style={{ color: colors.red }}>
           التحصيل موقوف حتى مراجعة الاعتراض
         </Text>
@@ -393,6 +401,9 @@ function JobCard({
 }
 
 export function Express({
+  orders,
+  listedReplies,
+  omitReply,
   mode,
   open,
   refresh,
@@ -402,6 +413,9 @@ export function Express({
   hideBalance,
 }: {
   mode: "home" | "jobs" | "detail";
+  orders?:Order[];
+  listedReplies?:ReadonlySet<string>;
+  omitReply?:boolean;
   open?: (id: string) => void;
   refresh?: () => void;
   disabled?: boolean;
@@ -498,7 +512,10 @@ export function Express({
   const active = snapshot.shift?.areas.length ?? 0;
   // Plain follow-ups are already in the route. Keep offers and disputes actionable even when folded.
   const urgent = jobs.filter(j => ["offered","moving","accepted"].includes(j.phase) || ["dispute","unknown"].includes(j.approval));
-  const shown = expanded || mode === "detail" ? visibleJobs : urgent;
+  // Keep urgent work available even outside the current filter. A regular
+  // disputed order visible below already carries the same controls and stop.
+  const shown = expanded || mode === "detail" ? visibleJobs :
+    urgent.filter(j=>!listedReplies?.has(j.id)||["offered","moving","accepted"].includes(j.phase));
   const pending = jobs.filter(j => followTasks(j.response).length).length;
   const change = (name: string, order: string) =>
     void run(name, {
@@ -622,6 +639,8 @@ export function Express({
           <Stagger key={j.id} index={i} group={j.phase}>
             <JobCard
               job={j}
+              order={orders?.find(o=>o.id===j.id)}
+              omitReply={omitReply||(!expanded&&listedReplies?.has(j.id))}
               busy={busy}
               offset={offset}
               act={change}

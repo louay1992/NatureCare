@@ -19,9 +19,11 @@ export function OrderTool({ label, title, icon, onPress, disabled=false, primary
   </Pressable>;
 }
 
-export function ProductCheck({ order, stock, children }: {order:Order; stock:Stock[]; children:React.ReactNode}) {
+export function ProductCheck({ order, stock, children, onExit }: {
+  order:Order; stock:Stock[]; children?:React.ReactNode; onExit?:()=>void;
+}) {
   const {s,colors} = useTheme();
-  const [index,setIndex] = useState<number|null>(null);
+  const [index,setIndex] = useState<number|null>(onExit&&order.order_items.length?0:null);
   const [failed,setFailed] = useState("");
   const [checked,setChecked] = useState<string[]>([]);
   // IDs, never a loose name or the picture of the enclosing box. No read per order line.
@@ -40,7 +42,7 @@ export function ProductCheck({ order, stock, children }: {order:Order; stock:Sto
     <View style={[s.row,{gap:8,flexWrap:"wrap"}]}>
       <Text style={{flex:1,fontWeight:"700"}}>{item.products.name} × {item.qty}</Text>
       <Text>{index+1} من {lines.length}</Text>
-      <Button testID="order-inspection-close" outline label="إغلاق الصور" onPress={()=>setIndex(null)}/>
+      <Button testID="order-inspection-close" outline label="إغلاق الصور" onPress={onExit??(()=>setIndex(null))}/>
     </View>
     {src && failed!==src ? <Image key={src} source={{uri:src}} accessibilityLabel={item.products.name}
       onError={()=>setFailed(src)} resizeMode="contain" style={{width:"100%",height:194,borderRadius:14,backgroundColor:colors.soft}}/> :
@@ -57,19 +59,19 @@ export function ProductCheck({ order, stock, children }: {order:Order; stock:Sto
   </View>;
 }
 
-export function CashCheck({ order,currency }:{order:Order;currency:string}){
+export function CashCheck({ order,currency,inline=false }:{order:Order;currency:string;inline?:boolean}){
   const [raw,setRaw]=useState("");
   const [show,setShow]=useState(false);
   const {s,colors}=useTheme();
   const diff=amount(raw), due=cashDue(order);
   return <View style={{gap:6}}>
-    <Pressable accessibilityRole="button" accessibilityState={{expanded:show}} onPress={()=>setShow(!show)}
+    {!inline&&<Pressable accessibilityRole="button" accessibilityState={{expanded:show}} onPress={()=>setShow(!show)}
       style={[s.row,{minHeight:48,gap:8,paddingHorizontal:9,borderRadius:12,backgroundColor:colors.soft}]}>
       <Icon name="cash" size={18} color={colors.primary}/>
       <Text style={{fontWeight:"700",flex:1}}>احسب الباقي</Text>
       <Text style={{color:colors.primary}}>{show?"طيّ":"فتح"}</Text>
-    </Pressable>
-    {show&&<>
+    </Pressable>}
+    {(inline||show)&&<>
       <TextInput value={raw} onChangeText={setRaw} keyboardType="number-pad" accessibilityLabel="النقد الذي أعطاك الزبون" placeholder="النقد الذي أعطاك الزبون" placeholderTextColor={colors.muted} style={s.input}/>
       <Text accessibilityLiveRegion="polite" style={{fontWeight:"700",color:diff!==null&&diff<due?colors.red:colors.text}}>
         {diff===null?"أدخل المبلغ للحساب فقط":diff<due?"ناقص "+money(due-diff,currency):diff===due?"المبلغ مطابق":"أعد للزبون "+money(diff-due,currency)}

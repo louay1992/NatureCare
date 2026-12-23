@@ -81,6 +81,7 @@ async function unfoldQuick(page, id) {
   let clubDeliveries=0,clubStale=true,clubDown=false;
   const committedReceipts=new Set();
   let loseReceiptResponse=true;
+  const confirmationOnly = process.env.CAPTAIN_CONFIRMATION_ONLY === "1";
   const telecomOnly = process.env.CAPTAIN_TELECOM_ONLY === "1";
   const telecomOwner = "fa112233-0000-4444-8111-000000000001";
   const telecomVersion = "fa112233-0000-4444-8111-000000000002";
@@ -395,7 +396,25 @@ async function unfoldQuick(page, id) {
     }
     else if (p === "/rest/v1/rpc/express_replies") {
       assert.deepEqual(body, { p_captain: true });
-      result = {};
+      result = confirmationOnly ? { [id]: {
+        approval:"pending",first_opened:null,last_opened:null,decision_at:null,issue:null,
+        review:false,can_share:true,required:true,consent:false,revision:3,timeline:[{event:"registered",at:base.created_at}],
+      }} : {};
+    } else if (confirmationOnly && p.endsWith("/express_order_link")) {
+      assert.equal(body.p_order,id);
+      assert.equal(body.p_revision,3);
+      if (body.p_mode==="whatsapp") {
+        assert.equal(body.p_consent,true);
+        result={phone:"963944123456",message:"طلب تجريبي\nhttps://order.nature-care.net/#"+id};
+      } else {
+        assert.equal(body.p_mode,"captain");
+        result={ticket:id};
+      }
+    } else if (confirmationOnly && p.endsWith("/express_watch")) {
+      assert.deepEqual(body,{p_ticket:id});
+      result={readonly:true,paid:false,revision:3,number:base.order_no,amount:base.total,
+        until_at:new Date(Date.now()+60000).toISOString(),
+        products:[{line:"1",name:base.order_items[0].products.name,qty:2}]};
     }
     else if (exchange && p.endsWith("/captain_exchange_notice")) {
       result = exchange.details(body);
@@ -811,6 +830,12 @@ async function unfoldQuick(page, id) {
       assert.equal(calls.filter(c=>c.path.endsWith("/captain_telecom_reserve")).length,1);
       assert.deepEqual(errors,[]);
       console.log("PASS Captain telecom reservation, pending confirmation and custody reversal");
+      return;
+    }
+    if (confirmationOnly) {
+      await require("./confirmation-journey.cjs")({page,id,calls,base});
+      assert.deepEqual(errors,[]);
+      console.log("PASS Captain compact customer confirmation, isolated gestures, consent and read-only watch");
       return;
     }
     const home = page.getByTestId("dashboard-screen");

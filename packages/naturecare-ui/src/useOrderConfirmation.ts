@@ -17,11 +17,13 @@ export function useOrderReplies(
   read: () => Promise<ReplyList>,
   // `every` is the poll period (null: no timer). The captain app passes 15 minutes while its live channel covers the
   // replies (it then changes `revision` on each Express signal, which re-reads at once).
-  { every = 15000, resume = true }: { every?: number | null; resume?: boolean } = {},
+  // Keep the last in-memory summary for the same account while the captain
+  // is offline. Never poll, carry tickets or read a different owner's rows.
+  { every = 15000, resume = true, paused = false }: { every?: number | null; resume?: boolean; paused?: boolean } = {},
 ) {
   const [state, set] = useState<{ owner: string; byId: ReplyList }>();
   useEffect(() => {
-    if (!owner) return;
+    if (!owner || paused) return;
     let live = true,
       running = false;
     const refresh = async () => {
@@ -55,7 +57,7 @@ export function useOrderReplies(
       if (timer) clearInterval(timer);
       sub?.remove();
     };
-  }, [owner, revision, read, every, resume]);
+  }, [owner, revision, read, every, resume, paused]);
   return owner && state?.owner === owner ? state.byId : undefined;
 }
 
