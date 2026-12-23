@@ -56,6 +56,7 @@
 ## خادم أقدم أو صفحة أقدم
 
 - صفحة جديدة على خادم لم يُطبَّق عليه الترحيل: تسأل مرة واحدة، ثم تقرأ كاملاً كما كانت.
+- إن انتهت مهلة الخادم في قراءة قائمة، تُقرأ هذه القائمة كاملة كما كانت حتى تُفتح الصفحة من جديد، فلا تُنتظر المهلة في كل مرة.
 - صفحة قديمة على خادم جديد: لا يتغيّر شيء. الدوال الثلاث الأصلية لم تُمس.
 - **التراجع:** `drop function public.admin_products_sync(jsonb), public.commerce_admin_data_sync(jsonb), public.admin_catalogue_sync(jsonb),
   naturecare_private.console_answer_sync(jsonb, jsonb), naturecare_private.console_value_sync(jsonb, jsonb); notify pgrst, 'reload schema';`

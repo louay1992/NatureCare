@@ -54,7 +54,7 @@ class ReadPool {
   }
 }
 export class ConsoleBackend {
-  constructor(client,kept=new KeptLists()){this.client=client;this.pool=new ReadPool();this.kept=kept;}
+  constructor(client,kept=new KeptLists()){this.client=client;this.pool=new ReadPool();this.kept=kept;this.wholeLists=new Set();}
   cancelReads(){this.pool.clear();this.pool=new ReadPool();}
   request(name,args){
     const send=()=>this.client.rpc(name,args);
@@ -66,10 +66,12 @@ export class ConsoleBackend {
   async list(name){
     const [sync,whole]=LISTS[name],bare=name==='products';
     const answer=await this.kept.read(name,async known=>{
-      if(this.wholeLists)return null;
+      if(this.wholeLists.has(name))return null;
       const r=await this.request(sync,{p_known:known});
-      // 57014: the server ran out of time. The whole read does less work.
-      if(r.error?.code==='PGRST202'||r.error?.code==='57014'){this.wholeLists=r.error.code==='PGRST202';return null;}
+      // A server without the companions, for every list; or 57014: it ran out of time on this one, and the whole read does
+      // less work. Until the page is opened again, so the limit is not waited out before each later read.
+      if(r.error?.code==='PGRST202'){for(const list of Object.keys(LISTS))this.wholeLists.add(list);return null;}
+      if(r.error?.code==='57014'){this.wholeLists.add(name);return null;}
       if(r.error)throw Error(r.error.message||'تعذر قراءة البيانات');
       return r.data??{};
     },async()=>{const rows=await this.rpc(whole);return bare?{products:rows}:rows;});

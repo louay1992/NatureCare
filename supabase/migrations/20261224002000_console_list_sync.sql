@@ -8,7 +8,6 @@
 -- One companion for each read, never one function for all: public.is_admin() of a section's staff depends on the name of
 -- the RPC they call (naturecare_private.console_rpc_access), so a shared name would open the other lists to them. The
 -- companions are not in that table: section staff keep reading admin_catalogue() whole, as today.
-begin;
 
 -- One value of an answer against what the device holds of it.
 --   {"same":true}                     the device holds exactly this
@@ -98,4 +97,3 @@ grant execute on function public.admin_products_sync(jsonb), public.commerce_adm
   to authenticated;
 
 notify pgrst, 'reload schema';
-commit;

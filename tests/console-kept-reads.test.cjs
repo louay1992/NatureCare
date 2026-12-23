@@ -106,6 +106,12 @@ test('console lists | a refusal is the page\'s to show; a slow answer is read wh
  const {rpc}=s.client;s.client.rpc=async(name,args)=>{const r=await rpc(name,args);if(!name.endsWith('_sync')){r.error=null;r.data=structuredClone(s.now.catalogue);}return r;};
  assert.deepEqual(await backend.catalogue(),s.now.catalogue);
  assert.deepEqual(s.names(),['admin_catalogue_sync','admin_catalogue']);
+ // The limit is not waited out again before each later read of that list; the others go on as they were.
+ assert.deepEqual(await backend.catalogue(),s.now.catalogue);
+ assert.deepEqual(s.names(),['admin_catalogue'],'a list that ran out of time is read whole until the page is opened again');
+ s.fail=null;
+ assert.deepEqual(await backend.commerce(),s.now.commerce);
+ assert.deepEqual(s.names(),['commerce_admin_data_sync']);
 });
 
 test('console lists | the next visit of the same account asks with what this browser kept; no other account gets it',async()=>{
