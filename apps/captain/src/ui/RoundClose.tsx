@@ -1,4 +1,4 @@
-// «إقفال جولة اليوم» (3.4): a review of what was delivered, what is postponed, which parcels go back and what is owed to
+// «إقفال الجولة» (3.4): a review of what was delivered, what is postponed, which parcels go back and what is owed to
 // the administration — every number opens its records — then a numbered statement for review. Closing moves no cash
 // and no stock; the administration confirms receipt on its own paths.
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -9,14 +9,23 @@ import { Card, Empty, Icon, Sheet, StatusBadge, Text, useMotion, useTheme } from
 import { useAnimatedValue } from "./animation";
 import { StateButton } from "./StateButton";
 import { api, ConflictError } from "../services/api";
-import { money } from "../domain/model";
-import { clock, roundMoneyRows, when, windowLabel, type Round, type RoundSummary } from "../domain/operations34";
+import { FinanceWindow } from "./FinanceWindow";
+import { RoundChecks } from "./RoundChecks";
+import { ListLoading } from "./Loading";
+import { followupReview } from "../domain/round-review";
+import type { Order, Stock } from "../domain/types";
+import { useLiveRevision } from "../services/liveBus";
+import { isShipping } from "../domain/shipping";
+import { money, statuses } from "../domain/model";
+import { clock, roundMoneyRows, when, windowLabel, type Round, type RoundSummary, type Followup } from "../domain/operations34";
 
 function Appear({ index, children }: { index: number; children: React.ReactNode }) {
   return <Landing from={{ y: 10 }} ms={260} delay={60 * index}>{children}</Landing>;
 }
 
-export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }: {
+export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger, orders = [], stock = [], followups = [], onPayments, onPeer, readonly = false }: {
+  orders?: Order[]; stock?: Stock[]; followups?: Followup[]; readonly?: boolean;
+  onPayments?: () => void; onPeer?: (kind: "cash" | "stock", id: string) => void;
   currency: string; hidden: boolean; onBack: () => void; onOrder: (id: string) => void; onLedger: (q: { from?: string; to?: string; kind?: string | null }) => void;
 }) {
   const { colors, s } = useTheme();
@@ -27,11 +36,31 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }
   const request = useRef(randomUUID());
   const stampV = useAnimatedValue(0);
   const m = (n: number) => (hidden ? "••••" : money(n, currency));
+  const revision = useLiveRevision("money", !readonly && !done);
+  const deliveryRevision = useLiveRevision("deliveries", !readonly && !done);
+  const reading = useRef({token:0});
+  const [changed, setChanged] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const previous = useRef<RoundSummary | null>(null);
   const load = useCallback(async () => {
     setError("");
-    try { setP(await api.roundPreview()); } catch (e) { setError((e as Error).message); }
+    const token = ++reading.current.token;
+    try {
+      const current = await api.roundPreview();
+      if (token !== reading.current.token) return;
+      if (previous.current && (previous.current.last_seq !== current.last_seq || previous.current.from !== current.from)) setChanged(true);
+      previous.current = current;
+      setP(current);
+    } catch (e) { if (token === reading.current.token) setError((e as Error).message); }
   }, []);
-  useEffect(() => { queueMicrotask(() => void load()); }, [load]);
+  useEffect(() => {
+    let active = true;
+    const request = reading.current;
+    queueMicrotask(() => { if (active && !done) void load(); });
+    return () => {active = false; request.token++;};
+  }, [load, revision, deliveryRevision, done]);
+  const extra = p ? followupReview(p, orders.filter(o=>!isShipping(o)), followups) : [];
+
   const day = (iso: string) => {
     const d = new Date(new Date(iso).getTime() + 3 * 3600_000);
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
@@ -39,10 +68,10 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }
   const number = (key: "delivered" | "postponed" | "returns", label: string, value: number, icon: string, idx: number) => (
     <Appear key={key} index={idx}>
       <Pressable testID={"round-" + key} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} onPress={() => setOpen(key)}
-        style={({ pressed }) => [s.card, s.row, { gap: 10, opacity: pressed ? 0.85 : 1 }]}>
-        <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={20} color={colors.primary} /></View>
+        style={({ pressed }) => [s.row, { minHeight: 52, borderTopWidth:idx===1?0:1, borderColor:colors.border, gap: 9, opacity: pressed ? 0.85 : 1 }]}>
+        <View style={{ width: 36, height: 36, borderRadius: 13, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={20} color={colors.primary} /></View>
         <Text style={{ flex: 1, fontWeight: "700" }}>{label}</Text>
-        <Text style={{ fontWeight: "700", fontSize: 20, fontVariant: ["tabular-nums"] }}>{value}</Text>
+        <Text style={{ fontWeight: "700", color:colors.primary, backgroundColor:colors.soft, borderRadius:9,paddingHorizontal:7,fontSize: 13, fontVariant: ["tabular-nums"] }}>{value}</Text>
         <Icon name="chev" size={16} color={colors.muted} />
       </Pressable>
     </Appear>
@@ -66,13 +95,9 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }
     );
   }
   return (
-    <View style={{ flex: 1 }}>
+    <FinanceWindow inline title="إقفال الجولة" onBack={onBack} busy={busy}>
       <ScrollView contentContainerStyle={s.content} testID="round-screen">
-        <View style={[s.row, { gap: 8 }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="رجوع إلى حسابي" onPress={onBack} style={s.iconButton}><Icon name="back" size={20} /></Pressable>
-          <Text accessibilityRole="header" style={[s.pageTitle, { flex: 1 }]}>إقفال جولة اليوم</Text>
-        </View>
-        {!p && !error && <View style={{ gap: 10 }}>{[0, 1, 2, 3].map((i) => <View key={i} style={[s.card, { height: 64, backgroundColor: colors.soft, opacity: 0.6 }]} />)}</View>}
+        {!p && !error && <ListLoading count={3} label="جارٍ إعداد مراجعة الجولة"/>}
         {!!error && (
           <View style={{ gap: 8 }}>
             <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>
@@ -82,38 +107,50 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }
         {p && (
           <>
             <Appear index={0}>
-              <Card style={{ gap: 4 }}>
-                <Text style={{ fontWeight: "700" }}>{p.captain}</Text>
-                <Text style={s.muted}>الفترة: {when(p.from)} ← {clock(p.to)} (بتوقيت دمشق)</Text>
-                <Text style={[s.muted, { fontSize: 12 }]}>آخر مزامنة {clock(p.to)}{p.previous ? ` · الجولة السابقة رقم ${p.previous.round_no} (${p.previous.status === "acknowledged" ? "روجعت" : "بانتظار المراجعة"})` : ""}</Text>
-              </Card>
+              <View style={[s.row,{gap:6}]}>
+                <Text style={{flex:1,fontWeight:"700"}}>{p.captain} · {when(p.from)}</Text>
+                <Text style={[s.muted,{fontSize:12,color:colors.primary,backgroundColor:colors.soft,borderRadius:8,padding:5}]}>دمشق · {clock(p.to)}</Text>
+              </View>
+              {p.previous&&<Text style={s.muted}>الجولة السابقة رقم {p.previous.round_no} · {p.previous.status==="acknowledged"?"روجعت":"بانتظار المراجعة"}</Text>}
             </Appear>
-            {!!notice && <Text accessibilityRole="alert" style={{ color: colors.warning }}>{notice}</Text>}
-            {number("delivered", "سُلّمت للزبائن", p.delivered.length, "checkc", 1)}
-            {number("postponed", "مؤجلة ومواعيدها", p.postponed.length, "hourglass", 2)}
-            {number("returns", "طرود يجب إرجاعها", p.returns.length, "undo", 3)}
+            {changed&&<Pressable testID="round-update" accessibilityRole="button" onPress={()=>{setChanged(false);setNotice("");}} style={[s.row,{minHeight:48,gap:6,backgroundColor:colors.warningFill,padding:8,borderRadius:12}]}>
+              <Text style={{flex:1,color:colors.warning}}>تغيّرت العهدة. راجع القيم الجديدة قبل الإقفال.</Text>
+              <Text style={{color:colors.primary,fontWeight:"700"}}>راجعت التغيير</Text>
+            </Pressable>}
+            {!!notice&&!changed&&<Text accessibilityRole="alert" style={{color:colors.warning}}>{notice}</Text>}
+            <Card style={{paddingVertical:2,gap:0}}>
+              {number("delivered", "سُلّمت للزبائن", p.delivered.length, "checkc", 1)}
+              {number("postponed", "مؤجّلة ومتابعة", p.postponed.length + extra.length, "calendar", 2)}
+              {number("returns", "طرود للإعادة", p.returns.length, "undo", 3)}
+            </Card>
             <Appear index={4}>
               <Pressable testID="round-money" accessibilityRole="button" onPress={() => onLedger({ from: day(p.from), to: day(p.to) })}
                 style={({ pressed }) => [s.card, { gap: 6, opacity: pressed ? 0.9 : 1 }]}>
-                <Text style={{ fontWeight: "700" }}>المطلوب تسليمه للإدارة ({p.currency})</Text>
+
                 {/* One rule builds the lines (roundMoneyRows): peer rows only on a server that has peer operations, and the
                     wallet deposits line only in a round that has them, so the lines always add up to «المطلوب الآن». */}
-                {roundMoneyRows(p.money).map(([k, v]) => (
-                  <View key={k} style={s.row}><Text style={[s.muted, { flex: 1 }]}>{k}</Text><Text style={{ fontVariant: ["tabular-nums"] }}>{m(v)}</Text></View>
+                {roundMoneyRows(p.money).filter(([,v],i)=>i===0||v!==0).map(([k, v]) => (
+                  <View key={k} style={s.row}><Text style={[s.muted, { flex: 1 }]}>{k}</Text><Text style={{ fontWeight:"700", fontSize:14, fontVariant: ["tabular-nums"] }}>{m(v)}</Text></View>
                 ))}
                 <View style={s.hr} />
-                <View style={s.row}><Text style={{ flex: 1, fontWeight: "700" }}>المطلوب الآن</Text><Text testID="round-closing" style={{ fontWeight: "700", fontSize: 22, fontVariant: ["tabular-nums"] }}>{m(p.money.closing)}</Text></View>
-                <Text style={[s.muted, { fontSize: 12 }]}>من دفتر العهدة. اضغط لعرض الحركات التي كوّنته.</Text>
+                <View style={s.row}><Text style={{ flex: 1, fontWeight: "700" }}>المطلوب الآن</Text><Text testID="round-closing" style={{ fontWeight: "700", color:colors.primary, fontSize: 18, fontVariant: ["tabular-nums"] }}>{m(p.money.closing)}</Text></View>
+
                 {!!p.pendingPeer?.length && <Text style={[s.muted, { fontSize: 12 }]}>عمليات بين الكباتن بانتظار المطابقة: {p.pendingPeer.length} · تبقى محجوزة بعد الإقفال.</Text>}
               </Pressable>
             </Appear>
+            <RoundChecks key={p.from} round={p} hidden={hidden} readonly={readonly} stock={stock} onPayments={onPayments} onPeer={onPeer}
+              ledger={()=>onLedger({from:day(p.from),to:day(p.to)})}/>
+            <View style={[s.row,{backgroundColor:colors.soft,borderRadius:12,padding:9,gap:6}]}>
+              <Icon name="info" size={16}/>
+              <Text style={[s.muted,{fontSize:13,flex:1}]}>الإقفال يرسل كشفاً للإدارة. تظل العهدة والطرود والمواعيد قائمة حتى تسويتها.</Text>
+            </View>
           </>
         )}
       </ScrollView>
       {p && (
         <View style={[s.sheetFooter, { backgroundColor: colors.bg }]}>
-          <StateButton testID="round-submit" label="إقفال الجولة للمراجعة" icon="lock" savingLabel="جارٍ الإقفال…" doneLabel="أُقفلت" onPress={async () => {
-            setNotice("");
+          <StateButton testID="round-submit" disabled={readonly||changed||!!error||busy} label={readonly?"اتصل بالإنترنت للإقفال":"إقفال الجولة للمراجعة"} icon="lock" savingLabel="جارٍ الإقفال…" doneLabel="أُقفلت" onPress={async () => {
+            setNotice(""); setBusy(true);
             try {
               const r = await api.closeRound(request.current, p.last_seq);
               setDone(r);
@@ -125,16 +162,16 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }
                 setNotice("تغيّرت الحركات أثناء المراجعة؛ حدّثنا الملخص. راجعه ثم أقفل.");
                 request.current = randomUUID();
                 await load();
-              }
+              } else setNotice((e as Error).message);
               throw e;
-            }
+            } finally {setBusy(false);}
           }} />
         </View>
       )}
       {p && open && (
-        <Sheet title={open === "delivered" ? "سُلّمت للزبائن" : open === "postponed" ? "الطلبات المؤجلة" : "طرود يجب إرجاعها"} onClose={() => setOpen(null)}>
+        <Sheet edge title={open === "delivered" ? "سُلّمت للزبائن" : open === "postponed" ? "مؤجّلة ومتابعة" : "طرود يجب إرجاعها"} onClose={() => setOpen(null)}>
           {open === "returns" && <Text style={[s.muted, { fontSize: 13 }]}>طلبات خرجت معك ثم أُلغيت أو أُرجعت. تسليم الطرود يُثبت عند استلام الإدارة لها، ولا يضيف الإقفال مخزوناً.</Text>}
-          {(open === "delivered" ? p.delivered : open === "postponed" ? p.postponed : p.returns).length === 0 && <Empty title="لا شيء هنا" detail="" />}
+          {(open === "delivered" ? p.delivered : open === "postponed" ? [...p.postponed,...extra] : p.returns).length === 0 && <Empty title="لا شيء هنا" detail="" />}
           {open === "delivered" && p.delivered.map((x) => (
             <Pressable key={x.order_id} onPress={() => { setOpen(null); onOrder(x.order_id); }} style={[s.row, { minHeight: 48, borderBottomWidth: 1, borderColor: colors.border }]}>
               <Text style={{ flex: 1 }}>#{x.order_no} · {x.customer}</Text><Text style={[s.muted, { fontSize: 12 }]}>{clock(x.at)}</Text>
@@ -148,6 +185,12 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }
               <StatusBadge label={x.confirmed ? "مؤكد" : "مقترح"} tone={x.confirmed ? "success" : "warning"} />
             </Pressable>
           ))}
+          {open === "postponed" && extra.map(o=><Pressable key={o.id} accessibilityRole="button" onPress={()=>{setOpen(null);onOrder(o.id);}}
+            style={[s.row,{minHeight:48,gap:8,borderBottomWidth:1,borderColor:colors.border}]}>
+            <Text style={{flex:1}}>#{o.order_no} · {o.customer_name}</Text>
+            <StatusBadge label={statuses[o.status].label} tone="warning"/>
+            <Icon name="chev" size={15}/>
+          </Pressable>)}
           {open === "returns" && p.returns.map((x) => (
             <Pressable key={x.order_id} onPress={() => { setOpen(null); onOrder(x.order_id); }} style={[s.row, { minHeight: 48, borderBottomWidth: 1, borderColor: colors.border }]}>
               <Text style={{ flex: 1 }}>#{x.order_no} · {x.customer}</Text><Text style={[s.muted, { fontSize: 12 }]}>{x.pieces} قطعة · {x.status === "returned" ? "مرتجع" : "ملغى"}</Text>
@@ -155,6 +198,6 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger }
           ))}
         </Sheet>
       )}
-    </View>
+    </FinanceWindow>
   );
 }

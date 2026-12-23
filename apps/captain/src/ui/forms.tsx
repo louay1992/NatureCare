@@ -109,7 +109,7 @@ const statusHelp: Partial<Record<Status, { label: string; hint: string; icon: st
   in_delivery: { label: "قيد التوصيل", hint: "أنت في الطريق إلى الزبون", icon: "motorcycle" },
   delivered: { label: "تم التسليم", hint: "سلّمت الطلب وحصّلت المطلوب", icon: "checkc" },
   no_answer: { label: "لم يتم الرد", hint: "اتصلت ولم يجب الزبون", icon: "phoneoff" },
-  closed: { label: "الهاتف مغلق", hint: "هاتف الزبون مغلق أو خارج التغطية", icon: "phoneoff" },
+  closed: { label: "الهاتف مغلق", hint: "هاتف الزبون مغلق أو خارج التغطية", icon: "lock" },
   other: { label: "حالة أخرى", hint: "سبب آخر يؤخر الطلب، اكتبه في الملاحظة", icon: "info" },
   cancelled: { label: "إلغاء الطلب", hint: "لا يُسلَّم الطلب، والسبب مطلوب", icon: "xc" },
 };
@@ -128,7 +128,7 @@ function useOrderTools(order:Order,{snapshot,onOpenOrder}:OrderFrame,onMore:()=>
     <Pressable accessibilityLabel="اختيار طلب" accessibilityRole="button" disabled={blocked}
       accessibilityState={{expanded:switching,disabled:blocked}} onPress={()=>setSwitching(!switching)}
       style={[s.row,{backgroundColor:colors.soft,paddingHorizontal:9,borderRadius:12,minHeight:44}]}>
-      <Text style={{fontWeight:"700",color:colors.primary}}>#{order.order_no}</Text><View style={{transform:[{rotate:"-90deg"}]}}><Icon name="chev" size={14}/></View>
+      <Text style={{fontWeight:"700",color:colors.primary}}>#{order.order_no}</Text><View style={{transform:[{rotate:switching?"180deg":"0deg"}]}}><Icon name="chev" size={14}/></View>
     </Pressable>
     <Tool icon="more" label="المزيد عن الطلب" onPress={()=>{setSwitching(false);onMore()}} disabled={blocked}/>
   </View>;
@@ -179,7 +179,7 @@ export function StatusForm({
   const row = (k: Status) => {
     const help = statusHelp[k] || { label: statuses[k].label, hint: "", icon: statuses[k].icon };
     const on = k === chosen, danger = k === "cancelled";
-    const ink = danger ? colors.red : toneColors(colors, statuses[k].tone === "info" ? "success" : statuses[k].tone).ink;
+    const ink = danger ? colors.red : k===next ? colors.green : colors.primary;
     return (
       <Pressable
         key={k}
@@ -197,7 +197,7 @@ export function StatusForm({
           backgroundColor: on ? (danger ? colors.dangerFill : colors.soft) : pressed ? colors.soft : colors.card,
         }]}
       >
-        <View style={{ width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: danger ? colors.dangerFill : colors.soft }}>
+        <View style={{ width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: danger ? colors.dangerFill : k===next?colors.successFill:colors.soft }}>
           <Icon name={help.icon} size={18} color={ink} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -268,7 +268,7 @@ export function StatusForm({
         <Pressable accessibilityRole="button" disabled={!onNote||busy} onPress={onNote} accessibilityState={{disabled:!onNote||busy}}
           style={[s.row,{minHeight:72,gap:7,borderWidth:1,borderColor:colors.border,flexGrow:1,flexBasis:wide?"46%":"100%",backgroundColor:colors.card,borderRadius:14,padding:10}]}>
           <Icon name="note" size={18}/><View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:15}}>ملاحظة فقط</Text>
-          {!onNote&&<Text style={s.muted}>أثناء التوصيل</Text>}</View>
+          {!onNote&&!wide&&<Text style={s.muted}>أثناء التوصيل</Text>}</View>
         </Pressable>
       </View>
       {chosen&&<><Text accessibilityLiveRegion="polite" style={s.muted}>{statusHelp[chosen]?.hint}</Text>
@@ -293,13 +293,13 @@ export function StatusForm({
         <View style={[s.row,{justifyContent:"space-between"}]}>
           <Text style={{fontWeight:"700"}}>آخر حركة</Text><Tool icon="replyHistory" label="سجل الطلب" caption={loading?"تحميل…":history?"طي السجل":"السجل"} disabled={loading} onPress={toggleHistory}/>
         </View>
-        <Text style={[s.muted,{paddingBottom:8}]}>{statuses[order.status].label} · {replyClock(order.status_at||order.created_at,true)}</Text>
+        <Text style={[s.muted,{paddingBottom:8}]}>{order.status==="assigned"?"استلام الطلب":statuses[order.status].label} · {replyClock(order.status_at||order.created_at,true)}</Text>
         {!!historyError&&<Text style={{color:colors.red}}>{historyError}</Text>}
         {history?.map((e,i)=><Text key={e.id||i}>{statuses[e.status]?.label||e.status} · {date(e.created_at)} {e.note||""}</Text>)}
         {history?.length===0&&<Text style={s.muted}>لا أحداث مسجّلة</Text>}
       </Card>
-      {!chosen&&<Text style={s.muted}>اختر إجراءً، ثم راجع التفاصيل قبل الحفظ.</Text>}
-      {allowed.filter(k=>k!==next&&(k==="delivered"||k==="in_delivery")).map(k=><View key={k} style={s.row}>{row(k)}</View>)}
+      {!chosen&&<View style={[s.row,{gap:6}]}><Icon name="info" size={15} color={colors.muted}/><Text style={[s.muted,{flex:1}]}>اختر إجراءً، ثم راجع التفاصيل قبل الحفظ.</Text></View>}
+      {(more||!customerReply||!allowed.includes(next))&&allowed.filter(k=>k!==next&&(k==="delivered"||k==="in_delivery")).map(k=><View key={k} style={s.row}>{row(k)}</View>)}
     </View>
   </Sheet>
 }
@@ -422,6 +422,7 @@ export function PriceForm({
   );
 }
 export function OrderDetails({
+  onDial, onDoor,
   onClose,closeRef,onNote,
   customerReply,
   order: o,
@@ -443,6 +444,8 @@ export function OrderDetails({
   order: Order;
   snapshot: Snapshot;
   customerReply?:OrderReply;
+  onDial?:()=>void;
+  onDoor?:()=>void;
   /** Opens another of his orders (the repeat of this one, when it is also his). */
   onOpenOrder?: (id: string) => void;
   /** Opens the stock-hold actions when this order waits for stock. */
@@ -467,6 +470,8 @@ export function OrderDetails({
     [show, setShow] = useState(false),
     [error, setError] = useState("");
   const [manage,setManage]=useState(false);
+  const {width:detailWidth,fontScale:detailScale}=useWindowDimensions();
+  const inlineTools=detailWidth/detailScale>=352;
   const [pay,setPay]=useState(false);
   const {tools,picker}=useOrderTools(o,{snapshot,onOpenOrder,closeRef,onClose},()=>setManage(!manage));
   const [disputedOrder, setDisputedOrder] = useState<string | null>(null);
@@ -616,13 +621,13 @@ export function OrderDetails({
         </View>}
         {directReply?<LinearGradient colors={[colors.navy,colors.dark?colors.action:colors.primary]} start={{x:0,y:0}} end={{x:1,y:1}} style={{paddingHorizontal:15,paddingVertical:11,borderRadius:17,gap:8}}>
           <View style={[s.row,{justifyContent:"space-between",flexWrap:"wrap"}]}>
-            <View style={{flexShrink:1}}>
+            <Pressable testID="details-door" accessibilityRole="button" disabled={!onDoor||!!disputed} accessibilityLabel={"عند الباب · "+(disputed?"مراجعة معلقة":money(cashDue(o),currency))} onPress={onDoor} style={{flexShrink:1,minHeight:48}}>
               <Text style={{color:"#fff",fontSize:13.6}}>{disputed?"التحصيل موقوف":awaitingPayment(o)?"بانتظار الدفع":cashDue(o)>0?"المطلوب من الزبون":"لا تحصيل"}</Text>
               {!disputed && !awaitingPayment(o)&&<Text testID="order-cash-due" adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{color:"#fff",fontSize:25.6,fontWeight:"700"}}>{money(cashDue(o),currency)}</Text>}
-            </View>
+            </Pressable>
             {canCount&&<Pressable accessibilityRole="button" accessibilityLabel="احسب الباقي" accessibilityState={{expanded:changeOpen}} onPress={()=>setChangeOpen(!changeOpen)}
               style={[s.row,{minHeight:48,gap:6,paddingHorizontal:12,borderRadius:12,borderWidth:1,borderColor:"#ffffff55",backgroundColor:"#ffffff18"}]}>
-              <Icon name="cash" color="#fff" size={18}/><Text style={{color:"#fff",fontSize:14.5,fontWeight:"700"}}>الباقي</Text>
+              <Icon name="calc" color="#fff" size={18}/><Text style={{color:"#fff",fontSize:14.5,fontWeight:"700"}}>الباقي</Text>
             </Pressable>}
           </View>
           <View style={[s.row,{borderTopWidth:1,borderTopColor:"#ffffff40",paddingTop:6,justifyContent:"space-between",flexWrap:"wrap"}]}>
@@ -640,7 +645,7 @@ export function OrderDetails({
         info={{number:o.order_no,total:o.total,paid:o.payment_status==="paid",area:snapshot.operations?.areas?.find(a=>a.id===o.area_id)?.name,order:o,currency}}/>}
       {directReply&&canCount&&changeOpen&&<Modal visible transparent onRequestClose={()=>setChangeOpen(false)}>
         <Sheet title="احسب الباقي" edge onClose={()=>setChangeOpen(false)}>
-          <CashCheck key={o.id} order={o} currency={currency} inline/>
+          <CashCheck key={o.id} order={o} currency={currency} inline suggest/>
         </Sheet>
       </Modal>}
       <Express mode="detail" orders={snapshot.orders} omitReply={!!directReply} orderId={o.id} onHoldChange={setDisputedOrder} disabled={readonly} refresh={()=>onOpenOrder?.(o.id)}/>
@@ -665,13 +670,13 @@ export function OrderDetails({
         );
         return hold && onHold ? <HoldStrip hold={hold} onPress={onHold} /> : null;
       })()}
-      <Card style={{ gap: directReply?3:10, paddingVertical:directReply?8:12 }}>
+      <Card style={{ gap: directReply?3:10, paddingVertical:directReply?6:12 }}>
         <View style={[s.row, { justifyContent: "space-between" }]}>
           {directReply&&<View style={[s.row,{gap:4,flex:1}]}><Text numberOfLines={2} style={{fontWeight:"700",fontSize:16,flexShrink:1}}>{o.customer_name}</Text><TrustedMark variant="icon" trusted={isTrustedCustomer(o)} testID="order-trusted"/></View>}
-          <Pressable accessibilityRole="button" accessibilityLabel={"اتصال " + o.customer_phone} onPress={() => link("tel:" + o.customer_phone)} style={{ minHeight: 44, justifyContent: "center", flex: 1 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={"اتصال " + o.customer_phone} onPress={onDial??(() => link("tel:" + o.customer_phone))} style={{ minHeight: 44, justifyContent: "center", flex: 1 }}>
             <Text style={{ fontSize: directReply?15:20, fontWeight: "700", color: colors.green, fontVariant: ["tabular-nums"] }}>{o.customer_phone}</Text>
           </Pressable>
-          <CopyButton value={o.customer_phone} label="الرقم" />
+          <CopyButton compact={!!directReply} value={o.customer_phone} label="الرقم" />
         </View>
         {!!(o.customer_address||directReply) && (
           <View style={[s.row, { alignItems: "flex-start" }]}>
@@ -681,14 +686,14 @@ export function OrderDetails({
           </View>
         )}
         <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
-          {directReply&&<Button style={{flex:1,minWidth:88}} label="اتصال" icon="phone" onPress={()=>link("tel:"+o.customer_phone)}/>}
+          {!!onDoor&&!directReply&&<Button testID="details-door" label="عند الباب" icon="home" outline style={{flexGrow:1}} onPress={onDoor}/>}
+          {directReply&&<Button compact style={{flex:1,minWidth:80,paddingHorizontal:0}} label="اتصال" icon={inlineTools?"phone":undefined} onPress={onDial??(()=>link("tel:"+o.customer_phone))}/>}
           <Button
             style={{ flex: 1,minWidth:88 }}
-            label="واتساب"
+            label="واتساب" compact={!!directReply} color={directReply?colors.green:colors.action}
             disabled={disputed}
             outline={!!directReply}
-            color={directReply?undefined:colors.action}
-            icon="wa"
+            icon={inlineTools?"wa":undefined}
             onPress={() =>
               link(
                 whatsapp(
@@ -701,9 +706,9 @@ export function OrderDetails({
               )
             }
           />
-          {directReply&&!o.customer_address&&!o.map_url?<Button style={{flex:1,minWidth:95}} label="طلب الموقع" outline disabled={disputed}
+          {directReply&&!o.customer_address&&!o.map_url?<Button compact icon={inlineTools?"pin":undefined} style={{flex:1.08,minWidth:90}} label="طلب الموقع" outline disabled={disputed}
             onPress={()=>link("https://wa.me/"+phone(o.customer_phone,snapshot.settings.phone_country||"963")+"?text="+encodeURIComponent("مرحباً، ممكن ترسل موقع التسليم للطلب رقم "+o.order_no+"؟"))}/>
-          :mapLink(o) && <Button style={{ flex: 1,minWidth:90 }} label="الخريطة" outline icon="pin" onPress={() => link(mapLink(o)!)} />}
+          :mapLink(o) && <Button style={{ flex: 1,minWidth:90 }} label="الخريطة" compact outline icon={inlineTools?"pin":undefined} onPress={() => link(mapLink(o)!)} />}
         </View>
       </Card>
       {!directReply&&<ProductCheck key={JSON.stringify([o.id,o.order_items.map(i=>[i.id,i.product_id,i.qty])])} order={o} stock={snapshot.stock}>
@@ -744,7 +749,7 @@ export function OrderDetails({
         <WalletPaidNote order={o} currency={currency} testID="order-wallet-note" />
       </Accordion>
       {directReply&&<View style={[s.row,{backgroundColor:colors.card,borderWidth:1,borderColor:colors.border,borderRadius:16,justifyContent:"space-evenly",flexWrap:"wrap"}]}>
-        {([["الدفع","wallet",()=>setPay(!pay)],["مشاركة","msg",share],["إدارة الطلب","sliders",()=>setManage(!manage)]] as const).map(([label,icon,action])=>
+        {([["الدفع","wallet",()=>setPay(!pay)],["مشاركة","share",share],["إدارة الطلب","sliders",()=>setManage(!manage)]] as const).map(([label,icon,action])=>
           <Pressable key={label} accessibilityLabel={label==="مشاركة"?"مشاركة ملخص الطلب":label} accessibilityRole="button" onPress={action} style={[s.row,{minHeight:48,gap:5}]}>
             <Icon name={icon} size={16}/><Text style={{fontSize:13,color:colors.primary}}>{label}</Text>
           </Pressable>)}
@@ -821,6 +826,7 @@ export function OrderDetails({
       {!directReply&&management}
       {directReply&&manage&&<Modal visible transparent onRequestClose={()=>setManage(false)}>
         <Sheet edge title={"إدارة الطلب #"+o.order_no} onClose={()=>setManage(false)}>
+          {!!onDoor&&<Button label="عند الباب" icon="home" disabled={!!disputed} onPress={()=>{setManage(false);onDoor()}}/>}
           <Button label="طريقة الدفع" icon="wallet" outline onPress={()=>{setManage(false);setPay(true)}}/>
           {management}
           <Button label="مشاركة ملخص الطلب" icon="msg" outline onPress={share}/>

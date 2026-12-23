@@ -54,6 +54,9 @@ function Controls({ order, reply, info, disabled, detail, adjacent, protect, due
   const { events, isTap } = useTapGuard();
   const dense = !!adjacent;
   const frozen = !!disabled || !!whatsappBlock(reply, info.order);
+  const primary = prefs.quickAction === "whatsapp" ? "whats" : prefs.quickAction || "log";
+  const shortcuts: ReplyMode[] = [primary, ...modes.filter(item => item !== primary)];
+  const left = prefs.hand === "left";
   const strip = (
     <View
       ref={protect}
@@ -61,7 +64,7 @@ function Controls({ order, reply, info, disabled, detail, adjacent, protect, due
       {...events}
       style={[s.row, { gap: 0 }, dense && { flex: 1, justifyContent: "space-around" }]}
     >
-      {modes.map((k) => {
+      {(left ? shortcuts.reverse() : shortcuts).map((k) => {
         const tool = tools[k];
         const inactive = k === "whats" && frozen;
         const color = inactive ? colors.muted : k === "whats" ? colors.green : colors.primary;
@@ -136,14 +139,14 @@ function Controls({ order, reply, info, disabled, detail, adjacent, protect, due
           <View style={[s.row, { minHeight: 26 }]}>
             <ReplyStamp reply={reply} dense due={due} amountChanged={amountChanged} />
           </View>
-          <View style={[s.row, { gap: 0 }]}>
+          <View style={[s.row, { gap: 0 }, left && {flexDirection:"row"}]}>
             {adjacent}
             <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
             {strip}
           </View>
         </>
       ) : (
-        <View style={[s.row, { minHeight: 48, gap: 4 }]}>
+        <View style={[s.row, { minHeight: 48, gap: 4 }, left && {flexDirection:"row"}]}>
           <ReplyStamp reply={reply} detail={detail} amountChanged={amountChanged} />
           {strip}
         </View>

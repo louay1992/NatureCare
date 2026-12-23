@@ -56,7 +56,7 @@ const sections: { key: SectionKey; title: string; short?: string; icon: string }
 const sectionPrefs: Record<SectionKey, (keyof Preferences)[]> = {
   look: ["theme", "font", "motion", "haptics", "telecomSounds"],
   nav: ["home", "navStyle", "navTabs", "navPlus"],
-  cards: ["swipeOrder","swipeFast","cardDensity", "cards", "cardAddress", "cardNote", "cardContacts", "cardItems"],
+  cards: ["hand","quickAction","swipeOrder","swipeFast","cardDensity", "cards", "cardAddress", "cardNote", "cardContacts", "cardItems"],
   orders: ["lenses", "reorder", "askPlan", "manualOrders", "areaOrder", "statusOrder"],
   delivery: ["deliveryHold", "basketView", "basketCount", "basketSide", "scanVolumeKey"],
   sale: ["saleStart","saleLayout","saleMargin","saleQuick","saleAvailable","saleAgain"],
@@ -277,22 +277,22 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
         {directory?<View testID="pref-sections" style={{gap:9}}>
           <Pressable testID="settings-sale" accessibilityRole="button" onPress={()=>pick("sale")}>
             <Band style={{...s.row,minHeight:74}}>
-              <View style={{width:43,height:43,borderRadius:13,alignItems:"center",justifyContent:"center",backgroundColor:colors.accent}}><Icon name="store" size={20} color={colors.onAccent}/></View>
+              <View style={{width:43,height:43,borderRadius:13,alignItems:"center",justifyContent:"center",backgroundColor:colors.accent}}><Icon name="bag" size={20} color={colors.onAccent}/></View>
               <View style={{flex:1}}><Text style={{fontSize:16,fontWeight:"700",color:"#fff"}}>البيع الخاص</Text>
-              <Text style={{fontSize:12,color:colors.headerText}}>الربح والمفضّلة وطريقة الإضافة</Text></View><Icon name="chev" size={15} color="#fff"/>
+              <Text style={{fontSize:12,color:colors.headerText}}>الربح والمفضّلة وطريقة الإضافة</Text></View><Icon name="leftArrow" size={15} color="#fff"/>
             </Band>
           </Pressable>
           <View style={[s.row,{gap:8,flexWrap:"wrap",alignItems:"stretch"}]}>
             {routes.map(r=><Pressable key={r.key} testID={"settings-"+r.key} accessibilityRole="button"
               onPress={()=>{if(r.key==="profile")profile();else if(r.key==="security")security();else if(r.key==="messages")pick("orders",true);else pick(r.key as SectionKey)}} style={({pressed})=>[s.card,{width:wide?"48%":"100%",flexGrow:1,paddingHorizontal:10,paddingVertical:9,minHeight:76,
                 backgroundColor:pressed?colors.soft:colors.card,justifyContent:"center"}]}>
-              <View style={[s.row,{gap:5}]}><Icon name={r.icon} size={19}/><Text style={{fontSize:14,fontWeight:"700"}}>{r.title}</Text>
+              <View style={[s.row,{gap:5}]}><Icon name={r.icon} size={19}/><Text style={{fontSize:14,flexShrink:1,fontWeight:"700"}}>{r.title}</Text>
               {tiles.find(t=>t.key===r.key)?.dot&&<View style={{width:7,height:7,borderRadius:4,backgroundColor:colors.accent}}/>}</View>
               <Text style={{fontSize:12,color:colors.muted}}>{r.detail}</Text>
             </Pressable>)}
           </View>
           <View style={[s.row,{justifyContent:"space-between"}]}>
-            <Pressable accessibilityRole="button" onPress={reset} style={[s.row,{minHeight:48}]}><Icon name="refresh" size={17}/><Text style={{fontSize:14,color:colors.primary}}>إعادة الضبط</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={reset} style={[s.row,{minHeight:48}]}><Icon name="refresh" size={17}/><Text style={{fontSize:14,fontWeight:"700",color:colors.primary}}>إعادة الضبط</Text></Pressable>
             <Pressable accessibilityRole="button" onPress={()=>changes?setLeaving(()=>signOut):signOut()} style={[s.row,{minHeight:48}]}><Icon name="logout" size={17}/><Text style={{fontSize:14,color:colors.primary}}>تسجيل الخروج</Text></Pressable>
           </View>
         </View>:<>
@@ -358,6 +358,9 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
             </PrefGroup>
           </>}
           {section === "cards" && <PrefGroup order={3} title="اختصارات السحب">
+            {choice("hand","اليد المفضلة","swap",[{key:"right",label:"اليمنى"},{key:"left",label:"اليسرى"}])}
+            <Text style={s.muted}>تنتقل أدوات البطاقة إلى جهة يدك. اتجاه السحب يبقى ثابتاً.</Text>
+            {choice("quickAction","أول اختصار للتأكيد","checkc",[{key:"log",label:"السجل"},{key:"whatsapp",label:"واتساب"},{key:"page",label:"الصفحة"}])}
             {toggle("swipeOrder","سحب بطاقة الطلب","phone","لليسار للاتصال، ولليمين لتغيير الحالة. تبقى الأزرار متاحة دائماً.")}
             {draft.swipeOrder && toggle("swipeFast","السحب السريع","flag","أوقفه إذا كنت تفضّل انتظار إشارة «أفلت الآن».")}
           </PrefGroup>}

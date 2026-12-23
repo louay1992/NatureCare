@@ -1,0 +1,73 @@
+import type { ReplyList } from "@naturecare/ui/src/orderConfirmation";
+import type { Snapshot, Stock } from "./types.ts";
+import { openStatuses, statuses } from "./model.ts";
+
+export type RoundUpdate = {key:string;label:string;at:number;order?:string;amounts?:[number,number]};
+type Frame=Pick<Snapshot,"owner"|"orders"|"payments"|"stock"|"notifications"> & { replies?:ReplyList };
+const free=(row:Stock)=>Math.max(0,Number(row.qty)-Number(row.reserved||0));
+const approval={confirmed:"أكّد الزبون",pending:"بانتظار التأكيد",unknown:"يحتاج مراجعة",dispute:"اعتراض الزبون"};
+// Derive a small session-only view from authorized changes. No stored addresses or numbers.
+export function roundUpdates(a:Frame,b:Frame,at:number):RoundUpdate[] {
+  if(a.owner!==b.owner)return [];
+  const result:RoundUpdate[]=[];
+  if(a.orders!==b.orders||a.replies!==b.replies){
+    const current=new Map(b.orders.map(o=>[o.id,o]));
+    for(const o of a.orders){
+      if(!openStatuses.includes(o.status))continue;
+      const n=current.get(o.id), key="order:"+o.id;
+      if(!n||n.captain_id!==o.captain_id){
+        result.push({key,at,label:"طلب #"+o.order_no+" خرج من الجولة"});continue;
+      }
+      const changes:string[]=[];
+      const old=a.replies?.[o.id], next=b.replies?.[o.id];
+      if(old&&next){
+        if(next.approval!==old.approval||next.review!==old.review)
+          changes.push(next.review?"مراجعة معلّقة":approval[next.approval]);
+        else if(!old.first_opened&&next.first_opened)changes.push("فتح الزبون الصفحة");
+        if(old.readiness!==next.readiness||old.eta!==next.eta)changes.push("تغيّر موعد أو جاهزية الزبون");
+      }
+      if(o.status!==n.status)changes.push(statuses[o.status].label+" ← "+statuses[n.status].label);
+      if(o.payment_method!==n.payment_method||o.payment_status!==n.payment_status)changes.push("تغيّر الدفع");
+      if(o.customer_address!==n.customer_address||o.map_url!==n.map_url||o.area_id!==n.area_id)changes.push("تغيّر العنوان");
+      if(o.order_items!==n.order_items&&(o.order_items.length!==n.order_items.length||
+        o.order_items.some((i,j)=>{const item=n.order_items[j];return i.product_id!==item.product_id||i.qty!==item.qty||i.unit_price!==item.unit_price;})))
+        changes.push("تغيّرت المنتجات");
+      const amount=Number(o.total)!==Number(n.total);
+      if(amount)changes.push("تغيّر الإجمالي");
+      if(changes.length)result.push({at,key,order:o.id,label:"#"+o.order_no+" · "+changes.join(" · "),
+        amounts:amount?[Number(o.total),Number(n.total)]:undefined});
+    }
+  }
+  if(a.stock!==b.stock&&a.stock.length&&b.stock.length){
+    const was=new Map(a.stock.filter(x=>x.product_id).map(x=>[x.product_id,free(x)]));
+    let ready=0,empty=0;
+    for(const x of b.stock){
+      const before=was.get(x.product_id);
+      if(before===undefined)continue;
+      if(before===0&&free(x)>0)ready++;
+      if(before>0&&free(x)===0)empty++;
+    }
+    if(ready||empty)result.push({at,key:"availability",label:"المخزون · عاد للتوفّر "+ready+" · نفد "+empty});
+  }
+  if(a.payments!==b.payments){
+    const ids=new Set(a.payments.map(p=>p.id));
+    if(b.payments.some(p=>!ids.has(p.id)))result.push({at,key:"money",label:"حركة جديدة في العهدة"});
+  }
+  if(a.notifications!==b.notifications){
+    const ids=new Set(a.notifications.map(p=>p.id));
+    for(const n of b.notifications.slice(0,12)){
+      if(ids.has(n.id))continue;
+      const label=n.inventory_invoice_id?"تحديث فاتورة مخزون":n.stock_transfer_id||n.peer_stock_request_id?"تحديث مناقلة":
+        /payment|expense|custody/.test(n.kind)?"تحديث طلب مالي":/express/.test(n.kind)?"تحديث Express":null;
+      if(label)result.push({at,key:"notice:"+n.id,label});
+    }
+  }
+  return result.slice(0,12);
+}
+export function mergeUpdates(previous:RoundUpdate[],incoming:RoundUpdate[]){
+  const byKey=new Map<string,RoundUpdate>();
+  for(const entry of [...incoming,...previous]){
+    if(!byKey.has(entry.key))byKey.set(entry.key,entry);
+  }
+  return [...byKey.values()].slice(0,12);
+}

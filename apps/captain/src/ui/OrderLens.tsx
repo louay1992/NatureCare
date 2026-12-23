@@ -8,6 +8,7 @@
 //   - ArrangePanel: the captain's own order of orders, area groups or state chips — by drag and drop (finger 1:1 on
 //     the UI thread, neighbours make room, a spring settles the drop) or by arrows, as chosen in his preferences.
 // Every motion settles at once when motion is reduced; every gesture has a tap alternative (arrows).
+import { keepPlanDraft, planDraftKey, readPlanDraft } from "../domain/plan-draft";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated as RNAnimated, Easing, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { LANDING_GRACE, landRun, ease } from "@naturecare/ui";
@@ -190,7 +191,7 @@ export function nextAt(hour24: number, minute: number, from = new Date()) {
 }
 
 /** The private note and planned time of a delivery: at its start (with «تخطي») or later from the card. */
-export function PlanSheet({ order, start, area, recent, onSave, onSkip, onClose }: {
+type PlanProps = {
   order: Order;
   start: boolean;
   area?: string | null;
@@ -198,10 +199,21 @@ export function PlanSheet({ order, start, area, recent, onSave, onSkip, onClose 
   onSave: (note: string, eta: string | null) => Promise<void>;
   onSkip?: () => void;
   onClose: () => void;
-}) {
+};
+export function PlanSheet(props: PlanProps) {
+  return <PlanEditor key={planDraftKey(props.order)} {...props}/>;
+}
+function PlanEditor({order,start,area,recent,onSave,onSkip,onClose}:PlanProps) {
   const { colors, s } = useTheme();
   const tick = useTick();
+  const key = planDraftKey(order);
+  const [draft, setDraft] = useState(() => readPlanDraft(key));
   const [note, setNote] = useState(order.captain_note || "");
+  const changeNote = (value:string) => {
+    setNote(value);
+    setDraft(undefined);
+    keepPlanDraft(key, value===order.captain_note?"":value);
+  };
   const initial = order.captain_eta ? new Date(order.captain_eta) : null;
   const [mode, setMode] = useState<"none" | "30" | "60" | "120" | "custom">(initial ? "custom" : "none");
   const [hour, setHour] = useState(() => { const h = initial ? damascusHour(initial) : (damascusHour(new Date()) + 1) % 24; return h % 12 || 12; });
@@ -221,12 +233,14 @@ export function PlanSheet({ order, start, area, recent, onSave, onSkip, onClose 
   };
   const eta = etaAt(opened);
   const suggestions = useMemo(() => [...new Set([area, ...recent].filter((x): x is string => !!x && !!x.trim()))].slice(0, 6), [area, recent]);
-  const save = async () => {
+  const save = async (clear=false) => {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      await onSave(note.trim(), etaAt(Date.now()));
+      await onSave(clear?"":note.trim(), clear?null:etaAt(Date.now()));
+      keepPlanDraft(key,"");
+      setDraft(undefined);
       tick("success");
     } catch (e) {
       setError((e as Error).message || "تعذّر الحفظ، حاول مرة أخرى");
@@ -261,9 +275,9 @@ export function PlanSheet({ order, start, area, recent, onSave, onSkip, onClose 
           <Button testID="plan-save" accent icon={start ? "truck" : "check"} disabled={busy}
             label={busy ? "جارٍ الحفظ…" : start ? "ابدأ التوصيل" : "حفظ الخطة"} onPress={() => void save()} />
           {start && onSkip ? (
-            <Button testID="plan-skip" outline disabled={busy} label="ابدأ دون ملاحظة" onPress={onSkip} />
+            <Button testID="plan-skip" outline disabled={busy} label="ابدأ دون ملاحظة" onPress={()=>{ keepPlanDraft(key,""); onSkip(); }} />
           ) : (order.captain_note || order.captain_eta) ? (
-            <Button testID="plan-clear" outline disabled={busy} label="مسح الخطة" onPress={() => { setNote(""); setMode("none"); void onSave("", null).catch((e) => setError((e as Error).message)); }} />
+            <Button testID="plan-clear" outline disabled={busy} label="مسح الخطة" onPress={()=>void save(true)} />
           ) : null}
         </View>
       }
@@ -271,12 +285,25 @@ export function PlanSheet({ order, start, area, recent, onSave, onSkip, onClose 
       <View style={{ gap: 14 }} testID="plan-sheet">
         <Text style={s.muted}>#{order.order_no} · {order.customer_name}. ملاحظة خاصة بك تظهر على بطاقة الطلب وترتّب بها طلباتك، ويراها الإداري.</Text>
         <View style={{ gap: 6 }}>
+          {!!draft&&<View style={[s.notice,{gap:6}]} testID="plan-draft">
+            <Text style={{fontWeight:"700"}}>مسودة ملاحظة لم تُرسل</Text>
+            <Text>{draft}</Text>
+            <View style={s.row}>
+              <Button outline label="استعادة" disabled={busy} onPress={()=>{
+                const saved = readPlanDraft(key);
+                if (saved) changeNote(saved);
+                else {setDraft(undefined);setError("انتهت صلاحية المسودة");}
+              }}/>
+              <Button outline label="تجاهل" disabled={busy} onPress={()=>{keepPlanDraft(key,"");setDraft(undefined);}}/>
+            </View>
+          </View>}
           <Text style={{ fontWeight: "700" }}>ملاحظتك</Text>
           <TextInput
             testID="plan-note"
             accessibilityLabel="ملاحظتك الخاصة"
             value={note}
-            onChangeText={setNote}
+            onChangeText={changeNote}
+            editable={!busy}
             maxLength={200}
             placeholder="مثلاً: المزة، أو بعد العصر"
             placeholderTextColor={colors.muted}
@@ -285,7 +312,7 @@ export function PlanSheet({ order, start, area, recent, onSave, onSkip, onClose 
           {suggestions.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }}>
               {suggestions.map((x) => (
-                <Pressable key={x} accessibilityRole="button" accessibilityLabel={"استخدم «" + x + "»"} onPress={() => { tick(); setNote(x); }}
+                <Pressable key={x} accessibilityRole="button" accessibilityLabel={"استخدم «" + x + "»"} onPress={() => { tick(); changeNote(x); }}
                   style={[s.chip, { minHeight: 40, backgroundColor: note === x ? colors.action : colors.card }]}>
                   <Text style={{ color: note === x ? "#fff" : colors.text, fontSize: 14 }}>{x}</Text>
                 </Pressable>

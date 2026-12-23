@@ -530,6 +530,7 @@ export function CartForm({
             {lines.map(l=>{
               const sale=saleLine(l.product,l.qty,withProfit?l.profit:0);
               return <View style={s.card} key={l.product.id}>
+                {!!l.product.image&&<Image source={{uri:l.product.image}} resizeMode="contain" style={{width:64,height:64,borderRadius:12}}/>}
                 <Text style={{fontWeight:"700"}}>{l.product.name}</Text>
                 <Text>{l.qty} × {money(sale.unit+sale.profit,currency)}</Text>
                 {sale.line&&<Text>هدية · {sale.line.name} × {sale.line.qty}</Text>}

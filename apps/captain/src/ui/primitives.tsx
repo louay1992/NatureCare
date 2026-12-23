@@ -215,6 +215,7 @@ export function Button({
   color,
   outline = false,
   accent = false,
+  compact = false,
   disabled = false,
   style,
   testID,
@@ -225,6 +226,7 @@ export function Button({
   color?: string;
   outline?: boolean;
   accent?: boolean;
+  compact?:boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -271,6 +273,7 @@ export function Button({
         <Animated.View
           style={[
             s.button,
+            compact&&{minHeight:48,paddingHorizontal:3,gap:5,borderRadius:13},
             {
               backgroundColor: outline ? colors.soft : fill,
               borderColor: outline ? colors.border : fill,
@@ -281,11 +284,11 @@ export function Button({
         >
           {icon && (
             <View style={{ flexShrink: 0 }}>
-              <Icon name={icon} color={ink} size={20} />
+              <Icon name={icon} color={ink} size={compact?16:20} />
             </View>
           )}
           {/* One line: a label never breaks inside a word (roadmap ع1, ع5); long labels shrink on the phone. */}
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.buttonText, { color: ink }]}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.buttonText,compact&&{fontSize:14}, { color: ink }]}>
             {label}
           </Text>
         </Animated.View>
@@ -417,7 +420,7 @@ export function SegmentTabs<K extends string>({
   );
 }
 /** Copy with feedback (Motion UI 3): the icon turns into a check and "تم النسخ" shows for a moment. */
-export function CopyButton({ value, label }: { value: string; label: string }) {
+export function CopyButton({ value, label, compact }: { value: string; label: string; compact?:boolean }) {
   const { colors, s } = useTheme();
   const [done, setDone] = useState(false);
   useEffect(() => {
@@ -432,10 +435,10 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
       onPress={() => {
         void import("expo-clipboard").then((c) => c.setStringAsync(value)).then(() => setDone(true)).catch(() => {});
       }}
-      style={[s.row, { minHeight: 48, minWidth: 48, paddingHorizontal: 12, borderRadius: 16, justifyContent: "center", gap: 6, backgroundColor: done ? colors.successFill : colors.soft }]}
+      style={[s.row, { minHeight: 48, minWidth: 48, paddingHorizontal: 12, borderRadius: 16, justifyContent: "center", gap: 6, backgroundColor: done ? colors.successFill : colors.soft },compact&&{minWidth:44,minHeight:44,paddingHorizontal:5,backgroundColor:"transparent"}]}
     >
       <Icon name={done ? "check" : "copy"} size={18} color={done ? colors.green : colors.primary} />
-      {done && <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.green }}>تم النسخ</Text>}
+      {done && !compact && <Text style={{ fontSize: 12, lineHeight: 20, fontWeight: "700", color: colors.green }}>تم النسخ</Text>}
     </Pressable>
   );
 }
@@ -706,7 +709,10 @@ export function Motion({
         alignSelf: "stretch",
         ...(motion && moving && {
           opacity: a.interpolate({ inputRange: [0, 1], outputRange: [opacity, 1] }),
-          ...(distance !== 0 && { transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) }] }),
+          ...(distance !== 0 && { transform: [
+            { translateX: a.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) },
+            { scale: a.interpolate({ inputRange: [0, 1], outputRange: [kind==="back"?1.009:.991, 1] }) },
+          ] }),
         }),
       }}
     >
@@ -723,6 +729,7 @@ export interface Anchor {
 const sheetFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
 export function Sheet({
   title,
+  ownFrame = false,
   children,
   onClose,
   closeDisabled = false,
@@ -753,6 +760,8 @@ export function Sheet({
   /** No layout glide: the frame and its parts take a new size at once. For a sheet that holds its height and fades the
    *  content that changes (the web draws a gliding frame by scaling its content, which distorts it for a few frames). */
   steady?: boolean;
+  /** A full scrolling task supplies its own header, scroller and action bar. */
+  ownFrame?: boolean;
   /** Compact, edge-to-edge sheet used by the customer confirmation shortcuts. */
   edge?: boolean | "details";
   headerTools?: React.ReactNode;
@@ -844,7 +853,7 @@ export function Sheet({
         ),
       )
     : (width - panelWidth) / 2;
-  const body = (
+  const body = ownFrame ? <View style={{height: panelHeight,paddingBottom:insets.bottom}}>{children}</View> : (
     <>
           <View style={[s.sheetHeading,edge&&{paddingTop:13,paddingBottom:8,paddingHorizontal:0,marginHorizontal:16},edge==="details"&&{paddingTop:5,paddingBottom:5,backgroundColor:colors.card,marginHorizontal:0,paddingHorizontal:7,gap:5}]}>
               {edge===true && <View style={{position:"absolute",top:5,left:"50%",marginLeft:-18,width:36,height:4,borderRadius:2,backgroundColor:colors.muted,opacity:.55}}/>}
@@ -1109,6 +1118,7 @@ const createStyles = (colors: Palette) =>
 export const themes = {
   cedar: { colors: palettes.cedar, s: createStyles(palettes.cedar) },
   coast: { colors: palettes.coast, s: createStyles(palettes.coast) },
+  sun: { colors: palettes.sun, s: createStyles(palettes.sun) },
   night: { colors: palettes.night, s: createStyles(palettes.night) },
 };
 

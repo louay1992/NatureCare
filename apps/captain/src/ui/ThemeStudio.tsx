@@ -138,8 +138,8 @@ export function NavShapePreview({ navStyle }: { navStyle: Look["navStyle"] }) {
 export function ThemeList({ value, saved, onChange }: { value: Look["theme"]; saved: Look["theme"]; onChange: (theme: Look["theme"]) => void }) {
   const { colors, s } = useTheme();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="الثيم" style={[s.row,{gap:4,padding:8}]}>
-      {(["coast","cedar","night"] as const).map((id) => {
+    <View accessibilityRole="radiogroup" accessibilityLabel="الثيم" style={[s.row,{gap:4,padding:8,flexWrap:"wrap"}]}>
+      {(["coast","cedar","night","sun"] as const).map((id) => {
         const palette = palettes[id];
         const selected = value === id;
         return (
@@ -150,12 +150,12 @@ export function ThemeList({ value, saved, onChange }: { value: Look["theme"]; sa
             accessibilityLabel={palette.name + (saved === id ? "، المعتمد حالياً" : "")}
             accessibilityState={{ checked: selected }}
             onPress={() => onChange(id)}
-            style={({pressed})=>[s.row,{flex:1,minHeight:48,gap:5,justifyContent:"center",backgroundColor:selected?colors.soft:colors.card,borderRadius:12,opacity:pressed?0.76:1}]}
+            style={({pressed})=>[s.row,{flexGrow:1,flexBasis:"47%",minHeight:48,gap:5,justifyContent:"center",backgroundColor:selected?colors.soft:colors.card,borderRadius:12,opacity:pressed?0.76:1}]}
           >
             <View style={{width:22,height:22,borderRadius:11,backgroundColor:palette.primary,alignItems:"center",justifyContent:"center"}}>
               {selected&&<Icon name="check" size={15} color="#fff"/>}
             </View>
-            <Text style={{fontWeight:"700",fontSize:14,flexShrink:1}}>{{coast:"الساحل",cedar:"الأخضر",night:"الليل"}[id]}</Text>
+            <Text style={{fontWeight:"700",fontSize:14,flexShrink:1}}>{{coast:"الساحل",cedar:"الأخضر",night:"الليل",sun:"الشمس"}[id]}</Text>
           </Pressable>
         );
       })}

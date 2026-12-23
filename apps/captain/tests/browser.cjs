@@ -722,6 +722,7 @@ async function unfoldQuick(page, id) {
       else if (name === "captain_rounds") result = o.rounds || [];
       else if (name === "captain_close_round") { if (body.p_expected_last_seq !== o.round.last_seq) return fail("تغيّرت الحركات منذ فتح المراجعة", { code: "round_changed" }); result = { id: "r1", round_no: 5, period_from: o.round.from, period_to: o.round.to, status: "submitted", snapshot: o.round, created_at: now() }; }
     }
+    else if (p.endsWith("/rpc/captain_payment_requests")) result = { balance: { total: ops34?.round.money.closing ?? 0, delivery: ops34?.round.money.closing ?? 0, shipping: 0, pending: 0 }, rows: [] };
     else if (p.endsWith("/rpc/captain_live_digest")) {
       // This fake server has no private Realtime channel (20261220090000): it answers as a server without the digest,
       // so the app stays on its 20 s refresh («legacy»), the path these journeys were written for. The live path has
@@ -3260,6 +3261,7 @@ async function unfoldQuick(page, id) {
     // From the stock screen as well: the supply report with urgent rows first and picked by default.
     await page.getByTestId("stock-supply").click();
     const supply = page.getByTestId("supply-screen");
+    await supply.getByTestId("supply-open-picker").click();
     await supply.getByTestId("supply-row-p2").waitFor();
     assert.equal(await supply.getByTestId("supply-row-p2").getByRole("checkbox").getAttribute("aria-checked"), "true", "the urgent row is picked");
     assert.equal(await supply.getByTestId("supply-row-p3").getByRole("checkbox").getAttribute("aria-checked"), "false", "a merely low row is not");
@@ -3275,6 +3277,7 @@ async function unfoldQuick(page, id) {
     await supply.getByLabel("زيادة كمية منتج نفد", { exact: true }).click();
     await page.getByTestId("supply-selection").getByText("المحدد 2 منتج · 8 قطعة", { exact: true }).waitFor();
     await supply.getByLabel("ملاحظة لمسؤول التوريد", { exact: true }).fill("الطلبات بانتظار منتج نفد");
+    await page.getByTestId("supply-review").click();
     await page.getByTestId("supply-send").click();
     await page.getByTestId("supply-sent").getByText("سُجّل طلب التوريد #31", { exact: true }).waitFor();
     const recorded = calls.filter((c) => c.path.endsWith("/captain_supply_request"));

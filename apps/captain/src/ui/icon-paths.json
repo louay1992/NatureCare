@@ -1,4 +1,8 @@
 {
+  "leftArrow": "<path d='m14.5 6-6 6 6 6'/>",
+  "bag": "<path d='M4 7h16l1 14H3L4 7zM8 10V6a4 4 0 0 1 8 0v4'/>",
+  "calc": "<rect x='4' y='2' width='16' height='20' rx='3'/><path d='M8 6h8m-8 5h.2m3.8 0h.2m3.8 0h.2M8 15h.2m3.8 0h.2M16 15v3m-8 0h.2m3.8 0h.2'/>",
+  "gear": "<path d='m9 3 1-1h4l1 3 3 1 2-.4 2 4-2 2v2l2 2-2 3-3-.5-2 1-1 2.5h-4l-1-2.5-2-1-3 .5-2-3 2-2v-2l-2-2 2-4 2 .4 3-1z'/><circle cx='12' cy='12' r='3.3'/>",
   "clock": "<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>",
   "external": "<path d='M14 4h6v6M20 4l-9 9M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4'/>",
   "replyHistory": "<path d='M3 11a9 9 0 1 1 2.4 7M3 5v6h6m3-4v5l3 2'/>",

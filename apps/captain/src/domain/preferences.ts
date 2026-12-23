@@ -1,10 +1,12 @@
 import { defaultTabs, parseTabs, serializeTabs } from "./navigation.ts";
 import { normalizeReminded } from "./shipping-match.ts";
 import { parseIdList, parseLenses, parseManual, serializeLenses, serializeManual } from "./lens.ts";
-export const themeIds = ["cedar", "coast", "night"] as const;
+export const themeIds = ["cedar", "coast", "night", "sun"] as const;
 export const basketViews = ["list", "tiles", "progress"] as const;
 export const deliveryHolds = ["2", "3", "5", "tap", "swipe"] as const;
 const options = {
+  hand: ["right","left"],
+  quickAction: ["log","whatsapp","page"],
   saleLayout: ["grid", "list"],
   saleStart: ["catalog", "fav", "recent"],
   saleMargin: ["manual", "5", "10"],
@@ -74,6 +76,8 @@ export type Preferences = {
 };
 
 export const defaults: Preferences = {
+  hand:"right",
+  quickAction:"log",
   theme: "cedar",
   basketView: "list",
   deliveryHold: "3",

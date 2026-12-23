@@ -13,6 +13,7 @@ import { endsReadable, nothing, staysAway, text, type Kit, type Scene } from "..
 const captain = "apps/captain/src/ui/";
 /** Reviewed: file, the function, the value, how many plays, and why it may stay plain. */
 const reviewed: Reviewed[] = [
+  [captain + "AnimatedLogo.tsx", "DeliveryTrail", "x", 1, "decoration: the short gold trail in a loop under the waiting logo, out of reach of touch"],
   [captain + "BarcodeScanner.tsx", "Result", "pulse", 2, "decoration: the dot beside «جارٍ البحث عن», a loop that never goes under 0.35"],
   [captain + "Dashboard.tsx", "DayRing", "pop", 1, "a mark: the count stays written in the ring until the tick takes its place"],
   [captain + "InvestDeposits.tsx", "ReceiptTicket", "land", 1, "decoration: the stamp, hidden from screen readers; the receipt says «استُلم» in words"],
