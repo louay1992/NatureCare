@@ -8,10 +8,13 @@
 -- -delivery_discount) and the console's older return_order (which leaves owed_amount as it was).
 --
 -- What this does:
---   1) naturecare_private.order_return_wage(order): the waived part the company owes the captain on a returned order;
---      0 for every other order. Only a captain's delivery (not a shipping company's), not a purchase from the seller's
---      balance, not a reward-voucher order, and only the part an offer waived: the express extra a seller pays from her
---      profit (express_contract payer 'profit') is hers, not the company's, and stays out.
+--   1) naturecare_private.order_return_wage(order): the part of the delivery the captain did not collect
+--      (delivery_discount), which the company owes him on a returned order; 0 for every other order. It covers what an
+--      offer waived and the express extra a seller pays from her profit (express_contract payer 'profit'): the owner
+--      decided on 23 December 2026 that the company bears that extra too on a full return, and her net from the order
+--      is already 0 then (her profit, the extra taken from it, is reversed whole). Only a captain's delivery (not a
+--      shipping company's), not a purchase from the seller's balance, and not a reward-voucher order (the owner kept
+--      those as they are: their return is computed differently).
 --   2) trg_custody_order posts it once, when the order goes from delivered to returned: the usual reversal of what he
 --      owed, then one 'collection_adjust' of minus the waived part with its own note. A later update of a returned order
 --      posts nothing, and a unique index refuses a second one. The entry stays with the captain who delivered.
@@ -25,7 +28,9 @@
 -- To undo: drop the index custody_return_wage_once, restore trg_custody_order from 20261215000900, the captain_balances
 -- view without `- public.captain_return_wages(id)`, custody_audit_snapshot and rebuild_custody without the returned
 -- union, then drop public.captain_return_wages(uuid) and naturecare_private.order_return_wage(public.orders). Entries
--- already posted stay as the ledger's history. No begin/commit: the chain test (catalogue-sync-compat) runs every
+-- already posted would then disagree with the readers: before dropping the readers' part, post for each entry whose
+-- note starts «أجر التوصيل المتنازل عنه» one collection_adjust of the opposite amount (with a note saying it reverses it),
+-- or keep the readers' part. No begin/commit: the chain test (catalogue-sync-compat) runs every
 -- migration after 20261222100000 in one transaction, and the apply wraps each in one.
 
 -- 1) The waived part owed to the captain ----------------------------------------------------------------------------
@@ -34,11 +39,21 @@ language sql stable security definer set search_path = '' as $$
   select case when o.status = 'returned' and o.captain_id is not null and o.delivered_at is not null
       and o.fulfillment_type is distinct from 'shipping' and o.order_source is distinct from 'personal_wallet'
       and o.reward_voucher is null and coalesce(o.delivery_discount, 0) > 0
-    then greatest(0, coalesce(o.delivery_discount, 0) - coalesce((select x.extra from naturecare_private.express_contract x
-      where x.id = o.id and x.payer = 'profit' and x.applied), 0))
+    then coalesce(o.delivery_discount, 0)
     else 0 end
 $$;
 revoke all on function naturecare_private.order_return_wage(public.orders) from public, anon, authenticated;
+
+-- No order returned before this migration may carry a waived delivery: the readers below compute it from the orders,
+-- while the ledger only gets it from now on, so such an order would read a difference in the audit and the balance.
+-- There were none on 23 December 2026 at 09:33 UTC on the preview or production. If one appears before the migration is
+-- applied, stop here and let the owner decide a correcting entry; nothing is backfilled silently.
+do $check$
+begin
+  if exists (select 1 from public.orders o where naturecare_private.order_return_wage(o) > 0) then
+    raise exception 'Returned orders already carry a waived delivery; the owner decides a correcting entry before this migration';
+  end if;
+end $check$;
 
 -- 2) Posted once, when the order comes back ------------------------------------------------------------------------
 create unique index custody_return_wage_once on naturecare_private.custody_entries(order_id)
