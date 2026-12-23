@@ -385,6 +385,25 @@ const wrap=client=>({exec:async q=>{await client.query(q);},query:(q,a)=>client.
   await labelsExact('labels after the lost request');
   console.log("14b. a request taken by a call that computed before the stock ran out: asked for again; the device's next sync says «out»");
 
+  // 14c. Repeated requests (review, 23 December 2026; migration 20261223230200): many syncs can each name the same label,
+  //     and a step's limit of 200 counts products, not requests. Five products are named 60 times each before the only
+  //     request of a sixth: one step, with nothing held, computes all six.
+  const six=c.bulk.slice(31,37).sort();
+  await W.query('update stock set qty=0 where product_id=any($1::uuid[])',[six]);
+  await W.query(`insert into naturecare_private.catalogue_label_requests(product_id)
+   select x from unnest($1::uuid[]) with ordinality p(x,n) cross join generate_series(1,60) order by n`,[six.slice(0,5)]);
+  await W.query('insert into naturecare_private.catalogue_label_requests(product_id) values($1)',[six[5]]);
+  const stale=async()=>(await c.raw('select unnest(naturecare_private.catalogue_label_stale($1::uuid[]))::text id order by 1',[six])).map(x=>x.id);
+  assert.deepEqual(await stale(),six,'the six labels are stale');
+  await W.query('select naturecare_private.catalogue_label_advance()');
+  assert.deepEqual(await stale(),[],'14c. one step leaves none of the six labels stale');
+  assert.equal((await c.raw('select count(*)::int n from naturecare_private.catalogue_label_requests where product_id=any($1::uuid[])',[six]))[0].n,0,
+   'and none of their requests');
+  await W.query('update stock set qty=5 where product_id=any($1::uuid[])',[six]);
+  await exact('after the repeated requests');
+  await labelsExact('labels after the repeated requests');
+  console.log('14c. 300 repeated requests for five products before the only one of a sixth: one step computed the six labels');
+
   // 15. A label flipped while another session holds the label cache's lock (as the night does), then flipped back: the
   //    viewer that was sent the flip is sent the way back (review finding exactness-labels-unkept-flip-back).
   const flip=c.bulk[20];

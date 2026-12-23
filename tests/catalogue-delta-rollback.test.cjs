@@ -71,15 +71,15 @@ test('catalogue night locks rollback | only the correction is undone, and the jo
  await db.exec('rollback');
 });
 
-// The correction of the label requests alone: undoing 20261223230200 gives catalogue_label_map its body of before and
-// touches nothing else, and the migration can be applied again after it.
+// The correction of the label requests alone: undoing 20261223230200 gives catalogue_label_map and
+// catalogue_label_advance their bodies of before and touches nothing else, and the migration can be applied again after it.
 const REQUESTS='20261223230200_catalogue_label_requests.sql';
 test('catalogue label requests rollback | only the correction is undone, and it can be applied again',async t=>{
  const {db,state}=await chainAround(t,{before:REQUESTS,until:REQUESTS,inside:async c=>({schema:await schema(c.db)})});
  assert.ok(state,`${REQUESTS} ran on the chain`);
  const applied=await schema(db);
- assert.deepEqual(Object.keys(applied.functions).filter(f=>applied.functions[f].def!==state.schema.functions[f]?.def),
-  ['naturecare_private.catalogue_label_map(uuid[])'],'the correction is in, in one function');
+ assert.deepEqual(Object.keys(applied.functions).filter(f=>applied.functions[f].def!==state.schema.functions[f]?.def).sort(),
+  ['naturecare_private.catalogue_label_advance(integer)','naturecare_private.catalogue_label_map(uuid[])'],'the correction is in, in two functions');
  const sql=fs.readFileSync(path.join(__dirname,'../docs/verification/catalogue-label-requests-rollback.sql'),'utf8');
  assert.match(sql,/^begin;$/m);assert.match(sql,/^commit;$/m);
  assert.doesNotMatch(sql,/drop (table|trigger|index|view)/,'no data is touched');
