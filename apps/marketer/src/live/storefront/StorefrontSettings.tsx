@@ -1,7 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
-import { PlatformNote, useDraft } from "@naturecare/ui";
+import { Landing, PlatformNote, useDraft } from "@naturecare/ui";
 import { BellRing, Check, ChevronLeft, CircleDollarSign, ClipboardList, Coins, Hand, HandCoins, House, LayoutGrid, LayoutList, MapPin, Megaphone,
   Navigation, PanelBottom, Rows3, ShoppingBag, Smartphone, Sparkles, StickyNote, Tag, Target, Truck, UserRound, Vibrate, Volume2, Wallet, WalletCards, Music, type LucideIcon } from "lucide-react-native";
 import { Banner, Txt } from "../../design/kit";
@@ -70,7 +69,7 @@ export function StorefrontSettings({ current, areas, save, close }: {
       idle="تُجمع اختياراتك هنا، ولا يُعتمد شيء قبل مراجعة التغييرات.">
       <PrefSections value={section} onChange={pickSection}
         items={sections.map((item) => ({ ...item, dot: prefs.changes.some((change) => (sectionFields[item.key] as string[]).includes(change.key)) }))} />
-      <Animated.View key={section} entering={FadeInUp.duration(motion.base).reduceMotion(ReduceMotion.System)} style={styles.sectionBody}>
+      <Landing key={section} from="above" ms={motion.base} style={styles.sectionBody}>
       {section === "display" && <>
         <PrefGroup title="الكتالوج والطلبات">
           <PrefChoice icon={Tag} title="صيغة السعر في الكتالوج" value={draft.priceDisplay} disabled={busy} onChange={(priceDisplay) => set({ priceDisplay })}
@@ -159,7 +158,7 @@ export function StorefrontSettings({ current, areas, save, close }: {
         {draft.pickup.mode === "fixed" && <View style={styles.inset}><SearchSelect label="منطقة القبض الثابتة" value={draft.pickup.area ?? ""} options={areas} disabled={busy}
           onChange={(area) => set({ pickup: { mode: "fixed", area } })} /></View>}
       </PrefGroup>}
-      </Animated.View>
+      </Landing>
       <Pressable accessibilityRole="button" accessibilityLabel="استعادة الافتراضي" accessibilityHint="تعود الخيارات إلى الافتراضي ولا تُحفظ حتى تعتمديها" disabled={busy}
         onPress={() => edit({ ...readStorefrontOptions(), accountCard: draft.accountCard, categoryLayout: draft.categoryLayout })} style={({ pressed }) => [styles.reset, pressed && { opacity: 0.6 }]}>
         <Txt kind="small" tone="brand" style={styles.resetText}>استعادة الافتراضي</Txt>

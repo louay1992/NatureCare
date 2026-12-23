@@ -4,7 +4,7 @@ globalThis.mountOrderReview = function mountOrderReview(root, view, respond) {
     Number(n).toLocaleString("ar-EG", { maximumFractionDigits: 2 }) + " ل.س";
   const products = view.products || [];
   const active =
-    !view.readonly && view.approval === "pending" &&
+    !view.readonly && (view.approval === "pending" || view.can_reconfirm) &&
     !["review", "cancelled", "returned", "completed"].includes(view.phase);
   const el = (tag, cls, text) => {
     const node = document.createElement(tag);
@@ -188,7 +188,8 @@ globalThis.mountOrderReview = function mountOrderReview(root, view, respond) {
         amount_confirmed: true,
       });
   };
-  normal.append(checkAmount, approve, dispute, mismatch, unknown);
+  normal.append(checkAmount, approve);
+  if (!view.can_reconfirm) normal.append(dispute, mismatch, unknown);
   const form = el("form", "review-form");
   const title = el("h2", "", "مراجعة الاعتراض");
   const agreed = el("input", "review-field");

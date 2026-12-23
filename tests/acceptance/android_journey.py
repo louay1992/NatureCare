@@ -514,6 +514,8 @@ def save_native_state(name):
         # Which of the app's threads is busy (the JavaScript thread mqt_v_js, the UI thread, the render thread): a tap the
         # app never answers, with no error in the log, is a thread that never gets to it. Sampled twice, a second apart.
         ("app threads", adb("shell", "top -H -b -d 1 -n 2 -m 25 -p $(pidof " + PKG + ") | head -60", check=False)),
+        # Where each thread stands: an app that sleeps on its splash (Android 14, 22 December 2026) shows what it waits for.
+        ("app thread stacks", adb("shell", "su 0 debuggerd -b $(pidof " + PKG + ") 2>&1 | grep -E '^\"|#0[0-9]' | head -500", check=False)),
         ("app view hierarchy", adb("shell", "dumpsys activity top", check=False)),
     ]
     raw = "".join("== %s ==\n%s\n" % part for part in parts)
@@ -623,6 +625,17 @@ def step(name):
 
 def launch():
     adb("shell", "am start -W -n %s/.MainActivity" % PKG)
+    time.sleep(2)
+
+
+def clear_data():
+    """A new phone: her data cleared and the old screen gone before the app opens again. Android closes the old task in
+    the background and, a second later, kills whatever process carries its name: an app opened within that second is the
+    one killed (Android 14, 22 December 2026). No person clears the data and opens the app that fast."""
+    assert "Success" in sh("pm clear " + PKG)
+    end = time.time() + 15
+    while time.time() < end and PKG + "/.MainActivity" in sh("dumpsys activity activities"):
+        time.sleep(0.5)
     time.sleep(2)
 
 
@@ -1132,7 +1145,7 @@ def _():
 
 def sign_in_prepared():
     # A clean local session even if registration or checkout failed.
-    assert "Success" in sh("pm clear " + PKG)
+    clear_data()
     launch()
     find("تسجيل الدخول", timeout=30)
     type_into("رقم الموبايل", fx["phone"])

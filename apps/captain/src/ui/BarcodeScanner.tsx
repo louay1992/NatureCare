@@ -12,7 +12,7 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, AppState, BackHandler, Easing, Linking, Platform, Pressable, TextInput, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
-import { CountBadge, duration, ease } from "@naturecare/ui";
+import { landRun, CountBadge, duration, ease } from "@naturecare/ui";
 import { BarcodeCamera, cameraSupported, useCameraAccess, type CameraAccess, type CodeBox } from "./BarcodeCamera";
 import { Button, Icon, Sheet, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
@@ -231,9 +231,9 @@ function Result({ phase, volume, onAgain }: { phase: Phase; volume: boolean; onA
   const v = useAnimatedValue(1);
   const pulse = useAnimatedValue(1);
   useEffect(() => {
-    if (!motion) return;
+    if (!motion) { v.setValue(1); return; }
     v.setValue(0);
-    Animated.timing(v, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
+    return landRun(Animated.timing(v, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }), () => v.setValue(1), duration.enter);
   }, [phase.kind, motion, v]);
   useEffect(() => {
     if (!motion || phase.kind !== "looking") return;

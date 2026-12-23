@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BUSY_MESSAGE, createCatalogueSync, LOST_TRIES, RETRY, WAIT, waitRetry } from "../src/live/catalogueSync/sync.ts";
-import { emptyState, gkey, orderHash, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
+import { emptyState, gkey, orderHash, type CatalogueState, type SyncAnswer } from "../src/live/catalogueSync/merge.ts";
 import type { Product } from "../src/live/model.ts";
 import { createHash } from "node:crypto";
 
@@ -343,6 +343,152 @@ test("a wait retry is exactly one RPC, the storefront's sync: no order, no cards
     assert.equal(s.fallbacks(), 0);
     assert.equal(r.mode, "wait");
   }
+});
+
+// A server of 20261223230000 (`since`): what it sent once is not sent again, and the cards she lacks come by name.
+// `shown`: the products shown again since her cursor, side by side in the catalogue's order, named as fields in another
+// order; the first 100 in the catalogue's order of those she asks for are sent, each with the five keys before it.
+// `strange`: products the event itself shows, which come before every other and of which she knows nothing.
+function waitServer(shown: string[], options: { old?: boolean; placeless?: () => boolean; strange?: number; fail?: (n: number) => Error | null } = {}) {
+  let time = 0;
+  const changes: { at: number; id: string }[] = shown.map((id) => ({ at: 0, id }));
+  const s = server((call, n) => {
+    const broken = options.fail?.(n);
+    if (broken) return broken;
+    const [, since] = (call.page ?? "").split("|");
+    if (call.page !== null && (options.old || since === undefined)) return fail("22023");
+    const [, at, , ids] = (since ?? "w1.-1..").split(".");
+    const asked = new Set((ids ?? "").split(",").filter(Boolean));
+    assert.ok(asked.size <= 1_000, "at most 1,000 names");
+    const news = changes.filter((c) => c.at > Number(at)).map((c) => c.id).filter((id) => !asked.has(id)).reverse();
+    // No order can be read: a card asked for has no place and is not sent.
+    const cards = options.placeless?.() ? [] : shown.filter((id) => asked.has(id)).slice(0, 100);
+    const now = ++time;
+    const before = [...Array.from({ length: options.strange ?? 0 }, (_, i) => `strange${i}`), ...shown];
+    const place = (id: string) => {
+      const i = before.indexOf(id), near = before.slice(Math.max(0, i - 5), i).reverse().map((x) => "s:" + x);
+      return near.length < 5 ? [...near, "s:b", null].slice(0, 5) : near;
+    };
+    return { schema: 2, mode: "wait", retry_ms: 2_000, ...(options.old ? {} : { since: `w1.${now}.${now}:${now}:` }),
+      ...(cards.length ? { cards: cards.map((id) => card(id)) } : {}),
+      ...(cards.length ? { place: Object.fromEntries(cards.map((id) => ["s:" + id, place(id)])) } : {}),
+      ...(news.length ? { patches: [{ f: ["price"], r: [...new Set(news)].map((id) => ["s:" + id, id, 9]) }] } : {}) };
+  });
+  return { ...s, change: (id: string) => changes.push({ at: ++time, id }) };
+}
+const many = (n: number) => Array.from({ length: n }, (_, i) => "x" + String(i).padStart(3, "0"));
+
+test("more than 100 products shown again during a store-wide event all come at once, in bounded answers, and are not sent again", async () => {
+  const held = await heldWithLabels();
+  for (const [count, calls] of [[40, 2], [150, 3], [400, 5]]) {
+    const s = waitServer(many(count));
+    const sync = createCatalogueSync(s.io);
+    let r = await sync.run(held, { supervisorSale: false, light: true });
+    assert.equal(r.mode, "wait");
+    assert.equal(s.calls.length, calls, `${count}: one answer, then ${calls - 1} of at most 100 cards`);
+    assert.deepEqual(r.state.order, ["s:a", "s:b", ...many(count).map((id) => "s:" + id)], "in their places");
+    assert.equal(r.stats.cards, count, "each of them once");
+    assert.ok(s.calls.every((c) => c.cursor === "c1.a"));
+    // The next retry: from where the last one ended, nothing asked by name; it draws nothing.
+    const before = r.state.catalog;
+    r = await sync.run(r.state, { supervisorSale: false, light: true });
+    assert.equal(s.calls.length, calls + 1);
+    assert.equal(s.calls.at(-1)!.page, `|w1.${calls}.${calls}:${calls}:`);
+    assert.equal(r.changed, false);
+    assert.equal(r.state.catalog, before);
+    // One more change is the only thing sent.
+    s.change("a");
+    r = await sync.run(r.state, { supervisorSale: false, light: true });
+    assert.equal(r.stats.patches, 1);
+    assert.equal(r.state.catalog.products[0].price, 9);
+  }
+});
+
+test("past eight answers in a row the rest waits for the next retry", async () => {
+  const held = await heldWithLabels();
+  const s = waitServer(many(950));
+  const sync = createCatalogueSync(s.io);
+  let r = await sync.run(held, { supervisorSale: false, light: true });
+  assert.equal(s.calls.length, 9);
+  assert.equal(r.state.order.length, 802);
+  r = await sync.run(r.state, { supervisorSale: false, light: true });
+  assert.equal(r.state.order.length, 952, "the next retry brings the rest");
+  assert.equal(s.calls.length, 11);
+});
+
+test("cards that cannot be placed: asked again only when that can change, and never sent on every retry", async () => {
+  const held = await heldWithLabels();
+  const run = async (sync: ReturnType<typeof createCatalogueSync>, state: CatalogueState) => (await sync.run(state, { supervisorSale: false, light: true }));
+  // No order can be read for now: nothing is sent, one ask a retry; the first retry that can read it brings them.
+  let busy = true;
+  const none = waitServer(many(150), { placeless: () => busy });
+  const one = createCatalogueSync(none.io);
+  let r = await run(one, held);
+  assert.equal(none.calls.length, 2);
+  r = await run(one, r.state);
+  assert.equal(none.calls.length, 3);
+  assert.equal(r.stats.cards, 0);
+  busy = false;
+  r = await run(one, r.state);
+  assert.equal(r.state.order.length, 152);
+  assert.equal(none.calls.length, 5);
+  // The event itself shows more cards right before them than a place names: only its own pages can tell where they go.
+  // They are asked for once, not on every retry, and again after a card was added to her catalogue.
+  const s = waitServer(many(3), { strange: 9 });
+  const two = createCatalogueSync(s.io);
+  r = await run(two, held);
+  assert.equal(r.stats.cards, 3);
+  for (let i = 0; i < 3; i++) { r = await run(two, r.state); assert.equal(r.stats.calls, 1); assert.equal(r.stats.cards, 0); }
+  assert.equal(r.state.order.length, 2);
+  assert.equal(r.state.wait?.missing?.length, 3, "still known to be missing");
+});
+
+test("cards another viewer's call is computing are asked again with the next retry", async () => {
+  const held = await heldWithLabels();
+  // No `since`: the answer left some out, whatever places it names.
+  let partial = true;
+  const whole = waitServer(many(3));
+  const io = { ...whole.io, call: async (name: string, args: { p_cursor: string | null; p_page: string | null }) => {
+    const { since, cards, ...answer } = await whole.io.call(name, args) as SyncAnswer;
+    return partial && args.p_page?.includes(".x") ? { ...answer, cards: cards?.slice(0, 1) } : { ...answer, since, cards };
+  } } as typeof whole.io;
+  const sync = createCatalogueSync(io);
+  let r = await sync.run(held, { supervisorSale: false, light: true });
+  assert.equal(whole.calls.length, 2, "not asked again at once");
+  assert.equal(r.state.order.length, 3);
+  partial = false;
+  r = await sync.run(r.state, { supervisorSale: false, light: true });
+  assert.deepEqual(r.state.order, ["s:a", "s:b", "s:x000", "s:x001", "s:x002"]);
+});
+
+test("the answers that follow a wait: one that fails keeps what came, and an app stopped meanwhile stops", async () => {
+  const held = await heldWithLabels();
+  const s = waitServer(many(150), { fail: (n) => (n === 3 ? Object.assign(Error("lost"), { connection: true }) : null) });
+  const sync = createCatalogueSync(s.io);
+  const r = await sync.run(held, { supervisorSale: false, light: true });
+  assert.equal(r.mode, "wait");
+  assert.equal(r.state.order.length, 102, "the hundred that came are on screen, the wait goes on");
+  assert.equal((await sync.run(r.state, { supervisorSale: false, light: true })).state.order.length, 152);
+  const stop = new AbortController();
+  const t = waitServer(many(150), { fail: (n) => { if (n === 2) stop.abort(); return n === 2 ? Object.assign(Error("x"), { name: "AbortError" }) : null; } });
+  await assert.rejects(createCatalogueSync(t.io).run(held, { supervisorSale: false, light: true, signal: stop.signal }), { name: "AbortError" });
+});
+
+test("a server without `since` is asked as before, also when it was rolled back during a wait", async () => {
+  const held = await heldWithLabels();
+  const old = waitServer(many(150), { old: true });
+  const before = await createCatalogueSync(old.io).run(held, { supervisorSale: false, light: true });
+  assert.deepEqual(old.calls.map((c) => c.page), [null]);
+  assert.equal(before.state.wait?.since, undefined);
+  // It offered `since`, then its migration was undone: refused once, then plain for the rest of the launch.
+  const back = waitServer(many(1), { old: true });
+  const sync = createCatalogueSync(back.io);
+  const waiting = { ...held, wait: { page: 0, from: held, since: "w1.5.5:5:", missing: ["s:x000"] } };
+  const r = await sync.run(waiting, { supervisorSale: false, light: true });
+  assert.equal(r.mode, "wait");
+  assert.deepEqual(back.calls.map((c) => c.page), ["|w1.5.5:5:.x000", null]);
+  await sync.run(r.state, { supervisorSale: false, light: true });
+  assert.deepEqual(back.calls.slice(2).map((c) => c.page), [null]);
 });
 
 test("the next try after a wait: the server's hint with a spread, clamped, bounded by WAIT.budget", () => {

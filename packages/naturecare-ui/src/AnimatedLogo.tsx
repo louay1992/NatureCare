@@ -13,6 +13,7 @@ import { Animated, Easing, Image, type ImageSourcePropType } from "react-native"
 import Svg, { Defs, Path, RadialGradient, Stop } from "react-native-svg";
 import { FLOWER_PIECE_CENTRES, FLOWER_PIECES, FLOWER_RELIEF, FLOWER_VIEWBOX, flowerDetail } from "./flower";
 import { duration, ease, native } from "./motion";
+import { landRun } from "./readableFade";
 import { StateGlyph } from "./StateGlyph";
 import { useReduceMotion } from "./theme";
 
@@ -88,7 +89,6 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
   if (variant) image = undefined;
 
   useEffect(() => {
-    let alive = true;
     let loop: Animated.CompositeAnimation | undefined;
     const all = [unfold, dim, gather, checkIn, handover, turn, breathe, ...grow, ...pulse];
     all.forEach(v => v.stopAnimation());
@@ -112,8 +112,8 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
           timing(checkIn, 1, 160, ease.out, 60),
           Animated.delay(m.done),
         ]);
-        run.start(({ finished }) => { if (finished && alive) doneCb.current?.(); });
-        return () => { alive = false; run.stop(); all.forEach(v => v.stopAnimation()); };
+        const leave = landRun(run, () => { gather.setValue(1); checkIn.setValue(1); doneCb.current?.(); }, m.done);
+        return () => { leave(); all.forEach(v => v.stopAnimation()); };
       }
       if (still) return;
       if (variant === "save") {
@@ -129,7 +129,7 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
         loop = Animated.loop(Animated.sequence([timing(dim, 1, m.ringDraw / 2, ease.inOut), timing(dim, 0, m.ringDraw / 2, ease.inOut)]));
       }
       loop.start();
-      return () => { alive = false; loop?.stop(); all.forEach(v => v.stopAnimation()); };
+      return () => { loop?.stop(); all.forEach(v => v.stopAnimation()); };
     }
     if (still || !assemble || assembled.current) {
       [unfold, ...grow].forEach(v => v.setValue(1));
@@ -138,7 +138,7 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
       if (still || mode !== "wait") return;
       loop = waitLoop();
       loop.start();
-      return () => { alive = false; loop?.stop(); all.forEach(v => v.stopAnimation()); };
+      return () => { loop?.stop(); all.forEach(v => v.stopAnimation()); };
     }
     assembled.current = true;
     [unfold, handover, ...grow].forEach(v => v.setValue(0));
@@ -151,14 +151,15 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
       ]),
       ...(image ? [timing(handover, 1, LOGO_HANDOVER, ease.out)] : []),
     ]);
-    intro.start(({ finished }) => {
-      if (!finished || !alive) return;
+    const leave = landRun(intro, () => {
+      [unfold, ...grow].forEach(v => v.setValue(1));
+      if (image) handover.setValue(1);
       settled.current?.();
       if (mode !== "wait") return;
       loop = waitLoop();
       loop.start();
-    });
-    return () => { alive = false; intro.stop(); loop?.stop(); all.forEach(v => v.stopAnimation()); };
+    }, INTRO_END + (image ? LOGO_HANDOVER : 0));
+    return () => { leave(); loop?.stop(); all.forEach(v => v.stopAnimation()); };
   }, [still, assemble, mode, image, variant, m, unfold, dim, gather, checkIn, handover, turn, breathe, grow, pulse]);
 
   const flowerOpacity = variant === "done" ? gather.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })

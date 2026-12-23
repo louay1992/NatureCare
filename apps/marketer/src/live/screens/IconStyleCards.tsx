@@ -8,15 +8,15 @@
 // one tooth whenever another appearance choice changes (adjust). Under reduced motion the preview shows the end states.
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { Landing } from "@naturecare/ui";
 import { Check, Eye, Play, Settings } from "lucide-react-native";
-import Animated, { FadeIn, ReduceMotion, ZoomIn } from "react-native-reanimated";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { continuous, font, radius, space, touch } from "../../design/tokens";
 import { iconStyleNotes, iconStyles, type IconStyle } from "../../design/appearance";
 import { CartMark } from "../../design/CartMark";
-import { motionDuration, useReducedMotionSetting } from "../../design/motion";
+import { useReducedMotionSetting } from "../../design/motion";
 import { BagGlyph, BellGlyph, EyeDemo, GearIcon, IconBadge, bagBeat, iconTiming } from "../../design/icons";
 import { bagReducer, initialBag } from "../../design/icons/bag";
 import { BELL_BATCH_MS, bellReducer, initialBell } from "../../design/icons/bell";
@@ -84,7 +84,6 @@ function StyleCard({ style, selected, savedHere, busy, demo, counts, cartShape, 
 }) {
   const color = usePalette();
   const styles = useStyles();
-  const reduced = useReducedMotionSetting();
   const label = `${iconStyles[style]}، ${iconStyleNotes[style]}${style === "classic" ? "، الافتراضي" : ""}`;
   return (
     <Pressable accessibilityRole="radio" accessibilityLabel={label} aria-checked={selected} accessibilityState={{ checked: selected, disabled: busy }}
@@ -96,18 +95,18 @@ function StyleCard({ style, selected, savedHere, busy, demo, counts, cartShape, 
       </View>
       <View style={styles.titleRow}>
         <View style={[styles.mark, selected && styles.markOn]}>
-          {selected && <Animated.View entering={reduced ? undefined : ZoomIn.duration(motionDuration.feedback).reduceMotion(ReduceMotion.System)}>
+          {selected && <Landing from={{ scale: 0 }} start={1}>
             <Check size={13} strokeWidth={3} color={color.onBrand} aria-hidden />
-          </Animated.View>}
+          </Landing>}
         </View>
         <Txt style={styles.title} numberOfLines={2}>{iconStyles[style]}</Txt>
       </View>
       <Txt kind="caption" tone="soft">{iconStyleNotes[style]}</Txt>
       <View style={styles.tags}>
         {/* The tag arrives with the check (one choice, one beat). */}
-        {selected && <Animated.View entering={reduced ? undefined : FadeIn.duration(motionDuration.feedback).reduceMotion(ReduceMotion.System)} style={styles.tagOn}>
+        {selected && <Landing style={styles.tagOn}>
           <Txt kind="caption" style={styles.tagOnText}>مختار</Txt>
-        </Animated.View>}
+        </Landing>}
         {style === "classic" && <Txt kind="caption" tone="soft">الافتراضي</Txt>}
         {savedHere && <Txt kind="caption" tone="brand" testID="icon-style-saved">المحفوظ حالياً</Txt>}
       </View>

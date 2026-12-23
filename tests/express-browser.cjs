@@ -144,7 +144,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
       });
       await page.goto("https://test.local/#watch/" + watchToken);
       await page.waitForSelector("#watch");
-      assert.match(await page.textContent("#response"), /لم يُسجَّل فتح/);
+      assert.match(await page.textContent("#response"), /لم تُفتح الصفحة.*اختياري/);
       assert.equal(
         await page.locator("#approve,[data-choice],.review-check").count(),
         0,
@@ -439,7 +439,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
       await page.click("#ex-communication summary");
       await page.check("input[name=messages]");
       for (const field of ["require_regular", "require_fast"])
-        assert.ok(await page.isChecked("input[name=" + field + "]"));
+        assert.equal(await page.locator("input[name=" + field + "]").count(),0);
       await page.click("#ex-crew summary");
       await page.fill("input[name=reply]", "45");
       assert.ok(await page.isDisabled("button[type=submit]"));
@@ -459,7 +459,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
       assert.equal(saved.duration, 120);
       assert.deepEqual(saved.backups, ["c"]);
       assert.deepEqual(saved.blocked, []);
-      assert.ok(saved.messages && saved.require_regular && saved.require_fast);
+      assert.ok(saved.messages && !saved.require_regular && !saved.require_fast);
       assert.deepEqual(errors, []);
       await page.close();
       console.log("Verified customer and admin at " + width + "px");

@@ -32,7 +32,7 @@ import { EASE_IN_OUT } from "./easing";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { duration as motionDuration, ease } from "@naturecare/ui";
+import { landRun, duration as motionDuration, ease } from "@naturecare/ui";
 import { defaults, type Preferences } from "../domain/preferences";
 import { palettes, type Palette } from "./palettes";
 import paths from "./icon-paths.json";
@@ -811,15 +811,19 @@ export function Sheet({
       edge==="details"?availableHeight-insets.top:availableHeight - top - insets.bottom - 12,
     ),
   );
+  // A sheet taken away while it closes says nothing more: its parent may already show another.
+  const leaving = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => leaving.current?.(), []);
   useLayoutEffect(() => {
     if (animateOnMount.current) {
-      Animated.timing(a, {
+      // The sheet ends whole even if its animation never reports, unless it is already closing.
+      return landRun(Animated.timing(a, {
         toValue: 1,
         duration: 260,
         easing: ease.out,
         useNativeDriver: Platform.OS !== "web",
         isInteraction: false,
-      }).start();
+      }), () => { if (!closing.current) a.setValue(1); }, 260);
     }
     return () => a.stopAnimation();
   }, [a]);
@@ -830,16 +834,13 @@ export function Sheet({
       onClose();
       return;
     }
-    Animated.timing(a, {
+    leaving.current = landRun(Animated.timing(a, {
       toValue: 0,
       duration: motionDuration.feedback,
       easing: ease.out,
       useNativeDriver: Platform.OS !== "web",
       isInteraction: false,
-    }).start(({ finished }) => {
-      if (finished) onClose();
-      else closing.current = false;
-    });
+    }), onClose, motionDuration.feedback);
   };
   const close = () => {
     if (holdClose?.()) return;

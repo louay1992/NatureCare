@@ -12,6 +12,7 @@ import { StatePanel } from "@naturecare/ui/src/StatePanel";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
+import { landRun } from "@naturecare/ui/src/readableFade";
 import { cartCount, defaultOption, lineFor, lineKey, maxQty } from "../cart";
 import { money } from "../format";
 import { OfferBadge, OfferNudgeLine, OfferSavingsMeter, OfferTerms, offerInk } from "@naturecare/ui/src/OfferPitch";
@@ -183,7 +184,7 @@ function MediaPager({ media, name }: { media: Media[]; name: string }) {
     // Opacity only, so it stays under reduced motion, a little shorter.
     fade.setValue(0.25);
     setAt(i);
-    Animated.timing(fade, { toValue: 1, duration: reduced ? duration.press : duration.feedback, easing: ease.out, useNativeDriver: native }).start();
+    landRun(Animated.timing(fade, { toValue: 1, duration: reduced ? duration.press : duration.feedback, easing: ease.out, useNativeDriver: native }), () => fade.setValue(1), duration.feedback);
   };
   return (
     <View style={{ gap: 10 }} testID="product-media">

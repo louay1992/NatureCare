@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Modal, Pressable, ScrollView, View, useWindowDimensions, type LayoutRectangle, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
+import { landRun } from "./readableFade";
 import type { AvailabilityBadgeView } from "./availability";
 import { useLayerBack } from "./layerBack";
 import { duration, ease, native } from "./motion";
@@ -41,19 +42,19 @@ export function AvailabilityBadge({ view, size = "small", showSoon = false, test
     if (first.current) { first.current = false; return; }
     if (reduced) { fade.setValue(1); return; }
     fade.setValue(0);
-    Animated.timing(fade, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }).start();
+    return landRun(Animated.timing(fade, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }), () => fade.setValue(1), duration.enter);
   }, [key, reduced, fade]);
   const anchor = useRef<any>(null);
   const [rect, setRect] = useState<LayoutRectangle | null>(null);
   const appear = useRef(new Animated.Value(0)).current;
   const close = useCallback(() => {
-    Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.out, useNativeDriver: native }).start(() => setRect(null));
+    landRun(Animated.timing(appear, { toValue: 0, duration: reduced ? 0 : duration.exit, easing: ease.out, useNativeDriver: native }), () => setRect(null), duration.exit);
   }, [appear, reduced]);
   useLayerBack(!!rect, close);
   useEffect(() => {
     if (!rect) return;
     appear.setValue(reduced ? 1 : 0);
-    if (!reduced) Animated.timing(appear, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }).start();
+    if (!reduced) return landRun(Animated.timing(appear, { toValue: 1, duration: duration.feedback, easing: ease.out, useNativeDriver: native }), () => appear.setValue(1), duration.feedback);
   }, [rect, appear, reduced]);
   if (!view) return null;
   const c = meaningColors(theme, view.meaning);

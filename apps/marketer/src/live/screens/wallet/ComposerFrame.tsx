@@ -1,11 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type KeyboardEvent } from "react-native";
 import { KeyboardFocus } from "../../../design/KeyboardFocus";
-import Animated, { Easing, FadeInLeft, FadeInRight, FadeOut, ReduceMotion, interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import Animated, { Easing, FadeOut, ReduceMotion, interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Check, ChevronDown, X } from "lucide-react-native";
-import { PumpCounter, coarsePointer, useHoldKeyboardRoom, withAlpha } from "@naturecare/ui";
+import { Landing, PumpCounter, coarsePointer, useHoldKeyboardRoom, withAlpha } from "@naturecare/ui";
+import { landTiming } from "@naturecare/ui/src/landTiming";
 import { Txt } from "../../../design/kit";
 import { formatMoney } from "../../../design/format";
 import { font, radius, space, touch } from "../../../design/tokens";
@@ -40,14 +40,7 @@ const KEYBOARD_GRACE_MS = 900;
 const HIDE_SETTLE_MS = 90;
 
 // The docked quick picks rise 8dp onto the footer once the hero has mostly folded (never a bare fade from nowhere).
-function dockIn() {
-  "worklet";
-  const timing = { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
-  return {
-    initialValues: { opacity: 0, transform: [{ translateY: 8 }] },
-    animations: { opacity: withDelay(80, withTiming(1, timing)), transform: [{ translateY: withDelay(80, withTiming(0, timing)) }] },
-  };
-}
+const dockIn = { from: { y: 8 }, ms: 160, delay: 80 } as const;
 
 export type ComposerHandle = {
   /** Scroll a block of the form (a picker opened from a select) to the top of the view once the layout settles. */
@@ -124,9 +117,10 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
     if (!size.w) return;
     // From a hand-off the turn is already moving: the second half carries it on at the same speed, without a jolt.
     const handOff = visible && !!origin?.turned;
-    p.set(withTiming(visible ? 1 : 0, { duration: handOff ? 420 : visible ? 480 : 360, easing: handOff ? HAND_OFF : EASE_IN_OUT, reduceMotion: ReduceMotion.System }, (finished) => {
-      if (finished && !visible) scheduleOnRN(onExited);
-    }));
+    const turn = { duration: handOff ? 420 : visible ? 480 : 360, easing: handOff ? HAND_OFF : EASE_IN_OUT, reduceMotion: ReduceMotion.System };
+    // Closed, it leaves the wallet to her even if the turn's end is never told: unseen, it would still cover it.
+    if (!visible) return landTiming(p, 0, turn, onExited);
+    p.set(withTiming(1, turn));
   }, [visible, size.w, p, onExited, origin?.turned]);
 
   // ---- Keyboard ------------------------------------------------------------------------------------------------
@@ -429,7 +423,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
               </Fold>}
               <View style={styles.body}>
                 {/* Forward steps arrive from the left (the reading direction runs right to left); going back arrives from the right. */}
-                <Animated.View key={step} entering={(moved.forward ? FadeInLeft : FadeInRight).duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System)} style={styles.stepBody}>{children}</Animated.View>
+                <Landing key={step} from={moved.forward ? "left" : "right"} ms={220} style={styles.stepBody}>{children}</Landing>
               </View>
             </View>
           </ScrollView>
@@ -444,9 +438,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
             <Animated.View pointerEvents="none" style={[styles.footerFade, fadeFace]}>
               <LinearGradient colors={[withAlpha(color.ivory, 0), withAlpha(color.ivory, 0.94), color.ivory]} locations={[0, 0.42, 1]} style={StyleSheet.absoluteFill} />
             </Animated.View>
-            {docked && <Animated.View testID="composer-accessory" onLayout={(event) => measureAccessory(event.nativeEvent.layout.height)}
-              entering={dockIn}
-              exiting={FadeOut.duration(100).reduceMotion(ReduceMotion.System)}>{accessory}</Animated.View>}
+            {docked && <Animated.View onLayout={(event) => measureAccessory(event.nativeEvent.layout.height)} exiting={FadeOut.duration(100).reduceMotion(ReduceMotion.System)}><Landing {...dockIn} testID="composer-accessory">{accessory}</Landing></Animated.View>}
             {footer}
           </View>
         </View>

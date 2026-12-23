@@ -15,7 +15,11 @@ export type CartLine = {
   /** The price of one piece when it was added (or last saw it). */
   price: number; name: string; option?: string; image?: string;
 };
-export type Cart = { v: typeof CART_VERSION; code: string; lines: CartLine[]; updated_at: number };
+/** A line the store stopped selling, kept aside for a week: a product hidden and shown again (an event does it within
+ *  minutes) comes back to her cart with the count and option she chose. */
+export type AsideLine = CartLine & { since: number };
+export const ASIDE_MS = 7 * 86400_000;
+export type Cart = { v: typeof CART_VERSION; code: string; lines: CartLine[]; updated_at: number; aside?: AsideLine[] };
 
 export const emptyCart = (code: string, now = Date.now()): Cart => ({ v: CART_VERSION, code, lines: [], updated_at: now });
 export const lineKey = (l: Pick<CartLine, "product_id" | "option_id">) => `${l.product_id}:${l.option_id ?? ""}`;
@@ -28,16 +32,20 @@ export const maxQty = (product: Pick<StoreProduct, "max_order_qty">) =>
 
 /** A cart read back from storage: anything that is not a cart of this store (an old version, another store, a broken
  *  value) starts an empty one instead of failing. */
-export function readCart(raw: string | null | undefined, code: string, now = Date.now()): Cart {
-  if (!raw) return emptyCart(code, now);
+export const readCart = (raw: string | null | undefined, code: string, now = Date.now()): Cart => storedCart(raw, code, now) ?? emptyCart(code, now);
+/** The same, telling an empty cart she left from no cart at all. */
+export function storedCart(raw: string | null | undefined, code: string, now = Date.now()): Cart | null {
+  if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<Cart>;
-    if (value?.v !== CART_VERSION || value.code !== code || !Array.isArray(value.lines)) return emptyCart(code, now);
-    const lines = value.lines.filter((l): l is CartLine => !!l && typeof l.product_id === "string" && Number.isInteger(l.qty) && l.qty > 0
-      && typeof l.price === "number" && typeof l.name === "string").slice(0, MAX_LINES);
-    return { v: CART_VERSION, code, lines, updated_at: typeof value.updated_at === "number" ? value.updated_at : now };
+    if (value?.v !== CART_VERSION || value.code !== code || !Array.isArray(value.lines)) return null;
+    const whole = (l: CartLine | null | undefined): l is CartLine => !!l && typeof l.product_id === "string" && Number.isInteger(l.qty) && l.qty > 0
+      && typeof l.price === "number" && typeof l.name === "string";
+    const lines = value.lines.filter(whole).slice(0, MAX_LINES);
+    const aside = Array.isArray(value.aside) ? value.aside.filter((l) => whole(l) && typeof l.since === "number").slice(0, MAX_LINES) : [];
+    return { v: CART_VERSION, code, lines, updated_at: typeof value.updated_at === "number" ? value.updated_at : now, ...(aside.length ? { aside } : {}) };
   } catch {
-    return emptyCart(code, now);
+    return null;
   }
 }
 
@@ -68,7 +76,10 @@ export function cartReducer(cart: Cart, action: CartAction, now = Date.now()): C
     }
     case "remove": return touch(cart.lines.filter((l) => lineKey(l) !== action.key));
     case "replace": return action.cart;
-    case "clear": return touch([]);
+    case "clear": {
+      const { aside: _dropped, ...rest } = touch([]);
+      return rest;
+    }
   }
 }
 
@@ -92,37 +103,55 @@ export function defaultOption(product: StoreProduct) {
 
 export type CartChange =
   | { key: string; name: string; kind: "withdrawn" }
+  | { key: string; name: string; kind: "back"; option?: string }
   | { key: string; name: string; kind: "option_gone"; option?: string }
   | { key: string; name: string; kind: "sold_out"; option?: string }
   | { key: string; name: string; kind: "price"; from: number; to: number }
   | { key: string; name: string; kind: "capped"; to: number };
 
-/** The cart against the store as it is now. Withdrawn products and options leave the cart, sold-out ones stay (marked,
+/** The cart against the store as it is now. Withdrawn products and options leave the order (kept aside, and back with their
+ *  count if the store sells them again), sold-out ones stay (marked,
  *  so the customer can choose another option) but are not counted, prices follow the store, and the count follows its limit. */
 export function reconcile(cart: Cart, store: OpenStore, now = Date.now()): { cart: Cart; changes: CartChange[]; soldOut: string[] } {
   const byId = new Map(store.products.map((p) => [p.id, p]));
   const changes: CartChange[] = [];
   const soldOut: string[] = [];
   const lines: CartLine[] = [];
-  for (const line of cart.lines) {
+  const held = cart.aside ?? [];
+  const inCart = new Set(cart.lines.map(lineKey));
+  const returned = held.filter((l) => now - l.since < ASIDE_MS && !inCart.has(lineKey(l)) && sold(store, byId.get(l.product_id), l, now));
+  const back = new Set(returned.map(lineKey));
+  const aside = held.filter((l) => now - l.since < ASIDE_MS && !inCart.has(lineKey(l)) && !back.has(lineKey(l)));
+  for (const { since: _since, ...line } of returned) changes.push({ key: lineKey(line), name: byId.get(line.product_id)!.name, kind: "back", ...(line.option ? { option: line.option } : {}) });
+  const away = (line: CartLine) => { aside.push({ ...line, since: now }); };
+  for (const line of [...cart.lines, ...returned.map(({ since: _since, ...l }): CartLine => l)]) {
     const key = lineKey(line);
     const product = byId.get(line.product_id);
-    if (!product) { changes.push({ key, name: line.name, kind: "withdrawn" }); continue; }
+    if (!product) { changes.push({ key, name: line.name, kind: "withdrawn" }); away(line); continue; }
     const option = line.option_id ? product.options.find((o) => o.id === line.option_id) : undefined;
-    if (line.option_id && !option) { changes.push({ key, name: product.name, kind: "option_gone", option: line.option }); continue; }
+    if (line.option_id && !option) { changes.push({ key, name: product.name, kind: "option_gone", option: line.option }); away(line); continue; }
     if (!line.option_id && product.options.length > 0) { changes.push({ key, name: product.name, kind: "option_gone" }); continue; }
     const available = option ? option.available : product.available;
     if (!available) soldOut.push(key);
     const price = optionPrice(store, product, option, now);
-    if (price == null) { changes.push({ key, name: product.name, kind: "withdrawn" }); continue; }
+    if (price == null) { changes.push({ key, name: product.name, kind: "withdrawn" }); away(line); continue; }
     let next = { ...line, name: product.name, option: option?.value ?? line.option, image: pictureOf(product, option) ?? line.image };
     if (price !== line.price) { changes.push({ key, name: product.name, kind: "price", from: line.price, to: price }); next = { ...next, price }; }
     const max = maxQty(product);
     if (next.qty > max) { changes.push({ key, name: product.name, kind: "capped", to: max }); next = { ...next, qty: max }; }
     lines.push(next);
   }
-  const same = changes.length === 0 && lines.every((l, i) => l.name === cart.lines[i].name && l.image === cart.lines[i].image && l.option === cart.lines[i].option);
-  return { cart: same ? cart : { ...cart, lines, updated_at: now }, changes, soldOut };
+  const same = changes.length === 0 && aside.length === held.length && lines.every((l, i) => l.name === cart.lines[i].name && l.image === cart.lines[i].image && l.option === cart.lines[i].option);
+  const { aside: _held, ...rest } = cart;
+  return { cart: same ? cart : { ...rest, lines, updated_at: now, ...(aside.length ? { aside } : {}) }, changes, soldOut };
+}
+
+/** Whether the store sells this very line again: its product, its option, at a price. */
+function sold(store: OpenStore, product: StoreProduct | undefined, line: CartLine, now: number): boolean {
+  if (!product) return false;
+  const option = line.option_id ? product.options.find((o) => o.id === line.option_id) : undefined;
+  if (line.option_id ? !option : product.options.length > 0) return false;
+  return optionPrice(store, product, option, now) != null;
 }
 
 /** Sold-out lines are kept but left out of what is counted and ordered. */
@@ -158,6 +187,7 @@ export function addRoutine(cart: Cart, store: OpenStore, routine: StoreRoutine, 
 export function changeText(change: CartChange, money: (n: number) => string) {
   const what = "option" in change && change.option ? `${change.name} (${change.option})` : change.name;
   switch (change.kind) {
+    case "back": return `${what}: عاد إلى المعرض، فأعدناه إلى السلة بالعدد نفسه.`;
     case "withdrawn": return `${change.name}: لم يعد في المعرض، فأزلناه من السلة.`;
     case "option_gone": return `${what}: هذا الخيار لم يعد متاحاً، فأزلناه. يمكن اختيار خيار آخر من صفحة المنتج.`;
     case "sold_out": return `${what}: نفد حالياً.`;

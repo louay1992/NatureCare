@@ -5,6 +5,7 @@
 // and the dip lands at once instead of easing (pressTo), so the press still shows. The figure is never animated here: it is a still copy of the server's value.
 import React, { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Pressable, View } from "react-native";
+import { landRun } from "./readableFade";
 import { Chevron, T, rtlRow, touch } from "./internal";
 import { duration, ease, native, pressTo } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -34,8 +35,7 @@ export function WalletEntry({ title, caption, figureLabel, figure, note, icon, o
   useEffect(() => {
     if (reduced) { shown.setValue(1); return; }
     const run = Animated.timing(shown, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => run.stop();
+    return landRun(run, () => shown.setValue(1), duration.enter);
   }, [reduced, shown]);
   return (
     <Animated.View style={{ opacity: shown, transform: [{ scale: press }] }}>

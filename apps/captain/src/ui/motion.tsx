@@ -22,7 +22,7 @@ import * as Haptics from "expo-haptics";
 import { BlurView } from "expo-blur";
 import { Icon, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
-import { ease } from "@naturecare/ui";
+import { Landing, landRun, ease } from "@naturecare/ui";
 
 const native = Platform.OS !== "web";
 
@@ -188,20 +188,9 @@ const staggerDelay = [0, 50, 90, 125, 155, 185];
 export function Stagger({ index, group, children }: { index: number; group: string; children: React.ReactNode }) {
   const motion = useMotion();
   const [play] = useState(() => motion && index < 6 && !seen.has(group));
-  const v = useAnimatedValue(play ? 0 : 1);
-  useEffect(() => {
-    if (!play) return;
-    seen.add(group);
-    const a = Animated.timing(v, { toValue: 1, duration: 220, delay: staggerDelay[index] ?? 0, easing: ease.out, useNativeDriver: native });
-    a.start();
-    return () => a.stop();
-  }, [play, index, group, v]);
+  useEffect(() => { if (play) seen.add(group); }, [play, group]);
   if (!play) return <>{children}</>;
-  return (
-    <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>
-      {children}
-    </Animated.View>
-  );
+  return <Landing from={{ y: 10 }} ms={220} delay={staggerDelay[index] ?? 0}>{children}</Landing>;
 }
 
 export interface MenuAction {
@@ -264,13 +253,13 @@ export function LongPressMenu({
         Animated.spring(press, { toValue: 1.05, useNativeDriver: native, speed: 22, bounciness: 6 }),
         Animated.timing(press, { toValue: 1, duration: 160, useNativeDriver: native }),
       ]).start();
-      lift.setValue(0);
-      Animated.timing(lift, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: native }).start();
     } else {
       press.setValue(1);
-      lift.setValue(1);
     }
     AccessibilityInfo.announceForAccessibility?.("قائمة " + title);
+    if (!motion) { lift.setValue(1); return; }
+    lift.setValue(0);
+    return landRun(Animated.timing(lift, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: native }), () => lift.setValue(1), 200);
   }, [open, motion, prefs.haptics, press, lift, title]);
   const cancel = () => {
     if (timer.current) clearTimeout(timer.current);

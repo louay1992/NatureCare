@@ -82,8 +82,6 @@ export function readPolicy(fields, policy, area, unavailable = false) {
     "upgrades",
     "rural",
     "messages",
-    "require_regular",
-    "require_fast",
     "pin_required",
   ])
     values[key] = fields.has(key);
@@ -127,16 +125,10 @@ export function readPolicy(fields, policy, area, unavailable = false) {
   )
     errors.urgent_minutes =
       "أدخل وقتاً أقل من التنبيه الأول (" + v.alert_minutes + " دقيقة).";
-  if (
-    v.require_fast &&
-    !errors.customer_wait &&
-    !errors.depart &&
-    v.customer_wait >= v.depart
-  )
-    errors.customer_wait =
-      "انتظار تأكيد السريع يجب أن ينتهي قبل الانطلاق (" + v.depart + " دقيقة).";
-  if (!v.messages && (v.require_fast || v.require_regular || v.pin_required))
-    errors.messages = "أوقف إلزام التأكيد ورمز التسليم أو فعّل الرسائل الآلية.";
+  v.require_fast = false;
+  v.require_regular = false;
+  if (!v.messages && v.pin_required)
+    errors.messages = "أوقف رمز التسليم أو فعّل الرسائل الآلية.";
   if (v.support && (!/^\+?\d{9,16}$/.test(v.support) || v.support.length > 16))
     errors.support = "تحقّق من رقم الخدمة. مثال 0933000000 أو ‎+963933000000.";
   if (v.backups.some((id) => v.blocked.includes(id)))
@@ -244,8 +236,7 @@ export function renderSettings(
       <fieldset ${transport || p.messages ? "" : "disabled"}>
         ${check("messages", "إرسال رسائل تلقائية عند التسجيل والانطلاق وتغيّر السعر والإلغاء")}${error("messages")}
         <div id="ex-message-options">
-          <h3>متى يلزم تأكيد المنتجات والإجمالي؟</h3>
-          <div class="ex-grid">${check("require_regular", "قبل انطلاق العادي")}${check("require_fast", "قبل انطلاق السريع")}</div>
+          <p>تأكيد الزبون اختياري للعادي والسريع. يتوقف التنفيذ عند اعتراض مفتوح أو إنكار الطلب.</p>
           ${check("pin_required", "طلب رمز تسليم إلزامي برسالة الشركة")}
           <h3>رسائل إضافية</h3>
           <div class="ex-grid">${Object.entries(notices)
@@ -435,8 +426,6 @@ export function renderSettings(
   }
   form.oninput = ({ target }) => {
     if (target.name === "messages") {
-      for (const key of ["require_regular", "require_fast"])
-        field(key).checked = target.checked;
       if (!target.checked) field("pin_required").checked = false;
     }
     refresh();

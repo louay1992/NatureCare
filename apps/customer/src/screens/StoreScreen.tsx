@@ -7,6 +7,7 @@ import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
+import { landRun } from "@naturecare/ui/src/readableFade";
 import { ShowcaseCover, ShowcaseGrid, ShowcaseRoutine, ShowcaseSectionHeader, ShowcaseTile } from "@naturecare/ui/src/Showcase";
 import { PINS_TITLE, routineTotals } from "@naturecare/ui/src/showcase";
 import { addRoutine, cartCount, orderableTotal } from "../cart";
@@ -215,10 +216,10 @@ export function CartBar({ count, total, rise = false, onPress }: { count: number
     if (!waiting) return;
     setWaiting(false);
     if (!reduced) lift.setValue(event.nativeEvent.layout.height);
-    Animated.parallel([
+    landRun(Animated.parallel([
       Animated.timing(fade, { toValue: 1, duration: duration.enter, easing: ease.out, useNativeDriver: native }),
       Animated.timing(lift, { toValue: 0, duration: duration.enter, easing: ease.out, useNativeDriver: native }),
-    ]).start();
+    ]), () => { fade.setValue(1); lift.setValue(0); }, duration.enter);
   };
   return (
     <Animated.View pointerEvents="box-none" onLayout={arrive}

@@ -303,7 +303,7 @@ let rt, deb, live=null, liveState="off", liveLoadedAt=0;
 // and the channel is distrusted until a signal comes); otherwise the full refresh as before.
 function afterOwn(id){if(live&&liveState==="live"&&id&&live.expect("order",id))return;refresh();}
 const liveCovered=()=>["live","fallback","joining","paused"].includes(liveState);
-const ORDER_SELECT="*, order_items(id, qty, unit_price, list_price, products(name))";
+const ORDER_SELECT="*, order_items(id, product_id, qty, unit_price, list_price, products(name))";
 const PR_SELECT="id,order_id,status,old_total,new_total,reason,admin_note,created_at,decided_at";
 const closedStatus=s=>s==="delivered"||s==="returned"||s==="cancelled";
 // A list patched with one row read by id: null removes it, a known id is replaced in place, a new one goes first.
@@ -493,17 +493,125 @@ document.addEventListener("click",async ev=>{
   finally{button.disabled=false}
 });
 
+// Only build an editor after a tap. Changes and settlement are separate
+// commits, each checked against the exact quote shown to this captain.
+function disputeCorrections(id,r){
+  const o=D.orders.find(row=>row.id===id);
+  if(!o||!r.can_correct||o.payment_status==="paid"||walletPaid(o)||!["operations","marketer_app"].includes(o.order_source))return "";
+  if(prPending(o))return "<p>طلب تعديل الإجمالي بانتظار قرار الإدارة.</p>";
+  return `<button class="btn btn-o" data-reply-action="correct_items">تعديل المنتجات والكميات</button>
+    ${["price","both"].includes(r.issue)?'<button class="btn btn-o" data-reply-action="request_discount">طلب تخفيض الإجمالي من الإدارة</button>':""}`;
+}
+function correctDispute(o,r,action){
+  const who=me.id, id=o.id, products=action==="correct_items";
+  const lines=o.order_items.map(i=>({id:i.product_id,name:i.products?.name,qty:Number(i.qty)}));
+  if(products&&(lines.some(i=>!i.id)||new Set(lines.map(i=>i.id)).size!==lines.length)){
+    toast("راجع تفاصيل المنتجات والعروض مع الإدارة قبل التعديل.","err");return;
+  }
+  closeStatus();
+  sheet((products?"تعديل منتجات":"طلب تخفيض إجمالي")+" #"+esc(o.order_no),`
+    <p>الإجمالي الحالي ${money(o.total)} · يبقى الاعتراض مفتوحاً حتى تسجيل الحل.</p>
+    ${products?`<p>عدّل الكمية، أو اكتب صفراً لحذف البند. يخضع المنتج الجديد للتسعير والمخزون.</p>
+      <div id="claim-lines"></div>
+      <button class="btn btn-o" id="claim-add">إضافة منتج</button>
+      <div id="claim-search" hidden><label>ابحث عن منتج<input class="tx" type="search"></label><div></div></div>`:
+      `<label>الإجمالي الجديد شامل التوصيل<input class="tx" id="claim-price" type="number" step="0.01" min="0" inputmode="decimal"></label>
+       <label>سبب التخفيض<textarea id="claim-note" maxlength="500"></textarea></label>`}
+    <p role="alert" id="claim-error"></p>
+    <button class="btn btn-p btn-block" id="claim-save">${products?"مراجعة التعديل":"مراجعة الطلب"}</button>`);
+  const save=$("claim-save"), problem=$("claim-error"), container=$("claim-lines");
+  const valid=()=>save.isConnected&&me?.id===who&&!authGate.blocked&&!offline.readonly;
+  const append=i=>{
+    const row=document.createElement("label");
+    row.textContent=i.name;
+    const input=document.createElement("input");
+    input.className="tx";input.type="number";input.min="0";input.max="10000";input.inputMode="numeric";
+    input.value=String(i.qty);row.append(input);container.append(row);
+    i.field=input;
+  };
+  if(products){
+    lines.forEach(append);
+    const add=$("claim-add"), area=$("claim-search"), search=area.querySelector("input"), matches=area.querySelector("div");
+    add.onclick=async()=>{
+      if(!valid())return;
+      add.disabled=true;
+      try{
+        const {data,error}=await sb.rpc("captain_catalog",{p_order:id});
+        if(!valid())return;
+        if(error||!Array.isArray(data?.products))throw Error();
+        add.hidden=true;area.hidden=false;search.focus();
+        search.oninput=()=>{
+          matches.replaceChildren();
+          const query=search.value.trim().toLowerCase();
+          if(!query)return;
+          for(const item of data.products){
+            if(!item.id||lines.some(i=>i.id===item.id)||![item.name,item.code,item.barcode].some(v=>v&&v.toLowerCase().includes(query)))continue;
+            const button=document.createElement("button");
+            button.className="btn btn-o btn-block";
+            button.textContent=item.name+(item.marketer&&item.marketer.saved_profit==null?" · يتطلّب تسعير المسوّقة":"");
+            button.onclick=()=>{
+              const i={id:item.id,name:item.name,qty:1};
+              lines.push(i);append(i);matches.replaceChildren();search.value="";i.field.focus();
+            };
+            matches.append(button);
+            if(matches.children.length===8)break;
+          }
+          if(!matches.children.length)matches.textContent="لا يوجد منتج آخر مطابق";
+        };
+      }catch{problem.textContent="تعذّر تحميل المنتجات. أعد المحاولة.";add.disabled=false}
+    };
+  }
+  save.onclick=async()=>{
+    if(!valid()||save.disabled)return;
+    const patch={total:Number(o.total)};
+    let summary;
+    if(products){
+      const updated=lines.map(i=>({product_id:i.id,qty:i.field.valueAsNumber}));
+      if(updated.some(i=>!Number.isInteger(i.qty)||i.qty<0||i.qty>10000)){
+        problem.textContent="اكتب عدداً صحيحاً لكل كمية.";return;
+      }
+      patch.items=updated.filter(i=>i.qty>0);
+      if(!patch.items.length){problem.textContent="أبقِ منتجاً واحداً على الأقل.";return}
+      summary='<div class="claim-summary">'+updated.map((v,k)=>esc(lines[k].name)+(v.qty?" × "+v.qty:" · إزالة")).join("<br>")+"</div>";
+    }else{
+      patch.amount=$("claim-price").valueAsNumber;patch.note=$("claim-note").value.trim();
+      if(!Number.isFinite(patch.amount)||patch.amount<0||patch.amount>=patch.total||!patch.note){
+        problem.textContent="اكتب الإجمالي المخفّض وسبب التعديل.";return;
+      }
+      summary="إرسال طلب تخفيض الإجمالي إلى "+money(patch.amount)+" لموافقة الإدارة؟";
+    }
+    save.disabled=true;
+    try{
+      if(!await ask("مراجعة الطلب #"+esc(o.order_no),summary,products?"حفظ المنتجات":"إرسال للإدارة","p","checkc")||!valid())return;
+      const {data,error}=await sb.rpc("express_staff",{p_order:id,p_revision:r.revision,p_action:action,p_data:patch});
+      if(!valid())return;
+      if(error)throw error;
+      closeStatus();
+      toast(!products?"أُرسل الطلب للإدارة":data?.request?"بانتظار تسعير المسوّقة":"راجع الإجمالي ثم سجّل حل الاعتراض");
+      await refresh();await refreshReplies();
+    }catch(error){
+      if(valid())problem.textContent=error?.code==="P0001"?error.message:"تأكد من آخر نسخة للطلب قبل إعادة المحاولة.";
+    }finally{save.disabled=false}
+  };
+}
+
 function replyHTML(id){
   const r=replyOwner===me?.id&&!offline.readonly&&orderReplies[id];
   if(!r)return "";
   const objection=r.issue==="price"?"على المبلغ":r.issue==="items"?"على المنتجات أو الكميات":"على المنتجات والمبلغ";
-  const status= r.approval==="confirmed"?"أكّد الزبون المنتجات والكميات والمبلغ":
+  const status= r.approval==="resolved"?"تم حل الاعتراض":r.approval==="confirmed"?"أكّد الزبون المنتجات والكميات والمبلغ":
     r.approval==="unknown"?"الطلب لا يخصّ المستلم · التنفيذ موقوف":
     r.approval==="dispute"?"اعتراض "+objection+" · التنفيذ موقوف":
     r.review?"بانتظار مراجعة الإدارة":r.decision_at?"تأكيد هاتفي موثّق من الإدارة":
-    r.first_opened?"فُتحت الصفحة · بانتظار تأكيد الزبون":"بانتظار تأكيد الزبون · لم يُسجَّل فتح الصفحة";
-  const time=r.decision_at||r.last_opened;
-  return `<strong>${status}</strong>${time?`<small>${r.decision_at?(r.approval==="pending"?"وقت التوثيق":"وقت الردّ"):"آخر فتح"} · ${esc(dt(time))}</small>`:""}
+    r.first_opened?"فُتحت الصفحة · التأكيد اختياري":"لم تُفتح الصفحة · التأكيد اختياري";
+  const time=r.resolved_at||r.decision_at||r.last_opened;
+  const passive=r.approval==="pending"&&!r.review&&!r.decision_at;
+  return `${passive?`<small>${status}</small>`:`<strong>${status}</strong>`}${time?`<small>${r.resolved_at||r.decision_at?(r.approval==="resolved"?"وقت الحل":r.approval==="pending"?"وقت التوثيق":"وقت الردّ"):"آخر فتح"} · ${esc(dt(time))}</small>`:""}
+    ${r.approval==="dispute"&&r.can_settle?`<details><summary>حل الاعتراض</summary>
+      <p>تواصل مع الزبون واحفظ أي تعديل مطلوب قبل تسجيل الحل.</p>
+      ${disputeCorrections(id,r)}
+      <select aria-label="سبب حل الاعتراض"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select>
+      <button class="btn btn-g" data-reply-action="settle">تم حل الاعتراض</button></details>`:""}
     ${deliveryButtons(id,r)}
     ${r.can_share?`<button class="btn btn-g" data-reply-action="whatsapp">${waIc()} تأكيد عبر واتساب</button><small>اضغط إرسال داخل واتساب لإرسال الرابط.</small>`:""}
     <button class="btn btn-o" data-reply-action="captain">متابعة صفحة الزبون</button>`;
@@ -533,6 +641,35 @@ document.addEventListener("click",async ev=>{
   const id=button.closest("[data-customer-reply]").dataset.customerReply;
   const reply=orderReplies[id],mode=button.dataset.replyAction,wa=mode==="whatsapp",owner=me.id;
   if(!reply||(wa&&!reply.can_share))return;
+  if(mode==="correct_items"||mode==="request_discount"){
+    const order=D.orders.find(row=>row.id===id);
+    if(order&&reply.approval==="dispute"&&reply.can_correct)correctDispute(order,reply,mode);
+    return;
+  }
+  if(mode==="settle"){
+    const order=D.orders.find(row=>row.id===id);
+    const reason=button.closest("details").querySelector("select").value;
+    if(!order||reply.approval!=="dispute"||!reply.can_settle)return;
+    if(!reason)return toast("اختر سبب الحل أولاً","err");
+    button.disabled=true;
+    try{
+      if(!await ask("حل اعتراض الطلب #"+esc(order.order_no),
+        "هل تواصلت مع الزبون واتفقتما على المنتجات والإجمالي "+money(order.total)+"؟ لن تتغيّر الفاتورة بهذا الإجراء.",
+        "تم حل الاعتراض","g","checkc"))return;
+      if(authGate.blocked||me?.id!==owner||offline.readonly)return;
+      const {error}=await sb.rpc("express_staff",{p_order:id,p_revision:reply.revision,p_action:"settle",
+        p_data:{reason,contacted:true,total:Number(order.total)}});
+      if(me?.id!==owner||authGate.blocked)return;
+      if(error)throw error;
+      toast("تم حل الاعتراض");
+    }catch(error){
+      if(me?.id===owner)toast(error?.code==="P0001"?error.message:"تعذّر تسجيل الحل. حدّث الطلب وراجع الاعتراض.","err");
+    }finally{
+      button.disabled=false;
+      if(me?.id===owner)await refreshReplies();
+    }
+    return;
+  }
   if(wa&&!reply.consent&&!window.confirm("هل وافق الزبون على استلام رابط الطلب عبر واتساب؟"))return;
   const recent=wa&&reply.contact_by!=="whatsapp"&&Date.parse(reply.cool_until)>Date.now();
   const reason=recent?prompt("سبقت متابعة الطلب. انتظر أو اذكر سبب التذكير")?.trim():null;
@@ -611,7 +748,7 @@ function openOrderCard(card){
 function oc2(o){
   const k=o.status, pp=prPending(o);
   const items=o.order_items.map(i=>`<div class="pi"><span class="q">×${i.qty}</span><span class="pn">${esc(i.products?.name)}</span><span class="pv">${money(Number(i.unit_price)*i.qty)}</span></div>`).join("");
-  return `<article class="oc2 s-${k}${expandedOrderId===o.id?" is-expanded":""}" data-order-id="${o.id}" style="cursor:pointer" onclick="if(!event.target.closest('a,button'))openOrderCard(this)">
+  return `<article class="oc2 s-${k}${expandedOrderId===o.id?" is-expanded":""}" data-order-id="${o.id}" style="cursor:pointer" onclick="if(!event.target.closest('a,button,summary,select,option,details'))openOrderCard(this)">
     ${compactOrder(o)}
     ${replySlot(o)}
     <div class="order-full" id="order-full-${o.id}">
@@ -655,7 +792,7 @@ async function openOrder(id){
   const request=++orderOpenRequest,who=me.id,screen=tab;
   let order=D.orders.find(x=>x.id===id);
   if(!order){
-    const {data,error}=await sb.from("orders").select("*, order_items(id, qty, unit_price, list_price, products(name))").eq("id",id).eq("captain_id",who).maybeSingle();
+    const {data,error}=await sb.from("orders").select("*, order_items(id, product_id, qty, unit_price, list_price, products(name))").eq("id",id).eq("captain_id",who).maybeSingle();
     if(request!==orderOpenRequest||me?.id!==who||tab!==screen||authGate.blocked)return;
     if(error||!data)return toast(offline.readonly?"هذا الطلب غير محفوظ على الجهاز. افتحه عند عودة الاتصال.":"هذا الطلب غير متاح لحسابك الحالي","err");
     order=data;

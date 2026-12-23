@@ -39,7 +39,7 @@ export function replyClock(at?: string | null, withDay = false, now = Date.now()
   return (withDay && day.format(time) !== day.format(now) ? day.format(time) + " · " : "") + clock.format(time);
 }
 export function replyStamp(r: OrderReply) {
-  const decision = replyClock(r.decision_at);
+  const decision = replyClock(r.resolved_at || r.decision_at);
   if (r.approval === "unknown" || r.approval === "dispute")
     return {
       icon: "lock",
@@ -58,6 +58,8 @@ export function replyStamp(r: OrderReply) {
     } as const;
   if (r.review)
     return { icon: "replyWait", tone: "warning", title: "قيد المراجعة", sub: "بانتظار قرار الإدارة" } as const;
+  if (r.approval === "resolved")
+    return { icon: "checkc", tone: "success", title: "تم حل الاعتراض", sub: decision } as const;
   if (r.approval === "confirmed" || r.decision_at)
     return {
       icon: "checkc",
@@ -69,14 +71,15 @@ export function replyStamp(r: OrderReply) {
     return {
       icon: "eye",
       tone: "info",
-      title: "بانتظار الرد",
+      title: "التأكيد اختياري",
       sub: ["فُتحت الصفحة", replyClock(r.last_opened || r.first_opened)].filter(Boolean).join(" · "),
     } as const;
-  return { icon: "replyWait", tone: "warning", title: "بانتظار التأكيد", sub: "لم يُسجَّل فتح" } as const;
+  return { icon: "replyPage", tone: "info", title: "التأكيد اختياري", sub: "لم تُفتح الصفحة" } as const;
 }
 
 export function whatsappBlock(r: OrderReply, order?: Order) {
   if (r.approval === "unknown" || r.approval === "dispute") return "تأكيد واتساب متوقف حتى ينتهي فحص الاعتراض.";
+  if (r.approval === "resolved") return "تم حل الاعتراض. لا حاجة إلى طلب تأكيد جديد.";
   if (r.review) return "الطلب بانتظار مراجعة الإدارة.";
   if (r.approval === "confirmed" || r.decision_at)
     return "وصل تأكيد الزبون على هذه النسخة. لا حاجة إلى طلب تأكيد جديد.";
@@ -103,7 +106,7 @@ export function draftText(info: ReplySummary) {
     total +
     " ل.س شامل التوصيل." +
     (info.paid ? " تم الدفع مسبقاً. لا تدفع عند الاستلام." : "") +
-    "\nراجع صور المنتجات والكميات وأكّد الإجمالي، أو أخبرنا بأي اختلاف عبر الرابط الخاص بطلبك."
+    "\nيمكنك مراجعة المنتجات والكميات والإجمالي وإبلاغنا بأي اختلاف عبر رابط طلبك. التأكيد اختياري."
   );
 }
 
@@ -143,6 +146,7 @@ const names: Record<string, string> = {
   located: "مشاركة الموقع",
   upgrade: "ترقية Express",
   verified: "تحقّق الاستلام",
+  resolved: "تم حل الاعتراض",
   help_admin: "تصعيد للإدارة",
   help_supervisor: "تصعيد للمشرفة",
   unknown: "الطلب لا يخصّ المستلم",
@@ -156,7 +160,7 @@ export function timeline(r: OrderReply) {
   const identical = (a?: string | null, b?: string | null) => !!a && !!b && Date.parse(a) === Date.parse(b);
   add(r.first_opened, "replyPage", "أول فتح للصفحة");
   if (!identical(r.last_opened, r.first_opened)) add(r.last_opened, "replyHistory", "آخر فتح للصفحة");
-  if (r.decision_at) {
+  if (r.decision_at && !(r.approval === "resolved" && r.timeline?.some(row => row.event === "resolved"))) {
     const stamp = replyStamp(r);
     add(
       r.decision_at,

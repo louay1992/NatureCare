@@ -16,6 +16,7 @@
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from "react-native-svg";
+import { landRun } from "./readableFade";
 import { useLayerBack } from "./layerBack";
 import { ease, native } from "./motion";
 import { T, touch, useType } from "./internal";
@@ -59,6 +60,9 @@ export const celebrationTiming = {
   scrim: 280, cardOpacity: 200, spring: { stiffness: 170, damping: 21, mass: 1 }, rise: 28,
   artAfter: 160, ring: 900, exit: 200, still: 200,
 } as const;
+
+/** By when the card's spring has long come to rest: past it, an entrance that never reported is taken as over. */
+const CARD_SETTLED = 1200;
 
 export function Celebration(props: CelebrationProps) {
   const { visible, onHidden } = props;
@@ -105,8 +109,7 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
       if (reduced) {
         lift.setValue(1); setEntered(true);
         const run = Animated.parallel([scrim, fade].map((v) => Animated.timing(v, { toValue: 1, duration: celebrationTiming.still, easing: ease.out, useNativeDriver: native })));
-        run.start();
-        return () => run.stop();
+        return landRun(run, () => { scrim.setValue(1); fade.setValue(1); }, celebrationTiming.still);
       }
       const timer = setTimeout(() => setEntered(true), celebrationTiming.artAfter);
       const run = Animated.parallel([
@@ -114,8 +117,8 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
         Animated.timing(fade, { toValue: 1, duration: celebrationTiming.cardOpacity, easing: ease.out, useNativeDriver: native }),
         Animated.spring(lift, { toValue: 1, ...celebrationTiming.spring, useNativeDriver: native }),
       ]);
-      run.start();
-      return () => { clearTimeout(timer); run.stop(); };
+      const stop = landRun(run, () => { scrim.setValue(1); fade.setValue(1); lift.setValue(1); }, CARD_SETTLED);
+      return () => { clearTimeout(timer); stop(); };
     }
     const done = () => { if (!finished) { finished = true; gone.current(); } };
     // A cancelled animation still closes; the timer also covers a missing completion callback.

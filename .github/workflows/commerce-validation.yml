@@ -4,7 +4,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['scripts/ci/postgres-17.sh', 'scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'docs/verification/**', 'scripts/realtime-production-apply.cjs', 'docs/perf/catalogue-delta-measure.json', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
+    paths: ['scripts/ci/postgres-17.sh', 'scripts/ci/runner-tools.sh', 'supabase/migrations/**', 'tests/**', 'docs/verification/**', 'docs/catalogue-night-jobs.ar.md', 'scripts/realtime-production-apply.cjs', 'docs/perf/catalogue-delta-measure.json', 'scripts/build-web.cjs', 'supabase/functions/customer-auth/**', '.github/workflows/commerce-validation.yml']
 permissions:
   contents: read
 # Superseded commits of the same PR cannot ship. Never cancel another PR or a main run.
@@ -61,12 +61,25 @@ jobs:
           - {group: subset, files: 'tests/catalogue-subset-core.test.cjs tests/catalogue-sync-roles.test.cjs'}
           - {group: patches, files: 'tests/catalogue-sync-offers.test.cjs tests/catalogue-sync-pricing.test.cjs'}
           - {group: maintenance, files: 'tests/catalogue-maintenance.test.cjs tests/catalogue-subset-work.test.cjs tests/catalogue-rank-snapshot.test.cjs'}
+          # Returns after 6, 7 and 8 days, and what stops a night (20261223230500).
+          - {group: night, files: 'tests/catalogue-night-return.test.cjs'}
           - {group: labels, files: 'tests/catalogue-availability-labels.test.cjs tests/catalogue-availability-labels-budget.test.cjs tests/catalogue-label-batch.test.cjs tests/catalogue-label-flips.test.cjs tests/catalogue-label-lap.test.cjs tests/catalogue-labels-after-prune.test.cjs tests/catalogue-labels-changed-only.test.cjs tests/catalogue-night-shards.test.cjs'}
           # Production's real migration order and column order, and the installed apps' RPCs, against the catalogue eight.
           - {group: compat, files: 'tests/catalogue-production-order.test.cjs tests/catalogue-app-rpc-compat.test.cjs'}
-          # The marketer app through a store-wide event with the network or the app interrupted, half of the cases each.
-          - {group: interruptions-1, files: tests/catalogue-event-interruptions.test.cjs, shard: 1/2}
-          - {group: interruptions-2, files: tests/catalogue-event-interruptions.test.cjs, shard: 2/2}
+          # The marketer app through a store-wide event with the network or the app interrupted, a fifth of the cases each.
+          - {group: interruptions-1, files: tests/catalogue-event-interruptions.test.cjs, shard: 1/5}
+          - {group: interruptions-2, files: tests/catalogue-event-interruptions.test.cjs, shard: 2/5}
+          - {group: interruptions-3, files: tests/catalogue-event-interruptions.test.cjs, shard: 3/5}
+          - {group: interruptions-4, files: tests/catalogue-event-interruptions.test.cjs, shard: 4/5}
+          - {group: interruptions-5, files: tests/catalogue-event-interruptions.test.cjs, shard: 5/5}
+          # A new phone's first download while the catalogue changes, closed and opened at each boundary of the copy.
+          - {group: first-download, files: tests/catalogue-first-download.test.cjs}
+          # The same during a store-wide event that starts, ends, is cancelled or is followed by another; and a price at each save boundary.
+          - {group: first-download-event, files: tests/catalogue-first-download-event.test.cjs}
+          - {group: first-download-save, files: tests/catalogue-first-download-save.test.cjs}
+          # A store-wide event ended, cancelled or edited while she is away; and the products shown again before its end.
+          - {group: event-end, files: tests/catalogue-event-end.test.cjs}
+          - {group: wait-cards, files: tests/catalogue-wait-cards.test.cjs}
           # The bounded memos and the kept copy after a relaunch: half of what `rest` took before (12 minutes).
           - {group: memos, files: 'tests/catalogue-card-memo.test.cjs tests/catalogue-memo-caps.test.cjs tests/catalogue-order-memo.test.cjs tests/catalogue-order-memo-refresh.test.cjs tests/catalogue-top-memo.test.cjs tests/catalogue-wide-memo.test.cjs tests/catalogue-window-memo.test.cjs tests/catalogue-wait-copy.test.cjs'}
           - {group: rest, files: rest}
@@ -83,7 +96,7 @@ jobs:
           EVENT_SHARD: ${{ matrix.shard }}
         run: |
           if [ "$FILES" = rest ]; then
-            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|production-order|app-rpc-compat|event-interruptions|card-memo|memo-caps|order-memo|order-memo-refresh|top-memo|wide-memo|window-memo|wait-copy)\.test\.cjs$')
+            FILES=$(ls tests/catalogue-*.test.cjs | grep -v -E '^tests/catalogue-(sync|sync-random|sync-compat|trigger-coverage|closure-pin|load-model|subset-core|sync-roles|sync-offers|sync-pricing|maintenance|subset-work|rank-snapshot|availability-labels|availability-labels-budget|label-batch|label-flips|label-lap|labels-after-prune|labels-changed-only|night-shards|night-return|production-order|app-rpc-compat|event-interruptions|event-end|wait-cards|first-download|first-download-event|first-download-save|card-memo|memo-caps|order-memo|order-memo-refresh|top-memo|wide-memo|window-memo|wait-copy)\.test\.cjs$')
           fi
           node --test --test-concurrency=1 $FILES
   # The Realtime chat database tests (team chat on Realtime, PR C1): tests/chat/*.test.cjs, which `npm test` and the
@@ -256,6 +269,8 @@ jobs:
         run: bash scripts/ci/postgres-17.sh commerce_concurrency node tests/commerce-concurrency.cjs
       - name: Exercise a team challenge prize under real concurrent transactions
         run: bash scripts/ci/postgres-17.sh goals_concurrency node tests/goals-concurrency.cjs
+      - name: Every kind of order at its last moment, with the price, the offer and the last piece moving under it
+        run: bash scripts/ci/postgres-17.sh order_reconfirm node tests/order-reconfirm-concurrency.cjs
   nature-ai-lab:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -280,6 +295,8 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: bash scripts/ci/postgres-17.sh telecom_race node tests/telecom-ledger-concurrency.cjs
+      # Two at once for the three writes that name their rows (20261223232000), the custody rebuild among them.
+      - run: bash scripts/ci/postgres-17.sh safeupdate_race node tests/safeupdate-three-concurrency.cjs
   admin-identity-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

@@ -13,7 +13,8 @@ const phases = {
   returned: "مرتجع",
 };
 const approval = {
-  pending: "بانتظار التأكيد",
+  pending: "تأكيد اختياري",
+  resolved: "تم حل الاعتراض",
   unknown: "لم يطلب",
   dispute: "اعتراض",
   confirmed: "أكّد المنتجات والمبلغ",
@@ -499,6 +500,8 @@ export function expressPanel(backend, data) {
     ${o.response?.door && ["moving", "late", "regular"].includes(o.phase) ? `<button data-rotate="${o.id}">السماح بطلب رمز جديد</button>` : ""}
     <button data-log="${o.id}">السجل والمراسلات</button>
     ${o.phase === "review" && o.approval !== "unknown" ? `<button data-ordinary="${o.id}">عرض العادي لتأكيد جديد</button>` : ""}
+    ${o.response?.can_settle ? `<div><select aria-label="سبب حل الاعتراض"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select>
+        <button data-settle="${o.id}">تم حل الاعتراض</button></div>` : ""}
     ${o.approval === "dispute" && ["regular", "offered", "accepted", "moving", "late"].includes(o.phase) ? `<button data-confirm="${o.id}">إعادة طلب التأكيد</button>` : ""}
     <div role="status"></div></details>`,
        )
@@ -524,6 +527,15 @@ export function expressPanel(backend, data) {
       } else if (d.resolve) {
         const note = prompt("نتيجة مراجعة البلاغ دون أي حسم تلقائي");
         if (note) request("resolve", { order: d.resolve, note });
+      } else if (d.settle) {
+        const row = list.find((o) => o.id === d.settle);
+        const reason = e.target.parentNode.querySelector("select").value;
+        if (!reason) {
+          dialog.querySelector("[role=alert]").textContent = "اختر سبب الحل أولاً";
+          return;
+        }
+        if (row?.response?.can_settle && window.confirm("هل تواصلت مع الزبون واتفقتما على المنتجات والإجمالي " + M(row.total) + "؟"))
+          request("settle", {order: row.id, revision: row.revision, reason, total: row.total});
       } else if (d.phone) {
         const row = list.find((o) => o.id === d.phone);
         if (
@@ -608,8 +620,12 @@ export function expressPanel(backend, data) {
     }
     error.textContent = "";
     try {
+      if (action === "settle") {
+        await backend.rpc("express_staff", {p_order: payload.order, p_revision: payload.revision,
+          p_action: action, p_data: {reason: payload.reason, contacted: true, total: payload.total}});
+      }
       const result = await backend.rpc("express_admin", {
-        p_action: action,
+        p_action: action === "settle" ? "read" : action,
         p_data: {
           area: nextArea || null,
           ...payload,
@@ -625,6 +641,7 @@ export function expressPanel(backend, data) {
       shell();
       if (action !== "read") {
         const confirmation = {
+          settle: "تم حل الاعتراض",
           save: "حُفظت إعدادات " + names.get(area),
           pause: "توقّف استقبال السريع في كل المناطق.",
           resume: "استؤنف الاستقبال حسب إعدادات المناطق.",

@@ -6,9 +6,9 @@
 // the order is marked «تُزال», reviewed and undone like the others, and leaves with the save (p_drop_gifts); the paid
 // lines keep their price and the offer's condition no longer binds them.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Reanimated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Reanimated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "./easing";
-import { ChangeRow, ChangesBar, DealLineTag, DiscountTag, FreeLine, FreeLineTag, OfferLineTag, OfferPrice, basketEditNote, changesCount, perOrderLabel } from "@naturecare/ui";
+import { Landing, ChangeRow, ChangesBar, DealLineTag, DiscountTag, FreeLine, FreeLineTag, OfferLineTag, OfferPrice, basketEditNote, changesCount, perOrderLabel } from "@naturecare/ui";
 import { duration, ease, native, pressTo } from "@naturecare/ui/src/motion";
 import { addedOfferPrice, editQtyMax, followItems, freeItemNote, isFreeItem, itemFree, itemOffer, productOffer } from "../domain/offers";
 import { Animated, Image, Pressable, TextInput, View } from "react-native";
@@ -21,7 +21,7 @@ import { ListLoading } from "./Loading";
 import { useAnimatedValue } from "./animation";
 
 // Fades are opacity only, so they play under reduced motion too; only movement (the rise, the glides) is skipped then.
-const fadeIn = FadeIn.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+const fadeIn = { ms: 150, gentle: true } as const;
 const fadeOut = FadeOut.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
 const glide = LinearTransition.duration(200).easing(EASE_IN_OUT);
 
@@ -136,8 +136,7 @@ export function EditItemsForm({
   // The bar, the review's buttons and the leave question sit in the sheet's footer, always in view. The question rises
   // in (220ms) and fades out (150ms); the steps cross-fade (150ms) and the sheet's frame carries the height change.
   const footer = asking ? (
-    <Reanimated.View key="leave" testID="edit-leave" entering={motion ? FadeInDown.duration(220).easing(EASE_OUT) : fadeIn}
-      exiting={fadeOut} style={{ gap: 8 }}>
+    <Reanimated.View key="leave" exiting={fadeOut}><Landing from="below" ms={220} gentle testID="edit-leave" style={{ gap: 8 }}>
       <Text style={s.muted} accessibilityLiveRegion="polite">{`لم يُحفظ تعديلك بعد (${changesCount(changes.length)}). مراجعته وحفظه قبل الخروج؟`}</Text>
       <Button label="مراجعة التعديل" onPress={() => { setLeaving(false); setStep("review"); }} />
       <Button label="الخروج دون حفظ" outline onPress={() => leaveNow.current?.()} />
@@ -145,25 +144,25 @@ export function EditItemsForm({
         style={({ pressed }) => ({ alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 12, opacity: pressed ? 0.6 : 1 })}>
         <Text style={{ color: colors.primary, fontWeight: "700", textDecorationLine: "underline" }}>متابعة التعديل</Text>
       </Pressable>
-    </Reanimated.View>
+    </Landing></Reanimated.View>
   ) : step === "edit" ? (
     <Reanimated.View key="bar" exiting={fadeOut}>
       <ChangesBar count={changes.length} disabled={readonly} onDiscard={discard} onReview={() => setStep("review")}
         idle={<Text style={[s.muted, { textAlign: "center" }]}>غيّر الكميات أو أضف منتجاً، ثم راجع التعديل قبل حفظه.</Text>} />
     </Reanimated.View>
   ) : (
-    <Reanimated.View key="save" entering={fadeIn} exiting={fadeOut} style={{ gap: 8 }}>
-      {!!saveError && <Reanimated.View entering={fadeIn} exiting={fadeOut}>
+    <Reanimated.View key="save" exiting={fadeOut}><Landing {...fadeIn} style={{ gap: 8 }}>
+      {!!saveError && <Reanimated.View exiting={fadeOut}><Landing {...fadeIn}>
         <Text style={{ color: colors.red, fontWeight: "700" }} testID="edit-error" accessibilityRole="alert" accessibilityLiveRegion="assertive">{saveError}</Text>
-      </Reanimated.View>}
+      </Landing></Reanimated.View>}
       <Button label="حفظ التعديل" icon="check" testID="edit-save" disabled={readonly || saving || !!problem || !changes.length} onPress={save} />
       <Button label="رجوع للتعديل" outline disabled={saving} onPress={() => { setSaveError(""); setStep("edit"); }} />
-    </Reanimated.View>
+    </Landing></Reanimated.View>
   );
   return (
     <Sheet title={title} onClose={onClose} closeRef={leaveNow} holdHeight={step === "review"} holdClose={() => { if (!changes.length) return false; setLeaving(true); return true; }} footer={footer}>
       {step === "edit" ? (
-        <Reanimated.View key="edit" entering={fadeIn} exiting={fadeOut} style={{ gap: 12 }}>
+        <Reanimated.View key="edit" exiting={fadeOut}><Landing {...fadeIn} style={{ gap: 12 }}>
           {draft.map((l) => (
             <View key={l.product_id} style={[s.card, { padding: 12, gap: 8 }]} testID={"edit-line-" + l.product_id}>
               <View style={s.row}>
@@ -205,18 +204,18 @@ export function EditItemsForm({
                   removed={dropGifts} icon={(ink) => <Icon name="gift" size={17} color={ink} />} />
               ))}
               {dropGifts ? (
-                <Reanimated.View key="gone" entering={fadeIn} exiting={fadeOut}>
+                <Reanimated.View key="gone" exiting={fadeOut}><Landing {...fadeIn}>
                   <Text style={s.muted} testID="edit-gifts-note" accessibilityLiveRegion="polite">
                     تُزال كل القطع المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.
                   </Text>
-                </Reanimated.View>
+                </Landing></Reanimated.View>
               ) : (
-                <Reanimated.View key="kept" entering={fadeIn} exiting={fadeOut} style={{ gap: 8 }}>
+                <Reanimated.View key="kept" exiting={fadeOut}><Landing {...fadeIn} style={{ gap: 8 }}>
                   {freeItems.some((i) => itemFree(i)?.kind !== "basket") &&
                     <Text style={s.muted}>القطع المجانية يعيد النظام حسابها مع كمية القطع المدفوعة عند الحفظ، ولا تُعدَّل وحدها. إزالة المنتج تزيل قطعه المجانية معه.</Text>}
                   {freeItems.filter((i) => itemFree(i)?.kind === "basket").slice(0, 1).map((i) =>
                     <Text key="basket" style={s.muted} testID="edit-basket-note">{basketEditNote(itemFree(i)?.min_total, (n) => money(n, currency), "him")}</Text>)}
-                </Reanimated.View>
+                </Landing></Reanimated.View>
               )}
               <Button label={dropGifts ? "إعادة الهدية" : "إزالة الهدية"} icon={dropGifts ? "undo" : "gift"} outline disabled={readonly}
                 testID="edit-drop-gifts"
@@ -293,11 +292,11 @@ export function EditItemsForm({
           ) : (
             <Button label="إضافة منتج" icon="plus" outline disabled={readonly} onPress={() => setPicking(true)} testID="edit-add" />
           )}
-        </Reanimated.View>
+        </Landing></Reanimated.View>
       ) : (
         // The review keeps the height it opens at (holdHeight), so an undo never shrinks the sheet. The step fades in as one
         // piece; its rows do not add an arrival of their own.
-        <Reanimated.View key="review" testID="edit-review" entering={fadeIn} exiting={fadeOut} style={{ gap: 10 }}>
+        <Reanimated.View key="review" exiting={fadeOut}><Landing {...fadeIn} testID="edit-review" style={{ gap: 10 }}>
           <Text style={{ fontWeight: "700", fontSize: 16 }} accessibilityRole="header">مراجعة التعديل</Text>
           {changes.map((change, index) => (
             <Reanimated.View key={change.key} exiting={fadeOut} layout={motion ? glide : undefined}>
@@ -316,7 +315,7 @@ export function EditItemsForm({
               style={s.input}
             />
           </Reanimated.View>
-        </Reanimated.View>
+        </Landing></Reanimated.View>
       )}
       <Reanimated.View layout={motion ? glide : undefined} style={[s.notice, { gap: 4 }]}>
         <Text style={{ fontWeight: "700" }}>{summary.recount ? "الإجمالي بعد التعديل يحسبه النظام عند الحفظ" : `الإجمالي بعد التعديل ${money(summary.total, currency)}`}</Text>

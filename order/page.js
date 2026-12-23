@@ -62,14 +62,15 @@
     by("response").textContent = {
       confirmed: "أكّد الزبون المنتجات والكميات والمبلغ",
       unknown: "أفاد المستلم بأن الطلب لا يخصّه",
+      resolved: "تم حل الاعتراض",
       dispute: "اعتراض " + objection,
       pending: v.review
         ? "بانتظار مراجعة الإدارة"
         : v.decision_at
           ? "تأكيد هاتفي موثّق من الإدارة"
           : v.first_opened
-            ? "فُتحت الصفحة · بانتظار ردّ الزبون"
-            : "بانتظار التأكيد · لم يُسجَّل فتح الصفحة",
+            ? "فُتحت الصفحة · التأكيد اختياري"
+            : "لم تُفتح الصفحة · التأكيد اختياري",
     }[v.approval];
     by("visits").textContent = v.first_opened
       ? "أول فتح " +
@@ -78,9 +79,9 @@
           ? " · آخر فتح " + stamp(v.last_opened)
           : "")
       : "";
-    by("responded").textContent = v.decision_at
-      ? (v.approval === "pending" ? "وقت التوثيق " : "وقت الردّ ") +
-        stamp(v.decision_at)
+    by("responded").textContent = v.resolved_at || v.decision_at
+      ? (v.approval === "resolved" ? "وقت الحل " : v.approval === "pending" ? "وقت التوثيق " : "وقت الردّ ") +
+        stamp(v.resolved_at || v.decision_at)
       : "";
     clearTimeout(expiry);
     expiry = setTimeout(
@@ -104,6 +105,7 @@
   };
   const decisions = {
     confirmed: "أكّدت المنتجات والكميات والمبلغ الإجمالي. شكراً لك.",
+    resolved: "تم حل اعتراضك. لا يلزم تأكيد آخر.",
     dispute: "أوقفنا تنفيذ الطلب حتى مراجعة الاعتراض.",
     unknown: "سجّلنا أن الطلب لا يخصّك. أوقفنا التنفيذ.",
     pending: "",
@@ -141,6 +143,7 @@
     opened: "فُتحت الصفحة",
     confirmed: "أُكّد الطلب",
     dispute: "اعتراض",
+    resolved: "تم حل الاعتراض",
     unknown: "الطلب لا يخص المستلم",
     price: "تعديل الفاتورة",
     offered: "عُرض على كابتن",

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Landing } from "@naturecare/ui";
 import { CloudOff, RefreshCw } from "lucide-react-native";
-import Animated, { cancelAnimation, FadeInUp, FadeOutUp, LinearTransition, ReduceMotion, useAnimatedStyle,
-  useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, FadeOutUp, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
 import { useReducedMotionSetting } from "../../design/motion";
@@ -19,9 +19,11 @@ import { rtlRow } from "./controls";
 // The web app may run on a computer as well as a phone: it names «هذا الجهاز» there.
 const savedPlace = Platform.OS === "web" ? "هذا الجهاز" : "الهاتف";
 
-export function OfflineBanner({ syncedAt, waiting, checking, retry, openQueue }: {
+export function OfflineBanner({ syncedAt, waiting, asks, checking, retry, openQueue }: {
   syncedAt: number;
   waiting: number;
+  /** One of them waits for her word on its Express: it is not sent by itself. */
+  asks: boolean;
   checking: boolean;
   retry: () => void;
   openQueue?: () => void;
@@ -43,11 +45,7 @@ export function OfflineBanner({ syncedAt, waiting, checking, retry, openQueue }:
   const cloud = useAnimatedStyle(() => ({ opacity: breathe.get() }));
   const since = sinceLabel(syncedAt, now);
   return (
-    <Animated.View entering={FadeInUp.duration(240).reduceMotion(ReduceMotion.System)} exiting={FadeOutUp.duration(170).reduceMotion(ReduceMotion.System)}
-      layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}
-      accessibilityRole="summary" accessibilityLiveRegion="polite" testID="offline-banner"
-      accessibilityLabel={`دون اتصال. البيانات المعروضة محفوظة على ${savedPlace} ${since}${waiting ? `، و${ordersCount(waiting)} بانتظار الإرسال` : ""}`}
-      style={styles.banner}>
+    <Animated.View exiting={FadeOutUp.duration(170).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(200).reduceMotion(ReduceMotion.System)}><Landing from="above" ms={240} accessibilityRole="summary" accessibilityLiveRegion="polite" testID="offline-banner" accessibilityLabel={`دون اتصال. البيانات المعروضة محفوظة على ${savedPlace} ${since}${waiting ? `، و${ordersCount(waiting)} بانتظار الإرسال` : ""}`} style={styles.banner}>
       <View style={styles.row}>
         <Animated.View style={[styles.icon, cloud]} aria-hidden><CloudOff size={18} strokeWidth={2} color={color.warning} /></Animated.View>
         <View style={styles.flex}>
@@ -62,10 +60,10 @@ export function OfflineBanner({ syncedAt, waiting, checking, retry, openQueue }:
       {waiting > 0 && <Pressable accessibilityRole="button" accessibilityLabel={`${ordersCount(waiting)} بانتظار الإرسال، عرض الطلبات المحفوظة`}
         disabled={!openQueue} onPress={openQueue} style={({ pressed }) => [styles.queue, pressed && styles.pressed]}>
         <View style={styles.dot} />
-        <Txt kind="caption" tone="warning" style={[styles.flex, styles.bold]}>{ordersCount(waiting)} بانتظار الإرسال · يُرسل تلقائياً عند الاتصال</Txt>
+        <Txt kind="caption" tone="warning" style={[styles.flex, styles.bold]}>{ordersCount(waiting)} بانتظار الإرسال · {asks ? "طلب Express يُرسل بعد تأكيدك" : "يُرسل تلقائياً عند الاتصال"}</Txt>
         {openQueue && <Txt kind="caption" tone="warning">عرض</Txt>}
       </Pressable>}
-    </Animated.View>
+    </Landing></Animated.View>
   );
 }
 

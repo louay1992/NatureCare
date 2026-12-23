@@ -6,7 +6,7 @@ import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { cashDue, date, money } from "../domain/model";
 import { orderOfferWage } from "../domain/offers";
-import { orderOfferRows, readOrderOffer } from "@naturecare/ui";
+import { landRun, orderOfferRows, readOrderOffer } from "@naturecare/ui";
 import type { Order } from "../domain/types";
 
 const native = Platform.OS !== "web";
@@ -17,11 +17,11 @@ export function SuccessCheck({ size = 72 }: { size?: number }) {
   const ring = useAnimatedValue(motion ? 0 : 1),
     tick = useAnimatedValue(motion ? 0 : 1);
   useEffect(() => {
-    if (!motion) return;
-    Animated.sequence([
+    if (!motion) { ring.setValue(1); tick.setValue(1); return; }
+    return landRun(Animated.sequence([
       Animated.timing(ring, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
       Animated.spring(tick, { toValue: 1, useNativeDriver: native, speed: 18, bounciness: 10 }),
-    ]).start();
+    ]), () => { ring.setValue(1); tick.setValue(1); }, 1200);
   }, [motion, ring, tick]);
   return (
     <Animated.View
@@ -65,7 +65,8 @@ export function DeliveryReceipt({
   const motion = useMotion();
   const drop = useAnimatedValue(motion ? 0 : 1);
   useEffect(() => {
-    if (motion) Animated.timing(drop, { toValue: 1, duration: 700, delay: 300, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+    if (!motion) { drop.setValue(1); return; }
+    return landRun(Animated.timing(drop, { toValue: 1, duration: 700, delay: 300, easing: Easing.out(Easing.cubic), useNativeDriver: native }), () => drop.setValue(1), 1000);
   }, [motion, drop]);
   const at = order.delivered_at || new Date().toISOString();
   const row = (label: string, value: string, strong = false) => (

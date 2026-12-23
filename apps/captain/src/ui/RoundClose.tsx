@@ -2,7 +2,8 @@
 // the administration — every number opens its records — then a numbered statement for review. Closing moves no cash
 // and no stock; the administration confirms receipt on its own paths.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Easing, Platform, Pressable, ScrollView, View } from "react-native";
+import { Animated, Platform, Pressable, ScrollView, View } from "react-native";
+import { Landing, landRun } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
 import { Card, Empty, Icon, Sheet, StatusBadge, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
@@ -19,15 +20,7 @@ import { money, statuses } from "../domain/model";
 import { clock, roundMoneyRows, when, windowLabel, type Round, type RoundSummary, type Followup } from "../domain/operations34";
 
 function Appear({ index, children }: { index: number; children: React.ReactNode }) {
-  const motion = useMotion();
-  const v = useAnimatedValue(motion ? 0 : 1);
-  useEffect(() => {
-    if (!motion) { v.setValue(1); return; }
-    const run = Animated.timing(v, { toValue: 1, duration: 260, delay: 60 * index, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" });
-    run.start();
-    return () => run.stop();
-  }, [motion, v, index]);
-  return <Animated.View style={{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
+  return <Landing from={{ y: 10 }} ms={260} delay={60 * index}>{children}</Landing>;
 }
 
 export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger, orders = [], stock = [], followups = [], onPayments, onPeer, readonly = false }: {
@@ -162,7 +155,7 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger, 
               const r = await api.closeRound(request.current, p.last_seq);
               setDone(r);
               stampV.setValue(0);
-              if (motion) Animated.spring(stampV, { toValue: 1, speed: 10, bounciness: 14, useNativeDriver: Platform.OS !== "web" }).start();
+              if (motion) landRun(Animated.spring(stampV, { toValue: 1, speed: 10, bounciness: 14, useNativeDriver: Platform.OS !== "web" }), () => stampV.setValue(1), 1500);
               else stampV.setValue(1);
             } catch (e) {
               if (e instanceof ConflictError && e.detail.code === "round_changed") {

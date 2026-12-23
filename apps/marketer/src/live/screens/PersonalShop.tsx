@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { FlashList } from "@shopify/flash-list";
-import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import { ShoppingBag, WalletCards } from "lucide-react-native";
 import {
   Banner,
@@ -24,7 +23,7 @@ import {
 } from "../../design/kit";
 import { Receipt } from "../../design/Receipt";
 import { formatAmount, formatDate, formatMoney } from "../../design/format";
-import { DiscountTag, FreeLineTag, KeyboardRoom, OfferLineTag, OfferPrice, SkeletonBlock, SkeletonList, basketDroppedText, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, revealFocusedField, soldLines, useReduceMotion } from "@naturecare/ui";
+import { Landing, DiscountTag, FreeLineTag, KeyboardRoom, OfferLineTag, OfferPrice, SkeletonBlock, SkeletonList, basketDroppedText, offerQtyLimit, readBasket, readBasketTiers, readFreeLineOffer, readLineOffer, revealFocusedField, soldLines, useReduceMotion } from "@naturecare/ui";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
 import { useKeyboardReveal } from "../storefront/useKeyboardReveal";
 import { CartBasketTiers, QuoteBasket, QuoteBasketGift, QuoteFreeLines } from "../storefront/FreeOfferParts";
@@ -42,6 +41,8 @@ import { client, ServerError } from "../api";
 import { vault } from "../vault";
 import { OffersCard } from "./PersonalOffers";
 import { applyOffers, offerLines } from "../balance";
+import { PriceChangeCard } from "../storefront/PriceChange";
+import { priceChange, pricedAgain, quoteRefused, requestKey, type Seen } from "../storefront/reconfirm";
 import {
   personalOrders,
   personalOrderState,
@@ -102,6 +103,12 @@ export function PersonalShop({
   const [rewardVoucher, setRewardVoucher] = useState<string | null>(null);
   const [basketGift, setBasketGift] = useState<string | null>(null),
     [giftNotice, setGiftNotice] = useState("");
+  // The price she agreed to last: a new one is shown beside it and confirmed again (storefront/reconfirm.ts).
+  const [seen, setSeen] = useState<Seen<PersonalQuote> | null>(null),
+    [sameAgain, setSameAgain] = useState(false),
+    // Refused for its price: the last one she reviewed stays on screen, and says so, until the new one is here.
+    [checking, setChecking] = useState(false);
+  const priceMove = seen && quote ? priceChange(seen.quote, quote) : null;
   const [view, setView] = useState<"shop" | "checkout" | "history">(initialView ?? "shop"),
     [confirmation, setConfirmation] = useState<string>();
   const [busy, setBusy] = useState(false),
@@ -211,7 +218,7 @@ export function PersonalShop({
     return () => sub.remove();
   }, [walletLock]);
   /** Runs one action at a time; its failure is shown `at` the place that asked for it (the page by default). */
-  async function run(task: () => Promise<void>, at: ErrorAt = "page") {
+  async function run(task: () => Promise<unknown>, at: ErrorAt = "page") {
     if (running.current) return;
     running.current = true;
     setBusy(true);
@@ -243,10 +250,15 @@ export function PersonalShop({
     const q = await personalOrders.quote(team, area, items, gift, rewardVoucher);
     setQuote(q);
     const kept = readBasket(q.basket)?.chosen ?? null;
+    const key = (chosen: string | null) => requestKey({ balance: true, province: team, area, items: items.map((i) => ({ ...i, profit: 0 })), options: null, gift: chosen, voucher: rewardVoucher });
+    const next = pricedAgain(seen, key(gift), key(kept), q);
+    setSeen(next);
+    setSameAgain(false);
     if (gift && kept !== gift) {
       setBasketGift(null);
       setGiftNotice(basketDroppedText(readBasket(q.basket)));
     } else setGiftNotice("");
+    return q;
   }
   function pickGift(gift: string | null) {
     setBasketGift(gift);
@@ -264,6 +276,7 @@ export function PersonalShop({
       if (!quote) throw Error("راجعي السعر والرصيد أولاً.");
       if (quote.remaining < 0)
         throw Error("الرصيد المتاح لا يكفي للطلب والتوصيل.");
+      if (priceMove) throw Error("تغيّر السعر منذ راجعتِه. راجعيه ووافقي عليه قبل الإرسال.");
       packet = {
         p_request: randomUUID(),
         p_revision: quote.revision,
@@ -289,6 +302,15 @@ export function PersonalShop({
       if (e instanceof ServerError && e.definitive) {
         await vault.remove(key + ".pending");
         setPending(null);
+        // The price moved: nothing was created, and the new one is shown beside the one she agreed to.
+        if (quoteRefused(e.message)) {
+          setChecking(true);
+          try {
+            const fresh = await review();
+            setSameAgain(!!quote && !priceChange(quote, fresh));
+          } catch (problem) { setQuote(undefined); throw problem; } finally { setChecking(false); }
+          return;
+        }
         setQuote(undefined);
       }
       throw e;
@@ -304,6 +326,7 @@ export function PersonalShop({
     setRewardVoucher(null);
     setBasketGift(null);
     setQuote(undefined);
+    setSeen(null);
     setView("history");
     onChanged?.();
     await refresh(team || undefined);
@@ -595,10 +618,8 @@ export function PersonalShop({
                   />
                 </View>
               ) : (
-                <Animated.View
-                  entering={FadeInUp.duration(180).reduceMotion(
-                    ReduceMotion.System,
-                  )}
+                <Landing
+                  from="above"
                   style={{ gap: space.sm }}
                 >
                   {soldLines(quote.items).map((i) => (
@@ -654,8 +675,12 @@ export function PersonalShop({
                   </Txt>
                   {/* Basket gifts, just before she confirms (owner, 7 December 2026). */}
                   <QuoteBasket basket={quote.basket} tiers={readBasketTiers(context.basket_offers)} arrive balance testID="personal-basket" />
-                  <QuoteBasketGift basket={quote.basket} busy={busy} testID="personal-basket-gift" onPick={pickGift} />
+                  <QuoteBasketGift basket={quote.basket} busy={busy || !!priceMove} testID="personal-basket-gift" onPick={pickGift} />
                   {!!giftNotice && <Banner tone="warning" message={giftNotice} />}
+                  {checking && <Banner tone="info" message="نتحقق من السعر الآن. الأرقام أعلاه هي آخر سعر راجعتِه، ولن يُرسل الطلب قبل التأكد منها." />}
+                  {sameAgain && !priceMove && !checking && <Banner tone="info" message="تحققنا من السعر من جديد ولم يتغيّر عليكِ شيء. أكّدي الطلب." />}
+                  {priceMove && <PriceChangeCard change={priceMove} total="يُحجز من رصيدك" money={money} busy={busy}
+                    accept={() => { if (seen) setSeen({ keys: seen.keys, quote }); }} testID="personal-price-change" />}
                   <View ref={keyboardAction} collapsable={false} style={{ gap: space.sm }}>
                     {checkoutError}
                     <Button
@@ -663,7 +688,7 @@ export function PersonalShop({
                       send
                       loading={busy}
                       disabled={
-                        quote.remaining < 0 || context.enabled === false
+                        quote.remaining < 0 || context.enabled === false || !!priceMove
                       }
                       onPress={() => void run(send, "checkout")}
                     />
@@ -677,7 +702,7 @@ export function PersonalShop({
                       setView("shop");
                     }}
                   />
-                </Animated.View>
+                </Landing>
               )}
             </>
           )}
@@ -761,10 +786,8 @@ export function PersonalShop({
       const qty = items.find((i) => i.product_id === p.id)?.qty ?? 0;
       return (
         // The first cards rise in as the shop opens; a card scrolled to later (or a recycled row) simply is there.
-        <Animated.View
-          entering={entry.index < 6 ? FadeInUp.duration(160)
-            .delay(Math.min(entry.index, 4) * 25)
-            .reduceMotion(ReduceMotion.System) : undefined}
+        <Landing
+          from="above" ms={160} delay={Math.min(entry.index, 4) * 25} play={entry.index < 6}
         >
           <Card>
             <View
@@ -827,7 +850,7 @@ export function PersonalShop({
               />
             )}
           </Card>
-        </Animated.View>
+        </Landing>
       );
     }
     const o = entry.order;
@@ -851,11 +874,11 @@ export function PersonalShop({
               title={returnDetails === o.id ? "إخفاء إيصالات المرتجع" : "عرض إيصالات المرتجع"}
               onPress={() => setReturnDetails(returnDetails === o.id ? undefined : o.id)} />}
             {returnDetails === o.id && o.returns.history.map(r => (
-              <Animated.View key={r.id} entering={FadeInUp.duration(180).reduceMotion(ReduceMotion.System)}>
+              <Landing key={r.id} from="above">
                 <Row label={formatDate(r.at)} value={money(r.amount)} />
                 <Txt kind="small">{r.items.map(i => `${i.name} × ${i.qty}`).join("، ")}</Txt>
                 <Txt kind="small" tone="soft">{r.note}</Txt>
-              </Animated.View>
+              </Landing>
             ))}
           </>
         )}

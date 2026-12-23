@@ -2,8 +2,8 @@ import React, { createContext, useContext, useEffect } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
-import { GradientFill, KeyboardRoom } from "@naturecare/ui";
-import Animated, { FadeIn, FadeInUp, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { Landing, GradientFill, KeyboardRoom } from "@naturecare/ui";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import type { LucideIcon } from "lucide-react-native";
 import { useChrome } from "../design/Chrome";
 import { ThemeProvider, themedStyles, usePalette, useThemeName } from "../design/Theme";
@@ -150,10 +150,10 @@ export function AuthCard({ title, lead, mark, swapTitle = false, children }: {
           {mark ?? <LiveBrandMark animated size={52} label="شعار NatureCare" />}
         </View>
         {swapTitle ? (
-          <Animated.View key={title} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.Never)} style={styles.cardHead}>
+          <Landing key={title} ms={220} gentle style={styles.cardHead}>
             <Txt kind="title" accessibilityRole="header" style={styles.cardTitle}>{title}</Txt>
             {!!lead && <Txt kind="body" style={[styles.cardLead, { color: color.ink }]}>{lead}</Txt>}
-          </Animated.View>
+          </Landing>
         ) : <>
           <Txt kind="title" accessibilityRole="header" style={styles.cardTitle}>{title}</Txt>
           {!!lead && <Txt kind="body" style={[styles.cardLead, { color: color.ink }]}>{lead}</Txt>}
@@ -223,10 +223,10 @@ function AuthLayout({ title, subtitle, alternate, children }: {
               <Txt kind="small" style={styles.subtitle}>{subtitle}</Txt>
             </View>
           </View>
-          <Animated.View entering={FadeInUp.duration(240).reduceMotion(ReduceMotion.System)} style={styles.glass}>
+          <Landing from="above" ms={240} style={styles.glass}>
             <Txt kind="title" tone="onHero" accessibilityRole="header">{title}</Txt>
             {children}
-          </Animated.View>
+          </Landing>
         </View>
       </ScrollView>
     </KeyboardRoom>

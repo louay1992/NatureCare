@@ -273,7 +273,7 @@ export function StatusForm({
           <Text style={{backgroundColor:"#fff",color:colors.navy,borderRadius:7,fontSize:13,paddingHorizontal:7,paddingVertical:3,fontWeight:"700"}}>{statuses[order.status].label}</Text>
         </View>
         <View style={[s.row,{justifyContent:"space-between",flexWrap:"wrap"}]}>
-          <Text style={{color:"#fff",fontSize:14}}>{customerReply?(customerReply.approval==="pending"&&!customerReply.review&&!customerReply.first_opened?"بانتظار تأكيد الزبون":replyStamp(customerReply).title):paymentLabels[order.payment_method||"cash"]}</Text>
+          <Text style={{color:"#fff",fontSize:14}}>{customerReply?replyStamp(customerReply).title:paymentLabels[order.payment_method||"cash"]}</Text>
           <Text style={{color:"#fff",fontWeight:"700"}}>{blocked?"التحصيل موقوف":awaitingPayment(order)?"راجع الدفع":cashDue(order)>0?money(cashDue(order),currency):"لا تحصيل نقدي"}</Text>
         </View>
         {!chosen&&<View style={[s.row,{borderTopWidth:1,borderTopColor:"#ffffff40",paddingTop:9,gap:5,flexWrap:"wrap"}]}>
@@ -487,6 +487,10 @@ export function PriceForm({
             setError("اكتب سبب التعديل");
             return;
           }
+          if (!direct && order.order_source === "marketer_app" && (amount(total) ?? Infinity) >= Number(order.total)) {
+            setError("يمكن طلب تخفيض الإجمالي فقط بعد مراجعة الإدارة");
+            return;
+          }
           if (direct && !changed.length) {
             setError("لم تغيّر أي سعر");
             return;
@@ -556,7 +560,7 @@ export function OrderDetails({
   const [disputedOrder, setDisputedOrder] = useState<string | null>(null);
   const [changeOpen,setChangeOpen]=useState(false);
   const directReply=o.fulfillment_type!=="shipping" && openStatuses.includes(o.status) ? customerReply : undefined;
-  const disputed = disputedOrder === o.id || directReply?.review || directReply?.approval==="dispute" || directReply?.approval==="unknown";
+  const disputed = (!directReply && disputedOrder === o.id) || directReply?.review || directReply?.approval==="dispute" || directReply?.approval==="unknown";
   const canCount = !disputed && !awaitingPayment(o) && cashDue(o)>0 && openStatuses.includes(o.status) && (!o.payment_method||o.payment_method==="cash");
   const note = fulfillmentNote(o);
   const currency = snapshot.settings.currency || "",
@@ -658,6 +662,11 @@ export function OrderDetails({
             <Text style={s.muted}>
               منتجات الطلب ومبالغه مدفوعة من الرصيد ومحفوظة؛ لا تُعدَّل أسعاره أو منتجاته. للتصحيح تلغيه الإدارة.
             </Text>
+          )}
+          {!pending && o.order_source === "marketer_app" && directReply?.can_correct &&
+            (directReply.issue === "price" || directReply.issue === "both") && o.payment_status !== "paid" && (
+            <Button label="طلب تخفيض الإجمالي من الإدارة" icon="tag" outline disabled={readonly}
+              onPress={() => onPrice("request")} />
           )}
           {!pending && o.order_source !== "marketer_app" && !walletPaid(o) && (
             <Button

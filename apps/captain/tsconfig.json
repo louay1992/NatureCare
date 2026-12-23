@@ -15,6 +15,9 @@
       "@naturecare/ui/src/*": [
         "../../packages/naturecare-ui/src/*"
       ],
+      "typescript": [
+        "./node_modules/typescript"
+      ],
       "react": [
         "./node_modules/@types/react"
       ],

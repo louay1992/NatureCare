@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { AppState, Platform, type GestureResponderEvent } from "react-native";
 
 // Only the inline notices wait for a press. Sync, order submission and retry always use the real connection.
-export function useBannerPress(offline: boolean) {
-  const [shownOffline, setShownOffline] = useState(offline);
+// `offline`, and since when the prices wait for a confirmation (undefined: they do not): one state each, moved together.
+export function useBannerPress(offline: boolean, unconfirmedAt?: number) {
+  const [shown, setShown] = useState({ offline, unconfirmedAt });
   const [press] = useState(() => {
     let held = false;
-    let pending: boolean | undefined;
+    let pending: typeof shown | undefined;
     let frame: number | undefined;
     function start() {
       if (frame !== undefined) cancelAnimationFrame(frame);
@@ -17,7 +18,7 @@ export function useBannerPress(offline: boolean) {
       if (frame !== undefined) cancelAnimationFrame(frame);
       frame = undefined;
       held = false;
-      if (pending !== undefined) setShownOffline(pending);
+      if (pending !== undefined) setShown(pending);
       pending = undefined;
     }
     function end() {
@@ -29,16 +30,16 @@ export function useBannerPress(offline: boolean) {
     }
     return {
       start, end, finish,
-      update(value: boolean) {
+      update(value: typeof shown) {
         if (held) pending = value;
-        else setShownOffline(value);
+        else setShown((now) => (now.offline === value.offline && now.unconfirmedAt === value.unconfirmedAt ? now : value));
       },
       dispose() { pending = undefined; finish(); },
       native: { onTouchStartCapture: start, onTouchEndCapture: releaseTouch, onTouchCancelCapture: releaseTouch },
     };
   });
 
-  useLayoutEffect(() => { press.update(offline); }, [offline, press]);
+  useLayoutEffect(() => { press.update({ offline, unconfirmedAt }); }, [offline, unconfirmedAt, press]);
   useEffect(() => {
     if (Platform.OS !== "web") {
       const sub = AppState.addEventListener("change", (state) => { if (state !== "active") press.finish(); });
@@ -62,5 +63,5 @@ export function useBannerPress(offline: boolean) {
     };
   }, [press]);
 
-  return { shownOffline, touchHandlers: Platform.OS === "web" ? undefined : press.native };
+  return { shownOffline: shown.offline, shownUnconfirmedAt: shown.unconfirmedAt, touchHandlers: Platform.OS === "web" ? undefined : press.native };
 }

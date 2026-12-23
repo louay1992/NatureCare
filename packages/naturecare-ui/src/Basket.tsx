@@ -26,6 +26,7 @@
 // Reduced motion: the bar is drawn at its value, no ring, sparks or wash; the haptic and the announced words remain.
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, View, type StyleProp, type ViewStyle } from "react-native";
+import { landRun } from "./readableFade";
 import { GoalBar, goalBarTiming } from "./GoalBar";
 import { ease, native, washTiming } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -91,7 +92,7 @@ export function BasketBar({ progress, money, voice = "her", basis = "board", ima
         words.setValue(0);
         setHolding(false);
         setShown(share);
-        Animated.timing(words, { toValue: 1, duration: basketTiming.words, easing: ease.out, useNativeDriver: native }).start();
+        landRun(Animated.timing(words, { toValue: 1, duration: basketTiming.words, easing: ease.out, useNativeDriver: native }), () => words.setValue(1), basketTiming.words);
       }, basketTiming.hold);
       return () => { cancelAnimationFrame(frame); clearTimeout(later); words.setValue(1); setHolding(false); };
     }
@@ -190,8 +191,8 @@ export function BasketBlocked({ progress, icon, arriveOnMount = false, testID = 
   useEffect(() => {
     if (!shown || !arriveOnMount || reduced) { rise.setValue(1); return; }
     const run = Animated.timing(rise, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: native });
-    run.start();
-    return () => { run.stop(); rise.setValue(1); };
+    const land = () => rise.setValue(1), stop = landRun(run, land, 200);
+    return () => { stop(); land(); };
     // Plays when the card appears.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown]);

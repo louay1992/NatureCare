@@ -5,9 +5,9 @@ import { productIndex } from "./options";
 // appear once more in the review before sending, and the tag follows the order on its card and in its details.
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
+import Animated, { FadeOut, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
 import { CalendarClock, Hourglass, Package, PackageCheck, PackageMinus, PackageX, Repeat2, Truck } from "lucide-react-native";
-import { MeaningBadge } from "@naturecare/ui";
+import { Landing, MeaningBadge } from "@naturecare/ui";
 import { Banner, Button, Card, Skeleton, Txt } from "../../design/kit";
 import { radius, space, touch } from "../../design/tokens";
 import { useCorners, usePalette } from "../../design/Theme";
@@ -24,7 +24,7 @@ import {
   type AlternativeItem, type Alternatives, type HoldLine, type OrderHold, type StockItem,
 } from "./stockAvailability";
 
-const enter = (i = 0) => FadeInDown.duration(240).delay(Math.min(i, 8) * 45).reduceMotion(ReduceMotion.System);
+const enter = (i = 0) => ({ from: "below", ms: 240, delay: Math.min(i, 8) * 45 } as const);
 
 /** The hourglass turns over once when she chooses to wait (and back when she changes her mind). */
 function TurningHourglass({ on, color }: { on: boolean; color: string }) {
@@ -55,14 +55,13 @@ export function StockLineNote({ item, onReplace, compact, named }: { item: Stock
   const Icon = out ? PackageX : PackageMinus;
   if (!isShort(item)) {
     if (item.state !== "tight" || compact) return null;
-    return <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} style={[rtlRow, { gap: space.xs }]}>
+    return <Landing ms={200} style={[rtlRow, { gap: space.xs }]}>
       <PackageCheck size={15} color={color.inkSoft} />
       <Txt kind="caption" tone="soft">{stockMessage(item)}</Txt>
-    </Animated.View>;
+    </Landing>;
   }
   return (
-    <Animated.View testID={"stock-note-" + item.product_id} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}
-      style={{ backgroundColor: waiting ? color.surfaceAlt : tint, borderRadius: corners.md, padding: space.sm, gap: space.sm }}>
+    <Animated.View layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}><Landing ms={220} testID={"stock-note-" + item.product_id} style={{ backgroundColor: waiting ? color.surfaceAlt : tint, borderRadius: corners.md, padding: space.sm, gap: space.sm }}>
       {waiting ? (
         <View style={[rtlRow, { gap: space.sm }]} accessibilityLiveRegion="polite">
           <TurningHourglass on color={color.brand} />
@@ -98,7 +97,7 @@ export function StockLineNote({ item, onReplace, compact, named }: { item: Stock
           </View>
         </>
       )}
-    </Animated.View>
+    </Landing></Animated.View>
   );
 }
 
@@ -114,7 +113,7 @@ function GalleryCard({ product, item, index, requested, onReplace, hideAmounts }
   const corners = useCorners();
   const cover = product ? coverOf(product) : undefined;
   return (
-    <Animated.View testID={(requested ? "gallery-requested-" : "gallery-alt-") + item.product_id} entering={enter(index)}
+    <Landing testID={(requested ? "gallery-requested-" : "gallery-alt-") + item.product_id} {...enter(index)}
       style={{ borderRadius: corners.lg, borderWidth: 1, borderColor: requested ? color.lineStrong : color.line, backgroundColor: requested ? color.surfaceAlt : color.surface, padding: space.sm, gap: space.sm }}>
       <View style={[rtlRow, { gap: space.md }]}>
         <View style={{ width: 64, opacity: requested && isShort(item) ? 0.7 : 1 }}>
@@ -131,7 +130,7 @@ function GalleryCard({ product, item, index, requested, onReplace, hideAmounts }
         <Button title={isShort(item) ? "استبدال (سينتظر التوفر أيضاً)" : "استبدال به"} icon={Repeat2} small variant={isShort(item) ? "secondary" : "primary"}
           disabled={!product} onPress={() => onReplace?.()} />
       )}
-    </Animated.View>
+    </Landing>
   );
 }
 
@@ -225,7 +224,7 @@ export function StockReviewCard({ sales, catalog, hideAmounts, requote }: { sale
   if (!short.length && !stock.swapped) return null;
   const allChosen = short.every((s) => choices.has(s.product_id));
   return (
-    <Animated.View entering={FadeInDown.duration(260).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}>
+    <Animated.View exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}><Landing from="below" ms={260}>
       <Card tone="gold" style={{ gap: space.sm }}>
         <View style={[rtlRow, { gap: space.sm }]} testID="stock-review">
           <CalendarClock size={20} color={color.goldInk} />
@@ -239,17 +238,17 @@ export function StockReviewCard({ sales, catalog, hideAmounts, requote }: { sale
       </Card>
       {stock.replacing && <AlternativesGallery area={sales.area} line={stock.replacing} catalog={catalog} hideAmounts={hideAmounts}
         close={() => stock.setReplacing(null)} replaced={(next, name) => { pending.current = true; stock.replace(next, name); }} />}
-    </Animated.View>
+    </Landing></Animated.View>
   );
 }
 
 /** The tag on her order card. */
 export function OrderHoldTag({ hold }: { hold: OrderHold }) {
   return (
-    <Animated.View entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={[rtlRow, { gap: space.xs, flexWrap: "wrap" }]}>
+    <Landing ms={220} style={[rtlRow, { gap: space.xs, flexWrap: "wrap" }]}>
       <MeaningBadge label={waitingTag} meaning="attention" icon testID={"order-hold-" + hold.order_id} />
       <Txt kind="caption" tone="soft">متوقع {etaWords(hold.eta)}</Txt>
-    </Animated.View>
+    </Landing>
   );
 }
 
@@ -257,7 +256,7 @@ export function OrderHoldTag({ hold }: { hold: OrderHold }) {
 export function OrderHoldCard({ hold }: { hold: OrderHold }) {
   const color = usePalette();
   return (
-    <Animated.View entering={FadeInDown.duration(260).reduceMotion(ReduceMotion.System)}>
+    <Landing from="below" ms={260}>
       <Card tone="gold" style={{ gap: space.sm }}>
         <View style={[rtlRow, { gap: space.sm }]} testID="order-hold-card">
           <Hourglass size={20} color={color.goldInk} />
@@ -266,14 +265,14 @@ export function OrderHoldCard({ hold }: { hold: OrderHold }) {
         </View>
         <Txt kind="small" tone="soft">يتابع كابتن المنطقة توفير ما ينقص طلبك، ويُكمل التوصيل حين يتوفر. سنخبرك فور اكتماله.</Txt>
         {hold.lines.map((l: HoldLine, i) => (
-          <Animated.View key={l.product_id} entering={enter(i)} style={[rtlRow, { gap: space.sm, minHeight: touch - 8 }]}>
+          <Landing key={l.product_id} {...enter(i)} style={[rtlRow, { gap: space.sm, minHeight: touch - 8 }]}>
             {l.eta_basis === "transit" ? <Truck size={16} color={color.info} /> : <Package size={16} color={l.state === "out" ? color.danger : color.warning} />}
             <Txt kind="small" style={{ flex: 1 }}>{l.name} · {l.state === "out" ? `ينقص ${l.short}` : `ينقص ${l.short} من ${l.needed}`}</Txt>
             <Txt kind="caption" tone="soft">{l.eta_basis === "transit" ? "في الطريق · " : ""}{etaWords(l.eta)}</Txt>
-          </Animated.View>
+          </Landing>
         ))}
       </Card>
-    </Animated.View>
+    </Landing>
   );
 }
 

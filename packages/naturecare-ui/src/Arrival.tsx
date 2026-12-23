@@ -4,6 +4,7 @@
 // `play={false}` render the content in place with no movement (the caller still shows a word such as «جديدة»).
 import React, { useEffect, useRef, type ReactNode } from "react";
 import { Animated, type StyleProp, type ViewStyle } from "react-native";
+import { landRun } from "./readableFade";
 import { ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 
@@ -30,9 +31,10 @@ export function Arrival({ play, children, onDone, radius, style }: {
         Animated.timing(ring, { toValue: 2, duration: arrivalTiming.ringOut, easing: ease.out, useNativeDriver: native }),
       ]),
     ]);
-    run.start(({ finished }) => { if (finished) done.current?.(); });
-    // Interrupted (unmounted or replayed): land on the final frame instead of freezing half way.
-    return () => { run.stop(); rise.setValue(1); ring.setValue(0); };
+    // Interrupted (unmounted or replayed) or never reported: land on the final frame instead of freezing half way.
+    const land = () => { rise.setValue(1); ring.setValue(0); };
+    const stop = landRun(run, () => { land(); done.current?.(); }, arrivalTiming.ringDelay + arrivalTiming.ringIn + arrivalTiming.ringOut);
+    return () => { stop(); land(); };
   }, [animate, play, rise, ring]);
   // One tree whether or not it plays, so the content is never remounted when `play` turns off after the entrance.
   return (

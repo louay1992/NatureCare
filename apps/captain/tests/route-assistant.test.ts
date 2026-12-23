@@ -14,17 +14,21 @@ const reply=(approval:OrderReply["approval"]):OrderReply=>({approval,required:tr
 const signals={replies:{b:reply("confirmed"),c:reply("confirmed")}} as RouteSignals;
 const now=Date.parse("2026-12-23T09:00:00Z");
 test("first eligible region wins before a later area's stop, manual list overrides a recommendation",()=>{
-  assert.equal(suggestStop(regions,signals,now,new Map())?.order,b);
+  assert.equal(suggestStop(regions,signals,now,new Map())?.order,a);
   assert.equal(suggestStop(regions,signals,now,new Map([["a",0]]))?.order,a);
   assert.equal(suggestStop(regions,signals,now,new Map(),"a")?.order,a);
-  assert.equal(suggestStop(regions,signals,now,new Map(),"c")?.order,b);
+  assert.equal(suggestStop(regions,signals,now,new Map(),"c")?.order,a);
   assert.equal(suggestStop(regions,{...signals,hasBlock:o=>o.id!=="c"},now,new Map())?.order,c);
 });
-test("due appointments win but a pin never bypasses a block, payment, stock or confirmation",()=>{
+test("due appointments win but a pin never bypasses a block, payment, stock or an open dispute",()=>{
   const due={...a,captain_eta:"2026-12-23T09:08:00Z"};
   const groups=[{key:"a",orders:[b,due]}];
   assert.equal(suggestStop(groups,signals,now,new Map())?.order,due);
-  for (const approval of ["pending","dispute","unknown"] as const) {
+  for (const approval of ["pending","resolved","confirmed"] as const) {
+    const optional={replies:{a:reply(approval)}} as RouteSignals;
+    assert.equal(suggestStop(groups,optional,now,new Map(),"a")?.order,due);
+  }
+  for (const approval of ["dispute","unknown"] as const) {
     const blocked={replies:{a:reply(approval)}} as RouteSignals;
     assert.equal(suggestStop(groups,blocked,now,new Map(),"a")?.order,b);
   }
