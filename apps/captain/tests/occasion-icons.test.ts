@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
+import { occasionIcons as icons } from "../src/domain/occasion-icons.ts";
 
 const require = createRequire(import.meta.url);
 const { addOccasionAliases } = require("../plugins/occasion-icons.js");
-import { occasionIcons as icons } from "../src/domain/occasion-icons.ts";
 const shipped = (require("node:fs").readdirSync(new URL("../assets/icons", import.meta.url)) as string[])
   .filter((file) => /^[a-z][a-z0-9]*\.png$/.test(file)).map((file) => file.slice(0, -4)).sort();
 

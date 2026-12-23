@@ -1,6 +1,6 @@
 {
   "name": "@naturecare/captain",
-  "version": "4.1.6",
+  "version": "4.1.7",
   "main": "index.ts",
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -63,6 +63,8 @@
     "export:android": "expo export --platform android --output-dir dist/android",
     "prebuild:android": "expo prebuild --platform android --no-install",
     "test:browser": "node tests/browser.cjs",
+    "test:visual": "node tests/visual-review.cjs",
+    "test:stock-performance": "node --experimental-strip-types tests/stock-benchmark.ts",
     "lint": "eslint ."
   },
   "private": true

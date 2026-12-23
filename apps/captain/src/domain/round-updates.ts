@@ -3,17 +3,33 @@ import type { Snapshot, Stock } from "./types.ts";
 import { openStatuses, statuses } from "./model.ts";
 
 export type RoundUpdate = {key:string;label:string;at:number;order?:string;amounts?:[number,number]};
-type Frame=Pick<Snapshot,"owner"|"orders"|"payments"|"stock"|"notifications"> & { replies?:ReplyList };
+type Frame=Pick<Snapshot,"owner"|"orders"|"payments"|"stock"|"notifications"> & Partial<Pick<Snapshot,"captain">> & { replies?:ReplyList };
+export function sameRound(a: Frame | null | undefined, b: Frame | null | undefined) {
+  return !!a && !!b && a.owner === b.owner && a.captain?.id === b.captain?.id &&
+    a.captain?.warehouse_id === b.captain?.warehouse_id;
+}
+
+type Items = Snapshot["orders"][number]["order_items"];
+function productsChanged(a: Items, b: Items) {
+  if (a === b) return false;
+  if (a.length !== b.length) return true;
+  // Joined order_items may arrive in a different order on a later read.
+  const current = new Map(b.map(item => [item.id, item]));
+  return a.some(item => {
+    const next = current.get(item.id);
+    return !next || item.product_id !== next.product_id || item.qty !== next.qty || item.unit_price !== next.unit_price;
+  });
+}
 const free=(row:Stock)=>Math.max(0,Number(row.qty)-Number(row.reserved||0));
 const approval={confirmed:"أكّد الزبون",pending:"بانتظار التأكيد",unknown:"يحتاج مراجعة",dispute:"اعتراض الزبون"};
 // Derive a small session-only view from authorized changes. No stored addresses or numbers.
 export function roundUpdates(a:Frame,b:Frame,at:number):RoundUpdate[] {
-  if(a.owner!==b.owner)return [];
+  if(!sameRound(a,b))return [];
   const result:RoundUpdate[]=[];
   if(a.orders!==b.orders||a.replies!==b.replies){
     const current=new Map(b.orders.map(o=>[o.id,o]));
     for(const o of a.orders){
-      if(!openStatuses.includes(o.status))continue;
+      if(!openStatuses.includes(o.status) || (a.captain && a.captain.id !== o.captain_id))continue;
       const n=current.get(o.id), key="order:"+o.id;
       if(!n||n.captain_id!==o.captain_id){
         result.push({key,at,label:"طلب #"+o.order_no+" خرج من الجولة"});continue;
@@ -29,13 +45,19 @@ export function roundUpdates(a:Frame,b:Frame,at:number):RoundUpdate[] {
       if(o.status!==n.status)changes.push(statuses[o.status].label+" ← "+statuses[n.status].label);
       if(o.payment_method!==n.payment_method||o.payment_status!==n.payment_status)changes.push("تغيّر الدفع");
       if(o.customer_address!==n.customer_address||o.map_url!==n.map_url||o.area_id!==n.area_id)changes.push("تغيّر العنوان");
-      if(o.order_items!==n.order_items&&(o.order_items.length!==n.order_items.length||
-        o.order_items.some((i,j)=>{const item=n.order_items[j];return i.product_id!==item.product_id||i.qty!==item.qty||i.unit_price!==item.unit_price;})))
+      if(productsChanged(o.order_items,n.order_items))
         changes.push("تغيّرت المنتجات");
       const amount=Number(o.total)!==Number(n.total);
       if(amount)changes.push("تغيّر الإجمالي");
       if(changes.length)result.push({at,key,order:o.id,label:"#"+o.order_no+" · "+changes.join(" · "),
         amounts:amount?[Number(o.total),Number(n.total)]:undefined});
+    }
+    if(a.orders!==b.orders && b.captain){
+      const ids=new Set(a.orders.filter(o=>o.captain_id===a.captain?.id).map(o=>o.id));
+      for(const o of b.orders){
+        if(!ids.has(o.id) && o.captain_id===b.captain.id && openStatuses.includes(o.status))
+          result.push({at,key:"order:"+o.id,order:o.id,label:"أُضيف الطلب #"+o.order_no+" إلى الجولة"});
+      }
     }
   }
   if(a.stock!==b.stock&&a.stock.length&&b.stock.length){
