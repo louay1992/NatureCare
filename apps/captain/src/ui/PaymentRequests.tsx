@@ -22,6 +22,7 @@ import {
 } from "../domain/payment-requests";
 import { useAnimatedValue } from "./animation";
 import { Card, Icon, Sheet, SegmentTabs, StatusBadge, Text, useTheme } from "./primitives";
+import { FinanceWindow } from "./FinanceWindow";
 import { PullRefresh, Stagger } from "./motion";
 import { ShippingCamera, type CapturedPhoto } from "./ShippingCamera";
 import { FieldError, PillButton, Reveal, buzz, native, usePress, useStill } from "./ShippingKit";
@@ -44,19 +45,19 @@ function Choice({ label, hint, icon, on, onPress, testID, wide }: { label: strin
     run.start();
     return () => run.stop();
   }, [on, still, fill]);
-  const ink = on ? "#fff" : colors.primary;
+  const ink = on && testID ? "#fff" : colors.primary;
   return (
     <Animated.View style={{ flexGrow: 1, flexBasis: wide ? "46%" : "30%", minWidth: wide ? 105 : 72, transform: still ? [] : [{ scale: press.scale }] }}>
       <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={hint ? label + "، " + hint : label}
         onPressIn={press.handlers.onPressIn} onPressOut={press.handlers.onPressOut} onPress={() => { buzz("select"); onPress(); }}>
         <Animated.View style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, padding: 6, gap: 2, justifyContent: "center",
           borderColor: fill.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.action] }),
-          backgroundColor: fill.interpolate({ inputRange: [0, 1], outputRange: [colors.card, colors.action] }) }}>
-          <View style={{ flexDirection: wide ? "row-reverse" : "column", alignItems: "center", gap: wide ? 8 : 4 }}>
-            <Icon name={icon} size={wide ? 16 : 15} color={ink} />
+          backgroundColor: fill.interpolate({ inputRange: [0, 1], outputRange: [testID?colors.bg:colors.card, testID?colors.action:colors.soft] }) }}>
+          <View style={{ flexDirection:"row-reverse", alignItems:"center", justifyContent:"center", gap:5 }}>
+            {!testID&&<Icon name={icon} size={16} color={ink}/>}
             <Text style={{ fontWeight: "700", fontSize: 14, color: ink, flexShrink: 1, textAlign: "center" }}>{label}</Text>
           </View>
-          {hint && (!testID || on) ? <Text style={{ fontSize: 12, color: on ? "#ffffffcc" : colors.muted, textAlign: "center" }}>{hint}</Text> : null}
+          {hint && !testID ? <Text style={{fontWeight:"700", fontSize: 13, color: on ? colors.primary : colors.muted, textAlign: "center" }}>{hint}</Text> : null}
         </Animated.View>
       </Pressable>
     </Animated.View>
@@ -74,7 +75,7 @@ function ProofField({ draft, photo, setPhoto, readonly, error }: { draft: Reques
   const { colors } = useTheme();
   const shake = useShake();
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { alive.current = true; return () => {alive.current = false;}; }, []);
   const subject = proofSubject(draft.kind, draft.method);
   const need = proofNeed(draft.kind, draft.method);
 
@@ -229,10 +230,10 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
   const [done, setDone] = useState<PaymentRequestRow | null>(null);
   const requestId = useRef(randomUUID());
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const formY = useRef(0);
+  const formY = useRef(0), listY=useRef(0), submitting=useRef(false);
   const mounted = useRef(true);
   const shake = useShake();
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {mounted.current=true; return () => { mounted.current = false; };}, []);
   useEffect(() => { onBusy?.(sending || photo.phase === "uploading"); }, [sending, photo.phase, onBusy]);
   useEffect(() => () => onBusy?.(false), [onBusy]);
 
@@ -266,7 +267,7 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
   };
 
   async function send() {
-    if (sending || readonly) return;
+    if (submitting.current || sending || readonly) return;
     const found = draftErrors(draftNow, balance);
     setShown(true);
     if (photo.phase === "uploading") { setRefusal("انتظر حتى يكتمل رفع الصورة."); return; }
@@ -274,12 +275,12 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
     if (first) {
       setReview(false);
       shake.run(); buzz("error");
-      AccessibilityInfo.announceForAccessibility?.(found[first] ?? "");
+      AccessibilityInfo.announceForAccessibility?.(hidden&&first==="amount"&&value!==null&&value>room?"المبلغ يتجاوز المتاح على هذا الرصيد":found[first] ?? "");
       scroll.current?.scrollTo({ y: Math.max(0, formY.current - 12), animated: !still });
       return;
     }
     if(!review){setReview(true);return}
-    setReview(false);
+    submitting.current=true;
     setSending(true); setRefusal("");
     try {
       const row = await api.submitPaymentRequest(requestId.current, draftNow, photo.proof?.id ?? null);
@@ -298,7 +299,7 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
       shake.run(); buzz("error");
       setRefusal(text);
       AccessibilityInfo.announceForAccessibility?.(text);
-    } finally { if (mounted.current) setSending(false); }
+    } finally { submitting.current=false; if (mounted.current) {setReview(false);setSending(false);} }
   }
   async function cancel(row: PaymentRequestRow) {
     try {
@@ -313,7 +314,11 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
   }
 
   // Once he has pressed «إرسال», each field's message follows what he types (the server's words), never a stale one.
-  const fieldError = (f: DraftField) => (shown ? live[f] : undefined);
+  const fieldError = (f: DraftField) => {
+    if (!shown) return undefined;
+    if (hidden&&f==="amount"&&value!==null&&value>room) return "المبلغ يتجاوز المتاح على هذا الرصيد";
+    return live[f];
+  };
   const header = (
     <View style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
       {!!onBack && (
@@ -356,23 +361,12 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
   }
 
   const b = page!.balance;
+  const blocked=sending||photo.phase==="uploading"||photo.phase==="camera";
+  const projection = !hidden && value!==null&&value<=room ? money(b.total-value,currency) : null;
   return (
-    <View style={{ flex: 1 }} testID="payment-requests-screen">
+    <FinanceWindow title="تسجيل دفعة" testID="payment-requests-screen" closeID="payment-requests-back" onBack={onBack} backLabel={backLabel} busy={blocked}>
       <PullRefresh refreshing={pulling} onRefresh={() => { setPulling(true); void load().finally(() => { if (mounted.current) setPulling(false); }); }}>
         <ScrollView ref={scroll} contentContainerStyle={[s.content, { gap: 8, paddingBottom: 120 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-          {header}
-
-          <Reveal>
-            <View testID="payment-balance" style={{borderRadius:15,padding:10,gap:5,backgroundColor:colors.navy}}>
-              <View style={[s.row,{gap:5,flexWrap:"wrap"}]}>
-                <Icon name="wallet" size={17} color="#fff"/>
-                <Text style={{color:"#fff",fontSize:14,flex:1}}>المطلوب منك الآن</Text>
-                <Text style={{color:"#fff",fontWeight:"700",fontSize:18}}>{hidden?"••••":money(b.total,currency)}</Text>
-              </View>
-              <Text style={{color:"#fff",fontSize:12}}>قيد التأكيد {hidden?"••••":money(b.pending,currency)} · المتاح {hidden?"••••":money(room,currency)}</Text>
-            </View>
-          </Reveal>
-
           {done ? (
             <Reveal key={done.id}>
               <View testID="payment-request-done" accessible accessibilityLiveRegion="polite" style={{ flexDirection: "row-reverse", gap: 12, alignItems: "center", padding: 14, borderRadius: 18, backgroundColor: colors.successFill }}>
@@ -388,24 +382,26 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
 
           <View onLayout={(e) => { formY.current = e.nativeEvent.layout.y; }}>
             <Reveal delay={still ? 0 : 60}>
-              <Card style={{ gap: 8, padding:10 }} testID="payment-request-form">
-                <FieldTitle>نوع الطلب</FieldTitle>
-                <View accessibilityRole="radiogroup" style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
+              <View style={{ gap: 9 }} testID="payment-request-form">
+                <View style={[s.row,{gap:6}]}>
+                <View accessibilityRole="radiogroup" accessibilityLabel="نوع الطلب" style={[s.row,{flex:1,gap:3,flexWrap:"wrap",padding:3,borderRadius:14,backgroundColor:colors.bg}]}>
                   {requestKinds.map((k) => <Choice key={k.key} wide testID={"payment-kind-" + k.key} label={k.label} hint={k.hint} icon={k.icon} on={draft.kind === k.key}
-                    onPress={() => { edit({ kind: k.key, method: k.key === "expense" ? null : draft.method }); setPhoto({ phase: "idle" }); setShown(false); }} />)}
+                    onPress={() => { if(blocked||draft.kind===k.key)return; edit({ kind: k.key, method: k.key === "expense" ? null : draft.method }); setPhoto({ phase: "idle" }); setShown(false); }} />)}
                 </View>
-
+                <Pressable testID="payment-history" accessibilityRole="button" onPress={()=>scroll.current?.scrollTo({y:listY.current,animated:!still})}
+                  style={[s.row,{minWidth:48,minHeight:48,gap:3}]}><Icon name="receipt" size={15}/><Text style={{fontSize:13,fontWeight:"700",color:colors.primary}}>دفعاتي</Text>
+                </Pressable>
+                </View>
                 {draft.kind === "transfer" ? (
                   <View style={{ gap: 8 }}>
-                    <FieldTitle>نوع العملية</FieldTitle>
-                    <View accessibilityRole="radiogroup" style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
+                    <View accessibilityRole="radiogroup" accessibilityLabel="نوع العملية" style={[s.row,{gap:3,flexWrap:"wrap",padding:3,borderRadius:14,backgroundColor:colors.bg}]}>
                       {transferMethods.map((m) => <Choice key={m.key} testID={"payment-method-" + m.key} label={m.label} hint={m.hint} icon={m.icon} on={draft.method === m.key}
-                        onPress={() => { if (draft.method !== m.key) { edit({ method: m.key as TransferMethod }); if (proofNeed("transfer", m.key) === "none") setPhoto({ phase: "idle" }); } }} />)}
+                        onPress={() => { if (!blocked&&draft.method !== m.key) { edit({ method: m.key as TransferMethod }); setPhoto({ phase: "idle" }); } }} />)}
                     </View>
                     <FieldError message={fieldError("method") ?? ""} />
                   </View>
                 ) : (
-                  <Text style={{ fontSize: 13, color: colors.muted }}>ما اشتريته أو دفعته لإتمام العمل يُخصم من رصيدك أيضاً بعد موافقة الإدارة.</Text>
+                  null
                 )}
 
                 {showScope(b) ? (
@@ -413,13 +409,19 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
                     <FieldTitle>يُخصم من</FieldTitle>
                     <View accessibilityRole="radiogroup" style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
                       {(["delivery", "shipping"] as RequestScope[]).map((k) => <Choice key={k} wide label={scopeLabels[k]} icon={k === "shipping" ? "truck" : "box"}
-                        hint={hidden ? undefined : money(k === "shipping" ? b.shipping : b.delivery, currency)} on={draft.scope === k} onPress={() => edit({ scope: k })} />)}
+                        hint={hidden ? undefined : money(k === "shipping" ? b.shipping : b.delivery, currency)} on={draft.scope === k} onPress={() => !blocked&&edit({ scope: k })} />)}
                     </View>
                   </View>
                 ) : null}
 
                 <Animated.View style={{ gap: 6, transform: [{ translateX: fieldError("amount") ? shake.x : 0 }] }}>
-                  <FieldTitle>قيمة الدفعة</FieldTitle>
+                  <View style={[s.row,{justifyContent:"space-between",gap:6,flexWrap:"wrap"}]}>
+                    <FieldTitle>قيمة الدفعة</FieldTitle>
+                    {room>0&&!hidden&&<Pressable testID="payment-amount-all" accessibilityRole="button" accessibilityLabel={"كامل المتاح "+money(room,currency)}
+                      disabled={blocked} onPress={()=>edit({amount:String(room)})} style={{minHeight:44,justifyContent:"center"}}>
+                      <Text style={{fontSize:13,color:colors.primary,fontWeight:"700"}}>كامل المتاح · {money(room,currency)}</Text>
+                    </Pressable>}
+                  </View>
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14,
                     borderColor: fieldError("amount") ? colors.red : colors.border, backgroundColor: colors.card }}>
                     <TextInput testID="payment-amount" accessibilityLabel="قيمة الدفعة بالليرة" accessibilityHint={fieldError("amount")} value={draft.amount}
@@ -427,18 +429,12 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
                       placeholderTextColor={colors.muted} style={[{ flex: 1, minWidth: 0, width: 0, minHeight: 52, fontSize: 24, fontWeight: "700", color: colors.text, textAlign: "right" }, webPlain]} />
                     <Text numberOfLines={1} style={{ color: colors.muted, fontWeight: "700",flexShrink:0 }}>{currency}</Text>
                   </View>
-                  <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    {value !== null ? <Text style={{ fontSize: 13, color: colors.muted }}>{money(value, currency)}</Text> : null}
-                    {room > 0 && !hidden ? (
-                      <Pressable testID="payment-amount-all" accessibilityRole="button" accessibilityLabel={"كامل المتاح " + money(room, currency)}
-                        onPress={() => edit({ amount: String(room) })} style={{ paddingHorizontal: 12, minHeight: 44, justifyContent: "center", borderRadius: 16, backgroundColor: colors.soft }}>
-                        <Text style={{ fontSize: 13, color: colors.primary, fontWeight: "700" }}>كامل المتاح {money(room, currency)}</Text>
-                      </Pressable>
-                    ) : null}
+                  <View style={[s.row,{backgroundColor:colors.soft,minHeight:38,borderRadius:11,padding:7,gap:6}]}>
+                    <Icon name="hourglass" size={15}/>
+                    <Text accessibilityLiveRegion="polite" style={{flex:1,fontSize:13,color:!hidden&&value!==null&&value>room?colors.red:colors.primary}}>
+                      {projection?"إجمالي العهدة بعد اعتمادها · "+projection:!hidden&&value!==null&&value>room?"تجاوزت المتاح بـ "+money(value-room,currency):"يبقى الرصيد كما هو حتى موافقة الإدارة"}
+                    </Text>
                   </View>
-                  {value!==null&&value>0&&!hidden&&<Text accessibilityLiveRegion="polite" style={{fontWeight:"700",color:value>room?colors.red:colors.primary}}>
-                    {value>room?"تجاوزت المتاح بـ "+money(value-room,currency):"متاح للتسجيل بعد الطلب · "+money(room-value,currency)}
-                  </Text>}
                   <FieldError message={fieldError("amount") ?? ""} />
                 </Animated.View>
 
@@ -472,15 +468,23 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
                   </Animated.View>
                 ) : null}
 
-                <PillButton testID="payment-request-send" label={sending ? "جارٍ الإرسال…" : "مراجعة الدفعة"} icon="checkc" busy={sending}
-                  disabled={readonly || photo.phase === "uploading" || photo.phase === "camera"} onPress={() => void send()} grow />
-                <Text style={{ fontSize: 12, color: colors.muted, textAlign: "center" }}>
-                  {readonly ? "اتصل بالإنترنت لتسجيل دفعة." : "لا يُخصم شيء من رصيدك قبل موافقة الإدارة."}</Text>
-              </Card>
+                {readonly&&<Text style={s.muted}>اتصل بالإنترنت لتسجيل دفعة.</Text>}
+              </View>
             </Reveal>
           </View>
 
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: 10 }} onLayout={e=>{listY.current=e.nativeEvent.layout.y;}}>
+          <Reveal>
+            <View testID="payment-balance" style={{borderRadius:15,padding:10,gap:5,backgroundColor:colors.navy}}>
+              <View style={[s.row,{gap:5,flexWrap:"wrap"}]}>
+                <Icon name="wallet" size={17} color="#fff"/>
+                <Text style={{color:"#fff",fontSize:14,flex:1}}>المطلوب منك الآن</Text>
+                <Text style={{color:"#fff",fontWeight:"700",fontSize:18}}>{hidden?"••••":money(b.total,currency)}</Text>
+              </View>
+              <Text style={{color:"#fff",fontSize:12}}>قيد التأكيد {hidden?"••••":money(b.pending,currency)} · المتاح {hidden?"••••":money(room,currency)}</Text>
+            </View>
+          </Reveal>
+
             <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
               <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: "700" }}>طلباتك</Text>
               {pendingCount ? <StatusBadge label={pendingCount + " قيد التأكيد"} tone="warning" /> : null}
@@ -499,22 +503,30 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
           </View>
         </ScrollView>
       </PullRefresh>
-      {review&&<Modal visible transparent onRequestClose={()=>setReview(false)}>
-        <Sheet title="مراجعة الدفعة" edge onClose={()=>setReview(false)}>
+      <View style={[s.sheetFooter,s.row,{gap:7,paddingVertical:9}]}>
+        <PillButton testID="payment-request-send" label={sending?"جارٍ الإرسال…":draft.kind==="expense"?"مراجعة المصروف":"مراجعة الدفعة"} icon="check" busy={sending}
+          disabled={readonly||blocked} onPress={()=>void send()} grow/>
+        {onBack&&<Pressable accessibilityRole="button" onPress={onBack} disabled={blocked} style={[s.row,{gap:5,paddingHorizontal:18,minHeight:48,borderRadius:14,backgroundColor:colors.soft}]}>
+          <Icon name="back" size={16}/><Text style={{color:colors.primary,fontWeight:"700"}}>رجوع</Text>
+        </Pressable>}
+      </View>
+      {review&&<Modal visible transparent onRequestClose={()=>{if(!sending)setReview(false);}}>
+        <Sheet title="مراجعة الدفعة" edge closeDisabled={sending} onClose={()=>setReview(false)}>
           <Text style={{fontWeight:"700"}}>{draft.kind==="expense"?"مصاريف عمل":transferMethods.find(m=>m.key===method)?.label} · {scopeLabels[draft.scope]}</Text>
           <Text style={{fontSize:24,fontWeight:"700"}}>{hidden?"••••":money(value??0,currency)}</Text>
           {!!draft.note&&<Text>{draft.note}</Text>}
           {draftNow.proof&&<Text>الصورة مرفقة</Text>}
+          {projection&&<Text style={{color:colors.primary,fontWeight:"700"}}>العهدة بعد اعتماد الدفعة · {projection}</Text>}
           <Text style={s.muted}>يبقى الرصيد كما هو حتى موافقة الإدارة.</Text>
           <View style={[s.row,{gap:8}]}>
-            <PillButton label="إرسال للتأكيد" testID="payment-review-confirm" grow icon="checkc" disabled={readonly||sending} onPress={()=>void send()}/>
-            <Pressable accessibilityRole="button" onPress={()=>setReview(false)} style={{minHeight:48,justifyContent:"center",paddingHorizontal:15}}>
+            <PillButton label="إرسال للتأكيد" testID="payment-review-confirm" grow icon="checkc" busy={sending} disabled={readonly||sending} onPress={()=>void send()}/>
+            <Pressable accessibilityRole="button" disabled={sending} onPress={()=>setReview(false)} style={{minHeight:48,justifyContent:"center",paddingHorizontal:15}}>
               <Text style={{fontWeight:"700",color:colors.primary}}>تعديل</Text>
             </Pressable>
           </View>
         </Sheet>
       </Modal>}
-    </View>
+    </FinanceWindow>
   );
 }
 

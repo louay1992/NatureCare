@@ -32,6 +32,14 @@ interface Palette {
 // bg is the 60, cards the 30, and gold the 10 for one action per screen. Status colours have four meanings only:
 // info (new, in delivery), success (delivered), warning (needs follow-up) and danger (cancelled, returned).
 export const palettes: Record<Preferences["theme"], Palette> = {
+  sun: {
+    name:"وضوح تحت الشمس", dark:false,
+    bg:"#F1F4F4", card:"#FFFFFF", navy:"#062B3D", soft:"#D9E9F0",
+    accent:"#F4B884",onAccent:"#301A07", primary:"#073F59",action:"#003348",
+    text:"#061B24", muted:"#263A44", border:"#73848C", headerText:"#FFFFFF",
+    green:"#035731",successFill:"#DFF8EA",red:"#8B1610",dangerFill:"#FFECEB",
+    warning:"#693400",warningFill:"#FFF1D6",dangerAction:"#87150F",info:"#003F60",infoFill:"#E4F1FF",field:"#334E5A",
+  },
   cedar: {
     name: "أخضر NatureCare",
     dark: false,

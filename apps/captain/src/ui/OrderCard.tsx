@@ -1,3 +1,4 @@
+import { RoutePin } from "./RoutePin";
 import { useTapGuard } from "./useTapGuard";
 import { useAnimatedRef } from "react-native-reanimated";
 import { ProductCheck } from "./OrderChecks";
@@ -109,7 +110,7 @@ function Pin({ saved, onPress }: { saved: boolean; onPress: () => void }) {
 export function OrderCard({
   order: o,
   customerReply,
-  joined,lead=false,
+  joined,lead=false,onDoor,onDial,
   stock,
   currency,
   business,
@@ -147,6 +148,8 @@ export function OrderCard({
   customerReply?: OrderReply;
   joined?: "last" | "middle";
   lead?:boolean;
+  onDoor?:(order:Order)=>void;
+  onDial?:(order:Order)=>void;
   stock?:Stock[];
   currency: string;
   business: string;
@@ -194,6 +197,7 @@ export function OrderCard({
   statusShown?: boolean;
 }) {
   const { colors, s } = useTheme();
+  const route=useContext(RoutePin);
   const protectedGroup=useAnimatedRef<View>();
   const {events,isTap}=useTapGuard();
   const [images,setImages]=useState(false);
@@ -264,6 +268,7 @@ export function OrderCard({
     ...(saved ? [] : [{ label: "الخريطة", icon: "pin", url: destination, color: colors.primary }]),
   ];
   const link = (url: string) => {
+    if (url.startsWith("tel:") && onDial && !isShipping(o) && isOpen) return onDial(o);
     void Linking.openURL(url).catch(() => onError("تعذّر فتح الرابط"));
   };
   // The saved destination: the maps app through geo:, then the web map when no app takes it.
@@ -272,12 +277,30 @@ export function OrderCard({
     const fallback = saved.kind === "coords" ? saved.fallback : saved.url;
     void Linking.openURL(saved.url).catch(() => Linking.openURL(fallback).catch(() => onError("لا يوجد تطبيق خرائط؛ انسخ العنوان بدلاً من ذلك")));
   };
+  const [amountCopied,setAmountCopied] = useState(false);
+  useEffect(()=>{
+    if (!amountCopied) return;
+    const timeout=setTimeout(()=>setAmountCopied(false),1500);
+    return ()=>clearTimeout(timeout);
+  },[amountCopied]);
+  const canCopyAmount=!prefs.hideBalance&&!stopped&&!officerConfirms(o)&&o.payment_status!=="paid"&&(isShipping(o)||cashDue(o)>0);
+  const copyAmount = () => {
+    if (!canCopyAmount) return;
+    void Clipboard.setStringAsync(String(isShipping(o)?Number(o.total):cashDue(o))).then(()=>{
+      AccessibilityInfo.announceForAccessibility?.("تم نسخ المبلغ");
+      setAmountCopied(true);
+      if (prefs.haptics&&Platform.OS!=="web") void Haptics.selectionAsync().catch(()=>{});
+    }).catch(()=>onError("تعذّر نسخ المبلغ"));
+  };
+  const amountActions=canCopyAmount?{onLongPress:copyAmount,delayLongPress:400,
+    accessibilityHint:"اضغط مطولاً لنسخ المبلغ",
+    accessibilityActions:[{name:"copy",label:"نسخ المبلغ"}],onAccessibilityAction:copyAmount}:{};
   const copyAddress = () => {
     if (!copyText) return onError("لا يوجد عنوان مسجّل للنسخ");
     void Clipboard.setStringAsync(copyText)
       .then(() => {
         AccessibilityInfo.announceForAccessibility?.("تم نسخ العنوان");
-        if (Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});
+        if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});
         setCopied(true);
         setTimeout(() => setCopied(false), 1600);
       })
@@ -297,9 +320,12 @@ export function OrderCard({
   const previousTotal=unseen(ops?.revision)?ops?.revision?.changes.find(c=>c.field==="total")?.before:undefined;
   const changed=typeof previousTotal==="number"&&previousTotal!==Number(o.total);
   const dueCall=compactReply&&!stopped&&!ops?.postpone&&ops?.call&&isDue(ops.call,ops.now)&&dial
-    ? "حان الاتصال · "+at(ops.call.due_at,ops.now) : undefined;
+    ? "حان الاتصال · "+at(ops.call.due_at,ops.now).replace(/^اليوم، /,"") : undefined;
   const checkRevision=changed&&onOps&&!stopped;
-  const shortcut=stopped?"سبب الإيقاف":checkRevision?"مراجعة التعديل":dueCall||(action?actionLabel:"فتح الطلب");
+  const atDoor=!!onDoor&&action==="delivered"&&!stopped&&!hold&&!wait?.length&&!ops?.postpone&&!unseen(ops?.revision);
+  const pinAllowed=route&&!waiting&&!officerConfirms(o)&&!!action&&!hold&&!wait?.length&&!ops?.postpone&&!unseen(ops?.revision)&&(o.status==="assigned"||o.status==="in_delivery");
+  const leadDoor=lead&&atDoor;
+  const shortcut=leadDoor?"عند الباب":stopped?"سبب الإيقاف":checkRevision?"مراجعة التعديل":dueCall||(action?actionLabel:"فتح الطلب");
   const nameSize = dense ? 16 : comfy ? 20 : 18,
     amountSize = dense ? 17 : comfy ? 20 : 18,
     btn = comfy ? 48 : 44,
@@ -320,6 +346,8 @@ export function OrderCard({
   const onCard = new Set(showContacts ? contactButtons.slice(0, shipping || compactReply ? 1 : contactsShown).map((b) => b.icon) : []);
   const G = { ship: "الشحنة", talk: "تواصل ونسخ", order: "الطلب", follow: "المتابعة" };
   const actions: MenuAction[] = [
+    ...(atDoor?[{group:G.order,label:"عند الباب",icon:"home",onPress:()=>onDoor(o)}]:[]),
+    ...(pinAllowed?[{group:G.order,label:route.id===o.id?"إلغاء التثبيت":"تثبيت كمحطة تالية",icon:"pin",onPress:()=>route.toggle(o)}]:[]),
     // Shipping: the same path as the card's main button (no second button on the card), then tracking and the waybill.
     ...(isShipping(o) && action && !actionsDisabled
       ? [{ group: G.ship, label: shippingActionLabel(o) ?? "تفاصيل الشحنة", icon: "truck", onPress: () => onAction(o, action) }] : []),
@@ -409,14 +437,19 @@ export function OrderCard({
         place: address,
       }}>
       {(openMenu) => {
+        const labelled=lead&&!dense&&room>=355;
+        const toolWidth=labelled&&room>=380?52:room<=350?44:48;
+        const caption=(label:string)=>labelled?<Text maxFontSizeMultiplier={1.1} style={{fontWeight:"700",fontSize:11,color:colors.primary}}>{label}</Text>:null;
+        const callButton=showContacts&&!!dial&&<Pressable accessibilityRole="button" accessibilityLabel="اتصال" onPress={e=>{if(isTap(e))link("tel:"+dial)}}
+          style={({pressed})=>[styles.quick,{width:toolWidth,opacity:pressed?.65:1}]}>{labelled?<Icon name="phone" size={18}/>:<View style={[styles.quickPhone,{backgroundColor:colors.successFill}]}><Icon name="phone" size={18} color={colors.green}/></View>}{caption("اتصال")}</Pressable>;
         const tools=compactReply?<View style={[s.row,{gap:0},dense&&{flex:1,justifyContent:"space-around"}]}>
+          {lead&&callButton}
           {!!o.order_items.length&&<Pressable accessibilityRole="button" testID={"card-eye-"+o.id} accessibilityLabel={"صور منتجات الطلب "+o.order_no}
-            onPress={e=>{if(isTap(e))setImages(true)}} style={[styles.quick, {width:width<=350?44:48}]}><Icon name="eye" size={19}/></Pressable>}
-          {showContacts&&!!dial&&<Pressable accessibilityRole="button" accessibilityLabel="اتصال" onPress={e=>{if(isTap(e))link("tel:"+dial)}}
-            style={[styles.quick,{width:width<=350?44:48}]}><View style={[styles.quickPhone,{backgroundColor:colors.successFill}]}><Icon name="phone" size={18} color={colors.green}/></View></Pressable>}
-          {lead&&destination&&<Pressable accessibilityRole="button" accessibilityLabel="الخريطة" onPress={e=>{if(isTap(e))link(destination)}} style={[styles.quick,{width:44}]}><Icon name="pin" size={19}/></Pressable>}
+            onPress={e=>{if(isTap(e))setImages(true)}} style={({pressed})=>[styles.quick,{width:toolWidth,opacity:pressed?.65:1}]}><Icon name="eye" size={19}/>{caption("الصور")}</Pressable>}
+          {!lead&&callButton}
+          {lead&&!dense&&destination&&<Pressable accessibilityRole="button" accessibilityLabel="الخريطة" onPress={e=>{if(isTap(e)){if(saved)openPin();else link(destination)}}} style={({pressed})=>[styles.quick,{width:toolWidth,opacity:pressed?.65:1}]}><Icon name="pin" size={19}/>{caption("خريطة")}</Pressable>}
           <Pressable accessibilityRole="button" accessibilityLabel={"إجراءات الطلب "+o.order_no} onPress={e=>{if(isTap(e))openMenu()}}
-            style={[styles.quick,{width:width<=350?44:48}]}><Icon name="more" size={20}/></Pressable>
+            style={({pressed})=>[styles.quick,{width:toolWidth,opacity:pressed?.65:1}]}><Icon name="more" size={20}/>{caption("المزيد")}</Pressable>
         </View>:null;
         return (
     // Swipe shortcuts (8 December 2026): left calls the customer, right opens the status sheet. Both stay buttons on the
@@ -433,12 +466,13 @@ export function OrderCard({
     <View {...(compactReply?events:{})} testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, padding: dense ? 8 : comfy ? 16 : 12, gap: dense ? 3 : comfy ? 10 : 6 },compactReply&&{gap:0,borderRadius:16,paddingTop:dense?5:6.15,paddingHorizontal:width<360?6:8,paddingBottom:0},joined&&{
       borderRadius:0,borderTopWidth:0,borderBottomWidth:joined==="last"?1:0,borderColor:colors.primary,elevation:0,shadowOpacity:0,
       borderBottomRightRadius:joined==="last"?16:0,borderBottomLeftRadius:joined==="last"?16:0,paddingHorizontal:width<360?8:dense?10:12,
-    },lead&&{borderColor:colors.primary,paddingHorizontal:10,paddingBottom:5,borderRadius:19}]}>
+    },route&&compactReply&&!dense&&{paddingHorizontal:10,paddingTop:7,paddingBottom:4,borderRadius:19},lead&&{borderColor:colors.primary,paddingHorizontal:10,paddingBottom:5,borderRadius:19}]}>
       {lead&&<View style={[s.row,{gap:5,justifyContent:"flex-start",paddingVertical:1}]}>
         <Icon name="motorcycle" size={16}/><Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>المحطة التالية</Text>
+        <Text numberOfLines={1} style={{flex:1,fontSize:12,fontWeight:"700",color:colors.muted,textAlign:"left"}}>{route?.id===o.id?"مثبّت مؤقتاً":o.captain_eta?"الموعد "+at(o.captain_eta,ops?.now).replace(/^اليوم، /,""):route?.reason}</Text>
       </View>}
       {compactReply?
-        <View style={[s.row,{gap:6,minHeight:49}]}>
+        <View style={[s.row,{gap:6,minHeight:lead?51:49}]}>
           <View style={{flex:1,minWidth:0}}>
             <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب "+o.order_no} onLongPress={openMenu} onPress={e=>{if(isTap(e))onDetail(o)}}
               style={[s.row,{gap:5,flexWrap:"wrap",minHeight:showAddress?26:48}]}>
@@ -450,16 +484,16 @@ export function OrderCard({
             </Pressable>
             {showAddress&&<Pressable onPress={e=>{if(isTap(e))onDetail(o)}} onLongPress={copyAddress} delayLongPress={400}
               accessibilityLabel={copyText||"العنوان غير مكتمل"} accessibilityHint="اضغط مطولاً لنسخ العنوان">
-              <Text numberOfLines={1} style={{color:copied?colors.green:colors.muted,fontSize:13.2}}>{copied?"تم نسخ العنوان":address||"العنوان غير مكتمل"}</Text>
+              <Text numberOfLines={1} style={{color:copied?colors.green:colors.muted,fontSize:13.2}}>{copied?"تم نسخ العنوان":(lead&&ops?.area&&!address?.includes(ops.area)?ops.area+" · ":"")+(address||"العنوان غير مكتمل")}</Text>
             </Pressable>}
           </View>
-          <View style={{maxWidth:"45%",alignItems:"flex-start"}}>
+          <Pressable {...amountActions} style={{maxWidth:"45%",alignItems:"flex-start",minHeight:44,justifyContent:"center"}}>
             <Text adjustsFontSizeToFit minimumFontScale={.74} numberOfLines={1} style={{fontWeight:"700",fontSize:fitFont(money(cashDue(o),currency),width<360?15.4:16.96),
               color:stopped?colors.red:o.payment_status==="paid"?colors.green:colors.text}}>
               {stopped?"موقوف":o.payment_status==="paid"?"مدفوع":prefs.hideBalance?"•••••":<>{money(cashDue(o),"")}{!!currency&&<Text style={{fontWeight:"700",fontSize:12.04}}>{"\u00a0"+currency}</Text>}</>}
             </Text>
-            <Text style={{fontSize:13.2,color:colors.muted}}>{countAr(pieces,PIECES)}</Text>
-          </View>
+            <Text style={{fontSize:13.2,color:colors.muted}}>{amountCopied?"تم نسخ المبلغ":(lead&&canCopyAmount?"للتحصيل · ":"")+countAr(pieces,PIECES)}</Text>
+          </Pressable>
         </View>:<>
       {/* Head: state, number · time · pieces, and the menu. Dense cards fold this into the name row. */}
       {!dense && (
@@ -493,14 +527,14 @@ export function OrderCard({
             </Text>
           )}
         </Pressable>
-        <View style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "45%" }}>
+        <Pressable {...amountActions} style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "45%", minHeight:44 }}>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(money(cashDue(o), currency), amountSize), lineHeight: Math.round(amountSize * 1.7) }]}>
             {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
-            {isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen)} · {countAr(pieces, PIECES)}
+            {amountCopied?"تم نسخ المبلغ":(isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen))+" · "+countAr(pieces, PIECES)}
           </Text>
-        </View>
+        </Pressable>
       </View>
       </>}
       {/* Another open order has this customer's phone and these products: the captain checks before going. */}
@@ -576,6 +610,7 @@ export function OrderCard({
         return (
           <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
             {pills.map((p) => {
+              const amountRow = compactReply && changed && p.key==="rev";
               const c = p.tone === "neutral" ? { fill: colors.soft, ink: colors.muted } : toneColors(colors, p.tone);
               return (
                 <Pressable
@@ -585,10 +620,11 @@ export function OrderCard({
                   accessibilityLabel={p.label}
                   onPress={() => onOps(p.kind, o)}
                   hitSlop={{ top: 8, bottom: 8 }}
-                  style={({ pressed }) => [s.row, { gap: 5, minHeight: 30, paddingHorizontal: 10, borderRadius: 15, backgroundColor: c.fill, opacity: pressed ? 0.7 : 1, maxWidth: "100%" }]}
+                  style={({ pressed }) => [s.row, { gap: 5, minHeight: 30, paddingHorizontal: 10, borderRadius: 15, backgroundColor: c.fill, opacity: pressed ? 0.7 : 1, maxWidth: "100%" }, amountRow&&{borderRadius:9,width:"100%",paddingHorizontal:7,minHeight:29}]}
                 >
                   <Icon name={p.icon} size={14} color={c.ink} />
-                  <Text numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 21, fontWeight: "700", color: c.ink, flexShrink: 1 }}>{p.text}</Text>
+                  <Text numberOfLines={amountRow?2:1} style={{ fontSize: 12.5, lineHeight: 21, fontWeight: "700", color: c.ink, flexShrink: 1 }}>{p.text}</Text>
+                  {amountRow&&!prefs.hideBalance&&room>=365&&<Text style={{marginRight:"auto",fontSize:12,fontWeight:"700",color:c.ink}}>تغيّر المبلغ</Text>}
                 </Pressable>
               );
             })}
@@ -655,8 +691,11 @@ export function OrderCard({
           {o.order_items.map((i) => `${i.qty}× ${i.products.name}${sachetMark(i.products)}${isFreeItem(i) ? " (هدية)" : ""}`).join("، ")}
         </Text>
       )}
+      {leadDoor&&compactReply&&!dense&&dueCall&&<View style={[s.row,{gap:5,paddingVertical:2}]}>
+        <Icon name="clock" size={14}/><Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>{dueCall.replace("اليوم، ","")}</Text>
+      </View>}
       {hasReply&&<CustomerReply order={o.id} reply={customerReply} disabled={actionsDisabled} protect={protectedGroup}
-        adjacent={dense?tools:null} due={!checkRevision?dueCall:undefined} amountChanged={changed} info={{number:o.order_no,total:o.total,paid:o.payment_status==="paid",area:ops?.area,order:o,currency}}/>}
+        adjacent={dense?tools:null} due={!checkRevision?dueCall:undefined} amountChanged={changed&&(!compactReply||room<365)} info={{number:o.order_no,total:o.total,paid:o.payment_status==="paid",area:ops?.area,order:o,currency}}/>}
       {full && (
         <Motion identity={o.id + "expanded"} fill={false}>
           <View style={{ gap: 10 }}>
@@ -733,17 +772,18 @@ export function OrderCard({
         </Motion>
       )}
       {/* Actions: the stage's main action, the state, and the contacts the captain keeps on his cards. */}
-      {compactReply&&!dense&&<View style={[s.row,{gap:2,marginTop:1}]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={shortcut+" للطلب "+o.order_no} disabled={!!action&&actionsDisabled&&!checkRevision&&!dueCall}
+      {compactReply&&!dense&&<View style={[s.row,{gap:2,marginTop:1},lead&&{borderTopWidth:1,borderColor:colors.border,paddingTop:4,marginTop:7},prefs.hand==="left"&&{flexDirection:"row"}]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={shortcut+" للطلب "+o.order_no} disabled={!leadDoor&&!!action&&actionsDisabled&&!checkRevision&&!dueCall}
           onPress={e=>{
             if(!isTap(e))return;
+            if(leadDoor)return onDoor(o);
             if(stopped)return onDetail(o);
             if(checkRevision)return onOps("revision",o);
             if(dueCall)return link("tel:"+dial);
             return action?onAction(o,action):onDetail(o);
-          }} style={({pressed})=>[s.row,{minHeight:48,gap:6,flex:1,backgroundColor:lead?colors.action:"transparent",borderRadius:13,justifyContent:lead?"center":"flex-start",opacity:pressed||action&&actionsDisabled?.65:1}]}>
-          <Icon name={stopped?"lock":checkRevision?"edit":dueCall?"clock":action?travelIcon:"box"} size={17} color={lead?"#fff":stopped?colors.red:checkRevision?colors.warning:colors.primary}/>
-          <Text style={{flexShrink:1,color:lead?"#fff":stopped?colors.red:checkRevision?colors.warning:colors.primary,fontSize:12.96,fontWeight:"700"}}>{shortcut}</Text>
+          }} style={({pressed})=>[s.row,{minHeight:48,gap:6,flex:1,backgroundColor:lead?colors.action:"transparent",borderRadius:13,justifyContent:lead?"center":"flex-start",opacity:pressed||!leadDoor&&action&&actionsDisabled?.65:1}]}>
+          {!leadDoor&&<Icon name={stopped?"lock":checkRevision?"edit":dueCall?"clock":action?travelIcon:"box"} size={17} color={lead?"#fff":stopped?colors.red:checkRevision?colors.warning:colors.primary}/>}
+          <Text style={{flexShrink:1,color:lead?"#fff":stopped?colors.red:checkRevision?colors.warning:colors.primary,fontSize:lead?14:12.96,fontWeight:"700"}}>{shortcut}</Text>
         </Pressable>
         {tools}
       </View>}

@@ -12,9 +12,12 @@
 // in once; reduced motion (the app's switch or the system's) shows each state at once.
 import { useLiveRevision } from "../services/liveBus";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Modal, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+import Svg, { Circle } from "react-native-svg";
 import { randomUUID } from "expo-crypto";
 import { IncentiveMedal, TierLadder, type MedalTier } from "@naturecare/ui";
+import { FinanceWindow } from "./FinanceWindow";
+import { simulateLate } from "../domain/round-review";
 import { api } from "../services/api";
 import { date, statuses } from "../domain/model";
 import {
@@ -41,7 +44,7 @@ function Header({ title, detail, backLabel, onBack, testID }: { title: string; d
       )}
       <View style={{ flex: 1, minWidth: 0, paddingTop: 4 }}>
         <Text accessibilityRole="header" style={{ fontSize: 22, lineHeight: 34, fontWeight: "700" }}>{title}</Text>
-        <Text style={{ fontSize: 13, color: colors.muted }}>{detail}</Text>
+        {!!detail&&<Text style={{ fontSize: 13, color: colors.muted }}>{detail}</Text>}
       </View>
     </View>
   );
@@ -89,7 +92,7 @@ function Inactive({ text }: { text: string }) {
   return (
     <>
       <Reveal>
-        <View testID="incentive-inactive" style={{ borderRadius: 24, padding: 18, gap: 12, backgroundColor: colors.navy }}>
+        <View testID="incentive-inactive" style={{ borderRadius: 18, padding: 13, gap: 6, backgroundColor: colors.navy }}>
           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14 }}>
             <IncentiveMedal tier={null} size={76} label="لا دورة حوافز بعد" />
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -157,12 +160,13 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
   const { colors, s } = useTheme();
   const still = useStill();
   const narrow = useWindowDimensions().width < 360;
+  const [tryCount,simulate] = useState<number|null>(null);
   const [cycle, setCycle] = useState<string | null>(initialCycle);
   const [home, setHome] = useState<IncentiveHome | null | undefined>(undefined);
   const [loadError, setLoadError] = useState("");
   const [pulling, setPulling] = useState(false);
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {mounted.current = true; return () => { mounted.current = false; };}, []);
 
   const revision=useLiveRevision("deliveries",!readonly&&!cycle);
   const latest=useRef(0);
@@ -183,7 +187,7 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
   }, [cycle,refreshKey,revision,load]);
   const pick = (c: string) => { setHome(undefined); setCycle(c); onCycle?.(c); };
 
-  const header = <Header testID="incentives-back" title="حوافز التوصيل" detail="حافز فوق أجر التوصيل، في دورة شهر من تفعيلها، حسب نسبة تسليمك." backLabel={backLabel} onBack={onBack} />;
+  const header = <Header testID="incentives-back" title="حوافز التوصيل" detail={home?.summary ? "" : "حافز فوق أجر التوصيل، حسب نسبة تسليمك."} backLabel={backLabel} onBack={onBack} />;
   if (home === undefined && !loadError) {
     return <View style={{ flex: 1 }} testID="incentives-screen"><ScrollView contentContainerStyle={[s.content, { gap: 14 }]}>{header}<Waiting label="جارٍ حساب حافزك" /></ScrollView></View>;
   }
@@ -224,12 +228,13 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
   const settled = home.statement && !open;
   const total = settled ? home.statement!.amount : sm.expected;
   const bonus = settled ? home.statement!.bonus : sm.bonus;
+  const demo = simulateLate(sm, home.tiers, tryCount ?? 0);
+  const canTry = open && sm.denominator>0 && sm.late>0;
 
   return (
-    <View style={{ flex: 1 }} testID="incentives-screen">
+    <FinanceWindow title="حوافز التوصيل" onBack={onBack} backLabel={backLabel} testID="incentives-screen" closeID="incentives-back">
       <PullRefresh refreshing={pulling} onRefresh={refresh}>
-        <ScrollView contentContainerStyle={[s.content, { gap: 14, paddingBottom: 120 }]}>
-          {header}
+        <ScrollView contentContainerStyle={[s.content, { gap: 8, paddingBottom: 36 }]}>
 
           {home.history.length > 1 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: "row-reverse", gap: 8 }} accessibilityRole="tablist">
@@ -249,68 +254,98 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
           ) : null}
 
           <Reveal>
-            <View testID="incentive-hero" style={{ borderRadius: 24, padding: 18, gap: 12, backgroundColor: colors.navy }}>
-              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14 }}>
-                <IncentiveMedal tier={tierKey} size={76} label={sm.tier ? "الباقة " + sm.tier.name : "غير مصنف"} testID="incentive-medal" />
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text testID="incentive-cycle" style={{ color: colors.headerText, fontSize: 13 }}>الدورة {cy.cycle_no} · {cycleSpan(cy)}</Text>
-                  <Text testID="incentive-title" accessibilityRole="header" style={{ color: "#fff", fontSize: 22, lineHeight: 32, fontWeight: "700" }}>{head.title}</Text>
-                  {sm.denominator > 0 ? (
-                    <Text testID="incentive-ratio" style={{ color: "#fff", fontSize: 15 }}>
-                      نسبة التسليم <Text style={{ color: "#fff", fontWeight: "700", fontSize: 18 }}>{percent(sm.ratio_display)}</Text> ({sm.delivered} من {sm.denominator})
-                    </Text>
-                  ) : null}
+            <View testID="incentive-hero" style={{ borderRadius: 18, padding: 13, gap: 6, backgroundColor: colors.navy }}>
+              <View style={s.row}>
+                <Text testID="incentive-cycle" style={{color:"#fff",fontWeight:"700",flex:1}}>الدورة {cy.cycle_no}</Text>
+                <Text style={{color:colors.headerText,fontSize:12}}>{cycleSpan(cy)}</Text>
+              </View>
+              <View style={[s.row,{gap:9,flexWrap:"wrap"}]}>
+                <View style={{width:64,height:64,alignItems:"center",justifyContent:"center"}}>
+                  <Svg width={64} height={64} style={{position:"absolute"}} pointerEvents="none">
+                    <Circle cx={32} cy={32} r={29} stroke="#ffffff30" strokeWidth={5} fill="none"/>
+                    {!!sm.ratio&&<Circle cx={32} cy={32} r={29} fill="none" stroke={colors.accent} strokeWidth={5}
+                      strokeLinecap="round" strokeDasharray={[58*Math.PI,58*Math.PI]} strokeDashoffset={58*Math.PI*(1-sm.ratio)}
+                      transform="rotate(-90 32 32)"/>}
+                  </Svg>
+                  <IncentiveMedal tier={tierKey} size={38} label={sm.tier ? "الباقة " + sm.tier.name : "غير مصنف"} testID="incentive-medal" />
+                </View>
+                <View style={{flex:1,minWidth:95}}>
+                  {sm.denominator>0&&<Text testID="incentive-ratio" style={{fontWeight:"700",fontSize:23,color:"#fff"}}>{percent(sm.ratio_display)}</Text>}
+                  <Text testID="incentive-title" accessibilityRole="header" style={{color:"#fff",fontSize:13}}>{!sm.tier&&sm.denominator>0?"غير مصنف":head.title}{sm.denominator>0?" · "+sm.delivered+" من "+sm.denominator:""}</Text>
+                </View>
+                <View style={{alignItems:"center",maxWidth:"49%"}}>
+                  <Text style={{color:colors.headerText,fontSize:12}}>{open?"تقدير الدورة":"حافز الدورة"}</Text>
+                  <Text testID="incentive-expected" style={{color:"#fff",fontSize:15,fontWeight:"700"}}>{amount(total,sm.currency,hidden)}</Text>
                 </View>
               </View>
-              {sm.tier || settled ? <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
-                <AmountTile label="حافز الطلب" value={amount(sm.per_order, sm.currency, hidden)} testID="incentive-per-order" wide={narrow} />
-                <AmountTile label="الحافز الإضافي · مرة واحدة" value={amount(bonus, sm.currency, hidden)} testID="incentive-bonus" wide={narrow} />
-                <AmountTile label={open ? "المتوقع للدورة" : "حافز الدورة"} value={amount(total, sm.currency, hidden)} testID="incentive-expected" wide strong />
-              </View> : null}
-              {head.body ? <Text style={{ color: "#fff", fontSize: 14 }}>{head.body}</Text> : null}
-              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6 }}>
-                <Icon name={open ? "hourglass" : "info"} size={14} color={colors.headerText} />
-                <Text testID="incentive-state" style={{ color: colors.headerText, fontSize: 12, flex: 1 }}>
-                  {open ? `تنتهي الدورة في ${dayName(cy.ends_at)} (${daysLeft(cy.ends_at)}). ` : ""}{st.text}
-                </Text>
-              </View>
+              {!!(sm.tier||settled)&&<View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+                <AmountTile label="حافز الطلب" value={amount(sm.per_order, sm.currency, hidden)} testID="incentive-per-order" wide={narrow}/>
+                <AmountTile label="الإضافي مرة واحدة" value={amount(bonus, sm.currency, hidden)} testID="incentive-bonus" wide={narrow}/>
+              </View>}
+              <Text testID="incentive-state" style={{color:colors.headerText,fontSize:13}}>
+                {open?[sm.next_tier?"الهدف التالي · "+sm.next_tier.name+" "+percent(sm.next_tier.min_percent):head.body,daysLeft(cy.ends_at)].filter(Boolean).join(" · "):st.text}
+              </Text>
             </View>
           </Reveal>
-
           <Reveal delay={still ? 0 : 60}>
-            <Card style={{ gap: 12 }} testID="incentive-ladder">
-              <Text accessibilityRole="header" style={{ fontWeight: "700" }}>باقات هذه الدورة</Text>
+            <View style={{padding:7,borderRadius:14,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1}} testID="incentive-ladder">
               <TierLadder tiers={home.tiers.map((t) => ({ key: t.key as MedalTier, name: t.name, min: t.min }))} current={tierKey} ratio={sm.ratio}
                 values={values} bonuses={bonuses} hidden={hidden} />
-              <Text style={{ fontSize: 12, color: colors.muted }}>
-                تُحتسب أعلى باقة بلغتها نسبتك في نهاية الدورة: حافزها عن كل طلب مسلَّم، وحافزها الإضافي مرة واحدة. تحت {percent(home.tiers[0]?.min_percent ?? null)} أنت «غير مصنف» بلا حافز.
-              </Text>
-            </Card>
+            </View>
           </Reveal>
-
+          {canTry&&<Pressable testID="incentive-simulate" accessibilityRole="button" onPress={()=>simulate(1)}
+            style={({pressed})=>[s.row,{minHeight:52,gap:9,paddingHorizontal:9,borderRadius:12,backgroundColor:pressed?colors.soft:colors.card}]}>
+            <Icon name="chart" color={colors.primary} size={20}/>
+            <View style={{flex:1}}>
+              <Text style={{fontWeight:"700"}}>{sm.next_tier?"كيف أصل للباقة التالية؟":"ما أثر التسليم على نسبتي؟"}</Text>
+              <Text style={[s.muted,{fontSize:12}]}>جرّب أثر تسليم الطلبات المتأخرة</Text>
+            </View>
+            <Icon name="chev" size={16}/>
+          </Pressable>}
+          {canTry&&tryCount!==null&&<Modal visible transparent onRequestClose={()=>simulate(null)}>
+            <Sheet edge title="أثر التسليم على نسبتك" onClose={()=>simulate(null)}
+              footer={<PillButton label="عرض الطلبات المتأخرة" icon="hourglass" onPress={()=>{simulate(null);onOrders(cy.id,cycleSpan(cy),"late",open);}} grow/>}>
+              <Text>{sm.next_tier?"الباقة التالية · "+sm.next_tier.name+" من "+percent(sm.next_tier.min_percent):head.body}</Text>
+              <Text style={s.muted}>اختر عدد التسليمات من الطلبات المتأخرة ({sm.late})</Text>
+              <View style={[s.row,{justifyContent:"center",gap:12}]}>
+                <Pressable style={s.iconButton} accessibilityRole="button" accessibilityLabel="زيادة طلب" disabled={demo.n>=sm.late} onPress={()=>simulate(demo.n+1)}><Text style={{fontSize:22}}>+</Text></Pressable>
+                <Text style={{fontWeight:"700",fontSize:22}}>{demo.n}</Text>
+                <Pressable style={s.iconButton} accessibilityRole="button" accessibilityLabel="إنقاص طلب" disabled={!demo.n} onPress={()=>simulate(demo.n-1)}><Text style={{fontSize:22}}>−</Text></Pressable>
+              </View>
+              <Reveal key={demo.n}>
+                <View accessibilityLiveRegion="polite" style={{backgroundColor:colors.soft,padding:12,borderRadius:14,gap:6}}>
+                  <Text style={{fontWeight:"700",fontSize:18}}>{percent(Math.floor(demo.ratio*1000)/10)} · {demo.tier?.name||"غير مصنف"}</Text>
+                  <Text>{sm.delivered+demo.n} من {sm.denominator} طلباً · محاكاة فقط، لا تغيّر الحافز أو حالة الطلبات.</Text>
+                </View>
+              </Reveal>
+            </Sheet>
+          </Modal>}
           {open && sm.denominator > 0 ? (
             <PillButton testID="incentive-affecting" label={affecting ? `الطلبات المؤثرة (${affecting})` : "الطلبات المؤثرة"} icon="hourglass"
               onPress={() => onOrders(cy.id, cycleSpan(cy), "affecting", open)} grow />
           ) : null}
 
-          <Card style={{ gap: 4 }} testID="incentive-counts">
-            <Text accessibilityRole="header" style={{ fontWeight: "700", marginBottom: 4 }}>حساب النسبة</Text>
+          <Card style={{ gap: 4,padding:10 }} testID="incentive-counts">
+            <View style={[s.row,{flexWrap:"wrap",columnGap:9}]}>
             {countRows.map((r, i) => {
               const n = (sm as unknown as Record<string, number>)[r.key === "cancel_counted" ? "cancelled" : r.key] ?? 0;
               return (
-                <Stagger key={r.key} index={i} group={"incentive-counts-" + cy.id}>
+                <View key={r.key} style={{flexBasis:i===4||narrow?"100%":"47%",flexGrow:1}}>
+                <Stagger index={i} group={"incentive-counts-" + cy.id}>
                   <Pressable testID={"incentive-count-" + r.key} accessibilityRole="button" accessibilityLabel={`${r.label}: ${n}. افتح الطلبات`}
                     onPress={() => onOrders(cy.id, cycleSpan(cy), r.key, open)}
                     style={({ pressed }) => [s.row, { minHeight: 48, paddingVertical: 6, borderTopWidth: i ? 1 : 0, borderColor: colors.border, opacity: pressed ? 0.7 : 1 }]}>
-                    <Icon name={r.icon} size={20} color={colors.primary} />
-                    <Text style={{ flex: 1 }}>{r.label}</Text>
-                    <Text style={{ fontWeight: "700", fontSize: 17 }}>{n}</Text>
+                    <Text style={{ flex: 1,fontSize:14,fontWeight:"700" }}>{r.label}</Text>
+                    <Text style={{fontWeight:"700",fontSize:13,color:colors.primary,backgroundColor:colors.soft,paddingHorizontal:6,borderRadius:8}}>{n}</Text>
                     <Icon name="chev" size={16} color={colors.muted} />
                   </Pressable>
                 </Stagger>
+                </View>
               );
             })}
+            </View>
             <Text style={{ fontSize: 12, color: colors.muted, marginTop: 6 }}>
+              تُحتسب أعلى باقة بلغتها عند نهاية الدورة، وحافزها الإضافي مرة واحدة بعد مراجعة الإدارة.{" "}
               النسبة = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة). طلبات الشحن لا تدخل الحساب.
               {sm.needs_review ? ` ${sm.needs_review} طلب بانتظار تصنيف الإدارة.` : ""}
             </Text>
@@ -412,7 +447,7 @@ export function IncentivesScreen({ hidden, readonly, backLabel, onBack, onOrders
           <Text style={{ fontSize: 12, color: colors.muted, textAlign: "center" }}>آخر حساب {date(sm.computed_at || sm.measured_at)}</Text>
         </ScrollView>
       </PullRefresh>
-    </View>
+    </FinanceWindow>
   );
 }
 
@@ -498,7 +533,7 @@ export function AffectingOrders({ cycle, span, open, initial, readonly, backLabe
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const restored = useRef(false);
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {mounted.current = true; return () => { mounted.current = false; };}, []);
   const memoryKey = cycle + ":" + group;
 
   const load = useCallback(async (more = false) => {
