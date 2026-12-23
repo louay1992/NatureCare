@@ -665,7 +665,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
   const policies = useServiceAreas(!wallet && !confirmationId && (stage === "place" || stage === "review"));
   const policy = policies?.[sales.area || ""];
   const receiptId = confirmationId || (queued?.state === "sent" ? queued.orderId : "");
-  const receiptService = useServiceOrder(receiptId || "", Boolean(receiptId && !wallet && !confirmationWallet));
+  const { info: receiptService, refresh: refreshReceipt } = useServiceOrder(receiptId || "", Boolean(receiptId && !wallet && !confirmationWallet));
   const disputed = receiptService?.approval === "dispute" || receiptService?.approval === "unknown";
   const serviceReview = !!q && !shipped && !wallet && !recovering && !!policy;
   const [delivery,setDelivery] = useState<{quote:typeof q;payer:Payer;checked:boolean;version?:string}>();
@@ -843,7 +843,7 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           ? "عاد الاتصال واستلم النظام الطلب."
           : "يُرسل تلقائياً حين يعود الاتصال، بالمعرّف نفسه فلا يتكرر. إن تغيّر السعر نطلب موافقتك أولاً."}</Txt>
       </View>
-      {sent && <OrderServiceStatus info={receiptService} hideAmounts={hideAmounts} />}
+      {sent && <OrderServiceStatus info={receiptService} onRefresh={refreshReceipt} hideAmounts={hideAmounts} />}
       <OutboxCard entry={queued} hideAmounts={hideAmounts} actions={outboxActions} receipt />
       {newOrder && <Button title="طلب جديد" icon={Plus} onPress={newOrder} />}
       {backToOrders && <Button title="العودة إلى طلباتي" variant="ghost" onPress={backToOrders} />}

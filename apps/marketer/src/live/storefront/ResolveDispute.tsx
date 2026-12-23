@@ -20,6 +20,7 @@ export function ResolveDispute({
 }) {
   const [reason, select] = useState<string | null>(null);
   const [saving, busy] = useState(false);
+  const [saved, markSaved] = useState(false);
   const [message, show] = useState("");
   const lock = useRef(false);
   async function submit() {
@@ -33,8 +34,7 @@ export function ResolveDispute({
         p_revision: revision,
         p_data: { reason, total, contacted: true },
       });
-      show("تم حل الاعتراض");
-      select(null);
+      markSaved(true);
       onRefresh?.();
     } catch (e) {
       show((e as Error).message);
@@ -43,6 +43,7 @@ export function ResolveDispute({
       busy(false);
     }
   }
+  if (saved) return <Txt accessibilityLiveRegion="polite">تم حل الاعتراض</Txt>;
   return (
     <View style={{ gap: 8 }}>
       {reason === null ? (

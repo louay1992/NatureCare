@@ -125,7 +125,8 @@ export function useServiceOrder(id: string, active: boolean) {
     const timer = setTimeout(refresh, wait);
     return () => clearTimeout(timer);
   }, [active, shown, state, refresh, failed]);
-  return active ? shown : null;
+  // A local decision should not wait for a broadcast or the fallback polling interval.
+  return { info: active ? shown : null, refresh };
 }
 
 /** The Express areas (spec C1.4): no Realtime topic. Read on entering the place or review stage, on each return to the

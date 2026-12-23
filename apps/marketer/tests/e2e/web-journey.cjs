@@ -175,7 +175,7 @@ const server = http.createServer((q, r) => {
   const followup = width === 390 && height === 800 && process.env.TRACKING_JOURNEY === "1";
   const ticket = "12341234-abcd-4321-9988-111111111111";
   const message = "تم إنشاء طلبك رقم 102 لدى NatureCare. التأكيد اختياري.\nhttps://order.nature-care.net/#" + ticket;
-  let response = "pending", draftRequests = 0;
+  let response = "pending", draftRequests = 0, settled = 0;
   if (["dual", "reprice", "additional"].includes(offersReview?.limitedState)) await page.clock.install();
   // The reviews reload to open the app afresh. The address now names the screen she was on (src/live/web/routes.ts) and
   // a plain reload reopens it, so drop it first; the restore itself is covered by tests/e2e/web-navigation.cjs.
@@ -208,9 +208,19 @@ const server = http.createServer((q, r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (dayReview && (u.pathname.endsWith("/functions/v1/nature-ai") || u.pathname.endsWith("/nature_ai_initiative"))) return j(dayReview.reply(r.request().postDataJSON()));
     if (followup && u.pathname.endsWith("/express_my_order") && r.request().postDataJSON().p_order === "o2") {
-      return j({id:"o2", number:102, total:55000, fee:5000, phase:"regular", approval:response, response:{
-        approval:response, revision:1, can_share:response==="pending", required:true, consent:true,
-      }});
+      const dispute = response === "dispute";
+      return j({id:"o2", number:102, total:55000, fee:5000, phase:"regular", approval:response,
+        dispute:dispute ? {agreed:52000,shown:55000,difference:3000,issues:[]} : null, response:{
+          approval:response, revision:dispute || response==="resolved" ? 2 : 1, can_share:response==="pending",
+          required:false, consent:true, can_settle:dispute, issue:dispute ? "price" : null,
+        }});
+    }
+    if (followup && u.pathname.endsWith("/express_staff")) {
+      assert.deepEqual(r.request().postDataJSON(), {p_order:"o2",p_revision:2,p_action:"settle",
+        p_data:{reason:"clarified",total:55000,contacted:true}});
+      settled++;
+      response="resolved";
+      return j({ok:true});
     }
     if (followup && u.pathname.endsWith("/express_order_link")) {
       const arg = r.request().postDataJSON();
@@ -1281,7 +1291,24 @@ const server = http.createServer((q, r) => {
       await page.evaluate(()=>{window.open=window.originalOpen;delete window.originalOpen;delete window.receiptTarget;});
     }
   }
+  // A dispute on a revised order. No live signal, customer revisit or captain action follows settlement.
+  if (followup) response = "dispute";
   await page.getByRole("button", { name: "فتح تفاصيل الطلب", exact: true }).click();
+  if (followup) {
+    const action = name => page.getByRole("button", { name, exact:true }).filter({ visible:true }).first();
+    const warning = page.getByText("اعتراض على المبلغ · التنفيذ موقوف", { exact:true }).first();
+    await warning.waitFor();
+    await action("حل الاعتراض").click();
+    assert.equal(await action("تم حل الاعتراض").isDisabled(), true);
+    await action("توضيح سوء فهم").click();
+    assert.equal(settled,0);
+    await action("تم حل الاعتراض").click();
+    await warning.waitFor({state:"hidden",timeout:6000});
+    await page.getByText("تم حل الاعتراض",{exact:true}).first().waitFor({timeout:6000});
+    assert.equal(settled,1);
+    assert.equal(await action("حل الاعتراض").count(),0);
+    console.log("Seller resolved the dispute once. Detail refreshed without a live signal.");
+  }
   assert.equal(submitted, 1);
   assert.equal(submissionIds.length, 3);
   assert.equal(new Set(submissionIds).size, 1);

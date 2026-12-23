@@ -606,7 +606,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
   const hide = (n: number) => (hideAmounts ? "••••" : formatMoney(n));
   const followup = useOrderFollowup(o, revision);
   const hold = useHeldOrders()[o.id];
-  const serviceOrder = useServiceOrder(o.id,!offline && !shipping);
+  const { info: serviceOrder, refresh: refreshService } = useServiceOrder(o.id,!offline && !shipping);
   return (
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       <Card>
@@ -637,7 +637,7 @@ export function OrderDetail({ order: o, hideAmounts, onRefresh, busy, actionCard
         {followup.failed && <Banner tone="warning" message="تعذّر تحميل موعد التوصيل."
           action={{ title: "إعادة تحميل الموعد", onPress: followup.retry }} />}
       </Card>
-      <OrderServiceStatus onRefresh={onRefresh} hideAmounts={hideAmounts} info={serviceOrder}/>
+      <OrderServiceStatus onRefresh={() => { refreshService(); onRefresh(); }} hideAmounts={hideAmounts} info={serviceOrder}/>
       {shipping && <ShippingBlock order={o} shipping={shipping} offline={offline} />}
       {hold && ["new", "assigned"].includes(o.status) && <OrderHoldCard hold={hold} />}
       <OrderReturnsCard order={o} hideAmounts={hideAmounts} />
