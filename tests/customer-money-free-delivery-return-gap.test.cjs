@@ -1,11 +1,12 @@
-// A full return through the console's older path (return_order) of an order whose delivery was waived by an offer
-// (migration-reviewer, 23 December 2026): the waived delivery stays the company's, so the customer gets back all she
-// paid, the captain owes nothing, and the console's reconciliation reads balanced.
+// A full return of an order whose delivery an offer waived (migration-reviewer, 23 December 2026). The company bears the
+// waived delivery and the captain's wage stays the whole delivery fee (20261207150000, rules 6 and 7), so after the
+// return the company owes him the waived part. His custody today goes back to 0, not below it, so he would lose it: the
+// console's reconciliation must read «not balanced» on this order until the custody is settled, not hide the gap.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {shop,id}=require('./customer-fixture.cjs');
 
-test('customer money | a full older-path return of an order with free delivery reconciles',async t=>{
+test('customer money | a full return of a free-delivery order is flagged while the captain is short his wage',async t=>{
  const {c,codes,customer,call}=await shop(t);
  await c.call('admin','select admin_save_customer_threshold($1,$2::jsonb)',[null,JSON.stringify({active:true,title:'توصيل مجاني',min_total:100,free_delivery:true})]);
  const ahmad=await customer('0944300011','أحمد');
@@ -17,7 +18,9 @@ test('customer money | a full older-path return of an order with free delivery r
  await c.deliver(o.id);
  await c.giveBack(o.id);
  const r=await c.call('admin','select admin_order_reconciliation($1)',[o.id]);
+ // She gets back all she paid; the captain collected 223 for the products and gave them back, and kept nothing of his 7.
  assert.deepEqual(r.customer,{paid:230,returned:230,net:0});
  assert.deepEqual(r.captain,{collected:223,returned:223,owes:0});
- assert.equal(r.balanced,true);
+ assert.equal(r.fees.total,7);
+ assert.equal(r.balanced,false);
 });
