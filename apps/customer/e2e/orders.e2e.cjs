@@ -273,7 +273,7 @@ test("every width from 320 to a wide desktop: the list, an order on its way, and
     await id(page, "order-receipt").waitFor();
     assert.ok(await overflow() <= 0, `${w}: the receipt has no sideways scroll`);
     if (w === 390) {
-      assert.match(await id(page, "receipt-returned-lines").innerText(), /القطع المُرجعة[\s\S]*كريم الورد[\s\S]*١ × ١١٥ ل\.س[\s\S]*− ١١٥ ل\.س/);
+      assert.match(await id(page, "receipt-returned-lines").innerText(), /القطع المُرجعة[\s\S]*كريم الورد[\s\S]*١ × ١١٥\sل\.س[\s\S]*− ١١٥\sل\.س/);
       assert.match(await id(page, "receipt-total").innerText(), /٢٨٨/);
       assert.match(await id(page, "receipt-returned").innerText(), /١١٥/);
       assert.match(await id(page, "receipt-net").innerText(), /الصافي بعد الإرجاع[\s\S]*١٧٣/);

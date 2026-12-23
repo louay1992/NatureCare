@@ -32,10 +32,10 @@ async function recall<T>(key: string): Promise<Kept<T> | null> {
 }
 
 /** Why a read failed, in her words. */
-function failure(error: unknown): { kind: "signedOut" } | { kind: "offline" | "server"; message: string } {
+function failure(error: unknown, one = false): { kind: "signedOut" } | { kind: "offline" | "server"; message: string } {
   if (error instanceof AccountError && signedOutError(error.code)) return { kind: "signedOut" };
   if (error instanceof AccountError && error.code === "offline") return { kind: "offline", message: error.message };
-  return { kind: "server", message: "تعذّر قراءة طلباتك الآن. أعد المحاولة بعد قليل." };
+  return { kind: "server", message: one ? "تعذّر قراءة هذا الطلب الآن. أعد المحاولة بعد قليل." : "تعذّر قراءة طلباتك الآن. أعد المحاولة بعد قليل." };
 }
 
 /** One order changed: the cards of it in every kept tab follow, so Back to the list shows its new state. */
@@ -199,7 +199,7 @@ export function useOrder(id: string, session: number) {
         setState((s) => ({ phase: "ready", order: next, stale: null, refreshing: false,
           news: text ? { text, seq: ++seq.current } : s.phase === "ready" ? s.news : null }));
       } catch (error) {
-        const why = failure(error);
+        const why = failure(error, true);
         if (why.kind === "signedOut") { setState({ phase: "signedOut" }); return; }
         const kept = views.get(`${user}|${id}`) ?? (current.current ? { value: current.current, at: "" } : await recall<OrderDetail>(storeKey));
         setState(kept && kept.value ? { phase: "ready", order: kept.value, stale: kept.at || new Date().toISOString(), refreshing: false, news: null } : { phase: "failed", ...why });

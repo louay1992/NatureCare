@@ -141,7 +141,7 @@ test("where it goes, the order's own link, the next page and the empty tabs", ()
 });
 
 test("«ماذا بعد؟» follows the stage, names the amount when she pays next, and never promises an hour", () => {
-  assert.match(nextWords(detail({ stage: "on_the_way" })), /المبلغ عند الاستلام ٢٣١ ل\.س/);
+  assert.match(nextWords(detail({ stage: "on_the_way" })), /المبلغ عند الاستلام ٢٣١\sل\.س/);
   assert.match(nextWords(detail({ stage: "postponed", appointment: { kind: "proposed", from: "2026-12-25T13:00:00Z", to: null } })), /الموعد المقترح/);
   assert.match(nextWords(detail({ stage: "ship_failed" })), /معرض سارة/);
   assert.match(nextWords(detail({ stage: "cancelled" })), /لا يُطلب منك أي مبلغ/);
