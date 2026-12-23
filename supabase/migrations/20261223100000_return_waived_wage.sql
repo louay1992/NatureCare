@@ -19,14 +19,14 @@
 --      posts nothing, and a unique index refuses a second one. The entry stays with the captain who delivered.
 --   3) The readers that do not read the ledger agree with it: the captain_balances view (its balance counts the waived
 --      part owed to him), the custody audit's expected side, and rebuild_custody (a restore keeps the entry).
---   4) What the wage is read from stays as it was posted (nc_return_wage_frozen): a returned order that owes its
+--   4) What the wage is read from stays as it was posted (zzz_return_wage_frozen): a returned order that owes its
 --      captain the wage keeps its captain and its waived delivery, so the ledger and the readers never part.
 --   admin_order_reconciliation needs no change: the entry is a collection_adjust on the order, so the captain owes
 --   -delivery_discount and the order reads balanced because the money is right.
 -- Unchanged: an ordinary delivery, a shipping order, a partial return (it already keeps the wage), the shares, the
 -- points and the customer's refund. No existing row is changed or backfilled.
 --
--- To undo: drop the trigger nc_return_wage_frozen and its function, drop the index custody_return_wage_once, restore
+-- To undo: drop the trigger zzz_return_wage_frozen and its function, drop the index custody_return_wage_once, restore
 -- trg_custody_order from 20261215000900, the captain_balances
 -- view without `- public.captain_return_wages(id)`, custody_audit_snapshot and rebuild_custody without the returned
 -- union, then drop public.captain_return_wages(uuid) and naturecare_private.order_return_wage(public.orders). Entries
@@ -76,8 +76,9 @@ begin
   return new;
 end $$;
 revoke all on function naturecare_private.trg_return_wage_frozen() from public, anon, authenticated;
-create trigger nc_return_wage_frozen before update on public.orders
-  for each row execute function naturecare_private.trg_return_wage_frozen();
+-- Named to run after every other BEFORE trigger on orders (they run in name order), so it sees the row as it is written.
+create trigger zzz_return_wage_frozen before update on public.orders
+  for each row when (old.status in ('delivered', 'returned')) execute function naturecare_private.trg_return_wage_frozen();
 
 -- 2) Posted once, when the order comes back ------------------------------------------------------------------------
 create unique index custody_return_wage_once on naturecare_private.custody_entries(order_id)
