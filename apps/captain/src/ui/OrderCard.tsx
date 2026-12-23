@@ -1,3 +1,6 @@
+import { useTapGuard } from "./useTapGuard";
+import { useAnimatedRef } from "react-native-reanimated";
+import { ProductCheck } from "./OrderChecks";
 import { CustomerReply } from "./CustomerReply";
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { isShipping, shippingActionLabel, shippingAmounts, shippingOps, trackingLink } from "../domain/shipping";
@@ -5,6 +8,7 @@ import { ShippingBadge } from "./ShippingBadge";
 import { isResting } from "./shippingBadgeCore";
 import React, { useContext, useEffect, useState } from "react";
 import {
+  Modal,
   AccessibilityInfo,
   Animated,
   Platform,
@@ -16,7 +20,7 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { Text, Icon, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
+import { Sheet, Text, Icon, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
 import { CustomerChannelMark, DuplicateMark, duplicateNumbers, ease, isCustomerChannel, isTrustedCustomer, TrustedMark } from "@naturecare/ui";
@@ -33,7 +37,7 @@ import type { StockHold } from "../domain/supply";
 import { ReadyStrip, WaitStrip } from "./WaitSupply";
 import type { OrderWaitLine } from "../domain/wait-supply";
 import { canEditItems, canHandOff } from "../domain/operations";
-import type { Order, PriceRequest, Status } from "../domain/types";
+import type { Order, PriceRequest, Status, Stock } from "../domain/types";
 import {
   cashDue,
   date,
@@ -105,6 +109,8 @@ function Pin({ saved, onPress }: { saved: boolean; onPress: () => void }) {
 export function OrderCard({
   order: o,
   customerReply,
+  joined,
+  stock,
   currency,
   business,
   country,
@@ -139,6 +145,8 @@ export function OrderCard({
 }: {
   order: Order;
   customerReply?: OrderReply;
+  joined?: "last" | "middle";
+  stock?:Stock[];
   currency: string;
   business: string;
   country: string;
@@ -185,6 +193,9 @@ export function OrderCard({
   statusShown?: boolean;
 }) {
   const { colors, s } = useTheme();
+  const protectedGroup=useAnimatedRef<View>();
+  const {events,isTap}=useTapGuard();
+  const [images,setImages]=useState(false);
   const { prefs } = useContext(UiContext),
     [expanded, setExpanded] = useState(prefs.cards === "detailed"),
     [copied, setCopied] = useState(false);
@@ -202,8 +213,8 @@ export function OrderCard({
     0,
   );
   const isOpen = openStatuses.includes(o.status);
-  const stopped = customerReply?.approval === "dispute" || customerReply?.approval === "unknown";
-  const waiting = stopped || customerReply?.review || (customerReply?.required && customerReply.approval === "pending");
+  const stopped = customerReply?.approval === "dispute" || customerReply?.approval === "unknown" || customerReply?.review;
+  const waiting = stopped || (customerReply?.required && customerReply.approval === "pending");
   const full = expanded,
     k = statuses[o.status],
     proposedAction = primaryAction(o.status),
@@ -280,6 +291,14 @@ export function OrderCard({
   const density = prefs.cardDensity,
     dense = density === "dense",
     comfy = density === "comfortable";
+  const hasReply = !!customerReply && !isShipping(o) && isOpen;
+  const compactReply=hasReply&&!comfy;
+  const previousTotal=unseen(ops?.revision)?ops?.revision?.changes.find(c=>c.field==="total")?.before:undefined;
+  const changed=typeof previousTotal==="number"&&previousTotal!==Number(o.total);
+  const dueCall=compactReply&&!stopped&&!ops?.postpone&&ops?.call&&isDue(ops.call,ops.now)&&dial
+    ? "حان الاتصال · "+at(ops.call.due_at,ops.now) : undefined;
+  const checkRevision=changed&&onOps&&!stopped;
+  const shortcut=stopped?"سبب الإيقاف":checkRevision?"مراجعة التعديل":dueCall||(action?actionLabel:"فتح الطلب");
   const nameSize = dense ? 16 : comfy ? 20 : 18,
     amountSize = dense ? 17 : comfy ? 20 : 18,
     btn = comfy ? 48 : 44,
@@ -297,7 +316,7 @@ export function OrderCard({
   const when = cardAge(o.created_at, ops?.now);
   // The card's other actions in one menu (long press or «⋯»), in sections, without what the card already shows
   // (owner's review, 8 December 2026: twelve rows, three of them the card's own buttons).
-  const onCard = new Set(showContacts ? contactButtons.slice(0, shipping ? 1 : contactsShown).map((b) => b.icon) : []);
+  const onCard = new Set(showContacts ? contactButtons.slice(0, shipping || compactReply ? 1 : contactsShown).map((b) => b.icon) : []);
   const G = { ship: "الشحنة", talk: "تواصل ونسخ", order: "الطلب", follow: "المتابعة" };
   const actions: MenuAction[] = [
     // Shipping: the same path as the card's main button (no second button on the card), then tracking and the waybill.
@@ -314,12 +333,17 @@ export function OrderCard({
     ...(copyText ? [{ group: G.talk, label: "نسخ العنوان", icon: "copy", onPress: copyAddress }] : []),
     ...(onOps && isOpen && !actionsDisabled && (o.status === "no_answer" || o.status === "closed")
       ? [{ group: G.talk, label: "رسالة واتساب للزبون", icon: "wa", onPress: () => onOps("whatsapp", o) }] : []),
+    ...(compactReply ? [
+      {group:G.order,label:full?"طي المنتجات":"توسيع الطلب",icon:"box",onPress:()=>setExpanded(!full)},
+      ...(action&&!actionsDisabled?[{group:G.order,label:actionLabel,icon:travelIcon,onPress:()=>onAction(o,action)}]:[]),
+      ...(saved?[{group:G.talk,label:"فتح الموقع المحفوظ في الخرائط",icon:"pin",onPress:openPin}]:[]),
+    ]:[]),
     { group: G.order, label: "تفاصيل الطلب", icon: "eye", onPress: () => onDetail(o) },
     ...(wait?.length && onWait ? [{ group: G.order, label: "طرق توفير المنتجات", icon: "store", onPress: () => onWait(o) }] : []),
     ...(hold && onHold ? [{ group: G.order, label: "إجراء توفر المخزون", icon: "box", onPress: () => onHold(o) }] : []),
     ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ group: G.order, label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
-    ...(onPayment && officerConfirms(o) && !actionsDisabled ? [{ group: G.order, label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
-    ...(onPayment && canChangePayment(o) && !actionsDisabled ? [{ group: G.order, label: "تغيير طريقة الدفع", icon: "wallet", onPress: () => onPayment("method", o) }] : []),
+    ...(!stopped && onPayment && officerConfirms(o) && !actionsDisabled ? [{ group: G.order, label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
+    ...(!stopped && onPayment && canChangePayment(o) && !actionsDisabled ? [{ group: G.order, label: "تغيير طريقة الدفع", icon: "wallet", onPress: () => onPayment("method", o) }] : []),
     ...(ops?.revision && onOps ? [{ group: G.order, label: "سجل تعديلات الطلب", icon: "edit", onPress: () => onOps("revision", o) }] : []),
     ...(isOpen && !actionsDisabled ? [{ group: G.follow, label: "تغيير الحالة أو ملاحظة", icon: "flag", onPress: () => onStatus(o) }] : []),
     ...(onOps && isOpen && !actionsDisabled
@@ -383,18 +407,55 @@ export function OrderCard({
         amountLabel: isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen),
         place: address,
       }}>
-      {(openMenu) => (
+      {(openMenu) => {
+        const tools=compactReply?<View style={[s.row,{gap:0},dense&&{flex:1,justifyContent:"space-around"}]}>
+          {!!o.order_items.length&&<Pressable accessibilityRole="button" testID={"card-eye-"+o.id} accessibilityLabel={"صور منتجات الطلب "+o.order_no}
+            onPress={e=>{if(isTap(e))setImages(true)}} style={[styles.quick, {width:width<=350?44:48}]}><Icon name="eye" size={19}/></Pressable>}
+          {showContacts&&!!dial&&<Pressable accessibilityRole="button" accessibilityLabel="اتصال" onPress={e=>{if(isTap(e))link("tel:"+dial)}}
+            style={[styles.quick,{width:width<=350?44:48}]}><View style={[styles.quickPhone,{backgroundColor:colors.successFill}]}><Icon name="phone" size={18} color={colors.green}/></View></Pressable>}
+          <Pressable accessibilityRole="button" accessibilityLabel={"إجراءات الطلب "+o.order_no} onPress={e=>{if(isTap(e))openMenu()}}
+            style={[styles.quick,{width:width<=350?44:48}]}><Icon name="more" size={20}/></Pressable>
+        </View>:null;
+        return (
     // Swipe shortcuts (8 December 2026): left calls the customer, right opens the status sheet. Both stay buttons on the
     // card and rows in its menu; the gesture only saves the reach.
     <SwipeActions
+      protectedGroup={hasReply?protectedGroup:undefined}
       testID={"swipe-" + o.id}
-      radius={20}
+      radius={joined?0:20}
       enabled={!changing && prefs.swipeOrder}
       haptics={prefs.haptics} quick={prefs.swipeFast} guardEdges={16}
       forward={dial ? { label: "اتصال", icon: <Icon name="phone" size={22} color="#fff" />, color: colors.primary, onAction: () => link("tel:" + dial) } : undefined}
       back={isOpen && !actionsDisabled ? { label: "الحالة", icon: <Icon name="flag" size={22} color="#fff" />, color: colors.navy, onAction: () => onStatus(o) } : undefined}
     >
-    <View testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, padding: dense ? 8 : comfy ? 16 : 12, gap: dense ? 3 : comfy ? 10 : 6 }]}>
+    <View {...(compactReply?events:{})} testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, padding: dense ? 8 : comfy ? 16 : 12, gap: dense ? 3 : comfy ? 10 : 6 },compactReply&&{gap:0,borderRadius:16,paddingTop:dense?5:6.15,paddingHorizontal:width<360?6:8,paddingBottom:0},joined&&{
+      borderRadius:0,borderTopWidth:0,borderBottomWidth:joined==="last"?1:0,borderColor:colors.primary,elevation:0,shadowOpacity:0,
+      borderBottomRightRadius:joined==="last"?16:0,borderBottomLeftRadius:joined==="last"?16:0,paddingHorizontal:width<360?8:dense?10:12,
+    }]}>
+      {compactReply?
+        <View style={[s.row,{gap:6,minHeight:49}]}>
+          <View style={{flex:1,minWidth:0}}>
+            <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب "+o.order_no} onLongPress={openMenu} onPress={e=>{if(isTap(e))onDetail(o)}}
+              style={[s.row,{gap:5,flexWrap:"wrap",minHeight:showAddress?26:48}]}>
+              <Text testID={"card-name-"+o.id} style={{fontWeight:"700",fontSize:width<360?14.4:15.84,flexShrink:1}}>{o.customer_name}</Text>
+              <Text style={{fontSize:13.54,color:colors.muted}}>#{o.order_no}</Text>
+              <Text style={{fontSize:11.64,color:t.ink,backgroundColor:t.fill,fontWeight:"700",paddingHorizontal:7,borderRadius:7}}>{k.label}</Text>
+              <TrustedMark variant="icon" trusted={isTrustedCustomer(o)} play={shippingVisible} testID={"trusted-"+o.id}/>
+              <CustomerChannelMark variant="icon" customer={isCustomerChannel(o)} play={shippingVisible} testID={"channel-"+o.id}/>
+            </Pressable>
+            {showAddress&&<Pressable onPress={e=>{if(isTap(e))onDetail(o)}} onLongPress={copyAddress} delayLongPress={400}
+              accessibilityLabel={copyText||"العنوان غير مكتمل"} accessibilityHint="اضغط مطولاً لنسخ العنوان">
+              <Text numberOfLines={1} style={{color:copied?colors.green:colors.muted,fontSize:13.2}}>{copied?"تم نسخ العنوان":address||"العنوان غير مكتمل"}</Text>
+            </Pressable>}
+          </View>
+          <View style={{maxWidth:"45%",alignItems:"flex-start"}}>
+            <Text adjustsFontSizeToFit minimumFontScale={.74} numberOfLines={1} style={{fontWeight:"700",fontSize:fitFont(money(cashDue(o),currency),width<360?15.4:16.96),
+              color:stopped?colors.red:o.payment_status==="paid"?colors.green:colors.text}}>
+              {stopped?"موقوف":o.payment_status==="paid"?"مدفوع":prefs.hideBalance?"•••••":<>{money(cashDue(o),"")}{!!currency&&<Text style={{fontWeight:"700",fontSize:12.04}}>{"\u00a0"+currency}</Text>}</>}
+            </Text>
+            <Text style={{fontSize:13.2,color:colors.muted}}>{countAr(pieces,PIECES)}</Text>
+          </View>
+        </View>:<>
       {/* Head: state, number · time · pieces, and the menu. Dense cards fold this into the name row. */}
       {!dense && (
         <View style={[s.row, { justifyContent: "space-between", gap: 6, minHeight: 28 }]}>
@@ -436,6 +497,7 @@ export function OrderCard({
           </Text>
         </View>
       </View>
+      </>}
       {/* Another open order has this customer's phone and these products: the captain checks before going. */}
       <DuplicateMark orders={duplicateNumbers(o)} play={shippingVisible} testID={"duplicate-" + o.id} />
       {/* The customer received two or more other orders. */}
@@ -446,7 +508,6 @@ export function OrderCard({
       {wait?.length && isOpen ? <WaitStrip testID={"wait-" + o.id} lines={wait} dense={dense} onPress={() => (onWait ? onWait(o) : onHold && hold ? onHold(o) : onDetail(o))} />
         : hold && isOpen ? <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />
         : ready && isOpen ? <ReadyStrip testID={"wait-ready-" + o.id} onDismiss={() => onReady?.(o)} /> : null}
-      {customerReply && !shipping && isOpen && <CustomerReply key={o.id + ":" + customerReply.revision} order={o.id} reply={customerReply} disabled={actionsDisabled} />}
       {/* Door delivery and the payment method; a prepaid order waiting for the money offers «تأكيد الدفع». */}
       <PaymentPills order={o} onConfirm={!stopped && onPayment && officerConfirms(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
       {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}
@@ -494,14 +555,14 @@ export function OrderCard({
       {/* 3.4: what needs attention on this order, in one compact row of pills (never a stack of bars). */}
       {ops && onOps && (() => {
         const pills: { key: string; icon: string; text: string; tone: "warning" | "info" | "danger" | "neutral"; kind: OpsAction; label: string }[] = [];
-        if (unseen(ops.revision)) pills.push({ key: "rev", icon: "edit", text: changeSummary(ops.revision!.changes, currency, money), tone: "warning", kind: "revision", label: "تعديل على الطلب: " + changeSummary(ops.revision!.changes, currency, money) });
+        if (unseen(ops.revision)) pills.push({ key: "rev", icon: "edit", text: compactReply&&changed?(prefs.hideBalance?"تغيّر المبلغ":"كان المطلوب "+money(previousTotal,currency)):changeSummary(ops.revision!.changes, currency, money), tone: "warning", kind: "revision", label: prefs.hideBalance?"مراجعة التعديل":"تعديل على الطلب " + changeSummary(ops.revision!.changes, currency, money) });
         if (ops.decision && ops.decision.status !== "open" && !ops.decision.seen) pills.push({ key: "dec", icon: "msg", text: "ردّت الإدارة — اعرض الرد", tone: "info", kind: "decision", label: "رد الإدارة على طلبك" });
         else if (ops.decision?.status === "open") pills.push({ key: "dec", icon: "msg", text: "بانتظار قرار الإدارة", tone: "neutral", kind: "decision", label: "طلبك بانتظار قرار الإدارة" });
         if (ops.postpone) {
           const p = ops.postpone, due = isDue(p, ops.now);
           pills.push({ key: "pp", icon: "hourglass", text: (due ? "تواصل الآن · " : "مؤجل · ") + windowLabel(p.deliver_from!, p.deliver_to, ops.now) + (p.confirmed ? " · مؤكد" : " · مقترح"),
             tone: due ? "danger" : "info", kind: due ? "outcome" : "postpone", label: "طلب مؤجل، التوصيل " + windowLabel(p.deliver_from!, p.deliver_to, ops.now) });
-        } else if (ops.call) {
+        } else if (ops.call && (!dueCall || checkRevision)) {
           const due = isDue(ops.call, ops.now);
           pills.push({ key: "call", icon: "hourglass", text: due ? "حان الاتصال · " + relative(ops.call.due_at, ops.now) : "متابعة " + at(ops.call.due_at, ops.now),
             tone: due ? "danger" : "neutral", kind: due ? "outcome" : "call", label: due ? "حان موعد الاتصال بالزبون" : "موعد الاتصال " + at(ops.call.due_at, ops.now) });
@@ -530,7 +591,7 @@ export function OrderCard({
         );
       })()}
       {/* Dense: one line of where to go, with the expand and the menu at its end. */}
-      {dense && (
+      {!compactReply && dense && (
         <View style={[s.row, { gap: 6, minHeight: 28 }]}>
           <Pin saved={!!saved} onPress={openPin} />
           <Pressable onLongPress={copyAddress} delayLongPress={400} accessibilityRole="text" accessibilityLabel={copyText || "لا يوجد عنوان مسجّل"}
@@ -553,7 +614,7 @@ export function OrderCard({
       )}
       {comfy && <View style={[s.row, { justifyContent: "flex-start" }]}>{expand}</View>}
       {/* Where to go and what the marketer asked; one line each except in the comfortable card. */}
-      {!dense && (showAddress || (showNote && !!note)) && (
+      {!compactReply && !dense && (showAddress || (showNote && !!note)) && (
         // Comfortable cards show the full address as a way into the order; compact and dense show one line, and the
         // name or «⋯» opens the order.
         <Pressable disabled={!comfy} accessibilityRole={comfy ? "button" : undefined} accessibilityHint={comfy ? "يفتح تفاصيل الطلب كاملة" : undefined} onPress={() => onDetail(o)} style={[styles.location, wideText && styles.largeTextLocation, !comfy && { paddingVertical: 0, gap: 2 }]}>
@@ -583,11 +644,14 @@ export function OrderCard({
           )}
         </Pressable>
       )}
+      {compactReply && showNote && !!note && <Text style={{color:colors.warning,fontSize:13}} numberOfLines={1}>{note}</Text>}
       {showItems && (
         <Text numberOfLines={comfy ? 3 : 1} style={[styles.caption, { color: colors.text, fontSize: 13, lineHeight: 22 }]}>
           {o.order_items.map((i) => `${i.qty}× ${i.products.name}${sachetMark(i.products)}${isFreeItem(i) ? " (هدية)" : ""}`).join("، ")}
         </Text>
       )}
+      {hasReply&&<CustomerReply order={o.id} reply={customerReply} disabled={actionsDisabled} protect={protectedGroup}
+        adjacent={dense?tools:null} due={!checkRevision?dueCall:undefined} amountChanged={changed} info={{number:o.order_no,total:o.total,paid:o.payment_status==="paid",area:ops?.area,order:o,currency}}/>}
       {full && (
         <Motion identity={o.id + "expanded"} fill={false}>
           <View style={{ gap: 10 }}>
@@ -664,7 +728,26 @@ export function OrderCard({
         </Motion>
       )}
       {/* Actions: the stage's main action, the state, and the contacts the captain keeps on his cards. */}
-      {(action || isOpen || showContacts) && (
+      {compactReply&&!dense&&<View style={[s.row,{gap:2,marginTop:1}]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={shortcut+" للطلب "+o.order_no} disabled={!!action&&actionsDisabled&&!checkRevision&&!dueCall}
+          onPress={e=>{
+            if(!isTap(e))return;
+            if(stopped)return onDetail(o);
+            if(checkRevision)return onOps("revision",o);
+            if(dueCall)return link("tel:"+dial);
+            return action?onAction(o,action):onDetail(o);
+          }} style={({pressed})=>[s.row,{minHeight:48,gap:6,flex:1,opacity:pressed||action&&actionsDisabled?.65:1}]}>
+          <Icon name={stopped?"lock":checkRevision?"edit":dueCall?"clock":action?travelIcon:"box"} size={17} color={stopped?colors.red:checkRevision?colors.warning:colors.primary}/>
+          <Text style={{flexShrink:1,color:stopped?colors.red:checkRevision?colors.warning:colors.primary,fontSize:12.96,fontWeight:"700"}}>{shortcut}</Text>
+        </Pressable>
+        {tools}
+      </View>}
+      {images&&<Modal visible transparent onRequestClose={()=>setImages(false)}>
+        <Sheet title={"صور الطلب #"+o.order_no} onClose={()=>setImages(false)}>
+          <ProductCheck key={JSON.stringify(o.order_items.map(i=>[i.id,i.product_id,i.qty]))} order={o} stock={stock??[]} onExit={()=>setImages(false)}/>
+        </Sheet>
+      </Modal>}
+      {!compactReply&&(action || isOpen || showContacts) && (
         // A shipping card keeps one row: the main button (full label, up to two lines) and the call button; WhatsApp, the map
         // and the state live in «⋯» (one primary action per card, like a status list's single action per row).
         <View style={[s.row, { gap: 6 }, { borderTopWidth: comfy ? StyleSheet.hairlineWidth : 0, borderColor: colors.border, paddingTop: comfy ? 10 : 2 }]}>
@@ -722,12 +805,14 @@ export function OrderCard({
       )}
     </View>
     </SwipeActions>
-      )}
+      );}}
     </LongPressMenu>
   );
 }
 
 const styles = StyleSheet.create({
+  quick:{minHeight:48,alignItems:"center",justifyContent:"center"},
+  quickPhone:{width:40,height:34,borderRadius:11,alignItems:"center",justifyContent:"center"},
   card: {
     borderWidth: 1,
     borderRadius: 20,
