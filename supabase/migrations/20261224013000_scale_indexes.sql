@@ -30,3 +30,9 @@ create index if not exists price_requests_order on public.price_requests (order_
 -- Notices that name an order or a product.
 create index if not exists marketer_notices_order on naturecare_private.marketer_notices (order_id) where order_id is not null;
 create index if not exists marketer_notices_product on naturecare_private.marketer_notices (product_id) where product_id is not null;
+-- A captain's balance adds up his reward deliveries and his incentive entries.
+create index if not exists reward_delivery_payments_captain on naturecare_private.reward_delivery_payments (captain_id, created_at);
+create index if not exists captain_incentive_ledger_captain on naturecare_private.captain_incentive_ledger (captain_id);
+-- The console opens with the last 100 payments and the last 100 admin notices. The existing indexes start with a captain.
+create index if not exists captain_payments_created on public.captain_payments (created_at desc);
+create index if not exists notifications_audience_created on public.notifications (audience, created_at desc);

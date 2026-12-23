@@ -338,17 +338,15 @@ export class ConsoleBackend {
   orders(filters,offset,limit=50){return this.rpc('admin_order_directory',{p_filters:filters,p_limit:limit,p_offset:offset});}
   orderFull(id){return this.rpc('admin_order_details',{p_order:id});}
   // The newest 5,000 orders with their items, 500 at a time: one call for all of them outlives the server's 8 seconds.
-  // An order that arrives meanwhile moves the others down one place, so an order seen before is skipped.
+  // Each page starts from the last order held, so orders that come or go meanwhile neither repeat one nor hide one.
   async orderExport(filters,onPage=()=>{}){
-    const seen=new Set(),file={total:0,truncated:false,orders:[],items:[]};
-    for(let offset=0;offset<5000;offset+=500){
-      const r=await this.request('admin_order_export',{p_filters:filters,p_limit:500,p_offset:offset});
+    const file={total:0,truncated:false,orders:[],items:[]};
+    for(let last;file.orders.length<5000;last=file.orders.at(-1)){
+      const r=await this.request('admin_order_export',{p_filters:filters,p_limit:500,p_after_at:last?.created_at??null,p_after_id:last?.id??null});
       // A server without pages yet (20261224023000) gives the file in one call.
       if(r.error?.code==='PGRST202')return this.rpc('admin_order_export',{p_filters:filters,p_limit:5000});
       if(r.error)throw Error(r.error.message||'تعذر التصدير.');
-      const fresh=r.data.orders.filter(o=>!seen.has(o.id)),numbers=new Set(fresh.map(o=>o.order_no));
-      for(const o of fresh)seen.add(o.id);
-      file.orders.push(...fresh);file.items.push(...r.data.items.filter(i=>numbers.has(i.order_no)));
+      file.orders.push(...r.data.orders);file.items.push(...r.data.items);
       file.total=r.data.total;file.truncated=r.data.truncated;
       if(!r.data.truncated)break;
       onPage(file.orders.length,file.total);
@@ -441,7 +439,9 @@ export class ConsoleBackend {
     const put=(path,body,contentType)=>bucket.upload(path,body,{contentType,upsert:false,cacheControl:'31536000'});
     const path=id+'.'+(screen?'webp':extension),mime=screen?'image/webp':file.type;
     const keep=async()=>(await put('originals/'+id+'.'+extension,file,file.type).catch(error=>({error}))).error;
-    const [result,lost]=await Promise.all([put(path,screen?.blob??file,mime),screen&&keep().then(error=>error&&keep())]);
+    // The name is new, so «already there» on the second try is this very file: stored, with its answer lost on the way.
+    const again=async()=>{const error=await keep();return String(error?.statusCode)==='409'?null:error;};
+    const [result,lost]=await Promise.all([put(path,screen?.blob??file,mime),screen&&keep().then(error=>error&&again())]);
     if(result.error)throw Error('تعذر رفع الملف. '+result.error.message);
     if(lost)throw Error('تعذر حفظ الأصل مع الصورة. حاول مرة أخرى.');
     return {url:bucket.getPublicUrl(path).data.publicUrl,mime,bytes:screen?.blob.size??file.size,width:screen?.width,height:screen?.height};

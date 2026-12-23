@@ -9,6 +9,8 @@ function record(operation:string,error:unknown){
  const runtime=(globalThis as unknown as {EdgeRuntime?:{waitUntil:(promise:Promise<unknown>)=>void}}).EdgeRuntime;
  if(runtime)runtime.waitUntil(promise);
 }
+/** Headers of a refusal that is planned (switched off, the month's calls used up): not a fault, so it is not recorded. */
+export const planned={'X-Planned':'1'};
 export function serveWithDiagnostics(operation:string,handler:(req:Request)=>Response|Promise<Response>){
- Deno.serve(async(req:Request)=>{try{const response=await handler(req);if(response.status>=500)record(operation,{name:'ServerError',code:'HTTP_'+response.status});return response;}catch(error){record(operation,error);return Response.json({error:'تعذّر تنفيذ العملية'},{status:500});}});
+ Deno.serve(async(req:Request)=>{try{const response=await handler(req);if(response.status>=500&&!response.headers.has('x-planned'))record(operation,{name:'ServerError',code:'HTTP_'+response.status});return response;}catch(error){record(operation,error);return Response.json({error:'تعذّر تنفيذ العملية'},{status:500});}});
 }

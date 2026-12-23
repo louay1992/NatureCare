@@ -23,7 +23,11 @@ drop index if exists naturecare_private.marketer_point_lots_order_ref,
   naturecare_private.order_followups_open_due,
   public.price_requests_order,
   naturecare_private.marketer_notices_order,
-  naturecare_private.marketer_notices_product;
+  naturecare_private.marketer_notices_product,
+  naturecare_private.reward_delivery_payments_captain,
+  naturecare_private.captain_incentive_ledger_captain,
+  public.captain_payments_created,
+  public.notifications_audience_created;
 -- 20261224012000_personal_order_access.sql
 drop function if exists public.personal_order_access(boolean);
 commit;
