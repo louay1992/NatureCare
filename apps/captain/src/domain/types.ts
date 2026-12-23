@@ -223,6 +223,9 @@ export interface Snapshot {
   waitSupply?: import("./wait-supply").WaitGroup[];
   savedAt: number;
   tokenUntil: number;
+  /** Set only on the copy the phone kept, until a full load replaces it: when the server last confirmed its lists.
+   *  Such a copy is read-only, and the live channel never starts from it (useCaptain.ts). */
+  keptAt?: number;
 }
 export interface Statement {
   wage_rows?: { id: string; order_id?: string; kind: string; order_no?: number; reward_no?: number; exchange_no?: number; customer_name: string; delivery_fee: number; delivered_at: string }[];

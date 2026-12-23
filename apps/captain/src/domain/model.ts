@@ -266,6 +266,24 @@ export function readableOffline(
       Math.min(snapshot.tokenUntil, expiry, server + 4 * 60 * 60 * 1000)
   );
 }
+/** How old the phone's own copy may be when it opens a launch. Older, the launch waits for the server as on a new phone. */
+export const LAUNCH_COPY_MS = 24 * 60 * 60 * 1000;
+/** The phone's copy as a launch may show it, read-only, while the full load reads: only once the server confirmed this
+ *  session, its subscription and this captain now, and only for the same account, captain and warehouse. It carries the
+ *  access of now and keeps the time its lists were last confirmed (keptAt). null: wait for the load. */
+export function launchCopy(
+  saved: Snapshot,
+  confirmed: Pick<Snapshot, "owner" | "captain" | "subscription" | "tokenUntil">,
+  now = Date.now(),
+): Snapshot | null {
+  const age = now - saved.savedAt;
+  if (!Array.isArray(saved.orders) || !(age >= 0 && age <= LAUNCH_COPY_MS)) return null;
+  if (saved.owner !== confirmed.owner || saved.captain?.id !== confirmed.captain.id ||
+    (saved.captain.warehouse_id ?? null) !== (confirmed.captain.warehouse_id ?? null) ||
+    saved.orders.some((o) => o.captain_id !== confirmed.captain.id)) return null;
+  const copy: Snapshot = { ...saved, ...confirmed, savedAt: now, keptAt: saved.keptAt ?? saved.savedAt };
+  return readableOffline(copy, confirmed.owner, now) ? copy : null;
+}
 export function localSubscriptionExpired(
   snapshot: Snapshot,
   now = Date.now(),
