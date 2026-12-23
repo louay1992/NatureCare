@@ -12,12 +12,14 @@ const headers = () => ({ apikey: config.anonKey, Authorization: `Bearer ${config
 
 async function post(path: string, body: unknown, signal?: AbortSignal) {
   if (!config.url || !config.anonKey) throw new ReadError("unconfigured", "no server configured for this build");
+  let response: Response;
   try {
-    return await fetch(`${config.url}${path}`, { method: "POST", headers: headers(), body: JSON.stringify(body), signal });
+    response = await fetch(`${config.url}${path}`, { method: "POST", headers: headers(), body: JSON.stringify(body), signal });
   } catch (error) {
     if ((error as Error)?.name === "AbortError") throw error;
     throw new ReadError("offline", String(error));
   }
+  return response;
 }
 async function call(path: string, body: unknown, signal?: AbortSignal) {
   const response = await post(path, body, signal);
