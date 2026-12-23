@@ -1,9 +1,11 @@
 // The customer's store during a store-wide event (review of 22 December 2026): a product hidden and shown again while the
 // event's pages are still being computed for the sellers is back at the very next read, at the event's price.
 //
-// How that store reads the catalogue (apps/customer/src/useStore.ts, api.ts): one call of customer_store(code) for each
-// visit and each retry, which reads the seller's whole catalogue as of that moment and the prices she published. It has
-// no cursor, no page, no memo and no `wait`, so the sellers' sync (catalogue_sync) and its event never hold it back.
+// How that store reads the catalogue (apps/customer/src/useStore.ts, api.ts): one call for each visit
+// and each retry, which reads the seller's whole catalogue as of that moment and the prices she published. It has no
+// cursor, no page, no memo and no `wait`, so the sellers' sync (catalogue_sync) and its event never hold it back.
+// customer_store_sync computes that same whole answer and only leaves it out when the device already holds it
+// (tests/customer-store-sync.test.cjs); customer_store itself is what it asks on a server without that function.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
@@ -62,10 +64,11 @@ test('customer store | hidden then shown during a store-wide event: back at the 
  for(const [name,code] of stores)assert.deepEqual(rose(await guest(code)),rose(before[name]),name+': the event is over');
 });
 
-test('customer store | one whole read for each visit: the store asks customer_store, never the sellers\' sync',()=>{
+test('customer store | one answer of this moment for each visit: the store asks customer_store(_sync), never the sellers\' sync',()=>{
  const src=path.join(__dirname,'../apps/customer/src');
  const files=fs.readdirSync(src,{recursive:true}).filter(f=>/\.tsx?$/.test(f));
  const rpcs=new Set(files.flatMap(f=>[...fs.readFileSync(path.join(src,f),'utf8').matchAll(/rpc\/(\w+)/g)].map(m=>m[1])));
  assert.ok(rpcs.has('customer_store'));
+ assert.ok(rpcs.has('customer_store_sync'));
  assert.deepEqual([...rpcs].filter(n=>/catalog/.test(n)),[]);
 });

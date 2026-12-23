@@ -194,7 +194,7 @@ test("every width from 320 to a wide desktop, larger text and reduced motion", a
 
 test("a pinned product without a photo shows the flower, as the grid does, not an empty box", async () => {
   const { context, page } = await phone();
-  await page.route("**/rest/v1/rpc/customer_store", async (route) => {
+  await page.route("**/rest/v1/rpc/customer_store_sync", async (route) => {
     const res = await route.fetch();
     const body = await res.json();
     const read = Array.isArray(body) ? body[0] : body;
@@ -213,7 +213,7 @@ test("a pinned product without a photo shows the flower, as the grid does, not a
 
 test("a slow line shows the store loading, then the store", async () => {
   const { context, page } = await phone();
-  await page.route("**/rest/v1/rpc/customer_store", async (route) => { await new Promise((r) => setTimeout(r, 7000)); await route.continue(); });
+  await page.route("**/rest/v1/rpc/customer_store_sync", async (route) => { await new Promise((r) => setTimeout(r, 7000)); await route.continue(); });
   await page.goto(`${BASE}/s/${stores.sara}`);
   await id(page, "store-loading").waitFor();
   await id(page, "store-slow").waitFor({ timeout: 9000 });

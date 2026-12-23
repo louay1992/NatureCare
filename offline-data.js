@@ -1,12 +1,14 @@
 /* Private, read-only snapshots. This module never queues or replays a write. */
 const OFFLINE_LEASE_MAX_MS=4*60*60*1000;
 const OFFLINE_LEASE_REFRESH_MS=10*60*1000;
+// How old the copy may be when it opens an online launch; older, the launch waits for the server.
+const OFFLINE_LAUNCH_MAX_MS=24*60*60*1000;
 const OFFLINE_SNAPSHOT_MAX_BYTES=4*1024*1024;
 const OFFLINE_QUERY_MAX_BYTES=512*1024;
 class DeliveryOffline {
   constructor({role,storageKey,blocked=()=>false}) {
     this.role=role;this.storageKey=storageKey;this.blocked=blocked;this.generation=0;
-    this.purgeKey=storageKey+'-offline-purge';this.readonly=false;this.savedAt=null;
+    this.purgeKey=storageKey+'-offline-purge';this.readonly=false;this.opening=false;this.savedAt=null;
     this.subscription=new DeliverySubscriptionAccess(this);
     this.ready=this.open().then(async()=>{if(localStorage.getItem(this.purgeKey))await this.purge();}).catch(()=>{this.unavailable=true;});
     addEventListener('offline',()=>this.lost());
@@ -74,8 +76,8 @@ class DeliveryOffline {
     const delay=this.lease.until-this.lease.serverAt-Math.max(0,Date.now()-this.lease.deviceAt);
     this.leaseTimer=setTimeout(()=>{this.expireOffline();if(this.readonly&&this.ownerId)this.armOfflineTimer();},Math.max(1,delay));
   }
-  denied(){return this.readonly||navigator.onLine===false||this.blocked()||this.subscription.locked;}
-  error(code='OFFLINE_READ_ONLY'){return {data:null,error:{code,message:code==='OFFLINE_NOT_CACHED'?'هذه البيانات غير محفوظة على هذا الجهاز. افتحها عند الاتصال أولاً.':'هذه العملية تتطلب اتصالاً بالإنترنت. وضع عدم الاتصال للعرض فقط.'},status:0};}
+  denied(){return this.readonly||this.opening||navigator.onLine===false||this.blocked()||this.subscription.locked;}
+  error(code=this.opening&&!this.readonly&&navigator.onLine!==false?'DATA_OPENING':'OFFLINE_READ_ONLY'){return {data:null,error:{code,message:code==='DATA_OPENING'?'يجري تحديث بياناتك الآن. أعد المحاولة بعد لحظات.':code==='OFFLINE_NOT_CACHED'?'هذه البيانات غير محفوظة على هذا الجهاز. افتحها عند الاتصال أولاً.':'هذه العملية تتطلب اتصالاً بالإنترنت. وضع عدم الاتصال للعرض فقط.'},status:0};}
   networkError(result){return !!result?.error&&(result.status===0||/fetch|network|offline|connection|timeout/i.test(result.error.message||''));}
   async attach(session,profile){
     const owner=this.owner(session);if(!owner||this.blocked())return false;
@@ -119,6 +121,18 @@ class DeliveryOffline {
       await this.tx('readwrite',s=>s.put(stored));if(generation!==this.generation||this.blocked())return false;this.savedAt=record.savedAt;this.paint();return true;}
     catch(_){this.cacheError=true;this.paint();return false;}
   }
+  // An online launch with a copy. Called after attach(): the server confirmed the session, the subscription and this
+  // captain now, and attach() kept the copy only for the same account, captain and warehouse. The copy opens the screen
+  // while the full load reads; until opened() every write is refused (denied) and nothing is saved over it.
+  async launch(){
+    const owner=this.ownerId,generation=this.generation;
+    if(!owner||this.denied())return null;
+    let record;try{record=await this.unseal(await this.get('snapshot'),owner);}catch(_){return null;}
+    const age=Date.now()-Date.parse(record?.savedAt);
+    if(!record||generation!==this.generation||this.ownerId!==owner||this.denied()||!(age>=0&&age<=OFFLINE_LAUNCH_MAX_MS))return null;
+    this.opening=true;this.paint();return record;
+  }
+  opened(){if(!this.opening)return;this.opening=false;this.options?.opened?.();this.paint();}
   async restore(){
     if(this.blocked()||localStorage.getItem(this.purgeKey))return false;
     const session=this.session(),owner=this.owner(session),generation=this.generation;
@@ -139,6 +153,7 @@ class DeliveryOffline {
     const bundled=!!document.querySelector('meta[name="delivery-offline-shell"]');
     if(navigator.onLine===false||bundled){if(await this.restore())return;this.options.login();this.options.toast('لا توجد بيانات محفوظة لهذا الحساب. يلزم تسجيل الدخول وتحميل البيانات مع اتصال بالإنترنت أولاً.','err');return;}
     try{await onlineBoot();}catch(e){
+      this.opened();
       if(e?.code==='ACCESS_DENIED'){await this.invalidate();this.options.login();return;}
       if(await this.restore())return;
       this.ownerId=null;this.readonly=false;this.options.login();this.options.toast('تعذّر الاتصال ولا توجد نسخة محفوظة صالحة لهذا الحساب. حاول عند عودة الاتصال.','err');
@@ -163,7 +178,7 @@ class DeliveryOffline {
     finally{this.retrying=false;this.paint();}
   }
   invalidate(){
-    this.generation++;this.ownerId=null;this.profile=null;this.cryptoKey=null;this.savedAt=null;this.readonly=false;this.setLease(null);clearTimeout(this.leaseTimer);
+    this.generation++;this.ownerId=null;this.profile=null;this.cryptoKey=null;this.savedAt=null;this.readonly=false;this.opening=false;this.setLease(null);clearTimeout(this.leaseTimer);
     localStorage.setItem(this.purgeKey,'1');this.paint();
     return this.ready.then(()=>this.purge()).catch(()=>{});
   }

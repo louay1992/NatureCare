@@ -21,7 +21,7 @@ const tables={captains:[captain],orders:[order],settings:[{key:'business_name',v
  const origin='http://127.0.0.1:'+server.address().port;let context;
  try{
   for(const role of ['captain']){
-   const profile=await fs.mkdtemp(path.join(root,'.tools','offline-profile-'));let calls=0,denied=false,networkOffline=false;const errors=[];
+   const profile=await fs.mkdtemp(path.join(root,'.tools','offline-profile-'));let calls=0,denied=false,networkOffline=false,slowLoad=false,loseLoad=false,finishLoad=null;const errors=[];
    async function launch(){
     context=await chromium.launchPersistentContext(profile,{headless:true,viewport:{width:390,height:844}});
     await context.routeWebSocket('**/*',socket=>socket.close());
@@ -31,7 +31,7 @@ const tables={captains:[captain],orders:[order],settings:[{key:'business_name',v
      // disconnect the synthetic backend too, including background token refresh.
      if(networkOffline)return route.abort('internetdisconnected');
      if(url.hostname!=='kppfaheorfkpifihjcpw.supabase.co')return route.abort();
-     calls++;if(url.searchParams.get('limit')==='42')await new Promise(resolve=>setTimeout(resolve,500));let data=[];if(denied)return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({message:'Access revoked',code:'42501'})});
+     calls++;if(slowLoad&&/\/rpc\/working_orders$/.test(url.pathname)){await new Promise(resolve=>{finishLoad=resolve;});if(loseLoad)return route.abort('internetdisconnected');}if(url.searchParams.get('limit')==='42')await new Promise(resolve=>setTimeout(resolve,500));let data=[];if(denied)return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({message:'Access revoked',code:'42501'})});
      if(url.pathname.includes('/rpc/')){const rpc=url.pathname.split('/').pop();data=rpc==='subscription_access'?{schema:1,allowed:true,configured:true,checked_at:new Date().toISOString(),expires_at:new Date(Date.now()+864e5*30).toISOString()}:rpc==='working_orders'?tables.orders:rpc==='my_access'?{role:'full'}:rpc==='admin_products'?[product]:rpc==='dashboard_stats'?{}:[];}
      else {const table=url.pathname.split('/').pop();data=tables[table]||[];if(table==='orders'&&url.searchParams.get('fulfillment')==='eq.shipping')data=[];}
      const offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||0);
@@ -55,6 +55,29 @@ const tables={captains:[captain],orders:[order],settings:[{key:'business_name',v
    await page.reload();await page.waitForFunction(()=>!!offline.savedAt);
    assert.ok(await page.evaluate(key=>offline.get(key).then(item=>item?.body instanceof ArrayBuffer&&!item.result),cacheKey),'an unchanged verified role retains encrypted detail rows across online boots');
    assert.ok(await page.evaluate(()=>offline.get('owner').then(item=>item.cryptoKey.extractable===false)));
+   // A launch with a copy opens on it at once, read-only and named as a copy, while the full load reads; the new data then
+   // replaces it on the screen he moved to.
+   order.customer_name='عميل بعد التحديث';slowLoad=true;await page.reload();
+   await page.waitForFunction(()=>offline.opening===true&&/عميل محفوظ للاختبار/.test(document.getElementById('main').innerText));
+   assert.equal(await page.locator('#app').isVisible(),true);assert.match(await page.locator('#hs').innerText(),/^نسخة .+ · يجري التحديث$/);
+   const callsBefore=calls,refused=await page.evaluate(async()=>[await sb.rpc('deliver_order',{p_order:'order-1'}),await sb.from('orders').insert({customer_name:'must not save'})]);
+   for(const result of refused)assert.equal(result.error.code,'DATA_OPENING');assert.equal(calls,callsBefore,'nothing is written from a copy');
+   await page.evaluate(()=>{manualRefresh();dispatchEvent(new Event('focus'));go('acc');});
+   while(!finishLoad)await new Promise(resolve=>setTimeout(resolve,20));slowLoad=false;finishLoad();
+   await page.waitForFunction(()=>offline.opening===false&&!!offline.savedAt);
+   assert.equal(await page.evaluate(()=>tab),'acc','the load keeps the screen he moved to');assert.doesNotMatch(await page.locator('#hs').innerText(),/يجري التحديث/);
+   assert.equal(await page.evaluate(()=>offline.readonly),false);await page.evaluate(()=>go('orders'));assert.match(await page.locator('#main').innerText(),/عميل بعد التحديث/);
+   // The lists cannot be read after the copy opened: it stays as the offline copy, read-only, and nothing keeps spinning.
+   slowLoad=true;finishLoad=null;await page.reload();await page.waitForFunction(()=>offline.opening===true);
+   while(!finishLoad)await new Promise(resolve=>setTimeout(resolve,20));networkOffline=true;loseLoad=true;finishLoad();slowLoad=false;
+   await page.waitForFunction(()=>offline.opening===false&&offline.readonly);await page.locator('#delivery-offline-state').waitFor();
+   assert.equal(await page.locator('#rf.sp').count(),0);assert.match(await page.locator('#main').innerText(),/عميل بعد التحديث/);assert.doesNotMatch(await page.locator('#hs').innerText(),/يجري التحديث/);
+   networkOffline=false;loseLoad=false;await page.evaluate(()=>offline.retry());await page.waitForFunction(()=>!offline.readonly&&!!offline.savedAt);
+   // An old copy waits for the server, as on a new phone.
+   await page.evaluate(async()=>{const owner=offline.ownerId,record=await offline.unseal(await offline.get('snapshot'),owner);record.savedAt=new Date(Date.now()-25*36e5).toISOString();const stored=await offline.seal('snapshot',owner,record);await offline.tx('readwrite',s=>s.put(stored));});
+   slowLoad=true;finishLoad=null;await page.reload();while(!finishLoad)await new Promise(resolve=>setTimeout(resolve,20));
+   assert.equal(await page.evaluate(()=>offline.opening),false);assert.equal(await page.locator('#splash.off').count(),0,'an old copy is not shown');
+   slowLoad=false;finishLoad();await page.waitForFunction(()=>!!offline.savedAt);order.customer_name='عميل محفوظ للاختبار';await page.reload();await page.waitForFunction(()=>!!offline.savedAt);
    await page.waitForFunction(async()=>{const names=await caches.keys();return names.some(n=>n.startsWith('offline-bundle-'));});
    await page.evaluate(()=>navigator.serviceWorker.ready);
    // A failed package update must keep the previous complete shell intact.
@@ -116,7 +139,7 @@ const tables={captains:[captain],orders:[order],settings:[{key:'business_name',v
    assert.deepEqual(errors,[]);await context.close();context=null;
    // Only remove the known generated profile in our test workspace.
    assert.ok(path.resolve(profile).startsWith(path.join(root,'.tools')+path.sep));await fs.rm(profile,{recursive:true,force:true});
-   console.log(role+': encrypted cache continuity, cold offline startup, expired session denial, exact cached queries, blocked writes, account isolation, logout purge, revocation and offline expiry passed');
+   console.log(role+': encrypted cache continuity, a launch on the kept copy, cold offline startup, expired session denial, exact cached queries, blocked writes, account isolation, logout purge, revocation and offline expiry passed');
   }
  }finally{await context?.close();await new Promise(r=>server.close(r));}
 })().catch(error=>{console.error(error);process.exitCode=1});
