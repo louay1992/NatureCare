@@ -53,12 +53,12 @@
 .he-stage{position:absolute;left:27.2%;top:46.2%;height:63.5%;aspect-ratio:1.05;translate:-50% -50%;perspective:1400px;direction:ltr}
 .he-fan{width:100%;height:100%;transform:rotateX(var(--tx,0deg)) rotateY(var(--ty,0deg));transform-style:preserve-3d;transition:transform .54s var(--ease)}
 .he-phone{position:absolute;display:block;aspect-ratio:260/516;cursor:zoom-in;filter:drop-shadow(6px 15px 11px #3128124d)}
-.he-phone .he-shell{display:block;width:100%;height:100%;border-radius:14% / 7.1%;background:linear-gradient(115deg,#d8d7c9 2%,#686f65 8%,#e4dfce 20%,#272a28 37%,#a1a094 61%,#dfddd3 86%,#525350);outline:1px solid #20261e;border:1px solid #949387;padding:1.55% 1.65%;box-shadow:inset 0 0 0 1.5px #f4f2de90,0 3px 0 #30352d,2px 4px 0 #101610;transition:transform .6s var(--ease)}
+:is(.he-phone,.pv-flight) .he-shell{display:block;width:100%;height:100%;border-radius:14% / 7.1%;background:linear-gradient(115deg,#d8d7c9 2%,#686f65 8%,#e4dfce 20%,#272a28 37%,#a1a094 61%,#dfddd3 86%,#525350);outline:1px solid #20261e;border:1px solid #949387;padding:1.55% 1.65%;box-shadow:inset 0 0 0 1.5px #f4f2de90,0 3px 0 #30352d,2px 4px 0 #101610;transition:transform .6s var(--ease)}
 .he-shell img{display:block;width:100%;height:100%;border-radius:13.1% / 6.5%;border:clamp(4px,.42vw,8px) solid #111512;background:#f8f8f3;pointer-events:none}
 .he-main{height:98%;left:13%;bottom:1%;transform:rotate(-6deg);z-index:2}
 .he-rear{height:87%;left:51%;bottom:3%;transform:rotate(11deg);z-index:1}
 .he-main:hover .he-shell,.he-rear:hover .he-shell{transform:translateY(-9px) scale(1.02)}
-.he-rear .he-shell{background:linear-gradient(135deg,#e2c784,#706640 15%,#fee7bd 24%,#d5b371 40%,#635935 66%,#f9e3b6)}
+:is(.he-rear,.is-rear) .he-shell{background:linear-gradient(135deg,#e2c784,#706640 15%,#fee7bd 24%,#d5b371 40%,#635935 66%,#f9e3b6)}
 .he-chip{position:absolute;gap:9px;direction:rtl;background:#fff;color:#0c422b;box-shadow:0 10px 27px -8px #0b2f2040;z-index:4;padding:10px 15px;border-radius:18px;white-space:nowrap;pointer-events:none;font-size:clamp(.94rem,1.17vw,1.18rem)}
 .he-chip span{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#e8f5dc;color:#2f752e}
 .he-ship{top:19%;right:-3%;animation:chipDrift 5.2s ease-in-out infinite}
@@ -129,6 +129,8 @@
 .p-viewer .nc-body{background:var(--bg)}
 .pv-holder{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:clamp(18px,3.6vw,55px);max-width:780px;margin:auto}
 .pv-device{position:relative;width:clamp(204px,min(32vw,(100dvh - 175px)*.4875),340px);background:#141a16;border:2px solid #a3ab9d;padding:7px;border-radius:36px;box-shadow:0 10px 28px #11281827}
+.pv-flight{position:fixed;inset:auto;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;will-change:transform}
+.pv-flight .pv-device{width:100%;height:100%}.pv-flight .he-shell{position:absolute;inset:0}
 .pv-canvas{aspect-ratio:390/800;position:relative;overflow:hidden;border-radius:28px;touch-action:pan-y pinch-zoom;background:#f6f6ee}
 .pv-face{position:absolute;inset:0}
 .pv-canvas img{display:block;width:100%;height:100%}
@@ -165,6 +167,7 @@
 .vs-main{display:flex;align-items:center;gap:28px}.vs-main img{width:min(43%,28dvh);border-radius:22px;border:1px solid var(--line)}
 .vs-main h3{font-size:1.72rem;margin:8px 0}.vs-main p,.vs-main small{color:var(--muted)}
 .nc-end{background:#093c27;color:#fff;position:relative;overflow:clip;isolation:isolate}
+:root[data-far] .nc-end:after{background-image:none}
 .nc-end:after{content:'';position:absolute;inset:50% -13% auto auto;width:48%;aspect-ratio:1;translate:0 -50%;background:url(assets/rosette.webp) center/contain no-repeat;opacity:.08;z-index:-1}
 .ne-text{text-align:center;display:grid;justify-items:center;padding:clamp(66px,8vw,126px) 0}
 .ne-text img{margin-bottom:20px}
@@ -342,3 +345,6 @@ dialog.bl-view>.nc-body{padding:8px 10px 13px}
 }
 
 [data-dial-clear] .cr-fab{visibility:hidden;pointer-events:none}
+/* The new look spreads as a circle from the button (page.js); the old one waits still beneath it. */
+[data-dusk]::view-transition-old(root),[data-dusk]::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition{pointer-events:none}

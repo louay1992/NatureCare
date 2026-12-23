@@ -31,7 +31,7 @@ h1,h2,h3{line-height:1.43}img,video{max-width:100%;vertical-align:middle}
 :is(.nc-secondary,.nc-primary):hover .nc-icon{transform:translateY(-1px) scale(1.085)}}
 .nc-logo{display:inline-grid;vertical-align:middle;position:relative;width:var(--size);height:var(--size);flex:none;line-height:1}
 .nc-logo img,.nc-logo i{position:absolute;inset:0;display:block;width:100%;height:100%}
-.nc-logo i{background:url(assets/rosette.webp) center / contain no-repeat}
+.nc-logo i{background:url(assets/logo.webp) center / contain no-repeat}
 .nc-logo-intro i,.nc-logo-success i{animation:ncBloom 1.03s var(--ease) both;animation-delay:calc(var(--i)*47ms);transform-origin:50% 50%}
 .nc-logo-intro img,.nc-logo-success img{animation:ncSeal .21s 1.2s both}
 .nc-logo-loading i{animation:ncBeat 1.28s var(--ease) calc(var(--i)*.10s) infinite both}
@@ -51,6 +51,13 @@ dialog.nc-modal[data-next]::backdrop{animation:none}
 .nc-modal>.nc-body{padding:20px 24px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding:16px;scrollbar-color:var(--line) transparent}
 .nc-modal>.nc-foot{border-top:1px solid var(--line);padding:14px 24px max(17px,env(safe-area-inset-bottom));flex:none;display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;max-height:35dvh;overflow:auto}
 .nc-modal>.nc-foot:empty{display:none}
+.nc-gone{position:absolute!important;margin:0!important;z-index:1;pointer-events:none}
+/* The step just reached fills from the right, over the empty track. */
+:is(.ncj-stepbar,.cx-progress) i{position:relative;overflow:hidden}
+:is(.ncj-stepbar,.cx-progress) i.is-new.is-new{background:var(--line)}
+:is(.ncj-stepbar,.cx-progress) .is-new::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--accent);transform-origin:100% 50%;animation:ncFill .26s var(--ease) both}
+:is(.ncj-stepbar,.cx-progress) .is-new:last-of-type::after{background:var(--gold)}
+@keyframes ncFill{from{transform:scaleX(0)}}
 .nc-toast{position:fixed;inset-inline:0;bottom:max(18px, env(safe-area-inset-bottom));z-index:2500;max-width:min(460px,92vw);width:fit-content;margin:auto;display:flex;align-items:center;gap:9px;padding:12px 20px;font-weight:700;background:#093a25;border:1px solid #8abc72;color:#fff;box-shadow:var(--shadow);border-radius:19px;pointer-events:none;opacity:0;translate:0 12px;transition:opacity .2s var(--ease),translate .2s var(--ease)}
 .nc-toast.is-on{opacity:1;translate:none;transition-duration:.28s}
 details[data-fold]{overflow:clip}

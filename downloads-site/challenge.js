@@ -189,7 +189,13 @@ function tick(render=true){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&dialog?.open&&inClock())pauseSale()})
 window.addEventListener('pagehide',()=>{if(dialog?.open&&inClock())pauseSale()})
-const mark=(n,total,words)=>'<div class="cx-progress"><span>'+words+' · '+n+' من '+total+'</span><div aria-hidden="true">'+Array.from({length:total},(_,i)=>'<i class="'+(n>i?'cx-fill':'')+'"></i>').join('')+'</div></div>'
+// Remembers the step it showed last, so only a step forward fills.
+let reached={}
+const mark=(n,total,words)=>{
+ const key=words+total,from=reached.key===key?reached.n:n
+ reached={key,n}
+ return '<div class="cx-progress"><span>'+words+' · '+n+' من '+total+'</span><div aria-hidden="true">'+Array.from({length:total},(_,i)=>'<i class="'+(n>i?'cx-fill'+(i>=from&&!nc.reduced()?' is-new':''):'')+'"></i>').join('')+'</div></div>'
+}
 const freshSale=(id=0,timed=true,pair=false)=>({id,timed,pair,ms:60000,reply:-1,closing:-1,fee:0,margin:products[scenes[id].item].start})
 const scene=()=>scenes[sale.id]
 const prod=s=>products[scenes[s.id].item]

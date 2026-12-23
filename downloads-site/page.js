@@ -36,9 +36,19 @@ sound.onclick=()=>{NC.toggleSound();toast(NC.sound()?'الصوت شغّال':'ا
 // Sound can also be switched from the opening, a challenge or the settings; the look can follow the device.
 window.addEventListener('nc:sound',syncHeader)
 new MutationObserver(syncHeader).observe(root,{attributes:true,attributeFilter:['data-theme']})
-night.onclick=()=>{
+// The new look spreads from the button that asked for it. From the keyboard it stays a plain crossfade.
+let dusk=0
+night.onclick=e=>{
  const update=()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';set('theme',root.dataset.theme)}
- if(document.startViewTransition&&!reduced())document.startViewTransition(update);else update()
+ if(!document.startViewTransition||reduced()){update();return}
+ const turn=++dusk
+ root.toggleAttribute('data-dusk',!!e.detail)
+ const change=document.startViewTransition(update)
+ change.finished.finally(()=>{if(turn===dusk)root.removeAttribute('data-dusk')})
+ if(!e.detail)return
+ const b=night.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2
+ const at=r=>'circle('+r+'px at '+x+'px '+y+'px)',far=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))
+ change.ready.then(()=>root.animate({clipPath:[at(0),at(far)]},{duration:420,easing:'cubic-bezier(.77,0,.175,1)',pseudoElement:'::view-transition-new(root)'})).catch(()=>{})
 }
 $('.ne-lite').onclick=()=>{
  if(c.lite||navigator.connection?.saveData){toast('توفير البيانات مفعّل من إعدادات الصفحة أو الجهاز.');return}
@@ -167,7 +177,7 @@ const petals=[
  ['الفريق','team','تحدّي بيجمع الفريق','راقبي أداء الفريق وادعمي المسوّقات من مكان واحد.','جولة الإشراف',1,0]
 ]
 const bloom=$('#bloom')
-bloom.innerHTML='<div class="nc-wrap bl-wrap"><div class="bl-center" data-reveal><button type="button" class="bl-expand p-tag" aria-haspopup="dialog">'+I('expand')+'الزهرة عن قرب</button><h2>كل ورقة<br><em>إلها حكاية</em></h2><p>المسي ورقة أو اسحبي بشكل دائري.</p><div class="bl-progress" role="status"></div></div><div class="bl-stage"><div class="bl-orbit" aria-label="مزايا الزهرة الثمانية" role="group">'+petals.map(([tag,icon],i)=>{
+bloom.innerHTML='<div class="nc-wrap bl-wrap"><div class="bl-center" data-reveal><button type="button" class="bl-expand p-tag" aria-haspopup="dialog">'+I('expand')+'الزهرة عن قرب</button><h2>كل ورقة<br><em>إلها حكاية</em></h2><p class="bl-line" role="status">المسي ورقة أو اسحبي بشكل دائري.</p><div class="bl-progress" role="status"></div></div><div class="bl-stage"><div class="bl-orbit" aria-label="مزايا الزهرة الثمانية" role="group">'+petals.map(([tag,icon],i)=>{
  const ang=(-3+i*2)*Math.PI/8,dx=Math.cos(ang),dy=Math.sin(ang)
  return '<button class="bl-leaf" aria-pressed="false" data-petal="'+i+'" style="--lx:'+dx.toFixed(5)+';--ly:'+dy.toFixed(5)+';--pi:'+i+'" aria-label="'+tag+'"><span class="bl-glyph">'+I(icon)+'</span><small>'+tag+'</small></button>'
 }).join('')+'<div class="bl-mark" aria-hidden="true"></div></div></div><div class="bl-about" data-layer="petal-card" data-reveal></div></div>'
@@ -198,7 +208,7 @@ function showPetalPreview(i){
  }
  const [tag,icon]=petals[i],screen=shots42[i]
  const media=screen?'<img style="object-position:50% '+screen[1]+'%" alt="" src="'+E(shot(screen[0]))+'">':
-  i===2?'<div class="bl-ad42"><img src="order/avocado.webp" alt=""><span>لمسة خضرا لبشرتك</span></div>':
+  i===2?'<div class="bl-ad42"><img loading="lazy" src="order/avocado.webp" alt=""><span>لمسة خضرا لبشرتك</span></div>':
   '<div class="bl-bot42">'+L(36)+'<span>أهلاً فيكِ! كيف فيني ساعدك؟</span></div>'
  blpeek.innerHTML='<div class="bl-peek-head">'+I(icon)+'<b>'+tag+'</b><small>أفلتي للاختيار</small></div><div class="bl-screen42">'+media+'</div>'
  blpeek.hidden=false
@@ -209,6 +219,28 @@ try{
  const saved=Number(sessionStorage.getItem('nc42.active-petal'))
  if(marked.has(saved))activePetal=saved
 }catch{}
+// All eight are open: a golden leaf leaves each mark for the heart of the flower, which answers with one beat.
+// The news takes the line above the flower, clear of the card and its button.
+const bloomed='تفتّحت كل أوراق زهرتك!'
+function gather(first){
+ const line=$('.bl-line',bloom),stage=$('.bl-stage',bloom),heart=$('.bl-mark')
+ line.textContent=bloomed;line.classList.add('is-done')
+ play(line,[{opacity:0},{opacity:1}],280)
+ if(reduced()||!stage.contains(heart))return
+ const s=stage.getBoundingClientRect(),h=heart.getBoundingClientRect()
+ all('.bl-glyph',stage).forEach((glyph,i)=>{
+  const g=glyph.getBoundingClientRect(),seed=document.createElement('i')
+  const x=g.right-s.x-14.5,y=g.y-s.y-4
+  seed.className='bl-seed';seed.style.left=x+'px';seed.style.top=y+'px'
+  stage.append(seed)
+  const to='translate('+(h.x+h.width/2-s.x-x-11)+'px,'+(h.y+h.height/2-s.y-y-8)+'px)'
+  // Drawn at twice the mark's size: it leaves as the mark, swells on the way and closes into the heart.
+  seed.animate([{scale:.5},{scale:1.15,offset:.55},{scale:.35}],{duration:420,delay:(i-first+8)%8*45,easing:'linear',fill:'both'})
+  seed.animate([{transform:'rotate(-14deg)',opacity:1},{opacity:1,offset:.9},{transform:to+' rotate(160deg)',opacity:0}],
+   {duration:420,delay:(i-first+8)%8*45,easing:'cubic-bezier(.77,0,.175,1)',fill:'backwards'}).finished.catch(()=>{}).then(()=>seed.remove())
+ })
+ heart.animate([{scale:1},{scale:1.06},{scale:1}],{duration:500,delay:620,easing:'cubic-bezier(.77,0,.175,1)'})
+}
 function selectPetal(index,initial=false){
  const [tag,icon,title,desc,action,g,num,key]=petals[index]
  const completed=!initial&&!marked.has(index)&&marked.size===7
@@ -217,7 +249,7 @@ function selectPetal(index,initial=false){
   if(!marked.has(index)){
    marked.add(index)
    try{sessionStorage.setItem('nc4.seen',JSON.stringify([...marked]))}catch{}
-   if(marked.size===8){fx('bloom');toast('تفتّحت كل أوراق زهرتك!')}
+   if(marked.size===8){fx('bloom');if($('dialog[open]'))toast(bloomed)}
    else fx('petal')
   }else fx('tab')
   try{sessionStorage.setItem('nc42.active-petal',String(index))}catch{}
@@ -225,6 +257,7 @@ function selectPetal(index,initial=false){
  }
  all('.bl-leaf',bloom).forEach((b,i)=>{b.setAttribute('aria-pressed',String(index===i));b.classList.toggle('seen',marked.has(i))})
  sculpture.choose(index,initial,completed,marked)
+ if(completed)gather(index)
  if(!initial)window.dispatchEvent(new CustomEvent('nc:petal',{detail:{index,tag}}))
  blprogress.innerHTML='<span>'+Array.from({length:8},(_,i)=>'<i class="'+(marked.has(i)?'complete':'')+'"></i>').join('')+'</span><bdi>'+marked.size+' / 8</bdi> أوراق'
  blcard.innerHTML='<div class="bl-card-top"><span>'+I(icon)+'</span><bdi>0'+(index+1)+' / 08</bdi></div><h3 aria-live="polite">'+title+'</h3><p>'+desc+'</p><button class="nc-primary" data-bl-action>'+action+I('arrow')+'</button>'
@@ -252,12 +285,62 @@ bloom.addEventListener('keydown',e=>{
  e.preventDefault();const i=(+e.target.closest('.bl-leaf').dataset.petal+(['ArrowLeft','ArrowDown'].includes(e.key)?1:-1)+8)%8
  selectPetal(i);$('.bl-leaf[data-petal="'+i+'"]').focus({preventScroll:true})
 })
-function tour(g,index=0){
+// The phone itself goes into the window it opens, and back to its place when the window closes on the same picture.
+// A copy makes the trip above both layers, so neither the page nor the window has to let it out of its edges.
+function passage(phone,device){
+ const shell=$('.he-shell',phone),rear=phone.classList.contains('he-rear')
+ let frame=null,cover=null,box=null
+ function make(){
+  box=device.getBoundingClientRect()
+  frame=document.createElement('div')
+  frame.className='pv-flight'+(rear?' is-rear':'');frame.popover='manual';frame.inert=true
+  frame.style.cssText='left:'+box.x+'px;top:'+box.y+'px;width:'+box.width+'px;height:'+box.height+'px'
+  const inside=device.cloneNode(true)
+  inside.removeAttribute('style');all('.pv-spots',inside).forEach(n=>n.remove())
+  cover=shell.cloneNode(true)
+  frame.append(inside,cover);document.body.append(frame);frame.showPopover()
+  device.style.opacity=phone.style.opacity='0'
+ }
+ function place(){
+  const a=phone.getBoundingClientRect()
+  return 'translate('+(a.x+a.width/2-box.x-box.width/2)+'px,'+(a.y+a.height/2-box.y-box.height/2)+'px) rotate('+(rear?11:-6)+'deg) scale('+phone.offsetWidth/box.width+','+phone.offsetHeight/box.height+')'
+ }
+ function land(){
+  if(!frame)return
+  frame.remove();frame=null;device.style.opacity=''
+ }
+ return {
+  land,
+  go(){
+   make()
+   cover.animate([{opacity:1},{opacity:0,offset:.7},{opacity:0}],{duration:420,fill:'forwards'})
+   frame.animate([{transform:place()},{transform:'none'}],{duration:420,easing:'cubic-bezier(.32,.72,0,1)'}).finished.then(land,()=>{})
+  },
+  back(){
+   const from=frame?getComputedStyle(frame).transform:'none',seen=cover&&frame?getComputedStyle(cover).opacity:0
+   if(!frame)make()
+   for(const a of frame.getAnimations({subtree:true}))a.cancel()
+   cover.animate([{opacity:seen},{opacity:1,offset:.6},{opacity:1}],{duration:280,fill:'forwards'})
+   const trip=frame
+   // The phone waits under the copy, which then dissolves: the badge and the phone in front come back without a jump.
+   trip.animate([{transform:from},{transform:place()}],{duration:280,easing:'cubic-bezier(.22,1,.36,1)',fill:'forwards'}).finished.catch(()=>{}).then(()=>{
+    phone.style.opacity=''
+    trip.animate([{opacity:1},{opacity:0}],{duration:120,easing:'ease-out',fill:'forwards'}).finished.catch(()=>{}).then(()=>trip.remove())
+   })
+  }
+ }
+}
+function tour(g,index=0,phone=null){
  const group=tours[g], n=group.length
- let current=index, timer=null,remaining=0
+ let current=index, timer=null,remaining=0,trip=null,homed=false
+ if(phone&&(reduced()||!('popover' in phone)||phone.closest('.he-opening')))phone=null
  const small=matchMedia('(max-width:750px), (max-height:630px)')
  const d=modal({title:'جولة '+names[g],width:890,className:'p-viewer',body:
-  '<div class="pv-holder"><div class="pv-device"><div class="pv-canvas">'+'<div class="pv-face" hidden><img alt="" draggable="false"><div class="pv-spots"></div></div>'.repeat(3)+'</div></div><div class="pv-copy"><div class="pv-count"><bdi></bdi> لقطة فعلية ببيانات تجريبية</div><div class="pv-blurb" aria-live="polite"></div><div class="pv-controls"><button class="nc-x pv-prev" aria-label="الشاشة السابقة">'+I('right')+'</button><button class="nc-x pv-next" aria-label="الشاشة التالية">'+I('left')+'</button><button class="nc-secondary pv-auto" aria-pressed="false">'+I('play')+' شغّلي العرض</button></div><div class="pv-extras"><button class="pv-help">'+I('eye')+'فرجيني كيف</button><button class="pv-access" data-access>'+I('phone')+E(c.cta)+'</button></div><div class="pv-options">'+group.map(([,label],i)=>'<button data-page="'+i+'">'+E(label)+'</button>').join('')+'</div><div class="pv-hint"></div></div></div>',onClose:()=>{halt?.();clearInterval(timer);small.removeEventListener('change',pin)}})
+  '<div class="pv-holder"><div class="pv-device"><div class="pv-canvas">'+'<div class="pv-face" hidden><img alt="" draggable="false"><div class="pv-spots"></div></div>'.repeat(3)+'</div></div><div class="pv-copy"><div class="pv-count"><bdi></bdi> لقطة فعلية ببيانات تجريبية</div><div class="pv-blurb" aria-live="polite"></div><div class="pv-controls"><button class="nc-x pv-prev" aria-label="الشاشة السابقة">'+I('right')+'</button><button class="nc-x pv-next" aria-label="الشاشة التالية">'+I('left')+'</button><button class="nc-secondary pv-auto" aria-pressed="false">'+I('play')+' شغّلي العرض</button></div><div class="pv-extras"><button class="pv-help">'+I('eye')+'فرجيني كيف</button><button class="pv-access" data-access>'+I('phone')+E(c.cta)+'</button></div><div class="pv-options">'+group.map(([,label],i)=>'<button data-page="'+i+'">'+E(label)+'</button>').join('')+'</div><div class="pv-hint"></div></div></div>',still:!!phone,leave,onClose:()=>{
+  halt?.();clearInterval(timer);small.removeEventListener('change',pin)
+  if(!phone||homed)return
+  trip.land();phone.style.opacity='';play(phone,[{opacity:0},{opacity:1}],200,'ease-out')
+ }})
  const canvas=$('.pv-canvas',d),auto=$('.pv-auto',d)
  // Three faces share the frame: slot 0 is the open screen, 1 the next (from the left), -1 the one before.
  // `x` is how far the open screen stands from its place. The finger, the buttons and the slideshow all move it.
@@ -267,14 +350,14 @@ function tour(g,index=0){
  const zoom=document.createElement('button')
  zoom.className='nc-x pv-zoom';zoom.type='button'
  $('.nc-head [data-nc-close]',d).before(zoom)
- function expand(on){
-   stop();rest()
+ function expand(on,quiet=false){
+   stop();rest();trip?.land()
    zoom.setAttribute('aria-pressed',String(on))
    zoom.title=on?'تصغير الصورة':'تكبير الصورة';zoom.setAttribute('aria-label',zoom.title)
    zoom.innerHTML=I(on?'minus':'expand')
    d.classList.toggle('pv-expanded',on);pin()
    $('.nc-body',d).scrollTop=0
-   play($('.pv-device',d),[{opacity:.8,scale:.94},{opacity:1,scale:1}],265)
+   if(!quiet)play($('.pv-device',d),[{opacity:.8,scale:.94},{opacity:1,scale:1}],265)
  }
  zoom.onclick=()=>expand(!d.classList.contains('pv-expanded'))
  function pin(){
@@ -282,7 +365,7 @@ function tour(g,index=0){
    if(small.matches||d.classList.contains('pv-expanded'))$('.nc-foot',d).append(controls)
    else $('.pv-extras',d).before(controls)
  }
- expand(false);small.addEventListener('change',pin)
+ expand(false,!!phone);small.addEventListener('change',pin)
  function stop(){
   clearInterval(timer);timer=null
   auto.setAttribute('aria-pressed','false');auto.innerHTML=I('play')+' شغّلي العرض'
@@ -432,6 +515,22 @@ function fill(face,page){
   f.img.onload=()=>{if(f.bad){f.bad=false;if(f.slot===0)hint(f)}}
  }
  show(index,'start')
+ if(!phone)return
+ trip=passage(phone,$('.pv-device',d));trip.go()
+ play(d,[{opacity:0},{opacity:1}],200,'ease-out')
+ for(const part of [$('.nc-head',d),$('.pv-copy',d),$('.nc-foot',d)])part.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:240,delay:120,easing:'cubic-bezier(.22,1,.36,1)',fill:'backwards'})
+ d.addEventListener('pointerdown',trip.land,true)
+ addEventListener('resize',trip.land,{once:true})
+ // Back to its place, only while the window still shows the picture the phone carries.
+ function leave(){
+  if(!phone||reduced()||current!==index||x||d.classList.contains('pv-expanded'))return
+  const a=phone.getBoundingClientRect(),b=$('.pv-device',d).getBoundingClientRect(),c=$('.nc-body',d).getBoundingClientRect()
+  if(!a.width||a.top+a.height/2<0||a.top+a.height/2>innerHeight||b.top<c.top-40)return
+  homed=true;trip.back()
+  const fade=play(d,[{opacity:1},{opacity:0}],200,'ease-out')
+  fade.effect.updateTiming({fill:'forwards'})
+  return fade.finished.catch(()=>{})
+ }
 }
 NC.tour=tour
 const voices=$('#voices')
@@ -485,7 +584,7 @@ document.addEventListener('click',e=>{
  if(!b)return
  if(b.hasAttribute('data-access'))NC.access()
  if(b.hasAttribute('data-first'))NC.startOrder()
- if(b.dataset.g!==undefined)tour(+b.dataset.g)
+ if(b.dataset.g!==undefined)tour(+b.dataset.g,0,b.matches('.he-phone')?b:null)
  if(b.dataset.voice!==undefined)watch(+b.dataset.voice)
  if(b.dataset.scene!==undefined)scene(+b.dataset.scene)
 })

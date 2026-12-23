@@ -15,6 +15,7 @@
 .tour-stick{position:sticky;top:0;height:100svh;isolation:isolate;display:grid;place-items:center;color:#fffdf2;overflow:clip}
 .tour-land,.tour-land>div,.tour-land:after{position:absolute;inset:0;z-index:-1}
 .tour-land>div{inset:-2% -6%;background:url(assets/dusk.webp) center center / cover no-repeat}
+:root[data-far] .tour-land>div{background-image:none}
 .tour-land>div:first-child{filter:hue-rotate(22deg) saturate(.66);opacity:1}
 .tour-land>div+div{opacity:0}
 .tour-land:after{content:"";background:linear-gradient(90deg,rgba(8,33,22,.95),rgba(8,36,22,.72) 18%,rgba(6,33,18,.07) 44%,rgba(6,33,18,.48) 61%,rgba(8,36,22,.93) 87%),linear-gradient(0deg,#071e17bd,transparent 50%,#061b1426)}

@@ -43,7 +43,7 @@ const segments=Array.from({length:8},(_,i)=>{
  return '<i style="--i:'+i+';--dx:'+Math.cos(ang).toFixed(3)+';--dy:'+Math.sin(ang).toFixed(3)+';clip-path:polygon(50% 50%,'+ray(ang-Math.PI/8-.002)+','+ray(ang+Math.PI/8+.002)+')"></i>'
 }).join('')
 function logo(size=40,mode='idle'){
- return '<span aria-hidden="true" class="nc-logo nc-logo-'+esc(mode)+'" style="--size:'+(+size||40)+'px">'+(mode==='idle'?'':segments)+'<img alt="" src="assets/rosette.webp" width="100" height="100"></span>'
+ return '<span aria-hidden="true" class="nc-logo nc-logo-'+esc(mode)+'" style="--size:'+(+size||40)+'px">'+(mode==='idle'?'':segments)+'<img alt="" src="assets/logo.webp" width="100" height="100"></span>'
 }
 const previewPrefs={}
 function get(key,def){if(NCPage.preview)return previewPrefs[key]??def;try{return localStorage.getItem('nc4.'+key)??def}catch{return def}}
@@ -190,7 +190,8 @@ function arrive(d,from,back=false){
   play(d,[{transform:'translateY('+gap+'px)',...base},{transform:'none',...base}],260)
  })
 }
-function modal({title='',body='',footer='',className='',width=560,onClose}={}){
+// `still` leaves the entrance to the caller. `leave` may take over the closing: it returns a promise, or nothing for the usual way out.
+function modal({title='',body='',footer='',className='',width=560,onClose,still,leave}={}){
  const prev=$('dialog.nc-modal[open]'),origin=prev?._origin||window.NCSheet42?.origin()||document.activeElement
  const from=prev?.getBoundingClientRect()
  const resume=prev?(window.NCSheet42?NCSheet42.replace(prev,className):prev.close()):null
@@ -208,6 +209,8 @@ function modal({title='',body='',footer='',className='',width=560,onClose}={}){
   if(ending||!d.open)return
   ending=true
   if(gone){d.close();closed();return}
+  const own=leave?.()
+  if(own){own.then(()=>d.close());return}
   const slide=docked.matches&&!reduced()
   // One closing frame: it leaves from wherever the window is, even halfway through its arrival.
   const out=slide?{transform:'translateY(100%)'}:{transform:'translateY(22px) scale(.98)',opacity:0}
@@ -240,7 +243,7 @@ function modal({title='',body='',footer='',className='',width=560,onClose}={}){
  viewport?.addEventListener('resize',fit);viewport?.addEventListener('scroll',fit);fit()
  d.showModal()
  window.dispatchEvent(new CustomEvent('nc:modal',{detail:true}))
- arrive(d,from)
+ if(from||!still)arrive(d,from)
  return d
 }
 const replacements=Object.fromEntries(Object.entries(s.screens).map(([name,id])=>[name,NCPage.asset(id)]))
@@ -254,5 +257,61 @@ document.addEventListener('error',e=>{
  if(key)img.src=original(key)
 },true)
 const ready=Promise.resolve()
-window.NC={esc,logo,icon,modal,go,fx,toast,reduced,play,spring,fold,arrive,get,set,theme,shot,ready,config:s,track:store.track,toggleSound,sound:()=>enabled}
+// What sits below the first screen waits for the first touch, or for a quiet moment once the page has loaded.
+const waiting=[],nudges=['pointerdown','touchstart','wheel','keydown','scroll']
+function later(fn){if(root.hasAttribute('data-far'))waiting.push(fn);else fn()}
+function near(){
+ if(!root.hasAttribute('data-far'))return
+ root.removeAttribute('data-far')
+ for(const type of nudges)removeEventListener(type,near,true)
+ for(const fn of waiting.splice(0))fn()
+}
+function settle(){
+ if(root.hasAttribute('data-germ')||root.hasAttribute('data-parting')){setTimeout(settle,250);return}
+ if(window.requestIdleCallback)requestIdleCallback(near,{timeout:1500});else setTimeout(near,300)
+}
+for(const type of nudges)addEventListener(type,near,{capture:true,passive:true})
+if(document.readyState==='complete')settle();else addEventListener('load',settle,{once:true})
+// A list that is drawn again from scratch after a row left or came back. The row that left fades where it stood, the
+// others slide over from their old places, and only what is new fades in. `gone` and `added` count among `rows`.
+function relist(find,rows,{gone=-1,added=-1},redraw){
+ const named=skip=>{
+  const seen={};let n=0
+  return [...find().children].map(el=>{
+   if(el.matches(rows)&&n++===skip)return ['',el,el.getBoundingClientRect()]
+   const key=el.className||el.tagName
+   seen[key]=(seen[key]||0)+1
+   return [key+seen[key],el,el.getBoundingClientRect()]
+  })
+ }
+ const before=named(gone),old=new Map(before.map(([key,,box])=>[key,box.top])),was=find().closest('dialog').getBoundingClientRect()
+ redraw()
+ const home=find().closest('dialog')
+ for(const a of home.getAnimations())a.cancel()
+ const now=named(added),[,row,at]=before.find(([key])=>!key)||[]
+ const main=$('.nc-body',home),edge=home.getBoundingClientRect(),view=main.getBoundingClientRect()
+ // The window changes height with its list, so its edge slides along and the rows count from there. On the phone its
+ // buttons stay where they are.
+ const gap=reduced()?0:was.top-edge.top
+ if(Math.abs(gap)>1){
+  play(home,[{height:was.height+'px'},{height:edge.height+'px'}],260)
+  main.animate([{flexGrow:1},{flexGrow:1}],260)
+ }
+ for(const [key,el,box] of now){
+  const by=old.get(key)-box.top-gap
+  if(!key||Number.isNaN(by))play(el,[{opacity:0},{opacity:1}],200)
+  else if(Math.abs(by)>1)play(el,[{transform:'translateY('+by.toFixed(1)+'px)'},{transform:'none'}],260)
+ }
+ if(!row)return
+ row.inert=true;row.setAttribute('aria-hidden','true');row.classList.add('nc-gone')
+ row.style.cssText='left:'+(at.x-edge.x-home.clientLeft)+'px;top:'+(at.y-edge.y-gap-home.clientTop)+'px;width:'+at.width+'px;height:'+at.height+'px;clip-path:inset('+Math.max(0,view.y+gap-at.y)+'px -20px '+Math.max(0,at.bottom-view.bottom)+'px)'
+ home.append(row)
+ const fade=play(row,[{opacity:1,transform:'none'},{opacity:0,transform:'translateX(-16px)'}],160)
+ if(!fade){row.remove();return}
+ fade.effect.updateTiming({fill:'forwards'})
+ fade.finished.catch(()=>{}).then(()=>row.remove())
+}
+// Leaving the waiting screen. The opening replaces this with its own way in when it is about to play.
+const part=wait=>{wait.style.pointerEvents='none';return play(wait,[{opacity:1},{opacity:0}],160,'ease-out')?.finished}
+window.NC={later,part,relist,esc,logo,icon,modal,go,fx,toast,reduced,play,spring,fold,arrive,get,set,theme,shot,ready,config:s,track:store.track,toggleSound,sound:()=>enabled}
 })()

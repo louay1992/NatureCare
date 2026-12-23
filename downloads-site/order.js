@@ -134,7 +134,7 @@
      <div class="ncj-devices">
        <svg class="ncj-line" aria-hidden="true" viewBox="0 0 1000 450" preserveAspectRatio="none">${paths.map(path=>'<path d="'+path+'"/>').join('')}</svg>
        <span class="ncj-route ncj-r1" aria-hidden="true">${icon('order')}</span><span class="ncj-route ncj-r2" aria-hidden="true">${icon('checked')}</span>
-       <aside class="ncj-shared" aria-hidden="true"><div class="ncj-shelf">${productImg(current())}</div><b></b><span></span></aside>
+       <aside class="ncj-shared" aria-hidden="true"><div class="ncj-shelf">${productImg(current()).replace('<img','<img loading="lazy"')}</div><b></b><span></span></aside>
        ${roles.map(device).join('')}
      </div>
      <div class="ncj-arrows"><button aria-label="الجهاز السابق" data-person="-1">${icon('right')}</button><button aria-label="الجهاز التالي" data-person="1">${icon('left')}</button></div>
@@ -783,11 +783,11 @@
     const back=i===6?'<button class="ncj-back" data-restart>'+icon('cycle')+'<span>إعادة</span></button>':i>0?'<button class="ncj-back" data-back>'+icon('right')+'<span>'+(editReturn===null?'رجوع':'إلغاء')+'</span></button>':''
     return '<div class="ncj-actions">'+back+'<button data-go="'+i+'" class="nc-primary">'+action+' '+icon(actionIcons[i])+'</button></div>'
   }
-  function markup(){
-    const p=draft.page
-    return '<div class="ncj-stepbar"><div role="progressbar" aria-label="خطوات أول طلب" aria-valuemin="1" aria-valuemax="7" aria-valuenow="'+(p+1)+'">'+journeySteps.map((s,i)=>'<i'+(i<=p?' class="is-past"':'')+'></i>').join('')+'</div><span>'+(storyEntry?'تجربة الجولة · ':'')+'خطوة '+(p+1)+' من 7</span></div><div class="ncj-step ncj-step-'+p+'">'+pages[p]()+'</div>'
+  function markup(from=draft.page){
+    const p=draft.page,fresh=i=>i>from&&allowMotion()?' is-new':''
+    return '<div class="ncj-stepbar"><div role="progressbar" aria-label="خطوات أول طلب" aria-valuemin="1" aria-valuemax="7" aria-valuenow="'+(p+1)+'">'+journeySteps.map((s,i)=>'<i'+(i<=p?' class="is-past'+fresh(i)+'"':'')+'></i>').join('')+'</div><span>'+(storyEntry?'تجربة الجولة · ':'')+'خطوة '+(p+1)+' من 7</span></div><div class="ncj-step ncj-step-'+p+'">'+pages[p]()+'</div>'
   }
-  function put(i,initial=false){
+  function put(i,initial=false,still=false){
     stop();mediaVersion++
     const from=draft.page
     if(i===5&&from!==5){draft.progress=0;draft.paused=false}
@@ -846,13 +846,13 @@
       if(!modal?.open)return
       const head=$('.nc-title',modal),body=$('.nc-body',modal),foot=$('.nc-foot',modal)
       head.textContent=journeySteps[i];head.setAttribute('tabindex','-1')
-      body.innerHTML=markup()
+      body.innerHTML=markup(from)
       foot.innerHTML=buttons(i)
       head.focus({preventScroll:true})
       body.scrollTop=0
       const dir=i<from?1:-1
-      motion($('.ncj-step',body),[{opacity:.3,translate:(20*dir)+'px 0'},{opacity:1,translate:'0 0'}],300)
-      motion($('.ncj-actions [data-go]',foot),[{scale:.96},{scale:1}],260)
+      if(!still)motion($('.ncj-step',body),[{opacity:.3,translate:(20*dir)+'px 0'},{opacity:1,translate:'0 0'}],300)
+      if(!still)motion($('.ncj-actions [data-go]',foot),[{scale:.96},{scale:1}],260)
     }
     modal.dataset.step=i
     modal.style.setProperty('--dialog-w',([565,780,608,780,560,554,545][i])+'px')
@@ -877,7 +877,7 @@
   }
   let photo=0,returnScroll=0
   const paneName={photo:'صورة المنتج',library:'مكتبة تصاميمي',basket:'سلّتي'}
-  function pane(v){
+  function pane(v,still=false){
     const d=modal,body=$('.nc-body',d),footer=$('.nc-foot',d),heading=$('.nc-title',d)
     if(!view)returnScroll=body.scrollTop
     view=v;mediaVersion++
@@ -888,7 +888,7 @@
     const action=v==='basket'&&draft.items.length?'<button class="nc-primary" data-checkout>'+icon('star')+' صمّمي الإعلان</button>':v==='photo'?'<button class="nc-primary" data-use>اختاري المنتج '+icon('done')+'</button>':''
     footer.innerHTML='<div class="ncj-actions"><button class="ncj-back" data-return>'+icon('right')+' رجوع</button>'+action+'</div>'
     heading.focus({preventScroll:true})
-    motion(body,[{opacity:.42,translate:'-10px 0'},{opacity:1,translate:'0 0'}],330)
+    if(!still)motion(body,[{opacity:.42,translate:'-10px 0'},{opacity:1,translate:'0 0'}],330)
     if(v==='photo'){
       const img=$('img',body)
       img.onerror=()=>{img.onerror=null;img.src='order/'+offers[photo].img+'.webp';$('.ns-photo small',d).textContent='تعذّر تحميل الصورة الكبيرة. عم نعرض الغلاف المتاح.'}
@@ -923,15 +923,17 @@
   }
   function removeLine(i){
     const rec=draft.items.find(x=>x.i===i);if(!rec)return
+    const gone=draft.items.indexOf(rec)
     trash={line:rec}
     draft.items=draft.items.filter(r=>r.i!==i)
     if(i===draft.item)selectItem(draft.items[0]?.i??0)
     if(editReturn===null)save()
-    if(view==='basket')pane('basket')
-    else if(draft.items.length===0){put(1);pane('basket')}
-    else put(4)
+    if(!view&&draft.items.length===0){put(1);pane('basket')}
+    else nc.relist(lineBox,'.ns-line',{gone},relined)
     nc.fx('swipe')
   }
+  const lineBox=()=>view==='basket'?$('.nc-body',modal):$('.ncj-step',modal)
+  function relined(){if(view==='basket')pane('basket',true);else put(4,false,true)}
   function reloadPrice(){
     const body=$('.nc-body',modal),y=body.scrollTop
     $('.ncj-step',body).innerHTML=pricing();syncPrice();body.scrollTop=y
@@ -990,7 +992,7 @@
       if(draft.items.length>=4||draft.items.some(r=>r.i===trash.line.i))return
       draft.items.push(trash.line);trash=null
       if(editReturn===null)save()
-      if(view)pane('basket');else put(4);return
+      nc.relist(lineBox,'.ns-line',{added:draft.items.length-1},relined);return
     }
     if('price'in data){
       previousDraft=snapshot(draft);editReturn=view==='basket'?'basket':i

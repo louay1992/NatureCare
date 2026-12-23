@@ -1,6 +1,6 @@
 #nc-wait {display:none}
 :root:is([data-connecting],[data-unavailable]) body > :not(#nc-wait):not(.nc-status) {visibility:hidden}
-:root:is([data-connecting],[data-unavailable]) #nc-wait {
+:root:is([data-connecting],[data-unavailable],[data-parting]) #nc-wait {
  display:grid;position:fixed;inset:0;z-index:9000;place-items:center;align-content:center;
  background:var(--paper,#faf9f2);color:#104331;text-align:center;padding:20px;gap:10px
 }

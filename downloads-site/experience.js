@@ -137,7 +137,7 @@ prefs.onclick=()=>{
  refresh()
 }
 // Reduce non-essential visual work if actual scroll frames stay slow. Never change page geometry mid-gesture.
-let slow=false,weak=Number(navigator.deviceMemory||8)<=2||Number(navigator.hardwareConcurrency||8)<=2
+let slow=false,weak=NCPage.weak
 function setPace(){
  root.dataset.pace=NC.config.motion==='reduced'||get('calm','off')==='on'?'calm':weak||slow?'light':'full'
  if(reduced())$('#skip-intro')?.click()
@@ -210,7 +210,8 @@ function select(i,animate=true){
   NC.tour(g,NCTours.tours[g].findIndex(x=>x[0]===slug))
  }
  device.onclick=viewPage
- img.src=shot(slug);img.alt='شاشة '+tag
+ img.alt='شاشة '+tag
+ NC.later(()=>{if(active===i)img.src=shot(slug)})
  selectNav();sticky.dataset.scene=i
  if(root.hasAttribute('data-manual'))land[1].style.opacity=i/5
 }
@@ -381,7 +382,8 @@ function update(t){
  if(!dockAllowed)showDock(false)
  settleDock()
 }
-const alt=$('.tour-app',bridge).cloneNode();alt.src=shot('catalog');alt.classList.add('tour-alt')
+const alt=$('.tour-app',bridge).cloneNode();alt.classList.add('tour-alt')
+NC.later(()=>{alt.src=shot('catalog')})
 $('.tour-glass',bridge).append(alt)
 $('.tour-app',bridge).src=$('img',hand).src
 all('.jh-card,.jh-head').forEach(n=>n.setAttribute('data-reveal',''))
@@ -395,7 +397,6 @@ new MutationObserver(onResize).observe(root,{attributes:true,attributeFilter:['d
 new ResizeObserver(schedule).observe(hero)
 setPace();onResize()
 NC.ready.then(()=>{
- $('.tour-app',bridge).src=shot(NCTours.tours[0][0][0]);alt.src=shot('catalog')
- $('.tour-app',show).src=shot(stories[active][0]);schedule()
+ $('.tour-app',bridge).src=shot(NCTours.tours[0][0][0]);schedule()
 })
 })()

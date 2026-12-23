@@ -17,6 +17,8 @@
  })
  const root=document.documentElement
  root.dataset.connecting=''
+ // Pictures below the first screen stay unasked for until NC.later lets them in.
+ root.dataset.far=''
  // Dress the waiting screen before the first paint: her own choice, then the device.
  let look=''
  if(!preview)try{look=localStorage.getItem('nc4.theme')||''}catch{}
@@ -103,6 +105,35 @@
      document.head.append(script)
    })))
  }
+ // The opening needs one large picture. It is asked for once the page's own files are in, while the content is still on its
+ // way, and only on a connection that can bring it in time: under 2.4 Mbps the page opens at once, without an opening that
+ // would play before its flower arrives.
+ const weak=Number(navigator.deviceMemory||8)<=2||Number(navigator.hardwareConcurrency||8)<=2
+ const stored=(area,key)=>{try{return window[area].getItem('nc4.'+key)}catch{return null}}
+ const opened=!preview&&!!stored('sessionStorage','intro')
+ let asked=false,quick=true,leaf=null,watch=0,unwanted=false
+ function forecast(){
+   // Only the time in which something was arriving counts, so a distant server does not pass for a slow connection.
+   let size=0,busy=0,until=0
+   for(const e of performance.getEntriesByType('resource').filter(e=>e.transferSize&&e.responseStart).sort((a,b)=>a.responseStart-b.responseStart)){
+     size+=e.transferSize
+     busy+=Math.max(0,e.responseEnd-Math.max(until,e.responseStart))
+     until=Math.max(until,e.responseEnd)
+   }
+   return size<6e4||size/busy>=300
+ }
+ function ask(){
+   if(asked)return
+   asked=true;clearInterval(watch)
+   quick=forecast()
+   if(!quick||weak||opened||unwanted||location.hash&&location.hash!=='#home'||navigator.connection?.saveData||matchMedia('(prefers-reduced-motion: reduce)').matches
+     ||!preview&&(stored('localStorage','lite')==='true'||stored('localStorage','calm')==='on'))return
+   leaf=new Image();leaf.fetchPriority='low';leaf.src='assets/leaf-atlas.webp'
+ }
+ ready.then(()=>{
+   const files=Array.from(document.querySelectorAll('link[data-page-script]'),el=>el.href)
+   if(!asked)watch=setInterval(()=>{if(files.every(url=>performance.getEntriesByName(url).length))ask()},60)
+ })
  const releases=()=>import('./releases.js?v=account-6').then(m=>m.downloadReleases()).catch(()=>null)
  const initial=preview?receive():live()
  const delayed=preview?null:setTimeout(async()=>{
@@ -117,7 +148,8 @@
    wait.append(hint,account)
  },2600)
  Promise.all([ready,initial]).then(async([,{content,assets={},offline}])=>{
-   window.NCPage=Object.freeze({content,asset:key=>asset(key,assets),preview,count,get releases(){return releases()}})
+   if(content.intro===false||content.flower==='static'){unwanted=true;if(leaf)leaf.src='';leaf=null}
+   window.NCPage=Object.freeze({weak,opened,get quick(){ask();return quick},get leaf(){ask();return leaf},content,asset:key=>asset(key,assets),preview,count,get releases(){return releases()}})
    if(preview){
      root.dataset.preview=''
      document.title='معاينة المسوّدة · NatureCare'
@@ -130,8 +162,12 @@
    await load(files)
    if(!window.NC||!window.NCConfig||!window.NC.access)throw Error('init')
    clearTimeout(delayed)
+   const wait=document.getElementById('nc-wait')
+   root.dataset.parting=''
    delete root.dataset.connecting
-   document.getElementById('nc-wait')?.remove()
+   try{if(wait)await window.NC.part(wait)}catch{}
+   wait?.remove()
+   delete root.dataset.parting
    if(offline)status('الاتصال ضعيف. عم نعرض النسخة الأساسية، ومنتأكّد من توفر التطبيق عند الدخول.',false)
  }).catch(async()=>{
    clearTimeout(delayed)

@@ -246,7 +246,7 @@ function coinArt(){
  '<ellipse cx="0" cy="0" rx="30" ry="8" fill="none" stroke="#a3620a" stroke-width="1"/></g></defs>'+
  '<ellipse fill="#082812" opacity=".45" cx="76" cy="112" rx="65" ry="8"/>'+
  times(6,i=>use('coin',87+i%2*2,91-11*i,-1+i%3))+
- '<g class="ng-cash"><g transform="translate(47 82) rotate(-16)"><circle cx="0" cy="1" r="35" fill="url(#ng-edge)" stroke="#633613" stroke-width="2"/><circle cx="2" cy="-2" r="34" stroke="#fff2bb" fill="url(#ng-coin)"/><circle cx="2" cy="-2" r="29" stroke="#ae610d" fill="#fff1b7" stroke-width="1.8"/><image href="assets/rosette.webp" x="-23" y="-27" width="50" height="50"/></g></g></svg>'
+ '<g class="ng-cash"><g transform="translate(47 82) rotate(-16)"><circle cx="0" cy="1" r="35" fill="url(#ng-edge)" stroke="#633613" stroke-width="2"/><circle cx="2" cy="-2" r="34" stroke="#fff2bb" fill="url(#ng-coin)"/><circle cx="2" cy="-2" r="29" stroke="#ae610d" fill="#fff1b7" stroke-width="1.8"/><image href="assets/logo.webp" x="-23" y="-27" width="50" height="50"/></g></g></svg>'
 }
 function wheelArt(){
  const wedges=[['نقاط','star'],['رصيد','wallet'],['هدية','gift'],['توصيل','truck'],['خصم','bag'],['نقاط','star'],['هدية','gift'],['خصم','bag']]
@@ -270,7 +270,7 @@ function wheelArt(){
  '<circle cx="200" cy="196" r="46.4" fill="url(#ng-glass)" stroke="#a0681f" stroke-width="2"/>'+
  '<g class="ng-pointer"><path d="M183 12Q200 -6 217 12L204 46Q200 51 196 46Z" fill="#3b230d" opacity=".6"/><path d="M184 10Q200 -7 216 10L203 42Q200 47 197 42Z" fill="url(#ng-rim)" stroke="#fbf0c1" stroke-width="1.9"/>'+
  '<circle cx="200" cy="14" r="6.5" fill="#155331" stroke="#ffefb5" stroke-width="2"/></g></svg>'+
- '<button class="ng-seal" type="button" tabindex="-1" aria-label="دوران تجريبي لقرص الجوائز"><img width="80" height="80" loading="lazy" src="assets/rosette.webp" alt=""></button></div></div>'
+ '<button class="ng-seal" type="button" tabindex="-1" aria-label="دوران تجريبي لقرص الجوائز"><img width="80" height="80" loading="lazy" src="assets/logo.webp" alt=""></button></div></div>'
 }
 
 const toolTabs=[['dream','target','هدفي'],['ng-calc','wallet','ربحي'],['ng-wheel','gift','الجوائز']]
@@ -811,7 +811,7 @@ function buildDream(){
     const x=474-end*424/days,y=133-daily[end]*108/orders
     return '<g class="ngd-pin"><line x1="'+x+'" y1="'+y+'" x2="'+x+'" y2="137" stroke="#e7f3bc" stroke-opacity=".36" stroke-dasharray="3 5"/><circle cx="'+x+'" cy="'+y+'" r="6.4" fill="#144c34" stroke="#ffdf96" stroke-width="3"/></g>'
    }).join('')+'<circle cx="474" cy="133" r="4.6" fill="#fff6d7"/>'+
-   '<g class="ngd-bloom"><circle cx="50" cy="25" r="22" stroke="#fed87f" stroke-width="2" fill="#fffff4"/><image x="33" y="8" width="34" height="34" href="assets/rosette.webp"/></g></svg>'+
+   '<g class="ngd-bloom"><circle cx="50" cy="25" r="22" stroke="#fed87f" stroke-width="2" fill="#fffff4"/><image x="33" y="8" width="34" height="34" href="assets/logo.webp"/></g></svg>'+
    '<div class="ngd-axis"><span>البداية</span><span>الطلبات المتراكمة</span><span>يوم '+days+'</span></div>'
   if(animated)chartMotion()
  }
@@ -925,8 +925,8 @@ function buildDream(){
   const d=NC.modal({title:replacing?'مكان أيّ خطة نحفظها؟':'خططي الأسبوعية',className:'ngd-dialog',body:'',width:600,
    footer:'<button class="nc-secondary" data-nc-close>'+icon('right')+' رجوع للحاسبة</button>'})
   const body=q(d,'.nc-body')
-  let deleted=null
-  function draw(){
+  let deleted=null,hole=-1
+  function draw(still=false){
    const ref=goodDream(v)?dreamEstimate(v):null
    const current=ref?'<div class="ngd-quote">الحالية · '+fmt(ref.orders)+' طلب <b>'+money(ref.projected)+'</b></div>':''
    body.innerHTML='<p class="ngd-info">'+(local?'حتى 3 خطط بهالمتصفّح. قارني الصافي المتوقع وعدد الطلبات قبل ما تقرّري.':'التخزين مو متاح. الخطط بتبقى مؤقّتة بهالصفحة.')+'</p>'+current+
@@ -943,17 +943,23 @@ function buildDream(){
     }).join(''):'<div class="ngd-empty">'+NC.logo(62,'success')+'<p>لسّه ما حفظتي خطط. ابدئي بهدفك الأول، وارجعي لهون لتقارنيه بخطة جديدة.</p></div>')+
     (deleted?dreamButton('refresh','تراجعي عن الحذف','recover','nc-secondary'):'')+
     (!saved.length&&ref?dreamButton('save','احفظي الحالية','new','nc-primary'):'')
-   qa(body,'.ngd-row').forEach((el,i)=>animate(el,[{opacity:.25,transform:'translateX(14px)'},{opacity:1,transform:'none'}],280,i*44))
+   if(!still)qa(body,'.ngd-row').forEach((el,i)=>animate(el,[{opacity:.25,transform:'translateX(14px)'},{opacity:1,transform:'none'}],280,i*44))
   }
   body.addEventListener('click',event=>{
    const b=event.target.closest('[data-dream]');if(!b)return
    const op=b.dataset.dream,slot=Number(b.closest('[data-slot]')?.dataset.slot)
    if(op==='new'){d.close();record();return}
-   if(op==='recover'&&deleted){writePlans(deleted);deleted=null;draw();NC.fx('ok');q(body,'[data-dream="load"]')?.focus();return}
+   if(op==='recover'&&deleted){
+    NC.relist(()=>body,'.ngd-row',{added:hole},()=>{writePlans(deleted);deleted=null;draw(true);q(body,'[data-dream="load"]')?.focus()})
+    NC.fx('ok');return
+   }
    if(!saved[slot])return
    if(op==='delete'){
-    deleted=saved.slice();writePlans(saved.filter((_,i)=>i!==slot));draw()
-    q(body,'[data-dream="recover"]').focus();NC.fx('tap');return
+    NC.relist(()=>body,'.ngd-row',{gone:slot},()=>{
+     deleted=saved.slice();hole=slot;writePlans(saved.filter((_,i)=>i!==slot));draw(true)
+     q(body,'[data-dream="recover"]').focus()
+    })
+    NC.fx('tap');return
    }
    if(op==='load'||op==='edit'){
     const plan=saved[slot]
@@ -1074,7 +1080,7 @@ async function planPng(r){
  line('خطّتي الأسبوعية',1092,116,47,'#fff')
  line('صافي الربح المستهدف بالشهر',1092,219,36,'#e2f0d5',620,'right',400)
  line(price(r.goal),1092,312,79,bright,765)
- const mark=Array.from(document.images).find(img=>img.getAttribute('src')==='assets/rosette.webp'&&img.complete&&img.naturalWidth)
+ const mark=Array.from(document.images).find(img=>img.getAttribute('src')==='assets/logo.webp'&&img.complete&&img.naturalWidth)
  if(mark){
   // file:// may give the SVG an opaque origin. Check on a disposable canvas before using it.
   try{

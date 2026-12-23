@@ -22,7 +22,7 @@
   }catch{}
   const remember=()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({gain,undo}))}catch{}}
   const buddy=document.createElement('img')
-  buddy.alt='';buddy.src=shot('catalog');buddy.className='s42-neighbor';buddy.hidden=true
+  buddy.alt='';buddy.className='s42-neighbor';buddy.hidden=true
   main.after(buddy)
   device.insertAdjacentHTML('beforeend','<span class="s42-art" aria-hidden="true">'+
    '<span class="s42-ring"></span><span class="s42-card"><span dir="ltr">'+logo(18)+'NatureCare</span><b>ماسك الأفوكادو</b><strong dir="rtl"></strong></span>'+

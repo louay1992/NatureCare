@@ -7,6 +7,7 @@
 .cr-aside>p{max-width:30ch;color:var(--muted);font-size:clamp(1.02rem,1.5vw,1.24rem);line-height:1.85}
 .cr-offer{margin-top:calc(30px * var(--ds));display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:448px}
 .cr-ask{isolation:isolate;grid-column:1/-1;position:relative;overflow:hidden;background:var(--forest);padding:calc(22px * var(--ds));gap:15px;border-radius:26px;text-align:start;color:#fff;font-size:clamp(1.05rem,1.38vw,1.28rem);font-weight:bold;line-height:1.62;box-shadow:0 14px 26px -17px rgba(12,54,32,.48)}
+:root[data-far] .cr-ask::before{background-image:none}
 .cr-ask::before{content:'';position:absolute;inset-inline-end:-22%;top:-60%;width:55%;height:250%;background:url(assets/rosette.webp) center / contain no-repeat;z-index:-1;opacity:.15;transform:rotate(6deg);transition:transform .85s var(--ease)}
 .cr-ask small,.cr-row small{display:block;font-size:.88rem;line-height:1.6;font-weight:400}
 .cr-ask small{margin-top:2px;color:#dae8d7}

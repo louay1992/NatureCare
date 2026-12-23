@@ -2,6 +2,8 @@
 .bl-orbit,.bl-leaf{touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .bl-glyph{position:relative}
 .bl-leaf.seen .bl-glyph::after{content:"";position:absolute;right:-2px;top:0;width:11px;height:8px;box-shadow:0 0 0 2px #073725;background:linear-gradient(130deg,#ffedbf,#d5a141);border-radius:85% 10% 85% 10%;transform:rotate(-14deg)}
+.bl-seed{position:absolute;z-index:3;width:22px;height:16px;box-shadow:0 0 14px #f8d58a99;background:linear-gradient(130deg,#ffedbf,#d5a141);border-radius:85% 10% 85% 10%;pointer-events:none}
+.bl-line.is-done{color:var(--gold);font-weight:700}
 .is-peeking .bl-mark,.is-peeking .bl-leaf{cursor:grabbing}
 .is-peeking .bl-leaf:not(.is-peek) .bl-glyph{background:#113e2c;color:#f6fff9;transform:none}
 .is-peeking .bl-leaf:not(.is-peek) small{color:#fff}

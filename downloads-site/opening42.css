@@ -1,5 +1,5 @@
 /* NatureCare — overlay space uses viewport pixels for exact landing in both directions. */
-.nc-germ{position:fixed;inset:0;overflow:hidden;z-index:89;pointer-events:none;isolation:isolate;contain:strict;--wax:1;--name:0;--echo:0;--lift:12px;color:#fcf7e9}
+.nc-germ{position:fixed;inset:0;overflow:hidden;overflow:clip;z-index:89;pointer-events:none;isolation:isolate;contain:strict;--wax:1;--name:0;--echo:0;--lift:12px;color:#fcf7e9}
 .nc-germ[hidden],.he-pull[hidden],.he-encore[hidden],.ne-intro[hidden],.nc-germ [hidden]{display:none!important}
 .nc-germ .ng-set{position:absolute;inset:0;opacity:var(--wax);background:radial-gradient(ellipse at 42% 38%,#337349 0,#165637 24%,#093f2e 50%,#052b21 85%,#04261d 100%);overflow:hidden}
 .ng-final{position:absolute;top:0;left:0;width:100px;height:100px;will-change:transform;transform-origin:0 0}

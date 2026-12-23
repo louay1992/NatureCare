@@ -7,10 +7,10 @@ if(NC.config.intro===false||NC.config.flower==='static'){replay.hidden=true;skip
 const {ease,opening,pull}=NCKinetics,{min,max,sin,PI,exp}=Math
 const reduced=NC.reduced
 const still=()=>root.hasAttribute('data-still'),pct=n=>min(1,max(0,n)),lerp=(a,b,t)=>a+(b-a)*t
-const src=n=>'assets/bud-'+n+'.webp',seen=()=>{try{return !!sessionStorage.getItem('nc4.intro')}catch{return false}}
+const src=n=>'assets/bud-'+n+'.webp'
 const scene=document.createElement('div')
 scene.className='nc-germ';scene.hidden=true
-scene.innerHTML='<div class="ng-set"></div><div class="ng-final" aria-hidden="true"><img alt="" src="assets/rosette.webp"><canvas hidden></canvas></div><div dir="ltr" class="ng-mark">NatureCare</div><div class="ng-ins"><b>اسحبي لتفتّح الزهرة</b><span><i></i></span></div><div class="ng-track"><i></i></div>'
+scene.innerHTML='<div class="ng-set"></div><div class="ng-final" aria-hidden="true"><img alt="" src="assets/logo.webp"><canvas hidden></canvas></div><div dir="ltr" class="ng-mark">NatureCare</div><div class="ng-ins"><b>اسحبي لتفتّح الزهرة</b><span><i></i></span></div><div class="ng-track"><i></i></div>'
 skip.innerHTML+=' '+NC.icon('left')
 const speaker=document.createElement('button')
 speaker.type='button';speaker.className='ng-audio'
@@ -29,7 +29,7 @@ encore.className='he-encore';encore.innerHTML=NC.icon('refresh')+' عيدي ال
 for(const e of [replay,grip,encore])e.type='button'
 bar.append(grip);home.append(encore)
 let rig=null,frame=0,seq=0,mode='',input=null,progress=0,photo=-1,restoreFocus=false,lastDrag=-1e4
-let cache=[],width=0,height=0,radius=0,from=0,startTime=-1
+let iris=null,cache=[],width=0,height=0,radius=0,from=0,startTime=-1
 function controls(){
  const off=reduced()||still()
  replay.hidden=off;grip.hidden=off||scrollY>16;encore.hidden=off||!!mode
@@ -42,29 +42,34 @@ function reset(){
   if(restoreFocus||document.activeElement===skip||document.activeElement===speaker)mark.closest('a').focus({preventScroll:true})
   restoreFocus=false
   scene.hidden=true;skip.hidden=true;scene.removeAttribute('data-arm')
+  iris?.cancel();iris=null
   root.removeAttribute('data-germ');home.classList.remove('he-opening')
   home.style.removeProperty('--he-rise');home.style.removeProperty('--he-shown')
  }
  if(rig){rig.release();rig=null;canvas.width=canvas.height=1}
  cache=[];controls()
 }
+// Settles when the flower can be drawn, by either renderer. The frames count as ready once the first four are in.
 function prime(){
  const ticket=seq
  canvas.hidden=true;poster.hidden=false
- if(root.dataset.pace==='light'||!window.NCRelief){preload();return}
- const photo=new Image()
- photo.src='assets/leaf-atlas.webp'
- photo.decode().then(()=>{
+ if(root.dataset.pace==='light'||!window.NCRelief)return preload()
+ const photo=NCPage.leaf||new Image()
+ if(!photo.src)photo.src='assets/leaf-atlas.webp'
+ return photo.decode().then(()=>{
   if(seq!==ticket||!mode)return
-  if(startTime>=0&&performance.now()-startTime>380&&mode==='open'){preload();return}
+  if(startTime>=0&&performance.now()-startTime>380&&mode==='open')return preload()
   const d=min(innerWidth<=650?780:1100,max(500,Math.ceil(min(devicePixelRatio,2)*max(radius,min(innerWidth,innerHeight)))))
   canvas.width=canvas.height=d
   const gl=NCRelief(canvas,photo,innerWidth<=650?.77:1)
   if(gl)rig=gl
-  if(!gl)preload()
- }).catch(()=>{if(ticket===seq)preload()})
+  if(!gl)return preload()
+ }).catch(()=>{if(ticket===seq)return preload()})
 }
-function preload(){if(cache.length||!mode)return;for(let i=0;i<=15;i++){const img=new Image();img.src=src(i);cache.push(img)}}
+function preload(){
+ if(!cache.length&&mode)for(let i=0;i<=15;i++){const img=new Image();img.src=src(i);cache.push(img)}
+ return Promise.all(cache.slice(0,4).map(img=>img.decode().catch(()=>{})))
+}
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();rig=null;preload()})
 function paint(s,n,x,y,size,mask=false){
  plane.style.transform='translate3d('+(x-size/2)+'px,'+(y-size/2)+'px,0) scale('+size/100+')'
@@ -139,17 +144,40 @@ function run(ts){
  }
  frame=requestAnimationFrame(run)
 }
-function begin(kind){
+function begin(kind,first=false){
  if(reduced()||still()||document.hidden)return
  reset();mode=kind;box();photo=-1;startTime=-1
  if(kind==='open'){
   if(scrollY>0)scrollTo({top:0,behavior:'instant'})
-  if(!NCPage.preview)try{sessionStorage.setItem('nc4.intro','seen')}catch{}
+  remember()
  }
  home.classList.add('he-opening');root.setAttribute('data-germ','')
  scene.hidden=false;speaker.hidden=true;line.hidden=kind!=='open';skip.hidden=kind!=='open'
- controls();prime()
- if(kind==='open'){chart(0,kind);frame=requestAnimationFrame(run)}else drag(0)
+ controls()
+ const flower=prime()
+ if(first)NC.part=wait=>enter(wait,flower)
+ else if(kind==='open'){chart(0,kind);frame=requestAnimationFrame(run)}else drag(0)
+}
+function remember(){if(!NCPage.preview)try{sessionStorage.setItem('nc4.intro','seen')}catch{}}
+// The first opening stays behind the waiting screen until its flower can be drawn, then a circle grows from the logo and
+// lets it through. The clock starts with the circle. A flower that is still late gives up its turn and the page opens.
+const leave=NC.part
+async function enter(wait,flower){
+ const ticket=seq,since=performance.now()
+ const drawn=await Promise.race([flower.then(()=>true),new Promise(done=>setTimeout(done,500))])
+ if(seq!==ticket||!mode)return leave(wait)
+ if(!drawn){reset();return leave(wait)}
+ // The circle covers the still close-up at the start, and the wait for the flower comes off the opening, not on top of it.
+ const now=performance.now(),lead=min(500,max(200,now-since))
+ startTime=now-lead;chart(lead/1000,mode);frame=requestAnimationFrame(run)
+ const logo=wait.querySelector('img').getBoundingClientRect(),x=logo.x+logo.width/2,y=logo.y+logo.height/2
+ const far=Math.hypot(max(x,innerWidth-x),max(y,innerHeight-y)),at=r=>({clipPath:'circle('+r+'px at '+x+'px '+y+'px)'})
+ wait.style.pointerEvents='none';scene.style.zIndex=9001
+ // The full circle stays on until the scene closes: lifting it mid-way counts as a layout shift.
+ iris=scene.animate([at(logo.width/2),at(far)],{duration:420,easing:'cubic-bezier(.77,0,.175,1)',fill:'forwards'})
+ await iris.finished.catch(()=>{})
+ scene.style.zIndex=''
+ if(!mode)return leave(wait)
 }
 function repeat(e){
  if(reduced())return
@@ -196,7 +224,7 @@ function prefs(){if(reduced())interrupt();controls()}
 motion.addEventListener('change',prefs)
 new MutationObserver(prefs).observe(root,{attributes:true,attributeFilter:['data-lite','data-pace','data-still']})
 controls()
-if((NCPage.preview||!seen())&&!window.ncReviewAnchor&&(!location.hash||location.hash==='#home')&&scrollY<=2)begin('open')
+if(!NCPage.opened&&!window.ncReviewAnchor&&(!location.hash||location.hash==='#home')&&scrollY<=2){if(NCPage.quick)begin('open',true);else remember()}
 const end=$('.ne-text img')
 let footerPlayed=false
 if(end&&window.IntersectionObserver){
