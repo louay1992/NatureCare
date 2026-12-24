@@ -15,11 +15,13 @@ const FAILED='تعذّر تحميل اللوحة. تحقّق من الإنترن
   await fs.cp(path.resolve(__dirname,'../dist'),site,{recursive:true});
   const release=releaseConsole(site);
   // As the host answers: /console is the page, a release is kept for a year, and what is not there is 404.
-  const missing=new Set();let asked=[],there=0;
+  const missing=new Set();let asked=[],there=0,cut=false,down=false;
   const pages=()=>asked.filter(name=>name==='/console').length;
   server=http.createServer(async(req,res)=>{
    const name=decodeURIComponent(new URL(req.url,'http://x').pathname),file={'/console':'/console.html','/console/practice':'/console-training.html'}[name]||name;
+   if(down){req.socket.destroy();return;} // A connection that drops while the browser still thinks it has one.
    asked.push(name);
+   if(cut&&name==='/console-start.js'){cut=false;down=true;}
    if(there&&pages()===there){missing.clear();there=0;}
    try{
     if([...missing].some(part=>name.endsWith(part)))throw 0;
@@ -86,25 +88,39 @@ const FAILED='تعذّر تحميل اللوحة. تحقّق من الإنترن
    await context.close();
   }
 
-  // Without a connection asking again would only bring the browser's own error page over this one.
+  // The connection drops once the page is here: leaving it would only bring the browser's own error page. The person stays here, the
+  // button says that it is trying, and the console opens when the connection is back.
   {
    const {context,page}=await open();
-   await page.addInitScript(()=>Object.defineProperty(navigator,'onLine',{get:()=>false}));
-   missing.add('/vendor/supabase.js');
+   cut=true;
    await page.goto(base+'/console');
+   const line=page.locator('.boot p'),retry=page.getByRole('button',{name:'إعادة المحاولة'});
    await page.getByRole('alert').waitFor();
    assert.equal(pages(),1);
-   missing.clear();await context.close();
+   const box=await retry.boundingBox(); // The styles did not arrive either.
+   assert.ok(box.height>=44&&Math.abs(box.x+box.width/2-195)<2,JSON.stringify(box));
+   await retry.focus();await page.keyboard.press('Enter');
+   assert.equal(await line.textContent(),'جارٍ إعادة المحاولة…');
+   assert.equal(await page.locator('.nc-wait').count(),1);
+   if(SHOTS)await page.screenshot({path:path.join(SHOTS,'trying.png')});
+   await page.waitForFunction(text=>document.querySelector('.boot p')?.textContent===text,FAILED);
+   assert.equal(await retry.evaluate(button=>button===document.activeElement),true,'the keyboard stays on the button');
+   assert.equal(page.url(),base+'/console');
+   down=false;await page.keyboard.press('Enter');
+   await page.getByRole('heading',{name:'دخول الإدارة'}).waitFor();
+   await context.close();
   }
 
-  // A style that is not there leaves a console that works: no message over it.
+  // The console works without its diagnostics, and without a style: neither may take the page away or cover it. A style is
+  // asked for once more in its place.
   {
    const {context,page}=await open();
-   missing.add('/console-telecom.css');
+   missing.add('/diagnostics-bootstrap.js');missing.add('/console-telecom.css');
    await page.goto(base+'/console');
    await page.getByRole('heading',{name:'دخول الإدارة'}).waitFor();
    await page.waitForTimeout(300);
-   assert.equal(pages(),2);
+   assert.equal(pages(),1);
+   assert.equal(asked.filter(name=>name.endsWith('/console-telecom.css')).length,2);
    assert.equal(await page.getByText(FAILED).count(),0);
    missing.clear();await context.close();
   }
@@ -114,8 +130,10 @@ const FAILED='تعذّر تحميل اللوحة. تحقّق من الإنترن
    const {context,page}=await open();
    missing.add('/console-training.js');
    await page.goto(base+'/console/practice');
-   await page.getByRole('button',{name:'إعادة المحاولة'}).waitFor();
+   const retry=page.getByRole('button',{name:'إعادة المحاولة'});
+   await retry.waitFor();
    assert.equal(await page.locator('#message').textContent(),FAILED);
+   assert.ok((await retry.boundingBox()).height>=44);
    if(SHOTS)await page.screenshot({path:path.join(SHOTS,'practice.png')});
    missing.clear();await context.close();
   }

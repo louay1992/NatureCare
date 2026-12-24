@@ -807,6 +807,9 @@ html[data-nc-style] .nc-style input {
   min-height: 48px;
   min-width: 160px;
 }
+.boot .button[aria-disabled='true'] {
+  opacity: 0.55;
+}
 .boot [role='alert'],
 .boot .button {
   animation: nc-screen-in 0.28s var(--ease-out) backwards;
