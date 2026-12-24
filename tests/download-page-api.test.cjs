@@ -85,3 +85,32 @@ test('video uploads commit only after every chunk, including cross-chunk byte ra
  const res=await serve(store,new Request(url,{headers:{range:'bytes='+(chunk-2)+'-'+(chunk+1)}}),new URLSearchParams({media:id}),async()=>true);
  assert.deepEqual([...new Uint8Array(await res.arrayBuffer())],[0,0,3,3]);
 });
+
+test('the public release read has one upstream, no visitor data and no draft access', async t => {
+  const {downloadRequest}=await import('../netlify/downloads/service.mjs');
+  const data={schema:1,apps:{marketer:{version:'1.9.4'},supervisor:{version:'1.1.3'}}};
+  let reply=()=>Response.json(data);
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async (u,opts)=>{calls.push({u,opts});return reply()});
+  const read=(query='?releases=1',origin=web)=>downloadRequest(new Request(url+query,
+    {headers:{origin,authorization:'Bearer test-visitor-only',cookie:'private=test'}}),{production:true});
+  assert.equal((await read('?releases=1','https://invalid.example')).status,403);
+  assert.equal((await read('?releases=1&media=asset')).status,400);
+  assert.equal(calls.length,0);
+  const r=await read();
+  assert.equal(r.status,200);
+  assert.deepEqual(await r.json(),data);
+  assert.equal(r.headers.get('access-control-allow-origin'),web);
+  assert.match(r.headers.get('cache-control'),/no-store/);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].u,'https://raw.githubusercontent.com/louay1992/NatureCare/approved-downloads/downloads.json');
+  assert.equal(calls[0].opts.credentials,'omit');
+  assert.equal(calls[0].opts.redirect,'error');
+  assert.equal(calls[0].opts.headers,undefined);
+  reply=()=>new Response('bad data');
+  assert.equal(await (await read()).json(),null);
+  reply=()=>new Response('x'.repeat(8193));
+  assert.equal(await (await read()).json(),null);
+  reply=()=>new Response(null,{status:503});
+  assert.equal((await read()).status,503);
+});

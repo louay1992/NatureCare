@@ -24,7 +24,12 @@ async function readText(url: string, signal: AbortSignal, timeout: number) {
 }
 
 export async function downloadOffer(role: AppRole, signal: AbortSignal, production: boolean) {
-  const text = await readText(feed, signal, 3500).catch(() => null);
+  // Some mobile networks cannot reach the raw GitHub host. Keep preview reads
+  // separate. Parse and validate outside the retry so a bad registry fails closed.
+  const direct = () => readText(feed, signal, 3500).catch(() => null);
+  const text = production
+    ? await readText(published(true) + "?releases=1", signal, 4500).catch(direct)
+    : await direct();
   if (signal.aborted) throw Error("Cancelled");
   const registry = text === null ? null : JSON.parse(text);
   // Only a network failure can use the last in-memory approval or the reviewed pin. An invalid

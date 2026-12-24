@@ -81,7 +81,7 @@ test("the approval registry cannot grant authorization, override a pause, roll b
     assert.equal(options.cache, "no-store");
     assert.equal(options.credentials, "omit");
     assert.equal(options.headers, undefined);
-    if (url.includes("raw.githubusercontent.com")) {
+    if (url.includes("raw.githubusercontent.com") || url.endsWith("?releases=1")) {
       if (!manifest) throw Error("offline registry");
       return Response.json(manifest);
     }
@@ -97,7 +97,8 @@ test("the approval registry cannot grant authorization, override a pause, roll b
   assert.equal(assignedFile("marketer", member, await read()), null);
   manifest = null;
   assert.equal((await read()).build.code, next.code);
-  assert.equal(urls.length, 8);
+  assert.equal(urls.length, 10);
+  assert.equal(urls.filter(u => u.includes("raw.githubusercontent.com")).length, 2);
   live = null;
   await assert.rejects(read);
   live = {};
@@ -122,4 +123,36 @@ test("the handoff count omits profile data, does not follow redirects, and never
   const { id, ...body } = JSON.parse(String(options.body));
   assert.match(id, /^[0-9a-f-]{36}$/);
   assert.deepEqual(body, {event:"download",device:"android",role:"supervisor"});
+});
+
+test("the web account reads the approved feed via Netlify first and only retries transport failures", async t => {
+  const base = "https://dashboard.nature-care.net/api/download-page";
+  const direct = "https://raw.githubusercontent.com/louay1992/NatureCare/approved-downloads/downloads.json";
+  const urls: string[] = [];
+  let mode = "normal";
+  t.mock.method(globalThis, "fetch", async (url: string, opts: RequestInit) => {
+    urls.push(url);
+    assert.equal(opts.credentials, "omit");
+    assert.equal(opts.redirect, "error");
+    assert.equal(opts.headers, undefined);
+    if (url === base + "?live=1") return Response.json({ distribution: { supervisor: { paused: true } } });
+    if (url === base + "?releases=1") {
+      if (mode === "down") throw Error("offline");
+      if (mode === "invalid") return Response.json(null);
+      if (mode === "replaced") return Response.json({ schema: 1, apps: { supervisor: { ...release.supervisor, sha256: "1".repeat(64) } } });
+    }
+    return Response.json({ schema: 1, apps: { supervisor: release.supervisor } });
+  });
+  const read = () => downloadOffer("supervisor", new AbortController().signal, true);
+  assert.equal((await read()).paused, true);
+  assert.deepEqual(urls.splice(0), [base + "?releases=1", base + "?live=1"]);
+  mode = "down";
+  assert.equal((await read()).fallback, false);
+  assert.deepEqual(urls.splice(0), [base + "?releases=1", direct, base + "?live=1"]);
+  for (mode of ["invalid", "replaced"]) {
+    await assert.rejects(read);
+    assert.deepEqual(urls.splice(0), [base + "?releases=1"]);
+  }
+  await assert.rejects(downloadOffer("supervisor", AbortSignal.abort(), true));
+  assert.deepEqual(urls, []);
 });
