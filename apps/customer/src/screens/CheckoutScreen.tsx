@@ -38,6 +38,7 @@ import { THRESHOLD_EXCLUDED, thresholdNextText } from "../threshold";
 import { RETURN_POLICY } from "../orders";
 import { addToCart, draftForm, type ReorderDraft } from "../reorder";
 import { forgetDraft, keepPlaced, readPlaced } from "../useReorder";
+import { PushConsentCard } from "../PushNotice";
 
 type Ok = Extract<QuoteReply, { status: "ok" }>;
 type Changed = Extract<SubmitReply, { status: "changed" }>;
@@ -528,6 +529,8 @@ function Placed({ placed, saved, left, seller, back, follow }: {
           {left > 0 && <T size={14} bold center testID="checkout-done-left">بقي في سلتك {piecesText(left)} خارج هذا الطلب.</T>}
           {testOrders() && <T size={13} bold center color={theme.goldInk}>هذا طلب تجريبي على بيانات المعاينة، ولن يُسلَّم.</T>}
         </Landing>
+        {/* Her order notifications, asked here after her order and never at a first visit; it lands after the words. */}
+        <PushConsentCard delay={reduced ? 0 : PLACED_BEAT + duration.enter} />
         {/* On into the order she just placed: its state, its window once the captain calls, and its receipt later. */}
         <View style={{ alignSelf: "stretch", gap: 10 }}>
           <PrimaryButton label="تابع طلبك" onPress={follow} testID="checkout-done-follow" />
