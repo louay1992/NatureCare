@@ -15,15 +15,20 @@ const PAGES = ['console.html', 'console-training.html', 'console-financial-print
 const START = 'console-start.js';
 const TAG = /(<(?:script|link)\b[^>]*?\b(?:src|href)=")\/?([^":]+\.(?:js|css))(")/g;
 
-/** What a script loads, at once or later (import, import(), a worker, importScripts), as paths in the site. A path that ends
- *  with / is a folder whose files the script chooses by name while it runs. */
+/** What a script loads, at once or later (import, import(), importScripts, new URL('./x.js', import.meta.url)), as paths in the
+ *  site. A path that ends with / is a folder whose files the script chooses by name while it runs. */
 function importsOf(source, name) {
   // The libraries are whole files of their own.
   if (!name.endsWith('.js') || name.startsWith('vendor/')) return [];
   const folders = [...source.matchAll(/['"](\.\/[^'"\s]+\/)['"]/g)];
-  const outside = source.match(/\b(?:from\s*|import\s*\(?\s*|importScripts\(\s*)['"]\/[^'"]+['"]/) ||
-    (!folders.length && source.match(/\bimport\s*\(\s*[^'"\s][^)]*\)/));
-  if (outside) throw Error(`${name}: a console file loads its files by a relative path, so they stay in its release: ${outside[0]}`);
+  const outside = [
+    /['"`]\/[\w./-]+\.(?:js|css)\b/, // from the root of the site
+    /\bnew Worker\(\s*['"`][^)]*\)?/, // from the page's address
+    /\bnew URL\(\s*(['"`])[^'"`]+\.(?:js|css)\1(?!\s*,\s*import\.meta\.url)[^)]*\)?/,
+    /\b(?:from\s*|import\s*\(?\s*|importScripts\(\s*|new URL\(\s*)(['"`])(?!\.{1,2}\/)[^'"`\s]+\.(?:js|css)\1/, // from neither
+    ...folders.length ? [] : [/\bimport\s*\(\s*[^'"\s][^)]*\)/], // chosen while it runs
+  ].map(shape => source.match(shape)).find(Boolean);
+  if (outside) throw Error(`${name}: a console file names what it loads from its own address (./x.js, or new URL('./x.js', import.meta.url)), so it stays in its release: ${outside[0]}`);
   const files = source.matchAll(/\b(?:from\s*|import\s*\(?\s*|importScripts\(\s*|new URL\(\s*)['"](\.[^'"]+)['"]/g);
   return [...files, ...folders].map(match => path.posix.join(path.posix.dirname(name), match[1]));
 }

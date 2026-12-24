@@ -69,7 +69,7 @@ const FAILED='تعذّر تحميل اللوحة. تحقّق من الإنترن
   // Still not there: once is enough, and the person is told, on a phone and on a computer.
   for(const [name,viewport,options] of [['phone-320',{width:320,height:640},{}],['phone-390',{width:390,height:844},{reducedMotion:'reduce'}],['desktop',{width:1440,height:900},{}]]){
    const {context,page}=await open(viewport,{deviceScaleFactor:2,...options});
-   missing.add('/console-data.js');
+   for(const name of ['/console-data.js','/auth-session.js','/vendor/supabase.js'])missing.add(name); // Several at once: one message.
    await page.goto(base+'/console');
    const alert=page.getByRole('alert'),retry=page.getByRole('button',{name:'إعادة المحاولة'});
    await alert.waitFor();
@@ -116,12 +116,13 @@ const FAILED='تعذّر تحميل اللوحة. تحقّق من الإنترن
   {
    const {context,page}=await open();
    missing.add('/diagnostics-bootstrap.js');missing.add('/console-telecom.css');
+   await page.addInitScript(()=>new MutationObserver(()=>{if(document.querySelector('[data-ask-again]'))window.covered=true;}).observe(document,{childList:true,subtree:true}));
    await page.goto(base+'/console');
    await page.getByRole('heading',{name:'دخول الإدارة'}).waitFor();
    await page.waitForTimeout(300);
    assert.equal(pages(),1);
    assert.equal(asked.filter(name=>name.endsWith('/console-telecom.css')).length,2);
-   assert.equal(await page.getByText(FAILED).count(),0);
+   assert.equal(await page.evaluate(()=>window.covered),undefined,'not even while it was opening');
    missing.clear();await context.close();
   }
 

@@ -62,6 +62,15 @@ test('a file that would be missing, or that the release cannot follow, stops the
   failing('import(somewhere)',/console-app\.js.*import\(somewhere\)/);
 });
 
+test('a script or style named from the root of the site, or by the page’s own address, stops the build too',t=>{
+  for(const source of ["script.src='/vendor/lib.js'",'`<link rel="stylesheet" href="/console.css">`',"new Worker('/console-w.js')","new Worker('./console-w.js')",
+    "new Worker(new URL('/console-w.js',import.meta.url))","new Worker(new URL('console-w.js',import.meta.url))","import('console-w.js')","new URL('./console-w.js',location.href)"]){
+    const site=temp(t);
+    write(site,{'console.html':'<script type="module" src="/console-app.js"></script>','console-app.js':source,'console-w.js':'1','console.css':'a{}','vendor/lib.js':'2'});
+    assert.throws(()=>releaseConsole(site),/^Error: console-app\.js: /,source);
+  }
+});
+
 test('a folder whose files are chosen by name while the console runs comes whole',t=>{
   const site=temp(t),dir='packages/kit/scenes/';
   write(site,{'console.html':'<script type="module" src="/console-app.js"></script>','console-app.js':`const DIR='./${dir}';const scene=id=>import(DIR+id+'.js');`,
@@ -79,7 +88,8 @@ test('a browser keeps for a year only the releases that are there',t=>{
 });
 
 const publish=(t,store,n,...limit)=>{const site=temp(t);
-  write(site,{'console.html':'<script type="module" src="/console-app.js"></script>','console-app.js':"import './console-data.js'",'console-data.js':'export const n='+n});
+  // Not in the order of their names, which is the order of the digest.
+  write(site,{'console.html':'<script type="module" src="/console-app.js"></script>','console-app.js':"import './console-later.js';import './console-data.js'",'console-later.js':'1','console-data.js':'export const n='+n});
   const release=releaseConsole(site);keepReleases(site,store,release,...limit);
   return {site,release,kept:fs.readdirSync(path.join(site,'console-release')).sort()};};
 
@@ -93,6 +103,17 @@ test('the releases before this one stay for the consoles still open on them',t=>
   // Published again, a release is the newest: the next one drops the one before it.
   assert.equal(publish(t,store,2,3).release,b.release);
   assert.deepEqual(publish(t,store,5,3).kept.filter(x=>[b,c,d].some(y=>y.release===x)),[b,d].map(x=>x.release).sort());
+});
+
+test('publishing the site again without a change to the console pushes no release out',t=>{
+  const store=temp(t),releases=[1,2,3].map(n=>publish(t,store,n,3).release).sort();
+  for(let i=0;i<4;i++)assert.deepEqual(publish(t,store,3,3).kept,releases);
+});
+
+test('twenty releases are kept: some days of work on the console',t=>{
+  const store=temp(t);let last;
+  for(let n=0;n<22;n++)last=publish(t,store,n);
+  assert.equal(last.kept.length,20);
 });
 
 test('a kept release that lost or changed a file, or a list nobody wrote, is dropped and never published',t=>{
@@ -150,6 +171,19 @@ test('the host’s cache failing never stops a publication: the console goes out
   assert.deepEqual(others,[]);
   assert.equal(fs.readFileSync('dist/_headers','utf8').split('\n')[0],`/console-release/${release}/*`);
   assert.match(warn.mock.calls[0].arguments.join(' '),/cache down/);
+});
+
+test('releases that were put back but could not be saved are not published, nor is a rule left for them',async t=>{
+  const {onPostBuild}=await import(pathToFileURL(path.join(root,'plugins/netlify-plugin-console-release/index.js')));
+  const work=temp(t),here=process.cwd();t.mock.method(console,'warn',()=>{});
+  t.after(()=>process.chdir(here));process.chdir(work);
+  const store=path.join('.console-releases',process.env.CONTEXT||'local');
+  const cache={restore:async()=>{fs.mkdirSync(store,{recursive:true});publish(t,path.join(work,store),1);},save:async()=>{throw Error('disk full');}};
+  write(work,{'dist/console.html':'<script type="module" src="/console-app.js"></script>','dist/console-app.js':'2'});
+  await onPostBuild({constants:{PUBLISH_DIR:'dist'},utils:{cache}});
+  const [release,...others]=fs.readdirSync('dist/console-release');
+  assert.deepEqual(others,[]);
+  assert.equal(fs.readFileSync('dist/_headers','utf8'),`/console-release/${release}/*\n  Cache-Control: public, max-age=31536000, immutable\n`);
 });
 
 const {execFileSync}=require('node:child_process');
