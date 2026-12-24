@@ -5,7 +5,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {shop}=require('./customer-fixture.cjs');
 
-const sub=(n)=>({endpoint:'https://push.example.test/send/'+n,p256dh:'BPk'+n.toString().padStart(84,'0'),auth:'au'+n.toString().padStart(20,'0')});
+const sub=(n)=>({endpoint:'https://fcm.googleapis.com/fcm/send/'+n,p256dh:'BPk'+n.toString().padStart(84,'0'),auth:'au'+n.toString().padStart(20,'0')});
 
 test('customer push | a subscription saved with consent belongs to the last customer, and goes on sign-out',async t=>{
  const {c,customer,call}=await shop(t);

@@ -8,7 +8,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {shop,id}=require('./customer-fixture.cjs');
 
-const sub=n=>({endpoint:'https://push.example.test/send/c'+n,p256dh:'BPk'+String(n).padStart(84,'0'),auth:'au'+String(n).padStart(20,'0')});
+const sub=n=>({endpoint:'https://fcm.googleapis.com/fcm/send/c'+n,p256dh:'BPk'+String(n).padStart(84,'0'),auth:'au'+String(n).padStart(20,'0')});
 
 test('customer push | due pushes are claimed once, checked again, settled, and retried',async t=>{
  const {c,codes,customer,call}=await shop(t);

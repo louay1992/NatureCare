@@ -13,7 +13,8 @@ create table naturecare_private.customer_push_settings (
   quiet_from time not null default '22:00',
   quiet_to time not null default '08:00',
   zone text not null default 'Asia/Damascus' check (pg_catalog.now() at time zone zone is not null),
-  function_url text check (function_url is null or function_url ~ '^https://'),
+  -- Only a project's customer-push function: the shared push secret is sent to this address.
+  function_url text check (function_url is null or function_url ~ '^https://[a-z0-9]+\.supabase\.co/functions/v1/customer-push$'),
   updated_at timestamptz not null default pg_catalog.now()
 );
 insert into naturecare_private.customer_push_settings(singleton) values (true);
@@ -32,7 +33,7 @@ create table naturecare_private.customer_push_subscriptions (
   created_at timestamptz not null default pg_catalog.now(),
   updated_at timestamptz not null default pg_catalog.now()
 );
-create index customer_push_subscriptions_account on naturecare_private.customer_push_subscriptions(account_id);
+create index customer_push_subscriptions_account on naturecare_private.customer_push_subscriptions(account_id, updated_at desc);
 alter table naturecare_private.customer_push_subscriptions enable row level security;
 revoke all on naturecare_private.customer_push_subscriptions from public, anon, authenticated;
 
@@ -40,7 +41,9 @@ create function public.customer_save_push_subscription(p_endpoint text, p_p256dh
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare me uuid := naturecare_private.customer_required();
 begin
+  -- Only an endpoint of a push service the sender calls (the staff guard, mirrored by web-push-delivery.ts).
   if p_endpoint is null or p_endpoint !~ '^https://' or char_length(p_endpoint) > 2048
+    or not coalesce(owner_private.web_push_endpoint_allowed(p_endpoint), false)
     or coalesce(char_length(p_p256dh), 0) not between 20 and 200 or coalesce(char_length(p_auth), 0) not between 8 and 100 then
     raise exception 'PUSH_SUBSCRIPTION' using errcode = '22023', detail = 'تعذّر تفعيل الإشعارات في هذا المتصفح. أعد المحاولة.';
   end if;
@@ -58,6 +61,9 @@ begin
     categories = case when naturecare_private.customer_push_subscriptions.account_id = excluded.account_id
       then naturecare_private.customer_push_subscriptions.categories else '{"orders": true}'::jsonb end,
     updated_at = pg_catalog.now();
+  -- Her 10 newest browsers stay; older ones go.
+  delete from naturecare_private.customer_push_subscriptions where account_id = me and id not in (
+    select id from naturecare_private.customer_push_subscriptions where account_id = me order by updated_at desc, id desc limit 10);
   return pg_catalog.jsonb_build_object('ok', true);
 end $$;
 
@@ -108,17 +114,20 @@ create table naturecare_private.customer_push_outbox (
   last_error text
 );
 create index customer_push_outbox_due on naturecare_private.customer_push_outbox(due_at) where sent_at is null and dropped is null;
-create index customer_push_outbox_order on naturecare_private.customer_push_outbox(order_id) where sent_at is null and dropped is null;
+create index customer_push_outbox_order on naturecare_private.customer_push_outbox(order_id);
+create index customer_push_outbox_account on naturecare_private.customer_push_outbox(account_id);
+create index customer_push_outbox_created on naturecare_private.customer_push_outbox(created_at);
 alter table naturecare_private.customer_push_outbox enable row level security;
 revoke all on naturecare_private.customer_push_outbox from public, anon, authenticated;
 
--- What went wrong in the push path, kept instead of failing the order write that caused it.
+-- What went wrong in the push path, kept instead of failing the order write that caused it: the SQLSTATE only, never
+-- the message (it can carry row values: a phone, an address, a note or an endpoint). The tick keeps the newest 1000.
 create table naturecare_private.customer_push_errors (
   id bigint generated always as identity primary key,
   at timestamptz not null default pg_catalog.now(),
   context text not null,
   order_id uuid,
-  message text not null
+  code text not null
 );
 alter table naturecare_private.customer_push_errors enable row level security;
 revoke all on naturecare_private.customer_push_errors from public, anon, authenticated;
@@ -141,23 +150,27 @@ begin
   return p_at;
 end $$;
 
--- Queue a push for her, only when the feature is on and she has a subscription that takes order updates. Never raises:
--- an error is recorded in customer_push_errors and the write that called it goes on.
+-- Queue a push for her, only when the feature is on and she has a subscription that takes order updates. Called only
+-- from the two triggers below, which record any error and let the order write go on (one exception block per row).
 create function naturecare_private.customer_push_queue(p_order uuid, p_account uuid, p_kind text, p_status text) returns void
 language plpgsql volatile security definer set search_path = '' as $$
+declare urgent timestamptz;
 begin
   if p_account is null or not coalesce((select enabled from naturecare_private.customer_push_settings), false) then return; end if;
   if not exists (select 1 from naturecare_private.customer_push_subscriptions
     where account_id = p_account and coalesce((categories ->> 'orders')::boolean, true)) then return; end if;
-  update naturecare_private.customer_push_outbox set dropped = 'superseded'
-    where order_id = p_order and sent_at is null and dropped is null and claimed_at is null;
+  -- The newest replaces what is still waiting. When what it replaces is an unsent «missed» that is still true (the
+  -- order kept that status: the captain saved his note right after the attempt), the new push keeps its earlier time,
+  -- so she is still told at once that he could not reach her. A status change that ends the attempt replaces it as now.
+  with replaced as (
+    update naturecare_private.customer_push_outbox set dropped = 'superseded'
+    where order_id = p_order and sent_at is null and dropped is null and claimed_at is null
+    returning kind, status, due_at
+  )
+  select min(due_at) into urgent from replaced where kind = 'missed' and status = p_status;
   insert into naturecare_private.customer_push_outbox(order_id, account_id, kind, status, due_at)
-    values (p_order, p_account, p_kind, p_status, naturecare_private.customer_push_due(p_kind, pg_catalog.now()));
-exception when others then
-  begin
-    insert into naturecare_private.customer_push_errors(context, order_id, message) values ('queue', p_order, sqlerrm);
-  exception when others then null;
-  end;
+    values (p_order, p_account, p_kind, p_status,
+      least(naturecare_private.customer_push_due(p_kind, pg_catalog.now()), coalesce(urgent, 'infinity'::timestamptz)));
 end $$;
 
 create function naturecare_private.trg_customer_push_order() returns trigger
@@ -174,13 +187,14 @@ begin
   return null;
 exception when others then
   begin
-    insert into naturecare_private.customer_push_errors(context, order_id, message) values ('queue', new.id, sqlerrm);
+    insert into naturecare_private.customer_push_errors(context, order_id, code) values ('queue', new.id, sqlstate);
   exception when others then null;
   end;
   return null;
 end $$;
 create trigger customer_push_order after update of status, public_note on public.orders
-  for each row when (new.entry_channel = 'customer' and new.customer_account_id is not null)
+  for each row when (new.entry_channel = 'customer' and new.customer_account_id is not null
+    and (new.status is distinct from old.status or new.public_note is distinct from old.public_note))
   execute function naturecare_private.trg_customer_push_order();
 
 -- An appointment the captain proposes, confirms or moves.
@@ -200,13 +214,20 @@ begin
   return null;
 exception when others then
   begin
-    insert into naturecare_private.customer_push_errors(context, order_id, message) values ('queue', new.order_id, sqlerrm);
+    insert into naturecare_private.customer_push_errors(context, order_id, code) values ('queue', new.order_id, sqlstate);
   exception when others then null;
   end;
   return null;
 end $$;
-create trigger customer_push_followup after insert or update on naturecare_private.order_followups
-  for each row execute function naturecare_private.trg_customer_push_followup();
+-- Only an open postponement runs it; every other follow-up write pays nothing.
+create trigger customer_push_followup_insert after insert on naturecare_private.order_followups
+  for each row when (new.kind = 'postpone' and new.status = 'open')
+  execute function naturecare_private.trg_customer_push_followup();
+create trigger customer_push_followup_update after update on naturecare_private.order_followups
+  for each row when (new.kind = 'postpone' and new.status = 'open' and (old.status is distinct from new.status
+    or old.confirmed is distinct from new.confirmed or old.deliver_from is distinct from new.deliver_from
+    or old.deliver_to is distinct from new.deliver_to))
+  execute function naturecare_private.trg_customer_push_followup();
 
 revoke all on function naturecare_private.customer_push_due(text, timestamptz) from public, anon, authenticated;
 revoke all on function naturecare_private.customer_push_queue(uuid, uuid, text, text) from public, anon, authenticated;
@@ -232,11 +253,26 @@ begin
       and (x.claimed_at is null or x.claimed_at < pg_catalog.now() - interval '5 minutes')
     order by x.due_at, x.id limit n for update skip locked
   loop
+    -- A lease that lapsed (the function stopped before reporting) counts as an attempt, so nothing repeats for ever.
+    if r.claimed_at is not null then
+      r.attempts := r.attempts + 1;
+      update naturecare_private.customer_push_outbox set attempts = r.attempts, claimed_at = null, claim = null,
+        dropped = case when r.attempts >= 5 then 'failed' end, last_error = 'LEASE_LAPSED' where id = r.id;
+      if r.attempts >= 5 then continue; end if;
+    end if;
+    -- Older than 12 hours: the browser would drop it (TTL), and it is no longer news.
+    if r.created_at < pg_catalog.now() - interval '12 hours' then
+      update naturecare_private.customer_push_outbox set dropped = 'moved_on' where id = r.id; continue;
+    end if;
     select * into o from public.orders where id = r.order_id;
     if o.id is null or o.customer_account_id is distinct from r.account_id or o.entry_channel is distinct from 'customer' then
       update naturecare_private.customer_push_outbox set dropped = 'recipient' where id = r.id; continue;
     end if;
-    if (r.kind in ('on_the_way', 'missed') and o.status <> r.status)
+    if exists (select 1 from naturecare_private.customer_push_outbox n where n.order_id = r.order_id and n.id > r.id
+      and n.dropped is null) then
+      update naturecare_private.customer_push_outbox set dropped = 'superseded' where id = r.id; continue;
+    end if;
+    if (r.kind in ('on_the_way', 'missed', 'delivered', 'cancelled', 'returned') and o.status <> r.status)
       or (r.kind not in ('delivered', 'cancelled', 'returned') and o.status in ('delivered', 'cancelled', 'returned')) then
       update naturecare_private.customer_push_outbox set dropped = 'moved_on' where id = r.id; continue;
     end if;
@@ -274,12 +310,14 @@ begin
     else
       update naturecare_private.customer_push_outbox set attempts = attempts + 1, claimed_at = null, claim = null,
           last_error = pg_catalog.left(coalesce(e ->> 'error', 'failed'), 200),
-          dropped = case when attempts + 1 >= 5 then 'failed' end,
+          dropped = case when exists (select 1 from naturecare_private.customer_push_outbox n
+              where n.order_id = customer_push_outbox.order_id and n.id > customer_push_outbox.id and n.dropped is null)
+            then 'superseded' when attempts + 1 >= 5 then 'failed' end,
           due_at = case when attempts + 1 >= 5 then due_at
             else pg_catalog.now() + pg_catalog.make_interval(mins => (2 ^ (attempts + 1))::integer) end
         where id = (e ->> 'id')::bigint and claim = c and sent_at is null and dropped is null
         returning dropped into d;
-      if found then if d is null then retry := retry + 1; else failed := failed + 1; end if; end if;
+      if found then if d is null then retry := retry + 1; elsif d = 'failed' then failed := failed + 1; end if; end if;
     end if;
   end loop;
   for e in select * from pg_catalog.jsonb_array_elements(coalesce(p_report -> 'expired', '[]'::jsonb)) loop
@@ -301,6 +339,13 @@ create function naturecare_private.customer_push_tick() returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare s naturecare_private.customer_push_settings; secret text;
 begin
+  -- Once an hour: settled rows older than 30 days go, and the errors keep their newest 1000.
+  if extract(minute from pg_catalog.now()) = 7 then
+    delete from naturecare_private.customer_push_outbox
+      where created_at < pg_catalog.now() - interval '30 days' and (sent_at is not null or dropped is not null);
+    delete from naturecare_private.customer_push_errors where id < (
+      select min(id) from (select id from naturecare_private.customer_push_errors order by id desc limit 1000) newest);
+  end if;
   select * into s from naturecare_private.customer_push_settings;
   if not coalesce(s.enabled, false) or s.function_url is null then return 'off'; end if;
   if not exists (select 1 from naturecare_private.customer_push_outbox x
@@ -315,7 +360,7 @@ begin
   return 'called';
 exception when others then
   begin
-    insert into naturecare_private.customer_push_errors(context, message) values ('tick', sqlerrm);
+    insert into naturecare_private.customer_push_errors(context, code) values ('tick', sqlstate);
   exception when others then null;
   end;
   return 'error';

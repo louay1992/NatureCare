@@ -11,7 +11,8 @@ begin
 end $off$;
 
 drop trigger if exists customer_push_order on public.orders;
-drop trigger if exists customer_push_followup on naturecare_private.order_followups;
+drop trigger if exists customer_push_followup_insert on naturecare_private.order_followups;
+drop trigger if exists customer_push_followup_update on naturecare_private.order_followups;
 drop function if exists naturecare_private.trg_customer_push_order();
 drop function if exists naturecare_private.trg_customer_push_followup();
 drop function if exists naturecare_private.customer_push_schedule(boolean);

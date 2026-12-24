@@ -7,7 +7,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {shop,id}=require('./customer-fixture.cjs');
 
-const sub={endpoint:'https://push.example.test/send/q1',p256dh:'BPk'+'1'.padStart(84,'0'),auth:'au'+'1'.padStart(20,'0')};
+const sub={endpoint:'https://fcm.googleapis.com/fcm/send/q1',p256dh:'BPk'+'1'.padStart(84,'0'),auth:'au'+'1'.padStart(20,'0')};
 
 test('customer push | order events queue her push, held in quiet hours, newest first, never blocking the order',async t=>{
  const {c,codes,customer,call}=await shop(t);
@@ -48,12 +48,14 @@ test('customer push | order events queue her push, held in quiet hours, newest f
   assert.deepEqual(await queued(his),[],'Rami has no subscription');
  });
 
- await t.test('in quiet hours the note waits for 08:00 and replaces the older one',async()=>{
+ // The review rule: the note replaces the «missed» still waiting, and keeps its earlier time, since the captain still
+ // could not reach her (her order kept that status). tests/customer-push-rules.test.cjs has the captain's real sequence.
+ await t.test('in quiet hours the note replaces the waiting «missed» and keeps its time',async()=>{
   await atDamascus('23:00',()=>c.call('cap1','select captain_set_public_note($1,$2)',[mine,'أعود صباحاً']));
   const rows=await queued(mine);
   assert.deepEqual(rows.map(r=>[r.kind,r.dropped,r.unsent]),[['missed','superseded',true],['note',null,true]]);
-  assert.equal(rows[1].due_clock,'08:00');
-  assert.equal(rows[1].at_once,false);
+  assert.equal(rows[1].due_clock,'12:05');
+  assert.equal(rows[1].at_once,true);
  });
 
  await t.test('«could not reach you» goes at once even at night',async()=>{
