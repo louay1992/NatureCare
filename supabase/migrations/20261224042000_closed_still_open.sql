@@ -10,63 +10,49 @@
 --   public.nature_ai_order_review(jsonb,jsonb): read closed as ended (no reason). It now gives it no_answer's «contact».
 -- Answers keep their shape; only which part a closed order falls in changes.
 --
--- To undo, the exact reverse of the patches below, each on pg_get_functiondef and executed:
---   order_status_matches: ('new', 'assigned', 'in_delivery', 'no_answer', 'other', 'closed') -> the same without
---     , 'closed'; (st = 'ended' and o.status in ('cancelled', 'returned')) -> ('cancelled', 'returned', 'closed').
---   order_status_sql: array['cancelled', 'returned'] -> array['cancelled', 'returned', 'closed'];
---     array['new', 'assigned', 'in_delivery', 'no_answer', 'other', 'closed'] -> without , 'closed'; and in the
---     format text ''no_answer'', ''other'', ''closed'') -> ''no_answer'', ''other'').
---   nature_ai_owner_rows: ('delivered','cancelled','returned','rejected') -> ('delivered','cancelled','returned',
---     'rejected','closed'); o.status in ('no_answer','closed')) -> o.status='no_answer').
---   nature_ai_order_review: ('cancelled','delivered','returned','rejected','ended') -> ('cancelled','delivered',
---     'returned','rejected','closed','ended'); status in ('no_answer','closed') then -> status='no_answer' then.
+-- Each patch replaces a text that must appear exactly once in the function's current definition, or nothing changes.
+-- To undo: docs/verification/20261224042000-rollback.sql, the same patches reversed, with the same check.
 -- No begin/commit: the chain test (catalogue-sync-compat) runs every migration after 20261222100000 in one
 -- transaction, and the apply wraps each in one.
 
 do $patch$
 declare
-  matches regprocedure := 'naturecare_private.order_status_matches(public.orders,jsonb)'::regprocedure;
-  status_sql regprocedure := 'naturecare_private.order_status_sql(jsonb)'::regprocedure;
-  shift regprocedure := 'naturecare_private.nature_ai_owner_rows(text)'::regprocedure;
-  review regprocedure := 'public.nature_ai_order_review(jsonb,jsonb)'::regprocedure;
+  patches constant jsonb := jsonb_build_array(
+    jsonb_build_object('fn', 'naturecare_private.order_status_matches(public.orders,jsonb)', 'edits', jsonb_build_array(
+      jsonb_build_array($$o.status in ('new', 'assigned', 'in_delivery', 'no_answer', 'other')$$,
+                        $$o.status in ('new', 'assigned', 'in_delivery', 'no_answer', 'other', 'closed')$$),
+      jsonb_build_array($$(st = 'ended' and o.status in ('cancelled', 'returned', 'closed'))$$,
+                        $$(st = 'ended' and o.status in ('cancelled', 'returned'))$$))),
+    jsonb_build_object('fn', 'naturecare_private.order_status_sql(jsonb)', 'edits', jsonb_build_array(
+      jsonb_build_array($$array['cancelled', 'returned', 'closed']$$, $$array['cancelled', 'returned']$$),
+      jsonb_build_array($$array['new', 'assigned', 'in_delivery', 'no_answer', 'other']$$,
+                        $$array['new', 'assigned', 'in_delivery', 'no_answer', 'other', 'closed']$$),
+      jsonb_build_array($$''no_answer'', ''other'')$$, $$''no_answer'', ''other'', ''closed'')$$))),
+    jsonb_build_object('fn', 'naturecare_private.nature_ai_owner_rows(text)', 'edits', jsonb_build_array(
+      jsonb_build_array($$o.status not in ('delivered','cancelled','returned','rejected','closed')$$,
+                        $$o.status not in ('delivered','cancelled','returned','rejected')$$),
+      jsonb_build_array($$o.status='no_answer')$$, $$o.status in ('no_answer','closed'))$$))),
+    jsonb_build_object('fn', 'public.nature_ai_order_review(jsonb,jsonb)', 'edits', jsonb_build_array(
+      jsonb_build_array($$when status in ('cancelled','delivered','returned','rejected','closed','ended') then null$$,
+                        $$when status in ('cancelled','delivered','returned','rejected','ended') then null$$),
+      jsonb_build_array($$when status='no_answer' then 'contact'$$, $$when status in ('no_answer','closed') then 'contact'$$))));
+  p jsonb;
+  e jsonb;
+  fn regprocedure;
   src text;
+  anchor text;
 begin
-  src := pg_get_functiondef(matches);
-  if strpos(src, $$o.status in ('new', 'assigned', 'in_delivery', 'no_answer', 'other')$$) = 0
-    or strpos(src, $$(st = 'ended' and o.status in ('cancelled', 'returned', 'closed'))$$) = 0 then
-    raise exception 'Missing closed anchor in %', matches;
-  end if;
-  src := replace(src, $$o.status in ('new', 'assigned', 'in_delivery', 'no_answer', 'other')$$,
-    $$o.status in ('new', 'assigned', 'in_delivery', 'no_answer', 'other', 'closed')$$);
-  execute replace(src, $$(st = 'ended' and o.status in ('cancelled', 'returned', 'closed'))$$,
-    $$(st = 'ended' and o.status in ('cancelled', 'returned'))$$);
-
-  src := pg_get_functiondef(status_sql);
-  if strpos(src, $$array['cancelled', 'returned', 'closed']$$) = 0
-    or strpos(src, $$array['new', 'assigned', 'in_delivery', 'no_answer', 'other']$$) = 0
-    or strpos(src, $$''no_answer'', ''other'')$$) = 0 then
-    raise exception 'Missing closed anchor in %', status_sql;
-  end if;
-  src := replace(src, $$array['cancelled', 'returned', 'closed']$$, $$array['cancelled', 'returned']$$);
-  src := replace(src, $$array['new', 'assigned', 'in_delivery', 'no_answer', 'other']$$,
-    $$array['new', 'assigned', 'in_delivery', 'no_answer', 'other', 'closed']$$);
-  execute replace(src, $$''no_answer'', ''other'')$$, $$''no_answer'', ''other'', ''closed'')$$);
-
-  src := pg_get_functiondef(shift);
-  if strpos(src, $$o.status not in ('delivered','cancelled','returned','rejected','closed')$$) = 0
-    or strpos(src, $$o.status='no_answer')$$) = 0 then
-    raise exception 'Missing closed anchor in %', shift;
-  end if;
-  src := replace(src, $$o.status not in ('delivered','cancelled','returned','rejected','closed')$$,
-    $$o.status not in ('delivered','cancelled','returned','rejected')$$);
-  execute replace(src, $$o.status='no_answer')$$, $$o.status in ('no_answer','closed'))$$);
-
-  src := pg_get_functiondef(review);
-  if strpos(src, $$when status in ('cancelled','delivered','returned','rejected','closed','ended') then null$$) = 0
-    or strpos(src, $$when status='no_answer' then 'contact'$$) = 0 then
-    raise exception 'Missing closed anchor in %', review;
-  end if;
-  src := replace(src, $$when status in ('cancelled','delivered','returned','rejected','closed','ended') then null$$,
-    $$when status in ('cancelled','delivered','returned','rejected','ended') then null$$);
-  execute replace(src, $$when status='no_answer' then 'contact'$$, $$when status in ('no_answer','closed') then 'contact'$$);
+  for p in select * from jsonb_array_elements(patches) loop
+    fn := (p ->> 'fn')::regprocedure;
+    src := pg_get_functiondef(fn);
+    for e in select * from jsonb_array_elements(p -> 'edits') loop
+      anchor := e ->> 0;
+      if length(src) - length(replace(src, anchor, '')) <> length(anchor) then
+        raise exception 'closed patch: % holds % times, not once, in %',
+          anchor, (length(src) - length(replace(src, anchor, ''))) / length(anchor), fn;
+      end if;
+      src := replace(src, anchor, e ->> 1);
+    end loop;
+    execute src;
+  end loop;
 end $patch$;
