@@ -22,26 +22,28 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
 
-  # Twenty-four shards keep each one well under its eight minutes as the suite grows (four reached the limit; with six, shard 3
+  # Thirty-one shards keep each one well under its eight minutes as the suite grows (four reached the limit; with six, shard 3
   # reached 8m14s on #355 at a5727e4 with every test passing; with eight, shard 8 was cancelled at the limit on #355 at
   # 31cdf969 after its tests passed; with twelve, one more test file moved the heavy files into shard 12, which took
   # 7m51s at 2c3f024b and was cancelled at the limit at eda5414e; with eighteen, shard 17 was cancelled at the limit on #537 at
-  # d1ea03ac after its 119 tests passed, and took 7m55s on its re-run). Files go to shards by index, so a new file reshuffles them.
+  # d1ea03ac after its 119 tests passed, and took 7m55s on its re-run; with
+  # twenty-four, shard 18 took 7m42s on #557 and was cancelled at the limit on #563). Files go to shards by index, so a new
+  # file reshuffles them: thirty-one spreads the heavy files of 24 December 2026 best (4 minutes for the slowest).
   node-tests:
-    name: notification tests (${{ matrix.shard }}/24)
+    name: notification tests (${{ matrix.shard }}/31)
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
       # The catalogue suites run in short groups of their own in «Commerce foundation validation» (its `catalogue` job).
-      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/24 $(ls tests/*.test.cjs | grep -v '^tests/catalogue-')
+      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/31 $(ls tests/*.test.cjs | grep -v '^tests/catalogue-')
 
   # Keep the required check's name. A skipped, failed or cancelled shard must fail this gate.
   notifications:
