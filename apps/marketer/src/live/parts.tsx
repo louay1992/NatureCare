@@ -32,8 +32,8 @@ export function StateBadge({ label, meaning, align = "end" }: { label: string; m
   return <MeaningBadge label={label} meaning={meaning} icon
     style={align === "auto" ? undefined : { alignSelf: align === "end" ? "flex-end" : "flex-start" }} />;
 }
-export function StatusBadge({ status, align = "auto" }: { status: string; align?: "start" | "end" | "auto" }) {
-  return <StateBadge label={orderStatusLabel(status)} meaning={orderMeaning(status)} align={align} />;
+export function StatusBadge({ status, attempt, align = "auto" }: { status: string; attempt?: string | null; align?: "start" | "end" | "auto" }) {
+  return <StateBadge label={orderStatusLabel(status, attempt)} meaning={orderMeaning(status)} align={align} />;
 }
 // Statuses that need the marketer's attention (the captain could not finish, or nobody picked the order up yet).
 export const needsFollowUp = (status: string) => ["new", "no_answer", "closed", "other"].includes(status);

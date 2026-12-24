@@ -36,7 +36,7 @@ import * as Haptics from "expo-haptics";
 import { Button, Icon, Sheet, Motion, RollingNumber, StatusBadge, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { useAnimatedValue } from "./animation";
-import { cardAge, collectLabel, followupStatuses, mapLink, money, cashDue, phone, statuses, walletPaid, whatsapp, type OrderFilter } from "../domain/model";
+import { cardAge, collectLabel, followupStatuses, mapLink, money, cashDue, phone, statuses, statusLook, walletPaid, whatsapp, type OrderFilter } from "../domain/model";
 import { countAr, ORDERS, PIECES, PRODUCTS } from "../domain/arabic";
 import { cleanAddress } from "../domain/location";
 import { isFreeItem } from "../domain/offers";
@@ -554,8 +554,8 @@ export function Dashboard({
                   {queue.length > 1 ? `الطلب التالي · 1 من ${queue.length}` : "طلبك الحالي"}
                 </Text>
                 <View style={[s.row, { backgroundColor: "rgba(255,255,255,.14)", borderRadius: 11, paddingHorizontal: 9, minHeight: 24, gap: 4 }]}>
-                  <Icon name={statuses[next.status].icon} size={14} color="#FFFAF0" />
-                  <Text style={{ color: "#FFFAF0", fontSize: 12, lineHeight: 20, fontWeight: "700" }}>{statuses[next.status].label}</Text>
+                  <Icon name={statusLook(next).icon} size={14} color="#FFFAF0" />
+                  <Text style={{ color: "#FFFAF0", fontSize: 12, lineHeight: 20, fontWeight: "700" }}>{statusLook(next).label}</Text>
                 </View>
               </View>
               {/* Who, where and how much on one row: the amount beside its label, not across the card from it. */}
@@ -775,7 +775,7 @@ export function Dashboard({
               {after.map((o, n) => (
                 <Press
                   key={o.id}
-                  accessibilityLabel={`الطلب ${o.order_no}، ${o.customer_name}، ${statuses[o.status].label}، ${money(cashDue(o), currency)}`}
+                  accessibilityLabel={`الطلب ${o.order_no}، ${o.customer_name}، ${statusLook(o).label}، ${money(cashDue(o), currency)}`}
                   depth={0.985}
                   onPress={() => onOrder(o)}
                   style={[s.row, { gap: 12, paddingVertical: 10 }]}
@@ -789,12 +789,12 @@ export function Dashboard({
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <Text style={{ fontWeight: "700" }} numberOfLines={1}>{o.customer_name}</Text>
                     <Text style={[s.muted, { fontSize: 13 }]} numberOfLines={1}>
-                      #{o.order_no} · {o.customer_address || o.governorate || statuses[o.status].label}
+                      #{o.order_no} · {o.customer_address || o.governorate || statusLook(o).label}
                     </Text>
                   </View>
                   <View style={{ alignItems: "flex-start", gap: 2 }}>
                     <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{walletPaid(o) ? "مدفوع" : money(cashDue(o), currency)}</Text>
-                    <Text style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}>{statuses[o.status].label}</Text>
+                    <Text style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}>{statusLook(o).label}</Text>
                   </View>
                 </Press>
               ))}

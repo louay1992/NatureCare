@@ -3,7 +3,7 @@
 // reader hears when an order changes, and the QR code of an order's link.
 import React, { useEffect, useMemo } from "react";
 import { AccessibilityInfo, Platform, View, type TextStyle, type ViewStyle } from "react-native";
-import { ArrowRight, Bike, CalendarCheck, CalendarClock, CircleCheck, CircleX, Clock, Package, PhoneMissed, PhoneOff, ReceiptText, Store, TriangleAlert,
+import { ArrowRight, Bike, CalendarCheck, CalendarClock, CircleCheck, CircleX, Clock, DoorClosed, Package, PhoneMissed, PhoneOff, ReceiptText, Store, TriangleAlert,
   Truck, Undo2, WifiOff } from "lucide-react-native";
 import makeQr from "qrcode-generator";
 import { QrCode } from "@naturecare/ui/src/QrCode";
@@ -17,7 +17,7 @@ export const tabular: TextStyle = { fontVariant: ["tabular-nums"] };
 
 const ICONS: Record<StageIcon, typeof Clock> = {
   clock: Clock, package: Package, "calendar-check": CalendarCheck, "calendar-clock": CalendarClock, bike: Bike, "phone-missed": PhoneMissed,
-  "phone-off": PhoneOff, truck: Truck, store: Store, alert: TriangleAlert, check: CircleCheck, undo: Undo2, x: CircleX, receipt: ReceiptText,
+  "phone-off": PhoneOff, "door-closed": DoorClosed, truck: Truck, store: Store, alert: TriangleAlert, check: CircleCheck, undo: Undo2, x: CircleX, receipt: ReceiptText,
 };
 
 const MIRRORED = new Set<StageIcon>(["bike", "truck", "undo"]);

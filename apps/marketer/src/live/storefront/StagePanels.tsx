@@ -356,7 +356,7 @@ function TrackingPanel({ rows, stale, hidden, open, accents, roomy }: { roomy: b
   const [at, setAt] = useState(0);
   const row = rows[at % rows.length];
   const stage = row.shipping_stage, motion = stage ? shippingMotion(stage) : null;
-  const state = trackingPresentation(row), route = trackingRoute(row.status, stage);
+  const state = trackingPresentation(row), route = trackingRoute(row.status, stage, row.attempt_result);
   const calm = stage === "return_received" || stage === "reassigned";
   const ink = row.status === "cancelled" && !calm ? accents.rose : state.exception || calm || row.status === "returned" ? accents.amber : accents.mint;
   return (

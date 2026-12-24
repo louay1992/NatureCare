@@ -291,6 +291,9 @@ laterConsoleFiles.push(
   '20261224024000_customer_store_subset.sql',
 );
 laterConsoleFiles.push('20261224030000_customer_store_quick.sql');
+// Phase 4.2b: her request for the current attempt in the customer's order view, and the attempt's result in the
+// seller's order list and live card.
+laterConsoleFiles.push('20261224031000_customer_available_view.sql', '20261224032000_marketer_attempt_result.sql');
 // The console's live sections build on the Realtime signal core and its switches (20261220100000, 20261220100100).
 laterConsoleFiles.push('20261224040000_console_live_signals.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();

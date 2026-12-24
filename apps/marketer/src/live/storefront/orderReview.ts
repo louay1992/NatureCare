@@ -1,12 +1,17 @@
 import { formatMoney, formatQty, isolateLtr } from "../../design/format.ts";
 
 export type OrderFollowup = {
-  postponed: true;
+  /** A postponement with its window; false when the only open follow-up is her customer's request to be called. */
+  postponed: boolean;
   deliver_from: string | null;
   deliver_to: string | null;
   confirmed: boolean;
   shared_note: string | null;
   call_at: string | null;
+  /** Her customer said she is available now (20261223235000) and that call is due; with the time that suits her. */
+  customer_available: boolean;
+  suits_from: string | null;
+  suits_to: string | null;
 };
 export type RevisionChange = { field: string; before: unknown; after: unknown };
 export type OrderRevision = {
@@ -30,9 +35,19 @@ const instant = (value: unknown): string | null => typeof value === "string" && 
 // Only the shared contract fields enter the UI. Internal captain notes are never copied.
 export function readOrderFollowup(value: unknown): OrderFollowup | null {
   const row = object(value);
-  if (!row || row.postponed !== true) return null;
-  return { postponed: true, deliver_from: instant(row.deliver_from), deliver_to: instant(row.deliver_to),
-    confirmed: row.confirmed === true, shared_note: text(row.shared_note), call_at: instant(row.call_at) };
+  const available = row?.customer_available === true;
+  if (!row || (row.postponed !== true && !available)) return null;
+  const postponed = row.postponed === true;
+  return { postponed, deliver_from: postponed ? instant(row.deliver_from) : null, deliver_to: postponed ? instant(row.deliver_to) : null,
+    confirmed: postponed && row.confirmed === true, shared_note: postponed ? text(row.shared_note) : null, call_at: instant(row.call_at),
+    customer_available: available, suits_from: available ? instant(row.suits_from) : null, suits_to: available ? instant(row.suits_to) : null };
+}
+/** «الزبون متاح الآن», with the time that suits her when she gave one (Damascus time); never the order's window. */
+export function customerAvailableWords(followup: OrderFollowup): string | null {
+  if (!followup.customer_available) return null;
+  const from = damascusParts(followup.suits_from), to = damascusParts(followup.suits_to);
+  if (!from || !to) return "ينتظر اتصال الكابتن الآن";
+  return `يناسبه ${from.day} ${isolateLtr(`${from.time}–${to.time}`)}`;
 }
 
 export function readOrderRevisions(value: unknown): OrderRevisions | null {

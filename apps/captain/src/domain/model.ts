@@ -6,12 +6,18 @@ export const statuses: Record<Status, { label: string; tone: Tone; icon: string 
   assigned: { label: "جديد", tone: "info", icon: "inbox" },
   in_delivery: { label: "قيد التوصيل", tone: "info", icon: "truck" },
   no_answer: { label: "لم يتم الرد", tone: "warning", icon: "phoneoff" },
-  closed: { label: "مغلق", tone: "warning", icon: "lock" },
+  closed: { label: "الهاتف مغلق", tone: "warning", icon: "lock" },
   other: { label: "ملاحظة", tone: "warning", icon: "note" },
   delivered: { label: "مُسلَّم", tone: "success", icon: "checkc" },
   cancelled: { label: "ملغى", tone: "danger", icon: "xc" },
   returned: { label: "مرتجع", tone: "danger", icon: "undo" },
 };
+/** The order's state as the captain reads it: an attempt at a closed address says so («العنوان مغلق») and not «لم يتم
+ *  الرد»; `closed` is the customer's phone, so it says «الهاتف مغلق» (owner's decision, 23 December 2026). */
+export function statusLook(o: Pick<Order, "status" | "attempt_result">): { label: string; tone: Tone; icon: string } {
+  if (o.status === "no_answer" && o.attempt_result === "address_closed") return { label: "العنوان مغلق", tone: "warning", icon: "door" };
+  return statuses[o.status];
+}
 export const statusFilters: Status[] = [
   "assigned",
   "in_delivery",
