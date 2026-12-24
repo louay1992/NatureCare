@@ -1,9 +1,45 @@
+import ast
 import os
+from types import SimpleNamespace
 import unittest
+import xml.etree.ElementTree as ET
 
-from ui_hierarchy import parse_hierarchy
+from ui_hierarchy import close_emulator_dialog, parse_hierarchy
 
 WHOLE = "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node text=\"كل المنتجات\" bounds=\"[0,0][10,10]\" /></hierarchy>"
+JOURNEYS = ("android_journey.py", "supervisor_journey.py")
+
+
+def dialog(title):
+    """Android's own dialog as uiautomator wrote it over the sign-in screen (run 51572579646, API 33): the whole dump."""
+    return ("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\">"
+            "<node package=\"android\" class=\"android.widget.FrameLayout\" bounds=\"[28,975][1052,1489]\">"
+            "<node package=\"android\" resource-id=\"android:id/alertTitle\" text=\"%s\" bounds=\"[133,1064][947,1135]\" />"
+            "<node package=\"android\" resource-id=\"android:id/aerr_close\" text=\"Close app\" clickable=\"true\" bounds=\"[70,1174][1010,1300]\" />"
+            "<node package=\"android\" resource-id=\"android:id/aerr_wait\" text=\"Wait\" clickable=\"true\" bounds=\"[70,1300][1010,1426]\" />"
+            "</node></hierarchy>") % title
+
+
+def journey_dump(name, screens):
+    """The journey's own dump() on an emulator that shows these screens one after the other, and the taps it sent."""
+    path = os.path.join(os.path.dirname(__file__), name)
+    with open(path, encoding="utf-8") as f:
+        body = [n for n in ast.parse(f.read()).body if isinstance(n, ast.FunctionDef) and n.name == "dump"]
+    left, taps = list(screens), []
+
+    def adb(*args, check=True):
+        if "uiautomator dump" in args[-1]:
+            return "UI hierchary dumped to: /sdcard/ui.xml"
+        if args[-1].startswith("cat "):
+            return left.pop(0) if len(left) > 1 else left[0]
+        if args[-1].startswith("input tap"):
+            taps.append(args[-1])
+        return ""
+
+    scope = {"adb": adb, "time": SimpleNamespace(sleep=lambda seconds: None), "ET": ET, "parse_hierarchy": parse_hierarchy,
+             "close_emulator_dialog": close_emulator_dialog}
+    exec(compile(ast.Module(body=body, type_ignores=[]), path, "exec"), scope)
+    return scope["dump"], taps
 
 
 class HierarchyTest(unittest.TestCase):
@@ -17,11 +53,34 @@ class HierarchyTest(unittest.TestCase):
         self.assertIsNone(parse_hierarchy("cat: /sdcard/ui.xml: No such file or directory"))
 
     def test_both_journeys_read_the_screen_through_it(self):
-        for name in ("android_journey.py", "supervisor_journey.py"):
+        for name in JOURNEYS:
             with open(os.path.join(os.path.dirname(__file__), name), encoding="utf-8") as f:
                 body = f.read().split("def dump():", 1)[1].split("\ndef ", 1)[0]
             self.assertIn("root = parse_hierarchy(xml)", body, name)
             self.assertNotIn("ET.fromstring(xml", body, name)
+
+    def test_the_emulators_own_dialog_is_closed_and_the_screen_behind_it_is_read(self):
+        for name in JOURNEYS:
+            for title in ("System UI isn't responding", "Pixel Launcher isn't responding"):
+                with self.subTest(name, title=title):
+                    dump, taps = journey_dump(name, [dialog(title), WHOLE])
+                    self.assertEqual([n.get("text") for n in dump().iter("node")], ["كل المنتجات"])
+                    self.assertEqual(taps, ["input tap 540 1363"])  # «Wait», never «Close app»
+
+    def test_an_app_of_ours_that_stops_responding_is_left_for_the_journey_to_report(self):
+        for name in JOURNEYS:
+            for title in ("مشرفة NatureCare (قبول) isn't responding", "Process net.naturecare.marketer isn't responding", ""):
+                with self.subTest(name, title=title):
+                    dump, taps = journey_dump(name, [dialog(title), WHOLE])
+                    self.assertIn("android:id/aerr_wait", [n.get("resource-id") for n in dump().iter("node")])
+                    self.assertEqual(taps, [])
+
+    def test_a_dialog_that_never_closes_ends_the_read_without_a_screen(self):
+        for name in JOURNEYS:
+            with self.subTest(name):
+                dump, taps = journey_dump(name, [dialog("System UI isn't responding")])
+                self.assertEqual(list(dump().iter("node")), [])
+                self.assertEqual(len(taps), 3)
 
 
 if __name__ == "__main__":

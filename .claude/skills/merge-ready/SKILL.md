@@ -10,6 +10,7 @@ Pull request: `$ARGUMENTS`. Without a number, use the open pull request of the c
 Write to the owner in Arabic. When the owner only asks whether it is ready, stop after step 1 and report.
 
 1. **Check.** `node scripts/claude/merge-ready.cjs <number>` lists every blocker (exit 0 ready, 1 not ready, 2 unreadable).
+   Runs that wait their turn behind an older one, and so show no check yet, are among them («not finished»).
    It only reads. Unreadable is not ready.
 2. **Respect a hold.** Read the pull request's description, comments and handoff entry, and the owner's decisions in
    memory. A draft, or work the owner asked to see first (performance, catalogue delta, Realtime), is not merged and not
