@@ -268,7 +268,8 @@ const fixture=`
    const field=panel.locator('[data-order-filter="marketer"]');
    await field.focus();
    await page.setViewportSize({width,height:Math.round(viewport.height*0.55)});
-   await page.waitForTimeout(300);
+   // The keyboard settles for 120 ms, then the page scrolls to the field smoothly: measured once that is over.
+   await page.waitForTimeout(700);
    assert.equal(await bar.isVisible(),false,'the bottom bar steps aside while typing');
    await inView(field,page,'the focused field');
    await inView(done,page,'the sheet action');
