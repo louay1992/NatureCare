@@ -300,15 +300,46 @@ test("the store hid a product of the lost order: not called her edit, and once t
   await context.close();
 });
 
+test("she takes back a lost order whose product left the store: it leaves her cart again, at the prices of now, and she can order", async () => {
+  const { context, page, errors } = await ready("0944400019", [[ROSE, 1], [OIL, 1]]);
+  await id(page, "checkout-summary").waitFor();
+  const { orders } = await admin();
+  await loseSend(page, false);
+  await admin({ product: OIL, published: false });
+  await admin({ product: ROSE, price: 120 });
+  try {
+    await page.waitForTimeout(700);
+    await page.goto(`${BASE}/s/${stores.sara}/checkout`);
+    await id(page, "checkout-recover").click();
+    await id(page, "checkout-lost-restore").click();
+    // The store is asked again and answers that nothing changed since the page opened: what she took back is put to it all the same.
+    await page.waitForFunction(([code, rose]) => { const { lines } = JSON.parse(localStorage.getItem(`naturecare.customer.cart.${code}`)); return lines.length === 1 && lines[0].product_id === rose && lines[0].price === 137; },
+      [stores.sara, ROSE], { timeout: 10000 });
+    const told = await id(page, "checkout-cart-changes").innerText();
+    assert.match(told, /زيت الأرغان النقي: لم يعد في المعرض/);
+    assert.match(told, /كريم الورد المرطّب: تغيّر السعر/);
+    await id(page, "checkout-confirm").filter({ hasText: "·" }).waitFor();
+    assert.doesNotMatch(await id(page, "checkout-summary").innerText(), /زيت الأرغان/);
+    await shot(page, "360-taken-back-without-hidden");
+    await id(page, "checkout-confirm").click();
+    await id(page, "checkout-done").waitFor();
+    assert.deepEqual([(await admin()).orders, (await admin()).latest], [orders + 1, 144]);
+  } finally { await admin({ product: OIL, published: true }); await admin({ product: ROSE, price: 100 }); }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("a sold-out line of her cart is listed beside the lost order, whose contents would replace it", async () => {
   const { context, page, errors } = await ready("0944400018", [[ROSE, 1]]);
   await id(page, "checkout-summary").waitFor();
   await loseSend(page, false);
   await addOil(page);
   // The oil runs out: the store says so on its next reading.
-  await page.route("**/rpc/customer_store", async (route) => {
-    const response = await route.fetch(), body = await response.json();
+  await page.route("**/rpc/customer_store_sync", async (route) => {
+    // The whole store, whatever this device holds: what it says of the oil is not what it said before, nor its hash.
+    const response = await route.fetch({ postData: JSON.stringify({ ...route.request().postDataJSON(), p_known: null }) }), body = await response.json();
     for (const product of body.products ?? []) if (product.id === OIL) product.available = false;
+    if (body.hash) body.hash = "0".repeat(32);
     await route.fulfill({ response, json: body });
   });
   await page.goto(`${BASE}/s/${stores.sara}/p/${ROSE}`);
