@@ -1,5 +1,6 @@
 import { renderSettings } from "./console-express-settings.js";
 import { escapeHTML as E, money as M } from "./console-model.js";
+import { icon } from "./console-views.js";
 
 const phases = {
   regular: "عادي",
@@ -102,13 +103,14 @@ const toggle = (name, label, on, value = "on") =>
   `<label class="ex-option"><input type="checkbox" name="${name}" value="${E(value)}" ${on ? "checked" : ""}>${E(label)}</label>`;
 const option = (id, label, selected) =>
   `<option value="${E(id)}" ${selected ? "selected" : ""}>${E(label)}</option>`;
-/** `confirm` is the console's own dialog (console-app.js confirmAction); the browser's is only a fallback. */
-export function expressPanel(backend, data, { confirm = async (title, text) => window.confirm(title + "\n" + text) } = {}) {
+/** `confirm` is the console's own dialog (console-app.js confirmAction); the browser's is only a fallback.
+    `live` are the console's live sections (console-live-view.js): while the orders are in view they change by themselves. */
+export function expressPanel(backend, data, { confirm = async (title, text) => window.confirm(title + "\n" + text), live = null } = {}) {
   const dialog = document.createElement("dialog");
   dialog.className = "ex-dialog";
   dialog.setAttribute("aria-label", "التوصيل السريع وتأكيد الطلبات");
   document.body.append(dialog);
-  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.addEventListener("close", () => { dialog.remove(); live?.express(null); }, { once: true });
   const areas = data.areas.filter(
     (a) => a.active !== false && a.fulfillment_mode !== "shipping",
   );
@@ -281,9 +283,17 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       <button id="ex-update">تحديث</button>
       ${snapshot && (!editing || !area) ? `<button id="ex-pause" class="${snapshot.paused ? "ex-paused" : ""}">${snapshot.paused ? "استئناف الاستقبال العام" : "إيقاف السريع في كل المناطق"}</button>` : ""}
     </div>
-    <p role="alert"></p><div id="ex-body"></div>`;
+    <p role="alert"></p>${live ? `<button type="button" class="live-new" hidden>${icon("caret-up")}<span class="live-new-text"></span></button>` : ""}<div id="ex-body"></div>`;
     dialog.scrollTop = 0;
+    live?.express(watching);
     const find = (s) => dialog.querySelector(s);
+    const up = find(".live-new");
+    if (up)
+      up.onclick = () => {
+        up.hidden = true;
+        dialog.scrollTop = 0;
+        find("#ex-body summary")?.focus({ preventScroll: true });
+      };
     find("#ex-close").onclick = () => {
       if (!writing && canLeave()) dialog.close();
     };
@@ -390,7 +400,45 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       });
     }
   }
-  function monitor(body) {
+  /* The orders in view, changed by themselves: only what changed is drawn again, so an order left open, a reason being
+     chosen, a history being read and the place in the list stay as they are. */
+  let drawn = "";
+  const following = () => tab === "monitor" || tab === "queue";
+  const watching = {
+    open: () => dialog.open && following(),
+    async refresh() {
+      for (let i = 0; i < 40 && busy; i++) await new Promise((done) => setTimeout(done, 150));
+      if (!watching.open() || busy) return;
+      const before = snapshot, at = tab, where = area;
+      const result = await backend.rpc("express_admin", {
+        p_action: "read",
+        p_data: { area: area || null, queue: tab === "queue" ? "active" : null },
+      });
+      // A read of the staff member's own that began meanwhile is the newer one.
+      if (busy || snapshot !== before || at !== tab || where !== area || !dialog.open) return;
+      snapshot = result;
+      if (result.paused !== before.paused) return shell();
+      const had = new Set(before.orders.map((o) => o.id)), body = dialog.querySelector("#ex-body"), edge = dialog.getBoundingClientRect().top;
+      const rows = () => [...body.querySelectorAll("[data-ex-order]")];
+      const kept = rows().find((row) => row.getBoundingClientRect().bottom > edge), top = kept?.getBoundingClientRect().top;
+      monitor(body, true);
+      if (kept?.isConnected && dialog.scrollTop) dialog.scrollTop += kept.getBoundingClientRect().top - top;
+      const came = rows().filter((row) => result.orders.some((o) => o.id === row.dataset.exOrder && !had.has(o.id)));
+      live.tint(came);
+      if (came.some((row) => row.getBoundingClientRect().bottom < edge)) {
+        const up = dialog.querySelector(".live-new");
+        up.hidden = false;
+        up.querySelector(".live-new-text").textContent = live.label("orders", "new", came.length);
+      }
+    },
+    paint(state, online) {
+      const header = dialog.querySelector("header"), html = following() ? live.stateMark(state, online) : "";
+      if (header.querySelector(".live-state")?.outerHTML === html) return;
+      header.querySelector(".live-state")?.remove();
+      if (html) header.querySelector("h2").insertAdjacentHTML("afterend", html);
+    },
+  };
+  function monitor(body, quiet = false) {
     const list = snapshot.orders.filter(
       (o) =>
         (!area || o.area_id === area) &&
@@ -450,7 +498,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     );
     const rate = (v, n) => (n ? Math.round((v / n) * 100) + "٪" : "—");
     const accepted = urgent.filter((o) => o.accepted);
-    body.innerHTML = `<p>${tab === "queue" ? "الطلبات المفتوحة وبلاغات التسليم" : "آخر ٢٥٠ طلباً مشمولاً"} · الأوقات بتوقيت دمشق</p>
+    const html = `<p>${tab === "queue" ? "الطلبات المفتوحة وبلاغات التسليم" : "آخر ٢٥٠ طلباً مشمولاً"} · الأوقات بتوقيت دمشق</p>
    <div class="ex-toolbar"><label>حالة الطلب<select id="ex-filter">${Object.entries(
      {
        "": "الكل",
@@ -479,7 +527,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
        .map(
          (
            o,
-         ) => `<details><summary>#${o.order_no} · ${E(names.get(o.area_id) || "")} · ${E(o.captain || "")} · ${phases[o.phase]} · ${M(o.total)}${o.dispute ? " · اعتراض زبون" : ""} ${risk(o) ? " · راقب المهلة" : ""}</summary>
+         ) => `<details data-ex-order="${E(o.id)}"><summary>#${o.order_no} · ${E(names.get(o.area_id) || "")} · ${E(o.captain || "")} · ${phases[o.phase]} · ${M(o.total)}${o.dispute ? " · اعتراض زبون" : ""} ${risk(o) ? " · راقب المهلة" : ""}</summary>
     <p>${approval[o.approval]} · ${date(o.decision_at)} · نسخة ${o.revision} · ${messages[o.message] || "لا رسالة"}</p>
     ${
       o.dispute
@@ -511,6 +559,13 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
        )
        .join("") || "<p>لا طلبات مطابقة</p>"
    }`;
+    if (!quiet || !live.patch(body, drawn, html)) body.innerHTML = html;
+    else {
+      // The lists of choices may have changed under the ones made.
+      body.querySelector("#ex-filter").value = filter;
+      if (snapshot.orders.some((o) => o.captain === captain)) body.querySelector("#ex-captain").value = captain;
+    }
+    drawn = html;
     body.querySelector("#ex-filter").onchange = (e) => {
       filter = e.target.value;
       monitor(body);

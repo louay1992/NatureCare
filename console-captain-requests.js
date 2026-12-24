@@ -68,7 +68,8 @@ const pager=st=>{const rows=st.result?.rows?.length||0;if(!st.offset&&rows<REQUE
 export function captainRequestsPage(s){
  const st=s.captainRequests||blankCaptainRequests(),res=st.result,rows=res?.rows||[];
  const pending=res?.counts?.pending??null,total=res?Number(res.pending_total)||0:null;
- const byKind=k=>rows.filter(r=>r.status==='pending'&&r.kind===k).reduce((a,r)=>a+Number(r.amount),0);
+ // While new requests wait behind the live button, the sums are of the list as it stands on the server (console-live.js).
+ const byKind=k=>(res?.fresh?.rows||rows).filter(r=>r.status==='pending'&&r.kind===k).reduce((a,r)=>a+Number(r.amount),0);
  const hero=`<section class="creq-hero" aria-live="polite">
   <article class="creq-stat main${pending?' waiting':''}"><span>${icon('wallet')}قيد التأكيد</span><strong>${pending==null?'—':N(pending)}</strong><small>${total==null?'جارٍ التحميل…':pending?'بقيمة '+E(M(total)):'لا شيء ينتظر قرارك'}</small></article>
   <article class="creq-stat"><span>${icon('credit-card')}تحويلات للشركة</span><strong class="amount">${st.status==='pending'&&res?E(M(byKind('transfer'))):'—'}</strong><small>نقدي وحوالة بريدية وشام كاش</small></article>
@@ -165,6 +166,13 @@ export function captainRequestsController(ctx){
   }catch(e){if(mine===read&&session===ctx.session())s.error=missing(e)?'هذا القسم يحتاج تحديث الخادم.':e.message||'تعذر التحميل.';}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();ctx.homeChanged?.();}}
  }
+ // The same page again for the live section, without touching what is on screen.
+ async function quiet(){
+  const summary=++summaryRead,session=ctx.session(),r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:st().offset});
+  if(!Array.isArray(r?.rows))throw Error('تعذر قراءة الطلبات.');
+  applySummary(r,summary,session);
+  return r;
+ }
  // Pending counts per captain (finance rows, the home row), read without touching the page's own list.
  async function loadSummary(){
   if(!state.user)return;
@@ -195,6 +203,8 @@ export function captainRequestsController(ctx){
   current=r;const s=st();
   const html=requestSheet(r,s);
   (ctx.openRecord||ctx.openSheet)(html,{kind:'creq',id:r.id});
+  ctx.live?.().record('creq',r.id,r._partial?null:{section:REQUESTS_ROUTE,data:r,html,
+   read:async()=>{const now=await backend.rpc('admin_captain_payment_request',{p_id:r.id});return {data:now,html:requestSheet(now,st()),said:now.status===r.status?'':'حالته الآن: '+(REQUEST_STATES[now.status]?.[0]||'—')+'. راجع آخر نسخة.',painted(){current=now;void proof();}};}});
   void proof();
  }
  async function open(id){
@@ -226,7 +236,7 @@ export function captainRequestsController(ctx){
    if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el){el.textContent=e.message||'تعذر الحفظ. أعد المحاولة.';el.focus?.();}buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});document.querySelector('#sheet .sheet-footer')?.removeAttribute('aria-busy');}
   }finally{ctx.setBusy(false);}
  }
- const repaint=()=>{if(current&&document.querySelector('#sheet .creq-sheet')){(ctx.openRecord||ctx.openSheet)(requestSheet(current,st()),{kind:'creq',id:current.id});void proof();}};
+ const repaint=()=>{if(current&&document.querySelector('#sheet .creq-sheet')){show(current);}};
  // Receiving a payment: returns true when the captain still has pending requests (the gate sheet is then open).
  async function gate(captainId,name){
   try{
@@ -266,5 +276,5 @@ export function captainRequestsController(ctx){
  });
  // A click anywhere on a desktop row opens its record (the request number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-creq-row]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;void open(tr.dataset.creqRow);});
- return {load,loadSummary,click,submit,gate,reset:()=>{clearTimeout(searchTimer);current=null;}};
+ return {load,quiet,loadSummary,click,submit,gate,reset:()=>{clearTimeout(searchTimer);current=null;}};
 }
