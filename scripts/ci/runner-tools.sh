@@ -81,7 +81,9 @@ fast_ubuntu_sources() {
     echo "::warning::Both the runner's Ubuntu mirror ($mirror) and archive.ubuntu.com are slow or unreachable; keeping the runner's mirror." >&2
     printf '%s\n' "$source"; return
   fi
-  copy=$(mktemp "${RUNNER_TEMP:?}/nc-ubuntu.XXXXXXXX")
+  # apt reads deb822 only from a *.sources file and one-line lists only from *.list: the copy keeps the form's extension.
+  local ext=.list; [[ $source == *.sources ]] && ext=.sources
+  copy=$(mktemp --suffix="$ext" "${RUNNER_TEMP:?}/nc-ubuntu.XXXXXXXX")
   sed -E -e 's#^(URIs:[[:space:]]*)[^[:space:]]+#\1http://archive.ubuntu.com/ubuntu/#' \
     -e 's#^(deb([[:space:]]+\[[^]]*\])?[[:space:]]+)[^[:space:]]+#\1http://archive.ubuntu.com/ubuntu/#' "$source" >"$copy"
   chmod 0644 "$copy"
