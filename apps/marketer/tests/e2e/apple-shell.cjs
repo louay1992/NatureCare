@@ -80,13 +80,13 @@ function answer(account, u, body) {
     marketer_order_followup: null, marketer_order_revisions: null, earnings_my_statement: statement,
     goals_home: { enabled: false }, team_challenges: { enabled: false }, marketer_register_provinces: [{ id: "pr1", name: "دمشق" }],
     marketer_google_signup_status: { available: false, eligible: false },
-    personal_order_context: { enabled: false, held: 0, role: account.profile.role, offers: [] },
+    personal_order_context: { enabled: false, held: 0, role: account.profile.role, offers: [] }, personal_order_access: { enabled: false, held: 0, role: account.profile.role, offers: [] },
   };
   if (name in rpc) return rpc[name];
   return [{ message: "not in this fixture: " + u.pathname }, 404];
 }
 const delayOf = (name) => (["commerce_my_orders", "marketer_order_history"].includes(name) ? slow.orders
-  : ["team_challenges", "personal_order_context"].includes(name) ? slow.leader : 0);
+  : ["team_challenges", "personal_order_context", "personal_order_access"].includes(name) ? slow.leader : 0);
 
 const server = http.createServer((q, r) => {
   const url = decodeURIComponent(q.url.split("?")[0]);

@@ -3,6 +3,7 @@ import { PREVIEW_ORIGIN, runtimeSettings } from "../_shared/runtime-settings.ts"
 import { createNatureAiHandler } from "./handler.ts";
 import { createProvider } from "./chatProvider.ts";
 import { modelProbe } from "./provider.ts";
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { type Identity, object, type Seat } from "./laboratory.ts";
 
 const env = Deno.env;
@@ -25,7 +26,7 @@ function roster(): Seat[] {
 }
 const allowed = (name: string) => (env.get(name) ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
-Deno.serve(createNatureAiHandler({
+serveWithDiagnostics("nature-ai", createNatureAiHandler({
   enabled,
   webRelease,
   marketPublicKey: env.get("NATURE_AI_CHAT_GATEWAY_PUBLIC_KEY"),

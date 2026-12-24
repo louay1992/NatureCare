@@ -252,8 +252,10 @@ test('no function open to signed-in accounts answers a customer, except the list
   'owner_storage_file_available(text,text)', // whether a named file is pending deletion
   'syrian_mobile_result(text,boolean,boolean)', // phone validation
   'customer_store(text)', // a seller's published showcase, for anyone with its link; empty code: not found
+  'customer_store_sync(text,text)', // the same showcase, or «same» for a device that holds it; empty code: not found
   'customer_session(text)', // her own profile, link, cart and points
   'customer_link(text,boolean)', // empty code: not found
+  'service_health()', // the public status page's four words (health.html): no account, figure or name
  ]);
  await service();
  const opened=await value('select customer_otp_session($1,$2)',[await ticketFor(value,'0933100010'),'زبون المسح']);

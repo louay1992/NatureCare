@@ -8,7 +8,7 @@ import { ArrowRight, Bike, CalendarCheck, CalendarClock, CircleCheck, CircleX, C
 import makeQr from "qrcode-generator";
 import { QrCode } from "@naturecare/ui/src/QrCode";
 import { meaningColors, useUITheme } from "@naturecare/ui/src/theme";
-import { damascusTime } from "./format";
+import { savedAt } from "./format";
 import { stageLook, type Stage, type StageIcon } from "./orders";
 import { IconButton, Press, PrimaryButton, T, rtlRow } from "./ui";
 
@@ -64,9 +64,9 @@ export function PageHeader({ title, subtitle, back, backLabel = "رجوع", chil
 
 /** Shown from what the device kept, because the server could not be reached. `compact`: one line and a small retry,
  *  for the bar at the bottom of a screen. */
-export function StaleLine({ at, retry, compact, testID }: { at: string | null; retry: () => void; compact?: boolean; testID?: string }) {
+export function StaleLine({ at, retry, compact, offline = true, testID }: { at: string | null; retry: () => void; compact?: boolean; /** False: the server was reached and could not answer. */ offline?: boolean; testID?: string }) {
   const theme = useUITheme();
-  const words = `دون اتصال. هذا آخر ما حفظناه على جهازك${at ? `، الساعة ${damascusTime(at)}` : ""}، وقد يكون تغيّر.`;
+  const words = `${offline ? "دون اتصال" : "تعذّر التحديث الآن"}. هذا آخر ما حفظناه على جهازك${at ? `، ${savedAt(at)}` : ""}، وقد يكون تغيّر.`;
   if (compact) return (
     <View testID={testID} accessibilityLiveRegion="polite"
       style={[rtlRow, { gap: 8, backgroundColor: theme.goldSoft, borderRadius: theme.radius.md, paddingHorizontal: 12, paddingVertical: 4 }]}>

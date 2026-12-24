@@ -1,3 +1,4 @@
+import { sendTwice } from "./outside.ts";
 export type FcmAccount = { project_id: string; client_email: string; private_key: string };
 export type NativeTarget = { installation_id: string; fcm_token: string; binding_id: string; app_scope: string; live_tracking?: boolean; live_tracking_notes?: boolean };
 /** `signal`: a silent data-only message with nothing but its kind, the binding and the app scope (accessSignalMessage). */
@@ -77,10 +78,10 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
         aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600
       });
       const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(content));
-      const response = await http("https://oauth2.googleapis.com/token", { method: "POST",
+      const response = await sendTwice(() => http("https://oauth2.googleapis.com/token", { method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: content + "." + b64(new Uint8Array(signature)) }),
-        signal: AbortSignal.timeout(10000) });
+        signal: AbortSignal.timeout(10000) }));
       const result = await response.json();
       if (!response.ok || !result.access_token) throw new Error("FCM_AUTH_FAILED");
       cached = { token: result.access_token, until: Date.now() + Number(result.expires_in || 3600) * 1000 };
@@ -93,7 +94,7 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
     const tracking = payload.tracking ? { ...payload.tracking } : undefined;
     // Free-form captain notes never leave the server for legacy or non-opted-in installations.
     if (tracking && device.live_tracking_notes !== true) delete tracking.status_note;
-    const response = await http("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(account.project_id) + "/messages:send", {
+    const response = await sendTwice(() => http("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(account.project_id) + "/messages:send", {
       method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
       body: JSON.stringify({ message: payload.signal === "access_revoked" ? accessSignalMessage(device, preview) : { token: device.fcm_token,
         // Data-only messages let Android reject a queued message after account changes.
@@ -105,7 +106,7 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
             notification: { title: payload.title, body: payload.body, channel_id: "order_updates", tag: payload.tag || undefined, visibility: "PRIVATE" } }
           : { priority: "HIGH", ttl: ["marketer", "supervisor"].includes(device.app_scope) ? "3600s" : "86400s", restricted_package_name: packageFor(device.app_scope, preview) }
       } }), signal: AbortSignal.timeout(10000)
-    });
+    }));
     const result = await response.json();
     const unregistered = (result.error?.details || []).some((d: { errorCode?: string }) => d.errorCode === "UNREGISTERED");
     return { ok: response.ok, message_id: result.name || null, unregistered, status: response.status,

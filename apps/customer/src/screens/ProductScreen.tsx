@@ -16,7 +16,7 @@ import { landRun } from "@naturecare/ui/src/readableFade";
 import { cartCount, defaultOption, lineFor, lineKey, maxQty } from "../cart";
 import { money } from "../format";
 import { OfferBadge, OfferNudgeLine, OfferSavingsMeter, OfferTerms, offerInk } from "@naturecare/ui/src/OfferPitch";
-import { cardPrice, offerProgress, optionPrice, productOffers, storeOfferOn, type Media, type OpenStore, type StoreProduct } from "../model";
+import { cardPrice, offerProgress, optionPrice, productOffers, smallOf, storeOfferOn, type Media, type OpenStore, type StoreProduct } from "../model";
 import { NudgeMarks, OfferMark } from "../offerView";
 import type { CartApi } from "../useCart";
 import { Column, IconButton, Picture, PrimaryButton, T, rtlRow } from "../ui";
@@ -208,7 +208,7 @@ function MediaPager({ media, name }: { media: Media[]; name: string }) {
         {items.map((m, i) => <Pressable key={`${m.url}-${i}`} onPress={() => choose(i)} accessibilityRole={"tab" as never}
           accessibilityLabel={m.kind === "video" ? "فيديو" : `صورة ${i + 1}`} accessibilityState={{ selected: i === at }} testID={`media-${i}`}
           style={{ width: 60, height: 60, borderRadius: theme.radius.sm, overflow: "hidden", borderWidth: 2, borderColor: i === at ? theme.brand : "transparent" }}>
-          <Picture uri={still(m)} style={{ width: "100%", height: "100%" }} />
+          <Picture uri={m.kind === "image" || m.kind === "panorama" ? smallOf(m) : still(m)} style={{ width: "100%", height: "100%" }} />
           {m.kind === "video" && <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" }}>
             <Play size={18} color="#fffaf0" fill="#fffaf0" />
           </View>}

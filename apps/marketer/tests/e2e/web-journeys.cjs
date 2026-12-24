@@ -112,7 +112,7 @@ function teamAnswer(name, body) {
   const deputy = { credited: 2500, reversed: 0, expected: 400 };
   const gross = { credited: net.credited + 2500, reversed: 3500, expected: 19600 };
   const now = new Date().toISOString();
-  if (name === "supervisor_personal_order_context" || name === "personal_order_context") return {
+  if (name === "supervisor_personal_order_context" || name === "personal_order_context" || name === "personal_order_access") return {
     enabled: true, role: "supervisor", team_id: team.id, name: "هدى", phone: "", available: 20000, held: 0,
     teams: teams.map(({ id, name }) => ({ id, name })), areas: [], products: [], offers: [] };
   if (name === "personal_order_list") return [];
@@ -169,7 +169,7 @@ function answer(u, body) {
     marketer_order_followup: null, marketer_order_revisions: null, earnings_my_statement: statement,
     goals_home: { enabled: false }, team_challenges: { enabled: false },
     marketer_google_signup_status: { available: false, eligible: false },
-    personal_order_context: { enabled: false, held: 0, role, offers: [] },
+    personal_order_context: { enabled: false, held: 0, role, offers: [] }, personal_order_access: { enabled: false, held: 0, role, offers: [] },
     ads_member_workspace: adsWorkspace,
   };
   if (name in rpc) return rpc[name];
@@ -206,7 +206,7 @@ const server = http.createServer((q, r) => {
       const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
       if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers });
       const u = new URL(r.request().url());
-      if (role === "supervisor" && !u.pathname.endsWith("/personal_order_context") && challenges.route(r, u, (data, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(data), headers }))) return;
+      if (role === "supervisor" && !/\/personal_order_(context|access)$/.test(u.pathname) && challenges.route(r, u, (data, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(data), headers }))) return;
       let body = {};
       try { body = JSON.parse(r.request().postData() || "{}"); } catch { /* not JSON */ }
       const result = answer(new URL(r.request().url()), body);

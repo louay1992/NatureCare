@@ -24,6 +24,12 @@ const dayKey = (at: Date) => at.toLocaleDateString("en-CA", { timeZone: DAMASCUS
 /** «٥:٠٠ م» */
 export const damascusTime = (iso: string) => new Date(iso).toLocaleTimeString("ar-SY", { timeZone: DAMASCUS, hour: "numeric", minute: "2-digit" });
 
+/** When something was kept: «الساعة ٥:٠٠ م» today, and its day as well before that. */
+export function savedAt(iso: string, now: Date = new Date()) {
+  const at = new Date(iso), time = `الساعة ${damascusTime(iso)}`;
+  return dayKey(at) === dayKey(now) ? time : `${damascusDate(iso, now)} ${time}`;
+}
+
 /** «الأربعاء، ٢٣ كانون الأول», led by «اليوم» or «غداً» when it is one of those (counted in Damascus). */
 export function damascusDay(iso: string, now: Date = new Date()) {
   const at = new Date(iso);
