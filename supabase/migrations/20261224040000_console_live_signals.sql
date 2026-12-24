@@ -10,12 +10,24 @@
 --    phone or an amount. The console then reads the part it shows through the RPCs it already uses.
 -- 3. Bounded per transaction: a section sends at most three ids, then one signal without an id, whatever the size of the
 --    transaction. What a transaction already queued is kept in a transaction-local setting, so a loop over thousands of
---    orders costs one short check per statement and never grows the outbox.
+--    orders adds a small fixed cost to each statement and never grows the outbox.
 -- 4. live_flush_commit sends the console last and under its own cap of 15 (five sections, three ids each), so it never
 --    takes the place of a captain, seller or team signal. The limit of 60 sends in one transaction stays.
--- 5. The switch live_switches.console: off, nothing is sent and no console topic can be joined, so the console goes back
---    to its timed reads. live_families() keeps its four keys: the apps read it and nothing they get changes.
-begin;
+-- 5. The switch live_switches.console: off, nothing is sent and no console topic can be joined. A page opened after that
+--    reads every 30 seconds; one that had joined reads every five minutes until its session renews or it is reopened,
+--    because Realtime asks for the right to a topic when it is joined and when the token changes. live_families() keeps
+--    its four keys: the apps read it and nothing they get changes.
+
+-- Locks. Every order write reads live_switches (seller_rt_orders), so the tables whose writes send a signal are taken
+-- first and the switches after them, as a write does. The wait is shorter than deadlock_timeout (1 s): when a sale is in
+-- the way it is this migration that gives up with nothing changed, never the sale, and it can simply be run again.
+do $$
+begin
+  set local lock_timeout = '800ms';
+  lock table public.orders, public.order_items, public.price_requests, naturecare_private.order_followups,
+    naturecare_private.order_decisions, naturecare_private.captain_payment_requests, naturecare_private.express_contract,
+    naturecare_private.express_events in share row exclusive mode;
+end $$;
 
 alter table naturecare_private.live_switches add column console boolean not null default true;
 
@@ -122,7 +134,8 @@ end $$;
 revoke all on function naturecare_private.console_rt_signal(text, text, uuid[]) from public, anon, authenticated;
 
 -- Orders. Four ids are enough to know that a statement changed more than three. An Express order whose status, amounts or
--- captain changed is shown in the Express queue too; an ordinary order costs that check one index probe.
+-- captain changed is shown in the Express queue too; an ordinary order costs that check one index probe, and only the
+-- Express orders of a statement are compared with their old rows, which have no index.
 create function naturecare_private.console_rt_orders() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -134,9 +147,10 @@ begin
     perform naturecare_private.console_rt_signal('orders', 'order',
       array(select n.id from rt_new n limit 4));
     perform naturecare_private.console_rt_signal('express', 'express',
-      array(select n.id from rt_new n join rt_old o on o.id = n.id
-        join naturecare_private.express_contract x on x.id = n.id
-        where (n.status, n.total, n.delivery_fee, n.captain_id) is distinct from (o.status, o.total, o.delivery_fee, o.captain_id)
+      array(with e as materialized (select n.id, n.status, n.total, n.delivery_fee, n.captain_id
+          from rt_new n join naturecare_private.express_contract x on x.id = n.id)
+        select e.id from e join rt_old o on o.id = e.id
+        where (e.status, e.total, e.delivery_fee, e.captain_id) is distinct from (o.status, o.total, o.delivery_fee, o.captain_id)
         limit 4));
   else
     perform naturecare_private.console_rt_signal('orders', 'order',
@@ -275,5 +289,3 @@ begin
       or (select public.live_topic_allowed())
       or (select realtime.topic()) = 'captain:' || (select public.my_captain_id())::text)$p$;
 end $$;
-
-commit;

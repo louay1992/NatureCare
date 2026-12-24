@@ -1,12 +1,20 @@
 -- Rollback of 20261224040000_console_live_signals.sql (docs/console-realtime.ar.md). Run only on the owner's decision,
 -- through the normal md5-guarded path; tested on PGlite by tests/chat/live-console-rollback.test.cjs.
 --
--- After it no console topic can be joined, so an open console goes back to its timed reads by itself; the other families
--- (captain, seller, team) are exactly as they were. To silence the console without a rollback, switch the family off:
+-- After it nothing is sent and no console topic can be joined: a page opened from then on reads every 30 seconds, and one
+-- that had joined reads every five minutes until its session renews or it is reopened. The other families (captain,
+-- seller, team) are exactly as they were. The same, without a rollback, by switching the family off:
 --   update naturecare_private.live_switches set console = false where id;
 -- It must run before docs/verification/team-chat-realtime-rollback.sql, which removes the signal core these triggers use;
 -- that script fails with nothing changed while naturecare_private.console_rt_on() still depends on the core.
 begin;
+
+-- The tables first and the switches after them, as an order write takes them, with a wait shorter than deadlock_timeout:
+-- when a sale is in the way this script gives up with nothing changed, never the sale, and can simply be run again.
+set local lock_timeout = '800ms';
+lock table public.orders, public.order_items, public.price_requests, naturecare_private.order_followups,
+  naturecare_private.order_decisions, naturecare_private.captain_payment_requests, naturecare_private.express_contract,
+  naturecare_private.express_events in access exclusive mode;
 
 drop trigger if exists console_rt_orders_ins on public.orders;
 drop trigger if exists console_rt_orders_upd on public.orders;

@@ -290,6 +290,8 @@ laterConsoleFiles.push(
   '20261224023000_order_export_pages.sql',
   '20261224024000_customer_store_subset.sql',
 );
+// The console's live sections build on the Realtime signal core and its switches (20261220100000, 20261220100100).
+laterConsoleFiles.push('20261224040000_console_live_signals.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

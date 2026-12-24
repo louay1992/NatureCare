@@ -37,6 +37,16 @@ async function setup(){
   await c.raw('insert into admins(email,auth_user_id,perms) values($1,$2,$3)',[email,userId(email),perms]);
   c.staff[role]={email,uid:userId(email)};
  }
+ // A customer of the store and a telecom agent: signed in, and never staff.
+ for(const role of ['customer','telecom']){
+  const email=`lcn-${role}@example.test`;
+  await seedAccount(db,email);
+  c.staff[role]={email,uid:userId(email)};
+ }
+ await c.raw("insert into customer_accounts(user_id,phone,name) values($1,'0933000099','customer')",[c.staff.customer.uid]);
+ await c.raw("insert into naturecare_private.telecom_providers(id,name,mode) values($1,'telecom','credit')",[id(691)]);
+ await c.raw(`insert into naturecare_private.telecom_members(provider_id,user_id,email,name,status,invited_by,expires_at)
+  values($1,$2,$3,'agent','active',$2,now()+interval '1 day')`,[id(691),c.staff.telecom.uid,c.staff.telecom.email]);
  return c;
 }
 const live=async()=>{shared??=setup();return shared;};
@@ -115,6 +125,7 @@ test('each section is received by the accounts that may read it in the console, 
  // Express is the full administration's alone (express_admin), whatever sections a person holds.
  assert.deepEqual(await receives(c,c.staff.every),SECTIONS.filter(s=>s!=='express'));
  for(const role of ['cap1','m1','sup','manager','deputy'])assert.deepEqual(await receives(c,c.who(role)),[],role);
+ for(const role of ['customer','telecom'])assert.deepEqual(await receives(c,c.staff[role]),[],role);
  assert.deepEqual(await receives(c,null),[],'anon');
 });
 
