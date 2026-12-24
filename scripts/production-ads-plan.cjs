@@ -290,6 +290,7 @@ laterConsoleFiles.push(
   '20261224023000_order_export_pages.sql',
   '20261224024000_customer_store_subset.sql',
 );
+laterConsoleFiles.push('20261224030000_customer_store_quick.sql');
 // The console's live sections build on the Realtime signal core and its switches (20261220100000, 20261220100100).
 laterConsoleFiles.push('20261224040000_console_live_signals.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
