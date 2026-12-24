@@ -72,6 +72,7 @@ node tests/staff-flow-e2e-browser.cjs
 | `supabase/functions/` | Edge Functions، ومنها إنشاء الحسابات وإعداد كلمات المرور والإشعارات وخدمات المالك |
 | `netlify/database/migrations/` و`netlify/functions/training.mjs` | جداول التدريب وحساباته وطلباته وخدمته |
 | `netlify.toml` و`scripts/build-web.cjs` | بناء الويب والتحويلات والرؤوس ومسارات التنزيل |
+| `scripts/console-release.cjs` و`plugins/netlify-plugin-console-release/` | عند النشر فقط: كل ملفات اللوحة في مجلد إصدار واحد `/console-release/<الإصدار>/`، ومعه آخر الإصدارات للوحات المفتوحة عليها |
 | `scripts/invest-preview.cjs` و`docs/investment/` | معاينة محلية مترابطة لقسم الاستثمار ببيانات اصطناعية، ووثائقه وعقد خادمه |
 | `scripts/build-preview-console.cjs` | يبني لوحة الإدارة لقاعدة المعاينة فقط (`artifacts/preview-console`) لموقعها المستقل `naturecare-preview-console` على Netlify |
 | `tests/` و`.github/workflows/` | اختبارات الويب وقاعدة البيانات ووبناء تطبيق الكابتن والنسخ الاحتياطي |

@@ -791,6 +791,29 @@ html[data-nc-style] .nc-style input {
   width: 62px;
   height: 62px;
 }
+/* What console-start.js says when a file of the console did not arrive. The button keeps clear of the notch and the edges. */
+.boot {
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+}
+.boot [role='alert'] {
+  max-width: 34ch;
+  font-size: 15px;
+  line-height: 1.9;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--ink);
+}
+.boot .button {
+  min-height: 48px;
+  min-width: 160px;
+}
+.boot .button[aria-disabled='true'] {
+  opacity: 0.55;
+}
+.boot [role='alert'],
+.boot .button {
+  animation: nc-screen-in 0.28s var(--ease-out) backwards;
+}
 /* The first screen after the boot (the shell, or sign-in) fades in over the boot instead of replacing it in one frame.
    Opacity only: a transform on .workspace would become the containing block of its fixed bars. `backwards`, not
    `both`: the 0.3 start holds before the first frame, and once the fade ends nothing of the animation stays applied
