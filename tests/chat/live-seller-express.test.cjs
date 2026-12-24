@@ -133,8 +133,8 @@ test('accept, depart and complete each signal the seller with {kind,id,revision}
  assert.equal((await myOrder(c,'m1',x)).phase,'completed');
  // An Express event on its own (no contract write) signals too.
  check(await signals(c,()=>c.raw("insert into naturecare_private.express_events(sale,event) values($1,'note')",[x])),'event');
- // Events without an order (settings, pause) signal nobody.
- assert.deepEqual(await signals(c,()=>c.call('admin','select express_admin($1,$2)',['pause',{}]),null),[]);
+ // Events without an order (settings, pause) signal nobody but the administration's own console (20261224040000).
+ assert.deepEqual((await signals(c,()=>c.call('admin','select express_admin($1,$2)',['pause',{}]),null)).filter(([t])=>t!=='console:express'),[]);
  await c.call('admin','select express_admin($1,$2)',['resume',{}]);
  // Another seller's order signals her topic only.
  const y=await signals(c,()=>express(c,'m2',602));
