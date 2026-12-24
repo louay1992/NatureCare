@@ -42,6 +42,35 @@ ubuntu_sources() {
   echo 'No Ubuntu source list on the runner' >&2
   return 1
 }
+# Some runners reach their Ubuntu mirror at a crawl (24 December 2026: about 20 kB/s from azure.archive.ubuntu.com
+# while sibling jobs had 10 MB/s), and apt only notices a failure, never a crawl. A short bounded download measures
+# the mirror first. When it is slow or unreachable, apt gets a temporary copy of the source list pointing to
+# archive.ubuntu.com, for this process only: /etc/apt is never edited, Signed-By and every other field stay, nothing
+# weakens verification, and apt itself is never timed out (dpkg may be configuring). If the fallback is slow too,
+# the first mirror is kept with a warning.
+mirror_fast() {  # $1: a mirror's base URI, $2: a suite it serves. About 5 s at most.
+  curl --silent --fail --output /dev/null --range 0-1048575 --max-time 5 --speed-limit 524288 --speed-time 3 \
+    "${1%/}/dists/$2/main/binary-amd64/Packages.gz"
+}
+fast_ubuntu_sources() {
+  local source mirror suite copy
+  source=$(ubuntu_sources) || return 1
+  mirror=$(awk '/^URIs:/{print $2; exit} /^deb /{for(i=2;i<=NF;i++) if($i ~ /^https?:\/\//){print $i; exit}}' "$source")
+  suite=$(awk '/^Suites:/{print $2; exit} /^deb /{for(i=2;i<=NF;i++) if($i ~ /^https?:\/\//){print $(i+1); exit}}' "$source")
+  if [[ -z $mirror || -z $suite || $mirror =~ ^https?://(archive|security)\.ubuntu\.com/ ]] || mirror_fast "$mirror" "$suite"; then
+    printf '%s\n' "$source"; return
+  fi
+  if mirror_fast http://archive.ubuntu.com/ubuntu "$suite"; then
+    copy=$(mktemp "${RUNNER_TEMP:?}/nc-ubuntu.XXXXXXXX")
+    sed -E -e 's#^(URIs:[[:space:]]*)https?://[^[:space:]]+#\1http://archive.ubuntu.com/ubuntu/#' \
+      -e 's#^(deb([[:space:]]+\[[^]]*\])?[[:space:]]+)https?://[^[:space:]]+#\1http://archive.ubuntu.com/ubuntu/#' "$source" >"$copy"
+    chmod 0644 "$copy"
+    echo "The runner's Ubuntu mirror ($mirror) is slow or unreachable; apt uses archive.ubuntu.com for this step." >&2
+    printf '%s\n' "$copy"; return
+  fi
+  echo "::warning::Both the runner's Ubuntu mirror ($mirror) and archive.ubuntu.com are slow or unreachable; keeping the runner's mirror." >&2
+  printf '%s\n' "$source"
+}
 android() {
   [[ $1 =~ ^3[0-5]$ ]] || return 2
   # QEMU links libpulse even for -version and -noaudio. Fix the host before
@@ -49,7 +78,7 @@ android() {
   local source opts probe='import ctypes; ctypes.CDLL("libpulse.so.0")'
   if ! python3 -c "$probe" 2>/dev/null; then
     echo "Installing libpulse0 for Android Emulator"
-    source=$(ubuntu_sources)
+    source=$(fast_ubuntu_sources)
     opts=(-o "Dir::Etc::sourcelist=$source" -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
     retry_download sudo apt-get "${opts[@]}" update -qq
     retry_download sudo apt-get "${opts[@]}" install -y -qq --no-install-recommends libpulse0
@@ -62,7 +91,7 @@ browser() {
   case "$engine" in chromium|webkit|firefox) ;; *) return 2;; esac
   [[ -x "$pw" ]] || { echo "Missing local Playwright in $PWD" >&2; return 1; }
   if ! "$pw" install-deps --dry-run "$engine" >/dev/null; then
-    source=$(ubuntu_sources)
+    source=$(fast_ubuntu_sources)
     conf=$(mktemp "${RUNNER_TEMP:?}/nc-apt.XXXXXXXX")
     printf 'Dir::Etc::sourcelist "%s";\nDir::Etc::sourceparts "-";\nAcquire::Retries "3";\n' "$source" >"$conf"
     retry_download sudo env APT_CONFIG="$conf" "$(command -v node)" "$(readlink -f "$pw")" install-deps "$engine"
@@ -77,7 +106,7 @@ case "${1:-}" in
     # Reuse an installed PostgreSQL 17 in the test wrapper. When needed, get
     # v17 from the signed PGDG repository without letting unrelated apt
     # indexes on hosted runners invalidate the update.
-    source=$(ubuntu_sources)
+    source=$(fast_ubuntu_sources)
     parts=$(mktemp -d "${RUNNER_TEMP:?}/nc-sources.XXXXXXXX")
     retry_download curl --fail --silent --show-error --max-time 35 https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$parts/pgdg.asc"
     fingerprint=$(gpg --batch --show-keys --with-colons "$parts/pgdg.asc" | awk -F: '$1=="fpr"{print $10;exit}')
