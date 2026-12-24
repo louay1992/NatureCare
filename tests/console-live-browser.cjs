@@ -419,6 +419,32 @@ test('with the keyboard open the notice leaves the field being typed in and the 
  }
 });
 
+// A field that is gone to is scrolled to, and the keyboard opens at about the same moment. The page is busy from just after
+// that scroll starts, so what follows always lands while it is under way: on a busy page it was added to it, and the field
+// ended above the screen.
+test('the field stays in view when the keyboard opens, or a notice comes, while it is still being scrolled to',async t=>{
+ for(const [what,at] of [['keyboard',180],['keyboard',270],['notice',30]])for(const [width,height] of [[320,300],[375,350]]){
+  const page=await open(t,'orders',{size:{width,height:667}}),sheet=page.locator('#sheet');
+  await live(page).waitFor();
+  await page.locator('#page .order-card').first().click();
+  await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+  await page.setViewportSize({width,height});
+  await page.waitForTimeout(500);
+  await page.evaluate(([what,at])=>{
+   const own=Element.prototype.scrollIntoView;let held=false;
+   Element.prototype.scrollIntoView=function(o){own.call(this,o);if(held||o?.behavior!=='smooth')return;held=true;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(()=>{for(const end=performance.now()+120;performance.now()<end;);},0)));};
+   // The keyboard covers the field that was touched: nothing has scrolled to it yet.
+   document.querySelector('#sheet').scrollTop=0;document.querySelector('#sheet [name=customer_address]').focus({preventScroll:true});
+   setTimeout(()=>{if(what==='keyboard')visualViewport.dispatchEvent(new Event('resize'));else{server.order(160).captain='نور';signal('orders','order',uuid(160));}},at);
+  },[what,at]);
+  if(what==='notice')await sheet.locator('.live-notice').waitFor();
+  await page.waitForTimeout(1200);
+  const [top,bottom,edge]=await page.evaluate(()=>{const f=document.activeElement.getBoundingClientRect(),n=document.querySelector('.live-notice')||[...document.querySelectorAll('#sheet .sheet-footer')].pop();return [f.top,f.bottom,n.getBoundingClientRect().top].map(Math.round);});
+  assert.ok(top>=0&&bottom<=edge+1,`${what} at ${at} ms, ${width} px: the field stands from ${top} to ${bottom}, and has from 0 to ${edge}`);
+ }
+});
+
 // [text, contrast against what is painted behind it, with the opacity of every ancestor] for each visible text.
 const contrast=(page,selector)=>page.evaluate(selector=>{
  const pen=Object.assign(document.createElement('canvas'),{width:1,height:1}).getContext('2d',{willReadFrequently:true});
