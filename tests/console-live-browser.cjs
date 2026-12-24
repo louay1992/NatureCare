@@ -309,6 +309,26 @@ test('Express orders change in place: the open one, the chosen reason and the pl
  await page.waitForFunction(()=>!window.rooms['console:express'].length);
 });
 
+test('new Express orders land above the part being read without moving it, and the button takes the reader up',async t=>{
+ const page=await open(t,'coverage');
+ await page.locator('[data-action="express-panel"]').first().click();
+ const dialog=page.locator('.ex-dialog');
+ await dialog.getByRole('button',{name:'متابعة الطلبات'}).click();
+ await dialog.locator('.live-state[data-state="live"]').waitFor();
+ await page.evaluate(()=>{for(let n=0;n<30;n++)server.express.push({...server.express[0],id:uuid(210+n),order_no:210+n});signal('express','express');});
+ const read=dialog.locator('details',{hasText:'#220'});
+ await read.waitFor();
+ await read.evaluate(row=>row.scrollIntoView({block:'center'}));
+ const place=()=>read.evaluate(row=>Math.round(row.getBoundingClientRect().top)),at=await place();
+ await page.evaluate(()=>{server.express.unshift({...server.express[0],id:uuid(110),order_no:110},{...server.express[0],id:uuid(111),order_no:111});signal('express','express',uuid(110));});
+ const button=dialog.getByRole('button',{name:'وصل طلبان جديدان'});
+ await button.waitFor();
+ assert.equal(await place(),at,'the order being read did not move');
+ await button.click();
+ await button.waitFor({state:'hidden'});
+ assert.equal(await dialog.evaluate(d=>d.scrollTop),0);
+});
+
 test('on a phone the button is a strip above the actions, and it leaves the keyboard its room',async t=>{
  const page=await open(t,'orders',{size:PHONE});
  await live(page).waitFor();

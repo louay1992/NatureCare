@@ -293,6 +293,11 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
         dialog.scrollTop = 0;
         find("#ex-body summary")?.focus({ preventScroll: true });
       };
+    // Scrolled up by hand, what it speaks of is in view.
+    dialog.onscroll = () => {
+      const first = up && !up.hidden && find("#ex-body summary");
+      if (first && first.getBoundingClientRect().top >= dialog.getBoundingClientRect().top) up.hidden = true;
+    };
     find("#ex-close").onclick = () => {
       if (!writing && canLeave()) dialog.close();
     };

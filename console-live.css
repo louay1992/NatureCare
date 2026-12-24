@@ -112,7 +112,10 @@
   inset-block-start: 0;
   z-index: 2;
   display: flex;
-  margin: 0 auto;
+  /* It lies over the list and takes no room in it, so nothing being read moves when it comes. */
+  margin: 0 auto -44px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgb(15 31 50 / 14%);
   border-color: color-mix(in srgb, var(--nc-accent) 34%, transparent);
   border-radius: 999px;
   background: var(--nc-tint);
