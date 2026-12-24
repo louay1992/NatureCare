@@ -4,7 +4,7 @@ import {mountDownloadMedia} from './console-downloads-media.js';
 import {downloadReleases,downloadManage,downloadMediaURL,initDownloadClient} from './console-downloads-feed.js';
 
 const site = 'https://downloads.nature-care.net';
-const zones = {order:'أوّل طلب',bloom:'زهرة المزايا',apps:'شاشات التطبيقات',tools:'الأرباح والمكافآت',growth:'مسارك',voices:'حكايتنا',help:'المساعدة'};
+const zones = {journeys:'التحدّيات',order:'أوّل طلب',bloom:'زهرة المزايا',apps:'شاشات التطبيقات',tools:'الأرباح والمكافآت',growth:'مسارك',voices:'حكايتنا',help:'المساعدة'};
 const roles = {marketer:'المسوّقة',supervisor:'المشرفة'};
 const tabs = [
  ['content','المحتوى','note-pencil'], ['media','الوسائط','image'], ['design','المظهر والحركة','swatches'],
@@ -16,7 +16,7 @@ const local = (d=new Date()) => clock.format(d).replace(' ','T');
 const stamp = t => t ? new Date(t).toLocaleString('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',dateStyle:'medium',timeStyle:'short'}) : 'النسخة الأصلية';
 const defaults = {
  welcome:'تطبيقات ناتشر كير',headline:'من أوّل طلب لفريق كامل',cta:'افتحي تطبيقك',
- closing:'نحن نصنع فرصًا،',tail:'لا مجرد مبيعات',features:[],sections:Object.keys(zones),hidden:[],
+ closing:'نحن نصنع فرصًا،',tail:'لا مجرد مبيعات',features:[],sections:Object.keys(zones),hidden:['journeys'],
  theme:'light',density:'normal',lite:false,motion:'full',flower:'3d',sound:true,intro:true,
  screens:{},founder:{title:'كلمة المؤسّس',text:'',id:''},stories:[],
  promo:{enabled:false,title:'',text:'',action:'order',start:'',end:''},
@@ -27,6 +27,14 @@ function combine(base,patch){
  if(Array.isArray(base))return structuredClone(patch??base);
  if(!base||typeof base!=='object')return patch??base;
  return {...patch,...Object.fromEntries(Object.keys(base).map(k=>[k,combine(base[k],patch?.[k])]))};
+}
+// Seven-section snapshots predate the challenges eye. Preserve their order and
+// visibility, and opt in to challenges only through the updated editor.
+export function downloadContent(snapshot){
+ const content=combine(defaults,snapshot);
+ if(!content.sections.includes('journeys'))content.sections.unshift('journeys');
+ if(!snapshot.sections?.includes('journeys')&&!content.hidden.includes('journeys'))content.hidden.push('journeys');
+ return content;
 }
 // Compare structured values independently of the order in which jsonb returns keys.
 function signature(value){
@@ -333,8 +341,8 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
  function accept(result){
   if(!Number.isSafeInteger(result?.revision)||!result.draft||!result.live)throw Error('response');
   record=result;
-  content=combine(defaults,record.draft);
-  live=signature(combine(defaults,record.live));saved=signature(content);conflict=false;
+  content=downloadContent(record.draft);
+  live=signature(downloadContent(record.live));saved=signature(content);conflict=false;
   draw();
  }
  function errorText(e){

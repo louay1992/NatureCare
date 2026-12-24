@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
-const {readFileSync}=require('node:fs');
+const {readFileSync,readdirSync}=require('node:fs');
 const dashboard='https://dashboard.nature-care.net', site='https://downloads.nature-care.net', web='https://web.nature-care.net';
 const url=dashboard+'/api/download-page';
 function mockStorage() {
@@ -14,7 +14,9 @@ test('download editor, private preview media, publication, stats and restore sta
  const {PGlite}=await import('@electric-sql/pglite');
  const db=new PGlite();
  t.after(()=>db.close());
- await db.exec(readFileSync('netlify/database/migrations/20261220134500_download_page.sql','utf8'));
+ const dir='netlify/database/migrations/';
+ for(const file of readdirSync(dir).filter(f=>/^\d+_download_page.*\.sql$/.test(f)).sort())
+  await db.exec(readFileSync(dir+file,'utf8'));
  const blobs=mockStorage(), user={role:'full'}, profile={role:'marketer',membership:'approved',must_change_password:false,sales_title:null};
  const answers={my_access:user,subscription_access:{schema:1,allowed:true},marketer_session_check:{otp_required:false},staff_my_profile:profile};
  const deps={production:true,db:()=>db,storage:()=>blobs,rpc:async k=>answers[k]};
@@ -33,7 +35,8 @@ test('download editor, private preview media, publication, stats and restore sta
  answers.subscription_access.allowed=true;
  assert.equal((await read()).revision,0);
  const id=randomUUID()+'.png';
- const content={headline:'فرصة جديدة',screens:{price:id}};
+ const content={headline:'فرصة جديدة',screens:{price:id},
+   sections:['order','journeys','bloom','apps','tools','growth','voices','help'],hidden:['journeys']};
  const save=()=>post({p_action:'save',p_expected:0,p_content:content});
  assert.equal((await save()).status,404);
  assert.equal((await upload(id,Buffer.alloc(20))).status,400);
