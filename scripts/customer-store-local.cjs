@@ -217,9 +217,11 @@ async function main() {
   // A call that fails must not fail the ones queued after it (a signed-out read of her orders, then her sign-in).
   let queue = Promise.resolve();
   const serial = (fn) => { const run = queue.then(fn); queue = run.catch(() => {}); return run; };
-  const guest = (code) => serial(async () => {
+  const guest = (code, sync, known) => serial(async () => {
     await c.db.exec("reset role; set role anon");
-    try { return (await c.db.query("select customer_store($1) r", [code])).rows[0].r; } finally { await c.db.exec("reset role"); }
+    try {
+      return (await (sync ? c.db.query("select customer_store_sync($1,$2) r", [code, known]) : c.db.query("select customer_store($1) r", [code]))).rows[0].r;
+    } finally { await c.db.exec("reset role"); }
   });
   const delay = Number(process.env.STORE_DELAY_MS || 0);
   const one = async (sql, params) => Object.values((await c.db.query(sql, params)).rows[0] ?? {})[0];
@@ -227,7 +229,7 @@ async function main() {
   const signatures = Object.fromEntries((await c.raw(`select p.proname, p.proargnames names,
       array(select format_type(t, null) from unnest(p.proargtypes) t) types
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname like 'customer\\_%' and p.proname <> 'customer_store'`)).map((r) => [r.proname, r]));
+    where n.nspname = 'public' and p.proname like 'customer\\_%' and p.proname not in ('customer_store', 'customer_store_sync')`)).map((r) => [r.proname, r]));
   // Auth, locally: a verified sign-in leaves a one-time token; Auth's verify turns it into a session whose access token
   // names her user and session (unsigned: this server alone reads it).
   const tokens = new Map();
@@ -283,12 +285,17 @@ async function main() {
     const url = new URL(req.url, BASE);
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "apikey, authorization, content-type", "Access-Control-Allow-Methods": "POST, GET, OPTIONS" };
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
-    if (url.pathname === "/rest/v1/rpc/customer_store" && req.method === "POST") {
+    // The guest read, and the conditional one (20261224001000). LEGACY_STORE=1: a server that does not have it yet.
+    const sync = url.pathname === "/rest/v1/rpc/customer_store_sync";
+    if (sync && process.env.LEGACY_STORE === "1") {
+      res.writeHead(404, { ...cors, "Content-Type": "application/json" }); return res.end(JSON.stringify({ code: "PGRST202", message: "Could not find the function" }));
+    }
+    if ((sync || url.pathname === "/rest/v1/rpc/customer_store") && req.method === "POST") {
       let body = ""; for await (const chunk of req) body += chunk;
       try {
-        const { p_code } = JSON.parse(body || "{}");
+        const { p_code, p_known } = JSON.parse(body || "{}");
         if (delay) await new Promise((r) => setTimeout(r, delay));
-        const read = await guest(p_code ?? null);
+        const read = await guest(p_code ?? null, sync, p_known ?? null);
         res.writeHead(200, { ...cors, "Content-Type": "application/json" }); return res.end(JSON.stringify(read).split(FIXTURES).join(`${BASE}/fixtures/`));
       } catch (error) { res.writeHead(500, cors); return res.end(String(error?.message ?? error)); }
     }

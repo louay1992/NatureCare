@@ -16,6 +16,13 @@ export function onReturn(fn: () => void) {
   return () => sub.remove();
 }
 
+/** Calls `fn` when the browser is back online (a phone's return to the app covers it there). */
+export function onOnline(fn: () => void) {
+  if (!web) return () => undefined;
+  window.addEventListener("online", fn);
+  return () => window.removeEventListener("online", fn);
+}
+
 /** Once she is looking at the page: now, or when she comes back to it. */
 export function looking() {
   if (web ? document.visibilityState === "visible" : AppState.currentState === "active") return Promise.resolve();
