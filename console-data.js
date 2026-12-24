@@ -1,8 +1,9 @@
+import {KeptLists} from './console-kept.js';
 import {blankData} from './console-model.js';
 // Keep the initial dashboard burst inside one budget, including the independent badges.
 // Only known reads are scheduled. Auth, writes, search and interactive decisions never queue behind them.
 const DASHBOARD_READS=new Set([
-  'commerce_admin_data','commerce_operations_summary','admin_products','working_orders',
+  'commerce_admin_data','commerce_admin_data_sync','commerce_operations_summary','admin_products','admin_products_sync','working_orders',
   'commerce_sales_results','earnings_admin_overview','admin_leadership_summary',
   'admin_attention','admin_stock_attention','admin_wait_supply_drafts','admin_open_inquiry_count',
   'admin_profitability_report','admin_home_trends','admin_pending_inventory_invoices','admin_decisions','admin_rounds',
@@ -20,6 +21,12 @@ const FIELDS={
   captain_payments:'captain_id,amount,note,created_at,kind,scope',
   notifications:'title,body,created_at,kind,peer_transfer_id',
   price_requests:'id,order_id,status,reason,old_total,new_total'
+};
+// The console's large lists: the read that brings only what changed (20261224002000), and the whole one.
+const LISTS={
+  products:['admin_products_sync','admin_products'],
+  commerce:['commerce_admin_data_sync','commerce_admin_data'],
+  catalogue:['admin_catalogue_sync','admin_catalogue']
 };
 class ReadPool {
   active=0;
@@ -47,13 +54,30 @@ class ReadPool {
   }
 }
 export class ConsoleBackend {
-  constructor(client){this.client=client;this.pool=new ReadPool();}
+  constructor(client,kept=new KeptLists()){this.client=client;this.pool=new ReadPool();this.kept=kept;this.wholeLists=new Set();}
   cancelReads(){this.pool.clear();this.pool=new ReadPool();}
   request(name,args){
     const send=()=>this.client.rpc(name,args);
     return DASHBOARD_READS.has(name)?this.pool.run(send):send();
   }
   async rpc(name,args){const r=await this.request(name,args);if(r.error)throw Error(r.error.message||'تعذر تنفيذ العملية');return r.data;}
+  // One of the large lists as the server has it now. While the console keeps lists (a full administrator, console-kept.js)
+  // only what changed is downloaded; otherwise, and on a server without the companion, the whole list, as before.
+  async list(name){
+    const [sync,whole]=LISTS[name],bare=name==='products';
+    const answer=await this.kept.read(name,async known=>{
+      if(this.wholeLists.has(name))return null;
+      const r=await this.request(sync,{p_known:known});
+      // A server without the companions, for every list; or 57014: it ran out of time on this one, and the whole read does
+      // less work. Until the page is opened again, so the limit is not waited out before each later read.
+      if(r.error?.code==='PGRST202'){for(const list of Object.keys(LISTS))this.wholeLists.add(list);return null;}
+      if(r.error?.code==='57014'){this.wholeLists.add(name);return null;}
+      if(r.error)throw Error(r.error.message||'تعذر قراءة البيانات');
+      return r.data??{};
+    },async()=>{const rows=await this.rpc(whole);return bare?{products:rows}:rows;});
+    return bare?answer.products:answer;
+  }
+  commerce(){return this.list('commerce');}
   async read(table,columns=FIELDS[table],key='id'){
     if(!columns)throw Error('لم تُحدّد حقول القراءة.');
     const pool=this.pool,all=[];
@@ -75,7 +99,7 @@ export class ConsoleBackend {
   async load(){
     // Each promise must succeed: partial loads must never appear as zero balances.
     const results=await Promise.all([
-      this.rpc('commerce_admin_data'),this.rpc('commerce_operations_summary'),this.rpc('admin_products'),
+      this.commerce(),this.rpc('commerce_operations_summary'),this.list('products'),
       this.rpc('working_orders',{p_history_limit:300}),this.read('captains'),this.read('warehouses'),
       this.read('captain_balances',FIELDS.captain_balances,'captain_id'),
       this.recentPayments(),
@@ -160,7 +184,7 @@ export class ConsoleBackend {
     const data=await this.rpc('console_section_data',{p_section:section});
     return {...blankData(),...data};
   }
-  catalogue(){return this.rpc('admin_catalogue');}
+  catalogue(){return this.list('catalogue');}
   // The «وصل حديثاً» and «الأكثر طلباً» windows (20261207010000). The server checks the ranges again and answers with
   // what it saved; anything else is reported, never taken as saved.
   async saveRankings(r){

@@ -21,7 +21,7 @@ const files = ['order/index.html','order/review.css','order/review.js','order/pa
   'owner-operations.js', 'owner-invitations.js', 'owner.html', 'owner-app.js', 'owner-dashboard.js',
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
-files.push('console-launch.js','catalogue-planning.js','console-launch.css');
+files.push('console-launch.js','console-kept.js','catalogue-planning.js','console-launch.css');
 files.push('console-express.js','console-express-settings.js','console-express.css');
 files.push('console-gallery-plans.js','console-gallery-plans.css');
 files.push('console-customer-thresholds.js');
