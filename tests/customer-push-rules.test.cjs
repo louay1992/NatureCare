@@ -69,9 +69,11 @@ test('customer push | the review rules',async t=>{
   const o=await place(huda,'0944300501',id(9503));
   await atDamascus('12:00',()=>status(o,'in_delivery'));
   await atDamascus('12:00',()=>status(o,'no_answer'));
-  const [m]=(await service('select customer_push_claim(10)')).filter(x=>x.url==='/orders/'+o);
-  await atDamascus('12:01',()=>c.call('cap1','select captain_set_public_note($1,$2)',[o,'سأعود بعد ساعة']));
-  await service('select customer_push_settle($1)',[JSON.stringify({claim:m.claim,results:[{id:m.id,sent:false,error:'HTTP_500'}]})]);
+  // The whole subtest on one clock, each step a minute after the last: the claim at 12:01 sees the pushes queued at
+  // 12:00 whatever the real time is, and however long the queueing took.
+  const [m]=(await atDamascus('12:01',()=>service('select customer_push_claim(10)'))).filter(x=>x.url==='/orders/'+o);
+  await atDamascus('12:02',()=>c.call('cap1','select captain_set_public_note($1,$2)',[o,'سأعود بعد ساعة']));
+  await atDamascus('12:03',()=>service('select customer_push_settle($1)',[JSON.stringify({claim:m.claim,results:[{id:m.id,sent:false,error:'HTTP_500'}]})]));
   const rows=await queued(o);
   assert.equal(rows.find(r=>r.id===m.id).dropped,'superseded');
   assert.deepEqual(rows.filter(r=>!r.dropped&&!r.sent).map(r=>r.kind),['note']);
