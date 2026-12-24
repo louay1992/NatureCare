@@ -102,7 +102,8 @@ test('console insights: pickup filters, home trends and low-stock transfer draft
     insert into captain_payments(captain_id,amount,kind,created_at) values('${id(2)}',15000,'payment',${yesterdayStart}),('${id(2)}',7000,'payment',now()-interval '23 hours');`);
    await as(admin);
    const trend=await one('select admin_home_trends(14)');
-   assert.deepEqual(trend.split,{delivered:3,moving:5,postponed:2,ended:3},'orders created in the period, by where each stands now; a closed follow-up or a call is not a postponement');
+   // «closed» is the customer's phone off: the order is still in hand, so it is moving, never ended.
+   assert.deepEqual(trend.split,{delivered:3,moving:6,postponed:2,ended:2},'orders created in the period, by where each stands now; a closed follow-up or a call is not a postponement, and a phone off has not ended the order');
    assert.equal(trend.split.delivered+trend.split.moving+trend.split.postponed+trend.split.ended,Number(trend.totals.created));
    for(const part of ['delivered','moving','postponed','ended']){
     const list=await one('select admin_order_directory($1::jsonb,50,0)',[JSON.stringify({statuses:[part],from:trend.from})]);

@@ -294,6 +294,8 @@ laterConsoleFiles.push('20261224030000_customer_store_quick.sql');
 // Phase 4.2b: her request for the current attempt in the customer's order view, and the attempt's result in the
 // seller's order list and live card.
 laterConsoleFiles.push('20261224031000_customer_available_view.sql', '20261224032000_marketer_attempt_result.sql');
+// «closed» (the customer's phone off) read as an open order in the console's home bar and the two Nature AI readers.
+laterConsoleFiles.push('20261224042000_closed_still_open.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
