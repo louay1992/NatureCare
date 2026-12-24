@@ -500,6 +500,18 @@ async function unfoldQuick(page, id) {
         o.id === body.p_order ? { ...o, status: body.p_status, captain_note: body.p_note || undefined } : o,
       );
       result = {};
+    } else if (p.endsWith("/captain_record_attempt")) {
+      // An attempt with what it came to (20261223235000): «العنوان مغلق» is no_answer with its own result.
+      const ok = (body.p_status === "no_answer" && ["no_answer", "address_closed", null].includes(body.p_attempt_result))
+        || (body.p_status === "closed" && [null, "phone_off"].includes(body.p_attempt_result));
+      if (!ok) return route.fulfill({ status: 400, json: { code: "22023", message: "نتيجة المحاولة لا تطابق الحالة" } });
+      orders = orders.map((o) => o.id === body.p_order ? { ...o, status: body.p_status, captain_note: body.p_note || undefined,
+        attempt_result: body.p_attempt_result || (body.p_status === "closed" ? "phone_off" : "no_answer"), attempt_at: now() } : o);
+      result = null;
+    } else if (p.endsWith("/captain_set_public_note")) {
+      if ((body.p_note || "").length > 200) return route.fulfill({ status: 400, json: { code: "22023", message: "ملاحظة الزبون 200 حرف على الأكثر" } });
+      orders = orders.map((o) => o.id === body.p_order ? { ...o, public_note: body.p_note || null, public_note_at: body.p_note ? now() : null } : o);
+      result = { public_note: body.p_note || null };
     } else if (p.endsWith("/captain_set_plan")) {
       orders = orders.map((o) => (o.id === body.p_order ? { ...o, captain_note: body.p_note || undefined, captain_eta: body.p_eta || null } : o));
       result = { captain_note: body.p_note || null, captain_note_at: now(), captain_eta: body.p_eta || null };
@@ -834,6 +846,12 @@ async function unfoldQuick(page, id) {
       return;
     }
     if (confirmationOnly) {
+      // «العنوان مغلق», the note the customer reads and her «أنا متاح الآن» (phase 4.2b), on an order from her own app;
+      // the order is put back as it was for the journeys after it.
+      await require("./attempt-journey.cjs")({page,id,calls,out,fixture:{
+        order:(patch)=>{orders=orders.map((o)=>o.id===id?{...o,...patch}:o)},
+        followups:(list)=>{ops34=list?{followups:list,revisions:[],decisions:[],settings:{},areas:[],ledger:[]}:null},
+      }});
       await require("./confirmation-journey.cjs")({page,id,calls,base});
       await require("./field-journey.cjs")({page,id,calls,base,out});
       assert.deepEqual(errors,[]);

@@ -519,9 +519,13 @@ export function OrderServiceStatus({
           {moved && <Row label="الإجمالي الآن" value={money(info.total)} />}
           <Txt tone="soft">
             {moved
-              ? hideAmounts || receipt
-                ? "تغيّر الإجمالي بعد الاعتراض. أظهري المبالغ لتسجيل حل الاعتراض."
-                : "تغيّر الإجمالي بعد الاعتراض. اتفقي عليه مع الزبون، ثم اختاري «حل الاعتراض»."
+              ? receipt
+                ? "تغيّر الإجمالي بعد الاعتراض. افتحي الطلب من «طلباتي» لتسجيل حل الاعتراض."
+                : hideAmounts
+                  ? "تغيّر الإجمالي بعد الاعتراض. أظهري المبالغ لتسجيل حل الاعتراض."
+                  : info.response?.can_settle
+                    ? "تغيّر الإجمالي بعد الاعتراض. اتفقي عليه مع الزبون، ثم اختاري «حل الاعتراض»."
+                    : "تغيّر الإجمالي بعد الاعتراض. اتفقي عليه مع الزبون."
               : "راجعي التفاصيل مع الزبون. لم يتغيّر المبلغ تلقائياً."}
           </Txt>
           {!!message.text && <Txt accessibilityLiveRegion="polite" tone={message.error ? "danger" : undefined}>{message.text}</Txt>}

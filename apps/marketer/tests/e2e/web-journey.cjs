@@ -1000,11 +1000,12 @@ const server = http.createServer((q, r) => {
     trackingFeed = [{...live,status:"no_answer",revision:5}];
     await page.reload(); await page.getByRole("heading",{name:"بانتظار ردّ الزبون",exact:true}).waitFor();
     await shot("tracking-needs-followup");
-    for(const [status,title] of [["closed","العنوان مغلق"],["other","ملاحظة من الكابتن"],["cancelled","أُلغي الطلب"],["returned","أُعيد الطلب"]]) {
-      trackingFeed=[{...live,status,revision:6,status_note:status==="other"?"يرجى الاتصال لتحديد موعد جديد":null}];
+    // closed is the customer's phone; an attempt at an address nobody opened is no_answer with its own result (4.2b).
+    for(const [status,title,attempt] of [["closed","هاتف الزبون مغلق"],["no_answer","العنوان مغلق","address_closed"],["other","ملاحظة من الكابتن"],["cancelled","أُلغي الطلب"],["returned","أُعيد الطلب"]]) {
+      trackingFeed=[{...live,status,revision:6,attempt_result:attempt??null,status_note:status==="other"?"يرجى الاتصال لتحديد موعد جديد":null}];
       await page.reload();await page.getByRole("heading",{name:title,exact:true}).waitFor();
       if(status==="other") await page.getByText("يرجى الاتصال لتحديد موعد جديد",{exact:true}).waitFor();
-      await shot("tracking-"+status);
+      await shot("tracking-"+(attempt||status));
     }
     await page.getByRole("button",{name:"الإعدادات",exact:true}).click();
     await page.getByRole("button",{name:"تخصيص بطاقات الرئيسية",exact:true}).click();

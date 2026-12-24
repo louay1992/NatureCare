@@ -2,7 +2,7 @@ import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { LinearGradient } from "expo-linear-gradient";
 import { CustomerReply } from "./CustomerReply";
 import { defaultTemplates, fill, messageFor } from "../domain/whatsapp";
-import { followupsByOrder } from "../domain/operations34";
+import { addressClosedAttempt, customerReadsNote, followupsByOrder } from "../domain/operations34";
 import { Band, Tool } from "./FieldKit";
 import { replyClock, replyStamp } from "../domain/customerReply";
 import { orderPhoto } from "../domain/field-stop";
@@ -11,6 +11,7 @@ import { Express } from "./Express";
 import React, { useEffect, useState } from "react";
 import { Image, Modal, Animated, Easing, View, TextInput, Pressable, Linking, Share, useWindowDimensions } from "react-native";
 import { useAnimatedValue } from "./animation";
+import { countAr } from "../domain/arabic";
 import { Sheet, Motion, Text, Button, Icon, Card, useTheme, useMotion, toneColors, StatusBadge, CopyButton, Accordion } from "./primitives";
 import { HoldStrip } from "./StockHold";
 import { WaitPanel } from "./WaitSupply";
@@ -26,6 +27,7 @@ import {
   statusActions,
   orderActionAllowed,
   statuses,
+  statusLook,
   amount,
   mapLink,
   whatsapp, phone,
@@ -107,6 +109,68 @@ export function Confirm({
     </View>
   );
 }
+/** An attempt at a closed address, beside «الهاتف مغلق» (phase 4.2b): saved as no_answer with its own result. */
+const addressHelp = { label: "العنوان مغلق", hint: "وصلت ولم أجد أحداً يستلم الطلب", icon: "door" };
+export type AttemptExtra = { result: "address_closed"; publicNote?: string };
+const letters = { one: "حرف واحد", two: "حرفان", few: "أحرف", many: "حرفاً" };
+/** The note the customer reads on her order (captain_set_public_note): apart from the private note, at most 200
+ *  characters, with what is left counted as she types. Empty clears it. */
+export function PublicNoteField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+  const { colors, s } = useTheme();
+  const left = 200 - value.length;
+  return <View style={{ gap: 6 }}>
+    <View style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
+      <View style={[s.row, { gap: 6, flexShrink: 1 }]}><Icon name="eye" size={16} color={colors.primary} />
+        <Text style={{ fontWeight: "700", fontSize: 15, flexShrink: 1 }}>ملاحظة يراها الزبون</Text></View>
+      {/* Heard only near the limit and past it, never on every letter. */}
+      <Text accessibilityLiveRegion={left <= 20 ? "polite" : "none"} style={{ fontSize: 12.5, color: left < 0 ? colors.red : colors.muted }}>
+        {left < 0 ? `زاد ${countAr(-left, letters)} على الحد` : left === 0 ? "بلغت الحد" : `بقي ${countAr(left, letters)}`}</Text>
+    </View>
+    <TextInput accessibilityLabel="ملاحظة يراها الزبون على طلبه" testID="public-note" value={value} editable={!disabled} multiline
+      onChangeText={onChange} placeholder="مثلاً: وصلت ولم أجد أحداً، أعود بعد العصر" placeholderTextColor={colors.muted}
+      style={[s.input, { minHeight: 64, maxHeight: 160, textAlignVertical: "top", backgroundColor: colors.bg, borderRadius: 12 }, left < 0 ? { borderColor: colors.red, borderWidth: 2 } : null]} />
+    <Text style={{ fontSize: 12.5, lineHeight: 20, color: colors.muted }}>تظهر للزبون في صفحة طلبه. ملاحظتك الخاصة أدناه لا يراها.</Text>
+  </View>;
+}
+/** On an order from the customer's own app: the note she reads on it, and a way to write or change it. Saving says so
+ *  in place; a refusal is said under the field, which keeps what he typed. */
+function PublicNoteCard({ order, onSave }: { order: Order; onSave?: (note: string) => Promise<void> }) {
+  const { colors, s } = useTheme();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(order.public_note || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const save = async () => {
+    if (!onSave || busy) return;
+    if (text.trim().length > 200) { setError("ملاحظة الزبون 200 حرف على الأكثر"); return; }
+    setBusy(true); setError("");
+    try { await onSave(text); setOpen(false); }
+    catch (e) { setError((e as Error)?.message || "تعذّر حفظ الملاحظة"); }
+    finally { setBusy(false); }
+  };
+  // Plain information, not a warning: the card's own surface, not the notice tint.
+  return <View style={{ gap: 8, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }} testID="public-note-card">
+    {open ? <>
+      <PublicNoteField value={text} onChange={(v) => { setText(v); setError(""); }} disabled={busy} />
+      {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
+      <View style={[s.row, { gap: 8 }]}>
+        <Button label={busy ? "جارٍ الحفظ…" : text.trim() ? "احفظ الملاحظة" : "امسح الملاحظة"} onPress={() => void save()} disabled={busy} style={{ flex: 1 }} />
+        <Button label="إلغاء" outline disabled={busy} onPress={() => { setOpen(false); setText(order.public_note || ""); setError(""); }} style={{ flex: 1 }} />
+      </View>
+    </> : <>
+      <View style={[s.row, { justifyContent: "space-between", gap: 8 }]}>
+        <View style={[s.row, { gap: 6, flexShrink: 1 }]}><Icon name="eye" size={16} color={colors.primary} />
+          <Text style={{ fontWeight: "700", flexShrink: 1 }}>ملاحظة يراها الزبون</Text></View>
+        {!!onSave && <Pressable accessibilityRole="button" testID="public-note-edit" onPress={() => setOpen(true)}
+          accessibilityLabel={order.public_note ? "تعديل الملاحظة التي يراها الزبون" : "كتابة ملاحظة يراها الزبون"}
+          style={{ minHeight: 44, minWidth: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+          <Text style={{ fontWeight: "700", color: colors.primary }}>{order.public_note ? "تعديل" : "كتابة"}</Text>
+        </Pressable>}
+      </View>
+      <Text style={{ color: order.public_note ? colors.text : colors.muted }}>{order.public_note || "لم تكتب له ملاحظة. يراها في صفحة طلبه إن كتبتها."}</Text>
+    </>}
+  </View>;
+}
 /** What each state means, under its name in «تغيير حالة الطلب» (owner's review, 8 December 2026). */
 const statusHelp: Partial<Record<Status, { label: string; hint: string; icon: string }>> = {
   in_delivery: { label: "قيد التوصيل", hint: "أنت في الطريق إلى الزبون", icon: "motorcycle" },
@@ -138,7 +202,7 @@ function useOrderTools(order:Order,{snapshot,onOpenOrder}:OrderFrame,onMore:()=>
   const picker=switching&&<Card>{snapshot.orders.filter(o=>o.id===order.id||openStatuses.includes(o.status)).map(o=>
     <Pressable accessibilityRole="button" key={o.id} onPress={()=>{setSwitching(false);if(o.id!==order.id)onOpenOrder?.(o.id)}}
       style={[s.row,{minHeight:48,gap:8,backgroundColor:o.id===order.id?colors.soft:colors.card,paddingHorizontal:8,borderRadius:10}]}>
-      <Text>#{o.order_no}</Text><Text style={{flex:1,fontWeight:"700"}}>{o.customer_name}</Text><Text style={s.muted}>{statuses[o.status].label}</Text>
+      <Text>#{o.order_no}</Text><Text style={{flex:1,fontWeight:"700"}}>{o.customer_name}</Text><Text style={s.muted}>{statusLook(o).label}</Text>
     </Pressable>)}</Card>;
   return {tools,picker};
 }
@@ -152,7 +216,7 @@ export function StatusForm({
 }: {
   order: Order;
   currency:string;
-  onSave: (status: Status, note: string, reminder?: 15 | 30 | 60) => void;
+  onSave: (status: Status, note: string, reminder?: 15 | 30 | 60, attempt?: AttemptExtra) => void;
   busy: boolean;
   /** Opened from a card's «إلغاء الطلب»: the status is chosen and the reason field waits. */
   initial?: Status;
@@ -165,7 +229,12 @@ export function StatusForm({
     [reason, setReason] = useState(""),
     [minutes, setMinutes] = useState<0 | 15 | 30 | 60>(0),
     [editing, setEditing] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    // «العنوان مغلق» is an attempt with the status no_answer and its own result (captain_record_attempt); the note she
+    // reads on her order may be written with it.
+    [addressClosed, setAddressClosed] = useState(order.status === "no_answer" && order.attempt_result === "address_closed"),
+    [publicNote, setPublicNote] = useState(order.public_note || "");
+  const readsNote = customerReadsNote(order);
   const {width,fontScale}=useWindowDimensions();
   const wide=width / fontScale >= 312;
   const dense = wide && width < 355;
@@ -192,20 +261,20 @@ export function StatusForm({
     void api.history(order.id).then(rows=>setHistory(rows.slice().reverse())).catch(e=>setHistoryError(e.message)).finally(()=>setLoading(false));
   };
   const required = !!chosen && statusNoteRequired(chosen);
-  const row = (k: Status) => {
-    const help = statusHelp[k] || { label: statuses[k].label, hint: "", icon: statuses[k].icon };
-    const on = k === chosen, danger = k === "cancelled";
+  const row = (k: Status, address = false) => {
+    const help = address ? addressHelp : statusHelp[k] || { label: statuses[k].label, hint: "", icon: statuses[k].icon };
+    const on = k === chosen && (k !== "no_answer" || address === addressClosed), danger = k === "cancelled";
     const ink = danger ? colors.red : k===next ? colors.green : colors.primary;
     return (
       <Pressable
-        key={k}
-        testID={"status-choice-" + k}
+        key={address ? "address_closed" : k}
+        testID={"status-choice-" + (address ? "address_closed" : k)}
         accessibilityRole="radio"
         accessibilityLabel={help.label + "، " + help.hint}
         accessibilityState={{ checked: on }}
         onPress={() => {
-          if(k!==chosen){setMinutes(0);expand(false)}
-          setChosen(k);setError("");
+          if(!on){setMinutes(0);expand(false)}
+          setChosen(k);setAddressClosed(address);setError("");
         }} disabled={busy}
         style={({ pressed }) => [s.row, {
           gap: dense?5:7, minHeight: dense?50:72, paddingHorizontal: dense?7:10, paddingVertical: 6, borderRadius: 14, flexGrow:1, flexBasis:danger?undefined:wide?"46%":"100%",
@@ -227,7 +296,8 @@ export function StatusForm({
       </Pressable>
     );
   };
-  const chosenLabel = chosen ? (statusHelp[chosen]?.label || statuses[chosen].label) : "";
+  const closedAddress = chosen === "no_answer" && addressClosed;
+  const chosenLabel = closedAddress ? addressHelp.label : chosen ? (statusHelp[chosen]?.label || statuses[chosen].label) : "";
   const next=order.status==="in_delivery"?"delivered":"in_delivery";
   const inactive = busy || !chosen || !allowed.includes(chosen);
   const value = cancelling ? reason : note;
@@ -238,10 +308,16 @@ export function StatusForm({
       setError(cancelling ? "اكتب سبب الإلغاء" : "اكتب الملاحظة");
       return;
     }
-    onSave(chosen, value, reminderAllowed && minutes ? minutes : undefined);
+    const reminder = reminderAllowed && minutes ? minutes : undefined;
+    if (closedAddress) {
+      if (readsNote && publicNote.trim().length > 200) { setError("ملاحظة الزبون 200 حرف على الأكثر"); return; }
+      onSave(chosen, value, reminder, addressClosedAttempt(order, publicNote));
+      return;
+    }
+    onSave(chosen, value, reminder);
   };
   const action = busy ? "جارٍ الحفظ…" : !chosen ? "اختر الحالة" : cancelling ? "مراجعة الإلغاء" :
-    chosen==="no_answer" ? "تسجيل عدم الرد" : chosen==="closed" ? "تسجيل إغلاق الهاتف" : "احفظ: " + chosenLabel;
+    closedAddress ? "تسجيل العنوان المغلق" : chosen==="no_answer" ? "تسجيل عدم الرد" : chosen==="closed" ? "تسجيل إغلاق الهاتف" : "احفظ: " + chosenLabel;
   const footer=<View style={[s.row,{gap:9,flexWrap:"wrap"}]}>
     {allowed.includes("cancelled")&&<Pressable accessibilityRole="radio" testID="status-choice-cancelled"
       accessibilityState={{checked:cancelling,disabled:busy}} disabled={busy}
@@ -270,7 +346,7 @@ export function StatusForm({
       <Band style={{gap:dense?5:8,padding:dense?10:14}}>
         <View style={[s.row,{justifyContent:"space-between"}]}>
           <Text style={{color:"#fff",fontWeight:"700",fontSize:17,flex:1}}>{order.customer_name}{!!area&&<Text style={{fontWeight:"400",color:"#fff",fontSize:15}}>{" · "+area}</Text>}</Text>
-          <Text style={{backgroundColor:"#fff",color:colors.navy,borderRadius:7,fontSize:13,paddingHorizontal:7,paddingVertical:3,fontWeight:"700"}}>{statuses[order.status].label}</Text>
+          <Text style={{backgroundColor:"#fff",color:colors.navy,borderRadius:7,fontSize:13,paddingHorizontal:7,paddingVertical:3,fontWeight:"700"}}>{statusLook(order).label}</Text>
         </View>
         <View style={[s.row,{justifyContent:"space-between",flexWrap:"wrap"}]}>
           <Text style={{color:"#fff",fontSize:14}}>{customerReply?replyStamp(customerReply).title:paymentLabels[order.payment_method||"cash"]}</Text>
@@ -291,7 +367,8 @@ export function StatusForm({
       </>}
       <Text style={[s.muted,{fontWeight:"700",marginTop:4}]}>التواصل والمتابعة</Text>
       <View style={[s.row,{flexWrap:"wrap",gap:9}]}>
-        {allowed.filter(k=>k!==next&&k!=="cancelled"&&k!=="delivered"&&k!=="in_delivery").map(row)}
+        {allowed.filter(k=>k!==next&&k!=="cancelled"&&k!=="delivered"&&k!=="in_delivery")
+          .flatMap(k=>k==="no_answer"&&order.fulfillment_type!=="shipping"?[row(k),row(k,true)]:[row(k)])}
         <Pressable accessibilityRole="button" disabled={!onNote||busy} onPress={onNote} accessibilityState={{disabled:!onNote||busy}}
           style={[s.row,{minHeight:dense?50:72,gap:dense?5:7,borderWidth:1,borderColor:colors.border,flexGrow:1,flexBasis:wide?"46%":"100%",backgroundColor:colors.card,borderRadius:14,padding:dense?7:10}]}>
           <View style={{width:dense?26:34,height:dense?26:34,borderRadius:10,alignItems:"center",justifyContent:"center",backgroundColor:colors.soft}}>
@@ -301,7 +378,7 @@ export function StatusForm({
           <View style={{width:18,height:18,borderRadius:9,borderWidth:1.5,borderColor:colors.field}}/>
         </Pressable>
       </View>
-      {chosen&&<Motion identity={chosen} fill={false}>
+      {chosen&&<Motion identity={closedAddress?"address_closed":chosen} fill={false}>
         <View style={{padding:12,borderWidth:1,borderRadius:16,borderColor:colors.border,backgroundColor:colors.card,gap:8}}>
           {cancelling?<><View style={[s.row,{padding:11,gap:7,borderRadius:12,backgroundColor:colors.dangerFill}]}>
               <Icon name="info" size={17} color={colors.red}/>
@@ -336,13 +413,16 @@ export function StatusForm({
               </Pressable>)}
             </View>
           </>}
+          {/* Her note only on her own app's order; a seller's closed address promises no note and sends no
+              no-answer WhatsApp text, which would say the wrong thing. */}
+          {closedAddress?readsNote&&<PublicNoteField value={publicNote} onChange={(v)=>{setPublicNote(v);setError("")}} disabled={busy}/>:
           <Pressable accessibilityRole="button" accessibilityLabel="معاينة رسالة واتساب" accessibilityState={{expanded:fullMessage}}
             onPress={()=>expand(!fullMessage)}
             style={[s.row,{padding:10,borderRadius:12,backgroundColor:colors.soft,alignItems:"flex-start",gap:6}]}>
             <Icon name="wa" size={17}/><Text numberOfLines={fullMessage?undefined:2} style={{flex:1,fontSize:13.6,lineHeight:22,color:colors.primary}}>
               {fullMessage?message:message?.replace(/\s+/g," ")}
             </Text>
-          </Pressable></>:<Text accessibilityLiveRegion="polite" style={s.muted}>{statusHelp[chosen]?.hint}</Text>}
+          </Pressable>}</>:<Text accessibilityLiveRegion="polite" style={s.muted}>{statusHelp[chosen]?.hint}</Text>}
           {!contact&&!cancelling&&<Text style={{fontSize:13,fontWeight:"700",color:colors.muted}}>
             {required?"الملاحظة (مطلوبة)":"ملاحظة (اختيارية)"}
           </Text>}
@@ -370,7 +450,7 @@ export function StatusForm({
         </View>
         <View style={[s.row,{gap:6,paddingBottom:8}]}>
           <Icon name="clock" size={16} color={colors.muted}/>
-          <Text style={[s.muted,{flex:1,fontSize:14}]}>{order.status==="assigned"?"استلام الطلب":statuses[order.status].label} · {replyClock(order.status_at||order.created_at,true)}</Text>
+          <Text style={[s.muted,{flex:1,fontSize:14}]}>{order.status==="assigned"?"استلام الطلب":statusLook(order).label} · {replyClock(order.status_at||order.created_at,true)}</Text>
         </View>
         {!!historyError&&<Text style={{color:colors.red}}>{historyError}</Text>}
         {history?.map((e,i)=><Text key={e.id||i}>{statuses[e.status]?.label||e.status} · {date(e.created_at)} {e.note||""}</Text>)}
@@ -522,9 +602,12 @@ export function OrderDetails({
   onOpenOrder,
   onWaitAssign,
   onPickup,
+  onPublicNote,
 }: {
   order: Order;
   snapshot: Snapshot;
+  /** The note the customer reads on her order (her own app's orders only); absent when read-only. */
+  onPublicNote?: (note: string) => Promise<void>;
   customerReply?:OrderReply;
   onDial?:()=>void;
   onDoor?:()=>void;
@@ -568,7 +651,7 @@ export function OrderDetails({
       (p) => p.order_id === o.id && p.status === "pending",
     ),
     last = snapshot.prices.find((p) => p.order_id === o.id),
-    status = statuses[o.status],
+    status = statusLook(o),
     handoff = snapshot.workbench?.outgoing.find((h) => h.order_id === o.id && h.status === "pending"),
     edit = snapshot.workbench?.edits.find((e) => e.order_id === o.id);
   const load = () => {
@@ -885,6 +968,7 @@ export function OrderDetails({
           <Text>{o.captain_note}</Text>
         </View>
       )}
+      {o.entry_channel === "customer" && openStatuses.includes(o.status) && <PublicNoteCard order={o} onSave={onPublicNote} />}
       {last && (
         <View style={s.notice}>
           <Text style={{ fontWeight: "700" }}>

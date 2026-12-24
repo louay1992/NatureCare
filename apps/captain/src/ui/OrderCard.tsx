@@ -44,7 +44,7 @@ import {
   money,
   primaryAction,
   orderActionAllowed,
-  statuses,
+  statusLook,
   whatsapp,
   mapLink,
   ascii,
@@ -57,7 +57,7 @@ import {
   cardAge,
   cardTimes,
 } from "../domain/model";
-import { changeSummary, isDue, relative, unseen, when as at, windowLabel, type Decision, type Followup, type RevisionAlert } from "../domain/operations34";
+import { changeSummary, customerAsked, isDue, relative, unseen, when as at, windowLabel, type Decision, type Followup, type RevisionAlert } from "../domain/operations34";
 import { cleanAddress, destination as savedDestination, fullAddress } from "../domain/location";
 import { countAr, PIECES } from "../domain/arabic";
 
@@ -220,7 +220,7 @@ export function OrderCard({
   const stopped = customerReply?.approval === "dispute" || customerReply?.approval === "unknown" || customerReply?.review;
   const waiting = stopped;
   const full = expanded,
-    k = statuses[o.status],
+    k = statusLook(o),
     proposedAction = primaryAction(o.status),
     action =
       // A resting shipping stage (delivered by the carrier, return received) offers no action at all.
@@ -318,8 +318,10 @@ export function OrderCard({
   const compactReply=hasReply&&!comfy;
   const previousTotal=unseen(ops?.revision)?ops?.revision?.changes.find(c=>c.field==="total")?.before:undefined;
   const changed=typeof previousTotal==="number"&&previousTotal!==Number(o.total);
+  // The customer asked to be called («أنا متاح الآن»): her call says so, with the time that suits her.
+  const asked=ops?.call?customerAsked(ops.call,ops.now):null;
   const dueCall=compactReply&&!stopped&&!ops?.postpone&&ops?.call&&isDue(ops.call,ops.now)&&dial
-    ? "حان الاتصال · "+at(ops.call.due_at,ops.now).replace(/^اليوم، /,"") : undefined;
+    ? asked ? "اتصل بالزبون" : "حان الاتصال · "+at(ops.call.due_at,ops.now).replace(/^اليوم، /,"") : undefined;
   const checkRevision=changed&&onOps&&!stopped;
   const atDoor=!!onDoor&&action==="delivered"&&!stopped&&!hold&&!wait?.length&&!ops?.postpone&&!unseen(ops?.revision);
   const pinAllowed=route&&!waiting&&!officerConfirms(o)&&!!action&&!hold&&!wait?.length&&!ops?.postpone&&!unseen(ops?.revision)&&(o.status==="assigned"||o.status==="in_delivery");
@@ -600,9 +602,10 @@ export function OrderCard({
           const p = ops.postpone, due = isDue(p, ops.now);
           pills.push({ key: "pp", icon: "hourglass", text: (due ? "تواصل الآن · " : "مؤجل · ") + windowLabel(p.deliver_from!, p.deliver_to, ops.now) + (p.confirmed ? " · مؤكد" : " · مقترح"),
             tone: due ? "danger" : "info", kind: due ? "outcome" : "postpone", label: "طلب مؤجل، التوصيل " + windowLabel(p.deliver_from!, p.deliver_to, ops.now) });
-        } else if (ops.call && (!dueCall || checkRevision)) {
+        } else if (ops.call && (!dueCall || checkRevision || asked)) {
           const due = isDue(ops.call, ops.now);
-          pills.push({ key: "call", icon: "hourglass", text: due ? "حان الاتصال · " + relative(ops.call.due_at, ops.now) : "متابعة " + at(ops.call.due_at, ops.now),
+          if (asked) pills.push({ key: "call", icon: "phone", text: asked.text, tone: "danger", kind: "outcome", label: asked.label });
+          else pills.push({ key: "call", icon: "hourglass", text: due ? "حان الاتصال · " + relative(ops.call.due_at, ops.now) : "متابعة " + at(ops.call.due_at, ops.now),
             tone: due ? "danger" : "neutral", kind: due ? "outcome" : "call", label: due ? "حان موعد الاتصال بالزبون" : "موعد الاتصال " + at(ops.call.due_at, ops.now) });
         }
         if (!pills.length) return null;
