@@ -52,24 +52,51 @@ mirror_fast() {  # $1: a mirror's base URI, $2: a suite it serves. About 5 s at 
   curl --silent --fail --output /dev/null --range 0-1048575 --max-time 5 --speed-limit 524288 --speed-time 3 \
     "${1%/}/dists/$2/main/binary-amd64/Packages.gz"
 }
+# The first URI of the list, resolved: a plain http(s) URI as it is, or for «mirror+file:<path>» / «mirror:file:<path>»
+# (the hosted runner's form) the file's first http(s) entry by priority (tab-separated «priority:N», lowest first).
+# Prints nothing for a form this script does not understand.
+first_mirror() {
+  local uri list
+  uri=$(awk '/^URIs:/{print $2; exit} /^deb /{for(i=2;i<=NF;i++) if($i !~ /^\[/ && $i !~ /\]$/){print $i; exit}}' "$1")
+  case "$uri" in
+    http://*|https://*) printf '%s\n' "$uri" ;;
+    mirror+file:*|mirror:file:*)
+      list=${uri#mirror+file:}; list=${list#mirror:file:}
+      [[ -r $list ]] || return 0
+      awk -F'\t' '$1 ~ /^https?:\/\// { p = 1000000 + NR; for (i = 2; i <= NF; i++) if ($i ~ /^priority:[0-9]+$/) p = substr($i, 10) + 0; print p "\t" $1 }' "$list" |
+        sort -n -k1,1 -s | awk -F'\t' 'NR==1{print $2}' ;;
+  esac
+}
 fast_ubuntu_sources() {
-  local source mirror suite copy
+  local source uri mirror suite copy
   source=$(ubuntu_sources) || return 1
-  mirror=$(awk '/^URIs:/{print $2; exit} /^deb /{for(i=2;i<=NF;i++) if($i ~ /^https?:\/\//){print $i; exit}}' "$source")
-  suite=$(awk '/^Suites:/{print $2; exit} /^deb /{for(i=2;i<=NF;i++) if($i ~ /^https?:\/\//){print $(i+1); exit}}' "$source")
+  uri=$(awk '/^URIs:/{print $2; exit} /^deb /{for(i=2;i<=NF;i++) if($i !~ /^\[/ && $i !~ /\]$/){print $i; exit}}' "$source")
+  mirror=$(first_mirror "$source")
+  suite=$(awk '/^Suites:/{print $2; exit} /^deb /{n=0; for(i=2;i<=NF;i++) if($i !~ /^\[/ && $i !~ /\]$/){ if(n++==1){print $i; exit} }}' "$source")
+  # Not understood, already the main archive, or fast: the runner's own list.
   if [[ -z $mirror || -z $suite || $mirror =~ ^https?://(archive|security)\.ubuntu\.com/ ]] || mirror_fast "$mirror" "$suite"; then
     printf '%s\n' "$source"; return
   fi
-  if mirror_fast http://archive.ubuntu.com/ubuntu "$suite"; then
-    copy=$(mktemp "${RUNNER_TEMP:?}/nc-ubuntu.XXXXXXXX")
-    sed -E -e 's#^(URIs:[[:space:]]*)https?://[^[:space:]]+#\1http://archive.ubuntu.com/ubuntu/#' \
-      -e 's#^(deb([[:space:]]+\[[^]]*\])?[[:space:]]+)https?://[^[:space:]]+#\1http://archive.ubuntu.com/ubuntu/#' "$source" >"$copy"
-    chmod 0644 "$copy"
-    echo "The runner's Ubuntu mirror ($mirror) is slow or unreachable; apt uses archive.ubuntu.com for this step." >&2
-    printf '%s\n' "$copy"; return
+  if ! mirror_fast http://archive.ubuntu.com/ubuntu "$suite"; then
+    echo "::warning::Both the runner's Ubuntu mirror ($mirror) and archive.ubuntu.com are slow or unreachable; keeping the runner's mirror." >&2
+    printf '%s\n' "$source"; return
   fi
-  echo "::warning::Both the runner's Ubuntu mirror ($mirror) and archive.ubuntu.com are slow or unreachable; keeping the runner's mirror." >&2
-  printf '%s\n' "$source"
+  copy=$(mktemp "${RUNNER_TEMP:?}/nc-ubuntu.XXXXXXXX")
+  sed -E -e 's#^(URIs:[[:space:]]*)[^[:space:]]+#\1http://archive.ubuntu.com/ubuntu/#' \
+    -e 's#^(deb([[:space:]]+\[[^]]*\])?[[:space:]]+)[^[:space:]]+#\1http://archive.ubuntu.com/ubuntu/#' "$source" >"$copy"
+  chmod 0644 "$copy"
+  # Claim the switch only when the copy really holds neither the list nor the slow host.
+  local host=${mirror#*://}; host=${host%%/*}
+  if grep -Eq 'mirror(\+|:)file:' "$copy" || grep -Fq "$host" "$copy" || ! grep -Fq 'http://archive.ubuntu.com/ubuntu/' "$copy"; then
+    echo "::warning::The runner's Ubuntu mirror ($mirror) is slow, but its source list could not be pointed elsewhere; keeping it." >&2
+    printf '%s\n' "$source"; return
+  fi
+  echo "The runner's Ubuntu mirror ($mirror) is slow or unreachable; apt uses archive.ubuntu.com for this step." >&2
+  { echo "::group::The runner's source list ($source)"; cat "$source"; echo
+    case "$uri" in mirror+file:*|mirror:file:*) local list=${uri#mirror+file:}; list=${list#mirror:file:}
+      echo "--- $list"; cat "$list" 2>/dev/null; echo ;; esac
+    echo "::endgroup::"; } >&2
+  printf '%s\n' "$copy"
 }
 android() {
   [[ $1 =~ ^3[0-5]$ ]] || return 2
