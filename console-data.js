@@ -1,8 +1,10 @@
+import {KeptLists} from './console-kept.js';
 import {blankData} from './console-model.js';
+import {forScreens} from './console-webp.js';
 // Keep the initial dashboard burst inside one budget, including the independent badges.
 // Only known reads are scheduled. Auth, writes, search and interactive decisions never queue behind them.
 const DASHBOARD_READS=new Set([
-  'commerce_admin_data','commerce_operations_summary','admin_products','working_orders',
+  'commerce_admin_data','commerce_admin_data_sync','commerce_operations_summary','admin_products','admin_products_sync','working_orders',
   'commerce_sales_results','earnings_admin_overview','admin_leadership_summary',
   'admin_attention','admin_stock_attention','admin_wait_supply_drafts','admin_open_inquiry_count',
   'admin_profitability_report','admin_home_trends','admin_pending_inventory_invoices','admin_decisions','admin_rounds',
@@ -20,6 +22,12 @@ const FIELDS={
   captain_payments:'captain_id,amount,note,created_at,kind,scope',
   notifications:'title,body,created_at,kind,peer_transfer_id',
   price_requests:'id,order_id,status,reason,old_total,new_total'
+};
+// The console's large lists: the read that brings only what changed (20261224002000), and the whole one.
+const LISTS={
+  products:['admin_products_sync','admin_products'],
+  commerce:['commerce_admin_data_sync','commerce_admin_data'],
+  catalogue:['admin_catalogue_sync','admin_catalogue']
 };
 class ReadPool {
   active=0;
@@ -47,13 +55,30 @@ class ReadPool {
   }
 }
 export class ConsoleBackend {
-  constructor(client){this.client=client;this.pool=new ReadPool();}
+  constructor(client,kept=new KeptLists()){this.client=client;this.pool=new ReadPool();this.kept=kept;this.wholeLists=new Set();}
   cancelReads(){this.pool.clear();this.pool=new ReadPool();}
   request(name,args){
     const send=()=>this.client.rpc(name,args);
     return DASHBOARD_READS.has(name)?this.pool.run(send):send();
   }
   async rpc(name,args){const r=await this.request(name,args);if(r.error)throw Error(r.error.message||'تعذر تنفيذ العملية');return r.data;}
+  // One of the large lists as the server has it now. While the console keeps lists (a full administrator, console-kept.js)
+  // only what changed is downloaded; otherwise, and on a server without the companion, the whole list, as before.
+  async list(name){
+    const [sync,whole]=LISTS[name],bare=name==='products';
+    const answer=await this.kept.read(name,async known=>{
+      if(this.wholeLists.has(name))return null;
+      const r=await this.request(sync,{p_known:known});
+      // A server without the companions, for every list; or 57014: it ran out of time on this one, and the whole read does
+      // less work. Until the page is opened again, so the limit is not waited out before each later read.
+      if(r.error?.code==='PGRST202'){for(const list of Object.keys(LISTS))this.wholeLists.add(list);return null;}
+      if(r.error?.code==='57014'){this.wholeLists.add(name);return null;}
+      if(r.error)throw Error(r.error.message||'تعذر قراءة البيانات');
+      return r.data??{};
+    },async()=>{const rows=await this.rpc(whole);return bare?{products:rows}:rows;});
+    return bare?answer.products:answer;
+  }
+  commerce(){return this.list('commerce');}
   async read(table,columns=FIELDS[table],key='id'){
     if(!columns)throw Error('لم تُحدّد حقول القراءة.');
     const pool=this.pool,all=[];
@@ -75,7 +100,7 @@ export class ConsoleBackend {
   async load(){
     // Each promise must succeed: partial loads must never appear as zero balances.
     const results=await Promise.all([
-      this.rpc('commerce_admin_data'),this.rpc('commerce_operations_summary'),this.rpc('admin_products'),
+      this.commerce(),this.rpc('commerce_operations_summary'),this.list('products'),
       this.rpc('working_orders',{p_history_limit:300}),this.read('captains'),this.read('warehouses'),
       this.read('captain_balances',FIELDS.captain_balances,'captain_id'),
       this.recentPayments(),
@@ -160,7 +185,7 @@ export class ConsoleBackend {
     const data=await this.rpc('console_section_data',{p_section:section});
     return {...blankData(),...data};
   }
-  catalogue(){return this.rpc('admin_catalogue');}
+  catalogue(){return this.list('catalogue');}
   // The «وصل حديثاً» and «الأكثر طلباً» windows (20261207010000). The server checks the ranges again and answers with
   // what it saved; anything else is reported, never taken as saved.
   async saveRankings(r){
@@ -336,7 +361,22 @@ export class ConsoleBackend {
   productsBulk(ids,action,value){return this.rpc('admin_products_bulk',{p_ids:ids,p_action:action,p_value:value});}
   orders(filters,offset,limit=50){return this.rpc('admin_order_directory',{p_filters:filters,p_limit:limit,p_offset:offset});}
   orderFull(id){return this.rpc('admin_order_details',{p_order:id});}
-  orderExport(filters){return this.rpc('admin_order_export',{p_filters:filters,p_limit:5000});}
+  // The newest 5,000 orders with their items, 500 at a time: one call for all of them outlives the server's 8 seconds.
+  // Each page starts from the last order held, so orders that come or go meanwhile neither repeat one nor hide one.
+  async orderExport(filters,onPage=()=>{}){
+    const file={total:0,truncated:false,orders:[],items:[]};
+    for(let last;file.orders.length<5000;last=file.orders.at(-1)){
+      const r=await this.request('admin_order_export',{p_filters:filters,p_limit:500,p_after_at:last?.created_at??null,p_after_id:last?.id??null});
+      // A server without pages yet (20261224023000) gives the file in one call.
+      if(r.error?.code==='PGRST202')return this.rpc('admin_order_export',{p_filters:filters,p_limit:5000});
+      if(r.error)throw Error(r.error.message||'تعذر التصدير.');
+      file.orders.push(...r.data.orders);file.items.push(...r.data.items);
+      file.total=r.data.total;file.truncated=r.data.truncated;
+      if(!r.data.truncated)break;
+      onPage(file.orders.length,file.total);
+    }
+    return file;
+  }
   teams(filters,offset,limit=50){return this.rpc('admin_team_directory',{p_filters:filters,p_limit:limit,p_offset:offset});}
   teamFilters(){return this.rpc('admin_team_filters');}
   teamDetails(id){return this.rpc('admin_team_details',{p_team:id});}
@@ -409,16 +449,26 @@ export class ConsoleBackend {
   saveProduct(id,create,data){
     return this.rpc('commerce_save_product',{p_id:id,p_create:create,p_data:data});
   }
-  async uploadMedia(file){
+  async uploadMedia(file,options){return (await this.uploadPicture(file,options)).url;}
+  // A JPEG or PNG is stored as WebP sized for screens (console-webp.js), which is what every app downloads. Its original
+  // goes to originals/ under the same name, so nothing is lost if a larger size is ever needed; no app reads it. It is
+  // tried twice, and without it nothing is saved. `asIs` keeps the file as chosen (the app logos).
+  async uploadPicture(file,{side,asIs=false,shrink=forScreens}={}){
     const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif','video/mp4':'mp4','video/webm':'webm'};
     const extension=extensions[file.type];
     if(!extension || !file.size || file.size>50*1024*1024)throw Error('اختر صورة أو فيديو مدعوماً بحجم أقصاه 50 ميغابايت.');
     const bucket=this.client.storage.from('catalogue-media');
-    const path=crypto.randomUUID()+'.'+extension;
+    const id=crypto.randomUUID(),screen=asIs?null:await shrink(file,side);
     // A new random name per file and no overwrite: the file never changes, so it is cached for a year (E38).
-    const result=await bucket.upload(path,file,{contentType:file.type,upsert:false,cacheControl:'31536000'});
+    const put=(path,body,contentType)=>bucket.upload(path,body,{contentType,upsert:false,cacheControl:'31536000'});
+    const path=id+'.'+(screen?'webp':extension),mime=screen?'image/webp':file.type;
+    const keep=async()=>(await put('originals/'+id+'.'+extension,file,file.type).catch(error=>({error}))).error;
+    // The name is new, so «already there» on the second try is this very file: stored, with its answer lost on the way.
+    const again=async()=>{const error=await keep();return String(error?.statusCode)==='409'?null:error;};
+    const [result,lost]=await Promise.all([put(path,screen?.blob??file,mime),screen&&keep().then(error=>error&&again())]);
     if(result.error)throw Error('تعذر رفع الملف. '+result.error.message);
-    return bucket.getPublicUrl(path).data.publicUrl;
+    if(lost)throw Error('تعذر حفظ الأصل مع الصورة. حاول مرة أخرى.');
+    return {url:bucket.getPublicUrl(path).data.publicUrl,mime,bytes:screen?.blob.size??file.size,width:screen?.width,height:screen?.height};
   }
   assign(order,captain){return this.rpc('assign_order',{p_order:order,p_captain:captain});}
   // Administrator-created area orders. The server prices, assigns and checks the quote revision again on submit.

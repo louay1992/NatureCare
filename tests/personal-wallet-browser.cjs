@@ -20,7 +20,8 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'}});
     if(url.pathname.endsWith('/auth/v1/token'))return json({access_token:jwt,refresh_token:'fixture',token_type:'bearer',expires_in:3600,expires_at:exp,user});
     if(url.pathname.endsWith('/auth/v1/user'))return json(user);
-    const rpc=url.pathname.split('/rpc/')[1],args=req.postDataJSON()??{};
+    // The shell reads the light context, the shop the full one: this fixture answers both alike.
+    const rpc=url.pathname.split('/rpc/')[1]?.replace('personal_order_access','personal_order_context'),args=req.postDataJSON()??{};
     const price=role==='marketer'?110000:100000;
     if(rpc==='staff_my_profile')return json({name:'ليلى حسن',role,membership:role==='marketer'?'approved':null,team:'فريق الشام',province:'دمشق'});
     if(rpc==='personal_order_context'){contextCalls++;if(mode==='missing')return json({code:'PGRST202',message:'Could not find the function public.personal_order_context(p_team) in the schema cache',details:null,hint:null},404);}

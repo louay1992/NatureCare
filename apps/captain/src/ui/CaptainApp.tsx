@@ -91,7 +91,7 @@ import {
   LedgerScreen,
 } from "./screens";
 import { PreferencesScreen } from "./Preferences";
-import { AnimatedLogo as KitLogo, StateGlyph, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, readBasket, readBasketTiers, readOrderTiers, type BasketTier, type OrderTier } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, StateGlyph, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, type BasketTier, type OrderTier } from "@naturecare/ui";
 import { BrandImage, useBrandSource } from "../services/branding";
 import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
@@ -168,6 +168,7 @@ import {
   subscriptionTitle,
   awaitingPayment,
   cashDue,
+  cardTime,
 } from "../domain/model";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
@@ -420,7 +421,11 @@ function AppContent() {
   // An unset province is not shown as a warning in the header: the captain's phone stands in until the admin sets it.
   const province = data?.captain.province || "";
   const captainReach = data?.captain.phone || data?.captain.email || "";
-  const headerLine = province || captainReach;
+  // While the launch copy waits for the server, the line under the title says so and names its time: the same height, so
+  // nothing moves when the new data lands.
+  const headerLine = model.opening && data?.keptAt
+    ? "نسخة " + cardTime(new Date(data.keptAt).toISOString()) + " · يجري التحديث"
+    : province || captainReach;
   const screenTitle=screen==="home"?"جولة اليوم":screen==="account"?"حسابي":screen==="orders"?"الطلبات":
     ["stock","stock-invoices","stock-transfers"].includes(screen)?"المخزون":"";
   const [hubSearch,findAction]=useState(false);
@@ -554,6 +559,12 @@ function AppContent() {
     const ids = new Set(data.orders.map((o) => o.id));
     queueMicrotask(() => setBaseline({ key: listKey, known: ids }));
   }, [data, listKey, baseline?.key]);
+  // The launch copy gave way to the server's data: its new orders belong to the list, not behind «طلبات جديدة».
+  const { opening } = model;
+  useEffect(() => {
+    if (!opening) return;
+    return () => { queueMicrotask(() => setBaseline(null)); };
+  }, [opening]);
   useEffect(() => {
     if (scrolling) return;
     const t = setInterval(() => setNow(new Date().getTime()), 30_000);
@@ -1470,7 +1481,7 @@ function AppContent() {
     device: phoneId || "device",
     haptics: prefs.haptics,
     calm: !!phoneId && calmMoment({
-      loaded: !!data && !model.loading, readonly: model.readonly, gated: !!model.gate || !!model.stopped, locked: bioLocked,
+      loaded: !!data && !model.loading && !model.opening, readonly: model.readonly, gated: !!model.gate || !!model.stopped, locked: bioLocked,
       busy: model.busy, overlay: !!overlay, confirmation: !!confirmation, updatePrompt: !!updatePrompt, arranging: !!arrange || lensOpen || densityOpen || areaOrderOpen, screen,
     }),
   });
@@ -1499,7 +1510,7 @@ function AppContent() {
     return () => sub.remove();
   }, [bioOwner, owner]);
   const exchangeReady = !!owner && bioChecked === owner && !bioLocked && !model.gate && !model.stopped;
-  const noticeReady = exchangeReady && !model.loading && !model.busy && !confirmation && !updatePrompt &&
+  const noticeReady = exchangeReady && !model.loading && !model.opening && !model.busy && !confirmation && !updatePrompt &&
     !arrange && (!overlay || overlay.kind === "details");
   const readNotice = useEffectEvent(async (id: string, active: () => boolean) => {
     if (!data) return;
@@ -1542,7 +1553,7 @@ function AppContent() {
     if (screen === "preferences" && prefsGuard.current?.(proceed)) return;
     proceed();
   };
-  useExchangeNotice(owner, exchangeReady && !model.loading && !model.busy && !confirmation, openExchange);
+  useExchangeNotice(owner, exchangeReady && !model.loading && !model.opening && !model.busy && !confirmation, openExchange);
   const signOut = async () => {
     await biometric.disable();
     setBioOwner(null);
@@ -3243,8 +3254,8 @@ function AppContent() {
                       {screenTitle||data.captain.name}
                     </Text>
                     <View style={[s.row,{gap:3,minWidth:0}]}>
-                      {!!screenTitle && <Text style={{fontSize:12,lineHeight:18,color:colors.muted,flexShrink:1}} numberOfLines={1}>{data.captain.name}</Text>}
-                      {!!screenTitle && !!headerLine && <Text style={{fontSize:12,lineHeight:18,color:colors.muted}}>·</Text>}
+                      {!!screenTitle && !model.opening && <Text style={{fontSize:12,lineHeight:18,color:colors.muted,flexShrink:1}} numberOfLines={1}>{data.captain.name}</Text>}
+                      {!!screenTitle && !model.opening && !!headerLine && <Text style={{fontSize:12,lineHeight:18,color:colors.muted}}>·</Text>}
                       {!!headerLine && <Text style={{fontSize:12,lineHeight:18,color:colors.muted,flexShrink:1}} numberOfLines={1}>{headerLine}</Text>}
                     </View>
                   </View>}
@@ -3312,11 +3323,11 @@ function AppContent() {
                     accessibilityRole="button"
                     accessibilityLabel="تحديث البيانات"
                     onPress={() => void refreshData()}
-                    disabled={refreshing}
-                    accessibilityState={{ busy: refreshing }}
+                    disabled={refreshing || model.opening}
+                    accessibilityState={{ busy: refreshing || model.opening }}
                     style={[s.iconButton,{backgroundColor:"transparent",borderWidth:0}]}
                   >
-                    {refreshing ? (
+                    {refreshing || model.opening ? (
                       <ActivityIndicator color={colors.primary} />
                     ) : (
                       <Icon name="refresh" color={colors.text} />
@@ -3339,7 +3350,7 @@ function AppContent() {
                   </Pressable>
                   <Tool label="إخفاء المتابعة" icon="x" onPress={()=>model.rememberPlace(null)}/>
                 </View>}
-              {(model.readonly || model.error) && (
+              {!model.opening && (model.readonly || model.error) && (
                 <Pressable
                   onPress={() => void refreshData()}
                   style={{
@@ -3358,7 +3369,7 @@ function AppContent() {
                   >
                     {model.error ||
                       "وضع القراءة دون اتصال — اضغط لإعادة الاتصال"}
-                    {model.readonly&&!!data.savedAt&&" · آخر نسخة محفوظة "+new Date(data.savedAt).toLocaleString("ar-SY",{timeZone:"Asia/Damascus",day:"numeric",month:"numeric",hour:"numeric",minute:"2-digit"})}
+                    {model.readonly&&!!data.savedAt&&" · آخر نسخة محفوظة "+new Date(data.keptAt??data.savedAt).toLocaleString("ar-SY",{timeZone:"Asia/Damascus",day:"numeric",month:"numeric",hour:"numeric",minute:"2-digit"})}
                   </Text>
                 </Pressable>
               )}
@@ -3380,6 +3391,7 @@ function AppContent() {
                   alignSelf: "center",
                 }}
               >
+                {model.opening && <RefreshStrip/>}
                 {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
                 <UiContext.Provider value={{ prefs, motion, blurTarget: null }}>
                   <Motion testID="captain-screen-motion" identity={screen} kind={seen.kind}>{page}</Motion>

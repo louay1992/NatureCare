@@ -188,8 +188,9 @@ laterConsoleFiles.push(
   '20261223235000_customer_available_now.sql',
   '20261223235500_followup_receipt_scope.sql',
   '20261223235800_express_settle_fixes.sql',
-  '20261224000500_customer_available_view.sql',
-  '20261224001000_marketer_attempt_result.sql',
+  '20261223235900_express_recipient_assignee.sql',
+  '20261224001000_customer_store_sync.sql',
+  '20261224002000_console_list_sync.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal
@@ -274,6 +275,24 @@ laterConsoleFiles.push('20261216210000_ads_page_access.sql');
 laterConsoleFiles.push('20261223231000_order_reconfirm.sql');
 // The three guarded writes patch Express (20261216190000), the AI lab (20261220235700) and the custody rebuild.
 laterConsoleFiles.push('20261223232000_safeupdate_three_functions.sql');
+// The scale review of 23 December 2026 replaces reads of the exchanges, the supervisor's access and the catalogue subset;
+// its other files stand alone, but every file after the catalogue rollout is outside the historical baseline.
+laterConsoleFiles.push(
+  '20261224010000_scale_reads.sql',
+  '20261224011000_access_helper_plans.sql',
+  '20261224012000_personal_order_access.sql',
+  '20261224013000_scale_indexes.sql',
+  '20261224014000_job_log_cleanup.sql',
+  '20261224015000_service_health.sql',
+  '20261224020000_ai_answer_cache.sql',
+  '20261224021000_save_profit_scope.sql',
+  '20261224022000_profit_report_range.sql',
+  '20261224023000_order_export_pages.sql',
+  '20261224024000_customer_store_subset.sql',
+);
+// Phase 4.2b: her request for the current attempt in the customer's order view, and the attempt's result in the
+// seller's order list and live card.
+laterConsoleFiles.push('20261224030000_customer_available_view.sql', '20261224031000_marketer_attempt_result.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

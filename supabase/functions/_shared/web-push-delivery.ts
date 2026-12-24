@@ -1,3 +1,4 @@
+import { sendTwice } from "./outside.ts";
 const exactPushHosts = new Set([
   "fcm.googleapis.com",
   "android.googleapis.com",
@@ -28,9 +29,9 @@ export async function deliverWebPush(
   if (!target) return "unsupported";
   try {
     const { headers, body } = buildRequest(target.href);
-    const response = await http(target.href, {
+    const response = await sendTwice(() => http(target.href, {
       method: "POST", headers, body, redirect: "error", signal: AbortSignal.timeout(10000),
-    });
+    }));
     await response.body?.cancel();
     if (response.ok) return "sent";
     return response.status === 404 || response.status === 410 ? "expired" : "failed";

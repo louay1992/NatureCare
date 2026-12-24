@@ -8,7 +8,7 @@ export type OrderTracking = {
   id: string; order_no: number; status: TrackingStatus; revision: number;
   updated_at: string; started: boolean; profit: number | null; profit_recorded: boolean;
   status_note?: string | null;
-  /** What the captain's latest attempt came to (20261224001000): an address nobody opened is no_answer with this. */
+  /** What the captain's latest attempt came to (20261224031000): an address nobody opened is no_answer with this. */
   attempt_result?: "no_answer" | "phone_off" | "address_closed" | null;
   /** Set for a shipping order (server 20261202120000): the card follows the shipping stages instead of the delivery steps. */
   shipping_stage?: ShippingStage;

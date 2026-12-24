@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NatureCareUIProvider, useUITheme, type UITheme } from "@naturecare/ui/src/theme";
 import { ScreenSwap } from "@naturecare/ui/src/ScreenSwap";
 import type { TransitionKind } from "@naturecare/ui/src/ScreenTransition";
+import { RefreshStrip } from "@naturecare/ui/src/RefreshStrip";
 import { ToastProvider, useToast } from "@naturecare/ui/src/Toast";
 import { CartSheet } from "./src/CartSheet";
 import { SignInSheet } from "./src/SignInSheet";
@@ -29,7 +30,8 @@ import { ReorderScreen } from "./src/screens/ReorderScreen";
 import { addToCart, checkoutDraft, type ReorderOk } from "./src/reorder";
 import { keepCartLines, keepDraft, takeCartLines, useDraft, usePlaced, useReorder } from "./src/useReorder";
 import { useAccount } from "./src/useAccount";
-import { PreviewBanner } from "./src/ui";
+import { StaleLine } from "./src/orderParts";
+import { Column, PreviewBanner } from "./src/ui";
 import { useCart } from "./src/useCart";
 import { useMe, useOrder, useOrderList, useSignedIn } from "./src/useOrders";
 import { useStore } from "./src/useStore";
@@ -155,8 +157,12 @@ function StoreRoute({ route, go, back, step }: {
   route: Extract<Route, { kind: "store" | "product" | "checkout" }>; go: ReturnType<typeof useRoute>["go"]; back: ReturnType<typeof useRoute>["back"];
   step: Step;
 }) {
-  const { state, retry } = useStore(route.code);
-  const open = state.phase === "ready" && state.read.status === "open" ? state.read : null;
+  const { state, retry } = useStore(route.code, route.kind === "checkout");
+  const shown = state.phase === "ready" && state.read.status === "open" ? state.read : null;
+  // The store as the server gave it for this visit. A copy this device kept is only shown: her cart is not put to its
+  // prices, her account is not met with it, and an order is not opened on it until the server has answered.
+  const kept = state.phase === "ready" ? state.kept : null;
+  const open = kept ? null : shown;
   const cart = useCart(route.code, open);
   const account = useAccount(route.code, open, cart);
   const [signingIn, setSigningIn] = React.useState(false);
@@ -218,27 +224,35 @@ function StoreRoute({ route, go, back, step }: {
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    const name = open?.store.display_name;
-    const product = route.kind === "product" ? open?.products.find((p) => p.id === route.id)?.name
+    const name = shown?.store.display_name;
+    const product = route.kind === "product" ? shown?.products.find((p) => p.id === route.id)?.name
       : route.kind === "checkout" ? "تأكيد الطلب" : undefined;
     document.title = [product, name, "NatureCare"].filter(Boolean).join(" · ");
-  }, [open, route]);
+  }, [shown, route]);
 
   const kind = kindOf(step);
   // The store's state is a screen of its own: the skeleton gives way to the store (or a state panel) by a cross-fade,
   // never a slide, since data arriving is not a move.
-  const phase = state.phase === "ready" ? (state.read.status === "open" ? "open" : state.read.status) : state.phase;
+  // A checkout, and a product newer than the copy, wait for the server's answer.
+  const waits = !!kept && (route.kind === "checkout" || (route.kind === "product" && !shown?.products.some((p) => p.id === route.id)));
+  const phase = waits ? (kept.failed ? "failed" : "loading") : state.phase === "ready" ? (state.read.status === "open" ? "open" : state.read.status) : state.phase;
   const screen = route.kind === "product" ? `p:${route.id}` : route.kind;
   let body: React.ReactNode;
-  if (state.phase === "loading") body = <StoreSkeleton slow={state.slow} />;
+  if (state.phase === "opening") return null;
+  if (waits) body = kept.failed ? <Offline kind={kept.failed} retry={retry} /> : <StoreSkeleton slow={kept.slow} />;
+  else if (state.phase === "loading") body = <StoreSkeleton slow={state.slow} />;
   else if (state.phase === "failed") body = <Offline kind={state.kind} retry={retry} />;
   else if (state.read.status === "not_found") body = <NotFound home={home} />;
   else if (state.read.status === "closed") body = <Closed home={home} />;
   else if (state.read.status === "paused") body = <Paused name={state.read.store.display_name} />;
   else {
     const read = state.read;
+    // NatureCare's thresholds carry no end the device could read: a kept copy promises none until the server has answered.
+    const forCart = kept ? { ...read, thresholds: undefined } : read;
     body = (
       <View style={{ flex: 1 }}>
+        {kept && !kept.failed && <RefreshStrip label="جارٍ تحديث المعرض" testID="store-refreshing" />}
+        {kept?.failed && <Column style={{ paddingTop: 8 }}><StaleLine at={kept.at} retry={retry} compact offline={kept.failed === "offline"} testID="store-stale" /></Column>}
         <ScreenSwap screenKey={screen} kind={kind} initial={false}>
           {route.kind === "product"
             ? <ProductScreen store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} />
@@ -259,7 +273,7 @@ function StoreRoute({ route, go, back, step }: {
                 restoreScroll={step === "back"} openOrders={account.state.phase === "ready" ? () => go({ kind: "orders", view: {} }) : undefined} />}
         </ScreenSwap>
         {/* On to the checkout the cart closes behind it (its own 200 ms exit), not with a cut. */}
-        <CartSheet open={route.kind !== "checkout" && !!route.view.cart} close={closeCart} store={read} cart={cart}
+        <CartSheet open={route.kind !== "checkout" && !!route.view.cart} close={closeCart} store={forCart} cart={cart}
           checkout={canOrder() ? checkout : undefined}
           openProduct={(id) => go({ kind: "product", code: route.code, id, view: {} }, "replace")} />
         <SignInSheet open={signingIn} close={() => setSigningIn(false)} storeName={read.store.display_name} done={account.signedIn} />

@@ -3,13 +3,18 @@
 **الأساس:** هذا الفرع مبني على فرع #552 (الذي يحمل #551 حرفاً بحرف)، لأن #552 يمسّ أغلب شاشات التطبيقات الثلاثة. لا يُفتح طلب الدمج
 إلا بعد دمج #552، فيكون فرقه هذا العمل وحده.
 
+**إعادة الترقيم (24 كانون الأول 2026):** بعد دمج #552 و#554 و#555 و#556 إلى #559 وتطبيقها، صار في `main`
+`20261224001000_customer_store_sync` حتى `20261224024000_customer_store_subset`. فصار ترحيلا هذا الطلب
+`20261224030000_customer_available_view` و`20261224031000_marketer_attempt_result` بالمحتوى نفسه. لا يعيد أي ترحيل جديد في
+`main` تعريف دالة يرقّعانها: `20261224010000` و`20261224013000` يضيفان فهارس واستعلاماً على `order_followups` فقط.
+
 **ما تغيّر:**
-- **الترحيل `20261224000500_customer_available_view`:** يضيف `customer_order_view` الحقل `available`، وهو طلبها «أنا متاح الآن» للمحاولة
+- **الترحيل `20261224030000_customer_available_view`:** يضيف `customer_order_view` الحقل `available`، وهو طلبها «أنا متاح الآن» للمحاولة
   الحالية (`requested_at` والوقت الذي يناسبها)، أو `null`.
   - يظهر ما دام الطلب عند محاولة فائتة، ولمحاولة الطلب نفسها (`attempt_at`). محاولة أحدث تعيد الزر.
   - لا يكتب شيئاً. الدالة المساعدة `customer_available_view` مسحوبة من `public` و`anon` و`authenticated`.
   - أُضيف إلى `laterConsoleFiles`.
-- **الترحيل `20261224001000_marketer_attempt_result`:** يضيف `attempt_result` إلى صفوف `marketer_order_history` (ومعها
+- **الترحيل `20261224031000_marketer_attempt_result`:** يضيف `attempt_result` إلى صفوف `marketer_order_history` (ومعها
   `marketer_order_window`) وإلى بطاقة المتابعة الحية `marketer_tracking_snapshot`، بترقيع نصي على تعريفهما الأخير. لا يكتب شيئاً،
   وأُضيف إلى `laterConsoleFiles`.
 - **تطبيق الزبون:**

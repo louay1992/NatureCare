@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 import { PREVIEW_ORIGIN, runtimeSettings } from "../_shared/runtime-settings.ts";
 import { createAdminAiHandler } from "./handler.js";
+import { serveWithDiagnostics } from "../_shared/serve-diagnostics.ts";
 import { createOpenAiConsultant, createOpenAiInterpreter } from "./openai.js";
 
 const url = Deno.env.get("SUPABASE_URL")!;
@@ -13,7 +14,7 @@ const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 const metering = secret && serviceKey ? createClient(url, serviceKey, { auth }) : null;
 
-Deno.serve(createAdminAiHandler({
+serveWithDiagnostics("admin-ai", createAdminAiHandler({
   origin,
   enabled: Boolean(configuredOrigin) && Deno.env.get("NATURECARE_ADMIN_AI_ENABLED") === "1",
   async session(token: string) {

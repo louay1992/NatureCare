@@ -110,12 +110,14 @@ function createShowcaseFixture(catalog, savedProfit) {
     },
     route(r, u, j) {
       // Her photos: uploaded to, signed and served from «showcase-photos» (storage API paths of supabase-js).
+      if (u.pathname.endsWith("/storage/v1/object/sign/showcase-photos")) {
+        j(r.request().postDataJSON().paths.map((path) => ({ error: null, path, signedURL: `/object/sign/showcase-photos/${path}?token=t` }))); return true;
+      }
       const object = u.pathname.match(/\/storage\/v1\/object\/(sign\/)?showcase-photos\/(.+)$/);
       if (object) {
         const [, sign, key] = object;
         const method = r.request().method();
         if (!sign && method === "POST") { state.files.set(key, r.request().postDataBuffer()); j({ Key: "showcase-photos/" + key, Id: key }); return true; }
-        if (sign && method === "POST") { j({ signedURL: `/object/sign/showcase-photos/${key}?token=t` }); return true; }
         if (sign && state.files.has(key)) {
           r.fulfill({ status: 200, contentType: "image/jpeg", body: state.files.get(key), headers: { "access-control-allow-origin": "*" } });
           return true;

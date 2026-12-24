@@ -41,7 +41,7 @@ export type OrderDetail = OrderCard & {
   delivered_at: string | null;
   /** What her captain wrote for her to read (at most 200 characters), while the order is on its way. */
   public_note?: string | null;
-  /** She already told the captain she is available for the current attempt (migration 20261224000500). */
+  /** She already told the captain she is available for the current attempt (migration 20261224030000). */
   available?: AvailableRequest | null;
 };
 export type AvailableRequest = { requested_at: string; suits: { from: string; to: string } | null };

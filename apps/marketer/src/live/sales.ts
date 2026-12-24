@@ -324,7 +324,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp, products
     let q: Quote | PersonalQuote;
     let profit = 0;
     if (fromBalance) {
-      const context = await personalOrders.context(undefined, supervisorSale);
+      const context = await personalOrders.access(supervisorSale);
       if (!context.enabled || !context.team_id) throw Error("تعذر تسعير طلب الرصيد حالياً.");
       q = await personalOrders.quote(context.team_id, area, items.map(personalItem), basketGift, rewardVoucher);
     } else {
@@ -361,7 +361,7 @@ export function useSales(owner: string, supervisorSale = supervisorApp, products
     if (!area || !province || !cart.length) throw Error("اختاري المحافظة والمنطقة وأضيفي منتجاً.");
     if (ad && fromBalance) throw Error("سعر الإعلان خاص بطلبات الزبائن.");
     if (fromBalance) {
-      const context = await held(personalOrders.context(undefined, supervisorSale));
+      const context = await held(personalOrders.access(supervisorSale));
       if (!context.enabled) throw Error("الشراء من الرصيد غير متاح حالياً.");
       if (!context.team_id) throw Error("لا يوجد فريق مرتبط بحسابك لإتمام الطلب من الرصيد.");
       const q = await held(personalOrders.quote(context.team_id, area, cart.map(personalItem), gift, rewardVoucher));

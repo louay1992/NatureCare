@@ -73,7 +73,7 @@ function answer(u, method, body) {
     marketer_order_followup: null, marketer_order_revisions: null, earnings_my_statement: statement,
     goals_home: { enabled: false }, team_challenges: { enabled: false }, marketer_register_provinces: [{ id: "pr1", name: "دمشق" }],
     marketer_google_signup_status: { available: false, eligible: false },
-    personal_order_context: { enabled: false, held: 0, role: "marketer", offers: [] },
+    personal_order_context: { enabled: false, held: 0, role: "marketer", offers: [] }, personal_order_access: { enabled: false, held: 0, role: "marketer", offers: [] },
   };
   if (name in rpc) return rpc[name];
   return [{ message: "not in this fixture: " + u.pathname }, 404];

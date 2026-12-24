@@ -214,6 +214,7 @@ function launch({user,supervisor=false,clock,net,vault,storage,server,random,wat
   unknown,AppState,Date:PhoneDate,Math:phoneMath,setTimeout:setTimer,clearTimeout:clearTimer,
   useCallback:f=>f,useEffect:f=>f(),ServerError,
   ...load,...sync,supervisorWorkspace,activeSupervisor,sellerWorkspace,keepsSnapshot,
+  nextChangeTimer:(at,now,fired)=>sync.nextChangeTimer(at,now,fired,random),
   stateFromCatalog:merge.stateFromCatalog,nextWaitPlan:drv.nextWaitPlan,CATCH_UP:drv.CATCH_UP,failedWaitPlan:drv.failedWaitPlan,
   createWaitRetries:deps=>load.createWaitRetries({...deps,timers:{set:setTimer,clear:clearTimer}}),
   supervisorApp:supervisor,sharedSalesWeb:false,

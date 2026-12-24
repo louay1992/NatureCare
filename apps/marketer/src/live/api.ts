@@ -21,6 +21,7 @@ import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts
 import { withoutConsent } from "./storefront/availability";
 import { orderInstant } from "./workspaceSync";
 import { liveRealtimeOptions } from "../../../../packages/naturecare-ui/src/live/core";
+import { limitedFetch } from "../../../../packages/naturecare-ui/src/limited-fetch";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
 export const server = resolveServer({
   EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
@@ -32,7 +33,8 @@ export const server = resolveServer({
 });
 const webLocks = Platform.OS === "web" && typeof navigator !== "undefined" && !!(navigator as { locks?: unknown }).locks;
 export const client = createClient(server.url, server.key, {
-  global: {fetch:diagnosticFetch},
+  // A request that hangs ends as a lost connection does. The calls with a shorter limit of their own keep it.
+  global: {fetch:limitedFetch(diagnosticFetch)},
   // The socket of the live rooms retries at min(30 s, 1 s · 2^n), spread ×0.5–1.5 (spec 1.4, R6); heartbeat as default.
   realtime: liveRealtimeOptions(),
   auth: {

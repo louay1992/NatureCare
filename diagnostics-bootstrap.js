@@ -8,19 +8,20 @@
  addEventListener('error',e=>capture(e.error||{name:'ResourceError'},{category:'js_unhandled',severity:'fatal'}));
  addEventListener('unhandledrejection',e=>capture(e.reason,{category:'js_unhandled'}));
  // Expected outcomes are not defects: permission and session refusals, missing optional functions, business
- // rules raised by the database, the owner's second-factor gate, and 5xx/408 already reported by measuredFetch.
+ // rules raised by the database, the owner's second-factor gate, and 5xx/408 already reported by `measured`.
  const expectedFailure=value=>{const e=value.error||{},code=String(e.code||''),text=String(e.message||'')+' '+String(e.details||'');
   return [401,403,408].includes(value.status)||value.status>=500||['42501','PGRST202','P0001','PT403','28000'].includes(code)||/OWNER_MFA_REQUIRED|غير مسموح/.test(text);};
  const original=globalThis.fetch.bind(globalThis);
- function measuredFetch(...args){
+ // Around the fetch the page gave its client (the console's has a time limit), or the browser's own.
+ const measured=send=>(...args)=>{
   const url=typeof args[0]==='string'?args[0]:args[0]?.url;
-  let operation='request';try{const u=new URL(url,location.origin);if(u.origin!==new URL(config.supabaseUrl).origin||u.pathname.includes('app-diagnostics'))return original(...args);operation=u.pathname.includes('/rpc/')?u.pathname.split('/rpc/')[1]:'backend.request';}catch{}
+  let operation='request';try{const u=new URL(url,location.origin);if(u.origin!==new URL(config.supabaseUrl).origin||u.pathname.includes('app-diagnostics'))return send(...args);operation=u.pathname.includes('/rpc/')?u.pathname.split('/rpc/')[1]:'backend.request';}catch{}
   reporter?.context({route:location.hash.slice(1)||app,operation});
-  return original(...args).then(response=>{if(response.status>=500||response.status===408)capture({name:'ServerError',code:'HTTP_'+response.status},{category:'api_failure',operation});return response;},error=>{capture(error,{category:'api_failure',operation});throw error;});
- }
+  return send(...args).then(response=>{if(response.status>=500||response.status===408)capture({name:'ServerError',code:'HTTP_'+response.status},{category:'api_failure',operation});return response;},error=>{capture(error,{category:'api_failure',operation});throw error;});
+ };
  const factory=supabase.createClient;
  supabase.createClient=function(url,key,options={}){
-  const instance=factory.call(this,url,key,{...options,global:{...options.global,fetch:measuredFetch}});client=instance;
+  const instance=factory.call(this,url,key,{...options,global:{...options.global,fetch:measured(options.global?.fetch||original)}});client=instance;
   // PostgREST reports many failed RPCs as resolved {error} values. Keep its fluent builder intact.
   const rpc=instance.rpc?.bind(instance);
   if(rpc)instance.rpc=function(operation,...args){

@@ -78,7 +78,7 @@ function createChallengesFixture() {
       j({ name: "هدى الأحمد", role: "supervisor", team: "فريق الياسمين", membership: "approved", province: "دمشق", must_change_password: false });
       return true;
     }
-    if (name === "personal_order_context") { j({ enabled: false, held: 0 }); return true; }
+    if (name === "personal_order_context" || name === "personal_order_access") { j({ enabled: false, held: 0 }); return true; }
     if (name === "team_challenges") { state.reads++; j(page()); return true; }
     // «أهدافي» is its own switch for a leader (NC355-113): the administration opened it for this supervisor too, so her
     // home has the challenge, her goals and her shop. No goal yet: the goals tab shows its empty state.

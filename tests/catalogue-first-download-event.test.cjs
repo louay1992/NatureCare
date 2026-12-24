@@ -13,6 +13,9 @@ const {firstDownload}=require('./support/first-download.cjs');
 const {WAIT}=require('../apps/marketer/src/live/catalogueSync/sync.ts');
 
 test('catalogue sync | a store-wide event meets the pages of a first download or of another event',{timeout:900_000},async t=>{
+ // The phones have their own randomness. The machine's, held here at a value that puts an offer's end inside the pages of the
+ // next ask, must not reach them: about one run in a hundred used to meet such a value, and counted one ask more.
+ t.mock.method(Math,'random',()=>0.003);
  const {pages,take,reprice,write,both:run,hold,free}=await firstDownload(t);
  // A case that failed leaves its offer and its phone: the next one starts clean and says its own result.
  const both=(name,work)=>run(name,async p=>{
