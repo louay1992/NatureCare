@@ -25,7 +25,7 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
     const price=role==='marketer'?110000:100000;
     if(rpc==='staff_my_profile')return json({name:'ليلى حسن',role,membership:role==='marketer'?'approved':null,team:'فريق الشام',province:'دمشق'});
     if(rpc==='personal_order_context'){contextCalls++;if(mode==='missing')return json({code:'PGRST202',message:'Could not find the function public.personal_order_context(p_team) in the schema cache',details:null,hint:null},404);}
-    if(rpc==='personal_order_context')return json({enabled:mode!=='off',name:'ليلى حسن',phone:'0912345678',role,available,held:history.filter(o=>o.state==='held').reduce((n,o)=>n+o.total,0),team_id:'t1',teams:[{id:'t1',name:'فريق الشام'}],areas:[{id:'a1',name:'دمشق · المزة',province_id:'p1',delivery_fee:5000}],products:[{id:'product1',name:'مجموعة العناية',description:'',price,max_order_qty:20,image:null}]});
+    if(rpc==='personal_order_context')return json({enabled:mode!=='off',name:'ليلى حسن',phone:'0930000010',role,available,held:history.filter(o=>o.state==='held').reduce((n,o)=>n+o.total,0),team_id:'t1',teams:[{id:'t1',name:'فريق الشام'}],areas:[{id:'a1',name:'دمشق · المزة',province_id:'p1',delivery_fee:5000}],products:[{id:'product1',name:'مجموعة العناية',description:'',price,max_order_qty:20,image:null}]});
     if(rpc==='personal_order_list')return json(history);
     if(rpc==='personal_order_quote')return json({revision:'fixture-revision',items:args.p_items.map(i=>({...i,name:'مجموعة العناية',unit_price:price})),items_total:args.p_items.reduce((n,i)=>n+i.qty*price,0),delivery_fee:5000,total:args.p_items.reduce((n,i)=>n+i.qty*price,5000),available,remaining:available-args.p_items.reduce((n,i)=>n+i.qty*price,5000)});
     if(rpc==='personal_order_submit'){
@@ -51,7 +51,7 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
      for(let i=0;i<50&&!contextCalls;i++)await page.waitForTimeout(100);assert.ok(contextCalls>0,'the switch is read from the server');await page.waitForTimeout(300);
      assert.equal(await page.getByRole('button',{name:'طلب لنفسي',exact:true}).count(),0,'switched off hides «طلب لنفسي»');
     }else{
-     await page.getByText('الشراء من الرصيد غير متاح حالياً.',{exact:true}).waitFor();
+     await page.getByText(mode==='off'?'الشراء من الرصيد مغلق الآن':'الشراء من الرصيد غير متاح حالياً.',{exact:true}).waitFor();
      assert.equal(await page.getByRole('button',{name:'أضيفي لطلبك الشخصي',exact:true}).count(),0);
      assert.ok(!(await page.locator('body').innerText()).includes('Could not find'),'no PostgREST English text');
     }
