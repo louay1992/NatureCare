@@ -8,15 +8,16 @@ import { readStore, ReadError } from "./api";
 import { onOnline, onReturn } from "./device";
 import type { StoreRead } from "./model";
 import { shelf } from "./shelf";
-import { holdCopy, keepCopy, readCopy, type StoreCopy } from "./storeCopy";
+import { holdCopy, keepCopy, readCopy, soon } from "./storeCopy";
 
 export type StoreState =
   /** What this device kept is being looked for: a few milliseconds, with nothing drawn, so a kept store is the first thing she sees. */
   | { phase: "opening" }
   | { phase: "loading"; slow: boolean }
   | { phase: "ready"; read: StoreRead; refreshing: boolean;
-      /** Shown from this device: when the server last said it holds, and why it could not be asked now (null: it is being asked). */
-      kept: { at: string; failed: "offline" | "server" | "unconfigured" | null } | null }
+      /** Shown from this device: when the server last said it holds, and why it could not be asked now (null: it is being asked,
+       *  which a slow line makes long). */
+      kept: { at: string; failed: "offline" | "server" | "unconfigured" | null; slow: boolean } | null }
   | { phase: "failed"; kind: "offline" | "server" | "unconfigured" };
 
 type Held = { read: StoreRead; hash: string | null; asked: number };
@@ -24,13 +25,6 @@ const held = new Map<string, Held>();
 const SLOW_MS = 6000;
 /** A page she comes back to asks again after this long. */
 const AGAIN_MS = 15 * 60 * 1000;
-/** A storage that does not answer never holds the store back: some 400 ms, counted in short waits. A page still busy
- *  starting up delays each wait as it delays the storage's answer, so a copy that is there is not given up on. */
-const WAITS = 8, WAIT_MS = 50;
-const recall = (code: string): Promise<StoreCopy | null> => Promise.race([readCopy(shelf, code, Date.now()), (async () => {
-  for (let i = 0; i < WAITS; i++) await new Promise((next) => setTimeout(next, WAIT_MS));
-  return null;
-})()]);
 
 /** `quiet`: the page is not to be moved under her now (the checkout asks when it needs to). */
 export function useStore(code: string, quiet = false) {
@@ -44,18 +38,21 @@ export function useStore(code: string, quiet = false) {
     // A store screen is keyed by its code, so the code never changes under this hook: only a retry reads again.
     if (held.has(code) && attempt === 0) return;
     const controller = new AbortController(), gone = () => controller.signal.aborted;
-    const slow = setTimeout(() => setState((s) => (s.phase === "loading" ? { phase: "loading", slow: true } : s)), SLOW_MS);
+    const slow = setTimeout(() => setState((s) => (s.phase === "loading" ? { phase: "loading", slow: true }
+      : s.phase === "ready" && s.kept && !s.kept.failed ? { ...s, kept: { ...s.kept, slow: true } } : s)), SLOW_MS);
     asking.current = true;
     void (async () => {
-      const mine = held.get(code), copy = mine ? null : await recall(code);
+      const mine = held.get(code), copy = mine ? null : await soon(readCopy(shelf, code, Date.now()), null);
       if (gone()) return;
-      setState((s) => (s.phase === "ready" ? s : copy?.fresh ? { phase: "ready", read: copy.read, refreshing: true, kept: { at: copy.at, failed: null } }
+      setState((s) => (s.phase === "ready" ? s : copy?.fresh ? { phase: "ready", read: copy.read, refreshing: true, kept: { at: copy.at, failed: null, slow: false } }
         : { phase: "loading", slow: false }));
       try {
         const known = mine ?? copy, now = Date.now();
         const answer = await readStore(code, known?.hash ?? null, controller.signal);
         if (gone()) return;
-        const next: Held = answer.same ? { read: known!.read, hash: known!.hash, asked: now } : { read: answer.read, hash: answer.hash, asked: now };
+        // Nothing changed, and yet an answer: a store of its own, so what follows the store (the cart she just took lines
+        // back into, useCart.ts) is put to it again, as after any other reading.
+        const next: Held = answer.same ? { read: { ...known!.read }, hash: known!.hash, asked: now } : { read: answer.read, hash: answer.hash, asked: now };
         held.set(code, next);
         setState({ phase: "ready", read: next.read, refreshing: false, kept: null });
         // The device follows what she now sees; a full or blocked storage keeps nothing, and the next visit reads again.
@@ -69,7 +66,7 @@ export function useStore(code: string, quiet = false) {
     return () => { clearTimeout(slow); controller.abort(); asking.current = false; };
   }, [code, attempt]);
   const retry = useCallback(() => {
-    setState((s) => (s.phase === "ready" ? { ...s, refreshing: true, kept: s.kept && { ...s.kept, failed: null } } : { phase: "loading", slow: false }));
+    setState((s) => (s.phase === "ready" ? { ...s, refreshing: true, kept: s.kept && { ...s.kept, failed: null, slow: false } } : { phase: "loading", slow: false }));
     setAttempt((n) => n + 1);
   }, []);
   // Back on the page after a while, or back online with an unanswered copy or none: asked again, without a tap.

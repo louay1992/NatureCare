@@ -2,7 +2,7 @@
 // a price known to have ended, and a few stores at most.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { holdCopy, keepCopy, keepLinks, readCopy, readLinks, SHOW_MS, type Shelf, type StoreAnswer } from "../src/storeCopy.ts";
+import { holdCopy, keepCopy, keepLinks, readCopy, readLinks, SHOW_MS, soon, type Shelf, type StoreAnswer } from "../src/storeCopy.ts";
 import type { StoreRead } from "../src/model.ts";
 import { savedAt } from "../src/format.ts";
 import { OIL, store } from "./fixture.ts";
@@ -132,6 +132,13 @@ test("the last stores she visited are kept, and none too large for the device", 
   const small = device({ room: 10 });
   await keepCopy(small.shelf, "SARA25", answer(store()), NOW);
   assert.equal(small.texts.size, 0);
+});
+
+test("a storage that never answers is given up on after a moment; one that answers is waited for", async () => {
+  const started = Date.now();
+  assert.equal(await soon(new Promise<string>(() => undefined), "nothing"), "nothing");
+  assert.ok(Date.now() - started < 3000);
+  assert.equal(await soon(Promise.resolve("kept"), "nothing"), "kept");
 });
 
 test("the links of her photos are kept while they are good", async () => {

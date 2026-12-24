@@ -2,7 +2,7 @@
 import { config } from "./config";
 import type { StoreRead } from "./model";
 import { shelf } from "./shelf";
-import { keepLinks, readLinks, type Links, type StoreAnswer } from "./storeCopy";
+import { keepLinks, readLinks, soon, type Links, type StoreAnswer } from "./storeCopy";
 
 export class ReadError extends Error {
   constructor(public kind: "offline" | "server" | "unconfigured", message: string) { super(message); }
@@ -55,7 +55,7 @@ let signed: Promise<Links> | undefined;
 
 /** A link to one of her published photos, good for an hour (the server signs it only while the store publishes it). */
 export async function photoUrl(path: string): Promise<string | undefined> {
-  const links = await (signed ??= readLinks(shelf, Date.now()));
+  const links = await (signed ??= soon(readLinks(shelf, Date.now()), {}));
   if (links[path]?.until > Date.now()) return links[path].url;
   try {
     const value = await call(`/storage/v1/object/sign/${BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`, { expiresIn: 3600 });

@@ -45,6 +45,14 @@ function lapsed(read: OpenStore, since: number, now: number) {
   return read.offers.some((o) => ended(o.ends_at)) || read.products.some((p) => ended(p.offer?.ends_at) || !!p.deals?.some((d) => ended(d.ends_at)));
 }
 
+/** A storage that does not answer never holds the store or her photos back: some 400 ms, counted in short waits. A page
+ *  still busy starting up delays each wait as it delays the storage's answer, so what is there is not given up on. */
+const WAITS = 8, WAIT_MS = 50;
+export const soon = <T,>(read: Promise<T>, otherwise: T): Promise<T> => Promise.race([read, (async () => {
+  for (let i = 0; i < WAITS; i++) await new Promise((next) => setTimeout(next, WAIT_MS));
+  return otherwise;
+})()]);
+
 export async function readCopy(shelf: Shelf, code: string, now: number): Promise<StoreCopy | null> {
   try {
     const meta = metaOf((await shelf.get([META + code]))[0]);

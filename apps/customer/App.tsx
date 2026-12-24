@@ -239,7 +239,7 @@ function StoreRoute({ route, go, back, step }: {
   const screen = route.kind === "product" ? `p:${route.id}` : route.kind;
   let body: React.ReactNode;
   if (state.phase === "opening") return null;
-  if (waits) body = kept.failed ? <Offline kind={kept.failed} retry={retry} /> : <StoreSkeleton slow={false} />;
+  if (waits) body = kept.failed ? <Offline kind={kept.failed} retry={retry} /> : <StoreSkeleton slow={kept.slow} />;
   else if (state.phase === "loading") body = <StoreSkeleton slow={state.slow} />;
   else if (state.phase === "failed") body = <Offline kind={state.kind} retry={retry} />;
   else if (state.read.status === "not_found") body = <NotFound home={home} />;
@@ -247,6 +247,8 @@ function StoreRoute({ route, go, back, step }: {
   else if (state.read.status === "paused") body = <Paused name={state.read.store.display_name} />;
   else {
     const read = state.read;
+    // NatureCare's thresholds carry no end the device could read: a kept copy promises none until the server has answered.
+    const forCart = kept ? { ...read, thresholds: undefined } : read;
     body = (
       <View style={{ flex: 1 }}>
         {kept && !kept.failed && <RefreshStrip label="جارٍ تحديث المعرض" testID="store-refreshing" />}
@@ -271,7 +273,7 @@ function StoreRoute({ route, go, back, step }: {
                 restoreScroll={step === "back"} openOrders={account.state.phase === "ready" ? () => go({ kind: "orders", view: {} }) : undefined} />}
         </ScreenSwap>
         {/* On to the checkout the cart closes behind it (its own 200 ms exit), not with a cut. */}
-        <CartSheet open={route.kind !== "checkout" && !!route.view.cart} close={closeCart} store={read} cart={cart}
+        <CartSheet open={route.kind !== "checkout" && !!route.view.cart} close={closeCart} store={forCart} cart={cart}
           checkout={canOrder() ? checkout : undefined}
           openProduct={(id) => go({ kind: "product", code: route.code, id, view: {} }, "replace")} />
         <SignInSheet open={signingIn} close={() => setSigningIn(false)} storeName={read.store.display_name} done={account.signedIn} />
