@@ -212,6 +212,15 @@ export function isPostponedAway(f: { postpone?: Followup } | undefined, now: num
 export function isDue(f: Followup | undefined, now: number = Date.now()) {
   return !!f && f.status === "open" && new Date(f.due_at).getTime() <= now;
 }
+/** Only the customer's own app reads public_note (customer_order_view), so only its orders ask the captain for a note
+ *  «يراها الزبون»: on a seller's order nobody would read it. */
+export const customerReadsNote = (o: { entry_channel?: string | null }) => o.entry_channel === "customer";
+/** A closed address, recorded with its own result; her note goes with it only on her own app's order, and only when it
+ *  changed (empty clears it). */
+export function addressClosedAttempt(o: { entry_channel?: string | null; public_note?: string | null }, note: string) {
+  const changed = customerReadsNote(o) && note.trim() !== (o.public_note || "").trim();
+  return { result: "address_closed" as const, publicNote: changed ? note.trim() : undefined };
+}
 /** The customer asked to be called («أنا متاح الآن»): while that call is due it is urgent and says so, with the time
  *  that suits him («يناسبه»), which is never the order's window. Moved later by the captain, it is an ordinary
  *  reminder again (null here). */

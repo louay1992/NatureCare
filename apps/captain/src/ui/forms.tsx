@@ -2,7 +2,7 @@ import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { LinearGradient } from "expo-linear-gradient";
 import { CustomerReply } from "./CustomerReply";
 import { defaultTemplates, fill, messageFor } from "../domain/whatsapp";
-import { followupsByOrder } from "../domain/operations34";
+import { addressClosedAttempt, customerReadsNote, followupsByOrder } from "../domain/operations34";
 import { Band, Tool } from "./FieldKit";
 import { replyClock, replyStamp } from "../domain/customerReply";
 import { orderPhoto } from "../domain/field-stop";
@@ -234,6 +234,7 @@ export function StatusForm({
     // reads on her order may be written with it.
     [addressClosed, setAddressClosed] = useState(order.status === "no_answer" && order.attempt_result === "address_closed"),
     [publicNote, setPublicNote] = useState(order.public_note || "");
+  const readsNote = customerReadsNote(order);
   const {width,fontScale}=useWindowDimensions();
   const wide=width / fontScale >= 312;
   const dense = wide && width < 355;
@@ -309,9 +310,8 @@ export function StatusForm({
     }
     const reminder = reminderAllowed && minutes ? minutes : undefined;
     if (closedAddress) {
-      if (publicNote.trim().length > 200) { setError("ملاحظة الزبون 200 حرف على الأكثر"); return; }
-      onSave(chosen, value, reminder, { result: "address_closed",
-        publicNote: publicNote.trim() !== (order.public_note || "").trim() ? publicNote.trim() : undefined });
+      if (readsNote && publicNote.trim().length > 200) { setError("ملاحظة الزبون 200 حرف على الأكثر"); return; }
+      onSave(chosen, value, reminder, addressClosedAttempt(order, publicNote));
       return;
     }
     onSave(chosen, value, reminder);
@@ -413,7 +413,9 @@ export function StatusForm({
               </Pressable>)}
             </View>
           </>}
-          {closedAddress?<PublicNoteField value={publicNote} onChange={(v)=>{setPublicNote(v);setError("")}} disabled={busy}/>:
+          {/* Her note only on her own app's order; a seller's closed address promises no note and sends no
+              no-answer WhatsApp text, which would say the wrong thing. */}
+          {closedAddress?readsNote&&<PublicNoteField value={publicNote} onChange={(v)=>{setPublicNote(v);setError("")}} disabled={busy}/>:
           <Pressable accessibilityRole="button" accessibilityLabel="معاينة رسالة واتساب" accessibilityState={{expanded:fullMessage}}
             onPress={()=>expand(!fullMessage)}
             style={[s.row,{padding:10,borderRadius:12,backgroundColor:colors.soft,alignItems:"flex-start",gap:6}]}>

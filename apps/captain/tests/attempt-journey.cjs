@@ -68,7 +68,27 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   await asked.waitFor();
   await shot("customer-asked");
 
+  // A seller's order: nobody reads a public note there, so the closed address promises none and sends none.
   fixture.followups(null);
+  fixture.order({ status: "in_delivery", entry_channel: "marketer", public_note: null, attempt_result: null, attempt_at: null });
+  await page.reload();
+  await card.waitFor();
+  const notes = calls.filter((c) => c.path.endsWith("/captain_set_public_note")).length;
+  await card.getByRole("button", { name: /^تفاصيل الطلب/ }).click();
+  await panel().getByRole("button", { name: "تغيير الحالة", exact: true }).first().click();
+  await ui("status-choice-address_closed").click();
+  assert.equal((await ui("status-submit").innerText()).trim(), "تسجيل العنوان المغلق");
+  assert.equal(await ui("public-note").count(), 0, "no note «يراها الزبون» on a seller's order");
+  assert.equal(await panel().getByText(/يراها الزبون|تظهر للزبون/).count(), 0);
+  assert.equal(await panel().getByRole("button", { name: "معاينة رسالة واتساب" }).count(), 0, "no no-answer text for a closed address");
+  await shot("address-closed-seller");
+  await ui("status-submit").click();
+  await page.getByText("تم حفظ الحالة").first().waitFor();
+  assert.deepEqual(last("captain_record_attempt"), { p_order: id, p_status: "no_answer", p_note: null, p_attempt_result: "address_closed" });
+  assert.equal(calls.filter((c) => c.path.endsWith("/captain_set_public_note")).length, notes, "nothing sent to the customer's note");
+  await card.getByText("العنوان مغلق").first().waitFor();
+  await page.keyboard.press("Escape");
+
   fixture.order({ status: "assigned", entry_channel: undefined, public_note: null, attempt_result: null, attempt_at: null, captain_note: undefined });
   await page.reload();
   await card.waitFor();
