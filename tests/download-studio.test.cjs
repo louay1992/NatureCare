@@ -77,3 +77,22 @@ test('preview sends one snapshot only to its own ready window and exact public o
   ready(site,popup);ready(site,popup);
   assert.deepEqual(sent,[{data:{type:'nc-download-preview',content:page(),assets:{}},target:site}]);
 });
+
+test('the challenges eye is off in old drafts, keeping section order and other hidden items', async () => {
+  const {downloadContent,downloadProblem}=await import('../console-downloads.js');
+  const sections=['tools','order','help','bloom','apps','growth','voices'];
+  const old={sections,hidden:['order'],headline:'عنوان محفوظ'};
+  const d=downloadContent(old);
+  assert.deepEqual(d.sections,['journeys',...sections]);
+  assert.deepEqual(d.hidden,['order','journeys']);
+  assert.deepEqual(downloadContent({}).hidden,['journeys']);
+  assert.equal(d.headline,old.headline);
+  assert.deepEqual(old.hidden,['order']);
+  d.promo={...d.promo,enabled:true,action:'journeys',title:'جرّبي'};
+  assert.equal(downloadProblem(d)[1],'promo.action');
+  d.hidden.pop();
+  d.sections.push(d.sections.shift());
+  assert.equal(downloadProblem(d),null);
+  assert.deepEqual(downloadContent(d),d);
+  assert.deepEqual(downloadContent({...d,hidden:['journeys']}).hidden,['journeys']);
+});
