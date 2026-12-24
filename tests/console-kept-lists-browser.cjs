@@ -143,6 +143,24 @@ window.supabase={createClient:()=>({
   await keptAll();
   assert.equal((await stored()).find(e=>e.key==='owner').owner,'user-'+SECOND);
 
+  // That session ends without a sign-out and a telecom broker signs in, whom the server refuses even the access check
+  // (the check the API runs before any request, asked here as it is): the administrator's lists and their key are gone.
+  const BROKER='broker@example.test';
+  await seedAccount(db,BROKER);
+  await db.query(`insert into naturecare_private.telecom_members(provider_id,user_id,email,name,status,invited_by,expires_at)
+   select id,$1,$2,'وسيط الاختبار','active',$3,now()+interval '1 day' from naturecare_private.telecom_providers limit 1`,[userId(BROKER),BROKER,userId(ADMIN)]);
+  await db.query("select set_config('request.path','/rpc/my_access',false),set_config('request.jwt.claims',$1,false)",[claims(BROKER,userId(BROKER))]);
+  await db.exec('set role authenticated');
+  const refusal=await db.query('select enforce_subscription_request()').then(()=>null,e=>({code:e.code,message:e.message}));
+  await db.exec('reset role');
+  assert.equal(refusal?.message,'TELECOM_SCOPE');
+  const refuse=route=>route.fulfill({json:{data:null,error:refusal}});
+  await context.route('**/__rpc/my_access',refuse);
+  await open(BROKER);await page.locator('#login-form').waitFor();
+  await until('another account signed in',all=>all.length===0);
+  await context.unroute('**/__rpc/my_access',refuse);
+  await open(SECOND);await rows.first().waitFor();await loaded();await keptAll();taken();
+
   // An account that is one section's staff: erased, and read whole by the name its access is bound to.
   await open(STAFF);await rows.first().waitFor();
   assert.deepEqual(Object.keys(taken()),['admin_catalogue']);

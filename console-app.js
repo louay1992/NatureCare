@@ -383,9 +383,11 @@ async function boot(){
    const {data,error}=await client.auth.getSession();if(error)throw error;
    if(snapshot!==generation)return;
    if(!data.session){void backend.kept.erase();return loginView();}
+   // Before anything is known of this account: one the server refuses every answer (a broker, a customer) still ends another's lists.
+   void backend.kept.only(data.session.user.id);
    if(!await verifyAccess()||snapshot!==generation)return;
    // A full administrator the server has just confirmed: from here the large lists are read as changes only.
-   if(!state.partnerOnly&&!state.adsOnly&&!state.scoped)backend.kept.start(data.session.user.id);
+   if(!state.partnerOnly&&!state.adsOnly&&!state.scoped)backend.kept.start(data.session.user.id);else void backend.kept.erase();
    state.user=data.session.user;state.name=data.session.user.email?.split('@')[0]||'إدارة NatureCare';preferenceKey='naturecare-console-appearance:'+state.user.id;state.orders=blankOrders(preferenceKey);
    if(state.partnerOnly){
     try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}

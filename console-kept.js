@@ -155,6 +155,12 @@ export class KeptShelf{
   this.owner=owner;this.key=cryptoKey;
   return kept;
  }
+ // An account signs in: what another one kept here goes, whatever the server then answers this one. In one transaction,
+ // so what start() puts for this account meanwhile is never taken with it.
+ async only(owner){
+  const store=await this.store('readwrite'),mine=await settled(store.get('owner'));
+  if(mine?.owner!==owner)await settled(store.clear());
+ }
  async put(key,held){
   const {owner,key:cryptoKey}=this;if(!owner)return;
   const pieces=pack(held);
@@ -186,6 +192,7 @@ export class KeptLists{
  }
  // Out of this page's memory. What this browser stores stays, unreadable to any other account, until erase().
  stop(){this.on=false;this.owner=null;this.session++;this.held=new Map();this.waiting.clear();}
+ only(owner){return this.shelf.only(owner).catch(()=>{});}
  erase(){this.stop();return this.shelf.erase().catch(()=>{});}
  // One list: `ask` sends what is held and answers with the server's; `whole` reads it as before, for a server without
  // the companion (it answers null then) and for an answer that does not fit.

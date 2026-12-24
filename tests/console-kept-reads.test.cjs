@@ -33,6 +33,7 @@ class Shelf{
  disk={owner:null,kept:new Map()};
  async start(owner){if(this.disk.owner!==owner)this.disk={owner,kept:new Map()};return new Map(structuredClone([...this.disk.kept]));}
  async put(name,held){this.disk.kept.set(name,structuredClone(held));}
+ async only(owner){if(this.disk.owner!==owner)await this.erase();}
  async erase(){this.disk={owner:null,kept:new Map()};}
 }
 const idle=()=>new Promise(done=>setTimeout(done,350));
@@ -131,6 +132,15 @@ test('console lists | the next visit of the same account asks with what this bro
  await other.catalogue();
  assert.deepEqual(s.calls,[['admin_catalogue_sync',null]]);
  assert.equal(shelf.disk.owner,'admin-2');
+});
+
+test('console lists | another account signs in where an administrator\'s lists were kept: they are erased',async()=>{
+ const shelf=new Shelf(),s=server(),first=await console_(s,shelf);
+ first.kept.start('admin-1');
+ await first.catalogue();await idle();
+ const other=await console_(s,shelf);
+ await other.kept.only('broker-1');
+ assert.deepEqual([shelf.disk.owner,shelf.disk.kept.size],[null,0]);
 });
 
 test('console lists | once the session is over nothing is held, and a late answer brings nothing back',async()=>{
