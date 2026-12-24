@@ -1,6 +1,7 @@
 // Test-only browser journey: a marketer pays an ordinary order from her balance inside the normal checkout.
 // All remote requests are intercepted; no production data is touched.
 const {chromium}=require('playwright'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {openAllProducts,openDirectory}=require('../apps/marketer/tests/e2e/products-entry.cjs');
 const root=path.resolve('apps/marketer/dist'),out=process.env.BALANCE_SHOTS||'/tmp/naturecare-balance-shots';fs.mkdirSync(out,{recursive:true});
 const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url'),exp=Math.floor(Date.now()/1000)+3600;
 const user={id:'00000000-0000-4000-8000-000000000100',aud:'authenticated',role:'authenticated',email:'0912345678@sales.naturecare.local',app_metadata:{},user_metadata:{},created_at:new Date().toISOString()};
@@ -30,6 +31,8 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
     if(rpc==='personal_order_submit'){walletSubmits++;available-=args.p_items.reduce((n,i)=>n+i.qty*100000,0);history=[{id:'w1',order_no:601,status:'assigned',state:'held',created_at:new Date().toISOString(),total:100000,items_total:100000,delivery_fee:5000,discount:5000,delivery_discount:0,customer_address:args.p_customer.address,customer_name:args.p_customer.name,customer_phone:args.p_customer.phone,items:[{name:'مجموعة العناية',qty:1,unit_price:100000}]}];return json('w1');}
     if(rpc==='commerce_quote_order')return json({revision:'n',items_total:110000,delivery_fee:5000,total:115000,items:args.p_items.map(i=>({name:'مجموعة العناية',qty:i.qty,unit_price:110000,profit:i.profit}))});
     if(rpc==='commerce_submit_order'){normalSubmits++;return json('n1');}
+    if(rpc==='marketer_availability_catalogue')return json({checked_at:new Date().toISOString(),products:{},multi_provinces:[]});
+    if(rpc==='marketer_availability_check')return json({province_id:args.p_province,area_id:args.p_area,items:args.p_items.map(({product_id,qty})=>({product_id,qty,state:'immediate'}))});
     if(rpc==='commerce_catalog')return json(catalog);
     if(['commerce_my_orders','marketer_order_history','marketer_notice_history','marketer_notifications','marketer_followups','marketer_pricing_requests'].includes(rpc))return json([]);
     if(rpc==='marketer_profit_preferences')return json({});
@@ -44,6 +47,7 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
    await page.getByRole('tab',{name:'حسابي',exact:true}).click();await page.getByRole('button',{name:'مظهر التطبيق',exact:true}).waitFor();await page.waitForTimeout(400);
    assert.equal(await page.getByRole('button',{name:'طلب لنفسي',exact:true}).count(),0,'no separate personal-order entry in the account');
    await page.getByRole('tab',{name:'المنتجات',exact:true}).click();
+   await openDirectory(page);
    if(scenario!=='disabled')await page.getByRole('button',{name:/اطلعي على عروض التسوق من الرصيد/}).first().waitFor();
    await page.getByRole('tab',{name:'الرئيسية',exact:true}).click();
    if(scenario!=='disabled'){
@@ -61,7 +65,7 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
     await page.waitForTimeout(400);assert.equal(await page.getByRole('button',{name:/اطلعي على عروض التسوق من الرصيد/}).count(),0,'no offers section while purchases are off');
    }
    await page.getByRole('tab',{name:'المنتجات',exact:true}).click();
-   if(await page.getByRole('button',{name:'كل المنتجات',exact:true}).count())await page.getByRole('button',{name:'كل المنتجات',exact:true}).click();
+   await openAllProducts(page);
    await page.getByRole('button',{name:'مجموعة العناية',exact:true}).first().click();
    await page.getByRole('button',{name:'أضيفي إلى السلة',exact:true}).click();
    await page.getByRole('button',{name:'عرض السلة',exact:true}).click();
@@ -83,8 +87,8 @@ const catalog={categories:[{id:'c1',name:'العناية'}],provinces:[{id:'pr1'
    await page.getByRole('textbox',{name:'اسم الزبون',exact:true}).fill('سلمى');await page.getByRole('textbox',{name:'رقم موبايل الزبون',exact:true}).fill('0944000111');
    await page.screenshot({path:path.join(out,'enough-customer.png'),fullPage:true});
    await page.getByRole('button',{name:'التالي',exact:true}).click();
-   await page.getByRole('button',{name:'اختاري المحافظة',exact:true}).click();await page.getByRole('button',{name:'دمشق',exact:true}).click();
-   await page.getByRole('radio',{name:'المزة',exact:true}).click();await page.getByRole('heading',{name:'أين يصل الطلب؟',exact:true}).waitFor({state:'detached'});
+   await page.getByRole('button',{name:'اختاري المحافظة',exact:true}).click();await page.getByRole('textbox',{name:'ابحثي عن منطقة أو محافظة',exact:true}).fill('مزه');
+   await page.getByRole('radio',{name:/^المزة.*دمشق$/}).click();await page.getByRole('heading',{name:'أين يصل الطلب؟',exact:true}).waitFor({state:'detached'});
    await page.getByRole('textbox',{name:'العنوان التفصيلي',exact:true}).fill('شارع المزة بجانب الجامع');
    await page.getByRole('button',{name:'مراجعة السعر وأجرة التوصيل',exact:true}).click();
    await page.getByText('يُخصم من رصيدك',{exact:true}).waitFor();await page.getByText('عرض الإدارة',{exact:true}).waitFor();await page.getByText('المتبقي بعد الطلب',{exact:true}).waitFor();
