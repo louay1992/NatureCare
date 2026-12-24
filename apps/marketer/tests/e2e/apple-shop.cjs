@@ -81,7 +81,7 @@ async function answer(u, body) {
     await new Promise((resolve) => setTimeout(resolve, wallet.slow));
     return wallet.fails ? [{ message: "upstream unavailable" }, 503] : statement;
   }
-  if (name === "personal_order_context") { await new Promise((resolve) => setTimeout(resolve, 1200)); return personal; }
+  if (name === "personal_order_context" || name === "personal_order_access") { await new Promise((resolve) => setTimeout(resolve, 1200)); return personal; }
   if (name === "marketer_availability_check") return {
     province_id: body.p_province, area_id: body.p_area,
     items: body.p_items.map(({ product_id, qty }) => ({ product_id, qty, state: "immediate" })),

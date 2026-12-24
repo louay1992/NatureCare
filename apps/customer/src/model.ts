@@ -211,12 +211,15 @@ export function storeSections(store: OpenStore): Section[] {
   return out.filter((s) => s.ids.length >= (s.kind === "routines" ? 2 : 1));
 }
 
+/** The small copy of a picture (480 pixels, WebP), or the picture itself when it has none. */
+export const smallOf = (m: Media) => m.thumb || m.url;
+
 /** The first picture of a product (or of an option, when one is chosen), for a card or a line in the cart. */
 export function pictureOf(product: StoreProduct, option?: StoreOption) {
   const pick = (media: Media[]) => {
     const m = media.find((x) => x.kind === "image" || x.kind === "panorama") ?? media.find((x) => x.kind === "video" && x.thumb)
       ?? media.find((x) => x.kind === "spin360");
-    return m ? (m.kind === "spin360" ? m.frames?.[0] : m.kind === "video" ? m.thumb ?? undefined : m.url) : undefined;
+    return m ? (m.kind === "spin360" ? m.frames?.[0] : m.kind === "video" ? m.thumb ?? undefined : smallOf(m)) : undefined;
   };
   return (option && pick(option.media)) || pick(product.media);
 }

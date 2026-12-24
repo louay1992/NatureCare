@@ -275,6 +275,21 @@ laterConsoleFiles.push('20261216210000_ads_page_access.sql');
 laterConsoleFiles.push('20261223231000_order_reconfirm.sql');
 // The three guarded writes patch Express (20261216190000), the AI lab (20261220235700) and the custody rebuild.
 laterConsoleFiles.push('20261223232000_safeupdate_three_functions.sql');
+// The scale review of 23 December 2026 replaces reads of the exchanges, the supervisor's access and the catalogue subset;
+// its other files stand alone, but every file after the catalogue rollout is outside the historical baseline.
+laterConsoleFiles.push(
+  '20261224010000_scale_reads.sql',
+  '20261224011000_access_helper_plans.sql',
+  '20261224012000_personal_order_access.sql',
+  '20261224013000_scale_indexes.sql',
+  '20261224014000_job_log_cleanup.sql',
+  '20261224015000_service_health.sql',
+  '20261224020000_ai_answer_cache.sql',
+  '20261224021000_save_profit_scope.sql',
+  '20261224022000_profit_report_range.sql',
+  '20261224023000_order_export_pages.sql',
+  '20261224024000_customer_store_subset.sql',
+);
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

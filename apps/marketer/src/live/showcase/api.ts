@@ -40,8 +40,22 @@ export async function showcasePhotoUrl(path: string | null | undefined) {
   if (!path) return undefined;
   const cached = signed.get(path);
   if (cached && cached.until > Date.now()) return cached.url;
-  const { data } = await client.storage.from(BUCKET).createSignedUrl(path, 60 * 60);
-  if (!data?.signedUrl) return undefined;
-  signed.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60 * 1000 });
-  return data.signedUrl;
+  const url = await signTogether(path);
+  if (url) signed.set(path, { url, until: Date.now() + 50 * 60 * 1000 });
+  return url;
+}
+
+let batch: { paths: Set<string>; links: Promise<Map<string, string>> } | undefined;
+/** The links asked for at once go in one request: a team's list draws a photo for every member. */
+function signTogether(path: string) {
+  if (!batch) {
+    const paths = new Set<string>();
+    batch = { paths, links: Promise.resolve().then(async () => {
+      batch = undefined;
+      const { data } = await client.storage.from(BUCKET).createSignedUrls([...paths], 60 * 60);
+      return new Map((data ?? []).flatMap((x) => (x.path && x.signedUrl ? [[x.path, x.signedUrl] as const] : [])));
+    }) };
+  }
+  batch.paths.add(path);
+  return batch.links.then((links) => links.get(path));
 }

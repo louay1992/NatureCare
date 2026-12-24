@@ -22,6 +22,8 @@ for(const dir of ['ambience','studio']){
   const subdir=path.join('packages','naturecare-ui','src',dir);
   fs.cpSync(path.join(dist,subdir),path.join(output,subdir),{recursive:true});
 }
+// The time limit of the console's requests, shared with the apps.
+fs.cpSync(path.join(dist,'packages/naturecare-ui/src/limited-fetch.js'),path.join(output,'packages/naturecare-ui/src/limited-fetch.js'));
 fs.writeFileSync(path.join(output,'app-config.js'),'var DELIVERY_CONFIG = Object.freeze('+JSON.stringify(config)+');\n');
 const banner='<meta name="robots" content="noindex,nofollow"><style>body{border-top:6px solid #b7791f}body::before{content:"معاينة · بيانات اختبار فقط";position:fixed;z-index:9999;top:6px;inset-inline-start:12px;background:#b7791f;color:#fff;font:600 12px/1.8 system-ui;padding:0 10px;border-radius:0 0 8px 8px;pointer-events:none}</style></head>';
 const page=fs.readFileSync(path.join(output,'console.html'),'utf8').replace('<title>NatureCare · مركز الإدارة</title>','<title>NatureCare · معاينة الإدارة</title>').replace('</head>',banner);

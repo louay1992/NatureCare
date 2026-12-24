@@ -143,10 +143,29 @@ from = "/console/practice"
 to = "/console-training.html"
 status = 200
 
+# The service status page; /api/health (netlify/functions/health.mjs) is what an uptime service watches.
+[[redirects]]
+from = "/health"
+to = "/health.html"
+status = 200
+
 [[redirects]]
 from = "/captain"
 to = "/captain.html"
 status = 200
+
+# The console's fonts (0.7 MB) change once in months, so a browser keeps them a day, then shows its copy while it asks for a
+# newer one. Everything else of the console keeps Netlify's default (ask each time, answered 304 when unchanged): the
+# scripts, the styles, icons.svg and the app icons have no hash in their names and must always match one another.
+[[headers]]
+for = "/console-assets/*.woff2"
+[headers.values]
+Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
+
+[[headers]]
+for = "/console-assets/*.ttf"
+[headers.values]
+Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
 
 # The marketer web's files (web.nature-care.net/marketer/*). Bundles, chunks, fonts and the boot script have hashed names:
 # kept a year and never revalidated. The page, its build stamp (the app compares it to offer an update), the manifest and

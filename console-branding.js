@@ -176,7 +176,7 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
       if (file?.size) {
         if (!types.includes(file.type)) throw Error("اختاري صورة PNG أو WebP أو JPG.");
         if (file.size > maxBytes) throw Error("حجم الصورة أكبر من 2 ميغابايت. صغّريها ثم أعيدي المحاولة.");
-        image = await backend.uploadMedia(file);
+        image = await backend.uploadMedia(file, { asIs: true });
         form.elements.image_url.value = image;
         form.elements.image_file.value = "";
       }

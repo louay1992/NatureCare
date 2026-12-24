@@ -51,7 +51,7 @@ function createOrdersToolbarFixture(orders) {
   orders.splice(0, orders.length, ...list);
   return {
     route(r, u, j) {
-      if (u.pathname.endsWith("/personal_order_context")) return j({ enabled: true, role: "marketer", held: 0, offers: [] }), true;
+      if (/\/personal_order_(context|access)$/.test(u.pathname)) return j({ enabled: true, role: "marketer", held: 0, offers: [] }), true;
       if (u.pathname.endsWith("/personal_order_list")) return j([]), true;
       return false;
     },

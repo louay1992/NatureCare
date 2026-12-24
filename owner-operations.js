@@ -16,7 +16,7 @@
   if(gen!==generation||!valid())return;loading=false;
   if(result[0].status==='fulfilled'&&!result[0].value.error&&result[0].value.data){consoleData=result[0].value.data;const merged=new Map(allFiles.map(f=>[f.object_key,f]));for(const file of consoleData.files||[])merged.set(file.object_key,file);allFiles=[...merged.values()].sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.object_key.localeCompare(a.object_key));consoleData.files=allFiles;renderBackups();}else $('owner-backup-status').textContent='تعذّر تحميل النسخ. تحقق من الاتصال ثم حدّث الحالة.';
   if(result[1].status==='fulfilled'&&!result[1].value.error&&result[1].value.data){resources=result[1].value.data;renderResources(performance.now()-start);}else $('owner-resource-content').textContent='تعذّر تحميل الموارد. حدّث القياسات للمحاولة مجددًا.';
-  clearTimeout(timer);timer=setTimeout(()=>void load(),30000);
+  clearTimeout(timer);if(!document.hidden)timer=setTimeout(()=>void load(),30000);
  }
  function renderBackups(){
   const data=consoleData,jobs=data.jobs||[],worker=data.worker||{};
@@ -89,5 +89,7 @@
  $('owner-backup-files').onclick=event=>{const button=event.target.closest('button[data-backup-action]');if(!button||busy)return;if(button.dataset.backupAction==='restore')showRestore(button.dataset.key);else void queue('download',button.dataset.key);};
  $('owner-backup-jobs').onclick=event=>{const button=event.target.closest('button[data-resume-id]');if(button&&!busy)showRestore(button.dataset.resumeId,true);};
  $('owner-restore-cancel').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{$('owner-restore-form').reset();});
+ // No refresh while the page is hidden (load above); one at once when it is shown again.
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void load();});
  global.OwnerOperations={activate(nextClient,key,current){if(client!==nextClient||!valid()){++generation;client=nextClient;}valid=current;void load();},reset(){++generation;clearTimeout(timer);client=null;valid=()=>false;loading=false;busy=false;consoleData=null;resources=null;allFiles=[];dialog.close();$('owner-backup-files').replaceChildren();$('owner-backup-jobs').replaceChildren();$('owner-resource-content').replaceChildren();$('owner-cleanup-preview').replaceChildren();message('');},cacheCandidates};
 })(globalThis);

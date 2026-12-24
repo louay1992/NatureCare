@@ -58,6 +58,7 @@ import {blankIncentives,incentivesController,INCENTIVES_ROUTE} from './console-i
 import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_ROUTE} from './console-incentive-settings.js';
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
+import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 import {exchangeDesk} from './console-exchanges.js';
 import {orderReturnDialog} from './console-order-returns.js';
@@ -70,7 +71,8 @@ const RAIL_KEY='naturecare-console-sidebar';
 const adminAiOrigin=document.querySelector('meta[name="naturecare-admin-ai-origin"]')?.content;
 const adminAiEnabled=DELIVERY_CONFIG.adminAi===true||adminAiOrigin===location.origin;
 const consoleSessionKey=DELIVERY_CONFIG.sessionNamespace?DELIVERY_CONFIG.sessionNamespace+'-console-auth':'naturecare-console-auth';
-const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey}});
+const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey},
+ global:{fetch:limitedFetch((...a)=>fetch(...a))}});
 const authGate=new DeliverySession(consoleSessionKey);
 const backend=new ConsoleBackend(client);
 // Downloads are part of the full console. No section grants or partner shells can expose the editor.
@@ -784,7 +786,7 @@ async function exportOrders(){
  const session=generation, f=structuredClone(state.orders.filters);
  const current=()=>session===generation&&state.route==='orders'&&JSON.stringify(f)===JSON.stringify(state.orders.filters);
  try{
-  const data=await backend.orderExport(serverFilters(f));
+  const data=await backend.orderExport(serverFilters(f),(done,total)=>{if(current())notify('جارٍ تجهيز ملف الطلبات… '+done+' من '+Math.min(total,5000));});
   if(!current())return;
   const labels={};
   for(const key of ['provinces','areas','warehouses','products','captains']){
@@ -2291,8 +2293,8 @@ async function saveEditor(form,submitter){
          if((kind==='video')!==(info.kind==='video'))throw Error('نوع الملف لا يطابق نوع الوسيط.');
          if(progress)progress.textContent='جارٍ رفع '+(++done)+' من '+uploads+'…';
          if(info.kind==='image'&&!info.thumb?.size)throw Error('تعذّر تجهيز الصورة المصغّرة. أعد اختيار الصورة أو استخدم متصفحاً يدعم WebP.');
-         source.value=await backend.uploadMedia(file);
-         meta={thumb_url:info.thumb?await backend.uploadMedia(info.thumb):'',width:info.width||'',height:info.height||'',bytes:info.bytes,mime:info.mime};
+         const stored=await backend.uploadPicture(file);source.value=stored.url;
+         meta={thumb_url:info.thumb?await backend.uploadMedia(info.thumb):'',width:stored.width||info.width||'',height:stored.height||info.height||'',bytes:stored.bytes,mime:stored.mime||info.mime};
          Object.assign(row.dataset,{savedSource:source.value,thumb:meta.thumb_url,width:meta.width,height:meta.height,bytes:meta.bytes,mime:meta.mime});
          picker.value='';if(pending?.url)URL.revokeObjectURL(pending.url);studioFiles.delete(row);delete row.dataset.pending;
        }
