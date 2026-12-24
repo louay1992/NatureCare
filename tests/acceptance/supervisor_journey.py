@@ -9,7 +9,7 @@ screenshots and checks the server's state after each decision.
 import json, os, re, subprocess, sys, time, traceback
 from decimal import Decimal
 import xml.etree.ElementTree as ET
-from ui_hierarchy import parse_hierarchy
+from ui_hierarchy import close_emulator_dialog, parse_hierarchy
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -42,7 +42,7 @@ def dump():
         adb("shell", "uiautomator dump /sdcard/ui.xml", check=False)
         xml = adb("exec-out", "cat /sdcard/ui.xml", check=False)
         root = parse_hierarchy(xml)
-        if root is not None:
+        if root is not None and not close_emulator_dialog(root, adb):
             return root
         time.sleep(1)
     return ET.fromstring(b"<hierarchy/>")

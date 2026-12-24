@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 // Says whether a pull request may be merged by the owner's rules (CLAUDE.md «Merging», AGENTS.md, docs/working-rules.ar.md):
-// open and not a draft, no conflict, main already in the branch, every check of its head green, migrations main can take,
-// and a handoff entry. It only reads; the merge itself is the merge-ready skill's last step.
+// open and not a draft, no conflict, main already in the branch, every check and workflow run of its head green, migrations
+// main can take, and a handoff entry. It only reads; the merge itself is the merge-ready skill's last step.
 // Usage: node scripts/claude/merge-ready.cjs <number>    exit 0: ready, 1: not ready, 2: could not be read
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
@@ -13,10 +13,11 @@ const API = 'repos/louay1992/naturecare';
 const PASSED = new Set(['success', 'neutral', 'skipped']);
 
 /**
- * `runs`: check runs of the head; `statuses`: its commit statuses; `behind`: commits of main it lacks; `migrations`:
- * compareMigrations; `added`: its new migrations; `others`: [{number, added}] of the other open pull requests.
+ * `runs`: check runs of the head; `statuses`: its commit statuses; `workflows`: its workflow runs [{id, workflow, event,
+ * number, name, status, conclusion}]; `behind`: commits of main it lacks; `migrations`: compareMigrations; `added`: its
+ * new migrations; `others`: [{number, added}] of the other open pull requests.
  */
-function evaluate({ pull, runs, statuses, behind, migrations, added, others, handoff }) {
+function evaluate({ pull, runs, statuses, workflows, behind, migrations, added, others, handoff }) {
   const blockers = [], notes = [];
   if (pull.state !== 'open') blockers.push(`it is ${pull.merged ? 'already merged' : pull.state}`);
   if (pull.draft) blockers.push('it is a draft: its author or the owner is holding it');
@@ -32,6 +33,12 @@ function evaluate({ pull, runs, statuses, behind, migrations, added, others, han
   if (!items.length) blockers.push('no check has run on its head');
   if (named('failed').length) blockers.push(`failed: ${named('failed').join(', ')} (re-run only the failed jobs)`);
   if (named('pending').length) blockers.push(`still running: ${named('pending').join(', ')}`);
+  // A run that waits behind an older one, or ends before its first job, has no check on the head: its own state counts too.
+  const latest = workflows.filter(run => !workflows.some(other => other.workflow === run.workflow && other.event === run.event && other.number > run.number));
+  const unfinished = latest.filter(run => run.status !== 'completed');
+  const unpassed = latest.filter(run => run.status === 'completed' && !PASSED.has(run.conclusion));
+  if (unfinished.length) blockers.push(`not finished: ${unfinished.map(run => `${run.name} (run ${run.id})`).join(', ')}`);
+  if (unpassed.length) blockers.push(`did not pass: ${unpassed.map(run => `${run.name} (run ${run.id}, ${run.conclusion})`).join(', ')}`);
   if (migrations.changed.length) blockers.push(`it changes migrations of main (owner's decision only): ${migrations.changed.join('; ')}`);
   if (migrations.misnumbered.length) blockers.push(`renumber: ${migrations.misnumbered.join('; ')}`);
   for (const other of others) {
@@ -74,6 +81,9 @@ function read(number) {
     pull: { state: pull.state, merged: pull.merged, draft: pull.draft, base: pull.base.ref, mergeable: pull.mergeable, head, branch: pull.head.ref, title: pull.title },
     runs: pages(`${API}/commits/${head}/check-runs?filter=latest`, body => body.check_runs),
     statuses: pages(`${API}/commits/${head}/status`, body => body.statuses),
+    workflows: pages(`${API}/actions/runs?head_sha=${head}`, body => body.workflow_runs).map(run => ({
+      id: run.id, workflow: run.workflow_id, event: run.event, number: run.run_number, name: run.name, status: run.status, conclusion: run.conclusion,
+    })),
     behind: Number(git(repository, ['rev-list', '--count', `${head}..${MAIN}`])),
     migrations: branchMigrations(repository, { head }), added: addedMigrations(head),
     others: others.map(item => ({ number: item, added: addedMigrations(ref(item)) })),

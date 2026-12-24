@@ -7,6 +7,7 @@ const green=()=>({
  pull:{state:'open',merged:false,draft:false,base:'main',mergeable:true},
  runs:[{name:'tests',status:'completed',conclusion:'success'},{name:'gate',status:'completed',conclusion:'skipped'}],
  statuses:[{context:'netlify',state:'success'}],behind:0,migrations:{changed:[],misnumbered:[]},added:[],others:[],handoff:true,
+ workflows:[{id:7,workflow:1,event:'pull_request',number:20,name:'Supervisor acceptance',status:'completed',conclusion:'success'}],
 });
 
 test('only a green, current, open pull request without conflicts is ready',()=>{
@@ -22,6 +23,29 @@ test('only a green, current, open pull request without conflicts is ready',()=>{
   const facts=green();change(facts);const result=evaluate(facts);
   assert.equal(result.ready,false,String(expected));assert.match(result.blockers.join('\n'),expected);
  }
+});
+
+test('a workflow run that still waits its turn blocks, though it has no check to show yet',()=>{
+ for(const status of ['pending','queued','waiting','in_progress']){
+  const facts=green();Object.assign(facts.workflows[0],{status,conclusion:null});const result=evaluate(facts);
+  assert.equal(result.ready,false,status);assert.match(result.blockers.join('\n'),/not finished: Supervisor acceptance \(run 7\)/);
+ }
+});
+
+test('a workflow run that ended without passing blocks, even when none of its jobs began',()=>{
+ for(const conclusion of ['cancelled','startup_failure','action_required','failure','timed_out']){
+  const facts=green();facts.workflows[0].conclusion=conclusion;const result=evaluate(facts);
+  assert.equal(result.ready,false,conclusion);
+  assert.match(result.blockers.join('\n'),new RegExp(`did not pass: Supervisor acceptance \\(run 7, ${conclusion}\\)`));
+ }
+});
+
+test('only the latest run of a workflow on the head counts',()=>{
+ const run=(number,conclusion,event='pull_request')=>({...green().workflows[0],id:number,number,event,conclusion});
+ assert.equal(evaluate({...green(),workflows:[run(20,'cancelled'),run(21,'success')]}).ready,true);
+ assert.equal(evaluate({...green(),workflows:[run(21,'success'),run(20,'cancelled')]}).ready,true);
+ assert.equal(evaluate({...green(),workflows:[run(20,'success'),run(21,'cancelled')]}).ready,false);
+ assert.equal(evaluate({...green(),workflows:[run(20,'cancelled'),run(21,'success','push')]}).ready,false);
 });
 
 const migration=name=>'supabase/migrations/'+name+'.sql';
