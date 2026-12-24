@@ -133,7 +133,7 @@ export function followupSheet(f){
 // ---- Decision requests ----
 export function decisionsPage(s){
  const st=ops(s).decisions,res=st.result,rows=res?.rows||[];
- const list=rows.length?`<div class="list">${rows.map(d=>{const [label,tone]=DECISION_STATES[d.status]||['—','gray'];return `<article class="list-row ops-decision">
+ const list=rows.length?`<div class="list">${rows.map(d=>{const [label,tone]=DECISION_STATES[d.status]||['—','gray'];return `<article class="list-row ops-decision" data-ops-decision="${E(d.id)}">
   <span class="round-icon ${tone}">${icon('note-pencil')}</span>
   <div class="grow"><h3>طلب <bdi dir="ltr">#${E(d.order_no)}</bdi> · ${E(DECISION_REASONS[d.reason]||d.reason)} ${badge(label,tone)}</h3>
    <p>${E(['الكابتن '+(d.captain||'—'),d.customer?'الزبون '+d.customer:'',date(d.created_at)].filter(Boolean).join(' · '))}</p>
@@ -337,6 +337,15 @@ export function captainOps(ctx){
   if(route==='followups'||route==='versions')st.filter=value;else st.status=value;
   st.offset=0;st.result=null;void load(route);
  }
+ // The open record follows its row: read with the list while the section is live (console-live-view.js).
+ function follow(kind,route,data,draw){
+  ctx.live?.().record(kind,data.id,{section:route,listed:true,data,html:draw(data),
+   read:async()=>{const now=ctx.live().row(route,data.id);return now?{data:now,html:draw(now)}:{gone:true};}});
+ }
+ function openFollowup(id){
+  const f=row('followups',id);if(!f)return;
+  (ctx.openRecord||ctx.openSheet)(followupSheet(f),{kind:'followup',id:f.id});follow('followup','followups',f,followupSheet);
+ }
  async function click(a,v){
   const route=state.route;
   if(a==='ops-open'){const [target,filter]=v.split(':');const st=slice(target);if(target==='followups')st.filter=filter;else st.status=filter;st.offset=0;st.result=null;ctx.navigate(target);return;}
@@ -344,8 +353,8 @@ export function captainOps(ctx){
   if(a==='ops-tab'&&route==='versions'){slice(route).filter=v;paint(route);return;}
   if(a==='ops-tab'){setFilter(route,v);return;}
   if(a==='ops-page'){const st=slice(route);st.offset=Math.max(0,st.offset+(v==='next'?OPS_PAGE:-OPS_PAGE));void load(route);return;}
-  if(a==='ops-followup'){const f=row('followups',v);if(f)(ctx.openRecord||ctx.openSheet)(followupSheet(f),{kind:'followup',id:f.id});return;}
-  if(a==='ops-decision'){const d=row('decisions',v);if(d)ctx.openSheet(decisionSheet(d));return;}
+  if(a==='ops-followup'){openFollowup(v);return;}
+  if(a==='ops-decision'){const d=row('decisions',v);if(d){ctx.openSheet(decisionSheet(d));follow('decision','decisions',d,decisionSheet);}return;}
   if(a==='ops-round'){const r=row('rounds',v);if(r)ctx.openSheet(roundSheet(r));}
  }
  async function save(form,run,done){
@@ -380,6 +389,6 @@ export function captainOps(ctx){
  document.addEventListener('input',e=>{if(e.target.closest?.('#ops-decision-form,#ops-round-form'))ctx.setDirty(true);});
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
- document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;const f=row('followups',tr.dataset.opsFollowup);if(f)(ctx.openRecord||ctx.openSheet)(followupSheet(f),{kind:'followup',id:f.id});});
+ document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
  return {load,loadSummary,click,submit};
 }
