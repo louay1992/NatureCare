@@ -190,6 +190,7 @@ laterConsoleFiles.push(
   '20261223235800_express_settle_fixes.sql',
   '20261223235900_express_recipient_assignee.sql',
   '20261224001000_customer_store_sync.sql',
+  '20261224002000_console_list_sync.sql',
 );
 
 // Keep the twelve migrations out of historical rehearsals. The live journal

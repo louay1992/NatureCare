@@ -304,6 +304,7 @@ function clean(){
  otpWindow.reset();
  ++generation;
  resetSessionReads();
+ backend.kept.stop();
  transition.reset();
  state.brokerGrants=null;
  clearDownloads();leaveNatureLab();leaveBackups();leaveTelecom();financialStatements.reset();profitability.reset();
@@ -332,6 +333,8 @@ async function verifyAccess(){
  }
  const [subscription,access]=await Promise.all([backend.rpc('subscription_access').catch(error=>({failed:error})),backend.rpc('my_access').catch(()=>null)]);
  if(snapshot!==generation||authGate.blocked)return false;
+ // What this browser kept of the large lists is a full administrator's: any other answer erases it.
+ if(access&&access.role!=='full')void backend.kept.erase();
  if(subscription?.failed?.message==='TELECOM_SCOPE'){
   if(await readBrokerAccess(snapshot))return true;
   if(snapshot!==generation||authGate.blocked)return false;
@@ -378,11 +381,15 @@ async function boot(){
  const snapshot=++generation;
  resetSessionReads();
  try{
-   if(authGate.blocked){authGate.clearSession();return loginView();}
+   if(authGate.blocked){authGate.clearSession();void backend.kept.erase();return loginView();}
    const {data,error}=await client.auth.getSession();if(error)throw error;
    if(snapshot!==generation)return;
-   if(!data.session)return loginView();
+   if(!data.session){void backend.kept.erase();return loginView();}
+   // Before anything is known of this account: one the server refuses every answer (a broker, a customer) still ends another's lists.
+   void backend.kept.only(data.session.user.id);
    if(!await verifyAccess()||snapshot!==generation)return;
+   // A full administrator the server has just confirmed: from here the large lists are read as changes only.
+   if(!state.partnerOnly&&!state.adsOnly&&!state.scoped)backend.kept.start(data.session.user.id);else void backend.kept.erase();
    state.user=data.session.user;state.name=data.session.user.email?.split('@')[0]||'إدارة NatureCare';preferenceKey='naturecare-console-appearance:'+state.user.id;state.orders=blankOrders(preferenceKey);
    if(state.partnerOnly){
     try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
@@ -407,7 +414,7 @@ async function boot(){
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
 }
 function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';}
-async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>{},lock:()=>{clean();loginView();},reload:()=>location.reload()});}
+async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>backend.kept.erase(),lock:()=>{clean();loginView();},reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
 function homeChanged(){if(state.route==='home'){syncAttention(state);paintHomeFaults(state);}paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});}
@@ -511,7 +518,7 @@ async function refreshAfterWrite(scope){
 // again (load() spreads commerce_admin_data, the teams and memberships among it, at its top level).
 async function readBoot(kind){
  if(kind==='all'||!lastBoot)return backend.load();
- const parts=kind==='orders'?await backend.loadOrderParts():await backend.rpc('commerce_admin_data');
+ const parts=kind==='orders'?await backend.loadOrderParts():await backend.commerce();
  return narrowBoot(lastBoot,state.data,parts);
 }
 async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
@@ -3574,7 +3581,7 @@ watchTabs();watchRailTips();watchDropZones();watchViewport();
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 matchMedia('(max-width:760px)').addEventListener('change',()=>render());
 client.auth.onAuthStateChange((event,session)=>{
- if(event==='SIGNED_OUT'&&state.user){clean();loginView();}
+ if(event==='SIGNED_OUT'&&state.user){clean();void backend.kept.erase();loginView();}
  else if(event==='SIGNED_IN'&&state.user&&session?.user?.id&&session.user.id!==state.user.id){clean();queueMicrotask(()=>void boot());}
 });
 if(sessionStorage.getItem('naturecare-console-account-ready')==='1'){
