@@ -12,19 +12,28 @@ function limitOf(url, init) {
 export function limitedFetch(send, milliseconds) {
   return async (input, init) => {
     const control = new AbortController(), outer = init?.signal, limit = milliseconds ?? limitOf(String(input?.url ?? input), init);
-    let late = false, timer;
     const stop = () => control.abort();
     if (outer?.aborted) stop(); else outer?.addEventListener('abort', stop, { once: true });
-    const within = async (step) => {
-      timer = limit < 2 ** 31 ? setTimeout(() => { late = true; stop(); }, limit) : 0;
-      try { return await step(); }
-      // The code tells supabase-js that this was a limit: it would otherwise send a read three times more, to a slow server.
-      catch (error) { throw late ? Object.assign(new TypeError('Network request failed'), { code: 'ABORT_ERR' }) : error; }
-      finally { clearTimeout(timer); }
+    const within = async (step, most = limit) => {
+      let timer;
+      const over = new Promise((_, fail) => {
+        // The code tells supabase-js that this was a limit: it would otherwise send a read three times more, to a slow server.
+        if (most < 2 ** 31) timer = setTimeout(() => { fail(Object.assign(new TypeError('Network request failed'), { code: 'ABORT_ERR' })); stop(); }, most);
+      });
+      try { return await Promise.race([step(), over]); } finally { clearTimeout(timer); }
     };
     const answer = await within(() => send(input, { ...init, signal: control.signal }));
-    // On a phone the whole answer is here by now, and there is no stream to watch.
-    if (!answer.body?.getReader) return answer;
+    // React Native's Response takes no stream for a body: it reads as the text «[object ReadableStream]». A phone keeps the
+    // answer it was given and reads it with its own code, which does not say how far it is, so the whole reading has one
+    // limit. json, blob and formData go through these two.
+    if (!('body' in Response.prototype)) {
+      for (const name of ['text', 'arrayBuffer']) {
+        const read = answer[name];
+        if (read) answer[name] = () => within(() => read.call(answer), limit * 4);
+      }
+      return answer;
+    }
+    if (!answer.body) return answer;
     const reader = answer.body.getReader();
     return new Response(new ReadableStream({
       async pull(out) {

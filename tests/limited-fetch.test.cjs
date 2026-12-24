@@ -41,3 +41,38 @@ test('an answer that keeps arriving is read to its end, however long it takes',{
  const answer=await limitedFetch(slowly,300)('https://project.supabase.co/rest/v1/rpc/any');
  assert.deepEqual([await answer.text(),answer.status,answer.headers.get('x-kept')],['01234567',206,'yes']);
 });
+
+// On a phone the answer comes from Expo's fetch, with a stream for a body, while `Response` is React Native's, which takes no
+// stream: it turned every answer into «[object ReadableStream]», and nobody could sign in (Android, 24 December 2026).
+class PhoneResponse{
+ constructor(body){this.said=typeof body==='string'?body:Object.prototype.toString.call(body);}
+ async text(){return this.said;}
+ async json(){return JSON.parse(await this.text());}
+}
+class ExpoAnswer{
+ #read;status=200;
+ constructor(read){this.#read=read;}
+ get ok(){return this.#read!==undefined;}
+ get body(){return new ReadableStream({});}
+ async text(){return new TextDecoder().decode(await this.#read());}
+ async arrayBuffer(){return (await this.#read()).buffer;}
+ async json(){return JSON.parse(await this.text());}
+}
+const onPhone=async(t,read)=>{
+ t.mock.property(globalThis,'Response',PhoneResponse);
+ const {limitedFetch}=await load();
+ return limitedFetch(async()=>new ExpoAnswer(read),30)('https://project.supabase.co/rest/v1/rpc/any');
+};
+
+test('a phone reads its answer itself, longer than the limit up to its first byte',{timeout:5000},async t=>{
+ const said=new TextEncoder().encode('{"name":"ليلى"}');
+ const answer=await onPhone(t,()=>new Promise(done=>setTimeout(done,60,said)));
+ assert.equal(answer.ok,true);
+ assert.deepEqual(await answer.json(),{name:'ليلى'});
+ assert.equal(new Uint8Array(await answer.arrayBuffer()).length,said.length);
+});
+
+test('on a phone too, an answer that stops halfway ends as a lost connection',{timeout:5000},async t=>{
+ const answer=await onPhone(t,()=>new Promise((_done,fail)=>setTimeout(()=>fail(Error('never limited')),1000).unref()));
+ await assert.rejects(answer.json(),{name:'TypeError',message:'Network request failed',code:'ABORT_ERR'});
+});

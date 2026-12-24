@@ -1703,14 +1703,20 @@ const server = http.createServer((q, r) => {
       return !!hero && hero.getBoundingClientRect().height < 1;
     });
     const last = page.getByText(/^يُحجز المبلغ من رصيدك حتى التسليم/);
-    await last.evaluate((element) => {
-      let view = element.parentElement;
-      while (view && !(view.scrollHeight > view.clientHeight && /auto|scroll/.test(getComputedStyle(view).overflowY))) view = view.parentElement;
-      if (view) view.scrollTop = view.scrollHeight;
-    });
-    await page.waitForTimeout(250);
-    const line = await last.boundingBox();
-    const slide = await page.getByTestId("pickup-slide").boundingBox();
+    // The end itself moves while the step still settles (the slide's height becomes the content's padding once it is
+    // measured, later on a slow machine), so the view is brought to its end again until the line is clear of the slide.
+    let line, slide;
+    for (const end = Date.now() + 5000; ;) {
+      await last.evaluate((element) => {
+        let view = element.parentElement;
+        while (view && !(view.scrollHeight > view.clientHeight && /auto|scroll/.test(getComputedStyle(view).overflowY))) view = view.parentElement;
+        if (view) view.scrollTop = view.scrollHeight;
+      });
+      await page.waitForTimeout(250);
+      line = await last.boundingBox();
+      slide = await page.getByTestId("pickup-slide").boundingBox();
+      if (line.y + line.height <= slide.y || Date.now() > end) break;
+    }
     assert.ok(line.y + line.height <= slide.y, `the last line is not hidden under the slide (${line.y + line.height} > ${slide.y})`);
   }
   await shot("12-pickup-preview");
