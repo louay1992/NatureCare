@@ -36,10 +36,13 @@ test('the existing browser check rejects failed, skipped or cancelled journey gr
 test('Node shards retain the complete npm test file glob and serial execution within each shard',()=>{
   const block=job('node-tests');
   assert.match(block,/fail-fast: false/);
-  assert.match(block,/shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24\]/);
+  // Every group from 1 to the last, and the same count in the name, the list and the command: a gap would leave tests out.
+  const shards=block.match(/shard: \[([\d, ]+)\]/)[1].split(', ').map(Number);
+  assert.deepEqual(shards,Array.from({length:31},(_,i)=>i+1));
+  assert.ok(block.includes('name: notification tests (${{ matrix.shard }}/31)'));
   // Every test file except the catalogue suites, which run in short groups of their own in the `catalogue` job of
   // «Commerce foundation validation» and would push a shard past its eight minutes.
-  assert.ok(block.includes("node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/24 $(ls tests/*.test.cjs | grep -v '^tests/catalogue-')"));
+  assert.ok(block.includes("node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/31 $(ls tests/*.test.cjs | grep -v '^tests/catalogue-')"));
   assert.doesNotMatch(block,/continue-on-error/);
   assert.match(job('browser-journeys'),/fail-fast: false/);
 });
