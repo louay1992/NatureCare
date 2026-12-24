@@ -46,7 +46,8 @@ window.supabase={createClient:()=>({
     facets:{all:S.orders.length,waiting:0,new:count('new'),assigned:count('assigned'),in_delivery:count('in_delivery'),followup:0,delivered:count('delivered'),cancelled:count('cancelled'),returned:0,pricing:0,stale:0}});
   }
   if(name==='admin_order_details'){const o=S.orders.find(x=>x.id===args.p_order);
-   return answer({...o,items:[{id:'i1',product_id:uuid(11),name:'زيت',qty:3,unit_price:60,list_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_price:55,marketer_profit:5,cost:20,manager_share:1,deputy_share:0}],warehouse:'مستودع المزة',member_status:'approved',
+   // Held on request: the test answers at the moment it chooses.
+   return (window.holdDetails?data=>new Promise(r=>{window.answerDetails=()=>r({data:structuredClone(data),error:null});}):answer)({...o,items:[{id:'i1',product_id:uuid(11),name:'زيت',qty:3,unit_price:60,list_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_price:55,marketer_profit:5,cost:20,manager_share:1,deputy_share:0}],warehouse:'مستودع المزة',member_status:'approved',
     breakdown:{items_total:260,delivery_fee:5,total:o.total,product_value:210,cost:80,supervisor:21,marketer:29,manager:4,deputy:0,company_net:125},events:[],price_requests:[],ledger:[],can:{edit:true,cancel:true,reassign:true,change_marketer:true}});}
   if(name==='set_order_note'){S.orders.find(x=>x.id===args.p_order).note=args.p_note;setTimeout(()=>window.signal('orders','order',args.p_order),0);return answer(null);}
   if(name==='edit_order')return answer(null);
@@ -421,27 +422,31 @@ test('with the keyboard open the notice leaves the field being typed in and the 
 
 // A field that is gone to is scrolled to, and the keyboard opens at about the same moment. The page is busy from just after
 // that scroll starts, so what follows always lands while it is under way: on a busy page it was added to it, and the field
-// ended above the screen.
+// ended above the screen. A notice is held until then: it is drawn, and makes its own room, before the page paints again.
 test('the field stays in view when the keyboard opens, or a notice comes, while it is still being scrolled to',async t=>{
- for(const [what,at] of [['keyboard',180],['keyboard',270],['notice',30]])for(const [width,height] of [[320,300],[375,350]]){
+ for(const [what,at] of [['keyboard',180],['keyboard',270],['notice',0]])for(const [width,height] of [[320,300],[375,350]]){
   const page=await open(t,'orders',{size:{width,height:667}}),sheet=page.locator('#sheet');
   await live(page).waitFor();
   await page.locator('#page .order-card').first().click();
   await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
   await page.setViewportSize({width,height});
   await page.waitForTimeout(500);
+  if(what==='notice'){
+   await page.evaluate(()=>{window.holdDetails=true;server.order(160).captain='نور';signal('orders','order',uuid(160));});
+   await page.waitForFunction(()=>window.answerDetails);
+  }
   await page.evaluate(([what,at])=>{
    const own=Element.prototype.scrollIntoView;let held=false;
    Element.prototype.scrollIntoView=function(o){own.call(this,o);if(held||o?.behavior!=='smooth')return;held=true;
-    requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(()=>{for(const end=performance.now()+120;performance.now()<end;);},0)));};
+    requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(()=>{for(const end=performance.now()+120;performance.now()<end;);window.answerDetails?.();},0)));};
    // The keyboard covers the field that was touched: nothing has scrolled to it yet.
    document.querySelector('#sheet').scrollTop=0;document.querySelector('#sheet [name=customer_address]').focus({preventScroll:true});
-   setTimeout(()=>{if(what==='keyboard')visualViewport.dispatchEvent(new Event('resize'));else{server.order(160).captain='نور';signal('orders','order',uuid(160));}},at);
+   if(what==='keyboard')setTimeout(()=>visualViewport.dispatchEvent(new Event('resize')),at);
   },[what,at]);
   if(what==='notice')await sheet.locator('.live-notice').waitFor();
   await page.waitForTimeout(1200);
   const [top,bottom,edge]=await page.evaluate(()=>{const f=document.activeElement.getBoundingClientRect(),n=document.querySelector('.live-notice')||[...document.querySelectorAll('#sheet .sheet-footer')].pop();return [f.top,f.bottom,n.getBoundingClientRect().top].map(Math.round);});
-  assert.ok(top>=0&&bottom<=edge+1,`${what} at ${at} ms, ${width} px: the field stands from ${top} to ${bottom}, and has from 0 to ${edge}`);
+  assert.ok(top>=0&&bottom<=edge+1,`${what}${at?` at ${at} ms`:''}, ${width} px: the field stands from ${top} to ${bottom}, and has from 0 to ${edge}`);
  }
 });
 
