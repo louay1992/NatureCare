@@ -84,7 +84,7 @@ import {
   applyLens, isDefaultLens, lensKeyOf, lensLabels, orderBy, parseIdList, parseLenses, parseManual, planBadge, serializeLenses, serializeManual,
   sortChoices, type Lens,
 } from "../domain/lens";
-import { OrderDetails, PriceForm, StatusForm, Confirm } from "./forms";
+import { OrderDetails, PriceForm, StatusForm, Confirm, type AttemptExtra } from "./forms";
 import {
   AccountScreen,
   StockScreen,
@@ -164,6 +164,7 @@ import {
   orderActionAllowed,
   statusFilters,
   statuses,
+  statusLook,
   subscriptionTitle,
   awaitingPayment,
   cashDue,
@@ -1175,7 +1176,7 @@ function AppContent() {
       throw e;
     }
   }
-  function changeStatus(o: Order, status: Status, note = "", planned = false, reminder?: 15 | 30 | 60) {
+  function changeStatus(o: Order, status: Status, note = "", planned = false, reminder?: 15 | 30 | 60, attempt?: AttemptExtra) {
     if (model.busy || changingOrder) return;
     // A shipping order never starts delivery or confirms cash: it has its own steps.
     if (isShipping(o) && (status === "in_delivery" || status === "delivered")) {
@@ -1217,6 +1218,8 @@ function AppContent() {
       let deliveredAt: string | undefined;
       let scheduled: Followup | undefined;
       let missedReminder = false;
+      let missedNote = false;
+      let publicNote: string | null | undefined;
       const call = byOrder.get(o.id)?.call;
       setChangingOrder(o.id);
       try {
@@ -1224,7 +1227,12 @@ function AppContent() {
           // Delivery confirms the revision the captain saw; a change in between is refused by the server (3.4).
           async () => {
             if (status !== "delivered") {
-              await api.status(o.id, status, note);
+              await api.status(o.id, status, note, attempt?.result);
+              // The note she reads on her order goes with the attempt; the attempt stays saved if it does not.
+              if (attempt?.publicNote !== undefined) {
+                try { publicNote = (await api.setPublicNote(o.id, attempt.publicNote)).public_note; }
+                catch { missedNote = true; }
+              }
               // Scheduling is optional and is never attempted before the status is accepted.
               // A failed reminder must not make the captain repeat an already committed status.
               if (reminder && messageFor(status) && !isShipping(o) && ops && data) {
@@ -1266,13 +1274,20 @@ function AppContent() {
               if (status === "assigned") {
                 return { ...order, status, captain_note: captainNote, restored_at: new Date().toISOString(), fulfillment_warehouse_id: null };
               }
-              return { ...order, status, captain_note: captainNote };
+              const result = status === "no_answer" ? attempt?.result ?? "no_answer" : status === "closed" ? "phone_off" : null;
+              return { ...order, status, captain_note: captainNote, attempt_result: result,
+                ...(publicNote !== undefined ? { public_note: publicNote } : {}) };
             }),
           }),
           { kind: "order", id: o.id },
         );
         if (status === "delivered")
           setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: deliveredAt ?? new Date().toISOString() } });
+        // A closed address has no WhatsApp text of its own: the note she reads on her order says it.
+        else if (attempt?.result === "address_closed") {
+          if (missedNote) show("حُفظ أن العنوان مغلق. تعذّر حفظ ملاحظة الزبون، أعد كتابتها من تفاصيل الطلب.", true);
+          else if (missedReminder) show("حُفظت الحالة. تعذّر تأكيد التذكير، راجع «ذكّرني أتصل».", true);
+        }
         // After «لم يتم الرد» or «الهاتف مغلق» is saved, offer the WhatsApp message once (only for this change).
         else if (messageFor(status)) {
           setOverlay({ kind: "whatsapp", order: { ...o, status } });
@@ -1354,6 +1369,14 @@ function AppContent() {
     void model.mutate(async () => null, (snap) => ({ ...snap, orders: snap.orders.map((x) => (x.id === o.id ? { ...x, ...next } : x)) }))
       .catch(() => void model.refresh());
     return null;
+  }
+  /** The note the customer reads on her order; the order's card and details follow at once. */
+  async function savePublicNote(o: Order, note: string) {
+    const saved = await model.mutate(() => api.setPublicNote(o.id, note), (snapshot) => ({
+      ...snapshot,
+      orders: snapshot.orders.map((x) => (x.id === o.id ? { ...x, public_note: note.trim() || null } : x)),
+    }), { kind: "order", id: o.id });
+    show(saved?.public_note ? "حُفظت الملاحظة، ويراها الزبون الآن" : "مُسحت ملاحظة الزبون");
   }
   async function savePlan(o: Order, note: string, eta: string | null) {
     const saved = await model.mutate(() => api.setPlan(o.id, note, eta), (snapshot) => ({
@@ -2741,7 +2764,7 @@ function AppContent() {
         {sales.length===0&&<Text style={s.muted}>لا مبيعات خاصة حتى الآن</Text>}
         {sales.map(o=><Pressable key={o.id} accessibilityRole="button" onPress={()=>setOverlay({kind:"details",order:o})}
           style={[s.row,{minHeight:60,borderBottomWidth:1,borderColor:colors.border}]}>
-          <View style={{flex:1}}><Text style={{fontWeight:"700"}}>طلب خاص #{o.order_no}</Text><Text style={s.muted}>{statuses[o.status].label}</Text></View>
+          <View style={{flex:1}}><Text style={{fontWeight:"700"}}>طلب خاص #{o.order_no}</Text><Text style={s.muted}>{statusLook(o).label}</Text></View>
           <Text>{prefs.hideBalance?"••••":money(o.total,currency)}</Text><Icon name="chev" size={16}/>
         </Pressable>)}
       </Sheet>;
@@ -2942,7 +2965,7 @@ function AppContent() {
             order={currentOrder}
             initial={overlay.initial} currency={currency}
             busy={model.busy || model.readonly}
-            onSave={(status, note, reminder) => changeStatus(currentOrder, status, note, false, reminder)}
+            onSave={(status, note, reminder, attempt) => changeStatus(currentOrder, status, note, false, reminder, attempt)}
           />
       return <OrderDetails {...frame}
             onDial={()=>dialOrder(currentOrder)}
@@ -2970,6 +2993,7 @@ function AppContent() {
             onWithdrawHandoff={(id) => void quiet(() => api.withdrawHandoff(id), "سُحب عرض الإسناد")}
             onWithdrawEdit={(id) => void quiet(() => api.withdrawEdit(id), "سُحب طلب التسعير")}
             onError={(m) => show(m, true)}
+            onPublicNote={model.readonly ? undefined : (note) => savePublicNote(currentOrder, note)}
           />
     }
     return (

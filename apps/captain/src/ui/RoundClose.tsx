@@ -16,7 +16,7 @@ import { followupReview } from "../domain/round-review";
 import type { Order, Stock } from "../domain/types";
 import { useLiveRevision } from "../services/liveBus";
 import { isShipping } from "../domain/shipping";
-import { money, statuses } from "../domain/model";
+import { money, statusLook } from "../domain/model";
 import { clock, roundMoneyRows, when, windowLabel, type Round, type RoundSummary, type Followup } from "../domain/operations34";
 
 function Appear({ index, children }: { index: number; children: React.ReactNode }) {
@@ -188,7 +188,7 @@ export function RoundCloseScreen({ currency, hidden, onBack, onOrder, onLedger, 
           {open === "postponed" && extra.map(o=><Pressable key={o.id} accessibilityRole="button" onPress={()=>{setOpen(null);onOrder(o.id);}}
             style={[s.row,{minHeight:48,gap:8,borderBottomWidth:1,borderColor:colors.border}]}>
             <Text style={{flex:1}}>#{o.order_no} · {o.customer_name}</Text>
-            <StatusBadge label={statuses[o.status].label} tone="warning"/>
+            <StatusBadge label={statusLook(o).label} tone="warning"/>
             <Icon name="chev" size={15}/>
           </Pressable>)}
           {open === "returns" && p.returns.map((x) => (
