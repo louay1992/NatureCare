@@ -83,13 +83,14 @@ export function platformOf(ua: string, maxTouchPoints = 0): PushPlatform {
   return "desktop";
 }
 
-export type ConsentInput = { support: PushSupport; subscribed: boolean; dismissed: boolean; permission: PushPermission };
+export type ConsentInput = { support: PushSupport; available: boolean; subscribed: boolean; dismissed: boolean; permission: PushPermission };
 
-/** The card after her order: only where it can work (or can once installed), not already on for her here, not put off
- *  with «ليس الآن», and not already refused by this browser (asking again would only show the refusal; «طلباتي» says how
- *  to undo it). Never at a first visit: the card lives on the order-placed screen alone. */
-export function showConsent({ support, subscribed, dismissed, permission }: ConsentInput): boolean {
-  if (support === "unsupported" || subscribed || dismissed) return false;
+/** The card after her order: only while the owner has notifications on (nothing is promised that nothing would send),
+ *  only where it can work (or can once installed), not already on for her here, not put off with «ليس الآن», and not
+ *  already refused by this browser (asking again would only show the refusal; «طلباتي» says how to undo it). Never at a
+ *  first visit: the card lives on the order-placed screen alone. */
+export function showConsent({ support, available, subscribed, dismissed, permission }: ConsentInput): boolean {
+  if (!available || support === "unsupported" || subscribed || dismissed) return false;
   return !(support === "ready" && permission === "denied");
 }
 
@@ -172,7 +173,32 @@ export function subscriptionFate(record: PushRecord | null, endpoint: string, us
   return record.endpoint === endpoint ? "keep" : "renew";
 }
 
-export type PushState = { support: PushSupport; permission: PushPermission; subscribed: boolean; platform: PushPlatform; standalone: boolean };
+/** The server's answer to customer_push_status (20261224050500), read so that anything else (an error, the answer of a
+ *  server still without the gate, no usable key) is «not available»: then the store offers nothing. */
+export type PushAvailability = { available: boolean; key: string | null; subscribed: boolean };
+export function readAvailability(answer: unknown): PushAvailability {
+  const value = answer && typeof answer === "object" ? answer as Record<string, unknown> : {};
+  const subscribed = value.subscribed === true;
+  if (value.available !== true || typeof value.key !== "string") return { available: false, key: null, subscribed };
+  try {
+    if (!validServerKey(applicationServerKey(value.key))) return { available: false, key: null, subscribed };
+  } catch { return { available: false, key: null, subscribed }; }
+  return { available: true, key: value.key, subscribed };
+}
+
+/** `available`: the owner has notifications on now (readAvailability). */
+export type PushState = { support: PushSupport; available: boolean; permission: PushPermission; subscribed: boolean; platform: PushPlatform; standalone: boolean };
+
+/** What the screens show: nothing where it cannot work or while notifications are off, unless this browser is still saved
+ *  for her (paused: said plainly, with the way to remove it); else install, on, refused or off. */
+export type PushPhaseOf = "hidden" | "paused" | "install" | "on" | "denied" | "off";
+export function pushPhase(state: Pick<PushState, "support" | "available" | "subscribed" | "permission">): PushPhaseOf {
+  if (state.support === "unsupported") return "hidden";
+  if (!state.available) return state.subscribed ? "paused" : "hidden";
+  if (state.support === "needs-install") return "install";
+  if (state.subscribed) return "on";
+  return state.permission === "denied" ? "denied" : "off";
+}
 
 /** What the store can do with notifications on this device: the browser's (src/push.web.ts) or the phone's stub (src/push.ts). */
 export type PushApi = {
@@ -192,7 +218,7 @@ export type PushApi = {
   listen(): () => void;
 };
 
-export type PushErrorKind = "unsupported" | "install" | "network" | "worker" | "signIn" | "server";
+export type PushErrorKind = "unsupported" | "install" | "network" | "worker" | "signIn" | "server" | "off";
 export class PushError extends Error {
   kind: PushErrorKind;
   constructor(kind: PushErrorKind, message: string) { super(message); this.kind = kind; }
@@ -205,4 +231,5 @@ export const PUSH_WORDS = {
   worker: "تعذّر تجهيز الإشعارات في هذا المتصفح. أعد المحاولة.",
   signIn: "ادخل إلى حسابك أولاً.",
   server: "تعذّر حفظ الإشعارات الآن. أعد المحاولة بعد قليل.",
+  off: "الإشعارات متوقفة الآن من المتجر، فلم نفعّلها.",
 } as const;

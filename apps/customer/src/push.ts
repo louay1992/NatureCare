@@ -4,7 +4,7 @@ import { PushError, PUSH_WORDS, type PushApi } from "./pushSupport";
 
 export const push: PushApi = {
   support: () => "unsupported",
-  status: async () => ({ support: "unsupported", permission: "unavailable", subscribed: false, platform: "android", standalone: true }),
+  status: async () => ({ support: "unsupported", available: false, permission: "unavailable", subscribed: false, platform: "android", standalone: true }),
   enable: () => Promise.reject(new PushError("unsupported", PUSH_WORDS.unsupported)),
   disable: async () => undefined,
   forget: async () => undefined,

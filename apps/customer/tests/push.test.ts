@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import {
-  applicationServerKey, CONSENT_VERSION, deniedSteps, installSteps, iosDevice, permissionOf, platformOf, pushSupport, readRecord, sameServerKey,
+  applicationServerKey, CONSENT_VERSION, deniedSteps, pushPhase, readAvailability, installSteps, iosDevice, permissionOf, platformOf, pushSupport, readRecord, sameServerKey,
   showConsent, storePath, subscriptionFate, validServerKey, type SupportProbe,
 } from "../src/pushSupport.ts";
 
@@ -109,8 +109,10 @@ test("the VAPID key: base64url to the 65 bytes of a P-256 point, and whether a s
 });
 
 test("the consent card: after her order, only where it can work, not when on, put off or refused", () => {
-  const base = { support: "ready", subscribed: false, dismissed: false, permission: "default" } as const;
+  const base = { support: "ready", available: true, subscribed: false, dismissed: false, permission: "default" } as const;
   assert.equal(showConsent(base), true);
+  assert.equal(showConsent({ ...base, available: false }), false, "nothing is promised while the owner has notifications off");
+  assert.equal(showConsent({ ...base, support: "needs-install", available: false }), false, "nor are the install steps shown for them");
   assert.equal(showConsent({ ...base, permission: "granted" }), true, "allowed before but not subscribed for her here");
   assert.equal(showConsent({ ...base, support: "needs-install", permission: "unavailable" }), true, "iPhone in a tab: the install steps instead");
   assert.equal(showConsent({ ...base, support: "unsupported" }), false, "hidden where it cannot work");
@@ -119,6 +121,34 @@ test("the consent card: after her order, only where it can work, not when on, pu
   assert.equal(showConsent({ ...base, support: "needs-install", dismissed: true }), false);
   assert.equal(showConsent({ ...base, permission: "denied" }), false, "refused by this browser: «طلباتي» says how to undo it");
   assert.equal(CONSENT_VERSION, "orders-v1");
+});
+
+test("the server's gate: only an answer that says available with a usable key is available", () => {
+  const key = Buffer.from(new Uint8Array([4, ...Array.from({ length: 64 }, (_, i) => i)])).toString("base64url");
+  assert.deepEqual(readAvailability({ available: true, subscribed: false, key }), { available: true, key, subscribed: false });
+  assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true }, key }), { available: true, key, subscribed: true });
+  const off = { available: false, key: null };
+  assert.deepEqual(readAvailability({ available: false, subscribed: false }), { ...off, subscribed: false }, "off");
+  assert.deepEqual(readAvailability({ available: false, subscribed: true, categories: {} }), { ...off, subscribed: true }, "off, still saved for her: paused");
+  assert.deepEqual(readAvailability({ subscribed: true, categories: { orders: true } }), { ...off, subscribed: true }, "a server without the gate (20261224050000)");
+  assert.deepEqual(readAvailability({ available: true, subscribed: false, key: null }), { ...off, subscribed: false }, "no key to subscribe with");
+  assert.deepEqual(readAvailability({ available: true, subscribed: false, key: "short" }), { ...off, subscribed: false }, "not a P-256 key");
+  assert.deepEqual(readAvailability({ available: true, subscribed: false, key: "%%%" }), { ...off, subscribed: false }, "not base64url");
+  assert.deepEqual(readAvailability({ available: "true", key }), { ...off, subscribed: false });
+  for (const nothing of [null, undefined, "x", 7]) assert.deepEqual(readAvailability(nothing), { ...off, subscribed: false });
+});
+
+test("what the screens show: nothing while off unless this browser is still saved (paused)", () => {
+  const s = { support: "ready", available: true, subscribed: false, permission: "default" } as const;
+  assert.equal(pushPhase(s), "off");
+  assert.equal(pushPhase({ ...s, subscribed: true }), "on");
+  assert.equal(pushPhase({ ...s, permission: "denied" }), "denied");
+  assert.equal(pushPhase({ ...s, support: "needs-install" }), "install");
+  assert.equal(pushPhase({ ...s, support: "unsupported" }), "hidden");
+  assert.equal(pushPhase({ ...s, available: false }), "hidden");
+  assert.equal(pushPhase({ ...s, available: false, permission: "denied" }), "hidden");
+  assert.equal(pushPhase({ ...s, available: false, support: "needs-install" }), "hidden");
+  assert.equal(pushPhase({ ...s, available: false, subscribed: true }), "paused");
 });
 
 test("whose subscription this browser holds, for whoever is signed in now", () => {

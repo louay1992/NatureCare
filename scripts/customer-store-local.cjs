@@ -2,10 +2,10 @@
 // An isolated server for the customer store, for local and CI browser tests and previews: the real migration chain in
 // an in-memory PostgreSQL (PGlite, through tests/goals-fixture.cjs), synthetic people and products only, and a small
 // HTTP front that answers the calls the store makes (the guest read and photo signing; and, for a signed-in customer,
-// the customer-auth Edge Function, Auth's verify and logout, the customer_* functions as her, and send-push's VAPID key),
-// and serves the exported web app with its deep links, its worker and its manifest. Sign-in uses the database's own
-// one-time codes ('fixed' provider: the code comes back as demo_code, as in a preview). It never talks to a hosted
-// server: no key, no production data.
+// the customer-auth Edge Function, Auth's verify and logout, and the customer_* functions as her, push's state and key
+// included, with its switch at /__local/push-available), and serves the exported web app with its deep links, its
+// worker and its manifest. Sign-in uses the database's own one-time codes ('fixed' provider: the code comes back as
+// demo_code, as in a preview). It never talks to a hosted server: no key, no production data.
 //
 //   node scripts/customer-store-local.cjs [--port 8787] [--dist apps/customer/dist]
 //
@@ -235,7 +235,10 @@ async function main() {
   // Auth, locally: a verified sign-in leaves a one-time token; Auth's verify turns it into a session whose access token
   // names her user and session (unsigned: this server alone reads it).
   const tokens = new Map();
-  const VAPID_PUBLIC = require("node:crypto").createECDH("prime256v1").generateKeys().toString("base64url");
+  // The VAPID public key customer_push_status hands out while push is available: this server's own, made at start (the
+  // journeys' browsers fake the push service, so nothing is ever sent with it).
+  await c.raw("insert into push_config(key, value) values ('vapid_public', $1) on conflict (key) do update set value = excluded.value",
+    [require("node:crypto").createECDH("prime256v1").generateKeys().toString("base64url")]);
   const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
   const jwt = (claims) => `${b64({ alg: "none", typ: "JWT" })}.${b64(claims)}.local`;
   const claimsOf = (req) => {
@@ -322,9 +325,17 @@ async function main() {
         token_type: "bearer", expires_in: 3600, expires_at: exp, refresh_token: session, user });
     }
     if (url.pathname === "/auth/v1/logout") { res.writeHead(204, cors); return res.end(); }
-    // send-push's GET (supabase/functions/send-push): the VAPID public key a browser subscribes with. A key of this
-    // server's own, made at start: the journeys' browsers fake the push service, so nothing is ever sent with it.
-    if (url.pathname === "/functions/v1/send-push" && req.method === "GET") return reply(200, { key: VAPID_PUBLIC });
+    // The owner's switch for customer push (20261224050500), here only: on, customer_push_status says available and
+    // hands out the key; off (as at start, and as in production until the owner turns it on), the store offers nothing.
+    if (url.pathname === "/__local/push-available" && req.method === "POST") {
+      const { on } = await json();
+      await serial(async () => {
+        await c.db.exec("reset role");
+        await c.db.query("update naturecare_private.customer_push_settings set enabled = $1, function_url = case when $1 then $2 else null end",
+          [!!on, "https://localpush.supabase.co/functions/v1/customer-push"]);
+      });
+      return reply(200, { ok: true, on: !!on });
+    }
     // What the database holds of the customers' push subscriptions (20261224050000), for the journeys. Here only.
     if (url.pathname === "/__local/push" && req.method === "GET") {
       const rows = await serial(async () => {

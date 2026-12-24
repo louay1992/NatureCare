@@ -15,9 +15,11 @@ test('customer push | a subscription saved with consent belongs to the last cust
  const rows=async()=>(await c.raw(`select a.phone,s.endpoint,s.consent_version,s.categories from naturecare_private.customer_push_subscriptions s
    join customer_accounts a on a.id=s.account_id order by s.endpoint`));
 
- assert.deepEqual(await status(huda,sub(1).endpoint),{subscribed:false,categories:{orders:true}});
+ // Saving needs the feature available (20261224050500, tests/customer-push-available.test.cjs).
+ await c.raw("update naturecare_private.customer_push_settings set enabled=true,function_url='https://abcdefgh.supabase.co/functions/v1/customer-push'");
+ assert.deepEqual(await status(huda,sub(1).endpoint),{available:true,subscribed:false,categories:{orders:true},key:null});
  assert.deepEqual(await save(huda,sub(1)),{ok:true});
- assert.deepEqual(await status(huda,sub(1).endpoint),{subscribed:true,categories:{orders:true}});
+ assert.deepEqual(await status(huda,sub(1).endpoint),{available:true,subscribed:true,categories:{orders:true},key:null});
  assert.deepEqual((await rows()).map(r=>[r.phone,r.endpoint,r.consent_version]),[['0944300201',sub(1).endpoint,'orders-v1']]);
 
  // The same browser, now signed in as Rami: the endpoint moves to him, Huda keeps nothing of it.

@@ -35,8 +35,8 @@ test('customer push | the review rules',async t=>{
  const save=(who,s)=>call(who,'select customer_save_push_subscription($1,$2,$3,$4)',[s.endpoint,s.p256dh,s.auth,'orders-v1']);
 
  const huda=await customer('0944300501','هدى');
+ await c.raw("update naturecare_private.customer_push_settings set enabled=true,function_url='https://abcdefgh.supabase.co/functions/v1/customer-push'");
  await save(huda,sub(1));
- await c.raw('update naturecare_private.customer_push_settings set enabled=true');
 
  await t.test('«العنوان مغلق» then the note a moment later, at night: she is still told at once',async()=>{
   const o=await place(huda,'0944300501',id(9501));

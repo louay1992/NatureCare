@@ -21,9 +21,11 @@ test('customer push | due pushes are claimed once, checked again, settled, and r
  const status=(o,s)=>c.call('cap1','select set_order_status($1,$2,null)',[o,s]);
  const rows=async o=>c.raw('select id::int,kind,dropped,sent_at is not null sent,attempts,claimed_at is not null claimed from naturecare_private.customer_push_outbox where order_id=$1 order by id',[o]);
  const huda=await customer('0944300401','هدى'),rami=await customer('0944300402','رامي');
+ // Saving needs the feature available (20261224050500); the tick below starts again without a function address.
+ await c.raw("update naturecare_private.customer_push_settings set enabled=true,function_url='https://abcdefgh.supabase.co/functions/v1/customer-push'");
  for(const [who,n] of [[huda,1],[huda,2],[rami,3]])
   await call(who,'select customer_save_push_subscription($1,$2,$3,$4)',[sub(n).endpoint,sub(n).p256dh,sub(n).auth,'orders-v1']);
- await c.raw("update naturecare_private.customer_push_settings set enabled=true,quiet_from='00:00',quiet_to='00:00'");
+ await c.raw("update naturecare_private.customer_push_settings set enabled=true,function_url=null,quiet_from='00:00',quiet_to='00:00'");
  const a=await place(huda,'0944300401',id(9401)),b=await place(huda,'0944300401',id(9402));
 
  await t.test('only the service role claims',async()=>{

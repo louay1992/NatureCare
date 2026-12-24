@@ -4,7 +4,8 @@
 // (addInitScript): PushManager hands out an endpoint on https://fcm.googleapis.com/fcm/send/… with its keys, and
 // Notification.requestPermission answers as the journey says. The service worker itself (public/sw.js) is the real one,
 // registered by the store at /sw.js.
-//   - nothing is asked at a first visit; after her order the card asks; «نعم، أخبرني» saves this browser for her (the
+//   - while the owner has notifications off (customer_push_status says not available), neither the card nor the row shows;
+//   - once on, nothing is asked at a first visit; after her order the card asks; «نعم، أخبرني» saves this browser for her (the
 //     endpoint and the consent's version reach the database) and the check says «سنخبرك بتحديثات طلبك»;
 //   - «طلباتي»'s switch removes it (the server first, then the browser);
 //   - «ليس الآن» hides it, after a reload and on her next order too;
@@ -12,7 +13,9 @@
 //   - signing out removes it from the server and the browser; the next customer on this browser is asked again, and
 //     nothing is saved for him until he says yes;
 //   - an iPhone in Safari, not opened from the home screen, gets the steps to add it, and is told it cannot work otherwise;
-//   - at 320, 390, 768 and 1280 px the card's buttons stay on screen.
+//   - turned off again: a browser still saved reads as paused in «طلباتي», with «إزالة»; a yes that meets the switch
+//     turned off (PUSH_OFF) says they are paused, keeps nothing and never shows a generic error;
+//   - at 320, 390, 768 and 1280 px the card's buttons and «تابع طلبك» stay on screen.
 // Screenshots go to $SHOTS (if set). A group of its own (customer-check.yml's journeys matrix).
 //
 //   (cd apps/customer && ./scripts/export-local.sh) && node --test apps/customer/e2e/push.e2e.cjs
@@ -91,6 +94,8 @@ const id = (page, testId) => page.getByTestId(testId);
 const shot = async (page, name) => { if (!SHOTS) return; await page.waitForTimeout(600); await page.screenshot({ path: path.join(SHOTS, `push-${name}.png`) }); };
 /** What the database holds of the customers' subscriptions. */
 const held = async () => (await fetch(`${BASE}/__local/push`)).json();
+/** The owner's switch (customer_push_settings: enabled with its function), as the local server keeps it. */
+const available = async (on) => assert.equal((await fetch(`${BASE}/__local/push-available`, { method: "POST", body: JSON.stringify({ on }) })).status, 200);
 const fakeSub = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("__fake_push_sub") || "null"));
 
 async function signIn(page, number, name = "زبون الإشعارات") {
@@ -117,6 +122,24 @@ async function order(page, number) {
   await id(page, "checkout-done").waitFor();
 }
 const inside = (box, width, height) => !!box && box.x >= 0 && box.x + box.width <= width + 0.5 && box.y >= 0 && box.y + box.height <= height + 0.5;
+
+test("while the owner has notifications off, neither the card nor the row offers them", async () => {
+  await available(false);
+  const { context, page, errors, calls } = await phone();
+  await order(page, "0944500008");
+  await page.waitForTimeout(1500);
+  assert.equal(await id(page, "push-card").count(), 0, "no card after her order");
+  await page.goto(`${BASE}/orders`);
+  await id(page, "orders-tabs").waitFor();
+  await page.waitForTimeout(1200);
+  assert.equal(await id(page, "push-row").count(), 0, "no row in «طلباتي»");
+  assert.equal(await page.evaluate(() => window.__asked || 0), 0);
+  assert.equal(calls.filter((c) => c.name === "customer_save_push_subscription").length, 0);
+  assert.ok(calls.some((c) => c.name === "customer_push_status" && c.body.p_endpoint === null), "the store asked whether they are on");
+  assert.deepEqual(errors, []);
+  await context.close();
+  await available(true);
+});
 
 test("nothing at a first visit; after her order «نعم، أخبرني» saves this browser for her; «طلباتي»'s switch removes it", async () => {
   const { context, page, errors, calls } = await phone();
@@ -154,7 +177,7 @@ test("nothing at a first visit; after her order «نعم، أخبرني» saves 
   await id(page, "checkout-done-follow").click();
   await page.goto(`${BASE}/orders`);
   await id(page, "push-row").waitFor();
-  await id(page, "push-row-detail").filter({ hasText: "مفعّلة على هذا المتصفح" }).waitFor();
+  await id(page, "push-row-detail").filter({ hasText: "مفعّلة على هذا الجهاز" }).waitFor();
   assert.equal(await id(page, "push-row-switch").getAttribute("aria-checked"), "true");
   await shot(page, "390-orders-on");
   const box = await id(page, "push-row-switch").boundingBox();
@@ -168,7 +191,7 @@ test("nothing at a first visit; after her order «نعم، أخبرني» saves 
   await shot(page, "390-orders-off");
   // On again from the row itself: her tap on the switch is her yes.
   await id(page, "push-row-switch").click();
-  await id(page, "push-row-detail").filter({ hasText: "مفعّلة على هذا المتصفح" }).waitFor();
+  await id(page, "push-row-detail").filter({ hasText: "مفعّلة على هذا الجهاز" }).waitFor();
   assert.equal((await held()).filter((r) => r.phone === "0944500001").length, 1);
   assert.deepEqual(errors, []);
   await context.close();
@@ -180,6 +203,8 @@ test("«ليس الآن» hides the card, after a reload and on her next order t
   await id(page, "push-card").waitFor();
   await id(page, "push-later").click();
   await id(page, "push-card").waitFor({ state: "detached" });
+  await page.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "checkout-done-follow", "the focus goes to «تابع طلبك», not the page");
   assert.equal(await page.evaluate(() => window.__asked || 0), 0, "the browser was never asked");
   await page.reload();
   await page.waitForTimeout(800);
@@ -209,11 +234,15 @@ test("the browser's refusal says how to allow it again, in the card and in «ط�
   await id(page, "push-row-detail").filter({ hasText: "المتصفح يمنعها" }).waitFor();
   await id(page, "push-row-switch").click();
   await id(page, "push-denied").waitFor();
+  // «تحقّق مجدداً» while the browser still refuses says so.
+  await id(page, "push-denied-retry").click();
+  await id(page, "push-still-denied").waitFor();
+  assert.match(await id(page, "push-still-denied").innerText(), /ما زال المتصفح يمنعها/);
   await shot(page, "360-orders-denied");
   // She allowed it in the browser's settings: «تحقّق مجدداً» goes through.
   await page.evaluate(() => { localStorage.setItem("__fake_push_answer", "granted"); localStorage.setItem("__fake_push_perm", "granted"); });
   await id(page, "push-denied-retry").click();
-  await id(page, "push-row-detail").filter({ hasText: "مفعّلة على هذا المتصفح" }).waitFor();
+  await id(page, "push-row-detail").filter({ hasText: "مفعّلة على هذا الجهاز" }).waitFor();
   assert.equal((await held()).filter((r) => r.phone === "0944500003").length, 1);
   assert.deepEqual(errors, []);
   await context.close();
@@ -271,7 +300,7 @@ test("an iPhone in Safari, not from the home screen: the steps to add the store,
   await context.close();
 });
 
-test("the card's buttons stay on screen at 320, 390, 768 and 1280 px", async () => {
+test("the card's buttons and «تابع طلبك» stay on screen at 320, 390, 768 and 1280 px", async () => {
   const { context, page, errors } = await phone(390, 844);
   await order(page, "0944500007");
   await id(page, "push-card").waitFor();
@@ -286,7 +315,55 @@ test("the card's buttons stay on screen at 320, 390, 768 and 1280 px", async () 
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no sideways scroll at ${width}px`);
     await shot(page, `${width}-card`);
+    // The order's own way on is on screen without scrolling: the card sits under it.
+    await page.evaluate(() => { for (const el of document.querySelectorAll('[data-testid="checkout-done"], [data-testid="checkout-done"] *')) if (el.scrollTop) el.scrollTop = 0; });
+    await page.waitForTimeout(200);
+    assert.ok(inside(await id(page, "checkout-done-follow").boundingBox(), width, height), `«تابع طلبك» on screen at ${width}px`);
   }
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test("turned off again: a browser still saved reads as paused, with «إزالة»; a yes that meets the switch off keeps nothing", async () => {
+  await available(true);
+  const { context, page, errors, calls } = await phone();
+  await order(page, "0944500009");
+  await id(page, "push-yes").click();
+  await id(page, "push-title").filter({ hasText: "سنخبرك بتحديثات طلبك" }).waitFor();
+  const sub = await fakeSub(page);
+  await available(false);
+  await page.goto(`${BASE}/orders`);
+  await id(page, "push-row-detail").filter({ hasText: "متوقفة مؤقتاً من المتجر" }).waitFor();
+  assert.match(await id(page, "push-row-detail").innerText(), /ما زال محفوظاً/);
+  await id(page, "push-row-remove").waitFor();
+  await shot(page, "390-orders-paused");
+  await id(page, "push-row-switch").click();
+  await id(page, "push-row-detail").filter({ hasText: "لا شيء محفوظ لهذا الجهاز" }).waitFor();
+  assert.deepEqual(calls.filter((c) => c.name === "customer_remove_push_subscription").map((c) => c.body), [{ p_endpoint: sub.endpoint }]);
+  assert.deepEqual((await held()).filter((r) => r.endpoint === sub.endpoint), [], "removed while off");
+  assert.equal(await fakeSub(page), null);
+  await page.reload();
+  await id(page, "orders-tabs").waitFor();
+  await page.waitForTimeout(1200);
+  assert.equal(await id(page, "push-row").count(), 0, "nothing saved and off: nothing shown");
+
+  // The card was offered while on; the owner turns it off before her yes: PUSH_OFF at saving says paused, keeps nothing.
+  await available(true);
+  await order(page);
+  await id(page, "push-card").waitFor();
+  await available(false);
+  const saves = calls.filter((c) => c.name === "customer_save_push_subscription").length;
+  await id(page, "push-yes").click();
+  await id(page, "push-title").filter({ hasText: "الإشعارات متوقفة الآن" }).waitFor();
+  assert.doesNotMatch(await id(page, "push-card").innerText(), /تعذّر/, "never a generic error");
+  assert.equal(calls.filter((c) => c.name === "customer_save_push_subscription").length, saves, "the key comes with the state: nothing is sent to save once it is off");
+  assert.equal((await held()).filter((r) => r.phone === "0944500009").length, 0);
+  assert.equal(await fakeSub(page), null, "nothing kept in the browser");
+  await shot(page, "390-card-paused");
+  await id(page, "push-later").click();
+  await id(page, "push-card").waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => localStorage.getItem("naturecare.customer.push.later")), null, "not her «ليس الآن»");
+  assert.deepEqual(errors, []);
+  await context.close();
+  await available(true);
 });

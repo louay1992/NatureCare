@@ -1,45 +1,66 @@
 // Her order notifications as one state the screens show (the consent card after her order, the row in «طلباتي»):
-//   checking → hidden (this browser cannot) | install (iPhone or iPad in a tab) | off | on | denied
+//   checking → hidden (this browser cannot, or the owner has notifications off) | paused (off, but this browser is still
+//              saved for her) | install (iPhone or iPad in a tab) | off | on | denied
 //   off → asking (the browser's question, then the server saving) → on | denied | off (question left unanswered) | failed
+//       | paused (turned off meanwhile: PUSH_OFF, nothing saved)
 //   on → stopping (the server forgets this browser, then the browser unsubscribes) → off | on with the reason it could not
 // Coming back to the page reads the state again (she may have allowed notifications in the browser's settings).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onReturn } from "./device";
 import { push } from "./push";
-import { showConsent, type PushPlatform, type PushState } from "./pushSupport";
+import { pushPhase, showConsent, type PushError, type PushPlatform } from "./pushSupport";
 
-export type PushPhase = "checking" | "hidden" | "install" | "off" | "asking" | "on" | "stopping" | "denied" | "failed";
+export type PushPhase = "checking" | "hidden" | "paused" | "install" | "off" | "asking" | "on" | "stopping" | "denied" | "failed";
 export type PushView = {
   phase: PushPhase;
   /** Why the last step did not go through (failed, or on after a switch-off the server did not hear). */
   error?: string;
   /** The browser's question was closed without an answer. */
   unanswered?: boolean;
+  /** «تحقّق مجدداً» found the browser still refusing. */
+  stillDenied?: boolean;
+  /** Paused: this browser is still saved for her (she may remove it). */
+  saved: boolean;
   platform: PushPlatform;
   standalone: boolean;
   /** At the first reading: whether the consent card may show at all (pushSupport.ts showConsent). */
   consent: boolean;
 };
 
-function phaseOf(state: PushState): PushPhase {
-  if (state.support === "unsupported") return "hidden";
-  if (state.support === "needs-install") return "install";
-  if (state.subscribed) return "on";
-  return state.permission === "denied" ? "denied" : "off";
+/** The last phase read on this tab, so a screen that opens again (Back, a reload) starts as it last was: a row that
+ *  will not show never takes room first, and one that will is there from the first frame (her list keeps its place). */
+const PHASE_KEY = "naturecare.customer.push.phase";
+const RESTING: PushPhase[] = ["hidden", "paused", "install", "off", "on", "denied"];
+function lastPhase(): PushPhase | null {
+  try {
+    const value = typeof window !== "undefined" ? window.sessionStorage.getItem(PHASE_KEY) as PushPhase | null : null;
+    return value && RESTING.includes(value) ? value : null;
+  } catch { return null; }
+}
+function keepPhase(phase: PushPhase) {
+  try { if (typeof window !== "undefined" && RESTING.includes(phase)) window.sessionStorage.setItem(PHASE_KEY, phase); } catch { /* this visit only */ }
 }
 
 export function usePush(active = true) {
-  // What the browser can do is known at once: a row that will not show never takes room first (her list keeps its place).
-  const [view, setView] = useState<PushView>(() => ({ phase: push.support() === "unsupported" ? "hidden" : "checking", platform: "desktop", standalone: false, consent: false }));
+  // What the browser can do is known at once; what the server says, as it last said on this tab.
+  const [view, setView] = useState<PushView>(() => ({ phase: push.support() === "unsupported" ? "hidden" : lastPhase() ?? "checking", saved: false,
+    platform: "desktop", standalone: false, consent: false }));
   const busy = useRef(false);
   const first = useRef(true);
-  const read = useCallback(async () => {
-    const state = await push.status().catch(() => null);
-    if (busy.current || !state) return;
-    const consent = showConsent({ support: state.support, subscribed: state.subscribed, dismissed: push.later(), permission: state.permission });
-    setView((v) => ({ phase: phaseOf(state), platform: state.platform, standalone: state.standalone, consent: first.current ? consent : v.consent }));
+  const shown = useRef(view);
+  useEffect(() => { shown.current = view; });
+  const read = useCallback(() => push.status().then((state) => {
+    if (busy.current) return;
+    const consent = showConsent({ support: state.support, available: state.available, subscribed: state.subscribed, dismissed: push.later(), permission: state.permission });
+    const phase = pushPhase(state);
+    keepPhase(phase);
+    setView((v) => ({ phase, saved: state.subscribed, platform: state.platform, standalone: state.standalone, consent: first.current ? consent : v.consent }));
     first.current = false;
-  }, []);
+  }, () => {
+    // Anything unexpected reads as not available: nothing is shown.
+    if (!busy.current) setView((v) => ({ ...v, phase: "hidden", consent: false }));
+    first.current = false;
+  }), []);
   useEffect(() => {
     if (!active) return;
     void read();
@@ -51,24 +72,29 @@ export function usePush(active = true) {
     if (busy.current) return;
     busy.current = true;
     const asked = push.enable();
-    setView((v) => ({ ...v, phase: "asking", error: undefined, unanswered: false }));
-    asked.then((answer) => setView((v) => ({ ...v, phase: answer === "on" ? "on" : answer === "denied" ? "denied" : "off", unanswered: answer === "dismissed" })))
-      .catch((error: Error) => setView((v) => ({ ...v, phase: "failed", error: error.message })))
+    const before = shown.current.phase;
+    setView((v) => ({ ...v, phase: "asking", error: undefined, unanswered: false, stillDenied: false }));
+    asked.then((answer) => setView((v) => ({ ...v, phase: answer === "on" ? "on" : answer === "denied" ? "denied" : "off",
+      unanswered: answer === "dismissed", stillDenied: answer === "denied" && before === "denied" })))
+      .catch((error: PushError) => setView((v) => (error.kind === "off" ? { ...v, phase: "paused", saved: false } : { ...v, phase: "failed", error: error.message })))
       .finally(() => { busy.current = false; });
   }, []);
 
   const disable = useCallback(() => {
     if (busy.current) return;
     busy.current = true;
+    const paused = shown.current.phase === "paused";
     setView((v) => ({ ...v, phase: "stopping", error: undefined }));
-    push.disable().then(() => setView((v) => ({ ...v, phase: "off" })))
-      .catch((error: Error) => setView((v) => ({ ...v, phase: "on", error: error.message })))
+    push.disable().then(() => setView((v) => ({ ...v, phase: paused ? "paused" : "off", saved: false })))
+      .catch((error: Error) => setView((v) => ({ ...v, phase: paused ? "paused" : "on", error: error.message })))
       .finally(() => { busy.current = false; });
   }, []);
 
   /** «ليس الآن»: kept on the device; the card does not come back on a later order. */
   const putOff = useCallback(() => { push.putOff(); setView((v) => ({ ...v, consent: false })); }, []);
+  /** The card goes without remembering anything (paused: not her choice). */
+  const close = useCallback(() => setView((v) => ({ ...v, consent: false })), []);
 
-  return { view, enable, disable, putOff, recheck: read };
+  return { view, enable, disable, putOff, close, recheck: read };
 }
 export type PushController = ReturnType<typeof usePush>;
