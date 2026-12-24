@@ -277,7 +277,7 @@ test("nonce refresh is single-use and never reaches the queue regardless of send
   }
 });
 
-test("only verified rejections can use a short carrier label, with no free text in results",()=>{
+test("short carrier rejections require a verified order and never expose free text",()=>{
   const {check}=require("../supabase/functions/telecom-worker/handler.js");
   for(const [service,carrier,productId] of [["syriatel","Syriatel",100000679],["mtn","MTN",100000680],
     ["syriatel_bill","Syriatel",100000681],["mtn_bill","MTN",100000682]]){
@@ -300,6 +300,27 @@ test("only verified rejections can use a short carrier label, with no free text 
       assert.deepEqual(catalog([{...p,name:carrier}]),{});
       assert.deepEqual(catalog([{...p,params:["محفظة"]}]),{});
     }
+  }
+});
+
+test("prepaid confirmations match a bare carrier only with the original order and a transfer reference",()=>{
+  const {check}=require("../supabase/functions/telecom-worker/handler.js");
+  for(const [service,carrier,productId] of [["syriatel","Syriatel",100000679],["mtn","MTN",100000680]]){
+    const job={id:id(705),service,name:carrier+" · مسبق الدفع (وحدات)",quantity:50,unit:"1.07",phone:"0999000111",order:"ORDER_1"};
+    const row={status:"accept",product_name:carrier,order_id:job.order,quantity:"50",price:"53.50",
+      data:{playerId:job.phone},replay_api:["000123456"]};
+    const run=(delta={},j=job)=>check(j,{status:"OK",data:[{...row,...delta}]});
+    assert.deepEqual(run(),["accept",job.order,"000123456","53.50",null]);
+    assert.deepEqual(run({product_id:String(productId),order_uuid:job.id,quantity:50,currency:"SYP",
+      replay_api:[{transaction_id:"EXT_42"}]}),["accept",job.order,"EXT_42","53.50","SYP"]);
+    for(const delta of [{order_id:"OTHER"},{order_uuid:id(706)},{product_id:productId+2},{product_id:[productId]},
+      {quantity:51},{data:{playerId:"0999000112"}},{price:0},{price:"-1"},{currency:"EUR"},
+      {product_name:carrier==="MTN"?"Syriatel":"MTN"},{product_name:carrier+" لاحق الدفع"},
+      ...[null,[],["1234567","7654321"],job.phone,"free text",{transfer_id:job.order}].map(replay_api=>({replay_api}))])
+      assert.equal(run(delta)[0],"mismatch");
+    for(const delta of [{order:null},{name:job.name+" "},{service:service+"_cash"},
+      {service:service+"_bill",name:carrier+" لاحق الدفع · لاحق الدفع (فاتورة)"}])
+      assert.equal(run({},{...job,...delta})[0],"mismatch");
   }
 });
 

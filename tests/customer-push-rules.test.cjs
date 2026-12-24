@@ -69,9 +69,11 @@ test('customer push | the review rules',async t=>{
   const o=await place(huda,'0944300501',id(9503));
   await atDamascus('12:00',()=>status(o,'in_delivery'));
   await atDamascus('12:00',()=>status(o,'no_answer'));
-  const [m]=(await service('select customer_push_claim(10)')).filter(x=>x.url==='/orders/'+o);
+  // The attempt is due at simulated noon, which may still be in the future on the runner.
+  const [m]=(await atDamascus('12:00:30',()=>service('select customer_push_claim(10)'))).filter(x=>x.url==='/orders/'+o);
+  assert.ok(m?.claim,'the failed delivery attempt was claimed before the newer note');
   await atDamascus('12:01',()=>c.call('cap1','select captain_set_public_note($1,$2)',[o,'سأعود بعد ساعة']));
-  await service('select customer_push_settle($1)',[JSON.stringify({claim:m.claim,results:[{id:m.id,sent:false,error:'HTTP_500'}]})]);
+  await atDamascus('12:01:30',()=>service('select customer_push_settle($1)',[JSON.stringify({claim:m.claim,results:[{id:m.id,sent:false,error:'HTTP_500'}]})]));
   const rows=await queued(o);
   assert.equal(rows.find(r=>r.id===m.id).dropped,'superseded');
   assert.deepEqual(rows.filter(r=>!r.dropped&&!r.sent).map(r=>r.kind),['note']);

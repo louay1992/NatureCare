@@ -104,3 +104,97 @@ test('existing holds reconcile exactly once using the original currency, without
  await manage('match_credit',reversal);
  assert.equal((await panel()).summary.due,110.4);
 });
+
+test('prepaid recovery checks four existing orders only, even after the owner removes a tier',async t=>{
+ const db=new PGlite(); t.after(()=>db.close());
+ await bootstrap(db);
+ const {one,as,uid,reset,provider}=await seedTelecom(db,{live:true});
+ // Drop the fixture's manual MTN tariff before setting up the automatic rules.
+ await db.query("delete from naturecare_private.telecom_tariffs where provider_id=$1",[provider]);
+ const email='prepaid@example.test';
+ await seedAccount(db,email);
+ await db.query('insert into subscription_owners(user_id) values($1)',[userId(email)]);
+ const pid=await one("select provider_id from naturecare_private.telecom_connectors where alias='PRIMARY'");
+ const carriers={syriatel:'Syriatel',mtn:'MTN'};
+ const catalog=Object.fromEntries(Object.entries(carriers).map(([service,carrier])=>
+   [service,{name:carrier+' · مسبق الدفع (وحدات)',min:10,max:5000,price:'1.07'}]));
+ await db.exec("update naturecare_private.telecom_providers set enabled=true");
+ await one("select telecom_catalog('PRIMARY',$1)",[catalog]);
+ const owner=async()=>{
+   await db.exec('reset role; set role authenticated');
+   await one("select set_config('request.jwt.claims',$1,false)",[claims(email)]);
+ };
+ const pricing=(service,quantities,version)=>one('select telecom_save_pricing($1,$2)',[pid,
+   {service,quantities,version,enabled:true,currency:'SYP',face_per_unit:1,fx:1,step:1,bps:500,expected_price:'1.07'}]);
+ await owner();
+ const versions={};
+ for(const service of Object.keys(carriers)){
+   await one('select telecom_save_units($1,$2)',[pid,{service,currency:'SYP',face_per_unit:1,
+     product_name:catalog[service].name,evidence:'isolated test',valid_until:new Date(Date.now()+86400000).toISOString(),enabled:true}]);
+   versions[service]=(await pricing(service,[10,50])).version;
+ }
+ await one('select telecom_set_live($1,$2)',[pid,{live:true}]);
+ await as('marketer');
+ const home=()=>one('select telecom_home_v2()');
+ const before=await home();
+ assert.equal(before.tariffs.length,4);
+ for(const [i,tier] of before.tariffs.entries()){
+   await one("select telecom_reserve($1,$2,$3,'0999000111',$4,$5)",[id(970+i),tier.service,tier.amount,tier.version,uid('marketer')]);
+ }
+ const held=await home();
+ assert.equal(held.held,138);
+ await reset();
+ const orders=new Map();
+ for(const [i,job] of (await one('select telecom_claim()')).entries()){
+   const order='EXT_'+i;
+   assert.equal(await one('select telecom_begin_send($1,$2)',[job.id,job.lease]),true);
+   assert.equal(await one('select telecom_record_order($1,$2,$3)',[job.id,job.lease,order]),true);
+   await one("select telecom_complete($1,$2,'mismatch')",[job.id,job.lease]);
+   orders.set(job.id,{...job,order,ref:'0002000'+i});
+ }
+ assert.equal(orders.size,4);
+ await owner();
+ for(const service of Object.keys(carriers)) await pricing(service,[50],versions[service]);
+ const key='b'.repeat(64),lookups=[],confirmations=[];
+ const rpc=(name,args)=>one('select '+name+'('+Object.keys(args).map((k,i)=>k+'=> $'+(i+1)).join(',')+')',Object.values(args));
+ const run=handler({env:k=>({TELECOM_WORKER_SECRET:key,MAHATAPLUS_API_TOKEN:'fixture'})[k],
+   rpc:(name,args)=>{
+     assert.ok(['telecom_claim','telecom_channels','telecom_confirm_cost','telecom_complete'].includes(name));
+     if(name==='telecom_confirm_cost')confirmations.push(args);
+     return rpc(name,args);
+   },
+   request:async url=>{
+     lookups.push(url.pathname);
+     assert.equal(url.pathname,'/client/api/check');
+     assert.equal(url.searchParams.get('uuid'),'1');
+     const job=orders.get(url.searchParams.get('orders').slice(1,-1));
+     return Response.json({status:'OK',data:[{status:'accept',order_id:job.order,quantity:job.quantity,
+       product_name:carriers[job.service],data:{playerId:job.phone},price:job.quantity===10?'10.70':'53.50',replay_api:[job.ref]}]});
+   }});
+ await db.exec("reset role; update naturecare_private.telecom_dispatch set next_at=now(); set role service_role");
+ const poll=()=>run(new Request('https://local.invalid',{method:'POST',headers:{'x-telecom-key':key}}));
+ assert.equal((await poll()).status,204);
+ assert.equal(confirmations.length,4);
+ for(const args of confirmations)await rpc('telecom_confirm_cost',args);
+ assert.equal((await poll()).status,204);
+ assert.deepEqual(lookups,Array(4).fill('/client/api/check'));
+ await reset();
+ const rows=await db.query(`select t.id,t.status,t.provider_order_id,t.transfer_ref,d.next_at,r.cost,e.amount,l.kind
+   from naturecare_private.telecom_transfers t join naturecare_private.telecom_dispatch d using(id)
+   join naturecare_private.telecom_receipts r on r.transfer_id=t.id
+   join naturecare_private.telecom_provider_entries e on e.transfer_id=t.id
+   join naturecare_private.ledger_entries l on l.ref_id=t.id`);
+ assert.equal(rows.rows.length,4);
+ assert.equal(new Set(rows.rows.map(r=>r.id)).size,4);
+ for(const r of rows.rows){
+   const job=orders.get(r.id);
+   assert.deepEqual([r.status,r.provider_order_id,r.transfer_ref,r.next_at,r.kind],['accept',job.order,job.ref,null,'telecom_hold']);
+   assert.equal(Number(r.cost),job.quantity===10?10.7:53.5);
+   assert.equal(Number(r.amount),Number(r.cost));
+ }
+ await as('marketer');
+ const after=await home();
+ assert.equal(after.held,0);
+ assert.equal(after.available,held.available);
+ assert.deepEqual(after.tariffs.map(t=>t.amount),[50,50]);
+});
