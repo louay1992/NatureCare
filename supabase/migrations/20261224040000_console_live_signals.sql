@@ -82,6 +82,16 @@ begin
   return null;
 end $$;
 
+-- Whether the console hears this transaction. The body is parsed here (begin atomic), so the database records that the
+-- console depends on the signal core: docs/verification/team-chat-realtime-rollback.sql, which removes the core, stops
+-- with nothing changed until the console's own rollback has run, and an order write never meets a missing function.
+create function naturecare_private.console_rt_on() returns boolean
+language sql stable security definer set search_path = ''
+begin atomic
+  select not naturecare_private.live_signals_off() and naturecare_private.live_on('console');
+end;
+revoke all on function naturecare_private.console_rt_on() from public, anon, authenticated;
+
 -- Queues the changed ids of one section: three in a transaction, then the whole section once (id null). A null among the
 -- ids means a change that belongs to no record. The setting holds what this transaction queued: '' nothing, '*' the
 -- section, otherwise its ids, 37 characters each. A rolled-back savepoint takes it back with its signals.
@@ -116,7 +126,7 @@ revoke all on function naturecare_private.console_rt_signal(text, text, uuid[]) 
 create function naturecare_private.console_rt_orders() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if naturecare_private.live_signals_off() or not naturecare_private.live_on('console') then return null; end if;
+  if not naturecare_private.console_rt_on() then return null; end if;
   if tg_op = 'INSERT' then
     perform naturecare_private.console_rt_signal('orders', 'order',
       array(select n.id from rt_new n limit 4));
@@ -146,7 +156,7 @@ create trigger console_rt_orders_del after delete on public.orders referencing o
 create function naturecare_private.console_rt_order_rows() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if naturecare_private.live_signals_off() or not naturecare_private.live_on('console') then return null; end if;
+  if not naturecare_private.console_rt_on() then return null; end if;
   -- Each transition table exists only for the operations that have it.
   if tg_op = 'DELETE' then
     perform naturecare_private.console_rt_signal('orders', 'order', array(select distinct o.order_id from rt_old o limit 4));
@@ -171,7 +181,7 @@ create trigger console_rt_price_requests_upd after update on public.price_reques
 create function naturecare_private.console_rt_rows() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if naturecare_private.live_signals_off() or not naturecare_private.live_on('console') then return null; end if;
+  if not naturecare_private.console_rt_on() then return null; end if;
   perform naturecare_private.console_rt_signal(tg_argv[0], tg_argv[1], array(select n.id from rt_new n limit 4));
   return null;
 end $$;
@@ -197,7 +207,7 @@ create trigger console_rt_express_contract_upd after update on naturecare_privat
 create function naturecare_private.console_rt_express_events() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if naturecare_private.live_signals_off() or not naturecare_private.live_on('console') then return null; end if;
+  if not naturecare_private.console_rt_on() then return null; end if;
   perform naturecare_private.console_rt_signal('express', 'express', array(select distinct n.sale from rt_new n limit 4));
   return null;
 end $$;

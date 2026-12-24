@@ -4,7 +4,8 @@
 -- After it no console topic can be joined, so an open console goes back to its timed reads by itself; the other families
 -- (captain, seller, team) are exactly as they were. To silence the console without a rollback, switch the family off:
 --   update naturecare_private.live_switches set console = false where id;
--- It must run before docs/verification/team-chat-realtime-rollback.sql, which removes the signal core these triggers use.
+-- It must run before docs/verification/team-chat-realtime-rollback.sql, which removes the signal core these triggers use;
+-- that script fails with nothing changed while naturecare_private.console_rt_on() still depends on the core.
 begin;
 
 drop trigger if exists console_rt_orders_ins on public.orders;
@@ -30,6 +31,7 @@ drop function if exists naturecare_private.console_rt_orders();
 drop function if exists naturecare_private.console_rt_order_rows();
 drop function if exists naturecare_private.console_rt_rows();
 drop function if exists naturecare_private.console_rt_express_events();
+drop function if exists naturecare_private.console_rt_on();
 
 -- The signal core's own texts (20261220100000 and 20261220100100), verbatim; grants are kept by create or replace.
 create or replace function naturecare_private.live_on(p_family text) returns boolean

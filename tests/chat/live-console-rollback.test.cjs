@@ -29,7 +29,9 @@ test('console realtime rollback | the database is the one before the migration, 
   await bootstrapRealtime(before,{migrationFiles:chain.filter(f=>f<console_)});
   const applied=await state(db);
   assert.ok(applied.triggers.some(t=>t.n==='console_rt_orders_upd')&&'console' in applied.switches[0].s,'the migration ran');
-  await assert.rejects(db.exec(script('team-chat-realtime-rollback.sql')),/console-realtime-rollback/);
+  // That script's text is pinned by its md5 (scripts/realtime-production-apply.cjs), so the refusal is the database's own:
+  // console_rt_on() depends on the core.
+  await assert.rejects(db.exec(script('team-chat-realtime-rollback.sql')),e=>/depend on it/.test(e.message)&&/console_rt_on/.test(e.detail));
   await db.exec('rollback');
   assert.deepEqual(await state(db),applied,'the refused script changed nothing');
   await db.exec(script('console-realtime-rollback.sql'));
