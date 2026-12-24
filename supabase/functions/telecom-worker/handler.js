@@ -57,8 +57,8 @@ export function transferReference(payload, phone) {
   const labelled = /^(?:رقم (?:العملية|التحويل)|transaction id|transfer id)\s*[:#-]\s*([A-Za-z0-9_/-]{4,60})$/i.exec(text);
   return validRef(labelled?.[1] ?? (/^\d{7,32}$/.test(text) ? text : null), phone);
 }
-// The status endpoint shortens bill names. A bare carrier is never enough
-// for success. The full postpaid qualifier and a transfer reference are required.
+// Status can shorten a verified catalog name. A bill still needs the
+// postpaid qualifier. A prepaid alias needs a separate transfer reference.
 function matchesProduct(job, r, order) {
   if (r.product_name === job.name) return true;
   if (!job.order || job.order !== order) return false;
@@ -70,7 +70,11 @@ function matchesProduct(job, r, order) {
     return r.status === "wait" || r.status === "reject" ||
       (r.status === "accept" && !!transferReference(r.replay_api,job.phone));
   }
-  return r.status === "reject" && r.product_name === carrier;
+  if (r.product_name !== carrier) return false;
+  if (r.status === "reject") return true;
+  if (r.status !== "accept" || (job.service !== "syriatel" && job.service !== "mtn")) return false;
+  const ref = transferReference(r.replay_api,job.phone);
+  return !!ref && ref !== order;
 }
 
 // Do not persist provider text, numbers, references or secrets. Only an
