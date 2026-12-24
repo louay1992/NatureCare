@@ -73,6 +73,7 @@ jobs:
             commands: |
               node tests/console-exchanges-browser.cjs
               node tests/console-kept-lists-browser.cjs
+              node tests/console-release-browser.cjs
           - group: orders
             commands: |
               node tests/standalone-console-browser.cjs
