@@ -202,8 +202,9 @@ test('the site as it is built and published: the console starts with its guard, 
   }
   assert.ok(fs.existsSync(path.join(site,'console-start.js')));
   // Loaded later, by a worker, or by a name chosen while the console runs.
-  for(const name of ['console-backups.js','console-excel-worker.js','console-thumbnail-worker.js','vendor/exceljs.min.js','diagnostics-core.js','packages/naturecare-ui/src/ambience/index.js'])
+  for(const name of ['console-backups.js','console-excel-worker.js','console-thumbnail-worker.js','vendor/exceljs.min.js','diagnostics-core.js','live-core.js','captain-live.js','packages/naturecare-ui/src/ambience/index.js'])
     assert.ok(fs.existsSync(path.join(folder,name)),name);
-  for(const name of fs.readdirSync(folder))assert.doesNotMatch(name,/^(captain|owner-(app|dashboard|operations)|order|sw\.js|account-setup|console-start)/);
+  // Nothing of the other apps, but the live channel that the console shares with the captain's.
+  for(const name of fs.readdirSync(folder))assert.doesNotMatch(name,/^(captain(?!-live\.js$)|owner-(app|dashboard|operations)|order|sw\.js|account-setup|console-start)/);
   assert.match(fs.readFileSync(path.join(root,'netlify.toml'),'utf8'),/\[\[plugins\]\]\npackage = "\.\/plugins\/netlify-plugin-console-release"/);
 });

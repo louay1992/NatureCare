@@ -126,6 +126,20 @@ const FAILED='تعذّر تحميل اللوحة. تحقّق من الإنترن
    missing.clear();await context.close();
   }
 
+  // A script the console adds while it runs asks for itself again (console-live-view.js): losing one never takes the page away.
+  {
+   const {context,page}=await open();
+   await page.addInitScript(()=>addEventListener('DOMContentLoaded',()=>{
+    const added=document.createElement('script');added.src='/live-lost.js';added.onerror=()=>{window.lost=document.readyState;};document.head.append(added);
+   }));
+   await page.goto(base+'/console');
+   await page.getByRole('heading',{name:'دخول الإدارة'}).waitFor();
+   await page.waitForTimeout(300);
+   assert.equal(await page.evaluate(()=>window.lost),'interactive','lost before the page had loaded');
+   assert.equal(pages(),1);
+   await context.close();
+  }
+
   // The practice page has the same start.
   {
    const {context,page}=await open();

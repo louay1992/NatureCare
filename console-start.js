@@ -74,7 +74,8 @@
       style.dataset.again = '';
       tag.replaceWith(style);
     }
-    if (!(tag instanceof HTMLScriptElement)) return;
+    // `async` is true for a script that the running console added: it asks for its own again (console-live-view.js).
+    if (!(tag instanceof HTMLScriptElement) || tag.async) return;
     asked ??= askAgain();
     asked.then(leaving => {
       if (leaving) return;
