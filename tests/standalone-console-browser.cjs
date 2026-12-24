@@ -250,6 +250,19 @@ window.supabase={createClient:()=>({
          await error.getByRole('button',{name:'إعادة المحاولة'}).click();
          await editor.locator('[name="headline"]').waitFor();
          assert.equal(downloadsReads,2);
+         const row=editor.locator('[data-zone="journeys"]');
+         const eye=row.locator('[data-dl-act="visibility"]');
+         assert.equal(await editor.locator('[data-zone]').count(),8);
+         assert.equal(await eye.getAttribute('aria-label'),'إظهار التحدّيات');
+         await eye.press('Enter');
+         assert.equal(await eye.getAttribute('aria-label'),'إخفاء التحدّيات');
+         assert.equal(await eye.getAttribute('aria-pressed'),'true');
+         assert.equal(await eye.evaluate(el=>el===document.activeElement),true);
+         await row.locator('[data-dl-act="down"]').click();
+         assert.equal(await editor.locator('[data-zone]').nth(1).getAttribute('data-zone'),'journeys');
+         await row.locator('[data-dl-act="up"]').click();
+         await eye.click();
+         assert.equal(await eye.getAttribute('aria-pressed'),'false');
          assert.equal(await editor.locator('[data-dl-act="publish"]').isDisabled(),true);
        }
      }
