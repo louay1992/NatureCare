@@ -49,6 +49,7 @@ test('captain realtime rollback | the script drops every trigger, function, poli
   assert.ok((await objects(db)).policies.includes('other_feature'));
   await db.exec("delete from realtime.messages");
   await db.exec(`update public.orders set note='after rollback' where id='${O}'`);
-  assert.equal((await db.query('select count(*)::int n from realtime.messages')).rows[0].n,0,'no signal after the rollback');
+  // Only the console's own signal (20261224040000), which has its own rollback, is left.
+  assert.equal((await db.query("select count(*)::int n from realtime.messages where topic not like 'console:%'")).rows[0].n,0,'no signal after the rollback');
  }finally{await db.close();}
 });

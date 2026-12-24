@@ -43,7 +43,8 @@ async function database(){
 after(async()=>{if(shared)await (await shared).close();});
 const sent=async(db,sql)=>{
  await db.exec('delete from realtime.messages');await db.exec(sql);
- return (await db.query('select topic,payload from realtime.messages order by inserted_at')).rows.map(m=>[m.topic,m.payload.kind,m.payload.id]);
+ // The console's own family (20261224040000) hears the same writes; tests/chat/live-console.test.cjs covers it.
+ return (await db.query("select topic,payload from realtime.messages where topic not like 'console:%' order by inserted_at")).rows.map(m=>[m.topic,m.payload.kind,m.payload.id]);
 };
 async function as(db,fn,topic=''){
  await db.exec('begin');
