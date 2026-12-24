@@ -3,7 +3,7 @@ export const intents = ['brief', 'order', 'reply', 'transfer', 'help'];
 export const maxQuestionLength = 400;
 const statuses = {
   new: 'جديد', assigned: 'مُسند إلى الكابتن', in_delivery: 'قيد التوصيل', no_answer: 'لم يجب الزبون',
-  closed: 'المحل مغلق', other: 'حالة تحتاج متابعة', delivered: 'مُسلّم', cancelled: 'ملغى', returned: 'مرتجع',
+  closed: 'الهاتف مغلق', other: 'حالة تحتاج متابعة', delivered: 'مُسلّم', cancelled: 'ملغى', returned: 'مرتجع',
 };
 const stages = {
   awaiting_handoff: 'بانتظار التسليم لشركة الشحن', handed_to_carrier: 'سُلّم لشركة الشحن', in_transit: 'بالطريق',
