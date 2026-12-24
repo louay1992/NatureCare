@@ -120,6 +120,7 @@ jobs:
               node tests/owner-operations-browser.cjs
               node tests/subscriber-onboarding-browser.cjs
               node tests/refresh-browser.cjs
+              node tests/reply-panel-refresh-browser.cjs
               node tests/offline-browser.cjs
               node tests/auth-browser.cjs
               node tests/diagnostics-browser.cjs
