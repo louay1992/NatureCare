@@ -11,6 +11,15 @@
 -- gap), down to the signal core alone: every section only drops what exists or puts back the earlier text.
 begin;
 
+-- 20261224040000_console_live_signals.sql is built on this signal core: its triggers on the orders call live_enqueue, so
+-- removing the core under them would stop every order write.
+do $$
+begin
+  if exists (select 1 from pg_catalog.pg_trigger where tgname = 'console_rt_orders_upd' and not tgisinternal) then
+    raise exception 'run docs/verification/console-realtime-rollback.sql first';
+  end if;
+end $$;
+
 -- 20261220100300_express_areas_next_change.sql
 -- express_areas back to the Express delivery migration (20261216190000) verbatim; grants are kept by create or replace.
 create or replace function public.express_areas() returns jsonb language sql stable security definer set search_path='' as $$

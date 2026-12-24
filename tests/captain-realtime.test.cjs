@@ -47,7 +47,8 @@ async function database({realtime}={}){
  return db;
 }
 const order=n=>id(9800+n);
-const messages=async db=>(await db.query('select topic,event,private,extension,payload from realtime.messages order by inserted_at,topic')).rows;
+// The console's own family (20261224040000) hears the same writes; tests/chat/live-console.test.cjs covers it.
+const messages=async db=>(await db.query("select topic,event,private,extension,payload from realtime.messages where topic not like 'console:%' order by inserted_at,topic")).rows;
 // One chain with the stub for the whole file; each test starts with an empty message table.
 let shared;
 const live=async()=>{shared??=database({realtime:true});const db=await shared;await db.exec('delete from realtime.messages');return db;};
