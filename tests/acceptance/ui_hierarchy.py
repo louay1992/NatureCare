@@ -1,4 +1,5 @@
 """The screen as uiautomator writes it, read back over adb."""
+import re
 import xml.etree.ElementTree as ET
 
 
@@ -11,3 +12,18 @@ def parse_hierarchy(xml):
         return ET.fromstring(xml.encode())
     except ET.ParseError:
         return None
+
+
+def close_emulator_dialog(root, adb):
+    """Presses «Wait» on Android's «System UI isn't responding» and the like, which a slow emulator draws over the app, and
+    says so; True when it did, so the caller reads the screen again (24 December 2026: runs 51572579646, 51572579712 and
+    51587678722 failed on it with the sign-in screen drawn behind). A dialog that names a NatureCare app, or none, stays:
+    an app of ours that stops responding is the journey's finding, never something to close quietly here."""
+    title = next((n.get("text") or "" for n in root.iter("node") if n.get("resource-id") == "android:id/alertTitle"), "")
+    wait = next((n for n in root.iter("node") if n.get("resource-id") == "android:id/aerr_wait"), None)
+    if wait is None or not title or "naturecare" in title.lower():
+        return False
+    l, t, r, b = map(int, re.findall(r"\d+", wait.get("bounds")))
+    adb("shell", "input tap %d %d" % ((l + r) // 2, (t + b) // 2), check=False)
+    print("the emulator's own dialog was closed with «Wait»:", title, flush=True)
+    return True

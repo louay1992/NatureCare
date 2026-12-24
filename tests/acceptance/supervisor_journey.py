@@ -9,7 +9,7 @@ screenshots and checks the server's state after each decision.
 import json, os, re, subprocess, sys, time, traceback
 from decimal import Decimal
 import xml.etree.ElementTree as ET
-from ui_hierarchy import parse_hierarchy
+from ui_hierarchy import close_emulator_dialog, parse_hierarchy
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -42,7 +42,7 @@ def dump():
         adb("shell", "uiautomator dump /sdcard/ui.xml", check=False)
         xml = adb("exec-out", "cat /sdcard/ui.xml", check=False)
         root = parse_hierarchy(xml)
-        if root is not None:
+        if root is not None and not close_emulator_dialog(root, adb):
             return root
         time.sleep(1)
     return ET.fromstring(b"<hierarchy/>")
@@ -826,7 +826,7 @@ def _():
     type_into("السبب", "Device stop check")
     hide_keyboard()
     tap("تأكيد الإيقاف", exact=True, timeout=20)
-    find("أُوقفت", timeout=30)
+    find("أُوقفت", timeout=30, back=True)
     shot("05a-member-stopped")
     tap("إعادة تفعيلها", exact=True, timeout=20)
     find("سبب إعادة التفعيل", timeout=20)
@@ -834,7 +834,7 @@ def _():
     type_into("السبب", "Back after leave")
     hide_keyboard()
     tap("تأكيد إعادة التفعيل", exact=True, timeout=20)
-    find("إلى العمل", timeout=30)
+    find("إلى العمل", timeout=30, back=True)
     shot("05c-member-restarted")
     events = psql("select string_agg(e.kind || ':' || e.source || ':' || coalesce(e.reason, ''), '|' order by e.id) "
                   "from naturecare_private.membership_events e join public.marketer_memberships m on m.id = e.member_id "
@@ -873,7 +873,7 @@ def _():
                        "join public.marketer_memberships m on m.id = t.member_id where m.phone = '%s' and t.cancelled_at is null" % member_phone))
     assert hours == 24, hours
     tap("إلغاء الترقية قبل سريانها", timeout=20)
-    find("أُلغيت الترقية قبل سريانها", timeout=30)
+    find("أُلغيت الترقية قبل سريانها", timeout=30, back=True)
     shot("08-deputy-cancelled")
     # NC355-10: promote again (a new operation id after the cancelled one), let it take effect on the isolated server,
     # then change the rate from her file: the new rate waits 24 hours and the current one stays until then.
@@ -1627,7 +1627,7 @@ def _():
     hide_keyboard()
     shot("21-move-reason")
     tap("نقلها الآن", exact=True, timeout=20)
-    find("فريقها الجديد", timeout=30)
+    find("فريقها الجديد", timeout=30, back=True)
     shot("22-moved")
     row = psql("select (m.team_id = '%s')::text || ':' || x.reason || ':' || x.source from public.marketer_memberships m "
                "join naturecare_private.membership_transfers x on x.member_id = m.id where m.phone = '0944000001'" % second)
