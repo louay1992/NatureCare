@@ -85,6 +85,15 @@ const stateMark=(state,online)=>{
 };
 
 /* ---------- the live sections ---------- */
+// The shared room and channel files. One that was lost on a weak network is asked for again, under another address since
+// a browser may keep the failure of the first; until then the section works as it did, by its own reads.
+const RETRY_MS=[3000,10000,30000];
+async function load(name,wanted){
+ for(let turn=0;wanted();turn++){
+  try{await import('./'+name+(turn?'?again='+turn:''));return;}
+  catch{await new Promise(done=>setTimeout(done,RETRY_MS[Math.min(turn,RETRY_MS.length-1)]));}
+ }
+}
 const NOTICE={
  order:['تغيّر هذا الطلب أثناء التعديل','احفظ بعد مراجعة آخر نسخة حتى لا يضيع التغيير الجديد.'],
  followup:['تغيّرت هذه المتابعة','افتح آخر نسخة لترى الموعد الجديد.','لم تعد هذه المتابعة في القائمة','سُلّم الطلب أو أُغلقت متابعته أو تغيّر قسمها.'],
@@ -280,8 +289,9 @@ export function consoleLive(host){
   async start(client){
    const turn=++starting;
    if(typeof client.channel!=='function')return;
-   await import('./live-core.js');await import('./captain-live.js');
-   if(turn!==starting)return;
+   const wanted=()=>turn===starting;
+   await load('live-core.js',wanted);await load('captain-live.js',wanted);
+   if(!wanted())return;
    online=navigator.onLine!==false;
    rooms=liveRooms({core:globalThis.NatureCareLive,clock,transport:globalThis.CaptainLive.createTransport(client),read,hear,state:heard});
    rooms.connected(online);shown();
@@ -319,5 +329,6 @@ export function consoleLive(host){
   express(panel){express=panel;follow();},
   /** The open record's row as last read, or null when it left the list. */
   row(name,id){const r=sections[name].slice().result;return [...(r?.fresh?.rows||[]),...(r?.rows||[])].find(x=>x.id===id&&!views[name].status().gone.includes(id))||null;},
-  stateMark,label:liveLabel,patch:patchHTML,tint};
+  // For a list that draws itself (Express): the same words, marks and in-place drawing.
+  stateMark,label:liveLabel,patch:patchHTML,tint,above:`<button type="button" class="live-new" hidden>${icon('caret-up')}<span class="live-new-text"></span></button>`};
 }

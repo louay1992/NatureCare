@@ -223,6 +223,16 @@ test('without the live line the section says so, reads every 30 seconds and catc
  await page.getByRole('button',{name:'وصل طلب جديد'}).waitFor();
 });
 
+test('a live file that did not load on a weak network is asked for again',async t=>{
+ const page=await open(t,'orders');
+ await live(page).waitFor();
+ await page.route('**/live-core.js',r=>r.abort(),{times:1});
+ await page.reload();
+ await page.locator('#page [data-row-order]').first().waitFor();
+ await page.waitForTimeout(4000);
+ assert.equal(await live(page).count(),1,'the section is live after the lost file came');
+});
+
 test('a section is listened to only while it is in view, and a page that is not live never joins',async t=>{
  const page=await open(t,'catalogue');
  await page.locator('#main[data-route="catalogue"]').waitFor();

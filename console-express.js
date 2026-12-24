@@ -1,6 +1,5 @@
 import { renderSettings } from "./console-express-settings.js";
 import { escapeHTML as E, money as M } from "./console-model.js";
-import { icon } from "./console-views.js";
 
 const phases = {
   regular: "عادي",
@@ -283,7 +282,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       <button id="ex-update">تحديث</button>
       ${snapshot && (!editing || !area) ? `<button id="ex-pause" class="${snapshot.paused ? "ex-paused" : ""}">${snapshot.paused ? "استئناف الاستقبال العام" : "إيقاف السريع في كل المناطق"}</button>` : ""}
     </div>
-    <p role="alert"></p>${live ? `<button type="button" class="live-new" hidden>${icon("caret-up")}<span class="live-new-text"></span></button>` : ""}<div id="ex-body"></div>`;
+    <p role="alert"></p>${live?.above || ""}<div id="ex-body"></div>`;
     dialog.scrollTop = 0;
     live?.express(watching);
     const find = (s) => dialog.querySelector(s);

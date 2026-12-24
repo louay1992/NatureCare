@@ -201,6 +201,18 @@ jobs:
         if: always()
         with: { name: console-pagination-screenshots, path: test-results/console-pagination/, if-no-files-found: ignore }
 
+  # The console's live sections (docs/console-realtime.ar.md): its own short job, about one minute after the build.
+  console-live-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" browser chromium
+      - run: npm run build && node tests/console-live-browser.cjs
+
   owner-recovery:
     runs-on: ubuntu-24.04
     steps:
