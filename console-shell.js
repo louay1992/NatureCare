@@ -94,10 +94,13 @@ export function watchViewport(){
   root.style.setProperty('--vvh',(vv?Math.round(vv.height):innerHeight)+'px');
   root.classList.toggle('kb-open',phone()&&(typing()||covered>80));
  };
- // When the keyboard opens after the focus (the usual order), bring the field back into view once the space settles.
- let settle;const resized=()=>{paint();clearTimeout(settle);settle=setTimeout(()=>{const a=document.activeElement;if(phone()&&typing()&&a?.isConnected)a.scrollIntoView({block:'center',behavior:'instant'});},120);};
+ // Bring the field into view after the focus, and again once the space settles when the keyboard opens after it (the usual
+ // order). One timer and one behaviour for both: an instant scroll over a smooth one under way was added to it on a busy
+ // page and left the field above the screen, while a second smooth one only changes where the first is going.
+ let settle;const reveal=after=>{clearTimeout(settle);settle=setTimeout(()=>{const a=document.activeElement;if(phone()&&typing()&&a?.isConnected)a.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});},after);};
+ const resized=()=>{paint();reveal(120);};
  vv?.addEventListener('resize',resized);vv?.addEventListener('scroll',paint);addEventListener('resize',resized);
- document.addEventListener('focusin',e=>{paint();if(phone()&&typing())setTimeout(()=>e.target.isConnected&&e.target.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'}),260);});
+ document.addEventListener('focusin',()=>{paint();if(phone()&&typing())reveal(260);});
  document.addEventListener('focusout',()=>setTimeout(paint,60));
  // The floating action shortens to its icon while the list scrolls down, and returns on the way up.
  let last=scrollY;
