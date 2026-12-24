@@ -85,6 +85,8 @@ async function open(t,hash,{size=DESK,setup=()=>{},arg,options={}}={}){
 const live=page=>page.locator('.topbar .live-state[data-state="live"]');
 const rowNumbers=page=>page.locator('#page [data-row-order]:visible').evaluateAll(rows=>[...new Set(rows.map(r=>Number(r.textContent.match(/#(\d{3})/)[1])))]);
 const reads=(page,name)=>page.evaluate(n=>window.calls.filter(c=>c[0]===n).length,name);
+// A section of Express rises 4 px while it opens: a place is measured once that is over.
+const settled=dialog=>dialog.evaluate(d=>Promise.allSettled(d.getAnimations({subtree:true}).filter(a=>a.animationName.startsWith('ex-')).map(a=>a.finished)));
 
 // Each test has its own page and its own server, so four run at a time.
 describe('the live sections of the console',{concurrency:4},()=>{
@@ -318,6 +320,7 @@ test('new Express orders land above the part being read without moving it, and t
  await page.evaluate(()=>{for(let n=0;n<30;n++)server.express.push({...server.express[0],id:uuid(210+n),order_no:210+n});signal('express','express');});
  const read=dialog.locator('details',{hasText:'#220'});
  await read.waitFor();
+ await settled(dialog);
  await read.evaluate(row=>row.scrollIntoView({block:'center'}));
  const place=()=>read.evaluate(row=>Math.round(row.getBoundingClientRect().top)),at=await place();
  await page.evaluate(()=>{server.express.unshift({...server.express[0],id:uuid(110),order_no:110},{...server.express[0],id:uuid(111),order_no:111});signal('express','express',uuid(110));});
@@ -559,6 +562,7 @@ test('an open Express order at the top of the list is not pushed down by a new o
  await dialog.locator('summary',{hasText:'#229'}).waitFor();
  const second=dialog.locator('details',{hasText:'#102'});
  await second.locator('summary').click();
+ await settled(dialog);
  await dialog.evaluate(d=>{d.scrollTop=0;});
  const place=()=>second.evaluate(row=>Math.round(row.getBoundingClientRect().top)),at=await place();
  await page.evaluate(()=>{server.express.unshift({...server.express[0],id:uuid(110),order_no:110});signal('express','express',uuid(110));});
