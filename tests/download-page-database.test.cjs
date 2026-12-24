@@ -46,7 +46,7 @@ test('download page SQL contracts on an isolated Netlify database', async t => {
     grant db_migrator to fn_pool;
     do $$begin execute format('grant create on database %I to db_migrator',current_database()); end$$;
     set role db_migrator;`);
-  await apply(target);
+  for (const file of migrations.filter(f => f >= target)) await apply(file);
   await db.exec('reset role; set role fn_pool');
   assert.equal(await one('select current_user'),'fn_pool');
 
@@ -159,5 +159,26 @@ test('download page SQL contracts on an isolated Netlify database', async t => {
     await assert.rejects(one('select * from practice_accounts'), {code: '42501'});
     await db.exec('reset role');
     assert.equal(await one("select name from practice_accounts where phone='0000000959'"),'تدريب');
+  });
+
+  await t.test('challenges follow save, publish, reorder, visibility and restore of older versions',async()=>{
+    await db.exec('set role fn_pool');
+    const order=['apps','journeys',...sections.filter(k=>k!=='apps')];
+    const off={...page,sections:order,hidden:['tools','journeys']};
+    const on={...off,hidden:['tools'],promo:{...page.promo,action:'journeys'}};
+    for (const bad of [
+      {...off,sections:order.slice(1)}, {...off,sections:[...sections,'order']},
+      {...off,sections:[...sections,'journeys','journeys']}, {...off,hidden:['journeys','journeys']},
+      {...off,promo:on.promo}, {...page,promo:on.promo}, {...page,hidden:['journeys']},
+    ]) await assert.rejects(manage('save',5,bad),{code:'PT400'});
+    assert.deepEqual((await manage('save',5,off)).draft,off);
+    assert.deepEqual(await live(),{});
+    assert.deepEqual((await manage('publish',6)).live,off);
+    assert.deepEqual((await manage('save',7,on)).draft,on);
+    assert.deepEqual(await live(),off);
+    assert.deepEqual((await manage('publish',8)).live,on);
+    assert.deepEqual((await manage('restore',9,null,1)).draft,page);
+    assert.deepEqual(await live(),on);
+    assert.deepEqual((await manage('publish',10)).live,page);
   });
 });
