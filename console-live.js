@@ -26,7 +26,7 @@ const WORDS={
 export function liveLabel(section,kind,n){
  const forms=WORDS[section][kind],rest=n%100;
  const said=n===1?forms[0]:n===2?forms[1]:n+' '+forms[rest>=3&&rest<=10?2:rest>=11?3:4];
- return kind==='new'?said:said+(kind==='left'?' من':'')+' هذا العرض';
+ return kind==='new'?said:said+(kind==='left'?' من':'')+' القائمة';
 }
 
 /* ---------- one quiet read against the rows on screen ---------- */

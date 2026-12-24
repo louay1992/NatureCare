@@ -125,7 +125,7 @@ test('an order that left the filtered view stays, marked, until the list is refr
  await page.keyboard.press('Escape');
  await page.waitForFunction(()=>!document.querySelector('#page [aria-busy="true"]'));
  await page.evaluate(()=>{server.order(159).status='delivered';signal('orders','order',uuid(159));});
- const button=page.getByRole('button',{name:'طلب خرج من هذا العرض · تحديث'});
+ const button=page.getByRole('button',{name:'طلب خرج من القائمة · تحديث'});
  await button.waitFor();
  assert.equal(await page.locator('#page tr.live-gone').count(),1);
  assert.equal((await rowNumbers(page))[1],159,'it keeps its place');
@@ -362,6 +362,232 @@ for(const width of [320,390,768,1024,1440])test('nothing overflows at '+width+' 
  await sheet.locator('.live-notice').evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished)));
  assert.deepEqual(await wide(),[]);
  assert.equal(await sheet.evaluate(s=>{const n=s.querySelector('.live-notice').getBoundingClientRect(),f=[...s.querySelectorAll('.sheet-footer')].pop().getBoundingClientRect();return n.top>=0&&n.bottom<=innerHeight&&n.bottom<=f.top+1;}),true,'in view, above the actions');
+});
+
+test('the phone strip stands above the shelf after typing, after turning the phone, and over the page in a short window',async t=>{
+ const page=await open(t,'orders',{size:{width:375,height:667}});
+ await live(page).waitFor();
+ const search=page.locator('#page input[type=search]:visible').first();
+ await search.focus();
+ await page.waitForFunction(()=>document.documentElement.classList.contains('kb-open'));
+ await page.evaluate(()=>{server.add(161);signal('orders','order',uuid(161));});
+ await page.locator('.live-strip.is-on').waitFor({state:'attached'});
+ await search.blur();
+ const clear=()=>page.waitForFunction(()=>{const b=document.querySelector('.live-strip .live-new').getBoundingClientRect(),shelf=document.querySelector('.orders-bar-end'),fixed=getComputedStyle(shelf).position==='fixed',edge=(fixed?shelf:document.querySelector('.tabbar')).getBoundingClientRect().top;
+  return Math.abs(b.bottom-edge)<2&&[.1,.5,.9].every(x=>document.elementFromPoint(innerWidth*x,b.top+b.height/2)?.closest('.live-strip'));},null,{timeout:3000});
+ await clear();
+ await page.setViewportSize({width:667,height:375});
+ await clear();
+ await page.setViewportSize({width:375,height:667});
+ await clear();
+});
+
+test('with the console\'s own «تقليل الحركة» a changed row is still marked',async t=>{
+ const page=await open(t,'orders',{setup:()=>localStorage.setItem('naturecare-console-appearance:f0000000-0000-4000-8000-123456789012',JSON.stringify({style:'modern',motion:'reduce'}))});
+ await live(page).waitFor();
+ await page.evaluate(()=>{server.order(158).captain='نور';signal('orders','order',uuid(158));});
+ const cell=page.locator('#page tr.live-changed > td').nth(1);
+ await cell.waitFor();
+ const colour=x=>getComputedStyle(x).backgroundColor;
+ assert.notEqual(await cell.evaluate(colour),await page.locator('#page tr[data-row-order]:not(.live-changed) > td').nth(20).evaluate(colour));
+});
+
+test('with the keyboard open the notice leaves the field being typed in and the save in view, and returns to the field',async t=>{
+ for(const [width,height,short] of [[320,568,300],[375,667,350]]){
+  const page=await open(t,'orders',{size:{width,height}}),sheet=page.locator('#sheet');
+  await live(page).waitFor();
+  await page.locator('#page .order-card').first().click();
+  await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+  await sheet.locator('[name=customer_address]').focus();
+  await page.setViewportSize({width,height:short});
+  await page.waitForTimeout(500);
+  await page.evaluate(()=>{server.order(160).captain='نور';signal('orders','order',uuid(160));});
+  const notice=sheet.locator('.live-notice');
+  await notice.waitFor();
+  await notice.evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished)));
+  const seen=await page.waitForFunction(()=>{const box=n=>n.getBoundingClientRect(),f=box(document.activeElement),n=box(document.querySelector('.live-notice')),s=box([...document.querySelectorAll('#sheet .sheet-footer')].pop());
+   return document.activeElement.name==='customer_address'&&f.top>=0&&f.bottom<=n.top+1&&n.bottom<=s.top+1&&s.bottom<=innerHeight+1;},null,{timeout:3000}).then(()=>true,()=>false);
+  assert.equal(seen,true,width+' px: the field, the notice and the save are all in view');
+  await page.setViewportSize({width,height});
+  await notice.getByText('الكابتن الآن: نور').waitFor();
+  await sheet.locator('[name=customer_phone]').focus();
+  await notice.getByRole('button',{name:'متابعة التعديل'}).click();
+  assert.equal(await page.evaluate(()=>document.activeElement.name),'customer_phone');
+ }
+});
+
+// [text, contrast against what is painted behind it, with the opacity of every ancestor] for each visible text.
+const contrast=(page,selector)=>page.evaluate(selector=>{
+ const pen=Object.assign(document.createElement('canvas'),{width:1,height:1}).getContext('2d',{willReadFrequently:true});
+ const rgba=c=>{pen.clearRect(0,0,1,1);pen.fillStyle=c;pen.fillRect(0,0,1,1);const d=pen.getImageData(0,0,1,1).data;return [d[0],d[1],d[2],d[3]/255];};
+ const over=(a,b)=>[0,1,2].map(i=>a[i]*a[3]+b[i]*(1-a[3])).concat(1);
+ const light=c=>{const [r,g,b]=c.map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b;};
+ return [...document.querySelectorAll(selector)].filter(n=>n.getClientRects().length&&!n.closest('.button,.sr-only')&&[...n.childNodes].some(c=>c.nodeType===3&&c.data.trim())&&parseFloat(getComputedStyle(n).fontSize)>0).map(node=>{
+  const chain=[];for(let n=node;n;n=n.parentElement)chain.unshift(n);
+  const paint=(i,below)=>{const s=getComputedStyle(chain[i]),back=over(rgba(s.backgroundColor),below),in_=i===chain.length-1?[over(rgba(s.color),back),back]:paint(i+1,back),o=+s.opacity;return o<1?in_.map(c=>over([...c.slice(0,3),o],below)):in_;};
+  const [a,b]=paint(0,[255,255,255,1]).map(light);
+  return [node.textContent.trim().slice(0,24),Math.round((Math.max(a,b)+.05)/(Math.min(a,b)+.05)*100)/100];
+ });
+},selector);
+
+test('a row that left says so in place of its state: readable, and no row below it moves',async t=>{
+ const setup=style=>localStorage.setItem('naturecare-console-appearance:f0000000-0000-4000-8000-123456789012',JSON.stringify({style}));
+ const sections=[
+  ['followups','[data-ops-followup]','followup',()=>{server.followups.shift();}],
+  ['decisions','[data-ops-decision]','decision',()=>{server.decisions.shift();}],
+  ['captain-requests','[data-creq-row]','request',()=>{server.requests[0].status='approved';}]];
+ for(const [style,size] of [['modern',DESK],['dark',PHONE]])for(const [name,selector,kind,change] of sections){
+  const page=await open(t,name,{size,setup,arg:style}),rows=page.locator('#page '+selector+':visible'),where=name+', '+style+', '+size.width+' px';
+  await live(page).waitFor();
+  await rows.first().waitFor();
+  const boxes=()=>rows.evaluateAll(all=>all.map(r=>{const b=r.getBoundingClientRect();return [Math.round(b.width),Math.round(b.height)];})),was=await boxes();
+  await page.evaluate(change);
+  await page.evaluate(([n,k])=>signal(n,k),[name,kind]);
+  const gone=page.locator('#page .live-gone:visible').first();
+  await gone.waitFor();
+  assert.deepEqual(await boxes(),was,where+': no row grew');
+  assert.match(await gone.evaluate(r=>[...r.querySelectorAll('*')].map(n=>getComputedStyle(n,'::after').content).join()),/خرج من القائمة/,where);
+  assert.deepEqual((await contrast(page,'#page .live-gone *')).filter(x=>x[1]<4.5),[],where);
+ }
+});
+
+test('the notice over an edited record and the Express button are readable in the dark look',async t=>{
+ const setup=()=>localStorage.setItem('naturecare-console-appearance:f0000000-0000-4000-8000-123456789012',JSON.stringify({style:'dark'}));
+ const page=await open(t,'orders',{setup}),sheet=page.locator('#sheet');
+ await live(page).waitFor();
+ await page.locator('#page tr[data-row-order]',{hasText:'#160'}).click();
+ await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+ await sheet.locator('[name=customer_phone]').fill('0911111111');
+ await page.evaluate(()=>{server.order(160).status='in_delivery';signal('orders','order',uuid(160));});
+ await sheet.locator('.live-notice').getByText('الحالة الآن: قيد التوصيل').waitFor();
+ await sheet.locator('.live-notice').evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished)));
+ assert.deepEqual((await contrast(page,'.live-notice *')).filter(x=>x[1]<4.5),[]);
+ const other=await open(t,'coverage',{setup});
+ await other.locator('[data-action="express-panel"]').first().click();
+ const dialog=other.locator('.ex-dialog');
+ await dialog.getByRole('button',{name:'متابعة الطلبات'}).click();
+ await dialog.locator('.live-state[data-state="live"]').waitFor();
+ await other.evaluate(()=>{for(let n=0;n<30;n++)server.express.push({...server.express[0],id:uuid(210+n),order_no:210+n});signal('express','express');});
+ await dialog.locator('details',{hasText:'#220'}).evaluate(row=>row.scrollIntoView({block:'center'}));
+ await other.evaluate(()=>{server.express.unshift({...server.express[0],id:uuid(110),order_no:110});signal('express','express',uuid(110));});
+ await dialog.getByRole('button',{name:'وصل طلب جديد'}).waitFor();
+ await other.waitForTimeout(300);
+ const read=await contrast(other,'.ex-dialog .live-new-text');
+ assert.equal(read.length,1);assert.deepEqual(read.filter(x=>x[1]<4.5),[]);
+});
+
+test('on a phone the connection says itself in words under the title and widens nothing',async t=>{
+ for(const width of [320,375,390]){
+  const size={width,height:700},was=await open(t,'captain-requests',{size});
+  await was.locator('#page [data-creq-row]:visible').first().waitFor();
+  await was.evaluate(()=>document.querySelector('.live-slot')?.remove());
+  const over=page=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),before=await over(was);
+  const page=await open(t,'captain-requests',{size,setup:()=>{window.joinAnswer='CHANNEL_ERROR';}});
+  await page.locator('.topbar .live-state[data-state="fallback"]').waitFor();
+  const words=page.locator('.topbar .live-state span[aria-hidden]');
+  assert.equal(await words.textContent(),'يُحدَّث كل 30 ثانية');
+  assert.ok(await words.isVisible(),width+' px: in words');
+  assert.ok(await over(page)<=before,width+' px: no wider than without it');
+  assert.equal(await page.evaluate(()=>{const s=document.querySelector('.topbar .live-state').getBoundingClientRect(),b=document.querySelector('.topbar .breadcrumbs b').getBoundingClientRect(),bar=document.querySelector('.topbar').getBoundingClientRect();
+   return s.top>=b.bottom-3&&s.bottom<=bar.bottom&&[...document.querySelectorAll('.topbar-actions > *')].filter(x=>x.getClientRects().length).every(x=>{const r=x.getBoundingClientRect();return r.right<=s.left+1||r.left>=s.right-1;});}),true,width+' px: under the title, beside no button');
+ }
+});
+
+test('beside an open record the title, the state and the search do not touch',async t=>{
+ for(const width of [1100,1280,1440]){
+  const page=await open(t,'captain-requests',{size:{width,height:900}});
+  await live(page).waitFor();
+  await page.locator('#page tr[data-creq-row]').first().click();
+  await page.locator('.workspace.has-record').waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(()=>{const box=s=>document.querySelector('.topbar '+s).getBoundingClientRect(),s=box('.live-state'),f=box('.command-trigger'),b=box('.breadcrumbs b');return s.left-f.right>=6&&b.left-s.right>=-1&&s.width>30;}),true,width+' px');
+ }
+});
+
+test('after the press the focus is on a row, on the first page and when rows only leave',async t=>{
+ const page=await open(t,'orders');
+ await live(page).waitFor();
+ await page.locator('#page .pager [data-action]').last().click();
+ await page.waitForFunction(()=>document.querySelector('#page [data-row-order]').textContent.includes('#110'));
+ await page.evaluate(()=>{server.add(161);signal('orders','order',uuid(161));});
+ await page.getByRole('button',{name:'وصل طلب جديد'}).press('Enter');
+ await page.waitForFunction(()=>document.activeElement.closest('[data-row-order]')?.textContent.includes('#161'),null,{timeout:4000});
+ await page.goto(page.url().split('#')[0]+'#captain-requests');
+ await live(page).waitFor();
+ await page.locator('#page tr[data-creq-row]').first().waitFor();
+ await page.evaluate(()=>{server.requests[0].status='approved';signal('captain-requests','request');});
+ await page.getByRole('button',{name:'طلب خرج من القائمة · تحديث'}).press('Enter');
+ await page.waitForFunction(()=>document.activeElement.closest('[data-creq-row]')&&!document.querySelector('.live-gone'),null,{timeout:4000});
+});
+
+test('orders that keep arriving are said once to a screen reader, not at every step',async t=>{
+ const page=await open(t,'orders');
+ await live(page).waitFor();
+ await page.locator('#page [data-row-order]').first().waitFor();
+ await page.evaluate(()=>{window.said=[];new MutationObserver(()=>{const text=document.querySelector('.live-said').textContent;if(text&&text!==said.at(-1))said.push(text);}).observe(document.body,{subtree:true,childList:true,characterData:true});});
+ for(const [n,label] of [[161,'وصل طلب جديد'],[162,'وصل طلبان جديدان'],[163,'3 طلبات جديدة']]){
+  await page.evaluate(n=>{server.add(n);signal('orders','order',uuid(n));},n);
+  await page.locator('.live-new').getByText(label).waitFor();
+ }
+ assert.deepEqual(await page.evaluate(()=>said),['وصل طلب جديد']);
+});
+
+test('on a phone a change of the open record is said inside the sheet, the only part a screen reader reaches',async t=>{
+ const page=await open(t,'orders',{size:PHONE}),sheet=page.locator('#sheet');
+ await live(page).waitFor();
+ await page.locator('#page .order-card').first().click();
+ await sheet.getByRole('button',{name:'تعديل الطلب'}).waitFor();
+ await page.evaluate(()=>{server.order(160).captain='نور';signal('orders','order',uuid(160));});
+ await sheet.getByText('نور').first().waitFor();
+ await page.waitForTimeout(300);
+ assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.live-said')].filter(p=>p.textContent.includes('حُدّث السجل المفتوح')).map(p=>!!p.closest('dialog:modal'))),[true]);
+});
+
+test('the sums above the captain requests are not read out again at every change',async t=>{
+ const page=await open(t,'captain-requests');
+ await page.locator('#page .creq-hero').waitFor();
+ assert.equal(await page.locator('#page .creq-hero').getAttribute('aria-live'),null);
+});
+
+test('an open Express order at the top of the list is not pushed down by a new one, which is said in the dialog',async t=>{
+ const page=await open(t,'coverage');
+ await page.locator('[data-action="express-panel"]').first().click();
+ const dialog=page.locator('.ex-dialog');
+ await dialog.getByRole('button',{name:'متابعة الطلبات'}).click();
+ await dialog.locator('.live-state[data-state="live"]').waitFor();
+ await page.evaluate(()=>{for(let n=0;n<20;n++)server.express.push({...server.express[0],id:uuid(210+n),order_no:210+n});signal('express','express');});
+ await dialog.locator('summary',{hasText:'#229'}).waitFor();
+ const second=dialog.locator('details',{hasText:'#102'});
+ await second.locator('summary').click();
+ await dialog.evaluate(d=>{d.scrollTop=0;});
+ const place=()=>second.evaluate(row=>Math.round(row.getBoundingClientRect().top)),at=await place();
+ await page.evaluate(()=>{server.express.unshift({...server.express[0],id:uuid(110),order_no:110});signal('express','express',uuid(110));});
+ await dialog.locator('summary',{hasText:'#110'}).waitFor({state:'attached'});
+ assert.equal(await place(),at,'it stayed under the hand');
+ await page.waitForTimeout(200);
+ assert.equal(await dialog.locator('.live-said').textContent(),'وصل طلب جديد');
+});
+
+test('an open Express order that leaves the list stays and says so, and nothing is done to it from there',async t=>{
+ const page=await open(t,'coverage');
+ await page.locator('[data-action="express-panel"]').first().click();
+ const dialog=page.locator('.ex-dialog');
+ await dialog.getByRole('button',{name:'بحاجة متابعة'}).click();
+ await dialog.locator('.live-state[data-state="live"]').waitFor();
+ const second=dialog.locator('details[data-ex-order="00000000-0000-4000-8000-000000000102"]');
+ await second.locator('summary').click();
+ await second.locator('select').selectOption('price');
+ await second.locator('select').focus();
+ await page.evaluate(()=>{server.express=server.express.filter(o=>o.order_no!==102);server.express[0].total=999;signal('express','express',uuid(102));});
+ await dialog.locator('summary',{hasText:'999'}).waitFor();
+ assert.equal(await second.count(),1,'it stays');
+ assert.match(await second.locator('summary').textContent(),/خرج من القائمة/);
+ assert.equal(await second.evaluate(d=>d.open),true);
+ assert.equal(await second.locator('[data-settle]').count(),0,'no action that no longer applies');
+ assert.equal(await page.evaluate(()=>!!document.activeElement.closest('[data-ex-order]')),true,'the focus stays on it');
+ await second.locator('summary').click();
+ await dialog.getByRole('button',{name:'تحديث',exact:true}).click();
+ await second.waitFor({state:'detached'});
 });
 
 test('with reduced motion nothing moves',async t=>{

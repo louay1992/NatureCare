@@ -405,8 +405,11 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     }
   }
   /* The orders in view, changed by themselves: only what changed is drawn again, so an order left open, a reason being
-     chosen, a history being read and the place in the list stay as they are. */
-  let drawn = "";
+     chosen, a history being read and the place in the list stay as they are. One that leaves the list while it is open
+     (`stay`) keeps its place and says so until it is closed or the list is refreshed; `left` holds, as last read, those
+     the server no longer sends. */
+  let drawn = "", drawnIds = [], stay = new Set();
+  const left = new Map();
   const following = () => tab === "monitor" || tab === "queue";
   const watching = {
     open: () => dialog.open && following(),
@@ -424,11 +427,19 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       if (result.paused !== before.paused) return shell();
       const had = new Set(before.orders.map((o) => o.id)), body = dialog.querySelector("#ex-body"), edge = dialog.getBoundingClientRect().top;
       const rows = () => [...body.querySelectorAll("[data-ex-order]")];
-      const kept = rows().find((row) => row.getBoundingClientRect().bottom > edge), top = kept?.getBoundingClientRect().top;
+      const now = new Set(result.orders.map((o) => o.id)), held = document.activeElement?.closest?.("[data-ex-order]")?.dataset.exOrder;
+      stay = new Set(rows().filter((row) => row.open || row.dataset.exOrder === held).map((row) => row.dataset.exOrder));
+      for (const o of before.orders) if (stay.has(o.id) && !now.has(o.id)) left.set(o.id, o);
+      for (const id of left.keys()) if (now.has(id) || !stay.has(id)) left.delete(id);
+      const seen = rows().filter((row) => row.getBoundingClientRect().bottom > edge);
+      const kept = seen.find((row) => stay.has(row.dataset.exOrder)) || seen[0], top = kept?.getBoundingClientRect().top;
       monitor(body, true);
-      if (kept?.isConnected && dialog.scrollTop) dialog.scrollTop += kept.getBoundingClientRect().top - top;
+      if (kept?.isConnected && (dialog.scrollTop || stay.size)) dialog.scrollTop += kept.getBoundingClientRect().top - top;
+      // The control in hand went with the actions that no longer apply.
+      if (held && !body.contains(document.activeElement)) body.querySelector(`[data-ex-order="${CSS.escape(held)}"] summary`)?.focus({ preventScroll: true });
       const came = rows().filter((row) => result.orders.some((o) => o.id === row.dataset.exOrder && !had.has(o.id)));
       live.tint(came);
+      if (came.length) live.say(live.label("orders", "new", came.length));
       if (came.some((row) => row.getBoundingClientRect().bottom < edge)) {
         const up = dialog.querySelector(".live-new");
         up.hidden = false;
@@ -443,6 +454,10 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     },
   };
   function monitor(body, quiet = false) {
+    if (!quiet) {
+      stay.clear();
+      left.clear();
+    }
     const list = snapshot.orders.filter(
       (o) =>
         (!area || o.area_id === area) &&
@@ -500,6 +515,18 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
         [o.phase, o.approval, o.message].includes(filter) ||
         matches(o, filter),
     );
+    // The open ones that left stand where they stood: after the nearest order that was above them and is still here.
+    const rows = [...filtered], out = new Set();
+    for (const id of drawnIds.filter((id) => stay.has(id) && !filtered.some((o) => o.id === id))) {
+      const o = left.get(id) || snapshot.orders.find((x) => x.id === id);
+      if (!o) continue;
+      let at = -1;
+      for (let i = drawnIds.indexOf(id) - 1; i >= 0 && at < 0; i--) at = rows.findIndex((x) => x.id === drawnIds[i]);
+      rows.splice(at + 1, 0, o);
+      out.add(id);
+    }
+    drawnIds = rows.map((o) => o.id);
+    const acts = (o) => !left.has(o.id);
     const rate = (v, n) => (n ? Math.round((v / n) * 100) + "٪" : "—");
     const accepted = urgent.filter((o) => o.accepted);
     const html = `<p>${tab === "queue" ? "الطلبات المفتوحة وبلاغات التسليم" : "آخر ٢٥٠ طلباً مشمولاً"} · الأوقات بتوقيت دمشق</p>
@@ -527,11 +554,11 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     <b>متوسط القبول · ${accepted.length ? Math.round(accepted.reduce((s, o) => s + Date.parse(o.accepted) - Date.parse(o.created), 0) / 60000 / accepted.length) + " د" : "—"}</b>
     <b>المستحق الإضافي · ${M(urgent.reduce((s, o) => s + (o.applied && o.phase === "completed" ? Number(o.extra) : 0), 0))}</b></div>
    ${
-     filtered
+     rows
        .map(
          (
            o,
-         ) => `<details data-ex-order="${E(o.id)}"><summary>#${o.order_no} · ${E(names.get(o.area_id) || "")} · ${E(o.captain || "")} · ${phases[o.phase]} · ${M(o.total)}${o.dispute ? " · اعتراض زبون" : ""} ${risk(o) ? " · راقب المهلة" : ""}</summary>
+         ) => `<details class="ex-order${out.has(o.id) ? " live-gone" : ""}" data-ex-order="${E(o.id)}"><summary>${out.has(o.id) ? '<span class="ex-left">خرج من القائمة</span> ' : ""}#${o.order_no} · ${E(names.get(o.area_id) || "")} · ${E(o.captain || "")} · ${phases[o.phase]} · ${M(o.total)}${o.dispute ? " · اعتراض زبون" : ""} ${acts(o) && risk(o) ? " · راقب المهلة" : ""}</summary>
     <p>${approval[o.approval]} · ${date(o.decision_at)} · نسخة ${o.revision} · ${messages[o.message] || "لا رسالة"}</p>
     ${
       o.dispute
@@ -545,20 +572,20 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     <p>التسجيل ${date(o.created)} · القبول ${date(o.accepted)} · الانطلاق ${date(o.departed)} · الوصول ${date(o.arrived)} · الموعد ${date(o.due)}</p>
     <p>الفرق ${M(o.extra)} · ${o.payer === "profit" ? "من الربح" : o.payer === "customer" ? "من الزبون" : "عادي"} · ${o.applied ? "محتسب" : "غير محتسب"}</p>
     ${o.escalated && o.approval === "pending" ? "<p>انتهت مهلة رد الزبون</p>" : ""}
-    ${o.phase === "regular" && !o.messaging && o.required && o.approval === "pending" ? `<button data-phone="${o.id}">توثيق تأكيد هاتفي · ${M(o.total)}</button>` : ""}
+    ${acts(o) && o.phase === "regular" && !o.messaging && o.required && o.approval === "pending" ? `<button data-phone="${o.id}">توثيق تأكيد هاتفي · ${M(o.total)}</button>` : ""}
     ${o.response?.readiness ? `<p>${events["ready_" + o.response.readiness]} · ${date(o.response.ready_at)}</p>` : ""}
     ${o.assistance ? `<p>${events["help_" + o.assistance]}</p>` : ""}
     ${o.cover ? `<p>تغطية من الربح ${M(o.cover)}</p>` : ""}
     ${o.receipt ? `<p>${events["receipt_" + o.receipt]} ${o.reported != null ? M(o.reported) : ""} ${o.reviewed ? "· تمت المراجعة" : ""}</p>` : ""}
-    ${matches(o, "receipt") ? `<button data-resolve="${o.id}">توثيق نتيجة المراجعة</button>` : ""}
-    ${o.response?.door && ["moving", "late", "regular"].includes(o.phase) ? `<button data-rotate="${o.id}">السماح بطلب رمز جديد</button>` : ""}
+    ${acts(o) && matches(o, "receipt") ? `<button data-resolve="${o.id}">توثيق نتيجة المراجعة</button>` : ""}
+    ${acts(o) && o.response?.door && ["moving", "late", "regular"].includes(o.phase) ? `<button data-rotate="${o.id}">السماح بطلب رمز جديد</button>` : ""}
     <button data-log="${o.id}">السجل والمراسلات</button>
-    ${o.phase === "review" && o.approval !== "unknown" ? `<button data-ordinary="${o.id}">عرض العادي لتأكيد جديد</button>` : ""}
-    ${o.response?.can_settle ? `<div class="ex-settle"><label>سبب حل الاعتراض<select aria-describedby="ex-settle-${o.id}"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select></label>
+    ${acts(o) && o.phase === "review" && o.approval !== "unknown" ? `<button data-ordinary="${o.id}">عرض العادي لتأكيد جديد</button>` : ""}
+    ${acts(o) && o.response?.can_settle ? `<div class="ex-settle"><label>سبب حل الاعتراض<select aria-describedby="ex-settle-${o.id}"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select></label>
         <p class="ex-settle-error" id="ex-settle-${o.id}"></p>
         <p class="ex-settle-note">هذا الإجراء لا يغيّر الفاتورة.</p>
         <button class="ex-primary" data-settle="${o.id}">تم حل الاعتراض</button></div>` : ""}
-    ${o.approval === "dispute" && ["regular", "offered", "accepted", "moving", "late"].includes(o.phase) ? `<button data-confirm="${o.id}">إعادة طلب التأكيد</button>` : ""}
+    ${acts(o) && o.approval === "dispute" && ["regular", "offered", "accepted", "moving", "late"].includes(o.phase) ? `<button data-confirm="${o.id}">إعادة طلب التأكيد</button>` : ""}
     <div role="status"></div></details>`,
        )
        .join("") || "<p>لا طلبات مطابقة</p>"

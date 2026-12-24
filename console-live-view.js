@@ -77,7 +77,7 @@ export function tint(nodes){
 const STATES={
  live:{text:'مباشر',hint:'يصل كل تغيير في هذا القسم لحظة حفظه.'},
  joining:{text:'يتصل…',hint:'جارٍ فتح الاتصال المباشر.'},
- fallback:{text:'كل 30 ثانية',said:'يُحدَّث كل 30 ثانية',hint:'الاتصال المباشر متوقف الآن، فيُحدَّث القسم كل 30 ثانية حتى يعود.'},
+ fallback:{text:'يُحدَّث كل 30 ثانية',hint:'الاتصال المباشر متوقف الآن، فيُحدَّث القسم كل 30 ثانية حتى يعود.'},
  offline:{text:'لا اتصال',said:'لا يوجد اتصال بالإنترنت',hint:'انقطع الإنترنت. يُحدَّث القسم فور عودته.'}};
 const stateMark=(state,online)=>{
  const s=STATES[!online?'offline':state];
@@ -85,20 +85,28 @@ const stateMark=(state,online)=>{
 };
 
 /* ---------- the live sections ---------- */
-// The shared room and channel files. One that was lost on a weak network is asked for again, under another address since
-// a browser may keep the failure of the first; until then the section works as it did, by its own reads.
+// The shared room and channel files, loaded once a live section can be opened. One that was lost on a weak network is asked
+// for again; until then the section works as it did, by its own reads. Each is named in full from this file's own address, so
+// whoever publishes the console finds them.
 const RETRY_MS=[3000,10000,30000];
-async function load(name,wanted){
- for(let turn=0;wanted();turn++){
-  try{await import('./'+name+(turn?'?again='+turn:''));return;}
-  catch{await new Promise(done=>setTimeout(done,RETRY_MS[Math.min(turn,RETRY_MS.length-1)]));}
+const FILES=[['NatureCareLive',new URL('./live-core.js',import.meta.url)],['CaptainLive',new URL('./captain-live.js',import.meta.url)]];
+const script=address=>new Promise((done,failed)=>{
+ const node=document.createElement('script');node.src=address;
+ node.onload=()=>{node.remove();done();};node.onerror=()=>{node.remove();failed();};
+ document.head.append(node);
+});
+async function load([name,address],wanted){
+ for(let turn=0;wanted()&&!globalThis[name];turn++){
+  await script(address).catch(()=>{});
+  if(!globalThis[name])await new Promise(done=>setTimeout(done,RETRY_MS[Math.min(turn,RETRY_MS.length-1)]));
  }
 }
+// [what happened, what showing it means, the button that goes on; then the same for a record that left its list]
 const NOTICE={
- order:['تغيّر هذا الطلب أثناء التعديل','احفظ بعد مراجعة آخر نسخة حتى لا يضيع التغيير الجديد.'],
- followup:['تغيّرت هذه المتابعة','افتح آخر نسخة لترى الموعد الجديد.','لم تعد هذه المتابعة في القائمة','سُلّم الطلب أو أُغلقت متابعته أو تغيّر قسمها.'],
- decision:['تغيّر طلب القرار أثناء كتابة الرد','راجع آخر نسخة قبل الإرسال.','خرج طلب القرار من هذه القائمة','رُدّ عليه أو أُغلق من شخص آخر. راجعه قبل الإرسال.'],
- creq:['تغيّر هذا الطلب قبل قرارك','راجع آخر نسخة قبل الاعتماد أو الرفض.']};
+ order:['تغيّر هذا الطلب أثناء التعديل','راجع آخر نسخة قبل الحفظ. عرضها يغلق التعديل الحالي.','متابعة التعديل'],
+ followup:['تغيّرت هذه المتابعة','عرض آخر نسخة يغلق التعديل الحالي.','متابعة التعديل','لم تعد هذه المتابعة في القائمة','سُلّم الطلب أو أُغلقت متابعته أو تغيّر قسمها.'],
+ decision:['تغيّر طلب القرار أثناء كتابة الرد','راجع آخر نسخة قبل الإرسال. عرضها يغلق الرد الحالي.','متابعة الرد','خرج طلب القرار من هذه القائمة','رُدّ عليه أو أُغلق من شخص آخر. راجعه قبل الإرسال.'],
+ creq:['تغيّر هذا الطلب قبل قرارك','راجع آخر نسخة قبل الاعتماد أو الرفض.','متابعة القرار']};
 /* host: state, sections {name: {route, attr, slice, size, offset, key, total, plain(), read(), first()}}, html() (the
    page as drawn now), render(), busy(), held() (the open record is being edited), current() (the open record {kind, id}),
    drawing() (grows each time the sheet is drawn anew), reopen(kind, id), canRead(route) */
@@ -123,27 +131,37 @@ export function consoleLive(host){
   if(info.fresh)tint(info.fresh.flatMap(id=>row(page,name,id)));
   chrome();
  }
- // The rows that left the view stay readable but step back until the staff member refreshes the list.
+ // The rows that left the view stay where they are and say so in place of their state, so no row changes its height, until
+ // the staff member refreshes the list.
+ const markOf=node=>node.querySelector('.status-pill,.badge')||node.querySelector('td:last-child');
+ const mark=at=>{if(!at)return;at.style.minHeight=at.offsetHeight+'px';at.classList.add('live-gone-mark');};
+ const unmark=at=>{if(!at)return;at.style.minHeight='';at.classList.remove('live-gone-mark');};
  function markGone(name){
   const page=el('page');if(!page)return;
   const gone=new Set(name?views[name].status().gone:[]);
-  for(const node of page.querySelectorAll('.live-gone'))if(!gone.has(node.getAttribute(sections[name]?.attr)))node.classList.remove('live-gone'),node.removeAttribute('title');
-  for(const id of gone)for(const node of row(page,name,id)){node.classList.add('live-gone');node.title='خرج من هذا العرض بعد آخر تغيير';}
+  for(const node of page.querySelectorAll('.live-gone'))if(!gone.has(node.getAttribute(sections[name]?.attr))){node.classList.remove('live-gone');node.removeAttribute('title');unmark(node.querySelector('.live-gone-mark'));}
+  for(const id of gone)for(const node of row(page,name,id)){node.classList.add('live-gone');node.title='خرج من القائمة بعد آخر تغيير';if(!node.querySelector('.live-gone-mark'))mark(markOf(node));}
  }
  function showNew(){
   const name=here();if(!name||host.busy())return;
+  const place=rowsOf(name).findIndex(node=>node.classList.contains('live-gone'));
+  saidAt=0;
   const table=document.querySelector('#page .wt-scroll'),top=table?.scrollTop||0,y=scrollY;
   const answer=views[name].show();
-  if(answer.first){sections[name].first();window.scrollTo({top:0,behavior:'instant'});return;}
+  if(answer.first){landing=name;sections[name].first();window.scrollTo({top:0,behavior:'instant'});return;}
   host.render();
   const rows=answer.ids.flatMap(id=>row(el('page'),name,id)),first=rows[0],scroller=document.querySelector('#page .wt-scroll');
-  if(!first){if(scroller)scroller.scrollTop=top;window.scrollTo({top:y,behavior:'instant'});return;}
+  if(!first){if(scroller)scroller.scrollTop=top;window.scrollTo({top:y,behavior:'instant'});const left=rowsOf(name);stand(left[Math.min(Math.max(place,0),left.length-1)]);return;}
   const behavior=calm()?'instant':'smooth';
   if(first.matches(':first-child')){scroller?.scrollTo({top:0,behavior:'instant'});window.scrollTo({top:0,behavior});}
   else first.scrollIntoView({block:'center',behavior});
   tint(rows);
-  (first.matches('button')?first:first.querySelector('button'))?.focus({preventScroll:true});
+  stand(first);
  }
+ // The button is gone once pressed: the focus goes on from the row it led to, or from the one nearest to a row that left.
+ let landing=null;
+ const rowsOf=name=>[...document.querySelectorAll(`#page [${sections[name].attr}]`)];
+ const stand=node=>(node?.matches('button')?node:node?.querySelector('button')||document.querySelector('#page button'))?.focus({preventScroll:true});
 
  /* ---------- the state beside the title, and the button ---------- */
  const add=node=>{marks.push(node);return node;};
@@ -160,7 +178,28 @@ export function consoleLive(host){
   }
   return {slot,strip:document.querySelector('.live-strip'),said:document.querySelector('.live-said')};
  }
- const say=text=>{const p=document.querySelector('.live-said');if(p)p.textContent=text;};
+ // Behind a modal window nothing is read out, so what changed is said in the topmost one.
+ function say(text){
+  const modal=[...document.querySelectorAll('dialog:modal')].pop(),home=modal||document.querySelector('.topbar')?.closest('.workspace')||document.body;
+  let p=[...home.querySelectorAll('.live-said')].find(n=>modal||!n.closest('dialog'));
+  if(p){p.textContent=text;return;}
+  if(!modal||!text)return;
+  p=document.createElement('p');p.className='sr-only live-said';p.dataset.live='';p.setAttribute('role','status');modal.append(p);
+  // Read out only when the text comes after the place for it.
+  setTimeout(()=>{p.textContent=text;},100);
+ }
+ // A count that keeps growing is read out once, then as it stands a while later, not at every step.
+ const SAID_EVERY_MS=15000;let saidAt=0,saidTimer=null;
+ function sayCount(text,still=()=>true){
+  clearTimeout(saidTimer);
+  const wait=saidAt+SAID_EVERY_MS-Date.now();
+  if(wait<=0){saidAt=Date.now();say(text);}
+  else saidTimer=setTimeout(()=>{if(still()){saidAt=Date.now();say(text);}},wait);
+ }
+ // The strip stands on the shelf of the section's actions, whose height and place change with the keyboard and the turn
+ // of the phone.
+ const measure=()=>{const shelf=document.querySelector('#page .orders-bar-end');document.documentElement.style.setProperty('--live-shelf',(phone()&&shelf&&getComputedStyle(shelf).position==='fixed'?shelf.offsetHeight:0)+'px');};
+ const shelfSize=typeof ResizeObserver==='function'?new ResizeObserver(measure):null;let shelfSeen=null;
  let shownText='';
  function chrome(){
   const p=parts();if(!p)return;
@@ -169,6 +208,8 @@ export function consoleLive(host){
   if(state==='joining'&&online){
    if(!joiningSince){joiningSince=Date.now();clearTimeout(joiningTimer);joiningTimer=setTimeout(chrome,1500);}
   }else{joiningSince=0;clearTimeout(joiningTimer);}
+  // Its line under the title is kept from the start, so the title does not move when the state comes.
+  p.slot.toggleAttribute('data-on',!!name&&state!=='off');
   const waiting=state==='joining'&&online&&Date.now()-joiningSince<1400;
   const html=name&&rooms&&!waiting&&state!=='off'?stateMark(state==='paused'?'fallback':state,online):'';
   const sign=p.slot.querySelector('.live-state');
@@ -183,13 +224,14 @@ export function consoleLive(host){
    button.innerHTML='<span class="live-new-icon"></span><span class="live-new-text"></span>';button.hidden=true;home.append(button);
   }
   const shelf=document.querySelector('#page .orders-bar-end');
-  document.documentElement.style.setProperty('--live-shelf',(phone()&&shelf&&getComputedStyle(shelf).position==='fixed'?shelf.offsetHeight:0)+'px');
+  if(shelf!==shelfSeen){shelfSize?.disconnect();shelfSeen=shelf;if(shelf)shelfSize?.observe(shelf);}
+  measure();
   if(text){
    const down=s.count&&s.arrivals.length&&sections[name].slice().result?.fresh?.rows[0]?.id!==s.arrivals[0];
    button.querySelector('.live-new-icon').innerHTML=icon(s.count?down?'caret-down':'caret-up':'arrows-clockwise');
    button.querySelector('.live-new-text').textContent=s.count?text:text+' · تحديث';
    button.hidden=false;
-   if(text!==shownText)say(text);
+   if(text!==shownText)sayCount(text,()=>shownText===text);
   }else button.hidden=true;
   p.strip.classList.toggle('is-on',!!text&&phone());
   document.documentElement.classList.toggle('live-waiting',!!text&&phone());
@@ -233,16 +275,34 @@ export function consoleLive(host){
   next.painted?.();
   say('حُدّث السجل المفتوح بآخر تغيير.');
  }
- // Over a record being edited: nothing typed is touched. It stands on the footer, so no field moves under the hand.
+ // Over a record being edited: nothing typed is touched. It stands on the footer, and the field being typed in is kept clear
+ // of it; while the keyboard leaves little room it is one line (console-live.css).
+ const FIELD='input,textarea,select';
  function notice(r,next){
-  const sheet=el('sheet'),[changed,then,gone,why]=NOTICE[r.kind];
+  const sheet=el('sheet'),[changed,then,keep,gone,why]=NOTICE[r.kind];
+  let typed=sheet.contains(document.activeElement)&&document.activeElement.matches(FIELD)?document.activeElement:sheet.querySelector('.live-notice')?.typed||null;
   sheet.querySelector('.live-notice')?.remove();
-  const box=document.createElement('div');box.className='live-notice';box.dataset.live='';box.setAttribute('role','status');
-  box.innerHTML=`${icon('warning-circle')}<div class="live-notice-text"><b>${E(next.gone?gone:changed)}</b><small>${E(next.gone?why:next.said||then)}</small></div><div class="live-notice-actions">${next.gone?'':`<button type="button" class="button secondary" data-live-latest>عرض آخر نسخة</button>`}<button type="button" class="button text" data-live-keep>${next.gone?'حسنًا':'متابعة التعديل'}</button></div>`;
+  const box=document.createElement('div');box.className='live-notice';box.dataset.live='';box.setAttribute('role','alert');box.typed=typed;
+  box.innerHTML=`${icon('warning-circle')}<div class="live-notice-text"><b>${E(next.gone?gone:changed)}</b><small>${E(next.gone?why:(next.said?next.said+'. ':'')+then)}</small></div><div class="live-notice-actions">${next.gone?'':`<button type="button" class="button secondary" data-live-latest>عرض آخر نسخة</button>`}<button type="button" class="button text" data-live-keep>${next.gone?'حسنًا':keep}</button></div>`;
   box.querySelector('[data-live-latest]')?.addEventListener('click',()=>void host.reopen(r.kind,r.id));
-  box.querySelector('[data-live-keep]').onclick=()=>{box.remove();sheet.querySelector('.sheet-footer .button')?.focus({preventScroll:true});};
+  box.querySelector('[data-live-keep]').onclick=()=>{box.remove();(typed?.isConnected?typed:sheet.querySelector('.sheet-footer .button.primary')||sheet.querySelector('.sheet-footer .button'))?.focus({preventScroll:true});};
   const footer=[...sheet.querySelectorAll('.sheet-footer')].pop();
-  if(footer){box.style.setProperty('--live-foot',footer.offsetHeight+'px');footer.before(box);}else sheet.append(box);
+  if(footer)footer.before(box);else sheet.append(box);
+  // Its own size, the footer's and the room left change with the keyboard: where it stands and what it covers are measured
+  // again. Its buttons count as typing, so it does not grow under the finger that presses one.
+  const fit=()=>{
+   if(!box.isConnected){watch.forEach(([target,type])=>target?.removeEventListener(type,fit));size?.disconnect();return;}
+   const field=document.activeElement,typing=sheet.contains(field)&&field.matches(FIELD);
+   if(typing)box.typed=typed=field;
+   box.classList.toggle('is-short',phone()&&(window.visualViewport?.height||innerHeight)<480&&(typing||box.contains(field)));
+   box.style.setProperty('--live-foot',(footer?.offsetHeight||0)+'px');
+   sheet.style.setProperty('--live-notice-h',(box.offsetHeight+(footer?.offsetHeight||0)+12)+'px');
+   const under=typing?field.getBoundingClientRect().bottom+8-box.getBoundingClientRect().top:0;
+   if(under>0)sheet.scrollTop+=under;
+  };
+  const watch=[[sheet,'focusin'],[window.visualViewport||window,'resize']],size=typeof ResizeObserver==='function'?new ResizeObserver(fit):null;
+  watch.forEach(([target,type])=>target.addEventListener(type,fit));
+  fit();size?.observe(box);if(footer)size?.observe(footer);
  }
 
  /* ---------- rooms ---------- */
@@ -290,7 +350,7 @@ export function consoleLive(host){
    const turn=++starting;
    if(typeof client.channel!=='function')return;
    const wanted=()=>turn===starting;
-   await load('live-core.js',wanted);await load('captain-live.js',wanted);
+   for(const file of FILES)await load(file,wanted);
    if(!wanted())return;
    online=navigator.onLine!==false;
    rooms=liveRooms({core:globalThis.NatureCareLive,clock,transport:globalThis.CaptainLive.createTransport(client),read,hear,state:heard});
@@ -299,7 +359,7 @@ export function consoleLive(host){
    follow();
   },
   stop(){
-   ++starting;rooms?.follow([]);rooms=null;records.clear();express=null;wasLive=false;shownText='';clearTimeout(joiningTimer);joiningSince=0;
+   ++starting;rooms?.follow([]);rooms=null;records.clear();express=null;wasLive=false;shownText='';landing=null;clearTimeout(joiningTimer);clearTimeout(saidTimer);joiningSince=saidAt=0;shelfSize?.disconnect();shelfSeen=null;
    if(listening){listening=false;for(const [target,type,fn] of events)target.removeEventListener(type,fn);}
    for(const node of marks.splice(0))node.remove();
    document.documentElement.classList.remove('live-waiting');
@@ -308,8 +368,9 @@ export function consoleLive(host){
   painted(){
    const name=here();
    if(name)views[name].sync();
-   if(name!==painted){painted=name;wasLive=false;shownText='';say('');}
+   if(name!==painted){painted=name;wasLive=false;shownText='';saidAt=0;clearTimeout(saidTimer);landing=landing===name?name:null;say('');}
    follow();
+   if(landing&&landing===name&&!sections[name].slice().loading&&!sections[name].offset()){landing=null;stand(rowsOf(name)[0]);}
   },
   /** What the open record was drawn from: {section, html, data, read(data) -> {html, data, said?, gone?, painted?} | null,
       listed: its data comes with the list}. null: it is being opened again. */
@@ -330,5 +391,5 @@ export function consoleLive(host){
   /** The open record's row as last read, or null when it left the list. */
   row(name,id){const r=sections[name].slice().result;return [...(r?.fresh?.rows||[]),...(r?.rows||[])].find(x=>x.id===id&&!views[name].status().gone.includes(id))||null;},
   // For a list that draws itself (Express): the same words, marks and in-place drawing.
-  stateMark,label:liveLabel,patch:patchHTML,tint,above:`<button type="button" class="live-new" hidden>${icon('caret-up')}<span class="live-new-text"></span></button>`};
+  stateMark,label:liveLabel,patch:patchHTML,tint,say,above:`<button type="button" class="live-new" hidden>${icon('caret-up')}<span class="live-new-text"></span></button>`};
 }

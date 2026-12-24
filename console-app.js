@@ -2199,7 +2199,9 @@ function liveOrder(id,html=null,data=null){
   if(!wholeOrder(now)||JSON.stringify(now)===JSON.stringify(before))return null;
   const detail=withParts(now,...await Promise.all(orderParts(id))),row={...findOrder(id),...now};
   return {data:now,html:orderSheet(row,state.data,detail,state.adminAi,canRead('orders')),
-   said:before&&before.status!==now.status?'حالته الآن: '+(ORDER_STATES[now.status]?.[0]||now.status)+'. راجع آخر نسخة قبل الحفظ.':'',
+   said:!before?'':[before.status!==now.status&&'الحالة الآن: '+(ORDER_STATES[now.status]?.[0]||now.status),
+    (before.captain_id!==now.captain_id||before.captain!==now.captain)&&'الكابتن الآن: '+(now.captain||'بلا كابتن'),
+    Number(before.total)!==Number(now.total)&&'الإجمالي الآن: '+money(now.total)].filter(Boolean).join(' · '),
    painted(){
     state.orders.details=detail;
     if(before&&(before.captain_id!==now.captain_id||before.member_id!==now.member_id)){sheet.querySelector('.nc-profile-shortcuts')?.remove();linkOrderProfiles(row);}

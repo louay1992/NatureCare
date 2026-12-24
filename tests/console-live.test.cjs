@@ -10,8 +10,8 @@ test('the counted arrivals read as Arabic says them, for new rows and for rows t
  const {liveLabel}=await load();
  const said=(kind,...n)=>n.map(x=>liveLabel('orders',kind,x));
  assert.deepEqual(said('new',1,2,3,10,11,99,100,103),['وصل طلب جديد','وصل طلبان جديدان','3 طلبات جديدة','10 طلبات جديدة','11 طلبًا جديدًا','99 طلبًا جديدًا','100 طلب جديد','103 طلبات جديدة']);
- assert.deepEqual(said('entered',1,2,5,12),['طلب دخل هذا العرض','طلبان دخلا هذا العرض','5 طلبات دخلت هذا العرض','12 طلبًا دخل هذا العرض']);
- assert.deepEqual(said('left',1,2,5,12),['طلب خرج من هذا العرض','طلبان خرجا من هذا العرض','5 طلبات خرجت من هذا العرض','12 طلبًا خرج من هذا العرض']);
+ assert.deepEqual(said('entered',1,2,5,12),['طلب دخل القائمة','طلبان دخلا القائمة','5 طلبات دخلت القائمة','12 طلبًا دخل القائمة']);
+ assert.deepEqual(said('left',1,2,5,12),['طلب خرج من القائمة','طلبان خرجا من القائمة','5 طلبات خرجت من القائمة','12 طلبًا خرج من القائمة']);
  assert.equal(liveLabel('followups','new',2),'وصلت متابعتان جديدتان');
  assert.equal(liveLabel('followups','new',1),'وصلت متابعة جديدة');
  assert.equal(liveLabel('decisions','new',4),'4 طلبات قرار جديدة');

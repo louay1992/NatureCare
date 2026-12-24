@@ -33,8 +33,8 @@
   box-shadow: none;
 }
 .live-state[data-state='joining'] { --live-tone: var(--nc-muted); }
-.live-state[data-state='fallback'] { --live-tone: #b0761a; }
-.live-state[data-state='offline'] { --live-tone: #b3412f; color: var(--nc-text); }
+.live-state[data-state='fallback'] { --live-tone: var(--nc-warning); }
+.live-state[data-state='offline'] { --live-tone: var(--nc-negative); color: var(--nc-text); }
 
 .live-new {
   display: inline-flex;
@@ -66,20 +66,20 @@
 .live-slot .live-new { animation: live-arrive .22s var(--ease-out, ease-out); }
 
 /* What just changed: its colour goes back by itself. With reduced motion the tint simply stands until it is taken off. */
-@keyframes live-tint { from, 25% { background-color: var(--nc-tint); } }
+@keyframes live-tint { from, 60% { background-color: var(--nc-tint); } }
 :is(tr.live-changed > td, .live-changed:not(tr)) { animation: live-tint 2.4s var(--ease-out, ease-out); }
-/* A row that left this view keeps its place and says so; it goes when the list is refreshed. */
-.live-gone { opacity: .66; }
-:is(tr.live-gone > td:first-child, .live-gone:not(tr))::after {
-  content: 'خرج من هذا العرض';
-  display: block;
-  width: fit-content;
-  margin-block-start: 4px;
-  padding: 1px 8px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
+/* A row that left the list keeps its place and its height: it is read as before on a quiet ground, and «خرج من القائمة»
+   stands where its state stood. It goes when the list is refreshed. */
+:is(tr.live-gone > td, .live-gone:not(tr)) { background-color: var(--nc-soft) !important; }
+:is(.live-gone, .live-gone :not(.button, .button *, .ex-dialog button)) { color: var(--nc-muted) !important; }
+.live-gone-mark { gap: 0 !important; font-size: 0 !important; }
+.live-gone-mark:not(td) { align-items: center; background: transparent !important; border-color: transparent !important; box-shadow: inset 0 0 0 1px currentColor; }
+.live-gone-mark > * { display: none !important; }
+.live-gone-mark::after {
+  content: 'خرج من القائمة';
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .live-notice {
@@ -91,23 +91,34 @@
   align-items: center;
   gap: 8px 12px;
   padding: 12px clamp(12px, 3vw, 24px);
-  border-block-start: 1px solid color-mix(in srgb, #b0761a 45%, var(--nc-border));
-  background: color-mix(in srgb, #e0a83a 16%, var(--rec-opaque, var(--nc-surface)));
+  border-block-start: 1px solid color-mix(in srgb, var(--nc-warning) 45%, var(--nc-border));
+  background: color-mix(in srgb, var(--nc-warning) 12%, var(--rec-opaque, var(--nc-surface)));
   color: var(--nc-text);
   animation: live-rise .22s var(--ease-out, ease-out);
 }
 @keyframes live-rise { from { opacity: 0; transform: translateY(8px); } }
-.live-notice > .icon { flex: none; width: 22px; height: 22px; color: #a2690f; }
+.live-notice > .icon { flex: none; width: 22px; height: 22px; color: var(--nc-warning); }
 .live-notice-text { flex: 1 1 200px; min-width: 0; line-height: 1.6; }
 .live-notice-text :is(b, small) { display: block; overflow-wrap: anywhere; }
+.live-notice .live-notice-text :is(b, small) { color: var(--nc-text); }
 .live-notice-text small { font-size: 13px; }
 .live-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .live-notice-actions .button { min-height: 44px; }
+/* A field that is gone to stops clear of the notice and the actions under it. */
+html[data-nc-style] #sheet:has(.live-notice) { scroll-padding-block-end: var(--live-notice-h, 126px); }
 
 /* Express: the same state in the dialog's header, and what landed above the part being read. */
 .ex-dialog { overflow-anchor: none; }
 .ex-dialog header .live-state { margin-inline-end: auto; }
-.ex-dialog .live-new {
+/* An open order that left the list says it before its number. */
+.ex-dialog .ex-left {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px currentColor;
+  font-size: 13px;
+}
+.ex-dialog button.live-new:not(.ex-primary, [aria-pressed='true']) {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
@@ -122,22 +133,25 @@
   color: var(--nc-accent);
   animation: live-arrive .22s var(--ease-out, ease-out);
 }
-.ex-dialog .live-new[hidden] { display: none; }
+.ex-dialog button.live-new[hidden] { display: none; }
 
-/* The state stands beside the title it speaks of. */
-.topbar:has(.live-slot) .breadcrumbs { flex: 0 1 auto; }
 @media (min-width: 761px) {
+  /* The state stands beside the title it speaks of. */
+  .topbar:has(.live-slot) .breadcrumbs { flex: 0 1 auto; }
   .live-slot, .live-slot .live-new { min-width: 0; }
   .live-state { flex: none; }
-  /* While something waits its button keeps its line; the search gives way, down to its icon beside an open record. */
+  /* While something waits its button keeps its line and the search gives way. Beside an open record the title, the state
+     and the button share the list's part of the bar, so there the search is its icon. */
   .topbar:has(.live-new:not([hidden])) .command-trigger { min-width: 44px; flex: 0 1 auto; overflow: hidden; }
   .topbar:has(.live-new:not([hidden])) .command-trigger span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  html[data-nc-style] .workspace.has-record .topbar:has(.live-new:not([hidden])) .command-trigger { width: 44px; padding: 0; justify-content: center; }
-  .workspace.has-record .topbar:has(.live-new:not([hidden])) :is(.command-trigger :is(span, kbd), .breadcrumbs > :not(b)) { display: none; }
+  html[data-nc-style] .workspace.has-record .topbar:has(.live-slot[data-on]) .command-trigger { width: 44px; padding: 0; justify-content: center; }
+  .workspace.has-record .topbar:has(.live-slot[data-on]) :is(.command-trigger :is(span, kbd), .breadcrumbs > :not(b)) { display: none; }
 }
 @media (max-width: 760px) {
-  .live-state { font-size: 12px; }
-  .live-state[data-state='live'] > span[aria-hidden] { display: none; }
+  /* The state is a second line under the title, in words. Its place is kept while the connection is being opened. */
+  .live-slot { position: absolute; inset-inline-start: 12px; inset-block-end: 7px; }
+  .live-state { font-size: 12px; line-height: 16px; }
+  .topbar:has(.live-slot[data-on]) .breadcrumbs { translate: 0 -9px; }
   /* Within thumb reach: a strip that slides from behind the shelf of the section's actions, or the tab bar. */
   .live-strip {
     position: fixed;
@@ -166,14 +180,27 @@
   }
   .live-strip .live-new:active { transform: none; background: color-mix(in srgb, var(--nc-accent) 14%, var(--nc-tint)); }
   .live-strip .live-new:focus-visible { outline-offset: -4px; }
+  /* A short window has no shelf over the page: the strip lies over the list and its toolbar, under the tab bar, and gives
+     way to an open sheet of choices. */
+  @media (max-height: 499px) {
+    .live-strip { z-index: 21; }
+    .workspace:has(.popover[open]) .live-strip { z-index: 5; }
+  }
   .kb-open .live-strip.is-on { visibility: hidden; transform: translateY(100%); }
   .live-waiting .workspace:has(.tabbar) #main { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--live-shelf, 0px) + 76px); }
   .live-notice-actions { flex: 1 1 100%; }
   .live-notice-actions .button { flex: 1 1 0; justify-content: center; }
+  html[data-nc-style].kb-open #sheet:has(.live-notice) { scroll-padding-block-start: 12px; }
+  /* While the keyboard leaves little room, one line: what happened and the way to see it. The rest comes back after. */
+  .live-notice.is-short { flex-wrap: nowrap; padding-block: 6px; }
+  .live-notice.is-short > .icon,
+  .live-notice.is-short .live-notice-text small,
+  .live-notice.is-short [data-live-latest] + [data-live-keep] { display: none; }
+  .is-short .live-notice-text { flex: 1 1 0; line-height: 1.4; }
+  .is-short .live-notice-actions { flex: none; }
+  .is-short .live-notice-actions .button { flex: none; }
 }
-@media (max-width: 379px) {
-  .live-state > span[aria-hidden] { display: none; }
-}
+html:is([data-nc-motion='reduce'], [data-motion='reduced']) :is(tr.live-changed > td, .live-changed:not(tr)) { animation: none; background-color: var(--nc-tint) !important; }
 @media (prefers-reduced-motion: reduce) {
   :is(tr.live-changed > td, .live-changed:not(tr)) { animation: none; background-color: var(--nc-tint) !important; }
   .live-strip, .live-strip.is-on { transition: none; }

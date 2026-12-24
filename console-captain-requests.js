@@ -70,7 +70,7 @@ export function captainRequestsPage(s){
  const pending=res?.counts?.pending??null,total=res?Number(res.pending_total)||0:null;
  // While new requests wait behind the live button, the sums are of the list as it stands on the server (console-live.js).
  const byKind=k=>(res?.fresh?.rows||rows).filter(r=>r.status==='pending'&&r.kind===k).reduce((a,r)=>a+Number(r.amount),0);
- const hero=`<section class="creq-hero" aria-live="polite">
+ const hero=`<section class="creq-hero">
   <article class="creq-stat main${pending?' waiting':''}"><span>${icon('wallet')}قيد التأكيد</span><strong>${pending==null?'—':N(pending)}</strong><small>${total==null?'جارٍ التحميل…':pending?'بقيمة '+E(M(total)):'لا شيء ينتظر قرارك'}</small></article>
   <article class="creq-stat"><span>${icon('credit-card')}تحويلات للشركة</span><strong class="amount">${st.status==='pending'&&res?E(M(byKind('transfer'))):'—'}</strong><small>نقدي وحوالة بريدية وشام كاش</small></article>
   <article class="creq-stat"><span>${icon('file-text')}مصاريف عمل</span><strong class="amount">${st.status==='pending'&&res?E(M(byKind('expense'))):'—'}</strong><small>تُخصم من رصيد الكابتن عند الاعتماد</small></article></section>`;
@@ -204,7 +204,7 @@ export function captainRequestsController(ctx){
   const html=requestSheet(r,s);
   (ctx.openRecord||ctx.openSheet)(html,{kind:'creq',id:r.id});
   ctx.live?.().record('creq',r.id,r._partial?null:{section:REQUESTS_ROUTE,data:r,html,
-   read:async()=>{const now=await backend.rpc('admin_captain_payment_request',{p_id:r.id});return {data:now,html:requestSheet(now,st()),said:now.status===r.status?'':'حالته الآن: '+(REQUEST_STATES[now.status]?.[0]||'—')+'. راجع آخر نسخة.',painted(){current=now;void proof();}};}});
+   read:async()=>{const now=await backend.rpc('admin_captain_payment_request',{p_id:r.id});return {data:now,html:requestSheet(now,st()),said:now.status===r.status?'':'الحالة الآن: '+(REQUEST_STATES[now.status]?.[0]||'—'),painted(){current=now;void proof();}};}});
   void proof();
  }
  async function open(id){
