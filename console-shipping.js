@@ -268,7 +268,7 @@ function orderSummary(x, ov) {
       ${x.collection_fee != null ? row('رسوم التحصيل على الزبون', prepaid(x) ? `${money(0)}<small class="inventory-note">لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقداً لشركة الشحن</small>` : `${money(x.collection_fee)}<small class="inventory-note">على المنتجات والشحن معاً (${money(Number(x.items_total) + Number(x.delivery_fee))})</small>`) : ''}
       ${row('إجمالي الطلب', `<b>${money(orderTotal(x))}</b>`)}
       ${'payment_method' in x ? row('طريقة الدفع', prepaid(x) ? `شام كاش مسبقاً إلى رمز الإدارة ${payPill(x)}${x.paid_at ? ' · ' + date(x.paid_at) : ''}` : 'نقداً لشركة الشحن عند الاستلام') : ''}
-      ${row('تحصّله الشركة من الزبون', prepaid(x) ? (x.payment_status==='paid'?'لا شيء · مدفوع مسبقاً':'لا شيء · بانتظار الدفع') : money(companyAmount(x)))}${row('حالة المال', codPill(x, ov))}
+      ${row('تحصّله الشركة من الزبون', prepaid(x) ? (!x.tsa_managed||x.payment_status==='paid'?'لا شيء · مدفوع مسبقاً':'لا شيء · بانتظار الدفع') : money(companyAmount(x)))}${row('حالة المال', codPill(x, ov))}
       ${x.stage === 'delivered_by_carrier' && Number(x.owed_amount) ? row('على رصيد الشحن لدى الكابتن', money(x.owed_amount)) : ''}
       ${'expected_fee' in x && x.collection_fee == null ? row('رسوم التحصيل المتوقعة', x.expected_fee == null ? badge('لا شريحة تغطي المبلغ', 'amber') : money(x.expected_fee)) : ''}
       ${prepaid(x) && Number(x.delivery_fee) > 0 ? row('أجرة الشحن للمسؤول', money(x.delivery_fee) + (x.officer_fee_paid_at ? ' · سلّمتها الإدارة' : ' · تسلّمها الإدارة بعد التسليم')) : Number(x.delivery_fee) > 0 ? row('أجرة الشحن للمسؤول', money(x.delivery_fee) + '<small class="inventory-note">يأخذها الكابتن مما تدفعه الشركة</small>') : ''}

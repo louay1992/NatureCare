@@ -15,7 +15,7 @@ const deployPreview = sharedPreview && process.env.CAPTAIN_WEB_DEPLOY_PREVIEW ==
 if (process.env.CAPTAIN_WEB_DEPLOY_PREVIEW === "1" && !deployPreview)
   throw Error("Captain web review requires an isolated deploy preview");
 const delivery = sharedPreview || quickPreview
-  ? deployPreview ?? require("../../scripts/shared-preview-config.cjs").loadPreview()
+  ? require("../../scripts/shared-preview-config.cjs").loadPreview()
   : scope.DELIVERY_CONFIG;
 let acceptanceConfig;
 // A visual acceptance export can only reach a local, disposable API. Production never reads this override.
@@ -137,10 +137,11 @@ module.exports = {
       ...(quickPreview && previewProject.projectId ? {eas:{projectId:previewProject.projectId}} : {}),
       delivery: {
         ...delivery,
+        ...deployPreview,
         ...acceptanceConfig,
         // This deployment has its own package and release feed. The shared
         // applications domain currently serves the older app.hhyyw packages.
-        downloadOrigin: delivery.appOrigin,
+        downloadOrigin: deployPreview?.appOrigin ?? delivery.appOrigin,
         preview,
         ...(quickPreview ? {quickPreview:true,previewChannel:previewProject.channel} : {}),
         firebaseConfigured,
