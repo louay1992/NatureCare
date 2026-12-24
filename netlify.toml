@@ -155,8 +155,10 @@ to = "/captain.html"
 status = 200
 
 # The console's fonts (0.7 MB) change once in months, so a browser keeps them a day, then shows its copy while it asks for a
-# newer one. Everything else of the console keeps Netlify's default (ask each time, answered 304 when unchanged): the
-# scripts, the styles, icons.svg and the app icons have no hash in their names and must always match one another.
+# newer one. Its scripts and styles are in the folder of their release, kept for a year: the plugin at the end of this file
+# writes a rule for each release that is there (dist/_headers), never one for them all, which would also keep a 404 for a
+# year. The rest (the pages, console-start.js, icons.svg, the app icons and the scripts at their old addresses) keeps
+# Netlify's default: ask each time, answered 304 when unchanged.
 [[headers]]
 for = "/console-assets/*.woff2"
 [headers.values]
@@ -280,3 +282,7 @@ Referrer-Policy = "no-referrer"
 # Keep the preview's connection policy aligned with the isolated app-config.js.
 [[plugins]]
 package = "./plugins/netlify-plugin-preview-origin"
+
+# The console's files in one folder per release, so a browser never runs a new file beside an old one it had kept.
+[[plugins]]
+package = "./plugins/netlify-plugin-console-release"

@@ -4,7 +4,7 @@ let libraryPromise;
 export function excelLibrary(){
  if(!libraryPromise)libraryPromise=new Promise((resolve,reject)=>{
   const script=document.createElement('script');
-  script.src='/vendor/exceljs.min.js';
+  script.src=new URL('./vendor/exceljs.min.js',import.meta.url).href;
   script.onload=()=>resolve(window.ExcelJS);
   script.onerror=()=>{libraryPromise=null;reject(Error('تعذر تحميل أداة Excel. أعد المحاولة.'));};
   document.head.append(script);
