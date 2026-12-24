@@ -75,3 +75,7 @@ verify_jwt = false
 # Supabase Auth getUser + caller-bound session / membership RPC on both sides of a task.
 [functions.nature-ai]
 verify_jwt = false
+
+# The internal scheduler supplies a single-use, short-lived ticket checked by tsa_take.
+[functions.tsa-incoming]
+verify_jwt = false

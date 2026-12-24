@@ -1,11 +1,5 @@
-// «تسجيل دفعة» (owner, 6 December 2026): the captain records what he paid towards what he owes, for the administration
-// to confirm. Two kinds:
-// * «تحويل للشركة» (transfer): cash (a note: to whom and where), a postal transfer (a photo of its receipt) or Sham Cash
-//   (a photo of its notice);
-// * «مصاريف عمل» (expense): something he bought or paid to get the work done (details, an optional invoice photo).
-// Nothing leaves his balance until the administration approves (server: captain_payment_request_submit, _cancel,
-// captain_payment_requests; console «تأكيد الدفعات والمصاريف»). These rules read what the server sent, check what he
-// typed before it is sent (a courtesy, in the server's own words; the server checks again), and describe each state.
+// Financial requests use the server's aggregate and per-scope holds. Electronic Sham Cash requests
+// are verified against the inbound transfer. Legacy receipt rules apply to other request types.
 import { ascii, money } from "./model.ts";
 
 export type RequestKind = "transfer" | "expense";
@@ -31,9 +25,11 @@ export interface PaymentRequestRow {
   reason?: string | null;
   balance_at_submit?: number | null;
   proof?: PaymentProof | null;
+  tsa_managed?: boolean;
+  tsa_review?: boolean;
 }
-export interface PaymentRequestsBalance { total: number; shipping: number; delivery: number; pending: number }
-export interface PaymentRequestsPage { balance: PaymentRequestsBalance; rows: PaymentRequestRow[] }
+export interface PaymentRequestsBalance { total: number; shipping: number; delivery: number; pending: number; pending_delivery?: number; pending_shipping?: number }
+export interface PaymentRequestsPage { tsa_enabled?: boolean; tsa_online?: boolean; balance: PaymentRequestsBalance; rows: PaymentRequestRow[] }
 
 export const requestKinds: { key: RequestKind; label: string; hint: string; icon: string }[] = [
   { key: "transfer", label: "تحويل للشركة", hint: "دفعة سدّدتها مما عليك", icon: "cash" },
@@ -55,6 +51,16 @@ const states: Record<RequestStatus, { label: string; tone: RequestTone; text: st
 export function requestState(status: string) {
   return states[status as RequestStatus] ?? { label: "حالة أخرى", tone: "neutral" as RequestTone, text: "" };
 }
+export function rowState(row: PaymentRequestRow) {
+  if (row.tsa_managed && row.status === "pending") return {
+    tone: "warning" as const, label: row.tsa_review ? "قيد المراجعة" : "بانتظار الحوالة",
+    text: row.tsa_review ? "تراجع الإدارة الحوالة. لا تُعد التحويل." : "تابع بالرمز نفسه. إذا أرسلت المبلغ فلا تُعد التحويل.",
+  };
+  if (row.tsa_managed && row.status === "approved") return {
+    tone: "success" as const, label: "مدفوع", text: "وصلت الحوالة وخُصمت من عهدتك.",
+  };
+  return requestState(row.status);
+}
 export const requestTabs: { key: "pending" | "all"; label: string }[] = [
   { key: "pending", label: "قيد التأكيد" },
   { key: "all", label: "كل الطلبات" },
@@ -69,16 +75,21 @@ export function validRequestsPage(value: unknown): PaymentRequestsPage | undefin
   const b = p.balance;
   if (![b.total, b.shipping, b.delivery, b.pending].every(finite)) return undefined;
   if (p.rows.some((r) => !r || typeof r.id !== "string" || !finite(r.amount) || !finite(r.request_no))) return undefined;
+  const scoped = finite(b.pending_delivery) && finite(b.pending_shipping)
+    && Number(b.pending_delivery) >= 0 && Number(b.pending_shipping) >= 0
+    && Math.abs(Number(b.pending_delivery) + Number(b.pending_shipping) - Number(b.pending)) < 0.001;
   return {
-    balance: { total: Number(b.total), shipping: Number(b.shipping), delivery: Number(b.delivery), pending: Number(b.pending) },
+    tsa_enabled: p.tsa_enabled === true, tsa_online: p.tsa_online === true,
+    balance: { total: Number(b.total), shipping: Number(b.shipping), delivery: Number(b.delivery), pending: Number(b.pending),
+      ...(scoped ? { pending_delivery: Number(b.pending_delivery), pending_shipping: Number(b.pending_shipping) } : {}) },
     rows: p.rows.map((r) => ({ ...r, amount: Number(r.amount), request_no: Number(r.request_no), scope: r.scope === "shipping" ? "shipping" : "delivery" })),
   };
 }
 
 /** What is photographed: required for a postal transfer and Sham Cash, optional for an expense, none for cash. */
-export function proofNeed(kind: RequestKind, method: TransferMethod | null): "required" | "optional" | "none" {
+export function proofNeed(kind: RequestKind, method: TransferMethod | null, electronic = false): "required" | "optional" | "none" {
   if (kind === "expense") return "optional";
-  return method === "postal" || method === "shamcash" ? "required" : "none";
+  return method === "postal" || (method === "shamcash" && !electronic) ? "required" : "none";
 }
 export function proofSubject(kind: RequestKind, method: TransferMethod | null) {
   if (kind === "expense") return "فاتورة المصروف";
@@ -114,16 +125,23 @@ export function parseAmount(text: string): number | null {
 /** What he can still declare on one balance: what he owes there, less what already waits for confirmation. */
 export function requestRoom(balance: PaymentRequestsBalance, scope: RequestScope = "delivery") {
   const part = scope === "shipping" ? balance.shipping : balance.delivery;
-  return Math.max(0, Math.min(balance.total, part) - balance.pending);
+  const held = scope === "shipping" ? balance.pending_shipping : balance.pending_delivery;
+  // Old responses had only one hold. In that case conservatively reserve it in both limits.
+  return Math.max(0, Math.round(100 * Math.min(balance.total - balance.pending, part - (held ?? balance.pending))) / 100);
 }
 /** The balance chooser shows only when he owes on the shipping balance too. */
 export const showScope = (balance: PaymentRequestsBalance) => balance.shipping > 0 && balance.delivery > 0;
+
+export function applicableScope(balance: PaymentRequestsBalance, choice: RequestScope) {
+  if (showScope(balance)) return choice;
+  return balance.shipping > 0 ? "shipping" : "delivery";
+}
 
 export interface RequestDraft { kind: RequestKind; method: TransferMethod | null; amount: string; note: string; proof: boolean; scope: RequestScope }
 export type DraftField = "method" | "amount" | "note" | "proof";
 
 /** The first problem per field, in the server's words, so what he reads here is what the server would say. */
-export function draftErrors(d: RequestDraft, balance?: PaymentRequestsBalance): Partial<Record<DraftField, string>> {
+export function draftErrors(d: RequestDraft, balance?: PaymentRequestsBalance, electronic = false): Partial<Record<DraftField, string>> {
   const out: Partial<Record<DraftField, string>> = {};
   const method = d.kind === "transfer" ? d.method : null;
   if (d.kind === "transfer" && !method) out.method = "اختر نوع العملية: نقدي أو حوالة بريدية أو شام كاش";
@@ -140,7 +158,7 @@ export function draftErrors(d: RequestDraft, balance?: PaymentRequestsBalance): 
   if (note.length > 500) out.note = "الملاحظة أطول من 500 حرف";
   else if (noteNeed(d.kind, method) === "required" && note.length < 3)
     out.note = d.kind === "expense" ? "اكتب تفاصيل المصروف: ماذا اشتريت أو دفعت ولماذا" : "اكتب ملاحظة عن الدفعة النقدية: لمن سلّمتها وأين";
-  if (method && proofNeed(d.kind, method) === "required" && !d.proof)
+  if (method && proofNeed(d.kind, method, electronic) === "required" && !d.proof)
     out.proof = method === "postal" ? "ارفع صورة إيصال الحوالة البريدية" : "ارفع صورة إشعار التحويل من شام كاش";
   return out;
 }

@@ -30,6 +30,7 @@ import {manageMarketerHomeCards} from './console-home-cards.js';
 import {createClubCentre} from './console-club-centre.js';
 import {createGoalsAdmin} from './console-goals-admin.js';
 import {createAdFunding} from './console-ad-funding.js';
+import {createTsa} from './console-tsa.js';
 import {createTelecom} from './console-telecom.js';
 import {createPartnerSpace} from './console-ad-partner-space.js';
 import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request as partnerRequest} from './console-ad-partner-kit.js';
@@ -83,7 +84,7 @@ const aiRoutes=DELIVERY_CONFIG.preview===true&&DELIVERY_CONFIG.appOrigin===locat
  ? [['nature-ai','مختبر NatureCare AI','leaf','النظام']]
  : !DELIVERY_CONFIG.preview&&location.origin==='https://dashboard.nature-care.net'
  ? [['nature-ai','إعدادات زَهرة ووَردة','leaf','النظام']]:[];
-const ownerRoutes=fullRoutes.flatMap(r=>r[0]==='settings'?[r,['backups','النسخ الاحتياطي','archive','النظام'],...aiRoutes]:r[0]==='financial-statements'?[r,['telecom','خدمات الاتصالات','device-mobile','المتابعة']]:[r]);
+const ownerRoutes=fullRoutes.flatMap(r=>r[0]==='settings'?[r,['backups','النسخ الاحتياطي','archive','النظام'],...aiRoutes]:r[0]==='financial-statements'?[r,['tsa','حوالات شام كاش','wallet','المتابعة'],['telecom','خدمات الاتصالات','device-mobile','المتابعة']]:[r]);
 let downloadStudio,downloadModule;
 function clearDownloads(){
  downloadModule=null;
@@ -155,6 +156,14 @@ function mountBackups(page){
  }).catch(()=>{
   if(backupLoad===loading){backupLoad=null;page.innerHTML=pageFailure(new Error('تعذّر تحميل مركز النسخ.'));}
  });
+}
+let treasury=null;
+function leaveTsa(){treasury?.destroy();treasury=null;}
+function mountTsa(page){
+ const init=!treasury;
+ treasury??=createTsa({backend,verifyOwner:()=>OwnerMfa.ensure(()=>{})});
+ if(treasury.root.parentElement!==page)page.replaceChildren(treasury.root);
+ if(init)void treasury.reload();
 }
 let telecom=null;
 function leaveTelecom(){telecom?.destroy();telecom=null;}
@@ -338,7 +347,7 @@ function clean(){
  backend.kept.stop();
  transition.reset();
  state.brokerGrants=null;
- clearDownloads();leaveNatureLab();leaveBackups();leaveTelecom();financialStatements.reset();profitability.reset();
+ clearDownloads();leaveNatureLab();leaveBackups();leaveTelecom();leaveTsa();financialStatements.reset();profitability.reset();
  custodyAudit.reset();
  state.paymentStats=blankPaymentStats();
  state.attentionFailed=false;
@@ -444,7 +453,7 @@ async function boot(){
    state.route=routeFromHash(location.hash||('#'+preferredRoute(preferenceKey,state.routes||ROUTES)));if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
 }
-function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
+function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
 async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>backend.kept.erase(),lock:()=>{clean();loginView();},reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
@@ -534,7 +543,7 @@ let lastBoot=null,bootStale=false;
 // keeps the full refresh().
 const WRITE_SCOPE={product:'catalogue','new-product':'catalogue',collection:'catalogue','order-edit':'orders','order-captain':'orders','order-restore-captain':'orders','order-marketer':'orders',payment:'orders','staff-team':'members',team:'members'};
 async function refreshAfterWrite(scope){
- const special=state.partnerOnly||state.adsOnly||state.scoped||(state.isOwner&&['backups','telecom','nature-ai'].includes(state.route));
+ const special=state.partnerOnly||state.adsOnly||state.scoped||(state.isOwner&&['backups','telecom','nature-ai','tsa'].includes(state.route));
  if(special||!lastBoot||!state.loaded||!state.user||!['catalogue','orders','members'].includes(scope))return refresh();
  if(scope==='catalogue'){
   if(state.route!=='catalogue')return refresh();
@@ -558,6 +567,7 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
  if(state.route==='downloads'&&downloadStudio){await downloadStudio.reload();return;}
  if(state.isOwner&&state.route==='nature-ai'&&natureLab){await natureLab.reload();return;}
  if(state.isOwner&&state.route==='backups'&&backupCenter){await backupCenter.reload();return;}
+ if(state.isOwner&&state.route==='tsa'&&treasury){await treasury.reload();return;}
  if(state.isOwner&&state.route==='telecom'&&telecom){await telecom.reload();return;}
  if(state.scoped)return refreshScoped();
  if(state.adsOnly){render();await adFundingPage().reload();return;}
@@ -677,6 +687,7 @@ function navigate(route,filters={},opts={}){if(!state.user||state.partnerOnly)re
  }
  if(prev==='backups')leaveBackups();
  if(prev==='nature-ai')leaveNatureLab();
+ if(prev==='tsa')leaveTsa();
  if(prev==='telecom')leaveTelecom();
  if(prev==='settings'){transition.reset();otpWindow.reset();}
  if(route==='settings')queueMicrotask(()=>void transition.load());
@@ -1895,7 +1906,7 @@ async function recoverAccess(userId){
  }catch(e){notify(e.message);}finally{busy=false;}
 }
 // ---- Sales-team earnings: statements, withdrawals and booking of orders delivered before the ledger ----
-const ENTRY_KINDS={telecom_hold:'حجز اتصالات',telecom_refund:'استرداد اتصالات',telecom_release:'فك حجز اتصالات',exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',personal_order_purchase:'شراء منتجات وتوصيل',personal_order_hold:'حجز شراء منتجات وتوصيل',personal_order_release:'فك حجز طلب شخصي',personal_order_refund:'استرداد ثمن منتجات',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع',admin_deduction:'حسم إداري',admin_reward:'مكافأة الإدارة',team_reward_out:'مكافأة لمسوّقة',team_reward_in:'مكافأة من المشرفة',withdrawal:'سحب',withdrawal_release:'إعادة مبلغ سحب مرفوض',invest_transfer_out:'تحويل إلى محفظة الاستثمار',invest_transfer_in:'تحويل من محفظة الاستثمار',challenge_hold:'حجز جائزة تحدّي',challenge_release:'تحرير جائزة تحدّي',challenge_share:'حصة من جائزة تحدّي',ad_campaign_hold:'حجز ميزانية إعلان',ad_campaign_capture:'مصروف حملة إعلانية',ad_campaign_release:'تحرير رصيد حملة إعلانية'};
+const ENTRY_KINDS={shamcash_deposit:'إيداع شام كاش',telecom_hold:'حجز اتصالات',telecom_refund:'استرداد اتصالات',telecom_release:'فك حجز اتصالات',exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',personal_order_purchase:'شراء منتجات وتوصيل',personal_order_hold:'حجز شراء منتجات وتوصيل',personal_order_release:'فك حجز طلب شخصي',personal_order_refund:'استرداد ثمن منتجات',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع',admin_deduction:'حسم إداري',admin_reward:'مكافأة الإدارة',team_reward_out:'مكافأة لمسوّقة',team_reward_in:'مكافأة من المشرفة',withdrawal:'سحب',withdrawal_release:'إعادة مبلغ سحب مرفوض',invest_transfer_out:'تحويل إلى محفظة الاستثمار',invest_transfer_in:'تحويل من محفظة الاستثمار',challenge_hold:'حجز جائزة تحدّي',challenge_release:'تحرير جائزة تحدّي',challenge_share:'حصة من جائزة تحدّي',ad_campaign_hold:'حجز ميزانية إعلان',ad_campaign_capture:'مصروف حملة إعلانية',ad_campaign_release:'تحرير رصيد حملة إعلانية'};
 async function earningsStatement(user){
  editor=null;dirty=false;openSheet(sheetHead('كشف الحساب')+'<p class="padded">جارٍ تحميل الكشف…</p>');
  const modal=modalGeneration;

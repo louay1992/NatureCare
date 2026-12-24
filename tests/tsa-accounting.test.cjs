@@ -1,0 +1,401 @@
+// Local, empty-database rehearsal. All user operations use production RPCs.
+// The only synthetic inputs are the accounts, stock and incoming provider rows.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { company, id } = require('./goals-fixture.cjs');
+const { seedAccount, userId, claims } = require('./database-fixture.cjs');
+const { custody, balance, ledger } = require('./customer-return-wage-fixture.cjs');
+
+const wallet = 'a8f3e2b1c9d04f5678901234abcdef01';
+const sender = 'bb123456789012345678901234567890';
+const cap = id(2);
+
+test('incoming transfer accounting on the full migration chain', async t => {
+  let existing;
+  if (process.env.PG_TEST_URL) {
+    const { Client } = require('pg');
+    const pg = new Client({ connectionString: process.env.PG_TEST_URL });
+    await pg.connect();
+    t.after(() => pg.end());
+    const check = await pg.query("select count(*) n from pg_tables where schemaname='public'");
+    assert.equal(Number(check.rows[0].n), 0, 'Refuse a non-empty database');
+    existing = { query: (sql, args) => pg.query(sql, args), exec: sql => pg.query(sql) };
+  }
+  const c = await company('tsa', existing);
+  const { db, call, raw, count } = c;
+  if (!existing) t.after(() => db.close());
+  await c.marketer('Mira', id(20), id(120), 'Mira', '0900000201', c.teams.A, 'sup');
+  await c.marketer('Huda', id(21), id(121), 'Huda', '0900000202', c.teams.B, 'supB');
+  await db.exec('reset role');
+  c.emails.cap2 = 'tsa-cap2@test';
+  await seedAccount(db, c.emails.cap2);
+  c.emails.owner = 'tsa-owner@test';
+  await seedAccount(db, c.emails.owner);
+  await raw('insert into subscription_owners(user_id) values($1)', [userId(c.emails.owner)]);
+  await raw('insert into warehouses(id,name,province_id) values ($1,$2,$3)', [id(5), 'W2', c.province]);
+  await raw(`insert into captains(id,name,email,phone,warehouse_id,auth_user_id,active)
+    values ($1,'Rami',$2,'0944000002',$3,$4,true)`, [id(6), c.emails.cap2, id(5), userId(c.emails.cap2)]);
+  await raw('insert into stock(warehouse_id,product_id,qty) values($1,$2,100)', [id(5), id(1)]);
+  await call('admin', 'select admin_save_checkout_settings(true,1500,true)');
+  const pay = (role, action, input) => call(role, 'select tsa_payment($1,$2::jsonb)', [action, JSON.stringify(input)]);
+  const create = (role, kind, n, amount, extra = {}) => pay(role, 'create', { id: id(n), kind, amount, ...extra });
+  const observe = async data => {
+    await db.exec("reset role; set request.jwt.claims='{}'");
+    return c.one('select naturecare_private.tsa_observe($1,$2::jsonb)', [wallet, JSON.stringify(data)]);
+  };
+  const transfer = (intent, tx, overrides = {}) => ({ tx: String(tx), sender, amount: intent.amount, currency: 'SYP',
+    note: intent.code, at: new Date().toISOString(), ...overrides });
+  const order = async oid => (await raw('select * from orders where id=$1', [oid]))[0];
+  const submit = async (n, method, area = c.area) => {
+    const items = JSON.stringify([{ product_id: id(1), qty: 2, profit: 10 }]);
+    const options = JSON.stringify({ payment_method: method });
+    const recipient = JSON.stringify({ name: 'Adel', phone: '0933111111', address: 'Mazza street 1' });
+    const quote = await call('Mira', 'select commerce_quote_order_v2($1,$2,$3::jsonb,$4::jsonb)',
+      [c.province, area, items, options]);
+    return call('Mira', 'select commerce_submit_order_v2($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb)',
+      [id(n), quote.revision, c.province, area, recipient, items, options]);
+  };
+  const code = oid => call('Mira', 'select commerce_order_payment_code($1)', [oid]);
+  const change = (oid, method) => call('cap1', 'select captain_change_payment_method($1,$2,null)', [oid, method]);
+  const reject = request => call('owner', "select owner_tsa('reject',$1::jsonb)",
+    [JSON.stringify({ id: request.id, reason: 'فحص عدم مطابقة الحوالة التجريبية' })]);
+  const before = await submit(90, 'shamcash_cod');
+  await raw(`update naturecare_private.tsa_settings set enabled=true,wallet=$1,
+    last_ok=clock_timestamp(),auto_limit=1000000 where id`, [wallet]);
+
+  await t.test('legacy orders retain their destination and the settlement writer is private', async () => {
+    assert.equal((await order(before)).tsa_managed, false);
+    await assert.rejects(create('cap1', 'sale', 200, 247, { order_id: before }), /غير متاح/);
+    await assert.rejects(call('Mira', "select naturecare_private.tsa_settle(null,'300')"), /permission denied/);
+    await assert.rejects(create('Mira', 'captain', 201, 1), /غير متاح/);
+    await assert.rejects(create('cap1', 'deposit', 202, 1), /المسوّقة/);
+    await assert.rejects(create('sup', 'deposit', 203, 1), /المسوّقة/);
+  });
+
+  await t.test('a deposit posts once to its owner and never as order profit', async () => {
+    const request = await create('Mira', 'deposit', 210, 247);
+    assert.deepEqual(await create('Mira', 'deposit', 210, 247), request);
+    assert.equal(await pay('Huda', 'get', { id: request.id }), null);
+    assert.equal(await c.balance('Mira'), 0);
+    const row = transfer(request, 300);
+    assert.equal(await observe(row), 'paid');
+    assert.equal(await observe(row), 'paid');
+    assert.equal(await observe(transfer(request, 301)), 'unmatched');
+    const receipt = await pay('Mira', 'get', { id: request.id });
+    assert.equal(receipt.receipt.balance, 247);
+    assert.deepEqual(await create('Mira', 'deposit', 210, 247), receipt);
+    assert.equal(await c.balance('Mira'), 247);
+    assert.equal(await c.balance('Huda'), 0);
+    assert.equal(await count("select count(*) n from naturecare_private.ledger_entries where kind='shamcash_deposit' and ref_id=$1", [request.id]), 1);
+  });
+
+  await t.test('pending captain reservations count in the aggregate and the selected scope, settle once and release on cancellation', async () => {
+    await c.deliver(before);
+    assert.equal(await balance(c, cap), 240);
+    await raw(`insert into naturecare_private.tsa_senders(kind,subject,sender,personal,verified_by)
+      values('captain',$1,$2,true,$3)`, [cap, sender, c.who('admin').uid]);
+    await assert.rejects(call('cap1', "select captain_payment_request_submit($1,'transfer','shamcash',50,null,null,'delivery')",
+      [id(219)]), /استخدم رمز الدفع/);
+    await assert.rejects(create('cap1', 'captain', 220, 1, { scope: 'shipping' }), /المتاح/);
+    await assert.rejects(create('cap1', 'captain', 221, 241), /المتاح/);
+    const cancelled = await create('cap1', 'captain', 222, 200);
+    const list = await call('cap1', 'select captain_payment_requests()');
+    assert.equal(list.tsa_enabled, true);
+    assert.equal(list.rows[0].tsa_managed, true);
+    assert.deepEqual([list.balance.pending, list.balance.pending_delivery, list.balance.pending_shipping], [200, 200, 0]);
+    await assert.rejects(call('cap1', 'select captain_payment_request_cancel($1)', [cancelled.id]), /المطابقة/);
+    await assert.rejects(call('admin', 'select admin_decide_captain_payment_request($1,true)', [cancelled.id]), /المطابقة/);
+    assert.equal(await balance(c, cap), 240);
+    await pay('cap1', 'cancel', { id: cancelled.id });
+    const request = await create('cap1', 'captain', 223, 100);
+    const row = transfer(request, 302);
+    assert.equal(await observe(row), 'paid');
+    assert.equal(await observe(row), 'paid');
+    assert.equal(await balance(c, cap), 140);
+    assert.equal(await ledger(c, cap), 140);
+    const receipt = await pay('cap1', 'get', { id: request.id });
+    assert.equal(receipt.receipt.scope_balance, 140);
+    const posted = await call('cap1', 'select captain_payment_requests()');
+    assert.equal(posted.balance.pending, 0);
+    assert.equal(posted.rows[0].status, 'approved');
+    assert.equal(posted.rows[0].payment_id, receipt.receipt.payment_id);
+  });
+
+  await t.test('prepaid sales leave custody and earnings intact until delivery, even on duplicate notifications', async () => {
+    const oid = await submit(91, 'shamcash_prepaid');
+    const info = await code(oid);
+    assert.deepEqual([info.tsa_managed, info.payee, info.amount, info.code], [true, 'administration', 247, null]);
+    await assert.rejects(create('Huda', 'sale', 230, 247, { order_id: oid }), /غير متاح/);
+    await assert.rejects(create('Mira', 'sale', 231, 246, { order_id: oid }), /قيمة|قيمته/);
+    const request = await create('Mira', 'sale', 232, 247, { order_id: oid });
+    assert.equal(request.wallet, wallet);
+    assert.deepEqual(await create('cap1', 'sale', 233, 247, { order_id: oid }), request);
+    assert.equal(await pay('cap2', 'get', { order_id: oid }), null);
+    await assert.rejects(change(oid, 'cash'), /قيد التحقق/);
+    await assert.rejects(call('cap1', 'select captain_confirm_payment($1,$2)', [oid, id(234)]), /بانتظار/);
+    const row = transfer(request, 303);
+    const due = await balance(c, cap);
+    const earnings = await c.balance('Mira');
+    assert.equal(await observe(row), 'paid');
+    assert.equal(await observe(row), 'paid');
+    const o = await order(oid);
+    assert.deepEqual([o.status, o.payment_status, o.paid_by], ['assigned', 'paid', 'tsa']);
+    assert.equal(await balance(c, cap), due);
+    assert.equal(await c.balance('Mira'), earnings);
+    await c.deliver(oid);
+    assert.equal(await c.balance('Mira'), earnings + 20);
+    assert.equal(await balance(c, cap), due - 7);
+    assert.equal(await custody(c, oid), -7);
+    const breakdown = await call('cap1', 'select captain_payment_breakdown(null,null)');
+    const prepaid = breakdown.methods.find(m => m.method === 'shamcash_prepaid');
+    assert.deepEqual([prepaid.received, prepaid.received_admin, prepaid.wages, prepaid.company], [0, 247, 7, -7]);
+    await c.giveBack(oid);
+    assert.equal(await balance(c, cap), due - 7);
+    assert.equal(await custody(c, oid), -7);
+    assert.equal(await ledger(c, cap), due - 7);
+  });
+
+  await t.test('a reassignment revokes the first captain before payment without changing the sale or its recipient', async () => {
+    const oid = await submit(92, 'shamcash_cod');
+    const request = await create('cap1', 'sale', 240, 247, { order_id: oid });
+    await call('admin', 'select admin_order_reassign($1,$2,$3)', [oid, id(6), 'الكابتن الأول في إجازة']);
+    assert.equal(await pay('cap1', 'get', { id: request.id }), null);
+    assert.deepEqual(await pay('cap2', 'get', { order_id: oid }), request);
+    assert.equal(await observe(transfer(request, 304)), 'paid');
+    await call('cap2', "select set_order_status($1,'in_delivery',null)", [oid]);
+    await call('cap2', 'select deliver_order($1,null)', [oid]);
+    assert.equal(await balance(c, id(6)), -7);
+    assert.equal(await custody(c, oid), -7);
+  });
+
+  await t.test('a prepaid parcel requires no legacy code and creates no captain or carrier receivable', async () => {
+    const carrier = await call('admin', 'select admin_save_shipping_company(null,$1::jsonb)',
+      [JSON.stringify({ name: 'Zajil', remit_days: 5 })]);
+    const area = await c.save('area', null, { name: 'Qudsaya', province_id: c.province, delivery_fee: 15 });
+    await c.one("select admin_set_fulfillment(null,$1,'shipping',$2,$3,15,3)", [[area], carrier, cap]);
+    await call('cap1', 'select captain_save_shipping_fees($1,null,$2::jsonb)', [carrier, JSON.stringify([{ from: 0, to: null, fee: 5 }])]);
+    await call('admin', 'select admin_save_payment_settings($1,$2,null,null)',
+      [['cash', 'shamcash_prepaid', 'shamcash_cod'], ['cash', 'shamcash_prepaid']]);
+    const ship = async (oid, n) => {
+      await call('cap1', "select shipping_contact($1,'confirmed',null,true,true)", [oid]);
+      await raw(`insert into naturecare_private.shipping_receipts
+        (id,order_id,actor_id,request_id,object_name,file_name,mime_type,size_bytes,kind,confirmed_at)
+        values($1,$2,$3,$4,$5,'notice.jpg','image/jpeg',1000,'handoff',now())`,
+      [id(n), oid, c.who('cap1').uid, id(n + 10), oid + '/' + n]);
+      await call('cap1', 'select shipping_handoff($1,$2,$3,null)', [oid, 'ZJ-' + n, id(n)]);
+      await call('cap1', 'select shipping_deliver($1,null)', [oid]);
+    };
+    const oid = await submit(94, 'shamcash_prepaid', area);
+    const listing = await call('admin', 'select admin_shipping_orders($1::jsonb)', [JSON.stringify({ company: carrier })]);
+    const parcel = listing.rows.find(item => item.id === oid);
+    assert.deepEqual([parcel.tsa_managed, parcel.tsa_review, parcel.payment_status], [true, false, 'awaiting']);
+    const bill = await code(oid);
+    assert.equal(bill.payee, 'administration');
+    const request = await create('Mira', 'sale', 260, bill.total, { order_id: oid });
+    assert.equal(await observe(transfer(request, 306)), 'paid');
+    const due = await balance(c, cap);
+    await ship(oid, 400);
+    assert.equal(Number((await order(oid)).owed_amount), 0);
+    assert.equal(await custody(c, oid), 0);
+    assert.equal(await balance(c, cap), due);
+    const cash = await submit(95, 'cash', area);
+    await ship(cash, 401);
+    const pending = await create('cap1', 'captain', 261, 200, { scope: 'shipping' });
+    const part = await call('cap1', 'select captain_payment_requests()');
+    assert.deepEqual([part.balance.pending_shipping, part.balance.pending_delivery], [200, 0]);
+    assert.equal(await observe(transfer(pending, 307)), 'paid');
+    const after = await call('cap1', 'select captain_payment_requests()');
+    assert.deepEqual([after.balance.delivery, after.balance.shipping], [due, 40]);
+    assert.equal(await ledger(c, cap), due + 40);
+  });
+
+  await t.test('COD never auto-confirms during review, the legacy checkout command cannot convert it to cash', async () => {
+    const oid = await submit(93, 'cash');
+    assert.equal((await change(oid, 'shamcash_cod')).tsa_managed, true);
+    const request = await create('cap1', 'sale', 250, 247, { order_id: oid });
+    assert.equal(await observe(transfer(request, 305, { amount: 248 })), 'review');
+    assert.equal((await order(oid)).tsa_review, true);
+    await assert.rejects(c.deliver(oid), /بانتظار|التحقق/);
+    await assert.rejects(change(oid, 'cash'), /قيد التحقق/);
+    assert.equal((await order(oid)).payment_status, 'due');
+    assert.equal(await custody(c, oid), 0);
+  });
+
+  await t.test('reconciliation and a rebuilt custody ledger agree after sale, return and remittance', async () => {
+    const snapshot = await c.one('select naturecare_private.custody_audit_snapshot()');
+    assert.ok(snapshot.captains.every(item => item.state === 'matched'));
+    await raw('select naturecare_private.rebuild_custody()');
+    for (const captain of [cap, id(6)]) assert.equal(await balance(c, captain), await ledger(c, captain));
+    const statement = await call('cap2', 'select captain_account_overview(null,null)');
+    assert.equal(statement.orders.collected, 0, 'a direct payment never becomes a captain collection on restore');
+  });
+
+  await t.test('pending reservations never spend a later return and a wrong sender cannot settle a different scope', async () => {
+    const sold = await c.sell('Mira', id(98), 2);
+    const remittance = await create('cap1', 'captain', 265, 300);
+    await c.giveBack(sold);
+    const due = await balance(c, cap);
+    assert.ok(due < remittance.amount);
+    assert.equal(await observe(transfer(remittance, 320)), 'review');
+    assert.equal(await balance(c, cap), due);
+    assert.equal(await ledger(c, cap), due);
+    const pending = await call('cap1', 'select captain_payment_requests()');
+    assert.equal(pending.rows.find(row => row.id === remittance.id).tsa_review, true);
+    // Declining after independent review releases exactly the original reservation.
+    await reject(remittance);
+    const second = await create('cap1', 'captain', 266, 10, { scope: 'shipping' });
+    const other = 'ff123456789012345678901234567890';
+    assert.equal(await observe(transfer(second, 321, { sender: other })), 'review');
+    await reject(second);
+    assert.equal(await balance(c, cap), due);
+    assert.equal((await call('cap1', 'select captain_payment_requests()')).balance.pending, 0);
+    const delegated = 'ee123456789012345678901234567890';
+    await call('owner', "select owner_tsa('sender',$1::jsonb)", [JSON.stringify({
+      id: second.id, sender: delegated, personal: false, reason: 'إذن مسبق بمحفظة بديلة للاختبار',
+    })]);
+    const approved = await create('cap1', 'captain', 267, 10, { scope: 'shipping' });
+    assert.equal(await observe(transfer(approved, 322, { sender: delegated })), 'paid');
+    assert.equal(await balance(c, cap), due - 10);
+  });
+
+  await t.test('a wrong currency, amount or time cannot be accepted by an owner or the automatic matcher', async () => {
+    const opening = await c.balance('Huda');
+    const variants = [{ currency: 'USD' }, { amount: 102.5 }, { at: new Date(Date.now() - 3_600_000).toISOString() }];
+    for (const [index, mismatch] of variants.entries()) {
+      const request = await create('Huda', 'deposit', 290 + index, 102);
+      const row = transfer(request, 330 + index, mismatch);
+      assert.equal(await observe(row), 'review');
+      const manual = { id: request.id, tx: row.tx, reason: 'اختبار عدم إمكان تجاوز المطابقة' };
+      await assert.rejects(call('owner', "select owner_tsa('approve',$1::jsonb)", [JSON.stringify(manual)]), /تعارضت/);
+      assert.equal(await c.balance('Huda'), opening);
+      await reject(request);
+    }
+  });
+
+  await t.test('a missing note needs a personal wallet verified before the deposit and one unambiguous claimant', async () => {
+    const address = 'dd123456789012345678901234567890';
+    const first = await create('Huda', 'deposit', 294, 103);
+    await assert.rejects(pay('Huda', 'forgot', { id: first.id, tx: '' }), /رقم العملية/);
+    await pay('Huda', 'forgot', { id: first.id, tx: '٣٣٤' });
+    const noCode = transfer(first, 334, { note: '', sender: address });
+    assert.equal(await observe(noCode), 'unmatched');
+    await call('owner', "select owner_tsa('sender',$1::jsonb)", [JSON.stringify({
+      id: first.id, sender: address, personal: true, reason: 'وثّقنا العنوان في هذه اللحظة للاختبار',
+    })]);
+    assert.equal(await observe(noCode), 'unmatched', 'new verification cannot be retroactive');
+    await reject(first);
+    const opening = await c.balance('Huda');
+    const eligible = await create('Huda', 'deposit', 295, 103);
+    await pay('Huda', 'forgot', { id: eligible.id, tx: '۳۳۵' });
+    const row = transfer(eligible, 335, { note: '', sender: address });
+    assert.equal(await observe(row), 'paid');
+    assert.equal(await observe(row), 'paid');
+    assert.equal(await c.balance('Huda'), opening + 103);
+    const second = await create('Huda', 'deposit', 296, 103);
+    const other = await create('Mira', 'deposit', 297, 103);
+    await pay('Huda', 'forgot', { id: second.id, tx: '336' });
+    assert.equal(await observe(transfer(second, 336, { note: '', sender: address })), 'review');
+    assert.equal(await c.balance('Huda'), opening + 103);
+    await reject(second);
+    await pay('Mira', 'cancel', { id: other.id });
+  });
+
+  await t.test('a sale lookup without a payment code requires independent review and cannot authorize cash collection', async () => {
+    const oid = await submit(99, 'shamcash_prepaid');
+    const request = await create('Mira', 'sale', 298, 247, { order_id: oid });
+    await pay('Mira', 'forgot', { id: request.id, tx: '٣٣٧' });
+    const row = transfer(request, 337, { note: '' });
+    await raw("update naturecare_private.tsa_settings set lease=$1,lease_until=clock_timestamp()+interval '1 minute' where id", [id(299)]);
+    await db.exec("set request.jwt.claims='{}'; set role service_role");
+    const response = { wallet, rows: [], lookups: [{ tx: row.tx, row }] };
+    assert.equal(await c.one('select tsa_finish($1,$2::jsonb)', [id(299), JSON.stringify(response)]), true);
+    assert.equal((await pay('cap1', 'get', { order_id: oid })).status, 'review');
+    assert.equal((await order(oid)).tsa_review, true);
+    await assert.rejects(change(oid, 'cash'), /قيد التحقق/);
+    const approval = { id: request.id, tx: row.tx, reason: 'دليل مستقل على تطابق الحوالة في الاختبار' };
+    await call('owner', "select owner_tsa('approve',$1::jsonb)", [JSON.stringify(approval)]);
+    const paid = await order(oid);
+    assert.deepEqual([paid.payment_status, paid.tsa_review, paid.status], ['paid', false, 'assigned']);
+    assert.equal(await custody(c, oid), 0);
+  });
+
+  await t.test('one operation number claimed across all three paths pays only the coded sale', async t => {
+    const oid = await submit(96, 'shamcash_prepaid');
+    await c.sell('Mira', id(97), 3);
+    const remittance = await create('cap1', 'captain', 270, 247);
+    const deposit = await create('Mira', 'deposit', 271, 247);
+    const sale = await create('Mira', 'sale', 272, 247, { order_id: oid });
+    const earnings = await c.balance('Mira');
+    const due = await balance(c, cap);
+    const row = transfer(sale, 308);
+    const claimsToFile = [['Mira', { id: deposit.id, tx: '٣٠٨' }], ['cap1', { id: remittance.id, tx: '308' }]];
+    if (existing) {
+      const { Client } = require('pg');
+      const submit = await Promise.all(claimsToFile.map(async ([role, input]) => {
+        const client = new Client({ connectionString: process.env.PG_TEST_URL });
+        await client.connect();
+        t.after(() => client.end());
+        const actor = c.who(role);
+        await client.query("set statement_timeout='10s'; set role authenticated");
+        await client.query("select set_config('request.jwt.claims',$1,false)", [claims(actor.email, actor.uid)]);
+        return () => client.query("select tsa_payment('forgot',$1::jsonb)", [JSON.stringify(input)]);
+      }));
+      const [result] = await Promise.all([observe(row), ...submit.map(file => file())]);
+      assert.equal(result, 'paid');
+    } else {
+      for (const [role, input] of claimsToFile) await pay(role, 'forgot', input);
+      assert.equal(await observe(row), 'paid');
+    }
+    assert.equal(await observe(row), 'paid');
+    assert.equal((await pay('Mira', 'get', { id: sale.id })).status, 'paid');
+    assert.notEqual((await pay('Mira', 'get', { id: deposit.id })).status, 'paid');
+    assert.notEqual((await pay('cap1', 'get', { id: remittance.id })).status, 'paid');
+    assert.equal(await c.balance('Mira'), earnings);
+    assert.equal(await balance(c, cap), due);
+    assert.equal(await count("select count(*) n from naturecare_private.tsa_intents where tx='308'"), 1);
+    for (const intent of [deposit, remittance]) {
+      await assert.rejects(raw("select naturecare_private.tsa_match($1,'308',$2,'دليل تجريبي مستقل')",
+        [wallet, intent.id]), /لطلب آخر/);
+    }
+  });
+
+  if (existing) await t.test('real PostgreSQL row locks serialize duplicate observations and an owner approval racing a poll', async t => {
+    const { Client } = require('pg');
+    const connections = await Promise.all(['owner', 'worker'].map(async () => {
+      const client = new Client({ connectionString: process.env.PG_TEST_URL });
+      await client.connect();
+      t.after(() => client.end());
+      await client.query("set statement_timeout='10s'");
+      return client;
+    }));
+    const [owner, worker] = connections;
+    const address = c.emails.owner;
+    const before = await c.balance('Huda');
+    const first = await create('Huda', 'deposit', 280, 100);
+    const data = [wallet, JSON.stringify(transfer(first, 309))];
+    const notifications = await Promise.all(connections.map(client =>
+      client.query('select naturecare_private.tsa_observe($1,$2::jsonb) result', data)));
+    assert.deepEqual(notifications.map(r => r.rows[0].result), ['paid', 'paid']);
+    assert.equal(await c.balance('Huda'), before + 100);
+    const next = await create('Huda', 'deposit', 281, 100);
+    const row = transfer(next, 310);
+    // Both paths start with identical evidence and a pending intent.
+    await raw(`insert into naturecare_private.tsa_incoming(wallet,tx,sender,amount,currency,note,happened_at)
+      values ($1,$2,$3,$4,$5,$6,$7)`, [wallet, row.tx, sender, 100, 'SYP', next.code, row.at]);
+    await raw("update naturecare_private.tsa_settings set lease=$1,lease_until=clock_timestamp()+interval '1 minute' where id", [id(282)]);
+    await owner.query('set role authenticated');
+    await owner.query("select set_config('request.jwt.claims',$1,false)", [claims(address)]);
+    await worker.query('set role service_role');
+    const decision = { id: next.id, tx: row.tx, reason: 'فحص مطابق للحوالة التجريبية' };
+    const poll = { wallet, rows: [row], lookups: [] };
+    const [approval, ingestion] = await Promise.all([
+      owner.query("select owner_tsa('approve',$1::jsonb) result", [JSON.stringify(decision)]),
+      worker.query('select tsa_finish($1,$2::jsonb) result', [id(282), JSON.stringify(poll)]),
+    ]);
+    assert.equal(approval.rows[0].result.items.find(item => item.id === next.id).status, 'paid');
+    assert.equal(ingestion.rows[0].result, true);
+    assert.equal(await c.balance('Huda'), before + 200);
+    assert.equal(await count('select count(*) n from naturecare_private.ledger_entries where ref_id=$1', [next.id]), 1);
+    assert.equal(await count("select count(*) n from naturecare_private.tsa_audit where details->>'id'=$1 and action in ('approve','match')", [next.id]), 1);
+  });
+});

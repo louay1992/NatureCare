@@ -18,11 +18,11 @@ export type CheckoutChoice = { mode: DeliveryMode; door: DoorAddress; payment: P
  * adds its collection fee: the company's fee on products and shipping together, paid by the customer with a cash order. */
 export type OrderPayment = { delivery_mode: DeliveryMode; door_fee: number; area_fee?: number; door_address?: Partial<DoorAddress> | null;
   method: PaymentMethod; method_label?: string; status: PaymentStatus; paid_at?: string | null; changed_at?: string | null;
-  fulfillment?: "shipping"; collection_fee?: number | null };
+  tsa_managed?: boolean; tsa_review?: boolean; fulfillment?: "shipping"; collection_fee?: number | null };
 /** `payee`: a shipping order is paid to the administration's code and confirmed by it; a delivery order to its captain's. */
 export type PaymentCode = { order_id: string; order_no: number; total: number; customer_name: string; customer_phone: string;
   status: PaymentStatus; paid_at: string | null; order_status: string; available: boolean; code: string | null; account_name: string | null;
-  payee?: "administration" | "captain" };
+  tsa_managed?: boolean; tsa_review?: boolean; amount?: number; payee?: "administration" | "captain" };
 
 export const blankDoor = (): DoorAddress => ({ street: "", building: "", floor: "", apartment: "", landmark: "" });
 export const blankChoice = (): CheckoutChoice => ({ mode: "street", door: blankDoor(), payment: "cash" });
@@ -86,6 +86,7 @@ export function shippingCollection(method: PaymentMethod | null | undefined, fee
 }
 /** Who receives the amount at the end: the label of the order's total line. */
 export function totalLabel(method: PaymentMethod | null | undefined, shipping: boolean, paid = false) {
+  if (method === "shamcash_cod" && paid) return "دفعه الزبون بشام كاش";
   if (method === "shamcash_prepaid") return paid ? "دفعه الزبون مسبقاً بشام كاش" : "يحوّله الزبون مسبقاً بشام كاش";
   return shipping ? "يدفعه الزبون لشركة الشحن" : "المطلوب من الزبون";
 }
@@ -119,7 +120,9 @@ export function paymentTags(p: OrderPayment | null | undefined, closed = false):
   if (!p) return [];
   const tags: PaymentTag[] = [];
   if (p.delivery_mode === "door") tags.push({ key: "door", label: "لباب المنزل", meaning: "info" });
-  if (p.method === "shamcash_prepaid") tags.push(p.status === "paid"
+  if (p.tsa_managed && p.status === "paid") tags.push({ key: "paid", label: "مدفوع للإدارة · المطلوب تحصيله صفر", meaning: "done" });
+  else if (p.tsa_managed && p.tsa_review) tags.push({ key: "awaiting", label: "قيد المراجعة · لا تُعد التحصيل", meaning: "attention" });
+  else if (p.method === "shamcash_prepaid") tags.push(p.status === "paid"
     ? { key: "paid", label: "تم الدفع · شام كاش", meaning: "done" }
     : { key: "awaiting", label: "بانتظار الدفع · شام كاش", meaning: closed ? "info" : "attention" });
   else if (p.method === "shamcash_cod") tags.push({ key: "cod", label: "شام كاش عند الاستلام", meaning: "info" });
@@ -142,4 +145,13 @@ export function whatsappLink(phone: string, message: string) {
   if (d.startsWith("00")) d = d.slice(2);
   else if (d.startsWith("0")) d = "963" + d.slice(1);
   return "https://wa.me/" + d + "?text=" + encodeURIComponent(message);
+}
+
+/** The QR, screen and customer message always use the server's frozen destination. */
+export function orderPaymentMessage(order: number, amount: string, wallet: string, note: string) {
+  return [
+    `لدفع الطلب رقم ${order} من NatureCare، حوّل ${amount} عبر شام كاش إلى محفظة الإدارة`,
+    wallet, "انسخ رمز الدفع التالي وحده وضعه في خانة ملاحظات الحوالة", note,
+    "نتحقّق من وصول الحوالة تلقائياً. لا تُعد التحويل إذا تأخّر التحقّق.",
+  ].join("\n");
 }

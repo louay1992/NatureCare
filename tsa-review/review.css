@@ -1,0 +1,18 @@
+.review{max-width:1100px;width:92%;margin:0 auto 60px;line-height:1.55}
+.review>header,.review .owner,.word,.journey a{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.review>header{padding:24px 0}.word{font:700 23px Georgia;color:var(--ink);direction:ltr}
+.word img{animation:tsaFlower 1.15s ease-out}
+.review>header button,.owner button{padding:9px 14px;min-height:44px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px}
+.journey{border-radius:26px;overflow:hidden;background:var(--forest);display:grid;grid-template-columns:1fr 1.2fr;gap:4%;padding:clamp(20px,4vw,48px);align-items:center;position:relative;isolation:isolate;color:#fff}
+.journey:after{content:"";position:absolute;right:16%;bottom:-200px;z-index:-1;width:460px;height:460px;background:#a2c891;opacity:.09;mask:url('/console-assets/ads-flower.svg') center/contain no-repeat;transform:rotate(12deg)}
+.journey h1{color:white;line-height:1.42;font-size:clamp(24px,3vw,34px);margin:10px 0}
+.journey p{color:#e1eee6;max-width:34ch;margin:0;font-size:16px}
+.intro small{color:#ebd69e;font-weight:700;font-size:14px}
+.journey nav{display:grid;gap:8px}.journey a{background:#ffffff12;border:1px solid #ffffff36;border-radius:16px;min-height:54px;padding:12px 14px;justify-content:start;color:#fff;font-weight:700;font-size:16px;animation:tsaEnter .33s ease-out both;transition:background .2s,transform .2s}
+.journey a:nth-child(2){animation-delay:.06s}.journey a:nth-child(3){animation-delay:.12s}.journey a:nth-child(4){animation-delay:.18s}
+.journey a>svg:first-child{color:#ebd69e}.journey a>svg:last-child{margin-inline-start:auto}
+.journey a:hover,.journey a:focus-visible{background:#ffffff25;transform:translateX(-4px)}
+.owner{margin:28px 0 16px;border-bottom:1px solid var(--line);padding-bottom:12px;font-weight:700;color:var(--ink)}
+:root[data-tr=dark]{--surface:#1a302b;--paper:#0e211e;--line:#36544b;--ink:#f2f4eb;--mint:#29483d;--brand:#94dcb5;color-scheme:dark}
+@media(max-width:740px){.review{width:93%}.journey{grid-template-columns:1fr;gap:20px}.journey p{font-size:14px;max-width:none}.journey a{font-size:14px;min-height:48px}.review>header{padding:16px 0}.word{font-size:20px}.owner{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.review *{animation:none!important;transition:none!important}}
