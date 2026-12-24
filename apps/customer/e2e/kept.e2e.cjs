@@ -135,6 +135,8 @@ test("without a connection the store is shown as what this device kept, no order
   await id(page, `tile-${ROSE}`).first().click();
   await id(page, "product-add").click();
   await id(page, "product-cart").click();
+  await id(page, "cart-checkout").waitFor();
+  assert.equal(await id(page, "cart-threshold").count(), 0, "a discount nobody confirmed today is not promised");
   await id(page, "cart-checkout").click();
   await page.waitForURL(`**/s/${stores.sara}/checkout`);
   await id(page, "store-retry").waitFor();
@@ -143,6 +145,8 @@ test("without a connection the store is shown as what this device kept, no order
   d.set(null);
   await page.evaluate(() => dispatchEvent(new Event("online")));
   await id(page, "checkout-test").waitFor();
+  await page.goto(`${BASE}/s/${stores.sara}?cart`);
+  await id(page, "cart-threshold").waitFor();
   d.set("error");
   const other = await d.open();
   await id(other, "store-stale").filter({ hasText: "تعذّر التحديث الآن" }).waitFor();
@@ -189,6 +193,31 @@ test("a server without the conditional read: the whole store at each visit, show
   release();
   await id(page, "store-refreshing").waitFor({ state: "detached" });
   assert.deepEqual(d.calls.slice(-2).map((c) => [c.name, c.status]), [["customer_store_sync", 404], ["customer_store", "open"]]);
+  assert.deepEqual(d.errors, []);
+  await d.context.close();
+});
+
+test("a slow line is said to be slow where the page waits for the server, a kept copy or not", async () => {
+  const d = await visited();
+  const release = d.hold(), page = await d.open(`/s/${stores.sara}/checkout`);
+  await id(page, "store-loading").waitFor();
+  assert.doesNotMatch(await id(page, "store-loading").innerText(), /بطيء/);
+  await page.getByText("الاتصال بطيء", { exact: false }).waitFor({ timeout: 9000 });
+  release();
+  await id(page, "checkout-test").waitFor();
+  assert.deepEqual(d.errors, []);
+  await d.context.close();
+});
+
+test("a browser storage that never answers holds neither the store nor her photo back", async () => {
+  const d = await visited();
+  // The local store has no photos of its own: hers is put in its answer, and its link signed here.
+  await d.context.route(READ, async (route) => { const response = await route.fetch(), body = await response.json(); body.store.photo = "sara/photo.jpg"; await route.fulfill({ response, json: body }); });
+  await d.context.route("**/storage/v1/object/sign/**", (route) => route.fulfill({ json: { signedURL: "/object/sign/photo.jpg?token=t" } }));
+  await d.context.addInitScript(() => { IDBFactory.prototype.open = () => new EventTarget(); });
+  const page = await d.open(), picture = page.waitForRequest((q) => q.url().endsWith("/object/sign/photo.jpg?token=t"), { timeout: 8000 });
+  await id(page, "store-cover").waitFor();
+  await picture;
   assert.deepEqual(d.errors, []);
   await d.context.close();
 });
