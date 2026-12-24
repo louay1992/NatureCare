@@ -609,6 +609,54 @@ class FindEarlierTest(unittest.TestCase):
         self.assertIn("حُفظت النسبة 30%", namespace["find"]("حُفظت النسبة 30%", timeout=30, back=True).get("text"))
 
 
+class AnswerAfterTheFirstLook(LongScreen):
+    """Run 51624329319 (review, API 35): the server took two seconds to move her. The first look found no message yet; then
+    the app went back to the top of her file and showed it there. The lookup swiped down, past it, and never went back."""
+
+    def __init__(self, text):
+        super().__init__(top=400)
+        self.text, self.offset, self.looks = text, 1500, 0
+
+    def dump(self):
+        root = ET.Element("hierarchy")
+        self.looks += 1
+        t = self.top - self.offset
+        if self.looks > 1 and 0 <= t <= self.HEIGHT - 270:
+            ET.SubElement(root, "node", {"class": "android.view.ViewGroup", "content-desc": "", "text": self.text,
+                                         "bounds": "[40,%d][1040,%d]" % (t, t + 150)})
+        if self.looks == 1:
+            self.offset = 0
+        return root
+
+
+class DecisionMessageTest(unittest.TestCase):
+    """Every decision on a marketer's file is confirmed far down the page and answered at its top (MemberScreen.tsx)."""
+
+    LOOKUPS = {"أُوقفت": "أُوقفت مسوّقة.", "إلى العمل": "عادت مسوّقة إلى العمل.", "حُفظت الترقية": "حُفظت الترقية؛ تسري غدًا.",
+               "أُلغيت الترقية قبل سريانها": "أُلغيت الترقية قبل سريانها.", "انتهت النيابة": "انتهت النيابة.",
+               "فريقها الجديد": "انتقلت مسوّقة إلى فريقها الجديد «فريق النقل»."}
+
+    def test_each_step_finds_its_message_when_the_answer_comes_after_the_first_look(self):
+        path = Path(__file__).with_name("supervisor_journey.py")
+        tree = ast.parse(path.read_text())
+        body = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "find"]
+        for label, shown in self.LOOKUPS.items():
+            calls = [c for c in ast.walk(tree) if isinstance(c, ast.Call) and getattr(c.func, "id", None) == "find"
+                     and c.args and getattr(c.args[0], "value", None) == label]
+            self.assertTrue(calls, label)
+            for call in calls:
+                with self.subTest(label, line=call.lineno):
+                    phone, clock = AnswerAfterTheFirstLook(shown), SimpleNamespace(now=0)
+
+                    def sleep(seconds):
+                        clock.now += seconds
+                    namespace = {"dump": phone.dump, "adb": phone.adb, "on_screen": lambda n: True,
+                                 "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
+                    load(path, body, namespace)
+                    options = {k.arg: ast.literal_eval(k.value) for k in call.keywords}
+                    self.assertEqual(namespace["find"](label, **options).get("text"), shown)
+
+
 class FindAroundTest(unittest.TestCase):
     """NC355-47 (ChatGPT at 99709862): «وصل تذكيركِ» shows after the inbox list, below where the screen stands, while
     other banners sit above it; a lookup that only goes back found it at 2 of 6 offsets. `back="both"` looks both ways."""
