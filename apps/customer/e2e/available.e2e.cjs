@@ -78,13 +78,14 @@ test("a closed address with a note → «أنا متاح الآن» with a time 
   assert.equal(await id(page, "available-now").getAttribute("aria-checked"), "true");
   await shot(page, "390-available-sheet");
   const later = (await id(page, "available-today-0").count()) ? "available-today-0" : "available-tomorrow";
-  const label = (await id(page, later).innerText()).split("\n")[0];
+  // The choice's title is its hours («من … إلى …»), its day is the line under it.
+  const label = (await id(page, later).innerText()).split("\n").find((line) => line.startsWith("من "));
   await id(page, later).click();
   await id(page, "available-send").click();
   await id(page, "available").waitFor({ state: "detached" });
   await id(page, "order-available-sent").waitFor();
   assert.match(await id(page, "order-available-sent").innerText(), /أبلغنا الكابتن أنك متاح/);
-  assert.match(await id(page, "order-available-sent").innerText(), new RegExp(label.split("، ")[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.match(await id(page, "order-available-sent").innerText(), new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   // Sent: the button gives way to calling her captain.
   assert.equal(await id(page, "order-available").count(), 0);
   await id(page, "order-call").waitFor();
@@ -134,6 +135,10 @@ test("the order screen with «أنا متاح الآن» from 320 px to a wide s
     await shot(page, `${width}-available-offer`);
     await id(page, "order-available").click();
     await id(page, "available-when").waitFor();
+    // The action of the sheet is on screen whatever the width: the choices scroll above it (measured once it settled).
+    await page.waitForTimeout(500);
+    const send = await id(page, "available-send").boundingBox();
+    assert.ok(send && send.y >= 0 && send.y + send.height <= height, `«أخبر الكابتن» is on screen at ${width}px`);
     await shot(page, `${width}-available-sheet`);
     assert.deepEqual(errors, []);
     await context.close();

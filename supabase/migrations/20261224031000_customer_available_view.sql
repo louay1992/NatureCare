@@ -4,8 +4,16 @@
 -- The screen then shows «أبلغنا الكابتن» and the time that suits her instead of the button, after a reload too; a newer
 -- attempt has a new attempt_at, so it asks again. Nothing else in the view changes, and nothing is written.
 --
--- To undo: create public.customer_order_view(uuid) again as 20261223235000 leaves it (its body from 20261222195000 with
--- that migration's patches), then drop naturecare_private.customer_available_view(public.orders).
+-- To undo, the exact reverse of the patch below, then the helper:
+--   on pg_get_functiondef('public.customer_order_view(uuid)'::regprocedure), replace
+--     'public_note', case when o.status not in ('delivered', 'cancelled', 'returned') then o.public_note end,
+--           'available', naturecare_private.customer_available_view(o)));
+--   with
+--     'public_note', case when o.status not in ('delivered', 'cancelled', 'returned') then o.public_note end));
+--   and execute it; then drop function naturecare_private.customer_available_view(public.orders).
+-- Undoing 20261223235000 (which drops orders.attempt_result and the follow-up columns) needs this one and
+-- 20261224032000 undone first: plpgsql and plain SQL functions record no dependency on those columns, so the drop would
+-- pass and the functions would then fail when called.
 -- No begin/commit: the chain test (catalogue-sync-compat) runs every migration after 20261222100000 in one transaction,
 -- and the apply wraps each in one.
 

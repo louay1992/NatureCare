@@ -192,6 +192,8 @@ test("orders | the times she may offer are «الآن» then windows the server 
   assert.deepEqual(options.map((o) => [o.from, o.to]), [
     [null, null], ["2026-12-22T15:00:00+03:00", "2026-12-22T17:00:00+03:00"], ["2026-12-22T17:00:00+03:00", "2026-12-22T19:00:00+03:00"],
     ["2026-12-23T10:00:00+03:00", "2026-12-23T12:00:00+03:00"]]);
+  // Each window's hours and day apart, for a short title and the line under it.
+  assert.deepEqual([options[1].range?.startsWith("من "), !!options[1].day], [true, true]);
   // 21:10: nothing fits today before 22:00, so only tomorrow morning; 06:00 starts at 08:00.
   assert.deepEqual(suitsOptions(new Date("2026-12-22T18:10:00Z")).map((o) => o.key), ["now", "tomorrow"]);
   assert.equal(suitsOptions(new Date("2026-12-22T03:00:00Z"))[1].from, "2026-12-22T08:00:00+03:00");

@@ -41,7 +41,7 @@ export type OrderDetail = OrderCard & {
   delivered_at: string | null;
   /** What her captain wrote for her to read (at most 200 characters), while the order is on its way. */
   public_note?: string | null;
-  /** She already told the captain she is available for the current attempt (migration 20261224030000). */
+  /** She already told the captain she is available for the current attempt (migration 20261224031000). */
   available?: AvailableRequest | null;
 };
 export type AvailableRequest = { requested_at: string; suits: { from: string; to: string } | null };
@@ -273,7 +273,9 @@ const HOUR = 3600000;
 const DAMASCUS_MS = 3 * HOUR;
 const damascusIso = (ms: number) => `${new Date(ms + DAMASCUS_MS).toISOString().slice(0, 19)}+03:00`;
 
-export type SuitsOption = { key: string; label: string; from: string | null; to: string | null };
+export type SuitsOption = { key: string; label: string; from: string | null; to: string | null;
+  /** The two halves of the label: the hours (the choice's title) and the day (under it), so a narrow screen wraps less. */
+  range?: string; day?: string };
 /** The times she may offer: «الآن» first (no time), then two-hour windows the server accepts — within two days, between
  *  08:00 and 22:00 in Damascus, on one day: the next two of today, and tomorrow morning. Each end carries its offset. */
 export function suitsOptions(now: Date = new Date()): SuitsOption[] {
@@ -283,7 +285,8 @@ export function suitsOptions(now: Date = new Date()): SuitsOption[] {
   const window = (startMs: number, key: string) => {
     const from = startMs - DAMASCUS_MS, to = from + 2 * HOUR;
     const fromIso = damascusIso(from), toIso = damascusIso(to);
-    options.push({ key, label: `${damascusDay(fromIso, now)}، من ${keep(damascusTime(fromIso))} إلى ${keep(damascusTime(toIso))}`, from: fromIso, to: toIso });
+    const range = `من ${keep(damascusTime(fromIso))} إلى ${keep(damascusTime(toIso))}`, day = damascusDay(fromIso, now);
+    options.push({ key, label: `${day}، ${range}`, from: fromIso, to: toIso, range, day });
   };
   let start = Math.max(Math.ceil(local / HOUR) * HOUR, dayStart + 8 * HOUR);
   for (let i = 0; i < 2 && start + 2 * HOUR <= dayStart + 22 * HOUR; i++, start += 2 * HOUR) window(start, `today-${i}`);

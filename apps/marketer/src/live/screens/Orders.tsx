@@ -81,7 +81,7 @@ export function OrderCard({ order, customerReply, hideAmounts, open, density = "
   const followup = useOrderFollowup(order, refreshRevision, loadFollowup);
   const replyText = customerReply && !closed && !shipping ? [replyLabel(customerReply),readyText(customerReply)].filter(Boolean).join(" · ") : "";
   const available = followup.value ? customerAvailableWords(followup.value) : null;
-  const followupLabel = (available ? `، ${available}` : "") + (followup.value?.postponed ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "");
+  const followupLabel = (available ? `، الزبون متاح، ${available}` : "") + (followup.value?.postponed ? `، مؤجل، ${deliveryWindow(followup.value)}، ${followupConfirmation(followup.value)}${followup.value.shared_note ? `، ${followup.value.shared_note}` : ""}` : "");
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`طلب ${order.order_no}، ${order.customer_name}، ${shipping ? `شحن، ${shippingStageLabel(shipping)}` : orderStatusLabel(order.status, order.attempt_result)}${returnTagLabel(order) ? "، " + returnTagLabel(order) : ""}${hold ? "، " + waitingTag : ""}${duplicateNumbers(order).length ? "، " + duplicateSpoken(duplicateNumbers(order)) : ""}${isTrustedCustomer(order) ? "، " + TRUSTED_CUSTOMER : ""}${followupLabel}${replyText ? "، " + replyText : ""}`} onPress={open}
       style={({ pressed }) => [orderStyles.record, pressed && orderStyles.pressed]}>

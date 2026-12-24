@@ -138,8 +138,9 @@ test("her customer's «أنا متاح الآن» reaches the seller, with the t
   assert.equal(asked.customer_available, true);
   assert.equal(asked.deliver_from, null, "a time that suits her is not the order's window");
   assert.equal(asked.shared_note, null);
-  assert.match(customerAvailableWords(asked)!, /^الزبون متاح، ويناسبه .*15:00.*17:00/);
-  assert.equal(customerAvailableWords(readOrderFollowup({ postponed: false, customer_available: true })!), "الزبون متاح الآن ليتصل به الكابتن");
+  // Beside the «الزبون متاح» badge: the time that suits, or that the captain's call is awaited, never the badge twice.
+  assert.match(customerAvailableWords(asked)!, /^يناسبه .*15:00.*17:00/);
+  assert.equal(customerAvailableWords(readOrderFollowup({ postponed: false, customer_available: true })!), "ينتظر اتصال الكابتن الآن");
   assert.equal(readOrderFollowup({ postponed: false, customer_available: false }), null);
 });
 
@@ -153,4 +154,13 @@ test("closed is the customer's phone, and an address nobody opened says so", asy
   assert.equal(trackingPresentation({ ...row, status: "closed" } as never).title, "هاتف الزبون مغلق");
   assert.equal(trackingPresentation({ ...row, status: "no_answer", attempt_result: "address_closed" } as never).title, "العنوان مغلق");
   assert.equal(trackingPresentation({ ...row, status: "no_answer" } as never).title, "بانتظار ردّ الزبون");
+});
+
+test("the tracking route's active stop says what the attempt came to, as its title does", async () => {
+  const { trackingRoute } = await import("../src/live/storefront/orderTracking.ts");
+  const active = (attempt?: "address_closed" | "no_answer") => trackingRoute("no_answer", undefined, attempt).stops.find((s) => s.active)!.label;
+  assert.equal(active("address_closed"), "العنوان مغلق");
+  assert.equal(active("no_answer"), "لم يردّ");
+  assert.equal(active(), "لم يردّ");
+  assert.equal(trackingRoute("closed").stops.find((s) => s.active)!.label, "الهاتف مغلق");
 });

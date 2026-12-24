@@ -128,7 +128,7 @@ export function PublicNoteField({ value, onChange, disabled }: { value: string; 
     </View>
     <TextInput accessibilityLabel="ملاحظة يراها الزبون على طلبه" testID="public-note" value={value} editable={!disabled} multiline
       onChangeText={onChange} placeholder="مثلاً: وصلت ولم أجد أحداً، أعود بعد العصر" placeholderTextColor={colors.muted}
-      style={[s.input, { height: 64, textAlignVertical: "top", backgroundColor: colors.bg, borderRadius: 12 }, left < 0 ? { borderColor: colors.red, borderWidth: 2 } : null]} />
+      style={[s.input, { minHeight: 64, maxHeight: 160, textAlignVertical: "top", backgroundColor: colors.bg, borderRadius: 12 }, left < 0 ? { borderColor: colors.red, borderWidth: 2 } : null]} />
     <Text style={{ fontSize: 12.5, lineHeight: 20, color: colors.muted }}>تظهر للزبون في صفحة طلبه. ملاحظتك الخاصة أدناه لا يراها.</Text>
   </View>;
 }

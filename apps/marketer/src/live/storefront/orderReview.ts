@@ -46,8 +46,8 @@ export function readOrderFollowup(value: unknown): OrderFollowup | null {
 export function customerAvailableWords(followup: OrderFollowup): string | null {
   if (!followup.customer_available) return null;
   const from = damascusParts(followup.suits_from), to = damascusParts(followup.suits_to);
-  if (!from || !to) return "الزبون متاح الآن ليتصل به الكابتن";
-  return `الزبون متاح، ويناسبه ${from.day} ${isolateLtr(`${from.time}–${to.time}`)}`;
+  if (!from || !to) return "ينتظر اتصال الكابتن الآن";
+  return `يناسبه ${from.day} ${isolateLtr(`${from.time}–${to.time}`)}`;
 }
 
 export function readOrderRevisions(value: unknown): OrderRevisions | null {

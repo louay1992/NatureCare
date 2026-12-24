@@ -8,7 +8,7 @@ export type OrderTracking = {
   id: string; order_no: number; status: TrackingStatus; revision: number;
   updated_at: string; started: boolean; profit: number | null; profit_recorded: boolean;
   status_note?: string | null;
-  /** What the captain's latest attempt came to (20261224031000): an address nobody opened is no_answer with this. */
+  /** What the captain's latest attempt came to (20261224032000): an address nobody opened is no_answer with this. */
   attempt_result?: "no_answer" | "phone_off" | "address_closed" | null;
   /** Set for a shipping order (server 20261202120000): the card follows the shipping stages instead of the delivery steps. */
   shipping_stage?: ShippingStage;
@@ -73,7 +73,7 @@ function shippingPresentation(row: OrderTracking, stage: ShippingStage) {
   const success = stage === "delivered_by_carrier";
   const detail = success ? (row.profit_recorded ? "ربحك المُسجّل لهذا الطلب" : "يُقيَّد ربحك عند وصول مال شركة الشحن")
     : shippingDetails[stage] ?? "تتحدّث المراحل مع حالة الشحنة الفعلية";
-  const route = trackingRoute(row.status, stage);
+  const route = trackingRoute(row.status, stage, row.attempt_result);
   return { title: shippingTitles[stage], detail, step: route.current, exception: ["delivery_failed", "return_started"].includes(stage),
     terminal: trackingTerminal(row.status), success };
 }
@@ -120,12 +120,14 @@ function shippingRoute(stage: ShippingStage): { current: number; stops: RouteSto
 }
 
 /** A stop or return is a real stop on the route, never a completed delivery. */
-export function trackingRoute(status: TrackingStatus, shippingStage?: ShippingStage): { current: number; stops: RouteStop[] } {
+export function trackingRoute(status: TrackingStatus, shippingStage?: ShippingStage, attempt?: OrderTracking["attempt_result"]): { current: number; stops: RouteStop[] } {
   if (shippingStage) return shippingRoute(shippingStage);
   const stops: TrackingStatus[] = ["new", "assigned", "in_delivery", "delivered"];
   if (["no_answer", "closed", "other"].includes(status)) stops.splice(3, 0, status);
   else if (status === "cancelled") stops[3] = "cancelled";
   else if (status === "returned") stops.push("returned");
   const current = stops.indexOf(status);
-  return { current, stops: stops.map((kind, index) => ({ kind, label: trackingStatusLabels[kind], complete: index < current, active: index === current })) };
+  // The stop says what the attempt came to, as the card's title does: an address nobody opened is not «لم يردّ».
+  const label = (kind: TrackingStatus) => (kind === "no_answer" && attempt === "address_closed" ? "العنوان مغلق" : trackingStatusLabels[kind]);
+  return { current, stops: stops.map((kind, index) => ({ kind, label: label(kind), complete: index < current, active: index === current })) };
 }

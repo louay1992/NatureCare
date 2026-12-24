@@ -100,7 +100,7 @@ export type Order = {
   id: string;
   order_no: number;
   status: string;
-  /** What the captain's latest attempt came to (20261224031000): an address nobody opened is no_answer with this. */
+  /** What the captain's latest attempt came to (20261224032000): an address nobody opened is no_answer with this. */
   attempt_result?: "no_answer" | "phone_off" | "address_closed" | null;
   customer_name: string;
   customer_address: string;
