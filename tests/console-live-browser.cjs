@@ -56,6 +56,8 @@ window.supabase={createClient:()=>({
   if(name==='admin_captain_payment_request'){const r=S.requests.find(x=>x.id===args.p_id);return answer({...r,captain_balance:100000,captain_delivery:0,captain_shipping:0,can_decide:true,others:[],recent:[]});}
   if(name==='admin_captain_payment_requests'){const st=args.p_filter?.status||'pending',of=s=>S.requests.filter(r=>r.status===s),pending=of('pending'),total=pending.reduce((a,r)=>a+r.amount,0);
    return answer({rows:st==='all'?S.requests:of(st),counts:{pending:pending.length,approved:of('approved').length,rejected:0,cancelled:0,all:S.requests.length},pending_total:total,pending_by_captain:{c1:{count:pending.length,total}},captains:[{id:'c1',name:'سامي'}],can_decide:true});}
+  if(name==='express_report')return answer({from:'2026-12-14',to:'2026-12-20',today:'2026-12-20',day:'2026-12-19',rows:[],reasons:[],
+   rewards:[{captain:C1,name:'سامي',score:{n:10,delivered:6,fees:1500,rate:10,amount:150}},{captain:C2,name:'نور',approved:true,score:{n:10,delivered:8,fees:2000,rate:15,amount:300}}]});
   if(name==='express_admin')return answer(args.p_action==='history'?{events:[],messages:[]}:{paused:false,policies:{},orders:S.express});
   return answer([]);
  }})};`;
@@ -623,6 +625,50 @@ test('an open Express order that leaves the list stays and says so, and nothing 
  await second.locator('summary').click();
  await dialog.getByRole('button',{name:'تحديث',exact:true}).click();
  await second.waitFor({state:'detached'});
+});
+
+test('Express asks before it revokes a code, sets the reward policy or records a reward, and sends nothing when refused',async t=>{
+ const page=await open(t,'coverage');
+ await page.evaluate(()=>{Object.assign(server.express[0],{phase:'moving',response:{door:true}});});
+ await page.locator('[data-action="express-panel"]').first().click();
+ const dialog=page.locator('.ex-dialog'),ask=page.locator('#confirm');
+ const sent=action=>page.evaluate(action=>calls.filter(([name,args])=>/^express_/.test(name)&&args.p_action===action).map(([,args])=>args.p_data),action);
+ /** Pressed three times: refused with the button, refused with Escape, then agreed to. */
+ const asked=async(action,press,said)=>{
+  for(const refuse of [()=>ask.getByRole('button',{name:'إلغاء'}).click(),()=>page.keyboard.press('Escape')]){
+   await press();
+   await ask.locator('h2').waitFor();
+   assert.deepEqual(await sent(action),[],action+' waits for the answer');
+   for(const words of said)assert.match(await ask.textContent(),words);
+   assert.doesNotMatch(await ask.textContent(),/undefined|null|NaN/);
+   await refuse();
+   await ask.waitFor({state:'hidden'});
+   assert.deepEqual(await sent(action),[],action+' is not sent when refused');
+   assert.equal(await dialog.evaluate(d=>d.open),true,'Express stays open');
+  }
+  await press();
+  await ask.locator('[data-action="confirm-yes"]').click();
+  await page.waitForFunction(action=>calls.some(([name,args])=>/^express_/.test(name)&&args.p_action===action),action);
+  const all=await sent(action);
+  assert.equal(all.length,1,action+' is sent once');
+  return all[0];
+ };
+ await dialog.getByRole('button',{name:'متابعة الطلبات'}).click();
+ const first=dialog.locator('details[data-ex-order]').first();
+ const revoke=async()=>{if(!await first.evaluate(d=>d.open))await first.locator('summary').click();await first.locator('[data-rotate]').click();};
+ assert.equal((await asked('rotate',revoke,[/#101/])).order,'00000000-0000-4000-8000-000000000101');
+ await dialog.getByRole('button',{name:'المؤشرات والحوافز'}).click();
+ const award=n=>()=>dialog.locator('[data-award]').nth(n).click();
+ const approved=await asked('approve',award(0),[/150/,/سامي/,/2026-12-19/]);
+ assert.deepEqual([approved.amount,approved.captain,approved.day],[150,'00000000-0000-4000-8000-000000000001','2026-12-19']);
+ page.on('dialog',d=>d.accept('TR-2026-77'));
+ const paid=await asked('paid',award(1),[/300/,/نور/,/2026-12-19/,/TR-2026-77/]);
+ assert.deepEqual([paid.amount,paid.captain,paid.reference],[300,'00000000-0000-4000-8000-000000000002','TR-2026-77']);
+ const policy=on=>async()=>{const form=dialog.locator('#ex-plan');if(!await form.isVisible())await dialog.locator('summary',{hasText:'شرائح المكافأة'}).click();
+  await form.locator('[name="enabled"]').setChecked(on);await form.locator('[type="submit"],button').last().click();};
+ const plan=await asked('plan',policy(true),[/جميع المناطق/,/الغد/]);
+ assert.equal(plan.enabled,true);
+ assert.deepEqual(plan.tiers,[{min:40,rate:5},{min:60,rate:10},{min:80,rate:15}]);
 });
 
 test('with reduced motion nothing moves',async t=>{
