@@ -305,16 +305,16 @@ laterConsoleFiles.push('20261224050500_customer_push_available.sql');
 laterConsoleFiles.push('20261225070000_telecom_funds.sql');
 // The activity log asks who is calling once, not once per line; its answers stay.
 laterConsoleFiles.push('20261225120000_audit_log_read.sql');
-// One source for a customer's price, the synced pricing templates (hers and her team's), and the pricing of new products
-// (its job stays off until the owner turns it on).
-laterConsoleFiles.push('20261225230000_published_price_follow.sql', '20261225231000_seller_plan_library.sql',
-  '20261225232000_team_pricing_library.sql', '20261225233000_seller_auto_pricing.sql', '20261225234000_showcase_collection_cover.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 // TSA settlement depends on the later supervisor storefront and custody readers.
 laterConsoleFiles.push('20261225140000_tsa_incoming.sql', '20261225141000_tsa_accounting.sql');
 // The console's second live part builds on the first (20261224040000) and reads the leadership tables (20261214022000).
 laterConsoleFiles.push('20261225220000_console_live_stock.sql');
 laterConsoleFiles.push('20261225221000_supervisor_financial_deposit.sql');
+// One source for a customer's price, the synced pricing templates (hers and her team's), and the pricing of new products
+// (its job stays off until the owner turns it on).
+laterConsoleFiles.push('20261225230000_published_price_follow.sql', '20261225231000_seller_plan_library.sql',
+  '20261225232000_team_pricing_library.sql', '20261225233000_seller_auto_pricing.sql', '20261225234000_showcase_collection_cover.sql');
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
   'ads_receipts', 'ads_action_requests', 'ads_page_events', 'ads_order_attribution', 'ads_meta_attempts',
