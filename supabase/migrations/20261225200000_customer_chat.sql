@@ -170,14 +170,67 @@ language sql stable security definer set search_path = '' as $$
     and naturecare_private.store_seller(p_room.seller_auth_id) is not null
 $$;
 
+-- Some cards of a store, read the way the store read (customer_store, 20261224024000) reads them all: its own status
+-- answers (not_found, closed, paused) when it is not open, else {"status":"open","products":[the cards of p_ids it
+-- shows],"offers":[its offers on them]}. The same catalogue function, price lines, cards and offer checks, for the
+-- named cards and their families only, so a price or a visibility rule cannot differ from the store read and one card
+-- does not cost the whole store. A gift offer whose gift is not among p_ids is left out of `offers`.
+create function naturecare_private.store_products_of(p_code text, p_ids uuid[]) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  s public.seller_stores; sc public.seller_showcases; seller jsonb; catalog jsonb; lines jsonb; hidden jsonb;
+  products jsonb; ids jsonb; arrangement jsonb; offers jsonb; checks jsonb; hidden_offers jsonb;
+  not_found constant jsonb := '{"status":"not_found"}';
+begin
+  if p_code is null or p_code !~ '^[A-Z0-9]{5,12}$' then return not_found; end if;
+  select * into s from public.seller_stores where code = p_code;
+  if s.id is null or s.published_revision = 0 then return not_found; end if;
+  select * into sc from public.seller_showcases where store_id = s.id;
+  if sc.store_id is null or sc.published is null then return not_found; end if;
+  seller := naturecare_private.store_seller(s.seller_auth_id);
+  if seller is null then return '{"status":"closed"}'; end if;
+  if s.status = 'paused' then
+    return pg_catalog.jsonb_build_object('status', 'paused', 'store', pg_catalog.jsonb_build_object('code', s.code, 'display_name', s.display_name));
+  end if;
+  if s.status <> 'active' then return not_found; end if;
+  if p_ids is null or cardinality(p_ids) = 0 then return '{"status":"open","products":[],"offers":[]}'::jsonb; end if;
+
+  insert into naturecare_private.store_views(xact, member, supervisor)
+    values (pg_catalog.pg_current_xact_id(), (seller ->> 'member')::uuid, (seller ->> 'supervisor')::uuid);
+  catalog := naturecare_private.storefront_catalog_of(array(select p.id from public.products p
+    where sc.prices ? p.id::text and coalesce(p.family_id, p.id) = any(p_ids)));
+  delete from naturecare_private.store_views where xact = pg_catalog.pg_current_xact_id();
+
+  arrangement := sc.published;
+  hidden := coalesce(arrangement -> 'hidden', '[]'::jsonb);
+  hidden_offers := coalesce(arrangement -> 'hidden_offers', '[]'::jsonb);
+  lines := naturecare_private.showcase_lines(catalog, sc.prices, sc.prices, hidden, hidden, true);
+  select coalesce(pg_catalog.jsonb_agg(naturecare_private.store_card(card, l, hidden_offers) order by n), '[]'::jsonb)
+    into products
+  from pg_catalog.jsonb_array_elements(coalesce(catalog -> 'products', '[]'::jsonb)) with ordinality x(card, n)
+  join pg_catalog.jsonb_array_elements(lines) l on l ->> 'id' = card ->> 'id'
+  where (l ->> 'live')::boolean and (card ->> 'id')::uuid = any(p_ids);
+  select coalesce(pg_catalog.jsonb_agg(p -> 'id'), '[]'::jsonb) into ids from pg_catalog.jsonb_array_elements(products) p;
+  checks := naturecare_private.showcase_offer_checks(arrangement -> 'offers', lines);
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('id', o -> 'id', 'kind', o -> 'kind',
+      'product_id', o -> 'product_id', 'discount_type', o -> 'discount_type', 'discount_value', o -> 'discount_value',
+      'buy_qty', o -> 'buy_qty', 'gift_product_id', o -> 'gift_product_id', 'gift_qty', o -> 'gift_qty', 'ends_at', o -> 'ends_at',
+      'offer_price', c -> 'offer_price', 'pieces', c -> 'pieces')) order by n), '[]'::jsonb) into offers
+  from pg_catalog.jsonb_array_elements(coalesce(arrangement -> 'offers', '[]'::jsonb)) with ordinality x(o, n)
+  join pg_catalog.jsonb_array_elements(checks) c on c ->> 'id' = o ->> 'id'
+  where c ->> 'status' in ('ok', 'needs_order_profit') and ids @> pg_catalog.jsonb_build_array(o -> 'product_id')
+    and (o ->> 'gift_product_id' is null or ids @> pg_catalog.jsonb_build_array(o -> 'gift_product_id'));
+  return pg_catalog.jsonb_build_object('status', 'open', 'products', products, 'offers', offers);
+end $$;
+
 -- The products of a store as its customers see them now, or null when it is not open. Each price is what she pays:
 -- after the seller's live discount on that product (the first of her offers of kind discount that has not ended, as the
 -- app picks it), cut as naturecare_private.showcase_cut cuts it and never below 0, on the product and on each option.
-create function naturecare_private.customer_chat_products(p_store uuid) returns jsonb
+create function naturecare_private.customer_chat_products(p_store uuid, p_ids uuid[]) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
 begin
-  r := public.customer_store((select code from public.seller_stores where id = p_store));
+  r := naturecare_private.store_products_of((select code from public.seller_stores where id = p_store), p_ids);
   if r ->> 'status' is distinct from 'open' then return null; end if;
   return coalesce((select pg_catalog.jsonb_agg(case when d.o is null then p else p
         || pg_catalog.jsonb_build_object('price', naturecare_private.customer_chat_after(d.o, p -> 'price'),
@@ -315,7 +368,8 @@ begin
       and y.seq < coalesce((select min(r.seq) from unnest(rows) r), least(coalesce(p_before, top + 1), top + 1)));
   end if;
   if exists (select 1 from unnest(rows) r where r.product is not null) then
-    products := naturecare_private.customer_chat_products(p_room.store_id);
+    products := naturecare_private.customer_chat_products(p_room.store_id,
+      array(select distinct (r.product ->> 'product_id')::uuid from unnest(rows) r where r.product is not null));
   end if;
   foreach m in array rows loop
     out := out || pg_catalog.jsonb_build_array(naturecare_private.customer_chat_message_json(m, p_side, products));
@@ -402,7 +456,9 @@ begin
       return '{"ok":false,"code":"store_closed"}'::jsonb;
     end if;
   else
-    products := naturecare_private.customer_chat_products(p_store);
+    products := naturecare_private.customer_chat_products(p_store, case when pg_catalog.jsonb_typeof(p_product) = 'object'
+      and coalesce(p_product ->> 'product_id', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then array[(p_product ->> 'product_id')::uuid] end);
     if products is null then return '{"ok":false,"code":"store_closed"}'::jsonb; end if;
     snap := naturecare_private.customer_chat_snapshot(products, p_product);
     if snap ? 'refused' then return pg_catalog.jsonb_build_object('ok', false, 'code', snap ->> 'refused'); end if;
@@ -452,7 +508,8 @@ begin
   box := naturecare_private.customer_chat_inbox(p_user);
   return pg_catalog.jsonb_build_object('ok', true, 'again', true, 'room', naturecare_private.customer_chat_room_json(r, p_side),
     'message', naturecare_private.customer_chat_message_json(m, p_side,
-      case when m.product is not null then naturecare_private.customer_chat_products(r.store_id) end),
+      case when m.product is not null then naturecare_private.customer_chat_products(r.store_id,
+        array[(m.product ->> 'product_id')::uuid]) end),
     'seq', box.seq);
 end $$;
 
@@ -854,7 +911,8 @@ revoke all on function naturecare_private.customer_chat_on(), naturecare_private
   naturecare_private.customer_chat_seller_store(), naturecare_private.customer_chat_seller_required(),
   naturecare_private.customer_chat_store_json(uuid), naturecare_private.customer_chat_why(naturecare_private.customer_chat_rooms),
   naturecare_private.customer_chat_seller_sees(naturecare_private.customer_chat_rooms),
-  naturecare_private.customer_chat_products(uuid), naturecare_private.customer_chat_after(jsonb, jsonb),
+  naturecare_private.store_products_of(text, uuid[]), naturecare_private.customer_chat_products(uuid, uuid[]),
+  naturecare_private.customer_chat_after(jsonb, jsonb),
   naturecare_private.customer_chat_card(jsonb, text, text),
   naturecare_private.customer_chat_snapshot(jsonb, jsonb),
   naturecare_private.customer_chat_message_json(naturecare_private.customer_chat_messages, text, jsonb),
