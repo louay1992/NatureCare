@@ -2,8 +2,9 @@
 // Colours are NatureCare's five covers, each with ink that reads on it; a photo of hers is darkened under the words.
 import React, { useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type ScrollView } from "react-native";
-import Animated, { Easing, useAnimatedStyle, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { GradientFill, useReduceMotion } from "@naturecare/ui";
+import { EASE_OUT } from "@naturecare/ui/src/curves";
 import { ShowcaseCover } from "@naturecare/ui/src/Showcase";
 import { COVER_KEYS, IDENTITY_TITLES, SHOWCASE_COVERS, SHOWCASE_LIMITS, validHour, type ShowcaseIdentity } from "@naturecare/ui/src/showcase";
 import { Button, Field, Txt } from "../../design/kit";
@@ -14,9 +15,6 @@ import { Group } from "./OfferEditor";
 import { PhotoField, useShowcasePhoto } from "./ShowcasePhotos";
 import type { StoreDesk } from "./storeDesk";
 import { LeaveAsk, StorePage, useLeaveAsk } from "./StoreWindow";
-
-// Emil's strong ease-out, as the kit's motion.ts curve for arrivals.
-const easeOut = Easing.bezier(0.16, 1, 0.3, 1);
 
 export function StoreIdentity({ desk, onClose }: { desk: StoreDesk; onClose: () => void }) {
   const colors = usePalette(), reduced = useReduceMotion();
@@ -81,7 +79,7 @@ export function StoreIdentity({ desk, onClose }: { desk: StoreDesk; onClose: () 
 
 /** The chosen colour grows a little into its gold ring over 180 ms, in step with the cover's own cross-fade above. */
 function Ring({ active, reduced, style, children }: { active: boolean; reduced: boolean; style: React.ComponentProps<typeof View>["style"]; children: React.ReactNode }) {
-  const grow = useAnimatedStyle(() => ({ transform: [{ scale: withTiming(active && !reduced ? 1.06 : 1, { duration: reduced ? 0 : 180, easing: easeOut }) }] }), [active, reduced]);
+  const grow = useAnimatedStyle(() => ({ transform: [{ scale: withTiming(active && !reduced ? 1.06 : 1, { duration: reduced ? 0 : 180, easing: EASE_OUT }) }] }), [active, reduced]);
   return <Animated.View style={[style, grow]}>{children}</Animated.View>;
 }
 

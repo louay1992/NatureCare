@@ -27,16 +27,31 @@ test("a price on a limit belongs to the tier it closes, and the ranges read with
   assert.deepEqual([0, 1, 5].map(i => tierText(LIMITS, i)), ["حتى 1,000", "1,000 – 2,000", "فوق 5,000"]);
 });
 
-// The brief's scenario: 50 products, 8 pinned, 2 under the company's offer.
+// The brief's scenario: 50 products, 8 pinned, 2 under the company's offer with a profit she saved on their regular price.
 test("forty of fifty products change, and the other ten say why they stay", () => {
   const c = catalog(Array.from({ length: 50 }, (_, i) => item("p" + i, 1500, i >= 48 ? { offer: { id: "o" } } as never : {})));
-  const d = desk({ prefs: Object.fromEntries(Array.from({ length: 8 }, (_, i) => ["p" + i, [100, true, "1"]])) });
+  const d = desk({ prefs: { ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ["p" + i, [100, true, "1", 1500]])),
+    p48: [90, false, "1", 1900], p49: [90, false, "1", null] } });
   const s = open(d, c), out = s.outcome(plan("", 12, 11, 10, 9, 8, 7));
   assert.deepEqual([out.products, out.count, out.kept], [40, 40, { pinned: 8, offers: 2, same: 0, unavailable: 0 }]);
-  assert.equal(keptText(out), "8 مثبّتة و2 ضمن عرض الشركة تبقى كما هي");
+  assert.equal(keptText(out), "8 مثبّتة و2 محفوظة قبل عرض الشركة تبقى كما هي");
   assert.deepEqual(s.counts(LIMITS), [0, 50, 0, 0, 0, 0], "the tiers count every product of the scope");
   // 11% of 1500 is 165, above the 10% guide and under the 15% alarm.
   assert.deepEqual(expected(out), { count: 40, products: 40, before: 0, after: 40 * 165, high: 0 });
+});
+
+// Owner's decision, 25 December 2026: with no saved profit it is priced during the offer, on the offer's price and ceiling.
+test("a product under the company's offer is priced during it, unless her profit belongs to its regular price", () => {
+  const c = catalog([item("new", 800, { offer: { id: "o" }, max_profit: 60 } as never), item("during", 800, { offer: { id: "o" } } as never),
+    item("regular", 800, { offer: { id: "o" } } as never), item("pinned", 800, { offer: { id: "o" } } as never), item("free", 800)]);
+  const s = open(desk({ prefs: { during: [40, false, "1", 800], regular: [150, false, "1", 1000], pinned: [40, true, "1", 800], free: [150, false, "1", 1000] } }), c);
+  const out = s.outcome(plan("", 10, 10, 10, 10, 10, 10));
+  assert.deepEqual([out.count, out.before, out.after, out.capped, out.kept], [3, 40 + 150, 60 + 80 + 80, 1, { pinned: 1, offers: 1, same: 0, unavailable: 0 }]);
+  // A profit that stays as it is does not raise the tier's limit.
+  const held = open(desk({ prefs: { a: [90, false, "1", 1000] } }), catalog([item("a", 800, { offer: { id: "o" }, max_profit: 400 } as never), item("b", 800)]));
+  assert.equal(held.bounds(LIMITS)[0].max, 20);
+  const only = open(desk({ prefs: { a: [90, false, "1", 1000] } }), catalog([item("a", 800, { offer: { id: "o" } } as never)]));
+  assert.equal(idleReason(only, only.outcome(only.plans[0])), "أسعاركِ هنا محفوظة قبل عرض الشركة، وتبقى للسعر العادي.");
 });
 
 test("options are priced one by one and counted as one product; an unavailable option stays out", () => {

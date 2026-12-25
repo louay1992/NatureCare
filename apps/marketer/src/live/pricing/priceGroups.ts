@@ -1,6 +1,6 @@
 // «أسعاري»: what needs her eye, from the same prices the server holds. One row per product, never per option.
 import type { Catalog, Product } from "../model.ts";
-import { sellerUnits, type SellerDesk } from "./desk.ts";
+import { savedBeforeOffer, sellerUnits, type SellerDesk } from "./desk.ts";
 
 export type Group = "waiting" | "pinned" | "high" | "priced";
 export type PricedRow = { card: Product; ids: string[]; pinned: boolean; low: number | null; high: number | null; from: number; to: number };
@@ -8,7 +8,7 @@ export type PricedRow = { card: Product; ids: string[]; pinned: boolean; low: nu
 export function priceGroups(d: SellerDesk, catalog: Pick<Catalog, "products">): Record<Group, PricedRow[]> {
   const cards = new Map(catalog.products.map(p => [p.id, p])), rows = new Map<string, PricedRow & { missing: boolean; alarm: boolean }>();
   for (const u of sellerUnits(catalog, d.guidance)) {
-    if (u.offer || !u.available) continue;
+    if (!u.available || savedBeforeOffer(d, u)) continue;
     const [amount = null, pinned = false] = d.prefs[u.id] ?? [];
     // A saved zero is her choice, not a missing price: it stays out of «بحاجة لتسعير» and is listed as priced.
     const row = rows.get(u.card) ?? { card: cards.get(u.card)!, ids: [], pinned: false, low: null, high: null, from: u.price, to: u.price, missing: false, alarm: false };

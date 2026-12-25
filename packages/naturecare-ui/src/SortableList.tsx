@@ -19,11 +19,12 @@
 import React, { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Pressable, View } from "react-native";
 import Animated, {
-  Easing, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue,
+  useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle, Path } from "react-native-svg";
+import { EASE_IN_OUT, EASE_OUT } from "./curves";
 import { duration } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { T, rtlRow, touch } from "./internal";
@@ -40,7 +41,8 @@ export type SortableRow = {
 };
 
 // Rows moving on screen (stepping aside, sliding after an arrow) take the kit's two-way curve (motion.ts ease.inOut).
-const EASE_IN_OUT = Easing.bezier(0.65, 0, 0.35, 1);
+// The lift itself is an arrival: ease.out.
+const press = { duration: duration.press, easing: EASE_OUT };
 const step = { duration: duration.feedback, easing: EASE_IN_OUT };
 // A released row settles with a spring that starts at the finger's own speed: no overshoot, so it never bumps into
 // the row beside it (the default settle of the animate-expo table, plus the release velocity).
@@ -167,7 +169,7 @@ function Row({ row, index, count, height, active, target, dy, landing, arrival, 
         { translateY: at * height + pushed.get() },
         { translateY: dragging ? dy.get() : lifted < 0 || reduced ? shift : withTiming(shift, step) },
         { translateY: offset.get() },
-        { scale: dragging && !reduced ? withTiming(1.03, { duration: duration.press }) : withTiming(1, { duration: duration.press }) },
+        { scale: dragging && !reduced ? withTiming(1.03, press) : withTiming(1, press) },
       ],
       // The lifted row casts the kit's raised shadow (boxShadow: the same depth on Android, iOS and the web).
       boxShadow: dragging ? kitShadow.raised : "none",

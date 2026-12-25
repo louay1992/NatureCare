@@ -7,7 +7,8 @@
 // unsaved words asks before it goes, then the page under it, then the window closes into the card it came from.
 //
 // Motion (docs/motion-map.ar.md, «إدارة المتجر»): the window as in pricing (280 in from its card, 200 out); a page slides
-// 28 points from the left as it opens and the one under it from the right as it returns, 280 ms; reduced motion shows it
+// 25 points from the left as it opens and the one under it from the right as it returns, 280 ms, both from 30 % so no
+// frame between them is empty; reduced motion shows it
 // at once.
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
@@ -76,11 +77,11 @@ export function PageLayers({ over, onBack, children }: { over?: { key: string; n
     };
   }, [open, add, close]);
   return (
-    <View style={styles.fill} pointerEvents={settled === at ? "auto" : "none"}>
+    <View style={styles.fill} pointerEvents={settled === at ? undefined : "none"}>
       <View {...(open && parkedProps)} style={open ? parkedGallery : styles.fill}>
-        <ScreenTransition kind="back" transitionKey={open ? 1 : 0} initial={false} duration={duration.enter}>{children}</ScreenTransition>
+        <ScreenTransition kind="slideBack" transitionKey={open ? 1 : 0} initial={false} duration={duration.enter}>{children}</ScreenTransition>
       </View>
-      {over && <ScreenTransition key={over.key} kind="forward" duration={duration.enter}>{over.node}</ScreenTransition>}
+      {over && <ScreenTransition key={over.key} kind="slideIn" duration={duration.enter}>{over.node}</ScreenTransition>}
     </View>
   );
 }

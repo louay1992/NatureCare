@@ -94,7 +94,7 @@ export function SavedLine({ owner, sku, max, deal, onOpen, onProfits }: { owner:
   if (!data) return <View style={styles.line} />;
   const [amount = null, pinned = false] = data.prefs[sku] ?? [];
   const over = amount !== null && amount > max;
-  const status = amount === null ? deal ? "ضمن عرض الشركة الآن. تسعّرينه لزبائنكِ بعد انتهاء العرض." : "لا سعر محفوظ لزبائنكِ بعد." : over ? deal ? "ربحكِ المحفوظ أعلى من سقف العرض، ويبقى محفوظاً للسعر العادي." : "ربحكِ المحفوظ أعلى من الحد الحالي للمنتج."
+  const status = amount === null ? "لا سعر محفوظ لزبائنكِ بعد." : over ? deal ? "ربحكِ المحفوظ أعلى من سقف العرض، ويبقى محفوظاً للسعر العادي." : "ربحكِ المحفوظ أعلى من الحد الحالي للمنتج."
     : pinned ? "السعر المحفوظ مثبّت، لا تغيّره أي نسب." : "السعر محفوظ لزبائنكِ.";
   const pin = () => {
     void seller.store.send("pin", () => seller.backend.pin([sku], !pinned), sku).then(r => { if (r) notify(true); })
@@ -103,8 +103,7 @@ export function SavedLine({ owner, sku, max, deal, onOpen, onProfits }: { owner:
   return (
     <View style={styles.line} testID="product-saved-price">
       <Txt kind="caption" tone={over && !deal ? "warning" : amount === null ? "soft" : "success"} style={styles.grow}>{status}</Txt>
-      {/* The rates never touch a piece under the company's offer, so the way to them would lead nowhere. */}
-      {amount === null && deal ? null : amount === null || (over && !deal)
+      {amount === null || (over && !deal)
         ? <Button small variant="ghost" title="ساعدني بالتسعير" testID="product-pricing" onPress={() => onOpen("desk")} />
         : <Button small variant="ghost" title={pinned ? "فكّ التثبيت" : "تثبيت السعر"} icon={pinned ? PinOff : Pin} testID="product-pin" loading={busyId === sku} disabled={!!busy} onPress={pin} />}
     </View>

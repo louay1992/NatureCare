@@ -69,7 +69,7 @@ function AutoStatus({ auto, now }: { auto: Auto; now: number }) {
       </View>
       {shown.map(issue => <Txt key={issue.product_id} kind="small" tone="warning">«{issue.name}» لم يُسعّر: {autoReason[issue.reason] ?? autoReason.error}</Txt>)}
       {more > 0 && <Txt kind="small" tone="soft">و{productsText(more)} غيرها. تجدينها في «أسعاري».</Txt>}
-      {auto.issues.some(issue => issue.reason === "limit" || issue.reason === "template") && <Txt kind="small" tone="soft">سعّريها من «ساعدني»، فيبقى ربحكِ ضمن المسموح.</Txt>}
+      {auto.issues.some(issue => ["limit", "template", "offer"].includes(issue.reason)) && <Txt kind="small" tone="soft">سعّريها من «ساعدني»، فيبقى ربحكِ ضمن المسموح.</Txt>}
     </View>
   );
 }

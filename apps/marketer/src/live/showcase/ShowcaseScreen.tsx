@@ -11,6 +11,7 @@ import { Keyboard, Platform, StyleSheet, TextInput, View, useWindowDimensions } 
 import Animated, { FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronRight, Pencil, Share2, Store } from "lucide-react-native";
+import { EASE_OUT } from "@naturecare/ui/src/curves";
 import { Landing, CopyCode, MeaningBadge, Segmented, SkeletonList, useToast } from "@naturecare/ui";
 import { CollectionCover, ShowcaseCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
 import {
@@ -42,7 +43,7 @@ import { pickRows } from "./pickerModel";
 import { ProductSheet } from "./ShowcaseProduct";
 import { useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
-import { lineFor, needsPrice, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
+import { lineFor, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
 import { StoreArrange } from "./StoreArrange";
 import type { Say, StoreDesk } from "./storeDesk";
 import { StoreEdit, type DeskKey } from "./StoreEdit";
@@ -69,7 +70,7 @@ const enter = (delay = 0) => ({ from: "below", ms: 260, delay } as const);
 // The publish bar lives at the bottom edge: it rises into place from below and sinks back, never drops in from above or
 // bounces (it comes and goes with every first edit and every publish, so it stays quiet).
 const barIn = { from: "below", ms: 240 } as const;
-const barOut = FadeOutDown.duration(180).reduceMotion(ReduceMotion.System);
+const barOut = FadeOutDown.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
 /** One notice at a time: a new one replaces the last, so a run of saves never stacks cards over an open sheet's title. */
 function useOneToast() {
@@ -289,7 +290,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
 
   const editing = mode === "edit";
   const waiting = state.counts.no_profit + state.counts.over_ceiling + state.counts.partial;
-  const deals = state.products.filter((l) => l.offer && (l.status === "partial" || needsPrice(l))).length;
+  const deals = state.products.filter((l) => l.offer && l.status === "over_ceiling").length;
   const desk: StoreDesk = { draft, rows, byId, categories: orderedCategories(catalog.categories, draft.category_order), hideAmounts, offline,
     money: n => hideAmounts ? "••••" : keepTogether(formatMoney(n)), say,
     commit: next => commit(typeof next === "function" ? next(latest.current ?? draft) : next),

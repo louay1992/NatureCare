@@ -17,7 +17,7 @@ const web = Platform.OS === "web";
 
 /** How far the leaving screen steps aside (px), by the kind of the move that replaces it: half the entrance, the other
  *  way. A kind with no direction only fades. */
-export const EXIT_SHIFT: Record<TransitionKind, number> = { forward: 14, back: -14, slideIn: 14, leanIn: 6, leanBack: -6,
+export const EXIT_SHIFT: Record<TransitionKind, number> = { forward: 14, back: -14, slideIn: 14, slideBack: -14, leanIn: 6, leanBack: -6,
   fade: 0, expand: 0, rise: 0, pop: 0, reveal: 0, riseIn: 0 };
 // One CSS exit per distance. react-native-web compiles animationKeyframes only through StyleSheet.create.
 const webExits = web ? StyleSheet.create(Object.fromEntries([...new Set(Object.values(EXIT_SHIFT))].map((x) => [String(x), {
