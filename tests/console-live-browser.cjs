@@ -327,6 +327,10 @@ test('new Express orders land above the part being read without moving it, and t
  const button=dialog.getByRole('button',{name:'وصل طلبان جديدان'});
  await button.waitFor();
  assert.equal(await place(),at,'the order being read did not move');
+ // Let the sticky button finish sliding into the dialog before Playwright scrolls it into view.
+ // The dialog treats a scroll that reveals the new orders as a manual return to the top.
+ await button.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+ assert.equal(await place(),at,'the order stays in place through the button entrance');
  await button.click();
  await button.waitFor({state:'hidden'});
  assert.equal(await dialog.evaluate(d=>d.scrollTop),0);
