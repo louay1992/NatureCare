@@ -120,7 +120,7 @@ function bindOverview(scope){
  if(jump){
   const count=jump.querySelector('[data-overview-count]');
   const list=document.querySelector('[data-attention-list]');
-  if(count&&list?.dataset.loaded==='true')count.textContent=N(list.querySelectorAll('.attention-group>.attention-row').length);
+  if(count&&list?.dataset.loaded==='true')count.textContent=N(list.querySelectorAll('.attention-group>.attention-row:not(.live-gone)').length);
   if(!bound.has(jump)){
    bound.add(jump);
    jump.addEventListener('click',()=>{const title=document.getElementById('attention-title');title?.focus({preventScroll:true});title?.scrollIntoView({block:'start'});});

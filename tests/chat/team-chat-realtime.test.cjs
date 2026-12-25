@@ -302,7 +302,9 @@ test('a revoked member gets an access signal on her room and can no longer join 
  const c=await company1();
  const mem=await c.marketer('v1',id(66),id(77),'Nour','0933000077',c.teams.A,'sup');
  const room=(await chat(c,'v1',[null,null])).thread;
- const got=await signals(c,()=>c.raw("update marketer_memberships set status='suspended' where id=$1",[mem]));
+ const all=await signals(c,()=>c.raw("update marketer_memberships set status='suspended' where id=$1",[mem]));
+ // The console's home page counts memberships waiting for a supervisor, so it hears of a status change too.
+ const got=all.filter(([topic])=>topic!=='console:home');
  assert.equal(got.length,1);
  assert.equal(got[0][0],'team:'+room);
  assert.equal(got[0][1].kind,'access');

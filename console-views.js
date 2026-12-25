@@ -24,9 +24,10 @@ export const empty = (title,description,action='',label='',i='leaf')=>`<div clas
 export const panelHead=(title,caption='',action='')=>`<div class="panel-head"><div><h2>${E(title)}</h2>${caption?`<p>${E(caption)}</p>`:''}</div>${action}</div>`;
 // One row of «يحتاج تدخلك»: what, how many or how much, who acts and since when. A row with one action is one target:
 // its button stretches over the whole row (and names it for screen readers); a row with several actions keeps them.
-export function attentionRow({tone='blue',icon:i='circle',title,text='',meta='',action='',value='',label='',actions='',extra='',region=''}){
+// Its key names it while the page changes by itself (console-home-live.js).
+export function attentionRow({tone='blue',icon:i='circle',title,text='',meta='',action='',value='',label='',actions='',extra='',region='',key=action+':'+value}){
  const one=Boolean(action)&&!actions,tag=region?'section':'article';
- return `<${tag} class="attention-row tone-${tone}${one?' is-link':''}"${region?` aria-label="${E(region)}"`:''}><span class="round-icon ${tone}">${icon(i)}</span><div class="attention-copy"><h3>${E(title)}</h3>${text?`<p>${E(text)}</p>`:''}${meta?`<small>${E(meta)}</small>`:''}${extra}</div>${one?`<button type="button" class="row-action" data-action="${E(action)}" data-value="${E(value)}"><span class="row-action-label">${E(label)}</span>${icon('arrow-left')}</button>`:actions}</${tag}>`;
+ return `<${tag} class="attention-row tone-${tone}${one?' is-link':''}" data-attention-key="${E(key)}"${region?` aria-label="${E(region)}"`:''}><span class="round-icon ${tone}">${icon(i)}</span><div class="attention-copy"><h3>${E(title)}</h3>${text?`<p>${E(text)}</p>`:''}${meta?`<small>${E(meta)}</small>`:''}${extra}</div>${one?`<button type="button" class="row-action" data-action="${E(action)}" data-value="${E(value)}"><span class="row-action-label">${E(label)}</span>${icon('arrow-left')}</button>`:actions}</${tag}>`;
 }
 const metric=(label,value,detail,i,tone='')=>`<article class="metric ${tone}"><div class="metric-top"><span>${E(label)}</span><span class="metric-icon">${icon(i)}</span></div><strong>${E(value)}</strong><small>${E(detail)}</small></article>`;
 const control=(label,name,options,selected='')=>`<label class="filter-control"><span class="sr-only">${label}</span><select name="${name}" data-filter="${name}">${options.map(([v,l])=>`<option value="${E(v)}" ${v===selected?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
