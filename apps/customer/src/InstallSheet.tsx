@@ -62,7 +62,7 @@ export function InstallInvite({ open, later }: { open: () => void; later: () => 
       <View testID="install-invite" style={{ padding: 12, gap: 4, backgroundColor: theme.surfaceAlt, ...leaf(round.panel) }}>
         <View style={[rtlRow, { gap: 12 }]}>
           <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: theme.brandSoft, ...leaf(14) }}><Smartphone size={22} color={theme.brand} /></View>
-          <View style={{ flex: 1, minWidth: 0 }}><T size={15} bold>NatureCare على شاشة هاتفك</T><T size={13} color={theme.inkSoft}>تعود إلى معرضك بلمسة واحدة.</T></View>
+          <View style={{ flex: 1, minWidth: 0 }}><T size={15} bold>معرضك على شاشة هاتفك</T><T size={13} color={theme.inkSoft}>تفتحه بلمسة واحدة، كأي تطبيق.</T></View>
         </View>
         <View style={[rtlRow, { gap: 8, justifyContent: "flex-end" }]}>
           <Press onPress={later} label="لاحقاً" testID="install-later" style={{ paddingHorizontal: 16 }}><T size={14} bold color={theme.inkSoft}>لاحقاً</T></Press>
