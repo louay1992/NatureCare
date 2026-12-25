@@ -181,6 +181,27 @@ begin
   execute replace(replace(src, decl, decl || ' cr naturecare_private.customer_chat_rooms;'), anchor, branch || anchor);
 end $$;
 
+-- Her choice, per browser: order updates and chat messages, each on until she turns it off. No server function wrote
+-- categories before (orders took its default), so this is the one that does, for both. Only known kinds, only booleans,
+-- only her own browser.
+create function public.customer_push_categories(p_endpoint text, p_categories jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare me uuid := naturecare_private.customer_required(); c jsonb;
+begin
+  if pg_catalog.jsonb_typeof(p_categories) is distinct from 'object' or exists (select 1 from pg_catalog.jsonb_each(p_categories) e
+      where e.key not in ('orders', 'chat') or pg_catalog.jsonb_typeof(e.value) <> 'boolean') then
+    raise exception 'PUSH_CATEGORIES' using errcode = '22023', detail = 'اختيار غير صالح.';
+  end if;
+  update naturecare_private.customer_push_subscriptions
+    set categories = '{"orders": true, "chat": true}'::jsonb || categories || p_categories, updated_at = pg_catalog.now()
+    where endpoint = p_endpoint and account_id = me
+    returning categories into c;
+  if c is null then return '{"ok":false,"code":"not_subscribed"}'::jsonb; end if;
+  return pg_catalog.jsonb_build_object('ok', true, 'categories', c);
+end $$;
+revoke all on function public.customer_push_categories(text, jsonb) from public, anon;
+grant execute on function public.customer_push_categories(text, jsonb) to authenticated;
+
 revoke all on function naturecare_private.customer_chat_notify_on(), naturecare_private.customer_chat_push_queue(uuid, uuid),
   naturecare_private.customer_chat_bell(naturecare_private.customer_chat_rooms), naturecare_private.trg_customer_chat_notify(),
   naturecare_private.trg_customer_chat_settle() from public, anon, authenticated;

@@ -6,6 +6,11 @@
    3. A send that meets a link ending at the same moment waits for it, and is refused (linked_elsewhere).
    4. A seller's read mark and a customer's send in one room queue on the same rows in the same order: both finish.
    5. A seller's membership ending beside a customer's send, both ways round: both finish, no deadlock.
+   6. Her first message, with notifications on, beside her move to another store: the send takes her account before
+      her link, as the move does, so one waits for the other instead of both waiting for each other.
+   7. Two customers who each have rooms with both sellers swap them at once (A to B, B to A): each move takes all the
+      inboxes it will touch in one ordered statement, so the second waits instead of deadlocking.
+   Cases 6 and 7 deadlocked (40P01) before 20261225200000 took those locks in that order.
    Destructive only to an EMPTY disposable PostgreSQL database. */
 const assert=require('node:assert/strict');
 const {Client}=require('pg');
@@ -13,15 +18,15 @@ const {chatShop,id}=require('./customer-chat-fixture.cjs');
 const {claims,userId}=require('./database-fixture.cjs');
 (async()=>{
  if(!process.env.PG_TEST_URL)throw Error('PG_TEST_URL must identify an empty disposable database');
- const clients=Array.from({length:3},()=>new Client({connectionString:process.env.PG_TEST_URL}));
- const [main,a,b]=clients;
+ const clients=Array.from({length:4},()=>new Client({connectionString:process.env.PG_TEST_URL}));
+ const [main,a,b,hold]=clients;
  try{
   await main.connect();
   assert.equal(Number((await main.query("select count(*) n from pg_tables where schemaname='public'")).rows[0].n),0,'Refuse a nonempty database');
   const db={exec:q=>main.query(q),query:(q,args)=>main.query(q,args),close:async()=>{}};
   const s=await chatShop({after(){}},{existing:db});
   const {c}=s;
-  await Promise.all([a.connect(),b.connect()]);
+  await Promise.all([a.connect(),b.connect(),hold.connect()]);
   await c.marketer('Lina',id(21),id(121),'Lina','0900000802',c.teams.B,'supB');
   s.codes.lina=await s.publish('Lina','معرض لينا');
   await main.query('reset role');
@@ -108,7 +113,65 @@ const {claims,userId}=require('./database-fixture.cjs');
    assert.equal(r2.ok,true,order);
    await main.query("update marketer_memberships set status='approved' where id=$1",[c.members.Sara]);
   }
-  console.log('customer chat concurrency: 5 cases passed');
+  // Holds store rows from a fourth connection, so a transaction stops at the step that needs one of them.
+  const holdStores=async codes=>{await hold.query('begin');await hold.query('select 1 from seller_stores where code=any($1) for update',[codes]);};
+  const sendAs=(client,code,key,body)=>one(client,'select customer_chat_send($1,$2,$3)',[code,id(key),body]);
+  const link=(client,code)=>one(client,'select customer_link($1,true)',[code]);
+  const settle=p=>p.then(v=>v,e=>e);
+
+  // 6. Her first message (notifications on) beside her move to another store.
+  await main.query('update naturecare_private.customer_chat_settings set notify=true');
+  const huda=await s.customer('0944500006','هدى');
+  await main.query('reset role');
+  await open(a,huda);await one(a,'select customer_link($1,false)',[s.codes.sara]);await a.query('commit');
+  await holdStores([s.codes.sara]);
+  await open(b,huda);await open(a,huda);
+  const bStops=await waiting(b), aStops=await waiting(a);
+  const hers=settle(sendAs(b,s.codes.sara,9998,'أول رسالة'));
+  await bStops();
+  const move=settle(link(a,s.codes.lina));
+  await aStops();
+  await hold.query('commit');
+  // Her send goes on; her move waits for it to commit.
+  const sent6=await hers;
+  assert.ok(!(sent6 instanceof Error),'case 6: '+sent6?.message);
+  await b.query('commit');
+  const moved6=await move;
+  assert.ok(!(moved6 instanceof Error),'case 6: '+moved6?.message);
+  await a.query('commit');
+  assert.equal(sent6.ok,true);
+  await main.query('update naturecare_private.customer_chat_settings set notify=false');
+
+  // 7. Two customers with rooms at both sellers swap them at once.
+  const muna=await s.customer('0944500007','منى');
+  await main.query('reset role');
+  const step=async(who,sql,args)=>{await open(a,who);await one(a,sql,args);await a.query('commit');};
+  await step(muna,'select customer_link($1,false)',[s.codes.lina]);
+  await step(muna,'select customer_chat_send($1,$2,$3)',[s.codes.lina,id(9971),'مرحبا لينا']);
+  await step(muna,'select customer_link($1,true)',[s.codes.sara]);
+  await step(muna,'select customer_chat_send($1,$2,$3)',[s.codes.sara,id(9972),'مرحبا سارة']);
+  await step(muna,'select customer_link($1,true)',[s.codes.lina]);
+  await step(s.layla,'select customer_link($1,true)',[s.codes.lina]);
+  await step(s.layla,'select customer_chat_send($1,$2,$3)',[s.codes.lina,id(9973),'مرحبا لينا']);
+  await step(s.layla,'select customer_link($1,true)',[s.codes.sara]);
+  // Layla moves Sara to Lina, Muna Lina to Sara; each stops at the new link's store row until the holder lets go.
+  await holdStores([s.codes.sara,s.codes.lina]);
+  await open(a,s.layla);await open(b,muna);
+  const aWaits7=await waiting(a), bWaits7=await waiting(b);
+  const laylaMoves=settle(link(a,s.codes.lina));
+  await aWaits7();
+  const munaMoves=settle(link(b,s.codes.sara));
+  await bWaits7();
+  await hold.query('commit');
+  // Layla's move goes on; Muna's waits for it to commit.
+  const m1=await laylaMoves;
+  assert.ok(!(m1 instanceof Error),'case 7: '+m1?.message);
+  await a.query('commit');
+  const m2=await munaMoves;
+  assert.ok(!(m2 instanceof Error),'case 7: '+m2?.message);
+  await b.query('commit');
+  assert.deepEqual([m1.ok,m2.ok],[true,true]);
+  console.log('customer chat concurrency: 7 cases passed');
  }finally{
   await Promise.all(clients.map(x=>x.end().catch(()=>{})));
  }
