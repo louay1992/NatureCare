@@ -2,18 +2,18 @@
 /* Pricing and store management end to end: the real marketer, supervisor and customer apps on the real SQL chain, in one
  * local database with made-up people (scripts/pricing-preview.cjs). Nothing here reaches a real server.
  *
- *   node ../../scripts/pricing-preview.cjs export        # once: the three web exports
- *   node tests/e2e/pricing-showcase.cjs [store|offers|sets|auto|team] # all parts, or the ones named
+ *   node scripts/pricing-preview.cjs export                 # once: the three web exports
+ *   node tests/pricing-showcase-browser.cjs [store|offers|sets|auto|team] # all parts, or the ones named
  *
- * SHOTS=<dir> keeps a picture of each state. */
+ * SHOTS=<dir> keeps a picture of each state; WIDTH, HEIGHT and REDUCED_MOTION=1 choose the screen. */
 const assert=require('node:assert/strict'),path=require('node:path');
 const {chromium}=require('playwright');
-const {start}=require('../../../../scripts/pricing-preview.cjs'),{picture}=require('../../../../scripts/preview/art.cjs');
+const {start}=require('../scripts/pricing-preview.cjs'),{picture}=require('../scripts/preview/art.cjs');
 const wanted=process.argv.slice(2),shots=process.env.SHOTS;
 const plain=text=>String(text||'').replace(/[\u2066-\u2069\u200e\u200f]/g,'').replace(/\u00a0/g,' ');
 
-async function visit(browser,url,{login,width=390,height=844,...options}={}){
- const context=await browser.newContext({viewport:{width,height},isMobile:width<700,hasTouch:width<900,locale:'ar',...options});
+async function visit(browser,url,{login,width=Number(process.env.WIDTH||390),height=Number(process.env.HEIGHT||844),reducedMotion=process.env.REDUCED_MOTION?'reduce':'no-preference',...options}={}){
+ const context=await browser.newContext({viewport:{width,height},isMobile:width<700,hasTouch:width<900,locale:'ar',reducedMotion,...options});
  await context.route('https://preview-media.example.test/**',r=>r.fulfill({contentType:'image/svg+xml',body:picture(r.request().url().split('/').pop())}));
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
  await page.goto(url);
@@ -125,6 +125,7 @@ const parts={
   await lina.id('store-collection-add').click();await lina.id('store-picker-search').fill('زيت الأرغان النقي');await lina.id('store-pick-'+p[1]).click();await lina.id('store-back').click();
   await lina.id('showcase-collection-name').waitFor();assert.deepEqual(await rows(),[p[16],p[2],p[4]]);
   // A long press and a drag moves the first row under the second.
+  await lina.id('store-collection-row-'+p[4]+'-open').scrollIntoViewIfNeeded();await lina.page.waitForTimeout(200);
   const box=await lina.id('store-collection-row-'+p[16]+'-open').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2,mouse=lina.page.mouse;
   await mouse.move(x,y);await mouse.down();await lina.page.waitForTimeout(450);for(let i=1;i<=8;i++){await mouse.move(x,y+i*10);await lina.page.waitForTimeout(16);}
   await lina.shot('sets-2-drag');await mouse.up();await lina.page.waitForTimeout(500);assert.deepEqual(await rows(),[p[2],p[16],p[4]],'the row she dragged');
