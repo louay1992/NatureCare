@@ -245,6 +245,8 @@ test('new Express orders land above the part being read without moving it, and t
  const button=dialog.getByRole('button',{name:'وصل طلبان جديدان'});
  await button.waitFor();
  assert.equal(await place(),at,'the order being read did not move');
+ // Still, so the click does not scroll the dialog by itself: at its top the button has nothing more to show and goes.
+ await button.evaluate(b=>Promise.all(b.getAnimations().map(a=>a.finished)));
  await button.click();
  await button.waitFor({state:'hidden'});
  assert.equal(await dialog.evaluate(d=>d.scrollTop),0);
@@ -397,7 +399,7 @@ test('a row that left says so in place of its state: readable, and no row below 
   const gone=page.locator('#page .live-gone:visible').first();
   await gone.waitFor();
   assert.deepEqual(await boxes(),was,where+': no row grew');
-  assert.match(await gone.evaluate(r=>[...r.querySelectorAll('*')].map(n=>getComputedStyle(n,'::after').content).join()),/خرج من القائمة/,where);
+  assert.match(await gone.evaluate(r=>[...r.querySelectorAll('*')].map(n=>getComputedStyle(n,'::after').content).join()),/خرجت? من القائمة/,where);
   assert.deepEqual((await contrast(page,'#page .live-gone *')).filter(x=>x[1]<4.5),[],where);
  }
 });

@@ -3,6 +3,8 @@
 // touch. In «يحتاج تدخلك» no row moves: one that no longer waits stays in its place and says so, a new one comes last, and
 // the order by urgency returns with the next draw of the page.
 import {homePage,todaySlot} from './console-home.js';
+import {icon} from './console-views.js';
+import {needLabel} from './console-live.js';
 import {patch,tint} from './console-live-view.js';
 import {paintTrends,trendsPanel} from './console-charts.js';
 
@@ -43,48 +45,76 @@ function part(root,before,after,selector){
 
 /* ---------- «يحتاج تدخلك» ---------- */
 const KEEP='.attention-subrows';
-const unlit=node=>{const clone=node.cloneNode(true);clone.classList.remove('live-changed');return clone;};
+// Its height, to the part of a pixel: a rounded one moves what is under it.
+const hold=node=>{if(node)node.style.minHeight=node.getBoundingClientRect().height+'px';};
+// As it was drawn: without the tint and the height that are put on it here.
+const unlit=node=>{const clone=node.cloneNode(true);clone.classList.remove('live-changed');for(const n of [clone,...clone.querySelectorAll('.attention-copy')])n.removeAttribute('style');return clone;};
+// What is being read, in the middle of the screen, stays where it is while a list above it grows.
+function still(work){
+ const at=document.elementFromPoint(innerWidth/2,innerHeight/2)?.closest('[data-sub-row],[data-attention-key]'),top=at?.getBoundingClientRect().top,answer=work();
+ const moved=at?.isConnected?at.getBoundingClientRect().top-top:0;
+ if(Math.abs(moved)>=1)scrollBy({top:moved,behavior:'instant'});
+ return answer;
+}
 const emptied=node=>{const clone=unlit(node);clone.querySelector(KEEP)?.replaceChildren();return clone;};
-// A row that no longer waits: read as before, on a quiet ground, with its words in place of its buttons, so nothing that
-// was about to be pressed is pressed on another record.
-function over(node,text){
+// A row that no longer waits: read as before, on a quiet ground, and it says so. Its buttons leave their place empty and as
+// large, so no other row moves and nothing that was about to be pressed is pressed on another record. The words stand on
+// the row's last line, or where the button stood in a row of a list inside it.
+function over(node,text,sub=false){
  if(node.classList.contains('live-gone'))return;
- const sub=[...node.querySelectorAll(KEEP+'>*')],held=node.contains(document.activeElement);
- node.style.minHeight=node.offsetHeight+'px';node.classList.add('live-gone');node.classList.remove('is-link','live-changed');
- if(sub.length){sub.forEach(row=>over(row,SUB_OVER));node.querySelector('.inventory-pager')?.remove();if(held)document.getElementById('attention-title')?.focus({preventScroll:true});return;}
- const buttons=[...node.querySelectorAll('button')],note=document.createElement('span');
- note.className='live-over';note.tabIndex=-1;note.textContent=text;
- const at=buttons[0];
- if(at){note.style.minHeight=at.offsetHeight+'px';at.before(note);for(const button of buttons)button.remove();}else node.append(note);
+ const list=[...node.querySelectorAll(KEEP+'>*')],held=node.contains(document.activeElement);
+ hold(node);node.goneAt=Date.now();node.classList.add('live-gone');node.classList.remove('is-link','live-changed');
+ if(list.length){list.forEach(row=>over(row,subOver(node),true));node.querySelector('.inventory-pager')?.style.setProperty('visibility','hidden');if(held)document.getElementById('attention-title')?.focus({preventScroll:true});return;}
+ const buttons=[...node.querySelectorAll('button')],note=document.createElement('span'),line=node.querySelector('.attention-copy>small,.attention-copy>p:last-child');
+ note.className='live-over';note.tabIndex=-1;note.append(text);
+ const wide=sub&&buttons.reduce((a,b)=>b.offsetWidth>(a?.offsetWidth||0)?b:a,null);
+ for(const button of buttons){button.disabled=true;button.style.visibility='hidden';}
+ if(wide){
+  // The words over the button's own label, which keeps its size at any width of the page.
+  const box=document.createElement('span'),label=document.createElement('span');
+  box.className=wide.className+' live-over-box';label.setAttribute('aria-hidden','true');label.append(...wide.childNodes);box.append(label,note);wide.replaceWith(box);
+ }else{
+  note.insertAdjacentHTML('afterbegin',icon('check-circle'));
+  if(line)line.replaceChildren(note);else node.append(note);
+ }
  if(held)note.focus({preventScroll:true});
 }
-const ROW_OVER='لم يعد يحتاج تدخلًا',SUB_OVER='لم يعد معلّقًا';
-// Rows matched by their key. new rows are answered, in the order they were drawn.
-function rows(live,now,{key,text,update,add}){
+const ROW_OVER='لم يعد يحتاج تدخلًا',subOver=row=>row.dataset.attentionKey==='pending-invoices'?'لم تعد معلّقة':'لم يعد معلّقًا';
+// Rows matched by their key. New rows are answered, in the order they were drawn; add says no to one that has no place yet.
+function rows(live,now,{key,gone,update,add}){
  const there=new Map(live.map(row=>[row.dataset[key],row])),wanted=new Set(now.map(row=>row.dataset[key])),fresh=[];
  for(const row of now){
   const old=there.get(row.dataset[key]);
-  if(!old){const node=copy(row);add(node,row);fresh.push(node);}
+  if(!old){const node=copy(row);if(add(node,row)!==false)fresh.push(node);}
   else if(old.classList.contains('live-gone')){const node=copy(row);old.replaceWith(node);fresh.push(node);}
   else update(old,row);
  }
- for(const row of live)if(!wanted.has(row.dataset[key]))over(row,text);
+ for(const row of live)if(!wanted.has(row.dataset[key]))gone(row);
  return fresh;
 }
 const heading=row=>row.querySelector('h3')?.textContent;
+const GONE_MS=10000;
 function subRows(live,now){
  const list=live.querySelector(KEEP),next=now.querySelector(KEEP);
  if(!list||!next)return;
- tint(rows([...list.children],[...next.children],{key:'subRow',text:SUB_OVER,add:node=>list.append(node),
+ // One page of a longer list: the row that takes the place of one that left waits for a change some time later, so the
+ // button under the finger never becomes another record's. Only a list that grew gets a row more.
+ const free=[...list.children].filter(row=>row.classList.contains('live-gone')&&Date.now()-row.goneAt>GONE_MS&&![...next.children].some(n=>n.dataset.subRow===row.dataset.subRow));
+ let room=next.children.length-list.children.length;
+ tint(rows([...list.children],[...next.children],{key:'subRow',gone:row=>over(row,subOver(live),true),
+  add(node){if(room-->0)list.append(node);else if(free.length)free.shift().replaceWith(node);else return false;},
   update:(old,row)=>patch(old,unlit(old),row)}));
 }
 function attention(root,after){
  const list=root.querySelector('[data-attention-list]'),next=after.querySelector('[data-attention-list]');
  if(!list||list.dataset.loaded!=='true')return [];
  const all=scope=>[...scope.querySelectorAll('.attention-group>.attention-row')],end=list.querySelector('.attention-empty');
- return rows(all(list),all(next),{key:'attentionKey',text:ROW_OVER,
+ return rows(all(list),all(next),{key:'attentionKey',gone:row=>over(row,ROW_OVER),
   update(old,row){
    const said=heading(old);
+   // It may grow, never shrink: what is under it would come up under the finger. Its words hold the height, at their top,
+   // so they do not move in it either.
+   hold(old.querySelector('.attention-copy'));
    patch(old,emptied(old),emptied(row));subRows(old,row);
    // A row that holds others is large: only its own words are lit.
    if(heading(old)!==said)tint([old.querySelector(KEEP)?old.querySelector('h3'):old]);
@@ -115,7 +145,9 @@ export function paintHomeLive(state,put){
  // What each slot was last drawn from (paintTrendsSlot in console-app.js).
  if(slot)slot.dataset.drawn=trendsPanel(state.trends);
  if(today)today.dataset.drawn=todaySlot(state);
- const fresh=attention(root,after);
+ const fresh=still(()=>attention(root,after));
  tint(fresh);
- return fresh.length?(fresh.length>1?fresh.length+' بنود جديدة تحتاج تدخلك':'بند جديد يحتاج تدخلك: '+heading(fresh[0])):'';
+ // Their count lights up too: it stands beside the title, where the row itself may be out of sight.
+ if(fresh.length)tint([...root.querySelectorAll('[data-attention-count]')]);
+ return fresh.length?needLabel(fresh.length,heading(fresh[0])):'';
 }

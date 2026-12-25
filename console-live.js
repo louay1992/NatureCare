@@ -33,6 +33,15 @@ export function liveLabel(section,kind,n){
  return kind==='new'?said:said+(kind==='left'?' من':'')+' القائمة';
 }
 
+// What waits for the administration on the home page; one is named.
+const NEED=he('بند','بندان','بنود','بندًا');
+export function needLabel(n,name){
+ const rest=n%100;
+ if(n===1)return 'بند جديد يحتاج تدخلك: '+name;
+ if(n===2)return 'بندان جديدان يحتاجان تدخلك';
+ return n+' '+(rest>=3&&rest<=10?NEED.new[2]+' تحتاج':(rest>=11?NEED.new[3]:NEED.new[4])+' يحتاج')+' تدخلك';
+}
+
 /* ---------- one quiet read against the rows on screen ---------- */
 // shown and fresh are the same page of the same list, before and now; heard, the ids named by signals since the page was
 // read. The rows keep their places with the values of this moment; arrivals are the ids to bring in on the press, count

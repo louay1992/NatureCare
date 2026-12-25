@@ -241,7 +241,7 @@ const thisWarehouse=signal=>signal.kind==='stock'&&(signal.id==null||signal.id==
 const putData=async(key,read)=>{const data=state.data,value=await read();return ()=>{if(state.data===data)data[key]=value;};};
 const LIGHT={gapMs:15000,restMs:60000},QUIET={gapMs:30000,restMs:60000},HEAVY={gapMs:60000,restMs:5*60000};
 const homeSection={route:'home',attr:'data-home-order',active:()=>state.route==='home'&&!state.scoped,topics:['orders','followups','decisions','captain-requests','invoices','stock','home'],
- every:'دقيقة',hints:{live:'تصل الطلبات والمهام لحظة حفظها. أرقام اليوم والتنبيهات تُحدَّث مرة كل دقيقة على الأكثر.'},
+ every:'دقيقة',pace:'تُحدَّث الطلبات والمهام كل دقيقة، وأرقام اليوم والتنبيهات كل 5 دقائق',hints:{live:'تصل الطلبات والمهام لحظة حفظها. أرقام اليوم والتنبيهات تُحدَّث مرة كل دقيقة على الأكثر.'},
  slice:(slice=>()=>slice)({get result(){return state.loaded?homeOrders(state):null;},set result(page){setHomeOrders(state,page);},get loading(){return state.loading;}}),
  size:()=>HOME_ORDERS,offset:()=>0,key:()=>'',total:page=>Number(page.total)||0,plain:()=>true,first(){},
  read:()=>backend.orders({...blankOrderFilters(),statuses:OPEN,sort:'newest'},0,HOME_ORDERS),
@@ -2820,7 +2820,8 @@ function createInvoice(warehouse,corrects=null) {
 const liveInvoice=(id,data)=>({section:'invoices',html:invoiceDetails(data),data,async read(before){
  const now=await backend.rpc('inventory_invoice_details',{p_id:id});
  if(JSON.stringify(now)===JSON.stringify(before))return null;
- return {data:now,html:invoiceDetails(now),said:before.status!==now.status?'الحالة الآن: '+invoiceStates[now.status][0]:'تغيّر مخزون منتجاتها',painted(){shownInvoice=now;}};
+ return {data:now,html:invoiceDetails(now),said:before.status!==now.status?'الحالة الآن: '+invoiceStates[now.status][0]:'تغيّر مخزون منتجاتها',painted(){shownInvoice=now;},
+  settled:before.status==='pending'&&now.status!=='pending'?{title:'صدر قرار لهذه الفاتورة: '+invoiceStates[now.status][0],why:'لم يعد اعتمادها أو رفضها ممكنًا من هنا.',keep:'متابعة القراءة',closes:'[data-invoice-approve],[data-invoice-refresh],[data-invoice-reject] [type=submit]'}:null};
 }});
 const liveTransfer=(id,data,follow)=>({section:'transfers',html:transferDetails(data),data,async read(before){
  const now=await backend.rpc('stock_transfer_details',{p_id:id});

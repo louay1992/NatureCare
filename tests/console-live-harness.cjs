@@ -83,7 +83,8 @@ window.supabase={createClient:()=>({
   if(name==='inventory_invoice_page')return answer(slice(S.invoices.filter(i=>(args.p_status==='all'||args.p_status===i.status)&&i.reference.includes(args.p_search||''))));
   if(name==='inventory_invoice_details')return answer(S.invoices.find(i=>i.id===args.p_id));
   if(name==='admin_decide_inventory_invoice'){Object.assign(S.invoices.find(i=>i.id===args.p_id),{status:args.p_approve?'approved':'rejected'});setTimeout(()=>window.signal('invoices','invoice',args.p_id),0);return answer(null);}
-  if(name==='admin_pending_inventory_invoices')return answer(slice(S.invoices.filter(i=>i.status==='pending'),3));
+  // The oldest first, as the server gives them.
+  if(name==='admin_pending_inventory_invoices')return answer(slice(S.invoices.filter(i=>i.status==='pending').reverse(),3));
   if(name==='stock_transfer_page')return answer(slice(S.transfers.filter(t=>args.p_status==='all'||args.p_status===t.status).map(t=>({...t,remaining:t.items[0].remaining,differences:0}))));
   if(name==='stock_transfer_details')return answer(S.transfers.find(t=>t.id===args.p_id));
   if(name==='admin_stock_attention')return answer(S.supply);
@@ -123,4 +124,25 @@ async function open(t,hash,{size=DESK,setup=()=>{},arg,options={},clock=false}={
 }
 const live=page=>page.locator('.topbar .live-state[data-state="live"]');
 const reads=(page,name)=>page.evaluate(n=>window.calls.filter(c=>c[0]===n).length,name);
-module.exports={open,live,reads,DESK,PHONE,uuid:n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0')};
+/** The words under 4.5:1 and the icons under 3:1 in `rows`, in every style and accent of the console, on the ground they are
+    seen on. The rows keep the tint of a change while it runs. */
+const weakText=(page,rows)=>page.evaluate(rows=>{
+ for(const n of document.querySelectorAll('.live-changed'))clearTimeout(n.liveTint);
+ const root=document.documentElement;root.setAttribute('data-nc-motion','reduce');
+ const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true});c.canvas.width=c.canvas.height=1;
+ const over=(top,under)=>{c.fillStyle=under;c.fillRect(0,0,1,1);c.fillStyle=top;c.fillRect(0,0,1,1);const [r,g,b]=c.getImageData(0,0,1,1).data;return `rgb(${r},${g},${b})`;};
+ const ground=n=>{const list=[];for(let x=n;x;x=x.parentElement)list.push(getComputedStyle(x).backgroundColor);return list.reverse().reduce((under,top)=>over(top,under),'rgb(255,255,255)');};
+ const light=color=>{const [r,g,b]=color.match(/\d+/g).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return .2126*r+.7152*g+.0722*b;};
+ const ratio=n=>{const under=ground(n),[a,b]=[light(over(getComputedStyle(n).color,under)),light(under)].sort((x,y)=>y-x);return (a+.05)/(b+.05);};
+ const found=[];
+ for(const style of ['modern','minimal','glass','dark'])for(const accent of ['forest','olive','slate']){
+  root.setAttribute('data-nc-style',style);root.setAttribute('data-accent',accent);
+  for(const row of document.querySelectorAll(rows))for(const n of [row,...row.querySelectorAll('*')]){
+   if(!n.getClientRects().length||getComputedStyle(n).visibility==='hidden'||parseFloat(getComputedStyle(n).fontSize)===0)continue;
+   const own=[...n.childNodes].some(x=>x.nodeType===3&&x.data.trim()),mark=n.matches('.round-icon');
+   if(own&&ratio(n)<4.5||mark&&ratio(n)<3)found.push([style,accent,row.className,n.nodeName+'.'+n.className,n.textContent.trim().slice(0,20),ratio(n).toFixed(2)].join(' '));
+  }
+ }
+ return found;
+},rows);
+module.exports={open,live,reads,weakText,DESK,PHONE,uuid:n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0')};

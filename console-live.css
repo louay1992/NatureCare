@@ -67,36 +67,51 @@
 
 /* What just changed: its colour goes back by itself. With reduced motion the tint simply stands until it is taken off. */
 @keyframes live-tint { from, 60% { background-color: var(--nc-tint); } }
-:is(tr.live-changed > td, .live-changed:not(tr)) { animation: live-tint 2.4s var(--ease-out, ease-out); }
-/* A row that left the list keeps its place and its height: it is read as before on a quiet ground, and «خرج من القائمة»
-   stands where its state stood. It goes when the list is refreshed. */
-:is(tr.live-gone > td, .live-gone:not(tr)) { background-color: var(--nc-soft) !important; }
+:is(.live-changed, tr.live-changed > :is(td, th)) { animation: live-tint 2.4s var(--ease-out, ease-out); }
+/* A lit heading is lit under its words, not across the row. */
+.attention-copy > h3.live-changed { width: fit-content; border-radius: 6px; }
+/* Quiet words are too light for the tint. */
+.live-changed, tr.live-changed > :is(td, th) { --nc-muted: var(--nc-text); }
+tr.live-changed > :is(td, th) { color: var(--nc-text); }
+/* A row that left the list keeps its place and its height: it is read as before on a quiet ground, and «خرج من القائمة»,
+   as its noun says it, stands where its state stood. It goes when the list is refreshed. */
+:is(.live-gone, tr.live-gone > :is(td, th)) { background-color: var(--nc-soft) !important; }
 :is(.live-gone, .live-gone :not(.button, .button *, .ex-dialog button)) { color: var(--nc-muted) !important; }
 .live-gone-mark { gap: 0 !important; font-size: 0 !important; }
 .live-gone-mark:not(td) { align-items: center; background: transparent !important; border-color: transparent !important; box-shadow: inset 0 0 0 1px currentColor; }
 .live-gone-mark > * { display: none !important; }
 .live-gone-mark::after {
-  content: 'خرج من القائمة';
+  content: attr(data-left);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-/* On the home page a row is no table's: its words stand where its buttons stood (console-home-live.js). */
+/* On the home page a row is no table's: it says so on its last line, or where the button stood in a row of a list inside
+   it (console-home-live.js). Its buttons keep their place, empty, so nothing on the page moves. */
 .live-over {
   display: inline-flex;
   align-items: center;
-  flex: none;
-  padding-inline: 12px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px currentColor;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.6;
+  gap: 4px;
+  border-radius: 6px;
+  font-weight: 700;
 }
+.live-over > .icon { flex: none; width: 16px; height: 16px; }
+.attention-copy > * > .live-over { display: flex; width: fit-content; height: 1lh; }
 .live-over:focus { outline: none; }
 .live-over:focus-visible { outline: 3px solid var(--nc-accent); outline-offset: 2px; }
-.attention-row.live-gone .round-icon { filter: grayscale(1); }
+.live-over-box {
+  display: inline-grid !important;
+  place-items: center;
+  border-color: transparent !important;
+  background: none !important;
+  box-shadow: none !important;
+  color: var(--nc-muted) !important;
+  cursor: default;
+}
+.live-over-box > * { grid-area: 1 / 1; }
+.live-over-box > [aria-hidden] { visibility: hidden; }
+.attention-row.live-gone > .round-icon { background: transparent !important; }
 
 .live-notice {
   position: sticky;
@@ -163,7 +178,20 @@ html[data-nc-style] #sheet:has(.live-notice) { scroll-padding-block-end: var(--l
   html[data-nc-style] .workspace.has-record .topbar:has(.live-slot[data-on]) .command-trigger { width: 44px; padding: 0; justify-content: center; }
   .workspace.has-record .topbar:has(.live-slot[data-on]) :is(.command-trigger :is(span, kbd), .breadcrumbs > :not(b)) { display: none; }
 }
+@media (min-width: 761px) and (max-width: 1070px) {
+  /* A tablet's bar gives the button all its words: the state is its mark alone while something waits (its words stay for
+     a screen reader and in its title), and a lost connection's words may take a second line. */
+  .topbar:has(.live-new:not([hidden])) .live-state { padding-inline: 5px; }
+  .topbar:has(.live-new:not([hidden])) .live-state > span:not(.sr-only) { display: none; }
+  .live-state { flex: 0 1 auto; min-width: 0; white-space: normal; }
+}
+@media (min-width: 761px) and (max-width: 940px) {
+  /* The page's own heading says the title under the bar. */
+  .topbar:has(.live-new:not([hidden])) .breadcrumbs { display: none; }
+}
 @media (max-width: 760px) {
+  /* A row gone to stops clear of the bars. */
+  .live-changed { scroll-margin-block: calc(76px + var(--safe-t)) calc(var(--tabbar-h) + var(--safe-b) + 12px); }
   /* The state is a second line under the title, in words. Its place is kept while the connection is being opened. */
   .live-slot { position: absolute; inset-inline-start: 12px; inset-block-end: 7px; }
   .live-state { font-size: 12px; line-height: 16px; }
@@ -216,9 +244,9 @@ html[data-nc-style] #sheet:has(.live-notice) { scroll-padding-block-end: var(--l
   .is-short .live-notice-actions { flex: none; }
   .is-short .live-notice-actions .button { flex: none; }
 }
-html:is([data-nc-motion='reduce'], [data-motion='reduced']) :is(tr.live-changed > td, .live-changed:not(tr)) { animation: none; background-color: var(--nc-tint) !important; }
+html:is([data-nc-motion='reduce'], [data-motion='reduced']) :is(.live-changed, tr.live-changed > :is(td, th)) { animation: none; background-color: var(--nc-tint) !important; }
 @media (prefers-reduced-motion: reduce) {
-  :is(tr.live-changed > td, .live-changed:not(tr)) { animation: none; background-color: var(--nc-tint) !important; }
+  :is(.live-changed, tr.live-changed > :is(td, th)) { animation: none; background-color: var(--nc-tint) !important; }
   .live-strip, .live-strip.is-on { transition: none; }
   .live-new, .live-notice { animation: none !important; }
 }

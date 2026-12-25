@@ -28,6 +28,8 @@ test('invoices, transfers, products, movements and warehouses are counted with t
  assert.deepEqual(said('movements','new',1,3),['سُجّلت حركة جديدة','3 حركات جديدة']);
  assert.deepEqual(said('warehouses','left',1,2),['مستودع خرج من القائمة','مستودعان خرجا من القائمة']);
  assert.equal(liveLabel('home','new',2),'وصل طلبان جديدان','the home page counts orders');
+ const {needLabel}=await load();
+ assert.deepEqual([1,2,3,11].map(n=>needLabel(n,'طلبات سحب')),['بند جديد يحتاج تدخلك: طلبات سحب','بندان جديدان يحتاجان تدخلك','3 بنود جديدة تحتاج تدخلك','11 بندًا جديدًا يحتاج تدخلك']);
 });
 
 test('a changed row is updated where it stands and a new one is only counted',async()=>{
