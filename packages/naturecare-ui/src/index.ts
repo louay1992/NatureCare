@@ -43,6 +43,7 @@ export { PrefSections, PrefSectionBody, PrefGroup, PrefRow, PrefAction, PrefChoi
 export type { PrefSectionItem, PrefOption } from "./Preferences";
 export { Segmented } from "./Segmented";
 export type { SegmentOption } from "./Segmented";
+export { SWITCH_ON_LEFT, Toggle, toggleSize, toggleStretch } from "./Toggle";
 export { SyncChip, SplitBar, QuickActions, DayHeader, FlowBars, Waterfall } from "./Money";
 export type { SplitPart, QuickActionItem, WaterfallStep } from "./Money";
 export { ChoiceCards } from "./Choice";

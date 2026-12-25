@@ -15,8 +15,8 @@ test('customer push | lapsed claims, old pushes, the function address and the in
  const {c,codes,customer,call}=await shop(t);
  const service=async(sql,params)=>{await c.db.exec('reset role;set role service_role');try{return Object.values((await c.db.query(sql,params)).rows[0])[0];}finally{await c.db.exec('reset role');}};
  const huda=await customer('0944300601','هدى');
+ await c.raw("update naturecare_private.customer_push_settings set enabled=true,function_url='https://abcdefgh.supabase.co/functions/v1/customer-push',quiet_from='00:00',quiet_to='00:00'");
  await call(huda,'select customer_save_push_subscription($1,$2,$3,$4)',[sub.endpoint,sub.p256dh,sub.auth,'orders-v1']);
- await c.raw("update naturecare_private.customer_push_settings set enabled=true,quiet_from='00:00',quiet_to='00:00'");
  await call(huda,'select customer_link($1,false)',[codes.sara]);
  const q=await call(huda,'select customer_quote_order($1,$2,$3,$4::jsonb,$5::jsonb)',[codes.sara,c.province,c.area,JSON.stringify([{product_id:id(1),qty:1}]),'{}']);
  const o=(await call(huda,'select customer_submit_order($1,$2,$3::jsonb)',[id(9601),q.quote.id,JSON.stringify({recipient:{name:'هدى',phone:'0944300601'},address:'المزة'})])).order.id;

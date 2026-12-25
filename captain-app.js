@@ -215,7 +215,7 @@ function detect(prev){
   }
   try{ localStorage.setItem(key,JSON.stringify(cur)) }catch(e){}
 }
-function render_if_idle(){ if($("modal").style.display==="flex"||document.querySelector(".dlg")) return; if(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; const y=scrollY; render(); scrollTo(0,y) }
+function render_if_idle(){ if($("modal").style.display==="flex"||document.querySelector(".dlg")) return; if(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; const y=scrollY,restore=keepReplyPanels(); render(); restore(); scrollTo(0,y) }
 async function refresh(){ return appRefresh.refresh({reason:'live'}); }
 async function manualRefresh(){ if(offline.opening)return; if(offline.readonly)return offline.retry(); return appRefresh.manual(); }
 function go(t){ if(t==="notifs")return notificationCenter.open(); tab=t; closeLedger();["orders","stock","acc"].forEach(k=>$("t_"+k).classList.toggle("on",k===t||(k==="acc"&&t==="stock"))); document.body.classList.add("anim"); render(); scrollTo({top:0,behavior:"instant"}); setTimeout(()=>document.body.classList.remove("anim"),700) }
@@ -479,7 +479,7 @@ function deliveryButtons(id,r){
   const button=(act,title)=>`<button class="btn btn-o" data-care-action="${act}">${title}</button>`;
   const direction=r.located?button("map","اتجاهات نقطة الاستلام"):"";
   if(r.stage!=="in_delivery")return info+direction;
-  const eta=r.door?"":`<details><summary>موعد الوصول ${r.eta?esc(dt(r.eta)):""}</summary>${[5,10,15,30].map(m=>button(String(m),"خلال "+m+" دقائق")).join("")}</details>`;
+  const eta=r.door?"":`<details data-reply-panel="eta:${esc(r.revision)}:${esc(r.eta||"")}"><summary>موعد الوصول ${r.eta?esc(dt(r.eta)):""}</summary>${[5,10,15,30].map(m=>button(String(m),"خلال "+m+" دقائق")).join("")}</details>`;
   return info+direction+eta+(r.pin_required?(r.verified?"تم التحقّق من رمز الاستلام":r.door?button("verify","التحقق من الرمز"):button("door","وصلت · اطلب رمز الاستلام")):"");
 }
 document.addEventListener("click",async ev=>{
@@ -624,7 +624,7 @@ function replyHTML(id){
   const time=r.resolved_at||r.decision_at||r.last_opened;
   const passive=r.approval==="pending"&&!r.review&&!r.decision_at;
   return `${passive?`<small>${status}</small>`:`<strong>${status}</strong>`}${time?`<small>${r.resolved_at||r.decision_at?(r.approval==="resolved"?"وقت الحل":r.approval==="pending"?"وقت التوثيق":"وقت الردّ"):"آخر فتح"} · ${esc(dt(time))}</small>`:""}
-    ${r.approval==="dispute"&&r.can_settle?`<details><summary>حل الاعتراض</summary>
+    ${r.approval==="dispute"&&r.can_settle?`<details data-reply-panel="settle:${esc(r.revision)}:${esc(r.issue||"")}"><summary>حل الاعتراض</summary>
       <p>تواصل مع الزبون واحفظ أي تعديل مطلوب قبل تسجيل الحل.</p>
       ${disputeCorrections(id,r)}
       <select aria-label="سبب حل الاعتراض"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select>
@@ -632,6 +632,30 @@ function replyHTML(id){
     ${deliveryButtons(id,r)}
     ${r.can_share?`<button class="btn btn-g" data-reply-action="whatsapp">${waIc()} تأكيد عبر واتساب</button><small>اضغط إرسال داخل واتساب لإرسال الرابط.</small>`:""}
     <button class="btn btn-o" data-reply-action="captain">متابعة صفحة الزبون</button>`;
+}
+// A redraw (a live refresh of the list, or a new answer of one reply) keeps the panels the captain opened, the reason
+// chosen in them and the focus. Each panel's key carries the order and the reply's revision and state, so a reply that
+// changed, left the dispute or left the list shows its new state closed, with no reason that no longer applies.
+function keepReplyPanels(scope=document){
+  const slots=root=>root.matches?.("[data-customer-reply]")?[root]:[...root.querySelectorAll("[data-customer-reply]")];
+  const controls=panel=>[...panel.querySelectorAll("summary,select,button")];
+  const focused=document.activeElement;
+  const kept=slots(scope).flatMap(slot=>[...slot.querySelectorAll("details[open][data-reply-panel]")].map(panel=>({
+    id:slot.dataset.customerReply,key:panel.dataset.replyPanel,value:panel.querySelector("select")?.value,
+    focus:panel.contains(focused)?controls(panel).indexOf(focused):-1})));
+  return ()=>{
+    if(!kept.length)return;
+    const now=slots(scope);
+    for(const k of kept)for(const slot of now){
+      if(slot.dataset.customerReply!==k.id)continue;
+      const panel=[...slot.querySelectorAll("details[data-reply-panel]")].find(d=>d.dataset.replyPanel===k.key);
+      if(!panel)continue;
+      panel.open=true;
+      const select=panel.querySelector("select");
+      if(select&&k.value!=null)select.value=k.value;
+      if(k.focus>=0)controls(panel)[k.focus]?.focus({preventScroll:true});
+    }
+  };
 }
 async function refreshReplies(){
   const owner=me?.id;
@@ -644,7 +668,7 @@ async function refreshReplies(){
     replyOwner=owner;orderReplies=data;
     document.querySelectorAll("[data-customer-reply]").forEach(node=>{
       const id=node.dataset.customerReply;
-      if(JSON.stringify(prev[id])!==JSON.stringify(data[id])||(!node.children.length&&data[id]))node.innerHTML=replyHTML(id);
+      if(JSON.stringify(prev[id])!==JSON.stringify(data[id])||(!node.children.length&&data[id])){const restore=keepReplyPanels(node);node.innerHTML=replyHTML(id);restore();}
     });
   }catch{/* Leave the original order list available during a rolling upgrade. */}
   finally{repliesPending=false}

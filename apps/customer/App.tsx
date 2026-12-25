@@ -14,6 +14,7 @@ import { CartSheet } from "./src/CartSheet";
 import { SignInSheet } from "./src/SignInSheet";
 import type { SentAttempt } from "./src/checkout";
 import { followPerson } from "./src/account";
+import { push } from "./src/push";
 import { canOrder } from "./src/config";
 import { looking } from "./src/device";
 import { arDigits } from "./src/format";
@@ -73,6 +74,8 @@ function Router() {
   const { route, step, go, back } = useRoute();
   const signedIn = useSignedIn();
   useEffect(followPerson, []);
+  // A notification tapped while a window of the store was open that its worker could not move (public/sw.js).
+  useEffect(() => push.listen(), []);
   // The front door, each store and «طلباتي» are pages of their own; the page leaving steps aside under the new one (ScreenSwap).
   const page = route.kind === "store" || route.kind === "product" || route.kind === "checkout" ? `store:${route.code}`
     : route.kind === "orders" || route.kind === "order" || route.kind === "reorder" ? "orders" : "home";
