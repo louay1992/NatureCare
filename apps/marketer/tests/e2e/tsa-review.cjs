@@ -8,6 +8,12 @@ const shots = path.resolve(process.argv[3] || "out/tsa-shots");
 const origin = "http://localhost:8411";
 fs.mkdirSync(shots, { recursive: true });
 
+// The payment component, including the ten-second gate, loads on demand on web.
+const web = path.join(root, "_expo/static/js/web");
+const entry = fs.readdirSync(web).find(name => /^index-[a-f0-9]+\.js$/.test(name));
+assert.ok(entry && !fs.readFileSync(path.join(web, entry), "utf8").includes("tsa-wallet-qr"),
+  "The initial marketer bundle must leave the payment sheet in its async chunk");
+
 async function run(browser, kind, width, reduced, manual = false) {
   const page = await browser.newPage({ viewport: { width, height: width <= 320 ? 620 : 790 },
     reducedMotion: reduced ? "reduce" : "no-preference", permissions: ["clipboard-write", "clipboard-read"] });

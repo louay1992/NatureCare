@@ -3,7 +3,7 @@ import { Linking, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { MessageCircle, Share2, Smartphone } from "lucide-react-native";
 import { AnimatedLogo, Landing, MeaningBadge } from "@naturecare/ui";
-import { ShamCashPayment, type TsaIntent } from "@naturecare/ui/src/ShamCashPayment";
+import { ShamCashPayment, type TsaIntent } from "../PaymentEntry";
 import { paymentTitle } from "@naturecare/ui/src/shamCash";
 import { Banner, Button, Card, Row, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";

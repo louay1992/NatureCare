@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, View, type TextInput } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { AnimatedLogo, PumpCounter, SlideToConfirm, useToast } from "@naturecare/ui";
-import { ShamCashPayment, type TsaIntent } from "@naturecare/ui/src/ShamCashPayment";
+import { ShamCashPayment, type TsaIntent } from "../../PaymentEntry";
 import { Banner, Button, Card, Row, Txt } from "../../../design/kit";
 import { shadow, space } from "../../../design/tokens";
 import { formatMoney } from "../../../design/format";
