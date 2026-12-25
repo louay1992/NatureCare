@@ -201,6 +201,7 @@ end $function$;
 drop function naturecare_private.template_name(jsonb);
 drop function naturecare_private.seller_template_card(naturecare_private.seller_pricing_templates);
 drop function naturecare_private.seller_priceable(uuid);
+drop function naturecare_private.seller_prefs(uuid,uuid);
 drop function naturecare_private.seller_saved_locked(uuid,uuid);
 drop function naturecare_private.seller_operation_done(uuid,uuid,text,jsonb);
 drop function naturecare_private.seller_template_write(uuid,jsonb,jsonb,jsonb);

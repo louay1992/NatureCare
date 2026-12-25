@@ -106,26 +106,42 @@ language sql immutable set search_path = '' as $$
 $$;
 revoke all on function naturecare_private.seller_template_card(naturecare_private.seller_pricing_templates) from public, anon, authenticated;
 
+-- Her saved profits as her pricing screens read them: the three the installed apps read, then the price it was saved on.
+create function naturecare_private.seller_prefs(p_member uuid, p_me uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  select coalesce(pg_catalog.jsonb_object_agg(s.product_id, pg_catalog.jsonb_build_array(s.amount, s.pinned, s.version, s.saved_base)), '{}'::jsonb) from (
+    select m.product_id, m.amount, m.pinned, m.xmin::text as version, m.saved_base from naturecare_private.marketer_saved_profits m
+      where m.membership_id = p_member
+    union all
+    select u.product_id, u.amount, u.pinned, u.xmin::text, u.saved_base from naturecare_private.supervisor_saved_profits u
+      where p_member is null and u.user_id = p_me) s
+$$;
+revoke all on function naturecare_private.seller_prefs(uuid, uuid) from public, anon, authenticated;
+
 -- Everything her pricing screens show, in one read: the workspace the installed apps read, and her library beside it.
 create function public.seller_pricing_desk() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := naturecare_private.sales_actor(); member_id uuid := naturecare_private.member_id(); doc jsonb := public.seller_pricing_workspace();
 begin
   return doc || pg_catalog.jsonb_build_object(
+    'prefs', naturecare_private.seller_prefs(member_id, naturecare_private.supervisor_storefront_user()),
     'templates', coalesce((select pg_catalog.jsonb_agg(naturecare_private.seller_template_card(t) order by t.last_used_at desc nulls last, t.created_at desc, t.id)
       from naturecare_private.seller_pricing_templates t where t.actor = me and t.kind = 'percent'), '[]'::jsonb),
     'applied', coalesce((select pg_catalog.jsonb_object_agg(a.scope, a.doc || pg_catalog.jsonb_build_object('at', a.applied_at))
       from naturecare_private.seller_applied_plans a where a.actor = me and a.member is not distinct from member_id), '{}'::jsonb));
 end $$;
 
--- The pieces her prices may move, from her own catalogue now: never under an offer, never without stock of the option.
-create function naturecare_private.seller_priceable(p_scope uuid) returns table (sku uuid, card uuid, price numeric, cap numeric, category text)
+-- The pieces her prices may move, from her own catalogue now, never without stock of the option. `deal`: the administration
+-- has an offer on it, so its price and its ceiling are those of the offer.
+create function naturecare_private.seller_priceable(p_scope uuid)
+returns table (sku uuid, card uuid, price numeric, cap numeric, category text, deal boolean)
 language sql security definer set search_path = '' as $$
-  select (s ->> 'id')::uuid, (c ->> 'id')::uuid, (s ->> 'price')::numeric, (s ->> 'max_profit')::numeric, coalesce(s ->> 'category_id', c ->> 'category_id')
+  select (s ->> 'id')::uuid, (c ->> 'id')::uuid, (s ->> 'price')::numeric, (s ->> 'max_profit')::numeric, coalesce(s ->> 'category_id', c ->> 'category_id'),
+    s ->> 'offer' is not null or c ->> 'offer' is not null
   from pg_catalog.jsonb_array_elements((case when p_scope is null then naturecare_private.seller_catalog()
       else naturecare_private.seller_catalog_of(array(select p.id from public.products p where p.category_id = p_scope)) end) -> 'products') c
   cross join lateral pg_catalog.jsonb_array_elements(coalesce(c -> 'options', pg_catalog.jsonb_build_array(c))) s
-  where s ->> 'offer' is null and c ->> 'offer' is null and coalesce(s ->> 'available', 'true') not in ('false', '0')
+  where coalesce(s ->> 'available', 'true') not in ('false', '0')
     and (s ->> 'price')::numeric > 0 and (s ->> 'max_profit')::numeric >= 0
     and (p_scope is null or c ->> 'category_id' = p_scope::text)
 $$;
@@ -287,7 +303,10 @@ begin
     left join naturecare_private.seller_saved_locked(member_id, me) s on s.sku = c.sku
     left join lateral (select (x ->> 2)::numeric high from pg_catalog.jsonb_array_elements(rules -> 'bands') with ordinality g(x, n)
       where (rules ->> 'enabled')::boolean and not (rules -> 'skip' ? c.sku::text) and not (rules -> 'categories' ? coalesce(c.category, ''))
-        and (x ->> 0 is null or (x ->> 0)::numeric >= c.price) order by n limit 1) b on true;
+        and (x ->> 0 is null or (x ->> 0)::numeric >= c.price) order by n limit 1) b on true
+    -- Under the administration's offer, a profit saved on another price is the one of the regular price: it stays hers and
+    -- counts nowhere. One saved on the offer's own price was given during the offer, so a plan may change it (owner, 25 December 2026).
+    where not (c.deal and s.sku is not null and s.base is distinct from c.price);
 
   -- A rate above what the administration allows on every piece of its tier: she corrects that tier, nothing is trimmed silently.
   select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('tier', x.tier, 'max', x.top) order by x.tier) into blocked from (

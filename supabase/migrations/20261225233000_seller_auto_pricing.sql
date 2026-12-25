@@ -324,6 +324,7 @@ language plpgsql stable security definer set search_path = '' as $$
 declare me uuid := naturecare_private.sales_actor(); member_id uuid := naturecare_private.member_id(); doc jsonb := public.seller_pricing_workspace();
 begin
   return doc || pg_catalog.jsonb_build_object(
+    'prefs', naturecare_private.seller_prefs(member_id, naturecare_private.supervisor_storefront_user()),
     'templates', coalesce((select pg_catalog.jsonb_agg(naturecare_private.seller_template_card(t) order by t.last_used_at desc nulls last, t.created_at desc, t.id)
       from naturecare_private.seller_pricing_templates t where t.actor = me and t.kind = 'percent'), '[]'::jsonb),
     'applied', coalesce((select pg_catalog.jsonb_object_agg(a.scope, a.doc || pg_catalog.jsonb_build_object('at', a.applied_at))

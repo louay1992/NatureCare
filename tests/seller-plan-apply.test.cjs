@@ -23,8 +23,10 @@ async function seller(t,prefix,{who='m1'}={}){
   for(const card of doc.products){
    let any=false;
    for(const sku of card.options??[card]){
-    const [now=null,pinned=false]=prefs[sku.id]??[];
-    if(card.offer||sku.offer||pinned||!(sku.price>0)||sku.available===false||(scope&&card.category_id!==scope))continue;
+    const [now=null,pinned=false,,base=null]=prefs[sku.id]??[];
+    // Under a company offer, a profit saved on another price belongs to the regular price: it stays hers.
+    if((card.offer||sku.offer)&&prefs[sku.id]&&base!==sku.price)continue;
+    if(pinned||!(sku.price>0)||sku.available===false||(scope&&card.category_id!==scope))continue;
     const rate=plan.values[plan.limits.filter(l=>sku.price>l).length];
     let gain=rate?Math.max(Math.round(Math.round(sku.price*100)*(10000+Math.round(rate*100))/1e6)-sku.price,0):0;
     if(gain>sku.max_profit)gain=Number.isInteger(sku.price)?Math.floor(sku.max_profit):sku.max_profit;
@@ -38,6 +40,9 @@ async function seller(t,prefix,{who='m1'}={}){
  c.apply=async(plan,extra={},w=who)=>c.call(w,'select seller_apply_plan($1::jsonb)',[JSON.stringify({op:randomUUID(),plan,slot:null,template:null,scope:null,
   expect:await c.expect(plan,extra.scope??null,w),...extra})]);
  c.undo=(ticket,op=randomUUID(),w=who)=>c.call(w,'select seller_undo_pricing($1,$2)',[ticket,op]);
+ // The administration's own offer on some products: 20% off, since yesterday.
+ c.offer=products=>c.call('admin','select admin_save_offer(null,$1::jsonb)',[JSON.stringify({title:'خصم الشركة',description:'',kind:'discount',scope:'products',
+  product_ids:products,discount_type:'percent',discount_value:20,starts_at:iso(-day),ends_at:iso(5*day),active:true})]);
  c.amounts=async(w=who)=>Object.fromEntries(Object.entries((await c.desk(w)).prefs).map(([k,v])=>[k,v[0]]));
  return c;
 }
@@ -94,14 +99,97 @@ test('a rate above the administration\'s ceiling names the tier and its limit, a
  assert.equal((await c.apply(rates(20,9,8,7,6,5))).status,'ok');
 });
 
-test('pinned prices and company offers stay out: only what can change is counted and changed',async t=>{
+test('pinned prices stay out, under a company offer too: only what can change is counted and changed',async t=>{
  const c=await seller(t,'spg');
- await c.call('m1','select marketer_save_profit($1,$2)',[id(1),0]);
+ await c.offer([id(4)]);
+ for(const [p,amount] of [[id(1),0],[id(4),3]])await c.call('m1','select marketer_save_profit($1,$2)',[p,amount]);
  await c.raw('update naturecare_private.marketer_saved_profits set pinned=true');
- await c.call('admin','select admin_save_offer(null,$1::jsonb)',[JSON.stringify({title:'خصم الزيت',description:'',kind:'discount',scope:'products',
-  product_ids:[id(4)],discount_type:'percent',discount_value:20,starts_at:iso(-day),ends_at:iso(5*day),active:true})]);
  assert.equal((await c.apply(rates(10,9,8,7,6,5))).status,'nothing');
- assert.deepEqual((await c.desk()).prefs[id(1)].slice(0,2),[0,true],'a pinned zero stays zero and pinned');
+ const {prefs}=await c.desk();
+ assert.deepEqual([prefs[id(1)].slice(0,2),prefs[id(4)].slice(0,2)],[[0,true],[3,true]],'a pinned zero stays zero and pinned');
+});
+
+test('her desk says on which price each profit was saved, and the installed apps read what they always read',async t=>{
+ const c=await seller(t,'spm');
+ for(const [who,price] of [['m1',110],['sup',100]]){
+  await c.call(who,'select marketer_save_profit($1,$2)',[id(1),7]);
+  const [amount,pinned,version]=(await c.call(who,'select seller_pricing_workspace()')).prefs[id(1)];
+  assert.deepEqual((await c.desk(who)).prefs,{[id(1)]:[amount,pinned,version,price]});
+  assert.deepEqual((await c.call(who,'select seller_pricing_workspace()')).prefs,{[id(1)]:[7,false,version]});
+ }
+});
+
+test('an unpriced product under a company offer is priced on the offer price',async t=>{
+ const c=await seller(t,'spn');
+ await c.offer([id(4)]);
+ // Lina pays 44 for the oil during the offer, not 55: 10% of it is 4.
+ const done=await c.apply(rates(10,9,8,7,6,5),{expect:{count:2,products:2,after:15,before:0,high:0}});
+ assert.deepEqual([done.status,await c.amounts()],['ok',{[id(1)]:11,[id(4)]:4}]);
+});
+
+test('a profit saved before the company offer stays as it is, and counts nowhere',async t=>{
+ const c=await seller(t,'spo');
+ await c.call('m1','select marketer_save_profit($1,$2)',[id(4),5]);
+ await c.raw('update products set marketer_profit_cap=10 where id=$1',[id(1)]);
+ await c.offer([id(4)]);
+ const done=await c.apply(rates(10,9,8,7,6,5),{expect:{count:1,products:1,after:11,before:0,high:0}});
+ assert.deepEqual([done.status,done.count,done.prefs[id(4)][0],done.prefs[id(4)][3]],['ok',1,5,55]);
+ // The oil still allows 20%, but it is not hers to move now: the tier's limit is that of the other product, 10%.
+ const over=await c.apply(rates(15,9,8,7,6,5),{expect:{count:1,products:1,after:16,before:11,high:0}});
+ assert.deepEqual([over.status,over.tiers],['limits',[{tier:0,max:10}]]);
+ // A profit saved without its price is not known to be the offer's: it stays too.
+ await c.raw('update naturecare_private.marketer_saved_profits set saved_base=null where product_id=$1',[id(4)]);
+ const next=await c.apply(rates(9,9,8,7,6,5),{expect:{count:1,products:1,after:10,before:11,high:0}});
+ assert.deepEqual([next.status,await c.amounts()],['ok',{[id(1)]:10,[id(4)]:5}]);
+});
+
+test('the ceiling of a company offer holds, and another plan changes what was priced during it',async t=>{
+ const c=await seller(t,'spp');
+ await c.offer([id(4)]);
+ // The oil sells at 40 instead of 50: Lina pays 44 and may earn 8.80 on it, her supervisor pays 40 and may earn 8.
+ for(const [who,price] of [['m1',44],['sup',40]]){
+  assert.deepEqual([(await c.apply(rates(10,9,8,7,6,5),{},who)).status,(await c.amounts(who))[id(4)]],['ok',4]);
+  // 20% is 9 for Lina, above what the offer lets her earn.
+  const again=await c.apply(rates(20,9,8,7,6,5),{},who);
+  const [amount,pinned,,base]=again.prefs[id(4)];
+  assert.deepEqual([again.status,again.count,amount,pinned,base],['ok',2,8,false,price]);
+ }
+});
+
+test('a price given during a company offer follows into her store, and its profit stays when the offer ends',async t=>{
+ const c=await seller(t,'spq');
+ await c.offer([id(4)]);
+ await c.apply(rates(10,9,8,7,6,5));
+ const open=await c.call('m1','select showcase_open()');
+ const {state}=await c.call('m1','select showcase_publish($1)',[open.draft_revision]);
+ const store=async()=>{await c.db.exec('reset role;set role anon');
+  try{return Object.fromEntries((await c.db.query('select customer_store($1) r',[state.store.code])).rows[0].r.products.map(p=>[p.id,p.price]));}
+  finally{await c.db.exec('reset role');}};
+ assert.deepEqual(await store(),{[id(1)]:121,[id(4)]:48});
+ await c.raw("update product_offers set ends_at=now()-interval '1 minute'");
+ assert.deepEqual([await store(),(await c.amounts())[id(4)]],[{[id(1)]:121,[id(4)]:59},4]);
+ // Without the offer the oil is priced as any other product, whatever price its profit was saved on.
+ const after=await c.apply(rates(10,9,8,7,6,5));
+ assert.deepEqual([after.count,after.prefs[id(4)][0],after.prefs[id(4)][3]],[1,6,55]);
+});
+
+test('undo during a company offer takes back the price it gave',async t=>{
+ const c=await seller(t,'spr');
+ await c.call('m1','select marketer_save_profit($1,$2)',[id(1),3]);
+ await c.offer([id(4)]);
+ const done=await c.apply(rates(10,9,8,7,6,5)), back=await c.undo(done.ticket);
+ assert.deepEqual([done.count,back.status,back.restored,back.kept,await c.amounts()],[2,'ok',2,0,{[id(1)]:3}]);
+});
+
+test('the options of one family under a company offer: each follows its own saved price',async t=>{
+ const c=await seller(t,'sps');
+ await c.raw("update products set family_name='Rose',option_name='الحجم',option_value='كبير' where id=$1",[id(1)]);
+ await c.raw("update products set family_id=$1,option_value='صغير',option_position=1 where id=$2",[id(1),id(4)]);
+ await c.call('m1','select marketer_save_profit($1,$2)',[id(4),5]);
+ await c.offer([id(1)]);
+ // Both sell at 88 now; the small one was priced on 110.
+ const done=await c.apply(rates(10,9,8,7,6,5));
+ assert.deepEqual([done.status,done.count,done.products,await c.amounts()],['ok',1,1,{[id(1)]:9,[id(4)]:5}]);
 });
 
 test('a scope prices its category alone, and each scope remembers its own last plan',async t=>{
