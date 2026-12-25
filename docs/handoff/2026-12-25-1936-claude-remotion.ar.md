@@ -1,4 +1,4 @@
-# 2026-12-25 · Claude · تجهيز Remotion لفيديوهات التسويق
+# 2026-12-25 · Claude · #593 · تجهيز Remotion لفيديوهات التسويق
 
 **ما تغيّر:**
 - جُهّزت أداة [Remotion](https://www.remotion.dev) ومهاراتها (`remotion-dev/skills`) بطلب المالك: تصنع فيديو MP4 من كود React.
