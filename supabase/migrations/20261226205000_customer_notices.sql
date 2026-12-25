@@ -48,7 +48,9 @@ begin
   delete from naturecare_private.customer_notices where (order_id = p_order or room_id = p_room)
     and account_id = p_account and event = p_event and read_at is null;
   -- What she read half a year ago is not kept.
-  delete from naturecare_private.customer_notices where account_id = p_account and read_at < pg_catalog.now() - interval '180 days';
+  -- (Two of her orders moving at once do not wait for each other here: what one is deleting the other passes over.)
+  delete from naturecare_private.customer_notices where id in (select n.id from naturecare_private.customer_notices n
+    where n.account_id = p_account and n.read_at < pg_catalog.now() - interval '180 days' for update skip locked);
   insert into naturecare_private.customer_notices(account_id, event, order_id, room_id, detail)
     values (p_account, p_event, p_order, p_room, p_detail);
 end $$;
@@ -174,14 +176,15 @@ $$;
 
 create function public.customer_notices(p_stamp text default null) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare me uuid := naturecare_private.customer_required(); v_unread integer; v_stamp text;
+declare me uuid := naturecare_private.customer_required(); v_unread integer; v_page jsonb; v_stamp text;
 begin
   v_unread := naturecare_private.customer_notices_unread(me);
-  select v_unread || ':' || coalesce(n.id::text, '') into v_stamp from (select 1) one left join lateral (
-    select id from naturecare_private.customer_notices where account_id = me order by created_at desc, id desc limit 1) n on true;
+  v_page := naturecare_private.customer_notice_page(me, null, null);
+  -- Of the page itself: a note taken back or an order gone from her account changes it without a new notice.
+  v_stamp := v_unread || ':' || pg_catalog.md5(v_page::text);
   if p_stamp = v_stamp then return pg_catalog.jsonb_build_object('same', true, 'stamp', v_stamp, 'unread', v_unread); end if;
   return pg_catalog.jsonb_build_object('stamp', v_stamp, 'unread', v_unread,
-    'notices', naturecare_private.customer_notice_page(me, null, null));
+    'notices', v_page);
 end $$;
 
 create function public.customer_notices_older(p_before timestamptz, p_id uuid) returns jsonb
