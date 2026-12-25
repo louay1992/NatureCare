@@ -1767,7 +1767,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Landing>
       )}
-      {!pricingOpen && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
+      {!pricingOpen && !(top?.k === "chats" && talking) && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav homeTap={flip ? tapHome : undefined} mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
