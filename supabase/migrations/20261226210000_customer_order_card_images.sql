@@ -1,5 +1,5 @@
 -- «طلباتي»: a card shows what is in the order (owner, 25 December 2026). The card gains `images`, one picture for
--- each product that has one, in the order of its names: the picture the order's own page already shows her
+-- each line whose product has one, in the order of its names: the picture the order's own page already shows her
 -- (customer_order_view, 20261222195000). Nothing else of the card changes, and an app that does not know them ignores them.
 -- The function keeps its grants (create or replace): it is called by customer_my_orders and customer_order_view only.
 begin;
