@@ -110,7 +110,10 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
       if (e instanceof Error && "definitive" in e && e.definitive) {
         setSubmitted(undefined);
         await vault.remove(key).catch(() => {});
-        fail("لم يُقبل طلب الإيداع. راجعي المبلغ وتوفّر الخدمة.");
+        fail(e.message.includes("الإيداع متاح لحساب") ? "الإيداع متاح للمسوّقات والمشرفات الفعّالات. راجعي حالة حسابك مع الإدارة."
+          : e.message.includes("استقبال حوالات") ? "استقبال حوالات شام كاش متوقف مؤقتاً. حاولي لاحقاً."
+          : e.message.includes("الطلب السابق") ? "لديك طلب إيداع مفتوح. عودي إلى الرصيد لمتابعته."
+          : "لم يُقبل طلب الإيداع. راجعي المبلغ وتوفّر الخدمة.");
       } else fail(sent ? "تعذّر تأكيد الاستلام. أعيدي التحقّق من الطلب نفسه." : "تعذّر حفظ الطلب على الجهاز. لم يُرسل أي طلب.");
     } finally { lock.current = false; setBusy(false); }
   };
