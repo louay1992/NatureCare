@@ -273,6 +273,29 @@
     document.body.appendChild(box); box.getBoundingClientRect(); box.style.opacity = "1"; box.style.transform = "none"; setTimeout(leave, 7000);
   }
 
+  // ---- The keyboard: this preview is a page inside another app's page, and Android tells such a page nothing when the
+  // keyboard covers it. Its height is estimated here, for the preview alone: the store at its own address reads the real
+  // one from the browser. ----
+  (function () {
+    let real = window.visualViewport, over = 0, wait = 0, tall = innerHeight;
+    if (!real || window.top === window || !/Android/.test(navigator.userAgent)) return;
+    let types = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/i;
+    let writes = function () { let e = document.activeElement; return !!e && (e.tagName === "TEXTAREA" || (e.tagName === "INPUT" && !types.test(e.type))); };
+    let shim = new EventTarget();
+    Object.defineProperties(shim, { height: { get: function () { return real.height - over; } }, width: { get: function () { return real.width; } }, scale: { get: function () { return real.scale; } },
+      offsetTop: { get: function () { return real.offsetTop; } }, offsetLeft: { get: function () { return real.offsetLeft; } }, pageTop: { get: function () { return real.pageTop; } }, pageLeft: { get: function () { return real.pageLeft; } } });
+    let tell = function (e) { shim.dispatchEvent(new Event(e && e.type === "scroll" ? "scroll" : "resize")); };
+    let set = function (to) { if (to !== over) { over = to; tell(); } };
+    // The page was told after all (its own height dropped): nothing is estimated on top of it.
+    let told = function () { return tall - Math.min(innerHeight, real.height) > 120; };
+    let check = function () { clearTimeout(wait); wait = setTimeout(function () { set(writes() && !told() ? Math.round(innerHeight * 0.46) : 0); }, writes() ? 260 : 80); };
+    real.addEventListener("resize", function (e) { if (innerHeight > tall) tall = innerHeight; if (told()) over = 0; tell(e); });
+    real.addEventListener("scroll", tell);
+    addEventListener("orientationchange", function () { over = 0; setTimeout(function () { tall = innerHeight; check(); }, 400); });
+    document.addEventListener("focusin", check, true); document.addEventListener("focusout", check, true);
+    define(window, "visualViewport", shim);
+  })();
+
   // ---- Where a link opens: the page's own #name, turned into the app's address before the app reads it ----
   let at = { "": "/s/" + FULL, lost: "/s/" + FULL, product: "/s/" + FULL + "/p/" + argan.id, sections: "/s/" + FULL + "/sections", bare: "/s/" + BARE, guide: "/guide", chat: "/s/" + FULL + "/chat" };
   try { history.replaceState(null, "", (at[location.hash.slice(1)] || at[""])); } catch (e) { window.ncDemoNoAddress = String(e); }
