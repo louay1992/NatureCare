@@ -338,7 +338,7 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: bash scripts/ci/postgres-17.sh chat_concurrency node tests/chat-concurrency.cjs
-  # Customer chat (20261225200000): two tabs' first message, the same key twice, a send that meets a link ending, and a
+  # Customer chat (20261226200000): two tabs' first message, the same key twice, a send that meets a link ending, and a
   # read mark beside a send, under real concurrent transactions.
   customer-chat-concurrency:
     runs-on: ubuntu-24.04

@@ -9,5 +9,5 @@ exports.add = async (page) => {
   if (await option.count()) await option.click();
   await page.getByTestId("product-add").click();
 };
-/** The whole store is read light where the server has it (20261225202000), else whole. */
+/** The whole store is read light where the server has it (20261226202000), else whole. */
 exports.STORE_READ = "**/rest/v1/rpc/customer_store_{light,sync}";

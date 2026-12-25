@@ -14,7 +14,7 @@
 --    own not_found / closed / paused answers.
 -- The light read starts from public.customer_store itself, so it still builds the whole store: it saves the transfer,
 -- not the computation. customer_product reads its one card through naturecare_private.store_products_of
--- (20261225200000), the store read's own steps for that card alone, so no price, visibility or offer rule can differ and
+-- (20261226200000), the store read's own steps for that card alone, so no price, visibility or offer rule can differ and
 -- a product page does not cost the whole store. tests/customer-store-light.test.cjs proves both equal customer_store.
 -- customer_store and customer_store_sync are unchanged for the pages already installed.
 -- Rollback: docs/verification/customer-chat-rollback.sql.

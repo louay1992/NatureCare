@@ -94,7 +94,7 @@ export type NoticeTarget =
   | { kind: "ads_pages" }
   /** Her showcase (20261215170000): products left unpublished for want of a profit. */
   | { kind: "showcase" }
-  /** A customer wrote to her store (20261225203000): that conversation. */
+  /** A customer wrote to her store (20261226203000): that conversation. */
   | { kind: "customerChat"; room?: string };
 
 /** Where a notice leads. Ad destinations only when «إعلاناتي» is open to her account (`ads`). */

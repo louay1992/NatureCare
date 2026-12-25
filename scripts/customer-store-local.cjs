@@ -218,7 +218,7 @@ function serveFile(res, file) {
 
 async function main() {
   const { c, stores, customer, reorder } = await seed();
-  // The customer chat (20261225200000), on in this local database only.
+  // The customer chat (20261226200000), on in this local database only.
   await c.raw("update naturecare_private.customer_chat_settings set enabled = true");
   // One guest call at a time: PGlite is a single connection, and the role switch must not interleave.
   // A call that fails must not fail the ones queued after it (a signed-out read of her orders, then her sign-in).
@@ -303,7 +303,7 @@ async function main() {
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "apikey, authorization, content-type", "Access-Control-Allow-Methods": "POST, GET, OPTIONS" };
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
     // The guest read, and the conditional one (20261224001000). LEGACY_STORE=1: a server that does not have it yet, nor
-    // the light read and the product read (20261225202000); LEGACY_STORE=light: a server with the conditional read only.
+    // the light read and the product read (20261226202000); LEGACY_STORE=light: a server with the conditional read only.
     // customer_store_light and customer_product are answered as the customer_* functions below are, as anon or as her.
     const sync = url.pathname === "/rest/v1/rpc/customer_store_sync";
     const light = url.pathname === "/rest/v1/rpc/customer_store_light" || url.pathname === "/rest/v1/rpc/customer_product";

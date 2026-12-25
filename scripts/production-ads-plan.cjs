@@ -305,8 +305,8 @@ laterConsoleFiles.push('20261224050500_customer_push_available.sql');
 laterConsoleFiles.push('20261225070000_telecom_funds.sql');
 // The activity log asks who is calling once, not once per line; its answers stay.
 laterConsoleFiles.push('20261225120000_audit_log_read.sql');
-laterConsoleFiles.push('20261225200000_customer_chat.sql', '20261225201000_customer_guest_places.sql',
-  '20261225202000_customer_store_light.sql', '20261225203000_customer_chat_notify.sql');
+laterConsoleFiles.push('20261226200000_customer_chat.sql', '20261226201000_customer_guest_places.sql',
+  '20261226202000_customer_store_light.sql', '20261226203000_customer_chat_notify.sql', '20261226204000_customer_cart_revision.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 // TSA settlement depends on the later supervisor storefront and custody readers.
 laterConsoleFiles.push('20261225140000_tsa_incoming.sql', '20261225141000_tsa_accounting.sql');

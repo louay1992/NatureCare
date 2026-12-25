@@ -37,7 +37,7 @@ export type StoreIdentity = {
   code: string; display_name: string; bio?: string | null; welcome?: string | null; cover: ShowcaseCover;
   reply_hours?: { from?: string; to?: string } | null; photo?: string | null; cover_photo?: string | null; revision: number;
   published_at?: string | null;
-  /** A conversation with this store's seller can be opened now (20261225202000). Absent: an older server, so no way in. */
+  /** A conversation with this store's seller can be opened now (20261226202000). Absent: an older server, so no way in. */
   chat?: boolean;
 };
 export type OpenStore = {

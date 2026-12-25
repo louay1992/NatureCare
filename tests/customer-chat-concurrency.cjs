@@ -10,7 +10,7 @@
       her link, as the move does, so one waits for the other instead of both waiting for each other.
    7. Two customers who each have rooms with both sellers swap them at once (A to B, B to A): each move takes all the
       inboxes it will touch in one ordered statement, so the second waits instead of deadlocking.
-   Cases 6 and 7 deadlocked (40P01) before 20261225200000 took those locks in that order.
+   Cases 6 and 7 deadlocked (40P01) before 20261226200000 took those locks in that order.
    Destructive only to an EMPTY disposable PostgreSQL database. */
 const assert=require('node:assert/strict');
 const {Client}=require('pg');

@@ -31,7 +31,7 @@ async function call(path: string, body: unknown, signal?: AbortSignal) {
 
 /** Until the server has customer_store_sync (20261224001000), the whole store is read at each visit. */
 let conditional = true;
-/** Until it has customer_store_light (20261225202000), each visit reads every product's words and pictures too. */
+/** Until it has customer_store_light (20261226202000), each visit reads every product's words and pictures too. */
 let light = true;
 function absent(response: { status: number; text: string }) {
   if (response.status !== 404) return false;
@@ -68,7 +68,7 @@ export async function readProduct(code: string, id: string, signal?: AbortSignal
 /** A delivery area as a guest reads it. `fee` null: the company has not set one, which is not free. */
 export type PlaceArea = { id: string; name: string; fee: number | null; served: boolean; fulfillment: "delivery" | "shipping"; shipping_company?: string | null };
 export type StorePlaces = { provinces: { id: string; name: string; areas: PlaceArea[] }[] };
-/** Where the store delivers and for how much, before any account (20261225201000); null on a server without it. */
+/** Where the store delivers and for how much, before any account (20261226201000); null on a server without it. */
 export async function readStorePlaces(code: string): Promise<StorePlaces | null> {
   const response = await post("/rest/v1/rpc/customer_store_places", { p_code: code });
   if (absent(response)) return null;

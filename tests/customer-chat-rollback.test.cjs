@@ -1,5 +1,5 @@
-// The rollback of the customer chat (docs/verification/customer-chat-rollback.sql) undoes 20261225203000 to
-// 20261225200000 and leaves the chain as it was before them: the same functions with the same bodies
+// The rollback of the customer chat (docs/verification/customer-chat-rollback.sql) undoes 20261226203000 to
+// 20261226200000 and leaves the chain as it was before them: the same functions with the same bodies
 // (live_topic_allowed and customer_push_claim among them), tables, columns, constraints, indexes and triggers. The
 // chain here holds no rows; what the rollback deletes when it does is listed in its own header.
 const {test}=require('node:test');
@@ -21,13 +21,13 @@ const shape=async db=>({
    join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','naturecare_private') order by 1`)).rows.map(r=>r.i),
 });
 
-test('customer chat | the rollback leaves the chain as it was before 20261225200000',async t=>{
+test('customer chat | the rollback leaves the chain as it was before 20261226200000',async t=>{
  const {PGlite}=await import('@electric-sql/pglite');
  const before=new PGlite(), after=new PGlite();
  t.after(()=>Promise.all([before.close(),after.close()]));
  const all=fs.readdirSync(path.join(root,'supabase/migrations')).sort();
- await bootstrap(before,{migrationFiles:all.filter(f=>f<'20261225200000')});
- await bootstrap(after,{migrationFiles:all.filter(f=>f<'20261225203001')});
+ await bootstrap(before,{migrationFiles:all.filter(f=>f<'20261226200000')});
+ await bootstrap(after,{migrationFiles:all.filter(f=>f<'20261226203001')});
  assert.notDeepEqual(await shape(after),await shape(before),'the migrations added their objects');
  await after.exec(fs.readFileSync(path.join(root,'docs/verification/customer-chat-rollback.sql'),'utf8'));
  assert.deepEqual(await shape(after),await shape(before));
