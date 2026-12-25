@@ -11,7 +11,7 @@ const date=v=>v?new Date(v).toLocaleString('ar-SY-u-nu-latn',{timeZone:'Asia/Dam
 const normalize=s=>s.trim().replace(/[٠-٩۰-۹]/g,d=>String(d.charCodeAt(0)%16));
 const options=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${k===v?'selected':''}>${t}</option>`).join('');
 const reason=`<label class="tr-wide">سبب القرار ومرجع التحقّق المستقل<input name="reason" minlength="8" maxlength="350" placeholder="دوّن نتيجة مراجعة كشف شام كاش" required></label>`;
-const actions={approve:'اعتماد الحوالة',reject:'رفض الطلب',sender:'توثيق العنوان',revoke:'سحب الإذن',reconcile:'إنهاء مراجعة الفترة',configure:'حفظ الإعدادات'};
+const actions={verify_wallet:'توثيق المحفظة الأساسية',decline_wallet:'رفض الربط',approve:'اعتماد الحوالة',reject:'رفض الطلب',sender:'توثيق العنوان',revoke:'سحب الإذن',reconcile:'إنهاء مراجعة الفترة',configure:'حفظ الإعدادات'};
 function decision(a,fields='',extra=''){
  return `<form data-tr="${a}" class="tr-form">${fields}${a==='configure'?'':reason}
  <label class="tr-wide tr-line"><input type="checkbox" required>${extra||'تحقّقت من الدليل خارج النظام وراجعت الأثر المالي'}</label>
@@ -26,11 +26,11 @@ function evidence(i){
   <small>المرسل <bdi dir="ltr">${safe(m.sender)}</bdi></small>
   ${usable&&['review','pending'].includes(i.status)?`<details><summary>التحقق والاعتماد</summary>${decision('approve',`<input type="hidden" name="tx" value="${safe(m.tx)}">`)}</details>`:''}</section>`;
  }).join('');
- const addresses=i.kind==='sale'?'':`<details><summary>محافظ المرسل المأذونة · ${i.senders.length}</summary>
- ${i.senders.map(a=>`<details><summary><bdi>${safe(a.sender)}</bdi> · ${a.personal?'شخصية':'بإذن مسبق'}</summary>
+ const addresses=i.kind==='sale'?'':`<details><summary>المحفظة الشخصية · ${i.senders.length}</summary>
+ ${i.senders.map(a=>`<details><summary><bdi>${safe(a.sender)}</bdi> · شخصية موثّقة</summary>
  ${decision('revoke',`<input name="sender" type="hidden" value="${safe(a.sender)}"><input name="personal" type="hidden" value="${a.personal}">`,'أؤكد إلغاء الإذن لهذا العنوان')}</details>`).join('')}
- ${decision('sender',`<label>عنوان المحفظة<input dir="ltr" name="sender" pattern="[A-Za-z0-9_\\-]{16,128}" required></label><label>نوع الربط<select name="personal"><option value="true">شخصية موثّقة الهوية</option>${i.kind==='captain'?'<option value="false">إذن للغير للدفعات اللاحقة</option>':''}</select></label>`,'تحقّقت من الهوية وملكية العنوان أو الإذن المستقل')}</details>`;
- return `<div class="tr-expanded"><div class="tr-line">رمز الدفع <bdi>${safe(i.code)}</bdi>
+ ${i.kind==='deposit'?decision('sender',`<label>عنوان المحفظة الشخصية<input dir="ltr" name="sender" required></label><input type="hidden" name="personal" value="true">`,'تحقّقت من هوية المسوّقة وملكية العنوان') : ''}</details>`;
+ return `<div class="tr-expanded"><div class="tr-line">${i.source==='personal'?'من المحفظة الأساسية':'رمز الدفع'} <bdi>${safe(i.code)}</bdi>
  ${i.tx||i.claim?`<span>${i.tx?'العملية':'الرقم المُبلّغ عنه'} <bdi>${safe(i.tx||i.claim)}</bdi></span>`:''}
  ${i.kind==='captain'?i.scope==='shipping'?'عهدة الشحن':'عهدة التوصيل':''}</div>
  <small>${i.paid_at?'الاعتماد '+date(i.paid_at):'نهاية المهلة '+date(i.expires_at)}</small>
@@ -52,6 +52,9 @@ function screen(d,q){
  <div class="tr-stats"><div><small>المعتمد اليوم</small><strong>${money(d.paid)}</strong></div>
  <button data-filter="review"><small>للمراجعة</small><strong>${num(d.review)}</strong></button>
  <button data-filter="pending"><small>بانتظار الحوالة</small><strong>${num(d.pending)}</strong></button></div>
+ ${(d.links||[]).map(l=>`<details class="tr-box"><summary>طلب ربط محفظة الكابتن · ${safe(l.name)} · ${date(l.requested_at)}</summary>
+ <bdi dir="ltr">${safe(l.sender)}</bdi><p>تحقّق من الهوية وملكية هذا العنوان بدليل مستقل. تشابه الأسماء أو صورة الحوالة لا يكفي.</p>
+ ${['verify_wallet','decline_wallet'].map(a=>decision(a,`<input type="hidden" name="link" value="${safe(l.request_id)}">`,'راجعت الهوية وملكية العنوان ودوّنت النتيجة')).join('')}</details>`).join('')}
  <div class="tr-time">آخر قراءة بتوقيت دمشق · ${date(d.last_ok)} ${d.error?' · '+({limited:'بانتظار مهلة المزوّد',config:'راجع إعدادات الخادم',shape:'تعذّر التحقق من البيانات',timeout:'انتهت مهلة الاتصال'}[d.error]||'تعذّر الاتصال'):''}</div>
  <section class="tr-box" data-config hidden><b>محفظة الإدارة</b> <bdi>${d.wallet?'••••'+safe(d.wallet.slice(-6)):'غير مهيّأة'}</b>
  <p>يتطلّب ما يتجاوز الحد موافقة المالك. الصفر يحوّل كل الدفعات للمراجعة. اختر سقفاً للعمليات غير الحرجة فقط.</p>

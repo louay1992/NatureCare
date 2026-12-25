@@ -56,6 +56,26 @@ const validSham = (v: Record<string, unknown>) => typeof v.amount === "number" &
 
 // ---- A new deposit ------------------------------------------------------------------------------------------------
 export function DepositNewScreen({ channel: asked }: { channel?: "cash" | "shamcash" }) {
+  const { home } = useInvest();
+  return home.role === "marketer" ? <FinancialDeposit initial={asked} /> : <InvestmentDeposit asked={asked} />;
+}
+
+// Keep the wallet composer and QR module out of initial web startup. Retry a failed chunk in place.
+function FinancialDeposit({ initial }: { initial?: "cash" | "shamcash" }) {
+  const [loaded, setLoaded] = useState<typeof import("./FinancialDeposit") | false | null>(null);
+  useEffect(() => {
+    if (loaded !== null) return;
+    let active = true;
+    import("./FinancialDeposit").then(m => { if (active) setLoaded(m); }, () => { if (active) setLoaded(false); });
+    return () => { active = false; };
+  }, [loaded]);
+  if (loaded) return <loaded.FinancialDeposit initial={initial} />;
+  return <Page>{loaded === false ? <Banner tone="warning" message="تعذّر تحميل الإيداع." action={{
+    title: "إعادة المحاولة", onPress: () => setLoaded(null),
+  }} /> : <DetailSkeleton rows={3} />}</Page>;
+}
+
+function InvestmentDeposit({ asked }: { asked?: "cash" | "shamcash" }) {
   const { home, nav } = useInvest();
   const color = usePalette();
   const options = useLoaded(() => investApi.depositOptions(), []);
@@ -456,7 +476,7 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
         </ReceiptPaper>
       ) : confirmed ? (
         <ReceiptPaper testID="invest-deposit-receipt" fresh={firstConfirmed && !corrected} title={label} reference={deposit.reference}>
-          <Line label="المبلغ المضاف إلى المحفظة" value={money(deposit.confirmed_amount ?? deposit.amount, currency, hidden)} strong tone="success" />
+          <Line label={deposit.financial ? "المبلغ المضاف إلى الرصيد المالي" : "المبلغ المضاف إلى المحفظة"} value={money(deposit.confirmed_amount ?? deposit.amount, currency, hidden)} strong tone="success" />
           {deposit.confirmed_amount != null && deposit.confirmed_amount !== deposit.amount && (
             <Line label="المبلغ المطلوب" value={money(deposit.amount, currency, hidden)} note={deposit.cash?.difference_reason ? `سبب الفرق: ${deposit.cash.difference_reason}` : "اعتُمد المبلغ المستلم فعلاً."} />
           )}
@@ -526,7 +546,9 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
       {deposit.status === "cancelled" && (
         <Panel tone="soft" testID="invest-deposit-cancelled" style={{ padding: space.md }}><Txt kind="small" tone="soft">أُلغي هذا الطلب، ولم يتغيّر رصيدكِ.</Txt></Panel>
       )}
-      {confirmed && (
+      {deposit.financial && <Banner tone="info" message="هذا الطلب لإيداع الرصيد المالي. تجدين قيده في كشف الرصيد بعد الاستلام." />}
+      {deposit.financial && deposit.status === "pending" && <Button title="متابعة وتعديل الطلب" onPress={() => nav.push({ k: "depositNew", channel: "cash" })} />}
+      {confirmed && !deposit.financial && (
         <View style={{ gap: space.sm }}>
           {corrected ? <Button title="عرض قيد التصحيح في السجل" onPress={() => nav.returnTo({ k: "statement" })} /> : <Button title={homeTitle} onPress={nav.exit} />}
           {corrected ? <Button variant="ghost" title={homeTitle} onPress={nav.exit} /> : <Button variant="ghost" title="سجل المحفظة" onPress={() => nav.returnTo({ k: "statement" })} />}

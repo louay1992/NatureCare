@@ -16,3 +16,6 @@
 :root[data-tr=dark]{--surface:#1a302b;--paper:#0e211e;--line:#36544b;--ink:#f2f4eb;--mint:#29483d;--brand:#94dcb5;color-scheme:dark}
 @media(max-width:740px){.review{width:93%}.journey{grid-template-columns:1fr;gap:20px}.journey p{font-size:14px;max-width:none}.journey a{font-size:14px;min-height:48px}.review>header{padding:16px 0}.word{font-size:20px}.owner{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.review *{animation:none!important;transition:none!important}}
+
+.intro .tour{display:block;color:white;background:#126447;font-weight:700;padding:14px 16px;border-radius:16px;text-decoration:none;margin:16px 0 0;line-height:1.75}
+.intro .tour:hover,.intro .tour:focus-visible{background:#0b5037;box-shadow:0 4px 14px #143d2130}

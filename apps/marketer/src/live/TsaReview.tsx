@@ -13,6 +13,7 @@ import { formatMoney } from "../design/format";
 import { Banner, Button, Card, Chip, Row, Txt } from "../design/kit";
 import { font, radius, space } from "../design/tokens";
 import { BalanceCard, BalanceFace } from "./screens/wallet/BalanceCard";
+import { CourierDeposit, type CourierService } from "./screens/wallet/CourierDeposit";
 import { DepositForm } from "./screens/wallet/DepositForm";
 import type { Rect } from "./screens/wallet/ComposerFrame";
 import { SalePayment } from "./storefront/SalePayment";
@@ -74,6 +75,33 @@ function simulation() {
   };
 }
 
+// Isolated in-memory dispatch shared by the two entry points. No server imports.
+function mockCourier(credit: (n: number) => void): CourierService {
+  type Order = Awaited<ReturnType<CourierService["save"]>>;
+  let pending: Order | undefined;
+  const areas = [{ id: "1", name: "المزّة", province: "دمشق" }, { id: "2", name: "قدسيا", province: "ريف دمشق" }];
+  return {
+    read: async () => ({ pending, cash: { enabled: true, min: 1000, max: 1000000, areas, contact: { name: "مسوّقة تجريبية", phone: "0900000000" }, last_area_id: "1" } }),
+    async save(id, amount, area, name, phone, note) {
+      const place = areas.find(a => a.id === area)!;
+      pending = { id, amount, financial: true, status: "pending", reference: "NC-DEP-TEST", revision: (pending?.revision ?? 0) + 1,
+        confirmed_amount: null, can: { cancel: true, submit: false }, cash: { area_id: area, area: place.name, province: place.province,
+          contact_name: name, contact_phone: phone, note, captain_name: null, captain_phone: null, difference_reason: null, confirmed_at: null, decline_reason: null } };
+      return pending;
+    },
+    async cancel() {
+      const saved = pending!; pending = undefined;
+      return { ...saved, status: "cancelled", can: { cancel: false, submit: false } };
+    },
+    async simulateReceipt() {
+      if (!pending) throw Error();
+      const saved = pending; pending = undefined;
+      credit(saved.amount);
+      return { ...saved, status: "confirmed", confirmed_amount: saved.amount, can: { cancel: false, submit: false } };
+    },
+  };
+}
+
 function Surface({ night, toggle }: { night: boolean; toggle: () => void }) {
   const t = usePalette();
   const [hidden, hide] = useState(false);
@@ -83,12 +111,16 @@ function Surface({ night, toggle }: { night: boolean; toggle: () => void }) {
   const [deposit, setDeposit] = useState<TsaIntent>();
   const [existing, setExisting] = useState<TsaIntent>();
   const [balance, setBalance] = useState(9_999);
+  const [courier, setCourier] = useState(false);
+  const [dispatch] = useState(() => mockCourier(n => setBalance(v => v + n)));
   const credited = useRef(new Set<string>());
   const card = useRef<React.ComponentRef<typeof View>>(null);
   const container = useRef<React.ComponentRef<typeof View>>(null);
   const statement = { balance, held: 0, entries: [], withdrawals: [], settings: { enabled: false, min: 50000, note: "" } };
   const pending = deposit?.status === "pending" || deposit?.status === "review";
-  const start = () => {
+  const start = () => { setCourier(false); begin(); };
+  const cash = () => { setCourier(true); begin(); };
+  const begin = () => {
     setExisting(pending ? deposit : undefined);
     container.current?.measureInWindow((rx, ry, rw, rh) => card.current?.measureInWindow((x, y, w, h) => {
       setOrigin({ x: x - rx, y: y - ry, w, h, root: { w: rw, h: rh } });
@@ -111,7 +143,14 @@ function Surface({ night, toggle }: { night: boolean; toggle: () => void }) {
           {sale ? <SalePayment code={sample} hidden={hidden} refresh={() => {}} payments={client} extra={client.extra} />
             : <>
               <BalanceCard ref={card} statement={statement} hidden={hidden} loading={false} pickups={false} active={false}
-                pending={false} away={open} disabledReason="تجربة" open={() => {}} deposit={start} />
+                pending={false} away={open} disabledReason="تجربة" open={() => {}} deposit={start} courier={cash} />
+              <Card>
+                <Txt kind="heading">محفظة استثماراتي</Txt>
+                <Row label="الرصيد المتاح للاستثمار" value={hidden ? "••••" : formatMoney(0)} />
+                <Txt kind="small">الإيداع من هنا يشحن الرصيد المالي نفسه.</Txt>
+                <Button title="إيداع عبر مندوب توصيل" testID="invest-cash" onPress={cash} variant="secondary" />
+                <Button title="إيداع عبر شام كاش" testID="invest-shamcash" onPress={start} variant="secondary" />
+              </Card>
               {deposit && <Card>
                 <Row label="إيداع عبر شام كاش" value={hidden ? "••••" : formatMoney(deposit.amount)} strong />
                 <Txt kind="small" tone="brand">{paymentTitle(deposit)}</Txt>
@@ -127,7 +166,9 @@ function Surface({ night, toggle }: { night: boolean; toggle: () => void }) {
             <Txt tone="brand" style={{ textAlign: "center", fontFamily: font.bold }}>إعادة التجربة</Txt>
           </Pressable>
         </ScrollView>
-        {open && <DepositForm owner="local-only" balance={balance} origin={origin} existing={existing} hidden={hidden}
+        {open && courier && <CourierDeposit service={dispatch} owner="local-only" balance={balance} origin={origin} hidden={hidden}
+          close={() => show(false)} changed={() => {}} front={<BalanceFace statement={statement} hidden={hidden} loading={false} ready={false} withCord />} />}
+        {open && !courier && <DepositForm owner="local-only" balance={balance} origin={origin} existing={existing} hidden={hidden}
           payments={client} extra={client.extra} close={() => show(false)}
           front={<BalanceFace statement={statement} hidden={hidden} loading={false} ready={false} withCord />}
           onChange={next => {

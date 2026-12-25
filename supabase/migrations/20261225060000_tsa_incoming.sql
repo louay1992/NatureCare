@@ -42,10 +42,19 @@ create index tsa_incoming_time on naturecare_private.tsa_incoming(observed_at de
 create index tsa_incoming_code on naturecare_private.tsa_incoming(wallet,note);
 create table naturecare_private.tsa_senders (
  kind text not null check(kind in ('captain','deposit')),subject uuid not null, sender text not null check(sender ~ '^[A-Za-z0-9_-]{16,128}$'),
- personal boolean not null, verified_by uuid not null, verified_at timestamptz not null default clock_timestamp(),
+ personal boolean not null check(personal), verified_by uuid not null, verified_at timestamptz not null default clock_timestamp(),
  primary key(kind,subject,sender)
 );
 create unique index tsa_one_identity on naturecare_private.tsa_senders(sender) where personal;
+create unique index tsa_one_primary on naturecare_private.tsa_senders(kind,subject);
+create unique index tsa_distinct_personal on naturecare_private.tsa_intents((target->>'personal_sender'),amount)
+ where status in ('pending','review') and target ? 'personal_sender';
+create table naturecare_private.tsa_links (
+ captain uuid primary key references public.captains(id), actor uuid not null, sender text not null check(sender ~ '^[A-Za-z0-9_-]{16,128}$'),
+ requested_at timestamptz not null default clock_timestamp(), request_id uuid unique not null default gen_random_uuid()
+);
+alter table naturecare_private.tsa_links enable row level security;
+revoke all on naturecare_private.tsa_links from public,anon,authenticated,service_role;
 create table naturecare_private.tsa_audit (
  seq bigint generated always as identity primary key, at timestamptz not null default clock_timestamp(),
  actor uuid, action text not null, details jsonb not null
@@ -65,7 +74,8 @@ $$;
 
 create function naturecare_private.tsa_view(i naturecare_private.tsa_intents) returns jsonb
 language sql stable set search_path='' as $$
- select jsonb_build_object('id',i.id,'kind',i.kind,'order_id',i.order_id,'scope',i.scope,'code',i.code,'amount',i.amount,
+ select jsonb_build_object('id',i.id,'kind',i.kind,'order_id',i.order_id,'scope',i.scope,'code',case when i.target ? 'personal_sender' then '' else i.code end,
+ 'source',i.target->>'source','amount',i.amount,
  'delayed',i.status='pending' and not naturecare_private.tsa_enabled(),'wallet',i.wallet,'currency','SYP','created_at',i.created_at,'expires_at',i.expires_at,'paid_at',i.paid_at,
  'status',i.status,'tx',i.tx,'receipt',i.receipt,'forgot',i.claim is not null)
 $$;
@@ -88,6 +98,17 @@ declare
 begin
  if me is null or public.current_business_auth_id() is distinct from me or not coalesce(public.subscription_is_current() and public.owner_runtime_available(),false)
  then raise exception 'سجّل الدخول للمتابعة'; end if;
+ if p_action='link' then
+  x:=btrim(p_input->>'sender');
+  if x is null or x !~ '^[A-Za-z0-9_-]{16,128}$' or exists(select from naturecare_private.tsa_settings where wallet=x)
+    then raise exception 'راجِع عنوان محفظتك الشخصية'; end if;
+  insert into naturecare_private.tsa_links(captain,actor,sender)
+   select c.id,me,x from public.captains c where c.id=public.my_captain_id() and c.auth_user_id=me and c.active
+   on conflict(captain) do update set sender=excluded.sender,actor=excluded.actor,
+    requested_at=clock_timestamp(),request_id=gen_random_uuid();
+  if not found then raise exception 'هذا الطلب للكابتن فقط'; end if;
+  return jsonb_build_object('requested',true);
+ end if;
  if p_action='list' then
   select coalesce(jsonb_agg(naturecare_private.tsa_view(v)), '[]') into items from (
     select t.* from naturecare_private.tsa_intents t where t.actor=me and naturecare_private.tsa_allowed(t)
@@ -114,7 +135,7 @@ begin
     or (k<>'sale' and t.actor=me and t.kind=k and t.scope=sc and t.status in ('pending','review'))
     order by (t.id=key_id) desc limit 1;
   if found then
-   if naturecare_private.tsa_allowed(i) is not true or i.kind<>k or i.scope<>sc or i.order_id is distinct from sale or i.amount<>value
+   if naturecare_private.tsa_allowed(i) is not true or i.kind<>k or i.scope<>sc or i.order_id is distinct from sale or i.amount<>value or (k='captain' and i.target->>'source' is distinct from coalesce(p_input->>'source','personal'))
    then raise exception 'راجع الطلب السابق قبل إنشاء دفعة جديدة'; end if;
    return naturecare_private.tsa_view(i);
   end if;
@@ -124,6 +145,18 @@ begin
   i.code:='NC-'||upper(left(replace(gen_random_uuid()::text,'-',''),16));
   i.status:='pending'; i.created_at:=clock_timestamp(); i.expires_at:=i.created_at+interval '1 day'; i.attempts:=0;
   i.target:=naturecare_private.tsa_reserve(i);
+  if k='captain' then
+   select sender into x from naturecare_private.tsa_senders
+    where kind=k and subject=(i.target->>'subject')::uuid and personal for share;
+   if x is null or x=s.wallet then raise exception 'وثّق محفظتك الشخصية أولاً'; end if;
+   if coalesce(p_input->>'source','personal')='personal' then
+    if exists(select from naturecare_private.tsa_intents t where t.target->>'personal_sender'=x
+      and t.amount=value and t.status in ('pending','review')) then raise exception 'لديك دفعة شخصية بالقيمة نفسها'; end if;
+    i.target:=i.target||jsonb_build_object('source','personal','personal_sender',x);
+   elsif p_input->>'source'='other' then
+    i.target:=i.target||jsonb_build_object('source','other');
+   else raise exception 'حدّد محفظة التحويل'; end if;
+  end if;
   insert into naturecare_private.tsa_intents select i.*;
   return naturecare_private.tsa_view(i);
  end if;
@@ -131,6 +164,7 @@ begin
  if not found or naturecare_private.tsa_allowed(i) is not true then raise exception 'الطلب غير متاح'; end if;
  if i.status<>'pending' then return naturecare_private.tsa_view(i); end if;
  if p_action='forgot' then
+  if i.target ? 'personal_sender' then raise exception 'تُطابق الدفعة الشخصية تلقائياً'; end if;
   x:=translate(btrim(p_input->>'tx'),'٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹','01234567890123456789');
   if x is null or x !~ '^[0-9]{1,32}$' then raise exception 'تحقّق من رقم العملية'; end if;
   if i.claim is not null and i.claim<>x then raise exception 'رقم العملية قيد التحقق. راجع الإدارة لتصحيحه'; end if;
@@ -138,7 +172,8 @@ begin
    update naturecare_private.tsa_intents set claim=x,lookup_at=clock_timestamp() where id=i.id returning * into i;
   end if;
  elsif p_action='cancel' then
-  if i.claim is not null or exists(select from naturecare_private.tsa_incoming where wallet=i.wallet and note=i.code)
+  if i.claim is not null or exists(select from naturecare_private.tsa_incoming where wallet=i.wallet and (note=i.code or
+   (sender=i.target->>'personal_sender' and note='' and amount=i.amount and happened_at between date_trunc('second',i.created_at) and i.expires_at)))
    then raise exception 'الدفعة قيد التحقق، لا تُعد التحويل'; end if;
   perform naturecare_private.tsa_release(i);
   update naturecare_private.tsa_intents set status='cancelled' where id=i.id returning * into i;
@@ -164,15 +199,16 @@ begin
   if coalesce(length(btrim(p_reason)),0) not between 8 and 350 then raise exception 'دوّن دليل التحقق المستقل'; end if;
   select * into i from naturecare_private.tsa_intents where id=p_manual and wallet=r.wallet for update;
   if not found or i.status not in ('pending','review') or
-   (r.note<>i.code and not (r.note='' and i.claim is not distinct from r.tx))
+   (r.note<>i.code and not (r.note='' and (i.claim is not distinct from r.tx or coalesce(i.target->>'personal_sender'=r.sender,false))))
    then raise exception 'لا يطابق المرجع هذا الطلب'; end if;
  elsif r.note<>'' then
   select * into i from naturecare_private.tsa_intents where wallet=r.wallet and code=r.note for update;
  else
-  -- With a blank note require a claim AND an independently verified personal sender predating this request.
+  -- Only a previously verified address with a claim or a specific personal remittance can match an empty note.
   select t.* into i from naturecare_private.tsa_intents t
    join naturecare_private.tsa_senders a on a.kind=t.kind and a.subject=(t.target->>'subject')::uuid and a.sender=r.sender
-   where a.personal and a.verified_at<=t.created_at and t.wallet=r.wallet and t.claim=r.tx and t.status='pending'
+   where a.personal and a.verified_at<=t.created_at and t.wallet=r.wallet and t.status='pending'
+   and ((t.kind='deposit' and t.claim=r.tx) or (t.kind='captain' and t.target->>'personal_sender'=r.sender))
    and t.amount=r.amount and r.happened_at between date_trunc('second',t.created_at) and t.expires_at
    limit 1 for update of t;
  end if;
@@ -183,9 +219,10 @@ begin
  end if;
  if r.currency<>'SYP' or r.amount<>i.amount then why:='amount';
  elsif r.happened_at not between date_trunc('second',i.created_at) and i.expires_at or r.happened_at>clock_timestamp()+interval '1 minute' then why:='time';
- elsif i.kind='captain' and not exists(select from naturecare_private.tsa_senders a where a.kind=i.kind
-    and a.subject=(i.target->>'subject')::uuid and a.sender=r.sender and (a.verified_at<=r.happened_at or (manual and a.personal))
-    and (a.personal or r.note=i.code)) then why:='sender';
+ elsif i.kind='captain' and i.target->>'source'='personal' and
+   (r.sender is distinct from i.target->>'personal_sender' or r.note<>'' or not exists(
+     select from naturecare_private.tsa_senders a where a.kind=i.kind and a.subject=(i.target->>'subject')::uuid
+     and a.sender=r.sender and a.personal and a.verified_at<=i.created_at)) then why:='sender';
  elsif not manual then
   if i.status='review' then why:=coalesce(i.reason,'review');
   elsif i.claim is not null and i.claim<>r.tx then why:='other_tx';
@@ -352,6 +389,18 @@ begin
   if s.gap_since is null or coalesce(length(reason),0) not between 8 and 350 or s.last_ok is null or s.last_ok<s.gap_since
     then raise exception 'انتظر قراءة سليمة ودوّن مرجع كشف الفترة'; end if;
   update naturecare_private.tsa_settings set gap_since=null where id;
+ elsif p_action in ('verify_wallet','decline_wallet') then
+  if coalesce(length(reason),0) not between 8 and 350 then raise exception 'دوّن دليل التحقق من ملكية المحفظة'; end if;
+  delete from naturecare_private.tsa_links l where l.request_id=(p_input->>'link')::uuid and exists(
+   select from public.captains c where c.id=l.captain and c.active and c.auth_user_id=l.actor)
+   returning sender,captain into strict v,i.id;
+  if p_action='verify_wallet' then
+   if v=s.wallet or exists(select from naturecare_private.tsa_intents t where t.kind='captain' and
+     t.target->>'subject'=i.id::text and t.status in ('pending','review')) then raise exception 'راجع المحفظة والدفعات المفتوحة أولاً'; end if;
+   delete from naturecare_private.tsa_senders where kind='captain' and subject=i.id;
+   insert into naturecare_private.tsa_senders(kind,subject,sender,personal,verified_by)
+      values('captain',i.id,v,true,auth.uid());
+  end if;
  elsif p_action in ('sender','revoke','approve','reject') then
   select * into strict i from naturecare_private.tsa_intents where id=(p_input->>'id')::uuid for update;
   if coalesce(length(reason),0) not between 8 and 350 then raise exception 'دوّن سبب القرار والتحقق المستقل'; end if;
@@ -363,7 +412,7 @@ begin
    update naturecare_private.tsa_intents set status='cancelled',reason='rejected' where id=i.id;
   else
    v:=btrim(p_input->>'sender');
-   if i.kind='sale' or (i.kind='deposit' and (p_input->>'personal')::boolean is not true)
+   if i.kind='sale' or (p_action='sender' and (i.kind='captain' or (p_input->>'personal')::boolean is not true or v=s.wallet))
       then raise exception 'هذه المحفظة لا تقبل هذا الربط'; end if;
    delete from naturecare_private.tsa_senders where kind=i.kind and subject=(i.target->>'subject')::uuid and sender=v;
    if p_action='sender' then
@@ -384,14 +433,18 @@ begin
        from naturecare_private.tsa_senders a where a.kind=t.kind and a.subject=(t.target->>'subject')::uuid),
     'matches',(select coalesce(jsonb_agg(to_jsonb(m)),'[]') from (
       select b.tx,b.amount,b.sender,b.currency,b.happened_at,b.reason,b.used_by is not null as used,b.note=t.code as exact,b.note='' as blank
-       from naturecare_private.tsa_incoming b where b.wallet=t.wallet and (b.note=t.code or b.tx=t.claim)
+       from naturecare_private.tsa_incoming b where b.wallet=t.wallet and (b.note=t.code or b.tx=t.claim or (b.note='' and b.sender=t.target->>'personal_sender'
+        and b.amount=t.amount and b.happened_at between date_trunc('second',t.created_at) and t.expires_at))
        order by b.happened_at desc limit 10) m)) item
    from naturecare_private.tsa_intents t where (nullif(p_input->>'status','') is null or t.status=p_input->>'status')
     and (nullif(p_input->>'kind','') is null or t.kind=p_input->>'kind')
     and (nullif(p_input->>'search','') is null or p_input->>'search' in (t.tx,t.code,t.claim,t.id::text,t.order_id::text,t.target->>'order_no',t.target->>'request_no')
       or exists(select from naturecare_private.tsa_incoming b where b.wallet=t.wallet and b.tx=p_input->>'search' and b.note=t.code))
    order by (t.status='review') desc,t.created_at desc,t.id limit 21 offset page_num*20) q;
- return jsonb_build_object('items',rows_json,'enabled',s.enabled,'ready',naturecare_private.tsa_enabled(),
+ return jsonb_build_object('items',rows_json,
+  'links',(select coalesce(jsonb_agg(to_jsonb(l)),'[]') from (select x.request_id,x.sender,c.name,x.requested_at
+    from naturecare_private.tsa_links x join public.captains c on c.id=x.captain and c.auth_user_id=x.actor
+    where c.active order by x.requested_at limit 50) l),'enabled',s.enabled,'ready',naturecare_private.tsa_enabled(),
   'last_ok',s.last_ok,'gap',s.gap_since,'error',s.last_error,'wallet',s.wallet,'auto_limit',s.auto_limit,
   'pending',(select count(*) from naturecare_private.tsa_intents where status='pending'),
   'review',(select count(*) from naturecare_private.tsa_intents where status='review'),

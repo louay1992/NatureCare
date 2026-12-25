@@ -47,6 +47,15 @@ const http = require("node:http");
   page.setDefaultTimeout(7500);
   try {
     await page.goto(origin + "/captain-app/?tsa-review=captain");
+    await click("payment-request-send");
+    await click("payment-review-confirm");
+    await by("tsa-wallet-qr").waitFor();
+    assert.equal(await by("tsa-proceed").count(), 0);
+    assert.equal(await by("tsa-forgot").count(), 0);
+    assert.equal(await by("tsa-repeat").count(), 0);
+    await shot("primary-wallet");
+    await page.reload();
+    await click("tsa-other");
     await by("payment-amount").fill("٢٥٠٠٠");
     await shot("01-captain");
     assert.equal(await by("payment-proof-idle").count(), 0);

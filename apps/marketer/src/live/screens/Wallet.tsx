@@ -13,6 +13,8 @@ import { BalanceCard, BalanceFace, CardPin, WEIGHT_BELOW_CARD } from "./wallet/B
 import { RefreshControl, toastTop, useToast } from "@naturecare/ui";
 import type { Rect } from "./wallet/ComposerFrame";
 import { randomUUID } from "expo-crypto";
+import { CourierDeposit } from "./wallet/CourierDeposit";
+import { financialCourier } from "../invest/api";
 import { DepositForm } from "./wallet/DepositForm";
 import { payments, type DepositList } from "../shamCash";
 import { paymentTitle, type TsaIntent } from "@naturecare/ui/src/shamCash";
@@ -119,7 +121,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   }, []);
   const [failed, setFailed] = useState(false);
   const [withdraw, setWithdraw] = useState(false);
-  const [deposit, setDeposit] = useState<{ existing?: TsaIntent }>();
+  const [deposit, setDeposit] = useState<{ existing?: TsaIntent; courier?: boolean }>();
   const [deposits, setDeposits] = useState<DepositList>();
   const [unavailable, setUnavailable] = useState(false);
   const openDeposits = deposits?.items.filter(item => item.status === "pending" || item.status === "review") ?? [];
@@ -265,7 +267,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
     ...(selected.withdrawal?.captain ? [{ label: "الكابتن", value: selected.withdrawal.captain }] : []),
   ] : [];
 
-  const openComposer = (turned = false, channel?: { existing?: TsaIntent }) => {
+  const openComposer = (turned = false, channel?: { existing?: TsaIntent; courier?: boolean }) => {
     const open = () => channel ? setDeposit(channel) : setWithdraw(true);
     if (!channel) retirePullHints();
     setEditing(undefined);
@@ -282,7 +284,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
     return (
       <View style={styles.header}>
         <BalanceCard ref={forPickups ? pickupCard : statementCard} statement={statement} loading={loading} hidden={hidden} pickups={forPickups} active={forPickups && pickups} away={inForm}
-          deposit={forPickups === pickups && deposits?.enabled && !unavailable ? () => openComposer(false, { existing: openDeposits[0] }) : undefined}
+          courier={forPickups === pickups && deposits ? () => openComposer(false, { courier: true }) : undefined}
+          deposit={forPickups === pickups && (deposits?.enabled || openDeposits.length) && !unavailable ? () => openComposer(false, { existing: openDeposits[0] }) : undefined}
           pending={!!pending} disabledReason={disabledReason} open={openComposer} grab={dismissHint} settled={hint} />
         {unavailable && forPickups === pickups && <Banner tone="warning" message="تعذّر تحديث طلبات الإيداع." action={{ title: "إعادة المحاولة", onPress: reload }} />}
         {!forPickups && !!statement && openDeposits.map(item => <Banner key={item.id} tone="info" animate={false}
@@ -479,7 +482,11 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         <Button title="تم" variant="ghost" disabled={cancelling} onPress={closeDetails} />
         </>}
       </Sheet>}
-      {deposit && statement && <DepositForm payments={payments} registerClose={registerBack} owner={owner} existing={deposit.existing}
+      {deposit?.courier && statement && <CourierDeposit service={financialCourier} registerClose={registerBack} owner={owner}
+        balance={statement.balance} hidden={hidden} origin={origin} close={() => { setDeposit(undefined); reload(); }}
+        front={<BalanceFace statement={statement} loading={false} hidden={hidden} ready={!disabledReason} pending={!!pending} withCord />}
+        changed={() => { reload(); onChange(); }} />}
+      {deposit && !deposit.courier && statement && <DepositForm payments={payments} registerClose={registerBack} owner={owner} existing={deposit.existing}
         balance={statement.balance} hidden={hidden} origin={origin} close={() => { setDeposit(undefined); reload(); }}
         front={<BalanceFace statement={statement} loading={false} hidden={hidden} ready={!disabledReason} pending={!!pending} withCord />}
         onChange={next => {

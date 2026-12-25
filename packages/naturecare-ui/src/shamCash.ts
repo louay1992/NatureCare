@@ -6,6 +6,7 @@ export type TsaIntent = {
   scope: "delivery" | "shipping" | null;
   amount: number;
   currency: "SYP";
+  source?: "personal" | "other" | null;
   code: string;
   wallet: string;
   status: "pending" | "review" | "paid" | "expired" | "cancelled";

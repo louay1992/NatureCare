@@ -254,6 +254,7 @@
 | `dashboard.nature-care.net` | لوحة الإدارة `/console` |
 | `control.nature-care.net` | لوحة المالك `/owner` |
 | `web.nature-care.net` | تطبيق المسوّقة على الويب (iPhone وAndroid والمتصفح)، من `dist/marketer` |
+| `downloads.nature-care.net` | صفحة التنزيلات المستقلة. مشروع النقل على Netlify هو `naturecare-downloads`، وتظل إعدادات النشر على `dashboard.nature-care.net/api/download-page` والدخول في `web.nature-care.net/?download=account`. [سجل الانتقال](handoff/2026-12-24-1645-chatgpt-downloads-netlify.ar.md) |
 | `naturecare-operations.netlify.app` | الأصل الافتراضي، ويخدم أيضًا `/downloads` وخدمة التدريب |
 
 `captain.nature-care.net` تابع لمشروع آخر وليس لـ NatureCare (المالك، 7 كانون الأول 2026): لا تحويل له في `netlify.toml`، ولا يقبله `BUSINESS_APP_ORIGINS` في `supabase/functions/_shared/app-origins.ts`.

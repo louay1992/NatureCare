@@ -159,10 +159,12 @@ function Destination({ intent, copy, matrix, share, hidden }: Props) {
     {qr && <QrCode matrix={qr} size={160} testID="tsa-wallet-qr" label="رمز محفظة الإدارة في شام كاش" style={{ alignSelf: "center" }} />}
     <CopyCode exact testID="tsa-wallet" code={intent.wallet} label="محفظة الإدارة في شام كاش" onCopy={copyExact}
       failedLabel="تعذّر النسخ. يمكن تحديد عنوان المحفظة ونسخه يدوياً." />
+    {intent.source === "personal" ? <T size={14} color={t.brand}>حوّل من محفظتك الأساسية الموثّقة فقط. اترك الملاحظات فارغة وسنتحقّق من الوصول تلقائياً.</T> : <>
     <CopyCode exact testID="tsa-repeat" code={intent.code} label="رمز الدفع لملاحظات الحوالة" onCopy={copyExact}
       failedLabel="تعذّر النسخ. يمكن تحديد الرمز ونسخه يدوياً." />
     <T size={13} color={t.inkSoft}>بعد نسخ العنوان، يلزم نسخ رمز الدفع مجدداً ووضعه وحده في الملاحظات.</T>
-    {intent.kind === "captain" && <T size={13} color={t.goldInk} style={{ backgroundColor: t.goldSoft, padding: 8, borderRadius: t.radius.sm }}>حوّل من محفظتك أو من محفظة أذنت بها الإدارة مسبقاً.</T>}
+    {intent.kind === "captain" && <T size={13} color={t.goldInk} style={{ backgroundColor: t.goldSoft, padding: 8, borderRadius: t.radius.sm }}>استخدم المحفظة الأخرى بإذن صاحبها لهذه الدفعة فقط.</T>}
+    </>}
     {!hidden && share}
   </Landing>;
 }
@@ -197,6 +199,8 @@ function Payment(props: Props) {
   const [now, setNow] = useState(Date.now);
   const pending = intent.status === "pending";
   const expired = pending && !(Date.parse(intent.expires_at) > now);
+  const personal = intent.kind === "captain" && intent.source === "personal";
+  const destination = panel === "destination" || (personal && panel === "gate");
   const mayPay = pending && !intent.forgot && !expired;
   const paid = intent.status === "paid";
   const feedback = paid ? "done" : intent.status === "review" ? "attention" : "info";
@@ -274,9 +278,9 @@ function Payment(props: Props) {
     </Landing>
     {paid && <PaymentReceipt intent={intent} hidden={hidden} />}
     {!!hint && <T size={14} color={t.inkSoft}>{hint}</T>}
-    {mayPay && panel === "gate" && <BeforeTransfer {...props} active={front} proceed={() => show("destination")} />}
-    {mayPay && panel === "destination" && !intent.delayed && <Destination {...props} />}
-    {mayPay && panel === "destination" && intent.delayed && <T size={14}>خدمة التحقّق متوقفة مؤقتاً. سيستأنف النظام المطابقة تلقائياً.</T>}
+    {mayPay && !personal && panel === "gate" && <BeforeTransfer {...props} active={front} proceed={() => show("destination")} />}
+    {mayPay && destination && !intent.delayed && <Destination {...props} />}
+    {mayPay && destination && intent.delayed && <T size={14}>خدمة التحقّق متوقفة مؤقتاً. سيستأنف النظام المطابقة تلقائياً.</T>}
     {mayPay && panel === "forgot" && <Landing from="left" style={{ gap: 8 }}>
       <T bold accessibilityRole="header">أين أجد رقم عملية شام كاش؟</T>
       <ReceiptExample />
@@ -301,7 +305,7 @@ function Payment(props: Props) {
     </Landing>}
     {!!error && <T accessibilityRole="alert" color={t.danger} size={14}>{error}</T>}
     {working && <AnimatedLogo variant="save" active={front} size={42} label="جارٍ الحفظ" />}
-    {mayPay && (panel === "gate" || panel === "destination") &&
+    {mayPay && !personal && (panel === "gate" || panel === "destination") &&
       <Action testID="tsa-forgot" secondary label="حوّلت المبلغ ونسيت رمز الدفع" onPress={() => show("forgot")} />}
     {(offline || paused || intent.status === "review") && !paid && <Action secondary label="تحديث حالة الطلب" onPress={() => void run("get")} disabled={working} />}
     {mayPay && onCancel && panel === "gate" && <Action label="إلغاء الطلب" danger onPress={() => show("cancel")} />}

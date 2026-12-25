@@ -92,8 +92,14 @@ test('incoming transfer accounting on the full migration chain', async t => {
   await t.test('pending captain reservations count in the aggregate and the selected scope, settle once and release on cancellation', async () => {
     await c.deliver(before);
     assert.equal(await balance(c, cap), 240);
-    await raw(`insert into naturecare_private.tsa_senders(kind,subject,sender,personal,verified_by)
-      values('captain',$1,$2,true,$3)`, [cap, sender, c.who('admin').uid]);
+    await assert.rejects(create('cap1', 'captain', 222, 200), /محفظتك الشخصية/);
+    await pay('cap1','link',{sender});
+    const pendingLink = await call('owner', "select owner_tsa()");
+    assert.equal(pendingLink.links[0].sender,sender);
+    await assert.rejects(create('cap1', 'captain', 222, 200,{source:'other'}), /محفظتك الشخصية/);
+    await call('owner', "select owner_tsa('verify_wallet',$1::jsonb)",[JSON.stringify({
+      link:pendingLink.links[0].request_id,reason:'تحقّق مستقل من الملكية الشخصية',
+    })]);
     await assert.rejects(call('cap1', "select captain_payment_request_submit($1,'transfer','shamcash',50,null,null,'delivery')",
       [id(219)]), /استخدم رمز الدفع/);
     await assert.rejects(create('cap1', 'captain', 220, 1, { scope: 'shipping' }), /المتاح/);
@@ -108,6 +114,9 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(await balance(c, cap), 240);
     await pay('cap1', 'cancel', { id: cancelled.id });
     const request = await create('cap1', 'captain', 223, 100);
+    assert.equal(request.code,'');
+    assert.equal(request.source,'personal');
+    await assert.rejects(pay('cap1','forgot',{id:request.id,tx:'302'}),/تلقائياً/);
     const row = transfer(request, 302);
     assert.equal(await observe(row), 'paid');
     assert.equal(await observe(row), 'paid');
@@ -245,15 +254,16 @@ test('incoming transfer accounting on the full migration chain', async t => {
     await reject(remittance);
     const second = await create('cap1', 'captain', 266, 10, { scope: 'shipping' });
     const other = 'ff123456789012345678901234567890';
-    assert.equal(await observe(transfer(second, 321, { sender: other })), 'review');
+    assert.equal(await observe(transfer(second, 321, { sender: other })), 'unmatched');
     await reject(second);
     assert.equal(await balance(c, cap), due);
     assert.equal((await call('cap1', 'select captain_payment_requests()')).balance.pending, 0);
     const delegated = 'ee123456789012345678901234567890';
-    await call('owner', "select owner_tsa('sender',$1::jsonb)", [JSON.stringify({
+    await assert.rejects(call('owner', "select owner_tsa('sender',$1::jsonb)", [JSON.stringify({
       id: second.id, sender: delegated, personal: false, reason: 'إذن مسبق بمحفظة بديلة للاختبار',
-    })]);
-    const approved = await create('cap1', 'captain', 267, 10, { scope: 'shipping' });
+    })]),/لا تقبل/);
+    const approved = await create('cap1', 'captain', 267, 10, { scope: 'shipping',source:'other' });
+    assert.match(approved.code,/^NC-/);
     assert.equal(await observe(transfer(approved, 322, { sender: delegated })), 'paid');
     assert.equal(await balance(c, cap), due - 10);
   });
@@ -319,10 +329,39 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(await custody(c, oid), 0);
   });
 
+  await t.test('one courier request from either entry, stale edits, partial cash, replay and correction', async () => {
+    await raw('update naturecare_private.invest_settings set enabled=true,cash_deposit_enabled=true,cash_deposit_min=1000 where id');
+    const before = await c.balance('Mira');
+    const due = await balance(c,cap);
+    const submitCash = (n,value,rev=null) => call('Mira', "select financial_cash_deposit($1,$2,$3,'Mira','0900000201',null,$4)",
+      [id(n),value,c.area,rev]);
+    const d = await submitCash(787,20000);
+    assert.equal(d.financial,true);
+    assert.equal((await submitCash(787,20000)).id,d.id);
+    await assert.rejects(submitCash(788,20000),/مفتوح/);
+    const edited = await submitCash(787,16000,d.revision);
+    assert.equal(edited.id,d.id);
+    await assert.rejects(submitCash(787,18000,d.revision),/تغيّر/);
+    assert.equal(await c.balance('Mira'),before);
+    const accept = (rev) => call('cap1',"select captain_confirm_invest_deposit($1,$2,15000,'استلام جزئي')",[d.id,rev]);
+    await assert.rejects(accept(d.revision),/تغيّر/);
+    await accept(edited.revision); await accept(edited.revision);
+    assert.equal(await c.balance('Mira'),before+15000);
+    assert.equal(await balance(c,cap),due+15000);
+    assert.equal(await ledger(c,cap),due+15000);
+    assert.equal(await count('select count(*) n from naturecare_private.invest_entries where ref_id=$1',[d.id]),0);
+    const reverse = () => call('admin',`select invest_admin_cash_deposit($1,$2,$3,'reverse','{"reason":"تصحيح تجريبي"}')`,
+      [d.id,id(789),edited.revision+1]);
+    await reverse(); await reverse();
+    assert.equal(await c.balance('Mira'),before);
+    assert.equal(await balance(c,cap),due);
+    assert.equal(await ledger(c,cap),due);
+  });
+
   await t.test('one operation number claimed across all three paths pays only the coded sale', async t => {
     const oid = await submit(96, 'shamcash_prepaid');
     await c.sell('Mira', id(97), 3);
-    const remittance = await create('cap1', 'captain', 270, 247);
+    const remittance = await create('cap1', 'captain', 270, 247, {source:'other'});
     const deposit = await create('Mira', 'deposit', 271, 247);
     const sale = await create('Mira', 'sale', 272, 247, { order_id: oid });
     const earnings = await c.balance('Mira');

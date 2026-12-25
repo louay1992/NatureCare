@@ -34,7 +34,8 @@ files.push('console-coverage.js','console-shipping.js','console-invest.js','cons
 files.push('console-excel.js','console-excel-worker.js','console-thumbnail-worker.js','console-financial-export.js','console-financial-print.js','console-financial-print.html');
 files.push('console-backups.js','console-backups.css');
 files.push('console-start.js','console-tsa.js','console-tsa.css');
-if(deployPreview) files.push('tsa-review/index.html','tsa-review/review.js','tsa-review/review.css');
+if(deployPreview) files.push('tsa-review/index.html','tsa-review/review.js','tsa-review/review.css',
+  ...fs.readdirSync(path.join(root,'tsa-review/tour')).map(name=>'tsa-review/tour/'+name));
 files.push('health.html','health.js','health.css');
 files.push('packages/naturecare-ui/src/limited-fetch.js','console-webp.js');
 files.push('console-nature-ai.js','console-nature-ai.css');

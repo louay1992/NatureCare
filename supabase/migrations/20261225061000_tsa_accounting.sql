@@ -27,7 +27,7 @@ begin
     where conrelid='naturecare_private.ledger_entries'::regclass and conname='ledger_entries_kind_check';
   alter table naturecare_private.ledger_entries drop constraint ledger_entries_kind_check;
   execute format('alter table naturecare_private.ledger_entries add constraint ledger_entries_kind_check
-    check ((%s) or kind = ''shamcash_deposit'')',expr);
+    check ((%s) or kind in (''shamcash_deposit'',''courier_deposit'',''courier_reversal''))',expr);
 end $$;
 
 -- Selection of the designated recipient is independent of provider health.
@@ -403,6 +403,8 @@ begin
   perform naturecare_private.tsa_patch('public.captain_payment_requests(text,integer)'::regprocedure,
     $$'balance', jsonb_build_object('total', total,$$,
     $$'tsa_enabled',naturecare_private.tsa_configured(),'tsa_online',naturecare_private.tsa_enabled(),
+      'tsa_primary',(select a.sender from naturecare_private.tsa_senders a where a.kind='captain' and a.subject=me and a.personal),
+      'tsa_link',(select a.sender from naturecare_private.tsa_links a where a.captain=me and a.actor=auth.uid()),
       'balance', jsonb_build_object('total', total,
       'pending_delivery',coalesce((select sum(amount) from naturecare_private.captain_payment_requests where captain_id=me and status='pending' and scope='delivery'),0),
       'pending_shipping',coalesce((select sum(amount) from naturecare_private.captain_payment_requests where captain_id=me and status='pending' and scope='shipping'),0),$$);
@@ -459,6 +461,102 @@ begin
     $$case when o.tsa_managed then 'أجر توصيل طلب مدفوع للإدارة عبر شام كاش #'
       else 'تحصيل الطلب #' end || o.order_no, 'backfill'$$);
 end $patch$;
+-- Keep one dispatch queue. The original submit RPC remains unchanged for existing installations.
+-- New marketer clients pin the financial destination before the dispatch is ever visible.
+alter table naturecare_private.invest_deposits add column financial_member uuid,
+  add constraint financial_cash_only check (financial_member is null or (channel='captain_cash' and role='marketer'));
+
+create function public.financial_cash_deposit(p_id uuid,p_amount numeric,p_area uuid,p_name text,p_phone text,
+  p_note text default null,p_revision integer default null) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare a naturecare_private.staff_accounts:=naturecare_private.invest_actor(true);
+  member uuid:=naturecare_private.member_id(); d naturecare_private.invest_deposits;
+  s naturecare_private.invest_settings; cap uuid; memo text:=nullif(btrim(p_note),'');
+begin
+  perform naturecare_private.tsa_deposit_target(a.user_id,member);
+  if a.role<>'marketer' or a.user_id is distinct from auth.uid() then raise exception 'راجعي الحساب'; end if;
+  perform pg_advisory_xact_lock(61372,hashtext(a.user_id::text));
+  select * into d from naturecare_private.invest_deposits where id=p_id for update;
+  if not found and p_revision is null then
+    perform public.invest_cash_deposit_submit(p_id,p_amount,p_area,p_name,p_phone,memo);
+    update naturecare_private.invest_deposits set financial_member=member where id=p_id and user_id=a.user_id
+      and status='pending' and channel='captain_cash' returning * into strict d;
+  elsif d.user_id is distinct from a.user_id or d.financial_member is distinct from member then
+    raise exception 'راجعي طلب الإيداع';
+  elsif row(d.amount,d.area_id,d.contact_name,d.contact_phone,d.note) is not distinct from
+    row(p_amount,p_area,btrim(p_name),btrim(p_phone),memo) then
+    return naturecare_private.invest_deposit_json(p_id);
+  elsif p_revision is null or d.revision<>p_revision or d.status<>'pending' then
+    raise exception using errcode='NC409', message='تغيّر الطلب. راجعي حالته قبل التعديل';
+  else
+    select * into strict s from naturecare_private.invest_settings where id;
+    if not s.cash_deposit_enabled then raise exception 'الإيداع متوقف حالياً'; end if;
+    perform naturecare_private.invest_deposit_limits(naturecare_private.invest_amount(p_amount),s.cash_deposit_min,s.cash_deposit_max);
+    if coalesce(length(btrim(p_name)),0) not between 2 and 100 or coalesce(btrim(p_phone),'') !~ '^09[0-9]{8}$'
+      or length(memo)>300 then raise exception 'راجعي بيانات التسليم'; end if;
+    cap:=case when d.area_id=p_area then d.captain_id else naturecare_private.area_captain(p_area) end;
+    if cap is null then raise exception 'لا يوجد مندوب متاح في المنطقة'; end if;
+    if cap<>d.captain_id then
+      perform naturecare_private.notify_captain(d.captain_id,'invest_deposit','info','تغيّر إسناد إيداع NC-DEP-'||d.deposit_no,'لم يعد الطلب ضمن مهامك.');
+    end if;
+    update naturecare_private.invest_deposits set amount=p_amount,area_id=p_area,captain_id=cap,contact_name=btrim(p_name),
+      contact_phone=btrim(p_phone),note=memo,revision=revision+1,updated_at=now() where id=p_id returning * into strict d;
+    perform naturecare_private.invest_log('investor','deposit',p_id,'edited',null,jsonb_build_object('amount',d.amount,'revision',d.revision));
+    perform naturecare_private.notify_captain(cap,'invest_deposit','info','تعديل إيداع NC-DEP-'||d.deposit_no,'راجع المبلغ وبيانات التسليم قبل الاستلام.');
+  end if;
+  return naturecare_private.invest_deposit_json(d.id);
+end $$;
+revoke all on function public.financial_cash_deposit(uuid,numeric,uuid,text,text,text,integer) from public,anon,service_role;
+grant execute on function public.financial_cash_deposit(uuid,numeric,uuid,text,text,text,integer) to authenticated;
+
+do $cash$
+declare confirm_fn regprocedure:='public.captain_confirm_invest_deposit(uuid,integer,numeric,text)';
+ reverse_fn regprocedure:='public.invest_admin_cash_deposit(uuid,uuid,integer,text,jsonb)';
+begin
+  perform naturecare_private.tsa_patch('naturecare_private.invest_deposit_json(uuid,boolean)'::regprocedure,
+    $$'updated_at', d.updated_at, 'entry_id', d.entry_id,$$,
+    $$'updated_at', d.updated_at, 'entry_id', d.entry_id, 'financial',d.financial_member is not null,$$);
+  perform naturecare_private.tsa_patch('naturecare_private.invest_wallet_json(uuid)'::regprocedure,
+    $$where user_id = p_user and status in ('pending','awaiting_transfer'$$,
+    $$where user_id = p_user and financial_member is null and status in ('pending','awaiting_transfer'$$);
+  perform naturecare_private.tsa_patch(confirm_fn,
+    $$eid := naturecare_private.invest_add(d.user_id, 'cash_deposit', got, 'deposit', d.id,
+    'إيداع نقدي عبر الكابتن NC-DEP-' || d.deposit_no, 'invdep:' || d.id);$$,
+    $$if d.financial_member is not null then
+      perform naturecare_private.tsa_deposit_target(d.user_id,d.financial_member);
+      eid:=gen_random_uuid();
+      if not naturecare_private.ledger_add(d.user_id,'marketer','courier_deposit',got,null,eid,
+        'إيداع نقدي في الرصيد المالي NC-DEP-'||d.deposit_no,auth.uid(),'cash:deposit:'||d.id)
+        then raise exception 'الإيداع مسجّل مسبقاً'; end if;
+    else
+      eid := naturecare_private.invest_add(d.user_id, 'cash_deposit', got, 'deposit', d.id,
+        'إيداع نقدي عبر الكابتن NC-DEP-' || d.deposit_no, 'invdep:' || d.id);
+    end if;$$);
+  perform naturecare_private.tsa_patch(confirm_fn,$$' إلى محفظة استثماراتك. المرجع NC-DEP-'$$,
+    $$case when d.financial_member is not null then ' إلى رصيدك المالي. المرجع NC-DEP-' else ' إلى محفظة استثماراتك. المرجع NC-DEP-' end$$);
+  perform naturecare_private.tsa_patch(reverse_fn,$$if naturecare_private.invest_balance(d.user_id) < d.confirmed_amount then
+      raise exception 'المتاح في محفظة صاحبة الإيداع أقل من مبلغه. لا يُصحَّح الإيداع بما ينشئ ديناً.';
+    end if;
+    eid := naturecare_private.invest_add(d.user_id, 'deposit_reversal', -d.confirmed_amount, 'deposit', d.id,
+      'تصحيح إيداع NC-DEP-' || d.deposit_no, 'invdep-rev:' || d.id);
+    if eid is null then raise exception 'صُحّح هذا الإيداع من قبل'; end if;$$,
+    $$if d.financial_member is not null then
+      if naturecare_private.ledger_balance(d.user_id)<d.confirmed_amount then raise exception 'الرصيد المالي غير كافٍ للتصحيح'; end if;
+      eid:=gen_random_uuid();
+      if not naturecare_private.ledger_add(d.user_id,'marketer','courier_reversal',-d.confirmed_amount,null,eid,
+        'تصحيح إيداع نقدي NC-DEP-'||d.deposit_no,auth.uid(),'cash:reverse:'||d.id) then raise exception 'التصحيح مسجّل'; end if;
+    else
+    if naturecare_private.invest_balance(d.user_id) < d.confirmed_amount then
+      raise exception 'المتاح في محفظة صاحبة الإيداع أقل من مبلغه. لا يُصحَّح الإيداع بما ينشئ ديناً.';
+    end if;
+    eid := naturecare_private.invest_add(d.user_id, 'deposit_reversal', -d.confirmed_amount, 'deposit', d.id,
+      'تصحيح إيداع NC-DEP-' || d.deposit_no, 'invdep-rev:' || d.id);
+    if eid is null then raise exception 'صُحّح هذا الإيداع من قبل'; end if;
+    end if;$$);
+  perform naturecare_private.tsa_patch(reverse_fn,$$' من محفظة استثماراتك للطلب NC-DEP-'$$,
+    $$case when d.financial_member is not null then ' من رصيدك المالي للطلب NC-DEP-' else ' من محفظة استثماراتك للطلب NC-DEP-' end$$);
+end $cash$;
+
 drop function naturecare_private.tsa_patch(regprocedure,text,text);
 
 notify pgrst, 'reload schema';

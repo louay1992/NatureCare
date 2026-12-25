@@ -29,7 +29,7 @@ export interface PaymentRequestRow {
   tsa_review?: boolean;
 }
 export interface PaymentRequestsBalance { total: number; shipping: number; delivery: number; pending: number; pending_delivery?: number; pending_shipping?: number }
-export interface PaymentRequestsPage { tsa_enabled?: boolean; tsa_online?: boolean; balance: PaymentRequestsBalance; rows: PaymentRequestRow[] }
+export interface PaymentRequestsPage { tsa_primary?: string; tsa_link?: string; tsa_enabled?: boolean; tsa_online?: boolean; balance: PaymentRequestsBalance; rows: PaymentRequestRow[] }
 
 export const requestKinds: { key: RequestKind; label: string; hint: string; icon: string }[] = [
   { key: "transfer", label: "تحويل للشركة", hint: "دفعة سدّدتها مما عليك", icon: "cash" },
@@ -79,6 +79,8 @@ export function validRequestsPage(value: unknown): PaymentRequestsPage | undefin
     && Number(b.pending_delivery) >= 0 && Number(b.pending_shipping) >= 0
     && Math.abs(Number(b.pending_delivery) + Number(b.pending_shipping) - Number(b.pending)) < 0.001;
   return {
+    tsa_primary: typeof p.tsa_primary === "string" ? p.tsa_primary : undefined,
+    tsa_link: typeof p.tsa_link === "string" ? p.tsa_link : undefined,
     tsa_enabled: p.tsa_enabled === true, tsa_online: p.tsa_online === true,
     balance: { total: Number(b.total), shipping: Number(b.shipping), delivery: Number(b.delivery), pending: Number(b.pending),
       ...(scoped ? { pending_delivery: Number(b.pending_delivery), pending_shipping: Number(b.pending_shipping) } : {}) },

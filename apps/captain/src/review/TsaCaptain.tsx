@@ -50,7 +50,7 @@ function makeReview() {
         scope, status: paid ? "approved" : held ? "pending" : "cancelled", tsa_managed: true,
         tsa_review: item.status === "review", created_at: item.created_at, label: "شام كاش", note: null });
     }
-    return { tsa_enabled: true, tsa_online: true, rows, balance: { delivery, shipping, total: delivery + shipping,
+    return { tsa_primary: "TEST-CAPTAIN-PRIMARY", tsa_enabled: true, tsa_online: true, rows, balance: { delivery, shipping, total: delivery + shipping,
       pending: pending_delivery + pending_shipping, pending_delivery, pending_shipping } };
   };
   const save = (next: TsaIntent) => { items.set(next.id, next); return next; };
@@ -69,7 +69,8 @@ function makeReview() {
         return save({
           id: input.id, kind: input.kind, order_id: input.kind === "sale" ? customer.id : null,
           scope: input.kind === "captain" ? input.scope : null, amount: input.amount, currency: "SYP",
-          code: "TEST-" + (100 + items.size), wallet: "TEST-ONLY-NOT-A-WALLET", status: "pending",
+          source: input.kind === "captain" ? input.source : null,
+          code: input.kind === "captain" && input.source === "personal" ? "" : "TEST-" + (100 + items.size), wallet: "TEST-ONLY-NOT-A-WALLET", status: "pending",
           created_at: iso(), expires_at: new Date(Date.now() + 1800000).toISOString(),
           paid_at: null, tx: null, receipt: null, forgot: false,
         });

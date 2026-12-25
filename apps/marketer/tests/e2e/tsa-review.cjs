@@ -32,9 +32,35 @@ async function run(browser, kind, width, reduced, manual = false) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   };
   try {
-    await page.goto(origin + "/marketer/?tsa-review=" + kind);
+    await page.goto(origin + "/marketer/?tsa-review=" + (kind === "courier" ? "deposit" : kind));
     await page.getByText("تجربة معزولة", { exact: false }).first().waitFor();
     if (reduced) await button("ليلي").click();
+    if (kind === "courier") {
+      // The query string only selects the entry. All UI actions use real shared components.
+      await id("deposit-open").click();
+      await id("deposit-courier").click();
+      await button("متابعة إلى المبلغ").click();
+      const input = page.getByLabel("المبلغ المطلوب إيداعه", { exact: true });
+      await input.fill("١٢٣٤٥");
+      await button("مراجعة وتأكيد").click();
+      await id("courier-slide").press("Enter");
+      await page.getByText("بانتظار المندوب", { exact: true }).waitFor();
+      await shot("pending");
+      await button("إغلاق").last().click();
+      await id("invest-cash").click();
+      await button("تعديل الطلب").click();
+      await button("متابعة إلى المبلغ").click();
+      assert.equal(await input.inputValue(), "12,345");
+      await input.fill("١٥٠٠٠");
+      await button("مراجعة وتأكيد").click();
+      await id("courier-slide").press("Enter");
+      await button("محاكاة استلام المندوب").click();
+      await page.getByText("تم استلام الإيداع", { exact: true }).waitFor();
+      await shot("received");
+      assert.deepEqual(errors, []);
+      console.log("OK shared courier request", width);
+      return;
+    }
     if (kind === "deposit") {
       await id("deposit-open").click();
       await shot("entry");
@@ -44,6 +70,15 @@ async function run(browser, kind, width, reduced, manual = false) {
       assert.equal(await input.inputValue(), "12,345.67");
       assert.equal(await page.getByText("ربع المتاح").count(), 0);
       await shot("amount");
+      for (const height of [265, 360]) {
+        await page.evaluate(h => window.dispatchEvent(new CustomEvent("naturecare:keyboard", { detail: { height: h } })), height);
+        await page.waitForTimeout(700);
+        const drum = await (await id("deposit-compact").count() ? id("deposit-compact") : id("composer-strip")).boundingBox();
+        assert(drum && drum.height > 15 && drum.y >= 0 && drum.y + drum.height <= page.viewportSize().height - height);
+        await shot("keyboard-" + height);
+      }
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent("naturecare:keyboard", { detail: { height: 0 } })));
+      await page.waitForTimeout(500);
       await button("مراجعة وتأكيد").click();
       await button("تعديل المبلغ").click();
       await input.fill("١");
@@ -124,6 +159,7 @@ async function run(browser, kind, width, reduced, manual = false) {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined, args: ["--no-sandbox"] });
   try {
+    await run(browser, "courier", 320, true);
     await run(browser, "sale", 375, false, true);
     for (const kind of ["deposit", "sale"]) {
       await run(browser, kind, 390, false);

@@ -22,8 +22,8 @@ test('safeupdate | the three functions with the refusal on',async t=>{
  const db=new PGlite();t.after(()=>db.close());
  const names=Object.keys(f.THREE);
  const functions=async()=>(await db.query(describe,[names])).rows;
- let main;
- await bootstrap(db,{beforeMigration:async file=>{if(file===f.MIGRATION)main=await functions();}});
+ let main, afterSafeUpdate;
+ await bootstrap(db,{beforeMigration:async file=>{if(file===f.MIGRATION)main=await functions();else if(main&&!afterSafeUpdate)afterSafeUpdate=await functions();}});
  await f.seed(db);
  await db.exec(f.digestFunction+f.refuseUnguarded);
 
@@ -195,9 +195,16 @@ test('safeupdate | the three functions with the refusal on',async t=>{
  });
 
  await t.test('the migration changes those writes alone, and its rollback gives back what main had',async()=>{
-  const fixed=await functions();
+  // Runtime cases above use the entire chain. Exercise the exact historical pair for rollback,
+  // before the later direct-payment exclusion in the custody rebuild.
+  const current=await functions();
+  const fixed=afterSafeUpdate;
+  assert.equal(fixed?.length,3);
   assert.equal(main?.length,3);
   const rest=rows=>rows.map(({def,...r})=>r);
+  assert.deepEqual(rest(current),rest(fixed),'later migrations preserve grants, owner and settings');
+  for(const row of fixed)await db.exec(row.def);
+  assert.deepEqual(await functions(),fixed);
   assert.deepEqual(rest(fixed),rest(main),'grants, owner, definer and settings');
   // Comments apart, every line that is not in the other version.
   const lines=(a,b)=>a.def.split('\n').filter(l=>!b.def.split('\n').includes(l)).map(l=>l.trim()).filter(l=>!l.startsWith('--'));

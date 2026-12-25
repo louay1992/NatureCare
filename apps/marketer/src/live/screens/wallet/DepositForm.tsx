@@ -125,7 +125,7 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
   </>;
   return <ComposerFrame visible={visible} origin={origin} onExited={close} title="إيداع عبر شام كاش"
     hero={null} heroAway steps={["المبلغ", "المراجعة", "التحويل"]} step={intent || existing ? 2 : review ? 1 : 0}
-    strip={intent ? undefined : { lead: { label, value: projected }, side: { label: "الإيداع", value: valid ? amount : null }, hidden }}
+    strip={intent ? undefined : { lead: { label, value: projected }, side: { label: "الإيداع", value: valid ? amount : null }, deposit: true, hidden }}
     front={front} busy={busy} footer={footer} floatFooter={review && !intent && !submitted}
     onBack={back} onClose={dismiss}>
     {reading ? <View style={{ alignItems: "center" }}><AnimatedLogo variant="fetch" size={68} label="استعادة الطلب" /></View>

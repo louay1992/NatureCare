@@ -65,9 +65,9 @@ function ropeGeometry(travel: number, dropValue: number, restValue: number, t: n
 
 export const BalanceCard = forwardRef<React.ComponentRef<typeof View>, {
   statement: WalletStatement | null; loading: boolean; hidden: boolean; pickups: boolean; active: boolean; pending: boolean; disabledReason: string;
-  deposit?: () => void;
+  deposit?: () => void; courier?: () => void;
   open: (turned: boolean) => void; away?: boolean; grab?: () => void; settled?: () => void;
-}>(function BalanceCard({ statement, loading, hidden, pickups, active, away, pending, disabledReason, open, grab, settled, deposit }, ref) {
+}>(function BalanceCard({ statement, loading, hidden, pickups, active, away, pending, disabledReason, open, grab, settled, deposit, courier }, ref) {
   const styles = useStyles();
   const ready = !!statement && !disabledReason;
   const showTag = pickups && !!statement;
@@ -95,7 +95,7 @@ export const BalanceCard = forwardRef<React.ComponentRef<typeof View>, {
       <Landing ref={ref} collapsable={false} ms={260}>
         <Animated.View style={tilt}>
           <View>
-            <BalanceFace statement={statement} loading={loading} hidden={hidden} ready={ready} pending={pending} deposit={away ? undefined : deposit} withCord />
+            <BalanceFace statement={statement} loading={loading} hidden={hidden} ready={ready} pending={pending} deposit={away ? undefined : deposit} courier={away ? undefined : courier} withCord />
           </View>
           {showTag && <CardPin />}
         </Animated.View>
@@ -112,7 +112,7 @@ export function CardPin() {
 }
 
 /** The card's face, shared by the live card and the copy that turns over into the pickup composer. */
-export function BalanceFace({ statement, loading, hidden, ready, pending = false, withCord, deposit }: { deposit?: () => void; statement: WalletStatement | null; loading: boolean; hidden: boolean; ready: boolean; pending?: boolean; withCord: boolean }) {
+export function BalanceFace({ statement, loading, hidden, ready, pending = false, withCord, deposit, courier }: { deposit?: () => void; courier?: () => void; statement: WalletStatement | null; loading: boolean; hidden: boolean; ready: boolean; pending?: boolean; withCord: boolean }) {
   useRiseSound(statement?.balance);
   const color = usePalette();
   const styles = useStyles();
@@ -120,7 +120,7 @@ export function BalanceFace({ statement, loading, hidden, ready, pending = false
   const money = (n: number) => hidden ? "••••" : formatMoney(n);
   const showTag = withCord;
   const [choosing, choose] = useState(false);
-  if (!deposit && choosing) choose(false);
+  if (!deposit && !courier && choosing) choose(false);
   return (
     <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={[styles.card, showTag && styles.cardWithCord]}>
               <View pointerEvents="none" style={[styles.glow, styles.glowTop]} />
@@ -136,7 +136,7 @@ export function BalanceFace({ statement, loading, hidden, ready, pending = false
                   <PumpCounter value={statement.balance} hidden={hidden} color={color.onHero}
                     size={deposit && statement.balance >= 1000000 ? 23 : deposit ? 32 : 38} />
                 </View>
-                {!!deposit && <Pressable testID="deposit-open" accessibilityRole="button" accessibilityState={{ expanded: choosing }}
+                {!!(deposit || courier) && <Pressable testID="deposit-open" accessibilityRole="button" accessibilityState={{ expanded: choosing }}
                   accessibilityLabel={choosing ? "إغلاق طرق الإيداع" : "إيداع في رصيدك"} onPress={() => choose(!choosing)}
                   style={({ pressed }) => ({ width: 48, height: 48, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.78 : 1 })}>
                   <Landing key={String(choosing)} from={{ scale: 0.76 }} style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: color.gold }}>
@@ -146,19 +146,20 @@ export function BalanceFace({ statement, loading, hidden, ready, pending = false
               </View>
                 : loading ? <LoadingFace />
                 : <Txt kind="title" tone="onHero">الرصيد غير متاح</Txt>}
-              {choosing && deposit && <Landing from={{ y: -10, scale: 0.94 }} style={{ gap: 6, paddingBottom: 8 }}>
-                <Pressable testID="deposit-shamcash" accessibilityRole="button" accessibilityLabel="إيداع عبر شام كاش" onPress={deposit}
+              {choosing && (deposit || courier) && <Landing from={{ y: -10, scale: 0.94 }} style={{ gap: 6, paddingBottom: 8 }}>
+                <Pressable testID="deposit-shamcash" accessibilityRole="button" accessibilityLabel="إيداع عبر شام كاش" disabled={!deposit} onPress={deposit}
                   style={({ pressed }) => [rtlRow, { gap: 8, minHeight: 48, padding: 10, borderRadius: radius.md, backgroundColor: color.gold, opacity: pressed ? 0.84 : 1 }]}>
                   <Smartphone size={20} color={color.heroFrom} />
-                  <Txt kind="small" style={{ flex: 1, fontFamily: font.bold, color: color.heroFrom }}>إيداع عبر شام كاش</Txt>
+                  <Txt kind="small" style={{ flex: 1, fontFamily: font.bold, color: color.heroFrom }}>{deposit ? "إيداع عبر شام كاش" : "شام كاش · غير متاح حالياً"}</Txt>
                 </Pressable>
+                <Pressable accessibilityRole="button" disabled={!courier} accessibilityLabel="إيداع عبر مندوب توصيل" testID="deposit-courier" style={({ pressed }) => ({ opacity: pressed ? 0.72 : 1 })} onPress={courier}>
                 <Landing from="above" delay={70} style={[rtlRow, { gap: 8, padding: 10, borderRadius: radius.md, borderWidth: 1, borderColor: color.heroMuted }]}>
                   <Truck size={20} color={color.heroMuted} />
                   <View style={{ flex: 1 }}>
                     <Txt kind="small" tone="onHero">إيداع عبر مندوب توصيل</Txt>
-                    <Txt kind="caption" tone="onHero" style={styles.dim}>غير متاح حالياً</Txt>
+                    {!courier && <Txt kind="caption" tone="onHero" style={styles.dim}>غير متاح حالياً</Txt>}
                   </View>
-                </Landing>
+                </Landing></Pressable>
               </Landing>}
               {statement && <View style={styles.motivation}>
                 <TrendingUp size={15} color={color.gold} aria-hidden />

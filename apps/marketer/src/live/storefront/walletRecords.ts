@@ -27,6 +27,8 @@ const entries: Record<string, [LedgerKind, string]> = {
   admin_deduction: ["deductions", "حسم من الإدارة"],
   withdrawal_release: ["withdrawals", "إعادة مبلغ طلب قبض"],
   deposit: ["deposits", "إيداع"],
+  courier_deposit: ["deposits", "إيداع عبر مندوب توصيل"],
+  courier_reversal: ["deposits", "تصحيح إيداع نقدي"],
   shamcash_deposit: ["deposits", "إيداع عبر شام كاش"],
   admin_deposit: ["deposits", "إيداع من الإدارة"],
   // Transfers between the financial balance and the investment wallet (docs/investment/server-contract.md, section 2).

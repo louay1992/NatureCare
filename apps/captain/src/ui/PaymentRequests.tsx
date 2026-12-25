@@ -230,6 +230,8 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
   const [tab, setTab] = useState<"pending" | "all">("pending");
   const [review,setReview]=useState(false);
   const [payment, setPayment] = useState<{ row: PaymentRequestRow } | { initial: TsaIntent } | null>(null);
+  const [source, setSource] = useState<"personal" | "other">("personal");
+  const [sender, setSender] = useState("");
   const reviewed = useRef("");
   const [draft, setDraft] = useState<RequestDraft>(() => simulation ? { ...blankDraft(), method: "shamcash", amount: "25000" } : blankDraft());
   const [photo, setPhoto] = useState<Photo>({ phase: "idle" });
@@ -264,6 +266,18 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
   const method = draft.kind === "transfer" ? draft.method : null;
   const electronic = method === "shamcash" && page?.tsa_enabled === true;
   const unavailable = electronic && page?.tsa_online !== true;
+  const unlinked = electronic && !page?.tsa_primary;
+  const requestLink = async () => {
+    if (readonly || submitting.current || !/^[A-Za-z0-9_-]{16,128}$/.test(sender.trim())) return;
+    submitting.current = true;
+    setSending(true); setRefusal("");
+    try {
+      await api.tsaPayment("link", { sender: sender.trim() });
+      await load();
+      setSender("");
+    } catch (e) { setRefusal(requestRefusal(e)); }
+    finally { submitting.current = false; if (mounted.current) setSending(false); }
+  };
   const need = proofNeed(draft.kind, method, electronic);
   const draftNow = { ...draft, scope, note: electronic ? "" : draft.note, proof: !electronic && photo.phase === "done" };
   const live = shown ? draftErrors(draftNow, balance, electronic) : {};
@@ -293,8 +307,8 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
       scroll.current?.scrollTo({ y: Math.max(0, formY.current - 12), animated: !still });
       return;
     }
-    const key = JSON.stringify([requestId.current, scope, electronic]);
-    if (unavailable || (review && reviewed.current !== key)) {
+    const key = JSON.stringify([requestId.current, scope, electronic, source, page?.tsa_primary]);
+    if (unlinked || unavailable || (review && reviewed.current !== key)) {
       setReview(false);
       setRefusal("تغيّرت حالة الدفع. راجع الرصيد والطريقة قبل المتابعة.");
       return;
@@ -304,7 +318,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
     setSending(true); setRefusal("");
     try {
       if (electronic) {
-        const next = await api.tsaPayment("create", { kind: "captain", id: requestId.current, amount: value!, scope });
+        const next = await api.tsaPayment("create", { kind: "captain", source, id: requestId.current, amount: value!, scope });
         if (!mounted.current) return;
         if (!next || next.kind !== "captain" || !next.id || next.scope !== scope || Number(next.amount) !== value)
           throw Error("تعذّر التحقق من طلبك. راجع دفعاتك ولا تُعد التحويل.");
@@ -431,7 +445,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
                 {!simulation && draft.kind === "transfer" ? (
                   <View style={{ gap: 8 }}>
                     <View accessibilityRole="radiogroup" accessibilityLabel="نوع العملية" style={[s.row,{gap:3,flexWrap:"wrap",padding:3,borderRadius:14,backgroundColor:colors.bg}]}>
-                      {transferMethods.map((m) => <Choice key={m.key} testID={"payment-method-" + m.key} label={m.label} hint={m.key === "shamcash" && page?.tsa_enabled ? "تحويل برمز الدفع" : m.hint} icon={m.icon} on={draft.method === m.key}
+                      {transferMethods.map((m) => <Choice key={m.key} testID={"payment-method-" + m.key} label={m.label} hint={m.key === "shamcash" && page?.tsa_enabled ? "تحويل إلى الإدارة" : m.hint} icon={m.icon} on={draft.method === m.key}
                         onPress={() => { if (!blocked&&draft.method !== m.key) { edit({ method: m.key as TransferMethod }); setPhoto({ phase: "idle" }); } }} />)}
                     </View>
                     <FieldError message={fieldError("method") ?? ""} />
@@ -440,14 +454,34 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
                   null
                 )}
 
-                {electronic && <Reveal>
+                {unlinked && !reserved && <Reveal>
+                  <View style={{ padding: 14, gap: 10, backgroundColor: colors.soft, borderRadius: 16 }}>
+                    <Text style={{ fontWeight: "700" }}>اربط محفظتك الشخصية في شام كاش.</Text>
+                    <Text style={s.muted}>ستكون محفظتك الأساسية، وسنتحقق من دفعاتك منها تلقائياً دون رمز دفع أو رقم عملية.</Text>
+                    {!!page?.tsa_link && <Text>طلب توثيق العنوان المنتهي بـ {page.tsa_link.slice(-4)} قيد المراجعة. لا تحوّل الآن.</Text>}
+                    <TextInput testID="tsa-link-address" value={sender} onChangeText={setSender} autoCapitalize="none" autoCorrect={false}
+                      accessibilityLabel="عنوان محفظتي الشخصية" placeholder="عنوان محفظتي الشخصية" maxLength={128}
+                      style={{ backgroundColor: colors.warningFill, padding: 12, borderRadius: 12, color: colors.primary, textAlign: "left" }} />
+                    <PillButton label={page?.tsa_link ? "تعديل طلب الربط" : "إرسال طلب التوثيق"} icon="wallet" busy={sending}
+                      disabled={readonly || !/^[A-Za-z0-9_-]{16,128}$/.test(sender.trim())} onPress={() => void requestLink()} />
+                    <PillButton kind="outline" icon="refresh" label="تحديث حالة التوثيق" onPress={() => void load()} />
+                  </View>
+                </Reveal>}
+                {electronic && (!unlinked || reserved) && <Reveal>
+                  {!reserved && <View style={[s.row, {gap: 8, marginBottom: 8}]}>
+                    <Choice label="من محفظتي" testID="tsa-personal" icon="wallet" hint={"الأساسية · " + (hidden ? "••••" : page?.tsa_primary?.slice(-4))}
+                      on={source === "personal"} onPress={() => { setSource("personal"); requestId.current = randomUUID(); }} />
+                    <Choice label="من محفظة أخرى" testID="tsa-other" icon="transfer" hint="برمز دفع" on={source === "other"}
+                      onPress={() => { setSource("other"); requestId.current = randomUUID(); }} />
+                  </View>}
                   <View style={[s.row, { gap: 8, padding: 11, backgroundColor: unavailable ? colors.warningFill : colors.soft, borderRadius: 14 }]}>
                     <Icon name={unavailable ? "hourglass" : "wallet"} size={21} color={unavailable ? colors.warning : colors.primary} />
                     <View style={{ flex: 1, gap: 3 }}>
                       <Text style={{ fontWeight: "700" }}>{reserved ? "دفعة قائمة · " + scopeLabels[scope] : unavailable ? "التحقق متوقّف مؤقتاً" : "دفعة إلى محفظة الإدارة"}</Text>
                       <Text style={s.muted}>{reserved ? rowState(reserved).text : unavailable
                         ? "لا تحوّل الآن. إن أرسلت المبلغ فتابع طلبك من دفعاتي."
-                        : "استخدم محفظتك أو محفظة أذنت بها الإدارة مسبقاً. سيظهر رمز الدفع بعد المراجعة."}</Text>
+                        : source === "personal" ? "سجّل الدفعة قبل التحويل من محفظتك الأساسية. لا يلزم رمز أو رقم عملية."
+                        : "استخدم المحفظة بإذن صاحبها وأضف رمز الدفعة في الملاحظات. لن تُربط هذه المحفظة بحسابك."}</Text>
                       {unavailable && <PillButton kind="outline" icon="refresh" label="تحديث الحالة" onPress={() => void load()} />}
                     </View>
                   </View>
@@ -553,7 +587,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
       </PullRefresh>
       <View style={[s.sheetFooter,s.row,{gap:7,paddingVertical:9}]}>
         <PillButton testID="payment-request-send" label={reserved?"متابعة الدفعة الحالية":sending?"جارٍ الإرسال…":draft.kind==="expense"?"مراجعة المصروف":"مراجعة الدفعة"} icon="check" busy={sending}
-          disabled={readonly||blocked||(unavailable && !reserved)} onPress={()=>void send()} grow/>
+          disabled={readonly||blocked||((unavailable || unlinked) && !reserved)} onPress={()=>void send()} grow/>
         {onBack&&<Pressable accessibilityRole="button" onPress={onBack} disabled={blocked} style={[s.row,{gap:5,paddingHorizontal:18,minHeight:48,borderRadius:14,backgroundColor:colors.soft}]}>
           <Icon name="back" size={16}/><Text style={{color:colors.primary,fontWeight:"700"}}>رجوع</Text>
         </Pressable>}
@@ -576,10 +610,10 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
           {draftNow.proof&&<Text>الصورة مرفقة</Text>}
           {projection&&<Text style={{color:colors.primary,fontWeight:"700"}}>العهدة بعد اعتماد الدفعة · {projection}</Text>}
           <Text style={s.muted}>{electronic
-            ? "بعد تجهيز الرمز، أضفه إلى ملاحظات شام كاش عند التحويل. يُخصم المبلغ بعد المطابقة فقط."
+            ? source === "personal" ? "حوّل من محفظتك الأساسية فقط بعد تسجيل الدفعة. الخصم تلقائي عند المطابقة." : "بعد تجهيز الرمز، أضفه إلى ملاحظات شام كاش عند التحويل. يُخصم المبلغ بعد المطابقة فقط."
             : "يبقى الرصيد كما هو حتى موافقة الإدارة."}</Text>
           <View style={[s.row,{gap:8}]}>
-            <PillButton label={electronic ? "تجهيز رمز الدفع" : "إرسال للتأكيد"} testID="payment-review-confirm" grow icon="checkc" busy={sending} disabled={readonly||sending} onPress={()=>void send()}/>
+            <PillButton label={electronic ? source === "personal" ? "تسجيل الدفعة" : "تجهيز رمز الدفع" : "إرسال للتأكيد"} testID="payment-review-confirm" grow icon="checkc" busy={sending} disabled={readonly||sending} onPress={()=>void send()}/>
             <Pressable accessibilityRole="button" disabled={sending} onPress={()=>setReview(false)} style={{minHeight:48,justifyContent:"center",paddingHorizontal:15}}>
               <Text style={{fontWeight:"700",color:colors.primary}}>تعديل</Text>
             </Pressable>
