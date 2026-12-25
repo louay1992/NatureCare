@@ -17,7 +17,7 @@ type Talk = { thread: ThreadStore; mark: number | null };
 export function useCustomerChats(owner: string, enabled: boolean) {
   const [state, setState] = useState<{ owner: string; phase: ChatsPhase; inbox: Inbox | null; topic: string | null; at: number }>({ owner: "", phase: "off", inbox: null, topic: null, at: 0 });
   const mine = state.owner === owner && enabled ? state : null;
-  const box = useRef({ owner: "", talks: new Map<string, Talk>(), shown: null as string | null, hold: (() => () => {}) as () => () => void, expect: (() => {}) as (seq: number) => void, seen: (() => {}) as (seq: number) => void });
+  const box = useRef({ owner: "", talks: new Map<string, Talk>(), shown: null as string | null, hold: (() => () => {}) as () => () => void, expect: (() => {}) as (seq: number) => void });
   useEffect(() => { const b = box.current; b.owner = enabled ? owner : ""; return () => { b.owner = ""; for (const t of b.talks.values()) t.thread.clear(); b.talks.clear(); b.shown = null; }; }, [owner, enabled]);
 
   /** The conversation kept while the app is open, so coming back to it is at once. */
@@ -60,10 +60,15 @@ export function useCustomerChats(owner: string, enabled: boolean) {
   }, [enabled, owner, again]);
 
   const channel = useLiveChannel(mine?.topic ?? null, { transport: liveTransport, network: liveNetwork, catchUp, ordered: true });
-  const { hold, expect, seen: applied, refresh } = channel;
-  useEffect(() => { Object.assign(box.current, { hold, expect, seen: applied }); }, [hold, expect, applied]);
+  const { hold, expect, refresh } = channel;
+  useEffect(() => { Object.assign(box.current, { hold, expect }); }, [hold, expect]);
   const back = channel.state === "live";
-  useEffect(() => { if (back) for (const { thread } of box.current.talks.values()) for (const w of thread.get().waiting) if (w.state === "unsure") void thread.retry(w.key); }, [back]);
+  useEffect(() => {
+    const retry = () => { for (const { thread } of box.current.talks.values()) for (const w of thread.get().waiting) if (w.state === "unsure") void thread.retry(w.key); };
+    if (back) retry();
+    // A short cut may leave the channel as it was.
+    return liveNetwork.subscribe((online) => { if (online) setTimeout(retry, 600); });
+  }, [back]);
 
   const show = useCallback((room: string | null) => { box.current.shown = room; return room ? readRoom(room) : Promise.resolve(true); }, [readRoom]);
   const older = useCallback(async (room: string) => {
@@ -82,7 +87,7 @@ export function useCustomerChats(owner: string, enabled: boolean) {
     setTimeout(() => {
       const upto = t.mark!, release = b.hold();
       t.mark = null;
-      void chatRead(room, upto).then((a) => { if (a.ok && a.seq != null) { b.expect(a.seq); b.seen(a.seq); } }, () => undefined).finally(release);
+      void chatRead(room, upto).then((a) => { if (a.ok && a.seq != null) b.expect(a.seq); }, () => undefined).finally(release);
     }, 250);
   }, [talk]);
   const more = useCallback(async () => {

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { emptyDraft, isEmptyDraft, type ChatDraft } from "@naturecare/ui/src/chat/ChatComposer";
 import { createThread, type ThreadStore } from "@naturecare/ui/src/chat/thread";
 import type { ReadContext, ReadReason, ReadResult } from "@naturecare/ui/src/live/core";
+import type { LiveNetwork } from "@naturecare/ui/src/live/core";
 import { createSupabaseTransport, type RealtimeClientLike } from "@naturecare/ui/src/live/supabaseTransport";
 import { useLiveChannel } from "@naturecare/ui/src/live/useLiveChannel";
 import { newKey, supabase, type StoreLine } from "./account";
@@ -16,6 +17,14 @@ import type { AccountApi } from "./useAccount";
  *  follows another store. `reading`: who she is, or what was said, is on its way. */
 export type ChatPhase = "off" | "guest" | "reading" | "ready" | "elsewhere" | "failed";
 
+/** The browser's own word on the network (the phone's app has none here: coming back to the front reads again). */
+const webNetwork: LiveNetwork | null = typeof window !== "undefined" && typeof window.addEventListener === "function" ? {
+  subscribe: (fn) => {
+    const on = () => fn(true), off = () => fn(false);
+    window.addEventListener("online", on); window.addEventListener("offline", off);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+  },
+} : null;
 let transport: ReturnType<typeof createSupabaseTransport> | null = null;
 const line = () => { const client = supabase(); return client ? transport ??= createSupabaseTransport(client as unknown as RealtimeClientLike) : null; };
 const nothing = () => {};
@@ -107,27 +116,32 @@ export function useChat({ code, on, account, open }: { code: string; /** The sto
   const wants = open && !!user && !!mine && !mine.off && !now.ready;
   useEffect(() => { if (wants) first(); }, [wants, first]);
 
-  const channel = useLiveChannel(topic, { transport: user ? line() : null, catchUp: sync, ordered: true });
-  const { hold, expect, seen: applied } = channel;
+  const channel = useLiveChannel(topic, { transport: user ? line() : null, network: webNetwork, catchUp: sync, ordered: true });
+  const { hold, expect } = channel;
   useEffect(() => { held.live(hold, expect); }, [held, hold, expect]);
   // Back in touch: what had no answer is asked about again under its own key, so it lands once or was already there.
   const back = channel.state === "live";
-  useEffect(() => { if (back) for (const w of thread.get().waiting) if (w.state === "unsure" && Date.now() - Date.parse(w.at) < 600_000) void thread.retry(w.key); }, [back, thread]);
+  useEffect(() => {
+    const again = () => { for (const w of thread.get().waiting) if (w.state === "unsure" && Date.now() - Date.parse(w.at) < 600_000) void thread.retry(w.key); };
+    if (back) again();
+    // A short cut may leave the channel as it was.
+    return webNetwork?.subscribe((online) => { if (online) setTimeout(again, 600); });
+  }, [back, thread]);
 
   // ---- What she does.
   const send = useCallback(async () => {
     const { body, product, reply } = latest.current.draft;
     if (isEmptyDraft({ body, product, reply })) return;
     change(emptyDraft);
-    const answer = await thread.send({ key: newKey(), body: body.trim(), product, reply, at: new Date().toISOString() });
-    if (answer?.ok && answer.seq != null) applied(answer.seq);
-  }, [change, thread, applied]);
+    await thread.send({ key: newKey(), body: body.trim(), product, reply, at: new Date().toISOString() });
+  }, [change, thread]);
   const seen = useCallback((seq: number) => {
     const room = thread.get().room;
     if (!room) return;
     thread.read(seq);
-    held.mark(seq, async (upto) => { const release = held.held(); try { const a = await chatRead(room.id, upto); if (a.ok && a.seq != null) { held.expected(a.seq); applied(a.seq); } } finally { release(); } });
-  }, [held, thread, applied]);
+    // Its own echo is expected, nothing more: a reply that came just before it has a lower sequence and is still to be read.
+    held.mark(seq, async (upto) => { const release = held.held(); try { const a = await chatRead(room.id, upto); if (a.ok && a.seq != null) held.expected(a.seq); } finally { release(); } });
+  }, [held, thread]);
   const older = useCallback(async () => {
     const t = thread.get();
     if (!t.room || !t.messages.length) return;
