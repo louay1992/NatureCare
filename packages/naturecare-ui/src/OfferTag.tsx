@@ -49,7 +49,7 @@ export function OfferTag({ label, tone, icon, size = "regular", accessibilityLab
         minHeight: s.height, paddingHorizontal: s.padding, borderRadius: 999, borderWidth: 1, borderColor: c.line, backgroundColor: c.fill }, style]}>
       {icon}
       <Text numberOfLines={1} maxFontSizeMultiplier={s.grow}
-        style={{ flexShrink: 1, color: c.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
+        style={{ flexShrink: 1, color: c.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700",
           fontSize: Math.round(s.font * scale), lineHeight: Math.round(s.line * scale), writingDirection: "rtl", textAlign: "right" }}>
         {label}
       </Text>

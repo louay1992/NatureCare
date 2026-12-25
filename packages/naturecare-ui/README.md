@@ -85,7 +85,9 @@ and `expo-linear-gradient` only, so it runs in both apps and on the web export.
 - Pending changes, one pattern for every setting that waits for a confirmation:
   - `useDraft(applied, fields, { save })` keeps the draft and counts, describes, undoes and applies its changes.
   - `DraftField` lists what a surface can change; `compare: "set"` ignores order.
-  - `ChangesBar` is the «N تغييرات · تجاهل · مراجعة» bar: it rises once, and only its count pops after that.
+  - `ChangesBar` is the «N تغييرات · تجاهل · مراجعة» bar: it rises once, and only its count pops after that. Its flower
+    lights one leaf per change (`ChangesFlower`). Give it `changes` and `onUndo` and a press on the count opens the list
+    above the bar, each change before ← after with its own undo; `action` puts one button of approval in the bar itself.
   - `ChangeRow` is one row of the review: before ← after, with its own undo.
   - `draftProblem(message)` marks a save failure whose message the user should read.
 - `PumpCounter`: the rolling-digit amount (fuel-pump drum). Wheels roll the way the number moves, wrap through 9→0,

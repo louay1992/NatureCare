@@ -108,3 +108,27 @@ test("in the cart every control is whole and answers a tap, on the smallest phon
     await page.context().close();
   }
 });
+
+test("signing in from «طلباتي»: the field and its button are whole, over the bottom bar and above the keyboard", async () => {
+  // The last height is a phone's with its keyboard up (Android gives the page what the keyboard leaves).
+  for (const [width, height] of [[320, 640], [360, 740], [390, 844], [390, 430]]) {
+    const at = `${width}x${height}`, page = await phone(width, height);
+    await page.goto(`${BASE}/orders`);
+    await page.getByRole("button", { name: "الدخول برقم الموبايل" }).click();
+    const field = page.getByTestId("sign-in-phone"), send = page.getByTestId("sign-in-send");
+    await field.waitFor();
+    await field.fill("0944123456");
+    await page.waitForTimeout(500);
+    for (const [name, control] of [["field", field], ["button", send]]) {
+      const said = await control.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        const over = [[0.5, 0.5], [0.05, 0.5], [0.95, 0.5], [0.5, 0.08], [0.5, 0.92]].map(([x, y]) => document.elementFromPoint(r.x + r.width * x, r.y + r.height * y)).filter((f) => !f || (f !== e && !e.contains(f)))
+          .map((f) => f?.closest("[data-testid]")?.dataset.testid ?? "nothing");
+        return { in: r.top >= 0 && r.bottom <= innerHeight, over };
+      });
+      assert.deepEqual(said, { in: true, over: [] }, `${at}: ${name}`);
+    }
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `sign-in-${at}.png`) });
+    await page.context().close();
+  }
+});

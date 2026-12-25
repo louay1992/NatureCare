@@ -13,6 +13,8 @@ export function plural(n: number, one: string, two: string, few: string, many: s
 
 export const piecesText = (n: number) => plural(n, "قطعة واحدة", "قطعتان", "قطع", "قطعة");
 export const productsText = (n: number) => plural(n, "منتج واحد", "منتجان", "منتجات", "منتجاً");
+/** The same count after a verb: «أزلنا منتجين». */
+export const productsTaken = (n: number) => plural(n, "منتجاً", "منتجين", "منتجات", "منتجاً");
 
 /** «معرض سارة», also when she already wrote the word in her store's name. */
 export const storeTitle = (name: string) => (/^(ال)?(معرض|متجر)(\s|$)/.test(name.trim()) ? name.trim() : `معرض ${name.trim()}`);

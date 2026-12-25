@@ -61,7 +61,7 @@ export function InstallHero({ icon, name, testID }: { icon: ImageSourcePropType;
           {/* Wider than its tile, as on a real home screen (a one-line Text is never wider than its parent on the web). */}
           <View style={{ width: tile + 32, marginHorizontal: -16 }}>
             <Animated.Text numberOfLines={1} style={{ opacity: land, textAlign: "center", fontFamily: theme.font.bold,
-              fontWeight: theme.font.bold ? undefined : "700", fontSize: 11, color: theme.ink }}>{name}</Animated.Text>
+              fontWeight: theme.font.bold ? theme.font.boldWeight : "700", fontSize: 11, color: theme.ink }}>{name}</Animated.Text>
           </View>
         </View>
         {[0, 1, 2].map(placeholder)}
@@ -105,7 +105,7 @@ export function InstallBanner({ icon, name, subtitle, testID }: { icon: ImageSou
         </Animated.View>
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
+        <Text numberOfLines={1} style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700",
           fontSize: Math.round(16 * scale), lineHeight: Math.round(24 * scale), textAlign: "right", writingDirection: "ltr" }}>{name}</Text>
         <Text maxFontSizeMultiplier={1.4} style={{ color: theme.inkSoft, fontFamily: theme.font.regular, fontSize: Math.round(13 * scale),
           lineHeight: Math.round(20 * scale), textAlign: "right", writingDirection: "rtl" }}>{subtitle}</Text>
@@ -137,7 +137,7 @@ export function InstallChips({ chips, testID }: { chips: { icon: ReactNode; labe
           paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: theme.brandSoft, opacity: enter[i],
           transform: [{ translateY: enter[i].interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
           <View accessible={false} importantForAccessibility="no-hide-descendants">{chip.icon}</View>
-          <Text maxFontSizeMultiplier={1.4} style={{ color: theme.brand, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
+          <Text maxFontSizeMultiplier={1.4} style={{ color: theme.brand, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700",
             fontSize: Math.round(12 * scale), lineHeight: Math.round(18 * scale), writingDirection: "rtl" }}>{chip.label}</Text>
         </Animated.View>
       ))}
@@ -167,7 +167,7 @@ export function InstallBenefits({ items }: { items: { icon: ReactNode; title: st
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: 42, height: 42, borderRadius: theme.radius.sm + 2,
             backgroundColor: theme.brandSoft, alignItems: "center", justifyContent: "center" }}>{item.icon}</View>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text maxFontSizeMultiplier={1.6} style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
+            <Text maxFontSizeMultiplier={1.6} style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700",
               fontSize: Math.round(15 * scale), lineHeight: Math.round(24 * scale), textAlign: "right", writingDirection: "rtl" }}>{item.title}</Text>
             <Text maxFontSizeMultiplier={1.6} style={{ color: theme.inkSoft, fontFamily: theme.font.regular, fontSize: Math.round(13 * scale),
               lineHeight: Math.round(21 * scale), textAlign: "right", writingDirection: "rtl" }}>{item.body}</Text>
@@ -211,7 +211,7 @@ export function InstallSteps({ steps, testID }: { steps: InstallStep[]; testID?:
             <Animated.View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center",
               backgroundColor: on ? theme.brandFill ?? theme.brand : theme.surfaceAlt,
               transform: [{ scale: on ? pulse.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.14, 1] }) : 1 }] }}>
-              <Text style={{ color: on ? theme.onBrand : theme.inkSoft, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: 14 }}>
+              <Text style={{ color: on ? theme.onBrand : theme.inkSoft, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700", fontSize: 14 }}>
                 {(i + 1).toLocaleString("ar-EG")}
               </Text>
             </Animated.View>
@@ -252,7 +252,7 @@ export function PointerArrow({ direction, label, testID }: { direction: "up" | "
   return (
     <View testID={testID} accessible accessibilityLabel={label} style={{ alignItems: "center", gap: 4 }}>
       {direction === "up" && arrow}
-      <Text style={{ color: theme.goldInk, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: 13,
+      <Text style={{ color: theme.goldInk, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700", fontSize: 13,
         textAlign: "center", writingDirection: "rtl" }}>{label}</Text>
       {direction === "down" && arrow}
     </View>
@@ -293,5 +293,5 @@ export function MenuGlyph({ size = 24, color }: { size?: number; color?: string 
 /** iOS's «إضافة» button: a word, shown as the system shows it. */
 export function WordGlyph({ word, color }: { word: string; color?: string }) {
   const theme = useUITheme();
-  return <Text style={{ color: color ?? theme.info, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: 14, writingDirection: "rtl" }}>{word}</Text>;
+  return <Text style={{ color: color ?? theme.info, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700", fontSize: 14, writingDirection: "rtl" }}>{word}</Text>;
 }

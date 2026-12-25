@@ -6,12 +6,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import Glide, { LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { MapPin, ShoppingBag, Trash2, X } from "lucide-react-native";
+import { MapPin, ShoppingBag, Trash2, Undo2, X } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { EASE_OUT } from "@naturecare/ui/src/curves";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { landRun } from "@naturecare/ui/src/readableFade";
+import { useArrival } from "@naturecare/ui/src/useArrival";
 import { cartCount, changeText, lineKey, maxQty, orderableTotal } from "./cart";
 import { config } from "./config";
 import type { AreaApi } from "./area";
@@ -25,7 +26,7 @@ import { NudgeMarks } from "./offerView";
 import type { CartApi } from "./useCart";
 import { Photo } from "./Photo";
 import { QtyStepper } from "./QtyStepper";
-import type { CartMoves } from "./useShelfActions";
+import type { CartMoves, Undo } from "./useShelfActions";
 import { IconButton, Press, PrimaryButton, T, rtlRow } from "./ui";
 import { ThresholdBar } from "./ThresholdBar";
 import { thresholdProgress } from "./threshold";
@@ -33,8 +34,8 @@ import { thresholdProgress } from "./threshold";
 // A line taken out, or one that grew a sentence, never makes the rest jump: they glide to their new place.
 const glide = LinearTransition.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
-export function CartSheet({ open, close, store, cart, moves, area, openArea, openProduct, checkout }: {
-  open: boolean; close: () => void; store: OpenStore; cart: CartApi; moves?: CartMoves; area?: AreaApi; openArea?: () => void; openProduct: (id: string) => void;
+export function CartSheet({ open, close, store, cart, moves, undo, area, openArea, openProduct, checkout }: {
+  open: boolean; close: () => void; store: OpenStore; cart: CartApi; moves?: CartMoves; /** What she has just taken out. */ undo?: Undo | null; area?: AreaApi; openArea?: () => void; openProduct: (id: string) => void;
   /** Present when this build takes orders (or test orders, in a preview). */
   checkout?: () => void;
 }) {
@@ -181,6 +182,7 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
             : withDelivery ? "السعر النهائي يُحسب عند تأكيد الطلب." : "السعر النهائي ورسوم التوصيل يُحسبان عند تأكيد الطلب حسب العنوان."}</T>
           </Glide.View>}
         </ScrollView>
+        {undo && <TakenOut undo={undo} foot={cart.cart.lines.length ? 0 : insets.bottom} />}
         {cart.cart.lines.length > 0 && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 + insets.bottom, gap: 8, borderTopWidth: 1, borderTopColor: theme.line }}>
           <View style={[rtlRow, { justifyContent: "space-between", flexWrap: "wrap", columnGap: 8 }]}>
             <T size={15} bold>{withDelivery != null ? "المجموع مع التوصيل" : "المجموع التقديري"}</T>
@@ -195,5 +197,21 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
         </View>}
       </Animated.View>
     </View>
+  );
+}
+
+/** «أزلنا …» and its way back: one line above the total, in the thumb's reach, over nothing. More taken out changes its
+ *  words, never its place. */
+function TakenOut({ undo, foot }: { undo: Undo; foot: number }) {
+  const theme = useUITheme();
+  const arrival = useArrival(0, 8);
+  return (
+    <Animated.View testID="cart-undo" style={[rtlRow, { marginHorizontal: 12, marginBottom: 10 + foot, minHeight: 52, paddingRight: 14, paddingLeft: 4, gap: 8, justifyContent: "space-between",
+      backgroundColor: theme.surfaceAlt, ...leaf(round.button) }, arrival]}>
+      <T size={14} numberOfLines={2} accessibilityLiveRegion="polite" style={{ flex: 1, lineHeight: 21 }}>{undo.text}</T>
+      <Press label="تراجع عن الإزالة" onPress={undo.back} testID="cart-undo-back" style={{ minHeight: 44, paddingHorizontal: 12 }}>
+        <View style={[rtlRow, { gap: 6 }]}><Undo2 size={17} color={theme.brand} /><T size={14} bold color={theme.brand}>تراجع</T></View>
+      </Press>
+    </Animated.View>
   );
 }

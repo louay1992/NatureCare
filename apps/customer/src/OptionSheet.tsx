@@ -32,7 +32,7 @@ export function OptionSheet({ store, entry, open, close, add }: {
           const on = option?.id === o.id, cost = optionPrice(store, p, o);
           return (
             <Pressable key={o.id} disabled={!o.available || cost == null} onPress={() => setChosen({ of: p.id, id: o.id })} accessibilityRole="radio" testID={`choose-${o.id}`}
-              accessibilityState={{ checked: on, disabled: !o.available }} accessibilityLabel={[o.value, cost != null ? money(cost) : null, o.available ? null : "نفد حالياً"].filter(Boolean).join("، ")}
+              accessibilityState={{ checked: on, disabled: !o.available }} aria-checked={on} accessibilityLabel={[o.value, cost != null ? money(cost) : null, o.available ? null : "نفد حالياً"].filter(Boolean).join("، ")}
               style={({ pressed }) => [rtlRow, { gap: 12, minHeight: 72, padding: 8, borderWidth: on ? 2 : 1, borderColor: on ? theme.brand : theme.line, backgroundColor: on ? theme.brandSoft : theme.surface,
                 opacity: o.available ? (pressed ? 0.8 : 1) : 0.55, ...leaf(16) }]}>
               <Photo uri={pictureOf(p, o)} style={{ width: 54, height: 54, ...leaf(12) }} />

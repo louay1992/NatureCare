@@ -69,14 +69,16 @@ test("two pieces, their total, delete and undo, then her area and its fee; the s
   const value = page.locator('[data-testid^="cart-qty-"][data-testid$="-value"]').first();
   assert.equal((await value.innerText()).trim(), "٢");
   assert.match(await starts("cart-sum-").first().innerText(), /١١٦/);
-  // The keyboard stays inside the cart («تراجع» over it included), and the window over it closes first.
-  const inside = () => page.evaluate(() => document.activeElement?.closest('[role="dialog"]')?.getAttribute("aria-label") ?? (document.activeElement?.dataset.testid === "toast-action" ? "تراجع" : null));
+  // The keyboard stays inside the cart, its «تراجع» included, and the window over it closes first.
+  const inside = () => page.evaluate(() => document.activeElement?.closest('[role="dialog"]')?.getAttribute("aria-label") ?? null);
   assert.equal(await inside(), "السلة");
-  const held = async (undo) => { const seen = new Set(); for (let i = 0; i < 12; i++) { await page.keyboard.press("Tab"); seen.add(await inside()); } assert.deepEqual([...seen].sort(), undo ? ["السلة", "تراجع"].sort() : ["السلة"]); };
-  await held(false);
+  const held = async () => { const seen = new Set(); for (let i = 0; i < 12; i++) { await page.keyboard.press("Tab"); seen.add(await inside()); } assert.deepEqual([...seen].sort(), ["السلة"]); };
+  await held();
   await starts("cart-remove-").first().click();
   await id("cart-empty").waitFor();
-  await held(true);
+  assert.match(await id("cart-undo").innerText(), /أزلنا/);
+  assert.equal(await page.getByTestId("toast-action").count(), 0, "said once, in the cart, never over it");
+  await held();
   await page.getByRole("button", { name: /تراجع/ }).first().click();
   assert.equal((await value.innerText()).trim(), "٢");
   const fee = await id("cart-delivery-fee").count() ? await id("cart-delivery-fee").innerText() : "";

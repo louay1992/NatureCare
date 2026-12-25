@@ -4,7 +4,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ScrollView, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { underBar } from "./identity";
+import { underBar } from "./barShape";
 
 /** How far the page is and how tall its window is, kept outside React: a scroll draws nothing by itself. */
 function createBus(first: number) {

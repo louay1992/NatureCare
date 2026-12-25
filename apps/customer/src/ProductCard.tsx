@@ -20,7 +20,7 @@ import { OfferMark } from "./offerView";
 import { Photo } from "./Photo";
 import { QtyStepper } from "./QtyStepper";
 import { arrivePicture, hasPicture, leavePicture } from "./sharedPicture";
-import { Press, PressIcon, SaveHeart, T, rtlRow } from "./ui";
+import { Press, PressIcon, SaveHeart, T, isOn, rtlRow } from "./ui";
 
 export const ACT = 44;
 /** Two lines of name and one of brand and size. */
@@ -123,7 +123,7 @@ function Corner({ top, onPress, label, children, selected, testID, bubble }: {
 }) {
   const theme = useUITheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} testID={testID}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} {...isOn(selected)} testID={testID}
       style={{ position: "absolute", left: 4, top, width: ACT, height: ACT, alignItems: "center", justifyContent: "center" }}>
       {({ pressed }) => (
         <PressIcon pressed={pressed} to={0.9}><View style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.94)", borderWidth: 1, borderColor: theme.line,

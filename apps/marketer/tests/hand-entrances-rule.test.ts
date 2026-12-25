@@ -20,6 +20,7 @@ const reviewed: Reviewed[] = [
   [kit + "Brand.tsx", "StoreButton", "press", 1, "the press itself, following the finger"],
   [kit + "Celebration.tsx", "WaitingDots", "d", 2, "decoration: three dots breathing beside the waiting label"],
   [kit + "Celebration.tsx", "CelebrationWindow", "ring", 2, "decoration: a ring that breathes out and leaves"],
+  [kit + "ChangesBar.tsx", "ChangesFlower", "leaf", 1, "decoration: the logo's leaves beside the count, hidden from screen readers; the words carry the number"],
   [kit + "ChangesBar.tsx", "run", "value", 1, "the bar's exits and its lift; what must be read there lands through landRun"],
   [kit + "Choice.tsx", "ChoiceCard", "dot", 1, "a mark that follows a state; the card's border says it too"],
   [kit + "CustomerChannelMark.tsx", "Bag", "shown", 1, "decoration: the channel's icon; its name stands beside it"],

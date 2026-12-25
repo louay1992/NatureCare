@@ -31,7 +31,7 @@ export function StatePanel({ icon, title, body, tone = "neutral", action, testID
       {!!icon && <View accessible={false} importantForAccessibility="no-hide-descendants"
         style={{ width: 60, height: 60, borderRadius: theme.radius.md, borderCurve: "continuous", backgroundColor: tile, alignItems: "center", justifyContent: "center" }}>{icon}</View>}
       <Text accessibilityRole="header" selectable={tone === "problem"} maxFontSizeMultiplier={1.6}
-        style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: Math.round(18 * scale),
+        style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700", fontSize: Math.round(18 * scale),
           lineHeight: Math.round(28 * scale), textAlign: "center", writingDirection: "rtl" }}>{title}</Text>
       {!!body && <Text selectable={tone === "problem"} maxFontSizeMultiplier={1.6}
         style={{ color: theme.inkSoft, fontFamily: theme.font.regular, fontSize: Math.round(14 * scale), lineHeight: Math.round(23 * scale),

@@ -1,14 +1,13 @@
-// The app's signature: when a product reaches her cart, one petal of the company's flower leaves the button she pressed
+// The app's signature: when a product reaches her cart, one leaf of the company's logo leaves the button she pressed
 // and settles on the bag, and the count changes as it lands. It is the add's only motion (no bounce of the card, no toast
 // over it), and the cart itself has changed already: the petal shows it, it never carries it. Many quick adds send one
 // petal at a time; the count always lands on what the cart holds. Reduced motion: the count simply changes.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Platform } from "react-native";
+import { AccessibilityInfo, Image, Platform } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import Svg, { Path } from "react-native-svg";
-import { FLOWER_GREEN, FLOWER_PIECES } from "@naturecare/ui/src/flower";
 import { useReduceMotion } from "@naturecare/ui/src/theme";
 import { motion, type ViewNode } from "./identity";
+import { logoArt } from "./logoArt";
 
 type Point = { x: number; y: number };
 type Flight = Point & { key: number; to: Point };
@@ -94,15 +93,9 @@ function FlyingPetal({ flight, land }: { flight: Flight; land: () => void }) {
   );
 }
 
-/** One leaf of the logo, exactly as it is drawn there, framed on its own (its path is absolute, so its points frame it). */
-const LEAF = FLOWER_PIECES[2];
-const FRAME = (() => {
-  const n = LEAF.match(/-?\d+(?:\.\d+)?/g)!.map(Number), xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], side = Math.max(x1 - x0, y1 - y0);
-  return `${(x0 + x1 - side) / 2} ${(y0 + y1 - side) / 2} ${side} ${side}`;
-})();
-export function PetalMark({ size, color = FLOWER_GREEN }: { size: number; color?: string }) {
-  return <Svg width={size} height={size} viewBox={FRAME}><Path d={LEAF} fill={color} /></Svg>;
+/** One leaf cut from the logo itself (scripts/logo-art.py). It travels inside the program: it is there at the first add. */
+export function PetalMark({ size }: { size: number }) {
+  return <Image source={logoArt.leaf} accessible={false} alt="" fadeDuration={0} style={{ width: size, height: size }} />;
 }
 
 /** The count beside a bag, held while a petal is on its way to it, and said once to a screen reader when it changes. */

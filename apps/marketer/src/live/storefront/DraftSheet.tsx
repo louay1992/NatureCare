@@ -92,7 +92,7 @@ export function DraftSheet<T>({ title, draft, onClose, applyTitle, idle, note, v
           ? <LeavePrompt busy={draft.busy} count={draft.count} apply={apply} stay={() => setLeftWith(null)} leave={onLeaving} />
           // On the way into the question the bar fades out (150ms) instead of vanishing.
           : <Animated.View exiting={quietOut} layout={glide}>
-            <ChangesBar count={draft.count} disabled={draft.busy} onDiscard={draft.discard} onReview={() => { draft.clearError(); setReviewing(true); }}
+            <ChangesBar count={draft.count} changes={draft.changes} onUndo={draft.undo} disabled={draft.busy} onDiscard={draft.discard} onReview={() => { draft.clearError(); setReviewing(true); }}
               idle={<Txt kind="caption" tone="soft" style={styles.idle}>{idle}</Txt>} />
           </Animated.View>}
       </>}>

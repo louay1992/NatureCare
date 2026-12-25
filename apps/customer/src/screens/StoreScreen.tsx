@@ -100,7 +100,7 @@ export function StoreScreen(props: StoreScreenProps) {
         </View>
       </ScrollPage>
       <FilterSheet open={filtering} close={closeFilters} store={store} catalog={catalog} found={found} view={view} setView={setView} province={province}
-        chooseArea={props.openArea && (() => { setFiltering(false); props.openArea!(); })} />
+        chooseArea={props.openArea} />
     </View>
   );
 }

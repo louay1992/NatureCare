@@ -79,7 +79,7 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
   }, []);
   const figure = useMemo<TextStyle>(() => ({
     fontSize, color, textAlign: "center", fontVariant: ["tabular-nums"],
-    fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
+    fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700",
   }), [fontSize, color, theme.font.bold]);
   const look: Look = { height, fontSize, color, drum, shade, figure, padX: drum ? Math.max(2, Math.round(fontSize * 0.12)) : 0, gap: drum ? 2 : 0, pace,
     glyph: glyphs(numerals), proportional: numerals === "arabic" };

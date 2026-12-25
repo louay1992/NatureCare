@@ -180,7 +180,7 @@ function Body({ store, entry, cart, moves, area, openArea, openCart, openProduct
           {product.options.map((o) => {
             const on = o.id === optionId, picture = o.media.length > 0;
             return (
-              <Pressable key={o.id} onPress={() => { setOptionId(o.id); setAsked(false); }} disabled={!o.available} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !o.available }} testID={`option-${o.id}`}
+              <Pressable key={o.id} onPress={() => { setOptionId(o.id); setAsked(false); }} disabled={!o.available} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !o.available }} aria-checked={on} testID={`option-${o.id}`}
                 accessibilityLabel={o.available ? o.value : `${o.value}، نفد حالياً`}
                 style={({ pressed }) => [rtlRow, { gap: 8, minHeight: 48, paddingHorizontal: picture || o.swatch ? 6 : 14, paddingLeft: 14, borderWidth: on ? 2 : 1, borderColor: on ? theme.brand : theme.line, backgroundColor: on ? theme.brandSoft : theme.surface,
                   opacity: o.available ? (pressed ? 0.7 : 1) : 0.5, ...leaf(round.button) }]}>

@@ -34,7 +34,7 @@ export function Stepper({ steps, current, onStep }: { steps: string[]; current: 
       <View testID="step-track" accessibilityRole="progressbar" accessibilityValue={value} {...aria} accessibilityLabel={value.text}
         onLayout={(e) => measure(e.nativeEvent.layout.width)} style={{ paddingVertical: 6, gap: 8 }}>
         <View style={{ flexDirection: "row-reverse", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <Text style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: 15, lineHeight: 22, writingDirection: "rtl", flexShrink: 1 }}>{steps[current]}</Text>
+          <Text style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700", fontSize: 15, lineHeight: 22, writingDirection: "rtl", flexShrink: 1 }}>{steps[current]}</Text>
           <Text style={{ color: theme.inkSoft, fontFamily: theme.font.regular, fontSize: 12, lineHeight: 18, writingDirection: "rtl" }}>{stepCaption(current, steps.length)}</Text>
         </View>
         <View style={{ flexDirection: "row-reverse", gap: 4 }}>
@@ -70,7 +70,7 @@ export function Stepper({ steps, current, onStep }: { steps: string[]; current: 
                 backgroundColor: done ? theme.successSoft : active ? theme.brand : theme.surface,
                 borderWidth: done || active ? 0 : 2, borderColor: theme.line, transform: [{ scale: active ? pulse : 1 }] }}>
                 {done ? <StateGlyph meaning="done" size={22} /> :
-                  <Text style={{ color: active ? theme.onBrand : theme.inkSoft, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: 14 }}>{arabicDigits(i + 1)}</Text>}
+                  <Text style={{ color: active ? theme.onBrand : theme.inkSoft, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700", fontSize: 14 }}>{arabicDigits(i + 1)}</Text>}
               </Animated.View>
               <Text numberOfLines={2} style={{ color: active ? theme.ink : theme.inkSoft, fontFamily: active ? theme.font.bold : theme.font.regular,
                 fontWeight: active && !theme.font.bold ? "700" : undefined, fontSize: 12, lineHeight: 17, textAlign: "center", writingDirection: "rtl", paddingHorizontal: 2 }}>{label}</Text>

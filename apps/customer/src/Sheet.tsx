@@ -10,6 +10,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import { curve } from "@naturecare/ui/src/motion";
+import { KeyboardRoom } from "@naturecare/ui/src/KeyboardRoom";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { useLayer } from "./history";
 import { useDialogFocus } from "./useDialogFocus";
@@ -63,14 +64,15 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
   const dim = useAnimatedStyle(() => ({ opacity: shown.get() * (1 - Math.max(0, pull.get()) / (tallness.get() * 1.6)) }));
   if (!mounted) return null;
   return (
-    <Over><View style={{ position: Platform.OS === "web" ? ("fixed" as never) : "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 40, justifyContent: wide ? "center" : "flex-end", alignItems: "center" }}
+    // The keyboard takes room from the sheet, never covers it: its field and its button stay above it.
+    <Over><KeyboardRoom reveal behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ position: Platform.OS === "web" ? ("fixed" as never) : "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 40, justifyContent: wide ? "center" : "flex-end", alignItems: "center" }}
       pointerEvents={open ? "auto" : "none"} testID={testID}>
       <Animated.View style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: theme.scrim }, dim]}>
         <Pressable style={{ flex: 1 }} onPress={close} accessibilityRole="button" accessibilityLabel={`إغلاق ${title}`} tabIndex={-1} />
       </Animated.View>
       <Animated.View ref={panel} accessibilityViewIsModal accessibilityRole={"dialog" as never} accessibilityLabel={title} tabIndex={-1}
         onLayout={(e) => { tallness.set(e.nativeEvent.layout.height); }}
-        style={[{ width: "100%", maxWidth: wide ? 520 : undefined, backgroundColor: theme.surface, maxHeight: window * (wide ? 0.86 : 0.92), ...(tall ? { height: window * (wide ? 0.86 : 0.92) } : {}),
+        style={[{ width: "100%", flexShrink: 1, maxWidth: wide ? 520 : undefined, backgroundColor: theme.surface, maxHeight: window * (wide ? 0.86 : 0.92), ...(tall ? { height: window * (wide ? 0.86 : 0.92) } : {}),
           borderTopLeftRadius: round.sheet, borderTopRightRadius: round.sheet, ...(wide ? { borderRadius: round.sheet } : {}), outlineStyle: "none" } as never, move]}>
         {/* Pulled a little too high, it shows more of itself under its edge, never the page behind. */}
         {!wide && <View pointerEvents="none" style={{ position: "absolute", top: "100%", left: 0, right: 0, height: 120, backgroundColor: theme.surface }} />}
@@ -86,6 +88,6 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
         <ScrollView style={{ flexGrow: tall ? 1 : 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 + (footer ? 0 : insets.bottom), gap: 16 }}>{children}</ScrollView>
         {!!footer && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 + insets.bottom, borderTopWidth: 1, borderTopColor: theme.line }}>{footer}</View>}
       </Animated.View>
-    </View></Over>
+    </KeyboardRoom></Over>
   );
 }

@@ -1,7 +1,7 @@
 // Small pieces the store's screens share, on top of the kit (@naturecare/ui): the page frame, buttons, chips, the search
 // field, her photos, and the honest line that says what this build is.
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Image, Pressable, TextInput, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { Animated, Image, Platform, Pressable, TextInput, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Heart, Search, X } from "lucide-react-native";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
@@ -33,12 +33,15 @@ export function Press({ onPress, label, hint, children, style, disabled, testID,
   const [scale] = useState(() => new Animated.Value(1));
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}
-      accessibilityState={{ disabled: !!disabled, selected }} testID={testID} hitSlop={4}
+      accessibilityState={{ disabled: !!disabled, selected }} {...isOn(selected)} testID={testID} hitSlop={4}
       onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.feedback, reduced)}>
       <Animated.View style={[{ minHeight: 44, justifyContent: "center", opacity: disabled ? 0.5 : 1, transform: [{ scale }] }, style]}>{children}</Animated.View>
     </Pressable>
   );
 }
+
+/** A button that is on: React Native Web does not pass accessibilityState on, so a browser's screen reader is told here. */
+export const isOn = (on?: boolean) => (Platform.OS === "web" && on != null ? { "aria-pressed": on } as object : {});
 
 /** For a control whose body must hold still (a tab, the end of a stepper): only its icon answers the finger. */
 export function PressIcon({ pressed, to = 0.86, children }: { pressed: boolean; to?: number; children: ReactNode }) {

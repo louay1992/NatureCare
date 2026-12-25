@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Animated, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronRight, MapPin, TriangleAlert } from "lucide-react-native";
+import { ChangesBar } from "@naturecare/ui/src/ChangesBar";
 import { KeyboardRoom } from "@naturecare/ui/src/KeyboardRoom";
 import { Landing } from "@naturecare/ui/src/Landing";
 import { OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
@@ -503,7 +504,8 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
           {ok && <T size={12} color={theme.inkSoft} center testID="checkout-validity">
             نتحقق من السعر مرة أخيرة حين تؤكد، ولا نغيّره دون موافقتك · الدفع عند الاستلام
           </T>}
-          {changed ? <PrimaryButton testID="checkout-see-change" label="راجع السعر الجديد أولاً" onPress={showChange} />
+          {changed ? <ChangesBar count={differences(changed.before, changed.after).length} numerals="arabic" changes={priceMoves(changed)}
+              action={{ label: "راجع السعر الجديد", onPress: showChange, testID: "checkout-see-change" }} />
           : places && !area ? <PrimaryButton testID="checkout-choose-area" label="اختر المنطقة أولاً" onPress={showPlace} />
           : <PrimaryButton testID="checkout-confirm" disabled={!ok || sending || quoting || short.length > 0}
             label={sending ? "نرسل طلبك…" : ok ? `${testOrders() ? "أكّد الطلب التجريبي" : "أكّد الطلب"} · ${money(ok.total)}` : "أكّد الطلب"} onPress={() => void confirm()} />}
@@ -695,6 +697,9 @@ function Summary({ quote, quoting, error, needArea, needDoor, again }: {
     </Animated.View>
   );
 }
+
+/** What moved since her quote, as the bar lists it: hers to read, not to take back. */
+const priceMoves = (changed: Changed) => differences(changed.before, changed.after).map((d, i) => ({ key: `${i}`, label: d.label, before: d.before == null ? "—" : money(d.before), after: d.after == null ? "أُزيل" : money(d.after) }));
 
 function ChangedPanel({ changed, accept }: { changed: Changed; accept: () => void }) {
   const theme = useUITheme();

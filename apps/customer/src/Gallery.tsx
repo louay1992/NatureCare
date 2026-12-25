@@ -59,7 +59,7 @@ export function Gallery({ id, media, name, frame }: { id: string; media: Media[]
         </View>}
       </View>
       {items.length > 1 && <View style={[rtlRow, { gap: 8, flexWrap: "wrap", justifyContent: "center" }]} accessibilityRole={"tablist" as never} accessibilityLabel="صور المنتج">
-        {items.map((m, i) => <Pressable key={`${m.url}-${i}`} onPress={() => go(i)} accessibilityRole={"tab" as never} accessibilityLabel={m.kind === "video" ? "فيديو" : `صورة ${i + 1}`} accessibilityState={{ selected: i === at }} testID={`media-${i}`}
+        {items.map((m, i) => <Pressable key={`${m.url}-${i}`} onPress={() => go(i)} accessibilityRole={"tab" as never} accessibilityLabel={m.kind === "video" ? "فيديو" : `صورة ${i + 1}`} accessibilityState={{ selected: i === at }} aria-selected={i === at} testID={`media-${i}`}
           style={{ width: 56, height: 56, overflow: "hidden", borderWidth: 2, borderColor: i === at ? theme.brand : theme.line, ...leaf(14) }}>
           <Photo uri={still(m)} style={{ width: "100%", height: "100%" }} />
           {m.kind === "video" && <Center><Play size={18} color={theme.brand} fill={theme.brand} /></Center>}

@@ -4,7 +4,7 @@ import React from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import { ChevronRight, MapPin, MessageCircle, SlidersHorizontal } from "lucide-react-native";
 import { CountBadge } from "@naturecare/ui/src/CountBadge";
-import { NatureCareFlower } from "@naturecare/ui/src/Flower";
+import { AnimatedLogo } from "@naturecare/ui/src/AnimatedLogo";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { productsText, storeTitle } from "./format";
 import { leaf, wordmark } from "./identity";
@@ -13,13 +13,14 @@ import { Column, IconButton, Press, SearchField, T, rtlRow } from "./ui";
 
 export const HEAD = 60, SEARCH = 60;
 
-/** Beside the conversation's button there is room for the store's name alone; its hours stand at the conversation's own head. */
+/** The logo opens leaf by leaf on the first store of a visit, once; after that it simply stands there.
+ *  Beside the conversation's button there is room for the store's name alone; its hours stand at the conversation's own head. */
 export function BrandRow({ name, photo, hours, chat }: { name: string; photo?: string; hours?: string; chat?: { open: () => void; unread: number } }) {
   const theme = useUITheme();
   return (
     <Column style={{ height: HEAD, justifyContent: "center" }}>
       <View style={[rtlRow, { gap: 10 }]} testID="store-cover">
-        {photo ? <Photo uri={photo} fit="cover" style={{ width: 40, height: 40, ...leaf(14) }} first /> : <NatureCareFlower size={38} side={false} label="" />}
+        {photo ? <Photo uri={photo} fit="cover" style={{ width: 40, height: 40, ...leaf(14) }} first /> : <AnimatedLogo size={38} label="" once="customer-store" />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <T size={18} color={theme.brand} numberOfLines={1} fixed style={{ fontFamily: wordmark, lineHeight: 22 }}>NatureCare</T>
           <T size={13} color={theme.inkSoft} numberOfLines={1} accessibilityRole="header" style={{ lineHeight: 18 }}>{[storeTitle(name), chat ? null : hours].filter(Boolean).join(" · ")}</T>

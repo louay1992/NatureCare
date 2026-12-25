@@ -67,7 +67,7 @@ test("the first journey: link → store → product → option → cart that sur
   const again = await context.newPage();
   await again.goto(`${BASE}/s/${stores.sara}`);
   await id(again, "tab-cart").waitFor();
-  assert.match(await id(again, "tab-cart").innerText(), /السلة/);
+  assert.match(await id(again, "tab-cart").getAttribute("aria-label"), /السلة، قطعة/);
   await id(again, "tab-cart").click();
   await again.waitForURL(/\?cart/);
   await id(again, `cart-line-${ROSE}:${ROSE}`).waitFor();
@@ -208,7 +208,7 @@ test("a pinned product without a photo shows the flower, as the grid does, not a
   await page.goto(`${BASE}/s/${stores.sara}`);
   await id(page, `pin-${ROSE}`).waitFor();
   assert.equal(await id(page, `pin-${ROSE}`).locator('[data-testid="picture-placeholder"]').count(), 1);
-  assert.equal(await id(page, `pin-${ROSE}`).locator("img").count(), 0);
+  assert.equal(await id(page, `pin-${ROSE}`).locator('img:not([src^="data:image/webp"])').count(), 0, "only the logo stands there");
   await shot(page, "390-pin-no-photo");
   await context.close();
 });
@@ -389,4 +389,135 @@ test("a line taken out of the cart lets the ones under it glide to their place, 
   assert.equal(await lines.count(), 1);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test("several products taken out are one line above the total, over nothing, and one «تراجع» brings them all back", async () => {
+  const { context, page, errors } = await phone(360, 740);
+  for (const product of [ROSE, OIL]) {
+    await page.goto(`${BASE}/s/${stores.sara}/p/${product}`);
+    await add(page);
+    await id(page, "product-view-cart").waitFor();
+    await page.waitForTimeout(300);
+  }
+  await id(page, "product-cart").click();
+  const lines = page.locator('[data-testid^="cart-line-"]');
+  await lines.nth(1).waitFor();
+  const names = await lines.evaluateAll((all) => all.map((el) => el.dataset.testid));
+  await page.locator('[data-testid^="cart-remove-"]').first().click();
+  await id(page, "cart-undo").waitFor();
+  assert.match(await id(page, "cart-undo").innerText(), /^أزلنا /);
+  await page.waitForTimeout(500);
+  // Nothing lies over the line that stays, its controls or the total; the notice is between the two.
+  const placed = await page.evaluate(() => {
+    const box = (q) => document.querySelector(q)?.getBoundingClientRect();
+    const line = box('[data-testid^="cart-line-"]'), undo = box('[data-testid="cart-undo"]'), pay = box('[data-testid="cart-checkout"]'), list = box('[data-testid="cart-lines"]');
+    const seen = document.elementFromPoint(line.x + line.width / 2, line.y + 20)?.closest('[data-testid^="cart-line-"]');
+    return { seen: !!seen, under: undo.top >= list.bottom - 0.5, above: undo.bottom <= pay.top, toasts: document.querySelectorAll('[data-testid="toast-action"]').length };
+  });
+  assert.deepEqual(placed, { seen: true, under: true, above: true, toasts: 0 });
+  await shot(page, "360-cart-undo");
+  await page.locator('[data-testid^="cart-remove-"]').first().click();
+  await id(page, "cart-empty").waitFor();
+  assert.equal((await page.getByTestId("cart-undo").count()), 1);
+  assert.match(await id(page, "cart-undo").innerText(), /أزلنا منتجين من السلة/);
+  await shot(page, "360-cart-undo-both");
+  await id(page, "cart-undo-back").click();
+  assert.deepEqual(await lines.evaluateAll((all) => all.map((el) => el.dataset.testid)), names, "each in the place it left");
+  assert.equal(await id(page, "cart-undo").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("the owner's logo opens in its three rings; when they cannot come, the whole logo stands there", async () => {
+  for (const lost of [false, true]) {
+    const { context, page, errors } = await phone();
+    if (lost) await page.route("**/assets/logo/**", (route) => route.abort());
+    await page.goto(`${BASE}/`);
+    await id(page, "home").waitFor();
+    await page.waitForTimeout(2200);
+    const drawn = await page.evaluate(() => [...document.querySelectorAll('[data-testid="home"] img')].map((img) => {
+      let seen = 1; for (let el = img; el; el = el.parentElement) seen *= Number(getComputedStyle(el).opacity) || (el === img ? 1 : 0);
+      return { kind: img.src.startsWith("data:") ? "whole" : /logo\/(\w+)/.exec(img.src)?.[1], ready: img.naturalWidth > 0, seen };
+    }));
+    assert.deepEqual(drawn, lost ? [{ kind: "whole", ready: true, seen: 1 }] : ["outer", "inner", "heart"].map((kind) => ({ kind, ready: true, seen: 1 })));
+    await shot(page, lost ? "390-door-whole" : "390-door-rings");
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test("her filters and her area wait in the «N تغييرات» bar: counted, read before and after, taken back one by one", async () => {
+  for (const [width, height] of [[320, 640], [390, 844], [1280, 860]]) {
+    const { context, page, errors } = await phone(width, height), bar = id(page, "changes-bar"), at = `${width}`;
+    await page.goto(`${BASE}/s/${stores.sara}?sec=all`);
+    await id(page, "open-filters").click();
+    const sheet = page.getByRole("dialog");
+    await sheet.waitFor();
+    assert.equal(await bar.count(), 0, `${at}: no bar before a change`);
+    await id(page, "filter-avail").click();
+    await bar.getByText("تغيير واحد", { exact: true }).waitFor();
+    await id(page, "sort-price_asc").click();
+    await bar.getByText("تغييران", { exact: true }).waitFor();
+    assert.doesNotMatch(page.url(), /avail|sort/, `${at}: nothing is applied yet`);
+    // The count opens the bar upwards: each change before and after, and everything whole inside the screen.
+    await id(page, "changes-bar-count").click();
+    await id(page, "changes-bar-list").getByText("الأقل سعراً", { exact: true }).waitFor();
+    assert.equal(await id(page, "changes-bar-count").getAttribute("aria-expanded"), "true");
+    await page.waitForTimeout(400);
+    for (const part of ["changes-bar-count", "changes-bar-discard", "filter-show"]) {
+      const b = await id(page, part).boundingBox();
+      assert.ok(b.x >= 0 && b.x + b.width <= width && b.y + b.height <= height && b.height >= 43.5, `${at} ${part}: ${JSON.stringify(b)}`);
+      assert.ok(await id(page, part).evaluate((e) => [...e.querySelectorAll("div"), e].every((n) => n.scrollWidth <= n.clientWidth + 1)), `${at} ${part}: its words are whole`);
+    }
+    await shot(page, `changes-${width}`);
+    await page.getByRole("button", { name: "التراجع عن تغيير الترتيب", exact: true }).click();
+    await bar.getByText("تغيير واحد", { exact: true }).waitFor();
+    await id(page, "changes-bar-discard").click();
+    await bar.waitFor({ state: "detached" });
+    assert.notEqual(await id(page, "filter-avail").getAttribute("aria-selected"), "true");
+    // Left without applying: the list is as it was, and one press applies what she had chosen.
+    await id(page, "filter-avail").click();
+    await bar.waitFor();
+    await id(page, "filter-sheet-close").click();
+    await sheet.waitFor({ state: "detached" });
+    assert.doesNotMatch(page.url(), /avail/, `${at}: closing applies nothing`);
+    await page.getByRole("button", { name: "طبّق", exact: true }).click();
+    await page.waitForURL(/avail/);
+    await id(page, "open-filters").click();
+    await sheet.waitFor();
+    await id(page, "filter-clear").click();
+    await id(page, "filter-show").click();
+    await sheet.waitFor({ state: "detached" });
+    await page.waitForURL((u) => !/avail/.test(u.href));
+
+    // The first area is taken at once; another in its place shows both with their fees and waits for her yes.
+    await page.goto(`${BASE}/s/${stores.sara}`);
+    await id(page, "open-area").click();
+    await sheet.waitFor();
+    const areas = page.locator('[data-testid^="area-"][role="button"]:not([aria-disabled="true"]):not([data-testid="area-sheet-close"]):not([data-testid="area-back"])');
+    await areas.first().click();
+    await id(page, "area-back").waitFor();
+    const first = (await areas.first().getAttribute("aria-label")).split("،")[0];
+    await areas.first().click();
+    await sheet.waitFor({ state: "detached" });
+    await id(page, "open-area").getByText(first).waitFor();
+    await id(page, "open-area").click();
+    await sheet.waitFor();
+    assert.equal(await bar.count(), 0);
+    await id(page, "area-clear").click();
+    await bar.getByText("تغيير واحد", { exact: true }).waitFor();
+    await id(page, "changes-bar-count").click();
+    assert.match(await id(page, "changes-bar-list").innerText(), new RegExp(`${first}[\\s\\S]*بلا منطقة`));
+    await shot(page, `changes-area-${width}`);
+    await id(page, "area-sheet-close").click();
+    await sheet.waitFor({ state: "detached" });
+    await id(page, "open-area").getByText(first).waitFor();
+    await id(page, "open-area").click();
+    await id(page, "area-clear").click();
+    await id(page, "area-apply").click();
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(await id(page, "open-area").getByText(first).count(), 0, `${at}: her yes takes the area off`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });

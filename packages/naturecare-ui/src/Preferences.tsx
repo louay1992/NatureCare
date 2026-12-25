@@ -25,7 +25,7 @@ import { Chevron, digits, rtlRow, T, touch } from "./internal";
 import { Segmented, type SegmentOption } from "./Segmented";
 import { ChangesBar } from "./ChangesBar";
 import { PendingDot } from "./PendingDot";
-import { changesCount } from "./draft";
+import { changesCount, type Change } from "./draft";
 import { kitShadow } from "./shadow";
 
 export type PrefSectionItem<K extends string> = {
@@ -236,8 +236,10 @@ type BarState = "idle" | "busy";
  * apply and leave, leave without saving, or keep editing. `apply` saves (and rejects with a message on failure); it
  * receives the point that was pressed, for a reveal that starts there.
  */
-export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, onLeft, onStay, testID = "prefs-footer" }: {
+export function PrefDraftFooter({ changes, list, onUndo, onReview, onDiscard, apply, leaving, onLeft, onStay, testID = "prefs-footer" }: {
   changes: number;
+  /** The changes themselves, when they are all of the `changes`: the bar then opens on them (ChangesBar). */
+  list?: Change[]; onUndo?: (key: string) => void;
   onReview: () => void;
   onDiscard: () => void;
   apply: (at: { x: number; y: number }) => Promise<void>;
@@ -331,7 +333,7 @@ export function PrefDraftFooter({ changes, onReview, onDiscard, apply, leaving, 
           </Pressable>
         </Animated.View>
       ) : (
-        <ChangesBar count={wanted ? changes : lastCount} onDiscard={onDiscard} onReview={onReview} disabled={busy} />
+        <ChangesBar count={wanted ? changes : lastCount} onDiscard={onDiscard} onReview={onReview} disabled={busy} changes={list} onUndo={onUndo} />
       )}
     </Animated.View>
   );

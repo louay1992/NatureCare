@@ -266,7 +266,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
   const [choosing, setChoosing] = useState<string | null>(null);
   const [choosingOpen, setChoosingOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
-  const moves = useCartMoves(shown, cart);
+  const { moves, undo } = useCartMoves(shown, cart, cartOpen);
   const choose = useCallback((id: string) => { setChoosing(id); setChoosingOpen(true); }, []);
   // Her conversation with this store's seller: one channel while the store is on this page (useChat.ts).
   const talking = route.kind === "chat";
@@ -406,7 +406,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
         <OptionSheet store={read} entry={choosing ? catalogOf(read.products).byId.get(choosing) ?? null : null} open={choosingOpen} close={() => setChoosingOpen(false)}
           add={(id, option, node) => { if (moves.add(id, option, 1, node)) setChoosingOpen(false); }} />
         {/* On to the checkout the cart closes behind it (its own 200 ms exit), not with a cut. */}
-        <CartSheet open={cartOpen} close={closeCart} store={forCart} cart={cart} moves={moves} area={area} openArea={openArea}
+        <CartSheet open={cartOpen} close={closeCart} store={forCart} cart={cart} moves={moves} undo={undo} area={area} openArea={openArea}
           checkout={canOrder() ? checkout : undefined}
           openProduct={(id) => go({ kind: "product", code, id, view: {} }, "replace")} />
         <InstallSheet open={installing} close={() => setInstalling(false)} install={install} address={typeof window !== "undefined" && window.location ? `${window.location.origin}/s/${code}` : ""} />

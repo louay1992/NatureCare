@@ -7,6 +7,7 @@
 import type { ComponentRef } from "react";
 import { Platform, type View, type ViewStyle } from "react-native";
 import type { UITheme } from "@naturecare/ui/src/theme";
+import { logoArt } from "./logoArt";
 
 export const leaf = (r: number): ViewStyle => ({ borderRadius: r, borderBottomLeftRadius: Math.max(3, Math.round(r / 3)) });
 /** The same leaf turned to the other side: the customer's own bubble, a tag on the right edge. */
@@ -26,15 +27,13 @@ export const latinFace = Platform.OS === "web" ? LATIN.slice(2) : undefined;
 export const wordmark = face("Wordmark");
 
 export const customerTheme: Partial<UITheme> = {
+  // The owner's logo of 25 December 2026, wherever the kit draws the flower.
+  logo: logoArt,
   surface: "#ffffff", surfaceAlt: "#f2f5ec", line: "#e3e9db",
   font: { regular: face("Arabic"), bold: face("ArabicBold"),
     // For the Latin letters of a bold line, which fall to the system's face; the page forbids thickening the Arabic one.
     boldWeight: Platform.OS === "web" ? "700" : undefined },
 };
-
-/** The bottom bar's height without the phone's own inset, and what a scrolling page leaves free above it. */
-export const BAR = 62;
-export const underBar = (inset: number) => BAR + inset + 24;
 
 /** A segmented choice in the leaf's shape. */
 export const segments = { track: leaf(round.button + 4), pill: leaf(round.button) };

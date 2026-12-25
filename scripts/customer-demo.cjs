@@ -10,7 +10,7 @@ execFileSync("npx", ["expo", "export", "--platform", "web", "--output-dir", buil
   env: { ...process.env, EXPO_NO_TELEMETRY: "1", EXPO_PUBLIC_STORE_ENV: "preview", EXPO_PUBLIC_SUPABASE_URL: "https://demo.naturecare.invalid", EXPO_PUBLIC_SUPABASE_ANON_KEY: "demo", EXPO_PUBLIC_ORDERS_OPEN: "0" } });
 const js = path.join(built, "_expo/static/js/web"), entry = fs.readdirSync(js).find((f) => f.endsWith(".js"));
 const code = fs.readFileSync(path.join(js, entry), "utf8")
-  .replace(/"(\/assets\/[^"]+\.woff2)"/g, (_, file) => `"data:font/woff2;base64,${fs.readFileSync(path.join(built, file)).toString("base64")}"`);
+  .replace(/"(\/assets\/[^"]+\.(?:woff2|webp))"/g, (_, file) => `"data:${file.endsWith("webp") ? "image/webp" : "font/woff2"};base64,${fs.readFileSync(path.join(built, file)).toString("base64")}"`);
 if (/"\/assets\//.test(code)) throw new Error("an asset is still read from a file");
 let page = fs.readFileSync(path.join(built, "index.html"), "utf8")
   .replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\s*/g, "").replace(/\s*document\.querySelector\('link\[rel="manifest"\]'\)[^;]*;/, " ;")
