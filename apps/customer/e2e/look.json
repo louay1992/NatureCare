@@ -1,0 +1,196 @@
+{
+ "360": {
+  "guide-colours": [
+   "الألوان | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold"
+  ],
+  "guide-type": [
+   "الكتابة | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold"
+  ],
+  "guide-buttons": [
+   "الأزرار | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "أضف إلى السلة، ٢٬٣٦٠ ل.س | 328 | 52 | rgba(0, 0, 0, 0) | 0px | 16px rgb(255, 250, 240) ArabicBold",
+   "عرض السلة | 328 | 52 | rgba(0, 0, 0, 0) | 0px | 16px rgb(15, 74, 43) ArabicBold",
+   "غير متاح الآن | 328 | 52 | rgba(0, 0, 0, 0) | 0px | 16px rgb(255, 250, 240) ArabicBold",
+   "الكل | 56 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
+   "العناية بالشعر | 104 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) Arabic"
+  ],
+  "guide-stepper": [
+   "العدّاد | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "زد عدد منتج | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "أقل عدد من منتج | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "زد عدد منتج | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "أنقص عدد منتج | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "أقصى عدد من منتج: 5 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "أنقص عدد منتج | 44 | 44 | rgba(0, 0, 0, 0) | 0px | "
+  ],
+  "guide-cards": [
+   "بطاقة المنتج | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "card-guide-1 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "tile-guide-1 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "save-guide-1 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-1 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "add-guide-1 | 150 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
+   "card-guide-2 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "tile-guide-2 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "save-guide-2 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-2 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "card-qty-guide-2 | 150 | 44 | rgb(227, 239, 226) | 14px 14px 14px 5px | 17px rgb(15, 74, 43) ArabicBold",
+   "card-qty-guide-2-plus | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "card-qty-guide-2-value | 28 | 26 | rgba(0, 0, 0, 0) | 0px | 17px rgb(15, 74, 43) ArabicBold",
+   "card-qty-guide-2-minus | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "card-guide-3 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "tile-guide-3 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "save-guide-3 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-3 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "add-guide-3 | 150 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(15, 74, 43) ArabicBold",
+   "card-guide-4 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 12px rgb(13, 33, 22) ArabicBold",
+   "tile-guide-4 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 12px rgb(13, 33, 22) ArabicBold",
+   "offer-of-tile-guide-4 | 80 | 24 | rgb(247, 236, 211) | 12px | 12px rgb(13, 33, 22) ArabicBold",
+   "save-guide-4 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-4 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "add-guide-4 | 150 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
+   "card-guide-5 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 12px rgb(154, 91, 0) ArabicBold",
+   "tile-guide-5 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 12px rgb(154, 91, 0) ArabicBold",
+   "save-guide-5 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-5 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "add-guide-5 | 150 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(74, 98, 83) ArabicBold",
+   "card-guide-6 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "tile-guide-6 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "picture-placeholder | 148 | 148 | rgb(242, 245, 236) | 0px | ",
+   "save-guide-6 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-6 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "add-guide-6 | 150 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold"
+  ],
+  "guide-chips": [
+   "الأقسام المختارة | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "category-chips | 328 | 48 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
+   "cat-all | 56 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
+   "cat-a | 30 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "cat-b | 30 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "cat-c | 30 | 44 | rgba(0, 0, 0, 0) | 0px | "
+  ],
+  "guide-goal": [
+   "شريط الهدف | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "cart-threshold | 328 | 58 | rgb(242, 245, 236) | 16px | 13px rgb(20, 48, 31) ArabicBold",
+   "cart-threshold-next | 304 | 20 | rgba(0, 0, 0, 0) | 0px | 13px rgb(20, 48, 31) ArabicBold",
+   "cart-threshold-bar | 304 | 8 | rgba(0, 0, 0, 0) | 0px | "
+  ],
+  "guide-chat": [
+   "المحادثة | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold"
+  ],
+  "guide-fields": [
+   "الحقول | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "العنوان | 328 | 56 | rgb(255, 255, 255) | 16px | ",
+   "رقم الهاتف | 328 | 58 | rgb(255, 255, 255) | 16px | "
+  ],
+  "guide-states": [
+   "الحالات | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "حاول مجدداً | 304 | 52 | rgba(0, 0, 0, 0) | 0px | 16px rgb(15, 74, 43) ArabicBold",
+   "install-invite | 296 | 116 | rgb(242, 245, 236) | 20px 20px 20px 7px | 15px rgb(20, 48, 31) ArabicBold",
+   "install-later | 62 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(74, 98, 83) ArabicBold",
+   "install-open | 78 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold"
+  ],
+  "guide-sheet": [
+   "النافذة | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "guide-open-sheet | 328 | 52 | rgba(0, 0, 0, 0) | 0px | 16px rgb(15, 74, 43) ArabicBold"
+  ],
+  "guide-open-sheet": []
+ },
+ "390": {
+  "guide-colours": [
+   "الألوان | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold"
+  ],
+  "guide-type": [
+   "الكتابة | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold"
+  ],
+  "guide-buttons": [
+   "الأزرار | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "أضف إلى السلة، ٢٬٣٦٠ ل.س | 358 | 52 | rgba(0, 0, 0, 0) | 0px | 16px rgb(255, 250, 240) ArabicBold",
+   "عرض السلة | 358 | 52 | rgba(0, 0, 0, 0) | 0px | 16px rgb(15, 74, 43) ArabicBold",
+   "غير متاح الآن | 358 | 52 | rgba(0, 0, 0, 0) | 0px | 16px rgb(255, 250, 240) ArabicBold",
+   "الكل | 56 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
+   "العناية بالشعر | 104 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) Arabic"
+  ],
+  "guide-stepper": [
+   "العدّاد | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "زد عدد منتج | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "أقل عدد من منتج | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "زد عدد منتج | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "أنقص عدد منتج | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "أقصى عدد من منتج: 5 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "أنقص عدد منتج | 44 | 44 | rgba(0, 0, 0, 0) | 0px | "
+  ],
+  "guide-cards": [
+   "بطاقة المنتج | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "card-guide-1 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "tile-guide-1 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "save-guide-1 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-1 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "add-guide-1 | 150 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
+   "card-guide-2 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "tile-guide-2 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "save-guide-2 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-2 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "card-qty-guide-2 | 150 | 44 | rgb(227, 239, 226) | 14px 14px 14px 5px | 17px rgb(15, 74, 43) ArabicBold",
+   "card-qty-guide-2-plus | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "card-qty-guide-2-value | 28 | 26 | rgba(0, 0, 0, 0) | 0px | 17px rgb(15, 74, 43) ArabicBold",
+   "card-qty-guide-2-minus | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "card-guide-3 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "tile-guide-3 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "save-guide-3 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-3 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "add-guide-3 | 150 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(15, 74, 43) ArabicBold",
+   "card-guide-4 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 12px rgb(13, 33, 22) ArabicBold",
+   "tile-guide-4 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 12px rgb(13, 33, 22) ArabicBold",
+   "offer-of-tile-guide-4 | 80 | 24 | rgb(247, 236, 211) | 12px | 12px rgb(13, 33, 22) ArabicBold",
+   "save-guide-4 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-4 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "add-guide-4 | 150 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
+   "card-guide-5 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 12px rgb(154, 91, 0) ArabicBold",
+   "tile-guide-5 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 12px rgb(154, 91, 0) ArabicBold",
+   "save-guide-5 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-5 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "add-guide-5 | 150 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(74, 98, 83) ArabicBold",
+   "card-guide-6 | 150 | 296 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "tile-guide-6 | 150 | 246 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) ArabicBold",
+   "picture-placeholder | 148 | 148 | rgb(242, 245, 236) | 0px | ",
+   "save-guide-6 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "ask-guide-6 | 44 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "add-guide-6 | 150 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold"
+  ],
+  "guide-chips": [
+   "الأقسام المختارة | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "category-chips | 358 | 48 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
+   "cat-all | 56 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
+   "cat-a | 30 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "cat-b | 30 | 44 | rgba(0, 0, 0, 0) | 0px | ",
+   "cat-c | 30 | 44 | rgba(0, 0, 0, 0) | 0px | "
+  ],
+  "guide-goal": [
+   "شريط الهدف | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "cart-threshold | 358 | 58 | rgb(242, 245, 236) | 16px | 13px rgb(20, 48, 31) ArabicBold",
+   "cart-threshold-next | 334 | 20 | rgba(0, 0, 0, 0) | 0px | 13px rgb(20, 48, 31) ArabicBold",
+   "cart-threshold-bar | 334 | 8 | rgba(0, 0, 0, 0) | 0px | "
+  ],
+  "guide-chat": [
+   "المحادثة | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold"
+  ],
+  "guide-fields": [
+   "الحقول | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "العنوان | 358 | 56 | rgb(255, 255, 255) | 16px | ",
+   "رقم الهاتف | 358 | 58 | rgb(255, 255, 255) | 16px | "
+  ],
+  "guide-states": [
+   "الحالات | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "حاول مجدداً | 334 | 52 | rgba(0, 0, 0, 0) | 0px | 16px rgb(15, 74, 43) ArabicBold",
+   "install-invite | 326 | 116 | rgb(242, 245, 236) | 20px 20px 20px 7px | 15px rgb(20, 48, 31) ArabicBold",
+   "install-later | 62 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(74, 98, 83) ArabicBold",
+   "install-open | 78 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold"
+  ],
+  "guide-sheet": [
+   "النافذة | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
+   "guide-open-sheet | 358 | 52 | rgba(0, 0, 0, 0) | 0px | 16px rgb(15, 74, 43) ArabicBold"
+  ],
+  "guide-open-sheet": []
+ }
+}

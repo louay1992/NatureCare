@@ -152,34 +152,38 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
                 </View>
                 {!!said && <OfferNudgeLine text={said.text} reached={said.reached} icon={marks.icon} doneIcon={marks.doneIcon} testID={`cart-offer-${key}`} />}
                 {soldOut ? <MeaningBadge label="نفد حالياً · لا يدخل في الطلب" meaning="attention" style={{ alignSelf: "flex-end" }} />
-                  : <View style={[rtlRow, { justifyContent: "space-between", gap: 12 }]}>
+                  : <View style={[rtlRow, { justifyContent: "space-between", flexWrap: "wrap", columnGap: 12, rowGap: 8 }]}>
                     <QtyStepper qty={line.qty} max={product ? maxQty(product) : 20} name={short} testID={`cart-qty-${key}`} set={set} style={{ width: 148 }} />
-                    <T size={17} bold color={theme.brand} numberOfLines={1} testID={`cart-sum-${key}`} style={{ flexShrink: 1 }}>{money(line.price * line.qty)}</T>
+                    <T size={17} bold color={theme.brand} testID={`cart-sum-${key}`}>{money(line.price * line.qty)}</T>
                   </View>}
                 {!soldOut && !!product && line.qty >= maxQty(product) && <T size={12} color={theme.inkSoft}>هذا أقصى عدد في الطلب الواحد.</T>}
               </View>
             );
           })}
-        </ScrollView>
-        {cart.cart.lines.length > 0 && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 + insets.bottom, gap: 8, borderTopWidth: 1, borderTopColor: theme.line }}>
+          {/* Under her products and scrolled with them: what stays at the bottom is the total and the way on, so on a short
+              phone the lines keep most of the screen (e2e/look.e2e.cjs). */}
+          {cart.cart.lines.length > 0 && <View style={{ gap: 10, paddingTop: 2 }}>
           <ThresholdBar progress={thresholdProgress(cart.cart, cart.soldOut, store)} />
           <OfferSavingsMeter amount={saved} numerals="arabic" label="توفيرك التقديري مع العروض" testID="cart-offer-saving" />
           {!!(openArea || delivery) && <Pressable onPress={openArea} disabled={!openArea} accessibilityRole="button" testID="cart-area" accessibilityLabel={delivery && area?.chosen ? `التوصيل إلى ${area.chosen.name}: ${delivery}. تغيير المنطقة` : "حدّد منطقتك لتعرف رسوم التوصيل"}
             style={({ pressed }) => [rtlRow, { minHeight: 44, gap: 8, opacity: pressed ? 0.6 : 1 }]}>
             <MapPin size={18} color={theme.brand} />
-            <T size={14} bold={!area?.chosen} color={area?.chosen ? theme.ink : theme.brand} numberOfLines={1} style={{ flex: 1 }}>{area?.chosen ? `التوصيل إلى ${area.chosen.name}` : "حدّد منطقتك لتعرف رسوم التوصيل"}</T>
+            <T size={14} bold={!area?.chosen} color={area?.chosen ? theme.ink : theme.brand} style={{ flex: 1, lineHeight: 21 }}>{area?.chosen ? `التوصيل إلى ${area.chosen.name}` : "حدّد منطقتك لتعرف رسوم التوصيل"}</T>
             {!!delivery && <T size={14} bold testID="cart-delivery-fee">{delivery}</T>}
           </Pressable>}
-          <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
-            <T size={15} bold>{withDelivery ? "مجموع المنتجات" : "المجموع التقديري"}</T>
-            <T size={withDelivery ? 15 : 20} bold color={theme.brand} testID="cart-total">{money(total)}</T>
-          </View>
           {withDelivery != null && <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
-            <T size={15} bold>المجموع التقديري مع التوصيل</T><T size={20} bold color={theme.brand} testID="cart-total-delivery">{money(withDelivery)}</T>
+            <T size={14}>مجموع المنتجات</T><T size={14} bold testID="cart-total">{money(total)}</T>
           </View>}
           <T size={12} color={theme.inkSoft} testID="cart-delivery-note">{freeDelivery
             ? "التوصيل مجاني مع منتجات العرض في سلتك، والسعر النهائي يُحسب عند تأكيد الطلب."
             : withDelivery ? "السعر النهائي يُحسب عند تأكيد الطلب." : "السعر النهائي ورسوم التوصيل يُحسبان عند تأكيد الطلب حسب العنوان."}</T>
+          </View>}
+        </ScrollView>
+        {cart.cart.lines.length > 0 && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 + insets.bottom, gap: 8, borderTopWidth: 1, borderTopColor: theme.line }}>
+          <View style={[rtlRow, { justifyContent: "space-between", flexWrap: "wrap", columnGap: 8 }]}>
+            <T size={15} bold>{withDelivery != null ? "المجموع مع التوصيل" : "المجموع التقديري"}</T>
+            <T size={20} bold color={theme.brand} testID={withDelivery != null ? "cart-total-delivery" : "cart-total"}>{money(withDelivery ?? total)}</T>
+          </View>
           {checkout ? <PrimaryButton label={config.ordersOpen ? "متابعة الطلب" : "متابعة الطلب التجريبي"} onPress={checkout} testID="cart-checkout"
               disabled={orderableTotal(cart.cart, cart.soldOut) <= 0} />
             : <View testID="cart-orders-closed" style={{ backgroundColor: theme.goldSoft, borderRadius: theme.radius.md, padding: 12 }}>

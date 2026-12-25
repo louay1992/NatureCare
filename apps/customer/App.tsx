@@ -1,7 +1,7 @@
 // NatureCare's customer store (web first): a seller's link opens her store, its products and a cart kept on the device.
 // Orders stay closed until the owner opens the store (config.ordersOpen); every build says what it is at the top.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { useFonts } from "expo-font";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -53,24 +53,29 @@ import { addToCart, checkoutDraft, type ReorderOk } from "./src/reorder";
 import { keepCartLines, keepDraft, takeCartLines, useDraft, usePlaced, useReorder } from "./src/useReorder";
 import { useAccount } from "./src/useAccount";
 import { useChat } from "./src/useChat";
+import { fonts } from "./src/fonts";
 import { StaleLine } from "./src/orderParts";
 import { Column, PreviewBanner } from "./src/ui";
 import { useCart } from "./src/useCart";
 import { useMe, useOrder, useOrderList, useSignedIn } from "./src/useOrders";
 import { useStore } from "./src/useStore";
 
+/** The components' page (/guide): in a preview or local build; a production bundle does not carry it. */
+let Guide: React.ComponentType | null = null;
+if (process.env.EXPO_PUBLIC_STORE_ENV !== "production") Guide = require("./src/screens/GuideScreen").GuideScreen;
+const guide = Platform.OS === "web" && typeof location !== "undefined" && location.pathname === "/guide" ? Guide : null;
+
 export default function App() {
-  const [fonts] = useFonts({
-    Arabic: require("./assets/fonts/Arabic-Regular.ttf"),
-    ArabicBold: require("./assets/fonts/Arabic-Bold.ttf"),
-    Wordmark: require("./assets/fonts/PlayfairDisplay-Bold.ttf"),
-  });
+  const [ready] = useFonts(fonts);
+  // The page index.html drew while the app was on its way (its #nc-wait) steps aside once the words can be written.
+  useEffect(() => { if (ready && Platform.OS === "web") document.getElementById("nc-wait")?.remove(); }, [ready]);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <NatureCareUIProvider theme={customerTheme}>
           <ToastProvider>
-            <Page>{fonts ? <PetalProvider><Router /></PetalProvider> : null}</Page>
+            {/* On the web the app starts under it, so the store is read beside the faces, not after them. */}
+            <Page>{ready || Platform.OS === "web" ? <PetalProvider>{guide ? <>{React.createElement(guide)}<OverHost /></> : <Router />}</PetalProvider> : null}</Page>
           </ToastProvider>
         </NatureCareUIProvider>
       </SafeAreaProvider>

@@ -146,7 +146,7 @@ function Body({ store, entry, cart, moves, area, openArea, openCart, openProduct
         <View style={[rtlRow, { gap: 8, minHeight: 24, flexWrap: "wrap" }]}>
           {!!offers[0] && <OfferBadge label={offers[0].label} spoken={offers[0].spoken} tone={offers[0].tone} size="regular"
             icon={<OfferMark icon={offers[0].icon} size={13} color={offerInk(theme, offers[0].tone)} />} shineKey={offerKey} testID="product-offer-badge" />}
-          {!!brand && <Pressable onPress={() => brandKey && openList({ brand: brandKey })} accessibilityRole="link" accessibilityLabel={`كل منتجات ${brand}`} hitSlop={12} testID="product-brand">
+          {!!brand && <Pressable onPress={() => brandKey && openList({ brand: brandKey })} accessibilityRole="link" accessibilityLabel={`كل منتجات ${brand}`} testID="product-brand" style={{ minWidth: 44, minHeight: 44, marginVertical: -10, justifyContent: "center" }}>
             <T size={14} color={theme.brand} style={{ fontFamily: latinFace, fontWeight: "700", writingDirection: "ltr" }}>{brand}</T>
           </Pressable>}
           {!!parts.size && <T size={14} color={theme.inkSoft}>{arDigits(parts.size)}</T>}

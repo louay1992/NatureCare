@@ -151,7 +151,8 @@ function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss
         </View>
         {item.action && (
           <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { item.action?.onPress(); leave(); }}
-            style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: 12, borderRadius: theme.radius.sm, justifyContent: "center",
+            // 44 for a finger; the margins keep the toast as tall as it was with 40.
+            style={({ pressed }) => ({ minHeight: 44, minWidth: 44, marginVertical: -2, paddingHorizontal: 12, borderRadius: theme.radius.sm, justifyContent: "center",
               backgroundColor: pressed ? colors.fill : "transparent", transform: [{ scale: pressed ? 0.97 : 1 }] })}>
             <Text style={{ color: colors.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: 14 }}>{item.action.label}</Text>
           </Pressable>
