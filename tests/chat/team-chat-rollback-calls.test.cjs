@@ -67,7 +67,7 @@ test('after the rollback the old calls still work on data written while C1 was o
  await c.db.exec('reset role');
  await c.db.exec(`create schema supabase_migrations;create table supabase_migrations.schema_migrations(version text primary key,statements text[],name text);
   insert into supabase_migrations.schema_migrations(version) values ${[...C1,'20261220090000'].map(v=>`('${v}')`).join(',')}`);
- // The console's signals (20261225130000, then 20261224040000) are built on C1, so their rollbacks come first.
+ // The console's signals (20261225220000, then 20261224040000) are built on C1, so their rollbacks come first.
  await c.db.exec(fs.readFileSync(path.join(root,'docs/verification/console-stock-rollback.sql'),'utf8'));
  await c.db.exec(fs.readFileSync(path.join(root,'docs/verification/console-realtime-rollback.sql'),'utf8'));
  await c.db.exec(fs.readFileSync(path.join(root,'docs/verification/team-chat-realtime-rollback.sql'),'utf8'));

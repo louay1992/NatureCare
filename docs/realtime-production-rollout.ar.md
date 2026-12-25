@@ -333,7 +333,7 @@ node scripts/realtime-production-apply.cjs --rollback --out <مجلد مؤقت>/
 ### المستوى 3: نصوص التراجع المحروسة، بعكس الترتيب
 
 **قبلها، إذا كان ترحيل اللوحة `20261224040000` مطبّقًا:** يُشغَّل `docs/verification/console-realtime-rollback.sql` أولًا، ويسبقه
-`docs/verification/console-stock-rollback.sql` إذا كان `20261225130000` مطبّقًا أيضًا. مشغّلات
+`docs/verification/console-stock-rollback.sql` إذا كان `20261225220000` مطبّقًا أيضًا. مشغّلات
 اللوحة تعتمد على نواة محادثة الفريق، فيرفض تراجع المحادثة ولا يغيّر شيئًا ما دامت موجودة. التفاصيل في `docs/console-realtime.ar.md`.
 
 تولّدها `--rollback` من ملفات `docs/verification` الثلاثة كما هي، داخل حارس التطبيق نفسه. كل نص معاملة واحدة:

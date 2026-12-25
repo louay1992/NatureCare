@@ -1,4 +1,4 @@
--- Rollback of 20261225130000_console_live_stock.sql (docs/console-realtime.ar.md). Run only on the owner's decision,
+-- Rollback of 20261225220000_console_live_stock.sql (docs/console-realtime.ar.md). Run only on the owner's decision,
 -- through the normal md5-guarded path; tested on PGlite by tests/chat/live-console-stock-rollback.test.cjs.
 --
 -- After it the invoices, transfers, stock and home topics send nothing and cannot be joined: a page opened from then on
@@ -147,7 +147,7 @@ end $$;
 do $$
 begin
   if to_regclass('supabase_migrations.schema_migrations') is not null then
-    delete from supabase_migrations.schema_migrations where version = '20261225130000';
+    delete from supabase_migrations.schema_migrations where version = '20261225220000';
   end if;
 end $$;
 

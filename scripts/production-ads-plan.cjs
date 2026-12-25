@@ -305,11 +305,11 @@ laterConsoleFiles.push('20261224050500_customer_push_available.sql');
 laterConsoleFiles.push('20261225070000_telecom_funds.sql');
 // The activity log asks who is calling once, not once per line; its answers stay.
 laterConsoleFiles.push('20261225120000_audit_log_read.sql');
-// The console's second live part builds on the first (20261224040000) and reads the leadership tables (20261214022000).
-laterConsoleFiles.push('20261225130000_console_live_stock.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 // TSA settlement depends on the later supervisor storefront and custody readers.
 laterConsoleFiles.push('20261225140000_tsa_incoming.sql', '20261225141000_tsa_accounting.sql');
+// The console's second live part builds on the first (20261224040000) and reads the leadership tables (20261214022000).
+laterConsoleFiles.push('20261225220000_console_live_stock.sql');
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
   'ads_receipts', 'ads_action_requests', 'ads_page_events', 'ads_order_attribution', 'ads_meta_attempts',
