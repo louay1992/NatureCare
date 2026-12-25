@@ -115,6 +115,18 @@ queue gets a kind `chat` (title «NatureCare», body «لديك رسالة جد�
 one unread notice per room, not one per message, with no name, text or product. Reading the room settles both. A chat push
 goes only to a browser where she turned chat on (`customer_push_categories`): her yes to notifications names her orders only.
 
+## The notification centre
+
+Every customer has a list of her own (`customer_notices`, 20261226205000), whether or not a browser of hers takes push: her
+order leaving, a missed attempt, the captain's note, an appointment, delivered, cancelled, returned, and one line per
+conversation. The server keeps the event and its facts; the app writes the words (`apps/customer/src/notices.ts`).
+
+- `customer_notices(p_stamp)` → `{same, stamp, unread}` when nothing moved, else `{stamp, unread, notices}` (50 newest).
+- `customer_notices_older(p_before, p_id)` → the 50 before that one.
+- `customer_read_notices(p_notice | p_order | p_until)`, exactly one → `{ok, unread}`. Reading the conversation settles its
+  line; a line stays unread while a seller message is unread. The captain's note is shown only while the order still carries it.
+- Read lines older than 180 days are deleted. An app without the functions on its server draws no bell.
+
 ## Clients
 
 - Read marks are sent only for messages actually on screen, in the open conversation, with the page visible and focused.
