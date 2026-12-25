@@ -255,6 +255,16 @@ test('no function open to signed-in accounts answers a customer, except the list
   'customer_store_sync(text,text)', // the same showcase, or «same» for a device that holds it; empty code: not found
   'customer_session(text)', // her own profile, link, cart and points
   'customer_link(text,boolean)', // empty code: not found
+  'customer_store_light(text,text)', // the same showcase, lighter; empty code: not found
+  'customer_product(text,uuid)', // one product of that showcase; empty code: not found
+  // The customer chat: off here ({"ok":false,"code":"off"}); on, her own conversations only, and another customer's
+  // is refused (tests/customer-chat-access.test.cjs).
+  'customer_chat_sync(text,bigint,uuid,bigint)','customer_chat_page(uuid,bigint,integer)',
+  'customer_chat_send(text,uuid,text,jsonb,uuid)','customer_chat_read(uuid,bigint)',
+  // The seller's side: off here; on, a customer is refused by each of them, whatever room she names, and is told no
+  // row, name or text (tests/customer-chat-customer-as-seller.test.cjs).
+  'seller_chat_inbox(bigint,text,boolean,timestamp with time zone,integer)','seller_chat_room(uuid,bigint,bigint,integer)',
+  'seller_chat_send(uuid,uuid,text,jsonb,uuid)','seller_chat_read(uuid,bigint)',
   'service_health()', // the public status page's four words (health.html): no account, figure or name
  ]);
  await service();
