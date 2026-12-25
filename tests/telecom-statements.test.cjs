@@ -7,6 +7,7 @@ const {company,id}=require('./goals-fixture.cjs');
 test('telecom statements reconcile holds, releases, posted debits and linked refunds in all three statements and both exports',async t=>{
  const c=await company('tcstat');
  t.after(()=>c.db.close());
+ await require("./telecom-ledger-fixture.cjs").walletFixture(c.db);
  await c.marketer('member',id(61),id(71),'سارة','0933000071',c.teams.A,'sup');
  const provider=id(251),services=['mtn','syriatel','syriatel_cash','mtn_cash'];
  await c.raw("insert into naturecare_private.telecom_providers(id,name,mode,enabled) values($1,'اختبار','credit',true)",[provider]);

@@ -154,3 +154,8 @@
 @container telecom (max-width:480px){
  .tc-switch .tc-btn{width:100%}
 }
+.tc-funds{border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:0 var(--tc-pad);margin-bottom:16px}
+.tc-funds strong,.tc-funds small{display:block;overflow-wrap:anywhere}
+.tc-funds strong{font-size:18px;margin-block-end:4px}
+.tc-funds .tc-btn{min-height:44px}
+@media(max-width:540px){.tc-funds .tc-actions,.tc-funds .tc-btn{flex:1 1 auto;justify-content:center}}

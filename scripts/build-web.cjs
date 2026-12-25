@@ -38,7 +38,7 @@ files.push('health.html','health.js','health.css');
 files.push('packages/naturecare-ui/src/limited-fetch.js','console-webp.js');
 files.push('console-nature-ai.js','console-nature-ai.css');
 files.push('console-downloads.js','console-downloads.css','console-downloads-feed.js','console-downloads-media.js','console-downloads-media.css');
-files.push('console-telecom.js','console-telecom-views.js','console-telecom-pricing.js','console-telecom.css');
+files.push('console-telecom-sw.js','console-telecom.js','console-telecom-views.js','console-telecom-pricing.js','console-telecom.css');
 for (const file of fs.readdirSync(path.join(root,'console-assets'),{withFileTypes:true})) {
   if (file.isFile()) files.push('console-assets/'+file.name);
 }
