@@ -1,5 +1,7 @@
--- Rollback of the customer chat: 20261225201000_customer_guest_places.sql, 20261225203000_customer_chat_notify.sql and
--- 20261225200000_customer_chat.sql, in that order, in one transaction. It leaves the chain as it was before them
+-- Rollback of the customer chat and the light store read: 20261225203000_customer_chat_notify.sql,
+-- 20261225202000_customer_store_light.sql, 20261225201000_customer_guest_places.sql and 20261225200000_customer_chat.sql,
+-- all in one transaction (the light read and the places first, then the notifications, then the chat itself). It
+-- leaves the chain as it was before them
 -- (tests/customer-chat-rollback.test.cjs): live_topic_allowed() and customer_push_claim() with the bodies of
 -- 20261224040000 and 20261224050000, the push outbox and the marketer notices with their earlier columns and
 -- constraints, and no chat table, function or trigger.
@@ -11,6 +13,12 @@
 
 begin;
 set local lock_timeout = '5s';
+
+-- 20261225202000
+drop function public.customer_store_light(text, text);
+drop function public.customer_product(text, uuid);
+drop function naturecare_private.store_light_product(jsonb);
+drop function naturecare_private.store_light_media(jsonb);
 
 -- 20261225201000
 drop function public.customer_store_places(text);
