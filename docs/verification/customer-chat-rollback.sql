@@ -73,6 +73,7 @@ drop function naturecare_private.trg_customer_chat_settle();
 drop function naturecare_private.customer_chat_bell(naturecare_private.customer_chat_rooms);
 drop function naturecare_private.customer_chat_push_queue(uuid, uuid);
 drop function naturecare_private.customer_chat_notify_on();
+drop function public.customer_push_categories(text, jsonb);
 
 delete from naturecare_private.customer_push_outbox where kind = 'chat';
 alter table naturecare_private.customer_push_outbox
@@ -131,6 +132,8 @@ drop trigger customer_chat_link_made on public.customer_links;
 drop trigger customer_chat_store on public.seller_stores;
 drop trigger customer_chat_account on public.customer_accounts;
 drop trigger customer_chat_member on public.marketer_memberships;
+drop trigger customer_chat_team on public.sales_teams;
+drop trigger customer_chat_marketer on public.marketers;
 
 drop function public.customer_chat_sync(text, bigint, uuid, bigint);
 drop function public.customer_chat_page(uuid, bigint, integer);
@@ -144,10 +147,13 @@ drop function naturecare_private.trg_customer_chat_link();
 drop function naturecare_private.trg_customer_chat_store();
 drop function naturecare_private.trg_customer_chat_account();
 drop function naturecare_private.trg_customer_chat_member();
+drop function naturecare_private.trg_customer_chat_team();
+drop function naturecare_private.trg_customer_chat_marketer();
+drop function naturecare_private.customer_chat_cut_sellers(uuid[], boolean);
 drop function naturecare_private.customer_chat_topic_allowed(uuid, bigint);
 drop function naturecare_private.customer_chat_seller_room(uuid);
 drop function naturecare_private.customer_chat_mark(uuid, text, bigint);
-drop function naturecare_private.customer_chat_again(uuid, uuid, text, text);
+drop function naturecare_private.customer_chat_again(uuid, uuid, text, text, uuid, uuid);
 drop function naturecare_private.customer_chat_write(uuid, uuid, uuid, text, uuid, uuid, text, jsonb, uuid, text);
 drop function naturecare_private.customer_chat_digest(text, jsonb, uuid);
 drop function naturecare_private.customer_chat_limits(uuid, uuid);
@@ -161,7 +167,8 @@ drop function naturecare_private.customer_chat_unread(naturecare_private.custome
 drop function naturecare_private.customer_chat_message_json(naturecare_private.customer_chat_messages, text, jsonb);
 drop function naturecare_private.customer_chat_snapshot(jsonb, jsonb);
 drop function naturecare_private.customer_chat_card(jsonb, text, text);
-drop function naturecare_private.customer_chat_products(uuid);
+drop function naturecare_private.customer_chat_products(uuid, uuid[]);
+drop function naturecare_private.store_products_of(text, uuid[]);
 drop function naturecare_private.customer_chat_after(jsonb, jsonb);
 drop function naturecare_private.customer_chat_seller_sees(naturecare_private.customer_chat_rooms);
 drop function naturecare_private.customer_chat_why(naturecare_private.customer_chat_rooms);

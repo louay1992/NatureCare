@@ -32,8 +32,8 @@
 do $$
 begin
   set local lock_timeout = '800ms';
-  lock table public.customer_accounts, public.seller_stores, public.customer_links, public.marketer_memberships
-    in share row exclusive mode;
+  lock table public.customer_accounts, public.seller_stores, public.customer_links, public.marketer_memberships,
+    public.sales_teams, public.marketers in share row exclusive mode;
 end $$;
 
 create table naturecare_private.customer_chat_settings (
@@ -167,16 +167,70 @@ language sql stable security definer set search_path = '' as $$
       join public.customer_links l on l.store_id = st.id and l.customer_id = p_room.customer_id and l.ended_at is null
       join public.customer_accounts a on a.id = p_room.customer_id and a.status = 'active'
     where st.id = p_room.store_id and st.seller_auth_id = p_room.seller_auth_id)
+    and naturecare_private.store_seller(p_room.seller_auth_id) is not null
 $$;
+
+-- Some cards of a store, read the way the store read (customer_store, 20261224024000) reads them all: its own status
+-- answers (not_found, closed, paused) when it is not open, else {"status":"open","products":[the cards of p_ids it
+-- shows],"offers":[its offers on them]}. The same catalogue function, price lines, cards and offer checks, for the
+-- named cards and their families only, so a price or a visibility rule cannot differ from the store read and one card
+-- does not cost the whole store. A gift offer whose gift is not among p_ids is left out of `offers`.
+create function naturecare_private.store_products_of(p_code text, p_ids uuid[]) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  s public.seller_stores; sc public.seller_showcases; seller jsonb; catalog jsonb; lines jsonb; hidden jsonb;
+  products jsonb; ids jsonb; arrangement jsonb; offers jsonb; checks jsonb; hidden_offers jsonb;
+  not_found constant jsonb := '{"status":"not_found"}';
+begin
+  if p_code is null or p_code !~ '^[A-Z0-9]{5,12}$' then return not_found; end if;
+  select * into s from public.seller_stores where code = p_code;
+  if s.id is null or s.published_revision = 0 then return not_found; end if;
+  select * into sc from public.seller_showcases where store_id = s.id;
+  if sc.store_id is null or sc.published is null then return not_found; end if;
+  seller := naturecare_private.store_seller(s.seller_auth_id);
+  if seller is null then return '{"status":"closed"}'; end if;
+  if s.status = 'paused' then
+    return pg_catalog.jsonb_build_object('status', 'paused', 'store', pg_catalog.jsonb_build_object('code', s.code, 'display_name', s.display_name));
+  end if;
+  if s.status <> 'active' then return not_found; end if;
+  if p_ids is null or cardinality(p_ids) = 0 then return '{"status":"open","products":[],"offers":[]}'::jsonb; end if;
+
+  insert into naturecare_private.store_views(xact, member, supervisor)
+    values (pg_catalog.pg_current_xact_id(), (seller ->> 'member')::uuid, (seller ->> 'supervisor')::uuid);
+  catalog := naturecare_private.storefront_catalog_of(array(select p.id from public.products p
+    where sc.prices ? p.id::text and coalesce(p.family_id, p.id) = any(p_ids)));
+  delete from naturecare_private.store_views where xact = pg_catalog.pg_current_xact_id();
+
+  arrangement := sc.published;
+  hidden := coalesce(arrangement -> 'hidden', '[]'::jsonb);
+  hidden_offers := coalesce(arrangement -> 'hidden_offers', '[]'::jsonb);
+  lines := naturecare_private.showcase_lines(catalog, sc.prices, sc.prices, hidden, hidden, true);
+  select coalesce(pg_catalog.jsonb_agg(naturecare_private.store_card(card, l, hidden_offers) order by n), '[]'::jsonb)
+    into products
+  from pg_catalog.jsonb_array_elements(coalesce(catalog -> 'products', '[]'::jsonb)) with ordinality x(card, n)
+  join pg_catalog.jsonb_array_elements(lines) l on l ->> 'id' = card ->> 'id'
+  where (l ->> 'live')::boolean and (card ->> 'id')::uuid = any(p_ids);
+  select coalesce(pg_catalog.jsonb_agg(p -> 'id'), '[]'::jsonb) into ids from pg_catalog.jsonb_array_elements(products) p;
+  checks := naturecare_private.showcase_offer_checks(arrangement -> 'offers', lines);
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('id', o -> 'id', 'kind', o -> 'kind',
+      'product_id', o -> 'product_id', 'discount_type', o -> 'discount_type', 'discount_value', o -> 'discount_value',
+      'buy_qty', o -> 'buy_qty', 'gift_product_id', o -> 'gift_product_id', 'gift_qty', o -> 'gift_qty', 'ends_at', o -> 'ends_at',
+      'offer_price', c -> 'offer_price', 'pieces', c -> 'pieces')) order by n), '[]'::jsonb) into offers
+  from pg_catalog.jsonb_array_elements(coalesce(arrangement -> 'offers', '[]'::jsonb)) with ordinality x(o, n)
+  join pg_catalog.jsonb_array_elements(checks) c on c ->> 'id' = o ->> 'id'
+  where c ->> 'status' in ('ok', 'needs_order_profit') and ids @> pg_catalog.jsonb_build_array(o -> 'product_id')
+    and (o ->> 'gift_product_id' is null or ids @> pg_catalog.jsonb_build_array(o -> 'gift_product_id'));
+  return pg_catalog.jsonb_build_object('status', 'open', 'products', products, 'offers', offers);
+end $$;
 
 -- The products of a store as its customers see them now, or null when it is not open. Each price is what she pays:
 -- after the seller's live discount on that product (the first of her offers of kind discount that has not ended, as the
 -- app picks it), cut as naturecare_private.showcase_cut cuts it and never below 0, on the product and on each option.
-create function naturecare_private.customer_chat_products(p_store uuid) returns jsonb
+create function naturecare_private.customer_chat_products(p_store uuid, p_ids uuid[]) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
 begin
-  r := public.customer_store((select code from public.seller_stores where id = p_store));
+  r := naturecare_private.store_products_of((select code from public.seller_stores where id = p_store), p_ids);
   if r ->> 'status' is distinct from 'open' then return null; end if;
   return coalesce((select pg_catalog.jsonb_agg(case when d.o is null then p else p
         || pg_catalog.jsonb_build_object('price', naturecare_private.customer_chat_after(d.o, p -> 'price'),
@@ -314,7 +368,8 @@ begin
       and y.seq < coalesce((select min(r.seq) from unnest(rows) r), least(coalesce(p_before, top + 1), top + 1)));
   end if;
   if exists (select 1 from unnest(rows) r where r.product is not null) then
-    products := naturecare_private.customer_chat_products(p_room.store_id);
+    products := naturecare_private.customer_chat_products(p_room.store_id,
+      array(select distinct (r.product ->> 'product_id')::uuid from unnest(rows) r where r.product is not null));
   end if;
   foreach m in array rows loop
     out := out || pg_catalog.jsonb_build_array(naturecare_private.customer_chat_message_json(m, p_side, products));
@@ -401,7 +456,9 @@ begin
       return '{"ok":false,"code":"store_closed"}'::jsonb;
     end if;
   else
-    products := naturecare_private.customer_chat_products(p_store);
+    products := naturecare_private.customer_chat_products(p_store, case when pg_catalog.jsonb_typeof(p_product) = 'object'
+      and coalesce(p_product ->> 'product_id', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then array[(p_product ->> 'product_id')::uuid] end);
     if products is null then return '{"ok":false,"code":"store_closed"}'::jsonb; end if;
     snap := naturecare_private.customer_chat_snapshot(products, p_product);
     if snap ? 'refused' then return pg_catalog.jsonb_build_object('ok', false, 'code', snap ->> 'refused'); end if;
@@ -435,18 +492,24 @@ begin
 end $$;
 
 -- The same key again: the message it wrote, whatever happened to the first answer; other content under it is refused.
-create function naturecare_private.customer_chat_again(p_user uuid, p_key uuid, p_digest text, p_side text) returns jsonb
+-- The key answers only where it was written: the seller's in the room she names, the customer's in the store she names.
+create function naturecare_private.customer_chat_again(p_user uuid, p_key uuid, p_digest text, p_side text, p_room uuid,
+  p_store uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare m naturecare_private.customer_chat_messages; r naturecare_private.customer_chat_rooms; box naturecare_private.customer_chat_inboxes;
 begin
   select * into m from naturecare_private.customer_chat_messages where sender_user = p_user and key = p_key;
   if m.id is null then return null; end if;
-  if m.digest <> p_digest then return '{"ok":false,"code":"key_used"}'::jsonb; end if;
   select * into strict r from naturecare_private.customer_chat_rooms where id = m.room_id;
+  if m.digest <> p_digest or (p_side = 'seller' and r.id is distinct from p_room)
+    or (p_side = 'customer' and r.store_id is distinct from p_store) then
+    return '{"ok":false,"code":"key_used"}'::jsonb;
+  end if;
   box := naturecare_private.customer_chat_inbox(p_user);
   return pg_catalog.jsonb_build_object('ok', true, 'again', true, 'room', naturecare_private.customer_chat_room_json(r, p_side),
     'message', naturecare_private.customer_chat_message_json(m, p_side,
-      case when m.product is not null then naturecare_private.customer_chat_products(r.store_id) end),
+      case when m.product is not null then naturecare_private.customer_chat_products(r.store_id,
+        array[(m.product ->> 'product_id')::uuid]) end),
     'seq', box.seq);
 end $$;
 
@@ -539,9 +602,11 @@ begin
   me := naturecare_private.customer_required();
   if p_key is null then raise exception 'CHAT_KEY' using errcode = '22023', detail = 'مفتاح الرسالة مطلوب.'; end if;
   digest := naturecare_private.customer_chat_digest(body, p_product, p_reply);
-  again := naturecare_private.customer_chat_again(auth.uid(), p_key, digest, 'customer');
-  if again is not null then return again; end if;
   target := naturecare_private.store_by_code(p_code);
+  again := naturecare_private.customer_chat_again(auth.uid(), p_key, digest, 'customer', null, target);
+  if again is not null then return again; end if;
+  -- Her account before her link, as customer_link takes them (the room's foreign key needs the account).
+  perform 1 from public.customer_accounts where id = me for key share;
   perform 1 from public.customer_links where customer_id = me and ended_at is null for share;
   linked := naturecare_private.customer_link_store(me);
   if linked is null then return '{"ok":false,"code":"not_linked"}'::jsonb; end if;
@@ -551,7 +616,7 @@ begin
   select * into strict st from public.seller_stores where id = linked for share;
   result := naturecare_private.customer_chat_write(me, st.id, st.seller_auth_id, 'customer', auth.uid(), p_key, body,
     p_product, p_reply, digest);
-  return coalesce(result, naturecare_private.customer_chat_again(auth.uid(), p_key, digest, 'customer'));
+  return coalesce(result, naturecare_private.customer_chat_again(auth.uid(), p_key, digest, 'customer', null, target));
 end $$;
 
 create function public.customer_chat_read(p_room uuid, p_upto bigint) returns jsonb
@@ -649,15 +714,16 @@ begin
   -- The room first, then the key: a key she used before never answers with a room she no longer sees.
   select * into r from naturecare_private.customer_chat_rooms where id = p_room and store_id = store and seller_auth_id = me;
   if r.id is null then raise exception 'CHAT_ROOM' using errcode = '42501', detail = 'هذه المحادثة ليست لكِ.'; end if;
+  perform 1 from public.customer_accounts where id = r.customer_id for key share;
   perform 1 from public.customer_links where customer_id = r.customer_id and store_id = store and ended_at is null for share;
   if not found or not naturecare_private.customer_chat_seller_sees(r) then
     return '{"ok":false,"code":"unlinked"}'::jsonb;
   end if;
-  again := naturecare_private.customer_chat_again(me, p_key, digest, 'seller');
+  again := naturecare_private.customer_chat_again(me, p_key, digest, 'seller', r.id, null);
   if again is not null then return again; end if;
   perform 1 from public.seller_stores where id = store for share;
   result := naturecare_private.customer_chat_write(r.customer_id, store, me, 'seller', me, p_key, body, p_product, p_reply, digest);
-  return coalesce(result, naturecare_private.customer_chat_again(me, p_key, digest, 'seller'));
+  return coalesce(result, naturecare_private.customer_chat_again(me, p_key, digest, 'seller', r.id, null));
 end $$;
 
 create function public.seller_chat_read(p_room uuid, p_upto bigint) returns jsonb
@@ -679,7 +745,9 @@ declare u uuid;
 begin
   if p_users is null or not naturecare_private.customer_chat_on() then return; end if;
   perform 1 from naturecare_private.customer_chat_inboxes where user_id = any(p_users) order by user_id for update;
-  for u in select distinct x from unnest(p_users) x where x is not null order by x loop
+  -- Those who lose something first, so their `access` is within the 50 that live_flush_commit sends.
+  for u in select x from (select distinct x from unnest(p_users) x where x is not null) y
+    order by x = any(coalesce(p_lose, '{}'::uuid[])) desc, x loop
     perform naturecare_private.customer_chat_cut(u, u = any(coalesce(p_lose, '{}'::uuid[])));
   end loop;
 end $$;
@@ -687,15 +755,20 @@ end $$;
 -- A link that ends cuts the seller off that room; a link made (again) reopens it. Both sides read again.
 create function naturecare_private.trg_customer_chat_link() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare sellers uuid[];
+declare sellers uuid[]; cu uuid;
 begin
   if not naturecare_private.customer_chat_on() then return null; end if;
+  select user_id into cu from public.customer_accounts where id = new.customer_id;
+  -- A move ends one link and makes another in one transaction. The first of its two triggers takes the inboxes of every
+  -- seller she has a room with, and hers, in one ordered statement, so the second needs nothing more and two customers
+  -- moving between the same sellers at once wait for each other instead of deadlocking.
+  perform 1 from naturecare_private.customer_chat_inboxes where user_id = any(array[cu] || coalesce((select
+      array_agg(distinct r.seller_auth_id) from naturecare_private.customer_chat_rooms r where r.customer_id = new.customer_id),
+    '{}'::uuid[])) order by user_id for update;
   select array_agg(distinct r.seller_auth_id) into sellers from naturecare_private.customer_chat_rooms r
     where r.customer_id = new.customer_id and r.store_id = new.store_id;
   if sellers is null then return null; end if;
-  perform naturecare_private.customer_chat_cut_all(
-    sellers || (select a.user_id from public.customer_accounts a where a.id = new.customer_id),
-    case when tg_op = 'UPDATE' then sellers end);
+  perform naturecare_private.customer_chat_cut_all(sellers || cu, case when tg_op = 'UPDATE' then sellers end);
   return null;
 end $$;
 create trigger customer_chat_link_ended after update of ended_at on public.customer_links
@@ -754,6 +827,45 @@ create trigger customer_chat_member after update of status on public.marketer_me
   for each row when ((old.status = 'approved') is distinct from (new.status = 'approved'))
   execute function naturecare_private.trg_customer_chat_member();
 
+-- Sellers whose access ends (or comes back) all at once, and every customer of their rooms.
+create function naturecare_private.customer_chat_cut_sellers(p_sellers uuid[], p_lose boolean) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if p_sellers is null or cardinality(p_sellers) = 0 then return; end if;
+  perform naturecare_private.customer_chat_cut_all(
+    p_sellers || coalesce((select array_agg(distinct a.user_id) from naturecare_private.customer_chat_rooms r
+      join public.customer_accounts a on a.id = r.customer_id where r.seller_auth_id = any(p_sellers)), '{}'::uuid[]),
+    case when p_lose then p_sellers end);
+end $$;
+
+-- A team switched off or on (as 20261220093000 watches it): its approved marketers, and its supervisor's own store.
+create function naturecare_private.trg_customer_chat_team() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not naturecare_private.customer_chat_on() then return null; end if;
+  perform naturecare_private.customer_chat_cut_sellers(array_remove(array(select m.auth_user_id
+      from public.marketer_memberships m where m.team_id = new.id and m.status = 'approved') || new.supervisor_auth_id, null),
+    old.active and not new.active);
+  return null;
+end $$;
+create trigger customer_chat_team after update of active on public.sales_teams
+  for each row when (old.active is distinct from new.active)
+  execute function naturecare_private.trg_customer_chat_team();
+
+-- A marketer record switched off or on: every approved membership of hers.
+create function naturecare_private.trg_customer_chat_marketer() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not naturecare_private.customer_chat_on() then return null; end if;
+  perform naturecare_private.customer_chat_cut_sellers(array_remove(array(select m.auth_user_id
+      from public.marketer_memberships m where m.marketer_id = new.id and m.status = 'approved'), null),
+    old.active and not new.active);
+  return null;
+end $$;
+create trigger customer_chat_marketer after update of active on public.marketers
+  for each row when (old.active is distinct from new.active)
+  execute function naturecare_private.trg_customer_chat_marketer();
+
 -- ------------------------------------------------------------------ the chat topic
 -- Who may join chat:<inbox>:<generation>: the owner of that inbox, at its current generation, with chat on, while she is
 -- still a customer session or a seller whose access is current. Read by public.live_topic_allowed() only.
@@ -799,7 +911,8 @@ revoke all on function naturecare_private.customer_chat_on(), naturecare_private
   naturecare_private.customer_chat_seller_store(), naturecare_private.customer_chat_seller_required(),
   naturecare_private.customer_chat_store_json(uuid), naturecare_private.customer_chat_why(naturecare_private.customer_chat_rooms),
   naturecare_private.customer_chat_seller_sees(naturecare_private.customer_chat_rooms),
-  naturecare_private.customer_chat_products(uuid), naturecare_private.customer_chat_after(jsonb, jsonb),
+  naturecare_private.store_products_of(text, uuid[]), naturecare_private.customer_chat_products(uuid, uuid[]),
+  naturecare_private.customer_chat_after(jsonb, jsonb),
   naturecare_private.customer_chat_card(jsonb, text, text),
   naturecare_private.customer_chat_snapshot(jsonb, jsonb),
   naturecare_private.customer_chat_message_json(naturecare_private.customer_chat_messages, text, jsonb),
@@ -812,10 +925,12 @@ revoke all on function naturecare_private.customer_chat_on(), naturecare_private
   naturecare_private.customer_chat_limits(uuid, uuid),
   naturecare_private.customer_chat_digest(text, jsonb, uuid),
   naturecare_private.customer_chat_write(uuid, uuid, uuid, text, uuid, uuid, text, jsonb, uuid, text),
-  naturecare_private.customer_chat_again(uuid, uuid, text, text), naturecare_private.customer_chat_mark(uuid, text, bigint),
+  naturecare_private.customer_chat_again(uuid, uuid, text, text, uuid, uuid), naturecare_private.customer_chat_mark(uuid, text, bigint),
   naturecare_private.customer_chat_seller_room(uuid), naturecare_private.trg_customer_chat_link(),
   naturecare_private.trg_customer_chat_store(), naturecare_private.trg_customer_chat_account(),
-  naturecare_private.trg_customer_chat_member(), naturecare_private.customer_chat_topic_allowed(uuid, bigint)
+  naturecare_private.trg_customer_chat_member(), naturecare_private.customer_chat_cut_sellers(uuid[], boolean),
+  naturecare_private.trg_customer_chat_team(), naturecare_private.trg_customer_chat_marketer(),
+  naturecare_private.customer_chat_topic_allowed(uuid, bigint)
   from public, anon, authenticated;
 revoke all on function public.customer_chat_sync(text, bigint, uuid, bigint), public.customer_chat_page(uuid, bigint, integer),
   public.customer_chat_send(text, uuid, text, jsonb, uuid), public.customer_chat_read(uuid, bigint),

@@ -12,8 +12,10 @@
 -- 2. public.customer_product(p_code, p_product), anon and authenticated: {"status":"open","product":{…}} with the product
 --    exactly as customer_store gives it, {"status":"gone"} when the store does not show it (never why), and the store's
 --    own not_found / closed / paused answers.
--- Both start from public.customer_store itself, so no price, visibility or offer rule can differ from it. That also
--- means the server still builds the whole store for each call: this saves the transfer, not the computation.
+-- The light read starts from public.customer_store itself, so it still builds the whole store: it saves the transfer,
+-- not the computation. customer_product reads its one card through naturecare_private.store_products_of
+-- (20261225200000), the store read's own steps for that card alone, so no price, visibility or offer rule can differ and
+-- a product page does not cost the whole store. tests/customer-store-light.test.cjs proves both equal customer_store.
 -- customer_store and customer_store_sync are unchanged for the pages already installed.
 -- Rollback: docs/verification/customer-chat-rollback.sql.
 
@@ -55,7 +57,7 @@ end $$;
 
 create function public.customer_product(p_code text, p_product uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare r jsonb := public.customer_store(p_code); p jsonb;
+declare r jsonb := naturecare_private.store_products_of(p_code, array[p_product]); p jsonb;
 begin
   if r ->> 'status' is distinct from 'open' then return r; end if;
   select x into p from pg_catalog.jsonb_array_elements(r -> 'products') x where x ->> 'id' = p_product::text limit 1;
