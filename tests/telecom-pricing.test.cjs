@@ -104,3 +104,71 @@ test('automatic SYP tariffs require independent proof, fresh decimal quotes, app
  await save({version,enabled:false});
  assert.equal((await panel()).rules.find(x=>x.service==='mtn').enabled,false);
 });
+
+test('shared profile limits protect all six services, owner notifications, retries and receipts',async t=>{
+ const {PGlite}=await import('@electric-sql/pglite');
+ const db=new PGlite(); t.after(()=>db.close());
+ await bootstrap(db);
+ const {one,as,reset,provider,reserve}=await seedTelecom(db);
+ const owner='funds@example.test';
+ await seedAccount(db,owner);
+ await db.query('insert into subscription_owners(user_id) values($1)',[userId(owner)]);
+ const login=async()=>{
+  await db.exec('reset role; set role authenticated');
+  await one("select set_config('request.jwt.claims',$1,false)",[claims(owner)]);
+ };
+ const routes=['mtn','syriatel','mtn_cash','syriatel_cash','syriatel_bill','mtn_bill'];
+ await db.exec(`insert into push_config values('fn_url','https://abcdefghijklmnopqrst.supabase.co/functions/v1/send-push'),('push_secret','synthetic-only')
+   on conflict(key) do update set value=excluded.value`);
+ await one("select telecom_catalog('TEST_ONE',$1)",[Object.fromEntries(routes.map(k=>[k,{name:k==='mtn'?'MTN':k,min:1,max:5000,price:105}]))]);
+ for(const service of routes.slice(1)){
+  await db.query(`insert into naturecare_private.telecom_contracts(provider_id,service,amount,cost,quantity,unit_price,product_name,valid_until)
+    values($1,$2,100,10500,100,105,$2,now()+interval '1 hour')`,[provider,service]);
+  await db.query(`insert into naturecare_private.telecom_tariffs(service,amount,provider_id,cost,bps,step,enabled,expires_at)
+    values($2,100,$1,10500,500,1,true,now()+interval '1 hour')`,[provider,service]);
+ }
+ const home=()=>one('select telecom_home_v2()');
+ const read=async balance=>{await one("select set_config('fixture.profile',$1,false)",[JSON.stringify(balance)]);return home();};
+ const save=data=>one('select telecom_save_limits($1,$2)',[provider,data]);
+ const panel=async()=> (await one('select telecom_panel($1)',[provider])).pricing.funds;
+ const alerts=()=>one("select coalesce(jsonb_agg(payload),'[]') from net.calls where payload->>'kind'='telecom_owner'");
+ await as('marketer');
+ await assert.rejects(save({warn:100,reserve:0}),/OWNER_MFA_REQUIRED/);
+ await assert.rejects(one("select * from telecom_owner_targets()"),/permission denied/);
+ await assert.rejects(one('select * from naturecare_private.telecom_funds'),/permission denied/);
+ assert.equal((await read({balance:'105100.00'})).tariffs.length,6);
+ const partial=await read({balance:'105099.999'});
+ assert.deepEqual(partial.unavailable,[{service:'mtn',amount:1000}]);
+ assert.equal(partial.tariffs.length,5);
+ assert.doesNotMatch(JSON.stringify(partial),/105099|balance|warn|reserve|provider|alias/i);
+ await assert.rejects(reserve(),/غير متاحة/);
+ await login();
+ const f=await panel();
+ assert.deepEqual([f.warn,f.reserve],[1000,100]);
+ await assert.rejects(save({warn:99,reserve:100,revision:f.revision}),/حد التنبيه/);
+ await save({warn:1200,reserve:100,revision:f.revision});
+ await assert.rejects(save({warn:1500,reserve:101,revision:f.revision}),/تغيّرت/);
+ await one("select telecom_owner_subscribe($1,$2,$3)",['https://fcm.googleapis.com/fcm/send/testing','a'.repeat(87),'b'.repeat(22)]);
+ await as('supervisor');
+ for(const profile of [{balance:1200},{balance:100},{balance:0},{},{balance:999999,currency:'USD'}])
+  assert.equal((await read(profile)).tariffs.length,0);
+ await reset();
+ assert.equal((await alerts()).length,1);
+ assert.doesNotMatch(JSON.stringify(await alerts()),/1200|105099|admins|user_id/);
+ await as('marketer');
+ assert.equal((await read({balance:105100})).tariffs.length,6);
+ await reserve();
+ assert.equal((await home()).tariffs.length,0);
+ await read({balance:0});
+ await reserve(); // retry returns the original receipt despite the low reading
+ await reset();
+ const [job]=await one('select telecom_claim()');
+ assert.equal(await one('select telecom_begin_send($1,$2)',[job.id,job.lease]),false);
+ assert.equal((await alerts()).length,2);
+ await as('marketer');
+ assert.equal((await one('select telecom_history_v2()'))[0].status,'reject');
+ assert.equal((await home()).available,200000);
+ await reset();
+ await db.query('update subscription_owners set active=false where user_id=$1',[userId(owner)]);
+ assert.equal(Number(await one('select count(*) from telecom_owner_targets()')),0);
+});

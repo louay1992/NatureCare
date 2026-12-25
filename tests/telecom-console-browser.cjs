@@ -14,7 +14,7 @@ const fixture=`<!doctype html><html lang="ar" dir="rtl"><head><link rel="stylesh
        phone:'••••••45'+(21+i),profit:0,vendor_refunded:true});
     }
     if(!broker)Object.assign(data.orders[0],{cost_changed:true,vendor_quote:'105000',vendor_total:'107100.14',vendor_currency:'SYP',cost:107100.14,quoted_cost:105000,profit:2899.86});
-    if(!broker)data.pricing={alias:'PRIMARY',checked_at:new Date().toISOString(),live:false,
+    if(!broker)data.pricing={alias:'PRIMARY',funds:{warn:1000,reserve:100,balance:505.13,valid:true,low:true,devices:0,checked_at:new Date().toISOString(),revision:'limits1'},checked_at:new Date().toISOString(),live:false,
      catalog:{syriatel:{price:'0.007',min:10,max:5000},mtn:{price:'105',min:10,max:5000,currency:'SYP',face_per_unit:100}},
      rules:[{service:'mtn',fx:'1',bps:500,step:1000,enabled:true,quantities:[1000],version:'v1'}]};
     window.fixture=data;
@@ -62,6 +62,11 @@ const server=http.createServer((req,res)=>{
    const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await p.goto('http://127.0.0.1:'+server.address().port);
    await p.waitForSelector('.tc-head');await fit();await shot('owner');
+   assert.match(await p.innerText('.tc-funds'),/الرصيد منخفض/);
+   await act('limits');await p.fill('[name=warn]','١٠٠');await submit();
+   assert.match(await p.innerText('dialog [role=alert]'),/أعلى من الاحتياطي/);
+   await p.fill('[name=warn]','١٢٠٠٫٥');await submit();
+   assert(await p.evaluate(()=>log.some(x=>x.p_data?.warn==='1200.5'&&x.p_data.reserve==='100'&&x.p_data.revision==='limits1')));
    if(width===1400){
     const [download]=await Promise.all([p.waitForEvent('download'),act('export')]);
     const Excel=require('exceljs'),book=new Excel.Workbook();
@@ -124,7 +129,7 @@ const server=http.createServer((req,res)=>{
    await tab('entries');await act('payment');await p.fill('[name=amount]','60000');await submit();
    assert.match(await p.innerText('dialog [role=alert]'),/ضمن المستحق/);
    await p.fill('[name=amount]','25000');await shot('payment');await submit();assert(await p.evaluate(()=>log.some(x=>x.p_action==='payment')));
-   await p.evaluate(()=>start(true));await fit();await shot('broker');
+   await p.evaluate(()=>start(true));await fit();await shot('broker');assert.equal(await p.locator('.tc-funds').count(),0);
    assert.doesNotMatch(await p.innerText('body'),/مريم|الفرق/);assert.match(await p.innerText('body'),/001201/);
    assert(!await p.isVisible('[data-tc=catalog]'));assert(!await p.isVisible('[data-tc=payment]'));await act('view');assert(!await p.isVisible('[data-tc=reveal]'));await act('close');
    await p.evaluate(()=>start(true,true,true));await act('view');await act('reveal');

@@ -373,3 +373,51 @@ test("immediate status checks stop at confirmation and never repeat a submission
     assert.deepEqual(pauses,terminal==="wait"?[1000,2000]:terminal==="mismatch"?[]:[1000]);
   }
 });
+
+test("private profile can only return a sanitized no-store reading, never process a queue",async()=>{
+ const {profile}=require("../supabase/functions/telecom-worker/handler.js");
+ for(const body of [null,{}, {status:"ERROR",balance:1},{balance:"-1"},{balance:"9e3"},{balance:true},
+    {balance:"1 000"},{balance:"0",currency:"EUR"},{balance:[]},{balance:null}])assert.equal(profile(body),null);
+ assert.deepEqual(profile({balance:0}),{balance:"0",currency:null});
+ const run=handler({env:k=>settings[k],rpc:async()=>assert.fail("no worker rpc"),request:async(url,options)=>{
+   assert.equal(url.href,"https://api.mahataplus.com/client/api/profile");
+   assert.equal(options.cache,"no-store");
+   return Response.json({balance:"101.01",email:"private",currency:"SYP"});
+ }});
+ const call=headers=>run(new Request("https://local.invalid",{method:"POST",headers:{"x-telecom-profile-key":key,"x-telecom-alias":"PRIMARY",...headers}}));
+ for(const extra of [{"x-telecom-key":key},{"x-telecom-profile-key":"bad"},{origin:"https://bad.invalid"}])
+   assert.equal((await call(extra)).status,403);
+ assert.equal((await call({"x-telecom-alias":"../"})).status,503);
+ const r=await call({});
+ assert.equal(r.headers.get("cache-control"),"no-store");
+ assert.deepEqual(await r.json(),{balance:"101.01",currency:"SYP"});
+});
+
+test("insufficient supplier credit releases only a definitive refusal, then rechecks without replay",async()=>{
+ const events=[];
+ const run=handler({env:k=>settings[k],rpc:async(name,args)=>{
+  if(name==="telecom_claim")return [{id:id(705),lease:id(706),alias:"PRIMARY",service:"mtn",quantity:100,phone:"0999000111",unit:product.price,name:"MTN"}];
+  if(name==="telecom_channels")return [];
+  if(name==="telecom_begin_send")return true;
+  if(name==="telecom_complete")events.push(args.p_event);
+  if(name==="telecom_recheck_funds")events.push(args.p_alias);
+ },request:async url=>{
+   if(url.pathname.endsWith("/products"))return Response.json([product]);
+   events.push("order");return Response.json({status:"ERROR",code:100});
+ }});
+ assert.equal((await run(tick())).status,204);
+ assert.deepEqual(events,["order","reject_unavailable","PRIMARY"]);
+});
+
+test('the hosted HTTP extension is used only from the private profile helper', () => {
+  const fs = require('node:fs');
+  const folder = require('node:path').resolve(__dirname, '../supabase/migrations');
+  const sql = fs.readFileSync(folder + '/' + fs.readdirSync(folder).find(name => name.endsWith('_telecom_funds.sql')), 'utf8');
+  assert.match(sql, /create extension if not exists http with schema extensions;/);
+  assert.doesNotMatch(sql, /telecom_http|grant .* on .*extensions\./i);
+  const body = sql.split('create function naturecare_private.telecom_profile(p_alias text)')[1].split('end $$;')[0];
+  assert.match(body, /extensions\.http\(\('POST'/);
+  assert.match(body, /::extensions\.http_request/);
+  assert.match(body, /endpoint\|\|'\/functions\/v1\/telecom-worker'/);
+  assert.match(sql, /revoke all on function [^;]*naturecare_private\.telecom_profile\(text\)[^;]*from public,anon,authenticated,service_role;/);
+});

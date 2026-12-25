@@ -165,6 +165,17 @@ const {seedTelecom}=require('./telecom-ledger-fixture.cjs');
     const reject=c=>c.query("select telecom_settle($1,$2,'reject','EXT-4',null)",[transfer,pid]);
     await Promise.all([reject(a),reject(b)]);
     assert.deepEqual(await entries(),[cost,-cost]);
+    // Two different wallets contend for the last 107 above the shared 100 reserve.
+    await asUser(a,'tc-ledger-captain@test');
+    await asUser(b,supervisor);
+    for(const c of [a,b])await c.query("select set_config('fixture.profile',$1,false)",['{"balance":"207"}']);
+    const [,unfunded]=await race(()=>charge(a,832),()=>b.query(
+      "select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(833),cash,uid('supervisor')]));
+    assert.equal(unfunded.status,'rejected');
+    assert.match(unfunded.reason.message,/الخدمة غير متاحة حالياً/);
+    assert.deepEqual(await entries(),[cost,-cost,cost]);
+    assert.equal(Number(await one('select count(*) from naturecare_private.telecom_transfers where request_id=$1',[id(833)])),0);
+    assert.equal((await b.query("select telecom_home_v2() h")).rows[0].h.tariffs.some(x=>x.service==='syriatel_cash'),false);
     console.log('OK: replay, settlement, overpayment, prepaid contention and concurrent withdrawal');
   } finally {await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e.message,e.where||'');process.exitCode=1});

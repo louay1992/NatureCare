@@ -65,7 +65,15 @@ function intact(store, release) {
 function writeHeaders(site) {
   const releases = fs.readdirSync(path.join(site, FOLDER)).sort();
   fs.writeFileSync(path.join(site, '_headers'),
-    releases.map(release => `/${FOLDER}/${release}/*\n  Cache-Control: public, max-age=31536000, immutable\n`).join(''));
+    releases.map(release => {
+      const prefix = `/${FOLDER}/${release}`;
+      // The script ships with this release. Keep a single, narrowly scoped
+      // registration across upgrades, separate from the storefront and admin.
+      const worker = 'console-telecom-sw.js';
+      const scope = fs.existsSync(path.join(site, FOLDER, release, worker))
+        ? `${prefix}/${worker}\n  Service-Worker-Allowed: /telecom-alerts/\n` : '';
+      return `${prefix}/*\n  Cache-Control: public, max-age=31536000, immutable\n${scope}`;
+    }).join(''));
 }
 
 /** Puts the console's files of the built site in their release folder and points its pages there. Returns the release. */
