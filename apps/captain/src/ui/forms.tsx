@@ -34,6 +34,10 @@ import {
   cashDue,
   walletPaid,
   awaitingPayment,
+  adminPayment,
+  adminPaymentNote,
+  canOpenPayment,
+  paymentAction,
   canChangePayment,
   doorLine,
   paymentLabels,
@@ -721,8 +725,9 @@ export function OrderDetails({
           </View>
           <PaymentPills order={o} testID="detail-pay" />
           {o.delivery_mode === "door" && !!doorLine(o.door_address) && <Text style={s.muted}>باب المنزل: {doorLine(o.door_address)}</Text>}
-          {prepaidPaid(o) && <Text style={s.muted}>دفع الزبون مسبقاً{o.paid_at ? " · " + date(o.paid_at) : ""}؛ لا تحصيل عند الباب، ويبقى ثمن المنتجات على عهدتك للإدارة.</Text>}
-          {onPayment && !readonly && !disputed && awaitingPayment(o) && <Button label="تأكيد الدفع" icon="checkc" onPress={() => onPayment("confirm")} />}
+          {adminPayment(o) && <Text style={s.muted}>{adminPaymentNote(o)}</Text>}
+          {!adminPayment(o) && prepaidPaid(o) && <Text style={s.muted}>دفع الزبون مسبقاً{o.paid_at ? " · " + date(o.paid_at) : ""}؛ لا تحصيل عند الباب، ويبقى ثمن المنتجات على عهدتك للإدارة.</Text>}
+          {onPayment && !readonly && !disputed && canOpenPayment(o) && <Button label={paymentAction(o)} icon="checkc" onPress={() => onPayment("confirm")} />}
           {onPayment && !readonly && !disputed && canChangePayment(o) && <Button outline label="تغيير طريقة الدفع" icon="wallet" onPress={() => onPayment("method")} />}
         </Card>;
   const management=<>
@@ -925,7 +930,7 @@ export function OrderDetails({
           {Number(o.door_fee) > 0 ? ` (منها لباب المنزل ${money(o.door_fee, currency)})` : ""}
         </Text>
         {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontWeight: "700" }} testID="order-offer-line">{orderOfferLine(o, currency)}</Text>}
-        {disputed ? <Text style={{ color: colors.red }}>التحصيل موقوف للمراجعة</Text> : !directReply&&<Text testID="order-cash-due" style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>المطلوب {money(cashDue(o), currency)}</Text>}
+        {disputed ? <Text style={{ color: colors.red }}>التحصيل موقوف للمراجعة</Text> : !directReply&&<Text testID="order-cash-due" style={{ fontSize: 25, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{adminPayment(o) ? "الإجمالي " + money(o.total, currency) : "المطلوب " + money(cashDue(o), currency)}</Text>}
         {!directReply&&canCount&&<CashCheck key={o.id} order={o} currency={currency}/>}
         <WalletPaidNote order={o} currency={currency} testID="order-wallet-note" />
       </Accordion>

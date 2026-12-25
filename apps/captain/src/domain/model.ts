@@ -73,34 +73,53 @@ export function amount(text: string): number | null {
 /** A purchase paid in full from the buyer's earnings balance (#91): nothing is collected from the recipient, and the
  *  delivery fee settles against what the captain owes the company. */
 export function walletPaid(order: Pick<Order, "order_source">) { return order.order_source === "personal_wallet"; }
-/** The cash this captain collects: nothing for a wallet order, a prepaid Sham Cash order already paid, or a shipping
- * order (paid to the shipping company). */
-export function cashDue(order: Pick<Order,"order_source"|"total"> & Partial<Pick<Order,"fulfillment_type"|"payment_method"|"payment_status">>) {
-  return walletPaid(order) || order.fulfillment_type === "shipping" || prepaidPaid(order) ? 0 : Number(order.total);
+type OrderPayment = Partial<Pick<Order, "payment_method" | "payment_status" | "tsa_managed" | "tsa_review">>;
+/** Only the server marks an order as payable directly to the administration. */
+export function adminPayment(o: OrderPayment) {
+  return o.tsa_managed === true && (o.payment_method === "shamcash_prepaid" || o.payment_method === "shamcash_cod");
+}
+export function paymentAction(o: OrderPayment) {
+  return adminPayment(o) ? o.payment_status === "paid" ? "عرض الإيصال" : "متابعة الدفع" : "تأكيد الدفع";
+}
+export function adminPaymentNote(o: OrderPayment) {
+  if (o.tsa_review && o.payment_status !== "paid") return "الحوالة قيد مراجعة الإدارة. لا تُعد التحويل ولا تدفع نقداً.";
+  return o.payment_status === "paid" ? "دُفع للإدارة عبر شام كاش. لا تحصيل عند الباب." :
+    "الدفع عبر شام كاش للإدارة مباشرة. إذا أُرسل المبلغ فلا تُعد التحويل.";
+}
+/** An electronic order has a price but never adds to the captain's collectible amount, even while under review. */
+export function cashDue(order: Pick<Order,"order_source"|"total"> & OrderPayment & Partial<Pick<Order,"fulfillment_type">>) {
+  return walletPaid(order) || order.fulfillment_type === "shipping" || prepaidPaid(order) || adminPayment(order) ? 0 : Number(order.total);
 }
 // ── Door delivery and Sham Cash (20261202150000) ──
 export const paymentLabels: Record<PaymentMethod, string> = {
   cash: "نقداً عند الاستلام", shamcash_cod: "شام كاش عند الاستلام", shamcash_prepaid: "شام كاش مسبقاً",
 };
 export function prepaidPaid(o: Partial<Pick<Order, "payment_method" | "payment_status">>) { return o.payment_method === "shamcash_prepaid" && o.payment_status === "paid"; }
-/** A prepaid order waiting for the money: the captain confirms it (or changes the method) before delivering. */
-export function awaitingPayment(o: Partial<Pick<Order, "payment_method" | "payment_status" | "status">>) {
-  return o.payment_method === "shamcash_prepaid" && o.payment_status !== "paid" && !["delivered", "cancelled", "returned"].includes(o.status ?? "");
+/** Delivery waits for either server reconciliation, or the pre-existing manual prepaid flow. */
+export function awaitingPayment(o: OrderPayment & Partial<Pick<Order, "status">>) {
+  return (adminPayment(o) || o.payment_method === "shamcash_prepaid") && o.payment_status !== "paid" && !["delivered", "cancelled", "returned"].includes(o.status ?? "");
 }
 /** The captain may change the method while the order is open and not paid in advance; a shipping order only until it is
  *  handed to the company, which takes it with its amount (server 20261202210000). */
-export function canChangePayment(o: Pick<Order, "status" | "order_source"> & Partial<Pick<Order, "payment_method" | "payment_status" | "fulfillment_type" | "shipping_stage">>) {
+export function canChangePayment(o: Pick<Order, "status" | "order_source"> & Partial<Pick<Order, "payment_method" | "payment_status" | "fulfillment_type" | "shipping_stage" | "tsa_managed">>) {
+  if (adminPayment(o)) return false;
   if (o.fulfillment_type === "shipping" && !["awaiting_confirmation", "awaiting_handoff"].includes(o.shipping_stage ?? "")) return false;
   return !!o.payment_method && openStatuses.includes(o.status) && !["personal_wallet", "captain_sale"].includes(o.order_source ?? "") && !prepaidPaid(o);
 }
 /** «تأكيد الدفع» is the captain's for a payment to his own account; a shipping order is paid to the administration's code,
  *  so the administration confirms it. */
-export function officerConfirms(o: Partial<Pick<Order, "payment_method" | "payment_status" | "status" | "fulfillment_type">>) {
-  return awaitingPayment(o) && o.fulfillment_type !== "shipping";
+export function officerConfirms(o: OrderPayment & Partial<Pick<Order, "status" | "fulfillment_type">>) {
+  return !adminPayment(o) && awaitingPayment(o) && o.fulfillment_type !== "shipping";
+}
+export function canOpenPayment(o: Order) {
+  if (!adminPayment(o)) return officerConfirms(o);
+  return o.payment_status === "paid" || (awaitingPayment(o)
+    && (o.fulfillment_type !== "shipping" || ["awaiting_confirmation", "awaiting_handoff"].includes(o.shipping_stage ?? "")));
 }
 /** The line under the amount on a card. */
-export function collectLabel(o: Pick<Order, "order_source" | "status"> & Partial<Pick<Order, "payment_method" | "payment_status">>, open: boolean) {
+export function collectLabel(o: Pick<Order, "order_source" | "status"> & OrderPayment, open: boolean) {
   if (walletPaid(o)) return "مدفوع من الرصيد";
+  if (adminPayment(o)) return o.payment_status === "paid" ? "مدفوع للإدارة · لا تحصيل" : o.tsa_review ? "قيد المراجعة · لا تحصّل" : "الدفع للإدارة · لا تحصّل";
   if (prepaidPaid(o)) return "مدفوع مسبقاً · لا تحصيل";
   if (!open) return "إجمالي الطلب";
   if (o.payment_method === "shamcash_prepaid") return "بانتظار الدفع المسبق";
@@ -109,10 +128,13 @@ export function collectLabel(o: Pick<Order, "order_source" | "status"> & Partial
 }
 export type PaymentPill = { key: string; label: string; tone: "info" | "warning" | "success"; icon: string };
 /** Door delivery and the payment method with its state, for cards and details (nothing for street cash). */
-export function paymentPills(o: Partial<Pick<Order, "delivery_mode" | "payment_method" | "payment_status">>): PaymentPill[] {
+export function paymentPills(o: OrderPayment & Partial<Pick<Order, "delivery_mode">>): PaymentPill[] {
   const out: PaymentPill[] = [];
   if (o.delivery_mode === "door") out.push({ key: "door", label: "لباب المنزل", tone: "info", icon: "home" });
-  if (o.payment_method === "shamcash_prepaid") out.push(o.payment_status === "paid"
+  if (adminPayment(o)) out.push(o.payment_status === "paid"
+    ? { key: "paid", label: "مدفوع للإدارة · لا تحصيل", tone: "success", icon: "checkc" }
+    : { key: "awaiting", label: o.tsa_review ? "قيد المراجعة · لا تحصّل" : "شام كاش للإدارة", tone: "warning", icon: "hourglass" });
+  else if (o.payment_method === "shamcash_prepaid") out.push(o.payment_status === "paid"
     ? { key: "paid", label: "تم الدفع · شام كاش", tone: "success", icon: "checkc" }
     : { key: "awaiting", label: "بانتظار الدفع · شام كاش", tone: "warning", icon: "hourglass" });
   else if (o.payment_method === "shamcash_cod") out.push({ key: "cod", label: "شام كاش عند الاستلام", tone: "info", icon: "wallet" });
@@ -140,7 +162,8 @@ export function fulfillmentNote(order: Pick<Order, "note" | "order_source">) {
 }
 
 /** Text of «مشاركة ملخص الطلب»: the amount to collect, never the wallet total. */
-export function orderShareText(order: Pick<Order, "order_no" | "customer_name" | "order_items" | "order_source" | "total"> & Partial<Pick<Order, "payment_method" | "payment_status">>, currency: string) {
+export function orderShareText(order: Pick<Order, "order_no" | "customer_name" | "order_items" | "order_source" | "total"> & OrderPayment, currency: string) {
+  if (adminPayment(order)) return `طلب #${order.order_no}\n${order.customer_name}\n${order.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالإجمالي: ${money(order.total, currency)}\n${adminPaymentNote(order)}`;
   return `طلب #${order.order_no}\n${order.customer_name}\n${order.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالمطلوب: ${money(cashDue(order), currency)}`
     + (walletPaid(order) ? "\nمدفوع من الرصيد شاملاً التوصيل؛ لا تحصيل نقدي من المستلمة." : "")
     + (prepaidPaid(order) ? "\nمدفوع مسبقاً بشام كاش؛ لا تحصيل عند الباب." : order.payment_method === "shamcash_cod" ? "\nالدفع بشام كاش عند الاستلام." : "");
@@ -172,7 +195,7 @@ export function whatsapp(
   currency: string,
   country: string,
 ) {
-  const text = `السلام عليكم ${order.customer_name}، أنا ${captain}${business ? " من " + business : ""}، كابتن توصيل طلبك رقم #${order.order_no}. المبلغ المطلوب: ${money(cashDue(order), currency)}.${order.order_source === "personal_wallet" ? " الطلب مدفوع من الرصيد شاملاً التوصيل، لا تدفعي نقداً." : prepaidPaid(order) ? " الطلب مدفوع مسبقاً بشام كاش، لا مبلغ عند الباب." : order.payment_method === "shamcash_cod" ? " الدفع بشام كاش عند الاستلام." : ""}`;
+  const text = adminPayment(order) ? `السلام عليكم ${order.customer_name}، أنا ${captain}، كابتن توصيل طلبك رقم #${order.order_no}. إجمالي الطلب ${money(order.total, currency)}. ${adminPaymentNote(order)}` : `السلام عليكم ${order.customer_name}، أنا ${captain}${business ? " من " + business : ""}، كابتن توصيل طلبك رقم #${order.order_no}. المبلغ المطلوب: ${money(cashDue(order), currency)}.${order.order_source === "personal_wallet" ? " الطلب مدفوع من الرصيد شاملاً التوصيل، لا تدفعي نقداً." : prepaidPaid(order) ? " الطلب مدفوع مسبقاً بشام كاش، لا مبلغ عند الباب." : order.payment_method === "shamcash_cod" ? " الدفع بشام كاش عند الاستلام." : ""}`;
   return (
     "https://wa.me/" +
     phone(order.customer_phone, country) +

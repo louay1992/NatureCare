@@ -36,7 +36,7 @@ import * as Haptics from "expo-haptics";
 import { Button, Icon, Sheet, Motion, RollingNumber, StatusBadge, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { useAnimatedValue } from "./animation";
-import { cardAge, collectLabel, followupStatuses, mapLink, money, cashDue, phone, statuses, statusLook, walletPaid, whatsapp, type OrderFilter } from "../domain/model";
+import { adminPayment, cardAge, collectLabel, followupStatuses, mapLink, money, cashDue, phone, statusLook, walletPaid, whatsapp, type OrderFilter } from "../domain/model";
 import { countAr, ORDERS, PIECES, PRODUCTS } from "../domain/arabic";
 import { cleanAddress } from "../domain/location";
 import { isFreeItem } from "../domain/offers";
@@ -574,7 +574,7 @@ export function Dashboard({
                   )}
                 </Pressable>
                 <View style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "50%", gap: 0 }}>
-                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: "#FFFAF0", fontSize: 22, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{suspended?"موقوف":hideBalance?"••••":money(cashDue(next), currency)}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: "#FFFAF0", fontSize: 22, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{suspended?"موقوف":hideBalance?"••••":money(adminPayment(next) ? next.total : cashDue(next), currency)}</Text>
                   <Text style={{ color: colors.headerText, fontSize: 12, lineHeight: 20 }}>{walletPaid(next) ? "مدفوع من الرصيد" : collectLabel(next, true)}</Text>
                   <Text style={{ color: colors.headerText, fontSize: 12, lineHeight: 18 }}>#{next.order_no}</Text>
                 </View>
@@ -793,7 +793,7 @@ export function Dashboard({
                     </Text>
                   </View>
                   <View style={{ alignItems: "flex-start", gap: 2 }}>
-                    <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{walletPaid(o) ? "مدفوع" : money(cashDue(o), currency)}</Text>
+                    <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{adminPayment(o) ? collectLabel(o, true) : walletPaid(o) ? "مدفوع" : money(cashDue(o), currency)}</Text>
                     <Text style={{ fontSize: 12, lineHeight: 18, color: colors.muted }}>{statusLook(o).label}</Text>
                   </View>
                 </Press>

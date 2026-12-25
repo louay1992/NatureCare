@@ -120,7 +120,8 @@ export function paymentFlags(p){
  if(!p)return [];
  const out=[];
  if(p.delivery_mode==='door')out.push(`<span class="flag pay-door" title="${E('توصيل لباب المنزل · أجرة إضافية '+M(p.door_fee||0))}">لباب المنزل</span>`);
- if(p.method==='shamcash_prepaid')out.push(p.status==='paid'?'<span class="flag pay-paid" title="دفع الزبون مسبقاً بشام كاش وأكّد الكابتن الاستلام">مدفوع · شام كاش</span>':'<span class="flag pay-awaiting" title="بانتظار تأكيد الكابتن للدفع المسبق">بانتظار الدفع</span>');
+ if(p.tsa_managed)out.push(p.status==='paid'?'<span class="flag pay-paid" title="المطلوب تحصيله صفر">مدفوع للإدارة</span>':p.tsa_review?'<span class="flag pay-awaiting">مراجعة الحوالة</span>':'<span class="flag pay-awaiting">بانتظار حوالة الإدارة</span>');
+ else if(p.method==='shamcash_prepaid')out.push(p.status==='paid'?'<span class="flag pay-paid" title="دفع الزبون مسبقاً بشام كاش وأكّد الكابتن الاستلام">مدفوع · شام كاش</span>':'<span class="flag pay-awaiting" title="بانتظار تأكيد الكابتن للدفع المسبق">بانتظار الدفع</span>');
  else if(p.method==='shamcash_cod')out.push('<span class="flag pay-cod" title="يُحصّل بشام كاش عند الاستلام">شام كاش</span>');
  return out;
 }
@@ -129,7 +130,7 @@ export function paymentBlock(p){
  // A shipping order (20261202210000): the company collects cash with its collection fee, or the customer paid the
  // administration's Sham Cash code in advance (confirmed from «الشحن»).
  const ship=p.fulfillment==='shipping';
- const status={due:ship?'تحصّله شركة الشحن عند الاستلام':'للتحصيل عند الباب',awaiting:'بانتظار الدفع المسبق',paid:'تم الدفع'}[p.status]||p.status;
+ const status=p.tsa_managed?(p.status==='paid'?'مدفوع للإدارة · المطلوب تحصيله صفر':p.tsa_review?'الحوالة قيد المراجعة':'بانتظار التحويل للإدارة'):{due:ship?'تحصّله شركة الشحن عند الاستلام':'للتحصيل عند الباب',awaiting:'بانتظار الدفع المسبق',paid:'تم الدفع'}[p.status]||p.status;
  const door=p.door_address?[p.door_address.street,p.door_address.building&&'بناء '+p.door_address.building,p.door_address.floor&&'الطابق '+p.door_address.floor,p.door_address.apartment&&'شقة '+p.door_address.apartment].filter(Boolean).join('، ')+(p.door_address.landmark?' — '+p.door_address.landmark:''):'';
  return `<section class="detail-block payment-block" data-testid="order-payment"><h3>التوصيل والدفع</h3>
   <div class="line-item"><span>طريقة التوصيل</span><b>${ship?'شحن · من فرع شركة الشحن':p.delivery_mode==='door'?'لباب المنزل':'إلى الشارع'}</b></div>
@@ -138,7 +139,7 @@ export function paymentBlock(p){
   ${ship&&p.collection_fee!=null?`<div class="line-item"><span>رسوم التحصيل على الزبون</span><b>${p.method==='shamcash_prepaid'?M(0)+' · لا تُحسب مع الدفع المسبق':M(p.collection_fee)}</b></div>`:''}
   <div class="line-item"><span>حالة الدفع</span><b>${E(status)}${p.paid_at&&p.status==='paid'?' · '+date(p.paid_at):''}</b></div>
   ${p.changed_at?`<p class="caption">${icon('warning-circle')} غيّر الكابتن طريقة الدفع ${date(p.changed_at)}. التفاصيل في سجل الطلب.</p>`:''}
-  ${ship?`<p class="caption">${p.method==='shamcash_prepaid'?'يُدفع إلى رمز شام كاش الإدارة، وتؤكده الإدارة من «الشحن» قبل تسليم الشحنة للشركة.':'رسوم التحصيل تُحسب على المنتجات وأجرة الشحن معاً وتدخل في إجمالي الطلب.'}</p>`
+  ${p.tsa_managed?'<p class="caption">تستلم الإدارة الحوالة مباشرة. لا تُضاف لعهدة الكابتن، وتبقى أجرة التوصيل مستقلة.</p>':ship?`<p class="caption">${p.method==='shamcash_prepaid'?'يُدفع إلى رمز شام كاش الإدارة، وتؤكده الإدارة من «الشحن» قبل تسليم الشحنة للشركة.':'رسوم التحصيل تُحسب على المنتجات وأجرة الشحن معاً وتدخل في إجمالي الطلب.'}</p>`
    :p.method!=='cash'?'<p class="caption">ثمن المنتجات يبقى على عهدة الكابتن للإدارة أياً كانت طريقة الدفع؛ أجرته تشمل أجرة باب المنزل.</p>':''}</section>`;
 }
 // Repeated orders (20261206100000): another order still on the system has the same customer phone and the same
@@ -332,7 +333,7 @@ export function orderSections(o,d,x){
   ${o.order_source==='personal_wallet'?`<p class="note-pill admin">طلب شخصي · الدفع من الرصيد المالي · الإجمالي ${M((full||o).total)}. أجرة الكابتن تخصم من المستحق عليه للشركة عند التسليم.</p>`:''}
   ${full?.company_amount!=null?`<div class="line-item order-company-amount"><span>المبلغ الإجمالي للشركة <small>بدون توصيل وربح المسوّقة</small></span><b>${M(full.company_amount)}</b></div>`:''}
   ${b?`<div class="breakdown">${[['قيمة المنتجات بسعر الإدارة',b.product_value],['التكلفة',b.cost],['حصة المشرفة الإجمالية',b.supervisor]].concat(Number(b.team_deputy)?[['حصة نائبة المشرفة',b.team_deputy],['صافي المشرفة',b.supervisor_net]]:[]).concat([['ربح المسوّقة',b.marketer],['حصة مديرة المبيعات',b.manager],['حصة نائبة المديرة',b.deputy],['صافي الشركة من المنتجات',b.company_net]]).concat(b.offer_discount?[['خصم عرض الإدارة (تتحمله الشركة)',b.offer_discount]]:[]).map(([k,v])=>`<div><span>${E(k)}</span><b>${M(v||0)}</b></div>`).join('')}</div>`:''}</section>`;
- const pay=(full||o).payment||(o.payment_method?{delivery_mode:o.delivery_mode,door_fee:o.door_fee,area_fee:Number(o.delivery_fee||0)-Number(o.door_fee||0),door_address:o.door_address,method:o.payment_method,status:o.payment_status,paid_at:o.paid_at,changed_at:o.payment_changed_at}:null);
+ const pay=(full||o).payment||(o.payment_method?{tsa_managed:o.tsa_managed,tsa_review:o.tsa_review,delivery_mode:o.delivery_mode,door_fee:o.door_fee,area_fee:Number(o.delivery_fee||0)-Number(o.door_fee||0),door_address:o.door_address,method:o.payment_method,status:o.payment_status,paid_at:o.paid_at,changed_at:o.payment_changed_at}:null);
  const payment=pay&&(pay.method!=='cash'||pay.delivery_mode==='door')?paymentBlock(pay):'';
  const eta=etaText((full||o).captain_eta);
  const notes=(full||o).note||(full||o).captain_note||eta?`<section class="detail-block"><h3>الملاحظات</h3>${(full||o).note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة الطلب:</b> ${E((full||o).note)}</span></p>`:''}${(full||o).captain_note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن:</b> ${E((full||o).captain_note)}</span></p>`:''}${eta?`<p class="note-pill captain wide-note">${icon('calendar-blank')}<span><b>وقت الكابتن المخطط:</b> ${E(eta)}</span></p>`:''}</section>`:'';

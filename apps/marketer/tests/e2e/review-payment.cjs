@@ -255,7 +255,7 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   await shot("payment-10-review-cod");
   await button("تعديل البيانات").click();
   await page.getByRole("radio", { name: /^دفع مسبق/ }).click();
-  await visible("بعد إرسال الطلب يظهر رمز الدفع لترسليه للزبون عبر واتساب. لا يُحصّل الكابتن شيئاً عند الباب بعد تأكيده الدفع.").waitFor();
+  await visible("بعد إرسال الطلب يظهر رمز الدفع لترسليه للزبون عبر واتساب. لا يُحصّل الكابتن شيئاً عند الباب بعد تأكيد الدفع.").waitFor();
   await shot("payment-11-prepaid-choice");
   await button("مراجعة السعر وأجرة التوصيل").click();
   await visible("أجرة المنطقة").waitFor();
@@ -339,7 +339,7 @@ async function runPaymentReview({ page, shot, out, fixture }) {
 
   await button("تعديل البيانات").click();
   await page.getByRole("radio", { name: /^شام كاش مسبقاً/ }).click();
-  await visible("بعد إرسال الطلب يظهر رمز شام كاش الإدارة لترسليه للزبون عبر واتساب. تُشحن الطلبية بعد أن تؤكد الإدارة استلام الدفع. إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب.").waitFor();
+  await visible("بعد إرسال الطلب يظهر رمز شام كاش الإدارة لترسليه للزبون عبر واتساب. تُشحن الطلبية بعد التحقّق من وصول الحوالة. إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب.").waitFor();
   await button("مراجعة السعر وأجرة الشحن").click();
   await visible("يحوّله الزبون مسبقاً بشام كاش").waitFor();
   await visible("53,000 ل.س").waitFor();

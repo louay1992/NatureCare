@@ -41,8 +41,15 @@ if ((argv.includes("export") && argv.includes("web")) || process.env.NATURECARE_
 if (argv.includes("export") && argv.includes("web") && process.env.EXPO_PUBLIC_APP_VARIANT !== "supervisor") {
   const app = path.join(__dirname, "src/live/App.tsx");
   const entry = path.join(__dirname, "src/live/supervisor/SupervisorEntry.web.tsx");
+  // Keep the balance card available at boot. Load the investment stack, including its
+  // deposit entry, on first use from either host. Native builds retain direct imports.
+  const shell = path.join(__dirname, "src/live/Shell.tsx");
+  const invest = path.join(__dirname, "src/live/invest/InvestEntry.web.tsx");
   const previous = config.resolver.resolveRequest;
   config.resolver.resolveRequest = (context, name, platform) => {
+    if (platform === "web" && name === "./invest/InvestRoot" &&
+        (context.originModulePath === app || context.originModulePath === shell))
+      return { type: "sourceFile", filePath: invest };
     if (platform === "web" && name === "./supervisor/SupervisorApp" && context.originModulePath === app)
       return { type: "sourceFile", filePath: entry };
     return previous ? previous(context, name, platform) : context.resolveRequest(context, name, platform);

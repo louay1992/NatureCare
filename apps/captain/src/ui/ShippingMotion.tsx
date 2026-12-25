@@ -7,10 +7,9 @@
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, View, type ViewStyle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
-import { AnimatedLogo } from "./AnimatedLogo";
 import { useAnimatedValue } from "./animation";
 import { useMotion, useTheme } from "./primitives";
-import { ease, useReduceMotion } from "@naturecare/ui";
+import { AnimatedLogo, ease, useReduceMotion } from "@naturecare/ui";
 import { flagStep, shippingMotion } from "./shippingMotionCore";
 
 export { shippingMotion };
