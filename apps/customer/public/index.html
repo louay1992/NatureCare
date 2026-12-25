@@ -10,6 +10,13 @@
     <meta name="description" content="معرض منتجات NatureCare الطبيعية" />
     <!-- Installable (public/manifest.webmanifest): on iPhone the store's notifications reach only the home-screen app. -->
     <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // Before the app itself: Chromium's install offer is kept for the store's own button (src/install.ts), and an
+      // iPhone's icon added from a store opens that store (src/install.ts, manifestFor).
+      addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.ncInstall = e; dispatchEvent(new Event("naturecare:installable")); });
+      if ((/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) && location.pathname.indexOf("/s/") === 0)
+        document.querySelector('link[rel="manifest"]').setAttribute("href", "/manifest-ios.webmanifest");
+    </script>
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="mobile-web-app-capable" content="yes" />

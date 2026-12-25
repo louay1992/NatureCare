@@ -13,6 +13,7 @@ import { Column, IconButton, Press, SearchField, T, rtlRow } from "./ui";
 
 export const HEAD = 60, SEARCH = 60;
 
+/** Beside the conversation's button there is room for the store's name alone; its hours stand at the conversation's own head. */
 export function BrandRow({ name, photo, hours, chat }: { name: string; photo?: string; hours?: string; chat?: { open: () => void; unread: number } }) {
   const theme = useUITheme();
   return (
@@ -21,7 +22,7 @@ export function BrandRow({ name, photo, hours, chat }: { name: string; photo?: s
         {photo ? <Photo uri={photo} fit="cover" style={{ width: 40, height: 40, ...leaf(14) }} first /> : <NatureCareFlower size={38} side={false} label="" />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <T size={18} color={theme.brand} numberOfLines={1} fixed style={{ fontFamily: wordmark, lineHeight: 22 }}>NatureCare</T>
-          <T size={13} color={theme.inkSoft} numberOfLines={1} accessibilityRole="header" style={{ lineHeight: 18 }}>{[storeTitle(name), hours].filter(Boolean).join(" · ")}</T>
+          <T size={13} color={theme.inkSoft} numberOfLines={1} accessibilityRole="header" style={{ lineHeight: 18 }}>{[storeTitle(name), chat ? null : hours].filter(Boolean).join(" · ")}</T>
         </View>
         {!!chat && <Press onPress={chat.open} label={chat.unread ? `محادثة ${name}، ${chat.unread} رسائل جديدة` : `محادثة ${name}`} testID="open-chat"
           style={{ height: 44, paddingHorizontal: 14, backgroundColor: theme.brandSoft, ...leaf(16) }}>

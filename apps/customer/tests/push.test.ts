@@ -202,7 +202,7 @@ const pushOf = (value: unknown) => ({ data: { json: () => { if (value instanceof
 
 test("the worker shows the server's message: its title, line, tag and order link, the store's icon and badge, right to left", async () => {
   const w = worker();
-  assert.deepEqual(Object.keys(w.listeners).sort(), ["activate", "install", "notificationclick", "push", "pushsubscriptionchange"], "no fetch handler: nothing is cached");
+  assert.deepEqual(Object.keys(w.listeners).sort(), ["activate", "fetch", "install", "message", "notificationclick", "push", "pushsubscriptionchange"], "what it keeps for a visit without a network: tests/install.test.ts");
   await w.fire("push", pushOf({ title: "NatureCare", body: "تحديث على طلبك", tag: "t-42", url: "/orders/42" }));
   assert.equal(w.shown[0].title, "NatureCare");
   assert.deepEqual(w.shown[0].options, { body: "تحديث على طلبك", tag: "t-42", renotify: true, icon: "/icons/icon-192.png", badge: "/icons/badge-96.png",

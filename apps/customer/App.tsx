@@ -18,9 +18,12 @@ import { sayCount, sayNews, useCartCount, useNews } from "./src/cartCount";
 import { CartSheet } from "./src/CartSheet";
 import { catalogOf } from "./src/catalog";
 import { customerTheme } from "./src/identity";
+import { fromIcon, keepShell, manifestFor, useInstall } from "./src/install";
+import { InstallSheet } from "./src/InstallSheet";
 import { keepLast, launchStore, useLastStore } from "./src/launch";
 import { looked, useMarks } from "./src/marks";
 import { OptionSheet } from "./src/OptionSheet";
+import { OverHost } from "./src/Over";
 import { PetalProvider } from "./src/Petal";
 import type { ScrollHandle } from "./src/scroll";
 import { hasPicture } from "./src/sharedPicture";
@@ -103,17 +106,22 @@ function Router() {
   // A notification tapped while a window of the store was open that its worker could not move (public/sw.js).
   useEffect(() => push.listen(), []);
   // Opened at its own address (the icon on her phone's screen): straight to her store (launch.ts).
-  const [launching, setLaunching] = useState(route.kind === "home");
+  // An iPhone's icon keeps the store it was added from in its address.
+  const [icon] = useState(() => inStore(route) && fromIcon());
+  const [launching, setLaunching] = useState(route.kind === "home" || icon);
+  useEffect(keepShell, []);
+  useEffect(() => { manifestFor(window.location?.pathname ?? "/"); }, [route]);
   useEffect(() => {
     if (!launching) return;
     let alive = true;
     void launchStore().then((store) => {
       if (!alive) return;
-      if (store) go({ kind: "store", code: store.code, view: {} }, "replace");
+      const to = store?.code ?? (inStore(route) ? route.code : null);
+      if (to) go({ kind: "store", code: to, view: {} }, "replace");
       setLaunching(false);
     });
     return () => { alive = false; };
-  }, [launching, go]);
+  }, [launching, go, route]);
   // The front door, each store and «طلباتي» are pages of their own; the page leaving steps aside under the new one (ScreenSwap).
   const page = inStore(route) ? `store:${route.code}` : inOrders(route) ? "orders" : "home";
   const kind = kindOf(step, from, route);
@@ -143,6 +151,7 @@ function Router() {
               openOrders={signedIn ? () => go({ kind: "orders", view: {} }) : undefined} />}
       </ScreenSwap>
       <BottomBar tab={tab} open={openTab} count={count} news={news} />
+      <OverHost />
     </View>
   );
 }
@@ -261,6 +270,9 @@ function StoreRoute({ route, go, back, step, from, top }: {
   const openChat = useCallback(() => go({ kind: "chat", code }), [go, code]);
   const askAbout = useCallback((product: string, option?: string) => go({ kind: "chat", code, product, ...(option ? { option } : {}) }), [go, code]);
   const talk = canChat ? { open: openChat, unread: chat.unread } : undefined;
+  const install = useInstall();
+  const [installing, setInstalling] = useState(false);
+  const openInstall = useCallback(() => setInstalling(true), []);
   const actions = useShelfActions({ moves, open: openProduct, choose, ask: canChat ? askAbout : undefined, save: marks.toggle });
   useEffect(() => { sayNews(code, chat.unread); return () => sayNews(code, 0); }, [code, chat.unread]);
   // A reply that comes while she is elsewhere in the store: one quiet word and the way to it. The home's own button says
@@ -364,7 +376,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
             : route.kind === "saved"
             ? <SavedScreen store={read} marks={marks} cart={cart} actions={actions} back={() => back({ kind: "account", code })} shop={() => go({ kind: "store", code, view: {} })} restore={restore} />
             : route.kind === "account"
-            ? <AccountScreen store={read} account={account.state} marks={marks} area={area} openArea={openArea} chat={talk} openOrders={() => go({ kind: "orders", view: {} })} openSaved={() => go({ kind: "saved", code })}
+            ? <AccountScreen store={read} account={account.state} marks={marks} area={area} openArea={openArea} chat={talk} install={install.way === "none" || install.way === "done" ? undefined : { open: openInstall }} openOrders={() => go({ kind: "orders", view: {} })} openSaved={() => go({ kind: "saved", code })}
                 signIn={() => setSigningIn(true)} signOut={account.signOut} otherStore={home} restore={restore} page={top} />
             : route.kind === "chat"
             ? <ChatScreen store={read} chat={chat} ask={route.product ? { product: route.product, option: route.option } : undefined} asked={() => go({ kind: "chat", code }, "replace")}
@@ -384,7 +396,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
                   go({ kind: "orders", view: {} }, "replace"); go({ kind: "order", id });
                 }} />
             : <StoreScreen store={read} view={storeView} setView={setView} openList={openList} leaveList={leaveList} clearSearch={clearSearch} openCart={openCart} cart={cart} chat={talk}
-                marks={marks} area={area} openArea={openArea} actions={actions} restore={restore} page={top} typing={from?.kind === "sections" && step === "forward" && storeView.q?.length === 1} />}
+                marks={marks} area={area} openArea={openArea} actions={actions} install={install} openInstall={openInstall} restore={restore} page={top} typing={from?.kind === "sections" && step === "forward" && storeView.q?.length === 1} />}
         </ScreenSwap>
         <OptionSheet store={read} entry={choosing ? catalogOf(read.products).byId.get(choosing) ?? null : null} open={choosingOpen} close={() => setChoosingOpen(false)}
           add={(id, option, node) => { if (moves.add(id, option, 1, node)) setChoosingOpen(false); }} />
@@ -392,6 +404,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
         <CartSheet open={cartOpen} close={closeCart} store={forCart} cart={cart} moves={moves} area={area} openArea={openArea}
           checkout={canOrder() ? checkout : undefined}
           openProduct={(id) => go({ kind: "product", code, id, view: {} }, "replace")} />
+        <InstallSheet open={installing} close={() => setInstalling(false)} install={install} address={typeof window !== "undefined" && window.location ? `${window.location.origin}/s/${code}` : ""} />
         <AreaSheet open={placing} close={() => setPlacing(false)} area={area} />
         <SignInSheet open={signingIn} close={() => setSigningIn(false)} storeName={read.store.display_name} done={account.signedIn} />
       </View>

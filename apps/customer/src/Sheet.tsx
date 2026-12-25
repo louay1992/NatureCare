@@ -13,6 +13,7 @@ import { curve } from "@naturecare/ui/src/motion";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { useLayer } from "./history";
 import { motion, round, type ViewNode } from "./identity";
+import { Over } from "./Over";
 import { IconButton, T, rtlRow } from "./ui";
 
 const drawer = Easing.bezier(...curve.drawer), out = Easing.bezier(...curve.out);
@@ -71,7 +72,7 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
   const dim = useAnimatedStyle(() => ({ opacity: shown.get() * (1 - Math.max(0, pull.get()) / (tallness.get() * 1.6)) }));
   if (!mounted) return null;
   return (
-    <View style={{ position: Platform.OS === "web" ? ("fixed" as never) : "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 40, justifyContent: wide ? "center" : "flex-end", alignItems: "center" }}
+    <Over><View style={{ position: Platform.OS === "web" ? ("fixed" as never) : "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 40, justifyContent: wide ? "center" : "flex-end", alignItems: "center" }}
       pointerEvents={open ? "auto" : "none"} testID={testID}>
       <Animated.View style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: theme.scrim }, dim]}>
         <Pressable style={{ flex: 1 }} onPress={close} accessibilityRole="button" accessibilityLabel={`إغلاق ${title}`} tabIndex={-1} />
@@ -92,6 +93,6 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
         <ScrollView style={{ flexGrow: tall ? 1 : 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 + (footer ? 0 : insets.bottom), gap: 16 }}>{children}</ScrollView>
         {!!footer && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 + insets.bottom, borderTopWidth: 1, borderTopColor: theme.line }}>{footer}</View>}
       </Animated.View>
-    </View>
+    </View></Over>
   );
 }

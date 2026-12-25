@@ -35,7 +35,7 @@ export type SupportProbe = {
   secure: boolean;
 };
 
-const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|\[FB|MessengerForiOS|WhatsApp|musical_ly|BytedanceWebview|TikTok|Snapchat|Telegram|\bLine\/|; wv\)/;
+export const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|\[FB|MessengerForiOS|WhatsApp|musical_ly|BytedanceWebview|TikTok|Snapchat|Telegram|\bLine\/|; wv\)/;
 
 /** `version`: major + minor / 100, so 16.4 reads 16.04 and 16.10 reads 16.10 (in order). */
 export type IosDevice = { device: "iphone" | "ipad"; version: number; browser: "safari" | "other" | "webview" };
@@ -48,7 +48,8 @@ export function iosDevice(ua: string, maxTouchPoints = 0): IosDevice | null {
   if (!iphone && !ipad) return null;
   const at = (m: RegExpMatchArray | null) => (m ? Number(m[1]) + Number(m[2] ?? 0) / 100 : 0);
   // «OS 17_2» on an iPhone; iPadOS in its desktop mode says only Safari's «Version/17.2».
-  const version = at(ua.match(/OS (\d+)_(\d+)/)) || at(ua.match(/Version\/(\d+)\.?(\d+)?/));
+  // Safari 26 leaves «OS 18_7» as it was and says 26 only in its own version: the higher of the two.
+  const version = Math.max(at(ua.match(/OS (\d+)_(\d+)/)), at(ua.match(/Version\/(\d+)\.?(\d+)?/)));
   // A browser carries «Safari/»; a web view inside another app does not (nor does the home-screen app, read apart).
   const browser = !/Safari\//.test(ua) ? "webview" : /Version\//.test(ua) && !/CriOS|EdgiOS|FxiOS|OPiOS/.test(ua) ? "safari" : "other";
   return { device: iphone ? "iphone" : "ipad", version, browser };

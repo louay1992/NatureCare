@@ -23,6 +23,9 @@ import { FilterSheet, filtersOf, filterWords, noFilters } from "../FilterSheet";
 import { filterCount, filterEntries, search, sortEntries, suggest } from "../find";
 import { arDigits, money, productsText, storeTitle } from "../format";
 import { homeShelves, SEC_TITLES, sectionEntries, type Shelf } from "../home";
+import type { InstallApi } from "../install";
+import { InstallInvite } from "../InstallSheet";
+import { invites } from "../installWay";
 import { gap, leaf, motion, round } from "../identity";
 import type { MarksApi } from "../marks";
 import { cardPrice, optionPrice, pictureOf, replyHoursText, type OpenStore } from "../model";
@@ -49,7 +52,7 @@ export type StoreScreenProps = {
   /** Opens a list from the home, as a step. */ openList: (view: StoreView) => void;
   /** From a list back to where she came from. */ leaveList: () => void;
   /** The search field was emptied: the home, without losing the field. */ clearSearch: () => void;
-  openCart: () => void; openArea?: () => void; chat?: { open: () => void; unread: number };
+  openCart: () => void; openArea?: () => void; chat?: { open: () => void; unread: number }; install?: InstallApi; openInstall?: () => void;
   /** Back to it: where she was. */ restore: boolean; page?: React.Ref<ScrollHandle>; /** Opened by typing in «الأقسام»: the field goes on. */ typing?: boolean;
 };
 
@@ -144,7 +147,7 @@ function ListBody({ store, view, setView, actions, cart, marks, categories, foun
 }
 
 const TITLE = 44;
-function Home({ store, cart, marks, actions, openList, openCart, categories }: BodyProps) {
+function Home({ store, cart, marks, actions, openList, openCart, categories, install, openInstall }: BodyProps) {
   const shelf = useShelf();
   const inCart = useInCart(cart);
   const catalog = catalogOf(store.products);
@@ -152,12 +155,17 @@ function Home({ store, cart, marks, actions, openList, openCart, categories }: B
   const [returning] = useState(() => marks.visits > 1);
   const shelves = useMemo(() => homeShelves(store, catalog, { columns: shelf.columns, recent: marks.recent, returning }), [store, catalog, shelf.columns, marks.recent, returning]);
   const offer = store.thresholds?.[0];
+  // Decided as she comes to the home, never while she reads it; «لاحقاً» and an install take it away at once.
+  const [came] = useState(Date.now);
+  const [useful] = useState(() => cart.cart.lines.length > 0 || marks.saved.length > 0);
+  const inviting = !!install?.ready && !!openInstall && invites(install.way, install.invite, useful, came);
   return (
     <View style={{ gap: 8 }}>
       <CategoryRail items={categories} open={(cat) => openList({ cat })} all={() => openList({ sec: "all" })} />
       {!!offer && <Threshold text={`${thresholdBenefit(offer)} لطلبات ${money(offer.min)} وأكثر`} />}
-      {shelves.map((s, i) => <ShelfView key={s.key} shelf={s} now={i < 2} first={i === 0} height={heightOf(s, shelf)} store={store} openList={openList} actions={actions}
-        inCart={inCart} saved={marks.isSaved} cart={cart} openCart={openCart} width={shelf.width * shelf.columns + gap.card * (shelf.columns - 1)} side={shelf.side} />)}
+      {shelves.map((s, i) => <React.Fragment key={s.key}><ShelfView shelf={s} now={i < 2} first={i === 0} height={heightOf(s, shelf)} store={store} openList={openList} actions={actions}
+        inCart={inCart} saved={marks.isSaved} cart={cart} openCart={openCart} width={shelf.width * shelf.columns + gap.card * (shelf.columns - 1)} side={shelf.side} />
+        {i === 0 && inviting && <InstallInvite open={openInstall!} later={install!.later} />}</React.Fragment>)}
       <T size={12} center color="#4a6253" style={{ paddingTop: 8 }}>{storeTitle(store.store.display_name)} · NatureCare</T>
     </View>
   );
