@@ -1,5 +1,5 @@
 // Characterization test of behaviour that predates the customer chat: the team, seller and console branches of
-// public.live_topic_allowed() as 20261224040000 left them. 20261225150000 replaces the dispatcher to add its chat branch;
+// public.live_topic_allowed() as 20261224040000 left them. 20261225200000 replaces the dispatcher to add its chat branch;
 // with that branch taken out, its body is the 20261224040000 body byte for byte, so every other family answers exactly
 // as before.
 const {test}=require('node:test');
@@ -16,7 +16,7 @@ const dispatcher=file=>{
 
 test('customer chat | the dispatcher keeps every other family as 20261224040000 left it',()=>{
  const before=dispatcher('20261224040000_console_live_signals.sql');
- const now=dispatcher('20261225150000_customer_chat.sql');
+ const now=dispatcher('20261225200000_customer_chat.sql');
  const branch=/    when 'chat' then\n(?:      .*\n){2}/;
  assert.match(now,branch);
  assert.equal(now.replace(branch,''),before);

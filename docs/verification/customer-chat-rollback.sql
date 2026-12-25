@@ -1,5 +1,5 @@
--- Rollback of the customer chat: 20261225151000_customer_guest_places.sql, 20261225150500_customer_chat_notify.sql and
--- 20261225150000_customer_chat.sql, in that order, in one transaction. It leaves the chain as it was before them
+-- Rollback of the customer chat: 20261225201000_customer_guest_places.sql, 20261225203000_customer_chat_notify.sql and
+-- 20261225200000_customer_chat.sql, in that order, in one transaction. It leaves the chain as it was before them
 -- (tests/customer-chat-rollback.test.cjs): live_topic_allowed() and customer_push_claim() with the bodies of
 -- 20261224040000 and 20261224050000, the push outbox and the marketer notices with their earlier columns and
 -- constraints, and no chat table, function or trigger.
@@ -12,11 +12,11 @@
 begin;
 set local lock_timeout = '5s';
 
--- 20261225151000
+-- 20261225201000
 drop function public.customer_store_places(text);
 drop function naturecare_private.store_places();
 
--- 20261225150500: the claim without its chat branch, then the triggers, the rows and the columns.
+-- 20261225203000: the claim without its chat branch, then the triggers, the rows and the columns.
 do $rb$
 declare
   src text := pg_get_functiondef('public.customer_push_claim(integer)'::regprocedure);
@@ -86,13 +86,13 @@ begin
     where conname = 'marketer_notices_target_check' and conrelid = 'naturecare_private.marketer_notices'::regclass;
   -- CHECK ((<earlier> OR (target = 'customer_chat'::text))): the earlier expression is put back as it was.
   if left(current, 8) <> 'CHECK ((' or right(current, length(wider) + 1) <> wider || ')' then
-    raise exception 'marketer_notices_target_check is not the one 20261225150500 left: %', current;
+    raise exception 'marketer_notices_target_check is not the one 20261225203000 left: %', current;
   end if;
   execute 'alter table naturecare_private.marketer_notices drop constraint marketer_notices_target_check, add constraint '
     || 'marketer_notices_target_check check (' || substr(current, 9, length(current) - 8 - length(wider) - 1) || ')';
 end $rb$;
 
--- 20261225150000: the dispatcher of 20261224040000, then the triggers, the functions and the tables.
+-- 20261225200000: the dispatcher of 20261224040000, then the triggers, the functions and the tables.
 create or replace function public.live_topic_allowed() returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare
