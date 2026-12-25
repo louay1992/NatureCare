@@ -41,8 +41,9 @@ const u = (t) => crypto.createHash('md5').update(t).digest('hex').replace(/^(.{8
       for (const card of catalog.products) {
         let any = false;
         for (const sku of card.options ?? [card]) {
-          const [now = null, pinned = false] = prefs[sku.id] ?? [];
-          if (card.offer || sku.offer || pinned || !(sku.price > 0) || sku.available === false || (scope && card.category_id !== scope)) continue;
+          const [now = null, pinned = false, , base = null] = prefs[sku.id] ?? [];
+          // A profit saved before the company's offer stays with the regular price.
+          if (((card.offer || sku.offer) && prefs[sku.id] && base !== sku.price) || pinned || !(sku.price > 0) || sku.available === false || (scope && card.category_id !== scope)) continue;
           const rate = p.values[p.limits.filter((l) => sku.price > l).length];
           const gain = Math.min(Math.max(Math.round(Math.round(sku.price * 100) * (10000 + rate * 100) / 1e6) - sku.price, 0),
             Number.isInteger(sku.price) ? Math.floor(sku.max_profit) : sku.max_profit);
