@@ -221,3 +221,7 @@ export { ConnectionStrip } from "./chat/ConnectionStrip";
 export { ReadTicks } from "./chat/ReadTicks";
 export type { TickState } from "./chat/ReadTicks";
 export { ChatBubble } from "./chat/ChatBubble";
+export { ChatThread } from "./chat/ChatThread";
+export type { ChatWords } from "./chat/ChatThread";
+export { ChatComposer, emptyDraft, isEmptyDraft } from "./chat/ChatComposer";
+export type { ChatDraft } from "./chat/ChatComposer";

@@ -141,7 +141,7 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
                     <Photo uri={line.image} style={{ width: 76, height: 76, ...leaf(round.button) }} />
                   </Pressable>
                   <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
-                    <T size={15} bold numberOfLines={2} style={{ lineHeight: 22 }}>{short}</T>
+                    <T size={15} bold numberOfLines={3} style={{ lineHeight: 22 }}>{short}</T>
                     {!!(line.option || parts.size) && <T size={13} color={theme.inkSoft} numberOfLines={1}>{[line.option, parts.size && arDigits(parts.size)].filter(Boolean).join(" · ")}</T>}
                     {!soldOut && <T size={13} color={theme.inkSoft} testID={`cart-unit-${key}`}>{money(line.price)} للقطعة</T>}
                     {!!parts.place && <T size={12} color={theme.inkSoft} numberOfLines={1}>يوزَّع في {parts.place}</T>}

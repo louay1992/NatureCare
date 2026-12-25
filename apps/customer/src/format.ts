@@ -15,7 +15,10 @@ export const piecesText = (n: number) => plural(n, "قطعة واحدة", "قط�
 export const productsText = (n: number) => plural(n, "منتج واحد", "منتجان", "منتجات", "منتجاً");
 
 /** Latin figures and the percent sign as the store writes them: «خصم 10%» → «خصم ١٠٪». */
-export const arDigits = (text: string) => text.replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]).replace(/%/g, "٪");
+/** The store's digits. A number that is part of a Latin word keeps its own («SPF50+», «Q10», «B 12»), and its plus sign
+ *  stays after it on a right-to-left line. */
+export const arDigits = (text: string) => text.replace(/([A-Za-z]+[0-9]+|\b[A-Z]{1,4} [0-9]+)(\+*)|([0-9]+(?=[A-Za-z]))|[0-9]/g, (all, latin?: string, plus?: string, before?: string) =>
+  latin ? latin + (plus ? `${plus}\u200e` : "") : before ? before : "٠١٢٣٤٥٦٧٨٩"[Number(all)]).replace(/%/g, "٪");
 
 // Dates and hours as she lives them: in Damascus (Asia/Damascus), whatever the device's own zone, in the store's digits.
 const DAMASCUS = "Asia/Damascus";

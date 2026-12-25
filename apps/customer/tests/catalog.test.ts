@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildCatalog, nameParts, reaches } from "../src/catalog.ts";
+import { arDigits } from "../src/format.ts";
 import { distance, filterCount, filterEntries, priceSteps, search, suggest } from "../src/find.ts";
 import type { StoreProduct } from "../src/model.ts";
 
@@ -83,4 +84,10 @@ test("a place the catalogue names covers the governorates it says", () => {
   assert.equal(reaches("دمشق وريفها فقط", "حلب"), false);
   assert.equal(reaches("حماة فقط", "دمشق"), false);
   assert.equal(reaches("ساحل فقط", "اللاذقية"), true);
+});
+
+test("the store's digits leave a Latin word's own number alone", () => {
+  assert.equal(arDigits("كريم واقي الشمس SPF50+ عبوة 50 مل"), "كريم واقي الشمس SPF50+\u200e عبوة ٥٠ مل");
+  assert.equal(arDigits("SPF 30 و Q10 و 3D"), "SPF 30 و Q10 و 3D");
+  assert.equal(arDigits("5% · 1180"), "٥٪ · ١١٨٠");
 });

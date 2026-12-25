@@ -10,7 +10,7 @@ import { T, rtlRow } from "../internal";
 import { useReduceMotion, useUITheme } from "../theme";
 
 export function ChatBubble({ mine, body, header, footer, grouped = false, arrive = false, pending = false, testID }: {
-  mine: boolean; body: string; header?: ReactNode; footer?: ReactNode; grouped?: boolean;
+  mine: boolean; /** Empty: only what the header holds (a product's card sent without words). */ body: string; header?: ReactNode; footer?: ReactNode; grouped?: boolean;
   /** A message that just came in (the newest), animated once. */
   arrive?: boolean;
   /** A send in flight: a little softer until the server has it. */
@@ -35,7 +35,7 @@ export function ChatBubble({ mine, body, header, footer, grouped = false, arrive
     }}>
       <Animated.View style={{ gap: 6, opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
         {header}
-        <T selectable color={mine ? theme.onBrand : theme.ink} style={{ writingDirection: "rtl" }}>{body}</T>
+        {!!body && <T selectable color={mine ? theme.onBrand : theme.ink} style={{ writingDirection: "rtl" }}>{body}</T>}
         {footer ? <View style={[rtlRow, { flexWrap: "wrap", gap: 6 }]}>{footer}</View> : null}
       </Animated.View>
     </Animated.View>

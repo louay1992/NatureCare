@@ -40,17 +40,19 @@ export function Press({ onPress, label, hint, children, style, disabled, testID,
   );
 }
 
-export function PrimaryButton({ label, onPress, disabled, icon, testID, hint, tone = "brand" }: {
-  label: string; onPress: () => void; disabled?: boolean; icon?: ReactNode; testID?: string; hint?: string; tone?: "brand" | "soft";
+export function PrimaryButton({ label, beside, onPress, disabled, icon, testID, hint, tone = "brand" }: {
+  label: string; /** What the press comes to (an amount): beside the words, or under them when there is no room. */ beside?: string;
+  onPress: () => void; disabled?: boolean; icon?: ReactNode; testID?: string; hint?: string; tone?: "brand" | "soft";
 }) {
   const theme = useUITheme();
-  const soft = tone === "soft";
+  const soft = tone === "soft", color = soft ? theme.brand : theme.onBrand;
   return (
-    <Press onPress={onPress} label={label} hint={hint} disabled={disabled} testID={testID}
-      style={{ minHeight: 52, ...leaf(round.button + 2), paddingHorizontal: 20, backgroundColor: soft ? theme.brandSoft : theme.brand, alignItems: "center" }}>
-      <View style={[rtlRow, { gap: 8, justifyContent: "center" }]}>
+    <Press onPress={onPress} label={beside ? `${label}، ${beside}` : label} hint={hint} disabled={disabled} testID={testID}
+      style={{ minHeight: 52, ...leaf(round.button + 2), paddingHorizontal: beside ? 8 : 20, backgroundColor: soft ? theme.brandSoft : theme.brand, alignItems: "center" }}>
+      <View style={[rtlRow, { columnGap: 8, justifyContent: "center", flexWrap: beside ? "wrap" : "nowrap" }]}>
         {icon}
-        <T size={16} bold center color={soft ? theme.brand : theme.onBrand}>{label}</T>
+        <T size={16} bold center color={color} style={beside ? { lineHeight: 22 } : undefined}>{label}</T>
+        {!!beside && <T size={16} bold center color={color} numberOfLines={1} style={{ lineHeight: 22 }}>{beside}</T>}
       </View>
     </Press>
   );

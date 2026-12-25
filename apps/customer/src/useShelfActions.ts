@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { lineFor, lineKey, maxQty } from "./cart";
 import { catalogOf } from "./catalog";
+import { arDigits } from "./format";
 import type { OpenStore } from "./model";
 import { usePetal } from "./Petal";
 import type { CardActions } from "./ProductCard";
@@ -18,7 +19,7 @@ export function useCartMoves(store: OpenStore | null, cart: CartApi) {
   useEffect(() => { latest.current = { store, cart: cart.cart }; });
   const { dispatch } = cart;
   return useMemo(() => {
-    const shortName = (id: string) => (latest.current.store && catalogOf(latest.current.store.products).byId.get(id)?.parts.short) ?? "المنتج";
+    const shortName = (id: string) => arDigits((latest.current.store && catalogOf(latest.current.store.products).byId.get(id)?.parts.short) || "المنتج");
     /** Takes a line out, with «تراجع» for a few seconds. */
     const remove = (key: string) => {
       const { lines } = latest.current.cart, at = lines.findIndex((l) => lineKey(l) === key);

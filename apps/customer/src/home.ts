@@ -10,7 +10,7 @@ export type Shelf =
   | { key: string; kind: "recent"; title: string; entries: Entry[] }
   | { key: string; kind: "routine"; title: string; routine: StoreRoutine };
 
-export const SEC_TITLES: Record<string, string> = { picks: "رشّحتها لك", offers: "عروض تعمل الآن", popular: "الأكثر طلباً", fresh: "وصل حديثاً", recent: "شاهدته مؤخراً", all: "كل المنتجات" };
+export const SEC_TITLES: Record<string, string> = { picks: "مختارات المعرض", offers: "عروض تعمل الآن", popular: "الأكثر طلباً", fresh: "وصل حديثاً", recent: "شاهدته مؤخراً", all: "كل المنتجات" };
 
 /** The products of a section shown whole («عرض الكل»), and its title; null when the store has no such section. */
 export function sectionEntries(store: OpenStore, catalog: Catalog, sec: string, recent: string[] = []): { title: string; entries: Entry[] } | null {
@@ -53,7 +53,7 @@ export function homeShelves(store: OpenStore, catalog: Catalog, { columns, recen
   if (returning && seen.length >= 2) out.push({ key: "recent", kind: "recent", title: SEC_TITLES.recent, entries: seen });
 
   const pins = store.pins.map((p) => ({ entry: catalog.byId.get(p.id), note: p.note })).filter((p): p is { entry: Entry; note: string } => !!p.entry);
-  if (pins.length) { out.push({ key: "pins", kind: "pins", title: "تنصح بها", pins }); pins.forEach((p) => used.add(p.entry.product.id)); }
+  if (pins.length) { out.push({ key: "pins", kind: "pins", title: `توصيات ${store.store.display_name}`, pins }); pins.forEach((p) => used.add(p.entry.product.id)); }
   let ranked = false;
   const ranking = () => { if (ranked) return; ranked = true; for (const sec of ["popular", "fresh"]) shelf(sec, SEC_TITLES[sec], section(sec).entries, { sec }); };
   // Her order of sections, with the server's two rankings before the categories.

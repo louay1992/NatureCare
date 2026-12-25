@@ -14,7 +14,7 @@ import { AreaSheet } from "./src/AreaSheet";
 import { useArea } from "./src/area";
 import { BottomBar } from "./src/BottomBar";
 import { cartCount } from "./src/cart";
-import { sayCount, useCartCount } from "./src/cartCount";
+import { sayCount, sayNews, useCartCount, useNews } from "./src/cartCount";
 import { CartSheet } from "./src/CartSheet";
 import { catalogOf } from "./src/catalog";
 import { customerTheme } from "./src/identity";
@@ -35,6 +35,7 @@ import { arDigits } from "./src/format";
 import { useRoute } from "./src/history";
 import { codeOf, isRoot, tabOf, type OrdersTab, type Route, type Step, type StoreView, type Tab } from "./src/route";
 import { AccountScreen } from "./src/screens/AccountScreen";
+import { ChatScreen } from "./src/screens/ChatScreen";
 import { HomeScreen, Launching } from "./src/screens/HomeScreen";
 import { ProductScreen } from "./src/screens/ProductScreen";
 import { SavedScreen } from "./src/screens/SavedScreen";
@@ -48,6 +49,7 @@ import { ReorderScreen } from "./src/screens/ReorderScreen";
 import { addToCart, checkoutDraft, type ReorderOk } from "./src/reorder";
 import { keepCartLines, keepDraft, takeCartLines, useDraft, usePlaced, useReorder } from "./src/useReorder";
 import { useAccount } from "./src/useAccount";
+import { useChat } from "./src/useChat";
 import { StaleLine } from "./src/orderParts";
 import { Column, PreviewBanner } from "./src/ui";
 import { useCart } from "./src/useCart";
@@ -117,7 +119,7 @@ function Router() {
   const kind = kindOf(step, from, route);
   const last = useLastStore();
   const code = codeOf(route) ?? (inOrders(route) ? last?.code ?? null : null);
-  const count = useCartCount(code);
+  const count = useCartCount(code), news = useNews(code);
   const tab = code ? tabOf(route) : null;
   const top = useRef<ScrollHandle>(null);
   const openStore = (to: string) => go({ kind: "store", code: to, view: {} });
@@ -140,7 +142,7 @@ function Router() {
           : <HomeScreen openStore={openStore} unknown={route.kind === "prepared" || route.kind === "unknown"} last={last}
               openOrders={signedIn ? () => go({ kind: "orders", view: {} }) : undefined} />}
       </ScreenSwap>
-      <BottomBar tab={tab} open={openTab} count={count} />
+      <BottomBar tab={tab} open={openTab} count={count} news={news} />
     </View>
   );
 }
@@ -252,7 +254,23 @@ function StoreRoute({ route, go, back, step, from, top }: {
   const [placing, setPlacing] = useState(false);
   const moves = useCartMoves(shown, cart);
   const choose = useCallback((id: string) => { setChoosing(id); setChoosingOpen(true); }, []);
-  const actions = useShelfActions({ moves, open: openProduct, choose, save: marks.toggle });
+  // Her conversation with this store's seller: one channel while the store is on this page (useChat.ts).
+  const talking = route.kind === "chat";
+  const chat = useChat({ code, on: shown?.store.chat === true && !kept?.failed, account, open: talking });
+  const canChat = shown?.store.chat === true && chat.phase !== "off";
+  const openChat = useCallback(() => go({ kind: "chat", code }), [go, code]);
+  const askAbout = useCallback((product: string, option?: string) => go({ kind: "chat", code, product, ...(option ? { option } : {}) }), [go, code]);
+  const talk = canChat ? { open: openChat, unread: chat.unread } : undefined;
+  const actions = useShelfActions({ moves, open: openProduct, choose, ask: canChat ? askAbout : undefined, save: marks.toggle });
+  useEffect(() => { sayNews(code, chat.unread); return () => sayNews(code, 0); }, [code, chat.unread]);
+  // A reply that comes while she is elsewhere in the store: one quiet word and the way to it. The home's own button says
+  // it there, and nothing comes over a confirmation.
+  const told = useRef(0), quiet = talking || route.kind === "checkout" || (route.kind === "store" && isRoot(route));
+  useEffect(() => {
+    const more = chat.unread > told.current;
+    told.current = chat.unread;
+    if (more && !quiet && shown) toast.show({ title: `رسالة جديدة من ${shown.store.display_name}`, meaning: "info", action: { label: "افتح", onPress: openChat } });
+  }, [chat.unread, quiet, shown, toast, openChat]);
   // The delivery areas came with the light store read (20261225101000): a store read without it has no list to choose from.
   const listed = !!shown?.products.some((p) => p.media_count !== undefined);
   const area = useArea(code, placing || (listed && cartOpen));
@@ -340,14 +358,18 @@ function StoreRoute({ route, go, back, step, from, top }: {
         <ScreenSwap screenKey={screen} kind={kind} initial={false}>
           {route.kind === "product"
             ? <ProductScreen store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} moves={moves} marks={marks} area={area} openArea={openArea}
-                openProduct={openProduct} openList={openList} restore={restore} />
+                openProduct={openProduct} openList={openList} ask={canChat ? askAbout : undefined} restore={restore} />
             : route.kind === "sections"
             ? <SectionsScreen store={read} open={openList} restore={restore} page={top} />
             : route.kind === "saved"
             ? <SavedScreen store={read} marks={marks} cart={cart} actions={actions} back={() => back({ kind: "account", code })} shop={() => go({ kind: "store", code, view: {} })} restore={restore} />
             : route.kind === "account"
-            ? <AccountScreen store={read} account={account.state} marks={marks} area={area} openArea={openArea} openOrders={() => go({ kind: "orders", view: {} })} openSaved={() => go({ kind: "saved", code })}
+            ? <AccountScreen store={read} account={account.state} marks={marks} area={area} openArea={openArea} chat={talk} openOrders={() => go({ kind: "orders", view: {} })} openSaved={() => go({ kind: "saved", code })}
                 signIn={() => setSigningIn(true)} signOut={account.signOut} otherStore={home} restore={restore} page={top} />
+            : route.kind === "chat"
+            ? <ChatScreen store={read} chat={chat} ask={route.product ? { product: route.product, option: route.option } : undefined} asked={() => go({ kind: "chat", code }, "replace")}
+                back={() => back({ kind: "store", code, view: {} })} openProduct={(id) => go({ kind: "product", code, id, view: {} })}
+                signIn={() => { chat.comingIn(); setSigningIn(true); }} openStore={(to) => go({ kind: "store", code: to, view: {} })} />
             : route.kind === "checkout" && reorder && !draft.ready
             ? <View style={{ flex: 1 }} testID="checkout-reorder-loading" />
             : route.kind === "checkout"
@@ -361,7 +383,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
                   // the order goes on top, so Back from the order lands on the list.
                   go({ kind: "orders", view: {} }, "replace"); go({ kind: "order", id });
                 }} />
-            : <StoreScreen store={read} view={storeView} setView={setView} openList={openList} leaveList={leaveList} clearSearch={clearSearch} openCart={openCart} cart={cart}
+            : <StoreScreen store={read} view={storeView} setView={setView} openList={openList} leaveList={leaveList} clearSearch={clearSearch} openCart={openCart} cart={cart} chat={talk}
                 marks={marks} area={area} openArea={openArea} actions={actions} restore={restore} page={top} typing={from?.kind === "sections" && step === "forward" && storeView.q?.length === 1} />}
         </ScreenSwap>
         <OptionSheet store={read} entry={choosing ? catalogOf(read.products).byId.get(choosing) ?? null : null} open={choosingOpen} close={() => setChoosingOpen(false)}

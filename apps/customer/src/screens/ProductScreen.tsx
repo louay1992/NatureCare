@@ -243,7 +243,8 @@ function Body({ store, entry, cart, moves, area, openArea, openCart, openProduct
                   set={(n) => (line ? moves.set(key, n, product.id) : setWanted(n))} />
                 <View ref={act} style={{ flex: 1 }}>
                   {line ? <PrimaryButton tone="soft" testID="product-view-cart" label="عرض السلة" onPress={openCart} />
-                    : <PrimaryButton testID="product-add" disabled={priceNow == null || !lineFor(store, product, option?.id ?? null)} label={priceNow == null ? "غير متاح الآن" : chooses ? `اختر ${product.option_name ?? "الخيار"}` : `أضف · ${money(total!)}`} onPress={add} />}
+                    : <PrimaryButton testID="product-add" disabled={priceNow == null || !lineFor(store, product, option?.id ?? null)} label={priceNow == null ? "غير متاح الآن" : chooses ? `اختر ${product.option_name ?? "الخيار"}` : "أضف"}
+                      beside={priceNow == null || chooses ? undefined : money(total!)} onPress={add} />}
                 </View>
               </View>
             </>}

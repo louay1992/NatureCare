@@ -10,9 +10,9 @@ import { T, rtlRow } from "../internal";
 import { useReduceMotion, useUITheme } from "../theme";
 
 export type TickState = "sending" | "sent" | "read";
-const words: Record<TickState, string> = { sending: "يُرسل…", sent: "أُرسلت", read: "قُرئت" };
+const said: Record<TickState, string> = { sending: "يُرسل…", sent: "أُرسلت", read: "قُرئت" };
 
-export function ReadTicks({ state, color, label, testID }: { state: TickState; color?: string; label?: string; testID?: string }) {
+export function ReadTicks({ state, color, label, words = said, testID }: { state: TickState; color?: string; label?: string; words?: Record<TickState, string>; testID?: string }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const ink = color ?? theme.inkSoft;

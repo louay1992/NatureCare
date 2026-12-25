@@ -1,5 +1,6 @@
-// How many pieces are in a store's cart, for the bottom bar, which is drawn on pages that do not hold the cart itself
-// («طلباتي»). The store's page says it as it changes (useCart); elsewhere it is read once from the device.
+// What the bottom bar counts, which is drawn on pages that hold neither the cart nor the conversation («طلباتي»): the
+// pieces in a store's cart (its page says it as it changes; elsewhere it is read once from the device), and the
+// messages she has not read, only while the store's page is there to know.
 import { useEffect, useSyncExternalStore } from "react";
 import { cartCount, readCart } from "./cart";
 import { cartStorageKey, load } from "./storage";
@@ -19,3 +20,11 @@ export function useCartCount(code: string | null) {
   }, [code]);
   return useSyncExternalStore(subscribe, () => (code ? counts.get(code) ?? 0 : 0), () => 0);
 }
+
+const news = new Map<string, number>();
+export function sayNews(code: string, unread: number) {
+  if ((news.get(code) ?? 0) === unread) return;
+  news.set(code, unread);
+  listeners.forEach((fn) => fn());
+}
+export const useNews = (code: string | null) => useSyncExternalStore(subscribe, () => (code ? news.get(code) ?? 0 : 0), () => 0);

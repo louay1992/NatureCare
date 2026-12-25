@@ -9,6 +9,7 @@ import { config, configured } from "./config";
 import { onOtherTab } from "./device";
 import type { QuoteAnswer, ServerItem } from "./checkout";
 import type { OrdersPage, OrderView } from "./orders";
+import { liveRealtimeOptions } from "@naturecare/ui/src/live/core";
 import type { ReorderAnswer } from "./reorder";
 import type { OrdersTab } from "./route";
 import { forgetAccounts } from "./storage";
@@ -21,12 +22,15 @@ export function supabase(): SupabaseClient | null {
   client ??= createClient(config.url, config.anonKey, {
     global: { fetch: send },
     auth: { storage: AsyncStorage, storageKey: SESSION, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    realtime: liveRealtimeOptions(),
   });
   return client;
 }
 
 export class AccountError extends Error {
   constructor(public code: string, message: string, public extra: Record<string, unknown> = {}) { super(message); }
+  /** The database answered no: nothing of it was carried out. */
+  get refused() { return this.extra.refused === true; }
 }
 
 const OFFLINE = "تعذّر الاتصال. تحقّق من الإنترنت وأعد المحاولة.";
@@ -113,7 +117,7 @@ export function inTime<T>(work: Promise<T>, ms = CART_CALL_MS): Promise<T> {
 }
 
 /** A customer_* function, as her. Server refusals keep their code (CUSTOMER_REQUIRED, NOT_LINKED…) and Arabic detail. */
-async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
+export async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
   const sb = supabase();
   if (!sb) throw new AccountError("unconfigured", "هذه النسخة غير متصلة بخادم.");
   const { data, error } = await sb.rpc(name, params);
