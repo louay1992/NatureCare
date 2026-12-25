@@ -57,9 +57,10 @@ export function StoreWindow({ label, origin, onClosed, ref, children }: { label:
 export function PageLayers({ over, onBack, children }: { over?: { key: string; node: React.ReactNode } | null; onBack: () => void; children: React.ReactNode }) {
   const { add } = useContext(Pages);
   const open = !!over;
-  // The second tap of a fast pair belongs to the page she left, not to the button that takes its place.
+  // The second tap of a fast pair belongs to the page she left, not to the button that takes its place. No longer than
+  // that: the first press she means on the new page (a long press to drag, too) is always heard.
   const at = over?.key ?? "", [settled, setSettled] = useState(at);
-  useEffect(() => { const timer = setTimeout(() => setSettled(at), 250); return () => clearTimeout(timer); }, [at]);
+  useEffect(() => { const timer = setTimeout(() => setSettled(at), 150); return () => clearTimeout(timer); }, [at]);
   const close = useStableCallback(() => { onBack(); return true; });
   const opener = useRef<HTMLElement | null>(null);
   // Before the effects of the page that opens (useAnswerBack), so that page is asked first.

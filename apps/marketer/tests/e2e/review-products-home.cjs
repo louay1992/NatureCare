@@ -212,7 +212,30 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     assert.equal(await page.locator('[data-testid^="pricing-plan-"]').count(), 3);
     assert.equal(await visible(testId("pricing-plan-1")).getAttribute("aria-checked"), "true");
     await shot(name("help"));
+    // The rates roll to the chosen plan's like a fuel pump's counter: read in the page itself, a frame at a time.
+    await page.waitForTimeout(900);
+    const rate = () => visible(testId("pricing-rate-0")).inputValue(), before = await rate();
+    await page.evaluate(() => {
+      const box = document.querySelector('[data-testid="pricing-rate-0"]').parentElement;
+      const read = () => [...box.querySelectorAll('[aria-hidden="true"] div')].map((one) => one.style.transform).filter(Boolean).join(" ");
+      window.pumpFrames = [read()];
+      const started = performance.now();
+      const next = () => { window.pumpFrames.push(read()); if (performance.now() - started < 4000) requestAnimationFrame(next); };
+      requestAnimationFrame(next);
+    });
     await visible(testId("pricing-plan-2")).click();
+    await page.waitForTimeout(1200);
+    const seen = [...new Set(await page.evaluate(() => window.pumpFrames))];
+    assert.notEqual(await rate(), before, "another plan, another rate");
+    assert.ok(seen[0].includes("translateY"), "the counter stands in the field");
+    if (reduced) assert.ok(seen.length <= 3, `reduced motion changes it at once: ${seen.length} positions`);
+    else assert.ok(seen.length > 3, `the wheels pass through positions between: ${seen.length}`);
+    const shown = await visible(testId("pricing-rate-0")).evaluate((field) => {
+      const frame = field.parentElement.getBoundingClientRect(), middle = frame.top + frame.height / 2;
+      return [...field.parentElement.querySelectorAll('[aria-hidden="true"] div')].filter((one) => !one.children.length && /^[0-9]$/.test(one.textContent))
+        .filter((one) => { const at = one.getBoundingClientRect(); return at.top < middle && at.bottom > middle; }).map((one) => one.textContent).join("");
+    });
+    assert.equal(shown, await rate(), "and land on the field's own figure");
     await visible(testId("pricing-save")).waitFor();
     assert.match(await visible(testId("pricing-summary")).innerText(), /سيتغيّر سعر/);
     await visible(testId("pricing-apply")).click();

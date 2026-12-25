@@ -1,19 +1,20 @@
 // «ساعدني»: one screen. A scope, a plan, its rates by the piece's price, and one button. She changes a rate in its place;
 // nothing is priced before the button, and the administration's plan itself never changes.
-// Motion (docs/motion-map.ar.md, «التسعير»): choosing a plan slides the check (the kit's Segmented) and fades the new
-// rates in where the old ones stood, in 180 ms; the last choice wins on fast taps. No field is ever mounted again while
-// she types, so the caret and the keyboard stay.
-import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+// Motion (docs/motion-map.ar.md, «التسعير»): choosing a plan slides the check (the kit's Segmented) and every rate that
+// changes rolls to its new figure like a fuel pump's counter (owner's decision, 25 December 2026; the kit's PumpCounter):
+// up when it rises, down when it falls, from where it is on fast taps. What she types herself never rolls. No field is
+// ever mounted again while she types, so the caret and the keyboard stay.
+import React, { startTransition, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { ChevronDown, RotateCcw } from "lucide-react-native";
-import { Landing, Segmented, Toggle } from "@naturecare/ui";
+import { Landing, PumpCounter, Segmented, Toggle } from "@naturecare/ui";
 import { duration } from "@naturecare/ui/src/motion";
 import { ActionPressable } from "../../design/ActionPressable";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { useFeedback } from "../../design/Feedback";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
-import { EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
+import { useReducedMotionSetting } from "../../design/motion";
 import { useCorners, usePalette, useTextScale } from "../../design/Theme";
 import { font, radius, space, touch } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
@@ -69,16 +70,6 @@ export function PlanDesk({ desk, source, draft, onDraft, name, onName, nameProbl
     onDraft({ ...draft, edits: { ...draft.edits, [key]: index === undefined ? {} : others } });
   };
 
-  // The new rates appear where the old ones were. A plan chosen before the last fade ended simply starts it again.
-  const show = useSharedValue(1), first = useRef(true);
-  useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    if (reduced) { show.set(1); return; }
-    show.set(0.25);
-    show.set(withTiming(1, { duration: duration.feedback, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
-  }, [key, desk.scope, reduced, show]);
-  const fresh = useAnimatedStyle(() => ({ opacity: show.get() }));
-
   const problems = rows.some(row => row.problem);
   const idle = !!outcome && !outcome.count;
   const title = editing ? "تعديل القالب" : creating ? "قالب جديد" : desk.title;
@@ -115,7 +106,7 @@ export function PlanDesk({ desk, source, draft, onDraft, name, onName, nameProbl
               <Txt kind="caption" tone="soft" style={styles.fill}>{desk.audience === "team" ? "سعر الإدارة" : "سعر القطعة عليكِ"}</Txt>
               <Txt kind="caption" tone="soft" style={[styles.legendRate, { width: fieldWidth(scale) }]}>نسبة ربحكِ</Txt>
             </View>
-            <RateTable rows={rows} limits={plan.limits} fresh={fresh} hidden={hidden} busy={busy} scale={scale} onRate={setRate} onReset={reset} />
+            <RateTable rows={rows} limits={plan.limits} hidden={hidden} busy={busy} scale={scale} onRate={setRate} onReset={reset} />
           </View>
           {!editing && (
             <View style={[styles.save, { backgroundColor: c.surface, borderColor: c.line, borderRadius: corners.lg }]}>
@@ -183,27 +174,35 @@ function NameField({ value, onChange, limit, problem, hint, busy }: { value: str
     placeholder="مثلاً: أسعار الأعياد" returnKeyType="done" />;
 }
 
-const RateTable = React.memo(function RateTable({ rows, limits, fresh, hidden, busy, scale, onRate, onReset }: {
-  rows: TierRow[]; limits: number[]; fresh: object; hidden?: boolean; busy: boolean; scale: number; onRate: (i: number, raw: string) => void; onReset: (i: number) => void;
+const RateTable = React.memo(function RateTable({ rows, limits, hidden, busy, scale, onRate, onReset }: {
+  rows: TierRow[]; limits: number[]; hidden?: boolean; busy: boolean; scale: number; onRate: (i: number, raw: string) => void; onReset: (i: number) => void;
 }) {
   const most = Math.max(1, ...rows.map(row => row.products));
   const fields = useRef<(ComponentRef<typeof TextInput> | null)[]>([]);
+  // The counters' wheels are drawn once the page has opened, in the background: they never cost it a frame.
+  const [rolls, setRolls] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => startTransition(() => setRolls(true)), duration.screen); return () => clearTimeout(timer); }, []);
   return rows.map(row => (
     <RateRow key={row.index} row={row} spoken={hidden ? `الشريحة ${row.index + 1}` : tierSpoken(limits, row.index)} label={hidden ? `الشريحة ${row.index + 1}` : row.label}
-      share={row.products / most} fresh={fresh} busy={busy} scale={scale} last={row.index === rows.length - 1}
+      share={row.products / most} rolls={rolls} busy={busy} scale={scale} last={row.index === rows.length - 1}
       attach={node => { fields.current[row.index] = node; }} onNext={() => fields.current[row.index + 1]?.focus()}
       onRate={raw => onRate(row.index, raw)} onReset={() => onReset(row.index)} />
   ));
 });
 
-function RateRow({ row, label, spoken, share, fresh, busy, scale, last, attach, onNext, onRate, onReset }: {
-  row: TierRow; label: string; spoken: string; share: number; fresh: object; busy: boolean; scale: number; last: boolean;
+function RateRow({ row, label, spoken, share, rolls, busy, scale, last, attach, onNext, onRate, onReset }: {
+  row: TierRow; label: string; spoken: string; share: number; rolls: boolean; busy: boolean; scale: number; last: boolean;
   attach: (node: ComponentRef<typeof TextInput> | null) => void; onNext: () => void; onRate: (raw: string) => void; onReset: () => void;
 }) {
   const c = usePalette(), corners = useCorners(), reveal = React.useContext(KeyboardFocus);
   const [focus, setFocus] = useState(false);
   const whole = useRef<ComponentRef<typeof View>>(null);
   const { products, raw, edited, problem } = row;
+  // The counter stands where the field's own figure would, letter for letter. In the field she is in, that figure is on,
+  // until something other than her typing changes it (a plan, a reset): then it rolls there too.
+  const [typed, setTyped] = useState<string | null>(null);
+  const size = Math.round(18 * Math.min(scale, 1.35)), textScale = useTextScale();
+  const counted = rolls && typed !== raw && row.value !== null && String(row.value) === raw;
   useEffect(() => { if (problem && focus) reveal(whole); }, [problem, focus, reveal]);
   return (
     <View ref={whole} collapsable={false}>
@@ -226,13 +225,16 @@ function RateRow({ row, label, spoken, share, fresh, busy, scale, last, attach, 
         </View>
         <View style={[styles.box, { width: fieldWidth(scale), borderRadius: corners.md, backgroundColor: c.surface,
           borderColor: problem ? c.danger : focus ? c.brand : edited ? c.goldInk : c.fieldLine }]}>
-          <Animated.View style={[styles.fill, fresh]}>
+          <View style={styles.fill}>
             <TextInput ref={attach} testID={"pricing-rate-" + row.index} accessibilityLabel={`نسبة الربح، ${spoken}`} accessibilityHint={edited ? "معدّلة" : undefined} aria-invalid={!!problem}
-              value={raw} onChangeText={onRate} editable={!busy} inputMode="decimal" keyboardType="decimal-pad" selectTextOnFocus maxLength={12} maxFontSizeMultiplier={1.6}
+              value={raw} onChangeText={text => { setTyped(text); onRate(text); }} editable={!busy} inputMode="decimal" keyboardType="decimal-pad" selectTextOnFocus maxLength={12} allowFontScaling={false} cursorColor={c.brand}
               returnKeyType={last ? "done" : "next"} submitBehavior={last ? "blurAndSubmit" : "submit"} onSubmitEditing={onNext}
-              onFocus={() => { setFocus(true); reveal(whole); }} onBlur={() => setFocus(false)}
-              style={[styles.input, { color: c.ink, fontSize: Math.round(18 * Math.min(scale, 1.35)) }]} />
-          </Animated.View>
+              onFocus={() => { setFocus(true); setTyped(raw); reveal(whole); }} onBlur={() => { setFocus(false); setTyped(null); }}
+              style={[styles.input, { color: counted ? "transparent" : c.ink, fontSize: size }, Platform.OS === "web" && { caretColor: c.brand } as object]} />
+            {rolls && <View style={[styles.counter, { opacity: counted ? 1 : 0 }]} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants">
+              <PumpCounter value={row.value ?? row.base} color={c.ink} size={size / Math.min(textScale, 1.3)} currency={false} pace="meter" accessible={false} still={!counted} />
+            </View>}
+          </View>
           <Txt tone="soft" style={styles.percent} accessible={false} importantForAccessibility="no">%</Txt>
         </View>
       </Animated.View>
@@ -259,6 +261,7 @@ const styles = StyleSheet.create({
   icon: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
   box: { flexDirection: "row", alignItems: "center", minHeight: touch, borderWidth: 1.5, borderCurve: "continuous", paddingHorizontal: space.sm },
   input: { flex: 1, minWidth: 0, minHeight: touch - 4, padding: 0, textAlign: "center", writingDirection: "ltr", fontFamily: font.bold, fontVariant: ["tabular-nums"], outlineWidth: 0, outlineStyle: "solid" },
+  counter: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, justifyContent: "center" },
   percent: { fontFamily: font.bold },
   problem: { paddingHorizontal: space.md, paddingBottom: space.sm },
   save: { borderWidth: 1, paddingHorizontal: space.md, paddingVertical: space.xs, gap: space.xs },
