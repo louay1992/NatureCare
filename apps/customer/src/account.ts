@@ -148,6 +148,17 @@ export type AvailableAnswer =
 export const availableNow = (order: string, suits: { from: string; to: string } | null) =>
   rpc<AvailableAnswer>("customer_available_now", { p_order: order, p_suits: suits });
 
+/** Her browser's push subscription (20261224050000), saved only with her consent (`consent`: the text's version), and the
+ *  endpoint moves to whoever saved it last. Removing and reading name this browser's endpoint. */
+export const savePushSubscription = (endpoint: string, p256dh: string, auth: string, consent: string) =>
+  rpc<{ ok: true }>("customer_save_push_subscription", { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_consent_version: consent });
+export const removePushSubscription = (endpoint: string) => rpc<{ ok: boolean; removed: number }>("customer_remove_push_subscription", { p_endpoint: endpoint });
+/** Whether notifications are on now (20261224050500: `available`, and `key`, the VAPID public key to subscribe with, only
+ *  then) and whether this browser is saved for her. A null endpoint asks only the first. An older server answers without
+ *  `available`, which reads as off (pushSupport.ts readAvailability). */
+export const readPushStatus = (endpoint: string | null) =>
+  rpc<{ available?: boolean; key?: string | null; subscribed: boolean; categories?: Record<string, boolean> }>("customer_push_status", { p_endpoint: endpoint });
+
 /** One of her orders in full; one that is not hers reads as not found. */
 export const orderView = (id: string) => rpc<OrderView>("customer_order_view", { p_order: id });
 

@@ -24,6 +24,8 @@ on:
       - '.github/workflows/customer-check.yml'
       # Named by the export's checks as a file name (its own index.html); the scan reads it as the site's root page.
       - 'index.html'
+      # Likewise the store's own worker (/sw.js, apps/customer/public/sw.js), which the scan reads as the root's sw.js.
+      - 'sw.js'
 permissions:
   contents: read
 concurrency:
@@ -78,12 +80,13 @@ jobs:
     # One group per journeys file (store: the store, cart and checkout; orders: «طلباتي», the order screen and the
     # receipt; reorder: «أعد الطلب» and the error states; reconfirm: what changes while she orders; unseen: an order she has
     # not seen placed; shared: the same with another person or another tab on the device; kept: the store this device keeps for
-    # the next visit), each on its own local server, so none grows past the eight minutes a job may take.
+    # the next visit; available: «أنا متاح الآن»; push: her order notifications, with the browser's Push API faked), each on
+    # its own local server, so none grows past the eight minutes a job may take.
     name: journeys in a browser (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
-        suite: [store, orders, reorder, reconfirm, unseen, shared, kept, available]
+        suite: [store, orders, reorder, reconfirm, unseen, shared, kept, available, push]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
