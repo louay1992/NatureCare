@@ -67,6 +67,8 @@ test("settlements are listed per day with principal and profit summed apart", ()
 
 test("a deposit's steps follow its status, and only a confirmed one completes them", () => {
   const states = (channel: "captain_cash" | "shamcash", status: string) => depositSteps({ channel, status }).map((s) => s.state);
+  assert.equal(depositSteps({ channel: "captain_cash", status: "confirmed", financial: true })[2].label, "الإضافة للرصيد المالي");
+  assert.equal(depositSteps({ channel: "captain_cash", status: "confirmed" })[2].label, "الإضافة للمحفظة");
   assert.deepEqual(states("captain_cash", "pending"), ["done", "current", "todo"]);
   assert.deepEqual(states("captain_cash", "confirmed"), ["done", "done", "done"]);
   assert.deepEqual(states("captain_cash", "declined"), ["done", "problem", "todo"]);

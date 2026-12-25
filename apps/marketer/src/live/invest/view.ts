@@ -92,7 +92,7 @@ export type Step = { label: string; state: "done" | "current" | "todo" | "proble
  * The journey of a deposit request as steps. Nothing here adds balance: only `confirmed` does, on the server.
  * Cash: sent → with the captain → received. Sham Cash: request → her transfer → verification → approved.
  */
-export function depositSteps(deposit: Pick<Deposit, "channel" | "status">): Step[] {
+export function depositSteps(deposit: Pick<Deposit, "channel" | "status" | "financial">): Step[] {
   const labels = deposit.channel === "shamcash" ? ["رقم الطلب", "تحويلكِ", "التحقق", "الاعتماد"] : ["إرسال الطلب", "استلام الكابتن", deposit.financial ? "الإضافة للرصيد المالي" : "الإضافة للمحفظة"];
   const at: Record<string, number> = deposit.channel === "shamcash"
     ? { awaiting_transfer: 1, needs_info: 2, pending_review: 2, confirmed: 4, rejected: 2, cancelled: 1 }
