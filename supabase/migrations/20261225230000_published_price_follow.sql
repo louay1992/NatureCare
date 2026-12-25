@@ -10,7 +10,6 @@
 --    on her store at once, and publish nothing else. A gift must be in her store and in stock. An offer her profit no
 --    longer covers was already withheld at every read; now she hears of it once, and it stays set up.
 -- Rollback: docs/verification/20261225230000-rollback.sql.
-begin;
 set local lock_timeout = '5s';
 
 create function naturecare_private.showcase_follow_prices(p_store uuid, p_saved jsonb) returns void
@@ -323,9 +322,11 @@ begin
       $o$' بلا ربح صالح لا يراه زبائنكِ. أضيفي ربحاً لنشره من «معرض الزبائن».'$o$,
       $n$' بلا سعر صالح لا يراه زبائنكِ. سعّريه من «أسعار زبائني» في معرض المنتجات ثم انشريه.'$n$, 1),
     ('naturecare_private.showcase_state(uuid)'::regprocedure,
-      $o$'offer_checks', naturecare_private.showcase_offer_checks(sc.draft -> 'offers', lines),$o$,
-      $n$'offer_checks', naturecare_private.showcase_offer_checks(sc.draft -> 'offers', lines),
-    'published_offer_checks', naturecare_private.showcase_published_checks(sc, catalog),$n$, 1),
+      $o$'changes', naturecare_private.showcase_changes(s, sc, lines));$o$,
+      $n$'changes', naturecare_private.showcase_changes(s, sc, lines))
+    -- Only a store with offers of its own hears of them: every other answer stays the very one the installed apps read.
+    || case when coalesce(sc.published -> 'offers', '[]'::jsonb) = '[]'::jsonb then '{}'::jsonb
+      else pg_catalog.jsonb_build_object('published_offer_checks', naturecare_private.showcase_published_checks(sc, catalog)) end;$n$, 1),
     ('naturecare_private.showcase_offers(jsonb,jsonb)'::regprocedure,
       $o$if v ->> 'product_id' = any(seen_products) then raise exception 'عرض واحد منكِ لكل منتج'; end if;
     seen_products := seen_products || (v ->> 'product_id');$o$,
@@ -362,4 +363,3 @@ end $patch$;
 drop function naturecare_private.showcase_publishable(jsonb, jsonb);
 drop function naturecare_private.showcase_next_prices(jsonb);
 notify pgrst, 'reload schema';
-commit;

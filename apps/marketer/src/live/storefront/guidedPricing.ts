@@ -1,15 +1,12 @@
 import { cents, type Product } from "../model.ts";
 import { fold } from "./catalogue.ts";
-import { decimal } from "./personalPricePlan.ts";
 import {
   tierAt,
   quoteUnit,
   validBook,
   validPlan,
   type Choice,
-  type Method,
   type PlanBook,
-  type Plan,
 } from "./galleryPlans.ts";
 import { assess, policy, type Policy, type Rules, type Decision } from "./priceGuidance.ts";
 
@@ -22,10 +19,10 @@ export type Snapshot = {
   undo?: { ticket: string; seconds: number; count: number } | null;
 };
 // A short-lived navigation hint. No prices or mutation payload ever cross from chat.
-export type ReviewProposal = {
-  revision:number; guidance:number; method:Method; slot:number; step:number;
-  onlyNew:boolean; noLoss:boolean; ids:string[];
-};
+export type ReviewProposal = { revision: number; slot: number; category?: string };
+/** The plan «ساعدني» opens on, by its place: only while the administration's plans are the ones the hint was made on. */
+export const suggestedPlan = (hint: ReviewProposal, book: Pick<PlanBook, "revision" | "percent">) =>
+  hint.revision === book.revision && book.percent[hint.slot] ? String(hint.slot) : undefined;
 export type Operation = "plan" | "direct" | "pin" | "free" | "remove";
 export function decode(d: Snapshot) {
   if (
@@ -57,9 +54,9 @@ export function quote(p: Product, c: Choice, step: number) {
   const result = rounded(p.price, q.amount, p.max_profit, step);
   return { ...q, raw: q.amount, ...result, sale: cents(p.price + result.amount) };
 }
-export const kinds: Method[] = ["percent", "amount"];
+/** The plans she can price with: the administration's rates. */
 export function plans(book: PlanBook) {
-  return kinds.flatMap((method) => book[method].map((plan, slot) => ({ method, plan, slot })));
+  return book.percent.map((plan, slot) => ({ method: "percent" as const, plan, slot }));
 }
 export function samples(units: Product[], choice?: Choice) {
   const a = units.filter(eligible).sort((l, r) => l.price - r.price);
@@ -80,7 +77,7 @@ export function recommend(book: PlanBook, goal: number, items: Product[], step: 
   for (const { product: p, gain } of comparisons) {
     const results = choices.map((c) => quote(p, c, step).amount);
     const sorted = results.slice().sort((a, b) => a - b);
-    const target = [sorted[0], (sorted[2] + sorted[3]) / 2, sorted[5], Math.min(gain, p.max_profit)][goal];
+    const target = [sorted[0], (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2, sorted[sorted.length - 1], Math.min(gain, p.max_profit)][goal];
     results.forEach((v, i) => {
       scores[i] += Math.abs(v - target);
     });

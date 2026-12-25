@@ -5,7 +5,7 @@ import React from "react";
 import { StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { BadgePercent, Layers, LayoutList, ListOrdered, Pause, Play, QrCode, Store, type LucideIcon } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui";
-import { SHOWCASE_LIMITS, changesCount, productsCount, routinesOf, type ShowcaseDraft, type ShowcaseState } from "@naturecare/ui/src/showcase";
+import { changesCount, offersCount, productsCount, routinesCount, routinesOf, setsCount, type ShowcaseDraft, type ShowcaseState } from "@naturecare/ui/src/showcase";
 import { ActionPressable } from "../../design/ActionPressable";
 import { formatDay } from "../../design/format";
 import { Banner, Button, Txt } from "../../design/kit";
@@ -17,8 +17,10 @@ import { rtlRow } from "../storefront/controls";
 export type DeskKey = "identity" | "offers" | "collections" | "routines";
 const at = (e: GestureResponderEvent): Origin => ({ x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
 
-export function StoreEdit({ state, draft, waiting, offers, onOpen, onPrice, onArrange, onShare, onStatus, statusBusy, offline, code }: {
-  state: ShowcaseState; draft: ShowcaseDraft; waiting: number; offers: { live: number; stopped: number; all: number };
+export function StoreEdit({ state, draft, waiting, deals, offers, onOpen, onPrice, onArrange, onShare, onStatus, statusBusy, offline, code }: {
+  state: ShowcaseState; draft: ShowcaseDraft; waiting: number;
+  /** Without a price, under the company's offer: the rates leave them alone until it ends. */
+  deals: number; offers: { live: number; stopped: number; all: number };
   onOpen: (key: DeskKey, origin: Origin) => void; onPrice: (origin: Origin) => void; onArrange: () => void; onShare: () => void; onStatus: () => void; statusBusy: boolean; offline?: boolean; code: React.ReactNode;
 }) {
   const { store } = state, live = store.published_revision > 0, paused = store.status === "paused", changes = state.changes.count;
@@ -30,17 +32,18 @@ export function StoreEdit({ state, draft, waiting, offers, onOpen, onPrice, onAr
   return (
     <View style={{ gap: space.md }} testID="store-edit">
       <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
-        <MeaningBadge label={standing.label} meaning={standing.meaning} icon testID="store-standing" />
+        <MeaningBadge label={standing.label} meaning={standing.meaning} icon testID="store-standing" style={styles.badge} />
         <Txt kind="small" tone="soft" style={styles.note}>{standing.note}</Txt>
       </View>
       <View style={styles.desks}>
         <Desk icon={Store} title="هوية متجري" note={draft.identity.photo ? "الاسم والشعار والألوان" : "أضيفي شعاركِ"} testID="showcase-identity" onPress={e => onOpen("identity", at(e))} />
         <Desk icon={BadgePercent} title="عروضي" warn={offers.stopped > 0} testID="showcase-offers" onPress={e => onOpen("offers", at(e))}
-          note={offers.stopped ? (offers.stopped === 1 ? "عرض متوقف يحتاجكِ" : `${offers.stopped} عروض متوقفة`) : offers.live ? (offers.live === 1 ? "عرض منشور" : offers.live === 2 ? "عرضان منشوران" : `${offers.live} منشورة`) : offers.all ? "لم يُنشر منها شيء" : "خصم أو هدية من ربحكِ"} />
-        <Desk icon={Layers} title="مجموعاتي" note={sets ? `${sets} من ${SHOWCASE_LIMITS.collections}` : "منتجات تحت اسم واحد"} testID="showcase-collections" onPress={e => onOpen("collections", at(e))} />
-        <Desk icon={ListOrdered} title="روتيناتي" note={routines ? `${routines} من ${SHOWCASE_LIMITS.routines}` : "خطوات تُستعمل بالترتيب"} testID="showcase-routines" onPress={e => onOpen("routines", at(e))} />
+          note={offers.stopped ? (offers.stopped === 1 ? "عرض متوقف يحتاجكِ" : `${offersCount(offers.stopped)} بحاجة إليكِ`) : offers.live ? (offers.live === 1 ? "عرض منشور" : offers.live === 2 ? "عرضان منشوران" : `${offersCount(offers.live)} منشورة`) : offers.all ? "لم يُنشر منها شيء" : "خصم أو هدية من ربحكِ"} />
+        <Desk icon={Layers} title="مجموعاتي" note={sets ? setsCount(sets) : "منتجات تحت اسم واحد"} testID="showcase-collections" onPress={e => onOpen("collections", at(e))} />
+        <Desk icon={ListOrdered} title="روتيناتي" note={routines ? routinesCount(routines) : "خطوات تُستعمل بالترتيب"} testID="showcase-routines" onPress={e => onOpen("routines", at(e))} />
       </View>
       {waiting > 0 && <Banner tone="warning" message={`${productsCount(waiting)} ${waiting === 1 ? "بحاجة لتسعير ولا يراه" : "بحاجة لتسعير ولا يراها"} زبائنكِ.`} action={{ title: "تسعيرها", onPress: () => onPrice({ x: 0, y: 0 }) }} />}
+      {deals > 0 && <Txt kind="small" tone="soft" testID="store-deals-waiting">{productsCount(deals)} ضمن عرض الشركة، {deals === 1 ? "تسعّرينه" : "تسعّرينها"} لزبائنكِ بعد انتهاء العرض.</Txt>}
       <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
         <Button small variant="secondary" title="الترتيب" icon={LayoutList} onPress={onArrange} testID="showcase-arrange" />
         {live && <Button small variant="secondary" title="بطاقة QR" icon={QrCode} onPress={onShare} testID="showcase-share-card-open" />}
@@ -68,6 +71,7 @@ function Desk({ icon: Icon, title, note, warn, testID, onPress }: { icon: Lucide
 
 const styles = StyleSheet.create({
   note: { flexShrink: 1 },
+  badge: { alignSelf: "center" },
   desks: { ...rtlRow, flexWrap: "wrap", gap: space.sm, alignItems: "stretch" },
   desk: { flexGrow: 1, flexBasis: "46%", minHeight: 104, padding: space.md, gap: space.sm, alignItems: "flex-end", borderWidth: 1, borderCurve: "continuous" },
   icon: { width: 36, height: 36, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },

@@ -70,3 +70,32 @@ export function profitAt(base: number, rate: number): number {
 export function pinMode(book: PricingBook, row: PricingRow): PinMode | null {
   return isProtected(book, row) ? row.pin_mode ?? (row.locked ? "rate" : book.category_modes?.[row.category_id] ?? "rate") : null;
 }
+
+// ---- The rules an older version still sends, and older templates still hold -----------------------------------
+// No screen offers the curves any more; the server keeps answering them, and its tests hold it to these numbers.
+
+/** Right-inclusive bands, with no gaps even for fractional administration prices. */
+export function bandIndex(base: number): number {
+  return Math.min(5, Math.max(0, Math.ceil(cents(base) / 100000) - 1));
+}
+
+// Basis points at real price anchors (in cents), kept to six decimal places so rounding happens once, on the price.
+const anchors = [30000, 100000, 150000, 200000, 300000, 600000];
+const curves: Record<Strategy, number[]> = {
+  balanced: [1200, 1100, 1040, 960, 900, 800],
+  boost: [1000, 900, 840, 760, 700, 600],
+  fast: [800, 725, 680, 620, 575, 500],
+};
+export function suggestedRate(base: number, strategy: Strategy, limits: Bounds): number {
+  const x = Math.max(anchors[0], Math.min(anchors[anchors.length - 1], cents(base))), curve = curves[strategy];
+  let i = 0;
+  while (x > anchors[i + 1]) i++;
+  const weighted = curve[i] * (anchors[i + 1] - x) + curve[i + 1] * (x - anchors[i]);
+  return Math.max(limits.min, Math.min(limits.max, Math.round(weighted * 10000 / (anchors[i + 1] - anchors[i])) / 1000000));
+}
+
+export function ruleRate(base: number, rule: PricingRule, limits: Bounds) {
+  if (rule.kind === "percent") return rule.rate;
+  if (rule.kind === "bands") return rule.rates[bandIndex(base)];
+  return suggestedRate(base, rule.strategy, limits);
+}

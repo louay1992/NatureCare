@@ -13,7 +13,7 @@ import { rtlRow, Sheet, useSheetClose } from "../storefront/controls";
 import { rateSummary, type Auto, type Card } from "./desk.ts";
 import type { Notice } from "./PlanDesk";
 import { agoText, autoReason, productsText } from "./words.ts";
-import { PageHead } from "./Window";
+import { PageHead, Turning } from "./Window";
 
 export function TemplateLibrary({ title, cards, now, auto, scope, categoryName, busyId, busy, done, notice, nameLimit, nameProblem, onApply, onCreate, onEdit, onCopy, onRename, onDelete, onAuto, onBack, onNameChange }: {
   title: string; cards: Card[]; now: number; auto?: Auto;
@@ -102,7 +102,7 @@ function TemplateCard({ card, category, now, busy, waiting, done, open, other, o
         <View style={[styles.fill, { minWidth: 110 }]}>
           {onOpen ? <ActionPressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} testID={"pricing-more-" + card.id} onPress={onOpen} style={({ pressed }) => [styles.new, pressed && { opacity: 0.7 }]}>
             <Txt kind="small" tone="brand" style={styles.bold}>للمنتجات الجديدة</Txt>
-            <ChevronDown size={18} color={c.brand} aria-hidden style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }} />
+            <Turning open={open}><ChevronDown size={18} color={c.brand} aria-hidden /></Turning>
           </ActionPressable> : null}
           {(!auto || card.lastUsed) && <Txt kind="caption" tone="faint">{agoText(card.lastUsed, now)}</Txt>}
         </View>

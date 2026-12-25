@@ -7,7 +7,7 @@ import { FlatList, StyleSheet, View } from "react-native";
 import { CirclePause, CirclePlay, Copy, Gift, MoreHorizontal, Pencil, Plus, Tags, Trash2, type LucideIcon } from "lucide-react-native";
 import { MeaningBadge, OfferTag, Segmented } from "@naturecare/ui";
 import {
-  OFFER_NOTES, SHOWCASE_LIMITS, hiddenOffersOf, offerLine, offersOf, saveOffer, toggleCompanyOffer,
+  OFFER_NOTES, SHOWCASE_LIMITS, hiddenOffersOf, offerLine, offersCount, offersOf, productsCount, saveOffer, toggleCompanyOffer,
   type ShowcaseArrangement, type ShowcaseCompanyOffer, type ShowcaseOffer, type ShowcaseOfferCheck,
 } from "@naturecare/ui/src/showcase";
 import { ActionPressable } from "../../design/ActionPressable";
@@ -52,7 +52,7 @@ export function StoreOffers({ desk, checks, published, publishedChecks, company,
   );
   return (
     <PageLayers onBack={() => setEditing(undefined)} over={editor ? { key: editing === "new" ? "new" : editing!.id, node: editor } : null}>
-      <StorePage title="عروضي" note={side === "mine" ? `${offers.length} من ${SHOWCASE_LIMITS.offers}` : "عروض NatureCare في متجركِ"} scroll={false} testID="store-offers"
+      <StorePage title="عروضي" note={side === "mine" ? offers.length ? `${offersCount(offers.length)}، والحد ${SHOWCASE_LIMITS.offers}` : undefined : "عروض NatureCare في متجركِ"} scroll={false} testID="store-offers"
         footer={side === "mine" && offers.length > 0 && <Button title="عرض جديد" icon={Plus} disabled={full} testID="showcase-offer-new" onPress={() => setEditing("new")}
           hint={full ? `${SHOWCASE_LIMITS.offers} عرضاً على الأكثر. احذفي واحداً أولاً.` : undefined} />}>
         <View style={styles.tabs}>
@@ -113,8 +113,8 @@ function OfferCard({ desk, offer, standing, live, now, onOpen, onMenu }: {
         <View style={[styles.fill, { gap: space.xs }]}>
           <Txt numberOfLines={2} style={styles.bold}>{name}</Txt>
           <View style={[rtlRow, { gap: space.xs, flexWrap: "wrap" }]}>
-            <OfferKindTag offer={offer} money={desk.money} />
-            <MeaningBadge label={standing.label} meaning={standing.meaning} testID={"showcase-offer-state-" + offer.id} />
+            <View style={styles.level}><OfferKindTag offer={offer} money={desk.money} /></View>
+            <MeaningBadge label={standing.label} meaning={standing.meaning} testID={"showcase-offer-state-" + offer.id} style={styles.level} />
           </View>
           {offer.kind !== "discount" && <Txt kind="small" tone="soft" numberOfLines={2}>{offerLine(offer, id => nameOf(desk, id))}</Txt>}
         </View>
@@ -220,7 +220,7 @@ function CompanyOffers({ desk, company }: { desk: StoreDesk; company: ShowcaseCo
             <PickPhoto card={cardIn(desk, item.product_ids[0])} />
             <View style={[styles.fill, { gap: 2 }]}>
               <Txt numberOfLines={2} style={styles.bold}>{item.title}</Txt>
-              <Txt kind="small" tone="soft" numberOfLines={2}>{item.product_ids.length === 1 ? nameOf(desk, item.product_ids[0]) : `على ${item.product_ids.length} منتجات`}</Txt>
+              <Txt kind="small" tone="soft" numberOfLines={2}>{item.product_ids.length === 1 ? nameOf(desk, item.product_ids[0]) : item.product_ids.length === 2 ? "على منتجين" : `على ${productsCount(item.product_ids.length)}`}</Txt>
               <Txt kind="small" tone={on ? "soft" : "warning"}>{item.everywhere ? "يظهر عند الجميع بقرار الإدارة" : on ? "يراه زبائنكِ" : "مخفي عن زبائنكِ"}</Txt>
             </View>
             {!item.everywhere && <FlexSwitch value={on} accessibilityLabel={`إظهار ${item.title} لزبائنكِ`} testID={"showcase-company-offer-toggle-" + item.id}
@@ -235,6 +235,8 @@ function CompanyOffers({ desk, company }: { desk: StoreDesk; company: ShowcaseCo
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
+  // The kind and the state on one line, whatever each one's height.
+  level: { alignSelf: "center" },
   tabs: { paddingHorizontal: space.lg, paddingBottom: space.xs, gap: space.sm },
   list: { padding: space.lg, gap: space.md, flexGrow: 1 },
   card: { padding: space.md, gap: space.sm, borderWidth: 1, borderCurve: "continuous" },

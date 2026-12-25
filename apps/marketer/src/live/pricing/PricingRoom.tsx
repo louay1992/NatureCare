@@ -33,10 +33,12 @@ type Page = { k: "library" } | { k: "desk"; from?: Card; create?: boolean } | { 
 const drafts = new Map<string, Draft>();
 const keep = (key: string, draft: Draft) => { drafts.set(key, draft); };
 
-export function PricingRoom<Data>({ journey, start, plan, scope, onScope, onApplied, onClose, backRef }: {
+export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, onApplied, onClose, backRef }: {
   journey: Journey<Data>; start: Start;
   /** The plan to open on, from a suggestion elsewhere in the app. Nothing is applied before her tap. */
-  plan?: string; scope: string; onScope: (id: string) => void;
+  plan?: string;
+  /** What she is told as it opens. */
+  said?: Notice; scope: string; onScope: (id: string) => void;
   onApplied: (answer: Result<Data>, desk: Desk) => void; onClose: () => void;
   /** True when a page inside took Back. */
   backRef?: React.Ref<() => boolean>;
@@ -48,7 +50,7 @@ export function PricingRoom<Data>({ journey, start, plan, scope, onScope, onAppl
   const [stack, setStack] = useState<Page[]>([{ k: start }]);
   const [returning, setReturning] = useState(false);
   const page = stack[stack.length - 1];
-  const [notice, setNotice] = useState<Notice>();
+  const [notice, setNotice] = useState<Notice | undefined>(said);
   const [name, setName] = useState<string | null>(null);
   const [taken, setTaken] = useState<Taken>();
   /** The template of the same name she chose to replace, before the save that does it. */

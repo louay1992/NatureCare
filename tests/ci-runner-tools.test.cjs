@@ -98,9 +98,9 @@ test('the 17 native PostgreSQL suites each use a fresh server and every former c
   assert.doesNotMatch(files,/image: postgres:|postgres:.*@localhost/);
   const wrapped=files.split('\n').filter(l=>l.includes('run: bash scripts/ci/postgres-17.sh '));
   // The lab ledger races run in their own cluster alongside the business suites.
-  assert.equal(wrapped.length,17);
+  assert.equal(wrapped.length,18);
   for(const name of ['commerce','goals','telecom-ledger','availability','reward-vouchers','supervisor',
-      'supervisor-sale','supervisor-company-goal-vouchers','supervisor-price-plan','captain-peer','chat','admin-identity','nature-ai','order-reconfirm','safeupdate-three']){
+      'supervisor-sale','supervisor-company-goal-vouchers','supervisor-price-plan','captain-peer','chat','admin-identity','nature-ai','order-reconfirm','safeupdate-three','seller-pricing']){
     assert.equal(wrapped.filter(l=>l.endsWith('node tests/'+name+'-concurrency.cjs')).length,1,name);
   }
   assert.ok(wrapped.some(l=>l.endsWith('npm run test:database')));

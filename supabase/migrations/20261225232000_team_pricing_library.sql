@@ -2,7 +2,6 @@
 -- team on the server; they gain a version and a last use, and one tap applies and saves in one operation. The rates, the
 -- limits, the pins and the writing stay those of supervisor_price_apply(). Installed apps keep their calls.
 -- Rollback: docs/verification/20261225232000-rollback.sql.
-begin;
 set local lock_timeout = '5s';
 
 alter table naturecare_private.supervisor_pricing_templates
@@ -219,4 +218,3 @@ revoke all on function public.supervisor_pricing_desk(uuid), public.supervisor_p
 grant execute on function public.supervisor_pricing_desk(uuid), public.supervisor_pricing_template(uuid, jsonb), public.supervisor_apply_rates(uuid, jsonb)
   to authenticated;
 notify pgrst, 'reload schema';
-commit;

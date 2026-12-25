@@ -42,7 +42,7 @@ import { pickRows } from "./pickerModel";
 import { ProductSheet } from "./ShowcaseProduct";
 import { useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
-import { lineFor, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
+import { lineFor, needsPrice, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
 import { StoreArrange } from "./StoreArrange";
 import type { Say, StoreDesk } from "./storeDesk";
 import { StoreEdit, type DeskKey } from "./StoreEdit";
@@ -289,6 +289,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
 
   const editing = mode === "edit";
   const waiting = state.counts.no_profit + state.counts.over_ceiling + state.counts.partial;
+  const deals = state.products.filter((l) => l.offer && (l.status === "partial" || needsPrice(l))).length;
   const desk: StoreDesk = { draft, rows, byId, categories: orderedCategories(catalog.categories, draft.category_order), hideAmounts, offline,
     money: n => hideAmounts ? "••••" : keepTogether(formatMoney(n)), say,
     commit: next => commit(typeof next === "function" ? next(latest.current ?? draft) : next),
@@ -337,7 +338,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
         options={[{ key: "customer", label: "كما يراه الزبون", testID: "showcase-mode-customer" }, { key: "edit", label: "تحرير المتجر", testID: "showcase-mode-edit" }]} />}
       <ShowcaseCover testID="showcase-cover" name={draft.identity.display_name} bio={draft.identity.bio} welcome={draft.identity.welcome}
         cover={draft.identity.cover} status={viewer || (!editing && store.status !== "active") ? storeStatus(store) : undefined} photo={coverPhoto} avatar={ownPhoto} />
-      {editing && <Landing key="edit" from={{ y: 8 }} ms={200} gentle><StoreEdit state={state} draft={draft} waiting={waiting} offers={offerCounts} offline={offline} statusBusy={statusBusy}
+      {editing && <Landing key="edit" from={{ y: 8 }} ms={200} gentle><StoreEdit state={state} draft={draft} waiting={waiting - deals} deals={deals} offers={offerCounts} offline={offline} statusBusy={statusBusy}
         onOpen={(key, origin) => { Keyboard.dismiss(); setOpen({ k: "desk", desk: key, origin }); }} onPrice={(origin) => onPrice?.(undefined, origin)}
         onArrange={() => setOpen({ k: "arrange" })} onShare={() => setOpen({ k: "share" })} onStatus={() => void toggleStatus()}
         /* Her code (the customer types it when no link reached her) in the kit's code field: selectable, copied with its check, or shared where there is no clipboard. */

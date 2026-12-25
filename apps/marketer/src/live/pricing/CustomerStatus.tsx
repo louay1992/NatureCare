@@ -1,7 +1,7 @@
 // What the row «أسعار زبائني» and a product's page say about her prices, from the server's own answer. Loaded apart from the
 // gallery itself (CustomerPricing keeps its place), because the counting it needs is not part of the first screen.
 import React, { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { ChevronLeft, Pin, PinOff, RotateCcw } from "lucide-react-native";
 import { Landing, useToast } from "@naturecare/ui";
@@ -62,13 +62,17 @@ export function CustomerStatus({ owner, catalog, offline, onOpen, onProfits }: {
   const left = useUndoLeft(data?.undo, view.at), undo = useUndoPricing(seller);
   const waiting = groups?.waiting.length ?? 0, high = groups?.high.length ?? 0, pinned = groups?.pinned.length ?? 0;
   const line = !groups ? "" : waiting ? `${productsText(waiting)} بحاجة لتسعير` : high ? `${productsText(high)} بسعر مرتفع` : `${productsText(groups.priced.length)} بسعر محفوظ`;
+  const show = (e: GestureResponderEvent) => onOpen(waiting || !high ? waiting || !pinned ? "waiting" : "pinned" : "high", { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
   return data?.undo && left > 0 ? <Landing key={data.undo.ticket} from="fade" ms={duration.feedback}>
     <View style={styles.line} testID="customer-undo">
       <Txt kind="small" style={styles.grow} numeric>تغيّر سعر {ofProducts(data.undo.count)}. باقي للتراجع {minutesLeft(left)}.</Txt>
+      <ActionPressable testID="customer-undo-prices" accessibilityRole="button" accessibilityLabel="عرض أسعاري" onPress={show} style={({ pressed }) => [styles.show, pressed && { opacity: 0.7 }]}>
+        <Txt kind="small" tone="brand" style={styles.bold}>أسعاري</Txt>
+      </ActionPressable>
       <Button small variant="ghost" title="تراجع" icon={RotateCcw} testID="customer-undo-now" loading={busy === "undo"} disabled={!!busy} onPress={undo} />
     </View>
     </Landing> : groups ? <ActionPressable testID="customer-prices" accessibilityRole="button" accessibilityLabel={`${line}${pinned ? `، ${pinned} مثبّتة` : ""}. عرض أسعاري`}
-    onPress={e => onOpen(waiting || !high ? waiting || !pinned ? "waiting" : "pinned" : "high", { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })}
+    onPress={show}
     style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]}>
     <Txt kind="small" tone={waiting ? "gold" : high ? "warning" : "soft"} numeric style={styles.grow}>
       {line}{!!pinned && <Txt kind="small" tone="soft">{`  ·  ${pinned} مثبّتة`}</Txt>}
@@ -90,7 +94,7 @@ export function SavedLine({ owner, sku, max, deal, onOpen, onProfits }: { owner:
   if (!data) return <View style={styles.line} />;
   const [amount = null, pinned = false] = data.prefs[sku] ?? [];
   const over = amount !== null && amount > max;
-  const status = amount === null ? "لا سعر محفوظ لزبائنكِ بعد." : over ? deal ? "ربحكِ المحفوظ أعلى من سقف العرض، ويبقى محفوظاً للسعر العادي." : "ربحكِ المحفوظ أعلى من الحد الحالي للمنتج."
+  const status = amount === null ? deal ? "ضمن عرض الشركة الآن. تسعّرينه لزبائنكِ بعد انتهاء العرض." : "لا سعر محفوظ لزبائنكِ بعد." : over ? deal ? "ربحكِ المحفوظ أعلى من سقف العرض، ويبقى محفوظاً للسعر العادي." : "ربحكِ المحفوظ أعلى من الحد الحالي للمنتج."
     : pinned ? "السعر المحفوظ مثبّت، لا تغيّره أي نسب." : "السعر محفوظ لزبائنكِ.";
   const pin = () => {
     void seller.store.send("pin", () => seller.backend.pin([sku], !pinned), sku).then(r => { if (r) notify(true); })
@@ -99,7 +103,8 @@ export function SavedLine({ owner, sku, max, deal, onOpen, onProfits }: { owner:
   return (
     <View style={styles.line} testID="product-saved-price">
       <Txt kind="caption" tone={over && !deal ? "warning" : amount === null ? "soft" : "success"} style={styles.grow}>{status}</Txt>
-      {amount === null || (over && !deal)
+      {/* The rates never touch a piece under the company's offer, so the way to them would lead nowhere. */}
+      {amount === null && deal ? null : amount === null || (over && !deal)
         ? <Button small variant="ghost" title="ساعدني بالتسعير" testID="product-pricing" onPress={() => onOpen("desk")} />
         : <Button small variant="ghost" title={pinned ? "فكّ التثبيت" : "تثبيت السعر"} icon={pinned ? PinOff : Pin} testID="product-pin" loading={busyId === sku} disabled={!!busy} onPress={pin} />}
     </View>
@@ -109,5 +114,6 @@ export function SavedLine({ owner, sku, max, deal, onOpen, onProfits }: { owner:
 const styles = StyleSheet.create({
   line: { ...rtlRow, minHeight: touch, gap: space.xs },
   grow: { flex: 1 },
+  show: { minHeight: touch, minWidth: touch, paddingHorizontal: space.xs, alignItems: "center", justifyContent: "center" },
   bold: { fontFamily: font.bold },
 });

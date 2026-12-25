@@ -8,7 +8,6 @@
 -- 3. seller_undo_pricing(): the whole last batch once within ten minutes; a price she changed since stays as she set it.
 -- The installed apps keep seller_pricing_workspace() and seller_commit_pricing() as they are, over the same receipt.
 -- Rollback: docs/verification/20261225231000-rollback.sql.
-begin;
 set local lock_timeout = '5s';
 
 create table naturecare_private.seller_pricing_templates (
@@ -453,4 +452,3 @@ revoke all on function public.seller_pricing_desk(), public.seller_pricing_templ
 grant execute on function public.seller_pricing_desk(), public.seller_pricing_template(jsonb), public.seller_apply_plan(jsonb),
   public.seller_undo_pricing(uuid, uuid), public.seller_pin_prices(uuid[], boolean) to authenticated;
 notify pgrst, 'reload schema';
-commit;

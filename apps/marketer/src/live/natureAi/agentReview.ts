@@ -113,7 +113,7 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
       q,
     );
   const pricingHint =
-    /بيع (?:ال)?سريع|اسعار تنافسيه|متوازن|ربح اعلي|الخطط الست|بدون ما ينقص|استثني النقص|غير المسعره فقط|الكل حتي المسعر|مع التخفيض|بلا تقريب|قربي/.test(
+    /بيع (?:ال)?سريع|اسعار تنافسيه|متوازن|ربح اعلي|الخطط (?:الست|الثلاث|التلات)|بدون ما ينقص|استثني النقص|غير المسعره فقط|الكل حتي المسعر|مع التخفيض|بلا تقريب|قربي/.test(
       q,
     );
   const orderHint =
@@ -180,7 +180,7 @@ export function reviewPlan(raw: string, prior?: ReviewPlan): ReviewPlan | undefi
     noLoss: !/مع التخفيض/.test(q) && (/بدون ما ينقص|استثني النقص/.test(q) || !!(follow && prior.noLoss)),
     onlyNew: !/الكل حتي المسعر/.test(q) && (/غير المسعره فقط/.test(q) || !!(follow && prior.onlyNew)),
     compose: orders && /نص|رد للمتابعه|رساله/.test(q),
-    compare: coach || /قارن|مقارنه|الفتره السابقه|الخطط الست/.test(q),
+    compare: coach || /قارن|مقارنه|الفتره السابقه|الخطط (?:الست|الثلاث|التلات)/.test(q),
     deep: /تفاصيل|اعمق|فصلي|راجع(?:ي)?(?:هن|هم)|تاخر/.test(q),
     focus,
     category: follow ? prior.category : undefined,
@@ -292,8 +292,7 @@ export function pricingResult(
     op: "plan" as const,
   };
   const { counts: c, rows, flagged, apply } = impact(units, d, params);
-  const label = (v: typeof pick.choice) =>
-    v.plan.name + " · " + (v.method === "percent" ? "نسبة" : "مبلغ ثابت");
+  const label = (v: typeof pick.choice) => v.plan.name;
   const info = [
     "لهدف «" +
       ["سعر تنافسي", "توازن بين السعر والربح", "ربح أعلى للقطعة"][p.goal] +
@@ -304,6 +303,9 @@ export function pricingResult(
       (p.step ? " · تقريب إلى " + p.step : " · بلا تقريب"),
     "بيتغيّر " + apply.length + " خيار.",
     flagged ? "راجعي تنبيهات السعر على " + flagged + " خيار." : "",
+    p.step || p.onlyNew || p.noLoss || p.items
+      ? "«ساعدني» بتطبّق الخطة على كل النطاق. التقريب والاستثناءات هون للمعاينة بس."
+      : "",
     "معاينة فقط. ما حفظت أي تغيير.",
   ];
   const text = info.filter(Boolean).join("\n");
@@ -361,13 +363,8 @@ export function pricingResult(
       ? undefined
       : {
           revision: d.book.revision,
-          guidance: d.guidance.revision,
-          method: pick.choice.method,
           slot: pick.choice.slot,
-          step: p.step,
-          noLoss: p.noLoss,
-          onlyNew: p.onlyNew,
-          ids: units.filter(eligible).map((u) => u.id),
+          ...(p.category && { category: p.category }),
         };
   return { text, stats, cards: p.short ? [] : cards, source, proposal };
 }

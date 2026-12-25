@@ -460,10 +460,7 @@ export function Chat({
             prompts.push(
               "بيع سريع",
               "ربح أعلى للقطعة",
-              plan.noLoss ? "مع التخفيض" : "بدون ما ينقص ربحي",
-              plan.onlyNew ? "الكل حتى المسعّر" : "غير المسعّرة فقط",
-              plan.step ? "بلا تقريب" : "قرّبي لـ٢٥",
-              "قارني الخطط الست",
+              "قارني الخطط الثلاث",
             );
           } else if (plan.pricing) lines.push("تعذّرت قراءة خطط الربح. ما حسبت أسعار تقديرية.");
           const accessNow = await session.access();
@@ -1024,14 +1021,14 @@ export function Chat({
                 )}
                 {!!r.tool && (
                   <Button
-                    title={r.tool === "pricing" && r.proposal ? "راجعي الخطة قبل الحفظ" : titles[r.tool]}
+                    title={r.tool === "pricing" && r.proposal ? "افتحي الخطة في «ساعدني»" : titles[r.tool]}
                     onPress={() => open(r.tool!, r)}
                   />
                 )}
                 {r.state.review?.pricing && r.tool !== "pricing" && (
                   <Button
                     variant="secondary"
-                    title={r.proposal ? "راجعي الخطة قبل الحفظ" : "افتحي التسعير"}
+                    title={r.proposal ? "افتحي الخطة في «ساعدني»" : "افتحي التسعير"}
                     onPress={() => open("pricing", r)}
                   />
                 )}

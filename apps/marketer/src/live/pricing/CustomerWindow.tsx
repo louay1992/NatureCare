@@ -5,6 +5,7 @@ import { useNotify } from "../../design/Feedback";
 import type { Catalog, Product } from "../model";
 import type { CustomerStart, Profits } from "./CustomerPricing";
 import { useUndoPricing } from "./CustomerStatus";
+import { suggestedPlan, type ReviewProposal } from "../storefront/guidedPricing.ts";
 import { customersDesk, sellerCards, sellerUnits, type SellerDesk } from "./desk.ts";
 import type { Notice } from "./PlanDesk";
 import { PriceList } from "./PriceList";
@@ -16,8 +17,8 @@ import { changedText } from "./words.ts";
 
 const isRoom = (start: CustomerStart): start is Start => start === "desk" || start === "library";
 
-export default function CustomerWindow({ owner, catalog, category, start, plan, origin, refresh, onProfits, onOpenProduct, onClosed }: {
-  owner: string; catalog: Catalog; category: string; start: CustomerStart; plan?: string; origin?: Origin; refresh: () => void; onProfits: Profits; onOpenProduct: (product: Product) => void; onClosed: () => void;
+export default function CustomerWindow({ owner, catalog, category, start, hint, origin, refresh, onProfits, onOpenProduct, onClosed }: {
+  owner: string; catalog: Catalog; category: string; start: CustomerStart; hint?: ReviewProposal; origin?: Origin; refresh: () => void; onProfits: Profits; onOpenProduct: (product: Product) => void; onClosed: () => void;
 }) {
   const seller = sellerOf(owner), { store, backend } = seller;
   const view = useSeller(seller);
@@ -25,7 +26,7 @@ export default function CustomerWindow({ owner, catalog, category, start, plan, 
   const toast = useToast(), notify = useNotify(), undo = useUndoPricing(seller);
   const page = useRef<WindowHandle>(null), inside = useRef<(() => boolean) | null>(null);
   const [room, setRoom] = useState<Start | undefined>(isRoom(start) ? start : undefined);
-  const [scope, setScope] = useState(category);
+  const [scope, setScope] = useState(hint?.category ?? category);
   const [notice, setNotice] = useState<Notice>();
   const guidance = view.data?.guidance;
   const units = useMemo(() => sellerUnits(catalog, guidance), [catalog, guidance]);
@@ -34,6 +35,8 @@ export default function CustomerWindow({ owner, catalog, category, start, plan, 
     desk: (data, at) => customersDesk(data, catalog, units, at), cards: sellerCards, auto: data => data.auto,
     setAuto: (card, on, replace) => backend.auto({ active: on, template: { id: card.id, version: card.version }, ...(replace && { replace }) }),
   }), [owner, store, backend, refresh, catalog, units]);
+  // The assistant's suggestion is a place in the administration's plans: read against the plans of now.
+  const plan = hint && view.data ? suggestedPlan(hint, view.data.book) : undefined;
   const close = () => page.current?.close();
   const leaveRoom = () => { if (isRoom(start)) close(); else setRoom(undefined); };
   const back = () => {
@@ -59,7 +62,8 @@ export default function CustomerWindow({ owner, catalog, category, start, plan, 
     <PricingWindow ref={page} label={room === "library" ? "قوالبي" : room ? "ساعدني بالتسعير" : "أسعاري"} origin={origin} onBack={back} onClosed={onClosed}>
       <ScreenTransition kind={room ? "forward" : "back"} transitionKey={room ? "room" : "list"} initial={false}>
         {room || !view.data ? (
-          <PricingRoom journey={journey} start={room ?? "desk"} plan={plan} scope={safeScope} onScope={setScope} backRef={inside} onClose={leaveRoom}
+          <PricingRoom key={hint && !view.data ? "waiting" : "room"} journey={journey} start={room ?? "desk"} plan={plan}
+            said={hint && view.data && !plan ? { tone: "info", message: "تغيّرت خطط الإدارة بعد هذا الاقتراح. هذه الخطط الحالية." } : undefined} scope={safeScope} onScope={setScope} backRef={inside} onClose={leaveRoom}
             onApplied={answer => {
               close();
               keepNotice(seller, toast.show({ meaning: "done", title: changedText(answer.count ?? 0), durationMs: 6000,

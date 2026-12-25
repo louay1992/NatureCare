@@ -30,18 +30,22 @@ export function PriceList({ data, catalog, first, busy, busyId, notice, onPin, o
 }) {
   const [group, setGroup] = useState(first);
   const groups = useMemo(() => priceGroups(data, catalog), [data, catalog]);
-  const rows = groups[group];
+  // A price she has just unpinned stays in its row with «تثبيت» until she leaves: the next one never slides under her finger.
+  const [loosed, setLoosed] = useState<string[]>([]);
+  const rows = useMemo(() => group !== "pinned" || !loosed.length ? groups[group]
+    : [...new Set([...groups.priced, ...groups.waiting])].filter(row => row.pinned || loosed.includes(row.card.id)), [groups, group, loosed]);
+  const pin = (row: PricedRow, on: boolean) => { if (!on) setLoosed(now => [...now, row.card.id]); onPin(row, on); };
   return (
     <View style={styles.fill} testID="pricing-list">
       <PageHead title="أسعاري" note={`${groups.priced.length} من ${groups.priced.length + groups.waiting.length} بسعر`} onBack={onBack} />
       <View style={styles.tabs}>
-        <Segmented label="حالة الأسعار" testID="pricing-group" value={group} onChange={setGroup}
+        <Segmented label="حالة الأسعار" testID="pricing-group" value={group} onChange={next => { setLoosed([]); setGroup(next); }}
           options={(["waiting", "pinned", "high"] as const).map(key => ({ key, label: `${titles[key]} ${groups[key].length}`, testID: "pricing-group-" + key }))} />
         {notice && <Banner tone={notice.tone} message={notice.message} action={notice.action} />}
       </View>
       <FlatList key={group} data={rows} keyExtractor={row => row.card.id} contentContainerStyle={styles.list} initialNumToRender={10} windowSize={7}
         ListEmptyComponent={<Empty title={empty[group][0]} body={empty[group][1]} />}
-        renderItem={({ item }) => <Row row={item} group={group} busy={busy} waiting={busyId === item.card.id} onPin={onPin} onOpen={onOpen} />} />
+        renderItem={({ item }) => <Row row={item} group={group} busy={busy} waiting={busyId === item.card.id} onPin={pin} onOpen={onOpen} />} />
       {group === "waiting" && rows.length > 0 && <View style={styles.foot}><Button title="ساعدني بالتسعير" testID="pricing-list-help" onPress={onHelp} /></View>}
     </View>
   );
@@ -61,13 +65,13 @@ const Row = React.memo(function Row({ row, group, busy, waiting, onPin, onOpen }
       <View style={[styles.photo, { backgroundColor: c.surfaceAlt }]} aria-hidden>
         {image && <CardPhoto product={card} uri={image} name="" visible={false} reduced style={styles.image} onError={() => {}} />}
       </View>
-      <View style={[styles.fill, { gap: 2 }]}>
+      <View style={styles.text}>
         <Txt kind="small" numberOfLines={2} style={styles.bold}>{card.name}</Txt>
         <Txt kind="caption" tone="soft" numeric>سعر القطعة {range(row.from, row.to)}</Txt>
         {low !== null && <Txt kind="caption" tone={group === "high" ? "warning" : "success"} numeric>ربحكِ {range(low, high!)}</Txt>}
       </View>
-      {group === "waiting" ? <Button small variant="ghost" title="عرض" hint={`يفتح ${card.name}`} onPress={() => onOpen(card)} />
-        : <Button small variant="secondary" title={pinned ? "فكّ التثبيت" : "تثبيت"} icon={pinned ? PinOff : Pin} testID={"pricing-pin-" + card.id} hint={card.name} loading={waiting} disabled={busy}
+      {group === "waiting" ? <Button small variant="ghost" title="عرض" style={styles.act} hint={`يفتح ${card.name}`} onPress={() => onOpen(card)} />
+        : <Button small variant="secondary" title={pinned ? "فكّ التثبيت" : "تثبيت"} icon={pinned ? PinOff : Pin} testID={"pricing-pin-" + card.id} hint={card.name} loading={waiting} disabled={busy} style={styles.act}
             onPress={() => onPin(row, !pinned)} />}
     </View>
   );
@@ -78,7 +82,10 @@ const styles = StyleSheet.create({
   bold: { fontFamily: font.bold },
   tabs: { paddingHorizontal: space.lg, gap: space.sm },
   list: { padding: space.lg, gap: space.sm },
-  row: { ...rtlRow, gap: space.md, padding: space.sm, borderWidth: 1, borderRadius: radius.md, borderCurve: "continuous" },
+  // On a narrow phone or with large text the button goes under the name, so the name and the amounts keep their width.
+  row: { ...rtlRow, flexWrap: "wrap", columnGap: space.md, rowGap: space.xs, padding: space.sm, borderWidth: 1, borderRadius: radius.md, borderCurve: "continuous" },
+  text: { flexGrow: 1, flexShrink: 1, flexBasis: 116, gap: 2 },
+  act: { marginRight: "auto" },
   photo: { width: 60, height: 60, borderRadius: radius.sm, overflow: "hidden" },
   image: { width: "100%", height: "100%" },
   foot: { paddingHorizontal: space.lg, paddingVertical: space.md },

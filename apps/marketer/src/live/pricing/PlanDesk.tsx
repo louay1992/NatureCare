@@ -21,7 +21,7 @@ import { RtlRail } from "../storefront/RtlRail";
 import { useKeyboardReveal } from "../storefront/useKeyboardReveal";
 import { idleReason, keptText, ratesOf, tierRows, tierSpoken, type Bound, type Card, type Desk, type Draft, type Outcome, type TierRow, type Tiers } from "./desk.ts";
 import { changeText, noteText, productsText, tiersEdited } from "./words.ts";
-import { PageHead } from "./Window";
+import { PageHead, Turning } from "./Window";
 
 export type Notice = { tone: "warning" | "danger" | "info" | "success"; message: string; action?: { title: string; onPress: () => void } };
 export type Ready = { plan: Tiers; base: string | null; outcome: Outcome; name: string | null };
@@ -158,7 +158,7 @@ export function ScopePicker({ desk: { scopes, scope }, busy, onScope }: { desk: 
         style={({ pressed }) => [styles.scope, { backgroundColor: pressed ? c.brandSoft : c.surfaceAlt }]}>
         <Txt style={[styles.bold, { flexShrink: 1 }]} numberOfLines={2}>{chosen.name}</Txt>
         <Txt kind="small" tone="soft" numeric>{productsText(chosen.products)}</Txt>
-        <ChevronDown size={18} color={c.brand} aria-hidden style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }} />
+        <Turning open={open}><ChevronDown size={18} color={c.brand} aria-hidden /></Turning>
       </ActionPressable>
       {open && <Landing from="above" ms={duration.feedback}>
         <RtlRail horizontal showsHorizontalScrollIndicator={false} fade={c.ivory} contentContainerStyle={styles.rail}
@@ -247,7 +247,8 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: space.lg, paddingBottom: space.xl, gap: space.md },
   scope: { ...rtlRow, alignSelf: "flex-end", minHeight: touch, maxWidth: "100%", gap: space.sm, paddingHorizontal: space.lg, borderRadius: radius.pill },
   rail: { flexDirection: "row-reverse", gap: space.sm, paddingHorizontal: 2 },
-  caption: { ...rtlRow, minHeight: 40, gap: space.sm },
+  // It belongs to the table under it; its height is already the reset button's, so nothing moves when that one appears.
+  caption: { ...rtlRow, minHeight: touch, gap: space.sm, marginVertical: -space.sm },
   table: { borderWidth: 1, overflow: "hidden" },
   legend: { ...rtlRow, paddingHorizontal: space.md, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
   legendRate: { textAlign: "center" },
@@ -257,7 +258,7 @@ const styles = StyleSheet.create({
   reset: { width: touch - 8, alignItems: "center" },
   icon: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
   box: { flexDirection: "row", alignItems: "center", minHeight: touch, borderWidth: 1.5, borderCurve: "continuous", paddingHorizontal: space.sm },
-  input: { flex: 1, minWidth: 0, minHeight: touch - 4, padding: 0, textAlign: "center", writingDirection: "ltr", fontWeight: "700", fontVariant: ["tabular-nums"], outlineWidth: 0, outlineStyle: "solid" },
+  input: { flex: 1, minWidth: 0, minHeight: touch - 4, padding: 0, textAlign: "center", writingDirection: "ltr", fontFamily: font.bold, fontVariant: ["tabular-nums"], outlineWidth: 0, outlineStyle: "solid" },
   percent: { fontFamily: font.bold },
   problem: { paddingHorizontal: space.md, paddingBottom: space.sm },
   save: { borderWidth: 1, paddingHorizontal: space.md, paddingVertical: space.xs, gap: space.xs },

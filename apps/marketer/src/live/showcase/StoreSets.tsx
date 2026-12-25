@@ -11,8 +11,8 @@ import { CollectionCover } from "@naturecare/ui/src/Showcase";
 import { SortableList, type SortableRow } from "@naturecare/ui/src/SortableList";
 import { moveItem } from "@naturecare/ui/src/sortable";
 import {
-  SHOWCASE_LIMITS, collectionId, collectionNameProblem, productsCount, removeCollection, removeRoutine, routineId, routineNameProblem, routineProblem, routinesOf,
-  saveCollection, saveRoutine, stepsCount, type ShowcaseCollection, type ShowcaseRoutine, type ShowcaseRoutineStep,
+  SHOWCASE_LIMITS, collectionId, collectionNameProblem, productsCount, removeCollection, removeRoutine, routineId, routineNameProblem, routineProblem, routinesCount, routinesOf,
+  saveCollection, saveRoutine, setsCount, stepsCount, type ShowcaseCollection, type ShowcaseRoutine, type ShowcaseRoutineStep,
 } from "@naturecare/ui/src/showcase";
 import { ActionPressable } from "../../design/ActionPressable";
 import { useKitHaptics } from "../../design/Feedback";
@@ -28,13 +28,13 @@ import { cardIn, nameOf, placeNote, type StoreDesk } from "./storeDesk";
 import { LeaveAsk, PageLayers, StorePage, useLeaveAsk } from "./StoreWindow";
 
 /** The list of one kind: a card opens it, the button at the foot makes a new one. */
-function SetList({ desk, title, limit, sets, empty, icon: Icon, create, testID, onOpen }: {
-  desk: StoreDesk; title: string; limit: number; sets: { id: string; name: string; note: string; ids: string[]; lost: number }[]; empty: [string, string]; icon: LucideIcon; create: string; testID: string;
+function SetList({ desk, title, limit, count, sets, empty, icon: Icon, create, testID, onOpen }: {
+  desk: StoreDesk; title: string; limit: number; count: (n: number) => string; sets: { id: string; name: string; note: string; ids: string[]; lost: number }[]; empty: [string, string]; icon: LucideIcon; create: string; testID: string;
   onOpen: (id: string) => void;
 }) {
   const c = usePalette(), corners = useCorners(), full = sets.length >= limit;
   return (
-    <StorePage title={title} note={`${sets.length} من ${limit}`} testID={testID}
+    <StorePage title={title} note={sets.length ? `${count(sets.length)}، والحد ${limit}` : undefined} testID={testID}
       footer={sets.length > 0 && <>
         {full && <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>{limit} على الأكثر. احذفي واحدة لتضيفي غيرها.</Txt>}
         <Button title={create} icon={Plus} disabled={full} testID={testID + "-new"} onPress={() => onOpen("new")} />
@@ -90,7 +90,7 @@ export function StoreCollections({ desk, start }: { desk: StoreDesk; start?: str
   const all = desk.draft.collections;
   return (
     <PageLayers onBack={() => setOpen(undefined)} over={open ? { key: open, node: <CollectionEditor desk={desk} given={all.find(x => x.id === open)} onClose={() => setOpen(undefined)} /> } : null}>
-      <SetList desk={desk} title="مجموعاتي" limit={SHOWCASE_LIMITS.collections} testID="store-collections" create="مجموعة جديدة" icon={Layers} onOpen={setOpen}
+      <SetList desk={desk} title="مجموعاتي" limit={SHOWCASE_LIMITS.collections} count={setsCount} testID="store-collections" create="مجموعة جديدة" icon={Layers} onOpen={setOpen}
         empty={["لا مجموعات بعد", "اجمعي منتجات تناسب بعضها تحت اسم واحد، مثل «هدايا العيد»."]}
         sets={all.map(x => ({ id: x.id, name: x.name, note: productsCount(x.product_ids.length), ids: x.product_ids, lost: x.product_ids.filter(id => placeNote(desk, id)).length }))} />
     </PageLayers>
@@ -165,7 +165,7 @@ export function StoreRoutines({ desk, start }: { desk: StoreDesk; start?: string
   const all = routinesOf(desk.draft);
   return (
     <PageLayers onBack={() => setOpen(undefined)} over={open ? { key: open, node: <RoutineEditor desk={desk} given={all.find(x => x.id === open)} onClose={() => setOpen(undefined)} /> } : null}>
-      <SetList desk={desk} title="روتيناتي" limit={SHOWCASE_LIMITS.routines} testID="store-routines" create="روتين جديد" icon={ListOrdered} onOpen={setOpen}
+      <SetList desk={desk} title="روتيناتي" limit={SHOWCASE_LIMITS.routines} count={routinesCount} testID="store-routines" create="روتين جديد" icon={ListOrdered} onOpen={setOpen}
         empty={["لا روتينات بعد", "رتّبي منتجات تُستعمل واحداً بعد الآخر، ويضيفها الزبون كلها بضغطة."]}
         sets={all.map(x => { const ids = x.steps.map(s => s.product_id); return { id: x.id, name: x.name, note: [stepsCount(ids.length), x.note].filter(Boolean).join("، "), ids, lost: ids.filter(id => placeNote(desk, id)).length }; })} />
     </PageLayers>
@@ -244,7 +244,6 @@ function RoutineEditor({ desk, given, onClose }: { desk: StoreDesk; given?: Show
   );
 }
 
-/** The step's number on the line that joins it to the ones before and after, and its product's photo. */
 /** The step's number on the line that joins the steps; the line rests where an open step's own fields stand between them. */
 function StepMark({ at, count, open, card }: { at: number; count: number; open: number; card: React.ReactNode }) {
   const c = usePalette();

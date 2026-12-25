@@ -5,11 +5,11 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef } from "react";
 import { Keyboard, Modal, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { cubicBezier, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronRight } from "lucide-react-native";
 import { KeyboardRoom, ToastLayer } from "@naturecare/ui";
-import { duration } from "@naturecare/ui/src/motion";
+import { curve, duration } from "@naturecare/ui/src/motion";
 import { ActionPressable } from "../../design/ActionPressable";
 import { Txt } from "../../design/kit";
 import { EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
@@ -19,6 +19,7 @@ import { WEB_COLUMN } from "../../design/webColumn";
 import { rtlRow } from "../storefront/controls";
 import { useWebBack } from "../web/history";
 
+const TURN = cubicBezier(...curve.out);
 export type Origin = { x: number; y: number };
 export type WindowHandle = { close: () => void };
 
@@ -62,6 +63,12 @@ export function PricingWindow({ label, testID = "pricing-window", onBack, childr
       </GestureHandlerRootView>
     </Modal>
   );
+}
+
+/** The arrow of a choice that opens in its place: it turns with it, and turns back from wherever it is on a fast second tap. */
+export function Turning({ open, children }: { open: boolean; children: React.ReactNode }) {
+  const reduced = useReducedMotionSetting();
+  return <Animated.View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }], transitionProperty: "transform", transitionDuration: reduced ? 0 : duration.feedback, transitionTimingFunction: TURN }}>{children}</Animated.View>;
 }
 
 export function PageHead({ title, note, onBack, trailing, testID = "pricing-back" }: { title: string; note?: string; testID?: string; onBack: () => void; trailing?: React.ReactNode }) {

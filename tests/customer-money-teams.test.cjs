@@ -11,8 +11,9 @@ test('customer money | after a team move, a deputy change and a pause, the order
  const {c,codes,customer,call}=await shop(t);
  await c.call('admin',"select earnings_save_settings('{\"manager_rate\":2,\"deputy_rate\":1}'::jsonb)");
  await c.raw('update products set price=168000 where id=$1',[id(1)]);
+ // Since 20261225230000 her published store follows a saved profit at once (published-price-follow.test.cjs).
  await c.call('Sara','select marketer_save_profit($1,$2)',[id(1),200]);
- await c.call('Sara','select showcase_publish($1)',[(await c.call('Sara','select showcase_open()')).draft_revision]);
+ assert.equal((await c.call('Sara','select showcase_open()')).changes.count,0);
  const ahmad=await customer('0944300001','أحمد');
  await call(ahmad,'select customer_link($1,false)',[codes.sara]);
  const quote=()=>call(ahmad,'select customer_quote_order($1,$2,$3,$4::jsonb,$5::jsonb)',

@@ -251,6 +251,8 @@ export function withDraftStatus(lines: ShowcaseLine[], draft: ShowcaseDraft): Sh
 const plural = (n: number, one: string, two: string, few: string, many: string) =>
   n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`;
 export const changesCount = (n: number) => plural(n, "تغيير واحد", "تغييران", "تغييرات", "تغييراً");
+export const setsCount = (n: number) => plural(n, "مجموعة واحدة", "مجموعتان", "مجموعات", "مجموعة");
+export const routinesCount = (n: number) => plural(n, "روتين واحد", "روتينان", "روتينات", "روتيناً");
 export const productsCount = (n: number) => plural(n, "منتج واحد", "منتجان", "منتجات", "منتجاً");
 
 export type SummaryLine = { key: string; title: string; detail?: string; meaning: Meaning };

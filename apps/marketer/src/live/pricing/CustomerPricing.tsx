@@ -4,8 +4,7 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 import { BookMarked, Sparkles } from "lucide-react-native";
 import { Txt } from "../../design/kit";
-import { themedStyles } from "../../design/Theme";
-import { font, radius, space, touch } from "../../design/tokens";
+import { font, space, touch } from "../../design/tokens";
 import type { Catalog } from "../model";
 import { rtlRow } from "../storefront/controls";
 import { Tool } from "../storefront/PricingTool";
@@ -26,7 +25,7 @@ const waiting = <View style={{ minHeight: touch }} />;
 export const CustomerPricing = React.memo(function CustomerPricing({ supervisor, ...line }: {
   owner: string; catalog: Catalog; supervisor: boolean; offline: boolean; onOpen: OpenPricing; onProfits: Profits;
 }) {
-  const styles = useStyles(), { onOpen } = line;
+  const { onOpen } = line;
   return (
     <View testID="customer-pricing" style={styles.box}>
       <Txt accessibilityRole="header" style={styles.bold}>أسعار زبائني</Txt>
@@ -44,8 +43,8 @@ export const CustomerPricing = React.memo(function CustomerPricing({ supervisor,
 export const SavedPrice = (props: { owner: string; sku: string; max: number; deal: boolean; onOpen: OpenPricing; onProfits: Profits }) =>
   <React.Suspense fallback={waiting}><SavedLine {...props} /></React.Suspense>;
 
-const useStyles = themedStyles(c => StyleSheet.create({
-  box: { backgroundColor: c.surface, paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xs, gap: space.xs, borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg },
+const styles = StyleSheet.create({
+  box: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.xs, gap: space.xs },
   tools: { ...rtlRow, gap: space.sm },
   bold: { fontFamily: font.bold },
-}));
+});

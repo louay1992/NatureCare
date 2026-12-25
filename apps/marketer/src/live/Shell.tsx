@@ -66,6 +66,7 @@ import { OfferTime, useOfferClock } from "./storefront/useHomeRails";
 import { HomeLimitedOffers } from "./storefront/HomeLimitedOffers";
 import { CustomerPricing, SavedPrice, type CustomerStart } from "./pricing/CustomerPricing";
 import type { Origin as PricingOrigin } from "./pricing/Window";
+import type { ReviewProposal } from "./storefront/guidedPricing";
 import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { TeamAccessSettings } from "./storefront/TeamAccessSettings";
@@ -857,7 +858,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
   // Her customers' prices (pricing/seller.ts): one answer of the server feeds the row, the window and the product's page,
   // and moves the saved profits the rest of the app shows.
-  const [pricingAt, setPricingAt] = useState<{ start: CustomerStart; plan?: string; origin?: PricingOrigin }>();
+  const [pricingAt, setPricingAt] = useState<{ start: CustomerStart; hint?: ReviewProposal; origin?: PricingOrigin }>();
   const openPricing = useCallback((start: CustomerStart, origin?: PricingOrigin) => setPricingAt({ start, origin }), []);
   const pricedNow = useCallback((saved: Record<string, number>) => { profitRevision.current++; setProfits(saved); }, []);
   const customerTools = useMemo(() => showPricing ? <CustomerPricing owner={owner} catalog={shownCatalog} supervisor={!!teamSpace} offline={offline} onOpen={openPricing} onProfits={pricedNow} /> : undefined,
@@ -1763,7 +1764,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       <GiftAskLayer catalog={catalog} cart={sales.cart} upsert={sales.upsert} />
       {plusFlight && <PortalFlight key={plusFlight.id} ref={plusFlightRef} plan={plusFlight} onCovered={plusCovered} onLanded={plusLanded} />}
       {pricingAt && !prefs.hideAmounts && <React.Suspense fallback={null}>
-        <CustomerWindow key={owner} owner={owner} onProfits={pricedNow} catalog={shownCatalog} category={category} start={pricingAt.start} plan={pricingAt.plan} origin={pricingAt.origin}
+        <CustomerWindow key={owner} owner={owner} onProfits={pricedNow} catalog={shownCatalog} category={category} start={pricingAt.start} hint={pricingAt.hint} origin={pricingAt.origin}
           refresh={refreshPrices} onOpenProduct={openProduct} onClosed={() => setPricingAt(undefined)} />
       </React.Suspense>}
       {quick && (
@@ -1861,7 +1862,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             closeAssistant();
             browse("");
             // The assistant only names a plan: the screen opens on it, and nothing is priced before her own tap.
-            setPricingAt({ start: "desk", plan: proposal?.method === "percent" ? String(proposal.slot) : undefined });
+            setPricingAt({ start: "desk", hint: proposal });
           }}
           viewProduct={id=>{closeAssistant();push({k:"product",id});}}
           viewOrder={id=>{closeAssistant();setTab("orders");setLayers([{k:"order",id}]);void syncLight({order:id}).catch(()=>{});}}

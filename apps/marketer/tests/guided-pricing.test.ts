@@ -37,17 +37,17 @@ function setup() {
   };
   return { d, a };
 }
-test("six independent comparisons, reverse targets, post-cap ties and a changed last plan", () => {
+test("only the three rate plans, never a flat amount: comparisons, reverse targets, post-cap ties and a changed last plan", () => {
   const p = unit(1),
     all = plans(book);
   assert.deepEqual(
     all.map((v) => quote(p, v, 0).amount),
-    [100, 200, 300, 50, 150, 400],
+    [100, 200, 300],
   );
   assert.equal(recommend(book, 3, [], 0, [{ product: p, gain: 300 }])?.choice.plan.values[1], 15);
-  assert.equal(recommend(book, 0, [p], 0)?.choice.plan.name, "50");
-  assert.equal(recommend(book, 2, [p], 0)?.choice.plan.name, "400");
-  assert.equal(recommend(book, 1, [p], 0)?.gap, 25);
+  assert.equal(recommend(book, 0, [p], 0)?.choice.plan.name, "5");
+  assert.equal(recommend(book, 2, [p], 0)?.choice.plan.name, "15");
+  assert.equal(recommend(book, 1, [p], 0)?.choice.plan.name, "10");
   assert.equal(recommend(book, 3, [], 50, [{ product: { ...p, max_profit: 80 }, gain: 80 }])?.gap, 0);
   assert.deepEqual(
     samples([unit(2, 2000), unit(3, 5000), unit(1, 500)]).map((x) => x.price),

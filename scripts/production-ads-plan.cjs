@@ -308,7 +308,7 @@ laterConsoleFiles.push('20261225120000_audit_log_read.sql');
 // One source for a customer's price, the synced pricing templates (hers and her team's), and the pricing of new products
 // (its job stays off until the owner turns it on).
 laterConsoleFiles.push('20261225230000_published_price_follow.sql', '20261225231000_seller_plan_library.sql',
-  '20261225232000_team_pricing_library.sql', '20261225233000_seller_auto_pricing.sql');
+  '20261225232000_team_pricing_library.sql', '20261225233000_seller_auto_pricing.sql', '20261225234000_showcase_collection_cover.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 // TSA settlement depends on the later supervisor storefront and custody readers.
 laterConsoleFiles.push('20261225140000_tsa_incoming.sql', '20261225141000_tsa_accounting.sql');
