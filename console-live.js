@@ -9,20 +9,24 @@
 /* ---------- words ---------- */
 // One, two, three to ten, eleven to ninety-nine, whole hundreds: a noun with its adjective or its verb. One new order
 // is said with its verb, since «طلب جديد» alone is the name of the button that creates an order.
-const order={
- new:['وصل طلب جديد','وصل طلبان جديدان','طلبات جديدة','طلبًا جديدًا','طلب جديد'],
- entered:['طلب دخل','طلبان دخلا','طلبات دخلت','طلبًا دخل','طلب دخل'],
- left:['طلب خرج','طلبان خرجا','طلبات خرجت','طلبًا خرج','طلب خرج']};
+const he=(one,two,few,many=one,came='وصل')=>({
+ new:[`${came} ${one} جديد`,`${came} ${two} جديدان`,`${few} جديدة`,`${many} جديدًا`,`${one} جديد`],
+ entered:[`${one} دخل`,`${two} دخلا`,`${few} دخلت`,`${many} دخل`,`${one} دخل`],
+ left:[`${one} خرج`,`${two} خرجا`,`${few} خرجت`,`${many} خرج`,`${one} خرج`]});
+const she=(one,two,few,came='وصلت')=>({
+ new:[`${came} ${one} جديدة`,`${came} ${two} جديدتان`,`${few} جديدة`,`${one} جديدة`,`${one} جديدة`],
+ entered:[`${one} دخلت`,`${two} دخلتا`,`${few} دخلت`,`${one} دخلت`,`${one} دخلت`],
+ left:[`${one} خرجت`,`${two} خرجتا`,`${few} خرجت`,`${one} خرجت`,`${one} خرجت`]});
+const order=he('طلب','طلبان','طلبات','طلبًا');
 const WORDS={
- orders:order,'captain-requests':order,
- followups:{
-  new:['وصلت متابعة جديدة','وصلت متابعتان جديدتان','متابعات جديدة','متابعة جديدة','متابعة جديدة'],
-  entered:['متابعة دخلت','متابعتان دخلتا','متابعات دخلت','متابعة دخلت','متابعة دخلت'],
-  left:['متابعة خرجت','متابعتان خرجتا','متابعات خرجت','متابعة خرجت','متابعة خرجت']},
- decisions:{
-  new:['وصل طلب قرار جديد','وصل طلبا قرار جديدان','طلبات قرار جديدة','طلب قرار جديدًا','طلب قرار جديد'],
-  entered:['طلب قرار دخل','طلبا قرار دخلا','طلبات قرار دخلت','طلب قرار دخل','طلب قرار دخل'],
-  left:['طلب قرار خرج','طلبا قرار خرجا','طلبات قرار خرجت','طلب قرار خرج','طلب قرار خرج']}};
+ orders:order,'captain-requests':order,home:order,
+ followups:she('متابعة','متابعتان','متابعات'),
+ decisions:he('طلب قرار','طلبا قرار','طلبات قرار'),
+ invoices:she('فاتورة','فاتورتان','فواتير'),
+ transfers:she('مناقلة','مناقلتان','مناقلات'),
+ stock:he('منتج','منتجان','منتجات','منتجًا','أُضيف'),
+ movements:she('حركة','حركتان','حركات','سُجّلت'),
+ warehouses:he('مستودع','مستودعان','مستودعات','مستودعًا','أُضيف')};
 export function liveLabel(section,kind,n){
  const forms=WORDS[section][kind],rest=n%100;
  const said=n===1?forms[0]:n===2?forms[1]:n+' '+forms[rest>=3&&rest<=10?2:rest>=11?3:4];
@@ -51,16 +55,21 @@ export function mergeLive({shown,fresh,size,offset,heard,growth}){
  return {rows,arrivals,count:arrivals.length&&Math.max(arrivals.length,growth),gone:missing.slice(0,missing.length-pushed)};
 }
 
+// While it is live and quiet a section is still checked now and then, for a signal that was lost on the way. The checks of a
+// page's rooms come within moments of each other.
+const SAFETY_MS=5*60000,SLACK_MS=20000;
+
 /* ---------- one list being read ---------- */
 // deps: clock; slice() -> {result, loading} of the page's own state, whose result this replaces; read() -> the same page
 // from the server; size(), offset(), total(result); key(), what the page asks for (filters and offset); busy(), the
 // staff member's own write is on its way; paint(before, after, {gone, whole, fresh}), the page's in-place redraw.
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-// Signals close together are read together: a busy minute costs one read every three seconds, not one for each order.
+// Signals close together are read together: a busy minute costs one read every three seconds (or the section's own gapMs),
+// not one for each order.
 const GAP_MS=3000;
 // How long a quiet read waits for the page's own read or write before it goes on anyway (a room's read has 15 seconds).
 const IDLE_MS=8000,STEP_MS=150;
-export function listView({clock,slice,size,offset,key,busy,total,read,paint}){
+export function listView({clock,slice,size,offset,key,busy,total,read,paint,gapMs=GAP_MS}){
  let seen=null,base=0,heard=new Set(),arrivals=[],count=0,gone=[],lastRead=-Infinity;
  // How many lists the page has read itself, and what that was when the last signal came.
  let loads=0,mark=null,asked=null;
@@ -77,7 +86,7 @@ export function listView({clock,slice,size,offset,key,busy,total,read,paint}){
  }
  function hear(id){sync();heard.add(id);mark={loads,loading:slice().loading};}
  async function refresh(reason){
-  if(reason==='signal'&&lastRead+GAP_MS>clock.now())await pause(lastRead+GAP_MS-clock.now());
+  if(reason==='signal'&&lastRead+gapMs>clock.now())await pause(lastRead+gapMs-clock.now());
   for(let waited=0;(busy()||slice().loading)&&waited<IDLE_MS;waited+=STEP_MS)await pause(STEP_MS);
   sync();
   if(reason==='signal'&&mark&&!mark.loading&&loads>mark.loads)return;
@@ -115,10 +124,61 @@ export function listView({clock,slice,size,offset,key,busy,total,read,paint}){
  return {sync,hear,refresh,show,status};
 }
 
+/* ---------- a page of counters ---------- */
+// The home page is not one list: each of its numbers has its own read. A signal reads only the numbers its section feeds:
+// at once after a quiet while, then each number at its own pace.
+// sources {name: {read(), gapMs (between two reads), restMs (how old it may get while the live line is down)}};
+// feeds {topic: {kind: [names]}}; busy(), a write or the page's own read is on its way; painted(name), after each read.
+const TOGETHER_MS=250,JOINED_MS=400,ENTER_MS=1500,BUSY_MS=500;
+export function counters({clock,sources,feeds,busy,painted}){
+ const last={},due=new Map(),reading=new Set();let timer=null,on=false;
+ const names=Object.keys(sources),fed=topic=>[...new Set(Object.values(feeds[topic]||{}).flat())];
+ const age=name=>clock.now()-(last[name]??-Infinity);
+ // missed: something may have changed that no read holds yet, so the page's own read does not answer it.
+ function ask(list,wait,missed=true){
+  if(!on)return;
+  for(const name of list){
+   const at=Math.max(clock.now()+wait,(last[name]??-Infinity)+sources[name].gapMs),was=due.get(name);
+   due.set(name,{at:was?Math.min(was.at,at):at,missed:missed||!!was?.missed});
+  }
+  arm();
+ }
+ function arm(){
+  clock.clearTimeout(timer);timer=null;
+  const next=Math.min(...[...due].filter(([name])=>!reading.has(name)).map(([,d])=>d.at));
+  if(on&&next<Infinity)timer=clock.setTimeout(run,Math.max(0,next-clock.now()));
+ }
+ function run(){
+  timer=null;
+  if(busy()){timer=clock.setTimeout(run,BUSY_MS);return;}
+  for(const [name,d] of [...due])if(d.at<=clock.now()&&!reading.has(name)){due.delete(name);void read(name);}
+  arm();
+ }
+ async function read(name){
+  reading.add(name);last[name]=clock.now();
+  // One that did not answer keeps what is on screen: it is asked for again with the next change or the next check.
+  try{await sources[name].read();if(on)painted(name);}catch{}finally{reading.delete(name);arm();}
+ }
+ return {
+  hear(topic,kind){ask(feeds[topic]?.[kind]||[],TOGETHER_MS);},
+  // What a room asks for by itself; the signals were heard already.
+  read(topic,reason){
+   if(reason==='signal')return;
+   const old=reason==='fallback'?name=>sources[name].restMs:reason==='safety'?()=>SAFETY_MS:null;
+   ask(old?fed(topic).filter(name=>age(name)>=old(name)-SLACK_MS):fed(topic),JOINED_MS);
+  },
+  enter(){on=true;ask(names,ENTER_MS,false);},
+  leave(){on=false;due.clear();arm();},
+  // The page read everything itself: only what may have changed since it asked is read once more, at its pace.
+  loaded(){
+   for(const name of names){last[name]=clock.now();const d=due.get(name);if(d?.missed)d.at=last[name]+sources[name].gapMs;else due.delete(name);}
+   arm();
+  }
+ };
+}
+
 /* ---------- the rooms ---------- */
 // One room per section (live-core.js), joined only while the section is in view and left with it.
-// While it is live and quiet a section is still checked now and then, for a signal that was lost on the way.
-const SAFETY_MS=5*60000;
 export function liveRooms({core,clock,transport,read,hear,state}){
  const rooms=new Map();let shown=true,online=true;
  function join(section){

@@ -18,6 +18,18 @@ test('the counted arrivals read as Arabic says them, for new rows and for rows t
  assert.equal(liveLabel('captain-requests','new',11),'11 طلبًا جديدًا');
 });
 
+test('invoices, transfers, products, movements and warehouses are counted with their own words',async()=>{
+ const {liveLabel}=await load();
+ const said=(section,kind,...n)=>n.map(x=>liveLabel(section,kind,x));
+ assert.deepEqual(said('invoices','new',1,2,3,12,100),['وصلت فاتورة جديدة','وصلت فاتورتان جديدتان','3 فواتير جديدة','12 فاتورة جديدة','100 فاتورة جديدة']);
+ assert.deepEqual(said('invoices','left',1,2,4),['فاتورة خرجت من القائمة','فاتورتان خرجتا من القائمة','4 فواتير خرجت من القائمة']);
+ assert.deepEqual(said('transfers','entered',1,2,5),['مناقلة دخلت القائمة','مناقلتان دخلتا القائمة','5 مناقلات دخلت القائمة']);
+ assert.deepEqual(said('stock','new',1,2,6,11),['أُضيف منتج جديد','أُضيف منتجان جديدان','6 منتجات جديدة','11 منتجًا جديدًا']);
+ assert.deepEqual(said('movements','new',1,3),['سُجّلت حركة جديدة','3 حركات جديدة']);
+ assert.deepEqual(said('warehouses','left',1,2),['مستودع خرج من القائمة','مستودعان خرجا من القائمة']);
+ assert.equal(liveLabel('home','new',2),'وصل طلبان جديدان','the home page counts orders');
+});
+
 test('a changed row is updated where it stands and a new one is only counted',async()=>{
  const {mergeLive}=await load();
  const m=mergeLive({shown:[{id:'a',v:0},{id:'b',v:0}],fresh:[{id:'x',v:0},{id:'a',v:0},{id:'b',v:7}],size:25,offset:0,heard:new Set(['x','b']),growth:1});
@@ -116,6 +128,14 @@ test('signals one after another read the list at most once every three seconds',
  await h.clock.advance(200);await second;assert.equal(h.reads,2);
 });
 
+test('a section whose read is heavier waits longer between two reads of a busy minute',async()=>{
+ const h=await list({gapMs:10000});
+ h.view.hear('a');await h.view.refresh('signal');assert.equal(h.reads,1,'the first one is read at once');
+ h.view.hear('b');const second=h.view.refresh('signal');
+ await h.clock.advance(9900);assert.equal(h.reads,1);
+ await h.clock.advance(200);await second;assert.equal(h.reads,2);
+});
+
 test('a quiet read waits until the staff member’s own write has landed',async()=>{
  const h=await list();
  h.busy=true;const read=h.view.refresh('signal');
@@ -174,6 +194,84 @@ test('a press while a quiet read is on its way does not lose what that read brin
  const read=h.view.refresh('signal');await flush();
  h.view.show();open();await read;
  assert.equal(ids(h.slice.result),'xabc');assert.deepEqual(h.view.status().arrivals,['y']);
+});
+
+/* ---------- a page of counters ---------- */
+// Three numbers with their own sources: orders feed the open count and the slow list of what needs attention, invoices
+// only their own. h.read lists what was read, in order.
+async function numbers(options={}){
+ const {counters}=await load();
+ const h={clock:clock(),read:[],painted:[],busy:false,fail:null};
+ const source=(name,gapMs,restMs)=>({gapMs,restMs,read:async()=>{h.read.push(name);if(h.fail===name)throw Error('no answer');}});
+ h.page=counters({clock:h.clock,busy:()=>h.busy,painted:name=>h.painted.push(name),
+  sources:{open:source('open',15000,60000),attention:source('attention',60000,300000),invoices:source('invoices',15000,30000)},
+  feeds:{orders:{order:['open','attention']},invoices:{invoice:['invoices']}},...options});
+ h.names=()=>h.read.splice(0).join(' ');
+ return h;
+}
+
+test('a signal reads the counters its section feeds and no other, once for changes that come together',async()=>{
+ const h=await numbers();
+ h.page.enter();await h.clock.advance(5000);h.names();await h.clock.advance(60000);
+ h.page.hear('orders','order');h.page.hear('orders','order');h.page.hear('orders','order');
+ await h.clock.advance(1000);
+ assert.equal(h.names(),'open attention');
+ h.page.hear('invoices','invoice');h.page.hear('invoices','unknown');
+ await h.clock.advance(1000);
+ assert.equal(h.names(),'invoices');
+});
+
+test('a counter that keeps changing is read at once, then at its own pace, and the last change is never lost',async()=>{
+ const h=await numbers();
+ h.page.enter();await h.clock.advance(120000);h.names();
+ for(let i=0;i<60;i++){h.page.hear('orders','order');await h.clock.advance(1000);}
+ const read=h.names().split(' ');
+ assert.deepEqual([read.filter(n=>n==='open').length,read.filter(n=>n==='attention').length],[4,1]);
+ await h.clock.advance(60000);
+ assert.equal(h.names(),'attention open','each is read once more, for the changes after its last read');
+ await h.clock.advance(4*60000);assert.equal(h.names(),'','then nothing');
+});
+
+test('without the live line each counter is read when it is old enough, and a live quiet page only every five minutes',async()=>{
+ const h=await numbers();
+ h.page.enter();await h.clock.advance(5000);h.names();
+ const tick=async reason=>{h.page.read('orders',reason);h.page.read('invoices',reason);await h.clock.advance(1000);};
+ for(let i=0;i<10;i++){await h.clock.advance(29000);await tick('fallback');}
+ const read=h.names().split(' '),of=name=>read.filter(n=>n===name).length;
+ assert.deepEqual([of('invoices'),of('open'),of('attention')],[10,5,1]);
+ h.page.read('orders','signal');await h.clock.advance(1000);assert.equal(h.names(),'','its signals were heard already');
+ await tick('safety');assert.equal(h.names(),'');
+ await h.clock.advance(5*60000);await tick('safety');
+ assert.equal(h.names(),'open attention invoices');
+});
+
+test('the page’s own read answers its entrance, and what changed while it ran is read once more',async()=>{
+ const h=await numbers();
+ h.busy=true;h.page.enter();h.page.hear('invoices','invoice');
+ await h.clock.advance(3000);assert.equal(h.names(),'','nothing is read beside the page’s own read');
+ h.busy=false;h.page.loaded();
+ await h.clock.advance(1000);assert.equal(h.names(),'','the page holds every number of this moment');
+ await h.clock.advance(15000);assert.equal(h.names(),'invoices');
+ await h.clock.advance(5*60000);assert.equal(h.names(),'');
+});
+
+test('a page that was left reads nothing, and coming back to it reads each counter once',async()=>{
+ const h=await numbers();
+ h.page.enter();await h.clock.advance(120000);h.names();
+ h.page.hear('orders','order');h.page.leave();h.page.hear('invoices','invoice');
+ await h.clock.advance(120000);assert.equal(h.names(),'');
+ h.page.enter();for(const topic of ['orders','invoices'])h.page.read(topic,'subscribed');
+ await h.clock.advance(5000);
+ assert.deepEqual(h.names().split(' ').sort(),['attention','invoices','open'],'the rooms that join on the way in ask for the same read');
+});
+
+test('a counter that does not answer leaves its number as it was and holds no other back',async()=>{
+ const h=await numbers();
+ h.page.enter();await h.clock.advance(120000);h.names();h.painted.length=0;
+ h.fail='open';h.page.hear('orders','order');await h.clock.advance(1000);
+ assert.deepEqual([h.names(),h.painted],['open attention',['attention']]);
+ h.fail=null;h.page.hear('orders','order');await h.clock.advance(15000);
+ assert.deepEqual([h.names(),h.painted],['open',['attention','open']]);
 });
 
 /* ---------- the rooms ---------- */
