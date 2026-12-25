@@ -27,7 +27,9 @@ export const wordmark = face("Wordmark");
 
 export const customerTheme: Partial<UITheme> = {
   surface: "#ffffff", surfaceAlt: "#f2f5ec", line: "#e3e9db",
-  font: { regular: face("Arabic"), bold: face("ArabicBold") },
+  font: { regular: face("Arabic"), bold: face("ArabicBold"),
+    // For the Latin letters of a bold line, which fall to the system's face; the page forbids thickening the Arabic one.
+    boldWeight: Platform.OS === "web" ? "700" : undefined },
 };
 
 /** The bottom bar's height without the phone's own inset, and what a scrolling page leaves free above it. */

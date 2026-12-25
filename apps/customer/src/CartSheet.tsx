@@ -2,7 +2,7 @@
 // option, the price of one, its count and its line's total; «تراجع» brings back what was taken out. It names what changed
 // since the customer last looked, keeps sold-out lines aside, says what delivery to her area costs when the server says it,
 // and gives an estimate (the server prices the order). The browser's back closes it (it is part of the address: ?cart).
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MapPin, ShoppingBag, Trash2, X } from "lucide-react-native";
@@ -15,7 +15,8 @@ import { config } from "./config";
 import type { AreaApi } from "./area";
 import { catalogOf, nameParts } from "./catalog";
 import { arDigits, money, piecesText } from "./format";
-import { leaf, round } from "./identity";
+import { leaf, round, type ViewNode } from "./identity";
+import { useDialogFocus } from "./useDialogFocus";
 import { offerProgress, productOffers, type OpenStore } from "./model";
 import { OfferNudgeLine, OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
 import { NudgeMarks } from "./offerView";
@@ -46,12 +47,8 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
     // Unseen and still mounted, it would keep every touch of the page: it goes even if its exit never reports.
     return landRun(run, () => setMounted(false), duration.exit);
   }, [open, shown, reduced]);
-  useEffect(() => {
-    if (!open || typeof document === "undefined") return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, close]);
+  const panel = useRef<ViewNode>(null);
+  useDialogFocus(open, close, panel);
   if (!mounted) return null;
   const byId = new Map(store.products.map((p) => [p.id, p]));
   const marks = NudgeMarks({ color: theme.goldInk, done: theme.success });
@@ -82,8 +79,8 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
       <Animated.View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: theme.scrim, opacity: shown }}>
         <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="إغلاق السلة" accessibilityRole="button" />
       </Animated.View>
-      <Animated.View accessibilityViewIsModal accessibilityRole={"dialog" as never} accessibilityLabel="السلة"
-        style={[{ position: "absolute", backgroundColor: theme.surface, opacity: shown, transform: [{ translateY: rise }, { translateX: slide }] },
+      <Animated.View ref={panel} tabIndex={-1} accessibilityViewIsModal accessibilityRole={"dialog" as never} accessibilityLabel="السلة"
+        style={[{ position: "absolute", backgroundColor: theme.surface, outlineStyle: "none" as never, opacity: shown, transform: [{ translateY: rise }, { translateX: slide }] },
           side ? { top: 0, bottom: 0, left: 0, width: 440, borderTopRightRadius: theme.radius.lg, borderBottomRightRadius: theme.radius.lg }
             : { top: 0, left: 0, right: 0, bottom: 0, minHeight: Math.min(height, 200), paddingTop: insets.top }]}>
         <View style={[rtlRow, { justifyContent: "space-between", paddingHorizontal: 16, height: 60, gap: 8 }]}>

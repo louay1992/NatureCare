@@ -139,7 +139,7 @@ hers("back in the store while her order is on its way: she is told it arrived, i
   await addHere(page);
   await page.waitForTimeout(1800); // her cart is saved to her account, over the order's own change of it
   answer();
-  await page.getByText(/وصل طلبك رقم/).waitFor();
+  await page.getByText(/استلمنا طلبك رقم/).waitFor();
   await shot("390-arrived-in-store");
   await page.waitForTimeout(1500);
   assert.deepEqual(await cart(ready.stores.sara), [OIL]);
@@ -161,7 +161,7 @@ hers("a product added just before the answer comes stays in her cart", async () 
   await id(`tile-${OIL}`).first().click();
   await addHere(page);
   answer();
-  await page.getByText(/وصل طلبك رقم/).waitFor();
+  await page.getByText(/استلمنا طلبك رقم/).waitFor();
   await page.waitForTimeout(1800);
   assert.deepEqual(await cart(ready.stores.sara), [OIL]);
   // Her account holds the same: emptied on this device, it comes back from there.
@@ -315,7 +315,7 @@ hers("the answer comes as the page slides away: she is told in the store", async
     await page.evaluate(() => document.querySelector('[data-testid="checkout-back"]').click());
     await page.waitForTimeout(gap);
     answer();
-    await page.getByText(/وصل طلبك رقم/).waitFor();
+    await page.getByText(/استلمنا طلبك رقم/).waitFor();
     await page.waitForTimeout(1200);
     assert.deepEqual(await cart(ready.stores.sara), []);
     assert.equal(await unseen(), "");
@@ -357,7 +357,7 @@ hers("the answer comes while she is in another app: she is told when she is back
   await page.waitForTimeout(5000);
   assert.notEqual(await unseen(), "", "kept until she has seen it");
   await page.evaluate(() => { delete document.visibilityState; document.dispatchEvent(new Event("visibilitychange")); });
-  await page.getByText(/وصل طلبك رقم/).waitFor();
+  await page.getByText(/استلمنا طلبك رقم/).waitFor();
   await page.waitForTimeout(800);
   assert.equal(await unseen(), "");
 });

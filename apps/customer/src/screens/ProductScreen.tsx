@@ -152,7 +152,7 @@ function Body({ store, entry, cart, moves, area, openArea, openCart, openProduct
           {!!parts.size && <T size={14} color={theme.inkSoft}>{arDigits(parts.size)}</T>}
         </View>
         <T size={type.title} bold accessibilityRole="header" testID="product-name" style={{ lineHeight: 32 }}>{arDigits(parts.short)}</T>
-        {!!product.summary && <T size={15} color={theme.inkSoft} style={{ lineHeight: 24 }}>{product.summary}</T>}
+        {!!product.summary && <T size={15} color={theme.inkSoft} style={{ lineHeight: 24 }}>{arDigits(product.summary)}</T>}
       </View>
       {priceNow != null && <View style={[rtlRow, { gap: 8 }]}>
         {chooses && <T size={14} color={theme.inkSoft}>من</T>}

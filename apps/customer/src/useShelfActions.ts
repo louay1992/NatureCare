@@ -35,8 +35,9 @@ export function useCartMoves(store: OpenStore | null, cart: CartApi) {
         const { store: now } = latest.current, product = now?.products.find((p) => p.id === id);
         const line = now && product && lineFor(now, product, option, qty);
         if (!line) return false;
-        dispatch({ type: "add", line, max: maxQty(product) });
+        // The petal first: the count on the bag must already be waiting for it.
         fly(from);
+        dispatch({ type: "add", line, max: maxQty(product) });
         return true;
       },
       set: (key: string, qty: number, id: string) => {

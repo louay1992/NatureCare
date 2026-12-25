@@ -96,8 +96,8 @@ export function SearchField({ value, onChange, placeholder, testID, submit, take
         accessibilityLabel={placeholder} returnKeyType="search" enterKeyHint="search" autoCorrect={false} onSubmitEditing={submit} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         style={{ flex: 1, minWidth: 0, width: "100%", minHeight: 44, fontSize: 16, color: theme.ink, textAlign: "right", writingDirection: "rtl",
           fontFamily: theme.font.regular, outlineStyle: "none" } as never} />
-      {!!value && <Pressable onPress={() => onChange("")} accessibilityRole="button" accessibilityLabel="مسح البحث" hitSlop={10}
-        style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+      {!!value && <Pressable onPress={() => onChange("")} accessibilityRole="button" accessibilityLabel="مسح البحث"
+        style={{ width: 44, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center" }}>
         <X size={18} color={theme.inkSoft} />
       </Pressable>}
     </View>

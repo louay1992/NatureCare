@@ -1,6 +1,6 @@
 // «طلباتي», the order screen and the receipt in a real browser (phase 4), on the isolated local server
 // (scripts/customer-store-local.cjs: the real migration chain, synthetic data; Layla is seeded with orders in every
-// state). Sign in, place an order, «وصل طلبك» leads into it, the order changes while she reads it, back to the list
+// state). Sign in, place an order, «استلمنا طلبك» leads into it, the order changes while she reads it, back to the list
 // with its tab and place kept, a reload keeps the screen, «تحميل المزيد»; an order link opened signed out resumes after
 // signing in, and an order that is not hers reads as «غير موجود». Screenshots at 320, 390, 768 and 1280 px go to
 // $SHOTS (if set). A group of its own beside store.e2e.cjs (customer-check.yml's journeys matrix).
@@ -72,7 +72,7 @@ async function signIn(page, number, name) {
   await id(page, "sign-in").waitFor({ state: "detached", timeout: 15000 });
 }
 
-test("sign in, order, «وصل طلبك» → the order, a change while she reads, back to her list as it was, a reload", async () => {
+test("sign in, order, «استلمنا طلبك» → the order, a change while she reads, back to her list as it was, a reload", async () => {
   const { context, page, errors } = await phone();
   const { sara } = ready.stores;
   await page.goto(`${BASE}/s/${sara}/p/${ROSE}`);
@@ -91,7 +91,7 @@ test("sign in, order, «وصل طلبك» → the order, a change while she read
   await id(page, "checkout-address").fill("المزة، شارع الجلاء، بناء 4");
   await id(page, "checkout-confirm").click();
   await id(page, "checkout-done").waitFor();
-  // A store signed in shows «طلباتي»; «وصل طلبك» leads into the order itself.
+  // A store signed in shows «طلباتي»; «استلمنا طلبك» leads into the order itself.
   await id(page, "checkout-done-follow").click();
   await page.waitForURL(/\/orders\/[0-9a-f-]{36}$/);
   const order = page.url().split("/orders/")[1];

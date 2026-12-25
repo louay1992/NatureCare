@@ -11,6 +11,7 @@ import { curve } from "@naturecare/ui/src/motion";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { arDigits } from "./format";
 import { useLayer } from "./history";
+import { useDialogFocus } from "./useDialogFocus";
 import { leaf, motion, round, type ViewNode } from "./identity";
 import { smallOf, type Media } from "./model";
 import { Photo } from "./Photo";
@@ -90,6 +91,8 @@ function Zoom({ open, close, media, name }: { open: boolean; close: () => void; 
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
   useLayer(open, close);
+  const panel = useRef<ViewNode>(null);
+  useDialogFocus(open && !!media, close, panel);
   const scale = useSharedValue(1), x = useSharedValue(0), y = useSharedValue(0), size = useSharedValue(0);
   const start = useSharedValue({ s: 1, x: 0, y: 0 });
   const [level, setLevel] = useState(1);
@@ -123,14 +126,11 @@ function Zoom({ open, close, media, name }: { open: boolean; close: () => void; 
   useEffect(() => {
     if (!open) return;
     scale.set(1); x.set(0); y.set(0);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    if (web) document.addEventListener("keydown", onKey);
-    return () => { if (web) document.removeEventListener("keydown", onKey); };
-  }, [open, close, scale, x, y]);
+  }, [open, scale, x, y]);
   if (!open || !media) return null;
   return (
-    <View testID="zoom" accessibilityViewIsModal accessibilityRole={"dialog" as never} accessibilityLabel={`صورة ${name} مكبّرة`}
-      style={{ position: web ? ("fixed" as never) : "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 45, backgroundColor: theme.surface }}>
+    <View ref={panel} tabIndex={-1} testID="zoom" accessibilityViewIsModal accessibilityRole={"dialog" as never} accessibilityLabel={`صورة ${name} مكبّرة`}
+      style={{ position: web ? ("fixed" as never) : "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 45, backgroundColor: theme.surface, outlineStyle: "none" as never }}>
       <GestureDetector gesture={gesture}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", overflow: "hidden", touchAction: "none" } as never}>
           <Animated.View onLayout={(e) => { size.set(e.nativeEvent.layout.width); }} style={[{ width: "100%", maxWidth: 900, aspectRatio: 1 }, look]}>

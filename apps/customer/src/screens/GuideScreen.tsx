@@ -64,7 +64,7 @@ export function GuideScreen() {
         <Part id="stepper" title="العدّاد" note="الحد الأدنى، بينهما، والأقصى"><View style={[rtlRow, { gap: 8 }]}>{[1, 3, 5].map((n) => <QtyStepper key={n} qty={n} max={5} name="منتج" set={nothing} style={{ flex: 1 }} />)}</View></Part>
         <Part id="cards" title="بطاقة المنتج" note="بسيط، في السلة ومحفوظ، بخيارات، بعرض، نفد، بلا صورة">
           <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: gap.card }}>{entries.map((e) => <ProductCard key={e.product.id} store={STORE} entry={e} width={150} qty={qty[e.product.id] ?? 0} saved={saved.has(e.product.id)} actions={actions} />)}</View></Part>
-        <Part id="chips" title="الأقسام المختارة"><CategoryChips items={[{ id: "a", title: "العناية بالبشرة" }, { id: "b", title: "العناية بالشعر" }, { id: "c", title: "المكياج" }] as never} selected={chip} choose={setChip} /></Part>
+        <Part id="chips" title="الأقسام المختارة"><CategoryChips items={[{ id: "a", name: "العناية بالبشرة", count: 12 }, { id: "b", name: "العناية بالشعر", count: 8 }, { id: "c", name: "المكياج", count: 5 }]} selected={chip} choose={setChip} /></Part>
         <Part id="goal" title="شريط الهدف"><ThresholdBar progress={{ counted: 600, excluded: 0, reached: null, next: { threshold: { title: "خصم الطلب", min: 1000, kind: "percent", value: 10, free_delivery: false }, missing: 400 } }} /></Part>
         <Part id="chat" title="المحادثة" note="سؤال بمنتجه، رد باقتباس، إرسال جارٍ، وسعر تغيّر">
           <View><ChatBubble mine body="هل متوفر هاللون؟" header={<ProductNote product={ASKED} money={money} digits={arDigits} />} footer={<ReadTicks state="read" color={theme.onBrand} />} />
@@ -72,7 +72,7 @@ export function GuideScreen() {
             <ChatBubble mine body="شكراً لك" pending footer={<ReadTicks state="sending" color={theme.onBrand} />} />
             <ChatBubble mine={false} body="وهذا بديل" header={<ProductNote product={{ ...ASKED, now: { state: "sold_out", price: 950 } }} money={money} digits={arDigits} />} /></View></Part>
         <Part id="fields" title="الحقول"><Field label="العنوان" value="المزة، شارع الجلاء" onChange={nothing} hint="الشارع وأقرب علامة" /><Field label="رقم الهاتف" value="09" onChange={nothing} error="الرقم عشر خانات ويبدأ بـ09" /></Part>
-        <Part id="states" title="الحالات"><StageLine stage="scheduled" label="في الطريق إليك" /><StaleLine at={null} retry={nothing} /><InstallInvite open={nothing} later={nothing} /></Part>
+        <Part id="states" title="الحالات"><StageLine stage="on_the_way" label="في الطريق إليك" /><StaleLine at={null} retry={nothing} /><InstallInvite open={nothing} later={nothing} /></Part>
         <Part id="sheet" title="النافذة"><PrimaryButton tone="soft" icon={<MessageCircle size={18} color={theme.brand} />} label="افتح نافذة" onPress={() => setSheet(true)} testID="guide-open-sheet" /></Part>
       </Column>
       <Sheet open={sheet} close={() => setSheet(false)} title="عنوان النافذة" footer={<PrimaryButton label="تم" onPress={() => setSheet(false)} />}><T size={type.body}>تُسحب للأسفل، أو تُغلق بالزر أو بلمس الخلفية. يعود التركيز إلى الزر الذي فتحها.</T></Sheet>

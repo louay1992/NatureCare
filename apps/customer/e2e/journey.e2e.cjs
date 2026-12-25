@@ -60,17 +60,33 @@ test("«اسأل» on the card writes a question about that product, sends nothi
 test("two pieces, their total, delete and undo, then her area and its fee; the store never says a missing fee is zero", async () => {
   await id(`tile-${OIL}`).click();
   await id("product-qty-plus").click();
+  // The bag waits for the petal: no count while it is still in the air.
+  await page.evaluate(() => { const seen = (window.__early = []); new MutationObserver(() => { if (document.querySelector('[data-testid="petal"]')) seen.push(document.querySelector('[data-testid="product-cart"]')?.textContent ?? ""); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
   await id("product-add").click();
   await id("product-view-cart").click();
+  const early = await page.evaluate(() => window.__early);
+  assert.ok(early.length && early.every((x) => !/٢/.test(x)), `the bag counted before the petal landed: ${early}`);
   const value = page.locator('[data-testid^="cart-qty-"][data-testid$="-value"]').first();
   assert.equal((await value.innerText()).trim(), "٢");
   assert.match(await starts("cart-sum-").first().innerText(), /١١٦/);
+  // The keyboard stays inside the cart («تراجع» over it included), and the window over it closes first.
+  const inside = () => page.evaluate(() => document.activeElement?.closest('[role="dialog"]')?.getAttribute("aria-label") ?? (document.activeElement?.dataset.testid === "toast-action" ? "تراجع" : null));
+  assert.equal(await inside(), "السلة");
+  const held = async (undo) => { const seen = new Set(); for (let i = 0; i < 12; i++) { await page.keyboard.press("Tab"); seen.add(await inside()); } assert.deepEqual([...seen].sort(), undo ? ["السلة", "تراجع"].sort() : ["السلة"]); };
+  await held(false);
   await starts("cart-remove-").first().click();
   await id("cart-empty").waitFor();
+  await held(true);
   await page.getByRole("button", { name: /تراجع/ }).first().click();
   assert.equal((await value.innerText()).trim(), "٢");
-  const early = await id("cart-delivery-fee").count() ? await id("cart-delivery-fee").innerText() : "";
-  assert.doesNotMatch(early, /(^|\D)٠\s*ل\.س/);
+  const fee = await id("cart-delivery-fee").count() ? await id("cart-delivery-fee").innerText() : "";
+  assert.doesNotMatch(fee, /(^|\D)٠\s*ل\.س/);
+  await id("cart-area").click();
+  await page.getByText("Damascus").last().waitFor();
+  assert.notEqual(await inside(), "السلة");
+  await page.keyboard.press("Escape");
+  await page.getByText("Damascus").last().waitFor({ state: "detached" });
+  assert.equal(await inside(), "السلة", "Escape closes the area alone, and the focus is back in the cart");
   await id("cart-area").click();
   await page.getByText("Damascus").last().click();
   await page.getByText("Mazza").last().click();

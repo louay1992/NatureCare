@@ -15,7 +15,7 @@ export type UITheme = {
   scrim: string;
   /** xl: sheets (the app's own sheet corners); falls back to lg. */
   radius: { sm: number; md: number; lg: number; xl?: number };
-  font: { regular?: string; bold?: string };
+  font: { regular?: string; bold?: string; /** Asked of a bold line beside its own face, for letters that face lacks. */ boldWeight?: "700" };
   /** Card density chosen by the user in the app (compact cards use tighter padding). */
   density: "comfortable" | "compact";
   /** The app's own text size (the captain's «كبير» is 1.15); shared text is sized by it. Defaults to 1. */

@@ -65,9 +65,9 @@
    "الأقسام المختارة | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
    "category-chips | 328 | 48 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
    "cat-all | 56 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
-   "cat-a | 30 | 44 | rgba(0, 0, 0, 0) | 0px | ",
-   "cat-b | 30 | 44 | rgba(0, 0, 0, 0) | 0px | ",
-   "cat-c | 30 | 44 | rgba(0, 0, 0, 0) | 0px | "
+   "cat-a | 107 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) Arabic",
+   "cat-b | 104 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) Arabic",
+   "cat-c | 70 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) Arabic"
   ],
   "guide-goal": [
    "شريط الهدف | 328 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
@@ -162,9 +162,9 @@
    "الأقسام المختارة | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",
    "category-chips | 358 | 48 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
    "cat-all | 56 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(255, 250, 240) ArabicBold",
-   "cat-a | 30 | 44 | rgba(0, 0, 0, 0) | 0px | ",
-   "cat-b | 30 | 44 | rgba(0, 0, 0, 0) | 0px | ",
-   "cat-c | 30 | 44 | rgba(0, 0, 0, 0) | 0px | "
+   "cat-a | 107 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) Arabic",
+   "cat-b | 104 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) Arabic",
+   "cat-c | 70 | 44 | rgba(0, 0, 0, 0) | 0px | 14px rgb(20, 48, 31) Arabic"
   ],
   "guide-goal": [
    "شريط الهدف | 358 | 27 | rgba(0, 0, 0, 0) | 0px | 18px rgb(20, 48, 31) ArabicBold",

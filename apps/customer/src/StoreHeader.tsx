@@ -1,7 +1,7 @@
 // The top of the store. The first row says whose store it is and opens the conversation with her; it scrolls away. The
 // second, the search, stays. On a list the first row becomes the list's own: back, its title and how many it holds.
 import React from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { ChevronRight, MapPin, MessageCircle, SlidersHorizontal } from "lucide-react-native";
 import { CountBadge } from "@naturecare/ui/src/CountBadge";
 import { NatureCareFlower } from "@naturecare/ui/src/Flower";
@@ -58,12 +58,13 @@ export function SearchRow({ value, onChange, submit, take, area, filters }: {
   value: string; onChange: (q: string) => void; submit?: () => void; take?: boolean; area?: { name: string | null; open: () => void }; filters?: { count: number; open: () => void };
 }) {
   const theme = useUITheme();
+  const { width } = useWindowDimensions();
   return (
     <View style={{ backgroundColor: theme.surface, height: SEARCH, justifyContent: "center" }}>
       <Column>
         <View style={[rtlRow, { gap: 8 }]}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <SearchField value={value} onChange={onChange} submit={submit} take={take} placeholder="ابحث عن منتج أو علامة" testID="store-search" />
+            <SearchField value={value} onChange={onChange} submit={submit} take={take} placeholder={width < 350 ? "ابحث عن منتج" : "ابحث عن منتج أو علامة"} testID="store-search" />
           </View>
           {filters ? <Press onPress={filters.open} label={filters.count ? `تصفية وترتيب، ${filters.count} مفعّلة` : "تصفية وترتيب"} testID="open-filters"
             style={{ width: 48, height: 48, alignItems: "center", borderWidth: 1, borderColor: filters.count ? theme.brand : theme.line, backgroundColor: filters.count ? theme.brandSoft : theme.surface, ...leaf(16) }}>

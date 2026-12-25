@@ -12,6 +12,7 @@ import { X } from "lucide-react-native";
 import { curve } from "@naturecare/ui/src/motion";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { useLayer } from "./history";
+import { useDialogFocus } from "./useDialogFocus";
 import { motion, round, type ViewNode } from "./identity";
 import { Over } from "./Over";
 import { IconButton, T, rtlRow } from "./ui";
@@ -31,8 +32,9 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
   if (open && !mounted) setMounted(true);
   // 0 closed, 1 open; the finger's own distance (px) on top of it.
   const shown = useSharedValue(0), pull = useSharedValue(0), tallness = useSharedValue(window);
-  const opener = useRef<Element | null>(null), panel = useRef<ViewNode>(null);
+  const panel = useRef<ViewNode>(null);
   useLayer(open, close);
+  useDialogFocus(open, close, panel);
   const gone = useCallback(() => setMounted(false), []);
   useEffect(() => {
     if (!mounted) return;
@@ -42,22 +44,6 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
     const timer = setTimeout(gone, motion.sheetOut + 40);
     return () => clearTimeout(timer);
   }, [open, mounted, reduced, shown, pull, gone]);
-  useEffect(() => {
-    if (!open || Platform.OS !== "web") return;
-    opener.current = document.activeElement;
-    const node = panel.current as unknown as HTMLElement | null;
-    node?.focus?.({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); close(); return; }
-      if (e.key !== "Tab" || !node) return;
-      const stops = [...node.querySelectorAll<HTMLElement>('a[href],button,input,textarea,[role="button"],[tabindex="0"]')].filter((el) => el.offsetParent && el.getAttribute("aria-disabled") !== "true");
-      const first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
-      if (!first) return;
-      if (e.shiftKey ? at === first || at === node : at === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => { document.removeEventListener("keydown", onKey, true); (opener.current as HTMLElement | null)?.focus?.({ preventScroll: true }); };
-  }, [open, close]);
   const drag = useMemo(() => Gesture.Pan().activeOffsetY([-8, 8]).onStart(() => { cancelAnimation(shown); })
     .onUpdate((e) => { pull.set(e.translationY > 0 ? e.translationY : e.translationY * 0.12); })
     .onEnd((e) => {

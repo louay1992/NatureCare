@@ -327,7 +327,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
     await looking();
     // Gone from the store while her cart was put right: not told, so it waits like any other.
     if (here.current !== user) return false;
-    toast.show({ title: `وصل طلبك رقم ${arDigits(String(order.order_no))}`, meaning: "done", message: left ? "تجده في «طلباتي». وبقي في سلتك ما لم تطلبه." : "تجده في «طلباتي»." });
+    toast.show({ title: `استلمنا طلبك رقم ${arDigits(String(order.order_no))}`, meaning: "done", message: left ? "تجده في «طلباتي». وبقي في سلتك ما لم تطلبه." : "تجده في «طلباتي»." });
     return true;
   }, [account, toast]);
   const unplaced = useCallback(async (sent: SentAttempt, title: string, message: string) => {

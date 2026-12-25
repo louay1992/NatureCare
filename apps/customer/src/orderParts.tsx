@@ -3,7 +3,7 @@
 // reader hears when an order changes, and the QR code of an order's link.
 import React, { useEffect, useMemo } from "react";
 import { AccessibilityInfo, Platform, View, type TextStyle, type ViewStyle } from "react-native";
-import { ArrowRight, Bike, CalendarCheck, CalendarClock, CircleCheck, CircleX, Clock, DoorClosed, Package, PhoneMissed, PhoneOff, ReceiptText, Store, TriangleAlert,
+import { Bike, CalendarCheck, CalendarClock, ChevronRight, CircleCheck, CircleX, Clock, DoorClosed, Package, PhoneMissed, PhoneOff, ReceiptText, Store, TriangleAlert,
   Truck, Undo2, WifiOff } from "lucide-react-native";
 import makeQr from "qrcode-generator";
 import { QrCode } from "@naturecare/ui/src/QrCode";
@@ -52,7 +52,7 @@ export function PageHeader({ title, subtitle, back, backLabel = "رجوع", chil
   const theme = useUITheme();
   return (
     <View style={[rtlRow, { gap: 10, paddingVertical: 8, alignItems: "center" }]}>
-      {!!back && <IconButton label={backLabel} onPress={back} testID={testID ? `${testID}-back` : undefined}><ArrowRight size={22} color={theme.ink} /></IconButton>}
+      {!!back && <IconButton label={backLabel} onPress={back} testID={testID ? `${testID}-back` : undefined}><ChevronRight size={22} color={theme.ink} /></IconButton>}
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={20} bold accessibilityRole="header" numberOfLines={1} style={tabular}>{title}</T>
         {!!subtitle && <T size={13} color={theme.inkSoft} numberOfLines={2}>{subtitle}</T>}

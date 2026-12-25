@@ -129,7 +129,7 @@ export function ChatThread({ thread, peer, words, newFrom, seen, older, reply, o
           : row.kind === "new"
           ? <View key={row.key} {...place(row.key)} testID="chat-new-line" style={[rtlRow, { gap: 10, paddingBottom: 14 }]}><Line /><T size={12} bold color={theme.brand}>رسائل جديدة</T><Line /></View>
           : row.kind === "message"
-          ? <View key={row.key} {...place(row.key)}><Message row={row} words={words} arrive={row.message.seq > opened.seq && !opened.keys.has(row.message.key ?? "")} reply={reply && !row.message.mine ? () => reply(quoteOf(row.message)) : undefined}
+          ? <View key={row.key} {...place(row.key)}><Message row={row} words={words} arrive={!row.message.mine && row.message.seq > opened.seq && !opened.keys.has(row.message.key ?? "")} reply={reply && !row.message.mine ? () => reply(quoteOf(row.message)) : undefined}
               header={head(row.message.reply, row.message.product, row.message.id, row.message.mine)} /></View>
           : <View key={row.key} {...place(row.key)} testID={`waiting-${row.waiting.key}`}>
               <ChatBubble mine body={row.waiting.body} pending={row.waiting.state === "sending"} arrive={!opened.keys.has(row.waiting.key)} grouped={row.waiting.state !== "sending"}

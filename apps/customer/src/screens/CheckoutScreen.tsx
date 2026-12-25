@@ -10,7 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowRight, MapPin, TriangleAlert } from "lucide-react-native";
+import { ChevronRight, MapPin, TriangleAlert } from "lucide-react-native";
 import { KeyboardRoom } from "@naturecare/ui/src/KeyboardRoom";
 import { Landing } from "@naturecare/ui/src/Landing";
 import { OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
@@ -29,6 +29,7 @@ import { testOrders } from "../config";
 import { orderLeaves } from "../cartSync";
 import { alone, answerAttempt, cartKept, cartStorageKey, forgetAttempt, load, lostAttempt, saveAttempt } from "../storage";
 import { Field } from "../form";
+import type { ViewNode } from "../identity";
 import { arDigits, money, piecesText } from "../format";
 import type { OpenStore } from "../model";
 import type { AccountApi } from "../useAccount";
@@ -60,7 +61,7 @@ export const placeWords = {
 
 export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore, openOrder, refreshStore, reorder, toCart, leave, arrived, unplaced }: {
   store: OpenStore; cart: CartApi; account: AccountApi; back: () => void; openCart: () => void; openSignIn: () => void; goToStore: (code: string) => void;
-  /** «تابع طلبك»: from «وصل طلبك» into the order itself. */
+  /** «تابع طلبك»: from «استلمنا طلبك» into the order itself. */
   openOrder: (id: string) => void;
   /** Read the store again: what it sells moved under her cart. */
   refreshStore: () => void;
@@ -261,7 +262,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       }
       if (reply.status === "gone") {
         await settled(sent);
-        setNotice({ tone: "info", text: "وصل طلبك السابق ثم أُلغي، ولم يعد قائماً. سلتك كما هي." });
+        setNotice({ tone: "info", text: "كنا استلمنا طلبك السابق ثم أُلغي، ولم يعد قائماً. سلتك كما هي." });
         return false;
       }
       return true;
@@ -352,6 +353,11 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const page = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const reducedMotion = useReduceMotion();
   const showChange = () => page.current?.scrollToEnd({ animated: !reducedMotion });
+  const place = useRef<ViewNode>(null);
+  const showPlace = () => {
+    if (Platform.OS === "web") (place.current as unknown as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: reducedMotion ? "auto" : "smooth" });
+    else page.current?.scrollTo({ y: 0, animated: !reducedMotion });
+  };
   const acceptChange = () => {
     if (!changed || !ok) return;
     setPriced({ key: request, error: null, reply: { ...ok, ...(changed.after as QuoteAnswer), status: "ok",
@@ -363,7 +369,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   // What the screen shows before the form: her account, and the store it follows.
   const header = (
     <View style={[rtlRow, { gap: 8, paddingVertical: 8, alignItems: "center" }]}>
-      <IconButton label="رجوع" onPress={() => { open.current = false; back(); }} testID="checkout-back"><ArrowRight size={22} color={theme.ink} /></IconButton>
+      <IconButton label="رجوع" onPress={() => { open.current = false; back(); }} testID="checkout-back"><ChevronRight size={22} color={theme.ink} /></IconButton>
       <T size={20} bold accessibilityRole="header" style={{ flex: 1 }}>{reorder ? "تأكيد الطلب بأسعار اليوم" : "تأكيد الطلب"}</T>
       {testOrders() && <View style={{ backgroundColor: theme.goldSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }} testID="checkout-test">
         <T size={12} bold color={theme.goldInk}>طلب تجريبي</T>
@@ -427,10 +433,10 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
           {gate ?? <>
             <Section title="إلى أين يصل الطلب؟" icon={<MapPin size={18} color={theme.brand} />}>
               {placesError ? <Message tone="danger" text={placesError} /> : !places ? <T size={14} color={theme.inkSoft}>نحمّل مناطق التوصيل…</T> : <>
-                <PlacePicker testID="checkout-place" province={province} area={area} labels={placeWords}
+                <View ref={place}><PlacePicker testID="checkout-place" province={province} area={area} labels={placeWords}
                   provinces={places.provinces.map((p) => ({ id: p.id, name: p.name }))}
                   areas={places.provinces.flatMap((p) => p.areas.map((a) => ({ id: a.id, name: a.name, province_id: p.id })))}
-                  onChange={(p, a) => { setProvince(p); setArea(a); setNotice(null); }} bottomInset={insets.bottom} />
+                  onChange={(p, a) => { setProvince(p); setArea(a); setNotice(null); }} bottomInset={insets.bottom} /></View>
                 {areaInfo && !areaInfo.served && <Message tone="danger" text={`لا يصل التوصيل إلى ${areaInfo.name} الآن. اختر منطقة أخرى.`} />}
                 {areaInfo?.served && <T size={13} color={theme.inkSoft}>
                   {shipping ? `يُشحن عبر ${areaInfo.shipping_company ?? "شركة الشحن"} · أجرة ${money(areaInfo.fee)}` : `أجرة المنطقة ${money(areaInfo.fee)}`}
@@ -492,6 +498,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
             نتحقق من السعر مرة أخيرة حين تؤكد، ولا نغيّره دون موافقتك · الدفع عند الاستلام
           </T>}
           {changed ? <PrimaryButton testID="checkout-see-change" label="راجع السعر الجديد أولاً" onPress={showChange} />
+          : places && !area ? <PrimaryButton testID="checkout-choose-area" label="اختر المنطقة أولاً" onPress={showPlace} />
           : <PrimaryButton testID="checkout-confirm" disabled={!ok || sending || quoting || short.length > 0}
             label={sending ? "نرسل طلبك…" : ok ? `${testOrders() ? "أكّد الطلب التجريبي" : "أكّد الطلب"} · ${money(ok.total)}` : "أكّد الطلب"} onPress={() => void confirm()} />}
         </Column>
@@ -524,7 +531,7 @@ function Placed({ placed, saved, left, seller, back, follow }: {
       <Column style={{ maxWidth: 560, gap: 16, paddingTop: 32, alignItems: "center" }}>
         <StateGlyph meaning="done" size={64} />
         <Landing from={{ y: 8 }} ms={duration.enter} delay={reduced ? 0 : PLACED_BEAT} gentle style={{ alignSelf: "stretch", alignItems: "center", gap: 16 }}>
-          <T size={22} bold center accessibilityRole="header">وصل طلبك</T>
+          <T size={22} bold center accessibilityRole="header">استلمنا طلبك</T>
           {/* Words, not a middle dot, between the two figures: in Arabic digits «·» reads as a zero (١ · ١٢٢ looks like ١٠١٢٢). */}
           <T size={16} center>رقم الطلب {arDigits(String(placed.order.order_no))}، والمجموع {money(placed.order.total)}</T>
           {saved > 0 && <OfferSavingsMeter amount={reduced || landed ? saved : 0} reserve label="وفّرت بالعروض في هذا الطلب" numerals="arabic" testID="checkout-done-saving" />}

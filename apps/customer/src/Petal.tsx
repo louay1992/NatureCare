@@ -38,11 +38,14 @@ export function PetalProvider({ children }: { children: ReactNode }) {
   const reduced = useReduceMotion();
   const bags = useRef<React.RefObject<ViewNode | null>[]>([]);
   const [flight, setFlight] = useState<Flight | null>(null);
+  // On its way from the touch itself, before the two places are measured: the count waits for the landing.
+  const [flying, setFlying] = useState(false);
   const after = useRef<(() => void)[]>([]);
   const busy = useRef(false);
   const land = useCallback(() => {
     busy.current = false;
     setFlight(null);
+    setFlying(false);
     after.current.splice(0).forEach((fn) => fn());
   }, []);
   const fly = useCallback((from: unknown, landed?: () => void) => {
@@ -51,13 +54,14 @@ export function PetalProvider({ children }: { children: ReactNode }) {
     const bag = bags.current[bags.current.length - 1]?.current;
     if (reduced || !bag) { land(); return; }
     busy.current = true;
+    setFlying(true);
     void Promise.all([centre(from), centre(bag)]).then(([a, b]) => { if (a && b) setFlight({ ...a, to: b, key: Date.now() }); else land(); });
   }, [reduced, land]);
   const bag = useCallback((node: React.RefObject<ViewNode | null>) => {
     bags.current.push(node);
     return () => { bags.current = bags.current.filter((n) => n !== node); };
   }, []);
-  const api = useMemo(() => ({ fly, bag, still: !flight }), [fly, bag, flight]);
+  const api = useMemo(() => ({ fly, bag, still: !flying }), [fly, bag, flying]);
   return (
     <PetalContext.Provider value={api}>
       {children}
