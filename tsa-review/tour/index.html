@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#f6faf8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>الإيداع ودفعات الكابتن | NatureCare · معاينة ٧</title>
+<link rel="stylesheet" href="tour.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="library" aria-hidden="true">
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7q0 2 2 2"/></symbol>
+<symbol id="note" viewBox="0 0 24 24"><path d="M20 13v5a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h7M7 16l1-4L17 3a2.83 2.83 0 0 1 4 4l-9 9-5 1ZM15 5l4 4"/></symbol>
+<symbol id="left" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></symbol>
+<symbol id="wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M4 7V5q0-2 2-2h10M21 11h-5a2 2 0 0 0 0 4h5"/></symbol>
+<symbol id="bike" viewBox="0 0 24 24"><path d="M3 16v-9h11v9M14 9h4l3 4v3h-2M3 16h2m4 0h6M3 4h6"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+<symbol id="order" viewBox="0 0 24 24"><path d="M4 7h16l1 14H3L4 7Zm5 3V6a3 3 0 0 1 6 0v4"/></symbol>
+</svg>
+<main>
+<header class="brand"><div class="rightname" dir="ltr"><img alt="" src="logo.webp">NatureCare</div><span class="tag">تجربة محلية · ٧</span></header>
+<div id="demoNavi" role="group" aria-label="اختيار شاشة المعاينة">
+<button data-go="walletView" aria-pressed="true">الرصيد المالي</button>
+<button data-go="investDemo" aria-pressed="false">الاستثمار</button>
+<button data-go="capDemo" aria-pressed="false">الكابتن</button>
+</div>
+<section id="investDemo" hidden>
+<div class="crumb">NatureCare Plus　/　<strong>الاستثمار</strong></div>
+<div class="investBlue">
+<div class="line"><strong>محفظة استثماراتي</strong><svg aria-hidden="true"><use href="#wallet"/></svg></div>
+<span>الرصيد المتاح للاستثمار</span>
+<b data-value="0 ل.س" id="invBal">0 ل.س</b>
+</div>
+<div id="investTools">
+<button id="investNew" aria-expanded="false" aria-controls="investWays"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 20h16"/></svg></span>إيداع</button>
+<button id="invRequests" aria-expanded="false" aria-controls="investRecords"><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="3"/><rect x="8" y="2" width="8" height="5" rx="2" fill="var(--surface)"/><path d="M8 11h8m-8 5h5"/></svg></span>طلبات الإيداع</button>
+</div>
+<section class="samplePanel" id="investWays" hidden>
+<h2>إيداع في رصيدك المالي</h2>
+<p>اختاري طريقة الإيداع. يمكنكِ بعدها تحويل المبلغ إلى الاستثمار إذا رغبتِ.</p>
+<button id="invSham" class="demoWay">إيداع عبر شام كاش <span>‹</span></button>
+<button id="invCash" class="demoWay">إيداع عبر مندوب توصيل <span>‹</span></button>
+</section>
+<section class="samplePanel" id="investRecords" hidden>
+<h2>طلبات الإيداع</h2>
+<p id="invEmpty">ما عندك طلبات إيداع حالياً.</p>
+<button id="invResume" class="demoWay" hidden></button>
+<div id="invDone"></div>
+</section>
+<div class="invNotice"><div class="line"><b>رصيدك المالي</b><strong id="finFromInv"></strong></div>الإيداع من هون أو من بطاقة الرصيد بيوصل لنفس الرصيد المالي. التحويل للاستثمار خطوة مستقلة.</div>
+</section>
+<section id="capDemo" hidden>
+<div class="crumb">كابتن التوصيل　/　تحويل للشركة　/　<strong>شام كاش</strong></div>
+<section class="samplePanel capShell">
+<header><h1>تسجيل دفعة</h1><span>شام كاش</span></header>
+<div id="capLink">
+<div class="capIllustration"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M27 12V8H6a3 3 0 0 1 0-6h17v6M3 5v20a3 3 0 0 0 3 3h21v-7"/><rect x="17" y="12" width="13" height="9" rx="3"/><path d="M21 16.5h2"/></svg></div>
+<h2>اربط محفظتك الشخصية</h2>
+<p>ستكون محفظتك الأساسية في شام كاش. بعد تسجيل الدفعة، نتحقّق من تحويلك منها تلقائياً دون رمز دفع أو رقم عملية.</p>
+<button id="connectSample" class="blueAction">محاكاة ربط محفظتي والتحقّق منها</button>
+</div>
+<div id="capEntry" hidden>
+<div class="capBadge"><span>✓ محفظتي الأساسية</span><b dir="ltr">•••• 4821</b></div>
+<h2>مصدر التحويل</h2>
+<div class="capChoice" role="group" aria-label="مصدر الدفعة">
+<button id="mine" aria-pressed="true">من محفظتي</button><button id="other" aria-pressed="false">من محفظة أخرى</button></div>
+<p id="capTip"></p>
+<h2>يُخصم من</h2>
+<div class="capChoice" role="group" aria-label="العهدة">
+<button id="localBal" aria-pressed="true">رصيد التوصيل<small></small></button>
+<button id="shipBal" aria-pressed="false">رصيد الشحن<small></small></button>
+</div>
+<div class="line"><label for="capAmt">قيمة الدفعة</label><button id="useAll">كامل المتاح</button></div>
+<div class="amountWrap"><input id="capAmt" dir="ltr" inputmode="decimal" type="text" enterkeyhint="done" autocomplete="off" placeholder="0"><span>ل.س</span></div>
+<p id="capErr" role="alert" hidden></p>
+<button id="capSubmit" class="blueAction" disabled>مراجعة الدفعة</button>
+</div>
+<div id="capReview" hidden>
+<h2 id="capTitle" tabindex="-1"></h2>
+<div id="capDetails"></div>
+<p id="capText"></p>
+<button class="blueAction" id="capAction"></button>
+<button class="capQuiet" id="capEdit">تعديل الدفعة</button>
+</div>
+</section>
+<p id="cashOutcome" class="invNotice" role="status" hidden></p><div class="samplePanel" id="driverCash" hidden>
+<h2>طلب إيداع نقدي</h2>
+<div class="line"><b id="driverNo" dir="ltr"></b><strong id="driverTotal"></strong></div>
+<p id="driverNote"></p>
+<button class="blueAction" id="collectCash">محاكاة تأكيد استلام النقد</button>
+</div>
+<p class="demoNote">محاكاة محلية فقط. لا تُدخل بيانات حقيقية ولا تحوّل أي مبلغ.</p>
+</section>
+
+<section id="walletView">
+<div class="crumb">حسابي <svg aria-hidden="true"><use href="#left"/></svg> أرباحي <svg aria-hidden="true"><use href="#left"/></svg> <strong>الرصيد المتاح</strong></div>
+<div class="moneycard">
+<div class="row"><div class="wtitle"><svg aria-hidden="true"><use href="#wallet"/></svg>رصيدك المتاح</div>
+<button id="mask" aria-label="إخفاء المبالغ" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M3 3l18 18" style="display:none"/></svg></button></div>
+<div class="account-row">
+<div class="avail"><span data-value="8,500">8,500</span> <small>ل.س</small></div>
+<button id="deposit" type="button" aria-expanded="false" aria-label="إيداع في رصيدك" title="إيداع في رصيدك" aria-controls="ways">
+<span class="disc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></span>
+</button>
+</div>
+<div class="earnings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 17 7-7 4 4 9-9M16 5h6v6"/></svg><span data-value="⁦+2,500⁩ ل.س" dir="auto">⁦+2,500⁩ ل.س</span> خلال ٣٠ يوماً</div>
+<div class="wstats">
+<div><small>محجوز للقبض</small><strong data-value="0 ل.س">0 ل.س</strong></div>
+<div><small>الحد الأدنى للقبض</small><strong data-value="1,000 ل.س">1,000 ل.س</strong></div>
+</div>
+<div id="ways" role="group" aria-labelledby="howTitle" aria-hidden="true" inert>
+<div class="howHeader"><span id="howTitle">اختاري طريقة الإيداع</span><button id="dismiss" aria-label="إغلاق خيارات الإيداع"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+<button class="way" id="sham" data-kind="sham">
+<span class="methodIcon"><svg viewBox="0 0 42 46" aria-hidden="true" style="stroke:none"><defs><linearGradient id="topSh" x2="0.35" y2="1"><stop stop-color="#81aee5"/><stop offset="1" stop-color="#464d9e"/></linearGradient><linearGradient id="botSh" x1="0.5" y1="0" x2="0.5" y2="1"><stop stop-color="#207c80"/><stop offset="1" stop-color="#5ecebb"/></linearGradient></defs><path d="M11 1 39 16v9L29 31 19 25l9-5-17-9Z" fill="url(#topSh)"/><path d="M31 45 3 30v-9l10-6 10 5.5-9 5.5L31 35Z" fill="url(#botSh)"/></svg></span>
+<span>إيداع عبر شام كاش</span><svg class="care" aria-hidden="true"><use href="#left"/></svg></button>
+<button class="way" id="courier" data-kind="courier">
+<span class="methodIcon"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="7" cy="24" r="3.3"/><circle cx="25" cy="24" r="3.3"/><path d="M2 19h11l2 5h4l4-9H11M11 19l-1-4H3v4m19-8h3l3 9m-6-9h-3M4 13V6h9v7M8 6v3"/></svg></span>
+<span>إيداع عبر مندوب توصيل</span><svg class="care" aria-hidden="true"><use href="#left"/></svg></button>
+</div>
+</div>
+<div id="walletTabs" role="group" aria-label="سجلات الرصيد">
+<button id="ledgerTab" aria-pressed="true" aria-controls="ledger">كشف الحركات</button>
+<button id="pickupTab" aria-pressed="false" aria-controls="pickups">طلبات القبض</button>
+</div>
+<section id="ledger" class="list">
+<h2>آخر الحركات</h2><button id="pendingRow" hidden><svg aria-hidden="true"><use href="#clock"/></svg><span>إيداع عبر مندوب توصيل · قيد الانتظار</span><svg aria-hidden="true"><use href="#left"/></svg></button>
+<div class="movement">
+<svg aria-hidden="true"><use href="#wallet"/></svg>
+<div><strong>إيداع عبر شام كاش</strong><small>اليوم · مكتمل</small></div>
+<b data-value="⁦+1,000⁩ ل.س" dir="auto">⁦+1,000⁩ ل.س</b>
+</div>
+<div class="movement">
+<svg aria-hidden="true"><use href="#order"/></svg>
+<div><strong>ربح طلب بيع</strong><small>أمس · تم التسليم</small></div>
+<b data-value="⁦+350⁩ ل.س" dir="auto">⁦+350⁩ ل.س</b>
+</div>
+</section>
+<section id="pickups" class="list" hidden><h2>طلبات القبض</h2>
+<p id="pickupNone">لا توجد طلبات قبض في هذه المعاينة.</p><button id="newPickup">طلب قبض جديد</button>
+</section>
+</section>
+<section class="base" id="start" hidden>
+<h1>الدفع عبر شام كاش</h1>
+<p class="under">اختر المسار لمعاينة نافذة تعليمات التحويل.</p>
+<button class="person" data-mode="0"><svg aria-hidden="true"><use href="#wallet"/></svg><span>المسوّقة<small>شحن الرصيد المالي</small></span><svg aria-hidden="true"><use href="#left"/></svg></button>
+<button class="person" data-mode="1"><svg aria-hidden="true"><use href="#bike"/></svg><span>الكابتن<small>تسديد دفعة للإدارة</small></span><svg aria-hidden="true"><use href="#left"/></svg></button>
+<button class="person" data-mode="2"><svg aria-hidden="true"><use href="#order"/></svg><span>الزبون<small>دفع ثمن طلب بيع</small></span><svg aria-hidden="true"><use href="#left"/></svg></button>
+</section>
+<section id="after" class="base" hidden>
+<span class="confirm" id="stateIcon"><svg aria-hidden="true"><use href="#clock"/></svg></span><div id="routeName"></div>
+<h1 tabindex="-1" id="success">بانتظار الحوالة</h1>
+<p class="under" id="summary"></p>
+<div class="token" id="againbox">
+<span class="label">رمز الدفع</span>
+<div class="copyline"><input class="codebox" id="againCode" dir="ltr" type="text" readonly aria-label="رمز الدفع" autocomplete="off" spellcheck="false"><button id="again" class="copy"><svg aria-hidden="true"><use href="#copy"/></svg><span>نسخ الرمز</span></button></div>
+<p class="feedback" aria-live="polite" hidden></p>
+</div>
+<div id="events">
+<button id="simulate" class="ack">محاكاة وصول الحوالة مع الرمز</button>
+<button id="forgot">حوّلت المبلغ ونسيت رمز الدفع</button>
+</div>
+<form id="txform" hidden novalidate>
+<label for="receipt">رقم عملية شام كاش <span style="color:var(--warn)">*</span></label>
+<button type="button" id="inlineReceipt" aria-label="تكبير مثال إيصال شام كاش" aria-haspopup="dialog">
+<img id="mockImage" src="example.webp" alt="رقم العملية في السطر الثاني على يسار الإيصال، فوق تاريخ العملية.">
+<span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.9"/><path d="M7 10h6m-3-3v6m5 2 6 6"/></svg></span>
+</button>
+<p id="entryhelp">هذه معاينة. استخدم أرقاماً افتراضية فقط.</p>
+<input class="entry" dir="ltr" type="text" autocomplete="off" inputmode="numeric" id="receipt" required aria-describedby="entryhelp txerr" placeholder="رقم العملية" spellcheck="false" maxlength="60">
+<p class="feedback" id="txerr" aria-live="polite" hidden>أدخل رقم العملية بالأرقام فقط.</p>
+<button id="verify" type="submit" class="ack" disabled>تجربة التحقّق</button>
+</form>
+<p id="statusHelp" hidden></p>
+<button class="alt" id="watch" hidden>العودة إلى متابعة الحوالة</button>
+<div id="demoControls">
+<button id="reopen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1.4 7M4 4v6h6"/></svg>تجربة رمز جديد</button>
+<button id="choose">اختيار مسار آخر</button>
+</div>
+
+</section>
+<nav id="guideBar" aria-label="أدوات المعاينة فقط">
+<button id="example"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10a3 3 0 1 1 4.5 2.6C12.5 13 12 13.4 12 14m0 2.8v.1"/></svg>مثال الإيصال</button>
+<button id="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v5H3zM14 15h7v5h-7z"/></svg>المسارات الثلاثة</button>
+<button id="toWall" hidden><svg aria-hidden="true"><use href="#wallet"/></svg>محفظة المسوّقة</button>
+</nav>
+<p class="footer">معاينة ببيانات افتراضية، دون تحويل أموال.</p>
+
+</main>
+<template id="withdrawExtras"><div class="demoNote" id="feeMessage">الحد الأدنى 1,000 ل.س · أجرة تجريبية 0 ل.س</div>
+<div class="fast"><button data-pct="25">ربع المتاح</button><button data-pct="50">نصف المتاح</button><button data-pct="100">كل المتاح</button></div>
+<div class="netD"><span id="netLab"></span><b id="netAmt"></b></div>
+</template><template id="withdrawDial"><div class="dial"><i id="barD"></i><b style="right:25%">¼</b><b style="right:50%">½</b></div></template>
+<dialog id="composer" aria-labelledby="formTitle">
+<div id="paper">
+<header class="composerBar">
+<button id="previous" class="roundBtn" aria-label="السابق" hidden><svg style="transform:rotate(180deg)" aria-hidden="true"><use href="#left"/></svg></button>
+<h1 id="formTitle" tabindex="-1" autofocus>طلب إيداع جديد</h1>
+<button id="hideKb" class="roundBtn" hidden aria-label="إخفاء لوحة المفاتيح"><svg style="transform:rotate(-90deg)" aria-hidden="true"><use href="#left"/></svg></button>
+<button id="closeForm" class="roundBtn" aria-label="إغلاق"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+</header>
+<div id="strip"><span id="stripStep"></span><b id="stripSum"></b></div>
+<div id="drawerScroll">
+<div id="heroD">
+<span id="heroCap">رصيدك المتاح</span>
+<div id="heroBalance"></div>
+<div class="heroPills"><div>المبلغ<b id="hAmount"></b></div><div>الأجرة<b id="hFee"></b></div><div>الصافي<b id="hNet"></b></div></div>
+</div>
+<div id="stepRail" aria-label="مراحل الطلب"></div>
+<div id="bodyD">
+<div id="savedNote" hidden><span>أكملي من حيث توقفتِ.</span><button id="resetDraft" class="textAction">بدء طلب جديد</button></div>
+<section id="deliveryStep">
+<div class="fieldD"><label id="whoLabel" for="who">اسم المودِعة</label>
+<input id="who" type="text" placeholder="الاسم الكامل" autocomplete="off" maxlength="100" enterkeyhint="next"><small id="whoErr" hidden>اكتبي الاسم بحرفين على الأقل.</small></div>
+<div class="fieldD"><label for="areaBtn">منطقة التسليم</label>
+<button id="areaBtn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg><span id="locationValue">اختاري منطقة التسليم</span><svg aria-hidden="true"><use href="#left"/></svg></button></div>
+<div class="fieldD"><label for="phoneD">رقم التواصل</label>
+<div id="phoneSaved"><b dir="ltr">09•• ••• •••</b><button class="textAction" id="changePhone">استخدام رقم بديل</button></div>
+<div id="phoneAlt" hidden><input dir="ltr" id="phoneD" type="tel" inputmode="tel" autocomplete="off" placeholder="09xx xxx xxx" maxlength="19"><small id="phoneErr" hidden>اكتبي رقم موبايل سورياً صالحاً.</small><button class="textAction" id="accountPhone">استخدام رقم الحساب</button></div></div>
+<div class="fieldD"><label for="noteD">ملاحظة التسليم</label>
+<textarea id="noteD" rows="2" placeholder="أضيفي ملاحظة للكابتن (اختيارية)" maxlength="300" autocomplete="off"></textarea></div>
+<p class="demoNote">معاينة فقط. استخدمي بيانات تجريبية.</p>
+</section>
+<section id="amountStep" hidden>
+<div id="dest"><div><small id="destLabel"></small><b id="destVal"></b></div><button class="textAction" id="editWhere">تعديل</button></div>
+<div id="counterBox">
+<div><strong id="counterLab"></strong><small id="counterBase"></small></div>
+<div id="roller" dir="ltr"></div>
+<div id="cashDial" hidden></div>
+</div>
+<div class="fieldD" id="amountField"><label id="amountLabel" for="amountD">المبلغ بالليرة السورية</label>
+<div class="amountWrap"><input id="amountD" type="text" inputmode="decimal" dir="ltr" placeholder="0" autocomplete="off" enterkeyhint="done" aria-describedby="warnAmount"><span>ل.س</span></div>
+<small id="warnAmount" role="alert" hidden></small></div>
+<div id="cashExtras" hidden></div>
+</section>
+<section id="reviewStep" hidden>
+<div id="receiptD"></div>
+<div id="editsD"><button id="editDelivery" class="textAction">تعديل بيانات التسليم</button><button id="editSum" class="textAction">تعديل المبلغ</button></div>
+<p id="termsD"></p>
+</section>
+<section id="pendingStep" hidden>
+<div id="pendingMark"><svg aria-hidden="true"><use href="#clock"/></svg></div>
+<h2 id="pendingTitle" tabindex="-1">بانتظار المندوب</h2><p id="pendingBody"></p><div id="pendingTable"></div>
+<div id="pendingActions"><button class="textAction" id="editPending">تعديل الطلب</button><button class="textAction" id="cancelPending">إلغاء الطلب</button></div>
+<div id="confirmCancel" hidden><p>هل تريدين إلغاء هذا الطلب التجريبي؟</p><div><button id="keep" class="textAction">الاحتفاظ بالطلب</button><button id="yesCancel" class="textAction">تأكيد الإلغاء</button></div></div>
+</section>
+</div>
+</div>
+<footer id="footD">
+<button id="nextD" class="goD" disabled>متابعة إلى المبلغ</button>
+<div id="dragD" hidden>
+<button id="slideD" aria-label="إرسال الطلب التجريبي" aria-describedby="swipeText">
+<span class="slideFill"></span><span class="dockD"></span>
+<span id="swipeText">اسحبي لإرسال الطلب</span>
+<span class="knobD"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 2 12l8 3 3 7ZM10 15 21 3" transform="translate(24,0) scale(-1,1)"/></svg></span>
+</button>
+<div id="slideHelp" role="status" hidden>اسحبي الدائرة إلى اليسار أو اضغطي مرتين.</div></div>
+</footer>
+</div>
+</dialog>
+<dialog id="placesD" aria-labelledby="placesTitle">
+<div class="zTitle"><button class="textAction" aria-label="رجوع إلى المحافظات" id="placesBack" hidden><svg style="transform:rotate(180deg)" aria-hidden="true"><use href="#left"/></svg></button><h2 id="placesTitle">اختاري منطقة التسليم</h2>
+<button id="xPlaces" class="roundBtn" aria-label="إغلاق المناطق"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+<div class="fieldD"><input id="areaSearch" type="search" aria-label="البحث عن منطقة أو محافظة" placeholder="ابحثي عن منطقة أو محافظة" autocomplete="off"></div>
+<div id="placeList"></div>
+<p class="demoNote">عينة مناطق للمعاينة فقط</p>
+</dialog>
+<dialog id="zoom" aria-labelledby="zoomHead" aria-describedby="instructionNumber">
+<div class="zTitle"><h2 id="zoomHead">أين أجد رقم العملية؟</h2>
+<button id="closeImage" aria-label="إغلاق المثال" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
+<img id="largeImg" alt="مثال توضيحي لإيصال شام كاش. رقم العملية في السطر الثاني، بين نوع العملية وتاريخها.">
+<p id="instructionNumber">ستجد الرقم على يسار «رقم العملية» في إيصال الإرسال، فوق تاريخ العملية مباشرةً.</p>
+<p id="educational">الرقم المظلّل بالأخضر مثال فقط. استخدم الرقم الموجود في إيصال حوالتك.</p>
+</dialog>
+<dialog id="pop" aria-labelledby="heading" aria-describedby="instruction hint">
+<div class="sheet">
+<div class="meta"><div class="title"><img src="logo.webp" alt=""> <span id="role"></span></div><button class="back" id="back" aria-label="رجوع دون متابعة">رجوع <svg aria-hidden="true"><use href="#left"/></svg></button></div>
+<div class="heading"><span class="note-icon"><svg aria-hidden="true"><use href="#note"/></svg></span><div><h2 id="heading" tabindex="-1" autofocus>قبل التحويل</h2><small>رمز الدفع خاص بهذه الدفعة</small></div></div>
+<p class="instruction" id="instruction"></p>
+<div class="token" id="token">
+<div class="label">رمز الدفع</div>
+<div class="copyline"><input class="codebox" id="code" dir="ltr" type="text" readonly aria-label="رمز الدفع" autocomplete="off" spellcheck="false"><button class="copy" id="copyBtn" aria-label="نسخ رمز الدفع"><svg aria-hidden="true"><use href="#copy"/></svg><span>نسخ</span></button></div>
+<div id="manual" hidden>
+<strong>النسخ اليدوي</strong>
+<p id="guide"></p>
+<input id="pasteProof" class="entry" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" autocorrect="off" aria-label="لصق رمز الدفع لتأكيد النسخ" aria-describedby="guide error" enterkeyhint="done">
+<p class="feedback" id="error" aria-live="polite" hidden></p>
+</div>
+
+</div>
+<div class="timer">
+<div class="row"><span id="waitState" class="state"><svg aria-hidden="true"><use href="#clock"/></svg><span id="time" role="timer"></span></span><span id="copyState" class="state"><svg aria-hidden="true"><use href="#copy"/></svg><span id="copyLabel">بانتظار النسخ</span></span></div>
+<div class="track" aria-hidden="true"><div id="fill" class="fill"></div></div>
+<p id="hint" class="hint" role="status" aria-live="polite"></p>
+</div>
+<button class="ack" id="ack" aria-describedby="hint" disabled><svg aria-hidden="true"><use href="#lock"/></svg>فهمت</button>
+</div>
+</dialog>
+<script src="tour.js"></script>
+<!-- License of bundled Arabic typefaces
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Noto
+Upstream-Contact: https://github.com/googlei18n/noto-fonts/issues
+ http://groups.google.com/group/noto-font
+Source: https://github.com/googlei18n/noto-fonts
+
+Files: *
+Copyright:
+  2010,2012-2020, Google Inc.
+  2015-2020, Google LLC.
+License-Grant:
+ This Font Software is licensed under the SIL Open Font License,
+ Version 1.1.
+License: OFL-1.1
+
+Files:
+ debian/*
+Copyright:
+  2013-2020, Jonas Smedegaard <dr@jones.dk>
+  2020, Purism, SPC
+  2013, Vasudev Kamath <kamathvasudev@gmail.com>
+License-Grant:
+ This program is free software;
+ you can redistribute it and/or modify it
+ under the terms of the GNU General Public License
+ as published by the Free Software Foundation;
+ either version 3, or (at your option) any later version.
+License: GPL-3+
+
+Files:
+ debian/NotoMono/NotoMono-Regular.ttf
+Copyright:
+  2007, Google Inc.
+License-Grant:
+ This Font Software is licensed under the SIL Open Font License,
+ Version 1.1.
+License: OFL-1.1
+
+License: OFL-1.1
+ PREAMBLE
+ .
+ The goals of the Open Font License (OFL) are to stimulate
+ worldwide development of collaborative font projects,
+ to support the font creation efforts
+ of academic and linguistic communities,
+ and to provide a free and open framework
+ in which fonts may be shared and improved
+ in partnership with others.
+ .
+ The OFL allows the licensed fonts to be used, studied,
+ modified and redistributed freely
+ as long as they are not sold by themselves.
+ The fonts, including any derivative works,
+ can be bundled, embedded,
+ redistributed and/or sold with any software
+ provided that any reserved names are not used
+ by derivative works.
+ The fonts and derivatives, however,
+ cannot be released under any other type of license.
+ The requirement for fonts to remain under this license
+ does not apply to any document
+ created using the fonts or their derivatives.
+ .
+ DEFINITIONS
+ .
+ "Font Software" refers to the set of files
+ released by the Copyright Holder(s) under this license
+ and clearly marked as such.
+ This may include source files, build scripts and documentation.
+ .
+ "Reserved Font Name" refers to any names specified as such
+ after the copyright statement(s).
+ .
+ "Original Version" refers to the collection
+ of Font Software components
+ as distributed by the Copyright Holder(s).
+ .
+ "Modified Version" refers to any derivative
+ made by adding to, deleting, or substituting –
+ in part or in whole –
+ any of the components of the Original Version,
+ by changing formats
+ or by porting the Font Software to a new environment.
+ .
+ "Author" refers to any designer, engineer, programmer,
+ technical writer or other person
+ who contributed to the Font Software.
+ .
+ PERMISSION & CONDITIONS
+ .
+ Permission is hereby granted, free of charge,
+ to any person obtaining a copy of the Font Software,
+ to use, study, copy, merge, embed, modify, redistribute,
+ and sell modified and unmodified copies of the Font Software,
+ subject to the following conditions:
+ .
+ 1) Neither the Font Software nor any of its individual components,
+ in Original or Modified Versions,
+ may be sold by itself.
+ .
+ 2) Original or Modified Versions of the Font Software
+ may be bundled, redistributed and/or sold with any software,
+ provided that each copy contains the above copyright notice
+ and this license.
+ These can be included either as stand-alone text files,
+ human-readable headers or in the appropriate
+ machine-readable metadata fields within text or binary files
+ as long as those fields can be easily viewed by the user.
+ .
+ 3) No Modified Version of the Font Software may use
+ the Reserved Font Name(s)
+ unless explicit written permission is granted
+ by the corresponding Copyright Holder.
+ This restriction only applies to the primary font name
+ as presented to the users.
+ .
+ 4) The name(s) of the Copyright Holder(s)
+ or the Author(s) of the Font Software
+ shall not be used to promote,
+ endorse or advertise any Modified Version,
+ except to acknowledge the contribution(s)
+ of the Copyright Holder(s) and the Author(s)
+ or with their explicit written permission.
+ .
+ 5) The Font Software,
+ modified or unmodified, in part or in whole,
+ must be distributed entirely under this license,
+ and must not be distributed under any other license.
+ The requirement for fonts to remain under this license
+ does not apply to any document
+ created using the Font Software.
+ .
+ TERMINATION
+ .
+ This license becomes null and void
+ if any of the above conditions are not met.
+ .
+ DISCLAIMER
+ .
+ THE FONT SOFTWARE IS PROVIDED "AS IS",
+ WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+ INCLUDING BUT NOT LIMITED TO
+ ANY WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+ OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT.
+ IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE
+ FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+ INCLUDING ANY GENERAL, SPECIAL, INDIRECT,
+ INCIDENTAL, OR CONSEQUENTIAL DAMAGES,
+ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ ARISING FROM, OUT OF THE USE OR INABILITY TO USE
+ THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
+
+License: GPL-3+
+License-Reference: /usr/share/common-licenses/GPL-3
+
+
+-->
+</body>
+</html>

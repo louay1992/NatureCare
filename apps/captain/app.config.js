@@ -10,6 +10,10 @@ vm.runInNewContext(
 const sharedPreview = process.env.NATURECARE_SHARED_PREVIEW === "1";
 const quickPreview = process.env.CAPTAIN_QUICK_PREVIEW === "1";
 const previewProject = require("./preview-project.json");
+const deployPreview = sharedPreview && process.env.CAPTAIN_WEB_DEPLOY_PREVIEW === "1"
+  ? require("../../scripts/shared-preview-config.cjs").loadDeployPreview() : null;
+if (process.env.CAPTAIN_WEB_DEPLOY_PREVIEW === "1" && !deployPreview)
+  throw Error("Captain web review requires an isolated deploy preview");
 const delivery = sharedPreview || quickPreview
   ? require("../../scripts/shared-preview-config.cjs").loadPreview()
   : scope.DELIVERY_CONFIG;
@@ -133,10 +137,11 @@ module.exports = {
       ...(quickPreview && previewProject.projectId ? {eas:{projectId:previewProject.projectId}} : {}),
       delivery: {
         ...delivery,
+        ...deployPreview,
         ...acceptanceConfig,
         // This deployment has its own package and release feed. The shared
         // applications domain currently serves the older app.hhyyw packages.
-        downloadOrigin: delivery.appOrigin,
+        downloadOrigin: deployPreview?.appOrigin ?? delivery.appOrigin,
         preview,
         ...(quickPreview ? {quickPreview:true,previewChannel:previewProject.channel} : {}),
         firebaseConfigured,
@@ -144,6 +149,6 @@ module.exports = {
     },
     web: { bundler: "metro", name: "كابتن NatureCare" },
     // tsconfig "paths" only give TypeScript the shared kit's React types; Metro resolves "@naturecare/ui" itself (metro.config.js).
-    experiments: { reactCompiler: false, tsconfigPaths: false, ...(sharedPreview ? {baseUrl:"/captain"} : {}) },
+    experiments: { reactCompiler: false, tsconfigPaths: false, ...(sharedPreview ? {baseUrl:deployPreview ? "/captain-app" : "/captain"} : {}) },
   },
 };

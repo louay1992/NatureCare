@@ -50,6 +50,7 @@ export type DepositChannel = "captain_cash" | "shamcash";
 export type DepositStatus = "pending" | "confirmed" | "declined" | "cancelled" | "awaiting_transfer" | "pending_review" | "needs_info" | "rejected";
 export type DepositEvent = { at: string; kind: string; label: string; note: string | null; actor: "you" | "captain" | "admin" | "system" | string };
 export type Deposit = {
+  financial?: boolean;
   id: string; deposit_no: number; reference: string; channel: DepositChannel; status: DepositStatus | string; status_label: string;
   amount: number; confirmed_amount: number | null; currency: string; revision: number; created_at: string; updated_at: string; entry_id: string | null;
   can: { cancel: boolean; submit: boolean };

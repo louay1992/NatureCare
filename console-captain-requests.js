@@ -98,13 +98,13 @@ function others(list,title){
   <span class="creq-kind ${E(o.kind)}">${icon(KIND_ICON[o.kind])}</span><span class="grow"><b>#${E(o.request_no)} · ${E(how(o))}</b><small>${E(o.note||date(o.created_at))}</small></span><b class="amount">${E(M(o.amount))}</b>${o.status!=='pending'?stateBadge(o):''}</button>`).join('')}</section>`;
 }
 export function requestSheet(r,st={}){
- const pending=r.status==='pending',can=!!r.can_decide&&pending,bal=Number(r.captain_balance)||0,after=bal-Number(r.amount);
+ const pending=r.status==='pending',can=!!r.can_decide&&pending&&!r.tsa_managed,bal=Number(r.captain_balance)||0,after=bal-Number(r.amount);
  const confirming=st.confirming===r.id,rejecting=st.rejecting===r.id,decided=st.decided===r.id;
  const gate=st.gate&&st.gate.captain===r.captain_id;
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title" tabindex="-1">طلب <bdi dir="ltr">#${E(r.request_no)}</bdi> · ${E(r.kind==='expense'?KINDS.expense:METHODS[r.method]||'')}</h2><p>${E(r.captain||'')} · ${E(date(r.created_at))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const done=decided?`<div class="creq-done ${r.status}" role="status"><span class="creq-done-mark">${icon(r.status==='approved'?'check-circle':'x')}</span><div><b>${r.status==='approved'?'اعتُمد الطلب وخُصم من الرصيد':'رُفض الطلب'}</b><small>${r.status==='approved'?'وصل الكابتنَ إشعار بالاعتماد ورصيده الجديد.':'وصل الكابتنَ إشعار بالسبب.'}</small></div></div>`:'';
  const amount=`<div class="creq-amount-card ${E(r.kind)}"><span class="creq-kind ${E(r.kind)}">${icon(KIND_ICON[r.kind])}</span><div><small>${E(how(r))}</small><strong class="amount">${E(M(r.amount))}</strong></div>${stateBadge(r)}</div>`;
- const balance=pending?`<section class="creq-balance" aria-label="أثر الاعتماد على رصيد الكابتن"><div><small>المطلوب من الكابتن الآن</small><b class="amount">${E(M(bal))}</b></div><span class="creq-arrow" aria-hidden="true">${icon('arrow-left')}</span><div class="${after<0?'over':''}"><small>بعد الاعتماد</small><b class="amount">${E(M(after))}</b></div></section>
+ const balance=pending&&r.tsa_managed?'<p class="info-note">تتم متابعة هذه الدفعة من حوالات شام كاش. لا تسجّلها يدوياً.</p>':pending?`<section class="creq-balance" aria-label="أثر الاعتماد على رصيد الكابتن"><div><small>المطلوب من الكابتن الآن</small><b class="amount">${E(M(bal))}</b></div><span class="creq-arrow" aria-hidden="true">${icon('arrow-left')}</span><div class="${after<0?'over':''}"><small>بعد الاعتماد</small><b class="amount">${E(M(after))}</b></div></section>
   ${after<0?`<p class="form-error creq-over" role="alert">${icon('warning-circle')} المبلغ أكبر من رصيد الكابتن الحالي؛ سيرفض الخادم الاعتماد. ارفض الطلب مع السبب أو حدّث الكشف.</p>`:''}`:'';
  const facts=`<dl class="transfer-facts">${fact('الكابتن',E(r.captain))}${fact('النوع',E(KINDS[r.kind]))}${r.kind==='transfer'?fact('طريقة الدفع',E(METHODS[r.method])):''}
   ${r.scope==='shipping'?fact('يُخصم من',E(SCOPES.shipping)):''}${fact('وقت التسجيل',E(date(r.created_at)))}${r.balance_at_submit!=null?fact('رصيده عند التسجيل',E(M(r.balance_at_submit))):''}

@@ -49,7 +49,10 @@ import {
   mapLink,
   ascii,
   openStatuses,
-  officerConfirms,
+  adminPayment,
+  awaitingPayment,
+  canOpenPayment,
+  paymentAction,
   canChangePayment,
   collectLabel,
   doorLine,
@@ -282,7 +285,7 @@ export function OrderCard({
     const timeout=setTimeout(()=>setAmountCopied(false),1500);
     return ()=>clearTimeout(timeout);
   },[amountCopied]);
-  const canCopyAmount=!prefs.hideBalance&&!stopped&&!officerConfirms(o)&&o.payment_status!=="paid"&&(isShipping(o)||cashDue(o)>0);
+  const canCopyAmount=!prefs.hideBalance&&!stopped&&!awaitingPayment(o)&&o.payment_status!=="paid"&&(isShipping(o)||cashDue(o)>0);
   const copyAmount = () => {
     if (!canCopyAmount) return;
     void Clipboard.setStringAsync(String(isShipping(o)?Number(o.total):cashDue(o))).then(()=>{
@@ -324,7 +327,7 @@ export function OrderCard({
     ? asked ? "اتصل بالزبون" : "حان الاتصال · "+at(ops.call.due_at,ops.now).replace(/^اليوم، /,"") : undefined;
   const checkRevision=changed&&onOps&&!stopped;
   const atDoor=!!onDoor&&action==="delivered"&&!stopped&&!hold&&!wait?.length&&!ops?.postpone&&!unseen(ops?.revision);
-  const pinAllowed=route&&!waiting&&!officerConfirms(o)&&!!action&&!hold&&!wait?.length&&!ops?.postpone&&!unseen(ops?.revision)&&(o.status==="assigned"||o.status==="in_delivery");
+  const pinAllowed=route&&!waiting&&!awaitingPayment(o)&&!!action&&!hold&&!wait?.length&&!ops?.postpone&&!unseen(ops?.revision)&&(o.status==="assigned"||o.status==="in_delivery");
   const leadDoor=lead&&atDoor;
   const shortcut=leadDoor?"عند الباب":stopped?"سبب الإيقاف":checkRevision?"مراجعة التعديل":dueCall||(action?actionLabel:"فتح الطلب");
   const nameSize = dense ? 16 : comfy ? 20 : 18,
@@ -372,7 +375,7 @@ export function OrderCard({
     ...(wait?.length && onWait ? [{ group: G.order, label: "طرق توفير المنتجات", icon: "store", onPress: () => onWait(o) }] : []),
     ...(hold && onHold ? [{ group: G.order, label: "إجراء توفر المخزون", icon: "box", onPress: () => onHold(o) }] : []),
     ...(onEdit && canEditItems(o) && !actionsDisabled ? [{ group: G.order, label: "تعديل المنتجات", icon: "edit", onPress: () => onEdit(o) }] : []),
-    ...(!stopped && onPayment && officerConfirms(o) && !actionsDisabled ? [{ group: G.order, label: "تأكيد الدفع", icon: "checkc", onPress: () => onPayment("confirm", o) }] : []),
+    ...(!stopped && onPayment && canOpenPayment(o) && !actionsDisabled ? [{ group: G.order, label: paymentAction(o), icon: adminPayment(o) ? "wallet" : "checkc", onPress: () => onPayment("confirm", o) }] : []),
     ...(!stopped && onPayment && canChangePayment(o) && !actionsDisabled ? [{ group: G.order, label: "تغيير طريقة الدفع", icon: "wallet", onPress: () => onPayment("method", o) }] : []),
     ...(ops?.revision && onOps ? [{ group: G.order, label: "سجل تعديلات الطلب", icon: "edit", onPress: () => onOps("revision", o) }] : []),
     ...(isOpen && !actionsDisabled ? [{ group: G.follow, label: "تغيير الحالة أو ملاحظة", icon: "flag", onPress: () => onStatus(o) }] : []),
@@ -433,7 +436,7 @@ export function OrderCard({
         name: o.customer_name,
         number: String(o.order_no),
         status: { label: k.label, ink: t.ink, fill: t.fill },
-        amount: money(isShipping(o) ? Number(o.total) : cashDue(o), currency),
+        amount: money((isShipping(o) || adminPayment(o)) ? Number(o.total) : cashDue(o), currency),
         amountLabel: isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen),
         place: address,
       }}>
@@ -491,7 +494,7 @@ export function OrderCard({
           <Pressable {...amountActions} style={{maxWidth:"45%",alignItems:"flex-start",minHeight:44,justifyContent:"center"}}>
             <Text adjustsFontSizeToFit minimumFontScale={.74} numberOfLines={1} style={{fontWeight:"700",fontSize:fitFont(money(cashDue(o),currency),width<360?15.4:16.96),
               color:stopped?colors.red:o.payment_status==="paid"?colors.green:colors.text}}>
-              {stopped?"موقوف":o.payment_status==="paid"?"مدفوع":prefs.hideBalance?"•••••":<>{money(cashDue(o),"")}{!!currency&&<Text style={{fontWeight:"700",fontSize:12.04}}>{"\u00a0"+currency}</Text>}</>}
+              {stopped?"موقوف":o.payment_status==="paid"?"مدفوع":prefs.hideBalance?"•••••":<>{money(adminPayment(o) ? o.total : cashDue(o),"")}{!!currency&&<Text style={{fontWeight:"700",fontSize:12.04}}>{"\u00a0"+currency}</Text>}</>}
             </Text>
             <Text style={{fontSize:13.2,color:colors.muted}}>{amountCopied?"تم نسخ المبلغ":(lead&&canCopyAmount?"للتحصيل · ":"")+countAr(pieces,PIECES)}</Text>
           </Pressable>
@@ -530,7 +533,7 @@ export function OrderCard({
         </Pressable>
         <Pressable {...amountActions} style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "45%", minHeight:44 }}>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(money(cashDue(o), currency), amountSize), lineHeight: Math.round(amountSize * 1.7) }]}>
-            {money(isShipping(o) ? Number(o.total) : cashDue(o), currency)}
+            {money((isShipping(o) || adminPayment(o)) ? Number(o.total) : cashDue(o), currency)}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
             {amountCopied?"تم نسخ المبلغ":(isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen))+" · "+countAr(pieces, PIECES)}
@@ -549,7 +552,7 @@ export function OrderCard({
         : hold && isOpen ? <HoldStrip hold={hold} dense={dense} onPress={() => (onHold ? onHold(o) : onDetail(o))} />
         : ready && isOpen ? <ReadyStrip testID={"wait-ready-" + o.id} onDismiss={() => onReady?.(o)} /> : null}
       {/* Door delivery and the payment method; a prepaid order waiting for the money offers «تأكيد الدفع». */}
-      <PaymentPills order={o} onConfirm={!stopped && onPayment && officerConfirms(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
+      <PaymentPills order={o} onConfirm={!stopped && onPayment && canOpenPayment(o) && !actionsDisabled ? () => onPayment("confirm", o) : undefined} />
       {/* 3.7: the captain's plan («المزة · ٤:١٥ م»), on one line; a tap edits it. */}
       {o.status === "in_delivery" && (o.captain_note || o.captain_eta) ? <PlanBadge order={o} now={ops?.now} onPress={onPlan ? () => onPlan(o) : undefined} /> : null}
       {shipping ? (
@@ -747,7 +750,7 @@ export function OrderCard({
                 {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontSize: 13 }} testID={"card-order-offer-" + o.id}>{orderOfferLine(o, currency)}</Text>}
                 <View style={[s.row, { justifyContent: "space-between", borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 6, marginTop: 4 }]}>
                   <Text style={{ fontWeight: "700", fontSize: 15 }}>{isShipping(o) ? (shippingAmounts(o).prepaid ? "الإجمالي" : "على الزبون للشركة") : "المطلوب"}</Text>
-                  <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 32, fontVariant: ["tabular-nums"] }}>{money(isShipping(o) ? shippingAmounts(o).total : cashDue(o), currency)}</Text>
+                  <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 32, fontVariant: ["tabular-nums"] }}>{money(isShipping(o) ? shippingAmounts(o).total : adminPayment(o) ? o.total : cashDue(o), currency)}</Text>
                 </View>
               </View>
             </View>

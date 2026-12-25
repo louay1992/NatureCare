@@ -607,6 +607,7 @@ function PaymentBreakdownCard({ pay, m, open, onToggle }: { pay: PaymentBreakdow
       <View accessible accessibilityLabel={`نقداً ${Math.round(cashShare * 100)}٪`} style={{ height: 8, borderRadius: 4, backgroundColor: colors.infoFill, overflow: "hidden", flexDirection: "row-reverse" }}>
         <View style={{ width: `${Math.round(cashShare * 100)}%`, backgroundColor: colors.green }} />
       </View>
+      {!!pay.totals.received_admin && <Text style={{ color: colors.green, fontWeight: "700" }}>وصل للإدارة مباشرة · {m(pay.totals.received_admin)}</Text>}
       {pay.totals.door_orders > 0 && <Text style={[s.muted, { fontSize: 12 }]}>لباب المنزل: {pay.totals.door_orders} طلب · أجور إضافية {m(pay.totals.door_fees)} ضمن أجورك</Text>}
       {open && pay.methods.filter((x) => x.orders > 0).map((x) => (
         <View key={x.method} testID={"payment-method-" + x.method} style={{ gap: 2, paddingTop: 8, borderTopWidth: 1, borderColor: colors.border }}>
@@ -614,10 +615,11 @@ function PaymentBreakdownCard({ pay, m, open, onToggle }: { pay: PaymentBreakdow
             <Text style={{ fontWeight: "700" }}>{x.label} · {x.orders} طلب</Text>
             <Text style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>{m(x.received)}</Text>
           </View>
+          {!!x.received_admin && <Text style={s.muted}>لدى الإدارة مباشرة · {m(x.received_admin)}</Text>}
           <Text style={[s.muted, { fontSize: 12 }]}>للإدارة {m(x.company)} · أجورك {m(x.wages)}{x.door_fees > 0 ? ` (منها لباب المنزل ${m(x.door_fees)})` : ""}</Text>
         </View>
       ))}
-      {open && <Text style={[s.muted, { fontSize: 12 }]}>ثمن المنتجات يبقى على عهدتك للإدارة أياً كانت طريقة الدفع؛ ما وصل إلى شام كاش يُسدَّد كالنقد.</Text>}
+      {open && <Text style={[s.muted, { fontSize: 12 }]}>ما استلمته في حسابك يُسدَّد كالنقد. الحوالات المدفوعة مباشرة للإدارة لا تدخل عهدتك.</Text>}
     </Card>
   );
 }
