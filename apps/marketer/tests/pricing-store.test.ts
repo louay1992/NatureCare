@@ -73,3 +73,17 @@ test("an untouched plan is sent as the plan; edited rates as her own; and anothe
   assert.deepEqual(seen.map(a => { const { slot, base, scope } = (a as { p: Record<string, unknown> }).p; return [slot, base, scope]; }), [[1, 1, null], [null, 1, null]]);
   await assert.rejects(teamBackend((async () => ({ team_id: "other" })) as never, "mine").read(), /فريق/);
 });
+
+test("while new products are priced for her, opening her prices also prices what is due, and only then", async () => {
+  const plan = { name: "", limits: [1000], values: [1, 1] };
+  const desk = (active: boolean, n: number) => ({ prefs: { a: [n, false, "1"] }, templates: [], applied: {}, guidance: { bands: [] },
+    book: { revision: 1, percent: [plan, plan, plan] }, auto: { active, template: null, scope: null, activated_at: null, issues: [], pending: 0 } });
+  const read = async (active: boolean, run: () => unknown = () => desk(active, 2)) => {
+    const calls: string[] = [];
+    const answer = await sellerBackend((async (name: string) => { calls.push(name); return name === "seller_auto_run" ? run() : desk(active, 1); }) as never).read();
+    return [calls, answer.prefs.a[0]];
+  };
+  assert.deepEqual(await read(false), [["seller_pricing_desk"], 1]);
+  assert.deepEqual(await read(true), [["seller_pricing_desk", "seller_auto_run"], 2]);
+  assert.deepEqual(await read(true, () => { throw new Error("busy"); }), [["seller_pricing_desk", "seller_auto_run"], 1], "her prices still open when it cannot run now");
+});
