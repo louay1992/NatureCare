@@ -184,13 +184,23 @@ export function peerTransfersController(ctx){
   if(hadFocus)((action?slot.querySelector(`[data-action="${CSS.escape(action)}"][data-value="${CSS.escape(value||'')}"]`):null)||slot.querySelector('button')||document.getElementById('main'))?.focus({preventScroll:true});
   ctx.homeChanged?.();
  }
- async function loadSummary({quiet=false}={}){
-  if(!state.user||state.route!=='home'||summaryInFlight||state.peerTransfers.available===false||(quiet&&state.peerTransfers.summary.status==='error'))return;
+ async function readSummary(){
+  const stats=await call('peer_transfer_attention');if(!stats||!['pending','disputed','overdue'].every(k=>Number.isSafeInteger(stats[k])&&stats[k]>=0))throw Error('summary_unavailable');
+  return {pending:stats.pending,disputed:stats.disputed,overdue:stats.overdue};
+ }
+ // For the live home page, which draws the counts where they stand (console-home-live.js).
+ async function quietSummary(){
+  if(state.peerTransfers.available===false)return null;
+  const read=summaryRead,counts=await readSummary();
+  return ()=>{if(read===summaryRead)Object.assign(state.peerTransfers.summary,{counts,status:'ready'});};
+ }
+ async function loadSummary(){
+  if(!state.user||state.route!=='home'||summaryInFlight||state.peerTransfers.available===false)return;
   const read=++summaryRead,session=ctx.session(),summary=state.peerTransfers.summary;summaryInFlight=true;summary.status='loading';paintSummary();
   try{
-   const stats=await call('peer_transfer_attention');if(!stats||!['pending','disputed','overdue'].every(k=>Number.isSafeInteger(stats[k])&&stats[k]>=0))throw Error('summary_unavailable');
+   const counts=await readSummary();
    if(read!==summaryRead||session!==ctx.session())return;
-   summary.counts={pending:stats.pending,disputed:stats.disputed,overdue:stats.overdue};summary.status='ready';
+   summary.counts=counts;summary.status='ready';
   }catch{if(read===summaryRead&&session===ctx.session()){summary.counts=null;summary.status=state.peerTransfers.available===false?'idle':'error';}}
   finally{if(read===summaryRead&&session===ctx.session()){summaryInFlight=false;paintSummary();}}
  }
@@ -390,7 +400,7 @@ export function peerTransfersController(ctx){
   finally{ctx.setBusy(false);if(form.isConnected){form.removeAttribute('aria-busy');buttons.forEach(b=>b.disabled=false);submit.innerHTML=old;}}
  }
  function reset(){clearTimeout(timer);modalRead++;proofRead++;summaryRead++;summaryInFlight=false;for(const key of Object.keys(reads))reads[key]++;details=null;operation=null;proofRows=[];}
- return {load,loadSummary,click,filter,submit,reset,policySearch,dismiss:()=>{modalRead++;proofRead++;proofRows=[];}};
+ return {load,loadSummary,quietSummary,click,filter,submit,reset,policySearch,dismiss:()=>{modalRead++;proofRead++;proofRows=[];}};
 }
 
 export async function buildPeerWorkbook(Excel,rows,issuedAt){
