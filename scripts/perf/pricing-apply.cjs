@@ -48,6 +48,8 @@ const u = (t) => crypto.createHash('md5').update(t).digest('hex').replace(/^(.{8
           const gain = Math.min(Math.max(Math.round(Math.round(sku.price * 100) * (10000 + rate * 100) / 1e6) - sku.price, 0),
             Number.isInteger(sku.price) ? Math.floor(sku.max_profit) : sku.max_profit);
           if (gain === now) continue;
+          const band = desk.guidance.bands.find((b) => b[0] === null || b[0] >= sku.price);
+          if (desk.guidance.enabled && band && gain > sku.price * band[2] / 100) out.high += 1;
           any = true; out.count += 1; out.after += gain; out.before += now ?? 0;
         }
         if (any) out.products += 1;
