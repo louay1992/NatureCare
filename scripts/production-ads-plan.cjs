@@ -303,6 +303,7 @@ laterConsoleFiles.push('20261224050000_customer_push.sql');
 // Phase 4.3b: the gate: nothing is offered or saved until the owner turns customer push on.
 laterConsoleFiles.push('20261224050500_customer_push_available.sql');
 laterConsoleFiles.push('20261225070000_telecom_funds.sql');
+laterConsoleFiles.push('20261225100000_customer_chat.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
