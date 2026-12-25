@@ -46,7 +46,7 @@ export function showcaseCard(row: TeamShowcaseRow): TeamShowcaseCard {
   if (standing === "suspended") parts.push("لا يُعرض معرضها حتى تعود عضويتها");
   else if (standing === "none") parts.push("لم تبدأ معرض الزبائن بعد");
   else {
-    if (unpublished > 0) parts.push(`${products(unpublished)} بلا ربح صالح`);
+    if (unpublished > 0) parts.push(`${products(unpublished)} بحاجة لتسعير`);
     if (changes > 0) parts.push(changesText(changes));
     if (!parts.length) parts.push(published ? "كل ما في مسودتها منشور" : "جاهز للنشر");
   }

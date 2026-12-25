@@ -74,7 +74,8 @@ import { useTeamFlip, useTeamReturn, useTeamTap } from "./storefront/useTeamFlip
 import { AccountSettings } from "./screens/AccountSettingsEntry";
 import { CustomersScreen, type CustomerListState } from "./screens/Customers";
 import { ShowcaseEntry } from "./showcase/ShowcaseEntry";
-import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, saveProductProfit, type SavedProfits } from "./account";
+import type { ShowcasePlace } from "./showcase/ShowcaseScreen";
+import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, type SavedProfits } from "./account";
 import { HomeCardSettings } from "./storefront/PersonalHomeCards";
 import { useOrderTracking } from "./storefront/useOrderTracking";
 import { tracking } from "./tracking";
@@ -488,6 +489,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const adsBack = useRef<(() => boolean) | null>(null);
   const registerAdsBack = useCallback((handler: (() => boolean) | null) => { adsBack.current = handler; }, []);
   const showcaseBack = useRef<(() => boolean) | null>(null);
+  // A price opens a product's page in her store's place; coming back, the store is where she left it.
+  const showcasePlace = useRef<ShowcasePlace | undefined>(undefined);
+  const keepShowcasePlace = useCallback((place: ShowcasePlace) => { showcasePlace.current = place; }, []);
+  useEffect(() => { if (!layers.some((layer) => layer.k === "showcase")) showcasePlace.current = undefined; }, [layers]);
   const registerShowcaseBack = useCallback((handler: (() => boolean) | null) => { showcaseBack.current = handler; }, []);
   const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), [setLayers]);
   // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
@@ -790,18 +795,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     // An order's pricing decision changes that order (and her saved profits, read above), not the catalogue.
     void syncLight({ order }).catch(() => {});
     void import("./pricing/seller").then(({ rereadSeller }) => rereadSeller(owner)).catch(() => {});
-  }
-
-  async function rememberProfit(product: string, amount: number | null) {
-    await saveProductProfit(product, amount);
-    if (!mounted.current) return;
-    profitRevision.current++;
-    setProfits((previous) => {
-      const next = { ...previous };
-      if (amount == null) delete next[product];
-      else next[product] = amount;
-      return next;
-    });
   }
 
   useEffect(() => {
@@ -1335,6 +1328,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const version = `الإصدار ${Constants.expoConfig?.version ?? ""}`;
   // Stable identities (useStableCallback): the cards' memo holds, so a change elsewhere does not re-render every card.
   const openProduct = useStableCallback((p: Product) => push({ k: "product", id: p.id }));
+  // Her store never sets a price: it sends her to the product's page, or to the list of what needs one.
+  const priceFromStore = useStableCallback((product?: Product, origin?: PricingOrigin) => { if (product) openProduct(product); else if (prefs.hideAmounts) go("products"); else openPricing("waiting", origin); });
   // Both sellers open product offers in the same catalogue. Other leaders have a separate shop.
   function pickOffer(offer: Offer) {
     if (!personalMarketer) { push({ k: "personalShop" }); return; }
@@ -1700,8 +1695,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={touchLanes}
               openInvestReceipt={openInvestReceipt} />}
-            {top.k === "showcase" && <ShowcaseEntry catalog={catalog} profits={profits} saveProfit={rememberProfit} hideAmounts={prefs.hideAmounts} offline={offline}
-              onBack={pop} registerBack={registerShowcaseBack} />}
+            {top.k === "showcase" && <ShowcaseEntry catalog={catalog} profits={profits} hideAmounts={prefs.hideAmounts} offline={offline}
+              place={showcasePlace.current} onPlace={keepShowcasePlace} onPrice={priceFromStore} onBack={pop} registerBack={registerShowcaseBack} />}
             {top.k === "customers" && <CustomersScreen listState={customerList.current} onListStateChange={(state) => { customerList.current = state; }} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>

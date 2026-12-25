@@ -1,4 +1,4 @@
-// The full-screen window of pricing (a long edit on a phone). It opens from the button that asked for it and closes back
+// The full-screen window of pricing and of the store's desks (a long edit on a phone). It opens from the button that asked for it and closes back
 // into it, over the gallery that stays mounted underneath with its search, category and place in the list.
 // Motion (docs/motion-map.ar.md, «التسعير»): 280 ms in from the button, 200 ms out, transform and opacity only; reduced
 // motion fades.
@@ -48,13 +48,13 @@ export function SourcePage({ origin, onClosed, ref, children }: { origin?: Origi
 
 /** The same page in a window of its own, over the gallery. Back of the system, the browser or a screen reader's escape
  *  asks `onBack` first. */
-export function PricingWindow({ label, onBack, children, ...page }: { label: string; onBack: () => void; origin?: Origin | null; onClosed: () => void; ref?: React.Ref<WindowHandle>; children: React.ReactNode }) {
+export function PricingWindow({ label, testID = "pricing-window", onBack, children, ...page }: { label: string; testID?: string; onBack: () => void; origin?: Origin | null; onClosed: () => void; ref?: React.Ref<WindowHandle>; children: React.ReactNode }) {
   useWebBack(true, onBack);
   return (
     <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={onBack} aria-label={label}>
       <GestureHandlerRootView style={styles.fill}>
         <SourcePage {...page}>
-          <SafeAreaView style={[styles.fill, Platform.OS === "web" && styles.column]} accessibilityViewIsModal onAccessibilityEscape={onBack} testID="pricing-window">
+          <SafeAreaView style={[styles.fill, Platform.OS === "web" && styles.column]} accessibilityViewIsModal onAccessibilityEscape={onBack} testID={testID}>
             <KeyboardRoom reveal style={styles.fill}>{children}</KeyboardRoom>
           </SafeAreaView>
         </SourcePage>
@@ -64,11 +64,11 @@ export function PricingWindow({ label, onBack, children, ...page }: { label: str
   );
 }
 
-export function PageHead({ title, note, onBack, trailing }: { title: string; note?: string; onBack: () => void; trailing?: React.ReactNode }) {
+export function PageHead({ title, note, onBack, trailing, testID = "pricing-back" }: { title: string; note?: string; testID?: string; onBack: () => void; trailing?: React.ReactNode }) {
   const c = usePalette();
   return (
     <View style={styles.head}>
-      <ActionPressable testID="pricing-back" accessibilityRole="button" accessibilityLabel="رجوع" onPress={onBack}
+      <ActionPressable testID={testID} accessibilityRole="button" accessibilityLabel="رجوع" onPress={onBack}
         style={({ pressed }) => [styles.back, { backgroundColor: pressed ? c.brandSoft : c.surfaceAlt }]}>
         <ChevronRight size={24} color={c.brand} aria-hidden />
       </ActionPressable>

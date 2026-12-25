@@ -131,3 +131,31 @@ begin
     'products', products,
     'offers', offers);
 end $function$;
+
+-- As 20261215210000 left it. A product she arranged and that then left her catalogue made every later save fail, whatever
+-- she was changing. What her stored draft already names may stay in it until she takes it out (her app says it is gone);
+-- customers never see it, and a product that was not there is still refused.
+create or replace function public.showcase_save(p_draft jsonb, p_revision integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare s public.seller_stores := naturecare_private.showcase_store(naturecare_private.showcase_seller());
+  sc public.seller_showcases; catalog jsonb;
+begin
+  select * into strict sc from public.seller_showcases where store_id = s.id for update;
+  if p_revision is distinct from sc.draft_revision then
+    raise exception 'تغيّر المعرض من جهاز آخر؛ حدّثي الصفحة وأعيدي المحاولة';
+  end if;
+  catalog := naturecare_private.storefront_catalog();
+  catalog := catalog || pg_catalog.jsonb_build_object('products', coalesce(catalog -> 'products', '[]') || coalesce((
+    select pg_catalog.jsonb_agg(distinct pg_catalog.jsonb_build_object('id', k.id)) from (
+      select v #>> '{}' as id from pg_catalog.jsonb_path_query(sc.draft, '$.picks[*]') v
+      union all select v #>> '{}' from pg_catalog.jsonb_path_query(sc.draft, '$.hidden[*]') v
+      union all select v #>> '{}' from pg_catalog.jsonb_path_query(sc.draft, '$.pins[*].id') v
+      union all select v #>> '{}' from pg_catalog.jsonb_path_query(sc.draft, '$.collections[*].product_ids[*]') v
+      union all select v #>> '{}' from pg_catalog.jsonb_path_query(sc.draft, '$.routines[*].steps[*].product_id') v
+      union all select v #>> '{}' from pg_catalog.jsonb_path_query(sc.draft, '$.offers[*].product_id') v
+      union all select v #>> '{}' from pg_catalog.jsonb_path_query(sc.draft, '$.offers[*].gift_product_id') v) k
+    where not exists (select 1 from pg_catalog.jsonb_array_elements(catalog -> 'products') e where e ->> 'id' = k.id)), '[]'));
+  update public.seller_showcases set draft = naturecare_private.showcase_clean(p_draft, catalog, s.seller_auth_id),
+    draft_revision = draft_revision + 1, updated_at = now() where store_id = s.id;
+  return naturecare_private.showcase_state(s.id);
+end $$;

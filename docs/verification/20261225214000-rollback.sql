@@ -121,5 +121,20 @@ begin
     'products', products,
     'offers', offers);
 end $function$;
+create or replace function public.showcase_save(p_draft jsonb, p_revision integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare s public.seller_stores := naturecare_private.showcase_store(naturecare_private.showcase_seller());
+  sc public.seller_showcases;
+begin
+  select * into strict sc from public.seller_showcases where store_id = s.id for update;
+  if p_revision is distinct from sc.draft_revision then
+    raise exception 'تغيّر المعرض من جهاز آخر؛ حدّثي الصفحة وأعيدي المحاولة';
+  end if;
+  update public.seller_showcases
+    set draft = naturecare_private.showcase_clean(p_draft, naturecare_private.storefront_catalog(), s.seller_auth_id),
+    draft_revision = draft_revision + 1, updated_at = now() where store_id = s.id;
+  return naturecare_private.showcase_state(s.id);
+end $$;
+
 notify pgrst, 'reload schema';
 commit;

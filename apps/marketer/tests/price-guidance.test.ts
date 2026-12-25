@@ -3,7 +3,6 @@ import test from "node:test";
 import type { Product } from "../src/live/model.ts";
 import { assess, equivalentSales, policy, type Rules } from "../src/live/storefront/priceGuidance.ts";
 import { profitChoices, customerPriceRange } from "../src/live/storefront/pricing.ts";
-import { bulkProfits } from "../src/live/showcase/showcaseGalleryModel.ts";
 
 const base: Rules = { enabled: true, revision: 1, bands: [[500,50,100],[10000,12,20],[null,10,15]], open: ["a"], skip: ["x"], categories: ["care"] };
 const product = (id: string, price = 6000): Product => ({
@@ -28,5 +27,4 @@ test("strict thresholds, inclusive band edges, rounding and a large open price",
   assert.equal(assess(policy({products:[],price_guidance:{...base,enabled:false}}),a,12000),null);
   assert.deepEqual(profitChoices(a.max_profit,42,6000,true).map(v=>v.key),["zero","saved"]);
   assert.doesNotMatch(customerPriceRange({...a,open_profit:true}),/999/);
-  assert.deepEqual(bulkProfits([{...a,status:"no_profit",skus:[]} as never],"hair",{kind:"full"},rules.open),[]);
 });

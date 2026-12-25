@@ -12,7 +12,7 @@ import type { PricingTile } from "../storefront/cards";
 import { railCollection, type HomeRail } from "../storefront/productsHome.ts";
 import {
   hiddenOffersOf, holdingOffers, lineBadge, matchesFilter, offerTitle, orderedCategories, pinsOf, previewOffer, routinesOf, routineTotals,
-  visibleInDraft, PINS_TITLE, SECTION_TITLES,
+  visibleInDraft, NEEDS_PRICE, PINS_TITLE, SECTION_TITLES,
   type ShowcaseCompanyOffer, type ShowcaseDraft, type ShowcaseFilter, type ShowcaseLine, type ShowcaseOffer, type ShowcaseOfferCheck,
   type ShowcaseRoutine,
 } from "../../../../../packages/naturecare-ui/src/showcase.ts";
@@ -25,6 +25,8 @@ export const OWN_OFFERS_TITLE = "عروضي";
 export function lineFor(lines: Map<string, ShowcaseLine>, product: Product) {
   return lines.get(product.id) ?? (product.family ? lines.get(product.family.id) : undefined);
 }
+/** No price her customers can pay, on any option: she goes to the products gallery for it. */
+export const needsPrice = (line: ShowcaseLine) => line.status === "no_profit" || line.status === "over_ceiling";
 
 
 /** One of her routines as the gallery draws it. A step's `price` is what one piece costs her customer now, `was` what it
@@ -90,10 +92,10 @@ function quote(line: ShowcaseLine, mode: ShowcaseMode, hidden: boolean, regular:
   }
   const badge = lineBadge(line);
   const profit = line.profit != null ? `ربحكِ ${money(line.profit)}` : "";
-  if (line.status === "no_profit" || line.status === "over_ceiling") {
+  // The showcase never sets a price: the card says one is missing, and its button opens the product in the products gallery.
+  if (needsPrice(line)) {
     return { id: line.id, pinLabel: null, unavailable: true, favorite: SECTION_TITLES.picks,
-      action: { label: line.status === "no_profit" ? "سعّري" : "راجعي الربح", icon: "price", hint: badge.hint },
-      lines: { label: "", amount: line.status === "no_profit" ? "بلا ربح بعد" : "فوق السقف", note: badge.hint, noteTone: "warning" } };
+      action: { label: "سعّريه", icon: "price", hint: "يفتح المنتج في معرض المنتجات" }, lines: { label: "", amount: NEEDS_PRICE, note: "", noteTone: "warning" } };
   }
   const amount = line.customer_price == null ? "—" : money(line.customer_price);
   if (line.status === "hidden") {
@@ -209,25 +211,6 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
   }
   const base = { ...catalog, products, categories };
   return { home: { ...base, collections: [] }, list: { ...base, collections }, tiles, rails, lines: byId, routines };
-}
-
-/** «تسعير جماعي»: the profit each option of a category gets from one rule, for the options that have none yet or are above
- *  their ceiling (a profit she already saved within it is kept). Amounts are whole pounds, never above the ceiling. */
-export type BulkRule = { kind: "half" } | { kind: "full" } | { kind: "amount"; amount: number };
-export function bulkProfits(lines: ShowcaseLine[], category: string, rule: BulkRule, open?: ReadonlySet<string>) {
-  const out: { id: string; amount: number }[] = [];
-  for (const line of lines) {
-    if (line.category_id !== category || line.status === "hidden") continue;
-    const skus = line.skus.length ? line.skus : [{ id: line.id, max_profit: line.max_profit, profit: line.profit, ok: line.status === "ready" }];
-    for (const sku of skus) {
-      if (rule.kind !== "amount" && open?.has(sku.id)) continue;
-      if (sku.ok && sku.profit != null && sku.profit <= sku.max_profit) continue;
-      const amount = rule.kind === "half" ? Math.floor(sku.max_profit / 2) : rule.kind === "full" ? Math.floor(sku.max_profit)
-        : Math.min(Math.floor(rule.amount), Math.floor(sku.max_profit));
-      if (amount > 0) out.push({ id: sku.id, amount });
-    }
-  }
-  return out;
 }
 
 /** A category moved one place in her order; the order she sees (every category) is written whole. */
