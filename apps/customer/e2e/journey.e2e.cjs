@@ -114,3 +114,17 @@ test("the sections, a filter and its way off, and a saved product", async () => 
   await page.goto(`${BASE}/s/${stores.sara}/saved`);
   await id(`tile-${OIL}`).waitFor();
 });
+
+test("the area she gave in the cart is already in the confirmation", async () => {
+  await page.goto(`${BASE}/s/${stores.sara}/checkout`);
+  await id("sign-in-phone").or(id("checkout-open-sign-in")).first().waitFor();
+  if (await id("checkout-open-sign-in").count()) await id("checkout-open-sign-in").click();
+  await id("sign-in-phone").fill("0944300777");
+  await id("sign-in-send").click();
+  await id("sign-in-code").locator("input").first().fill((await id("sign-in-demo").innerText()).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).match(/\d{4,8}/)[0]);
+  await id("sign-in-name").fill("زبونة الرحلة");
+  await id("sign-in-name-done").click();
+  await id("checkout-place").waitFor();
+  await page.getByText("Mazza").first().waitFor();
+  await id("checkout-confirm").filter({ hasText: "·" }).waitFor();
+});

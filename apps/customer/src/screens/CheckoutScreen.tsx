@@ -30,6 +30,7 @@ import { orderLeaves } from "../cartSync";
 import { alone, answerAttempt, cartKept, cartStorageKey, forgetAttempt, load, lostAttempt, saveAttempt } from "../storage";
 import { Field } from "../form";
 import type { ViewNode } from "../identity";
+import { useArea } from "../area";
 import { arDigits, money, piecesText } from "../format";
 import type { OpenStore } from "../model";
 import type { AccountApi } from "../useAccount";
@@ -84,8 +85,11 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const [places, setPlaces] = useState<Places | null>(null);
   const [placesError, setPlacesError] = useState<string | null>(null);
   const fixed = reorder?.draft ?? null;
-  const [province, setProvince] = useState(fixed?.province ?? "");
-  const [area, setArea] = useState(fixed?.area ?? "");
+  const [picked, setPicked] = useState(fixed ? { province: fixed.province, area: fixed.area } : null);
+  // The area she already gave in the store or the cart is not asked for twice, while the server still lists it.
+  const { chosen } = useArea(code);
+  const known = chosen && !!places?.provinces.find((p) => p.id === chosen.province)?.areas.some((a) => a.id === chosen.area && a.served);
+  const { province, area } = picked ?? (known ? chosen : { province: "", area: "" });
   const [door, setDoor] = useState(!!fixed?.door);
   const [form, setForm] = useState<ContactForm>(() => (fixed ? draftForm(fixed) : emptyForm()));
   const [errors, setErrors] = useState<ContactErrors>({});
@@ -280,7 +284,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     if (lines) cart.dispatch({ type: "replace", cart: sent.reorder ? addToCart(cart.cart, store, lines).cart : { ...cart.cart, lines, updated_at: Date.now() } });
     // The form she had filled in comes back to the page it was for: not to another store's, another order's «أعد الطلب», or
     // this one's for an area she chose since.
-    if (draft && sent.code === code && (!fixed || (sent.reorder === fixed.order && draftStillFits(sent, { area: fixed.area, base: fixed.quote.quote.id })))) { setProvince(draft.province); setArea(draft.area); setDoor(draft.door); setForm(draft.form); }
+    if (draft && sent.code === code && (!fixed || (sent.reorder === fixed.order && draftStillFits(sent, { area: fixed.area, base: fixed.quote.quote.id })))) { setPicked({ province: draft.province, area: draft.area }); setDoor(draft.door); setForm(draft.form); }
     await settled(sent);
     setRound((n) => n + 1);
     if (lines) refreshStore();
@@ -436,7 +440,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
                 <View ref={place}><PlacePicker testID="checkout-place" province={province} area={area} labels={placeWords}
                   provinces={places.provinces.map((p) => ({ id: p.id, name: p.name }))}
                   areas={places.provinces.flatMap((p) => p.areas.map((a) => ({ id: a.id, name: a.name, province_id: p.id })))}
-                  onChange={(p, a) => { setProvince(p); setArea(a); setNotice(null); }} bottomInset={insets.bottom} /></View>
+                  onChange={(p, a) => { setPicked({ province: p, area: a }); setNotice(null); }} bottomInset={insets.bottom} /></View>
                 {areaInfo && !areaInfo.served && <Message tone="danger" text={`لا يصل التوصيل إلى ${areaInfo.name} الآن. اختر منطقة أخرى.`} />}
                 {areaInfo?.served && <T size={13} color={theme.inkSoft}>
                   {shipping ? `يُشحن عبر ${areaInfo.shipping_company ?? "شركة الشحن"} · أجرة ${money(areaInfo.fee)}` : `أجرة المنطقة ${money(areaInfo.fee)}`}
