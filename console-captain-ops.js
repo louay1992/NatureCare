@@ -315,21 +315,30 @@ export function captainOps(ctx){
   }catch(e){if(read===reads[route]&&session===ctx.session())st.error=e.message||'تعذر التحميل.';}
   finally{if(read===reads[route]&&session===ctx.session()){st.loading=false;paint(route);}}
  }
- async function loadSummary(){
-  if(!state.user)return;
-  const read=++summaryRead,session=ctx.session();
+ async function readSummary(){
   const [d,r,f]=await Promise.allSettled([backend.decisions('open',0),backend.rounds(null,'submitted',0),backend.followups('overdue',0)]);
-  if(read!==summaryRead||session!==ctx.session())return;
   const count=(x,pick)=>x.status==='fulfilled'&&x.value&&!Array.isArray(x.value)?Number(pick(x.value))||0:0;
   // A failed read is reported once at the top of the home page (error), never shown as zero; a server without the
   // feature is not a failure.
   // How long the oldest overdue postponement has waited: exact only when every overdue row is on the first page.
   const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
   const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
-  state.captainOps.summary={decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,error:[d,r,f].some(x=>x.status==='rejected'&&!/could not find|PGRST202|schema cache/i.test(x.reason?.message||''))};
+  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,error:[d,r,f].some(x=>x.status==='rejected'&&!/could not find|PGRST202|schema cache/i.test(x.reason?.message||''))};
+ }
+ async function loadSummary(){
+  if(!state.user)return;
+  const read=++summaryRead,session=ctx.session(),summary=await readSummary();
+  if(read!==summaryRead||session!==ctx.session())return;
+  state.captainOps.summary=summary;
   const slot=document.querySelector('[data-captain-ops-slot]');
   if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=opsHomePanel(state.captainOps.summary);
   ctx.homeChanged?.();
+ }
+ // The same counts for the live home page, which draws them where they stand (console-home-live.js).
+ async function quietSummary(){
+  const read=summaryRead,summary=await readSummary();
+  if(summary.error)throw Error('تعذّر تحميل متابعة الكباتن.');
+  return ()=>{if(read===summaryRead)state.captainOps.summary=summary;};
  }
  const row=(route,id)=>slice(route).result?.rows?.find(x=>x.id===id);
  function setFilter(route,value){
@@ -390,5 +399,5 @@ export function captainOps(ctx){
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
- return {load,loadSummary,click,submit};
+ return {load,loadSummary,quietSummary,click,submit};
 }
