@@ -94,7 +94,7 @@ export function CourierDeposit({ service, owner, balance, origin, front, hidden,
     try {
       const result = operation === "save"
         ? await service.save(draft.id, amount, draft.area, draft.name.trim(), localPhone(draft.phone), draft.note.trim() || null, draft.revision)
-        : operation === "cancel" ? await service.cancel(order!.id, "ألغت المسوّقة الطلب قبل التسليم") : await service.simulateReceipt!(order!.id);
+        : operation === "cancel" ? await service.cancel(order!.id, "ألغت صاحبة الطلب الإيداع قبل التسليم") : await service.simulateReceipt!(order!.id);
       setOrder(result); setAction("status"); drafts.delete(owner); changed();
     } catch (e) {
       fail(e instanceof Error && e.message ? e.message : "تعذّر التحقق من حالة الطلب، أعيدي فتح الإيداع قبل تسليم النقد.");
