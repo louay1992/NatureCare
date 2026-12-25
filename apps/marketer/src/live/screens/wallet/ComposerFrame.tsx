@@ -382,7 +382,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
           <LinearGradient colors={[color.heroFrom, color.heroFrom]} style={styles.bar}
             onLayout={(event) => { const height = Math.round(event.nativeEvent.layout.height); setBarHeight((current) => (current === height ? current : height)); }}>
             <View style={styles.titleRow}>
-              {strip?.deposit && condensed ? <View style={styles.flex} testID="deposit-compact" accessible accessibilityLabel={strip.lead.label}>
+              {strip?.deposit && condensed ? <View style={styles.flex} testID="deposit-compact" accessible accessibilityLabel={strip.hidden ? strip.lead.label : strip.lead.label + " " + formatMoney(strip.lead.value ?? 0)}>
                 <Txt kind="caption" tone="onHero" numberOfLines={1}>{strip.lead.label}</Txt>
                 <PumpCounter value={strip.lead.value ?? 0} drum hidden={strip.hidden} color={color.onHero} size={16} shade={color.heroFrom} />
               </View> : <View accessible accessibilityRole="header" accessibilityLabel={compact && steps.length > 1 ? `${title}، ${stepCaption(step, steps)}` : title} style={styles.flex}>
@@ -437,7 +437,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
           </ComposerMode.Provider>
           </KeyboardFocus.Provider>
           {/* Floating, only the footer's own controls take touches: the fade above them lets the content be scrolled. */}
-          <View testID="composer-footer" pointerEvents={floating ? "box-none" : "auto"}
+          {!(strip?.deposit && condensed) && <View testID="composer-footer" pointerEvents={floating ? "box-none" : "auto"}
             onLayout={(event) => { const height = Math.round(event.nativeEvent.layout.height); setFooterHeight((current) => (current === height ? current : height)); }}
             style={[styles.footer, compact && styles.footerCompact, floating && styles.footerFloating]}>
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.footerSurface, surfaceFace]} />
@@ -446,7 +446,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
             </Animated.View>
             {docked && <Animated.View onLayout={(event) => measureAccessory(event.nativeEvent.layout.height)} exiting={FadeOut.duration(100).reduceMotion(ReduceMotion.System)}><Landing {...dockIn} testID="composer-accessory">{accessory}</Landing></Animated.View>}
             {footer}
-          </View>
+          </View>}
         </View>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, veil]}>
           <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />

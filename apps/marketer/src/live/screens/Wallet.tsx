@@ -288,6 +288,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
           deposit={forPickups === pickups && (deposits?.enabled || openDeposits.length) && !unavailable ? () => openComposer(false, { existing: openDeposits[0] }) : undefined}
           pending={!!pending} disabledReason={disabledReason} open={openComposer} grab={dismissHint} settled={hint} />
         {unavailable && forPickups === pickups && <Banner tone="warning" message="تعذّر تحديث طلبات الإيداع." action={{ title: "إعادة المحاولة", onPress: reload }} />}
+        {!forPickups && !!statement && deposits?.courier_open && <Banner tone="info" animate={false} message="إيداع نقدي · بانتظار المندوب"
+          action={{ title: "متابعة الطلب", onPress: () => openComposer(false, { courier: true }) }} />}
         {!forPickups && !!statement && openDeposits.map(item => <Banner key={item.id} tone="info" animate={false}
           message={`إيداع شام كاش · ${money(item.amount)} · ${paymentTitle(item)}`}
           action={{ title: "متابعة الطلب", onPress: () => openComposer(false, { existing: item }) }} />)}

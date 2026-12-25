@@ -478,6 +478,11 @@ begin
   perform pg_advisory_xact_lock(61372,hashtext(a.user_id::text));
   select * into d from naturecare_private.invest_deposits where id=p_id for update;
   if not found and p_revision is null then
+    -- Parallel entry points have distinct request ids. Reuse an identical open dispatch under the same user lock.
+    select * into d from naturecare_private.invest_deposits t where t.user_id=a.user_id and t.financial_member=member
+      and t.status='pending' and t.channel='captain_cash' and row(t.amount,t.area_id,t.contact_name,t.contact_phone,t.note)
+      is not distinct from row(p_amount,p_area,btrim(p_name),btrim(p_phone),memo) for update;
+    if found then return naturecare_private.invest_deposit_json(d.id); end if;
     perform public.invest_cash_deposit_submit(p_id,p_amount,p_area,p_name,p_phone,memo);
     update naturecare_private.invest_deposits set financial_member=member where id=p_id and user_id=a.user_id
       and status='pending' and channel='captain_cash' returning * into strict d;

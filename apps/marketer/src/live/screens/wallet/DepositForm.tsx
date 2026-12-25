@@ -142,7 +142,7 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
             <Row label="مبلغ التحويل" value={money(amount)} strong />
             <Row label="أجرة الإيداع" value={money(0)} />
             <Row label="صافي الإيداع" value={money(amount)} strong tone="brand" />
-            <Row label="المتاح بعد الاعتماد" value={money(projected)} />
+            <Row label="الرصيد المالي بعد الاعتماد" value={money(projected)} />
           </Card>
           <Txt kind="small" tone="soft">بعد التأكيد سيظهر رمز دفع خاص بهذا الطلب. لا يتغيّر رصيدك حتى التحقّق من وصول الحوالة.</Txt>
           {!submitted && <Button title="تعديل المبلغ" variant="secondary" disabled={busy} onPress={back} />}

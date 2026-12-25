@@ -75,6 +75,10 @@ async function run(browser, kind, width, reduced, manual = false) {
         await page.waitForTimeout(700);
         const drum = await (await id("deposit-compact").count() ? id("deposit-compact") : id("composer-strip")).boundingBox();
         assert(drum && drum.height > 15 && drum.y >= 0 && drum.y + drum.height <= page.viewportSize().height - height);
+        const field = await input.boundingBox();
+        const footer = await id("composer-footer").boundingBox({ timeout: 250 }).catch(() => null);
+        assert(field && field.y >= drum.y + drum.height - 1 && field.y + field.height <= (footer?.y ?? page.viewportSize().height - height) + 1,
+          JSON.stringify({ width, height, field, footer, drum }));
         await shot("keyboard-" + height);
       }
       await page.evaluate(() => window.dispatchEvent(new CustomEvent("naturecare:keyboard", { detail: { height: 0 } })));

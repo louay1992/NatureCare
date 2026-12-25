@@ -472,7 +472,7 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
           <Line label="سبب التصحيح" value={deposit.reversed?.reason?.trim() || "لم يُذكر سبب."} />
           <Line label="القناة" value={channelName(deposit.channel)} />
           <Divider dashed />
-          <TermLine text="صحّحت الإدارة هذا الإيداع بعد تأكيده: قيد «تصحيح إيداع» في سجل المحفظة يبيّن ما خُصم ورصيدكِ بعده." />
+          <TermLine text={deposit.financial ? "صحّحت الإدارة هذا الإيداع في كشف الرصيد المالي." : "صحّحت الإدارة هذا الإيداع بعد تأكيده: قيد «تصحيح إيداع» في سجل المحفظة يبيّن ما خُصم ورصيدكِ بعده."} />
         </ReceiptPaper>
       ) : confirmed ? (
         <ReceiptPaper testID="invest-deposit-receipt" fresh={firstConfirmed && !corrected} title={label} reference={deposit.reference}>

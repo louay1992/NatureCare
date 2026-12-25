@@ -216,6 +216,9 @@ test('incoming transfer accounting on the full migration chain', async t => {
     const after = await call('cap1', 'select captain_payment_requests()');
     assert.deepEqual([after.balance.delivery, after.balance.shipping], [due, 40]);
     assert.equal(await ledger(c, cap), due + 40);
+    const small = await create('cap1', 'captain', 762, 10, { scope: 'shipping' });
+    await assert.rejects(create('cap1', 'captain', 763, 10, { scope: 'delivery' }), /بالقيمة نفسها/);
+    await pay('cap1', 'cancel', { id: small.id });
   });
 
   await t.test('COD never auto-confirms during review, the legacy checkout command cannot convert it to cash', async () => {
@@ -338,15 +341,23 @@ test('incoming transfer accounting on the full migration chain', async t => {
     const d = await submitCash(787,20000);
     assert.equal(d.financial,true);
     assert.equal((await submitCash(787,20000)).id,d.id);
-    await assert.rejects(submitCash(788,20000),/مفتوح/);
+    assert.equal((await submitCash(788,20000)).id,d.id);
+    assert.equal((await pay('Mira','list',{})).courier_open,true);
+    await assert.rejects(submitCash(788,21000),/مفتوح/);
+    await assert.rejects(call('cap2',"select captain_confirm_invest_deposit($1,1,20000,null)",[d.id]),/غير موجود/);
     const edited = await submitCash(787,16000,d.revision);
     assert.equal(edited.id,d.id);
     await assert.rejects(submitCash(787,18000,d.revision),/تغيّر/);
     assert.equal(await c.balance('Mira'),before);
     const accept = (rev) => call('cap1',"select captain_confirm_invest_deposit($1,$2,15000,'استلام جزئي')",[d.id,rev]);
     await assert.rejects(accept(d.revision),/تغيّر/);
-    await accept(edited.revision); await accept(edited.revision);
+    const receipt = await accept(edited.revision);
+    assert.deepEqual(await accept(edited.revision),receipt);
+    assert.equal((await pay('Mira','list',{})).courier_open,false);
     assert.equal(await c.balance('Mira'),before+15000);
+    // The security-invoker balance intentionally hides courier cash from a marketer (even after reset role).
+    assert.equal(Number(await call('Mira','select captain_invest_deposits_net($1)',[cap])),0);
+    assert.equal(Number(await call('cap1','select captain_invest_deposits_net($1)',[cap])),15000);
     assert.equal(await balance(c,cap),due+15000);
     assert.equal(await ledger(c,cap),due+15000);
     assert.equal(await count('select count(*) n from naturecare_private.invest_entries where ref_id=$1',[d.id]),0);
@@ -356,6 +367,24 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(await c.balance('Mira'),before);
     assert.equal(await balance(c,cap),due);
     assert.equal(await ledger(c,cap),due);
+  });
+
+  if (existing) await t.test('two simultaneous courier entries return one pending request, never a second dispatch', async t => {
+    const { Client } = require('pg');
+    const actor = c.who('Mira');
+    const jobs = await Promise.all([id(790),id(791)].map(async key => {
+      const client = new Client({ connectionString: process.env.PG_TEST_URL });
+      await client.connect(); t.after(() => client.end());
+      await client.query("set statement_timeout='10s'; set role authenticated");
+      await client.query("select set_config('request.jwt.claims',$1,false)", [claims(actor.email, actor.uid)]);
+      return () => client.query("select financial_cash_deposit($1,18000,$2,'Mira','0900000201') d", [key,c.area]);
+    }));
+    const [one,two] = await Promise.all(jobs.map(run => run()));
+    const d = one.rows[0].d;
+    assert.equal(d.id,two.rows[0].d.id);
+    const cancelled = await call('Mira',"select invest_deposit_cancel($1,'إلغاء طلب الاختبار')",[d.id]);
+    assert.equal(cancelled.status,'cancelled');
+    await assert.rejects(call('cap1',"select captain_confirm_invest_deposit($1,1,18000,null)",[d.id]),/تغيّر/);
   });
 
   await t.test('one operation number claimed across all three paths pays only the coded sale', async t => {

@@ -93,7 +93,7 @@ export type Step = { label: string; state: "done" | "current" | "todo" | "proble
  * Cash: sent → with the captain → received. Sham Cash: request → her transfer → verification → approved.
  */
 export function depositSteps(deposit: Pick<Deposit, "channel" | "status">): Step[] {
-  const labels = deposit.channel === "shamcash" ? ["رقم الطلب", "تحويلكِ", "التحقق", "الاعتماد"] : ["إرسال الطلب", "استلام الكابتن", "الإضافة للمحفظة"];
+  const labels = deposit.channel === "shamcash" ? ["رقم الطلب", "تحويلكِ", "التحقق", "الاعتماد"] : ["إرسال الطلب", "استلام الكابتن", deposit.financial ? "الإضافة للرصيد المالي" : "الإضافة للمحفظة"];
   const at: Record<string, number> = deposit.channel === "shamcash"
     ? { awaiting_transfer: 1, needs_info: 2, pending_review: 2, confirmed: 4, rejected: 2, cancelled: 1 }
     : { pending: 1, confirmed: 3, declined: 1, cancelled: 1 };

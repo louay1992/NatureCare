@@ -113,7 +113,9 @@ begin
   select coalesce(jsonb_agg(naturecare_private.tsa_view(v)), '[]') into items from (
     select t.* from naturecare_private.tsa_intents t where t.actor=me and naturecare_private.tsa_allowed(t)
     order by (t.status in ('pending','review')) desc,t.created_at desc limit 30) v;
-  return jsonb_build_object('enabled',naturecare_private.tsa_enabled(),'items',items);
+  return jsonb_build_object('enabled',naturecare_private.tsa_enabled(),'items',items,
+    'courier_open',exists(select from naturecare_private.invest_deposits d where d.user_id=me
+      and d.channel='captain_cash' and d.status='pending' and d.financial_member is not null));
  end if;
  if p_action='get' then
   select t.* into i from naturecare_private.tsa_intents t
