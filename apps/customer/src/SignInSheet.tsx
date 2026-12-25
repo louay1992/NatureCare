@@ -94,7 +94,7 @@ export function SignInSheet({ open, close, storeName, done }: {
           <PrimaryButton label={busy ? "جارٍ الإرسال…" : "أرسل الرمز"} onPress={send} disabled={busy || !phone.trim()} testID="sign-in-send" />
         </>}
         {step.kind === "code" && <>
-          <T size={14}>أرسلنا رمزاً من 6 أرقام عبر {step.challenge.channel === "whatsapp" ? "واتساب" : "رسالة نصية"} إلى {step.challenge.phone}.</T>
+          <T size={14}>أرسلنا رمزاً من ٦ أرقام عبر {step.challenge.channel === "whatsapp" ? "واتساب" : "رسالة نصية"} إلى {step.challenge.phone}.</T>
           {!!step.challenge.demo_code && <View style={{ backgroundColor: theme.goldSoft, borderRadius: theme.radius.md, padding: 10 }} testID="sign-in-demo">
             <T size={13} bold color={theme.goldInk} center>رمز المعاينة التجريبي: {step.challenge.demo_code}</T>
           </View>}

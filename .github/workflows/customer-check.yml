@@ -81,13 +81,14 @@ jobs:
     # receipt; reorder: «أعد الطلب» and the error states; reconfirm: what changes while she orders; unseen: an order she has
     # not seen placed; shared: the same with another person or another tab on the device; kept: the store this device keeps for
     # the next visit; available: «أنا متاح الآن»; push: her order notifications, with the browser's Push API faked; look: the
-    # components against their recorded measures, and the cart on the smallest phones), each on
+    # components against their recorded measures, and the cart on the smallest phones; journey: the owner's acceptance
+    # journey as a guest), each on
     # its own local server, so none grows past the eight minutes a job may take.
     name: journeys in a browser (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
-        suite: [store, orders, reorder, reconfirm, unseen, shared, kept, available, push, look]
+        suite: [store, orders, reorder, reconfirm, unseen, shared, kept, available, push, look, journey]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:

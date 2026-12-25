@@ -416,7 +416,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
           {session && <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
             <T size={13} color={theme.inkSoft} testID="checkout-account" style={{ flex: 1 }}>
               {session.me.name} · {session.me.phone}{session.points.balance > 0
-                ? ` · نقاطك ${session.points.balance}${session.points.entries.some((e) => e.test) ? " (قيمة تجريبية)" : ""}` : ""}
+                ? ` · نقاطك ${arDigits(String(session.points.balance))}${session.points.entries.some((e) => e.test) ? " (قيمة تجريبية)" : ""}` : ""}
             </T>
             {/* Signing out first takes this browser's notifications off her account (up to a few seconds offline). */}
             <Press label={leaving ? "نخرجك من حسابك" : "الخروج من حسابي"} disabled={sending || leaving} testID="checkout-sign-out"
