@@ -143,6 +143,7 @@ import { useRoundUpdates } from "../services/useRoundUpdates";
 import { useCaptain } from "../services/useCaptain";
 import { api, ConflictError } from "../services/api";
 import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, RevisionSheet, WhatsAppSheet } from "./OpsSheets";
+import { ManagedPaymentSheet } from "./ManagedPaymentSheet";
 import { PaymentConfirmSheet, PaymentMethodSheet } from "./PaymentSheets";
 import type { PaymentResult } from "../services/api";
 import { damascusDay, followupsByOrder, groupByArea, unseen, isDue, isPostponedAway, type Decision, type Followup, type Operations } from "../domain/operations34";
@@ -166,6 +167,8 @@ import {
   statuses,
   statusLook,
   subscriptionTitle,
+  adminPayment,
+  canOpenPayment,
   awaitingPayment,
   cashDue,
   cardTime,
@@ -1203,7 +1206,7 @@ function AppContent() {
       );
       return;
     }
-    // A prepaid Sham Cash order is delivered after the captain confirms the money arrived (or changes the method).
+    // A managed payment must settle on the server. Delivery still requires a separate, deliberate action.
     if (status === "delivered" && awaitingPayment(o)) {
       setOverlay({ kind: "payment", order: o, forDelivery: true });
       return;
@@ -1359,7 +1362,7 @@ function AppContent() {
   }
   /** Applies a payment result to the order in the snapshot; a confirmation asked by a delivery continues to it. */
   function paymentSaved(o: Order, r: PaymentResult, forDelivery = false, message?: string) {
-    const next: Order = { ...o, payment_method: r.method, payment_status: r.status, paid_at: r.paid_at ?? (r.status === "paid" ? new Date().toISOString() : null),
+    const next: Order = { ...o, payment_method: r.method, payment_status: r.status, tsa_managed: r.tsa_managed === true, tsa_review: false, paid_at: r.paid_at ?? (r.status === "paid" ? new Date().toISOString() : null),
       ...(r.fulfillment === "shipping" && r.collection_fee !== undefined ? { collection_fee: r.collection_fee } : {}) };
     setOverlay(null);
     show(r.status === "paid" ? "تم تأكيد الدفع؛ لا تحصيل عند الباب" : r.changed === false ? "لم تتغير طريقة الدفع" : message || "تغيّرت طريقة الدفع وأُبلغت الإدارة والمسوّقة");
@@ -1367,6 +1370,7 @@ function AppContent() {
     // A shipping order's total and stage follow the method on the server (its fee, a new confirmation): read them back.
     if (r.fulfillment === "shipping") { void model.refresh(); return null; }
     void model.mutate(async () => null, (snap) => ({ ...snap, orders: snap.orders.map((x) => (x.id === o.id ? { ...x, ...next } : x)) }))
+      .then(() => { if (r.changed !== undefined || r.tsa_managed !== undefined) void model.refresh(); })
       .catch(() => void model.refresh());
     return null;
   }
@@ -2336,6 +2340,7 @@ function AppContent() {
     } else if (screen === "payment-requests") {
       page = (
         <PaymentRequestsScreen
+          api={api}
           key={data.owner}
           currency={currency}
           hidden={prefs.hideBalance}
@@ -2895,7 +2900,22 @@ function AppContent() {
       );
     }
     if (overlay.kind === "payment" || overlay.kind === "payment-method") {
-      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, close = () => setOverlay(null);
+      const o = data.orders.find((x) => x.id === overlay.order.id && x.captain_id === data.captain.id);
+      const close = () => setOverlay(null);
+      if (!o || (adminPayment(o) !== adminPayment(overlay.order)) ||
+        (adminPayment(o) && (!canOpenPayment(o) || o.content_revision !== overlay.order.content_revision ||
+          Number(overlay.order.total) !== Number(o.total) || o.payment_method !== overlay.order.payment_method ||
+          (overlay.kind === "payment-method" && (o.tsa_review || o.payment_status === "paid"))))) {
+        return <Sheet title="تغيّر الطلب" onClose={close}>
+          <Text>أغلق النافذة وراجع الطلب المحدّث قبل أي إجراء. لا تحصّل مبلغاً آخر.</Text>
+        </Sheet>;
+      }
+      if (overlay.kind === "payment" && adminPayment(o)) {
+        return <ManagedPaymentSheet request={api.tsaPayment} key={o.id} source={{ order: o, onMethod: () => setOverlay({ kind: "payment-method", order: o }) }}
+          hidden={prefs.hideBalance} readonly={model.readonly} onUpdated={() => { void model.refresh(); }} onClose={() => {
+            close(); void model.refresh();
+          }} />;
+      }
       return overlay.kind === "payment"
         ? <PaymentConfirmSheet key={o.id} order={o} currency={currency} forDelivery={overlay.forDelivery} onClose={close}
             onDone={(r) => {

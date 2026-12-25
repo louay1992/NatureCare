@@ -1,6 +1,4 @@
-// Door delivery and Sham Cash for the captain (owner batch, 2 December 2026; server 20261202150000):
-// «تأكيد الدفع» for a prepaid Sham Cash order (then nothing is collected at the door), and «تغيير طريقة الدفع», which
-// the administration and the marketer are told about. Custody is unchanged: the products stay owed to the company.
+// Legacy confirmations and payment-method selection. Managed orders use ManagedPaymentSheet instead.
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -8,7 +6,7 @@ import { Landing, ChoiceCards, SkeletonBlock, StateGlyph } from "@naturecare/ui"
 import type { ChoiceOption } from "@naturecare/ui";
 import { Button, Icon, Sheet, Text, toneColors, useTheme } from "./primitives";
 import { StateButton } from "./StateButton";
-import { doorLine, money, paymentLabels, paymentPills, type PaymentPill } from "../domain/model";
+import { adminPayment, paymentAction, doorLine, money, paymentLabels, paymentPills, type PaymentPill } from "../domain/model";
 import { methodChange, shippingMethodGlow, shippingMethodTitles, type MethodChange, type MethodQuote } from "../domain/shipping";
 import type { Order, PaymentMethod } from "../domain/types";
 import { api, type PaymentResult } from "../services/api";
@@ -42,11 +40,11 @@ export function PaymentPills({ order, onConfirm, testID }: { order: Order; onCon
   return (
     <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
       {pills.map(pill)}
-      {onConfirm && pills.some((p) => p.key === "awaiting") && (
-        <Pressable testID={"confirm-payment-" + order.id} accessibilityRole="button" accessibilityLabel={"تأكيد الدفع للطلب " + order.order_no} onPress={onConfirm}
-          hitSlop={{ top: 8, bottom: 8 }} style={({ pressed }) => [s.row, { gap: 5, minHeight: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: colors.action, opacity: pressed ? 0.75 : 1 }]}>
-          <Icon name="checkc" size={14} color="#fff" />
-          <Text style={{ fontSize: 12.5, lineHeight: 21, fontWeight: "700", color: "#fff" }}>تأكيد الدفع</Text>
+      {onConfirm && (adminPayment(order) || pills.some((p) => p.key === "awaiting")) && (
+        <Pressable testID={"confirm-payment-" + order.id} accessibilityRole="button" accessibilityLabel={paymentAction(order) + " للطلب " + order.order_no} onPress={onConfirm}
+          hitSlop={{ top: 8, bottom: 8 }} style={({ pressed }) => [s.row, { gap: 5, minHeight: 44, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.action, opacity: pressed ? 0.75 : 1 }]}>
+          <Icon name={adminPayment(order) ? "wallet" : "checkc"} size={14} color="#fff" />
+          <Text style={{ fontSize: 12.5, lineHeight: 21, fontWeight: "700", color: "#fff" }}>{paymentAction(order)}</Text>
         </Pressable>
       )}
     </View>
@@ -123,7 +121,6 @@ export function PaymentConfirmSheet({ order, currency, forDelivery, onClose, onD
 export function PaymentMethodSheet({ order, currency, onClose, onDone }: { order: Order; currency?: string; onClose: () => void; onDone: (r: PaymentResult, message?: string) => void }) {
   const { colors, s } = useTheme();
   const ship = order.fulfillment_type === "shipping";
-  const account = useAccount();
   const current = order.payment_method ?? "cash";
   const [method, setMethod] = useState<PaymentMethod>(current);
   const [note, setNote] = useState("");
@@ -144,7 +141,6 @@ export function PaymentMethodSheet({ order, currency, onClose, onDone }: { order
   const option = (key: PaymentMethod, detail: string, icon: string, extra: Partial<ChoiceOption<PaymentMethod>> = {}) => ({
     key, title: ship ? shippingMethodTitles[key] : paymentLabels[key], detail: key === current ? "الطريقة الحالية · " + detail : detail,
     icon: <Icon name={icon} size={18} color={colors.primary} />, testID: "method-" + key,
-    ...(!ship && key === "shamcash_prepaid" && key !== current && account === null ? { disabled: true, reason: "لا يوجد رمز شام كاش لحسابك" } : {}),
     ...extra,
   });
   const save = async () => {
@@ -169,11 +165,11 @@ export function PaymentMethodSheet({ order, currency, onClose, onDone }: { order
       {confirming && change ? <MethodConfirm change={change} from={ship ? shippingMethodTitles[current] : paymentLabels[current]} to={ship ? shippingMethodTitles[method] : paymentLabels[method]} /> : <>
         <ChoiceCards label="طريقة الدفع" value={method} testID="payment-methods" onChange={(k) => { setError(""); setConfirming(false); setMethod(k); request.current = randomUUID(); }} options={ship ? [
           option("cash", "يدفع الزبون الإجمالي لشركة الشحن عند الاستلام من فرعها.", "wallet", { glow: shippingMethodGlow.cash }),
-          option("shamcash_prepaid", "يحوّل الزبون لرمز شام كاش الإدارة قبل الشحن، وتؤكده الإدارة.", "hourglass", { glow: shippingMethodGlow.shamcash_prepaid }),
+          option("shamcash_prepaid", "يدفع الزبون للإدارة قبل الشحن. انتظر تأكيد وصول الحوالة.", "hourglass", { glow: shippingMethodGlow.shamcash_prepaid }),
         ] : [
           option("cash", "يدفع الزبون نقداً عند التسليم.", "wallet"),
-          option("shamcash_cod", "يحوّل الزبون لحسابك عند التسليم.", "wallet"),
-          option("shamcash_prepaid", "يحوّل الزبون قبل التوصيل، ثم تؤكد الدفع.", "hourglass"),
+          option("shamcash_cod", "يدفع الزبون عند الباب عبر شام كاش وفق وجهة الطلب.", "wallet"),
+          option("shamcash_prepaid", "يحوّل الزبون قبل التوصيل. انتظر تأكيد وصول الحوالة.", "hourglass"),
         ]} />
         {ship && method !== current && (quote === undefined
           ? <View testID="method-change-loading" accessibilityLabel="جارٍ حساب أثر التغيير" style={{ gap: 6 }}><SkeletonBlock height={16} width="60%" /><SkeletonBlock height={44} /></View>

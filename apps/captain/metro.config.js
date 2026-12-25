@@ -10,8 +10,14 @@ config.resolver.nodeModulesPaths=[...(config.resolver.nodeModulesPaths||[]),path
 // production included, resolves it to an empty module, so its code and fixture credentials are never shipped.
 const reviewBuild=process.env.EXPO_PUBLIC_PEER_REVIEW==="1";
 const galleryBuild=process.env.EXPO_PUBLIC_KIT_GALLERY==="1";
+const tsaReview=process.env.EXPO_PUBLIC_TSA_REVIEW==="1";
+if(tsaReview && (process.env.CONTEXT!=="deploy-preview" || process.env.CAPTAIN_WEB_DEPLOY_PREVIEW!=="1"))
+  throw Error("TSA review is reserved for isolated web previews");
 const upstream=config.resolver.resolveRequest;
 config.resolver.resolveRequest=(context,moduleName,platform)=>{
+  if(!tsaReview && moduleName==="./src/review/TsaCaptain")return {type:"empty"};
+  if(tsaReview && platform==="web" && ["expo-router/entry","./src/diagnostics","./src/services/push"].includes(moduleName))
+    return {type:"empty"};
   if(!reviewBuild&&/(^|\/)src\/review\/PeerReview$/.test(moduleName))return {type:"empty"};
   if(!galleryBuild&&/(^|\/)src\/review\/KitGallery$/.test(moduleName))return {type:"empty"};
   return upstream?upstream(context,moduleName,platform):context.resolveRequest(context,moduleName,platform);

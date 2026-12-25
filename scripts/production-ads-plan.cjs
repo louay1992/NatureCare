@@ -310,6 +310,8 @@ laterConsoleFiles.push('20261225120000_audit_log_read.sql');
 laterConsoleFiles.push('20261225210000_published_price_follow.sql', '20261225211000_seller_plan_library.sql',
   '20261225212000_team_pricing_library.sql', '20261225213000_seller_auto_pricing.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
+// TSA settlement depends on the later supervisor storefront and custody readers.
+laterConsoleFiles.push('20261225140000_tsa_incoming.sql', '20261225141000_tsa_accounting.sql');
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
   'ads_receipts', 'ads_action_requests', 'ads_page_events', 'ads_order_attribution', 'ads_meta_attempts',

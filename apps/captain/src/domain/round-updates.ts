@@ -43,7 +43,7 @@ export function roundUpdates(a:Frame,b:Frame,at:number):RoundUpdate[] {
         if(old.readiness!==next.readiness||old.eta!==next.eta)changes.push("تغيّر موعد أو جاهزية الزبون");
       }
       if(o.status!==n.status)changes.push(statuses[o.status].label+" ← "+statuses[n.status].label);
-      if(o.payment_method!==n.payment_method||o.payment_status!==n.payment_status)changes.push("تغيّر الدفع");
+      if(o.payment_method!==n.payment_method||o.payment_status!==n.payment_status||!!o.tsa_managed!==!!n.tsa_managed||!!o.tsa_review!==!!n.tsa_review)changes.push("تغيّر الدفع");
       if(o.customer_address!==n.customer_address||o.map_url!==n.map_url||o.area_id!==n.area_id)changes.push("تغيّر العنوان");
       if(productsChanged(o.order_items,n.order_items))
         changes.push("تغيّرت المنتجات");

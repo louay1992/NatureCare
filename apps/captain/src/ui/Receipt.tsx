@@ -4,7 +4,7 @@ import React, { useEffect } from "react";
 import { Animated, Easing, Platform, Share, View } from "react-native";
 import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
-import { cashDue, date, money } from "../domain/model";
+import { adminPayment, cashDue, date, money } from "../domain/model";
 import { orderOfferWage } from "../domain/offers";
 import { landRun, orderOfferRows, readOrderOffer } from "@naturecare/ui";
 import type { Order } from "../domain/types";
@@ -103,6 +103,7 @@ export function DeliveryReceipt({
           </View>
           <Text style={s.muted}>{order.customer_name}</Text>
           <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.field, marginVertical: 4 }} />
+          {adminPayment(order) && row("مدفوع للإدارة بشام كاش", money(order.total, currency))}
           {row("المبلغ المحصّل", money(cashDue(order), currency), true)}
           {/* The basket tier (stage C2): what the customer did not pay; the company bears it and his wage stays. */}
           {orderOfferRows(readOrderOffer(order)).map((r) => <React.Fragment key={r.key}>{row(r.label, money(-r.amount, currency))}</React.Fragment>)}
@@ -119,7 +120,7 @@ export function DeliveryReceipt({
         label="مشاركة الإيصال"
         onPress={() =>
           void Share.share({
-            message: `تم تسليم الطلب #${order.order_no} — ${order.customer_name}\nالمبلغ المحصّل: ${money(cashDue(order), currency)}\nالكابتن: ${captain}\n${date(at)}`,
+            message: `تم تسليم الطلب #${order.order_no} — ${order.customer_name}${adminPayment(order) ? "\nمدفوع للإدارة بشام كاش " + money(order.total, currency) : ""}\nالمبلغ المحصّل: ${money(cashDue(order), currency)}\nالكابتن: ${captain}\n${date(at)}`,
           }).catch(() => {})
         }
       />
