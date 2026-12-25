@@ -317,8 +317,8 @@ const adsTables = [
   'ads_ad_accounts', 'ads_ad_account_history', 'ads_launch_verifications',
 ];
 // Confirming a transfer precedes settling the verified amount. Both follow supervisor eligibility.
-laterConsoleFiles.push('20261226210000_tsa_transfer_report.sql');
-laterConsoleFiles.push('20261226210500_tsa_received_amount.sql');
+laterConsoleFiles.push('20261226235741_tsa_transfer_report.sql');
+laterConsoleFiles.push('20261226235742_tsa_received_amount.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
