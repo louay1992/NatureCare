@@ -2,7 +2,7 @@
 // (edit, copy, rename, delete) sits in one menu. Saving, editing or deleting a template never moves a price.
 import React, { useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
-import { BookMarked, Copy, MoreHorizontal, Pencil, Plus, Sparkles, TextCursorInput, Trash2, type LucideIcon } from "lucide-react-native";
+import { BookMarked, ChevronDown, Copy, MoreHorizontal, Pencil, Plus, Sparkles, TextCursorInput, Trash2, type LucideIcon } from "lucide-react-native";
 import { Landing, Toggle } from "@naturecare/ui";
 import { duration } from "@naturecare/ui/src/motion";
 import { ActionPressable } from "../../design/ActionPressable";
@@ -32,7 +32,7 @@ export function TemplateLibrary({ title, cards, now, auto, scope, categoryName, 
     <View style={styles.fill} testID="pricing-library">
       <PageHead title="قوالبي" note={title} onBack={onBack} />
       <FlatList data={cards} keyExtractor={card => card.id} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={notice || scope || auto?.active || auto?.stopped === "deleted" ? <View style={{ gap: space.md }}>
+        ListHeaderComponent={notice || scope || auto?.active || whyStopped[auto?.stopped ?? ""] ? <View style={{ gap: space.md }}>
           {notice && <Banner key={notice.message} tone={notice.tone} message={notice.message} action={notice.action} announce={notice.tone === "danger"} />}
           {auto && <AutoStatus auto={auto} now={now} />}
           {cards.length > 0 && scope}
@@ -50,10 +50,12 @@ export function TemplateLibrary({ title, cards, now, auto, scope, categoryName, 
   );
 }
 
+/** Stopped by something other than her own switch: she is told. */
+const whyStopped: Record<string, string> = { deleted: "قالبه حُذف", scope: "التصنيف المختار له حُذف" };
+
 function AutoStatus({ auto, now }: { auto: Auto; now: number }) {
   const c = usePalette(), corners = useCorners();
-  if (!auto.active && auto.stopped !== "deleted") return null;
-  if (!auto.active) return <Banner tone="info" message="توقّف تسعير المنتجات الجديدة لأن قالبه حُذف. أسعاركِ الحالية بقيت كما هي." />;
+  if (!auto.active) return whyStopped[auto.stopped ?? ""] ? <Banner tone="info" message={`توقّف تسعير المنتجات الجديدة لأن ${whyStopped[auto.stopped!]}. أسعاركِ الحالية بقيت كما هي.`} /> : null;
   const shown = auto.issues.slice(0, 3), more = auto.issues.length - shown.length;
   return (
     <View testID="pricing-auto" style={[styles.auto, { backgroundColor: c.brandSoft, borderRadius: corners.lg }]}>
@@ -100,8 +102,9 @@ function TemplateCard({ card, category, now, busy, waiting, done, open, other, o
         <View style={[styles.fill, { minWidth: 110 }]}>
           {onOpen ? <ActionPressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} testID={"pricing-more-" + card.id} onPress={onOpen} style={({ pressed }) => [styles.new, pressed && { opacity: 0.7 }]}>
             <Txt kind="small" tone="brand" style={styles.bold}>للمنتجات الجديدة</Txt>
+            <ChevronDown size={18} color={c.brand} aria-hidden style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }} />
           </ActionPressable> : null}
-          <Txt kind="caption" tone="faint">{agoText(card.lastUsed, now)}</Txt>
+          {(!auto || card.lastUsed) && <Txt kind="caption" tone="faint">{agoText(card.lastUsed, now)}</Txt>}
         </View>
         {legacy ? <Txt kind="caption" tone="soft">قالب قديم محفوظ لكِ</Txt>
           : <Button small title={current ? "إعادة التطبيق" : "تطبيق"} variant={current ? "secondary" : "primary"} testID={"pricing-use-" + card.id} loading={waiting} completed={done}
@@ -191,9 +194,9 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: space.lg, paddingBottom: space.xxl, gap: space.md },
   card: { borderWidth: 1, borderCurve: "continuous", padding: space.md, gap: space.sm },
   more: { width: touch, height: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.pill, marginTop: -6, marginLeft: -6 },
-  rates: { writingDirection: "ltr", textAlign: "right" },
+  rates: { writingDirection: "rtl", textAlign: "right" },
   tag: { paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill },
-  new: { minHeight: 40, justifyContent: "center" },
+  new: { ...rtlRow, minHeight: touch, gap: space.xs },
   auto: { padding: space.md, gap: space.sm },
   autoRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.md, gap: space.xs },
   action: { ...rtlRow, minHeight: touch + 4, gap: space.md, paddingHorizontal: space.md, borderRadius: radius.md },

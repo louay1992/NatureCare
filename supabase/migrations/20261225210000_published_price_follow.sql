@@ -26,11 +26,21 @@ begin
   end if;
 end $$;
 
--- One statement, one update of each store it touches, however many rows it saved.
+-- One statement, one update of each store it touches, however many rows it saved. On an update only a changed amount
+-- moves: holding or freeing a price writes the same row, and changes nothing for her customers.
 create function naturecare_private.showcase_follow_member() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare r record;
 begin
+  if tg_op = 'UPDATE' then
+    for r in select s.id store, pg_catalog.jsonb_object_agg(x.product_id, x.amount) saved
+      from moved x join was o on o.membership_id = x.membership_id and o.product_id = x.product_id and o.amount is distinct from x.amount
+      join public.marketer_memberships m on m.id = x.membership_id and m.status = 'approved'
+      join public.seller_stores s on s.seller_auth_id = m.auth_user_id and s.published_revision > 0 group by s.id order by s.id loop
+      perform naturecare_private.showcase_follow_prices(r.store, r.saved);
+    end loop;
+    return null;
+  end if;
   for r in select s.id store, pg_catalog.jsonb_object_agg(x.product_id, case when tg_op = 'DELETE' then null else x.amount end) saved
     from moved x join public.marketer_memberships m on m.id = x.membership_id and m.status = 'approved'
     join public.seller_stores s on s.seller_auth_id = m.auth_user_id and s.published_revision > 0 group by s.id order by s.id loop
@@ -42,6 +52,14 @@ create function naturecare_private.showcase_follow_supervisor() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare r record;
 begin
+  if tg_op = 'UPDATE' then
+    for r in select s.id store, pg_catalog.jsonb_object_agg(x.product_id, x.amount) saved
+      from moved x join was o on o.user_id = x.user_id and o.product_id = x.product_id and o.amount is distinct from x.amount
+      join public.seller_stores s on s.seller_auth_id = x.user_id and s.published_revision > 0 group by s.id order by s.id loop
+      perform naturecare_private.showcase_follow_prices(r.store, r.saved);
+    end loop;
+    return null;
+  end if;
   for r in select s.id store, pg_catalog.jsonb_object_agg(x.product_id, case when tg_op = 'DELETE' then null else x.amount end) saved
     from moved x join public.seller_stores s on s.seller_auth_id = x.user_id and s.published_revision > 0 group by s.id order by s.id loop
     perform naturecare_private.showcase_follow_prices(r.store, r.saved);
@@ -54,13 +72,13 @@ revoke all on function naturecare_private.showcase_follow_prices(uuid, jsonb), n
 create trigger showcase_follow_insert after insert on naturecare_private.marketer_saved_profits
   referencing new table as moved for each statement execute function naturecare_private.showcase_follow_member();
 create trigger showcase_follow_update after update on naturecare_private.marketer_saved_profits
-  referencing new table as moved for each statement execute function naturecare_private.showcase_follow_member();
+  referencing old table as was new table as moved for each statement execute function naturecare_private.showcase_follow_member();
 create trigger showcase_follow_delete after delete on naturecare_private.marketer_saved_profits
   referencing old table as moved for each statement execute function naturecare_private.showcase_follow_member();
 create trigger showcase_follow_insert after insert on naturecare_private.supervisor_saved_profits
   referencing new table as moved for each statement execute function naturecare_private.showcase_follow_supervisor();
 create trigger showcase_follow_update after update on naturecare_private.supervisor_saved_profits
-  referencing new table as moved for each statement execute function naturecare_private.showcase_follow_supervisor();
+  referencing old table as was new table as moved for each statement execute function naturecare_private.showcase_follow_supervisor();
 create trigger showcase_follow_delete after delete on naturecare_private.supervisor_saved_profits
   referencing old table as moved for each statement execute function naturecare_private.showcase_follow_supervisor();
 

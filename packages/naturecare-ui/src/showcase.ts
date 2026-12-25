@@ -273,7 +273,7 @@ export function summaryLines(changes: Omit<ShowcaseChanges, "count">, name: (id:
     out.push({ key: "withdrawn", title: `يختفي عن زبائنكِ ${productsCount(changes.withdrawn.length)}`,
       detail: changes.withdrawn.map(name).join("، "), meaning: "attention" });
   }
-  if (changes.arrangement) out.push({ key: "arrangement", title: "ترتيب المعرض", detail: "المثبّتة والمختارات والمجموعات والأقسام وعروضكِ كما رتّبتِها", meaning: "info" });
+  if (changes.arrangement) out.push({ key: "arrangement", title: "ترتيب المتجر", detail: "المثبّتة والمختارات والمجموعات والأقسام وعروضكِ كما رتّبتِها", meaning: "info" });
   if (changes.unpublished) {
     out.push({ key: "unpublished", title: `${productsCount(changes.unpublished)} ${NEEDS_PRICE} ولن ${changes.unpublished === 1 ? "يظهر" : "تظهر"}`,
       detail: "سعّريها من معرض المنتجات متى شئتِ.", meaning: "attention" });

@@ -37,7 +37,7 @@ async function seedPricing(db){
  await c.call('admin','select admin_save_product_options($1,$2::jsonb)',[own,JSON.stringify({option_name:'الحجم',options:[{id:own,value:'50 مل'},{value:'100 مل'},{value:'200 مل'}]})]);
  await c.raw('update products set price=round(price*1.7) where family_id=$1 and option_position=1',[own]);await c.raw('update products set price=round(price*2.8) where family_id=$1 and option_position=2',[own]);
  await c.call('admin','select admin_save_offer(null,$1::jsonb)',[JSON.stringify({title:'خصم الشتاء من NatureCare',description:'',kind:'discount',scope:'products',product_ids:[products[20],products[30]],
-  discount_type:'percent',discount_value:15,starts_at:new Date(Date.now()-864e5).toISOString(),ends_at:new Date(Date.now()+20*864e5).toISOString(),active:true})]);
+  discount_type:'percent',discount_value:15,starts_at:new Date(Date.now()-864e5).toISOString(),ends_at:new Date(Date.now()+80*864e5).toISOString(),active:true})]);
  // Lina and Rima sell in هدى's first team, Dana in her second; هدى sells to her own customers too.
  await c.marketer('m1',id(61),id(161),'لينا حداد','0911000080',c.teams.A,'sup');await c.marketer('m2',id(62),id(162),'ريما الشامي','0911000085',c.teams.A,'sup');
  await c.marketer('m3',id(63),id(163),'دانة العلي','0911000086',c.teams.C,'sup');
@@ -52,7 +52,7 @@ async function seedPricing(db){
  let s=await mine('select showcase_open()');
  s=await mine('select showcase_save($1::jsonb,$2)',[JSON.stringify({...s.draft,identity:{...s.draft.identity,display_name:'ركن لينا الطبيعي',bio:'أختار لكِ ما أستعمله بنفسي كل يوم.',welcome:'أهلاً بكِ في متجري',cover:'leaf'},
   picks:[a,b],collections:[{id:'glow',name:'إشراقة البشرة',product_ids:[a,b,d]}],routines:[{id:'night',name:'روتين المساء',note:'ثلاث خطوات قبل النوم.',steps:[{product_id:d,label:'تنظيف'},{product_id:a,label:'سيروم'},{product_id:b,label:'ترطيب'}]}],
-  offers:[{id:'oil-off',kind:'discount',product_id:b,discount_type:'amount',discount_value:60,ends_at:new Date(Date.now()+5*864e5).toISOString()}]}),s.draft_revision]);
+  offers:[{id:'oil-off',kind:'discount',product_id:b,discount_type:'amount',discount_value:60,ends_at:new Date(Date.now()+45*864e5).toISOString()}]}),s.draft_revision]);
  await mine('select showcase_publish($1)',[s.draft_revision]);
  const store=(await mine('select showcase_open()')).store.code;
  await c.db.exec('reset role');

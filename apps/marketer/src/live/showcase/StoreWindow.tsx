@@ -10,17 +10,21 @@
 // 28 points from the left as it opens and the one under it from the right as it returns, 280 ms; reduced motion shows it
 // at once.
 import React, { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Keyboard, Platform, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Landing, ScreenTransition } from "@naturecare/ui";
 import { duration } from "@naturecare/ui/src/motion";
 import { Button, Txt } from "../../design/kit";
+import { KeyboardFocus } from "../../design/KeyboardFocus";
+import { useReducedMotionSetting } from "../../design/motion";
 import { usePalette } from "../../design/Theme";
 import { font, space } from "../../design/tokens";
 import { PageHead, PricingWindow, type Origin, type WindowHandle } from "../pricing/Window";
 import { useStableCallback } from "../stable";
 import { rtlRow } from "../storefront/controls";
 import { parkedGallery, parkedProps } from "../storefront/galleryVisibility";
+import { useKeyboardReveal } from "../storefront/useKeyboardReveal";
 
+type List = React.ComponentRef<typeof ScrollView>;
 /** True: it answered Back. */
 type Back = () => boolean;
 const Pages = createContext<{ add: (back: Back) => () => void; back: () => void }>({ add: () => () => {}, back: () => {} });
@@ -80,19 +84,27 @@ export function PageLayers({ over, onBack, children }: { over?: { key: string; n
   );
 }
 
-/** A page's frame: the head with Back, what scrolls, and the action under it in the flow, so it never covers a row. */
+/** A page's frame: the head with Back, what scrolls, and the action under it in the flow, so it never covers a row. On the
+ *  phones the page ends on the keyboard, with the field she writes in and the action both above it (on the web the
+ *  window's KeyboardRoom does it). */
 export function StorePage({ title, note, trailing, footer, scroll = true, scrollRef, onScroll, testID, children }: {
   title: string; note?: string; trailing?: React.ReactNode; footer?: React.ReactNode; testID?: string; children: React.ReactNode;
   /** Off when the page brings a list of its own. */
-  scroll?: boolean; scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>; onScroll?: React.ComponentProps<typeof ScrollView>["onScroll"];
+  scroll?: boolean; scrollRef?: React.Ref<List>; onScroll?: React.ComponentProps<typeof ScrollView>["onScroll"];
 }) {
-  const c = usePalette(), back = useStoreBack();
+  const c = usePalette(), back = useStoreBack(), keyboard = useKeyboardReveal(useReducedMotionSetting());
+  const { frame, scroll: list, inset, reveal, settle } = keyboard;
+  useImperativeHandle(scrollRef, () => list.current!, [list]);
+  const moved = useStableCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => { keyboard.onScroll(event); onScroll?.(event); });
   return (
-    <View style={styles.fill} testID={testID}>
+    <KeyboardFocus.Provider value={reveal}>
+    <View ref={frame} style={[styles.fill, { paddingBottom: inset }]} testID={testID}>
       <PageHead title={title} note={note} onBack={back} trailing={trailing} testID="store-back" />
-      {scroll ? <ScrollView ref={scrollRef} onScroll={onScroll} scrollEventThrottle={16} style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">{children}</ScrollView> : children}
+      {scroll ? <ScrollView ref={list} onScroll={moved} onScrollEndDrag={moved} onMomentumScrollEnd={moved} scrollEventThrottle={16} onLayout={e => settle(e.nativeEvent.layout.height)}
+        style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">{children}</ScrollView> : children}
       {!!footer && <View style={[styles.foot, { borderColor: c.line, backgroundColor: c.ivory }]}>{footer}</View>}
     </View>
+    </KeyboardFocus.Provider>
   );
 }
 
@@ -109,8 +121,10 @@ export function useLeaveAsk(dirty: boolean) {
   return { asking: asking && dirty, stay: () => setAsking(false) };
 }
 
-export function LeaveAsk({ title, problem, onSave, onLeave, onStay }: {
+export function LeaveAsk({ title, problem, onSave, onDraft, onLeave, onStay }: {
   title: string; onSave: () => void; onLeave: () => void; onStay: () => void;
+  /** What is not complete can still be kept aside. */
+  onDraft?: () => void;
   /** Why it cannot be saved yet: then the way on is to finish it. */
   problem?: string;
 }) {
@@ -120,6 +134,7 @@ export function LeaveAsk({ title, problem, onSave, onLeave, onStay }: {
       {!!problem && <Txt kind="small" tone="soft">{problem}</Txt>}
       {problem ? <Button title="إكماله الآن" onPress={onStay} testID="store-leave-stay" /> : <Button title={title} onPress={onSave} testID="store-leave-save" />}
       <View style={[rtlRow, { gap: space.sm }]}>
+        {!!problem && onDraft && <Button small variant="ghost" title="حفظ مسوّدة" onPress={onDraft} style={styles.fill} testID="store-leave-draft" />}
         {!problem && <Button small variant="ghost" title="متابعة التعديل" onPress={onStay} style={styles.fill} testID="store-leave-stay" />}
         <Button small variant="ghost" title="خروج دون حفظ" onPress={onLeave} style={styles.fill} testID="store-leave-go" />
       </View>

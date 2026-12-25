@@ -84,7 +84,7 @@ test("the publish review reads in Arabic with counted products and prices from �
     prices: [{ id: "musk", from: 120, to: 125 }], withdrawn: ["soap"], arrangement: true, unpublished: 3 },
   (id) => ({ rose: "ماء الورد", oil: "زيت", musk: "مسك", soap: "صابون" })[id] ?? id, (n) => `${n} ل.س`);
   assert.deepEqual(lines.map((l) => l.title), ["هوية المعرض", "يظهر لزبائنكِ منتجان", "مسك", "يختفي عن زبائنكِ منتج واحد",
-    "ترتيب المعرض", "3 منتجات بحاجة لتسعير ولن تظهر"]);
+    "ترتيب المتجر", "3 منتجات بحاجة لتسعير ولن تظهر"]);
   assert.equal(lines[0].detail, "اسم المتجر، الغلاف");
   assert.equal(lines[2].detail, "120 ل.س ← 125 ل.س");
   assert.equal(productsCount(11), "11 منتجاً");

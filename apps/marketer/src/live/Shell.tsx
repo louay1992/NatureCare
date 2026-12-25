@@ -1328,8 +1328,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const version = `الإصدار ${Constants.expoConfig?.version ?? ""}`;
   // Stable identities (useStableCallback): the cards' memo holds, so a change elsewhere does not re-render every card.
   const openProduct = useStableCallback((p: Product) => push({ k: "product", id: p.id }));
+  const showAmounts = useStableCallback(() => { savePrefs({ ...prefs, hideAmounts: false }); openPricing("waiting"); });
   // Her store never sets a price: it sends her to the product's page, or to the list of what needs one.
-  const priceFromStore = useStableCallback((product?: Product, origin?: PricingOrigin) => { if (product) openProduct(product); else if (prefs.hideAmounts) go("products"); else openPricing("waiting", origin); });
+  const priceFromStore = useStableCallback((product?: Product, origin?: PricingOrigin) => { if (product) openProduct(product); else if (prefs.hideAmounts) toast.show({ title: "المبالغ مخفية", message: "يحتاج التسعير إلى إظهارها.", meaning: "attention",
+    action: { label: "إظهار المبالغ", onPress: showAmounts } }); else openPricing("waiting", origin); });
   // Both sellers open product offers in the same catalogue. Other leaders have a separate shop.
   function pickOffer(offer: Offer) {
     if (!personalMarketer) { push({ k: "personalShop" }); return; }

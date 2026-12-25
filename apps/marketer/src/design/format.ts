@@ -15,6 +15,8 @@ export function formatMoney(n: number) {
   // number is kept as one left-to-right run so the minus stays in front of it.
   return (v < 0 ? isolateLtr("-" + grouped(v, 2)) : grouped(v, 2)) + " ل.س";
 }
+/** An amount in a sentence that may wrap: the currency never parts from it («32,000» on one line, «ل.س» on the next). */
+export const keepTogether = (text: string) => text.replace(/ /g, "\u00A0");
 // The amount alone, for layouts that draw the currency in a smaller, lighter style next to it.
 export function formatAmount(n: number) {
   const v = Number(n);

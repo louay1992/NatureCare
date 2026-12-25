@@ -82,7 +82,7 @@ export function OfferEditor({ desk, offer, company, live, now: openedAt, onClose
   const canSave = !problem && (dirty || !!offer?.draft || !offer), canDraft = !!built && !live && !offer?.draft;
 
   const footer = leave.asking
-    ? <LeaveAsk title={problem ? "" : "حفظ العرض"} problem={problem || undefined} onSave={() => save(false)} onLeave={onClose} onStay={leave.stay} />
+    ? <LeaveAsk title={problem ? "" : "حفظ العرض"} problem={problem || undefined} onSave={() => save(false)} onDraft={canDraft || (offer?.draft && !!built) ? () => save(true) : undefined} onLeave={onClose} onStay={leave.stay} />
     : <>
       {f && f.pays != null && !missing && <Figures f={f} desk={desk} bad={!!problem} />}
       <View style={[rtlRow, { gap: space.sm, alignItems: "stretch" }]}>

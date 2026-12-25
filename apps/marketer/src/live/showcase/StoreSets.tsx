@@ -109,7 +109,7 @@ function CollectionEditor({ desk, given, onClose }: { desk: StoreDesk; given?: S
   const room = SHOWCASE_LIMITS.collectionProducts - ids.length;
   const leave = useLeaveAsk(dirty && !picking);
   const save = () => {
-    if (nameBad || idsBad) { setTried(true); return; }
+    if (nameBad || idsBad) { setTried(true); if (nameBad) hold.scrollRef.current?.scrollTo({ y: 0, animated: true }); return; }
     const result = saveCollection(desk.draft, { id, name: name.trim(), product_ids: ids, cover: cover || null });
     if (result.refused) { desk.say({ ok: false, title: "لم تُحفظ المجموعة", message: result.refused }); return; }
     desk.commit(result.draft);
@@ -222,7 +222,7 @@ function RoutineEditor({ desk, given, onClose }: { desk: StoreDesk; given?: Show
         <Group label={`الخطوات ${steps.length} من ${SHOWCASE_LIMITS.routineSteps}`} note={steps.length ? "افتحي خطوة لتسميتها أو استبدالها، واضغطي مطوّلاً واسحبي للترتيب." : "أضيفي المنتجات بالترتيب الذي تُستعمل به."}>
           {steps.length > 0 && <SortableList testID="showcase-routine-step" haptic={haptic} rowHeight={80} arrows={wide} accessibilityLabel="خطوات الروتين" openKey={open} onToggle={k => setOpen(o => o === k ? null : k)} onShift={hold.shift}
             rows={steps.map((s, i) => { const bad = placeNote(desk, s.product_id); return { key: s.product_id, title: s.label.trim() || nameOf(desk, s.product_id), lines: s.label.trim() && !bad ? 1 : 2, sub: bad || (s.label.trim() ? nameOf(desk, s.product_id) : undefined), alert: !!bad,
-              leading: <StepMark at={i} count={steps.length} card={<PickPhoto card={cardIn(desk, s.product_id)} size={52} />} /> }; })}
+              leading: <StepMark at={i} count={steps.length} open={steps.findIndex(x => x.product_id === open)} card={<PickPhoto card={cardIn(desk, s.product_id)} size={52} />} /> }; })}
             onMove={(from, to) => setSteps(x => moveItem(x, from, to))} onRemove={take}
             panel={x => { const at = steps.findIndex(s => s.product_id === x); return (
               <View style={[styles.stepPanel, { borderColor: c.line }]}>
@@ -245,14 +245,15 @@ function RoutineEditor({ desk, given, onClose }: { desk: StoreDesk; given?: Show
 }
 
 /** The step's number on the line that joins it to the ones before and after, and its product's photo. */
-function StepMark({ at, count, card }: { at: number; count: number; card: React.ReactNode }) {
+/** The step's number on the line that joins the steps; the line rests where an open step's own fields stand between them. */
+function StepMark({ at, count, open, card }: { at: number; count: number; open: number; card: React.ReactNode }) {
   const c = usePalette();
   return (
     <View style={[rtlRow, { gap: space.sm, alignSelf: "stretch", alignItems: "center" }]}>
       <View style={styles.rail}>
-        <View style={[styles.link, { marginTop: -4, backgroundColor: at ? c.brand : "transparent" }]} />
+        <View style={[styles.link, { marginTop: -4, backgroundColor: at && open !== at - 1 ? c.brand : "transparent" }]} />
         <View style={[styles.number, { backgroundColor: c.brand }]}><Txt kind="small" numeric style={{ color: c.onBrand, fontFamily: font.bold }}>{at + 1}</Txt></View>
-        <View style={[styles.link, { marginBottom: -4, backgroundColor: at < count - 1 ? c.brand : "transparent" }]} />
+        <View style={[styles.link, { marginBottom: -4, backgroundColor: at < count - 1 && open !== at ? c.brand : "transparent" }]} />
       </View>
       {card}
     </View>

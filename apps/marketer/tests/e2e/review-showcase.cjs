@@ -316,7 +316,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   assert.ok((await page.getByTestId("arrange-categories-c2").boundingBox()).y < before, "the moved category is drawn in its new place, above");
   // A section dragged by long press: «مختاراتي» (first) to the third place.
   const row = page.getByTestId("arrange-sections-picks");
-  // In a short window (landscape) the sheet has scrolled to the category it moved: bring the row back under the finger.
+  // In a short window (landscape) the page has scrolled to the category it moved: bring the row back under the finger.
   await row.scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
   const box = await row.boundingBox();
@@ -341,7 +341,8 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByRole("button", { name: "نقل للأعلى: مختاراتي", exact: true }).click();
   await page.waitForTimeout(300);
   assert.deepEqual(fixture.state.draft.sections, ["picks", "routines", "collections", "offers", "categories"]);
-  await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
+  await page.getByTestId("store-back").click();
+  await page.getByTestId("store-arrange").waitFor({ state: "detached" });
   mark("sections and categories reorder by long-press drag and by their arrows; each move is saved in the draft");
 
 
@@ -469,7 +470,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   assert.deepEqual(fixture.state.published.offers.map((o) => o.product_id), ["p1"], "her offers that hold are published");
   mark("the review lists every change; publishing returns to the customer's view with nothing left to publish");
 
-  await page.getByRole("button", { name: "بطاقة المعرض للمشاركة", exact: true }).click();
+  await page.getByRole("button", { name: "بطاقة المتجر للمشاركة", exact: true }).click();
   await page.getByTestId("showcase-share-qr").waitFor();
   await page.waitForTimeout(800);
   await fits("showcase-share-card");

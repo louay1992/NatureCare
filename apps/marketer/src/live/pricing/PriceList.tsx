@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Pin, PinOff } from "lucide-react-native";
 import { Segmented } from "@naturecare/ui";
-import { formatMoney } from "../../design/format";
+import { formatMoney, keepTogether } from "../../design/format";
 import { Banner, Button, Empty, Txt } from "../../design/kit";
 import { usePalette } from "../../design/Theme";
 import { font, radius, space } from "../../design/tokens";
@@ -47,7 +47,8 @@ export function PriceList({ data, catalog, first, busy, busyId, notice, onPin, o
   );
 }
 
-const range = (a: number, b: number) => a === b ? formatMoney(a) : `${formatMoney(a)} – ${formatMoney(b)}`;
+const amount = (n: number) => keepTogether(formatMoney(n));
+const range = (a: number, b: number) => a === b ? amount(a) : `${amount(a)} – ${amount(b)}`;
 
 const Row = React.memo(function Row({ row, group, busy, waiting, onPin, onOpen }: {
   row: PricedRow; group: Exclude<Group, "priced">; busy: boolean; waiting: boolean; onPin: (row: PricedRow, pinned: boolean) => void; onOpen: (product: Product) => void;

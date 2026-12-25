@@ -282,7 +282,7 @@ export type Card = Tiers & {
   /** An older team package this screen cannot open (one flat rate, or an old curve). */
   legacy?: string;
 };
-export const rateSummary = (values: number[]) => values.map(v => String(v)).join(" · ") + " %";
+export const rateSummary = (values: number[]) => values.join(" · ") + "%";
 
 export function sellerCards(d: SellerDesk, desk: Desk): Card[] {
   return d.templates.map(t => ({ ...t, category: undefined, lastUsed: t.last_used_at ?? null,

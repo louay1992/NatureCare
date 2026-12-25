@@ -75,6 +75,17 @@ const LIMITS=[1000,2000,3000,4000,5000], TEN=[10,9,8,7,6,5], TWELVE=[12,11,10,9,
   assert.deepEqual((await c.raw('select state,reason from naturecare_private.seller_auto_results where product_id=$1',[id(700)]))[0],{state:'skipped',reason:'already'});
   console.log('ok  the pricing of a new product never writes over the price she is saving');
 
+  // She turns it off while the job starts: the job waits for her and prices nothing behind her back.
+  await c.raw("insert into products(id,name,price,cost,marketer_points,category_id,marketer_profit_cap,app_published,active) values($1,'New',200,1,0,$2,20,true,true)",[id(701),category]);
+  await c.raw("update naturecare_private.new_products set available_at=now()-interval '11 minutes' where product_id=$1",[id(701)]);
+  await a.query('begin');await call(a,`select seller_auto_pricing_set('{"active":false}')`);
+  const late=main.query('call naturecare_private.seller_auto_tick()');
+  await delay(300);await a.query('commit');await late;
+  assert.equal((await amounts())[id(701)],undefined);
+  assert.deepEqual((await c.raw('select state,reason from naturecare_private.seller_auto_results where product_id=$1',[id(701)]))[0],{state:'skipped',reason:'off'});
+  console.log('ok  what she turns off while the job starts is not priced');
+  await c.raw('delete from products where id=$1',[id(701)]);
+
   await c.raw(`insert into products(id,name,price,cost,marketer_points,category_id,marketer_profit_cap,app_published,active)
    select md5('x'||i)::uuid,'Item '||i,200,1,0,$1,20,true,true from generate_series(1,${EXTRA}) i`,[category]);
   // 220 at 10% is 22 for each new one; the two first are 3 and 6 now, the new product 1.

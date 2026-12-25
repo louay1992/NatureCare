@@ -101,12 +101,24 @@ create trigger follow_auto_template after update or delete on naturecare_private
 create function naturecare_private.seller_auto_stop(p_actor uuid, p_reason text) returns void
 language plpgsql set search_path = '' as $$
 begin
+  -- A run in the middle of this seller ends first: what it priced is priced, and what it did not is said here.
+  perform 1 from naturecare_private.seller_auto_pricing a where a.actor = p_actor for update;
   insert into naturecare_private.seller_auto_results(actor, product_id, state, reason)
     select a.actor, e.product_id, 'skipped', p_reason from naturecare_private.seller_auto_pricing a
     join naturecare_private.new_products e on e.finished_at is null and e.available_at >= a.activated_at where a.actor = p_actor and a.active
     on conflict do nothing;
   update naturecare_private.seller_auto_pricing set active = false, stopped = p_reason, changed_at = pg_catalog.clock_timestamp() where actor = p_actor and active;
 end $$;
+
+-- The category she chose is deleted: its pricing stops. It never widens to the whole catalogue.
+create function naturecare_private.seller_auto_scope_gone() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform naturecare_private.seller_auto_stop(a.actor, 'scope') from naturecare_private.seller_auto_pricing a where a.scope = old.id and a.active;
+  return old;
+end $$;
+create trigger seller_auto_scope_gone before delete on public.product_categories
+  for each row execute function naturecare_private.seller_auto_scope_gone();
 
 -- Who still waits for which product: turned on before the product became available, with no final result.
 create function naturecare_private.seller_auto_pending(p_actor uuid default null, p_team uuid default null)
@@ -116,7 +128,9 @@ language sql stable set search_path = '' as $$
   from naturecare_private.new_products e
   join public.products p on p.id = e.product_id
   join naturecare_private.seller_auto_pricing a on a.active and a.activated_at <= e.available_at and (a.scope is null or a.scope = p.category_id)
-  left join lateral (select x.id, x.team_id from public.marketer_memberships x where x.auth_user_id = a.actor and x.status = 'approved' order by x.id limit 1) m on true
+  -- She sells for a team by the same conditions as member_id(): a stopped account or team is never read as, nor priced for.
+  left join lateral (select x.id, x.team_id from public.marketer_memberships x join public.sales_teams g on g.id = x.team_id and g.active
+    join public.marketers k on k.id = x.marketer_id and k.active where x.auth_user_id = a.actor and x.status = 'approved' order by x.id limit 1) m on true
   left join naturecare_private.seller_auto_results r on r.actor = a.actor and r.product_id = e.product_id
   where e.finished_at is null and e.available_at <= pg_catalog.now() - interval '10 minutes' and (p_actor is null or a.actor = p_actor)
     and (p_team is null or (m.team_id = p_team and a.actor in (select t.auth_user_id from public.marketer_memberships t where t.team_id = p_team and t.status = 'approved')))
@@ -138,6 +152,19 @@ create function naturecare_private.seller_auto_price(p_team uuid, p_actor uuid) 
 language plpgsql security definer set search_path = '' as $$
 declare work jsonb; ids uuid[]; viewer uuid; prices jsonb; done integer;
 begin
+  -- The job has no session, so a restore, which ends the sessions older than it, does not end the job: it says it is of
+  -- now, for this transaction and without a user. A seller's own visit keeps her session as it is.
+  if coalesce(pg_catalog.current_setting('request.jwt.claims', true), '') = '' then
+    perform pg_catalog.set_config('request.jwt.claims', pg_catalog.jsonb_build_object('iat', extract(epoch from pg_catalog.clock_timestamp()))::text, true);
+  end if;
+  -- Closed for maintenance or a subscription that ended: nothing is priced and nothing is given up. It all waits.
+  if not (public.subscription_is_current() and public.owner_runtime_available()) then return 0; end if;
+  -- Every other price of these sellers waits for this run, and this run for theirs: the same lock as an apply, an undo or
+  -- a batch, then their switches. What waits is read after both, so a switch turned off a moment ago is off.
+  perform pg_catalog.pg_advisory_xact_lock(61474, k.key) from (select distinct pg_catalog.hashtext(w.actor::text) key
+    from naturecare_private.seller_auto_pending(p_actor, p_team) w where w.team is not distinct from p_team order by 1) k;
+  perform 1 from naturecare_private.seller_auto_pricing a where a.actor in (select w.actor from naturecare_private.seller_auto_pending(p_actor, p_team) w
+    where w.team is not distinct from p_team) order by a.actor for update;
   -- One hundred products at most each time; the next run takes the rest.
   select pg_catalog.array_agg(product_id) into ids from (select distinct w.product_id from naturecare_private.seller_auto_pending(p_actor, p_team) w
     where w.team is not distinct from p_team order by 1 limit 100) x;
@@ -149,11 +176,12 @@ begin
   delete from naturecare_private.store_views where xact = pg_catalog.pg_current_xact_id();
   insert into naturecare_private.store_views(xact, member, supervisor)
     values (pg_catalog.pg_current_xact_id(), viewer, case when viewer is null then p_actor end);
-  if (viewer is not null and naturecare_private.member_id() is null) or (viewer is null and naturecare_private.supervisor_storefront_user() is null) then
+  if viewer is not null and naturecare_private.member_id() is distinct from viewer then raise exception 'viewer'; end if;
+  if viewer is null and naturecare_private.supervisor_storefront_user() is null then
     delete from naturecare_private.store_views where xact = pg_catalog.pg_current_xact_id();
     insert into naturecare_private.seller_auto_results as r (actor, product_id, state, reason)
       select w.actor, w.product, 'skipped', 'account' from pg_catalog.jsonb_to_recordset(work) w(actor uuid, product uuid)
-      on conflict (actor, product_id) do update set state = excluded.state, reason = excluded.reason, at = excluded.at;
+      on conflict (actor, product_id) do update set state = excluded.state, reason = excluded.reason, at = excluded.at where r.state = 'retry';
     return pg_catalog.jsonb_array_length(work);
   end if;
   select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('product', c ->> 'id', 'sku', s ->> 'id', 'price', s -> 'price', 'cap', s -> 'max_profit',
@@ -190,7 +218,7 @@ begin
     select actor, product, case when reason is null and units = 0 then 'skipped' when reason is null then 'done' when units > 0 then 'partial' else 'failed' end,
       case when reason is null and units = 0 then 'already' else reason end, units from summed
     on conflict (actor, product_id) do update set state = excluded.state, reason = excluded.reason, units = excluded.units,
-      attempts = r.attempts + 1, at = excluded.at;
+      attempts = r.attempts + 1, at = excluded.at where r.state = 'retry';
   get diagnostics done = row_count;
   return done;
 end $$;
@@ -204,7 +232,7 @@ exception when others then
   insert into naturecare_private.seller_auto_results as r (actor, product_id, state, reason)
     select w.actor, w.product_id, 'retry', 'error' from naturecare_private.seller_auto_pending(p_actor, p_team) w where w.team is not distinct from p_team
     on conflict (actor, product_id) do update set attempts = r.attempts + 1, at = excluded.at,
-      state = case when r.attempts >= 4 then 'failed' else 'retry' end;
+      state = case when r.attempts >= 4 then 'failed' else 'retry' end where r.state = 'retry';
   return 0;
 end $$;
 
@@ -262,7 +290,7 @@ begin
   perform cron.unschedule(j.jobid) from cron.job j where j.jobname = 'naturecare-seller-auto-pricing';
 end $$;
 
-revoke all on function naturecare_private.follow_auto_template(), naturecare_private.seller_auto_stop(uuid, text), naturecare_private.seller_auto_pending(uuid, uuid),
+revoke all on function naturecare_private.follow_auto_template(), naturecare_private.seller_auto_scope_gone(), naturecare_private.seller_auto_stop(uuid, text), naturecare_private.seller_auto_pending(uuid, uuid),
   naturecare_private.seller_auto_note_available(), naturecare_private.seller_auto_price(uuid, uuid), naturecare_private.seller_auto_try(uuid, uuid),
   naturecare_private.seller_auto_close(), naturecare_private.seller_auto_job_schedule(), naturecare_private.seller_auto_job_unschedule()
   from public, anon, authenticated;
@@ -363,6 +391,28 @@ begin
       answer := '{"status":"auto_active"}'::jsonb;
     else
       delete from naturecare_private.seller_pricing_templates where id = t.id;$n$);
+end $patch$;
+
+-- Saved over another template, with her yes: the pricing of new products goes on with the one that stays, at the new rates.
+do $patch$
+declare src text := pg_catalog.pg_get_functiondef('naturecare_private.seller_template_write(uuid,jsonb,jsonb,jsonb)'::regprocedure);
+  marker text := $o$    update naturecare_private.seller_pricing_templates set name = title, limits = p_limits, tier_values = p_values,
+      version = version + 1,$o$;
+begin
+  if length(src) - length(replace(src, marker, '')) <> length(marker) then raise exception 'Unexpected definition of seller_template_write'; end if;
+  execute replace(src, marker, $n$    update naturecare_private.seller_auto_pricing set template_id = twin.id, changed_at = pg_catalog.clock_timestamp()
+      where actor = p_actor and active and template_id = t.id;
+$n$ || marker);
+end $patch$;
+
+-- The batch of the installed apps takes the lock of the other pricing calls, so it and the job never wait for each other.
+do $patch$
+declare src text := pg_catalog.pg_get_functiondef('public.marketer_save_profits_bulk(jsonb,boolean)'::regprocedure);
+  marker text := $o$  if jsonb_typeof(p_rows) is distinct from 'array' then$o$;
+begin
+  if length(src) - length(replace(src, marker, '')) <> length(marker) then raise exception 'Unexpected definition of marketer_save_profits_bulk'; end if;
+  execute replace(src, marker, $n$  perform pg_catalog.pg_advisory_xact_lock(61474, pg_catalog.hashtext(naturecare_private.sales_actor()::text));
+$n$ || marker);
 end $patch$;
 
 revoke all on function public.seller_auto_pricing_set(jsonb), public.seller_auto_run() from public, anon;

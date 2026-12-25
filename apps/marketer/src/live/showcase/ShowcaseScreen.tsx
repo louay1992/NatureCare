@@ -18,7 +18,7 @@ import {
   type ShowcaseDraft, type ShowcaseFilter, type ShowcaseState,
 } from "@naturecare/ui/src/showcase";
 import { Banner, Button, Chip, Empty, Txt } from "../../design/kit";
-import { formatMoney } from "../../design/format";
+import { formatMoney, keepTogether } from "../../design/format";
 import { continuous, shadow, space, touch } from "../../design/tokens";
 import { columnWidth } from "../../design/webColumn";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
@@ -43,7 +43,7 @@ import { ProductSheet } from "./ShowcaseProduct";
 import { useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
 import { lineFor, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
-import { ArrangeSheet } from "./StoreArrange";
+import { StoreArrange } from "./StoreArrange";
 import type { Say, StoreDesk } from "./storeDesk";
 import { StoreEdit, type DeskKey } from "./StoreEdit";
 import { StoreIdentity } from "./StoreIdentity";
@@ -70,8 +70,6 @@ const enter = (delay = 0) => ({ from: "below", ms: 260, delay } as const);
 // bounces (it comes and goes with every first edit and every publish, so it stays quiet).
 const barIn = { from: "below", ms: 240 } as const;
 const barOut = FadeOutDown.duration(180).reduceMotion(ReduceMotion.System);
-/** A price and its currency never part across lines («32,000» on one line, «ل.س» on the next). */
-const keepTogether = (text: string) => text.replace(/ /g, "\u00A0");
 
 /** One notice at a time: a new one replaces the last, so a run of saves never stacks cards over an open sheet's title. */
 function useOneToast() {
@@ -267,7 +265,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
   );
   const band = (
     <ProductsBand options={<IconButton icon={ChevronRight} dark label="رجوع" onPress={leave} />}
-      cart={viewer ? <View style={{ width: touch }} /> : <IconButton icon={Share2} dark label={published ? "بطاقة المعرض للمشاركة" : "شاركي معرضكِ بعد أول نشر"} disabled={!published}
+      cart={viewer ? <View style={{ width: touch }} /> : <IconButton icon={Share2} dark label={published ? "بطاقة المتجر للمشاركة" : "شاركي متجركِ بعد أول نشر"} disabled={!published}
         onPress={() => { Keyboard.dismiss(); setOpen({ k: "share" }); }} />}
       heading={heading} hideSearch={!home || !state} inputRef={inputRef} query={query} setQuery={setQuery} gutter={layout.gutter}
       placeholder={view ? searchScope(view.home, category).placeholder : "ابحثي عن منتج"} />
@@ -280,7 +278,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
         <View style={styles.page}>
           {failure
             ? <RegionProblem title="تعذّر فتح معرض الزبائن" message={failure} retry={() => { setFailure(""); void load(); }} testID="showcase-problem" />
-            : <View accessibilityLabel={viewer ? "يُحمَّل معرضها" : "يُحمَّل معرضكِ"} style={{ gap: space.lg }}>
+            : <View accessibilityLabel={viewer ? "يُحمَّل متجرها" : "يُحمَّل متجركِ"} style={{ gap: space.lg }}>
                 <View style={[styles.skeletonCover, { backgroundColor: colors.surfaceAlt }]} />
                 <SkeletonList count={3} />
               </View>}
@@ -446,13 +444,13 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
       {changes > 0 && !viewer && (
         <Animated.View exiting={barOut}><Landing {...barIn} style={[styles.publishBar, { paddingBottom: space.md + insets.bottom, backgroundColor: colors.surface, borderColor: colors.line }]}>
           {/* The button keeps its row beside the words while both fit, and takes the full width under them when they do not
-              (a small phone, larger text). A short window (landscape) keeps the count alone. */}
+              (a small phone, larger text). A short window keeps the count alone, beside it. */}
           <View style={[rtlRow, styles.publishRow]}>
-            <View style={styles.publishText}>
+            <View style={[styles.publishText, short && { flexBasis: Math.round(116 * textScale) }]}>
               <Txt kind="body" style={{ fontWeight: "700" }}>{changesCount(changes)} {changes === 1 ? "لم يُنشر" : "لم تُنشر"}</Txt>
               {(saving || !short) && <Txt kind="small" tone="soft">{saving ? "يُحفظ التعديل…" : "في المسوّدة، لا يراها زبائنكِ قبل النشر"}</Txt>}
             </View>
-            <View style={[styles.publishAction, { flexBasis: Math.round(176 * textScale) }]}>
+            <View style={[styles.publishAction, { flexBasis: Math.round((short ? 144 : 176) * textScale) }]}>
               <Button title="مراجعة ونشر" accent onPress={() => setOpen({ k: "review" })} testID="showcase-review" />
             </View>
           </View>
@@ -468,8 +466,9 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
         identity={{ display_name: store.display_name, bio: store.bio, welcome: store.welcome, cover: store.cover, reply_hours: store.reply_hours,
           photo: store.photo ?? null, cover_photo: store.cover_photo ?? null }}
         notify={(title, ok) => toast.show({ meaning: ok ? "done" : "problem", title })} />}
-      {open?.k === "arrange" && <ArrangeSheet draft={draft} categories={catalog.categories.filter((c) => lines.some((l) => l.category_id === c.id))}
-        name={name} onClose={() => setOpen(null)} onChange={commit} />}
+      {open?.k === "arrange" && <StoreWindow label="ترتيب المتجر" onClosed={() => setOpen(null)}>
+        <StoreArrange draft={draft} categories={catalog.categories.filter((c) => lines.some((l) => l.category_id === c.id))} name={name} onChange={commit} />
+      </StoreWindow>}
       {open?.k === "desk" && <StoreWindow ref={deskWindow} label={DESKS[open.desk]} origin={open.origin} onClosed={() => setOpen(null)}>
         {open.desk === "identity" ? <StoreIdentity desk={desk} onClose={closeDesk} />
           : open.desk === "offers" ? <StoreOffers desk={desk} checks={state.offer_checks ?? []} published={state.published} publishedChecks={state.published_offer_checks ?? []}

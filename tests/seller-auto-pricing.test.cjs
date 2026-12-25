@@ -30,7 +30,7 @@ async function sellers(t,prefix){
   return p;
  };
  // The minutes in which the console may still add its options pass, then the job runs as the scheduler calls it.
- c.minute=async()=>{await c.db.exec('reset role');await c.db.query('call naturecare_private.seller_auto_tick()');};
+ c.minute=async()=>{await c.db.exec("reset role;select set_config('request.jwt.claims','',false)");await c.db.query('call naturecare_private.seller_auto_tick()');};
  c.later=async()=>{await c.minute();
   await c.raw("update naturecare_private.new_products set available_at=available_at-interval '11 minutes' where available_at is not null and finished_at is null");
   await c.raw("update naturecare_private.seller_auto_pricing set activated_at=activated_at-interval '11 minutes'");
@@ -179,6 +179,57 @@ test('without the scheduler, her own visit prices what is due for her alone',asy
  assert.deepEqual([d.prefs[p][0],d.auto.pending,await c.price(p,'m2')],[22,0,undefined]);
  await c.minute();
  assert.equal(await c.price(p,'m2'),22,'the job goes on where the visit stopped');
+});
+
+test('nothing is lost while the server is closed for maintenance: the product waits and is priced after it',async t=>{
+ const c=await sellers(t,'aun');
+ await c.on(await c.template('عشرة',TEN));
+ const p=await c.publish(200);
+ await c.raw('update owner_private.runtime_state set maintenance=true');await c.later();
+ await c.raw('update owner_private.runtime_state set maintenance=false');
+ assert.equal(await c.price(p),undefined);
+ await c.minute();
+ assert.equal(await c.price(p),22);
+});
+
+test('a category that is deleted stops the pricing it was chosen for; it never widens to every product',async t=>{
+ const c=await sellers(t,'auq'), only=id(990);
+ await c.raw("insert into product_categories(id,name,active) values($1,'موسمي',true)",[only]);
+ await c.on(await c.template('عشرة',TEN),'m1',{scope:only});
+ await c.raw('delete from product_categories where id=$1',[only]);
+ const p=await c.publish(200);await c.later();
+ const {auto}=await c.desk();
+ assert.deepEqual([await c.price(p),auto.active,auto.stopped],[undefined,false,'scope']);
+});
+
+test('after a restore, which ends the older sessions, the job still prices with the app closed',async t=>{
+ const c=await sellers(t,'auo');
+ await c.on(await c.template('عشرة',TEN));
+ const p=await c.publish(200);
+ await c.raw('update owner_private.runtime_state set session_cutoff=now()');await c.later();
+ await c.raw('update owner_private.runtime_state set session_cutoff=null');
+ assert.equal(await c.price(p),22);
+});
+
+test('saving the template in use over another one keeps the pricing on, with the template that stays',async t=>{
+ const c=await sellers(t,'aur'), x=await c.template('عشرة',TEN), y=await c.template('أخرى',[5,5,5,5,5,5]);
+ await c.on(x);
+ const d=await c.lib({action:'save',id:x.id,version:1,name:'أخرى',limits:LIMITS,values:TWELVE,replace:y.id});
+ assert.deepEqual([d.status,d.auto.active,d.auto.template?.id],['ok',true,y.id]);
+ const p=await c.publish(200);await c.later();
+ assert.equal(await c.price(p),26);
+});
+
+test('a teammate whose account is stopped does not stop the others',async t=>{
+ const c=await sellers(t,'aup');
+ await c.on(await c.template('عشرة',TEN));await c.on(await c.template('عشرة',TEN,'m2'),'m2');
+ const p=await c.publish(200);
+ // The first of the team by its id was the one the catalogue is read as.
+ const [first,other]=c.members.m1<c.members.m2?['m1','m2']:['m2','m1'];
+ await c.raw('update marketers set active=false where id=(select marketer_id from marketer_memberships where id=$1)',[c.members[first]]);
+ await c.later();
+ assert.equal(await c.price(p,other),22);
+ assert.equal(await c.count('select count(*) n from naturecare_private.marketer_saved_profits where membership_id=$1',[c.members[first]]),0);
 });
 
 test('a seller who is stopped gets nothing, and one failing team does not hold the others',async t=>{

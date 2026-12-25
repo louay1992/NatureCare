@@ -1,4 +1,4 @@
-// «ترتيب المعرض»: the order of what her customers see. Every move saves the draft at once.
+// «ترتيب المتجر»: the order of what her customers see. Every move saves the draft at once.
 import React from "react";
 import { useWindowDimensions, View } from "react-native";
 import { SortableList } from "@naturecare/ui/src/SortableList";
@@ -7,12 +7,12 @@ import { PINS_TITLE, SECTION_TITLES, orderedCategories, pinsOf, type ShowcaseDra
 import { useKitHaptics } from "../../design/Feedback";
 import { Txt } from "../../design/kit";
 import { space } from "../../design/tokens";
-import { Sheet } from "../storefront/controls";
+import { StorePage } from "./StoreWindow";
 
 /** The order of what her customers see, each list dragged into place (or moved with its arrows): her pinned products,
  *  her picks, her sections and her categories. Every move saves the draft at once. */
-export function ArrangeSheet({ draft, categories, name, onClose, onChange }: {
-  draft: ShowcaseDraft; categories: { id: string; name: string }[]; name: (id: string) => string; onClose: () => void;
+export function StoreArrange({ draft, categories, name, onChange }: {
+  draft: ShowcaseDraft; categories: { id: string; name: string }[]; name: (id: string) => string;
   onChange: (draft: ShowcaseDraft) => void;
 }) {
   const ordered = orderedCategories(categories, draft.category_order);
@@ -27,9 +27,9 @@ export function ArrangeSheet({ draft, categories, name, onClose, onChange }: {
     </View>
   );
   return (
-    <Sheet title="ترتيب المعرض" onClose={onClose} expanded>
+    <StorePage title="ترتيب المتجر" note="يُحفظ كل ترتيب في المسوّدة فوراً" testID="store-arrange">
       <View style={{ gap: space.sm }}>
-        <Txt kind="small" tone="soft">اضغطي مطوّلاً على صفّ ثم اسحبيه، أو استعملي سهميه. يُحفظ كل ترتيب في المسودة فوراً.</Txt>
+        <Txt kind="small" tone="soft">اضغطي مطوّلاً على صفّ ثم اسحبيه، أو استعملي سهميه.</Txt>
         {pins.length > 1 && <>
           {heading(PINS_TITLE, "منتجاتكِ المثبّتة أول ما يراه الزبون.", true)}
           <SortableList haptic={haptic} testID="arrange-pins" rowHeight={rowHeight} accessibilityLabel="ترتيب المنتجات المثبّتة"
@@ -53,6 +53,6 @@ export function ArrangeSheet({ draft, categories, name, onClose, onChange }: {
             onMove={(from, to) => onChange({ ...draft, category_order: moveItem(ordered.map((c) => c.id), from, to) })} />
         </>}
       </View>
-    </Sheet>
+    </StorePage>
   );
 }

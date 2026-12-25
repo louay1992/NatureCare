@@ -1,7 +1,7 @@
 // «هوية متجري»: her name, logo, cover and colour with the store's head drawn live above them, then her words and hours.
 // Colours are NatureCare's five covers, each with ink that reads on it; a photo of hers is darkened under the words.
-import React, { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import React, { useRef, useState } from "react";
+import { Pressable, StyleSheet, View, type ScrollView } from "react-native";
 import Animated, { Easing, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { GradientFill, useReduceMotion } from "@naturecare/ui";
 import { ShowcaseCover } from "@naturecare/ui/src/Showcase";
@@ -29,16 +29,18 @@ export function StoreIdentity({ desk, onClose }: { desk: StoreDesk; onClose: () 
   const nameBad = next.display_name.trim() ? "" : "اكتبي اسم المتجر";
   const hoursBad = (from || to) && !(validHour(from) && validHour(to)) ? "اكتبي الساعتين مثل 09:00 و21:30، أو اتركيهما فارغتين." : "";
   const dirty = JSON.stringify(next) !== JSON.stringify(start);
-  const leave = useLeaveAsk(dirty);
+  const leave = useLeaveAsk(dirty || uploading > 0), page = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const save = () => {
-    if (nameBad || hoursBad) { setTried(true); return; }
+    if (uploading) return;
+    // The first thing to fix comes into view: her name at the top, or the hours at the end.
+    if (nameBad || hoursBad) { setTried(true); if (nameBad) page.current?.scrollTo({ y: 0, animated: !reduced }); else page.current?.scrollToEnd({ animated: !reduced }); return; }
     desk.commit(now => ({ ...now, identity: { ...next, display_name: next.display_name.trim(), bio: next.bio.trim(), welcome: next.welcome.trim(), reply_hours: from && to ? { from, to } : {} } }));
     desk.say({ ok: true, title: "حُفظت الهوية في المسوّدة", message: "يراها زبائنكِ بعد «نشر التغييرات»." });
     onClose();
   };
   return (
-    <StorePage title="هوية متجري" testID="store-identity" footer={leave.asking
-      ? <LeaveAsk title="حفظ المسوّدة" problem={nameBad || hoursBad || undefined} onSave={save} onLeave={onClose} onStay={leave.stay} />
+    <StorePage title="هوية متجري" testID="store-identity" scrollRef={page} footer={leave.asking
+      ? <LeaveAsk title="حفظ المسوّدة" problem={nameBad || hoursBad || (uploading ? "تُرفع الصورة الآن. انتظريها لتُحفظ مع هويتكِ." : undefined)} onSave={save} onLeave={onClose} onStay={leave.stay} />
       : <Button title="حفظ المسوّدة" loading={uploading > 0} disabled={!dirty || uploading > 0} onPress={save} testID="showcase-identity-save"
         hint={uploading ? "تُرفع الصورة الآن" : dirty ? undefined : "لا تعديل بعد"} />}>
       <View style={{ gap: space.sm }}>

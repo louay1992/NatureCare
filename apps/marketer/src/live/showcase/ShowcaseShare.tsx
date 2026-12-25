@@ -111,7 +111,7 @@ export function ShowcaseShare({ store, identity, close, notify }: {
       uri = await captureRef(shot.current, { format: "png", result: "tmpfile" });
       if (toShare && await Sharing.isAvailableAsync()) {
         handed = true;
-        await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "مشاركة بطاقة المعرض" });
+        await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "مشاركة بطاقة المتجر" });
       } else if (cardSaveRoute(Platform.OS, Platform.Version) === "gallery") {
         const permission = await requestPermissionsAsync(true);
         if (!permission.granted) {
@@ -121,11 +121,11 @@ export function ShowcaseShare({ store, identity, close, notify }: {
         } else {
           const named = new File(Paths.cache, `NatureCare-${Date.now()}.png`);
           try { new File(uri).copy(named); await Asset.create(named.uri); } finally { if (named.exists) named.delete(); }
-          setStatus("حُفظت بطاقة المعرض في صوركِ.");
+          setStatus("حُفظت بطاقة المتجر في صوركِ.");
         }
       } else {
         const folder = await Directory.pickDirectoryAsync();
-        if (folder) { new File(uri).copy(new File(folder, `NatureCare-${Date.now()}.png`)); setStatus("حُفظت بطاقة المعرض في المجلد المختار."); }
+        if (folder) { new File(uri).copy(new File(folder, `NatureCare-${Date.now()}.png`)); setStatus("حُفظت بطاقة المتجر في المجلد المختار."); }
       }
     } catch (problem) {
       if ((problem as Error).name !== "AbortError" && !/cancel/i.test((problem as Error).message)) setError("تعذّر تجهيز الصورة. أعيدي المحاولة.");
@@ -144,13 +144,13 @@ export function ShowcaseShare({ store, identity, close, notify }: {
   const onSave = () => {
     if (!web) { void exportCard(false); return; }
     const saveFile = (file: globalThis.File) => {
-      if (saveMode(navigator) === "download") { downloadFile(file); setStatus("حُفظت بطاقة المعرض للتنزيل."); } else setSave({ file });
+      if (saveMode(navigator) === "download") { downloadFile(file); setStatus("حُفظت بطاقة المتجر للتنزيل."); } else setSave({ file });
     };
     if (card.file) saveFile(card.file);
     else if (settled) void card.ensure().then((file) => { if (file) saveFile(file); });
   };
   const shareLink = async () => {
-    const result = await shareText(showcaseShareText({ ...store, display_name: identity.display_name }), "معرضي في NatureCare");
+    const result = await shareText(showcaseShareText({ ...store, display_name: identity.display_name }), "متجري في NatureCare");
     const notice = textShareNotice(result);
     if (notice) notify(notice, result === "copied" || result === "shared");
   };
@@ -170,7 +170,7 @@ export function ShowcaseShare({ store, identity, close, notify }: {
 
   const initial = identity.display_name.trim().charAt(0) || "N";
   return (
-    <Sheet title="بطاقة المعرض" busy={busy} onClose={close} footer={footer}>
+    <Sheet title="بطاقة المتجر" busy={busy} onClose={close} footer={footer}>
       <View style={styles.stage}>
         <View collapsable={false} ref={shot} style={styles.card} testID="showcase-share-card">
           <View style={styles.cover}>
@@ -198,7 +198,7 @@ export function ShowcaseShare({ store, identity, close, notify }: {
             <Landing style={styles.qrFrame}>
               <QrCode matrix={matrix} size={176} label={`رمز QR يفتح معرض ${identity.display_name}`} testID="showcase-share-qr" />
             </Landing>
-            <Txt kind="small" style={styles.dark}>بكاميرا الهاتف يفتح المعرض مباشرة</Txt>
+            <Txt kind="small" style={styles.dark}>بكاميرا الهاتف يفتح المتجر مباشرة</Txt>
             <View style={styles.codeBox}>
               <Txt kind="caption" style={styles.soft}>أو بالرمز</Txt>
               <Txt kind="heading" numeric selectable style={styles.code}>{store.code}</Txt>

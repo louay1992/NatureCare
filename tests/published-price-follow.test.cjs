@@ -50,6 +50,16 @@ test('publishing new content later keeps the newest price',async t=>{
  assert.deepEqual(await c.prices(),{[ROSE]:128});
 });
 
+test('holding a price moves nothing: a store published at another price keeps it until she changes the price',async t=>{
+ const c=await store(t,'held');
+ // As the upgrade finds an older store: published at 115 while the profit saved says 120.
+ await c.raw('update seller_showcases set prices=$1::jsonb',[JSON.stringify({[ROSE]:5})]);
+ await c.call('Mira','select seller_pin_prices($1::uuid[],true)',[[ROSE]]);
+ assert.deepEqual(await c.prices(),{[ROSE]:115});
+ await c.profit(ROSE,11);
+ assert.deepEqual(await c.prices(),{[ROSE]:121});
+});
+
 test('a price that already reached her store is not left as something to publish',async t=>{
  const c=await store(t,'settled');
  await c.profit(ROSE,16);
