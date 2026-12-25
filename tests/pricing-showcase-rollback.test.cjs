@@ -1,4 +1,4 @@
-// The rollbacks of the pricing and customer store migrations (docs/verification/20261225210000- to 213000-rollback.sql),
+// The rollbacks of the pricing and customer store migrations (docs/verification/20261225210000- to 214000-rollback.sql),
 // newest first, bring back every function, table and trigger the chain had before them, and keep her store and her prices.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -7,7 +7,7 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {company,id}=require('./goals-fixture.cjs');
 
-const root=path.resolve(__dirname,'..'), NEW=['20261225213000','20261225212000','20261225211000','20261225210000'];
+const root=path.resolve(__dirname,'..'), NEW=['20261225214000','20261225213000','20261225212000','20261225211000','20261225210000'];
 const files=fs.readdirSync(path.join(root,'supabase/migrations')).filter(f=>f.endsWith('.sql')).sort();
 const shape=async db=>({
  functions:(await db.query(`select p.oid::regprocedure::text sig,md5(pg_get_functiondef(p.oid)) body,p.proacl::text acl from pg_proc p join pg_namespace n on n.oid=p.pronamespace
@@ -16,9 +16,9 @@ const shape=async db=>({
  triggers:(await db.query("select tgrelid::regclass::text||' '||tgname t from pg_trigger where not tgisinternal order by 1")).rows.map(r=>r.t),
 });
 
-test('the four rollbacks bring the schema back, keep every price, and show no offer she had stopped',async t=>{
+test('the five rollbacks bring the schema back, keep every price, and show no offer she had stopped',async t=>{
  const older=files.filter(f=>f<NEW.at(-1)), newer=files.filter(f=>NEW.some(v=>f.startsWith(v)));
- assert.equal(newer.length,4);
+ assert.equal(newer.length,5);
  const [before,c]=await Promise.all([company('rba','',{migrationFiles:older}),company('rbb','',{migrationFiles:[...older,...newer]})]);
  t.after(()=>Promise.all([before.db.close(),c.db.close()]));
  await c.marketer('Mira',id(20),id(120),'Mira','0900000401',c.teams.A,'sup');
