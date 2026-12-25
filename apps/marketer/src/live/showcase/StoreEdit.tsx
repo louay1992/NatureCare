@@ -19,7 +19,7 @@ const at = (e: GestureResponderEvent): Origin => ({ x: e.nativeEvent.pageX, y: e
 
 export function StoreEdit({ state, draft, waiting, deals, offers, onOpen, onPrice, onArrange, onShare, onStatus, statusBusy, offline, code }: {
   state: ShowcaseState; draft: ShowcaseDraft; waiting: number;
-  /** Without a price, under the company's offer: the rates leave them alone until it ends. */
+  /** Her saved profit is above the company offer's ceiling: it waits for the regular price, and the rates leave it alone. */
   deals: number; offers: { live: number; stopped: number; all: number };
   onOpen: (key: DeskKey, origin: Origin) => void; onPrice: (origin: Origin) => void; onArrange: () => void; onShare: () => void; onStatus: () => void; statusBusy: boolean; offline?: boolean; code: React.ReactNode;
 }) {
@@ -43,7 +43,7 @@ export function StoreEdit({ state, draft, waiting, deals, offers, onOpen, onPric
         <Desk icon={ListOrdered} title="روتيناتي" note={routines ? routinesCount(routines) : "خطوات تُستعمل بالترتيب"} testID="showcase-routines" onPress={e => onOpen("routines", at(e))} />
       </View>
       {waiting > 0 && <Banner tone="warning" message={`${productsCount(waiting)} ${waiting === 1 ? "بحاجة لتسعير ولا يراه" : "بحاجة لتسعير ولا يراها"} زبائنكِ.`} action={{ title: "تسعيرها", onPress: () => onPrice({ x: 0, y: 0 }) }} />}
-      {deals > 0 && <Txt kind="small" tone="soft" testID="store-deals-waiting">{productsCount(deals)} ضمن عرض الشركة، {deals === 1 ? "تسعّرينه" : "تسعّرينها"} لزبائنكِ بعد انتهاء العرض.</Txt>}
+      {deals > 0 && <Txt kind="small" tone="soft" testID="store-deals-waiting">{productsCount(deals)} ضمن عرض الشركة، وربحكِ المحفوظ أعلى من سقف العرض. {deals === 1 ? "يعود" : "تعود"} لمتجركِ بعد انتهائه.</Txt>}
       <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
         <Button small variant="secondary" title="الترتيب" icon={LayoutList} onPress={onArrange} testID="showcase-arrange" />
         {live && <Button small variant="secondary" title="بطاقة QR" icon={QrCode} onPress={onShare} testID="showcase-share-card-open" />}

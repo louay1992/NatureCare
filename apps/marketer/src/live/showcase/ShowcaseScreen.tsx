@@ -42,7 +42,7 @@ import { pickRows } from "./pickerModel";
 import { ProductSheet } from "./ShowcaseProduct";
 import { useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
-import { lineFor, needsPrice, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
+import { lineFor, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
 import { StoreArrange } from "./StoreArrange";
 import type { Say, StoreDesk } from "./storeDesk";
 import { StoreEdit, type DeskKey } from "./StoreEdit";
@@ -289,7 +289,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
 
   const editing = mode === "edit";
   const waiting = state.counts.no_profit + state.counts.over_ceiling + state.counts.partial;
-  const deals = state.products.filter((l) => l.offer && (l.status === "partial" || needsPrice(l))).length;
+  const deals = state.products.filter((l) => l.offer && l.status === "over_ceiling").length;
   const desk: StoreDesk = { draft, rows, byId, categories: orderedCategories(catalog.categories, draft.category_order), hideAmounts, offline,
     money: n => hideAmounts ? "••••" : keepTogether(formatMoney(n)), say,
     commit: next => commit(typeof next === "function" ? next(latest.current ?? draft) : next),

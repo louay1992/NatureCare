@@ -89,12 +89,12 @@ export function idleReason(desk: Desk, out: Outcome) {
   if (!total) return "لا منتجات في هذا النطاق الآن.";
   if (same === total) return "الأسعار الحالية مطابقة لهذه النسب.";
   if (pinned === total) return "كل منتجات هذا النطاق مثبّتة.";
-  if (offers === total) return "كل منتجات هذا النطاق ضمن عروض الشركة.";
-  return "لا شيء يتغيّر: " + [same && `${same} بالسعر نفسه`, pinned && `${pinned} مثبّتة`, offers && `${offers} ضمن عرض الشركة`,
+  if (offers === total) return "أسعاركِ هنا محفوظة قبل عرض الشركة، وتبقى للسعر العادي.";
+  return "لا شيء يتغيّر: " + [same && `${same} بالسعر نفسه`, pinned && `${pinned} مثبّتة`, offers && `${offers} محفوظة قبل عرض الشركة`,
     unavailable && `${unavailable} غير متاحة`].filter(Boolean).join("، ") + ".";
 }
 export function keptText({ kept: { pinned, offers } }: Outcome) {
-  const parts = [pinned && `${pinned} مثبّتة`, offers && `${offers} ضمن عرض الشركة`].filter(Boolean);
+  const parts = [pinned && `${pinned} مثبّتة`, offers && `${offers} محفوظة قبل عرض الشركة`].filter(Boolean);
   return parts.length ? parts.join(" و") + " تبقى كما هي" : "";
 }
 
@@ -110,7 +110,8 @@ export type Auto = {
 export type SellerDesk = {
   book: { revision: number; percent: (Tiers & { name: string })[] };
   guidance: Rules;
-  prefs: Record<string, [number, boolean, string]>;
+  /** Her saved profits: amount, pinned, version, and the price of the piece when she saved it. */
+  prefs: Record<string, [amount: number, pinned: boolean, version: string, base?: number | null]>;
   undo?: { ticket: string; seconds: number; count: number } | null;
   templates: Template[];
   applied: Record<string, SellerApplied>;
@@ -145,6 +146,12 @@ export function sellerUnits(catalog: Pick<Catalog, "products">, guidance?: Rules
   });
 }
 
+/**
+ * A profit she saved before the company's offer began belongs to the piece's regular price: the rates leave it alone. With
+ * nothing saved, or saved on the offer's price, the piece is priced during the offer like any other (owner, 25 December 2026).
+ */
+export const savedBeforeOffer = (d: SellerDesk, u: Unit) => u.offer && !!d.prefs[u.id] && d.prefs[u.id][3] !== u.price;
+
 const hundredths = (n: number) => Math.round(n * 100);
 /** The tiers' counts and limits are read on every key she types: worked out once per set of limits. */
 function once<T>(read: (limits: number[]) => T) {
@@ -164,7 +171,7 @@ const rateCap = (u: Unit) => Math.floor(hundredths(u.cap) * 10000 / hundredths(u
 
 export function customersDesk(d: SellerDesk, catalog: Catalog, units: Unit[], scope: string): Desk {
   const inside = units.filter(u => !scope || u.category === scope);
-  const open = (u: Unit) => u.available && !u.offer && !d.prefs[u.id]?.[1];
+  const open = (u: Unit) => u.available && !savedBeforeOffer(d, u) && !d.prefs[u.id]?.[1];
   const applied = d.applied[scope];
   const plans = d.book.percent.map((p, i) => ({ key: String(i), name: p.name, limits: p.limits, values: p.values }));
   return {
@@ -185,9 +192,9 @@ export function customersDesk(d: SellerDesk, catalog: Catalog, units: Unit[], sc
       let count = 0, before = 0, after = 0, high = 0, capped = 0;
       for (const u of inside) {
         const [old = null, pinned = false] = d.prefs[u.id] ?? [];
-        if (u.offer) { kept.offers.add(u.card); continue; }
         if (!u.available) { kept.unavailable.add(u.card); continue; }
         if (pinned) { kept.pinned.add(u.card); continue; }
+        if (savedBeforeOffer(d, u)) { kept.offers.add(u.card); continue; }
         const asked = gainAt(u.price, plan.values[tierOf(plan.limits, u.price)]), gain = Math.min(asked, capOf(u));
         if (gain === old) { kept.same.add(u.card); continue; }
         changed.add(u.card); count++; after += hundredths(gain); before += hundredths(old ?? 0);
