@@ -16,6 +16,8 @@ create function naturecare_private.showcase_follow_prices(p_store uuid, p_saved 
 language plpgsql security definer set search_path = '' as $$
 declare was jsonb; now_prices jsonb;
 begin
+  -- The store before its showcase, as showcase_publish locks them: this save may then stop an offer, whose row refers to the store.
+  perform 1 from public.seller_stores where id = p_store for key share;
   select prices || '{}'::jsonb into was from public.seller_showcases where store_id = p_store for update;
   if was is null or was = '{}'::jsonb then return; end if;
   select pg_catalog.jsonb_object_agg(e.key, case when p_saved ? e.key then p_saved -> e.key else e.value end) into now_prices
@@ -97,14 +99,17 @@ end $$;
 revoke all on function naturecare_private.showcase_consented_prices(jsonb, jsonb) from public, anon, authenticated;
 
 -- Is there a piece of it to give? Its own decision first, then the pieces of every warehouse, as the options of a card count
--- them. An area that runs short is still refused with its reason at the order (check_priced_lines).
+-- them; a sachet is also in the boxes an order would open. An area that runs short is still refused with its reason at the
+-- order (check_priced_lines).
 create function naturecare_private.showcase_gift_in_stock(p_product uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select not exists (select 1 from public.product_availability a where a.product_id = p_product and a.mode = 'manual'
       and a.state in ('out', 'unavailable'))
     and (coalesce((select not availability_gate from public.commerce_settings where id), true)
-      or (select coalesce(sum(s.qty), 0) from public.stock s where s.product_id = p_product)
-        - (select coalesce(sum(r.qty), 0) from public.stock_reservations r where r.product_id = p_product) > 0)
+      or exists (select 1 from public.products p cross join lateral (values (p.id), (p.pack_of)) u(id)
+        where p.id = p_product and u.id is not null
+          and (select coalesce(sum(s.qty), 0) from public.stock s where s.product_id = u.id)
+            - (select coalesce(sum(r.qty), 0) from public.stock_reservations r where r.product_id = u.id) > 0))
 $$;
 revoke all on function naturecare_private.showcase_gift_in_stock(uuid) from public, anon, authenticated;
 
@@ -236,7 +241,8 @@ begin
       continue;
     end if;
     fresh := fresh || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('id', r.id, 'reason', r.status, 'product', r.product));
-    title := 'توقّف عرضكِ على ' || coalesce(r.product, 'أحد منتجاتكِ');
+    -- A notice's title holds 160 characters (leader_notices), and a product's name may be longer.
+    title := left('توقّف عرضكِ على ' || coalesce(r.product, 'أحد منتجاتكِ'), 160);
     body := case r.status
       when 'too_deep' then 'الخصم أكبر من ربحكِ الحالي. خفّفي الخصم من «عروضي» أو حدّثي سعر المنتج من معرض المنتجات.'
       when 'gift_over_profit' then 'ربحكِ من القطع المدفوعة لا يغطي الهدية. اختاري هدية أخرى أو كمية أعلى من «عروضي».'
@@ -277,6 +283,8 @@ language plpgsql security definer set search_path = '' as $$
 declare s public.seller_stores := naturecare_private.showcase_store(naturecare_private.showcase_seller()); sc public.seller_showcases; o jsonb;
 begin
   if p_action is null or p_action not in ('pause', 'resume', 'delete') then raise exception 'راجعي الإجراء على العرض'; end if;
+  -- The store before its showcase, as showcase_publish locks them.
+  perform 1 from public.seller_stores where id = s.id for key share;
   select * into strict sc from public.seller_showcases where store_id = s.id for update;
   if p_revision is distinct from sc.draft_revision then
     raise exception 'تغيّر المعرض من جهاز آخر؛ حدّثي الصفحة وأعيدي المحاولة';

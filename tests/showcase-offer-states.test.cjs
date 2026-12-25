@@ -122,6 +122,30 @@ test('a gift equal to her profit is offered; when it runs out only the offer sto
  assert.match((await c.told())[0].body,/نفدت الهدية/);
 });
 
+test('a sachet is still a gift while its box can be opened, and runs out with it',async t=>{
+ const c=await store(t,'osl',[gift()]);
+ await c.raw("insert into products(id,name,price,cost,marketer_points) values($1,'Oil box',500,200,0)",[id(5)]);
+ await c.raw('insert into stock(warehouse_id,product_id,qty) values($1,$2,2)',[id(3),id(5)]);
+ await c.raw('update products set pack_of=$1,pack_size=10 where id=$2',[id(5),OIL]);
+ await c.raw('update commerce_settings set availability_gate=true');
+ await c.raw('update stock set qty=0 where product_id=$1',[OIL]);
+ assert.deepEqual([await c.offered(),await c.reason('rose-gift')],[['rose-gift'],'ok']);
+ await c.raw('update stock set qty=0 where product_id=$1',[id(5)]);
+ assert.deepEqual([await c.offered(),await c.reason('rose-gift')],[[],'gift_out']);
+});
+
+test('a supervisor hears of her stopped offer however long the product name is',async t=>{
+ const c=await store(t,'osm',[discount()]), sup=(sql,args)=>c.call('sup',sql,args);
+ await c.raw('update products set name=$1 where id=$2',['و'.repeat(200),ROSE]);
+ await sup('select marketer_save_profit($1,20)',[ROSE]);
+ const s=await sup('select showcase_open()');
+ const saved=await sup('select showcase_save($1::jsonb,$2)',[JSON.stringify({...s.draft,offers:[discount({discount_value:15})]}),s.draft_revision]);
+ await sup('select showcase_publish($1)',[saved.draft_revision]);
+ await sup('select marketer_save_profit($1,10)',[ROSE]);
+ const told=await c.raw("select title from naturecare_private.leader_notices where user_id=$1 and title like 'توقّف عرضكِ على ووو%'",[c.who('sup').uid]);
+ assert.deepEqual(told.map(x=>x.title.length),[160]);
+});
+
 test('a gift she hid from her store is not promised',async t=>{
  const c=await store(t,'osj',[gift()]);
  await c.draft(()=>({hidden:[OIL]}));await c.publish();

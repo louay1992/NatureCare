@@ -86,6 +86,36 @@ const LIMITS=[1000,2000,3000,4000,5000], TEN=[10,9,8,7,6,5], TWELVE=[12,11,10,9,
   console.log('ok  what she turns off while the job starts is not priced');
   await c.raw('delete from products where id=$1',[id(701)]);
 
+  // A publish comes in the moment between the lock and the write of a store's showcase, and that write then stops an offer.
+  // The trigger only holds that moment open: every path takes the store before its showcase, or the two wait in a circle.
+  const offer=(o,p,cut)=>({id:o,kind:'discount',product_id:p,discount_type:'amount',discount_value:cut,ends_at:null});
+  const profit=amount=>call(a,'select marketer_save_profit($1,$2)',[id(1),amount]);
+  const draft=async change=>{const s=await call(a,'select showcase_open()');
+   return (await call(a,'select showcase_save($1::jsonb,$2)',[JSON.stringify({...s.draft,...change(s.draft)}),s.draft_revision])).draft_revision;};
+  const until=async(sql,args)=>{for(let i=0;i<200;i++){if((await c.raw(sql,args))[0].w)return;await delay(20);}throw Error('nobody waited: '+sql);};
+  const during=async(write,revision)=>{
+   await c.raw('select pg_advisory_lock(99)');
+   const one=write().then(()=>'done',error=>error.message);
+   await until("select exists(select 1 from pg_locks where pid=$1 and locktype='advisory' and objid=99 and not granted) w",[a.processID]);
+   const two=call(b,'select showcase_publish($1)',[revision]).then(()=>'done',error=>error.message);
+   await until('select $1::integer=any(pg_blocking_pids($2::integer)) w',[a.processID,b.processID]);
+   await c.raw('select pg_advisory_unlock(99)');
+   return Promise.all([one,two]);
+  };
+  await profit(20);
+  await call(a,'select showcase_publish($1)',[await draft(()=>({offers:[offer('rose',id(1),15),offer('oil',id(4),2)]}))]);
+  await c.raw(`create function public.hold_showcase() returns trigger language plpgsql as 'begin perform pg_advisory_xact_lock_shared(99);return new;end';
+   create trigger hold_showcase before update on seller_showcases for each row execute function public.hold_showcase()`);
+  assert.deepEqual(await during(()=>profit(10),await draft(d=>({identity:{...d.identity,welcome:'أهلاً'}}))),['done','done']);
+  console.log('ok  a price that stops an offer and a publish never wait for each other in a circle');
+  const revision=await draft(d=>({identity:{...d.identity,welcome:'مرحباً'}}));
+  await c.raw('delete from naturecare_private.showcase_offer_stops where store_id is not null');
+  assert.deepEqual(await during(()=>call(a,"select showcase_offer_action('oil','pause',$1)",[revision]),revision),
+   ['done','تغيّر المعرض من جهاز آخر؛ حدّثي الصفحة وأعيدي المحاولة']);
+  console.log('ok  neither do an offer she pauses and a publish');
+  await c.raw('drop trigger hold_showcase on seller_showcases;drop function public.hold_showcase()');
+  await profit(3);
+
   await c.raw(`insert into products(id,name,price,cost,marketer_points,category_id,marketer_profit_cap,app_published,active)
    select md5('x'||i)::uuid,'Item '||i,200,1,0,$1,20,true,true from generate_series(1,${EXTRA}) i`,[category]);
   // 220 at 10% is 22 for each new one; the two first are 3 and 6 now, the new product 1.
