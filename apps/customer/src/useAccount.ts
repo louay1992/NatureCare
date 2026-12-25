@@ -11,6 +11,7 @@ import { push } from "./push";
 import type { OpenStore } from "./model";
 import { cartKept, forgetCarts, inTurn, lostAttempt } from "./storage";
 import type { CartApi } from "./useCart";
+import { forgetNotices, refreshNotices } from "./noticeStore";
 import { forgetOrders } from "./useOrders";
 import { forgetDrafts } from "./useReorder";
 
@@ -33,6 +34,7 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
     if (owner.current) { forgetDrafts(); forgetOrders(); setPerson((n) => n + 1); }
     owner.current = null;
     personLeft();
+    forgetNotices();
     setState({ phase: "guest" });
   }, []);
   /** `quiet`: what is on screen stays when it cannot be read. */
@@ -71,6 +73,7 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
   /** After signing in from this store: link her to it when her account has no store yet. */
   const signedIn = useCallback(async () => {
     const session = await load();
+    void refreshNotices();
     if (session?.relation === "none" && session.requested?.status === "open") {
       await linkStore(code, false);
       await load();

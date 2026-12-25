@@ -7,13 +7,13 @@
 //   - while the owner has notifications off (customer_push_status says not available), neither the card nor the row shows;
 //   - once on, nothing is asked at a first visit; after her order the card asks; «نعم، أخبرني» saves this browser for her (the
 //     endpoint and the consent's version reach the database) and the check says «سنخبرك بتحديثات طلبك»;
-//   - «طلباتي»'s switch removes it (the server first, then the browser);
+//   - turned on, «طلباتي» asks no more; «حسابي»'s switch removes it (the server first, then the browser);
 //   - «ليس الآن» hides it, after a reload and on her next order too;
 //   - the browser's refusal says honestly how to allow it again, here and in «طلباتي»;
 //   - signing out removes it from the server and the browser; the next customer on this browser is asked again, and
 //     nothing is saved for him until he says yes;
 //   - an iPhone in Safari, not opened from the home screen, gets the steps to add it, and is told it cannot work otherwise;
-//   - turned off again: a browser still saved reads as paused in «طلباتي», with «إزالة»; a yes that meets the switch
+//   - turned off again: a browser still saved reads as paused in «حسابي», with «إزالة»; a yes that meets the switch
 //     turned off (PUSH_OFF) says they are paused, keeps nothing and never shows a generic error;
 //   - at 320, 390, 768 and 1280 px the card's buttons and «تابع طلبك» stay on screen.
 // Screenshots go to $SHOTS (if set). A group of its own (customer-check.yml's journeys matrix).
@@ -142,7 +142,7 @@ test("while the owner has notifications off, neither the card nor the row offers
   await available(true);
 });
 
-test("nothing at a first visit; after her order «نعم، أخبرني» saves this browser for her; «طلباتي»'s switch removes it", async () => {
+test("nothing at a first visit; after her order «نعم، أخبرني» saves this browser for her; «طلباتي» asks no more and «حسابي»'s switch removes it", async () => {
   const { context, page, errors, calls } = await phone();
   await page.goto(`${BASE}/s/${stores.sara}`);
   await id(page, "store-cover").waitFor();
@@ -157,7 +157,7 @@ test("nothing at a first visit; after her order «نعم، أخبرني» saves 
   await order(page, "0944500001");
   await id(page, "push-card").waitFor();
   assert.match(await id(page, "push-title").innerText(), /نخبرك حين يتحرّك طلبك؟/);
-  assert.match(await id(page, "push-body").innerText(), /شاشة القفل[\s\S]*طلباتك فقط[\s\S]*«طلباتي»/);
+  assert.match(await id(page, "push-body").innerText(), /شاشة القفل[\s\S]*طلباتك فقط[\s\S]*«حسابي»/);
   assert.equal(await page.evaluate(() => window.__asked || 0), 0, "asked only after her yes");
   await shot(page, "390-card");
 
@@ -174,13 +174,18 @@ test("nothing at a first visit; after her order «نعم، أخبرني» saves 
   assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.getRegistration("/"))?.active?.scriptURL), `${BASE}/sw.js`);
   await shot(page, "390-card-on");
 
-  // «طلباتي»: on, and its switch turns it off (the server first, then the browser).
+  // On, «طلباتي» asks nothing any more (owner, 25 December 2026); «حسابي» holds the switch, which turns it off (the
+  // server first, then the browser).
   await id(page, "checkout-done-follow").click();
   await page.goto(`${BASE}/orders`);
+  await id(page, "orders-tabs").waitFor();
+  await page.waitForTimeout(1200);
+  assert.equal(await id(page, "push-row").count(), 0, "turned on: «طلباتي» does not ask again");
+  await page.goto(`${BASE}/s/${stores.sara}/account`);
   await id(page, "push-row").waitFor();
   await id(page, "push-row-detail").filter({ hasText: "مفعّلة على هذا الجهاز" }).waitFor();
   assert.equal(await id(page, "push-row-switch").getAttribute("aria-checked"), "true");
-  await shot(page, "390-orders-on");
+  await shot(page, "390-account-on");
   const box = await id(page, "push-row-switch").boundingBox();
   assert.ok(inside(box, 390, 844) && box.height >= 44, "the row is on screen and a full target");
   await id(page, "push-row-switch").click();
@@ -189,10 +194,13 @@ test("nothing at a first visit; after her order «نعم، أخبرني» saves 
   assert.deepEqual(calls.filter((c) => c.name === "customer_remove_push_subscription").map((c) => c.body), [{ p_endpoint: sub.endpoint }]);
   assert.deepEqual((await held()).filter((r) => r.endpoint === sub.endpoint), [], "gone from the server");
   assert.equal(await fakeSub(page), null, "and from the browser");
-  await shot(page, "390-orders-off");
-  // On again from the row itself: her tap on the switch is her yes.
+  await shot(page, "390-account-off");
+  // Off, «طلباتي» offers it again; her tap there is her yes, and the offer leaves with a word on where the switch is.
+  await page.goto(`${BASE}/orders`);
+  await id(page, "push-row-detail").filter({ hasText: "متوقفة" }).waitFor();
   await id(page, "push-row-switch").click();
-  await id(page, "push-row-detail").filter({ hasText: "مفعّلة على هذا الجهاز" }).waitFor();
+  await id(page, "push-row").waitFor({ state: "detached" });
+  await page.getByText("فعّلنا الإشعارات على هذا الجهاز").first().waitFor();
   assert.equal((await held()).filter((r) => r.phone === "0944500001").length, 1);
   // «حسابي»: the chat has its own switch, kept for this browser on the server; her order updates stay on.
   await page.goto(page.url().replace(/\/orders.*/, `/s/${stores.sara}/account`));
@@ -259,7 +267,7 @@ test("the browser's refusal says how to allow it again, in the card and in «ط�
   // She allowed it in the browser's settings: «تحقّق مجدداً» goes through.
   await page.evaluate(() => { localStorage.setItem("__fake_push_answer", "granted"); localStorage.setItem("__fake_push_perm", "granted"); });
   await id(page, "push-denied-retry").click();
-  await id(page, "push-row-detail").filter({ hasText: "مفعّلة على هذا الجهاز" }).waitFor();
+  await id(page, "push-row").waitFor({ state: "detached" });
   assert.equal((await held()).filter((r) => r.phone === "0944500003").length, 1);
   assert.deepEqual(errors, []);
   await context.close();
@@ -349,18 +357,18 @@ test("turned off again: a browser still saved reads as paused, with «إزالة
   await id(page, "push-title").filter({ hasText: "سنخبرك بتحديثات طلبك" }).waitFor();
   const sub = await fakeSub(page);
   await available(false);
-  await page.goto(`${BASE}/orders`);
+  await page.goto(`${BASE}/s/${stores.sara}/account`);
   await id(page, "push-row-detail").filter({ hasText: "متوقفة مؤقتاً من المتجر" }).waitFor();
   assert.match(await id(page, "push-row-detail").innerText(), /ما زال محفوظاً/);
   await id(page, "push-row-remove").waitFor();
-  await shot(page, "390-orders-paused");
+  await shot(page, "390-account-paused");
   await id(page, "push-row-switch").click();
   await id(page, "push-row-detail").filter({ hasText: "لا شيء محفوظ لهذا الجهاز" }).waitFor();
   assert.deepEqual(calls.filter((c) => c.name === "customer_remove_push_subscription").map((c) => c.body), [{ p_endpoint: sub.endpoint }]);
   assert.deepEqual((await held()).filter((r) => r.endpoint === sub.endpoint), [], "removed while off");
   assert.equal(await fakeSub(page), null);
   await page.reload();
-  await id(page, "orders-tabs").waitFor();
+  await id(page, "account-me").waitFor();
   await page.waitForTimeout(1200);
   assert.equal(await id(page, "push-row").count(), 0, "nothing saved and off: nothing shown");
 

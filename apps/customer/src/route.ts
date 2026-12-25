@@ -46,6 +46,8 @@ export type Route =
   | { kind: "checkout"; code: string; reorder?: string }
   | { kind: "prepared"; token: string }
   | { kind: "orders"; view: OrdersView }
+  /** The notification centre, over the page she was on (NoticeCentre.tsx). */
+  | { kind: "notices" }
   /** `tab`: the list it was opened from, so Back from a link lands on that tab. */
   | { kind: "order"; id: string; tab?: OrdersView["tab"] }
   | { kind: "reorder"; id: string; tab?: OrdersView["tab"]; area?: string }
@@ -110,6 +112,7 @@ export function parseRoute(path: string, query = ""): Route {
     }
   }
   if (parts[0] === "c" && parts.length === 2 && TOKEN.test(parts[1])) return { kind: "prepared", token: parts[1] };
+  if (parts[0] === "notices" && parts.length === 1) return { kind: "notices" };
   if (parts[0] === "orders" && parts.length === 1) return { kind: "orders", view: readTab(query) };
   if (parts[0] === "orders" && parts.length === 2 && UUID.test(parts[1])) {
     const { tab } = readTab(query);
@@ -160,6 +163,7 @@ export function routePath(route: Route): string {
     }
     case "checkout": return `/s/${route.code}/checkout${route.reorder ? `?reorder=${route.reorder}` : ""}`;
     case "prepared": return `/c/${route.token}`;
+    case "notices": return "/notices";
     case "orders": return `/orders${route.view.tab ? `?tab=${route.view.tab}` : ""}`;
     case "order": return `/orders/${route.id}${route.tab ? `?tab=${route.tab}` : ""}`;
     case "reorder": {
@@ -177,7 +181,7 @@ export function routePath(route: Route): string {
  *  or a step back. Same depth (a filter, the cart) is neither: the screen stays and only its content changes. */
 export function depthOf(route: Route) {
   return route.kind === "reorder" ? 3
-    : route.kind === "product" || route.kind === "checkout" || route.kind === "order" || route.kind === "chat" || route.kind === "saved" ? 2
+    : route.kind === "product" || route.kind === "checkout" || route.kind === "order" || route.kind === "chat" || route.kind === "saved" || route.kind === "notices" ? 2
     : route.kind === "home" || route.kind === "unknown" ? 0 : 1;
 }
 

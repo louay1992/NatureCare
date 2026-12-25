@@ -124,3 +124,9 @@ test("the filters and the words before a suggestion live in the address, and a b
   assert.deepEqual(parseRoute("/s/ROSE1", "?min=900&max=100&brand=%3Cscript%3E&sec=evil&was=x"), { kind: "store", code: "ROSE1", view: { min: 900 } });
   assert.deepEqual(parseRoute("/s/ROSE1", "?sec=c-abc"), { kind: "store", code: "ROSE1", view: { sec: "c-abc" } });
 });
+
+test("the notification centre is an address of its own, over the page she was on", () => {
+  assert.deepEqual(parseRoute("/notices"), { kind: "notices" });
+  assert.equal(parseRoute("/notices/1").kind, "unknown");
+  assert.equal(routePath({ kind: "notices" }), "/notices");
+});

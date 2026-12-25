@@ -125,7 +125,7 @@ test("sign in, order, «استلمنا طلبك» → the order, a change while 
   await page.waitForURL(`${BASE}/orders`);
   await cards(page).first().waitFor();
   assert.equal(await cards(page).first().getAttribute("data-testid"), `order-card-${order}`);
-  assert.match(await cards(page).first().innerText(), /طلبك قيد التوصيل[\s\S]*تتبّع الطلب/);
+  assert.match(await cards(page).first().innerText(), /في الطريق[\s\S]*تتبّع الطلب/);
   // Twelve orders: ten, then «تحميل المزيد» brings the rest.
   await cardCount(page, 10);
   await id(page, "orders-more").click();

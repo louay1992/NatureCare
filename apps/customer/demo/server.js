@@ -103,13 +103,48 @@
     return out;
   }
   function newId() { return crypto.randomUUID ? crypto.randomUUID() : uid("009", Date.now() % 1e12); }
-  let short = function (o) { return { id: o.id, net: o.total, tab: "active", stage: "preparing", total: o.total, returns: "none", order_no: o.order_no, revision: 1, created_at: o.at, updated_at: o.at, appointment: null, partly_returned: false,
-    stage_label: "جاري التحضير. انتظر مكالمة من كابتن التوصيل لتحديد الموعد", summary: { lines: o.lines.length, names: o.lines.map(function (l) { return l.name; }), pieces: o.lines.reduce(function (s, l) { return s + l.qty; }, 0) } }; };
+  // An order moves by itself so its states and notices can be seen: a proposed hour, the road, then delivered (minutes of age).
+  let LABELS = { preparing: "جاري التحضير. انتظر مكالمة من كابتن التوصيل لتحديد الموعد", scheduled: "تمت جدولة طلبك", on_the_way: "طلبك قيد التوصيل", delivered: "تم التسليم" };
+  let MOVES = [[0.4, "scheduled", "appointment"], [1.2, "on_the_way", "on_the_way"], [4, "delivered", "delivered"]];
+  let CAPTAIN = { name: "كابتن تجريبي", phone: null };
+  let stageOf = function (o) { let age = (Date.now() - Date.parse(o.at)) / 6e4, stage = "preparing"; MOVES.forEach(function (m) { if (age >= m[0]) stage = m[1]; }); return stage; };
+  let windowOf = function (o) { let d = new Date(Date.parse(o.at) + 864e5); d.setUTCHours(13, 0, 0, 0); return { kind: "confirmed", from: d.toISOString(), to: new Date(d.getTime() + 72e5).toISOString() }; };
+  let tabOf = function (o) { return stageOf(o) === "delivered" ? "completed" : "active"; };
+  let short = function (o) { let stage = stageOf(o); return { id: o.id, net: o.total, tab: tabOf(o), stage: stage, total: o.total, returns: "none", order_no: o.order_no, revision: 1 + Object.keys(LABELS).indexOf(stage), created_at: o.at, updated_at: o.at, appointment: stage === "scheduled" ? windowOf(o) : null, partly_returned: false,
+    stage_label: LABELS[stage], images: o.lines.map(function (l) { return byId[l.product_id].media[0].url; }), summary: { lines: o.lines.length, names: o.lines.map(function (l) { return l.name; }), pieces: o.lines.reduce(function (s, l) { return s + l.qty; }, 0) } }; };
+  // Two orders of the days before, and what they told her, so neither page starts empty: a small one, and one of many
+  // products, whose card stands as tall as the small one's.
+  function past() {
+    if (!state.me || !state.link || state.past) return;
+    let area = PLACES.provinces[0].areas[0], many = products.filter(function (p) { return p.available; }).slice(0, 14).map(function (p, i) { return [p, 1 + i % 3]; });
+    state.past = true;
+    [[1000, 3, [[serum, 1], [argan, 2]]], [999, 9, many]].forEach(function (one) {
+      let items = one[2].map(function (x) { let i = { product_id: x[0].id, qty: x[1] }; if (x[0].options.length) i.option_id = x[0].options[0].id; return i; });
+      let q = quote({ p_items: items, p_code: state.link, p_area: area.id, p_options: {} });
+      if (q.status === "ok") state.orders.push({ id: newId(), order_no: one[0], total: q.total, at: new Date(Date.now() - one[1] * 864e5).toISOString(), lines: q.lines, delivery: q.delivery, items_total: q.items_total, discount: q.discount, contact: { address: "عنوان تجريبي" }, code: state.link, area: area.id });
+    });
+    keep();
+  }
+  function notices() {
+    past();
+    let read = state.seen || (state.seen = {}), out = [];
+    state.orders.forEach(function (o) {
+      MOVES.forEach(function (m) {
+        let at = Date.parse(o.at) + m[0] * 6e4; if (at > Date.now()) return;
+        let id = o.id.slice(0, 24) + (m[2] + "000000000000").replace(/[^0-9a-f]/g, "a").slice(0, 12);
+        out.push({ id: id, event: m[2], created_at: new Date(at).toISOString(), read_at: read[id] || (o.order_no < 1000 || (o.order_no === 1000 && m[1] !== "delivered") ? o.at : null), detail: m[2] === "appointment" ? windowOf(o) : null, order_id: o.id, order_no: o.order_no, code: null, store: null });
+      });
+    });
+    let last = state.messages.filter(function (m) { return !m.mine; }).pop();
+    if (last && state.link) out.push({ id: last.id, event: "message", created_at: last.at, read_at: last.seq <= state.read ? last.at : null, detail: null, order_id: null, order_no: null, code: state.link, store: STORES[state.link].name });
+    return out.sort(function (a, b) { return a.created_at < b.created_at ? 1 : -1; });
+  }
+  let waiting = function (list) { return list.filter(function (n) { return !n.read_at; }).length; };
   function submit(b) {
     let done = state.tries[b.p_request];
     if (done) return { status: "ok", replayed: true, order: done };
     let q = quotes[b.p_quote]; if (!q) return { status: "conflict" };
-    let o = { id: newId(), order_no: 1001 + state.orders.length, total: q.answer.total, at: now(), lines: q.answer.lines, delivery: q.answer.delivery, items_total: q.answer.items_total, discount: q.answer.discount, contact: b.p_contact || {}, code: q.code };
+    let o = { id: newId(), order_no: 1001 + state.orders.filter(function (x) { return x.order_no > 1000; }).length, total: q.answer.total, at: now(), lines: q.answer.lines, delivery: q.answer.delivery, items_total: q.answer.items_total, discount: q.answer.discount, contact: b.p_contact || {}, code: q.code, area: q.area.id };
     state.orders.unshift(o); state.tries[b.p_request] = { id: o.id, order_no: o.order_no, total: o.total }; state.cart = { items: [], revision: state.cart.revision + 1 }; keep();
     return { status: "ok", replayed: false, order: state.tries[b.p_request] };
   }
@@ -118,8 +153,8 @@
     let who = o.contact.recipient || {}, door = o.contact.door;
     return { status: "ok", order: Object.assign(short(o), { lines: o.lines.map(function (l) { return Object.assign({ image: byId[l.product_id].media[0].url, returned_qty: 0 }, l); }),
       money: { net: o.total, total: o.total, area_fee: o.delivery.area_fee, discount: o.discount, door_fee: o.delivery.door_fee, returned: 0, items_total: o.items_total, collection_fee: 0, delivery_discount: 0 },
-      seller: { name: STORES[o.code].name }, courier: null, payment: { method: "cash", method_label: "نقداً عند الاستلام" }, available: null, public_note: null, delivered_at: null,
-      delivery: { kind: "delivery", mode: o.delivery.mode, address: o.contact.address || "", door_address: door || null, shipping_stage: null }, timeline: [{ at: o.at, label: "استلمنا طلبك", stage: "placed" }],
+      seller: { name: STORES[o.code].name }, courier: tabOf(o) === "active" && stageOf(o) !== "preparing" ? CAPTAIN : null, payment: { method: "cash", method_label: "نقداً عند الاستلام" }, available: null, public_note: null, delivered_at: stageOf(o) === "delivered" ? new Date(Date.parse(o.at) + 24e4).toISOString() : null,
+      delivery: { kind: "delivery", mode: o.delivery.mode, address: o.contact.address || "", door_address: door || null, shipping_stage: null }, timeline: [{ at: o.at, label: "استلمنا طلبك", stage: "placed" }].concat(MOVES.filter(function (m) { return Date.parse(o.at) + m[0] * 6e4 <= Date.now(); }).map(function (m) { return { at: new Date(Date.parse(o.at) + m[0] * 6e4).toISOString(), label: LABELS[m[1]], stage: m[1] }; })),
       recipient: { name: who.name || state.me.name, phone: who.phone || state.me.phone, contact_phone: state.me.phone } }) };
   }
 
@@ -178,7 +213,19 @@
     customer_push_categories: function (b) { let s = subs[b.p_endpoint]; if (!s) return { ok: false, code: "not_subscribed" }; subs[b.p_endpoint] = Object.assign({ orders: true, chat: false }, s, b.p_categories); keepSubs(); return { ok: true, categories: subs[b.p_endpoint] }; },
     customer_quote_order: quote, customer_submit_order: submit,
     customer_order_answer: function (b) { return state.tries[b.p_request] ? { status: "placed", order: state.tries[b.p_request] } : { status: b.p_close ? "closed" : "none" }; },
-    customer_my_orders: function (b) { return { tab: b.p_tab, next: null, orders: b.p_tab === "all" || b.p_tab === "active" ? state.orders.map(short) : [] }; },
+    customer_my_orders: function (b) { past(); return { tab: b.p_tab, next: null, orders: state.orders.map(short).filter(function (o) { return b.p_tab === "all" || o.tab === b.p_tab; }) }; },
+    customer_notices: function (b) { let list = notices(), n = waiting(list), stamp = n + ":" + (list[0] ? list[0].id : ""); return b.p_stamp === stamp ? { same: true, stamp: stamp, unread: n } : { stamp: stamp, unread: n, notices: list.slice(0, 50) }; },
+    customer_notices_older: function () { return []; },
+    customer_read_notices: function (b) { notices().forEach(function (n) { if (!n.read_at && (n.id === b.p_notice || (b.p_order && n.order_id === b.p_order) || (b.p_until && n.created_at <= b.p_until))) { if (n.event === "message") state.read = state.messages.length; else state.seen[n.id] = now(); } }); keep(); return { ok: true, unread: waiting(notices()) }; },
+    customer_reorder_preview: function (b) {
+      let o = state.orders.filter(function (x) { return x.id === b.p_order; })[0]; if (!o) return { status: "not_found" };
+      let place = null, wanted = b.p_options && b.p_options.area || o.area; PLACES.provinces.forEach(function (p) { p.areas.forEach(function (a) { if (a.id === wanted) place = { id: a.id, name: a.name, province_id: p.id, province: p.name }; }); });
+      let items = o.lines.map(function (l) { let x = { product_id: l.product_id, qty: l.qty }; if (l.option_id) x.option_id = l.option_id; return x; }), q = quote({ p_items: items, p_code: o.code, p_area: place.id, p_options: {} });
+      return { status: "ok", order: { order_no: o.order_no, created_at: o.at }, missing: [], quote: q, area: { then: place, now: place, changed: false }, store: { name: STORES[o.code].name, code: o.code, changed: false }, delivery: { then: "street", now: "street" },
+        lines: q.lines.map(function (l, i) { return { product_id: l.product_id, option_id: l.option_id, name: l.name, image: byId[l.product_id].media[0].url, qty: l.qty, then_unit_price: o.lines[i].unit_price, then_line_total: o.lines[i].line_total, now_unit_price: l.unit_price, now_line_total: l.line_total, change: "same" }; }),
+        totals: { then_total: o.total, now_total: q.total, then_items: o.items_total, now_items: q.items_total, then_delivery: o.delivery.fee, now_delivery: q.delivery.fee },
+        request: { province: place.province_id, area: place.id, items: items, options: {} }, contact: { name: state.me.name, phone: state.me.phone, address: o.contact.address || "", contact_phone: state.me.phone } };
+    },
     customer_order_view: function (b) { return view(b.p_order); },
     customer_chat_sync: function (b) {
       if (!linked(b.p_code)) return { ok: false, code: "not_linked" };

@@ -6,10 +6,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import Glide, { LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { MapPin, ShoppingBag, Trash2, Undo2, X } from "lucide-react-native";
+import { MapPin, Trash2, Undo2, X } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { EASE_OUT } from "@naturecare/ui/src/curves";
+import { EmptyCartStage } from "@naturecare/ui/src/EmptyCartStage";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { landRun } from "@naturecare/ui/src/readableFade";
 import { useArrival } from "@naturecare/ui/src/useArrival";
@@ -19,6 +20,9 @@ import type { AreaApi } from "./area";
 import { catalogOf, nameParts } from "./catalog";
 import { arDigits, money, piecesText } from "./format";
 import { leaf, round, type ViewNode } from "./identity";
+import { sectionEntries } from "./home";
+import { ProductCard, type CardActions } from "./ProductCard";
+import { Rail } from "./scroll";
 import { useDialogFocus } from "./useDialogFocus";
 import { offerProgress, productOffers, type OpenStore } from "./model";
 import { OfferNudgeLine, OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
@@ -34,10 +38,12 @@ import { thresholdProgress } from "./threshold";
 // A line taken out, or one that grew a sentence, never makes the rest jump: they glide to their new place.
 const glide = LinearTransition.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
-export function CartSheet({ open, close, store, cart, moves, undo, area, openArea, openProduct, checkout }: {
+export function CartSheet({ open, close, store, cart, moves, undo, area, openArea, openProduct, checkout, cards }: {
   open: boolean; close: () => void; store: OpenStore; cart: CartApi; moves?: CartMoves; /** What she has just taken out. */ undo?: Undo | null; area?: AreaApi; openArea?: () => void; openProduct: (id: string) => void;
   /** Present when this build takes orders (or test orders, in a preview). */
   checkout?: () => void;
+  /** What a product's card can do, for the suggestions of an empty cart. */
+  cards?: { actions: CardActions; isSaved: ReadonlySet<string> };
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
@@ -108,11 +114,14 @@ export function CartSheet({ open, close, store, cart, moves, undo, area, openAre
             </View>
           </View>}
           {cart.cart.lines.length === 0 ? (
-            <View style={{ alignItems: "center", gap: 12, paddingVertical: 56 }} testID="cart-empty">
-              <View style={{ width: 72, height: 72, alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceAlt, ...leaf(round.mark) }}><ShoppingBag size={30} color={theme.brand} /></View>
-              <T size={18} bold center>السلة فارغة</T>
-              <T size={15} center color={theme.inkSoft}>أضف ما يعجبك من المعرض، وتبقى السلة محفوظة على هذا الجهاز.</T>
-              <PrimaryButton label="تصفّح المعرض" onPress={close} testID="cart-browse" />
+            <View style={{ gap: 20, paddingBottom: insets.bottom + 8 }} testID="cart-empty">
+              <EmptyCartStage label="حرّك السلة" testID="cart-empty-scene" />
+              <View style={{ alignItems: "center", gap: 10 }}>
+                <T size={20} bold center>السلة فارغة</T>
+                <T size={15} center color={theme.inkSoft} style={{ maxWidth: 320 }}>أضف ما يعجبك من المعرض، وتبقى السلة محفوظة على هذا الجهاز.</T>
+                <View style={{ alignSelf: "stretch", maxWidth: 360, width: "100%", marginHorizontal: "auto", paddingTop: 4 }}><PrimaryButton label="تصفّح المعرض" onPress={close} testID="cart-browse" /></View>
+              </View>
+              {!!cards && open && <Suggestions store={store} {...cards} />}
             </View>
           ) : cart.cart.lines.map((line, _i, lines) => {
             const key = lineKey(line);
@@ -213,5 +222,19 @@ function TakenOut({ undo, foot }: { undo: Undo; foot: number }) {
         <View style={[rtlRow, { gap: 6 }]}><Undo2 size={17} color={theme.brand} /><T size={14} bold color={theme.brand}>تراجع</T></View>
       </Press>
     </Animated.View>
+  );
+}
+
+/** An empty cart is a good place to start one: the seller's picks, or what sells most here, addable where they stand. */
+function Suggestions({ store, actions, isSaved }: { store: OpenStore; actions: CardActions; isSaved: ReadonlySet<string> }) {
+  const catalog = catalogOf(store.products);
+  const shelf = ["picks", "popular", "all"].map((sec) => sectionEntries(store, catalog, sec)).find((s) => s?.entries.some((e) => e.product.available));
+  const entries = (shelf?.entries ?? []).filter((e) => e.product.available).slice(0, 6);
+  if (!shelf || !entries.length) return null;
+  return (
+    <View style={{ gap: 10, marginHorizontal: -16 }} testID="cart-suggestions">
+      <T size={17} bold accessibilityRole="header" style={{ paddingHorizontal: 16 }}>ابدأ من هنا</T>
+      <Rail gap={12} label="منتجات تبدأ بها">{entries.map((entry) => <ProductCard key={entry.product.id} store={store} entry={entry} width={156} qty={0} saved={isSaved.has(entry.product.id)} actions={actions} />)}</Rail>
+    </View>
   );
 }

@@ -89,7 +89,7 @@ export async function answerAttempt(code: string, user: string, key: string, ord
 }
 
 /** Signing out leaves nothing of her account on the device: every store's cart goes (the next person starts empty, and
- *  her carts wait on her account), and so do what was kept of her orders and every message not sent yet. An order she has not seen placed leaves only
+ *  her carts wait on her account), and so do what was kept of her orders and notifications and every message not sent yet. An order she has not seen placed leaves only
  *  what asking about it takes (checkout.ts, attemptAfterSignOut). */
 export const forgetCarts = () => steps(async () => {
   try {
@@ -98,7 +98,7 @@ export const forgetCarts = () => steps(async () => {
       const bare = attemptAfterSignOut(await load(key));
       await (bare ? save(key, bare) : forget(key));
     }
-    const hers = (key: string) => ["cart.", "orders.", "chat."].some((part) => key.startsWith(PREFIX + part));
+    const hers = (key: string) => ["cart.", "orders.", "chat.", "notices."].some((part) => key.startsWith(PREFIX + part));
     for (const key of [...unkept.keys()]) if (hers(key)) unkept.delete(key);
     await AsyncStorage.multiRemove(keys.filter(hers));
   } catch { /* storage blocked: nothing kept to forget */ }

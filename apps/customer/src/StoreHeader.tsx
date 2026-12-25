@@ -8,6 +8,7 @@ import { AnimatedLogo } from "@naturecare/ui/src/AnimatedLogo";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { productsText, storeTitle } from "./format";
 import { leaf, wordmark } from "./identity";
+import { NoticeBell } from "./NoticeBell";
 import { Photo } from "./Photo";
 import { Column, IconButton, Press, SearchField, T, rtlRow } from "./ui";
 
@@ -17,6 +18,8 @@ export const HEAD = 60, SEARCH = 60;
  *  Beside the conversation's button there is room for the store's name alone; its hours stand at the conversation's own head. */
 export function BrandRow({ name, photo, hours, chat }: { name: string; photo?: string; hours?: string; chat?: { open: () => void; unread: number } }) {
   const theme = useUITheme();
+  // With the bell beside it, the conversation keeps its word only where the store's name still has room.
+  const worded = useWindowDimensions().width >= 430;
   return (
     <Column style={{ height: HEAD, justifyContent: "center" }}>
       <View style={[rtlRow, { gap: 10 }]} testID="store-cover">
@@ -26,13 +29,14 @@ export function BrandRow({ name, photo, hours, chat }: { name: string; photo?: s
           <T size={13} color={theme.inkSoft} numberOfLines={1} accessibilityRole="header" style={{ lineHeight: 18 }}>{[storeTitle(name), chat ? null : hours].filter(Boolean).join(" · ")}</T>
         </View>
         {!!chat && <Press onPress={chat.open} label={chat.unread ? `محادثة ${name}، ${chat.unread} رسائل جديدة` : `محادثة ${name}`} testID="open-chat"
-          style={{ height: 44, paddingHorizontal: 14, backgroundColor: theme.brandSoft, ...leaf(16) }}>
+          style={{ height: 44, minWidth: 44, alignItems: "center", paddingHorizontal: worded ? 14 : 0, backgroundColor: theme.brandSoft, ...leaf(16) }}>
           <View style={[rtlRow, { gap: 6 }]}>
-            <MessageCircle size={18} color={theme.brand} strokeWidth={2.2} />
-            <T size={14} bold color={theme.brand}>محادثة</T>
+            <MessageCircle size={worded ? 18 : 22} color={theme.brand} strokeWidth={2.2} />
+            {worded && <T size={14} bold color={theme.brand}>محادثة</T>}
           </View>
           <CountBadge count={chat.unread} numerals="arabic" testID="chat-unread" style={{ top: -6, left: -4 }} />
         </Press>}
+        <NoticeBell />
       </View>
     </Column>
   );

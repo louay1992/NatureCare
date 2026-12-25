@@ -22,6 +22,10 @@ import { fromIcon, keepShell, manifestFor, useInstall } from "./src/install";
 import { InstallSheet } from "./src/InstallSheet";
 import { keepLast, launchStore, useLastStore } from "./src/launch";
 import { looked, useMarks } from "./src/marks";
+import { NoticeCentre } from "./src/NoticeCentre";
+import { NoticeDoor, type Origin } from "./src/NoticeBell";
+import { noticeRoute, noticeWords } from "./src/notices";
+import { followNotices, readNotice, readOrderNotices, refreshNotices, useNotices } from "./src/noticeStore";
 import { OptionSheet } from "./src/OptionSheet";
 import { OverHost } from "./src/Over";
 import { PetalProvider } from "./src/Petal";
@@ -105,7 +109,19 @@ const kindOf = (step: Step, from: Route | null, route: Route): TransitionKind =>
 const returns = (step: Step, from: Route | null, route: Route) => step !== "forward" || (!!from && isRoot(from) && isRoot(route));
 
 function Router() {
-  const { route, step, from, go, back } = useRoute();
+  const { route: at, step, from: before, go, back } = useRoute();
+  // The notification centre lies over the page she opened it from: that page stays as it is under it, and comes back to
+  // its place when a notice she opened is left (`under`). A reload of it finds her orders beneath.
+  const [pages, setPages] = useState<{ at: Route; page: Exclude<Route, { kind: "notices" }>; under: Exclude<Route, { kind: "notices" }> }>(() => {
+    const page = at.kind === "notices" ? { kind: "orders" as const, view: {} } : at;
+    return { at, page, under: page };
+  });
+  if (pages.at !== at) setPages(at.kind !== "notices" ? { at, page: at, under: pages.under } : step === "back" ? { at, page: pages.under, under: pages.under } : { at, page: pages.page, under: pages.page });
+  const route = pages.page, reading = at.kind === "notices", from = before?.kind === "notices" ? pages.under : before;
+  const [origin, setOrigin] = useState<Origin>();
+  const openNotices = useCallback((point?: Origin) => { setOrigin(point); go({ kind: "notices" }); }, [go]);
+  useEffect(followNotices, []);
+  useNoticeNews(route, reading, go);
   const signedIn = useSignedIn();
   useEffect(followPerson, []);
   // A notification tapped while a window of the store was open that its worker could not move (public/sw.js).
@@ -146,6 +162,7 @@ function Router() {
   };
   if (launching) return <Launching />;
   return (
+    <NoticeDoor.Provider value={openNotices}>
     <View style={{ flex: 1 }}>
       <ScreenSwap screenKey={page} kind={kind} initial={false}>
         {inStore(route)
@@ -156,9 +173,32 @@ function Router() {
               openOrders={signedIn ? () => go({ kind: "orders", view: {} }) : undefined} />}
       </ScreenSwap>
       <BottomBar tab={tab} open={openTab} count={count} news={news} />
+      <NoticeCentre open={reading} origin={origin} returning={reading && step === "back"} close={() => back(pages.under)} go={go}
+        shop={() => go(code ? { kind: "store", code, view: {} } : { kind: "home" }, "replace")}
+        signIn={() => go(code ? { kind: "account", code } : { kind: "orders", view: {} }, "replace")} settings={code ? () => go({ kind: "account", code }, "replace") : undefined} />
       <OverHost />
     </View>
+    </NoticeDoor.Provider>
   );
+}
+
+/** What reaches her while she looks at something else: one quiet word and the way to it. A message is told by the
+ *  conversation itself (StoreRoute), the order on screen says its own news, and nothing comes over a confirmation. */
+function useNoticeNews(route: Route, reading: boolean, go: ReturnType<typeof useRoute>["go"]) {
+  const { list } = useNotices();
+  const toast = useToast();
+  const known = useRef<string | null>(null), said = useRef<number | null>(null), news = list?.[0];
+  // The centre says it itself: the word over it goes.
+  useEffect(() => { if (reading && said.current !== null) { toast.dismiss(said.current); said.current = null; } }, [reading, toast]);
+  useEffect(() => {
+    if (!list) { known.current = null; return; }
+    const was = known.current, newest = news ? news.created_at : "";
+    known.current = newest;
+    if (was === null || !news || news.read_at || newest <= was || reading || news.event === "message" || route.kind === "checkout" || (route.kind === "order" && route.id === news.order_id)) return;
+    const to = noticeRoute(news), words = noticeWords(news);
+    said.current = toast.show({ title: words.heading, message: words.detail ?? undefined, meaning: "info",
+      ...(to ? { action: { label: "افتح", onPress: () => { readNotice(news.id); go(to); } } } : {}) });
+  }, [list, news, reading, route, toast, go]);
 }
 
 /** «طلباتي» and one order: a list and its record, each with its own address. Signing in here keeps the address, so an
@@ -203,7 +243,7 @@ function OrdersRoute({ route, go, back, step, from, tabbed }: {
               openOrder={(id) => go({ kind: "order", id, tab: tab === "all" ? undefined : tab })}
               back={tabbed ? undefined : () => back(store ? { kind: "store", code: store.code, view: {} } : { kind: "home" })} />}
       </ScreenSwap>
-      <SignInSheet open={signingIn} close={() => setSigningIn(false)} done={() => setSession((n) => n + 1)} />
+      <SignInSheet open={signingIn} close={() => setSigningIn(false)} done={() => { setSession((n) => n + 1); void refreshNotices(); }} />
     </View>
   );
 }
@@ -217,6 +257,9 @@ function OrdersPage({ tab, session, ...rest }: { tab: OrdersTab; session: number
 function OrderPage({ id, session, ...rest }: { id: string; session: number; signIn: () => void; shop: () => void; shopName: string | null; back: () => void;
   openOrders: () => void; reorder: () => void }) {
   const { state, retry } = useOrder(id, session);
+  // What the notifications said of this order is read once she is looking at it, and what comes while she does.
+  const { list } = useNotices(), here = state.phase === "ready";
+  useEffect(() => { if (here) void looking().then(() => readOrderNotices(id)); }, [here, id, list]);
   return <OrderScreen state={state} retry={retry} {...rest} />;
 }
 
@@ -279,6 +322,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
   const [installing, setInstalling] = useState(false);
   const openInstall = useCallback(() => setInstalling(true), []);
   const actions = useShelfActions({ moves, open: openProduct, choose, ask: canChat ? askAbout : undefined, save: marks.toggle });
+  useEffect(() => { void refreshNotices(); }, [chat.unread]);
   useEffect(() => { sayNews(code, chat.unread); return () => sayNews(code, 0); }, [code, chat.unread]);
   // A reply that comes while she is elsewhere in the store: one quiet word and the way to it. The home's own button says
   // it there, and nothing comes over a confirmation.
@@ -407,7 +451,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
           add={(id, option, node) => { if (moves.add(id, option, 1, node)) setChoosingOpen(false); }} />
         {/* On to the checkout the cart closes behind it (its own 200 ms exit), not with a cut. */}
         <CartSheet open={cartOpen} close={closeCart} store={forCart} cart={cart} moves={moves} undo={undo} area={area} openArea={openArea}
-          checkout={canOrder() ? checkout : undefined}
+          checkout={canOrder() ? checkout : undefined} cards={{ actions, isSaved: marks.isSaved }}
           openProduct={(id) => go({ kind: "product", code, id, view: {} }, "replace")} />
         <InstallSheet open={installing} close={() => setInstalling(false)} install={install} address={typeof window !== "undefined" && window.location ? `${window.location.origin}/s/${code}` : ""} />
         <AreaSheet open={placing} close={() => setPlacing(false)} area={area} />

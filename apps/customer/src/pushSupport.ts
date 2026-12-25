@@ -88,7 +88,7 @@ export type ConsentInput = { support: PushSupport; available: boolean; subscribe
 
 /** The card after her order: only while the owner has notifications on (nothing is promised that nothing would send),
  *  only where it can work (or can once installed), not already on for her here, not put off with «ليس الآن», and not
- *  already refused by this browser (asking again would only show the refusal; «طلباتي» says how to undo it). Never at a
+ *  already refused by this browser (asking again would only show the refusal; «حسابي» says how to undo it). Never at a
  *  first visit: the card lives on the order-placed screen alone. */
 export function showConsent({ support, available, subscribed, dismissed, permission }: ConsentInput): boolean {
   if (!available || support === "unsupported" || subscribed || dismissed) return false;
@@ -118,7 +118,7 @@ export function installSteps(ua: string, maxTouchPoints = 0): { key: InstallStep
     ...(moreFirst ? [{ key: "more" as const, text: "اضغط ••• أسفل الشاشة" }] : []),
     { key: "share", text: moreFirst ? "اختر «مشاركة»" : `اضغط زر «مشاركة» ${where}` },
     { key: "add", text: "اختر «إضافة إلى الشاشة الرئيسية» ثم «إضافة»" },
-    { key: "open", text: "افتح المتجر من أيقونته، ثم فعّل الإشعارات من «طلباتي»" },
+    { key: "open", text: "افتح المتجر من أيقونته، ثم فعّل الإشعارات من «حسابي»" },
   ];
 }
 

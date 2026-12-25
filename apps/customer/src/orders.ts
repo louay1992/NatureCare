@@ -20,6 +20,8 @@ export type OrderCard = {
   total: number; net: number; returns: "none" | "partial" | "full"; partly_returned: boolean;
   appointment: Appointment | null;
   summary: { pieces: number; lines: number; names: string[] };
+  /** One picture for each product that has one (20261226210000); absent from an older server. */
+  images?: string[];
 };
 
 export type OrdersPage = { tab: OrdersTab; orders: OrderCard[]; next: string | null };
@@ -88,6 +90,47 @@ export function summaryText(summary: OrderCard["summary"]) {
   if (summary.lines <= 1) return first;
   if (summary.lines === 2 && second) return `${first} و${second}`;
   return `${first} و${plural(summary.lines - 1, "منتج آخر", "منتجان آخران", "منتجات أخرى", "منتجاً آخر")}`;
+}
+
+/** The same in the card's two lines: a product on each, and past two the second line counts the rest. */
+export function summaryLines(summary: OrderCard["summary"]): [string, string | null] {
+  const [first, second] = summary.names;
+  if (!first) return [piecesText(summary.pieces), null];
+  if (summary.lines <= 1) return [first, null];
+  return [first, summary.lines === 2 && second ? second : `و${plural(summary.lines - 1, "منتج آخر", "منتجان آخران", "منتجات أخرى", "منتجاً آخر")}`];
+}
+
+/** The card's pictures in at most `room` tiles, whatever the order holds: when they do not all fit, the last tile counts
+ *  what is not seen, over its own picture where there is one. */
+export function cardTiles(images: string[], lines: number, room: number): { uri: string | null; more: number }[] {
+  if (!images.length) return [{ uri: null, more: 0 }];
+  const all = Math.max(lines, images.length);
+  if (all <= images.length && all <= room) return images.map((uri) => ({ uri, more: 0 }));
+  const clear = images.slice(0, room - 1);
+  return [...clear.map((uri) => ({ uri, more: 0 })), { uri: images[clear.length] ?? null, more: all - clear.length }];
+}
+
+/** The stage as a tag: two or three words at a glance. The server's own sentence stays on the order's page, and on the card
+ *  where it asks something of her (stageNote). */
+const TAGS: Record<Stage, string> = {
+  placed: "طلب جديد", awaiting_captain: "نعيّن كابتناً", preparing: "قيد التحضير", scheduled: "تحدّد موعده", postponed: "مؤجَّل", on_the_way: "في الطريق",
+  missed_call: "لم نصل إليك", phone_off: "هاتفك مغلق", address_closed: "لم نجدك", in_progress: "قيد المتابعة", ship_waiting: "بانتظار الشحن",
+  ship_moving: "في الشحن", ship_branch: "في الفرع", ship_failed: "تعذّر الاستلام", delivered: "وصلك", returning: "قيد الإرجاع", returned: "مُرجَع", cancelled: "ملغى",
+};
+export const stageTag = (card: Pick<OrderCard, "stage" | "stage_label">) => TAGS[card.stage] ?? card.stage_label;
+
+/** What the tag leaves out and she should know: what to wait for, or why the captain did not reach her. */
+export function stageNote(card: Pick<OrderCard, "stage" | "stage_label">): string | null {
+  if (["missed_call", "phone_off", "address_closed", "ship_branch", "ship_failed", "in_progress"].includes(card.stage)) return card.stage_label;
+  return card.stage_label.split(". ").slice(1).join(". ") || null;
+}
+
+/** How far an order on its way has come, of four: taken, prepared, on the road, with her. Null once it is over. */
+export const STEPS = ["استلمناه", "التحضير", "الطريق", "وصلك"] as const;
+export function stageStep(card: Pick<OrderCard, "tab" | "stage">): number | null {
+  if (card.tab !== "active") return null;
+  if (card.stage === "placed") return 1;
+  return ["awaiting_captain", "preparing", "scheduled", "postponed", "ship_waiting", "in_progress"].includes(card.stage) ? 2 : 3;
 }
 
 /** The one thing a card offers, by where the order is. It opens the order (its tracking, or its receipt). */

@@ -2,7 +2,7 @@
 // proposed or confirmed in Damascus time, the newer answer, the sentence a change is announced with, and the receipt.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendPage, appointmentWords, availableFailure, availableOffer, availableWords, suitsOptions, cardAction, changeSentence, deliveryWords, emptyWords, isNewer, moneyRows, orderLink, receiptLines,
+import { cardTiles, summaryLines, stageNote, stageStep, stageTag, appendPage, appointmentWords, availableFailure, availableOffer, availableWords, suitsOptions, cardAction, changeSentence, deliveryWords, emptyWords, isNewer, moneyRows, orderLink, receiptLines,
   nextWords, returnsBadge, signedOutError, stageLook, summaryText, timelineSteps, NO_APPOINTMENT, RETURN_POLICY, type OrderCard, type OrderDetail } from "../src/orders.ts";
 import { damascusDate, damascusDay, damascusMoment, damascusTime } from "../src/format.ts";
 
@@ -213,4 +213,29 @@ test("orders | a refusal of «أنا متاح الآن» is told in her words, n
 test("orders | a new note from the captain is announced in one sentence", () => {
   assert.equal(changeSentence(detail(), detail({ public_note: "أصل الساعة الخامسة" }), NOW), "كتب لك الكابتن ملاحظة.");
   assert.equal(changeSentence(detail({ public_note: "أصل الساعة الخامسة" }), detail({ public_note: null }), NOW), null);
+});
+
+test("orders | the card's tag is short, its note keeps only what she should know, and its steps end when the order does", () => {
+  const card = { stage: "preparing" as const, stage_label: "جاري التحضير. انتظر مكالمة من كابتن التوصيل لتحديد الموعد", tab: "active" as const };
+  assert.equal(stageTag(card), "قيد التحضير");
+  assert.equal(stageNote(card), "انتظر مكالمة من كابتن التوصيل لتحديد الموعد");
+  assert.equal(stageStep(card), 2);
+  assert.equal(stageNote({ stage: "on_the_way", stage_label: "طلبك قيد التوصيل" }), null, "the tag already says it");
+  assert.equal(stageStep({ ...card, stage: "on_the_way" }), 3);
+  assert.equal(stageNote({ stage: "missed_call", stage_label: "حاولنا الاتصال بك" }), "حاولنا الاتصال بك", "a missed attempt keeps its sentence");
+  assert.equal(stageStep({ tab: "completed", stage: "delivered" }), null);
+  assert.equal(stageTag({ stage: "unheard_of" as never, stage_label: "مرحلة جديدة" }), "مرحلة جديدة", "a stage this build does not know keeps the server's words");
+});
+
+test("orders | the card gives one product or thirty the same room: two lines and at most three tiles", () => {
+  const names = ["سيروم", "كريم", "زيت"];
+  assert.deepEqual(summaryLines({ lines: 1, pieces: 4, names: ["سيروم"] }), ["سيروم", null]);
+  assert.deepEqual(summaryLines({ lines: 2, pieces: 2, names }), ["سيروم", "كريم"]);
+  assert.deepEqual(summaryLines({ lines: 30, pieces: 84, names }), ["سيروم", "و٢٩ منتجاً آخر"]);
+  const pictures = Array.from({ length: 30 }, (_, i) => `p${i}`);
+  assert.deepEqual(cardTiles(["a", "b", "c"], 3, 3).map((t) => t.more), [0, 0, 0], "three fit");
+  assert.deepEqual(cardTiles(pictures, 30, 3), [{ uri: "p0", more: 0 }, { uri: "p1", more: 0 }, { uri: "p2", more: 28 }]);
+  assert.deepEqual(cardTiles(pictures, 30, 2), [{ uri: "p0", more: 0 }, { uri: "p1", more: 29 }], "a narrow phone");
+  assert.deepEqual(cardTiles(["a"], 5, 3), [{ uri: "a", more: 0 }, { uri: null, more: 4 }], "products without a picture are counted too");
+  assert.deepEqual(cardTiles([], 5, 3), [{ uri: null, more: 0 }], "an older server sends none");
 });

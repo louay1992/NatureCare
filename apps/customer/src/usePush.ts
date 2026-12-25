@@ -1,4 +1,4 @@
-// Her order notifications as one state the screens show (the consent card after her order, the row in «طلباتي»):
+// Her order notifications as one state the screens show (the consent card after her order, the row in «حسابي» and its invitation in «طلباتي»):
 //   checking → hidden (this browser cannot, or the owner has notifications off) | paused (off, but this browser is still
 //              saved for her) | install (iPhone or iPad in a tab) | off | on | denied
 //   off → asking (the browser's question, then the server saving) → on | denied | off (question left unanswered) | failed
