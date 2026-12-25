@@ -2,7 +2,6 @@
 -- each line whose product has one, in the order of its names: the picture the order's own page already shows her
 -- (customer_order_view, 20261222195000). Nothing else of the card changes, and an app that does not know them ignores them.
 -- The function keeps its grants (create or replace): it is called by customer_my_orders and customer_order_view only.
-begin;
 create or replace function naturecare_private.customer_order_card(o public.orders)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare stage text := naturecare_private.customer_order_stage(o); tab text := naturecare_private.customer_order_tab(o.status);
@@ -26,4 +25,3 @@ begin
       'kind', case when f.confirmed then 'confirmed' else 'proposed' end, 'from', f.deliver_from, 'to', f.deliver_to) end,
     'summary', summary, 'images', images);
 end $$;
-commit;

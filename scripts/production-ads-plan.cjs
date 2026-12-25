@@ -305,14 +305,16 @@ laterConsoleFiles.push('20261224050500_customer_push_available.sql');
 laterConsoleFiles.push('20261225070000_telecom_funds.sql');
 // The activity log asks who is calling once, not once per line; its answers stay.
 laterConsoleFiles.push('20261225120000_audit_log_read.sql');
-laterConsoleFiles.push('20261226200000_customer_chat.sql', '20261226201000_customer_guest_places.sql',
-  '20261226202000_customer_store_light.sql', '20261226203000_customer_chat_notify.sql', '20261226204000_customer_cart_revision.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 // TSA settlement depends on the later supervisor storefront and custody readers.
 laterConsoleFiles.push('20261225140000_tsa_incoming.sql', '20261225141000_tsa_accounting.sql');
 // The console's second live part builds on the first (20261224040000) and reads the leadership tables (20261214022000).
 laterConsoleFiles.push('20261225220000_console_live_stock.sql');
 laterConsoleFiles.push('20261225221000_supervisor_financial_deposit.sql');
+// The customer store's second version: the conversation, its lighter reads and the notification centre.
+laterConsoleFiles.push('20261226200000_customer_chat.sql', '20261226201000_customer_guest_places.sql',
+  '20261226202000_customer_store_light.sql', '20261226203000_customer_chat_notify.sql', '20261226204000_customer_cart_revision.sql',
+  '20261226205000_customer_notices.sql', '20261226210000_customer_order_card_images.sql');
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
   'ads_receipts', 'ads_action_requests', 'ads_page_events', 'ads_order_attribution', 'ads_meta_attempts',
