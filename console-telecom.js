@@ -150,7 +150,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
    assert(await verifyOwner(),'أكّد هوية المالك لإتمام الإجراء.');
    if(!active()||n!==revision)return;
    if(subscribe){
-    const reg=await navigator.serviceWorker.register('/console-telecom-sw.js',{scope:'/telecom-alerts/'});
+    const reg=await navigator.serviceWorker.register(new URL('./console-telecom-sw.js',import.meta.url),{scope:'/telecom-alerts/'});
     const worker=reg.installing||reg.waiting||reg.active;
     if(worker&&worker.state!=='activated')await new Promise((resolve,reject)=>{
      const timeout=setTimeout(()=>reject(Error('تعذّر تفعيل الإشعارات. أعد المحاولة.')),10000);

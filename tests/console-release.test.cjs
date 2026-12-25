@@ -201,6 +201,9 @@ test('the site as it is built and published: the console starts with its guard, 
     }
   }
   assert.ok(fs.existsSync(path.join(site,'console-start.js')));
+  assert.ok(fs.readFileSync(path.join(site,'_headers'),'utf8').includes(
+    `/console-release/${release}/console-telecom-sw.js\n  Service-Worker-Allowed: /telecom-alerts/\n`));
+  assert.ok(fs.existsSync(path.join(folder,'console-telecom-sw.js')));
   // Loaded later, by a worker, or by a name chosen while the console runs.
   for(const name of ['console-backups.js','console-excel-worker.js','console-thumbnail-worker.js','vendor/exceljs.min.js','diagnostics-core.js','live-core.js','captain-live.js','packages/naturecare-ui/src/ambience/index.js'])
     assert.ok(fs.existsSync(path.join(folder,name)),name);
