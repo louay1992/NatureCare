@@ -106,6 +106,16 @@ test('the press brings the counted rows in at once, without another read',async(
  assert.deepEqual(h.view.status(),{count:0,arrivals:[],gone:[]});
 });
 
+test('when every row of a later page is gone, the button leads to the first page and not to an empty one',async()=>{
+ const h=await list({size:()=>3});
+ h.slice.result=page('abc',{offset:3,total:6});h.view.sync();
+ h.server=page('',{offset:3,total:3});
+ for(const id of 'abc')h.view.hear(id);
+ await h.view.refresh('signal');
+ assert.deepEqual(h.view.status().gone,['a','b','c']);
+ assert.deepEqual(h.view.show(),{first:true});
+});
+
 test('a read that finds nothing changed paints nothing',async()=>{
  const h=await list();
  await h.view.refresh('safety');
@@ -272,6 +282,16 @@ test('a counter that does not answer leaves its number as it was and holds no ot
  assert.deepEqual([h.names(),h.painted],['open attention',['attention']]);
  h.fail=null;h.page.hear('orders','order');await h.clock.advance(15000);
  assert.deepEqual([h.names(),h.painted],['open',['attention','open']]);
+});
+
+test('an answer older than the page’s own read is dropped, and the counter is asked for once more',async()=>{
+ const h=await numbers({sources:{open:{gapMs:15000,restMs:60000,read:()=>new Promise(done=>{h.read.push('open');h.answer=done;})}},feeds:{orders:{order:['open']}},
+  painted:(name,put)=>h.painted.push(put)});
+ h.page.enter();await h.clock.advance(2000);
+ h.page.loaded();h.answer('old');await h.clock.advance(100);
+ assert.deepEqual(h.painted,[],'the page holds newer numbers');
+ await h.clock.advance(15000);h.answer('new');await h.clock.advance(100);
+ assert.deepEqual([h.names(),h.painted],['open open',['new']]);
 });
 
 /* ---------- the rooms ---------- */

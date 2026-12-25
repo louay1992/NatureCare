@@ -25,7 +25,7 @@ files.push('console-launch.js','console-kept.js','catalogue-planning.js','consol
 files.push('console-express.js','console-express-settings.js','console-express.css');
 files.push('console-gallery-plans.js','console-gallery-plans.css');
 files.push('console-customer-thresholds.js');
-files.push('console-live.js','console-live-view.js','console-live.css');
+files.push('console-live.js','console-live-view.js','console-live.css','console-home-live.js');
 files.push('console-daily-search.js','console-daily-sequence.js','console-team-work.js','console-team-work.css','console-daily-home.js','console-daily-home.css','console-daily-nav.js','console-daily-nav.css','console-daily-profile.js','console-daily-profile.css','console-daily-tables.js','console-daily-tables.css','console-daily-views.js','console-daily-views.css');
 files.push('console-presentation.js','console-presentation.css','console-records-polish.css','console-overview.css');
 files.push('console-coverage.js','console-shipping.js','console-invest.js','console-invest-views.js','console-invest-sheets.js','console-invest-product.js','console-peer-reports.js','console-peer-transfers.js','console-diagnostics.js','diagnostics.html','diagnostics-page.js','console-inventory.js','console-stock.js','console-invoice-editor.js','console-transfers.js','console-supply.js','console-availability.js','console-wait-supply.js','console.html', 'console.css', 'console-admin-ai.css', 'console-admin-ai.js', 'console-admin-ai-settings.js', 'console-app.js', 'console-model.js', 'console-data.js', 'console-permissions.js',

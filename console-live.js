@@ -113,12 +113,12 @@ export function listView({clock,slice,size,offset,key,busy,total,read,paint,gapM
   paint(before,seen,{gone});
  }
  // The press on the button: the page of this moment takes the place of the rows on screen. On a later page the new rows
- // are on the first one, which the page itself opens.
+ // are on the first one, which the page itself opens; so it does when nothing is left on that page.
  function show(){
-  if(count&&offset()>0)return {first:true};
-  const came=arrivals;
-  if(!slice().result?.fresh)return {ids:[]};
-  begin(slice().result=slice().result.fresh);
+  const came=arrivals,fresh=slice().result?.fresh;
+  if(offset()>0&&(count||fresh&&!fresh.rows.length))return {first:true};
+  if(!fresh)return {ids:[]};
+  begin(slice().result=fresh);
   return {ids:came};
  }
  return {sync,hear,refresh,show,status};
@@ -128,10 +128,11 @@ export function listView({clock,slice,size,offset,key,busy,total,read,paint,gapM
 // The home page is not one list: each of its numbers has its own read. A signal reads only the numbers its section feeds:
 // at once after a quiet while, then each number at its own pace.
 // sources {name: {read(), gapMs (between two reads), restMs (how old it may get while the live line is down)}};
-// feeds {topic: {kind: [names]}}; busy(), a write or the page's own read is on its way; painted(name), after each read.
+// feeds {topic: {kind: [names]}}; busy(), a write or the page's own read is on its way; painted(name, what read()
+// answered), unless the page was left or read everything itself meanwhile.
 const TOGETHER_MS=250,JOINED_MS=400,ENTER_MS=1500,BUSY_MS=500;
 export function counters({clock,sources,feeds,busy,painted}){
- const last={},due=new Map(),reading=new Set();let timer=null,on=false;
+ const last={},due=new Map(),reading=new Set();let timer=null,on=false,turn=0;
  const names=Object.keys(sources),fed=topic=>[...new Set(Object.values(feeds[topic]||{}).flat())];
  const age=name=>clock.now()-(last[name]??-Infinity);
  // missed: something may have changed that no read holds yet, so the page's own read does not answer it.
@@ -155,9 +156,9 @@ export function counters({clock,sources,feeds,busy,painted}){
   arm();
  }
  async function read(name){
-  reading.add(name);last[name]=clock.now();
+  const mine=turn;reading.add(name);last[name]=clock.now();
   // One that did not answer keeps what is on screen: it is asked for again with the next change or the next check.
-  try{await sources[name].read();if(on)painted(name);}catch{}finally{reading.delete(name);arm();}
+  try{const put=await sources[name].read();if(mine===turn)painted(name,put);else ask([name],0);}catch{}finally{reading.delete(name);arm();}
  }
  return {
   hear(topic,kind){ask(feeds[topic]?.[kind]||[],TOGETHER_MS);},
@@ -168,9 +169,10 @@ export function counters({clock,sources,feeds,busy,painted}){
    ask(old?fed(topic).filter(name=>age(name)>=old(name)-SLACK_MS):fed(topic),JOINED_MS);
   },
   enter(){on=true;ask(names,ENTER_MS,false);},
-  leave(){on=false;due.clear();arm();},
+  leave(){on=false;turn++;due.clear();arm();},
   // The page read everything itself: only what may have changed since it asked is read once more, at its pace.
   loaded(){
+   turn++;
    for(const name of names){last[name]=clock.now();const d=due.get(name);if(d?.missed)d.at=last[name]+sources[name].gapMs;else due.delete(name);}
    arm();
   }

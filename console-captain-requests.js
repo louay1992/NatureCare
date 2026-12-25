@@ -174,10 +174,17 @@ export function captainRequestsController(ctx){
   return r;
  }
  // Pending counts per captain (finance rows, the home row), read without touching the page's own list.
+ const pending=()=>backend.rpc('admin_captain_payment_requests',{p_filter:{status:'pending'},p_limit:1,p_offset:0});
+ // For the live home page, which draws them where they stand (console-home-live.js).
+ async function quietSummary(){
+  const request=++summaryRead,session=ctx.session(),r=await pending();
+  if(!Array.isArray(r?.rows))throw Error('تعذر قراءة الطلبات.');
+  return ()=>applySummary(r,request,session);
+ }
  async function loadSummary(){
   if(!state.user)return;
   const request=++summaryRead,session=ctx.session();
-  try{const r=await backend.rpc('admin_captain_payment_requests',{p_filter:{status:'pending'},p_limit:1,p_offset:0});
+  try{const r=await pending();
    if(!Array.isArray(r?.rows)||!applySummary(r,request,session))return;
    if(state.route==='finance')ctx.render();
    const slot=document.querySelector('[data-captain-requests-slot]');if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=requestsHomePanel(st().summary);
@@ -276,5 +283,5 @@ export function captainRequestsController(ctx){
  });
  // A click anywhere on a desktop row opens its record (the request number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-creq-row]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;void open(tr.dataset.creqRow);});
- return {load,quiet,loadSummary,click,submit,gate,reset:()=>{clearTimeout(searchTimer);current=null;}};
+ return {load,quiet,loadSummary,quietSummary,click,submit,gate,reset:()=>{clearTimeout(searchTimer);current=null;}};
 }
