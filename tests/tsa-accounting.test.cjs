@@ -69,7 +69,7 @@ test('incoming transfer accounting on the full migration chain', async t => {
     await assert.rejects(call('Mira', "select naturecare_private.tsa_settle(null,'300')"), /permission denied/);
     await assert.rejects(create('Mira', 'captain', 201, 1), /غير متاح/);
     await assert.rejects(create('cap1', 'deposit', 202, 1), /المسوّقة/);
-    await assert.rejects(create('sup', 'deposit', 203, 1), /المسوّقة/);
+    await assert.rejects(create('manager', 'deposit', 203, 1), /المسوّقة/);
   });
 
   await t.test('a deposit posts once to its owner and never as order profit', async () => {
@@ -465,5 +465,69 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(await c.balance('Huda'), before + 200);
     assert.equal(await count('select count(*) n from naturecare_private.ledger_entries where ref_id=$1', [next.id]), 1);
     assert.equal(await count("select count(*) n from naturecare_private.tsa_audit where details->>'id'=$1 and action in ('approve','match')", [next.id]), 1);
+  });
+
+  await t.test('a supervisor with two teams deposits to her own financial balance once', async () => {
+    await c.as('admin');
+    await c.save('team',null,{name:'Team C',join_code:'TSAC2026',supervisor_email:c.emails.sup,default_margin:10});
+    assert.equal((await call('sup','select invest_home()')).financial_deposit,true);
+    const before = await c.balance('sup');
+    const seller = await c.balance('Mira');
+    const i = await create('sup','deposit',900,1000,{role:'marketer',subject:c.who('Mira').uid});
+    assert.equal((await create('sup','deposit',900,1000)).id,i.id);
+    assert.equal((await pay('sup','list',{})).items.some(r=>r.id===i.id),true);
+    for (const other of ['Mira','supB']) {
+      assert.equal(await pay(other,'get',{id:i.id}),null);
+      await assert.rejects(pay(other,'forgot',{id:i.id,tx:'951'}));
+    }
+    const row = transfer(i,951);
+    assert.equal(await observe(row),'paid');
+    assert.equal(await observe(row),'paid');
+    assert.equal((await pay('sup','get',{id:i.id})).receipt.balance,before+1000);
+    assert.equal(await c.balance('sup'),before+1000);
+    assert.equal(await c.balance('Mira'),seller);
+    assert.equal(await count(`select count(*) n from naturecare_private.ledger_entries where ref_id=$1
+      and role='supervisor' and user_id=$2 and kind='shamcash_deposit'`,[i.id,c.who('sup').uid]),1);
+    assert.equal((await call('owner','select owner_tsa()')).items.find(r=>r.id===i.id).deposit_role,'supervisor');
+  });
+
+  await t.test('supervisor courier entries share a dispatch, custody, receipt and reversal', async () => {
+    const before = await c.balance('sup');
+    const due = await balance(c,cap);
+    const cash = (role,n) => call(role,"select financial_cash_deposit($1,20000,$2,'Huda','0900000201')",[id(n),c.area]);
+    const d = await cash('sup',901);
+    assert.equal(d.financial,true);
+    assert.equal((await cash('sup',902)).id,d.id);
+    await assert.rejects(cash('supB',901));
+    assert.equal((await pay('sup','list',{})).courier_open,true);
+    assert.equal(await c.balance('sup'),before);
+    const accept = () => call('cap1',"select captain_confirm_invest_deposit($1,$2,15000,'استلام جزئي')",[d.id,d.revision]);
+    const receipt = await accept();
+    assert.deepEqual(await accept(),receipt);
+    assert.equal(await c.balance('sup'),before+15000);
+    assert.equal(await balance(c,cap),due+15000);
+    const reverse = () => call('admin',`select invest_admin_cash_deposit($1,$2,$3,'reverse','{"reason":"تصحيح تجريبي"}')`,
+      [d.id,id(903),d.revision+1]);
+    await reverse(); await reverse();
+    assert.equal(await c.balance('sup'),before);
+    assert.equal(await balance(c,cap),due);
+    assert.equal(await count("select count(*) n from naturecare_private.ledger_entries where dedupe_key in ('cash:deposit:'||$1,'cash:reverse:'||$1) and role='supervisor' and user_id=$2",
+      [d.id,c.who('sup').uid]),2);
+    assert.equal(await count('select count(*) n from naturecare_private.invest_entries where ref_id=$1',[d.id]),0);
+  });
+
+  await t.test('supervisor limits and eligibility are checked again at posting', async () => {
+    await raw('update naturecare_private.tsa_settings set auto_limit=50000 where id');
+    const before = await c.balance('supB');
+    const exact = await create('supB','deposit',904,50000);
+    assert.equal(await observe(transfer(exact,952)),'paid');
+    const large = await create('supB','deposit',905,50001);
+    assert.equal(await observe(transfer(large,953)),'review');
+    await reject(large);
+    const pending = await create('supB','deposit',906,1000);
+    await raw("update auth.users set banned_until=now()+interval '1 day' where id=$1",[c.who('supB').uid]);
+    assert.equal(await observe(transfer(pending,954)),'review');
+    assert.equal(await c.balance('supB'),before+50000);
+    await assert.rejects(create('supB','deposit',907,2000));
   });
 });

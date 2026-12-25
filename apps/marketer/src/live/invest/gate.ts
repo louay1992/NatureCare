@@ -31,6 +31,9 @@ const isOpen = (home: InvestHome): home is OpenHome =>
 /** Money or funded principal still sits in the wallet (an account that was eligible and no longer is). */
 const holdsWallet = (home: InvestHome) =>
   !!home.wallet && [home.wallet.available, home.wallet.held, home.wallet.active_principal, home.wallet.pending_deposits].some((n) => Number(n) > 0);
+export const financialDeposit = (home: Pick<InvestHome, "role" | "financial_deposit">) =>
+  home.role === "marketer" || (home.role === "supervisor" && home.financial_deposit === true);
+
 /**
  * The account is no longer eligible but still holds a wallet: the server keeps `to_wallet` transfers and every read
  * open to it, so the section opens for following what is hers and moving the available money out, and nothing else
