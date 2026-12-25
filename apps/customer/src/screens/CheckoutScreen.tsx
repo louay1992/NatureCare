@@ -14,7 +14,7 @@ import { ChevronRight, MapPin, TriangleAlert } from "lucide-react-native";
 import { KeyboardRoom } from "@naturecare/ui/src/KeyboardRoom";
 import { Landing } from "@naturecare/ui/src/Landing";
 import { OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
-import { OfferPrice } from "@naturecare/ui/src/OfferPrice";
+import { OfferPrice, WasPrice } from "@naturecare/ui/src/OfferPrice";
 import { PlacePicker } from "@naturecare/ui/src/PlacePicker";
 import { Segmented } from "@naturecare/ui/src/Segmented";
 import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
@@ -22,14 +22,14 @@ import { StateGlyph, glyphDraw } from "@naturecare/ui/src/StateGlyph";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { AccountError, newKey, orderAnswer, orderView, quoteOrder, readPlaces, sessionUser, storedUser, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
-import { cartCount, changeText, lineKey, readCart, type Cart, type CartLine } from "../cart";
+import { cartCount, changeText, lineKey, orderableTotal, readCart, type Cart, type CartLine } from "../cart";
 import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, draftStillFits, editedSince, heldOf, leftAfter, lostOrder, orderedOf, quoteKey, quoteSaving, reasonThen, sameLines,
   serverItems, sentLines, type Attempt, type ContactErrors, type ContactForm, type LostAttempt, type QuoteAnswer, type SentAttempt, type ServerItem } from "../checkout";
 import { testOrders } from "../config";
 import { orderLeaves } from "../cartSync";
 import { alone, answerAttempt, cartKept, cartStorageKey, forgetAttempt, load, lostAttempt, saveAttempt } from "../storage";
 import { Field } from "../form";
-import type { ViewNode } from "../identity";
+import { segments, type ViewNode } from "../identity";
 import { useArea } from "../area";
 import { arDigits, money, piecesText } from "../format";
 import type { OpenStore } from "../model";
@@ -388,6 +388,8 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     if (state.phase === "failed") return <Message tone="danger" text={state.message} action={{ label: "أعد المحاولة", onPress: () => void account.reload() }} />;
     if (state.phase === "guest" || state.phase === "off") return (
       <View style={{ gap: 12 }} testID="checkout-sign-in">
+        {/* What she is about to order stays in sight while she signs in. */}
+        {cartCount(cart.cart) > 0 && <Section title="سلتك"><Row label={piecesText(cartCount(cart.cart))} value={money(orderableTotal(cart.cart, cart.soldOut))} strong testID="checkout-guest-cart" /></Section>}
         <T size={15}>ادخل برقم موبايلك لتأكيد الطلب. تبقى سلتك كما هي، وتجدها على أي جهاز تدخل منه.</T>
         <PrimaryButton label="الدخول برقم الموبايل" onPress={openSignIn} testID="checkout-open-sign-in" />
       </View>
@@ -445,7 +447,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
                 {areaInfo?.served && <T size={13} color={theme.inkSoft}>
                   {shipping ? `يُشحن عبر ${areaInfo.shipping_company ?? "شركة الشحن"} · أجرة ${money(areaInfo.fee)}` : `أجرة المنطقة ${money(areaInfo.fee)}`}
                 </T>}
-                {areaInfo?.served && areaInfo.door && <Segmented label="طريقة التسليم" value={doorOn ? "door" : "street"} testID="checkout-mode"
+                {areaInfo?.served && areaInfo.door && <Segmented label="طريقة التسليم" value={doorOn ? "door" : "street"} testID="checkout-mode" shape={segments}
                   onChange={(k) => setDoor(k === "door")}
                   options={[{ key: "street", label: "في الشارع" }, { key: "door", label: `إلى باب البيت +${money(places.door_fee)}` }]} />}
               </>}
@@ -566,7 +568,7 @@ function LostOrder({ sent, elsewhere, cart, whole, soldOut, missing, busy, check
   sent: SentAttempt; cart: CartLine[]; whole: Cart; soldOut: string[]; missing: boolean; busy: boolean; check: () => void; again: (lines?: CartLine[]) => void;
 }) {
   const { lines, edited } = lostOrder({ v: 1, code: "", lines: cart, updated_at: 0 }, sent);
-  const list = (of: CartLine[], out: string[] = []) => of.map((l) => <Row key={lineKey(l)} label={l.option ? `${l.name} (${l.option})` : l.name}
+  const list = (of: CartLine[], out: string[] = []) => of.map((l) => <Row key={lineKey(l)} label={arDigits(l.option ? `${l.name} (${l.option})` : l.name)}
     value={`${piecesText(l.qty)}${out.includes(lineKey(l)) ? "، نفد حالياً" : ""}`} />);
   const choose = edited && cart.length > 0;
   return (
@@ -622,7 +624,7 @@ function Row({ label, value, strong, strike, settle, testID }: { label: string; 
       accessible={settle} accessibilityLabel={settle ? `${label} ${value}` : undefined}>
       <T size={strong ? 16 : 14} bold={strong} style={{ flex: 1 }}>{label}</T>
       <View style={[rtlRow, { gap: 6 }]}>
-        {!!strike && <T size={12} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{strike}</T>}
+        {!!strike && <WasPrice text={strike} />}
         {settle ? <OfferPrice amount={value} size="regular" emphasize accessible={false} />
           : <T size={strong ? 18 : 14} bold={strong} color={strong ? theme.brand : theme.ink}>{value}</T>}
       </View>

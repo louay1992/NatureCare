@@ -7,8 +7,9 @@
 //   the bubble  a question about this product to the seller; ♡ keeps it on this device.
 import React, { memo, useLayoutEffect, useRef } from "react";
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
-import { Heart, MessageCircle, Plus } from "lucide-react-native";
+import { MessageCircle, Plus } from "lucide-react-native";
 import { offerInk } from "@naturecare/ui/src/OfferPitch";
+import { WasPrice } from "@naturecare/ui/src/OfferPrice";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { maxQty } from "./cart";
 import type { Entry } from "./catalog";
@@ -19,7 +20,7 @@ import { OfferMark } from "./offerView";
 import { Photo } from "./Photo";
 import { QtyStepper } from "./QtyStepper";
 import { arrivePicture, hasPicture, leavePicture } from "./sharedPicture";
-import { Press, T, rtlRow } from "./ui";
+import { Press, PressIcon, SaveHeart, T, rtlRow } from "./ui";
 
 export const ACT = 44;
 /** Two lines of name and one of brand and size. */
@@ -79,13 +80,13 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
             {price == null ? <T size={13} color={theme.inkSoft}>غير متاح الآن</T> : <>
               {options && <T size={12} color={theme.inkSoft}>من</T>}
               <T size={type.price} bold color={theme.brand} numberOfLines={1} style={{ lineHeight: 28 }}>{money(price)}</T>
-              {was != null && <T size={12} color={theme.inkSoft} numberOfLines={1} style={{ textDecorationLine: "line-through", flexShrink: 1 }}>{money(was)}</T>}
+              {was != null && <WasPrice text={money(was)} />}
             </>}
           </View>
         </View>
       </Pressable>
       <Corner top={4} onPress={() => actions.save(p.id)} label={saved ? `أزل ${parts.short} من المحفوظات` : `احفظ ${parts.short}`} selected={saved} testID={`save-${p.id}`}>
-        <Heart size={18} color={saved ? theme.danger : theme.inkSoft} fill={saved ? theme.danger : "none"} />
+        <SaveHeart saved={saved} size={18} idle={theme.inkSoft} />
       </Corner>
       {!!actions.ask && <Corner top={width - ACT - 4} onPress={() => actions.ask!(p.id)} label={`اسأل عن ${parts.short}`} testID={`ask-${p.id}`} bubble>
         <MessageCircle size={18} color={theme.brand} />
@@ -125,8 +126,8 @@ function Corner({ top, onPress, label, children, selected, testID, bubble }: {
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} testID={testID}
       style={{ position: "absolute", left: 4, top, width: ACT, height: ACT, alignItems: "center", justifyContent: "center" }}>
       {({ pressed }) => (
-        <View style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.94)", borderWidth: 1, borderColor: theme.line,
-          ...(bubble ? leaf(17) : { borderRadius: 17 }), transform: [{ scale: pressed ? 0.92 : 1 }] }}>{children}</View>
+        <PressIcon pressed={pressed} to={0.9}><View style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.94)", borderWidth: 1, borderColor: theme.line,
+          ...(bubble ? leaf(17) : { borderRadius: 17 }) }}>{children}</View></PressIcon>
       )}
     </Pressable>
   );

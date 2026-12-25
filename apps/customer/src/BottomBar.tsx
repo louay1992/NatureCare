@@ -16,7 +16,7 @@ import { piecesText } from "./format";
 import { BAR, motion, type ViewNode } from "./identity";
 import { useLandedCount, usePetal } from "./Petal";
 import type { Tab } from "./route";
-import { T } from "./ui";
+import { PressIcon, T } from "./ui";
 
 const TABS: { key: Tab; label: string; icon: typeof House }[] = [
   { key: "home", label: "الرئيسية", icon: House }, { key: "sections", label: "الأقسام", icon: LayoutGrid }, { key: "cart", label: "السلة", icon: ShoppingBag },
@@ -56,15 +56,17 @@ export function BottomBar({ tab, open, count, news = 0 }: { /** Null: the page h
           return (
             <Pressable key={key} onPress={() => open(key)} accessibilityRole={"tab" as never} accessibilityState={{ selected: on }} testID={`tab-${key}`}
               accessibilityLabel={key === "cart" ? (count ? `السلة، ${piecesText(count)}` : "السلة فارغة") : key === "account" && news ? `${label}، رسائل جديدة` : label}
-              style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", gap: 3, opacity: pressed ? 0.6 : 1 })}>
+              style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 3 }}>
+              {({ pressed }) => <>
               {/* The chosen tab carries the leaf's edge: a short green stem on the bar's top line. */}
               {on && <View style={{ position: "absolute", top: -1, width: 28, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, backgroundColor: theme.brand }} />}
               <View ref={key === "cart" ? mark : undefined}>
-                <Icon size={23} color={color} strokeWidth={on ? 2.4 : 1.9} />
+                <PressIcon pressed={pressed}><Icon size={23} color={color} strokeWidth={on ? 2.4 : 1.9} /></PressIcon>
                 {key === "cart" && <CountBadge count={shown} numerals="arabic" testID="tab-cart-count" style={{ top: -8, left: -12, minWidth: 20, height: 20, borderRadius: 10 }} />}
                 {key === "account" && <CountBadge count={news} numerals="arabic" testID="tab-account-news" style={{ top: -8, left: -12, minWidth: 20, height: 20, borderRadius: 10 }} />}
               </View>
               <T size={12} bold={on} color={color} numberOfLines={1} fixed>{label}</T>
+              </>}
             </Pressable>
           );
         })}

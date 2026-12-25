@@ -36,6 +36,18 @@ test("a bare store is its categories; nothing is invented for it", () => {
   assert.deepEqual(shelves(bare([])), []);
 });
 
+test("categories of one product each share a shelf instead of a column of half-empty rows", () => {
+  const five = bare(many(5, (i) => ({ category_id: `c${i}` })));
+  const small = { ...five, categories: Array.from({ length: 5 }, (_, i) => ({ id: `c${i}`, name: `قسم ${i}` })) };
+  const [only, ...rest] = shelves(small);
+  assert.deepEqual(rest, []);
+  assert.ok(only.kind === "shelf" && only.title === "كل المنتجات" && only.entries.length === 4 && only.total === 5);
+  assert.deepEqual(only.all, { sec: "all" });
+  const mixed = shelves({ ...small, products: [...small.products, ...many(4, (i) => ({ id: `x${i}`, category_id: "c0" }))] });
+  assert.deepEqual(mixed.map((s) => s.key), ["category:c0", "alone"]);
+  assert.equal(mixed[1].title, "من بقية الأقسام");
+});
+
 test("the server's ranking and what is new come before the categories, only when they are real", () => {
   const s = bare(many(12, (i) => ({ ...(i < 3 ? { popular_rank: 3 - i } : {}), ...(i === 11 ? { fresh: true } : {}) })));
   const out = shelves(s);

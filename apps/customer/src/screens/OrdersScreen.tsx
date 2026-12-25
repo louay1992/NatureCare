@@ -6,7 +6,7 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Platform, View, type ListRenderItem } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarCheck, CalendarClock, ChevronLeft, ClipboardList, LogIn, WifiOff } from "lucide-react-native";
+import { CalendarCheck, CalendarClock, ChevronLeft, ClipboardList, WifiOff } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { Segmented } from "@naturecare/ui/src/Segmented";
 import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
@@ -15,7 +15,7 @@ import { StatePanel } from "@naturecare/ui/src/StatePanel";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import type { StoreLine } from "../account";
 import { arDigits, damascusDate, money, piecesText } from "../format";
-import { underBar } from "../identity";
+import { segments, underBar } from "../identity";
 import { appointmentWords, cardAction, emptyWords, returnsBadge, summaryText, TAB_LABELS, type OrderCard } from "../orders";
 import { PageHeader, StageLine, tabular } from "../orderParts";
 import { ORDER_TABS, type OrdersTab } from "../route";
@@ -74,8 +74,9 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
         backLabel={store ? `رجوع إلى ${store.display_name}` : "رجوع"} testID="orders" />
       {/* Beside what they are about; the same switch is in «حسابي». */}
       <PushSettingsRow active={signedIn} />
-      <Segmented label="عرض الطلبات" value={tab} onChange={setTab} maxInTrack={4} testID="orders-tabs"
-        options={ORDER_TABS.map((key) => ({ key, label: TAB_LABELS[key], testID: `orders-tab-${key}` }))} />
+      {/* Nothing to sort before she is known. */}
+      {state.phase !== "signedOut" && <Segmented label="عرض الطلبات" value={tab} onChange={setTab} maxInTrack={4} testID="orders-tabs" shape={segments}
+        options={ORDER_TABS.map((key) => ({ key, label: TAB_LABELS[key], testID: `orders-tab-${key}` }))} />}
       {state.phase === "ready" && state.stale && <StaleBanner at={state.stale} retry={retry} />}
     </Column>
   );
@@ -85,7 +86,7 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
   let body: React.ReactNode = null;
   if (state.phase === "loading") body = <ListSkeleton slow={state.slow} />;
   else if (state.phase === "signedOut") body = (
-    <StatePanel testID="orders-signed-out" icon={<LogIn size={28} color={theme.brand} />} title="ادخل لترى طلباتك"
+    <StatePanel testID="orders-signed-out" icon={<ClipboardList size={28} color={theme.brand} />} title="ادخل لترى طلباتك"
       body="طلباتك محفوظة في حسابك. ادخل برقم موبايلك، ونعيدك إلى هنا."
       action={<PrimaryButton label="الدخول برقم الموبايل" onPress={signIn} testID="orders-sign-in" />} />
   );

@@ -4,9 +4,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Maximize2, Minus, Play, Plus, X } from "lucide-react-native";
+import { Landing } from "@naturecare/ui/src/Landing";
 import { curve } from "@naturecare/ui/src/motion";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { arDigits } from "./format";
@@ -14,6 +15,7 @@ import { useLayer } from "./history";
 import { useDialogFocus } from "./useDialogFocus";
 import { leaf, motion, round, type ViewNode } from "./identity";
 import { smallOf, type Media } from "./model";
+import { Over } from "./Over";
 import { Photo } from "./Photo";
 import { arrivePicture, hasPicture } from "./sharedPicture";
 import { IconButton, Press, T, rtlRow } from "./ui";
@@ -93,7 +95,7 @@ function Zoom({ open, close, media, name }: { open: boolean; close: () => void; 
   useLayer(open, close);
   const panel = useRef<ViewNode>(null);
   useDialogFocus(open && !!media, close, panel);
-  const scale = useSharedValue(1), x = useSharedValue(0), y = useSharedValue(0), size = useSharedValue(0);
+  const scale = useSharedValue(1), x = useSharedValue(0), y = useSharedValue(0), size = useSharedValue(0), room = useSharedValue({ w: 0, h: 0 });
   const start = useSharedValue({ s: 1, x: 0, y: 0 });
   const [level, setLevel] = useState(1);
   const to = (s: number) => {
@@ -103,22 +105,25 @@ function Zoom({ open, close, media, name }: { open: boolean; close: () => void; 
     if (next === 1) { x.set(withTiming(0, { duration: motion.state, easing: settle })); y.set(withTiming(0, { duration: motion.state, easing: settle })); }
   };
   const [gesture] = useState(() => {
-    const room = () => { "worklet"; return (size.get() * (scale.get() - 1)) / 2; };
-    const back = () => {
+    const edge = () => { "worklet"; return (size.get() * (scale.get() - 1)) / 2; };
+    // Let go, it carries on the way it was thrown and settles inside its edges.
+    const back = (vx: number, vy: number) => {
       "worklet";
-      const s = Math.max(1, Math.min(MOST, scale.get())), r = (size.get() * (s - 1)) / 2, ease = { duration: motion.state, easing: settle };
-      scale.set(withTiming(s, ease)); x.set(withTiming(Math.max(-r, Math.min(r, x.get())), ease)); y.set(withTiming(Math.max(-r, Math.min(r, y.get())), ease));
+      const s = Math.max(1, Math.min(MOST, scale.get())), r = (size.get() * (s - 1)) / 2;
+      const rest = (at: number, v: number) => { "worklet"; return withSpring(Math.max(-r, Math.min(r, at + v * 0.12)), { duration: motion.screen, dampingRatio: 1, velocity: v }); };
+      scale.set(withSpring(s, { duration: motion.screen, dampingRatio: 1 })); x.set(rest(x.get(), vx)); y.set(rest(y.get(), vy));
     };
-    const pinch = Gesture.Pinch().onStart(() => { start.set({ s: scale.get(), x: x.get(), y: y.get() }); }).onUpdate((e) => { scale.set(Math.max(0.8, Math.min(MOST * 1.2, start.get().s * e.scale))); }).onEnd(back);
+    const pinch = Gesture.Pinch().onStart(() => { start.set({ s: scale.get(), x: x.get(), y: y.get() }); }).onUpdate((e) => { scale.set(Math.max(0.8, Math.min(MOST * 1.2, start.get().s * e.scale))); }).onEnd(() => { back(0, 0); });
     const pan = Gesture.Pan().averageTouches(true).onStart(() => { start.set({ s: scale.get(), x: x.get(), y: y.get() }); })
       .onUpdate((e) => {
-        const r = room(), soft = (v: number) => { "worklet"; return Math.abs(v) <= r ? v : Math.sign(v) * (r + (Math.abs(v) - r) * 0.3); };
+        const r = edge(), soft = (v: number) => { "worklet"; return Math.abs(v) <= r ? v : Math.sign(v) * (r + (Math.abs(v) - r) * 0.3); };
         x.set(soft(start.get().x + e.translationX)); y.set(soft(start.get().y + e.translationY));
-      }).onEnd(back);
-    const twice = Gesture.Tap().numberOfTaps(2).onEnd(() => {
+      }).onEnd((e) => { back(e.velocityX, e.velocityY); });
+    const twice = Gesture.Tap().numberOfTaps(2).onEnd((e) => {
       const s = scale.get() > 1.2 ? 1 : 2.5, ease = { duration: motion.state, easing: settle };
-      scale.set(withTiming(s, ease));
-      if (s === 1) { x.set(withTiming(0, ease)); y.set(withTiming(0, ease)); }
+      // Towards what she tapped, not towards the middle of the picture.
+      const r = (size.get() * (s - 1)) / 2, to = (at: number, half: number) => { "worklet"; return s === 1 ? 0 : Math.max(-r, Math.min(r, (half - at) * (s - 1))); };
+      scale.set(withTiming(s, ease)); x.set(withTiming(to(e.x, room.get().w / 2), ease)); y.set(withTiming(to(e.y, room.get().h / 2), ease));
     });
     return Gesture.Simultaneous(pinch, pan, twice);
   });
@@ -129,17 +134,19 @@ function Zoom({ open, close, media, name }: { open: boolean; close: () => void; 
   }, [open, scale, x, y]);
   if (!open || !media) return null;
   return (
-    <View ref={panel} tabIndex={-1} testID="zoom" accessibilityViewIsModal accessibilityRole={"dialog" as never} accessibilityLabel={`صورة ${name} مكبّرة`}
+    <Over><View ref={panel} tabIndex={-1} testID="zoom" accessibilityViewIsModal accessibilityRole={"dialog" as never} accessibilityLabel={`صورة ${name} مكبّرة`}
       style={{ position: web ? ("fixed" as never) : "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 45, backgroundColor: theme.surface, outlineStyle: "none" as never }}>
       <GestureDetector gesture={gesture}>
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", overflow: "hidden", touchAction: "none" } as never}>
+        <View onLayout={(e) => { room.set({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }); }} style={{ flex: 1, alignItems: "center", justifyContent: "center", overflow: "hidden", touchAction: "none" } as never}>
+          <Landing from={{ scale: 0.96 }} ms={motion.state} style={{ width: "100%", alignItems: "center" }}>
           <Animated.View onLayout={(e) => { size.set(e.nativeEvent.layout.width); }} style={[{ width: "100%", maxWidth: 900, aspectRatio: 1 }, look]}>
             <Photo uri={smallOf(media)} style={{ position: "absolute", width: "100%", height: "100%" }} />
             <Photo uri={originalOf(media)} label={name} style={{ width: "100%", height: "100%", backgroundColor: "transparent" }} />
           </Animated.View>
+          </Landing>
         </View>
       </GestureDetector>
-      <View style={[rtlRow, { position: "absolute", top: 8 + insets.top, left: 12, right: 12, justifyContent: "space-between" }]}>
+      <View style={[rtlRow, { position: "absolute", top: 8 + insets.top, left: 12, right: 12, justifyContent: "flex-end" }]}>
         <IconButton label="إغلاق الصورة" onPress={close} testID="zoom-close"><X size={22} color={theme.ink} /></IconButton>
       </View>
       <View style={[rtlRow, { position: "absolute", bottom: 20 + insets.bottom, alignSelf: "center", gap: 4, backgroundColor: theme.surfaceAlt, ...leaf(round.picture) }]}>
@@ -147,6 +154,6 @@ function Zoom({ open, close, media, name }: { open: boolean; close: () => void; 
         <T size={14} bold center style={{ minWidth: 40 }}>{arDigits(String(Math.round(level * 100)))}٪</T>
         <Press onPress={() => to(level - 1)} disabled={level <= 1} label="تصغير" testID="zoom-out" style={{ width: 52, height: 48, alignItems: "center" }}><Minus size={20} color={theme.brand} /></Press>
       </View>
-    </View>
+    </View></Over>
   );
 }

@@ -13,6 +13,7 @@ import { cssStep } from "@naturecare/ui/src/cssStep";
 import { curve } from "@naturecare/ui/src/motion";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
+import { WasPrice } from "@naturecare/ui/src/OfferPrice";
 import { ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
 import { routineTotals } from "@naturecare/ui/src/showcase";
 import type { AreaApi } from "../area";
@@ -243,7 +244,7 @@ function Pin({ store, entry, note, width, seller, actions, qty }: { store: OpenS
             <T size={14} bold numberOfLines={2} style={{ lineHeight: 21 }}>{arDigits(parts.short)}</T>
             <View style={[rtlRow, { gap: 6 }]}>
               {price != null && <T size={16} bold color={theme.brand}>{money(price)}</T>}
-              {was != null && <T size={12} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{money(was)}</T>}
+              {was != null && <WasPrice text={money(was)} />}
             </View>
           </View>
         </View>
@@ -275,7 +276,7 @@ function Routine({ shelf, store, open, cart, openCart, side }: { shelf: Extract<
   return (
     <View style={{ paddingHorizontal: side, paddingTop: 8 }}>
       <ShowcaseRoutine testID={`routine-${shelf.routine.id}`} title={shelf.title} note={shelf.routine.note} count={`${arDigits(String(steps.length))} خطوات`}
-        steps={steps.map(({ step, entry: { product: p, parts } }, i) => ({ key: p.id, label: step.label, name: arDigits(parts.short), image: pictureOf(p), price: money(prices[i].price),
+        steps={steps.map(({ step, entry: { product: p, parts } }, i) => ({ key: p.id, number: arDigits(String(i + 1)), label: step.label, name: arDigits(parts.short), image: pictureOf(p), price: money(prices[i].price),
           was: prices[i].was && prices[i].was! > prices[i].price ? money(prices[i].was!) : null, dimmed: !p.available, note: p.available ? undefined : "نفد حالياً", onPress: () => open(p.id), hint: "يفتح صفحة المنتج" }))}
         total={money(totals.total)} was={totals.saving > 0 ? money(totals.was) : null} saving={totals.saving > 0 ? `توفّر ${money(totals.saving)}` : null}
         add={{ label: chooses ? "أضف ما لا يحتاج اختياراً" : "أضف الروتين إلى السلة", testID: `routine-add-${shelf.routine.id}`, onPress: () => {

@@ -77,7 +77,7 @@ export function ChatScreen({ store, chat, ask, asked, back, openProduct, signIn,
             empty={<Hello peer={peer} />} />}
       {(writes || phase === "failed") && <ChatComposer draft={draft} change={change} send={send} peer={peer} words={words} focusOn={focusOn} suggestions={draft.product || !thread.messages.length ? suggestionsFor(draft.product) : undefined} disabled={phase === "failed" || phase === "reading"}
         sendLabel={guest ? "الدخول ثم الإرسال" : "إرسال"}
-        notice={chat.restored ? `تم الدخول. راجع رسالتك إلى ${peer} ثم اضغط إرسال.` : guest && !isEmptyDraft(draft) ? "عند الإرسال نطلب رقم هاتفك مرة واحدة، ليصلك الرد." : undefined}
+        notice={chat.restored ? `تم الدخول. راجع رسالتك إلى ${peer} ثم اضغط إرسال.` : guest && !isEmptyDraft(draft) ? "عند الإرسال نطلب رقم موبايلك مرة واحدة، ليصلك الرد." : undefined}
         under={about && about.product.options.length > 0 ? <View style={[rtlRow, { gap: 8, flexWrap: "wrap" }]} accessibilityRole="radiogroup" accessibilityLabel={about.product.option_name ?? "الخيار"} testID="draft-options">
           {about.product.options.map((o) => <Chip key={o.id} label={arDigits(o.value)} selected={draft.product?.option_id === o.id} testID={`ask-option-${o.id}`}
             onPress={() => change({ ...draft, product: questionCard(store, about, draft.product?.option_id === o.id ? null : o.id) })} />)}

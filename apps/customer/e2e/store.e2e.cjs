@@ -305,3 +305,88 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("a picture opened large covers the whole page: its words, its bar and the way back to them", async () => {
+  const { context, page, errors } = await phone();
+  await page.goto(`${BASE}/s/${stores.sara}/p/${OIL}`);
+  await id(page, "product-name").waitFor();
+  await id(page, "media-zoom").click();
+  await id(page, "zoom").waitFor();
+  // Every point she can touch belongs to the picture, not to what lies under it.
+  const through = await page.evaluate(() => {
+    const zoom = document.querySelector('[data-testid="zoom"]'), out = [];
+    for (let y = 4; y < window.innerHeight; y += 24) for (const x of [8, window.innerWidth / 2, window.innerWidth - 8]) if (!zoom.contains(document.elementFromPoint(x, y))) out.push([x, y]);
+    return out;
+  });
+  assert.deepEqual(through, []);
+  await id(page, "zoom-close").click();
+  await id(page, "zoom").waitFor({ state: "detached" });
+  await id(page, "product-name").waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("a sheet caught on its way up is held where it is, comes back open, and leaves with a throw", async () => {
+  const { context, page, errors } = await phone();
+  await page.goto(`${BASE}/s/${stores.sara}?sec=all`);
+  await id(page, "open-filters").waitFor();
+  const panel = page.getByRole("dialog"), top = async () => (await panel.boundingBox()).y;
+  await id(page, "open-filters").click();
+  await panel.waitFor();
+  await page.waitForTimeout(500);
+  const home = await top(), x = 195;
+  // Pulled down a little and let go: back where it was.
+  await page.mouse.move(x, home + 20);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) { await page.mouse.move(x, home + 20 + i * 10); await page.waitForTimeout(16); }
+  assert.ok((await top()) - home > 40, "it follows the finger");
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  assert.ok(Math.abs((await top()) - home) < 1, "let go short of the middle, it is open again");
+  // Caught before it settles: no part of the way it still had to go is lost.
+  await page.mouse.move(x, home + 20);
+  await page.mouse.down();
+  for (let i = 1; i <= 6; i++) { await page.mouse.move(x, home + 20 + i * 12); await page.waitForTimeout(16); }
+  await page.waitForTimeout(120);
+  await page.mouse.up();
+  await page.waitForTimeout(40);
+  await page.mouse.down();
+  await page.mouse.move(x, home + 104);
+  await page.mouse.move(x, home + 92);
+  await page.waitForTimeout(120);
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  assert.ok(Math.abs((await top()) - home) < 1, "caught and let go, it is open again");
+  // Thrown down: it leaves, though the finger went less than half its height.
+  await page.mouse.move(x, home + 20);
+  await page.mouse.down();
+  for (let i = 1; i <= 5; i++) { await page.mouse.move(x, home + 20 + i * 24); await page.waitForTimeout(8); }
+  await page.mouse.up();
+  await panel.waitFor({ state: "detached", timeout: 2000 });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("a line taken out of the cart lets the ones under it glide to their place, and the figures stay right", async () => {
+  const { context, page, errors } = await phone();
+  for (const product of [ROSE, OIL]) {
+    await page.goto(`${BASE}/s/${stores.sara}/p/${product}`);
+    await add(page);
+    await id(page, "product-view-cart").waitFor();
+    await page.waitForTimeout(300);
+  }
+  await id(page, "product-cart").click();
+  const lines = page.locator('[data-testid^="cart-line-"]');
+  await lines.nth(1).waitFor();
+  await page.waitForTimeout(500);
+  const from = (await lines.nth(1).boundingBox()).y, to = (await lines.first().boundingBox()).y;
+  const under = await lines.nth(1).elementHandle();
+  await page.locator('[data-testid^="cart-remove-"]').first().click();
+  const path = await under.evaluate((el) => new Promise((done) => { const at = [], start = performance.now(); const step = () => { at.push(el.getBoundingClientRect().top); if (performance.now() - start < 450) requestAnimationFrame(step); else done(at); }; step(); }));
+  assert.ok(path.some((y) => y < from - 3 && y > to + 3), `it passes between the two places: ${path.slice(0, 8)}`);
+  assert.ok(Math.abs(path.at(-1) - to) < 1.5, "and rests in the first one's");
+  assert.equal(await lines.count(), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

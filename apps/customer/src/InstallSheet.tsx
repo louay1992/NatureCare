@@ -48,7 +48,7 @@ export function InstallSheet({ open, close, install, address }: { open: boolean;
         {way === "inside" && <T size={14} testID="install-inside">أنت داخل تطبيق آخر، ولا يمكن التثبيت من هنا. سلة الزائر تبقى في هذا التطبيق، وبعد الدخول تجدها في أي متصفح.</T>}
         {steps.length > 0 && <InstallSteps steps={steps} testID="install-steps" />}
         {way === "inside" && <T size={14} selectable center color={theme.inkSoft} style={{ writingDirection: "ltr" }} testID="install-address">{address}</T>}
-        {way === "ios" && <T size={13} color={theme.inkSoft} testID="install-apart">التطبيق المثبّت منفصل عن المتصفح: ادخل فيه برقم هاتفك مرة واحدة لتجد سلتك وطلباتك.</T>}
+        {way === "ios" && <T size={13} color={theme.inkSoft} testID="install-apart">التطبيق المثبّت منفصل عن المتصفح: ادخل فيه برقم موبايلك مرة واحدة لتجد سلتك وطلباتك.</T>}
       </View>
     </Sheet>
   );

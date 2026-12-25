@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, Pressable, TextInput, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Search, X } from "lucide-react-native";
+import { Heart, Search, X } from "lucide-react-native";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { T, rtlRow } from "@naturecare/ui/src/internal";
 import { duration, ease, native, pressTo } from "@naturecare/ui/src/motion";
@@ -38,6 +38,30 @@ export function Press({ onPress, label, hint, children, style, disabled, testID,
       <Animated.View style={[{ minHeight: 44, justifyContent: "center", opacity: disabled ? 0.5 : 1, transform: [{ scale }] }, style]}>{children}</Animated.View>
     </Pressable>
   );
+}
+
+/** For a control whose body must hold still (a tab, the end of a stepper): only its icon answers the finger. */
+export function PressIcon({ pressed, to = 0.86, children }: { pressed: boolean; to?: number; children: ReactNode }) {
+  const reduced = useReduceMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  useEffect(() => { pressTo(scale, pressed ? to : 1, pressed ? duration.press : duration.feedback, reduced); }, [pressed, to, scale, reduced]);
+  return <Animated.View style={{ transform: [{ scale }] }}>{children}</Animated.View>;
+}
+
+/** ♡: it fills with one small pop the moment she keeps a product; taking it back is quiet, and a card drawn again is still. */
+export function SaveHeart({ saved, size, idle }: { saved: boolean; size: number; idle: string }) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  const was = useRef(saved);
+  useEffect(() => {
+    if (was.current === saved) return;
+    was.current = saved;
+    if (!saved || reduced) { scale.setValue(1); return; }
+    scale.setValue(0.8);
+    return landRun(Animated.timing(scale, { toValue: 1, duration: duration.enter, easing: ease.pop, useNativeDriver: native }), () => scale.setValue(1), duration.enter);
+  }, [saved, reduced, scale]);
+  return <Animated.View style={{ transform: [{ scale }] }}><Heart size={size} color={saved ? theme.danger : idle} fill={saved ? theme.danger : "none"} /></Animated.View>;
 }
 
 export function PrimaryButton({ label, beside, onPress, disabled, icon, testID, hint, tone = "brand" }: {

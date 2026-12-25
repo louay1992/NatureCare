@@ -1,7 +1,7 @@
 // The categories as pictures on the home (one of the category's own products stands for it until it has a picture of its
 // own), and as a row of chips over a list, where the one she is in is brought into view. Both start at the right edge.
 import React, { useMemo } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { LayoutGrid } from "lucide-react-native";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import type { Catalog } from "./catalog";
@@ -9,7 +9,7 @@ import { leafRight } from "./identity";
 import { pictureOf, type OpenStore } from "./model";
 import { Photo, pictureAt } from "./Photo";
 import { Rail } from "./scroll";
-import { Chip, T } from "./ui";
+import { Chip, Press, T } from "./ui";
 
 export type CategoryItem = { id: string; name: string; count: number; image?: string };
 /** Her order of categories, each with a picture: its own, or the first of its products' that no other category shows. */
@@ -28,10 +28,10 @@ export const RAIL = TILE + 6 + 36 + 12;
 export function CategoryRail({ items, open, all }: { items: CategoryItem[]; open: (id: string) => void; all: () => void }) {
   const theme = useUITheme();
   const tile = (key: string, label: string, art: React.ReactNode, onPress: () => void) => (
-    <Pressable key={key} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={`cat-${key}`} style={({ pressed }) => ({ width: 76, alignItems: "center", gap: 6, opacity: pressed ? 0.65 : 1 })}>
+    <Press key={key} onPress={onPress} label={label} testID={`cat-${key}`} style={{ width: 76, alignItems: "center", gap: 6 }}>
       <View style={{ width: TILE, height: TILE, overflow: "hidden", backgroundColor: theme.surfaceAlt, alignItems: "center", justifyContent: "center", ...leafRight(22) }}>{art}</View>
       <T size={12} center numberOfLines={2} style={{ height: 36, lineHeight: 18 }}>{label}</T>
-    </Pressable>
+    </Press>
   );
   return (
     <View style={{ height: RAIL }}>

@@ -118,7 +118,7 @@ export function ChatThread({ thread, peer, words, newFrom, seen, older, reply, o
       <ScrollView ref={scroller} testID="chat-thread" accessibilityLabel={`المحادثة مع ${peer}`} accessibilityRole={"log" as never} style={{ flex: 1, ...(web ? { overflowAnchor: "none" } as object : {}) }} scrollEventThrottle={32} keyboardShouldPersistTaps="handled"
         onLayout={(e) => { const s = at.current; s.view = e.nativeEvent.layout.height; if (s.placed && s.end) toEnd(false); else if (!s.placed && s.content) grew(s.content); look(); }}
         onContentSizeChange={(_, h) => grew(h)} onScroll={(e) => moved(e.nativeEvent.contentOffset.y)}
-        contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 + bottom }}>
+        contentContainerStyle={{ flexGrow: 1, justifyContent: rows.length || !empty ? "flex-end" : "center", width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 + bottom }}>
         {thread.more && <View style={{ height: 44, alignItems: "center", justifyContent: "center" }}>
           {paging ? <ActivityIndicator color={theme.brand} accessibilityLabel="جارٍ تحميل الرسائل الأقدم" />
             : <Pressable onPress={page} accessibilityRole="button" testID="chat-older" style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingHorizontal: 16, opacity: pressed ? 0.6 : 1 })}><T size={13} bold color={theme.brand}>الرسائل الأقدم</T></Pressable>}

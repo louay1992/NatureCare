@@ -4,10 +4,12 @@
 // and gives an estimate (the server prices the order). The browser's back closes it (it is part of the address: ?cart).
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import Glide, { LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MapPin, ShoppingBag, Trash2, X } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
+import { EASE_OUT } from "@naturecare/ui/src/curves";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { landRun } from "@naturecare/ui/src/readableFade";
 import { cartCount, changeText, lineKey, maxQty, orderableTotal } from "./cart";
@@ -27,6 +29,9 @@ import type { CartMoves } from "./useShelfActions";
 import { IconButton, Press, PrimaryButton, T, rtlRow } from "./ui";
 import { ThresholdBar } from "./ThresholdBar";
 import { thresholdProgress } from "./threshold";
+
+// A line taken out, or one that grew a sentence, never makes the rest jump: they glide to their new place.
+const glide = LinearTransition.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
 export function CartSheet({ open, close, store, cart, moves, area, openArea, openProduct, checkout }: {
   open: boolean; close: () => void; store: OpenStore; cart: CartApi; moves?: CartMoves; area?: AreaApi; openArea?: () => void; openProduct: (id: string) => void;
@@ -132,7 +137,7 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
             const entry = entries.get(line.product_id), parts = entry?.parts ?? nameParts(line.name), short = arDigits(parts.short);
             const set = (qty: number) => (moves ? moves.set(key, qty, line.product_id) : cart.dispatch({ type: "set", key, qty, max: product ? maxQty(product) : 20 }));
             return (
-              <View key={key} testID={`cart-line-${key}`} style={{ gap: 10, padding: 10, borderWidth: 1, borderColor: theme.line, ...leaf(round.panel) }}>
+              <Glide.View key={key} layout={reduced ? undefined : glide} testID={`cart-line-${key}`} style={{ gap: 10, padding: 10, borderWidth: 1, borderColor: theme.line, ...leaf(round.panel) }}>
                 <View style={[rtlRow, { gap: 12, alignItems: "flex-start", opacity: soldOut ? 0.7 : 1 }]}>
                   <Pressable onPress={() => openProduct(line.product_id)} accessibilityRole="link" accessibilityLabel={`فتح ${short}`} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
                     <Photo uri={line.image} style={{ width: 76, height: 76, ...leaf(round.button) }} />
@@ -144,7 +149,7 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
                     {!!parts.place && <T size={12} color={theme.inkSoft} numberOfLines={1}>يوزَّع في {parts.place}</T>}
                   </View>
                   <IconButton label={`إزالة ${short}`} onPress={() => (moves ? moves.remove(key) : cart.dispatch({ type: "remove", key }))} testID={`cart-remove-${key}`}>
-                    <Trash2 size={19} color={theme.danger} />
+                    <Trash2 size={19} color={theme.inkSoft} />
                   </IconButton>
                 </View>
                 {!!said && <OfferNudgeLine text={said.text} reached={said.reached} icon={marks.icon} doneIcon={marks.doneIcon} testID={`cart-offer-${key}`} />}
@@ -154,12 +159,12 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
                     <T size={17} bold color={theme.brand} testID={`cart-sum-${key}`}>{money(line.price * line.qty)}</T>
                   </View>}
                 {!soldOut && !!product && line.qty >= maxQty(product) && <T size={12} color={theme.inkSoft}>هذا أقصى عدد في الطلب الواحد.</T>}
-              </View>
+              </Glide.View>
             );
           })}
           {/* Under her products and scrolled with them: what stays at the bottom is the total and the way on, so on a short
               phone the lines keep most of the screen (e2e/look.e2e.cjs). */}
-          {cart.cart.lines.length > 0 && <View style={{ gap: 10, paddingTop: 2 }}>
+          {cart.cart.lines.length > 0 && <Glide.View layout={reduced ? undefined : glide} style={{ gap: 10, paddingTop: 2 }}>
           <ThresholdBar progress={thresholdProgress(cart.cart, cart.soldOut, store)} />
           <OfferSavingsMeter amount={saved} numerals="arabic" label="توفيرك التقديري مع العروض" testID="cart-offer-saving" />
           {!!(openArea || delivery) && <Pressable onPress={openArea} disabled={!openArea} accessibilityRole="button" testID="cart-area" accessibilityLabel={delivery && area?.chosen ? `التوصيل إلى ${area.chosen.name}: ${delivery}. تغيير المنطقة` : "حدّد منطقتك لتعرف رسوم التوصيل"}
@@ -174,7 +179,7 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
           <T size={12} color={theme.inkSoft} testID="cart-delivery-note">{freeDelivery
             ? "التوصيل مجاني مع منتجات العرض في سلتك، والسعر النهائي يُحسب عند تأكيد الطلب."
             : withDelivery ? "السعر النهائي يُحسب عند تأكيد الطلب." : "السعر النهائي ورسوم التوصيل يُحسبان عند تأكيد الطلب حسب العنوان."}</T>
-          </View>}
+          </Glide.View>}
         </ScrollView>
         {cart.cart.lines.length > 0 && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 + insets.bottom, gap: 8, borderTopWidth: 1, borderTopColor: theme.line }}>
           <View style={[rtlRow, { justifyContent: "space-between", flexWrap: "wrap", columnGap: 8 }]}>

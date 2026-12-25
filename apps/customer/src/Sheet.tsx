@@ -1,11 +1,11 @@
 // The customer app's bottom sheet: it rises from the bottom edge, follows the finger on its handle and is let go by speed
-// or distance (the kit's sheet rules), closes on the scrim, Escape and its ✕, and gives the focus back to what opened it.
+// or distance (the kit's sheet rules): let go short of that, it settles back at the speed the finger left it. It closes on the scrim, Escape and its ✕, and gives the focus back to what opened it.
 // On a wide window it is a panel in the middle. Its opening can be turned back at any moment: one value moves it, from
 // wherever it is.
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
@@ -31,29 +31,34 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
   // 0 closed, 1 open; the finger's own distance (px) on top of it.
-  const shown = useSharedValue(0), pull = useSharedValue(0), tallness = useSharedValue(window);
+  const shown = useSharedValue(0), pull = useSharedValue(0), held = useSharedValue(0), tallness = useSharedValue(window);
   const panel = useRef<ViewNode>(null);
   useLayer(open, close);
   useDialogFocus(open, close, panel);
   const gone = useCallback(() => setMounted(false), []);
   useEffect(() => {
     if (!mounted) return;
-    if (open) { pull.set(0); shown.set(withTiming(1, { duration: reduced ? 120 : motion.sheet, easing: drawer })); return; }
+    if (open) { pull.set(withTiming(0, { duration: motion.state, easing: out })); shown.set(withTiming(1, { duration: reduced ? 120 : motion.sheet, easing: drawer })); return; }
     shown.set(withTiming(0, { duration: reduced ? 100 : motion.sheetOut, easing: out }));
     // On a clock: a page the browser stopped drawing never holds a closed sheet over the store.
     const timer = setTimeout(gone, motion.sheetOut + 40);
     return () => clearTimeout(timer);
   }, [open, mounted, reduced, shown, pull, gone]);
-  const drag = useMemo(() => Gesture.Pan().activeOffsetY([-8, 8]).onStart(() => { cancelAnimation(shown); })
-    .onUpdate((e) => { pull.set(e.translationY > 0 ? e.translationY : e.translationY * 0.12); })
+  const drag = useMemo(() => Gesture.Pan().activeOffsetY([-8, 8]).onStart(() => {
+      // Caught on its way up or back: it is taken from where it is on screen, and stays the finger's from there.
+      const at = (1 - shown.get()) * tallness.get() + pull.get();
+      cancelAnimation(shown); cancelAnimation(pull);
+      shown.set(1); held.set(at); pull.set(at);
+    })
+    .onUpdate((e) => { const y = held.get() + e.translationY; pull.set(y > 0 ? y : y * 0.12); })
     .onEnd((e) => {
-      const lands = e.translationY + (e.velocityY / 1000) * 0.998 / (1 - 0.998) * 0.4;
-      if (e.translationY > 0 && lands > tallness.get() / 2) scheduleOnRN(close);
-      else pull.set(withTiming(0, { duration: motion.state, easing: out }));
-    }), [close, shown, pull, tallness]);
+      const lands = pull.get() + (e.velocityY / 1000) * 0.998 / (1 - 0.998) * 0.4;
+      if (pull.get() > 0 && lands > tallness.get() / 2) scheduleOnRN(close);
+      else pull.set(withSpring(0, { duration: motion.sheet, dampingRatio: 1, velocity: e.velocityY }));
+    }), [close, shown, pull, held, tallness]);
   const move = useAnimatedStyle(() => ({
     opacity: reduced || wide ? shown.get() : 1,
-    transform: [{ translateY: reduced ? 0 : wide ? (1 - shown.get()) * 16 : (1 - shown.get()) * tallness.get() + pull.get() }],
+    transform: [{ translateY: reduced ? pull.get() : wide ? (1 - shown.get()) * 16 + pull.get() : (1 - shown.get()) * tallness.get() + pull.get() }],
   }));
   const dim = useAnimatedStyle(() => ({ opacity: shown.get() * (1 - Math.max(0, pull.get()) / (tallness.get() * 1.6)) }));
   if (!mounted) return null;
@@ -66,7 +71,9 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
       <Animated.View ref={panel} accessibilityViewIsModal accessibilityRole={"dialog" as never} accessibilityLabel={title} tabIndex={-1}
         onLayout={(e) => { tallness.set(e.nativeEvent.layout.height); }}
         style={[{ width: "100%", maxWidth: wide ? 520 : undefined, backgroundColor: theme.surface, maxHeight: window * (wide ? 0.86 : 0.92), ...(tall ? { height: window * (wide ? 0.86 : 0.92) } : {}),
-          borderTopLeftRadius: round.sheet, borderTopRightRadius: round.sheet, ...(wide ? { borderRadius: round.sheet } : {}), outlineStyle: "none", overflow: "hidden" } as never, move]}>
+          borderTopLeftRadius: round.sheet, borderTopRightRadius: round.sheet, ...(wide ? { borderRadius: round.sheet } : {}), outlineStyle: "none" } as never, move]}>
+        {/* Pulled a little too high, it shows more of itself under its edge, never the page behind. */}
+        {!wide && <View pointerEvents="none" style={{ position: "absolute", top: "100%", left: 0, right: 0, height: 120, backgroundColor: theme.surface }} />}
         <GestureDetector gesture={drag}>
           <View style={{ touchAction: "none", cursor: "grab" } as never}>
             {!wide && <View style={{ alignItems: "center", paddingTop: 8 }}><View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: theme.line }} /></View>}

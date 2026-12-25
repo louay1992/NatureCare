@@ -36,6 +36,9 @@ export const customerTheme: Partial<UITheme> = {
 export const BAR = 62;
 export const underBar = (inset: number) => BAR + inset + 24;
 
+/** A segmented choice in the leaf's shape. */
+export const segments = { track: leaf(round.button + 4), pill: leaf(round.button) };
+
 /** Motion by role (docs/customer-identity.ar.md, the motion map). The curves are the kit's (motion.ts). */
 export const motion = { press: 120, state: 180, sheet: 260, sheetOut: 200, screen: 300, petal: 460 } as const;
 

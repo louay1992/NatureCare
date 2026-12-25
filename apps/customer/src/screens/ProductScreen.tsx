@@ -5,7 +5,7 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronRight, Heart, MapPin, MessageCircle, ShoppingBag } from "lucide-react-native";
+import { ChevronRight, MapPin, MessageCircle, ShoppingBag } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { CountBadge } from "@naturecare/ui/src/CountBadge";
 import { Disclosure } from "@naturecare/ui/src/Disclosure";
@@ -33,7 +33,7 @@ import { leavePicture } from "../sharedPicture";
 import type { CartApi } from "../useCart";
 import { useDetails } from "../useDetails";
 import type { CartMoves } from "../useShelfActions";
-import { Column, IconButton, Press, PrimaryButton, T, rtlRow } from "../ui";
+import { Column, IconButton, Press, PrimaryButton, SaveHeart, T, rtlRow } from "../ui";
 
 export type ProductScreenProps = {
   store: OpenStore; id: string; back: () => void; openCart: () => void; cart: CartApi; moves: CartMoves; marks: MarksApi; area: AreaApi; openArea?: () => void;
@@ -65,7 +65,7 @@ export function ProductScreen(props: ProductScreenProps) {
           <IconButton label={`رجوع إلى ${store.store.display_name}`} onPress={leave} testID="product-back"><ChevronRight size={24} color={theme.ink} /></IconButton>
           <T size={14} color={theme.inkSoft} numberOfLines={1} style={{ flex: 1 }}>{storeTitle(store.store.display_name)}</T>
           {!!entry && <IconButton label={saved ? "أزله من المحفوظات" : "احفظ المنتج"} onPress={() => marks.toggle(id)} testID="product-save">
-            <Heart size={21} color={saved ? theme.danger : theme.ink} fill={saved ? theme.danger : "none"} />
+            <SaveHeart saved={saved} size={21} idle={theme.ink} />
           </IconButton>}
           <IconButton label={count ? `السلة، ${piecesText(count)}` : "السلة فارغة"} onPress={openCart} testID="product-cart">
             <View ref={bag}>
@@ -114,6 +114,7 @@ function Body({ store, entry, cart, moves, area, openArea, openCart, openProduct
   const chooses = product.options.length > 0 && !option;
   const priceNow = optionPrice(store, product, option), before = option?.price ?? product.price;
   const offer = storeOfferOn(store, product.id), offers = productOffers(store, product), card = cardPrice(store, product);
+  const told = offers.filter((o) => !(o.perPiece && product.available));
   const offerKey = `${product.id}:${offers[0]?.key ?? "price"}`;
   const available = option ? option.available : product.available;
   const max = maxQty(product);
@@ -159,13 +160,17 @@ function Body({ store, entry, cart, moves, area, openArea, openCart, openProduct
         <OfferPrice testID="product-price" size="large" amount={money(priceNow)} drawKey={offerKey} emphasize={offers.length > 0}
           regular={before != null && before > priceNow ? money(before) : card.was != null && !offer ? money(card.was) : null} />
       </View>}
-      {offers.length > 0 && <View style={{ gap: 8 }} testID="product-offers">
-        {offers.map((o, i) => (
-          <OfferTerms key={o.key} tone={o.tone} lines={0} saving={o.saving} text={i === 0 || !o.terms ? o.terms || o.label : o.terms.startsWith(o.label) ? o.terms : `${o.label} · ${o.terms}`}
+      {/* What the offer comes to for the pieces she chose, right under the price it explains. A discount's own line would say
+          the same amount again, so it is left to the meter; an offer with a condition keeps its words. */}
+      {available && offers.length > 0 && <OfferSavingsMeter amount={progress.saving} numerals="arabic" label="توفيرك مع العرض" reserve testID="product-offer-saving" />}
+      {told.length > 0 && <View style={{ gap: 8 }} testID="product-offers">
+        {told.map((o, i) => (
+          <OfferTerms key={o.key} tone={o.tone} lines={0} saving={o.saving} text={(i === 0 && o === offers[0]) || !o.terms ? o.terms || o.label : o.terms.startsWith(o.label) ? o.terms : `${o.label} · ${o.terms}`}
             icon={<OfferMark icon={o.icon} size={14} color={o.tone === "brand" ? theme.brand : theme.goldInk} />}
             testID={o.source === "own" || o.source === "company" ? `product-offer-${o.source}` : `product-deal-${o.source}`} />
         ))}
       </View>}
+      {available && !!progress.nudge && <OfferNudgeLine text={progress.nudge.text} reached={progress.nudge.reached} icon={marks.icon} doneIcon={marks.doneIcon} testID="product-offer-nudge" />}
       {product.options.length > 0 && <View ref={options} style={{ gap: 10 }} testID="product-options">
         <View style={[rtlRow, { gap: 8 }]}>
           <T size={16} bold accessibilityRole="header">{product.option_name ?? "الخيار"}</T>
@@ -190,10 +195,8 @@ function Body({ store, entry, cart, moves, area, openArea, openCart, openProduct
       {!!ask && <Press onPress={() => ask(product.id, option?.id)} label={`اسأل ${store.store.display_name} عن هذا المنتج${option ? `، ${option.value}` : ""}`} testID="product-ask" style={{ minHeight: 48, paddingHorizontal: 14, backgroundColor: theme.brandSoft, ...leaf(round.button) }}>
         <View style={[rtlRow, { gap: 8 }]}><MessageCircle size={20} color={theme.brand} /><T size={15} bold color={theme.brand} numberOfLines={1} style={{ flex: 1 }}>اسأل {store.store.display_name} عن هذا المنتج</T></View>
       </Press>}
-      {available && !!progress.nudge && <OfferNudgeLine text={progress.nudge.text} reached={progress.nudge.reached} icon={marks.icon} doneIcon={marks.doneIcon} testID="product-offer-nudge" />}
-      {available && offers.length > 0 && <OfferSavingsMeter amount={progress.saving} numerals="arabic" label="توفيرك مع العرض" reserve testID="product-offer-saving" />}
       {!!(openArea || parts.place) && <Pressable onPress={openArea} disabled={!openArea} accessibilityRole={openArea ? "button" : undefined} testID="product-delivery"
-        style={({ pressed }) => [rtlRow, { gap: 10, minHeight: 52, paddingVertical: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: theme.line, opacity: pressed ? 0.6 : 1 }]}>
+        style={({ pressed }) => [rtlRow, { gap: 10, minHeight: 52, paddingVertical: 8, borderTopWidth: 1, borderColor: theme.line, opacity: pressed ? 0.6 : 1 }]}>
         <MapPin size={20} color={far ? theme.warning : theme.brand} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <T size={14} bold>{chosen ? (now ? `${chosen.name}: ${feeText(now)}` : chosen.name) : openArea ? "حدّد منطقتك لتعرف رسوم التوصيل" : "التوصيل"}</T>
@@ -208,7 +211,7 @@ function Body({ store, entry, cart, moves, area, openArea, openCart, openProduct
           {texts.filter(([, , text]) => !!text).map(([k, title, text]) => <Disclosure key={k} title={title} open={opened.includes(k)} testID={`details-${k}`} onToggle={() => setOpened((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]))}>
             <T size={15} style={{ lineHeight: 26, paddingBottom: 14 }}>{text}</T>
           </Disclosure>)}
-          {product.name.trim() !== parts.short && <T size={13} color={theme.inkSoft} style={{ paddingTop: 12, lineHeight: 21 }} testID="product-full-name">الاسم الكامل: {product.name}</T>}
+          {product.name.trim() !== parts.short && <T size={13} color={theme.inkSoft} style={{ paddingTop: 12, lineHeight: 21 }} testID="product-full-name">الاسم الكامل: {arDigits(product.name)}</T>}
         </View>}
     </View>
   );

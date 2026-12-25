@@ -29,7 +29,7 @@ export function AccountScreen({ store, account, marks, area, openOrders, openSav
   const savedHere = marks.saved.length;
   const color = theme.brand, icon = { size: 21, color, strokeWidth: 2 } as const;
   const rows: AccountRow[] = [
-    { key: "orders", label: "طلباتي", note: me ? "حالة كل طلب وإيصاله" : "تظهر بعد الدخول برقم هاتفك", icon: <ClipboardList {...icon} />, onPress: openOrders },
+    { key: "orders", label: "طلباتي", note: me ? "حالة كل طلب وإيصاله" : "تظهر بعد الدخول برقم موبايلك", icon: <ClipboardList {...icon} />, onPress: openOrders },
     { key: "saved", label: "المحفوظات", note: savedHere ? productsText(savedHere) : "ما تضغط عليه القلب", icon: <Heart {...icon} />, onPress: openSaved },
     ...(chat ? [{ key: "chat", label: `محادثة ${store.store.display_name}`, note: chat.unread ? `${arDigits(String(chat.unread))} رسائل جديدة` : "اسأل عن أي منتج قبل أن تطلب", icon: <MessageCircle {...icon} />, onPress: chat.open }] : []),
     ...(openArea ? [{ key: "area", label: "منطقتك", note: area.chosen ? `${area.chosen.provinceName}، ${area.chosen.name}` : "لتعرف رسوم التوصيل", icon: <MapPin {...icon} />, onPress: openArea }] : []),
@@ -48,7 +48,7 @@ export function AccountScreen({ store, account, marks, area, openOrders, openSav
           </View>
           : <View testID="account-guest" style={{ padding: 16, gap: 10, backgroundColor: theme.surfaceAlt, ...leaf(round.panel) }}>
             <T size={16} bold>{account.phase === "failed" ? "تعذّرت قراءة حسابك الآن" : "تتصفّح كزائر"}</T>
-            <T size={14} color={theme.inkSoft}>{account.phase === "failed" ? "سلتك ومحفوظاتك على هذا الجهاز كما هي." : "الدخول برقم هاتفك يحفظ سلتك وطلباتك ومحادثتك على أي جهاز."}</T>
+            <T size={14} color={theme.inkSoft}>{account.phase === "failed" ? "سلتك ومحفوظاتك على هذا الجهاز كما هي." : "الدخول برقم موبايلك يحفظ سلتك وطلباتك ومحادثتك على أي جهاز."}</T>
             {account.phase !== "off" && <PrimaryButton label={account.phase === "failed" ? "حاول مجدداً" : "الدخول"} onPress={signIn} testID="account-sign-in" />}
           </View>}
         <View style={{ borderWidth: 1, borderColor: theme.line, overflow: "hidden", ...leaf(round.panel) }}>
