@@ -102,7 +102,8 @@ const toggle = (name, label, on, value = "on") =>
   `<label class="ex-option"><input type="checkbox" name="${name}" value="${E(value)}" ${on ? "checked" : ""}>${E(label)}</label>`;
 const option = (id, label, selected) =>
   `<option value="${E(id)}" ${selected ? "selected" : ""}>${E(label)}</option>`;
-/** `confirm` is the console's own dialog (console-app.js confirmAction); the browser's is only a fallback.
+/** `confirm` is the console's own dialog (console-app.js confirmAction): it answers later, so every call is awaited before
+    anything is sent. The browser's is only a fallback.
     `live` are the console's live sections (console-live-view.js): while the orders are in view they change by themselves. */
 export function expressPanel(backend, data, { confirm = async (title, text) => window.confirm(title + "\n" + text), live = null } = {}) {
   const dialog = document.createElement("dialog");
@@ -206,19 +207,22 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       };
       body.querySelector("#ex-reward-day").onchange = (e) =>
         void report(body, "read", { day: e.target.value });
-      body.querySelector("#ex-plan").onsubmit = (e) => {
+      body.querySelector("#ex-plan").onsubmit = async (e) => {
         e.preventDefault();
         const form = new FormData(e.target);
         const tiers = plan.tiers.map((_, i) => ({
           min: Number(form.get("min" + i)),
           rate: Number(form.get("rate" + i)),
         }));
-        if (confirm("اعتماد سياسة الحافز لجميع المناطق بدءاً من الغد؟"))
-          void report(body, "plan", { tiers, enabled: form.has("enabled") });
+        const enabled = form.has("enabled");
+        if (await confirm("اعتماد سياسة الحافز؟",
+          enabled ? "تسري الشرائح على جميع المناطق بدءاً من الغد." : "يكون الحافز متوقفاً في جميع المناطق بدءاً من الغد، وتُحفظ الشرائح.",
+          "اعتماد السياسة"))
+          void report(body, "plan", { tiers, enabled });
       };
       body.querySelectorAll("[data-award]").forEach(
         (b) =>
-          (b.onclick = () => {
+          (b.onclick = async () => {
             const r = data.rewards.find(
               (row) => row.captain === b.dataset.award,
             );
@@ -226,16 +230,11 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
               ? prompt("أدخل مرجع الصرف الفعلي الفريد")?.trim()
               : null;
             if (r.approved && !reference) return;
+            const what = M(r.score.amount) + " للكابتن " + r.name + " عن يوم " + data.day;
             if (
-              confirm(
-                (r.approved ? "توثيق صرف " : "اعتماد ") +
-                  M(r.score.amount) +
-                  " للكابتن " +
-                  r.name +
-                  " عن يوم " +
-                  data.day +
-                  "؟",
-              )
+              await (r.approved
+                ? confirm("توثيق صرف الحافز؟", "يُسجَّل صرف " + what + " بالمرجع \u2068" + reference + "\u2069.", "توثيق الصرف")
+                : confirm("اعتماد الحافز؟", "يُعتمد " + what + ".", "اعتماد"))
             )
               void report(body, r.approved ? "paid" : "approve", {
                 reference,
@@ -612,7 +611,10 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     body.onclick = async (e) => {
       const d = e.target.dataset;
       if (d.rotate) {
-        if (confirm("إبطال الرمز الحالي وإتاحة طلب جديد للكابتن؟"))
+        const row = list.find((o) => o.id === d.rotate);
+        if (row && await confirm("إبطال الرمز الحالي؟",
+          "يتوقف رمز الطلب #" + row.order_no + " الحالي، ويستطيع الكابتن طلب رمز جديد.",
+          "إبطال الرمز", "danger"))
           request("rotate", { order: d.rotate });
       } else if (d.resolve) {
         const note = prompt("نتيجة مراجعة البلاغ دون أي حسم تلقائي");
