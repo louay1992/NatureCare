@@ -17,7 +17,6 @@ let page = fs.readFileSync(path.join(built, "index.html"), "utf8")
   .replace(/<title>[^<]*<\/title>/, `<title>متجر الزبون · معاينة تجريبية</title>
     <meta name="claude:search" content="معاينة تفاعلية على الهاتف لمتجر الزبون في NatureCare: تصفّح وبحث وتصحيح إملائي، صفحة منتج، سلة ومنطقة ورسوم، دخول وطلب تجريبي، ومحادثة مع رد مكتوب مسبقاً. كل المنتجات والأسعار والأشخاص مصنوعة، والخادم داخل الصفحة.">`)
   .replace(/<script src="[^"]+" defer><\/script>/, '<script src="./app.js" defer></script>')
-  .replace(/<\/title>/, (m) => `${m}\n    <meta name="claude:search" content="A phone preview of an Arabic beauty store: search with spelling correction, sections, product pages, a cart with a delivery area, checkout and a chat with the seller. Everything in it is made up, and the server runs inside the page.">`)
   .replace(/<meta charset[^>]*>/, (m) => `${m}\n    <script src="./app.js" defer></script>\n    <script src="./demo.js"></script>`);
 // The program first in the head: its address is read before demo.js gives the page the app's own.
 page = page.replace(/\s*<script src="\.\/app\.js" defer><\/script>\s*(?=<\/body>)/, "\n");
