@@ -255,6 +255,7 @@ test('no function open to signed-in accounts answers a customer, except the list
   'customer_store_sync(text,text)', // the same showcase, or «same» for a device that holds it; empty code: not found
   'customer_session(text)', // her own profile, link, cart and points
   'customer_link(text,boolean)', // empty code: not found
+  'customer_notices(text)', // her own notifications: an empty list for a new customer
   'customer_store_light(text,text)', // the same showcase, lighter; empty code: not found
   'customer_product(text,uuid)', // one product of that showcase; empty code: not found
   // The customer chat: off here ({"ok":false,"code":"off"}); on, her own conversations only, and another customer's

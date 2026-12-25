@@ -24,6 +24,13 @@ test('customer chat | her topic is hers and Sara\'s is Sara\'s, at the current g
  await s.c.raw('update naturecare_private.live_switches set chat=false');
  assert.equal(await s.topic('Sara',saraTopic),false);
  await s.c.raw('update naturecare_private.live_switches set chat=true');
+ // Realtime skips the API's gate, so the topic asks for a current subscription itself, for a customer too.
+ const nextTopic=herTopic.replace(/:1$/,':2');
+ assert.equal(await s.topic(s.layla,nextTopic),true);
+ await s.c.raw('create or replace function public.subscription_is_current() returns boolean language sql stable as $$select false$$');
+ assert.equal(await s.topic(s.layla,nextTopic),false);
+ assert.equal(await s.topic('Sara',saraTopic),false);
+ await s.c.raw('create or replace function public.subscription_is_current() returns boolean language sql stable as $$select true$$');
  await s.switch(false);
  assert.equal(await s.topic('Sara',saraTopic),false);
 });

@@ -15,6 +15,7 @@ test('customer chat | one push and one bell notice per room, nothing named, sett
  const service=async(sql,params)=>{await c.db.exec('reset role;set role service_role');try{return Object.values((await c.db.query(sql,params)).rows[0])[0];}finally{await c.db.exec('reset role');}};
  await c.raw("update naturecare_private.customer_push_settings set enabled=true,function_url='https://abcdefgh.supabase.co/functions/v1/customer-push'");
  await s.call(s.layla,'select customer_save_push_subscription($1,$2,$3,$4)',[sub.endpoint,sub.p256dh,sub.auth,'orders-v1']);
+ await s.call(s.layla,'select customer_push_categories($1,$2::jsonb)',[sub.endpoint,'{"chat":true}']);
  await c.raw("update naturecare_private.customer_push_settings set function_url=null,quiet_from='00:00',quiet_to='00:00'");
  const pushes=()=>c.raw("select id::int,dropped,sent_at is not null sent from naturecare_private.customer_push_outbox where kind='chat' order by id");
  const notices=()=>c.raw('select title,body,read_at is not null read from naturecare_private.marketer_notices where customer_room is not null order by created_at');
@@ -66,4 +67,8 @@ test('customer chat | one push and one bell notice per room, nothing named, sett
  const lead=await c.raw("select title,body,read_at from naturecare_private.leader_notices where kind='customer_chat'");
  assert.equal(lead.length,1);
  assert.equal(/منى|مرحبا/.test(lead[0].title+lead[0].body),false);
+ // Her bell opens that conversation, as a marketer's does.
+ const [{page}]=await c.raw('select naturecare_private.supervisor_notice_page($1,null,null) page',[c.who('sup').uid]);
+ const [{id:hers2}]=await c.raw('select r.id from naturecare_private.customer_chat_rooms r join seller_stores t on t.id=r.store_id where t.code=$1',[s.codes.sup]);
+ assert.deepEqual(page.filter(n=>n.target==='customer_chat').map(n=>[n.kind,n.customer_room]),[['system',hers2]]);
 });
