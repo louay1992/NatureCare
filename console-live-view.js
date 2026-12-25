@@ -168,7 +168,8 @@ export function consoleLive(host){
  function markGone(name){
   const page=el('page');if(!page)return;
   const gone=new Set(name?views[name].status().gone:[]);
-  for(const node of page.querySelectorAll('.live-gone'))if(!gone.has(node.getAttribute(sections[name]?.attr))){node.classList.remove('live-gone');node.removeAttribute('title');unmark(node.querySelector('.live-gone-mark'));}
+  // Rows of its own list only: the home page marks its other rows itself (console-home-live.js).
+  for(const node of page.querySelectorAll('.live-gone'))if((!name||node.hasAttribute(sections[name].attr))&&!gone.has(node.getAttribute(sections[name]?.attr))){node.classList.remove('live-gone');node.removeAttribute('title');unmark(node.querySelector('.live-gone-mark'));}
   for(const id of gone)for(const node of row(page,name,id)){node.classList.add('live-gone');node.title='خرج من القائمة بعد آخر تغيير';if(!node.querySelector('.live-gone-mark'))mark(markOf(node));}
  }
  function showNew(){

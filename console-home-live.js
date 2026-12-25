@@ -86,7 +86,8 @@ function attention(root,after){
   update(old,row){
    const said=heading(old);
    patch(old,emptied(old),emptied(row));subRows(old,row);
-   if(heading(old)!==said)tint([old]);
+   // A row that holds others is large: only its own words are lit.
+   if(heading(old)!==said)tint([old.querySelector(KEEP)?old.querySelector('h3'):old]);
   },
   // A source with its own slot keeps its rows in it; an empty slot goes last with them, so nothing above moves.
   add(node,row){

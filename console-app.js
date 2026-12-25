@@ -228,7 +228,7 @@ const inventorySections={
  movements:inventorySection({route:'stock',topics:['stock'],attr:'data-movement-row',active:()=>inside()&&state.stock.tab==='movements',model:()=>state.stock,field:'movements',offset:'movementOffset',
   rpc:'admin_inventory_movements',params:()=>({p_warehouse:state.stock.warehouse,p_offset:state.stock.movementOffset}),hears:signal=>thisWarehouse(signal),gapMs:5000,plain:()=>true}),
  // The directory of warehouses is whole: no pages, and the supply panel above it.
- warehouses:{route:'stock',topics:['stock'],attr:'data-warehouse-row',active:()=>state.route==='stock'&&!state.stock.warehouse,gapMs:10000,
+ warehouses:{route:'stock',topics:['stock'],attr:'data-warehouse-row',active:()=>state.route==='stock'&&!state.stock.warehouse,gapMs:5000,
   slice:(slice=>()=>slice)({page:null,get result(){const rows=state.stock.warehouses;if(!rows)return null;if(this.page?.rows!==rows)this.page={rows,total:rows.length,offset:0};return this.page;},
    set result(page){this.page=page;state.stock.warehouses=page.rows;},get loading(){return state.stock.loading;}}),
   size:()=>Infinity,offset:()=>0,key:()=>'',total:page=>page.total,plain:()=>true,first(){},
