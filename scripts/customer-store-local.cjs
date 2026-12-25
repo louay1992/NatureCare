@@ -302,9 +302,12 @@ async function main() {
     const url = new URL(req.url, BASE);
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "apikey, authorization, content-type", "Access-Control-Allow-Methods": "POST, GET, OPTIONS" };
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
-    // The guest read, and the conditional one (20261224001000). LEGACY_STORE=1: a server that does not have it yet.
+    // The guest read, and the conditional one (20261224001000). LEGACY_STORE=1: a server that does not have it yet, nor
+    // the light read and the product read (20261225202000); LEGACY_STORE=light: a server with the conditional read only.
+    // customer_store_light and customer_product are answered as the customer_* functions below are, as anon or as her.
     const sync = url.pathname === "/rest/v1/rpc/customer_store_sync";
-    if (sync && process.env.LEGACY_STORE === "1") {
+    const light = url.pathname === "/rest/v1/rpc/customer_store_light" || url.pathname === "/rest/v1/rpc/customer_product";
+    if ((sync && process.env.LEGACY_STORE === "1") || (light && ["1", "light"].includes(process.env.LEGACY_STORE))) {
       res.writeHead(404, { ...cors, "Content-Type": "application/json" }); return res.end(JSON.stringify({ code: "PGRST202", message: "Could not find the function" }));
     }
     if ((sync || url.pathname === "/rest/v1/rpc/customer_store") && req.method === "POST") {
