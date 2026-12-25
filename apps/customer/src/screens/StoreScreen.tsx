@@ -8,7 +8,7 @@
 // open a list as a step of its own; what she changes inside a list replaces it.
 import React, { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
-import { ChevronLeft, SearchX, Sparkles, X } from "lucide-react-native";
+import { ChevronLeft, MessageCircle, SearchX, Sparkles, X } from "lucide-react-native";
 import { cssStep } from "@naturecare/ui/src/cssStep";
 import { curve } from "@naturecare/ui/src/motion";
 import { useToast } from "@naturecare/ui/src/Toast";
@@ -30,7 +30,7 @@ import { gap, leaf, motion, round } from "../identity";
 import type { MarksApi } from "../marks";
 import { cardPrice, optionPrice, pictureOf, replyHoursText, type OpenStore } from "../model";
 import { Photo } from "../Photo";
-import type { CardActions } from "../ProductCard";
+import { ACT, AddAct, type CardActions } from "../ProductCard";
 import { LongGrid, ProductGrid, useShelf } from "../ProductGrid";
 import { isList, type StoreView } from "../route";
 import { Near, Rail, ScrollPage, type ScrollHandle } from "../scroll";
@@ -200,7 +200,7 @@ function ShelfTitle({ title, all, label, side }: { title: string; all?: () => vo
   );
 }
 
-const RECENT = 112, PIN = 132;
+const RECENT = 112, PIN = 184;
 function ShelfView({ shelf: s, now, first, height, store, openList, actions, inCart, saved, cart, openCart, side, width }: {
   shelf: Shelf; now: boolean; first: boolean; height: number; store: OpenStore; openList: (v: StoreView) => void; actions: CardActions; inCart: Map<string, number>; saved: Set<string>;
   cart: CartApi; openCart: () => void; side: number; width: number;
@@ -222,7 +222,7 @@ function ShelfView({ shelf: s, now, first, height, store, openList, actions, inC
       </> : s.kind === "pins" ? <>
         <ShelfTitle side={side} title={s.title} />
         <View style={{ paddingHorizontal: side, flexDirection: "row-reverse", flexWrap: "wrap", gap: gap.card }} testID="store-pins">
-          {s.pins.map(({ entry, note }) => <Pin key={entry.product.id} store={store} entry={entry} note={note} open={actions.open} width={width >= 640 ? (width - gap.card) / 2 : width} seller={store.store.display_name} />)}
+          {s.pins.map(({ entry, note }) => <Pin key={entry.product.id} store={store} entry={entry} note={note} actions={actions} qty={inCart.get(entry.product.id) ?? 0} width={width >= 640 ? (width - gap.card) / 2 : width} seller={store.store.display_name} />)}
         </View>
       </> : <Routine shelf={s} store={store} open={actions.open} cart={cart} openCart={openCart} side={side} />}
     </Near>
@@ -230,13 +230,12 @@ function ShelfView({ shelf: s, now, first, height, store, openList, actions, inC
 }
 
 /** Her own word about a product: the note leads, in a bubble of her voice, with the product beside it. */
-function Pin({ store, entry, note, width, seller, open }: { store: OpenStore; entry: Entry; note: string; width: number; seller: string; open: (id: string) => void }) {
+function Pin({ store, entry, note, width, seller, actions, qty }: { store: OpenStore; entry: Entry; note: string; width: number; seller: string; actions: CardActions; qty: number }) {
   const theme = useUITheme();
   const { product: p, parts } = entry, { price, was } = cardPrice(store, p);
   return (
-    <View style={{ width }}>
-      <Press onPress={() => open(p.id)} hint="يفتح صفحة المنتج" testID={`pin-${p.id}`} label={[parts.short, price != null ? money(price) : "", note ? `${seller}: ${note}` : ""].filter(Boolean).join("، ")}
-        style={{ minHeight: PIN, padding: 12, backgroundColor: theme.surfaceAlt, ...leaf(round.panel) }}>
+    <View style={{ width, minHeight: PIN, padding: 12, gap: 8, backgroundColor: theme.surfaceAlt, ...leaf(round.panel) }}>
+      <Press onPress={() => actions.open(p.id)} hint="يفتح صفحة المنتج" testID={`pin-${p.id}`} label={[parts.short, price != null ? money(price) : "", note ? `${seller}: ${note}` : ""].filter(Boolean).join("، ")}>
         <View style={[rtlRow, { gap: 12 }]}>
           <Photo uri={pictureOf(p)} style={{ width: 108, height: 108, ...leaf(round.button) }} />
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
@@ -249,6 +248,13 @@ function Pin({ store, entry, note, width, seller, open }: { store: OpenStore; en
           </View>
         </View>
       </Press>
+      <View style={[rtlRow, { gap: 8 }]}>
+        <AddAct store={store} entry={entry} qty={qty} actions={actions} style={{ flex: 1 }} />
+        {!!actions.ask && <Press onPress={() => actions.ask!(p.id)} label={`اسأل عن ${parts.short}`} testID={`ask-${p.id}`}
+          style={{ height: ACT, paddingHorizontal: 14, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, ...leaf(round.button) }}>
+          <View style={[rtlRow, { gap: 6 }]}><MessageCircle size={18} color={theme.brand} /><T size={14} bold color={theme.brand}>اسأل</T></View>
+        </Press>}
+      </View>
     </View>
   );
 }

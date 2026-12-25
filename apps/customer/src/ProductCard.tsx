@@ -6,7 +6,7 @@
 //   «اختر …»    a product with options asks which one first (OptionSheet): never a shade she did not choose.
 //   the bubble  a question about this product to the seller; ♡ keeps it on this device.
 import React, { memo, useLayoutEffect, useRef } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { Heart, MessageCircle, Plus } from "lucide-react-native";
 import { offerInk } from "@naturecare/ui/src/OfferPitch";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
@@ -21,7 +21,7 @@ import { QtyStepper } from "./QtyStepper";
 import { arrivePicture, hasPicture, leavePicture } from "./sharedPicture";
 import { Press, T, rtlRow } from "./ui";
 
-const ACT = 44;
+export const ACT = 44;
 /** Two lines of name and one of brand and size. */
 const TEXT = 42 + 18;
 /** A card's height at a width: picture, name and brand, price, button. */
@@ -39,11 +39,10 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
 }) {
   const theme = useUITheme();
   const { product: p, parts } = entry;
-  const picture = useRef<ViewNode>(null), act = useRef<ViewNode>(null);
+  const picture = useRef<ViewNode>(null);
   const { price, was } = cardPrice(store, p);
   const offer = productOffers(store, p)[0];
   const options = p.options.length > 0;
-  const sells = p.available && price != null;
   // Back from its page: the picture returns to its card.
   const reduced = useReduceMotion(), id = p.id, uri = pictureOf(p);
   useLayoutEffect(() => { if (hasPicture(id)) arrivePicture(id, picture.current, uri, reduced); }, [id, uri, reduced]);
@@ -91,21 +90,31 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
       {!!actions.ask && <Corner top={width - ACT - 4} onPress={() => actions.ask!(p.id)} label={`اسأل عن ${parts.short}`} testID={`ask-${p.id}`} bubble>
         <MessageCircle size={18} color={theme.brand} />
       </Corner>}
-      <View ref={act} style={{ marginTop: 6 }}>
-        {!options && qty > 0 ? <QtyStepper qty={qty} min={0} max={maxQty(p)} name={parts.short} set={(n) => actions.set(p.id, n)} testID={`card-qty-${p.id}`} />
-          : <Press onPress={() => (options ? actions.choose(p.id) : actions.add(p.id, act.current))} disabled={!sells} testID={`add-${p.id}`}
-            label={!sells ? `${parts.short}: نفد حالياً` : options ? `اختر ${p.option_name ?? "الخيار"} من ${parts.short}${qty ? `، في السلة ${qty}` : ""}` : `أضف ${parts.short} إلى السلة`}
-            style={{ height: ACT, ...leaf(round.button), backgroundColor: sells && !options ? theme.brand : sells ? theme.brandSoft : theme.surfaceAlt }}>
-            <View style={[rtlRow, { justifyContent: "center", gap: 6, paddingHorizontal: 8 }]}>
-              {sells && !options && <Plus size={18} strokeWidth={2.4} color={theme.onBrand} />}
-              <T size={14} bold numberOfLines={1} color={!sells ? theme.inkSoft : options ? theme.brand : theme.onBrand} style={{ flexShrink: 1 }}>
-                {!sells ? "نفد حالياً" : options ? (qty ? `في السلة ${arDigits(String(qty))} · اختر` : `اختر ${p.option_name ?? "الخيار"}`) : "أضف"}</T>
-            </View>
-          </Press>}
-      </View>
+      <AddAct store={store} entry={entry} qty={qty} actions={actions} style={{ marginTop: 6 }} />
     </View>
   );
 });
+
+/** What buys it, the same on a card and beside her word about it: «أضف», the counter once it is in the cart, or «اختر …». */
+export function AddAct({ store, entry, qty, actions, style }: { store: OpenStore; entry: Entry; qty: number; actions: CardActions; style?: StyleProp<ViewStyle> }) {
+  const theme = useUITheme();
+  const act = useRef<ViewNode>(null);
+  const { product: p, parts } = entry, options = p.options.length > 0, sells = p.available && cardPrice(store, p).price != null;
+  return (
+    <View ref={act} style={style}>
+      {!options && qty > 0 ? <QtyStepper qty={qty} min={0} max={maxQty(p)} name={parts.short} set={(n) => actions.set(p.id, n)} testID={`card-qty-${p.id}`} />
+        : <Press onPress={() => (options ? actions.choose(p.id) : actions.add(p.id, act.current))} disabled={!sells} testID={`add-${p.id}`}
+          label={!sells ? `${parts.short}: نفد حالياً` : options ? `اختر ${p.option_name ?? "الخيار"} من ${parts.short}${qty ? `، في السلة ${qty}` : ""}` : `أضف ${parts.short} إلى السلة`}
+          style={{ height: ACT, ...leaf(round.button), backgroundColor: sells && !options ? theme.brand : sells ? theme.brandSoft : theme.surfaceAlt }}>
+          <View style={[rtlRow, { justifyContent: "center", gap: 6, paddingHorizontal: 8 }]}>
+            {sells && !options && <Plus size={18} strokeWidth={2.4} color={theme.onBrand} />}
+            <T size={14} bold numberOfLines={1} color={!sells ? theme.inkSoft : options ? theme.brand : theme.onBrand} style={{ flexShrink: 1 }}>
+              {!sells ? "نفد حالياً" : options ? (qty ? `في السلة ${arDigits(String(qty))} · اختر` : `اختر ${p.option_name ?? "الخيار"}`) : "أضف"}</T>
+          </View>
+        </Press>}
+    </View>
+  );
+}
 
 /** A round answer on the picture's left edge: 36 to the eye, 44 to the finger. */
 function Corner({ top, onPress, label, children, selected, testID, bubble }: {

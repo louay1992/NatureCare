@@ -12,6 +12,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
+const { add } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -75,7 +76,7 @@ test("sign in, order, «وصل طلبك» → the order, a change while she read
   const { context, page, errors } = await phone();
   const { sara } = ready.stores;
   await page.goto(`${BASE}/s/${sara}/p/${ROSE}`);
-  await id(page, "product-add").click();
+  await add(page);
   await page.goto(`${BASE}/s/${sara}?cart`);
   await id(page, "cart-checkout").click();
   await id(page, "checkout-open-sign-in").click();
@@ -212,13 +213,11 @@ test("every width from 320 to a wide desktop: the list, an order on its way, and
   assert.ok(layla, "the first journey signed in");
   const { scheduled, returned } = ready.customer.orders;
   {
-    // Signed in, the front door and her store both lead to «طلباتي».
+    // Signed in, the root opens her own store (launch.ts), and its bar leads to «طلباتي».
     const { context, page } = await phone(390, 844, { storageState: layla });
     await page.goto(`${BASE}/`);
-    await id(page, "home-orders").click();
-    await page.waitForURL(`${BASE}/orders`);
-    await page.goto(`${BASE}/s/${ready.stores.sara}`);
-    await id(page, "store-orders").click();
+    await page.waitForURL(`${BASE}/s/${ready.stores.sara}`);
+    await id(page, "tab-orders").click();
     await page.waitForURL(`${BASE}/orders`);
     await cards(page).first().waitFor();
     await context.close();

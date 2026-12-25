@@ -154,7 +154,7 @@ export function CartSheet({ open, close, store, cart, moves, area, openArea, ope
                 {soldOut ? <MeaningBadge label="نفد حالياً · لا يدخل في الطلب" meaning="attention" style={{ alignSelf: "flex-end" }} />
                   : <View style={[rtlRow, { justifyContent: "space-between", gap: 12 }]}>
                     <QtyStepper qty={line.qty} max={product ? maxQty(product) : 20} name={short} testID={`cart-qty-${key}`} set={set} style={{ width: 148 }} />
-                    <T size={17} bold color={theme.brand} numberOfLines={1} testID={`cart-line-total-${key}`} style={{ flexShrink: 1 }}>{money(line.price * line.qty)}</T>
+                    <T size={17} bold color={theme.brand} numberOfLines={1} testID={`cart-sum-${key}`} style={{ flexShrink: 1 }}>{money(line.price * line.qty)}</T>
                   </View>}
                 {!soldOut && !!product && line.qty >= maxQty(product) && <T size={12} color={theme.inkSoft}>هذا أقصى عدد في الطلب الواحد.</T>}
               </View>

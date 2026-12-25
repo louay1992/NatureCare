@@ -25,6 +25,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
+const { add } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -110,7 +111,7 @@ async function signIn(page, number, name = "زبون الإشعارات") {
 /** A rose in her cart, then her order from Sara's store, signing in first when `number` is given. */
 async function order(page, number) {
   await page.goto(`${BASE}/s/${stores.sara}/p/${ROSE}`);
-  await id(page, "product-add").click();
+  await add(page);
   await page.goto(`${BASE}/s/${stores.sara}/checkout`);
   if (number) { await id(page, "checkout-open-sign-in").click(); await signIn(page, number); }
   await page.getByRole("button", { name: /المحافظة/ }).first().click();

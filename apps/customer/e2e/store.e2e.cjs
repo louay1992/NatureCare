@@ -11,6 +11,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
+const { add, STORE_READ } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -49,26 +50,25 @@ test("the first journey: link → store → product → option → cart that sur
   await assert.doesNotReject(id(page, "preview-banner").waitFor(), "a preview says it is one");
   assert.match(await id(page, "store-cover").innerText(), /معرض سارة/);
   assert.match(await id(page, `tile-${OIL}`).first().innerText(), /٦٣|63/, "Oil at her price after her offer… or before: see the product");
-  assert.equal((await id(page, "sort-toggle").innerText()).trim(), "ترتيب المعرض", "her own order, named so a customer understands it");
   await shot(page, "390-store");
 
-  await id(page, `tile-${ROSE}`).first().click();
+  await id(page, `pin-${ROSE}`).first().click();
   await page.waitForURL(`**/s/${stores.sara}/p/${ROSE}`);
   await id(page, "product-name").waitFor();
   assert.match(await id(page, "product-name").innerText(), /كريم الورد/);
   assert.match(await id(page, "product-price").innerText(), /١١٥|115/);
   assert.equal(await id(page, `option-${ROSE}`).getAttribute("aria-disabled"), null);
   await shot(page, "390-product");
-  await id(page, "product-add").click();
+  await add(page);
   await id(page, "product-cart").getByText("١", { exact: true }).waitFor();
 
   // Close the page entirely and open the link again: the cart is still there.
   await page.close();
   const again = await context.newPage();
   await again.goto(`${BASE}/s/${stores.sara}`);
-  await id(again, "cart-bar").waitFor();
-  assert.match(await id(again, "cart-bar").innerText(), /السلة/);
-  await id(again, "cart-bar").click();
+  await id(again, "tab-cart").waitFor();
+  assert.match(await id(again, "tab-cart").innerText(), /السلة/);
+  await id(again, "tab-cart").click();
   await again.waitForURL(/\?cart/);
   await id(again, `cart-line-${ROSE}:${ROSE}`).waitFor();
   // A local or preview build takes test orders: the cart leads to them, and says they are tests.
@@ -99,7 +99,7 @@ test("a deep link reloads where it was, and back from it returns to the store", 
   assert.match(await saving.getByRole("img").first().getAttribute("aria-label"), /^[٠-٩٬٫]+ ل\.س$/);
   assert.equal(await saving.locator('[aria-hidden="true"]').first().isVisible(), true, "the drawn wheels are hidden from assistive tech");
   // In her cart, the discount says it is already hers, and what her offers save her rolls up under the total.
-  await id(page, "product-add").click();
+  await add(page);
   await id(page, "product-cart").click();
   await page.locator('[data-testid^="cart-offer-"]').first().waitFor();
   // Both of the oil's offers stay in the cart: Sara's discount and NatureCare's free delivery, which the footer repeats.
@@ -121,7 +121,7 @@ test("the store arrives once a session: back from a product and a search show ti
   await page.goto(`${BASE}/s/${stores.sara}`);
   await id(page, "store-cover").waitFor();
   await page.waitForTimeout(1600); // the first arrival (stagger, pop and shine, 1435 ms at most) has ended
-  await id(page, `tile-${ROSE}`).first().click();
+  await id(page, `pin-${ROSE}`).first().click();
   await id(page, "product-name").waitFor();
   await id(page, "product-back").click();
   await id(page, "store-cover").waitFor();
@@ -147,8 +147,10 @@ test("Arabic search forgives the spelling, and the routine adds its steps", asyn
   await id(page, "store-no-results").waitFor();
   await id(page, "store-search").fill("");
   await id(page, "routine-add-night").click();
-  await id(page, "cart-bar").waitFor();
-  assert.match(await id(page, "cart-bar").innerText(), /٢|2/);
+  await id(page, "tab-cart").waitFor();
+  // The rose comes in colours: the routine never picks one for her, it says so and adds the rest.
+  await id(page, "tab-cart-count").getByText("١").waitFor();
+  await page.getByText(/كريم الورد[^،]*: اختر/).first().waitFor();
   await context.close();
 });
 
@@ -194,7 +196,7 @@ test("every width from 320 to a wide desktop, larger text and reduced motion", a
 
 test("a pinned product without a photo shows the flower, as the grid does, not an empty box", async () => {
   const { context, page } = await phone();
-  await page.route("**/rest/v1/rpc/customer_store_sync", async (route) => {
+  await page.route(STORE_READ, async (route) => {
     const res = await route.fetch();
     const body = await res.json();
     const read = Array.isArray(body) ? body[0] : body;
@@ -213,7 +215,7 @@ test("a pinned product without a photo shows the flower, as the grid does, not a
 
 test("a slow line shows the store loading, then the store", async () => {
   const { context, page } = await phone();
-  await page.route("**/rest/v1/rpc/customer_store_sync", async (route) => { await new Promise((r) => setTimeout(r, 7000)); await route.continue(); });
+  await page.route(STORE_READ, async (route) => { await new Promise((r) => setTimeout(r, 7000)); await route.continue(); });
   await page.goto(`${BASE}/s/${stores.sara}`);
   await id(page, "store-loading").waitFor();
   await id(page, "store-slow").waitFor({ timeout: 9000 });
@@ -225,7 +227,7 @@ test("a slow line shows the store loading, then the store", async () => {
 test("A01, A12, A24: sign in from her link (a wrong code, then the right one), confirm a test order once, come back", async () => {
   const { context, page, errors } = await phone(360, 740);
   await page.goto(`${BASE}/s/${stores.sara}/p/${ROSE}`);
-  await id(page, "product-add").click();
+  await add(page);
   await page.goto(`${BASE}/s/${stores.sara}?cart`);
   await id(page, "cart-checkout").click();
   await page.waitForURL(`**/s/${stores.sara}/checkout`);
@@ -284,7 +286,7 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   await id(page, "checkout-done-back").click();
   await id(page, "store-cover").waitFor();
   await page.waitForTimeout(800);
-  assert.equal(await id(page, "cart-bar").count(), 0, "no cart bar after the order");
+  assert.equal(await id(page, "tab-cart").getAttribute("aria-label"), "السلة فارغة", "nothing counted after the order");
   assert.deepEqual(refusedSaves, []);
 
   // Closing and coming back: still signed in, the cart empty after the order.
@@ -299,7 +301,7 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   await id(again, "checkout-open-sign-in").waitFor();
   await again.goto(`${BASE}/s/${stores.sara}`);
   await id(again, "store-cover").waitFor();
-  assert.equal(await id(again, "cart-bar").count(), 0);
+  assert.equal(await id(again, "tab-cart").getAttribute("aria-label"), "السلة فارغة");
   assert.deepEqual(errors, []);
   await context.close();
 });
