@@ -303,6 +303,8 @@ laterConsoleFiles.push('20261224050000_customer_push.sql');
 // Phase 4.3b: the gate: nothing is offered or saved until the owner turns customer push on.
 laterConsoleFiles.push('20261224050500_customer_push_available.sql');
 laterConsoleFiles.push('20261225070000_telecom_funds.sql');
+// The activity log asks who is calling once, not once per line; its answers stay.
+laterConsoleFiles.push('20261225120000_audit_log_read.sql');
 // The console's second live part builds on the first (20261224040000) and reads the leadership tables (20261214022000).
 laterConsoleFiles.push('20261225130000_console_live_stock.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
