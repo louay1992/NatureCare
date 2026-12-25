@@ -28,7 +28,7 @@ import { actorName, channelName, depositCorrected, depositOpen, depositShownLabe
 import { AmountInput, BusyBar, DetailSkeleton, Divider, Line, ListPage, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, when, useSize } from "./parts";
 import { amountProblem, cashProblems, cleanReference, draftKey, parseAmount, proofPath, proofProblem, rangeHint, referenceProblem, writeOutcome } from "./rules";
 import { confirmationIsNews, markConfirmationSeen, useBackGuard, useInvest, useLoaded } from "./session";
-import { limitedHome } from "./gate";
+import { financialDeposit, limitedHome } from "./gate";
 import type { Deposit, DepositArea, DepositOptions } from "./types";
 import { depositNext, depositSteps, mergeRows, type Step } from "./view";
 import { useCloseWhenFree } from "./Picker";
@@ -57,7 +57,7 @@ const validSham = (v: Record<string, unknown>) => typeof v.amount === "number" &
 // ---- A new deposit ------------------------------------------------------------------------------------------------
 export function DepositNewScreen({ channel: asked }: { channel?: "cash" | "shamcash" }) {
   const { home } = useInvest();
-  return home.role === "marketer" ? <FinancialDeposit initial={asked} /> : <InvestmentDeposit asked={asked} />;
+  return financialDeposit(home) ? <FinancialDeposit initial={asked} /> : <InvestmentDeposit asked={asked} />;
 }
 
 // Keep the wallet composer and QR module out of initial web startup. Retry a failed chunk in place.
@@ -348,7 +348,7 @@ export function DepositsScreen() {
   useEffect(() => { setMore({ rows: [], loading: false, error: "" }); }, [first.data]);
   const rows = useMemo(() => mergeRows(first.data?.rows ?? [], more.rows, first.data?.rows.length ?? 0), [first.data, more.rows]);
   const counts = first.data?.counts;
-  const canDeposit = !limitedHome(home) && (home.features.cash_deposit || home.features.shamcash);
+  const canDeposit = !limitedHome(home) && (financialDeposit(home) || home.features.cash_deposit || home.features.shamcash);
   const fetching = useRef(false);
   async function loadMore() {
     if (fetching.current) return;
@@ -459,7 +459,7 @@ export function DepositScreen({ id, fresh }: { id: string; fresh: boolean }) {
   const refresh = async () => { const before = deposit.status; const read = await load(); if (read && read.status !== before) changed(); };
   const onChanged = (updated: Deposit) => { setDeposit(remember(updated)); changed(); };
   const limited = limitedHome(home);
-  const canDeposit = !limited && (home.features.cash_deposit || home.features.shamcash);
+  const canDeposit = !limited && (financialDeposit(home) || home.features.cash_deposit || home.features.shamcash);
   const events = [...(deposit.events ?? [])].reverse();
   const confirmed = deposit.status === "confirmed";
   return (

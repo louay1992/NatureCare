@@ -1,5 +1,5 @@
 // Owner-only inbox. Provider credentials and reconciliation logic stay on the server.
-const kinds={deposit:'إيداع المسوّقة',captain:'دفعة الكابتن',sale:'طلب بيع'};
+const kinds={deposit:'إيداع رصيد',captain:'دفعة الكابتن',sale:'طلب بيع'};
 const states={review:'للمراجعة',pending:'بانتظار الحوالة',paid:'مُعتمدة',expired:'منتهية',cancelled:'ملغاة'};
 const why={verify:'تحتاج إلى تحقق مستقل',sender:'محفظة المرسل غير موثّقة',other_tx:'رقم مختلف عن المبلّغ عنه',target:'تغيّر الطلب أو المتاح للتسديد',no_code:'تعذّرت مطابقة الرمز',not_found:'لم تظهر الحوالة في السجل',amount:'اختلاف المبلغ أو العملة',time:'خارج مدة الطلب',conflict:'تعارض بيانات العملية',additional:'حوالة إضافية لطلب مغلق',unknown_code:'رمز غير معروف',ambiguous:'أكثر من طلب محتمل',rejected:'رفضتها الإدارة'};
 const paths={check:'M5 12l5 5L20 6',refresh:'M20 6v5h-5M20 11a8 8 0 1 0-1.6 6',next:'M15 5l-7 7 7 7',more:'M5 9l7 7 7-7',deposit:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',sale:'M4 7h16l1 14H3L4 7Zm4 2V6a4 4 0 0 1 8 0v3',captain:'M2 5h12v12H9m-4 0H2V5m12 4h4l4 4v4h-1m-4 0h-3M9 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0m12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0',control:'M3 7h5m4 0h9M3 17h9m4 0h5M8 5h4v4H8zM12 15h4v4h-4z'};
@@ -29,7 +29,7 @@ function evidence(i){
  const addresses=i.kind==='sale'?'':`<details><summary>المحفظة الشخصية · ${i.senders.length}</summary>
  ${i.senders.map(a=>`<details><summary><bdi>${safe(a.sender)}</bdi> · شخصية موثّقة</summary>
  ${decision('revoke',`<input name="sender" type="hidden" value="${safe(a.sender)}"><input name="personal" type="hidden" value="${a.personal}">`,'أؤكد إلغاء الإذن لهذا العنوان')}</details>`).join('')}
- ${i.kind==='deposit'?decision('sender',`<label>عنوان المحفظة الشخصية<input dir="ltr" name="sender" required></label><input type="hidden" name="personal" value="true">`,'تحقّقت من هوية المسوّقة وملكية العنوان') : ''}</details>`;
+ ${i.kind==='deposit'?decision('sender',`<label>عنوان المحفظة الشخصية<input dir="ltr" name="sender" required></label><input type="hidden" name="personal" value="true">`,'تحقّقت من هوية صاحبة الإيداع وملكية العنوان') : ''}</details>`;
  return `<div class="tr-expanded"><div class="tr-line">${i.source==='personal'?'من المحفظة الأساسية':'رمز الدفع'} <bdi>${safe(i.code)}</bdi>
  ${i.tx||i.claim?`<span>${i.tx?'العملية':'الرقم المُبلّغ عنه'} <bdi>${safe(i.tx||i.claim)}</bdi></span>`:''}
  ${i.kind==='captain'?i.scope==='shipping'?'عهدة الشحن':'عهدة التوصيل':''}</div>
@@ -39,9 +39,10 @@ function evidence(i){
  ${['pending','review'].includes(i.status)?`<details><summary>رفض الطلب وتحرير الحجز</summary>${decision('reject','','راجعت أي مبالغ واردة. الرفض لا يردّ الأموال تلقائياً.')}</details>`:''}</div>`;
 }
 function row(i){
+ const label=i.kind==='deposit'?(i.deposit_role==='supervisor'?'إيداع المشرفة':'إيداع المسوّقة'):kinds[i.kind];
  return `<details class="tr-row" data-id="${safe(i.id)}"><summary>
  <span class="tr-icon">${glyph(i.kind)}</span>
- <span class="tr-person"><b>${safe(i.party||kinds[i.kind])}</b><small>${kinds[i.kind]} ${i.ref?' · #'+safe(i.ref):''}</small></span>
+ <span class="tr-person"><b>${safe(i.party||label)}</b><small>${label} ${i.ref?' · #'+safe(i.ref):''}</small></span>
  <b class="tr-amount">${money(i.amount)}</b><span class="tr-status"><em class="tr-${safe(i.status)}">${states[i.status]}</em><small>${why[i.reason]||date(i.created_at)}</small></span>${glyph('more')}</summary>
  ${evidence(i)}</details>`;
 }

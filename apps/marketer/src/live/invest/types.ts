@@ -12,6 +12,7 @@ export type InvestHome = {
   enabled: boolean;
   /** With `enabled: false`: she still has money, a participation or an open request here, so the wallet comes too. */
   stopped?: boolean;
+  financial_deposit?: boolean;
   eligible: boolean; reason: string | null; role: "marketer" | "supervisor" | string; currency: string;
   features?: InvestFeatures;
   wallet?: InvestWallet;
