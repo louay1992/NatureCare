@@ -172,7 +172,8 @@ export function ScopePicker({ desk: { scopes, scope }, busy, onScope }: { desk: 
 }
 
 const isLast = ({ last }: Desk, plan: Tiers, key: string) => !!last && last.base === key && String(last.values) === String(plan.values);
-const fieldWidth = (scale: number) => Math.round(92 * Math.min(Math.max(scale, 1), 1.35));
+// Room for «12.5» at her size and no more: the price range beside it stays on one line at 320 with the largest text.
+const fieldWidth = (scale: number) => Math.round(84 * Math.min(Math.max(scale, 1), 1.1));
 
 function NameField({ value, onChange, limit, problem, hint, busy }: { value: string; onChange: (v: string) => void; limit: number; problem?: string; hint?: string; busy: boolean }) {
   // Opened by her own switch: the field is ready to type in, once it has arrived.
@@ -253,7 +254,7 @@ const styles = StyleSheet.create({
   row: { ...rtlRow, minHeight: 66, paddingHorizontal: space.md, paddingVertical: space.sm },
   tier: { flex: 1, minWidth: 96, gap: 4 },
   bar: { flex: 1, maxWidth: 96, height: 4, borderRadius: 2, alignItems: "flex-end" },
-  reset: { width: touch - 4, alignItems: "center" },
+  reset: { width: touch - 8, alignItems: "center" },
   icon: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
   box: { flexDirection: "row", alignItems: "center", minHeight: touch, borderWidth: 1.5, borderCurve: "continuous", paddingHorizontal: space.sm },
   input: { flex: 1, minWidth: 0, minHeight: touch - 4, padding: 0, textAlign: "center", writingDirection: "ltr", fontWeight: "700", fontVariant: ["tabular-nums"], outlineWidth: 0, outlineStyle: "solid" },
