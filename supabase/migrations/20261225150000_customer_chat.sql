@@ -23,9 +23,18 @@
 --    price customers pay there. The ids a client sends are only looked up, and no company price or margin is ever read.
 --
 -- Locks. A send takes, in this order: the customer's active link row (share), the store row (share), the room row
--- (update), then the two inbox rows ordered by user id (update). A read mark takes the room, then the inboxes in the same
--- order. A cut-off trigger holds the row that changed (link, store, account or membership) and then takes inbox rows
--- only, never a room, so no path waits for a room while holding an inbox.
+-- (update), then the two inbox rows ordered by user id (update). A read mark takes the link and store rows the same way,
+-- then the room, then the inboxes in the same order. A cut-off trigger holds the row that changed (link, store, account
+-- or membership) and then takes every inbox row it touches in one statement, ordered by user id, never a room. The
+-- tables the triggers and foreign keys hang on are taken first, with a wait shorter than deadlock_timeout (1 s): when a
+-- sale is in the way it is this migration that gives up with nothing changed, and it can simply be run again.
+
+do $$
+begin
+  set local lock_timeout = '800ms';
+  lock table public.customer_accounts, public.seller_stores, public.customer_links, public.marketer_memberships
+    in share row exclusive mode;
+end $$;
 
 create table naturecare_private.customer_chat_settings (
   singleton boolean primary key default true check (singleton),
@@ -77,6 +86,7 @@ create table naturecare_private.customer_chat_messages (
 );
 create index customer_chat_messages_sender on naturecare_private.customer_chat_messages(room_id, sender, seq);
 create index customer_chat_messages_rate on naturecare_private.customer_chat_messages(room_id, sender_user, created_at);
+create index customer_chat_messages_reply on naturecare_private.customer_chat_messages(reply_to) where reply_to is not null;
 
 alter table naturecare_private.customer_chat_settings enable row level security;
 alter table naturecare_private.customer_chat_inboxes enable row level security;
@@ -365,12 +375,17 @@ declare
 begin
   if char_length(p_body) > 1000 then return '{"ok":false,"code":"too_long"}'::jsonb; end if;
   if p_body = '' and (p_product is null or p_product = 'null'::jsonb) then return '{"ok":false,"code":"empty"}'::jsonb; end if;
-  products := naturecare_private.customer_chat_products(p_store);
-  if products is null then return '{"ok":false,"code":"store_closed"}'::jsonb; end if;
-  snap := naturecare_private.customer_chat_snapshot(products, p_product);
-  if snap ? 'refused' then return pg_catalog.jsonb_build_object('ok', false, 'code', snap ->> 'refused'); end if;
-  snap := naturecare_private.customer_chat_snapshot(products, p_product);
-  if snap ? 'refused' then return pg_catalog.jsonb_build_object('ok', false, 'code', snap ->> 'refused'); end if;
+  -- The store's products are read only for a card: words alone need the store open, nothing more.
+  if p_product is null or p_product = 'null'::jsonb then
+    if coalesce(naturecare_private.store_public(p_store) ->> 'status', 'closed') <> 'open' then
+      return '{"ok":false,"code":"store_closed"}'::jsonb;
+    end if;
+  else
+    products := naturecare_private.customer_chat_products(p_store);
+    if products is null then return '{"ok":false,"code":"store_closed"}'::jsonb; end if;
+    snap := naturecare_private.customer_chat_snapshot(products, p_product);
+    if snap ? 'refused' then return pg_catalog.jsonb_build_object('ok', false, 'code', snap ->> 'refused'); end if;
+  end if;
   select user_id into strict cu from public.customer_accounts where id = p_customer;
   perform naturecare_private.customer_chat_inbox(cu);
   perform naturecare_private.customer_chat_inbox(p_seller);
@@ -410,7 +425,8 @@ begin
   select * into strict r from naturecare_private.customer_chat_rooms where id = m.room_id;
   box := naturecare_private.customer_chat_inbox(p_user);
   return pg_catalog.jsonb_build_object('ok', true, 'again', true, 'room', naturecare_private.customer_chat_room_json(r, p_side),
-    'message', naturecare_private.customer_chat_message_json(m, p_side, naturecare_private.customer_chat_products(r.store_id)),
+    'message', naturecare_private.customer_chat_message_json(m, p_side,
+      case when m.product is not null then naturecare_private.customer_chat_products(r.store_id) end),
     'seq', box.seq);
 end $$;
 
@@ -419,6 +435,10 @@ create function naturecare_private.customer_chat_mark(p_room uuid, p_side text, 
 language plpgsql volatile security definer set search_path = '' as $$
 declare r naturecare_private.customer_chat_rooms; target bigint; mine bigint; me uuid; box naturecare_private.customer_chat_inboxes;
 begin
+  -- In line behind a link or store change, as a send is: link and store rows first, then the room.
+  select * into strict r from naturecare_private.customer_chat_rooms where id = p_room;
+  perform 1 from public.customer_links where customer_id = r.customer_id and ended_at is null for share;
+  perform 1 from public.seller_stores where id = r.store_id for share;
   select * into strict r from naturecare_private.customer_chat_rooms where id = p_room for update;
   mine := case p_side when 'customer' then r.customer_read else r.seller_read end;
   select max(m.seq) into target from naturecare_private.customer_chat_messages m
@@ -606,14 +626,15 @@ begin
   me := naturecare_private.sales_actor();
   if p_key is null then raise exception 'CHAT_KEY' using errcode = '22023', detail = 'مفتاح الرسالة مطلوب.'; end if;
   digest := naturecare_private.customer_chat_digest(body, p_product, p_reply);
-  again := naturecare_private.customer_chat_again(me, p_key, digest, 'seller');
-  if again is not null then return again; end if;
+  -- The room first, then the key: a key she used before never answers with a room she no longer sees.
   select * into r from naturecare_private.customer_chat_rooms where id = p_room and store_id = store and seller_auth_id = me;
   if r.id is null then raise exception 'CHAT_ROOM' using errcode = '42501', detail = 'هذه المحادثة ليست لكِ.'; end if;
   perform 1 from public.customer_links where customer_id = r.customer_id and store_id = store and ended_at is null for share;
   if not found or not naturecare_private.customer_chat_seller_sees(r) then
     return '{"ok":false,"code":"unlinked"}'::jsonb;
   end if;
+  again := naturecare_private.customer_chat_again(me, p_key, digest, 'seller');
+  if again is not null then return again; end if;
   perform 1 from public.seller_stores where id = store for share;
   result := naturecare_private.customer_chat_write(r.customer_id, store, me, 'seller', me, p_key, body, p_product, p_reply, digest);
   return coalesce(result, naturecare_private.customer_chat_again(me, p_key, digest, 'seller'));
@@ -629,18 +650,32 @@ begin
 end $$;
 
 -- ------------------------------------------------------------------ cut-offs
+-- Several accounts told at once. Their inbox rows are taken in one statement, in user id order, the order every send and
+-- read mark takes them in, so a cut-off and a message never wait for each other in a circle. p_lose: those that move to
+-- a new generation.
+create function naturecare_private.customer_chat_cut_all(p_users uuid[], p_lose uuid[]) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare u uuid;
+begin
+  if p_users is null or not naturecare_private.customer_chat_on() then return; end if;
+  perform 1 from naturecare_private.customer_chat_inboxes where user_id = any(p_users) order by user_id for update;
+  for u in select distinct x from unnest(p_users) x where x is not null order by x loop
+    perform naturecare_private.customer_chat_cut(u, u = any(coalesce(p_lose, '{}'::uuid[])));
+  end loop;
+end $$;
+
 -- A link that ends cuts the seller off that room; a link made (again) reopens it. Both sides read again.
 create function naturecare_private.trg_customer_chat_link() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare r naturecare_private.customer_chat_rooms; cu uuid;
+declare sellers uuid[];
 begin
   if not naturecare_private.customer_chat_on() then return null; end if;
-  select user_id into cu from public.customer_accounts where id = new.customer_id;
-  for r in select * from naturecare_private.customer_chat_rooms where customer_id = new.customer_id and store_id = new.store_id
-    order by seller_auth_id loop
-    perform naturecare_private.customer_chat_cut(r.seller_auth_id, tg_op = 'UPDATE');
-  end loop;
-  if found then perform naturecare_private.customer_chat_cut(cu, false); end if;
+  select array_agg(distinct r.seller_auth_id) into sellers from naturecare_private.customer_chat_rooms r
+    where r.customer_id = new.customer_id and r.store_id = new.store_id;
+  if sellers is null then return null; end if;
+  perform naturecare_private.customer_chat_cut_all(
+    sellers || (select a.user_id from public.customer_accounts a where a.id = new.customer_id),
+    case when tg_op = 'UPDATE' then sellers end);
   return null;
 end $$;
 create trigger customer_chat_link_ended after update of ended_at on public.customer_links
@@ -651,22 +686,17 @@ create trigger customer_chat_link_made after insert on public.customer_links
   execute function naturecare_private.trg_customer_chat_link();
 
 -- A store paused, closed or reopened, or handed to another seller: the seller who loses it moves to a new generation,
--- and every customer linked to it reads again.
+-- and every customer with a room in it reads again.
 create function naturecare_private.trg_customer_chat_store() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare cu uuid;
+declare loses boolean := old.seller_auth_id is distinct from new.seller_auth_id or (old.status = 'active' and new.status <> 'active');
 begin
   if not naturecare_private.customer_chat_on() then return null; end if;
-  perform naturecare_private.customer_chat_cut(old.seller_auth_id,
-    old.seller_auth_id is distinct from new.seller_auth_id or (old.status = 'active' and new.status <> 'active'));
-  if new.seller_auth_id is distinct from old.seller_auth_id then
-    perform naturecare_private.customer_chat_cut(new.seller_auth_id, false);
-  end if;
-  for cu in select distinct a.user_id from naturecare_private.customer_chat_rooms r
-      join public.customer_accounts a on a.id = r.customer_id
-    where r.store_id = new.id order by a.user_id loop
-    perform naturecare_private.customer_chat_cut(cu, false);
-  end loop;
+  perform naturecare_private.customer_chat_cut_all(
+    array[old.seller_auth_id, new.seller_auth_id] || coalesce((select array_agg(distinct a.user_id)
+      from naturecare_private.customer_chat_rooms r join public.customer_accounts a on a.id = r.customer_id
+      where r.store_id = new.id), '{}'::uuid[]),
+    case when loses then array[old.seller_auth_id] end);
   return null;
 end $$;
 create trigger customer_chat_store after update of status, seller_auth_id on public.seller_stores
@@ -676,14 +706,12 @@ create trigger customer_chat_store after update of status, seller_auth_id on pub
 -- A customer account blocked or restored: she moves to a new generation when blocked; her sellers read again.
 create function naturecare_private.trg_customer_chat_account() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare s uuid;
 begin
   if not naturecare_private.customer_chat_on() then return null; end if;
-  perform naturecare_private.customer_chat_cut(new.user_id, old.status = 'active');
-  for s in select distinct r.seller_auth_id from naturecare_private.customer_chat_rooms r where r.customer_id = new.id
-    order by r.seller_auth_id loop
-    perform naturecare_private.customer_chat_cut(s, false);
-  end loop;
+  perform naturecare_private.customer_chat_cut_all(
+    array[new.user_id] || coalesce((select array_agg(distinct r.seller_auth_id) from naturecare_private.customer_chat_rooms r
+      where r.customer_id = new.id), '{}'::uuid[]),
+    case when old.status = 'active' then array[new.user_id] end);
   return null;
 end $$;
 create trigger customer_chat_account after update of status on public.customer_accounts
@@ -693,15 +721,13 @@ create trigger customer_chat_account after update of status on public.customer_a
 -- A marketer whose membership stops being approved (or is approved again): her store closes or opens for chat.
 create function naturecare_private.trg_customer_chat_member() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare cu uuid;
 begin
   if not naturecare_private.customer_chat_on() or new.auth_user_id is null then return null; end if;
-  perform naturecare_private.customer_chat_cut(new.auth_user_id, old.status = 'approved');
-  for cu in select distinct a.user_id from naturecare_private.customer_chat_rooms r
-      join public.customer_accounts a on a.id = r.customer_id
-    where r.seller_auth_id = new.auth_user_id order by a.user_id loop
-    perform naturecare_private.customer_chat_cut(cu, false);
-  end loop;
+  perform naturecare_private.customer_chat_cut_all(
+    array[new.auth_user_id] || coalesce((select array_agg(distinct a.user_id)
+      from naturecare_private.customer_chat_rooms r join public.customer_accounts a on a.id = r.customer_id
+      where r.seller_auth_id = new.auth_user_id), '{}'::uuid[]),
+    case when old.status = 'approved' then array[new.auth_user_id] end);
   return null;
 end $$;
 create trigger customer_chat_member after update of status on public.marketer_memberships
@@ -761,7 +787,8 @@ revoke all on function naturecare_private.customer_chat_on(), naturecare_private
   naturecare_private.customer_chat_list(naturecare_private.customer_chat_rooms, text, bigint, bigint, integer),
   naturecare_private.customer_chat_step(uuid, text, uuid),
   naturecare_private.customer_chat_tell(naturecare_private.customer_chat_rooms, text),
-  naturecare_private.customer_chat_cut(uuid, boolean), naturecare_private.customer_chat_limits(uuid, uuid),
+  naturecare_private.customer_chat_cut(uuid, boolean), naturecare_private.customer_chat_cut_all(uuid[], uuid[]),
+  naturecare_private.customer_chat_limits(uuid, uuid),
   naturecare_private.customer_chat_digest(text, jsonb, uuid),
   naturecare_private.customer_chat_write(uuid, uuid, uuid, text, uuid, uuid, text, jsonb, uuid, text),
   naturecare_private.customer_chat_again(uuid, uuid, text, text), naturecare_private.customer_chat_mark(uuid, text, bigint),

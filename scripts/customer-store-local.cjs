@@ -218,7 +218,7 @@ function serveFile(res, file) {
 
 async function main() {
   const { c, stores, customer, reorder } = await seed();
-  // The customer chat (20261225100000), on in this local database only.
+  // The customer chat (20261225150000), on in this local database only.
   await c.raw("update naturecare_private.customer_chat_settings set enabled = true");
   // One guest call at a time: PGlite is a single connection, and the role switch must not interleave.
   // A call that fails must not fail the ones queued after it (a signed-out read of her orders, then her sign-in).
