@@ -1,0 +1,87 @@
+// The full-screen window of pricing (a long edit on a phone). It opens from the button that asked for it and closes back
+// into it, over the gallery that stays mounted underneath with its search, category and place in the list.
+// Motion (docs/motion-map.ar.md, «التسعير»): 280 ms in from the button, 200 ms out, transform and opacity only; reduced
+// motion fades.
+import React, { useCallback, useEffect, useImperativeHandle, useRef } from "react";
+import { Keyboard, Modal, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { ChevronRight } from "lucide-react-native";
+import { KeyboardRoom, ToastLayer } from "@naturecare/ui";
+import { duration } from "@naturecare/ui/src/motion";
+import { ActionPressable } from "../../design/ActionPressable";
+import { Txt } from "../../design/kit";
+import { EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
+import { usePalette } from "../../design/Theme";
+import { radius, space, touch } from "../../design/tokens";
+import { WEB_COLUMN } from "../../design/webColumn";
+import { rtlRow } from "../storefront/controls";
+import { useWebBack } from "../web/history";
+
+export type Origin = { x: number; y: number };
+export type WindowHandle = { close: () => void };
+
+export function PricingWindow({ label, origin, onBack, onClosed, ref, children }: {
+  label: string; origin?: Origin | null;
+  /** Back of the system, the browser or the header: true when a page inside took it. */
+  onBack: () => boolean; onClosed: () => void; ref?: React.Ref<WindowHandle>; children: React.ReactNode;
+}) {
+  const c = usePalette(), reduced = useReducedMotionSetting();
+  const { width, height } = useWindowDimensions();
+  const open = useSharedValue(0), leaving = useRef(false);
+  useEffect(() => { open.set(withTiming(1, { duration: reduced ? duration.press : duration.enter, easing: EASE_OUT, reduceMotion: ReduceMotion.Never })); }, [open, reduced]);
+  const close = useCallback(() => {
+    if (leaving.current) return;
+    leaving.current = true;
+    Keyboard.dismiss();
+    const ms = reduced ? duration.press : duration.exit;
+    open.set(withTiming(0, { duration: ms, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
+    // A timer and not the animation's own report, which a phone can lose.
+    setTimeout(onClosed, ms);
+  }, [onClosed, open, reduced]);
+  useImperativeHandle(ref, () => ({ close }), [close]);
+  const back = () => { if (!onBack()) close(); };
+  useWebBack(true, back);
+  const from: [string, string, number] = [`${origin ? Math.round(origin.x / width * 100) : 50}%`, `${origin ? Math.round(origin.y / height * 100) : 30}%`, 0];
+  const page = useAnimatedStyle(() => {
+    const p = open.get();
+    return { opacity: p, transform: reduced ? [] : [{ translateY: (1 - p) * 12 }, { scale: 0.95 + 0.05 * p }] };
+  });
+  return (
+    <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={back} aria-label={label}>
+      <GestureHandlerRootView style={styles.fill}>
+        <Animated.View style={[styles.fill, { backgroundColor: c.ivory, transformOrigin: from }, page]}>
+          <SafeAreaView style={[styles.fill, Platform.OS === "web" && styles.column]} accessibilityViewIsModal onAccessibilityEscape={back} testID="pricing-window">
+            <KeyboardRoom reveal style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : "height"}>{children}</KeyboardRoom>
+          </SafeAreaView>
+        </Animated.View>
+        <ToastLayer />
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
+
+export function PageHead({ title, note, onBack, trailing }: { title: string; note?: string; onBack: () => void; trailing?: React.ReactNode }) {
+  const c = usePalette();
+  return (
+    <View style={styles.head}>
+      <ActionPressable testID="pricing-back" accessibilityRole="button" accessibilityLabel="رجوع" onPress={onBack}
+        style={({ pressed }) => [styles.back, { backgroundColor: pressed ? c.brandSoft : c.surfaceAlt }]}>
+        <ChevronRight size={24} color={c.brand} aria-hidden />
+      </ActionPressable>
+      <View style={styles.fill}>
+        <Txt kind="heading" accessibilityRole="header" numberOfLines={2}>{title}</Txt>
+        {!!note && <Txt kind="small" tone="soft" numberOfLines={1}>{note}</Txt>}
+      </View>
+      {trailing}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  column: { width: "100%", maxWidth: WEB_COLUMN, alignSelf: "center" },
+  head: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm },
+  back: { width: touch, height: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.pill },
+});

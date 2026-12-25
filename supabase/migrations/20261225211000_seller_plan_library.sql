@@ -415,6 +415,25 @@ begin
   return public.seller_pricing_desk() || result;
 end $$;
 
+-- Hold or free the prices she saved, from the product or her price status. No price moves and the last batch stays
+-- undoable: undo keeps what she pinned since, because its row is newer.
+create function public.seller_pin_prices(p_products uuid[], p_pinned boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare member_id uuid := naturecare_private.member_id(); me uuid := naturecare_private.supervisor_storefront_user(); actor_id uuid := naturecare_private.sales_actor();
+begin
+  if actor_id is null or (member_id is null and me is null) then raise exception 'يتطلب عضوية نشطة'; end if;
+  if p_pinned is null or coalesce(pg_catalog.cardinality(p_products), 0) not between 1 and 2000 then raise exception 'اختاري المنتجات'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(61474, pg_catalog.hashtext(actor_id::text));
+  if member_id is not null then
+    update naturecare_private.marketer_saved_profits set pinned = p_pinned
+      where membership_id = member_id and product_id = any(p_products) and pinned is distinct from p_pinned;
+  else
+    update naturecare_private.supervisor_saved_profits set pinned = p_pinned
+      where user_id = me and product_id = any(p_products) and pinned is distinct from p_pinned;
+  end if;
+  return public.seller_pricing_desk();
+end $$;
+
 -- The batches of the installed apps tell her too when they stop an offer.
 do $patch$
 declare fn regprocedure; src text; marker text;
@@ -430,8 +449,8 @@ end $o$)) x loop
 end $patch$;
 
 revoke all on function public.seller_pricing_desk(), public.seller_pricing_template(jsonb), public.seller_apply_plan(jsonb),
-  public.seller_undo_pricing(uuid, uuid) from public, anon;
+  public.seller_undo_pricing(uuid, uuid), public.seller_pin_prices(uuid[], boolean) from public, anon;
 grant execute on function public.seller_pricing_desk(), public.seller_pricing_template(jsonb), public.seller_apply_plan(jsonb),
-  public.seller_undo_pricing(uuid, uuid) to authenticated;
+  public.seller_undo_pricing(uuid, uuid), public.seller_pin_prices(uuid[], boolean) to authenticated;
 notify pgrst, 'reload schema';
 commit;

@@ -210,6 +210,7 @@ drop function public.seller_pricing_desk();
 drop function public.seller_pricing_template(jsonb);
 drop function public.seller_apply_plan(jsonb);
 drop function public.seller_undo_pricing(uuid,uuid);
+drop function public.seller_pin_prices(uuid[],boolean);
 drop table naturecare_private.seller_pricing_templates;
 drop table naturecare_private.seller_template_imports;
 drop table naturecare_private.seller_applied_plans;

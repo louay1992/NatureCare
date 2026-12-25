@@ -160,3 +160,20 @@ test('one seller\'s operation, receipt and library are never another\'s',async t
  await assert.rejects(c.call('cap1','select seller_pricing_desk()'));
  await assert.rejects(c.call('m1','select * from naturecare_private.seller_pricing_templates'),/permission denied/);
 });
+
+test('pinning a price from its place keeps the last batch undoable, and undo leaves what she pinned',async t=>{
+ const c=await seller(t,'spk'), done=await c.apply(rates(10,9,8,7,6,5));
+ const pin=(ids,on,w='m1')=>c.call(w,'select seller_pin_prices($1::uuid[],$2)',[ids,on]);
+ const held=await pin([id(1)],true);
+ assert.deepEqual([held.prefs[id(1)].slice(0,2),held.undo.ticket],[[11,true],done.ticket]);
+ assert.deepEqual((await pin([id(1)],true)).prefs[id(1)],held.prefs[id(1)],'pinned twice is pinned once');
+ const back=await c.undo(done.ticket);
+ assert.deepEqual([back.status,back.kept],['ok',1]);
+ assert.deepEqual(await c.amounts(),{[id(1)]:11});
+ assert.equal((await pin([id(1)],false)).prefs[id(1)][1],false);
+ // A price she never saved has nothing to pin, and another seller's prices stay hers.
+ assert.deepEqual((await pin([id(4)],true)).prefs[id(4)],undefined);
+ await c.apply(rates(10,9,8,7,6,5),{},'m2');
+ await pin([id(1)],true);
+ assert.equal((await c.desk('m2')).prefs[id(1)][1],false);
+});
