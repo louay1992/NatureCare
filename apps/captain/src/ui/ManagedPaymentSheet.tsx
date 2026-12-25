@@ -51,7 +51,8 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [id] = useState(randomUUID);
+  const [id, setId] = useState(randomUUID);
+  const [seen, setSeen] = useState<string>();
   const writing = useRef(false);
   const mounted = useRef(false);
   const closeRef = useRef<(() => void) | null>(null);
@@ -118,6 +119,11 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
   const scope = row?.scope ?? initial?.scope;
   const title = order ? "شام كاش · #" + order.order_no : "دفعة للإدارة";
   const canStart = order && !paid && !review && (intent === null || intent?.status === "cancelled" || intent?.status === "expired");
+  const finish = () => {
+    if (!canStart || !intent) return close();
+    if (intent.id === id) setId(randomUUID());
+    setSeen(intent.id);
+  };
   const stale = (paid && intent?.status !== "paid") || (review && !["review", "paid"].includes(intent?.status ?? ""));
   const unavailable = readonly || (intent === undefined && !!error);
   return <Sheet title={title} edge steady closeRef={closeRef} closeDisabled={creating} onClose={onClose} testID="tsa-sheet">
@@ -131,7 +137,7 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
       <NatureLogoLoader variant="fetch" size={58} label="جارٍ التحقق من طلب الدفع" />
       <Text accessibilityLiveRegion="polite">{creating ? "جارٍ تجهيز رمز الدفع…" : "نراجع حالة الحوالة…"}</Text>
     </View> : <>
-      {intent && <ShamCashPayment key={intent.id} intent={intent} captain hidden={hidden}
+      {intent && !(canStart && seen === intent.id) && <ShamCashPayment key={intent.id} intent={intent} captain hidden={hidden}
         copy={copy} paste={Clipboard.getStringAsync} matrix={matrix}
         request={async (action, input) => {
           if (readonly || input.id !== intent.id) throw Error();
@@ -140,9 +146,8 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
             Number(item.amount) !== amount) throw Error();
           return item;
         }}
-        onCancel={close} onClose={close}
-        onChange={update} />}
-      {intent && simulation?.(intent, update)}
+        onCancel={finish} onClose={finish}
+        simulation={simulation?.(intent, update)} onChange={update} />}
       {canStart && <Landing from="left" style={{ gap: 10 }}>
         <View style={{ padding: 14, gap: 5, borderRadius: 16, backgroundColor: colors.soft }}>
           <View style={[s.row, { gap: 8 }]}>

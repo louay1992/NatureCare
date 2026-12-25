@@ -15,6 +15,9 @@ export type TsaIntent = {
   paid_at: string | null;
   tx: string | null;
   forgot: boolean;
+  reported_at?: string | null;
+  reported_elsewhere?: boolean;
+  rejected?: boolean;
   delayed?: boolean;
   receipt: object | null;
 };
@@ -29,9 +32,9 @@ export function transactionDigits(value: string) {
 
 export function paymentTitle(item: TsaIntent, delayed = false) {
   switch (item.status) {
-    case "pending": return item.forgot || item.delayed || delayed ? "قيد التحقّق، لا تُعد التحويل" : "بانتظار الحوالة";
+    case "pending": return item.reported_at || item.forgot || item.delayed || delayed ? "قيد التحقّق، لا تُعد التحويل" : "بانتظار الحوالة";
     case "review": return "قيد مراجعة الإدارة";
-    case "cancelled": return "أُلغي الطلب";
+    case "cancelled": return item.rejected ? "لم تُعتمد الحوالة" : "أُلغي الطلب";
     case "expired": return "انتهت صلاحية رمز الدفع";
     case "paid": return item.kind === "sale" ? "مدفوع للإدارة · المطلوب تحصيله صفر"
       : item.kind === "captain" ? "اعتُمدت الدفعة وخُصمت من العهدة" : "أُضيف الإيداع إلى رصيدك";

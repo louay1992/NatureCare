@@ -140,6 +140,15 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(request.wallet, wallet);
     assert.deepEqual(await create('cap1', 'sale', 233, 247, { order_id: oid }), request);
     assert.equal(await pay('cap2', 'get', { order_id: oid }), null);
+    const sent = await pay('Mira', 'sent', { id: request.id });
+    assert.ok(sent.reported_at);
+    assert.equal(sent.status, 'pending');
+    assert.equal(sent.reported_elsewhere, false);
+    assert.equal((await pay('cap1', 'get', { id: request.id })).reported_elsewhere, true);
+    for (const action of ['cancel', 'forgot']) {
+      await assert.rejects(pay('cap1', action, { id: request.id, tx: '302' }), /حساب آخر/);
+    }
+    assert.equal((await pay('Mira', 'get', { id: request.id })).reported_at, sent.reported_at);
     await assert.rejects(change(oid, 'cash'), /قيد التحقق/);
     await assert.rejects(call('cap1', 'select captain_confirm_payment($1,$2)', [oid, id(234)]), /بانتظار/);
     const row = transfer(request, 303);

@@ -76,6 +76,7 @@ function makeReview() {
         });
       }
       if (!current || current.status !== "pending" || current.forgot) return current ?? null;
+      if (action === "sent") return save({ ...current, reported_at: current.reported_at ?? iso() });
       if (action === "cancel") return save({ ...current, status: "cancelled" });
       if (action === "forgot") return save({ ...current, forgot: true });
       return null;

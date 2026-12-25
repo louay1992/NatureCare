@@ -47,7 +47,22 @@ test('TSA worker through SQL leases, accounting, gap recovery and replay',async 
  const sample=(note,tx)=>({direction:'incoming',tran_id:tx,currency:'SYP',amount:'245',account:'TEST-ONLY-SENDING-WALLET',
     note,datetime:new Date().toISOString().slice(0,19)+'Z'});
  await sync([]);
+ const abandoned=await create(399);
+ const reportSent=i=>pay('sent',{id:i.id});
+ const first=await reportSent(abandoned);
+ assert.ok(first.reported_at);
+ assert.equal(first.status,'pending');
+ assert.equal(first.tx,null);
+ assert.equal(first.forgot,false);
+ assert.equal((await reportSent(abandoned)).reported_at,first.reported_at);
+ assert.equal((await pay('list',{})).items[0].reported_at,first.reported_at);
+ await assert.rejects(call('cap1',"select tsa_payment('sent',$1::jsonb)",[JSON.stringify({id:first.id})]));
+ assert.equal((await pay('cancel',{id:first.id})).status,'cancelled');
+ assert.equal((await reportSent(first)).status,'cancelled');
+ assert.equal(await c.balance('Mira'),0);
  const a=await create(400);
+ await reportSent(a);
+ assert.equal((await details(a)).status,'pending');
  await assert.rejects(owner('configure',{auto_limit:0,enabled:false}),/المفتوحة/);
  await sync(null,503);
  assert.equal((await details(a)).delayed,true);
@@ -56,6 +71,8 @@ test('TSA worker through SQL leases, accounting, gap recovery and replay',async 
  const tx=sample(a.code,'71001');
  await sync([tx]);await sync([tx]);
  assert.equal((await details(a)).status,'paid');
+ assert.equal((await reportSent(a)).status,'paid');
+ assert.equal((await pay('cancel',{id:a.id})).status,'paid');
  assert.equal(await c.balance('Mira'),245);
  const b=await create(401),second=sample(b.code,'71002');
  await sync([second]);
@@ -74,5 +91,7 @@ test('TSA worker through SQL leases, accounting, gap recovery and replay',async 
  assert.equal((await owner('list',{search:d.code})).items[0].matches.length,2);
  await sync([{...second,amount:'900'}]);
  assert.ok((await owner('list')).gap);
+ await sync([sample(abandoned.code,'71005')]);
+ assert.equal((await details(abandoned)).status,'cancelled');
  assert.equal(await c.balance('Mira'),490);
 });

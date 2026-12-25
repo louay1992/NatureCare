@@ -44,21 +44,24 @@ function simulation() {
       current = {
         ...input, order_id: input.order_id ?? null, currency: "SYP", scope: null, status: "pending", forgot: false,
         created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 3_600_000).toISOString(),
-        paid_at: null, tx: null, receipt: null, code: "DEMO-" + String(++count).padStart(4, "0"), wallet: "TEST-ONLY-NOT-A-WALLET",
+        paid_at: null, tx: null, receipt: null, code: "DEMO-" + String(++count).padStart(14, "0"), wallet: "TEST-ONLY-NOT-A-WALLET-000000000",
       };
       return current;
     },
-    async request(action: "get" | "cancel" | "forgot") {
+    async request(action: "get" | "sent" | "cancel" | "forgot") {
       await wait();
       if (!current) return null;
       if (offline) { offline = false; throw Error("offline"); }
+      if (action === "sent") current = { ...current, reported_at: current.reported_at ?? new Date().toISOString() };
       if (action === "cancel") current = { ...current, status: "cancelled" };
       if (action === "forgot") current = { ...current, forgot: true, status: "review" };
       return current;
     },
     extra(item: TsaIntent, update: (next: TsaIntent) => void) {
-      function transition(status: "paid" | "review") {
-        current = { ...item, status, paid_at: status === "paid" ? new Date().toISOString() : null };
+      function transition(status: "paid" | "review" | "expired") {
+        current = { ...item, status, tx: status === "paid" ? "000012345" : null,
+          receipt: status !== "paid" ? null : sale ? { order_no: sample.order_no } : { entry_id: 104 },
+          paid_at: status === "paid" ? new Date().toISOString() : null };
         update(current);
       }
       return <View style={{ gap: space.sm }} testID="simulation">
@@ -69,6 +72,7 @@ function simulation() {
         <Txt kind="small" tone="brand" style={{ fontFamily: font.bold }}>محاكاة نتيجة التحقّق</Txt>
         <Button title="مطابقة" onPress={() => transition("paid")} />
         <Button title="تعارض" variant="secondary" onPress={() => transition("review")} />
+        <Button title="انتهاء المهلة" variant="secondary" onPress={() => transition("expired")} />
         <Button title="انقطاع حتى التحديث التالي" variant="secondary" onPress={() => { offline = true; }} />
       </View>;
     },
@@ -166,8 +170,8 @@ function Surface({ night, toggle }: { night: boolean; toggle: () => void }) {
             <Txt tone="brand" style={{ textAlign: "center", fontFamily: font.bold }}>إعادة التجربة</Txt>
           </Pressable>
         </ScrollView>
-        {open && courier && <CourierDeposit service={dispatch} owner="local-only" balance={balance} origin={origin} hidden={hidden}
-          close={() => show(false)} changed={() => {}} front={<BalanceFace statement={statement} hidden={hidden} loading={false} ready={false} withCord />} />}
+        {open && courier && <CourierDeposit service={dispatch} owner="local-only" hidden={hidden}
+          close={() => show(false)} changed={() => {}} />}
         {open && !courier && <DepositForm owner="local-only" balance={balance} origin={origin} existing={existing} hidden={hidden}
           payments={client} extra={client.extra} close={() => show(false)}
           front={<BalanceFace statement={statement} hidden={hidden} loading={false} ready={false} withCord />}

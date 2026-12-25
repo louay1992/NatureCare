@@ -45,21 +45,21 @@ async function run(browser, kind, width, reduced, manual = false) {
       // The query string only selects the entry. All UI actions use real shared components.
       await id("deposit-open").click();
       await id("deposit-courier").click();
-      await button("متابعة إلى المبلغ").click();
-      const input = page.getByLabel("المبلغ المطلوب إيداعه", { exact: true });
+      const input = id("invest-cash-amount");
+      await input.waitFor();
+      await shot("form");
       await input.fill("١٢٣٤٥");
-      await button("مراجعة وتأكيد").click();
-      await id("courier-slide").press("Enter");
+      await button("مراجعة الطلب").click();
+      await button("إرسال طلب الإيداع").click();
       await page.getByText("بانتظار المندوب", { exact: true }).waitFor();
       await shot("pending");
       await button("إغلاق").last().click();
       await id("invest-cash").click();
       await button("تعديل الطلب").click();
-      await button("متابعة إلى المبلغ").click();
       assert.equal(await input.inputValue(), "12,345");
       await input.fill("١٥٠٠٠");
-      await button("مراجعة وتأكيد").click();
-      await id("courier-slide").press("Enter");
+      await button("مراجعة الطلب").click();
+      await button("إرسال طلب الإيداع").click();
       await button("محاكاة استلام المندوب").click();
       await page.getByText("تم استلام الإيداع", { exact: true }).waitFor();
       await shot("received");
@@ -111,7 +111,7 @@ async function run(browser, kind, width, reduced, manual = false) {
         document.dispatchEvent(new Event("visibilitychange"));
       }, copiedText);
       await id("tsa-note-copy").click();
-      await id("tsa-manual").fill("DEMO-0001");
+      await id("tsa-manual").fill(copiedText);
       await page.waitForTimeout(1200);
       assert.equal(await page.getByText("تمّ نسخ الرمز").count(), 0);
       const old = await page.getByText(/تبقّى/).first().textContent();
@@ -128,9 +128,24 @@ async function run(browser, kind, width, reduced, manual = false) {
       await page.getByText("تمّ نسخ الرمز").first().waitFor();
       await id("tsa-proceed").click();
       await id("tsa-wallet-qr").waitFor();
+      await id("tsa-sent").click();
+      await page.getByText("تم تسجيل تأكيد الإرسال").waitFor();
       await button("تعارض").click();
       await page.getByText("قيد مراجعة الإدارة").first().waitFor();
+    } else if (width === 360) {
+      await id("tsa-already").click();
+      await page.getByText("تم تسجيل تأكيد الإرسال").waitFor();
+      await button("انقطاع حتى التحديث التالي").click();
+      await id("tsa-result-warning").waitFor({ timeout: 10000 });
+      assert.equal(await id("tsa-result-error").count(), 0);
+      await button("تحديث حالة الطلب").click();
+      await id("tsa-result-checking").waitFor();
+      await button("انتهاء المهلة").click();
+      await id("tsa-result-error").waitFor();
+      assert.equal(await id("tsa-unsent").count(), 0);
+      await shot("expired");
     } else if (reduced) {
+      await id("tsa-already").click();
       await id("tsa-forgot").click();
       assert.ok(await id("tsa-find").isDisabled());
       await id("tsa-tx").fill("١٢٣۴۵۰");
@@ -150,6 +165,29 @@ async function run(browser, kind, width, reduced, manual = false) {
       await id("tsa-wallet-qr").waitFor();
       await id("simulation").waitFor();
       await shot("destination");
+      if (kind === "deposit") {
+        assert.ok(await id("tsa-sent").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+        const qr = await id("tsa-wallet-qr").boundingBox();
+        assert.ok(qr && await page.evaluate(({ x, y }) => {
+          const image = document.querySelector('[data-testid="tsa-wallet-qr"]');
+          return image?.contains(document.elementFromPoint(x + 14, y + 14));
+        }, qr), "the header must not cover the payment QR");
+      }
+      for (const field of ["tsa-wallet-value", "tsa-repeat-value"]) assert.ok(await id(field).evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await id("tsa-sent").click();
+      await id("tsa-result-checking").waitFor();
+      await page.getByText("تم تسجيل تأكيد الإرسال").waitFor();
+      await shot("checking");
+      await button("المتابعة لاحقاً").click();
+      await id("tsa-payment").waitFor({ state: "detached" });
+      await button(kind === "sale" ? "متابعة حالة الدفع" : "متابعة الطلب").click();
+      await id("tsa-result-checking").waitFor();
+      assert.equal(await id("tsa-proceed").count(), 0, "returning resumes, not another transfer");
+      await id("tsa-unsent").click();
+      await id("tsa-cancel-first").click();
+      assert.ok(await id("tsa-cancel-final").isDisabled());
+      await shot("cancel");
+      await button("إبقاء الطلب").click();
       await button("مطابقة").click();
       await page.getByText(kind === "sale" ? "مدفوع للإدارة · المطلوب تحصيله صفر" : "أُضيف الإيداع إلى رصيدك").first().waitFor();
       await shot("approved");
@@ -170,6 +208,7 @@ async function run(browser, kind, width, reduced, manual = false) {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined, args: ["--no-sandbox"] });
   try {
     await run(browser, "courier", 320, true);
+    await run(browser, "sale", 360, false);
     await run(browser, "sale", 375, false, true);
     for (const kind of ["deposit", "sale"]) {
       await run(browser, kind, 390, false);
