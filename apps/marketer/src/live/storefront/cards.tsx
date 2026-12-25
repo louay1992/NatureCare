@@ -406,7 +406,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const label = pricing ? [title, pricing.lines.label, pricing.lines.amount, pricing.lines.note].filter(Boolean).join("، ") : title;
   const media = new Set(product.media.map((entry) => entry.kind));
   const QuickIcon = inCart ? Check : PackagePlus;
-  const editLabel = pricing?.action?.label ?? (pricing?.unavailable ? "راجعي السعر" : pricing?.pinLabel ?? "تسعير المنتج");
+  const editLabel = pricing?.action?.label ?? (pricing?.unavailable ? "راجعي السعر" : pricing?.pinLabel ?? "تفاصيل السعر");
   const heartList = pricing?.favorite ?? "المفضلة";
   const editId = pricing ? `price-edit-${pricing.id}` : undefined;
   const quickLabel = `${pricing ? editLabel : inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
@@ -431,7 +431,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     const info = deal || free || family ? undefined : shopInfo(product);
     return (
       <View style={styles.shop} testID={`shop-card-${product.id}`}>
-        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={pricing ? pricing.action?.hint ?? "يفتح تسعير المنتج" : "يفتح تفاصيل المنتج"} onPress={() => open(product)}
+        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={pricing ? pricing.action?.hint ?? "يفتح تفاصيل السعر" : "يفتح تفاصيل المنتج"} onPress={() => open(product)}
           style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
           <ShopImage here={here} key={uri ?? product.id} product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
           <View style={styles.shopCopy}>

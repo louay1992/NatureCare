@@ -2,14 +2,14 @@ import { usePriceRules, usePriceCheck } from "../storefront/PriceAdvice";
 import { assess } from "../storefront/priceGuidance";
 import {PointCampaign} from "../storefront/PointCampaign";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { BookmarkPlus, BookmarkX, CircleCheck, Gift, Heart, PackageCheck, PackageMinus, RefreshCw, Palette, Share2, Tags, Timer, Truck, type LucideIcon } from "lucide-react-native";
+import { CircleCheck, Gift, Heart, PackageCheck, PackageMinus, Palette, Share2, Tags, Timer, Truck } from "lucide-react-native";
 import { Landing, ClearanceNote, DealPanel, DeliveryTag, DiscountTag, FreeOfferPanel, FreeOfferTag, OfferPanel, OfferPrice, KeyboardRoom, OptionPicker, PumpCounter, deliveryNote, offerTagColors, useReduceMotion, useUITheme } from "@naturecare/ui";
 import { Disclosure } from "@naturecare/ui/src/Disclosure";
 import { useKitHaptics } from "../../design/Feedback";
 import { pieces } from "../storefront/stockWords";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { EASE_IN_OUT } from "../../design/motion";
-import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Banner, Button, Row, Txt } from "../../design/kit";
 import { productStackedAction } from "../../design/webLayout";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -152,75 +152,13 @@ type SalesProps = {
   hideAmounts: boolean;
   priceDisplay: PriceDisplay;
   profitMap?: Record<string, number>;
-  saveSkuProfit?: (id: string, amount: number | null) => Promise<void>;
   remembered?: number;
-  remember: (amount: number | null) => Promise<void>;
+  /** Her saved price of this piece, read-only (pricing/CustomerPricing): it changes in her gallery alone. */
+  savedPrice?: (product: Product, deal: boolean) => React.ReactNode;
   refreshPrice: () => void;
 };
 
-
-/** A secondary action set in the text's own line: an icon and a bold brand label, no frame or fill, 40dp tall with 6dp
- *  of reach above and below (52dp to press). Presses dim it; a busy one turns its icon into the spinner. */
-function QuietAction({ icon: Icon, title, hint, onPress, busy, disabled, soft }: {
-  icon: LucideIcon; title: string; hint?: string; onPress: () => void; busy?: boolean; disabled?: boolean; soft?: boolean;
-}) {
-  const styles = useStyles();
-  const color = usePalette();
-  const off = !!disabled || !!busy;
-  const tint = soft ? color.inkSoft : color.brand;
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={hint} accessibilityState={{ disabled: off, busy: !!busy }}
-      disabled={off} onPress={onPress} hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => [styles.quiet, (pressed || disabled) && { opacity: 0.6 }]}>
-      {busy ? <ActivityIndicator size="small" color={tint} /> : <Icon size={16} color={tint} strokeWidth={2.2} />}
-      <Txt kind="small" tone={soft ? "soft" : "brand"} style={{ fontFamily: font.bold }}>{title}</Txt>
-    </Pressable>
-  );
-}
-
-function ProfitPreference({ purchase, remembered, remember, max, deal }: {
-  purchase: Purchase;
-  remembered?: number;
-  remember: (amount: number | null) => Promise<void>;
-  max: number;
-  /** On an offer the lower cap is the offer's: a saved profit above it stays saved for the regular price. */
-  deal?: boolean;
-}) {
-  const styles = useStyles();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const amount = purchase.preview.line?.profit;
-  const refreshRequired = remembered != null && remembered > max;
-  const keptForRegular = !!deal && refreshRequired;
-  async function save(amount: number | null) {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try { await remember(amount); }
-    catch (problem) { setError((problem as Error).message); }
-    finally { setBusy(false); }
-  }
-  const canSave = amount != null && amount !== remembered && !keptForRegular;
-  const status = keptForRegular ? "ربحك المحفوظ أعلى من سقف العرض، ويبقى محفوظاً لطلبات السعر العادي."
-    : refreshRequired ? "الربح المحفوظ يحتاج مراجعة بعد تغيير سقف المنتج." : remembered == null ? "الربح غير محدد للطلبات القادمة." : "ربح هذا المنتج محفوظ للطلبات القادمة.";
-  // A compact secondary action under the price, not a full-width button: with nothing saved, «حفظ الربح للمرات القادمة»
-  // says it all (the status becomes its hint); once saved, the status leads and «تحديث»/«إلغاء» follow on the same line.
-  const quiet = remembered == null && canSave && !refreshRequired;
-  return (
-    <View style={styles.preference}>
-      {!quiet && <Txt kind="caption" style={styles.preferenceStatus} tone={keptForRegular ? "soft" : refreshRequired ? "warning" : remembered == null ? "soft" : "success"}>{status}</Txt>}
-      {(canSave || remembered != null) && (
-        <View style={styles.preferenceActions}>
-          {canSave && <QuietAction icon={remembered == null ? BookmarkPlus : RefreshCw} title={remembered == null ? "حفظ الربح للمرات القادمة" : "تحديث الربح المحفوظ"}
-            hint={quiet ? status : undefined} busy={busy} onPress={() => purchase.confirm(() => void save(amount))} />}
-          {remembered != null && <QuietAction icon={BookmarkX} title="إلغاء حفظ الربح" soft disabled={busy} onPress={() => void save(null)} />}
-        </View>
-      )}
-      {!!error && <Banner tone="danger" message={error} />}
-    </View>
-  );
-}
-
-function Terms({ product, hideAmounts, purchase, remembered, remember, refreshPrice }: { product: Product; hideAmounts: boolean; purchase: Purchase; remembered?: number; remember: SalesProps["remember"]; refreshPrice: () => void }) {
+function Terms({ product, hideAmounts, purchase, remembered, savedPrice, refreshPrice }: { product: Product; hideAmounts: boolean; purchase: Purchase; remembered?: number; savedPrice: SalesProps["savedPrice"]; refreshPrice: () => void }) {
   const styles = useStyles();
   const now = useOfferTime();
   if (expiredDiscount(product, now)) return <Banner tone="warning" message={priceRefreshMessage} action={{ title: "تحديث السعر", onPress: refreshPrice }} />;
@@ -239,7 +177,7 @@ function Terms({ product, hideAmounts, purchase, remembered, remember, refreshPr
       <PriceCard product={product} qty={purchase.qty} value={purchase.profit} onChange={purchase.setProfit}
         preview={{ unit, profit: line?.profit, total: purchase.preview.total, problem }} remembered={remembered} hideAmounts={hideAmounts}
         note={purchase.clampNote} bundle={bundle} quantityInvalid={quantityInvalid}
-        footer={<ProfitPreference purchase={purchase} remembered={remembered} remember={remember} max={product.max_profit} deal={!!deal} />} />
+        footer={savedPrice?.(product, !!deal)} />
       <View style={styles.quantity}>
         <View style={styles.flex}>
           <Txt kind="heading">الكمية</Txt>
@@ -280,7 +218,7 @@ function ActionTotal({ total, unit, qty, inline }: { total?: number; unit?: numb
   );
 }
 
-export function QuickProduct({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered: fallbackProfit, remember: fallbackSave, profitMap, saveSkuProfit, refreshPrice, close, openCart, closeRef }: SalesProps & { close: () => void; openCart: () => void;
+export function QuickProduct({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered: fallbackProfit, savedPrice, profitMap, refreshPrice, close, openCart, closeRef }: SalesProps & { close: () => void; openCart: () => void;
   /** Receives the sheet's animated close: the catalogue's entry closes it after a save, then flies the card to the cart. */
   closeRef?: React.MutableRefObject<(() => void) | null> }) {
   const styles = useStyles();
@@ -288,7 +226,6 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   const pick = useOption(card, cart, cardLine);
   const product = pick.active, current = pick.line;
   const remembered = profitMap ? profitMap[product.id] : fallbackProfit;
-  const remember = saveSkuProfit ? (amount: number | null) => saveSkuProfit(product.id, amount) : fallbackSave;
   const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out, hideAmounts);
   const now = useOfferTime();
   const priceExpired = !!expiredDiscount(product, now);
@@ -328,13 +265,13 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
         </View>
       </View>
       <OptionChoice card={card} pick={pick} />
-      <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} refreshPrice={refreshPrice} />
+      <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} savedPrice={savedPrice} refreshPrice={refreshPrice} />
       {!!purchase.submitError && <Banner tone="danger" message={purchase.submitError} />}
     </Sheet>
   );
 }
 
-export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered: fallbackProfit, remember: fallbackSave, profitMap, saveSkuProfit, refreshPrice, category, favorite, toggleFavorite, related: approved, sameCategory, open, memory, rememberView, openCart, nameShown, catalog, onStudio, askAssistant }: SalesProps & {
+export function ProductScreen({ product: card, current: cardLine, cart, save, hideAmounts, priceDisplay, remembered: fallbackProfit, savedPrice, profitMap, refreshPrice, category, favorite, toggleFavorite, related: approved, sameCategory, open, memory, rememberView, openCart, nameShown, catalog, onStudio, askAssistant }: SalesProps & {
   askAssistant?: (id: string) => React.ReactNode;
   onStudio?: (id: string, profit: string) => void;
   memory?: ProductViewMemory;
@@ -358,7 +295,6 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const pick = useOption(card, cart, cardLine);
   const product = pick.active, current = pick.line;
   const remembered = profitMap ? profitMap[product.id] : fallbackProfit;
-  const remember = saveSkuProfit ? (amount: number | null) => saveSkuProfit(product.id, amount) : fallbackSave;
   const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out, hideAmounts);
   const [openSections, setOpenSections] = useState<string[]>(memory?.sections ?? (memory?.expanded ? ["about"] : []));
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -556,7 +492,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           <Txt kind="small" tone="soft" style={styles.flex}>{deliveryNote()}</Txt>
         </View>}
         {!!ended && <Banner tone="warning" message={ended} />}
-        <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} remember={remember} refreshPrice={refreshPrice} />
+        <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} savedPrice={savedPrice} refreshPrice={refreshPrice} />
         {askAssistant?.(product.id)}
         <SellHelper key={product.id} product={product} related={related} now={now}
           disabled={priceExpired || pick.out} hidden={hideAmounts} amount={purchase.preview.line?.profit}
@@ -646,10 +582,6 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   flex: { flex: 1 },
   quickDeal: { ...rtlRow, flexWrap: "wrap", gap: space.xs },
   page: { flex: 1, width: "100%", maxWidth: 760, alignSelf: "center" },
-  preference: { gap: 2 },
-  preferenceStatus: { paddingTop: space.xs },
-  preferenceActions: { ...rtlRow, flexWrap: "wrap", columnGap: space.lg },
-  quiet: { ...rtlRow, minHeight: 40, gap: space.xs },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md },
   productTitle: { gap: 2 },
   availability: { gap: space.xs },

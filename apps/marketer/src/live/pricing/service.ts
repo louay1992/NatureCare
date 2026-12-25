@@ -3,13 +3,13 @@
 import type { Rpc } from "../supervisor/client";
 import { checkSellerDesk, checkTeamDesk, expected, sameTiers, teamDesk, teamRule, TEAM_LIMITS, type Desk, type Outcome, type SellerDesk, type TeamBook,
   type Tiers } from "./desk.ts";
-import { savedBandRule } from "../supervisor/pricing.ts";
+import { savedBandRule, type PinChange, type PricingBook } from "../supervisor/pricing.ts";
 
 export type Taken = { id: string; name: string; version: number };
 /** Why a write waits for her. Nothing was written, except with `ok`. */
 export type Answer = {
   status: "ok" | "changed" | "limits" | "nothing" | "template_changed" | "template_gone" | "name_taken" | "auto_active" | "auto_replace";
-  count?: number; products?: number; ticket?: string | null; saved?: boolean; replayed?: boolean; reason?: "plan" | "template" | "prices";
+  count?: number; ticket?: string | null; saved?: boolean; replayed?: boolean; reason?: "plan" | "template" | "prices";
   tiers?: { tier: number; min?: number; max: number }[]; template?: Taken; restored?: number; kept?: number;
 };
 /** A template's new content. `id` is chosen on the device, so the same save sent twice is one template. */
@@ -52,7 +52,7 @@ export function sellerBackend(rpc: Rpc): SellerBackend {
   };
 }
 
-export type TeamBackend = Backend<TeamBook>;
+export type TeamBackend = Backend<TeamBook> & { pin: (book: TeamBook, change: PinChange) => Promise<TeamBook> };
 
 /** Every call names its team, and an answer for another one is dropped as a failure. */
 export function teamBackend(rpc: Rpc, team: string): TeamBackend {
@@ -75,6 +75,14 @@ export function teamBackend(rpc: Rpc, team: string): TeamBackend {
     apply: (book, desk, { op, plan, base, template, save, outcome }) => call<Reply>("supervisor_apply_rates", { p: { op, rule: rule(book, desk, plan), base,
       category: desk.scope || null, revision: book.revision, count: outcome.count, template: template ?? null, save: save ?? null } }),
     save: (book, desk, plan, save) => call<Reply>("supervisor_pricing_template", { p: { action: "save", ...save, category: desk.scope || null, rule: rule(book, desk, plan) } }),
+    // The older call answers with the prices alone: the templates and what was applied last are not its business.
+    pin: async (book, change) => {
+      const next = await rpc<PricingBook>("supervisor_pricing_preference", { p_team: team, p_change: change, p_revision: book.revision });
+      if (next?.team_id !== team || !next.revision || !Array.isArray(next.products) || !Array.isArray(next.locked_categories)) {
+        throw new Error("تعذّر التحقق من فريق التسعير. حدّثي الأسعار.");
+      }
+      return { ...book, ...next };
+    },
     remove: ({ id, version }) => call<Reply>("supervisor_pricing_template", { p: { action: "delete", id, version } }),
   };
 }

@@ -48,8 +48,6 @@ function Facts({ p, t, second }: { p: Product; t: Tools; second?: Product }) {
   );
 }
 function Pricing({ p, t, d }: { p: Product; t: Tools; d: Snapshot }) {
-  const [amountText, set] = useState("");
-  const [mode, pick] = useState<"help" | "quick" | "manual" | "uniform">("help");
   const settings = policy({ ...t.desk.catalog, price_guidance: d.guidance });
   const existing = d.prefs[p.id]?.[0];
   function preview(gain: number, capped = false) {
@@ -78,57 +76,23 @@ function Pricing({ p, t, d }: { p: Product; t: Tools; d: Snapshot }) {
         {settings.open.has(p.id) ? "هالعبوة بلا سقف ربح." : "السقف " + money(p.max_profit)} تنبيه الربح العالي
         للمراجعة.
       </Txt>
-      {(["help", "quick", "uniform", "manual"] as const).map((id, i) => (
-        <Pick
-          key={id}
-          title={["ساعدني", "تسعير سريع", "سعر موحّد", "تسعير يدوي"][i]}
-          selected={mode === id}
-          sub={
-            ["٣ خطط نسبة و٣ مبلغ حسب الشريحة", "تجربة ربح لمجموعة", "جرّبي نفس سعر البيع", "جرّبي ربح هالعبوة"][
-              i
-            ]
-          }
-          onPress={() => {
-            pick(id);
-            set("");
-          }}
-        />
-      ))}
-      {mode === "help" ? (
-        plans(d.book).map((c) => {
-          const q = quote(
-            settings.open.has(p.id) ? { ...p, open_profit: true, max_profit: Number.MAX_SAFE_INTEGER } : p,
-            c,
-            0,
-          );
-          return (
-            <Card key={c.method + c.slot} style={{ gap: 6 }}>
-              <Txt tone="brand">
-                {c.plan.name} · {c.method === "percent" ? q.rate + "٪" : money(q.rate)}
-              </Txt>
-              {preview(q.amount, q.capped)}
-            </Card>
-          );
-        })
-      ) : (
-        <Card style={{ gap: 7 }}>
-          <Field
-            keyboardType="number-pad"
-            label={mode === "uniform" ? "سعر الزبونة" : "الربح على القطعة"}
-            value={amountText}
-            onChangeText={set}
-            maxLength={9}
-          />
-          {!!amountText &&
-            (amount(amountText) ? (
-              preview(amount(amountText) - (mode === "uniform" ? p.price : 0))
-            ) : (
-              <Txt>اكتبي مبلغ صحيح وموجب.</Txt>
-            ))}
-        </Card>
-      )}
-      <Txt>تجربة على هالعبوة لزبائنك قبل التوصيل. راجعي العروض والنطاق بشاشة التسعير قبل الحفظ.</Txt>
-      <Button title="افتحي أداة التسعير" onPress={() => t.desk.openPricing(mode)} />
+      {plans(d.book).filter((c) => c.method === "percent").map((c) => {
+        const q = quote(
+          settings.open.has(p.id) ? { ...p, open_profit: true, max_profit: Number.MAX_SAFE_INTEGER } : p,
+          c,
+          0,
+        );
+        return (
+          <Card key={c.slot} style={{ gap: 6 }}>
+            <Txt tone="brand">
+              {c.plan.name} · {q.rate}٪
+            </Txt>
+            {preview(q.amount, q.capped)}
+          </Card>
+        );
+      })}
+      <Txt>تجربة على هالعبوة لزبائنك قبل التوصيل. الأسعار بتتغيّر من «ساعدني بالتسعير» بس، وبعد ما تطبّقي.</Txt>
+      <Button title="افتحي أداة التسعير" onPress={() => t.desk.openPricing()} />
       <Evidence t={t} topic="sales.pricing" />
     </>
   );

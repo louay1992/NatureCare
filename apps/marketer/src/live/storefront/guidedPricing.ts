@@ -26,27 +26,7 @@ export type ReviewProposal = {
   revision:number; guidance:number; method:Method; slot:number; step:number;
   onlyNew:boolean; noLoss:boolean; ids:string[];
 };
-export function resolveProposal(proposal:ReviewProposal|undefined,data:Snapshot,units:Product[]){
-  if(!proposal||proposal.revision!==data.book.revision||proposal.guidance!==data.guidance.revision||
-    !steps.includes(proposal.step)||!kinds.includes(proposal.method)||!Number.isInteger(proposal.slot))return;
-  const plan=data.book[proposal.method][proposal.slot];
-  if(!plan)return;
-  const visible=new Set(units.filter(u=>eligible(u)&&(!proposal.onlyNew||!data.prefs[u.id])).map(u=>u.id));
-  const ids=new Set(proposal.ids.filter(id=>visible.has(id)));
-  if(!ids.size)return;
-  return {choice:{method:proposal.method,slot:proposal.slot,plan},ids,step:proposal.step,noLoss:proposal.noLoss};
-}
 export type Operation = "plan" | "direct" | "pin" | "free" | "remove";
-export type Filter = "all" | "categories" | "items" | "new";
-export type Scope = { kind: Filter; cats: Set<string>; ids: Set<string> };
-export function scopeFor(group = ""): Scope {
-  return { kind: group ? "categories" : "all", cats: new Set(group ? [group] : []), ids: new Set() };
-}
-export function toggle<T>(items: Set<T>, id: T) {
-  const next = new Set(items);
-  if (!next.delete(id)) next.add(id);
-  return next;
-}
 export function decode(d: Snapshot) {
   if (
     !validBook(d?.book) ||
@@ -60,28 +40,12 @@ export function decode(d: Snapshot) {
     throw Error("invalid pricing workspace");
   return d;
 }
-export function savedMap(d: Snapshot) {
-  return Object.fromEntries(Object.entries(d.prefs).map(([id, [amount]]) => [id, amount]));
-}
 export const ruleSet = (d: Snapshot, products: Product[]) => policy({ price_guidance: d.guidance, products });
 export function eligible(p: Product) {
   return !p.offer && p.price > 0 && Number.isFinite(p.price) && Number.isFinite(p.max_profit) && p.max_profit >= 0;
 }
-export function filterScope(all: Product[], d: Snapshot, s: Scope) {
-  switch (s.kind) {
-    case "all":
-      return all;
-    case "new":
-      return all.filter((p) => !d.prefs[p.id] && eligible(p));
-    case "items":
-      return all.filter((p) => s.ids.has(p.id));
-    case "categories":
-      return all.filter((p) => s.cats.has(p.category_id));
-  }
-}
 export const matches = (p: Product, query: string) =>
   !query || query.split(/\s+/).every((word) => fold(p.name).includes(word));
-export const steps = [0, 10, 25, 50, 100];
 export function rounded(price: number, amount: number, cap: number, step: number) {
   if (!step) return { amount, blocked: false };
   const units = Math.round((price + amount) * 100);
@@ -93,12 +57,6 @@ export function quote(p: Product, c: Choice, step: number) {
   const result = rounded(p.price, q.amount, p.max_profit, step);
   return { ...q, raw: q.amount, ...result, sale: cents(p.price + result.amount) };
 }
-export const goals = [
-  "بدي أسعار منافسة لزبائني",
-  "بدي توازن بين السعر والربح",
-  "بدي ربح أعلى على القطعة",
-  "بدي حدّد مقدار ربحي بنفسي",
-];
 export const kinds: Method[] = ["percent", "amount"];
 export function plans(book: PlanBook) {
   return kinds.flatMap((method) => book[method].map((plan, slot) => ({ method, plan, slot })));
@@ -129,52 +87,6 @@ export function recommend(book: PlanBook, goal: number, items: Product[], step: 
   }
   const best = scores.indexOf(Math.min(...scores));
   return { choice: choices[best], count: comparisons.length, gap: cents(scores[best] / comparisons.length) };
-}
-export type Draft = { name: string; limits: string[]; values: string[] };
-export const draftOf = (p: Plan): Draft => ({
-  name: p.name,
-  limits: p.limits.map(String),
-  values: p.values.map(String),
-});
-export function validate(d: Draft) {
-  const plan = { name: d.name.trim(), values: d.values.map(decimal), limits: d.limits.map(decimal) };
-  const errors = plan.limits.map((x, i) =>
-    !Number.isFinite(x)
-      ? "أدخلي نهاية المجال بالأرقام."
-      : x <= (plan.limits[i - 1] ?? 0)
-        ? "اختاري نهاية أكبر من " + (plan.limits[i - 1] ?? 0)
-        : undefined,
-  );
-  const bad = plan.values.map((x) =>
-    !Number.isFinite(x) ? "أدخلي ربحاً موجباً أو صفراً، بمنزلتين عشريّتين كحدّ أقصى." : undefined,
-  );
-  const error = !plan.name
-    ? "سمّي خطتكِ."
-    : errors.some(Boolean) || bad.some(Boolean)
-      ? "راجعي الحقول المحدّدة."
-      : !validPlan(plan)
-        ? "استخدمي من شريحتين إلى 24 شريحة، مع قيمتين مختلفتين على الأقل."
-        : "";
-  return { plan, errors, bad, error };
-}
-// The previous upper edge is shared, never incremented by one lira.
-export function split(d: Draft, i: number): Draft {
-  const limits = d.limits.slice(),
-    values = d.values.slice();
-  const from = i ? decimal(limits[i - 1]) : 0;
-  const to = decimal(limits[i] ?? "");
-  const cut = Number.isFinite(to) ? cents((from + to) / 2) : cents(from + 1000);
-  limits.splice(i, 0, Number.isFinite(cut) && cut > from && (!Number.isFinite(to) || cut < to) ? String(cut) : "");
-  values.splice(i + 1, 0, values[i]);
-  return { ...d, limits, values };
-}
-export function drop(d: Draft, i: number): Draft {
-  if (d.values.length <= 2) return d;
-  return {
-    ...d,
-    limits: d.limits.filter((_, j) => j !== Math.min(i, d.limits.length - 1)),
-    values: d.values.filter((_, j) => j !== i),
-  };
 }
 export type Params = {
   choice: Picked;
@@ -279,46 +191,6 @@ export function impact(units: Product[], d: Snapshot, a: Params) {
     if (changes(r)) (r.group === "down" ? down : other).push(r);
   }
   return { rows, counts, flagged, limited, frozen, apply: down.concat(other) };
-}
-export type Impact = ReturnType<typeof impact>;
-export function analyse(units: Product[], d: Snapshot, a: Params) {
-  const tiers = a.choice.plan.values.map(() => ({ items: [] as Product[], changed: 0 }));
-  let inversion: { low: Product; high: Product; before: number; after: number } | undefined;
-  let prior: { p: Product; sale: number } | undefined;
-  for (const p of units.filter(eligible).sort((l, r) => l.price - r.price)) {
-    const line = buildLine(p, d, a);
-    const tier = tiers[line.q!.index];
-    tier.items.push(p);
-    if (changes(line)) tier.changed++;
-    const sale = cents(p.price + line.amount!);
-    if (!inversion && prior && p.price > prior.p.price && sale < prior.sale)
-      inversion = { low: prior.p, high: p, before: prior.sale, after: sale };
-    if (!prior || prior.sale < sale) prior = { p, sale };
-  }
-  return { tiers, inversion };
-}
-export const batchSize = 2000;
-export function payload(d: Snapshot, a: Params, rows: Line[]) {
-  if (!rows.length || rows.length > batchSize || rows.some((r) => !changes(r))) throw Error("invalid batch");
-  return {
-    op: a.op,
-    revision: d.book.revision,
-    guidance: d.guidance.revision,
-    choice: a.op === "plan" ? { method: a.choice.method, slot: a.choice.slot ?? null, plan: a.choice.plan } : undefined,
-    rounding: a.step,
-    decision: a.decision,
-    confirmed: rows.some((r) => r.advice?.grade === "veryHigh" && a.decision === "keep"),
-    rows: rows.map((r) => ({
-      id: r.p.id,
-      price: r.p.price,
-      cap: r.p.max_profit,
-      previous: r.prev,
-      version: r.version,
-      pinned: r.pin,
-      override: r.pin && a.allow.has(r.p.id),
-      amount: r.amount,
-    })),
-  };
 }
 export function recent(d: Snapshot) {
   const old = d.last;

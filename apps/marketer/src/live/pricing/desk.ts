@@ -165,7 +165,6 @@ const rateCap = (u: Unit) => Math.floor(hundredths(u.cap) * 10000 / hundredths(u
 export function customersDesk(d: SellerDesk, catalog: Catalog, units: Unit[], scope: string): Desk {
   const inside = units.filter(u => !scope || u.category === scope);
   const open = (u: Unit) => u.available && !u.offer && !d.prefs[u.id]?.[1];
-  const cards = (list: Unit[]) => new Set(list.map(u => u.card));
   const applied = d.applied[scope];
   const plans = d.book.percent.map((p, i) => ({ key: String(i), name: p.name, limits: p.limits, values: p.values }));
   return {

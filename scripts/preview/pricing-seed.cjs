@@ -8,7 +8,7 @@ const CARE=['كريم الورد المرطّب','زيت الأرغان النق
  'بلسم الشفاه بالعسل','تونر البابونج','غسول الشاي الأخضر','زيت اللوز الحلو','كريم الأطفال بالكالندولا','مرطّب الألوفيرا'];
 const HAIR=['شامبو إكليل الجبل','بلسم جوز الهند','زيت الخروع للشعر','قناع الشعر بالأفوكادو','سيروم الأرغان للأطراف','شامبو السدر','بخّاخ ماء الأرز','حنّاء طبيعية','زيت القرّاص','مشط خشب الزيتون','شامبو الزنجبيل'];
 const HOME=['شاي الزعتر البري','عسل الجبل','زهورات شامية','شمعة الياسمين','زيت الزيتون البكر','كبسولات الكركم','شاي الكركديه','دبس الرمان','بخور العود الخفيف','مخدّة اللافندر','سكّر جوز الهند','خلّ التفاح الطبيعي'];
-const PRICES=[18000,35000,52000,78000,96000,120000,145000,180000,240000,310000];
+const PRICES=[320,1450,780,2650,540,3400,1180,4700,960,2150,6200,1750,410,3850,1320,2900,650,5600,2350];
 
 async function seedPricing(db){
  const c=await company('demo',db,{});
@@ -41,18 +41,18 @@ async function seedPricing(db){
  // Lina and Rima sell in هدى's first team, Dana in her second; هدى sells to her own customers too.
  await c.marketer('m1',id(61),id(161),'لينا حداد','0911000080',c.teams.A,'sup');await c.marketer('m2',id(62),id(162),'ريما الشامي','0911000085',c.teams.A,'sup');
  await c.marketer('m3',id(63),id(163),'دانة العلي','0911000086',c.teams.C,'sup');
- await c.raw('update commerce_settings set door_delivery_enabled=true,door_delivery_fee=5000');
+ await c.raw('update commerce_settings set door_delivery_enabled=true,door_delivery_fee=75');
  // Lina's store: four priced products, a collection, a routine, two offers and a pinned note, published.
  const mine=(sql,args)=>c.call('m1',sql,args),[a,b,d,e,f]=[products[2],products[1],products[4],products[9],products[16]];
  const cards=(await mine('select commerce_catalog()')).products;
  for(const [p,rate] of [[a,12],[b,18],[d,10],[e,14],[f,12]]){
-  const x=cards.find(q=>q.id===p),profit=Math.min(Math.round(x.price*rate/100000)*1000,Math.floor(x.max_profit));
+  const x=cards.find(q=>q.id===p),profit=Math.min(Math.round(x.price*rate/100),Math.floor(x.max_profit));
   await mine('select marketer_save_profit($1,$2)',[p,profit]);
  }
  let s=await mine('select showcase_open()');
  s=await mine('select showcase_save($1::jsonb,$2)',[JSON.stringify({...s.draft,identity:{...s.draft.identity,display_name:'ركن لينا الطبيعي',bio:'أختار لكِ ما أستعمله بنفسي كل يوم.',welcome:'أهلاً بكِ في متجري',cover:'leaf'},
   picks:[a,b],collections:[{id:'glow',name:'إشراقة البشرة',product_ids:[a,b,d]}],routines:[{id:'night',name:'روتين المساء',note:'ثلاث خطوات قبل النوم.',steps:[{product_id:d,label:'تنظيف'},{product_id:a,label:'سيروم'},{product_id:b,label:'ترطيب'}]}],
-  offers:[{id:'oil-off',kind:'discount',product_id:b,discount_type:'amount',discount_value:1500,ends_at:new Date(Date.now()+5*864e5).toISOString()}]}),s.draft_revision]);
+  offers:[{id:'oil-off',kind:'discount',product_id:b,discount_type:'amount',discount_value:60,ends_at:new Date(Date.now()+5*864e5).toISOString()}]}),s.draft_revision]);
  await mine('select showcase_publish($1)',[s.draft_revision]);
  const store=(await mine('select showcase_open()')).store.code;
  await c.db.exec('reset role');

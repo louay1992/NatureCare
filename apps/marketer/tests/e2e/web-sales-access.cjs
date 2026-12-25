@@ -8,6 +8,7 @@ const out = path.resolve(process.argv[3] || "out/web-sales-access");
 fs.mkdirSync(out, { recursive: true });
 const aiSystem = process.argv.includes("--ai-system");
 const base = aiSystem ? "https://web.nature-care.net" : "https://naturecare.test";
+const { createPricingDesk } = require("./pricing-desk-fixture.cjs");
 const pricingOnly = process.argv.includes("--gallery-pricing");
 const api = new URL(JSON.parse(fs.readFileSync(path.join(root, "build.json"), "utf8")).backend).origin;
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -32,6 +33,13 @@ async function journey(browser, kind, existing = false) {
   const button = name => page.getByRole("button", { name, exact: true });
   const input = label => page.locator('input[aria-label="' + label + '"]');
   const id = key => page.getByTestId(key);
+  const products=existing?Array.from({length:5200},(_,i)=>({
+    id:"sku"+i, category_id:i%2?"hair":"skin", name:i?"قطعة "+i:"سيروم فيتامين سي",
+    price:i?300+i:1500, max_profit:1000, description:"", media:[], max_order_qty:3,
+  })):[];
+  const catalog={categories:[{id:"skin",name:"البشرة"},{id:"hair",name:"الشعر"}],products,provinces:[],areas:[]};
+  let profits={sku2:0,sku3:200};
+  const desk=createPricingDesk({catalog,pinned:new Set(["sku2"]),profits:{get:()=>profits,set:next=>{profits=next}}});
   await page.route("**/*", async r => {
     const req = r.request(), url = new URL(req.url()), p = url.pathname;
     if (url.origin === base && !(aiSystem && p === "/api/nature-ai-chat")) {
@@ -94,11 +102,7 @@ async function journey(browser, kind, existing = false) {
       : { state: rejected ? "rejected" : "pending", application: { reason: "راجعي اسم الفريق", team_name: "فريق دمشق", created_at: new Date().toISOString() } }); }
     if (p.endsWith("/commerce_catalog") || p.endsWith("/supervisor_storefront_catalog")) {
       catalogs.push(p.split("/").pop());
-      const products=existing?Array.from({length:5200},(_,i)=>({
-        id:"sku"+i, category_id:i%2?"hair":"skin", name:i?"قطعة "+i:"سيروم فيتامين سي",
-        price:i?300+i:1500, max_profit:1000, description:"", media:[], max_order_qty:3,
-      })):[];
-      return answer({...(aiSystem?{team_id:"t1",team:"فريق دمشق"}:{}),categories:[{id:"skin",name:"البشرة"},{id:"hair",name:"الشعر"}],products,provinces:[],areas:[]});
+      return answer({...(aiSystem?{team_id:"t1",team:"فريق دمشق"}:{}),...catalog});
     }
     if (p.endsWith("/marketer_availability_catalogue")) return answer({ checked_at:new Date().toISOString(),products:{},multi_provinces:[] });
     if (p.endsWith("/marketer_profit_preferences")) return answer({});
@@ -108,6 +112,8 @@ async function journey(browser, kind, existing = false) {
       return answer({prefs:{sku2:[0,true,"1"],sku3:[200,false,"1"]}, guidance:{revision:1,enabled:false,bands:[],skip:[],open:[],categories:[]},
         book:{revision:3,percent:plans([7,11,9]),amount:plans([100,180,140])}});
     }
+    const pricing=desk.answer(p,body);
+    if (pricing) return answer(pricing);
     if (p.endsWith("/marketer_account")) return answer({ id: user.id, name: "ليلى حسن", phone: "0932345678" });
     if (p.endsWith("/marketer_activity")) return answer({ notices: [], unread: 0, followups: [] });
     if (/\/(marketer_home_card_feed|marketer_order_history|commerce_my_orders|marketer_live_orders|marketer_scheduled_cards|marketer_order_edit_requests)$/.test(p)) return answer([]);
@@ -220,82 +226,35 @@ async function journey(browser, kind, existing = false) {
         assert.equal(aiActions.filter(x=>x==="conversation").length,1);
         await ask("ساعديني أضبط ربحي",/الربح المقترح/);
         await button("راجعي الخطة قبل الحفظ").click();
-        await id("personal-review").waitFor();
-        await page.getByText(/معاينة بالأسعار الحالية/).first().waitFor();
-        assert.equal(planReads,4);
+        // The assistant's plan opens «ساعدني» on it: nothing is priced before her own tap.
+        await id("pricing-desk").waitFor();
+        assert.equal(await page.locator('[data-testid^="pricing-plan-"][aria-checked="true"]').count(),1);
+        assert.equal(planReads,3);
+        assert.equal(desk.writes.length,0);
         assert.deepEqual(errors,[]);
         await shot("handoff");
         console.log("PASS verified system questions, separate consent and model isolation",kind);
         return;
       }
       await id("customer-help").click();
-      const cards=page.locator('[data-testid^="pricing-card-"]');
-      await id("method-percent").waitFor();
-      assert.equal(await cards.count(),0);
+      await id("pricing-desk").waitFor();
       const snap=async name=>{if(pricingOnly){await page.waitForTimeout(420);await shot(name)}};
-      await snap("methods");
-      await id("pricing-assist").click();
-      await id("goal-3").click();
-      await id("reverse-input").fill("٣٠٠");
-      await id("accept-advice").waitFor();
-      await snap("reverse");
-      await button("رجوع").click();
-      await id("method-percent").click();
-      await id("comparison-product").click();
-      await input("بحث في منتجات المقارنة").fill("سيروم");
-      await page.getByRole("button",{name:/سيروم فيتامين/}).first().click();
-      assert.match(await id("pricing-plan-1").innerText(),/165/);
-      assert.equal(await cards.count(),0);
-      await snap("plans");
+      await snap("desk");
       await id("pricing-plan-2").click();
-      assert.match(await id("pricing-plan-1").innerText(),/165/);
-      await button("رجوع").click();
-      await id("method-amount").click();
-      await id("custom-plan").click();
-      await id("values-0").waitFor();
-      await snap("editor");
-      await button("رجوع").click();
-      await id("preview-prices").click();
-      await id("pricing-card-sku0").waitFor();
-      const firstWindow=await cards.count();
-      assert.ok(firstWindow > 0 && firstWindow < 100, "the 5200-unit gallery is virtualized");
-      assert.match(await id("pricing-card-sku0").innerText(),/1,680/);
-      await snap("gallery");
-      await id("scope-categories").click();
-      await id("category-hair").click();
-      await id("category-skin").click();
-      await id("scope-items").click();
-      await id("select-sku0").click();
-      await id("pricing-filter").click();
-      await id("filter-hair").click();
-      assert.match(await id("personal-review").innerText(),/1/);
-      await button("إظهار المحدّد").click();
-      await id("pricing-card-sku0").waitFor();
-      assert.equal(await cards.count(),1);
-      await id("personal-review").click();
-      await id("personal-save").waitFor();
-      await snap("review");
-      await button("الوضع الليلي").click();
-      await snap("night");
-      assert.equal(planReads,1);
-      await button("إغلاق التسعير").click();
-      await id("customer-saved").click();
-      await id("select-results").click();
-      await id("saved-free").click();
-      assert.match(await id("personal-save").innerText(),/فك تثبيت 1/);
-      await button("رجوع").click();
-      await id("saved-plan").click();
-      await id("method-percent").click();
-      await id("preview-prices").click();
-      await id("personal-review").click();
-      await id("review-pins").click();
-      await id("select-results").click();
-      await id("permit-pins").click();
-      assert.match(await id("personal-save").innerText(),/تسعير 2/);
-      assert.equal(planReads,2);
+      assert.match(await id("pricing-summary").innerText(),/سيتغيّر سعر 5199 منتجاً/);
+      await id("pricing-apply").click();
+      await id("customer-undo").waitFor();
+      assert.equal(desk.writes.length,1);
+      await snap("applied");
+      await id("customer-undo-now").click();
+      await id("customer-prices").click();
+      await id("pricing-list").waitFor();
+      const mounted=await page.locator('[data-testid^="pricing-row-"]').count();
+      assert.ok(mounted<100,"the 5200-product list is virtualized");
+      await snap("prices");
       assert.deepEqual([...new Set(catalogs)], [kind === "supervisor" ? "supervisor_storefront_catalog" : "commerce_catalog"]);
       assert.deepEqual(errors, []);
-      console.log("PASS",width,"existing",kind,"mounted",firstWindow,"of 5200");
+      console.log("PASS",width,"existing",kind,"mounted",mounted,"of 5200");
       return;
     }
     const create = button("إنشاء حساب جديد");

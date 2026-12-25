@@ -22,11 +22,8 @@ import { useWebBack } from "../web/history";
 export type Origin = { x: number; y: number };
 export type WindowHandle = { close: () => void };
 
-export function PricingWindow({ label, origin, onBack, onClosed, ref, children }: {
-  label: string; origin?: Origin | null;
-  /** Back of the system, the browser or the header: true when a page inside took it. */
-  onBack: () => boolean; onClosed: () => void; ref?: React.Ref<WindowHandle>; children: React.ReactNode;
-}) {
+/** Its children open from the button that asked for them, and close back into it. */
+export function SourcePage({ origin, onClosed, ref, children }: { origin?: Origin | null; onClosed: () => void; ref?: React.Ref<WindowHandle>; children: React.ReactNode }) {
   const c = usePalette(), reduced = useReducedMotionSetting();
   const { width, height } = useWindowDimensions();
   const open = useSharedValue(0), leaving = useRef(false);
@@ -41,21 +38,26 @@ export function PricingWindow({ label, origin, onBack, onClosed, ref, children }
     setTimeout(onClosed, ms);
   }, [onClosed, open, reduced]);
   useImperativeHandle(ref, () => ({ close }), [close]);
-  const back = () => { if (!onBack()) close(); };
-  useWebBack(true, back);
   const from: [string, string, number] = [`${origin ? Math.round(origin.x / width * 100) : 50}%`, `${origin ? Math.round(origin.y / height * 100) : 30}%`, 0];
   const page = useAnimatedStyle(() => {
     const p = open.get();
     return { opacity: p, transform: reduced ? [] : [{ translateY: (1 - p) * 12 }, { scale: 0.95 + 0.05 * p }] };
   });
+  return <Animated.View style={[styles.fill, { backgroundColor: c.ivory, transformOrigin: from }, page]}>{children}</Animated.View>;
+}
+
+/** The same page in a window of its own, over the gallery. Back of the system, the browser or a screen reader's escape
+ *  asks `onBack` first. */
+export function PricingWindow({ label, onBack, children, ...page }: { label: string; onBack: () => void; origin?: Origin | null; onClosed: () => void; ref?: React.Ref<WindowHandle>; children: React.ReactNode }) {
+  useWebBack(true, onBack);
   return (
-    <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={back} aria-label={label}>
+    <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={onBack} aria-label={label}>
       <GestureHandlerRootView style={styles.fill}>
-        <Animated.View style={[styles.fill, { backgroundColor: c.ivory, transformOrigin: from }, page]}>
-          <SafeAreaView style={[styles.fill, Platform.OS === "web" && styles.column]} accessibilityViewIsModal onAccessibilityEscape={back} testID="pricing-window">
-            <KeyboardRoom reveal style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : "height"}>{children}</KeyboardRoom>
+        <SourcePage {...page}>
+          <SafeAreaView style={[styles.fill, Platform.OS === "web" && styles.column]} accessibilityViewIsModal onAccessibilityEscape={onBack} testID="pricing-window">
+            <KeyboardRoom reveal style={styles.fill}>{children}</KeyboardRoom>
           </SafeAreaView>
-        </Animated.View>
+        </SourcePage>
         <ToastLayer />
       </GestureHandlerRootView>
     </Modal>
