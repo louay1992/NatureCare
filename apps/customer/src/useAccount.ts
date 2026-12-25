@@ -1,12 +1,13 @@
 // Her account in one store: whether she is signed in, the store her account is linked to, and her cart kept in step
 // between this device and her account. Signing in from a store links her to it only when she has no store yet; another
 // seller's link never moves her (she is shown where she belongs and may switch on purpose). Signing out leaves nothing of
-// her account on the device.
+// her account on the device, and takes this browser's order notifications off her account and out of the browser.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccountError, hasSession, inTime, linkStore, personLeft, readSession, saveCart, signOut as endSession, storedUser, type Session, type StoreLine } from "./account";
 import type { Cart } from "./cart";
 import { orderLeaves, syncCart, type Sent } from "./cartSync";
 import { canOrder } from "./config";
+import { push } from "./push";
 import type { OpenStore } from "./model";
 import { cartKept, forgetCarts, inTurn, lostAttempt } from "./storage";
 import type { CartApi } from "./useCart";
@@ -47,6 +48,7 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
       return session;
     } catch (error) {
       if (error instanceof AccountError && /CUSTOMER_REQUIRED/.test(error.code)) {
+        await push.forget();
         await endSession();
         leave();
         return null;
@@ -82,7 +84,10 @@ export function useAccount(code: string, store: OpenStore | null, cart: CartApi)
     await load();
   }, [code, load]);
 
+  /** This browser's notifications go first, while her session can still tell the server (src/push.web.ts forget): the
+   *  next person on this device gets none of hers, and is asked for a yes of his own. */
   const signOut = useCallback(async () => {
+    await push.forget();
     await endSession();
     await forgetCarts();
     dispatch({ type: "clear" });

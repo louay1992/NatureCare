@@ -2,12 +2,20 @@
 //   _redirects   every address opens the app (deep links, a reload of a product page), files keep their own path
 //   _headers     no indexing while the store is closed, strict security headers, and no referrer from a prepared-cart
 //                link (/c/<token>), so its token never reaches another site.
+//   /sw.js and /manifest.webmanifest (public/): the worker of her order notifications and the install manifest, never
+//                kept stale by a cache (no-cache: the browser asks each time whether they changed).
 // It also refuses an output that would publish anything but the customer app (no console, no marketer app).
 const fs = require("node:fs");
 const path = require("node:path");
 
 const out = path.resolve(process.argv[2] || "dist");
 if (!fs.existsSync(path.join(out, "index.html"))) throw new Error(`${out}/index.html is missing: run expo export first`);
+// The worker and the manifest come from public/ with the export; without them the store cannot ask for notifications.
+for (const file of ["sw.js", "manifest.webmanifest", "icons/icon-192.png", "icons/badge-96.png", "icons/apple-touch-icon.png"]) {
+  if (!fs.existsSync(path.join(out, file))) throw new Error(`${out}/${file} is missing: public/ was not copied by the export`);
+}
+const page = fs.readFileSync(path.join(out, "index.html"), "utf8");
+if (!page.includes('rel="manifest"') || !page.includes('rel="apple-touch-icon"')) throw new Error("index.html lost its manifest or apple-touch-icon link");
 
 fs.writeFileSync(path.join(out, "_redirects"), "/*  /index.html  200\n");
 fs.writeFileSync(path.join(out, "_headers"), [
@@ -22,11 +30,16 @@ fs.writeFileSync(path.join(out, "_headers"), [
   "  Cache-Control: no-store",
   "/_expo/static/*",
   "  Cache-Control: public, max-age=31536000, immutable",
+  "/sw.js",
+  "  Cache-Control: no-cache",
+  "/manifest.webmanifest",
+  "  Cache-Control: no-cache",
+  "  Content-Type: application/manifest+json",
   "",
 ].join("\n"));
 
 // What the site may hold: the app's own files only.
-const allowed = /^(index\.html|_redirects|_headers|favicon\.ico|metadata\.json|build\.json|_expo\/|assets\/)/;
+const allowed = /^(index\.html|_redirects|_headers|favicon\.ico|metadata\.json|build\.json|_expo\/|assets\/|sw\.js$|manifest\.webmanifest$|icons\/[a-z0-9-]+\.png$)/;
 const stray = [];
 (function walk(dir, rel = "") {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

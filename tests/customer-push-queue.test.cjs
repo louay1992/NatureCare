@@ -32,7 +32,10 @@ test('customer push | order events queue her push, held in quiet hours, newest f
 
  const huda=await customer('0944300301','هدى'),rami=await customer('0944300302','رامي');
  const mine=await place(huda,'0944300301',id(9301)),his=await place(rami,'0944300302',id(9302));
+ // Saving needs the feature available (20261224050500); then it is off again, as by default.
+ await c.raw("update naturecare_private.customer_push_settings set enabled=true,function_url='https://abcdefgh.supabase.co/functions/v1/customer-push'");
  await call(huda,'select customer_save_push_subscription($1,$2,$3,$4)',[sub.endpoint,sub.p256dh,sub.auth,'orders-v1']);
+ await c.raw('update naturecare_private.customer_push_settings set enabled=false');
 
  await t.test('off by default: nothing is queued',async()=>{
   await atDamascus('12:00',()=>status(mine,'in_delivery'));

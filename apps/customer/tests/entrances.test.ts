@@ -13,6 +13,7 @@ const customer = "apps/customer/src/";
 const reviewed: Reviewed[] = [
   [customer + "screens/CheckoutScreen.tsx", "Summary", "dim", 1, "read all along: it never goes under 0.6"],
   [customer + "screens/ReorderScreen.tsx", "Comparison", "dim", 1, "read all along: it never goes under 0.6"],
+  [customer + "PushNotice.tsx", "Bell", "breath", 2, "a wait: the bell breathing while the browser answers; the words beside it say so"],
 ];
 const folders = ["apps/customer/src", "apps/customer/App.tsx"];
 const all = playsIn(folders);

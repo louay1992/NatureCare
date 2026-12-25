@@ -55,6 +55,7 @@ const reviewed: Reviewed[] = [
   [kit + "SlideToConfirm.tsx", "SlideToConfirm", "halo", 1, "decoration: a halo in a loop round the thumb"],
   [kit + "SlideToConfirm.tsx", "SlideToConfirm", "sheen", 1, "decoration: light passing over the track"],
   [kit + "StageTrack.tsx", "StageTrack", "scale", 1, "bars by width; the counts are written under them"],
+  [kit + "Toggle.tsx", "Toggle", "breath", 2, "a wait: the knob breathing while a step is under way; the row's words say it too"],
   [kit + "TransferRoute.tsx", "TransferRoute", "flow", 1, "decoration: dots running along the route"],
   [kit + "chat/ConnectionStrip.tsx", "ConnectionStrip", "open", 1, "driven from JavaScript with the height, which always reports"],
   [kit + "chat/TypingDots.tsx", "TypingDots", "dot", 1, "decoration: three dots in a loop"],
