@@ -37,7 +37,12 @@ export function sellerBackend(rpc: Rpc): SellerBackend {
   const call = async <T extends SellerDesk>(name: string, args?: Record<string, unknown>) => checked(await rpc<T>(name, args));
   type Reply = SellerDesk & Answer;
   return {
-    read: () => call<SellerDesk>("seller_pricing_desk"),
+    // With «new products» on, opening her prices also prices what is due for her (the scheduled job may be off). A failure of
+    // that is no failure of the read: it is tried again at her next visit.
+    read: async () => {
+      const desk = await call<SellerDesk>("seller_pricing_desk");
+      return desk.auto?.active ? call<SellerDesk>("seller_auto_run").catch(() => desk) : desk;
+    },
     apply: (_, desk, { op, plan, base, template, save, outcome }) => {
       const own = desk.plans.find(p => p.key === base);
       return call<Reply>("seller_apply_plan", { p: { op, plan, base: base === null ? null : Number(base), slot: !template && sameTiers(own, plan) ? Number(base) : null,
