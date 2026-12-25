@@ -118,14 +118,18 @@ export const push: PushApi = {
       // The browser renewed her subscription (sw.js pushsubscriptionchange): the new one is saved under the same yes, and
       // the old one goes from the server. While notifications are off it stays as it is (paused).
       if (!server.available) return { ...base, available: false, subscribed: true };
+      let chat = false;
       try {
         const json = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
         if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw workerError();
+        const before = kept ? await serverState(kept.endpoint) : null;
         await bounded(savePushSubscription(json.endpoint, json.keys.p256dh, json.keys.auth, CONSENT_VERSION), 12000, networkError);
+        // Her own yes to chat messages goes with it.
+        if (before?.subscribed && !before.chatMuted) chat = await setPushCategories(json.endpoint, { chat: true }).then((a) => a.ok, () => false);
         if (kept) void removePushSubscription(kept.endpoint).catch(() => undefined);
         keep({ endpoint: json.endpoint, user: user! });
       } catch { /* tried again at the next reading */ }
-      return { ...base, available: true, subscribed: true };
+      return { ...base, available: true, subscribed: true, ...(chat ? {} : { chatMuted: true as const }) };
     }
     if (server.subscribed) { keep({ endpoint: sub.endpoint, user: user! }); return { ...base, available: server.available, subscribed: true, chatMuted: server.chatMuted }; }
     // Not saved for her (someone else's, or one the server no longer holds), or the server could not be asked: unknown

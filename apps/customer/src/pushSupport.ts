@@ -184,8 +184,8 @@ export function readAvailability(answer: unknown): PushAvailability {
   try {
     if (!validServerKey(applicationServerKey(value.key))) return { available: false, key: null, subscribed };
   } catch { return { available: false, key: null, subscribed }; }
-  // Chat messages come with her yes until she turns them off for this browser (customer_push_categories).
-  const muted = (value.categories as { chat?: unknown } | null | undefined)?.chat === false;
+  // Chat messages wait for her own yes on this browser (customer_push_categories): what she agreed to names her orders only.
+  const muted = subscribed && (value.categories as { chat?: unknown } | null | undefined)?.chat !== true;
   return { available: true, key: value.key, subscribed, ...(muted ? { chatMuted: true as const } : {}) };
 }
 

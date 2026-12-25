@@ -26,12 +26,12 @@
 -- (update), then the two inbox rows ordered by user id (update). A read mark takes the link and store rows the same way,
 -- then the room, then the inboxes in the same order. A cut-off trigger holds the row that changed (link, store, account
 -- or membership) and then takes every inbox row it touches in one statement, ordered by user id, never a room. The
--- tables the triggers and foreign keys hang on are taken first, with a wait shorter than deadlock_timeout (1 s): when a
--- sale is in the way it is this migration that gives up with nothing changed, and it can simply be run again.
+-- tables the triggers and foreign keys hang on are taken first, each with a wait so short that all six together stay under
+-- deadlock_timeout (1 s): when a sale is in the way it is this migration that gives up with nothing changed, and it can simply be run again.
 
 do $$
 begin
-  set local lock_timeout = '800ms';
+  set local lock_timeout = '130ms';
   lock table public.customer_accounts, public.seller_stores, public.customer_links, public.marketer_memberships,
     public.sales_teams, public.marketers in share row exclusive mode;
 end $$;
@@ -48,7 +48,9 @@ create table naturecare_private.customer_chat_inboxes (
   user_id uuid primary key references auth.users(id) on delete cascade,
   id uuid not null unique default gen_random_uuid(),
   generation bigint not null default 1 check (generation between 1 and 999999999999999999),
-  seq bigint not null default 0 check (seq >= 0)
+  seq bigint not null default 0 check (seq >= 0),
+  -- The seq of the last access change: what was read before it is not brought up to date by a delta.
+  access_seq bigint not null default 0 check (access_seq >= 0)
 );
 
 create table naturecare_private.customer_chat_rooms (
@@ -406,22 +408,6 @@ begin
   return c_seq;
 end $$;
 
--- An account told to read again in full (`access` on the topic it has now), and moved to a new generation when it
--- lost something, so a channel it joined before goes quiet.
-create function naturecare_private.customer_chat_cut(p_user uuid, p_bump boolean) returns void
-language plpgsql volatile security definer set search_path = '' as $$
-declare b naturecare_private.customer_chat_inboxes;
-begin
-  if p_user is null or not naturecare_private.customer_chat_on() then return; end if;
-  select * into b from naturecare_private.customer_chat_inboxes where user_id = p_user for update;
-  if b.user_id is null then return; end if;
-  if naturecare_private.customer_chat_live() then
-    perform naturecare_private.live_enqueue(naturecare_private.customer_chat_topic(b), 'access', null, b.seq + 1);
-  end if;
-  update naturecare_private.customer_chat_inboxes set seq = seq + 1,
-    generation = generation + case when p_bump then 1 else 0 end where user_id = p_user;
-end $$;
-
 -- The checks every send makes, after its locks. Returns a refusal code or null.
 create function naturecare_private.customer_chat_limits(p_room uuid, p_user uuid) returns text
 language sql stable security definer set search_path = '' as $$
@@ -665,7 +651,7 @@ begin
     where r.seller_auth_id = me and r.store_id = store),
   d as (
     select count(*) filter (where s.unread > 0) u,
-      p_after is not null and p_after >= 0 and p_after <= box.seq and q is null and not coalesce(p_unread, false)
+      p_after is not null and p_after >= box.access_seq and p_after <= box.seq and q is null and not coalesce(p_unread, false)
         and p_before is null and count(*) filter (where s.rev > p_after) <= n delta
     from seen s),
   pick as (
@@ -736,20 +722,26 @@ begin
 end $$;
 
 -- ------------------------------------------------------------------ cut-offs
--- Several accounts told at once. Their inbox rows are taken in one statement, in user id order, the order every send and
--- read mark takes them in, so a cut-off and a message never wait for each other in a circle. p_lose: those that move to
--- a new generation.
+-- Accounts told to read again in full (`access` on the topic each has now); those in p_lose lost something and move to a
+-- new generation, so a channel they joined before goes quiet. access_seq keeps the step, so a list asked for from before
+-- it is answered in full even when the signal never arrived (seller_chat_inbox). The inbox rows are taken in one
+-- statement, in user id order, the order every send and read mark takes them in, so a cut-off and a message never wait
+-- for each other in a circle. Only the 50 signals that live_flush_commit sends are queued, those who lose something
+-- first: every signal queued is parsed again with the next, and a store may have thousands of rooms.
 create function naturecare_private.customer_chat_cut_all(p_users uuid[], p_lose uuid[]) returns void
 language plpgsql volatile security definer set search_path = '' as $$
-declare u uuid;
+declare b naturecare_private.customer_chat_inboxes;
 begin
   if p_users is null or not naturecare_private.customer_chat_on() then return; end if;
   perform 1 from naturecare_private.customer_chat_inboxes where user_id = any(p_users) order by user_id for update;
-  -- Those who lose something first, so their `access` is within the 50 that live_flush_commit sends.
-  for u in select x from (select distinct x from unnest(p_users) x where x is not null) y
-    order by x = any(coalesce(p_lose, '{}'::uuid[])) desc, x loop
-    perform naturecare_private.customer_chat_cut(u, u = any(coalesce(p_lose, '{}'::uuid[])));
-  end loop;
+  if naturecare_private.customer_chat_live() then
+    for b in select i.* from naturecare_private.customer_chat_inboxes i where i.user_id = any(p_users)
+      order by coalesce(i.user_id = any(p_lose), false) desc, i.user_id limit 50 loop
+      perform naturecare_private.live_enqueue(naturecare_private.customer_chat_topic(b), 'access', null, b.seq + 1);
+    end loop;
+  end if;
+  update naturecare_private.customer_chat_inboxes set seq = seq + 1, access_seq = seq + 1,
+    generation = generation + case when user_id = any(p_lose) then 1 else 0 end where user_id = any(p_users);
 end $$;
 
 -- A link that ends cuts the seller off that room; a link made (again) reopens it. Both sides read again.
@@ -868,10 +860,12 @@ create trigger customer_chat_marketer after update of active on public.marketers
 
 -- ------------------------------------------------------------------ the chat topic
 -- Who may join chat:<inbox>:<generation>: the owner of that inbox, at its current generation, with chat on, while she is
--- still a customer session or a seller whose access is current. Read by public.live_topic_allowed() only.
+-- still a customer session or a seller whose access is current. Realtime skips the API's subscription and runtime gate,
+-- so the rule checks them itself, as for `seller:`. Read by public.live_topic_allowed() only.
 create function naturecare_private.customer_chat_topic_allowed(p_inbox uuid, p_generation bigint) returns boolean
 language sql stable security definer set search_path = '' as $$
   select naturecare_private.customer_chat_on() and naturecare_private.live_on('chat')
+    and coalesce(public.subscription_is_current() and public.owner_runtime_available(), false)
     and exists (select 1 from naturecare_private.customer_chat_inboxes b
       where b.user_id = auth.uid() and b.id = p_inbox and b.generation = p_generation)
     and (naturecare_private.customer_actor() is not null or naturecare_private.customer_chat_seller_store() is not null)
@@ -921,7 +915,7 @@ revoke all on function naturecare_private.customer_chat_on(), naturecare_private
   naturecare_private.customer_chat_list(naturecare_private.customer_chat_rooms, text, bigint, bigint, integer),
   naturecare_private.customer_chat_step(uuid, text, uuid),
   naturecare_private.customer_chat_tell(naturecare_private.customer_chat_rooms, text),
-  naturecare_private.customer_chat_cut(uuid, boolean), naturecare_private.customer_chat_cut_all(uuid[], uuid[]),
+  naturecare_private.customer_chat_cut_all(uuid[], uuid[]),
   naturecare_private.customer_chat_limits(uuid, uuid),
   naturecare_private.customer_chat_digest(text, jsonb, uuid),
   naturecare_private.customer_chat_write(uuid, uuid, uuid, text, uuid, uuid, text, jsonb, uuid, text),

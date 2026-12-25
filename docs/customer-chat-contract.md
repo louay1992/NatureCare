@@ -75,6 +75,9 @@ with other content is `key_used`.
  "more":false,"delta":false}
 ```
 
+A `p_after` from before the last change of access (a customer who linked again or was blocked, a store closed or reopened)
+is answered in full, `delta:false`, even when the `access` signal never arrived.
+
 `unread` is the number of rooms with something unread. The customer's name only; her phone is not part of the chat.
 
 `seller_chat_room(p_room uuid, p_after bigint default null, p_before bigint default null, p_limit integer default 40)`
@@ -109,7 +112,8 @@ only when it moves forward.
 
 `customer_chat_settings.notify` (default `false`) is separate from `enabled`. When on: the customer's existing web push
 queue gets a kind `chat` (title «NatureCare», body «لديك رسالة جديدة», opening `/s/<code>/chat`), and the seller's bell gets
-one unread notice per room, not one per message, with no name, text or product. Reading the room settles both.
+one unread notice per room, not one per message, with no name, text or product. Reading the room settles both. A chat push
+goes only to a browser where she turned chat on (`customer_push_categories`): her yes to notifications names her orders only.
 
 ## Clients
 

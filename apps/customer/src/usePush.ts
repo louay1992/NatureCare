@@ -21,7 +21,7 @@ export type PushView = {
   stillDenied?: boolean;
   /** Paused: this browser is still saved for her (she may remove it). */
   saved: boolean;
-  /** She turned the chat's notifications off for this browser. */
+  /** The chat's notifications are off for this browser (they are until she turns them on). */
   chatMuted?: boolean;
   /** The chat's switch: being saved, or why it was not. */
   chatBusy?: boolean;
@@ -45,10 +45,18 @@ function lastPhase(): PushPhase | null {
 function keepPhase(phase: PushPhase) {
   try { if (typeof window !== "undefined" && RESTING.includes(phase)) window.sessionStorage.setItem(PHASE_KEY, phase); } catch { /* this visit only */ }
 }
+/** The chat's switch as it last was on this tab. Until this browser's own answer is known it reads as off, as it is by default. */
+const CHAT_KEY = "naturecare.customer.push.chat";
+function lastChatMuted() {
+  try { return typeof window === "undefined" || window.sessionStorage.getItem(CHAT_KEY) !== "on"; } catch { return true; }
+}
+function keepChat(muted: boolean) {
+  try { if (typeof window !== "undefined") window.sessionStorage.setItem(CHAT_KEY, muted ? "off" : "on"); } catch { /* this visit only */ }
+}
 
 export function usePush(active = true) {
   // What the browser can do is known at once; what the server says, as it last said on this tab.
-  const [view, setView] = useState<PushView>(() => ({ phase: push.support() === "unsupported" ? "hidden" : lastPhase() ?? "checking", saved: false,
+  const [view, setView] = useState<PushView>(() => ({ phase: push.support() === "unsupported" ? "hidden" : lastPhase() ?? "checking", saved: false, chatMuted: lastChatMuted(),
     platform: "desktop", standalone: false, consent: false }));
   const busy = useRef(false);
   const first = useRef(true);
@@ -59,6 +67,7 @@ export function usePush(active = true) {
     const consent = showConsent({ support: state.support, available: state.available, subscribed: state.subscribed, dismissed: push.later(), permission: state.permission });
     const phase = pushPhase(state);
     keepPhase(phase);
+    keepChat(state.chatMuted ?? true);
     setView((v) => ({ phase, saved: state.subscribed, chatMuted: state.chatMuted, platform: state.platform, standalone: state.standalone, consent: first.current ? consent : v.consent }));
     first.current = false;
   }, () => {
@@ -80,6 +89,8 @@ export function usePush(active = true) {
     const before = shown.current.phase;
     setView((v) => ({ ...v, phase: "asking", error: undefined, unanswered: false, stillDenied: false }));
     asked.then((answer) => setView((v) => ({ ...v, phase: answer === "on" ? "on" : answer === "denied" ? "denied" : "off",
+      // What she just agreed to names her orders: chat waits for its own switch.
+      ...(answer === "on" ? { chatMuted: true } : {}),
       unanswered: answer === "dismissed", stillDenied: answer === "denied" && before === "denied" })))
       .catch((error: PushError) => setView((v) => (error.kind === "off" ? { ...v, phase: "paused", saved: false } : { ...v, phase: "failed", error: error.message })))
       .finally(() => { busy.current = false; });
@@ -99,7 +110,7 @@ export function usePush(active = true) {
     if (busy.current) return;
     busy.current = true;
     setView((v) => ({ ...v, chatMuted: !on, chatBusy: true, chatError: undefined }));
-    push.chat(on).then(() => setView((v) => ({ ...v, chatBusy: false })))
+    push.chat(on).then(() => { keepChat(!on); setView((v) => ({ ...v, chatBusy: false })); })
       .catch((error: Error) => setView((v) => ({ ...v, chatMuted: on, chatBusy: false, chatError: error.message })))
       .finally(() => { busy.current = false; });
   }, []);

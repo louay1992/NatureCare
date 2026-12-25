@@ -158,6 +158,7 @@
       add({ mine: false, body: q.product ? (q.product.now.state === "available" ? "نعم متوفر. وهذا بديل يناسبك أيضاً. (رد تجريبي مكتوب مسبقاً)" : "هذا الخيار نفد الآن، وهذا بديل قريب منه. (رد تجريبي مكتوب مسبقاً)") : "أهلاً بك، كيف أساعدك؟ (رد تجريبي مكتوب مسبقاً)",
         reply: { id: q.id, body: q.body, mine: true, product: q.product ? q.product.name : null }, product: q.product ? card(code, { product_id: q.product.product_id === argan.id ? serum.id : argan.id }) : null });
       readAgain();
+      if (!/\/chat$/.test(location.pathname)) notice("لديك رسالة جديدة", "/s/" + code + "/chat", "chat");
     }, 2600);
   }
   let linked = function (code) { return state.link === code; };
@@ -171,7 +172,10 @@
       relation: !b.p_code ? null : !state.link ? "none" : linked(b.p_code) ? "linked" : "other", requested: b.p_code ? line(b.p_code) : null }; },
     customer_link: function (b) { if (state.link && !linked(b.p_code) && !b.p_switch) return { ok: false, link: line(state.link) }; state.link = b.p_code; keep(); return { ok: true, link: line(b.p_code) }; },
     customer_cart_save: function (b) { if (b.p_revision !== state.cart.revision) return refuse("CART_REVISION"); state.cart = { items: b.p_items, revision: state.cart.revision + 1 }; keep(); return state.cart; },
-    customer_push_status: function () { return { available: false, subscribed: false }; },
+    customer_push_status: function (b) { let s = b.p_endpoint && subs[b.p_endpoint]; return { available: true, key: KEY_65, subscribed: !!s, categories: s || { orders: true } }; },
+    customer_save_push_subscription: function (b) { subs[b.p_endpoint] = subs[b.p_endpoint] || { orders: true }; keepSubs(); if (state.orders[0]) setTimeout(function () { notice("تحديث على طلبك", "/orders/" + state.orders[0].id, "orders"); }, 5000); return { ok: true }; },
+    customer_remove_push_subscription: function (b) { delete subs[b.p_endpoint]; keepSubs(); return { ok: true }; },
+    customer_push_categories: function (b) { let s = subs[b.p_endpoint]; if (!s) return { ok: false, code: "not_subscribed" }; subs[b.p_endpoint] = Object.assign({ orders: true, chat: false }, s, b.p_categories); keepSubs(); return { ok: true, categories: subs[b.p_endpoint] }; },
     customer_quote_order: quote, customer_submit_order: submit,
     customer_order_answer: function (b) { return state.tries[b.p_request] ? { status: "placed", order: state.tries[b.p_request] } : { status: b.p_close ? "closed" : "none" }; },
     customer_my_orders: function (b) { return { tab: b.p_tab, next: null, orders: b.p_tab === "all" || b.p_tab === "active" ? state.orders.map(short) : [] }; },
@@ -237,6 +241,37 @@
       }, 140);
     });
   };
+
+  // ---- Notifications: the page stands in for the phone. The browser's own parts are replaced, so nothing is asked of the
+  // visitor's real browser and nothing is sent; what would reach the lock screen is drawn at the top, and says so. ----
+  let PUSH = KEY + ".push", KEY_65 = "BA" + "A".repeat(85), held = null, subs = {};
+  try { let old = JSON.parse(localStorage.getItem(PUSH) || "{}"); held = old.held || null; subs = old.subs || {}; } catch (e) { /* This visit only. */ }
+  function keepSubs() { try { localStorage.setItem(PUSH, JSON.stringify({ held: held, subs: subs })); } catch (e) { /* This visit only. */ } }
+  function subscription(end) {
+    return end && { endpoint: end, expirationTime: null, options: { userVisibleOnly: true, applicationServerKey: Uint8Array.from([4].concat(Array(64).fill(0))).buffer },
+      toJSON: function () { return { endpoint: end, expirationTime: null, keys: { p256dh: "demo", auth: "demo" } }; }, unsubscribe: function () { held = null; keepSubs(); return Promise.resolve(true); } };
+  }
+  function define(on, name, value) { try { Object.defineProperty(on, name, { configurable: true, value: value }); } catch (e) { /* The browser keeps its own. */ } }
+  let worker = { active: {}, scope: "/", update: function () { return Promise.resolve(); }, addEventListener: function () {}, pushManager: {
+    getSubscription: function () { return Promise.resolve(subscription(held)); }, subscribe: function () { held = "https://demo.invalid/" + newId(); keepSubs(); return Promise.resolve(subscription(held)); } } };
+  define(navigator, "serviceWorker", { controller: null, ready: Promise.resolve(worker), register: function () { return Promise.resolve(worker); }, getRegistration: function () { return Promise.resolve(worker); },
+    getRegistrations: function () { return Promise.resolve([worker]); }, addEventListener: function () {}, removeEventListener: function () {} });
+  define(window, "PushManager", function PushManager() {});
+  define(window, "Notification", { get permission() { return held ? "granted" : "default"; }, requestPermission: function () { return new Promise(function (r) { setTimeout(function () { r("granted"); }, 500); }); } });
+  // Inside another app's web view, or Safari off the home screen, the store would only explain how to install it.
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) define(navigator, "standalone", true);
+  else if (/; wv\)/.test(navigator.userAgent)) define(navigator, "userAgent", navigator.userAgent.replace("; wv)", ")"));
+  function notice(body, url, kind) {
+    if (!held || !subs[held] || subs[held][kind] !== true) return;
+    let old = document.getElementById("nc-demo-notice"); if (old) old.remove();
+    let still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, box = document.createElement("button");
+    box.id = "nc-demo-notice"; box.type = "button"; box.dir = "rtl";
+    box.style.cssText = "position:fixed;z-index:99999;top:calc(env(safe-area-inset-top,0px) + 10px);right:10px;left:10px;margin:0 auto;max-width:420px;padding:12px 16px;border:0;border-radius:20px;background:#fff;color:#1d2b22;text-align:right;font:inherit;font-family:inherit;box-shadow:0 10px 34px rgba(16,40,26,.24);cursor:pointer;transition:transform 320ms cubic-bezier(.23,1,.32,1),opacity 200ms;opacity:0;transform:" + (still ? "none" : "translateY(-120%)");
+    [["NatureCare", "font-weight:700;font-size:14px"], [body, "font-size:15px;margin-top:2px"], ["معاينة: هكذا يصل التنبيه إلى شاشة الهاتف", "font-size:12px;margin-top:6px;color:#5b6a60"]].forEach(function (x) { let d = document.createElement("div"); d.textContent = x[0]; d.style.cssText = x[1]; box.appendChild(d); });
+    let leave = function () { box.style.opacity = "0"; if (!still) box.style.transform = "translateY(-120%)"; setTimeout(function () { box.remove(); }, 340); };
+    box.onclick = function () { leave(); history.pushState(null, "", url); dispatchEvent(new PopStateEvent("popstate", { state: null })); };
+    document.body.appendChild(box); box.getBoundingClientRect(); box.style.opacity = "1"; box.style.transform = "none"; setTimeout(leave, 7000);
+  }
 
   // ---- Where a link opens: the page's own #name, turned into the app's address before the app reads it ----
   let at = { "": "/s/" + FULL, lost: "/s/" + FULL, product: "/s/" + FULL + "/p/" + argan.id, sections: "/s/" + FULL + "/sections", bare: "/s/" + BARE, guide: "/guide", chat: "/s/" + FULL + "/chat" };

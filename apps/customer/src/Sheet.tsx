@@ -20,6 +20,8 @@ import { IconButton, T, rtlRow } from "./ui";
 
 const drawer = Easing.bezier(...curve.drawer), out = Easing.bezier(...curve.out);
 
+function clock() { "worklet"; return Date.now(); }
+
 export function Sheet({ open, close, title, children, footer, testID, tall = false }: {
   open: boolean; close: () => void; title: string; children: ReactNode; /** Stays under the scrolling part, above the keyboard and the phone's own bar. */
   footer?: ReactNode; testID?: string; /** The whole height at once (a long list), instead of its content's. */ tall?: boolean;
@@ -51,10 +53,10 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
       cancelAnimation(shown); cancelAnimation(pull);
       shown.set(1); held.set(at); pull.set(at);
     })
-    .onUpdate((e) => { moved.set(Date.now()); const y = held.get() + e.translationY; pull.set(y > 0 ? y : y * 0.12); })
+    .onUpdate((e) => { moved.set(clock()); const y = held.get() + e.translationY; pull.set(y > 0 ? y : y * 0.12); })
     .onEnd((e) => {
       // A finger that stopped has no speed, though the browser still reports that of its last move.
-      const speed = Date.now() - moved.get() > 80 ? 0 : e.velocityY;
+      const speed = clock() - moved.get() > 80 ? 0 : e.velocityY;
       const lands = pull.get() + (speed / 1000) * 0.998 / (1 - 0.998) * 0.4;
       if (pull.get() > 0 && lands > tallness.get() / 2) scheduleOnRN(close);
       else pull.set(withSpring(0, { duration: motion.sheet, dampingRatio: 1, velocity: speed }));

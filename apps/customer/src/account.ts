@@ -163,7 +163,7 @@ export const removePushSubscription = (endpoint: string) => rpc<{ ok: boolean; r
 export const readPushStatus = (endpoint: string | null) =>
   rpc<{ available?: boolean; key?: string | null; subscribed: boolean; categories?: Record<string, boolean> }>("customer_push_status", { p_endpoint: endpoint });
 
-/** What this browser is told about (20261226203000): her orders, her chat. Each is on until she turns it off. */
+/** What this browser is told about (20261226203000): her orders, her chat. Orders are on until she turns them off, chat is off until she turns it on. */
 export const setPushCategories = (endpoint: string, categories: { chat?: boolean; orders?: boolean }) =>
   rpc<{ ok: boolean; code?: string }>("customer_push_categories", { p_endpoint: endpoint, p_categories: categories });
 

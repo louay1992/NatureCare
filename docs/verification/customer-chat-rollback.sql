@@ -2,8 +2,8 @@
 -- 20261226202000_customer_store_light.sql, 20261226201000_customer_guest_places.sql and 20261226200000_customer_chat.sql,
 -- all in one transaction (the light read and the places first, then the notifications, then the chat itself). It
 -- leaves the chain as it was before them
--- (tests/customer-chat-rollback.test.cjs): live_topic_allowed() and customer_push_claim() with the bodies of
--- 20261224040000 and 20261224050000, the push outbox and the marketer notices with their earlier columns and
+-- (tests/customer-chat-rollback.test.cjs): live_topic_allowed(), customer_push_claim() and supervisor_notice_page() with the
+-- bodies of 20261224040000, 20261224050000 and 20261215170000, the push outbox and the marketer notices with their earlier columns and
 -- constraints, and no chat table, function or trigger.
 --
 -- 20261226204000_customer_cart_revision.sql is not rolled back here, and need not be: it is not part of the chat. It
@@ -17,7 +17,14 @@
 -- Apply it only with the owner's yes, as for any change to production or the preview.
 
 begin;
-set local lock_timeout = '5s';
+-- Every table whose triggers, columns or rows change, taken at once and before anything else, each with a wait so short
+-- that all of them stay under deadlock_timeout (1 s): when a sale is in the way it is this rollback that gives up, with
+-- nothing changed, and it can simply be run again.
+set local lock_timeout = '80ms';
+lock table public.customer_accounts, public.seller_stores, public.customer_links, public.marketer_memberships,
+  public.sales_teams, public.marketers, naturecare_private.customer_push_outbox, naturecare_private.marketer_notices,
+  naturecare_private.leader_notices, naturecare_private.customer_chat_rooms, naturecare_private.customer_chat_messages
+  in access exclusive mode;
 
 -- 20261226202000
 drop function public.customer_store_light(text, text);
@@ -50,7 +57,7 @@ declare
       select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', s.id, 'endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth)
         order by s.created_at) into targets
       from naturecare_private.customer_push_subscriptions s
-      where s.account_id = r.account_id and coalesce((s.categories ->> 'chat')::boolean, true);
+      where s.account_id = r.account_id and coalesce((s.categories ->> 'chat')::boolean, false);
       if targets is null then
         update naturecare_private.customer_push_outbox set dropped = 'unsubscribed' where id = r.id; continue;
       end if;
@@ -91,6 +98,45 @@ alter table naturecare_private.customer_push_outbox
 
 delete from naturecare_private.marketer_notices where customer_room is not null or target = 'customer_chat';
 delete from naturecare_private.leader_notices where kind = 'customer_chat';
+-- The supervisor's bell as 20261215170000 left it.
+create or replace function naturecare_private.supervisor_notice_page(me uuid, before_at timestamptz, before_id uuid)
+returns jsonb language sql stable set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id',n.id,'created_at',n.created_at,'read_at',n.read_at,
+    'title',case when n.sensitive then 'إشعار من الفريق' else n.title end,
+    'body',case when n.sensitive then 'افتحي التفاصيل لعرض الإشعار.' else n.body end,
+    'kind',case when n.sensitive then 'system' when o.id is not null then 'order'
+      when n.kind in ('pickup','product') then n.kind
+      when n.kind in ('club_reward','club_expiry','club_tier','points') then 'points' else 'system' end,
+    'order_id',o.id,
+    -- Only a current application on this same team may open a member from an old alert.
+    'team_route',case
+      when n.sensitive then 'decision'
+      when n.kind='join_request' then 'requests'
+      when n.kind='team_message' then 'chat'
+      when n.kind in ('follow_up','escalation_reply') and n.order_id is not null then 'order'
+      when n.kind in ('team_code_changed','team_request_decision','team_deputy','member_transferred',
+        'application_decision','code_application','voucher_released','challenge_joined','challenge_settled',
+        'challenge_failed','challenge_cancelled','escalation_reply') then 'decision' end,
+    'team_id',n.team_id,'chat_thread',n.chat_thread,
+    'team_order_id',case when not n.sensitive and n.kind in ('follow_up','escalation_reply') then n.order_id end,
+    'chat_member',case when not n.sensitive and n.kind='team_message' then n.ref_id end,
+    'applicant_id',case when n.kind='join_request' and not n.sensitive and exists(
+      select 1 from public.marketer_memberships m where m.id=n.ref_id and m.team_id=n.team_id and m.status='pending'
+    ) then n.ref_id end,
+    'pickup_id',case when not n.sensitive and n.kind='pickup' then n.ref_id end,
+    'product_id',case when not n.sensitive and n.kind='product' then n.ref_id end,
+    'province_id',case when not n.sensitive and n.kind='product' then n.province_id end,
+    -- Her showcase's notices (20261215170000) open «معرض الزبائن».
+    'target',case when not n.sensitive and n.kind='showcase' then 'showcase' end
+  ) order by n.created_at desc,n.id desc),'[]'::jsonb)
+  from (select * from naturecare_private.leader_notices l where l.user_id=me
+    and naturecare_private.supervisor_notice_visible(l,me)
+    and (before_at is null or (l.created_at,l.id)<(before_at,before_id))
+    order by l.created_at desc,l.id desc limit 100) n
+    left join public.orders o on not n.sensitive and n.kind='order' and o.id=n.order_id
+      and naturecare_private.supervisor_owns_sale(o,me)
+$$;
 drop index naturecare_private.leader_notices_customer_chat;
 alter table naturecare_private.marketer_notices drop column customer_room;
 do $rb$
@@ -163,7 +209,6 @@ drop function naturecare_private.customer_chat_write(uuid, uuid, uuid, text, uui
 drop function naturecare_private.customer_chat_digest(text, jsonb, uuid);
 drop function naturecare_private.customer_chat_limits(uuid, uuid);
 drop function naturecare_private.customer_chat_cut_all(uuid[], uuid[]);
-drop function naturecare_private.customer_chat_cut(uuid, boolean);
 drop function naturecare_private.customer_chat_tell(naturecare_private.customer_chat_rooms, text);
 drop function naturecare_private.customer_chat_step(uuid, text, uuid);
 drop function naturecare_private.customer_chat_list(naturecare_private.customer_chat_rooms, text, bigint, bigint, integer);

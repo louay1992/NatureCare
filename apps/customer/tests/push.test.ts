@@ -126,7 +126,8 @@ test("the consent card: after her order, only where it can work, not when on, pu
 test("the server's gate: only an answer that says available with a usable key is available", () => {
   const key = Buffer.from(new Uint8Array([4, ...Array.from({ length: 64 }, (_, i) => i)])).toString("base64url");
   assert.deepEqual(readAvailability({ available: true, subscribed: false, key }), { available: true, key, subscribed: false });
-  assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true }, key }), { available: true, key, subscribed: true });
+  assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true, chat: true }, key }), { available: true, key, subscribed: true });
+  assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true }, key }), { available: true, key, subscribed: true, chatMuted: true }, "her yes names her orders only: chat waits for its own");
   const off = { available: false, key: null };
   assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true, chat: false }, key }), { available: true, key, subscribed: true, chatMuted: true }, "her chat off for this browser");
   assert.deepEqual(readAvailability({ available: false, subscribed: false }), { ...off, subscribed: false }, "off");
