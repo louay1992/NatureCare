@@ -169,15 +169,35 @@ language sql stable security definer set search_path = '' as $$
     where st.id = p_room.store_id and st.seller_auth_id = p_room.seller_auth_id)
 $$;
 
--- The products of a store as its customers see them now, or null when it is not open.
+-- The products of a store as its customers see them now, or null when it is not open. Each price is what she pays:
+-- after the seller's live discount on that product (the first of her offers of kind discount that has not ended, as the
+-- app picks it), cut as naturecare_private.showcase_cut cuts it and never below 0, on the product and on each option.
 create function naturecare_private.customer_chat_products(p_store uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
 begin
   r := public.customer_store((select code from public.seller_stores where id = p_store));
   if r ->> 'status' is distinct from 'open' then return null; end if;
-  return coalesce(r -> 'products', '[]'::jsonb);
+  return coalesce((select pg_catalog.jsonb_agg(case when d.o is null then p else p
+        || pg_catalog.jsonb_build_object('price', naturecare_private.customer_chat_after(d.o, p -> 'price'),
+          'options', coalesce((select pg_catalog.jsonb_agg(x || pg_catalog.jsonb_build_object('price',
+              naturecare_private.customer_chat_after(d.o, x -> 'price')) order by k)
+            from pg_catalog.jsonb_array_elements(coalesce(p -> 'options', '[]'::jsonb)) with ordinality y(x, k)), '[]'::jsonb))
+      end order by n)
+    from pg_catalog.jsonb_array_elements(coalesce(r -> 'products', '[]'::jsonb)) with ordinality z(p, n)
+    left join lateral (select o from pg_catalog.jsonb_array_elements(coalesce(r -> 'offers', '[]'::jsonb)) with ordinality w(o, m)
+      where o ->> 'product_id' = p ->> 'id' and o ->> 'kind' = 'discount'
+        and (o ->> 'ends_at' is null or (o ->> 'ends_at')::timestamptz > pg_catalog.now())
+      order by m limit 1) d on true), '[]'::jsonb);
 end $$;
+
+-- A price after one discount offer, as the store cuts it; null stays null.
+create function naturecare_private.customer_chat_after(p_offer jsonb, p_price jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select case when p_price is null or p_price = 'null'::jsonb then p_price
+    else pg_catalog.to_jsonb(greatest(0, (p_price #>> '{}')::numeric
+      - naturecare_private.showcase_cut(p_offer, (p_price #>> '{}')::numeric))) end
+$$;
 
 -- One product (and option) in a store's products: {name, option, image, price, from, available}; {"option_missing":
 -- true} when the option is not shown there; null when the product is not.
@@ -779,7 +799,8 @@ revoke all on function naturecare_private.customer_chat_on(), naturecare_private
   naturecare_private.customer_chat_seller_store(), naturecare_private.customer_chat_seller_required(),
   naturecare_private.customer_chat_store_json(uuid), naturecare_private.customer_chat_why(naturecare_private.customer_chat_rooms),
   naturecare_private.customer_chat_seller_sees(naturecare_private.customer_chat_rooms),
-  naturecare_private.customer_chat_products(uuid), naturecare_private.customer_chat_card(jsonb, text, text),
+  naturecare_private.customer_chat_products(uuid), naturecare_private.customer_chat_after(jsonb, jsonb),
+  naturecare_private.customer_chat_card(jsonb, text, text),
   naturecare_private.customer_chat_snapshot(jsonb, jsonb),
   naturecare_private.customer_chat_message_json(naturecare_private.customer_chat_messages, text, jsonb),
   naturecare_private.customer_chat_unread(naturecare_private.customer_chat_rooms, text),

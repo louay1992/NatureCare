@@ -162,6 +162,7 @@ drop function naturecare_private.customer_chat_message_json(naturecare_private.c
 drop function naturecare_private.customer_chat_snapshot(jsonb, jsonb);
 drop function naturecare_private.customer_chat_card(jsonb, text, text);
 drop function naturecare_private.customer_chat_products(uuid);
+drop function naturecare_private.customer_chat_after(jsonb, jsonb);
 drop function naturecare_private.customer_chat_seller_sees(naturecare_private.customer_chat_rooms);
 drop function naturecare_private.customer_chat_why(naturecare_private.customer_chat_rooms);
 drop function naturecare_private.customer_chat_store_json(uuid);
