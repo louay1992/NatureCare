@@ -304,7 +304,7 @@ laterConsoleFiles.push('20261224050000_customer_push.sql');
 laterConsoleFiles.push('20261224050500_customer_push_available.sql');
 laterConsoleFiles.push('20261225070000_telecom_funds.sql');
 // The console's second live part builds on the first (20261224040000) and reads the leadership tables (20261214022000).
-laterConsoleFiles.push('20261225090000_console_live_stock.sql');
+laterConsoleFiles.push('20261225130000_console_live_stock.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',

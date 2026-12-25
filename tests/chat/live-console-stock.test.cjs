@@ -10,7 +10,7 @@ const SECTIONS=['invoices','transfers','stock','home'];
 const STAFF={stock:['console:stock:read'],invoices:['console:invoices:write'],transfers:['console:transfers:read'],
  orders:['console:orders:write','console:followups:read','console:captain-requests:read'],
  every:['console:stock:write','console:invoices:write','console:transfers:write','console:orders:write','console:followups:write',
-  'console:decisions:write','console:captain-requests:write','console:finance:write']};
+  'console:decisions:write','console:captain-requests:write','console:finance:write','console:home:write']};
 
 const W1=id(3),W2=id(5),ROSE=id(1),OIL=id(4);
 
@@ -40,7 +40,7 @@ test('each section is received by the accounts that may read it, the home by the
  assert.deepEqual(await got(c.staff.invoices),['invoices']);
  assert.deepEqual(await got(c.staff.transfers),['transfers']);
  assert.deepEqual(await got(c.staff.orders),[]);
- // The home counts the whole company, whatever sections a person holds.
+ // The home counts the whole company, whatever sections a person holds, the grant of the home itself among them.
  assert.deepEqual(await got(c.staff.every),['invoices','transfers','stock']);
  for(const role of ['cap1','m1','sup','manager','deputy'])assert.deepEqual(await got(c.who(role)),[],role);
  for(const role of ['customer','telecom'])assert.deepEqual(await got(c.staff[role]),[],role);
@@ -149,9 +149,9 @@ test('a transaction sends three ids at most for each kind of a section, and one 
 test('each counter of the home page signals its own kind, once and without an id',async()=>{
  const c=await live();
  const member=c.members.m1;
- const counter=async(kind,label,sql,args)=>{
+ const counter=async(kinds,label,sql,args)=>{
   const sent=await signals(c,()=>c.raw(sql,args));
-  assert.deepEqual(sent.filter(([t])=>t===topic('home')).map(([,p])=>[p.kind,p.id]),[[kind,null]],label);silent(sent,label);
+  assert.deepEqual(sent.filter(([t])=>t===topic('home')).map(([,p])=>[p.kind,p.id]),[kinds].flat().map(kind=>[kind,null]),label);silent(sent,label);
  };
  const rami=fresh();
  await exec(c,`insert into captains(id,name,phone,warehouse_id,active) values('${rami}','Rami','0944000009','${W2}',true);
@@ -166,9 +166,11 @@ test('each counter of the home page signals its own kind, once and without an id
  await counter('inquiries','an inquiry','insert into availability_inquiries(id,member_id,product_id,province_id) values($1,$2,$3,$4)',[inquiry,member,OIL,c.province]);
  await counter('inquiries','its answer',"update availability_inquiries set status='answered',answer_kind='available' where id=$1",[inquiry]);
  await counter('attention','a withdrawal','insert into naturecare_private.withdrawals(id,user_id,amount) values($1,$2,2000)',[w,c.who('m1').uid]);
+ await counter('attention','its amount, which the home page adds up','update naturecare_private.withdrawals set amount=2500 where id=$1',[w]);
  await counter('attention','its answer',"update naturecare_private.withdrawals set status='rejected',decided_at=now() where id=$1",[w]);
- await counter('attention','a membership waits',"update marketer_memberships set status='pending' where id=$1",[member]);
- await counter('attention','a membership is accepted',"update marketer_memberships set status='approved' where id=$1",[member]);
+ // The members of a team are also counted among the leadership's numbers, for a team that is complete.
+ await counter(['attention','leadership'],'a membership waits',"update marketer_memberships set status='pending' where id=$1",[member]);
+ await counter(['attention','leadership'],'a membership is accepted',"update marketer_memberships set status='approved' where id=$1",[member]);
  const o=await c.place('m1',fresh(),[{product_id:ROSE,qty:1,profit:2}]);
  await counter('attention','products added to an order',`insert into naturecare_private.order_edit_requests(id,order_id,captain_id,membership_id,items)
   values($1,$2,$3,$4,'[{"name":"x","qty":1}]')`,[edit,o,id(2),member]);
@@ -182,6 +184,24 @@ test('each counter of the home page signals its own kind, once and without an id
  // What is not counted moves nothing: a member's name, a withdrawal's note.
  for(const sql of [`update marketer_memberships set name=name where id='${member}'`,`update naturecare_private.withdrawals set note='x' where id='${w}'`])
   assert.deepEqual((await signals(c,()=>c.raw(sql))).filter(([t])=>t===topic('home')),[],sql);
+});
+
+test('with the console switched off no section can be received and none of its writes sends anything',async()=>{
+ const c=await live();
+ const writes=person=>signals(c,async()=>{
+  await c.call('admin','select adjust_stock($1,$2,$3,$4)',[W1,ROSE,1800+next,'جرد']);
+  await c.call('cap1',"select inventory_submit_invoice($1,$2,$3,'المورد',current_date,'',$4::jsonb)",[fresh(),W1,'INV-'+next,json([{product_id:ROSE,qty:3}])]);
+  await c.call('admin','select stock_transfer_action($1,$2,0,$3,$4::jsonb)',[fresh(),fresh(),'create',json({source_id:W2,captain_id:id(2),items:[{product_id:ROSE,qty:1}]})]);
+  await exec(c,`insert into supply_requests(id,captain_id,warehouse_id,captain_name,warehouse_name,items,fingerprint) values('${fresh()}','${id(2)}','${W1}','x','x','[]','\\x01')`);
+  await c.raw('insert into naturecare_private.withdrawals(id,user_id,amount) values(gen_random_uuid(),$1,2000)',[c.who(person).uid]);
+ });
+ await c.raw('update naturecare_private.live_switches set console=false where id');
+ try{
+  assert.deepEqual(await receives(c,c.who('admin'),SECTIONS),[]);
+  assert.deepEqual(await writes('sup'),[]);
+ }finally{await c.raw('update naturecare_private.live_switches set console=true where id');}
+ const sent=await writes('m1');
+ assert.deepEqual([['stock','stock'],['invoices','invoice'],['transfers','transfer'],['stock','supply'],['home','attention']].map(([s,k])=>heard(sent,s,k).length),[1,1,1,1,1],'the same writes, switched on');
 });
 
 test('with every section full the console sends all of its own after the other families, inside sixty sends',async()=>{

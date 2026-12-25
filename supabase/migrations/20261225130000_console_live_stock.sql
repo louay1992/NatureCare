@@ -12,11 +12,11 @@
 -- 4. The switch is the same: live_switches.console. Off, nothing is sent and none of these topics can be joined.
 
 -- Locks. The tables whose writes will send a signal, the rare ones first and the busy ones in the order a sale takes them.
--- The wait is shorter than deadlock_timeout (1 s): when a sale is in the way it is this migration that gives up with
--- nothing changed, never the sale, and it can simply be run again.
+-- The fifteen waits together are shorter than deadlock_timeout (1 s): when a sale is in the way it is this migration that
+-- gives up with nothing changed, never the sale, and it can simply be run again.
 do $$
 begin
-  set local lock_timeout = '800ms';
+  set local lock_timeout = '60ms';
   lock table naturecare_private.supervisor_applications, naturecare_private.team_requests,
     naturecare_private.supervisor_escalations, naturecare_private.captain_rounds, naturecare_private.withdrawals,
     naturecare_private.order_edit_requests, naturecare_private.peer_transfers, naturecare_private.inventory_invoices,
@@ -144,17 +144,19 @@ create trigger console_rt_transfers_upd after update on public.stock_transfers r
 -- held for an order, a transfer, a peer transfer, a reward or an exchange is a row of public.stock_reservations.
 create function naturecare_private.console_rt_stock() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare v_warehouses uuid[];
 begin
-  if not naturecare_private.console_rt_on() then return null; end if;
   -- Each transition table exists only for the operations that have it.
   if tg_op = 'INSERT' then
-    perform naturecare_private.console_rt_signal('stock', 'stock', array(select distinct n.warehouse_id from rt_new n limit 4));
+    v_warehouses := array(select distinct n.warehouse_id from rt_new n limit 4);
   elsif tg_op = 'UPDATE' then
-    perform naturecare_private.console_rt_signal('stock', 'stock',
-      array(select n.warehouse_id from rt_new n union select o.warehouse_id from rt_old o limit 4));
+    v_warehouses := array(select n.warehouse_id from rt_new n union select o.warehouse_id from rt_old o limit 4);
   else
-    perform naturecare_private.console_rt_signal('stock', 'stock', array(select distinct o.warehouse_id from rt_old o limit 4));
+    v_warehouses := array(select distinct o.warehouse_id from rt_old o limit 4);
   end if;
+  -- An upsert fires for the insert and for the update, and one of the two has no row: it asks nothing more.
+  if v_warehouses = '{}' or not naturecare_private.console_rt_on() then return null; end if;
+  perform naturecare_private.console_rt_signal('stock', 'stock', v_warehouses);
   return null;
 end $$;
 revoke all on function naturecare_private.console_rt_stock() from public, anon, authenticated;
@@ -193,12 +195,14 @@ create trigger console_rt_holds_upd after update on public.order_stock_holds ref
 
 -- The home page's counters that no section carries. They change rarely and each is read whole, so one signal without an
 -- id is enough; the columns named are the ones that are counted, so no other write of these tables does anything here.
--- tg_argv: kind.
+-- tg_argv: the kinds.
 create function naturecare_private.console_rt_home() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if not naturecare_private.console_rt_on() then return null; end if;
-  perform naturecare_private.console_rt_signal('home', tg_argv[0], array[null::uuid]);
+  for i in 0..tg_nargs - 1 loop
+    perform naturecare_private.console_rt_signal('home', tg_argv[i], array[null::uuid]);
+  end loop;
   return null;
 end $$;
 revoke all on function naturecare_private.console_rt_home() from public, anon, authenticated;
@@ -208,10 +212,11 @@ create trigger console_rt_rounds after insert or update of status on naturecare_
   for each statement execute function naturecare_private.console_rt_home('rounds');
 create trigger console_rt_inquiries after insert or update of status on public.availability_inquiries
   for each statement execute function naturecare_private.console_rt_home('inquiries');
-create trigger console_rt_withdrawals after insert or update of status on naturecare_private.withdrawals
+create trigger console_rt_withdrawals after insert or update of status, amount on naturecare_private.withdrawals
   for each statement execute function naturecare_private.console_rt_home('attention');
+-- A member who waits needs attention, and an approved one counts for a complete team among the leadership's numbers.
 create trigger console_rt_memberships after insert or update of status on public.marketer_memberships
-  for each statement execute function naturecare_private.console_rt_home('attention');
+  for each statement execute function naturecare_private.console_rt_home('attention', 'leadership');
 create trigger console_rt_applications after insert or update of status on naturecare_private.supervisor_applications
   for each statement execute function naturecare_private.console_rt_home('leadership');
 create trigger console_rt_team_requests after insert or update of status on naturecare_private.team_requests

@@ -1,4 +1,4 @@
--- Rollback of 20261225090000_console_live_stock.sql (docs/console-realtime.ar.md). Run only on the owner's decision,
+-- Rollback of 20261225130000_console_live_stock.sql (docs/console-realtime.ar.md). Run only on the owner's decision,
 -- through the normal md5-guarded path; tested on PGlite by tests/chat/live-console-stock-rollback.test.cjs.
 --
 -- After it the invoices, transfers, stock and home topics send nothing and cannot be joined: a page opened from then on
@@ -10,9 +10,9 @@
 -- script fails with nothing changed until this one has run.
 begin;
 
--- The tables in the order the migration takes them, with a wait shorter than deadlock_timeout: when a sale is in the way
--- this script gives up with nothing changed, never the sale, and can simply be run again.
-set local lock_timeout = '800ms';
+-- The tables in the order the migration takes them, with fifteen waits that are together shorter than deadlock_timeout:
+-- when a sale is in the way this script gives up with nothing changed, never the sale, and can simply be run again.
+set local lock_timeout = '60ms';
 lock table naturecare_private.supervisor_applications, naturecare_private.team_requests,
   naturecare_private.supervisor_escalations, naturecare_private.captain_rounds, naturecare_private.withdrawals,
   naturecare_private.order_edit_requests, naturecare_private.peer_transfers, naturecare_private.inventory_invoices,
@@ -147,7 +147,7 @@ end $$;
 do $$
 begin
   if to_regclass('supabase_migrations.schema_migrations') is not null then
-    delete from supabase_migrations.schema_migrations where version = '20261225090000';
+    delete from supabase_migrations.schema_migrations where version = '20261225130000';
   end if;
 end $$;
 

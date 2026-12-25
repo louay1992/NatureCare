@@ -1,5 +1,5 @@
 /* Rollback of the second part of the console on Realtime (docs/verification/console-stock-rollback.sql): the chain up to
-   20261225090000 and then the script gives exactly the database of the chain without it, so the first part goes on as it
+   20261225130000 and then the script gives exactly the database of the chain without it, so the first part goes on as it
    was. The rollback of the first part drops functions the new triggers call, so it refuses to run before this one. */
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -8,7 +8,7 @@ const path=require('node:path');
 const {bootstrapRealtime}=require('../realtime-stub.cjs');
 
 const root=path.join(__dirname,'../..');
-const second='20261225090000_console_live_stock.sql';
+const second='20261225130000_console_live_stock.sql';
 const chain=fs.readdirSync(path.join(root,'supabase/migrations')).sort();
 const script=name=>fs.readFileSync(path.join(root,'docs/verification',name),'utf8');
 

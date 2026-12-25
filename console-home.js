@@ -139,7 +139,7 @@ export function homeOrders(s){
 export const setHomeOrders=(s,result)=>{openOrders.set(s.data.orders,result);};
 export function todaySlot(s){
  const open=s.loaded?homeOrders(s):null;
- return todayPanels(s.trends,{icon,synced:s.trends.at||s.synced,open:open?open.total:null,waiting:open?open.facets.waiting:null});
+ return todayPanels(s.trends,{icon,synced:s.trends?.at||s.synced,open:open?open.total:null,waiting:open?open.facets.waiting:null});
 }
 
 function recentOpenOrders(recent){
