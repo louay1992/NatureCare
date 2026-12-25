@@ -6,6 +6,11 @@
 -- 20261224040000 and 20261224050000, the push outbox and the marketer notices with their earlier columns and
 -- constraints, and no chat table, function or trigger.
 --
+-- 20261225204000_customer_cart_revision.sql is not rolled back here, and need not be: it is not part of the chat. It
+-- gives customer_cart_save (20261216120000) its stale-revision refusal with SQLSTATE P0001 instead of 40001, which
+-- PostgREST retried without end; going back would bring that back. Its test is tests/customer-cart-revision.test.cjs,
+-- and this rollback touches neither that function nor its grants.
+--
 -- What it deletes: every chat room and message, the chat pushes still in the outbox (kind chat) and the chat bell notices
 -- (marketer notices with a customer room, leader notices of kind customer_chat). Every order push and every other
 -- notice stays. The apps then get "function not found" from the chat calls and show no chat entrance, as before.
