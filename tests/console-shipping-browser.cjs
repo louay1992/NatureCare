@@ -18,7 +18,8 @@ let areas=[{id:'a-1',name:'الشهباء',active:true,province_id:province.id,f
 const order=(id,no,stage,cod,extra={})=>({id,order_no:no,created_at:'2026-12-01T08:00:00Z',customer_name:'<b>ريم</b>',customer_phone:'0933000011',status:'in_delivery',stage,waybill_no:stage==='awaiting_handoff'?null:'ZJ-'+no,cod_state:cod,cod_amount:cod==='not_due'?null:150000,items_total:140000,delivery_fee:10000,officer_fee:3000,company_id:'co-1',company_name:'زاجل',officer_name:'سامي',province:'حلب',area:'الشهباء',tracking_url:stage==='awaiting_handoff'?null:'https://zajil.example/t/ZJ-'+no,...extra});
 // 20261202210000: a cash order keeps the collection fee inside its total; a prepaid one waits for the administration.
 const rows=[order('o-1',101,'awaiting_confirmation','not_due',{expected_fee:3500,collection_fee:3500,total:153500,payment_method:'cash',payment_status:'due'}),order('o-2',102,'in_transit','not_due',{expected_fee:3500}),order('o-3',103,'delivered_by_carrier','settled',{expected_fee:3500,owed_amount:140000}),order('o-4',104,'delivered_by_carrier','settled',{expected_fee:null,owed_amount:140000}),
- order('o-5',105,'awaiting_handoff','not_due',{status:'assigned',expected_fee:0,collection_fee:0,total:150000,payment_method:'shamcash_prepaid',payment_status:'awaiting'})];
+ order('o-5',105,'awaiting_handoff','not_due',{status:'assigned',expected_fee:0,collection_fee:0,total:150000,payment_method:'shamcash_prepaid',payment_status:'awaiting'}),
+ order('o-6',106,'awaiting_handoff','not_due',{status:'assigned',expected_fee:0,collection_fee:0,total:150000,payment_method:'shamcash_prepaid',payment_status:'awaiting',tsa_managed:true})];
 const fees=[{captain_id:'cap-1',captain_name:'سامي',company_id:'co-1',company:'زاجل',updated_at:'2026-12-01T10:00:00Z',updated_by_admin:false,
  tiers:[{from:0,to:100000,fee:1500},{from:100001,to:null,fee:3500}],areas:[{area_id:'a-1',name:'الشهباء',province:'حلب'},{area_id:'a-3',name:'السبيل',province:'حلب'}],
  exceptions:[{area_id:'a-1',name:'الشهباء',province:'حلب',tiers:[{from:0,to:null,fee:2000}],updated_at:'2026-12-01T10:00:00Z',updated_by_admin:true}]}];
@@ -72,7 +73,7 @@ window.supabase={createClient:()=>({
   await page.goto(origin+'/console#shipping');
   const sheet=page.locator('#sheet'),calls=()=>page.evaluate(()=>window.shipCalls);
   await page.getByText('#101').waitFor();
-  assert.equal(await page.locator('#page tbody tr').count(),5);
+  assert.equal(await page.locator('#page tbody tr').count(),6);
   assert.equal(await page.locator('#page b',{hasText:'ريم'}).count(),0,'customer names are escaped');
   assert.ok(await page.getByText('رصيد الشحن المستحق للإدارة').first().isVisible(),'the shipping captain\'s balance card');
   assert.equal(await page.locator('a[href="https://zajil.example/t/ZJ-102"]').count(),1,'tracking link');
@@ -110,7 +111,7 @@ window.supabase={createClient:()=>({
   }
   await rows(1);
   assert.equal(await page.locator('#page tbody tr').count(),1);
-  await page.locator('[data-ship-filter=search]').fill('');await rows(5);
+  await page.locator('[data-ship-filter=search]').fill('');await rows(6);
 
   // before the hand-over the officer's app does the work: the console explains it and offers no form
   await page.locator('tr',{hasText:'#101'}).getByRole('button',{name:'إجراء'}).click();
@@ -121,6 +122,13 @@ window.supabase={createClient:()=>({
   assert.match(facts,/رسوم التحصيل على الزبون\s*3,500 ل\.س/);assert.match(facts,/على المنتجات والشحن معاً \(150,000 ل\.س\)/);
   assert.match(facts,/إجمالي الطلب\s*153,500 ل\.س/);assert.match(facts,/نقداً لشركة الشحن عند الاستلام/);assert.match(facts,/تحصّله الشركة من الزبون\s*153,500 ل\.س/);
   assert.doesNotMatch(facts,/رسوم التحصيل المتوقعة/,'the stored fee replaces the expected one');
+  await sheet.getByRole('button',{name:'إغلاق'}).first().click();
+
+  // A managed parcel cannot be marked paid via the old shipping confirmation.
+  await page.locator('tr',{hasText:'#106'}).getByRole('button',{name:'إجراء'}).click();
+  await sheet.getByText('بانتظار مطابقة حوالة شام كاش',{exact:false}).waitFor();
+  assert.equal(await sheet.getByTestId('ship-confirm-payment').count(),0);
+  assert.match(await sheet.locator('.ship-facts').innerText(),/لا شيء · بانتظار الدفع/);
   await sheet.getByRole('button',{name:'إغلاق'}).first().click();
 
   // prepaid by Sham Cash to the administration: nothing for the company, and the administration confirms the payment here

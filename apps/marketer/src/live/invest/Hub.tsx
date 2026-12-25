@@ -107,7 +107,7 @@ export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing,
   // the available money out; nothing that brings new money in is offered (the server refuses it anyway).
   const limited = limitedHome(home);
   const stopped = stoppedHome(home);
-  const canDeposit = !limited && (features.cash_deposit || features.shamcash);
+  const canDeposit = !limited && (home.role === "marketer" || features.cash_deposit || features.shamcash);
   const pieces = progressModel(home.positions ? {
     waiting: home.positions.pieces_waiting, reserved: home.positions.pieces_reserved,
     awaiting_settlement: home.positions.pieces_awaiting_settlement, settled: home.positions.pieces_settled,

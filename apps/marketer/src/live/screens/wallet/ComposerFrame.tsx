@@ -96,7 +96,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   heroAway?: boolean;
   /** What the slim strip under the title bar shows while the keyboard is open (the hero folds away). `over`: the
    *  request is more than is available (the strip's gauge turns to the attention meaning). */
-  strip?: ComposerStripModel & { hidden: boolean; over?: boolean };
+  strip?: ComposerStripModel & { deposit?: boolean; hidden: boolean; over?: boolean };
   /** A row attached to the top of the footer while the keyboard is open (the amount's quick picks). */
   accessory?: React.ReactNode;
   children: React.ReactNode; footer: React.ReactNode; onClose: () => void; busy: boolean; front: React.ReactNode;
@@ -283,14 +283,17 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
   // only: the phones' composer keeps its strip as it always has.
   const [barHeight, setBarHeight] = useState(0);
   const [stripHeight, setStripHeight] = useState(0);
-  const tight = Platform.OS === "web" && compact && !!strip && !stripFits({
+  const short = !!strip && !stripFits({
     body: size.h - keyboard.inset, bar: barHeight, strip: stripHeight, footer: footerHeight - (docked ? dockCost : 0),
     field: Math.round(21 * textScale) + space.xs + 10 + Math.round(64 * textScale),
   });
+  // Pickup keeps its native strip. For either deposit, move the drum into the title if space runs out.
+  const tight = Platform.OS === "web" && compact && short;
+  const condensed = tight || (!!strip?.deposit && compact && short);
   const squeezed = useSharedValue(0);
   useEffect(() => {
-    squeezed.set(withTiming(tight ? 1 : 0, { duration: tight ? FOLD_MS : UNFOLD_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
-  }, [tight, squeezed]);
+    squeezed.set(withTiming(condensed ? 1 : 0, { duration: condensed ? FOLD_MS : UNFOLD_MS, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+  }, [condensed, squeezed]);
   const stripShown = useDerivedValue(() => fold.get() * (1 - squeezed.get()));
   const railShown = useDerivedValue(() => 1 - fold.get());
   const mode = React.useMemo(() => ({ compact, expanded: railShown }), [compact, railShown]);
@@ -379,12 +382,15 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
           <LinearGradient colors={[color.heroFrom, color.heroFrom]} style={styles.bar}
             onLayout={(event) => { const height = Math.round(event.nativeEvent.layout.height); setBarHeight((current) => (current === height ? current : height)); }}>
             <View style={styles.titleRow}>
-              <View accessible accessibilityRole="header" accessibilityLabel={compact && steps.length > 1 ? `${title}، ${stepCaption(step, steps)}` : title} style={styles.flex}>
+              {strip?.deposit && condensed ? <View style={styles.flex} testID="deposit-compact" accessible accessibilityLabel={strip.hidden ? strip.lead.label : strip.lead.label + " " + formatMoney(strip.lead.value ?? 0)}>
+                <Txt kind="caption" tone="onHero" numberOfLines={1}>{strip.lead.label}</Txt>
+                <PumpCounter value={strip.lead.value ?? 0} drum hidden={strip.hidden} color={color.onHero} size={16} shade={color.heroFrom} />
+              </View> : <View accessible accessibilityRole="header" accessibilityLabel={compact && steps.length > 1 ? `${title}، ${stepCaption(step, steps)}` : title} style={styles.flex}>
                 <Animated.View style={titleFace}><Txt kind="heading" tone="onHero" numberOfLines={1}>{title}</Txt></Animated.View>
                 {steps.length > 1 && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.captionFace, captionFace]}>
                   <Txt kind="body" tone="onHero" numberOfLines={1} style={styles.bold}>{stepCaption(step, steps)}</Txt>
                 </Animated.View>}
-              </View>
+              </View>}
               {compact && <Pressable accessibilityRole="button" accessibilityLabel="إخفاء لوحة المفاتيح" onPress={hideKeyboard} hitSlop={8}
                 style={({ pressed }) => [styles.close, pressed && { opacity: 0.6 }]}>
                 <ChevronDown size={20} color={color.onHero} aria-hidden />
@@ -395,9 +401,9 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
               </Pressable>
             </View>
           </LinearGradient>
-          {!!strip && <Fold shown={stripShown} open={compact && !tight} testID="composer-strip">
+          {!!strip && <Fold shown={stripShown} open={compact && !condensed} testID="composer-strip">
             <View onLayout={(event) => { const height = Math.round(event.nativeEvent.layout.height); setStripHeight((current) => (current === height ? current : height)); }}>
-              <ComposerStrip strip={strip} labels={steps} current={step} still={!compact || tight} />
+              <ComposerStrip strip={strip} labels={steps} current={step} still={!compact || condensed} />
             </View>
           </Fold>}
           <KeyboardFocus.Provider value={reveal}>
@@ -431,7 +437,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
           </ComposerMode.Provider>
           </KeyboardFocus.Provider>
           {/* Floating, only the footer's own controls take touches: the fade above them lets the content be scrolled. */}
-          <View testID="composer-footer" pointerEvents={floating ? "box-none" : "auto"}
+          {!(strip?.deposit && condensed) && <View testID="composer-footer" pointerEvents={floating ? "box-none" : "auto"}
             onLayout={(event) => { const height = Math.round(event.nativeEvent.layout.height); setFooterHeight((current) => (current === height ? current : height)); }}
             style={[styles.footer, compact && styles.footerCompact, floating && styles.footerFloating]}>
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.footerSurface, surfaceFace]} />
@@ -440,7 +446,7 @@ export function ComposerFrame({ visible, origin, onExited, title, hero, heroAway
             </Animated.View>
             {docked && <Animated.View onLayout={(event) => measureAccessory(event.nativeEvent.layout.height)} exiting={FadeOut.duration(100).reduceMotion(ReduceMotion.System)}><Landing {...dockIn} testID="composer-accessory">{accessory}</Landing></Animated.View>}
             {footer}
-          </View>
+          </View>}
         </View>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, veil]}>
           <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />

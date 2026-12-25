@@ -1,21 +1,20 @@
 import { useLiveRevision } from "../services/liveBus";
-// «تسجيل دفعة» (owner, 6 December 2026): the captain records a transfer to the company (cash with a note, a postal
-// transfer with its receipt photo, Sham Cash with its notice photo) or a work expense, for the administration to confirm.
-// Journey: his balance and what still waits → the kind → the method → the amount → the photo and/or the note → «إرسال
-// للتأكيد» → a confirmation that nothing left his balance yet → the request in «قيد التأكيد», where he can cancel it;
-// the decision (approved, or rejected with the reason) shows on the same list. The server decides everything
-// (captain_payment_request_submit); a retry after a lost reply reuses the same id, so it never records twice.
+// «تسجيل دفعة». Only a server-enabled electronic transfer routes to tsa_payment. Its status and receipt
+// come from the original intent. Legacy transfers, postal receipts, cash and expenses keep their existing APIs.
+// A retry after a lost reply uses the same ID until the draft changes.
 // Motion: cards rise in, the chosen option fills with a short spring, the photo waits behind the NatureCare emblem, the
 // confirmation pops its check; reduced motion (the app's switch or the system's) shows each state at once.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Image, Linking, Modal, Pressable, ScrollView, TextInput, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { randomUUID } from "expo-crypto";
-import { api } from "../services/api";
+import type { TsaIntent } from "@naturecare/ui/src/shamCash";
+import { ManagedPaymentSheet, type PaymentSimulation } from "./ManagedPaymentSheet";
+import type { api as captainApi } from "../services/api";
 import { date, money } from "../domain/model";
 import {
   draftErrors, firstDraftError, noteLabel, noteNeed, notePlaceholder, parseAmount, proofFileName, proofHint, proofNeed, proofSubject,
-  requestKinds, requestRefusal, requestRoom, requestState, requestTabs, requestTitle, scopeLabels, showScope, submittedText,
+  applicableScope, requestKinds, requestRefusal, requestRoom, rowState, requestTabs, requestTitle, scopeLabels, showScope, submittedText,
   transferMethods, visibleRows,
   type DraftField, type PaymentProof, type PaymentRequestRow, type PaymentRequestsPage, type RequestDraft, type RequestKind,
   type RequestScope, type TransferMethod,
@@ -28,6 +27,8 @@ import { ShippingCamera, type CapturedPhoto } from "./ShippingCamera";
 import { FieldError, PillButton, Reveal, buzz, native, usePress, useStill } from "./ShippingKit";
 import { NatureLogoLoader, useShake } from "./ShippingMotion";
 
+export type RequestService = Pick<typeof captainApi,
+  "tsaPayment" | "paymentRequests" | "submitPaymentRequest" | "cancelPaymentRequest" | "paymentProofUrl" | "uploadPaymentProof">;
 type Photo = { phase: "idle" | "camera" | "uploading" | "done" | "failed"; local?: CapturedPhoto; proof?: PaymentProof; request?: string; message?: string };
 // The browser draws its own focus ring inside our bordered field; the field's border already shows the state.
 const webPlain = native ? null : ({ outlineStyle: "none" } as object);
@@ -71,7 +72,7 @@ function FieldTitle({ children, optional }: { children: string; optional?: boole
 
 /** The photo of the receipt, the notice or the invoice: camera, or a picture already on the phone (a Sham Cash
  *  screenshot), uploaded at once to private storage so sending stays quick and a retry reuses the same request id. */
-function ProofField({ draft, photo, setPhoto, readonly, error }: { draft: RequestDraft; photo: Photo; setPhoto: (p: Photo) => void; readonly: boolean; error?: string }) {
+function ProofField({ api, draft, photo, setPhoto, readonly, error }: { api: RequestService; draft: RequestDraft; photo: Photo; setPhoto: (p: Photo) => void; readonly: boolean; error?: string }) {
   const { colors } = useTheme();
   const shake = useShake();
   const alive = useRef(true);
@@ -156,14 +157,15 @@ function ProofField({ draft, photo, setPhoto, readonly, error }: { draft: Reques
 }
 
 /** One request in his list: what, how much, its state; a rejection's reason stands out; a pending one can be cancelled. */
-function RequestRow({ row, index, currency, hidden, readonly, onCancel, onProof }: {
+function RequestRow({ row, index, currency, hidden, readonly, onCancel, onProof, onOpen }: {
   row: PaymentRequestRow; index: number; currency: string; hidden: boolean; readonly: boolean;
+  onOpen: (row: PaymentRequestRow) => void;
   onCancel: (row: PaymentRequestRow) => Promise<void>; onProof: (proof: PaymentProof) => void;
 }) {
   const { colors } = useTheme();
-  const state = requestState(row.status);
+  const state = rowState(row);
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false);
-  const pending = row.status === "pending";
+  const pending = row.status === "pending" && !row.tsa_managed;
   return (
     <Stagger index={index} group="payment-requests">
       <Card testID={"payment-request-" + row.request_no} style={{ gap: 8 }}>
@@ -187,7 +189,10 @@ function RequestRow({ row, index, currency, hidden, readonly, onCancel, onProof 
             <Text style={{ flex: 1, fontSize: 13, color: colors.red }}><Text style={{ fontWeight: "700", color: colors.red }}>سبب الرفض: </Text>{row.reason}</Text>
           </View>
         ) : <Text style={{ fontSize: 12, color: colors.muted }}>{state.text}</Text>}
-        {(row.proof || pending) ? (
+        {row.tsa_managed ? (
+          <PillButton label={row.status === "approved" ? "عرض الإيصال" : row.status === "pending" ? "متابعة الحوالة" : "تفاصيل الحوالة"}
+            testID={"tsa-resume-" + row.request_no} icon={row.status === "pending" ? "wallet" : "receipt"} kind="outline" onPress={() => onOpen(row)} disabled={readonly} />
+        ) : (row.proof || pending) ? (
           <View style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
             {row.proof ? <PillButton label="عرض الصورة" icon="eye" kind="outline" onPress={() => row.proof && onProof(row.proof)} disabled={readonly} /> : null}
             {pending && !asking ? <PillButton testID={"payment-request-cancel-" + row.request_no} label="إلغاء الطلب" icon="x" kind="outline" onPress={() => setAsking(true)} disabled={readonly} /> : null}
@@ -203,7 +208,9 @@ function RequestRow({ row, index, currency, hidden, readonly, onCancel, onProof 
   );
 }
 
-export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = "رجوع إلى حسابي", onBack, onChanged, onBusy, onNotice }: {
+export function PaymentRequestsScreen({ api, simulation, currency, hidden, readonly, backLabel = "رجوع إلى حسابي", onBack, onChanged, onBusy, onNotice }: {
+  api: RequestService;
+  simulation?: PaymentSimulation;
   currency: string;
   hidden: boolean;
   readonly: boolean;
@@ -222,7 +229,11 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
   const [pulling, setPulling] = useState(false);
   const [tab, setTab] = useState<"pending" | "all">("pending");
   const [review,setReview]=useState(false);
-  const [draft, setDraft] = useState<RequestDraft>(() => blankDraft());
+  const [payment, setPayment] = useState<{ row: PaymentRequestRow } | { initial: TsaIntent } | null>(null);
+  const [source, setSource] = useState<"personal" | "other">("personal");
+  const [sender, setSender] = useState("");
+  const reviewed = useRef("");
+  const [draft, setDraft] = useState<RequestDraft>(() => simulation ? { ...blankDraft(), method: "shamcash", amount: "25000" } : blankDraft());
   const [photo, setPhoto] = useState<Photo>({ phase: "idle" });
   const [shown, setShown] = useState(false);
   const [sending, setSending] = useState(false);
@@ -246,17 +257,33 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
       if (!mounted.current||n!==read.current) return;
       setPage(next); setLoadError("");
     } catch (e) { if (mounted.current&&n===read.current) setLoadError(requestRefusal(e)); }
-  }, []);
+  }, [api]);
   useEffect(() => { let live = true; queueMicrotask(() => { if (live) void load(); }); return () => { live = false; }; }, [load,revision]);
 
   const balance = page?.balance;
-  const room = balance ? requestRoom(balance, draft.scope) : 0;
+  const scope = balance ? applicableScope(balance, draft.scope) : draft.scope;
+  const room = balance ? requestRoom(balance, scope) : 0;
   const method = draft.kind === "transfer" ? draft.method : null;
-  const need = proofNeed(draft.kind, method);
-  const draftNow = { ...draft, proof: photo.phase === "done" };
-  const live = shown ? draftErrors(draftNow, balance) : {};
+  const electronic = method === "shamcash" && page?.tsa_enabled === true;
+  const unavailable = electronic && page?.tsa_online !== true;
+  const unlinked = electronic && !page?.tsa_primary;
+  const requestLink = async () => {
+    if (readonly || submitting.current || !/^[A-Za-z0-9_-]{16,128}$/.test(sender.trim())) return;
+    submitting.current = true;
+    setSending(true); setRefusal("");
+    try {
+      await api.tsaPayment("link", { sender: sender.trim() });
+      await load();
+      setSender("");
+    } catch (e) { setRefusal(requestRefusal(e)); }
+    finally { submitting.current = false; if (mounted.current) setSending(false); }
+  };
+  const need = proofNeed(draft.kind, method, electronic);
+  const draftNow = { ...draft, scope, note: electronic ? "" : draft.note, proof: !electronic && photo.phase === "done" };
+  const live = shown ? draftErrors(draftNow, balance, electronic) : {};
   const value = parseAmount(draft.amount);
   const rows = page?.rows ?? [];
+  const reserved = electronic ? rows.find(r => r.tsa_managed && r.status === "pending" && r.scope === scope) : undefined;
   const pendingCount = rows.filter((r) => r.status === "pending").length;
   const list = visibleRows(rows, tab);
   const edit = (next: Partial<RequestDraft>) => {
@@ -268,7 +295,8 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
 
   async function send() {
     if (submitting.current || sending || readonly) return;
-    const found = draftErrors(draftNow, balance);
+    if (reserved) { setReview(false); setPayment({ row: reserved }); return; }
+    const found = draftErrors(draftNow, balance, electronic);
     setShown(true);
     if (photo.phase === "uploading") { setRefusal("انتظر حتى يكتمل رفع الصورة."); return; }
     const first = firstDraftError(found);
@@ -279,10 +307,30 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
       scroll.current?.scrollTo({ y: Math.max(0, formY.current - 12), animated: !still });
       return;
     }
-    if(!review){setReview(true);return}
+    const key = JSON.stringify([requestId.current, scope, electronic, source, page?.tsa_primary]);
+    if (unlinked || unavailable || (review && reviewed.current !== key)) {
+      setReview(false);
+      setRefusal("تغيّرت حالة الدفع. راجع الرصيد والطريقة قبل المتابعة.");
+      return;
+    }
+    if(!review){reviewed.current=key;setReview(true);return}
     submitting.current=true;
     setSending(true); setRefusal("");
     try {
+      if (electronic) {
+        const next = await api.tsaPayment("create", { kind: "captain", source, id: requestId.current, amount: value!, scope });
+        if (!mounted.current) return;
+        if (!next || next.kind !== "captain" || !next.id || next.scope !== scope || Number(next.amount) !== value)
+          throw Error("تعذّر التحقق من طلبك. راجع دفعاتك ولا تُعد التحويل.");
+        setPayment({ initial: next });
+        setTab(next.status === "pending" || next.status === "review" ? "pending" : "all");
+        setDraft(simulation ? { ...blankDraft(), method: "shamcash" } : blankDraft()); setPhoto({ phase: "idle" }); setShown(false); setDone(null);
+        requestId.current = randomUUID();
+        onChanged?.();
+        void load();
+        buzz("select");
+        return;
+      }
       const row = await api.submitPaymentRequest(requestId.current, draftNow, photo.proof?.id ?? null);
       if (!mounted.current) { onNotice?.(submittedText(row)); return; }
       buzz("success");
@@ -296,6 +344,7 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
     } catch (e) {
       const text = requestRefusal(e);
       if (!mounted.current) { onNotice?.(text, true); return; }
+      if (electronic) void load();
       shake.run(); buzz("error");
       setRefusal(text);
       AccessibilityInfo.announceForAccessibility?.(text);
@@ -361,7 +410,7 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
   }
 
   const b = page!.balance;
-  const blocked=sending||photo.phase==="uploading"||photo.phase==="camera";
+  const blocked=sending||photo.phase==="uploading"||photo.phase==="camera"||!!payment;
   const projection = !hidden && value!==null&&value<=room ? money(b.total-value,currency) : null;
   return (
     <FinanceWindow title="تسجيل دفعة" testID="payment-requests-screen" closeID="payment-requests-back" onBack={onBack} backLabel={backLabel} busy={blocked}>
@@ -384,18 +433,19 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
             <Reveal delay={still ? 0 : 60}>
               <View style={{ gap: 9 }} testID="payment-request-form">
                 <View style={[s.row,{gap:6}]}>
+                {simulation ? <Text style={{ flex: 1, color: colors.warning, fontWeight: "700" }}>محاكاة محلية · لا تحوّل أموالاً</Text> :
                 <View accessibilityRole="radiogroup" accessibilityLabel="نوع الطلب" style={[s.row,{flex:1,gap:3,flexWrap:"wrap",padding:3,borderRadius:14,backgroundColor:colors.bg}]}>
                   {requestKinds.map((k) => <Choice key={k.key} wide testID={"payment-kind-" + k.key} label={k.label} hint={k.hint} icon={k.icon} on={draft.kind === k.key}
                     onPress={() => { if(blocked||draft.kind===k.key)return; edit({ kind: k.key, method: k.key === "expense" ? null : draft.method }); setPhoto({ phase: "idle" }); setShown(false); }} />)}
-                </View>
+                </View>}
                 <Pressable testID="payment-history" accessibilityRole="button" onPress={()=>scroll.current?.scrollTo({y:listY.current,animated:!still})}
                   style={[s.row,{minWidth:48,minHeight:48,gap:3}]}><Icon name="receipt" size={15}/><Text style={{fontSize:13,fontWeight:"700",color:colors.primary}}>دفعاتي</Text>
                 </Pressable>
                 </View>
-                {draft.kind === "transfer" ? (
+                {!simulation && draft.kind === "transfer" ? (
                   <View style={{ gap: 8 }}>
                     <View accessibilityRole="radiogroup" accessibilityLabel="نوع العملية" style={[s.row,{gap:3,flexWrap:"wrap",padding:3,borderRadius:14,backgroundColor:colors.bg}]}>
-                      {transferMethods.map((m) => <Choice key={m.key} testID={"payment-method-" + m.key} label={m.label} hint={m.hint} icon={m.icon} on={draft.method === m.key}
+                      {transferMethods.map((m) => <Choice key={m.key} testID={"payment-method-" + m.key} label={m.label} hint={m.key === "shamcash" && page?.tsa_enabled ? "تحويل إلى الإدارة" : m.hint} icon={m.icon} on={draft.method === m.key}
                         onPress={() => { if (!blocked&&draft.method !== m.key) { edit({ method: m.key as TransferMethod }); setPhoto({ phase: "idle" }); } }} />)}
                     </View>
                     <FieldError message={fieldError("method") ?? ""} />
@@ -404,17 +454,49 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
                   null
                 )}
 
+                {unlinked && !reserved && <Reveal>
+                  <View style={{ padding: 14, gap: 10, backgroundColor: colors.soft, borderRadius: 16 }}>
+                    <Text style={{ fontWeight: "700" }}>اربط محفظتك الشخصية في شام كاش.</Text>
+                    <Text style={s.muted}>ستكون محفظتك الأساسية، وسنتحقق من دفعاتك منها تلقائياً دون رمز دفع أو رقم عملية.</Text>
+                    {!!page?.tsa_link && <Text>طلب توثيق العنوان المنتهي بـ {page.tsa_link.slice(-4)} قيد المراجعة. لا تحوّل الآن.</Text>}
+                    <TextInput testID="tsa-link-address" value={sender} onChangeText={setSender} autoCapitalize="none" autoCorrect={false}
+                      accessibilityLabel="عنوان محفظتي الشخصية" placeholder="عنوان محفظتي الشخصية" maxLength={128}
+                      style={{ backgroundColor: colors.warningFill, padding: 12, borderRadius: 12, color: colors.primary, textAlign: "left" }} />
+                    <PillButton label={page?.tsa_link ? "تعديل طلب الربط" : "إرسال طلب التوثيق"} icon="wallet" busy={sending}
+                      disabled={readonly || !/^[A-Za-z0-9_-]{16,128}$/.test(sender.trim())} onPress={() => void requestLink()} />
+                    <PillButton kind="outline" icon="refresh" label="تحديث حالة التوثيق" onPress={() => void load()} />
+                  </View>
+                </Reveal>}
+                {electronic && (!unlinked || reserved) && <Reveal>
+                  {!reserved && <View style={[s.row, {gap: 8, marginBottom: 8}]}>
+                    <Choice label="من محفظتي" testID="tsa-personal" icon="wallet" hint={"الأساسية · " + (hidden ? "••••" : page?.tsa_primary?.slice(-4))}
+                      on={source === "personal"} onPress={() => { setSource("personal"); requestId.current = randomUUID(); }} />
+                    <Choice label="من محفظة أخرى" testID="tsa-other" icon="transfer" hint="برمز دفع" on={source === "other"}
+                      onPress={() => { setSource("other"); requestId.current = randomUUID(); }} />
+                  </View>}
+                  <View style={[s.row, { gap: 8, padding: 11, backgroundColor: unavailable ? colors.warningFill : colors.soft, borderRadius: 14 }]}>
+                    <Icon name={unavailable ? "hourglass" : "wallet"} size={21} color={unavailable ? colors.warning : colors.primary} />
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={{ fontWeight: "700" }}>{reserved ? "دفعة قائمة · " + scopeLabels[scope] : unavailable ? "التحقق متوقّف مؤقتاً" : "دفعة إلى محفظة الإدارة"}</Text>
+                      <Text style={s.muted}>{reserved ? rowState(reserved).text : unavailable
+                        ? "لا تحوّل الآن. إن أرسلت المبلغ فتابع طلبك من دفعاتي."
+                        : source === "personal" ? "سجّل الدفعة قبل التحويل من محفظتك الأساسية. لا يلزم رمز أو رقم عملية."
+                        : "استخدم المحفظة بإذن صاحبها وأضف رمز الدفعة في الملاحظات. لن تُربط هذه المحفظة بحسابك."}</Text>
+                      {unavailable && <PillButton kind="outline" icon="refresh" label="تحديث الحالة" onPress={() => void load()} />}
+                    </View>
+                  </View>
+                </Reveal>}
                 {showScope(b) ? (
                   <View style={{ gap: 8 }}>
                     <FieldTitle>يُخصم من</FieldTitle>
                     <View accessibilityRole="radiogroup" style={{ flexDirection: "row-reverse", gap: 8, flexWrap: "wrap" }}>
                       {(["delivery", "shipping"] as RequestScope[]).map((k) => <Choice key={k} wide label={scopeLabels[k]} icon={k === "shipping" ? "truck" : "box"}
-                        hint={hidden ? undefined : money(k === "shipping" ? b.shipping : b.delivery, currency)} on={draft.scope === k} onPress={() => !blocked&&edit({ scope: k })} />)}
+                        hint={hidden ? undefined : money(k === "shipping" ? b.shipping : b.delivery, currency)} on={scope === k} onPress={() => !blocked&&edit({ scope: k })} />)}
                     </View>
                   </View>
                 ) : null}
 
-                <Animated.View style={{ gap: 6, transform: [{ translateX: fieldError("amount") ? shake.x : 0 }] }}>
+                {!reserved && <Animated.View style={{ gap: 6, transform: [{ translateX: fieldError("amount") ? shake.x : 0 }] }}>
                   <View style={[s.row,{justifyContent:"space-between",gap:6,flexWrap:"wrap"}]}>
                     <FieldTitle>قيمة الدفعة</FieldTitle>
                     {room>0&&!hidden&&<Pressable testID="payment-amount-all" accessibilityRole="button" accessibilityLabel={"كامل المتاح "+money(room,currency)}
@@ -432,19 +514,19 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
                   <View style={[s.row,{backgroundColor:colors.soft,minHeight:38,borderRadius:11,padding:7,gap:6}]}>
                     <Icon name="hourglass" size={15}/>
                     <Text accessibilityLiveRegion="polite" style={{flex:1,fontSize:13,color:!hidden&&value!==null&&value>room?colors.red:colors.primary}}>
-                      {projection?"إجمالي العهدة بعد اعتمادها · "+projection:!hidden&&value!==null&&value>room?"تجاوزت المتاح بـ "+money(value-room,currency):"يبقى الرصيد كما هو حتى موافقة الإدارة"}
+                      {projection?"إجمالي العهدة بعد اعتمادها · "+projection:!hidden&&value!==null&&value>room?"تجاوزت المتاح بـ "+money(value-room,currency):electronic?"يُخصم المبلغ عند مطابقة الحوالة":"يبقى الرصيد كما هو حتى موافقة الإدارة"}
                     </Text>
                   </View>
                   <FieldError message={fieldError("amount") ?? ""} />
-                </Animated.View>
+                </Animated.View>}
 
                 {need !== "none" ? (
                   <View style={{ gap: 6 }}>
-                    <ProofField draft={draft} photo={photo} setPhoto={setPhoto} readonly={readonly || sending} error={fieldError("proof")} />
+                    <ProofField api={api} draft={draft} photo={photo} setPhoto={setPhoto} readonly={readonly || sending} error={fieldError("proof")} />
                   </View>
                 ) : null}
 
-                {(draft.kind === "expense" || draft.method) ? (
+                {!electronic && (draft.kind === "expense" || draft.method) ? (
                   <View style={{ gap: 6 }}>
                     <FieldTitle optional={noteNeed(draft.kind, method) === "optional"}>{noteLabel(draft.kind, method)}</FieldTitle>
                     <TextInput testID="payment-note" accessibilityLabel={noteLabel(draft.kind, method)} accessibilityHint={fieldError("note")} value={draft.note}
@@ -491,7 +573,7 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
             </View>
             <SegmentTabs value={tab} onChange={setTab} items={requestTabs.map((t) => ({ key: t.key, label: t.label, badge: t.key === "pending" ? pendingCount : rows.length }))} />
             {list.length ? list.map((row, i) => (
-              <RequestRow key={row.id} row={row} index={i} currency={currency} hidden={hidden} readonly={readonly} onCancel={cancel} onProof={(p) => void openProof(p)} />
+              <RequestRow key={row.id} row={row} index={i} currency={currency} hidden={hidden} readonly={readonly || blocked} onOpen={row => setPayment({ row })} onCancel={cancel} onProof={(p) => void openProof(p)} />
             )) : (
               <Card style={{ alignItems: "center", gap: 8, paddingVertical: 24 }}>
                 <Icon name="inbox" size={32} color={colors.muted} />
@@ -504,27 +586,39 @@ export function PaymentRequestsScreen({ currency, hidden, readonly, backLabel = 
         </ScrollView>
       </PullRefresh>
       <View style={[s.sheetFooter,s.row,{gap:7,paddingVertical:9}]}>
-        <PillButton testID="payment-request-send" label={sending?"جارٍ الإرسال…":draft.kind==="expense"?"مراجعة المصروف":"مراجعة الدفعة"} icon="check" busy={sending}
-          disabled={readonly||blocked} onPress={()=>void send()} grow/>
+        <PillButton testID="payment-request-send" label={reserved?"متابعة الدفعة الحالية":sending?"جارٍ الإرسال…":draft.kind==="expense"?"مراجعة المصروف":"مراجعة الدفعة"} icon="check" busy={sending}
+          disabled={readonly||blocked||((unavailable || unlinked) && !reserved)} onPress={()=>void send()} grow/>
         {onBack&&<Pressable accessibilityRole="button" onPress={onBack} disabled={blocked} style={[s.row,{gap:5,paddingHorizontal:18,minHeight:48,borderRadius:14,backgroundColor:colors.soft}]}>
           <Icon name="back" size={16}/><Text style={{color:colors.primary,fontWeight:"700"}}>رجوع</Text>
         </Pressable>}
       </View>
-      {review&&<Modal visible transparent onRequestClose={()=>{if(!sending)setReview(false);}}>
+      {(review || payment) && <Modal visible transparent onRequestClose={() => {
+        if (!submitting.current) { setReview(false); setPayment(null); }
+      }}>
+        {payment ? <ManagedPaymentSheet request={api.tsaPayment} simulation={simulation} source={payment} hidden={hidden} readonly={readonly}
+          onClose={() => {
+            setPayment(null);
+            scroll.current?.scrollTo({ y: listY.current, animated: !still });
+          }}
+          onUpdated={() => {
+            setTab("all"); onChanged?.(); void load();
+          }} /> :
         <Sheet title="مراجعة الدفعة" edge closeDisabled={sending} onClose={()=>setReview(false)}>
-          <Text style={{fontWeight:"700"}}>{draft.kind==="expense"?"مصاريف عمل":transferMethods.find(m=>m.key===method)?.label} · {scopeLabels[draft.scope]}</Text>
+          <Text style={{fontWeight:"700"}}>{draft.kind==="expense"?"مصاريف عمل":transferMethods.find(m=>m.key===method)?.label} · {scopeLabels[scope]}</Text>
           <Text style={{fontSize:24,fontWeight:"700"}}>{hidden?"••••":money(value??0,currency)}</Text>
-          {!!draft.note&&<Text>{draft.note}</Text>}
+          {!!draftNow.note&&<Text>{draftNow.note}</Text>}
           {draftNow.proof&&<Text>الصورة مرفقة</Text>}
           {projection&&<Text style={{color:colors.primary,fontWeight:"700"}}>العهدة بعد اعتماد الدفعة · {projection}</Text>}
-          <Text style={s.muted}>يبقى الرصيد كما هو حتى موافقة الإدارة.</Text>
+          <Text style={s.muted}>{electronic
+            ? source === "personal" ? "حوّل من محفظتك الأساسية فقط بعد تسجيل الدفعة. الخصم تلقائي عند المطابقة." : "بعد تجهيز الرمز، أضفه إلى ملاحظات شام كاش عند التحويل. يُخصم المبلغ بعد المطابقة فقط."
+            : "يبقى الرصيد كما هو حتى موافقة الإدارة."}</Text>
           <View style={[s.row,{gap:8}]}>
-            <PillButton label="إرسال للتأكيد" testID="payment-review-confirm" grow icon="checkc" busy={sending} disabled={readonly||sending} onPress={()=>void send()}/>
+            <PillButton label={electronic ? source === "personal" ? "تسجيل الدفعة" : "تجهيز رمز الدفع" : "إرسال للتأكيد"} testID="payment-review-confirm" grow icon="checkc" busy={sending} disabled={readonly||sending} onPress={()=>void send()}/>
             <Pressable accessibilityRole="button" disabled={sending} onPress={()=>setReview(false)} style={{minHeight:48,justifyContent:"center",paddingHorizontal:15}}>
               <Text style={{fontWeight:"700",color:colors.primary}}>تعديل</Text>
             </Pressable>
           </View>
-        </Sheet>
+        </Sheet>}
       </Modal>}
     </FinanceWindow>
   );

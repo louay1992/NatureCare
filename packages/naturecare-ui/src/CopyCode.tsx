@@ -20,9 +20,9 @@ export function readableCode(code: string): string {
   return text.replace(/(.{4})(?=.)/g, "$1 ");
 }
 
-export function CopyCode({ label, code, onCopy, mode = "copy", copyLabel = mode === "share" ? "مشاركة" : "نسخ", copiedLabel = "تم النسخ",
+export function CopyCode({ label, code, exact, onCopy, mode = "copy", copyLabel = mode === "share" ? "مشاركة" : "نسخ", copiedLabel = "تم النسخ",
   failedLabel = mode === "share" ? "تعذّرت المشاركة. اضغطي مطوّلاً على الرمز لتحديده." : "تعذّر النسخ. اضغطي مطوّلاً على الرمز لتحديده.", hint, testID }: {
-  label: string; code: string; onCopy: (code: string) => boolean | Promise<boolean>; mode?: "copy" | "share"; copyLabel?: string; copiedLabel?: string; failedLabel?: string; hint?: string; testID?: string;
+  label: string; code: string; exact?: boolean; onCopy: (code: string) => boolean | Promise<boolean>; mode?: "copy" | "share"; copyLabel?: string; copiedLabel?: string; failedLabel?: string; hint?: string; testID?: string;
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
@@ -45,8 +45,8 @@ export function CopyCode({ label, code, onCopy, mode = "copy", copyLabel = mode 
     timer.current = setTimeout(() => setState("idle"), ok ? 1600 : 4000);
   };
   const copied = state === "copied";
-  const shown = readableCode(code);
-  const long = shown.length > 16;
+  const shown = exact ? code : readableCode(code);
+  const long = shown.length > (exact ? 8 : 16);
   return (
     <View testID={testID} style={{ gap: 6 }}>
       <T size={12} color={theme.inkSoft}>{label}</T>

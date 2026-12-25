@@ -230,7 +230,11 @@ function createInvestFixture(earnings) {
       d.confirmed_amount = amount ?? d.amount;
       if (d.cash) { d.cash.confirmed_at = new Date().toISOString(); if (amount && amount !== d.amount) d.cash.difference_reason = "استُلم مبلغ مختلف عن المطلوب"; }
       if (d.shamcash) d.shamcash.reviewed_at = new Date().toISOString();
-      d.entry_id = post(d.cash ? "cash_deposit" : "shamcash_deposit", d.confirmed_amount, "deposit", d.id, d.reference).id;
+      if (d.financial) {
+        earnings.balance += d.confirmed_amount;
+        earnings.entries.unshift({ id: 10000 + d.deposit_no, kind: "courier_deposit", amount: d.confirmed_amount, at: d.cash.confirmed_at });
+        d.entry_id = earnings.entries[0].id;
+      } else d.entry_id = post(d.cash ? "cash_deposit" : "shamcash_deposit", d.confirmed_amount, "deposit", d.id, d.reference).id;
       this.touch(d, "confirmed", "confirmed", d.cash ? "استلم الكابتن المبلغ" : "تأكد التحويل", null, d.cash ? "captain" : "admin");
     },
     reverse(id, reason) {
@@ -276,6 +280,14 @@ function createInvestFixture(earnings) {
         { id: "area-jamiliyeh", name: "الجميلية", province: "حلب" }], contact: { name: "ليلى حسن", phone: "0912345678" }, last_area_id: "area-mazzeh" },
       shamcash: { enabled: state.features.shamcash && !halted(), min: 5000, max: null },   // no upper limit set
       open: { cash: state.deposits.filter((d) => d.channel === "captain_cash" && d.status === "pending").length, shamcash: state.deposits.filter((d) => d.channel === "shamcash" && pendingDeposits().includes(d)).length } }),
+    financial_cash_deposit: (input, j) => {
+      if (state.role !== "marketer") return refuse(j, "هذه الخدمة للمسوّقة فقط");
+      const row = calls.invest_cash_deposit_submit(input, j);
+      if (!row) return row;
+      const d = state.admin.deposit(row.id);
+      d.financial = true;
+      return depositJson(d);
+    },
     invest_cash_deposit_submit: ({ p_id, p_amount, p_area, p_name, p_phone, p_note }, j) => once(j, p_id, [p_amount, p_area, p_name, p_phone, p_note], () => {
       if (state.deposits.some((d) => d.channel === "captain_cash" && d.status === "pending")) return refuse(j, "لديكِ طلب إيداع نقدي مفتوح."), null;
       const no = ++state.depositNo, at = new Date().toISOString();
@@ -411,7 +423,11 @@ function createInvestFixture(earnings) {
       return true;
     }
     if (name === "earnings_my_statement") { j(earnings); return true; }
-    if (!name.startsWith("invest_")) return false;
+    if (name === "tsa_payment" && JSON.parse(r.request().postData() || "{}").p_action === "list") {
+      j({ enabled: state.role === "marketer", items: [] });
+      return true;
+    }
+    if (!name.startsWith("invest_") && name !== "financial_cash_deposit") return false;
     // A server older than the app has none of these functions.
     if (state.mode === "missing") return false;
     const input = JSON.parse(r.request().postData() || "{}");
