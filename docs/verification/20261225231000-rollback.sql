@@ -2,7 +2,8 @@
 -- migration first (20261225233000, 232000, 231000, 230000). Tested by tests/pricing-showcase-rollback.test.cjs.
 -- Her account's templates leave with their table: the installed apps keep their own copies on the device. Export
 -- naturecare_private.seller_pricing_templates first when they must be kept. Every price stays, and the last batch can still
--- be undone by an installed app.
+-- be undone by an installed app, unless it priced a product under a company offer: that app's undo reads products without an
+-- offer only, so it answers that the offer changed and writes nothing.
 begin;
 set local lock_timeout = '5s';
 
