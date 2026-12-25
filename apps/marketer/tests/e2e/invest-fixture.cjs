@@ -141,7 +141,7 @@ function createInvestFixture(earnings) {
     const eligible = state.mode === "open";
     const active = state.positions.filter((p) => p.status === "active" || p.status === "held");
     const sum = (key) => active.reduce((n, p) => n + p.progress[key], 0);
-    return { enabled: true, eligible, reason: eligible ? null : state.reason, role: state.role, currency: CURRENCY, features: state.features,
+    return { enabled: true, eligible, reason: eligible ? null : state.reason, role: state.role, currency: CURRENCY, features: state.features, financial_deposit: state.financialDeposit,
       wallet: state.mode === "ineligible" ? { available: 0, held: 0, active_principal: 0, recovered_principal: 0, realized_profit: 0, withdrawable: 0, pending_deposits: 0, pending_deposit_count: 0 } : wallet(),
       financial: { available: earnings.balance },
       positions: { active: active.length, completed: state.positions.length - active.length, pieces_waiting: sum("waiting"), pieces_reserved: sum("reserved"), pieces_awaiting_settlement: sum("awaiting_settlement"), pieces_settled: sum("settled") },
@@ -281,7 +281,7 @@ function createInvestFixture(earnings) {
       shamcash: { enabled: state.features.shamcash && !halted(), min: 5000, max: null },   // no upper limit set
       open: { cash: state.deposits.filter((d) => d.channel === "captain_cash" && d.status === "pending").length, shamcash: state.deposits.filter((d) => d.channel === "shamcash" && pendingDeposits().includes(d)).length } }),
     financial_cash_deposit: (input, j) => {
-      if (state.role !== "marketer") return refuse(j, "هذه الخدمة للمسوّقة فقط");
+      if (state.role !== "marketer" && !(state.role === "supervisor" && state.financialDeposit)) return refuse(j, "الحساب غير مؤهل للإيداع");
       const row = calls.invest_cash_deposit_submit(input, j);
       if (!row) return row;
       const d = state.admin.deposit(row.id);
@@ -424,7 +424,7 @@ function createInvestFixture(earnings) {
     }
     if (name === "earnings_my_statement") { j(earnings); return true; }
     if (name === "tsa_payment" && JSON.parse(r.request().postData() || "{}").p_action === "list") {
-      j({ enabled: state.role === "marketer", items: [] });
+      j({ enabled: state.role === "marketer" || (state.role === "supervisor" && state.financialDeposit), items: [] });
       return true;
     }
     if (!name.startsWith("invest_") && name !== "financial_cash_deposit") return false;

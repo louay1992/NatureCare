@@ -71,7 +71,7 @@ export async function uploadProof(path: string, bytes: ArrayBuffer, mime: string
   return result.data.path;
 }
 
-// Only the two marketer entry points use this destination. Captain dispatch remains the existing queue.
+// Both entry points use the same financial destination for marketers and supervisors. Captain dispatch remains the existing queue.
 export const financialCourier = {
   async read() {
     const { cash, open } = await investApi.depositOptions();

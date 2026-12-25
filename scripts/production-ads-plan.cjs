@@ -312,6 +312,7 @@ const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /
 laterConsoleFiles.push('20261225140000_tsa_incoming.sql', '20261225141000_tsa_accounting.sql');
 // The console's second live part builds on the first (20261224040000) and reads the leadership tables (20261214022000).
 laterConsoleFiles.push('20261225220000_console_live_stock.sql');
+laterConsoleFiles.push('20261225221000_supervisor_financial_deposit.sql');
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
   'ads_receipts', 'ads_action_requests', 'ads_page_events', 'ads_order_attribution', 'ads_meta_attempts',

@@ -23,7 +23,7 @@ import { space, touch } from "../../design/tokens";
 import { LiveBrandMark } from "../BrandLogo";
 import { InvestIntro } from "../plus/Intros";
 import { IconButton } from "../storefront/controls";
-import { limitedHome, stoppedHome } from "./gate";
+import { financialDeposit, limitedHome, stoppedHome } from "./gate";
 import { pendingDecisionsNote, positionsCount, requestsCount, WALLET_NAME } from "./labels";
 import { EntryRow, FigureTile, LoadProblem, money, Panel, rtl, SectionTitle, spokenMoney, StaleNote } from "./parts";
 import type { InvestRoute } from "./routes";
@@ -107,7 +107,7 @@ export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing,
   // the available money out; nothing that brings new money in is offered (the server refuses it anyway).
   const limited = limitedHome(home);
   const stopped = stoppedHome(home);
-  const canDeposit = !limited && (home.role === "marketer" || features.cash_deposit || features.shamcash);
+  const canDeposit = !limited && (financialDeposit(home) || features.cash_deposit || features.shamcash);
   const pieces = progressModel(home.positions ? {
     waiting: home.positions.pieces_waiting, reserved: home.positions.pieces_reserved,
     awaiting_settlement: home.positions.pieces_awaiting_settlement, settled: home.positions.pieces_settled,

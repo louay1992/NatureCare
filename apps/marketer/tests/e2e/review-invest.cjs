@@ -251,6 +251,7 @@ async function journey({ page, shot, fixture }) {
   const wallet = () => fixture.walletNow();
 
   if (supervisor) fixture.role = "supervisor";
+  fixture.financialDeposit = !supervisor || process.env.INVEST_LEGACY !== "1";
   await login();
   if (process.env.INVEST_GALLERY_TOUR === "1" && !supervisor) { await galleryTour(); return; }
 
@@ -447,7 +448,7 @@ async function journey({ page, shot, fixture }) {
   // ---- A cash deposit through the captain: a request, never a balance, until the captain confirms.
   const availableBeforeDeposits = wallet().available;
   await id("invest-action-deposit").click();
-  if (!supervisor) {
+  if (fixture.financialDeposit) {
     // Both entry points now credit the financial account. Only a separate transfer funds investment.
     const financialBefore = financial();
     await seen("invest-deposit-channel");
@@ -491,7 +492,7 @@ async function journey({ page, shot, fixture }) {
     assert.equal(wallet().available, availableBeforeDeposits);
     await says("invest-available", fmt(availableBeforeDeposits));
   } else {
-    // The supervisor still uses both legacy investment channels, including proof and correction.
+    // Compatibility rehearsal against the previous server (INVEST_ROLE=supervisor INVEST_LEGACY=1).
     await seen("invest-deposit-channels");
     await look("deposit-channels");
     await id("invest-channel-cash").click();
