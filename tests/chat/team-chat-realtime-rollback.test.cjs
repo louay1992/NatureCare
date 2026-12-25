@@ -53,7 +53,8 @@ test('team chat realtime rollback | nothing of C1 is left and the captain polici
   const expressGrants=async db=>(await db.query(`select p.oid::regprocedure::text f,has_function_privilege('authenticated',p.oid,'execute') a,
    has_function_privilege('anon',p.oid,'execute') n from pg_proc p join pg_namespace s on s.oid=p.pronamespace
    where s.nspname='public' and p.proname in ('express_my_order','express_areas') order by 1`)).rows;
-  // The console's signals (20261224040000) are built on C1, so their rollback comes first.
+  // The console's signals (20261225090000, then 20261224040000) are built on C1, so their rollbacks come first.
+  await full.exec(fs.readFileSync(path.join(root,'docs/verification/console-stock-rollback.sql'),'utf8'));
   await full.exec(fs.readFileSync(path.join(root,'docs/verification/console-realtime-rollback.sql'),'utf8'));
   await full.exec(fs.readFileSync(path.join(root,'docs/verification/team-chat-realtime-rollback.sql'),'utf8'));
   const rolled=await state(full);
