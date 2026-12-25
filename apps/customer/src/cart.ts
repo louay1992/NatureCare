@@ -53,6 +53,8 @@ export type CartAction =
   | { type: "add"; line: CartLine; max: number }
   | { type: "set"; key: string; qty: number; max: number }
   | { type: "remove"; key: string }
+  /** «تراجع»: a removed line comes back where it was. Added again meanwhile, it stays as she left it. */
+  | { type: "restore"; line: CartLine; at: number }
   | { type: "replace"; cart: Cart }
   | { type: "clear" };
 
@@ -75,6 +77,12 @@ export function cartReducer(cart: Cart, action: CartAction, now = Date.now()): C
       return touch(cart.lines.map((l) => (lineKey(l) === action.key ? { ...l, qty: Math.min(action.qty, action.max) } : l)));
     }
     case "remove": return touch(cart.lines.filter((l) => lineKey(l) !== action.key));
+    case "restore": {
+      if (cart.lines.some((l) => lineKey(l) === lineKey(action.line)) || cart.lines.length >= MAX_LINES) return cart;
+      const lines = [...cart.lines];
+      lines.splice(Math.min(Math.max(0, action.at), lines.length), 0, action.line);
+      return touch(lines);
+    }
     case "replace": return action.cart;
     case "clear": {
       const { aside: _dropped, ...rest } = touch([]);

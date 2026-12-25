@@ -5,6 +5,7 @@
 // and switching tabs are near-instant: the cards are simply there; only the tabs' pill slides.
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Platform, View, type ListRenderItem } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarCheck, CalendarClock, ChevronLeft, ClipboardList, LogIn, WifiOff } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { Segmented } from "@naturecare/ui/src/Segmented";
@@ -14,6 +15,7 @@ import { StatePanel } from "@naturecare/ui/src/StatePanel";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import type { StoreLine } from "../account";
 import { arDigits, damascusDate, money, piecesText } from "../format";
+import { underBar } from "../identity";
 import { appointmentWords, cardAction, emptyWords, returnsBadge, summaryText, TAB_LABELS, type OrderCard } from "../orders";
 import { PageHeader, StageLine, tabular } from "../orderParts";
 import { ORDER_TABS, type OrdersTab } from "../route";
@@ -38,11 +40,12 @@ const LIST_MAX = 760;
 
 export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, back, signIn, store, shop, restoreScroll, name }: {
   tab: OrdersTab; setTab: (tab: OrdersTab) => void; state: ListState; retry: () => void; loadMore: () => void;
-  openOrder: (id: string) => void; back: () => void; signIn: () => void; store: StoreLine | null; shop: () => void;
+  openOrder: (id: string) => void; /** Absent when the bottom bar is there. */ back?: () => void; signIn: () => void; store: StoreLine | null; shop: () => void;
   /** Back to the list, or a reload: return to where she was in this tab. */
   restoreScroll: boolean; name?: string;
 }) {
   const theme = useUITheme();
+  const under = underBar(useSafeAreaInsets().bottom);
   const list = useRef<FlatList<OrderCard>>(null);
   // Where to put the list once its cards are tall enough: where she was (Back, a reload), or a tab's own place.
   const [first] = useState(() => (restoreScroll ? readScroll(tab) || null : null));
@@ -69,7 +72,7 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
     <Column style={{ maxWidth: LIST_MAX, gap: 12, paddingTop: 4, paddingBottom: 12 }}>
       <PageHeader title="طلباتي" subtitle={[name, store?.display_name].filter(Boolean).join("، ") || "\u00a0"} back={back}
         backLabel={store ? `رجوع إلى ${store.display_name}` : "رجوع"} testID="orders" />
-      {/* The store has no «حسابي» yet: her notifications live here, under the title (docs/customer-app-plan.ar.md §4.4). */}
+      {/* Beside what they are about; the same switch is in «حسابي». */}
       <PushSettingsRow active={signedIn} />
       <Segmented label="عرض الطلبات" value={tab} onChange={setTab} maxInTrack={4} testID="orders-tabs"
         options={ORDER_TABS.map((key) => ({ key, label: TAB_LABELS[key], testID: `orders-tab-${key}` }))} />
@@ -98,7 +101,7 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
   if (state.phase !== "ready") {
     return (
       <FlatList data={[] as OrderCard[]} renderItem={() => null} ListHeaderComponent={header} testID="orders"
-        ListEmptyComponent={<Column style={{ maxWidth: LIST_MAX }}>{body}</Column>} contentContainerStyle={{ paddingBottom: 32 }} />
+        ListEmptyComponent={<Column style={{ maxWidth: LIST_MAX }}>{body}</Column>} contentContainerStyle={{ paddingBottom: under }} />
     );
   }
   const empty = emptyWords(tab, store?.display_name ?? null);
@@ -107,7 +110,7 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
       ListHeaderComponent={header} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
       onScroll={(e) => keepScroll(tab, e.nativeEvent.contentOffset.y)} scrollEventThrottle={32} onContentSizeChange={onContent}
       accessibilityLabel={`طلباتي، ${TAB_LABELS[tab]}`}
-      contentContainerStyle={{ paddingBottom: 32 }}
+      contentContainerStyle={{ paddingBottom: under }}
       ItemSeparatorComponent={Gap}
       ListEmptyComponent={
         <Column style={{ maxWidth: LIST_MAX }}>

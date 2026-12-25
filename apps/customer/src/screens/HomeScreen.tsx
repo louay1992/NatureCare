@@ -12,7 +12,13 @@ import { Column, PrimaryButton, T } from "../ui";
 // assembles and the content rises right behind it. Later returns (Back from a store, a wrong code) show it in place.
 let doorSeen = false;
 
-export function HomeScreen({ openStore, unknown, openOrders }: { openStore: (code: string) => void; unknown?: boolean;
+/** Between the icon's tap and her store: the logo, for the moment it takes to know which store is hers. */
+export function Launching() {
+  return <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }} testID="launching" accessibilityLabel="نفتح معرضك"><AnimatedLogo size={96} mode="wait" label="" once="customer-launch" /></View>;
+}
+
+export function HomeScreen({ openStore, unknown, openOrders, last }: { openStore: (code: string) => void; unknown?: boolean;
+  /** The store this device opened last, to go back to it without its code. */ last?: { code: string; name: string } | null;
   /** «طلباتي», for someone signed in on this device. */
   openOrders?: () => void }) {
   const theme = useUITheme();
@@ -50,6 +56,7 @@ export function HomeScreen({ openStore, unknown, openOrders }: { openStore: (cod
           <Animated.View style={button}>
             <PrimaryButton label="افتح المعرض" onPress={() => openStore(clean)} disabled={!valid} testID="home-open" />
           </Animated.View>
+          {last && <PrimaryButton tone="soft" label={`العودة إلى معرض ${last.name}`} onPress={() => openStore(last.code)} testID="home-last" />}
           {openOrders && <PrimaryButton tone="soft" label="طلباتي" onPress={openOrders} testID="home-orders" />}
         </Column>
       </ScrollView>

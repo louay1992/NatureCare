@@ -1,6 +1,6 @@
 // Small pieces the store's screens share, on top of the kit (@naturecare/ui): the page frame, buttons, chips, the search
 // field, her photos, and the honest line that says what this build is.
-import React, { useEffect, useState, type ReactNode } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, Pressable, TextInput, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Search, X } from "lucide-react-native";
@@ -11,6 +11,7 @@ import { landRun } from "@naturecare/ui/src/readableFade";
 import { NatureCareFlower } from "@naturecare/ui/src/Flower";
 import { photoUrl } from "./api";
 import { config } from "./config";
+import { leaf, round } from "./identity";
 
 export { T, rtlRow };
 
@@ -46,7 +47,7 @@ export function PrimaryButton({ label, onPress, disabled, icon, testID, hint, to
   const soft = tone === "soft";
   return (
     <Press onPress={onPress} label={label} hint={hint} disabled={disabled} testID={testID}
-      style={{ minHeight: 52, borderRadius: 999, paddingHorizontal: 20, backgroundColor: soft ? theme.brandSoft : theme.brand, alignItems: "center" }}>
+      style={{ minHeight: 52, ...leaf(round.button + 2), paddingHorizontal: 20, backgroundColor: soft ? theme.brandSoft : theme.brand, alignItems: "center" }}>
       <View style={[rtlRow, { gap: 8, justifyContent: "center" }]}>
         {icon}
         <T size={16} bold center color={soft ? theme.brand : theme.onBrand}>{label}</T>
@@ -61,8 +62,7 @@ export function IconButton({ label, onPress, children, testID, tone = "surface" 
   const theme = useUITheme();
   return (
     <Press onPress={onPress} label={label} testID={testID}
-      style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", backgroundColor: tone === "glass" ? "rgba(255,250,240,0.92)" : theme.surface,
-        borderWidth: tone === "glass" ? 0 : 1, borderColor: theme.line }}>
+      style={{ width: 44, height: 44, ...leaf(16), alignItems: "center", backgroundColor: tone === "glass" ? "rgba(255,255,255,0.94)" : theme.surfaceAlt }}>
       {children}
     </Press>
   );
@@ -72,22 +72,26 @@ export function Chip({ label, selected, onPress, testID }: { label: string; sele
   const theme = useUITheme();
   return (
     <Press onPress={onPress} label={label} selected={selected} testID={testID}
-      style={{ minHeight: 40, borderRadius: 999, paddingHorizontal: 14, borderWidth: 1, borderColor: selected ? theme.brand : theme.line,
+      style={{ minHeight: 44, ...leaf(round.button), paddingHorizontal: 14, borderWidth: 1, borderColor: selected ? theme.brand : theme.line,
         backgroundColor: selected ? theme.brand : theme.surface }}>
       <T size={14} bold={selected} color={selected ? theme.onBrand : theme.ink} numberOfLines={1}>{label}</T>
     </Press>
   );
 }
 
-export function SearchField({ value, onChange, placeholder, testID }: { value: string; onChange: (v: string) => void; placeholder: string; testID?: string }) {
+export function SearchField({ value, onChange, placeholder, testID, submit, take }: { value: string; onChange: (v: string) => void; placeholder: string; testID?: string; submit?: () => void;
+  /** She was typing in another page's field when this one took its place: the keyboard stays up. */ take?: boolean }) {
   const theme = useUITheme();
   const [focused, setFocused] = useState(false);
+  const field = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [first] = useState(take);
+  useLayoutEffect(() => { if (first) field.current?.focus(); }, [first]);
   return (
-    <View style={[rtlRow, { gap: 8, minHeight: 48, borderRadius: 999, paddingHorizontal: 14, backgroundColor: theme.surface,
-      borderWidth: focused ? 2 : 1, borderColor: focused ? theme.brand : theme.line }]}>
+    <View style={[rtlRow, { gap: 8, height: 48, ...leaf(round.field), paddingHorizontal: focused ? 12 : 13, backgroundColor: theme.surfaceAlt,
+      borderWidth: focused ? 2 : 1, borderColor: focused ? theme.brand : theme.surfaceAlt }]}>
       <Search size={20} color={theme.inkSoft} />
-      <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={theme.inkSoft} testID={testID}
-        accessibilityLabel={placeholder} returnKeyType="search" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      <TextInput ref={field} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={theme.inkSoft} testID={testID}
+        accessibilityLabel={placeholder} returnKeyType="search" enterKeyHint="search" autoCorrect={false} onSubmitEditing={submit} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         style={{ flex: 1, minWidth: 0, width: "100%", minHeight: 44, fontSize: 16, color: theme.ink, textAlign: "right", writingDirection: "rtl",
           fontFamily: theme.font.regular, outlineStyle: "none" } as never} />
       {!!value && <Pressable onPress={() => onChange("")} accessibilityRole="button" accessibilityLabel="مسح البحث" hitSlop={10}

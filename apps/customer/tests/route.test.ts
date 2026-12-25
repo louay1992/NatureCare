@@ -93,7 +93,7 @@ test("signing in from an order link comes back to that order", () => {
 });
 
 test("the store's new places: sections, account, saved products and the conversation", async () => {
-  const { tabOf, codeOf, isList } = await import("../src/route.ts");
+  const { tabOf, codeOf, isList, isRoot } = await import("../src/route.ts");
   for (const kind of ["sections", "account", "saved"] as const) {
     assert.deepEqual(parseRoute(`/s/rose1/${kind}`), { kind, code: "ROSE1" });
     assert.equal(routePath({ kind, code: "ROSE1" }), `/s/ROSE1/${kind}`);
@@ -103,11 +103,14 @@ test("the store's new places: sections, account, saved products and the conversa
   assert.deepEqual(parseRoute("/s/ROSE1/chat", "?option=o-2"), { kind: "chat", code: "ROSE1" }, "an option without its product says nothing");
   assert.equal(safeReturn("/s/ROSE1/chat?product=p-1"), "/s/ROSE1/chat?product=p-1");
   assert.equal(tabOf(parseRoute("/s/ROSE1")), "home");
-  assert.equal(tabOf(parseRoute("/s/ROSE1", "?cart")), "cart");
+  assert.equal(tabOf(parseRoute("/s/ROSE1", "?cart")), null, "the open cart has its own total and its own action");
   assert.equal(tabOf(parseRoute("/s/ROSE1/saved")), "account");
   assert.equal(tabOf(parseRoute("/s/ROSE1/p/x")), null, "a product has its own action at the bottom");
   assert.equal(tabOf(parseRoute("/s/ROSE1/checkout")), null);
   assert.equal(codeOf(parseRoute("/orders")), null);
+  // From one tab's first page to another's is a change of place, not a step in: a list or the cart is a step.
+  for (const path of ["/s/ROSE1", "/s/ROSE1/sections", "/s/ROSE1/account", "/orders"]) assert.equal(isRoot(parseRoute(path)), true, path);
+  for (const [path, query] of [["/s/ROSE1", "?q=x"], ["/s/ROSE1", "?cart"], ["/s/ROSE1/saved", ""], ["/s/ROSE1/p/x", ""]]) assert.equal(isRoot(parseRoute(path, query)), false, path + query);
   assert.equal(isList({}), false);
   assert.equal(isList({ cart: true }), false);
   assert.equal(isList({ near: true }), true);

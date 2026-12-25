@@ -1,0 +1,53 @@
+// What the home shows and in which order (src/home.ts), on a full store and on a bare one.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { catalogOf } from "../src/catalog.ts";
+import { homeShelves, sectionEntries } from "../src/home.ts";
+import type { OpenStore, StoreProduct } from "../src/model.ts";
+import { OIL, ROSE, SOAP, store } from "./fixture.ts";
+
+const shelves = (s: OpenStore, over: Partial<Parameters<typeof homeShelves>[2]> = {}) => homeShelves(s, catalogOf(s.products), { columns: 2, recent: [], returning: false, ...over });
+const many = (count: number, more: (i: number) => Partial<StoreProduct> = () => ({})): StoreProduct[] =>
+  Array.from({ length: count }, (_, i) => ({ id: `p${i}`, name: `منتج رقم ${i}`, price: 100 + i, media: [], tags: [], options: [], available: true, category_id: i % 2 ? "a" : "b", ...more(i) }));
+const bare = (products: StoreProduct[]): OpenStore => store({ pins: [], picks: [], collections: [], routines: [], offers: [], sections: ["picks", "routines", "collections", "offers", "categories"], category_order: [],
+  categories: [{ id: "a", name: "وجه" }, { id: "b", name: "شعر" }], products });
+
+test("her own words lead, and a product appears on one shelf only", () => {
+  const out = shelves(store()), ids = out.flatMap((s) => (s.kind === "shelf" ? s.entries.map((e) => e.product.id) : s.kind === "pins" ? s.pins.map((p) => p.entry.product.id) : []));
+  assert.equal(out[0].kind, "pins");
+  assert.deepEqual(ids.sort(), [ROSE, OIL, SOAP].sort(), "each once");
+  assert.ok(out.some((s) => s.kind === "routine"));
+});
+
+test("a shelf is two whole rows, and says how many there are in all", () => {
+  const out = shelves(bare(many(21))), face = out.find((s) => s.key === "category:a");
+  assert.ok(face && face.kind === "shelf");
+  assert.equal(face.entries.length, 4);
+  assert.equal(face.total, 10);
+  assert.deepEqual(face.all, { cat: "a" });
+  const three = shelves(bare(many(3, () => ({ category_id: "a" }))))[0];
+  assert.ok(three.kind === "shelf" && three.entries.length === 2, "never half a row while there is more");
+  const one = shelves(bare(many(1, () => ({ category_id: "a" }))))[0];
+  assert.ok(one.kind === "shelf" && one.entries.length === 1, "a category of one product still shows it");
+});
+
+test("a bare store is its categories; nothing is invented for it", () => {
+  assert.deepEqual(shelves(bare(many(8))).map((s) => s.key), ["category:a", "category:b"]);
+  assert.deepEqual(shelves(bare([])), []);
+});
+
+test("the server's ranking and what is new come before the categories, only when they are real", () => {
+  const s = bare(many(12, (i) => ({ ...(i < 3 ? { popular_rank: 3 - i } : {}), ...(i === 11 ? { fresh: true } : {}) })));
+  const out = shelves(s);
+  assert.equal(out[0].key, "popular");
+  assert.deepEqual(out[0].kind === "shelf" && out[0].entries.map((e) => e.product.id), ["p2", "p1"], "by rank");
+  assert.ok(!out.some((x) => x.key === "fresh"), "one new product is not a shelf");
+  assert.deepEqual(sectionEntries(s, catalogOf(s.products), "fresh")?.entries.map((e) => e.product.id), ["p11"]);
+});
+
+test("someone who has been here before starts from what she looked at", () => {
+  const s = bare(many(8));
+  assert.equal(shelves(s, { recent: ["p3", "p5", "gone"], returning: true })[0].key, "recent");
+  assert.ok(!shelves(s, { recent: ["p3", "p5"], returning: false }).some((x) => x.key === "recent"), "not while she is still on her first visit");
+  assert.ok(!shelves(s, { recent: ["p3"], returning: true }).some((x) => x.key === "recent"), "one product is not a shelf");
+});

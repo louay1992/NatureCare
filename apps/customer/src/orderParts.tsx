@@ -47,12 +47,12 @@ export function StageLine({ stage, label, testID }: { stage: Stage; label: strin
 }
 
 export function PageHeader({ title, subtitle, back, backLabel = "رجوع", children, testID }: {
-  title: string; subtitle?: string; back: () => void; backLabel?: string; children?: React.ReactNode; testID?: string;
+  title: string; subtitle?: string; /** Absent on a tab's first page. */ back?: () => void; backLabel?: string; children?: React.ReactNode; testID?: string;
 }) {
   const theme = useUITheme();
   return (
     <View style={[rtlRow, { gap: 10, paddingVertical: 8, alignItems: "center" }]}>
-      <IconButton label={backLabel} onPress={back} testID={testID ? `${testID}-back` : undefined}><ArrowRight size={22} color={theme.ink} /></IconButton>
+      {!!back && <IconButton label={backLabel} onPress={back} testID={testID ? `${testID}-back` : undefined}><ArrowRight size={22} color={theme.ink} /></IconButton>}
       <View style={{ flex: 1, minWidth: 0 }}>
         <T size={20} bold accessibilityRole="header" numberOfLines={1} style={tabular}>{title}</T>
         {!!subtitle && <T size={13} color={theme.inkSoft} numberOfLines={2}>{subtitle}</T>}

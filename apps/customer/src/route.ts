@@ -183,16 +183,18 @@ export function depthOf(route: Route) {
 
 /** The bottom bar's destinations. */
 export type Tab = "home" | "sections" | "cart" | "orders" | "account";
-/** The tab a route belongs to, or null where the bar gives way to the screen's own action (a product, the checkout, one
- *  order, the conversation, the front door). */
+/** The tab a route belongs to, or null where the bar gives way to the screen's own action (the open cart with its total, a
+ *  product, the checkout, one order, the conversation, the front door). */
 export function tabOf(route: Route): Tab | null {
   switch (route.kind) {
-    case "store": return route.view.cart ? "cart" : "home";
+    case "store": return route.view.cart ? null : "home";
     case "sections": case "orders": case "account": return route.kind;
     case "saved": return "account";
     default: return null;
   }
 }
+/** A tab's own first page: going from one to another is a change of place, not a step in or out. */
+export const isRoot = (route: Route) => (route.kind === "store" ? !route.view.cart && !isList(route.view) : route.kind === "sections" || route.kind === "orders" || route.kind === "account");
 /** The store a route is in, if it says one. */
 export const codeOf = (route: Route) => ("code" in route ? route.code : null);
 

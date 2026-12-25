@@ -25,6 +25,8 @@ export type StoreProduct = {
   offer?: CompanyOffer | null; options: StoreOption[];
   /** Absent on a server before 20261217140000. */
   deals?: StoreDeal[];
+  /** How many pictures and videos it has: only in a light read, which carries the first and no long texts (useDetails.ts). */
+  media_count?: number;
 };
 export type StoreOffer = {
   id: string; kind: "discount" | "bundle" | "gift"; product_id: string; discount_type?: "percent" | "amount";

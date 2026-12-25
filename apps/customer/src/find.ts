@@ -4,6 +4,7 @@
 // text beside it so she can go back.
 import { fold, reaches, type Catalog, type Entry } from "./catalog.ts";
 import { cardPrice, type OpenStore } from "./model.ts";
+import type { SortKey } from "./route.ts";
 
 const bare = (w: string) => (w.length > 4 && w.startsWith("ال") ? w.slice(2) : w);
 export const queryWords = (query: string) => fold(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(bare);
@@ -119,4 +120,14 @@ export function priceSteps(store: Pick<OpenStore, "offers" | "products">, entrie
   const round = (n: number) => { const unit = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1) * 5; return Math.max(unit, Math.round(n / unit) * unit); };
   const steps = [0.25, 0.5, 0.75].map((q) => round(prices[Math.floor(prices.length * q)]));
   return [...new Set(steps)].filter((s) => s > prices[0] && s < prices[prices.length - 1]);
+}
+
+/** Sorted as she asked; without a choice a search stays by closeness and a list by the store's own order. */
+export function sortEntries(store: Pick<OpenStore, "offers" | "products">, entries: Entry[], sort?: SortKey): Entry[] {
+  if (!sort || sort === "featured") return entries;
+  if (sort === "name") return [...entries].sort((a, b) => a.parts.short.localeCompare(b.parts.short, "ar"));
+  // A product with no price now goes last either way.
+  const price = new Map(entries.map((e) => [e, cardPrice(store, e.product).price]));
+  const way = sort === "price_asc" ? 1 : -1;
+  return [...entries].sort((a, b) => { const x = price.get(a), y = price.get(b); return x == null || y == null ? (x == null ? 1 : 0) - (y == null ? 1 : 0) : (x - y) * way; });
 }

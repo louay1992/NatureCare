@@ -1,28 +1,34 @@
-// The cart, as a sheet over the store. It names what changed since the customer last looked, keeps sold-out lines aside,
-// gives an estimate (the server prices the order), and, until the owner opens the store, says plainly that no order is
-// taken here. The browser's back button closes it (it is part of the address: ?cart).
+// The cart, as a page over the store on a phone and a panel beside it on a wide window. Each product keeps its picture, its
+// option, the price of one, its count and its line's total; «تراجع» brings back what was taken out. It names what changed
+// since the customer last looked, keeps sold-out lines aside, says what delivery to her area costs when the server says it,
+// and gives an estimate (the server prices the order). The browser's back closes it (it is part of the address: ?cart).
 import React, { useEffect, useState } from "react";
 import { Animated, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ShoppingBag, Trash2, X } from "lucide-react-native";
-import { CountStepper } from "@naturecare/ui/src/CountStepper";
+import { MapPin, ShoppingBag, Trash2, X } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { landRun } from "@naturecare/ui/src/readableFade";
 import { cartCount, changeText, lineKey, maxQty, orderableTotal } from "./cart";
 import { config } from "./config";
-import { money, piecesText } from "./format";
+import type { AreaApi } from "./area";
+import { catalogOf, nameParts } from "./catalog";
+import { arDigits, money, piecesText } from "./format";
+import { leaf, round } from "./identity";
 import { offerProgress, productOffers, type OpenStore } from "./model";
 import { OfferNudgeLine, OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
 import { NudgeMarks } from "./offerView";
 import type { CartApi } from "./useCart";
-import { IconButton, Picture, Press, PrimaryButton, T, rtlRow } from "./ui";
+import { Photo } from "./Photo";
+import { QtyStepper } from "./QtyStepper";
+import type { CartMoves } from "./useShelfActions";
+import { IconButton, Press, PrimaryButton, T, rtlRow } from "./ui";
 import { ThresholdBar } from "./ThresholdBar";
 import { thresholdProgress } from "./threshold";
 
-export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
-  open: boolean; close: () => void; store: OpenStore; cart: CartApi; openProduct: (id: string) => void;
+export function CartSheet({ open, close, store, cart, moves, area, openArea, openProduct, checkout }: {
+  open: boolean; close: () => void; store: OpenStore; cart: CartApi; moves?: CartMoves; area?: AreaApi; openArea?: () => void; openProduct: (id: string) => void;
   /** Present when this build takes orders (or test orders, in a preview). */
   checkout?: () => void;
 }) {
@@ -63,6 +69,11 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
     const product = byId.get(l.product_id);
     return !!product && !cart.soldOut.includes(lineKey(l)) && productOffers(store, product).some((o) => o.source === "delivery");
   });
+  // The delivery to her area, as the server lists it now; said to be unknown when it is, never taken for free.
+  const fee = area?.now ?? null;
+  const delivery = freeDelivery ? "مجاني مع منتجات العرض" : !area?.chosen ? null : !fee ? (area.gone ? "اختر منطقتك من جديد" : "يُحسب عند تأكيد الطلب") : !fee.served ? "لا يصل إليها الآن" : fee.fee == null ? "يُحدَّد عند تأكيد الطلب" : fee.fee === 0 ? "مجاني" : money(fee.fee);
+  const withDelivery = !freeDelivery && fee?.served && fee.fee ? total + fee.fee : null;
+  const { byId: entries } = catalogOf(store.products);
   const side = width >= 840;
   const rise = shown.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : side ? 0 : 40, 0] });
   const slide = shown.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : side ? -40 : 0, 0] });
@@ -74,18 +85,18 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
       <Animated.View accessibilityViewIsModal accessibilityRole={"dialog" as never} accessibilityLabel="السلة"
         style={[{ position: "absolute", backgroundColor: theme.surface, opacity: shown, transform: [{ translateY: rise }, { translateX: slide }] },
           side ? { top: 0, bottom: 0, left: 0, width: 440, borderTopRightRadius: theme.radius.lg, borderBottomRightRadius: theme.radius.lg }
-            : { left: 0, right: 0, bottom: 0, maxHeight: height * 0.9, borderTopLeftRadius: theme.radius.lg, borderTopRightRadius: theme.radius.lg }]}>
-        <View style={[rtlRow, { justifyContent: "space-between", padding: 16, gap: 8, borderBottomWidth: 1, borderBottomColor: theme.line }]}>
+            : { top: 0, left: 0, right: 0, bottom: 0, minHeight: Math.min(height, 200), paddingTop: insets.top }]}>
+        <View style={[rtlRow, { justifyContent: "space-between", paddingHorizontal: 16, height: 60, gap: 8 }]}>
           <View style={[rtlRow, { gap: 8 }]}>
-            <T size={18} bold accessibilityRole="header">السلة</T>
+            <T size={22} bold accessibilityRole="header">السلة</T>
             {count > 0 && <T size={14} color={theme.inkSoft}>{piecesText(count)}</T>}
           </View>
           <IconButton label="إغلاق السلة" onPress={close} testID="cart-close"><X size={22} color={theme.ink} /></IconButton>
         </View>
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} style={{ flexGrow: 0, flexShrink: 1 }}>
-          {cart.changes.length > 0 && <View testID="cart-changes" style={{ backgroundColor: theme.infoSoft, borderRadius: theme.radius.md, padding: 12, gap: 6 }}>
+        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 14 }} style={{ flex: 1 }} testID="cart-lines">
+          {cart.changes.length > 0 && <View testID="cart-changes" style={{ backgroundColor: theme.infoSoft, ...leaf(round.button), padding: 12, gap: 6 }}>
             <T size={14} bold color={theme.info}>تغيّر في السلة منذ آخر زيارة</T>
-            {cart.changes.map((c) => <T key={c.key + c.kind} size={13} color={theme.ink}>{changeText(c, money)}</T>)}
+            {cart.changes.map((c) => <T key={c.key + c.kind} size={13} color={theme.ink}>{changeText({ ...c, name: nameParts(c.name).short }, money)}</T>)}
             {/* The wrapper keeps the touch area the size of the word: the panel's column would stretch a bare Press. */}
             <View style={{ alignSelf: "flex-start" }}>
               <Press onPress={cart.dismissChanges} label="فهمت" style={{ minHeight: 36 }}>
@@ -94,10 +105,11 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
             </View>
           </View>}
           {cart.cart.lines.length === 0 ? (
-            <View style={{ alignItems: "center", gap: 8, paddingVertical: 24 }} testID="cart-empty">
-              <ShoppingBag size={40} color={theme.brand} />
-              <T size={16} bold center>السلة فارغة</T>
-              <T size={14} center color={theme.inkSoft}>أضف ما يعجبك من المعرض، وتبقى السلة محفوظة على هذا الجهاز.</T>
+            <View style={{ alignItems: "center", gap: 12, paddingVertical: 56 }} testID="cart-empty">
+              <View style={{ width: 72, height: 72, alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceAlt, ...leaf(round.mark) }}><ShoppingBag size={30} color={theme.brand} /></View>
+              <T size={18} bold center>السلة فارغة</T>
+              <T size={15} center color={theme.inkSoft}>أضف ما يعجبك من المعرض، وتبقى السلة محفوظة على هذا الجهاز.</T>
+              <PrimaryButton label="تصفّح المعرض" onPress={close} testID="cart-browse" />
             </View>
           ) : cart.cart.lines.map((line, _i, lines) => {
             const key = lineKey(line);
@@ -120,40 +132,54 @@ export function CartSheet({ open, close, store, cart, openProduct, checkout }: {
             const nudgeText = nudge ? (nudge.reached ? `${nudge.text} · يُثبَّت عند تأكيد الطلب` : nudge.text) : "";
             const said = nudgeText || keptText
               ? { text: [nudgeText, keptText].filter(Boolean).join(" · "), reached: nudge ? nudge.reached : true } : null;
+            const entry = entries.get(line.product_id), parts = entry?.parts ?? nameParts(line.name), short = arDigits(parts.short);
+            const set = (qty: number) => (moves ? moves.set(key, qty, line.product_id) : cart.dispatch({ type: "set", key, qty, max: product ? maxQty(product) : 20 }));
             return (
-              <View key={key} testID={`cart-line-${key}`} style={[rtlRow, { gap: 12, alignItems: "flex-start", opacity: soldOut ? 0.7 : 1 }]}>
-                <Press onPress={() => { close(); openProduct(line.product_id); }} label={`فتح ${line.name}`}>
-                  <Picture uri={line.image} style={{ width: 64, height: 64, borderRadius: theme.radius.sm }} />
-                </Press>
-                <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
-                  <T size={15} bold numberOfLines={2}>{line.name}</T>
-                  {!!line.option && <T size={13} color={theme.inkSoft}>{line.option}</T>}
-                  {soldOut ? <MeaningBadge label="نفد حالياً · لا يدخل في الطلب" meaning="attention" style={{ alignSelf: "flex-end" }} />
-                    : <T size={14} bold color={theme.brand}>{money(line.price * line.qty)}</T>}
-                  {!!said && <OfferNudgeLine text={said.text} reached={said.reached} icon={marks.icon} doneIcon={marks.doneIcon} testID={`cart-offer-${key}`} />}
-                  <View style={[rtlRow, { gap: 8, paddingTop: 4 }]}>
-                    {!soldOut && <CountStepper value={line.qty} min={1} max={product ? maxQty(product) : 20} label={`عدد ${line.name}`} unit="قطعة"
-                      testID={`cart-qty-${key}`}
-                      onChange={(qty) => qty != null && cart.dispatch({ type: "set", key, qty, max: product ? maxQty(product) : 20 })} />}
-                    <IconButton label={`إزالة ${line.name}`} onPress={() => cart.dispatch({ type: "remove", key })} testID={`cart-remove-${key}`}>
-                      <Trash2 size={20} color={theme.danger} />
-                    </IconButton>
+              <View key={key} testID={`cart-line-${key}`} style={{ gap: 10, padding: 10, borderWidth: 1, borderColor: theme.line, ...leaf(round.panel) }}>
+                <View style={[rtlRow, { gap: 12, alignItems: "flex-start", opacity: soldOut ? 0.7 : 1 }]}>
+                  <Pressable onPress={() => openProduct(line.product_id)} accessibilityRole="link" accessibilityLabel={`فتح ${short}`} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+                    <Photo uri={line.image} style={{ width: 76, height: 76, ...leaf(round.button) }} />
+                  </Pressable>
+                  <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+                    <T size={15} bold numberOfLines={2} style={{ lineHeight: 22 }}>{short}</T>
+                    {!!(line.option || parts.size) && <T size={13} color={theme.inkSoft} numberOfLines={1}>{[line.option, parts.size && arDigits(parts.size)].filter(Boolean).join(" · ")}</T>}
+                    {!soldOut && <T size={13} color={theme.inkSoft} testID={`cart-unit-${key}`}>{money(line.price)} للقطعة</T>}
+                    {!!parts.place && <T size={12} color={theme.inkSoft} numberOfLines={1}>يوزَّع في {parts.place}</T>}
                   </View>
+                  <IconButton label={`إزالة ${short}`} onPress={() => (moves ? moves.remove(key) : cart.dispatch({ type: "remove", key }))} testID={`cart-remove-${key}`}>
+                    <Trash2 size={19} color={theme.danger} />
+                  </IconButton>
                 </View>
+                {!!said && <OfferNudgeLine text={said.text} reached={said.reached} icon={marks.icon} doneIcon={marks.doneIcon} testID={`cart-offer-${key}`} />}
+                {soldOut ? <MeaningBadge label="نفد حالياً · لا يدخل في الطلب" meaning="attention" style={{ alignSelf: "flex-end" }} />
+                  : <View style={[rtlRow, { justifyContent: "space-between", gap: 12 }]}>
+                    <QtyStepper qty={line.qty} max={product ? maxQty(product) : 20} name={short} testID={`cart-qty-${key}`} set={set} style={{ width: 148 }} />
+                    <T size={17} bold color={theme.brand} numberOfLines={1} testID={`cart-line-total-${key}`} style={{ flexShrink: 1 }}>{money(line.price * line.qty)}</T>
+                  </View>}
+                {!soldOut && !!product && line.qty >= maxQty(product) && <T size={12} color={theme.inkSoft}>هذا أقصى عدد في الطلب الواحد.</T>}
               </View>
             );
           })}
         </ScrollView>
-        {cart.cart.lines.length > 0 && <View style={{ padding: 16, paddingBottom: 16 + insets.bottom, gap: 10, borderTopWidth: 1, borderTopColor: theme.line }}>
+        {cart.cart.lines.length > 0 && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 14 + insets.bottom, gap: 8, borderTopWidth: 1, borderTopColor: theme.line }}>
           <ThresholdBar progress={thresholdProgress(cart.cart, cart.soldOut, store)} />
           <OfferSavingsMeter amount={saved} numerals="arabic" label="توفيرك التقديري مع العروض" testID="cart-offer-saving" />
-          <View style={[rtlRow, { justifyContent: "space-between" }]}>
-            <T size={15} bold>المجموع التقديري</T>
-            <T size={18} bold color={theme.brand} testID="cart-total">{money(total)}</T>
+          {!!(openArea || delivery) && <Pressable onPress={openArea} disabled={!openArea} accessibilityRole="button" testID="cart-area" accessibilityLabel={delivery && area?.chosen ? `التوصيل إلى ${area.chosen.name}: ${delivery}. تغيير المنطقة` : "حدّد منطقتك لتعرف رسوم التوصيل"}
+            style={({ pressed }) => [rtlRow, { minHeight: 44, gap: 8, opacity: pressed ? 0.6 : 1 }]}>
+            <MapPin size={18} color={theme.brand} />
+            <T size={14} bold={!area?.chosen} color={area?.chosen ? theme.ink : theme.brand} numberOfLines={1} style={{ flex: 1 }}>{area?.chosen ? `التوصيل إلى ${area.chosen.name}` : "حدّد منطقتك لتعرف رسوم التوصيل"}</T>
+            {!!delivery && <T size={14} bold testID="cart-delivery-fee">{delivery}</T>}
+          </Pressable>}
+          <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
+            <T size={15} bold>{withDelivery ? "مجموع المنتجات" : "المجموع التقديري"}</T>
+            <T size={withDelivery ? 15 : 20} bold color={theme.brand} testID="cart-total">{money(total)}</T>
           </View>
+          {withDelivery != null && <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
+            <T size={15} bold>المجموع التقديري مع التوصيل</T><T size={20} bold color={theme.brand} testID="cart-total-delivery">{money(withDelivery)}</T>
+          </View>}
           <T size={12} color={theme.inkSoft} testID="cart-delivery-note">{freeDelivery
             ? "التوصيل مجاني مع منتجات العرض في سلتك، والسعر النهائي يُحسب عند تأكيد الطلب."
-            : "السعر النهائي ورسوم التوصيل يُحسبان عند تأكيد الطلب حسب العنوان."}</T>
+            : withDelivery ? "السعر النهائي يُحسب عند تأكيد الطلب." : "السعر النهائي ورسوم التوصيل يُحسبان عند تأكيد الطلب حسب العنوان."}</T>
           {checkout ? <PrimaryButton label={config.ordersOpen ? "متابعة الطلب" : "متابعة الطلب التجريبي"} onPress={checkout} testID="cart-checkout"
               disabled={orderableTotal(cart.cart, cart.soldOut) <= 0} />
             : <View testID="cart-orders-closed" style={{ backgroundColor: theme.goldSoft, borderRadius: theme.radius.md, padding: 12 }}>

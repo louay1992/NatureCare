@@ -3,7 +3,7 @@
 //                    what she would get (a generic lock-screen line, order updates only, off any time from «طلباتي»),
 //                    «نعم، أخبرني» and «ليس الآن» (kept on the device). On an iPhone or iPad in a tab it shows instead how to
 //                    add the store to the home screen, and says plainly it cannot work otherwise.
-//   PushSettingsRow  in «طلباتي» (the store has no «حسابي» yet): «الإشعارات» with its switch, and the same states.
+//   PushSettingsRow  in «طلباتي» and «حسابي»: «الإشعارات» with its switch, and the same states.
 // Neither shows while the owner has notifications off (customer_push_status's `available`, 20261224050500): nothing is
 // promised that nothing would send. A browser still saved for her then reads as paused, with the way to remove it.
 // States: asking (the bell breathes while the browser and the server answer), on (the check draws: «سنخبرك بتحديثات
@@ -250,7 +250,7 @@ function CardBody({ push, later, close }: { push: PushController; later: () => v
 
 const DETAIL_ID = "push-row-detail-text";
 
-/** «الإشعارات» in «طلباتي»: the whole row is the switch; under it, what to do when it cannot simply turn on. */
+/** «الإشعارات» in «طلباتي» and «حسابي»: the whole row is the switch; under it, what to do when it cannot simply turn on. */
 export function PushSettingsRow({ active }: { active: boolean }) {
   const push = usePush(active);
   const theme = useUITheme();
