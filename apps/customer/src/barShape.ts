@@ -77,15 +77,17 @@ export const litSeen = (dist: number, d: number) => { "worklet"; return smooth((
 /** How far an icon has risen from the row to the button's centre, in its own column. */
 export const lifted = (dist: number, d: number) => { "worklet"; return 1 - smooth(dist / (d * 0.7)); };
 
-/** One move of the button: from where it is, with the speed it has, to its place, arriving at rest. From rest this is the
- *  plain ease of a slide (a gentle start and a soft landing); a tap in the middle bends the way instead of restarting it. */
+/** One move of the button: from where it is, with the speed it has, to its place, arriving at rest. From rest it gathers
+ *  speed at once without a jerk, is half way in a third of its time and spends the rest landing: the pace measured in the
+ *  owner's reference film, without its swing past the tab. A tap in the middle bends the way instead of restarting it. */
 export type Move = { from: number; to: number; /** Its speed at the start, over the whole move. */ v: number };
-export const placeAt = (m: Move, t: number) => { "worklet"; const q = 1 - t; return m.from + (m.to - m.from) * t * t * (3 - 2 * t) + m.v * t * q * q; };
-export const speedAt = (m: Move, t: number) => { "worklet"; return (m.to - m.from) * 6 * t * (1 - t) + m.v * (1 - t) * (1 - 3 * t); };
+const EARLY = 1.6;
+export const placeAt = (m: Move, t: number) => { "worklet"; const q = 1 - t, u = 1 - Math.pow(q, EARLY); return m.from + (m.to - m.from) * u * u * (3 - 2 * u) + m.v * t * q * q; };
+export const speedAt = (m: Move, t: number) => { "worklet"; const q = 1 - t, u = 1 - Math.pow(q, EARLY); return (m.to - m.from) * 6 * u * (1 - u) * EARLY * Math.pow(q, EARLY - 1) + m.v * q * (1 - 3 * t); };
 /** The next move from a move under way. The carried speed is held under what would carry the button past its place. */
 export function turn(m: Move, t: number, to: number): Move {
   const from = placeAt(m, t), way = to - from, v = speedAt(m, t);
-  return { from, to, v: v * way > 0 ? Math.sign(v) * Math.min(Math.abs(v), 3 * Math.abs(way)) : Math.sign(v) * Math.min(Math.abs(v), 90) };
+  return { from, to, v: v * way > 0 ? Math.sign(v) * Math.min(Math.abs(v), 1.5 * Math.abs(way)) : Math.sign(v) * Math.min(Math.abs(v), 90) };
 }
 /** A neighbour is reached in 280 ms, the far end in 316. */
 export const moveTime = (way: number, s: BarSize) => 268 + 12 * Math.min(4, Math.abs(way) / s.cell);

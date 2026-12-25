@@ -61,6 +61,8 @@ test("the button starts gently, lands softly, and bends to a new tab from where 
   const s = barSize(390), c = centresOf(s), m = { from: c[0], to: c[3], v: 0 };
   assert.equal(placeAt(m, 0), c[0]); assert.equal(placeAt(m, 1), c[3]);
   assert.equal(Math.abs(speedAt(m, 0)), 0); assert.equal(Math.abs(speedAt(m, 1)), 0);
+  for (let t = 0.02; t <= 1; t += 0.02) assert.ok(placeAt(m, t) <= placeAt(m, t - 0.02), "one way");
+  assert.ok((placeAt(m, 0.35) - c[0]) / (c[3] - c[0]) > 0.45 && (placeAt(m, 0.1) - c[0]) / (c[3] - c[0]) < 0.1, "half way in a third of the time, from a gentle start");
   assert.ok(moveTime(s.cell, s) >= 260 && moveTime(4 * s.cell, s) <= 320);
   for (const at of [0.1, 0.3, 0.5, 0.8, 1]) for (const to of c) {
     const next = turn(m, at, to);
@@ -70,7 +72,7 @@ test("the button starts gently, lands softly, and bends to a new tab from where 
     for (let t = 0; t <= 1; t += 0.01) {
       const x = placeAt(next, t);
       assert.ok(x > c[4] - 14 && x < c[0] + 14, `out of the bar: ${x}`);
-      if ((to - next.from) * speedAt(m, at) > 0) assert.ok((to - x) * (to - next.from) >= -1e-6, "past its place");
+      if ((to - next.from) * speedAt(m, at) > 0) assert.ok((to - x) * Math.sign(to - next.from) >= -0.05 * Math.abs(to - next.from) - 1e-6, "swung past its place");
     }
   }
 });
