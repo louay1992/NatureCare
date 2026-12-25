@@ -19,12 +19,16 @@ function decision(a,fields='',extra=''){
 }
 function evidence(i){
  const matches=i.matches.map(m=>{
-  const usable=!m.used&&m.currency==='SYP'&&Number(m.amount)===Number(i.amount)&&(m.exact||m.blank)&&m.reason!=='conflict';
+  const different=Number(m.amount)!==Number(i.amount);
+  const known=m.blank&&i.senders.some(a=>a.personal&&a.sender===m.sender)&&(i.kind==='deposit'||i.source==='personal');
+  const usable=!m.used&&m.currency==='SYP'&&m.reason!=='conflict'&&(different?
+    i.kind!=='sale'&&(m.exact||known)&&(!i.claim||i.claim===m.tx):(m.exact||m.blank));
   return `<section class="tr-proof">
   <div class="tr-line"><b>${money(m.amount,m.currency)}</b><span>${date(m.happened_at)}</span><bdi>#${safe(m.tx)}</bdi>
   <span>${m.used?'محتسبة':m.exact?'الرمز مطابق':m.blank?'دون رمز':'رمز مختلف'}</span></div>
   <small>المرسل <bdi dir="ltr">${safe(m.sender)}</bdi></small>
-  ${usable&&['review','pending'].includes(i.status)?`<details><summary>التحقق والاعتماد</summary>${decision('approve',`<input type="hidden" name="tx" value="${safe(m.tx)}">`)}</details>`:''}</section>`;
+  ${different&&m.currency==='SYP'?`<p>المبلغ المطلوب ${money(i.amount)} · المبلغ المستلم ${money(m.amount)} · الفرق ${money(Math.abs(Math.round(i.amount*100)-Math.round(m.amount*100))/100)}${i.kind==='sale'?' · لم يتطابق المبلغ مع كامل مستحق الطلب':''}</p>`:''}
+  ${usable&&['review','pending'].includes(i.status)?`<details><summary>التحقق والاعتماد</summary>${decision('approve',`<input type="hidden" name="tx" value="${safe(m.tx)}">`,different?'راجعت الفرق وأؤكد اعتماد المبلغ المستلم فعلياً '+money(m.amount):'')}</details>`:''}</section>`;
  }).join('');
  const addresses=i.kind==='sale'?'':`<details><summary>المحفظة الشخصية · ${i.senders.length}</summary>
  ${i.senders.map(a=>`<details><summary><bdi>${safe(a.sender)}</bdi> · شخصية موثّقة</summary>
@@ -43,7 +47,7 @@ function row(i){
  return `<details class="tr-row" data-id="${safe(i.id)}"><summary>
  <span class="tr-icon">${glyph(i.kind)}</span>
  <span class="tr-person"><b>${safe(i.party||label)}</b><small>${label} ${i.ref?' · #'+safe(i.ref):''}</small></span>
- <b class="tr-amount">${money(i.amount)}</b><span class="tr-status"><em class="tr-${safe(i.status)}">${states[i.status]}</em><small>${why[i.reason]||date(i.created_at)}</small></span>${glyph('more')}</summary>
+ <b class="tr-amount">${money(i.status==='paid'?i.receipt?.amount??i.amount:i.amount)}</b><span class="tr-status"><em class="tr-${safe(i.status)}">${states[i.status]}</em><small>${why[i.reason]||date(i.created_at)}</small></span>${glyph('more')}</summary>
  ${evidence(i)}</details>`;
 }
 function screen(d,q){

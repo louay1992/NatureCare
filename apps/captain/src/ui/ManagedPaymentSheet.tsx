@@ -4,6 +4,7 @@ import { randomUUID } from "expo-crypto";
 import * as Clipboard from "expo-clipboard";
 import makeQr from "qrcode-generator";
 import { ShamCashPayment, type TsaIntent } from "@naturecare/ui/src/ShamCashPayment";
+import { creditedAmount } from "@naturecare/ui/src/shamCash";
 import { Landing } from "@naturecare/ui";
 import type { Order } from "../domain/types";
 import { money } from "../domain/model";
@@ -73,7 +74,7 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
         if (!live) return;
         if (orderId ? (next && (next.order_id !== orderId || next.kind !== "sale")) :
           (!next || next.id !== rowId || next.kind !== "captain")) throw Error("تعذّر استعادة الطلب. حدّث القائمة ولا تُعد التحويل.");
-        if ((next && Number(next.amount) !== amount) || (paid && next?.status !== "paid") ||
+        if ((next && Number(next.amount) !== amount && !(rowId && creditedAmount(next) === amount)) || (paid && next?.status !== "paid") ||
           (review && next?.status !== "review" && next?.status !== "paid")) {
           throw Error("تغيّرت حالة الدفع. حدّث الطلب ولا تحصّل مبلغاً آخر.");
         }
@@ -143,7 +144,7 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
           if (readonly || input.id !== intent.id) throw Error();
           const item = await request(action, input);
           if (!item || item.kind !== intent.kind || item.order_id !== intent.order_id || item.id !== intent.id ||
-            Number(item.amount) !== amount) throw Error();
+            Number(item.amount) !== Number(intent.amount)) throw Error();
           return item;
         }}
         onCancel={finish} onClose={finish}

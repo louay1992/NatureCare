@@ -7,7 +7,7 @@ import { Landing } from "./Landing";
 import { QrCode } from "./QrCode";
 import { StateGlyph } from "./StateGlyph";
 import { T, rtlRow, useType } from "./internal";
-import { canProceed, noticeDuration, paymentTitle, transactionDigits, type TsaIntent } from "./shamCash";
+import { canProceed, creditedAmount, transferDifference, noticeDuration, paymentTitle, transactionDigits, type TsaIntent } from "./shamCash";
 import { useReduceMotion, useUITheme } from "./theme";
 
 export type { TsaIntent };
@@ -161,6 +161,41 @@ function Destination({ intent, copy }: Props) {
       </>}
     </View>
   </Landing>;
+}
+
+function AmountChange({ intent, hidden }: Pick<Props, "intent" | "hidden">) {
+  const t = useUITheme();
+  const received = creditedAmount(intent);
+  const deposit = intent.kind === "deposit";
+  const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+  const lines = [
+    { label: "المبلغ المطلوب", value: intent.amount },
+    { label: "المبلغ المستلم", value: received, posted: true },
+    { label: "الفرق", value: transferDifference(intent) },
+  ];
+  return <View testID="tsa-difference" style={{ gap: 12 }}>
+    <View style={[rtlRow, { justifyContent: "center", gap: 8 }]}>
+      <StateGlyph meaning="attention" />
+      <T bold center size={19} style={{ flexShrink: 1 }} accessibilityRole="header" accessibilityLiveRegion="polite">
+        {deposit ? "اختلاف في مبلغ الإيداع" : "اختلاف في مبلغ التسديد"}
+      </T>
+    </View>
+    <View style={{ borderColor: t.line, borderWidth: 1, borderRadius: t.radius.md, overflow: "hidden" }}>
+      {lines.map(({ label, value, posted }, index) => <Landing key={label} from="below" delay={index * 65}
+        style={[rtlRow, { paddingVertical: 10, paddingHorizontal: 12, justifyContent: "space-between", gap: 6,
+          flexWrap: "wrap", backgroundColor: posted ? t.surfaceAlt : t.surface }]}>
+        <T size={14} color={posted ? t.brand : t.inkSoft} bold={posted}>{label}</T>
+        <T bold size={posted ? 18 : 15} color={posted ? t.brand : t.ink} style={{ fontVariant: ["tabular-nums"] }}>
+          {hidden ? "••••" : `⁦${format.format(value)}⁩ ل.س`}
+        </T>
+      </Landing>)}
+    </View>
+    <Landing delay={210} from="below">
+      <T bold center size={15} color={t.success} accessibilityLiveRegion="polite">
+        {deposit ? "تم شحن رصيدك بالمبلغ المستلم فعلياً." : "تم خصم المبلغ المستلم فعلياً من عهدتك."}
+      </T>
+    </Landing>
+  </View>;
 }
 
 function PaymentReceipt({ intent, hidden }: Pick<Props, "intent" | "hidden">) {
@@ -318,12 +353,14 @@ function Payment(props: Props) {
       {cancel}
       {props.simulation}
     </>}
-    {dialog && active && <VerificationDialog origin={origin} close={leave}>
+    {dialog && active && <VerificationDialog scene={seal + panel} origin={origin} close={leave}>
       {(!mutable || panel === "watch") ? <>
         <Landing key={seal} from="below" style={{ gap: 8 }} testID={"tsa-result-" + seal}>
           <VerificationSeal state={seal} active={front} />
+          {transferDifference(intent) > 0 ? <AmountChange intent={intent} hidden={hidden} /> : <>
           <T center bold size={19} color={paid ? t.success : failed ? t.danger : t.ink} accessibilityLiveRegion="polite" accessibilityRole="header">{title}</T>
           <T center bold size={24} color={t.brand}>{hidden ? "••••" : `⁦${amount}⁩ ل.س`}</T>
+          </>}
           {pending && !expired && intent.reported_at && <T center bold size={13} color={t.brand}>تم تسجيل تأكيد الإرسال</T>}
           {paid ? <PaymentReceipt intent={intent} hidden={hidden} /> : <T center size={14} color={t.inkSoft}>{hint}</T>}
         </Landing>

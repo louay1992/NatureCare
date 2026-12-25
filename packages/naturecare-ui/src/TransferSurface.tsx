@@ -10,7 +10,7 @@ import { Landing } from "./Landing";
 import { T, rtlRow } from "./internal";
 import { duration, ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
-import type { TsaIntent } from "./shamCash";
+import { creditedAmount, type TsaIntent } from "./shamCash";
 
 const symbols = {
   send: "M21 3 3 10l8 3 3 8 7-18Zm0 0L11 13",
@@ -51,7 +51,7 @@ export function TransferBand({ title, children, badge }: { title: string; childr
 
 export function TransferAmount({ intent, hidden, badge }: { intent: TsaIntent; hidden?: boolean; badge?: React.ReactNode }) {
   const t = useUITheme();
-  const amount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(intent.amount);
+  const amount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(creditedAmount(intent));
   const title = intent.kind === "sale" ? "سداد طلب البيع" : intent.kind === "deposit" ? "إيداع في الرصيد المالي" : "تسديد عهدة " + (intent.scope === "shipping" ? "الشحن" : "التوصيل");
   return <TransferBand title={title} badge={badge}>
     <T bold testID="tsa-amount" color={t.onHero} size={amount.length > 10 ? 20 : amount.length > 6 ? 24 : 30}
@@ -137,7 +137,7 @@ export function SentButton({ onSent, disabled }: { onSent: (origin?: Launch) => 
   </Pressable>;
 }
 
-export function VerificationDialog({ origin, close, children }: { origin?: Launch; close: () => void; children: React.ReactNode }) {
+export function VerificationDialog({ scene, origin, close, children }: { scene: string; origin?: Launch; close: () => void; children: React.ReactNode }) {
   const t = useUITheme();
   const reduced = useReduceMotion();
   const { width, height } = useWindowDimensions();
@@ -175,7 +175,7 @@ export function VerificationDialog({ origin, close, children }: { origin?: Launc
               <Mark name="close" color={t.inkSoft} />
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ padding: 18, gap: 12 }}>
+          <ScrollView key={scene} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ padding: 18, gap: 12 }}>
             {children}
           </ScrollView>
         </Animated.View>

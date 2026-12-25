@@ -14,7 +14,7 @@ const entry = fs.readdirSync(web).find(name => /^index-[a-f0-9]+\.js$/.test(name
 assert.ok(entry && !fs.readFileSync(path.join(web, entry), "utf8").includes("invest-hub-screen"),
   "The initial marketer bundle must leave investment details in their async chunk");
 
-async function run(browser, kind, width, reduced, manual = false) {
+async function run(browser, kind, width, reduced, manual = false, received = 0) {
   const page = await browser.newPage({ viewport: { width, height: width <= 320 ? 620 : 790 },
     reducedMotion: reduced ? "reduce" : "no-preference", permissions: ["clipboard-write", "clipboard-read"] });
   page.setDefaultTimeout(7500);
@@ -91,7 +91,7 @@ async function run(browser, kind, width, reduced, manual = false) {
       await page.waitForTimeout(500);
       await button("مراجعة وتأكيد").click();
       await button("تعديل المبلغ").click();
-      await input.fill("١");
+      await input.fill(received ? received === 2000 ? "٥٠٠٠" : "٢٠٠٠" : "١");
       await button("مراجعة وتأكيد").click();
       await shot("summary");
       await id("deposit-slide").press("Enter");
@@ -101,6 +101,25 @@ async function run(browser, kind, width, reduced, manual = false) {
     assert.equal(await id("tsa-tx").count(), 0);
     assert.ok(await id("tsa-proceed").isDisabled());
     await shot("gate");
+    if (received) {
+      await id("tsa-already").click();
+      await page.getByText("تم تسجيل تأكيد الإرسال").waitFor();
+      await id("demo-receive-" + received).click();
+      const notice = id("tsa-difference");
+      await notice.waitFor();
+      const text = (await notice.innerText()).replace(/[⁦⁩]/g, "").replace(/\s+/g," ");
+      assert.match(text, /اختلاف في مبلغ الإيداع/);
+      assert.match(text, received === 2000 ? /المبلغ المطلوب 5,000 ل.س المبلغ المستلم 2,000 ل.س/ : /المبلغ المطلوب 2,000 ل.س المبلغ المستلم 5,000 ل.س/);
+      assert.match(text,/الفرق 3,000 ل.س/);
+      assert.match(text,/تم شحن رصيدك بالمبلغ المستلم فعلياً/);
+      await shot("difference");
+      await button("العودة").click();
+      await id("tsa-payment").waitFor({ state: "detached" });
+      await page.getByText(received === 2000 ? /11,999/ : /14,999/).first().waitFor();
+      assert.deepEqual(errors, []);
+      console.log("OK deposit amount difference", width, received);
+      return;
+    }
     if (manual) {
       // A blocked write reveals the manual path. Typing an exact match is not a trusted paste.
       const copiedText = await id("tsa-note-value").textContent();
@@ -207,6 +226,8 @@ async function run(browser, kind, width, reduced, manual = false) {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_BINARY || undefined, args: ["--no-sandbox"] });
   try {
+    await run(browser, "deposit", 375, false, false, 2000);
+    await run(browser, "deposit", 320, true, false, 5000);
     await run(browser, "courier", 320, true);
     await run(browser, "sale", 360, false);
     await run(browser, "sale", 375, false, true);

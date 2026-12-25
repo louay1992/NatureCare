@@ -30,6 +30,18 @@ export function transactionDigits(value: string) {
   return value.trim().replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16));
 }
 
+// Only a posted server receipt changes the displayed amount. The intent stays
+// immutable, including on retries and when an older receipt has no breakdown.
+export function creditedAmount(intent: TsaIntent) {
+  const value = (intent.receipt as { amount?: number } | null)?.amount;
+  return intent.status === "paid" && intent.kind !== "sale" && typeof value === "number" &&
+    Number.isFinite(value) && value > 0 ? value : intent.amount;
+}
+
+export function transferDifference(intent: TsaIntent) {
+  return Math.abs(Math.round(intent.amount * 100) - Math.round(creditedAmount(intent) * 100)) / 100;
+}
+
 export function paymentTitle(item: TsaIntent, delayed = false) {
   switch (item.status) {
     case "pending": return item.reported_at || item.forgot || item.delayed || delayed ? "قيد التحقّق، لا تُعد التحويل" : "بانتظار الحوالة";

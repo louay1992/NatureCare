@@ -113,20 +113,26 @@ test('incoming transfer accounting on the full migration chain', async t => {
     await assert.rejects(call('admin', 'select admin_decide_captain_payment_request($1,true)', [cancelled.id]), /المطابقة/);
     assert.equal(await balance(c, cap), 240);
     await pay('cap1', 'cancel', { id: cancelled.id });
-    const request = await create('cap1', 'captain', 223, 100);
+    const request = await create('cap1', 'captain', 223, 120);
     assert.equal(request.code,'');
     assert.equal(request.source,'personal');
     await assert.rejects(pay('cap1','forgot',{id:request.id,tx:'302'}),/تلقائياً/);
-    const row = transfer(request, 302);
+    const row = transfer(request, 302, { amount: 100 });
+    await raw("update naturecare_private.tsa_settings set lease=$1,lease_until=clock_timestamp()+interval '1 minute' where id",[id(2701)]);
+    await raw('select tsa_finish($1,$2::jsonb)',[id(2701),JSON.stringify({wallet,rows:[row],lookups:[]})]);
+    assert.equal((await pay('cap1','get',{id:request.id})).status,'paid');
+    await raw("update naturecare_private.tsa_settings set previous_ids='{}' where id"); // next fixture starts a new provider history
     assert.equal(await observe(row), 'paid');
     assert.equal(await observe(row), 'paid');
     assert.equal(await balance(c, cap), 140);
     assert.equal(await ledger(c, cap), 140);
     const receipt = await pay('cap1', 'get', { id: request.id });
     assert.equal(receipt.receipt.scope_balance, 140);
+    assert.deepEqual([receipt.amount, receipt.receipt.requested_amount, receipt.receipt.amount], [120,120,100]);
     const posted = await call('cap1', 'select captain_payment_requests()');
     assert.equal(posted.balance.pending, 0);
     assert.equal(posted.rows[0].status, 'approved');
+    assert.equal(posted.rows[0].amount, 100);
     assert.equal(posted.rows[0].payment_id, receipt.receipt.payment_id);
   });
 
@@ -218,16 +224,46 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(await balance(c, cap), due);
     const cash = await submit(95, 'cash', area);
     await ship(cash, 401);
-    const pending = await create('cap1', 'captain', 261, 200, { scope: 'shipping' });
+    const pending = await create('cap1', 'captain', 261, 150, { scope: 'shipping' });
     const part = await call('cap1', 'select captain_payment_requests()');
-    assert.deepEqual([part.balance.pending_shipping, part.balance.pending_delivery], [200, 0]);
-    assert.equal(await observe(transfer(pending, 307)), 'paid');
+    assert.deepEqual([part.balance.pending_shipping, part.balance.pending_delivery], [150, 0]);
+    assert.equal(await observe(transfer(pending, 307, { amount: 200 })), 'paid');
     const after = await call('cap1', 'select captain_payment_requests()');
     assert.deepEqual([after.balance.delivery, after.balance.shipping], [due, 40]);
     assert.equal(await ledger(c, cap), due + 40);
     const small = await create('cap1', 'captain', 762, 10, { scope: 'shipping' });
     await assert.rejects(create('cap1', 'captain', 763, 10, { scope: 'delivery' }), /بالقيمة نفسها/);
     await pay('cap1', 'cancel', { id: small.id });
+    const large = await create('cap1', 'captain', 764, 10, { scope:'shipping',source:'other' });
+    assert.equal(await observe(transfer(large, 3764, {amount:41})), 'review');
+    await assert.rejects(call('owner', "select owner_tsa('approve',$1::jsonb)",
+      [JSON.stringify({ id:large.id,tx:'3764',reason:'لا يمكن تجاوز عهدة الشحن' })]), /تعارضت/);
+    assert.equal((await call('cap1', 'select captain_payment_requests()')).balance.pending_shipping, 10);
+    await reject(large);
+    const shipping = await create('cap1','captain',765,11,{scope:'shipping'});
+    const delivery = await create('cap1','captain',766,14,{scope:'delivery'});
+    assert.equal(await observe(transfer(shipping,3765,{amount:12})), 'review');
+    for (const candidate of [shipping,delivery]) {
+      assert.equal((await pay('cap1','get',{id:candidate.id})).status,'review');
+      await reject(candidate);
+    }
+    assert.equal(await ledger(c,cap),due+40);
+  });
+
+  await t.test('two blank receipts in one personal remittance window require review, even if one amount matches', async () => {
+    const before = await balance(c,cap);
+    const i = await create('cap1','captain',767,12,{scope:'shipping'});
+    const rows = [transfer(i,3767), transfer(i,3768,{amount:13})];
+    await raw("update naturecare_private.tsa_settings set lease=$1,lease_until=clock_timestamp()+interval '1 minute' where id",[id(2702)]);
+    await raw('select tsa_finish($1,$2::jsonb)',[id(2702),JSON.stringify({wallet,rows,lookups:[]})]);
+    assert.equal((await pay('cap1','get',{id:i.id})).status,'review');
+    assert.equal(await balance(c,cap),before);
+    assert.equal(await ledger(c,cap),before);
+    const item = (await call('owner','select owner_tsa()')).items.find(t=>t.id===i.id);
+    assert.equal(item.reason,'ambiguous');
+    assert.ok(rows.every(r=>item.matches.some(m=>m.tx===r.tx&&!m.used)));
+    await reject(i);
+    await raw("update naturecare_private.tsa_settings set previous_ids='{}' where id");
   });
 
   await t.test('COD never auto-confirms during review, the legacy checkout command cannot convert it to cash', async () => {
@@ -280,9 +316,9 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(await balance(c, cap), due - 10);
   });
 
-  await t.test('a wrong currency, amount or time cannot be accepted by an owner or the automatic matcher', async () => {
+  await t.test('a wrong currency or time cannot be accepted by an owner or the automatic matcher', async () => {
     const opening = await c.balance('Huda');
-    const variants = [{ currency: 'USD' }, { amount: 102.5 }, { at: new Date(Date.now() - 3_600_000).toISOString() }];
+    const variants = [{ currency: 'USD' }, { at: new Date(Date.now() - 3_600_000).toISOString() }];
     for (const [index, mismatch] of variants.entries()) {
       const request = await create('Huda', 'deposit', 290 + index, 102);
       const row = transfer(request, 330 + index, mismatch);
@@ -307,9 +343,9 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(await observe(noCode), 'unmatched', 'new verification cannot be retroactive');
     await reject(first);
     const opening = await c.balance('Huda');
-    const eligible = await create('Huda', 'deposit', 295, 103);
+    const eligible = await create('Huda', 'deposit', 295, 105);
     await pay('Huda', 'forgot', { id: eligible.id, tx: '۳۳۵' });
-    const row = transfer(eligible, 335, { note: '', sender: address });
+    const row = transfer(eligible, 335, { note: '', sender: address, amount: 103 });
     assert.equal(await observe(row), 'paid');
     assert.equal(await observe(row), 'paid');
     assert.equal(await c.balance('Huda'), opening + 103);
@@ -538,5 +574,57 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(await observe(transfer(pending,954)),'review');
     assert.equal(await c.balance('supB'),before+50000);
     await assert.rejects(create('supB','deposit',907,2000));
+  });
+
+  await t.test('deposits post the observed amount exactly once and keep the original intent on reopen', async () => {
+    for (const [actor,n,requested,received] of [
+      ['Huda',940,5000,2000], ['sup',941,5000,2000], ['sup',942,2000,5000.25], ['Huda',943,60000,50000],
+    ]) {
+      const before = await c.balance(actor);
+      const daily = (await call('owner','select owner_tsa()')).paid;
+      const i = await create(actor,'deposit',n,requested);
+      const row = transfer(i,6000+n,{amount:received});
+      assert.equal(await observe(row),'paid');
+      assert.equal(await observe(row),'paid');
+      assert.equal(await observe({...row,tx:String(7000+n)}),'unmatched');
+      const reopened = await pay(actor,'get',{id:i.id});
+      assert.deepEqual([reopened.amount,reopened.receipt.requested_amount,reopened.receipt.amount,reopened.receipt.balance],
+        [requested,requested,received,before+received]);
+      assert.equal(await c.balance(actor),before+received);
+      assert.equal((await call('owner','select owner_tsa()')).paid,daily+received);
+      assert.equal(await count('select count(*) n from naturecare_private.ledger_entries where ref_id=$1',[i.id]),1);
+    }
+    const before = await c.balance('sup');
+    const over = await create('sup','deposit',944,2000);
+    assert.equal(await observe(transfer(over,6944,{amount:50000.01})),'review');
+    assert.equal(await c.balance('sup'),before);
+    await call('owner',"select owner_tsa('approve',$1::jsonb)",
+      [JSON.stringify({id:over.id,tx:'6944',reason:'تم التحقق من المبلغ المستلم في الاختبار'})]);
+    assert.equal(await c.balance('sup'),before+50000.01);
+  });
+
+  await t.test('a mismatched deposit cannot be claimed by entering a number alone or a contradictory reference', async () => {
+    const before = await c.balance('sup');
+    for (const [n,tx,note] of [[946,'6946',''],[947,'6949',null]]) {
+      const i = await create('sup','deposit',n,5000);
+      await pay('sup','forgot',{id:i.id,tx:String(6000+n)});
+      const row = transfer(i,tx,{amount:2000,note:note??i.code});
+      assert.notEqual(await observe(row),'paid');
+      await assert.rejects(call('owner',"select owner_tsa('approve',$1::jsonb)",
+        [JSON.stringify({id:i.id,tx,reason:'اختبار تعارض رقم العملية مع التحويل'})]),/تعارضت/);
+      assert.equal(await c.balance('sup'),before);
+      await reject(i);
+    }
+  });
+
+  await t.test('underpayment cannot close a sale, including with manual approval', async () => {
+    const oid = await submit(109,'cash');
+    await change(oid,'shamcash_cod');
+    const i = await create('cap1','sale',945,247,{order_id:oid});
+    assert.equal(await observe(transfer(i,6945,{amount:200})),'review');
+    await assert.rejects(call('owner',"select owner_tsa('approve',$1::jsonb)",
+      [JSON.stringify({id:i.id,tx:'6945',reason:'اختبار عدم تسديد فاتورة جزئية'})]),/تعارضت/);
+    assert.equal((await order(oid)).payment_status,'due');
+    assert.equal(await custody(c,oid),0);
   });
 });

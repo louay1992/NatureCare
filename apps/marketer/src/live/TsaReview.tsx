@@ -5,7 +5,7 @@ import { useFonts } from "expo-font";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AnimatedLogo, Landing } from "@naturecare/ui";
-import { paymentTitle, type TsaIntent } from "@naturecare/ui/src/shamCash";
+import { creditedAmount, paymentTitle, type TsaIntent } from "@naturecare/ui/src/shamCash";
 import { finishBoot } from "./web/pwa";
 import { ThemeProvider, usePalette } from "../design/Theme";
 import { KitBridge } from "../design/KitBridge";
@@ -58,9 +58,10 @@ function simulation() {
       return current;
     },
     extra(item: TsaIntent, update: (next: TsaIntent) => void) {
-      function transition(status: "paid" | "review" | "expired") {
+      function transition(status: "paid" | "review" | "expired", received = item.amount) {
+        if (status === "paid" && (sale ? received !== item.amount : received > 50000)) status = "review";
         current = { ...item, status, tx: status === "paid" ? "000012345" : null,
-          receipt: status !== "paid" ? null : sale ? { order_no: sample.order_no } : { entry_id: 104 },
+          receipt: status !== "paid" ? null : sale ? { order_no: sample.order_no } : { entry_id: 104, requested_amount: item.amount, amount: received },
           paid_at: status === "paid" ? new Date().toISOString() : null };
         update(current);
       }
@@ -71,6 +72,8 @@ function simulation() {
         </Card>}
         <Txt kind="small" tone="brand" style={{ fontFamily: font.bold }}>محاكاة نتيجة التحقّق</Txt>
         <Button title="مطابقة" onPress={() => transition("paid")} />
+        <Button title="محاكاة استلام 2,000 ل.س" testID="demo-receive-2000" variant="secondary" onPress={() => transition("paid", 2000)} />
+        {!sale && <Button title="محاكاة استلام 5,000 ل.س" testID="demo-receive-5000" variant="secondary" onPress={() => transition("paid", 5000)} />}
         <Button title="تعارض" variant="secondary" onPress={() => transition("review")} />
         <Button title="انتهاء المهلة" variant="secondary" onPress={() => transition("expired")} />
         <Button title="انقطاع حتى التحديث التالي" variant="secondary" onPress={() => { offline = true; }} />
@@ -156,7 +159,7 @@ function Surface({ night, toggle }: { night: boolean; toggle: () => void }) {
                 <Button title="إيداع عبر شام كاش" testID="invest-shamcash" onPress={start} variant="secondary" />
               </Card>
               {deposit && <Card>
-                <Row label="إيداع عبر شام كاش" value={hidden ? "••••" : formatMoney(deposit.amount)} strong />
+                <Row label="إيداع عبر شام كاش" value={hidden ? "••••" : formatMoney(creditedAmount(deposit))} strong />
                 <Txt kind="small" tone="brand">{paymentTitle(deposit)}</Txt>
                 {pending && <Button title="متابعة الطلب" variant="secondary" onPress={start} />}
               </Card>}
@@ -179,7 +182,7 @@ function Surface({ night, toggle }: { night: boolean; toggle: () => void }) {
             setDeposit(next);
             if (next.status === "paid" && !credited.current.has(next.id)) {
               credited.current.add(next.id);
-              setBalance(v => Math.round((v + next.amount) * 100) / 100);
+              setBalance(v => Math.round((v + creditedAmount(next)) * 100) / 100);
             }
           }} />}
       </View>
