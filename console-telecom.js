@@ -17,6 +17,11 @@ export function command(a,f,r,d,id){
  const p=d.providers.find(v=>v.id===d.provider_id);
  const rights={allow_payments:flag(f,'allow_payments'),allow_phone:flag(f,'allow_phone')};
  switch(a){
+  case 'limits':{
+   const warn=latin(f.warn).replace('٫','.'),reserve=latin(f.reserve).replace('٫','.');
+   assert([warn,reserve].every(x=>/^\d{1,12}(?:\.\d{1,2})?$/.test(x))&&+warn>+reserve,'أدخل حدّ تنبيه أعلى من الاحتياطي، بمنزلتين عشريتين على الأكثر.');
+   return {warn,reserve,revision:r.revision};
+  }
   case 'pricing':return autoPrice(f,r).payload;
   case 'pausePricing':return {service:r.service,version:r.rule.version,enabled:false};
   case 'units':{
@@ -133,6 +138,33 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
  }
  modal.oncancel=e=>{if(busy)e.preventDefault();};
  modal.addEventListener('close',()=>{if(!modal.open)close();});
+ async function fundsAction(subscribe){
+  if(broker||!d?.pricing?.funds||busy||exporting)return;
+  clearTimeout(timer);busy=true;
+  const n=++revision,account=provider,key=d.pricing.funds.key;
+  try{
+   if(subscribe){
+    assert(key&&navigator.serviceWorker&&window.PushManager&&window.Notification,'إشعارات المتصفح غير متاحة على هذا الجهاز.');
+    assert(await Notification.requestPermission()==='granted','السماح بالإشعارات مطلوب لتفعيل التنبيه على هذا الجهاز.');
+   }
+   assert(await verifyOwner(),'أكّد هوية المالك لإتمام الإجراء.');
+   if(!active()||n!==revision)return;
+   if(subscribe){
+    const reg=await navigator.serviceWorker.register(new URL('./console-telecom-sw.js',import.meta.url),{scope:'/telecom-alerts/'});
+    const worker=reg.installing||reg.waiting||reg.active;
+    if(worker&&worker.state!=='activated')await new Promise((resolve,reject)=>{
+     const timeout=setTimeout(()=>reject(Error('تعذّر تفعيل الإشعارات. أعد المحاولة.')),10000);
+     worker.addEventListener('statechange',()=>{if(worker.state==='activated'){clearTimeout(timeout);resolve();}});
+    });
+    const data=(await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})).toJSON();
+    if(!active()||n!==revision)return;
+    await backend.rpc('telecom_owner_subscribe',{p_endpoint:data.endpoint,p_key:data.keys.p256dh,p_auth:data.keys.auth});
+    notice.textContent='تم تفعيل تنبيه المالك على هذا الجهاز.';
+   }
+   if(active()&&n===revision)await backend.rpc('telecom_save_limits',{p_provider:account,p_data:null});
+  }catch(e){if(active()&&n===revision)notice.textContent=failure(e);}
+  finally{busy=false;if(active()&&n===revision)await reload();}
+ }
  async function refreshCatalog(){
   if(!active()||!d?.pricing?.alias||broker||busy||exporting)return;
   clearTimeout(timer);busy=true;
@@ -151,6 +183,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
  async function manage(a,data,account){
   if(a==='pricing'||a==='pausePricing')return backend.rpc('telecom_save_pricing',{p_provider:account,p_data:data});
   if(a==='units'||a==='revokeUnits')return backend.rpc('telecom_save_units',{p_provider:account,p_data:data});
+  if(a==='limits')return backend.rpc('telecom_save_limits',{p_provider:account,p_data:data});
   if(a==='live')return backend.rpc('telecom_set_live',{p_provider:account,p_data:data});
   if(a==='invite'){
    const {data:response,error}=await backend.client.functions.invoke('owner-invite-admin',{body:data});
@@ -283,6 +316,8 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
   if(a==='view')return view(d.orders[i]);
   if(a==='payment')return edit(a);
   if(broker)return;
+  if(a==='limits'&&d.pricing?.funds)return edit(a,d.pricing.funds);
+  if(a==='readFunds'||a==='subscribeFunds')return void fundsAction(a==='subscribeFunds');
   if(a==='editProvider')return edit('provider',d.providers.find(p=>p.id===provider));
   if(a==='provider')return edit('provider');
   if(a==='catalog')return void refreshCatalog();

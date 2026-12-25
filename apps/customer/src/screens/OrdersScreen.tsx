@@ -19,6 +19,7 @@ import { PageHeader, StageLine, tabular } from "../orderParts";
 import { ORDER_TABS, type OrdersTab } from "../route";
 import type { ListState } from "../useOrders";
 import { Column, Press, PrimaryButton, T, rtlRow } from "../ui";
+import { PushSettingsRow } from "../PushNotice";
 
 /** Where she was in each tab this visit; kept for a reload too (the tab's session storage). */
 const scrolls = new Map<OrdersTab, number>();
@@ -58,11 +59,18 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
     list.current?.scrollToOffset({ offset: y, animated: false });
   }, []);
 
+  // Her notifications row once she is known to be signed in, kept through a tab's loading (it reads its own state).
+  const [signedIn, setSignedIn] = useState(state.phase === "ready");
+  if (state.phase === "ready" && !signedIn) setSignedIn(true);
+  else if (state.phase === "signedOut" && signedIn) setSignedIn(false);
+
   // Her name and store arrive after the list may: their line is kept from the first frame, so nothing below it moves.
   const header = (
     <Column style={{ maxWidth: LIST_MAX, gap: 12, paddingTop: 4, paddingBottom: 12 }}>
       <PageHeader title="طلباتي" subtitle={[name, store?.display_name].filter(Boolean).join("، ") || "\u00a0"} back={back}
         backLabel={store ? `رجوع إلى ${store.display_name}` : "رجوع"} testID="orders" />
+      {/* The store has no «حسابي» yet: her notifications live here, under the title (docs/customer-app-plan.ar.md §4.4). */}
+      <PushSettingsRow active={signedIn} />
       <Segmented label="عرض الطلبات" value={tab} onChange={setTab} maxInTrack={4} testID="orders-tabs"
         options={ORDER_TABS.map((key) => ({ key, label: TAB_LABELS[key], testID: `orders-tab-${key}` }))} />
       {state.phase === "ready" && state.stale && <StaleBanner at={state.stale} retry={retry} />}

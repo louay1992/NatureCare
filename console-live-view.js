@@ -298,7 +298,9 @@ export function consoleLive(host){
    box.style.setProperty('--live-foot',(footer?.offsetHeight||0)+'px');
    sheet.style.setProperty('--live-notice-h',(box.offsetHeight+(footer?.offsetHeight||0)+12)+'px');
    const under=typing?field.getBoundingClientRect().bottom+8-box.getBoundingClientRect().top:0;
-   if(under>0)sheet.scrollTop+=under;
+   // Smooth, as the scroll to a field that was just touched (watchViewport): over that one it only changes where it is going,
+   // while an instant one was added to it on a busy page.
+   if(under>0)sheet.scrollTo({top:sheet.scrollTop+under,behavior:calm()?'instant':'smooth'});
   };
   const watch=[[sheet,'focusin'],[window.visualViewport||window,'resize']],size=typeof ResizeObserver==='function'?new ResizeObserver(fit):null;
   watch.forEach(([target,type])=>target.addEventListener(type,fit));

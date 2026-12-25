@@ -98,6 +98,8 @@ export function Flow(props: Props) {
         setHome(fresh);
         if (previous) {
           const tariff = fresh.tariffs.find((t) => t.service === previous.service && t.amount === previous.amount);
+          if (!tariff && fresh.unavailable?.some((x) => x.service === previous.service && x.amount === previous.amount))
+            note = "هذا المبلغ غير متوفر حالياً. لم يُرسل الطلب.";
           const nextQuote = tariff && quoteFor(fresh, tariff.service, tariff.version, previous.phone);
           if (nextQuote && nextQuote.price !== previous.price) {
             setDraft((old) => ({ ...old, version: nextQuote.version }));

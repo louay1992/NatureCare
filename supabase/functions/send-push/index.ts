@@ -123,7 +123,10 @@ serveWithDiagnostics("send-push", async (req) => {
     if (native_error === "NATIVE_MIGRATION_REQUIRED" || webError) console.warn("storefront push delivery", { scope, native_error, web_error: !!webError });
     return json({ fcm_sent, fcm_removed, fcm_failed, native_error, ...web, web_error: webError ? "WEB_TARGETING_UNAVAILABLE" : null });
   }
-  const { data: subs, error: webTargetError } = await db.rpc("web_push_targets", { p_admins: !!admins, p_captain: captain_id || null });
+  const ownerOnly = payload.kind === "telecom_owner";
+  const { data: subs, error: webTargetError } = ownerOnly
+    ? await db.rpc("telecom_owner_targets")
+    : await db.rpc("web_push_targets", { p_admins: !!admins, p_captain: captain_id || null });
   if (webTargetError) console.warn("web push targeting unavailable");
   let sent = 0, removed = 0, web_unsupported = 0, web_failed = 0;
   await Promise.all((subs || []).map(async (s: any) => {
@@ -136,6 +139,12 @@ serveWithDiagnostics("send-push", async (req) => {
     else if (result === "unsupported") web_unsupported++;
     else if (result === "expired") {
       // A fresh browser registration may update keys while the request is in flight.
+      if (ownerOnly) {
+        const { data, error } = await db.rpc("telecom_expire_target", { p_id: s.id });
+        if (error) web_failed++;
+        else if (data) removed++;
+        return;
+      }
       const { data, error } = await db.from("push_subscriptions").delete().eq("id", s.id)
         .eq("endpoint", s.endpoint).eq("p256dh", s.p256dh).eq("auth", s.auth).select("id");
       if (error) web_failed++;
@@ -144,6 +153,7 @@ serveWithDiagnostics("send-push", async (req) => {
       web_failed++;
     }
   }));
+  if (ownerOnly) return json({ sent, removed, web_unsupported, web_failed }, webTargetError ? 503 : 200);
   let fcm_sent = 0, fcm_removed = 0, fcm_failed = 0;
   const fcm_errors: Record<string, number> = {};
   const { data: devices, error: deviceError } = await db.rpc("native_push_targets", { p_admins: !!admins, p_captain: captain_id || null });

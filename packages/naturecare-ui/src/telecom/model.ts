@@ -17,7 +17,13 @@ export const statuses = {
 export type Status = keyof typeof statuses;
 export type Service = keyof typeof services;
 export type Tariff = { service: Service; amount: number; price: number; version: string; expires_at: string };
-export type Home = { custody?: boolean; available: number; held: number; tariffs: Tariff[] };
+export type Home = {
+  custody?: boolean;
+  available: number;
+  held: number;
+  tariffs: Tariff[];
+  unavailable?: Pick<Tariff, "service" | "amount">[];
+};
 export type Quote = Tariff & { custody?: boolean; phone: string; available: number };
 export type Transfer = {
   request_id: string;
@@ -51,7 +57,7 @@ export function issueText(row: Transfer) {
   if (row.status !== "reject") return "";
   if (row.issue === "unsent") return "لم يُرسل الطلب. حدّثي الباقات وراجعي السعر قبل المحاولة.";
   if (row.issue === "amount") return "المبلغ غير متاح لهذه الخدمة. اختاري مبلغاً آخر.";
-  if (row.issue === "unavailable") return "الخدمة غير متاحة لدى المزوّد حالياً.";
+  if (row.issue === "unavailable") return "الخدمة غير متاحة حالياً.";
   if (isCash(row.service)) return "تعذّرت تعبئة المحفظة. تحقّقي من رقم المحفظة والشبكة.";
   const network = row.service.startsWith("mtn") ? "MTN" : "سيرياتيل";
   const definite = row.issue === "line";
@@ -82,7 +88,17 @@ export function readHome(value: unknown, now = Date.now()): Home {
     new Set(h.tariffs.map((t) => t.service + ":" + t.amount)).size !== h.tariffs.length
   )
     throw Error("invalid_home");
-  return { available: h.available, held: h.held, tariffs: h.tariffs.filter((t) => Date.parse(t.expires_at) > now) };
+  const unavailable = Array.isArray(h.unavailable)
+    ? h.unavailable
+        .filter((x) => x && serviceCodes.includes(x.service) && positive(x.amount))
+        .map(({ service, amount }) => ({ service, amount }))
+    : [];
+  return {
+    available: h.available,
+    held: h.held,
+    tariffs: h.tariffs.filter((t) => Date.parse(t.expires_at) > now),
+    ...(unavailable.length ? { unavailable } : {}),
+  };
 }
 
 export function quoteFor(home: Home, service: Service, version: string, raw: string, now = Date.now()): Quote | null {

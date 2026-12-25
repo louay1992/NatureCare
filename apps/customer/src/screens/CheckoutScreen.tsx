@@ -38,6 +38,7 @@ import { THRESHOLD_EXCLUDED, thresholdNextText } from "../threshold";
 import { RETURN_POLICY } from "../orders";
 import { addToCart, draftForm, type ReorderDraft } from "../reorder";
 import { forgetDraft, keepPlaced, readPlaced } from "../useReorder";
+import { PushConsentCard } from "../PushNotice";
 
 type Ok = Extract<QuoteReply, { status: "ok" }>;
 type Changed = Extract<SubmitReply, { status: "changed" }>;
@@ -95,6 +96,8 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<{ tone: "danger" | "info"; text: string; again?: boolean } | null>(null);
   const [placed, setPlaced] = useState<Extract<SubmitReply, { status: "ok" }> | null>(null);
+  /** Signing out is under way (the sign-out button waits and cannot be pressed twice). */
+  const [leaving, setLeaving] = useState(false);
   // What her offers saved her, from the quote she confirmed, for the order-placed screen.
   const [saved, setSaved] = useState(0);
   // The sticky bar grows with a notice; the form scrolls clear of it.
@@ -415,8 +418,10 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
               {session.me.name} · {session.me.phone}{session.points.balance > 0
                 ? ` · نقاطك ${session.points.balance}${session.points.entries.some((e) => e.test) ? " (قيمة تجريبية)" : ""}` : ""}
             </T>
-            <Press label="الخروج من حسابي" disabled={sending} onPress={() => void account.signOut()} testID="checkout-sign-out">
-              <T size={13} bold color={theme.brand}>خروج</T>
+            {/* Signing out first takes this browser's notifications off her account (up to a few seconds offline). */}
+            <Press label={leaving ? "نخرجك من حسابك" : "الخروج من حسابي"} disabled={sending || leaving} testID="checkout-sign-out"
+              onPress={() => { setLeaving(true); void account.signOut().finally(() => setLeaving(false)); }}>
+              <T size={13} bold color={leaving ? theme.inkSoft : theme.brand} accessibilityLiveRegion="polite">{leaving ? "نخرج…" : "خروج"}</T>
             </Press>
           </View>}
           {gate ?? <>
@@ -533,6 +538,9 @@ function Placed({ placed, saved, left, seller, back, follow }: {
           <PrimaryButton label="تابع طلبك" onPress={follow} testID="checkout-done-follow" />
           <PrimaryButton tone="soft" label="العودة إلى المعرض" onPress={back} testID="checkout-done-back" />
         </View>
+        {/* Her order notifications, asked here after her order and never at a first visit: under the order's own buttons,
+            which stay on screen at 320 px; it lands after the words, and gives the focus to «تابع طلبك» when it goes. */}
+        <PushConsentCard delay={reduced ? 0 : PLACED_BEAT + duration.enter} focusAfter="checkout-done-follow" />
       </Column>
     </ScrollView>
   );

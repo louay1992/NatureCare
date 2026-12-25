@@ -120,3 +120,15 @@ test("postpaid and prepaid rejections explain the opposite choice without guessi
   }
   assert.doesNotMatch(issueText({ ...record, service: "mtn_cash", status: "reject" }), /فاتورة/);
 });
+
+test("a blocked amount can be displayed but never quoted or sent after the review", async () => {
+  const fresh = readHome({ ...home, tariffs: [], unavailable: [{ ...t, internal: 42 }] });
+  assert.deepEqual(fresh.unavailable, [{ service: "mtn", amount: t.amount }]);
+  assert.equal(quoteFor(fresh, t.service, version, quote.phone), null);
+  const result = await reserve(owner, quote, {
+    ...ports,
+    home: async () => fresh,
+    send: async () => assert.fail("blocked offer must not reserve"),
+  });
+  assert.equal(result.kind, "stale");
+});

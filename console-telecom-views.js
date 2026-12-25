@@ -42,12 +42,25 @@ export function frame(d,tab,f,broker) {
  ${p?`<div class="tc-tabs" role="group" aria-label="أقسام خدمات الاتصالات">${Object.entries(tabs).filter(([k])=>!broker||['orders','entries'].includes(k)).map(([k,[l,i]])=>btn('tab',l,i,'',k).replace('<button','<button aria-pressed="'+(k===tab)+'"')).join('')}</div>
  ${filters(f,tab,broker)}`:''}<section class="tc-results"></section>`;
 }
+function fundsCard(f){
+ if(!f)return '';
+ const state=!f.valid?['wait','تعذّر تأكيد الرصيد']:f.balance<=f.reserve?['reject','بلغ حدّ الإيقاف']:
+  f.low?['wait','الرصيد منخفض']:['accept','فوق حدّ التنبيه'];
+ return `<section class="tc-funds" aria-label="رصيد خدمات الاتصالات">
+ <div class="tc-line"><div><strong>رصيد المزوّد · ${f.balance==null?'—':money(f.balance)}</strong>
+ <small>آخر قراءة مؤكدة · ${stampHtml(f.checked_at)}</small></div>
+ <span role="status">${tag(...state)}</span></div>
+ <div class="tc-line"><span>التنبيه عند ${money(f.warn)} · الاحتياطي ${money(f.reserve)}</span>
+ <div class="tc-actions">${btn('readFunds','تحديث الرصيد','arrows-clockwise')}${btn('limits','ضبط الحدود','gear-six')}</div></div>
+ <div class="tc-line"><small>${f.devices?'الأجهزة المسجّلة للتنبيه · '+E(f.devices):'لم تُفعّل إشعارات المالك على أي جهاز.'}</small>
+ ${btn('subscribeFunds','تفعيل التنبيه على هذا الجهاز','bell')}</div></section>`;
+}
 export function summary(d,broker){
  const p=d.providers.find(x=>x.id===d.provider_id);
  if(!p)return '';
  const {due,charges,credits,payments,pending_credit}=d.summary;
  const metric=(title,v,desc)=>`<article><span>${title}</span><strong>${money(v)}</strong><small>${desc}</small></article>`;
- return `<div class="tc-summary">${metric(balance(due),Math.abs(due),p.mode==='credit'?'حساب آجل':'دفع مسبق')}
+ return `${broker?"":fundsCard(d.pricing?.funds)}<div class="tc-summary">${metric(balance(due),Math.abs(due),p.mode==='credit'?'حساب آجل':'دفع مسبق')}
  ${metric('صافي المسحوبات',charges-credits,'ردود مؤكدة '+money(credits))}
  ${metric('الدفعات',payments,'صافي الدفعات المثبتة')}${metric('بانتظار المطابقة',pending_credit,'ردود كلفة الوسيط')}</div>
  <div class="tc-line"><small>إجماليات الحساب لكل الفترات · ${stampHtml(new Date())}</small>${broker?'':btn('editProvider',p.enabled?'إعدادات الوسيط':'الشحن متوقف · الإعدادات','gear-six')}</div>`;
@@ -205,7 +218,7 @@ export function results(d,t,b,offset,limit){
  `<div class="tc-line"><div>${service(r.service)} · ${money(r.amount)} · ${E(providers(d)[r.provider_id])}<small>الكلفة ${money(r.cost)} · ${number(r.bps/100)}% · السعر ${money(r.price)} · حتى ${stampHtml(r.expires_at)}</small></div>
  <div class="tc-actions">${tag(r.ready&&r.enabled&&Date.parse(r.expires_at)>Date.now()?'active':'disabled',!r.enabled?'موقوفة':Date.parse(r.expires_at)<=Date.now()?'منتهية':r.ready?'مفعّلة':'غير مربوطة بالخادم')}${r.auto?tag('refunded','تلقائية'):btn('tariff','تعديل','pencil-simple','',i)}</div></div>`).join('');
  const total=d[t+'_total']||0;
- const auditNames={pricing:'التسعير التلقائي',payment:'تسجيل دفعة',permissions:'تعديل الصلاحيات',disable:'إيقاف الوصول',refund:'ردّ للمستخدم',match_credit:'مطابقة الكلفة',reverse_payment:'عكس دفعة',provider:'إعداد الوسيط',tariff:'تسعير',units:'إثبات الوحدة',live:'تشغيل الشحن أو إيقافه',reveal:'كشف الرقم',invite:'دعوة',invited:'إرسال دعوة',failed:'تعذّر إرسال الدعوة',activated:'تفعيل الحساب'};
+ const auditNames={funds:'حدود رصيد المزوّد',pricing:'التسعير التلقائي',payment:'تسجيل دفعة',permissions:'تعديل الصلاحيات',disable:'إيقاف الوصول',refund:'ردّ للمستخدم',match_credit:'مطابقة الكلفة',reverse_payment:'عكس دفعة',provider:'إعداد الوسيط',tariff:'تسعير',units:'إثبات الوحدة',live:'تشغيل الشحن أو إيقافه',reveal:'كشف الرقم',invite:'دعوة',invited:'إرسال دعوة',failed:'تعذّر إرسال الدعوة',activated:'تفعيل الحساب'};
  const content=t==='audit'?d.audit.map(r=>line(label(auditNames,r.event)==='—'?E(r.event):label(auditNames,r.event),stampHtml(r.created_at)+'<small>المنفّذ '+E(r.actor_id)+' · السجل '+E(r.target_id)+'</small>')).join('')||nothing('لا توجد أحداث في الفترة.'):table(d,t,b);
  return content+`<div class="tc-line"><small>${number(total)} سجل · صفحة ${Math.floor(offset/limit)+1}</small><div class="tc-actions">${offset?btn('prev','السابق','arrow-right'):''}${offset+limit<total?btn('next','التالي','arrow-left'):''}</div></div>`;
 }
@@ -237,6 +250,10 @@ export function detail(r,d,broker){
 }
 export function formBody(a,d,r){
  const p=d.providers.find(x=>x.id===d.provider_id);
+ if(a==='limits')return ['حدود رصيد المزوّد',
+  inp('حدّ التنبيه بالليرة السورية','warn',r.warn,'required inputmode="decimal" maxlength="15"')+
+  inp('احتياطي الإيقاف بالليرة السورية','reserve',r.reserve,'required inputmode="decimal" maxlength="15"')+
+  '<small>يصلك تنبيه عند بلوغ الحدّ. يبقى الاحتياطي محفوظاً وتُعرض فقط المبالغ التي يمكن تنفيذها فوقه.</small>','حفظ الحدود'];
  if(a==='pricing')return pricingForm(r,p);
  if(a==='units')return unitsForm(r,p);
  if(a==='revokeUnits')return ['سحب إثبات الوحدة',line(service(r.service),E(p.name))+

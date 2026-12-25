@@ -300,6 +300,9 @@ laterConsoleFiles.push('20261224040000_console_live_signals.sql');
 laterConsoleFiles.push('20261224042000_closed_still_open.sql');
 // Phase 4.3a: the customer's web push (off until the owner turns it on).
 laterConsoleFiles.push('20261224050000_customer_push.sql');
+// Phase 4.3b: the gate: nothing is offered or saved until the owner turns customer push on.
+laterConsoleFiles.push('20261224050500_customer_push_available.sql');
+laterConsoleFiles.push('20261225070000_telecom_funds.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
 // TSA settlement depends on the later supervisor storefront and custody readers.
 laterConsoleFiles.push('20261225080000_tsa_incoming.sql', '20261225081000_tsa_accounting.sql');

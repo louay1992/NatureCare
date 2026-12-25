@@ -109,10 +109,21 @@ async function get(request, key, path, query = {}) {
   url.search = new URLSearchParams(query).toString();
   const response = await request(url, {
     headers:{"api-token":key,Accept:"application/json"}, redirect:"error",
-    cache:"no-store", signal:AbortSignal.timeout(7500)
+    cache:"no-store", signal:AbortSignal.timeout(path==="profile"?2400:7500)
   });
   if (!response.ok) throw new Error("provider unavailable");
   return response.json();
+}
+// No provider identity or diagnostic text crosses the private profile boundary.
+export function profile(body) {
+  if (!body || (body.status != null && body.status !== "OK") || body.error || body.code != null) return null;
+  const item = body.data ?? body;
+  const amount = item.balance;
+  const currency = item.currency ?? body.currency ?? null;
+  if (!["string","number"].includes(typeof amount) || !/^\d{1,12}(?:\.\d{1,12})?$/.test(String(amount)) ||
+      (currency != null && !["SYP","USD"].includes(currency)) ||
+      (body.currency != null && body.currency !== currency)) return null;
+  return {balance:String(amount),currency};
 }
 async function readTarget(req,action,field) {
   if (req.method !== "POST" || !/^application\/json(?:;|$)/i.test(req.headers.get("content-type") || "")) return null;
@@ -178,9 +189,11 @@ export function handler({env, rpc, catalogTarget, request = fetch, pause = ms =>
   return async function run(req) {
     if (req.method === "OPTIONS" || req.headers.has("authorization") || req.headers.has("origin"))
       return ownerCatalog(req);
-    if (!req.headers.has("x-telecom-key")) return scheduledCatalog(req);
+    const reading = req.headers.has("x-telecom-profile-key");
+    if (reading && req.headers.has("x-telecom-key")) return new Response(null,{status:403});
+    if (!reading && !req.headers.has("x-telecom-key")) return scheduledCatalog(req);
     const expected = env("TELECOM_WORKER_SECRET");
-    const provided = req.headers.get("x-telecom-key") || "";
+    const provided = req.headers.get(reading ? "x-telecom-profile-key" : "x-telecom-key") || "";
     if (req.method !== "POST" || !/^[a-f0-9]{64}$/.test(provided)) return new Response(null,{status:403});
     let trusted = false;
     if (typeof expected === "string" && /^[a-f0-9]{64}$/.test(expected)) {
@@ -191,6 +204,15 @@ export function handler({env, rpc, catalogTarget, request = fetch, pause = ms =>
     // Otherwise the key the schedule reads from Vault is checked in the database (yes or no only).
     if (!trusted) trusted = await rpc("telecom_worker_key",{p_key:provided}).catch(()=>false) === true;
     if (!trusted) return new Response(null,{status:403});
+    if (reading) {
+      try {
+        const alias = req.headers.get("x-telecom-alias");
+        const key = token(alias);
+        const snapshot = key && profile(await get(request,key,"profile"));
+        if (snapshot) return Response.json(snapshot,{headers:{"cache-control":"no-store"}});
+      } catch { /* No fallback to a previous reading, catalog or queue. */ }
+      return new Response(null,{status:503});
+    }
     // The owner's console switch (connector live) and the database gates decide each send.
     // TELECOM_SEND_ENABLED=0 stays available as a server-side emergency stop.
     const live = env("TELECOM_SEND_ENABLED") !== "0";
@@ -219,8 +241,13 @@ export function handler({env, rpc, catalogTarget, request = fetch, pause = ms =>
             qty:String(job.quantity),playerId:job.phone,order_uuid:job.id
           });
         } catch { return finish("uncertain"); }
+        if (body?.status === "ERROR" && !body.data && [100,"100"].includes(body.code)) {
+          await finish("reject_unavailable");
+          await rpc("telecom_recheck_funds",{p_alias:job.alias});
+          return;
+        }
         if (body?.status === "ERROR" && !body.data &&
-            [100,106,107,109,110,112,113,114,120,121,122,123].includes(Number(body.code)))
+            [106,107,109,110,112,113,114,120,121,122,123].includes(Number(body.code)))
           return finish([106,112,113].includes(Number(body.code)) ? "reject_amount"
             : [109,110].includes(Number(body.code)) ? "reject_unavailable" : "reject");
         const order = validRef(body?.data?.order_id,job.phone);
@@ -241,7 +268,10 @@ export function handler({env, rpc, catalogTarget, request = fetch, pause = ms =>
         catch { return finish("uncertain"); }
         const [event,order,ref,total,currency] = check(job,body);
         if (event === "accept") {
-          return rpc("telecom_confirm_cost",{...args,p_order:order,p_ref:ref,p_total:total,p_currency:currency});
+          await rpc("telecom_confirm_cost",{...args,p_order:order,p_ref:ref,p_total:total,p_currency:currency});
+          // Already committed. Monitoring must never alter reconciliation.
+          await rpc("telecom_recheck_funds",{p_alias:job.alias}).catch(()=>{});
+          return;
         }
         if (event !== "wait" || delay === delays.at(-1) || Date.now()-start>4500)
           return finish(event,order,ref);
