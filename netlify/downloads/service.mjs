@@ -24,12 +24,31 @@ export function authRpc(target, token, request=fetch) {
     return res.ok ? res.json() : null;
   };
 }
+// A fixed public source only. Never forward a browser's URL, cookies or token.
+// An invalid 200 must reach the client as invalid data, not trigger offline pins.
+async function releases() {
+  const upstream = await fetch('https://raw.githubusercontent.com/louay1992/NatureCare/approved-downloads/downloads.json', {
+    signal: AbortSignal.timeout(3000), credentials:'omit', redirect:'error', cache:'no-store',
+  });
+  if (upstream.status !== 200) return fail(503);
+  if (Number(upstream.headers.get('content-length')) > 8192) return json(null);
+  const bytes = await upstream.arrayBuffer();
+  if (bytes.byteLength > 8192) return json(null);
+  try {
+    const data = JSON.parse(new TextDecoder().decode(bytes));
+    return json(data?.schema === 1 && data.apps?.marketer && data.apps?.supervisor ? data : null);
+  } catch { return json(null); }
+}
 async function handle(req,{db,storage,rpc,production}) {
   const {origin,searchParams:params} = new URL(req.url);
   const visitor = req.headers.get('origin');
   const get = req.method === 'GET' || req.method === 'HEAD';
   async function query(sql, args=[]) {
     return (await db().query(sql,args)).rows[0]?.result;
+  }
+  if (get && params.has('releases')) {
+    if (params.size !== 1 || params.get('releases') !== '1') return fail(400);
+    return releases();
   }
   if (get && params.has('media')) {
     return serve(storage(),req,params,id => query('select $1 = any(download_page.published_files()) as result',[id]));
