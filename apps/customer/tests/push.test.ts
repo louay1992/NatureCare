@@ -128,6 +128,7 @@ test("the server's gate: only an answer that says available with a usable key is
   assert.deepEqual(readAvailability({ available: true, subscribed: false, key }), { available: true, key, subscribed: false });
   assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true }, key }), { available: true, key, subscribed: true });
   const off = { available: false, key: null };
+  assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true, chat: false }, key }), { available: true, key, subscribed: true, chatMuted: true }, "her chat off for this browser");
   assert.deepEqual(readAvailability({ available: false, subscribed: false }), { ...off, subscribed: false }, "off");
   assert.deepEqual(readAvailability({ available: false, subscribed: true, categories: {} }), { ...off, subscribed: true }, "off, still saved for her: paused");
   assert.deepEqual(readAvailability({ subscribed: true, categories: { orders: true } }), { ...off, subscribed: true }, "a server without the gate (20261224050000)");

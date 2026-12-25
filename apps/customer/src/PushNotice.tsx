@@ -251,10 +251,10 @@ function CardBody({ push, later, close }: { push: PushController; later: () => v
 const DETAIL_ID = "push-row-detail-text";
 
 /** «الإشعارات» in «طلباتي» and «حسابي»: the whole row is the switch; under it, what to do when it cannot simply turn on. */
-export function PushSettingsRow({ active }: { active: boolean }) {
+export function PushSettingsRow({ active, chat = false }: { active: boolean; chat?: boolean }) {
   const push = usePush(active);
   const theme = useUITheme();
-  const { view, enable, disable } = push;
+  const { view, enable, disable, setChat } = push;
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   if (!active || view.phase === "hidden") return null;
@@ -268,7 +268,7 @@ export function PushSettingsRow({ active }: { active: boolean }) {
     install: `على ${device()} تعمل من المتجر على الشاشة الرئيسية. اضغط لترى كيف.`,
     off: view.unanswered ? "لم يصلنا جواب المتصفح. اضغط مجدداً واختر «السماح»." : "متوقفة. فعّلها ليصلك تنبيه عام حين يتحرّك طلبك.",
     asking: "اختر «السماح» حين يسألك المتصفح…",
-    on: view.error ? `${view.error} لم نوقفها، وما زالت مفعّلة.` : "مفعّلة على هذا الجهاز، لتحديثات طلباتك فقط.",
+    on: view.error ? `${view.error} لم نوقفها، وما زالت مفعّلة.` : chat ? "مفعّلة على هذا الجهاز، لتحديثات طلباتك." : "مفعّلة على هذا الجهاز، لتحديثات طلباتك فقط.",
     stopping: "نوقف الإشعارات…",
     denied: "المتصفح يمنعها. اضغط لترى كيف تسمح بها.",
     failed: view.error ?? "تعذّر تفعيل الإشعارات.",
@@ -318,6 +318,32 @@ export function PushSettingsRow({ active }: { active: boolean }) {
       {help && open && <Landing from={{ y: 6 }} ms={duration.feedback} gentle style={{ paddingHorizontal: 12, paddingBottom: 12 }}>
         {view.phase === "install" ? <InstallHelp compact /> : <DeniedHelp view={view} retry={enable} />}
       </Landing>}
+      {chat && view.phase === "on" && <ChatSwitch on={!view.chatMuted} busy={!!view.chatBusy} error={view.chatError} set={setChat} />}
     </View>
+  );
+}
+
+/** Under her order updates, once they are on: the chat's own switch. */
+function ChatSwitch({ on, busy, error, set }: { on: boolean; busy: boolean; error?: string; set: (on: boolean) => void }) {
+  const theme = useUITheme();
+  const press = () => { if (!busy) set(!on); };
+  const keyboard = Platform.OS === "web" ? { onKeyDown: (event: { nativeEvent: { key: string; repeat?: boolean }; preventDefault: () => void }) => {
+    if (event.nativeEvent.key !== " " || event.nativeEvent.repeat) return;
+    event.preventDefault();
+    press();
+  } } : {};
+  return (
+    <Pressable {...keyboard} onPress={press} testID="push-chat-switch" accessibilityRole="switch" accessibilityLabel="رسائل المحادثة"
+      accessibilityState={{ checked: on, busy, disabled: busy }} aria-checked={on}
+      style={({ pressed }) => [rtlRow, { gap: 12, minHeight: 52, paddingVertical: 8, paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: theme.line,
+        backgroundColor: pressed ? theme.surfaceAlt : theme.surface }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T size={14} bold>رسائل المحادثة</T>
+        <T size={12} color={error ? theme.danger : theme.inkSoft} accessibilityLiveRegion="polite" testID="push-chat-detail">
+          {error ?? (on ? "ننبّهك حين يصلك رد، من غير نصّه." : "لا ننبّهك. تجد الردود في المحادثة.")}
+        </T>
+      </View>
+      <Toggle value={on} busy={busy} disabled={false} testID="push-chat-toggle" />
+    </Pressable>
   );
 }

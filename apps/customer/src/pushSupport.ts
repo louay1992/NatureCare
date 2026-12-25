@@ -176,7 +176,7 @@ export function subscriptionFate(record: PushRecord | null, endpoint: string, us
 
 /** The server's answer to customer_push_status (20261224050500), read so that anything else (an error, the answer of a
  *  server still without the gate, no usable key) is «not available»: then the store offers nothing. */
-export type PushAvailability = { available: boolean; key: string | null; subscribed: boolean };
+export type PushAvailability = { available: boolean; key: string | null; subscribed: boolean; chatMuted?: true };
 export function readAvailability(answer: unknown): PushAvailability {
   const value = answer && typeof answer === "object" ? answer as Record<string, unknown> : {};
   const subscribed = value.subscribed === true;
@@ -184,11 +184,13 @@ export function readAvailability(answer: unknown): PushAvailability {
   try {
     if (!validServerKey(applicationServerKey(value.key))) return { available: false, key: null, subscribed };
   } catch { return { available: false, key: null, subscribed }; }
-  return { available: true, key: value.key, subscribed };
+  // Chat messages come with her yes until she turns them off for this browser (customer_push_categories).
+  const muted = (value.categories as { chat?: unknown } | null | undefined)?.chat === false;
+  return { available: true, key: value.key, subscribed, ...(muted ? { chatMuted: true as const } : {}) };
 }
 
 /** `available`: the owner has notifications on now (readAvailability). */
-export type PushState = { support: PushSupport; available: boolean; permission: PushPermission; subscribed: boolean; platform: PushPlatform; standalone: boolean };
+export type PushState = { support: PushSupport; available: boolean; permission: PushPermission; subscribed: boolean; chatMuted?: true; platform: PushPlatform; standalone: boolean };
 
 /** What the screens show: nothing where it cannot work or while notifications are off, unless this browser is still saved
  *  for her (paused: said plainly, with the way to remove it); else install, on, refused or off. */
@@ -211,6 +213,8 @@ export type PushApi = {
   enable(): Promise<"on" | "denied" | "dismissed">;
   /** Her switch: the server forgets this browser first, then the browser unsubscribes. Throws when the server cannot. */
   disable(): Promise<void>;
+  /** Chat messages for this browser, on or off; her order updates stay as they are. Throws when the server cannot. */
+  chat(on: boolean): Promise<void>;
   /** Signing out: as disable, but the browser unsubscribes even when the server cannot be reached. Never throws. */
   forget(): Promise<void>;
   later(): boolean;

@@ -61,7 +61,7 @@ export function AccountScreen({ store, account, marks, area, openOrders, openSav
             </Pressable>
           ))}
         </View>
-        <PushSettingsRow active={!!me} />
+        <PushSettingsRow active={!!me} chat={!!chat} />
         {!!me && <Press onPress={() => { setLeaving(true); void signOut().finally(() => setLeaving(false)); }} disabled={leaving} label="تسجيل الخروج" testID="account-sign-out" style={{ alignItems: "center" }}>
           <View style={[rtlRow, { gap: 8 }]}><LogOut size={18} color={theme.danger} /><T size={15} bold color={theme.danger}>{leaving ? "نسجّل خروجك…" : "تسجيل الخروج"}</T></View>
         </Press>}

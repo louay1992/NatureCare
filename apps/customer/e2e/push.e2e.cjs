@@ -194,6 +194,19 @@ test("nothing at a first visit; after her order «نعم، أخبرني» saves 
   await id(page, "push-row-switch").click();
   await id(page, "push-row-detail").filter({ hasText: "مفعّلة على هذا الجهاز" }).waitFor();
   assert.equal((await held()).filter((r) => r.phone === "0944500001").length, 1);
+  // «حسابي»: the chat has its own switch, kept for this browser on the server; her order updates stay on.
+  await page.goto(page.url().replace(/\/orders.*/, `/s/${stores.sara}/account`));
+  const chat = id(page, "push-chat-switch");
+  await chat.waitFor();
+  assert.equal(await chat.getAttribute("aria-checked"), "true");
+  await chat.click();
+  await id(page, "push-chat-detail").filter({ hasText: "لا ننبّهك" }).waitFor();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await chat.waitFor();
+  await id(page, "push-chat-detail").filter({ hasText: "لا ننبّهك" }).waitFor();
+  assert.equal(await id(page, "push-row-switch").getAttribute("aria-checked"), "true");
+  await shot(page, "390-chat-off");
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -21,6 +21,11 @@ export type PushView = {
   stillDenied?: boolean;
   /** Paused: this browser is still saved for her (she may remove it). */
   saved: boolean;
+  /** She turned the chat's notifications off for this browser. */
+  chatMuted?: boolean;
+  /** The chat's switch: being saved, or why it was not. */
+  chatBusy?: boolean;
+  chatError?: string;
   platform: PushPlatform;
   standalone: boolean;
   /** At the first reading: whether the consent card may show at all (pushSupport.ts showConsent). */
@@ -54,7 +59,7 @@ export function usePush(active = true) {
     const consent = showConsent({ support: state.support, available: state.available, subscribed: state.subscribed, dismissed: push.later(), permission: state.permission });
     const phase = pushPhase(state);
     keepPhase(phase);
-    setView((v) => ({ phase, saved: state.subscribed, platform: state.platform, standalone: state.standalone, consent: first.current ? consent : v.consent }));
+    setView((v) => ({ phase, saved: state.subscribed, chatMuted: state.chatMuted, platform: state.platform, standalone: state.standalone, consent: first.current ? consent : v.consent }));
     first.current = false;
   }, () => {
     // Anything unexpected reads as not available: nothing is shown.
@@ -90,11 +95,20 @@ export function usePush(active = true) {
       .finally(() => { busy.current = false; });
   }, []);
 
+  const setChat = useCallback((on: boolean) => {
+    if (busy.current) return;
+    busy.current = true;
+    setView((v) => ({ ...v, chatMuted: !on, chatBusy: true, chatError: undefined }));
+    push.chat(on).then(() => setView((v) => ({ ...v, chatBusy: false })))
+      .catch((error: Error) => setView((v) => ({ ...v, chatMuted: on, chatBusy: false, chatError: error.message })))
+      .finally(() => { busy.current = false; });
+  }, []);
+
   /** «ليس الآن»: kept on the device; the card does not come back on a later order. */
   const putOff = useCallback(() => { push.putOff(); setView((v) => ({ ...v, consent: false })); }, []);
   /** The card goes without remembering anything (paused: not her choice). */
   const close = useCallback(() => setView((v) => ({ ...v, consent: false })), []);
 
-  return { view, enable, disable, putOff, close, recheck: read };
+  return { view, enable, disable, setChat, putOff, close, recheck: read };
 }
 export type PushController = ReturnType<typeof usePush>;
