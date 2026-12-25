@@ -120,7 +120,7 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
             {!book ? error ? <Problem message={maskAmounts(error, hidden)} retry={refresh} /> : <Loading label="جارٍ تحميل أسعار الفريق" count={5} /> :
               <View style={styles.fill}>
                 <View {...(room && { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const, "aria-hidden": true })} style={styles.fill}>
-                  <ScreenTransition kind={returning ? "back" : key === "gallery" ? "riseIn" : "slideIn"} transitionKey={key}>
+                  <ScreenTransition kind={returning ? "slideBack" : key === "gallery" ? "riseIn" : "slideIn"} transitionKey={key}>
                     <View {...(!gallery && parkedProps)} style={gallery ? styles.fill : parkedGallery}>
                       <PricingGallery book={book} category={category} setCategory={setCategory} hidden={hidden} here={gallery && !room}
                         galleryBack={galleryBack} back={icon(false, true)} refresh={icon(true, true)} onRefresh={refresh}

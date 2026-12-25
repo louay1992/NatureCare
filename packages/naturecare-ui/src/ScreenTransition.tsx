@@ -11,6 +11,7 @@
 //   leanIn / slideIn / riseIn : a screen opened over one that disappears at once: from 30 %, leaning 12 px or sliding
 //                    25 px in from the left (right-to-left forward), or rising 25 px. In the browser a CSS animation is
 //                    on the first painted frame, where Reanimated's `entering` hides the view for a frame first.
+//   slideBack      : slideIn's mirror, Back to a screen that had been hidden (25 px in from the right, from 30 %)
 //
 // On the phone the entrance runs on the native driver. In the browser it is a CSS animation (compositor-only opacity and
 // transform), so a screen that mounts heavy content at the same moment does not stutter it; a new `transitionKey`
@@ -23,7 +24,7 @@ import { cssStep } from "./cssStep";
 import { curve, duration, ease, native } from "./motion";
 import { useReduceMotion } from "./theme";
 
-export type TransitionKind = "forward" | "back" | "fade" | "expand" | "rise" | "pop" | "reveal" | "leanIn" | "leanBack" | "slideIn" | "riseIn";
+export type TransitionKind = "forward" | "back" | "fade" | "expand" | "rise" | "pop" | "reveal" | "leanIn" | "leanBack" | "slideIn" | "slideBack" | "riseIn";
 
 const web = Platform.OS === "web";
 // A fade in the browser starts from 0.3, not 0: the screen it replaces disappears at once (display: none), and from 0
@@ -39,6 +40,7 @@ const from: Record<TransitionKind, ViewStyle> = {
   leanIn: { opacity: 0.3, transform: [{ translateX: -12 }] },
   leanBack: { opacity: 0, transform: [{ translateX: 12 }] },
   slideIn: { opacity: 0.3, transform: [{ translateX: -25 }] },
+  slideBack: { opacity: 0.3, transform: [{ translateX: 25 }] },
   riseIn: { opacity: 0.3, transform: [{ translateY: 25 }] },
 };
 const to: Record<TransitionKind, ViewStyle> = {
@@ -52,6 +54,7 @@ const to: Record<TransitionKind, ViewStyle> = {
   leanIn: { opacity: 1, transform: [{ translateX: 0 }] },
   leanBack: { opacity: 1, transform: [{ translateX: 0 }] },
   slideIn: { opacity: 1, transform: [{ translateX: 0 }] },
+  slideBack: { opacity: 1, transform: [{ translateX: 0 }] },
   riseIn: { opacity: 1, transform: [{ translateY: 0 }] },
 };
 // Two identical animations per kind (written "0%/100%" and "from/to", so they get two names): switching between them
@@ -132,8 +135,9 @@ export function ScreenTransition({ kind = "fade", transitionKey, children, style
     : kind === "leanIn" ? [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) }]
     : kind === "leanBack" ? [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }]
     : kind === "slideIn" ? [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [-25, 0] }) }]
+    : kind === "slideBack" ? [{ translateX: t.interpolate({ inputRange: [0, 1], outputRange: [25, 0] }) }]
     : kind === "riseIn" ? [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [25, 0] }) }]
     : [];
-  const opacity = kind === "leanIn" || kind === "slideIn" || kind === "riseIn" ? t.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) : t;
+  const opacity = kind === "leanIn" || kind === "slideIn" || kind === "slideBack" || kind === "riseIn" ? t.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) : t;
   return <Animated.View style={[fill && { flex: 1 }, { opacity, transform }, style]}>{children}</Animated.View>;
 }

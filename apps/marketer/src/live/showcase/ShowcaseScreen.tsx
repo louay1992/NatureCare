@@ -11,6 +11,7 @@ import { Keyboard, Platform, StyleSheet, TextInput, View, useWindowDimensions } 
 import Animated, { FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronRight, Pencil, Share2, Store } from "lucide-react-native";
+import { EASE_OUT } from "@naturecare/ui/src/curves";
 import { Landing, CopyCode, MeaningBadge, Segmented, SkeletonList, useToast } from "@naturecare/ui";
 import { CollectionCover, ShowcaseCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
 import {
@@ -69,7 +70,7 @@ const enter = (delay = 0) => ({ from: "below", ms: 260, delay } as const);
 // The publish bar lives at the bottom edge: it rises into place from below and sinks back, never drops in from above or
 // bounces (it comes and goes with every first edit and every publish, so it stays quiet).
 const barIn = { from: "below", ms: 240 } as const;
-const barOut = FadeOutDown.duration(180).reduceMotion(ReduceMotion.System);
+const barOut = FadeOutDown.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
 /** One notice at a time: a new one replaces the last, so a run of saves never stacks cards over an open sheet's title. */
 function useOneToast() {

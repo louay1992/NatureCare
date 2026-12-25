@@ -1,6 +1,7 @@
 // The window over her gallery: «ساعدني» and «قوالبي» (PricingRoom) and «أسعاري» (PriceList). Loaded when she first opens it.
 import React, { useMemo, useRef, useState } from "react";
 import { ScreenTransition, useToast } from "@naturecare/ui";
+import { duration } from "@naturecare/ui/src/motion";
 import { useNotify } from "../../design/Feedback";
 import type { Catalog, Product } from "../model";
 import type { CustomerStart, Profits } from "./CustomerPricing";
@@ -60,7 +61,7 @@ export default function CustomerWindow({ owner, catalog, category, start, hint, 
   const safeScope = scope && !catalog.categories.some(c => c.id === scope) ? "" : scope;
   return (
     <PricingWindow ref={page} label={room === "library" ? "قوالبي" : room ? "ساعدني بالتسعير" : "أسعاري"} origin={origin} onBack={back} onClosed={onClosed}>
-      <ScreenTransition kind={room ? "forward" : "back"} transitionKey={room ? "room" : "list"} initial={false}>
+      <ScreenTransition kind={room ? "slideIn" : "slideBack"} transitionKey={room ? "room" : "list"} initial={false} duration={duration.enter}>
         {room || !view.data ? (
           <PricingRoom key={hint && !view.data ? "waiting" : "room"} journey={journey} start={room ?? "desk"} plan={plan}
             said={hint && view.data && !plan ? { tone: "info", message: "تغيّرت خطط الإدارة بعد هذا الاقتراح. هذه الخطط الحالية." } : undefined} scope={safeScope} onScope={setScope} backRef={inside} onClose={leaveRoom}

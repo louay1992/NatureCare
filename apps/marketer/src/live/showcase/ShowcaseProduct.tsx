@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Eye, EyeOff, Heart, Link2, Pin, PinOff, Tag } from "lucide-react-native";
 import { Landing, MeaningBadge } from "@naturecare/ui";
+import { duration } from "@naturecare/ui/src/motion";
 import { PINS_TITLE, SHOWCASE_LIMITS, lineBadge, pinsOf, setPinNote, toggleHidden, togglePick, togglePin, type ShowcaseDraft, type ShowcaseLine } from "@naturecare/ui/src/showcase";
 import { useNotify } from "../../design/Feedback";
 import { Button, Chip, Field, Txt } from "../../design/kit";
@@ -76,7 +77,7 @@ export function ProductSheet({ line, card, draft, editing, readOnly, link, money
           <Button small variant="secondary" icon={pin ? PinOff : Pin} title={pin ? "إلغاء التثبيت" : "تثبيت في الأعلى"} onPress={() => change(togglePin(draft, line.id), "اكتملت المنتجات المثبّتة")}
             hint={pin ? undefined : `يظهر أول المعرض في «${PINS_TITLE}»، ${SHOWCASE_LIMITS.pins} منتجات على الأكثر`} testID="showcase-pin" />
         </View>}
-        {editing && pin && <Landing from="below" ms={240}>
+        {editing && pin && <Landing from="below" ms={duration.feedback}>
           <Field label="سطركِ تحت المنتج" value={note} onChangeText={t => setNote(t.slice(0, SHOWCASE_LIMITS.pinNote))} onBlur={saveNote} onSubmitEditing={saveNote} returnKeyType="done" maxLength={SHOWCASE_LIMITS.pinNote}
             placeholder="مثل: أستعمله كل صباح" hint={`${note.length} من ${SHOWCASE_LIMITS.pinNote}. يقرؤه الزبون على البطاقة. تجنّبي وعود العلاج والشفاء.`} testID="showcase-pin-note" />
         </Landing>}

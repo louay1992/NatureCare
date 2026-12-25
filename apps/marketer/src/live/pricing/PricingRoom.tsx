@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, us
 import { Keyboard, StyleSheet, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { ScreenTransition, SkeletonList, useToast } from "@naturecare/ui";
+import { duration } from "@naturecare/ui/src/motion";
 import { useNotify } from "../../design/Feedback";
 import { space } from "../../design/tokens";
 import { Problem } from "../supervisor/parts";
@@ -127,8 +128,8 @@ export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, 
     if (!alive.current) { onApplied(r, from); return; }
     leaving.current = true;
     setDone(id);
-    // The check has time to land in the button before the screen gives way to the new prices.
-    setTimeout(() => onApplied(r, from), 480);
+    // The check is drawn in the button as the screen begins to give way to the new prices.
+    setTimeout(() => onApplied(r, from), duration.pop);
   };
   // After an unknown result settles: a pricing that went through closes as usual, anything else is said.
   const check = async () => {
@@ -210,7 +211,7 @@ export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, 
   );
   const nameProblem = taken && `لديكِ قالب باسم «${taken.name}». غيّري الاسم أو استبدليه.`;
   return (
-    <ScreenTransition kind={returning ? "back" : "forward"} transitionKey={stack.length + page.k} initial={false}>
+    <ScreenTransition kind={returning ? "slideBack" : "slideIn"} transitionKey={stack.length + page.k} initial={false} duration={duration.enter}>
       {page.k === "library" ? (
         <TemplateLibrary title={journey.title} cards={cards} now={now} auto={journey.auto?.(data)} notice={notice}
           scope={cards.some(c => c.category === undefined) ? <ScopePicker desk={desk} busy={!!busy} onScope={onScope} /> : undefined}

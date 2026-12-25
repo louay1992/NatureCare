@@ -2,7 +2,7 @@
 // into it, over the gallery that stays mounted underneath with its search, category and place in the list.
 // Motion (docs/motion-map.ar.md, «التسعير»): 280 ms in from the button, 200 ms out, transform and opacity only; reduced
 // motion fades.
-import React, { useCallback, useEffect, useImperativeHandle, useRef } from "react";
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Keyboard, Modal, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { cubicBezier, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -28,10 +28,13 @@ export function SourcePage({ origin, onClosed, ref, children }: { origin?: Origi
   const c = usePalette(), reduced = useReducedMotionSetting();
   const { width, height } = useWindowDimensions();
   const open = useSharedValue(0), leaving = useRef(false);
+  const [closing, setClosing] = useState(false);
   useEffect(() => { open.set(withTiming(1, { duration: reduced ? duration.press : duration.enter, easing: EASE_OUT, reduceMotion: ReduceMotion.Never })); }, [open, reduced]);
   const close = useCallback(() => {
     if (leaving.current) return;
     leaving.current = true;
+    // A page on its way out takes no tap: a late one would land on «تطبيق» while it fades.
+    setClosing(true);
     Keyboard.dismiss();
     const ms = reduced ? duration.press : duration.exit;
     open.set(withTiming(0, { duration: ms, easing: EASE_OUT, reduceMotion: ReduceMotion.Never }));
@@ -44,7 +47,7 @@ export function SourcePage({ origin, onClosed, ref, children }: { origin?: Origi
     const p = open.get();
     return { opacity: p, transform: reduced ? [] : [{ translateY: (1 - p) * 12 }, { scale: 0.95 + 0.05 * p }] };
   });
-  return <Animated.View style={[styles.fill, { backgroundColor: c.ivory, transformOrigin: from }, page]}>{children}</Animated.View>;
+  return <Animated.View pointerEvents={closing ? "none" : undefined} style={[styles.fill, { backgroundColor: c.ivory, transformOrigin: from }, page]}>{children}</Animated.View>;
 }
 
 /** The same page in a window of its own, over the gallery. Back of the system, the browser or a screen reader's escape
