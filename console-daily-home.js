@@ -94,7 +94,7 @@ export function mountWorkHome(state,backend,canRead) {
     const button = event.target.closest('button');
     if (!button) return;
     if (button.hasAttribute('data-work-urgent')) {
-      const row = actions.querySelector('.attention-row.tone-red');
+      const row = actions.querySelector('.attention-row.tone-red:not(.live-gone)');
       const target = row?.querySelector('button') || actions.querySelector('h2');
       target.focus({preventScroll:true});
       (row || target).scrollIntoView({block:'center'});

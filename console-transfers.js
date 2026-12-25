@@ -19,6 +19,7 @@ const outcomes = {receive:'إضافة القطع السليمة إلى الوج�
 const settlementActions = {remaining:['return'],damaged:['receive','return','write_off'],
   missing:['receive','return','write_off'],excess:['close_excess'],received:['reverse_receipt']};
 const receiptFields = [['received','سليم'],['damaged','تالف'],['missing','ناقص'],['excess','زائد']];
+export const transferStatus = key => states[key]?.[0] || key;
 const status = key => badge(...(states[key] || ['—','gray']));
 const option = (value,label,selected) => `<option value="${E(value)}"${value===selected?' selected':''}>${E(label)}</option>`;
 const picker = (label,key,options) => `<label class="field compact"><span>${label}</span><select aria-label="${E(label)}" data-transfer-field="${key}">${options}</select></label>`;
@@ -91,35 +92,41 @@ function printDispatch(t) {
 
 // prefill (a new draft only): {source_id, note, threshold, items:[{product_id,name,qty,available,source_available}]},
 // e.g. the low products of a captain warehouse. Every line stays editable and nothing is saved until "حفظ المسودة".
-export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,openDetails,isCurrent},transfer=null,warehouse='',prefill=null) {
+const transferHeading = transfer => transfer ? 'مناقلة '+N(transfer.transfer_no) : 'مناقلة جديدة';
+/** The open transfer as its sheet shows it. */
+export function transferDetails(transfer) {
+  const open = ['in_transit','partial'].includes(transfer.status);
+  const available = transfer.status==='draft' ? ['edit','prepare','cancel'] : transfer.status==='ready' ?
+    ['dispatch','reopen','cancel'] : open ? ['receive'] : [];
+  const events = transfer.events.map(event=>{
+    const summary=eventDetails(event,transfer.items);
+    return `<li><strong>${E(actions[event.action]||event.action)}</strong><small>${E(event.actor)} · ${E(date(event.date))}</small>
+      ${summary?`<p>${E(summary)}</p>`:''}${event.payload.note?`<p>${E(event.payload.note)}</p>`:''}</li>`;
+  }).join('');
+  return sheetHead(transferHeading(transfer))+`<div class="sheet-body"><div class="detail-status">${status(transfer.status)}</div>${dispatchSummary(transfer)}
+    ${transfer.note?`<p>${E(transfer.note)}</p>`:''}
+    <div class="inventory-actions">${available.map(key=>`<button type="button" class="button secondary" data-transfer-operation="${key}">${actions[key]}</button>`).join('')}
+    ${transfer.shipping_reference?'<button type="button" class="button secondary" data-print-transfer>طباعة مستند الشحن</button>':''}</div>
+    ${linesTable(transfer,Boolean(transfer.shipping_reference))}<h3>سجل المناقلة</h3><ul class="transfer-events">${events}</ul></div>`;
+}
+/** Answers with what the open transfer needs while it changes by itself: follow(next), the copy its buttons act on. */
+export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,openDetails,onForm=()=>{},isCurrent},transfer=null,warehouse='',prefill=null) {
   const id = transfer?.id || crypto.randomUUID();
-  const revision = transfer?.revision || 0;
-  const open = transfer && ['in_transit','partial'].includes(transfer.status);
-  const heading = transfer ? 'مناقلة '+N(transfer.transfer_no) : 'مناقلة جديدة';
   let lastPayload, lastRequest;
 
   function details() {
     dirty(false);
-    const available = transfer.status==='draft' ? ['edit','prepare','cancel'] : transfer.status==='ready' ?
-      ['dispatch','reopen','cancel'] : open ? ['receive'] : [];
-    const events = transfer.events.map(event=>{
-      const summary=eventDetails(event,transfer.items);
-      return `<li><strong>${E(actions[event.action]||event.action)}</strong><small>${E(event.actor)} · ${E(date(event.date))}</small>
-        ${summary?`<p>${E(summary)}</p>`:''}${event.payload.note?`<p>${E(event.payload.note)}</p>`:''}</li>`;
-    }).join('');
-    show(sheetHead(heading)+`<div class="sheet-body">${status(transfer.status)}${dispatchSummary(transfer)}
-      ${transfer.note?`<p>${E(transfer.note)}</p>`:''}
-      <div class="inventory-actions">${available.map(key=>`<button type="button" class="button secondary" data-transfer-operation="${key}">${actions[key]}</button>`).join('')}
-      ${transfer.shipping_reference?'<button type="button" class="button secondary" data-print-transfer>طباعة مستند الشحن</button>':''}</div>
-      ${linesTable(transfer,Boolean(transfer.shipping_reference))}<h3>سجل المناقلة</h3><ul class="transfer-events">${events}</ul></div>`);
-    sheet.querySelectorAll('[data-transfer-operation]').forEach(control=>control.addEventListener('click',()=>{
-      operation(control.dataset.transferOperation,control.dataset.product);
-    }));
-    sheet.querySelector('[data-print-transfer]')?.addEventListener('click',()=>printDispatch(transfer));
+    show(transferDetails(transfer));
+    // On the sheet's body, so a button that came with a later copy answers too.
+    sheet.querySelector('.sheet-body').addEventListener('click',event=>{
+      const control=event.target.closest('[data-transfer-operation]');
+      if(control)operation(control.dataset.transferOperation,control.dataset.product);
+      else if(event.target.closest('[data-print-transfer]'))printDispatch(transfer);
+    });
   }
 
   function operation(action,productId) {
-    const isDraft = ['create','edit'].includes(action);
+    const isDraft = ['create','edit'].includes(action), revision = transfer?.revision || 0, heading = transferHeading(transfer);
     const line = transfer?.items.find(i=>i.product_id===productId);
     const formParts = {
       prepare:()=>`<p>احجز الكمية التي جرى تجهيزها فعلياً من المستودع المصدر.</p>${transfer.items.map(i=>`<div class="invoice-line">
@@ -149,6 +156,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
     const readDraft = isDraft ? wireDraft(form,transfer,rpc,dirty,action==='create'?prefill:null) : null;
     if(action==='settle')setupSettlement(form,line);
     form.querySelector('[data-transfer-back]')?.addEventListener('click',()=>openDetails(id));
+    if(transfer)onForm(id);
     form.addEventListener('input',()=>dirty(true));
     form.addEventListener('submit',async event=>{
       event.preventDefault();
@@ -173,6 +181,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
   }
 
   if(transfer)details();else operation('create');
+  return {follow:next=>{transfer=next;}};
 }
 
 function draftFields(data,t,warehouse,prefill=null) {
