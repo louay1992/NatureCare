@@ -18,7 +18,7 @@ import type { AreaApi } from "../area";
 import { feeText } from "../AreaSheet";
 import { cartCount, lineFor, lineKey, maxQty } from "../cart";
 import { catalogOf, reaches, type Entry } from "../catalog";
-import { arDigits, money, piecesText } from "../format";
+import { arDigits, money, piecesText, storeTitle } from "../format";
 import { Gallery } from "../Gallery";
 import { gap, latinFace, leaf, round, type, type ViewNode } from "../identity";
 import type { MarksApi } from "../marks";
@@ -63,7 +63,7 @@ export function ProductScreen(props: ProductScreenProps) {
       <Column style={{ height: 56, justifyContent: "center" }}>
         <View style={[rtlRow, { gap: 8 }]}>
           <IconButton label={`رجوع إلى ${store.store.display_name}`} onPress={leave} testID="product-back"><ChevronRight size={24} color={theme.ink} /></IconButton>
-          <T size={14} color={theme.inkSoft} numberOfLines={1} style={{ flex: 1 }}>معرض {store.store.display_name}</T>
+          <T size={14} color={theme.inkSoft} numberOfLines={1} style={{ flex: 1 }}>{storeTitle(store.store.display_name)}</T>
           {!!entry && <IconButton label={saved ? "أزله من المحفوظات" : "احفظ المنتج"} onPress={() => marks.toggle(id)} testID="product-save">
             <Heart size={21} color={saved ? theme.danger : theme.ink} fill={saved ? theme.danger : "none"} />
           </IconButton>}

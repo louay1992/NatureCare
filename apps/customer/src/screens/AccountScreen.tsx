@@ -7,7 +7,7 @@ import { ChevronLeft, ClipboardList, Heart, LogOut, MapPin, MessageCircle, Smart
 import { SkeletonBlock } from "@naturecare/ui/src/Skeleton";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import type { AreaApi } from "../area";
-import { arDigits, productsText } from "../format";
+import { arDigits, productsText, storeTitle } from "../format";
 import { leaf, round } from "../identity";
 import type { MarksApi } from "../marks";
 import type { OpenStore } from "../model";
@@ -44,7 +44,7 @@ export function AccountScreen({ store, account, marks, area, openOrders, openSav
           : me ? <View testID="account-me" style={{ padding: 16, gap: 2, backgroundColor: theme.brand, ...leaf(round.panel) }}>
             <T size={18} bold color={theme.onBrand} numberOfLines={1}>{me.name || "أهلاً بك"}</T>
             {!!me.phone && <T size={14} color={theme.onBrand} style={{ opacity: 0.9, writingDirection: "ltr", textAlign: "right" }}>{arDigits(me.phone)}</T>}
-            <T size={14} color={theme.onBrand} style={{ opacity: 0.9 }} numberOfLines={1}>{account.phase === "ready" && account.session.link ? `تسوّق من ${account.session.link.display_name}` : `تتصفّح معرض ${store.store.display_name}`}</T>
+            <T size={14} color={theme.onBrand} style={{ opacity: 0.9 }} numberOfLines={1}>{account.phase === "ready" && account.session.link ? `تسوّق من ${account.session.link.display_name}` : `تتصفّح ${storeTitle(store.store.display_name)}`}</T>
           </View>
           : <View testID="account-guest" style={{ padding: 16, gap: 10, backgroundColor: theme.surfaceAlt, ...leaf(round.panel) }}>
             <T size={16} bold>{account.phase === "failed" ? "تعذّرت قراءة حسابك الآن" : "تتصفّح كزائر"}</T>

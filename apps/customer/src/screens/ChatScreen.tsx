@@ -16,7 +16,7 @@ import { useUITheme } from "@naturecare/ui/src/theme";
 import { useWebKeyboard } from "@naturecare/ui/src/webKeyboard";
 import { catalogOf, nameParts } from "../catalog";
 import { questionCard, suggestionsFor } from "../chat";
-import { arDigits, money } from "../format";
+import { arDigits, money, storeTitle } from "../format";
 import { leaf } from "../identity";
 import { replyHoursText, type OpenStore } from "../model";
 import { Photo } from "../Photo";
@@ -67,15 +67,15 @@ export function ChatScreen({ store, chat, ask, asked, back, openProduct, signIn,
       </View>
       <ConnectionStrip note={strip} testID="chat-connection" />
       {phase === "off" ? <Panel icon={<MessageCircleOff size={30} color={theme.brand} />} title="المحادثة غير متاحة الآن" body="يمكنك متابعة التسوّق والطلب كالمعتاد." action={{ label: "العودة إلى المعرض", onPress: back }} testID="chat-off" />
-        : phase === "elsewhere" ? <Panel icon={<MessagesSquare size={30} color={theme.brand} />} title={`حسابك مع معرض ${chat.elsewhere?.display_name ?? "آخر"}`}
-            body={`رسائلك تصل إلى صاحب المعرض الذي يتبعه حسابك. لم نرسل شيئاً إلى ${peer}.`} action={chat.elsewhere ? { label: `افتح معرض ${chat.elsewhere.display_name}`, onPress: () => openStore(chat.elsewhere!.code) } : { label: "العودة إلى المعرض", onPress: back }} testID="chat-elsewhere" />
+        : phase === "elsewhere" ? <Panel icon={<MessagesSquare size={30} color={theme.brand} />} title={chat.elsewhere ? `حسابك مع ${storeTitle(chat.elsewhere.display_name)}` : "حسابك مع معرض آخر"}
+            body={`رسائلك تصل إلى صاحب المعرض الذي يتبعه حسابك. لم نرسل شيئاً إلى ${peer}.`} action={chat.elsewhere ? { label: `افتح ${storeTitle(chat.elsewhere.display_name)}`, onPress: () => openStore(chat.elsewhere!.code) } : { label: "العودة إلى المعرض", onPress: back }} testID="chat-elsewhere" />
         : phase === "failed" ? <Panel icon={<MessageCircleOff size={30} color={theme.brand} />} title="تعذّر فتح المحادثة" body="تحقّق من الإنترنت. ما كتبته محفوظ على هذا الجهاز." action={{ label: "أعد المحاولة", onPress: chat.again }} testID="chat-failed" />
         : phase === "reading" ? <Reading />
         : <ChatThread thread={thread} peer={peer} words={words} newFrom={thread.messages.find((m) => !m.mine && m.seq > (thread.room?.my_read ?? 0))?.seq ?? null}
             seen={chat.seen} older={chat.older} retry={(key) => void chat.retry(key)} drop={chat.drop}
             reply={(quote) => { change({ ...draft, reply: quote }); setFocusOn((n) => n + 1); }} openProduct={(p) => openProduct(p.product_id)}
             empty={<Hello peer={peer} />} />}
-      {(writes || phase === "failed") && <ChatComposer draft={draft} change={change} send={send} peer={peer} words={words} focusOn={focusOn} suggestions={suggestionsFor(draft.product)} disabled={phase === "failed" || phase === "reading"}
+      {(writes || phase === "failed") && <ChatComposer draft={draft} change={change} send={send} peer={peer} words={words} focusOn={focusOn} suggestions={draft.product || !thread.messages.length ? suggestionsFor(draft.product) : undefined} disabled={phase === "failed" || phase === "reading"}
         sendLabel={guest ? "الدخول ثم الإرسال" : "إرسال"}
         notice={chat.restored ? `تم الدخول. راجع رسالتك إلى ${peer} ثم اضغط إرسال.` : guest && !isEmptyDraft(draft) ? "عند الإرسال نطلب رقم هاتفك مرة واحدة، ليصلك الرد." : undefined}
         under={about && about.product.options.length > 0 ? <View style={[rtlRow, { gap: 8, flexWrap: "wrap" }]} accessibilityRole="radiogroup" accessibilityLabel={about.product.option_name ?? "الخيار"} testID="draft-options">

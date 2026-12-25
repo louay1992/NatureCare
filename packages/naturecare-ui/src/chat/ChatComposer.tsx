@@ -60,7 +60,7 @@ export function ChatComposer({ draft, change, send, peer, words, suggestions = [
         <View style={[rtlRow, { alignItems: "flex-end", gap: 8, paddingHorizontal: 12 }]}>
           {tools}
           <TextInput ref={field} testID="chat-field" multiline value={draft.body} onChangeText={(body) => change({ ...draft, body })} maxLength={MAX_BODY + 200}
-            placeholder={placeholder ?? `اكتب إلى ${peer}`} placeholderTextColor={theme.inkSoft} accessibilityLabel={`رسالة إلى ${peer}`}
+            placeholder={placeholder ?? `${words.her ? "اكتبي" : "اكتب"} إلى ${peer}`} placeholderTextColor={theme.inkSoft} accessibilityLabel={`رسالة إلى ${peer}`}
             onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} numberOfLines={1}
             onKeyPress={(e) => {
               const key = e.nativeEvent as unknown as { key: string; shiftKey?: boolean; isComposing?: boolean };

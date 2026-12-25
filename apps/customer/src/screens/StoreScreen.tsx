@@ -21,7 +21,7 @@ import { catalogOf, type Entry } from "../catalog";
 import { CategoryChips, CategoryRail, useCategories } from "../CategoryRail";
 import { FilterSheet, filtersOf, filterWords, noFilters } from "../FilterSheet";
 import { filterCount, filterEntries, search, sortEntries, suggest } from "../find";
-import { arDigits, money, productsText } from "../format";
+import { arDigits, money, productsText, storeTitle } from "../format";
 import { homeShelves, SEC_TITLES, sectionEntries, type Shelf } from "../home";
 import { gap, leaf, motion, round } from "../identity";
 import type { MarksApi } from "../marks";
@@ -158,7 +158,7 @@ function Home({ store, cart, marks, actions, openList, openCart, categories }: B
       {!!offer && <Threshold text={`${thresholdBenefit(offer)} لطلبات ${money(offer.min)} وأكثر`} />}
       {shelves.map((s, i) => <ShelfView key={s.key} shelf={s} now={i < 2} first={i === 0} height={heightOf(s, shelf)} store={store} openList={openList} actions={actions}
         inCart={inCart} saved={marks.isSaved} cart={cart} openCart={openCart} width={shelf.width * shelf.columns + gap.card * (shelf.columns - 1)} side={shelf.side} />)}
-      <T size={12} center color="#4a6253" style={{ paddingTop: 8 }}>معرض {store.store.display_name} · NatureCare</T>
+      <T size={12} center color="#4a6253" style={{ paddingTop: 8 }}>{storeTitle(store.store.display_name)} · NatureCare</T>
     </View>
   );
 }

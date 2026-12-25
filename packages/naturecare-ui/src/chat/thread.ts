@@ -124,8 +124,15 @@ export function priceWords(p: ChatProduct, money: (n: number) => string): { then
   return p.now.price !== p.price ? { then, now: say(p.now.price), note } : { then, now: null, note };
 }
 
-/** The server's refusals in words, neutral for both sides. */
-export function refusalWords(code: string | undefined): string {
+/** The server's refusals in words. `her`: the seller's app, which speaks to her in the feminine. */
+export function refusalWords(code: string | undefined, her = false): string {
+  if (her) switch (code) {
+    case "slow_down": return "أرسلتِ رسائل كثيرة خلال دقيقة. انتظري قليلاً ثم أعيدي الإرسال.";
+    case "too_long": return "الرسالة أطول من 1000 حرف. اختصريها ثم أرسليها.";
+    case "product_gone": return "هذا المنتج غير منشور في معرضك الآن. أزيلي بطاقته ثم أرسلي.";
+    case "option_gone": return "هذا الخيار غير منشور في معرضك الآن. اختاري غيره ثم أرسلي.";
+    case "store_closed": return "معرضك متوقف الآن، فلا تصل الرسائل إلى زبائنه.";
+  }
   switch (code) {
     case "slow_down": return "أُرسلت رسائل كثيرة خلال دقيقة. انتظر قليلاً ثم أعد الإرسال.";
     case "too_long": return "الرسالة أطول من ١٠٠٠ حرف. اختصرها ثم أرسلها.";

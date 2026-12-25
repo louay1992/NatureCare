@@ -6,7 +6,7 @@ import { ChevronRight, MapPin, MessageCircle, SlidersHorizontal } from "lucide-r
 import { CountBadge } from "@naturecare/ui/src/CountBadge";
 import { NatureCareFlower } from "@naturecare/ui/src/Flower";
 import { useUITheme } from "@naturecare/ui/src/theme";
-import { productsText } from "./format";
+import { productsText, storeTitle } from "./format";
 import { leaf, wordmark } from "./identity";
 import { Photo } from "./Photo";
 import { Column, IconButton, Press, SearchField, T, rtlRow } from "./ui";
@@ -21,7 +21,7 @@ export function BrandRow({ name, photo, hours, chat }: { name: string; photo?: s
         {photo ? <Photo uri={photo} fit="cover" style={{ width: 40, height: 40, ...leaf(14) }} first /> : <NatureCareFlower size={38} side={false} label="" />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <T size={18} color={theme.brand} numberOfLines={1} fixed style={{ fontFamily: wordmark, lineHeight: 22 }}>NatureCare</T>
-          <T size={13} color={theme.inkSoft} numberOfLines={1} accessibilityRole="header" style={{ lineHeight: 18 }}>{[`معرض ${name}`, hours].filter(Boolean).join(" · ")}</T>
+          <T size={13} color={theme.inkSoft} numberOfLines={1} accessibilityRole="header" style={{ lineHeight: 18 }}>{[storeTitle(name), hours].filter(Boolean).join(" · ")}</T>
         </View>
         {!!chat && <Press onPress={chat.open} label={chat.unread ? `محادثة ${name}، ${chat.unread} رسائل جديدة` : `محادثة ${name}`} testID="open-chat"
           style={{ height: 44, paddingHorizontal: 14, backgroundColor: theme.brandSoft, ...leaf(16) }}>

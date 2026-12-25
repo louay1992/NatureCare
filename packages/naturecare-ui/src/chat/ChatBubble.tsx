@@ -9,12 +9,14 @@ import { duration, ease, native } from "../motion";
 import { T, rtlRow } from "../internal";
 import { useReduceMotion, useUITheme } from "../theme";
 
-export function ChatBubble({ mine, body, header, footer, grouped = false, arrive = false, pending = false, testID }: {
+export function ChatBubble({ mine, body, header, footer, grouped = false, arrive = false, pending = false, wide = false, testID }: {
   mine: boolean; /** Empty: only what the header holds (a product's card sent without words). */ body: string; header?: ReactNode; footer?: ReactNode; grouped?: boolean;
   /** A message that just came in (the newest), animated once. */
   arrive?: boolean;
   /** A send in flight: a little softer until the server has it. */
   pending?: boolean;
+  /** Something stands beside it (a reply button): the row around them sets the width. */
+  wide?: boolean;
   testID?: string;
 }) {
   const theme = useUITheme();
@@ -28,7 +30,7 @@ export function ChatBubble({ mine, body, header, footer, grouped = false, arrive
   const corner = theme.radius.lg;
   return (
     <Animated.View testID={testID} style={{
-      alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "90%", marginBottom: grouped ? 4 : 16,
+      alignSelf: mine ? "flex-end" : "flex-start", maxWidth: wide ? "100%" : "90%", marginBottom: grouped ? 4 : 16,
       backgroundColor: mine ? theme.brandFill ?? theme.brand : theme.surfaceAlt, opacity: pending ? 0.78 : 1,
       paddingHorizontal: 14, paddingVertical: 9, borderRadius: corner, gap: 6,
       ...(mine ? { borderBottomRightRadius: 6 } : { borderBottomLeftRadius: 6 }),

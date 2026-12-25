@@ -6,6 +6,7 @@ import { AnimatedLogo } from "@naturecare/ui/src/AnimatedLogo";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { duration } from "@naturecare/ui/src/motion";
 import { useArrival } from "@naturecare/ui/src/useArrival";
+import { storeTitle } from "../format";
 import { Column, PrimaryButton, T } from "../ui";
 
 // The front door's brand moment plays on its first showing in the session (the JavaScript module's lifetime): the logo
@@ -56,7 +57,7 @@ export function HomeScreen({ openStore, unknown, openOrders, last }: { openStore
           <Animated.View style={button}>
             <PrimaryButton label="افتح المعرض" onPress={() => openStore(clean)} disabled={!valid} testID="home-open" />
           </Animated.View>
-          {last && <PrimaryButton tone="soft" label={`العودة إلى معرض ${last.name}`} onPress={() => openStore(last.code)} testID="home-last" />}
+          {last && <PrimaryButton tone="soft" label={`العودة إلى ${storeTitle(last.name)}`} onPress={() => openStore(last.code)} testID="home-last" />}
           {openOrders && <PrimaryButton tone="soft" label="طلباتي" onPress={openOrders} testID="home-orders" />}
         </Column>
       </ScrollView>

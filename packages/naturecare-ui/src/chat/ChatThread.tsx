@@ -19,7 +19,7 @@ const NEAR = 90;
 const web = Platform.OS === "web";
 const inFront = () => (web ? typeof document !== "undefined" && document.visibilityState === "visible" && document.hasFocus() : AppState.currentState == null || AppState.currentState === "active");
 
-export type ChatWords = { money: (n: number) => string; /** Figures as the app writes them. */ digits: (text: string) => string; /** A product's name as the app shows it on its own cards. */ name?: (text: string) => string };
+export type ChatWords = { money: (n: number) => string; /** Figures as the app writes them. */ digits: (text: string) => string; /** A product's name as the app shows it on its own cards. */ name?: (text: string) => string; /** The app speaks to its reader in the feminine (the seller's). */ her?: boolean };
 export type ChatThreadProps = {
   thread: Thread; /** The other side's name, over a quote. */ peer: string; words: ChatWords;
   /** The first unread message as the conversation opened. */ newFrom: number | null;
@@ -89,6 +89,13 @@ export function ChatThread({ thread, peer, words, newFrom, seen, older, reply, o
     if (s.end || mine) { s.end = true; toEnd(!reduced && came); setTimeout(look, 350); }
     else if (came) setBelow(true);
   };
+  // A short conversation fills no more than the window, so its height says nothing when a message joins: the rows do.
+  const settle = useRef(grew);
+  useEffect(() => { settle.current = grew; });
+  useEffect(() => {
+    const wait = setTimeout(() => { const s = at.current; if (!s.placed && s.view) settle.current(s.content); look(); }, 300);
+    return () => clearTimeout(wait);
+  }, [rows, look]);
   const moved = (y: number) => {
     const s = at.current;
     s.y = y; s.end = s.content - y - s.view < NEAR;
@@ -129,9 +136,9 @@ export function ChatThread({ thread, peer, words, newFrom, seen, older, reply, o
                 header={head(row.waiting.reply, row.waiting.product, row.key, true)}
                 footer={row.waiting.state === "sending" ? <ReadTicks state="sending" words={STATES} color={theme.onBrand} testID="chat-sending" /> : undefined} />
               {row.waiting.state !== "sending" && <View accessibilityLiveRegion="polite" style={[rtlRow, { gap: 4, flexWrap: "wrap", paddingBottom: 12 }]}>
-                <T size={13} color={theme.danger} style={{ flexShrink: 1 }}>{row.waiting.state === "unsure" ? "لم يصلنا تأكيد الإرسال." : refusalWords(row.waiting.code)}</T>
-                {(row.waiting.state === "unsure" || CAN_RETRY.has(row.waiting.code ?? "")) && <Act label="أعد الإرسال" onPress={() => retry(row.waiting.key)} testID={`retry-${row.waiting.key}`} />}
-                <Act label={row.waiting.state === "unsure" ? "إخفاء" : "عدّل الرسالة"} quiet onPress={() => drop(row.waiting.key)} testID={`drop-${row.waiting.key}`} />
+                <T size={13} color={theme.danger} style={{ flexShrink: 1 }}>{row.waiting.state === "unsure" ? "لم يصلنا تأكيد الإرسال." : refusalWords(row.waiting.code, words.her)}</T>
+                {(row.waiting.state === "unsure" || CAN_RETRY.has(row.waiting.code ?? "")) && <Act label={words.her ? "أعيدي الإرسال" : "أعد الإرسال"} onPress={() => retry(row.waiting.key)} testID={`retry-${row.waiting.key}`} />}
+                <Act label={row.waiting.state === "unsure" ? "إخفاء" : words.her ? "عدّلي الرسالة" : "عدّل الرسالة"} quiet onPress={() => drop(row.waiting.key)} testID={`drop-${row.waiting.key}`} />
               </View>}
             </View>)}
       </ScrollView>
@@ -153,7 +160,7 @@ function Message({ row, words, arrive, header, reply }: { row: Extract<Row, { ki
     <T size={12} color={ink} style={{ lineHeight: 18 }}>{words.digits(hourLabel(m.at))}</T>
     {status && <ReadTicks state={status} words={STATES} color={ink} testID={`state-${m.seq}`} />}
   </> : undefined;
-  const bubble = <ChatBubble mine={m.mine} body={m.body} grouped={joined} arrive={arrive} header={header} footer={footer} testID={`message-${m.seq}`} />;
+  const bubble = <ChatBubble mine={m.mine} body={m.body} grouped={joined} arrive={arrive} wide={!!reply} header={header} footer={footer} testID={`message-${m.seq}`} />;
   if (!reply) return bubble;
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
