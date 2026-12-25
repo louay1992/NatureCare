@@ -80,13 +80,14 @@ jobs:
     # One group per journeys file (store: the store, cart and checkout; orders: «طلباتي», the order screen and the
     # receipt; reorder: «أعد الطلب» and the error states; reconfirm: what changes while she orders; unseen: an order she has
     # not seen placed; shared: the same with another person or another tab on the device; kept: the store this device keeps for
-    # the next visit; available: «أنا متاح الآن»; push: her order notifications, with the browser's Push API faked), each on
+    # the next visit; available: «أنا متاح الآن»; push: her order notifications, with the browser's Push API faked; look: the
+    # components against their recorded measures, and the cart on the smallest phones), each on
     # its own local server, so none grows past the eight minutes a job may take.
     name: journeys in a browser (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
-        suite: [store, orders, reorder, reconfirm, unseen, shared, kept, available, push]
+        suite: [store, orders, reorder, reconfirm, unseen, shared, kept, available, push, look]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:

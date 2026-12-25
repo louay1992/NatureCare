@@ -121,7 +121,7 @@ export function ChatThread({ thread, peer, words, newFrom, seen, older, reply, o
         contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 + bottom }}>
         {thread.more && <View style={{ height: 44, alignItems: "center", justifyContent: "center" }}>
           {paging ? <ActivityIndicator color={theme.brand} accessibilityLabel="جارٍ تحميل الرسائل الأقدم" />
-            : <Pressable onPress={page} accessibilityRole="button" testID="chat-older" style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 16 }}><T size={13} bold color={theme.brand}>الرسائل الأقدم</T></Pressable>}
+            : <Pressable onPress={page} accessibilityRole="button" testID="chat-older" style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingHorizontal: 16, opacity: pressed ? 0.6 : 1 })}><T size={13} bold color={theme.brand}>الرسائل الأقدم</T></Pressable>}
         </View>}
         {!rows.length && empty}
         {rows.map((row) => row.kind === "day"

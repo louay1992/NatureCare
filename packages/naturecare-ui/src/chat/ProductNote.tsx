@@ -56,6 +56,6 @@ export function QuoteNote({ who, words, mine, open, remove, testID }: { who: str
         style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}><Cross color={theme.inkSoft} /></Pressable>}
     </View>
   );
-  return open ? <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`رد على ${who}: ${words}`} accessibilityHint="يعرض الرسالة الأصلية" testID={testID}>{inside}</Pressable>
+  return open ? <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`رد على ${who}: ${words}`} accessibilityHint="يعرض الرسالة الأصلية" testID={testID} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>{inside}</Pressable>
     : <View testID={testID}>{inside}</View>;
 }
