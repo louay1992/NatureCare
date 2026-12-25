@@ -1,5 +1,5 @@
--- Rollback of 20261225212000_team_pricing_library.sql. Run only on the owner's decision, through the normal md5-guarded path, newest
--- migration first (20261225213000, 212000, 211000, 210000). Tested by tests/pricing-showcase-rollback.test.cjs.
+-- Rollback of 20261225232000_team_pricing_library.sql. Run only on the owner's decision, through the normal md5-guarded path, newest
+-- migration first (20261225233000, 232000, 231000, 230000). Tested by tests/pricing-showcase-rollback.test.cjs.
 -- The team library stays exactly as the installed apps know it; only the versions, the last use and the last applied rates leave.
 begin;
 set local lock_timeout = '5s';
@@ -19,7 +19,7 @@ drop table naturecare_private.supervisor_applied_rates;
 alter table naturecare_private.supervisor_pricing_templates drop column version, drop column created_at, drop column updated_at, drop column last_used_at;
 do $$ begin
   if to_regclass('supabase_migrations.schema_migrations') is not null then
-    delete from supabase_migrations.schema_migrations where version = '20261225212000';
+    delete from supabase_migrations.schema_migrations where version = '20261225232000';
   end if;
 end $$;
 notify pgrst, 'reload schema';

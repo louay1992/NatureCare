@@ -3,19 +3,21 @@ import {PGlite} from './pglite/index.js';
 import {createBackend} from './backend.js';
 const tell=(kind,more)=>postMessage({kind,...more});
 let backend;const early=[];
-async function bytes(name,unpack,progress){
+async function load(name,progress){
  const r=await fetch(name);if(!r.ok)throw Error(name+' '+r.status);
  const reader=r.body.getReader(),parts=[];
  for(;;){const {done,value}=await reader.read();if(done)break;parts.push(value);progress(value.length);}
- const blob=new Blob(parts);return unpack?new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob():blob;
+ return new Blob(parts);
 }
 async function boot(){
  const world=await (await fetch('world.json')).json();let got=0;
  const progress=n=>{got+=n;tell('progress',{share:Math.min(1,got/world.bytes)});};
- const [wasm,initdb,files,data]=await Promise.all([['engine.bin',1],['init.bin',1],['files.bin',1],['data.bin',1]].map(([n,z])=>bytes(n,z,progress)));
+ const [engine,init,support,sql]=await Promise.all(['engine.wasm','init.wasm','support.json','database.txt'].map(n=>load(n,progress)));
  tell('starting');
  const compile=async b=>WebAssembly.compile(await b.arrayBuffer());
- const db=await PGlite.create({pgliteWasmModule:await compile(wasm),initdbWasmModule:await compile(initdb),fsBundle:files,loadDataDir:data});
+ const fsBundle=new Blob([Uint8Array.from(atob(JSON.parse(await support.text())[0]),c=>c.charCodeAt(0))]);
+ const db=await PGlite.create({pgliteWasmModule:await compile(engine),initdbWasmModule:await compile(init),fsBundle});
+ await db.exec(await sql.text());
  backend=createBackend({db,...world,media:new URL('media/',location.href).href});
  tell('ready');for(const go of early.splice(0))go();
 }

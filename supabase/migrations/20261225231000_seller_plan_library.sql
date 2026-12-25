@@ -7,7 +7,7 @@
 --    writes nothing and says so. An operation sent twice (a lost answer, a double tap) is done once.
 -- 3. seller_undo_pricing(): the whole last batch once within ten minutes; a price she changed since stays as she set it.
 -- The installed apps keep seller_pricing_workspace() and seller_commit_pricing() as they are, over the same receipt.
--- Rollback: docs/verification/20261225211000-rollback.sql.
+-- Rollback: docs/verification/20261225231000-rollback.sql.
 begin;
 set local lock_timeout = '5s';
 

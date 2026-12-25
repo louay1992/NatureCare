@@ -13,7 +13,7 @@ export type ShowcaseIdentity = {
   display_name: string; bio: string; welcome: string; cover: ShowcaseCover; reply_hours: ShowcaseHours;
   photo?: string | null; cover_photo?: string | null;
 };
-/** `cover`: the product of the collection whose photo opens it (migration 20261225214000); absent when she chose none. */
+/** `cover`: the product of the collection whose photo opens it (migration 20261225234000); absent when she chose none. */
 export type ShowcaseCollection = { id: string; name: string; product_ids: string[]; cover?: string | null };
 /** A product pinned at the top of her showcase, with a line in her own voice (empty when she wrote none). */
 export type ShowcasePin = { id: string; note: string };
@@ -23,7 +23,7 @@ export type ShowcaseOfferKind = "discount" | "bundle" | "gift";
 export type ShowcaseOffer = {
   id: string; kind: ShowcaseOfferKind; product_id: string; ends_at: string | null;
   discount_type?: "percent" | "amount"; discount_value?: number; buy_qty?: number; gift_product_id?: string;
-  /** Stopped by her (migration 20261225210000): kept, never sold, and never started again by a price. */
+  /** Stopped by her (migration 20261225230000): kept, never sold, and never started again by a price. */
   paused?: true;
   /** A copy she is still preparing: it does not publish, and does not compete with the offer it came from. */
   draft?: true;
@@ -37,7 +37,7 @@ export type ShowcaseRoutine = { id: string; name: string; note: string; steps: S
  * given (20261217170000) and stays for a state read before it.
  */
 export type ShowcaseOfferStatus = "ok" | "needs_order_profit" | "too_deep" | "gift_over_profit" | "free_over_profit" | "not_visible" | "ended";
-/** Said beside `not_visible` (20261225210000), which is what an app that does not know the reason reads. */
+/** Said beside `not_visible` (20261225230000), which is what an app that does not know the reason reads. */
 export type ShowcaseOfferReason = "gift_not_visible" | "gift_out" | "paused" | "draft";
 export type ShowcaseOfferCheck = {
   id: string; kind: ShowcaseOfferKind; product_id: string; customer_price: number | null; profit: number | null;
@@ -88,7 +88,7 @@ export type ShowcaseState = {
   store: ShowcaseStore; draft: ShowcaseDraft; draft_revision: number; published: ShowcaseArrangement | null;
   products: ShowcaseLine[]; counts: ShowcaseCounts; changes: ShowcaseChanges;
   company_offers?: ShowcaseCompanyOffer[]; offer_checks?: ShowcaseOfferCheck[];
-  /** What the offers her customers have now do at today's prices (absent from a server before 20261225210000). */
+  /** What the offers her customers have now do at today's prices (absent from a server before 20261225230000). */
   published_offer_checks?: ShowcaseOfferCheck[];
 };
 

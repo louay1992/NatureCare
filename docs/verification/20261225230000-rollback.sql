@@ -1,5 +1,5 @@
--- Rollback of 20261225210000_published_price_follow.sql. Run only on the owner's decision, through the normal md5-guarded path, newest
--- migration first (20261225213000, 212000, 211000, 210000). Tested by tests/pricing-showcase-rollback.test.cjs.
+-- Rollback of 20261225230000_published_price_follow.sql. Run only on the owner's decision, through the normal md5-guarded path, newest
+-- migration first (20261225233000, 232000, 231000, 230000). Tested by tests/pricing-showcase-rollback.test.cjs.
 -- A store keeps the prices its customers see now. The earlier version knows neither a paused offer, a draft copy nor a SKU
 -- waiting for its price: a paused offer and a copy leave both documents (it would show them), and a waiting SKU loses its key.
 begin;
@@ -332,7 +332,7 @@ drop function public.showcase_offer_action(text,text,integer);
 drop table naturecare_private.showcase_offer_stops;
 do $$ begin
   if to_regclass('supabase_migrations.schema_migrations') is not null then
-    delete from supabase_migrations.schema_migrations where version = '20261225210000';
+    delete from supabase_migrations.schema_migrations where version = '20261225230000';
   end if;
 end $$;
 notify pgrst, 'reload schema';

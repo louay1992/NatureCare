@@ -9,7 +9,7 @@ export const saveShowcase = (draft: ShowcaseDraft, revision: number) =>
 export const publishShowcase = (revision: number) =>
   rpc<{ state: ShowcaseState; summary: ShowcaseSummary }>("showcase_publish", { p_revision: revision });
 export const setShowcaseStatus = (status: "active" | "paused") => rpc<ShowcaseState>("showcase_set_status", { p_status: status });
-/** Stops, starts or deletes one offer of hers at once, in her draft and for her customers (migration 20261225210000). */
+/** Stops, starts or deletes one offer of hers at once, in her draft and for her customers (migration 20261225230000). */
 export const offerAction = (offer: string, action: "pause" | "resume" | "delete", revision: number) =>
   rpc<ShowcaseState>("showcase_offer_action", { p_offer: offer, p_action: action, p_revision: revision });
 

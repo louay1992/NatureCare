@@ -21,17 +21,12 @@
   });
   return new Response(answer.status===204?null:answer.body,{status:answer.status,headers:answer.headers});
  };
- // The app's pictures and sounds come in one pack; its scripts start once the pack is open.
- (async()=>{
-  const pack=await new Response((await real('assets.bin')).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),size=new DataView(pack).getUint32(0,true);
-  const index=JSON.parse(new TextDecoder().decode(new Uint8Array(pack,4,size))),urls={};
-  self.PREVIEW_FILE=name=>{
-   if(index.scripts[name])return self.PREVIEW_BASE+'/'+index.scripts[name];
-   const f=index.files[name];if(!f)return '/'+name;
-   return urls[name]||=URL.createObjectURL(new Blob([new Uint8Array(pack,4+size+f[0],f[1])],{type:f[2]}));
-  };
-  for(const name of self.PREVIEW_START){const script=document.createElement('script');script.async=false;script.src=self.PREVIEW_FILE(name);document.body.append(script);}
- })();
+ // The app's scripts and pictures are files of this folder; a sound is a short silence.
+ const silence='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+ self.PREVIEW_FILE=name=>{const file=self.PREVIEW_FILES[name];return file?self.PREVIEW_BASE+'/'+file:/\.(wav|mp3|m4a)$/.test(name)?silence:'/'+name;};
+ addEventListener('DOMContentLoaded',()=>{for(const name of self.PREVIEW_START){const script=document.createElement('script');script.async=false;script.src=self.PREVIEW_FILE(name);document.body.append(script);}});
+ // A phone draws no scroll bar beside its page, so a narrow frame has none on a computer either.
+ document.head.append(Object.assign(document.createElement('style'),{textContent:'@media(max-width:700px){*{scrollbar-width:none}}'}));
  // Live channels stay closed: the apps go on without them, as they do on a poor network.
  self.WebSocket=class extends EventTarget{constructor(url){super();this.url=url;this.readyState=0;setTimeout(()=>{this.readyState=3;const e=new Event('close');this.onclose?.(e);this.dispatchEvent(e);},50);}send(){}close(){this.readyState=3;}};
  // One origin holds the three apps: each reads and writes under its own name.

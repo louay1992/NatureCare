@@ -9,7 +9,7 @@
 -- 3. Her offers: `draft` (a copy she is still preparing) and `paused` (she stopped it). Pausing, resuming and deleting act
 --    on her store at once, and publish nothing else. A gift must be in her store and in stock. An offer her profit no
 --    longer covers was already withheld at every read; now she hears of it once, and it stays set up.
--- Rollback: docs/verification/20261225210000-rollback.sql.
+-- Rollback: docs/verification/20261225230000-rollback.sql.
 begin;
 set local lock_timeout = '5s';
 

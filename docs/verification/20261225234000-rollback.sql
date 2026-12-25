@@ -1,4 +1,4 @@
--- Rollback of 20261225214000_showcase_collection_cover.sql. Run only on the owner's decision, through the normal md5-guarded path, newest
+-- Rollback of 20261225234000_showcase_collection_cover.sql. Run only on the owner's decision, through the normal md5-guarded path, newest
 -- migration first. Tested by tests/pricing-showcase-rollback.test.cjs. A cover left in a saved showcase is dropped at her next save and
 -- is never read.
 begin;

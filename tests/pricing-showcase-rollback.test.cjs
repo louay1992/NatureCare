@@ -1,4 +1,4 @@
-// The rollbacks of the pricing and customer store migrations (docs/verification/20261225210000- to 214000-rollback.sql),
+// The rollbacks of the pricing and customer store migrations (docs/verification/20261225230000- to 234000-rollback.sql),
 // newest first, bring back every function, table and trigger the chain had before them, and keep her store and her prices.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -7,7 +7,7 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {company,id}=require('./goals-fixture.cjs');
 
-const root=path.resolve(__dirname,'..'), NEW=['20261225214000','20261225213000','20261225212000','20261225211000','20261225210000'];
+const root=path.resolve(__dirname,'..'), NEW=['20261225234000','20261225233000','20261225232000','20261225231000','20261225230000'];
 const files=fs.readdirSync(path.join(root,'supabase/migrations')).filter(f=>f.endsWith('.sql')).sort();
 const shape=async db=>({
  functions:(await db.query(`select p.oid::regprocedure::text sig,md5(pg_get_functiondef(p.oid)) body,p.proacl::text acl from pg_proc p join pg_namespace n on n.oid=p.pronamespace
