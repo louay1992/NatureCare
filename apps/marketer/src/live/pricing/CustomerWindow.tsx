@@ -10,7 +10,7 @@ import type { Notice } from "./PlanDesk";
 import { PriceList } from "./PriceList";
 import type { PricedRow } from "./priceGroups.ts";
 import { PricingRoom, type Journey, type Start } from "./PricingRoom";
-import { sellerOf, useProfits, useSeller } from "./seller";
+import { keepNotice, sellerOf, useProfits, useSeller } from "./seller";
 import { PricingWindow, type Origin, type WindowHandle } from "./Window";
 import { changedText } from "./words.ts";
 
@@ -62,9 +62,9 @@ export default function CustomerWindow({ owner, catalog, category, start, plan, 
           <PricingRoom journey={journey} start={room ?? "desk"} plan={plan} scope={safeScope} onScope={setScope} backRef={inside} onClose={leaveRoom}
             onApplied={answer => {
               close();
-              toast.show({ meaning: "done", title: changedText(answer.count ?? 0), durationMs: 6000,
+              keepNotice(seller, toast.show({ meaning: "done", title: changedText(answer.count ?? 0), durationMs: 6000,
                 message: answer.saved ? "وحُفظ القالب. الأسعار الجديدة ظهرت في متجركِ." : "الأسعار الجديدة ظهرت في معرضكِ ومتجركِ.",
-                ...(answer.ticket && { action: { label: "تراجع", onPress: undo } }) });
+                ...(answer.ticket && { action: { label: "تراجع", onPress: undo } }) }));
             }} />
         ) : (
           <PriceList data={view.data} catalog={catalog} first={isRoom(start) ? "waiting" : start} busy={!!view.busy || view.unsure} busyId={view.busyId} notice={notice}

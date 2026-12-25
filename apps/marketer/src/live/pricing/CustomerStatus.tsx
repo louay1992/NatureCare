@@ -15,7 +15,7 @@ import type { Catalog } from "../model";
 import { rtlRow } from "../storefront/controls";
 import type { OpenPricing, Profits } from "./CustomerPricing";
 import { priceGroups } from "./priceGroups.ts";
-import { openSeller, sellerOf, useProfits, useSeller, type Seller } from "./seller";
+import { openSeller, sellerOf, takeNotice, useProfits, useSeller, type Seller } from "./seller";
 import { minutesLeft, ofProducts, productsText, restoredText } from "./words.ts";
 
 /** Undoes the last batch, from the toast or from the row; prices she changed after it stay as she left them. */
@@ -28,6 +28,8 @@ export function useUndoPricing(seller: Seller) {
     void seller.store.send("undo", () => seller.backend.undo(undo.ticket, op)).then(r => {
       if (!r) return;
       const done = r.status === "ok";
+      const notice = takeNotice(seller);
+      if (notice) toast.dismiss(notice);
       notify(done);
       toast.show(done ? { meaning: "done", title: "عادت الأسعار السابقة", message: restoredText(r.restored ?? 0, r.kept ?? 0) }
         : { meaning: "attention", title: "انتهت مهلة التراجع", message: "أسعاركِ بقيت كما هي الآن." });

@@ -7,7 +7,7 @@ import { PricingStore } from "./store.ts";
 import type { SellerDesk } from "./desk.ts";
 import { moveOldTemplates } from "./oldTemplates";
 
-export type Seller = { owner: string; store: PricingStore<SellerDesk>; backend: SellerBackend };
+export type Seller = { owner: string; store: PricingStore<SellerDesk>; backend: SellerBackend; notice?: number };
 let current: Seller | undefined;
 
 /** One account at a time: another one signing in starts from nothing of the last. */
@@ -18,6 +18,9 @@ export function sellerOf(owner: string): Seller {
   }
   return current;
 }
+/** The notice of the last batch: kept when it is shown, and handed back once when that batch is undone from anywhere. */
+export function keepNotice(seller: Seller, id: number) { seller.notice = id; }
+export function takeNotice(seller: Seller) { const id = seller.notice; seller.notice = undefined; return id; }
 const moved = new Set<string>();
 /** Read once for the row, and with it her device's old templates once. */
 export function openSeller(seller: Seller) {
