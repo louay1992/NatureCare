@@ -58,3 +58,6 @@ __pycache__/
 
 # Desloppify local scan state (scores, plan, review packets) stays on the machine.
 .desloppify/
+
+# Remotion's skills have no licence, so this public repository never holds them (scripts/claude/setup-remotion.sh fetches them).
+.claude/skills/remotion-*/
