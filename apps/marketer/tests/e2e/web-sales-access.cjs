@@ -225,7 +225,7 @@ async function journey(browser, kind, existing = false) {
         assert.equal(await page.getByText("ضبط ربح المنتجات",{exact:true}).count(),0);
         assert.equal(aiActions.filter(x=>x==="conversation").length,1);
         await ask("ساعديني أضبط ربحي",/الربح المقترح/);
-        await button("راجعي الخطة قبل الحفظ").click();
+        await button("افتحي الخطة في «ساعدني»").click();
         // The assistant's plan opens «ساعدني» on it: nothing is priced before her own tap.
         await id("pricing-desk").waitFor();
         assert.equal(await page.locator('[data-testid^="pricing-plan-"][aria-checked="true"]').count(),1);
