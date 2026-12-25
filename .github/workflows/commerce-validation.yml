@@ -381,6 +381,16 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: bash scripts/ci/postgres-17.sh supervisor_price_plan_concurrency node tests/supervisor-price-plan-concurrency.cjs
+  seller-pricing-concurrency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/ci/postgres-17.sh seller_pricing node tests/seller-pricing-concurrency.cjs
   reward-voucher-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

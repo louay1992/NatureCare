@@ -54,9 +54,8 @@ test('customer order | the same attempt returns the same order, even after a pri
  const first=await submit(key(511),q.quote.id);
  const twice=await submit(key(511),q.quote.id);
  assert.deepEqual([twice.status,twice.replayed,twice.order],['ok',true,first.order]);
- // The reply was lost; meanwhile Sara republished a new profit and the administration paused new customer orders.
+ // The reply was lost; meanwhile Sara saved a new profit and the administration paused new customer orders.
  await c.call('Sara','select marketer_save_profit($1,$2)',[id(1),9]);
- await c.call('Sara','select showcase_publish($1)',[(await c.call('Sara','select showcase_open()')).draft_revision]);
  await c.raw('update customer_app_settings set intake_paused=true');
  assert.deepEqual((await submit(key(511),q.quote.id)).order,first.order);
  assert.deepEqual(await submit(key(511),q.quote.id,{...contact,address:'عنوان آخر تماماً'}),{status:'conflict'});
@@ -124,7 +123,6 @@ test('customer order | a later profit or team change leaves the confirmed order 
  const {c,q,submit}=await quoted(t,[{product_id:id(1),qty:2}],{delivery_mode:'street'});
  const done=await submit(key(551),q.quote.id);
  await c.call('Sara','select marketer_save_profit($1,$2)',[id(1),9]);
- await c.call('Sara','select showcase_publish($1)',[(await c.call('Sara','select showcase_open()')).draft_revision]);
  await c.raw('update marketer_memberships set team_id=$2 where id=$1',[c.members.Sara,c.teams.B]);
  const [line]=await c.raw('select s.marketer_profit::float8 profit,s.team_id from order_items i join order_price_snapshots s on s.item_id=i.id where i.order_id=$1',[done.order.id]);
  assert.deepEqual(line,{profit:5,team_id:c.teams.A});

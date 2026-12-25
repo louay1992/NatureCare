@@ -43,10 +43,14 @@ test('customer showcase | what her offers leave her',async t=>{
    const deal=check(await save([{id:'rose-gift',kind:'gift',product_id:ROSE,buy_qty:2,gift_product_id:OIL,ends_at:null}]),'rose-gift');
    // The owner (17 December 2026): a gift dearer than her profit on the paid pieces is never offered; it waits, unpublished.
    assert.deepEqual([deal.status,deal.pieces,deal.offer_price,deal.free_cost,deal.profit_after],['gift_over_profit',3,240,44,-24]);
-   // At a profit of 22 on each rose, two cover the oil (44).
+   // At a profit of 22 on each rose, two cover the oil (44). Her customers must see the oil in her store to be given it.
    await c.call('Mira','select marketer_save_profit($1,$2)',[ROSE,22]);
+   const unpriced=check(await save([{id:'rose-gift',kind:'gift',product_id:ROSE,buy_qty:2,gift_product_id:OIL,ends_at:null}]),'rose-gift');
+   assert.deepEqual([unpriced.status,unpriced.reason],['not_visible','gift_not_visible']);
+   await c.call('Mira','select marketer_save_profit($1,$2)',[OIL,2]);
    const covered=check(await save([{id:'rose-gift',kind:'gift',product_id:ROSE,buy_qty:2,gift_product_id:OIL,ends_at:null}]),'rose-gift');
    assert.deepEqual([covered.status,covered.profit_after],['ok',0]);
+   await c.call('Mira','select marketer_save_profit($1,null)',[OIL]);
    await c.call('Mira','select marketer_save_profit($1,$2)',[ROSE,10]);
   });
   await t.test('an offer on a product her customers do not see waits until they see it',async()=>{

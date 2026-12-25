@@ -34,7 +34,10 @@ test('a store, a showcase and its price lines answer as they did',async t=>{
    'no products':[{products:[]},prices,prices,none,none,true],
    'no catalogue':[{},prices,prices,none,none,null]}))
    await ask('lines '+key,LINES,args.map(a=>a&&typeof a==='object'?JSON.stringify(a):a));
-  for(const role of ['A2','B1','sup','supB'])out['showcase '+role]=await c.call(role,'select showcase_open()');
+  for(const role of ['A2','B1','sup','supB']){
+   // The checks of her published offers came later (20261225210000).
+   const {published_offer_checks:_,...showcase}=await c.call(role,'select showcase_open()');out['showcase '+role]=showcase;
+  }
   await c.db.exec('reset role');
   return out;
  };

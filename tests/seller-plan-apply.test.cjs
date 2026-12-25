@@ -1,0 +1,162 @@
+// «ساعدني بالتسعير» for her own customers (owner's brief, 25 December 2026), on the real migration chain. She sends the
+// rates and what her screen showed; the server prices every piece itself, in one operation with one undo.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const {company,id}=require('./goals-fixture.cjs');
+
+const day=86400000, iso=ms=>new Date(Date.now()+ms).toISOString();
+const LIMITS=[1000,2000,3000,4000,5000];
+const rates=(...values)=>({limits:LIMITS,values});
+
+// Lina sells for team A (10% above the administration's price); the administration caps every profit at 20%.
+async function seller(t,prefix,{who='m1'}={}){
+ const c=await company(prefix);
+ t.after(()=>c.db.close());
+ await c.marketer('m1',id(61),id(71),'Lina','0933000071',c.teams.A,'sup');
+ await c.marketer('m2',id(62),id(72),'Rima','0933000072',c.teams.A,'sup');
+ c.desk=(w=who)=>c.call(w,'select seller_pricing_desk()');
+ // What her screen counts from the catalogue it holds: the pieces a plan changes, before she applies it.
+ c.expect=async(plan,scope=null,w=who)=>{
+  const doc=await c.call(w,w==='sup'?'select supervisor_storefront_catalog()':'select commerce_catalog()'),prefs=(await c.desk(w)).prefs;
+  const out={count:0,products:0,after:0,before:0,high:0};
+  for(const card of doc.products){
+   let any=false;
+   for(const sku of card.options??[card]){
+    const [now=null,pinned=false]=prefs[sku.id]??[];
+    if(card.offer||sku.offer||pinned||!(sku.price>0)||sku.available===false||(scope&&card.category_id!==scope))continue;
+    const rate=plan.values[plan.limits.filter(l=>sku.price>l).length];
+    let gain=rate?Math.max(Math.round(Math.round(sku.price*100)*(10000+Math.round(rate*100))/1e6)-sku.price,0):0;
+    if(gain>sku.max_profit)gain=Number.isInteger(sku.price)?Math.floor(sku.max_profit):sku.max_profit;
+    if(gain===now)continue;
+    any=true;out.count++;out.after+=gain;out.before+=now??0;
+   }
+   if(any)out.products++;
+  }
+  return out;
+ };
+ c.apply=async(plan,extra={},w=who)=>c.call(w,'select seller_apply_plan($1::jsonb)',[JSON.stringify({op:randomUUID(),plan,slot:null,template:null,scope:null,
+  expect:await c.expect(plan,extra.scope??null,w),...extra})]);
+ c.undo=(ticket,op=randomUUID(),w=who)=>c.call(w,'select seller_undo_pricing($1,$2)',[ticket,op]);
+ c.amounts=async(w=who)=>Object.fromEntries(Object.entries((await c.desk(w)).prefs).map(([k,v])=>[k,v[0]]));
+ return c;
+}
+
+test('one tap prices every piece at its tier, for a marketer and for a supervisor who sells',async t=>{
+ const c=await seller(t,'spa');
+ for(const who of ['m1','sup']){
+  const done=await c.apply(rates(10,9,8,7,6,5),{},who);
+  assert.equal(done.status,'ok');
+  // Lina pays 110 and 55 with her team's margin: 10% is 11, and 5.5 is rounded to a whole price, 61. Her supervisor pays
+  // the administration's 100 and 50.
+  const got=await c.amounts(who);
+  assert.deepEqual([got[id(1)],got[id(4)]],who==='m1'?[11,6]:[10,5]);
+  assert.equal(done.products,Object.keys(got).length);
+ }
+});
+
+test('the same operation sent twice is done once, even after a lost answer',async t=>{
+ const c=await seller(t,'spb'), plan=rates(10,9,8,7,6,5), op=randomUUID(), expect=await c.expect(plan);
+ const first=await c.apply(plan,{op,expect});
+ await c.call('m1','select marketer_save_profit($1,$2)',[id(1),3]);
+ const again=await c.apply(plan,{op,expect});
+ assert.deepEqual([first.replayed,again.replayed,again.status,again.count],[undefined,true,'ok',first.count]);
+ assert.equal((await c.amounts())[id(1)],3,'nothing is written a second time');
+ await assert.rejects(c.apply(rates(1,2,3,4,5,6),{op}),/راجعي العملية/);
+});
+
+test('a price that moved between her screen and the tap writes nothing, and she is told what moved',async t=>{
+ const c=await seller(t,'spc'), plan=rates(10,9,8,7,6,5), expect=await c.expect(plan);
+ await c.raw('update products set price=120 where id=$1',[id(1)]);
+ const late=await c.apply(plan,{expect});
+ assert.deepEqual([late.status,late.reason,late.prefs],['changed','prices',{}]);
+ assert.equal((await c.apply(plan)).status,'ok');
+});
+
+test('a profit she saved on another device after her screen counted is not written over',async t=>{
+ const c=await seller(t,'spd'), plan=rates(10,9,8,7,6,5), expect=await c.expect(plan);
+ await c.call('m1','select marketer_save_profit($1,$2)',[id(1),4]);
+ assert.deepEqual([(await c.apply(plan,{expect})).status,await c.amounts()],['changed',{[id(1)]:4}]);
+});
+
+test('a plan of the administration that changed is not applied under its old name',async t=>{
+ const c=await seller(t,'spe'), plan=(await c.desk()).book.percent[1], expect=await c.expect(plan);
+ assert.equal((await c.apply(plan,{slot:1,expect})).status,'ok');
+ await c.raw("update naturecare_private.gallery_plans set plans=jsonb_set(plans,'{percent,1,values,0}','13')");
+ const late=await c.apply(plan,{slot:1});
+ assert.deepEqual([late.status,late.reason],['changed','plan']);
+});
+
+test('a rate above the administration\'s ceiling names the tier and its limit, and prices nothing',async t=>{
+ const c=await seller(t,'spf');
+ const over=await c.apply(rates(25,9,8,7,6,5));
+ assert.deepEqual([over.status,over.tiers,over.prefs],['limits',[{tier:0,max:20}],{}]);
+ assert.equal((await c.apply(rates(20,9,8,7,6,5))).status,'ok');
+});
+
+test('pinned prices and company offers stay out: only what can change is counted and changed',async t=>{
+ const c=await seller(t,'spg');
+ await c.call('m1','select marketer_save_profit($1,$2)',[id(1),0]);
+ await c.raw('update naturecare_private.marketer_saved_profits set pinned=true');
+ await c.call('admin','select admin_save_offer(null,$1::jsonb)',[JSON.stringify({title:'خصم الزيت',description:'',kind:'discount',scope:'products',
+  product_ids:[id(4)],discount_type:'percent',discount_value:20,starts_at:iso(-day),ends_at:iso(5*day),active:true})]);
+ assert.equal((await c.apply(rates(10,9,8,7,6,5))).status,'nothing');
+ assert.deepEqual((await c.desk()).prefs[id(1)].slice(0,2),[0,true],'a pinned zero stays zero and pinned');
+});
+
+test('a scope prices its category alone, and each scope remembers its own last plan',async t=>{
+ const c=await seller(t,'sph');
+ await c.as('admin');
+ const oils=await c.save('category',null,{name:'Oils'});
+ await c.save('product',id(4),{category_id:oils,profit_cap:20,published:true,description:'x',media:[]});
+ const done=await c.apply(rates(12,9,8,7,6,5),{scope:oils});
+ assert.deepEqual([Object.keys(await c.amounts()),done.applied[oils].values[0],done.applied['']],[[id(4)],12,undefined]);
+ const all=await c.apply(rates(10,9,8,7,6,5));
+ assert.deepEqual([all.applied[''].values[0],all.applied[oils].values[0]],[10,12]);
+});
+
+test('undo puts back the whole last batch once, keeps a newer edit, and moves the published store with it',async t=>{
+ const c=await seller(t,'spi');
+ await c.apply(rates(10,9,8,7,6,5));
+ const open=await c.call('m1','select showcase_open()');
+ const {state}=await c.call('m1','select showcase_publish($1)',[open.draft_revision]);
+ const store=async()=>{await c.db.exec('reset role;set role anon');
+  try{return Object.fromEntries((await c.db.query('select customer_store($1) r',[state.store.code])).rows[0].r.products.map(p=>[p.id,p.price]));}
+  finally{await c.db.exec('reset role');}};
+ assert.deepEqual(await store(),{[id(1)]:121,[id(4)]:61});
+ const done=await c.apply(rates(15,9,8,7,6,5));
+ assert.deepEqual(await store(),{[id(1)]:127,[id(4)]:63});
+ await c.call('m1','select marketer_save_profit($1,$2)',[id(4),2]);
+ const op=randomUUID(), undone=await c.undo(done.ticket,op);
+ assert.deepEqual([undone.status,undone.restored,undone.kept,undone.undo],['ok',1,1,null]);
+ assert.deepEqual(await store(),{[id(1)]:121,[id(4)]:57});
+ assert.deepEqual(undone.applied[''].values[0],10,'the plan before it is the last plan again');
+ assert.equal((await c.undo(done.ticket,op)).replayed,true);
+ assert.equal((await c.undo(done.ticket)).status,'gone');
+});
+
+test('undo removes prices that did not exist, and is gone after ten minutes',async t=>{
+ const c=await seller(t,'spj');
+ let done=await c.apply(rates(10,9,8,7,6,5));
+ const undone=await c.undo(done.ticket);
+ assert.deepEqual([undone.prefs,undone.applied],[{},{}]);
+ done=await c.apply(rates(10,9,8,7,6,5));
+ await c.raw("update naturecare_private.gallery_receipt set written_at=now()-interval '11 minutes'");
+ assert.equal((await c.undo(done.ticket)).status,'gone');
+});
+
+test('an installed app still undoes a batch of the new screen',async t=>{
+ const c=await seller(t,'spk'), done=await c.apply(rates(10,9,8,7,6,5));
+ const old=await c.call('m1','select seller_commit_pricing($1::jsonb)',[JSON.stringify({op:'undo',ticket:done.undo.ticket})]);
+ assert.deepEqual(old.prefs,{});
+});
+
+test('one seller\'s operation, receipt and library are never another\'s',async t=>{
+ const c=await seller(t,'spl'), plan=rates(10,9,8,7,6,5), tid=randomUUID();
+ const done=await c.apply(plan,{save:{id:tid,name:'قالبي'}});
+ assert.equal((await c.undo(done.ticket,randomUUID(),'m2')).status,'gone');
+ assert.deepEqual([(await c.desk('m2')).templates,(await c.desk('m2')).applied],[[],{}]);
+ await assert.rejects(c.call('m2','select seller_pricing_template($1::jsonb)',[JSON.stringify({action:'save',id:tid,name:'لي',...plan,version:1})]),/غير موجود/);
+ await assert.rejects(c.call('cap1','select seller_pricing_desk()'));
+ await assert.rejects(c.call('m1','select * from naturecare_private.seller_pricing_templates'),/permission denied/);
+});
