@@ -4,11 +4,13 @@ set local lock_timeout='5s';
 do $$
 begin
  if to_regclass('vault.decrypted_secrets') is not null then
-  create schema if not exists telecom_http;
-  revoke all on schema telecom_http from public,anon,authenticated,service_role;
-  create extension if not exists http with schema telecom_http;
-  if to_regtype('telecom_http.http_request') is null then raise exception 'Unexpected HTTP schema'; end if;
-  revoke all on all functions in schema telecom_http from public,anon,authenticated,service_role;
+  -- Hosted Supabase installs http only in its managed extensions schema.
+  -- Never publish that schema or change grants on its shared objects.
+  create extension if not exists http with schema extensions;
+  if to_regtype('extensions.http_request') is null or to_regprocedure('extensions.http(extensions.http_request)') is null
+   or exists(select from pg_db_role_setting s cross join lateral unnest(s.setconfig) v
+    where v like 'pgrst.db_schemas=%' and 'extensions'=any(string_to_array(translate(split_part(v,'=',2),' "',''),',')))
+   then raise exception 'Unexpected or exposed HTTP schema'; end if;
  end if;
 end $$;
 
@@ -79,9 +81,9 @@ begin
  perform set_config('http.curlopt_timeout_ms','3800',true);
  perform set_config('http.curlopt_connecttimeout_ms','1500',true);
  execute $q$
-  select r.content::jsonb from telecom_http.http(('POST',$1,
-   array[telecom_http.http_header('x-telecom-profile-key',$2),telecom_http.http_header('x-telecom-alias',$3)],
-   'application/json','{}')::telecom_http.http_request) r where r.status=200
+  select r.content::jsonb from extensions.http(('POST',$1,
+   array[extensions.http_header('x-telecom-profile-key',$2),extensions.http_header('x-telecom-alias',$3)],
+   'application/json','{}')::extensions.http_request) r where r.status=200
  $q$ into payload using endpoint||'/functions/v1/telecom-worker',worker_key,p_alias;
  return payload;
 exception when others then return null;

@@ -408,3 +408,16 @@ test("insufficient supplier credit releases only a definitive refusal, then rech
  assert.equal((await run(tick())).status,204);
  assert.deepEqual(events,["order","reject_unavailable","PRIMARY"]);
 });
+
+test('the hosted HTTP extension is used only from the private profile helper', () => {
+  const fs = require('node:fs');
+  const folder = require('node:path').resolve(__dirname, '../supabase/migrations');
+  const sql = fs.readFileSync(folder + '/' + fs.readdirSync(folder).find(name => name.endsWith('_telecom_funds.sql')), 'utf8');
+  assert.match(sql, /create extension if not exists http with schema extensions;/);
+  assert.doesNotMatch(sql, /telecom_http|grant .* on .*extensions\./i);
+  const body = sql.split('create function naturecare_private.telecom_profile(p_alias text)')[1].split('end $$;')[0];
+  assert.match(body, /extensions\.http\(\('POST'/);
+  assert.match(body, /::extensions\.http_request/);
+  assert.match(body, /endpoint\|\|'\/functions\/v1\/telecom-worker'/);
+  assert.match(sql, /revoke all on function [^;]*naturecare_private\.telecom_profile\(text\)[^;]*from public,anon,authenticated,service_role;/);
+});
