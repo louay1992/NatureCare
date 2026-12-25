@@ -181,9 +181,9 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
 
   const rails: HomeRail[] = [];
   const collections: Collection[] = [];
-  const add = (key: string, title: string, items: Product[]) => {
+  const add = (key: string, title: string, items: Product[], cover?: Product) => {
     if (!items.length) return;
-    rails.push({ key: "own", id: key, title, sort: "default", items: items.slice(0, 12), total: items.length });
+    rails.push({ key: "own", id: key, title, sort: "default", items: items.slice(0, 12), total: items.length, ...(cover ? { cover } : {}) });
     collections.push({ id: railCollection(key), name: title, kind: "curated", product_ids: items.map((product) => product.id) });
   };
   // Her pinned products come first, above every section she orders.
@@ -205,7 +205,10 @@ export function showcaseGallery(catalog: Catalog, lines: ShowcaseLine[], draft: 
       rails.push({ key: "routine", id: routineRail(routine.id), title: routine.name, sort: "default", items: steps.map((step) => step.product),
         total: steps.length });
     }
-    else if (section === "collections") for (const c of draft.collections) add(`collection:${c.id}`, c.name, pick(c.product_ids));
+    else if (section === "collections") for (const c of draft.collections) {
+      const items = pick(c.product_ids);
+      add(`collection:${c.id}`, c.name, items, items.find((product) => product.id === c.cover));
+    }
     // Her own offers; NatureCare's that she shows stay in the gallery's own «عروض محدودة» rail.
     else if (section === "offers" && mode === "customer") add("offers", OWN_OFFERS_TITLE, pick([...own.keys()]));
   }

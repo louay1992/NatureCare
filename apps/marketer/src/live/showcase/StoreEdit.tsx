@@ -5,7 +5,7 @@ import React from "react";
 import { StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { BadgePercent, Layers, LayoutList, ListOrdered, Pause, Play, QrCode, Store, type LucideIcon } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui";
-import { SHOWCASE_LIMITS, productsCount, routinesOf, type ShowcaseDraft, type ShowcaseState } from "@naturecare/ui/src/showcase";
+import { SHOWCASE_LIMITS, changesCount, productsCount, routinesOf, type ShowcaseDraft, type ShowcaseState } from "@naturecare/ui/src/showcase";
 import { ActionPressable } from "../../design/ActionPressable";
 import { formatDay } from "../../design/format";
 import { Banner, Button, Txt } from "../../design/kit";
@@ -25,7 +25,7 @@ export function StoreEdit({ state, draft, waiting, offers, onOpen, onPrice, onAr
   const routines = routinesOf(draft).length, sets = draft.collections.length;
   const standing = !live ? { label: "لم يُنشر بعد", meaning: "attention" as const, note: "لا يراه زبائنكِ قبل أول نشر." }
     : paused ? { label: "متوقف مؤقتاً", meaning: "attention" as const, note: "يرى زبائنكِ أنه متوقف، ولا يطلبون منه." }
-      : changes ? { label: "منشور", meaning: "done" as const, note: changes === 1 ? "ومعه تغيير واحد في المسوّدة." : `ومعه ${changes} تغييرات في المسوّدة.` }
+      : changes ? { label: "منشور", meaning: "done" as const, note: `ومعه ${changesCount(changes)} في المسوّدة.` }
         : { label: "منشور", meaning: "done" as const, note: store.published_at ? `كما ترينه هنا، منذ ${formatDay(store.published_at)}.` : "كما ترينه هنا." };
   return (
     <View style={{ gap: space.md }} testID="store-edit">

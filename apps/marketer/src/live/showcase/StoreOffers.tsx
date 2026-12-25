@@ -32,7 +32,7 @@ type Props = {
 };
 
 export function StoreOffers({ desk, checks, published, publishedChecks, company, storePaused, now, act }: Props) {
-  const { draft } = desk;
+  const { draft } = desk, c = usePalette();
   const [editing, setEditing] = useState<ShowcaseOffer | "new">();
   const [menu, setMenu] = useState<ShowcaseOffer>();
   const [side, setSide] = useState<"mine" | "company">("mine");
@@ -62,7 +62,7 @@ export function StoreOffers({ desk, checks, published, publishedChecks, company,
         </View>
         {side === "mine" ? (
           <FlatList key="mine" data={offers} keyExtractor={o => o.id} contentContainerStyle={styles.list}
-            ListEmptyComponent={<Empty icon={<Tags size={26} />} title="لا عروض بعد" body="خصم أو قطعة مجانية أو هدية من ربحكِ. ترين ما يدفعه الزبون وما يبقى لكِ قبل الحفظ."
+            ListEmptyComponent={<Empty icon={<Tags size={26} color={c.brand} />} title="لا عروض بعد" body="خصم أو قطعة مجانية أو هدية من ربحكِ. ترين ما يدفعه الزبون وما يبقى لكِ قبل الحفظ."
               action={{ title: "عرض جديد", onPress: () => setEditing("new") }} />}
             renderItem={({ item }) => <OfferCard desk={desk} offer={item} standing={standing(item)} live={live.get(item.id)} now={now} onOpen={() => setEditing(item)} onMenu={() => setMenu(item)} />}
             ListFooterComponent={offers.length ? <Txt kind="small" tone="soft">{OFFER_NOTES.threshold}</Txt> : undefined} />
@@ -212,7 +212,7 @@ function CompanyOffers({ desk, company }: { desk: StoreDesk; company: ShowcaseCo
   return (
     <FlatList key="company" data={company} keyExtractor={o => o.id} contentContainerStyle={styles.list}
       ListHeaderComponent={company.length ? <Txt kind="small" tone="soft">تديرها NatureCare وتظهر في متجركِ وحدها. إخفاء عرض يخفيه عن زبائنكِ بعد النشر، ولا يغيّر سعراً.</Txt> : undefined}
-      ListEmptyComponent={<Empty icon={<Tags size={26} />} title="لا عروض من NatureCare الآن" body="حين تطلق NatureCare عرضاً على منتجاتكِ تجدينه هنا." />}
+      ListEmptyComponent={<Empty icon={<Tags size={26} color={c.brand} />} title="لا عروض من NatureCare الآن" body="حين تطلق NatureCare عرضاً على منتجاتكِ تجدينه هنا." />}
       renderItem={({ item }) => {
         const on = item.everywhere || !hidden.has(item.id);
         return (

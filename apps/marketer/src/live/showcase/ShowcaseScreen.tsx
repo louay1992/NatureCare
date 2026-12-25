@@ -12,9 +12,9 @@ import Animated, { FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronRight, Pencil, Share2, Store } from "lucide-react-native";
 import { Landing, CopyCode, MeaningBadge, Segmented, SkeletonList, useToast } from "@naturecare/ui";
-import { ShowcaseCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
+import { CollectionCover, ShowcaseCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
 import {
-  SHOWCASE_FILTERS, offerTitle, offersOf, orderedCategories, productLink, productsCount, stepsCount, storeStatus, summaryLines, togglePick, withDraftStatus,
+  SHOWCASE_FILTERS, changesCount, offerTitle, offersOf, orderedCategories, productLink, productsCount, stepsCount, storeStatus, summaryLines, togglePick, withDraftStatus,
   type ShowcaseDraft, type ShowcaseFilter, type ShowcaseState,
 } from "@naturecare/ui/src/showcase";
 import { Banner, Button, Chip, Empty, Txt } from "../../design/kit";
@@ -354,7 +354,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
     <View style={[styles.tools, { paddingHorizontal: layout.gutter }]} testID="showcase-viewer-notes">
       {!published && <Banner tone="warning" message="مسوّدة لم تُنشر بعد، ولا يراها زبائنها. هذا ما سيرونه حين تنشرها." />}
       {waiting > 0 && <Banner tone="warning" message={`${productsCount(waiting)} في مسوّدتها بحاجة لتسعير، ولا ${waiting === 1 ? "يراه" : "يراها"} زبائنها.`} />}
-      {published && changes > 0 && <Banner tone="info" message={changes === 1 ? "في مسوّدتها تغيير واحد لم يُنشر بعد." : `في مسوّدتها ${changes} تغييرات لم تُنشر بعد.`} />}
+      {published && changes > 0 && <Banner tone="info" message={`في مسوّدتها ${changesCount(changes)} ${changes === 1 ? "لم يُنشر" : "لم تُنشر"} بعد.`} />}
       <Txt kind="caption" tone="soft">للعرض فقط: تعدّل {viewer.name} متجرها من تطبيقها.</Txt>
     </View>
   );
@@ -370,7 +370,11 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
   // «روتيني»: each routine in her order among the rails, as numbered steps with their prices and the button that adds it
   // whole. Here it is a preview: the button says what it does for her customer instead of filling a cart.
   const money = (n: number) => (hideAmounts ? "••••" : keepTogether(formatMoney(n)));
-  const routineBlock = (rail: HomeRail) => {
+  const ownBlock = (rail: HomeRail) => {
+    // A collection's cover, over its products as on the customer's page.
+    if (rail.cover) return <View style={{ paddingHorizontal: layout.gutter, paddingBottom: space.sm }}>
+      <CollectionCover title={rail.title} note={productsCount(rail.total)} image={cardImage(rail.cover)} testID={`cover-${rail.id}`} />
+    </View>;
     const routine = view.routines.get(rail.id ?? "");
     if (!routine) return null;
     const { total, was, saving } = routine.totals;
@@ -421,7 +425,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
         <View {...(!home && parkedProps)} style={home ? { flex: 1 } : parkedGallery}>
           <ProductsHome key={mode} {...common} catalog={view.home} here={home && !open} query={query} setQuery={setQuery} loading={false}
             openAll={openAll} openBanner={() => {}} frame={noFlight} hero={hero} actions={actions}
-            ownRails={view.rails} ownBlock={routineBlock} allTitle={editing ? "كل المنتجات" : "كل منتجاتي"} />
+            ownRails={view.rails} ownBlock={ownBlock} allTitle={editing ? "كل المنتجات" : "كل منتجاتي"} />
         </View>
         {all && <View {...(directory && parkedProps)} style={!directory ? { flex: 1 } : parkedGallery}>
           <CatalogScreen key={`${mode}:${all.visit}`} {...common} catalog={view.list} here={!directory && !open} initialCollection={all.collection}
@@ -445,7 +449,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
               (a small phone, larger text). A short window (landscape) keeps the count alone. */}
           <View style={[rtlRow, styles.publishRow]}>
             <View style={styles.publishText}>
-              <Txt kind="body" style={{ fontWeight: "700" }}>{changes === 1 ? "تغيير واحد لم يُنشر" : `${changes} تغييرات لم تُنشر`}</Txt>
+              <Txt kind="body" style={{ fontWeight: "700" }}>{changesCount(changes)} {changes === 1 ? "لم يُنشر" : "لم تُنشر"}</Txt>
               {(saving || !short) && <Txt kind="small" tone="soft">{saving ? "يُحفظ التعديل…" : "في المسوّدة، لا يراها زبائنكِ قبل النشر"}</Txt>}
             </View>
             <View style={[styles.publishAction, { flexBasis: Math.round(176 * textScale) }]}>

@@ -4,7 +4,7 @@
 // one opens at a time to name it, replace its product or move it, and its word travels with its product.
 import React, { useMemo, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View, type ScrollView } from "react-native";
-import { ArrowDown, ArrowUp, ImageIcon, Layers, ListOrdered, Plus, RefreshCw, Trash2, Undo2 } from "lucide-react-native";
+import { ArrowDown, ArrowUp, ImageIcon, Layers, ListOrdered, Plus, RefreshCw, Trash2, Undo2, type LucideIcon } from "lucide-react-native";
 import { Landing } from "@naturecare/ui";
 import { duration } from "@naturecare/ui/src/motion";
 import { CollectionCover } from "@naturecare/ui/src/Showcase";
@@ -28,8 +28,8 @@ import { cardIn, nameOf, placeNote, type StoreDesk } from "./storeDesk";
 import { LeaveAsk, PageLayers, StorePage, useLeaveAsk } from "./StoreWindow";
 
 /** The list of one kind: a card opens it, the button at the foot makes a new one. */
-function SetList({ desk, title, limit, sets, empty, icon, create, testID, onOpen }: {
-  desk: StoreDesk; title: string; limit: number; sets: { id: string; name: string; note: string; ids: string[]; lost: number }[]; empty: [string, string]; icon: React.ReactNode; create: string; testID: string;
+function SetList({ desk, title, limit, sets, empty, icon: Icon, create, testID, onOpen }: {
+  desk: StoreDesk; title: string; limit: number; sets: { id: string; name: string; note: string; ids: string[]; lost: number }[]; empty: [string, string]; icon: LucideIcon; create: string; testID: string;
   onOpen: (id: string) => void;
 }) {
   const c = usePalette(), corners = useCorners(), full = sets.length >= limit;
@@ -39,7 +39,7 @@ function SetList({ desk, title, limit, sets, empty, icon, create, testID, onOpen
         {full && <Txt kind="small" tone="soft" style={{ textAlign: "center" }}>{limit} على الأكثر. احذفي واحدة لتضيفي غيرها.</Txt>}
         <Button title={create} icon={Plus} disabled={full} testID={testID + "-new"} onPress={() => onOpen("new")} />
       </>}>
-      {!sets.length && <Empty icon={icon} title={empty[0]} body={empty[1]} action={{ title: create, onPress: () => onOpen("new") }} />}
+      {!sets.length && <Empty icon={<Icon size={26} color={c.brand} />} title={empty[0]} body={empty[1]} action={{ title: create, onPress: () => onOpen("new") }} />}
       {sets.map(s => (
         <ActionPressable key={s.id} testID={`${testID}-${s.id}`} accessibilityRole="button" accessibilityLabel={`${s.name}، ${s.note}`} accessibilityHint="يفتح التعديل" onPress={() => onOpen(s.id)}
           style={({ pressed }) => [styles.set, { backgroundColor: c.surface, borderColor: c.line, borderRadius: corners.lg, opacity: pressed ? 0.75 : 1 }]}>
@@ -90,7 +90,7 @@ export function StoreCollections({ desk, start }: { desk: StoreDesk; start?: str
   const all = desk.draft.collections;
   return (
     <PageLayers onBack={() => setOpen(undefined)} over={open ? { key: open, node: <CollectionEditor desk={desk} given={all.find(x => x.id === open)} onClose={() => setOpen(undefined)} /> } : null}>
-      <SetList desk={desk} title="مجموعاتي" limit={SHOWCASE_LIMITS.collections} testID="store-collections" create="مجموعة جديدة" icon={<Layers size={26} />} onOpen={setOpen}
+      <SetList desk={desk} title="مجموعاتي" limit={SHOWCASE_LIMITS.collections} testID="store-collections" create="مجموعة جديدة" icon={Layers} onOpen={setOpen}
         empty={["لا مجموعات بعد", "اجمعي منتجات تناسب بعضها تحت اسم واحد، مثل «هدايا العيد»."]}
         sets={all.map(x => ({ id: x.id, name: x.name, note: productsCount(x.product_ids.length), ids: x.product_ids, lost: x.product_ids.filter(id => placeNote(desk, id)).length }))} />
     </PageLayers>
@@ -165,7 +165,7 @@ export function StoreRoutines({ desk, start }: { desk: StoreDesk; start?: string
   const all = routinesOf(desk.draft);
   return (
     <PageLayers onBack={() => setOpen(undefined)} over={open ? { key: open, node: <RoutineEditor desk={desk} given={all.find(x => x.id === open)} onClose={() => setOpen(undefined)} /> } : null}>
-      <SetList desk={desk} title="روتيناتي" limit={SHOWCASE_LIMITS.routines} testID="store-routines" create="روتين جديد" icon={<ListOrdered size={26} />} onOpen={setOpen}
+      <SetList desk={desk} title="روتيناتي" limit={SHOWCASE_LIMITS.routines} testID="store-routines" create="روتين جديد" icon={ListOrdered} onOpen={setOpen}
         empty={["لا روتينات بعد", "رتّبي منتجات تُستعمل واحداً بعد الآخر، ويضيفها الزبون كلها بضغطة."]}
         sets={all.map(x => { const ids = x.steps.map(s => s.product_id); return { id: x.id, name: x.name, note: [stepsCount(ids.length), x.note].filter(Boolean).join("، "), ids, lost: ids.filter(id => placeNote(desk, id)).length }; })} />
     </PageLayers>

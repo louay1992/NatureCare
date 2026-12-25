@@ -39,8 +39,8 @@ test("a bundle that becomes whole in the cart pops its tag once, as the kit's Co
   assert.match(source("design/motion.ts"), /export \{ EASE_POP \} from "@naturecare\/ui\/src\/curves";/);
 });
 
-test("the offers sheet's faces rise 6pt as they fade in, and only fade with reduced motion", () => {
-  const offers = source("live/showcase/ShowcaseOffers.tsx");
-  assert.match(offers, /const appear = \{ from: \{ y: 6 \}, ms: 200, gentle: true \} as const;/, "gentle: only the fade under reduced motion");
-  assert.equal((offers.match(/<Landing \{\.\.\.appear\}/g) ?? []).length, 3);
+test("another kind of offer swaps its fields with one short rise, and only fades with reduced motion", () => {
+  const offers = source("live/showcase/OfferEditor.tsx");
+  assert.match(offers, /<Landing key=\{form\.kind\} from=\{reduced \? "fade" : \{ y: 6 \}\} ms=\{duration\.feedback\} gentle/);
+  assert.equal((offers.match(/<Landing /g) ?? []).length, 1);
 });

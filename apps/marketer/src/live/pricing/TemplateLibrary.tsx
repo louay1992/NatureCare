@@ -25,6 +25,7 @@ export function TemplateLibrary({ title, cards, now, auto, scope, categoryName, 
   onRename: (card: Card, name: string) => Promise<boolean>; onDelete: (card: Card) => Promise<boolean>; onNameChange: () => void;
   onAuto?: (card: Card, on: boolean) => void; onBack: () => void;
 }) {
+  const c = usePalette();
   const [menu, setMenu] = useState<Card>();
   const [open, setOpen] = useState<string>();
   return (
@@ -36,7 +37,7 @@ export function TemplateLibrary({ title, cards, now, auto, scope, categoryName, 
           {auto && <AutoStatus auto={auto} now={now} />}
           {cards.length > 0 && scope}
         </View> : undefined}
-        ListEmptyComponent={<Empty icon={<BookMarked size={26} />} title="لا قوالب بعد" body="احفظي نسبكِ المفضّلة مرة، وطبّقيها بلمسة لاحقاً." action={{ title: "إنشاء أول قالب", onPress: onCreate }} />}
+        ListEmptyComponent={<Empty icon={<BookMarked size={26} color={c.brand} />} title="لا قوالب بعد" body="احفظي نسبكِ المفضّلة مرة، وطبّقيها بلمسة لاحقاً." action={{ title: "إنشاء أول قالب", onPress: onCreate }} />}
         renderItem={({ item }) => (
           <TemplateCard card={item} now={now} category={item.category === undefined || !categoryName ? undefined : item.category === null ? "كل المنتجات" : categoryName(item.category)}
             busy={busy} waiting={busyId === item.id} done={done === item.id} open={open === item.id} other={auto?.active && auto.template && auto.template.id !== item.id ? auto.template.name : undefined}
@@ -66,6 +67,7 @@ function AutoStatus({ auto, now }: { auto: Auto; now: number }) {
       </View>
       {shown.map(issue => <Txt key={issue.product_id} kind="small" tone="warning">«{issue.name}» لم يُسعّر: {autoReason[issue.reason] ?? autoReason.error}</Txt>)}
       {more > 0 && <Txt kind="small" tone="soft">و{productsText(more)} غيرها. تجدينها في «أسعاري».</Txt>}
+      {auto.issues.some(issue => issue.reason === "limit" || issue.reason === "template") && <Txt kind="small" tone="soft">سعّريها من «ساعدني»، فيبقى ربحكِ ضمن المسموح.</Txt>}
     </View>
   );
 }

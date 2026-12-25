@@ -53,13 +53,14 @@ function createBackend({db,people,password,fixture,media:served}){
 
  // The buttons of the preview: what the administration, the warehouse or the clock would do.
  const lab={
+  // `cap`: her highest profit in percent (0: the tier's own limit, lower than her template).
   // A new product, published by the administration: twice the same event, then the job as the scheduler runs it.
-  'new-product':async({price=120000,name}={})=>{
+  'new-product':async({price=2000,name,cap=25}={})=>{
    const n=await one('select count(*)::int from products'),id=crypto.randomUUID(),title=name||`منتج جديد ${n+1}`;
    await db.query('insert into products(id,name,price,cost,marketer_points) values($1,$2,$3,$4,0)',[id,title,price,Math.round(price/2)]);
    await db.query('insert into stock(warehouse_id,product_id,qty) select id,$1,60 from warehouses limit 1',[id]);
    const media=[{kind:'image',url:`${MEDIA}${n}.svg`,alt:title}];
-   for(let i=0;i<2;i++)await as(people.admin,"select commerce_save('product',$1,$2::jsonb)",[id,JSON.stringify({category_id:fixture.category,profit_cap:0,published:true,description:'منتج جديد لتجربة التسعير التلقائي.',media})]);
+   for(let i=0;i<2;i++)await as(people.admin,"select commerce_save('product',$1,$2::jsonb)",[id,JSON.stringify({category_id:fixture.category,profit_cap:cap,published:true,description:'منتج جديد لتجربة التسعير التلقائي.',media})]);
    return {id,name:title};
   },
   // Ten minutes pass, and the job runs twice.
@@ -113,6 +114,8 @@ function createBackend({db,people,password,fixture,media:served}){
    return reply({code:404,message:'Not part of the preview: '+path},404);
   }catch(e){return reply({code:e.code||'P0001',message:e.message||'Preview error',details:e.detail||null,hint:e.hint||null},e.status||400);}
  };
- return {handle,exclusive,superuser,become};
+ // What the tests read past the API, as the owner of the database.
+ const sql=(text,args)=>exclusive(async()=>{await superuser();return (await db.query(text,args)).rows;});
+ return {handle,exclusive,superuser,become,sql};
 }
 module.exports={createBackend};

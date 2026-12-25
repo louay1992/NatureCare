@@ -80,7 +80,7 @@ export function ProductSheet({ line, card, draft, editing, readOnly, link, money
           <Field label="سطركِ تحت المنتج" value={note} onChangeText={t => setNote(t.slice(0, SHOWCASE_LIMITS.pinNote))} onBlur={saveNote} onSubmitEditing={saveNote} returnKeyType="done" maxLength={SHOWCASE_LIMITS.pinNote}
             placeholder="مثل: أستعمله كل صباح" hint={`${note.length} من ${SHOWCASE_LIMITS.pinNote}. يقرؤه الزبون على البطاقة. تجنّبي وعود العلاج والشفاء.`} testID="showcase-pin-note" />
         </Landing>}
-        {editing && onPrice && !unpriced && line.status !== "partial" && <Button small variant="ghost" icon={Tag} title="تغيير السعر في معرض المنتجات" onPress={onPrice} testID="showcase-price" />}
+        {editing && onPrice && !unpriced && line.status !== "partial" && <Button small variant="ghost" icon={Tag} title="فتحه في معرض المنتجات" onPress={onPrice} testID="showcase-price" />}
         {link && line.live && <Button small variant="ghost" icon={Link2} title="مشاركة رابط المنتج" onPress={() => void shareLink()} />}
         {!!(card?.summary || card?.description) && <View style={{ gap: space.xs }}>
           <Txt kind="small" tone="soft">عن المنتج</Txt>
