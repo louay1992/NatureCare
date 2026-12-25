@@ -285,14 +285,43 @@
     Object.defineProperties(shim, { height: { get: function () { return real.height - over; } }, width: { get: function () { return real.width; } }, scale: { get: function () { return real.scale; } },
       offsetTop: { get: function () { return real.offsetTop; } }, offsetLeft: { get: function () { return real.offsetLeft; } }, pageTop: { get: function () { return real.pageTop; } }, pageLeft: { get: function () { return real.pageLeft; } } });
     let tell = function (e) { shim.dispatchEvent(new Event(e && e.type === "scroll" ? "scroll" : "resize")); };
-    let set = function (to) { if (to !== over) { over = to; tell(); } };
+    // Closing the keyboard with Android's own arrow leaves the field focused, and no event says so. The room kept for it
+    // holds a panel the keyboard hides while it is open: once it is closed the panel shows, and one touch brings the page back.
+    let panel = null;
+    let set = function (to) {
+      if (to === over) return;
+      over = to; tell();
+      if (!to) { if (panel) panel.remove(); panel = null; return; }
+      panel = document.createElement("button"); panel.type = "button"; panel.id = "nc-demo-keyboard"; panel.dir = "rtl"; panel.tabIndex = -1;
+      panel.style.cssText = "position:fixed;z-index:99998;left:0;right:0;bottom:0;height:" + to + "px;border:0;border-top:1px solid #dfe5d8;padding:28px 24px;display:flex;flex-direction:column;align-items:center;gap:6px;background:#f7f5ee;color:#1d2b22;font-family:inherit";
+      [["أغلقت لوحة المفاتيح؟ المس هنا لتعود الصفحة", "font-weight:700;font-size:16px"], ["في هذه المعاينة فقط. في المتجر نفسه تعود الصفحة وحدها.", "font-size:13px;color:#4c5a51"]].forEach(function (t) { let d = document.createElement("div"); d.textContent = t[0]; d.style.cssText = t[1]; panel.appendChild(d); });
+      document.body.appendChild(panel);
+    };
+    let lower = function () { let e = document.activeElement; if (over && e && e.blur) e.blur(); set(0); };
     // The page was told after all (its own height dropped): nothing is estimated on top of it.
     let told = function () { return tall - Math.min(innerHeight, real.height) > 120; };
     let check = function () { clearTimeout(wait); wait = setTimeout(function () { set(writes() && !told() ? Math.round(innerHeight * 0.46) : 0); }, writes() ? 260 : 80); };
-    real.addEventListener("resize", function (e) { if (innerHeight > tall) tall = innerHeight; if (told()) over = 0; tell(e); });
+    // Where the app around the page does make room for the keyboard, the page's foot leaves the screen and comes back with it.
+    let foot = document.createElement("div"), gone = false;
+    foot.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px;pointer-events:none";
+    let place = function () { document.body.appendChild(foot); };
+    if (document.body) place(); else addEventListener("DOMContentLoaded", place);
+    if (window.IntersectionObserver) new IntersectionObserver(function (seen) {
+      let on = seen[seen.length - 1].isIntersecting;
+      if (!on && writes()) gone = true; else if (on && gone) { gone = false; lower(); }
+    }).observe(foot);
+    let outer = window.outerHeight;
+    real.addEventListener("resize", function (e) { if (innerHeight > tall) tall = innerHeight; if (told()) set(0); tell(e); });
+    addEventListener("resize", function () { let was = outer; outer = window.outerHeight; if (outer - was > 120) lower(); });
     real.addEventListener("scroll", tell);
-    addEventListener("orientationchange", function () { over = 0; setTimeout(function () { tall = innerHeight; check(); }, 400); });
+    addEventListener("orientationchange", function () { set(0); setTimeout(function () { tall = innerHeight; check(); }, 400); });
     document.addEventListener("focusin", check, true); document.addEventListener("focusout", check, true);
+    // A touch on the panel, or on anything that is neither a field nor a button, leaves the field: the keyboard goes and the page returns.
+    document.addEventListener("touchstart", function (e) {
+      let t = e.target; if (!over || !t || !t.closest) return;
+      if (t.closest("#nc-demo-keyboard")) { if (e.cancelable) e.preventDefault(); lower(); }
+      else if (!t.closest("input,textarea,button,a,[role=button],[role=radio],[role=switch],[role=checkbox],[role=tab]")) lower();
+    }, { capture: true, passive: false });
     define(window, "visualViewport", shim);
   })();
 
