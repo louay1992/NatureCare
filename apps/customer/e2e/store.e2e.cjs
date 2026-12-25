@@ -358,6 +358,16 @@ test("a sheet caught on its way up is held where it is, comes back open, and lea
   await page.mouse.up();
   await page.waitForTimeout(600);
   assert.ok(Math.abs((await top()) - home) < 1, "caught and let go, it is open again");
+  // Pulled down fast and then held still: it is the finger's choice where it stopped, not the speed it had before, so it
+  // comes back (the browser's gesture library reports the last move's speed however long ago that was).
+  await page.mouse.move(x, home + 20);
+  await page.mouse.down();
+  for (let i = 1; i <= 5; i++) { await page.mouse.move(x, home + 20 + i * 24); await page.waitForTimeout(8); }
+  await page.waitForTimeout(250);
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  assert.equal(await panel.count(), 1, "held still, then let go: it stays");
+  assert.ok(Math.abs((await top()) - home) < 1, "and it is open again");
   // Thrown down: it leaves, though the finger went less than half its height.
   await page.mouse.move(x, home + 20);
   await page.mouse.down();

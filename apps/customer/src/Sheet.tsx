@@ -32,7 +32,7 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
   // 0 closed, 1 open; the finger's own distance (px) on top of it.
-  const shown = useSharedValue(0), pull = useSharedValue(0), held = useSharedValue(0), tallness = useSharedValue(window);
+  const shown = useSharedValue(0), pull = useSharedValue(0), held = useSharedValue(0), tallness = useSharedValue(window), moved = useSharedValue(0);
   const panel = useRef<ViewNode>(null);
   useLayer(open, close);
   useDialogFocus(open, close, panel);
@@ -51,12 +51,14 @@ export function Sheet({ open, close, title, children, footer, testID, tall = fal
       cancelAnimation(shown); cancelAnimation(pull);
       shown.set(1); held.set(at); pull.set(at);
     })
-    .onUpdate((e) => { const y = held.get() + e.translationY; pull.set(y > 0 ? y : y * 0.12); })
+    .onUpdate((e) => { moved.set(Date.now()); const y = held.get() + e.translationY; pull.set(y > 0 ? y : y * 0.12); })
     .onEnd((e) => {
-      const lands = pull.get() + (e.velocityY / 1000) * 0.998 / (1 - 0.998) * 0.4;
+      // A finger that stopped has no speed, though the browser still reports that of its last move.
+      const speed = Date.now() - moved.get() > 80 ? 0 : e.velocityY;
+      const lands = pull.get() + (speed / 1000) * 0.998 / (1 - 0.998) * 0.4;
       if (pull.get() > 0 && lands > tallness.get() / 2) scheduleOnRN(close);
-      else pull.set(withSpring(0, { duration: motion.sheet, dampingRatio: 1, velocity: e.velocityY }));
-    }), [close, shown, pull, held, tallness]);
+      else pull.set(withSpring(0, { duration: motion.sheet, dampingRatio: 1, velocity: speed }));
+    }), [close, shown, pull, held, tallness, moved]);
   const move = useAnimatedStyle(() => ({
     opacity: reduced || wide ? shown.get() : 1,
     transform: [{ translateY: reduced ? pull.get() : wide ? (1 - shown.get()) * 16 + pull.get() : (1 - shown.get()) * tallness.get() + pull.get() }],
