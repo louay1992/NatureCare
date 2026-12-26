@@ -332,7 +332,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
     told.current = chat.unread;
     if (more && !quiet && shown) toast.show({ title: `رسالة جديدة من ${shown.store.display_name}`, meaning: "info", action: { label: "افتح", onPress: openChat } });
   }, [chat.unread, quiet, shown, toast, openChat]);
-  // The delivery areas came with the light store read (20261226201000): a store read without it has no list to choose from.
+  // The delivery areas came with the light store read (20261227101000): a store read without it has no list to choose from.
   const listed = !!shown?.products.some((p) => p.media_count !== undefined);
   const area = useArea(code, placing || (listed && cartOpen));
   const openArea = listed && area.places !== null ? () => setPlacing(true) : undefined;

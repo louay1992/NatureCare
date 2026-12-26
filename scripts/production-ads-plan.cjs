@@ -311,10 +311,6 @@ laterConsoleFiles.push('20261225140000_tsa_incoming.sql', '20261225141000_tsa_ac
 // The console's second live part builds on the first (20261224040000) and reads the leadership tables (20261214022000).
 laterConsoleFiles.push('20261225220000_console_live_stock.sql');
 laterConsoleFiles.push('20261225221000_supervisor_financial_deposit.sql');
-// The customer store's second version: the conversation, its lighter reads and the notification centre.
-laterConsoleFiles.push('20261226200000_customer_chat.sql', '20261226201000_customer_guest_places.sql',
-  '20261226202000_customer_store_light.sql', '20261226203000_customer_chat_notify.sql', '20261226204000_customer_cart_revision.sql',
-  '20261226205000_customer_notices.sql', '20261226210000_customer_order_card_images.sql');
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
   'ads_receipts', 'ads_action_requests', 'ads_page_events', 'ads_order_attribution', 'ads_meta_attempts',
@@ -323,6 +319,10 @@ const adsTables = [
 // Confirming a transfer precedes settling the verified amount. Both follow supervisor eligibility.
 laterConsoleFiles.push('20261226235741_tsa_transfer_report.sql');
 laterConsoleFiles.push('20261226235742_tsa_received_amount.sql');
+// The customer store's second version: the conversation, its lighter reads and the notification centre.
+laterConsoleFiles.push('20261227100000_customer_chat.sql', '20261227101000_customer_guest_places.sql',
+  '20261227102000_customer_store_light.sql', '20261227103000_customer_chat_notify.sql', '20261227104000_customer_cart_revision.sql',
+  '20261227105000_customer_notices.sql', '20261227110000_customer_order_card_images.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 

@@ -1,4 +1,4 @@
--- Rollback of 20261226210000_customer_order_card_images.sql: the card's summary without its pictures, as 20261222195000 left
+-- Rollback of 20261227110000_customer_order_card_images.sql: the card's summary without its pictures, as 20261222195000 left
 -- it. The app then draws the package's mark in their place. Apply it only with the owner's yes.
 begin;
 create or replace function naturecare_private.customer_order_card(o public.orders)

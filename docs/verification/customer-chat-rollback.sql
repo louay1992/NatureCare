@@ -1,12 +1,12 @@
--- Rollback of the customer chat and the light store read: 20261226203000_customer_chat_notify.sql,
--- 20261226202000_customer_store_light.sql, 20261226201000_customer_guest_places.sql and 20261226200000_customer_chat.sql,
+-- Rollback of the customer chat and the light store read: 20261227103000_customer_chat_notify.sql,
+-- 20261227102000_customer_store_light.sql, 20261227101000_customer_guest_places.sql and 20261227100000_customer_chat.sql,
 -- all in one transaction (the light read and the places first, then the notifications, then the chat itself). It
 -- leaves the chain as it was before them
 -- (tests/customer-chat-rollback.test.cjs): live_topic_allowed(), customer_push_claim() and supervisor_notice_page() with the
 -- bodies of 20261224040000, 20261224050000 and 20261215170000, the push outbox and the marketer notices with their earlier columns and
 -- constraints, and no chat table, function or trigger.
 --
--- 20261226204000_customer_cart_revision.sql is not rolled back here, and need not be: it is not part of the chat. It
+-- 20261227104000_customer_cart_revision.sql is not rolled back here, and need not be: it is not part of the chat. It
 -- gives customer_cart_save (20261216120000) its stale-revision refusal with SQLSTATE P0001 instead of 40001, which
 -- PostgREST retried without end; going back would bring that back. Its test is tests/customer-cart-revision.test.cjs,
 -- and this rollback touches neither that function nor its grants.
@@ -26,17 +26,17 @@ lock table public.customer_accounts, public.seller_stores, public.customer_links
   naturecare_private.leader_notices, naturecare_private.customer_chat_rooms, naturecare_private.customer_chat_messages
   in access exclusive mode;
 
--- 20261226202000
+-- 20261227102000
 drop function public.customer_store_light(text, text);
 drop function public.customer_product(text, uuid);
 drop function naturecare_private.store_light_product(jsonb);
 drop function naturecare_private.store_light_media(jsonb);
 
--- 20261226201000
+-- 20261227101000
 drop function public.customer_store_places(text);
 drop function naturecare_private.store_places();
 
--- 20261226203000: the claim without its chat branch, then the triggers, the rows and the columns.
+-- 20261227103000: the claim without its chat branch, then the triggers, the rows and the columns.
 do $rb$
 declare
   src text := pg_get_functiondef('public.customer_push_claim(integer)'::regprocedure);
@@ -146,13 +146,13 @@ begin
     where conname = 'marketer_notices_target_check' and conrelid = 'naturecare_private.marketer_notices'::regclass;
   -- CHECK ((<earlier> OR (target = 'customer_chat'::text))): the earlier expression is put back as it was.
   if left(current, 8) <> 'CHECK ((' or right(current, length(wider) + 1) <> wider || ')' then
-    raise exception 'marketer_notices_target_check is not the one 20261226203000 left: %', current;
+    raise exception 'marketer_notices_target_check is not the one 20261227103000 left: %', current;
   end if;
   execute 'alter table naturecare_private.marketer_notices drop constraint marketer_notices_target_check, add constraint '
     || 'marketer_notices_target_check check (' || substr(current, 9, length(current) - 8 - length(wider) - 1) || ')';
 end $rb$;
 
--- 20261226200000: the dispatcher of 20261224040000, then the triggers, the functions and the tables.
+-- 20261227100000: the dispatcher of 20261224040000, then the triggers, the functions and the tables.
 create or replace function public.live_topic_allowed() returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare

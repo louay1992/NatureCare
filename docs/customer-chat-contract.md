@@ -117,7 +117,7 @@ goes only to a browser where she turned chat on (`customer_push_categories`): he
 
 ## The notification centre
 
-Every customer has a list of her own (`customer_notices`, 20261226205000), whether or not a browser of hers takes push: her
+Every customer has a list of her own (`customer_notices`, 20261227105000), whether or not a browser of hers takes push: her
 order leaving, a missed attempt, the captain's note, an appointment, delivered, cancelled, returned, and one line per
 conversation. The server keeps the event and its facts; the app writes the words (`apps/customer/src/notices.ts`).
 

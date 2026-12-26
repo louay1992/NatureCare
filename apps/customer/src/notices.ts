@@ -1,5 +1,5 @@
 // The notification centre's rules, as pure functions over what the server returns (customer_notices, migration
-// 20261226205000): the words of a notice (the server keeps the event and its facts, never a sentence), its place in the
+// 20261227105000): the words of a notice (the server keeps the event and its facts, never a sentence), its place in the
 // filters, the days it is listed under and where a tap leads. No React here, so node tests read it.
 import { arDigits, damascusDay, plural } from "./format.ts";
 import { appointmentWords, type Appointment, type StageIcon, type Tone } from "./orders.ts";

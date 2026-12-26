@@ -1,5 +1,5 @@
 -- The customer's notification centre (docs/customer-chat-contract.md, "The notification centre"): the same place the
--- marketer and the supervisor have, for her orders and her conversation. Rollback: docs/verification/20261226205000-rollback.sql.
+-- marketer and the supervisor have, for her orders and her conversation. Rollback: docs/verification/20261227105000-rollback.sql.
 --
 -- 1. customer_notices keeps what happened to her orders (the seven events the web push knows: 20261224050000) and one
 --    line per conversation while a seller's message waits for her. It is written whether the push is on or off: the push

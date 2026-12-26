@@ -20,7 +20,7 @@ export type OrderCard = {
   total: number; net: number; returns: "none" | "partial" | "full"; partly_returned: boolean;
   appointment: Appointment | null;
   summary: { pieces: number; lines: number; names: string[] };
-  /** One picture for each product that has one (20261226210000); absent from an older server. */
+  /** One picture for each product that has one (20261227110000); absent from an older server. */
   images?: string[];
 };
 

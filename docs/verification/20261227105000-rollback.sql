@@ -1,4 +1,4 @@
--- Rollback of 20261226205000_customer_notices.sql: the customer's notification centre. It leaves the chain as it was before it
+-- Rollback of 20261227105000_customer_notices.sql: the customer's notification centre. It leaves the chain as it was before it
 -- (tests/customer-notices-rollback.test.cjs). It deletes every kept notice; orders, messages and the web push are not
 -- touched, and the app then finds no such call and shows no bell. Run it before customer-chat-rollback.sql, whose tables
 -- this one refers to. Apply it only with the owner's yes, as for any change to production or the preview.
