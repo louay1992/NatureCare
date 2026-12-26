@@ -42,7 +42,7 @@ export function Tool({icon,label,onPress,testID,caption,selected,disabled,plain}
 export function SaleIntro({pieces,start,sales,profits}:{pieces:number;start:()=>void;sales:()=>void;profits?:()=>void}){
  const {s,colors}=useTheme();
  return <View style={{backgroundColor:colors.card,borderColor:colors.border,borderRadius:20,overflow:"hidden",borderWidth:1}}>
-   <Band style={{...s.row,borderRadius:0,minHeight:132,paddingHorizontal:16,gap:0}}>
+   <Band style={{...s.row,borderRadius:0,minHeight:106,paddingHorizontal:16,gap:0}}>
      <View style={{flex:1,minWidth:0,gap:2}}>
       <Text style={{fontWeight:"700",fontSize:20,color:"#fff"}}>{pieces?"تابع البيع":"بيع خاص"}</Text>
       <Text style={{fontSize:13,color:colors.headerText,marginBottom:5}}>{pieces?pieces+" في سلّتك":"اختر من مخزونك المتاح"}</Text>
@@ -52,10 +52,10 @@ export function SaleIntro({pieces,start,sales,profits}:{pieces:number;start:()=>
         <Icon name={pieces?"chev":"plus"} color={colors.onAccent} size={18}/>
       </Pressable>
      </View>
-     <View pointerEvents="none" style={{width:"42%",height:110,alignItems:"center",justifyContent:"center"}}>
+     <View pointerEvents="none" style={{width:"36%",height:92,alignItems:"center",justifyContent:"center"}}>
        {[0,55,110].map(deg=><View key={deg} style={{position:"absolute",width:98,height:165,borderWidth:1,borderColor:"#ffffff1a",borderRadius:80,top:-51,transform:[{rotate:deg+"deg"}]}}/>)}
        <View style={{backgroundColor:"#ffffff33",width:"91%",height:13,borderRadius:20,position:"absolute",bottom:0}}/>
-       <Image accessible={false} source={art.set} style={{width:124,height:118}} resizeMode="contain"/>
+       <Image accessible={false} source={art.set} style={{width:106,height:98}} resizeMode="contain"/>
      </View>
    </Band>
    <View style={s.row}>
@@ -74,8 +74,8 @@ export function LineTab({label,active,select,count,accessibleName,fit=false}:{
   label:string;active:boolean;select:()=>void;count?:number;accessibleName?:string;fit?:boolean;
 }){
  const {s,colors}=useTheme();
- return <Pressable accessibilityRole="button" accessibilityLabel={accessibleName||label} accessibilityState={{selected:active}} onPress={select}
-   style={[s.row,{minHeight:48,gap:5,justifyContent:"center",borderBottomColor:active?colors.primary:"transparent",borderBottomWidth:3},fit?{flex:1}:{paddingHorizontal:10}]}>
+ return <Pressable accessibilityRole="button" accessibilityLabel={accessibleName||label} accessibilityState={{selected:active}} accessibilityValue={count===undefined?undefined:{text:String(count)}} onPress={select}
+   style={[s.row,{minHeight:48,gap:5,justifyContent:"center",borderBottomColor:active?colors.primary:"transparent",borderBottomWidth:3},fit?{flex:1}:{paddingHorizontal:7}]}>
    <Text style={{fontWeight:"700",fontSize:13.5,color:active?colors.primary:colors.muted,flexShrink:1}}>{label}</Text>
    {count!=null&&<Text style={{fontSize:12,fontWeight:"700",backgroundColor:active?colors.primary:colors.soft,color:active?"#fff":colors.primary,borderRadius:8,paddingHorizontal:5}}>{count}</Text>}
  </Pressable>

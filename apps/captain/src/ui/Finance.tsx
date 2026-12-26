@@ -957,10 +957,10 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
           </LinearGradient>
         </Rise>
         <Rise order={2}>
-          <View testID="quick-actions" style={[s.row,{gap:2,alignItems:"flex-start"}]}>
+          <View testID="quick-actions" style={[s.row,{gap:6,alignItems:"flex-start",paddingVertical:5}]}>
             {quick.map(a=><Pressable key={a.key} testID={a.testID} accessibilityRole="button" accessibilityLabel={a.label} onPress={a.onPress}
               style={({pressed})=>({flex:1,alignItems:"center",opacity:pressed?0.65:1,gap:2})}>
-              <View style={{width:44,height:44,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:a.key==="pay"?colors.accent:colors.soft}}>
+              <View style={{width:48,height:48,borderRadius:16,alignItems:"center",justifyContent:"center",backgroundColor:a.key==="pay"?colors.accent:colors.soft}}>
                 {a.icon(a.key==="pay"?colors.onAccent:colors.primary)}
                 {!!a.badge&&<Text style={{position:"absolute",top:-6,right:-6,fontSize:12,color:colors.onAccent,backgroundColor:colors.accent,fontWeight:"700",borderRadius:10,paddingHorizontal:6}}>{a.badge}</Text>}
               </View>
@@ -976,9 +976,20 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
           </Pressable>}
           {o&&!hidden&&!error&&Number(o.balance)>=0&&<CashMatch balance={Number(o.balance)} split={split} currency={currency} ledger={()=>onLedger({})}/>}
         </View>
-        {!!extras.length&&more&&<Card>{extras.map(a=><Pressable testID={a.testID} key={a.key} disabled={a.disabled} onPress={a.onPress} accessibilityRole="button" style={[s.row,{minHeight:48}]}>
-          {a.icon(colors.primary)}<Text style={{flex:1}}>{a.label}</Text>{!!a.badge&&<Text>{a.badge}</Text>}<Icon name="chev" size={14}/>
-        </Pressable>)}</Card>}
+        {!!extras.length&&<View style={[s.card,{paddingVertical:0}]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="اختصارات إضافية" testID="quick-actions-more"
+            aria-expanded={more} accessibilityState={{expanded:more}} onPress={()=>setMore(!more)}
+            style={({pressed})=>[s.row,{minHeight:48,gap:9,opacity:pressed?.7:1}]}>
+            <Icon name="grid" size={18}/>
+            <Text style={{fontWeight:"700",color:colors.primary,fontSize:14}}>خدمات أخرى</Text>
+            <Text numberOfLines={1} style={[s.muted,{flex:1,fontSize:12}]}>{more?"":extras.map(a=>a.label).join("، ")}</Text>
+            <View style={{transform:[{rotate:more?"180deg":"0deg"}]}}><Icon name="chev" size={16}/></View>
+          </Pressable>
+          {more&&<Rise>{extras.map(a=><Pressable testID={a.testID} key={a.key} disabled={a.disabled} onPress={a.onPress} accessibilityRole="button" accessibilityState={{disabled:!!a.disabled}}
+            style={[s.row,{minHeight:52,opacity:a.disabled?.6:1,borderTopWidth:1,borderColor:colors.border}]}>
+          {a.icon(colors.primary)}<View style={{flex:1}}><Text>{a.label}</Text>{a.disabled&&a.hint&&<Text style={s.muted}>{a.hint}</Text>}</View>{!!a.badge&&<Text>{a.badge}</Text>}<Icon name="chev" size={14}/>
+        </Pressable>)}</Rise>}
+        </View>}
         {!!error && (
           <View style={[s.notice, { backgroundColor: colors.dangerFill, gap: 6 }]}>
             <Text accessibilityRole="alert" style={{ color: colors.red, fontWeight: "700" }}>{o ? "تعذّر تحديث المركز المالي. تبقى آخر قيم محفوظة ظاهرة." : error}</Text>
@@ -1069,8 +1080,6 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
           <View style={{ gap: 8 }}>
             <View style={[s.row, { gap: 8 }]}>
               <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, flex: 1 }}>آخر الحركات</Text>
-              {!!extras.length&&<Pressable accessibilityRole="button" accessibilityLabel="اختصارات إضافية" testID="quick-actions-more" accessibilityState={{expanded:more}} onPress={()=>setMore(!more)}
-                style={[s.row,{minWidth:48,minHeight:48,justifyContent:"center"}]}><Icon name={more?"x":"more"} size={18}/></Pressable>}
               <Pressable testID="ledger-all" accessibilityRole="button" accessibilityLabel="عرض كل الحركات" onPress={() => onLedger({ from: r.from, to: r.to })}
                 style={[s.row, { gap: 4, minHeight: 40, paddingHorizontal: 6 }]}>
                 <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>السجل الكامل</Text>

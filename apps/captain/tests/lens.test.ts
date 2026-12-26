@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyLens, defaultLenses, isDefaultLens, lensKeyOf, moveItem, orderBy, parseIdList, parseLenses, parseManual, planBadge, planTime,
+  applyLens, defaultLenses, orderLayout, withLayout, isDefaultLens, lensKeyOf, moveItem, orderBy, parseIdList, parseLenses, parseManual, planBadge, planTime,
   serializeLenses, serializeManual, sortChoices, toHindi,
 } from "../src/domain/lens.ts";
 import { normalizePreferences } from "../src/domain/preferences.ts";
@@ -88,4 +88,21 @@ test("the plan badge reads in Arabic-Indic digits and says how late", () => {
   assert.equal(badge.late, "متأخر ٢٠ د");
   assert.equal(planBadge({ captain_note: " ", captain_eta: null }), null);
   assert.equal(planBadge({ captain_note: "عند الجامع", captain_eta: null })!.text, "عند الجامع");
+});
+
+test("the three layouts preserve sort and do not leak across statuses or density changes", () => {
+  const previous = parseLenses("assigned=1.amount;in_delivery=0.note");
+  assert.equal(orderLayout(previous.assigned),"area");
+  assert.equal(orderLayout(previous.in_delivery),"single");
+  for (const layout of ["single","area","joined"] as const) {
+    const next = withLayout(previous.assigned,layout);
+    const lenses = serializeLenses({...previous,assigned:next});
+    for (const cardDensity of ["comfortable","compact","dense"] as const) {
+      const current = parseLenses(normalizePreferences({cardDensity,lenses}).lenses);
+      assert.equal(orderLayout(current.assigned),layout);
+      assert.equal(current.assigned.sort,"amount");
+      assert.deepEqual(current.in_delivery,previous.in_delivery);
+    }
+  }
+  assert.deepEqual(parseLenses("constructor=1.amount;assigned=1.invalid.joined"),defaultLenses);
 });

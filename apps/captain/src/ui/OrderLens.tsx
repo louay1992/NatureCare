@@ -81,7 +81,7 @@ export function LensSheet({ lensKey, lens, orders, ctx, onApply, onArrange, onCl
   const [draft, setDraft] = useState<Lens>(lens);
   const choices = sortChoices[lensKey];
   const preview = useMemo(() => applyLens(orders, draft.sort, ctx).slice(0, 3), [orders, draft.sort, ctx]);
-  const changed = draft.group !== lens.group || draft.sort !== lens.sort;
+  const changed = !!draft.joined !== !!lens.joined || draft.group !== lens.group || draft.sort !== lens.sort;
   return (
     <Sheet
       title={`ترتيب «${lensLabels[lensKey]}»`}

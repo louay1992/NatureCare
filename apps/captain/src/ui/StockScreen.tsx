@@ -288,7 +288,7 @@ function SearchBar({ value, onChange, onScan }: { value: string; onChange: (v: s
       </Animated.View>
       <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
       <Tap accessibilityRole="button" accessibilityLabel="مسح باركود" testID="stock-scan" depth={0.92} onPress={onScan}
-        style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+        style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
         <Icon name="scan" size={22} color={colors.action} />
       </Tap>
     </Animated.View>
@@ -315,12 +315,12 @@ function StateTabs({ value, onChange, counts, reserved }: { value: StockFilter; 
     else pos.setValue(to);
   }, [slot, index, items.length, motion, pos]);
   return (
-    <View accessibilityRole="radiogroup" onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row-reverse", marginVertical: -4 }}>
+    <View accessibilityRole="radiogroup" onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row-reverse", marginVertical: -2 }}>
       {width > 0 && <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, bottom: 4, left: 4, width: Math.max(0,slot-8), borderRadius: 11, backgroundColor: colors.action, transform: [{ translateX: pos }] }} />}
       {items.map((i) => {
         const on = i.key === value;
         return (
-          <Pressable key={i.key} accessibilityRole="radio" accessibilityLabel={`${i.label} ${counts[i.key]}`} accessibilityState={{ checked: on }} onPress={() => onChange(i.key)} style={[s.row, { flex: 1, minHeight: 44, justifyContent: "center", flexWrap:"wrap", alignContent:"center", paddingVertical:6, paddingHorizontal:2, gap: 3 }]}>
+          <Pressable key={i.key} accessibilityRole="radio" accessibilityLabel={`${i.label} ${counts[i.key]}`} accessibilityState={{ checked: on }} onPress={() => onChange(i.key)} style={[s.row, { flex: 1, minHeight: 48, justifyContent: "center", flexWrap:"wrap", alignContent:"center", paddingVertical:6, paddingHorizontal:2, gap: 3 }]}>
             <Text style={{ fontSize: 13, lineHeight: 21, fontWeight: "700", color: on ? "#fff" : i.dot||colors.text }}>{i.label}</Text>
             <Text style={{ fontSize: 12, lineHeight: 23, paddingHorizontal:5, borderRadius:6, fontWeight:"700",
               backgroundColor:on?"#ffffff33":i.key==="out"?colors.dangerFill:i.key==="low"?colors.warningFill:colors.soft,
@@ -1142,9 +1142,9 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
             style={{width:48,minHeight:48,alignItems:"center",justifyContent:"center"}}><Icon name="note" size={19}/></Pressable>
         </View>}
         <View style={[s.row,{gap:8}]}><View style={{flex:1}}><SearchBar value={q} onChange={(v) => pick(() => setQ(v))} onScan={() => { tick(); setScanning(true); }} /></View>
-          <Pressable accessibilityRole="button" accessibilityLabel="عرض الجرد" onPress={()=>showDisplay(true)}
+          <Pressable accessibilityRole="button" accessibilityLabel="عرض الجرد" accessibilityHint="حجم الصفوف وطريقة عرض التصنيفات" onPress={()=>showDisplay(true)}
             style={[s.row,{borderWidth:1,borderColor:displayActive?colors.primary:colors.border,gap:6,minHeight:50,paddingHorizontal:12,borderRadius:14,backgroundColor:displayActive?colors.soft:colors.card}]}>
-            <Icon name="sliders" size={17}/><Text style={{fontWeight:"700",color:colors.primary,fontSize:14}}>عرض</Text>
+            <Icon name="sliders" size={17}/><Text style={{fontWeight:"700",color:colors.primary,fontSize:14}}>العرض</Text>
           </Pressable>
         </View>
         <StateTabs value={filter} onChange={(f) => pick(() => setFilter(f))} counts={counts} reserved={stock.levels} />
@@ -1199,7 +1199,7 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
           <>
             <SwapIn identity={`${filter}|${activeCategory}|${useGroups}`}>
             {(!currentFamily||filter!=="all"||needle||total>stock.rows.length)&&<View style={[s.row, { justifyContent: "space-between", minHeight: 28 }]}>
-              <Text testID="stock-count" style={{ color: colors.muted, fontSize: 13 }}>{total > stock.rows.length ? `عرض ${stock.rows.length} من ${total} منتج` : `${total} منتج`}</Text>
+              <Text testID="stock-count" accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 13 }}>{total > stock.rows.length ? `عرض ${stock.rows.length} من ${total} منتج` : `${total} منتج`}</Text>
               {filtering ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="مسح الفلاتر" hitSlop={10} onPress={() => pick(reset)}>
                   <Text style={{ color: colors.action, fontSize: 13, fontWeight: "700" }}>مسح الفلاتر</Text>

@@ -112,7 +112,7 @@ function Pin({ saved, onPress }: { saved: boolean; onPress: () => void }) {
 export function OrderCard({
   order: o,
   customerReply,
-  joined,lead=false,onDoor,onDial,
+  joined,lead=false,onDoor,onDial,showArea=false,
   stock,
   currency,
   business,
@@ -149,6 +149,7 @@ export function OrderCard({
   order: Order;
   customerReply?: OrderReply;
   joined?: "last" | "middle";
+  showArea?:boolean;
   lead?:boolean;
   onDoor?:(order:Order)=>void;
   onDial?:(order:Order)=>void;
@@ -441,16 +442,16 @@ export function OrderCard({
         place: address,
       }}>
       {(openMenu) => {
-        const labelled=lead&&!dense&&room>=355;
-        const toolWidth=labelled&&room>=380?52:room<=350?44:48;
-        const caption=(label:string)=>labelled?<Text maxFontSizeMultiplier={1.1} style={{fontWeight:"700",fontSize:11,color:colors.primary}}>{label}</Text>:null;
+        const labelled=!dense&&(!lead||room>=355);
+        const toolWidth=labelled&&room>=370?54:dense&&room<=350?44:48;
+        const caption=(label:string)=>labelled?<Text maxFontSizeMultiplier={1.1} style={{fontWeight:"700",fontSize:12,color:colors.primary}}>{label}</Text>:null;
         const callButton=showContacts&&!!dial&&<Pressable accessibilityRole="button" accessibilityLabel="اتصال" onPress={e=>{if(isTap(e))link("tel:"+dial)}}
           style={({pressed})=>[styles.quick,{width:toolWidth,opacity:pressed?.65:1}]}>{labelled?<Icon name="phone" size={18}/>:<View style={[styles.quickPhone,{backgroundColor:colors.successFill}]}><Icon name="phone" size={18} color={colors.green}/></View>}{caption("اتصال")}</Pressable>;
         const tools=compactReply?<View style={[s.row,{gap:0},dense&&{flex:1,justifyContent:"space-around"}]}>
-          {lead&&callButton}
+          {callButton}
           {!!o.order_items.length&&<Pressable accessibilityRole="button" testID={"card-eye-"+o.id} accessibilityLabel={"صور منتجات الطلب "+o.order_no}
             onPress={e=>{if(isTap(e))setImages(true)}} style={({pressed})=>[styles.quick,{width:toolWidth,opacity:pressed?.65:1}]}><Icon name="eye" size={19}/>{caption("الصور")}</Pressable>}
-          {!lead&&callButton}
+
           {lead&&!dense&&destination&&<Pressable accessibilityRole="button" accessibilityLabel="الخريطة" onPress={e=>{if(isTap(e)){if(saved)openPin();else link(destination)}}} style={({pressed})=>[styles.quick,{width:toolWidth,opacity:pressed?.65:1}]}><Icon name="pin" size={19}/>{caption("خريطة")}</Pressable>}
           <Pressable accessibilityRole="button" accessibilityLabel={"إجراءات الطلب "+o.order_no} onPress={e=>{if(isTap(e))openMenu()}}
             style={({pressed})=>[styles.quick,{width:toolWidth,opacity:pressed?.65:1}]}><Icon name="more" size={20}/>{caption("المزيد")}</Pressable>
@@ -467,36 +468,36 @@ export function OrderCard({
       forward={dial ? { label: "اتصال", icon: <Icon name="phone" size={22} color="#fff" />, color: colors.primary, onAction: () => link("tel:" + dial) } : undefined}
       back={isOpen && !actionsDisabled ? { label: "الحالة", icon: <Icon name="flag" size={22} color="#fff" />, color: colors.navy, onAction: () => onStatus(o) } : undefined}
     >
-    <View {...(compactReply?events:{})} testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, padding: dense ? 8 : comfy ? 16 : 12, gap: dense ? 3 : comfy ? 10 : 6 },compactReply&&{gap:0,borderRadius:16,paddingTop:dense?5:6.15,paddingHorizontal:width<360?6:8,paddingBottom:0},joined&&{
+    <View {...(compactReply?events:{})} testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, padding: dense ? 8 : comfy ? 16 : 12, gap: dense ? 3 : comfy ? 10 : 6 },compactReply&&{gap:0,borderRadius:19,paddingTop:dense?5:11,paddingHorizontal:dense?7:12,paddingBottom:dense?0:8,shadowOpacity:.035},joined&&{
       borderRadius:0,borderTopWidth:0,borderBottomWidth:joined==="last"?1:0,borderColor:colors.primary,elevation:0,shadowOpacity:0,
       borderBottomRightRadius:joined==="last"?16:0,borderBottomLeftRadius:joined==="last"?16:0,paddingHorizontal:width<360?8:dense?10:12,
-    },route&&compactReply&&!dense&&{paddingHorizontal:10,paddingTop:7,paddingBottom:4,borderRadius:19},lead&&{borderColor:colors.primary,paddingHorizontal:10,paddingBottom:5,borderRadius:19}]}>
+    },route&&compactReply&&!dense&&{paddingHorizontal:10,paddingTop:7,paddingBottom:4,borderRadius:19},lead&&{borderColor:colors.primary,paddingHorizontal:11,paddingBottom:8,borderRadius:19},compactReply&&stopped&&{borderColor:colors.red}]}>
       {lead&&<View style={[s.row,{gap:5,justifyContent:"flex-start",paddingVertical:1}]}>
         <Icon name="motorcycle" size={16}/><Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>المحطة التالية</Text>
         <Text numberOfLines={1} style={{flex:1,fontSize:12,fontWeight:"700",color:colors.muted,textAlign:"left"}}>{route?.id===o.id?"مثبّت مؤقتاً":o.captain_eta?"الموعد "+at(o.captain_eta,ops?.now).replace(/^اليوم، /,""):route?.reason}</Text>
       </View>}
       {compactReply?
-        <View style={[s.row,{gap:6,minHeight:lead?51:49}]}>
+        <View style={[s.row,{gap:6,minHeight:dense?49:55}]}>
           <View style={{flex:1,minWidth:0}}>
             <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب "+o.order_no} onLongPress={openMenu} onPress={e=>{if(isTap(e))onDetail(o)}}
               style={[s.row,{gap:5,flexWrap:"wrap",minHeight:showAddress?26:48}]}>
-              <Text testID={"card-name-"+o.id} style={{fontWeight:"700",fontSize:width<360?14.4:15.84,flexShrink:1}}>{o.customer_name}</Text>
-              <Text style={{fontSize:13.54,color:colors.muted}}>#{o.order_no}</Text>
-              <Text style={{fontSize:11.64,color:t.ink,backgroundColor:t.fill,fontWeight:"700",paddingHorizontal:7,borderRadius:7}}>{k.label}</Text>
+              <Text testID={"card-name-"+o.id} style={{fontWeight:"700",fontSize:dense?15:17,flexShrink:1}}>{o.customer_name}</Text>
+              <Text style={{fontSize:13,color:colors.muted,fontVariant:["tabular-nums"]}}>#{o.order_no}</Text>
+              {statusShown&&<Text style={{fontSize:12,color:t.ink,backgroundColor:t.fill,fontWeight:"700",paddingHorizontal:7,borderRadius:7}}>{k.label}</Text>}
               <TrustedMark variant="icon" trusted={isTrustedCustomer(o)} play={shippingVisible} testID={"trusted-"+o.id}/>
               <CustomerChannelMark variant="icon" customer={isCustomerChannel(o)} play={shippingVisible} testID={"channel-"+o.id}/>
             </Pressable>
             {showAddress&&<Pressable onPress={e=>{if(isTap(e))onDetail(o)}} onLongPress={copyAddress} delayLongPress={400}
               accessibilityLabel={copyText||"العنوان غير مكتمل"} accessibilityHint="اضغط مطولاً لنسخ العنوان">
-              <Text numberOfLines={1} style={{color:copied?colors.green:colors.muted,fontSize:13.2}}>{copied?"تم نسخ العنوان":(lead&&ops?.area&&!address?.includes(ops.area)?ops.area+" · ":"")+(address||"العنوان غير مكتمل")}</Text>
+              <Text numberOfLines={dense?1:2} style={{color:copied?colors.green:colors.muted,fontSize:dense?13:14}}>{copied?"تم نسخ العنوان":(showArea&&ops?.area&&!address?.includes(ops.area)?ops.area+" · ":"")+(address||"العنوان غير مكتمل")}</Text>
             </Pressable>}
           </View>
-          <Pressable {...amountActions} style={{maxWidth:"45%",alignItems:"flex-start",minHeight:44,justifyContent:"center"}}>
-            <Text adjustsFontSizeToFit minimumFontScale={.74} numberOfLines={1} style={{fontWeight:"700",fontSize:fitFont(money(cashDue(o),currency),width<360?15.4:16.96),
-              color:stopped?colors.red:o.payment_status==="paid"?colors.green:colors.text}}>
-              {stopped?"موقوف":o.payment_status==="paid"?"مدفوع":prefs.hideBalance?"•••••":<>{money(adminPayment(o) ? o.total : cashDue(o),"")}{!!currency&&<Text style={{fontWeight:"700",fontSize:12.04}}>{"\u00a0"+currency}</Text>}</>}
+          <Pressable {...amountActions} style={{maxWidth:"45%",alignItems:"flex-start",minHeight:48,justifyContent:"center"}}>
+            <Text adjustsFontSizeToFit minimumFontScale={.74} numberOfLines={1} style={{fontWeight:"700",fontSize:fitFont(money(cashDue(o),currency),width<360?16:18),
+              color:stopped?colors.red:awaitingPayment(o)?colors.warning:colors.primary,fontVariant:["tabular-nums"]}}>
+              {stopped?"موقوف":awaitingPayment(o)?"بانتظار الدفع":o.payment_status==="paid"||o.order_source==="personal_wallet"?"مدفوع":prefs.hideBalance?"•••••":<>{money(adminPayment(o) ? o.total : cashDue(o),"")}{!!currency&&<Text style={{fontWeight:"700",fontSize:12.04}}>{"\u00a0"+currency}</Text>}</>}
             </Text>
-            <Text style={{fontSize:13.2,color:colors.muted}}>{amountCopied?"تم نسخ المبلغ":(lead&&canCopyAmount?"للتحصيل · ":"")+countAr(pieces,PIECES)}</Text>
+            <Text style={{fontSize:12.5,color:colors.muted}}>{amountCopied?"تم نسخ المبلغ":(canCopyAmount&&!dense?"للتحصيل · ":"")+countAr(pieces,PIECES)}</Text>
           </Pressable>
         </View>:<>
       {/* Head: state, number · time · pieces, and the menu. Dense cards fold this into the name row. */}
@@ -699,7 +700,7 @@ export function OrderCard({
       {leadDoor&&compactReply&&!dense&&dueCall&&<View style={[s.row,{gap:5,paddingVertical:2}]}>
         <Icon name="clock" size={14}/><Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>{dueCall.replace("اليوم، ","")}</Text>
       </View>}
-      {hasReply&&<CustomerReply order={o.id} reply={customerReply} disabled={actionsDisabled} protect={protectedGroup}
+      {hasReply&&<CustomerReply foldable={compactReply&&!dense} order={o.id} reply={customerReply} disabled={actionsDisabled} protect={protectedGroup}
         adjacent={dense?tools:null} due={!checkRevision?dueCall:undefined} amountChanged={changed&&(!compactReply||room<365)} info={{number:o.order_no,total:o.total,paid:o.payment_status==="paid",area:ops?.area,order:o,currency}}/>}
       {full && (
         <Motion identity={o.id + "expanded"} fill={false}>
@@ -777,7 +778,7 @@ export function OrderCard({
         </Motion>
       )}
       {/* Actions: the stage's main action, the state, and the contacts the captain keeps on his cards. */}
-      {compactReply&&!dense&&<View style={[s.row,{gap:2,marginTop:1},lead&&{borderTopWidth:1,borderColor:colors.border,paddingTop:4,marginTop:7},prefs.hand==="left"&&{flexDirection:"row"}]}>
+      {compactReply&&!dense&&<View style={[s.row,{gap:6,marginTop:0},lead&&{borderTopWidth:1,borderColor:colors.border,paddingTop:6,marginTop:3},prefs.hand==="left"&&{flexDirection:"row"}]}>
         <Pressable accessibilityRole="button" accessibilityLabel={shortcut+" للطلب "+o.order_no} disabled={!leadDoor&&!!action&&actionsDisabled&&!checkRevision&&!dueCall}
           onPress={e=>{
             if(!isTap(e))return;
@@ -786,9 +787,9 @@ export function OrderCard({
             if(checkRevision)return onOps("revision",o);
             if(dueCall)return link("tel:"+dial);
             return action?onAction(o,action):onDetail(o);
-          }} style={({pressed})=>[s.row,{minHeight:48,gap:6,flex:1,backgroundColor:lead?colors.action:"transparent",borderRadius:13,justifyContent:lead?"center":"flex-start",opacity:pressed||!leadDoor&&action&&actionsDisabled?.65:1}]}>
-          {!leadDoor&&<Icon name={stopped?"lock":checkRevision?"edit":dueCall?"clock":action?travelIcon:"box"} size={17} color={lead?"#fff":stopped?colors.red:checkRevision?colors.warning:colors.primary}/>}
-          <Text style={{flexShrink:1,color:lead?"#fff":stopped?colors.red:checkRevision?colors.warning:colors.primary,fontSize:lead?14:12.96,fontWeight:"700"}}>{shortcut}</Text>
+          }} style={({pressed})=>[s.row,{minHeight:48,gap:6,flex:1,backgroundColor:stopped?colors.dangerFill:lead?colors.action:colors.soft,borderRadius:13,justifyContent:"center",paddingHorizontal:5,opacity:pressed||!leadDoor&&action&&actionsDisabled?.65:1}]}>
+          {!leadDoor&&<Icon name={stopped?"lock":checkRevision?"edit":dueCall?"clock":action?travelIcon:"box"} size={17} color={stopped?colors.red:lead?"#fff":checkRevision?colors.warning:colors.primary}/>}
+          <Text style={{flexShrink:1,color:stopped?colors.red:lead?"#fff":checkRevision?colors.warning:colors.primary,fontSize:14,fontWeight:"700",textAlign:"center"}}>{shortcut}</Text>
         </Pressable>
         {tools}
       </View>}

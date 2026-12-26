@@ -1,3 +1,4 @@
+import { countAr, ORDERS } from "../domain/arabic";
 import { useMemo, useState } from "react";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { Segmented } from "@naturecare/ui";
@@ -185,10 +186,10 @@ export function Basket({
             }}
           />
         </View>
-        <Text style={s.muted}>{ordersCount} طلب قيد التوصيل</Text>
+        <Text style={s.muted}>{countAr(ordersCount,ORDERS)} قيد التوصيل</Text>
       </Card>
       <Segmented label="تجميع التجهيز" options={[{key:"product",label:"حسب الصنف"},{key:"order",label:"حسب الطلب"}]} value={mode} onChange={change}/>
-      <Text style={s.muted}>أرقام الأكياس مؤقتة حتى إغلاق السلّة. المطابقة لا تُسجّل تسليماً أو تحصيلاً.</Text>
+      <Text style={s.muted}>المطابقة للتجهيز فقط. تبقى أرقام الأكياس حتى إغلاق السلّة.</Text>
       {draftError&&<Text accessibilityRole="alert" style={{color:colors.red}}>تعذّر تحديث المسودة على الجهاز. راجع التجهيز قبل الإغلاق.</Text>}
       {(disabled||!!pending.length)&&<Card style={{gap:6}} testID="packing-draft">
         <Text style={{fontWeight:"700"}}>مسودة تجهيز مؤقتة · {pending.length}</Text>

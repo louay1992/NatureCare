@@ -28,6 +28,7 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   assert.match(await ui("public-note-card").innerText(), /لم تكتب له ملاحظة/);
   await panel().getByRole("button", { name: "تغيير الحالة", exact: true }).first().click();
   await ui("status-choice-address_closed").waitFor();
+  assert.ok(await ui("status-submit").isDisabled(), "the current state is not a new decision");
   await ui("status-choice-closed").waitFor();
   assert.match(await ui("status-choice-closed").getAttribute("aria-label"), /^الهاتف مغلق/);
   await ui("status-choice-address_closed").click();
