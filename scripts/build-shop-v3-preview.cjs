@@ -26,6 +26,8 @@ fs.writeFileSync(path.join(out, "index.html"), index
   .replaceAll('"/manifest', '"/shop-v3/manifest').replaceAll('"/icons/', '"/shop-v3/icons/')
   .replace('<meta charset="utf-8" />', `<meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="connect-src 'self'; worker-src 'none'; form-action 'none'; frame-src 'none'">
+    <!-- The preview CSP disallows frames. Keep Netlify's empty toolbar off the mobile controls. -->
+    <style>iframe[title="Netlify Drawer"],body>div:has(>iframe[title="Netlify Drawer"]){display:none!important}</style>
     <script src="/shop-v3/collection.js"></script><script src="/shop-v3/server.js"></script>`));
 const rules = path.join(dist, "_redirects");
 const urls = ["/s/*","/orders","/orders/*","/notices","/c/*","/shop-v3/*"];
