@@ -409,7 +409,7 @@ export function Dashboard({
   let section = 0;
   return (
     <Pull refresh={refresh}>
-    <ScrollView ref={listRef} contentContainerStyle={[s.content,fieldMode&&{paddingTop:0,paddingHorizontal:12,gap:6}]} testID="dashboard-screen">
+    <ScrollView ref={listRef} contentContainerStyle={[s.content,fieldMode&&{paddingTop:2,paddingHorizontal:12,gap:9}]} testID="dashboard-screen">
       {!fieldMode&&<>
       <Rise index={section++} play={play}>
         <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
@@ -430,7 +430,12 @@ export function Dashboard({
       </>}
       {fieldMode&&<>
         <Pressable accessibilityRole="button" accessibilityLabel="ملخّص اليوم" testID="today-route" onPress={()=>setRoute(false)}>
-          <Band style={{...s.row,gap:0,paddingHorizontal:5,paddingVertical:12}}>
+          <Band style={{paddingHorizontal:12,paddingVertical:10,gap:8}}>
+            <View style={[s.row,{justifyContent:"space-between"}]}>
+              <Text style={{color:"#fff",fontWeight:"700",fontSize:14}}>{firstName?greeting(hourOf(now))+"، "+firstName:"جولة اليوم"}</Text>
+              <View style={[s.row,{gap:4}]}><Text style={{color:colors.headerText,fontSize:13}}>ملخّص اليوم</Text><Icon name="leftArrow" color={colors.accent} size={15}/></View>
+            </View>
+            <View style={[s.row,{gap:0,borderTopWidth:1,borderColor:"#ffffff33",paddingTop:8}]}>
             {["تمّ التسليم","أجور اليوم","تحصيل اليوم"].map((label,i)=><View key={label} style={{flex:1,alignItems:"center",borderRightWidth:i?1:0,borderRightColor:"#ffffff40"}}>
               <Text style={{fontSize:12,color:"#fff"}}>{label}</Text>
               <Text adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{fontWeight:"700",fontSize:16,color:"#fff"}}>{i===0?deliveredToday.length+" من "+dayTotal:hideBalance?"••••":<>{money(i===1?feesToday:deliveredToday.reduce((sum,o)=>sum+cashDue(o),0),"")}<Text style={{color:"#fff",fontSize:11,fontWeight:"400"}}>{"\u00a0"+currency}</Text></>}</Text>
@@ -438,6 +443,7 @@ export function Dashboard({
                 <View style={{height:4,borderRadius:3,width:dayTotal?(deliveredToday.length/dayTotal*100+"%") as `${number}%`:"0%",backgroundColor:colors.accent}}/>
               </View>}
             </View>)}
+            </View>
           </Band>
         </Pressable>
         <View style={[s.row,{gap:6}]}>
@@ -504,7 +510,11 @@ export function Dashboard({
             </Pressable>;
           })}
         </View>
-        {!routeOrders.length&&<Text style={[s.muted,{textAlign:"center",paddingVertical:16}]}>{lane===2?"لا عوائق حالياً":"لا اتصالات بانتظارك"}</Text>}
+        {!routeOrders.length&&<View style={[s.card,{alignItems:"center",gap:9,paddingVertical:24}]}>
+          <Icon name="checkc" size={28} color={colors.green}/>
+          <Text style={{fontWeight:"700"}}>{lane===2?"لا عوائق حالياً":lane===1?"لا اتصالات بانتظارك":"لا طلبات هنا حالياً"}</Text>
+          {lane!==0&&<Button outline label="العودة للجولة" onPress={()=>{setLane(0);setPage(0);setFocus(false)}}/>}
+        </View>}
         <RoutePin.Provider value={{id:pinned,toggle:togglePin,reason:proposed?.order.id===leadId?proposed?.why:undefined}}>
           <Motion identity={JSON.stringify([area,lane,offset,focus,pinned])} fill={false} kind="forward">
             <View style={{gap:8}}>

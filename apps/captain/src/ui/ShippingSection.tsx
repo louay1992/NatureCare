@@ -425,7 +425,7 @@ export function ShippingSection({
               {mine.length ? `${active} شحنة نشطة` : "طلبات الشحن"}
             </Text>
             {mine.length ? (
-              <Text style={[s.muted, { fontSize: 13 }]} accessibilityLiveRegion="polite">
+              <Text style={[s.muted, { fontSize: 13 }, urgent > 0 && {color:colors.warning, fontWeight:"700"}]} accessibilityLiveRegion="polite">
                 {urgent ? `${urgent} تحتاج متابعة الآن` : "لا شيء يحتاج متابعة عاجلة"}
               </Text>
             ) : null}
@@ -447,7 +447,7 @@ export function ShippingSection({
             <TextInput
               testID="shipping-search"
               accessibilityLabel="بحث في طلبات الشحن"
-              placeholder="بحث بالاسم أو الموبايل أو الرقم أو البوليصة"
+              placeholder="اسم، هاتف، رقم طلب أو بوليصة"
               placeholderTextColor={colors.muted}
               value={query}
               onChangeText={setQuery}

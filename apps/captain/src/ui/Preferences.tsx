@@ -1,3 +1,5 @@
+import { matchesEntry } from "../domain/directory";
+import { LayoutOptions } from "./OrderLayout";
 import { Band, FamilyArt, Tool } from "./FieldKit";
 // «تفضيلات الكابتن», arranged like the marketer's (owner, 2 December 2026): six section tiles, grouped cards of divided
 // rows, segmented choices and switches from the shared kit, and one draft for everything. Since 2 December 2026 the foot
@@ -229,17 +231,36 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
     </Text>
   ) : null;
   const routes:{key:string;title:string;icon:string;detail:string}[]=[
-    {key:"nav",title:"البداية والشريط",icon:"grid",detail:"شاشة الدخول واختصارات التنقل"},
-    {key:"look",title:"المظهر والحركة",icon:"palette",detail:"الألوان والخط وتقليل الحركة"},
+
     {key:"cards",title:"بطاقات الطلبات",icon:"receipt",detail:"التفاصيل والسحب"},
     {key:"orders",title:"ترتيب الجولة",icon:"sort",detail:"الحالات والمناطق والمواعيد"},
     {key:"delivery",title:"التجهيز والتسليم",icon:"box",detail:"التأكيد والسلة والباركود"},
     ...(followups?[{key:"messages",title:"رسائل واتساب",icon:"wa",detail:"لم يردّ، الهاتف مغلق"}]:[]),
     ...(shipping?[{key:"shipping",title:"إعدادات الشحن",icon:"truck",detail:"المواعيد ورسالة الاستلام"}]:[]),
+    {key:"nav",title:"البداية والشريط",icon:"grid",detail:"شاشة البدء واختصارات التنقل"},
+    {key:"look",title:"المظهر والحركة",icon:"palette",detail:"الألوان والخط وتقليل الحركة"},
     {key:"money",title:"الخصوصية والأمان",icon:"shield",detail:"الرصيد والبصمة على هذا الجهاز"},
     {key:"security",title:"التنبيهات والتحديث",icon:"bell",detail:"فحص الاتصال والإصدار"},
     {key:"profile",title:"الملف الشخصي",icon:"user",detail:"الهاتف والحساب"}
   ];
+  const delivery = routes.filter(r=>["cards","orders","delivery","messages","shipping"].includes(r.key));
+  const personal = routes.filter(r=>!delivery.includes(r));
+  const destinations = [...routes,{key:"sale",title:"البيع الخاص",icon:"bag",detail:terms.sale}];
+  const matches = destinations.filter(r=>matchesEntry(needle, r.title,r.detail,terms[r.key as SectionKey]));
+  const openSetting = (key:string)=>{
+    search(false);query("");
+    if(key==="profile")profile();
+    else if(key==="security")security();
+    else if(key==="messages")pick("orders",true);
+    else pick(key as SectionKey);
+  };
+  const tile=(r:typeof routes[number])=><Pressable key={r.key} testID={"settings-"+r.key} accessibilityRole="button"
+              onPress={()=>openSetting(r.key)} style={({pressed})=>[s.card,{width:wide?"48%":"100%",flexGrow:1,paddingHorizontal:12,paddingVertical:11,minHeight:77, borderRadius:13,gap:3,
+                backgroundColor:pressed?colors.soft:colors.card,justifyContent:"center"}]}>
+              <View style={[s.row,{gap:5}]}><Icon name={r.icon} size={19}/><Text style={{fontSize:15,flexShrink:1,fontWeight:"700"}}>{r.title}</Text>
+              {tiles.find(t=>t.key===r.key)?.dot&&<View style={{width:7,height:7,borderRadius:4,backgroundColor:colors.accent}}/>}</View>
+              <Text style={{fontSize:13,lineHeight:21,color:colors.muted}}>{r.detail}</Text>
+            </Pressable>;
   const sectionName=messages?"رسائل واتساب":routes.find(r=>r.key===section)?.title??"البيع الخاص";
   const look = { theme: draft.theme, font: draft.font, navStyle: draft.navStyle };
 
@@ -264,35 +285,32 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
               <Text accessibilityRole="header" style={{fontWeight:"700",fontSize:19}}>{directory?"الإعدادات":sectionName}</Text>
               {(directory||section==="sale")&&<Text style={{fontSize:12,color:colors.muted}}>{directory?"تفضيلات الكابتن":"تجربة قبل الاعتماد"}</Text>}
             </View>
-            <Tool label="بحث في الإعدادات" icon={find?"x":"search"} onPress={()=>search(!find)}/>
-            <Tool label="استعادة الافتراضي" icon="undo" testID="prefs-reset" onPress={reset}/>
+            <Tool label="بحث في الإعدادات" icon={find?"x":"search"} onPress={()=>{query("");search(!find);scroll.current?.scrollTo({y:0,animated:false});}}/>
+            {!directory&&<Tool label="استعادة الافتراضي" icon="undo" testID="prefs-reset" onPress={reset}/>}
           </View>
-          {find&&<View style={{gap:6}}>
-            <TextInput accessibilityLabel="اسم الإعداد" autoFocus style={s.input} value={needle} onChangeText={query} placeholder="خط، اهتزاز، ربح، واتساب…" placeholderTextColor={colors.muted}/>
-            {tiles.filter(({key,title})=>(title+" "+terms[key]).includes(needle.trim())).map(({key,title})=>
-              <PrefAction key={key} title={title} detail={terms[key]} onPress={()=>{search(false);query("");pick(key);}}/>)}
-            {!tiles.some(({key,title})=>(title+" "+terms[key]).includes(needle.trim()))&&<Text style={s.muted}>لا يوجد إعداد بهذا الاسم</Text>}
-          </View>}
+          {find&&<TextInput accessibilityLabel="اسم الإعداد" autoFocus style={s.input} value={needle} onChangeText={query} placeholder="خط، اهتزاز، ربح، واتساب…" placeholderTextColor={colors.muted}/>}
         </View>
-        {directory?<View testID="pref-sections" style={{gap:10}}>
-          <Pressable testID="settings-sale" accessibilityRole="button" onPress={()=>pick("sale")}>
+        {find?<View style={[s.card,{paddingVertical:4}]}>
+          {matches.map(r=><PrefAction key={r.key} title={r.title} icon={<Icon name={r.icon} size={19}/>} detail={r.detail} onPress={()=>openSetting(r.key)}/>)}
+          {!matches.length&&<Text style={[s.muted,{paddingVertical:18}]}>لا يوجد إعداد بهذا الاسم</Text>}
+        </View>:directory?<View testID="pref-sections" style={{gap:10}}>
+          <Text style={{fontWeight:"700",color:colors.primary}}>الطلبات والجولة</Text>
+          <View style={[s.row,{gap:8,flexWrap:"wrap",alignItems:"stretch"}]}>
+            {delivery.map(tile)}
+          </View>
+          <Pressable testID="settings-sale" accessibilityRole="button" accessibilityLabel="تفضيلات البيع الخاص" onPress={()=>pick("sale")}>
             <Band style={{...s.row,minHeight:73,gap:8,paddingHorizontal:14}}>
               <View style={{width:43,height:43,borderRadius:13,alignItems:"center",justifyContent:"center",backgroundColor:colors.accent}}><Icon name="bag" size={20} color={colors.onAccent}/></View>
               <View style={{flex:1}}><Text style={{fontSize:17,fontWeight:"700",color:"#fff"}}>البيع الخاص</Text>
               <Text style={{fontSize:12,color:colors.headerText}}>الربح والمفضّلة وطريقة الإضافة</Text></View><Icon name="leftArrow" size={15} color="#fff"/>
             </Band>
           </Pressable>
+          <Text style={{fontWeight:"700",color:colors.primary}}>التطبيق والحساب</Text>
           <View style={[s.row,{gap:8,flexWrap:"wrap",alignItems:"stretch"}]}>
-            {routes.map(r=><Pressable key={r.key} testID={"settings-"+r.key} accessibilityRole="button"
-              onPress={()=>{if(r.key==="profile")profile();else if(r.key==="security")security();else if(r.key==="messages")pick("orders",true);else pick(r.key as SectionKey)}} style={({pressed})=>[s.card,{width:wide?"48%":"100%",flexGrow:1,paddingHorizontal:12,paddingVertical:11,minHeight:77, borderRadius:13,gap:3,
-                backgroundColor:pressed?colors.soft:colors.card,justifyContent:"center"}]}>
-              <View style={[s.row,{gap:5}]}><Icon name={r.icon} size={19}/><Text style={{fontSize:15,flexShrink:1,fontWeight:"700"}}>{r.title}</Text>
-              {tiles.find(t=>t.key===r.key)?.dot&&<View style={{width:7,height:7,borderRadius:4,backgroundColor:colors.accent}}/>}</View>
-              <Text style={{fontSize:12,lineHeight:20,color:colors.muted}}>{r.detail}</Text>
-            </Pressable>)}
+            {personal.map(tile)}
           </View>
           <View style={[s.row,{justifyContent:"space-between"}]}>
-            <Pressable accessibilityRole="button" onPress={reset} style={[s.row,{minHeight:48}]}><Icon name="refresh" size={17}/><Text style={{fontSize:14,fontWeight:"700",color:colors.primary}}>إعادة الضبط</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={reset} testID="prefs-reset" style={[s.row,{minHeight:48}]}><Icon name="refresh" size={17}/><Text style={{fontSize:14,fontWeight:"700",color:colors.primary}}>إعادة الضبط</Text></Pressable>
             <Pressable accessibilityRole="button" onPress={()=>changes?setLeaving(()=>signOut):signOut()} style={[s.row,{minHeight:48}]}><Icon name="logout" size={17}/><Text style={{fontSize:14,fontWeight:"700",color:colors.primary}}>تسجيل الخروج</Text></Pressable>
           </View>
         </View>:<>
@@ -345,7 +363,7 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
                 { key: "comfortable", label: "مريحة (طلبان)" },
                 { key: "compact", label: "متوسطة (3 طلبات)" },
                 { key: "dense", label: "مكثّفة (4 طلبات)" },
-              ], "عدد الطلبات الظاهرة في الشاشة على هاتف عادي.")}
+              ], "العدد تقريبي ويتغيّر مع حجم الخط والتنبيهات. اختر التجميع من «ترتيب الجولة».")}
               {choice("cards", "منتجات الطلب على البطاقة", "box", [{ key: "compact", label: "مطوية" }, { key: "detailed", label: "مفتوحة" }])}
             </PrefGroup>
             <PrefGroup order={2} title="ما تعرضه البطاقة">
@@ -529,6 +547,7 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
 function LensPreferences({ value, onChange }: { value: Preferences; onChange: (p: Partial<Preferences>) => void }) {
   const { colors, s } = useTheme();
   const lenses = parseLenses(value.lenses);
+  const [editing, edit] = useState<LensKey>();
   const set = (key: LensKey, lens: Lens) => onChange({ lenses: serializeLenses({ ...lenses, [key]: lens }) });
   return (
     <View testID="lens-preferences">
@@ -536,9 +555,13 @@ function LensPreferences({ value, onChange }: { value: Preferences; onChange: (p
         <View key={key} style={{ gap: 8, paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderColor: colors.border }}>
           <View style={[s.row, { gap: 10 }]}>
             <Text style={{ fontWeight: "700", flex: 1 }}>{lensLabels[key]}</Text>
-            <Text style={[s.muted, { fontSize: 13 }]}>حسب المنطقة</Text>
-            <FlexSwitch label={"حسب المنطقة في " + lensLabels[key]} value={lenses[key].group} onChange={(v) => set(key, { ...lenses[key], group: v })} />
+            <Pressable accessibilityRole="button" accessibilityState={{expanded:editing===key}} onPress={()=>edit(editing===key?undefined:key)}
+              style={[s.row,{minHeight:48,gap:6}]}>
+              <Text style={{color:colors.primary,fontWeight:"700",fontSize:13}}>{!lenses[key].group?"بطاقات فقط":lenses[key].joined?"عرض مجمّع":"بطاقات حسب المنطقة"}</Text>
+              <Icon name="chev" size={14}/>
+            </Pressable>
           </View>
+          {editing===key&&<LayoutOptions lens={lenses[key]} onSelect={next=>{set(key,next);edit(undefined)}}/>}
           <RtlStrip fade={colors.card} contentContainerStyle={[s.row, { gap: 8 }]}>
             {sortChoices[key].map((c) => {
               const on = lenses[key].sort === c.key;

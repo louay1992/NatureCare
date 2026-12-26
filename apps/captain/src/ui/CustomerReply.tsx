@@ -3,12 +3,13 @@ import React, { useContext, useState } from "react";
 import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import type { AnimatedRef } from "react-native-reanimated";
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
-import { whatsappBlock, type ReplyMode, type ReplySummary } from "../domain/customerReply";
+import { replyStamp, whatsappBlock, type ReplyMode, type ReplySummary } from "../domain/customerReply";
 import { resolutionReasons } from "@naturecare/ui/src/orderConfirmation";
 import { api } from "../services/api";
 import { liveBus } from "../services/liveBus";
 import { money } from "../domain/model";
-import { Button, Icon, Sheet, Text, UiContext, useTheme } from "./primitives";
+import { Button, Icon, Sheet, Text, UiContext, useTheme, toneColors } from "./primitives";
+import { Stagger } from "./motion";
 import { ReplyStamp } from "./ReplyStamp";
 import { ReplyPanel } from "./ReplyPanel";
 
@@ -25,6 +26,7 @@ type Props = {
   info: ReplySummary;
   disabled?: boolean;
   detail?: boolean;
+  foldable?: boolean;
   /** In the dense list only, share one action row with the eye, call and menu. */
   adjacent?: React.ReactNode;
   protect?: AnimatedRef<View>;
@@ -51,12 +53,17 @@ export function CustomerReply(props: Props) {
     />
   );
 }
-function Controls({ order, reply, info, disabled, detail, adjacent, protect, due, amountChanged }: Props) {
+function Controls({ order, reply, info, disabled, detail, foldable, adjacent, protect, due, amountChanged }: Props) {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext);
   const { width } = useWindowDimensions();
   const [mode, setMode] = useState<ReplyMode | null>(null);
   const { events, isTap } = useTapGuard();
+  const [expanded, setExpanded] = useState(false);
+  const stamp = replyStamp(reply);
+  const { ink, fill } = toneColors(colors, stamp.tone);
+  // A quiet reply never competes with the next stop. Blocks and their resolution stay visible.
+  const fold = foldable && !reply.review && stamp.tone !== "danger";
   const dense = !!adjacent;
   const frozen = !!disabled || !!whatsappBlock(reply, info.order);
   const primary = prefs.quickAction === "whatsapp" ? "whats" : prefs.quickAction || "log";
@@ -64,10 +71,10 @@ function Controls({ order, reply, info, disabled, detail, adjacent, protect, due
   const left = prefs.hand === "left";
   const strip = (
     <View
-      ref={protect}
+      ref={fold?undefined:protect}
       collapsable={false}
       {...events}
-      style={[s.row, { gap: 0 }, dense && { flex: 1, justifyContent: "space-around" }]}
+      style={[s.row, { gap: 0 },fold&&{gap:7}, dense && { flex: 1, justifyContent: "space-around" }]}
     >
       {(left ? shortcuts.reverse() : shortcuts).map((k) => {
         const tool = tools[k];
@@ -87,6 +94,7 @@ function Controls({ order, reply, info, disabled, detail, adjacent, protect, due
             }}
             style={({ pressed }) => [
               css.center,
+              fold&&{flex:1},
               {
                 width: dense && width <= 350 ? 44 : 48,
                 minHeight: 48,
@@ -99,9 +107,10 @@ function Controls({ order, reply, info, disabled, detail, adjacent, protect, due
               style={[
                 css.center,
                 { width: dense ? 38 : 44, minHeight: dense ? 34 : 42, borderRadius: 11, backgroundColor: bg },
+                fold&&{width:"100%",minHeight:48,flexDirection:"row-reverse",gap:5},
               ]}
             >
-              <Icon name={tool.icon} size={21} color={color} />
+              <Icon name={tool.icon} size={fold?17:21} color={color} />
               {!dense && (
                 <Text
                   maxFontSizeMultiplier={1.08}
@@ -110,7 +119,7 @@ function Controls({ order, reply, info, disabled, detail, adjacent, protect, due
                   numberOfLines={1}
                   style={{
                     color,
-                    fontSize: prefs.font === "large" ? 9.5 : 10.6,
+                    fontSize: fold ? 13 : prefs.font === "large" ? 9.5 : 10.6,
                     fontWeight: "700",
                     textAlign: "center",
                   }}
@@ -139,7 +148,26 @@ function Controls({ order, reply, info, disabled, detail, adjacent, protect, due
         }
       }
     >
-      {dense ? (
+      {fold ? (
+        <View ref={protect} collapsable={false} {...events}>
+          <Pressable testID={"reply-toggle-"+order} accessibilityRole="button"
+            accessibilityState={{expanded}} accessibilityLabel={stamp.title+"، "+stamp.sub+"، متابعة الزبون للطلب "+info.number}
+            accessibilityHint="السجل وواتساب وصفحة الزبون" onPress={e=>{if(isTap(e)) setExpanded(!expanded)}}
+            style={({pressed})=>[s.row,{minHeight:48,gap:6,opacity:pressed?.7:1}]}>
+            <Icon name={stamp.icon} size={16} color={stamp.tone==="info"?colors.muted:ink}/>
+            <Text style={{flex:1,fontSize:13,color:stamp.tone==="info"?colors.muted:ink}}>
+              {stamp.title}{amountChanged?" · تغيّر المبلغ":stamp.sub?" · "+stamp.sub:""}
+            </Text>
+            <View style={[s.row,{gap:5,paddingHorizontal:6,minHeight:31,borderRadius:10,backgroundColor:expanded?fill:"transparent"}]}>
+              <Text style={{fontWeight:"700",color:colors.primary,fontSize:13}}>{expanded?"إخفاء":"متابعة"}</Text>
+              <View style={{transform:[{rotate:expanded?"180deg":"0deg"}]}}><Icon name="chev" size={13}/></View>
+            </View>
+          </Pressable>
+          {expanded&&<Stagger index={0} group="reply-tools"><View style={{paddingBottom:8}}>
+            {strip}
+          </View></Stagger>}
+        </View>
+      ) : dense ? (
         <>
           <View style={[s.row, { minHeight: 26 }]}>
             <ReplyStamp reply={reply} dense due={due} amountChanged={amountChanged} />

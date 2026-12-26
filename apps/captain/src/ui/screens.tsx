@@ -107,7 +107,7 @@ export function AccountScreen({
                 {r.label}
               </Text>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontWeight: "700", fontSize: fitFont(money(r.value, currency), 20), fontVariant: ["tabular-nums"] }}>
-                {money(r.value, currency)}
+                {hideBalance ? "••••" : money(r.value, currency)}
               </Text>
             </View>
             <Icon name="chev" size={16} color={colors.muted} />
@@ -153,7 +153,7 @@ export function AccountScreen({
                 {p.note && <Text style={s.muted}>{p.note}</Text>}
               </View>
               <Text style={{ fontWeight: "700" }}>
-                {money(p.amount, currency)}
+                {hideBalance ? "••••" : money(p.amount, currency)}
               </Text>
             </View>
           ))

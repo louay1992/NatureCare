@@ -155,8 +155,8 @@ export function SaleGallery({
             <Tool icon="back" label="رجوع من البيع الخاص" onPress={goBack}/>
             <View style={{flex:1}}><Text accessibilityRole="header" style={{fontWeight:"700",fontSize:19}}>بيع خاص</Text>
             <Text style={{fontSize:12,color:colors.muted}}>{withProfit?"مع الربح":"بسعر الإدارة"}</Text></View>
-            <Tool icon="replyHistory" label="مبيعاتي" onPress={sales}/>
-            <Tool testID="sale-settings" label="تفضيلات البيع" caption={width>=360?"التفضيلات":undefined} icon="sliders" onPress={customize}/>
+            <Tool icon="replyHistory" label="مبيعاتي" caption={width>=390?"مبيعاتي":undefined} onPress={sales}/>
+            <Tool testID="sale-settings" label="تفضيلات البيع" caption={width>=390?"الإعدادات":undefined} icon="sliders" onPress={customize}/>
           </View>
           <View style={[s.row,{gap:7}]}>
             <View style={[s.row,{minHeight:48,flex:1,borderRadius:14,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,paddingHorizontal:9}]}>
@@ -296,7 +296,7 @@ function GalleryCard({
           else onAdd(p, null);
         }}
         // The card fills its row, so an offer's extra line (time left) keeps the cards of a row the same height.
-        style={[s.card, { flexGrow: 1, padding: list?7:10,paddingLeft:list?98:10, paddingBottom:list?7:48, flexDirection:list?"row-reverse":"column", gap: 6, opacity: out ? 0.55 : 1 }]}
+        style={[s.card, { flexGrow: 1, padding: list?11:10,paddingLeft:list?98:10, paddingBottom:list?11:48, flexDirection:list?"row-reverse":"column", gap: 6, opacity: out ? 0.55 : 1 }]}
       >
         <View ref={image} collapsable={false} style={{ width: list?(deal||free?76:48):"100%", aspectRatio: 1, borderRadius: 14, overflow: "hidden", backgroundColor: colors.soft }}>
           {p.image ? (
@@ -316,7 +316,7 @@ function GalleryCard({
         </View>
         {list&&<View pointerEvents="none" style={{position:"absolute",left:8,bottom:9,width:42,height:42,borderRadius:12,backgroundColor:colors.soft,justifyContent:"center",alignItems:"center"}}><Icon name={quick?"plus":"chev"} size={18}/></View>}
         <View style={{flex:1,gap:list?0:5}}>
-        <Text numberOfLines={2} style={{ fontWeight: "700", fontSize:list?14:16,minHeight: list?22:44 }}>{p.name}</Text>
+        <Text numberOfLines={2} style={{ fontWeight: "700", fontSize:list?15:16,minHeight: list?24:44 }}>{p.name}</Text>
         {deal ? (
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ gap: 2 }}>
             <OfferPrice size="compact" color={colors.text} accessible={false} amount={money(p.admin_price, currency)} drawKey={`sale:${p.id}:${deal.offer.id}`}
@@ -324,7 +324,7 @@ function GalleryCard({
             <OfferCountdown endsAt={deal.offer.ends_at} size={11} />
           </View>
         ) : (
-          <Text style={{ fontWeight: "700",fontSize:list?13:16,color:colors.primary, fontVariant: ["tabular-nums"] }}>{money(p.admin_price, currency)}{list&&!out?" · متاح "+(max-count):""}</Text>
+          <Text style={{ fontWeight: "700",fontSize:list?14:16,color:colors.primary, fontVariant: ["tabular-nums"] }}>{money(p.admin_price, currency)}{list&&!out?" · متاح "+(max-count):""}</Text>
         )}
         {clearance && <ClearanceNote remaining={clearance.remaining} total={clearance.total_limit} provinces={clearance.provinces} size={12}
           testID={"sale-clearance-" + p.id} />}

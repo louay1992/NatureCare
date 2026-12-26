@@ -227,7 +227,7 @@ export function StatusForm({
 } & OrderFrame) {
   const { colors, s } = useTheme();
   const [chosen, setChosen] = useState<Status | null>(
-      initial ?? (statusActions.includes(order.status) ? order.status : null),
+      initial ?? null,
     ),
     [note, setNote] = useState(order.captain_note || ""),
     [reason, setReason] = useState(""),
@@ -258,7 +258,7 @@ export function StatusForm({
   const [historyError,setHistoryError]=useState("");
   const [loading,setLoading]=useState(false);
   const [more,setMore]=useState(false);
-  const {tools,picker}=useOrderTools(order,{snapshot,onOpenOrder,onClose,closeRef},()=>setMore(!more),busy||!!reason||minutes>0||note!==(order.captain_note||""));
+  const {tools,picker}=useOrderTools(order,{snapshot,onOpenOrder,onClose,closeRef},()=>setMore(!more),busy||!!reason||minutes>0||publicNote!==(order.public_note||"")||note!==(order.captain_note||""));
   const toggleHistory=()=>{
     if(history){setHistory(undefined);return}
     setHistoryError("");setLoading(true);
@@ -281,7 +281,7 @@ export function StatusForm({
           setChosen(k);setAddressClosed(address);setError("");
         }} disabled={busy}
         style={({ pressed }) => [s.row, {
-          gap: dense?5:7, minHeight: dense?50:72, paddingHorizontal: dense?7:10, paddingVertical: 6, borderRadius: 14, flexGrow:1, flexBasis:danger?undefined:wide?"46%":"100%",
+          gap: dense?5:7, minHeight: dense?50:58, paddingHorizontal: dense?7:10, paddingVertical: 6, borderRadius: 14, flexGrow:1, flexBasis:danger?undefined:wide?"46%":"100%",
           borderWidth: on ? 2 : 1, borderColor: on ? (danger ? colors.red : colors.primary) : colors.border,
           backgroundColor: on ? (danger ? colors.dangerFill : colors.soft) : pressed ? colors.soft : colors.card,
         }]}
@@ -346,7 +346,7 @@ export function StatusForm({
       <Text>{order.customer_address||area}</Text>
       <Button label="تفاصيل الطلب" outline onPress={()=>onOpenOrder?.(order.id)}/>
     </Card>}
-    <View style={{gap:dense?6:13,marginTop:dense?0:3}} accessibilityRole="radiogroup">
+    <View style={{gap:dense?6:9,marginTop:dense?0:3}} accessibilityRole="radiogroup">
       <Band style={{gap:dense?5:8,padding:dense?10:14}}>
         <View style={[s.row,{justifyContent:"space-between"}]}>
           <Text style={{color:"#fff",fontWeight:"700",fontSize:17,flex:1}}>{order.customer_name}{!!area&&<Text style={{fontWeight:"400",color:"#fff",fontSize:15}}>{" · "+area}</Text>}</Text>
@@ -356,7 +356,7 @@ export function StatusForm({
           <Text style={{color:"#fff",fontSize:14}}>{customerReply?replyStamp(customerReply).title:paymentLabels[order.payment_method||"cash"]}</Text>
           <Text style={{color:"#fff",fontWeight:"700"}}>{blocked?"التحصيل موقوف":awaitingPayment(order)?"راجع الدفع":cashDue(order)>0?money(cashDue(order),currency):"لا تحصيل نقدي"}</Text>
         </View>
-        {!chosen&&<View style={[s.row,{borderTopWidth:1,borderTopColor:"#ffffff40",paddingTop:9,gap:5,flexWrap:"wrap"}]}>
+        {!chosen&&!blocked&&<View style={[s.row,{borderTopWidth:1,borderTopColor:"#ffffff40",paddingTop:9,gap:5,flexWrap:"wrap"}]}>
           {["استلام","قيد التوصيل","تسليم"].map((item,i)=><React.Fragment key={item}>
             {i>0&&<View style={{height:1,flex:1,backgroundColor:"#ffffff50"}}/>}
             <Icon name={["checkc","motorcycle","flag"][i]} color={i===0?"#9CE8C7":"#fff"} size={15}/>
@@ -374,12 +374,12 @@ export function StatusForm({
         {allowed.filter(k=>k!==next&&k!=="cancelled"&&k!=="delivered"&&k!=="in_delivery")
           .flatMap(k=>k==="no_answer"&&order.fulfillment_type!=="shipping"?[row(k),row(k,true)]:[row(k)])}
         <Pressable accessibilityRole="button" disabled={!onNote||busy} onPress={onNote} accessibilityState={{disabled:!onNote||busy}}
-          style={[s.row,{minHeight:dense?50:72,gap:dense?5:7,borderWidth:1,borderColor:colors.border,flexGrow:1,flexBasis:wide?"46%":"100%",backgroundColor:colors.card,borderRadius:14,padding:dense?7:10}]}>
+          style={[s.row,{minHeight:dense?50:58,gap:dense?5:7,borderWidth:1,borderColor:colors.border,flexGrow:1,flexBasis:wide?"46%":"100%",backgroundColor:colors.card,borderRadius:14,padding:dense?7:10}]}>
           <View style={{width:dense?26:34,height:dense?26:34,borderRadius:10,alignItems:"center",justifyContent:"center",backgroundColor:colors.soft}}>
             <Icon name="note" size={18}/>
           </View><View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:dense?13.5:15}}>ملاحظة فقط</Text>
           {!onNote&&!wide&&<Text style={s.muted}>أثناء التوصيل</Text>}</View>
-          <View style={{width:18,height:18,borderRadius:9,borderWidth:1.5,borderColor:colors.field}}/>
+          <Icon name="leftArrow" size={16} color={colors.muted}/>
         </Pressable>
       </View>
       {chosen&&<Motion identity={closedAddress?"address_closed":chosen} fill={false}>
@@ -801,9 +801,10 @@ export function OrderDetails({
           <Text style={[s.muted,{maxWidth:"100%"}]}>#{o.order_no} · {date(o.created_at)}</Text>
         </View>}
         {directReply?<LinearGradient colors={[colors.navy,colors.dark?colors.action:colors.primary]} start={{x:0,y:0}} end={{x:1,y:1}} style={{paddingHorizontal:tight?10:15,paddingVertical:tight?6:11,borderRadius:17,gap:tight?4:8}}>
-          <View style={[s.row,{justifyContent:"space-between",flexWrap:"wrap"}]}>
+          <View style={[s.row,{justifyContent:"space-between",flexWrap:"wrap",gap:4}]}>
             <Pressable testID="details-door" accessibilityRole="button" disabled={!onDoor||!!disputed} accessibilityLabel={"عند الباب · "+(disputed?"مراجعة معلقة":money(cashDue(o),currency))} onPress={onDoor} style={{flexShrink:1,minHeight:48}}>
-              <Text style={{color:"#fff",fontSize:13.6}}>{disputed?"التحصيل موقوف":awaitingPayment(o)?"بانتظار الدفع":cashDue(o)>0?"المطلوب من الزبون":"لا تحصيل"}</Text>
+              <View style={[s.row,{gap:5}]}><Text style={{color:"#fff",fontSize:13.6}}>{disputed?"التحصيل موقوف":awaitingPayment(o)?"بانتظار الدفع":cashDue(o)>0?"المطلوب من الزبون":"لا تحصيل"}</Text>
+              {!!onDoor&&!disputed&&<Text style={{fontWeight:"700",fontSize:13,color:colors.accent}}>· عند الباب ‹</Text>}</View>
               {!disputed && !awaitingPayment(o)&&<Text testID="order-cash-due" adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{color:"#fff",fontSize:tight?23:25.6,fontWeight:"700"}}>{money(cashDue(o),"")}<Text style={{fontSize:17,fontWeight:"700",color:"#fff"}}>{"\u00a0"+currency}</Text></Text>}
             </Pressable>
             {canCount&&<Pressable accessibilityRole="button" accessibilityLabel="احسب الباقي" accessibilityState={{expanded:changeOpen}} onPress={()=>setChangeOpen(!changeOpen)}
@@ -864,7 +865,7 @@ export function OrderDetails({
         {!!(o.customer_address||directReply) && (
           <View style={[s.row, { alignItems: "flex-start" }]}>
             <Icon name="pin" size={16} color={colors.muted} />
-            <Text style={{ flex: 1,alignSelf:"center" }}>{o.customer_address||<>{area?area+"  ":""}<Text style={{color:colors.warning,fontSize:13}}>العنوان غير مكتمل</Text></>}</Text>
+            <Text style={{ flex: 1,alignSelf:"center" }}>{o.customer_address&&area&&!o.customer_address.includes(area)?area+" · ":""}{o.customer_address||<>{area?area+"  ":""}<Text style={{color:colors.warning,fontSize:13}}>العنوان غير مكتمل</Text></>}</Text>
             {!!o.customer_address&&<CopyButton value={o.customer_address} label="العنوان" />}
           </View>
         )}
