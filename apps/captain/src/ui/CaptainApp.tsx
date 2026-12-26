@@ -1747,7 +1747,7 @@ function AppContent() {
               joined={joined} lead={lead} showArea={screen==="home"||!lens.group||!!query.trim()}
               customerReply={customerReplies?.[item.id]}
               // The list is filtered to this state already (outside a search): the card does not repeat «جديد».
-              statusShown={screen==="home" || !!query.trim() || statuses[item.status].label !== filters.find((f) => f.key === filter)?.label}
+              statusShown={screen==="home" || !!query.trim() || statusLook(item).label !== filters.find((f) => f.key === filter)?.label}
               currency={currency}
               business={business}
               country={data.settings.phone_country || ""}
@@ -2075,10 +2075,10 @@ function AppContent() {
                   {basketInHeader && <Pressable testID="orders-picking" accessibilityRole="button"
                     accessibilityLabel={remaining ? "سلة المنتجات · " + remaining : "سلة المنتجات · جاهزة"}
                     onPress={openBasket} style={({ pressed }) => [s.iconButton, pressed && {backgroundColor:colors.soft}]}>
-                    <Icon name="cart" size={21} />
-                    <View style={{position:"absolute",top:1,right:1,minWidth:18,height:18,paddingHorizontal:3,borderRadius:9,
+                    <View style={{marginTop:5,marginRight:4}}><Icon name="cart" size={21} /></View>
+                    <View style={{position:"absolute",top:4,right:3,minWidth:18,height:18,paddingHorizontal:3,borderRadius:9,
                       alignItems:"center",justifyContent:"center",backgroundColor:remaining?colors.accent:colors.successFill}}>
-                      {remaining ? <Text style={{fontWeight:"700",fontSize:11,color:colors.onAccent}}>{remaining>99?"99+":remaining}</Text>
+                      {remaining ? <Text style={{fontWeight:"700",fontSize:11,lineHeight:14,color:colors.onAccent}}>{remaining>99?"99+":remaining}</Text>
                         : <Icon name="checkc" size={15} color={colors.green}/>}
                     </View>
                   </Pressable>}
@@ -2212,6 +2212,15 @@ function AppContent() {
             const compactHeader = h.open && fieldList && !joined && visibleGroups.length===1;
             const ink = joined ? "#fff" : colors.primary;
             const subInk = joined ? "#e1edf2" : colors.muted;
+            const dueText=prefs.hideBalance?"••••":money(h.due,currency);
+            const availableWidth=(width-insets.left-insets.right)/(Math.max(1,fontScale)*(prefs.font==="large"?1.15:1));
+            const stackTotal=!compactHeader&&(availableWidth<350 || availableWidth<405&&
+              (dueText.length>14||h.area.length>16||h.showProvince));
+            const collection=!compactHeader&&<View style={stackTotal?[s.row,{gap:6,flexWrap:"wrap",paddingTop:2}]:{alignItems:"flex-end",maxWidth:"45%",flexShrink:1}}>
+              <Text style={{fontSize:12,color:subInk}}>للتحصيل</Text>
+              <Text adjustsFontSizeToFit minimumFontScale={.8} numberOfLines={1}
+                style={{color:ink,fontSize:dueText.length>14?13:15,fontWeight:"700",fontVariant:["tabular-nums"]}}>{dueText}</Text>
+            </View>;
             return (
               <Pressable
                 testID={h.key}
@@ -2232,12 +2241,10 @@ function AppContent() {
                     {!compactHeader&&<Text style={{fontSize:12,color:subInk}}>{countAr(h.count, ORDERS)+" · "+countAr(h.pieces, PIECES)}</Text>}
                     {!!amended&&<Text style={{fontSize:12,paddingHorizontal:5,borderRadius:6,backgroundColor:colors.warningFill,color:colors.warning,fontWeight:"700"}}>{amended} معدّل</Text>}
                   </View>
+                  {stackTotal&&collection}
                 </View>
                 {compactHeader?<Text style={{color:subInk,fontSize:13,fontWeight:"700"}}>{countAr(h.count,ORDERS)}</Text>:
-                <View style={{alignItems:"flex-end",maxWidth:"45%",flexShrink:1}}>
-                  <Text style={{fontSize:12,color:subInk}}>للتحصيل</Text>
-                  <Text style={{color:ink,fontSize:money(h.due,currency).length>14?13:15,fontWeight:"700",fontVariant:["tabular-nums"]}}>{prefs.hideBalance?"••••":money(h.due,currency)}</Text>
-                </View>}
+                  !stackTotal&&collection}
                 <View style={{width:26,height:28,borderRadius:9,alignItems:"center",justifyContent:"center",backgroundColor:joined?"#ffffff20":h.open?colors.card:colors.bg,transform:[{rotate:h.open?"180deg":"0deg"}]}}><Icon name="chev" size={15} color={ink}/></View>
               </Pressable>
             );

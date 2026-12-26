@@ -173,7 +173,7 @@ module.exports = async ({ page, id, calls, out, base, fixture }) => {
   await ui("peer-send").click();
   const receipt = ui("peer-receipt");
   await receipt.getByText("TR-61", { exact: true }).waitFor();
-  assert.match(await receipt.innerText(), /2 قطعة/);
+  await receipt.getByText("2 قطعة", { exact: true }).first().waitFor();
   assert.equal(calls.filter(c => c.path.endsWith("/peer_transfer_action")).length, 1);
   console.log("PASS Captain stock transfer entry, recipient, quantities, review and reservation receipt");
 };

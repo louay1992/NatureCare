@@ -6,9 +6,10 @@
 // the system setting).
 import React, { useEffect, useState } from "react";
 import { Animated, AppState, Easing, Platform, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnimatedValue } from "./animation";
 import { Text, useMotion, useTheme } from "./primitives";
-import { AnimatedLogo as KitLogo, SkeletonBlock, SkeletonRegion } from "@naturecare/ui";
+import { AnimatedLogo as KitLogo, landRun, SkeletonBlock, SkeletonRegion } from "@naturecare/ui";
 import { useBrandSource } from "../services/branding";
 
 export function AnimatedLogo({ size = 112, testID, active = true, mode = "intro", variant, label, onDone, intro, once }: {
@@ -58,19 +59,39 @@ function DeliveryTrail({ size }: { size: number }) {
 export function CaptainBoot({label="نحضّر جولتك…",identity="prepare-round"}:{label?:string;identity?:string}) {
   const {colors,s}=useTheme();
   const {height,width}=useWindowDimensions();
-  const compact=height<490;
+  const insets=useSafeAreaInsets();
+  const native=Platform.OS!=="web";
+  const motion=useMotion();
+  const safeHeight=height-insets.top-insets.bottom;
+  const compact=safeHeight<490;
+  const position=useAnimatedValue(native && motion ? 0 : 1);
+  // Start at the native splash's window centre. Make room for the label and
+  // delayed skeletons without making an authenticated session wait for motion.
+  useEffect(()=>{
+    if (!native || !motion) {position.setValue(1);return;}
+    return landRun(Animated.timing(position,{toValue:1,duration:360,easing:Easing.out(Easing.cubic),
+      useNativeDriver:true,isInteraction:false}),()=>position.setValue(1),360);
+  },[native,motion,position]);
   const [delayed,setDelayed]=useState(false);
   useEffect(()=>{
     const timer=setTimeout(()=>setDelayed(true),400);
     return ()=>clearTimeout(timer);
   },[]);
-  const count=height>680?2:1;
-  return <View testID="captain-boot" style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:colors.navy,padding:16,gap:12}}>
-    <View style={{alignItems:"center",justifyContent:"center",height:compact?78:142}}>
-      <AnimatedLogo testID="session-checking" size={compact?60:108} mode="wait" once={identity} label="كابتن NatureCare" />
+  const count=safeHeight>680?2:1;
+  const shift = compact ? -38 : count===2 ? -160 : -105;
+  const dx = (insets.right - insets.left) / 2;
+  const dy = (insets.bottom - insets.top) / 2;
+  return <View testID="captain-boot" style={{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:colors.navy}}>
+    <Animated.View style={[{alignItems:"center",gap:12},native&&{
+      position:"absolute",top:"50%",marginTop:compact?-46:-71,
+      transform:[{translateX:dx},{translateY:position.interpolate({inputRange:[0,1],outputRange:[dy,shift]})}]
+    }]}>
+    <View style={{alignItems:"center",justifyContent:"center",height:compact?(native?92:78):142}}>
+      {native ? <AnimatedLogo size={92} mode="wait" intro={false} testID="animated-logo" />
+        : <AnimatedLogo size={compact?60:108} mode="wait" once={identity} label="كابتن NatureCare" />}
     </View>
     <Text style={{fontWeight:"700",fontSize:compact?18:23,color:"#fff",textAlign:"center"}}>كابتن التوصيل</Text>
-    <Text accessibilityLiveRegion="polite" style={{color:colors.headerText,textAlign:"center"}}>{label}</Text>
+    <Text testID="session-checking" accessibilityLiveRegion="polite" style={{color:colors.headerText,textAlign:"center"}}>{label}</Text>
     {!compact&&<View style={{width:Math.max(180,Math.min(width-42,392)),height:count*108,marginTop:8}}>
       {delayed&&<SkeletonRegion testID="captain-boot-cards" label="تحميل محطّات الجولة" announce={false} style={{gap:10}}>
         {Array.from({length:count},(_,i)=><View key={i} style={{padding:14,backgroundColor:"#ffffff0d",borderWidth:1,borderColor:"#ffffff26",borderRadius:18,gap:11}}>
@@ -89,5 +110,6 @@ export function CaptainBoot({label="نحضّر جولتك…",identity="prepare-
         </View>)}
       </SkeletonRegion>}
     </View>}
+    </Animated.View>
   </View>;
 }

@@ -352,8 +352,13 @@ export function OrderCard({
   const shortcutText = actionBusy ? "جارٍ الحفظ…" : review ? (awaitingPayment(o) ? "تحقّق من الدفع" : "تأكيد التسليم") : shortcut;
   const prominent = (lead || review) && !stopped && !checkRevision;
   const shortcutInk = stopped ? colors.red : prominent ? "#fff" : checkRevision ? colors.warning : colors.primary;
-  const totalText = money(adminPayment(o) ? o.total : cashDue(o),"");
-  const stackedAmount = room < 296 || (totalText.length > 10 && room < 360);
+  const displayAmount = isShipping(o) || adminPayment(o) ? Number(o.total) : cashDue(o);
+  const totalText = money(displayAmount, "");
+  const amountWithCurrency = money(displayAmount, currency);
+  // Web has no adjustsFontSizeToFit. Use the whole line on small phones
+  // rather than clipping the last digits or the currency on a long total.
+  const stackedAmount = room < 296 || (amountWithCurrency.length > 14 && room < 384)
+    || (amountWithCurrency.length > 12 && room < 348) || (amountWithCurrency.length > 18 && room < 456);
   const showAddress = prefs.cardAddress,
     showNote = prefs.cardNote,
     showContacts = prefs.cardContacts,
@@ -495,7 +500,7 @@ export function OrderCard({
       back={dial ? { label: "اتصال", icon: <Icon name="phone" size={22} color="#fff" />, color: colors.primary, onAction: () => link("tel:" + dial) } : undefined}
       forward={isOpen && !actionsDisabled ? { label: "تغيير الحالة", icon: <Icon name="flag" size={22} color="#fff" />, color: colors.navy, onAction: () => onStatus(o) } : undefined}
     >
-    <View {...events} testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, padding: dense ? 8 : comfy ? 16 : 12, gap: dense ? 3 : comfy ? 10 : 6 },compactReply&&{gap:0,borderRadius:19,paddingTop:dense?5:8,paddingHorizontal:dense?8:12,paddingBottom:dense?1:8,shadowOpacity:.045},joined&&{
+    <View {...events} testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, paddingHorizontal: dense ? 8 : comfy ? 16 : 12, paddingVertical: dense ? 7 : comfy ? 16 : 10, gap: dense ? 3 : comfy ? 10 : 6 },compactReply&&{gap:0,borderRadius:19,paddingTop:dense?5:8,paddingHorizontal:dense?8:12,paddingBottom:dense?1:8,shadowOpacity:.045},joined&&{
       borderRadius:0,borderTopWidth:0,borderBottomWidth:joined==="last"?1:0,borderColor:colors.primary,elevation:0,shadowOpacity:0,
       borderBottomRightRadius:joined==="last"?16:0,borderBottomLeftRadius:joined==="last"?16:0,paddingHorizontal:width<360?8:dense?10:12,
     },route&&compactReply&&!dense&&{paddingHorizontal:10,paddingTop:7,paddingBottom:4,borderRadius:19},lead&&{borderColor:colors.primary,paddingHorizontal:11,paddingBottom:8,borderRadius:19},compactReply&&stopped&&{borderColor:colors.red}]}>
@@ -526,7 +531,7 @@ export function OrderCard({
             accessibilityRole="button" accessibilityHint={canCopyAmount?"تفاصيل الطلب أو اضغط مطولاً لنسخ المبلغ":"تفاصيل الطلب"}
             style={[{maxWidth:"45%",alignItems:"flex-start",minHeight:48,justifyContent:"center"},
               stackedAmount&&{...s.row,maxWidth:"100%",flexWrap:"wrap",justifyContent:"space-between",minHeight:48}]}>
-            <Text adjustsFontSizeToFit minimumFontScale={.74} numberOfLines={1} style={{fontWeight:"700",fontSize:fitFont(money(adminPayment(o) ? o.total : cashDue(o),currency),width<360?16:19),
+            <Text adjustsFontSizeToFit minimumFontScale={.74} numberOfLines={1} style={{fontWeight:"700",fontSize:fitFont(amountWithCurrency,width<360?16:19),
               color:stopped?colors.red:awaitingPayment(o)?colors.warning:colors.primary,fontVariant:["tabular-nums"]}}>
               {stopped?"موقوف":awaitingPayment(o)?"بانتظار الدفع":o.payment_status==="paid"||o.order_source==="personal_wallet"?"مدفوع":prefs.hideBalance?"•••••":<>{totalText}{!!currency&&<Text style={{fontWeight:"700",fontSize:12.04}}>{"\u00a0"+currency}</Text>}</>}
             </Text>
@@ -549,8 +554,8 @@ export function OrderCard({
         </View>
       )}
       {/* Identity: the name opens the order; the amount sits beside it (one loud element each). */}
-      <View style={[s.row, { gap: 8, minHeight: 44 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onLongPress={()=>holdUntilRelease(openMenu)} delayLongPress={400} onPress={e=>{if(isTap(e))onDetail(o)}} style={{ flex: 1, minWidth: 0, minHeight: 44, paddingVertical: dense ? 2 : 6, paddingHorizontal: 6, justifyContent: "center" }}>
+      <View style={[s.row, { gap: 8, minHeight: 44 }, stackedAmount && {flexDirection:"column",alignItems:"stretch",gap:0}]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل الطلب " + o.order_no} onLongPress={()=>holdUntilRelease(openMenu)} delayLongPress={400} onPress={e=>{if(isTap(e))onDetail(o)}} style={{ flex: stackedAmount ? undefined : 1, minWidth: 0, minHeight: 44, paddingVertical: dense ? 2 : 6, paddingHorizontal: 6, justifyContent: "center" }}>
           {/* Never cut: the name is how the captain tells orders apart. */}
           <View style={[s.row, { gap: 4 }]}>
             <Text testID={"card-name-" + o.id} style={[styles.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.7), flexShrink: 1 }]}>
@@ -570,9 +575,10 @@ export function OrderCard({
             </View>
           )}
         </Pressable>
-        <Pressable {...amountActions} style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "45%", minHeight:44 }}>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(money(cashDue(o), currency), amountSize), lineHeight: Math.round(amountSize * 1.7) }]}>
-            {money((isShipping(o) || adminPayment(o)) ? Number(o.total) : cashDue(o), currency)}
+        <Pressable {...amountActions} style={[{ alignItems: "flex-start", flexShrink: 0, maxWidth: "46%", minHeight:44 },
+          stackedAmount && {...s.row, maxWidth:"100%", flexWrap:"wrap", justifyContent:"space-between", paddingHorizontal:6}]}>
+          <Text testID={"card-total-"+o.id} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(amountWithCurrency, amountSize), lineHeight: Math.round(amountSize * 1.7) }]}>
+            {amountWithCurrency}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
             {amountCopied?"تم نسخ المبلغ":(isShipping(o) ? shippingAmounts(o).headline : collectLabel(o, isOpen))+" · "+countAr(pieces, PIECES)}

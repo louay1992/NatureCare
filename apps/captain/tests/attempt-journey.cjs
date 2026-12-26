@@ -53,9 +53,12 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   assert.deepEqual(last("captain_record_attempt"), { p_order: id, p_status: "no_answer", p_note: null, p_attempt_result: "address_closed" });
   assert.deepEqual(last("captain_set_public_note"), { p_order: id, p_note: "وصلت ولم أجد أحداً، أعود بعد العصر" });
   assert.equal(calls.filter((c) => c.path.endsWith("/set_order_status")).length, 0, "set_order_status is not the attempt's way any more");
+  // The generic «لم يتم الرد» tab must retain the more specific closed-address label.
   await showStatus("no_answer");
   await card.getByText("العنوان مغلق").first().waitFor();
   await shot("card");
+  await showStatus("followup");
+  await card.getByText("العنوان مغلق").first().waitFor();
 
   // The note, changed from the details.
   await card.getByRole("button", { name: /^تفاصيل الطلب/ }).click();
@@ -74,7 +77,7 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   fixture.followups([{ id: "f-customer", order_id: id, kind: "call", status: "open", due_at: new Date(Date.now() - 60_000).toISOString(),
     postpone_count: 0, version: 2, requested_by: "customer", requested_at: new Date().toISOString(), suits_from: from.toISOString(), suits_to: to.toISOString() }]);
   await page.reload();
-  await showStatus("no_answer");
+  await showStatus("followup");
   await card.waitFor();
   const asked = card.getByText(/^الزبون متاح · يناسبه /).first();
   await asked.waitFor();
@@ -99,7 +102,7 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   await page.getByText("تم حفظ الحالة").first().waitFor();
   assert.deepEqual(last("captain_record_attempt"), { p_order: id, p_status: "no_answer", p_note: null, p_attempt_result: "address_closed" });
   assert.equal(calls.filter((c) => c.path.endsWith("/captain_set_public_note")).length, notes, "nothing sent to the customer's note");
-  await showStatus("no_answer");
+  await showStatus("followup");
   await card.getByText("العنوان مغلق").first().waitFor();
   await page.keyboard.press("Escape");
 

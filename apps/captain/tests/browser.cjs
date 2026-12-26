@@ -14,7 +14,7 @@ async function unfoldQuick(page, id) {
 }
 
 (async () => {
-  const dist = path.resolve(__dirname, "../dist/web"),
+  const dist = path.resolve(__dirname, process.env.CAPTAIN_TEST_WEB_DIR || "../dist/web"),
     out = path.resolve(__dirname, "../test-results");
   await fs.mkdir(out, { recursive: true });
   const server = http.createServer(async (req, res) => {
@@ -1051,7 +1051,16 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("tab-home").click();
     const tabFrames = await switching;
     assert.ok(tabFrames.some(({ opacity }) => opacity < 1));
-    assert.ok(tabFrames.every(({ x }) => x === 0), "tab switches never slide sideways");
+    // The short RTL tab motion tracks the actual destination, distinct from a 28px push.
+    assert.ok(tabFrames.some(({ x }) => x > 1) && tabFrames.every(({ x }) => x >= 0 && x <= 18),
+      "from Account, Home enters from the right");
+    assert.equal(tabFrames.at(-1)?.x, 0);
+    const opposite = observeTransition("account-screen");
+    await page.getByTestId("tab-account").click();
+    const oppositeFrames = await opposite;
+    assert.ok(oppositeFrames.some(({ x }) => x < -1) && oppositeFrames.every(({ x }) => x >= -18 && x <= 0),
+      "from Home, Account enters from the left");
+    assert.equal(oppositeFrames.at(-1)?.x, 0);
     await page.getByTestId("tab-orders").click();
     await page.getByTestId("tab-stock").click();
     await page.getByTestId("tab-account").click();
@@ -1599,6 +1608,10 @@ async function unfoldQuick(page, id) {
       await page.setViewportSize(viewport);
       await waitForResponsiveContacts(viewport.width);
       await layout("orders " + viewport.width);
+      const cardTotal = page.locator('[data-testid^="card-total-"]').first();
+      assert.match(await cardTotal.innerText(), /9,875,321,500\s+ل\.س/);
+      assert.ok(await cardTotal.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+        "order amount and currency both fit at " + viewport.width);
       await page.screenshot({
         path: path.join(out, "audit-orders-" + viewport.width + ".png"),
       });
@@ -2033,7 +2046,7 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("basket-button").click();
     const basketView = page.getByTestId("basket-view-list");
     assert.doesNotMatch(await basketView.innerText(), /باركود|المسح|كاميرا/);
-    await basketView.getByText("حسب الطلب", { exact: true }).click();
+    await basketView.getByRole("radio", { name: "حسب الطلب", exact: true }).click();
     const addPiece = basketView.getByRole("button", { name: /جهّز قطعة/ }).first();
     const undoPiece = basketView.getByRole("button", { name: /تراجع عن قطعة/ }).first();
     await addPiece.click();
@@ -2042,7 +2055,7 @@ async function unfoldQuick(page, id) {
     await undoPiece.click();
     await page.waitForFunction(() => document.querySelector('[aria-label^="جهّز قطعة"]')?.getAttribute("aria-disabled") !== "true");
     assert.ok(await undoPiece.isDisabled());
-    await basketView.getByText("حسب الصنف", { exact: true }).click();
+    await basketView.getByRole("radio", { name: "حسب الصنف", exact: true }).click();
     await basketView.getByRole("checkbox").click();
     await page.getByText("جاهز للتوصيل", { exact: true }).waitFor();
     assert.equal(
@@ -2547,7 +2560,8 @@ async function unfoldQuick(page, id) {
     orders = [...orders, fresh];
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     await page.getByTestId("fresh-orders").waitFor();
-    assert.match(norm(await page.getByTestId("fresh-orders").innerText()), /طلبات جديدة \(1\)/);
+    assert.match(norm(await page.getByTestId("fresh-orders").innerText()), /طلب جديد · اضغط لعرضه/);
+    assert.match(await page.getByTestId("fresh-orders").getAttribute("aria-label"), /طلبات جديدة \(1\)/);
     assert.equal(await page.getByTestId("order-" + fresh.id).count(), 0, "the new order is not inserted while working");
     const ordersSearch = page.getByTestId("orders-search");
     await ordersSearch.click({ timeout: 5000 });
