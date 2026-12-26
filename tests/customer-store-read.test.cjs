@@ -84,14 +84,15 @@ test('customer store | a guest reads the published showcase and nothing private'
    await assert.rejects(c.db.query('select commerce_catalog()'));
   });
 
-  await t.test('her draft stays hers until she publishes it',async()=>{
+  await t.test('her draft stays hers until she publishes it, except the price of what she already published',async()=>{
    await c.call('Mira','select marketer_save_profit($1,$2)',[ROSE,9]);
    await c.call('Mira','select marketer_save_profit($1,$2)',[PINK,4]);
    await save('Mira',d=>({...d,identity:{...d.identity,display_name:'اسم جديد'},picks:[ROSE]}));
    const s=await guest(code);
    assert.equal(s.store.display_name,'معرض ميرا');
    assert.deepEqual(s.picks,[OIL]);
-   assert.equal(s.products.find(p=>p.id===ROSE).price,115);
+   // Only her price is no draft: what she already published follows it at once (the owner's brief, 25 December 2026).
+   assert.equal(s.products.find(p=>p.id===ROSE).price,119);
    assert.equal(s.products.find(p=>p.id===ROSE).options.length,1);
    await publish('Mira');
    const now=await guest(code), rose=now.products.find(p=>p.id===ROSE);

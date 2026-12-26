@@ -56,6 +56,7 @@ test('seller offers | a gift dearer than her profit on the paid pieces never rea
  const s=await shop(t);
  await bigPrices(s.c);
  await s.c.call('Sara','select marketer_save_profit($1,$2)',[ROSE,15000]);
+ await s.c.call('Sara','select marketer_save_profit($1,$2)',[id(4),1000]);
  const draft=await s.c.call('Sara','select showcase_open()');
  await s.c.call('Sara','select showcase_save($1::jsonb,$2)',[JSON.stringify({...draft.draft,
   offers:[{id:'rose-gift',kind:'gift',product_id:ROSE,buy_qty:1,gift_product_id:id(4),ends_at:null}]}),draft.draft_revision]);
@@ -74,6 +75,7 @@ test('seller offers | a gift her order covers: the free piece is its own line, i
  const s=await shop(t);
  await bigPrices(s.c);
  await s.c.call('Sara','select marketer_save_profit($1,$2)',[ROSE,15000]);
+ await s.c.call('Sara','select marketer_save_profit($1,$2)',[id(4),1000]);
  const draft=await s.c.call('Sara','select showcase_open()');
  await s.c.call('Sara','select showcase_save($1::jsonb,$2)',[JSON.stringify({...draft.draft,
   offers:[{id:'rose-gift',kind:'gift',product_id:ROSE,buy_qty:2,gift_product_id:id(4),ends_at:null}]}),draft.draft_revision]);
@@ -103,6 +105,7 @@ test('seller offers | an offer that falls over her profit before the customer co
  const s=await shop(t);
  await bigPrices(s.c);
  await s.c.call('Sara','select marketer_save_profit($1,$2)',[ROSE,15000]);
+ await s.c.call('Sara','select marketer_save_profit($1,$2)',[id(4),1000]);
  const draft=await s.c.call('Sara','select showcase_open()');
  await s.c.call('Sara','select showcase_save($1::jsonb,$2)',[JSON.stringify({...draft.draft,
   offers:[{id:'rose-gift',kind:'gift',product_id:ROSE,buy_qty:2,gift_product_id:id(4),ends_at:null}]}),draft.draft_revision]);
@@ -118,13 +121,11 @@ test('seller offers | an offer that falls over her profit before the customer co
  assert.equal(q.lines.length,2,'two roses and the free oil');
  // Her profit falls to 5,000 before Ahmad confirms: two roses leave her 10,000, the oil costs 20,000; the gift is withdrawn.
  await s.c.call('Sara','select marketer_save_profit($1,$2)',[ROSE,5000]);
- await publish();
  const changed=await submit('01',q);
  assert.equal(changed.status,'changed');
  assert.deepEqual(changed.after.lines.map(l=>[l.product_id,l.qty,l.free??false]),[[ROSE,2,false]]);
  assert.equal(await s.c.count('select count(*) n from orders'),0);
  await s.c.call('Sara','select marketer_save_profit($1,$2)',[ROSE,15000]);
- await publish();
  const done=await submit('02',await quote());
  assert.equal(done.status,'ok');
  await assert.rejects(s.c.call('cap1','select request_price_change($1,$2,$3)',[done.order.id,200000,'خصم للزبون']),/أكّده الزبون/);

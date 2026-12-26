@@ -337,14 +337,14 @@ export function SalesDesk(
     }
     if (tool === "repeat") return begin({ ...empty(), intent: "repeat" });
     if (tool === "pricing") {
-      if(!r?.proposal)return props.openPricing("help");
+      if(!r?.proposal)return props.openPricing();
       const proposal=r.proposal;
       void task(async()=>{
         const a=await session.access();
         const board=await lab.board();
         if (!a.conversation || board.routes.sales.provider!=="local" || hidden)
           throw new ReviewProblem("تغيّر الإذن. راجعي التسعير من المعرض.");
-        props.openPricing("help",proposal);
+        props.openPricing(proposal);
       });
       return;
     }

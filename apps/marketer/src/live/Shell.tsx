@@ -64,8 +64,9 @@ import { relatedOf, type Catalog, type Item, type Order, type Product, type Prof
 import { HomeScreen } from "./screens/Home";
 import { OfferTime, useOfferClock } from "./storefront/useHomeRails";
 import { HomeLimitedOffers } from "./storefront/HomeLimitedOffers";
-import type { Mode as GalleryMode } from "./storefront/personalPricePlan";
-import { PersonalPricing, PricingGallery } from "./storefront/PersonalPricing";
+import { CustomerPricing, SavedPrice, type CustomerStart } from "./pricing/CustomerPricing";
+import type { Origin as PricingOrigin } from "./pricing/Window";
+import type { ReviewProposal } from "./storefront/guidedPricing";
 import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
 import { homeLayout, searchScope, type HomeBanner } from "./storefront/productsHome";
 import { TeamAccessSettings } from "./storefront/TeamAccessSettings";
@@ -77,7 +78,8 @@ import { ShowcaseEntry } from "./showcase/ShowcaseEntry";
 import { ChatsEntry } from "./customerChats/ChatsEntry";
 import { ChatsNote } from "./customerChats/ChatsNote";
 import { useCustomerChats } from "./customerChats/useCustomerChats";
-import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, saveProductProfit, type SavedProfits } from "./account";
+import type { ShowcasePlace } from "./showcase/ShowcaseScreen";
+import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, type SavedProfits } from "./account";
 import { HomeCardSettings } from "./storefront/PersonalHomeCards";
 import { useOrderTracking } from "./storefront/useOrderTracking";
 import { tracking } from "./tracking";
@@ -177,9 +179,10 @@ type ShellProps = {
 
 /** `only`: a notification's sync, which moves her orders, the notices and `lanes` only (syncLaneMove). */
 type LightSync = { light: true; catalogue?: boolean; lanes?: readonly Lane[]; background?: boolean; order?: string; only?: boolean };
-/** The app is in the background (or, on iOS, not active): the sync cycles hold their timers. */
+const CustomerWindow = React.lazy(() => import("./pricing/CustomerWindow"));
 const DayCard = React.lazy(() => import("./natureAi/DayCard"));
 const SalesAssistant = React.lazy(() => import("./natureAi/SalesAssistant"));
+/** The app is in the background (or, on iOS, not active): the sync cycles hold their timers. */
 const appHidden = () => AppState.currentState === "background" || AppState.currentState === "inactive";
 
 export function Shell(props: ShellProps) {
@@ -369,7 +372,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const [added, setAdded] = useState("");
   const profitRevision = useRef(0);
   const [profits, setProfits] = useState<SavedProfits>({});
-  const [profitOwner, setProfitOwner] = useState<string>();
   const [pricingRequests, setPricingRequests] = useState<PricingRequest[]>([]);
   const [pricing, setPricing] = useState<PricingRequest>();
   const [noticeOrigin, setNoticeOrigin] = useState<NoticeOrigin>();
@@ -493,6 +495,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const adsBack = useRef<(() => boolean) | null>(null);
   const registerAdsBack = useCallback((handler: (() => boolean) | null) => { adsBack.current = handler; }, []);
   const showcaseBack = useRef<(() => boolean) | null>(null);
+  // A price opens a product's page in her store's place; coming back, the store is where she left it.
+  const showcasePlace = useRef<ShowcasePlace | undefined>(undefined);
+  const keepShowcasePlace = useCallback((place: ShowcasePlace) => { showcasePlace.current = place; }, []);
+  useEffect(() => { if (!layers.some((layer) => layer.k === "showcase")) showcasePlace.current = undefined; }, [layers]);
   const registerShowcaseBack = useCallback((handler: (() => boolean) | null) => { showcaseBack.current = handler; }, []);
   const chatsBack = useRef<(() => boolean) | null>(null);
   const [talking, setTalking] = useState(false);
@@ -656,7 +662,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     let current = true;
     const version = ++profitRevision.current;
     void savedProfits().then((saved) => {
-      if (current && version === profitRevision.current) { setProfits(saved); setProfitOwner(owner); }
+      if (current && version === profitRevision.current) { setProfits(saved); }
     }).catch(() => {});
     void homePreferences().then((saved) => {
       if (current) setPersonal(saved);
@@ -799,18 +805,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     void savedProfits().then((saved) => { if (mounted.current && version === profitRevision.current) setProfits(saved); }).catch(() => {});
     // An order's pricing decision changes that order (and her saved profits, read above), not the catalogue.
     void syncLight({ order }).catch(() => {});
-  }
-
-  async function rememberProfit(product: string, amount: number | null) {
-    await saveProductProfit(product, amount);
-    if (!mounted.current) return;
-    profitRevision.current++;
-    setProfits((previous) => {
-      const next = { ...previous };
-      if (amount == null) delete next[product];
-      else next[product] = amount;
-      return next;
-    });
+    void import("./pricing/seller").then(({ rereadSeller }) => rereadSeller(owner)).catch(() => {});
   }
 
   useEffect(() => {
@@ -871,15 +866,17 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const offline = !!cachedAt || stale;
   const { shownOffline, shownUnconfirmedAt, touchHandlers } = useBannerPress(offline, unconfirmedAt);
   const showPricing = prefsRead === prefKey && !prefs.hideAmounts && !homeQuery.trim() && shownCatalog.products.length > 0;
-  const openTeamPricing = useStableCallback(() => { void enterTeam(); });
-  const [galleryMode, setGalleryMode] = useState<GalleryMode>();
-  const [pricingHint,setPricingHint]=useState<{owner:string;team:typeof shownCatalog.team_id;supervisor:boolean;proposal:import("./storefront/guidedPricing").ReviewProposal}>();
-  const pricingOpen = showPricing && homeShown && !inTeam && galleryMode;
-  if (galleryMode && !pricingOpen) setGalleryMode(undefined);
-  if (pricingHint && (!pricingOpen || pricingHint.owner!==owner || pricingHint.team!==shownCatalog.team_id || pricingHint.supervisor!==supervisorSale)) setPricingHint(undefined);
-  const customerTools = useMemo(() => showPricing ? (
-    <PersonalPricing products={shownCatalog.products} saved={profitOwner===owner?profits:undefined} start={setGalleryMode} supervisor={supervisorSale} audit={!!shownCatalog.price_guidance} />
-  ) : undefined, [showPricing, shownCatalog.price_guidance, shownCatalog.products, supervisorSale, profitOwner, owner, profits]);
+  // Her customers' prices (pricing/seller.ts): one answer of the server feeds the row, the window and the product's page,
+  // and moves the saved profits the rest of the app shows.
+  const [pricingAt, setPricingAt] = useState<{ start: CustomerStart; hint?: ReviewProposal; origin?: PricingOrigin }>();
+  const openPricing = useCallback((start: CustomerStart, origin?: PricingOrigin) => setPricingAt({ start, origin }), []);
+  const pricedNow = useCallback((saved: Record<string, number>) => { profitRevision.current++; setProfits(saved); }, []);
+  const customerTools = useMemo(() => showPricing ? <CustomerPricing owner={owner} catalog={shownCatalog} supervisor={!!teamSpace} offline={offline} onOpen={openPricing} onProfits={pricedNow} /> : undefined,
+    [showPricing, owner, shownCatalog, teamSpace, offline, openPricing, pricedNow]);
+  const savedPrice = (product: Product, deal: boolean) => prefs.hideAmounts ? null
+    : <SavedPrice owner={owner} sku={product.id} max={product.max_profit} deal={deal} onOpen={openPricing} onProfits={pricedNow} />;
+  // Only what changed in the catalogue since its last sync, never the whole of it.
+  const refreshPrices = useStableCallback(() => { void syncLight({ catalogue: true }).catch(() => {}); });
   const syncedAt = cachedAt ?? syncedNow;
   // The prices still wait for the server's confirmation (App.tsx): said over the screens that show them, and the offline
   // banner gives the time of their last confirmation, not of a sync that did not confirm them.
@@ -1207,7 +1204,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const flip = accessReady && teamAccess.mode === "flip";
   const face = useTeamFlip(flip, inTeam);
   const teamReturn = useTeamReturn(flip, inTeam, teamBack);
-  const portalOverlay = !!pricingOpen || (accessOpen && accessReady) || notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || optionsOpen || !!quick || !!repeat || !!pricing ||
+  const portalOverlay = !!pricingAt || (accessOpen && accessReady) || notificationVisible || personalOpen || appearanceOpen || storefrontOpen || logoutOpen || optionsOpen || !!quick || !!repeat || !!pricing ||
     emptyCartHint || (!!added && tab === "products");
   const tapHome = useTeamTap(flip && !inTeam && !top && !busy && !portalOverlay && !plusFlying, tab,
     () => go("home"), () => { void enterTeam(); });
@@ -1342,6 +1339,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const version = `الإصدار ${Constants.expoConfig?.version ?? ""}`;
   // Stable identities (useStableCallback): the cards' memo holds, so a change elsewhere does not re-render every card.
   const openProduct = useStableCallback((p: Product) => push({ k: "product", id: p.id }));
+  const showAmounts = useStableCallback(() => { savePrefs({ ...prefs, hideAmounts: false }); openPricing("waiting"); });
+  // Her store never sets a price: it sends her to the product's page, or to the list of what needs one.
+  const priceFromStore = useStableCallback((product?: Product, origin?: PricingOrigin) => { if (product) openProduct(product); else if (prefs.hideAmounts) toast.show({ title: "المبالغ مخفية", message: "يحتاج التسعير إلى إظهارها.", meaning: "attention",
+    action: { label: "إظهار المبالغ", onPress: showAmounts } }); else openPricing("waiting", origin); });
   // Both sellers open product offers in the same catalogue. Other leaders have a separate shop.
   function pickOffer(offer: Offer) {
     if (!personalMarketer) { push({ k: "personalShop" }); return; }
@@ -1512,7 +1513,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       <Animated.View ref={rootView} {...touchHandlers} accessibilityElementsHidden={inTeam} importantForAccessibility={inTeam ? "no-hide-descendants" : "auto"} collapsable={false} style={[{ flex: 1, backgroundColor: color.ivory }, Platform.OS === "web" && styles.webClip, flip && face, !flip && teamReturn]}
       onTouchStart={Platform.OS === "web" ? undefined : (e) => { lastTap.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, at: Date.now() }; }}>
       {/* The catalogue's entry draws its brand bar instead (options, logo and cart, with the product search inside it). */}
-      {homeShown && !pricingOpen && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
+      {homeShown && <View onLayout={(e) => { const band = Math.round(e.nativeEvent.layout.height); if (band > 0) setTopBars((b) => (b.band === band ? b : { ...b, band })); }}>
         <ProductsBand gutter={homeLayout(columnWidth(viewportWidth, Platform.OS), viewportHeight, fontScale).gutter} query={homeQuery} setQuery={setHomeQuery}
         placeholder={searchScope(catalog, category).placeholder} inputRef={searchInput}
         options={<IconButton icon={Menu} dark label="خيارات الكتالوج" onPress={() => setOptionsOpen(true)} />}
@@ -1603,18 +1604,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             catalogLoading={catalogWaiting} catalogProblem={parts.catalog.error} retryCatalog={retryParts} />
         </TabPane>
         <TabPane gallery shown={homeShown} enter={paneEnter} delay={paneDelay}>
-          {pricingOpen ? <React.Suspense fallback={<Txt>جارٍ فتح التسعير…</Txt>}>
-            <PricingGallery proposal={pricingHint?.proposal} refreshCatalog={()=>void refresh(true)} key={owner} mode={pricingOpen} owner={owner} supervisor={supervisorSale} catalog={shownCatalog}
-              category={category} offline={offline} onClose={() => setGalleryMode(undefined)}
-              onTeam={teamSpace ? () => { setGalleryMode(undefined); openTeamPricing(); } : undefined}
-              onSaved={saved => { profitRevision.current++; setProfits(saved); setProfitOwner(owner); }} />
-          </React.Suspense> :
           <ProductsHome catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} category={category} setCategory={setCategory} query={homeQuery} setQuery={setHomeQuery}
             open={openProduct} quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openAllStable}
             openBanner={openBannerStable} frame={frameCard} here={homeShown && !quick && !optionsOpen} loading={catalogWaiting || (busy && !catalog.products.length)}
             actions={customerTools}
-            failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} design={templates.length ? (id) => setStudio({ from: studioOrigin, id }) : undefined} />}
+            failed={parts.catalog.error ?? (!catalog.products.length && error ? error : undefined)} onRetry={parts.catalog.error ? retryParts : retry} addCombo={addComboStable} design={templates.length ? (id) => setStudio({ from: studioOrigin, id }) : undefined} />
         </TabPane>
         <TabPane shown={tab === "products" && !top && productsView === "directory"} enter={paneEnter} delay={paneDelay}>
           <CategoriesScreen visibleTab={tab === "products" && !top && productsView === "directory"} offersEntry={offersEntry} catalog={shownCatalog} loading={catalogWaiting} problem={parts.catalog.error} retry={retryParts}
@@ -1661,7 +1656,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             {top.k === "product" && (product ? <ProductScreen askAssistant={id => <>{initiative(id, true)}{ask({ product: id })}</>} onStudio={templates.some(t => (!t.spec.product || t.spec.product === product.id || product.options?.some(o => o.id === t.spec.product)) && (!t.spec.category || t.spec.category === product.category_id)) ? (id, profit) => setStudio({ from: studioOrigin, id, profit }) : undefined} catalog={catalog} product={product} current={sales.cart.find((i) => i.product_id === product.id)} cart={sales.cart} hideAmounts={prefs.hideAmounts}
               memory={productViews.current[productViewKey(owner, product.id)]} rememberView={(value) => { productViews.current[productViewKey(owner, product.id)] = value; }}
               priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
-              profitMap={profits} saveSkuProfit={rememberProfit} remembered={profits[product.id]} remember={(amount) => rememberProfit(product.id, amount)}
+              profitMap={profits} savedPrice={savedPrice} remembered={profits[product.id]}
               category={catalog.categories.find((place) => place.id === product.category_id)?.name}
               favorite={prefs.favorites.includes(product.id)} toggleFavorite={() => toggleFav(product.id)} nameShown={setProductNamed}
               related={relatedOf(catalog, product)}
@@ -1716,8 +1711,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               openStatement={() => walletView("statement")} requirePayout={protection.locks.payout}
               receiptId={top.receipt} owner={owner} hidden={prefs.hideAmounts} catalog={catalog} preference={prefs.storefront.pickup} onChange={touchLanes}
               openInvestReceipt={openInvestReceipt} />}
-            {top.k === "showcase" && <ShowcaseEntry catalog={catalog} profits={profits} saveProfit={rememberProfit} hideAmounts={prefs.hideAmounts} offline={offline}
-              onBack={pop} registerBack={registerShowcaseBack} />}
+            {top.k === "showcase" && <ShowcaseEntry catalog={catalog} profits={profits} hideAmounts={prefs.hideAmounts} offline={offline}
+              place={showcasePlace.current} onPlace={keepShowcasePlace} onPrice={priceFromStore} onBack={pop} registerBack={registerShowcaseBack} />}
             {top.k === "chats" && <ChatsEntry chats={chats} room={top.room} onBack={pop} registerBack={registerChatsBack} talking={setTalking} openShowcase={() => push({ k: "showcase" })} />}
             {top.k === "customers" && <CustomersScreen listState={customerList.current} onListStateChange={(state) => { customerList.current = state; }} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
@@ -1767,7 +1762,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Landing>
       )}
-      {!pricingOpen && !(top?.k === "chats" && talking) && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
+      {!(top?.k === "chats" && talking) && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav homeTap={flip ? tapHome : undefined} mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
@@ -1782,11 +1777,15 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       <CartFlightLayer />
       <GiftAskLayer catalog={catalog} cart={sales.cart} upsert={sales.upsert} />
       {plusFlight && <PortalFlight key={plusFlight.id} ref={plusFlightRef} plan={plusFlight} onCovered={plusCovered} onLanded={plusLanded} />}
+      {pricingAt && !prefs.hideAmounts && <React.Suspense fallback={null}>
+        <CustomerWindow key={owner} owner={owner} onProfits={pricedNow} catalog={shownCatalog} category={category} start={pricingAt.start} hint={pricingAt.hint} origin={pricingAt.origin}
+          refresh={refreshPrices} onOpenProduct={openProduct} onClosed={() => setPricingAt(undefined)} />
+      </React.Suspense>}
       {quick && (
         <QuickProduct key={quick.id} product={cardOf(catalog, quick.id) ?? quick}
           current={sales.cart.find((item) => item.product_id === quick.id)} cart={sales.cart}
           hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
-          profitMap={profits} saveSkuProfit={rememberProfit} remembered={profits[quick.id]} remember={(amount) => rememberProfit(quick.id, amount)}
+          profitMap={profits} savedPrice={savedPrice} remembered={profits[quick.id]}
           closeRef={quickClose}
           close={() => {
             setQuick(null);
@@ -1873,11 +1872,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           pendingCount={outbox.entries.length} canPersonal={personalShop}
           canDesign={id=>templates.some(t=>(!t.spec.product||t.spec.product===id)&&(!t.spec.category||t.spec.category===shownCatalog.products.find(p=>p.id===id||p.options?.some(o=>o.id===id))?.category_id))}
           design={id=>{closeAssistant();setStudio({from:studioOrigin,id});}}
-          openPricing={(mode,proposal)=>{
+          openPricing={proposal=>{
             closeAssistant();
             browse("");
-            setPricingHint(proposal?{owner,team:shownCatalog.team_id,supervisor:supervisorSale,proposal}:undefined);
-            setGalleryMode(mode);
+            // The assistant only names a plan: the screen opens on it, and nothing is priced before her own tap.
+            setPricingAt({ start: "desk", hint: proposal });
           }}
           viewProduct={id=>{closeAssistant();push({k:"product",id});}}
           viewOrder={id=>{closeAssistant();setTab("orders");setLayers([{k:"order",id}]);void syncLight({order:id}).catch(()=>{});}}

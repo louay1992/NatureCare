@@ -42,7 +42,7 @@ export type StoreIdentity = {
 };
 export type OpenStore = {
   status: "open"; store: StoreIdentity; sections: ShowcaseSectionKey[]; pins: { id: string; note: string }[]; picks: string[];
-  collections: { id: string; name: string; product_ids: string[] }[]; routines: StoreRoutine[]; category_order: string[];
+  collections: { id: string; name: string; product_ids: string[]; cover?: string }[]; routines: StoreRoutine[]; category_order: string[];
   categories: { id: string; name: string; image_url?: string | null }[]; products: StoreProduct[]; offers: StoreOffer[];
   /** NatureCare's live thresholds for customers (20261217130000); absent on an older server. */
   thresholds?: StoreThreshold[];
@@ -184,7 +184,7 @@ export const SORT_LABELS: Record<SortKey, string> = {
 };
 
 export type Section =
-  | { key: string; kind: "picks" | "collections" | "offers" | "categories"; title: string; ids: string[] }
+  | { key: string; kind: "picks" | "collections" | "offers" | "categories"; title: string; ids: string[]; cover?: string }
   | { key: string; kind: "routines"; title: string; ids: string[]; routine: StoreRoutine };
 
 /** Her sections in her order, as a customer gets them: every product in a section is one the store shows, and an empty
@@ -201,7 +201,7 @@ export function storeSections(store: OpenStore): Section[] {
     else if (kind === "routines") {
       for (const r of store.routines) out.push({ key: "routine:" + r.id, kind, title: r.name, ids: keep(r.steps.map((s) => s.product_id)), routine: r });
     } else if (kind === "collections") {
-      for (const c of store.collections) out.push({ key: "collection:" + c.id, kind, title: c.name, ids: keep(c.product_ids) });
+      for (const c of store.collections) out.push({ key: "collection:" + c.id, kind, title: c.name, ids: keep(c.product_ids), ...(c.cover && shown.has(c.cover) ? { cover: c.cover } : {}) });
     } else if (kind === "offers") {
       // Every product with an offer running for her: her seller's, NatureCare's discount, or NatureCare's other offers.
       const ids = store.products.filter((p) => productOffers(store, p).length > 0).map((p) => p.id);

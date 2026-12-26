@@ -319,6 +319,10 @@ const adsTables = [
 // Confirming a transfer precedes settling the verified amount. Both follow supervisor eligibility.
 laterConsoleFiles.push('20261226235741_tsa_transfer_report.sql');
 laterConsoleFiles.push('20261226235742_tsa_received_amount.sql');
+// One source for a customer's price, the synced pricing templates (hers and her team's), and the pricing of new products
+// (its job stays off until the owner turns it on).
+laterConsoleFiles.push('20261227000000_published_price_follow.sql', '20261227001000_seller_plan_library.sql',
+  '20261227002000_team_pricing_library.sql', '20261227003000_seller_auto_pricing.sql', '20261227004000_showcase_collection_cover.sql');
 // The customer store's second version: the conversation, its lighter reads and the notification centre.
 laterConsoleFiles.push('20261227100000_customer_chat.sql', '20261227101000_customer_guest_places.sql',
   '20261227102000_customer_store_light.sql', '20261227103000_customer_chat_notify.sql', '20261227104000_customer_cart_revision.sql',

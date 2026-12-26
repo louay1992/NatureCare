@@ -63,33 +63,35 @@ async function pick(kind: ShowcasePhotoKind): Promise<Uint8Array | null> {
   }
 }
 
-/** One of her two photos in the identity sheet: its preview, «اختيار» or «تغيير», and «إزالة». */
-export function PhotoField({ kind, path, onChange, testID }: {
-  kind: ShowcasePhotoKind; path: string | null | undefined; onChange: (path: string | null) => void; testID?: string;
+/** One of her two photos on the identity page: its preview, «اختيار» or «تغيير», and «إزالة». */
+export function PhotoField({ kind, path, onChange, onBusy, testID }: {
+  kind: ShowcasePhotoKind; /** While a photo goes up: saving then would leave it out. */ onBusy?: (busy: boolean) => void; path: string | null | undefined; onChange: (path: string | null) => void; testID?: string;
 }) {
   const colors = usePalette();
   const url = useShowcasePhoto(path);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const title = kind === "photo" ? "صورتكِ" : "صورة الغلاف";
+  const title = kind === "photo" ? "الشعار أو صورتكِ" : "صورة الغلاف";
   const choose = async () => {
     if (busy) return;
     setProblem("");
+    let sending = false;
     try {
       const bytes = await pick(kind);
       if (!bytes) return;
-      setBusy(true);
+      sending = true;
+      setBusy(true); onBusy?.(true);
       onChange(await uploadShowcasePhoto(kind, bytes));
     } catch (error) {
       setProblem(error instanceof Error && error.message ? error.message : "تعذّر رفع الصورة. أعيدي المحاولة.");
     } finally {
-      setBusy(false);
+      if (sending) { setBusy(false); onBusy?.(false); }
     }
   };
   const round = kind === "photo";
   const frame = round
     ? { width: 72, height: 72, borderRadius: 36 }
-    : { width: "100%" as const, aspectRatio: 16 / 9, borderRadius: radius.md };
+    : { width: "100%" as const, ...(path ? { aspectRatio: 16 / 9 } : { height: 88 }), borderRadius: radius.md };
   return (
     <View style={{ gap: space.sm }} testID={testID}>
       <Txt kind="small" tone="soft">{title}</Txt>
@@ -110,7 +112,7 @@ export function PhotoField({ kind, path, onChange, testID }: {
         </View>
       </View>
       {!!problem && <Txt kind="small" tone="danger" accessibilityLiveRegion="polite">{problem}</Txt>}
-      {!round && <Txt kind="caption" tone="soft">صورة بلا أشخاص آخرين وبلا وعود علاجية؛ تُنشر لزبائنكِ كما هي.</Txt>}
+      {!round && <Txt kind="caption" tone="soft">بلا أشخاص آخرين وبلا وعود علاجية. تُنشر كما هي.</Txt>}
     </View>
   );
 }

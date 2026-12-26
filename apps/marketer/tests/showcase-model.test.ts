@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  collectionId, lineBadge, matchesFilter, moveSection, orderedCategories, productsCount, showcaseSections, showcaseShareText, storeStatus,
+  collectionId, lineBadge, NEEDS_PRICE, matchesFilter, moveSection, orderedCategories, productsCount, showcaseSections, showcaseShareText, storeStatus,
   summaryLines, toggleHidden, togglePick, withDraftStatus, SHOWCASE_COVERS, type ShowcaseDraft, type ShowcaseLine,
 } from "../../../packages/naturecare-ui/src/showcase.ts";
 
@@ -44,10 +44,11 @@ test("an empty section disappears for the customer but stays in «تحرير» t
 test("every badge names what the customer sees and what to do", () => {
   assert.deepEqual([lineBadge(line("a")).label, lineBadge(line("a")).meaning], ["منشور", "done"]);
   assert.equal(lineBadge(line("a", { live: false })).label, "جاهز للنشر");
-  assert.equal(lineBadge(line("a", { customer_price: 125 })).label, "سعر جديد");
+  // A new price reaches a published product by itself: nothing for her to publish.
+  assert.equal(lineBadge(line("a", { customer_price: 125 })).label, "منشور");
   assert.deepEqual([lineBadge(line("a", { status: "no_profit" })).label, lineBadge(line("a", { status: "no_profit" })).hint],
-    ["غير منشور", "أضيفي ربحاً لنشره."]);
-  assert.equal(lineBadge(line("a", { status: "over_ceiling" })).meaning, "problem");
+    ["بحاجة لتسعير", "سعّريه من معرض المنتجات ليراه زبائنكِ."]);
+  assert.equal(lineBadge(line("a", { status: "over_ceiling" })).label, NEEDS_PRICE);
   assert.equal(lineBadge(line("a", { status: "hidden" })).label, "مخفي");
 });
 
@@ -83,8 +84,8 @@ test("the publish review reads in Arabic with counted products and prices from �
     prices: [{ id: "musk", from: 120, to: 125 }], withdrawn: ["soap"], arrangement: true, unpublished: 3 },
   (id) => ({ rose: "ماء الورد", oil: "زيت", musk: "مسك", soap: "صابون" })[id] ?? id, (n) => `${n} ل.س`);
   assert.deepEqual(lines.map((l) => l.title), ["هوية المعرض", "يظهر لزبائنكِ منتجان", "مسك", "يختفي عن زبائنكِ منتج واحد",
-    "ترتيب المعرض", "3 منتجات بلا ربح لن تظهر"]);
-  assert.equal(lines[0].detail, "اسم المعرض، الغلاف");
+    "ترتيب المتجر", "3 منتجات بحاجة لتسعير ولن تظهر"]);
+  assert.equal(lines[0].detail, "اسم المتجر، الغلاف");
   assert.equal(lines[2].detail, "120 ل.س ← 125 ل.س");
   assert.equal(productsCount(11), "11 منتجاً");
 });
@@ -110,8 +111,8 @@ test("the edit filters split her products by what a customer sees and what waits
     line("bare", { status: "no_profit", profit: null, customer_price: null }), line("over", { status: "over_ceiling" }),
     line("some", { status: "partial" }), line("off", { status: "hidden" })];
   const pick = (f: Parameters<typeof matchesFilter>[1]) => all.filter((l) => matchesFilter(l, f)).map((l) => l.id);
-  assert.deepEqual(pick("live"), ["live", "some"]);
-  assert.deepEqual(pick("pending"), ["new", "repriced"]);
+  assert.deepEqual(pick("live"), ["live", "repriced", "some"]);
+  assert.deepEqual(pick("pending"), ["new"]);
   assert.deepEqual(pick("unpublished"), ["bare", "over", "some"]);
   assert.deepEqual(pick("hidden"), ["off"]);
   assert.equal(pick("all").length, all.length);

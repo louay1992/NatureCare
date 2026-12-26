@@ -63,3 +63,14 @@ test("someone who has been here before starts from what she looked at", () => {
   assert.ok(!shelves(s, { recent: ["p3", "p5"], returning: false }).some((x) => x.key === "recent"), "not while she is still on her first visit");
   assert.ok(!shelves(s, { recent: ["p3"], returning: true }).some((x) => x.key === "recent"), "one product is not a shelf");
 });
+
+test("a collection she gave a cover opens with that product's photo, one without a cover keeps its title", () => {
+  const with_ = (cover?: string) => shelves(store({ pins: [], picks: [], routines: [], offers: [], sections: ["collections"], collections: [{ id: "c1", name: "للبشرة", product_ids: [ROSE, SOAP], ...(cover ? { cover } : {}) }] })).find((s) => s.key === "collection:c1");
+  const covered = with_(SOAP), plain = with_();
+  assert.ok(covered?.kind === "shelf" && covered.cover?.product.id === SOAP);
+  assert.ok(plain?.kind === "shelf" && !plain.cover);
+  const shown = shelves(store({ picks: [ROSE, SOAP, OIL], routines: [], offers: [], sections: ["picks", "collections"], collections: [{ id: "c1", name: "للبشرة", product_ids: [ROSE], cover: ROSE }] })).find((s) => s.key === "collection:c1");
+  assert.ok(shown?.kind === "shelf" && shown.entries.length === 0 && shown.total === 1, "its products are already on the page: the cover alone opens it");
+  const hidden = with_(OIL + "-withdrawn");
+  assert.ok(hidden?.kind === "shelf" && !hidden.cover, "a cover the store no longer shows is left out");
+});

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addRoutine, cartCount, cartReducer, changeText, cartTotal, emptyCart, lineFor, lineKey, readCart, reconcile } from "../src/cart.ts";
+import { addRoutine, cartCount, cartReducer, changeText, cartTotal, emptyCart, lineFor, lineKey, nextOfferEnd, readCart, reconcile } from "../src/cart.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
 const s = store();
@@ -85,4 +85,34 @@ test("a product hidden and shown again comes back to the cart with its count and
   assert.deepEqual(again.cart.lines.map((l) => [l.product_id, l.qty]), [[OIL, 1], [ROSE, 1]]);
   assert.equal(reconcile(kept, s, 1000 + 8 * 86400_000).cart.lines.length, 1, "after a week it is forgotten");
   assert.equal(cartReducer(kept, { type: "clear" }).aside, undefined);
+});
+
+test("an offer that ended or changed is named, beside the new price or the free piece she no longer gets", () => {
+  const offer = (o: object) => store({ offers: [{ id: "o1", product_id: OIL, ...o } as never] });
+  const cut = { kind: "discount", discount_type: "percent", discount_value: 10, offer_price: 52.2 };
+  const free = { kind: "bundle", buy_qty: 1 };
+  const none = store({ offers: [] });
+  const has = (from: typeof s) => cartReducer(emptyCart("SARA25", 1), { type: "add", line: lineFor(from, byId(OIL), null)!, max: 3 }, 2);
+  const told = (from: typeof s, to: typeof s) => reconcile(has(from), to, 9).changes.map((c) => changeText(c, (n) => String(n)).replace(/[\u2066\u2069]/g, ""));
+  assert.deepEqual(told(offer(cut), none), ["زيت الأرغان: انتهى الخصم، فصار السعر 58 بدل 52.2."]);
+  assert.deepEqual(told(offer(free), none), ["زيت الأرغان: انتهى عرض «١+١»، ولم يعد معه شيء مجاني."]);
+  const [other] = told(offer(free), offer({ kind: "gift", buy_qty: 1, gift_product_id: SOAP, gift_qty: 1 }));
+  assert.match(other, /^زيت الأرغان: تغيّر العرض من «١\+١» إلى «/);
+  assert.deepEqual(told(offer(free), offer(free)), []);
+  assert.deepEqual(told(none, offer(free)), [], "an offer that starts takes nothing from her");
+  // Told once, and an old cart that never wrote its offer down is not told a story.
+  const after = reconcile(has(offer(free)), none, 9);
+  assert.equal(reconcile(after.cart, none, 10).changes.length, 0);
+  const { offer: _none, ...old } = has(offer(free)).lines[0];
+  assert.deepEqual(reconcile({ ...emptyCart("SARA25", 1), lines: [old] }, none, 9).changes, []);
+});
+
+test("an offer that runs out while the page is open is found at its own hour", () => {
+  const ends = (at: string | undefined) => store({ offers: [{ id: "o1", kind: "bundle", product_id: OIL, buy_qty: 1, ends_at: at }] });
+  const now = Date.parse("2026-12-25T10:00:00Z");
+  const cart = cartReducer(emptyCart("SARA25", 1), { type: "add", line: lineFor(ends(undefined), byId(OIL), null)!, max: 3 }, 2);
+  assert.equal(nextOfferEnd(cart, ends("2026-12-25T10:05:00Z"), now), 5 * 60_000);
+  assert.equal(nextOfferEnd(cart, ends("2026-12-25T09:00:00Z"), now), null, "over already");
+  assert.equal(nextOfferEnd(cart, ends(undefined), now), null);
+  assert.equal(nextOfferEnd(emptyCart("SARA25", 1), ends("2026-12-25T10:05:00Z"), now), null, "not in her cart");
 });

@@ -13,7 +13,8 @@ export type ShowcaseIdentity = {
   display_name: string; bio: string; welcome: string; cover: ShowcaseCover; reply_hours: ShowcaseHours;
   photo?: string | null; cover_photo?: string | null;
 };
-export type ShowcaseCollection = { id: string; name: string; product_ids: string[] };
+/** `cover`: the product of the collection whose photo opens it (migration 20261227004000); absent when she chose none. */
+export type ShowcaseCollection = { id: string; name: string; product_ids: string[]; cover?: string | null };
 /** A product pinned at the top of her showcase, with a line in her own voice (empty when she wrote none). */
 export type ShowcasePin = { id: string; note: string };
 /** Her own offer (migration 20261216000000, decisions ق16–ق20): a discount, n+1 on the product itself, or another product
@@ -22,6 +23,10 @@ export type ShowcaseOfferKind = "discount" | "bundle" | "gift";
 export type ShowcaseOffer = {
   id: string; kind: ShowcaseOfferKind; product_id: string; ends_at: string | null;
   discount_type?: "percent" | "amount"; discount_value?: number; buy_qty?: number; gift_product_id?: string;
+  /** Stopped by her (migration 20261227000000): kept, never sold, and never started again by a price. */
+  paused?: true;
+  /** A copy she is still preparing: it does not publish, and does not compete with the offer it came from. */
+  draft?: true;
 };
 /** «روتيني» (migration 20261216010000): numbered steps, each a product of her catalogue with her word for it («غسول»;
  *  empty: the product's own name), that a customer adds whole. */
@@ -32,13 +37,15 @@ export type ShowcaseRoutine = { id: string; name: string; note: string; steps: S
  * given (20261217170000) and stays for a state read before it.
  */
 export type ShowcaseOfferStatus = "ok" | "needs_order_profit" | "too_deep" | "gift_over_profit" | "free_over_profit" | "not_visible" | "ended";
+/** Said beside `not_visible` (20261227000000), which is what an app that does not know the reason reads. */
+export type ShowcaseOfferReason = "gift_not_visible" | "gift_out" | "paused" | "draft";
 export type ShowcaseOfferCheck = {
   id: string; kind: ShowcaseOfferKind; product_id: string; customer_price: number | null; profit: number | null;
   /** discount: one piece after it; free piece: the whole deal. */
   offer_price?: number | null;
   /** discount: her profit on a piece after it; free piece: what the whole deal leaves her (below zero: her order's profit pays it). */
   profit_after?: number | null;
-  pieces?: number; free_cost?: number | null; status: ShowcaseOfferStatus;
+  pieces?: number; free_cost?: number | null; status: ShowcaseOfferStatus; reason?: ShowcaseOfferReason;
 };
 /** A NatureCare offer on her catalogue, as the catalogue carries it, with its products and whether she hides it. */
 export type ShowcaseCompanyOffer = {
@@ -71,7 +78,7 @@ export type ShowcaseChanges = {
   identity: (keyof ShowcaseIdentity)[]; published: { id: string; price: number }[]; prices: { id: string; from: number; to: number }[];
   withdrawn: string[]; arrangement: boolean; unpublished: number; count: number;
   /** Her offers that stay in the draft when she publishes, and why. */
-  offers_blocked?: { id: string; status: ShowcaseOfferStatus }[];
+  offers_blocked?: { id: string; status: ShowcaseOfferStatus; reason?: ShowcaseOfferReason }[];
 };
 export type ShowcaseSummary = Omit<ShowcaseChanges, "count"> & { revision: number };
 export type ShowcaseStore = {
@@ -81,6 +88,8 @@ export type ShowcaseState = {
   store: ShowcaseStore; draft: ShowcaseDraft; draft_revision: number; published: ShowcaseArrangement | null;
   products: ShowcaseLine[]; counts: ShowcaseCounts; changes: ShowcaseChanges;
   company_offers?: ShowcaseCompanyOffer[]; offer_checks?: ShowcaseOfferCheck[];
+  /** What the offers her customers have now do at today's prices (absent from a server before 20261227000000). */
+  published_offer_checks?: ShowcaseOfferCheck[];
 };
 
 export const SHOWCASE_LIMITS = {
@@ -95,7 +104,7 @@ export const SECTION_TITLES: Record<ShowcaseSectionKey, string> = {
   picks: "مختاراتي", routines: "روتيني", collections: "مجموعاتي", offers: "العروض", categories: "التصنيفات",
 };
 export const IDENTITY_TITLES: Record<keyof ShowcaseIdentity, string> = {
-  display_name: "اسم المعرض", bio: "النبذة", welcome: "رسالة الترحيب", cover: "الغلاف", reply_hours: "ساعات الرد",
+  display_name: "اسم المتجر", bio: "النبذة", welcome: "رسالة الترحيب", cover: "الغلاف", reply_hours: "ساعات الرد",
   photo: "صورتكِ", cover_photo: "صورة الغلاف",
 };
 
@@ -112,16 +121,18 @@ export const COVER_KEYS = Object.keys(SHOWCASE_COVERS) as ShowcaseCover[];
 /** On her published showcase right now, or (draft) what a customer will see once she publishes. */
 export const visibleInDraft = (line: ShowcaseLine) => line.status === "ready" || line.status === "partial";
 
+/** A product without a price its customers can pay. Only she sees this; the price itself is set in the products gallery. */
+export const NEEDS_PRICE = "بحاجة لتسعير";
+
 /** The word and meaning of a product's badge in «تحرير». The badge says what a customer sees and what to do about it. */
 export function lineBadge(line: ShowcaseLine): { label: string; meaning: Meaning; hint: string } {
   switch (line.status) {
     case "hidden": return { label: "مخفي", meaning: "info", hint: "لا يراه زبائنكِ. أظهريه متى شئتِ." };
-    case "no_profit": return { label: "غير منشور", meaning: "attention", hint: "أضيفي ربحاً لنشره." };
-    case "over_ceiling": return { label: "فوق السقف", meaning: "problem", hint: "ربحكِ أعلى من السقف الحالي؛ عدّليه ليعود إلى معرضكِ." };
-    case "partial": return { label: "بعض الخيارات", meaning: "attention", hint: "خيارات بلا ربح لا يراها زبائنكِ." };
+    case "no_profit": return { label: NEEDS_PRICE, meaning: "attention", hint: "سعّريه من معرض المنتجات ليراه زبائنكِ." };
+    case "over_ceiling": return { label: NEEDS_PRICE, meaning: "attention", hint: "ربحكِ أعلى من المسموح الآن. عدّليه من معرض المنتجات ليعود إلى متجركِ." };
+    case "partial": return { label: "بعض الخيارات", meaning: "attention", hint: "خيارات بلا سعر لا يراها زبائنكِ. سعّريها من معرض المنتجات." };
     default:
-      if (!line.live) return { label: "جاهز للنشر", meaning: "info", hint: "يظهر لزبائنكِ بعد النشر." };
-      if (line.live_price !== line.customer_price) return { label: "سعر جديد", meaning: "info", hint: "يسري السعر الجديد بعد النشر." };
+      if (!line.live) return { label: "جاهز للنشر", meaning: "info", hint: "يظهر لزبائنكِ بعد «نشر التغييرات»." };
       return { label: "منشور", meaning: "done", hint: "يراه زبائنكِ بهذا السعر." };
   }
 }
@@ -209,6 +220,20 @@ export function collectionId(existing: string[], now = Date.now(), random = Math
   return id.slice(0, 40);
 }
 
+/** What is wrong with a collection's name, said at its field, or null (the server's rule: 2 to 40 letters). */
+export const collectionNameProblem = (name: string): string | null =>
+  name.trim().length < 2 || name.trim().length > SHOWCASE_LIMITS.collectionName ? `اسم المجموعة بين حرفين و${SHOWCASE_LIMITS.collectionName} حرفاً.` : null;
+
+/** Adds a collection, or replaces the one with its id; eight at most. A cover that left it goes with its product. */
+export function saveCollection(draft: ShowcaseDraft, given: ShowcaseCollection): { draft: ShowcaseDraft; refused?: string } {
+  const { cover, ...rest } = given;
+  const collection = cover && given.product_ids.includes(cover) ? { ...rest, cover } : rest;
+  if (draft.collections.some((c) => c.id === given.id)) return { draft: { ...draft, collections: draft.collections.map((c) => (c.id === given.id ? collection : c)) } };
+  if (draft.collections.length >= SHOWCASE_LIMITS.collections) return { draft, refused: `${SHOWCASE_LIMITS.collections} مجموعات على الأكثر. احذفي واحدة أولاً.` };
+  return { draft: { ...draft, collections: [...draft.collections, collection] } };
+}
+export const removeCollection = (draft: ShowcaseDraft, id: string): ShowcaseDraft => ({ ...draft, collections: draft.collections.filter((c) => c.id !== id) });
+
 /** The draft with the status each line would have after it (hidden flips at once; the server confirms on save). */
 export function withDraftStatus(lines: ShowcaseLine[], draft: ShowcaseDraft): ShowcaseLine[] {
   const hidden = new Set(draft.hidden);
@@ -225,6 +250,9 @@ export function withDraftStatus(lines: ShowcaseLine[], draft: ShowcaseDraft): Sh
 
 const plural = (n: number, one: string, two: string, few: string, many: string) =>
   n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`;
+export const changesCount = (n: number) => plural(n, "تغيير واحد", "تغييران", "تغييرات", "تغييراً");
+export const setsCount = (n: number) => plural(n, "مجموعة واحدة", "مجموعتان", "مجموعات", "مجموعة");
+export const routinesCount = (n: number) => plural(n, "روتين واحد", "روتينان", "روتينات", "روتيناً");
 export const productsCount = (n: number) => plural(n, "منتج واحد", "منتجان", "منتجات", "منتجاً");
 
 export type SummaryLine = { key: string; title: string; detail?: string; meaning: Meaning };
@@ -247,15 +275,15 @@ export function summaryLines(changes: Omit<ShowcaseChanges, "count">, name: (id:
     out.push({ key: "withdrawn", title: `يختفي عن زبائنكِ ${productsCount(changes.withdrawn.length)}`,
       detail: changes.withdrawn.map(name).join("، "), meaning: "attention" });
   }
-  if (changes.arrangement) out.push({ key: "arrangement", title: "ترتيب المعرض", detail: "المثبّتة والمختارات والمجموعات والأقسام وعروضكِ كما رتّبتِها", meaning: "info" });
+  if (changes.arrangement) out.push({ key: "arrangement", title: "ترتيب المتجر", detail: "المثبّتة والمختارات والمجموعات والأقسام وعروضكِ كما رتّبتِها", meaning: "info" });
   if (changes.unpublished) {
-    out.push({ key: "unpublished", title: `${productsCount(changes.unpublished)} بلا ربح لن ${changes.unpublished === 1 ? "يظهر" : "تظهر"}`,
-      detail: "أضيفي ربحاً لنشرها متى شئتِ.", meaning: "attention" });
+    out.push({ key: "unpublished", title: `${productsCount(changes.unpublished)} ${NEEDS_PRICE} ولن ${changes.unpublished === 1 ? "يظهر" : "تظهر"}`,
+      detail: "سعّريها من معرض المنتجات متى شئتِ.", meaning: "attention" });
   }
   const blocked = changes.offers_blocked ?? [];
   if (blocked.length) {
     out.push({ key: "offers_blocked", title: `${offersCount(blocked.length)} لن ${blocked.length === 1 ? "يظهر" : "تظهر"}`,
-      detail: blocked.map((b) => `${offer(b.id)} · ${offerStatus(b.status).label}`).join("\n"), meaning: "attention" });
+      detail: blocked.map((b) => `${offer(b.id)} · ${offerStatus(b.status, b.reason).label}`).join("\n"), meaning: "attention" });
   }
   return out;
 }
@@ -280,14 +308,14 @@ export const validHour = (value: string) => /^([01][0-9]|2[0-3]):[0-5][0-9]$/.te
 /** The filters of «تحرير»: what she is looking for among her products. */
 export type ShowcaseFilter = "all" | "unpublished" | "pending" | "hidden" | "live";
 export const SHOWCASE_FILTERS: { key: ShowcaseFilter; label: string }[] = [
-  { key: "all", label: "الكل" }, { key: "unpublished", label: "غير منشور" }, { key: "pending", label: "بانتظار النشر" },
+  { key: "all", label: "الكل" }, { key: "unpublished", label: NEEDS_PRICE }, { key: "pending", label: "جاهز للنشر" },
   { key: "live", label: "منشور" }, { key: "hidden", label: "مخفي" },
 ];
 export function matchesFilter(line: ShowcaseLine, filter: ShowcaseFilter) {
   switch (filter) {
     case "unpublished": return line.status === "no_profit" || line.status === "over_ceiling" || line.status === "partial";
-    case "pending": return visibleInDraft(line) && (!line.live || line.live_price !== line.customer_price);
-    case "live": return visibleInDraft(line) && line.live && line.live_price === line.customer_price;
+    case "pending": return visibleInDraft(line) && !line.live;
+    case "live": return visibleInDraft(line) && line.live;
     case "hidden": return line.status === "hidden";
     default: return true;
   }
@@ -317,19 +345,22 @@ export function offerLine(offer: ShowcaseOffer, name: (id: string) => string) {
   return "";
 }
 
-/** What a status means for her, and what to do about it. */
-export function offerStatus(status: ShowcaseOfferStatus): { label: string; meaning: Meaning; hint: string } {
+/** What keeps an offer from her customers, in two or three words (the full reason and its fix are the marketer app's). */
+export function offerStatus(status: ShowcaseOfferStatus, reason?: ShowcaseOfferReason): { label: string; meaning: Meaning } {
+  switch (reason) {
+    case "gift_not_visible": return { label: "الهدية غير ظاهرة", meaning: "attention" };
+    case "gift_out": return { label: "نفدت الهدية", meaning: "attention" };
+    case "paused": return { label: "متوقف", meaning: "attention" };
+    case "draft": return { label: "مسوّدة", meaning: "info" };
+  }
   switch (status) {
-    case "needs_order_profit": return { label: "من ربح الطلب", meaning: "attention",
-      hint: "ثمن القطعة المجانية بسعر الشركة يُخصم من ربحكِ في الطلب نفسه، ولا يُطبَّق العرض إن لم يكفِ ربح الطلب." };
-    case "too_deep": return { label: "أعمق من ربحكِ", meaning: "problem", hint: "الخصم أكبر من ربحكِ على هذا المنتج. خفّضيه أو ارفعي ربحكِ." };
-    case "free_over_profit": return { label: "القطعة المجانية أغلى من ربحكِ", meaning: "problem",
-      hint: "ثمن القطعة المجانية بسعر الشركة أكبر من ربحكِ على القطع المدفوعة، فلا يظهر العرض. ارفعي ربحكِ إن سمح سقفه، أو اختاري هدية أرخص أو خصماً." };
-    case "gift_over_profit": return { label: "الهدية أغلى من ربحكِ", meaning: "problem",
-      hint: "ثمن الهدية بسعر الشركة أكبر من ربحكِ على القطع المدفوعة، فلا يظهر العرض. اختاري هدية أرخص، أو اجعليها مع قطع أكثر، أو ارفعي ربحكِ." };
-    case "not_visible": return { label: "المنتج غير ظاهر", meaning: "attention", hint: "يظهر العرض حين يظهر المنتج لزبائنكِ. أضيفي له ربحاً أو أظهريه." };
-    case "ended": return { label: "انتهى", meaning: "info", hint: "مضى موعد نهايته. مدّديه أو احذفيه." };
-    default: return { label: "جاهز", meaning: "done", hint: "يظهر لزبائنكِ بعد النشر." };
+    case "needs_order_profit": return { label: "من ربح الطلب", meaning: "attention" };
+    case "too_deep": return { label: "الخصم أكبر من ربحكِ", meaning: "problem" };
+    case "free_over_profit": return { label: "القطعة المجانية أغلى من ربحكِ", meaning: "problem" };
+    case "gift_over_profit": return { label: "الهدية أغلى من ربحكِ", meaning: "problem" };
+    case "not_visible": return { label: "المنتج غير ظاهر", meaning: "attention" };
+    case "ended": return { label: "منتهٍ", meaning: "info" };
+    default: return { label: "جاهز للنشر", meaning: "done" };
   }
 }
 
@@ -374,40 +405,6 @@ export function previewOffer(offer: ShowcaseOffer, line: ShowcaseLine | undefine
   return out;
 }
 
-/** 1+1 to 3+1: the least profit on each paid piece that covers the free one, and whether her ceiling allows it. */
-export function freePieceNeed(line: ShowcaseLine, buy: number): { need: number; possible: boolean } {
-  const need = Math.ceil(line.price / buy);
-  return { need, possible: need <= line.max_profit };
-}
-
-/** The most a gift may cost: her profit on the pieces the customer pays for (null before she has a profit on it). */
-export function giftBudget(line: ShowcaseLine | undefined, buy: number): number | null {
-  return line?.profit == null ? null : line.profit * buy;
-}
-
-/** Gifts within a budget, dearest first: another product, without options, whose company price fits. */
-export function giftChoices(lines: ShowcaseLine[], product: string, budget: number): ShowcaseLine[] {
-  return lines.filter((l) => l.id !== product && l.skus.length <= 1 && l.price <= budget).sort((a, b) => b.price - a.price);
-}
-
-/** What is wrong with the budget she typed, or "". */
-export function budgetProblem(value: string, max: number): string {
-  if (!value.trim()) return "اكتبي ميزانية الهدية";
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return "الميزانية أكبر من صفر";
-  if (n > max) return `الميزانية أكبر من ربحكِ على القطع المدفوعة (${max.toLocaleString("en-US")})`;
-  return "";
-}
-
-/** What is wrong with the profit she typed on a product, or "": above zero and within her ceiling on it. */
-export function profitProblem(value: string, line: ShowcaseLine): string {
-  if (!value.trim()) return "اكتبي ربحكِ في القطعة";
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return "الربح أكبر من صفر";
-  if (n > line.max_profit) return `أقصى ربح لكِ على هذا المنتج ${line.max_profit.toLocaleString("en-US")}`;
-  return "";
-}
-
 /** A new offer's id: the server accepts [a-z0-9-]{1,40}, so it is made, not typed. */
 export function newOfferId(existing: string[], now = Date.now(), random = Math.random()) {
   let id = "o-" + now.toString(36) + "-" + Math.floor(random * 1296).toString(36).padStart(2, "0");
@@ -415,11 +412,11 @@ export function newOfferId(existing: string[], now = Date.now(), random = Math.r
   return id.slice(0, 40);
 }
 
-/** Adds an offer, or replaces the one with its id. One offer of hers per product, twelve at most. */
+/** Adds an offer, or replaces the one with its id. One offer of hers per product (a copy still in draft aside), twelve at most. */
 export function saveOffer(draft: ShowcaseDraft, offer: ShowcaseOffer): { draft: ShowcaseDraft; refused?: string } {
   const offers = offersOf(draft);
-  if (offers.some((o) => o.id !== offer.id && o.product_id === offer.product_id)) {
-    return { draft, refused: "عرض واحد منكِ لكل منتج. عدّلي عرضه الحالي أو احذفيه أولاً." };
+  if (!offer.draft && offers.some((o) => o.id !== offer.id && !o.draft && o.product_id === offer.product_id)) {
+    return { draft, refused: "على هذا المنتج عرض منكِ. عدّليه أو احذفيه، أو احفظي هذا كمسوّدة." };
   }
   if (offers.some((o) => o.id === offer.id)) return { draft: { ...draft, offers: offers.map((o) => (o.id === offer.id ? offer : o)) } };
   if (offers.length >= SHOWCASE_LIMITS.offers) {
@@ -454,10 +451,15 @@ export function routineId(existing: string[], now = Date.now(), random = Math.ra
   return id.slice(0, 40);
 }
 
+const routineNameText = `اسم الروتين بين حرفين و${SHOWCASE_LIMITS.routineName} حرفاً.`;
+/** What is wrong with a routine's name, said at its field, or null. */
+export const routineNameProblem = (name: string): string | null =>
+  name.trim().length < 2 || name.trim().length > SHOWCASE_LIMITS.routineName ? routineNameText : null;
+
 /** Why a routine cannot be saved yet, in her words, or null. The same rules as the server's (showcase_routines). */
 export function routineProblem(routine: ShowcaseRoutine): string | null {
-  const name = routine.name.trim();
-  if (name.length < 2 || name.length > SHOWCASE_LIMITS.routineName) return `اسم الروتين بين حرفين و${SHOWCASE_LIMITS.routineName} حرفاً.`;
+  const name = routineNameProblem(routine.name);
+  if (name) return name;
   if (routine.note.trim().length > SHOWCASE_LIMITS.routineNote) return `وصف الروتين ${SHOWCASE_LIMITS.routineNote} حرفاً على الأكثر.`;
   if (routine.steps.length < 2) return "أضيفي خطوتين على الأقل.";
   if (routine.steps.length > SHOWCASE_LIMITS.routineSteps) return `${SHOWCASE_LIMITS.routineSteps} خطوات على الأكثر.`;

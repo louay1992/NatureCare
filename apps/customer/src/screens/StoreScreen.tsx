@@ -14,7 +14,7 @@ import { curve } from "@naturecare/ui/src/motion";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { WasPrice } from "@naturecare/ui/src/OfferPrice";
-import { ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
+import { CollectionCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
 import { routineTotals } from "@naturecare/ui/src/showcase";
 import type { AreaApi } from "../area";
 import { addRoutine } from "../cart";
@@ -147,7 +147,7 @@ function ListBody({ store, view, setView, actions, cart, marks, categories, foun
   );
 }
 
-const TITLE = 44;
+const TITLE = 44, COVER = 136;
 function Home({ store, cart, marks, actions, openList, openCart, categories, install, openInstall }: BodyProps) {
   const shelf = useShelf();
   const inCart = useInCart(cart);
@@ -173,7 +173,7 @@ function Home({ store, cart, marks, actions, openList, openCart, categories, ins
 }
 /** A shelf's height before it is drawn, so the page is as tall as it will be. */
 function heightOf(s: Shelf, shelf: ReturnType<typeof useShelf>) {
-  if (s.kind === "shelf") return TITLE + Math.ceil(s.entries.length / shelf.columns) * shelf.rowHeight;
+  if (s.kind === "shelf") return (s.cover ? COVER : TITLE) + Math.ceil(s.entries.length / shelf.columns) * shelf.rowHeight;
   if (s.kind === "recent") return TITLE + RECENT + 48;
   if (s.kind === "pins") return TITLE + s.pins.length * (PIN + gap.card);
   return TITLE + s.routine.steps.length * 72 + 140;
@@ -210,8 +210,12 @@ function ShelfView({ shelf: s, now, first, height, store, openList, actions, inC
   return (
     <Near height={height} now={now} testID={`section-${s.key}`}>
       {s.kind === "shelf" ? <>
-        <ShelfTitle side={side} title={s.title} label={`عرض كل ${s.title}، ${productsText(s.total)}`} all={s.total > s.entries.length ? () => openList(s.all.cat ? { cat: s.all.cat } : { sec: s.all.sec }) : undefined} />
-        <ProductGrid store={store} entries={s.entries} actions={actions} inCart={inCart} saved={saved} firstRows={first} />
+        {s.cover ? <View style={{ paddingHorizontal: side, paddingTop: 8, paddingBottom: 12 }}>
+          <Press onPress={() => openList({ sec: s.all.sec })} label={`${s.title}، ${productsText(s.total)}`} hint="يعرض المجموعة كاملة" testID={`open-${s.key}`} style={{ overflow: "hidden", justifyContent: "flex-start", ...leaf(round.panel) }}>
+            <CollectionCover title={s.title} note={`${productsText(s.total)} · عرض الكل`} image={pictureOf(s.cover.product)} testID={`cover-${s.key}`} />
+          </Press>
+        </View> : <ShelfTitle side={side} title={s.title} label={`عرض كل ${s.title}، ${productsText(s.total)}`} all={s.total > s.entries.length ? () => openList(s.all.cat ? { cat: s.all.cat } : { sec: s.all.sec }) : undefined} />}
+        {s.entries.length > 0 && <ProductGrid store={store} entries={s.entries} actions={actions} inCart={inCart} saved={saved} firstRows={first} />}
       </> : s.kind === "recent" ? <>
         <ShelfTitle side={side} title={s.title} all={s.entries.length > 4 ? () => openList({ sec: "recent" }) : undefined} />
         <Rail pad={side} gap={10} label={s.title}>

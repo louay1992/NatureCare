@@ -5,7 +5,7 @@ import type { Catalog, Entry } from "./catalog.ts";
 import { productOffers, storeSections, type OpenStore, type StoreRoutine } from "./model.ts";
 
 export type Shelf =
-  | { key: string; kind: "shelf"; title: string; entries: Entry[]; total: number; /** Opens whole: a section, or a category. */ all: { sec?: string; cat?: string } }
+  | { key: string; kind: "shelf"; title: string; entries: Entry[]; total: number; /** The product whose photo opens her collection. */ cover?: Entry; /** Opens whole: a section, or a category. */ all: { sec?: string; cat?: string } }
   | { key: string; kind: "pins"; title: string; pins: { entry: Entry; note: string }[] }
   | { key: string; kind: "recent"; title: string; entries: Entry[] }
   | { key: string; kind: "routine"; title: string; routine: StoreRoutine };
@@ -38,14 +38,15 @@ function rows(entries: Entry[], columns: number) {
 
 export function homeShelves(store: OpenStore, catalog: Catalog, { columns, recent, returning }: { columns: number; recent: string[]; returning: boolean }): Shelf[] {
   const out: Shelf[] = [], used = new Set<string>();
-  const shelf = (key: string, title: string, entries: Entry[], all: { sec?: string; cat?: string }, least = 2) => {
+  const shelf = (key: string, title: string, entries: Entry[], all: { sec?: string; cat?: string }, least = 2, cover?: Entry) => {
     if (entries.length < Math.min(least, 1)) return;
     const fresh = entries.filter((e) => !used.has(e.product.id));
     // What an earlier shelf showed is left out; a shelf with almost nothing new is not worth a second look.
-    if (fresh.length < least) return;
+    // The one she gave a cover stays: its cover opens the whole of it.
+    if (fresh.length < least && !cover) return;
     const shown = rows(fresh, columns);
     shown.forEach((e) => used.add(e.product.id));
-    out.push({ key, kind: "shelf", title, entries: shown, total: entries.length, all });
+    out.push({ key, kind: "shelf", title, entries: shown, total: entries.length, ...(cover ? { cover } : {}), all });
   };
   const section = (sec: string) => sectionEntries(store, catalog, sec, recent)!;
   const seen = recent.map((id) => catalog.byId.get(id)).filter((e): e is Entry => !!e);
@@ -64,7 +65,7 @@ export function homeShelves(store: OpenStore, catalog: Catalog, { columns, recen
   for (const s of storeSections(store)) {
     if (s.kind === "categories") { ranking(); const cat = s.key.slice("category:".length); if (lone && s.ids.length === 1) { alone.push(catalog.byId.get(s.ids[0])!); continue; } shelf(s.key, s.title, s.ids.map((id) => catalog.byId.get(id)!), { cat }, 1); }
     else if (s.kind === "routines") out.push({ key: s.key, kind: "routine", title: s.title, routine: s.routine });
-    else if (s.kind === "collections") shelf(s.key, s.title, s.ids.map((id) => catalog.byId.get(id)!), { sec: "c-" + s.key.slice("collection:".length) }, 1);
+    else if (s.kind === "collections") shelf(s.key, s.title, s.ids.map((id) => catalog.byId.get(id)!), { sec: "c-" + s.key.slice("collection:".length) }, 1, s.cover ? catalog.byId.get(s.cover) : undefined);
     else shelf(s.kind, SEC_TITLES[s.kind], section(s.kind).entries, { sec: s.kind }, 1);
   }
   ranking();

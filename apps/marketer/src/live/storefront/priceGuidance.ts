@@ -1,5 +1,4 @@
 import type { Catalog, Product } from "../model.ts";
-import type { Change } from "./personalPricePlan.ts";
 
 export type Band = [number | null, number, number];
 export type Rules = { revision: number; enabled: boolean; bands: Band[]; skip: string[]; categories: string[]; open: string[] };
@@ -76,32 +75,3 @@ export function equivalentSales(current: number, proposed: number, count: number
 }
 
 export type Decision = "keep" | "improve" | "skip";
-type Row = { name: string; change: Change; capped: boolean };
-export function batchAdvice(rules: Policy, rows: Row[], decision: Decision) {
-  const counts = { normal: 0, high: 0, veryHigh: 0, exempt: 0 };
-  const applied: Change[] = [];
-  const reviewed = rows.map(row => {
-    const c = row.change;
-    const advice = assess(rules, { ...c, category_id: "" }, c.amount);
-    counts[advice?.grade ?? "exempt"]++;
-    const flagged = !!advice && advice.grade !== "normal";
-    const amount = flagged && decision === "improve" ? advice.proposed : c.amount;
-    const omit = (flagged && decision === "skip") || amount === c.previous;
-    if (!omit) applied.push({ ...c, amount });
-    return { ...row, advice, flagged, amount, omit };
-  });
-  return { reviewed, applied, counts, replacements: applied.filter(r => r.previous != null).length };
-}
-
-export function auditPrices(rules: Policy, products: Product[], saved: Record<string, number>, evidence?: Evidence) {
-  return products.flatMap(product => {
-    const amount = saved[product.id];
-    if (amount == null) return [];
-    const before = evidence?.bases?.[product.id];
-    const changed = !!before && before[1] === amount && before[0] !== product.price;
-    const stale = amount > product.max_profit;
-    const advice = assess(rules, product, amount);
-    const high = !!advice && advice.grade !== "normal";
-    return [{ product, amount, before: changed ? before[0] : null, stale, advice, high, changed }];
-  });
-}

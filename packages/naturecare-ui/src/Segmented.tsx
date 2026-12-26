@@ -3,13 +3,14 @@
 // it. More options, or long labels, wrap into chips instead of squeezing Arabic words. Reduced motion lands at once.
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, View, type ViewStyle } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import { ease, native } from "./motion";
 import { useReduceMotion, useUITheme } from "./theme";
 import { rtlRow, T, touch } from "./internal";
 
 export type SegmentOption<K extends string> = { key: K; label: string; accessibilityLabel?: string; testID?: string; disabled?: boolean };
 
-export function Segmented<K extends string>({ label, options, value, onChange, disabled, testID, onDark, maxInTrack = 3, dense, shape }: {
+export function Segmented<K extends string>({ label, options, value, onChange, disabled, testID, onDark, maxInTrack = 3, dense, check, shape }: {
   /** The group's accessible name. */
   label: string;
   options: SegmentOption<K>[];
@@ -24,6 +25,8 @@ export function Segmented<K extends string>({ label, options, value, onChange, d
   /** A slimmer track for a pinned header (40dp segments): the track's own padding still answers a tap, so each
    * segment keeps a 48dp target. */
   dense?: boolean;
+  /** A drawn check beside the chosen label, so the choice never rests on colour alone (the pricing plans). */
+  check?: boolean;
   /** The app's own corners for the track and the pill in it (the customer app's leaf); round ends without it. */
   shape?: { track: ViewStyle; pill: ViewStyle };
 }) {
@@ -51,15 +54,19 @@ export function Segmented<K extends string>({ label, options, value, onChange, d
           transform: [{ translateX: at.interpolate({ inputRange: [0, last], outputRange: [0, -last * segment] }) }] }} />
       )}
       {options.map((option, i) => (
-        <SegmentButton key={option.key} option={option} index={i} at={at} wrap={wrap} count={options.length} active={i === index} onDark={onDark} dense={dense} corners={shape?.pill}
+        <SegmentButton key={option.key} option={option} index={i} at={at} wrap={wrap} count={options.length} active={i === index} onDark={onDark} dense={dense} check={check} corners={shape?.pill}
           disabled={disabled || option.disabled} onPress={() => { if (i !== index) onChange(option.key); }} />
       ))}
     </View>
   );
 }
 
-function SegmentButton<K extends string>({ option, index, at, wrap, count, active, disabled, onDark, dense, corners, onPress }: {
-  option: SegmentOption<K>; index: number; at: Animated.Value; wrap: boolean; count: number; active: boolean; disabled?: boolean; onDark?: boolean; dense?: boolean; corners?: ViewStyle; onPress: () => void;
+function Mark({ color }: { color: string }) {
+  return <Svg width={15} height={15} viewBox="0 0 24 24" aria-hidden><Path d="M5 12.5 L10 17.5 L19 7" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>;
+}
+
+function SegmentButton<K extends string>({ option, index, at, wrap, count, active, disabled, onDark, dense, check, corners, onPress }: {
+  option: SegmentOption<K>; index: number; at: Animated.Value; wrap: boolean; count: number; active: boolean; disabled?: boolean; onDark?: boolean; dense?: boolean; check?: boolean; corners?: ViewStyle; onPress: () => void;
 }) {
   const theme = useUITheme();
   const on = at.interpolate({ inputRange: [index - 1, index, index + 1], outputRange: [0, 1, 0], extrapolate: "clamp" });
@@ -77,7 +84,10 @@ function SegmentButton<K extends string>({ option, index, at, wrap, count, activ
         flexGrow: 1, minWidth: count === 4 ? "45%" : "30%", minHeight: touch, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, ...corners, alignItems: "center", justifyContent: "center",
         backgroundColor: active ? theme.brandFill ?? theme.brand : theme.brandSoft, opacity: disabled ? 0.45 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
       })}>
-        <T size={14} bold center numberOfLines={2} color={active ? theme.onBrand : theme.brand}>{option.label}</T>
+        <View style={[rtlRow, { gap: 5, justifyContent: "center" }]}>
+          {check && active && <Mark color={theme.onBrand} />}
+          <T size={14} bold center numberOfLines={2} color={active ? theme.onBrand : theme.brand} style={{ flexShrink: 1 }}>{option.label}</T>
+        </View>
       </Pressable>
     );
   }
@@ -87,8 +97,9 @@ function SegmentButton<K extends string>({ option, index, at, wrap, count, activ
       {/* Stretched, never shrink-wrapped: Android measured the bold Arabic word narrower than it draws and dropped its last
           letter onto a hidden line («الشهر» → «الشه», owner's review, 8 December 2026). */}
       <Animated.View style={{ opacity: off, alignSelf: "stretch" }}><T size={14} bold center numberOfLines={2} color={idle} style={{ alignSelf: "stretch" }}>{option.label}</T></Animated.View>
-      <Animated.View pointerEvents="none" style={{ position: "absolute", left: 6, right: 6, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", opacity: on }}>
-        <T size={14} bold center numberOfLines={2} color={chosen} style={{ alignSelf: "stretch" }}>{option.label}</T>
+      <Animated.View pointerEvents="none" style={[rtlRow, { position: "absolute", left: 6, right: 6, top: 0, bottom: 0, gap: 3, alignItems: "center", justifyContent: "center", opacity: on }]}>
+        {check && <Mark color={chosen} />}
+        <T size={14} bold center numberOfLines={2} color={chosen} style={{ flexShrink: 1 }}>{option.label}</T>
       </Animated.View>
     </Pressable>
   );

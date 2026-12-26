@@ -144,7 +144,7 @@ export function PriceCheck({ t }: { t: Tools }) {
           {offset + 8 < list.length && (
             <Button variant="ghost" title="التالي" onPress={() => skip(offset + 8)} />
           )}
-          <Button title="فتح التسعير لاختيار النطاق والتأكيد" onPress={() => t.desk.openPricing("help")} />
+          <Button title="فتح التسعير لاختيار النطاق والتأكيد" onPress={() => t.desk.openPricing()} />
         </>
       )}
     </>

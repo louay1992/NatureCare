@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyCart, lineFor, lineKey } from "../src/cart.ts";
-import { answeredAttempt, attemptAfterSignOut, orderedOf, sameLines, draftStillFits, heldOf, lostAmong, attemptFor, cartAfterOrder, cartWithout, quoteKey, sentLines, editedSince, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, meetCart, quoteSaving, reasonThen, serverItems,
+import { answeredAttempt, attemptAfterSignOut, orderedOf, sameLines, draftStillFits, heldOf, lostAmong, attemptFor, cartAfterOrder, cartWithout, quoteDrifts, quoteKey, sentLines, editedSince, cartFromServer, keepAttempt, lostOrder, readAttempt, checkContact, contactPayload, deliveryOptions, differences, mergeCarts, meetCart, quoteSaving, reasonThen, serverItems,
   syrianMobile, type ContactForm, type QuoteAnswer } from "../src/checkout.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
 
@@ -237,4 +237,16 @@ test("what her offers saved her on an order: struck lines, free pieces, the thre
   ] };
   assert.equal(quoteSaving(quote), 6000 + 4000 + 10700 + 5000);
   assert.equal(quoteSaving({ ...quote, discount: 0, delivery: { ...delivery, discount: 0 }, lines: [quote.lines[2]] }), 0);
+});
+
+test("a quote that prices the cart otherwise than the store she sees asks for the store again", () => {
+  const cart = [{ product_id: "p", option_id: null, qty: 2, price: 50, name: "زيت", offer: { free: true, label: "١+١", buy: 1 } }];
+  const line = (o: object) => ({ product_id: "p", option_id: null, name: "زيت", qty: 2, unit_price: 50, line_total: 100, ...o }) as never;
+  const free = line({ free: true, qty: 1, unit_price: 0, line_total: 0 });
+  assert.equal(quoteDrifts(cart, [line({}), free]), false);
+  assert.equal(quoteDrifts(cart, [line({ unit_price: 55, line_total: 110 }), free]), true, "a new price");
+  assert.equal(quoteDrifts([{ ...cart[0], offer: undefined }], [line({})]), false);
+  assert.equal(quoteDrifts(cart, [line({})]), true, "the free piece is no longer there");
+  assert.equal(quoteDrifts([{ ...cart[0], offer: { free: true, label: "٣+١", buy: 3 } }], [line({})]), false, "two pieces do not reach it");
+  assert.equal(quoteDrifts(cart, [line({ line_total: 75, company_offer: { title: "نصف" } }), free]), false, "NatureCare's own offers are the quote's to add");
 });
