@@ -365,6 +365,26 @@ const fixture=`
    await context.close();
   }
 
+  // ---------- Wide desktop ----------
+  // The page fills the screen (owner, 26 December 2026): the same small gutter on both sides at every desktop width,
+  // level with the top bar, in lists and in the sections that used to have a cap of their own.
+  for(const width of [1366,1600,2048,2560]){
+   const {context,page,errors}=await open({width,height:1000});
+   for(const route of ['home','orders','followups','teams','catalogue']){
+    await page.goto(origin+'/console#'+route);
+    await page.waitForFunction(r=>location.hash==='#'+r&&document.querySelector('#page')?.children.length>0,route);
+    const gap=await page.evaluate(()=>{
+     const area=document.querySelector('.workspace-body').getBoundingClientRect(),body=document.querySelector('#page').getBoundingClientRect(),bar=getComputedStyle(document.querySelector('.topbar'));
+     return {left:Math.round(body.left-area.left),right:Math.round(area.right-body.right),bar:[parseFloat(bar.paddingLeft),parseFloat(bar.paddingRight)]};
+    });
+    assert.ok(gap.left<=24&&gap.right<=24,`${width} ${route}: the page fills the screen (left ${gap.left}, right ${gap.right})`);
+    assert.ok(gap.bar.every(v=>v<=24),`${width} ${route}: the top bar lines up with the page (${gap.bar})`);
+    await noSideScroll(page,width+' '+route);
+   }
+   assert.deepEqual(errors,[]);
+   await context.close();
+  }
+
   // ---------- Phone in landscape and tablet ----------
   // Between the phone and the desktop the console keeps its sidebar and opens records as a dialog; both must fit.
   for(const viewport of [{width:844,height:390},{width:768,height:1024}]){
@@ -447,6 +467,6 @@ const fixture=`
    assert.ok(errors.length<=1);
    await context.close();
   }
-  console.log('console app shell: phone (390, 320), reduced motion and slow network, desktop (1440, 1920), phone landscape and tablet (844, 768), manifest and resilience passed');
+  console.log('console app shell: phone (390, 320), reduced motion and slow network, desktop (1440, 1920), full width (1366 to 2560), phone landscape and tablet (844, 768), manifest and resilience passed');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
