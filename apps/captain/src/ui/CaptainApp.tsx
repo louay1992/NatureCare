@@ -141,7 +141,8 @@ import { privateQtyMax } from "../domain/offers";
 import { randomUUID } from "expo-crypto";
 import { useRoundUpdates } from "../services/useRoundUpdates";
 import { useCaptain } from "../services/useCaptain";
-import { api, ConflictError } from "../services/api";
+import { LaunchIntro } from "../../../../packages/naturecare-ui/intro/Launch";
+import { api, client as introClient, ConflictError } from "../services/api";
 import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, RevisionSheet, WhatsAppSheet } from "./OpsSheets";
 import { ManagedPaymentSheet } from "./ManagedPaymentSheet";
 import { PaymentConfirmSheet, PaymentMethodSheet } from "./PaymentSheets";
@@ -477,6 +478,7 @@ function AppContent() {
   // is covered (15 s otherwise, as before).
   const liveExpress = useLiveExpress();
   const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || overlay?.kind==="details" || overlay?.kind==="door" || !!confirmation?.delivery || overlay?.kind==="call-result") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
+  const [introTouched, setIntroTouched] = React.useState(false);
   const latestChanges=useRoundUpdates(data,customerReplies||undefined);
   const [areaFocus,focusArea]=useState("");
   const [deliveryState,setDeliveryState]=useState({visible:deliveryVisible,owner:settingsOwner,filter,initial:{x:0,y:0}});
@@ -3142,6 +3144,7 @@ function AppContent() {
       <View
         ref={root}
         collapsable={false}
+        onTouchStart={() => setIntroTouched(true)}
         testID={"captain-theme-" + prefs.theme}
         style={{
           flex: 1,
@@ -3741,6 +3744,10 @@ function AppContent() {
             onOpen={() => navigate("incentives")}
           />
         )}
+        {!config.quickPreview && <LaunchIntro app="captain" client={introClient}
+          waiting={model.loading || model.opening || model.gate === "checking"}
+          blocked={!!(introTouched || model.stopped || (model.gate && model.gate !== "checking") || bioLocked ||
+            overlay || confirmation || updatePrompt || updates.downloading || updates.installing || work.some(o=>o.status==="in_delivery"))} />}
         {bioLocked && data && (
           <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 100, elevation: 100 }}>
             <BiometricGate
