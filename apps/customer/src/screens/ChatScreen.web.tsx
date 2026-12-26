@@ -9,6 +9,7 @@ import { replyHoursText, type OpenStore } from "../model";
 import { orderLabel, orderPrompts, peekOrder, takeOrder } from "../orderChat";
 import { stageTag } from "../orders";
 import { useStorePhoto } from "../ui";
+import { NextBatch } from "../v3/NextBatch";
 import { I } from "../v3/I";
 import { CartIcon } from "./OrderArt";
 import { ChatLog, Product, Quotation } from "./ChatLog.web";
@@ -53,7 +54,7 @@ function Picker({ store, select, close }: { store: OpenStore; select: (entry: En
         </button>;
       })}</div>
       {!matches.length && <p>لم نجد منتجاً بهذا الاسم.</p>}
-      {size < matches.length && <button className="subtle wide" onClick={() => setSize(n => n + 18)}>عرض المزيد</button>}
+      {size < matches.length && <NextBatch remaining={matches.length - size} reveal={() => setSize(n => n + 18)} />}
     </>}
   </dialog>;
 }

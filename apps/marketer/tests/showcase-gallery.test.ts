@@ -1,6 +1,8 @@
 // «معرض الزبائن» on the products gallery (owner, 15 December 2026): the catalogue her customers see, her prices on the
 // cards, her picks and collections as rails, her category order, and the bulk pricing of a category.
 import { test } from "node:test";
+import { customerPreview } from "../src/live/showcase/customerPreview.ts";
+import type { ShowcaseState } from "../../../packages/naturecare-ui/src/showcase.ts";
 import assert from "node:assert/strict";
 import type { Catalog, Product } from "../src/live/model.ts";
 import { moveCategory, showcaseGallery } from "../src/live/showcase/showcaseGalleryModel.ts";
@@ -86,4 +88,19 @@ test("a category moves one place in the order she sees, and stays put at either 
   assert.deepEqual(moveCategory(["oil"], all, "oil", -1), ["oil"]);
   assert.deepEqual(moveCategory(["oil"], all, "empty", 1), ["oil"]);
   assert.deepEqual(moveCategory(["oil"], all, "skin", 1), ["oil", "empty", "skin"]);
+});
+
+test("the interactive preview contains only visible products, customer prices and permitted offers", () => {
+  const snapshot = { products: lines, draft_revision: 9, offer_checks: [{ id: "valid", status: "ok" }, { id: "paused", status: "ok" }],
+    draft: { ...draft, offers: [
+      { id: "valid", kind: "discount", product_id: "rose", discount_type: "amount", discount_value: 5, ends_at: null },
+      { id: "paused", kind: "bundle", product_id: "argan", paused: true, buy_qty: 2, ends_at: null },
+    ] } } as unknown as ShowcaseState;
+  const data = customerPreview(catalog, snapshot, false);
+  assert.equal(data.edit, false);
+  assert.deepEqual(data.store.products.map(p => [p.id, p.price]), [["rose", 110], ["argan", 100]]);
+  assert.deepEqual(data.store.categories.map(c => c.id), ["oil", "skin"]);
+  assert.deepEqual(data.store.offers.map(o => o.id), ["valid"]);
+  assert.deepEqual(data.store.collections[0].product_ids, ["rose"]);
+  assert.doesNotMatch(JSON.stringify(data), /profit|musk|soap|offer_checks|session|published_revision/);
 });

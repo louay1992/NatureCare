@@ -50,6 +50,21 @@
   let byId = {}; products.forEach(function (p) { byId[p.id] = p; });
   let argan = products[15], sun = products[0], serum = products[8];
   let OFFERS = [argan, products[24], products[2]].map(function (p, k) { let cut = [10, 15, 20][k]; return { id: "off" + k, kind: "discount", product_id: p.id, offer_price: Math.round(p.price * (100 - cut) / 100 / 500) * 500, discount_type: "percent", discount_value: cut }; });
+  if (window.ncPreviewCollection) {
+    const sample = art => products.find(p => p._art === art);
+    const example = (art, kind, days, details) => ({
+      id: uid("008", art), product_id: sample(art).id, kind, ...details,
+      ...(days ? { ends_at: new Date(Date.now() + days * 86400000).toISOString() } : {}),
+    });
+    OFFERS = [
+      example(71, "discount", 7, { discount_type: "percent", discount_value: 20 }),
+      example(15, "discount", 14, { discount_type: "amount", discount_value: Math.min(300, sample(15).price / 2) }),
+      example(163, "gift", 20, { buy_qty: 1, gift_product_id: sample(23).id, gift_qty: 1 }),
+      example(155, "bundle", 31, { buy_qty: 1 }),
+      example(35, "bundle", 60, { buy_qty: 2 }),
+      example(23, "bundle", 0, { buy_qty: 3 }),
+    ];
+  }
   let THRESHOLD = { min: 400000, kind: "percent", title: "خصم السلة", value: 10, free_delivery: false };
   let AREAS = [["دمشق", [["المزة", 15000], ["المالكي", 15000], ["كفرسوسة", 15000], ["باب توما", 18000], ["برزة", 20000]]], ["ريف دمشق", [["جرمانا", 22000], ["صحنايا", 25000], ["التل", 28000]]]];
   let PLACES = { door_fee: 5000, provinces: AREAS.map(function (p, i) { return { id: uid("004", i + 1), name: p[0], areas: p[1].map(function (a, k) { return { id: uid("005", (i + 1) * 10 + k), name: a[0], fee: a[1], door: true, served: a[0] !== "التل", fulfillment: "delivery" }; }) }; }) };
@@ -82,7 +97,8 @@
   let quotes = {}, codes = {}, tokens = {};
   let priceOf = function (code, p, option) {
     let o = option && p.options.filter(function (x) { return x.id === option; })[0], base = o ? o.price : p.price, off = code === FULL && OFFERS.filter(function (f) { return f.product_id === p.id; })[0];
-    return { now: off ? Math.round(base * (100 - off.discount_value) / 100 / 500) * 500 : base, regular: base, off: off, option: o };
+    const cut = off && off.kind === "discount" ? (off.discount_type === "amount" ? off.discount_value : Math.round(base * off.discount_value) / 100) : 0;
+    return { now: base - cut, regular: base, off: cut ? off : null, option: o };
   };
   function quote(b) {
     let area = null; PLACES.provinces.forEach(function (p) { p.areas.forEach(function (a) { if (a.id === b.p_area) area = a; }); });
@@ -94,6 +110,12 @@
       if (x.off) { l.regular_unit_price = x.regular; l.offer = { id: x.off.id, kind: "seller_discount", title: "عرض " + STORES[b.p_code].name }; }
       return l;
     });
+    if (b.p_code === FULL) for (const deal of OFFERS) {
+      if (deal.kind === "discount" || (deal.ends_at && Date.parse(deal.ends_at) <= Date.now())) continue;
+      const paid = b.p_items.filter(i => i.product_id === deal.product_id).reduce((n,i) => n+i.qty, 0);
+      const qty = Math.floor(paid / deal.buy_qty), gift = byId[deal.gift_product_id || deal.product_id];
+      if (qty && gift?.available) lines.push({ qty, free: true, name: gift.name, product_id: gift.id, unit_price: 0, line_total: 0 });
+    }
     let sum = lines.reduce(function (s, l) { return s + l.line_total; }, 0), door = b.p_options && b.p_options.delivery_mode === "door" ? PLACES.door_fee : 0;
     let cut = b.p_code === FULL && sum >= THRESHOLD.min ? Math.round(sum * THRESHOLD.value / 100) : 0;
     let out = { status: "ok", lines: lines, items_total: sum, discount: cut, total: sum - cut + area.fee + door, payment_method: "cash",
