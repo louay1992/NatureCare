@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { liveBus, watchReading } from "../src/services/liveBus.ts";
+import { liveBus, watchReading, watchPayment, withPaymentSignals } from "../src/services/liveBus.ts";
 import { liveScope, ownsRead, checkOrderBase, changedNotice } from "../src/services/liveRead.ts";
 import { roundUpdates } from "../src/domain/round-updates.ts";
 import type { Snapshot, Order } from "../src/domain/types.ts";
@@ -81,4 +81,21 @@ test("replayed notices and read marks leave scanners alone while new links and d
   assert.equal(changedNotice(notice, { ...notice, read_by: ["me"] }), false);
   assert.ok(changedNotice(notice, { ...notice, body: "approved" }));
   assert.ok(changedNotice(notice, { ...notice, inventory_invoice_id: "other" }));
+});
+
+test("captain payments reuse the existing private transport without changing other signals", () => {
+  let payload!: (data: { kind: string; id: null; revision: null }) => void;
+  let reads = 0, orders = 0, left = 0;
+  const transport = withPaymentSignals({
+    join(topic, handlers) { payload = handlers.signal as typeof payload; return topic; },
+    leave() { left++; },
+  });
+  const stop = watchPayment(() => reads++);
+  const room = transport.join("captain:local", { signal() { orders++; }, status() {} });
+  payload({ kind: "tsa", id: null, revision: null });
+  payload({ kind: "order", id: null, revision: null });
+  stop();
+  payload({ kind: "tsa", id: null, revision: null });
+  transport.leave(room);
+  assert.deepEqual([reads, orders, left], [1, 1, 1]);
 });

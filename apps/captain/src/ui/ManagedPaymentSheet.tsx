@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import * as Clipboard from "expo-clipboard";
 import makeQr from "qrcode-generator";
+import { watchPayment } from "../services/liveBus";
 import { ShamCashPayment, type TsaIntent } from "@naturecare/ui/src/ShamCashPayment";
 import { creditedAmount } from "@naturecare/ui/src/shamCash";
 import { Landing } from "@naturecare/ui";
@@ -138,7 +139,7 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
       <NatureLogoLoader variant="fetch" size={58} label="جارٍ التحقق من طلب الدفع" />
       <Text accessibilityLiveRegion="polite">{creating ? "جارٍ تجهيز رمز الدفع…" : "نراجع حالة الحوالة…"}</Text>
     </View> : <>
-      {intent && !(canStart && seen === intent.id) && <ShamCashPayment key={intent.id} intent={intent} captain hidden={hidden}
+      {intent && !(canStart && seen === intent.id) && <ShamCashPayment key={intent.id} watch={simulation ? undefined : watchPayment} intent={intent} captain hidden={hidden}
         copy={copy} paste={Clipboard.getStringAsync} matrix={matrix}
         request={async (action, input) => {
           if (readonly || input.id !== intent.id) throw Error();
