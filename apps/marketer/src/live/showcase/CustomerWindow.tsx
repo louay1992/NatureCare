@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { Modal, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ToastLayer } from "@naturecare/ui";
 import { WebView } from "react-native-webview";
 import { Button } from "../../design/kit";
 import { isTool, type PreviewProps } from "./customerPreview";
@@ -27,6 +28,7 @@ export function CustomerWindow({ build, edit, action }: PreviewProps) {
             else if (edit && isTool(key)) { close(); action(key); }
           }} />
       </SafeAreaView>
+      <ToastLayer />
     </Modal>}
   </>;
 }
