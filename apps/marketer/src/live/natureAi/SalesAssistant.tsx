@@ -29,7 +29,7 @@ export type Props = {
   ) => void;
   viewOrder: (id: string) => void;
   viewProduct: (id: string) => void;
-  openPricing: (mode: "help" | "quick" | "manual" | "uniform", proposal?:import("../storefront/guidedPricing").ReviewProposal) => void;
+  openPricing: (proposal?: import("../storefront/guidedPricing").ReviewProposal) => void;
   design: (id: string) => void;
   sales: Sales;
   supervisor: boolean;

@@ -76,7 +76,7 @@ function Guide({ desk, run, busy }: { desk: Day; run: Run; busy: boolean }) {
           <Button
             title="تسعير المنتجات · الأرباح المحفوظة"
             disabled={busy}
-            onPress={() => open(() => desk.openPricing("help"))}
+            onPress={() => open(() => desk.openPricing())}
           />
           <Button
             title="كشف المحفظة"
@@ -109,7 +109,7 @@ function Guide({ desk, run, busy }: { desk: Day; run: Run; busy: boolean }) {
         <Button
           title="ساعديني بالتسعير"
           disabled={busy}
-          onPress={() => open(() => desk.openPricing("help"))}
+          onPress={() => open(() => desk.openPricing())}
         />
       ) : dest === "products" ? (
         <Button title="افتحي المعرض" disabled={busy} onPress={() => open(desk.openProducts)} />
@@ -223,7 +223,7 @@ function Detail({
               title="راجعي التسعير"
               variant="secondary"
               disabled={busy}
-              onPress={() => verify(() => desk.openPricing("help"))}
+              onPress={() => verify(() => desk.openPricing())}
             />
           )}
           {desk.canDesign(ev.id) && (

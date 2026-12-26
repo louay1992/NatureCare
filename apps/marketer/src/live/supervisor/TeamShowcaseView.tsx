@@ -15,7 +15,6 @@ import { supervisor } from "./data";
 import { ScreenHeader } from "./parts";
 
 const noProfits: Record<string, number> = {};
-const nothing = async () => {};
 
 export function TeamShowcaseView({ team, member, name, catalog, hidden, onBack, registerBack }: {
   team: string; member: string; name: string; catalog?: Catalog; hidden: boolean; onBack: () => void;
@@ -41,7 +40,7 @@ export function TeamShowcaseView({ team, member, name, catalog, hidden, onBack, 
   );
   return (
     <View style={{ flex: 1 }} testID="team-showcase-view">
-      <ShowcaseEntry catalog={catalog} profits={noProfits} saveProfit={nothing} hideAmounts={hidden} onBack={onBack}
+      <ShowcaseEntry catalog={catalog} profits={noProfits} hideAmounts={hidden} onBack={onBack}
         registerBack={registerBack} viewer={viewer} />
     </View>
   );

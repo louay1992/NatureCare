@@ -115,6 +115,23 @@ export function ShowcaseCover({ name, bio, welcome, cover, status, photo, avatar
   );
 }
 
+/** A collection opened by the photo she chose for it: the picture beside its name. The words keep their own ground, so they
+ *  read whatever the picture is. */
+export function CollectionCover({ title, note, image, testID }: { title: string; note?: string; image?: string; testID?: string }) {
+  const theme = useUITheme();
+  return (
+    <View testID={testID} style={[rtlRow, { minHeight: 116, borderRadius: theme.radius.lg, borderCurve: "continuous", overflow: "hidden", backgroundColor: theme.brandSoft } as ViewStyle]}>
+      <View style={{ flex: 1, minWidth: 0, padding: 16, gap: 2 }}>
+        <T size={19} bold color={theme.brand} accessibilityRole="header">{title}</T>
+        {!!note && <T size={13} color={theme.inkSoft}>{note}</T>}
+      </View>
+      <View style={{ width: 132, alignSelf: "stretch", backgroundColor: "#ffffff" }}>
+        {!!image && <Image source={{ uri: image }} resizeMode="contain" accessibilityIgnoresInvertColors style={{ position: "absolute", top: 6, right: 6, bottom: 6, left: 6 }} />}
+      </View>
+    </View>
+  );
+}
+
 /** The width of one tile in a grid that fills `width` with `gap` between tiles: two on a phone, more as it widens. */
 export function tileColumns(width: number) {
   return width >= 1100 ? 5 : width >= 840 ? 4 : width >= 560 ? 3 : 2;

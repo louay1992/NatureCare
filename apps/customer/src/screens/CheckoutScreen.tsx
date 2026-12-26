@@ -23,7 +23,7 @@ import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { AccountError, newKey, orderAnswer, orderView, quoteOrder, readPlaces, sessionUser, storedUser, submitOrder, type Places, type QuoteReply, type SubmitReply } from "../account";
 import { cartCount, changeText, lineKey, readCart, type Cart, type CartLine } from "../cart";
-import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, draftStillFits, editedSince, heldOf, leftAfter, lostOrder, orderedOf, quoteKey, quoteSaving, reasonThen, sameLines,
+import { attemptFor, checkContact, contactPayload, deliveryOptions, differences, draftStillFits, editedSince, heldOf, leftAfter, lostOrder, orderedOf, quoteDrifts, quoteKey, quoteSaving, reasonThen, sameLines,
   serverItems, sentLines, type Attempt, type ContactErrors, type ContactForm, type LostAttempt, type QuoteAnswer, type SentAttempt, type ServerItem } from "../checkout";
 import { testOrders } from "../config";
 import { orderLeaves } from "../cartSync";
@@ -179,7 +179,8 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
 
   // Something in her cart left the store since it was read: read it again once for this request. The cart then sets the
   // line aside, says so, and the rest is quoted on its own.
-  const gone = !fixed && quote?.status === "unavailable";
+  // The same when it is priced otherwise than she saw it: the cart then names the price or the offer that moved.
+  const gone = !fixed && (quote?.status === "unavailable" || (quote?.status === "ok" && quoteDrifts(cart.cart.lines.filter((l) => !cart.soldOut.includes(lineKey(l))), quote.lines)));
   const refreshedFor = useRef("");
   useEffect(() => {
     if (!gone || refreshedFor.current === request) return;

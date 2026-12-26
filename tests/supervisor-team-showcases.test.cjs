@@ -76,7 +76,7 @@ test('supervisor | team showcases',async t=>{
 });
 
 // «أثر تسعيري على الزبون» counts only what customers see now: the published version of an active showcase, its visible
-// products and options, at their frozen profits and today's prices. Profits saved for a later publish are shown apart.
+// products and options, at her saved profits and today's prices. What each draft would add or hide is shown apart.
 test('supervisor | price impact on the published showcases of her team',async t=>{
  const c=await company('tprice');
  try{
@@ -102,7 +102,7 @@ test('supervisor | price impact on the published showcases of her team',async t=
   await profits('Nour',[[ROSE,22]]);await c.call('Nour','select showcase_open()');
   // Rana published, then stopped her showcase.
   await profits('Rana',[[ROSE,10]]);await publish('Rana');await c.call('Rana','select showcase_set_status($1)',['paused']);
-  // After publishing, Mira saves a new Rose profit and hides Oil in her draft; neither reaches her customers yet.
+  // After publishing, Mira saves a new Rose profit, which her customers pay at once, and hides Oil in her draft only.
   await profits('Mira',[[ROSE,8]]);
   const draft=await c.call('Mira','select showcase_open()');
   await c.call('Mira','select showcase_save($1::jsonb,$2)',[JSON.stringify({...draft.draft,hidden:[OIL]}),draft.draft_revision]);
@@ -113,15 +113,15 @@ test('supervisor | price impact on the published showcases of her team',async t=
   };
   const row=(list,p)=>list.find(r=>r.id===p);
 
-  await t.test('only published, active showcases count: never published, stopped and later profits stay out',async()=>{
+  await t.test('only published, active showcases count: never published and stopped ones stay out, at the prices customers pay now',async()=>{
    const up=await impact(15), rose=row(up.products,ROSE), oil=row(up.products,OIL);
    assert.equal(up.warn,10);
-   // Mira (Rose 115 and pink 132) and Sara (Rose 132; her pink is above its ceiling). Not Nour, not Rana, not Mira's 8.
+   // Mira (Rose 118 and pink 132) and Sara (Rose 132; her pink is above its ceiling). Not Nour, not Rana.
    assert.equal(rose.members,2);
    assert.deepEqual([rose.before,rose.after],[110,115]);
-   assert.deepEqual(rose.customer_before,{min:115,max:132});
-   assert.deepEqual(rose.customer_after,{min:120,max:137});
-   assert.deepEqual([rose.withdrawn,rose.partial,rose.rise,rose.warn],[0,0,4.35,false]);
+   assert.deepEqual(rose.customer_before,{min:118,max:132});
+   assert.deepEqual(rose.customer_after,{min:123,max:137});
+   assert.deepEqual([rose.withdrawn,rose.partial,rose.rise,rose.warn],[0,0,4.24,false]);
    // Oil is still on Mira's published showcase (she hid it only in her draft): 55 and 3, then 58 (whole liras) and 3.
    assert.equal(oil.members,1);
    assert.deepEqual([oil.customer_before,oil.customer_after,oil.rise],[{min:58,max:58},{min:61,max:61},5.17]);
@@ -143,15 +143,15 @@ test('supervisor | price impact on the published showcases of her team',async t=
    const down=await impact(5), rose=row(down.products,ROSE);
    // The ceiling falls to 21: Sara's Rose (22) leaves her showcase, and Mira's pink (22) leaves while her red stays.
    assert.deepEqual([rose.members,rose.withdrawn,rose.partial],[2,1,1]);
-   assert.deepEqual(rose.customer_after,{min:110,max:110});
-   assert.equal(rose.rise,-4.35);
+   assert.deepEqual(rose.customer_after,{min:113,max:113});
+   assert.equal(rose.rise,-4.24);
    assert.deepEqual([down.summary.withdrawn,down.summary.withdrawn_members,down.summary.partial],[1,1,1]);
    const later=row(down.draft.products,ROSE);
    assert.deepEqual([later.members,later.withdrawn,later.partial],[3,2,1]);
   });
 
   await t.test('the warning is for a rise above the administration\'s limit: at the limit no warning, above it a warning',async()=>{
-   // Oil's customers pay 5.17% more, Rose's 4.35% at most.
+   // Oil's customers pay 5.17% more, Rose's 4.24% at most.
    await c.as('admin');await c.save('limits',null,{min:5,max:15,customer_rise_warn:5.17});
    const at=await impact(15);
    assert.deepEqual([row(at.products,OIL).warn,row(at.products,ROSE).warn,at.summary.rising],[false,false,0]);

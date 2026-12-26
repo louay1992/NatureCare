@@ -1,29 +1,25 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { ArrowRight, BookMarked, Check, Percent, Pin, PinOff, Sparkles } from "lucide-react-native";
+import { BookMarked, Pin, PinOff, Sparkles } from "lucide-react-native";
 import { ScreenTransition, Segmented } from "@naturecare/ui";
 import { Tool } from "../storefront/PricingTool";
 import { Banner, Button, Card, Txt } from "../../design/kit";
 import { useCorners, usePalette, useTextScale } from "../../design/Theme";
-import { font, radius, space } from "../../design/tokens";
+import { font, space } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
 import { maskAmounts } from "../storefront/noticePresentation";
 import { Line } from "./parts";
 import { shownMoney } from "./overview";
-import { PricingBandRates } from "./PricingBandRates";
-import type { PinMode, PricingBook, PricingPlan, PricingPreview } from "./pricing";
-import { categoryName, pinDetails, pinExample, pinLabels, priceScope, ruleText, savedEffects, type PinChange } from "./pricingWorkspace";
+import type { Origin } from "../pricing/Window";
+import type { PinChange, PinMode, PricingBook } from "./pricing";
+import { pinDetails, pinExample, pinLabels, priceScope } from "./pricingWorkspace";
 
-/** Pinned to the gallery's current category, never to a text search or a visible subset of products. */
-export function PricingTools({ book, category, onStart, onPin, onTemplates, busy }: {
-  book: PricingBook; category: string; onStart: (mode: "quick" | "help") => void;
-  onPin: (change: PinChange) => void; onTemplates: () => void; busy: boolean;
+/** The two ways to price a team, for the gallery's current category: never a text search or a visible subset. */
+export function PricingTools({ book, category, onOpen, onPin, busy }: {
+  book: PricingBook; category: string; onOpen: (start: "desk" | "library", origin?: Origin) => void; onPin: (change: PinChange) => void; busy: boolean;
 }) {
   const c = usePalette();
-  const { width, fontScale } = useWindowDimensions();
-  const scale = useTextScale() * fontScale;
   const scope = priceScope(book, category);
-  const expanded = (width - space.lg * 2) / scale >= (category ? 365 : 300);
   const pin = scope.pinned ? "فكّ تثبيت التصنيف" : "تثبيت التصنيف";
   return (
     <View testID="prices-tools" style={{ gap: space.xs }}>
@@ -31,19 +27,14 @@ export function PricingTools({ book, category, onStart, onPin, onTemplates, busy
         <Txt kind="small" tone="brand" numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 105, fontFamily: font.bold }}
           testID="prices-scope">{scope.name}</Txt>
         {!!scope.protectedCount && <Txt kind="small" tone="gold" numeric>المثبّتة {scope.protectedCount}</Txt>}
-        <Txt kind="small" tone="soft" numeric>هامش الفريق {book.margin}%</Txt>
       </View>
-      <View style={[rtlRow, { flexWrap: "wrap", gap: space.xs }]}>
-        <Tool testID="prices-quick" title="نسبة سريعة" icon={Percent} tone="solid" label={`تسعير ${scope.name} بنسبة موحّدة`}
-          disabled={busy || scope.pinned} onPress={() => onStart("quick")} />
-        <Tool testID="prices-help" title="ساعدني" icon={Sparkles} tone="gold" label={`ساعدني بتسعير ${scope.name}`}
-          disabled={busy || scope.pinned} onPress={() => onStart("help")} />
-        <Tool testID="prices-templates" title={expanded ? "قوالبي" : undefined} icon={BookMarked} label="قوالب التسعير"
-          disabled={busy} onPress={onTemplates} />
+      <View style={[rtlRow, { gap: space.sm }]}>
+        <Tool testID="prices-help" title="ساعدني" icon={Sparkles} tone="solid" label={`ساعدني بتسعير ${scope.name}`} disabled={busy} onPress={origin => onOpen("desk", origin)} />
+        <Tool testID="prices-templates" title="قوالبي" icon={BookMarked} label="قوالبي، قوالب تسعير الفريق" disabled={busy} onPress={origin => onOpen("library", origin)} />
         {!!category && <Tool testID="prices-pin-category" icon={scope.pinned ? PinOff : Pin} tone={scope.pinned ? "gold" : undefined}
           label={pin + "، " + scope.name} disabled={busy} onPress={() => onPin({ kind: "category", id: category, locked: !scope.pinned })} />}
       </View>
-      {scope.pinned && <Txt kind="caption" style={{ color: c.goldInk }}>التصنيف مثبّت · {pinLabels[book.category_modes?.[category] ?? "rate"]}. فكّي التثبيت لتعديل الربح.</Txt>}
+      {scope.pinned && <Txt kind="caption" style={{ color: c.goldInk }}>التصنيف مثبّت · {pinLabels[book.category_modes?.[category] ?? "rate"]}. فكّي التثبيت ليشمله التسعير.</Txt>}
     </View>
   );
 }
@@ -103,40 +94,12 @@ export function PricingPin({ book, change, hidden, busy, onConfirm, onBack }: {
         </ScreenTransition>
         <Txt>{note}</Txt>
         {!!warning && <Banner tone="warning" message={warning} />}
-        {change.locked && <Txt kind="small" tone="soft">يلزم فكّ التثبيت لتعديل الربح. {mode === "amount"
+        {change.locked && <Txt kind="small" tone="soft">يبقى هذا الربح كما هو مع «ساعدني» و«قوالبي». {mode === "amount"
           ? "يتوقف البيع إذا تجاوز الربح الحدود أو أصبح السعر كسراً من الليرة."
           : "يُقرّب سعر المسوّقة لأقرب ليرة، والنصف للأعلى. يتوقف البيع إذا خرجت النسبة عن حدود الإدارة."}</Txt>}
         <Button title={action} icon={Icon} testID="prices-pin-confirm" disabled={invalid} loading={busy} onPress={() => onConfirm(pin)} />
         <Button title="إلغاء" variant="ghost" disabled={busy} onPress={onBack} />
       </Card>
-    </ScrollView>
-  );
-}
-
-export function PricingSaved({ book, plan, preview, hidden, onDone }: {
-  book: PricingBook; plan: PricingPlan; preview: PricingPreview; hidden: boolean; onDone: () => void;
-}) {
-  const c = usePalette();
-  const scope = "product" in plan ? book.products.find(row => row.id === plan.product)?.name
-    : categoryName(book, plan.category ?? "");
-  const { changed, protectedCount } = savedEffects(preview);
-  return (
-    <ScrollView contentContainerStyle={styles.centered} testID="prices-saved">
-      <View style={[styles.badge, { borderRadius: radius.pill, backgroundColor: c.successSoft }]}>
-        <Check size={30} color={c.success} aria-hidden />
-      </View>
-      <Txt kind="title" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.center}>حُفظ التسعير</Txt>
-      <Txt tone="soft" style={styles.center}>{maskAmounts([book.team, scope].filter(Boolean).join(" · "), hidden)}</Txt>
-      <Card>
-        {plan.kind === "percent" && !plan.category && <Line label="هامش الفريق الجديد" value={book.margin + "%"} strong tone="success" />}
-        {(plan.kind === "bands" || plan.kind === "strategy" || (plan.kind === "percent" && plan.category)) &&
-          <Txt tone="brand" style={{ fontFamily: font.bold }} testID="prices-saved-rule">{ruleText(plan, hidden)}</Txt>}
-        <Line label="الأسعار التي تغيّرت" value={String(changed)} strong />
-        {!!protectedCount && <Line label="المثبّتة التي بقيت كما هي" value={String(protectedCount)} />}
-        {plan.kind === "bands" && <PricingBandRates rule={plan} hidden={hidden} />}
-        <Txt kind="small" tone="soft">ينطبق التسعير على طلبات الفريق الجديدة فقط. تبقى طلباتكِ السابقة وأسعار بيعكِ الشخصي كما هي.</Txt>
-      </Card>
-      <Button title="العودة إلى المنتجات" icon={ArrowRight} onPress={onDone} testID="prices-done" />
     </ScrollView>
   );
 }

@@ -1171,38 +1171,36 @@ def verify_pricing(data, margin, cream, serum, pinned=False, shampoo_rate=None):
     assert actual == expected, ("saved team prices, locks or personal profits", actual, expected)
 
 
-def check_price_preview(expected, timeout=40):
-    """Review cards may be on different screens. Each amount must belong to the right product, in the right order."""
-    waiting = {"prices-row-" + product: label for product, label in expected.items()}
+def wait_pricing(data, *expected, timeout=40, **pins):
+    """The rates of new sales once the server has them. The screen closes by itself only after its answer."""
     end = time.time() + timeout
-    while time.time() < end:
-        root = dump()
-        ids = screen_ids(root)
-        for rid in waiting.keys() & ids.keys():
-            label = ids[rid].get("content-desc")
-            assert label == waiting[rid], (rid, label, waiting[rid])
-            del waiting[rid]
-        if not waiting:
-            return
-        if "prices-confirm" in ids:
-            page_swipe(1500, 900, root=root)
-        time.sleep(0.7)
-    raise RuntimeError("missing preview rows: %s" % waiting)
+    while True:
+        try:
+            return verify_pricing(data, *expected, **pins)
+        except AssertionError:
+            if time.time() > end:
+                raise
+            time.sleep(1)
 
 
-@step("team pricing preview, saved margin and unchanged historical prices", ("pricing",))
+@step("team pricing: rates by price, a saved template, a pin, and unchanged historical prices", ("pricing",))
 def _():
     history = ("select to_jsonb(s) from public.order_price_snapshots s where s.team_id = '%s' order by s.item_id" % fx["team"])
     old = psql(history)
     assert old, "expected historical prices for the acceptance team"
     data = pricing_fixture(fx["team"])
-    cream, serum = data["cream"], data["serum"]
+    serum = data["serum"]
 
-    def confirm():
-        tap_fixed("prices-confirm")
-        find("حُفظ التسعير", timeout=30, scroll=False)
+    def set_rate(tier, value):
+        type_into_id("pricing-rate-%d" % tier, value)
+        hide_keyboard()
+
+    def apply(*expected, **pins):
+        tap_fixed("pricing-apply")
+        wait_pricing(data, *expected, **pins)
         assert psql(history) == old, "a historical order price snapshot changed"
-        tap_fixed("prices-done")
+        # The gallery comes back in its own place, with the tools under the banner.
+        find_id("prices-help", timeout=35)
 
     start_recording("supervisor-5b-pricing")
     back_to_tabs()
@@ -1211,43 +1209,34 @@ def _():
     tap_id("team-pricing-open", timeout=40)
     find_id("category-" + data["category"], timeout=35)
     shot("44a-price-gallery")
-    tap_id("prices-quick", exact=True)
-    type_into_id("prices-margin", "11")
-    hide_keyboard()
-    tap_fixed("prices-review")
-    find("مراجعة أسعار المسوّقات", exact=True, timeout=30, scroll=False)
-    check_price_preview({cream: "كريم مرطّب، من 110 ل.س إلى 111 ل.س", data["shampoo"]: "شامبو أهلية، من 55 ل.س إلى 56 ل.س"})
+    # Every product in one screen. 100 at 10.5% gives 110.50 -> 111, 200 gives 221, 50 gives 55.25 -> 55.
+    tap_id("prices-help", exact=True)
+    find_id("pricing-plan-balanced", timeout=35)
+    set_rate(0, "10.5")
     shot("44-team-prices")
     verify_pricing(data, 10, 110, 220)
-    confirm()
-    verify_pricing(data, 11, 111, 222)
+    apply(10, 111, 221, shampoo_rate="10.5")
 
-    # Choose the category first so the serum is in the main grid, even when a horizontal rail is clipped.
-    # 27 SYP on 200 is 13.5%, inside the 5–15% limits. A percentage input would reject it as 27%.
-    start_recording("supervisor-5b-product")
+    # One category, kept as a template while it is applied: 13.5% gives the cream 114 and the serum 227.
+    start_recording("supervisor-5b-category")
     tap_id("category-" + data["category"], timeout=35)
     scope = find_id("prices-scope", timeout=30)
     assert scope.get("text") == "العناية بالبشرة", scope.get("text")
-    # The card and its footer open the same editor. The gallery is a full-screen modal,
-    # with no tab bar. The footer can be below the fold on API 30 or at y=2209 on API 35.
-    tap_clickable("سيروم", timeout=40)
-    find_id("product-name")
-    find("سيروم", exact=True, scroll=False)
-    find_id("price-card")
-    type_into_id("profit-input", "27")
+    tap_id("prices-help", timeout=35, exact=True)
+    find_id("pricing-plan-balanced", timeout=35)
+    set_rate(0, "13.5")
+    tap_id("pricing-save", timeout=30, exact=True)
+    type_into_id("pricing-name", "Skin rates")
     hide_keyboard()
-    shot("44b-price-product")
-    tap_fixed("prices-product-review")
-    check_price_preview({serum: "سيروم، من 222 ل.س إلى 227 ل.س"})
-    verify_pricing(data, 11, 111, 222)
-    shot("44c-price-amount")
-    confirm()
-    verify_pricing(data, 11, 111, 227)
+    shot("44b-save-template")
+    apply(10, 114, 227, shampoo_rate="10.5")
 
-    start_recording("supervisor-5b-category")
+    # The product's page shows its price and no way to type one; the pin is made there.
+    start_recording("supervisor-5b-product")
     tap_clickable("سيروم", timeout=40)
     find_id("product-name")
     find("سيروم", exact=True, scroll=False)
+    assert "profit-input" not in screen_ids(dump()), "a product's page must not price it"
     tap_id("prices-product-lock")
     rate = find_id("prices-pin-mode-rate", timeout=30)
     assert rate.get("checked") == "true", "pinning must default to a fixed rate"
@@ -1258,46 +1247,30 @@ def _():
     adb("shell", "input tap %d %d" % center(pin))
     time.sleep(0.9)
     find("فكّ التثبيت", exact=True, timeout=35, back="both")
-    verify_pricing(data, 11, 111, 227, pinned=True)
+    verify_pricing(data, 10, 114, 227, pinned=True, shampoo_rate="10.5")
     tap_fixed("prices-back")
-    # The gallery keeps the current category on both returns from the product.
-    tap_id("prices-help", timeout=35, exact=True)
-    find("العناية بالبشرة", exact=True, scroll=False)
-    tap_id("prices-help-balanced")
-    tap_fixed("prices-review")
-    check_price_preview({cream: "كريم مرطّب، من 111 ل.س إلى 112 ل.س", serum: "سيروم، مثبّت، 227 ل.س"})
-    verify_pricing(data, 11, 111, 227, pinned=True)
-    shot("44e-price-category")
-    confirm()
-    verify_pricing(data, 11, 112, 227, pinned=True)
-    tap_fixed("prices-back")  # clear category
 
-    # Both directions in a single real package. 100 at 10.5% gives 110.50 -> 111,
-    # 50 at 10.5% gives 55.25 -> 55. The pinned serum must remain at 227.
-    start_recording("supervisor-5b-bands")
-    scope = find_id("prices-scope", timeout=35)
-    assert scope.get("text") == "كل المنتجات", scope.get("text")
+    # The gallery keeps its category. 12% moves the cream to 112 and leaves the pinned serum at 227.
+    start_recording("supervisor-5b-templates")
     tap_id("prices-help", timeout=35, exact=True)
-    tap_id("prices-help-bands", timeout=40, exact=True)
-    tap_id("prices-bands-smart", timeout=35, exact=True)
-    find("ذكي", exact=True, back=True)
-    shot("44f-smart-bands")
-    type_into_id("prices-band-0", "10.5")
-    hide_keyboard()
-    find("مخصّص", exact=True, timeout=35, back=True)
-    shot("44g-custom-bands")
-    tap_fixed("prices-review")
-    check_price_preview({cream: "كريم مرطّب، من 112 ل.س إلى 111 ل.س", serum: "سيروم، مثبّت، 227 ل.س",
-                         data["shampoo"]: "شامبو أهلية، من 56 ل.س إلى 55 ل.س"})
-    verify_pricing(data, 11, 112, 227, pinned=True)
-    shot("44h-rounding")
-    confirm()
-    verify_pricing(data, 11, 111, 227, pinned=True, shampoo_rate="10.5")
+    find_id("pricing-plan-balanced", timeout=35)
+    set_rate(0, "12")
+    apply(10, 112, 227, pinned=True, shampoo_rate="10.5")
+    # The template is one tap from «قوالبي», in its own category.
+    template = psql("select id from naturecare_private.supervisor_pricing_templates where team_id='%s' and name='Skin rates'" % fx["team"])
+    assert template, "the template was saved with the prices"
+    tap_id("prices-templates", timeout=35, exact=True)
+    find("Skin rates", exact=True, timeout=30)
+    shot("44e-templates")
+    tap_id("pricing-use-" + template, timeout=30, exact=True)
+    wait_pricing(data, 10, 114, 227, pinned=True, shampoo_rate="10.5")
+    find_id("prices-help", timeout=35)
+    assert psql(history) == old, "a historical order price snapshot changed"
+    tap_fixed("prices-back")  # clear category
     tap_fixed("prices-back")  # close pricing
     stop_recording()
-    return {"marketer_price": [110, 111], "serum_profit_syp": 27, "category_price": 112, "pinned_price": 227,
-            "custom_band_prices": [111, 55], "other_team_and_personal_profits_unchanged": True,
-            "historical_prices_unchanged": True}
+    return {"marketer_price": [110, 114], "pinned_price": 227, "template_price": 114, "rounded_prices": [111, 55],
+            "other_team_and_personal_profits_unchanged": True, "historical_prices_unchanged": True}
 
 
 @step("request an additional team: review, receipt and inactive code until approval", ("inbox",))

@@ -46,9 +46,22 @@ test("screen entrances: one curve, no replay on a kind change, and a Back lean",
   assert.match(st, /kind === "leanBack" \? \[\{ translateX: t\.interpolate\(\{ inputRange: \[0, 1\], outputRange: \[12, 0\] \}\) \}\]/);
 });
 
+test("a page that takes another's place at once never opens on an empty frame", () => {
+  // Measured on the web build, 25 December 2026: from opacity 0 the first frame of every page turn was blank.
+  const st = kit("ScreenTransition.tsx");
+  assert.match(st, /slideBack: \{ opacity: 0\.3, transform: \[\{ translateX: 25 \}\] \},/);
+  assert.match(st, /const opacity = [^\n]*kind === "slideBack"[^\n]*outputRange: \[0\.3, 1\]/);
+  for (const page of ["showcase/StoreWindow.tsx", "pricing/PricingRoom.tsx", "pricing/CustomerWindow.tsx", "supervisor/PricingSheet.tsx"]) {
+    const code = readFileSync(new URL("../src/live/" + page, import.meta.url), "utf8");
+    assert.match(code, /<ScreenTransition[^>]*slideIn/, page);
+    assert.match(code, /<ScreenTransition[^>]*slideBack/, page);
+    assert.doesNotMatch(code, /<ScreenTransition[^>]*"(forward|back)"/, page);
+  }
+});
+
 test("a swapped screen leaves: it steps half the entrance the other way and fades on the exit token", () => {
   const swap = kit("ScreenSwap.tsx");
-  assert.match(swap, /export const EXIT_SHIFT: Record<TransitionKind, number> = \{ forward: 14, back: -14, slideIn: 14, leanIn: 6, leanBack: -6,/);
+  assert.match(swap, /export const EXIT_SHIFT: Record<TransitionKind, number> = \{ forward: 14, back: -14, slideIn: 14, slideBack: -14, leanIn: 6, leanBack: -6,/);
   assert.match(swap, /Animated\.timing\(out, \{ toValue: 1, duration: duration\.exit, easing: ease\.out, useNativeDriver: native \}\)/);
   assert.match(swap, /animationDuration: duration\.exit \+ "ms", animationTimingFunction: `cubic-bezier\(\$\{curve\.out\.join\(","\)\}\)`/);
   assert.match(swap, /setLeaving\(reduced \? null : \{ key: `\$\{shown\.key\}#\$\{shown\.gen\}`, node: latest\.current, kind \}\);/, "reduced motion swaps at once");

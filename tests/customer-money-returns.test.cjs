@@ -10,8 +10,9 @@ test('customer money | a full return reverses shares and points once; a cancelle
  await c.raw('update products set price=168000 where id=$1',[id(1)]);
  await c.raw('update delivery_areas set delivery_fee=12000 where id=$1',[c.area]);
  await c.raw('update commerce_settings set door_delivery_enabled=true, door_delivery_fee=8000');
+ // Since 20261227000000 her published store follows a saved profit at once (published-price-follow.test.cjs).
  await c.call('Sara','select marketer_save_profit($1,$2)',[id(1),200]);
- await c.call('Sara','select showcase_publish($1)',[(await c.call('Sara','select showcase_open()')).draft_revision]);
+ assert.equal((await c.call('Sara','select showcase_open()')).changes.count,0);
  const ahmad=await customer('0944300001','أحمد');
  await call(ahmad,'select customer_link($1,false)',[codes.sara]);
  let n=0;

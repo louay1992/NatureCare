@@ -306,6 +306,8 @@ const gated={
   'captain-peer-validation':['database','captain'],
   // The customer store: its static checks and its journeys in a browser on the isolated local server.
   'customer-check':['static','journeys'],
+  // Pricing and store management across the marketer, supervisor and customer apps on one local database.
+  'pricing-showcase':['apps','journeys'],
   // The change-only catalogue sync, and its night jobs' locks, under real concurrent transactions on PostgreSQL 17.
   'catalogue-concurrency':['catalogue-concurrency','catalogue-night-locks'],
   // The marketer app's sync driver against a wide event at 5,200 SKUs on PostgreSQL 17 (phase B acceptance).

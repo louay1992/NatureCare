@@ -650,11 +650,11 @@ test("300 distinct synthetic Syrian, formal and mixed-language turns: scope, fol
   assert.equal(fixture()("راجعي طلباتي السابقة").state.review, undefined);
 });
 
-test("preview uses the actual six plans, pinned gains and no-loss exclusions, including a 5000-row catalog", () => {
+test("preview uses the administration's three rate plans and never a flat amount, pinned gains and no-loss exclusions, including a 5000-row catalog", () => {
   const { pricingResult, reviewPlan } = require("../apps/marketer/src/live/natureAi/agentReview.ts");
   const choices = [10, 20, 30].map((n, i) => ({ name: "خطة " + i, limits: [1000], values: [n, n + 5] }));
   const data = {
-    book: { revision: 1, percent: choices, amount: choices },
+    book: { revision: 1, percent: choices, amount: choices.map((c) => ({ ...c, name: "مبلغ " + c.name })) },
     guidance: { enabled: false, bands: [], revision: 1 },
     prefs: { a: [100, true, "1"], b: [500, false, "2"] },
   };
@@ -672,7 +672,7 @@ test("preview uses the actual six plans, pinned gains and no-loss exclusions, in
   assert.equal(values["عروض"], 1);
   assert.equal(values["استثناء النقص"], 1);
   assert.match(r.text, /معاينة فقط/);
-  assert.equal(r.cards.length, 9);
+  assert.deepEqual(r.cards.slice(3).map((c) => c.title), ["خطة 0", "خطة 1", "خطة 2"]);
   assert.equal(
     r.cards.some((c) => c.title === "a" || c.title === "f"),
     false,
@@ -729,29 +729,13 @@ test("return to named subjects is local, scoped and bounded to eight turns", () 
   assert.equal(ask("اضبطي ربح قسم مجهول", { privateAgent: true }).kind, "clarify");
   assert.equal(ask("اضبطي ربح «غسول»", { privateAgent: true }).state.review.items[0], "6");
 });
-test("pricing navigation passes a selection only, recomputes from the current revision and fails closed on drift", () => {
-  const { resolveProposal } = require("../apps/marketer/src/live/storefront/guidedPricing.ts");
+test("pricing navigation passes a plan's place only, on the current revision, and fails closed on drift", () => {
+  const { suggestedPlan } = require("../apps/marketer/src/live/storefront/guidedPricing.ts");
   const plan = { name: "عرض", limits: [1], values: [1, 2] };
-  const data = {
-    book: { revision: 7, percent: [plan] },
-    guidance: { revision: 5 },
-    prefs: { a: [10, true, "1"] },
-  };
-  const p = {
-    revision: 7,
-    guidance: 5,
-    method: "percent",
-    slot: 0,
-    step: 25,
-    noLoss: true,
-    onlyNew: true,
-    ids: ["a", "b", "unknown"],
-  };
-  const units = ["a", "b", "c"].map((id) => ({ id, price: 1500, max_profit: 150 }));
-  assert.deepEqual([...resolveProposal(p, data, units).ids], ["b"]);
-  assert.equal(resolveProposal(p, data, units).choice.plan, plan);
-  for (const mismatch of [{ revision: 8 }, { guidance: 4 }, { step: 22 }, { slot: 4 }, { ids: ["c0"] }]) {
-    assert.equal(resolveProposal({ ...p, ...mismatch }, data, units), undefined);
+  const book = { revision: 7, percent: [plan, plan, plan] };
+  assert.equal(suggestedPlan({ revision: 7, slot: 2, category: "a" }, book), "2");
+  for (const drift of [{ revision: 8 }, { revision: 6 }, { slot: 3 }, { slot: -1 }]) {
+    assert.equal(suggestedPlan({ revision: 7, slot: 0, ...drift }, book), undefined);
   }
 });
 test("a general explanation needs the private seat and cannot insert an operational answer", () => {

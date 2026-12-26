@@ -109,20 +109,18 @@ test('customer showcase | draft, pricing, publishing and access',async t=>{
    const notes=await c.raw("select title,body,target from naturecare_private.marketer_notices where member_id=$1 and target='showcase'",[c.members.Mira]);
    assert.equal(notes.length,1);
    assert.match(notes[0].body,/1 منتج/);
-   assert.match(notes[0].body,/أضيفي ربحاً/);
+   assert.match(notes[0].body,/سعّريه من «أسعار زبائني»/);
    await assert.rejects(c.publish('Mira',state.draft_revision),/لا تغييرات/);
    assert.equal(await c.count('select count(*) n from showcase_publications'),1);
   });
 
-  await t.test('a new profit changes the draft only until the next publish',async()=>{
+  // The owner's brief, 25 December 2026: the price saved in the product gallery is the store's price at once.
+  await t.test('a new profit is her store\'s price at once, with nothing left to publish',async()=>{
    await c.profit('Mira',ROSE,15);
    const state=await c.open('Mira');
    const rose=c.line(state,ROSE);
-   assert.deepEqual([rose.published_profit,rose.live_price,rose.customer_price],[10,120,125]);
-   assert.deepEqual(state.changes.prices,[{id:ROSE,from:120,to:125}]);
-   const {summary}=await c.publish('Mira',state.draft_revision);
-   assert.deepEqual(summary.prices,[{id:ROSE,from:120,to:125}]);
-   assert.equal(summary.revision,2);
+   assert.deepEqual([rose.published_profit,rose.live_price,rose.customer_price],[15,125,125]);
+   assert.deepEqual([state.changes.prices,state.changes.count,state.store.published_revision],[[],0,1]);
   });
 
   await t.test('a lower ceiling withdraws the product until she reprices it',async()=>{

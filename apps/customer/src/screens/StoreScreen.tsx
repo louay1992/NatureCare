@@ -8,7 +8,7 @@ import { useToast } from "@naturecare/ui/src/Toast";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { landRun } from "@naturecare/ui/src/readableFade";
-import { ShowcaseCover, ShowcaseGrid, ShowcaseRoutine, ShowcaseSectionHeader, ShowcaseTile } from "@naturecare/ui/src/Showcase";
+import { CollectionCover, ShowcaseCover, ShowcaseGrid, ShowcaseRoutine, ShowcaseSectionHeader, ShowcaseTile } from "@naturecare/ui/src/Showcase";
 import { PINS_TITLE, routineTotals } from "@naturecare/ui/src/showcase";
 import { addRoutine, cartCount, orderableTotal } from "../cart";
 import { arDigits, money, productsText } from "../format";
@@ -159,7 +159,8 @@ export function StoreScreen({ store, view, setView, openProduct, openCart, cart,
                   </View>;
                 }
                 return <View key={section.key} style={{ gap: 12 }} testID={`section-${section.key}`}>
-                  <ShowcaseSectionHeader title={section.title} count={section.ids.length} />
+                  {section.cover ? <CollectionCover title={section.title} note={productsText(section.ids.length)} image={pictureOf(byId.get(section.cover)!)} testID={`cover-${section.key}`} />
+                    : <ShowcaseSectionHeader title={section.title} count={section.ids.length} />}
                   {grid(section.ids)}
                 </View>;
               })}

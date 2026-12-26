@@ -354,9 +354,13 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
       {railsShown && (
         <GridRow appear={appear}>
           {rails.map((rail, order) => rail.key === "routine" ? <React.Fragment key={rail.id}>{ownBlock?.(rail)}</React.Fragment> : (
-            <HomeRailRow key={rail.id ?? rail.key} rail={rail} order={order} wave={wave} reduced={motionOff} cardWidth={railWidth} gutter={layout.gutter}
+            <React.Fragment key={rail.id ?? rail.key}>
+            {/* A collection with a cover: its name is on the cover, as on the customer's page. */}
+            {!!rail.cover && ownBlock?.(rail)}
+            <HomeRailRow rail={rail.cover ? { ...rail, title: "منتجات المجموعة" } : rail} order={order} wave={wave} reduced={motionOff} cardWidth={railWidth} gutter={layout.gutter}
               showWindow={layout.columns > 1} seeAll={(chosen) => openAll(chosen.key === "own" ? { category: "", collection: railCollection(chosen.id ?? "") }
                 : { category: "", sort: chosen.sort, offersOnly: chosen.key === "offers" })} card={shopCard} />
+            </React.Fragment>
           ))}
         </GridRow>
       )}

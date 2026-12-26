@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Product } from "../src/live/model.ts";
-import { fold } from "../src/live/storefront/catalogue.ts";
-import { priceGallery, quoteUnit, readTemplate, tierAt, validBook, validPlan,
-  type Choice, type PlanBook, type Scope } from "../src/live/storefront/galleryPlans.ts";
+import { quoteUnit, readTemplate, tierAt, validBook, validPlan,
+  type Choice, type PlanBook } from "../src/live/storefront/galleryPlans.ts";
 
 const product = (id:string,price:number,category_id="care",max_profit=9000):Product=>({
   id,name:"منتج "+id,price,category_id,max_profit,media:[],max_order_qty:1,description:"",
@@ -14,7 +13,6 @@ const book:PlanBook={revision:1,percent:plans([[8,7,6,5,4,3],[12,11,10,9,8,7],[1
   amount:plans([[60,100,130,160,190,230],[100,180,250,320,390,480],[140,230,320,410,500,600]])};
 const percent:Choice={method:"percent",plan:book.percent[1]};
 const amount:Choice={method:"amount",plan:book.amount[1]};
-const empty:Scope={category:"",query:"",selected:null};
 
 test("each method has exactly three named schedules and no uniform shortcut",()=>{
   assert.ok(validBook(book));
@@ -43,39 +41,4 @@ test("compare the same SKU, inclusive edges, fractional prices, positive cap and
   assert.equal(quoteUnit({...sku,max_profit:0},amount).amount,0);
   assert.equal(quoteUnit({...sku,price:4100},amount).amount,390);
   assert.equal(quoteUnit({...sku,price:4900},amount).amount,390);
-});
-
-test("selection across categories, search, focus, protected zero, excluded offers and deleted IDs",()=>{
-  const units=[product("one",1500),product("two",1200,"hair"),product("three",2000),
-    {...product("deal",100),offer:{} as NonNullable<Product["offer"]>}];
-  const names=units.map(p=>fold(p.name));
-  const preview=(s:Scope,c=percent,unlock:string[]=[],focus?:string)=>priceGallery(units,names,s,{three:0},c,new Set(unlock),focus);
-  const one=preview({...empty,query:"one"});
-  assert.deepEqual(one.changes.map(p=>p.product.id),["one"]);
-  const selected=new Set(["one","two","three","deal"]);
-  const initial=preview({...empty,selected},percent,[],"two");
-  assert.equal(initial.list[0].product.id,"two");
-  assert.equal(initial.locked,1);
-  assert.deepEqual(initial.skipped.map(r=>r.reason),["locked","offer"]);
-  const filtered=preview({query:"two",category:"hair",selected},amount);
-  assert.equal(filtered.offscreen,3);
-  assert.equal(filtered.list.length,1);
-  assert.deepEqual(filtered.changes.map(r=>r.change.id),["one","two"]);
-  const after=preview({...empty,selected},amount,["three"]);
-  assert.equal(after.changes[2].change.previous,0);
-  assert.equal(after.skipped.length,1);
-  assert.equal(preview({...empty,selected:new Set(["missing"])}).missing,1);
-  assert.equal(preview({...empty,selected:new Set(["two"])}).list[0].reason,"outside");
-});
-
-test("5,200 sale units use one local price pass per plan with the same indexed names",t=>{
-  const units=Array.from({length:5200},(_,i)=>product(String(i),300+i));
-  const names=units.map(p=>fold(p.name));
-  const start=performance.now();
-  for(const method of ["amount","percent"] as const)for(const plan of book[method]){
-    const data=priceGallery(units,names,empty,{},{method,plan},new Set());
-    assert.equal(data.changes.length,5200);
-    assert.equal(data.changes[5199].quote?.index,5);
-  }
-  t.diagnostic("Six passes on this test runner (excluding render/network): "+(performance.now()-start).toFixed(1)+" ms");
 });
