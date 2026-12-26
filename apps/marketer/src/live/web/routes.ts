@@ -25,7 +25,9 @@ export type Layer = { k: "product"; id: string } | { k: "cart" } | { k: "checkou
   // «back to …» leads when it was opened from the financial wallet (a transfer receipt).
   | { k: "invest"; route: InvestRoute; from?: "wallet" } | { k: "telecom" } | { k: "ads"; entry?: AdsEntry } | { k: "monthly" } | { k: "monthlyDestination"; view: "orders" | "catalog" | "offers" }
   // «معرض الزبائن» (docs/customer-app-plan.ar.md §5.2): her showcase, opened from «حسابي» or a showcase notice.
-  | { k: "showcase" };
+  | { k: "showcase" }
+  // «محادثات الزبائن»: the conversations of her store, or one of them (from its notice).
+  | { k: "chats"; room?: string };
 export type ProductsView = "home" | "catalog" | "directory" | "offers";
 export type ShellRoute = { tab: Tab; productsView: ProductsView; layers: Layer[] };
 export type NavDirection = "forward" | "back" | "replace" | "none";
@@ -49,6 +51,7 @@ function segment(layer: Layer): string {
     case "monthlyDestination": return "monthlyDestination:" + layer.view;
     // The section's inner screens are its own stack; the address keeps the section.
     case "invest": return "invest:hub";
+    case "chats": return layer.room ? "chats:" + layer.room : "chats";
     default: return layer.k;
   }
 }
@@ -88,6 +91,7 @@ function readLayer(text: string): Layer | null {
       arg === "storage" || arg === "security" ? { k: "settings", view: arg } : null;
     case "cart": case "checkout": case "offers": case "customers": case "activity": case "programme": case "telecom": case "ads": case "monthly": case "showcase":
       return arg === undefined ? { k: kind } : null;
+    case "chats": return arg === undefined ? { k: "chats" } : uuid.test(arg) ? { k: "chats", room: arg } : null;
     default: return null;
   }
 }

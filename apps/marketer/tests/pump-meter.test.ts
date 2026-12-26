@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { meterCrossing, pumpMeterModel } from "../../../packages/naturecare-ui/src/meter.ts";
-import { carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming } from "../../../packages/naturecare-ui/src/drum.ts";
+import { carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, wholeTurn } from "../../../packages/naturecare-ui/src/drum.ts";
 import { withAlpha } from "../../../packages/naturecare-ui/src/color.ts";
 
 // ---- The pump meter (المتاح للقبض) -------------------------------------------------------------------------------
@@ -193,4 +193,21 @@ test("a theme colour is faded without picking a new hue", () => {
   assert.equal(withAlpha("rgba(8,30,18,0.70)", 0.2), "rgba(8,30,18,0.2)");
   assert.equal(withAlpha("rgb(1, 2, 3)", 2), "rgba(1,2,3,1)");
   assert.equal(withAlpha("teal", 0.4), "teal", "an unknown format is returned as it is");
+});
+
+test("at the pump's pace the units turn once whole when only a higher place changed, and a longer roll runs longer", () => {
+  assert.deepEqual(drumRoll(8, 8, 1), { start: 8, end: 8, steps: 0 }, "elsewhere a wheel whose figure stays does not move");
+  assert.deepEqual(drumRoll(8, 8, 1, true), { start: 8, end: 18, steps: 10 }, "8 to 18: up through 9 and 0");
+  assert.deepEqual(drumRoll(8, 8, -1, true), { start: 18, end: 8, steps: 10 }, "18 to 8: back down the same way");
+  assert.deepEqual(drumRoll(2, 8, 1, true), { start: 2, end: 8, steps: 6 }, "a figure that changes takes its own way");
+  for (const from of [0, 9]) for (const direction of [1, -1] as const) {
+    const { start, end } = drumRoll(from, from, direction, true);
+    assert.ok(Math.max(start, end) < drumStrip().length - 1, "the whole turn stays on the strip");
+  }
+  assert.ok(wholeTurn("8", "18") && wholeTurn("18", "8") && wholeTurn("12.5", "22.5"));
+  assert.ok(!wholeTurn("12", "18") && !wholeTurn("8", "8") && !wholeTurn("", "8"));
+  const meter = [1, 4, 6, 10].map((steps) => rollTiming(steps, 0, "meter").duration);
+  assert.deepEqual(meter, [450, 540, 600, 720]);
+  assert.equal(rollTiming(4, 1, "meter").delay, 40, "the tens follow the units");
+  assert.equal(rollTiming(0, 1, "meter").duration, 0);
 });

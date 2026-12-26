@@ -71,6 +71,19 @@ export async function uploadProof(path: string, bytes: ArrayBuffer, mime: string
   return result.data.path;
 }
 
+// Both entry points use the same financial destination for marketers and supervisors. Captain dispatch remains the existing queue.
+export const financialCourier = {
+  async read() {
+    const { cash, open } = await investApi.depositOptions();
+    const pending = open.cash ? (await investApi.deposits("open", 0)).rows.find(item => item.channel === "captain_cash") : undefined;
+    if (open.cash && !pending) throw Error("راجعي طلبات الإيداع");
+    return { cash, pending };
+  },
+  save: (id: string, amount: number, area: string, name: string, phone: string, note: string | null, revision?: number) =>
+    rpc<Deposit>("financial_cash_deposit", { p_id: id, p_amount: amount, p_area: area, p_name: name, p_phone: phone, p_note: note, p_revision: revision ?? null }),
+  cancel: investApi.depositCancel,
+};
+
 /** A short-lived address for a file of the private bucket she may read (the channel's QR image, her own proof).
  * Null when it cannot be made: the screen then simply has no picture, and the code stays the way to pay. */
 export async function signedProofUrl(path: string, seconds = 600): Promise<string | null> {

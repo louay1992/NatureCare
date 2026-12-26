@@ -1,6 +1,6 @@
 // «طلباتي», the order screen and the receipt in a real browser (phase 4), on the isolated local server
 // (scripts/customer-store-local.cjs: the real migration chain, synthetic data; Layla is seeded with orders in every
-// state). Sign in, place an order, «وصل طلبك» leads into it, the order changes while she reads it, back to the list
+// state). Sign in, place an order, «استلمنا طلبك» leads into it, the order changes while she reads it, back to the list
 // with its tab and place kept, a reload keeps the screen, «تحميل المزيد»; an order link opened signed out resumes after
 // signing in, and an order that is not hers reads as «غير موجود». Screenshots at 320, 390, 768 and 1280 px go to
 // $SHOTS (if set). A group of its own beside store.e2e.cjs (customer-check.yml's journeys matrix).
@@ -12,6 +12,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
+const { add } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -71,11 +72,11 @@ async function signIn(page, number, name) {
   await id(page, "sign-in").waitFor({ state: "detached", timeout: 15000 });
 }
 
-test("sign in, order, «وصل طلبك» → the order, a change while she reads, back to her list as it was, a reload", async () => {
+test("sign in, order, «استلمنا طلبك» → the order, a change while she reads, back to her list as it was, a reload", async () => {
   const { context, page, errors } = await phone();
   const { sara } = ready.stores;
   await page.goto(`${BASE}/s/${sara}/p/${ROSE}`);
-  await id(page, "product-add").click();
+  await add(page);
   await page.goto(`${BASE}/s/${sara}?cart`);
   await id(page, "cart-checkout").click();
   await id(page, "checkout-open-sign-in").click();
@@ -90,7 +91,7 @@ test("sign in, order, «وصل طلبك» → the order, a change while she read
   await id(page, "checkout-address").fill("المزة، شارع الجلاء، بناء 4");
   await id(page, "checkout-confirm").click();
   await id(page, "checkout-done").waitFor();
-  // A store signed in shows «طلباتي»; «وصل طلبك» leads into the order itself.
+  // A store signed in shows «طلباتي»; «استلمنا طلبك» leads into the order itself.
   await id(page, "checkout-done-follow").click();
   await page.waitForURL(/\/orders\/[0-9a-f-]{36}$/);
   const order = page.url().split("/orders/")[1];
@@ -124,7 +125,7 @@ test("sign in, order, «وصل طلبك» → the order, a change while she read
   await page.waitForURL(`${BASE}/orders`);
   await cards(page).first().waitFor();
   assert.equal(await cards(page).first().getAttribute("data-testid"), `order-card-${order}`);
-  assert.match(await cards(page).first().innerText(), /طلبك قيد التوصيل[\s\S]*تتبّع الطلب/);
+  assert.match(await cards(page).first().innerText(), /في الطريق[\s\S]*تتبّع الطلب/);
   // Twelve orders: ten, then «تحميل المزيد» brings the rest.
   await cardCount(page, 10);
   await id(page, "orders-more").click();
@@ -212,13 +213,11 @@ test("every width from 320 to a wide desktop: the list, an order on its way, and
   assert.ok(layla, "the first journey signed in");
   const { scheduled, returned } = ready.customer.orders;
   {
-    // Signed in, the front door and her store both lead to «طلباتي».
+    // Signed in, the root opens her own store (launch.ts), and its bar leads to «طلباتي».
     const { context, page } = await phone(390, 844, { storageState: layla });
     await page.goto(`${BASE}/`);
-    await id(page, "home-orders").click();
-    await page.waitForURL(`${BASE}/orders`);
-    await page.goto(`${BASE}/s/${ready.stores.sara}`);
-    await id(page, "store-orders").click();
+    await page.waitForURL(`${BASE}/s/${ready.stores.sara}`);
+    await id(page, "tab-orders").click();
     await page.waitForURL(`${BASE}/orders`);
     await cards(page).first().waitFor();
     await context.close();

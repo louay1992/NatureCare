@@ -29,15 +29,21 @@ const EPSILON = 1e-9;
  * A wheel's path on its strip of two turns (positions 0–19, position p shows figure p mod 10). Moving up it rolls
  * forward from the first turn; moving down it rolls backward from the second, so a wrap rolls through and the longest
  * roll (just under ten steps) still lands on the strip. `from` may be fractional: a roll caught mid-flight carries on
- * from where the wheel is (moving it to the same figure on the other turn is invisible).
+ * from where the wheel is (moving it to the same figure on the other turn is invisible). `whole`: a wheel whose figure
+ * stays turns once all the way round instead of standing still (see wholeTurn).
  */
-export function drumRoll(from: number, to: number, direction: RollDirection): { start: number; end: number; steps: number } {
+export function drumRoll(from: number, to: number, direction: RollDirection, whole = false): { start: number; end: number; steps: number } {
   const at = mod10(from);
   let steps = direction === 1 ? mod10(to - at) : mod10(at - to);
-  if (steps < EPSILON || steps > 10 - EPSILON) steps = 0;
+  if (steps < EPSILON || steps > 10 - EPSILON) steps = whole ? 10 : 0;
   if (!steps) return { start: at, end: at, steps: 0 };
   if (direction === 1) return { start: at, end: at + steps, steps };
   return { start: at + 10, end: at + 10 - steps, steps };
+}
+
+/** Whether the figure moved while its last wheel kept its digit (8 to 18): a pump's units wheel has then gone round. */
+export function wholeTurn(previous: string, next: string): boolean {
+  return !!previous && previous !== next && previous.at(-1) === next.at(-1);
 }
 
 export type DrumFlight = { start: number; end: number; t0: number; delay: number; duration: number };
@@ -52,12 +58,15 @@ export function flightPosition(flight: DrumFlight | null, now: number, ease: (t:
 }
 
 /** How a counter rolls: `default` for balances and goals (a calm meter), `brisk` where the figure answers her typing
- *  (the product page's customer price, owner's brief of 7 December 2026: every wheel lands within 220–320 ms). */
-export type RollPace = "default" | "brisk";
+ *  (the product page's customer price, owner's brief of 7 December 2026: every wheel lands within 220–320 ms), `meter` where the run
+ *  itself is the point (the profit rates as a plan is chosen, owner's decision of 25 December 2026: 450–720 ms, and the
+ *  units go round once when only a higher place changed, as a fuel pump's do). */
+export type RollPace = "default" | "brisk" | "meter";
 
-/** The units lead and each higher place follows (30ms, or 20ms brisk); a longer roll takes a little longer (capped). */
+/** The units lead and each higher place follows (30ms, 20ms brisk, 40ms meter); a longer roll takes a little longer (capped). */
 export function rollTiming(steps: number, place: number, pace: RollPace = "default"): { delay: number; duration: number } {
   if (pace === "brisk") return { delay: Math.max(0, place) * 20, duration: steps > 0 ? Math.min(320, 220 + steps * 11) : 0 };
+  if (pace === "meter") return { delay: Math.max(0, place) * 40, duration: steps > 0 ? Math.min(720, 420 + steps * 30) : 0 };
   return { delay: Math.max(0, place) * 30, duration: steps > 0 ? Math.min(440, 240 + steps * 20) : 0 };
 }
 

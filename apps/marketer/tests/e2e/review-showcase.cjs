@@ -1,6 +1,7 @@
 // «معرض الزبائن» (customer app plan §5.2.1: drawn with the products gallery) against synthetic server answers only: the
-// customer's view and its search, «تحرير» with its filters, pricing a product, «مختاراتي» as a rail, the identity sheet, a
-// new collection, a category priced at once, the categories' order, a rail's «عرض الكل», the publish review and publishing;
+// customer's view and its search, «تحرير» with its filters, a product that waits for a price (set in the products gallery
+// alone), «مختاراتي» as a rail, the identity window, a new collection with the shared picker, the categories' order, a
+// rail's «عرض الكل», the publish review and publishing;
 // and from phase 2 a pinned product with her line, her photo and cover photo, dragging a section into place and the
 // share card with its QR. The fake server follows the rules of migrations 20261215170000 and 20261215210000 closely
 // enough for the screen: a product is shown only with a saved profit inside its ceiling, nothing reaches the published
@@ -9,8 +10,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-
-const savedProfitOf = (fixture, id) => fixture.savedProfit[id];
 
 function createShowcaseFixture(catalog, savedProfit) {
   const extra = [
@@ -102,7 +101,7 @@ function createShowcaseFixture(catalog, savedProfit) {
           catalog.products.push({ ...catalog.products[0], id, name, price, category_id, max_profit: 6000, description: "وصف " + name });
         }
       }
-      Object.assign(savedProfit, { p1: 3000, p3: 4000, p4: 9000, p5: 2500 });
+      Object.assign(savedProfit, { p1: 3000, p3: 4000, p4: 9000, p5: 2500, p9: 500 });
       // PREVIEW_IMG_DIR=<dir of p1.png…>: each product shows its own picture in the screenshots (the default is one 1×1 png).
       if (process.env.PREVIEW_IMG_DIR) {
         for (const p of catalog.products) p.media = [{ kind: "image", url: `https://img.test/preview-${p.id}.png` }];
@@ -144,6 +143,13 @@ function createShowcaseFixture(catalog, savedProfit) {
         state.prices = Object.fromEntries(before.products.filter((l) => l.status === "ready").map((l) => [l.id, l.profit]));
         const { count: _, ...summary } = before.changes;
         j({ state: view(), summary: { ...summary, revision: state.store.published_revision } }); return true;
+      }
+      if (name === "showcase_offer_action") {
+        const { p_offer, p_action } = body();
+        const act = (list) => (p_action === "delete" ? list.filter((o) => o.id !== p_offer) : list.map((o) => (o.id === p_offer ? { ...o, paused: p_action === "pause" } : o)));
+        state.draft = { ...state.draft, offers: act(state.draft.offers) }; state.revision++;
+        if (state.published) state.published = { ...state.published, offers: act(state.published.offers ?? []) };
+        j(view()); return true;
       }
       if (name === "showcase_set_status") { state.store.status = body().p_status; j(view()); return true; }
       return false;
@@ -191,6 +197,17 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await shot("showcase-01-customer-view");
   mark("the customer's view is the products gallery: her cover in the banner's place, circles, shop cards at her prices");
 
+  await page.getByTestId("products-search").fill("غسول");
+  await page.getByTestId("shop-card-p5").waitFor();
+  assert.equal(await page.getByTestId("shop-card-p1").count(), 0, "the search narrows her products");
+  await shot("showcase-01b-search");
+  await page.getByTestId("products-search").fill("");
+  await page.getByTestId("shop-card-p1").waitFor();
+  mark("the search finds her products by name");
+
+  assert.equal(await page.getByTestId("showcase-code").count(), 0, "the customer's view holds none of her tools");
+  await page.getByTestId("showcase-mode-edit").click();
+  await page.getByTestId("store-edit").waitFor();
   // Her code is the kit's code field: selectable, and a copy is confirmed by its own check, never by a share.
   assert.equal(await page.getByTestId("showcase-code-field-value").textContent(), "LYL234");
   assert.equal(await page.getByTestId("showcase-code-field-value").evaluate((el) => getComputedStyle(el).userSelect), "text",
@@ -201,33 +218,21 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()).catch(() => "LYL234"), "LYL234", "the copied text is her code");
   mark("the store code copies with the kit's check and stays selectable");
 
-  await page.getByTestId("products-search").fill("غسول");
-  await page.getByTestId("shop-card-p5").waitFor();
-  assert.equal(await page.getByTestId("shop-card-p1").count(), 0, "the search narrows her products");
-  await shot("showcase-01b-search");
-  await page.getByTestId("products-search").fill("");
-  await page.getByTestId("shop-card-p1").waitFor();
-  mark("the search finds her products by name");
-
-  await page.getByRole("button", { name: "عرضها", exact: true }).click();
-  await page.getByTestId("showcase-filter-unpublished").waitFor();
+  await page.getByTestId("showcase-filter-unpublished").click();
   await page.getByTestId("shop-card-p2").waitFor();
   assert.equal(await page.getByTestId("shop-card-p1").count(), 0, "the unpublished filter keeps only products customers cannot see");
   await shot("showcase-02-edit-unpublished");
-  mark("«عرضها» opens «تحرير» on the products customers cannot see, each with «سعّري» on its card");
+  mark("«تحرير المتجر» finds the products customers cannot see");
 
+  // A product without a price says so, and its one way out is the products gallery: no amount is typed here.
   await page.getByTestId("price-edit-p2").click();
-  await page.getByRole("textbox", { name: /ربحك لكل قطعة/ }).fill("2000");
-  await shot("showcase-03-price-sheet");
+  await page.getByTestId("showcase-price").waitFor();
+  assert.equal(await page.getByRole("textbox", { name: /ربحك/ }).count(), 0, "no profit is edited in the store");
+  await shot("showcase-03-needs-price");
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
-  await page.getByTestId("changes-leave").waitFor();
-  await shot("showcase-03b-leave-prompt");
-  await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
-  await page.getByTestId("changes-leave").waitFor({ state: "hidden" });
-  assert.equal(await page.getByRole("textbox", { name: /ربحك لكل قطعة/ }).inputValue(), "2000", "the typed profit survives «متابعة التعديل»");
-  mark("closing with an unsaved profit asks first and keeps what she typed");
-  await page.getByTestId("showcase-save-profit").click();
-  await page.getByText("حُفظ ربحكِ", { exact: true }).first().waitFor();
+  mark("a product that needs a price sends her to the products gallery");
+  await page.getByTestId("showcase-filter-all").click();
+  await page.getByTestId("price-edit-p3").first().click();
   await page.getByTestId("showcase-pick").click();
   await page.waitForTimeout(400);
   await page.getByTestId("showcase-pin").click();
@@ -235,7 +240,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await shot("showcase-03c-pin-note");
   await page.getByTestId("showcase-pin-note").blur();
   await page.waitForTimeout(500);
-  assert.deepEqual(fixture.state.draft.pins, [{ id: "p2", note: "أستعمله كل صباح بعد الغسول" }], "the pin and her line are saved in the draft");
+  assert.deepEqual(fixture.state.draft.pins, [{ id: "p3", note: "أستعمله كل صباح بعد الغسول" }], "the pin and her line are saved in the draft");
   await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
   await page.getByTestId("showcase-filter-all").click();
   await page.getByTestId("rail-pins").waitFor();
@@ -286,23 +291,22 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   assert.match(fixture.state.draft.identity.cover_photo ?? "", /\/cover-[0-9a-f]{12}\.jpg$/);
   mark("her photo and cover photo are cropped, uploaded as JPEGs under new names and drawn on her cover");
 
-  await page.getByTestId("showcase-new-collection").click();
+  await page.getByTestId("showcase-collections").click();
+  await page.getByRole("button", { name: "مجموعة جديدة", exact: true }).click();
   await page.getByTestId("showcase-collection-name").fill("روتين الشتاء");
-  await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
-  await page.getByRole("button", { name: "غسول الوجه بالصبار", exact: true }).click();
+  await page.getByTestId("store-collection-add").click();
+  await page.getByTestId("store-pick-p1").click();
+  await page.getByTestId("store-pick-p5").click();
+  await page.getByTestId("store-picker-add").click();
   await shot("showcase-05-collection");
   await page.getByTestId("showcase-collection-save").click();
+  await page.getByTestId("store-collections").waitFor();
+  await page.getByTestId("store-back").click();
+  await page.getByTestId("store-collections").waitFor({ state: "detached" });
   await page.getByTestId("rail-collection:" + fixture.state.draft.collections[0]?.id).waitFor().catch(() => {});
   await page.getByText("روتين الشتاء", { exact: true }).first().waitFor();
   await shot("showcase-06-edit-all");
   mark("a new collection is a rail of its own, in «تحرير» and for the customer");
-
-  await page.getByTestId("showcase-bulk").click();
-  await page.getByTestId("showcase-bulk-half").waitFor();
-  await shot("showcase-06b-bulk");
-  await page.getByTestId("showcase-bulk-apply").click();
-  await page.getByText(/^سُعّر /).first().waitFor();
-  mark("«تسعير جماعي» prices a category's unpriced products at half their ceiling, one save each");
 
   await page.getByTestId("showcase-arrange").click();
   const before = (await page.getByTestId("arrange-categories-c2").boundingBox()).y;
@@ -312,7 +316,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   assert.ok((await page.getByTestId("arrange-categories-c2").boundingBox()).y < before, "the moved category is drawn in its new place, above");
   // A section dragged by long press: «مختاراتي» (first) to the third place.
   const row = page.getByTestId("arrange-sections-picks");
-  // In a short window (landscape) the sheet has scrolled to the category it moved: bring the row back under the finger.
+  // In a short window (landscape) the page has scrolled to the category it moved: bring the row back under the finger.
   await row.scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
   const box = await row.boundingBox();
@@ -322,11 +326,20 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   // 1.7 rows down: it points to the third place, and her finger is still 0.3 of a row short of it when she lets go.
   for (let step = 1; step <= 10; step++) { await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + step * box.height * 0.17); await page.waitForTimeout(16); }
   await shot("showcase-06c-arrange-drag");
+  // The page itself notes the row's place on the frames after the release: a reading from here can come after the motion ends.
+  await row.evaluate(el => {
+    window.__dropped = [];
+    window.addEventListener("pointerup", () => {
+      const note = () => { window.__dropped.push(el.getBoundingClientRect().y); if (window.__dropped.length < 30) requestAnimationFrame(note); };
+      note();
+    }, { once: true, capture: true });
+  });
   await page.mouse.up();
   // Let go, the row settles from under her finger into its place: it never jumps there.
   const slot = box.y + 2 * box.height;
-  const justAfter = (await row.boundingBox()).y;
-  if (process.env.REDUCED_MOTION !== "1") assert.ok(justAfter < slot - 4, `the dropped row starts from the finger, not its slot (${justAfter} vs ${slot})`);
+  await page.waitForFunction(() => window.__dropped.length === 30);
+  const seen = await page.evaluate(() => window.__dropped), finger = seen[0];
+  if (process.env.REDUCED_MOTION !== "1") assert.ok(finger < slot - 4 && seen.some(y => y > finger + 0.5 && y < slot - 0.5), `the dropped row travels from the finger to its slot (${seen} to ${slot})`);
   await page.waitForTimeout(600);
   assert.ok(Math.abs((await row.boundingBox()).y - slot) < 1.5, "and comes to rest in its place");
   assert.deepEqual(fixture.state.draft.sections, ["routines", "collections", "picks", "offers", "categories"], "dragging a section two rows down moves it there");
@@ -337,103 +350,87 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByRole("button", { name: "نقل للأعلى: مختاراتي", exact: true }).click();
   await page.waitForTimeout(300);
   assert.deepEqual(fixture.state.draft.sections, ["picks", "routines", "collections", "offers", "categories"]);
-  await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
+  await page.getByTestId("store-back").click();
+  await page.getByTestId("store-arrange").waitFor({ state: "detached" });
   mark("sections and categories reorder by long-press drag and by their arrows; each move is saved in the draft");
 
 
   // «عروضي» (decisions ق16–ق20): NatureCare's offers with a switch each, a discount deeper than her profit refused before
   // she saves it, then one within it, and a 1+1 refused because its free piece costs more than her profit can ever cover.
   await page.getByTestId("showcase-offers").click();
-  await page.getByText("لا عروض منكِ بعد", { exact: true }).first().waitFor();
-  await fits("showcase-company-offer-n-1");
   await shot("showcase-10-offers-empty");
+  await page.getByTestId("store-offers-company").click();
+  await fits("showcase-company-offer-n-1");
   await page.getByTestId("showcase-company-offer-toggle-n-1").click();
   await page.waitForTimeout(500);
   assert.deepEqual(fixture.state.draft.hidden_offers, ["n-1"], "hiding a NatureCare offer is saved in the draft");
   assert.equal(await page.getByTestId("showcase-company-offer-toggle-n-2").count(), 0, "an offer shown everywhere has no switch");
-  await page.getByRole("switch", { name: /^إظهار .+ لزبائنكِ$/ }).first().waitFor();
-  await page.getByText("مخفي عن زبائنكِ", { exact: true }).first().waitFor();
   mark("NatureCare's offers list with a switch each; one shown everywhere is locked");
-  await page.getByTestId("showcase-offer-new").click();
-  await page.getByRole("radio", { name: fixture.name("p1"), exact: true }).click();
+  await page.getByTestId("store-offers-mine").click();
+  const pick = async (slot, id) => { await page.getByTestId(slot).click(); await page.getByTestId("store-pick-" + id).click(); await page.getByTestId("store-picker").waitFor({ state: "detached" }); };
+  await page.getByRole("button", { name: "عرض جديد", exact: true }).click();
+  await pick("showcase-offer-product", "p1");
   await page.getByTestId("showcase-offer-value").fill("٥٠");
-  await page.getByTestId("showcase-offer-preview").getByText("أعمق من ربحكِ", { exact: true }).waitFor();
+  await page.getByTestId("showcase-offer-fix-value").waitFor();
   assert.equal(await page.getByTestId("showcase-offer-save").isDisabled(), true, "a discount deeper than her profit cannot be saved");
   await shot("showcase-11-offer-too-deep");
   await page.getByTestId("showcase-offer-amount").click();
   await page.getByTestId("showcase-offer-value").fill("1000");
-  await page.getByTestId("showcase-offer-preview").getByText("جاهز", { exact: true }).waitFor();
+  await page.getByTestId("showcase-offer-preview").waitFor();
   await shot("showcase-11b-offer-discount");
   await page.getByTestId("showcase-offer-save").click();
-  await page.getByTestId("showcase-offer-new").waitFor();
+  await page.getByTestId("store-offers").waitFor();
   await page.getByTestId("showcase-offer-new").click();
   await page.getByTestId("showcase-offer-kind-b1").click();
-  await page.getByRole("radio", { name: fixture.name("p3"), exact: true }).click();
-  await page.getByTestId("showcase-offer-preview").getByText("القطعة المجانية أغلى من ربحكِ", { exact: true }).waitFor();
-  await page.getByTestId("showcase-free-need").getByText(/^لا يصلح هذا العرض على هذا المنتج/).waitFor();
+  await pick("showcase-offer-product", "p3");
+  await page.getByTestId("showcase-offer-fix").waitFor();
   assert.equal(await page.getByTestId("showcase-offer-save").isDisabled(), true, "a 1+1 that would leave her below zero cannot be saved");
   await shot("showcase-12-offer-bundle");
-  await page.getByTestId("showcase-offer-back").click();
-  await page.getByTestId("showcase-offer-new").waitFor();
-  // A gift within her profit (the owner, 17 December 2026): the paid product and her profit on it, changed right here;
-  // the budget she gives the gift out of that profit; only gifts whose company price fits it; then deleted after one
-  // confirmation.
-  await page.getByTestId("showcase-offer-new").click();
+  // Another kind keeps the product and drops the fields of the first; a gift is one her profit covers.
   await page.getByTestId("showcase-offer-kind-gift").click();
-  await page.getByRole("radiogroup", { name: "المنتج المدفوع", exact: true }).getByRole("radio", { name: fixture.name("p2"), exact: true }).click();
-  await page.getByRole("textbox", { name: `ربحكِ في القطعة من ${fixture.name("p2")}` }).waitFor();
-  await page.getByTestId("showcase-gift-profit").fill("1000");
-  await page.getByTestId("showcase-gift-profit-save").click();
-  // Saved and her lines read again: the save button goes, and the budget follows her new profit on the paid piece.
-  await page.getByTestId("showcase-gift-profit-save").waitFor({ state: "detached" });
-  await page.waitForFunction(() => document.querySelector('[data-testid="showcase-gift-budget"]')?.value === "1000");
-  assert.equal(savedProfitOf(fixture, "p2"), 1000, "her profit changed from the offer is saved");
-  await page.getByText("لا هدية ضمن هذه الميزانية. ارفعي ربحكِ أو اجعلي الهدية مع قطع أكثر.", { exact: true }).waitFor();
-  await shot("showcase-12b-gift-no-budget");
-  await page.getByTestId("showcase-gift-profit").fill("5000");
-  await page.getByTestId("showcase-gift-profit-save").click();
-  await page.getByTestId("showcase-gift-profit-save").waitFor({ state: "detached" });
-  await page.getByTestId("showcase-offer-gift-p9").waitFor();
-  assert.equal(await page.getByTestId("showcase-offer-gift-p5").count(), 0, "a gift dearer than the budget is not offered");
-  await page.getByTestId("showcase-gift-budget").fill("3000");
-  assert.equal(await page.getByTestId("showcase-offer-gift-p9").count(), 0, "a gift above the budget she set is not offered");
-  await page.getByTestId("showcase-gift-budget").fill("4500");
-  await page.getByTestId("showcase-offer-gift-p9").click();
-  await page.getByTestId("showcase-offer-gift").waitFor();
-  await page.getByTestId("showcase-offer-preview").getByText("جاهز", { exact: true }).waitFor();
-  await shot("showcase-12c-gift-budget");
+  await page.getByTestId("showcase-gift-idea-p9").waitFor();
+  assert.equal(await page.getByTestId("showcase-gift-idea-p5").count(), 0, "a gift dearer than her profit is not suggested");
+  await page.getByTestId("showcase-gift-idea-p9").click();
+  await page.getByTestId("showcase-offer-preview").waitFor();
+  await shot("showcase-12c-gift");
   await page.getByTestId("showcase-offer-save").click();
-  await page.getByTestId("showcase-offer-new").waitFor();
-  await page.getByRole("button", { name: new RegExp(`^هدية على ${fixture.name("p2")}`) }).click();
+  await page.getByTestId("store-offers").waitFor();
+  // The page closes at once and the draft is written behind it.
+  let gift; for (let i = 0; i < 40 && !gift; i++) { gift = fixture.state.draft.offers.find((o) => o.kind === "gift"); if (!gift) await page.waitForTimeout(100); }
+  assert.deepEqual([gift.product_id, gift.gift_product_id, gift.discount_value], ["p3", "p9", undefined], "nothing of the other kind is sent");
+  await page.getByTestId("showcase-offer-menu-" + gift.id).click();
   await page.getByTestId("showcase-offer-delete").click();
-  await page.getByText("حذف هذا العرض من المسودة؟", { exact: true }).first().waitFor();
   await page.getByTestId("showcase-offer-delete-confirm").click();
-  await page.getByTestId("showcase-offer-new").waitFor();
-  await page.waitForTimeout(600);
+  await page.getByTestId("showcase-offer-" + gift.id).waitFor({ state: "detached" });
   assert.deepEqual(fixture.state.draft.offers.map((o) => [o.kind, o.product_id, o.discount_value ?? o.buy_qty]), [["discount", "p1", 1000]]);
   await shot("showcase-13-offers-list");
-  await page.getByRole("button", { name: "إغلاق", exact: true }).first().click();
-  mark("an offer shows what it leaves her before saving; a discount deeper than her profit cannot be saved; a free piece says her order pays it");
+  await page.getByTestId("store-back").click();
+  await page.getByTestId("store-offers").waitFor({ state: "detached" });
+  mark("an offer shows what it leaves her before saving; a discount or a free piece dearer than her profit cannot be saved");
 
   // «روتيني» (§5.2.1): a routine named, three products found and added as numbered steps, two of them named by her, the
   // last moved up by its arrow; it cannot be saved before it has two steps.
-  await page.getByTestId("showcase-new-routine").click();
+  await page.getByTestId("showcase-routines").click();
+  await page.getByRole("button", { name: "روتين جديد", exact: true }).click();
   await page.getByTestId("showcase-routine-name").fill("روتين الصباح");
   await page.getByTestId("showcase-routine-note").fill("للبشرة الجافة، كل صباح");
-  assert.equal(await page.getByTestId("showcase-routine-save").isDisabled(), true, "a routine without two steps cannot be saved");
-  await page.getByTestId("showcase-routine-problem").getByText("أضيفي خطوتين على الأقل.", { exact: true }).waitFor();
-  await page.getByTestId("showcase-routine-search").fill(fixture.name("p5"));
-  await page.getByTestId("showcase-routine-add-p5").click();
-  await page.getByTestId("showcase-routine-add-p1").click();
-  await page.getByTestId("showcase-routine-add-p3").click();
-  await page.getByTestId("showcase-routine-label-1").fill("غسول");
-  await page.getByTestId("showcase-routine-label-3").fill("سيروم");
-  await page.getByRole("button", { name: "تقديم الخطوة 3", exact: true }).click();
+  // Saved too early, it says what it still needs and stays open.
+  await page.getByTestId("showcase-routine-save").click();
+  await page.getByTestId("showcase-routine-problem").waitFor();
+  await page.getByTestId("showcase-routine-add").click();
+  for (const id of ["p5", "p1", "p3"]) await page.getByTestId("store-pick-" + id).click();
+  await page.getByTestId("store-picker-add").click();
+  await page.getByTestId("showcase-routine-step-p5-open").click();
+  await page.getByTestId("showcase-routine-label").fill("غسول");
+  await page.getByTestId("showcase-routine-step-p3-open").click();
+  await page.getByTestId("showcase-routine-label").fill("سيروم");
+  await page.getByTestId("store-move-up").click();
   await page.waitForTimeout(400);
-  await fits("showcase-routine-steps");
+  await fits("store-routine-editor");
   await shot("showcase-14-routine-editor");
   await page.getByTestId("showcase-routine-save").click();
-  await page.getByText("حُفظ الروتين في المسودة", { exact: true }).first().waitFor();
+  await page.getByTestId("store-routines").waitFor();
+  await page.getByTestId("store-back").click();
   await page.waitForTimeout(600);
   const [routine] = fixture.state.draft.routines;
   assert.match(routine.id, /^r-[a-z0-9-]+$/);
@@ -471,10 +468,10 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   await page.getByTestId("showcase-review").waitFor();
   await fits("showcase-review");
   await page.getByTestId("showcase-review").click();
-  await page.getByText("هوية المعرض", { exact: true }).first().waitFor();
+  await page.getByTestId("showcase-publish").first().waitFor();
   await shot("showcase-07-review");
   await page.getByTestId("showcase-publish").click();
-  await page.getByText("نُشر معرضكِ لأول مرة", { exact: true }).first().waitFor();
+  await page.getByText("نُشر متجركِ لأول مرة", { exact: true }).first().waitFor();
   assert.equal(fixture.state.publishes, 1);
   await page.getByTestId("showcase-review").waitFor({ state: "hidden" });
   await page.waitForTimeout(600);
@@ -482,7 +479,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
   assert.deepEqual(fixture.state.published.offers.map((o) => o.product_id), ["p1"], "her offers that hold are published");
   mark("the review lists every change; publishing returns to the customer's view with nothing left to publish");
 
-  await page.getByRole("button", { name: "بطاقة المعرض للمشاركة", exact: true }).click();
+  await page.getByRole("button", { name: "بطاقة المتجر للمشاركة", exact: true }).click();
   await page.getByTestId("showcase-share-qr").waitFor();
   await page.waitForTimeout(800);
   await fits("showcase-share-card");

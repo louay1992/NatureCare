@@ -1,7 +1,8 @@
 const { getDefaultConfig } = require("expo/metro-config");
 const path = require("node:path");
 const config = getDefaultConfig(__dirname);
-config.watchFolders = [...(config.watchFolders || []), path.resolve(__dirname, "../../packages/naturecare-ui")];
+// The repository, as in the marketer app: the kit's live core reads live-core.js at its root.
+config.watchFolders = [...(config.watchFolders || []), path.resolve(__dirname, "../..")];
 // The shared NatureCare design kit (packages/naturecare-ui) is imported as "@naturecare/ui". Its own imports (react,
 // react-native, react-native-svg, expo-linear-gradient, react-native-reanimated) resolve from this app, so there is one
 // React and one Reanimated.

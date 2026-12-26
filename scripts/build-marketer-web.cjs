@@ -187,12 +187,13 @@ async function build() {
   const env = { ...process.env, EXPO_NO_TELEMETRY: '1', NATURECARE_MARKETER_WEB: '1',
     EXPO_PUBLIC_SUPABASE_URL: backend.supabaseUrl, EXPO_PUBLIC_SUPABASE_KEY: backend.supabaseAnonKey,
     EXPO_PUBLIC_SOURCE_COMMIT: commit };
-  for (const name of ['NATURECARE_SHARED_PREVIEW', 'EXPO_PUBLIC_MARKETER_PREVIEW', 'EXPO_PUBLIC_ACCEPTANCE_LOCAL']) delete env[name];
+  for (const name of ['NATURECARE_SHARED_PREVIEW', 'EXPO_PUBLIC_MARKETER_PREVIEW', 'EXPO_PUBLIC_ACCEPTANCE_LOCAL', 'EXPO_PUBLIC_TSA_REVIEW']) delete env[name];
   if (preview) {
     delete env.NATURECARE_MARKETER_WEB;
     delete env.GOOGLE_SERVICES_FILE;
     env.NATURECARE_SHARED_PREVIEW = '1';
     env.EXPO_PUBLIC_MARKETER_PREVIEW = '1';
+    if (process.env.CONTEXT === 'deploy-preview') env.EXPO_PUBLIC_TSA_REVIEW = '1';
     const consoleConfig = {};
     vm.runInNewContext(fs.readFileSync(path.join(dist, 'app-config.js'), 'utf8'), consoleConfig);
     if (consoleConfig.DELIVERY_CONFIG?.supabaseUrl !== preview.supabaseUrl || !consoleConfig.DELIVERY_CONFIG?.preview)
@@ -201,7 +202,7 @@ async function build() {
   fs.rmSync(staging, { recursive: true, force: true });
   // --clear: Metro's transform cache does not follow the app config it inlines (backend, build commit), so a cache left by
   // another build (a preview, an earlier commit) could ship its values in the production page.
-  execFileSync(process.execPath, [path.join(app, 'node_modules/expo/bin/cli'), 'export', '--platform', 'web', '--clear', '--output-dir', path.relative(app, staging)],
+  execFileSync(process.execPath, [path.join(app, 'node_modules/expo/bin/cli'), 'export', '--platform', 'web', '--clear', '--max-workers', '2', '--output-dir', path.relative(app, staging)],
     { cwd: app, env, stdio: 'inherit' });
   fs.rmSync(output, { recursive: true, force: true });
   fs.cpSync(staging, output, { recursive: true });

@@ -3,14 +3,17 @@
 // an in-memory PostgreSQL (PGlite, through tests/goals-fixture.cjs), synthetic people and products only, and a small
 // HTTP front that answers the calls the store makes (the guest read and photo signing; and, for a signed-in customer,
 // the customer-auth Edge Function, Auth's verify and logout, and the customer_* functions as her, push's state and key
-// included, with its switch at /__local/push-available), and serves the exported web app with its deep links, its
+// included, with its switch at /__local/push-available; the customer chat, switched on here, and the seller's side of it,
+// seller_chat_*, as Sara with the session token in the ready line), and serves the exported web app with its deep links, its
 // worker and its manifest. Sign-in uses the database's own one-time codes ('fixed' provider: the code comes back as
 // demo_code, as in a preview). It never talks to a hosted server: no key, no production data.
 //
 //   node scripts/customer-store-local.cjs [--port 8787] [--dist apps/customer/dist]
 //
-// Prints one JSON line when ready: {"ready":true,"url":...,"stores":{...},"customer":{...},"reorder":{...}}: the codes of the
-// synthetic stores, Layla's orders (her list) and Muna's order to reorder (Rana's store changed since).
+// Prints one JSON line when ready: {"ready":true,"url":...,"stores":{...},"customer":{...},"reorder":{...},"seller":{...}}: the
+// codes of the synthetic stores, Layla's orders (her list), Muna's order to reorder (Rana's store changed since), and Sara's
+// signed-in session for the seller's side of the chat (`token`: send it as `Authorization: Bearer`). PGlite has no
+// Realtime: the chat answers live:false here, and both apps read on their timers instead, as they do when Realtime is down.
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -207,7 +210,7 @@ async function seedOrders(c, code) {
 }
 
 function serveFile(res, file) {
-  const type = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".json": "application/json",
+  const type = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".ttf": "font/ttf", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".json": "application/json",
     ".webmanifest": "application/manifest+json", ".png": "image/png" }[path.extname(file)] || "application/octet-stream";
   res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
   fs.createReadStream(file).pipe(res);
@@ -215,6 +218,8 @@ function serveFile(res, file) {
 
 async function main() {
   const { c, stores, customer, reorder } = await seed();
+  // The customer chat (20261227100000), on in this local database only.
+  await c.raw("update naturecare_private.customer_chat_settings set enabled = true");
   // One guest call at a time: PGlite is a single connection, and the role switch must not interleave.
   // A call that fails must not fail the ones queued after it (a signed-out read of her orders, then her sign-in).
   let queue = Promise.resolve();
@@ -231,7 +236,8 @@ async function main() {
   const signatures = Object.fromEntries((await c.raw(`select p.proname, p.proargnames names,
       array(select format_type(t, null) from unnest(p.proargtypes) t) types
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname like 'customer\\_%' and p.proname not in ('customer_store', 'customer_store_sync')`)).map((r) => [r.proname, r]));
+    where n.nspname = 'public' and (p.proname like 'customer\\_%' or p.proname like 'seller\\_chat\\_%')
+      and p.proname not in ('customer_store', 'customer_store_sync')`)).map((r) => [r.proname, r]));
   // Auth, locally: a verified sign-in leaves a one-time token; Auth's verify turns it into a session whose access token
   // names her user and session (unsigned: this server alone reads it).
   const tokens = new Map();
@@ -241,6 +247,11 @@ async function main() {
     [require("node:crypto").createECDH("prime256v1").generateKeys().toString("base64url")]);
   const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
   const jwt = (claims) => `${b64({ alg: "none", typ: "JWT" })}.${b64(claims)}.local`;
+  // Sara, signed in (the fixture's session and its passed OTP step): the second side of the chat, for a browser test that
+  // holds both. Her calls go through the same route as the customer's, with her claims.
+  const sara = c.who("Sara");
+  const seller = { name: "Sara", store: stores.sara,
+    token: jwt({ sub: sara.uid, email: sara.email, role: "authenticated", aud: "authenticated", session_id: sara.uid, aal: "aal2" }) };
   const claimsOf = (req) => {
     const bearer = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     try { const c2 = JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()); return c2.role === "authenticated" ? c2 : null; } catch { return null; }
@@ -291,9 +302,12 @@ async function main() {
     const url = new URL(req.url, BASE);
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "apikey, authorization, content-type", "Access-Control-Allow-Methods": "POST, GET, OPTIONS" };
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
-    // The guest read, and the conditional one (20261224001000). LEGACY_STORE=1: a server that does not have it yet.
+    // The guest read, and the conditional one (20261224001000). LEGACY_STORE=1: a server that does not have it yet, nor
+    // the light read and the product read (20261227102000); LEGACY_STORE=light: a server with the conditional read only.
+    // customer_store_light and customer_product are answered as the customer_* functions below are, as anon or as her.
     const sync = url.pathname === "/rest/v1/rpc/customer_store_sync";
-    if (sync && process.env.LEGACY_STORE === "1") {
+    const light = url.pathname === "/rest/v1/rpc/customer_store_light" || url.pathname === "/rest/v1/rpc/customer_product";
+    if ((sync && process.env.LEGACY_STORE === "1") || (light && ["1", "light"].includes(process.env.LEGACY_STORE))) {
       res.writeHead(404, { ...cors, "Content-Type": "application/json" }); return res.end(JSON.stringify({ code: "PGRST202", message: "Could not find the function" }));
     }
     if ((sync || url.pathname === "/rest/v1/rpc/customer_store") && req.method === "POST") {
@@ -380,7 +394,7 @@ async function main() {
       });
       return reply(200, row);
     }
-    const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(customer_[a-z_]+)$/);
+    const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(customer_[a-z_]+|seller_chat_[a-z_]+)$/);
     if (rpc && req.method === "POST" && signatures[rpc[1]]) {
       const sig = signatures[rpc[1]], body = await json();
       const args = (sig.names ?? []).map((name, i) => `${name} => $${i + 1}::${sig.types[i]}`).join(", ");
@@ -394,7 +408,8 @@ async function main() {
         // Her orders name the synthetic pictures too (customer_order_view's lines): served from here, as the store's.
         return reply(200, JSON.parse(JSON.stringify(value).split(FIXTURES).join(`${BASE}/fixtures/`)));
       } catch (error) {
-        return reply(error?.message === "permission denied for function " + rpc[1] ? 401 : 400,
+        // As PostgREST: no right to the function is 401; a refusal the function raises with 42501 is 403.
+        return reply(error?.message === "permission denied for function " + rpc[1] ? 401 : error?.code === "42501" ? 403 : 400,
           { code: error?.code ?? "P0001", message: error?.message ?? String(error), details: error?.detail ?? null, hint: null });
       }
     }
@@ -409,7 +424,7 @@ async function main() {
     if (fs.existsSync(path.join(DIST, "index.html"))) return serveFile(res, path.join(DIST, "index.html"));
     res.writeHead(404); res.end("no web export at " + DIST);
   });
-  server.listen(PORT, "127.0.0.1", () => console.log(JSON.stringify({ ready: true, url: BASE, stores, customer, reorder })));
+  server.listen(PORT, "127.0.0.1", () => console.log(JSON.stringify({ ready: true, url: BASE, stores, customer, reorder, seller })));
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });

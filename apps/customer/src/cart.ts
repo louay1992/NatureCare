@@ -4,7 +4,7 @@
 //
 // The prices kept here are what she saw when she added each line, so a change can be named. What an order costs is the
 // server's to say (customer_quote_order, stage 3); the cart's total is an estimate and says so.
-import { optionPrice, pictureOf, storeOfferOn, type OpenStore, type StoreProduct, type StoreRoutine } from "./model.ts";
+import { optionPrice, pictureOf, productOffers, storeOfferOn, type OpenStore, type StoreProduct, type StoreRoutine } from "./model.ts";
 
 export const CART_VERSION = 1;
 export const MAX_LINES = 40;
@@ -14,7 +14,10 @@ export type CartLine = {
   product_id: string; option_id: string | null; qty: number;
   /** The price of one piece when it was added (or last saw it). */
   price: number; name: string; option?: string; image?: string;
+  /** The offer she saw on it, so its end can be told. `buy`: the pieces her seller's own offer asks for one free. */
+  offer?: LineOffer;
 };
+export type LineOffer = { label: string; free: boolean; buy?: number };
 /** A line the store stopped selling, kept aside for a week: a product hidden and shown again (an event does it within
  *  minutes) comes back to her cart with the count and option she chose. */
 export type AsideLine = CartLine & { since: number };
@@ -53,6 +56,8 @@ export type CartAction =
   | { type: "add"; line: CartLine; max: number }
   | { type: "set"; key: string; qty: number; max: number }
   | { type: "remove"; key: string }
+  /** «تراجع»: a removed line comes back where it was. Added again meanwhile, it stays as she left it. */
+  | { type: "restore"; line: CartLine; at: number }
   | { type: "replace"; cart: Cart }
   | { type: "clear" };
 
@@ -75,12 +80,34 @@ export function cartReducer(cart: Cart, action: CartAction, now = Date.now()): C
       return touch(cart.lines.map((l) => (lineKey(l) === action.key ? { ...l, qty: Math.min(action.qty, action.max) } : l)));
     }
     case "remove": return touch(cart.lines.filter((l) => lineKey(l) !== action.key));
+    case "restore": {
+      if (cart.lines.some((l) => lineKey(l) === lineKey(action.line)) || cart.lines.length >= MAX_LINES) return cart;
+      const lines = [...cart.lines];
+      lines.splice(Math.min(Math.max(0, action.at), lines.length), 0, action.line);
+      return touch(lines);
+    }
     case "replace": return action.cart;
     case "clear": {
       const { aside: _dropped, ...rest } = touch([]);
       return rest;
     }
   }
+}
+
+/** The offer that decides what she gets with a product: her discount, or the free piece (her seller's, else NatureCare's). */
+function offerOn(store: OpenStore, product: StoreProduct, now: number): LineOffer | undefined {
+  const offers = productOffers(store, product, now), free = offers.find((o) => o.nudge && o.nudge.kind !== "half");
+  if (free) return { label: free.label, free: true, ...(free.source === "own" ? { buy: free.nudge!.buy_qty } : {}) };
+  const own = offers.find((o) => o.source === "own");
+  return own && { label: own.label, free: false };
+}
+
+/** How long until the first offer on something in her cart runs out: the page then looks at the cart again. */
+export function nextOfferEnd(cart: Cart, store: OpenStore, now = Date.now()): number | null {
+  const inCart = new Set(cart.lines.map((l) => l.product_id));
+  const left = store.products.filter((p) => inCart.has(p.id)).flatMap((p) => productOffers(store, p, now))
+    .flatMap((o) => (o.ends_at ? [Date.parse(o.ends_at) - now] : [])).filter((ms) => ms > 0);
+  return left.length ? Math.min(...left) : null;
 }
 
 /** A cart line for a product and one of its options, at what it costs now. */
@@ -93,6 +120,8 @@ export function lineFor(store: OpenStore, product: StoreProduct, optionId: strin
   const image = pictureOf(product, option);
   if (option) line.option = option.value;
   if (image) line.image = image;
+  const offer = offerOn(store, product, Date.now());
+  if (offer) line.offer = offer;
   return line;
 }
 
@@ -106,7 +135,8 @@ export type CartChange =
   | { key: string; name: string; kind: "back"; option?: string }
   | { key: string; name: string; kind: "option_gone"; option?: string }
   | { key: string; name: string; kind: "sold_out"; option?: string }
-  | { key: string; name: string; kind: "price"; from: number; to: number }
+  | { key: string; name: string; kind: "price"; from: number; to: number; ended?: true }
+  | { key: string; name: string; kind: "offer"; from: string; to?: string }
   | { key: string; name: string; kind: "capped"; to: number };
 
 /** The cart against the store as it is now. Withdrawn products and options leave the order (kept aside, and back with their
@@ -135,13 +165,19 @@ export function reconcile(cart: Cart, store: OpenStore, now = Date.now()): { car
     if (!available) soldOut.push(key);
     const price = optionPrice(store, product, option, now);
     if (price == null) { changes.push({ key, name: product.name, kind: "withdrawn" }); away(line); continue; }
-    let next = { ...line, name: product.name, option: option?.value ?? line.option, image: pictureOf(product, option) ?? line.image };
-    if (price !== line.price) { changes.push({ key, name: product.name, kind: "price", from: line.price, to: price }); next = { ...next, price }; }
+    const was = line.offer, offer = offerOn(store, product, now);
+    let next: CartLine = { ...line, name: product.name, option: option?.value ?? line.option, image: pictureOf(product, option) ?? line.image };
+    if (offer) next.offer = offer; else delete next.offer;
+    // The free piece is the product's, whatever its options: its end is told once.
+    if (was?.free && was.label !== offer?.label && !changes.some((c) => c.kind === "offer" && c.key.startsWith(line.product_id)))
+      changes.push({ key, name: product.name, kind: "offer", from: was.label, ...(offer?.free ? { to: offer.label } : {}) });
+    if (price !== line.price) { changes.push({ key, name: product.name, kind: "price", from: line.price, to: price, ...(was && !was.free && !offer && price > line.price ? { ended: true as const } : {}) }); next = { ...next, price }; }
     const max = maxQty(product);
     if (next.qty > max) { changes.push({ key, name: product.name, kind: "capped", to: max }); next = { ...next, qty: max }; }
     lines.push(next);
   }
-  const same = changes.length === 0 && aside.length === held.length && lines.every((l, i) => l.name === cart.lines[i].name && l.image === cart.lines[i].image && l.option === cart.lines[i].option);
+  const same = changes.length === 0 && aside.length === held.length && lines.every((l, i) => l.name === cart.lines[i].name && l.image === cart.lines[i].image && l.option === cart.lines[i].option
+    && l.offer?.label === cart.lines[i].offer?.label && l.offer?.buy === cart.lines[i].offer?.buy);
   const { aside: _held, ...rest } = cart;
   return { cart: same ? cart : { ...rest, lines, updated_at: now, ...(aside.length ? { aside } : {}) }, changes, soldOut };
 }
@@ -191,7 +227,9 @@ export function changeText(change: CartChange, money: (n: number) => string) {
     case "withdrawn": return `${change.name}: لم يعد في المعرض، فأزلناه من السلة.`;
     case "option_gone": return `${what}: هذا الخيار لم يعد متاحاً، فأزلناه. يمكن اختيار خيار آخر من صفحة المنتج.`;
     case "sold_out": return `${what}: نفد حالياً.`;
-    case "price": return `${change.name}: تغيّر السعر من ${money(change.from)} إلى ${money(change.to)}.`;
+    case "offer": return change.to ? `${change.name}: تغيّر العرض من «${change.from}» إلى «${change.to}».`
+      : `${change.name}: انتهى عرض «${change.from}»، ولم يعد معه شيء مجاني.`;
+    case "price": return change.ended ? `${change.name}: انتهى الخصم، فصار السعر ${money(change.to)} بدل ${money(change.from)}.` : `${change.name}: تغيّر السعر من ${money(change.from)} إلى ${money(change.to)}.`;
     case "capped": return `${change.name}: الحد الأعلى ${change.to} قطعة في الطلب، فعدّلنا العدد.`;
   }
 }

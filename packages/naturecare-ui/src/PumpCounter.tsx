@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Animated, Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { withAlpha } from "./color";
-import { briskSlotTiming, carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, type DrumFlight, type DrumSlot, type RollDirection, type RollPace } from "./drum";
+import { briskSlotTiming, carryLeaving, drumRoll, drumSlots, drumStrip, flightPosition, pumpFigure, rollDirection, rollTiming, wholeTurn, type DrumFlight, type DrumSlot, type RollDirection, type RollPace } from "./drum";
 import { duration, ease, native } from "./motion";
 import { landRun } from "./readableFade";
 import { useReduceMotion, useUITheme } from "./theme";
@@ -52,7 +52,8 @@ export type PumpCounterProps = {
   shade?: string;
   /** Change at once, without rolling (a locked amount). */
   still?: boolean;
-  /** `brisk` where the figure answers her typing (every wheel lands within 220–320 ms); `default` for balances. */
+  /** `brisk` where the figure answers her typing (every wheel lands within 220–320 ms); `default` for balances;
+   *  `meter` for a longer run in which the units always turn (a chosen plan's rates). */
   pace?: RollPace;
   /** The figures' script: Latin (the default) or the customer app's Arabic-Indic. */
   numerals?: "latin" | "arabic";
@@ -67,11 +68,11 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
   const fontSize = Math.round(size * Math.min(theme.textScale ?? 1, 1.3));
   const height = Math.round(fontSize * 1.25);
   const text = pumpFigure(value);
-  const [shown, setShown] = useState(() => ({ text, value, direction: 0 as RollDirection | 0, slots: drumSlots("", text) }));
+  const [shown, setShown] = useState(() => ({ text, value, direction: 0 as RollDirection | 0, turn: 0, slots: drumSlots("", text) }));
   if (shown.text !== text) {
     // A change landing while a wheel is still collapsing keeps that wheel until it has gone, so it never pops out.
     const slots = moving ? carryLeaving(shown.slots, drumSlots(shown.text, text)) : drumSlots("", text);
-    setShown({ text, value, direction: rollDirection(shown.value, value), slots });
+    setShown({ text, value, direction: rollDirection(shown.value, value), turn: shown.turn + (pace === "meter" && wholeTurn(shown.text, text) ? 1 : 0), slots });
   }
   const widths = useRef<Widths>({ digit: 0, separator: 0 });
   const gone = useCallback((key: string) => {
@@ -79,7 +80,7 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
   }, []);
   const figure = useMemo<TextStyle>(() => ({
     fontSize, color, textAlign: "center", fontVariant: ["tabular-nums"],
-    fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
+    fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700",
   }), [fontSize, color, theme.font.bold]);
   const look: Look = { height, fontSize, color, drum, shade, figure, padX: drum ? Math.max(2, Math.round(fontSize * 0.12)) : 0, gap: drum ? 2 : 0, pace,
     glyph: glyphs(numerals), proportional: numerals === "arabic" };
@@ -90,7 +91,7 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
     {/* Never under 11pt: at a small figure (the savings meter's 18) 0.42 alone would draw an unreadable 8pt «ل.س». */}
     {!!currency && <Text allowFontScaling={false} style={[figure, styles.currency, { fontSize: Math.max(11, Math.round(fontSize * 0.42)), paddingBottom: Math.round(height * 0.16) }]}>{currency}</Text>}
     {hidden ? <Text allowFontScaling={false} style={[figure, { lineHeight: height }]}>••••</Text>
-      : shown.slots.map((slot) => <Slot key={slot.key} slot={slot} direction={shown.direction} moving={moving} look={look} widths={widths} onGone={gone} />)}
+      : shown.slots.map((slot) => <Slot key={slot.key} slot={slot} direction={shown.direction} turn={shown.turn} moving={moving} look={look} widths={widths} onGone={gone} />)}
   </>;
   if (Platform.OS !== "web") {
     return <View testID={testID} accessible={accessible} accessibilityLabel={accessible ? label : undefined} style={[styles.row, style]}>{face}</View>;
@@ -107,8 +108,8 @@ export function PumpCounter({ value, color, size = 40, hidden = false, currency 
 }
 
 /** One place of the figure: a wheel or a separator, which grows in or collapses away when the digit count changes. */
-function Slot({ slot, direction, moving, look, widths, onGone }: {
-  slot: DrumSlot; direction: RollDirection | 0; moving: boolean; look: Look; widths: React.RefObject<Widths>; onGone: (key: string) => void;
+function Slot({ slot, direction, turn, moving, look, widths, onGone }: {
+  slot: DrumSlot; direction: RollDirection | 0; turn: number; moving: boolean; look: Look; widths: React.RefObject<Widths>; onGone: (key: string) => void;
 }) {
   const entering = slot.state === "enter" && moving;
   const presence = useRef(new Animated.Value(entering ? 0 : 1)).current;
@@ -149,20 +150,23 @@ function Slot({ slot, direction, moving, look, widths, onGone }: {
   return (
     <Animated.View style={[isDigit && look.gap ? { marginHorizontal: look.gap / 2 } : null, frame]}>
       {isDigit
-        ? <Wheel digit={slot.digit as number} place={slot.place} direction={slot.state === "enter" ? 1 : direction} entering={slot.state === "enter" && moving} moving={moving} look={look} onWidth={measure} />
+        ? <Wheel digit={slot.digit as number} place={slot.place} direction={slot.state === "enter" ? 1 : direction} turn={slot.place === 0 ? turn : 0} entering={slot.state === "enter" && moving} moving={moving} look={look} onWidth={measure} />
         : <Text allowFontScaling={false} onLayout={measure ? (event) => measure(event.nativeEvent.layout.width) : undefined}
           style={[look.figure, { height: look.height, lineHeight: look.height }, look.drum && [styles.separator, { width: Math.round(look.fontSize * 0.3) }]]}>{look.glyph(slot.char)}</Text>}
     </Animated.View>
   );
 }
 
-function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
-  digit: number; place: number; direction: RollDirection | 0; entering: boolean; moving: boolean; look: Look; onWidth?: (width: number) => void;
+function Wheel({ digit, place, direction, turn, entering, moving, look, onWidth }: {
+  digit: number; place: number; direction: RollDirection | 0;
+  /** Counts the changes in which this wheel keeps its figure and goes round once (the units at the `meter` pace). */
+  turn: number; entering: boolean; moving: boolean; look: Look; onWidth?: (width: number) => void;
 }) {
   const start = entering ? 0 : digit;
   const position = useRef(new Animated.Value(start)).current;
   const flight = useRef<DrumFlight | null>(null);
   const resting = useRef(start);
+  const turned = useRef(turn);
   const shift = useMemo(() => Animated.multiply(position, -look.height), [position, look.height]);
   // Proportional digits: each glyph's own width, measured once from the font (the strip's ten Texts), and the wheel as
   // wide as the digit it lands on. The width snaps when a roll starts; the rolling strip stays centred in it.
@@ -173,6 +177,8 @@ function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
     if (!measured && glyphs.current.filter((w) => w > 0).length === FIGURES.length) setMeasured([...glyphs.current]);
   } : undefined;
   useEffect(() => {
+    const whole = turned.current !== turn;
+    turned.current = turn;
     if (!moving) {
       position.stopAnimation();
       position.setValue(digit);
@@ -184,7 +190,7 @@ function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
     const current = flight.current;
     const rolling = !!current && now - current.t0 < current.delay + current.duration;
     const at = (rolling ? flightPosition(current, now, outCurve) : null) ?? resting.current;
-    const roll = drumRoll(at, digit, direction || 1);
+    const roll = drumRoll(at, digit, direction || 1, whole);
     if (!roll.steps) return;
     // A fresh change staggers the places; a roll caught mid-flight carries straight on (no pause).
     const timing = rollTiming(roll.steps, place, look.pace);
@@ -197,9 +203,9 @@ function Wheel({ digit, place, direction, entering, moving, look, onWidth }: {
     // A change that comes mid-roll reads where the wheel is, then stops this roll, then starts from there.
     landRun(Animated.timing(position, { toValue: roll.end, delay, duration: timing.duration, easing: ease.out, useNativeDriver: native }),
       () => { flight.current = null; position.setValue(roll.end); }, delay + timing.duration);
-    // Only the digit starts a roll: the direction belongs to the change that brought it.
+    // Only the digit (or its whole turn) starts a roll: the direction belongs to the change that brought it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [digit, moving]);
+  }, [digit, turn, moving]);
   return (
     <View onLayout={onWidth ? (event) => onWidth(event.nativeEvent.layout.width) : undefined}
       style={{ height: look.height, overflow: "hidden", paddingHorizontal: look.padX, borderRadius: look.drum ? Math.round(look.fontSize * 0.2) : 0,

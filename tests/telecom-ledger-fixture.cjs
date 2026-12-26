@@ -1,7 +1,15 @@
 // Real accounts and wallet credits for the PGlite migration chain, no connected services.
 const { id, claims, seedAccount, userId } = require('./database-fixture.cjs');
 
+// Replace only the HTTPS transport on disposable databases.
+async function walletFixture(db) {
+  await db.exec(`create or replace function naturecare_private.telecom_profile(p_alias text)
+    returns jsonb language sql security definer set search_path='' as $$
+    select coalesce(nullif(current_setting('fixture.profile',true),''),'{"balance":"999999999"}')::jsonb
+    $$`);
+}
 async function seedTelecom(db, { live = false } = {}) {
+  await walletFixture(db);
   const email = role => 'tc-ledger-'+role+'@test';
   const uid = role => userId(email(role));
   const one = async (sql, args) => Object.values((await db.query(sql, args)).rows[0])[0];
@@ -37,7 +45,7 @@ async function seedTelecom(db, { live = false } = {}) {
   await db.query(`insert into naturecare_private.telecom_providers(id,name,mode,opening,enabled)
     values($1,'آجل','credit',0,true),($2,'مسبق','prepaid',150000,true)`,[provider,other]);
   // Install actual local contract rows unless the dispatch test manages them itself.
-  // No mock functions, bypassed triggers, credentials or remote requests.
+  // No bypassed triggers, credentials or remote requests.
   if (!live) for (const [p,alias] of [[provider,'TEST_ONE'],[other,'TEST_TWO']]) {
     await db.query("insert into naturecare_private.telecom_connectors(provider_id,alias,live) values($1,$2,true)",[p,alias]);
     await one("select telecom_catalog($1,$2::jsonb)",[alias,JSON.stringify({mtn:{name:'MTN',price:105,min:1,max:5000}})]);
@@ -51,4 +59,4 @@ async function seedTelecom(db, { live = false } = {}) {
   }
   return {one,as,uid,reset,provider,other,version,reserve};
 }
-module.exports={seedTelecom};
+module.exports={seedTelecom,walletFixture};

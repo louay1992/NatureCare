@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>معاينة التسعير والمتجر</title>
+<meta name="claude:search" content="A private trial of NatureCare's pricing and store management: the seller, supervisor and customer apps side by side on one made-up database that runs inside the page. Switch roles, change prices, build offers, add a new product and watch the customer's store follow. Arabic, right to left, in deep green and gold.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:NC;src:url(fonts/regular.woff2);font-weight:400;font-display:swap}
+@font-face{font-family:NC;src:url(fonts/bold.woff2);font-weight:700;font-display:swap}
+:root{color-scheme:light;--brand:#0f4a2b;--deep:#08341d;--soft:#e3efe2;--gold:#d4aa5c;--ground:#f7f8f3;--card:#fff;--line:#e1e7d9;--ink:#14301f;--quiet:#4a6253;--on:#fffaf0;--bad:#a8321f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--deep);color:var(--ink);font:16px/1.6 NC,"Noto Sans Arabic",Tahoma,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:48px;transition:transform .12s cubic-bezier(.23,1,.32,1)}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+header{display:flex;gap:8px;align-items:center;padding:6px 10px;color:var(--on)}
+.roles{flex:1;display:grid;grid-template-columns:repeat(3,1fr);background:#ffffff1f;border-radius:999px;padding:3px}
+.roles button{border-radius:999px;min-height:44px;font-size:15px;font-weight:700;padding:0 6px;white-space:nowrap}
+.roles [aria-pressed=true]{background:var(--on);color:var(--brand)}
+#help{background:var(--gold);color:#2a1f08;border-radius:999px;padding:0 18px;font-weight:700}
+.stage{position:relative;background:var(--ground)}
+.phone{position:absolute;inset:0;visibility:hidden;background:var(--ground)}
+.phone.on{visibility:visible}
+.phone h2{display:none}
+iframe{width:100%;height:100%;border:0;display:block;background:var(--ground)}
+#cover{position:absolute;inset:0;z-index:2;background:var(--deep);color:var(--on);display:grid;align-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;transition:opacity .28s ease-out}
+#cover.off{opacity:0;pointer-events:none}
+#cover img{width:92px;height:92px;border-radius:26px}
+#cover h1{margin:0;font-size:24px;line-height:1.35}
+#cover p{margin:0;max-width:34ch;color:#d5e3d5}
+.bar{width:min(260px,70vw);height:6px;border-radius:9px;background:#ffffff26;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gold);transform-origin:right;transform:scaleX(0);transition:transform .2s linear}
+dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-height:88dvh;border-radius:26px 26px 0 0;background:var(--card);color:var(--ink);overflow:auto}
+dialog::backdrop{background:#081e12b3}
+.sheet{padding:18px 18px 26px;display:grid;gap:18px}
+.sheet h2{margin:0;font-size:21px}
+.sheet h3{margin:0 0 4px;font-size:17px}
+.sheet p{margin:0;color:var(--quiet)}
+.sheet ol{margin:0;padding-inline-start:22px;display:grid;gap:7px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.x{width:48px;border-radius:50%;background:var(--ground);font-size:22px}
+.do{width:100%;border-radius:999px;background:var(--brand);color:var(--on);font-weight:700;padding:0 18px;margin-top:10px}
+.do.quiet{background:var(--soft);color:var(--brand)}
+.do[disabled]{opacity:.55}
+#told{min-height:26px;color:var(--brand);font-weight:700}
+.accounts{font-size:15px;background:var(--ground);border-radius:18px;padding:12px 14px}
+bdi{unicode-bidi:isolate}
+@media(min-width:1080px){
+ body{grid-template-rows:auto minmax(0,1fr)}
+ header{padding:12px 24px}.roles{flex:0 1 420px}#help{margin-inline-start:auto}
+ .stage{display:flex;gap:28px;justify-content:center;padding:18px 24px;background:var(--soft)}
+ .phone{position:static;display:none;visibility:visible;background:none;grid-template-rows:auto minmax(0,1fr);gap:8px;width:min(430px,44vw);max-height:900px}
+ .phone.on,body:not(.wide) .phone[data-app=customer]{display:grid}
+ .phone h2{display:block;margin:0;font-size:16px;text-align:center;color:var(--brand)}
+ .phone iframe{border-radius:30px;box-shadow:0 18px 50px #08341d2e}
+ .wide .phone.on{width:100%;max-height:none}.wide .phone iframe{border-radius:18px}
+}
+@media(max-width:1079px){#wide{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<header>
+ <div class="roles" role="group" aria-label="الدور"></div>
+ <button id="wide" class="do quiet" style="width:auto;margin:0" aria-pressed="false">عرض الكمبيوتر</button>
+ <button id="help">الأدوات</button>
+</header>
+<main class="stage">
+ <div id="cover"><img src="logo.png" alt="NatureCare"><h1>معاينة التسعير والمتجر</h1><p id="state">تُجهَّز نسخة تجريبية على هذا الجهاز وحده، ببيانات مصطنعة.</p><div class="bar" role="progressbar" aria-label="التجهيز"><i></i></div></div>
+</main>
+<dialog aria-labelledby="tools"><div class="sheet">
+ <div class="top"><h2 id="tools">أدوات التجربة</h2><button class="x" aria-label="إغلاق" data-close>×</button></div>
+ <section><h3 id="stepsTitle"></h3><ol id="steps"></ol></section>
+ <section><h3>منتج جديد من الإدارة</h3><p>تنشر الإدارة منتجين، ويمرّ الوقت اللازم، ثم تعمل المهمة التلقائية مرتين. الأول تسمح له القاعدة بنسبة القالب، والثاني حدّه أقل منها فيبقى بلا سعر مع السبب.</p>
+  <button class="do" id="fresh">نشر منتجين جديدين الآن</button><p id="told" role="status"></p></section>
+ <section class="accounts">الدخول تلقائي. عند الحاجة: المسوّقة <bdi>0911000080</bdi>، المشرفة <bdi>0911000081</bdi>، كلمة المرور <bdi>preview-fixture</bdi>.</section>
+ <div><button class="do quiet" id="again">إعادة فتح هذا التطبيق</button><button class="do quiet" id="reset">البدء من جديد بكل البيانات</button></div>
+</div></dialog>
+<script src="hub.js"></script>
+</body>
+</html>

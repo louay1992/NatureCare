@@ -9,7 +9,7 @@
 // Reanimated, so imported from its own path (`@naturecare/ui/src/EmptyCartScene`).
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import Svg, { Circle, G, Line, Path } from "react-native-svg";
 import { useReduceMotion, useUITheme } from "./theme";
 import { EASE_OUT } from "./curves";
@@ -21,7 +21,8 @@ const TURN = (ROLL / (2 * Math.PI * WHEEL)) * 360;
 /** The wheels' centres in the drawing. */
 const WHEELS = [{ x: 64, y: 92 }, { x: 112, y: 92 }];
 
-export function EmptyCartScene({ play = 0, reduced: reducedProp, size = 1 }: { play?: number; reduced?: boolean; size?: number }) {
+/** `sway`: how far (dp of the drawing) a stage rolls the cart about its place; the wheels turn with it. `ground`: its own line. */
+export function EmptyCartScene({ play = 0, reduced: reducedProp, size = 1, sway, ground = true }: { play?: number; reduced?: boolean; size?: number; sway?: SharedValue<number>; ground?: boolean }) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
   const reduced = reducedProp ?? kitReduced;
@@ -36,19 +37,19 @@ export function EmptyCartScene({ play = 0, reduced: reducedProp, size = 1 }: { p
     // Lands on its wheels: the body dips 2dp and comes back as the roll ends (≈ 520 ms in all).
     dip.set(withDelay(360, withSequence(withTiming(2.2, { duration: 80, easing: EASE_OUT }), withTiming(0, { duration: 120, easing: EASE_OUT }))));
   }, [play, reduced, x, dip, fade]);
-  const cart = useAnimatedStyle(() => ({ opacity: fade.get(), transform: [{ translateX: x.get() * size }] }));
+  const cart = useAnimatedStyle(() => ({ opacity: fade.get(), transform: [{ translateX: (x.get() + (sway?.get() ?? 0)) * size }] }));
   const body = useAnimatedStyle(() => ({ transform: [{ translateY: dip.get() * size }] }));
   // Rolling left, the wheels turn counter-clockwise by the distance still to go.
-  const wheel = useAnimatedStyle(() => ({ transform: [{ rotate: `${(x.get() / ROLL) * TURN}deg` }] }));
+  const wheel = useAnimatedStyle(() => ({ transform: [{ rotate: `${((x.get() + (sway?.get() ?? 0)) / ROLL) * TURN}deg` }] }));
   const ink = theme.brand, rim = theme.gold, leaf = theme.success;
   const s = (n: number) => n * size;
   return (
     <View style={{ width: s(W), height: s(H), pointerEvents: "none" }} accessible={false} importantForAccessibility="no-hide-descendants">
       {/* The ground, with the identity's small leaf at its end: it stays put while the cart arrives. */}
-      <Svg width={s(W)} height={s(H)} viewBox={`0 0 ${W} ${H}`} style={StyleSheet.absoluteFill}>
+      {ground && <Svg width={s(W)} height={s(H)} viewBox={`0 0 ${W} ${H}`} style={StyleSheet.absoluteFill}>
         <Line x1={22} y1={103} x2={154} y2={103} stroke={theme.line} strokeWidth={3} strokeLinecap="round" />
         <Path d="M22 103 C 16 96, 18 90, 26 88 C 27 95, 26 99, 22 103 Z" fill={leaf} opacity={0.55} />
-      </Svg>
+      </Svg>}
       <Animated.View style={[StyleSheet.absoluteFill, cart]}>
         <Animated.View style={[StyleSheet.absoluteFill, body]}>
           <Svg width={s(W)} height={s(H)} viewBox={`0 0 ${W} ${H}`}>

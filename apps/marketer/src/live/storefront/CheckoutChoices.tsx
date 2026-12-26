@@ -13,9 +13,11 @@ import { usePalette, useCorners } from "../../design/Theme";
 import { formatDate, formatMoney } from "../../design/format";
 import { Sheet, useSheetClose } from "./controls";
 import { service } from "../api";
+import { payments } from "../shamCash";
 import { allowedMethods, doorProblems, isShipping, paymentGlow, paymentTags, prepaidMessage, shippingCollection, whatsappLink, type CheckoutChoice, type CheckoutOptions, type DoorAddress,
   type OrderPayment, type PaymentCode, type PaymentMethod } from "./checkoutOptions";
 
+const SalePayment = React.lazy(() => import("./SalePayment").then(({ SalePayment: Component }) => ({ default: Component })));
 const enter = { from: "below", ms: 240 } as const;
 const leave = FadeOutUp.duration(160).reduceMotion(ReduceMotion.System);
 const settle = LinearTransition.duration(220).reduceMotion(ReduceMotion.System);
@@ -117,7 +119,7 @@ export function PaymentChoice({ options, choice, onChange, offline }: { options:
           glow: prepaidReason ? undefined : paymentGlow("shamcash_prepaid") }] : []),
       ]} />
       {choice.payment === "shamcash_prepaid" && <Animated.View exiting={leave}><Landing {...enter}>
-        <Banner tone="info" message="بعد إرسال الطلب يظهر رمز شام كاش الإدارة لترسليه للزبون عبر واتساب. تُشحن الطلبية بعد أن تؤكد الإدارة استلام الدفع. إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب." />
+        <Banner tone="info" message="بعد إرسال الطلب يظهر رمز شام كاش الإدارة لترسليه للزبون عبر واتساب. تُشحن الطلبية بعد التحقّق من وصول الحوالة. إذا تغيّرت طريقة الدفع لاحقاً إلى نقداً لشركة الشحن تُضاف رسوم التحصيل على الطلب." />
       </Landing></Animated.View>}
     </Animated.View>
   );
@@ -125,7 +127,7 @@ export function PaymentChoice({ options, choice, onChange, offline }: { options:
   const sham = choice.payment !== "cash";
   const onlyPrepaid = shamMethods.length === 1 && shamMethods[0] === "shamcash_prepaid";
   const shamReason = !shamMethods.length ? "غير متاح حالياً" : onlyPrepaid ? prepaidReason : undefined;
-  const shamDetail = shamMethods.length === 2 ? "عند الاستلام أو دفع مسبق قبل التوصيل." : onlyPrepaid ? "دفع مسبق قبل التوصيل إلى رمز كابتن الطلب." : "يحوّل الزبون للكابتن عند وصول الطلب.";
+  const shamDetail = shamMethods.length === 2 ? "عند الاستلام أو دفع مسبق قبل التوصيل." : onlyPrepaid ? "دفع مسبق إلى الوجهة المحدّدة للطلب." : "يحوّل الزبون إلى المحفظة المعروضة عند وصول الطلب.";
   return (
     <Animated.View layout={settle} style={{ gap: space.sm }}>
       <ChoiceCards label="طريقة الدفع" value={sham ? "shamcash" : "cash"} testID="payment-method" onChange={(k) => {
@@ -138,13 +140,13 @@ export function PaymentChoice({ options, choice, onChange, offline }: { options:
       ]} />
       {sham && shamMethods.length === 2 && <Animated.View exiting={leave}><Landing {...enter} style={{ gap: space.sm, paddingRight: space.lg }}>
         <ChoiceCards label="توقيت الدفع بشام كاش" value={choice.payment} testID="shamcash-timing" onChange={(payment) => onChange({ ...choice, payment })} options={[
-          { key: "shamcash_cod", title: "عند الاستلام", detail: "يحوّل الزبون للكابتن عند وصول الطلب." },
-          { key: "shamcash_prepaid", title: "دفع مسبق", detail: "ترسلين للزبون رمز شام كاش لكابتن الطلب بعد الإرسال.",
+          { key: "shamcash_cod", title: "عند الاستلام", detail: "يحوّل الزبون إلى المحفظة المعروضة عند وصول الطلب." },
+          { key: "shamcash_prepaid", title: "دفع مسبق", detail: "ترسلين للزبون تعليمات الدفع بعد إرسال الطلب.",
             disabled: !!prepaidReason, reason: prepaidReason },
         ]} />
       </Landing></Animated.View>}
       {choice.payment === "shamcash_prepaid" && <Animated.View exiting={leave}><Landing {...enter}>
-        <Banner tone="info" message="بعد إرسال الطلب يظهر رمز الدفع لترسليه للزبون عبر واتساب. لا يُحصّل الكابتن شيئاً عند الباب بعد تأكيده الدفع." />
+        <Banner tone="info" message="بعد إرسال الطلب يظهر رمز الدفع لترسليه للزبون عبر واتساب. لا يُحصّل الكابتن شيئاً عند الباب بعد تأكيد الدفع." />
       </Landing></Animated.View>}
     </Animated.View>
   );
@@ -201,6 +203,12 @@ export function PrepaidCodeCard({ orderId, hideAmounts, refreshKey }: { orderId:
   }, [orderId, refreshKey, attempt]);
   useEffect(() => () => clearTimeout(copyTimer.current), []);
   const load = useCallback(() => { setLoading(true); setError(""); setAttempt((n) => n + 1); }, []);
+  if (code && code.order_id !== orderId) return error
+    ? <Banner tone="warning" message="تعذّر تحميل تفاصيل الدفع." action={{ title: "إعادة المحاولة", onPress: load }} />
+    : <SkeletonBlock height={120} />;
+  if (code?.tsa_managed) return <React.Suspense fallback={<SkeletonBlock height={120} />}>
+    <SalePayment key={orderId} code={code} payments={payments} hidden={hideAmounts} refresh={load} />
+  </React.Suspense>;
   const amount = code ? formatMoney(code.total) : "";
   const admin = code?.payee === "administration";
   const message = code?.code ? prepaidMessage(code, amount) : "";

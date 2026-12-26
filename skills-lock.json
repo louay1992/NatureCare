@@ -226,6 +226,20 @@
       "computedHash": "03a527a04426ca72763396170997a51d6d07600100a549f09915a6b4e8dc10c1",
       "installMode": "copy"
     },
+    "remotion": {
+      "source": "remotion-dev/skills",
+      "sourceType": "script-installer",
+      "installer": "bash scripts/claude/setup-remotion.sh",
+      "version": "4.0.551",
+      "commit": "2d814248b8204fd4ee081ec67a8d334f020a3b88",
+      "license": "none published for the skills; the tool has its own Remotion License (free up to 3 people)",
+      "installMode": "on-demand (not committed)",
+      "extras": [
+        ".claude/skills/remotion-create",
+        ".claude/skills/remotion-markup",
+        ".claude/skills/remotion-render"
+      ]
+    },
     "remove-animations": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",

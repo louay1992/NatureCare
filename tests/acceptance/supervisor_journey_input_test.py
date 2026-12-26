@@ -1267,18 +1267,12 @@ class SupervisorSaleTest(unittest.TestCase):
 class SupervisorPricingTest(unittest.TestCase):
     def setUp(self):
         path = Path(__file__).with_name("supervisor_journey.py")
-        wanted = {"verify_pricing", "check_price_preview", "screen_ids", "on_screen", "bounds"}
+        wanted = {"verify_pricing"}
         body = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in wanted]
         self.saved = {"margin": 11, "other_margin": 8, "prices": [112, 227, 56], "other_prices": [108, 216, 54],
                       "pins": [["team", "serum", "rate", None, 13.5]], "personal": {"serum": 4}}
         self.ids = {name: name for name in ("cream", "serum", "shampoo", "team", "other")}
-        self.expected = {"cream": "كريم مرطّب، من 111 ل.س إلى 112 ل.س", "serum": "سيروم، مثبّت، 227 ل.س"}
-        self.now = 0
-
-        def sleep(seconds):
-            self.now += seconds
-        self.ui = {"psql": lambda q: json.dumps(self.saved), "json": json, "Decimal": Decimal, "re": re, "adb": Mock(),
-                   "time": SimpleNamespace(time=lambda: self.now, sleep=sleep)}
+        self.ui = {"psql": lambda q: json.dumps(self.saved), "json": json, "Decimal": Decimal}
         load(path, body, self.ui)
 
     def test_only_the_unlocked_member_of_the_selected_category_changes(self):
@@ -1306,27 +1300,6 @@ class SupervisorPricingTest(unittest.TestCase):
             self.saved["prices"] = bad
             with self.assertRaises(AssertionError):
                 verify()
-
-    def page(self, product, label):
-        root = ET.Element("hierarchy")
-        for rid, text in (("prices-row-" + product, label), ("prices-confirm", "تأكيد")):
-            ET.SubElement(root, "node", {"resource-id": "com.example:id/" + rid, "content-desc": text,
-                                         "bounds": "[60,600][950,800]"})
-        return root
-
-    def test_preview_waits_for_data_and_scrolls_to_the_pinned_product(self):
-        self.ui["dump"] = Mock(side_effect=[ET.Element("hierarchy"), self.page("cream", self.expected["cream"]),
-                                             self.page("serum", self.expected["serum"])])
-        self.ui["check_price_preview"](self.expected)
-        self.ui["adb"].assert_called_once_with("shell", "input swipe 540 1500 540 900 300", check=False)
-
-    def test_a_wrong_product_or_missing_pinned_row_fails_the_preview(self):
-        self.ui["dump"] = lambda: self.page("cream", self.expected["serum"])
-        with self.assertRaises(AssertionError):
-            self.ui["check_price_preview"](self.expected)
-        self.ui["dump"] = lambda: self.page("cream", self.expected["cream"])
-        with self.assertRaisesRegex(RuntimeError, "prices-row-serum"):
-            self.ui["check_price_preview"](self.expected, timeout=3)
 
 
 class SlideTrack:

@@ -99,10 +99,6 @@ function createProductsHomeFixture(catalog) {
         products: Object.fromEntries(full.products.map(({ id }) => [id, { state: "available", mode: "auto" }])) });
     },
     install(target) {
-      if (state === "advice") {
-        target.price_guidance = { revision: 1, enabled: true, bands: [[null, 12, 20]], skip: [], categories: [], open: ["h2"] };
-        Object.assign(full.products.find(p => p.id === "h2"), { price: 6000, max_profit: 9999993999.99 });
-      }
       Object.assign(target, { categories: full.categories, products: state === "empty" ? [] : full.products, collections: state === "empty" ? [] : full.collections ?? [],
         ...(full.rankings ? { rankings: full.rankings } : {}) });
     },
@@ -209,93 +205,48 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     return;
   }
 
-  if (fixture.state === "advice") {
-    await visible(testId("category-hair")).click();
-    await visible(testId("customer-quick")).click();
-    await visible(testId("direct-price")).fill("٣٠");
-    await visible(testId("preview-prices")).click();
-    await visible(testId("personal-review")).click();
-    await page.getByText(/لديكِ 2 منتج/).waitFor();
-    await page.getByText(/مرتفعة جداً 1/).waitFor();
-    await visible(testId("personal-save")).click();
-    await visible(testId("price-keep")).waitFor();
-    await visible(button("العودة للتعديل")).click();
-    await testId("price-keep").waitFor({ state: "detached" });
-    await page.getByText("خفض المرتفعة للمقترح", { exact: true }).click();
-    await page.getByText(/مقترح .*720/).first().waitFor();
-    await shot(name("improved"));
-    await visible(testId("personal-save")).click();
-    await visible(button("العودة للمعرض")).click();
-    await visible(testId("price-audit")).click();
-    await page.getByText(/عدد النتائج 3/).waitFor();
-    await page.getByText("تغيّر سعر الشركة", { exact: true }).click();
-    await page.getByText(/عدد النتائج 1/).waitFor();
-    await shot(name("audit"));
-    await visible(button("إغلاق")).click();
-    await visible(page.locator('[data-testid="shop-card-h2"] [data-testid="shop-add"]')).click();
-    await visible(testId("profit-help")).click();
-    await page.getByRole("textbox", { name: "حساب الربح من سعر الزبون" }).fill("١٨٠٠٠");
-    await visible(testId("price-use-target")).click();
-    await visible(testId("profit-help")).click();
-    await visible(testId("price-guide-veryHigh")).waitFor();
-    await visible(testId("price-history")).waitFor();
-    await visible(testId("price-suggest")).scrollIntoViewIfNeeded();
-    await shot(name("individual"));
-    await visible(button("تحديث الربح المحفوظ")).click();
-    await visible(testId("price-keep")).click();
-    await visible(testId("price-suggest")).click();
-    await visible(testId("price-guide-normal")).waitFor();
-    mark("review, improve only raised rows, saved zero, changed cost and open 200% individual confirmation");
-    return;
-  }
-
   if (fixture.state === "pricing") {
     await visible(testId("category-hair")).click();
     await visible(testId("customer-help")).click();
-    await visible(testId("method-amount")).click();
     await visible(testId("pricing-plan-1")).waitFor();
     assert.equal(await page.locator('[data-testid^="pricing-plan-"]').count(), 3);
-    assert.equal(await testId("pricing-card-h2").count(),0);
+    assert.equal(await visible(testId("pricing-plan-1")).getAttribute("aria-checked"), "true");
     await shot(name("help"));
+    // The rates roll to the chosen plan's like a fuel pump's counter: read in the page itself, a frame at a time.
+    await page.waitForTimeout(900);
+    const rate = () => visible(testId("pricing-rate-0")).inputValue(), before = await rate();
+    await page.evaluate(() => {
+      const box = document.querySelector('[data-testid="pricing-rate-0"]').parentElement;
+      const read = () => [...box.querySelectorAll('[aria-hidden="true"] div')].map((one) => one.style.transform).filter(Boolean).join(" ");
+      window.pumpFrames = [read()];
+      const started = performance.now();
+      const next = () => { window.pumpFrames.push(read()); if (performance.now() - started < 4000) requestAnimationFrame(next); };
+      requestAnimationFrame(next);
+    });
     await visible(testId("pricing-plan-2")).click();
-    await visible(testId("preview-prices")).click();
-    await visible(testId("category-hair")).waitFor();
-    assert.match(await visible(testId("pricing-card-h2")).innerText(), /600/);
-    await shot(name("fixed"));
-    await visible(testId("personal-review")).click();
-    await visible(testId("impact-locked")).click();
-    await visible(button("العودة لكل التعديلات")).waitFor();
-    assert.equal(await testId("personal-save").count(), 0);
-    await visible(button("العودة لكل التعديلات")).click();
-    await visible(testId("personal-save")).click();
-    await visible(testId("last-undo")).click();
-    await visible(page.getByRole("button",{name:/تأكيد التراجع/})).click();
-    await page.getByText(/استرجعنا الحالة السابقة/).first().waitFor();
-    await visible(button("العودة للمعرض")).click();
-    await visible(testId("customer-quick")).click();
-    await visible(testId("direct-price")).fill("١٠");
-    await visible(testId("preview-prices")).click();
-    await visible(testId("personal-review")).click();
-    await visible(testId("personal-save")).waitFor();
-    await page.getByText(/لديكِ 1 منتج/).waitFor();
-    await shot(name("review"));
-    await visible(testId("personal-save")).click();
-    await visible(button("العودة للمعرض")).click();
-    await page.getByText(/ربحك المحفوظ .*4,500/).filter({ visible: true }).first().waitFor();
-    await page.getByText(/سعر الزبون .*49,500/).filter({ visible: true }).first().waitFor();
-    await page.getByText(/سعر الشركة .*45,000/).filter({ visible: true }).first().waitFor();
-    await visible(testId("shop-card-h2")).evaluate(n => n.scrollIntoView({ block: "center" }));
-    await page.waitForTimeout(350);
-    await shot(name("saved"));
-    await visible(testId("customer-help")).click();
-    await visible(testId("method-percent")).click();
-    await visible(testId("custom-plan")).click();
-    await visible(testId("plan-name")).fill("خطتي");
-    await visible(testId("save-plan")).click();
-    await visible(testId("personal-review")).click();
-    await page.getByText(/لديكِ 1 منتج/).waitFor();
-    assert.match(await visible(testId("personal-save")).innerText(),/2/);
-    mark("category, zero protection, template and refreshed personal prices");
+    await page.waitForTimeout(1200);
+    const seen = [...new Set(await page.evaluate(() => window.pumpFrames))];
+    assert.notEqual(await rate(), before, "another plan, another rate");
+    assert.ok(seen[0].includes("translateY"), "the counter stands in the field");
+    if (reduced) assert.ok(seen.length <= 3, `reduced motion changes it at once: ${seen.length} positions`);
+    else assert.ok(seen.length > 3, `the wheels pass through positions between: ${seen.length}`);
+    const shown = await visible(testId("pricing-rate-0")).evaluate((field) => {
+      const frame = field.parentElement.getBoundingClientRect(), middle = frame.top + frame.height / 2;
+      return [...field.parentElement.querySelectorAll('[aria-hidden="true"] div')].filter((one) => !one.children.length && /^[0-9]$/.test(one.textContent))
+        .filter((one) => { const at = one.getBoundingClientRect(); return at.top < middle && at.bottom > middle; }).map((one) => one.textContent).join("");
+    });
+    assert.equal(shown, await rate(), "and land on the field's own figure");
+    await visible(testId("pricing-save")).waitFor();
+    assert.match(await visible(testId("pricing-summary")).innerText(), /سيتغيّر سعر/);
+    await visible(testId("pricing-apply")).click();
+    await visible(testId("customer-undo")).waitFor();
+    await shot(name("applied"));
+    await visible(testId("customer-undo-now")).click();
+    await visible(testId("customer-prices")).waitFor();
+    await visible(testId("customer-prices")).click();
+    await visible(testId("pricing-list")).waitFor();
+    await shot(name("prices"));
+    mark("one screen of three plans, one apply, an undo from the row, and the list of what waits for a price");
     return;
   }
 

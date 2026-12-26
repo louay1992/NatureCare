@@ -19,7 +19,7 @@ export function deliveryChanged(a:Order,b:Order,r?:OrderReply) {
     a.content_revision!==b.content_revision||a.fulfillment_warehouse_id!==b.fulfillment_warehouse_id||
     a.customer_address!==b.customer_address||a.customer_name!==b.customer_name||
     a.fulfillment_type!==b.fulfillment_type||a.order_source!==b.order_source||
-    a.payment_status!==b.payment_status||a.payment_method!==b.payment_method||
+    a.payment_status!==b.payment_status||!!a.tsa_managed!==!!b.tsa_managed||!!a.tsa_review!==!!b.tsa_review||a.payment_method!==b.payment_method||
     Number(a.total)!==Number(b.total)||a.order_items.length!==b.order_items.length||
     a.order_items.some((i,index)=>{
       const j=b.order_items[index];

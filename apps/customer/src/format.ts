@@ -13,9 +13,16 @@ export function plural(n: number, one: string, two: string, few: string, many: s
 
 export const piecesText = (n: number) => plural(n, "قطعة واحدة", "قطعتان", "قطع", "قطعة");
 export const productsText = (n: number) => plural(n, "منتج واحد", "منتجان", "منتجات", "منتجاً");
+/** The same count after a verb: «أزلنا منتجين». */
+export const productsTaken = (n: number) => plural(n, "منتجاً", "منتجين", "منتجات", "منتجاً");
 
-/** Latin figures and the percent sign as the store writes them: «خصم 10%» → «خصم ١٠٪». */
-export const arDigits = (text: string) => text.replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]).replace(/%/g, "٪");
+/** «معرض سارة», also when she already wrote the word in her store's name. */
+export const storeTitle = (name: string) => (/^(ال)?(معرض|متجر)(\s|$)/.test(name.trim()) ? name.trim() : `معرض ${name.trim()}`);
+
+/** The store's digits, and its percent sign («خصم 10%» → «خصم ١٠٪»). A number that is part of a Latin word keeps its own («SPF50+», «Q10», «B 12»), and its plus sign
+ *  stays after it on a right-to-left line. */
+export const arDigits = (text: string) => text.replace(/([A-Za-z]+[0-9]+|\b[A-Z]{1,4} [0-9]+)(\+*)|([0-9]+(?=[A-Za-z]))|[0-9]/g, (all, latin?: string, plus?: string, before?: string) =>
+  latin ? latin + (plus ? `${plus}\u200e` : "") : before ? before : "٠١٢٣٤٥٦٧٨٩"[Number(all)]).replace(/%/g, "٪");
 
 // Dates and hours as she lives them: in Damascus (Asia/Damascus), whatever the device's own zone, in the store's digits.
 const DAMASCUS = "Asia/Damascus";

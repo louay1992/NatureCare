@@ -126,8 +126,10 @@ test("the consent card: after her order, only where it can work, not when on, pu
 test("the server's gate: only an answer that says available with a usable key is available", () => {
   const key = Buffer.from(new Uint8Array([4, ...Array.from({ length: 64 }, (_, i) => i)])).toString("base64url");
   assert.deepEqual(readAvailability({ available: true, subscribed: false, key }), { available: true, key, subscribed: false });
-  assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true }, key }), { available: true, key, subscribed: true });
+  assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true, chat: true }, key }), { available: true, key, subscribed: true });
+  assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true }, key }), { available: true, key, subscribed: true, chatMuted: true }, "her yes names her orders only: chat waits for its own");
   const off = { available: false, key: null };
+  assert.deepEqual(readAvailability({ available: true, subscribed: true, categories: { orders: true, chat: false }, key }), { available: true, key, subscribed: true, chatMuted: true }, "her chat off for this browser");
   assert.deepEqual(readAvailability({ available: false, subscribed: false }), { ...off, subscribed: false }, "off");
   assert.deepEqual(readAvailability({ available: false, subscribed: true, categories: {} }), { ...off, subscribed: true }, "off, still saved for her: paused");
   assert.deepEqual(readAvailability({ subscribed: true, categories: { orders: true } }), { ...off, subscribed: true }, "a server without the gate (20261224050000)");
@@ -202,7 +204,7 @@ const pushOf = (value: unknown) => ({ data: { json: () => { if (value instanceof
 
 test("the worker shows the server's message: its title, line, tag and order link, the store's icon and badge, right to left", async () => {
   const w = worker();
-  assert.deepEqual(Object.keys(w.listeners).sort(), ["activate", "install", "notificationclick", "push", "pushsubscriptionchange"], "no fetch handler: nothing is cached");
+  assert.deepEqual(Object.keys(w.listeners).sort(), ["activate", "fetch", "install", "message", "notificationclick", "push", "pushsubscriptionchange"], "what it keeps for a visit without a network: tests/install.test.ts");
   await w.fire("push", pushOf({ title: "NatureCare", body: "تحديث على طلبك", tag: "t-42", url: "/orders/42" }));
   assert.equal(w.shown[0].title, "NatureCare");
   assert.deepEqual(w.shown[0].options, { body: "تحديث على طلبك", tag: "t-42", renotify: true, icon: "/icons/icon-192.png", badge: "/icons/badge-96.png",

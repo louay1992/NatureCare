@@ -13,6 +13,11 @@ import { BalanceCard, BalanceFace, CardPin, WEIGHT_BELOW_CARD } from "./wallet/B
 import { RefreshControl, toastTop, useToast } from "@naturecare/ui";
 import type { Rect } from "./wallet/ComposerFrame";
 import { randomUUID } from "expo-crypto";
+import { CourierDeposit } from "./wallet/CourierDeposit";
+import { financialCourier } from "../invest/api";
+import { DepositForm } from "./wallet/DepositForm";
+import { payments, type DepositList } from "../shamCash";
+import { paymentTitle, type TsaIntent } from "@naturecare/ui/src/shamCash";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { ChevronLeft } from "lucide-react-native";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
@@ -51,6 +56,7 @@ type PickupFilter = keyof typeof pickupFilters;
 const pickupFilterKeys = Object.keys(pickupFilters) as PickupFilter[];
 // How many times the «اسحبي لطلب قبض جديد» hint has appeared since the app started.
 const pullHints = { shown: 0 };
+function retirePullHints() { pullHints.shown = 3; }
 
 export function WalletScreen({ owner, hidden, catalog, preference, onChange, receiptId, requirePayout, pickups, openPickups, openStatement, composing, registerBack, openInvestReceipt }: {
   composing?: (open: boolean) => void; registerBack?: (close: (() => void) | null) => void; pickups: boolean; openPickups: () => void; openStatement: () => void;
@@ -115,10 +121,28 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   }, []);
   const [failed, setFailed] = useState(false);
   const [withdraw, setWithdraw] = useState(false);
+  const [deposit, setDeposit] = useState<{ existing?: TsaIntent; courier?: boolean }>();
+  const [deposits, setDeposits] = useState<DepositList>();
+  const [unavailable, setUnavailable] = useState(false);
+  const openDeposits = deposits?.items.filter(item => item.status === "pending" || item.status === "review") ?? [];
+  const lastResult = deposits?.items.find(i => i.status === "paid" || i.rejected || (i.status === "expired" && (i.reported_at || i.forgot)));
+  const inForm = withdraw || !!deposit;
   const [pending, setPending] = useState<PendingPickup | null>(null);
   const [notice, setNotice] = useState("");
   const [retries, setRetries] = useState(0);
   const key = "withdrawal." + owner;
+  useEffect(() => {
+    let active = true;
+    void payments.deposits().then(next => {
+      if (!active) return;
+      setDeposits(next);
+      setUnavailable(false);
+    }).catch(problem => {
+      // A server without the feature keeps its original wallet.
+      if (active && problem?.status !== 404 && problem?.code !== "PGRST202") setUnavailable(true);
+    });
+    return () => { active = false; };
+  }, [owner, retries]);
   useEffect(() => {
     let active = true;
     void Promise.all([loadWallet(), vault.get<PendingPickup>(key)]).then(([wallet, draft]) => {
@@ -157,7 +181,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const statementCard = useRef<React.ComponentRef<typeof View>>(null);
   const pickupCard = useRef<React.ComponentRef<typeof View>>(null);
   const [origin, setOrigin] = useState<Rect | null>(null);
-  useEffect(() => { composing?.(withdraw); return () => composing?.(false); }, [withdraw, composing]);
+  useEffect(() => { composing?.(inForm); return () => composing?.(false); }, [inForm, composing]);
   const disabledReason = !statement || !statement.settings?.enabled ? "إنشاء طلبات القبض غير مفعّل من الإدارة حالياً."
     : statement.balance <= 0 ? "تحتاجين إلى رصيد متاح لإنشاء طلب قبض."
     : statement.balance < statement.settings.min || statement.balance <= (statement.settings.fee ?? 0)
@@ -168,7 +192,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   // Shown at most three times per session, and never again once she has opened a pickup: by then the weight explains
   // itself. Never over a receipt or the composer.
   const hintToast = useRef(0);
-  const canPull = pickups && !!statement && !withdraw && (!!pending || !disabledReason);
+  const canPull = pickups && !!statement && !inForm && (!!pending || !disabledReason);
   const dismissHint = useCallback(() => { if (hintToast.current) toasts.dismiss(hintToast.current); hintToast.current = 0; }, [toasts]);
   const { top: safeTop } = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -244,23 +268,35 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
     ...(selected.withdrawal?.captain ? [{ label: "الكابتن", value: selected.withdrawal.captain }] : []),
   ] : [];
 
-  const openComposer = useCallback((turned = false) => {
-    pullHints.shown = 3;
+  const openComposer = (turned = false, channel?: { existing?: TsaIntent; courier?: boolean }) => {
+    const open = () => channel ? setDeposit(channel) : setWithdraw(true);
+    if (!channel) retirePullHints();
     setEditing(undefined);
     const card = (pickups ? pickupCard : statementCard).current;
     const root = rootRef.current;
-    if (!card || !root) { setOrigin(null); setWithdraw(true); return; }
+    if (!card || !root) { setOrigin(null); open(); return; }
     root.measureInWindow((rx, ry, rw, rh) => card.measureInWindow((x, y, w, h) => {
       setOrigin(w > 0 ? { x: x - rx, y: y - ry, w, h, root: { w: rw, h: rh }, turned } : null);
-      setWithdraw(true);
+      open();
     }));
-  }, [pickups]);
+  };
   const header = (view: "statement" | "pickups") => {
     const forPickups = view === "pickups";
     return (
       <View style={styles.header}>
-        <BalanceCard ref={forPickups ? pickupCard : statementCard} statement={statement} loading={loading} hidden={hidden} pickups={forPickups} active={forPickups && pickups} away={withdraw}
+        <BalanceCard ref={forPickups ? pickupCard : statementCard} statement={statement} loading={loading} hidden={hidden} pickups={forPickups} active={forPickups && pickups} away={inForm}
+          courier={forPickups === pickups && deposits ? () => openComposer(false, { courier: true }) : undefined}
+          deposit={forPickups === pickups && (deposits?.enabled || openDeposits.length) && !unavailable ? () => openComposer(false, { existing: openDeposits[0] }) : undefined}
           pending={!!pending} disabledReason={disabledReason} open={openComposer} grab={dismissHint} settled={hint} />
+        {unavailable && forPickups === pickups && <Banner tone="warning" message="تعذّر تحديث طلبات الإيداع." action={{ title: "إعادة المحاولة", onPress: reload }} />}
+        {!forPickups && !!statement && deposits?.courier_open && <Banner tone="info" animate={false} message="إيداع نقدي · بانتظار المندوب"
+          action={{ title: "متابعة الطلب", onPress: () => openComposer(false, { courier: true }) }} />}
+        {!forPickups && !!statement && openDeposits.map(item => <Banner key={item.id} tone="info" animate={false}
+          message={`إيداع شام كاش · ${money(item.amount)} · ${paymentTitle(item)}`}
+          action={{ title: "متابعة الطلب", onPress: () => openComposer(false, { existing: item }) }} />)}
+        {!forPickups && !!statement && !openDeposits.length && lastResult && <Button variant="ghost" small
+          title={lastResult.status === "paid" ? "إيصال آخر إيداع بشام كاش" : "نتيجة آخر طلب إيداع بشام كاش"}
+          onPress={() => openComposer(false, { existing: lastResult })} />}
         {failed && forPickups === pickups && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
         {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
         {!!notice && forPickups === pickups && <Banner tone="success" message={notice} animate={false} />}
@@ -348,7 +384,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
 
   return (
     <View testID="wallet-screen" style={styles.screen} ref={rootRef} collapsable={false}>
-      <View style={styles.screen}>
+      <View style={styles.screen} pointerEvents={inForm ? "none" : "auto"} accessibilityElementsHidden={inForm}
+        aria-hidden={inForm} importantForAccessibility={inForm ? "no-hide-descendants" : "auto"}>
         {mounted.statement && <Animated.View pointerEvents={pickups ? "none" : "auto"} accessibilityElementsHidden={pickups} aria-hidden={pickups}
           importantForAccessibility={pickups ? "no-hide-descendants" : "auto"} style={[StyleSheet.absoluteFill, statementFade]}>{list("statement")}</Animated.View>}
         {mounted.pickups && <Animated.View pointerEvents={pickups ? "auto" : "none"} accessibilityElementsHidden={!pickups} aria-hidden={!pickups}
@@ -451,6 +488,16 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         <Button title="تم" variant="ghost" disabled={cancelling} onPress={closeDetails} />
         </>}
       </Sheet>}
+      {deposit?.courier && statement && <CourierDeposit service={financialCourier} registerClose={registerBack} owner={owner}
+        hidden={hidden} close={() => { setDeposit(undefined); reload(); }}
+        changed={() => { reload(); onChange(); }} />}
+      {deposit && !deposit.courier && statement && <DepositForm payments={payments} registerClose={registerBack} owner={owner} existing={deposit.existing}
+        balance={statement.balance} hidden={hidden} origin={origin} close={() => { setDeposit(undefined); reload(); }}
+        front={<BalanceFace statement={statement} loading={false} hidden={hidden} ready={!disabledReason} pending={!!pending} withCord />}
+        onChange={next => {
+          setDeposits(current => current && ({ ...current, items: [next, ...current.items.filter(i => i.id !== next.id)] }));
+          if (next.status === "paid") { reload(); onChange(); }
+        }} />}
       {withdraw && statement && <WithdrawalForm registerClose={registerBack} front={<View><BalanceFace statement={statement} loading={false} hidden={hidden} ready={!disabledReason} pending={!!pending} withCord />{pickups && <CardPin />}</View>} origin={editing || pending ? null : origin} editing={editing} statement={statement} existing={pending} hidden={hidden} storageKey={key}
         catalog={catalog} preference={preference} requirePayout={requirePayout} onReview={setStatement}
         close={() => setWithdraw(false)} onPending={setPending}

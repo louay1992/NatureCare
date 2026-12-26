@@ -16,9 +16,9 @@ import {custodyReconciliationController,CUSTODY_AUDIT_ROUTE} from './console-cus
 import {blankDiagnostics,diagnosticsController} from './console-diagnostics.js';
 import {excelReport,excelRead,cancelExcelJobs} from './console-excel.js';
 import {inventoryChangesFromCells} from './console-inventory.js';
-import {blankStock,blankInvoices,stockQuery,movementTable,STOCK_PAGE_SIZE,packSheet,packSync,packMax,packPaint,packDone} from './console-stock.js';
-import {editStockInvoice,drawInvoiceDetails} from './console-invoice-editor.js';
-import {blankTransfers,drawTransfer} from './console-transfers.js';
+import {blankStock,blankInvoices,stockQuery,movementTable,STOCK_PAGE_SIZE,invoiceStates,packSheet,packSync,packMax,packPaint,packDone} from './console-stock.js';
+import {editStockInvoice,drawInvoiceDetails,invoiceDetails} from './console-invoice-editor.js';
+import {blankTransfers,drawTransfer,transferDetails,transferStatus} from './console-transfers.js';
 import {blankShipping,shippingController} from './console-shipping.js';
 import {coverageEditor, coverageMode, editCoverageBands, readCoverageEditor, updateCoverageEditor} from './console-coverage.js';
 import {blankInvest,investController} from './console-invest.js';
@@ -30,6 +30,7 @@ import {manageMarketerHomeCards} from './console-home-cards.js';
 import {createClubCentre} from './console-club-centre.js';
 import {createGoalsAdmin} from './console-goals-admin.js';
 import {createAdFunding} from './console-ad-funding.js';
+import {createTsa} from './console-tsa.js';
 import {createTelecom} from './console-telecom.js';
 import {createPartnerSpace} from './console-ad-partner-space.js';
 import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request as partnerRequest} from './console-ad-partner-kit.js';
@@ -46,7 +47,8 @@ import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteContro
 import {teamSheet,blankTeams,TEAM_PAGE,readTeamDirectory,teamWorkAction,teamWorkInput} from './console-teams.js';
 import {leadershipController,teamRequestsController,LEADERSHIP_ROUTE} from './console-leadership.js';
 import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
-import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE} from './console-home.js';
+import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE,OPEN,HOME_ORDERS,homeOrders,setHomeOrders} from './console-home.js';
+import {paintHomeLive} from './console-home-live.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
  offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
@@ -83,7 +85,7 @@ const aiRoutes=DELIVERY_CONFIG.preview===true&&DELIVERY_CONFIG.appOrigin===locat
  ? [['nature-ai','مختبر NatureCare AI','leaf','النظام']]
  : !DELIVERY_CONFIG.preview&&location.origin==='https://dashboard.nature-care.net'
  ? [['nature-ai','إعدادات زَهرة ووَردة','leaf','النظام']]:[];
-const ownerRoutes=fullRoutes.flatMap(r=>r[0]==='settings'?[r,['backups','النسخ الاحتياطي','archive','النظام'],...aiRoutes]:r[0]==='financial-statements'?[r,['telecom','خدمات الاتصالات','device-mobile','المتابعة']]:[r]);
+const ownerRoutes=fullRoutes.flatMap(r=>r[0]==='settings'?[r,['backups','النسخ الاحتياطي','archive','النظام'],...aiRoutes]:r[0]==='financial-statements'?[r,['tsa','حوالات شام كاش','wallet','المتابعة'],['telecom','خدمات الاتصالات','device-mobile','المتابعة']]:[r]);
 let downloadStudio,downloadModule;
 function clearDownloads(){
  downloadModule=null;
@@ -156,6 +158,14 @@ function mountBackups(page){
   if(backupLoad===loading){backupLoad=null;page.innerHTML=pageFailure(new Error('تعذّر تحميل مركز النسخ.'));}
  });
 }
+let treasury=null;
+function leaveTsa(){treasury?.destroy();treasury=null;}
+function mountTsa(page){
+ const init=!treasury;
+ treasury??=createTsa({backend,verifyOwner:()=>OwnerMfa.ensure(()=>{})});
+ if(treasury.root.parentElement!==page)page.replaceChildren(treasury.root);
+ if(init)void treasury.reload();
+}
 let telecom=null;
 function leaveTelecom(){telecom?.destroy();telecom=null;}
 function mountTelecom(page){
@@ -204,14 +214,77 @@ const typing=()=>[...sheet.querySelectorAll('textarea,input')].some(x=>x.value!=
 const opsSection=(route,attr,field,plain,read)=>({route,attr,slice:()=>state.captainOps[route],size:()=>OPS_PAGE,offset:()=>state.captainOps[route].offset,
  key:()=>JSON.stringify([state.captainOps[route][field],state.captainOps[route].offset]),total:r=>Number(r.counts?.[state.captainOps[route][field]])||0,
  plain:()=>state.captainOps[route][field]===plain,read:()=>read(state.captainOps[route]),first(){state.captainOps[route].offset=0;void captainWork.load(route);}});
+// The inventory lists (console-stock.js, console-transfers.js). One that stands inside a warehouse is read with the
+// warehouse's own counts above it.
+const inside=()=>state.route==='stock'&&!!state.stock.warehouse;
+const pageSlice=(model,field)=>({get result(){return model()[field];},set result(page){model()[field]=page;},get loading(){return model().loading;}});
+const inventorySection=({model,field='page',offset='offset',rpc,params,size=()=>STOCK_PAGE_SIZE,...section})=>({
+ slice:(slice=>()=>slice)(pageSlice(model,field)),size,offset:()=>Number(model()[field]?.offset)||0,key:()=>JSON.stringify([rpc,params()]),total:page=>Number(page.total)||0,
+ async read(){
+  const asked=params(),[page,counts]=await Promise.all([backend.rpc(rpc,asked),inside()?backend.rpc('admin_inventory_warehouses'):null]);
+  if(!Array.isArray(page?.rows))throw Error('تعذر قراءة الصفحة من الخادم.');
+  return {...inventoryRows(page),offset:asked.p_offset||0,extra:counts};
+ },
+ extra(counts){if(counts)state.stock.warehouses=counts;},first(){model()[offset]=0;void loadInventory({paging:1});},...section});
+const inventorySections={
+ invoices:inventorySection({route:'invoices',attr:'data-invoice-row',active:()=>invoiceRoute(),model:()=>state.invoices,rpc:'inventory_invoice_page',params:()=>invoiceQuery(),
+  plain:()=>!state.invoices.search&&state.invoices.status==='all'&&(inside()||!state.invoices.warehouse)}),
+ transfers:inventorySection({route:'transfers',attr:'data-transfer-row',active:()=>transferRoute(),model:()=>state.transfers,rpc:'stock_transfer_page',params:()=>transferQuery(),
+  plain:()=>state.transfers.status==='all'&&(inside()||!state.transfers.warehouse)}),
+ // Every change of stock is told by its warehouse: another warehouse's touches neither of these two.
+ stock:inventorySection({route:'stock',attr:'data-stock-row',active:()=>inside()&&state.stock.tab==='inventory',model:()=>state.stock,rpc:'admin_inventory_page',params:()=>stockQuery(state.stock),
+  size:()=>state.stock.pageSize||STOCK_PAGE_SIZE,hears:signal=>thisWarehouse(signal),gapMs:5000,plain:()=>!state.stock.search&&!state.stock.category&&state.stock.availability==='all'}),
+ movements:inventorySection({route:'stock',topics:['stock'],attr:'data-movement-row',active:()=>inside()&&state.stock.tab==='movements',model:()=>state.stock,field:'movements',offset:'movementOffset',
+  rpc:'admin_inventory_movements',params:()=>({p_warehouse:state.stock.warehouse,p_offset:state.stock.movementOffset}),hears:signal=>thisWarehouse(signal),gapMs:5000,plain:()=>true}),
+ // The directory of warehouses is whole: no pages, and the supply panel above it.
+ warehouses:{route:'stock',topics:['stock'],attr:'data-warehouse-row',active:()=>state.route==='stock'&&!state.stock.warehouse,gapMs:5000,
+  slice:(slice=>()=>slice)({page:null,get result(){const rows=state.stock.warehouses;if(!rows)return null;if(this.page?.rows!==rows)this.page={rows,total:rows.length,offset:0};return this.page;},
+   set result(page){this.page=page;state.stock.warehouses=page.rows;},get loading(){return state.stock.loading;}}),
+  size:()=>Infinity,offset:()=>0,key:()=>'',total:page=>page.total,plain:()=>true,first(){},
+  async read(){const [rows,supply]=await Promise.all([backend.rpc('admin_inventory_warehouses'),backend.stockAttention()]);if(!Array.isArray(rows))throw Error('تعذر قراءة المستودعات.');return {rows,total:rows.length,offset:0,extra:supply};},
+  extra(supply){if(supply)state.data.stockAttention=supply;}}};
+const thisWarehouse=signal=>signal.kind==='stock'&&(signal.id==null||signal.id===state.stock.warehouse);
+// The home page is many small reads (console-home-live.js): each answers with what it puts in the state. How often each
+// is read while its section is busy, and while the live line is down, follows what it costs the server
+// (docs/console-realtime.ar.md): the two heavy ones, what needs attention and today's numbers, wait the longest.
+const putData=async(key,read)=>{const data=state.data,value=await read();return ()=>{if(state.data===data)data[key]=value;};};
+const LIGHT={gapMs:15000,restMs:60000},QUIET={gapMs:30000,restMs:60000},HEAVY={gapMs:60000,restMs:5*60000};
+const homeSection={route:'home',attr:'data-home-order',active:()=>state.route==='home'&&!state.scoped,topics:['orders','followups','decisions','captain-requests','invoices','stock','home'],
+ every:'دقيقة',pace:'تُحدَّث الطلبات والمهام كل دقيقة، وأرقام اليوم والتنبيهات كل 5 دقائق',hints:{live:'تصل الطلبات والمهام لحظة حفظها. أرقام اليوم والتنبيهات تُحدَّث مرة كل دقيقة على الأكثر.'},
+ slice:(slice=>()=>slice)({get result(){return state.loaded?homeOrders(state):null;},set result(page){setHomeOrders(state,page);},get loading(){return state.loading;}}),
+ size:()=>HOME_ORDERS,offset:()=>0,key:()=>'',total:page=>Number(page.total)||0,plain:()=>true,first(){},
+ read:()=>backend.orders({...blankOrderFilters(),statuses:OPEN,sort:'newest'},0,HOME_ORDERS),
+ counters:{
+  sources:{
+   open:{...LIGHT,list:true},
+   trends:{...HEAVY,async read(){const read=trendsRead,result=await backend.homeTrends(14);if(!Array.isArray(result?.series))throw Error('تعذّر تحميل الرسوم.');
+    return ()=>{if(read===trendsRead)Object.assign(state.trends,{result,error:'',at:new Date().toISOString()});};}},
+   attention:{...HEAVY,async read(){const data=state.data,value=await backend.attention();return ()=>{if(state.data===data){state.attention=value;state.attentionFailed=false;}};}},
+   invoices:{...LIGHT,async read(){const read=pendingInvoiceRequest,page=await readPendingInvoices(state.pendingInvoices?.offset||0);return ()=>{if(read===pendingInvoiceRequest)state.pendingInvoices=page;};}},
+   requests:{...LIGHT,read:()=>requestsWork.quietSummary()},
+   peer:{...LIGHT,read:()=>peerWork.quietSummary()},
+   captains:{...QUIET,read:()=>captainWork.quietSummary()},
+   supply:{...QUIET,read:()=>putData('stockAttention',()=>backend.stockAttention())},
+   waiting:{...QUIET,read:()=>putData('waitSupply',()=>backend.waitSupplyDrafts())},
+   inquiries:{...QUIET,read:()=>putData('inquiriesOpen',()=>backend.openInquiryCount())},
+   leadership:{...QUIET,read:()=>putData('leadership',()=>backend.rpc('admin_leadership_summary'))}
+  },
+  feeds:{orders:{order:['open','trends','attention','waiting']},followups:{followup:['captains']},decisions:{decision:['captains']},'captain-requests':{request:['requests','attention']},
+   invoices:{invoice:['invoices']},stock:{stock:['attention'],supply:['supply','waiting']},
+   home:{peer:['peer'],rounds:['captains'],inquiries:['inquiries'],attention:['attention'],leadership:['leadership']}}},
+ paint(put){const said=paintHomeLive(state,put);homeChanged({still:true});return said;}};
 const live=consoleLive({state,canRead,html:()=>renderPage(state),render:()=>render(),busy:()=>busy,drawing:()=>modalGeneration,
- held:()=>!!editor||dirty||busy||$('confirm').open||typing()||!!(state.captainRequests.confirming||state.captainRequests.rejecting),
- current:()=>{if(!sheet.open)return null;const decision=sheet.querySelector('#ops-decision-form')?.dataset.id;return decision?{kind:'decision',id:decision}:currentRecord||(editor?.kind.startsWith('order-')?{kind:'order',id:editor.id}:null);},
+ // An invoice waiting for its approval is being reviewed by its numbers: they never change under the reader.
+ held:()=>!!editor||dirty||busy||$('confirm').open||typing()||!!(state.captainRequests.confirming||state.captainRequests.rejecting)||!!sheet.querySelector('[data-transfer-form],[data-invoice-approve]'),
+ current:()=>{if(!sheet.open)return null;const decision=sheet.querySelector('#ops-decision-form')?.dataset.id,invoice=sheet.querySelector('[data-invoice-open]')?.dataset.invoiceOpen;
+  return decision?{kind:'decision',id:decision}:invoice?{kind:'invoice',id:invoice}:currentRecord||(editor?.kind.startsWith('order-')?{kind:'order',id:editor.id}:null);},
  async reopen(kind,id){
   if(busy||(dirty&&!await confirmAction('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة')))return;
   dirty=false;editor=null;clickInSheet=false;
   if(kind==='order')await showOrder(id);
   else if(kind==='creq')await requestsWork.click('creq-open',id);
+  else if(kind==='invoice')await showStockInvoice(id);
+  else if(kind==='transfer')await showStockTransfer(id);
   else await captainWork.click(kind==='followup'?'ops-followup':'ops-decision',id);
  },
  sections:{
@@ -225,7 +298,8 @@ const live=consoleLive({state,canRead,html:()=>renderPage(state),render:()=>rend
    key:()=>{const s=state.captainRequests;return JSON.stringify([s.status,s.kind,s.method,s.captain,s.q,s.offset]);},
    total:r=>{const s=state.captainRequests;return s.kind||s.method||s.captain||s.q?0:Number(r.counts?.[s.status])||0;},
    plain:()=>{const s=state.captainRequests;return s.status==='pending'&&!s.kind&&!s.method&&!s.captain&&!s.q;},
-   read:()=>requestsWork.quiet(),first(){state.captainRequests.offset=0;void requestsWork.load();}}
+   read:()=>requestsWork.quiet(),first(){state.captainRequests.offset=0;void requestsWork.load();}},
+  ...inventorySections,home:homeSection
  }});
 // «إعدادات حوافز التوصيل» (console-incentive-settings.js): the tier plans and switching incentives on.
 const incentiveSettingsWork=incentiveSettingsController({state,backend,render:()=>render(),notify:m=>notify(m),verifyAccess:()=>verifyAccess(),
@@ -338,7 +412,7 @@ function clean(){
  backend.kept.stop();
  transition.reset();
  state.brokerGrants=null;
- clearDownloads();leaveNatureLab();leaveBackups();leaveTelecom();financialStatements.reset();profitability.reset();
+ clearDownloads();leaveNatureLab();leaveBackups();leaveTelecom();leaveTsa();financialStatements.reset();profitability.reset();
  custodyAudit.reset();
  state.paymentStats=blankPaymentStats();
  state.attentionFailed=false;
@@ -444,11 +518,11 @@ async function boot(){
    state.route=routeFromHash(location.hash||('#'+preferredRoute(preferenceKey,state.routes||ROUTES)));if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
  }catch(e){if(snapshot===generation){clean();loginView(e.message||'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.');}}
 }
-function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
+function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
 async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>backend.kept.erase(),lock:()=>{clean();loginView();},reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
-function homeChanged(){if(state.route==='home'){syncAttention(state);paintHomeFaults(state);}paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});}
+function homeChanged({still=false}={}){if(state.route==='home'){syncAttention(state,{still});paintHomeFaults(state);}paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});}
 // A section that fails to draw shows its own error; the session and the rest of the console stay usable.
 function pageFailure(e){return `<section class="panel page-failure" role="alert"><span class="round-icon red">${icon('warning-circle')}</span><div><h2>تعذّر عرض هذا القسم</h2><p>بقية اللوحة تعمل كالمعتاد. أعد المحاولة، وإن تكرر الخطأ فأرسل التفاصيل التقنية إلى الدعم.</p><div class="button-row">${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}${button('مساحة العمل','route','home','secondary')}</div><details><summary>التفاصيل التقنية</summary><code dir="ltr">${E(e?.message||String(e))}</code></details></div></section>`;}
 function paintHomeBadge(){
@@ -460,26 +534,23 @@ function paintHomeBadge(){
  if(marker)marker.textContent=String(count);
  else homeLink.insertAdjacentHTML('beforeend','<b>'+count+'</b>');
 }
-let pendingInvoiceRequest=0,pendingInvoiceReading=false;
-async function loadPendingCaptainInvoices({force=false,offset=state.pendingInvoices?.offset||0}={}){
- if(!state.user||(!force&&pendingInvoiceReading))return;
- const session=generation,request=++pendingInvoiceRequest;
- let pending;
- pendingInvoiceReading=true;
- try{
-  let result=await backend.pendingCaptainInvoices(offset);
-  if(offset>0&&result?.total<=offset){
-   offset=Math.max(0,Math.floor((result.total-1)/PENDING_INVOICE_PAGE_SIZE)*PENDING_INVOICE_PAGE_SIZE);
-   result=await backend.pendingCaptainInvoices(offset);
-  }
-  if(!Number.isSafeInteger(result?.total)||result.total<0||!Array.isArray(result.rows))throw Error();
-  pending={...result,offset};
- }catch{pending={...state.pendingInvoices,error:true};}
- finally{if(request===pendingInvoiceRequest)pendingInvoiceReading=false;}
+let pendingInvoiceRequest=0;
+async function readPendingInvoices(offset){
+ let result=await backend.pendingCaptainInvoices(offset);
+ if(offset>0&&result?.total<=offset){
+  offset=Math.max(0,Math.floor((result.total-1)/PENDING_INVOICE_PAGE_SIZE)*PENDING_INVOICE_PAGE_SIZE);
+  result=await backend.pendingCaptainInvoices(offset);
+ }
+ if(!Number.isSafeInteger(result?.total)||result.total<0||!Array.isArray(result.rows))throw Error('تعذر قراءة الفواتير.');
+ return {...result,offset};
+}
+async function loadPendingCaptainInvoices({offset=state.pendingInvoices?.offset||0}={}){
+ if(!state.user)return;
+ const session=generation,request=++pendingInvoiceRequest,pending=await readPendingInvoices(offset).catch(()=>({...state.pendingInvoices,error:true}));
  if(session!==generation||request!==pendingInvoiceRequest)return;
  const changed=Boolean(pending.total)!==Boolean(state.pendingInvoices?.total)||Boolean(pending.error)!==Boolean(state.pendingInvoices?.error);
  state.pendingInvoices=pending;
- if(state.route==='home')paintPendingInvoices(pending,force);
+ if(state.route==='home')paintPendingInvoices(pending);
  if(changed)homeChanged();
 }
 let sectionRead=0;
@@ -534,7 +605,7 @@ let lastBoot=null,bootStale=false;
 // keeps the full refresh().
 const WRITE_SCOPE={product:'catalogue','new-product':'catalogue',collection:'catalogue','order-edit':'orders','order-captain':'orders','order-restore-captain':'orders','order-marketer':'orders',payment:'orders','staff-team':'members',team:'members'};
 async function refreshAfterWrite(scope){
- const special=state.partnerOnly||state.adsOnly||state.scoped||(state.isOwner&&['backups','telecom','nature-ai'].includes(state.route));
+ const special=state.partnerOnly||state.adsOnly||state.scoped||(state.isOwner&&['backups','telecom','nature-ai','tsa'].includes(state.route));
  if(special||!lastBoot||!state.loaded||!state.user||!['catalogue','orders','members'].includes(scope))return refresh();
  if(scope==='catalogue'){
   if(state.route!=='catalogue')return refresh();
@@ -558,6 +629,7 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
  if(state.route==='downloads'&&downloadStudio){await downloadStudio.reload();return;}
  if(state.isOwner&&state.route==='nature-ai'&&natureLab){await natureLab.reload();return;}
  if(state.isOwner&&state.route==='backups'&&backupCenter){await backupCenter.reload();return;}
+ if(state.isOwner&&state.route==='tsa'&&treasury){await treasury.reload();return;}
  if(state.isOwner&&state.route==='telecom'&&telecom){await telecom.reload();return;}
  if(state.scoped)return refreshScoped();
  if(state.adsOnly){render();await adFundingPage().reload();return;}
@@ -576,7 +648,7 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
   const directory=readDirectory?Promise.resolve().then(()=>refreshDirectory(route,inquiries)).then(()=>null,error=>({error})):Promise.resolve(null);
   // The catch-up leaves the summaries alone: the narrow read after the write read them, and the section reads its own.
   if(readDirectory){
-   void loadPendingCaptainInvoices({force:true});
+   void loadPendingCaptainInvoices();
    void captainWork.loadSummary();
    if(route!==REQUESTS_ROUTE)void requestsWork.loadSummary();
    if(route==='home'){void peerWork.loadSummary();void loadTrends();}
@@ -677,6 +749,7 @@ function navigate(route,filters={},opts={}){if(!state.user||state.partnerOnly)re
  }
  if(prev==='backups')leaveBackups();
  if(prev==='nature-ai')leaveNatureLab();
+ if(prev==='tsa')leaveTsa();
  if(prev==='telecom')leaveTelecom();
  if(prev==='settings'){transition.reset();otpWindow.reset();}
  if(route==='settings')queueMicrotask(()=>void transition.load());
@@ -701,7 +774,7 @@ async function loadTrends(){
  if(!state.user)return;
  const read=++trendsRead,session=generation,current=()=>read===trendsRead&&session===generation;
  state.trends.loading=true;state.trends.error='';paintTrendsSlot();
- try{const result=await backend.homeTrends(14);if(!Array.isArray(result?.series))throw Error();if(current())state.trends.result=result;}
+ try{const result=await backend.homeTrends(14);if(!Array.isArray(result?.series))throw Error();if(current())Object.assign(state.trends,{result,at:null});}
  catch{if(current())state.trends.error='تعذّر تحميل الرسوم.';}
  finally{if(current()){state.trends.loading=false;paintTrendsSlot();}}
 }
@@ -1895,7 +1968,7 @@ async function recoverAccess(userId){
  }catch(e){notify(e.message);}finally{busy=false;}
 }
 // ---- Sales-team earnings: statements, withdrawals and booking of orders delivered before the ledger ----
-const ENTRY_KINDS={telecom_hold:'حجز اتصالات',telecom_refund:'استرداد اتصالات',telecom_release:'فك حجز اتصالات',exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',personal_order_purchase:'شراء منتجات وتوصيل',personal_order_hold:'حجز شراء منتجات وتوصيل',personal_order_release:'فك حجز طلب شخصي',personal_order_refund:'استرداد ثمن منتجات',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع',admin_deduction:'حسم إداري',admin_reward:'مكافأة الإدارة',team_reward_out:'مكافأة لمسوّقة',team_reward_in:'مكافأة من المشرفة',withdrawal:'سحب',withdrawal_release:'إعادة مبلغ سحب مرفوض',invest_transfer_out:'تحويل إلى محفظة الاستثمار',invest_transfer_in:'تحويل من محفظة الاستثمار',challenge_hold:'حجز جائزة تحدّي',challenge_release:'تحرير جائزة تحدّي',challenge_share:'حصة من جائزة تحدّي',ad_campaign_hold:'حجز ميزانية إعلان',ad_campaign_capture:'مصروف حملة إعلانية',ad_campaign_release:'تحرير رصيد حملة إعلانية'};
+const ENTRY_KINDS={shamcash_deposit:'إيداع شام كاش',telecom_hold:'حجز اتصالات',telecom_refund:'استرداد اتصالات',telecom_release:'فك حجز اتصالات',exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',personal_order_purchase:'شراء منتجات وتوصيل',personal_order_hold:'حجز شراء منتجات وتوصيل',personal_order_release:'فك حجز طلب شخصي',personal_order_refund:'استرداد ثمن منتجات',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع',admin_deduction:'حسم إداري',admin_reward:'مكافأة الإدارة',team_reward_out:'مكافأة لمسوّقة',team_reward_in:'مكافأة من المشرفة',withdrawal:'سحب',withdrawal_release:'إعادة مبلغ سحب مرفوض',invest_transfer_out:'تحويل إلى محفظة الاستثمار',invest_transfer_in:'تحويل من محفظة الاستثمار',challenge_hold:'حجز جائزة تحدّي',challenge_release:'تحرير جائزة تحدّي',challenge_share:'حصة من جائزة تحدّي',ad_campaign_hold:'حجز ميزانية إعلان',ad_campaign_capture:'مصروف حملة إعلانية',ad_campaign_release:'تحرير رصيد حملة إعلانية'};
 async function earningsStatement(user){
  editor=null;dirty=false;openSheet(sheetHead('كشف الحساب')+'<p class="padded">جارٍ تحميل الكشف…</p>');
  const modal=modalGeneration;
@@ -2545,6 +2618,12 @@ const transferRoute=()=>state.route==='transfers'||(state.route==='stock'&&state
 const invoiceRoute=()=>state.route==='invoices'||(state.route==='stock'&&state.stock.tab==='invoices');
 const inWarehouse=id=>state.user&&state.route==='stock'&&state.stock.warehouse===id;
 
+const listWarehouse=model=>(state.route==='stock'?state.stock.warehouse:model.warehouse)||null;
+const invoiceQuery=()=>{const m=state.invoices;return {p_warehouse:listWarehouse(m),p_search:m.search,p_status:m.status,p_offset:m.offset};};
+const transferQuery=()=>{const m=state.transfers;return {p_warehouse:listWarehouse(m),p_status:m.status,p_offset:m.offset};};
+// A stock row is its product's.
+const inventoryRows=page=>({...page,rows:page.rows.map(row=>row.id==null&&row.product_id?{id:row.product_id,...row}:row)});
+
 function paintInventory({top:resetTop=false}={}) {
  const active=document.activeElement,spots=pagerSpots(),pressed=pagerFocus(active);
  const attr=['data-stock-search','data-invoice-search','data-stock-field','data-invoice-field','data-transfer-field'].find(a=>active?.hasAttribute(a));
@@ -2586,12 +2665,10 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
    stock.warehouses=list;
   }
   if(transferList){
-   const params={p_warehouse:warehouse||null,p_status:transfers.status,p_offset:transfers.offset};
-   const page=await inventoryPage('stock_transfer_page',params,transfers,'offset',current);
+   const page=await inventoryPage('stock_transfer_page',transferQuery(),transfers,'offset',current);
    if(current())transfers.page=page;
   }else if(invoices){
-   const params={p_warehouse:warehouse||null,p_search:inv.search,p_status:inv.status,p_offset:inv.offset};
-   const page=await inventoryPage('inventory_invoice_page',params,inv,'offset',current);
+   const page=await inventoryPage('inventory_invoice_page',invoiceQuery(),inv,'offset',current);
    if(current())inv.page=page;
   }else if(warehouse){
    if(stock.tab==='movements'){
@@ -2623,10 +2700,10 @@ async function inventoryPage(rpc,params,model,offsetKey,current) {
   model[offsetKey]=offset;
   const last=await backend.rpc(rpc,{...params,p_offset:offset});
   if(!Array.isArray(last?.rows))throw Error('تعذر قراءة الصفحة من الخادم.');
-  return {...last,offset};
+  return {...inventoryRows(last),offset};
  }
  if(current()&&page.total===0)model[offsetKey]=0;
- return {...page,offset:page.total===0?0:params.p_offset||0};
+ return {...inventoryRows(page),offset:page.total===0?0:params.p_offset||0};
 }
 // A pager press on an inventory table: the offset it asks for (from the page still loading when she presses again), or
 // null when it would leave the results.
@@ -2750,8 +2827,20 @@ function createInvoice(warehouse,corrects=null) {
   }});
 }
 
+/** The open invoice and the open transfer for the live sections (console-live-view.js). */
+const liveInvoice=(id,data)=>({section:'invoices',html:invoiceDetails(data),data,async read(before){
+ const now=await backend.rpc('inventory_invoice_details',{p_id:id});
+ if(JSON.stringify(now)===JSON.stringify(before))return null;
+ return {data:now,html:invoiceDetails(now),said:before.status!==now.status?'الحالة الآن: '+invoiceStates[now.status][0]:'تغيّر مخزون منتجاتها',painted(){shownInvoice=now;},
+  settled:before.status==='pending'&&now.status!=='pending'?{title:'صدر قرار لهذه الفاتورة: '+invoiceStates[now.status][0],why:'لم يعد اعتمادها أو رفضها ممكنًا من هنا.',keep:'متابعة القراءة',closes:'[data-invoice-approve],[data-invoice-refresh],[data-invoice-reject] [type=submit]'}:null};
+}});
+const liveTransfer=(id,data,follow)=>({section:'transfers',html:transferDetails(data),data,async read(before){
+ const now=await backend.rpc('stock_transfer_details',{p_id:id});
+ if(JSON.stringify(now)===JSON.stringify(before))return null;
+ return {data:now,html:transferDetails(now),said:before.status!==now.status?'الحالة الآن: '+transferStatus(now.status):'',painted(){follow(now);}};
+}});
 async function showStockInvoice(id) {
- editor=null;dirty=false;shownInvoice=null;
+ editor=null;dirty=false;shownInvoice=null;live.record('invoice',id,null);
  openSheet(sheetHead('تفاصيل الفاتورة')+'<p class="padded" role="status">جارٍ تحميل الفاتورة…</p>');
  const modal=modalGeneration,session=generation;
  try{
@@ -2763,8 +2852,9 @@ async function showStockInvoice(id) {
    onDecision:async (invoiceId,approved)=>{
     if(session!==generation)return;
     notify(approved?'اعتمدت الفاتورة وحُدّث المخزون.':'تم رفض الفاتورة.');
-    await Promise.all([showStockInvoice(invoiceId),loadInventory({overview:true}),loadPendingCaptainInvoices({force:true})]);
+    await Promise.all([showStockInvoice(invoiceId),loadInventory({overview:true}),loadPendingCaptainInvoices()]);
    }});
+  live.record('invoice',id,liveInvoice(id,invoice));
  }catch(e){
   if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تعذّر تحميل الفاتورة')+`<p class="padded" role="alert">${E(e.message)}</p>`;
  }
@@ -2773,15 +2863,16 @@ async function showStockInvoice(id) {
 function transferModal(record=null,warehouse='',prefill=null) {
  const session=generation;
  let modal;
- drawTransfer({sheet,data:state.data,rpc:(name,args)=>backend.rpc(name,args),
+ const drawn=drawTransfer({sheet,data:state.data,rpc:(name,args)=>backend.rpc(name,args),
   show:html=>{openSheet(html);modal=modalGeneration;},verify:verifyAccess,
   dirty:value=>{if(session===generation)dirty=value;},lock:value=>{if(session===generation)busy=value;},
   isCurrent:()=>session===generation&&modal===modalGeneration&&sheet.open,
-  openDetails:showStockTransfer,
+  openDetails:showStockTransfer,onForm:id=>live.resume('transfer',id),
   onSaved:async id=>{
    notify('حُفظت المناقلة على الخادم.');
    await Promise.all([showStockTransfer(id),loadInventory({overview:true})]);
   }},record,warehouse,prefill);
+ if(record)live.record('transfer',record.id,liveTransfer(record.id,record,drawn.follow));
 }
 
 // A transfer draft for the low products of a captain warehouse, from the main warehouse. Without a warehouse (the
@@ -2902,7 +2993,7 @@ async function openAdminAiSource(link,response,view){
 
 async function showStockTransfer(id) {
  const session=generation;
- editor=null;dirty=false;
+ editor=null;dirty=false;live.record('transfer',id,null);
  openSheet(sheetHead('تفاصيل المناقلة')+'<p class="padded" role="status">جارٍ تحميل المناقلة…</p>',{record:{kind:'transfer',id}});
  const modal=modalGeneration;
  try{
@@ -2942,7 +3033,7 @@ async function inventoryClick(action,value) {
    return;
   case 'invoice-view': if(!busy)return showStockInvoice(value);return;
   case 'invoice-review-page':
-   return loadPendingCaptainInvoices({force:true,offset:Math.max(0,(state.pendingInvoices?.offset||0)+(value==='next'?1:-1)*PENDING_INVOICE_PAGE_SIZE)});
+   return loadPendingCaptainInvoices({offset:Math.max(0,(state.pendingInvoices?.offset||0)+(value==='next'?1:-1)*PENDING_INVOICE_PAGE_SIZE)});
   case 'invoice-new': return createInvoice(value);
   case 'invoice-correct':
    if(shownInvoice?.id===value)return createInvoice(shownInvoice.warehouse_id,shownInvoice);
@@ -2979,11 +3070,7 @@ document.addEventListener('input',e=>{
  const session=generation,route=state.route;
  stockTimer=setTimeout(()=>{if(session===generation&&route===state.route)void loadInventory();},240);
 });
-setInterval(()=>{
- if(!state.user||document.hidden||busy||state.loading||sheet.open||command.open||document.activeElement?.matches('input,select'))return;
- if(state.route==='home'&&!state.scoped){void loadPendingCaptainInvoices();void peerWork.loadSummary({quiet:true});}
- if(inventoryRoute())void loadInventory({overview:true,quiet:true});
-},15000);
+
 async function inventoryFile(id,file){
  if(!inWarehouse(id)||busy||state.error)return;
  const session=generation,valid=()=>session===generation&&inWarehouse(id);

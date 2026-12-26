@@ -25,6 +25,8 @@ export type StoreProduct = {
   offer?: CompanyOffer | null; options: StoreOption[];
   /** Absent on a server before 20261217140000. */
   deals?: StoreDeal[];
+  /** How many pictures and videos it has: only in a light read, which carries the first and no long texts (useDetails.ts). */
+  media_count?: number;
 };
 export type StoreOffer = {
   id: string; kind: "discount" | "bundle" | "gift"; product_id: string; discount_type?: "percent" | "amount";
@@ -35,10 +37,12 @@ export type StoreIdentity = {
   code: string; display_name: string; bio?: string | null; welcome?: string | null; cover: ShowcaseCover;
   reply_hours?: { from?: string; to?: string } | null; photo?: string | null; cover_photo?: string | null; revision: number;
   published_at?: string | null;
+  /** A conversation with this store's seller can be opened now (20261227102000). Absent: an older server, so no way in. */
+  chat?: boolean;
 };
 export type OpenStore = {
   status: "open"; store: StoreIdentity; sections: ShowcaseSectionKey[]; pins: { id: string; note: string }[]; picks: string[];
-  collections: { id: string; name: string; product_ids: string[] }[]; routines: StoreRoutine[]; category_order: string[];
+  collections: { id: string; name: string; product_ids: string[]; cover?: string }[]; routines: StoreRoutine[]; category_order: string[];
   categories: { id: string; name: string; image_url?: string | null }[]; products: StoreProduct[]; offers: StoreOffer[];
   /** NatureCare's live thresholds for customers (20261217130000); absent on an older server. */
   thresholds?: StoreThreshold[];
@@ -180,7 +184,7 @@ export const SORT_LABELS: Record<SortKey, string> = {
 };
 
 export type Section =
-  | { key: string; kind: "picks" | "collections" | "offers" | "categories"; title: string; ids: string[] }
+  | { key: string; kind: "picks" | "collections" | "offers" | "categories"; title: string; ids: string[]; cover?: string }
   | { key: string; kind: "routines"; title: string; ids: string[]; routine: StoreRoutine };
 
 /** Her sections in her order, as a customer gets them: every product in a section is one the store shows, and an empty
@@ -197,7 +201,7 @@ export function storeSections(store: OpenStore): Section[] {
     else if (kind === "routines") {
       for (const r of store.routines) out.push({ key: "routine:" + r.id, kind, title: r.name, ids: keep(r.steps.map((s) => s.product_id)), routine: r });
     } else if (kind === "collections") {
-      for (const c of store.collections) out.push({ key: "collection:" + c.id, kind, title: c.name, ids: keep(c.product_ids) });
+      for (const c of store.collections) out.push({ key: "collection:" + c.id, kind, title: c.name, ids: keep(c.product_ids), ...(c.cover && shown.has(c.cover) ? { cover: c.cover } : {}) });
     } else if (kind === "offers") {
       // Every product with an offer running for her: her seller's, NatureCare's discount, or NatureCare's other offers.
       const ids = store.products.filter((p) => productOffers(store, p).length > 0).map((p) => p.id);
@@ -225,4 +229,6 @@ export function pictureOf(product: StoreProduct, option?: StoreOption) {
 }
 
 /** «من 10:00 إلى 22:00». */
-export const replyHoursText = (hours: StoreIdentity["reply_hours"]) => (hours?.from && hours?.to ? `ترد من ${hours.from} إلى ${hours.to}` : "");
+const clock = (at: string) => { const [h, m] = at.split(":").map(Number); return Number.isFinite(h) ? `${arDigits(`${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}`)} ${h % 24 < 12 ? "ص" : "م"}` : at; };
+/** «الرد من ٨ ص إلى ٥:٣٠ م». */
+export const replyHoursText = (hours: StoreIdentity["reply_hours"]) => (hours?.from && hours?.to ? `الرد من ${clock(hours.from)} إلى ${clock(hours.to)}` : "");

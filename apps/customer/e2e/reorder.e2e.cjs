@@ -13,6 +13,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
+const { add } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -509,7 +510,7 @@ test("what she added to her cart after a lost reorder went out stays hers when i
   await openConfirmation(page);
   await loseSend(page, true);
   await page.goto(`${BASE}/s/${ready.stores.rana}/p/${ROSE}`);
-  await id(page, "product-add").click();
+  await add(page);
   await page.waitForTimeout(1200);
   await page.goto(`${BASE}/s/${ready.stores.rana}/checkout`);
   await id(page, "checkout-recover").click();

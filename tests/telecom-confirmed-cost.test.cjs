@@ -159,7 +159,7 @@ test('prepaid recovery checks four existing orders only, even after the owner re
  const rpc=(name,args)=>one('select '+name+'('+Object.keys(args).map((k,i)=>k+'=> $'+(i+1)).join(',')+')',Object.values(args));
  const run=handler({env:k=>({TELECOM_WORKER_SECRET:key,MAHATAPLUS_API_TOKEN:'fixture'})[k],
    rpc:(name,args)=>{
-     assert.ok(['telecom_claim','telecom_channels','telecom_confirm_cost','telecom_complete'].includes(name));
+     assert.ok(['telecom_claim','telecom_channels','telecom_confirm_cost','telecom_complete','telecom_recheck_funds'].includes(name));
      if(name==='telecom_confirm_cost')confirmations.push(args);
      return rpc(name,args);
    },

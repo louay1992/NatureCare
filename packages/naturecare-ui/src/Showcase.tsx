@@ -20,6 +20,7 @@ import { Animated, Image, Pressable, View, useWindowDimensions, type StyleProp, 
 import { GradientFill } from "./GradientFill";
 import { MeaningBadge } from "./Badge";
 import { OfferBadge, OfferTerms } from "./OfferPitch";
+import { WasPrice } from "./OfferPrice";
 import { NatureCareFlower } from "./Flower";
 import { duration, ease, native, pressTo } from "./motion";
 import { useArrival } from "./useArrival";
@@ -115,6 +116,23 @@ export function ShowcaseCover({ name, bio, welcome, cover, status, photo, avatar
   );
 }
 
+/** A collection opened by the photo she chose for it: the picture beside its name. The words keep their own ground, so they
+ *  read whatever the picture is. */
+export function CollectionCover({ title, note, image, testID }: { title: string; note?: string; image?: string; testID?: string }) {
+  const theme = useUITheme();
+  return (
+    <View testID={testID} style={[rtlRow, { minHeight: 116, borderRadius: theme.radius.lg, borderCurve: "continuous", overflow: "hidden", backgroundColor: theme.brandSoft } as ViewStyle]}>
+      <View style={{ flex: 1, minWidth: 0, padding: 16, gap: 2 }}>
+        <T size={19} bold color={theme.brand} accessibilityRole="header">{title}</T>
+        {!!note && <T size={13} color={theme.inkSoft}>{note}</T>}
+      </View>
+      <View style={{ width: 132, alignSelf: "stretch", backgroundColor: "#ffffff" }}>
+        {!!image && <Image source={{ uri: image }} resizeMode="contain" accessibilityIgnoresInvertColors style={{ position: "absolute", top: 6, right: 6, bottom: 6, left: 6 }} />}
+      </View>
+    </View>
+  );
+}
+
 /** The width of one tile in a grid that fills `width` with `gap` between tiles: two on a phone, more as it widens. */
 export function tileColumns(width: number) {
   return width >= 1100 ? 5 : width >= 840 ? 4 : width >= 560 ? 3 : 2;
@@ -165,7 +183,7 @@ export function ShowcaseTile({ name, image, price, was, badge, offer, dimmed = f
       <T size={14} bold numberOfLines={2} style={{ minHeight: Math.round(px(14) * 1.5) * 2 }}>{name}</T>
       <View style={[rtlRow, { gap: 6, flexWrap: "wrap" }]}>
         <T size={15} bold color={price ? theme.brand : theme.inkSoft}>{price ?? "بلا سعر بعد"}</T>
-        {!!was && <T size={12} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{was}</T>}
+        {!!was && <WasPrice text={was} />}
       </View>
       {/* A product she cannot order now offers nothing: its card is dimmed, and its tag and terms leave with it. */}
       {offer && !dimmed && !!offer.terms && <OfferTerms text={offer.terms} saving={offer.saving} icon={offer.termsIcon} tone={offer.tone}
@@ -207,6 +225,8 @@ export type RoutineStepCard = {
   key: string; label: string; name: string; image?: string; price?: string | null; was?: string | null;
   /** A product her customers will not see («تحرير» only): greyed, with why under its name. */
   dimmed?: boolean; note?: string; onPress?: () => void; hint?: string; testID?: string;
+  /** The step's number in the app's own digits; plain ones without it. */
+  number?: string;
 };
 
 /** «روتيني»: a routine of hers as numbered steps down a rail, what the whole costs, what its offers save, and the one
@@ -250,7 +270,7 @@ export function ShowcaseRoutine({ title, count, note, steps, total, was, saving,
           <T size={14} bold>الروتين كاملاً</T>
           <View style={[rtlRow, { gap: 6, flexWrap: "wrap" }]}>
             <T size={17} bold color={theme.brand}>{total}</T>
-            {!!was && <T size={13} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{was}</T>}
+            {!!was && <WasPrice text={was} size={13} />}
           </View>
         </View>}
         {!!saving && <View style={{ alignSelf: "flex-end", backgroundColor: theme.successSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
@@ -277,13 +297,13 @@ function RoutineStep({ step, index, last, arrives = true }: { step: RoutineStepC
   const price = (
     <View style={stacked ? [rtlRow, { gap: 6, flexWrap: "wrap" }] : { alignItems: "flex-start", gap: 2 }}>
       <T size={14} bold color={step.price ? theme.brand : theme.inkSoft}>{step.price ?? "—"}</T>
-      {!!step.was && <T size={12} color={theme.inkSoft} style={{ textDecorationLine: "line-through" }}>{step.was}</T>}
+      {!!step.was && <WasPrice text={step.was} />}
     </View>
   );
   const arrival = useArrival(Math.min(index, STAGGER_CAP) * duration.stagger, 6, arrives);
   const reduced = useReduceMotion();
   const scale = useRef(new Animated.Value(1)).current;
-  const number = String(index + 1);
+  const number = step.number ?? String(index + 1);
   const label = [`الخطوة ${number}`, step.label, step.name, step.price ?? "", step.note ?? ""].filter(Boolean).join("، ");
   const body = (
     <View style={[rtlRow, { flex: 1, gap: 10, paddingBottom: last ? 0 : 14, alignItems: "center" }]}>

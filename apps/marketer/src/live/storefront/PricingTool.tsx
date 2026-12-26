@@ -8,7 +8,9 @@ import { font, radius, space, touch } from "../../design/tokens";
 import { rtlRow } from "./controls";
 
 type ToolProps = {
-  testID: string; icon: LucideIcon; title?: string; label: string; onPress: () => void;
+  testID: string; icon: LucideIcon; title?: string; label: string;
+  /** Where the press was, for what opens from it. */
+  onPress: (at: { x: number; y: number }) => void;
   tone?: "solid" | "gold"; disabled?: boolean;
 };
 
@@ -18,7 +20,7 @@ export function Tool({ testID, icon: Icon, title, label, onPress, tone, disabled
   const surface = tone === "solid" ? c.brand : tone === "gold" ? c.goldSoft : c.brandSoft;
   return (
     <ActionPressable testID={testID} accessibilityLabel={label} accessibilityRole="button"
-      disabled={disabled} accessibilityState={{ disabled: !!disabled }} onPress={onPress}
+      disabled={disabled} accessibilityState={{ disabled: !!disabled }} onPress={e => onPress({ x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })}
       style={({ pressed }) => [styles.tool, title ? styles.grow : styles.square,
         { backgroundColor: surface, opacity: disabled ? 0.56 : pressed ? 0.76 : 1 }]}>
       <Icon color={ink} size={18} aria-hidden />

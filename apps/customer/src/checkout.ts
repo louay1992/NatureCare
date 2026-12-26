@@ -225,6 +225,20 @@ export function quoteSaving(q: Pick<QuoteAnswer, "lines" | "discount" | "deliver
 }
 export type Difference = { label: string; before: number | null; after: number | null };
 
+/** Whether the server prices her cart otherwise than the store she sees: a price that moved, or a free piece her offer no
+ *  longer gives. The store is then read again, and the cart says what changed. NatureCare's own offers are added by the
+ *  quote alone, so a line under one is not compared. */
+export function quoteDrifts(cart: CartLine[], lines: QuoteLine[]): boolean {
+  return [...new Set(cart.map((l) => l.product_id))].some((id) => {
+    const mine = cart.filter((l) => l.product_id === id), theirs = lines.filter((l) => l.product_id === id && !l.free);
+    if (!theirs.length || theirs.some((l) => l.company_offer)) return false;
+    const seen = mine.reduce((n, l) => n + l.price * l.qty, 0), asked = theirs.reduce((n, l) => n + l.line_total, 0);
+    if (Math.abs(seen - asked) >= 0.01) return true;
+    const buy = mine[0].offer?.buy;
+    return !!buy && mine.reduce((n, l) => n + l.qty, 0) >= buy && !lines.some((l) => l.free);
+  });
+}
+
 /** What changed between the quote she agreed to and the price now, in the order she reads a receipt. */
 export function differences(before: QuoteAnswer, after: QuoteAnswer): Difference[] {
   const out: Difference[] = [];

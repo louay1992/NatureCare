@@ -77,7 +77,7 @@ function ShowcaseRow({ card, open }: { card: TeamShowcaseCard; open: () => void 
   const photo = useShowcasePhoto(card.opens ? row.store?.photo : null);
   const figures = card.opens ? [
     { label: "يراها الزبائن", value: card.live },
-    { label: "بلا ربح صالح", value: card.unpublished, warn: card.unpublished > 0 },
+    { label: "بحاجة لتسعير", value: card.unpublished, warn: card.unpublished > 0 },
     { label: "زبائن مرتبطون", value: row.customers },
   ] : [];
   const label = [row.name, card.badge.label, card.note, ...figures.map((f) => `${f.label} ${f.value}`)].join("، ")

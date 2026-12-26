@@ -55,7 +55,11 @@ import { validDepositPage, type InvestDepositPage, type InvestDepositReceipt, ty
 import { submitPayload, validRequestsPage, type PaymentProof, type PaymentRequestRow, type PaymentRequestsPage, type RequestDraft } from "../domain/payment-requests";
 import { validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierOrder, type CarrierPayment, type CarrierTab, type FlagKind } from "../domain/carrier-accounts";
 
-export type PaymentResult = { order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null;
+import type { TsaIntent } from "@naturecare/ui/src/shamCash";
+type TsaInput = { sender: string } | { id: string; tx?: string } | { order_id: string }
+  | { kind: "sale"; id: string; order_id: string; amount: number }
+  | { kind: "captain"; source: "personal" | "other"; id: string; amount: number; scope: "shipping" | "delivery" };
+export type PaymentResult = { tsa_managed?: boolean; order_id: string; order_no: number; method: PaymentMethod; status: "due" | "awaiting" | "paid"; changed?: boolean; paid_at?: string | null;
   fulfillment?: "shipping"; collection_fee?: number | null };
 /** A refusal that carries what changed (an order revision, a round), so the screen can show the difference. */
 export { expectedFailure };
@@ -258,6 +262,14 @@ const methods = {
   },
   /** null when the server has no Club yet (older acceptance or preview stacks). */
   // Door delivery and Sham Cash (20261202150000). A server without them answers "not found": null / undefined.
+  /** The captain sees only his single authorized request. No provider key or log reaches this device. */
+  async tsaPayment(action: "link" | "create" | "get" | "sent" | "cancel" | "forgot", input: TsaInput) {
+    if (action === "link") {
+      unwrap<{ requested: boolean }>(await client.rpc("tsa_payment", { p_action: action, p_input: input }));
+      return null;
+    }
+    return unwrap<TsaIntent | null>(await client.rpc("tsa_payment", { p_action: action, p_input: input }));
+  },
   async confirmPayment(order: string, request: string) {
     return unwrap<PaymentResult>(await client.rpc("captain_confirm_payment", { p_order: order, p_request: request }));
   },

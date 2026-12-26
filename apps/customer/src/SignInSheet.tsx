@@ -2,14 +2,15 @@
 // time. A wrong code says how many tries are left; the code can be sent again after its wait. The store she is in is named
 // from the first line, so she knows which seller her account will follow.
 import React, { useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { OtpField, type OtpPhase } from "@naturecare/ui/src/OtpField";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { duration } from "@naturecare/ui/src/motion";
 import { ScreenTransition } from "@naturecare/ui/src/ScreenTransition";
 import { AccountError, openSession, resendCode, startSignIn, verifyCode, type Challenge } from "./account";
 import { syrianMobile } from "./checkout";
-import { Field, Sheet } from "./form";
+import { Field } from "./form";
+import { Sheet } from "./Sheet";
 import { PrimaryButton, Press, T } from "./ui";
 
 type Step = { kind: "phone" } | { kind: "code"; challenge: Challenge } | { kind: "name"; ticket: string };
@@ -83,7 +84,6 @@ export function SignInSheet({ open, close, storeName, done }: {
 
   return (
     <Sheet open={open} close={close} title="الدخول برقم موبايلك" testID="sign-in">
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14 }}>
         <T size={14} color={theme.inkSoft}>{storeName ? `تتابع طلبك مع ${storeName}.` : "ادخل لترى طلباتك وتتابعها."} نرسل لك رمزاً عبر واتساب أو رسالة نصية، ولا نشارك رقمك مع أحد.</T>
         <ScreenTransition key={visit} kind={stepMove} transitionKey={step.kind} fill={false} initial={false} duration={duration.enter}>
         <View style={{ gap: 14 }}>
@@ -94,7 +94,7 @@ export function SignInSheet({ open, close, storeName, done }: {
           <PrimaryButton label={busy ? "جارٍ الإرسال…" : "أرسل الرمز"} onPress={send} disabled={busy || !phone.trim()} testID="sign-in-send" />
         </>}
         {step.kind === "code" && <>
-          <T size={14}>أرسلنا رمزاً من 6 أرقام عبر {step.challenge.channel === "whatsapp" ? "واتساب" : "رسالة نصية"} إلى {step.challenge.phone}.</T>
+          <T size={14}>أرسلنا رمزاً من ٦ أرقام عبر {step.challenge.channel === "whatsapp" ? "واتساب" : "رسالة نصية"} إلى {step.challenge.phone}.</T>
           {!!step.challenge.demo_code && <View style={{ backgroundColor: theme.goldSoft, borderRadius: theme.radius.md, padding: 10 }} testID="sign-in-demo">
             <T size={13} bold color={theme.goldInk} center>رمز المعاينة التجريبي: {step.challenge.demo_code}</T>
           </View>}
@@ -120,7 +120,6 @@ export function SignInSheet({ open, close, storeName, done }: {
         </>}
         </View>
         </ScreenTransition>
-      </ScrollView>
     </Sheet>
   );
 }

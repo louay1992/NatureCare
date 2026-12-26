@@ -13,8 +13,6 @@ export const marketerAccount = () => rpc<Account>("marketer_account");
 export const updateProfile = (name?: string, hasAvatar?: boolean) =>
   rpc<Account>("marketer_update_profile", { p_name: name ?? null, p_avatar: hasAvatar ?? null });
 export const savedProfits = () => rpc<SavedProfits>("marketer_profit_preferences");
-export const saveProductProfit = (id: string, amount: number | null) =>
-  rpc<null>("marketer_save_profit", { p_product: id, p_amount: amount });
 export const homePreferences = () => rpc<unknown>("marketer_home_preferences").then(decodeHomeLayout);
 // «الأهم أولاً» travels with the panels (20261208150000_marketer_home_stage.sql); an older server takes the panels only.
 export async function saveHomePreferences(layout: HomeLayout) {

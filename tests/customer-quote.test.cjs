@@ -46,12 +46,11 @@ test('customer quote | the answer names what she pays, carries a version and a v
 
 test('customer quote | 185,000 of products with a 12,000 area fee: 197,000 to the street and 205,000 to the door',async t=>{
  const {c,codes,customer,call}=await shop(t);
- // Admin price 168,000 with the team's 10% is 184,800; Sara publishes a profit of 200, so the product is 185,000.
+ // Admin price 168,000 with the team's 10% is 184,800; Sara saves a profit of 200, so the product is 185,000.
  await c.raw('update products set price=168000 where id=$1',[id(1)]);
  await c.raw('update delivery_areas set delivery_fee=12000 where id=$1',[c.area]);
  await c.raw('update commerce_settings set door_delivery_enabled=true, door_delivery_fee=8000');
  await c.call('Sara','select marketer_save_profit($1,$2)',[id(1),200]);
- await c.call('Sara','select showcase_publish($1)',[(await c.call('Sara','select showcase_open()')).draft_revision]);
  const ahmad=await customer('0944300001','أحمد');
  await call(ahmad,'select customer_link($1,false)',[codes.sara]);
  const quote=options=>call(ahmad,'select customer_quote_order($1,$2,$3,$4::jsonb,$5::jsonb)',
@@ -64,7 +63,8 @@ test('customer quote | 185,000 of products with a 12,000 area fee: 197,000 to th
  await assert.rejects(quote({payment_method:'shamcash_prepaid'}),/PAYMENT_METHOD/);
 });
 
-test('customer quote | a profit saved in her draft changes nothing until she publishes, and then a new version',async t=>{
+// The owner's brief, 25 December 2026: the price she saves in her product gallery is the price of her store at once.
+test('customer quote | a profit she saves is in the next quote at once, with a new version',async t=>{
  const {c,codes,customer,call}=await shop(t);
  const ahmad=await customer('0944300001','أحمد');
  await call(ahmad,'select customer_link($1,false)',[codes.sara]);
@@ -72,13 +72,9 @@ test('customer quote | a profit saved in her draft changes nothing until she pub
   [codes.sara,c.province,c.area,JSON.stringify([{product_id:id(1),qty:1}]),'{}']);
  const before=await quote();
  await c.call('Sara','select marketer_save_profit($1,$2)',[id(1),9]);
- const draft=await quote();
- assert.equal(draft.lines[0].unit_price,115);
- assert.equal(draft.quote.version,before.quote.version);
- await c.call('Sara','select showcase_publish($1)',[(await c.call('Sara','select showcase_open()')).draft_revision]);
- const published=await quote();
- assert.equal(published.lines[0].unit_price,119);
- assert.notEqual(published.quote.version,before.quote.version);
+ const after=await quote();
+ assert.deepEqual([before.lines[0].unit_price,after.lines[0].unit_price],[115,119]);
+ assert.notEqual(after.quote.version,before.quote.version);
 });
 
 test('customer quote | a line the store no longer shows, another store, a stopped store and a seller or guest',async t=>{

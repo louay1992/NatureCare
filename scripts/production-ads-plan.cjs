@@ -302,12 +302,31 @@ laterConsoleFiles.push('20261224042000_closed_still_open.sql');
 laterConsoleFiles.push('20261224050000_customer_push.sql');
 // Phase 4.3b: the gate: nothing is offered or saved until the owner turns customer push on.
 laterConsoleFiles.push('20261224050500_customer_push_available.sql');
+laterConsoleFiles.push('20261225070000_telecom_funds.sql');
+// The activity log asks who is calling once, not once per line; its answers stay.
+laterConsoleFiles.push('20261225120000_audit_log_read.sql');
 const sourceMigrationFiles = fs.readdirSync(migrationDirectory).filter(file => /^\d{14}_.+\.sql$/.test(file)).sort();
+// TSA settlement depends on the later supervisor storefront and custody readers.
+laterConsoleFiles.push('20261225140000_tsa_incoming.sql', '20261225141000_tsa_accounting.sql');
+// The console's second live part builds on the first (20261224040000) and reads the leadership tables (20261214022000).
+laterConsoleFiles.push('20261225220000_console_live_stock.sql');
+laterConsoleFiles.push('20261225221000_supervisor_financial_deposit.sql');
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
   'ads_receipts', 'ads_action_requests', 'ads_page_events', 'ads_order_attribution', 'ads_meta_attempts',
   'ads_ad_accounts', 'ads_ad_account_history', 'ads_launch_verifications',
 ];
+// Confirming a transfer precedes settling the verified amount. Both follow supervisor eligibility.
+laterConsoleFiles.push('20261226235741_tsa_transfer_report.sql');
+laterConsoleFiles.push('20261226235742_tsa_received_amount.sql');
+// One source for a customer's price, the synced pricing templates (hers and her team's), and the pricing of new products
+// (its job stays off until the owner turns it on).
+laterConsoleFiles.push('20261227000000_published_price_follow.sql', '20261227001000_seller_plan_library.sql',
+  '20261227002000_team_pricing_library.sql', '20261227003000_seller_auto_pricing.sql', '20261227004000_showcase_collection_cover.sql');
+// The customer store's second version: the conversation, its lighter reads and the notification centre.
+laterConsoleFiles.push('20261227100000_customer_chat.sql', '20261227101000_customer_guest_places.sql',
+  '20261227102000_customer_store_light.sql', '20261227103000_customer_chat_notify.sql', '20261227104000_customer_cart_revision.sql',
+  '20261227105000_customer_notices.sql', '20261227110000_customer_order_card_images.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 

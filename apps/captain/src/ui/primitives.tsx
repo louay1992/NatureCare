@@ -991,7 +991,8 @@ export function Sheet({
               style={[s.sheet, edge&&{borderBottomLeftRadius:0,borderBottomRightRadius:0},edge==="details"&&{borderRadius:0,backgroundColor:colors.bg,minHeight:panelHeight}, { flexShrink: 1, maxHeight: panelHeight }, held != null && !keyboardHold && { minHeight: Math.min(held, panelHeight) }]}
             >
               <View style={{ flexShrink: 1, flexGrow: edge==="details"||held != null ? 1 : 0, backgroundColor: edge==="details"?colors.bg:s.sheet.backgroundColor }}>
-                <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: s.sheet.backgroundColor }} />
+                {/* On web a non-animated sheet must not create an invisible scroll range behind its keyboard focus. */}
+                {(!steady || Platform.OS !== "web") && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: s.sheet.backgroundColor }} />}
                 {body}
               </View>
             </Reanimated.View>

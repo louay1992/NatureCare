@@ -1,7 +1,7 @@
 // The guest read and her photos, over the server's REST interface with its public key: no session, no account.
 import { limitedFetch } from "@naturecare/ui/src/limited-fetch";
 import { config } from "./config";
-import type { StoreRead } from "./model";
+import type { StoreProduct, StoreRead } from "./model";
 import { shelf } from "./shelf";
 import { keepLinks, readLinks, soon, type Links, type StoreAnswer } from "./storeCopy";
 
@@ -31,6 +31,8 @@ async function call(path: string, body: unknown, signal?: AbortSignal) {
 
 /** Until the server has customer_store_sync (20261224001000), the whole store is read at each visit. */
 let conditional = true;
+/** Until it has customer_store_light (20261227102000), each visit reads every product's words and pictures too. */
+let light = true;
 function absent(response: { status: number; text: string }) {
   if (response.status !== 404) return false;
   try { return JSON.parse(response.text)?.code === "PGRST202"; } catch { return false; }
@@ -39,8 +41,12 @@ function absent(response: { status: number; text: string }) {
 /** One store as a customer sees it now. `known`: the hash of the answer this device holds; the server says `same` when it
  *  still is the answer, and sends the store only when anything a customer sees has changed. */
 export async function readStore(code: string, known: string | null, signal?: AbortSignal): Promise<StoreAnswer> {
-  let response = conditional ? await post("/rest/v1/rpc/customer_store_sync", { p_code: code, p_known: known }, signal) : null;
-  if (response && absent(response)) { conditional = false; response = null; }
+  let response = light ? await post("/rest/v1/rpc/customer_store_light", { p_code: code, p_known: known }, signal) : null;
+  if (response && absent(response)) { light = false; response = null; }
+  if (!response && conditional) {
+    response = await post("/rest/v1/rpc/customer_store_sync", { p_code: code, p_known: known }, signal);
+    if (absent(response)) { conditional = false; response = null; }
+  }
   response ??= await post("/rest/v1/rpc/customer_store", { p_code: code }, signal);
   if (!response.ok) throw new ReadError("server", `${response.status}`);
   const { text } = response;
@@ -49,6 +55,26 @@ export async function readStore(code: string, known: string | null, signal?: Abo
   if (!value || typeof value.status !== "string") throw new ReadError("server", "unexpected answer");
   if (value.status === "same") { if (known && value.hash === known) return { same: true }; throw new ReadError("server", "unexpected answer"); }
   return { same: false, read: value as StoreRead, hash: value.hash ?? null, text };
+}
+
+/** One product with its words and every picture, for a store that was read light. */
+export async function readProduct(code: string, id: string, signal?: AbortSignal): Promise<StoreProduct | null> {
+  const response = await post("/rest/v1/rpc/customer_product", { p_code: code, p_product: id }, signal);
+  if (!response.ok) throw new ReadError("server", `${response.status}`);
+  const value = JSON.parse(response.text) as { product?: StoreProduct } | null;
+  return value?.product ?? null;
+}
+
+/** A delivery area as a guest reads it. `fee` null: the company has not set one, which is not free. */
+export type PlaceArea = { id: string; name: string; fee: number | null; served: boolean; fulfillment: "delivery" | "shipping"; shipping_company?: string | null };
+export type StorePlaces = { provinces: { id: string; name: string; areas: PlaceArea[] }[] };
+/** Where the store delivers and for how much, before any account (20261227101000); null on a server without it. */
+export async function readStorePlaces(code: string): Promise<StorePlaces | null> {
+  const response = await post("/rest/v1/rpc/customer_store_places", { p_code: code });
+  if (absent(response)) return null;
+  if (!response.ok) throw new ReadError("server", `${response.status}`);
+  const value = JSON.parse(response.text);
+  return Array.isArray(value?.provinces) ? value : null;
 }
 
 const BUCKET = "showcase-photos";

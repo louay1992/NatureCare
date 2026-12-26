@@ -53,7 +53,7 @@ function patchLists(order: OrderDetail) {
 }
 const pickCard = (o: OrderDetail): OrderCard => ({ id: o.id, order_no: o.order_no, created_at: o.created_at, stage: o.stage, stage_label: o.stage_label, tab: o.tab,
   revision: o.revision, updated_at: o.updated_at, total: o.total, net: o.net, returns: o.returns, partly_returned: o.partly_returned,
-  appointment: o.appointment, summary: o.summary });
+  appointment: o.appointment, summary: o.summary, ...(o.images ? { images: o.images } : {}) });
 
 /** Calls `fn` whenever the page or the app comes back to the front. */
 function useOnReturn(fn: () => void) {

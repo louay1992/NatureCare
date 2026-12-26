@@ -456,6 +456,8 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
         </View>}
         <PrefDraftFooter
           changes={changes}
+          list={cards.count ? undefined : list}
+          onUndo={undo}
           apply={apply}
           onDiscard={discard}
           onReview={() => { tick(); setReviewError(""); setReviewing(true); }}

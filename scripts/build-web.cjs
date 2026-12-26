@@ -25,7 +25,7 @@ files.push('console-launch.js','console-kept.js','catalogue-planning.js','consol
 files.push('console-express.js','console-express-settings.js','console-express.css');
 files.push('console-gallery-plans.js','console-gallery-plans.css');
 files.push('console-customer-thresholds.js');
-files.push('console-live.js','console-live-view.js','console-live.css');
+files.push('console-live.js','console-live-view.js','console-live.css','console-home-live.js');
 files.push('console-daily-search.js','console-daily-sequence.js','console-team-work.js','console-team-work.css','console-daily-home.js','console-daily-home.css','console-daily-nav.js','console-daily-nav.css','console-daily-profile.js','console-daily-profile.css','console-daily-tables.js','console-daily-tables.css','console-daily-views.js','console-daily-views.css');
 files.push('console-presentation.js','console-presentation.css','console-records-polish.css','console-overview.css');
 files.push('console-coverage.js','console-shipping.js','console-invest.js','console-invest-views.js','console-invest-sheets.js','console-invest-product.js','console-peer-reports.js','console-peer-transfers.js','console-diagnostics.js','diagnostics.html','diagnostics-page.js','console-inventory.js','console-stock.js','console-invoice-editor.js','console-transfers.js','console-supply.js','console-availability.js','console-wait-supply.js','console.html', 'console.css', 'console-admin-ai.css', 'console-admin-ai.js', 'console-admin-ai-settings.js', 'console-app.js', 'console-model.js', 'console-data.js', 'console-permissions.js',
@@ -33,12 +33,14 @@ files.push('console-coverage.js','console-shipping.js','console-invest.js','cons
   'console-training.js', 'console-training.css', 'console-home-cards.js', 'console-sales-programme.js', 'console-club-api.js', 'console-club-views.js', 'console-club-centre.js', 'console-prize-config.js', 'console-monthly-activity.js', 'console-monthly-activity-views.js', 'console-goal-wizard.js', 'console-goals-admin.js', 'console-goals-admin-views.js', 'console-ad-funding.js', 'console-ad-creative.js', 'console-ad-partner-kit.js', 'console-ad-partner-space.js', 'console-ad-partner-accounts.js', 'console-ad-partner-calculator.js', 'console-branding.js', 'console-captain-ops.js', 'console-captain-requests.js', 'console-incentives.js', 'console-incentive-settings.js','console-otp-window.js', 'console-transition.js', 'console-ambience.js', 'console-ambience-art.js', 'console-ambience-core.js', 'console-ui.js', 'console-pager.js', 'console-charts.js', 'console-shell.js', 'manifest-console.json');
 files.push('console-excel.js','console-excel-worker.js','console-thumbnail-worker.js','console-financial-export.js','console-financial-print.js','console-financial-print.html');
 files.push('console-backups.js','console-backups.css');
-files.push('console-start.js');
+files.push('console-start.js','console-tsa.js','console-tsa.css');
+if(deployPreview) files.push('tsa-review/index.html','tsa-review/review.js','tsa-review/review.css',
+  ...fs.readdirSync(path.join(root,'tsa-review/tour')).map(name=>'tsa-review/tour/'+name));
 files.push('health.html','health.js','health.css');
 files.push('packages/naturecare-ui/src/limited-fetch.js','console-webp.js');
 files.push('console-nature-ai.js','console-nature-ai.css');
 files.push('console-downloads.js','console-downloads.css','console-downloads-feed.js','console-downloads-media.js','console-downloads-media.css');
-files.push('console-telecom.js','console-telecom-views.js','console-telecom-pricing.js','console-telecom.css');
+files.push('console-telecom-sw.js','console-telecom.js','console-telecom-views.js','console-telecom-pricing.js','console-telecom.css');
 for (const file of fs.readdirSync(path.join(root,'console-assets'),{withFileTypes:true})) {
   if (file.isFile()) files.push('console-assets/'+file.name);
 }

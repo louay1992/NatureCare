@@ -11,7 +11,7 @@ const path = require("node:path");
 const out = path.resolve(process.argv[2] || "dist");
 if (!fs.existsSync(path.join(out, "index.html"))) throw new Error(`${out}/index.html is missing: run expo export first`);
 // The worker and the manifest come from public/ with the export; without them the store cannot ask for notifications.
-for (const file of ["sw.js", "manifest.webmanifest", "icons/icon-192.png", "icons/badge-96.png", "icons/apple-touch-icon.png"]) {
+for (const file of ["sw.js", "manifest.webmanifest", "manifest-ios.webmanifest", "icons/icon-192.png", "icons/badge-96.png", "icons/apple-touch-icon.png"]) {
   if (!fs.existsSync(path.join(out, file))) throw new Error(`${out}/${file} is missing: public/ was not copied by the export`);
 }
 const page = fs.readFileSync(path.join(out, "index.html"), "utf8");
@@ -35,11 +35,14 @@ fs.writeFileSync(path.join(out, "_headers"), [
   "/manifest.webmanifest",
   "  Cache-Control: no-cache",
   "  Content-Type: application/manifest+json",
+  "/manifest-ios.webmanifest",
+  "  Cache-Control: no-cache",
+  "  Content-Type: application/manifest+json",
   "",
 ].join("\n"));
 
 // What the site may hold: the app's own files only.
-const allowed = /^(index\.html|_redirects|_headers|favicon\.ico|metadata\.json|build\.json|_expo\/|assets\/|sw\.js$|manifest\.webmanifest$|icons\/[a-z0-9-]+\.png$)/;
+const allowed = /^(index\.html|_redirects|_headers|favicon\.ico|metadata\.json|build\.json|_expo\/|assets\/|sw\.js$|manifest(-ios)?\.webmanifest$|icons\/[a-z0-9-]+\.png$)/;
 const stray = [];
 (function walk(dir, rel = "") {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

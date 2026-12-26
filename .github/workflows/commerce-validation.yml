@@ -338,6 +338,18 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: bash scripts/ci/postgres-17.sh chat_concurrency node tests/chat-concurrency.cjs
+  # Customer chat (20261227100000): two tabs' first message, the same key twice, a send that meets a link ending, and a
+  # read mark beside a send, under real concurrent transactions.
+  customer-chat-concurrency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/ci/postgres-17.sh customer_chat_concurrency node tests/customer-chat-concurrency.cjs
   # The supervisor app's foundation (team cap, transfers, administration decisions) under real concurrent transactions.
   supervisor-concurrency:
     runs-on: ubuntu-24.04
@@ -381,6 +393,16 @@ jobs:
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
       - run: bash scripts/ci/postgres-17.sh supervisor_price_plan_concurrency node tests/supervisor-price-plan-concurrency.cjs
+  seller-pricing-concurrency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/ci/postgres-17.sh seller_pricing node tests/seller-pricing-concurrency.cjs
   reward-voucher-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

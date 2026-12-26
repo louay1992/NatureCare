@@ -25,7 +25,7 @@ test("a published showcase with everything priced is the quiet case and opens", 
 test("products withheld for want of a valid profit count both no profit and over the ceiling", () => {
   const card = showcaseCard(row("b", { store: store(1), counts: counts({ live: 3, no_profit: 2, over_ceiling: 1 }), changes: 2 }));
   assert.equal(card.unpublished, 3);
-  assert.equal(card.note, "3 منتجات بلا ربح صالح · تغييران لم يُنشرا");
+  assert.equal(card.note, "3 منتجات بحاجة لتسعير · تغييران لم يُنشرا");
 });
 
 test("a draft never published shows nothing live and says so", () => {

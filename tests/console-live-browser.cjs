@@ -1,90 +1,8 @@
 // Drives the console's live sections (docs/console-realtime.ar.md) in a real browser against a synthetic server whose
 // channel answers, sends signals and fails on request: node tests/console-live-browser.cjs
-const fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http'),{describe,test,before,after}=require('node:test');
-const {chromium}=require('playwright'),assert=require('node:assert/strict');
-const fixture=`
-const session={user:{id:'f0000000-0000-4000-8000-123456789012',email:'qa@example.test'},access_token:'fixture'};
-const answer=data=>new Promise(r=>setTimeout(()=>r({data:structuredClone(data),error:null}),window.serverDelay||0));
-const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
-window.uuid=uuid;window.calls=[];window.rooms={};window.joins=[];window.joinAnswer=window.joinAnswer||'SUBSCRIBED';
-const P=uuid(900),A=uuid(901),C1=uuid(1),C2=uuid(2),W1=uuid(3);
-const order=(n,more)=>({id:uuid(n),order_no:n,status:'assigned',customer_name:'زبون '+n,customer_phone:'0933'+String(n).padStart(6,'0'),customer_address:'المزة، شارع '+n,province_id:P,province:'دمشق',area_id:A,area:'المزة',
- delivery_fee:5,created_at:'2026-11-29T08:00:00Z',status_at:'2026-11-29T08:00:00Z',order_source:'marketer_app',captain_id:C1,captain:'سامي',captain_phone:'0944000001',team_no:7,team:'فريق الشام',team_code:'SHAM2026',member_id:uuid(30),marketer:'ميرا',
- total:265,items_total:260,items_count:3,products:[{name:'زيت',qty:3}],pricing:false,...more});
-const S=window.server={orders:[],followups:[],decisions:[],requests:[],express:[],
- add:(n,more)=>S.orders.unshift(order(n,more)),order:n=>S.orders.find(o=>o.order_no===n)};
-for(let n=101;n<=(window.orderCount||160);n++)S.add(n);
-for(let n=1;n<=3;n++){
- S.followups.push({id:uuid(400+n),order_id:uuid(100+n),order_no:100+n,kind:'postpone',customer:'زبون '+n,captain:'سامي',area:'المزة',province:'دمشق',reason:'customer_request',deliver_from:'2026-12-20T09:00:00Z',deliver_to:'2026-12-20T12:00:00Z',due_at:'2026-12-20T08:00:00Z',postpone_count:1,order_status:'postponed',events:[]});
- S.decisions.push({id:uuid(500+n),order_id:uuid(100+n),order_no:100+n,status:'open',reason:'other',note:'سؤال '+n,captain:'سامي',customer:'زبون '+n,total:100,order_status:'in_delivery',created_at:'2026-12-20T08:00:00Z'});
- S.requests.push({id:'r'+n,request_no:n,captain_id:'c1',captain:'سامي',kind:'payment',method:'cash',amount:1000*n,status:'pending',note:'دفعة '+n,created_at:'2026-12-20T08:00:00Z',proof:null});
- S.express.push({id:uuid(100+n),order_no:100+n,area_id:A,captain:'سامي',phase:'offered',approval:'pending',message:null,total:100*n,extra:10,created:'2026-12-20T08:00:00Z',offered_until:'2099-01-01T00:00:00Z',revision:1,payer:'profit',response:{can_settle:n===2}});
-}
-window.signal=(section,kind,id)=>window.rooms['console:'+section]?.forEach(r=>r.heard?.({event:'changed',payload:{kind,id:id??null,revision:1}}));
-window.dropLive=()=>{window.joinAnswer='CHANNEL_ERROR';for(const list of Object.values(window.rooms))for(const r of [...list])r.status?.('CHANNEL_ERROR');};
-window.supabase={createClient:()=>({
- auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
- from:table=>{const rows={captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}]}[table]||[];
-  const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
- storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:()=>({data:{publicUrl:''}})})},
- realtime:{setAuth:async()=>{},disconnect:async()=>{}},getChannels:()=>Object.values(window.rooms).flat(),
- channel:(topic,options)=>{const room={topic,private:options?.config?.private,on(type,filter,fn){if(filter.event==='changed')room.heard=fn;return room;},
-  subscribe(fn){room.status=fn;window.joins.push(topic);(window.rooms[topic]=window.rooms[topic]||[]).push(room);if(window.joinAnswer)setTimeout(()=>fn?.(window.joinAnswer),0);return room;}};return room;},
- removeChannel:async room=>{window.rooms[room.topic]=(window.rooms[room.topic]||[]).filter(r=>r!==room);},removeAllChannels:async()=>{window.rooms={};},
- rpc:(name,args)=>{
-  window.calls.push([name,args]);
-  if(name==='my_access')return answer(window.access||{role:'full',perms:[]});
-  if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
-  if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:P,name:'دمشق',active:true}],areas:[{id:A,name:'المزة',province_id:P,captain_id:C1,delivery_fee:5,active:true}],audit:[],teams:[],memberships:[],media:[],settings:{}});
-  if(name==='admin_products')return answer([{id:uuid(11),name:'زيت',price:50}]);
-  if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
-  if(name==='admin_team_filters')return answer({supervisors:[],managers:[],deputies:[]});
-  if(name==='admin_order_directory'){
-   const f=args.p_filters,st=f.statuses||[],count=s=>S.orders.filter(o=>o.status===s).length;
-   const rows=S.orders.filter(o=>(!st.length||st.includes(o.status))&&(!f.search||(o.customer_name+o.order_no).includes(f.search)));
-   return answer({total:rows.length,amount:rows.reduce((a,o)=>a+o.total,0),offset:args.p_offset,limit:args.p_limit,rows:rows.slice(args.p_offset,args.p_offset+args.p_limit),
-    facets:{all:S.orders.length,waiting:0,new:count('new'),assigned:count('assigned'),in_delivery:count('in_delivery'),followup:0,delivered:count('delivered'),cancelled:count('cancelled'),returned:0,pricing:0,stale:0}});
-  }
-  if(name==='admin_order_details'){const o=S.orders.find(x=>x.id===args.p_order);
-   return answer({...o,items:[{id:'i1',product_id:uuid(11),name:'زيت',qty:3,unit_price:60,list_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_price:55,marketer_profit:5,cost:20,manager_share:1,deputy_share:0}],warehouse:'مستودع المزة',member_status:'approved',
-    breakdown:{items_total:260,delivery_fee:5,total:o.total,product_value:210,cost:80,supervisor:21,marketer:29,manager:4,deputy:0,company_net:125},events:[],price_requests:[],ledger:[],can:{edit:true,cancel:true,reassign:true,change_marketer:true}});}
-  if(name==='set_order_note'){S.orders.find(x=>x.id===args.p_order).note=args.p_note;setTimeout(()=>window.signal('orders','order',args.p_order),0);return answer(null);}
-  if(name==='edit_order')return answer(null);
-  if(name==='admin_followups'){const now=S.followups.filter(f=>args.p_filter!=='overdue');return answer({rows:now,counts:{today:0,tomorrow:0,later:0,overdue:0,postponed:S.followups.length,unconfirmed:0}});}
-  if(name==='admin_decisions'){const of=s=>S.decisions.filter(d=>d.status===s);return answer({rows:of(args.p_status),counts:{open:of('open').length,answered:of('answered').length,closed:of('closed').length}});}
-  if(name==='admin_captain_payment_request'){const r=S.requests.find(x=>x.id===args.p_id);return answer({...r,captain_balance:100000,captain_delivery:0,captain_shipping:0,can_decide:true,others:[],recent:[]});}
-  if(name==='admin_captain_payment_requests'){const st=args.p_filter?.status||'pending',of=s=>S.requests.filter(r=>r.status===s),pending=of('pending'),total=pending.reduce((a,r)=>a+r.amount,0);
-   return answer({rows:st==='all'?S.requests:of(st),counts:{pending:pending.length,approved:of('approved').length,rejected:0,cancelled:0,all:S.requests.length},pending_total:total,pending_by_captain:{c1:{count:pending.length,total}},captains:[{id:'c1',name:'سامي'}],can_decide:true});}
-  if(name==='express_admin')return answer(args.p_action==='history'?{events:[],messages:[]}:{paused:false,policies:{},orders:S.express});
-  return answer([]);
- }})};`;
-let browser,server,origin;
-before(async()=>{
- const root=path.resolve('dist');
- server=http.createServer(async(req,res)=>{
-  const pathname=new URL(req.url,'http://localhost').pathname,file=path.join(root,pathname==='/console'?'/console.html':pathname);
-  try{const bytes=await fs.readFile(file);res.setHeader('content-type',{'.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.woff2':'font/woff2'}[path.extname(file)]||'text/html; charset=utf-8');res.end(bytes);}
-  catch{res.statusCode=404;res.end('not found');}
- });
- await new Promise(r=>server.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+server.address().port;
- browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
-});
-after(async()=>{await browser?.close();server?.close();});
-const DESK={width:1440,height:900},PHONE={width:390,height:844};
-/** A signed-in console on `hash`; every page error fails the test that opened it. */
-async function open(t,hash,{size=DESK,setup=()=>{},arg,options={}}={}){
- const context=await browser.newContext({serviceWorkers:'block',viewport:size,hasTouch:size.width<760,...options}),errors=[];
- context.setDefaultTimeout(10000);
- await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
- await context.addInitScript(setup,arg);
- const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
- t.after(async()=>{await context.close();assert.deepEqual(errors,[]);});
- await page.goto(origin+'/console#'+hash);
- return page;
-}
-const live=page=>page.locator('.topbar .live-state[data-state="live"]');
+const {describe,test}=require('node:test'),assert=require('node:assert/strict');
+const {open,live,reads,DESK,PHONE}=require('./console-live-harness.cjs');
 const rowNumbers=page=>page.locator('#page [data-row-order]:visible').evaluateAll(rows=>[...new Set(rows.map(r=>Number(r.textContent.match(/#(\d{3})/)[1])))]);
-const reads=(page,name)=>page.evaluate(n=>window.calls.filter(c=>c[0]===n).length,name);
 // A section of Express rises 4 px while it opens: a place is measured once that is over.
 const settled=dialog=>dialog.evaluate(d=>Promise.allSettled(d.getAnimations({subtree:true}).filter(a=>a.animationName.startsWith('ex-')).map(a=>a.finished)));
 
@@ -327,10 +245,8 @@ test('new Express orders land above the part being read without moving it, and t
  const button=dialog.getByRole('button',{name:'وصل طلبان جديدان'});
  await button.waitFor();
  assert.equal(await place(),at,'the order being read did not move');
- // Let the sticky button finish sliding into the dialog before Playwright scrolls it into view.
- // The dialog treats a scroll that reveals the new orders as a manual return to the top.
- await button.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)));
- assert.equal(await place(),at,'the order stays in place through the button entrance');
+ // Still, so the click does not scroll the dialog by itself: at its top the button has nothing more to show and goes.
+ await button.evaluate(b=>Promise.all(b.getAnimations().map(a=>a.finished)));
  await button.click();
  await button.waitFor({state:'hidden'});
  assert.equal(await dialog.evaluate(d=>d.scrollTop),0);
@@ -425,27 +341,31 @@ test('with the keyboard open the notice leaves the field being typed in and the 
 
 // A field that is gone to is scrolled to, and the keyboard opens at about the same moment. The page is busy from just after
 // that scroll starts, so what follows always lands while it is under way: on a busy page it was added to it, and the field
-// ended above the screen.
+// ended above the screen. A notice is held until then: it is drawn, and makes its own room, before the page paints again.
 test('the field stays in view when the keyboard opens, or a notice comes, while it is still being scrolled to',async t=>{
- for(const [what,at] of [['keyboard',180],['keyboard',270],['notice',30]])for(const [width,height] of [[320,300],[375,350]]){
+ for(const [what,at] of [['keyboard',180],['keyboard',270],['notice',0]])for(const [width,height] of [[320,300],[375,350]]){
   const page=await open(t,'orders',{size:{width,height:667}}),sheet=page.locator('#sheet');
   await live(page).waitFor();
   await page.locator('#page .order-card').first().click();
   await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
   await page.setViewportSize({width,height});
   await page.waitForTimeout(500);
+  if(what==='notice'){
+   await page.evaluate(()=>{window.holdDetails=true;server.order(160).captain='نور';signal('orders','order',uuid(160));});
+   await page.waitForFunction(()=>window.answerDetails);
+  }
   await page.evaluate(([what,at])=>{
    const own=Element.prototype.scrollIntoView;let held=false;
    Element.prototype.scrollIntoView=function(o){own.call(this,o);if(held||o?.behavior!=='smooth')return;held=true;
-    requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(()=>{for(const end=performance.now()+120;performance.now()<end;);},0)));};
+    requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(()=>{for(const end=performance.now()+120;performance.now()<end;);window.answerDetails?.();},0)));};
    // The keyboard covers the field that was touched: nothing has scrolled to it yet.
    document.querySelector('#sheet').scrollTop=0;document.querySelector('#sheet [name=customer_address]').focus({preventScroll:true});
-   setTimeout(()=>{if(what==='keyboard')visualViewport.dispatchEvent(new Event('resize'));else{server.order(160).captain='نور';signal('orders','order',uuid(160));}},at);
+   if(what==='keyboard')setTimeout(()=>visualViewport.dispatchEvent(new Event('resize')),at);
   },[what,at]);
   if(what==='notice')await sheet.locator('.live-notice').waitFor();
   await page.waitForTimeout(1200);
   const [top,bottom,edge]=await page.evaluate(()=>{const f=document.activeElement.getBoundingClientRect(),n=document.querySelector('.live-notice')||[...document.querySelectorAll('#sheet .sheet-footer')].pop();return [f.top,f.bottom,n.getBoundingClientRect().top].map(Math.round);});
-  assert.ok(top>=0&&bottom<=edge+1,`${what} at ${at} ms, ${width} px: the field stands from ${top} to ${bottom}, and has from 0 to ${edge}`);
+  assert.ok(top>=0&&bottom<=edge+1,`${what}${at?` at ${at} ms`:''}, ${width} px: the field stands from ${top} to ${bottom}, and has from 0 to ${edge}`);
  }
 });
 
@@ -479,7 +399,7 @@ test('a row that left says so in place of its state: readable, and no row below 
   const gone=page.locator('#page .live-gone:visible').first();
   await gone.waitFor();
   assert.deepEqual(await boxes(),was,where+': no row grew');
-  assert.match(await gone.evaluate(r=>[...r.querySelectorAll('*')].map(n=>getComputedStyle(n,'::after').content).join()),/خرج من القائمة/,where);
+  assert.match(await gone.evaluate(r=>[...r.querySelectorAll('*')].map(n=>getComputedStyle(n,'::after').content).join()),/خرجت? من القائمة/,where);
   assert.deepEqual((await contrast(page,'#page .live-gone *')).filter(x=>x[1]<4.5),[],where);
  }
 });
@@ -622,6 +542,50 @@ test('an open Express order that leaves the list stays and says so, and nothing 
  await second.locator('summary').click();
  await dialog.getByRole('button',{name:'تحديث',exact:true}).click();
  await second.waitFor({state:'detached'});
+});
+
+test('Express asks before it revokes a code, sets the reward policy or records a reward, and sends nothing when refused',async t=>{
+ const page=await open(t,'coverage');
+ await page.evaluate(()=>{Object.assign(server.express[0],{phase:'moving',response:{door:true}});});
+ await page.locator('[data-action="express-panel"]').first().click();
+ const dialog=page.locator('.ex-dialog'),ask=page.locator('#confirm');
+ const sent=action=>page.evaluate(action=>calls.filter(([name,args])=>/^express_/.test(name)&&args.p_action===action).map(([,args])=>args.p_data),action);
+ /** Pressed three times: refused with the button, refused with Escape, then agreed to. */
+ const asked=async(action,press,said)=>{
+  for(const refuse of [()=>ask.getByRole('button',{name:'إلغاء'}).click(),()=>page.keyboard.press('Escape')]){
+   await press();
+   await ask.locator('h2').waitFor();
+   assert.deepEqual(await sent(action),[],action+' waits for the answer');
+   for(const words of said)assert.match(await ask.textContent(),words);
+   assert.doesNotMatch(await ask.textContent(),/undefined|null|NaN/);
+   await refuse();
+   await ask.waitFor({state:'hidden'});
+   assert.deepEqual(await sent(action),[],action+' is not sent when refused');
+   assert.equal(await dialog.evaluate(d=>d.open),true,'Express stays open');
+  }
+  await press();
+  await ask.locator('[data-action="confirm-yes"]').click();
+  await page.waitForFunction(action=>calls.some(([name,args])=>/^express_/.test(name)&&args.p_action===action),action);
+  const all=await sent(action);
+  assert.equal(all.length,1,action+' is sent once');
+  return all[0];
+ };
+ await dialog.getByRole('button',{name:'متابعة الطلبات'}).click();
+ const first=dialog.locator('details[data-ex-order]').first();
+ const revoke=async()=>{if(!await first.evaluate(d=>d.open))await first.locator('summary').click();await first.locator('[data-rotate]').click();};
+ assert.equal((await asked('rotate',revoke,[/#101/])).order,'00000000-0000-4000-8000-000000000101');
+ await dialog.getByRole('button',{name:'المؤشرات والحوافز'}).click();
+ const award=n=>()=>dialog.locator('[data-award]').nth(n).click();
+ const approved=await asked('approve',award(0),[/150/,/سامي/,/2026-12-19/]);
+ assert.deepEqual([approved.amount,approved.captain,approved.day],[150,'00000000-0000-4000-8000-000000000001','2026-12-19']);
+ page.on('dialog',d=>d.accept('TR-2026-77'));
+ const paid=await asked('paid',award(1),[/300/,/نور/,/2026-12-19/,/TR-2026-77/]);
+ assert.deepEqual([paid.amount,paid.captain,paid.reference],[300,'00000000-0000-4000-8000-000000000002','TR-2026-77']);
+ const policy=on=>async()=>{const form=dialog.locator('#ex-plan');if(!await form.isVisible())await dialog.locator('summary',{hasText:'شرائح المكافأة'}).click();
+  await form.locator('[name="enabled"]').setChecked(on);await form.locator('[type="submit"],button').last().click();};
+ const plan=await asked('plan',policy(true),[/جميع المناطق/,/الغد/]);
+ assert.equal(plan.enabled,true);
+ assert.deepEqual(plan.tiers,[{min:40,rate:5},{min:60,rate:10},{min:80,rate:15}]);
 });
 
 test('with reduced motion nothing moves',async t=>{

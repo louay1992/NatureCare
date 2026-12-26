@@ -35,7 +35,7 @@ export type SupportProbe = {
   secure: boolean;
 };
 
-const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|\[FB|MessengerForiOS|WhatsApp|musical_ly|BytedanceWebview|TikTok|Snapchat|Telegram|\bLine\/|; wv\)/;
+export const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|\[FB|MessengerForiOS|WhatsApp|musical_ly|BytedanceWebview|TikTok|Snapchat|Telegram|\bLine\/|; wv\)/;
 
 /** `version`: major + minor / 100, so 16.4 reads 16.04 and 16.10 reads 16.10 (in order). */
 export type IosDevice = { device: "iphone" | "ipad"; version: number; browser: "safari" | "other" | "webview" };
@@ -48,7 +48,8 @@ export function iosDevice(ua: string, maxTouchPoints = 0): IosDevice | null {
   if (!iphone && !ipad) return null;
   const at = (m: RegExpMatchArray | null) => (m ? Number(m[1]) + Number(m[2] ?? 0) / 100 : 0);
   // «OS 17_2» on an iPhone; iPadOS in its desktop mode says only Safari's «Version/17.2».
-  const version = at(ua.match(/OS (\d+)_(\d+)/)) || at(ua.match(/Version\/(\d+)\.?(\d+)?/));
+  // Safari 26 leaves «OS 18_7» as it was and says 26 only in its own version: the higher of the two.
+  const version = Math.max(at(ua.match(/OS (\d+)_(\d+)/)), at(ua.match(/Version\/(\d+)\.?(\d+)?/)));
   // A browser carries «Safari/»; a web view inside another app does not (nor does the home-screen app, read apart).
   const browser = !/Safari\//.test(ua) ? "webview" : /Version\//.test(ua) && !/CriOS|EdgiOS|FxiOS|OPiOS/.test(ua) ? "safari" : "other";
   return { device: iphone ? "iphone" : "ipad", version, browser };
@@ -87,7 +88,7 @@ export type ConsentInput = { support: PushSupport; available: boolean; subscribe
 
 /** The card after her order: only while the owner has notifications on (nothing is promised that nothing would send),
  *  only where it can work (or can once installed), not already on for her here, not put off with «ليس الآن», and not
- *  already refused by this browser (asking again would only show the refusal; «طلباتي» says how to undo it). Never at a
+ *  already refused by this browser (asking again would only show the refusal; «حسابي» says how to undo it). Never at a
  *  first visit: the card lives on the order-placed screen alone. */
 export function showConsent({ support, available, subscribed, dismissed, permission }: ConsentInput): boolean {
   if (!available || support === "unsupported" || subscribed || dismissed) return false;
@@ -117,7 +118,7 @@ export function installSteps(ua: string, maxTouchPoints = 0): { key: InstallStep
     ...(moreFirst ? [{ key: "more" as const, text: "اضغط ••• أسفل الشاشة" }] : []),
     { key: "share", text: moreFirst ? "اختر «مشاركة»" : `اضغط زر «مشاركة» ${where}` },
     { key: "add", text: "اختر «إضافة إلى الشاشة الرئيسية» ثم «إضافة»" },
-    { key: "open", text: "افتح المتجر من أيقونته، ثم فعّل الإشعارات من «طلباتي»" },
+    { key: "open", text: "افتح المتجر من أيقونته، ثم فعّل الإشعارات من «حسابي»" },
   ];
 }
 
@@ -175,7 +176,7 @@ export function subscriptionFate(record: PushRecord | null, endpoint: string, us
 
 /** The server's answer to customer_push_status (20261224050500), read so that anything else (an error, the answer of a
  *  server still without the gate, no usable key) is «not available»: then the store offers nothing. */
-export type PushAvailability = { available: boolean; key: string | null; subscribed: boolean };
+export type PushAvailability = { available: boolean; key: string | null; subscribed: boolean; chatMuted?: true };
 export function readAvailability(answer: unknown): PushAvailability {
   const value = answer && typeof answer === "object" ? answer as Record<string, unknown> : {};
   const subscribed = value.subscribed === true;
@@ -183,11 +184,13 @@ export function readAvailability(answer: unknown): PushAvailability {
   try {
     if (!validServerKey(applicationServerKey(value.key))) return { available: false, key: null, subscribed };
   } catch { return { available: false, key: null, subscribed }; }
-  return { available: true, key: value.key, subscribed };
+  // Chat messages wait for her own yes on this browser (customer_push_categories): what she agreed to names her orders only.
+  const muted = subscribed && (value.categories as { chat?: unknown } | null | undefined)?.chat !== true;
+  return { available: true, key: value.key, subscribed, ...(muted ? { chatMuted: true as const } : {}) };
 }
 
 /** `available`: the owner has notifications on now (readAvailability). */
-export type PushState = { support: PushSupport; available: boolean; permission: PushPermission; subscribed: boolean; platform: PushPlatform; standalone: boolean };
+export type PushState = { support: PushSupport; available: boolean; permission: PushPermission; subscribed: boolean; chatMuted?: true; platform: PushPlatform; standalone: boolean };
 
 /** What the screens show: nothing where it cannot work or while notifications are off, unless this browser is still saved
  *  for her (paused: said plainly, with the way to remove it); else install, on, refused or off. */
@@ -210,6 +213,8 @@ export type PushApi = {
   enable(): Promise<"on" | "denied" | "dismissed">;
   /** Her switch: the server forgets this browser first, then the browser unsubscribes. Throws when the server cannot. */
   disable(): Promise<void>;
+  /** Chat messages for this browser, on or off; her order updates stay as they are. Throws when the server cannot. */
+  chat(on: boolean): Promise<void>;
   /** Signing out: as disable, but the browser unsubscribes even when the server cannot be reached. Never throws. */
   forget(): Promise<void>;
   later(): boolean;

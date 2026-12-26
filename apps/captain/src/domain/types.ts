@@ -99,6 +99,9 @@ export interface Order {
   door_fee?: number;
   door_address?: { street?: string; building?: string; floor?: string; apartment?: string; landmark?: string } | null;
   payment_method?: PaymentMethod;
+  /** The payment destination belongs to this order, independent of the current rollout flag. */
+  tsa_managed?: boolean;
+  tsa_review?: boolean;
   payment_status?: "due" | "awaiting" | "paid";
   paid_at?: string | null;
   payment_changed_at?: string | null;
@@ -116,8 +119,8 @@ export type PaymentMethod = "cash" | "shamcash_cod" | "shamcash_prepaid";
 /** captain_payment_breakdown: delivered orders of a period by payment method (company amounts and wages unchanged). */
 export interface PaymentBreakdown {
   from: string; to: string; currency?: string; awaiting: number;
-  methods: { method: PaymentMethod; label: string; orders: number; company: number; wages: number; door_fees: number; received: number }[];
-  totals: { orders: number; company: number; wages: number; door_fees: number; door_orders: number; received: number; cash: number; shamcash: number };
+  methods: { method: PaymentMethod; label: string; orders: number; company: number; wages: number; door_fees: number; received: number; received_admin?: number }[];
+  totals: { orders: number; company: number; wages: number; door_fees: number; door_orders: number; received: number; received_admin?: number; cash: number; shamcash: number };
 }
 export interface Captain {
   id: string;

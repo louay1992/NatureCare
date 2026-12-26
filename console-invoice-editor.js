@@ -143,14 +143,14 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
   });
 }
 
-export function drawInvoiceDetails({sheet, invoice, client, backend, verify, lock, onDecision, onRefresh}) {
+export function invoiceDetails(invoice) {
   const pending=invoice.status==='pending';
   const canCorrect=invoice.status==='approved'&&!invoice.legacy&&!invoice.corrects_id;
   const warning=pending&&invoice.items.some(item=>item.qty_after<item.reserved||item.qty_after>2147483647);
   const invoiceHeading = 'فاتورة '+(invoice.invoice_no?'#'+invoice.invoice_no:invoice.reference);
   const invoiceSubtitle = invoice.invoice_no?invoice.warehouse_name+' · المرجع '+invoice.reference:invoice.warehouse_name;
-  sheet.innerHTML=sheetHead(invoiceHeading,invoiceSubtitle)+`<div class="sheet-body">
-    <div class="invoice-detail-head">${badge(...invoiceStates[invoice.status])}
+  return sheetHead(invoiceHeading,invoiceSubtitle)+`<div class="sheet-body">
+    <div class="invoice-detail-head" data-invoice-open="${E(invoice.id)}">${badge(...invoiceStates[invoice.status])}
       ${invoiceOrigin(invoice)}<span>${E([invoiceSource(invoice),invoice.submitter_name].filter(Boolean).join(' · '))}</span><b dir="ltr">${E(invoice.received_on)}</b></div>
     ${invoice.corrects_reference?`<p>تصحيح الفاتورة ${E(invoice.corrects_reference)}</p>`:''}
     ${invoice.note?`<p class="invoice-memo">${E(invoice.note)}</p>`:''}
@@ -168,6 +168,9 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
     ${pending?`<button class="button secondary" type="button" data-invoice-refresh>تحديث الأرقام</button>
       <button class="button primary" type="button" data-invoice-approve${warning?' disabled':''}>اعتماد المخزون</button>`:''}
     ${canCorrect?button('إضافة تصحيح','invoice-correct',invoice.id,'primary'):''}</footer>`;
+}
+export function drawInvoiceDetails({sheet, invoice, client, backend, verify, lock, onDecision, onRefresh}) {
+  sheet.innerHTML=invoiceDetails(invoice);
   const error=sheet.querySelector('[data-invoice-error]');
   let deciding=false;
   async function decide(approve,reason=''){

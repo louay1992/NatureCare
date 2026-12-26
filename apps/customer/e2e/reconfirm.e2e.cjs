@@ -12,6 +12,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
+const { add } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -49,10 +50,10 @@ async function ready(phone, cart, { width = 360, height = 740 } = {}) {
   page.on("pageerror", (e) => errors.push(String(e)));
   for (const [product, count] of cart) {
     await page.goto(`${BASE}/s/${stores.sara}/p/${product}`);
-    await id(page, "product-add").click();
+    await add(page);
     await page.goto(`${BASE}/s/${stores.sara}?cart`);
     await id(page, `cart-line-${line(product)}`).waitFor();
-    for (let n = 1; n < count; n++) await id(page, `cart-qty-${line(product)}-more`).click();
+    for (let n = 1; n < count; n++) await id(page, `cart-qty-${line(product)}-plus`).click();
     await page.waitForTimeout(400);
   }
   await page.goto(`${BASE}/s/${stores.sara}/checkout`);
@@ -153,7 +154,7 @@ test("a product hidden while she orders: it leaves with a word, the rest is pric
   await page.goto(`${BASE}/s/${stores.sara}?cart`);
   await id(page, `cart-line-${line(OIL)}`).waitFor();
   assert.match(await id(page, "cart-changes").innerText(), /عاد إلى المعرض/);
-  assert.equal(await id(page, `cart-qty-${line(OIL)}-input`).inputValue(), "3", "with the three she had chosen");
+  assert.equal((await id(page, `cart-qty-${line(OIL)}-value`).innerText()).trim(), "٣", "with the three she had chosen");
   await shot(page, "360-back-in-cart");
   assert.deepEqual(errors, []);
   await context.close();
@@ -168,7 +169,7 @@ async function loseSend(page, arrives) {
 /** Back in the store, she adds the oil; the page then opens the checkout again. */
 async function addOil(page) {
   await page.goto(`${BASE}/s/${stores.sara}/p/${OIL}`);
-  await id(page, "product-add").click();
+  await add(page);
   await page.waitForTimeout(900);
   await page.goto(`${BASE}/s/${stores.sara}/checkout`);
   await id(page, "checkout-sent").waitFor();
@@ -335,7 +336,7 @@ test("a sold-out line of her cart is listed beside the lost order, whose content
   await loseSend(page, false);
   await addOil(page);
   // The oil runs out: the store says so on its next reading.
-  await page.route("**/rpc/customer_store_sync", async (route) => {
+  await page.route("**/rpc/customer_store_{light,sync}", async (route) => {
     // The whole store, whatever this device holds: what it says of the oil is not what it said before, nor its hash.
     const response = await route.fetch({ postData: JSON.stringify({ ...route.request().postDataJSON(), p_known: null }) }), body = await response.json();
     for (const product of body.products ?? []) if (product.id === OIL) product.available = false;
@@ -343,7 +344,7 @@ test("a sold-out line of her cart is listed beside the lost order, whose content
     await route.fulfill({ response, json: body });
   });
   await page.goto(`${BASE}/s/${stores.sara}/p/${ROSE}`);
-  await id(page, "product-add").click();
+  await add(page);
   await page.waitForTimeout(700);
   await page.goto(`${BASE}/s/${stores.sara}/checkout`);
   await id(page, "checkout-recover").click();

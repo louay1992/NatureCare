@@ -228,7 +228,7 @@ export function Composer({
       </View>
       {!home.tariffs.length ? (
         <>
-          <Notice text="لا توجد باقات متاحة الآن. يمكن متابعة العمليات السابقة من السجل." />
+          <Notice text="خدمات الاتصالات غير متوفرة حالياً. يمكن متابعة العمليات السابقة من السجل." />
           <Action title="تحديث الباقات" kind="secondary" press={refresh} />
         </>
       ) : (
@@ -337,9 +337,21 @@ export function Composer({
           {step(4, s ? face(s) : "المبلغ", "بالليرة السورية")}
           {phoneReady && s && (
             <Reveal key={s} style={wrap}>
-              {home.tariffs
+              {[...home.tariffs, ...(home.unavailable ?? []).map((x) => ({ ...x, version: null }))]
                 .filter((x) => x.service === s)
+                .sort((a, b) => a.amount - b.amount)
                 .map((x) => {
+                  if (x.version === null)
+                    return (
+                      <View key={x.amount} accessible accessibilityState={{ disabled: true }} style={{ padding: 8 }}>
+                        <Label center color={t.inkSoft}>
+                          {amount(x.amount)}
+                        </Label>
+                        <Label center color={t.inkSoft} size={12}>
+                          غير متوفر
+                        </Label>
+                      </View>
+                    );
                   const active = x === tariff;
                   return (
                     <Action

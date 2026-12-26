@@ -8,33 +8,44 @@ import { SkeletonBlock } from "@naturecare/ui/src/Skeleton";
 import { StatePanel } from "@naturecare/ui/src/StatePanel";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { useArrival } from "@naturecare/ui/src/useArrival";
-import { Column, PrimaryButton, T, usePageWidth } from "../ui";
+import { gap, round } from "../identity";
+import { useShelf } from "../ProductGrid";
+import { HEAD, SEARCH } from "../StoreHeader";
+import { Column, PrimaryButton, T } from "../ui";
 
-/** The slow line's reserved place (56 dp logo + 8 dp gap + one 21 dp line of 14 px text, rounded up), kept from the
- *  first frame so the tiles never move when the line appears. */
-const SLOW_SLOT = 88;
+/** The categories' place (CategoryRail), where a slow line's words take over from their skeleton (a 56 dp logo, 8 dp and
+ *  one line of text fit in it), so the tiles never move when they appear. */
+const SLOW_SLOT = 118;
 
 export function StoreSkeleton({ slow }: { slow: boolean }) {
-  const theme = useUITheme();
-  const width = usePageWidth();
-  const tile = Math.floor((width - 12) / 2);
+  const { columns, width, height } = useShelf();
   return (
-    <ScrollView contentContainerStyle={{ paddingVertical: 16 }} testID="store-loading" accessibilityLabel="جارٍ فتح المعرض">
-      <Column style={{ gap: 16 }}>
-        <SkeletonBlock height={150} radius={theme.radius.lg} />
-        <SkeletonBlock height={48} radius={999} />
-        <View style={{ minHeight: SLOW_SLOT, justifyContent: "center" }} testID="store-slow-slot">{slow && <SlowLine />}</View>
-        <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 12 }}>
-          {[0, 1, 2, 3].map((i) => <View key={i} style={{ width: tile, gap: 8 }}>
-            <SkeletonBlock height={tile} radius={theme.radius.md} />
-            <SkeletonBlock height={14} width={tile * 0.8} />
-            <SkeletonBlock height={14} width={tile * 0.4} />
+    <ScrollView testID="store-loading" accessibilityLabel="جارٍ فتح المعرض">
+      {/* The page's own measures (StoreHeader, CategoryRail, ProductCard), so nothing moves when the store arrives. */}
+      <Column>
+        <View style={{ height: HEAD, flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
+          <SkeletonBlock width={40} height={40} radius={14} /><SkeletonBlock width={150} height={18} />
+        </View>
+        <View style={{ height: SEARCH, justifyContent: "center" }}><SkeletonBlock height={48} radius={round.field} /></View>
+        <View style={{ minHeight: SLOW_SLOT, justifyContent: "center" }} testID="store-slow-slot">{slow ? <SlowLine /> : <Rail />}</View>
+        <View style={{ height: 44, justifyContent: "center" }}><SkeletonBlock width={120} height={18} /></View>
+        <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: gap.card }}>
+          {Array.from({ length: columns * 2 }, (_, i) => <View key={i} style={{ width, height, gap: 10 }}>
+            <SkeletonBlock height={width} radius={round.picture} />
+            <SkeletonBlock height={14} width={width * 0.85} />
+            <SkeletonBlock height={18} width={width * 0.5} />
+            <SkeletonBlock height={44} radius={round.button} />
           </View>)}
         </View>
       </Column>
     </ScrollView>
   );
 }
+const Rail = () => (
+  <View style={{ flexDirection: "row-reverse", gap: 12, overflow: "hidden" }}>
+    {[0, 1, 2, 3, 4, 5].map((i) => <View key={i} style={{ alignItems: "center", gap: 6 }}><SkeletonBlock width={64} height={64} radius={round.mark} /><SkeletonBlock width={48} height={12} /></View>)}
+  </View>
+);
 
 /** The slow connection's line, in the slot the skeleton keeps for it so nothing around it moves: the logo waits (it
  *  breathes, its assembly played once a session: motion map §2) and the line fades in once, in place. */

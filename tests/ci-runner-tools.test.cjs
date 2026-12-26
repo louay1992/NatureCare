@@ -92,15 +92,15 @@ test('browser and device checks use the shared installer',()=>{
   assert.ok((workflows.match(/runner-tools\.sh" android/g)||[]).length>=7);
   assert.ok((workflows.match(/runner-tools\.sh" browser/g)||[]).length>=22);
 });
-test('the 17 native PostgreSQL suites each use a fresh server and every former container test is still called',()=>{
+test('the 19 native PostgreSQL suites each use a fresh server and every former container test is still called',()=>{
   const workflow=file=>fs.readFileSync(path.resolve(__dirname,'../.github/workflows/'+file+'.yml'),'utf8');
   const files=['commerce-validation','notifications','captain-peer-validation'].map(workflow).join('\n');
   assert.doesNotMatch(files,/image: postgres:|postgres:.*@localhost/);
   const wrapped=files.split('\n').filter(l=>l.includes('run: bash scripts/ci/postgres-17.sh '));
   // The lab ledger races run in their own cluster alongside the business suites.
-  assert.equal(wrapped.length,17);
+  assert.equal(wrapped.length,19);
   for(const name of ['commerce','goals','telecom-ledger','availability','reward-vouchers','supervisor',
-      'supervisor-sale','supervisor-company-goal-vouchers','supervisor-price-plan','captain-peer','chat','admin-identity','nature-ai','order-reconfirm','safeupdate-three']){
+      'supervisor-sale','supervisor-company-goal-vouchers','supervisor-price-plan','captain-peer','chat','customer-chat','admin-identity','nature-ai','order-reconfirm','safeupdate-three','seller-pricing']){
     assert.equal(wrapped.filter(l=>l.endsWith('node tests/'+name+'-concurrency.cjs')).length,1,name);
   }
   assert.ok(wrapped.some(l=>l.endsWith('npm run test:database')));

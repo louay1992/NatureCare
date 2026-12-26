@@ -6,16 +6,14 @@
      edited, cancelled, a price request, a postponement, a decision request, a declared payment, Express).
    - One transaction sends at most three ids per section, then one lane signal (id null), whatever its size, and the
      console never takes the place of a captain, seller or team signal.
-   Every policy case runs as `set role authenticated` (or anon) with the caller's claims, never as the owner. */
+   The later sections (invoices, transfers, stock, home) are in live-console-stock.test.cjs. */
 const {test,after}=require('node:test');
 const assert=require('node:assert/strict');
-const {claims,seedAccount,userId}=require('../database-fixture.cjs');
-const {company,id}=require('../goals-fixture.cjs');
-const {REALTIME_STUB}=require('../realtime-stub.cjs');
+const fixture=require('./console-live-fixture.cjs');
+const {consoleCompany,exec,signals,rights,topic,id}=fixture;
 
 const SECTIONS=['orders','followups','decisions','captain-requests','express'];
 const KIND={orders:'order',followups:'followup',decisions:'decision','captain-requests':'request',express:'express'};
-const topic=section=>'console:'+section;
 const items=[{product_id:id(1),qty:1,profit:2}];
 // Console staff by the grants of their row in public.admins.
 const STAFF={reader:['console:orders:read'],writer:['console:orders:write'],follow:['console:followups:read'],
@@ -23,54 +21,10 @@ const STAFF={reader:['console:orders:read'],writer:['console:orders:write'],foll
  stock:['console:stock:write','console:invoices:read'],every:SECTIONS.filter(s=>s!=='express').map(s=>`console:${s}:read`)};
 
 let shared;
-async function setup(){
- const {PGlite}=await import('@electric-sql/pglite');
- const db=new PGlite();
- let stubbed=false;
- const c=await company('lcn',db,{beforeMigration:async()=>{if(!stubbed){stubbed=true;await db.exec(REALTIME_STUB);}}});
- await c.marketer('m1',id(61),id(71),'Lina','0933000071',c.teams.A,'sup');
- c.staff={};
- for(const [role,perms] of Object.entries(STAFF)){
-  const email=`lcn-${role}@test`;
-  await db.exec('reset role');
-  await seedAccount(db,email);
-  await c.raw('insert into admins(email,auth_user_id,perms) values($1,$2,$3)',[email,userId(email),perms]);
-  c.staff[role]={email,uid:userId(email)};
- }
- // A customer of the store and a telecom agent: signed in, and never staff.
- for(const role of ['customer','telecom']){
-  const email=`lcn-${role}@example.test`;
-  await seedAccount(db,email);
-  c.staff[role]={email,uid:userId(email)};
- }
- await c.raw("insert into customer_accounts(user_id,phone,name) values($1,'0933000099','customer')",[c.staff.customer.uid]);
- await c.raw("insert into naturecare_private.telecom_providers(id,name,mode) values($1,'telecom','credit')",[id(691)]);
- await c.raw(`insert into naturecare_private.telecom_members(provider_id,user_id,email,name,status,invited_by,expires_at)
-  values($1,$2,$3,'agent','active',$2,now()+interval '1 day')`,[id(691),c.staff.telecom.uid,c.staff.telecom.email]);
- return c;
-}
-const live=async()=>{shared??=setup();return shared;};
+const live=async()=>{shared??=consoleCompany('lcn',STAFF);return shared;};
 after(async()=>{if(shared)await (await shared).db.close();});
-
-// A failed script never leaves the shared connection inside an aborted transaction.
-const exec=async(c,sql)=>{
- await c.db.exec('reset role');
- try{await c.db.exec(sql);}catch(e){await c.db.exec('rollback').catch(()=>{});await c.db.exec('reset role');throw e;}
-};
-// Signals sent while fn runs (it commits its own work), as [topic,payload] in send order.
-async function signals(c,fn,family='console'){
- await exec(c,'delete from realtime.messages;delete from realtime.stub_sends');
- await fn();
- return (await c.raw(`select m.topic,m.payload from realtime.messages m join realtime.stub_sends s on s.message=m.id
-  where $1::text is null or m.topic like $1||':%' order by s.n`,[family])).map(r=>[r.topic,r.payload]);
-}
-// The ids that reached a section, with the shape of every payload checked on the way.
-const heard=(sent,section)=>sent.filter(([t])=>t===topic(section)).map(([,p])=>{
- assert.deepEqual(Object.keys(p).sort(),['id','kind','revision']);
- assert.equal(p.kind,KIND[section]);
- assert.equal(typeof p.revision,'number');
- return p.id;
-});
+const heard=(sent,section)=>fixture.heard(sent,section,KIND[section]);
+const receives=(c,person)=>fixture.receives(c,person,SECTIONS);
 let next=700;
 // An order placed by the marketer through the app's own calls, and plain rows written without signals.
 const order=c=>c.place('m1',id(++next),items);
@@ -79,38 +33,6 @@ async function blank(c,count){
  await exec(c,`begin;set local naturecare.realtime='off';insert into orders(id,customer_name,customer_phone) values ${ids.map(i=>`('${i}','x${i.slice(-6)}','0999555000')`).join(',')};commit;`);
  return ids;
 }
-// Runs fn as the person (null: anon) with realtime.topic set, inside a transaction that is rolled back.
-async function under(c,person,t,fn){
- const db=c.db;
- await db.exec('reset role');await db.exec('begin');
- try{
-  await db.query("select set_config('request.jwt.claims',$1,true),set_config('realtime.topic',$2,true)",[person?claims(person.email,person.uid):'',t]);
-  await db.exec(`set local role ${person?'authenticated':'anon'}`);
-  return await fn();
- }finally{await db.exec('rollback');}
-}
-async function rights(c,person,t){
- await exec(c,'delete from realtime.messages');
- for(const e of ['broadcast','presence'])
-  await c.raw("insert into realtime.messages(topic,extension,payload,event,private) values($1,$2,'{}','changed',true)",[t,e]);
- const receive=await under(c,person,t,async()=>(await c.db.query('select count(*)::int n from realtime.messages where topic=$1',[t])).rows[0].n>0);
- const insert=extension=>under(c,person,t,async()=>{
-  try{await c.db.query("insert into realtime.messages(topic,extension,payload,event,private) values($1,$2,'{}','x',true)",[t,extension]);return true;}
-  catch(e){return /row-level security/.test(e.message)?false:e.message;}
- });
- return {receive,presence:await insert('presence'),broadcast:await insert('broadcast')};
-}
-// The sections a person receives, checking on the way that they can send on none.
-const receives=async(c,person)=>{
- const got=[];
- for(const s of SECTIONS){
-  const r=await rights(c,person,topic(s));
-  assert.equal(r.presence,false,s+' presence');assert.equal(r.broadcast,false,s+' broadcast');
-  if(r.receive)got.push(s);
- }
- return got;
-};
-
 test('each section is received by the accounts that may read it in the console, and by no one else; nobody sends',async()=>{
  const c=await live();
  assert.deepEqual(await receives(c,c.who('admin')),SECTIONS,'a full administration account');
@@ -131,8 +53,8 @@ test('each section is received by the accounts that may read it in the console, 
 
 test('a malformed or unknown console topic is refused without an error, for the administration too',async()=>{
  const c=await live();
- for(const t of ['console:','console','console:stock','console:Orders','CONSOLE:orders','console:orders ',' console:orders','console:orders:1',
-  'console:captain_requests','console:finance'])
+ for(const t of ['console:','console','console:catalogue','console:Orders','CONSOLE:orders','console:orders ',' console:orders','console:orders:1',
+  'console:captain_requests','console:finance','console:stock:1','console:Home','console:warehouses','console:reports','console:audit'])
   assert.deepEqual(await rights(c,c.who('admin'),t),{receive:false,presence:false,broadcast:false},t);
 });
 
@@ -156,7 +78,8 @@ test('a placed, moved, edited, noted and cancelled order each signal the orders 
  const once=async(fn,label)=>{
   const sent=await signals(c,fn);
   assert.deepEqual(heard(sent,'orders'),[o],label);
-  assert.equal(sent.length,1,label+': no other section');
+  // What the order reserves or gives back belongs to the stock section (live-console-stock.test.cjs).
+  assert.equal(sent.filter(([t])=>t!==topic('stock')).length,1,label+': no other section');
   assert.doesNotMatch(JSON.stringify(sent),/Adel|0933|Mazza/,label);
  };
  await once(async()=>{o=await order(c);},'placed');
