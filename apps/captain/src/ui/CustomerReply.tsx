@@ -1,3 +1,4 @@
+import { OrderCue, SavingCue } from "./OrderFeedback";
 import { useTapGuard } from "./useTapGuard";
 import React, { useContext, useState } from "react";
 import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -8,7 +9,7 @@ import { resolutionReasons } from "@naturecare/ui/src/orderConfirmation";
 import { api } from "../services/api";
 import { liveBus } from "../services/liveBus";
 import { money } from "../domain/model";
-import { Button, Icon, Sheet, Text, UiContext, useTheme, toneColors } from "./primitives";
+import { Button, Icon, Sheet, Text, UiContext, useTheme, useMotion, toneColors } from "./primitives";
 import { Stagger } from "./motion";
 import { ReplyStamp } from "./ReplyStamp";
 import { ReplyPanel } from "./ReplyPanel";
@@ -56,7 +57,8 @@ export function CustomerReply(props: Props) {
 function Controls({ order, reply, info, disabled, detail, foldable, adjacent, protect, due, amountChanged }: Props) {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext);
-  const { width } = useWindowDimensions();
+  const { width,fontScale } = useWindowDimensions();
+  const motion=useMotion();
   const [mode, setMode] = useState<ReplyMode | null>(null);
   const { events, isTap } = useTapGuard();
   const [expanded, setExpanded] = useState(false);
@@ -65,6 +67,8 @@ function Controls({ order, reply, info, disabled, detail, foldable, adjacent, pr
   // A quiet reply never competes with the next stop. Blocks and their resolution stay visible.
   const fold = foldable && !reply.review && stamp.tone !== "danger";
   const dense = !!adjacent;
+  const narrow = width/(fontScale*(prefs.font==="large"?1.15:1)) < 350;
+  const splitTools = dense && width < 360;
   const frozen = !!disabled || !!whatsappBlock(reply, info.order);
   const primary = prefs.quickAction === "whatsapp" ? "whats" : prefs.quickAction || "log";
   const shortcuts: ReplyMode[] = [primary, ...modes.filter(item => item !== primary)];
@@ -74,7 +78,7 @@ function Controls({ order, reply, info, disabled, detail, foldable, adjacent, pr
       ref={fold?undefined:protect}
       collapsable={false}
       {...events}
-      style={[s.row, { gap: 0 },fold&&{gap:7}, dense && { flex: 1, justifyContent: "space-around" }]}
+      style={[s.row, { gap: 0 },fold&&{gap:7}, dense && { flex: splitTools?undefined:1, justifyContent: "space-around" }]}
     >
       {(left ? shortcuts.reverse() : shortcuts).map((k) => {
         const tool = tools[k];
@@ -96,10 +100,10 @@ function Controls({ order, reply, info, disabled, detail, foldable, adjacent, pr
               css.center,
               fold&&{flex:1},
               {
-                width: dense && width <= 350 ? 44 : 48,
+                width: 48,
                 minHeight: 48,
                 opacity: pressed ? 0.72 : 1,
-                transform: [{ scale: pressed ? 0.94 : 1 }],
+                transform: [{ scale: pressed&&motion ? 0.94 : 1 }],
               },
             ]}
           >
@@ -107,7 +111,7 @@ function Controls({ order, reply, info, disabled, detail, foldable, adjacent, pr
               style={[
                 css.center,
                 { width: dense ? 38 : 44, minHeight: dense ? 34 : 42, borderRadius: 11, backgroundColor: bg },
-                fold&&{width:"100%",minHeight:48,flexDirection:"row-reverse",gap:5},
+                fold&&{width:"100%",minHeight:48,flexDirection:narrow?"column":"row-reverse",gap:narrow?0:5},
               ]}
             >
               <Icon name={tool.icon} size={fold?17:21} color={color} />
@@ -155,12 +159,12 @@ function Controls({ order, reply, info, disabled, detail, foldable, adjacent, pr
             accessibilityHint="السجل وواتساب وصفحة الزبون" onPress={e=>{if(isTap(e)) setExpanded(!expanded)}}
             style={({pressed})=>[s.row,{minHeight:48,gap:6,opacity:pressed?.7:1}]}>
             <Icon name={stamp.icon} size={16} color={stamp.tone==="info"?colors.muted:ink}/>
-            <Text style={{flex:1,fontSize:13,color:stamp.tone==="info"?colors.muted:ink}}>
+            <Text style={{flex:1,fontSize:13,color:stamp.tone==="info"?colors.muted:ink,fontWeight:stamp.tone==="success"?"700":"400"}}>
               {stamp.title}{amountChanged?" · تغيّر المبلغ":stamp.sub?" · "+stamp.sub:""}
             </Text>
-            <View style={[s.row,{gap:5,paddingHorizontal:6,minHeight:31,borderRadius:10,backgroundColor:expanded?fill:"transparent"}]}>
+            <View style={[s.row,{gap:5,paddingHorizontal:8,minHeight:31,borderRadius:10,backgroundColor:expanded?fill:colors.bg}]}>
               <Text style={{fontWeight:"700",color:colors.primary,fontSize:13}}>{expanded?"إخفاء":"متابعة"}</Text>
-              <View style={{transform:[{rotate:expanded?"180deg":"0deg"}]}}><Icon name="chev" size={13}/></View>
+              <OrderCue active={expanded} chevron><Icon name="chev" size={14}/></OrderCue>
             </View>
           </Pressable>
           {expanded&&<Stagger index={0} group="reply-tools"><View style={{paddingBottom:8}}>
@@ -172,14 +176,14 @@ function Controls({ order, reply, info, disabled, detail, foldable, adjacent, pr
           <View style={[s.row, { minHeight: 26 }]}>
             <ReplyStamp reply={reply} dense due={due} amountChanged={amountChanged} />
           </View>
-          <View style={[s.row, { gap: 0 }, left && {flexDirection:"row"}]}>
+          <View style={[s.row, { gap: 0 }, left && {flexDirection:"row"}, splitTools && {flexDirection:"column",alignItems:"stretch"}]}>
             {adjacent}
-            <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
+            {!splitTools&&<View style={{ width: 1, height: 26, backgroundColor: colors.border }} />}
             {strip}
           </View>
         </>
       ) : (
-        <View style={[s.row, { minHeight: 48, gap: 4 }, left && {flexDirection:"row"}]}>
+        <View style={[s.row, { minHeight: 48, gap: 4 }, left && {flexDirection:"row"}, narrow&&{flexWrap:"wrap"}]}>
           <ReplyStamp reply={reply} detail={detail} amountChanged={amountChanged} />
           {strip}
         </View>
@@ -222,6 +226,7 @@ function ResolveDispute({ order, info, reply }: Pick<Props, "order" | "info" | "
   async function save() {
     if (!reason || locked.current) return;
     locked.current = true;
+    setError("");
     setBusy(true);
     try {
       await api.deliveryAction(order, reply.revision, "settle", { reason, contacted: true, total: info.total });
@@ -242,18 +247,44 @@ function ResolveDispute({ order, info, reply }: Pick<Props, "order" | "info" | "
       <Button outline label="حل الاعتراض" onPress={() => setOpen(true)} />
       {open && (
         <Modal transparent visible animationType="none" onRequestClose={close}>
-          <Sheet edge steady title={"حل الاعتراض · #" + info.number} onClose={close}>
+          <Sheet edge steady title={"حل الاعتراض · #" + info.number} closeDisabled={busy} onClose={close}
+            footer={<View style={[s.row,{gap:8,flexWrap:"wrap"}]}>
+              <Pressable testID="resolve-commit" accessibilityRole="button" accessibilityLabel="تم حل الاعتراض"
+                accessibilityState={{busy,disabled:busy||!reason}} disabled={busy||!reason} onPress={()=>void save()}
+                style={({pressed})=>[s.row,{minHeight:52,flexGrow:1,flexBasis:152,gap:6,paddingHorizontal:9,borderRadius:14,justifyContent:"center",
+                  opacity:pressed ? .78 : 1,backgroundColor:reason?colors.action:colors.border}]}>
+                {busy?<SavingCue color="#fff"/>:<Icon name="checkc" size={18} color={reason?"#fff":colors.muted}/>}
+                <Text accessibilityLiveRegion="polite" style={{fontWeight:"700",fontSize:15,flexShrink:1,color:reason?"#fff":colors.muted}}>{busy?"جارٍ تسجيل الحل…":reason?"تم حل الاعتراض":"اختر السبب"}</Text>
+              </Pressable>
+              <Button field outline label="إلغاء" disabled={busy} onPress={close} />
+            </View>}>
             <View style={{ gap: 10 }}>
-              <Text>إجمالي الطلب الحالي {money(info.total, info.currency)}</Text>
-              <Text style={s.muted}>تواصل مع الزبون واحفظ أي تعديل مطلوب قبل تسجيل الحل. هذا الإجراء لا يغيّر الفاتورة.</Text>
-              {Object.entries(resolutionReasons).map(([key, label]) => (
-                <Button compact key={key} label={label} outline={key !== reason}
-                  disabled={busy} onPress={() => setReason(key)} />
-              ))}
-              {!!error && <Text style={{ color: colors.red }}>{error}</Text>}
-              <Text>بتسجيل الحل أؤكد أنني تواصلت مع الزبون واتفقنا على تفاصيل الطلب.</Text>
-              <Button label="تم حل الاعتراض" disabled={busy || !reason} onPress={() => void save()} />
-              <Button outline label="إلغاء" disabled={busy} onPress={close} />
+              <View style={{gap:3,borderRadius:15,padding:12,backgroundColor:colors.warningFill}}>
+                <View style={[s.row,{gap:6,flexWrap:"wrap",justifyContent:"space-between"}]}>
+                  <Text style={{fontWeight:"700",fontSize:15,color:colors.warning}}>{replyStamp(reply).title}</Text>
+                  <Text style={{fontWeight:"700"}}>{money(info.total, info.currency)}</Text>
+                </View>
+                <Text style={{fontSize:14}}>اتفق مع الزبون واحفظ التعديلات أولاً. تسجيل الحل لا يغيّر الفاتورة.</Text>
+              </View>
+              <Text style={{fontWeight:"700"}}>كيف حُلّ الاعتراض؟</Text>
+              <View accessibilityRole="radiogroup" style={{borderRadius:15,borderWidth:1,borderColor:colors.border,overflow:"hidden"}}>
+                {Object.entries(resolutionReasons).map(([key,label],i)=>{
+                  const checked=key===reason;
+                  return <Pressable key={key} accessibilityRole="radio" aria-checked={checked} accessibilityState={{checked,disabled:busy}}
+                    testID={"resolve-reason-"+key} disabled={busy} onPress={()=>{setReason(key);setError("");}}
+                    style={({pressed})=>[s.row,{minHeight:50,gap:10,paddingHorizontal:12,paddingVertical:6,borderTopWidth:i?1:0,borderColor:colors.border,
+                      backgroundColor:pressed||checked?colors.soft:colors.card}]}>
+                    <OrderCue active={checked}>
+                      <View style={{borderRadius:11,width:21,height:21,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:checked?colors.action:colors.field,backgroundColor:checked?colors.action:colors.card}}>
+                        {checked&&<Icon name="check" size={14} color="#fff"/>}
+                      </View>
+                    </OrderCue>
+                    <Text style={{flex:1,fontSize:15,fontWeight:checked?"700":"400",color:checked?colors.primary:colors.text}}>{label}</Text>
+                  </Pressable>;
+                })}
+              </View>
+              {!!error && <Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
+              <Text style={[s.muted,{fontSize:14}]}>بتسجيل الحل أؤكد أنني تواصلت مع الزبون واتفقنا على تفاصيل الطلب.</Text>
             </View>
           </Sheet>
         </Modal>

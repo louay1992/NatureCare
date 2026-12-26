@@ -69,8 +69,11 @@ test("two pieces, their total, delete and undo, then her area and its fee; the s
   const value = page.locator('[data-testid^="cart-qty-"][data-testid$="-value"]').first();
   assert.equal((await value.innerText()).trim(), "٢");
   assert.match(await starts("cart-sum-").first().innerText(), /١١٦/);
-  // The keyboard stays inside the cart, its «تراجع» included, and the window over it closes first.
-  const inside = () => page.evaluate(() => document.activeElement?.closest('[role="dialog"]')?.getAttribute("aria-label") ?? null);
+  // The cart is a named region beside the tabs. The area picker above it is the dialog.
+  const basket = page.getByRole("region", { name: "السلة", exact: true });
+  assert.equal(await basket.getAttribute("data-testid"), "cart-sheet");
+  assert.equal(await basket.getAttribute("aria-modal"), null);
+  const inside = () => page.evaluate(() => document.activeElement?.closest('[role="dialog"],[role="region"][data-testid="cart-sheet"]')?.getAttribute("aria-label") ?? null);
   assert.equal(await inside(), "السلة");
   const held = async () => { const seen = new Set(); for (let i = 0; i < 12; i++) { await page.keyboard.press("Tab"); seen.add(await inside()); } assert.deepEqual([...seen].sort(), ["السلة"]); };
   await held();
@@ -85,6 +88,7 @@ test("two pieces, their total, delete and undo, then her area and its fee; the s
   assert.doesNotMatch(fee, /(^|\D)٠\s*ل\.س/);
   await id("cart-area").click();
   await page.getByText("Damascus").last().waitFor();
+  await page.getByRole("dialog").filter({ hasText: "Damascus" }).waitFor();
   assert.notEqual(await inside(), "السلة");
   await page.keyboard.press("Escape");
   await page.getByText("Damascus").last().waitFor({ state: "detached" });

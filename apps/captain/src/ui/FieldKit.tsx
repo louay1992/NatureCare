@@ -1,7 +1,10 @@
 import React from "react";
-import { Image, Pressable, View, type ViewStyle } from "react-native";
+import { Animated, Platform, Image, Pressable, View, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Icon, Text, useTheme } from "./primitives";
+import { Icon, Text, useMotion, useTheme } from "./primitives";
+
+import { useAnimatedValue } from "./animation";
+import { ease, landRun } from "@naturecare/ui";
 
 const art = {
   teeth:require("../../assets/categories/teeth.webp"), sun:require("../../assets/categories/sun.webp"),
@@ -32,11 +35,25 @@ export function Band({children,style,testID}:{children:React.ReactNode;style?:Vi
 }
 export function Tool({icon,label,onPress,testID,caption,selected,disabled,plain}:{plain?:boolean;icon:string;label:string;onPress:()=>void;testID?:string;caption?:string;selected?:boolean;disabled?:boolean}){
  const {colors,s}=useTheme();
- return <Pressable testID={testID} accessibilityLabel={label} accessibilityRole="button" disabled={disabled}
+ const motion=useMotion(), amount=useAnimatedValue(0);
+ React.useEffect(()=>{
+   if(!motion||disabled) amount.setValue(0);
+   return ()=>amount.stopAnimation();
+ },[motion,disabled,amount]);
+ const press=(down:boolean)=>{
+   if(!motion||disabled)return;
+   Animated.timing(amount,{toValue:down?1:0,duration:down?100:170,easing:ease.out,
+     isInteraction:false,useNativeDriver:Platform.OS!=="web"}).start();
+ };
+ const turn=icon==="bell"?"-15deg":icon==="refresh"?"48deg":"0deg";
+ return <Pressable onPressIn={()=>press(true)} onPressOut={()=>press(false)} testID={testID} accessibilityLabel={label} accessibilityRole="button" disabled={disabled}
    accessibilityState={{selected,disabled}} onPress={onPress}
    style={({pressed})=>[s.row,{minWidth:48,minHeight:48,gap:5,justifyContent:"center",paddingHorizontal:plain?4:caption?10:0,borderRadius:12,
     backgroundColor:pressed||selected?colors.soft:caption&&!plain?colors.card:"transparent",borderWidth:caption&&!plain?1:0,borderColor:colors.border,opacity:disabled?0.48:1}]}>
-   <Icon name={icon} size={19}/>{!!caption&&<Text style={{fontSize:13,fontWeight:"700",color:colors.primary}}>{caption}</Text>}
+   <Animated.View style={{transform:[
+      {scale:amount.interpolate({inputRange:[0,1],outputRange:[1,icon==="search"?1.14:.9]})},
+      {rotate:amount.interpolate({inputRange:[0,1],outputRange:["0deg",turn]})}
+   ]}}><Icon name={icon} size={19}/></Animated.View>{!!caption&&<Text style={{fontSize:13,fontWeight:"700",color:colors.primary}}>{caption}</Text>}
  </Pressable>;
 }
 export function SaleIntro({pieces,start,sales,profits}:{pieces:number;start:()=>void;sales:()=>void;profits?:()=>void}){
@@ -74,9 +91,19 @@ export function LineTab({label,active,select,count,accessibleName,fit=false}:{
   label:string;active:boolean;select:()=>void;count?:number;accessibleName?:string;fit?:boolean;
 }){
  const {s,colors}=useTheme();
+ const motion=useMotion(), line=useAnimatedValue(active?1:0);
+ React.useEffect(()=>{
+    if(!motion||!active){line.setValue(active?1:0);return;}
+    line.setValue(0);
+    return landRun(Animated.timing(line,{toValue:1,duration:200,easing:ease.out,isInteraction:false,
+      useNativeDriver:Platform.OS!=="web"}),()=>line.setValue(1),200);
+ },[line,motion,active]);
  return <Pressable accessibilityRole="button" accessibilityLabel={accessibleName||label} accessibilityState={{selected:active}} accessibilityValue={count===undefined?undefined:{text:String(count)}} onPress={select}
-   style={[s.row,{minHeight:48,gap:5,justifyContent:"center",borderBottomColor:active?colors.primary:"transparent",borderBottomWidth:3},fit?{flex:1}:{paddingHorizontal:7}]}>
+   style={[s.row,{minHeight:48,gap:5,justifyContent:"center",borderBottomColor:"transparent",borderBottomWidth:3},fit?{flex:label==="قيد التوصيل"?1.38:label==="جديد"?.84:1.08}:{paddingHorizontal:7}]}>
+   {active&&<Animated.View pointerEvents="none" style={{position:"absolute",bottom:-3,height:3,left:0,right:0,borderRadius:2,
+      backgroundColor:colors.primary,opacity:line.interpolate({inputRange:[0,1],outputRange:[.65,1]}),
+      transform:[{scaleX:line.interpolate({inputRange:[0,1],outputRange:[.48,1]})}]}}/>}
    <Text style={{fontWeight:"700",fontSize:13.5,color:active?colors.primary:colors.muted,flexShrink:1}}>{label}</Text>
-   {count!=null&&<Text style={{fontSize:12,fontWeight:"700",backgroundColor:active?colors.primary:colors.soft,color:active?"#fff":colors.primary,borderRadius:8,paddingHorizontal:5}}>{count}</Text>}
+   {count!=null&&<Text style={{fontSize:12,fontWeight:"700",backgroundColor:active?colors.action:colors.soft,color:active?"#fff":colors.primary,borderRadius:8,paddingHorizontal:5}}>{count}</Text>}
  </Pressable>
 }

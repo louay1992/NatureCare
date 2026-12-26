@@ -1,0 +1,78 @@
+// The seller sends a display-only projection to this window. No Router, sign-in,
+// persisted cart, order submission, seller session or chat connection.
+import React, { useEffect, useReducer, useState } from "react";
+import { View } from "react-native";
+import { useToast } from "@naturecare/ui/src/Toast";
+import { useArea } from "./area";
+import { cartCount, cartReducer, emptyCart, type Cart, type CartAction } from "./cart";
+import { CartSheet } from "./CartSheet";
+import { config } from "./config";
+import type { OpenStore } from "./model";
+import type { StoreView, Tab } from "./route";
+import { ProductScreen } from "./screens/ProductScreen";
+import { SectionsScreen } from "./screens/SectionsScreen";
+import { StoreScreen } from "./screens/StoreScreen";
+import { BottomBar } from "./StoreBar";
+import { useCartMoves, useShelfActions } from "./useShelfActions";
+import { isList } from "./route";
+
+type Preview = { store: OpenStore; edit: boolean; avatar?: string };
+type Bridge = { postMessage: (message: string) => void };
+const native = (window as Window & { ReactNativeWebView?: Bridge }).ReactNativeWebView;
+const host = config.env === "production" ? "https://web.nature-care.net" : location.origin;
+function send(action: string) {
+  if (native) native.postMessage(action);
+  else window.opener?.postMessage(action, host);
+}
+
+export function ShowcasePreview() {
+  const [data, set] = useState<Preview>();
+  useEffect(() => {
+    const receive = (e: MessageEvent) => {
+      if (native ? e.source !== window || e.origin !== location.origin : !window.opener || e.source !== window.opener || e.origin !== host) return;
+      if (e.data?.type === "shop-draft" && e.data.store?.store?.code === "PREVIEW") set(e.data);
+    };
+    window.addEventListener("message", receive);
+    send("shop-ready");
+    return () => window.removeEventListener("message", receive);
+  }, []);
+  return data ? <Show data={data} /> : <div dir="rtl" className="v3">افتحي المعاينة من معرض الزبائن لرؤية مسوّدتك.</div>;
+}
+
+function Show({ data: { store, edit, avatar } }: { data: Preview }) {
+  const [tab, select] = useState<Tab>("home");
+  const [view, setView] = useState<StoreView>({});
+  const [id, product] = useState("");
+  const [saved, save] = useState<string[]>([]);
+  const [basket, dispatch] = useReducer((c: Cart, a: CartAction) => cartReducer(c, a), "PREVIEW", code => emptyCart(code));
+  const area = useArea("PREVIEW");
+  const cart = { cart: basket, dispatch, loaded: true, soldOut: [], changes: [], dismissChanges: () => {} };
+  const { moves, undo } = useCartMoves(store, cart, tab === "cart");
+  const toast = useToast();
+  const explain = () => toast.show({ title: "معاينة فقط", message: "المحادثة والحساب والطلبات متاحة للزبون في متجره.", meaning: "info" });
+  const toggle = (id: string): undefined => void save(a => a.includes(id) ? a.filter(x => x !== id) : [...a, id]);
+  const marks = { saved, isSaved: new Set(saved), recent: [], visits: 0, ready: true, toggle, rememberOption: () => undefined };
+  const actions = useShelfActions({ moves, open: product, choose: product, ask: explain, save: toggle });
+  const go = (to: Tab) => {
+    if (to === "orders" || to === "account") { explain(); return; }
+    product(""); setView({}); select(to);
+  };
+  const openList = (next: StoreView) => { product(""); select("home"); setView(next); };
+  const home = () => go("home");
+  const openCart = () => go("cart");
+  const common = { store, cart, area, openCart, restore: false, marks, actions, openList };
+  return <View style={{ flex: 1 }}>
+    <div className="v3 draftTools" dir="rtl">
+      <button onClick={() => { send("close"); if (!native) window.close(); }}>رجوع</button>
+      {edit ? (["identity", "offers", "collections", "routines", "arrange"] as const).map((key, index) =>
+        <button key={key} onClick={() => send(key)}>{["هوية متجري", "عروضي", "مجموعاتي", "روتيناتي", "ترتيب"][index]}</button>)
+        : <span>معاينة المتجر · لا تُرسل طلبات</span>}
+    </div>
+    {id ? <ProductScreen {...common} moves={moves} id={id} openProduct={product} back={() => product("")} ask={explain} />
+      : tab === "cart" ? <CartSheet {...common} open moves={moves} undo={undo} close={home} browse={home} openProduct={product} cards={{ actions, isSaved: marks.isSaved }} />
+      : tab === "sections" ? <SectionsScreen {...common} open={openList} />
+      : <StoreScreen {...common} view={view} setView={setView} leaveList={home} clearSearch={home}
+          previewAvatar={avatar} openSections={() => go("sections")} chat={{ open: explain, unread: 0 }} />}
+    <BottomBar tab={id ? null : isList(view) ? "sections" : tab} count={cartCount(basket)} open={go} />
+  </View>;
+}

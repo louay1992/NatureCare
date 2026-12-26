@@ -17,7 +17,7 @@ import { Addresses, type AddressMode } from "./src/v3/Addresses";
 import { describe, useBook, type Address } from "./src/v3/book";
 import { cartSummary } from "./src/cartOptions";
 import { useArea } from "./src/area";
-import { BottomBar } from "./src/BottomBar";
+import { BottomBar } from "./src/StoreBar";
 import { cartCount } from "./src/cart";
 import { sayCount, sayNews, useCartCount, useNews } from "./src/cartCount";
 import { CartSheet } from "./src/CartSheet";
@@ -73,6 +73,7 @@ import { useStore } from "./src/useStore";
 let Guide: React.ComponentType | null = null;
 if (process.env.EXPO_PUBLIC_STORE_ENV !== "production") Guide = require("./src/screens/GuideScreen").GuideScreen;
 const guide = Platform.OS === "web" && typeof location !== "undefined" && location.pathname === "/guide" ? Guide : null;
+const Preview = Platform.OS === "web" && typeof location !== "undefined" && location.pathname === "/s/preview/draft" ? require("./src/ShowcasePreview.web").ShowcasePreview : null;
 
 export default function App() {
   const [ready] = useFonts(fonts);
@@ -84,7 +85,7 @@ export default function App() {
         <NatureCareUIProvider theme={customerTheme}>
           <ToastProvider>
             {/* On the web the app starts under it, so the store is read beside the faces, not after them. */}
-            <Page>{ready || Platform.OS === "web" ? <PetalProvider>{guide ? <>{React.createElement(guide)}<OverHost /></> : <Router />}</PetalProvider> : null}</Page>
+            <Page>{ready || Platform.OS === "web" ? <PetalProvider>{Preview ? <><Preview /><OverHost /></> : guide ? <>{React.createElement(guide)}<OverHost /></> : <Router />}</PetalProvider> : null}</Page>
           </ToastProvider>
         </NatureCareUIProvider>
       </SafeAreaProvider>
@@ -154,7 +155,7 @@ function Router() {
   const last = useLastStore();
   const code = codeOf(route) ?? (inOrders(route) ? last?.code ?? null : null);
   const count = useCartCount(code), news = useNews(code);
-  const tab = Platform.OS === "web" && !count && (route.kind === "store" || route.kind === "product") && route.view.cart
+  const tab = Platform.OS === "web" && (route.kind === "store" || route.kind === "product") && route.view.cart
     ? "cart" : code ? tabOf(route) : null;
   const top = useRef<ScrollHandle>(null);
   const openStore = (to: string) => go({ kind: "store", code: to, view: {} });

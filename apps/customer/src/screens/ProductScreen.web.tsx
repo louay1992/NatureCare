@@ -5,7 +5,7 @@ import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { feeText } from "../AreaSheet";
 import { lineKey, maxQty } from "../cart";
 import { catalogOf, shipsTo, titleOf, type Entry } from "../catalog";
-import { arDigits, piecesText, storeTitle } from "../format";
+import { arDigits, damascusDate, damascusTime, piecesText, storeTitle } from "../format";
 import { cardPrice, offerProgress, optionPrice, productOffers } from "../model";
 import { NudgeMarks, OfferMark } from "../offerView";
 import { leavePicture } from "../sharedPicture";
@@ -60,7 +60,6 @@ function Detail({ store, id, entry, option: requested, back, cart, moves, area, 
   const progress = offerProgress(store, product, line ? count : count + wanted);
   const icons = NudgeMarks({ color: theme.goldInk, done: theme.success });
   const offers = productOffers(store, product);
-  const told = offers.filter((o) => !(o.perPiece && product.available));
   const { now, chosen } = area;
   const far = !shipsTo(product, chosen?.provinceName);
   const pick = (choice: string) => {
@@ -115,8 +114,8 @@ function Detail({ store, id, entry, option: requested, back, cart, moves, area, 
           {!!offers[0] && <b className="sale" data-testid="product-offer-badge">{offers[0].label}</b>}
         </div>
         {available && offers.length > 0 && <OfferSavingsMeter amount={progress.saving} numerals="arabic" label="توفيرك مع العرض" reserve testID="product-offer-saving" />}
-        {told.length > 0 && <View style={{ gap: 8 }} testID="product-offers">
-          {told.map((o, i) => <OfferTerms key={o.key} tone={o.tone} lines={0} saving={o.saving}
+        {offers.length > 0 && <View style={{ gap: 8 }} testID="product-offers">
+          {offers.map((o, i) => <OfferTerms key={o.key} tone={o.tone} lines={0} saving={[o.saving, o.ends_at ? "حتى " + damascusDate(o.ends_at) + "، " + damascusTime(o.ends_at) : o.source === "own" ? "بلا تاريخ انتهاء" : undefined].filter(Boolean).join(" · ") || undefined}
             text={(i === 0 && o === offers[0]) || !o.terms ? o.terms || o.label : o.terms.startsWith(o.label) ? o.terms : o.label + " · " + o.terms}
             icon={<OfferMark icon={o.icon} size={14} color={o.tone === "brand" ? theme.brand : theme.goldInk} />}
             testID={o.source === "own" || o.source === "company" ? "product-offer-" + o.source : "product-deal-" + o.source} />)}

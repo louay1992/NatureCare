@@ -62,7 +62,7 @@ window.ncPreviewCollection = function (products, CATS, uid) {
     const first = options.length ? options[0].media[0] : photo(art, name);
     const media = [first, ...Array.from({ length: extra[art] || 0 }, (_, j) => photo(art + "-d" + (j + 1), name))];
     return {
-      _v3: true, _media: media, _c: cat, _i: i,
+      _v3: true, _art: art, _media: media, _c: cat, _i: i,
       id: uid("001", i + 1), category_id: uid("003", cat + 1), name, tags, media: [first], media_count: media.length,
       unit: "قطعة", options, option_name: attribute || null, available: art !== 116, max_order_qty: 5,
       summary: null, price, regular_price: null, deals: [], offer: null, popular_rank: i % 4 === 2 ? i + 1 : null, fresh: i % 6 === 0,

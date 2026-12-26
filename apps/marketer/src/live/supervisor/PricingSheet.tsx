@@ -141,7 +141,7 @@ function Workspace({ team, hidden, onClose, onChanged }: Props) {
                       onApplied={(answer, desk) => {
                         roomPage.current?.close();
                         onChanged();
-                        if (mounted.current) toast.show({ meaning: "done", title: changedText(answer.count ?? 0),
+                        if (mounted.current) toast.show({ meaning: "done", title: answer.changed_products===0?"تمّ تحديث التثبيت":changedText(answer.changed_products??answer.count ?? 0),
                           message: `${desk.title} · ${desk.scopes.find(s => s.id === desk.scope)?.name ?? ""}${answer.saved ? ". حُفظ القالب أيضاً" : ""}` });
                       }} />
                   </SourcePage>

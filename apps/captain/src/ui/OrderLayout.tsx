@@ -1,3 +1,4 @@
+import { OrderCue } from "./OrderFeedback";
 import React from "react";
 import { Pressable, View } from "react-native";
 import { type Lens, type OrderLayout, orderLayout, withLayout } from "../domain/lens";
@@ -11,11 +12,12 @@ const choices = [
 
 function Sample({ mode }: { mode: OrderLayout }) {
   const { colors } = useTheme();
-  return <View accessible={false} style={{width:42,gap:3}}>
+  return <View accessible={false} pointerEvents="none" style={{width:48,gap:4}}>
     {mode !== "single" && <View style={{height:4,borderRadius:2,backgroundColor:colors.primary}}/>}
-    <View style={{gap:mode === "joined" ? 0 : 3}}>
-      {[1,2].map(n=><View key={n} style={{borderRadius:mode==="joined"?0:4,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,padding:3,alignItems:"flex-end"}}>
-        <View style={{width:n===1?22:14,height:3,borderRadius:2,backgroundColor:colors.muted}}/>
+    <View style={{gap:mode === "joined" ? 0 : 4,borderRadius:5,overflow:"hidden"}}>
+      {[1,2].map(n=><View key={n} style={{borderRadius:mode==="joined"?0:4,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,padding:3,alignItems:"center",flexDirection:"row-reverse",gap:3}}>
+        <View style={{width:6,height:6,borderRadius:3,backgroundColor:n===1?colors.accent:colors.action}}/>
+        <View style={{width:n===1?24:16,height:3,borderRadius:2,backgroundColor:colors.muted}}/>
       </View>)}
     </View>
   </View>;
@@ -39,7 +41,7 @@ export function LayoutOptions({lens, onSelect}: {lens:Lens; onSelect:(next:Lens)
         </View>
         <View style={{width:21,height:21,borderRadius:11,borderWidth:1,borderColor:checked?colors.action:colors.field,
           backgroundColor:checked?colors.action:colors.card,alignItems:"center",justifyContent:"center"}}>
-          {checked&&<Icon name="check" color="#fff" size={14}/>}
+          <OrderCue active={checked}>{checked&&<Icon name="check" color="#fff" size={14}/>}</OrderCue>
         </View>
       </Pressable>;
     })}

@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text, Icon, Button, useTheme, useMotion } from "./primitives";
-import { BrandImage } from "../services/branding";
+import { AnimatedLogo } from "./AnimatedLogo";
 import { FocusGlow } from "@naturecare/ui";
 export function Login({
   busy,
@@ -130,15 +130,7 @@ export function Login({
                 ],
               }}
             >
-              <BrandImage
-                accessibilityLabel="دراجة توصيل NatureCare"
-                resizeMode="contain"
-                style={{
-                  width: logoSize,
-                  height: logoSize,
-                  borderRadius: Math.round(logoSize*.23),
-                }}
-              />
+              <AnimatedLogo size={logoSize} once="login-screen" label="دراجة توصيل NatureCare" />
             </Animated.View>
             <Text
               style={{

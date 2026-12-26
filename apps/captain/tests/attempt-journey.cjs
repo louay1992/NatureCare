@@ -16,7 +16,14 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   const last = (name) => calls.filter((c) => c.path.endsWith("/" + name)).at(-1)?.body;
   await page.setViewportSize({ width: 390, height: 844 });
   fixture.order({ status: "in_delivery", entry_channel: "customer", public_note: null, attempt_result: null });
+  async function showStatus(status) {
+    await ui("tab-orders").click();
+    await ui("all-statuses").click();
+    await ui("filter-" + status).click();
+    await ui("filter-list").waitFor({ state: "detached" });
+  }
   await page.reload();
+  await showStatus("in_delivery");
   const card = ui("order-" + id);
   await card.waitFor();
 
@@ -34,8 +41,10 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   await ui("status-choice-address_closed").click();
   // The same status as «لم يتم الرد», but not the same choice: the action names what is recorded.
   assert.equal((await ui("status-submit").innerText()).trim(), "تسجيل العنوان المغلق");
+  await ui("status-change").click();
   await ui("status-choice-no_answer").click();
   assert.equal((await ui("status-submit").innerText()).trim(), "تسجيل عدم الرد");
+  await ui("status-change").click();
   await ui("status-choice-address_closed").click();
   await ui("public-note").fill("وصلت ولم أجد أحداً، أعود بعد العصر");
   await shot("address-closed");
@@ -44,6 +53,7 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   assert.deepEqual(last("captain_record_attempt"), { p_order: id, p_status: "no_answer", p_note: null, p_attempt_result: "address_closed" });
   assert.deepEqual(last("captain_set_public_note"), { p_order: id, p_note: "وصلت ولم أجد أحداً، أعود بعد العصر" });
   assert.equal(calls.filter((c) => c.path.endsWith("/set_order_status")).length, 0, "set_order_status is not the attempt's way any more");
+  await showStatus("no_answer");
   await card.getByText("العنوان مغلق").first().waitFor();
   await shot("card");
 
@@ -64,6 +74,7 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   fixture.followups([{ id: "f-customer", order_id: id, kind: "call", status: "open", due_at: new Date(Date.now() - 60_000).toISOString(),
     postpone_count: 0, version: 2, requested_by: "customer", requested_at: new Date().toISOString(), suits_from: from.toISOString(), suits_to: to.toISOString() }]);
   await page.reload();
+  await showStatus("no_answer");
   await card.waitFor();
   const asked = card.getByText(/^الزبون متاح · يناسبه /).first();
   await asked.waitFor();
@@ -73,6 +84,7 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   fixture.followups(null);
   fixture.order({ status: "in_delivery", entry_channel: "marketer", public_note: null, attempt_result: null, attempt_at: null });
   await page.reload();
+  await showStatus("in_delivery");
   await card.waitFor();
   const notes = calls.filter((c) => c.path.endsWith("/captain_set_public_note")).length;
   await card.getByRole("button", { name: /^تفاصيل الطلب/ }).click();
@@ -87,11 +99,14 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   await page.getByText("تم حفظ الحالة").first().waitFor();
   assert.deepEqual(last("captain_record_attempt"), { p_order: id, p_status: "no_answer", p_note: null, p_attempt_result: "address_closed" });
   assert.equal(calls.filter((c) => c.path.endsWith("/captain_set_public_note")).length, notes, "nothing sent to the customer's note");
+  await showStatus("no_answer");
   await card.getByText("العنوان مغلق").first().waitFor();
   await page.keyboard.press("Escape");
 
   fixture.order({ status: "assigned", entry_channel: undefined, public_note: null, attempt_result: null, attempt_at: null, captain_note: undefined });
   await page.reload();
+  await showStatus("assigned");
   await card.waitFor();
+  await page.getByTestId("tab-home").click();
   console.log("PASS Captain closed address, the customer's note and her «أنا متاح الآن»");
 };

@@ -91,3 +91,17 @@ test('only the supervisor of the team opens it',async t=>{
  await assert.rejects(c.desk('A','supB'));await assert.rejects(c.lib({action:'delete',id:randomUUID(),version:1},'A','supB'));
  await assert.rejects(c.desk('A','cap1'));
 });
+
+test('reviewing pins releases just the confirmed product in this team with the quoted revision',async t=>{
+ const c=await desk(t,'rpt');
+ for(const p of [id(1),id(4)])await c.call('sup','select supervisor_pricing_preference($1,$2::jsonb,$3)',[c.teams.A,JSON.stringify({kind:'product',id:p,locked:true}),(await c.desk()).revision]);
+ const first=(await c.desk()).products.find(x=>x.id===id(1));
+ const plan=bands(12,11,10,9,8,7),apply=(next,count=1)=>c.apply(plan,{count,release_pins:{[first.id]:[first.before,next]}});
+ assert.equal((await apply(111)).status,'changed');assert.equal((await apply(112,0)).status,'changed');
+ assert.ok((await c.desk()).products.every(r=>r.locked));
+ const result=await apply(112);
+ assert.deepEqual([result.status,result.released,result.changed_products],['ok',1,1]);
+ assert.equal(result.products.find(x=>x.id===id(4)).locked,true);
+ assert.equal(result.products.find(x=>x.id===id(1)).locked,false);
+ assert.equal((await c.desk('C')).products.some(x=>x.locked),false);
+});

@@ -8,7 +8,8 @@ import { Express } from "./Express";
 import { pickupAttempt } from "../domain/pickupReceipt";
 import { rememberPickup } from "../services/pickupAttempts";
 import { useAnimatedValue } from "./animation";
-import { Pull, Stagger, TabIcon, UpdateBanner, type Refresh } from "./motion";
+import { ResultIcon, Pull, Stagger, TabIcon, UpdateBanner, type Refresh } from "./motion";
+
 import { router, usePathname } from "expo-router";
 import React, {
   useEffect,
@@ -19,7 +20,7 @@ import React, {
   useState,
 } from "react";
 import {
-  ActivityIndicator,
+
   AppState,
   Animated,
   BackHandler,
@@ -58,7 +59,7 @@ import {
   BackBar,
   FlexSwitch,
   SegmentTabs,
-  RtlStrip,
+
   TabLabel,
   useTheme,
   useSystemReducedMotion,
@@ -71,7 +72,7 @@ import { activeTab, backTarget, barTabs, hiddenDestinations, openedFrom, parseTa
 import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
 import { RoundCloseScreen } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
-import { AnimatedLogo } from "./AnimatedLogo";
+import { AnimatedLogo, CaptainBoot } from "./AnimatedLogo";
 import { KitBridge } from "./KitBridge";
 import { BiometricGate } from "./BiometricGate";
 import { CaptainTelecom } from "./CaptainTelecom";
@@ -327,7 +328,7 @@ function AppContent() {
     requestTransition(to === screen ? null : { from: screen, to, kind });
     router.replace(to === "home" ? "/" : `/${to}`);
   }, [screen]);
-  const [allOpen,showAllOpen]=useState<boolean>();
+  const [rapid,setRapid]=useState<import("./Express").RapidOrders>(()=>new Map());
   const [totalsOpen,showTotals]=useState(false);
   const [filter, setFilter] = useState<OrderFilter>("assigned"),
     [stockFilter, setStockFilter] = useState<"all" | "out" | "low">("all"),
@@ -354,6 +355,7 @@ function AppContent() {
     [basketError, setBasketError] = useState(""),
     [dismissedUpdate, setDismissedUpdate] = useState(0),
     [saleProducts, setSaleProducts] = useState<CatalogProduct[] | null>(null),
+    [saleFamilies,setSaleFamilies]=useState<{name:string; total:number; available:number}[]>([]),
     // The live basket gift tiers, read with the private sale's catalogue (phase 6).
     [saleTiers, setSaleTiers] = useState<BasketTier[]>([]),
     // The tiers that take a discount off the private sale (stage C2).
@@ -540,24 +542,21 @@ function AppContent() {
   // 3.7: each state shows through its own lens (area groups, a sort, or the captain's manual order).
   const lenses = useMemo(() => parseLenses(prefs.lenses), [prefs.lenses]);
   const manualOrders = useMemo(() => parseManual(prefs.manualOrders), [prefs.manualOrders]);
-  const allSelected=allOpen??(!!customerReplies&&Object.keys(customerReplies).length>0);
-  const lensKey = lensKeyOf(allSelected?"assigned":filter);
+  const lensKey = lensKeyOf(filter);
   const lens = lenses[lensKey];
   const routeAreas = useMemo(() => new Set(work.filter((o) => o.status === "in_delivery" && o.area_id).map((o) => o.area_id as string)), [work]);
   const lensCtx = useMemo(() => ({ followups: byOrder, now, manual: manualOrders[lensKey] || [], routeAreas }), [byOrder, now, manualOrders, lensKey, routeAreas]);
-  const openList=useMemo(()=>current.filter(o=>(!showShip||!isShipping(o))&&openStatuses.includes(o.status)),[current,showShip]);
   const filteredOrders = useMemo(() => {
-    if(allSelected&&!query.trim())return applyLens(openList,lens.sort,lensCtx);
     if (filter === "postponed" && !query.trim()) return applyLens(postponedList, lens.sort, lensCtx);
     if(query.trim())return work.filter(o=>(!showShip||!isShipping(o))&&matchesRouteSearch(o,query,areaById.get(o.area_id || "")?.name)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
     const base = current;
     const list = filterOrders(showShip ? base.filter((o) => !isShipping(o)) : base, filter === "postponed" ? "followup" : filter, query, "newest");
     // A search reads across every state, newest first; a state reads through its lens.
     return applyLens(list, lens.sort, lensCtx);
-  }, [work, current, postponedList, filter, query, lens.sort, lensCtx, showShip,allSelected,openList,areaById]);
+  }, [work, current, postponedList, filter, query, lens.sort, lensCtx, showShip,areaById]);
   // «طلبات جديدة (N)»: orders that arrive while the captain works wait behind a badge; changes to orders already on
   // the list apply at once. The baseline is every order known when the list was last applied.
-  const listKey = `${allSelected?"open":filter}|${query.trim()}|${prefs.lenses}|${prefs.manualOrders}|${prefs.areaOrder}`;
+  const listKey = `${filter}|${query.trim()}|${prefs.lenses}|${prefs.manualOrders}|${prefs.areaOrder}`;
   const known = baseline?.key === listKey ? baseline.known : null;
   const shownOrders = useMemo(() => (known ? filteredOrders.filter((o) => known.has(o.id)) : filteredOrders), [known, filteredOrders]);
   const freshOrders = useMemo(() => (known ? filteredOrders.filter((o) => !known.has(o.id)) : []), [known, filteredOrders]);
@@ -630,7 +629,7 @@ function AppContent() {
   };
   const showSwitcher = screen === "orders" && showShip && !arrange;
   const switchBelowHeader = width - insets.left - insets.right < 380 || fontScale > 1.15 || prefs.font === "large";
-  const searchOnOwnRow = width - insets.left - insets.right < 345 || fontScale > 1.3;
+  const searchOnOwnRow = width - insets.left - insets.right < 307 || fontScale > 1.3;
   const orderSwitcher = showSwitcher ? (
     <ShippingSwitcher mode={ordersMode} onChange={chooseMode} deliveryCount={deliveryCount} shippingCount={shippingCount} shippingUrgent={shippingNeedsYou} />
   ) : null;
@@ -653,8 +652,7 @@ function AppContent() {
   const [peerBack, setPeerBack] = useState<Screen>("hub");
   // Stock holds: where the supply screen returns to, and a transfer to open on arrival («استلام المناقلة»).
   const [supplyBack, setSupplyBack] = useState<Screen>("orders");
-  // «إيداعات المحفظة» (investment section): the entry points exist only once the server has deposits for this captain,
-  // and the screen returns to where it was opened from (the day, «حسابي» or «متجرك»).
+  // The account inbox stays visible when the deposits capability is present, even when the list is empty.
   const invest = depositEntry(data?.investDeposits);
   const [exchangeBack, setExchangeBack] = useState<Screen>("hub");
   const exchangeBusy = useRef(false);
@@ -839,13 +837,13 @@ function AppContent() {
     setConfirmation(null);
     setQuery("");
     setLimit(100);
-    showAllOpen(undefined);showTotals(false);
+    setRapid(new Map());showTotals(false);
     if (data) setScreen(prefs.home, "fade");
     if (data)
       setFilter(
         statusFilters.find(
           (k) =>
-            openStatuses.includes(k) && data.orders.some((o) => o.status === k),
+            openStatuses.includes(k) && data.orders.some((o) => o.status === k && !isShipping(o)),
         ) || "assigned",
       );
   });
@@ -1609,6 +1607,7 @@ function AppContent() {
   }, []);
   const hasData = Boolean(data);
   const hasCart=cart.length>0;
+  const saleCartKeys=JSON.stringify(cart.map(row=>row.product.id));
   useEffect(()=>{
     if(!saleProducts)return;
     return watchReading("stock",()=>{
@@ -1635,8 +1634,8 @@ function AppContent() {
     if (screen !== "sale" || !hasData || saleProducts !== null || saleError || model.readonly) return;
     let live = true;
     api
-      .saleCatalog()
-      .then((v) => { if (!live) return; setSaleProducts(v.products);
+      .saleCatalog(JSON.parse(saleCartKeys) as string[])
+      .then((v) => { if (!live) return; setSaleFamilies(v.categories);setSaleProducts(v.products);
         setCart(lines=>lines.length?refreshCart(lines,v.products):lines);
         setStockChanged(false);
         setSaleTiers(readBasketTiers(v.basket_offers)); setSaleOrderTiers(readOrderTiers(v.order_offers)); setSaleDaily(v.daily_deals ?? null); })
@@ -1644,7 +1643,7 @@ function AppContent() {
     return () => {
       live = false;
     };
-  }, [screen, hasData, saleProducts, saleError, model.readonly]);
+  }, [screen, hasData, saleProducts, saleError, model.readonly,saleCartKeys]);
   const measure = (ref: React.RefObject<any>) =>
     new Promise<Rect | null>((resolve) => {
       const node = ref.current;
@@ -1652,6 +1651,10 @@ function AppContent() {
       node.measureInWindow((x: number, y: number, width: number, height: number) => resolve(width ? { x, y, width, height } : null));
     });
   const addToCart = async (p: CatalogProduct, from: Rect | null) => {
+    if (cart.length >= 100 && !cart.some(l => l.product.id === p.id)) {
+      show("الحد الأقصى 100 صنف في البيع الواحد", true);
+      return;
+    }
     setCart((c) =>
       c.some((l) => l.product.id === p.id)
         ? c.map((l) => (l.product.id === p.id ? { ...l, qty: Math.min(l.qty + 1, privateQtyMax(p)) } : l))
@@ -1710,7 +1713,7 @@ function AppContent() {
             style={[s.row,{flex:1,minHeight:48,justifyContent:"center",gap:5}]} onPress={()=>openSupply(screen==="stock-transfers"||screen==="stock-invoices"?screen:"stock")}>
             <Icon name="truck" size={17} color={colors.accent}/><Text style={{color:"#fff",fontWeight:"700",fontSize:13,flexShrink:1}}>طلب توريد{data.holds.length?" "+data.holds.length:""}</Text>
           </Pressable>}
-        {data?.peerAvailable&&<Pressable accessibilityLabel="مناقلة لكابتن" accessibilityRole="button" onPress={()=>openPeer("stock")}
+        {data?.peerAvailable&&<Pressable testID="peer-new-stock" accessibilityLabel="مناقلة لكابتن" accessibilityRole="button" onPress={()=>openPeer("stock")}
           style={[s.row,{flex:1,minHeight:48,justifyContent:"center",gap:7,borderRightWidth:1,borderRightColor:"#ffffff40"}]}>
           <Icon name="swap" size={16} color={colors.accent}/><Text style={{fontWeight:"700",color:"#fff",fontSize:14}}>مناقلة</Text>
         </Pressable>}
@@ -1737,14 +1740,14 @@ function AppContent() {
     const renderStop=(item:Order,joined?:"last"|"middle",lead=false)=>(
             <OrderCard
               key={item.id + prefs.cards}
-              order={item}
+              order={item} express={rapid.get(item.id)}
               stock={data.stock}
               onDoor={(o)=>setOverlay({kind:"door",order:o})}
               onDial={dialOrder}
               joined={joined} lead={lead} showArea={screen==="home"||!lens.group||!!query.trim()}
               customerReply={customerReplies?.[item.id]}
               // The list is filtered to this state already (outside a search): the card does not repeat «جديد».
-              statusShown={allSelected || screen==="home" || !!query.trim() || statuses[item.status].label !== filters.find((f) => f.key === filter)?.label}
+              statusShown={screen==="home" || !!query.trim() || statuses[item.status].label !== filters.find((f) => f.key === filter)?.label}
               currency={currency}
               business={business}
               country={data.settings.phone_country || ""}
@@ -1778,7 +1781,7 @@ function AppContent() {
     );
     if (screen === "home") {
       page = (
-        <Dashboard
+        <Dashboard onRapidChange={setRapid}
           dueCall={o=>isDue(byOrder.get(o.id)?.call,now)}
           postponed={o=>!!byOrder.get(o.id)?.postpone}
           hasCall={o=>!!byOrder.get(o.id)?.call||isDue(byOrder.get(o.id)?.postpone,now)}
@@ -1786,7 +1789,7 @@ function AppContent() {
           renderStop={renderStop} replies={customerReplies||undefined} readonly={model.readonly} areas={ops?.areas} provinces={ops?.provinces}
           onSale={()=>navigate("sale")} separateShipping={showShip}
           followups={followSummary}
-          onFollowups={(f) => { setQuery(""); showAllOpen(false);setFilter(f); setLimit(100); navigate("orders"); }}
+          onFollowups={(f) => { setQuery(""); setFilter(f); setLimit(100); navigate("orders"); }}
           data={data}
           remaining={remaining}
           preparationTotal={preparationTotal}
@@ -1794,7 +1797,7 @@ function AppContent() {
           refresh={refreshControl}
           onOrders={(status) => {
             setQuery("");
-            showAllOpen(false);setFilter(status);
+            setFilter(status);
             setLimit(100);
             navigate("orders");
           }}
@@ -1854,7 +1857,7 @@ function AppContent() {
           renderCard={(o, extra) => (
             <OrderCard
               key={o.id + prefs.cards}
-              order={o}
+              order={o} express={rapid.get(o.id)}
               currency={currency}
               business={business}
               country={data.settings.phone_country || ""}
@@ -1883,7 +1886,7 @@ function AppContent() {
         >
           <Icon name="inbox" size={16} color="#fff" />
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, color: "#fff", fontWeight: "700", fontSize: 13 }}>
-            طلبات جديدة ({freshOrders.length})
+            {freshOrders.length===1?"طلب جديد · اضغط لعرضه":"طلبات جديدة ("+freshOrders.length+")"}
           </Text>
         </Pressable>
       ) : null;
@@ -1903,7 +1906,7 @@ function AppContent() {
       const pieces=selectedOrders.reduce((n,o)=>n+o.order_items.reduce((v,i)=>v+Number(i.qty),0),0);
       const paused=selectedOrders.filter(o=>collectable(o)===0&&cashDue(o)>0&&!isShipping(o)).length;
       const fieldList=!query.trim()&&!!customerReplies&&!!selectedOrders.length&&selectedOrders.some(o=>customerReplies[o.id])&&selectedOrders.every(o=>!isShipping(o)&&openStatuses.includes(o.status));
-      const basketInHeader = fieldList && allSelected && rows.length > 0;
+      const basketInHeader = !query.trim() && filter!=="in_delivery" && rows.length > 0;
       type Row = Order | { header: true; rank:number; key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; due: number; open: boolean };
       const rowsData: Row[] = grouped
         ? visibleGroups.flatMap((g,i) => [{ header: true as const, rank:(focusIndex>=0?focusIndex:i)+1, key: "area-" + g.key, area: g.area, province: g.province, showProvince: g.showProvince,
@@ -1920,19 +1923,27 @@ function AppContent() {
           g.orders.forEach((o,k) => joinedRows.set(o.id,k===g.orders.length - 1 ? "last" : "middle"));
         }
       }
-      const listedReplies=new Set(rowsData.flatMap(row =>
-        !("header" in row) && customerReplies?.[row.id] && !isShipping(row) && openStatuses.includes(row.status) ? [row.id] : []));
-      const orderedFilters = orderBy(filters, f=>f.key, parseIdList(prefs.statusOrder,20))
-        .filter(f=>!["returned","postponed"].includes(f.key)||filter===f.key||counts[f.key]);
-      const front = orderedFilters.filter(f=>primaryFilters.includes(f.key)||f.key==="postponed"||(!allSelected&&filter===f.key));
-      const extra = orderedFilters.filter(f=>!front.includes(f));
-      const selectStatus = (key?:OrderFilter)=>{
-        showAllOpen(!key); setFilter(key||"assigned"); focusArea(""); showTotals(false);
+      const orderedFilters = orderBy(filters, f=>f.key, parseIdList(prefs.statusOrder,20));
+      const slots=(width<388||prefs.font==="large"||fontScale>1.16||orderedFilters.some(f=>(counts[f.key]||0)>99))?2:width<540?3:4;
+      const front=orderedFilters.filter(f=>primaryFilters.includes(f.key)||f.key==="postponed"&&!!counts[f.key]).slice(0,slots);
+      const picked=orderedFilters.find(f=>f.key===filter);
+      if(picked&&!front.includes(picked)) front.splice(slots-1,1,picked);
+      const selectStatus = (key:OrderFilter)=>{
+        setShowMoreFilters(false);setFilter(key); focusArea(""); showTotals(false);
         setLimit(100); list.current?.scrollToOffset({offset:0,animated:false});
       };
-      const statusTab = ({key,label}: typeof filters[number])=>
-        <LineTab key={key} label={label} accessibleName={"حالة "+label} active={!allSelected&&filter===key}
-          count={counts[key]||0} select={()=>selectStatus(key)}/>;
+      const statusRow=(label:string,count:number,key:OrderFilter)=>{
+        const selected=filter===key;
+        return <Pressable key={key} accessibilityRole="button" accessibilityState={{selected}}
+          testID={"filter-"+key} accessibilityLabel={"حالة "+label}
+          onPress={()=>selectStatus(key)} style={({pressed})=>[s.row,{gap:10,minHeight:52,borderRadius:14,paddingHorizontal:14,paddingVertical:7,
+          backgroundColor:selected||pressed?colors.soft:colors.card}]}>
+          <View style={{width:22,height:22,borderRadius:11,alignItems:"center",justifyContent:"center",borderColor:selected?colors.primary:colors.border,borderWidth:1.5}}>
+          {selected&&<View style={{height:12,width:12,borderRadius:6,backgroundColor:colors.primary}}/>}</View>
+          <Text style={{flex:1,fontWeight:selected?"700":"500",color:selected?colors.primary:colors.text,fontSize:15}}>{label}</Text>
+          <Text style={{fontWeight:"700",color:colors.primary,fontSize:15}}>{count}</Text>
+        </Pressable>;
+      };
       const allFolded = groups.length>0 && groups.every(g=>folded.has(g.key));
       const foldVisible=()=>{
         const next=new Set(folded);
@@ -1963,7 +1974,7 @@ function AppContent() {
           data={rowsData as Order[]}
           stickyHeaderIndices={grouped ? rowsData.flatMap((r,n)=>"header" in r?[n+1]:[]) : undefined}
           keyExtractor={(o) => ("header" in o ? (o as unknown as { key: string }).key : o.id)}
-          extraData={[prefs, ops, now, flash, customerReplies]}
+          extraData={[prefs, ops, now, flash, customerReplies,rapid]}
           // The card the captain looks at keeps its place when cards above it change or leave (3.4).
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           onScrollBeginDrag={() => setScrolling(true)}
@@ -1995,7 +2006,7 @@ function AppContent() {
               deliveryHeaderHeight.current = e.nativeEvent.layout.height;
               setDeep(scrollMemory.offset() > Math.max(320, deliveryHeaderHeight.current));
             }}>
-              <Express mode="jobs" listedReplies={listedReplies} orders={data.orders} disabled={model.readonly} open={id=>void openOrder(id)} refresh={refreshControl.onRefresh}/>
+              <Express mode="jobs" hideBalance={prefs.hideBalance} onRapidChange={setRapid} orders={data.orders} disabled={model.readonly} open={id=>void openOrder(id)} refresh={refreshControl.onRefresh}/>
               <PrivateSection
                 orders={privateOrders}
                 currency={currency}
@@ -2056,10 +2067,10 @@ function AppContent() {
                     accessibilityRole="button" testID="orders-view"
                     accessibilityLabel="تخصيص عرض الطلبات"
                     onPress={() => setDensityOpen(true)}
-                    style={[s.iconButton,s.row,{width:width<360&&!fieldList?48:86,justifyContent:"center",gap:6,borderColor:colors.primary}]}
+                    style={[s.iconButton,s.row,{width:width<360?48:86,justifyContent:"center",gap:6,borderColor:colors.primary}]}
                   >
                     <Icon name="sliders" size={18} />
-                    {(fieldList||width>=360)&&<Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>العرض</Text>}
+                    {width>=360&&<Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>العرض</Text>}
                   </Pressable>}
                   {basketInHeader && <Pressable testID="orders-picking" accessibilityRole="button"
                     accessibilityLabel={remaining ? "سلة المنتجات · " + remaining : "سلة المنتجات · جاهزة"}
@@ -2075,23 +2086,19 @@ function AppContent() {
               </View>
               {!query.trim()&&<>
                 <View style={[s.row,{gap:5}]}>
-                  <View style={{flex:1,minWidth:0}}>
-                    <RtlStrip fade={colors.bg} contentContainerStyle={[s.row,{gap:2}]}>
-                      <LineTab label="الكل" count={openList.length} active={allSelected} accessibleName="جميع الطلبات النشطة"
-                        select={()=>selectStatus()}/>
-                      {front.map(statusTab)}
-                    </RtlStrip>
-                  </View>
+                  {front.map(({key,label})=><LineTab key={key} label={label} accessibleName={"حالة "+label} active={filter===key} count={counts[key]||0} fit select={()=>selectStatus(key)}/>)}
                   <Pressable accessibilityRole="button" accessibilityLabel="المزيد من الحالات"
-                    testID="all-statuses" aria-expanded={showMoreFilters} accessibilityState={{expanded:showMoreFilters}} onPress={()=>setShowMoreFilters(!showMoreFilters)}
-                    style={({pressed})=>[s.row,{gap:4,minHeight:48,paddingHorizontal:5,borderRadius:12,backgroundColor:pressed||showMoreFilters?colors.soft:"transparent"}]}>
-                    <Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>{showMoreFilters?"أقل":"المزيد"}</Text>
-                    <View style={{transform:[{rotate:showMoreFilters?"180deg":"0deg"}]}}><Icon name="chev" size={13}/></View>
+                    testID="all-statuses" aria-expanded={showMoreFilters} accessibilityState={{expanded:showMoreFilters}} onPress={()=>setShowMoreFilters(true)}
+                    style={({pressed})=>[s.row,{gap:4,minHeight:48,paddingHorizontal:6,borderRadius:12,backgroundColor:pressed||showMoreFilters?colors.soft:"transparent"}]}>
+                    <Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>{width<355&&prefs.font==="large"?"المزيد":"الحالات"}</Text>
+                    <Icon name="chev" size={14}/>
                   </Pressable>
                 </View>
-                {showMoreFilters&&<View style={[s.row,{backgroundColor:colors.card,borderRadius:14,flexWrap:"wrap",paddingHorizontal:6}]}>
-                  {extra.map(statusTab)}
-                </View>}
+                {showMoreFilters&&<Modal visible transparent onRequestClose={()=>setShowMoreFilters(false)}><Sheet edge title="حالات الطلبات" testID="filter-list" onClose={()=>setShowMoreFilters(false)}>
+                  <View style={{gap:4}}>
+                    {orderedFilters.map(({key,label})=>statusRow(label,counts[key]||0,key))}
+                  </View>
+                </Sheet></Modal>}
               </>}
               {fieldList?<><Band style={{paddingVertical:6,paddingHorizontal:12}}>
                 <Pressable testID="orders-amount" accessibilityRole="button" aria-expanded={totalsOpen} accessibilityState={{expanded:totalsOpen}}
@@ -2099,21 +2106,22 @@ function AppContent() {
                   style={({pressed})=>[s.row,{minHeight:50,gap:8,justifyContent:"space-between",opacity:pressed?.78:1}]}>
                   <View style={{flex:1,gap:1}}>
                     <Text style={{fontSize:13,color:colors.headerText}}>التحصيل المتوقّع</Text>
-                    <Text adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{color:"#fff",fontSize:20,fontWeight:"700",fontVariant:["tabular-nums"]}}>
-                      {prefs.hideBalance?"••••":money(amountDue,currency)}
+                    <Text testID="due-value" style={{color:"#fff",fontSize:width<355||prefs.font==="large"||amountDue>=10000000?17:22,fontWeight:"700",fontVariant:["tabular-nums"]}}>
+                      {prefs.hideBalance?"••••":<>{money(amountDue,"")}<Text style={{fontWeight:"700",fontSize:13,color:"#fff"}}>{" "+currency}</Text></>}
                     </Text>
                   </View>
-                  <View style={{maxWidth:"52%",gap:2}}>
-                    <Text style={{fontSize:13,fontWeight:"700",color:"#fff"}}>{countAr(selectedOrders.length,ORDERS)} · {countAr(pieces,PIECES)}</Text>
+                  <View style={{maxWidth:width<360?"46%":"52%",gap:2}}>
+                    <Text style={{fontSize:13,fontWeight:"700",color:"#fff"}}>{countAr(selectedOrders.length,ORDERS)}{width>=350&&prefs.font!=="large"?" · "+countAr(pieces,PIECES):""}</Text>
                     <View style={[s.row,{gap:6}]}>
                       <Icon name="sort" size={15} color={colors.accent}/>
-                      <Text style={{fontSize:13,color:"#fff",flexShrink:1}}>{totalsOpen?"طيّ التفاصيل":"تفاصيل وترتيب"}</Text>
+                      <Text style={{fontSize:13,color:"#fff",flexShrink:1}}>{width<355?(totalsOpen?"طيّ":"تفاصيل"):totalsOpen?"طيّ التفاصيل":"تفاصيل وترتيب"}</Text>
                       <View style={{transform:[{rotate:totalsOpen?"180deg":"0deg"}]}}><Icon name="chev" size={13} color="#fff"/></View>
                     </View>
                   </View>
                 </Pressable>
               </Band>
               {totalsOpen&&<View style={[s.card,{padding:11,gap:6}]}>
+                {(width<350||prefs.font==="large")&&<Text style={s.muted}>مجموع القطع · {countAr(pieces,PIECES)}</Text>}
                 {groups.length>1&&visibleGroups.map(g=><View key={g.key} style={[s.row,{justifyContent:"space-between",gap:6}]}>
                   <Text style={{flex:1,fontSize:14}}>{g.area}{g.showProvince?" · "+g.province:""}</Text>
                   <Text style={{fontWeight:"700",fontSize:14}}>{prefs.hideBalance?"••••":money(g.orders.reduce((n,o)=>n+collectable(o),0),currency)}</Text>
@@ -2141,10 +2149,10 @@ function AppContent() {
                     testID="group-area"
                     accessibilityRole="switch"
                     accessibilityLabel="تجميع حسب المنطقة"
-                    accessibilityState={{ checked: lens.group }}
+                    aria-checked={lens.group} accessibilityState={{ checked: lens.group }}
                     onPress={() => setLens({ ...lens, group: !lens.group })}
                     // A switch, drawn as one (a knob in a track), so it does not read as a fifth state chip.
-                    style={[s.chip, { minHeight: 40, paddingHorizontal: width < 360 ? 8 : 10, gap: width < 360 ? 6 : 8, backgroundColor: lens.group ? colors.soft : colors.card, borderWidth: 1, borderColor: lens.group ? colors.primary : colors.border }]}
+                    style={[s.chip, { minHeight: 48, paddingHorizontal: width < 360 ? 8 : 10, gap: width < 360 ? 6 : 8, backgroundColor: lens.group ? colors.soft : colors.card, borderWidth: 1, borderColor: lens.group ? colors.primary : colors.border }]}
                   >
                     <View style={{ width: 30, height: 18, borderRadius: 9, padding: 2, backgroundColor: lens.group ? colors.primary : colors.border, alignItems: lens.group ? "flex-start" : "flex-end" }}>
                       <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: "#fff" }} />
@@ -2201,8 +2209,8 @@ function AppContent() {
             const h = item as unknown as { rank:number; key: string; area: string; province: string | null; showProvince: boolean; count: number; pieces: number; due: number; open: boolean };
             const joined = h.open && joinedHeaders.has(h.key);
             const amended=groups[h.rank-1]?.orders.filter(o=>unseen(revByOrder.get(o.id))).length;
-            const compactHeader = h.open && fieldList && !joined;
-            const ink = joined ? "#fff" : colors.text;
+            const compactHeader = h.open && fieldList && !joined && visibleGroups.length===1;
+            const ink = joined ? "#fff" : colors.primary;
             const subInk = joined ? "#e1edf2" : colors.muted;
             return (
               <Pressable
@@ -2211,27 +2219,26 @@ function AppContent() {
                 accessibilityState={{ expanded: h.open }}
                 accessibilityLabel={`${h.area}${h.showProvince && h.province ? "، " + h.province : ""}: ${countAr(h.count, ORDERS)}، ${countAr(h.pieces, PIECES)}${h.due > 0 && !prefs.hideBalance ? "، للتحصيل " + money(h.due, currency) : ""}`}
                 onPress={() => toggleArea(h.key)} onLongPress={()=>focusArea(focusIndex>=0?"":h.key.slice(5))}
-                style={({pressed})=>[s.row,{minHeight:66,padding:10,borderRadius:16,gap:8,marginTop:index?6:0,
-                  backgroundColor:joined?colors.primary:pressed||h.open?colors.soft:colors.card,borderWidth:1,borderColor:h.open?colors.primary:colors.border},
-                  compactHeader&&{minHeight:48,paddingHorizontal:4,paddingVertical:4,backgroundColor:pressed?colors.soft:colors.bg,borderWidth:0,borderRadius:0},
-                  joined&&{borderBottomLeftRadius:0,borderBottomRightRadius:0,paddingHorizontal:8,opacity:pressed?.88:1}]}>
-                {compactHeader ? <View style={{width:28,height:28,borderRadius:9,backgroundColor:colors.soft,alignItems:"center",justifyContent:"center"}}>
-                  <Icon name="pin" size={17} color={colors.primary}/>
-                </View> : <View style={{backgroundColor:joined?colors.accent:h.open?colors.primary:colors.soft,width:joined?30:32,height:joined?34:32,borderRadius:joined?10:16,justifyContent:"center",alignItems:"center"}}>
-                  <Text style={{color:joined?colors.onAccent:h.open?"#fff":colors.primary,fontWeight:"700"}}>{h.rank}</Text>
-                </View>}
-                <View style={{flex:1,gap:3}}>
-                  <View style={[s.row,{gap:5,flexWrap:"wrap"}]}><Text style={{fontWeight:"700",color:ink}}>{h.area}{h.showProvince&&h.province?" · "+h.province:""}</Text>
-                    {!!amended&&<Text style={{fontSize:12,paddingHorizontal:5,borderRadius:6,backgroundColor:colors.warningFill,color:colors.warning,fontWeight:"700"}}>{amended} معدّل</Text>}</View>
-                  {!compactHeader&&<Text style={[s.muted,{fontSize:13,color:subInk}]}>{joined?"الطلبات "+h.count+"  ·  القطع "+h.pieces:countAr(h.count, ORDERS)+" · "+countAr(h.pieces, PIECES)}</Text>}
+                style={({pressed})=>[s.row,{minHeight:compactHeader?49:67,paddingHorizontal:10,paddingVertical:compactHeader?5:9,borderRadius:17,gap:width<360?6:9,marginTop:index?6:2,
+                  backgroundColor:joined?colors.primary:pressed||h.open?colors.soft:colors.card,borderWidth:1,borderColor:h.open&&!compactHeader?colors.primary:colors.border,opacity:pressed?.85:1},
+                  joined&&{borderBottomLeftRadius:0,borderBottomRightRadius:0}]}>
+                <View style={{backgroundColor:joined?colors.accent:h.open?colors.card:colors.soft,width:34,height:compactHeader?34:43,borderRadius:12,justifyContent:"center",alignItems:"center"}}>
+                  {!compactHeader&&<Icon name="pin" size={14} color={joined?colors.onAccent:colors.primary}/>}
+                  <Text style={{color:joined?colors.onAccent:colors.primary,fontSize:14,fontWeight:"700"}}>{h.rank}</Text>
+                </View>
+                <View style={{flex:1,minWidth:0,gap:1}}>
+                  <Text style={{fontWeight:"700",fontSize:16,color:ink}}>{h.area}{h.showProvince&&h.province?" · "+h.province:""}</Text>
+                  <View style={[s.row,{gap:4,flexWrap:"wrap"}]}>
+                    {!compactHeader&&<Text style={{fontSize:12,color:subInk}}>{countAr(h.count, ORDERS)+" · "+countAr(h.pieces, PIECES)}</Text>}
+                    {!!amended&&<Text style={{fontSize:12,paddingHorizontal:5,borderRadius:6,backgroundColor:colors.warningFill,color:colors.warning,fontWeight:"700"}}>{amended} معدّل</Text>}
+                  </View>
                 </View>
                 {compactHeader?<Text style={{color:subInk,fontSize:13,fontWeight:"700"}}>{countAr(h.count,ORDERS)}</Text>:
-                (!fieldList||!h.open||visibleGroups.length>1)&&<View style={{alignItems:"flex-start",maxWidth:"49%",flexShrink:1}}>
-                  <Text style={[s.muted,{fontSize:12,color:subInk}]}>{joined?"التحصيل المتوقّع":"للتحصيل"}</Text>
-                  <Text style={{color:ink,fontSize:money(h.due,currency).length>14?12:joined?16:14,fontWeight:"700",fontVariant:["tabular-nums"]}}>{prefs.hideBalance?"••••":money(h.due,currency).replace(/\u00a0/g," ")}</Text>
+                <View style={{alignItems:"flex-end",maxWidth:"45%",flexShrink:1}}>
+                  <Text style={{fontSize:12,color:subInk}}>للتحصيل</Text>
+                  <Text style={{color:ink,fontSize:money(h.due,currency).length>14?13:15,fontWeight:"700",fontVariant:["tabular-nums"]}}>{prefs.hideBalance?"••••":money(h.due,currency)}</Text>
                 </View>}
-                {/* An accordion's chevron: down while folded, up while open. */}
-                <View style={[{ transform: [{ rotate: h.open && !joined ? "180deg" : "0deg" }] },joined&&{width:30,height:30,borderRadius:10,alignItems:"center",justifyContent:"center",backgroundColor:"#ffffff26"}]}><Icon name="chev" size={16} color={subInk} /></View>
+                <View style={{width:26,height:28,borderRadius:9,alignItems:"center",justifyContent:"center",backgroundColor:joined?"#ffffff20":h.open?colors.card:colors.bg,transform:[{rotate:h.open?"180deg":"0deg"}]}}><Icon name="chev" size={15} color={ink}/></View>
               </Pressable>
             );
           })() : (
@@ -2296,15 +2303,15 @@ function AppContent() {
           goBack={()=>navigateBack(saleBack)} sales={()=>setOverlay({kind:"my-sales"})}
           scope={data.owner+":"+data.captain.id} orders={data.orders}
           customize={configureSale} notify={m=>show(m,true)}
-          repeat={order=>{
+          repeat={(order,currentProducts)=>{
             if(cart.length||!saleProducts)return;
-            const result=repeatCart(order,saleProducts,prefs);
+            const result=repeatCart(order,currentProducts,prefs);
             if(result.problem){show(result.problem,true);return;}
             setCart(result.lines); setSaleGift(null); setSaleNote("");
             setOverlay({kind:"cart"});
             show("راجع الكميات بأسعار اليوم. لم تُنسخ الملاحظة أو الهدية.");
           }}
-          products={saleProducts}
+          products={saleProducts} families={saleProducts?saleFamilies:[]} offline={model.readonly}
           daily={saleDaily}
           error={model.readonly && saleProducts === null ? "قائمة المنتجات تحتاج اتصالًا بالخادم" : saleError}
           withProfit={prefs.privateProfit}
@@ -2593,7 +2600,7 @@ function AppContent() {
         />
       );
     else if (screen === "stock")
-      page = <StockScreen actions={stockActions} key={stockFilter} data={data} header={stockHeader} refresh={refreshControl} readonly={model.readonly} initialFilter={stockFilter} onRestock={() => navigate("stock-invoices")} />;
+      page = <StockScreen onSupply={data.holds!==undefined&&!model.readonly?()=>openSupply("stock"):undefined} actions={stockActions} key={stockFilter} data={data} header={stockHeader} refresh={refreshControl} readonly={model.readonly} initialFilter={stockFilter} onRestock={() => navigate("stock-invoices")} />;
     else if (screen === "stock-invoices")
       page = data.captain.warehouse_id ? <StockInvoices
         key={data.owner+":"+data.captain.warehouse_id}
@@ -3108,7 +3115,7 @@ function AppContent() {
         ) : overlay.kind === "basket" ? (
           <Basket
             draft={model.packingDraft} onApply={model.applyPackingDraft} setDraft={model.setPackingDraft} draftError={model.draftError}
-            key={data.owner} orders={work} stock={data.stock} prepared={model.prepared} onSave={model.savePrepared}
+            key={data.owner} orders={work} prepared={model.prepared} onSave={model.savePrepared}
             rows={rows}
             ordersCount={counts.in_delivery || 0}
             remaining={remaining}
@@ -3204,33 +3211,7 @@ function AppContent() {
         />
         <PreviewTools locked={model.busy||confirming||Boolean(overlay||confirmation)}/>
         {(model.loading && !data) || model.gate === "checking" ? (
-          <View
-            style={{
-              flex: 1,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: colors.navy,
-            }}
-          >
-            {/* The splash's bike, the same size in the same place, now breathing while the session is checked. The native
-                splash centres it on the window; this screen sits inside the root's safe-area padding, so the logo and the
-                lines move back by half the difference of the insets. The background is the splash's solid navy. */}
-            <View style={{ transform: [{ translateX: (insets.right - insets.left) / 2 }, { translateY: (insets.bottom - insets.top) / 2 }] }}>
-              <AnimatedLogo size={92} mode="wait" intro={false} testID="animated-logo" />
-            </View>
-            <View style={{ position: "absolute", left: 0, right: 0, top: "50%", marginTop: 66, alignItems: "center", gap: 8,
-              transform: [{ translateX: (insets.right - insets.left) / 2 }, { translateY: (insets.bottom - insets.top) / 2 }] }}>
-              <Text style={{ fontSize: 23, fontWeight: "700", color: "#fff" }}>
-                كابتن التوصيل
-              </Text>
-              <Text
-                testID="session-checking"
-                style={{ color: colors.headerText }}
-              >
-                جارٍ التحقق من الجلسة…
-              </Text>
-            </View>
-          </View>
+          <CaptainBoot/>
         ) : model.stopped || model.gate ? (
           <View style={[s.content, { flex: 1, justifyContent: "center" }]}>
             <Card style={{ gap: 15, alignItems: "center" }}>
@@ -3389,7 +3370,7 @@ function AppContent() {
                     style={[s.iconButton,{backgroundColor:"transparent",borderWidth:0}]}
                   >
                     {refreshing || model.opening ? (
-                      <ActivityIndicator color={colors.primary} />
+                      <AnimatedLogo size={29} variant="fetch" mode="wait" />
                     ) : (
                       <Icon name="refresh" color={colors.text} />
                     )}
@@ -3562,7 +3543,7 @@ function AppContent() {
                       {prefs.navStyle === "orb" && active === id ? (
                         <View style={{ height: 24 }} />
                       ) : (
-                        <TabIcon on={active === id}>
+                        <TabIcon on={active === id} destination={id}>
                           <Icon
                             name={icon}
                             color={active === id ? colors.primary : colors.muted}
@@ -3627,7 +3608,7 @@ function AppContent() {
             {screen === "orders" &&
               !arrange &&
               ordersMode === "delivery" &&
-              filter === "in_delivery" && !allSelected &&
+              filter === "in_delivery" &&
               rows.length > 0 && (
                 // 3.7: the basket as a small living logo the captain can drag anywhere (saved), never a pill over the cards.
                 <BasketBubble
@@ -3651,7 +3632,7 @@ function AppContent() {
                 onClose={()=>setAreaOrderOpen(false)}/>
             )}
             {densityOpen && screen === "orders" && ordersMode==="delivery" && <Modal visible transparent onRequestClose={()=>setDensityOpen(false)}><Sheet edge title="عرض الطلبات" testID="orders-view-sheet" onClose={()=>setDensityOpen(false)}>
-              <Text style={{fontWeight:"700",fontSize:15}}>شكل القائمة · {allSelected?"الكل والجديد":lensLabels[lensKey]}</Text>
+              <Text style={{fontWeight:"700",fontSize:15}}>شكل القائمة · {lensLabels[lensKey]}</Text>
               <LayoutOptions lens={lens} onSelect={next=>{setDensityOpen(false);setLens(next)}}/>
               <Text style={{fontWeight:"700",fontSize:15}}>كثافة البطاقة</Text>
               <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
@@ -3675,7 +3656,7 @@ function AppContent() {
                 key={lensKey}
                 lensKey={lensKey}
                 lens={lens}
-                orders={allSelected ? openList : filter === "postponed" ? postponedList : filterOrders(current, filter, "", "newest")}
+                orders={filter === "postponed" ? postponedList : filterOrders(current, filter, "", "newest")}
                 ctx={lensCtx}
                 onClose={() => setLensOpen(false)}
                 onApply={(next) => { setLensOpen(false); setLens(next); show("طُبّق الترتيب على «" + lensLabels[lensKey] + "»"); }}
@@ -3748,9 +3729,10 @@ function AppContent() {
               elevation: 30,
             }}
           >
-            <Text style={{ color: "#fff", fontSize: 14, textAlign: "center" }}>
-              {toast.text}
-            </Text>
+            <View style={[s.row,{gap:9,alignItems:"center",justifyContent:"center"}]}>
+              <ResultIcon key={toast.text} error={!!toast.error} success={!toast.error}/>
+              <Text style={{ color: "#fff", fontSize: 14, flexShrink:1, textAlign: "center" }}>{toast.text}</Text>
+            </View>
           </View>
         )}
         {updatePrompt && release && (

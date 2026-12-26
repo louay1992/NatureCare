@@ -67,6 +67,9 @@ async function unfoldQuick(page, id) {
     dispatched_at:new Date().toISOString(),events:[],
     items:[{product_id:"p1",name:"مجموعة العناية اليومية",shipped:100,remaining:100,received:0,damaged:0,missing:0,excess:0,returned:0,written_off:0}],
   };
+  for (let n = 2; n <= 30; n++) {
+    transfer.items.push({ ...transfer.items[0], product_id: "p" + n, name: "صنف العناية رقم " + n, shipped: 10, remaining: 10 });
+  }
   // NatureCare Plus rewards assigned to this captain: two ready (one the console edits while he confirms, one whose
   // answer is lost after the server recorded it), one still being prepared, one moved to another captain.
   const daysAgo=(n)=>new Date(Date.now()-n*86400000).toISOString();
@@ -82,6 +85,7 @@ async function unfoldQuick(page, id) {
   const committedReceipts=new Set();
   let loseReceiptResponse=true;
   const confirmationOnly = process.env.CAPTAIN_CONFIRMATION_ONLY === "1";
+  let quickCountEnabled = true, expressShift = null, peerTransfer = null;
   const telecomOnly = process.env.CAPTAIN_TELECOM_ONLY === "1";
   const telecomOwner = "fa112233-0000-4444-8111-000000000001";
   const telecomVersion = "fa112233-0000-4444-8111-000000000002";
@@ -357,17 +361,21 @@ async function unfoldQuick(page, id) {
         { product_id: "p3", qty: 4, products: { name: "زيت منخفض" } },
       ];
     else if (p.endsWith("/stock_transfer_page")) {
-      const i=transfer.items[0];
-      result={rows:[{...transfer,remaining:i.remaining,differences:i.damaged+i.missing+i.excess}],total:1};
+      const remaining = transfer.items.reduce((sum, i) => sum + i.remaining, 0);
+      const differences = transfer.items.reduce((sum, i) => sum + i.damaged + i.missing + i.excess, 0);
+      result = { rows: [{ ...transfer, remaining, differences }], total: 1 };
     } else if (p.endsWith("/stock_transfer_details")) result=transfer;
     else if (p.endsWith("/stock_transfer_action")) {
       assert.equal(body.p_action,"receive");
       if(!committedReceipts.has(body.p_request)){
         assert.equal(body.p_revision,transfer.revision);
         committedReceipts.add(body.p_request);
-        const submitted=body.p_payload.items[0],i=transfer.items[0];
-        for(const key of ["received","damaged","missing","excess"])i[key]+=submitted[key];
-        i.remaining-=submitted.received+submitted.damaged+submitted.missing;
+        for (const submitted of body.p_payload.items) {
+          const i = transfer.items.find(row => row.product_id === submitted.product_id);
+          for (const key of ["received", "damaged", "missing", "excess"]) i[key] += submitted[key];
+          i.remaining -= submitted.received + submitted.damaged + submitted.missing;
+          assert.ok(i.remaining >= 0);
+        }
         transfer.status="partial";
         transfer.revision++;
         transfer.events.unshift({revision:transfer.revision,action:"receive",actor:"محمد التجريبي",date:now(),payload:body.p_payload});
@@ -390,9 +398,25 @@ async function unfoldQuick(page, id) {
     else if (p.endsWith("/inventory_invoice_details"))
       result = invoices.find(row=>row.id===body.p_id);
     else if (p === "/rest/v1/rpc/express_captain") {
-      // Only a read is expected on ordinary delivery and exchange journeys.
-      assert.equal(body.p_action, "read");
-      result = { now: now(), jobs: [], areas: [], shift: null, earned: 0 };
+      if (!confirmationOnly) {
+        assert.equal(body.p_action, "read");
+        result = { now: now(), jobs: [], areas: [], shift: null, earned: 0 };
+      } else {
+        const areas = [{ id: "a1", name: "المزّة", close: 1440 }, { id: "a2", name: "كفرسوسة", close: 1440 }];
+        if (body.p_action === "shift") {
+          const { areas: selected, minutes } = body.p_data;
+          assert.ok(minutes > 0 && selected.every(key => areas.some(area => area.id === key)));
+          expressShift = selected.length ? { areas: selected, until_at: new Date(Date.now() + minutes * 60000).toISOString() } : null;
+        } else assert.equal(body.p_action, "read");
+        const response = { approval: "pending", review: false, can_share: true, required: true,
+          consent: false, revision: 3, timeline: [{ event: "registered", at: base.created_at }] };
+        const jobs = orders.filter(o => o.id === id && o.status === "assigned").map(o => ({
+          id, number: o.order_no, phase: "accepted", area: areas[0].name, pieces: 2, response,
+          approval: response.approval, required: true, start: now(), due: new Date(Date.now() + 3600000).toISOString(),
+          reply: now(), fee: 7500, base: 5000, factor: 1.5, alert: 15, urgent: 5, travel: 30, total: o.total,
+        }));
+        result = { now: now(), jobs, areas, shift: expressShift, earned: 0 };
+      }
     }
     else if (p === "/rest/v1/rpc/express_replies") {
       assert.deepEqual(body, { p_captain: true });
@@ -570,6 +594,9 @@ async function unfoldQuick(page, id) {
       workbench = { ...workbench, outgoing: workbench.outgoing.map((h) => ({ ...h, status: "withdrawn" })) };
       result = { id: body.p_handoff, status: "withdrawn" };
     } else if (p.endsWith("/captain_catalog")) result = { schema: 1, products: catalog };
+    else if (p.endsWith("/captain_quick_count_enabled")) result = quickCountEnabled && owner === "u1";
+    else if (p.endsWith("/captain_sale_directory") || p.endsWith("/captain_sale_selection"))
+      result = require("./sale-fixture.cjs").saleFixture(p, body, catalog);
     else if (p.endsWith("/captain_edit_order")) {
       const pending = body.p_items.filter((i) => i.product_id === "p3");
       orders = orders.map((o) => (o.id === body.p_order ? { ...o, order_items: body.p_items.filter((i) => i.product_id !== "p3").map((i, n) => ({ ...base.order_items[0], id: "e" + n, product_id: i.product_id, qty: i.qty })) } : o));
@@ -616,7 +643,34 @@ async function unfoldQuick(page, id) {
     // Shipping settings in the preferences: this captain has no shipping areas, so no days and no collection fees.
     else if (p.endsWith("/captain_shipping_settings")) result = { defaults: { pickup_days: 7, return_days: 14 }, areas: [] };
     else if (p.endsWith("/captain_shipping_fees") || p.endsWith("/captain_save_shipping_fees")) result = [];
-    else if (/\/rpc\/(peer_transfer_page|peer_stock_request_page)$/.test(p)) {
+    else if (confirmationOnly && p.endsWith("/peer_transfer_context")) {
+      const products = baseStock.map(item => ({ ...item, id: item.product_id, available: item.on_hand - item.reserved }));
+      result = {
+        enabled: true, me: { id: "captain1", name: "محمد التجريبي", warehouse_name: "المزة" },
+        currency: "ل.س", cash: { balance: 0, held: 0, available: 0 }, reminder_hours: 24, escalation_hours: 48,
+        captains: [{ id: "c2", name: "نور", warehouse_name: "كفرسوسة" }], products, products_total: products.length,
+      };
+    } else if (confirmationOnly && p.endsWith("/peer_transfer_action")) {
+      assert.equal(body.p_action, "send");
+      assert.deepEqual(body.p_payload, { kind: "stock", receiver_id: "c2", items: [{ product_id: "p1", qty: 2 }], note: "" });
+      assert.equal(body.p_revision, 0);
+      assert.ok(body.p_request && body.p_id);
+      peerTransfer = {
+        id: body.p_id, transfer_no: 61, reference: "TR-61", status: "pending", revision: 1, kind: "stock",
+        items: [{ product_id: "p1", name: baseStock[0].name, qty: 2 }], units: 2, item_count: 1,
+        sender_id: "captain1", sender_name: "محمد التجريبي", receiver_id: "c2", receiver_name: "نور",
+        source_name: "المزة", destination_name: "كفرسوسة", created_at: now(), updated_at: now(), actions: ["handover", "cancel"],
+        me_role: "sender", is_sender: true, events: [], currency: "ل.س",
+      };
+      result = peerTransfer;
+    } else if (confirmationOnly && p.endsWith("/peer_transfer_details")) {
+      assert.equal(body.p_id, peerTransfer.id);
+      result = peerTransfer;
+    } else if (confirmationOnly && p.endsWith("/peer_transfer_preferences")) result = { favorites: [] };
+    else if (confirmationOnly && /\/rpc\/(peer_transfer_page|peer_stock_request_page)$/.test(p)) {
+      const rows = peerTransfer && p.endsWith("/peer_transfer_page") && body.p_filters.direction === "outgoing" ? [peerTransfer] : [];
+      result = { rows, total: rows.length, attention: 0, stats: { pending: rows.length, disputed: 0, overdue: 0 } };
+    } else if (/\/rpc\/(peer_transfer_page|peer_stock_request_page)$/.test(p)) {
       // A deployed 3.4 server has no peer operations yet: optional attention must not break login or the dashboard.
       return route.fulfill({status:404,contentType:"application/json",headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*"},body:JSON.stringify({code:"PGRST202",message:"Could not find the function"})});
     }
@@ -848,6 +902,9 @@ async function unfoldQuick(page, id) {
     if (confirmationOnly) {
       // «العنوان مغلق», the note the customer reads and her «أنا متاح الآن» (phase 4.2b), on an order from her own app;
       // the order is put back as it was for the journeys after it.
+      await require("./dispatch-journey.cjs")({page,id,calls,out,base,fixture:{
+        quickCount: enabled => { quickCountEnabled = enabled; },
+      }});
       await require("./attempt-journey.cjs")({page,id,calls,out,fixture:{
         order:(patch)=>{orders=orders.map((o)=>o.id===id?{...o,...patch}:o)},
         followups:(list)=>{ops34=list?{followups:list,revisions:[],decisions:[],settings:{},areas:[],ledger:[]}:null},
@@ -1283,8 +1340,15 @@ async function unfoldQuick(page, id) {
     // Receipt is confirmed with the same deliberate hold as a delivery (default 3 seconds).
     const receiveHold=transferSheet.getByTestId("transfer-receive-hold");
     const receive={click:async()=>{await receiveHold.click({delay:3200});}};
-    await transferSheet.getByRole("button",{name:"تسجيل الاستلام",exact:true}).click();
+    await transferSheet.getByTestId("transfer-receive-open").click();
+    await transferSheet.getByTestId("receive-edit-p1").waitFor();
+    assert.equal(await transferSheet.locator('[data-testid^="receive-match-"]').count(), 30);
+    assert.equal(await transferSheet.locator('[data-testid^="receive-received-"]').count(), 0);
+    await page.screenshot({path: path.join(out, "receive-thirty-items.png")});
+    await transferSheet.getByTestId("receive-edit-p1").click();
     await transferSheet.getByLabel("سليم مجموعة العناية اليومية",{exact:true}).fill("٦٥");
+    await transferSheet.getByTestId("receive-review").click();
+    await transferSheet.getByText(/تبقى 325 قطعة في الطريق/).waitFor();
     await receive.click();
     await transferSheet.getByRole("alert").waitFor();
     await receive.click();
@@ -1292,16 +1356,28 @@ async function unfoldQuick(page, id) {
     const receipts=calls.filter(c=>c.path.endsWith("/stock_transfer_action"));
     assert.equal(receipts.length,2);
     assert.equal(receipts[0].body.p_request,receipts[1].body.p_request);
-    await transferSheet.getByRole("button",{name:"تسجيل الاستلام",exact:true}).click();
-    await transferSheet.getByLabel("سليم مجموعة العناية اليومية",{exact:true}).fill("٣١");
+    await transferSheet.getByTestId("transfer-receive-open").click();
+    await transferSheet.getByTestId("receive-match-p1").click();
+    await transferSheet.getByTestId("receive-all").click();
+    await transferSheet.getByTestId("receive-edit-p1").click();
+    assert.equal(await transferSheet.getByTestId("receive-received-p1").inputValue(), "35");
     await transferSheet.getByLabel("تالف مجموعة العناية اليومية",{exact:true}).fill("٢");
     await transferSheet.getByLabel("ناقص مجموعة العناية اليومية",{exact:true}).fill("٢");
-    await receive.click();
-    await transferSheet.getByText("أدخل سبب فرق الاستلام.",{exact:true}).waitFor();
+    assert.equal(await transferSheet.getByTestId("receive-received-p1").inputValue(), "31");
+    await transferSheet.getByTestId("receive-review").click();
+    await transferSheet.getByText("سبب الفروقات مطلوب",{exact:true}).waitFor();
+    await transferSheet.getByText(/تُضاف 321 قطعة سليمة/).waitFor();
+    await transferSheet.getByTestId("receive-adjust").click();
+    await transferSheet.getByTestId("receive-review").click();
+    assert.ok(await receiveHold.isDisabled(), "a discrepancy needs a note before confirmation");
+    assert.equal(calls.filter(c=>c.path.endsWith("/stock_transfer_action")).length,2);
     await transferSheet.getByLabel("سبب الفرق أو ملاحظة الاستلام",{exact:true}).fill("قطعتان تالفتان وقطعتان ناقصتان");
     await receive.click();
     await transferSheet.getByText(/سليم 96 · في الطريق 0/).waitFor();
     assert.equal(committedReceipts.size,2);
+    assert.equal(calls.filter(c=>c.path.endsWith("/stock_transfer_action")).at(-1).body.p_payload.items.length,30);
+    assert.ok(transfer.items.every(i => i.remaining === 0));
+    assert.equal(await transferSheet.getByTestId("transfer-receive-open").count(),0);
     await transferSheet.getByRole("button",{name:"إغلاق",exact:true}).click();
     await transferSheet.waitFor({state:"hidden"});
     await page.getByRole("tab",{name:"اليوم",exact:true}).click();
@@ -1388,8 +1464,8 @@ async function unfoldQuick(page, id) {
     const waitForResponsiveContacts = async (width) => {
       // useWindowDimensions commits after the viewport event. These controls
       // establish that React has applied the new width before geometry is read.
-      await control("واتساب").waitFor({state:width<350?"detached":"visible"});
-      await control("الخريطة").waitFor({state:width<380?"detached":"visible"});
+      await control("واتساب").waitFor({state:width<356?"detached":"visible"});
+      await control("الخريطة").waitFor({state:width<454?"detached":"visible"});
     };
     assert.equal(
       await compactCard.getByText(base.customer_phone, { exact: true }).count(),
@@ -1401,14 +1477,14 @@ async function unfoldQuick(page, id) {
     await compactCard.getByText(base.note, { exact: true }).waitFor();
     await compactCard.getByText(/للتحصيل.*قطعتان/).waitFor();
     await compactCard.getByText("65,000 ل.س", { exact: true }).waitFor();
-    for (const width of [320, 360, 390]) {
+    for (const width of [320, 360, 480, 390]) {
       await page.setViewportSize({ width, height: 844 });
       await waitForResponsiveContacts(width);
       await layout("collapsed card " + width);
       // 3.3.0: narrow screens keep the call button on the card; WhatsApp and the map move to «⋯».
-      const shown = ["اتصال", "واتساب", "الخريطة"].slice(0, width < 350 ? 1 : width < 380 ? 2 : 3);
-      if (width < 350) assert.equal(await control("واتساب").count(), 0);
-      if (width < 380) assert.equal(await control("الخريطة").count(), 0);
+      const shown = ["اتصال", "واتساب", "الخريطة"].slice(0, width < 356 ? 1 : width < 454 ? 2 : 3);
+      if (width < 356) assert.equal(await control("واتساب").count(), 0);
+      if (width < 454) assert.equal(await control("الخريطة").count(), 0);
       const contacts = await Promise.all(shown.map((label) => control(label).boundingBox()));
       assert.ok(
         contacts.every(
@@ -1470,7 +1546,8 @@ async function unfoldQuick(page, id) {
       .getByRole("button", { name: "تحديث البيانات", exact: true })
       .click();
     await page.getByRole("button", { name: "المزيد من الحالات", exact: true }).click();
-    await page.getByRole("button", { name: "حالة ملغى", exact: true }).click();
+    await page.getByTestId("filter-cancelled").click();
+    await page.getByTestId("filter-list").waitFor({ state: "detached" });
     await marketerCard.waitFor();
     assert.equal(
       await marketerCard
@@ -1954,7 +2031,19 @@ async function unfoldQuick(page, id) {
     assert.ok(to.y < from.y - 60, "and keeps the height it was dropped at");
     await page.screenshot({ path: path.join(out, "basket-moved.png") });
     await page.getByTestId("basket-button").click();
-    await page.getByRole("checkbox").click();
+    const basketView = page.getByTestId("basket-view-list");
+    assert.doesNotMatch(await basketView.innerText(), /باركود|المسح|كاميرا/);
+    await basketView.getByText("حسب الطلب", { exact: true }).click();
+    const addPiece = basketView.getByRole("button", { name: /جهّز قطعة/ }).first();
+    const undoPiece = basketView.getByRole("button", { name: /تراجع عن قطعة/ }).first();
+    await addPiece.click();
+    await page.waitForFunction(() => document.querySelector('[aria-label^="تراجع عن قطعة"]')?.getAttribute("aria-disabled") !== "true");
+    assert.ok(await undoPiece.isEnabled());
+    await undoPiece.click();
+    await page.waitForFunction(() => document.querySelector('[aria-label^="جهّز قطعة"]')?.getAttribute("aria-disabled") !== "true");
+    assert.ok(await undoPiece.isDisabled());
+    await basketView.getByText("حسب الصنف", { exact: true }).click();
+    await basketView.getByRole("checkbox").click();
     await page.getByText("جاهز للتوصيل", { exact: true }).waitFor();
     assert.equal(
       await page.getByText(/تم تجهيز جميع منتجات طلباتك/).count(),
@@ -2063,6 +2152,7 @@ async function unfoldQuick(page, id) {
     assert.ok(calls.some((c) => c.path.endsWith("/captain_handoff_decide") && c.body.p_accept === true));
     await page.getByRole("button", { name: "طلبات القبض معك (1)", exact: true }).click();
     await page.getByTestId("withdrawal-7").waitFor();
+    assert.equal(await page.getByTestId("pickup-filter-all").count(), 0);
     await page.getByText("95,000 ل.س", { exact: true }).waitFor();
     // Two more pickups reach him while he pays this one: one a colleague handed him with a note, one he will hand on.
     withdrawals.open = [...withdrawals.open,
@@ -2186,8 +2276,24 @@ async function unfoldQuick(page, id) {
     await prefSection("المال");
     await verifyPreferencesWriteFailure();
     await leavePrefs();
+    const oldCatalogReads = calls.filter(c => c.path.endsWith("/captain_catalog")).length;
+    const selections = () => calls.filter(c => c.path.endsWith("/captain_sale_selection"));
+    const oldSelections = selections().length;
     await page.getByTestId("tab-sale").click();
+    await page.getByTestId("sale-directory").waitFor();
+    assert.equal(await page.locator('[data-testid^="sale-product-"]').count(), 0);
+    assert.equal(await page.getByText("الكل", { exact: true }).count(), 0);
+    assert.equal(await page.locator('[data-testid^="sale-category-"]').count(), 2);
+    assert.equal(calls.filter(c => c.path.endsWith("/captain_catalog")).length, oldCatalogReads);
+    assert.equal(selections().length, oldSelections, "opening a sale loads the directory only");
+    await page.getByTestId("sale-search").fill("٦٢٩١٠٤١٥٠٠٢١٣");
+    await page.getByTestId("sale-product-p3").waitFor();
+    await page.getByTestId("sale-search").fill("");
+    await page.getByTestId("sale-directory").waitFor();
+    await page.getByTestId("sale-category-0").click();
     await page.getByTestId("sale-product-p1").waitFor();
+    assert.equal(selections().at(-1).body.p_filter.category, "العناية");
+    assert.equal(await page.getByTestId("sale-product-p3").count(), 0);
     await page.screenshot({ path: path.join(out, "sale-gallery.png") });
     await page.getByTestId("sale-product-p1").click();
     await page.getByTestId("sale-product-p1").click();
@@ -2459,10 +2565,8 @@ async function unfoldQuick(page, id) {
     assert.match(await page.getByTestId("wa-text").inputValue(), /رقم 1299/);
     await page.screenshot({ path: path.join(out, "ops-whatsapp.png") });
     await page.getByRole("button", { name: "لاحقاً", exact: true }).click();
-    await page.getByRole("button", { name: "حالة لم يتم الرد", exact: true }).click().catch(async () => {
-      await page.getByRole("button", { name: "المزيد من الحالات", exact: true }).click();
-      await page.getByRole("button", { name: /حالة لم يتم الرد/ }).click();
-    });
+    await page.getByTestId("all-statuses").click();
+    await page.getByTestId("filter-no_answer").click();
     await page.getByTestId("order-" + fresh.id).getByRole("button", { name: "إجراءات الطلب 1299", exact: true }).click();
     await page.getByRole("menuitem", { name: "ذكّرني أتصل" }).click().catch(() => page.getByText("ذكّرني أتصل", { exact: true }).click());
     await page.getByTestId("call-30").click();
@@ -2687,13 +2791,16 @@ async function unfoldQuick(page, id) {
     // Pickups: every state as a filter, the floating custody counter.
     await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
     await page.getByTestId("hub-withdrawals").click();
-    await page.getByTestId("pickup-filter-all").waitFor();
+    await page.getByTestId("pickup-filter-new").waitFor();
+    assert.equal(await page.getByTestId("pickup-filter-all").count(), 0);
     await page.getByTestId("custody-fab").waitFor();
     await page.screenshot({ path: path.join(out, "ops-pickups.png") });
     // The pickup he cancelled earlier stays in «ملغى» with its reason (a server with every state).
     await page.getByTestId("pickup-filter-cancelled").click();
     await page.getByTestId("pickup-done-8").getByText("السبب: «المسوّقة طلبت الإلغاء هاتفياً»", { exact: true }).waitFor();
-    await page.getByTestId("pickup-filter-all").click();
+    await page.getByTestId("pickup-filter-delivered").click();
+    await page.getByTestId("pickup-done-7").waitFor();
+    assert.equal(await page.getByTestId("pickup-done-8").count(), 0);
     // ───── «إيداعات المحفظة» (investment section): cash the captain collects for an investor's wallet ─────
     // The opposite of a pickup: cash ENTERS his custody, in full and once, when the server records what he received.
     // A server without the section (every step so far): no way in anywhere, and nothing else changes.
@@ -3035,7 +3142,8 @@ async function unfoldQuick(page, id) {
     // The counter leads to «حسابي»: the deposits are in the period's summary, the waterfall and the ledger.
     await page.getByTestId("custody-fab").click();
     await page.getByTestId("custody-card").getByLabel(/870,000/).first().waitFor();
-    await (await unfoldQuick(page, "quick-invest-deposits")).waitFor();
+    await page.getByTestId("quick-pickups").waitFor();
+    await page.getByTestId("quick-invest-deposits").waitFor();
     await page.getByTestId("period-total-0").click();
     assert.equal(inorm(await page.getByTestId("summary-invest").getAttribute("aria-label")), "إيداعات المحفظة المستلمة: 400,000 ل.س. 4 إيداع · صافي ما دخل عهدتك منها");
     await page.getByTestId("how-formed").click();
@@ -3095,7 +3203,7 @@ async function unfoldQuick(page, id) {
     await invPanel.getByRole("button", { name: "عرض إيداعات المحفظة", exact: true }).click();
     await inv.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     await page.getByTestId("custody-card").waitFor();
-    await (await unfoldQuick(page, "quick-invest-deposits")).click();
+    await page.getByTestId("quick-invest-deposits").click();
     await inv.getByTestId("invest-empty").waitFor();
     await inv.getByTestId("invest-back").click();
     await page.getByTestId("custody-card").waitFor();

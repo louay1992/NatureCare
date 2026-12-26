@@ -880,9 +880,10 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   const amountSize = Math.max(18, Math.min(31, Math.floor((Math.min(width,760)-162) / (digitsLong * 0.55))));
   const [detail,details]=useState(false);
   const [more,setMore]=useState(false);
-  const topKeys=["pay","statement","round","pickups"];
+  const topKeys=["pay","statement","round"];
   const quick=topKeys.map(k=>actions.find(a=>a.key===k)).filter((a):a is QuickActionItem=>!!a);
-  const extras=actions.filter(a=>!topKeys.includes(a.key)&&a.key!=="incentives");
+  const tasks=actions.filter(a=>a.key==="pickups"||a.key==="invest");
+  const extras=actions.filter(a=>!topKeys.includes(a.key)&&a.key!=="incentives"&&!tasks.includes(a));
   return (
     <View style={{ flex: 1 }}>
     <Pull refresh={refresh ? { ...refresh, onRefresh: () => { refresh.onRefresh(); void load(); } } : undefined}>
@@ -967,6 +968,29 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
               <Text style={{fontWeight:"700",fontSize:13,textAlign:"center"}}>{a.label}</Text>
               {!!a.caption&&<Text style={{fontSize:11,color:colors.muted,textAlign:"center"}}>{a.caption}</Text>}
             </Pressable>)}
+          </View>
+        </Rise>
+        <Rise order={3}>
+          <View testID="cash-tasks" style={[s.row,{gap:8,alignItems:"stretch"}]}>
+            {tasks.map(a=>{
+              const incoming=a.key==="invest",label=incoming?"طلبات الإيداع":"طلبات القبض";
+              const detail=incoming?"تستلم نقداً":"تدفع للمسوّقة";
+              return <Pressable key={a.key} testID={a.testID} accessibilityRole="button" onPress={a.onPress}
+                accessibilityLabel={label+"، "+detail+"، "+(a.badge||0)} accessibilityHint={incoming?"إيداعات المحفظة":"صرف طلب قبض"}
+                style={({pressed})=>[s.card,{paddingHorizontal:width<360?9:12,paddingVertical:10,flex:1,minHeight:72,gap:5,backgroundColor:pressed?colors.soft:colors.card}]}>
+                <View style={[s.row,{gap:6}]}>
+                  {width>=350&&a.icon(colors.primary)}
+                  <Text style={{flex:1,color:colors.text,fontSize:width<355?14:15,fontWeight:"700"}}>{label}</Text>
+                  <View style={{borderRadius:9,minWidth:25,minHeight:25,alignItems:"center",justifyContent:"center",paddingHorizontal:5,backgroundColor:a.badge?colors.action:colors.soft}}>
+                    <Text style={{fontSize:13,fontWeight:"700",color:a.badge?"#fff":colors.primary}}>{a.badge||0}</Text>
+                  </View>
+                </View>
+                <View style={[s.row,{gap:4}]}>
+                  <Text style={{flex:1,fontSize:13,color:colors.muted}}>{detail}</Text>
+                  <Icon name="chev" size={14} color={colors.primary}/>
+                </View>
+              </Pressable>;
+            })}
           </View>
         </Rise>
         <View style={s.row}>

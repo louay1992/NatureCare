@@ -377,7 +377,7 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
             {choice("hand","اليد المفضلة","swap",[{key:"right",label:"اليمنى"},{key:"left",label:"اليسرى"}])}
             <Text style={s.muted}>تنتقل أدوات البطاقة إلى جهة يدك. اتجاه السحب يبقى ثابتاً.</Text>
             {choice("quickAction","أول اختصار للتأكيد","checkc",[{key:"log",label:"السجل"},{key:"whatsapp",label:"واتساب"},{key:"page",label:"الصفحة"}])}
-            {toggle("swipeOrder","سحب بطاقة الطلب","phone","لليسار للاتصال، ولليمين لتغيير الحالة. تبقى الأزرار متاحة دائماً.")}
+            {toggle("swipeOrder","سحب بطاقة الطلب","phone","اسحب لليمين للاتصال، ولليسار لتغيير الحالة. تبقى الأزرار متاحة دائماً.")}
             {draft.swipeOrder && toggle("swipeFast","السحب السريع","flag","أوقفه إذا كنت تفضّل انتظار إشارة «أفلت الآن».")}
           </PrefGroup>}
           {section === "orders" && !messages && <>

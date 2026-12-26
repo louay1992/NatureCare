@@ -1,3 +1,4 @@
+import { OrderCue, SavingCue } from "./OrderFeedback";
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { LinearGradient } from "expo-linear-gradient";
 import { CustomerReply } from "./CustomerReply";
@@ -80,11 +81,8 @@ export function Confirm({
           backgroundColor: danger ? colors.dangerFill : colors.soft,
         }}
       >
-        <Icon
-          name={danger ? "xc" : "checkc"}
-          color={danger ? colors.red : colors.primary}
-          size={38}
-        />
+        {pending ? <SavingCue color={danger ? colors.red : colors.primary}/> :
+          <Icon name={danger ? "info" : "flag"} color={danger ? colors.red : colors.primary} size={38}/>}
       </View>
       <Text style={{ fontSize: 18, textAlign: "center", lineHeight: 30 }}>
         {message}
@@ -94,9 +92,9 @@ export function Confirm({
           {error}
         </Text>
       )}
-      <View style={s.row}>
+      <View style={[s.row,{gap:8,flexWrap:"wrap"}]}>
         <Button
-          label={label}
+          label={pending?"جارٍ الحفظ…":label}
           color={danger ? colors.dangerAction : colors.action}
           onPress={confirm}
           disabled={pending}
@@ -226,6 +224,8 @@ export function StatusForm({
   initial?: Status;
 } & OrderFrame) {
   const { colors, s } = useTheme();
+  const listRef=React.useRef<React.ComponentRef<typeof import("react-native").ScrollView>>(null);
+  const motion=useMotion();
   const [chosen, setChosen] = useState<Status | null>(
       initial ?? null,
     ),
@@ -238,6 +238,13 @@ export function StatusForm({
     // reads on her order may be written with it.
     [addressClosed, setAddressClosed] = useState(order.status === "no_answer" && order.attempt_result === "address_closed"),
     [publicNote, setPublicNote] = useState(order.public_note || "");
+  // The server counts the delay from save, not from opening the sheet.
+  const [previewTime, setPreviewTime] = useState(Date.now);
+  useEffect(() => {
+    if (!minutes) return;
+    const clock = setInterval(() => setPreviewTime(Date.now()), 30000);
+    return () => clearInterval(clock);
+  }, [minutes]);
   const readsNote = customerReadsNote(order);
   const {width,fontScale}=useWindowDimensions();
   const wide=width / fontScale >= 312;
@@ -275,19 +282,19 @@ export function StatusForm({
         testID={"status-choice-" + (address ? "address_closed" : k)}
         accessibilityRole="radio"
         accessibilityLabel={help.label + "، " + help.hint}
-        accessibilityState={{ checked: on }}
+        aria-checked={on} accessibilityState={{checked:on,disabled:busy}}
         onPress={() => {
           if(!on){setMinutes(0);expand(false)}
-          setChosen(k);setAddressClosed(address);setError("");
+          setChosen(k);setAddressClosed(address);setError("");listRef.current?.scrollTo({y:0,animated:motion});
         }} disabled={busy}
         style={({ pressed }) => [s.row, {
           gap: dense?5:7, minHeight: dense?50:58, paddingHorizontal: dense?7:10, paddingVertical: 6, borderRadius: 14, flexGrow:1, flexBasis:danger?undefined:wide?"46%":"100%",
-          borderWidth: on ? 2 : 1, borderColor: on ? (danger ? colors.red : colors.primary) : colors.border,
+          borderWidth: 1.5, borderColor: on ? (danger ? colors.red : colors.primary) : colors.border,
           backgroundColor: on ? (danger ? colors.dangerFill : colors.soft) : pressed ? colors.soft : colors.card,
         }]}
       >
         <View style={{ width: dense?26:34, height: dense?26:34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: on ? colors.action : danger ? colors.dangerFill : k===next?colors.successFill:colors.soft }}>
-          <Icon name={help.icon} size={18} color={on?"#fff":ink} />
+          <OrderCue active={on}><Icon name={help.icon} size={18} color={on?"#fff":ink} /></OrderCue>
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ fontSize: dense?13.5:k===next?17:15, fontWeight: "700", color: on?ink:colors.text }}>{help.label}</Text>
@@ -323,9 +330,9 @@ export function StatusForm({
   const action = busy ? "جارٍ الحفظ…" : !chosen ? "اختر الحالة" : cancelling ? "مراجعة الإلغاء" :
     closedAddress ? "تسجيل العنوان المغلق" : chosen==="no_answer" ? "تسجيل عدم الرد" : chosen==="closed" ? "تسجيل إغلاق الهاتف" : "احفظ: " + chosenLabel;
   const footer=<View style={[s.row,{gap:9,flexWrap:"wrap"}]}>
-    {allowed.includes("cancelled")&&<Pressable accessibilityRole="radio" testID="status-choice-cancelled"
+    {allowed.includes("cancelled")&&<Pressable accessibilityRole="radio" testID="status-choice-cancelled" aria-checked={cancelling} accessibilityLabel="إلغاء الطلب"
       accessibilityState={{checked:cancelling,disabled:busy}} disabled={busy}
-      onPress={()=>{setMinutes(0);setChosen(cancelling?null:"cancelled");setError("")}}
+      onPress={()=>{setMinutes(0);setChosen(cancelling?null:"cancelled");setError("");listRef.current?.scrollTo({y:0,animated:motion})}}
       style={{minHeight:52,justifyContent:"center",paddingHorizontal:dense?6:9,borderRadius:14,
         borderWidth:1,borderColor:cancelling?colors.red:"transparent",backgroundColor:cancelling?colors.dangerFill:undefined}}>
       <Text style={{fontWeight:"700",fontSize:14,color:colors.red}}>إلغاء الطلب</Text>
@@ -336,11 +343,11 @@ export function StatusForm({
       accessibilityState={{disabled:inactive,busy}} disabled={inactive} onPress={submit}
       style={({pressed})=>[s.row,{flex:1,minHeight:52,paddingHorizontal:9,borderRadius:14,gap:6,justifyContent:"center",
         opacity:pressed?.78:1,backgroundColor:inactive||missing?colors.border:cancelling?colors.dangerAction:colors.action}]}>
-      <Icon name={cancelling?"xc":"checkc"} size={19} color={inactive||missing?colors.muted:"#fff"}/>
-      <Text style={{fontWeight:"700",fontSize:16,flexShrink:1,color:inactive||missing?colors.muted:"#fff"}}>{action}</Text>
+      {busy?<SavingCue color={colors.muted}/>:<Icon name={cancelling?"info":"checkc"} size={19} color={inactive||missing?colors.muted:"#fff"}/>}
+      <Text accessibilityLiveRegion="polite" style={{fontWeight:"700",fontSize:16,flexShrink:1,color:inactive||missing?colors.muted:"#fff"}}>{action}</Text>
     </Pressable>
   </View>;
-  return <Sheet edge="details" title="تغيير الحالة" closeRef={closeRef} headerTools={tools} onClose={onClose} footer={footer}>
+  return <Sheet edge="details" title="تغيير الحالة" scrollRef={listRef} closeDisabled={busy} closeRef={closeRef} headerTools={tools} onClose={onClose} footer={footer}>
     {picker}
     {more&&<Card><Text style={{fontWeight:"700"}}>{order.customer_name} · {order.customer_phone}</Text>
       <Text>{order.customer_address||area}</Text>
@@ -365,25 +372,17 @@ export function StatusForm({
         </View>}
       </Band>
       {blocked&&<Text style={{color:colors.red}}>التنفيذ والتحصيل موقوفان بانتظار المراجعة</Text>}
-      {allowed.includes(next)&&<>
-        <Text style={[s.muted,{fontWeight:"700",marginTop:4}]}>الخطوة التالية</Text>
-        <View style={[s.row,{gap:8,flexWrap:"wrap"}]}>{row(next)}</View>
-      </>}
-      <Text style={[s.muted,{fontWeight:"700",marginTop:4}]}>التواصل والمتابعة</Text>
-      <View style={[s.row,{flexWrap:"wrap",gap:9}]}>
-        {allowed.filter(k=>k!==next&&k!=="cancelled"&&k!=="delivered"&&k!=="in_delivery")
-          .flatMap(k=>k==="no_answer"&&order.fulfillment_type!=="shipping"?[row(k),row(k,true)]:[row(k)])}
-        <Pressable accessibilityRole="button" disabled={!onNote||busy} onPress={onNote} accessibilityState={{disabled:!onNote||busy}}
-          style={[s.row,{minHeight:dense?50:58,gap:dense?5:7,borderWidth:1,borderColor:colors.border,flexGrow:1,flexBasis:wide?"46%":"100%",backgroundColor:colors.card,borderRadius:14,padding:dense?7:10}]}>
-          <View style={{width:dense?26:34,height:dense?26:34,borderRadius:10,alignItems:"center",justifyContent:"center",backgroundColor:colors.soft}}>
-            <Icon name="note" size={18}/>
-          </View><View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:dense?13.5:15}}>ملاحظة فقط</Text>
-          {!onNote&&!wide&&<Text style={s.muted}>أثناء التوصيل</Text>}</View>
-          <Icon name="leftArrow" size={16} color={colors.muted}/>
-        </Pressable>
-      </View>
       {chosen&&<Motion identity={closedAddress?"address_closed":chosen} fill={false}>
         <View style={{padding:12,borderWidth:1,borderRadius:16,borderColor:colors.border,backgroundColor:colors.card,gap:8}}>
+          <View style={[s.row,{gap:6}]}>
+            <Icon name="checkc" size={18} color={cancelling?colors.red:colors.primary}/>
+            <Text accessibilityLiveRegion="polite" style={{flex:1,fontWeight:"700",fontSize:16,color:cancelling?colors.red:colors.primary}}>{chosenLabel}</Text>
+            <Pressable accessibilityRole="button" testID="status-change" disabled={busy}
+              onPress={()=>{setChosen(null);setMinutes(0);setError("");expand(false)}}
+              style={({pressed})=>[s.row,{minHeight:48,paddingHorizontal:9,borderRadius:12,backgroundColor:pressed?colors.border:colors.soft}]}>
+              <Text style={{color:colors.primary,fontWeight:"700"}}>تغيير</Text>
+            </Pressable>
+          </View>
           {cancelling?<><View style={[s.row,{padding:11,gap:7,borderRadius:12,backgroundColor:colors.dangerFill}]}>
               <Icon name="info" size={17} color={colors.red}/>
               <Text style={{color:colors.red,fontSize:14,flex:1}}>يخرج الطلب من الجولة بعد المراجعة والتأكيد.</Text>
@@ -402,13 +401,13 @@ export function StatusForm({
             <View style={[s.row,{flexWrap:"wrap",justifyContent:"space-between"}]}>
               <Text style={{fontWeight:"700",fontSize:15}}>ذكّرني بالاتصال</Text>
               <Text accessibilityLiveRegion="polite" style={{color:colors.primary,fontSize:13}}>
-                {minutes?"بعد "+minutes+" دقيقة":existing?"تذكيرك "+replyClock(existing.due_at,true):"بلا تذكير"}
+                {minutes?"الساعة "+replyClock(new Date(previewTime+minutes*60000).toISOString(),true):existing?"تذكيرك "+replyClock(existing.due_at,true):"بلا تذكير"}
               </Text>
             </View>
             <View style={[s.row,{gap:5,flexWrap:"wrap"}]} accessibilityRole="radiogroup">
               {([0,15,30,60] as const).map(m=><Pressable key={m} testID={"status-reminder-"+m}
-                accessibilityRole="radio" accessibilityState={{checked:minutes===m,disabled:busy}} disabled={busy}
-                onPress={()=>setMinutes(m)}
+                accessibilityRole="radio" aria-checked={minutes===m} accessibilityState={{checked:minutes===m,disabled:busy}} disabled={busy}
+                onPress={()=>{setPreviewTime(Date.now());setMinutes(m)}}
                 style={[s.row,{flexGrow:m?1.25:1,minHeight:48,paddingHorizontal:7,justifyContent:"center",borderWidth:1,
                   borderColor:minutes===m?colors.action:colors.border,borderRadius:12,backgroundColor:minutes===m?colors.action:colors.card}]}>
                 <Text style={{fontWeight:"700",fontSize:14,color:minutes===m?"#fff":colors.primary}}>
@@ -448,15 +447,33 @@ export function StatusForm({
           {!!error && <Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
         </View>
       </Motion>}
+      {allowed.includes(next)&&<>
+        <Text style={[s.muted,{fontWeight:"700",marginTop:4}]}>الخطوة التالية</Text>
+        <View style={[s.row,{gap:8,flexWrap:"wrap"}]}>{row(next)}</View>
+      </>}
+      <Text style={[s.muted,{fontWeight:"700",marginTop:4}]}>التواصل والمتابعة</Text>
+      <View style={[s.row,{flexWrap:"wrap",gap:9}]}>
+        {allowed.filter(k=>k!==next&&k!=="cancelled"&&k!=="delivered"&&k!=="in_delivery")
+          .flatMap(k=>k==="no_answer"&&order.fulfillment_type!=="shipping"?[row(k),row(k,true)]:[row(k)])}
+        <Pressable accessibilityRole="button" disabled={!onNote||busy} onPress={onNote} accessibilityState={{disabled:!onNote||busy}}
+          style={[s.row,{minHeight:dense?50:58,gap:dense?5:7,borderWidth:1,borderColor:colors.border,flexGrow:1,flexBasis:wide?"46%":"100%",backgroundColor:colors.card,borderRadius:14,padding:dense?7:10}]}>
+          <View style={{width:dense?26:34,height:dense?26:34,borderRadius:10,alignItems:"center",justifyContent:"center",backgroundColor:colors.soft}}>
+            <Icon name="note" size={18}/>
+          </View><View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:dense?13.5:15}}>ملاحظة فقط</Text>
+          {!onNote&&!wide&&<Text style={s.muted}>أثناء التوصيل</Text>}</View>
+          <Icon name="leftArrow" size={16} color={colors.muted}/>
+        </Pressable>
+      </View>
       {(!chosen||more)&&<Card style={{paddingVertical:3,paddingHorizontal:12,gap:1,elevation:0,shadowOpacity:0}}>
         <View style={[s.row,{justifyContent:"space-between"}]}>
-          <Text style={{fontWeight:"700"}}>آخر حركة</Text><Tool plain icon="replyHistory" label="سجل الطلب" caption={loading?"تحميل…":history?"طي السجل":"السجل"} disabled={loading} onPress={toggleHistory}/>
+          <Text style={{fontWeight:"700"}}>آخر حركة</Text><Tool plain icon="replyHistory" label="سجل الطلب" caption={loading?"تحميل…":historyError?"إعادة المحاولة":history?"طي السجل":"السجل"} disabled={loading} onPress={toggleHistory}/>
         </View>
         <View style={[s.row,{gap:6,paddingBottom:8}]}>
           <Icon name="clock" size={16} color={colors.muted}/>
           <Text style={[s.muted,{flex:1,fontSize:14}]}>{order.status==="assigned"?"استلام الطلب":statusLook(order).label} · {replyClock(order.status_at||order.created_at,true)}</Text>
         </View>
-        {!!historyError&&<Text style={{color:colors.red}}>{historyError}</Text>}
+        {loading&&<ListLoading label="جارٍ تحميل السجل" count={1} lines={1} amount={false}/>}
+        {!!historyError&&<Text accessibilityRole="alert" style={{color:colors.red}}>{historyError}</Text>}
         {history?.map((e,i)=><Text key={e.id||i}>{statuses[e.status]?.label||e.status} · {date(e.created_at)} {e.note||""}</Text>)}
         {history?.length===0&&<Text style={s.muted}>لا أحداث مسجّلة</Text>}
       </Card>}
@@ -803,8 +820,11 @@ export function OrderDetails({
         {directReply?<LinearGradient colors={[colors.navy,colors.dark?colors.action:colors.primary]} start={{x:0,y:0}} end={{x:1,y:1}} style={{paddingHorizontal:tight?10:15,paddingVertical:tight?6:11,borderRadius:17,gap:tight?4:8}}>
           <View style={[s.row,{justifyContent:"space-between",flexWrap:"wrap",gap:4}]}>
             <Pressable testID="details-door" accessibilityRole="button" disabled={!onDoor||!!disputed} accessibilityLabel={"عند الباب · "+(disputed?"مراجعة معلقة":money(cashDue(o),currency))} onPress={onDoor} style={{flexShrink:1,minHeight:48}}>
-              <View style={[s.row,{gap:5}]}><Text style={{color:"#fff",fontSize:13.6}}>{disputed?"التحصيل موقوف":awaitingPayment(o)?"بانتظار الدفع":cashDue(o)>0?"المطلوب من الزبون":"لا تحصيل"}</Text>
-              {!!onDoor&&!disputed&&<Text style={{fontWeight:"700",fontSize:13,color:colors.accent}}>· عند الباب ‹</Text>}</View>
+              <View style={[s.row,{gap:5,flexWrap:"wrap"}]}><Text style={{color:"#fff",fontSize:13.6}}>{disputed?"التحصيل موقوف":awaitingPayment(o)?"بانتظار الدفع":cashDue(o)>0?"المطلوب من الزبون":"لا تحصيل"}</Text>
+              {!!onDoor&&!disputed&&<View style={[s.row,{backgroundColor:colors.accent,borderRadius:9,paddingHorizontal:7,paddingVertical:3,gap:3}]}>
+                <Icon name="home" size={14} color={colors.onAccent}/>
+                <Text style={{fontWeight:"700",fontSize:13,color:colors.onAccent}}>عند الباب</Text>
+              </View>}</View>
               {!disputed && !awaitingPayment(o)&&<Text testID="order-cash-due" adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{color:"#fff",fontSize:tight?23:25.6,fontWeight:"700"}}>{money(cashDue(o),"")}<Text style={{fontSize:17,fontWeight:"700",color:"#fff"}}>{"\u00a0"+currency}</Text></Text>}
             </Pressable>
             {canCount&&<Pressable accessibilityRole="button" accessibilityLabel="احسب الباقي" accessibilityState={{expanded:changeOpen}} onPress={()=>setChangeOpen(!changeOpen)}

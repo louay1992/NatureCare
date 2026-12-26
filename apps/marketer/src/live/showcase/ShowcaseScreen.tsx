@@ -44,6 +44,8 @@ import { ProductSheet } from "./ShowcaseProduct";
 import { useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
 import { lineFor, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
+import { customerPreview } from "./customerPreview";
+import { CustomerWindow } from "./CustomerWindow";
 import { StoreArrange } from "./StoreArrange";
 import type { Say, StoreDesk } from "./storeDesk";
 import { StoreEdit, type DeskKey } from "./StoreEdit";
@@ -337,6 +339,11 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
     <View style={[styles.hero, { paddingHorizontal: layout.gutter }]}>
       {!viewer && <Segmented label="طريقة عرض المتجر" value={mode} onChange={(m) => switchMode(m)} testID="showcase-mode"
         options={[{ key: "customer", label: "كما يراه الزبون", testID: "showcase-mode-customer" }, { key: "edit", label: "تحرير المتجر", testID: "showcase-mode-edit" }]} />}
+      {!hideAmounts && !offline && <CustomerWindow edit={editing && !viewer} build={() => customerPreview(catalog, state, editing && !viewer, ownPhoto)}
+        action={key => {
+          if (viewer || !editing) return;
+          setOpen(key === "arrange" ? { k: "arrange" } : { k: "desk", desk: key, origin: null });
+        }} />}
       <ShowcaseCover testID="showcase-cover" name={draft.identity.display_name} bio={draft.identity.bio} welcome={draft.identity.welcome}
         cover={draft.identity.cover} status={viewer || (!editing && store.status !== "active") ? storeStatus(store) : undefined} photo={coverPhoto} avatar={ownPhoto} />
       {editing && <Landing key="edit" from={{ y: 8 }} ms={200} gentle><StoreEdit state={state} draft={draft} waiting={waiting - deals} deals={deals} offers={offerCounts} offline={offline} statusBusy={statusBusy}

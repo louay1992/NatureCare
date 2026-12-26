@@ -1,5 +1,7 @@
 import { BarcodeScanner } from "./BarcodeScanner";
-import { Tool } from "./FieldKit";
+import { FamilyArt, Tool } from "./FieldKit";
+import { api } from "../services/api";
+import {countAr, PRODUCTS} from "../domain/arabic";
 // Captain private sales: the "+" gallery, the cart, the "my private orders" section and "my private profits".
 // Motion follows the references: add-to-cart arc with a badge pulse (Motion UI 6 / Opus Motion), timed on the kit's
 // duration.screen (320 ms, ease.inOut) with the thumbnail fading into the cart, the order jumping from the cart into
@@ -23,7 +25,7 @@ import {
 import { vault } from "../services/vault";
 import { useLiveRevision } from "../services/liveBus";
 import { recentSales, suggestion } from "../domain/salePreset";
-import { Button, UiContext, Sheet, Card, Empty, Icon, RtlStrip, StatusBadge, TabLabel, Text, useMotion, useTheme } from "./primitives";
+import { Button, UiContext, Sheet, Card, Empty, Icon, StatusBadge, TabLabel, Text, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
 import Reanimated, { FadeOut, LayoutAnimationConfig, ReduceMotion } from "react-native-reanimated";
 import { KIT_EASE_OUT } from "./easing";
@@ -60,7 +62,7 @@ const hintOut = FadeOut.duration(duration.press).easing(KIT_EASE_OUT).reduceMoti
 
 /* ---------- gallery ---------- */
 export function SaleGallery({
-  scope, orders, customize, repeat, notify, goBack, sales,
+  scope, orders, customize, repeat, notify, goBack, sales, families, offline,
   products,
   error,
   withProfit,
@@ -74,10 +76,12 @@ export function SaleGallery({
   scope:string; goBack:()=>void; sales:()=>void;
   orders:Order[];
   customize:()=>void;
-  repeat:(order:Order)=>void;
+  repeat:(order:Order,products:CatalogProduct[])=>void;
+  families:{name:string;total:number;available:number}[];
+  offline:boolean;
   notify:(message:string)=>void;
   products: CatalogProduct[] | null;
-  /** captain_catalog's daily_deals: today's 24-hour offer, drawn above the products (8 December 2026). */
+  /** captain_sale_directory's daily_deals: today's 24-hour offer, drawn above the products (8 December 2026). */
   daily?: unknown;
   error: string;
   withProfit: boolean;
@@ -89,14 +93,15 @@ export function SaleGallery({
 }) {
   const { colors, s } = useTheme();
   const { width } = useWindowDimensions();
-  const [query, setQuery] = useState(""),
-    [category, setCategory] = useState<string | null>(null);
+  const [{text:query, exactId}, search] = useState<{text:string; exactId?:string}>({text:""});
+  const setQuery = (text:string) => search({text});
+  const [category, setCategory] = useState<string | null>(null);
   const {prefs}=React.useContext(UiContext);
   const [chosenMode,choose]=useState<typeof prefs.saleStart>();
   const [layout,changeLayout]=useState<typeof prefs.saleLayout>();
   const [scanner,setScanner]=useState(false);
   const [selected,inspect]=useState("");
-  const focus=products?.find(p=>p.id===selected);
+
   const storage="sale-favourites-"+scope;
   const [saved,store]=useState<string[]|null>(null);
   const saving=useRef(false);
@@ -115,23 +120,92 @@ export function SaleGallery({
     finally{saving.current=false;}
   };
   const last=useMemo(()=>recentSales(orders),[orders]);
-  const recent=useMemo(()=>new Set(last.flatMap(o=>o.order_items.filter(i=>!isFreeItem(i)).map(i=>i.product_id))),[last]);
-  const availableHere=(p:CatalogProduct)=>!prefs.saleAvailable||p.available>0;
-  const mode=chosenMode??((prefs.saleStart==="fav"&&!products?.some(p=>availableHere(p)&&favourites.has(p.id)))||
-    (prefs.saleStart==="recent"&&!products?.some(p=>availableHere(p)&&recent.has(p.id)))?"catalog":prefs.saleStart);
-  const categories = useMemo(() => [...new Set((products || []).map((p) => p.category).filter(Boolean) as string[])], [products]);
-  const ordered=useMemo(()=>[...(products??[])].sort((a,b)=>Number(b.available>0)-Number(a.available>0)||a.name.localeCompare(b.name,"ar")),[products]);
-  const shown = useMemo(() => {
-    const q = ascii(query.trim()).toLowerCase();
-    return ordered.filter(p=>(!prefs.saleAvailable||p.available>0) && (q
-      ? [p.name,p.code,p.barcode].some(v=>v&&ascii(v).toLowerCase().includes(q))
-      : mode==="fav"?favourites.has(p.id):mode==="recent"?recent.has(p.id):!category||p.category===category));
-  }, [ordered,query,category,mode,favourites,recent,prefs.saleAvailable]);
+  const recent=useMemo(()=>new Set(last.flatMap(o=>o.order_items.filter(i=>!isFreeItem(i)).map(i=>i.product_id).filter((id):id is string=>!!id))),[last]);
+  const queryText=ascii(query.trim()).toLowerCase();
+  const mode=chosenMode??((prefs.saleStart==="fav"&&!favourites.size)||(prefs.saleStart==="recent"&&!recent.size)?"catalog":prefs.saleStart);
+  const categories=useMemo(()=>families.filter(c=>!prefs.saleAvailable||c.available>0),[families,prefs.saleAvailable]);
+  const directory=mode==="catalog"&&!queryText&&!category;
+  const criteria=useMemo(()=>({available:prefs.saleAvailable,...(exactId?{ids:[exactId]}:queryText?{search:queryText}
+    :mode==="fav"?{ids:Array.from(favourites)}:mode==="recent"?{ids:Array.from(recent)}:category?{category}:{})}),
+    [exactId,queryText,mode,category,recent,favourites,prefs.saleAvailable]);
+  const key=JSON.stringify(criteria);
+  type Result={key:string;source:CatalogProduct[];rows:CatalogProduct[];boxes:CatalogProduct[];total:number};
+  const [results,setResults]=useState<Result|null>(null);
+  const [problem,setProblem]=useState("");
+  const [retry,again]=useState(0);
+  const [more,setMore]=useState(false);
+  const [repeating,setRepeating]=useState(false);
+  const generation=useRef(0);
+  const scanned=useRef<Result|null>(null);
+  const current=!offline&&!error&&results?.key===key&&results.source===products?results:null;
+  const shown=current?.rows??[];
+  const focus=shown.find(p=>p.id===selected);
+  const alive=useRef(true);
+  const latest=useRef({cart,products,offline});
+  useEffect(()=>{latest.current={cart,products,offline};},[cart,products,offline]);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
+  useEffect(()=>{
+    const seq=++generation.current;
+    let active=true;
+    const fresh=scanned.current;
+    scanned.current=null;
+    const reuse=products&&!offline&&!directory&&fresh?.source===products&&fresh.key===key;
+    queueMicrotask(()=>{
+      if(!active)return;
+      setProblem("");setMore(false);
+      setResults(reuse?fresh:null);
+    });
+    if(!products||offline||directory||reuse)return ()=>{active=false;};
+    const clock=setTimeout(()=>{
+      void api.saleSelection(JSON.parse(key)).then(r=>{
+        if(!active||seq!==generation.current)return;
+        setResults({key,source:products,rows:r.products,total:r.total,boxes:r.boxes});
+      }).catch(e=>{if(active&&seq===generation.current)setProblem(e.message)});
+    },queryText&&!exactId?230:0);
+    return ()=>{active=false;clearTimeout(clock)};
+  },[key,products,offline,directory,retry,queryText,exactId]);
+  const loadMore=async()=>{
+    if(!current||more||!products||offline||current.rows.length>=current.total)return;
+    const seq=generation.current;
+    setMore(true);setProblem("");
+    try{
+      const r=await api.saleSelection(criteria,current.rows.length);
+      if(!alive.current||seq!==generation.current)return;
+      // A stock change can reorder the next page before its live invalidation arrives.
+      // Refresh this selection if the pages overlap instead of mounting two cards for one ID.
+      const prior=new Set(current.rows.map(p=>p.id));
+      if(current.total!==r.total||r.products.some(p=>prior.has(p.id))){
+        again(n=>n+1);
+        return;
+      }
+      setResults({key,source:products,rows:[...current.rows,...r.products],
+        total:r.total,boxes:[...current.boxes,...r.boxes]});
+    }catch(e){if(alive.current&&seq===generation.current)setProblem((e as Error).message)}
+    finally{if(alive.current&&seq===generation.current)setMore(false)}
+  };
+  const duplicate=async(order:Order)=>{
+    if(repeating||offline||cart.length)return;
+    setRepeating(true);
+    try{
+      const ids=Array.from(new Set(order.order_items.filter(i=>!isFreeItem(i)).map(i=>i.product_id).filter((id):id is string=>!!id)));
+      const rows:CatalogProduct[]=[];
+      for(let index=0;index<ids.length;index+=32){
+        const {products:part}=await api.saleSelection({ids:ids.slice(index,index+32)});
+        rows.push(...part);
+        if(!alive.current||latest.current.cart.length||latest.current.offline)return;
+        if(products!==latest.current.products){notify("تغيّر المخزون. أعد مراجعة البيع.");return;}
+      }
+      repeat(order,rows);
+    }catch(e){if(alive.current)notify((e as Error).message)}
+    finally{if(alive.current)setRepeating(false)}
+  };
+  const waiting=!error&&!problem&&!offline&&(!products||(!directory&&!current));
+  const title=queryText?"نتائج البحث":mode==="fav"?"المفضّلة":mode==="recent"?"آخر المبيعات":category||"اختر التصنيف";
   const list=(layout??prefs.saleLayout)==="list"||width<335;
   const tile = Math.floor((Math.min(width, 760) - 16 * 2 - 12) / 2);
   const counts=useMemo(()=>new Map(cart.map(l=>[l.product.id,l.qty])),[cart]);
   const inCart = (id: string) => counts.get(id) || 0;
-  // Today's 24-hour offer (a discount the private sale applies): its card opens the product by name in the search.
+  // Show the daily offer's name, but keep the precise item selected even if two products share that name.
   const deals = useMemo(() => readDailyDeals(daily), [daily]);
   const today = deals.live ? (products || []).find((p) => p.id === deals.live!.product_id) : undefined;
   const todayDeal = today && productOffer(today);
@@ -152,7 +226,7 @@ export function SaleGallery({
         <View style={{ gap: 7 }}>
           {header}
           <View style={[s.row,{gap:4}]}>
-            <Tool icon="back" label="رجوع من البيع الخاص" onPress={goBack}/>
+            <Tool icon="back" label={queryText?"العودة من البحث":category?"عودة للتصنيفات":"رجوع من البيع الخاص"} onPress={()=>{if(queryText)setQuery("");else if(category)setCategory(null);else goBack()}}/>
             <View style={{flex:1}}><Text accessibilityRole="header" style={{fontWeight:"700",fontSize:19}}>بيع خاص</Text>
             <Text style={{fontSize:12,color:colors.muted}}>{withProfit?"مع الربح":"بسعر الإدارة"}</Text></View>
             <Tool icon="replyHistory" label="مبيعاتي" caption={width>=390?"مبيعاتي":undefined} onPress={sales}/>
@@ -160,63 +234,66 @@ export function SaleGallery({
           </View>
           <View style={[s.row,{gap:7}]}>
             <View style={[s.row,{minHeight:48,flex:1,borderRadius:14,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,paddingHorizontal:9}]}>
-              <Icon name="search" size={18}/><TextInput value={query} onChangeText={setQuery} accessibilityLabel="ابحث عن منتج"
+              <Icon name="search" size={18}/><TextInput value={query} onChangeText={setQuery} accessibilityLabel="ابحث عن منتج" testID="sale-search"
                 placeholder="اسم المنتج، الرمز أو الباركود" placeholderTextColor={colors.muted} style={{flex:1,textAlign:"right",minHeight:46,color:colors.text}}/>
               {!!query&&<Tool icon="x" label="مسح البحث" onPress={()=>setQuery("")}/>}
             </View>
-            <Tool icon="scan" label="مسح باركود البيع" onPress={()=>setScanner(true)}/>
+            <Tool icon="scan" label="مسح باركود البيع" disabled={offline||!products} onPress={()=>setScanner(true)}/>
           </View>
           <View style={[s.row,{gap:5}]}>
             <View style={[s.row,{flex:1,gap:2,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,borderRadius:14,padding:3}]}>
               {([["fav","المفضّلة"],["recent","الأخيرة"],["catalog","التصنيفات"]] as const).map(([id,label])=>
-                <Pressable key={id} accessibilityRole="button" accessibilityState={{selected:mode===id&&!query}} onPress={()=>{choose(id);setCategory(null);setQuery("");}}
-                  style={{flex:1,minHeight:48,paddingHorizontal:1,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:mode===id&&!query?colors.primary:colors.card}}>
-                  <Text style={{fontWeight:"700",fontSize:13,color:mode===id&&!query?"#fff":colors.muted}}>{label}</Text></Pressable>)}
+                <Pressable key={id} accessibilityRole="button" accessibilityState={{selected:mode===id&&!queryText}} onPress={()=>{choose(id);setCategory(null);setQuery("");}}
+                  style={{flex:1,minHeight:48,paddingHorizontal:1,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:mode===id&&!queryText?colors.primary:colors.card}}>
+                  <Text style={{fontWeight:"700",fontSize:13,color:mode===id&&!queryText?"#fff":colors.muted}}>{label}</Text></Pressable>)}
             </View>
             {width>=335&&<Tool icon={list?"grid":"boxes"} label={list?"عرض الشبكة":"عرض القائمة"} onPress={()=>changeLayout(list?"grid":"list")}/>}
           </View>
           <View style={[s.row,{gap:5,flexWrap:"wrap",minHeight:39}]}>
-            <Text style={{fontWeight:"700",flex:1,fontSize:15}}>{query?"نتائج البحث":mode==="fav"?"أصنافك المفضّلة":mode==="recent"?"آخر المبيعات":"الأصناف"} · {shown.length}</Text>
-            {last[0] && !cart.length && products && <Pressable accessibilityRole="button" onPress={()=>repeat(last[0])} style={[s.row,{minHeight:48}]}>
-              <Icon name="replyHistory" size={16}/><Text style={{color:colors.primary,fontSize:14,fontWeight:"700"}}>كرّر بيع #{last[0].order_no}</Text></Pressable>}
+            <Text style={{fontWeight:"700",flex:1,fontSize:15}}>{title}{directory?"":current?" · "+current.total:""}</Text>
+            {last[0] && !cart.length && products && <Pressable accessibilityRole="button" testID="sale-repeat" disabled={repeating||offline} onPress={()=>void duplicate(last[0])} style={[s.row,{minHeight:48}]}>
+              <Icon name="replyHistory" size={16}/><Text style={{color:colors.primary,fontSize:14,fontWeight:"700"}}>{repeating?"مراجعة الأسعار…":"كرّر بيع #"+last[0].order_no}</Text></Pressable>}
           </View>
-          {!!deals.live && !query && mode==="catalog" && (
+          {!!deals.live && directory && (
             <DailyDealCard deals={deals} price={today ? money(today.admin_price, currency) : undefined}
               regular={todayDeal?.regular != null ? money(todayDeal.regular, "") : undefined}
               icons={{ clock: (ink) => <Icon name="hourglass" size={15} color={ink} />, image: (ink) => <Icon name="box" size={26} color={ink} />,
                 next: (ink) => <Icon name="calendar" size={14} color={ink} /> }}
-              onOpen={today ? () => { setCategory(null); setQuery(today.name); } : undefined} />
+              onOpen={today && !offline ? () => { setCategory(null); search({text:today.name,exactId:today.id}); } : undefined} />
           )}
-          {!query && mode==="catalog" && categories.length > 1 && (
-            <RtlStrip testID="sale-category-strip" fade={colors.bg} contentContainerStyle={{ gap: 8, flexDirection: "row-reverse" }}>
-              {[null, ...categories].map((c) => (
-                <Pressable
-                  key={c || "all"}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: category === c }}
-                  onPress={() => setCategory(c)}
-                  style={[s.chip, { minHeight: 48, backgroundColor: category === c ? colors.primary : colors.card }]}
-                >
-                  <Text style={{ fontWeight: "700", color: category === c ? "#fff" : colors.text }}>{c || "الكل"}</Text>
-                </Pressable>
-              ))}
-            </RtlStrip>
-          )}
-          {!!error && (
-            <View style={{ gap: 8 }}>
-              <Text style={{ color: colors.red }}>{error}</Text>
-              <Button label="إعادة المحاولة" outline icon="refresh" onPress={onRetry} />
+          {directory&&!!products&&<Landing from={{y:7}} ms={190} testID="sale-directory">
+            <View style={[s.row,{gap:8,flexWrap:"wrap"}]}>
+              {categories.map((c,index)=><Pressable key={c.name} testID={"sale-category-"+index}
+                accessibilityRole="button" accessibilityLabel={c.name} accessibilityHint="عرض منتجات التصنيف"
+                disabled={offline} onPress={()=>{choose("catalog");setCategory(c.name)}}
+                style={({pressed})=>[s.card,s.row,{gap:8,minHeight:73,paddingHorizontal:9,paddingVertical:9,flexGrow:1,
+                  flexBasis:width<345||prefs.font==="large"?"100%":"47%",backgroundColor:pressed?colors.soft:colors.card}]}>
+                <FamilyArt name={c.name}/>
+                <View style={{flex:1,minWidth:0,gap:2}}>
+                  <Text style={{fontWeight:"700",color:colors.text,fontSize:14.5,lineHeight:21}}>{c.name}</Text>
+                  <Text style={{fontSize:12.5,color:colors.muted}}>{countAr(prefs.saleAvailable?c.available:c.total,PRODUCTS)}</Text>
+                </View>
+              </Pressable>)}
             </View>
-          )}
-          {products === null && !error && <ListLoading label="جارٍ تحميل المنتجات" count={4} lines={1} />}
+            {!categories.length&&<Empty title="لا تصنيفات متاحة حالياً" detail="جرّب البحث أو حدّث قائمة التصنيفات"/>}
+          </Landing>}
+          {!queryText&&category&&mode==="catalog"&&<Pressable accessibilityRole="button" testID="sale-browse"
+            accessibilityLabel="تغيير التصنيف" style={[s.row,{minHeight:48,gap:7,borderRadius:14,backgroundColor:colors.soft,paddingHorizontal:12}]}
+            onPress={()=>setCategory(null)}><Icon name="grid" size={18}/><Text style={{fontWeight:"700",color:colors.primary}}>تغيير التصنيف</Text></Pressable>}
+          {!!(error||problem||offline)&&<View style={{gap:8}}>
+            <Text accessibilityRole="alert" style={{color:colors.red}}>{offline?"تحتاج اتصالاً لتحديث الأسعار والكميات.":error||problem}</Text>
+            {!offline&&<Button label="إعادة المحاولة" outline icon="refresh" onPress={()=>{if(error)onRetry();else if(current)void loadMore();else again(n=>n+1)}}/>}
+          </View>}
+          {waiting&&<ListLoading label={directory?"جارٍ تحميل التصنيفات":"جارٍ تحميل الأصناف"} count={3} lines={1}/>}
         </View>
       }
-      ListEmptyComponent={products ? <Empty title="لا منتجات مطابقة" detail={!query&&mode==="fav"?"اختر النجمة بجانب المنتج لإضافته هنا.":"جرّب اسمًا آخر أو صنفًا آخر."} /> : undefined}
+      ListEmptyComponent={!directory&&current&&!offline&&!problem&&!error?<Empty title="لا منتجات مطابقة" detail={!queryText&&mode==="fav"?"اختر النجمة بجانب المنتج لإضافته هنا.":!queryText&&mode==="recent"?"ستظهر هنا أصناف مبيعاتك الخاصة.":"جرّب اسماً أو تصنيفاً آخر."}/>:undefined}
+      ListFooterComponent={current&&!directory&&current.total>current.rows.length&&!problem&&!offline?<Button testID="sale-more" label={more?"جارٍ جلب الأصناف…":"عرض المزيد"} icon="chev" outline disabled={more} onPress={()=>void loadMore()}/>:undefined}
       renderItem={({ item }) => (
         <View style={{width:list?"100%":tile}}>
           <GalleryCard p={item} size={tile} list={list} quick={prefs.saleQuick} withProfit={withProfit} currency={currency} count={inCart(item.id)}
             onAdd={prefs.saleQuick?onAdd:p=>inspect(p.id)}
-            opensBox={saleOpensBox(item, products ?? [], inCart(item.id) + 1)} />
+            opensBox={saleOpensBox(item, current?.boxes ?? [], inCart(item.id) + 1)} />
           <Pressable accessibilityRole="button" accessibilityLabel={"تفضيل "+item.name} accessibilityState={{selected:favourites.has(item.id)}}
             disabled={!saved} onPress={()=>void favourite(item.id)}
             style={{position:"absolute",bottom:list?9:3,left:list?51:3,minWidth:44,minHeight:44,justifyContent:"center",alignItems:"center"}}>
@@ -228,10 +305,18 @@ export function SaleGallery({
     {scanner&&<Modal visible transparent onRequestClose={()=>setScanner(false)}>
       <BarcodeScanner title="البحث بالباركود" hint="امسح الصنف لمراجعة السعر والكمية قبل إضافته." onClose={()=>setScanner(false)}
         onCode={async code=>{
-          const match=products?.find(p=>[p.code,p.barcode].some(v=>v&&ascii(v).trim()===ascii(code).trim()));
+          const result=await api.saleSelection({barcode:ascii(code).trim()});
+          const match=result.products[0];
           if(!match)return {kind:"missing",title:"الصنف غير موجود"};
           if(match.available<=0&&prefs.saleAvailable)return {kind:"missing",title:"نفد الصنف"};
-          setQuery(code);setScanner(false);
+          if(products&&latest.current.products===products&&!latest.current.offline){
+            const next={key:JSON.stringify({available:prefs.saleAvailable,ids:[match.id]}),
+              source:products,rows:[match],total:1,boxes:result.boxes};
+            // Reuse the exact scan. A partial text query could also return other barcodes.
+            scanned.current=next.key===key?null:next;
+            setResults(next);
+          }
+          search({text:code,exactId:match.id});setScanner(false);
           return {kind:"close"};
         }}/>
     </Modal>}

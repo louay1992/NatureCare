@@ -88,10 +88,16 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
       <Corner top={4} onPress={() => actions.save(p.id)} label={saved ? `أزل ${parts.short} من المحفوظات` : `احفظ ${parts.short}`} selected={saved} testID={`save-${p.id}`}>
         <SaveHeart saved={saved} size={18} idle={theme.inkSoft} />
       </Corner>
-      {!!actions.ask && <Corner top={width - ACT - 4} onPress={() => actions.ask!(p.id)} label={`اسأل عن ${parts.short}`} testID={`ask-${p.id}`} bubble>
-        <MessageCircle size={18} color={theme.brand} />
-      </Corner>}
-      <AddAct store={store} entry={entry} qty={qty} actions={actions} style={{ marginTop: 6 }} />
+      <View style={[rtlRow, { marginTop: 6, gap: 8 }]}>
+        <AddAct store={store} entry={entry} qty={qty} actions={actions} style={{ flex: 1 }} />
+        {!!actions.ask && <Press onPress={() => actions.ask!(p.id)} label={`اسأل عن ${parts.short}`} testID={`ask-${p.id}`}
+          style={{ flex: qty && !p.options.length ? 0 : 1, minWidth: ACT, height: ACT, ...leaf(round.button), backgroundColor: theme.brandSoft }}>
+          <View style={[rtlRow, { gap: 3, alignItems: "center", justifyContent: "center" }]}>
+            <MessageCircle size={18} color={theme.brand} />
+            {(!qty || !!p.options.length) && <T size={12} bold color={theme.brand}>اسأل</T>}
+          </View>
+        </Press>}
+      </View>
     </View>
   );
 });

@@ -29,20 +29,22 @@ exports.createPricingDesk = ({ catalog, profits, pinned = new Set() }) => {
         const before = profits.get(), next = { ...before };
         let count = 0;
         for (const row of catalog.products) {
-          if ((p.scope && row.category_id !== p.scope) || pinned.has(row.id) || row.offer) continue;
+          if ((p.scope && row.category_id !== p.scope) || (pinned.has(row.id)&&!p.release_pins?.[row.id]) || row.offer) continue;
           const at = LIMITS.findIndex(limit => row.price <= limit), rate = p.plan.values[at < 0 ? LIMITS.length : at];
           const amount = Math.min(Math.round(row.price * rate / 100), Math.floor(row.max_profit));
           if (next[row.id] !== amount) { next[row.id] = amount; count++; }
         }
         if (count !== p.expect.count) return { ...desk(), status: "changed", reason: "prices" };
         profits.set(next);
-        undo = { ticket: p.op, count, before };
+        const released=Object.keys(p.release_pins??{});
+        released.forEach(id=>pinned.delete(id));
+        undo = { ticket: p.op, count, before,released };
         applied[p.scope || ""] = { slot: p.slot ?? null, base: p.base ?? null, limits: LIMITS, values: p.plan.values, count, products: count, template: null, at: new Date().toISOString() };
-        return { ...desk(), status: "ok", count, products: count, ticket: p.op };
+        return { ...desk(), status: "ok", count, products: count, released:released.length,ticket: p.op };
       }
       if (path.endsWith("/seller_undo_pricing")) {
         const { count } = undo;
-        profits.set(undo.before); undo = null;
+        undo.released.forEach(id=>pinned.add(id));profits.set(undo.before); undo = null;
         return { ...desk(), status: "ok", restored: count, kept: 0 };
       }
       if (path.endsWith("/seller_pin_prices")) {

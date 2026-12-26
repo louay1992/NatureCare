@@ -60,7 +60,7 @@ function Basket(props: CartSheetProps) {
     setSwitched(undefined);
     focusRow(lineKey(recent.from));
   } : undo?.back;
-  return <div dir="rtl" className="nc-cartPanel" data-testid="cart-sheet" ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label="السلة">
+  return <div dir="rtl" className="nc-cartPanel" data-testid="cart-sheet" ref={panel} tabIndex={-1} role="region" aria-label="السلة">
     <Page name="cart" testID="cart-lines" className={count ? "nc-filled" : ""}>
       <div className="sticky"><div className="bar">
         <button className="ico" aria-label="رجوع" data-testid="cart-close" onClick={close}><I name="right" /></button>
@@ -113,7 +113,7 @@ function Basket(props: CartSheetProps) {
         focusRow(lineKey(plan.to));
       }} />}
     </Page>
-    {(count > 0 || recent || undo) && <div className={"v3 nc-cartFootWrap" + (!count ? " nc-aboveTabs" : "")} dir="rtl">
+    {(count > 0 || recent || undo) && <div className="v3 nc-cartFootWrap nc-aboveTabs" dir="rtl">
       <div id="foot">
         {(recent || undo) && <div className="row nc-undo" data-testid={recent ? "cart-option-undo" : "cart-undo"}>
           <span className="grow" role="status">{recent

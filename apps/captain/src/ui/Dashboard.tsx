@@ -218,7 +218,7 @@ function SwapNext({ id, children }: { id: string; children: React.ReactNode }) {
 }
 
 export function Dashboard({
-  hasCall,dueCall,postponed,hasBlock,renderStop,areas,provinces,onSale,separateShipping,replies,readonly,
+  hasCall,dueCall,postponed,hasBlock,renderStop,onRapidChange,areas,provinces,onSale,separateShipping,replies,readonly,
   data,
   remaining,
   preparationTotal,
@@ -244,6 +244,7 @@ export function Dashboard({
   areas?:Parameters<typeof groupByArea>[1];
   provinces?:Parameters<typeof groupByArea>[2];
   onSale?:()=>void;
+  onRapidChange?:(ids:import("./Express").RapidOrders)=>void;
   separateShipping?:boolean;
   data: Snapshot;
   remaining: number;
@@ -447,7 +448,7 @@ export function Dashboard({
           </Band>
         </Pressable>
         <View style={[s.row,{gap:6}]}>
-          {([["pin",selected?.area||"كل المناطق",()=>choose(!chooser)],["cart","تجهيز",onBasket],["motorcycle",ready?"Express جاهز":"Express",()=>setExpress(true)]] as const).map(([icon,label,action],i)=>
+          {([["pin",selected?.area||"كل المناطق",()=>choose(!chooser)],["cart","تجهيز",onBasket],["motorcycle",ready?"السريع مفعّل":"السريع متوقف",()=>setExpress(true)]] as const).map(([icon,label,action],i)=>
             <Pressable key={icon} accessibilityRole="button" accessibilityLabel={i===1?"تجهيز "+remaining:label} accessibilityState={{expanded:i===0?chooser:i===2?express:undefined}} onPress={action}
               style={[s.row,{flex:i?1:1.17,minHeight:48,gap:5,justifyContent:"center",backgroundColor:(i===0&&chooser||i===2&&express)?colors.soft:colors.card,borderColor:colors.border,borderWidth:1,borderRadius:14}]}>
               {(i!==2||!ready)&&<Icon name={icon} size={16}/>}<Text numberOfLines={2} style={{fontSize:13,fontWeight:"700",flexShrink:1,color:i===2&&ready?colors.green:colors.primary}}>{label}</Text>
@@ -456,8 +457,7 @@ export function Dashboard({
             </Pressable>)}
         </View>
       </>}
-      <Express onReadyChange={setReady} onRouteClose={()=>setExpress(false)} routeOpen={fieldMode?express:undefined} mode="home" disabled={readonly} listedReplies={new Set((fieldMode?routeOrders.slice(offset,offset+6):queue.slice(0,1))
-        .filter(o=>replies?.[o.id]&&!isShipping(o)).map(o=>o.id))} orders={data.orders} hideBalance={hideBalance} refresh={refresh?.onRefresh} open={id=>{const order=data.orders.find(o=>o.id===id);if(order)onOrder(order);else refresh?.onRefresh();}}/>
+      <Express onRapidChange={onRapidChange} onReadyChange={setReady} onRouteClose={()=>setExpress(false)} routeOpen={fieldMode?express:undefined} mode="home" disabled={readonly} orders={data.orders} hideBalance={hideBalance} refresh={refresh?.onRefresh} open={id=>{const order=data.orders.find(o=>o.id===id);if(order)onOrder(order);else refresh?.onRefresh();}}/>
 
       {fieldMode?<View style={{gap:8}}>
         {chooser&&<Modal visible transparent onRequestClose={()=>choose(false)}>

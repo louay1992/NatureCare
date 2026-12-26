@@ -108,7 +108,7 @@ const parts={
   await rose.id('tile-'+serum).click();await rose.id('product-add').click();await rose.id('product-back').click();await rose.id('tab-cart').click();await rose.id('cart-sheet').waitFor();await rose.shot('offers-3-cart');
 
   await lina.tab('المنتجات');await lina.id('customer-help').click();await lina.id('pricing-desk').waitFor();
-  await lina.page.getByRole('tab',{name:/بيع أسرع/}).or(lina.page.getByRole('radio',{name:/بيع أسرع/})).first().click();
+  await lina.page.getByRole('radio',{name:'بيع سريع',exact:true}).click();
   await lina.id('pricing-apply').click();await lina.id('customer-undo').waitFor();await lina.shot('offers-4-applied');
   await lina.store();await lina.shot('offers-5-hub');await lina.id('showcase-offers').click();
   await lina.like('showcase-offer-state-').first().waitFor();
