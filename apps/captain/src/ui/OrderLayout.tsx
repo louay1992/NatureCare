@@ -28,7 +28,7 @@ export function LayoutOptions({lens, onSelect}: {lens:Lens; onSelect:(next:Lens)
     {choices.map(([mode,title,detail])=>{
       const checked=orderLayout(lens)===mode;
       return <Pressable key={mode} testID={"layout-"+mode} accessibilityRole="radio" accessibilityLabel={title}
-        accessibilityHint={detail} accessibilityState={{checked}} onPress={()=>onSelect(withLayout(lens,mode))}
+        accessibilityHint={detail} aria-checked={checked} accessibilityState={{checked}} onPress={()=>onSelect(withLayout(lens,mode))}
         style={({pressed})=>[s.row,{minHeight:66,padding:10,gap:12,borderRadius:15,borderWidth:1,
           borderColor:checked?colors.primary:colors.border,backgroundColor:checked||pressed?colors.soft:colors.card,
           transform:[{scale:pressed && motion ? 0.985 : 1}]}]}>

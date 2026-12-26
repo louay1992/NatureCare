@@ -978,7 +978,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
         </View>
         {!!extras.length&&<View style={[s.card,{paddingVertical:0}]}>
           <Pressable accessibilityRole="button" accessibilityLabel="اختصارات إضافية" testID="quick-actions-more"
-            accessibilityState={{expanded:more}} onPress={()=>setMore(!more)}
+            aria-expanded={more} accessibilityState={{expanded:more}} onPress={()=>setMore(!more)}
             style={({pressed})=>[s.row,{minHeight:48,gap:9,opacity:pressed?.7:1}]}>
             <Icon name="grid" size={18}/>
             <Text style={{fontWeight:"700",color:colors.primary,fontSize:14}}>خدمات أخرى</Text>

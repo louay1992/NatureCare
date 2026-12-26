@@ -2083,7 +2083,7 @@ function AppContent() {
                     </RtlStrip>
                   </View>
                   <Pressable accessibilityRole="button" accessibilityLabel="المزيد من الحالات"
-                    testID="all-statuses" accessibilityState={{expanded:showMoreFilters}} onPress={()=>setShowMoreFilters(!showMoreFilters)}
+                    testID="all-statuses" aria-expanded={showMoreFilters} accessibilityState={{expanded:showMoreFilters}} onPress={()=>setShowMoreFilters(!showMoreFilters)}
                     style={({pressed})=>[s.row,{gap:4,minHeight:48,paddingHorizontal:5,borderRadius:12,backgroundColor:pressed||showMoreFilters?colors.soft:"transparent"}]}>
                     <Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>{showMoreFilters?"أقل":"المزيد"}</Text>
                     <View style={{transform:[{rotate:showMoreFilters?"180deg":"0deg"}]}}><Icon name="chev" size={13}/></View>
@@ -2094,7 +2094,7 @@ function AppContent() {
                 </View>}
               </>}
               {fieldList?<><Band style={{paddingVertical:6,paddingHorizontal:12}}>
-                <Pressable testID="orders-amount" accessibilityRole="button" accessibilityState={{expanded:totalsOpen}}
+                <Pressable testID="orders-amount" accessibilityRole="button" aria-expanded={totalsOpen} accessibilityState={{expanded:totalsOpen}}
                   accessibilityHint="عرض تفاصيل التحصيل وأدوات ترتيب الجولة" onPress={()=>showTotals(!totalsOpen)}
                   style={({pressed})=>[s.row,{minHeight:50,gap:8,justifyContent:"space-between",opacity:pressed?.78:1}]}>
                   <View style={{flex:1,gap:1}}>
@@ -2121,7 +2121,7 @@ function AppContent() {
                 {!!paused&&<Text style={[s.muted,{color:colors.warning}]}>استُبعد من التحصيل {countAr(paused,ORDERS)} بانتظار المراجعة</Text>}
                 <View style={[s.row,{gap:4,flexWrap:"wrap",justifyContent:"space-between"}]}>
                   <Pressable testID="group-area" accessibilityRole="switch" accessibilityLabel="تجميع حسب المنطقة"
-                    accessibilityState={{checked:grouped}} onPress={()=>setLens({...lens,group:!lens.group})}
+                    aria-checked={grouped} accessibilityState={{checked:grouped}} onPress={()=>setLens({...lens,group:!lens.group})}
                     style={[s.row,{paddingHorizontal:7,gap:5,minHeight:48,borderRadius:12,backgroundColor:grouped?colors.soft:colors.bg}]}>
                     <Icon name={grouped?"checkc":"pin"} size={16}/>
                     <Text style={{color:colors.primary,fontSize:13,fontWeight:"700"}}>حسب المنطقة</Text>
@@ -3657,7 +3657,7 @@ function AppContent() {
               <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
                 {([["comfortable","مريح"],["compact","متوازن"],["dense","مكثّف"]] as const).map(([key,title])=>{
                   const checked=prefs.cardDensity===key;
-                  return <Pressable key={key} accessibilityRole="radio" accessibilityState={{checked}} accessibilityLabel={title}
+                  return <Pressable key={key} accessibilityRole="radio" aria-checked={checked} accessibilityState={{checked}} accessibilityLabel={title}
                     testID={"density-"+key} onPress={()=>{
                       setDensityOpen(false);
                       if (!checked) void model.savePreferences({cardDensity:key}).catch(e=>show(e.message,true));

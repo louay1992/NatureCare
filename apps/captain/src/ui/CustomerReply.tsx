@@ -151,7 +151,7 @@ function Controls({ order, reply, info, disabled, detail, foldable, adjacent, pr
       {fold ? (
         <View ref={protect} collapsable={false} {...events}>
           <Pressable testID={"reply-toggle-"+order} accessibilityRole="button"
-            accessibilityState={{expanded}} accessibilityLabel={stamp.title+"، "+stamp.sub+"، متابعة الزبون للطلب "+info.number}
+            aria-expanded={expanded} accessibilityState={{expanded}} accessibilityLabel={stamp.title+"، "+stamp.sub+"، متابعة الزبون للطلب "+info.number}
             accessibilityHint="السجل وواتساب وصفحة الزبون" onPress={e=>{if(isTap(e)) setExpanded(!expanded)}}
             style={({pressed})=>[s.row,{minHeight:48,gap:6,opacity:pressed?.7:1}]}>
             <Icon name={stamp.icon} size={16} color={stamp.tone==="info"?colors.muted:ink}/>
