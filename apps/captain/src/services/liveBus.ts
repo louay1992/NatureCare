@@ -3,7 +3,7 @@
 // the channel or its digest fallback covers them.
 import { useEffect, useState } from "react";
 import { createLiveBus } from "../../../../packages/naturecare-ui/src/live/liveBus.ts";
-import type { LiveState } from "../../../../captain-live.js";
+import type { LiveState, Transport } from "../../../../captain-live.js";
 
 // While the controller watches the lanes (live, its 20 s digest fallback, joining or paused), a screen keeps only a slow
 // safety read; with no controller (signed out) or on an older server (legacy) it polls as before. The bus itself is the
@@ -77,3 +77,25 @@ export function useLiveRevision(kind:Reading, enabled=true){
   },[kind,enabled]);
   return stamp;
 }
+
+// Reuse the controller's single private connection. Never interpret a signal
+// as money or as an instruction to select a payment.
+export function withPaymentSignals<H>(base: Transport<H>): Transport<H> {
+  return {
+    join(topic, handlers) {
+      return base.join(topic, {
+        ...handlers,
+        signal(payload) {
+          const kind: unknown = payload?.kind;
+          if (kind === "tsa") liveBus.emit("tsa", null);
+          else handlers.signal(payload);
+        },
+      });
+    },
+    leave(handle) { base.leave(handle); },
+  };
+}
+
+export const watchPayment = (read: () => void) => liveBus.on(kind => {
+  if (kind === "tsa") read();
+});

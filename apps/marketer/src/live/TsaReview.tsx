@@ -52,7 +52,7 @@ function simulation() {
       await wait();
       if (!current) return null;
       if (offline) { offline = false; throw Error("offline"); }
-      if (action === "sent") current = { ...current, reported_at: current.reported_at ?? new Date().toISOString() };
+      if (action === "sent") current = { ...current, verification: { stage: "waiting", next_seconds: 18 }, reported_at: current.reported_at ?? new Date().toISOString() };
       if (action === "cancel") current = { ...current, status: "cancelled" };
       if (action === "forgot") current = { ...current, forgot: true, status: "review" };
       return current;

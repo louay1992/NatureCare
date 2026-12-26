@@ -7,13 +7,13 @@ const txn={tran_id:'7610042',note:'NC-0000EXAMPLE',account:'TEST-ONLY-SENDING-WA
 const log={account_address:wallet,log_type:'incoming',items:[txn]};
 const ticket=crypto.randomUUID();
 const ok=data=>Response.json({success:true,data});
-function scenario({claims=[],read=()=>ok(log),config={},grant=true}={}){
+function scenario({claims=[],direct=false,read=()=>ok(log),config={},grant=true}={}){
  const calls=[],writes=[];
  const key=crypto.randomUUID();
  const worker=handler({
   env:keyName=>({TSA_API_KEY:key,TSA_TIME_OFFSET:'+03:00',TSA_ACCOUNT_ADDRESS:wallet,...config}[keyName]),
   async rpc(name,input){
-   if(name==='tsa_take')return grant&&input.p_ticket===ticket?{claims,wallet,lease:'one'}:null;
+   if(name==='tsa_take')return grant&&input.p_ticket===ticket?{claims,wallet,lease:'one',lookup_only:direct}:null;
    assert.equal(name,'tsa_finish');assert.equal(input.p_lease,'one');writes.push(input.p_data);return true;
   },
   async request(url,options){
@@ -27,7 +27,7 @@ function scenario({claims=[],read=()=>ok(log),config={},grant=true}={}){
    return read(url.searchParams.get('tx'));
   }
  });
- return {writes,calls,run:(nonce=ticket,method='POST')=>worker(new Request('https://worker.test/',{method,headers:{'x-tsa-ticket':nonce}}))};
+ return {writes,calls,run:(nonce=ticket,method='POST')=>worker(new Request('https://worker.test/',{method,headers:{[direct?'x-tsa-lookup':'x-tsa-ticket']:nonce}}))};
 }
 test('no work for public, malformed, expired or replayed tickets',async()=>{
  const x=scenario({grant:false});
@@ -78,4 +78,22 @@ test('configuration and upstream failures disclose neither provider messages nor
   assert.equal(r.status,503);assert.equal(await r.text(),'');assert.deepEqual(x.writes,[{error,retry}]);
   if(error==='config')assert.equal(x.calls.length,0);
  }
+});
+test('direct claim uses one server-selected transaction, no logs and no refresh of history',async()=>{
+ const x=scenario({direct:true,claims:[txn.tran_id],read:tx=>{
+  assert.equal(tx,txn.tran_id);
+  return ok({found:true,account:{account_address:wallet},transaction:{...txn,note:'',direction:undefined}});
+ }});
+ assert.equal((await x.run()).status,204);
+ assert.deepEqual(x.calls,['find_tx']);
+ assert.deepEqual(x.writes[0].rows,[]);
+ assert.equal(x.writes[0].lookup_only,true);
+ assert.equal(x.writes[0].lookups[0].row.tx,txn.tran_id);
+ for(const data of [{...txn,tran_id:8},{...txn,direction:'outgoing'},{...txn,status:'pending'}]){
+  const y=scenario({direct:true,claims:[txn.tran_id],read:()=>ok({found:true,account:{account_address:wallet},transaction:data})});
+  assert.equal((await y.run()).status,503);assert.equal(y.writes[0].error,'shape');
+ }
+ const limited=scenario({direct:true,claims:['1'],read:()=>Response.json({retry_after:70},{status:429})});
+ assert.equal((await limited.run()).status,503);
+ assert.deepEqual(limited.writes,[{error:'limited',retry:70}]);
 });

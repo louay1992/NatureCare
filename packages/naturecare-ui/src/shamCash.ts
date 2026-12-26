@@ -19,6 +19,7 @@ export type TsaIntent = {
   reported_elsewhere?: boolean;
   rejected?: boolean;
   delayed?: boolean;
+  verification?: { stage: "waiting" | "lookup" | "reading" | "delayed"; next_seconds: number | null } | null;
   receipt: object | null;
 };
 
@@ -51,4 +52,37 @@ export function paymentTitle(item: TsaIntent, delayed = false) {
     case "paid": return item.kind === "sale" ? "مدفوع للإدارة · المطلوب تحصيله صفر"
       : item.kind === "captain" ? "اعتُمدت الدفعة وخُصمت من العهدة" : "أُضيف الإيداع إلى رصيدك";
   }
+}
+
+export type PaymentWatch = (invalidate: () => void) => () => void;
+
+// A signal is only an invitation to refetch the current authorized intent.
+// Collapse bursts, including a trailing signal during a read or a write.
+export function followPayment(read: () => Promise<void>, busy: () => boolean, interval: () => number, watch?: PaymentWatch) {
+  let stopped = false, running = false, dirty = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function schedule(ms: number) {
+    clearTimeout(timer);
+    timer = setTimeout(refresh, ms);
+  }
+  async function refresh() {
+    if (stopped || running) return;
+    if (busy()) { schedule(300); return; }
+    running = true;
+    dirty = false;
+    try { await read(); }
+    finally {
+      running = false;
+      if (!stopped) schedule(dirty ? 150 : interval());
+    }
+  }
+  function invalidate() {
+    if (stopped || dirty) return;
+    dirty = true;
+    if (!running) schedule(150);
+  }
+  const leave = watch?.(invalidate);
+  clearTimeout(timer);
+  void refresh();
+  return () => { stopped = true; clearTimeout(timer); leave?.(); };
 }

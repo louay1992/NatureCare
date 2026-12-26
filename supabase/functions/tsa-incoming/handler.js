@@ -31,12 +31,16 @@ export function handler({rpc,env,request=fetch}) {
   return async (req)=>{
     const done=status=>new Response(null,{status,headers:{'cache-control':'no-store'}});
     if(req.method!=='POST')return done(405);
-    const ticket=req.headers.get('x-tsa-ticket');
+    const direct=req.headers.get('x-tsa-lookup');
+    if(direct!==null&&req.headers.has('x-tsa-ticket'))return done(403);
+    const ticket=direct??req.headers.get('x-tsa-ticket');
     if(!ticketPattern.test(ticket||''))return done(403);
     let work;
     try{work=await rpc('tsa_take',{p_ticket:ticket});}catch{return done(503);}
     if(!work?.lease)return done(403);
     const {wallet,lease,claims}=work;
+    // The redeemed lease, never the caller, decides which operation can run.
+    const lookup=work.lookup_only===true;
     let retry=30, payload;
     const key=env('TSA_API_KEY'), destination=env('TSA_ACCOUNT_ADDRESS');
     const offset=env('TSA_TIME_OFFSET');
@@ -61,9 +65,14 @@ export function handler({rpc,env,request=fetch}) {
     };
     try {
       if(!key||!destination||destination!==wallet||!/^([+-](0\d|1[0-4]):[0-5]\d|Z)$/.test(offset||''))throw Error('config');
-      const data=await get();
-      if(data.account_address!==wallet||data.log_type!=='incoming'||!Array.isArray(data.items)||data.items.length>500)invalid();
-      const rows=data.items.map(row=>parse(row,offset));
+      let rows=[];
+      if(lookup){
+        if(!Array.isArray(claims)||claims.length!==1)invalid();
+      }else{
+        const data=await get();
+        if(data.account_address!==wallet||data.log_type!=='incoming'||!Array.isArray(data.items)||data.items.length>500)invalid();
+        rows=data.items.map(row=>parse(row,offset));
+      }
       const known=new Map(rows.map(row=>[row.tx,row]));
       if(known.size!==rows.length)invalid();
       const lookups=[];
@@ -78,7 +87,7 @@ export function handler({rpc,env,request=fetch}) {
         if(known.has(tx)&&JSON.stringify(known.get(tx))!==JSON.stringify(row))invalid();
         lookups.push({tx,row});
       }
-      payload={wallet,rows,lookups};
+      payload={wallet,rows,lookups,...(lookup?{lookup_only:true}:{})};
     } catch(e) {
       payload={retry,error:e?.name==='TimeoutError'?'timeout':
         ['config','shape','limited'].includes(e?.message)?e.message:'provider'};

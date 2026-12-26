@@ -10,7 +10,7 @@ const express = readFileSync(new URL("../src/ui/Express.tsx", import.meta.url), 
 
 test("the captain joins only his private Broadcast topic, never public postgres_changes", () => {
   // The private Broadcast channel is captain-live.js's transport, shared with the web app (tests/captain-live-transport.test.cjs).
-  assert.match(hook, /transport: createTransport\(client as unknown as RealtimeClientLike\),/);
+  assert.match(hook, /transport: withPaymentSignals\(createTransport\(client as unknown as RealtimeClientLike\)\),/);
   assert.doesNotMatch(hook, /client\.channel\(/, "no channel of its own");
   assert.doesNotMatch(hook, /postgres_changes/);
   assert.doesNotMatch(hook, /captain-native-/);

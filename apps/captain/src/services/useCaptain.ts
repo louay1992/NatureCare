@@ -27,7 +27,7 @@ import {
 import { reconcilePrepared, type Prepared } from "../domain/picking";
 import { createRefreshQueue } from "./refreshQueue";
 import { liveScope, ownsRead, checkOrderBase, changedNotice, type LiveScope } from "./liveRead";
-import { liveBus } from "./liveBus";
+import { liveBus, withPaymentSignals } from "./liveBus";
 import {
   createController,
   createTransport,
@@ -655,7 +655,7 @@ export function useCaptain() {
       clock: { now: Date.now, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>), random: Math.random },
       // The private channel captain:<id> (captain-live.js, shared with the web app): joins wait for the socket's close and
       // the topic's previous channel, and the socket closes once no channel is left (no 25 s heartbeat in the background).
-      transport: createTransport(client as unknown as RealtimeClientLike),
+      transport: withPaymentSignals(createTransport(client as unknown as RealtimeClientLike)),
       reads: {
         async digest() {
           const scope = current.current && liveScope(current.current, epoch.current);
