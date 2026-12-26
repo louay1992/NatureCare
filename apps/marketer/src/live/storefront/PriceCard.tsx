@@ -201,7 +201,11 @@ export function PriceCard({
           +
         </Txt>
         <View style={styles.cell}>
-          <Pressable style={[rtlRow, { gap: 3 }]} onPress={() => field.current?.focus()} accessible={false}>
+          <Pressable
+            style={({ pressed }) => [rtlRow, { gap: 3, opacity: pressed ? 0.62 : 1 }]}
+            onPress={() => field.current?.focus()}
+            accessible={false}
+          >
             <Txt tone="success" kind="caption" style={[text, styles.bold, { color: c.success }]}>
               {active === "custom" ? "ربح مخصّص" : "ربحك"}
             </Txt>
@@ -249,8 +253,7 @@ export function PriceCard({
                 styles.entry,
                 {
                   fontSize: Math.max(16, amountSize),
-                  color: issue ? c.danger : c.success,
-                  opacity: editing || eq.profit == null ? 1 : 0,
+                  color: editing || eq.profit == null ? (issue ? c.danger : c.success) : "transparent",
                 },
               ]}
             />
@@ -324,7 +327,7 @@ export function PriceCard({
               accessibilityState={{ expanded: open }}
               aria-expanded={open}
               onPress={() => show(!open)}
-              style={[rtlRow, { minHeight: tiny ? 39 : 44, gap: 3 }]}
+              style={({ pressed }) => [rtlRow, { minHeight: tiny ? 39 : 44, gap: 3, opacity: pressed ? 0.62 : 1 }]}
             >
               <Sparkles size={17} color={c.brand} />
               <Txt kind="caption" tone="brand" style={[styles.bold, { fontSize: 13, color: c.brand }]}>
@@ -378,7 +381,13 @@ export function PriceCard({
                   if (reason) return hint(reason);
                   void commit();
                 }}
-                style={{ alignItems: "center", justifyContent: "center", minWidth: 40, minHeight: tiny ? 39 : 44 }}
+                style={({ pressed }) => ({
+                  alignItems: "center",
+                  justifyContent: "center",
+                  minWidth: 40,
+                  minHeight: tiny ? 39 : 44,
+                  opacity: pressed ? 0.7 : 1,
+                })}
               >
                 <View
                   style={[
@@ -440,7 +449,10 @@ export function PriceCard({
             </View>
           )}
           {!!tip && (
-            <Pressable onPress={() => say("")} style={[styles.tip, { backgroundColor: c.brand }]}>
+            <Pressable
+              onPress={() => say("")}
+              style={({ pressed }) => [styles.tip, { backgroundColor: c.brand, opacity: pressed ? 0.75 : 1 }]}
+            >
               <Txt kind="small" accessibilityLiveRegion="polite" tone="onBrand" style={{ textAlign: "center" }}>
                 {tip}
               </Txt>

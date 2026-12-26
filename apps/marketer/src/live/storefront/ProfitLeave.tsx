@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, View, Platform } from "react-native";
 import { Bookmark, ArrowLeft, X } from "lucide-react-native";
-import { useReduceMotion } from "@naturecare/ui";
+import { ToastLayer, useReduceMotion } from "@naturecare/ui";
 import { useProfitPalette } from "./profitPalette";
 import { Txt } from "../../design/kit";
 import { font } from "../../design/tokens";
@@ -105,7 +105,11 @@ export function ProfitLeave({ item, dirty, name, amount, reason, source, commit,
           alignItems: "center",
         }}
       >
-        <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={stay} />
+        <Pressable
+          style={({ pressed }) => [StyleSheet.absoluteFill, pressed && { backgroundColor: "rgba(0,0,0,.03)" }]}
+          accessible={false}
+          onPress={stay}
+        />
         <View
           testID="profit-leave"
           accessibilityViewIsModal
@@ -128,7 +132,13 @@ export function ProfitLeave({ item, dirty, name, amount, reason, source, commit,
               >
                 <Bookmark size={23} color={c.success} />
               </View>
-              <Pressable disabled={busy} onPress={stay} accessibilityRole="button" accessibilityLabel="إغلاق" style={styles.close}>
+              <Pressable
+                disabled={busy}
+                onPress={stay}
+                accessibilityRole="button"
+                accessibilityLabel="إغلاق"
+                style={({ pressed }) => [styles.close, pressed && { opacity: 0.6 }]}
+              >
                 <X size={20} color={c.inkSoft} />
               </Pressable>
             </View>
@@ -199,7 +209,7 @@ export function ProfitLeave({ item, dirty, name, amount, reason, source, commit,
               disabled={busy}
               accessibilityRole="button"
               onPress={() => void finish(false)}
-              style={{ minHeight: 44, justifyContent: "center", alignItems: "center" }}
+              style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", alignItems: "center", opacity: pressed ? 0.65 : 1 })}
             >
               <Txt tone="soft" kind="small" style={{ fontFamily: font.bold, color: c.inkSoft }}>
                 الخروج دون حفظ
@@ -208,6 +218,7 @@ export function ProfitLeave({ item, dirty, name, amount, reason, source, commit,
           </ScrollView>
         </View>
       </View>
+      <ToastLayer />
     </Modal>
   );
 }

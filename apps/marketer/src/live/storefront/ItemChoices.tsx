@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { View, Pressable, StyleSheet, useWindowDimensions } from "react-native";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import { ProfitGesture } from "./ProfitGesture";
 import Animated, { useAnimatedStyle, withTiming, Easing } from "react-native-reanimated";
 import { Heart, Flame, Scale, TriangleAlert } from "lucide-react-native";
 import { useReduceMotion } from "@naturecare/ui";
@@ -90,21 +90,13 @@ export function ItemChoices({
     }
     haptic();
   }
-  const pan = usePanGesture({
-    enabled: !busy && rates.length === 3 && w > 0,
-    activeOffsetX: [-5, 5],
-    failOffsetY: [-8, 8],
-    maxPointers: 1,
-    onActivate: (e) => {
+  function move(x: number, start: boolean) {
+    if (start) {
       last.current = i;
       changed.current = false;
-      pick(indexForX(e.x, w), true);
-    },
-    onUpdate: (e) => pick(indexForX(e.x, w), true),
-    onDeactivate: (e) => {
-      if (!e.canceled) pick(indexForX(e.x, w), true);
-    },
-  });
+    }
+    pick(indexForX(x, w), true);
+  }
   if (rates.length !== 3)
     return (
       <Txt kind="caption" tone="soft">
@@ -114,7 +106,7 @@ export function ItemChoices({
   const top = useSmall ? 21 : 25;
   return (
     <View style={{ marginTop: useSmall ? 1 : 3 }}>
-      <GestureDetector gesture={pan} touchAction="pan-y" userSelect="none">
+      <ProfitGesture enabled={!busy && w > 0} move={move}>
         <View
           collapsable={false}
           testID="profit-slider"
@@ -149,7 +141,7 @@ export function ItemChoices({
                 accessibilityState={{ selected: k === i, disabled: !!busy }}
                 disabled={busy}
                 onPress={() => pick(k)}
-                style={{ flex: 1, alignItems: "center", paddingTop: top - 14 }}
+                style={({ pressed }) => ({ flex: 1, alignItems: "center", paddingTop: top - 14, opacity: pressed ? 0.65 : 1 })}
               >
                 <View
                   style={{
@@ -201,7 +193,7 @@ export function ItemChoices({
             </Animated.View>
           )}
         </View>
-      </GestureDetector>
+      </ProfitGesture>
       <Animated.View
         key={String(active)}
         style={

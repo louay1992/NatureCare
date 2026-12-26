@@ -1169,6 +1169,22 @@ const server = http.createServer((q, r) => {
   await page.getByTestId("profit-discard").click();
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
   assert.equal(await profit.inputValue(), "0", "a profit chosen for one addition is not her saved price");
+  // Saving is an explicit action. Verify a real drag (including release), the exit action and re-entry.
+  const profitRail = page.getByTestId("profit-slider");
+  await profitRail.scrollIntoViewIfNeeded();
+  const bounds = await profitRail.boundingBox();
+  await page.mouse.move(bounds.x + bounds.width * 0.875, bounds.y + 21);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.375, bounds.y + 21, { steps: 10 });
+  await page.mouse.up();
+  assert.equal(await profit.inputValue(), "3150", "the slider stays at the released stop");
+  assert.equal(savedProfit.p1, undefined);
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByTestId("profit-save-exit").click();
+  await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
+  await page.getByLabel("ربحكِ محفوظ", { exact: true }).waitFor();
+  assert.equal(await profit.inputValue(), "3150");
+  assert.equal(savedProfit.p1, 3150);
   await profit.fill("5000");
   assert.equal(await page.getByRole("button", { name: "عن المنتج", exact: true }).getAttribute("aria-expanded"), "true");
   await addToCart.click();
@@ -1177,7 +1193,7 @@ const server = http.createServer((q, r) => {
   assert.ok(await added.isDisabled(), "the confirmed add cannot run twice");
   await page.getByRole("button", { name: "عرض السلة", exact: true }).click();
   await page.getByTestId("profit-discard").click();
-  assert.equal(savedProfit.p1, undefined, "cart changes must not publish the item price");
+  assert.equal(savedProfit.p1, 3150, "cart changes must not publish the item price");
   await page.waitForSelector("text=إتمام الطلب");
   await page.waitForTimeout(500); await shot("05-cart");
   const checkout = page.getByRole("button", { name: "إتمام الطلب", exact: true });
