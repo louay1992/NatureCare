@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Catalog, Product } from "../src/live/model.ts";
-import { copyName, customersDesk, expected, idleReason, keptText, openingDraft, outside, ratesOf, readRate, sellerCards, sellerUnits, teamCards, teamDesk,
+import { selectStop,customBase,editRate,chosenPins,copyName, customersDesk, expected, idleReason, keptText, openingDraft, outside, ratesOf, readRate, sellerCards, sellerUnits, teamCards, teamDesk,
   teamRule, tierOf, tierRows, tierText, checkSellerDesk, checkTeamDesk, type SellerDesk, type TeamBook } from "../src/live/pricing/desk.ts";
 
 const LIMITS = [1000, 2000, 3000, 4000, 5000];
@@ -140,4 +140,32 @@ test("missing plans are said, never invented", () => {
 test("a copy has a free name that fits", () => {
   assert.equal(copyName("ربيع", ["نسخة من ربيع"], 40), "نسخة من ربيع 2");
   assert.equal(Array.from(copyName("ا".repeat(60), [], 40)).length, 40);
+});
+
+test("the first keystroke detaches the draft, a preset stays pristine and the fourth stop restores the draft",()=>{
+ const d=open(desk(),catalog([item("a",1200)])),p=d.plans[1],initial=openingDraft(d);
+ const own=editRate(initial,"1",1,"٧٫٥"),original=selectStop(own,"1"),again=selectStop(original,"custom");
+ assert.equal(own.plan,"custom");
+ assert.equal(customBase(again),"1");
+ assert.equal(tierRows(d,p,again.edits["1"])[1].value,7.5);
+ assert.equal(tierRows(d,p)[1].value,11);
+ assert.equal(again.plan,"custom");
+ assert.equal(customBase(editRate(selectStop(again,"2"),"2",0,"")),"2");
+ assert.deepEqual(initial.edits,{});
+});
+test("pin review only quotes her scope and respects offers, limits, custom amounts and equal-price releases",()=>{
+ const c=catalog([item("a",1000),item("b",1200),item("c",1200,{category_id:"hair"}),item("d",950,{offer:{} as Product["offer"]})]);
+ const d=open(desk({prefs:{a:[120,true,"1",1000,"custom"],b:[0,true,"2"],c:[9,true,"3"],d:[4,true,"4",1000]}}),c,"skin");
+ const p=d.plans[1],rows=d.pins!(p),selected=chosenPins(rows,new Set(["a","c","d"]));
+ assert.deepEqual(rows.map(x=>x.id),["a","b","d"]);
+ assert.deepEqual(selected,{a:["1",1120,1120]});
+ assert.equal(d.outcome(p).count,0);
+ assert.equal(d.outcome(p,selected).count,1);
+ assert.equal(d.outcome(p,selected).kept.pinned,2,"both the unselected and offer-protected pins remain");
+ assert.equal(d.outcome(p).count,0);
+});
+test("a team category lock cannot be bypassed by selecting a product",()=>{
+ const d=teamDesk(team({locked_categories:["skin"]}),""),p=d.plans[1];
+ assert.deepEqual(chosenPins(d.pins!(p),new Set(["a","b","c"])),{});
+ assert.equal(d.outcome(p,{c:[1650,1665]}).count,0);
 });

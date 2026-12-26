@@ -1195,8 +1195,18 @@ def _():
         type_into_id("pricing-rate-%d" % tier, value)
         hide_keyboard()
 
+    def keep_pin(before):
+        # A plan and a saved template both wait for an explicit decision.
+        find_id("pin-keep", exact=True, timeout=35)
+        verify_pricing(data, 10, before, 227, pinned=True, shampoo_rate="10.5")
+        assert psql(history) == old, "opening a pin review must never reprice an order"
+        tap_fixed("pin-keep")
+        tap_fixed("pin-done", timeout=40)
+
     def apply(*expected, **pins):
         tap_fixed("pricing-apply")
+        if pins.get("pinned"):
+            keep_pin(114)
         wait_pricing(data, *expected, **pins)
         assert psql(history) == old, "a historical order price snapshot changed"
         # The gallery comes back in its own place, with the tools under the banner.
@@ -1263,6 +1273,7 @@ def _():
     find("Skin rates", exact=True, timeout=30)
     shot("44e-templates")
     tap_id("pricing-use-" + template, timeout=30, exact=True)
+    keep_pin(112)
     wait_pricing(data, 10, 114, 227, pinned=True, shampoo_rate="10.5")
     find_id("prices-help", timeout=35)
     assert psql(history) == old, "a historical order price snapshot changed"

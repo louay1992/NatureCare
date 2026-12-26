@@ -243,6 +243,13 @@ async function journey(browser, kind, existing = false) {
       await id("pricing-plan-2").click();
       assert.match(await id("pricing-summary").innerText(),/سيتغيّر سعر 5199 منتجاً/);
       await id("pricing-apply").click();
+      await id("pin-keep").waitFor();
+      assert.equal(desk.writes.length,0,"reviewing a pinned price never writes before confirmation");
+      await snap("pins");
+      await id("pin-keep").click();
+      await id("pin-done").waitFor();
+      assert.equal(profits.sku2,0,"keeping the pin leaves its zero profit intact");
+      await id("pin-done").click();
       await id("customer-undo").waitFor();
       assert.equal(desk.writes.length,1);
       await snap("applied");

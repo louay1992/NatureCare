@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { Svg, Defs, LinearGradient, Stop, Path, Circle } from "react-native-svg";
+import { Svg, Defs, LinearGradient, Stop, Path, Rect, Circle } from "react-native-svg";
 import { useReduceMotion } from "@naturecare/ui";
 
 // Original 48-unit paths, colour stops, timing and particle trajectories of the approved slider.
@@ -53,6 +53,20 @@ function Art({ index, still, id }: { index: number; still: boolean; id: string }
       </LinearGradient>
     </Defs>
   );
+  if (index === 4) return <>
+    <Svg {...frame}>
+      <Rect x={7} y={7} width={32} height={35} rx={8} fill="#b995ed"/>
+      <Rect x={10} y={10} width={26} height={28} rx={6} fill="#fff"/>
+      <Path d="M15 17h12M15 23h6" stroke="#b995ed" strokeLinecap="round" strokeWidth={3}/>
+    </Svg>
+    <Animated.View style={[fill,!still&&{animationName:{
+      from:{transform:[{translateX:4},{translateY:-4},{rotate:"15deg"}]},
+      "40%":{transform:[{translateX:-3},{translateY:3},{rotate:"-8deg"}]},
+      "80%":{transform:[{translateX:2},{translateY:-2},{rotate:"4deg"}]},
+      to:transform(1)},animationDuration:650}]}>
+      <Svg {...frame}><Path fill="#7449b3" d="M17 33l2-8L36 8q2-2 4 0l3 3q2 2 0 4L26 32Z"/><Path d="M34 11l6 6" stroke="#e9c2ff" strokeWidth={3}/></Svg>
+    </Animated.View>
+  </>;
   if (index === 1)
     return (
       <Animated.View style={[fill, !still && flame]}>
@@ -165,7 +179,7 @@ function Burst({ index, color }: { index: number; color: string }) {
     <View style={fill}>
       {ring(index === 2 ? 730 : 0, fire ? 820 : 750, fire ? 1.58 : 1.45)}
       {(index === 0 || warning) && ring(warning ? 370 : 450, 810, 1.43)}
-      {Array.from({ length: [0, 14, 2, 6][index] }, (_, k) => {
+      {Array.from({ length: [0, 14, 2, 6, 0][index] }, (_, k) => {
         const side = k % 2 ? -1 : 1,
           angle = warning ? 20 * (Math.floor(k / 2) - 1) : 0;
         const x = side * (fire ? 21 + 9 * (k % 4) : 25),

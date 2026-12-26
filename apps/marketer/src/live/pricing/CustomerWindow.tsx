@@ -66,9 +66,10 @@ export default function CustomerWindow({ owner, catalog, category, start, hint, 
         {room || !view.data ? (
           <PricingRoom key={hint && !view.data ? "waiting" : "room"} journey={journey} start={room ?? "desk"} plan={plan}
             said={hint && view.data && !plan ? { tone: "info", message: "تغيّرت خطط الإدارة بعد هذا الاقتراح. هذه الخطط الحالية." } : undefined} scope={safeScope} onScope={at=>{include(null);setScope(at);}} backRef={inside} onClose={leaveRoom}
+            onUndo={ticket=>{if(store.get().data?.undo?.ticket===ticket)undo();else toast.show({meaning:"attention",title:"انتهت مهلة التراجع"})}}
             onApplied={answer => {
               close();
-              keepNotice(seller, toast.show({ meaning: "done", title: changedText(answer.count ?? 0), durationMs: 6000,
+              keepNotice(seller, toast.show({ meaning: "done", title: answer.changed_products===0?"تمّ تحديث التثبيت":changedText(answer.changed_products??answer.count ?? 0), durationMs: 6000,
                 message: answer.saved ? "وحُفظ القالب. الأسعار الجديدة ظهرت في متجركِ." : "الأسعار الجديدة ظهرت في معرضكِ ومتجركِ.",
                 ...(answer.ticket && { action: { label: "تراجع", onPress: undo } }) }));
             }} />

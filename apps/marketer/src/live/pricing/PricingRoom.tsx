@@ -8,11 +8,14 @@ import { duration } from "@naturecare/ui/src/motion";
 import { useNotify } from "../../design/Feedback";
 import { space } from "../../design/tokens";
 import { Problem } from "../supervisor/parts";
-import { copyName, openingDraft, outside, type Auto, type Bound, type Card, type Desk, type Draft } from "./desk.ts";
+import { copyName, openingDraft, outside, type Auto, type Bound, type Card, type Desk, type Draft,type Releases,type Tiers } from "./desk.ts";
 import { PlanDesk, ScopePicker, type Notice, type Ready } from "./PlanDesk";
 import type { Answer, Backend, Save, Taken } from "./service.ts";
 import type { PricingStore, Result } from "./store.ts";
 import { TemplateLibrary } from "./TemplateLibrary";
+import {PinReview,PlanReceipt,type Review,type Receipt} from "./PinReview";
+import {planStops} from "./PlanSlider";
+import {ThemeProvider,useAppearance} from "../../design/Theme";
 import { PageHead } from "./Window";
 
 export type Journey<Data> = {
@@ -34,8 +37,8 @@ type Page = { k: "library" } | { k: "desk"; from?: Card; create?: boolean } | { 
 const drafts = new Map<string, Draft>();
 const keep = (key: string, draft: Draft) => { drafts.set(key, draft); };
 
-export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, onApplied, onClose, backRef }: {
-  journey: Journey<Data>; start: Start;
+export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, onApplied, onClose, backRef,onUndo }: {
+  onUndo?:(ticket:string)=>void; journey: Journey<Data>; start: Start;
   /** The plan to open on, from a suggestion elsewhere in the app. Nothing is applied before her tap. */
   plan?: string;
   /** What she is told as it opens. */
@@ -48,6 +51,10 @@ export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, 
   const view = useSyncExternalStore(store.subscribe, store.get, store.get);
   const { data, busy, checking, unsure } = view;
   const notify = useNotify(), toast = useToast();
+  const appearance=useAppearance();
+  const [night,toggle]=useState(appearance.theme==="night");
+  const [review,setReview]=useState<Review>();
+  const [receipt,setReceipt]=useState<Receipt>();
   const [stack, setStack] = useState<Page[]>([{ k: start }]);
   const [returning, setReturning] = useState(false);
   const page = stack[stack.length - 1];
@@ -122,12 +129,18 @@ export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, 
       default: return warn("تغيّر هذا القالب من جهاز آخر. حدّثناه الآن.");
     }
   };
-  const applied = (r: Result<Data>, from: Desk, id: string) => {
+  const applied = (r: Result<Data>, from: Desk, id: string,reviewed?:{name:string;total:number}) => {
     notify(true);
     drafts.delete(draftKey);
     if (!alive.current) { onApplied(r, from); return; }
     leaving.current = true;
     setDone(id);
+    if(reviewed){
+      const ticket=r.ticket;
+      setReceipt({answer:r,name:reviewed.name,remaining:Math.max(0,reviewed.total-(r.released??0)),close:()=>onApplied(r,from),
+        undo:ticket&&onUndo?()=>{onClose();onUndo(ticket)}:undefined});
+      return;
+    }
     // The check is drawn in the button as the screen begins to give way to the new prices.
     setTimeout(() => onApplied(r, from), duration.pop);
   };
@@ -150,20 +163,38 @@ export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, 
     } catch (e) { fail(e); }
   };
 
+  // The dialog owns no pricing state. Until its final action the store and the
+  // backend have received nothing. Bind the exact version and both quoted prices.
+  const confirmPins=(from:Desk,tiers:Tiers,title:string,save:boolean,inspect:boolean,run:(selected:Releases,reviewed?:{name:string;total:number})=>void)=>{
+    if(store.get().busy||store.get().unsure||leaving.current)return;
+    const items=from.pins?.(tiers)??[];
+    if(!items.length){run({});return}
+    Keyboard.dismiss();
+    setReview({items,name:title,count:from.outcome(tiers).products,save,inspect,scope:from.scopes.find(s=>s.id===from.scope)?.name??"",commit:pins=>{
+      setReview(undefined);
+      if(store.get().data!==data){setNotice({tone:"warning",message:"تغيّرت الأسعار. راجعي المثبّتات من جديد."});return}
+      run(pins,{name:title,total:items.length})
+    }})
+  };
   const applyCard = (chosen: Card) => {
     if (!data || !desk) return;
     const own = chosen.category === undefined ? desk : journey.desk(data, chosen.category ?? "");
     if (outside(own, chosen).length) { go({ k: "desk", from: chosen }); setNotice({ tone: "warning", message: "تغيّرت الحدود المسموحة منذ حفظ القالب. صحّحي النسبة المعلّمة فقط." }); return; }
-    const op = randomUUID(), plan = { limits: chosen.limits, values: chosen.values }, outcome = own.outcome(plan);
-    void send("apply", () => backend.apply(data, own, { op, plan, base: null, template: { id: chosen.id, version: chosen.version }, outcome }),
-      r => r.status === "ok" ? applied(r, own, chosen.id) : explain(r, chosen), chosen.id);
+    const plan = { limits: chosen.limits, values: chosen.values };
+    confirmPins(own,plan,chosen.name,false,false,(releases,reviewed)=>{
+      const op=randomUUID(),outcome=own.outcome(plan,releases);
+      void send("apply", () => backend.apply(data, own, { op, plan, base: null, template: { id: chosen.id, version: chosen.version }, outcome,releases }),
+        r => r.status === "ok" ? applied(r, own, chosen.id,reviewed) : explain(r, chosen), chosen.id);
+    });
   };
 
-  const sendDesk = ({ plan, base, outcome, name: label }: Ready, saveOnly = false) => {
+  const sendDesk = ({ plan, base, name: label,custom }: Ready, saveOnly = false,inspect=false) => {
     if (!data || !pageDesk) return;
     const from = pageDesk, editing = page.k === "edit" ? page.card : undefined;
     const save: Save | null = label === null ? null
       : { id: editing?.id ?? saveId, name: label, ...(editing && { version: cards.find(c => c.id === editing.id)?.version ?? editing.version }), ...(replacing && { replace: replacing.id }) };
+    const commit=(releases:Releases,reviewed?:{name:string;total:number})=>{
+    const outcome=from.outcome(plan,releases);
     if (editing || saveOnly || (save && !outcome.count)) {
       void send("save", () => backend.save(data, from, plan, save!), r => {
         if (r.status !== "ok") return explain(r);
@@ -176,7 +207,10 @@ export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, 
       return;
     }
     const op = randomUUID(), kept = card && !save && draft.plan === "template" && String(plan.values) === String(card.values) ? { id: card.id, version: card.version } : null;
-    void send("apply", () => backend.apply(data, from, { op, plan, base, template: kept, save, outcome }), r => r.status === "ok" ? applied(r, from, "desk") : explain(r));
+    void send("apply", () => backend.apply(data, from, { op, plan, base, template: kept, save, outcome,releases }), r => r.status === "ok" ? applied(r, from, "desk",reviewed) : explain(r));
+    };
+    if(editing||saveOnly)commit({});
+    else confirmPins(from,plan,custom?"مخصّص":planStops(from).find(p=>p.key===base)?.name??card?.name??"مخصّص",!!save,inspect,commit);
   };
 
   const update = async (chosen: Card, save: Save, message: string) => {
@@ -211,7 +245,7 @@ export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, 
   );
   const nameProblem = taken && `لديكِ قالب باسم «${taken.name}». غيّري الاسم أو استبدليه.`;
   return (
-    <ScreenTransition kind={returning ? "slideBack" : "slideIn"} transitionKey={stack.length + page.k} initial={false} duration={duration.enter}>
+    <ThemeProvider value={{...appearance,theme:night?"night":appearance.theme==="night"?"nature":appearance.theme}}><ScreenTransition kind={returning ? "slideBack" : "slideIn"} transitionKey={stack.length + page.k} initial={false} duration={duration.enter}>
       {page.k === "library" ? (
         <TemplateLibrary title={journey.title} cards={cards} now={now} auto={journey.auto?.(data)} notice={notice}
           scope={cards.some(c => c.category === undefined) ? <ScopePicker desk={desk} busy={!!busy} onScope={onScope} /> : undefined}
@@ -230,9 +264,11 @@ export function PricingRoom<Data>({ journey, start, plan, said, scope, onScope, 
       ) : (
         <PlanDesk key={draftKey} desk={pageDesk} source={card} draft={draft} onDraft={setDraft} name={name} onName={rename}
           nameProblem={nameProblem} onReplace={taken && (() => { setReplacing(taken); setTaken(undefined); })} nameHint={replacing && `سيحلّ محلّ «${replacing.name}» القديم عند الحفظ. أسعاركِ الحالية لا تتأثّر بذلك.`} nameLimit={nameLimit} limits={limits} notice={notice} busy={!!busy} locked={unsure} done={!!done} checking={checking}
-          hidden={journey.hidden} editing={page.k === "edit"} creating={page.k === "desk" && page.create} onScope={id => { clean(); onScope(id); }} onSend={sendDesk} onBack={leave} />
+          hidden={journey.hidden} editing={page.k === "edit"} creating={page.k === "desk" && page.create} onScope={id => { clean(); onScope(id); }} onTheme={()=>toggle(v=>!v)} onLibrary={page.k==="desk"&&!page.create&&!card&&stack.length===1?()=>go({k:"library"}):undefined} onSend={sendDesk} onBack={leave} />
       )}
     </ScreenTransition>
+    {review&&<PinReview review={review} close={()=>setReview(undefined)} hidden={journey.hidden}/>}
+    {receipt&&<PlanReceipt value={receipt}/>}</ThemeProvider>
   );
 }
 

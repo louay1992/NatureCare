@@ -284,3 +284,26 @@ test('custom amounts are excluded by default and restored with their source on u
   assert.equal(undo.prefs[sku][0],2);
  }
 });
+
+test('reviewing pins is atomic, scoped, replayable and reversible for both seller roles',async t=>{
+ const c=await seller(t,'rpa');
+ for(const who of ['m1','sup']){
+  const base=who==='m1'?110:100,plan=rates(10,9,8,7,6,5);
+  await c.apply(plan,{},who);
+  const a=id(1),b=id(4),pinned=await c.call(who,'select seller_pin_prices($1::uuid[],true)',[[a,b]]);
+  const [amount,,version]=pinned.prefs[a];
+  const expect={count:1,products:1,before:amount,after:0,high:0};
+  const request={op:randomUUID(),expect,release_pins:{[a]:[version,base+amount,base]}};
+  const run=extra=>c.apply(rates(0,0,0,0,0,0),{...request,...extra},who);
+  for(const bad of [{scope:randomUUID()},{release_pins:{[a]:['stale',base+amount,base]}},{release_pins:{[a]:[version,base+amount,base+1]}},{expect:{...expect,count:0}}]){
+   const no=await run(bad);assert.equal(no.status,'changed');assert.deepEqual(no.prefs,pinned.prefs);
+  }
+  const done=await run({});
+  assert.deepEqual([done.status,done.released,done.changed_products,done.prefs[a].slice(0,2),done.prefs[b]],['ok',1,1,[0,false],pinned.prefs[b]]);
+  assert.equal((await run({})).replayed,true);
+  const back=await c.undo(done.ticket,randomUUID(),who);
+  assert.deepEqual(back.prefs[a].slice(0,2),[amount,true]);
+  const same=await c.apply(plan,{expect:{...expect,after:amount},release_pins:{[a]:[back.prefs[a][2],base+amount,base+amount]}},who);
+  assert.deepEqual([same.status,same.changed_products,same.released,same.prefs[a][1]],['ok',0,1,false]);
+ }
+});
