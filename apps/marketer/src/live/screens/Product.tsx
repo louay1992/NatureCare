@@ -33,6 +33,7 @@ import { clearanceOf, productDelivery, productHalf } from "../storefront/dealOff
 import { rankingTags } from "../storefront/catalogue";
 import { ProductShare } from "./ProductShare";
 import { Gallery } from "../storefront/Gallery";
+import { ItemConnected, type PricingAccount } from "../pricing/ItemConnected";
 import { PriceCard } from "../storefront/PriceCard";
 import { customerPriceRange, type PriceDisplay } from "../storefront/pricing";
 import { useOfferTime } from "../storefront/useHomeRails";
@@ -70,13 +71,13 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
   const [saved, setSaved] = useState("");
   // She changed the quantity here: free pieces that appear now play their arrival (not those already there on open).
   const [touched, setTouched] = useState(false);
-  // Another option chosen (same price, same caps): the typed profit stays; the quantity follows that option's cart line.
+  // Each option restores its own cart or saved amount.
   // Adjusted while rendering (React's pattern for state that follows a prop), not in an effect.
   const [shownId, setShownId] = useState(product.id);
   if (shownId !== product.id) {
     setShownId(product.id);
     setSubmitError(""); setSaved("");
-    if (current) setQty(current.qty);
+    setProfit(undefined); setQty(current?.qty ?? 1);
   }
   useEffect(() => { submitted.current = false; }, [product.id]);
   // A free-piece offer (phase 5): the paid pieces of a bundle are a normal sale with her profit (owner, 7 December 2026);
@@ -120,7 +121,7 @@ type Purchase = Omit<ReturnType<typeof usePurchase>, "source">;
 
 /** A family's option (product options, phase 3): the one chosen drives the images, the stock and the cart line (the
  *  option's own id, «العنوان · القيمة»). A single product is its own «option». */
-function useOption(card: Product, cart: Item[] | undefined, current: Item | undefined) {
+function useOption(card: Product, cart: Item[] | undefined, current: Item | undefined, pricing?: PricingAccount) {
   const options = familyOptions(card);
   const [chosen, setChosen] = useState(() => initialOption(card, new Set((cart ?? []).map((i) => i.product_id)))?.id);
   const changed = useRef(false);
@@ -130,7 +131,11 @@ function useOption(card: Product, cart: Item[] | undefined, current: Item | unde
     options, chosen, active, changed,
     line: option ? cart?.find((i) => i.product_id === option.id) : current,
     out: !!option && !optionAvailable(option),
-    choose: (id: string) => { changed.current = true; setChosen(id); },
+    choose: (id: string) => {
+      if (id === chosen) return;
+      const go = () => { changed.current = true; setChosen(id); };
+      if (!pricing?.guard.current?.(go)) go();
+    },
   };
 }
 
@@ -153,31 +158,30 @@ type SalesProps = {
   priceDisplay: PriceDisplay;
   profitMap?: Record<string, number>;
   remembered?: number;
-  /** Her saved price of this piece, read-only (pricing/CustomerPricing): it changes in her gallery alone. */
-  savedPrice?: (product: Product, deal: boolean) => React.ReactNode;
+  savedPrice?: PricingAccount;
   refreshPrice: () => void;
 };
 
-function Terms({ product, hideAmounts, purchase, remembered, savedPrice, refreshPrice }: { product: Product; hideAmounts: boolean; purchase: Purchase; remembered?: number; savedPrice: SalesProps["savedPrice"]; refreshPrice: () => void }) {
+function Terms({ product, hideAmounts, purchase, savedPrice, refreshPrice }: { product: Product; hideAmounts: boolean; purchase: Purchase; savedPrice: SalesProps["savedPrice"]; refreshPrice: () => void }) {
   const styles = useStyles();
   const now = useOfferTime();
   if (expiredDiscount(product, now)) return <Banner tone="warning" message={priceRefreshMessage} action={{ title: "تحديث السعر", onPress: refreshPrice }} />;
   // The most one order may take: the product's limit, the offer's per-order limit and the pieces left of the offer.
   const limit = offerQty(product, now);
   const max = limit.max;
-  const deal = liveOffer(product, now);
   const { line, unit, problem, free } = purchase.preview;
+  const deal = liveOffer(product, now);
   const bundle = !!free?.bundle;
   const quantityInvalid = purchase.qty > max;
+  const priceProps={product,qty:purchase.qty,value:purchase.profit,onChange:purchase.setProfit,
+    preview:{unit,profit:line?.profit,total:purchase.preview.total,problem},inCart:!!purchase.saved,hideAmounts,
+    note:purchase.clampNote,bundle,quantityInvalid};
   return (
     <>
       {/* The price first (owner's brief, 7 December 2026): what the customer pays for one piece, her profit typed inside
           the equation, before the quantity. */}
       {purchase.modal}
-      <PriceCard product={product} qty={purchase.qty} value={purchase.profit} onChange={purchase.setProfit}
-        preview={{ unit, profit: line?.profit, total: purchase.preview.total, problem }} remembered={remembered} hideAmounts={hideAmounts}
-        note={purchase.clampNote} bundle={bundle} quantityInvalid={quantityInvalid}
-        footer={savedPrice?.(product, !!deal)} />
+      {savedPrice ? <ItemConnected key={savedPrice.owner+product.id} {...priceProps} account={savedPrice}/> : <PriceCard {...priceProps}/>}
       <View style={styles.quantity}>
         <View style={styles.flex}>
           <Txt kind="heading">الكمية</Txt>
@@ -223,7 +227,7 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   closeRef?: React.MutableRefObject<(() => void) | null> }) {
   const styles = useStyles();
   const color = usePalette();
-  const pick = useOption(card, cart, cardLine);
+  const pick = useOption(card, cart, cardLine, savedPrice);
   const product = pick.active, current = pick.line;
   const remembered = profitMap ? profitMap[product.id] : fallbackProfit;
   const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out, hideAmounts);
@@ -233,7 +237,8 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
   const free = productFree(product, now);
   const theme = useUITheme();
   return (
-    <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close} closeRef={closeRef} footer={<>
+    <Sheet title={current ? "تعديل المنتج في السلة" : "إضافة سريعة"} onClose={close} closeRef={closeRef}
+      holdClose={() => !!savedPrice?.guard.current?.(() => closeRef?.current ? closeRef.current() : close())} footer={<>
       <Row label="إجمالي الزبون" value={purchase.preview.total == null ? "—" : formatMoney(purchase.preview.total)} strong />
       <Button title={pick.out ? "نفد حالياً" : purchase.saved || (current ? "تحديث السلة" : "أضيفي إلى السلة")} completed={!!purchase.saved}
         disabled={!purchase.preview.line || pick.out} onPress={purchase.submit} />
@@ -265,7 +270,7 @@ export function QuickProduct({ product: card, current: cardLine, cart, save, hid
         </View>
       </View>
       <OptionChoice card={card} pick={pick} />
-      <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} savedPrice={savedPrice} refreshPrice={refreshPrice} />
+      <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} savedPrice={savedPrice} refreshPrice={refreshPrice} />
       {!!purchase.submitError && <Banner tone="danger" message={purchase.submitError} />}
     </Sheet>
   );
@@ -292,7 +297,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const color = usePalette();
   const reduced = useReduceMotion();
   // A family: the chosen option is the product shown and sold; the card keeps the title, the favourite and the links.
-  const pick = useOption(card, cart, cardLine);
+  const pick = useOption(card, cart, cardLine, savedPrice);
   const product = pick.active, current = pick.line;
   const remembered = profitMap ? profitMap[product.id] : fallbackProfit;
   const { source, ...purchase } = usePurchase(product, current, remembered, save, pick.out, hideAmounts);
@@ -492,7 +497,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
           <Txt kind="small" tone="soft" style={styles.flex}>{deliveryNote()}</Txt>
         </View>}
         {!!ended && <Banner tone="warning" message={ended} />}
-        <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} remembered={remembered} savedPrice={savedPrice} refreshPrice={refreshPrice} />
+        <Terms product={product} purchase={purchase} hideAmounts={hideAmounts} savedPrice={savedPrice} refreshPrice={refreshPrice} />
         {askAssistant?.(product.id)}
         <SellHelper key={product.id} product={product} related={related} now={now}
           disabled={priceExpired || pick.out} hidden={hideAmounts} amount={purchase.preview.line?.profit}
