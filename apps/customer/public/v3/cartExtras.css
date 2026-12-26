@@ -3,7 +3,7 @@
 .nc-cartPanel .v3 #screen{min-height:100%}
 .nc-cartPanel .v3 #screen.nc-filled{padding-bottom:22px}
 .v3.nc-cartFootWrap{flex:none}
-.v3.nc-cartFootWrap.nc-aboveTabs{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.v3.nc-cartFootWrap.nc-aboveTabs{padding-bottom:calc(119px + env(safe-area-inset-bottom))}
 .v3.nc-cartFootWrap #foot{position:relative;inset:auto}
 .v3 .nc-foot .cartCost{flex:1 0 auto}
 .v3 .nc-foot .primary{min-width:0;overflow-wrap:anywhere}

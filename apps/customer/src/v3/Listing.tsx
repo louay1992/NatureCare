@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@naturecare/ui/src/Toast";
-import { catalogOf, fold, type Entry } from "../catalog";
+import { catalogOf, type Entry } from "../catalog";
 import { useCategories } from "../CategoryRail";
 import { FilterSheet, filterWords, filtersOf, noFilters } from "../FilterSheet";
 import { changeSection, filterCount, filterEntries, otherSizes, search, sortEntries, suggest } from "../find";
@@ -9,31 +9,24 @@ import { sectionEntries } from "../home";
 import { pictureOf, SORT_LABELS, type OpenStore } from "../model";
 import type { StoreView } from "../route";
 import { Grid, n, Picture, type Shop } from "./Catalog";
+import { NextBatch } from "./NextBatch";
 import { I } from "./I";
 
-const labels = ["الأسنان","الشمس","التنظيف","السيرومات","الكريمات","المجموعات","الشعر","المكياج","الجسم","المكمّلات","الوزن","عناية خاصّة","الصحة","العروض","الكل"];
-const order = [3,4,6,1,7,2,8,5,0,9,10,11,12];
-const categoryWords = ["أسنان","الشمس","تنظيف","سيرومات","كريمات","مجموعات","الشعر","مكياج","الجسم","مكملات","الوزن","الخاصة","الصحة"].map(fold);
-export type Category = { id: string; name: string; short: string; count: number; pos: number; image?: string; target: StoreView };
+export type Category = { id: string; name: string; count: number; image?: string; target: StoreView };
 export function useTiles(store: OpenStore) {
   const catalog = catalogOf(store.products);
   const items = useCategories(store, catalog);
   return useMemo(() => {
-    const categories: Category[] = items.map((item) => {
-      const pos = categoryWords.findIndex((w) => fold(item.name).includes(w));
-      return { ...item, short: labels[pos] ?? item.name, pos, target: { cat: item.id } };
-    });
-    if (!store.category_order.length) categories.sort((a, b) => (a.pos < 0 ? 99 : order.indexOf(a.pos)) - (b.pos < 0 ? 99 : order.indexOf(b.pos)));
-    const featured: Category[] = [{ id: "all", name: "كل المنتجات", short: labels[14], count: catalog.entries.length, pos: 14, target: { sec: "all" } }];
+    const rail = items.map(item => ({ ...item, target: { cat: item.id } }));
+    const featured: Category[] = [{ id: "all", name: "كل المنتجات", count: catalog.entries.length, target: { sec: "all" } }];
     const count = sectionEntries(store, catalog, "offers")?.entries.length;
-    if (count) featured.push({ id: "offers", name: "العروض", short: labels[13], count, pos: 13, target: { sec: "offers" } });
-    return { full: [...featured, ...categories], rail: [...categories, ...featured.slice().reverse()] };
+    if (count) featured.push({ id: "offers", name: "العروض", count, target: { sec: "offers" } });
+    return { full: [...featured, ...rail], rail };
   }, [store, items, catalog]);
 }
 export function Art({ tile }: { tile: Category }) {
-  const i = tile.pos;
-  return i < 0 ? <i className="art" style={{ backgroundImage: "none" }}><Picture uri={tile.image} /></i>
-    : <i className="art" aria-hidden="true" style={{ "--pos": ((i % 4) * 100 / 3) + "% " + (Math.floor(i / 4) * 100 / 3) + "%" } as React.CSSProperties} />;
+  return <i className="art" aria-hidden="true">{tile.target.cat ? <Picture uri={tile.image} />
+    : <I name={tile.id === "offers" ? "tag" : "grid"} size={28} />}</i>;
 }
 export function Title({ title, open, label = "عرض الكل" }: { title: string; open?: () => void; label?: string }) {
   return <div className="title"><h2>{title}</h2>{open && <button className="textlink" data-testid={"all-" + title} onClick={open}>{label}<I name="left" size={16} /></button>}</div>;
@@ -98,7 +91,7 @@ function Results({ shop, shown, place, restore }: { shop: Shop; shown: Entry[]; 
     setLimit(limit + 18);
   };
   return <><Grid entries={shown.slice(0, limit)} {...shop} test="store-results" />
-    {shown.length > limit && <button className="subtle wide space" onClick={show}>عرض المزيد</button>}</>;
+    {shown.length > limit && <NextBatch remaining={shown.length - limit} reveal={show} />}</>;
 }
 export function Listing(props: ListingProps) {
   const { store, view, setView, marks, province, filterOpen, filter, close, openArea, savedOnly, categories, restore } = props;
@@ -145,7 +138,7 @@ export function Listing(props: ListingProps) {
   return <>
     {categories && (!view.sec || ["all", "offers"].includes(view.sec)) && <div ref={rail} className="horizontal chips" data-testid="category-chips" id="categoryList">
       {categories.map((c) => <button className={"chip" + (c.id === selected ? " selected" : "")} onClick={() => switchSection(c.target)}
-        key={c.id} data-testid={"cat-" + c.id} aria-pressed={selected === c.id}>{c.short}</button>)}
+        key={c.id} data-testid={"cat-" + c.id} aria-pressed={selected === c.id}>{c.name}</button>)}
     </div>}
     <section id="results">
       {savedOnly && <small>محفوظة على هذا الجهاز فقط.</small>}
