@@ -3014,6 +3014,22 @@ function AppContent() {
           }} />;
       }
     }
+    if (overlay.kind === "cart")
+      return (
+        <CartForm closeRef={overlayClose} onClose={()=>setOverlay(null)}
+          note={saleNote} setNote={setSaleNote} giftId={saleGift} setGiftId={setSaleGift}
+          customize={configureSale} reload={loadSale}
+          stale={saleError||(!saleProducts?"بانتظار تحديث الأسعار والكميات":stockChanged?"تغيّر المخزون. حدّث السلة وراجع الكميات والأسعار قبل الإنشاء.":undefined)}
+          lines={cart}
+          tiers={saleTiers}
+          orderTiers={saleOrderTiers}
+          withProfit={prefs.privateProfit}
+          currency={currency}
+          readonly={model.readonly}
+          onChange={lines=>{setCart(lines);if(!lines.length){setSaleGift(null);setSaleNote("");}}}
+          onSubmit={submitSale}
+        />
+      );
     // The product edit owns its sheet: its bar, review buttons and leave question sit in the sheet's footer.
     if (overlay.kind === "edit")
       return (
@@ -3081,13 +3097,11 @@ function AppContent() {
               ? "سلة المنتجات"
                 : overlay.kind === "handoff"
                   ? "إسناد الطلب لكابتن آخر"
-                  : overlay.kind === "cart"
-                      ? "سلة البيع الخاص"
-                      : overlay.kind === "receipt"
-                        ? "إيصال التسليم"
-                  : overlay.priceMode === "direct"
-                    ? "تعديل أسعار المنتجات"
-                    : "طلب تعديل الإجمالي"
+                  : overlay.kind === "receipt"
+                    ? "إيصال التسليم"
+                    : overlay.priceMode === "direct"
+                      ? "تعديل أسعار المنتجات"
+                      : "طلب تعديل الإجمالي"
         }
         anchor={overlay.kind === "notifications" ? overlay.anchor : undefined}
         onClose={() => setOverlay(null)}
@@ -3154,20 +3168,6 @@ function AppContent() {
               setOverlay(n ? { kind: "details", order: n } : null);
             }}
             onClose={() => setOverlay(null)}
-          />
-        ) : overlay.kind === "cart" ? (
-          <CartForm
-            note={saleNote} setNote={setSaleNote} giftId={saleGift} setGiftId={setSaleGift}
-            customize={configureSale} reload={loadSale}
-            stale={saleError||(!saleProducts?"بانتظار تحديث الأسعار والكميات":stockChanged?"تغيّر المخزون. حدّث السلة وراجع الكميات والأسعار قبل الإنشاء.":undefined)}
-            lines={cart}
-            tiers={saleTiers}
-            orderTiers={saleOrderTiers}
-            withProfit={prefs.privateProfit}
-            currency={currency}
-            readonly={model.readonly}
-            onChange={lines=>{setCart(lines);if(!lines.length){setSaleGift(null);setSaleNote("");}}}
-            onSubmit={submitSale}
           />
         ) : (
           <PriceForm

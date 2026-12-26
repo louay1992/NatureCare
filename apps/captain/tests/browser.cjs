@@ -2315,6 +2315,24 @@ async function unfoldQuick(page, id) {
     await page.getByText("ربحك يتجاوز سقف مجموعة العناية اليومية", { exact: true }).waitFor();
     await page.getByTestId("cart-profit-p1").fill("2500");
     await page.getByTestId("cart-total").getByText("55,000 ل.س").waitFor();
+    const cartViewport = page.viewportSize();
+    // Keep the focused profit input and the unique total and action available
+    // when the usable height falls to that of a phone with its keyboard open.
+    await page.setViewportSize({ width: 320, height: 416 });
+    await page.getByTestId("cart-profit-p1").focus();
+    await page.waitForFunction(() => {
+      const inside = (id) => {
+        const el = document.querySelector('[data-testid="' + id + '"]');
+        const rect = el?.getBoundingClientRect();
+        return rect && rect.top >= 0 && rect.bottom <= innerHeight + 1 &&
+          rect.left >= 0 && rect.right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1;
+      };
+      return inside("cart-submit") && inside("cart-total") && inside("cart-footer");
+    });
+    assert.equal(await page.getByTestId("cart-submit").count(), 1);
+    await page.screenshot({path: path.join(out, "sale-cart-small.png")});
+    await page.setViewportSize(cartViewport);
+    await page.getByTestId("cart-profit-p1").blur();
     await page.screenshot({ path: path.join(out, "sale-cart.png") });
     await page.getByTestId("sale-quote").click();
     const publicQuote=page.getByTestId("customer-quote");
@@ -2914,6 +2932,31 @@ async function unfoldQuick(page, id) {
     await invSheet.getByText("«بعد الخامسة مساءً»", { exact: true }).waitFor();
     // The control names its own action («استلام الإيداع»), never the pickup's «تسليم».
     const invHold = invSheet.getByTestId("invest-confirm");
+    // A Playwright delay ends on the driver clock. A busy renderer can still have
+    // the three-second timer queued and the hold bar partly filled at mouseup.
+    const holdDeposit = async () => {
+      await page.waitForFunction(() => {
+        const panel = document.querySelector('[data-testid="invest-sheet"]');
+        return panel && getComputedStyle(panel).opacity === "1";
+      });
+      await invHold.hover();
+      assert.ok(await invHold.isEnabled());
+      const before = invCalls("captain_confirm_invest_deposit").length;
+      await page.mouse.down();
+      try {
+        // Keep the entire press in the browser's clock, then wait for the UI's
+        // actual completion cue. Never retry a press or send a confirmation here.
+        await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 3200)));
+        await page.waitForFunction(() => {
+          const fill = document.querySelector('[data-testid="invest-confirm"]')?.firstElementChild;
+          const transform = fill && getComputedStyle(fill).transform;
+          return transform && transform !== "none" && new DOMMatrixReadOnly(transform).a === 1;
+        }, null, { timeout: 5000 });
+        assert.equal(invCalls("captain_confirm_invest_deposit").length, before, "the full hold alone cannot collect cash before release");
+      } finally {
+        await page.mouse.up();
+      }
+    };
     await invHold.getByText("اضغط مطوّلًا لاستلام الإيداع", { exact: true }).waitFor();
     assert.equal(await invHold.getAttribute("aria-label"), "تأكيد استلام الإيداع بالضغط المطوّل");
     assert.doesNotMatch(inorm(await invSheet.innerText()), /تسليم/, "nothing in the deposit's sheet reads as a pickup delivery");
@@ -2921,7 +2964,7 @@ async function unfoldQuick(page, id) {
     await invHold.click({ delay: 300 });
     assert.equal(invest.confirms, 0, "a short press records nothing");
     assert.equal(invCalls("captain_confirm_invest_deposit").length, 0);
-    await invHold.click({ delay: 3200 });
+    await holdDeposit();
     // Success only after the server's receipt: requested, received, no difference, custody before and after.
     const invReceipt = invSheet.getByTestId("invest-receipt");
     await invReceipt.waitFor();
@@ -2980,7 +3023,7 @@ async function unfoldQuick(page, id) {
     // marked, and the confirm comes back only after «راجعت التعديل».
     await inv.getByTestId("invest-collect-32").click();
     assert.equal(await invText(invSheet, "invest-requested"), "150,000 ل.س");
-    await invHold.click({ delay: 3200 });
+    await holdDeposit();
     await invSheet.getByTestId("invest-refusal").getByText("تغيّر طلب الإيداع", { exact: true }).waitFor();
     assert.equal(await invText(invSheet, "invest-changed-fields"), "تغيّر: المبلغ المطلوب");
     assert.equal(await invText(invSheet, "invest-requested"), "180,000 ل.س");
@@ -3021,7 +3064,7 @@ async function unfoldQuick(page, id) {
     assert.equal(await invText(invSheet, "invest-hint"), "يُسجَّل ما استلمته بعد العدّ: 170,000 ل.س (أقل من المطلوب).");
     assert.match(await invText(invSheet, "invest-effect-note"), /عند التأكيد يُضاف 170,000 ل\.س إلى محفظتها/);
     await page.screenshot({ path: path.join(out, "invest-difference.png") });
-    await invHold.click({ delay: 3200 });
+    await holdDeposit();
     await invReceipt.waitFor();
     assert.equal(invest.confirms, 2);
     assert.deepEqual(invCalls("captain_confirm_invest_deposit").at(-1).body, { p_id: "dep-32", p_revision: 3, p_received: 170000, p_reason: "دفعت 170 ألفاً وتكمل الباقي لاحقاً" },
@@ -3065,7 +3108,7 @@ async function unfoldQuick(page, id) {
     assert.equal(invest.confirms, 2);
     // The answer is lost after the server recorded the receipt: the app reads the server again and shows its receipt.
     await inv.getByTestId("invest-collect-33").click();
-    await invHold.click({ delay: 3200 });
+    await holdDeposit();
     await invReceipt.waitFor();
     assert.equal(invest.confirms, 3);
     assert.equal(invCalls("captain_confirm_invest_deposit", "dep-33").length, 1, "recorded once");
@@ -3077,7 +3120,7 @@ async function unfoldQuick(page, id) {
     // The answer is lost and so is the connection: no success is shown, the form is locked on what was sent, and
     // «إعادة المحاولة» repeats the same call; the server answers with the one receipt it kept.
     await inv.getByTestId("invest-collect-37").click();
-    await invHold.click({ delay: 3200 });
+    await holdDeposit();
     await invSheet.getByTestId("invest-refusal").getByText("لم يصل ردّ الخادم", { exact: true }).waitFor();
     await invSheet.getByTestId("invest-refusal").getByText(/لن يُسجَّل الإيداع مرتين ولن تزيد عهدتك مرتين/).waitFor();
     assert.equal(await invSheet.getByTestId("invest-receipt").count(), 0, "no success without the server's answer");
@@ -3107,10 +3150,11 @@ async function unfoldQuick(page, id) {
     assert.equal(await invFab(), "عهدتك الآن 870,000 ل.س، افتح حسابي");
     // Cancelled before his confirmation arrived: refused, nothing recorded, and he is told not to take the cash.
     await inv.getByTestId("invest-collect-35").click();
-    await invHold.click({ delay: 3200 });
+    await holdDeposit();
     await invSheet.getByTestId("invest-refusal").getByText("أُلغي طلب الإيداع", { exact: true }).waitFor();
     await invSheet.getByTestId("invest-refusal").getByText(/لا تستلم المبلغ/).waitFor();
     await invSheet.getByTestId("invest-cancelled-note").waitFor();
+    assert.equal(invCalls("captain_confirm_invest_deposit", "dep-35").length, 1, "one confirmation of the cancelled request, never a retry");
     assert.equal(await invHold.count(), 0, "no confirmation for a cancelled request");
     assert.equal(await invSheet.getByTestId("invest-received-input").count(), 0);
     assert.equal(invest.confirms, 4);
@@ -3120,7 +3164,7 @@ async function unfoldQuick(page, id) {
     assert.equal(await inv.getByTestId("invest-task-35").count(), 0);
     // Moved to another captain (the server answers «طلب الإيداع غير موجود»): the lists decide; it is no longer his.
     await inv.getByTestId("invest-collect-36").click();
-    await invHold.click({ delay: 3200 });
+    await holdDeposit();
     await invSheet.getByTestId("invest-refusal").getByText("لم يعد هذا الطلب معك", { exact: true }).waitFor();
     assert.equal(await invHold.count(), 0);
     assert.equal(await invInput.isEditable(), false);
