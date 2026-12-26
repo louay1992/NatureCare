@@ -156,8 +156,10 @@ async function runStockReview({ page, shot, out, fixture }) {
     await button("أضيفي إلى السلة").click();
     await button("أُضيف إلى السلة").waitFor();
     if (n === 0) await button("رجوع").click();
+    if (n === 0) await page.getByTestId("profit-discard").click();
   }
   await button("عرض السلة").click();
+  await page.getByTestId("profit-discard").click();
   await button("زيادة شامبو بالأعشاب").click();
   await button("إتمام الطلب").click();
   await page.fill('input[aria-label="اسم الزبون"]', "نور الهدى");
@@ -272,6 +274,7 @@ async function runStockReview({ page, shot, out, fixture }) {
   await button("أضيفي إلى السلة").click();
   await button("أُضيف إلى السلة").waitFor();
   await button("عرض السلة").click();
+  await page.getByTestId("profit-discard").click();
   await button("زيادة مرطّب الصبار").click();
   await page.waitForTimeout(600);
   assert.equal(await page.getByTestId("stock-area-note").count(), 0, "a new order has no place yet");

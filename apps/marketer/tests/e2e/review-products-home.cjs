@@ -448,6 +448,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   const confirm = button("أضيفي إلى السلة");
   await confirm.click();
   await confirm.click({ timeout: 300 }).catch(() => undefined);
+  await page.getByTestId("profit-discard").click();
   await heading("إضافة سريعة").waitFor({ state: "hidden" });
   if (!reduced && shownPart >= 0.5) {
     await testId("cart-flight").waitFor({ timeout: 2000 });
@@ -701,6 +702,7 @@ async function walkthrough({ page, shot, name, fixture, reduced, visible, button
   await pause(1000);
   await shot(name("w2-quick-sheet"));
   await button("أضيفي إلى السلة").click();
+  await page.getByTestId("profit-discard").click();
   await heading("إضافة سريعة").waitFor({ state: "hidden" });
   if (!reduced) await testId("cart-flight").waitFor({ timeout: 2000 });
   await pause(1600);

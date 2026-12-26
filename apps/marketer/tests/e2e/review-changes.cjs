@@ -213,6 +213,7 @@ async function runChangesReview({ page, shot, out, fixture }) {
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("1000");
   await button("أضيفي إلى السلة").click();
   await button("عرض السلة").click();
+  await page.getByTestId("profit-discard").click();
   await button("إتمام الطلب").click();
   await page.fill('input[aria-label="اسم الزبون"]', "نور الهدى");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0944555666");

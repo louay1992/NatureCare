@@ -850,6 +850,7 @@ def _():
     assert find("أضيفي إلى السلة", exact=True).get("enabled") == "false"
     scroll_to("ساعدني بالاختيار")
     tap("ساعدني بالاختيار", exact=True)
+    tap("ساعدني بالاختيار", exact=True)
     scroll_to("بلا ربح")
     tap("بلا ربح", exact=True)
     assert find("أضيفي إلى السلة", exact=True).get("enabled") == "true"
@@ -871,6 +872,7 @@ def _():
     find("أُضيف إلى السلة")
     scroll_to("عرض السلة")
     tap("عرض السلة", exact=True)
+    tap("الخروج دون حفظ", exact=True)
     find("إتمام الطلب")
     shot("07-cart")
     tap("المنتجات", exact=True)

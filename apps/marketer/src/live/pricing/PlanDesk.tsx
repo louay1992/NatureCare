@@ -92,6 +92,10 @@ export function PlanDesk({ desk, source, draft, onDraft, name, onName, nameProbl
             editable={!busy} placeholder="مثلاً: أسعار الأعياد" />}
           {editing && nameProblem && onReplace && <Button small variant="secondary" title="استبدال القالب القديم" testID="pricing-replace" onPress={onReplace} />}
           {!editing && <ScopePicker desk={desk} busy={busy} onScope={onScope} />}
+          {!editing && !!desk.customCount && desk.toggleCustom && <View style={[rtlRow,{gap:space.sm,minHeight:touch}]}>
+            <Txt kind="small" style={styles.fill}>تضمين الأرباح المخصّصة ({desk.customCount})</Txt>
+            <Toggle value={!!desk.includeCustom} label="تضمين الأرباح المخصّصة" testID="include-custom" disabled={busy} onChange={desk.toggleCustom}/>
+          </View>}
           {!editing && <Segmented label="خطة النسب" testID="pricing-plan" check options={desk.plans.map(p => ({ key: p.key, label: p.name, testID: "pricing-plan-" + p.key }))}
             maxInTrack={width / scale < 250 ? 1 : 3} value={key} disabled={busy} onChange={next => onDraft({ ...draft, plan: next })} />}
           <View style={styles.caption}>

@@ -235,6 +235,7 @@ async function runSkeletonReview({ page, shot, out, fixture }) {
   await snap("10-product-ready");
   mark("product: product price 80,000 + profit 4,000 = 84,000 for the customer");
   await button("رجوع").click();
+  await page.getByTestId("profit-discard").click();
   await button("كريم مرطّب").click();
   await page.getByTestId("product-name").filter({ hasText: "كريم مرطّب" }).first().waitFor();
   await button("أضيفي إلى السلة").click();

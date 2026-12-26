@@ -163,6 +163,7 @@ async function runDesignTeam({ page, shot, club, walletReads, out }) {
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)", exact: true }).fill("1000");
   await button("أضيفي إلى السلة").click();
   await button("عرض السلة").click();
+  await page.getByTestId("profit-discard").click();
   const checkout = button("إتمام الطلب");
   await checkout.waitFor();
   const actionBox = await horizontalBounds(page, checkout, "cart checkout");

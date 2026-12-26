@@ -27,15 +27,16 @@ export default function CustomerWindow({ owner, catalog, category, start, hint, 
   const toast = useToast(), notify = useNotify(), undo = useUndoPricing(seller);
   const page = useRef<WindowHandle>(null), inside = useRef<(() => boolean) | null>(null);
   const [room, setRoom] = useState<Start | undefined>(isRoom(start) ? start : undefined);
+  const [includeScope, include]=useState<string|null>(null);
   const [scope, setScope] = useState(hint?.category ?? category);
   const [notice, setNotice] = useState<Notice>();
   const guidance = view.data?.guidance;
   const units = useMemo(() => sellerUnits(catalog, guidance), [catalog, guidance]);
   const journey = useMemo<Journey<SellerDesk>>(() => ({
     key: "customers:" + owner, title: "أسعار زبائني", nameLimit: 40, store, backend, refresh,
-    desk: (data, at) => customersDesk(data, catalog, units, at), cards: sellerCards, auto: data => data.auto,
+    desk: (data, at) => ({...customersDesk(data, catalog, units, at, includeScope===at),toggleCustom:(v:boolean)=>include(v?at:null)}), cards: sellerCards, auto: data => data.auto,
     setAuto: (card, on, replace) => backend.auto({ active: on, template: { id: card.id, version: card.version }, ...(replace && { replace }) }),
-  }), [owner, store, backend, refresh, catalog, units]);
+  }), [owner, store, backend, refresh, catalog, units, includeScope]);
   // The assistant's suggestion is a place in the administration's plans: read against the plans of now.
   const plan = hint && view.data ? suggestedPlan(hint, view.data.book) : undefined;
   const close = () => page.current?.close();
@@ -64,7 +65,7 @@ export default function CustomerWindow({ owner, catalog, category, start, hint, 
       <ScreenTransition kind={room ? "slideIn" : "slideBack"} transitionKey={room ? "room" : "list"} initial={false} duration={duration.enter}>
         {room || !view.data ? (
           <PricingRoom key={hint && !view.data ? "waiting" : "room"} journey={journey} start={room ?? "desk"} plan={plan}
-            said={hint && view.data && !plan ? { tone: "info", message: "تغيّرت خطط الإدارة بعد هذا الاقتراح. هذه الخطط الحالية." } : undefined} scope={safeScope} onScope={setScope} backRef={inside} onClose={leaveRoom}
+            said={hint && view.data && !plan ? { tone: "info", message: "تغيّرت خطط الإدارة بعد هذا الاقتراح. هذه الخطط الحالية." } : undefined} scope={safeScope} onScope={at=>{include(null);setScope(at);}} backRef={inside} onClose={leaveRoom}
             onApplied={answer => {
               close();
               keepNotice(seller, toast.show({ meaning: "done", title: changedText(answer.count ?? 0), durationMs: 6000,

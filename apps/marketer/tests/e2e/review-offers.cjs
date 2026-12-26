@@ -336,6 +336,7 @@ async function runOffersReview({ page, shot, out, fixture }) {
     assert.ok(shownPart >= 0.5, "the portrait journey keeps the home picture visible and must exercise the flight");
   }
   await button("أضيفي إلى السلة").click();
+  await page.getByTestId("profit-discard").click();
   await heading("إضافة سريعة").waitFor({ state: "hidden" });
   if (!reduced && shownPart >= 0.5) {
     await testId("cart-flight").waitFor({ timeout: 2000 });
