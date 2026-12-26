@@ -7,6 +7,7 @@ export const push: PushApi = {
   status: async () => ({ support: "unsupported", available: false, permission: "unavailable", subscribed: false, platform: "android", standalone: true }),
   enable: () => Promise.reject(new PushError("unsupported", PUSH_WORDS.unsupported)),
   disable: async () => undefined,
+  chat: async () => undefined,
   forget: async () => undefined,
   later: () => false,
   putOff: () => undefined,

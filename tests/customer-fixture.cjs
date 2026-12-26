@@ -5,8 +5,9 @@ const {company,id}=require('./goals-fixture.cjs');
 const {userId}=require('./database-fixture.cjs');
 
 // `existing`: a connection to an empty real PostgreSQL database, for the tests that need two transactions at once.
-async function shop(t,existing){
- const c=await company('clink',existing);
+// `options` go to company() (beforeMigration, for the Realtime stub).
+async function shop(t,existing,options){
+ const c=await company('clink',existing,options);
  t.after(()=>c.db.close());
  await c.marketer('Sara',id(20),id(120),'Sara','0900000801',c.teams.A,'sup');
  const publish=async(name,display)=>{

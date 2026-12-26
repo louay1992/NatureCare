@@ -19,6 +19,22 @@ import { T, rtlRow } from "./internal";
 import { withAlpha } from "./color";
 
 const drawn = new Set<string>();
+/** Arabic-Indic zeros are dots at mid-height, just where a level line runs: «٦٠،٠٠٠» struck level reads as a dash. Over
+ *  those digits the line leans, thinner, and every figure stays readable; Latin digits keep the level line. */
+const leans = (text: string) => /[٠-٩]/.test(text);
+const LEAN = "-8deg";
+
+/** A price that no longer holds, struck and still: for a card, a routine's step or an invoice's line. */
+export function WasPrice({ text, size = 12, style }: { text: string; size?: number; style?: StyleProp<ViewStyle> }) {
+  const theme = useUITheme();
+  const lean = leans(text);
+  return (
+    <View style={[{ flexShrink: 1, minWidth: 0 }, style]}>
+      <T size={size} color={theme.inkSoft} numberOfLines={1} style={lean ? undefined : { textDecorationLine: "line-through" }}>{text}</T>
+      {lean && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "50%", height: 1.25, backgroundColor: theme.inkSoft, transform: [{ rotate: LEAN }] }} />}
+    </View>
+  );
+}
 
 export type OfferPriceSize = "compact" | "regular" | "large";
 const sizes = { compact: { now: 15, was: 12 }, regular: { now: 18, was: 13 }, large: { now: 24, was: 15 } } as const;
@@ -108,11 +124,11 @@ function Struck({ text, size, drawKey }: { text: string; size: number; drawKey?:
     x.set(withDelay(120, withTiming(0, { duration: duration.enter, easing: EASE_OUT })));
   };
   const line = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateX: x.get() }] }));
-  const thick = size >= 15 ? 2 : 1.5;
+  const lean = leans(text), thick = lean ? 1.25 : size >= 15 ? 2 : 1.5;
   return (
     <View style={{ flexShrink: 0, maxWidth: "100%" }} onLayout={onLayout}>
       <T size={size} color={theme.inkSoft} numberOfLines={1} style={{ opacity: 0.9 }}>{text}</T>
-      <View pointerEvents="none" style={{ position: "absolute", left: -1, right: -1, top: "54%", height: thick, marginTop: -thick / 2, overflow: "hidden" }}>
+      <View pointerEvents="none" style={{ position: "absolute", left: -1, right: -1, top: "54%", height: thick, marginTop: -thick / 2, overflow: "hidden", ...(lean ? { transform: [{ rotate: LEAN }] } : {}) }}>
         <Animated.View style={[{ flex: 1, borderRadius: thick, backgroundColor: theme.inkSoft }, line]} />
       </View>
     </View>

@@ -75,6 +75,9 @@ import { useTeamFlip, useTeamReturn, useTeamTap } from "./storefront/useTeamFlip
 import { AccountSettings } from "./screens/AccountSettingsEntry";
 import { CustomersScreen, type CustomerListState } from "./screens/Customers";
 import { ShowcaseEntry } from "./showcase/ShowcaseEntry";
+import { ChatsEntry } from "./customerChats/ChatsEntry";
+import { ChatsNote } from "./customerChats/ChatsNote";
+import { useCustomerChats } from "./customerChats/useCustomerChats";
 import type { ShowcasePlace } from "./showcase/ShowcaseScreen";
 import { confirmCustomer, homePreferences, loadActivity, loadRepeatOrder, pendingPricing, readNotice, savedProfits, type SavedProfits } from "./account";
 import { HomeCardSettings } from "./storefront/PersonalHomeCards";
@@ -214,6 +217,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const tinyHeader = header.tiny;
   const supervisorSale = supervisorApp || !!teamSpace;
   const sales = useSales(owner, supervisorSale, catalog);
+  // Her customers' messages (customerChats): one channel while the app is open, for the badge, the list and a conversation.
+  const chats = useCustomerChats(owner, true);
   const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute | TeamShortcut>(false);
   const inTeam = !!teamSpace && !!teamRequested;
   const openingTeam = useRef(false);
@@ -495,6 +500,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const keepShowcasePlace = useCallback((place: ShowcasePlace) => { showcasePlace.current = place; }, []);
   useEffect(() => { if (!layers.some((layer) => layer.k === "showcase")) showcasePlace.current = undefined; }, [layers]);
   const registerShowcaseBack = useCallback((handler: (() => boolean) | null) => { showcaseBack.current = handler; }, []);
+  const chatsBack = useRef<(() => boolean) | null>(null);
+  const [talking, setTalking] = useState(false);
+  const registerChatsBack = useCallback((handler: (() => boolean) | null) => { chatsBack.current = handler; }, []);
   const exitInvest = useCallback(() => setLayers((current) => (current[current.length - 1]?.k === "invest" ? current.slice(0, -1) : current)), [setLayers]);
   // What this phone remembers of the section for this account (was it open, are its amounts hidden) is read at sign-in,
   // so the «استثماري» tab knows at its first frame whether to draw the introduction or the hub.
@@ -598,6 +606,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     if (layers[layers.length - 1]?.k === "ads" && adsBack.current?.()) return;
     if (layers[layers.length - 1]?.k === "telecom" && telecomBack.current?.()) return;
     if (layers[layers.length - 1]?.k === "showcase" && showcaseBack.current?.()) return;
+    if (layers[layers.length - 1]?.k === "chats" && chatsBack.current?.()) return;
     // Closing into the portal: Plus stays until the surface covers it (plusCovered removes it).
     const closing = closeIntoPortal();
     if (layers[layers.length - 1]?.k === "wallet") touchLanes();
@@ -770,6 +779,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     }
     if (notice.pickup_id && !await openWallet("pickups", notice.pickup_id)) return false;
     if (target?.kind === "showcase") push({ k: "showcase" });
+    else if (target?.kind === "customerChat") push({ k: "chats", room: target.room });
     else if (notice.order_id) push({ k: "order", id: notice.order_id });
     else if (notice.kind === "product" && notice.product_id) push({ k: "product", id: openProductAt(notice.product_id, notice.province_id) });
     else if (notice.kind === "points") {
@@ -1248,7 +1258,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />;
   const monthlyDestinationTitle = top?.k === "monthlyDestination"
     ? { orders: "الطلبات", catalog: "اختاري منتجات الطلب", offers: "العروض السارية" }[top.view] : null;
-  const title = monthlyDestinationTitle ?? (top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "monthly" ? "النشاط الشهري" : top?.k === "telecom" ? "خدمات الاتصالات" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? (top.view === "security" ? "الأمان" : top.view === "storage" ? "الإعدادات" : "الملف الشخصي") : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : top?.k === "showcase" ? "معرض الزبائن" : productsSub ? productsTitle : tabLabels[tab]);
+  const title = monthlyDestinationTitle ?? (top?.k === "offers" ? "العروض" : top?.k === "personalShop" ? "طلباتي الشخصية" : top?.k === "programme" ? "NatureCare Plus" : top?.k === "monthly" ? "النشاط الشهري" : top?.k === "telecom" ? "خدمات الاتصالات" : top?.k === "ads" ? "إعلاناتي" : top?.k === "activity" ? "الإشعارات" : top?.k === "product" ? product?.name ?? "المنتج" : top?.k === "cart" ? "السلة" : top?.k === "checkout" ? "إتمام الطلب" : top?.k === "order" ? (order ? `طلب ${order.order_no}` : "الطلب") : top?.k === "settings" ? (top.view === "security" ? "الأمان" : top.view === "storage" ? "الإعدادات" : "الملف الشخصي") : top?.k === "wallet" ? (top.view === "pickups" ? "طلبات القبض" : "رصيدي المالي") : top?.k === "customers" ? (top.details ? "سجل الزبون" : "العملاء") : top?.k === "showcase" ? "معرض الزبائن" : top?.k === "chats" ? "محادثات الزبائن" : productsSub ? productsTitle : tabLabels[tab]);
   // Web: the window's title follows the screen (the task switcher, the history list, a shared window).
   // The investment section draws its own header, so the shell's title chain has no name for it.
   const pageTitle = notificationVisible ? "الإشعارات" : top?.k === "invest" ? "استثماري" : !top && tab === "home" ? "" : title;
@@ -1510,7 +1520,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      {!homeShown && <View testID="shell-header" style={[styles.header, !top && tab === "home" && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "telecom" || top?.k === "invest" || top?.k === "showcase") && { display: "none" }]}
+      {!homeShown && <View testID="shell-header" style={[styles.header, !top && tab === "home" && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "telecom" || top?.k === "invest" || top?.k === "showcase" || top?.k === "chats") && { display: "none" }]}
         onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
           {(top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
@@ -1555,6 +1565,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       </View>}
       <WebColumn>
       {!top && tab === "home" && <UpdateNotice />}
+      {!top && tab === "home" && !shownOffline && chats.unread > 0 && <View style={{ paddingHorizontal: space.md }} testID="home-chats">
+        <ChatsNote unread={chats.unread} open={() => push({ k: "chats" })} /></View>}
       {((!top && tab === "products") || top?.k === "product" || top?.k === "cart") && <AvailabilityNotice offline={shownOffline} />}
       {!shownOffline && pricesShown && shownUnconfirmedAt !== undefined && <PriceCheckNotice since={shownUnconfirmedAt} />}
       {shownOffline && <OfflineBanner syncedAt={cachedAt ?? unconfirmedAt ?? syncedNow} waiting={queueCounts.waiting} asks={queueAsks} checking={checking} retry={() => void check()}
@@ -1628,6 +1640,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             }))} onLogout={() => { setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); }} busy={busy} version={version}
             secured={protection.locks.app || protection.locks.wallet || protection.locks.payout} appliedTheme={appearance.theme} leaving={leaving}
             openSettings={(view) => push(view ? { k: "settings", view } : { k: "settings" })} openCustomers={() => push({ k: "customers" })} openShowcase={() => push({ k: "showcase" })}
+            openChats={chats.phase === "ready" || chats.phase === "failed" ? () => push({ k: "chats" }) : undefined} chatsUnread={chats.unread}
             openPersonalShop={personalShop && !personalMarketer ? () => push({ k: "personalShop" }) : undefined} openWallet={() => void openWallet().catch(() => {})} openPickups={() => void run(async () => { await openWallet("pickups"); })} openProgramme={() => push({ k: "programme" })} openRewards={() => push({ k: "programme", focus: { tab: "rewards", section: "store", at: Date.now() } })} customize={() => setPersonalOpen(true)} appearance={() => setAppearanceOpen(true)}
             openStorefrontSettings={() => setStorefrontOpen(true)} storefront={prefs.storefront} revised={lanes.walletAt} />
         </TabPane>
@@ -1700,6 +1713,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               openInvestReceipt={openInvestReceipt} />}
             {top.k === "showcase" && <ShowcaseEntry catalog={catalog} profits={profits} hideAmounts={prefs.hideAmounts} offline={offline}
               place={showcasePlace.current} onPlace={keepShowcasePlace} onPrice={priceFromStore} onBack={pop} registerBack={registerShowcaseBack} />}
+            {top.k === "chats" && <ChatsEntry chats={chats} room={top.room} onBack={pop} registerBack={registerChatsBack} talking={setTalking} openShowcase={() => push({ k: "showcase" })} />}
             {top.k === "customers" && <CustomersScreen listState={customerList.current} onListStateChange={(state) => { customerList.current = state; }} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>
@@ -1748,7 +1762,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Landing>
       )}
-      {top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
+      {!(top?.k === "chats" && talking) && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav homeTap={flip ? tapHome : undefined} mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}

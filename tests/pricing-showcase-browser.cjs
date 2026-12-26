@@ -39,7 +39,7 @@ const parts={
   const [,oil,serum]=s.fixture.products;
   // The customer fills her cart before anything moves.
   for(const product of [oil,serum]){await rose.id('tile-'+product).click();await rose.id('product-add').click();await rose.id('product-back').click();await rose.id('tile-'+product).waitFor();}
-  await rose.id('cart-bar').click();await rose.id('cart-sheet').waitFor();
+  await rose.id('tab-cart').click();await rose.id('cart-sheet').waitFor();
   const before=await rose.text('cart-line-'+serum+':');assert.equal(await rose.id('cart-changes').count(),0);
   await rose.shot('store-1-cart');
 
@@ -50,7 +50,7 @@ const parts={
   await lina.id('store-collection-cover').waitFor();await lina.shot('store-2-cover');
   await lina.id('showcase-collection-save').click();await lina.id('store-collections').waitFor();await lina.id('store-back').click();
   await until(async()=>/تغيير/.test(await lina.page.getByTestId('store-edit').innerText()),'the hub says the draft waits');await lina.shot('store-3-hub');
-  const reload=async()=>{await rose.page.reload();await rose.id('store').waitFor();await rose.page.waitForTimeout(1200);};
+  const reload=async()=>{await rose.page.reload();await rose.id('store').waitFor();await rose.page.getByTestId('section-collection:glow').scrollIntoViewIfNeeded();await rose.page.waitForTimeout(1200);};
   await reload();assert.equal(await rose.id('cover-collection:glow').count(),0,'a draft cover is hers alone');
 
   // Her price moves in the products gallery alone, and the published store follows it at once.
@@ -69,12 +69,12 @@ const parts={
   await lina.store();await lina.id('showcase-review').click();await lina.id('showcase-publish').click();
   await lina.published();await lina.shot('store-7-published');
   await rose.id('cart-close').click();await reload();await rose.page.getByTestId('cover-collection:glow').scrollIntoViewIfNeeded();await rose.shot('store-8-cover');
-  await rose.id('cart-bar').click();assert.equal(await rose.text('cart-line-'+serum+':'),after,'the newest price stays');await rose.id('cart-close').click();
+  await rose.id('tab-cart').click();assert.equal(await rose.text('cart-line-'+serum+':'),after,'the newest price stays');await rose.id('cart-close').click();
 
   // Her undo reaches the store as well.
   await lina.tab('المنتجات');await lina.id('customer-undo').click();await lina.id('customer-undo-now').click().catch(()=>{});
   await until(async()=>!(await lina.id('customer-undo').count()),'the undo is spent');
-  await reload();await rose.id('cart-bar').click();assert.equal(await rose.text('cart-line-'+serum+':'),before,'the price she undid is back');
+  await reload();await rose.id('tab-cart').click();assert.equal(await rose.text('cart-line-'+serum+':'),before,'the price she undid is back');
   for(const x of [lina,rose])assert.deepEqual(x.errors,[]);
  },
  // One editor for every kind; a price too low for an offer stops that offer alone, and the customer is told.
@@ -94,7 +94,7 @@ const parts={
   await lina.published();
 
   const rose=await visit(browser,s.urls.customer);
-  await rose.id('tile-'+serum).click();await rose.id('product-add').click();await rose.id('product-back').click();await rose.id('cart-bar').click();await rose.id('cart-sheet').waitFor();await rose.shot('offers-3-cart');
+  await rose.id('tile-'+serum).click();await rose.id('product-add').click();await rose.id('product-back').click();await rose.id('tab-cart').click();await rose.id('cart-sheet').waitFor();await rose.shot('offers-3-cart');
 
   await lina.tab('المنتجات');await lina.id('customer-help').click();await lina.id('pricing-desk').waitFor();
   await lina.page.getByRole('tab',{name:/بيع أسرع/}).or(lina.page.getByRole('radio',{name:/بيع أسرع/})).first().click();
@@ -148,7 +148,9 @@ const parts={
   // Her customer finds the same order.
   const rose=await visit(browser,s.urls.customer),read=plain(await rose.id('routine-night').innerText());
   assert.ok(read.indexOf('سيروم اللافندر')<read.indexOf('تنظيف لطيف'),'the steps keep her order');await rose.id('routine-night').scrollIntoViewIfNeeded();await rose.shot('sets-7-customer');
-  const tiles=await rose.page.locator('[data-testid^="section-collection:"]').last().locator('[data-testid^="tile-"]').evaluateAll(all=>all.map(e=>e.dataset.testid.slice(5)));
+  // The home repeats no product: the collection opened whole keeps her order.
+  await rose.page.locator('[data-testid^="section-collection:"]').last().scrollIntoViewIfNeeded();await rose.id('all-عناية كاملة بالشعر والبشرة لأيام الشتاء').click();await rose.id('store-results').waitFor();
+  const tiles=await rose.id('store-results').locator('[data-testid^="tile-"]').evaluateAll(all=>all.map(e=>e.dataset.testid.slice(5)));
   assert.deepEqual(tiles,[p[2],p[4],p[16]]);
   for(const v of [lina,rose])assert.deepEqual(v.errors,[]);
  },

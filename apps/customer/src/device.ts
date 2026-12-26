@@ -38,3 +38,6 @@ export function onOtherTab(key: string, fn: (changed: boolean) => void) {
   const stop = onReturn(() => fn(false));
   return () => { window.removeEventListener("storage", onStorage); stop(); };
 }
+
+/** Whether the page or the app is in front of her now. */
+export const visible = () => (web ? document.visibilityState === "visible" : AppState.currentState === "active");

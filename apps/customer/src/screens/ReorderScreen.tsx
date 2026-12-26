@@ -34,7 +34,7 @@ export function ReorderScreen({ state, retry, chooseArea, back, signIn, openOrde
   state: ReorderState; retry: () => void; chooseArea: (area: string) => void; back: () => void; signIn: () => void;
   openOrders: () => void; openOrder: (id: string) => void; shop: (code: string | null) => void;
   confirm: (answer: ReorderOk) => void; toCart: (code: string, answer: ReorderOk) => void;
-  /** The order this comparison already gave on this device (Back from «وصل طلبك»), said before a second one. */
+  /** The order this comparison already gave on this device (Back from «استلمنا طلبك»), said before a second one. */
   placed: Placed | null;
 }) {
   const theme = useUITheme();

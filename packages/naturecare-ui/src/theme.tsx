@@ -2,7 +2,13 @@
 // themes and card densities; it maps them onto this small semantic theme once, in NatureCareUIProvider, and every
 // shared component reads from here. Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, type ImageSourcePropType } from "react-native";
+
+/** An app's own artwork of the flower (the customer app, owner, 25 December 2026): one picture for the mark, the same
+ *  picture in three rings that lie over each other exactly (heart, inner leaves, outer leaves), and one leaf alone. */
+export type LogoRings = readonly [ImageSourcePropType, ImageSourcePropType, ImageSourcePropType];
+export type LogoArt = { mark: ImageSourcePropType; rings: LogoRings; leaf: ImageSourcePropType;
+  /** The rings for a header's mark (up to 48), light enough to travel inside the program. */ small?: LogoRings };
 
 export type UITheme = {
   surface: string; surfaceAlt: string; ink: string; inkSoft: string; line: string;
@@ -15,7 +21,7 @@ export type UITheme = {
   scrim: string;
   /** xl: sheets (the app's own sheet corners); falls back to lg. */
   radius: { sm: number; md: number; lg: number; xl?: number };
-  font: { regular?: string; bold?: string };
+  font: { regular?: string; bold?: string; /** Asked of a bold line beside its own face, for letters that face lacks. */ boldWeight?: "700" };
   /** Card density chosen by the user in the app (compact cards use tighter padding). */
   density: "comfortable" | "compact";
   /** The app's own text size (the captain's «كبير» is 1.15); shared text is sized by it. Defaults to 1. */
@@ -31,6 +37,8 @@ export type UITheme = {
   heroFrom: string; heroTo: string; onHero: string;
   /** A 1px edge around hero panels on a dark page (the night theme), where the band would otherwise melt into it. */
   heroEdge?: string;
+  /** The app's artwork of the logo, drawn by NatureCareFlower and AnimatedLogo in place of the traced flower. */
+  logo?: LogoArt;
 };
 
 /** NatureCare light defaults (marketer tokens of 29 Nov 2026); apps override with their active theme. */

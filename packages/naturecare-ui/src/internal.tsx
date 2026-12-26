@@ -28,7 +28,7 @@ export function T({ size = 15, bold, color, center, fixed, style, ...props }: Te
       {...props}
       style={[{
         color: color ?? theme.ink, fontSize: px(size), lineHeight: Math.round(px(size) * 1.5), textAlign: center ? "center" : "right", writingDirection: "rtl",
-        fontFamily: bold ? theme.font.bold : theme.font.regular, fontWeight: bold && !theme.font.bold ? "700" : undefined,
+        fontFamily: bold ? theme.font.bold : theme.font.regular, fontWeight: bold ? (theme.font.bold ? theme.font.boldWeight : "700") : undefined,
       }, style]}
     />
   );

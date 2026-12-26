@@ -11,7 +11,7 @@
 //   the customer now signed in is asked for a yes of his own).
 // - disable() (her switch): the server forgets this browser first, then the browser unsubscribes; if the server cannot be
 //   reached nothing changes and she is told. forget() (signing out) does the same but always unsubscribes the browser.
-import { readPushStatus, removePushSubscription, savePushSubscription, sessionUser, AccountError } from "./account";
+import { readPushStatus, removePushSubscription, setPushCategories, savePushSubscription, sessionUser, AccountError } from "./account";
 import {
   applicationServerKey, CONSENT_VERSION, readAvailability, LATER_KEY, OPEN_MESSAGE, permissionOf, platformOf, PushError, PUSH_WORDS, pushSupport, readRecord, RECORD_KEY,
   sameServerKey, storePath, subscriptionFate, WORKER_URL, type PushApi, type PushAvailability, type PushRecord, type PushState, type PushSupport,
@@ -118,16 +118,20 @@ export const push: PushApi = {
       // The browser renewed her subscription (sw.js pushsubscriptionchange): the new one is saved under the same yes, and
       // the old one goes from the server. While notifications are off it stays as it is (paused).
       if (!server.available) return { ...base, available: false, subscribed: true };
+      let chat = false;
       try {
         const json = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
         if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw workerError();
+        const before = kept ? await serverState(kept.endpoint) : null;
         await bounded(savePushSubscription(json.endpoint, json.keys.p256dh, json.keys.auth, CONSENT_VERSION), 12000, networkError);
+        // Her own yes to chat messages goes with it.
+        if (before?.subscribed && !before.chatMuted) chat = await setPushCategories(json.endpoint, { chat: true }).then((a) => a.ok, () => false);
         if (kept) void removePushSubscription(kept.endpoint).catch(() => undefined);
         keep({ endpoint: json.endpoint, user: user! });
       } catch { /* tried again at the next reading */ }
-      return { ...base, available: true, subscribed: true };
+      return { ...base, available: true, subscribed: true, ...(chat ? {} : { chatMuted: true as const }) };
     }
-    if (server.subscribed) { keep({ endpoint: sub.endpoint, user: user! }); return { ...base, available: server.available, subscribed: true }; }
+    if (server.subscribed) { keep({ endpoint: sub.endpoint, user: user! }); return { ...base, available: server.available, subscribed: true, chatMuted: server.chatMuted }; }
     // Not saved for her (someone else's, or one the server no longer holds), or the server could not be asked: unknown
     // whose, it leaves the browser; hers stays until the server says.
     if (fate === "ask" && server.available) await unsubscribe(sub);
@@ -179,6 +183,11 @@ export const push: PushApi = {
     // What is still on her screen from the store goes with it.
     const shown = reg ? await reg.getNotifications().catch(() => [] as Notification[]) : [];
     shown.forEach((n) => n.close());
+  },
+  async chat(on) {
+    const { sub } = await current();
+    const answer = await bounded(setPushCategories(sub?.endpoint ?? "", { chat: on }), 12000, networkError).catch((error) => { throw spoken(error); });
+    if (!answer.ok) throw new PushError("server", PUSH_WORDS.server);
   },
   async forget() {
     try {

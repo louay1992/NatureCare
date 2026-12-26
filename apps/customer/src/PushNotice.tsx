@@ -1,9 +1,11 @@
 // Her order notifications, in the two places the store offers them (phase 4.3b):
 //   PushConsentCard  on the order-placed screen, after her order and never at a first visit: «نخبرك حين يتحرّك طلبك؟»,
-//                    what she would get (a generic lock-screen line, order updates only, off any time from «طلباتي»),
+//                    what she would get (a generic lock-screen line, order updates only, off any time from «حسابي»),
 //                    «نعم، أخبرني» and «ليس الآن» (kept on the device). On an iPhone or iPad in a tab it shows instead how to
 //                    add the store to the home screen, and says plainly it cannot work otherwise.
-//   PushSettingsRow  in «طلباتي» (the store has no «حسابي» yet): «الإشعارات» with its switch, and the same states.
+//   PushSettingsRow  in «حسابي»: «الإشعارات» with its switch, and the same states. In «طلباتي» and the notification centre
+//                    it is an invitation (`invite`): there while they can be turned on here and are not, and gone, with a
+//                    word on where the switch is, once she turns them on (owner, 25 December 2026).
 // Neither shows while the owner has notifications off (customer_push_status's `available`, 20261224050500): nothing is
 // promised that nothing would send. A browser still saved for her then reads as paused, with the way to remove it.
 // States: asking (the bell breathes while the browser and the server answer), on (the check draws: «سنخبرك بتحديثات
@@ -11,7 +13,7 @@
 // «أعد المحاولة»), paused, unsupported (nothing shown). Every change of state lands in place (Landing); «ليس الآن»
 // leaves on the exit's 200 ms and hands the focus to «تابع طلبك». The bell swings once a visit. Reduced motion: no
 // swing, no breathing, the card simply goes.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Animated, Image, Platform, Pressable, View } from "react-native";
 import { BellOff, BellRing, RotateCw, Smartphone } from "lucide-react-native";
 import { AddToHomeGlyph, InstallSteps, MoreGlyph, ShareGlyph, type InstallStep } from "@naturecare/ui/src/InstallGuide";
@@ -21,6 +23,8 @@ import { Toggle } from "@naturecare/ui/src/Toggle";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { landRun } from "@naturecare/ui/src/readableFade";
+import { useToast } from "@naturecare/ui/src/Toast";
+import { leaf, round } from "./identity";
 import { deniedSteps, installSteps, type InstallStepKey } from "./pushSupport";
 import { usePush, type PushController, type PushView } from "./usePush";
 import { Press, PrimaryButton, T, rtlRow } from "./ui";
@@ -155,7 +159,7 @@ function Actions({ yes, later, yesLabel = "نعم، أخبرني", laterLabel = 
   );
 }
 
-const CONSENT_BODY = "يصلك تنبيه عام على شاشة القفل «تحديث على طلبك» دون تفاصيل، لتحديثات طلباتك فقط. توقفه متى شئت من «طلباتي».";
+const CONSENT_BODY = "يصلك تنبيه عام على شاشة القفل «تحديث على طلبك» دون تفاصيل، لتحديثات طلباتك فقط. توقفه متى شئت من «حسابي».";
 
 /** Gives the keyboard and screen-reader focus to an element of the page by its testID (the web build only). */
 function focusTestID(testID: string) {
@@ -217,7 +221,7 @@ function CardBody({ push, later, close }: { push: PushController; later: () => v
         <Actions later={later} />
       </>;
     case "on":
-      return head("سنخبرك بتحديثات طلبك", "تصلك على هذا الجهاز. توقفها متى شئت من «طلباتي».",
+      return head("سنخبرك بتحديثات طلبك", "تصلك على هذا الجهاز. توقفها متى شئت من «حسابي».",
         <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><StateGlyph meaning="done" size={40} /></View>);
     case "paused":
       return <>
@@ -250,14 +254,23 @@ function CardBody({ push, later, close }: { push: PushController; later: () => v
 
 const DETAIL_ID = "push-row-detail-text";
 
-/** «الإشعارات» in «طلباتي»: the whole row is the switch; under it, what to do when it cannot simply turn on. */
-export function PushSettingsRow({ active }: { active: boolean }) {
+/** «الإشعارات»: the whole row is the switch; under it, what to do when it cannot simply turn on. */
+export function PushSettingsRow({ active, chat = false, invite = false }: { active: boolean; chat?: boolean; /** Only while they are not on. */ invite?: boolean }) {
+  const toast = useToast();
   const push = usePush(active);
   const theme = useUITheme();
-  const { view, enable, disable } = push;
+  const { view, enable, disable, setChat } = push;
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
+  // Turned on from the invitation: it has nothing left to ask, and says where the switch is.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (view.phase === "asking") { asked.current = true; return; }
+    if (invite && asked.current && view.phase === "on") toast.show({ title: "فعّلنا الإشعارات على هذا الجهاز", message: "توقفها متى شئت من «حسابي».", meaning: "done" });
+    asked.current = false;
+  }, [view.phase, invite, toast]);
   if (!active || view.phase === "hidden") return null;
+  if (invite && !["off", "asking", "failed", "denied", "install"].includes(view.phase)) return null;
   const on = view.phase === "on" || (view.phase === "stopping" && !view.saved);
   const busy = view.phase === "asking" || view.phase === "stopping" || view.phase === "checking";
   const detail = {
@@ -268,7 +281,7 @@ export function PushSettingsRow({ active }: { active: boolean }) {
     install: `على ${device()} تعمل من المتجر على الشاشة الرئيسية. اضغط لترى كيف.`,
     off: view.unanswered ? "لم يصلنا جواب المتصفح. اضغط مجدداً واختر «السماح»." : "متوقفة. فعّلها ليصلك تنبيه عام حين يتحرّك طلبك.",
     asking: "اختر «السماح» حين يسألك المتصفح…",
-    on: view.error ? `${view.error} لم نوقفها، وما زالت مفعّلة.` : "مفعّلة على هذا الجهاز، لتحديثات طلباتك فقط.",
+    on: view.error ? `${view.error} لم نوقفها، وما زالت مفعّلة.` : chat ? "مفعّلة على هذا الجهاز، لتحديثات طلباتك." : "مفعّلة على هذا الجهاز، لتحديثات طلباتك فقط.",
     stopping: "نوقف الإشعارات…",
     denied: "المتصفح يمنعها. اضغط لترى كيف تسمح بها.",
     failed: view.error ?? "تعذّر تفعيل الإشعارات.",
@@ -297,7 +310,7 @@ export function PushSettingsRow({ active }: { active: boolean }) {
     : paused ? (view.saved || view.phase === "stopping" ? <T size={13} bold color={theme.brand} testID="push-row-remove">{view.phase === "stopping" ? "نزيله…" : "إزالة"}</T> : null)
     : <Toggle value={on} busy={busy && view.phase !== "checking"} disabled={view.phase === "checking"} testID="push-row-toggle" />;
   return (
-    <View testID="push-row" style={{ backgroundColor: theme.surface, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.line, overflow: "hidden" }}>
+    <View testID="push-row" style={{ backgroundColor: theme.surface, ...leaf(round.panel), borderWidth: 1, borderColor: theme.line, overflow: "hidden" }}>
       <Pressable {...keyboard} {...(web as object)} onPress={press} testID="push-row-switch" accessibilityLabel="الإشعارات"
         accessibilityRole={role} accessibilityState={role === "switch" ? { checked: on, busy, disabled: busy } : help ? { expanded: open } : { busy }}
         aria-checked={role === "switch" ? on : undefined} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
@@ -318,6 +331,32 @@ export function PushSettingsRow({ active }: { active: boolean }) {
       {help && open && <Landing from={{ y: 6 }} ms={duration.feedback} gentle style={{ paddingHorizontal: 12, paddingBottom: 12 }}>
         {view.phase === "install" ? <InstallHelp compact /> : <DeniedHelp view={view} retry={enable} />}
       </Landing>}
+      {chat && view.phase === "on" && <ChatSwitch on={!view.chatMuted} busy={!!view.chatBusy} error={view.chatError} set={setChat} />}
     </View>
+  );
+}
+
+/** Under her order updates, once they are on: the chat's own switch. */
+function ChatSwitch({ on, busy, error, set }: { on: boolean; busy: boolean; error?: string; set: (on: boolean) => void }) {
+  const theme = useUITheme();
+  const press = () => { if (!busy) set(!on); };
+  const keyboard = Platform.OS === "web" ? { onKeyDown: (event: { nativeEvent: { key: string; repeat?: boolean }; preventDefault: () => void }) => {
+    if (event.nativeEvent.key !== " " || event.nativeEvent.repeat) return;
+    event.preventDefault();
+    press();
+  } } : {};
+  return (
+    <Pressable {...keyboard} onPress={press} testID="push-chat-switch" accessibilityRole="switch" accessibilityLabel="رسائل المحادثة"
+      accessibilityState={{ checked: on, busy, disabled: busy }} aria-checked={on}
+      style={({ pressed }) => [rtlRow, { gap: 12, minHeight: 52, paddingVertical: 8, paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: theme.line,
+        backgroundColor: pressed ? theme.surfaceAlt : theme.surface }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T size={14} bold>رسائل المحادثة</T>
+        <T size={12} color={error ? theme.danger : theme.inkSoft} accessibilityLiveRegion="polite" testID="push-chat-detail">
+          {error ?? (on ? "ننبّهك حين يصلك رد، من غير نصّه." : "لا ننبّهك. تجد الردود في المحادثة.")}
+        </T>
+      </View>
+      <Toggle value={on} busy={busy} disabled={false} testID="push-chat-toggle" />
+    </Pressable>
   );
 }

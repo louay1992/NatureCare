@@ -91,3 +91,42 @@ test("signing in from an order link comes back to that order", () => {
   assert.equal(safeReturn("/orders?tab=cancelled"), "/orders?tab=cancelled");
   assert.equal(safeReturn("//evil.example/orders"), "/");
 });
+
+test("the store's new places: sections, account, saved products and the conversation", async () => {
+  const { tabOf, codeOf, isList, isRoot } = await import("../src/route.ts");
+  for (const kind of ["sections", "account", "saved"] as const) {
+    assert.deepEqual(parseRoute(`/s/rose1/${kind}`), { kind, code: "ROSE1" });
+    assert.equal(routePath({ kind, code: "ROSE1" }), `/s/ROSE1/${kind}`);
+  }
+  assert.deepEqual(parseRoute("/s/ROSE1/chat", "?product=p-1&option=o-2"), { kind: "chat", code: "ROSE1", product: "p-1", option: "o-2" });
+  assert.equal(routePath({ kind: "chat", code: "ROSE1", product: "p-1" }), "/s/ROSE1/chat?product=p-1");
+  assert.deepEqual(parseRoute("/s/ROSE1/chat", "?option=o-2"), { kind: "chat", code: "ROSE1" }, "an option without its product says nothing");
+  assert.equal(safeReturn("/s/ROSE1/chat?product=p-1"), "/s/ROSE1/chat?product=p-1");
+  assert.equal(tabOf(parseRoute("/s/ROSE1")), "home");
+  assert.equal(tabOf(parseRoute("/s/ROSE1", "?cart")), null, "the open cart has its own total and its own action");
+  assert.equal(tabOf(parseRoute("/s/ROSE1/saved")), "account");
+  assert.equal(tabOf(parseRoute("/s/ROSE1/p/x")), null, "a product has its own action at the bottom");
+  assert.equal(tabOf(parseRoute("/s/ROSE1/checkout")), null);
+  assert.equal(codeOf(parseRoute("/orders")), null);
+  // From one tab's first page to another's is a change of place, not a step in: a list or the cart is a step.
+  for (const path of ["/s/ROSE1", "/s/ROSE1/sections", "/s/ROSE1/account", "/orders"]) assert.equal(isRoot(parseRoute(path)), true, path);
+  for (const [path, query] of [["/s/ROSE1", "?q=x"], ["/s/ROSE1", "?cart"], ["/s/ROSE1/saved", ""], ["/s/ROSE1/p/x", ""]]) assert.equal(isRoot(parseRoute(path, query)), false, path + query);
+  assert.equal(isList({}), false);
+  assert.equal(isList({ cart: true }), false);
+  assert.equal(isList({ near: true }), true);
+});
+
+test("the filters and the words before a suggestion live in the address, and a bad one is dropped", () => {
+  const query = "?q=%D9%88%D8%A7%D9%82%D9%8A&was=x&brand=anua&type=%D8%B3%D9%8A%D8%B1%D9%88%D9%85&min=500&max=1500&avail&near&cart";
+  const route = parseRoute("/s/ROSE1", query);
+  assert.deepEqual(route, { kind: "store", code: "ROSE1", view: { q: "واقي", was: "x", brand: "anua", type: "سيروم", min: 500, max: 1500, avail: true, near: true, cart: true } });
+  assert.deepEqual(parseRoute("/s/ROSE1", routePath(route).split("?")[1]), route, "there and back");
+  assert.deepEqual(parseRoute("/s/ROSE1", "?min=900&max=100&brand=%3Cscript%3E&sec=evil&was=x"), { kind: "store", code: "ROSE1", view: { min: 900 } });
+  assert.deepEqual(parseRoute("/s/ROSE1", "?sec=c-abc"), { kind: "store", code: "ROSE1", view: { sec: "c-abc" } });
+});
+
+test("the notification centre is an address of its own, over the page she was on", () => {
+  assert.deepEqual(parseRoute("/notices"), { kind: "notices" });
+  assert.equal(parseRoute("/notices/1").kind, "unknown");
+  assert.equal(routePath({ kind: "notices" }), "/notices");
+});

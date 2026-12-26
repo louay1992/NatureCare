@@ -24,7 +24,7 @@ export function MeaningBadge({ label, meaning, icon = false, testID, style }: { 
       style={[{ flexDirection: "row-reverse", alignItems: "center", gap: 4, alignSelf: "flex-start", backgroundColor: c.fill,
         borderRadius: 999, paddingHorizontal: 10, minHeight: 26, maxWidth: "100%", transform: [{ scale: pop }] }, style]}>
       {icon && <StateGlyph meaning={meaning} size={14} play={false} />}
-      <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: 12, lineHeight: 18, writingDirection: "rtl" }}>{label}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700", fontSize: 12, lineHeight: 18, writingDirection: "rtl" }}>{label}</Text>
     </Animated.View>
   );
 }

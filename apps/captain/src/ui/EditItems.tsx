@@ -147,7 +147,7 @@ export function EditItemsForm({
     </Landing></Reanimated.View>
   ) : step === "edit" ? (
     <Reanimated.View key="bar" exiting={fadeOut}>
-      <ChangesBar count={changes.length} disabled={readonly} onDiscard={discard} onReview={() => setStep("review")}
+      <ChangesBar count={changes.length} changes={changes} onUndo={undo} disabled={readonly} onDiscard={discard} onReview={() => setStep("review")}
         idle={<Text style={[s.muted, { textAlign: "center" }]}>غيّر الكميات أو أضف منتجاً، ثم راجع التعديل قبل حفظه.</Text>} />
     </Reanimated.View>
   ) : (

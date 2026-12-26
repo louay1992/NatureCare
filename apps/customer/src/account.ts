@@ -9,6 +9,7 @@ import { config, configured } from "./config";
 import { onOtherTab } from "./device";
 import type { QuoteAnswer, ServerItem } from "./checkout";
 import type { OrdersPage, OrderView } from "./orders";
+import { liveRealtimeOptions } from "@naturecare/ui/src/live/core";
 import type { ReorderAnswer } from "./reorder";
 import type { OrdersTab } from "./route";
 import { forgetAccounts } from "./storage";
@@ -21,12 +22,15 @@ export function supabase(): SupabaseClient | null {
   client ??= createClient(config.url, config.anonKey, {
     global: { fetch: send },
     auth: { storage: AsyncStorage, storageKey: SESSION, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    realtime: liveRealtimeOptions(),
   });
   return client;
 }
 
 export class AccountError extends Error {
   constructor(public code: string, message: string, public extra: Record<string, unknown> = {}) { super(message); }
+  /** The database answered no: nothing of it was carried out. */
+  get refused() { return this.extra.refused === true; }
 }
 
 const OFFLINE = "تعذّر الاتصال. تحقّق من الإنترنت وأعد المحاولة.";
@@ -113,7 +117,7 @@ export function inTime<T>(work: Promise<T>, ms = CART_CALL_MS): Promise<T> {
 }
 
 /** A customer_* function, as her. Server refusals keep their code (CUSTOMER_REQUIRED, NOT_LINKED…) and Arabic detail. */
-async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
+export async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
   const sb = supabase();
   if (!sb) throw new AccountError("unconfigured", "هذه النسخة غير متصلة بخادم.");
   const { data, error } = await sb.rpc(name, params);
@@ -158,6 +162,10 @@ export const removePushSubscription = (endpoint: string) => rpc<{ ok: boolean; r
  *  `available`, which reads as off (pushSupport.ts readAvailability). */
 export const readPushStatus = (endpoint: string | null) =>
   rpc<{ available?: boolean; key?: string | null; subscribed: boolean; categories?: Record<string, boolean> }>("customer_push_status", { p_endpoint: endpoint });
+
+/** What this browser is told about (20261227103000): her orders, her chat. Orders are on until she turns them off, chat is off until she turns it on. */
+export const setPushCategories = (endpoint: string, categories: { chat?: boolean; orders?: boolean }) =>
+  rpc<{ ok: boolean; code?: string }>("customer_push_categories", { p_endpoint: endpoint, p_categories: categories });
 
 /** One of her orders in full; one that is not hers reads as not found. */
 export const orderView = (id: string) => rpc<OrderView>("customer_order_view", { p_order: id });
