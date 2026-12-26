@@ -133,6 +133,7 @@ export function PlanSlider({
                 key={p.key}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: i === k, disabled: busy }}
+                aria-checked={i === k}
                 accessibilityLabel={p.name}
                 disabled={busy}
                 testID={"pricing-plan-" + p.key}

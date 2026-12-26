@@ -1,9 +1,10 @@
+import { PlanButton as Button } from "./PlanButton";
 import React, { useState } from "react";
 import { FlatList, View, Keyboard, StyleSheet, useWindowDimensions } from "react-native";
 import { Pin, PinOff, Check, ArrowLeft, CircleCheck, Search } from "lucide-react-native";
 import { Landing } from "@naturecare/ui";
 import { ActionPressable } from "../../design/ActionPressable";
-import { Button, Field, Txt } from "../../design/kit";
+import { Field, Txt } from "../../design/kit";
 import { font } from "../../design/tokens";
 import { formatMoney } from "../../design/format";
 import { useFeedback } from "../../design/Feedback";
@@ -149,7 +150,6 @@ export function PinReview({ review: r, close, hidden }: { review: Review; close:
               />
               <Button
                 style={short ? s.fill : undefined}
-                small
                 variant="secondary"
                 title={list ? "العودة دون فكّ التثبيت" : "تعديل الاختيار"}
                 onPress={back}
@@ -219,6 +219,7 @@ export function PinReview({ review: r, close, hidden }: { review: Review; close:
                   disabled={!!q.blocked}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: active, disabled: !!q.blocked }}
+                  aria-checked={active}
                   onPress={() => pick([q], active)}
                   style={[rtlRow, { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line, paddingVertical: 11, gap: 10 }]}
                 >

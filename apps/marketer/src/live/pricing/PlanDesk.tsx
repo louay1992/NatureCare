@@ -1,3 +1,4 @@
+import { PlanButton } from "./PlanButton";
 // «ساعدني»: one screen. A scope, a plan, its rates by the piece's price, and one button. She changes a rate in its place;
 // nothing is priced before the button, and the administration's plan itself never changes.
 // Motion (docs/motion-map.ar.md, «التسعير»): choosing a plan slides the same artwork as the product card and every rate that
@@ -142,7 +143,7 @@ export function PlanDesk({ desk, source, draft, onDraft, name, onName, nameProbl
             </View>
             {!!note && !checking && <Txt kind="small" tone="soft" numeric testID="pricing-note">{note}</Txt>}
           </View>
-          <Button title={send} testID="pricing-apply" loading={busy} completed={done} disabled={blocked || locked || busy || done}
+          <PlanButton title={send} testID="pricing-apply" loading={busy} completed={done} disabled={blocked || locked || busy || done}
             onPress={() => { if (ready) { setHeld(outcome); onSend(ready); } }} />
           {creating && saving !== null && !idle && <Button small variant="ghost" title="حفظ القالب دون تطبيقه" testID="pricing-save-only" disabled={blocked || locked || busy || done} onPress={() => { if (ready) { setHeld(outcome); onSend(ready, true); } }} />}
         </View>
@@ -154,19 +155,19 @@ export function PlanDesk({ desk, source, draft, onDraft, name, onName, nameProbl
 /** What the rates cover, always in view; the choices open in their place. A search in the gallery never narrows it. */
 export function ScopePicker({ desk: { scopes, scope }, busy, onScope,heading }: { heading?:boolean;desk: Desk; busy: boolean; onScope: (id: string) => void }) {
   const c = usePalette();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false),palette=usePlanColors();
   const chosen = scopes.find(s => s.id === scope) ?? scopes[0];
   if(!heading&&scopes.length<2)return null;
   return (
     <View style={{ gap: space.sm }}>
       <View style={[rtlRow,{justifyContent:"space-between",gap:6}]}>
-      {heading&&<View style={[rtlRow,{gap:5,flexShrink:1}]}><Sparkles size={18} color={c.brand}/><Txt style={[styles.bold,{flexShrink:1}]}>ساعدني بالتسعير</Txt></View>}
+      {heading&&<View style={[rtlRow,{gap:5,flexShrink:1}]}><Sparkles size={18} color={palette.brand}/><Txt style={[styles.bold,{flexShrink:1}]}>ساعدني بالتسعير</Txt></View>}
       <ActionPressable testID="pricing-scope" accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} disabled={busy}
         accessibilityLabel={`النطاق: ${chosen.name}، ${productsText(chosen.products)}. تغيير النطاق`} onPress={() => setOpen(v => !v)}
-        style={({ pressed }) => [styles.scope, { backgroundColor: pressed ? c.brandSoft : c.surfaceAlt }]}>
+        style={({ pressed }) => [styles.scope, { backgroundColor: pressed ? palette.track : palette.surface,borderWidth:1,borderColor:palette.line }]}>
         <Txt kind="caption" style={[styles.bold, { flexShrink: 1 }]} numberOfLines={2}>{chosen.name}</Txt>
         <Txt kind="caption" tone="soft" numeric>· {chosen.products}</Txt>
-        <Turning open={open}><ChevronDown size={18} color={c.brand} aria-hidden /></Turning>
+        <Turning open={open}><ChevronDown size={18} color={palette.brand} aria-hidden /></Turning>
       </ActionPressable>
       </View>
       {open && <Landing from="above" ms={duration.feedback}>
@@ -233,7 +234,7 @@ function RateRow({ row, label, spoken, share, rolls, busy, scale, last, attach, 
           <View style={[rtlRow, { gap: space.sm }]}>
             <Txt kind="caption" tone={products ? "soft" : "faint"} numeric>{products ? productsText(products) : "لا منتجات"}</Txt>
             <View style={[styles.bar, { backgroundColor: edited ? c.surface : c.surfaceAlt }]} aria-hidden>
-              <View style={{ height: 4, borderRadius: 2, width: `${Math.round(share * 100)}%`, backgroundColor:edited?colors.violet:c.brand, opacity: 0.55 }} />
+              <View style={{ height: 4, borderRadius: 2, width: `${Math.round(share * 100)}%`, backgroundColor:edited?colors.violet:colors.brand, opacity: 0.55 }} />
             </View>
           </View>
         </View>
@@ -279,7 +280,7 @@ const styles = StyleSheet.create({
   bar: { flex: 1, maxWidth: 96, height: 4, borderRadius: 2, alignItems: "flex-end" },
   reset: { width: touch - 8, alignItems: "center" },
   icon: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
-  box: { flexDirection: "row", alignItems: "center", minHeight: touch, borderWidth: 1, borderCurve: "continuous", paddingHorizontal: space.sm },
+  box: { flexDirection: "row-reverse", alignItems: "center", minHeight: touch, borderWidth: 1, borderCurve: "continuous", paddingHorizontal: space.sm },
   input: { flex: 1, minWidth: 0, minHeight: touch - 4, padding: 0, textAlign: "center", writingDirection: "ltr", fontFamily: font.bold, fontVariant: ["tabular-nums"], outlineWidth: 0, outlineStyle: "solid" },
   counter: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, justifyContent: "center" },
   percent: { fontFamily: font.bold },

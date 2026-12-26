@@ -250,10 +250,16 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     assert.equal(await rate(),"13");
     await shot(name("custom"));
     await visible(testId("pricing-apply")).click();
+    await visible(testId("pin-inspect")).waitFor();
+    await shot(name("pinned"));
     await visible(testId("pin-inspect")).click();
     await visible(testId("pin-item-h5")).click();
+    assert.equal(await visible(testId("pin-item-h5")).getAttribute("aria-checked"),"true");
+    await shot(name("review"));
     await visible(testId("pin-review")).click();
     await visible(testId("pin-release")).click();
+    await visible(testId("pin-done")).waitFor();
+    await shot(name("receipt"));
     await visible(testId("pin-done")).click();
     await visible(testId("customer-undo")).waitFor();
     await shot(name("applied"));
