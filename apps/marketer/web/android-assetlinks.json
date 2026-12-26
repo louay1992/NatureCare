@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "net.naturecare.web.sales",
+      "sha256_cert_fingerprints": [
+        "99:F4:44:1D:E4:D8:6F:75:FF:D8:4B:BD:0B:FE:40:9B:D1:56:0D:21:3B:D7:D3:FF:98:F7:A3:07:E0:FF:9E:C5"
+      ]
+    }
+  }
+]

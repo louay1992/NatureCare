@@ -17,6 +17,9 @@ for (const file of ["sw.js", "manifest.webmanifest", "manifest-ios.webmanifest",
 const page = fs.readFileSync(path.join(out, "index.html"), "utf8");
 if (!page.includes('rel="manifest"') || !page.includes('rel="apple-touch-icon"')) throw new Error("index.html lost its manifest or apple-touch-icon link");
 
+// Include the exact Android association even when Expo skips dot directories.
+fs.mkdirSync(path.join(out, ".well-known"), { recursive: true });
+fs.copyFileSync(path.join(__dirname, "android-assetlinks.json"), path.join(out, ".well-known", "assetlinks.json"));
 fs.writeFileSync(path.join(out, "_redirects"), "/*  /index.html  200\n");
 fs.writeFileSync(path.join(out, "_headers"), [
   "/*",
@@ -30,6 +33,9 @@ fs.writeFileSync(path.join(out, "_headers"), [
   "  Cache-Control: no-store",
   "/_expo/static/*",
   "  Cache-Control: public, max-age=31536000, immutable",
+  "/.well-known/assetlinks.json",
+  "  Content-Type: application/json",
+  "  Cache-Control: public, max-age=300",
   "/sw.js",
   "  Cache-Control: no-cache",
   "/manifest.webmanifest",
@@ -42,7 +48,7 @@ fs.writeFileSync(path.join(out, "_headers"), [
 ].join("\n"));
 
 // What the site may hold: the app's own files only.
-const allowed = /^(v3\/[a-zA-Z0-9-]+\.(?:webp|woff2|css|svg)$|index\.html|_redirects|_headers|favicon\.ico|metadata\.json|build\.json|_expo\/|assets\/|sw\.js$|manifest(-ios)?\.webmanifest$|icons\/[a-z0-9-]+\.png$)/;
+const allowed = /^(\.well-known\/assetlinks\.json$|v3\/[a-zA-Z0-9-]+\.(?:webp|woff2|css|svg)$|index\.html|_redirects|_headers|favicon\.ico|metadata\.json|build\.json|_expo\/|assets\/|sw\.js$|manifest(-ios)?\.webmanifest$|icons\/[a-z0-9-]+\.png$)/;
 const stray = [];
 (function walk(dir, rel = "") {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
