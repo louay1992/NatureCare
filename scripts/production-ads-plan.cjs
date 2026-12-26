@@ -327,6 +327,8 @@ laterConsoleFiles.push('20261227000000_published_price_follow.sql', '20261227001
 laterConsoleFiles.push('20261227100000_customer_chat.sql', '20261227101000_customer_guest_places.sql',
   '20261227102000_customer_store_light.sql', '20261227103000_customer_chat_notify.sql', '20261227104000_customer_cart_revision.sql',
   '20261227105000_customer_notices.sql', '20261227110000_customer_order_card_images.sql');
+// Owner-managed launch films follow the customer store rollout.
+laterConsoleFiles.push('20261227120000_managed_intros.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
