@@ -8,6 +8,14 @@
     ],
     "allowImportingTsExtensions": true,
     "paths": {
+      "@react-native-community/netinfo": ["./node_modules/@react-native-community/netinfo/lib/typescript/src/index.d.ts"],
+      "expo-video": ["./node_modules/expo-video/build/index.d.ts"],
+      "expo-notifications": ["./node_modules/expo-notifications/build/index.d.ts"],
+      "expo-crypto": ["./node_modules/expo-crypto/build/Crypto.d.ts"],
+      "@react-native-async-storage/async-storage": ["./node_modules/@react-native-async-storage/async-storage/lib/typescript/index.d.ts"],
+      "expo-file-system": ["./node_modules/expo-file-system/build/index.d.ts"],
+      "@supabase/supabase-js": ["./node_modules/@supabase/supabase-js/dist/index.d.cts"],
+      "expo-file-system/legacy": ["./node_modules/expo-file-system/build/legacy/index.d.ts"],
       "@naturecare/ui": [
         "../../packages/naturecare-ui/src/index.ts"
       ],

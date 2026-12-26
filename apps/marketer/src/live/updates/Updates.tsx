@@ -5,7 +5,7 @@ import { channel, isEnabled } from "expo-updates";
 import { SupervisorUpdateStatus } from "./SupervisorUpdateStatus";
 import { automaticSupervisorUpdates } from "./supervisorUpdates";
 import { ArrowDownToLine, ArrowUpCircle } from "lucide-react-native";
-import { AppState, Platform, Pressable, StyleSheet, View } from "react-native";
+import { AppState, Modal, ToastAndroid, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Button, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -13,6 +13,10 @@ import { usePalette, themedStyles } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { pressFeedback } from "../../design/press";
 import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
+import { ToastLayer } from "@naturecare/ui";
+import { LaunchIntro } from "../../../../../packages/naturecare-ui/intro/Launch";
+import { client } from "../api";
+import { Bloom, MiniBloom, introLoader } from "../Bloom";
 import { appVariant } from "../variant";
 import { checkRelease, type MarketerRelease } from "./releases";
 import { applyUpdate, checkWorker, latestBuild, onWorkerUpdate, pwaEnabled, runningBuild } from "../web/pwa";
@@ -141,6 +145,15 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [autoWifi, setAutoWifi] = useState(true);
+  const [interacted, setInteracted] = useState(false);
+  const [options, setOptions] = useState(false);
+  const [bootChecked, setBootChecked] = useState(!module);
+  useEffect(() => {
+    if (bootChecked) return;
+    const timeout = setTimeout(() => setBootChecked(true), 1700);
+    return () => clearTimeout(timeout);
+  }, [bootChecked]);
+  const pendingInstall = "naturecare.install." + appVariant;
   const installed = useRef<number | null>(null);
   const prepared = useRef<MarketerRelease | null>(null);
   const busy = useRef(false);
@@ -150,6 +163,7 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
   const stage = useCallback(async (item: MarketerRelease, wifiOnly: boolean) => {
     if (!module) return;
     setError("");
+    setOptions(false);
     setPhase("downloading");
     setProgress(0);
     try {
@@ -173,6 +187,7 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
     try {
       const next = await checkRelease(current, fetch, appVariant);
       setOffer(next);
+      setBootChecked(true);
       if (!next) setPhase("current");
       else if (prepared.current?.code === next.code && prepared.current.sha256 === next.sha256) setPhase("ready");
       else {
@@ -181,6 +196,7 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
       }
     } catch {
       setPhase("error");
+      setBootChecked(true);
       setError("تعذّر التحقق من التحديث. حاولي مجدداً عند توفّر الاتصال.");
     } finally {
       busy.current = false;
@@ -192,17 +208,24 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
     let alive = true;
     void Promise.all([module.installedVersion(), AsyncStorage.getItem(wifiPreference).catch(() => null)])
       .then(([code, preference]) => {
-        if (!alive || code == null) return;
+        if (!alive) return;
+        if (code == null) { setBootChecked(true); return; }
+        void AsyncStorage.getItem(pendingInstall).then(expected => {
+          if (alive && expected && code >= Number(expected)) {
+            ToastAndroid.show("تم تحديث التطبيق بنجاح", ToastAndroid.SHORT);
+            return AsyncStorage.removeItem(pendingInstall);
+          }
+        }).catch(() => {});
         installed.current = code;
         wifi.current = preference !== "off";
         setAutoWifi(wifi.current);
         setEnabled(true);
         void check();
-      }).catch(() => {});
+      }).catch(() => setBootChecked(true));
     const resume = AppState.addEventListener("change", (state) => { if (state === "active") void check(); });
     const download = module.addListener("downloadProgress", ({ fraction }) => setProgress(fraction));
     return () => { alive = false; resume.remove(); download.remove(); };
-  }, [check, module]);
+  }, [check, module, pendingInstall]);
 
   async function download() {
     if (!offer || busy.current) return;
@@ -220,6 +243,7 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
         await module.openInstallSettings();
         return;
       }
+      await AsyncStorage.setItem(pendingInstall, String(offer.code)).catch(() => {});
       await module.install(offer.version, offer.code, offer.size, offer.sha256);
     } catch {
       prepared.current = null;
@@ -238,10 +262,21 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
     });
   }
 
+  function openUpdate() { setOptions(false); setOpen(true); }
+  const expanded = open && !options && offer && (phase === "downloading" || phase === "ready");
   return (
-    <Updates.Provider value={{ enabled: enabled || automatic, phase, offer, open: () => setOpen(true) }}>
-      {children}
-      {(enabled || automatic) && open && (
+    <Updates.Provider value={{ enabled: enabled || automatic, phase, offer, open: openUpdate }}>
+      <View style={styles.flex} onTouchStart={() => setInteracted(true)}>{children}</View>
+      <LaunchIntro app={appVariant} client={client} waiting={!bootChecked}
+        blocked={interacted || open || !!offer} loader={introLoader} />
+      {!open && phase === "downloading" && <MiniBloom fraction={progress} open={openUpdate} />}
+      {expanded && offer && <Modal visible statusBarTranslucent navigationBarTranslucent onRequestClose={() => setOpen(false)}>
+        <Bloom fraction={progress} verified={phase === "ready"} sound={phase === "downloading" || progress > 0}
+          close={() => setOpen(false)} apk={{version: offer.version, size: offer.size, error,
+            install: () => void install(), settings: () => setOptions(true)}} />
+        <ToastLayer />
+      </Modal>}
+      {(enabled || automatic) && open && !expanded && (
         <Sheet title="تحديثات التطبيق" onClose={() => setOpen(false)}>
           {automatic && <SupervisorUpdateStatus />}
           {enabled && <>
@@ -259,9 +294,9 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
             {phase === "current" && <Txt tone="success" accessibilityLiveRegion="polite">{automatic ? "حزمة التثبيت محدّثة." : "التطبيق محدّث."}</Txt>}
             {phase === "downloading" && (
               <View>
-                <Txt kind="small" tone="brand" numeric>تنزيل التحديث · {Math.round(progress * 100)}%</Txt>
-                <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} style={styles.bar}>
-                  <View style={[styles.progress, { width: `${Math.round(progress * 100)}%` }]} />
+                <Txt kind="small" tone="brand" numeric>تنزيل التحديث · {Math.min(99, Math.floor(progress * 100))}%</Txt>
+                <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.min(99, Math.floor(progress * 100)) }} style={styles.bar}>
+                  <View style={[styles.progress, { width: `${Math.min(99, Math.floor(progress * 100))}%` }]} />
                 </View>
               </View>
             )}
