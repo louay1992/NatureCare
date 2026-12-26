@@ -152,6 +152,7 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
         self.ui.type_into('ربحك لكل قطعة (ل.س)','2');self.ui.hide_keyboard()
         self.ui.scroll_to('أضيفي إلى السلة');self.ui.tap('أضيفي إلى السلة',exact=True)
         self.ui.scroll_to('عرض السلة');self.ui.tap('عرض السلة',exact=True)
+        self.ui.tap('الخروج دون حفظ',exact=True)
         self.ui.tap('إتمام الطلب',exact=True)
         self.ui.tap('استخدام قسيمة جائزة',exact=True)
         self.ui.scroll_to('اختيار هذه القسيمة');self.ui.tap('اختيار هذه القسيمة',exact=True)

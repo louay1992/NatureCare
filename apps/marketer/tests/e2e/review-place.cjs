@@ -161,6 +161,7 @@ async function runPlaceReview({ page, shot, out, fixture }) {
     await button("أضيفي إلى السلة").click();
     await button("أُضيف إلى السلة").waitFor();
     await button("عرض السلة").click();
+    await page.getByTestId("profit-discard").click();
     await button("إتمام الطلب").click();
     await page.fill('input[aria-label="اسم الزبون"]', customer);
     await page.fill('input[aria-label="رقم موبايل الزبون"]', phone);

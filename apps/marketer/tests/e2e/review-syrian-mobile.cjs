@@ -203,9 +203,10 @@ async function runSyrianMobileReview({ page, shot, out, orders }) {
   await products.click();
   await openAllProducts(page);
   await button("كريم مرطّب").click();
-  await field("ربحك لكل قطعة (ل.س)").fill("0");
+  await page.getByTestId("item-zero").click();
   await button("أضيفي إلى السلة").click();
   await button("عرض السلة").click();
+  await page.getByTestId("profit-discard").click();
   await button("إتمام الطلب").click();
   await field("اسم الزبون").fill("زبون معاينة الموبايل");
   for (const value of ["094123456", "09412345678", "09412a4567", "0912345678"]) {

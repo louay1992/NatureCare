@@ -265,3 +265,22 @@ test('pinning a price from its place keeps the last batch undoable, and undo lea
  await pin([id(1)],true);
  assert.equal((await c.desk('m2')).prefs[id(1)][1],false);
 });
+
+test('custom amounts are excluded by default and restored with their source on undo',async t=>{
+ const c=await seller(t,'ipb'), plan=rates(10,9,8,7,6,5);
+ for(const who of ['m1','sup']){
+  const sku=id(1);
+  const x=await c.call(who,'select seller_save_item_choice($1::jsonb)',[JSON.stringify({id:sku,base:who==='sup'?100:110,amount:2,op:randomUUID(),source:'custom'})]);
+  assert.equal(x.prefs[sku][4],'custom');
+  const e=await c.expect(plan,null,who);
+  const skip=await c.apply(plan,{expect:{...e,count:e.count-1,products:e.products-1,before:e.before-2,after:e.after-(who==='sup'?10:11)}},who);
+  assert.equal(skip.status,'ok');
+  assert.equal(skip.prefs[sku][0],2);
+  const all=await c.apply(plan,{include_custom:true},who);
+  assert.equal(all.count,1);
+  assert.notEqual(all.prefs[sku][4],'custom');
+  const undo=await c.undo(all.ticket,randomUUID(),who);
+  assert.equal(undo.prefs[sku][4],'custom');
+  assert.equal(undo.prefs[sku][0],2);
+ }
+});

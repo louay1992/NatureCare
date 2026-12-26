@@ -1372,6 +1372,8 @@ def add_from_catalogue(name, profit, total):
     tap("أضيفي إلى السلة", exact=True, scroll=False)
     find("أُضيف إلى السلة", scroll=False)
     tap("عرض السلة", exact=True, scroll=False)
+    if profit or visible("الخروج دون حفظ", timeout=2):
+        tap("الخروج دون حفظ", exact=True, scroll=False)
     find("إتمام الطلب", exact=True, scroll=False)
 
 

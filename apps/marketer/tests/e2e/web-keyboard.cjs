@@ -335,6 +335,7 @@ const server = http.createServer((q, r) => {
     await tap(page.getByRole("button", { name: /أضيفي إلى السلة|تحديث السلة/ }).last());
     await page.waitForTimeout(800);
     await tap(page.getByRole("button", { name: /السلة/ }).first());
+    await page.getByTestId("profit-discard").click();
     await tap(page.getByRole("button", { name: "إتمام الطلب" }).last());
     const customerName = page.locator('input[aria-label="اسم الزبون"]').first();
     await customerName.waitFor();

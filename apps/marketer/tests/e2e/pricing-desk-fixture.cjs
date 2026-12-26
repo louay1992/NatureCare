@@ -5,11 +5,11 @@ const PLANS = [["بيع أسرع", [8, 7, 6, 5, 4, 3]], ["توازن", [12, 11, 
 
 exports.createPricingDesk = ({ catalog, profits, pinned = new Set() }) => {
   let undo = null, reads = 0;
-  const applied = {}, writes = [];
+  const applied = {}, writes = [], choices = {};
   const desk = () => ({
     book: { revision: 4, percent: PLANS.map(([name, values]) => ({ name, limits: LIMITS, values })) },
     guidance: catalog.price_guidance ?? { revision: 1, enabled: false, bands: [], skip: [], open: [], categories: [] },
-    prefs: Object.fromEntries(Object.entries(profits.get()).map(([id, amount]) => [id, [amount, pinned.has(id), "1"]])),
+    prefs: Object.fromEntries(Object.entries(profits.get()).map(([id, amount]) => [id, [amount, pinned.has(id), "1", choices[id]?.base, choices[id]?.source]])),
     undo: undo && { ticket: undo.ticket, seconds: 600, count: undo.count }, templates: [], applied, auto: null,
   });
   return {
@@ -17,6 +17,13 @@ exports.createPricingDesk = ({ catalog, profits, pinned = new Set() }) => {
     /** Answers one of the pricing calls, or nothing when the path is another call. */
     answer(path, body) {
       if (path.endsWith("/seller_pricing_desk")) { reads++; return desk(); }
+      if (path.endsWith("/seller_save_item_choice")) {
+        const {id, amount, base, source} = body.p;
+        if (pinned.has(id)) return {...desk(), status: "changed"};
+        choices[id] = {base, source};
+        profits.set({...profits.get(), [id]: amount});
+        return {...desk(), status: "ok"};
+      }
       if (path.endsWith("/seller_apply_plan")) {
         const p = body.p; writes.push(p);
         const before = profits.get(), next = { ...before };

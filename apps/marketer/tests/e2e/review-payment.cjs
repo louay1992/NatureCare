@@ -170,6 +170,7 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("2000");
   await button("أضيفي إلى السلة").click();
   await button("عرض السلة").click();
+  await page.getByTestId("profit-discard").click();
   await button("إتمام الطلب").click();
   // The steps of order creation (reference 2.50 «Steps»): named from the journey, the first one current.
   const track = page.getByTestId("step-track");
@@ -292,6 +293,7 @@ async function runPaymentReview({ page, shot, out, fixture }) {
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("1000");
   await button("أضيفي إلى السلة").click();
   await button("عرض السلة").click();
+  await page.getByTestId("profit-discard").click();
   await button("إتمام الطلب").click();
   await page.fill('input[aria-label="اسم الزبون"]', "عادل المصري");
   await page.fill('input[aria-label="رقم موبايل الزبون"]', "0955777888");
