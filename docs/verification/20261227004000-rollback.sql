@@ -136,5 +136,10 @@ begin
   return naturecare_private.showcase_state(s.id);
 end $$;
 
+do $$ begin
+  if to_regclass('supabase_migrations.schema_migrations') is not null then
+    delete from supabase_migrations.schema_migrations where version = '20261227004000';
+  end if;
+end $$;
 notify pgrst, 'reload schema';
 commit;
