@@ -8,9 +8,10 @@ const toml = fs.readFileSync(path.join(root, 'netlify.toml'), 'utf8');
 const redirects = [...toml.matchAll(/\[\[redirects\]\]\n((?:[a-z]+ = .+\n?)+)/g)].map(([, body]) =>
   Object.fromEntries([...body.matchAll(/^([a-z]+) = (.+)$/gm)].map(([, k, v]) => [k, v.replace(/^"|"$/g, '')])));
 
-test('web.nature-care.net opens only the marketer web: its files pass through, every other path is the marketer page', () => {
+test('web.nature-care.net opens only the marketer web: its Android association and files pass through, all other paths show the marketer page', () => {
   const host = redirects.filter((r) => r.from.startsWith('https://web.nature-care.net/'));
   assert.deepEqual(host.map((r) => [r.from, r.to, r.status, r.force]), [
+    ['https://web.nature-care.net/.well-known/assetlinks.json', '/marketer/android-assetlinks.json', '200', 'true'],
     ['https://web.nature-care.net/marketer/*', '/marketer/:splat', '200', 'true'],
     ['https://web.nature-care.net/*', '/marketer/index.html', '200', 'true'],
   ]);
