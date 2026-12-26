@@ -461,7 +461,7 @@ html[data-nc-style] .tabbar .tab-item:is([aria-current='page'], .current) .tab-i
 @media (min-width: 761px) {
   html[data-nc-style] .topbar {
     height: 74px;
-    padding: 12px clamp(16px, 2.4vw, 48px);
+    padding: 12px clamp(16px, 2.4vw, 24px);
   }
   html[data-nc-style] .topbar-actions .command-trigger {
     min-width: 0;
