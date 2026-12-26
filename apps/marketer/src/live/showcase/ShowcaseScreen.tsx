@@ -1,11 +1,5 @@
-// «معرض الزبائن» (docs/customer-app-plan.ar.md §5.2.1): her store drawn with the products gallery itself (owner, 15 December
-// 2026: «مثل معرض المنتجات … ومطوّر عليه»): the brand bar with its search, her cover in the banner's place, the category
-// circles in her order, her picks and collections as rails above the automatic ones, the grid of shop cards at her
-// customers' prices, «عرض الكل» with its sort and filters, and the categories' directory. «كما يراه الزبون» shows only what a
-// customer will see once she publishes; «تحرير المتجر» puts her four desks under the store's head (StoreEdit: identity,
-// offers, collections, routines, each in a window of its own) and every product with its place in the store. Prices are
-// read here and set in the products gallery alone. The draft saves itself (latest wins, one save at a time); nothing
-// reaches a customer before «نشر التغييرات».
+// The sales web app opens the customer storefront itself. Its seller tools use
+// the same draft, revision checks and publishing review as product management.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, { FadeOutDown, ReduceMotion } from "react-native-reanimated";
@@ -45,7 +39,7 @@ import { useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
 import { lineFor, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
 import { customerPreview } from "./customerPreview";
-import { CustomerWindow } from "./CustomerWindow";
+import { CustomerWindow, embeddedShop } from "./CustomerWindow";
 import { StoreArrange } from "./StoreArrange";
 import type { Say, StoreDesk } from "./storeDesk";
 import { StoreEdit, type DeskKey } from "./StoreEdit";
@@ -113,6 +107,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
   const [state, setState] = useState<ShowcaseState | null>(null);
   const [failure, setFailure] = useState("");
   const [mode, setMode] = useState<ShowcaseMode>(place?.mode ?? "customer");
+  const [manage, setManage] = useState(false);
   const [filter, setFilter] = useState<ShowcaseFilter>(place?.filter ?? "all");
   const [open, setOpen] = useState<Open | null>(null);
   const deskWindow = useRef<WindowHandle>(null);
@@ -231,6 +226,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
     setAll((previous) => ({ ...scope, visit: (previous?.visit ?? 0) + 1 }));
   }, []);
   const switchMode = useCallback((next: ShowcaseMode, nextFilter: ShowcaseFilter = "all") => {
+    if (next === "customer") setManage(false);
     setMode(next); setFilter(nextFilter); setAll(null); setDirectory(false); setCategory(""); setQuery("");
   }, []);
 
@@ -243,6 +239,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
       else if (all) setAll(null);
       else if (query) setQuery("");
       else if (category) setCategory("");
+      else if (manage) setManage(false);
       else return false;
       return true;
     };
@@ -255,6 +252,11 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
   const published = !!store && store.published_revision > 0;
   const coverPhoto = useShowcasePhoto(draft?.identity.cover_photo);
   const ownPhoto = useShowcasePhoto(draft?.identity.photo);
+
+  const direct = embeddedShop && !hideAmounts && !offline;
+  const editing = mode === "edit" && !viewer;
+  const buildPreview = useCallback(() => customerPreview(catalog, state!, editing, ownPhoto, coverPhoto),
+    [catalog, state, editing, ownPhoto, coverPhoto]);
 
   const heading = (
     <View accessible accessibilityRole="header" accessibilityLabel={`معرض الزبائن، ${draft?.identity.display_name ?? ""}`}
@@ -290,7 +292,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
     );
   }
 
-  const editing = mode === "edit";
+
   const waiting = state.counts.no_profit + state.counts.over_ceiling + state.counts.partial;
   const deals = state.products.filter((l) => l.offer && l.status === "over_ceiling").length;
   const desk: StoreDesk = { draft, rows, byId, categories: orderedCategories(catalog.categories, draft.category_order), hideAmounts, offline,
@@ -339,13 +341,14 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
     <View style={[styles.hero, { paddingHorizontal: layout.gutter }]}>
       {!viewer && <Segmented label="طريقة عرض المتجر" value={mode} onChange={(m) => switchMode(m)} testID="showcase-mode"
         options={[{ key: "customer", label: "كما يراه الزبون", testID: "showcase-mode-customer" }, { key: "edit", label: "تحرير المتجر", testID: "showcase-mode-edit" }]} />}
-      {!hideAmounts && !offline && <CustomerWindow edit={editing && !viewer} build={() => customerPreview(catalog, state, editing && !viewer, ownPhoto)}
+      {direct && <Button title="العودة إلى المعرض" onPress={() => setManage(false)} />}
+      {!embeddedShop && Platform.OS !== "web" && !hideAmounts && !offline && <CustomerWindow edit={editing} build={buildPreview}
         action={key => {
           if (viewer || !editing) return;
           setOpen(key === "arrange" ? { k: "arrange" } : { k: "desk", desk: key, origin: null });
         }} />}
-      <ShowcaseCover testID="showcase-cover" name={draft.identity.display_name} bio={draft.identity.bio} welcome={draft.identity.welcome}
-        cover={draft.identity.cover} status={viewer || (!editing && store.status !== "active") ? storeStatus(store) : undefined} photo={coverPhoto} avatar={ownPhoto} />
+      {!direct && <ShowcaseCover testID="showcase-cover" name={draft.identity.display_name} bio={draft.identity.bio} welcome={draft.identity.welcome}
+        cover={draft.identity.cover} status={viewer || (!editing && store.status !== "active") ? storeStatus(store) : undefined} photo={coverPhoto} avatar={ownPhoto} />}
       {editing && <Landing key="edit" from={{ y: 8 }} ms={200} gentle><StoreEdit state={state} draft={draft} waiting={waiting - deals} deals={deals} offers={offerCounts} offline={offline} statusBusy={statusBusy}
         onOpen={(key, origin) => { Keyboard.dismiss(); setOpen({ k: "desk", desk: key, origin }); }} onPrice={(origin) => onPrice?.(undefined, origin)}
         onArrange={() => setOpen({ k: "arrange" })} onShare={() => setOpen({ k: "share" })} onStatus={() => void toggleStatus()}
@@ -412,6 +415,18 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
   const empty = !view.home.products.length;
   return (
     <View style={styles.flex} testID="showcase-gallery">
+      {direct && !manage ? <CustomerWindow edit={editing} build={buildPreview}
+        controls={{
+          close: onBack, suspended: !!open,
+          notice: saving ? "يُحفظ التعديل…" : changes ? "مسوّدة غير منشورة" : store.status !== "active" ? storeStatus(store).label : "",
+          switchEdit: viewer ? undefined : on => switchMode(on ? "edit" : "customer"),
+          manage: editing ? () => setManage(true) : undefined,
+          share: published && !viewer ? () => setOpen({ k: "share" }) : undefined,
+          review: changes > 0 && !viewer ? () => setOpen({ k: "review" }) : undefined,
+        }}
+        action={key => {
+          if (editing) setOpen(key === "arrange" ? { k: "arrange" } : { k: "desk", desk: key, origin: null });
+        }} /> : <>
       {band}
       {empty ? (
         <View style={[styles.page, { paddingHorizontal: layout.gutter }]}>
@@ -466,6 +481,7 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
         </Landing></Animated.View>
       )}
 
+      </>}
       {open?.k === "product" && view.lines.get(open.id) && (
         <ProductSheet line={view.lines.get(open.id)!} card={cardOf(catalog, open.id)} draft={draft} editing={editing} money={desk.money}
           link={published && !viewer ? productLink(store, open.id) : null} onClose={() => setOpen(null)} commit={commit} readOnly={!!viewer} say={say}

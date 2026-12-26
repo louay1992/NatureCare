@@ -190,6 +190,7 @@ async function runShowcaseReview({ page, shot, out, fixture }) {
     mark("appearance applied before the showcase: " + [process.env.DESIGN_THEME, process.env.TEXT_SIZE].filter(Boolean).join(" + "));
   }
   await page.getByRole("button", { name: /معرض الزبائن/ }).first().click();
+  if (process.env.SHOWCASE_WEB_DIR) return require("./showcase-storefront.cjs").check(page, fixture, shot);
   await page.getByTestId("showcase-cover").waitFor();
   await page.getByTestId("shop-card-p1").waitFor();
   assert.equal(await page.getByTestId("shop-card-p2").count(), 0, "a product without profit is not in the customer's view");

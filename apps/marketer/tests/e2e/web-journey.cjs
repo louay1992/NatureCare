@@ -513,7 +513,9 @@ const server = http.createServer((q, r) => {
   if (dayReview && process.env.REVIEW_AI_DARK === "1") await page.emulateMedia({ colorScheme: "dark" });
   if (teamChatReview) await teamChatReview.socket(page);
   if (photos) await photos.install(page);
-  await page.goto("http://localhost:" + server.address().port + "/");
+  if (showcaseReview && process.env.SHOWCASE_WEB_DIR) {
+    await require("./showcase-storefront.cjs").open(page, root, productionCsp);
+  } else await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
   if (dayReview) {
     await dayReview.run(page, shot, openAllProducts);

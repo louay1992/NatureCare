@@ -71,6 +71,8 @@ function worker(online: { value: boolean }) {
 }
 test("the page opens without a network once it has opened with one, under one name", async () => {
   const online = { value: true }, w = worker(online);
+  assert.equal(await w.ask("/showcase/", "navigate"), null);
+  assert.equal(w.kept.size, 0);
   await w.ask("/c/a-private-cart-token-1234", "navigate");
   assert.deepEqual([...w.kept.keys()], ["/index.html"], "no address is kept, and no token in one");
   online.value = false;
