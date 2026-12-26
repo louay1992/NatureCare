@@ -6,12 +6,12 @@
 // never a spinner without an end, never a promised time. The app never asks for a Sham Cash password or login code.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSound } from "../../sound/SoundProvider";
-import { Keyboard, Linking, Platform, Pressable, Share, TextInput, View } from "react-native";
-import { fold } from "../storefront/catalogue";
+import { Keyboard, Linking, Platform, Pressable, Share, View } from "react-native";
+import { CashEditor } from "./CashEditor";
 import { Buffer } from "buffer";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
-import { Banknote, CircleX, FileCheck2, Hourglass, ImagePlus, MapPin, PhoneCall, RefreshCw, Search, ShieldCheck, Smartphone, Trash2, TriangleAlert } from "lucide-react-native";
+import { Banknote, CircleX, FileCheck2, Hourglass, ImagePlus, PhoneCall, RefreshCw, ShieldCheck, Smartphone, Trash2, TriangleAlert } from "lucide-react-native";
 import { ChoiceCards, CopyCode, Segmented, StateGlyph, StatePanel, EventTimeline, useToast } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
@@ -20,16 +20,16 @@ import { space, touch } from "../../design/tokens";
 import { ServerError } from "../api";
 import { localPhone } from "../model";
 import { safeUrl, StateBadge } from "../parts";
-import { Sheet, useSheetClose } from "../storefront/controls";
+import { Sheet } from "../storefront/controls";
 import { investApi, signedProofUrl, uploadProof } from "./api";
 import { imageProblem } from "../media/imagePrep";
 import { compressPhoto, PhotoError } from "../media/webImage";
 import { actorName, channelName, depositCorrected, depositOpen, depositShownLabel, depositShownMeaning, eventMeaning, requestsCount } from "./labels";
 import { AmountInput, BusyBar, DetailSkeleton, Divider, Line, ListPage, LoadProblem, money, Page, Panel, PendingPanel, PressCard, ReceiptPaper, RowsSkeleton, rtl, StaleNote, tabular, TermLine, when, useSize } from "./parts";
-import { amountProblem, cashProblems, cleanReference, draftKey, parseAmount, proofPath, proofProblem, rangeHint, referenceProblem, writeOutcome } from "./rules";
+import { amountProblem, cleanReference, draftKey, parseAmount, proofPath, proofProblem, rangeHint, referenceProblem, writeOutcome } from "./rules";
 import { confirmationIsNews, markConfirmationSeen, useBackGuard, useInvest, useLoaded } from "./session";
 import { financialDeposit, limitedHome } from "./gate";
-import type { Deposit, DepositArea, DepositOptions } from "./types";
+import type { Deposit, DepositOptions } from "./types";
 import { depositNext, depositSteps, mergeRows, type Step } from "./view";
 import { useCloseWhenFree } from "./Picker";
 import { usePendingWrite } from "./write";
@@ -45,11 +45,6 @@ type CashDraft = { amount: number; area: string; name: string; phone: string; no
 // the amount and the note. Forgotten once the request is sent or she drops a pending one («لا أريدها»).
 type CashFields = { raw: string; area: string; name: string; phone: string; note: string };
 const cashDrafts = new Map<string, CashFields>();
-const cashOrder = ["amount", "area", "name", "phone", "note"] as const;
-/** The first field that still needs her, in the order the form shows them. */
-function firstCashProblem(problems: Partial<Record<(typeof cashOrder)[number], string>>) {
-  return cashOrder.find((key) => !!problems[key]) ?? null;
-}
 type ShamDraft = { amount: number };
 const validCash = (v: Record<string, unknown>) => typeof v.amount === "number" && typeof v.area === "string" && typeof v.name === "string" && typeof v.phone === "string";
 const validSham = (v: Record<string, unknown>) => typeof v.amount === "number" && v.amount > 0;
@@ -111,8 +106,8 @@ function InvestmentDeposit({ asked }: { asked?: "cash" | "shamcash" }) {
 }
 
 function CashForm({ options }: { options: DepositOptions }) {
-  const { owner, home, hidden, changed, nav } = useInvest();
   const color = usePalette();
+  const { owner, home, hidden, changed, nav } = useInvest();
   const notify = useNotify();
   const currency = options.currency || home.currency;
   const cash = options.cash;
@@ -123,31 +118,17 @@ function CashForm({ options }: { options: DepositOptions }) {
   const [name, setName] = useState(kept?.name ?? defaults.name);
   const [phone, setPhone] = useState(kept?.phone ?? defaults.phone);
   const [note, setNote] = useState(kept?.note ?? "");
-  // Each field says what is wrong once she has left it (or asked for the review), not while she is still typing it.
-  const [shown, setShown] = useState(false);
-  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
-  const touch = (key: (typeof cashOrder)[number]) => setTouched((current) => (current.has(key) ? current : new Set(current).add(key)));
-  const told = (key: (typeof cashOrder)[number]) => shown || touched.has(key);
-  const amountInput = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const phoneInput = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const noteInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
     const wrote = !!raw || !!note.trim() || area !== defaults.area || name !== defaults.name || phone !== defaults.phone;
     if (wrote) cashDrafts.set(owner, { raw, area, name, phone, note });
     else cashDrafts.delete(owner);
   }, [owner, raw, area, name, phone, note, defaults.area, defaults.name, defaults.phone]);
   const [reviewing, setReviewing] = useState(false);
-  const [picking, setPicking] = useState(false);
   const write = usePendingWrite<CashDraft, Deposit>({ storageKey: draftKey(owner, "cash"), valid: validCash,
     call: (draft) => investApi.cashDeposit(draft.id, draft.amount, draft.area, draft.name, draft.phone, draft.note || null),
     // The request carries its own id: reading it answers whether it arrived.
     check: (draft) => investApi.deposit(draft.id) });
   const amount = parseAmount(raw);
-  const form = { amount, area, name, phone, note };
-  const problems = cashProblems(form, cash, currency);
-  const ready = !Object.keys(problems).length;
-  const place = cash.areas.find((item) => item.id === area);
   useBackGuard(() => {
     if (write.busy) return true;
     if (reviewing) { setReviewing(false); write.setError(""); return true; }
@@ -184,108 +165,15 @@ function CashForm({ options }: { options: DepositOptions }) {
         action={<Button small variant="secondary" title="متابعة الطلب الحالي" onPress={() => nav.replace({ k: "deposits" })} />} />
     </Page>
   );
-  return (
-    <Page testID="invest-cash-form" footer={reviewing
-      ? <Button send title="إرسال طلب الإيداع" loading={write.busy} onPress={() => void send(false)} />
-      : <Button title="مراجعة الطلب" onPress={() => {
-        setShown(true);
-        if (ready) { Keyboard.dismiss(); setReviewing(true); return; }
-        // Straight to the first problem: its field takes the focus (inside the tap, so Safari raises the keyboard), or
-        // the area list opens.
-        const first = firstCashProblem(problems);
-        if (first === "area") { Keyboard.dismiss(); setPicking(true); return; }
-        ({ amount: amountInput, name: nameInput, phone: phoneInput, note: noteInput } as const)[first ?? "amount"].current?.focus();
-      }} />}>
-      {!reviewing ? (
-        <>
-          <View style={[rtl, { gap: space.sm }]}><Banknote size={20} color={color.brand} strokeWidth={1.8} aria-hidden /><Txt kind="heading" accessibilityRole="header" style={{ flex: 1 }}>إيداع نقدي عبر الكابتن</Txt></View>
-          <AmountInput testID="invest-cash-amount" label="مبلغ الإيداع" currency={currency} raw={raw} onRaw={setRaw} error={shown || raw ? problems.amount : undefined}
-            hint={rangeHint(cash, currency) || undefined} inputRef={amountInput} />
-          <View style={{ gap: space.xs }}>
-            <Txt kind="small" tone="soft">منطقة التسليم</Txt>
-            <PressCard testID="invest-cash-area" onPress={() => setPicking(true)} label={place ? `منطقة التسليم: ${place.name}، ${place.province}` : "اختيار منطقة التسليم"} hint="يفتح قائمة المناطق" style={{ padding: space.md }}>
-              <View style={[rtl, { gap: space.sm }]}>
-                <MapPin size={20} color={color.brand} strokeWidth={1.8} aria-hidden />
-                <Txt style={{ flex: 1 }} tone={place ? "ink" : "soft"}>{place ? `${place.name} · ${place.province}` : "اختاري المنطقة"}</Txt>
-                <Txt kind="small" tone="brand">{place ? "تغيير" : "اختيار"}</Txt>
-              </View>
-            </PressCard>
-            {told("area") && !!problems.area && <Txt kind="caption" tone="danger" selectable accessibilityLiveRegion="polite">{problems.area}</Txt>}
-          </View>
-          <Field label="اسم من يسلّم المبلغ" value={name} onChangeText={setName} onBlur={() => touch("name")} error={told("name") ? problems.name : undefined} maxLength={80}
-            inputRef={nameInput} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => phoneInput.current?.focus()} />
-          <Field label="رقم الموبايل للتواصل" value={phone} onChangeText={setPhone} onBlur={() => touch("phone")} ltr keyboardType="phone-pad" inputMode="tel" error={told("phone") ? problems.phone : undefined} maxLength={20}
-            inputRef={phoneInput} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => noteInput.current?.focus()} />
-          <Field label="ملاحظة للكابتن (اختيارية)" value={note} onChangeText={setNote} onBlur={() => touch("note")} multiline maxLength={300} error={told("note") ? problems.note : undefined} hint="مثلاً: الوقت المناسب للاستلام."
-            inputRef={noteInput} />
-          <Panel tone="soft" style={{ padding: space.md }}><TermLine text={noBalanceYet} /></Panel>
-        </>
-      ) : (
-        <>
-          <Panel testID="invest-cash-review">
-            <Txt kind="heading" accessibilityRole="header">راجعي طلب الإيداع</Txt>
-            <Line label="المبلغ" value={money(amount, currency)} strong />
-            <Line label="القناة" value={channelName("captain_cash")} />
-            <Line label="المنطقة" value={place ? `${place.name} · ${place.province}` : "—"} />
-            <Line label="المسلِّم" value={name.trim()} />
-            <Line label="الموبايل" value={localPhone(phone)} ltr />
-            {!!note.trim() && <Line label="ملاحظة" value={note.trim()} />}
-            <Divider dashed />
-            <TermLine text="يُسند الطلب إلى كابتن منطقتكِ، ويتواصل معكِ لاستلام المبلغ نقداً." />
-            <TermLine text={noBalanceYet} />
-          </Panel>
-          {!!write.error && <Banner tone="danger" message={write.error} />}
-          <Button variant="ghost" title="تعديل البيانات" disabled={write.busy} onPress={() => { setReviewing(false); write.setError(""); }} />
-        </>
-      )}
-      {picking && <AreaSheet areas={cash.areas} value={area} onPick={setArea} onClose={() => { setPicking(false); touch("area"); }} />}
-    </Page>
-  );
-}
-
-// The sheet's body is already a scroll view, so a long list of areas is drawn a page at a time instead of nesting a
-// virtualised list in it: the search narrows it first, and «عرض المزيد» draws the next page.
-const AREA_PAGE = 60;
-
-function AreaSheet({ areas, value, onPick, onClose }: { areas: DepositArea[]; value: string; onPick: (id: string) => void; onClose: () => void }) {
-  const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(AREA_PAGE);
-  // The wallet's search rules: «أ/إ/آ» find «ا», «ة» finds «ه», «ى» finds «ي», diacritics and Arabic digits ignored.
-  const matches = useMemo(() => {
-    const text = fold(query);
-    return text ? areas.filter((area) => fold(area.name).includes(text) || fold(area.province).includes(text)) : areas;
-  }, [areas, query]);
-  // The chosen area is always drawn, even past the page.
-  const shown = useMemo(() => {
-    const page = matches.slice(0, limit);
-    const chosen = matches.find((area) => area.id === value);
-    return chosen && !page.includes(chosen) ? [chosen, ...page] : page;
-  }, [matches, limit, value]);
-  return (
-    <Sheet title="منطقة التسليم" expanded onClose={onClose}>
-      <Field label="بحث عن منطقة" hideLabel placeholder="اكتبي اسم المنطقة أو المحافظة" icon={Search} value={query} onChangeText={(text) => { setQuery(text); setLimit(AREA_PAGE); }} />
-      {!matches.length && <Txt tone="soft" style={{ textAlign: "center", paddingVertical: space.lg }}>لا توجد منطقة بهذا الاسم.</Txt>}
-      <View accessibilityRole="radiogroup" accessibilityLabel="المناطق" style={{ gap: space.xs }}>
-        {shown.map((area) => <AreaRow key={area.id} area={area} active={area.id === value} onPick={onPick} />)}
-      </View>
-      {matches.length > limit && <Button variant="ghost" small title={`عرض المزيد من المناطق (${matches.length - limit})`} onPress={() => setLimit((current) => current + AREA_PAGE)} />}
-    </Sheet>
-  );
-}
-function AreaRow({ area, active, onPick }: { area: DepositArea; active: boolean; onPick: (id: string) => void }) {
-  const color = usePalette();
-  const close = useSheetClose();
-  return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ selected: active, checked: active }} accessibilityLabel={`${area.name}، ${area.province}`}
-      onPress={() => { onPick(area.id); close(); }}
-      style={({ pressed }) => [rtl, { gap: space.sm, minHeight: touch, paddingHorizontal: space.md, borderRadius: 12, backgroundColor: active ? color.brandSoft : pressed ? color.surfaceAlt : "transparent" }]}>
-      <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: active ? color.brand : color.lineStrong, alignItems: "center", justifyContent: "center" }}>
-        {active && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color.brand }} />}
-      </View>
-      <Txt style={{ flex: 1 }}>{area.name}</Txt>
-      <Txt kind="caption" tone="soft">{area.province}</Txt>
-    </Pressable>
-  );
+  return <CashEditor fields={{ raw, area, name, phone, note }} cash={cash} currency={currency} reviewing={reviewing}
+    setReviewing={setReviewing} write={write} submit={() => void send(false)} noBalanceYet={noBalanceYet}
+    change={patch => {
+      if (patch.raw !== undefined) setRaw(patch.raw);
+      if (patch.area !== undefined) setArea(patch.area);
+      if (patch.name !== undefined) setName(patch.name);
+      if (patch.phone !== undefined) setPhone(patch.phone);
+      if (patch.note !== undefined) setNote(patch.note);
+    }} />;
 }
 
 function ShamStart({ options }: { options: DepositOptions }) {

@@ -5,7 +5,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import { AnimatedLogo, Landing } from "@naturecare/ui";
-import type { TsaIntent } from "@naturecare/ui/src/shamCash";
+import { creditedAmount, type TsaIntent } from "@naturecare/ui/src/shamCash";
 import type { PaymentRequestRow } from "../domain/payment-requests";
 import { requestRoom } from "../domain/payment-requests";
 import { adminPaymentNote, money } from "../domain/model";
@@ -40,13 +40,13 @@ function makeReview() {
       const scope = item.scope ?? "delivery";
       const paid = item.status === "paid", held = item.status === "pending" || item.status === "review";
       if (scope === "shipping") {
-        if (paid) shipping -= item.amount;
+        if (paid) shipping -= creditedAmount(item);
         if (held) pending_shipping += item.amount;
       } else {
-        if (paid) delivery -= item.amount;
+        if (paid) delivery -= creditedAmount(item);
         if (held) pending_delivery += item.amount;
       }
-      rows.unshift({ id: item.id, request_no: 100 + rows.length, kind: "transfer", method: "shamcash", amount: item.amount,
+      rows.unshift({ id: item.id, request_no: 100 + rows.length, kind: "transfer", method: "shamcash", amount: creditedAmount(item),
         scope, status: paid ? "approved" : held ? "pending" : "cancelled", tsa_managed: true,
         tsa_review: item.status === "review", created_at: item.created_at, label: "شام كاش", note: null });
     }
@@ -76,6 +76,7 @@ function makeReview() {
         });
       }
       if (!current || current.status !== "pending" || current.forgot) return current ?? null;
+      if (action === "sent") return save({ ...current, reported_at: current.reported_at ?? iso() });
       if (action === "cancel") return save({ ...current, status: "cancelled" });
       if (action === "forgot") return save({ ...current, forgot: true });
       return null;
@@ -83,11 +84,13 @@ function makeReview() {
   };
   return {
     api, account, sale,
-    arrive(item: TsaIntent, status: "paid" | "review") {
+    arrive(item: TsaIntent, status: "paid" | "review", received = item.amount) {
       const current = items.get(item.id)!;
       if (current.status !== "pending") return current;
+      const available = requestRoom(account().balance, item.scope ?? "delivery") + item.amount;
+      if (item.kind === "sale" ? received !== item.amount : received > Math.min(available, 50000)) status = "review";
       return save({ ...current, status, paid_at: status === "paid" ? iso() : null,
-        receipt: status === "paid" ? { demo: true } : null, tx: "TEST-RECEIPT" });
+        receipt: status === "paid" ? { demo: true, requested_amount: item.amount, amount: received } : null, tx: "TEST-RECEIPT" });
     },
     interrupt() { disconnected = true; },
   };
@@ -104,6 +107,8 @@ function Scenarios({ item, demo, update }: { item: TsaIntent; demo: Demo; update
     <Text style={s.muted}>{disconnected ? "سيفشل التحديث التالي مرة واحدة. يبقى الطلب محفوظاً." : "اترك الطلب للانتظار، أو اختر نتيجة تجريبية."}</Text>
     <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
       <Button style={{ flexGrow: 1 }} testID="demo-paid" label="مطابقة" onPress={() => update(demo.arrive(item, "paid"))} />
+      {[2000, 5000, 90000].map(value => <Button key={value} style={{ flexGrow: 1 }} testID={"demo-receive-" + value}
+        label={"محاكاة استلام " + money(value)} outline onPress={() => update(demo.arrive(item, "paid", value))} />)}
       <Button style={{ flexGrow: 1 }} testID="demo-review" label="تعارض" outline onPress={() => update(demo.arrive(item, "review"))} />
       <Button style={{ flexGrow: 1 }} testID="demo-offline" label="انقطاع" outline disabled={disconnected}
         onPress={() => { demo.interrupt(); setDisconnected(true); }} />

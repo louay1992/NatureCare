@@ -21,13 +21,14 @@ function boot(){
  const rows=[
   ['sale','طلب الزبونة · دمشق',12500,'review','4821','verify'],
   ['captain','كابتن تجريبي',8000,'pending','4822'],
-  ['deposit','مسوّقة تجريبية',4800,'paid','4823'],
+  ['deposit','مسوّقة تجريبية',5000,'paid','4823'],
   ['deposit','مسوّقة تجريبية ثانية',12500,'review','4824','other_tx']
  ].map(([kind,party,amount,status,ref,reason],n)=>{
   const tx=n===3?'761800':String(761800+n);
   return {id:ref,ref,kind,party,amount,status,reason,code:'NC-TEST-00'+n,senders:[],tx:status==='paid'?tx:null,
    claim:n===3?tx:null,created_at:at(-9-n*17),expires_at:at(120),paid_at:status==='paid'?at(-7):null,
-   matches:status==='pending'?[]:[{amount,currency:'SYP',sender:'TEST-SENDER-ONLY-000'+n,tx,happened_at:at(-5-n*9),exact:n!==3,blank:false}]};
+   receipt:status==='paid'?{requested_amount:amount,amount:4800}:null,
+   matches:status==='pending'?[]:[{amount:n===2?4800:amount,currency:'SYP',sender:'TEST-SENDER-ONLY-000'+n,tx,happened_at:at(-5-n*9),exact:n!==3,blank:false}]};
  });
  const backend={async rpc(_, {p_action:a,p_input:p}){
   await new Promise(resolve=>setTimeout(resolve,340));
@@ -50,7 +51,7 @@ function boot(){
   const items=rows.filter(r=>(!p.status||p.status===r.status)&&(!p.kind||p.kind===r.kind)&&
     (!p.search||[r.tx,r.code,r.ref,r.claim,...r.matches.map(m=>m.tx)].includes(p.search)));
   return {...data,items,ready:data.enabled,pending:rows.filter(r=>r.status==='pending').length,
-   review:rows.filter(r=>r.status==='review').length,paid:rows.reduce((s,x)=>s+(x.tx?x.amount:0),0)};
+   review:rows.filter(r=>r.status==='review').length,paid:rows.reduce((s,x)=>s+(x.tx?x.receipt?.amount??x.amount:0),0)};
  }};
  current=createTsa({backend,verifyOwner:async()=>true});
  $('#inbox').replaceChildren(current.root);

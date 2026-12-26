@@ -1,20 +1,19 @@
 // One payment journey in both apps. The surrounding sheet owns scrolling, keyboard room and Back.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Platform, Pressable, TextInput, View } from "react-native";
+import { AppState, Keyboard, Platform, Pressable, TextInput, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { AnimatedLogo } from "./AnimatedLogo";
-import { CopyCode } from "./CopyCode";
+import { SentButton, TransferAmount, TransferCopy, VerificationDialog, VerificationSeal, type Launch } from "./TransferSurface";
 import { Landing } from "./Landing";
 import { QrCode } from "./QrCode";
 import { StateGlyph } from "./StateGlyph";
 import { T, rtlRow, useType } from "./internal";
-import { canProceed, noticeDuration, paymentTitle, transactionDigits, type TsaIntent } from "./shamCash";
+import { canProceed, creditedAmount, transferDifference, noticeDuration, paymentTitle, transactionDigits, type TsaIntent } from "./shamCash";
 import { useReduceMotion, useUITheme } from "./theme";
 
 export type { TsaIntent };
 type Props = {
   intent: TsaIntent;
-  request: (action: "get" | "forgot" | "cancel", input: { id: string; tx?: string }) => Promise<TsaIntent | null>;
+  request: (action: "get" | "sent" | "forgot" | "cancel", input: { id: string; tx?: string }) => Promise<TsaIntent | null>;
   onChange: (item: TsaIntent) => void;
   copy: (value: string) => Promise<void>;
   paste: () => Promise<string>;
@@ -23,6 +22,8 @@ type Props = {
   hidden?: boolean;
   captain?: boolean;
   share?: React.ReactNode;
+  simulation?: React.ReactNode;
+  dock?: (node: React.ReactNode) => void;
   onClose?: () => void;
   onCancel?: () => void;
 };
@@ -34,7 +35,7 @@ function Action({ label, onPress, testID, secondary, disabled, danger }: {
   const reduced = useReduceMotion();
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }}
     disabled={disabled} onPress={onPress} style={({ pressed }) => ({
-      minHeight: 46, justifyContent: "center", borderRadius: t.radius.md, paddingHorizontal: 10, paddingVertical: 6,
+      minHeight: 48, justifyContent: "center", borderRadius: t.radius.md, paddingHorizontal: 10, paddingVertical: 6,
       backgroundColor: disabled ? t.surfaceAlt : danger ? t.dangerSoft : secondary ? t.brandSoft : t.brandFill ?? t.brand,
       opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed && !reduced ? 0.985 : 1 }],
     })}>
@@ -88,7 +89,7 @@ function ConfirmPaste({ paste, code, confirm }: Pick<Props, "paste"> & { code: s
       placeholder="لصق الرمز هنا لتأكيد النسخ" placeholderTextColor={t.inkSoft}
       onChangeText={() => fail("يجب لصق الرمز المنسوخ. الكتابة وحدها لا تؤكّد النسخ.")}
       style={{ fontFamily: t.font.regular, color: t.ink, textAlign: "right", borderWidth: 1, borderRadius: t.radius.sm,
-        borderColor: t.fieldLine ?? t.inkSoft, minHeight: 46, paddingHorizontal: 12 }} />}
+        borderColor: t.fieldLine ?? t.inkSoft, minHeight: 48, paddingHorizontal: 12 }} />}
     <Action label="لصق الرمز من الحافظة" secondary onPress={() => void paste().then(check, () => fail("تعذّر الوصول إلى الحافظة. يرجى السماح باللصق أو إعادة محاولة النسخ."))} />
     {!!error && <T size={13} color={t.danger} accessibilityLiveRegion="polite">{error}</T>}
   </View>;
@@ -126,16 +127,14 @@ function BeforeTransfer({ intent, captain, paste, copy, active, proceed }: Pick<
     return () => { clearInterval(timer); clock.current = read(); };
   }, [active, finished]);
   const ready = canProceed(elapsed, copied);
-  return <Landing from="left" style={{ gap: 10 }}>
+  return <Landing from="left" style={{ gap: 12, padding: 14, borderRadius: t.radius.lg, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line }}>
     <View style={[rtlRow, { gap: 8 }]}>
-      <StateGlyph meaning="attention" />
+      <View style={{ borderRadius: 16, padding: 10, backgroundColor: t.goldSoft }}><StateGlyph meaning="attention" /></View>
       <T bold size={18} accessibilityRole="header">قبل التحويل</T>
     </View>
     <T size={14}>{captain ? "انسخ رمز الدفع وضعه" : "انسخي رمز الدفع وضعيه"} في خانة الملاحظات عند التحويل عبر شام كاش. عند وصول الحوالة مع الرمز، سنتحقّق منها تلقائياً دون طلب رقم العملية.</T>
-    <CopyCode exact testID="tsa-note" label="رمز الدفع" code={intent.code} onCopy={async value => {
-      try { await copy(value); setCopied(true); return true; }
-      catch { setManual(true); return false; }
-    }} failedLabel="تعذّر النسخ. يمكن تحديد الرمز ونسخه يدوياً ثم لصقه للتأكيد." />
+    <TransferCopy code={intent.code} label="رمز الدفع" testID="tsa-note" copy={copy}
+      onCopied={() => setCopied(true)} onFailure={() => setManual(true)} />
     {manual && !copied && <ConfirmPaste code={intent.code} paste={paste} confirm={() => setCopied(true)} />}
     <View style={[rtlRow, { gap: 8, flexWrap: "wrap" }]}>
       {copied && <StateGlyph size={20} meaning="done" />}
@@ -149,24 +148,54 @@ function BeforeTransfer({ intent, captain, paste, copy, active, proceed }: Pick<
   </Landing>;
 }
 
-function Destination({ intent, copy, matrix, share, hidden }: Props) {
+function Destination({ intent, copy }: Props) {
   const t = useUITheme();
-  const qr = useMemo(() => {
-    try { return matrix(intent.wallet); } catch { return null; }
-  }, [intent.wallet, matrix]);
-  const copyExact = async (value: string) => { await copy(value); return true; };
-  return <Landing from="left" style={{ gap: 8 }}>
-    {qr && <QrCode matrix={qr} size={160} testID="tsa-wallet-qr" label="رمز محفظة الإدارة في شام كاش" style={{ alignSelf: "center" }} />}
-    <CopyCode exact testID="tsa-wallet" code={intent.wallet} label="محفظة الإدارة في شام كاش" onCopy={copyExact}
-      failedLabel="تعذّر النسخ. يمكن تحديد عنوان المحفظة ونسخه يدوياً." />
-    {intent.source === "personal" ? <T size={14} color={t.brand}>حوّل من محفظتك الأساسية الموثّقة فقط. اترك الملاحظات فارغة وسنتحقّق من الوصول تلقائياً.</T> : <>
-    <CopyCode exact testID="tsa-repeat" code={intent.code} label="رمز الدفع لملاحظات الحوالة" onCopy={copyExact}
-      failedLabel="تعذّر النسخ. يمكن تحديد الرمز ونسخه يدوياً." />
-    <T size={13} color={t.inkSoft}>بعد نسخ العنوان، يلزم نسخ رمز الدفع مجدداً ووضعه وحده في الملاحظات.</T>
-    {intent.kind === "captain" && <T size={13} color={t.goldInk} style={{ backgroundColor: t.goldSoft, padding: 8, borderRadius: t.radius.sm }}>استخدم المحفظة الأخرى بإذن صاحبها لهذه الدفعة فقط.</T>}
-    </>}
-    {!hidden && share}
+  return <Landing from="below" style={{ gap: 10 }}>
+    <View style={{ backgroundColor: t.surface, borderRadius: t.radius.lg, borderWidth: 1, borderColor: t.line, padding: 14, gap: 10 }}>
+      <TransferCopy label="عنوان محفظة الإدارة" code={intent.wallet} testID="tsa-wallet" copy={copy} />
+      {intent.source === "personal" ? <T size={14} color={t.brand}>حوّل من محفظتك الأساسية الموثّقة فقط. اترك الملاحظات فارغة وسنتحقّق من الوصول تلقائياً.</T> : <>
+        <View style={{ height: 1, backgroundColor: t.line, marginTop: 4 }} />
+        <TransferCopy label="رمز الدفع للملاحظات" code={intent.code} testID="tsa-repeat" copy={copy} />
+        <T size={13} color={t.inkSoft}>بعد نسخ العنوان، يلزم نسخ رمز الدفع مجدداً ووضعه وحده في الملاحظات.</T>
+        {intent.kind === "captain" && <T size={13} color={t.goldInk} style={{ backgroundColor: t.goldSoft, padding: 8, borderRadius: t.radius.sm }}>استخدم المحفظة الأخرى بإذن صاحبها لهذه الدفعة فقط.</T>}
+      </>}
+    </View>
   </Landing>;
+}
+
+function AmountChange({ intent, hidden }: Pick<Props, "intent" | "hidden">) {
+  const t = useUITheme();
+  const received = creditedAmount(intent);
+  const deposit = intent.kind === "deposit";
+  const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+  const lines = [
+    { label: "المبلغ المطلوب", value: intent.amount },
+    { label: "المبلغ المستلم", value: received, posted: true },
+    { label: "الفرق", value: transferDifference(intent) },
+  ];
+  return <View testID="tsa-difference" style={{ gap: 12 }}>
+    <View style={[rtlRow, { justifyContent: "center", gap: 8 }]}>
+      <StateGlyph meaning="attention" />
+      <T bold center size={19} style={{ flexShrink: 1 }} accessibilityRole="header" accessibilityLiveRegion="polite">
+        {deposit ? "اختلاف في مبلغ الإيداع" : "اختلاف في مبلغ التسديد"}
+      </T>
+    </View>
+    <View style={{ borderColor: t.line, borderWidth: 1, borderRadius: t.radius.md, overflow: "hidden" }}>
+      {lines.map(({ label, value, posted }, index) => <Landing key={label} from="below" delay={index * 65}
+        style={[rtlRow, { paddingVertical: 10, paddingHorizontal: 12, justifyContent: "space-between", gap: 6,
+          flexWrap: "wrap", backgroundColor: posted ? t.surfaceAlt : t.surface }]}>
+        <T size={14} color={posted ? t.brand : t.inkSoft} bold={posted}>{label}</T>
+        <T bold size={posted ? 18 : 15} color={posted ? t.brand : t.ink} style={{ fontVariant: ["tabular-nums"] }}>
+          {hidden ? "••••" : `⁦${format.format(value)}⁩ ل.س`}
+        </T>
+      </Landing>)}
+    </View>
+    <Landing delay={210} from="below">
+      <T bold center size={15} color={t.success} accessibilityLiveRegion="polite">
+        {deposit ? "تم شحن رصيدك بالمبلغ المستلم فعلياً." : "تم خصم المبلغ المستلم فعلياً من عهدتك."}
+      </T>
+    </Landing>
+  </View>;
 }
 
 function PaymentReceipt({ intent, hidden }: Pick<Props, "intent" | "hidden">) {
@@ -181,41 +210,49 @@ function PaymentReceipt({ intent, hidden }: Pick<Props, "intent" | "hidden">) {
     <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: t.line }} />
     <T size={14}>شام كاش · {intent.kind === "sale" ? "استلمت الإدارة كامل المبلغ" : intent.kind === "captain"
       ? intent.scope === "shipping" ? "عهدة الشحن" : "عهدة التوصيل" : "الرصيد المالي"}</T>
-    {typeof balance === "number" && <T size={14} bold>{intent.kind === "captain" ? "العهدة بعد التسديد" : "الرصيد بعد الاعتماد"} · {hidden ? "••••" : `⁦${formatter.format(balance)}⁩ ل.س`}</T>}
+    {typeof balance === "number" && <T size={14} bold>{intent.kind === "captain" ? "إجمالي العهدة بعد التسديد" : "الرصيد بعد الاعتماد"} · {hidden ? "••••" : `⁦${formatter.format(balance)}⁩ ل.س`}</T>}
+    {!!intent.tx && <T size={14} selectable>رقم العملية · {hidden ? "••••" : `⁦${intent.tx}⁩`}</T>}
     {intent.paid_at && <T size={13} color={t.inkSoft}>{new Date(intent.paid_at).toLocaleString("ar-SY", { timeZone: "Asia/Damascus" })}</T>}
   </Landing>;
 }
 
 function Payment(props: Props) {
-  const { intent, active = true, hidden, captain, paste, onCancel, onClose } = props;
+  const { intent, active = true, hidden, paste, onCancel, onClose } = props;
   const { theme: t, px } = useType();
   const front = useForeground(active);
-  const [panel, show] = useState<"gate" | "destination" | "forgot" | "cancel">("gate");
+  const personal = intent.kind === "captain" && intent.source === "personal";
+  const [destination, reveal] = useState(personal);
+  const [panel, show] = useState<"watch" | "forgot" | "cancel" | "final">("watch");
+  const [origin, launch] = useState<Launch>();
+  const [reported, report] = useState(false);
+  const [opened, open] = useState(false);
   const [tx, setTx] = useState("");
   const [error, fail] = useState("");
   const [offline, setOffline] = useState(false);
-  const [paused, setPaused] = useState(false);
   const [working, setWorking] = useState(false);
   const [now, setNow] = useState(Date.now);
   const pending = intent.status === "pending";
-  const expired = pending && !(Date.parse(intent.expires_at) > now);
-  const personal = intent.kind === "captain" && intent.source === "personal";
-  const destination = panel === "destination" || (personal && panel === "gate");
-  const mayPay = pending && !intent.forgot && !expired;
   const paid = intent.status === "paid";
-  const feedback = paid ? "done" : intent.status === "review" ? "attention" : "info";
-  const hint = intent.status === "review" ? "تراجع الإدارة الحوالة. يُرجى عدم تكرار التحويل."
-    : intent.status === "cancelled" || expired || intent.status === "expired" ? "لا تستخدم هذا الرمز. إذا سبق التحويل، يُرجى التواصل مع الإدارة."
-    : pending && intent.forgot ? "سنتحقّق من الحوالة المسجّلة. لا حاجة إلى إدخال الرقم مجدداً."
-    : "";
+  const review = intent.status === "review";
+  const expired = pending && !(Date.parse(intent.expires_at) > now);
+  const checking = reported || !!intent.reported_at || intent.forgot;
+  const dialog = opened || checking || !pending || expired;
+  const mutable = pending && !expired && !intent.forgot && !intent.reported_elsewhere;
+  const changePanel = (next: typeof panel) => { Keyboard.dismiss(); fail(""); show(next); };
+  const leave = () => {
+    if (panel !== "watch" && mutable) { changePanel("watch"); if (!checking) open(false); return; }
+    Keyboard.dismiss();
+    if (intent.status === "cancelled" && onCancel) onCancel();
+    else onClose?.();
+  };
   const operations = useRef(props);
   const sequence = useRef(0);
   const saving = useRef(false);
   const refreshing = useRef(false);
   useEffect(() => { operations.current = props; });
-  useEffect(() => () => { sequence.current++; }, [intent.status, intent.forgot]);
+  useEffect(() => () => { sequence.current++; }, [intent.status, intent.forgot, intent.reported_at]);
 
-  const run = async (action: "get" | "forgot" | "cancel", number?: string) => {
+  const run = async (action: "get" | "sent" | "forgot" | "cancel", number?: string) => {
     const write = action !== "get";
     if (saving.current || (!write && refreshing.current)) return;
     if (write) { saving.current = true; setWorking(true); fail(""); }
@@ -224,15 +261,17 @@ function Payment(props: Props) {
     try {
       const updated = await operations.current.request(action, { id: intent.id, ...(number && { tx: number }) });
       if (generation !== sequence.current) return;
-      if (!updated || updated.id !== intent.id) throw new Error();
+      if (!updated || updated.id !== intent.id || updated.kind !== intent.kind || updated.amount !== intent.amount ||
+          updated.order_id !== intent.order_id || updated.wallet !== intent.wallet || updated.currency !== intent.currency) throw Error();
       setOffline(false);
-      if (write) show("gate");
+      if (write || updated.status !== "pending" || updated.forgot) changePanel("watch");
       operations.current.onChange(updated);
-      if (action === "cancel" && updated.status === "cancelled") operations.current.onCancel?.();
     } catch {
       if (generation === sequence.current) {
         setOffline(true);
-        if (write) fail("تعذّر التأكد من الحفظ. يُرجى تحديث حالة الطلب قبل المحاولة مجدداً.");
+        if (write) fail(action === "cancel" ? "لم نتأكد من الإلغاء. أبقِ الطلب مفتوحاً وحدّث حالته."
+          : action === "sent" ? "تعذّر حفظ تأكيد الإرسال. يمكن تأكيده من جديد دون تحويل آخر."
+          : "تعذّر تأكيد تسجيل الرقم. تحقّق من حالة الطلب قبل المحاولة مجدداً.");
       }
     } finally {
       if (write) { saving.current = false; setWorking(false); }
@@ -242,17 +281,20 @@ function Payment(props: Props) {
   const lastRun = useRef(run);
   useEffect(() => { lastRun.current = run; });
   useEffect(() => {
-    if (!front || !pending) return;
-    setNow(Date.now());
-    setPaused(false);
-    const stop = performance.now() + 10 * 60_000;
-    const interval = setInterval(() => {
+    // The server's existing worker reconciles while the app sleeps or closes.
+    // These are bounded, non-overlapping reads of one authorized intent, never TSA calls.
+    if (!front || !(pending || review)) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const started = Date.now();
+    const refresh = async () => {
       setNow(Date.now());
-      if (performance.now() >= stop) { clearInterval(interval); setPaused(true); return; }
-      void lastRun.current("get");
-    }, 12_000);
-    return () => clearInterval(interval);
-  }, [front, pending]);
+      await lastRun.current("get");
+      if (alive) timer = setTimeout(refresh, review || Date.now() - started > 600000 ? 45000 : checking ? 6000 : 12000);
+    };
+    void refresh();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [front, pending, review, checking]);
   const expiry = Date.parse(intent.expires_at);
   useEffect(() => {
     if (!front || !pending || expired) return;
@@ -260,28 +302,77 @@ function Payment(props: Props) {
     return () => clearTimeout(timer);
   }, [front, pending, expired, expiry]);
 
-  const notice = expired ? "انتهت صلاحية رمز الدفع" : paymentTitle(intent, offline || paused);
   const edit = (value: string) => { setTx(transactionDigits(value)); fail(""); };
   const numberValid = /^[0-9]{1,32}$/.test(tx);
+  const sent = (point?: Launch) => {
+    if (!mutable || saving.current) return;
+    launch(point); open(true); report(true); changePanel("watch");
+    void run("sent");
+  };
+  const cancelled = intent.status === "cancelled" && !intent.rejected;
+  const failed = intent.rejected || expired || intent.status === "expired";
+  const interrupted = (pending || review) && (offline || intent.delayed);
+  const seal = paid ? "paid" : failed ? "error" : cancelled ? "cancelled" : review || interrupted ? "warning" : "checking";
+  const title = expired ? "انتهت صلاحية رمز الدفع" : pending && interrupted ? "تعذّر تحديث حالة الحوالة"
+    : pending && !intent.forgot ? "نتحقّق من وصول الحوالة" : paymentTitle(intent);
+  const hint = cancelled ? "توقّف التحقق لهذا الطلب. لا تستخدم الرمز السابق."
+    : failed ? "إذا سبق التحويل، تواصل مع الإدارة برقم العملية. لا تُعد إرسال المبلغ."
+    : review ? "ستراجع الإدارة تفاصيل الحوالة. لا حاجة إلى تحويل آخر."
+    : interrupted ? "لم تتأكد النتيجة بعد. سنستأنف التحقق عند عودة الخدمة. لا تُعد التحويل."
+    : intent.forgot ? "سُجّل رقم العملية. سنتابع التحقق حتى بعد الخروج."
+    : "يمكنك إغلاق النافذة والعودة للطلب نفسه. نتابع التحقق في الخلفية، فلا تُعد التحويل.";
   const amount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(intent.amount);
-  const gap = t.density === "compact" ? 8 : 12;
-  return <View style={{ gap }} testID="tsa-payment">
-    <Landing key={notice} from="below" accessibilityLiveRegion="polite" style={[rtlRow, {
-      gap, padding: gap, backgroundColor: paid ? t.successSoft : pending && !expired ? t.brandSoft : t.goldSoft, borderRadius: t.radius.md,
-    }]}>
-      {pending && !expired && !paused && !offline ? <AnimatedLogo variant="fetch" active={front} size={48} label="بانتظار التحقّق" />
-        : paid ? <AnimatedLogo variant="done" size={48} label="تمّ الدفع" /> : <StateGlyph meaning={feedback} size={32} />}
-      <View style={{ flex: 1 }}>
-        <T bold size={18} testID="tsa-amount">{hidden ? "••••" : `⁦${amount}⁩ ل.س`}</T>
-        <T size={14} bold color={paid ? t.success : pending && !expired ? t.brand : t.goldInk}>{notice}</T>
-      </View>
-    </Landing>
-    {paid && <PaymentReceipt intent={intent} hidden={hidden} />}
-    {!!hint && <T size={14} color={t.inkSoft}>{hint}</T>}
-    {mayPay && !personal && panel === "gate" && <BeforeTransfer {...props} active={front} proceed={() => show("destination")} />}
-    {mayPay && destination && !intent.delayed && <Destination {...props} />}
-    {mayPay && destination && intent.delayed && <T size={14}>خدمة التحقّق متوقفة مؤقتاً. سيستأنف النظام المطابقة تلقائياً.</T>}
-    {mayPay && panel === "forgot" && <Landing from="left" style={{ gap: 8 }}>
+  const displayAddress = !dialog && destination && !intent.delayed;
+  const qr = useMemo(() => {
+    if (!displayAddress) return null;
+    try { return props.matrix(intent.wallet); } catch { return null; }
+  }, [displayAddress, intent.wallet, props.matrix]);
+  const dock = props.dock;
+  const onSent = useRef(sent);
+  useEffect(() => { onSent.current = sent; });
+  useEffect(() => {
+    if (!dock || dialog || !destination) return;
+    dock(<SentButton disabled={working} onSent={point => onSent.current(point)} />);
+    return () => dock(null);
+  }, [dock, working, dialog, destination]);
+  const cancel = <Action testID="tsa-unsent" label="لم أرسل الحوالة" secondary disabled={working}
+    onPress={() => { open(true); changePanel("cancel"); }} />;
+  // Only a server response may replace this surface with a receipt.
+  return <View style={{ gap: 12 }} testID="tsa-payment">
+    <TransferAmount intent={intent} hidden={hidden} badge={qr && <View style={{ borderRadius: 14, overflow: "hidden", alignSelf: "center" }}>
+      <QrCode matrix={qr} size={132} testID="tsa-wallet-qr" label="رمز محفظة الإدارة في شام كاش" />
+    </View>} />
+    {!dialog && <>
+      {!destination && <BeforeTransfer {...props} active={front} proceed={() => reveal(true)} />}
+      {destination && !intent.delayed && <Destination {...props} />}
+      {destination && intent.delayed && <T size={14}>خدمة التحقّق متوقفة مؤقتاً. سيستأنف النظام المطابقة تلقائياً.</T>}
+      {destination && !dock && <SentButton disabled={working} onSent={sent} />}
+      {!destination && <Action label="حوّلت المبلغ مسبقاً" secondary testID="tsa-already" onPress={() => sent()} />}
+      {destination && <T center size={12} color={t.inkSoft}>هذا الزر يؤكّد الإرسال من تطبيق شام كاش فقط.</T>}
+      {displayAddress && !hidden && props.share}
+      {cancel}
+      {props.simulation}
+    </>}
+    {dialog && active && <VerificationDialog scene={seal + panel} origin={origin} close={leave}>
+      {(!mutable || panel === "watch") ? <>
+        <Landing key={seal} from="below" style={{ gap: 8 }} testID={"tsa-result-" + seal}>
+          <VerificationSeal state={seal} active={front} />
+          {transferDifference(intent) > 0 ? <AmountChange intent={intent} hidden={hidden} /> : <>
+          <T center bold size={19} color={paid ? t.success : failed ? t.danger : t.ink} accessibilityLiveRegion="polite" accessibilityRole="header">{title}</T>
+          <T center bold size={24} color={t.brand}>{hidden ? "••••" : `⁦${amount}⁩ ل.س`}</T>
+          </>}
+          {pending && !expired && intent.reported_at && <T center bold size={13} color={t.brand}>تم تسجيل تأكيد الإرسال</T>}
+          {paid ? <PaymentReceipt intent={intent} hidden={hidden} /> : <T center size={14} color={t.inkSoft}>{hint}</T>}
+        </Landing>
+        {!!error && pending && <T accessibilityRole="alert" color={t.danger} size={14}>{error}</T>}
+        {working && <T center size={13} color={t.inkSoft} accessibilityLiveRegion="polite">جارٍ الحفظ…</T>}
+        {(interrupted || review || (pending && expired)) && <Action secondary label="تحديث حالة الطلب" onPress={() => void run("get")} disabled={working} />}
+        {mutable && reported && !intent.reported_at && !working && <Action label="إعادة تأكيد الإرسال" onPress={() => void run("sent")} />}
+        {mutable && !personal && <Action testID="tsa-forgot" secondary label="حوّلت المبلغ ونسيت إرفاق رمز الدفع" disabled={working} onPress={() => changePanel("forgot")} />}
+        {onClose && <Action label={pending && !expired || review ? "المتابعة لاحقاً" : "العودة"} onPress={leave} />}
+        {mutable && cancel}
+        {pending && props.simulation}
+      </> : panel === "forgot" ? <Landing from="left" style={{ gap: 8 }}>
       <T bold accessibilityRole="header">أين أجد رقم عملية شام كاش؟</T>
       <ReceiptExample />
       <T size={13} color={t.inkSoft}>في إيصال الإرسال، يسار السطر الثاني فوق تاريخ العملية. المطلوب رقم حوالتك، والرقم أعلاه مثال فقط.</T>
@@ -295,22 +386,28 @@ function Payment(props: Props) {
       </View>
       {!!tx && !numberValid && <T size={13} color={t.danger}>يرجى إدخال رقم العملية بالأرقام فقط.</T>}
       <Action testID="tsa-find" label="البحث عن الحوالة" disabled={working || !numberValid} onPress={() => void run("forgot", tx)} />
-      <Action secondary label="رجوع" disabled={working} onPress={() => { show("gate"); fail(""); }} />
-    </Landing>}
-    {mayPay && panel === "cancel" && <Landing from="right" style={{ gap: 8 }}>
-      <T bold>{captain ? "هل تريد إلغاء الطلب؟" : "هل تريدين إلغاء الطلب؟"}</T>
-      <T size={14}>إذا تمّ التحويل، يجب إبقاء الطلب مفتوحاً حتى انتهاء التحقّق.</T>
-      <Action label="لم أحوّل، إلغاء الطلب" disabled={working} danger onPress={() => void run("cancel")} />
-      <Action label="إبقاء الطلب" disabled={working} secondary onPress={() => { show("gate"); fail(""); }} />
-    </Landing>}
-    {!!error && <T accessibilityRole="alert" color={t.danger} size={14}>{error}</T>}
-    {working && <AnimatedLogo variant="save" active={front} size={42} label="جارٍ الحفظ" />}
-    {mayPay && !personal && (panel === "gate" || panel === "destination") &&
-      <Action testID="tsa-forgot" secondary label="حوّلت المبلغ ونسيت رمز الدفع" onPress={() => show("forgot")} />}
-    {(offline || paused || intent.status === "review") && !paid && <Action secondary label="تحديث حالة الطلب" onPress={() => void run("get")} disabled={working} />}
-    {mayPay && onCancel && panel === "gate" && <Action label="إلغاء الطلب" danger onPress={() => show("cancel")} />}
-    {onClose && (!mayPay || panel === "destination") && <Action label="العودة" onPress={onClose} />}
+        {!!error && <T accessibilityRole="alert" color={t.danger} size={14}>{error}</T>}
+        <Action secondary label="رجوع" disabled={working} onPress={() => changePanel("watch")} />
+      </Landing> : <Landing key={panel} from="right" style={{ gap: 12 }}>
+        <VerificationSeal state="warning" active={front} />
+        <T center color={t.goldInk} size={13} bold>{panel === "cancel" ? "التأكيد الأول من اثنين" : "التأكيد الأخير"}</T>
+        <T bold center size={18}>{panel === "cancel" ? "هل أنت متأكد من عدم إرسال الحوالة؟" : "إلغاء طلب التحويل وإيقاف التحقق؟"}</T>
+        <T center size={14}>{panel === "cancel" ? "إذا أرسلت المبلغ، أبقِ الطلب مفتوحاً حتى لو تأخّر وصوله." :
+          "سيتوقف التحقق من هذا الطلب فقط. لا يمكن استرجاع أي مبلغ مرسل من هنا."}</T>
+        <Action label="إبقاء الطلب" disabled={working} onPress={() => { changePanel("watch"); if (!checking) open(false); }} />
+        {panel === "cancel" ? <Action label="أؤكد أنني لم أرسل الحوالة" testID="tsa-cancel-first" danger onPress={() => changePanel("final")} />
+          : <FinalAction working={working} confirm={() => void run("cancel")} />}
+        {!!error && <T accessibilityRole="alert" color={t.danger}>{error}</T>}
+      </Landing>}
+    </VerificationDialog>}
   </View>;
+}
+
+// A quick double tap on the first answer must not commit the second one.
+function FinalAction({ working, confirm }: { working: boolean; confirm: () => void }) {
+  const [ready, enable] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => enable(true), 700); return () => clearTimeout(timer); }, []);
+  return <Action label="إلغاء الطلب وإيقاف التحقق" testID="tsa-cancel-final" danger disabled={!ready || working} onPress={confirm} />;
 }
 
 export function ShamCashPayment(props: Props) {
