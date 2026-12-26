@@ -1,4 +1,4 @@
-.tr{--pad:16px;--dim:color-mix(in srgb,var(--ink) 70%,var(--surface));--tr-edge:1px solid var(--line);margin:auto;max-width:1160px;position:relative;overflow-wrap:anywhere;line-height:1.55}
+.tr{--pad:16px;--dim:color-mix(in srgb,var(--ink) 70%,var(--surface));--tr-edge:1px solid var(--line);position:relative;overflow-wrap:anywhere;line-height:1.55}
 .compact .tr{--pad:10px}
 .tr [hidden]{display:none!important}
 .tr :is(button,input,select){border:var(--tr-edge);color:var(--ink);background:var(--surface);border-radius:11px;min-height:44px;padding:8px 13px;font:inherit;min-width:0;max-width:100%}
