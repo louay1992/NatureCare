@@ -32,3 +32,5 @@ export function CustomerWindow({ build, edit, action }: PreviewProps) {
     </Modal>}
   </>;
 }
+
+export const embeddedShop = false;

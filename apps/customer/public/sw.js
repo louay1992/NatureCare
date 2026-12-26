@@ -66,7 +66,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/showcase/")) return;
   if (request.mode === "navigate") event.respondWith(shellPage(event));
   else if (lasting(url.pathname)) event.respondWith(shellFile(event));
 });
