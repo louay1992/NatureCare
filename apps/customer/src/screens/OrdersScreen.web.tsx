@@ -64,15 +64,37 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
   useLayoutEffect(() => {
     const node = page.current;
     if (!node || !ready) return;
-    node.scrollTop = initial.current === tab ? 0 : read(tab);
+    const wanted = initial.current === tab ? 0 : read(tab);
     initial.current = null;
-    const keep = () => save(tab, node.scrollTop);
+    // The page can come back before the cards, push prompt and fonts have their final height.
+    // Keep the original offset until it fits. Never pull the customer's own scroll back.
+    let restoring = wanted > 0;
+    const resize = new ResizeObserver(restore);
+    function stop() { restoring = false; resize.disconnect(); }
+    function restore() {
+      if (!node || !restoring) return;
+      node.scrollTop = wanted;
+      if (Math.abs(node.scrollTop - wanted) < 1) stop();
+    }
+    if (restoring) {
+      resize.observe(node.firstElementChild!);
+      restore();
+    } else node.scrollTop = 0;
+    const keep = () => {
+      if (!restoring && node.clientHeight && !node.closest('[aria-hidden="true"]')) save(tab, node.scrollTop);
+    };
     node.addEventListener("scroll", keep, { passive: true });
-    return () => node.removeEventListener("scroll", keep);
+    const inputs = ["pointerdown", "wheel", "keydown", "touchstart"];
+    inputs.forEach(event => node.addEventListener(event, stop, { passive: true }));
+    return () => {
+      stop();
+      node.removeEventListener("scroll", keep);
+      inputs.forEach(event => node.removeEventListener(event, stop));
+    };
   }, [tab, ready]);
   const empty = emptyWords(tab, store?.display_name ?? null);
   return <div dir="rtl" data-page="orders" data-testid="orders" ref={page} className="v3"
-    style={{ flex: 1, overflowY: "auto", minHeight: 0 }} aria-label={`طلباتي، ${TAB_LABELS[tab]}`}>
+    style={{ flex: 1, overflowY: "auto", overflowAnchor: "none", minHeight: 0 }} aria-label={`طلباتي، ${TAB_LABELS[tab]}`}>
     <main id="screen"><div className="ord-wrap">
       <div className="bar">
         {back && <button className="ico" data-testid="orders-back" aria-label="رجوع" onClick={back}><Art name="right" /></button>}

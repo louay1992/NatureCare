@@ -15,6 +15,14 @@ test("choosing a saved address keeps contact edits but replaces all door details
   assert.deepEqual(checkContact(selected, { door: true, shipping: false }), {});
   assert.notDeepEqual(deliveryOptions(true, form), deliveryOptions(true, selected));
   assert.equal(form.address, "السابق");
+  const detail = "شارع الجلاء " + "شارع ".repeat(35) + "قرب المركز التجاري، المدخل الخلفي";
+  const expanded = applyAddress(form, { ...address, detail });
+  assert.equal(expanded.address, detail);
+  assert.equal(expanded.door.street + " " + expanded.door.landmark, detail);
+  assert.ok(expanded.door.street.length <= 200 && expanded.door.landmark.length <= 200);
+  const solid = applyAddress(form, { ...address, detail: "س".repeat(300) });
+  assert.equal(solid.door.street.length, 200);
+  assert.equal(solid.door.landmark.length, 100);
 });
 
 test("reorder and checkout reject excluded provinces once per product, respecting option and item selection", () => {

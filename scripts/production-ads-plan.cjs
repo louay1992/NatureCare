@@ -329,6 +329,8 @@ laterConsoleFiles.push('20261227100000_customer_chat.sql', '20261227101000_custo
   '20261227105000_customer_notices.sql', '20261227110000_customer_order_card_images.sql');
 // Owner-managed launch films follow the customer store rollout.
 laterConsoleFiles.push('20261227120000_managed_intros.sql');
+// The address book extends the existing customer order functions, after storefront V2.
+laterConsoleFiles.push('20261227133000_customer_address_book.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 

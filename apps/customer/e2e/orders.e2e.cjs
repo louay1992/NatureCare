@@ -151,6 +151,17 @@ test("sign in, order, «استلمنا طلبك» → the order, a change while 
   await cards(page).first().waitFor();
   await page.waitForTimeout(400);
   assert.ok(Math.abs((await scrollTop(page, "orders")) - at) <= 4, "Back returns to the same place in the tab");
+  // The push prompt above the cards may finish loading after the list.
+  // Simulate that change in height without changing the saved scroll offset.
+  await page.evaluate(() => {
+    const row = document.createElement("div");
+    row.id = "late-order-row";
+    row.style.height = "72px";
+    document.querySelector('[data-testid="orders-tabs"]').parentElement.before(row);
+  });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.ok(Math.abs((await scrollTop(page, "orders")) - at) <= 4, "a late notification row does not move the saved offset");
+  await page.evaluate(() => document.getElementById("late-order-row").remove());
   await page.reload();
   await cards(page).first().waitFor();
   await page.waitForTimeout(600);
