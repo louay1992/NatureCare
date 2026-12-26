@@ -37,7 +37,7 @@ export type OrdersView = { tab?: Exclude<OrdersTab, "all"> };
 export type Route =
   | { kind: "home" }
   | { kind: "store"; code: string; view: StoreView }
-  | { kind: "product"; code: string; id: string; view: StoreView }
+  | { kind: "product"; code: string; id: string; option?: string; view: StoreView }
   | { kind: "sections"; code: string }
   | { kind: "account"; code: string }
   | { kind: "saved"; code: string }
@@ -97,7 +97,10 @@ export function parseRoute(path: string, query = ""): Route {
   if (parts[0] === "s" && parts[1] && CODE.test(parts[1])) {
     const code = parts[1].toUpperCase();
     if (parts.length === 2) return { kind: "store", code, view: readView(query) };
-    if (parts.length === 4 && parts[2] === "p" && ID.test(parts[3])) return { kind: "product", code, id: parts[3], view: readView(query) };
+    if (parts.length === 4 && parts[2] === "p" && ID.test(parts[3])) {
+      const option = new URLSearchParams(query).get("option");
+      return { kind: "product", code, id: parts[3], ...(option && ID.test(option) ? { option } : {}), view: readView(query) };
+    }
     if (parts.length === 3 && (parts[2] === "sections" || parts[2] === "account" || parts[2] === "saved")) return { kind: parts[2], code };
     if (parts.length === 3 && parts[2] === "chat") {
       const params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
@@ -152,7 +155,10 @@ export function routePath(route: Route): string {
   switch (route.kind) {
     case "home": return "/";
     case "store": return `/s/${route.code}${writeView(route.view)}`;
-    case "product": return `/s/${route.code}/p/${encodeURIComponent(route.id)}${writeView(route.view)}`;
+    case "product": {
+      const view = writeView(route.view);
+      return `/s/${route.code}/p/${encodeURIComponent(route.id)}${view}${route.option ? (view ? "&" : "?") + "option=" + encodeURIComponent(route.option) : ""}`;
+    }
     case "sections": case "account": case "saved": return `/s/${route.code}/${route.kind}`;
     case "chat": {
       const params = new URLSearchParams();

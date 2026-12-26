@@ -11,6 +11,11 @@ import type { TransitionKind } from "@naturecare/ui/src/ScreenTransition";
 import { RefreshStrip } from "@naturecare/ui/src/RefreshStrip";
 import { ToastProvider, useToast } from "@naturecare/ui/src/Toast";
 import { AreaSheet } from "./src/AreaSheet";
+import { cartFromServer } from "./src/checkout";
+import { lostAttempt } from "./src/storage";
+import { Addresses, type AddressMode } from "./src/v3/Addresses";
+import { describe, useBook, type Address } from "./src/v3/book";
+import { cartSummary } from "./src/cartOptions";
 import { useArea } from "./src/area";
 import { BottomBar } from "./src/BottomBar";
 import { cartCount } from "./src/cart";
@@ -149,11 +154,13 @@ function Router() {
   const last = useLastStore();
   const code = codeOf(route) ?? (inOrders(route) ? last?.code ?? null : null);
   const count = useCartCount(code), news = useNews(code);
-  const tab = code ? tabOf(route) : null;
+  const tab = Platform.OS === "web" && !count && (route.kind === "store" || route.kind === "product") && route.view.cart
+    ? "cart" : code ? tabOf(route) : null;
   const top = useRef<ScrollHandle>(null);
   const openStore = (to: string) => go({ kind: "store", code: to, view: {} });
   const openTab = (to: Tab) => {
     if (!code) return;
+    if (to === "cart" && tab === "cart") return;
     if (to === "cart") { go(route.kind === "store" ? { ...route, view: { ...route.view, cart: true } } : { kind: "store", code, view: { cart: true } }); return; }
     const next: Route = to === "home" ? { kind: "store", code, view: {} } : to === "orders" ? { kind: "orders", view: {} } : { kind: to, code };
     // The tab she is on: the top of its first page.
@@ -211,6 +218,7 @@ function OrdersRoute({ route, go, back, step, from, tabbed }: {
   const [signingIn, setSigningIn] = useState(false);
   const me = useMe(session);
   const store = me.store;
+  const basket = useCartCount(store?.code ?? null);
   // A device that has opened no store yet: the bar's tabs are those of the store her account follows.
   useEffect(() => { if (store && !tabbed) keepLast({ code: store.code, name: store.display_name }); }, [store, tabbed]);
   const tab: OrdersTab = (route.kind === "orders" ? route.view.tab : route.tab) ?? "all";
@@ -226,7 +234,7 @@ function OrdersRoute({ route, go, back, step, from, tabbed }: {
     <View style={{ flex: 1 }}>
       <ScreenSwap screenKey={screen} kind={kindOf(step, from, route)} initial={false}>
         {route.kind === "order"
-          ? <OrderPage id={route.id} session={session} signIn={signIn} shop={shop} shopName={store?.display_name ?? null}
+          ? <OrderPage openChat={store ? () => go({ kind: "chat", code: store.code }) : undefined} chatCode={store?.code} id={route.id} session={session} signIn={signIn} shop={shop} shopName={store?.display_name ?? null}
               back={() => back({ kind: "orders", view: { tab: route.tab } })} openOrders={() => go({ kind: "orders", view: {} }, "replace")}
               reorder={() => go({ kind: "reorder", id: route.id, tab: route.tab })} />
           : route.kind === "reorder"
@@ -238,7 +246,7 @@ function OrdersRoute({ route, go, back, step, from, tabbed }: {
               // On to the confirmation with exactly these lines and this quote, kept for it first (a reload of it finds them).
               confirm={(answer, after) => { void keepDraft(checkoutDraft(route.id, answer, after)).then(() => go({ kind: "checkout", code: answer.store.code!, reorder: route.id })); }}
               toCart={(code, answer) => { void keepCartLines(code, answer.request.items).then(() => go({ kind: "store", code, view: { cart: true } })); }} />
-          : <OrdersPage tab={tab} session={session} signIn={signIn} shop={shop} store={store} name={me.name ?? undefined} restoreScroll={returns(step, from, route)}
+          : <OrdersPage cartCount={basket} openCart={store ? () => go({ kind: "store", code: store.code, view: { cart: true } }) : undefined} tab={tab} session={session} signIn={signIn} shop={shop} store={store} name={me.name ?? undefined} restoreScroll={returns(step, from, route)}
               setTab={(next) => go({ kind: "orders", view: { tab: next === "all" ? undefined : next } }, "replace")}
               openOrder={(id) => go({ kind: "order", id, tab: tab === "all" ? undefined : tab })}
               back={tabbed ? undefined : () => back(store ? { kind: "store", code: store.code, view: {} } : { kind: "home" })} />}
@@ -248,14 +256,14 @@ function OrdersRoute({ route, go, back, step, from, tabbed }: {
   );
 }
 
-function OrdersPage({ tab, session, ...rest }: { tab: OrdersTab; session: number; signIn: () => void; shop: () => void;
+function OrdersPage({ tab, session, ...rest }: { cartCount?: number; openCart?: () => void; tab: OrdersTab; session: number; signIn: () => void; shop: () => void;
   store: ReturnType<typeof useMe>["store"]; name?: string; restoreScroll: boolean; setTab: (tab: OrdersTab) => void; openOrder: (id: string) => void; back?: () => void }) {
   const { state, retry, loadMore } = useOrderList(tab, session);
   return <OrdersScreen tab={tab} state={state} retry={retry} loadMore={() => void loadMore()} {...rest} />;
 }
 
 function OrderPage({ id, session, ...rest }: { id: string; session: number; signIn: () => void; shop: () => void; shopName: string | null; back: () => void;
-  openOrders: () => void; reorder: () => void }) {
+  openChat?: () => void; chatCode?: string; openOrders: () => void; reorder: () => void }) {
   const { state, retry } = useOrder(id, session);
   // What the notifications said of this order is read once she is looking at it, and what comes while she does.
   const { list } = useNotices(), here = state.phase === "ready";
@@ -299,7 +307,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
   // The field emptied: a list that was opened by typing goes back to the home under it; any other becomes the home.
   const typedOpen = from?.kind === "store" && isRoot(from) && step === "forward";
   const clearSearch = useCallback(() => (typedOpen ? back({ kind: "store", code, view: {} }) : go({ kind: "store", code, view: {} }, "replace")), [typedOpen, back, go, code]);
-  const openProduct = useCallback((id: string) => go({ kind: "product", code, id, view: { ...storeView, cart: undefined } }), [go, code, storeView]);
+  const openProduct = useCallback((id: string, option?: string) => go({ kind: "product", code, id, option, view: { ...storeView, cart: undefined } }), [go, code, storeView]);
   const openCart = useCallback(() => go(route.kind === "store" || route.kind === "product" ? { ...route, view: { ...route.view, cart: true } } as Route : { kind: "store", code, view: { cart: true } }), [go, route, code]);
   const closeCart = useCallback(() => back(route.kind === "store" || route.kind === "product" ? { ...route, view: { ...route.view, cart: undefined } } as Route : route), [back, route]);
   const cartOpen = !!routeView?.cart;
@@ -334,15 +342,46 @@ function StoreRoute({ route, go, back, step, from, top }: {
   }, [chat.unread, quiet, shown, toast, openChat]);
   // The delivery areas came with the light store read (20261227101000): a store read without it has no list to choose from.
   const listed = !!shown?.products.some((p) => p.media_count !== undefined);
-  const area = useArea(code, placing || (listed && cartOpen));
-  const openArea = listed && area.places !== null ? () => setPlacing(true) : undefined;
+  const [bookMode, showBook] = useState<AddressMode>();
+  const [approved, approve] = useState<string>();
+  const [fromCart, startCheckout] = useState(false);
+  const signed = Platform.OS === "web" && account.state.phase === "ready" ? account.state : null;
+  const linked = signed?.session.relation === "linked";
+  const area = useArea(code, placing || !!bookMode || (listed && cartOpen));
+  const book = useBook(signed?.user ?? null, code, linked, area);
+  const address = book.selected;
+  const canPick = !!signed && linked;
+  const summary = (x: Address) => {
+    if (!shown) return { total: 0, free: false, blocked: 0 };
+    const again = reorder && draft.draft;
+    const result = cartSummary(again ? cartFromServer(code, again.items, shown) : cart.cart, again ? [] : cart.soldOut, shown, x.provinceName);
+    return { total: result.total, free: result.free, blocked: result.blocked.size };
+  };
+  const lastFee = book.chosenZone?.served && address ? (summary(address).free ? 0 : book.chosenZone.fee) +
+    (book.door ? book.zones!.door_fee : 0) : area.now?.fee;
+  const openArea = signed ? () => showBook(cartOpen && canPick && canOrder() && cart.cart.lines.length ? "order" : "select")
+    : listed && area.places !== null ? () => setPlacing(true) : undefined;
+  useEffect(() => { showBook(undefined); }, [route, signed?.user]);
+  useEffect(() => { if (route.kind !== "checkout") { approve(undefined); startCheckout(false); } }, [route.kind, signed?.user]);
   useEffect(() => { if (cart.loaded) sayCount(code, cartCount(cart.cart)); }, [code, cart.loaded, cart.cart]);
   useEffect(() => { if (shown) keepLast({ code, name: shown.store.display_name }); }, [code, shown]);
   const seen = route.kind === "product" && shown && catalogOf(shown.products).byId.has(route.id) ? route.id : null;
   useEffect(() => { if (seen) looked(code, seen); }, [code, seen]);
 
   // The cart's «متابعة الطلب»: to her checkout, the cart closing behind it.
-  const checkout = useCallback(() => go({ kind: "checkout", code: route.code }, "replace"), [go, route.code]);
+  const checkout = useCallback(() => {
+    startCheckout(true);
+    go({ kind: "checkout", code: route.code }, "replace");
+  }, [go, route.code]);
+  // If the last answer was lost, let recovery run before asking for a new destination.
+  const resumeCheckout = () => {
+    if (!signed || !canPick || kept) { checkout(); return; }
+    const at = window.location.href;
+    void lostAttempt(code, signed.user).then(pending => {
+      if (at !== window.location.href || here.current !== signed.user) return;
+      if (pending) checkout(); else showBook("order");
+    });
+  };
   const backToStore = useCallback(() => back({ kind: "store", code: route.code, view: { ...storeView, cart: undefined } }), [back, route.code, storeView]);
   const backToReorder = useCallback(() => { if (reorder) back({ kind: "reorder", id: reorder }); }, [back, reorder]);
 
@@ -416,25 +455,29 @@ function StoreRoute({ route, go, back, step, from, top }: {
       <View style={{ flex: 1 }}>
         {kept && !kept.failed && <RefreshStrip label="جارٍ تحديث المعرض" testID="store-refreshing" />}
         {kept?.failed && <Column style={{ paddingTop: 8 }}><StaleLine at={kept.at} retry={retry} compact offline={kept.failed === "offline"} testID="store-stale" /></Column>}
+        <View style={{ flex: 1, display: Platform.OS === "web" && cartOpen ? "none" : "flex" }}>
         <ScreenSwap screenKey={screen} kind={kind} initial={false}>
           {route.kind === "product"
-            ? <ProductScreen store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} moves={moves} marks={marks} area={area} openArea={openArea}
+            ? <ProductScreen option={route.option} store={read} id={route.id} back={backToStore} openCart={openCart} cart={cart} moves={moves} marks={marks} area={area} openArea={openArea}
                 openProduct={openProduct} openList={openList} ask={canChat ? askAbout : undefined} restore={restore} />
             : route.kind === "sections"
-            ? <SectionsScreen store={read} open={openList} restore={restore} page={top} />
+            ? <SectionsScreen cart={cart} area={area} openCart={openCart} openArea={openArea} store={read} open={openList} restore={restore} page={top} />
             : route.kind === "saved"
-            ? <SavedScreen store={read} marks={marks} cart={cart} actions={actions} back={() => back({ kind: "account", code })} shop={() => go({ kind: "store", code, view: {} })} restore={restore} />
+            ? <SavedScreen openCart={openCart} area={area} openArea={openArea} store={read} marks={marks} cart={cart} actions={actions} back={() => back({ kind: "account", code })} shop={() => go({ kind: "store", code, view: {} })} restore={restore} />
             : route.kind === "account"
-            ? <AccountScreen store={read} account={account.state} marks={marks} area={area} openArea={openArea} chat={talk} install={install.way === "none" || install.way === "done" ? undefined : { open: openInstall }} openOrders={() => go({ kind: "orders", view: {} })} openSaved={() => go({ kind: "saved", code })}
+            ? <AccountScreen shop={to => go({ kind: "store", code: to, view: {} })} openCart={openCart} cartCount={cartCount(cart.cart)} openRecent={() => openList({ sec: "recent" })}
+                openAddresses={signed ? () => showBook("manage") : undefined} addressText={address ? describe(address) : undefined} store={read} account={account.state} marks={marks} area={area} openArea={openArea} chat={talk} install={install.way === "none" || install.way === "done" ? undefined : { open: openInstall }} openOrders={() => go({ kind: "orders", view: {} })} openSaved={() => go({ kind: "saved", code })}
                 signIn={() => setSigningIn(true)} signOut={account.signOut} otherStore={home} restore={restore} page={top} />
             : route.kind === "chat"
-            ? <ChatScreen store={read} chat={chat} ask={route.product ? { product: route.product, option: route.option } : undefined} asked={() => go({ kind: "chat", code }, "replace")}
-                back={() => back({ kind: "store", code, view: {} })} openProduct={(id) => go({ kind: "product", code, id, view: {} })}
+            ? <ChatScreen openCart={openCart} cartCount={cartCount(cart.cart)} store={read} chat={chat} ask={route.product ? { product: route.product, option: route.option } : undefined} asked={() => go({ kind: "chat", code }, "replace")}
+                back={() => back({ kind: "store", code, view: {} })} openProduct={(id, option?: string) => go({ kind: "product", code, id, option, view: {} })}
                 signIn={() => { chat.comingIn(); setSigningIn(true); }} openStore={(to) => go({ kind: "store", code: to, view: {} })} />
             : route.kind === "checkout" && reorder && !draft.ready
             ? <View style={{ flex: 1 }} testID="checkout-reorder-loading" />
             : route.kind === "checkout"
-            ? <CheckoutScreen key={account.person} store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)} refreshStore={retry} arrived={arrived} unplaced={unplaced}
+            ? <CheckoutScreen delivery={canPick && (fromCart || address || !book.ready || reorder) ? {
+                selected: approved === address?.id && approved ? address : null, door: book.door, choose: () => showBook("change"),
+              } : undefined} key={account.person} store={read} cart={cart} account={account} back={reorder ? backToReorder : backToStore} openCart={openCart} openSignIn={() => setSigningIn(true)} refreshStore={retry} arrived={arrived} unplaced={unplaced}
                 reorder={reorder ? { order: reorder, draft: draft.draft } : undefined}
                 // «العودة إلى المعرض» after an order goes to the store, never back to the comparison it came from.
                 leave={reorder ? () => go({ kind: "store", code: route.code, view: {} }, "replace") : undefined}
@@ -444,16 +487,30 @@ function StoreRoute({ route, go, back, step, from, top }: {
                   // the order goes on top, so Back from the order lands on the list.
                   go({ kind: "orders", view: {} }, "replace"); go({ kind: "order", id });
                 }} />
-            : <StoreScreen store={read} view={storeView} setView={setView} openList={openList} leaveList={leaveList} clearSearch={clearSearch} openCart={openCart} cart={cart} chat={talk}
+            : <StoreScreen openSections={() => go({ kind: "sections", code })} openSaved={() => go({ kind: "saved", code })} otherStore={home} store={read} view={storeView} setView={setView} openList={openList} leaveList={leaveList} clearSearch={clearSearch} openCart={openCart} cart={cart} chat={talk}
                 marks={marks} area={area} openArea={openArea} actions={actions} install={install} openInstall={openInstall} restore={restore} page={top} typing={from?.kind === "sections" && step === "forward" && storeView.q?.length === 1} />}
         </ScreenSwap>
+        </View>
         <OptionSheet store={read} entry={choosing ? catalogOf(read.products).byId.get(choosing) ?? null : null} open={choosingOpen} close={() => setChoosingOpen(false)}
           add={(id, option, node) => { if (moves.add(id, option, 1, node)) setChoosingOpen(false); }} />
         {/* On to the checkout the cart closes behind it (its own 200 ms exit), not with a cut. */}
         <CartSheet open={cartOpen} close={closeCart} store={forCart} cart={cart} moves={moves} undo={undo} area={area} openArea={openArea}
-          checkout={canOrder() ? checkout : undefined} cards={{ actions, isSaved: marks.isSaved }}
-          openProduct={(id) => go({ kind: "product", code, id, view: {} }, "replace")} />
+          signed={!!signed} recentIds={marks.recent} addressLabel={address?.label} addressText={address?.detail}
+          door={book.chosenZone?.door && address ? { enabled: book.door, fee: book.zones!.door_fee, toggle: () => book.pick(address.id, !book.door) } : undefined}
+          openSaved={() => go({ kind: "saved", code })} browse={() => go({ kind: "store", code, view: {} }, "replace")}
+          checkout={canOrder() ? resumeCheckout : undefined} cards={{ actions, isSaved: marks.isSaved, options: marks.options }} openRecent={() => openList({ sec: "recent" })}
+          openProduct={(id, option?: string) => go({ kind: "product", code, id, option, view: {} }, "replace")} />
         <InstallSheet open={installing} close={() => setInstalling(false)} install={install} address={typeof window !== "undefined" && window.location ? `${window.location.origin}/s/${code}` : ""} />
+        {signed && bookMode && <Addresses mode={bookMode} book={book} close={() => showBook(undefined)}
+          estimate={summary} previous={lastFee} confirm={(x, door) => {
+            book.pick(x.id, door);
+            showBook(undefined);
+            if (bookMode === "order" || bookMode === "change") {
+              if (summary(x).blocked && !reorder) { if (!cartOpen) openCart(); return; }
+              approve(x.id);
+              if (bookMode === "order") checkout();
+            }
+          }}/>}
         <AreaSheet open={placing} close={() => setPlacing(false)} area={area} />
         <SignInSheet open={signingIn} close={() => setSigningIn(false)} storeName={read.store.display_name} done={account.signedIn} />
       </View>

@@ -38,13 +38,18 @@ import { thresholdProgress } from "./threshold";
 // A line taken out, or one that grew a sentence, never makes the rest jump: they glide to their new place.
 const glide = LinearTransition.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
-export function CartSheet({ open, close, store, cart, moves, undo, area, openArea, openProduct, checkout, cards }: {
-  open: boolean; close: () => void; store: OpenStore; cart: CartApi; moves?: CartMoves; /** What she has just taken out. */ undo?: Undo | null; area?: AreaApi; openArea?: () => void; openProduct: (id: string) => void;
+export type CartSheetProps = {
+  open: boolean; close: () => void; store: OpenStore; cart: CartApi; moves?: CartMoves; /** What she has just taken out. */ undo?: Undo | null; area?: AreaApi; openArea?: () => void; openProduct: (id: string, option?: string) => void;
+  openSaved?: () => void; openRecent?: () => void; browse?: () => void; recentIds?: readonly string[];
+  signed?: boolean; addressLabel?: string; addressText?: string;
+  door?: { enabled: boolean; fee: number; toggle: () => void };
   /** Present when this build takes orders (or test orders, in a preview). */
   checkout?: () => void;
   /** What a product's card can do, for the suggestions of an empty cart. */
-  cards?: { actions: CardActions; isSaved: ReadonlySet<string> };
-}) {
+  cards?: { actions: CardActions; isSaved: ReadonlySet<string>; options?: Record<string, string> };
+};
+
+export function CartSheet({ open, close, store, cart, moves, undo, area, openArea, openProduct, checkout, cards }: CartSheetProps) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const insets = useSafeAreaInsets();

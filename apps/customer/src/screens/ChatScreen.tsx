@@ -25,10 +25,13 @@ import { Chip, Column, IconButton, PrimaryButton, T, rtlRow, useStorePhoto } fro
 
 const words: ChatWords = { money, digits: arDigits, name: (name) => arDigits(nameParts(name).short) };
 
-export function ChatScreen({ store, chat, ask, asked, back, openProduct, signIn, openStore }: {
+export type ChatProps = {
   store: OpenStore; chat: ChatApi; /** The product she came with («اسأل عن المنتج»), and once it is in the field. */ ask?: { product: string; option?: string }; asked: () => void;
-  back: () => void; openProduct: (id: string) => void; signIn: () => void; openStore: (code: string) => void;
-}) {
+  back: () => void; openProduct: (id: string, option?: string) => void; signIn: () => void; openStore: (code: string) => void;
+  openCart?: () => void; cartCount?: number;
+};
+
+export function ChatScreen({ store, chat, ask, asked, back, openProduct, signIn, openStore }: ChatProps) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
   const keyboard = useWebKeyboard();
@@ -73,9 +76,9 @@ export function ChatScreen({ store, chat, ask, asked, back, openProduct, signIn,
         : phase === "reading" ? <Reading />
         : <ChatThread thread={thread} peer={peer} words={words} newFrom={thread.messages.find((m) => !m.mine && m.seq > (thread.room?.my_read ?? 0))?.seq ?? null}
             seen={chat.seen} older={chat.older} retry={(key) => void chat.retry(key)} drop={chat.drop}
-            reply={(quote) => { change({ ...draft, reply: quote }); setFocusOn((n) => n + 1); }} openProduct={(p) => openProduct(p.product_id)}
+            reply={(quote) => { change({ ...draft, reply: quote }); setFocusOn((n) => n + 1); }} openProduct={(p) => openProduct(p.product_id, p.option_id ?? undefined)}
             empty={<Hello peer={peer} />} />}
-      {(writes || phase === "failed") && <ChatComposer draft={draft} change={change} send={send} peer={peer} words={words} focusOn={focusOn} suggestions={draft.product || !thread.messages.length ? suggestionsFor(draft.product) : undefined} disabled={phase === "failed" || phase === "reading"}
+      {(writes || phase === "failed") && <ChatComposer draft={draft} change={change} send={send} peer={peer} words={words} focusOn={focusOn} suggestions={draft.product || !thread.messages.length ? suggestionsFor(draft.product, about?.product.option_name, !!about?.product.options.length) : undefined} disabled={phase === "failed" || phase === "reading"}
         sendLabel={guest ? "الدخول ثم الإرسال" : "إرسال"}
         notice={chat.restored ? `تم الدخول. راجع رسالتك إلى ${peer} ثم اضغط إرسال.` : guest && !isEmptyDraft(draft) ? "عند الإرسال نطلب رقم موبايلك مرة واحدة، ليصلك الرد." : undefined}
         under={about && about.product.options.length > 0 ? <View style={[rtlRow, { gap: 8, flexWrap: "wrap" }]} accessibilityRole="radiogroup" accessibilityLabel={about.product.option_name ?? "الخيار"} testID="draft-options">

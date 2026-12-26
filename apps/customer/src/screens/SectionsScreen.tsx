@@ -16,7 +16,7 @@ import { ScrollPage, type ScrollHandle } from "../scroll";
 import { SearchRow } from "../StoreHeader";
 import { Chip, Column, MARGIN, PAGE_MAX, Press, T, rtlRow } from "../ui";
 
-export function SectionsScreen({ store, open, restore, page }: { store: OpenStore; open: (view: StoreView) => void; restore: boolean; page?: React.Ref<ScrollHandle> }) {
+export function SectionsScreen({ store, open, restore, page }: { cart?: import("../useCart").CartApi; openCart?: () => void; area?: import("../area").AreaApi; openArea?: () => void; store: OpenStore; open: (view: StoreView) => void; restore: boolean; page?: React.Ref<ScrollHandle> }) {
   const theme = useUITheme();
   const { width: window } = useWindowDimensions();
   const catalog = catalogOf(store.products);

@@ -11,3 +11,27 @@ exports.add = async (page) => {
 };
 /** The whole store is read light where the server has it (20261227102000), else whole. */
 exports.STORE_READ = "**/rest/v1/rpc/customer_store_{light,sync}";
+
+/** A signed-in buyer reviews an address and a live fee before the separate order confirmation. */
+exports.firstAddress = async (page, checkClosed = false) => {
+  const assert = require("node:assert/strict");
+  const id = name => page.getByTestId(name);
+  await id("checkout-select-address").click();
+  await id("address-add").click();
+  const where = await id("newAddress").innerText();
+  assert.match(where, /المحافظة/);
+  assert.doesNotMatch(where, /اختاري|ابحثي/);
+  assert.equal(await id("address-area").isDisabled(), true);
+  await id("address-province").selectOption({ label: "Damascus" });
+  if (checkClosed) {
+    const unavailable = id("address-area").locator("option").filter({hasText: "Kafarsouseh"});
+    assert.match(await unavailable.textContent(), /غير مخدّمة/);
+    assert.ok(await unavailable.isDisabled());
+  }
+  await id("address-area").selectOption({ label: "Mazza" });
+  const detail = "المزة، شارع الجلاء، بناء 4";
+  await id("address-detail").fill(detail);
+  await id("address-save").click();
+  await id("address-confirm").click();
+  assert.match(await id("checkout-address-detail").innerText(), new RegExp(detail));
+};

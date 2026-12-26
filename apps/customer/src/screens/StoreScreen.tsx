@@ -48,6 +48,7 @@ const enter = web ? StyleSheet.create({ in: { animationKeyframes: [{ from: cssSt
   animationDuration: `${motion.state}ms`, animationTimingFunction: `cubic-bezier(${curve.out.join(",")})`, animationFillMode: "backwards" } as ViewStyle }) : null;
 
 export type StoreScreenProps = {
+  openSaved?: () => void; otherStore?: () => void; openSections?: () => void;
   store: OpenStore; view: StoreView; cart: CartApi; marks: MarksApi; area: AreaApi; actions: CardActions;
   /** Changes the list she is in. */ setView: (view: StoreView) => void;
   /** Opens a list from the home, as a step. */ openList: (view: StoreView) => void;

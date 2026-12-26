@@ -59,13 +59,14 @@ export function homeShelves(store: OpenStore, catalog: Catalog, { columns, recen
   const ranking = () => { if (ranked) return; ranked = true; for (const sec of ["popular", "fresh"]) shelf(sec, SEC_TITLES[sec], section(sec).entries, { sec }); };
   // Categories of one product each would be a column of half-empty rows: two or more of them share one shelf at the end.
   const alone: Entry[] = [];
-  const cats = storeSections(store).filter((s) => s.kind === "categories").map((s) => s.ids.map((id) => catalog.byId.get(id)!));
+  const listed = (ids: string[]) => ids.flatMap((id) => catalog.byId.get(id) ?? []);
+  const cats = storeSections(store).filter((s) => s.kind === "categories").map((s) => listed(s.ids));
   const lone = cats.filter((entries) => entries.length === 1).length > 1;
   // Her order of sections, with the server's two rankings before the categories.
   for (const s of storeSections(store)) {
-    if (s.kind === "categories") { ranking(); const cat = s.key.slice("category:".length); if (lone && s.ids.length === 1) { alone.push(catalog.byId.get(s.ids[0])!); continue; } shelf(s.key, s.title, s.ids.map((id) => catalog.byId.get(id)!), { cat }, 1); }
+    if (s.kind === "categories") { ranking(); const cat = s.key.slice("category:".length); if (lone && s.ids.length === 1) { alone.push(...listed(s.ids)); continue; } shelf(s.key, s.title, listed(s.ids), { cat }, 1); }
     else if (s.kind === "routines") out.push({ key: s.key, kind: "routine", title: s.title, routine: s.routine });
-    else if (s.kind === "collections") shelf(s.key, s.title, s.ids.map((id) => catalog.byId.get(id)!), { sec: "c-" + s.key.slice("collection:".length) }, 1, s.cover ? catalog.byId.get(s.cover) : undefined);
+    else if (s.kind === "collections") shelf(s.key, s.title, listed(s.ids), { sec: "c-" + s.key.slice("collection:".length) }, 1, s.cover ? catalog.byId.get(s.cover) : undefined);
     else shelf(s.kind, SEC_TITLES[s.kind], section(s.kind).entries, { sec: s.kind }, 1);
   }
   ranking();

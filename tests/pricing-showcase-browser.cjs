@@ -50,31 +50,42 @@ const parts={
   await lina.id('store-collection-cover').waitFor();await lina.shot('store-2-cover');
   await lina.id('showcase-collection-save').click();await lina.id('store-collections').waitFor();await lina.id('store-back').click();
   await until(async()=>/تغيير/.test(await lina.page.getByTestId('store-edit').innerText()),'the hub says the draft waits');await lina.shot('store-3-hub');
-  const reload=async()=>{await rose.page.reload();await rose.id('store').waitFor();await rose.page.getByTestId('section-collection:glow').scrollIntoViewIfNeeded();await rose.page.waitForTimeout(1200);};
-  await reload();assert.equal(await rose.id('cover-collection:glow').count(),0,'a draft cover is hers alone');
+  // The full-screen cart hides the store. Read its changes before returning to the visible collection.
+  const reloadCart=async()=>{
+   await rose.page.reload();await rose.id('cart-sheet').waitFor();
+   assert.equal(await rose.id('store').count(),0,'the cart alone is visible');
+  };
+  const collection=async()=>{
+   await rose.id('store').waitFor();await rose.id('section-collection:glow').scrollIntoViewIfNeeded();
+   await rose.page.getByTestId('store-refreshing').waitFor({state:'detached'});
+  };
+  await reloadCart();await rose.id('cart-close').click();await collection();
+  assert.equal(await rose.id('cover-collection:glow').count(),0,'a draft cover is hers alone');
+  await rose.id('tab-cart').click();await rose.id('cart-sheet').waitFor();
 
   // Her price moves in the products gallery alone, and the published store follows it at once.
   await lina.tab('المنتجات');await lina.id('customer-help').click();await lina.id('pricing-desk').waitFor();
   await lina.page.getByRole('tab',{name:/ربح أعلى/}).or(lina.page.getByRole('radio',{name:/ربح أعلى/})).first().click();await lina.shot('store-4-desk');
   assert.match(await lina.text('pricing-apply'),/تطبيق الأسعار/);
   await lina.id('pricing-apply').click();await lina.id('customer-undo').waitFor();await lina.shot('store-5-applied');
-  await reload();
+  await reloadCart();
   // The cart she left open says each price that moved, and holds the new one.
   await rose.id('cart-changes').waitFor();const told=await rose.text('cart-changes');await rose.shot('store-6-changed');
   assert.match(told,/سيروم اللافندر الليلي: تغيّر السعر من/);assert.match(told,/زيت الأرغان النقي: تغيّر السعر من/);
   const after=await rose.text('cart-line-'+serum+':');assert.notEqual(after,before);
+  await rose.id('cart-close').click();await collection();
   assert.equal(await rose.id('cover-collection:glow').count(),0,'prices moved, and her draft did not go out with them');
 
   // Publishing the cover later keeps the newest price.
   await lina.store();await lina.id('showcase-review').click();await lina.id('showcase-publish').click();
   await lina.published();await lina.shot('store-7-published');
-  await rose.id('cart-close').click();await reload();await rose.page.getByTestId('cover-collection:glow').scrollIntoViewIfNeeded();await rose.shot('store-8-cover');
+  await rose.page.reload();await collection();await rose.id('cover-collection:glow').scrollIntoViewIfNeeded();await rose.shot('store-8-cover');
   await rose.id('tab-cart').click();assert.equal(await rose.text('cart-line-'+serum+':'),after,'the newest price stays');await rose.id('cart-close').click();
 
   // Her undo reaches the store as well.
   await lina.tab('المنتجات');await lina.id('customer-undo').click();await lina.id('customer-undo-now').click().catch(()=>{});
   await until(async()=>!(await lina.id('customer-undo').count()),'the undo is spent');
-  await reload();await rose.id('tab-cart').click();assert.equal(await rose.text('cart-line-'+serum+':'),before,'the price she undid is back');
+  await rose.page.reload();await collection();await rose.id('tab-cart').click();assert.equal(await rose.text('cart-line-'+serum+':'),before,'the price she undid is back');
   for(const x of [lina,rose])assert.deepEqual(x.errors,[]);
  },
  // One editor for every kind; a price too low for an offer stops that offer alone, and the customer is told.

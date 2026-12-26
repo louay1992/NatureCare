@@ -18,6 +18,8 @@ export type StoreDeal = {
   gift_name?: string; discount_value?: number; ends_at?: string | null;
 };
 export type StoreProduct = {
+  /** Explicit catalog flag. Older public store reads have no flag. */
+  is_demo?: boolean;
   id: string; name: string; category_id?: string | null; unit?: string | null; media: Media[];
   summary?: string | null; description?: string | null; usage?: string | null; ingredients?: string | null;
   warnings?: string | null; tags: string[]; fresh?: boolean | null; popular_rank?: number | null; max_order_qty?: number | null;

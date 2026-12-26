@@ -42,7 +42,7 @@ fs.writeFileSync(path.join(out, "_headers"), [
 ].join("\n"));
 
 // What the site may hold: the app's own files only.
-const allowed = /^(index\.html|_redirects|_headers|favicon\.ico|metadata\.json|build\.json|_expo\/|assets\/|sw\.js$|manifest(-ios)?\.webmanifest$|icons\/[a-z0-9-]+\.png$)/;
+const allowed = /^(v3\/[a-zA-Z0-9-]+\.(?:webp|woff2|css|svg)$|index\.html|_redirects|_headers|favicon\.ico|metadata\.json|build\.json|_expo\/|assets\/|sw\.js$|manifest(-ios)?\.webmanifest$|icons\/[a-z0-9-]+\.png$)/;
 const stray = [];
 (function walk(dir, rel = "") {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

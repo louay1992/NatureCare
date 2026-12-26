@@ -1,0 +1,72 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AccountError, inTime, readPlaces, rpc, type Places } from "../account";
+import type { AreaApi } from "../area";
+
+export type Address = { id: string; kind: "home" | "work" | "other"; label: string; province: string; provinceName: string;
+  area: string; areaName: string; detail: string; building: string; floor: string; apartment: string };
+type Book = { entries: Address[]; revision: number };
+type Data = { key: string; book: Book; zones: Places | null };
+export const locate = (places: Places | null, x?: Address | null) =>
+  places?.provinces.find(p => p.id === x?.province)?.areas.find(a => a.id === x?.area);
+export const describe = (x: Address) => [x.provinceName, x.areaName, x.detail, x.building && "بناء " + x.building,
+  x.floor && "الطابق " + x.floor, x.apartment && "شقة " + x.apartment].filter(Boolean).join("، ");
+
+// No private address in localStorage, history or the guest catalogue. Only the coarse delivery zone is shared with the shelves.
+export function useBook(user: string | null, code: string, linked: boolean, area: AreaApi) {
+  const key = [user, code, linked].join(":");
+  const [data, set] = useState<Data>();
+  const [choice, select] = useState<{ key: string; id: string; door: boolean }>();
+  const [error, fail] = useState("");
+  const [busy, saving] = useState(false);
+  const guard = useRef(0);
+  const invalidate = useCallback(() => ++guard.current, []);
+  const reload = useCallback(async () => {
+    const n = invalidate();
+    fail(""); set(undefined); saving(false);
+    if (!user) { select(undefined); return; }
+    try {
+      const [book, zones] = await Promise.all([inTime(rpc<Book>("customer_address_book", { p_user: user })),
+        linked ? inTime(readPlaces(code)) : Promise.resolve(null)]);
+      if (guard.current === n) set({ key, book, zones });
+    } catch { if (guard.current === n) fail("تعذّر تحميل عناوينك. تحقّق من الاتصال وأعد المحاولة."); }
+  }, [code, user, linked, key, invalidate]);
+  useEffect(() => {
+    let alive = true;
+    void Promise.resolve().then(() => { if (alive) return reload(); });
+    return () => { alive = false; invalidate(); };
+  }, [reload, invalidate]);
+  const current = data?.key === key ? data : null;
+  const entries = current?.book.entries ?? [];
+  const zones = current?.zones ?? (area.places && { door_fee: 0, provinces: area.places.provinces.map(p => ({
+    ...p, areas: p.areas.map(a => ({ ...a, shipping_company: a.shipping_company ?? undefined, door: false, served: a.served && a.fee !== null, fee: a.fee ?? 0 })),
+  })) }) ?? null;
+  const selected = (choice?.key === key && entries.find(x => x.id === choice.id)) || entries[0] || null;
+  const chosenZone = locate(zones, selected);
+  const door = !!(choice?.key === key && selected?.id === choice.id && choice.door && chosenZone?.door);
+  const { choose } = area;
+  useEffect(() => {
+    if (selected) choose({ province: selected.province, area: selected.area, name: selected.areaName, provinceName: selected.provinceName });
+  }, [choose, selected]);
+  const commit = async (rows: Address[]) => {
+    if (!user || !current || busy) return false;
+    const token = invalidate();
+    saving(true); fail("");
+    try {
+      const book = await inTime(rpc<Book>("customer_address_book", { p_user: user, p_revision: current.book.revision, p_entries: rows }));
+      if (token !== guard.current) return false;
+      set({ ...current, book });
+      if (!book.entries.length) { choose(null); select(undefined); }
+      return true;
+    } catch (e) {
+      if (token !== guard.current) return false;
+      if (e instanceof AccountError && e.code === "ADDRESS_REVISION") {
+        await reload();
+        fail("تغيّرت العناوين على جهاز آخر. راجع القائمة المحدّثة قبل إعادة التعديل.");
+      } else fail("تعذّر حفظ التعديل. تحقّق من المنطقة والاتصال ثم أعد المحاولة.");
+      return false;
+    } finally { if (guard.current === token) saving(false); }
+  };
+  return { entries, selected, zones, chosenZone, error, busy, door, ready: !!current, reload, commit,
+    pick: (id: string, useDoor: boolean) => select({ key, id, door: useDoor }) };
+}
+export type BookApi = ReturnType<typeof useBook>;

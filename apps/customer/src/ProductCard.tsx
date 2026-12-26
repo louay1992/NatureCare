@@ -31,7 +31,7 @@ export const cardHeight = (width: number) => width + 8 + TEXT + 28 + 6 + ACT;
 export type CardActions = {
   open: (id: string) => void; add: (id: string, from: unknown) => void; choose: (id: string) => void; set: (id: string, qty: number) => void;
   /** Absent while the store has no conversations. */
-  ask?: (id: string) => void; save: (id: string) => void;
+  ask?: (id: string, option?: string) => void; save: (id: string, option?: string) => void;
 };
 
 export const ProductCard = memo(function ProductCard({ store, entry, width, qty, saved, actions, first = false }: {

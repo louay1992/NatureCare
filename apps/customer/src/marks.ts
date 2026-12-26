@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { load, save } from "./storage";
 
 export const MAX_RECENT = 12, MAX_SAVED = 200;
-export type Marks = { saved: string[]; recent: string[]; visits: number };
+export type Marks = { saved: string[]; recent: string[]; visits: number; options?: Record<string, string> };
 const none: Marks = { saved: [], recent: [], visits: 0 };
 
 const strings = (value: unknown, max: number) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.length <= 64).slice(0, max) : []);
@@ -13,10 +13,23 @@ export function readMarks(raw: string | null): Marks {
   try {
     const value = raw ? JSON.parse(raw) : null;
     if (!value || typeof value !== "object") return none;
-    return { saved: strings(value.saved, MAX_SAVED), recent: strings(value.recent, MAX_RECENT), visits: Number.isInteger(value.visits) ? value.visits : 0 };
+    const saved = strings(value.saved, MAX_SAVED);
+    const options = Object.fromEntries(saved.flatMap((id) => {
+      const o = value.options?.[id];
+      return typeof o === "string" && o.length <= 64 && o ? [[id, o]] : [];
+    }));
+    return { saved, ...(Object.keys(options).length ? { options } : {}), recent: strings(value.recent, MAX_RECENT), visits: Number.isInteger(value.visits) ? value.visits : 0 };
   } catch { return none; }
 }
-export const toggled = (m: Marks, id: string): Marks => ({ ...m, saved: m.saved.includes(id) ? m.saved.filter((x) => x !== id) : [id, ...m.saved].slice(0, MAX_SAVED) });
+export const toggled = (m: Marks, id: string, option?: string): Marks => {
+  const saved = m.saved.includes(id) ? m.saved.filter((x) => x !== id) : [id, ...m.saved].slice(0, MAX_SAVED);
+  const options = Object.fromEntries(Object.entries(m.options ?? {}).filter(([key]) => saved.includes(key)));
+  if (option && saved.includes(id)) options[id] = option;
+  const next = { ...m, saved };
+  if (Object.keys(options).length) next.options = options;
+  else delete next.options;
+  return next;
+};
 export const lookedAt = (m: Marks, id: string): Marks => ({ ...m, recent: [id, ...m.recent.filter((x) => x !== id)].slice(0, MAX_RECENT) });
 
 const key = (code: string) => `naturecare.customer.marks.${code}`;
@@ -48,7 +61,9 @@ export const looked = (code: string, id: string) => void change(code, (m) => loo
 export function useMarks(code: string) {
   useEffect(() => { void read(code); }, [code]);
   const marks = useSyncExternalStore(subscribe, () => held.get(code) ?? null, () => null);
-  const toggle = useCallback((id: string) => void change(code, (m) => toggled(m, id)), [code]);
-  return useMemo(() => ({ ...(marks ?? none), ready: !!marks, isSaved: new Set(marks?.saved ?? []), toggle }), [marks, toggle]);
+  const toggle = useCallback((id: string, option?: string) => void change(code, (m) => toggled(m, id, option)), [code]);
+  const rememberOption = useCallback((id: string, option: string) => void change(code, (m) => m.saved.includes(id)
+    ? { ...m, options: { ...m.options, [id]: option } } : m), [code]);
+  return useMemo(() => ({ ...(marks ?? none), ready: !!marks, isSaved: new Set(marks?.saved ?? []), toggle, rememberOption }), [marks, toggle, rememberOption]);
 }
 export type MarksApi = ReturnType<typeof useMarks>;

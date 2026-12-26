@@ -23,5 +23,6 @@ page = page.replace(/\s*<script src="\.\/app\.js" defer><\/script>\s*(?=<\/body>
 fs.writeFileSync(path.join(out, "index.html"), page);
 fs.writeFileSync(path.join(out, "app.js"), code);
 fs.copyFileSync(path.join(app, "demo/server.js"), path.join(out, "demo.js"));
+fs.cpSync(path.join(built, "v3"), path.join(out, "v3"), {recursive: true});
 fs.rmSync(built, { recursive: true, force: true });
 console.log(JSON.stringify({ ready: true, out, files: fs.readdirSync(out).map((f) => [f, fs.statSync(path.join(out, f)).size]) }));

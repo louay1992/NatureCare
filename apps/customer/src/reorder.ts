@@ -7,7 +7,7 @@ import type { QuoteReply } from "./account.ts";
 import { cartReducer, lineFor, lineKey, maxQty, type Cart } from "./cart.ts";
 import type { ContactForm, ServerItem } from "./checkout.ts";
 import { money, piecesText, plural } from "./format.ts";
-import type { OpenStore } from "./model.ts";
+import { pictureOf, type OpenStore } from "./model.ts";
 import type { DoorAddress } from "./orders.ts";
 
 export type ReorderChange = "same" | "up" | "down" | "missing";
@@ -161,4 +161,47 @@ export function addToCart(cart: Cart, store: OpenStore, items: readonly ServerIt
     if (next === before && !here) skipped += 1; else added += 1;
   }
   return { cart: next, added, skipped };
+}
+
+/** One product family can contribute several independent variants to the same order. */
+export const repeatKey = (line: Pick<ServerItem, "product_id" | "option_id">) => lineKey({ product_id: line.product_id, option_id: line.option_id ?? null });
+
+export function repeatInfo(line: ReorderLine, cart: Cart | null, store: OpenStore | null) {
+  const product = store?.products.find(p => p.id === line.product_id);
+  const option = product?.options.find(o => o.id === line.option_id);
+  const existing = cart?.lines.find(l => repeatKey(l) === repeatKey(line));
+  // An absent catalogue must not overrule the successful preview. It can only limit new increases.
+  const limit = product ? maxQty(product) : Math.min(line.qty, 99);
+  const max = line.change === "missing" ? 0 : limit;
+  return { max, existing: existing?.qty ?? 0, knownLimit: !!product, atLimit: !!product && (existing?.qty ?? 0) >= limit,
+    option: option?.value ?? existing?.option, optionName: product?.option_name,
+    soldOut: (option?.available ?? product?.available) === false, image: line.image || (product ? pictureOf(product, option) : undefined) || existing?.image };
+}
+
+export function repeatItems(items: ServerItem[], selected: Record<string, number>) {
+  return items.flatMap(item => {
+    const qty = selected[repeatKey(item)] ?? item.qty;
+    if (!Number.isInteger(qty) || qty < 1 || qty > 99) return [];
+    return [{ ...item, qty }];
+  });
+}
+
+/** Only an actual server quote for this selection may reach checkout. Its prices include recalculated
+ * offers. An unavailable or unrecognised variant must be resolved rather than silently substituted. */
+export function repeatQuote(base: ReorderOk, items: ServerItem[], quote: QuoteOk): ReorderOk | null {
+  if (!items.length || quote.availability.some(a => ["unavailable", "blocked", "hidden", "no_coverage"].includes(a.state))) return null;
+  const lines: ReorderLine[] = [];
+  for (const item of items) {
+    const original = base.lines.find(l => l.change !== "missing" && repeatKey(l) === repeatKey(item));
+    if (!original) return null;
+    const matches = quote.lines.filter(l => l.product_id === (item.option_id ?? item.product_id) && !l.free);
+    if (!matches.length || matches.reduce((n, l) => n + l.qty, 0) !== item.qty) return null;
+    const price = Math.max(...matches.map(l => Number(l.unit_price)));
+    const total = matches.reduce((n, l) => n + Number(l.line_total), 0);
+    lines.push({ ...original, qty: item.qty, now_unit_price: price, now_line_total: total,
+      change: price === Number(original.then_unit_price) ? "same" : price > original.then_unit_price ? "up" : "down" });
+  }
+  const nowItems = quote.items_total - (quote.discount || 0);
+  return { ...base, lines: [...lines, ...base.missing], request: { ...base.request, items }, quote,
+    totals: { ...base.totals, now_total: quote.total, now_items: nowItems, now_delivery: quote.total - nowItems } };
 }

@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { lineFor, lineKey, maxQty, type CartLine } from "./cart";
-import { catalogOf } from "./catalog";
+import { useArea } from "./area";
+import { catalogOf, isCatalogProduct, shipsTo } from "./catalog";
 import { arDigits, productsTaken } from "./format";
 import type { OpenStore } from "./model";
 import { usePetal } from "./Petal";
@@ -22,8 +23,9 @@ export type Undo = { text: string; back: () => void };
 export function useCartMoves(store: OpenStore | null, cart: CartApi, cartOpen = false) {
   const toast = useToast();
   const { fly } = usePetal();
-  const latest = useRef({ store, cart: cart.cart, cartOpen });
-  useEffect(() => { latest.current = { store, cart: cart.cart, cartOpen }; });
+  const province = useArea(store?.store.code ?? "").chosen?.provinceName;
+  const latest = useRef({ store, province, cart: cart.cart, cartOpen });
+  useEffect(() => { latest.current = { store, province, cart: cart.cart, cartOpen }; });
   const { dispatch } = cart;
   const [taken, setTaken] = useState<{ line: CartLine; at: number; name: string }[]>([]);
   const out = useRef(taken), clock = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), card = useRef(0);
@@ -64,6 +66,12 @@ export function useCartMoves(store: OpenStore | null, cart: CartApi, cartOpen = 
       /** Answers whether it was added. */
       add: (id: string, option: string | null, qty: number, from: unknown) => {
         const { store: now } = latest.current, product = now?.products.find((p) => p.id === id);
+        if (!product?.available || !isCatalogProduct(product)) return false;
+        if (product.options.length && !product.options.some((o) => o.id === option && o.available)) return false;
+        if (!shipsTo(product, latest.current.province)) {
+          toast.show({ title: "هذا المنتج لا يصل إلى " + latest.current.province, meaning: "info" });
+          return false;
+        }
         const line = now && product && lineFor(now, product, option, qty);
         if (!line) return false;
         // The petal first: the count on the bag must already be waiting for it.
@@ -74,6 +82,10 @@ export function useCartMoves(store: OpenStore | null, cart: CartApi, cartOpen = 
       set: (key: string, qty: number, id: string) => {
         if (qty < 1) { remove(key); return; }
         const product = latest.current.store?.products.find((p) => p.id === id);
+        if (product && !shipsTo(product, latest.current.province) && qty > (latest.current.cart.lines.find((l) => lineKey(l) === key)?.qty ?? 0)) {
+          toast.show({ title: "هذا المنتج لا يصل إلى " + latest.current.province, meaning: "info" });
+          return;
+        }
         dispatch({ type: "set", key, qty, max: product ? maxQty(product) : 20 });
       },
     };
@@ -83,16 +95,16 @@ export function useCartMoves(store: OpenStore | null, cart: CartApi, cartOpen = 
 export type CartMoves = ReturnType<typeof useCartMoves>["moves"];
 
 export function useShelfActions({ moves, open, choose, ask, save }: {
-  moves: CartMoves; open: (id: string) => void; choose: (id: string) => void; ask?: (id: string) => void; save: (id: string) => void;
+  moves: CartMoves; open: (id: string) => void; choose: (id: string) => void; ask?: (id: string, option?: string) => void; save: (id: string, option?: string) => void;
 }): CardActions {
   const now = useRef({ moves, open, choose, ask, save });
   useEffect(() => { now.current = { moves, open, choose, ask, save }; });
   const canAsk = !!ask;
   return useMemo(() => ({
-    open: (id) => now.current.open(id), choose: (id) => now.current.choose(id), save: (id) => now.current.save(id),
+    open: (id) => now.current.open(id), choose: (id) => now.current.choose(id), save: (id, option) => now.current.save(id, option),
     add: (id, from) => { now.current.moves.add(id, null, 1, from); },
     set: (id, qty) => now.current.moves.set(lineKey({ product_id: id, option_id: null }), qty, id),
-    ...(canAsk ? { ask: (id: string) => now.current.ask?.(id) } : {}),
+    ...(canAsk ? { ask: (id: string, option?: string) => now.current.ask?.(id, option) } : {}),
   }), [canAsk]);
 }
 

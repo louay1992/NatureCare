@@ -19,6 +19,10 @@ import { Timeline } from "@naturecare/ui/src/Timeline";
 import { meaningColors, useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { duration, ease, native } from "@naturecare/ui/src/motion";
 import { landRun } from "@naturecare/ui/src/readableFade";
+import { sessionUser } from "../account";
+import { rememberOrder } from "../orderChat";
+import { Art } from "./OrderArt";
+import { OrderProgress, OrderTag } from "./OrderProgress";
 import { testOrders } from "../config";
 import { arDigits, damascusDate, damascusMoment, money } from "../format";
 import { appointmentWords, availableOffer, availableWords, deliveryWords, moneyRows, nextWords, NO_APPOINTMENT, NO_COURIER_PHONE, orderLink, receiptLines,
@@ -31,11 +35,14 @@ import { Column, Picture, Press, PrimaryButton, T, rtlRow } from "../ui";
 const PAGE_MAX = 1080;
 const WIDE = 900;
 
-export function OrderScreen({ state, retry, back, signIn, openOrders, shop, shopName, reorder }: {
+export type OrderProps = {
   state: OrderState; retry: () => void; back: () => void; signIn: () => void; openOrders: () => void; shop: () => void; shopName: string | null;
   /** «أعد الطلب»: this order at today's prices, before anything is created. */
   reorder: () => void;
-}) {
+  chatCode?: string; openChat?: () => void;
+};
+
+export function OrderScreen({ state, retry, back, signIn, openOrders, shop, shopName, reorder, openChat, chatCode }: OrderProps) {
   const theme = useUITheme();
   if (state.phase === "loading") return <OrderSkeleton slow={state.slow} back={back} />;
   const frame = (child: React.ReactNode) => (
@@ -65,12 +72,12 @@ export function OrderScreen({ state, retry, back, signIn, openOrders, shop, shop
       action={<PrimaryButton label="حاول مجدداً" onPress={retry} testID="order-retry" />} />,
   );
   return <OrderBody order={state.order} stale={state.stale} news={state.news?.text ?? null} retry={retry} back={back} shop={shop} shopName={shopName}
-    reorder={reorder} />;
+    reorder={reorder} openChat={openChat} chatCode={chatCode} />;
 }
 
-function OrderBody({ order, stale, news, retry, back, shop, shopName, reorder }: {
+function OrderBody({ order, stale, news, retry, back, shop, shopName, reorder, openChat, chatCode }: {
   order: OrderDetail; stale: string | null; news: string | null; retry: () => void; back: () => void; shop: () => void; shopName: string | null;
-  reorder: () => void;
+  reorder: () => void; chatCode?: string; openChat?: () => void;
 }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
@@ -125,7 +132,15 @@ function OrderBody({ order, stale, news, retry, back, shop, shopName, reorder }:
       : { label: "المساعدة في هذا الطلب", onPress: showHelp, icon: <Headset size={20} color={theme.onBrand} />, testID: "order-help-action",
           hint: "ينتقل إلى طريقة التواصل بخصوص هذا الطلب" };
 
-  const where = <Hero order={shown} justSent={justSent} />;
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const ask = openChat && chatCode && shopName && shopName === order.seller.name && Platform.OS === "web" ? async () => {
+    const user = await sessionUser().catch(() => null);
+    if (!mounted.current) return;
+    if (user) rememberOrder(chatCode, user, order);
+    openChat();
+  } : undefined;
+  const where = <Hero order={shown} justSent={justSent} ask={ask} />;
   const steps = <Steps order={order} />;
   const items = <Items order={order} receipt={receipt} link={link} no={no} />;
   const place = <Place order={order} />;
@@ -193,7 +208,7 @@ function Card({ title, icon, children, testID }: { title?: string; icon?: React.
 /** «أين طلبي الآن؟»: the stage in the server's words beside its mark, the window, her captain, and what comes next.
  *  A stage that changes while she reads settles once: its mark pops from 0.86 (duration.pop, ease.pop) and the words
  *  fade in (duration.enter, ease.out). The first showing is still. Reduced motion: the words fade, the mark does not move. */
-function Hero({ order, justSent }: { order: OrderDetail; justSent: boolean }) {
+function Hero({ order, justSent, ask }: { order: OrderDetail; justSent: boolean; ask?: () => void }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const tone = meaningColors(theme, stageLook(order.stage).tone);
@@ -215,7 +230,11 @@ function Hero({ order, justSent }: { order: OrderDetail; justSent: boolean }) {
   const badge = returnsBadge(order);
   return (
     <Card testID="order-hero">
-      <View style={[rtlRow, { gap: 12, alignItems: "flex-start" }]}>
+      {Platform.OS === "web" ? <div dir="rtl" className="v3 nc-order-detail">
+        <div className="ord-top"><OrderTag order={order} /><small>{damascusDate(order.created_at)}</small></div>
+        <OrderProgress key={order.stage} order={order} />
+        <div className="ord-note" data-testid="order-stage"><Art name="info" size={19} /><span>{order.stage_label}</span></div>
+      </div> : <View style={[rtlRow, { gap: 12, alignItems: "flex-start" }]}>
         <Animated.View importantForAccessibility="no-hide-descendants" aria-hidden
           style={{ width: 52, height: 52, borderRadius: theme.radius.md, backgroundColor: tone.fill, alignItems: "center", justifyContent: "center", transform: [{ scale: mark }] }}>
           <StageIconGlyph stage={order.stage} size={26} />
@@ -224,7 +243,7 @@ function Hero({ order, justSent }: { order: OrderDetail; justSent: boolean }) {
           <T size={13} color={theme.inkSoft}>أين طلبك الآن</T>
           <T size={20} bold color={tone.ink} testID="order-stage" accessibilityRole="header">{order.stage_label}</T>
         </Animated.View>
-      </View>
+      </View>}
       {badge && <MeaningBadge label={badge} meaning="info" icon testID="order-returns" />}
       {order.tab === "active" && (
         <View style={{ gap: 4, backgroundColor: slot?.confirmed ? theme.brandSoft : slot ? theme.warningSoft : theme.surfaceAlt, borderRadius: theme.radius.md, padding: 12 }}
@@ -274,6 +293,9 @@ function Hero({ order, justSent }: { order: OrderDetail; justSent: boolean }) {
         <T size={13} color={theme.inkSoft}>ماذا بعد</T>
         <T size={15} testID="order-next">{nextWords(order)}</T>
       </View>
+      {ask && <div dir="rtl" className="v3 nc-order-detail">
+        <button className="subtle wide" data-testid="order-chat" onClick={ask}><Art name="chat" />محادثة المتجر عن الطلب</button>
+      </div>}
     </Card>
   );
 }
@@ -335,7 +357,13 @@ function Items({ order, receipt, link, no }: { order: OrderDetail; receipt: bool
   return (
     <Card title={receipt ? "الإيصال" : "ما في الطلب"} testID={receipt ? "order-receipt" : "order-items"}>
       {receipt && order.delivered_at && <T size={13} color={theme.inkSoft}>سُلِّم {damascusMoment(order.delivered_at)}، {order.payment.method_label ?? "الدفع عند الاستلام"}</T>}
-      <View style={{ gap: 12 }}>
+      {Platform.OS === "web" ? <div dir="rtl" className="v3 nc-order-detail ord-sheet">
+        {paid.map(line => <div key={line.key} className="ord-line" data-testid="receipt-line">
+          <img alt="" src={line.image || "/v3/logo0.webp"} onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
+          <span className="grow"><b>{line.name}</b><small>{arDigits(String(line.qty))} × {line.free ? "هدية" : money(line.unit)}</small></span>
+          <strong className="money">{line.free ? "مجاناً" : money(line.total)}</strong>
+        </div>)}
+      </div> : <View style={{ gap: 12 }}>
         {paid.map((line) => (
           <View key={line.key} style={[rtlRow, { gap: 10, alignItems: "flex-start" }]} testID="receipt-line">
             <Picture uri={line.image ?? undefined} style={{ width: 52, height: 52, borderRadius: theme.radius.sm }} />
@@ -347,7 +375,7 @@ function Items({ order, receipt, link, no }: { order: OrderDetail; receipt: bool
             <T size={14} bold style={tabular}>{line.free ? "مجاناً" : money(line.total)}</T>
           </View>
         ))}
-      </View>
+      </View>}
       {returned.length > 0 && (
         <View style={{ gap: 10, backgroundColor: theme.infoSoft, borderRadius: theme.radius.md, padding: 12 }} testID="receipt-returned-lines">
           <View style={[rtlRow, { gap: 6 }]}><View style={{ transform: [{ scaleX: -1 }] }}><Undo2 size={16} color={theme.info} /></View><T size={14} bold color={theme.info}>القطع المُرجعة</T></View>
@@ -363,7 +391,11 @@ function Items({ order, receipt, link, no }: { order: OrderDetail; receipt: bool
         </View>
       )}
       <View style={{ height: 1, backgroundColor: theme.line }} />
-      <View style={{ gap: 8 }}>
+      {Platform.OS === "web" ? <div dir="rtl" className="v3 nc-order-detail ord-sheet">
+        <div className="invoice">{rows.map(row => <div key={row.key} className={`split ${row.strong ? "bill" : row.minus ? "offer" : ""}`} data-testid={`receipt-${row.key}`}>
+          <span>{row.label}</span><b className="money">{row.minus ? `− ${money(row.amount)}` : money(row.amount)}</b>
+        </div>)}</div>
+      </div> : <View style={{ gap: 8 }}>
         {rows.map((row) => (
           <View key={row.key} style={[rtlRow, { justifyContent: "space-between", gap: 12 }]} testID={`receipt-${row.key}`}
             accessible accessibilityLabel={`${row.label} ${row.minus ? "ناقص " : ""}${money(row.amount)}`}>
@@ -373,7 +405,7 @@ function Items({ order, receipt, link, no }: { order: OrderDetail; receipt: bool
             </T>
           </View>
         ))}
-      </View>
+      </View>}
       {receipt && <T size={12} color={theme.inkSoft} testID="receipt-policy">{RETURN_POLICY}</T>}
       {receipt && link && <>
         <View style={{ height: 1, backgroundColor: theme.line }} />

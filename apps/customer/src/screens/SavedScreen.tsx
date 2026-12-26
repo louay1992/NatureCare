@@ -16,7 +16,7 @@ import type { CartApi } from "../useCart";
 import { useInCart } from "../useShelfActions";
 
 export function SavedScreen({ store, marks, cart, actions, back, shop, restore }: {
-  store: OpenStore; marks: MarksApi; cart: CartApi; actions: CardActions; back: () => void; shop: () => void; restore: boolean;
+  openCart?: () => void; area?: import("../area").AreaApi; openArea?: () => void; store: OpenStore; marks: MarksApi; cart: CartApi; actions: CardActions; back: () => void; shop: () => void; restore: boolean;
 }) {
   const theme = useUITheme();
   const inCart = useInCart(cart);

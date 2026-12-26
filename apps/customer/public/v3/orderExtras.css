@@ -1,0 +1,83 @@
+/* V3 buttons delegate to customer routes, permissions and server-backed actions. */
+.v3 .nc-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.v3 .nc-member>div,.v3 .nc-group h2,.v3 .ncm-head .grow {overflow-wrap:anywhere;min-width:0}
+.v3 .nc-entry.nc-shop-name {display:inline-flex;align-items:center;gap:6px;max-width:100%;font-weight:700;font-size:.9rem}
+.v3 .ord-ticket {position:relative}
+.v3 .ord-ticket .primary::after {content:"";position:absolute;inset:0;cursor:pointer;z-index:2}
+.v3 .ord-ticket .primary {position:static}
+.v3 .ord-ticket .primary:active {transform:none}
+.v3 .ord-ticket:focus-within {box-shadow:0 0 0 2px var(--green)}
+.v3 .ord-photos {position:relative}
+.v3 .ord-photos bdi {position:absolute;left:0;bottom:0;z-index:1;min-width:26px;text-align:center;padding:0 5px;background:#0f4a2b;color:white;border-radius:20px;font-size:.8rem}
+.v3 .ord-extra {padding-bottom:32px}
+.v3.nc-order-detail {flex:none;overflow:visible;min-height:auto;width:100%;height:auto}
+.v3.nc-order-detail .ord-note {margin-top:15px}
+.v3.nc-order-detail .money {max-width:48%;white-space:normal;overflow-wrap:anywhere}
+.v3.nc-order-detail .invoice {margin:0}
+.v3.nc-order-detail .ord-line {min-width:0;flex-wrap:wrap}
+.v3.nc-order-detail .ord-line .grow {min-width:35%}
+.v3.nc-order-detail .ord-route {margin-top:12px}
+.v3.nc-order-detail .ord-top {gap:6px}
+.v3.nc-order-detail .ord-top small {text-align:left}
+.v3.nc-order-detail .ord-node {font-size:clamp(.72rem,3.8vw,.82rem)}
+/* Keep the transcript and input within the app frame, below the real banner.
+   A single flex column also follows keyboard and attachment height changes. */
+.v3.nc-chat[data-page="chat"] {display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.v3.nc-chat[data-page="chat"] #screen,.v3.nc-chat[data-page="chat"] #foot {position:relative;inset:auto;transform:none;height:auto;min-height:0}
+.v3.nc-chat[data-page="chat"] #screen {flex:1;overflow:hidden}
+.v3.nc-chat[data-page="chat"] #foot {flex:none;max-height:58%;overflow-y:auto}
+.v3.nc-chat .ncm-head {flex-shrink:0}
+.v3.nc-chat .ncm-head img {border-radius:50%;object-fit:cover}
+.v3.nc-chat #ncm-context {max-height:30dvh;overflow-y:auto;overscroll-behavior:contain}
+.v3.nc-chat #ncm-draft {width:100%;font-size:max(16px,1rem)}
+.v3.nc-chat .ncm-letter:focus-visible {outline:2px solid var(--green);outline-offset:3px}
+.v3.nc-chat .ncm-cloud .ncm-attach {color:var(--ink)}
+.v3.nc-chat .ncm-cloud .ncm-shortcut {color:var(--g)}
+.v3.nc-chat .ncm-head h1,.v3.nc-chat #ncm-state {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.v3.nc-chat .ncm-open:disabled {opacity:1}
+.v3.nc-chat .ncm-cloud .ncm-text {color:inherit}
+.v3.nc-chat .ncm-attach .grow small {display:block}
+.v3.nc-chat .ncm-log,.v3.nc-chat .ncm-prompts,.v3.nc-chat .ncm-attach {min-width:0}
+.v3.nc-chat .nc-chat-panel {overflow:auto;padding:20px}
+.v3.nc-chat .ncm-picker {position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,630px);max-width:100%;max-height:80dvh;padding:0 var(--pad) var(--bottom);border:none;border-radius:24px 24px 0 0;color:var(--ink);background:white;overscroll-behavior:contain}
+.v3.nc-chat .ncm-picker::backdrop {background:#0b211966;backdrop-filter:blur(3px)}
+.v3.nc-chat .ncm-picker .bar {position:sticky;top:0;height:72px;margin:0;background:#fff;z-index:2}
+.v3.nc-chat .ncm-picker .price {max-width:36%;white-space:normal;overflow-wrap:anywhere}
+.v3.nc-chat .ncm-picker .pills,.v3.nc-chat #ncm-context .pills {display:flex;gap:6px;overflow-x:auto;padding-block:4px;flex-shrink:0}
+.v3.nc-chat .choice[aria-pressed=true] {background:var(--g);color:white}
+@media (prefers-reduced-motion:no-preference) {
+ .v3.nc-chat .ncm-picker[open] {animation:ncm-appear .24s var(--ease)}
+ .v3.nc-order-detail .ord-note {animation:ordReveal .36s var(--ease) both}
+}
+.v3.nc-repeat {border-block-end:1px dashed var(--line);padding-bottom:10px}
+.v3.nc-repeat .ord-line {padding:0;align-items:flex-start;display:flex}
+.v3.nc-repeat .ord-line img {height:74px;width:62px;border-radius:16px}
+.v3.nc-repeat .ord-line strong,.v3.nc-repeat .ord-line small {display:block}
+.v3.nc-repeat .nc-repeat-tools {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
+.v3.nc-repeat .qty {display:flex;align-items:center;justify-content:space-between;width:auto;min-width:122px}
+.v3.nc-repeat .qty button {min-width:44px;min-height:44px}
+.v3.nc-repeat .ord-note {margin-top:8px}
+.v3.nc-repeat .nc-include {color:var(--g)}
+.v3.nc-repeat .nc-include span {display:grid;place-items:center;border:1px solid #799d87;width:21px;height:21px;border-radius:7px}
+.v3.nc-repeat .nc-include[aria-pressed=true] span {color:#fff;background:var(--g);border-color:var(--g)}
+.v3.nc-repeat .nc-change {display:inline-flex;align-items:center;gap:5px;border-radius:10px;padding:3px 8px;color:var(--g);background:#e8f4e9;font-size:.81rem;margin-top:4px}
+.v3.nc-repeat .nc-change[data-kind=up] {color:#805311;background:#fff3dc}
+.v3.nc-repeat .nc-change[data-kind=missing] {color:#924330;background:#fff0eb}
+@media (prefers-reduced-motion:no-preference){.v3.nc-repeat .nc-include svg{animation:beat .32s ease-out}}
+.v3.nc-chat .ncm-cloud [role=alert] small {color:#fff4db}
+.v3.nc-chat .ncm-cloud .ncm-text:focus-visible {outline:2px solid currentColor}
+.v3.nc-chat .ncm-picker .ncm-option {min-height:64px}
+.v3.nc-chat #ncm-context .choice {white-space:nowrap;min-height:44px}
+.v3 .nc-account [data-testid=push-row]{border-width:1px 0!important;border-radius:0!important}
+.v3 .nc-account [data-testid=push-row-switch],.v3 .nc-account [data-testid=push-chat-switch] {padding-inline:3px!important;padding-block:13px!important}
+.v3 .ord-wrap [data-testid=push-row]{border-radius:18px!important;margin-top:5px}
+.v3 .nc-account [data-testid=open-notices],.v3 .ord-wrap [data-testid=open-notices]{border-radius:50%!important}
+.v3 .nc-account [data-testid=push-row-switch]:focus-visible,.v3 .ord-wrap [data-testid=push-row-switch]:focus-visible {outline:2px solid var(--green)!important;outline-offset:-2px}
+.v3.nc-chat[data-page="chat"].ncm-short .ncm-editor .ncm-note[role=status]{display:block}
+.v3.nc-chat[data-page="chat"].ncm-short .ncm-picker {max-height:calc(100% - 8px)}
+.v3.nc-chat .ncm-head .grow {text-align:start}
+.v3 .nc-account .nc-shop-name {overflow-wrap:anywhere;line-height:1.55}
+/* The floating navigation is above the last 100px of each tab. Keyboard and
+   accessibility focus should scroll controls into the usable part of the page. */
+.v3[data-page="account"],.v3[data-page="orders"] {scroll-padding-block-end:calc(104px + var(--bottom))}
+.v3[data-page="orders"] {scroll-padding-block-start:74px}
