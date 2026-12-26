@@ -33,6 +33,12 @@ Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'
 # The marketer web (owner, 7 December 2026): only its own files under /marketer, every other path its page, so the
 # console, owner and captain pages are never served on this domain. These host rules must stay first.
 [[redirects]]
+from = "https://web.nature-care.net/.well-known/assetlinks.json"
+to = "/marketer/android-assetlinks.json"
+status = 200
+force = true
+
+[[redirects]]
 from = "https://web.nature-care.net/marketer/*"
 to = "/marketer/:splat"
 status = 200

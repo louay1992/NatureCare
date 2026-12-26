@@ -206,6 +206,8 @@ async function build() {
     { cwd: app, env, stdio: 'inherit' });
   fs.rmSync(output, { recursive: true, force: true });
   fs.cpSync(staging, output, { recursive: true });
+  // Only the sales host rewrites its exact association URL here. Keep the root captain statement separate.
+  fs.copyFileSync(path.join(app, 'web/android-assetlinks.json'), path.join(output, 'android-assetlinks.json'));
   const rel = (file) => '/marketer/' + path.relative(output, file).split(path.sep).join('/');
 
   // The bundle stays within its budget (the lucide subset, metro.config.js).
