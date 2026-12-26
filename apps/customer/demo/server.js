@@ -46,6 +46,7 @@
         popular_rank: n % 4 === 2 ? n : null, max_order_qty: null, regular_price: null, _c: c, _i: i });
     });
   });
+  if (window.ncPreviewCollection) window.ncPreviewCollection(products, CATS, uid);
   let byId = {}; products.forEach(function (p) { byId[p.id] = p; });
   let argan = products[15], sun = products[0], serum = products[8];
   let OFFERS = [argan, products[24], products[2]].map(function (p, k) { let cut = [10, 15, 20][k]; return { id: "off" + k, kind: "discount", product_id: p.id, offer_price: Math.round(p.price * (100 - cut) / 100 / 500) * 500, discount_type: "percent", discount_value: cut }; });
@@ -59,7 +60,7 @@
   let hours = { from: "10:00", to: "22:00" };
   function store(code, light) {
     let s = STORES[code], bare = code === BARE, list = bare ? [argan, sun] : products;
-    return { hash: "demo-" + code, status: "open", pins: bare ? [] : [{ id: serum.id, note: "أستعمله كل صباح" }], picks: bare ? [] : [products[7].id, argan.id, products[21].id, sun.id],
+    return { hash: "demo-" + code, status: "open", pins: bare ? [] : [{ id: products[29].id, note: "" }], picks: bare ? [] : [products[7].id, argan.id, products[21].id, sun.id],
       store: { bio: s.bio, chat: true, code: code, cover: "leaf", photo: null, welcome: s.welcome, revision: 1, cover_photo: null, reply_hours: bare ? null : hours, display_name: s.name, published_at: "2026-12-01T10:00:00Z" },
       offers: bare ? [] : OFFERS, products: list.map(function (p) { return seen(p, !light); }),
       routines: bare ? [] : [{ id: "day", name: "روتين الصباح", note: "ثلاث خطوات قبل الخروج.", steps: [{ label: "غسول", product_id: products[22].id }, { label: "سيروم", product_id: serum.id }, { label: "واقي شمس", product_id: sun.id }] }],
@@ -69,6 +70,7 @@
   }
   function seen(p, whole) {
     let out = {}; Object.keys(p).forEach(function (k) { if (k[0] !== "_") out[k] = p[k]; });
+    if (p._v3) { if (whole && p._media) out.media = p._media; return out; }
     if (whole) { out.media = [media(p._c, p._i, p.name), media(p._c, p._i, "عبوة " + p.name, true)]; out.description = "منتج تجريبي للمعاينة: " + p.summary + ". تركيبة بمكوّنات نباتية، ولا يُباع فعلاً."; out.usage = "يوضع على بشرة نظيفة، صباحاً ومساءً."; out.ingredients = "ماء، زيوت نباتية، غليسرين نباتي."; out.warnings = "للاستعمال الخارجي فقط."; }
     return out;
   }
@@ -92,7 +94,7 @@
       if (x.off) { l.regular_unit_price = x.regular; l.offer = { id: x.off.id, kind: "seller_discount", title: "عرض " + STORES[b.p_code].name }; }
       return l;
     });
-    let sum = lines.reduce(function (s, l) { return s + l.line_total; }, 0), door = b.p_options && b.p_options.door ? PLACES.door_fee : 0;
+    let sum = lines.reduce(function (s, l) { return s + l.line_total; }, 0), door = b.p_options && b.p_options.delivery_mode === "door" ? PLACES.door_fee : 0;
     let cut = b.p_code === FULL && sum >= THRESHOLD.min ? Math.round(sum * THRESHOLD.value / 100) : 0;
     let out = { status: "ok", lines: lines, items_total: sum, discount: cut, total: sum - cut + area.fee + door, payment_method: "cash",
       delivery: { fee: area.fee + door, mode: door ? "door" : "street", area_fee: area.fee, door_fee: door, discount: 0, fulfillment: "delivery", officer_fee: 0, collection_fee: 0 },
@@ -202,6 +204,17 @@
     customer_store_light: function (b) { return !STORES[b.p_code] ? { status: "missing" } : b.p_known === "demo-" + b.p_code ? { status: "same", hash: b.p_known } : store(b.p_code, true); },
     customer_store: function (b) { return STORES[b.p_code] ? store(b.p_code, false) : { status: "missing" }; },
     customer_product: function (b) { return byId[b.p_product] ? { status: "open", product: seen(byId[b.p_product], true) } : { status: "missing" }; },
+    customer_address_book: function (b) {
+      if (!state.me) return refuse("CUSTOMER_REQUIRED");
+      let id = state.me.phone;
+      state.books = state.books || {};
+      let current = state.books[id] || { revision: 0, entries: [] };
+      if (!b.p_entries) return current;
+      if (current.revision !== b.p_revision) return refuse("ADDRESS_REVISION");
+      state.books[id] = { revision: current.revision + 1, entries: b.p_entries };
+      keep();
+      return state.books[id];
+    },
     customer_store_places: function () { return PLACES; }, customer_places: function () { return PLACES; },
     customer_session: function (b) { return { me: { name: state.me.name, phone: state.me.phone, created_at: state.me.at, province_id: null }, cart: state.cart, link: state.link ? line(state.link) : null, points: { balance: 50, entries: [{ kind: "welcome", test: true, points: 50, created_at: state.me.at }] },
       relation: !b.p_code ? null : !state.link ? "none" : linked(b.p_code) ? "linked" : "other", requested: b.p_code ? line(b.p_code) : null }; },
@@ -374,5 +387,5 @@
 
   // ---- Where a link opens: the page's own #name, turned into the app's address before the app reads it ----
   let at = { "": "/s/" + FULL, lost: "/s/" + FULL, product: "/s/" + FULL + "/p/" + argan.id, sections: "/s/" + FULL + "/sections", bare: "/s/" + BARE, guide: "/guide", chat: "/s/" + FULL + "/chat" };
-  try { history.replaceState(null, "", (at[location.hash.slice(1)] || at[""])); } catch (e) { window.ncDemoNoAddress = String(e); }
+  try { if (location.pathname === "/" || /^\/shop-v3\/?$/.test(location.pathname) || location.hash) history.replaceState(null, "", (at[location.hash.slice(1)] || at[""])); } catch (e) { window.ncDemoNoAddress = String(e); }
 })();

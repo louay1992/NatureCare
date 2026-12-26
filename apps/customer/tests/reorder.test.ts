@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyCart, lineFor } from "../src/cart.ts";
 import { quoteKey } from "../src/checkout.ts";
-import { addToCart, changeLook, checkoutDraft, differenceWords, draftForm, headline, missingWords, piecesAt, placeNotes, totalRows,
+import { repeatKey, repeatInfo, repeatItems, repeatQuote, addToCart, changeLook, checkoutDraft, differenceWords, draftForm, headline, missingWords, piecesAt, placeNotes, totalRows,
   type ReorderLine, type ReorderOk } from "../src/reorder.ts";
 import { depthOf, parseRoute, routePath } from "../src/route.ts";
 import { OIL, ROSE, SOAP, store } from "./fixture.ts";
@@ -104,4 +104,46 @@ test("the comparison and the confirmation of a reorder have their own addresses"
   assert.equal(routePath({ kind: "checkout", code: "RANA25", reorder: ORDER }), `/s/RANA25/checkout?reorder=${ORDER}`);
   assert.equal(parseRoute(`/orders/${ORDER}/other`).kind, "unknown");
   assert.ok(depthOf({ kind: "reorder", id: ORDER }) > depthOf({ kind: "order", id: ORDER }), "the comparison is a step in from its order");
+});
+
+test("repeat choices match variants and cart counts independently without editing the original quote", () => {
+  const shop = store(), initial = emptyCart(shop.store.code);
+  const cart = addToCart(initial, shop, [{ product_id: ROSE, option_id: "red", qty: 2 }, { product_id: OIL, qty: 3 }]).cart;
+  const red = line({}), pink = line({ option_id: "pink", change: "missing" });
+  const a = repeatInfo(red, cart, shop), b = repeatInfo(pink, cart, shop);
+  assert.equal(a.option, "أحمر");
+  assert.equal(a.existing, 2);
+  assert.equal(b.option, "وردي");
+  assert.equal(b.soldOut, true);
+  assert.equal(b.existing, 0);
+  assert.equal(b.max, 0);
+  const oil = repeatInfo(line({ product_id: OIL, option_id: undefined }), cart, shop);
+  assert.equal(oil.max, 3);
+  assert.equal(oil.atLimit, true);
+  const base = answer(), items = base.request.items;
+  assert.deepEqual(repeatItems(items, { [repeatKey(red)]: 0 }), []);
+  assert.deepEqual(repeatItems(items, { [repeatKey(pink)]: 3 }), items);
+  assert.deepEqual(repeatItems(items, { [repeatKey(red)]: 1 }), [{ product_id: ROSE, option_id: "red", qty: 1 }]);
+  assert.equal(items[0].qty, 2);
+});
+
+test("an edited repeat can be confirmed only with the matching, available quote and recalculated fees", () => {
+  const original = answer();
+  const items = repeatItems(original.request.items, { [repeatKey(line({}))]: 1 });
+  const q = { ...original.quote, total: 130, items_total: 125, discount: 5,
+    lines: [{ product_id: "red", name: "ورد", qty: 1, unit_price: 125, line_total: 125 }] };
+  const reviewed = repeatQuote(original, items, q);
+  assert.ok(reviewed);
+  assert.equal(reviewed.totals.now_total, 130);
+  assert.equal(reviewed.totals.now_items, 120);
+  assert.equal(reviewed.totals.now_delivery, 10);
+  assert.equal(reviewed.lines[0].change, "up");
+  assert.equal(reviewed.lines[0].qty, 1);
+  assert.deepEqual(checkoutDraft(ORDER, reviewed).items, items);
+  assert.equal(checkoutDraft(ORDER, reviewed).quote, q);
+  assert.equal(repeatQuote(original, items, { ...q, lines: [{ ...q.lines[0], product_id: "pink" }] }), null);
+  assert.equal(repeatQuote(original, items, { ...q, lines: [{ ...q.lines[0], qty: 2 }] }), null);
+  assert.equal(repeatQuote(original, items, { ...q, availability: [{ product_id: "red", qty: 1, name: "ورد", state: "no_coverage" }] }), null);
+  assert.equal(repeatQuote(original, [], q), null);
+  assert.equal(original.request.items[0].qty, 2);
 });

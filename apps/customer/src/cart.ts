@@ -58,7 +58,8 @@ export type CartAction =
   | { type: "remove"; key: string }
   /** «تراجع»: a removed line comes back where it was. Added again meanwhile, it stays as she left it. */
   | { type: "restore"; line: CartLine; at: number }
-  | { type: "replace"; cart: Cart }
+  /** A change previewed against a specific cart must not overwrite edits from another tab or a newer quote. */
+  | { type: "replace"; cart: Cart; expected?: Cart }
   | { type: "clear" };
 
 export function cartReducer(cart: Cart, action: CartAction, now = Date.now()): Cart {
@@ -86,7 +87,7 @@ export function cartReducer(cart: Cart, action: CartAction, now = Date.now()): C
       lines.splice(Math.min(Math.max(0, action.at), lines.length), 0, action.line);
       return touch(lines);
     }
-    case "replace": return action.cart;
+    case "replace": return action.expected && action.expected !== cart ? cart : action.cart;
     case "clear": {
       const { aside: _dropped, ...rest } = touch([]);
       return rest;

@@ -26,9 +26,7 @@ export function questionCard(store: OpenStore, entry: Entry, optionId?: string |
     price: option ? optionPrice(store, p, option) : cardPrice(store, p).price, from: !option && prices.size > 1 };
 }
 /** Ready questions: they fill the field, she sends. */
-export const suggestionsFor = (product: ChatProduct | null) => product
-  ? ["هل هو متوفر الآن؟", "كيف يُستخدم؟", "هل يناسب البشرة الحساسة؟", "متى يصل إلى منطقتي؟"]
-  : ["أريد منتجاً يناسب بشرتي", "ما العروض الموجودة الآن؟", "متى يصل الطلب إلى منطقتي؟"];
+export { productPrompts as suggestionsFor } from "./orderChat";
 
 export type KeptChat = { draft: ChatDraft; waiting: Waiting[] };
 export const GUEST = "guest";

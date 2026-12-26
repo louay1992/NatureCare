@@ -42,6 +42,8 @@ import { RETURN_POLICY } from "../orders";
 import { addToCart, draftForm, type ReorderDraft } from "../reorder";
 import { forgetDraft, keepPlaced, readPlaced } from "../useReorder";
 import { PushConsentCard } from "../PushNotice";
+import { applyAddress, incompatibleProducts, type CheckoutDelivery } from "../cartDelivery";
+import { CheckoutReview, GuestCheckout } from "./CheckoutReview";
 
 type Ok = Extract<QuoteReply, { status: "ok" }>;
 type Changed = Extract<SubmitReply, { status: "changed" }>;
@@ -61,7 +63,8 @@ export const placeWords = {
   tryAnother: "جرّب اسماً آخر.", tryAnotherOrBrowse: "جرّب اسماً آخر أو تصفّح المحافظات.",
 };
 
-export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore, openOrder, refreshStore, reorder, toCart, leave, arrived, unplaced }: {
+export function CheckoutScreen({ store, cart, account, back, openCart, openSignIn, goToStore, openOrder, refreshStore, reorder, toCart, leave, arrived, unplaced, delivery }: {
+  delivery?: CheckoutDelivery;
   store: OpenStore; cart: CartApi; account: AccountApi; back: () => void; openCart: () => void; openSignIn: () => void; goToStore: (code: string) => void;
   /** «تابع طلبك»: from «استلمنا طلبك» into the order itself. */
   openOrder: (id: string) => void;
@@ -86,11 +89,14 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   const [places, setPlaces] = useState<Places | null>(null);
   const [placesError, setPlacesError] = useState<string | null>(null);
   const fixed = reorder?.draft ?? null;
+  // A repeat keeps the old order's destination until she explicitly chooses a saved address.
+  const selected = delivery?.selected ?? null;
+  const managed = !!delivery && (!fixed || !!selected);
   const [picked, setPicked] = useState(fixed ? { province: fixed.province, area: fixed.area } : null);
   // The area she already gave in the store or the cart is not asked for twice, while the server still lists it.
   const { chosen } = useArea(code);
   const known = chosen && !!places?.provinces.find((p) => p.id === chosen.province)?.areas.some((a) => a.id === chosen.area && a.served);
-  const { province, area } = picked ?? (known ? chosen : { province: "", area: "" });
+  const { province, area } = managed && !selected ? { province: "", area: "" } : picked ?? (known ? chosen : { province: "", area: "" });
   const [door, setDoor] = useState(!!fixed?.door);
   const [form, setForm] = useState<ContactForm>(() => (fixed ? draftForm(fixed) : emptyForm()));
   const [errors, setErrors] = useState<ContactErrors>({});
@@ -144,20 +150,35 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
 
   // Her name and phone fill the recipient once her account is read; she may change them for someone else.
   const [prefilled, setPrefilled] = useState(false);
-  if (session && !prefilled) { setPrefilled(true); setForm((f) => (f.name || f.phone ? f : emptyForm(session.me.name, session.me.phone))); }
+  if (session && !prefilled) { setPrefilled(true); setForm((f) => (f.name || f.phone ? f : { ...f, name: session.me.name, phone: session.me.phone })); }
+  // Sync before rendering a price or enabling confirmation. Editing a saved address keeps its ID, so compare its fields.
+  const destination = selected ? JSON.stringify([selected, delivery?.door]) : "";
+  const [applied, setApplied] = useState("");
+  if (destination !== applied) {
+    setApplied(destination);
+    setPicked(selected ? { province: selected.province, area: selected.area } : null);
+    setDoor(!!selected && !!delivery?.door);
+    setForm((f) => selected ? applyAddress(f, selected) : { ...f, address: "", door: emptyForm().door });
+    setNotice(null);
+    setChanged(null);
+  }
   useEffect(() => {
     if (!linked) return;
     readPlaces(code).then(setPlaces).catch((e) => setPlacesError(e instanceof Error ? e.message : String(e)));
   }, [linked, code]);
 
-  const areaInfo = useMemo(() => places?.provinces.flatMap((p) => p.areas).find((a) => a.id === area) ?? null, [places, area]);
+  const provinceInfo = places?.provinces.find((p) => p.id === province);
+  const areaInfo = provinceInfo?.areas.find((a) => a.id === area) ?? null;
   const shipping = areaInfo?.fulfillment === "shipping";
   const doorOn = door && !!areaInfo?.door;
   const doorReady = !doorOn || (form.door.street.trim().length >= 3 && !!form.door.building.trim() && !!form.door.floor.trim());
   const items = useMemo(() => fixed ? fixed.items : serverItems(cart.cart, cart.soldOut, false), [fixed, cart.cart, cart.soldOut]);
+  const provinceName = provinceInfo?.name;
+  const restricted = incompatibleProducts(store, items, provinceName);
+  const destinationValid = (!managed || (!!selected && form.address.trim().length >= 3 && (!delivery.door || doorOn))) && !restricted.length;
 
   // A quote for exactly this cart, area and delivery: again whenever one of them changes (not when a name is typed).
-  const eligible = linked && !!area && !!province && items.length > 0 && !!areaInfo?.served && doorReady;
+  const eligible = linked && !!area && !!province && items.length > 0 && !!areaInfo?.served && doorReady && destinationValid;
   const request = eligible ? quoteKey(province, area, items, doorOn, form.door, round) : "";
   const current = priced && priced.key === request ? priced : null;
   const quote = current?.reply ?? null;
@@ -286,7 +307,10 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     if (lines) cart.dispatch({ type: "replace", cart: sent.reorder ? addToCart(cart.cart, store, lines).cart : { ...cart.cart, lines, updated_at: Date.now() } });
     // The form she had filled in comes back to the page it was for: not to another store's, another order's «أعد الطلب», or
     // this one's for an area she chose since.
-    if (draft && sent.code === code && (!fixed || (sent.reorder === fixed.order && draftStillFits(sent, { area: fixed.area, base: fixed.quote.quote.id })))) { setPicked({ province: draft.province, area: draft.area }); setDoor(draft.door); setForm(draft.form); }
+    if (draft && sent.code === code && (!fixed || (sent.reorder === fixed.order && draftStillFits(sent, { area: fixed.area, base: fixed.quote.quote.id })))) {
+      if (selected) setForm(applyAddress(draft.form, selected));
+      else if (!managed) { setPicked({ province: draft.province, area: draft.area }); setDoor(draft.door); setForm(draft.form); }
+    }
     await settled(sent);
     setRound((n) => n + 1);
     if (lines) refreshStore();
@@ -296,7 +320,7 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   // A second tap while the first is on its way does nothing.
   const going = useRef(false);
   const confirm = useCallback(async () => {
-    if (!ok || going.current) return;
+    if (!ok || !eligible || going.current || short.length || changed || quoting) return;
     const found = checkContact(form, { door: doorOn, shipping });
     setErrors(found);
     if (Object.keys(found).length) { setNotice({ tone: "danger", text: "أكمل ما هو مطلوب في الحقول المعلَّمة." }); return; }
@@ -354,13 +378,17 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       : reply.status === "conflict" ? "تغيّرت تفاصيل الطلب أثناء الإرسال. راجعها وأكّد من جديد."
       : "المعرض لا يستقبل طلبات الآن.";
     setNotice({ tone: "danger", text });
-  }, [ok, form, doorOn, shipping, account, request, send, lost, user, code, refreshStore, orderable, province, area, fixed, store, cart]);
+  }, [ok, eligible, short.length, changed, quoting, form, doorOn, shipping, account, request, send, lost, user, code, refreshStore, orderable, province, area, fixed, store, cart]);
 
   const page = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const reducedMotion = useReduceMotion();
-  const showChange = () => page.current?.scrollToEnd({ animated: !reducedMotion });
+  const showChange = () => {
+    if (Platform.OS === "web" && managed) document.querySelector('[data-testid="checkout-changed"]')?.scrollIntoView({ block: "center", behavior: reducedMotion ? "auto" : "smooth" });
+    else page.current?.scrollToEnd({ animated: !reducedMotion });
+  };
   const place = useRef<ViewNode>(null);
   const showPlace = () => {
+    if (managed) { delivery.choose(); return; }
     if (Platform.OS === "web") (place.current as unknown as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: reducedMotion ? "auto" : "smooth" });
     else page.current?.scrollTo({ y: 0, animated: !reducedMotion });
   };
@@ -384,6 +412,12 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
   );
 
   if (placed) return <Placed placed={placed} saved={saved} left={left} seller={follower ?? store.store.display_name} back={leave ?? back} follow={() => openOrder(placed.order.id)} />;
+
+  if (Platform.OS === "web" && (state.phase === "guest" || state.phase === "off")) {
+    return <GuestCheckout back={() => { open.current = false; back(); }} signIn={openSignIn}
+      count={cartCount(cart.cart)} total={orderableTotal(cart.cart, cart.soldOut)}
+      notice={notice && <Message tone={notice.tone} text={notice.text} />} />;
+  }
 
   const gate = (() => {
     if (state.phase === "checking") return <T size={15} center color={theme.inkSoft}>نتحقق من حسابك…</T>;
@@ -422,25 +456,82 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
     return null;
   })();
 
+  const accountInfo = session && <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
+    <T size={13} color={theme.inkSoft} testID="checkout-account" style={{ flex: 1 }}>
+      {session.me.name} · {session.me.phone}{session.points.balance > 0
+        ? ` · نقاطك ${arDigits(String(session.points.balance))}${session.points.entries.some((e) => e.test) ? " (قيمة تجريبية)" : ""}` : ""}
+    </T>
+    {/* Signing out first takes this browser's notifications off her account (up to a few seconds offline). */}
+    <Press label={leaving ? "نخرجك من حسابك" : "الخروج من حسابي"} disabled={sending || leaving} testID="checkout-sign-out"
+      onPress={() => { setLeaving(true); void account.signOut().finally(() => setLeaving(false)); }}>
+      <T size={13} bold color={leaving ? theme.inkSoft : theme.brand} accessibilityLiveRegion="polite">{leaving ? "نخرج…" : "خروج"}</T>
+    </Press>
+  </View>;
+  const recipient = <>
+    <Field label="الاسم" value={form.name} onChange={(name) => setForm({ ...form, name })} error={errors.name} testID="checkout-name" autoComplete="name" />
+    <Field label="رقم المستلم" value={form.phone} onChange={(phone) => setForm({ ...form, phone })} error={errors.phone} testID="checkout-phone"
+      keyboardType="phone-pad" inputMode="tel" autoComplete="tel" hint="يتصل به مسؤول التوصيل." />
+    <Field label="رقم للتواصل بخصوص هذا الطلب (اختياري)" value={form.contactPhone} onChange={(contactPhone) => setForm({ ...form, contactPhone })}
+      error={errors.contactPhone} testID="checkout-contact" keyboardType="phone-pad" inputMode="tel" hint={session ? `رقمك ${session.me.phone} إن تركته فارغاً.` : undefined} />
+    <Field label="رقم احتياطي (اختياري)" value={form.backupPhone} onChange={(backupPhone) => setForm({ ...form, backupPhone })}
+      error={errors.backupPhone} testID="checkout-backup" keyboardType="phone-pad" inputMode="tel" hint="للتواصل فقط؛ لا يفتح حسابك." />
+    {!managed && !shipping && <Field label="العنوان" value={form.address} onChange={(address) => setForm({ ...form, address })} error={errors.address}
+      testID="checkout-address" multiline placeholder="الحي، الشارع، أقرب معلم" autoComplete="street-address" />}
+    {!managed && doorOn && <View style={{ gap: 10 }} testID="checkout-door">
+      <Field label="الشارع" value={form.door.street} onChange={(street) => setForm({ ...form, door: { ...form.door, street } })} error={errors.street} testID="checkout-door-street" />
+      <View style={[rtlRow, { gap: 10 }]}>
+        <View style={{ flex: 1 }}><Field label="البناء" value={form.door.building} onChange={(building) => setForm({ ...form, door: { ...form.door, building } })} error={errors.building} testID="checkout-door-building" /></View>
+        <View style={{ flex: 1 }}><Field label="الطابق" value={form.door.floor} onChange={(floor) => setForm({ ...form, door: { ...form.door, floor } })} error={errors.floor} testID="checkout-door-floor" /></View>
+      </View>
+      <Field label="الشقة (اختياري)" value={form.door.apartment} onChange={(apartment) => setForm({ ...form, door: { ...form.door, apartment } })} testID="checkout-door-apartment" />
+    </View>}
+    <Field label="ملاحظة (اختياري)" value={form.note} onChange={(note) => setForm({ ...form, note })} testID="checkout-note" />
+  </>;
+  const summary = <Summary quote={changed && ok ? { ...ok, ...changed.after, status: "ok" } : shownQuote} quoting={quoting} error={quoteError} needArea={!area} needDoor={doorOn && !doorReady} again={fixed ? back : undefined} />;
+  const priceChange = changed && <View onLayout={showChange}><ChangedPanel changed={changed} accept={acceptChange} /></View>;
+  const warnings = <>
+    {/* What happened to her last tap, and what holds the button, sit by the button she is looking at. */}
+    {notice && <Message tone={notice.tone} text={notice.text} action={notice.again ? { label: "أعد تسعير الطلب", onPress: back } : undefined} />}
+    {/* What left her cart or came back to it, beside the total it moved. */}
+    {!fixed && cart.changes.length > 0 && <View testID="checkout-cart-changes" accessibilityLiveRegion="polite"
+      style={[rtlRow, { backgroundColor: theme.infoSoft, borderRadius: theme.radius.md, paddingHorizontal: 12, paddingVertical: 8, gap: 8 }]}>
+      <View style={{ flex: 1, gap: 4 }}>
+        {cart.changes.slice(0, 2).map((c) => <T key={c.key + c.kind} size={13} color={theme.ink}>{changeText(c, money)}</T>)}
+        {cart.changes.length > 2 && <T size={12} color={theme.inkSoft}>وتغييرات أخرى تجدها في السلة.</T>}
+      </View>
+      <Press onPress={cart.dismissChanges} label="فهمت" style={{ minHeight: 44, justifyContent: "center" }}><T size={13} bold color={theme.info}>فهمت</T></Press>
+    </View>}
+    {short.length > 0 && <View testID="checkout-blocked">
+      <Message tone="danger" text={`${short.map((a) => `${a.name}: لا يتوفر بالكمية كاملة في منطقتك الآن${a.short ? ` (ينقص ${piecesText(a.short)})` : ""}.`).join(" ")} عدّل الكمية لتتمكن من التأكيد.`}
+        action={{ label: fixed ? "عدّلها في السلة" : "عدّل السلة", onPress: fixed && toCart ? () => toCart(fixed.items) : openCart }} />
+    </View>}
+    {restricted.length > 0 && <View testID="checkout-address-blocked">
+      <Message tone="danger" text={restricted.join("، ") + " لا يصل إلى " + provinceInfo?.name + ". غيّر العنوان أو عدّل الطلب."}
+        action={{ label: fixed ? "عدّلها في السلة" : "عدّل السلة", onPress: fixed && toCart ? () => toCart(fixed.items) : openCart }} />
+    </View>}
+  </>;
+  if (Platform.OS === "web" && !gate && managed) {
+    return <CheckoutReview store={store} items={items} delivery={delivery} area={areaInfo} placesError={placesError}
+      needsAddress={!destinationValid || !doorReady || !!places && !areaInfo?.served}
+      back={() => { open.current = false; back(); }} edit={fixed ? back : openCart} form={form}
+      invalid={!!Object.keys(errors).length} recipient={recipient} account={accountInfo} warnings={warnings}
+      invoice={summary} quote={changed && ok ? { ...ok, ...changed.after } : shownQuote?.status === "ok" ? shownQuote : null}
+      priceChange={priceChange} showChange={showChange} sending={sending} quoting={quoting}
+      enabled={!!ok && !sending && !quoting && !short.length && !changed && eligible}
+      confirm={() => { void confirm(); }} />;
+  }
+
   return (
     <KeyboardRoom reveal style={{ flex: 1 }}>
       <ScrollView ref={page} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: bar + 16 }} testID="checkout">
         <Column style={{ maxWidth: 640, gap: 16 }}>
           {header}
-          {session && <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
-            <T size={13} color={theme.inkSoft} testID="checkout-account" style={{ flex: 1 }}>
-              {session.me.name} · {session.me.phone}{session.points.balance > 0
-                ? ` · نقاطك ${arDigits(String(session.points.balance))}${session.points.entries.some((e) => e.test) ? " (قيمة تجريبية)" : ""}` : ""}
-            </T>
-            {/* Signing out first takes this browser's notifications off her account (up to a few seconds offline). */}
-            <Press label={leaving ? "نخرجك من حسابك" : "الخروج من حسابي"} disabled={sending || leaving} testID="checkout-sign-out"
-              onPress={() => { setLeaving(true); void account.signOut().finally(() => setLeaving(false)); }}>
-              <T size={13} bold color={leaving ? theme.inkSoft : theme.brand} accessibilityLiveRegion="polite">{leaving ? "نخرج…" : "خروج"}</T>
-            </Press>
-          </View>}
+          {accountInfo}
           {gate ?? <>
             <Section title="إلى أين يصل الطلب؟" icon={<MapPin size={18} color={theme.brand} />}>
-              {placesError ? <Message tone="danger" text={placesError} /> : !places ? <T size={14} color={theme.inkSoft}>نحمّل مناطق التوصيل…</T> : <>
+              {delivery && <PrimaryButton label={selected ? selected.label + " · " + selected.detail + " · تغيير" : "اختيار عنوان من عناويني"}
+                onPress={delivery.choose} tone="soft" testID="checkout-select-address" />}
+              {!managed && (placesError ? <Message tone="danger" text={placesError} /> : !places ? <T size={14} color={theme.inkSoft}>نحمّل مناطق التوصيل…</T> : <>
                 <View ref={place}><PlacePicker testID="checkout-place" province={province} area={area} labels={placeWords}
                   provinces={places.provinces.map((p) => ({ id: p.id, name: p.name }))}
                   areas={places.provinces.flatMap((p) => p.areas.map((a) => ({ id: a.id, name: a.name, province_id: p.id })))}
@@ -452,34 +543,17 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
                 {areaInfo?.served && areaInfo.door && <Segmented label="طريقة التسليم" value={doorOn ? "door" : "street"} testID="checkout-mode" shape={segments}
                   onChange={(k) => setDoor(k === "door")}
                   options={[{ key: "street", label: "في الشارع" }, { key: "door", label: `إلى باب البيت +${money(places.door_fee)}` }]} />}
-              </>}
+              </>)}
             </Section>
             <Section title="المستلم">
-              <Field label="الاسم" value={form.name} onChange={(name) => setForm({ ...form, name })} error={errors.name} testID="checkout-name" autoComplete="name" />
-              <Field label="رقم المستلم" value={form.phone} onChange={(phone) => setForm({ ...form, phone })} error={errors.phone} testID="checkout-phone"
-                keyboardType="phone-pad" inputMode="tel" autoComplete="tel" hint="يتصل به مسؤول التوصيل." />
-              <Field label="رقم للتواصل بخصوص هذا الطلب (اختياري)" value={form.contactPhone} onChange={(contactPhone) => setForm({ ...form, contactPhone })}
-                error={errors.contactPhone} testID="checkout-contact" keyboardType="phone-pad" inputMode="tel" hint={session ? `رقمك ${session.me.phone} إن تركته فارغاً.` : undefined} />
-              <Field label="رقم احتياطي (اختياري)" value={form.backupPhone} onChange={(backupPhone) => setForm({ ...form, backupPhone })}
-                error={errors.backupPhone} testID="checkout-backup" keyboardType="phone-pad" inputMode="tel" hint="للتواصل فقط؛ لا يفتح حسابك." />
-              {!shipping && <Field label="العنوان" value={form.address} onChange={(address) => setForm({ ...form, address })} error={errors.address}
-                testID="checkout-address" multiline placeholder="الحي، الشارع، أقرب معلم" autoComplete="street-address" />}
-              {doorOn && <View style={{ gap: 10 }} testID="checkout-door">
-                <Field label="الشارع" value={form.door.street} onChange={(street) => setForm({ ...form, door: { ...form.door, street } })} error={errors.street} testID="checkout-door-street" />
-                <View style={[rtlRow, { gap: 10 }]}>
-                  <View style={{ flex: 1 }}><Field label="البناء" value={form.door.building} onChange={(building) => setForm({ ...form, door: { ...form.door, building } })} error={errors.building} testID="checkout-door-building" /></View>
-                  <View style={{ flex: 1 }}><Field label="الطابق" value={form.door.floor} onChange={(floor) => setForm({ ...form, door: { ...form.door, floor } })} error={errors.floor} testID="checkout-door-floor" /></View>
-                </View>
-                <Field label="الشقة (اختياري)" value={form.door.apartment} onChange={(apartment) => setForm({ ...form, door: { ...form.door, apartment } })} testID="checkout-door-apartment" />
-              </View>}
-              <Field label="ملاحظة (اختياري)" value={form.note} onChange={(note) => setForm({ ...form, note })} testID="checkout-note" />
+              {recipient}
             </Section>
             <Section title="الفاتورة">
               {/* A price that moved: the invoice is the new one, and the panel under it says what it was. */}
-              <Summary quote={changed && ok ? { ...ok, ...changed.after, status: "ok" } : shownQuote} quoting={quoting} error={quoteError} needArea={!area} needDoor={doorOn && !doorReady} again={fixed ? back : undefined} />
+              {summary}
             </Section>
             {/* It arrives under the invoice, far below the button she just pressed on a phone: the page goes to it. */}
-            {changed && <View onLayout={showChange}><ChangedPanel changed={changed} accept={acceptChange} /></View>}
+            {priceChange}
           </>}
           {gate && notice && <Message tone={notice.tone} text={notice.text} />}
         </Column>
@@ -487,27 +561,13 @@ export function CheckoutScreen({ store, cart, account, back, openCart, openSignI
       {!gate && <View onLayout={(e) => setBar(e.nativeEvent.layout.height)} style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.line,
         paddingTop: 12, paddingBottom: 12 + insets.bottom }}>
         <Column style={{ maxWidth: 640, gap: 6 }}>
-          {/* What happened to her last tap, and what holds the button, sit by the button she is looking at. */}
-          {notice && <Message tone={notice.tone} text={notice.text} action={notice.again ? { label: "أعد تسعير الطلب", onPress: back } : undefined} />}
-          {/* What left her cart or came back to it, beside the total it moved. */}
-          {!fixed && cart.changes.length > 0 && <View testID="checkout-cart-changes" accessibilityLiveRegion="polite"
-            style={[rtlRow, { backgroundColor: theme.infoSoft, borderRadius: theme.radius.md, paddingHorizontal: 12, paddingVertical: 8, gap: 8 }]}>
-            <View style={{ flex: 1, gap: 4 }}>
-              {cart.changes.slice(0, 2).map((c) => <T key={c.key + c.kind} size={13} color={theme.ink}>{changeText(c, money)}</T>)}
-              {cart.changes.length > 2 && <T size={12} color={theme.inkSoft}>وتغييرات أخرى تجدها في السلة.</T>}
-            </View>
-            <Press onPress={cart.dismissChanges} label="فهمت" style={{ minHeight: 44, justifyContent: "center" }}><T size={13} bold color={theme.info}>فهمت</T></Press>
-          </View>}
-          {short.length > 0 && <View testID="checkout-blocked">
-            <Message tone="danger" text={`${short.map((a) => `${a.name}: لا يتوفر بالكمية كاملة في منطقتك الآن${a.short ? ` (ينقص ${piecesText(a.short)})` : ""}.`).join(" ")} عدّل الكمية لتتمكن من التأكيد.`}
-              action={{ label: fixed ? "عدّلها في السلة" : "عدّل السلة", onPress: fixed && toCart ? () => toCart(fixed.items) : openCart }} />
-          </View>}
+          {warnings}
           {ok && <T size={12} color={theme.inkSoft} center testID="checkout-validity">
             نتحقق من السعر مرة أخيرة حين تؤكد، ولا نغيّره دون موافقتك · الدفع عند الاستلام
           </T>}
           {changed ? <ChangesBar count={differences(changed.before, changed.after).length} numerals="arabic" changes={priceMoves(changed)}
               action={{ label: "راجع السعر الجديد", onPress: showChange, testID: "checkout-see-change" }} />
-          : places && !area ? <PrimaryButton testID="checkout-choose-area" label="اختر المنطقة أولاً" onPress={showPlace} />
+          : places && (!area || restricted.length > 0) ? <PrimaryButton testID="checkout-choose-area" label={area ? "تغيير العنوان" : "اختر المنطقة أولاً"} onPress={showPlace} />
           : <PrimaryButton testID="checkout-confirm" disabled={!ok || sending || quoting || short.length > 0}
             label={sending ? "نرسل طلبك…" : ok ? `${testOrders() ? "أكّد الطلب التجريبي" : "أكّد الطلب"} · ${money(ok.total)}` : "أكّد الطلب"} onPress={() => void confirm()} />}
         </Column>

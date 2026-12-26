@@ -7,7 +7,7 @@
 // six only); a new area dims what she reads (1 → 0.6, duration.feedback, ease.inOut) until its answer lands, and the
 // total settles once (the kit's OfferPrice). Reduced motion: nothing rises; the dim is a 120 ms fade.
 import React, { useEffect, useMemo, useState } from "react";
-import { Animated, ScrollView, View, useWindowDimensions } from "react-native";
+import { Animated, Platform, ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowDown, ArrowUp, Ban, Equal, Gift, Info, LogIn, MapPin, CirclePause, SearchX, ShoppingBag, ShoppingCart, Store, WifiOff } from "lucide-react-native";
 import { Landing } from "@naturecare/ui/src/Landing";
@@ -25,6 +25,8 @@ import { changeLook, differenceWords, headline, missingWords, piecesAt, placeNot
   type ReorderLine, type ReorderOk } from "../reorder";
 import type { Placed, ReorderState } from "../useReorder";
 import { Column, Picture, PrimaryButton, T, rtlRow } from "../ui";
+import { useRepeatSelection } from "../useRepeatSelection";
+import { RepeatLine } from "./RepeatLine";
 import { placeWords } from "./CheckoutScreen";
 
 const WIDE = 900;
@@ -87,7 +89,7 @@ export function ReorderScreen({ state, retry, chooseArea, back, signIn, openOrde
         body={`عرض المعرض على هذه المنتجات يحتاج منتجات أكثر. افتح المعرض وعدّل السلة.${a.missing.length ? ` وبعضها غير متاح الآن: ${a.missing.map((l) => l.name ?? "منتج").join("، ")}.` : ""}`}
         action={<PrimaryButton tone="soft" label={a.store.name ? `تسوّق من ${a.store.name}` : "افتح المعرض"} onPress={() => shop(a.store.code)} testID="reorder-profit-shop" />} />,
       "reorder-needs-profit");
-    default: return <Comparison answer={a} pricing={state.pricing} error={state.error} back={back} chooseArea={chooseArea} confirm={confirm} toCart={toCart}
+    default: return <Comparison key={a.store.code + "|" + a.area.now?.id} answer={a} pricing={state.pricing} error={state.error} back={back} chooseArea={chooseArea} confirm={confirm} toCart={toCart}
       placed={placed} openOrder={openOrder} />;
   }
 }
@@ -109,7 +111,10 @@ function Comparison({ answer, pricing, error, back, chooseArea, confirm, toCart,
     return () => run.stop();
   }, [pricing, reduced, dim]);
   const lines = answer.lines.filter((l) => l.change !== "missing");
-  const gifts = answer.quote.lines.filter((l) => l.free);
+  const selection = useRepeatSelection(answer, pricing);
+  const selected = selection.answer;
+  const gifts = selected?.quote.lines.filter((l) => l.free) ?? [];
+  const blocked = pricing || !!error || !selected?.request?.items?.length || !answer.store.code;
   const notes = placeNotes(answer);
   const no = arDigits(String(answer.order.order_no));
   const code = answer.store.code;
@@ -117,15 +122,20 @@ function Comparison({ answer, pricing, error, back, chooseArea, confirm, toCart,
   const actions = (
     <View style={{ gap: 8 }}>
       {!!error && <Note tone="problem" text={error} />}
+      {selection.changed && <View accessibilityLiveRegion="polite">
+        <T size={14} color={selection.error ? theme.danger : theme.ink} center testID="repeat-summary">
+          {selection.error || (selection.busy ? "نحدّث السعر والعروض…" : `${piecesText(selection.pieces)} · ${money(selected!.totals.now_total)} مع التوصيل`)}
+        </T>
+      </View>}
       {/* While a new area is priced the buttons wait, and say why. */}
       {pricing && <View style={[rtlRow, { gap: 8, justifyContent: "center" }]} accessibilityLiveRegion="polite" testID="reorder-pricing">
         <StateGlyph meaning="info" size={16} play={false} /><T size={13} color={theme.inkSoft}>نسعّر طلبك بأسعار اليوم للمنطقة التي اخترتها…</T>
       </View>}
       {placed && <PrimaryButton label={`افتح طلبك الجديد رقم ${placedNo}`} onPress={() => openOrder(placed.id)} testID="reorder-placed-open" />}
-      <PrimaryButton label={placed ? "اطلبه مرة أخرى بأسعار اليوم" : "تأكيد الطلب بأسعار اليوم"} onPress={() => confirm(answer)} disabled={pricing}
+      <PrimaryButton label={placed ? "اطلبه مرة أخرى بأسعار اليوم" : "تأكيد الطلب بأسعار اليوم"} onPress={() => { if (selected) confirm(selected); }} disabled={blocked}
         tone={placed ? "soft" : "brand"} testID="reorder-confirm"
-        hint={`يفتح تأكيد الطلب بإجمالي ${money(answer.totals.now_total)}، ولا يُسجَّل شيء قبل أن تؤكد هناك`} />
-      {!!code && <PrimaryButton tone="soft" label="تعديل السلة" onPress={() => toCart(code, answer)} disabled={pricing} testID="reorder-cart"
+        hint={selected ? `يفتح تأكيد الطلب بإجمالي ${money(selected.totals.now_total)}، ولا يُسجَّل شيء قبل أن تؤكد هناك` : "بانتظار اختيار المنتجات وتسعيرها"} />
+      {!!code && <PrimaryButton tone="soft" label={selection.changed ? "أضف المحدّد إلى السلة" : "تعديل السلة"} onPress={() => { if (selected) toCart(code, selected); }} disabled={blocked} testID="reorder-cart"
         icon={<ShoppingCart size={18} color={theme.brand} />} hint="يضع منتجات اليوم في سلتك لتعدّلها قبل الطلب" />}
     </View>
   );
@@ -138,9 +148,11 @@ function Comparison({ answer, pricing, error, back, chooseArea, confirm, toCart,
   );
   const list = (
     <Card title="المنتجات" testID="reorder-lines">
-      <T size={14} color={theme.inkSoft} testID="reorder-headline">{headline(answer)}</T>
+      <T size={14} color={theme.inkSoft} testID="reorder-headline">{selection.changed ? "نراجع العروض والتوصيل حسب اختيارك. لن يُسجَّل طلب قبل أن تؤكد." : headline(answer)}</T>
+      {selection.changed && <PrimaryButton tone="soft" label="استعادة الكميات المقترحة" onPress={selection.reset} testID="repeat-reset" />}
+      {selection.error && selection.pieces > 0 && <PrimaryButton tone="soft" label="إعادة التسعير" onPress={selection.retry} testID="repeat-retry" />}
       <View style={{ gap: 14 }}>
-        {lines.map((l, i) => <Rise key={`${l.product_id}:${l.option_id ?? ""}`} index={i}><LineRow line={l} /></Rise>)}
+        {lines.map((l, i) => <Rise key={`${l.product_id}:${l.option_id ?? ""}`} index={i}>{Platform.OS === "web" ? <RepeatLine line={l} plan={selection.line(l)} frozen={pricing || !answer.request?.items?.length} /> : <LineRow line={l} />}</Rise>)}
       </View>
       {gifts.length > 0 && <View style={{ gap: 6 }} testID="reorder-gifts">
         {gifts.map((g, i) => (
@@ -156,12 +168,12 @@ function Comparison({ answer, pricing, error, back, chooseArea, confirm, toCart,
     <Card title="لن يدخل الطلب الجديد" testID="reorder-missing">
       <T size={13} color={theme.inkSoft}>هذه لم تُضف ولم تُستبدل بغيرها، ولا تدخل إجمالي اليوم.</T>
       <View style={{ gap: 14 }}>
-        {answer.missing.map((l, i) => <Rise key={`${l.product_id}:${l.option_id ?? ""}`} index={lines.length + i}><LineRow line={l} /></Rise>)}
+        {answer.missing.map((l, i) => <Rise key={`${l.product_id}:${l.option_id ?? ""}`} index={lines.length + i}>{Platform.OS === "web" ? <RepeatLine line={l} plan={selection.line(l)} /> : <LineRow line={l} />}</Rise>)}
       </View>
     </Card>
   );
   const place = <AreaCard code={code} area={answer.area} chooseArea={chooseArea} pricing={pricing} notes={notes} />;
-  const totals = <Totals answer={answer} />;
+  const totals = selected ? <Totals answer={selected} changed={selection.changed} /> : null;
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ paddingBottom: wide ? 32 : bar + 16 }} testID="reorder">
@@ -191,6 +203,7 @@ function Comparison({ answer, pricing, error, back, chooseArea, confirm, toCart,
 /** One line then and now: its picture, name and pieces; then its price before and today, and the move in words. */
 function LineRow({ line }: { line: ReorderLine }) {
   const theme = useUITheme();
+  if (Platform.OS === "web") return <RepeatLine line={line} />;
   const look = changeLook(line);
   const gone = line.change === "missing";
   const moved = line.change === "up" || line.change === "down";
@@ -270,12 +283,12 @@ function AreaCard({ code, area, chooseArea, pricing, notes = [] }: {
 
 /** The totals then and now, side by side (each its own line on the narrowest phones), and the difference in words: a
  *  real drop in green, a rise in the warning ink, and a total that is lower only because a line is left out said so. */
-function Totals({ answer }: { answer: ReorderOk }) {
+function Totals({ answer, changed }: { answer: ReorderOk; changed: boolean }) {
   const theme = useUITheme();
   const { width } = useWindowDimensions();
   const narrow = width < 360;
   const rows = totalRows(answer.totals);
-  const diff = differenceWords(answer);
+  const diff = changed ? { meaning: "info", text: "إجمالي اليوم يتبع اختيارك الحالي ويشمل العروض وأجرة التوصيل." } : differenceWords(answer);
   return (
     <Card title="المبلغ" testID="reorder-totals">
       {!narrow && <View style={[rtlRow, { gap: 8 }]} importantForAccessibility="no-hide-descendants" aria-hidden>

@@ -41,12 +41,15 @@ const keepScroll = (tab: OrdersTab, y: number) => {
 
 const LIST_MAX = 760;
 
-export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, back, signIn, store, shop, restoreScroll, name }: {
+export type OrdersProps = {
   tab: OrdersTab; setTab: (tab: OrdersTab) => void; state: ListState; retry: () => void; loadMore: () => void;
   openOrder: (id: string) => void; /** Absent when the bottom bar is there. */ back?: () => void; signIn: () => void; store: StoreLine | null; shop: () => void;
   /** Back to the list, or a reload: return to where she was in this tab. */
   restoreScroll: boolean; name?: string;
-}) {
+  openCart?: () => void; cartCount?: number;
+};
+
+export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, back, signIn, store, shop, restoreScroll, name }: OrdersProps) {
   const theme = useUITheme();
   const under = underBar(useSafeAreaInsets().bottom);
   const list = useRef<FlatList<OrderCard>>(null);

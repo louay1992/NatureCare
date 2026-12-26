@@ -89,7 +89,7 @@ function Slide({ m, uri, name, first, playing, play }: { m?: Media; uri?: string
 const MOST = 4, settle = Easing.bezier(...curve.out);
 /** The picture on its own: two fingers, a double tap or the two buttons; drag it to look around. The small copy stays
  *  under it until the original has arrived. */
-function Zoom({ open, close, media, name }: { open: boolean; close: () => void; media?: Media; name: string }) {
+export function Zoom({ open, close, media, name }: { open: boolean; close: () => void; media?: Media; name: string }) {
   const theme = useUITheme();
   const insets = useSafeAreaInsets();
   useLayer(open, close);

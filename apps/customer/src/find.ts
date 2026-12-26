@@ -4,14 +4,29 @@
 // text beside it so she can go back.
 import { fold, reaches, type Catalog, type Entry } from "./catalog.ts";
 import { cardPrice, type OpenStore } from "./model.ts";
-import type { SortKey } from "./route.ts";
+import type { SortKey, StoreView } from "./route.ts";
 
 const bare = (w: string) => (w.length > 4 && w.startsWith("ال") ? w.slice(2) : w);
-export const queryWords = (query: string) => fold(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(bare);
+const aliases = [
+  ["سنتيلا", "سانتيلا", "سينتيلا", "centella"],
+  ["ديكسي", "دكسي", "ديكس", "dexe"], ["انوا", "anua"],
+  ["ميديكيوب", "مديكيوب", "medicube"], ["سكين1004", "سكن1004", "skin1004"],
+].map((set) => new Set(set.map(fold)));
+const SIZE = /^\d+(?:d\d+)?(?:ml|kg|g)$/;
+const units = (s: string) => s.replace(/(\d+(?:[.,٫]\d+)?)\s*(مل(?:ل?ي(?:لتر)?)?|ml|جرام|غرام|غ|gr?|كغ|kg)(?=$|[^\p{L}])/giu,
+  (_, n: string, unit: string) => " " + n.replace(/[.,٫]/, "d") + (/^(?:ml|مل)/.test(unit) ? "ml" : /^(?:kg|كغ)/.test(unit) ? "kg" : "g") + " ");
+export const queryWords = (query: string) => units(fold(query)).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(bare);
 
 /** How well an entry answers one word: 0 not at all, the start of a word of its name best. «شمسي» also finds «شمس» (the
  *  adjective finds the noun), after everything that says it as typed. */
 function wordScore(e: Entry, w: string) {
+  if (SIZE.test(w)) {
+    const contains = (text: string) => units(text).split(/\s+/).includes(w);
+    // A summary may compare a different size. Only a name, structured unit or option identifies a purchasable size.
+    return contains(e.hay.name) ? 5 : contains(fold(e.product.unit ?? "")) || e.product.options.some((o) => contains(fold(o.value))) ? 4 : 0;
+  }
+  const synonyms = aliases.find((set) => set.has(w));
+  if (synonyms) return Math.max(...[...synonyms].map((alias) => exactScore(e, alias)));
   return exactScore(e, w) || (w.length >= 4 && w.endsWith("ي") && exactScore(e, w.slice(0, -1)) > 2 ? 1 : 0);
 }
 function exactScore(e: Entry, w: string) {
@@ -33,6 +48,26 @@ export function search(catalog: Catalog, query: string): Entry[] {
     if (score) found.push({ e, score });
   }
   return found.sort((a, b) => b.score - a.score || a.e.index - b.e.index).map((f) => f.e);
+}
+
+/** Keep related sizes outside the exact result set, both before and after the user sorts. */
+export function otherSizes(catalog: Catalog, query: string): Entry[] {
+  const words = queryWords(query), requested = words.filter((w) => SIZE.test(w)), text = words.filter((w) => !SIZE.test(w));
+  if (requested.length !== 1 || !text.length) return [];
+  const unit = requested[0].match(/[a-z]+$/)?.[0];
+  return search(catalog, text.join(" ")).filter((e) => {
+    if (wordScore(e, requested[0]) > 0) return false;
+    return queryWords([e.product.name, e.product.unit, ...e.product.options.map((o) => o.value)].join(" "))
+      .some((w) => SIZE.test(w) && w.match(/[a-z]+$/)?.[0] === unit);
+  });
+}
+
+/** Keep all general restrictions on category changes. A type is local only if the new category lacks it entirely. */
+export function changeSection(view: StoreView, target: StoreView, entries: Entry[]) {
+  const next = { ...view, cat: undefined, sec: undefined, ...target };
+  const dropped = view.type && !entries.some((e) => (!target.cat || e.product.category_id === target.cat) && e.type === view.type) ? view.type : undefined;
+  if (dropped) next.type = undefined;
+  return { next, dropped };
 }
 
 /** Letters to add, drop, change or swap to get from `a` to `b`; more than `max` answers max + 1. */

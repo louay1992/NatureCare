@@ -1,0 +1,73 @@
+/* V3 cart inside the app's own scroll area. Its footer occupies space, including undo, above the tabs. */
+.nc-cartPanel{isolation:isolate;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;outline:none}
+.nc-cartPanel .v3 #screen{min-height:100%}
+.nc-cartPanel .v3 #screen.nc-filled{padding-bottom:22px}
+.v3.nc-cartFootWrap{flex:none}
+.v3.nc-cartFootWrap.nc-aboveTabs{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.v3.nc-cartFootWrap #foot{position:relative;inset:auto}
+.v3 .nc-foot .cartCost{flex:1 0 auto}
+.v3 .nc-foot .primary{min-width:0;overflow-wrap:anywhere}
+.v3 .nc-foot .cartCost>small{min-height:1.55em;line-height:1.55}
+.v3 .nc-foot .nc-difference{color:var(--g);font-weight:600;white-space:nowrap}
+.v3 .nc-foot .nc-difference .money{line-height:1.55}
+.v3 .nc-undo{background:var(--faint);border-radius:16px;min-height:52px;font-size:.875rem;padding:3px 14px;gap:6px}
+.v3 .nc-undo .grow{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.v3 .nc-undo .textlink{min-width:54px}
+.v3 #foot .nc-undo+.row{margin-top:8px}
+.v3 .nc-blocked,.v3 .nc-market{display:block;line-height:1.7;font-size:.84rem;color:#785415}
+.v3 .nc-blocked span{display:block}
+.v3 .nc-blocked button+button{margin-inline-start:13px}
+.v3 .nc-info .nc-name>button,.v3 .nc-info .qty .ico{min-height:44px}
+.v3 .nc-info .qty .ico{width:44px}
+.v3 .nc-info .qty b{display:inline-block}
+.v3 .nc-visual .nc-img>svg{color:var(--green)}
+.v3 .nc-news,.v3 .nc-previewChange{display:grid;gap:3px;background:var(--faint);border-radius:16px;padding:12px 15px;font-size:.93rem;margin:10px 0}
+.v3 .nc-news .textlink{justify-self:start}
+.v3 .nc-variants .choice{overflow-wrap:anywhere;max-width:100%}
+.v3 .nc-variants .variant{padding-top:4px}
+.v3 .nc-variants .pills{flex-wrap:wrap}
+.v3 .nc-previewChange{min-height:96px;align-content:center;overflow-wrap:anywhere}
+.v3 .nc-previewChange>b{color:#785415}
+.v3 .nc-where:has(.nc-dest[disabled]) .nc-dest{opacity:1}
+.v3 [data-testid=cart-threshold]{margin-bottom:14px}
+@media(max-width:365px){
+  .v3 .nc-foot{gap:9px}
+  .v3 .nc-foot .nc-difference,.v3 .nc-foot .nc-difference .money small{font-size:.77rem}
+}
+@media(prefers-reduced-motion:no-preference){
+  /* The first V3 cycle is unchanged. Rest and replay it only on an explicit tap. */
+  .v3 .nc-stage .nc-glint,.v3 .nc-stage .nc-bob,.v3 .nc-stage .nc-shadow,
+  .v3 .nc-stage .nc-petal:not(.burst),.v3 .nc-stage .nc-inside .nc-petal.p5{animation-iteration-count:1;animation-fill-mode:both}
+  .v3 .nc-undo,.v3 .nc-difference{animation:up .22s var(--ease) both}
+}
+@media(prefers-reduced-motion:reduce){
+  .nc-cartPanel .v3 *{transition:none!important;animation:none!important}
+  .nc-cartPanel .v3 button:active{transform:none!important}
+}
+
+/* The checkout shares the bag's layout. A changed quote keeps its own explicit acceptance. */
+.v3 .nc-review .nc-address{scroll-margin-block-start:74px;padding:8px 3px}
+.v3 .nc-review .nc-address summary{min-height:44px;cursor:pointer;list-style:none;overflow-wrap:anywhere}
+.v3 .nc-review .nc-address summary::-webkit-details-marker{display:none}
+.v3 .nc-review .nc-edit{display:inline-flex;align-items:center;gap:6px}
+.v3 .nc-review .nc-recipient{display:grid;gap:12px;padding:8px 0}
+.v3 .nc-review .nc-previewLines .row{flex-wrap:wrap;overflow-wrap:anywhere}
+.v3 .nc-review .nc-previewLines .grow{min-width:100px}
+.v3 .nc-review [aria-busy=true] :is(.nc-bill,.nc-previewLines){opacity:.6}
+.v3 .nc-review [data-testid=checkout-changed]{scroll-margin-block:82px}
+.v3 .nc-warnings{display:grid;gap:6px;max-width:750px;margin:auto;max-height:28dvh;overflow:auto}
+.v3 .nc-warnings:not(:empty){margin-bottom:8px}
+.v3 .nc-validity{display:block;text-align:center;padding:0 0 6px}
+@media(prefers-reduced-motion:no-preference){
+ .nc-confirmPanel .nc-foot .price,.v3 .nc-recipient{animation:up .26s var(--ease) both}
+ .v3 .nc-review :is(.nc-bill,.nc-previewLines){transition:opacity .18s ease-in-out}
+}
+
+.v3[data-page=checkout] #screen.nc-guestCheckout{max-width:520px;min-height:100%;padding-bottom:var(--bottom)}
+.v3 .nc-guestCheckout .zero{padding-block:clamp(16px,5svh,48px)}
+.v3 .nc-guestSummary{width:100%;text-align:start;margin-top:8px}
+.v3 .nc-guestSummary .price{white-space:nowrap}
+@media(max-height:600px){
+  .v3 .nc-guestCheckout .zero{gap:7px}
+  .v3 .nc-guestCheckout .zero>div:first-child{padding:10px}
+}

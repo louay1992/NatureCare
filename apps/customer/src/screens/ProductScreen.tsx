@@ -36,6 +36,7 @@ import type { CartMoves } from "../useShelfActions";
 import { Column, IconButton, Press, PrimaryButton, SaveHeart, T, rtlRow } from "../ui";
 
 export type ProductScreenProps = {
+  option?: string;
   store: OpenStore; id: string; back: () => void; openCart: () => void; cart: CartApi; moves: CartMoves; marks: MarksApi; area: AreaApi; openArea?: () => void;
   openProduct: (id: string) => void; openList: (view: StoreView) => void;
   /** A question about it (and the option she is looking at). */ ask?: (id: string, option?: string) => void; restore: boolean;

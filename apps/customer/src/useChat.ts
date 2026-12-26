@@ -4,9 +4,8 @@
 // press: nothing leaves by itself, and never to a store her account does not follow.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { emptyDraft, isEmptyDraft, type ChatDraft } from "@naturecare/ui/src/chat/ChatComposer";
-import { createThread, type ThreadStore } from "@naturecare/ui/src/chat/thread";
-import type { ReadContext, ReadReason, ReadResult } from "@naturecare/ui/src/live/core";
-import type { LiveNetwork } from "@naturecare/ui/src/live/core";
+import { MAX_BODY, createThread, type ThreadStore } from "@naturecare/ui/src/chat/thread";
+import type { LiveNetwork, ReadContext, ReadReason, ReadResult } from "@naturecare/ui/src/live/core";
 import { createSupabaseTransport, type RealtimeClientLike } from "@naturecare/ui/src/live/supabaseTransport";
 import { useLiveChannel } from "@naturecare/ui/src/live/useLiveChannel";
 import { newKey, supabase, type StoreLine } from "./account";
@@ -60,6 +59,7 @@ export function useChat({ code, on, account, open }: { code: string; /** The sto
   // she signed in to send them.
   const [draft, setDraft] = useState<ChatDraft>(emptyDraft);
   const [restored, setRestored] = useState(false);
+  const [loadedFor, setLoadedFor] = useState<string>();
   const adopting = useRef(false);
   const latest = useRef({ draft, open, user });
   useEffect(() => { latest.current = { draft, open, user }; });
@@ -74,6 +74,7 @@ export function useChat({ code, on, account, open }: { code: string; /** The sto
     if (adopt) {
       adopting.current = false;
       setRestored(true);
+      setLoadedFor(who);
       held.draft(latest.current.draft);
       void keepChat(code, GUEST, { draft: emptyDraft, waiting: [] });
       return;
@@ -84,6 +85,7 @@ export function useChat({ code, on, account, open }: { code: string; /** The sto
       // A question she came with from a product is already in the field.
       if (isEmptyDraft(latest.current.draft) || before !== who) setDraft((d) => (before === who && !isEmptyDraft(d) ? d : before === GUEST && who === GUEST && !isEmptyDraft(d) ? d : kept.draft));
       if (kept.waiting.length) thread.resume(kept.waiting);
+      setLoadedFor(who);
     });
     return () => { alive = false; };
   }, [code, known, who, held, thread]);
@@ -129,6 +131,12 @@ export function useChat({ code, on, account, open }: { code: string; /** The sto
   }, [back, thread]);
 
   // ---- What she does.
+  // An order question has its own field, so it never consumes an unrelated saved draft.
+  const sendQuestion = useCallback(async (body: string, reply: ChatDraft["reply"] = null) => {
+    const text = body.trim();
+    if (!user || latest.current.user !== user || !text || text.length > MAX_BODY || thread.get().room?.can_send === false) return;
+    await thread.send({ key: newKey(), body: text, product: null, reply, at: new Date().toISOString() });
+  }, [thread, user]);
   const send = useCallback(async () => {
     const { body, product, reply } = latest.current.draft;
     if (isEmptyDraft({ body, product, reply })) return;
@@ -162,7 +170,8 @@ export function useChat({ code, on, account, open }: { code: string; /** The sto
     : state.phase === "failed" ? "failed" : relation === "other" || mine?.elsewhere ? "elsewhere" : relation === "none" ? "guest" : mine?.off ? "off" : failed && !now.ready ? "failed" : now.ready ? "ready" : "reading";
   const elsewhere = relation === "other" ? ready?.session.link ?? null : mine?.elsewhere ?? null;
   const unread = !user ? 0 : now.ready && now.room ? now.room.unread : mine?.unread ?? 0;
-  return useMemo(() => ({ phase, unread, elsewhere, thread: now, draft, restored, change, send, seen, older, retry: thread.retry, drop, again: first, comingIn, live: channel.state }),
-    [phase, unread, elsewhere, now, draft, restored, change, send, seen, older, thread, drop, first, comingIn, channel.state]);
+  const draftReady = known && loadedFor === who;
+  return useMemo(() => ({ phase, draftReady, user, sendQuestion, unread, elsewhere, thread: now, draft, restored, change, send, seen, older, retry: thread.retry, drop, again: first, comingIn, live: channel.state }),
+    [phase, draftReady, user, sendQuestion, unread, elsewhere, now, draft, restored, change, send, seen, older, thread, drop, first, comingIn, channel.state]);
 }
 export type ChatApi = ReturnType<typeof useChat>;

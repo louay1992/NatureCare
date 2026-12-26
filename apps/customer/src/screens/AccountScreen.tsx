@@ -28,11 +28,15 @@ import type { AccountState } from "../useAccount";
 
 type Place = { id: string; label: string; note: string; icon: React.ReactNode; onPress: (node?: unknown) => void; count?: number };
 
-export function AccountScreen({ store, account, marks, area, openOrders, openSaved, openArea, chat, install, signIn, signOut, otherStore, restore, page }: {
+export type AccountProps = {
   store: OpenStore; account: AccountState; marks: MarksApi; area: AreaApi; openOrders: () => void; openSaved: () => void; openArea?: () => void;
   chat?: { open: () => void; unread: number }; install?: { open: () => void }; signIn: () => void; signOut: () => Promise<void>; otherStore: () => void;
   restore: boolean; page?: React.Ref<ScrollHandle>;
-}) {
+  openAddresses?: () => void; addressText?: string; openRecent?: () => void;
+  openCart?: () => void; cartCount?: number; shop?: (code: string) => void;
+};
+
+export function AccountScreen({ store, account, marks, area, openOrders, openSaved, openArea, chat, install, signIn, signOut, otherStore, restore, page }: AccountProps) {
   const theme = useUITheme();
   const [leaving, setLeaving] = useState(false);
   const notices = useNotices(), door = useNoticeDoor();

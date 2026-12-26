@@ -17,13 +17,14 @@ export type NameParts = {
   place: string | null;
 };
 
-const PLACES = "(?:دمشق|ريف دمشق|ريفها|حمص|حماة|حماه|حلب|إدلب|ادلب|اللاذقية|طرطوس|الساحل|ساحل|درعا|(?:ال)?سويداء|القنيطرة|دير الزور|دير|الرقة|الحسكة|الجزيرة|جميع المحافظات)";
-const PLACE_TAIL = new RegExp(`\\s*[/|\\-–]\\s*((?:توصيل\\s+|متوفر\\s+(?:في|ب)\\s*)?${PLACES}(?:[\\s،,]+و?\\s*${PLACES})*(?:\\s+فقط)?)\\s*$`);
+const PLACES = "(?:دمشق|ريف دمشق|ريفها|حمص|حماة|حماه|حلب|إدلب|ادلب|(?:ال)?لاذقية|طرطوس|(?:ال)?ساحل|درعا|(?:ال)?سويداء|القنيطرة|دير الزور|دير|الرقة|الحسكة|الجزيرة|بانياس|مصياف|جميع المحافظات)";
+const PLACE_TAIL = new RegExp("\\s*[/|\\-–]\\s*((?:توصيل\\s+|(?:غير\\s+)?متوفر(?:\\s+في|\\s+ب)?\\s*)?" + PLACES +
+  "(?:[\\s،,.]+و?\\s*" + PLACES + ")*(?:\\s+فقط)?)\\s*C?\\s*$");
 const CLAIM = /\s*[(\[]?\s*(?:🛡️?|✅|☑️?)?\s*ضمان\s+(?:ال)?(?:[أا]صالة|جودة)\s*[)\]]?/g;
 const DISCOUNT = /\s*[-–(📌]*\s*(?:(?:off|خصم)\s*\d{1,2}\s*[%٪]|\d{1,2}\s*[%٪]\s*(?:off|خصم))\s*\)?/giu;
-const UNIT = "(?:مل|مللي|ml|غ|غرام|جرام|gr|كغ|ظرف|ظروف|قطع|قطعة|كبسولة|كبسولات|حبة|حبات|أمبولة|أمبولات|لصقة|لصقات|لاصقة|لاصقات|تابليت|شريط|شرائط|غاميز|سوفت جيل)";
-const SIZE_WRAPPED = new RegExp(`\\s*[(|–\\-]\\s*(?:عدد\\s*(\\d+)|(\\d+(?:[.,]\\d+)?)\\s*(${UNIT}))\\s*\\)?\\s*$`, "i");
-const SIZE_LOOSE = new RegExp(`(?:^|\\s)(\\d+(?:[.,]\\d+)?)\\s*(${UNIT})(?=\\s|$)`, "i");
+const UNIT = "(?:مل|مللي|ml|غ|غرام|جرام|gr|g|كغ|ظرف|ظروف|قطع|قطعة|كبسول|كبسولة|كبسولات|حبة|حبات|أمبولة|أمبولات|لصقة|لصقات|لاصقة|لاصقات|تابليت|شريط|شرائط|غاميز|سوفت جيل)";
+const SIZE_WRAPPED = new RegExp(`\\s*[(|–\\-]\\s*(?:عدد\\s*([0-9٠-٩۰-۹]+)|([0-9٠-٩۰-۹]+(?:[.,][0-9٠-٩۰-۹]+)?)\\s*(${UNIT}))\\s*\\)?\\s*$`, "i");
+const SIZE_LOOSE = new RegExp(`(?:^|\\s)([0-9٠-٩۰-۹]+(?:[.,][0-9٠-٩۰-۹]+)?)\\s*(${UNIT})(?=\\s|$)`, "i");
 /** The batch's market («- ME», «- EU»): the full name keeps it. */
 const MARKET = /\s*[-–]\s*(?:M\.?\s?E\.?|E\.?U\.?)\s*$/;
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu;
@@ -43,17 +44,17 @@ export function nameParts(name: string, brand: string | null = null): NameParts 
   let place: string | null = null, size: string | null = null;
   const at = rest.match(PLACE_TAIL);
   if (at) { place = tidy(at[1]); rest = rest.slice(0, at.index).trim(); }
-  rest = tidy(rest);
+  rest = tidy(rest.replace(MARKET, ""));
   const wrapped = rest.match(SIZE_WRAPPED);
   if (wrapped) {
     // «( عدد 1 )» says nothing a customer needs: one piece is what a card sells.
-    size = wrapped[1] ? (wrapped[1] === "1" ? null : `عدد ${wrapped[1]}`) : `${wrapped[2]} ${wrapped[3]}`;
+    size = wrapped[1] ? (fold(wrapped[1]) === "1" ? null : `عدد ${wrapped[1]}`) : `${wrapped[2]} ${wrapped[3]}`;
     rest = tidy(rest.slice(0, wrapped.index));
   } else {
     const loose = rest.match(SIZE_LOOSE);
     if (loose) { size = `${loose[1]} ${loose[2]}`; rest = tidy(rest.replace(loose[0], " ")); }
   }
-  const short = withoutBrand(rest, brand);
+  const short = titleOf(name)?.short ?? withoutBrand(rest, brand);
   return { short: short || name.trim(), size, place };
 }
 
@@ -79,11 +80,32 @@ export type Catalog = {
 };
 
 export const fold = (text: string) => foldArabic(text).folded.toLowerCase();
+// V3's approved display titles. Exact catalog lines only, so similarly named formulations, sizes,
+// shades or new variants keep the seller's own wording. The product page always retains the full name.
+type EditorialTitle = { short: string; title: string; brand: string };
+const editorial = new Map<string, EditorialTitle>([
+  ["امبول السانتيلا ومستخلص أوراق الشاي 100 مل من skin1004", "SKIN1004", "أمبول سنتيلا بالشاي", "أمبول السنتيلا بخلاصة أوراق الشاي"],
+  ["امبول السانتيلا و ملح الهيمالايا الوردي 100 مل من skin1004", "SKIN1004", "أمبول سنتيلا الوردي", "أمبول السنتيلا وملح الهيمالايا الوردي"],
+  ["ستيك واقي الشمس بخلاصة السنتيلا والهيالورونيك من SKIN1004", "SKIN1004", "ستيك واقي شمس بالسنتيلا", "ستيك واقي الشمس بخلاصة السنتيلا والهيالورونيك"],
+  ["باقة الكولاجين الفاخرة من Medicube", "Medicube", "باقة الكولاجين الفاخرة", "باقة الكولاجين الفاخرة"],
+  ["الكريم المرمم للبشرة بالهارت ليف والبانتينول من Anua", "Anua", "كريم هارت ليف لترميم البشرة", "الكريم المرمم للبشرة بالهارت ليف والبانتينول"],
+  ["سيروم أنوا بيرتش للترطيب المكثف من ANUA", "Anua", "سيروم بيرتش للترطيب المكثّف", "سيروم أنوا بيرتش للترطيب المكثف"],
+  ["زيت السعد الطبيعي و النقي من ناتشر كير 250 مل", "NatureCare", "زيت السعد الطبيعي", "زيت السعد الطبيعي والنقي"],
+  ["شامبو الصبغة Dexe – علبة ١٠ ظروف", "Dexe", "شامبو صبغة الشعر", "شامبو صبغة الشعر"],
+].map(([name, brand, short, title]) => [fold(name), { brand, short, title }]));
+export const titleOf = (name: string) => editorial.get(fold(name.replace(CLAIM, " ")));
 const wordsOf = (folded: string) => folded.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !/^\d+$/.test(w));
 
-export function buildCatalog(products: StoreProduct[]): Catalog {
+// Hide only known placeholders. Leave the raw store read intact for cart reconciliation.
+export function isCatalogProduct(p: StoreProduct) {
+  if (!p.name.trim() || p.is_demo === true) return false;
+  if (p.is_demo === false || p.tags.length || p.options.length) return true;
+  return !/^(?:منتج (?:2|تجريبي)|test product)$/.test(fold(p.name));
+}
+export function buildCatalog(source: StoreProduct[]): Catalog {
+  const products = source.filter(isCatalogProduct);
   const spellings = new Map<string, Map<string, number>>();
-  const brandTag = products.map((p) => p.tags.find((t) => LATIN.test(t) && brandKey(t).length > 1) ?? null);
+  const brandTag = products.map((p) => p.tags.find((t) => LATIN.test(t) && brandKey(t).length > 1) ?? titleOf(p.name)?.brand ?? null);
   for (const tag of brandTag) {
     if (!tag) continue;
     const forms = spellings.get(brandKey(tag)) ?? new Map<string, number>();
@@ -124,7 +146,8 @@ export function buildCatalog(products: StoreProduct[]): Catalog {
       tags: fold(product.tags.join(" ")), rest: fold([product.summary ?? "", ...product.options.map((o) => o.value)].join(" ")),
     };
     for (const w of new Set([...wordsOf(hay.name), ...wordsOf(hay.brand), ...wordsOf(hay.tags)])) words.set(w, (words.get(w) ?? 0) + 1);
-    return { product, index, parts: nameParts(product.name, brandTag[index] ?? null), brand, brandKey: key, type, hay };
+    const parts = nameParts(product.name, brandTag[index] ?? null);
+    return { product, index, parts, brand, brandKey: key, type, hay };
   });
   return {
     entries, byId: new Map(entries.map((e) => [e.product.id, e])), words,
@@ -143,11 +166,21 @@ export function catalogOf(products: StoreProduct[]): Catalog {
 
 /** Whether the catalogue's own words say a product reaches a governorate: null when it says nothing (most products). */
 export function reaches(place: string | null, province: string): boolean | null {
-  if (!place) return null;
+  if (!place || !province) return null;
   const text = fold(place), at = fold(province).replace(/^ال/, "");
-  if (text.includes("جميع المحافظات")) return true;
-  if (at === fold("ريف دمشق")) return text.includes(fold("ريفها")) || text.includes(at);
-  if (at === fold("دمشق")) return text.replace(new RegExp(fold("ريف دمشق"), "g"), "").includes(at);
-  if (text.includes(fold("ساحل")) && !text.includes(fold("دير"))) return [fold("لاذقية"), fold("طرطوس")].includes(at);
-  return text.includes(at);
+  const excluded = text.includes("غير متوفر");
+  // A list can mix regions and governorates. Keep Damascus separate from its countryside.
+  const inside = text.includes("جميع المحافظات") ||
+    (at === "ريف دمشق" ? text.includes("ريفها") || text.includes(at)
+      : at === "دمشق" ? text.replace(/ريف دمشق/g, "").includes(at)
+      : text.includes(at) || (text.includes("ساحل") && [fold("لاذقية"), "طرطوس"].includes(at))
+        || (at === "دير الزور" && text.includes("دير"))
+        || (at === "طرطوس" && text.includes("بانياس"))
+        || (at === fold("حماة") && text.includes("مصياف"))
+        || (at === fold("حسكة") && text.includes(fold("جزيرة"))));
+  return excluded ? !inside : inside;
+}
+
+export function shipsTo(product: StoreProduct, provinceName: string | null | undefined): boolean {
+  return !provinceName || reaches(nameParts(product.name).place, provinceName) !== false;
 }
