@@ -73,7 +73,7 @@ import { useStore } from "./src/useStore";
 let Guide: React.ComponentType | null = null;
 if (process.env.EXPO_PUBLIC_STORE_ENV !== "production") Guide = require("./src/screens/GuideScreen").GuideScreen;
 const guide = Platform.OS === "web" && typeof location !== "undefined" && location.pathname === "/guide" ? Guide : null;
-const Preview = Platform.OS === "web" && typeof location !== "undefined" && location.pathname === "/s/preview/draft" ? require("./src/ShowcasePreview.web").ShowcasePreview : null;
+const Preview = Platform.OS === "web" && typeof location !== "undefined" && ["/s/preview/draft", "/showcase/", "/showcase/index.html"].includes(location.pathname) ? require("./src/ShowcasePreview.web").ShowcasePreview : null;
 
 export default function App() {
   const [ready] = useFonts(fonts);

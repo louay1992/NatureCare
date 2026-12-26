@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { CollectionCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
-import { routineTotals } from "@naturecare/ui/src/showcase";
+import { routineTotals, SHOWCASE_COVERS } from "@naturecare/ui/src/showcase";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { addRoutine } from "../cart";
 import { catalogOf, fold, shipsTo, type Entry } from "../catalog";
@@ -51,11 +51,14 @@ export function StoreScreen(props: StoreScreenProps) {
   </Page>;
 }
 
-function Brand({ previewAvatar, store, openSaved, chat, otherStore, openArea, area }: StoreScreenProps) {
+function Brand({ previewAvatar, previewCover, store, openSaved, chat, otherStore, openArea, area }: StoreScreenProps) {
   const [open, setOpen] = useState(false);
   const seller = store.store;
   const signedPhoto = useStorePhoto(seller.photo);
   const photo = previewAvatar || signedPhoto;
+  const signedCover = useStorePhoto(open ? seller.cover_photo : undefined);
+  const coverPhoto = previewCover || signedCover;
+  const tone = SHOWCASE_COVERS[seller.cover] ?? SHOWCASE_COVERS.leaf;
   const name = storeTitle(seller.display_name);
   const hours = replyHoursText(seller.reply_hours);
   return <div className="top" data-testid="store-cover">
@@ -72,6 +75,8 @@ function Brand({ previewAvatar, store, openSaved, chat, otherStore, openArea, ar
     </div>
     <Sheet title={name} open={open} close={() => setOpen(false)} testID="store-info">
       <div className="v3" dir="rtl"><div className="stack">
+        {coverPhoto ? <img src={coverPhoto} alt="" style={{ width: "100%", height: 128, objectFit: "cover", borderRadius: 18 }} />
+          : <div aria-hidden="true" style={{ height: 8, borderRadius: 8, background: `linear-gradient(100deg,${tone.from},${tone.to})` }} />}
         <div className="row"><img alt="" width={54} height={54} src={photo || "/v3/logo0.webp"} /><div>{seller.welcome || name}<p className="small">{hours}</p></div></div>
         {seller.bio && <p>{seller.bio}</p>}
         {openArea && <button className="areaLine" onClick={() => { setOpen(false); openArea(); }}><I name="pin" /><span className="grow">{area.chosen?.name ?? "عنوان التوصيل"}</span><I name="left" /></button>}

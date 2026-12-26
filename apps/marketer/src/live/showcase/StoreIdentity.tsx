@@ -1,11 +1,11 @@
 // «هوية متجري»: her name, logo, cover and colour with the store's head drawn live above them, then her words and hours.
 // Colours are NatureCare's five covers, each with ink that reads on it; a photo of hers is darkened under the words.
 import React, { useRef, useState } from "react";
-import { Pressable, StyleSheet, View, type ScrollView } from "react-native";
+import { Image, Pressable, StyleSheet, View, type ScrollView } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { GradientFill, useReduceMotion } from "@naturecare/ui";
 import { EASE_OUT } from "@naturecare/ui/src/curves";
-import { ShowcaseCover } from "@naturecare/ui/src/Showcase";
+import { NatureCareFlower } from "@naturecare/ui/src/Flower";
 import { COVER_KEYS, IDENTITY_TITLES, SHOWCASE_COVERS, SHOWCASE_LIMITS, validHour, type ShowcaseIdentity } from "@naturecare/ui/src/showcase";
 import { Button, Field, Txt } from "../../design/kit";
 import { usePalette } from "../../design/Theme";
@@ -42,8 +42,18 @@ export function StoreIdentity({ desk, onClose }: { desk: StoreDesk; onClose: () 
       : <Button title="حفظ المسوّدة" loading={uploading > 0} disabled={!dirty || uploading > 0} onPress={save} testID="showcase-identity-save"
         hint={uploading ? "تُرفع الصورة الآن" : dirty ? undefined : "لا تعديل بعد"} />}>
       <View style={{ gap: space.sm }}>
-        <ShowcaseCover testID="store-identity-preview" name={next.display_name || "اسم متجركِ"} bio={next.bio} welcome={next.welcome} cover={next.cover} photo={cover} avatar={logo} />
-        <Txt kind="caption" tone="soft">هكذا يفتتح متجركِ عند الزبون. يتغيّر هنا وأنتِ تعدّلين، ولا يراه أحد قبل النشر.</Txt>
+        <View testID="store-identity-preview" style={{ gap: space.sm }}>
+          <View style={[rtlRow, { alignItems: "center", gap: space.sm }]}>
+            {logo ? <Image source={{ uri: logo }} style={{ width: 44, height: 44, borderRadius: 22 }} /> : <NatureCareFlower size={44} />}
+            <View style={{ flex: 1 }}><Txt kind="heading" numberOfLines={1}>{next.display_name || "اسم متجركِ"}</Txt>
+              <Txt kind="caption" tone="brand">NatureCare</Txt></View>
+          </View>
+          <View style={{ height: 74, borderRadius: 18, overflow: "hidden" }}>
+            {cover ? <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} /> :
+              <GradientFill colors={[SHOWCASE_COVERS[next.cover].from, SHOWCASE_COVERS[next.cover].to]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} />}
+          </View>
+        </View>
+        <Txt kind="caption" tone="soft">يظهر الاسم والشعار في رأس المتجر، والغلاف عند فتح معلومات المتجر. تصل التغييرات للزبائن بعد النشر.</Txt>
       </View>
       <Field label={IDENTITY_TITLES.display_name} value={next.display_name} onChangeText={t => set("display_name", t)} maxLength={SHOWCASE_LIMITS.name} error={nameBad && (tried || dirty) ? nameBad : undefined} testID="showcase-name" />
       <PhotoField kind="photo" path={next.photo} onChange={path => set("photo", path)} onBusy={busy} testID="showcase-photo" />
