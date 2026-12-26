@@ -333,6 +333,7 @@ laterConsoleFiles.push('20261227233000_tsa_live_verification.sql');
 // The address book extends the existing customer order functions, after storefront V2.
 laterConsoleFiles.push('20261227234000_customer_address_book.sql');
 laterConsoleFiles.push('20261228010000_item_profit_choices.sql');
+laterConsoleFiles.push('20261228020000_review_plan_pins.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
