@@ -44,9 +44,9 @@ test('customer chat | a product card is a snapshot, and `now` follows the store'
  assert.deepEqual(await send(9905,{product_id:'not an id'}),{ok:false,code:'product_gone'});
  assert.deepEqual(await send(9906,[ROSE]),{ok:false,code:'product_gone'});
 
- // Repriced: the snapshot keeps the price she asked about, `now` gives today's.
+ // Repriced: the snapshot keeps the price she asked about, `now` gives today's. A price reaches the open store without
+ // publishing (#587).
  await c.call('Sara','select marketer_save_profit($1,$2)',[PINK,7]);
- await s.publish('Sara','معرض سارة');
  const repriced=(await c.call('Sara','select seller_chat_room($1)',[asked.room.id])).messages[0].product;
  assert.equal(repriced.price,pink);
  assert.deepEqual(repriced.now,{state:'sold_out',price:pink-2});
