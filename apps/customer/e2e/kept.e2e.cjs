@@ -10,6 +10,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
+const { add } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -48,7 +49,7 @@ async function visited(width = 390, height = 844) {
     if (gate) await gate.promise;
     if (mode === "offline") return route.abort("internetdisconnected");
     if (mode === "error") return route.fulfill({ status: 500, body: "{}" });
-    if (mode === "legacy" && name === "customer_store_sync") { calls.push({ name, status: 404 }); return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ code: "PGRST202" }) }); }
+    if (mode === "legacy" && name !== "customer_store") { calls.push({ name, status: 404 }); return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ code: "PGRST202" }) }); }
     try {
       const response = await route.fetch(), text = await response.text();
       calls.push({ name, known: asked.p_known ?? null, bytes: text.length, status: JSON.parse(text).status });
@@ -96,7 +97,7 @@ test("a second visit shows the store at once and asks only whether anything chan
 test("what changed since takes its place without a tap, and her cart says so only once the server has", async () => {
   const d = await visited();
   let page = await d.open(`/s/${stores.sara}/p/${ROSE}`);
-  await id(page, "product-add").click();
+  await add(page);
   await id(page, "product-cart").getByText("١", { exact: true }).waitFor();
   await page.waitForTimeout(400);
   const old = await id(page, "product-price").innerText();
@@ -132,8 +133,8 @@ test("without a connection the store is shown as what this device kept, no order
   await id(page, `tile-${OIL}`).first().waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await shot(page, "360-kept-offline");
-  await id(page, `tile-${ROSE}`).first().click();
-  await id(page, "product-add").click();
+  await id(page, `pin-${ROSE}`).first().click();
+  await add(page);
   await id(page, "product-cart").click();
   await id(page, "cart-checkout").waitFor();
   assert.equal(await id(page, "cart-threshold").count(), 0, "a discount nobody confirmed today is not promised");
@@ -192,7 +193,7 @@ test("a server without the conditional read: the whole store at each visit, show
   await id(page, "store-cover").waitFor();
   release();
   await id(page, "store-refreshing").waitFor({ state: "detached" });
-  assert.deepEqual(d.calls.slice(-2).map((c) => [c.name, c.status]), [["customer_store_sync", 404], ["customer_store", "open"]]);
+  assert.deepEqual(d.calls.slice(-3).map((c) => [c.name, c.status]), [["customer_store_light", 404], ["customer_store_sync", 404], ["customer_store", "open"]]);
   assert.deepEqual(d.errors, []);
   await d.context.close();
 });

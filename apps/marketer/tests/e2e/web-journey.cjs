@@ -479,7 +479,8 @@ const server = http.createServer((q, r) => {
     if (u.pathname.endsWith("/commerce_catalog") && productsHomeReview && await productsHomeReview.catalog(r, j)) return;
     if (u.pathname.endsWith("/marketer_reward_delivery_context")) return j({ provinces: catalog.provinces, areas: catalog.areas });
     if (u.pathname.endsWith("/commerce_catalog")) return j(catalog);
-    if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders);
+    // The order she sends is always today's: a run that crosses midnight in Damascus still finds it under «اليوم».
+    if (u.pathname.endsWith("/commerce_my_orders") || u.pathname.endsWith("/marketer_order_history")) return j(orders.map((o) => (o.id === "o2" ? { ...o, created_at: new Date().toISOString() } : o)));
     if (u.pathname.endsWith("/commerce_my_order_events")) return j([{ status: "new", at: new Date(Date.now() - 60000).toISOString(), kind: "created" }, { status: "new", at: new Date(Date.now() - 30000).toISOString(), kind: "status" }, { status: "new", at: new Date().toISOString(), kind: "status" }]);
     if (u.pathname.endsWith("/commerce_quote_order")) { const it = JSON.parse(r.request().postData()).p_items; return j({ revision: "rev1", items_total: 50000, delivery_fee: 5000, total: 55000, items: it.map((i) => ({ name: "كريم مرطّب", qty: i.qty, unit_price: 50000, profit: i.profit })) }); }
     if (u.pathname.endsWith("/commerce_submit_order")) {

@@ -21,9 +21,12 @@ import { activeLayer, addLayer, removeLayer, toastClock, toastTop, type ToastHos
 import { kitShadow } from "./shadow";
 
 export type ToastInput = { title: string; message?: string; meaning?: Meaning; action?: { label: string; onPress: () => void }; durationMs?: number;
+  /** One subject, one card: a toast with the same key takes the place of the one on screen (its words and its clock), with no
+   *  second entrance and never a stack of the same news. */
+  key?: string;
   /** Drops the notice this far below the top (a hint about the screen, kept under its header's Back and title). */
   below?: number };
-type Item = ToastInput & { id: number; shownAt: number };
+type Item = ToastInput & { id: number; shownAt: number; /** It took another's place: new words, read out although its card never moved. */ renewed?: boolean };
 type Api = { show: (toast: ToastInput) => number; dismiss: (id: number) => void };
 /** What a card has been through, across the hosts it is drawn in: drawn once (no second entrance), or on its way out. */
 type Marks = Map<number, "drawn" | "leaving">;
@@ -43,9 +46,15 @@ export function ToastProvider({ children, topInset = 0 }: { children: ReactNode;
   const dismiss = useCallback((id: number) => setItems(list => list.filter(item => item.id !== id)), []);
   const show = useCallback((toast: ToastInput) => {
     const id = next.current++;
-    setItems(list => [...list.slice(-2), { ...toast, id, shownAt: Date.now() }]);
+    const item = { ...toast, id, shownAt: Date.now() };
+    setItems(list => {
+      const at = toast.key === undefined ? -1 : list.findIndex(other => other.key === toast.key);
+      if (at < 0) return [...list.slice(-2), item];
+      if (marks.get(list[at].id) === "drawn") marks.set(id, "drawn");
+      return list.map((other, i) => (i === at ? { ...item, renewed: true } : other));
+    });
     return id;
-  }, []);
+  }, [marks]);
   // A card pushed out of the stack of three, or dismissed, forgets its marks.
   useEffect(() => { for (const id of marks.keys()) if (!items.some(item => item.id === id)) marks.delete(id); }, [items, marks]);
   const register = useCallback((id: number) => setLayers(list => addLayer(list, id)), []);
@@ -134,26 +143,26 @@ function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss
   }, [enter, leave, reduced, clock, marks, item.id, onDone]);
   return (
     // Announced once: a card that only changed host (a sheet opened or closed) is not read out a second time.
-    <Animated.View accessibilityLiveRegion={clock.entered ? "none" : "polite"} accessibilityRole={clock.entered ? undefined : "alert"} style={{
+    <Animated.View accessibilityLiveRegion={clock.entered && !item.renewed ? "none" : "polite"} accessibilityRole={clock.entered && !item.renewed ? undefined : "alert"} style={{
       opacity: enter,
       transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : -24, 0] }) },
         { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 1 : 0.96, 1] }) }],
-      backgroundColor: theme.surface, borderRadius: theme.radius.md, borderCurve: "continuous", borderWidth: 1, borderColor: theme.line,
-      borderRightWidth: 4, borderRightColor: colors.ink, boxShadow: kitShadow.toast,
+      backgroundColor: theme.surface, borderRadius: theme.radius.md, borderCurve: "continuous", borderWidth: 1, borderColor: theme.line, boxShadow: kitShadow.toast,
     }}>
       <Pressable onPress={leave} accessibilityHint="اضغط للإخفاء" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10, paddingVertical: 12, paddingHorizontal: 14 }}>
         <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.fill, alignItems: "center", justifyContent: "center" }}>
           <StateGlyph meaning={meaning} size={22} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={2} style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: 15, lineHeight: 22, textAlign: "right", writingDirection: "rtl" }}>{item.title}</Text>
+          <Text numberOfLines={2} style={{ color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700", fontSize: 15, lineHeight: 22, textAlign: "right", writingDirection: "rtl" }}>{item.title}</Text>
           {!!item.message && <Text numberOfLines={3} style={{ color: theme.inkSoft, fontFamily: theme.font.regular, fontSize: 13, lineHeight: 20, textAlign: "right", writingDirection: "rtl" }}>{item.message}</Text>}
         </View>
         {item.action && (
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { item.action?.onPress(); leave(); }}
-            style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: 12, borderRadius: theme.radius.sm, justifyContent: "center",
+          <Pressable accessibilityRole="button" testID="toast-action" hitSlop={8} onPress={() => { item.action?.onPress(); leave(); }}
+            // 44 for a finger; the margins keep the toast as tall as it was with 40.
+            style={({ pressed }) => ({ minHeight: 44, minWidth: 44, marginVertical: -2, paddingHorizontal: 12, borderRadius: theme.radius.sm, justifyContent: "center",
               backgroundColor: pressed ? colors.fill : "transparent", transform: [{ scale: pressed ? 0.97 : 1 }] })}>
-            <Text style={{ color: colors.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700", fontSize: 14 }}>{item.action.label}</Text>
+            <Text style={{ color: colors.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700", fontSize: 14 }}>{item.action.label}</Text>
           </Pressable>
         )}
       </Pressable>

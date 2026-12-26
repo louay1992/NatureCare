@@ -1,9 +1,9 @@
 // Small pieces the store's screens share, on top of the kit (@naturecare/ui): the page frame, buttons, chips, the search
 // field, her photos, and the honest line that says what this build is.
-import React, { useEffect, useState, type ReactNode } from "react";
-import { Animated, Image, Pressable, TextInput, View, useWindowDimensions, type ViewStyle } from "react-native";
+import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, Image, Platform, Pressable, TextInput, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Search, X } from "lucide-react-native";
+import { Heart, Search, X } from "lucide-react-native";
 import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
 import { T, rtlRow } from "@naturecare/ui/src/internal";
 import { duration, ease, native, pressTo } from "@naturecare/ui/src/motion";
@@ -11,6 +11,7 @@ import { landRun } from "@naturecare/ui/src/readableFade";
 import { NatureCareFlower } from "@naturecare/ui/src/Flower";
 import { photoUrl } from "./api";
 import { config } from "./config";
+import { leaf, round } from "./identity";
 
 export { T, rtlRow };
 
@@ -32,24 +33,53 @@ export function Press({ onPress, label, hint, children, style, disabled, testID,
   const [scale] = useState(() => new Animated.Value(1));
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}
-      accessibilityState={{ disabled: !!disabled, selected }} testID={testID} hitSlop={4}
+      accessibilityState={{ disabled: !!disabled, selected }} {...isOn(selected)} testID={testID} hitSlop={4}
       onPressIn={() => pressTo(scale, 0.97, duration.press, reduced)} onPressOut={() => pressTo(scale, 1, duration.feedback, reduced)}>
       <Animated.View style={[{ minHeight: 44, justifyContent: "center", opacity: disabled ? 0.5 : 1, transform: [{ scale }] }, style]}>{children}</Animated.View>
     </Pressable>
   );
 }
 
-export function PrimaryButton({ label, onPress, disabled, icon, testID, hint, tone = "brand" }: {
-  label: string; onPress: () => void; disabled?: boolean; icon?: ReactNode; testID?: string; hint?: string; tone?: "brand" | "soft";
+/** A button that is on: React Native Web does not pass accessibilityState on, so a browser's screen reader is told here. */
+export const isOn = (on?: boolean) => (Platform.OS === "web" && on != null ? { "aria-pressed": on } as object : {});
+
+/** For a control whose body must hold still (a tab, the end of a stepper): only its icon answers the finger. */
+export function PressIcon({ pressed, to = 0.86, children }: { pressed: boolean; to?: number; children: ReactNode }) {
+  const reduced = useReduceMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  useEffect(() => { pressTo(scale, pressed ? to : 1, pressed ? duration.press : duration.feedback, reduced); }, [pressed, to, scale, reduced]);
+  return <Animated.View style={{ transform: [{ scale }] }}>{children}</Animated.View>;
+}
+
+/** ♡: it fills with one small pop the moment she keeps a product; taking it back is quiet, and a card drawn again is still. */
+export function SaveHeart({ saved, size, idle }: { saved: boolean; size: number; idle: string }) {
+  const theme = useUITheme();
+  const reduced = useReduceMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  const was = useRef(saved);
+  useEffect(() => {
+    if (was.current === saved) return;
+    was.current = saved;
+    if (!saved || reduced) { scale.setValue(1); return; }
+    scale.setValue(0.8);
+    return landRun(Animated.timing(scale, { toValue: 1, duration: duration.enter, easing: ease.pop, useNativeDriver: native }), () => scale.setValue(1), duration.enter);
+  }, [saved, reduced, scale]);
+  return <Animated.View style={{ transform: [{ scale }] }}><Heart size={size} color={saved ? theme.danger : idle} fill={saved ? theme.danger : "none"} /></Animated.View>;
+}
+
+export function PrimaryButton({ label, beside, onPress, disabled, icon, testID, hint, tone = "brand" }: {
+  label: string; /** What the press comes to (an amount): beside the words, or under them when there is no room. */ beside?: string;
+  onPress: () => void; disabled?: boolean; icon?: ReactNode; testID?: string; hint?: string; tone?: "brand" | "soft";
 }) {
   const theme = useUITheme();
-  const soft = tone === "soft";
+  const soft = tone === "soft", color = soft ? theme.brand : theme.onBrand;
   return (
-    <Press onPress={onPress} label={label} hint={hint} disabled={disabled} testID={testID}
-      style={{ minHeight: 52, borderRadius: 999, paddingHorizontal: 20, backgroundColor: soft ? theme.brandSoft : theme.brand, alignItems: "center" }}>
-      <View style={[rtlRow, { gap: 8, justifyContent: "center" }]}>
+    <Press onPress={onPress} label={beside ? `${label}، ${beside}` : label} hint={hint} disabled={disabled} testID={testID}
+      style={{ minHeight: 52, ...leaf(round.button + 2), paddingHorizontal: beside ? 8 : 20, backgroundColor: soft ? theme.brandSoft : theme.brand, alignItems: "center" }}>
+      <View style={[rtlRow, { columnGap: 8, justifyContent: "center", flexWrap: beside ? "wrap" : "nowrap" }]}>
         {icon}
-        <T size={16} bold center color={soft ? theme.brand : theme.onBrand}>{label}</T>
+        <T size={16} bold center color={color} style={beside ? { lineHeight: 22 } : undefined}>{label}</T>
+        {!!beside && <T size={16} bold center color={color} numberOfLines={1} style={{ lineHeight: 22 }}>{beside}</T>}
       </View>
     </Press>
   );
@@ -61,8 +91,7 @@ export function IconButton({ label, onPress, children, testID, tone = "surface" 
   const theme = useUITheme();
   return (
     <Press onPress={onPress} label={label} testID={testID}
-      style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", backgroundColor: tone === "glass" ? "rgba(255,250,240,0.92)" : theme.surface,
-        borderWidth: tone === "glass" ? 0 : 1, borderColor: theme.line }}>
+      style={{ width: 44, height: 44, ...leaf(16), alignItems: "center", backgroundColor: tone === "glass" ? "rgba(255,255,255,0.94)" : theme.surfaceAlt }}>
       {children}
     </Press>
   );
@@ -72,26 +101,30 @@ export function Chip({ label, selected, onPress, testID }: { label: string; sele
   const theme = useUITheme();
   return (
     <Press onPress={onPress} label={label} selected={selected} testID={testID}
-      style={{ minHeight: 40, borderRadius: 999, paddingHorizontal: 14, borderWidth: 1, borderColor: selected ? theme.brand : theme.line,
+      style={{ minHeight: 44, ...leaf(round.button), paddingHorizontal: 14, borderWidth: 1, borderColor: selected ? theme.brand : theme.line,
         backgroundColor: selected ? theme.brand : theme.surface }}>
       <T size={14} bold={selected} color={selected ? theme.onBrand : theme.ink} numberOfLines={1}>{label}</T>
     </Press>
   );
 }
 
-export function SearchField({ value, onChange, placeholder, testID }: { value: string; onChange: (v: string) => void; placeholder: string; testID?: string }) {
+export function SearchField({ value, onChange, placeholder, testID, submit, take }: { value: string; onChange: (v: string) => void; placeholder: string; testID?: string; submit?: () => void;
+  /** She was typing in another page's field when this one took its place: the keyboard stays up. */ take?: boolean }) {
   const theme = useUITheme();
   const [focused, setFocused] = useState(false);
+  const field = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [first] = useState(take);
+  useLayoutEffect(() => { if (first) field.current?.focus(); }, [first]);
   return (
-    <View style={[rtlRow, { gap: 8, minHeight: 48, borderRadius: 999, paddingHorizontal: 14, backgroundColor: theme.surface,
-      borderWidth: focused ? 2 : 1, borderColor: focused ? theme.brand : theme.line }]}>
+    <View style={[rtlRow, { gap: 8, height: 48, ...leaf(round.field), paddingHorizontal: focused ? 12 : 13, backgroundColor: theme.surfaceAlt,
+      borderWidth: focused ? 2 : 1, borderColor: focused ? theme.brand : theme.surfaceAlt }]}>
       <Search size={20} color={theme.inkSoft} />
-      <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={theme.inkSoft} testID={testID}
-        accessibilityLabel={placeholder} returnKeyType="search" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      <TextInput ref={field} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={theme.inkSoft} testID={testID}
+        accessibilityLabel={placeholder} returnKeyType="search" enterKeyHint="search" autoCorrect={false} onSubmitEditing={submit} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         style={{ flex: 1, minWidth: 0, width: "100%", minHeight: 44, fontSize: 16, color: theme.ink, textAlign: "right", writingDirection: "rtl",
           fontFamily: theme.font.regular, outlineStyle: "none" } as never} />
-      {!!value && <Pressable onPress={() => onChange("")} accessibilityRole="button" accessibilityLabel="مسح البحث" hitSlop={10}
-        style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+      {!!value && <Pressable onPress={() => onChange("")} accessibilityRole="button" accessibilityLabel="مسح البحث"
+        style={{ width: 44, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center" }}>
         <X size={18} color={theme.inkSoft} />
       </Pressable>}
     </View>

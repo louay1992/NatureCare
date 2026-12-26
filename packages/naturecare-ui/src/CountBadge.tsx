@@ -14,9 +14,10 @@ import { T, digits } from "./internal";
 const pop = Easing.bezier(0.34, 1.56, 0.64, 1);
 const ARABIC = "٠١٢٣٤٥٦٧٨٩";
 
-/** `tone` "gold" sits on a filled brand surface (a count on the main button), where a brand badge would vanish. */
+/** `tone` "gold" sits on a filled brand surface (a count on the main button), where a brand badge would vanish; "danger" is
+ *  the bell's, as in the marketer's and the supervisor's apps. */
 export function CountBadge({ count, style, testID, tone = "brand", numerals = "latin" }: {
-  count: number; style?: StyleProp<ViewStyle>; testID?: string; tone?: "brand" | "gold";
+  count: number; style?: StyleProp<ViewStyle>; testID?: string; tone?: "brand" | "gold" | "danger";
   /** The figures' script: Latin (the default) or the customer app's Arabic-Indic. */
   numerals?: "latin" | "arabic";
 }) {
@@ -33,7 +34,7 @@ export function CountBadge({ count, style, testID, tone = "brand", numerals = "l
   }, [count, reduced, scale]);
   const style2 = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   if (count <= 0) return null;
-  const fill = tone === "gold" ? theme.gold : theme.brandFill ?? theme.brand;
+  const fill = tone === "gold" ? theme.gold : tone === "danger" ? theme.danger : theme.brandFill ?? theme.brand;
   const ink = tone === "gold" ? theme.onGold ?? "#14301f" : theme.onBrand;
   const figure = numerals === "arabic" ? digits(count).replace(/[0-9]/g, (d) => ARABIC[Number(d)]) : digits(count);
   return (

@@ -22,11 +22,18 @@ test("screens swap with an exit, and data arriving cross-fades", () => {
   assert.doesNotMatch(app, /<ScreenTransition/);
 });
 
-test("Back returns to the same place in her store", () => {
-  const store = read("src/screens/StoreScreen.tsx");
-  assert.match(store, /const scrolls = new Map<string, number>\(\);/);
-  assert.match(store, /onScroll=\{\(e\) => scrolls\.set\(scrollKey, e\.nativeEvent\.contentOffset\.y\)\}/);
-  assert.match(store, /restoreScroll \? scrolls\.get\(scrollKey\) \?\? 0 : 0/);
+test("Back, and a tab, return to the same place in her store", () => {
+  const app = read("App.tsx"), page = read("src/scroll.tsx");
+  assert.match(app, /const returns = \(step: Step, from: Route \| null, route: Route\) => step !== "forward" \|\| \(!!from && isRoot\(from\) && isRoot\(route\)\);/);
+  assert.match(page, /const places = new Map<string, number>\(\);/);
+  assert.match(page, /useState\(\(\) => \(restore \? placeOf\(place\) : 0\)\)/);
+  assert.match(page, /const y = restore \? placeOf\(place\) : 0;/, "and another view of the same page too");
+});
+
+test("from one tab to another there is no way in or out, and a picture that travels keeps its line", () => {
+  const app = read("App.tsx");
+  assert.match(app, /if \(from && isRoot\(from\) && isRoot\(route\)\) return "fade";/);
+  assert.match(app, /if \(id && hasPicture\(id\)\) return "fade";/);
 });
 
 test("the front door assembles its logo once a session, and its content follows at once", () => {
@@ -36,19 +43,21 @@ test("the front door assembles its logo once a session, and its content follows 
   assert.match(home, /useArrival\(120 \+ i \* duration\.stagger, 8, arrives\)/);
 });
 
-test("the slow line fades into a slot reserved between the search block and the tiles, so nothing moves", () => {
+test("the slow line takes the categories' own place, so nothing under it moves", () => {
   const states = read("src/screens/StateScreens.tsx");
-  const slot = states.indexOf('<View style={{ minHeight: SLOW_SLOT, justifyContent: "center" }} testID="store-slow-slot">{slow && <SlowLine />}</View>');
+  const slot = states.indexOf('<View style={{ minHeight: SLOW_SLOT, justifyContent: "center" }} testID="store-slow-slot">{slow ? <SlowLine /> : <Rail />}</View>');
   assert.ok(slot > 0, "the slot is always there, and the line appears inside it");
-  assert.ok(slot > states.indexOf("<SkeletonBlock height={48} radius={999} />"), "after the search block");
-  assert.ok(slot < states.indexOf("[0, 1, 2, 3].map"), "before the tiles, so it shows without scrolling");
-  assert.match(states, /const SLOW_SLOT = 88;/);
+  assert.ok(slot > states.indexOf("height: SEARCH"), "after the search");
+  assert.ok(slot < states.indexOf("Array.from({ length: columns * 2 }"), "before the tiles, so it shows without scrolling");
+  assert.match(states, /const SLOW_SLOT = 118;/);
+  assert.match(read("src/CategoryRail.tsx"), /const TILE = 64;\nexport const RAIL = TILE \+ 6 \+ 36 \+ 12;/, "the same height as what replaces it");
   assert.match(states, /const arrival = useArrival\(0, 0\);/, "a fade in place: no rise");
-  assert.doesNotMatch(states, /\{slow && <View/, "the old line that pushed the tiles is gone");
 });
 
 test("the cart closes behind the checkout, and the sign-in steps move", () => {
-  assert.match(read("App.tsx"), /<CartSheet open=\{route\.kind !== "checkout" && !!route\.view\.cart\}/);
+  assert.match(read("App.tsx"), /const viewOf = \(route: InStore\): StoreView \| undefined => \(route\.kind === "store" \|\| route\.kind === "product" \? route\.view : undefined\);/, "a checkout has no cart open");
+  assert.match(read("App.tsx"), /const cartOpen = !!routeView\?\.cart;/);
+  assert.match(read("App.tsx"), /<CartSheet open=\{cartOpen\}/);
   const sign = read("src/SignInSheet.tsx");
   assert.match(sign, /<ScreenTransition key=\{visit\} kind=\{stepMove\} transitionKey=\{step\.kind\} fill=\{false\} initial=\{false\} duration=\{duration\.enter\}>/);
 });

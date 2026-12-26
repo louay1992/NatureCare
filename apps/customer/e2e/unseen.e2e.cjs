@@ -10,6 +10,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
+const { add: addHere } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -91,10 +92,10 @@ async function choose(area, on = page) {
 /** Into the checkout as she does it, from the store, so Back leads there. */
 async function toCheckout(code = ready.stores.rana) {
   await page.goto(`${BASE}/s/${code}/p/${ROSE}`);
-  await id("product-add").click();
+  await addHere(page);
   await page.waitForTimeout(900);
   await page.goto(`${BASE}/s/${code}`);
-  await id("cart-bar").click();
+  await id("tab-cart").click();
   await id("cart-checkout").click();
   await id("checkout").waitFor();
 }
@@ -135,10 +136,10 @@ hers("back in the store while her order is on its way: she is told it arrived, i
   const answer = await hold();
   await id("checkout-back").click();
   await id(`tile-${OIL}`).first().click();
-  await id("product-add").click();
+  await addHere(page);
   await page.waitForTimeout(1800); // her cart is saved to her account, over the order's own change of it
   answer();
-  await page.getByText(/وصل طلبك رقم/).waitFor();
+  await page.getByText(/استلمنا طلبك رقم/).waitFor();
   await shot("390-arrived-in-store");
   await page.waitForTimeout(1500);
   assert.deepEqual(await cart(ready.stores.sara), [OIL]);
@@ -158,9 +159,9 @@ hers("a product added just before the answer comes stays in her cart", async () 
   const answer = await hold();
   await id("checkout-back").click();
   await id(`tile-${OIL}`).first().click();
-  await id("product-add").click();
+  await addHere(page);
   answer();
-  await page.getByText(/وصل طلبك رقم/).waitFor();
+  await page.getByText(/استلمنا طلبك رقم/).waitFor();
   await page.waitForTimeout(1800);
   assert.deepEqual(await cart(ready.stores.sara), [OIL]);
   // Her account holds the same: emptied on this device, it comes back from there.
@@ -176,9 +177,9 @@ hers("on «طلباتي» when the answer comes: her next checkout shows that or
   const n = await orders();
   const answer = await hold();
   await id("checkout-back").click();
-  await id("store-orders").click();
+  await id("tab-orders").click();
   await id("orders").first().waitFor();
-  await id("store-orders").waitFor({ state: "detached" });
+  await id("store-cover").waitFor({ state: "detached" });
   answer();
   await page.waitForFunction(() => Object.entries(localStorage).some(([k, v]) => k.includes(".attempt.") && v.includes('"answered"')));
   await page.goto(`${BASE}/s/${ready.stores.rana}/checkout`);
@@ -287,7 +288,7 @@ shared("a store left open by the first person: what the next one adds there join
   await page.waitForTimeout(900);
   const store = await context.newPage();
   await store.goto(`${BASE}/s/${ready.stores.sara}`);
-  await id("cart-bar", store).waitFor();
+  await id("tab-cart", store).waitFor();
   await store.waitForTimeout(1200);
   await page.bringToFront();
   await id("checkout-sign-out").click();
@@ -296,7 +297,7 @@ shared("a store left open by the first person: what the next one adds there join
   await page.waitForTimeout(1200);
   await store.bringToFront();
   await id(`tile-${OIL}`, store).first().click();
-  await id("product-add", store).click();
+  await addHere(store);
   await store.waitForTimeout(2000);
   assert.deepEqual(await cart(ready.stores.sara), [OIL]);
   await page.evaluate((c) => localStorage.removeItem(`naturecare.customer.cart.${c}`), ready.stores.sara);
@@ -314,7 +315,7 @@ hers("the answer comes as the page slides away: she is told in the store", async
     await page.evaluate(() => document.querySelector('[data-testid="checkout-back"]').click());
     await page.waitForTimeout(gap);
     answer();
-    await page.getByText(/وصل طلبك رقم/).waitFor();
+    await page.getByText(/استلمنا طلبك رقم/).waitFor();
     await page.waitForTimeout(1200);
     assert.deepEqual(await cart(ready.stores.sara), []);
     assert.equal(await unseen(), "");
@@ -356,7 +357,7 @@ hers("the answer comes while she is in another app: she is told when she is back
   await page.waitForTimeout(5000);
   assert.notEqual(await unseen(), "", "kept until she has seen it");
   await page.evaluate(() => { delete document.visibilityState; document.dispatchEvent(new Event("visibilitychange")); });
-  await page.getByText(/وصل طلبك رقم/).waitFor();
+  await page.getByText(/استلمنا طلبك رقم/).waitFor();
   await page.waitForTimeout(800);
   assert.equal(await unseen(), "");
 });
@@ -370,7 +371,7 @@ hers("a product added right after an order, before her account is read again, st
   await id("checkout-done").waitFor();
   await id("checkout-done-back").click();
   await id(`tile-${OIL}`).first().click();
-  await id("product-add").click();
+  await addHere(page);
   await page.waitForTimeout(7000);
   assert.deepEqual(await cart(ready.stores.sara), [OIL]);
 });
@@ -410,12 +411,12 @@ const counts = () => page.evaluate((c) => (JSON.parse(localStorage.getItem(`natu
 async function raiseAndLower(wait) {
   await context.route("**/rpc/**", async (r) => { await new Promise((go) => setTimeout(go, 1200)); await r.continue(); });
   await page.goto(`${BASE}/s/${ready.stores.sara}?cart`);
-  await page.getByRole("button", { name: /^زيادة عدد/ }).first().waitFor();
+  await page.getByRole("button", { name: /^زد عدد/ }).first().waitFor();
   await page.waitForTimeout(4500);
-  await page.getByRole("button", { name: /^زيادة عدد/ }).first().click();
+  await page.getByRole("button", { name: /^زد عدد/ }).first().click();
   await page.waitForTimeout(wait);
   assert.deepEqual(await counts(), [2]);
-  await page.getByRole("button", { name: /^إنقاص عدد/ }).first().click();
+  await page.getByRole("button", { name: /^أنقص عدد/ }).first().click();
   await page.waitForTimeout(9000);
   assert.deepEqual(await counts(), [1]);
   await context.unroute("**/rpc/**");
@@ -430,9 +431,9 @@ hers("a save that landed unheard: the count she lowers after it stays lowered", 
   await page.goto(`${BASE}/s/${ready.stores.sara}?cart`);
   await page.waitForTimeout(1800);
   await page.route("**/rpc/customer_cart_save", async (r) => { await r.fetch(); await r.abort("failed"); }, { times: 1 });
-  await page.getByRole("button", { name: /^زيادة عدد/ }).first().click();
+  await page.getByRole("button", { name: /^زد عدد/ }).first().click();
   await page.waitForTimeout(1800);
-  await page.getByRole("button", { name: /^إنقاص عدد/ }).first().click();
+  await page.getByRole("button", { name: /^أنقص عدد/ }).first().click();
   await page.waitForTimeout(3500);
   assert.deepEqual(await held(page), [[[ROSE, 1]], [[ROSE, 1]]]);
 });
@@ -444,9 +445,9 @@ hers("signed out and in again as herself before a slow save is answered: her acc
   await page.waitForTimeout(1500);
   const landed = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/rpc/customer_cart_save"));
   await page.route("**/rpc/customer_cart_save", async (r) => { const answer = await r.fetch(); await new Promise((go) => setTimeout(go, 9000)); await r.fulfill({ response: answer }); }, { times: 1 });
-  await id("product-add").click();
+  await addHere(page);
   await page.waitForTimeout(1200);
-  if (!await id("cart-checkout").isVisible()) { await id("product-back").click(); await id("cart-bar").click(); }
+  if (!await id("cart-checkout").isVisible()) { await id("product-back").click(); await id("tab-cart").click(); }
   await id("cart-checkout").click();
   await id("checkout-sign-out").click();
   await id("checkout-open-sign-in").click();
@@ -465,7 +466,7 @@ hers("a product her device had no room to keep stays on her account", async () =
   await page.goto(`${BASE}/s/${ready.stores.sara}/p/${OIL}`);
   await page.evaluate(() => { sessionStorage.full = "1"; });
   await page.waitForTimeout(1500);
-  await id("product-add").click();
+  await addHere(page);
   await page.waitForTimeout(2500);
   await page.reload();
   await page.waitForTimeout(3000);
@@ -497,7 +498,7 @@ shared("the same with the store open in a second tab", async () => {
   await toCheckout(ready.stores.sara);
   const second = await context.newPage();
   await second.goto(`${BASE}/s/${ready.stores.sara}`);
-  await id("cart-bar", second).waitFor();
+  await id("tab-cart", second).waitFor();
   await second.waitForTimeout(1200);
   await page.bringToFront();
   await raiseAndLower(2200);
@@ -508,7 +509,7 @@ shared("two tabs: what one ordered does not come back when she adds a product in
   await toCheckout(ready.stores.sara);
   const store = await context.newPage();
   await store.goto(`${BASE}/s/${ready.stores.sara}`);
-  await id("cart-bar", store).waitFor();
+  await id("tab-cart", store).waitFor();
   await store.waitForTimeout(1200);
   await page.bringToFront();
   await filled();
@@ -517,7 +518,7 @@ shared("two tabs: what one ordered does not come back when she adds a product in
   await page.waitForTimeout(1200);
   await store.bringToFront();
   await id(`tile-${OIL}`, store).first().click();
-  await id("product-add", store).click();
+  await addHere(store);
   await store.waitForTimeout(2500);
   assert.deepEqual(await cart(ready.stores.sara), [OIL]);
   await store.evaluate((c) => localStorage.removeItem(`naturecare.customer.cart.${c}`), ready.stores.sara);
@@ -537,8 +538,8 @@ const held = async (on) => {
 };
 const add = async (product, on = page) => {
   if (!new URL(on.url()).pathname.endsWith(ready.stores.sara)) await on.goto(`${BASE}/s/${ready.stores.sara}`);
-  await id(`tile-${product}`, on).first().click();
-  await id("product-add", on).click();
+  await id(`tile-${product}`, on).or(id(`pin-${product}`, on)).first().click(); // a recommended product stands on her shelf of them
+  await addHere(on);
 };
 /** The store in two tabs, one rose in her cart. */
 async function twoTabs() {
@@ -548,7 +549,7 @@ async function twoTabs() {
   await page.waitForTimeout(1500);
   const second = await context.newPage();
   await second.goto(`${BASE}/s/${ready.stores.sara}`);
-  await id("cart-bar", second).waitFor();
+  await id("tab-cart", second).waitFor();
   await second.waitForTimeout(1500);
   await page.bringToFront();
   return second;
@@ -557,7 +558,7 @@ const loseSave = () => page.route("**/rpc/customer_cart_save", (r) => r.abort("f
 
 shared("a product added in one tab while her order leaves from the other on a slow line stays, on the device and her account", async () => {
   const second = await twoTabs();
-  if (!await id("cart-checkout").isVisible()) await id("cart-bar").click();
+  if (!await id("cart-checkout").isVisible()) await id("tab-cart").click();
   await id("cart-checkout").click();
   await filled();
   const n = await orders();
@@ -593,7 +594,7 @@ shared("a product one tab could not save, or had no time to, is saved by the oth
   await second.waitForTimeout(4000);
   assert.deepEqual(await held(second), [[[ROSE, 3]], [[ROSE, 3]]], "a removal that was not saved");
   await page.goto(`${BASE}/s/${ready.stores.sara}/p/${OIL}`);
-  await id("product-add").click();
+  await addHere(page);
   await page.waitForTimeout(150);
   await page.close();
   await second.waitForTimeout(3500);
@@ -620,7 +621,7 @@ shared("two tabs that read the store at different prices do not write the cart b
   try {
     await page.evaluate(() => { window.writes = 0; window.addEventListener("storage", (e) => { if (String(e.key).includes(".cart.")) window.writes += 1; }); });
     await later.goto(`${BASE}/s/${ready.stores.sara}`);
-    await id("cart-bar", later).waitFor();
+    await id("tab-cart", later).waitFor();
     await later.waitForTimeout(3000);
     assert.ok(await page.evaluate(() => window.writes) <= 3);
     assert.deepEqual(await cart(ready.stores.sara), [ROSE]);

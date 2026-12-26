@@ -1,11 +1,16 @@
 // The customer store's service worker (phase 4.3b), served at /sw.js with scope "/" and Cache-Control: no-cache
-// (scripts/finish-web.cjs). It does one thing: her order notifications (web push, src/push.web.ts).
+// (scripts/finish-web.cjs). Two things: her order notifications (web push, src/push.web.ts), and the store's own page
+// without a network.
 //
 // - push: shows the notification the server sent ({title:'NatureCare', body:'تحديث على طلبك', tag, url:'/orders/<id>'},
 //   supabase/functions/customer-push). The lock-screen line says nothing of the order; a message that cannot be read
 //   still shows the same neutral line, because a browser revokes a subscription whose pushes show nothing.
 // - notificationclick: focuses a window of the store already open and takes it to the order, or opens one there.
-// - No fetch handler and no cache: the store loads from the network exactly as without a worker.
+// - fetch: only this site's page and its files. A page is asked of the network first, so a new version arrives by itself
+//   at the next opening and never under her hand; without a network the last page is given, under one name whatever the
+//   address was. Files with their hash in the name never change and come from the device. Prices, orders, messages and
+//   pictures live on other addresses and are never touched here: what the store shows without a network is its own
+//   dated copy (src/shelf.web.ts), said as such.
 "use strict";
 
 const PUSH_ICON = "/icons/icon-192.png";
@@ -15,6 +20,56 @@ const OPEN = "naturecare:open";
 
 self.addEventListener("install", () => { self.skipWaiting(); });
 self.addEventListener("activate", (event) => { event.waitUntil(self.clients.claim()); });
+
+const SHELL = "naturecare-shell-1", PAGE = "/index.html", MOST_FILES = 60;
+const lasting = (path) => path.startsWith("/_expo/static/") || path.startsWith("/assets/");
+async function trim(cache) {
+  const files = (await cache.keys()).filter((request) => lasting(new URL(request.url).pathname));
+  await Promise.all(files.slice(0, Math.max(0, files.length - MOST_FILES)).map((request) => cache.delete(request)));
+}
+async function shellPage(event) {
+  const cache = await caches.open(SHELL);
+  try {
+    const answer = await fetch(event.request);
+    if (answer.ok && !answer.redirected && (answer.headers.get("content-type") || "").includes("text/html")) event.waitUntil(cache.put(PAGE, answer.clone()));
+    return answer;
+  } catch (problem) {
+    const kept = await cache.match(PAGE);
+    if (kept) return kept;
+    throw problem;
+  }
+}
+async function shellFile(event) {
+  const cache = await caches.open(SHELL), kept = await cache.match(event.request, { ignoreVary: true });
+  if (kept) return kept;
+  const answer = await fetch(event.request);
+  // An address that no longer exists is answered with the page itself (_redirects): never kept as a file.
+  if (answer.ok && !(answer.headers.get("content-type") || "").includes("text/html")) event.waitUntil(cache.put(event.request, answer.clone()).then(() => trim(cache)));
+  return answer;
+}
+// The page that brought the worker loaded its files before it: they are asked for once more (from the browser's own copy).
+self.addEventListener("message", (event) => {
+  const files = event.data && event.data.type === "naturecare:keep" && Array.isArray(event.data.files) ? event.data.files.slice(0, MOST_FILES) : null;
+  if (!files) return;
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL);
+    const page = await fetch("/", { cache: "no-cache" }).catch(() => null);
+    if (page && page.ok) await cache.put(PAGE, page);
+    await Promise.all(files.filter((path) => typeof path === "string" && lasting(path)).map(async (path) => {
+      if (await cache.match(path)) return;
+      const answer = await fetch(path).catch(() => null);
+      if (answer && answer.ok && !(answer.headers.get("content-type") || "").includes("text/html")) await cache.put(path, answer);
+    }));
+  })());
+});
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (request.mode === "navigate") event.respondWith(shellPage(event));
+  else if (lasting(url.pathname)) event.respondWith(shellFile(event));
+});
 
 /** A path of this store only (the server's /orders/<id>), else «طلباتي». */
 function pushLink(value) {

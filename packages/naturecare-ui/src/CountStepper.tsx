@@ -72,7 +72,7 @@ export function CountStepper({ value, min, max, onChange, label, unit, disabled 
               onFocus={() => { setFocused(true); onFocus?.(); }} onBlur={() => setFocused(false)}
               keyboardType="number-pad" inputMode="numeric" maxLength={5} selectTextOnFocus returnKeyType="done"
               accessibilityLabel={label} accessibilityHint={`من ${min} إلى ${max}`} maxFontSizeMultiplier={1.25}
-              style={{ height: 58, padding: 0, textAlign: "center", color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? undefined : "700",
+              style={{ height: 58, padding: 0, textAlign: "center", color: theme.ink, fontFamily: theme.font.bold, fontWeight: theme.font.bold ? theme.font.boldWeight : "700",
                 fontSize: px(26), fontVariant: ["tabular-nums"], writingDirection: "ltr" }} />
           </Animated.View>
         </View>

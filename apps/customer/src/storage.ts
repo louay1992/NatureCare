@@ -5,6 +5,9 @@ import { answeredAttempt, attemptAfterSignOut, keepAttempt, lostAmong, readAttem
 
 const PREFIX = "naturecare.customer.";
 
+/** What she is writing to a store's seller and what left without an answer: one place for each account («guest» before she
+ *  signs in), so nobody finds another's words. */
+export const chatStorageKey = (code: string, who: string) => `${PREFIX}chat.${code}.${who}`;
 export const cartStorageKey = (code: string) => `${PREFIX}cart.${code}`;
 /** An order sent from this store by this account that she has not seen placed yet (checkout.ts, SentAttempt): one place for
  *  each account, so the next person's order never takes it. */
@@ -86,7 +89,7 @@ export async function answerAttempt(code: string, user: string, key: string, ord
 }
 
 /** Signing out leaves nothing of her account on the device: every store's cart goes (the next person starts empty, and
- *  her carts wait on her account), and so does what was kept of her orders. An order she has not seen placed leaves only
+ *  her carts wait on her account), and so do what was kept of her orders and notifications and every message not sent yet. An order she has not seen placed leaves only
  *  what asking about it takes (checkout.ts, attemptAfterSignOut). */
 export const forgetCarts = () => steps(async () => {
   try {
@@ -95,7 +98,8 @@ export const forgetCarts = () => steps(async () => {
       const bare = attemptAfterSignOut(await load(key));
       await (bare ? save(key, bare) : forget(key));
     }
-    for (const key of [...unkept.keys()]) if (key.startsWith(`${PREFIX}cart.`) || key.startsWith(`${PREFIX}orders.`)) unkept.delete(key);
-    await AsyncStorage.multiRemove(keys.filter((k) => k.startsWith(`${PREFIX}cart.`) || k.startsWith(`${PREFIX}orders.`)));
+    const hers = (key: string) => ["cart.", "orders.", "chat.", "notices."].some((part) => key.startsWith(PREFIX + part));
+    for (const key of [...unkept.keys()]) if (hers(key)) unkept.delete(key);
+    await AsyncStorage.multiRemove(keys.filter(hers));
   } catch { /* storage blocked: nothing kept to forget */ }
 });

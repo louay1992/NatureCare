@@ -30,7 +30,9 @@ after(async()=>{if(shared)await (await shared).db.close();});
 const json=JSON.stringify;
 let next=700;
 const fresh=()=>id(++next);
-const silent=(sent,label)=>assert.doesNotMatch(json(sent),/Rose|Oil|Sami|Lina|Adel|0933|0944|W1|W2/,label);
+// A numeric revision is a time in milliseconds and may contain 0933 or 0944 by chance; anything else is checked.
+const untimed=(key,value)=>key==='revision'&&typeof value==='number'?0:value;
+const silent=(sent,label)=>assert.doesNotMatch(json(sent,untimed),/Rose|Oil|Sami|Lina|Adel|0933|0944|W1|W2/,label);
 
 test('each section is received by the accounts that may read it, the home by the full administration alone; nobody sends',async()=>{
  const c=await live();

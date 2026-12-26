@@ -93,7 +93,9 @@ export type NoticeTarget =
   | { kind: "ads" }
   | { kind: "ads_pages" }
   /** Her showcase (20261215170000): products left unpublished for want of a profit. */
-  | { kind: "showcase" };
+  | { kind: "showcase" }
+  /** A customer wrote to her store (20261227103000): that conversation. */
+  | { kind: "customerChat"; room?: string };
 
 /** Where a notice leads. Ad destinations only when «إعلاناتي» is open to her account (`ads`). */
 export function noticeTarget(notice: Notice, { ads = false }: { ads?: boolean } = {}): NoticeTarget | undefined {
@@ -116,6 +118,7 @@ export function noticeTarget(notice: Notice, { ads = false }: { ads?: boolean } 
       applicant: notice.team_id && notice.team_route === "requests" ? notice.applicant_id ?? undefined : undefined };
   }
   if (notice.kind === "system" && notice.target === "showcase") return { kind: "showcase" };
+  if (notice.kind === "system" && notice.target === "customer_chat") return { kind: "customerChat", room: notice.customer_room ?? undefined };
   if (!ads || notice.kind !== "system") return undefined;
   if (notice.target === "ads_campaign" && notice.ads_campaign_id) {
     return { kind: "ads_campaign", campaign: notice.ads_campaign_id, quote: notice.ads_quote_id ?? undefined, version: notice.ads_quote_version ?? undefined };
@@ -138,6 +141,7 @@ export function noticeActionLabel(target: NoticeTarget | undefined, notice: Noti
     case "pickup": return "فتح طلب القبض";
     case "product": return "فتح المنتج والتحقق من التوفّر";
     case "showcase": return "فتح معرض الزبائن";
+    case "customerChat": return "فتح المحادثة";
     default: return "فتح التفاصيل";
   }
 }

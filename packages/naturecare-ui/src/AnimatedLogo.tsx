@@ -8,6 +8,9 @@
 // `variant` (save | fetch | done) reuses the same flower for short, purposeful states: "save" pulses its three rings in
 // turn while the flower turns, "fetch" dims and restores the outer leaves, "done" gathers the flower into a drawn green
 // check. A variant ignores `mode` and `image`.
+// An app whose theme brings its own artwork (`theme.logo`) opens that artwork the same way: its three rings are pictures
+// that lie over each other exactly, so the flower ends as the very picture the header shows. The assembly waits for the
+// three to arrive, never longer than RINGS_WAIT: after that the whole mark simply stands there.
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Image, type ImageSourcePropType } from "react-native";
 import Svg, { Defs, Path, RadialGradient, Stop } from "react-native-svg";
@@ -15,7 +18,7 @@ import { FLOWER_PIECE_CENTRES, FLOWER_PIECES, FLOWER_RELIEF, FLOWER_VIEWBOX, flo
 import { duration, ease, native } from "./motion";
 import { landRun } from "./readableFade";
 import { StateGlyph } from "./StateGlyph";
-import { useReduceMotion } from "./theme";
+import { useReduceMotion, useUITheme } from "./theme";
 
 /** The flower's three rings, by each piece's distance from the centre: the heart, the inner leaves, the outer leaves. */
 const RINGS: readonly (readonly number[])[] = (() => {
@@ -34,6 +37,8 @@ export const logoIntro = { heartAfter: 0, heart: 420, innerAfter: 240, inner: 48
 const INTRO_END = Math.max(logoIntro.heartAfter + logoIntro.heart, logoIntro.innerAfter + logoIntro.inner, logoIntro.outerAfter + logoIntro.outer);
 /** The hand-over to the app's logo fits the whole brand moment in duration.brand (1240 + 160 = 1400 ms). */
 export const LOGO_HANDOVER = duration.brand - INTRO_END;
+/** How long the assembly waits for an artwork's three rings (ms). */
+export const RINGS_WAIT = 700;
 /** The places (`once` keys) whose assembly already played in this session: the JavaScript module's lifetime. */
 const played = new Set<string>();
 
@@ -72,6 +77,19 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
   // a mode or image change) draws the settled mark, or breathes in "wait", and never assembles again.
   const assembled = useRef(false);
   const atRest = still || !assemble;
+  const art = useUITheme().logo;
+  const ringArt = art && (size <= 48 && art.small ? art.small : art.rings);
+  // The heart's picture lies over the others, as in the artwork; the traced pieces never meet, so their order is free.
+  // The rings are drawn where they move on their own: an assembly, or a variant. Everything else is the one picture.
+  const [rings, setRings] = useState<"waiting" | "here" | "late">(art && !variant && !atRest ? "waiting" : "here");
+  const landed = useRef(0);
+  useEffect(() => {
+    if (rings !== "waiting") return;
+    const timer = setTimeout(() => setRings("late"), RINGS_WAIT);
+    return () => clearTimeout(timer);
+  }, [rings]);
+  const ringLanded = () => { landed.current += 1; if (landed.current === RINGS.length) setRings((now) => (now === "waiting" ? "here" : now)); };
+  const whole = !!art && !variant && (rings === "late" || (atRest && !assembled.current));
   const m = logoVariantMotion;
   const grow = useMemo(() => RINGS.map(() => new Animated.Value(atRest ? 1 : 0)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const pulse = useMemo(() => RINGS.map(() => new Animated.Value(0)), []);
@@ -131,6 +149,8 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
       loop.start();
       return () => { loop?.stop(); all.forEach(v => v.stopAnimation()); };
     }
+    if (rings === "waiting" && !still) return;
+    if (rings === "late") assembled.current = true;
     if (still || !assemble || assembled.current) {
       [unfold, ...grow].forEach(v => v.setValue(1));
       handover.setValue(image ? 1 : 0); turn.setValue(0); breathe.setValue(0);
@@ -160,7 +180,7 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
       loop.start();
     }, INTRO_END + (image ? LOGO_HANDOVER : 0));
     return () => { leave(); loop?.stop(); all.forEach(v => v.stopAnimation()); };
-  }, [still, assemble, mode, image, variant, m, unfold, dim, gather, checkIn, handover, turn, breathe, grow, pulse]);
+  }, [still, assemble, rings, mode, image, variant, m, unfold, dim, gather, checkIn, handover, turn, breathe, grow, pulse]);
 
   const flowerOpacity = variant === "done" ? gather.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })
     : image ? handover.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : 1;
@@ -181,7 +201,7 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
       importantForAccessibility={label ? "yes" : "no-hide-descendants"} accessibilityElementsHidden={!label}
       style={{ width: size, height: size, transform: [{ scale: breath }] }}>
       <Animated.View style={[fill, { opacity: flowerOpacity, transform: [{ scale: flowerScale }, { rotate: spin }] }]}>
-        {RINGS.map((pieces, g) => (
+        {whole ? <Image source={art.mark} accessible={false} alt="" fadeDuration={0} style={fill} /> : (art ? [2, 1, 0] : [0, 1, 2]).map((g) => (
           <Animated.View key={g} style={[fill, {
             opacity: g === 2 ? Animated.multiply(grow[g], dim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.35] })) : grow[g],
             transform: [
@@ -190,7 +210,7 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
               { scale: pulse[g].interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) },
               { scale: gather.interpolate({ inputRange: [0, 1], outputRange: [1, 0.6] }) },
             ] }]}>
-            <Svg width={size} height={size} viewBox={FLOWER_VIEWBOX}>
+            {ringArt ? <Image source={ringArt[g]} accessible={false} alt="" fadeDuration={0} onLoad={ringLanded} onError={() => setRings("late")} style={fill} /> : <Svg width={size} height={size} viewBox={FLOWER_VIEWBOX}>
               <Defs>
                 {/* Each piece's dome, fitted to the piece itself (Flower.tsx): lit at its crest, deepening to its edge. */}
                 <RadialGradient id={`${ids}dome${g}`} cx="0.5" cy="0.5" r="0.62">
@@ -199,8 +219,8 @@ export function AnimatedLogo({ size = 120, mode = "intro", image, active = true,
                   <Stop offset="1" stopColor={FLOWER_RELIEF.edge} />
                 </RadialGradient>
               </Defs>
-              {pieces.map((i) => <Path key={i} d={FLOWER_PIECES[i]} transform={at(i)} fill={`url(#${ids}dome${g})`} />)}
-            </Svg>
+              {RINGS[g].map((i) => <Path key={i} d={FLOWER_PIECES[i]} transform={at(i)} fill={`url(#${ids}dome${g})`} />)}
+            </Svg>}
           </Animated.View>
         ))}
       </Animated.View>

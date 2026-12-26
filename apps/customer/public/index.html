@@ -3,13 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#0f4a2b" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="description" content="معرض منتجات NatureCare الطبيعية" />
     <!-- Installable (public/manifest.webmanifest): on iPhone the store's notifications reach only the home-screen app. -->
     <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // Before the app itself: Chromium's install offer is kept for the store's own button (src/install.ts), and an
+      // iPhone's icon added from a store opens that store (src/install.ts, manifestFor).
+      addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.ncInstall = e; dispatchEvent(new Event("naturecare:installable")); });
+      if ((/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) && location.pathname.indexOf("/s/") === 0)
+        document.querySelector('link[rel="manifest"]').setAttribute("href", "/manifest-ios.webmanifest");
+    </script>
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -18,13 +25,40 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>NatureCare</title>
     <style id="expo-reset">
+      /* A bold line asks for weight 700 for its Latin letters; the Arabic bold face is already bold, so never thicken it. */
+      html { font-synthesis: none; }
       html, body { height: 100%; }
       body { overflow: hidden; margin: 0; background: #ecf0e5; }
       #root { display: flex; height: 100%; flex: 1; }
+      /* What stands here until the app does (App.tsx takes it away): the store's own page before its words, at the
+         measures of StateScreens.tsx (StoreLoading), so nothing moves when it arrives. Any other address: the name alone. */
+      #nc-wait { position: fixed; inset: 0; z-index: 10; background: #fff; overflow: hidden; direction: rtl; }
+      #nc-wait i { display: block; background: #f2f5ec; border-radius: 14px; }
+      #nc-wait b { font: 700 18px/22px "Playfair Display", Georgia, serif; color: #0f4a2b; direction: ltr; }
+      #nc-wait .p { max-width: 1180px; box-sizing: border-box; margin: 0 auto; padding: 0 16px; }
+      #nc-wait .h { height: 60px; display: flex; align-items: center; gap: 10px; }
+      #nc-wait .c { height: 118px; display: flex; align-items: center; gap: 12px; overflow: hidden; }
+      #nc-wait .g { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 44px; }
+      #nc-wait .g i { aspect-ratio: 1; border-radius: 18px 18px 18px 6px; }
+      #nc-wait .n { display: none; height: 100%; align-items: center; justify-content: center; }
+      #nc-wait.door .p { display: none; } #nc-wait.door .n { display: flex; }
+      @media (min-width: 600px) { #nc-wait .g { grid-template-columns: repeat(3, 1fr); } }
+      @media (prefers-reduced-motion: no-preference) { #nc-wait i { animation: nc-breathe 1.6s ease-in-out infinite alternate; } }
+      @keyframes nc-breathe { to { opacity: .55; } }
     </style>
   </head>
   <body>
-    <noscript>يحتاج المعرض إلى تفعيل JavaScript في المتصفح.</noscript>
+    <noscript><style>#nc-wait{display:none}</style>يحتاج المعرض إلى تفعيل JavaScript في المتصفح.</noscript>
     <div id="root"></div>
+    <div id="nc-wait" aria-hidden="true">
+      <div class="p">
+        <div class="h"><i style="width:40px;height:40px"></i><b>NatureCare</b></div>
+        <div class="h"><i style="flex:1;height:48px;border-radius:16px"></i></div>
+        <div class="c"><i style="flex:none;width:64px;height:64px"></i><i style="flex:none;width:64px;height:64px"></i><i style="flex:none;width:64px;height:64px"></i><i style="flex:none;width:64px;height:64px"></i></div>
+        <div class="g"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="n"><b style="font-size:26px;line-height:32px">NatureCare</b></div>
+    </div>
+    <script>if (!/^\/s\/[^/]+\/?$/.test(location.pathname)) document.getElementById("nc-wait").className = "door";</script>
   </body>
 </html>

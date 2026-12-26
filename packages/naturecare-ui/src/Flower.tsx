@@ -14,7 +14,7 @@
 // flower that turns (the floating mark in a spin or a somersault) draws each in a layer that turns with the flower but is
 // dropped below it in the screen's direction, so its thickness and shadow never circle round it.
 import React, { useId } from "react";
-import { View } from "react-native";
+import { Image, View } from "react-native";
 import Svg, { ClipPath, Defs, G, LinearGradient, Path, RadialGradient, Stop } from "react-native-svg";
 import { FLOWER_BACKING, FLOWER_GREEN, FLOWER_PIECE_CENTRES, FLOWER_PIECES, FLOWER_RELIEF, FLOWER_VIEWBOX, flowerDetail, type Relief } from "./flower";
 import { useUITheme } from "./theme";
@@ -115,6 +115,14 @@ export function NatureCareFlower({ size = 48, color = FLOWER_GREEN, relief = FLO
     accessible: !!label, accessibilityRole: label ? ("image" as const) : undefined, accessibilityLabel: label,
     importantForAccessibility: label ? ("yes" as const) : ("no-hide-descendants" as const), accessibilityElementsHidden: !label,
   };
+  // An app with its own artwork of the logo shows it as it is; a one-colour or a tinted use still takes the traced shape.
+  if (theme.logo && raised && relief === FLOWER_RELIEF && !back) {
+    return (
+      <View style={{ width: size, height: size }} testID={testID} {...a11y}>
+        <Image source={theme.logo.mark} accessible={false} alt="" fadeDuration={0} style={{ width: size, height: size }} />
+      </View>
+    );
+  }
   const leaves = (
     <Svg width={size} height={size} viewBox={FLOWER_VIEWBOX} style={{ position: "absolute", left: 0, top: 0 }}>
       {raised ? (

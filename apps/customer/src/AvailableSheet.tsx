@@ -4,13 +4,12 @@
 // or a retry after a lost answer, returns the same request and tells nobody again. Every refusal is said in her words,
 // under the button, and the sheet stays open so she can try again.
 import React, { useState } from "react";
-import { ScrollView, View } from "react-native";
 import { Clock, PhoneCall } from "lucide-react-native";
 import { ChoiceCards } from "@naturecare/ui/src/Choice";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { AccountError, availableNow, type AvailableAnswer } from "./account";
-import { Sheet } from "./form";
 import { availableFailure, suitsOptions, type OrderDetail } from "./orders";
+import { Sheet } from "./Sheet";
 import { PrimaryButton, T } from "./ui";
 
 export function AvailableSheet({ open, close, order, done }: {
@@ -47,9 +46,12 @@ export function AvailableSheet({ open, close, order, done }: {
     } finally { setBusy(false); }
   };
   return (
-    <Sheet open={open} close={close} title="أنا متاح الآن" testID="available">
-      {/* The choices scroll inside the sheet; the action stays under them, on screen from 320 px and with large text. */}
-      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14 }} keyboardShouldPersistTaps="handled">
+    <Sheet open={open} close={close} title="أنا متاح الآن" testID="available"
+      // The choices scroll inside the sheet; the action stays under them, on screen from 320 px and with large text.
+      footer={over
+        ? <PrimaryButton tone="soft" label="إغلاق" onPress={close} testID="available-close-done" />
+        : <PrimaryButton label={busy ? "نخبر الكابتن…" : `أخبر ${captain}`} onPress={() => void send()} disabled={busy} testID="available-send"
+            hint="يرسل إلى الكابتن أنك متاح، مرة واحدة لهذه المحاولة" />}>
         <T size={14} color={theme.inkSoft}>
           نخبر {captain} أنك متاح للرد، في الوقت الذي تختاره، ونخبر {order.seller.name ?? "مسوّقتك"}. لا يتغيّر موعد طلبك.
         </T>
@@ -60,13 +62,6 @@ export function AvailableSheet({ open, close, order, done }: {
             icon: o.key === "now" ? <PhoneCall size={18} color={theme.brand} /> : <Clock size={18} color={theme.inkSoft} />,
           }))} />
         {!!error && <T size={13} color={theme.danger} accessibilityLiveRegion="polite" testID="available-error">{error}</T>}
-      </ScrollView>
-      <View>
-        {over
-          ? <PrimaryButton tone="soft" label="إغلاق" onPress={close} testID="available-close-done" />
-          : <PrimaryButton label={busy ? "نخبر الكابتن…" : `أخبر ${captain}`} onPress={() => void send()} disabled={busy} testID="available-send"
-              hint="يرسل إلى الكابتن أنك متاح، مرة واحدة لهذه المحاولة" />}
-      </View>
     </Sheet>
   );
 }

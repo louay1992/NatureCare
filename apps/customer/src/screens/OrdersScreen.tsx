@@ -4,18 +4,23 @@
 // tab rides in the address and the place in the list is kept, so Back and a reload land where she was. Opening the list
 // and switching tabs are near-instant: the cards are simply there; only the tabs' pill slides.
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Platform, View, type ListRenderItem } from "react-native";
-import { CalendarCheck, CalendarClock, ChevronLeft, ClipboardList, LogIn, WifiOff } from "lucide-react-native";
+import { FlatList, Platform, View, useWindowDimensions, type ListRenderItem, type ViewStyle } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { CalendarCheck, CalendarClock, ChevronLeft, ClipboardList, Info, ShoppingBag, WifiOff } from "lucide-react-native";
 import { MeaningBadge } from "@naturecare/ui/src/Badge";
 import { Segmented } from "@naturecare/ui/src/Segmented";
 import { SkeletonBlock, SkeletonRegion } from "@naturecare/ui/src/Skeleton";
 import { StateGlyph } from "@naturecare/ui/src/StateGlyph";
 import { StatePanel } from "@naturecare/ui/src/StatePanel";
-import { useUITheme } from "@naturecare/ui/src/theme";
+import { meaningColors, useUITheme } from "@naturecare/ui/src/theme";
 import type { StoreLine } from "../account";
 import { arDigits, damascusDate, money, piecesText } from "../format";
-import { appointmentWords, cardAction, emptyWords, returnsBadge, summaryText, TAB_LABELS, type OrderCard } from "../orders";
-import { PageHeader, StageLine, tabular } from "../orderParts";
+import { underBar } from "../barShape";
+import { leaf, round, segments } from "../identity";
+import { NoticeBell } from "../NoticeBell";
+import { Photo } from "../Photo";
+import { appointmentWords, cardAction, emptyWords, returnsBadge, stageLook, stageNote, stageStep, stageTag, summaryText, summaryLines, cardTiles, TAB_LABELS, type OrderCard } from "../orders";
+import { PageHeader, StageTag, StepLine, tabular } from "../orderParts";
 import { ORDER_TABS, type OrdersTab } from "../route";
 import type { ListState } from "../useOrders";
 import { Column, Press, PrimaryButton, T, rtlRow } from "../ui";
@@ -38,11 +43,12 @@ const LIST_MAX = 760;
 
 export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, back, signIn, store, shop, restoreScroll, name }: {
   tab: OrdersTab; setTab: (tab: OrdersTab) => void; state: ListState; retry: () => void; loadMore: () => void;
-  openOrder: (id: string) => void; back: () => void; signIn: () => void; store: StoreLine | null; shop: () => void;
+  openOrder: (id: string) => void; /** Absent when the bottom bar is there. */ back?: () => void; signIn: () => void; store: StoreLine | null; shop: () => void;
   /** Back to the list, or a reload: return to where she was in this tab. */
   restoreScroll: boolean; name?: string;
 }) {
   const theme = useUITheme();
+  const under = underBar(useSafeAreaInsets().bottom);
   const list = useRef<FlatList<OrderCard>>(null);
   // Where to put the list once its cards are tall enough: where she was (Back, a reload), or a tab's own place.
   const [first] = useState(() => (restoreScroll ? readScroll(tab) || null : null));
@@ -68,11 +74,12 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
   const header = (
     <Column style={{ maxWidth: LIST_MAX, gap: 12, paddingTop: 4, paddingBottom: 12 }}>
       <PageHeader title="طلباتي" subtitle={[name, store?.display_name].filter(Boolean).join("، ") || "\u00a0"} back={back}
-        backLabel={store ? `رجوع إلى ${store.display_name}` : "رجوع"} testID="orders" />
-      {/* The store has no «حسابي» yet: her notifications live here, under the title (docs/customer-app-plan.ar.md §4.4). */}
-      <PushSettingsRow active={signedIn} />
-      <Segmented label="عرض الطلبات" value={tab} onChange={setTab} maxInTrack={4} testID="orders-tabs"
-        options={ORDER_TABS.map((key) => ({ key, label: TAB_LABELS[key], testID: `orders-tab-${key}` }))} />
+        backLabel={store ? `رجوع إلى ${store.display_name}` : "رجوع"} testID="orders"><NoticeBell /></PageHeader>
+      {/* An invitation beside what it is about, gone once she said yes: the switch itself lives in «حسابي». */}
+      <PushSettingsRow active={signedIn} invite />
+      {/* Nothing to sort before she is known. */}
+      {state.phase !== "signedOut" && <Segmented label="عرض الطلبات" value={tab} onChange={setTab} maxInTrack={4} testID="orders-tabs" shape={segments}
+        options={ORDER_TABS.map((key) => ({ key, label: TAB_LABELS[key], testID: `orders-tab-${key}` }))} />}
       {state.phase === "ready" && state.stale && <StaleBanner at={state.stale} retry={retry} />}
     </Column>
   );
@@ -82,7 +89,7 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
   let body: React.ReactNode = null;
   if (state.phase === "loading") body = <ListSkeleton slow={state.slow} />;
   else if (state.phase === "signedOut") body = (
-    <StatePanel testID="orders-signed-out" icon={<LogIn size={28} color={theme.brand} />} title="ادخل لترى طلباتك"
+    <StatePanel testID="orders-signed-out" icon={<ClipboardList size={28} color={theme.brand} />} title="ادخل لترى طلباتك"
       body="طلباتك محفوظة في حسابك. ادخل برقم موبايلك، ونعيدك إلى هنا."
       action={<PrimaryButton label="الدخول برقم الموبايل" onPress={signIn} testID="orders-sign-in" />} />
   );
@@ -98,7 +105,7 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
   if (state.phase !== "ready") {
     return (
       <FlatList data={[] as OrderCard[]} renderItem={() => null} ListHeaderComponent={header} testID="orders"
-        ListEmptyComponent={<Column style={{ maxWidth: LIST_MAX }}>{body}</Column>} contentContainerStyle={{ paddingBottom: 32 }} />
+        ListEmptyComponent={<Column style={{ maxWidth: LIST_MAX }}>{body}</Column>} contentContainerStyle={{ paddingBottom: under }} />
     );
   }
   const empty = emptyWords(tab, store?.display_name ?? null);
@@ -107,7 +114,7 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
       ListHeaderComponent={header} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
       onScroll={(e) => keepScroll(tab, e.nativeEvent.contentOffset.y)} scrollEventThrottle={32} onContentSizeChange={onContent}
       accessibilityLabel={`طلباتي، ${TAB_LABELS[tab]}`}
-      contentContainerStyle={{ paddingBottom: 32 }}
+      contentContainerStyle={{ paddingBottom: under }}
       ItemSeparatorComponent={Gap}
       ListEmptyComponent={
         <Column style={{ maxWidth: LIST_MAX }}>
@@ -135,43 +142,85 @@ function Footer({ state, loadMore }: { state: Extract<ListState, { phase: "ready
   );
 }
 
-/** One order as a card: the whole card is the one target (its action is the card's own words). */
+const TILE = 56;
+/** What is in the order, at a glance, in the same room for one product or thirty (cardTiles). */
+function Pictures({ images, lines, room }: { images: string[]; lines: number; room: number }) {
+  const theme = useUITheme();
+  const tile: ViewStyle = { width: TILE, height: TILE, ...leaf(14), borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" };
+  return (
+    <View style={[rtlRow, { gap: 6 }]}>
+      {cardTiles(images, lines, room).map(({ uri, more }, i) => (
+        <View key={i} style={tile}>
+          {uri ? <Photo uri={uri} style={{ width: TILE, height: TILE }} /> : !more && <ShoppingBag size={24} color={theme.brand} />}
+          {more > 0 && <View testID="card-more" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: uri ? "rgba(8,52,29,0.72)" : "transparent" }}>
+            <T size={16} bold fixed color={uri ? theme.onBrand : theme.brand} style={tabular}>+{arDigits(String(more))}</T>
+          </View>}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** One order as a card: the whole card is the one target (its action is the card's own words). From the top: which order and
+ *  its state as a tag; how far it has come; what is in it; what she should know (its window, the captain's miss); the money
+ *  and the way in. */
 const OrderRow = memo(function OrderRow({ order, open }: { order: OrderCard; open: (id: string) => void }) {
   const theme = useUITheme();
+  // A narrow phone keeps a total in the millions on one line beside the way in.
+  const narrow = useWindowDimensions().width < 360;
   const action = cardAction(order);
   const badge = returnsBadge(order);
   const slot = order.tab === "active" ? appointmentWords(order.appointment) : null;
   const no = arDigits(String(order.order_no));
-  const summary = summaryText(order.summary);
-  const amount = money(order.returns === "none" ? order.total : order.net);
-  const spoken = [`طلب رقم ${no}`, order.stage_label, summary, `${order.returns === "none" ? "الإجمالي" : "الصافي"} ${amount}`, slot?.short, badge, action.label]
+  const summary = arDigits(summaryText(order.summary));
+  const whole = order.returns === "none";
+  const amount = money(whole ? order.total : order.net);
+  const note = slot ? null : stageNote(order), step = stageStep(order);
+  const [first, second] = summaryLines(order.summary);
+  const look = meaningColors(theme, stageLook(order.stage).tone);
+  const spoken = [`طلب رقم ${no}`, order.stage_label, summary, `${whole ? "الإجمالي" : "الصافي"} ${amount}`, slot?.short, badge, action.label]
     .filter(Boolean).join("، ");
   return (
     <Column style={{ maxWidth: LIST_MAX }}>
       <Press onPress={() => open(order.id)} label={spoken} hint={action.hint} testID={`order-card-${order.id}`}
-        style={{ backgroundColor: theme.surface, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.line, padding: 14 }}>
-        <View style={{ gap: 10 }}>
-          <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
-            <T size={16} bold style={tabular}>طلب رقم {no}</T>
-            <T size={12} color={theme.inkSoft} style={tabular}>{damascusDate(order.created_at)}</T>
+        style={{ backgroundColor: theme.surface, ...leaf(round.panel), borderWidth: 1, borderColor: theme.line, overflow: "hidden" }}>
+        <View style={{ padding: 14, gap: 14 }}>
+          <View style={[rtlRow, { justifyContent: "space-between", alignItems: "flex-start", gap: 8 }]}>
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+              <T size={17} bold numberOfLines={1} style={tabular}>طلب رقم {no}</T>
+              <T size={13} color={theme.inkSoft} style={tabular}>{damascusDate(order.created_at)}</T>
+            </View>
+            <StageTag stage={order.stage} label={stageTag(order)} testID={`card-stage-${order.id}`} />
           </View>
-          <StageLine stage={order.stage} label={order.stage_label} testID={`card-stage-${order.id}`} />
-          <T size={13} color={theme.inkSoft} numberOfLines={2}>{summary}، {piecesText(order.summary.pieces)}</T>
-          {slot && <View style={[rtlRow, { gap: 6, alignItems: "flex-start" }]} testID={`card-window-${order.id}`}>
-            {slot.confirmed ? <CalendarCheck size={16} color={theme.brand} /> : <CalendarClock size={16} color={theme.warning} />}
-            <T size={13} bold={slot.confirmed} color={slot.confirmed ? theme.brand : theme.warning} style={[{ flex: 1 }, tabular]}>{slot.short}</T>
+          {step != null && <StepLine step={step} testID={`card-steps-${order.id}`} />}
+          <View style={[rtlRow, { gap: 12 }]}>
+            <Pictures images={order.images ?? []} lines={order.summary.lines} room={narrow ? 2 : 3} />
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              {/* Always three lines' room, so an order of thirty products stands as tall as an order of one. */}
+              <View style={{ minHeight: 42 }}>
+                <T size={14} bold numberOfLines={second ? 1 : 2} style={{ lineHeight: 21 }}>{arDigits(first)}</T>
+                {!!second && <T size={14} bold={order.summary.lines === 2} color={order.summary.lines === 2 ? theme.ink : theme.inkSoft} numberOfLines={1} style={{ lineHeight: 21 }}>{arDigits(second)}</T>}
+              </View>
+              <T size={13} color={theme.inkSoft} numberOfLines={1}>{piecesText(order.summary.pieces)}</T>
+            </View>
+          </View>
+          {(slot || note) && <View style={[rtlRow, { gap: 8, alignItems: "flex-start", padding: 10, ...leaf(12),
+            backgroundColor: slot ? (slot.confirmed ? theme.brandSoft : theme.warningSoft) : theme.surfaceAlt }]} testID={slot ? `card-window-${order.id}` : `card-note-${order.id}`}>
+            {slot ? (slot.confirmed ? <CalendarCheck size={18} color={theme.brand} /> : <CalendarClock size={18} color={theme.warning} />)
+              : <Info size={18} color={stageLook(order.stage).tone === "info" ? theme.brand : look.ink} />}
+            <T size={13} bold={!!slot} color={slot ? (slot.confirmed ? theme.brand : theme.warning) : theme.ink} style={[{ flex: 1, lineHeight: 20 }, tabular]}>{slot ? slot.short : note}</T>
           </View>}
           {badge && <MeaningBadge label={badge} meaning="info" icon testID={`card-returns-${order.id}`} />}
-          <View style={{ height: 1, backgroundColor: theme.line }} />
-          <View style={[rtlRow, { justifyContent: "space-between", gap: 8 }]}>
-            <View>
-              {order.returns !== "none" && <T size={11} color={theme.inkSoft}>الصافي بعد الإرجاع</T>}
-              <T size={16} bold color={theme.brand} style={tabular} testID={`card-total-${order.id}`}>{amount}</T>
-            </View>
-            <View style={[rtlRow, { gap: 2, minHeight: 36, borderRadius: 999, paddingHorizontal: 12, backgroundColor: theme.brandSoft }]}>
-              <T size={13} bold color={theme.brand}>{action.label}</T>
-              <ChevronLeft size={16} color={theme.brand} />
-            </View>
+        </View>
+        <View style={[rtlRow, { justifyContent: "space-between", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: theme.surfaceAlt }]}>
+          <View style={{ flexShrink: 1 }}>
+            <T size={12} color={theme.inkSoft}>{whole ? "الإجمالي" : "الصافي بعد الإرجاع"}</T>
+            <T size={narrow ? 16 : 18} bold color={theme.brand} style={tabular} testID={`card-total-${order.id}`}>{amount}</T>
+          </View>
+          <View style={[rtlRow, { gap: 4, minHeight: 40, paddingHorizontal: narrow ? 10 : 14, ...leaf(round.button), backgroundColor: order.tab === "active" ? theme.brand : theme.surface,
+            borderWidth: 1, borderColor: order.tab === "active" ? theme.brand : theme.line }]}>
+            <T size={14} bold color={order.tab === "active" ? theme.onBrand : theme.brand}>{action.label}</T>
+            <ChevronLeft size={16} color={order.tab === "active" ? theme.onBrand : theme.brand} />
           </View>
         </View>
       </Press>
@@ -199,11 +248,10 @@ function ListSkeleton({ slow }: { slow: boolean }) {
     <SkeletonRegion label="نحمّل طلباتك" style={{ gap: 12 }} testID="orders-loading">
       {slow && <T size={14} center color={theme.inkSoft} testID="orders-slow">الاتصال بطيء. ما زلنا نحمّل طلباتك…</T>}
       {[0, 1, 2].map((i) => (
-        <View key={i} style={{ backgroundColor: theme.surface, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.line, padding: 14, gap: 10, alignItems: "flex-end" }}>
-          <SkeletonBlock height={16} width="45%" />
-          <SkeletonBlock height={14} width="70%" />
-          <SkeletonBlock height={12} width="85%" />
-          <SkeletonBlock height={18} width="30%" />
+        <View key={i} style={{ backgroundColor: theme.surface, ...leaf(round.panel), borderWidth: 1, borderColor: theme.line, padding: 14, gap: 16 }}>
+          <View style={[rtlRow, { justifyContent: "space-between" }]}><SkeletonBlock height={18} width="38%" /><SkeletonBlock height={32} width={104} radius={12} /></View>
+          <View style={[rtlRow, { gap: 12 }]}><SkeletonBlock height={56} width={56} radius={14} /><View style={{ flex: 1, gap: 8, alignItems: "flex-end" }}><SkeletonBlock height={14} width="85%" /><SkeletonBlock height={12} width="35%" /></View></View>
+          <View style={[rtlRow, { justifyContent: "space-between" }]}><SkeletonBlock height={22} width="32%" /><SkeletonBlock height={40} width={116} radius={14} /></View>
         </View>
       ))}
     </SkeletonRegion>
