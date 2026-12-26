@@ -223,7 +223,7 @@ test("the composer wires Back, the draft, copyable figures and the hero's chips 
 test("the deposit area search folds Arabic letter forms, as the wallet's search does (money-18)", () => {
   assert.equal(fold("أبو رمانة"), fold("ابو رمانه"));
   assert.equal(fold("الإسكان"), fold("الاسكان"));
-  const deposit = source("live/invest/Deposit.tsx");
+  const deposit = source("live/invest/CashEditor.tsx");
   assert.match(deposit, /fold\(area\.name\)/);
   assert.match(deposit, /fold\(area\.province\)/);
   // The sheet's body is a scroll view already (a virtualised list nested in it would warn and draw everything anyway).
@@ -235,8 +235,12 @@ test("the cash deposit keeps its unsent form, validates as she leaves a field an
   const deposit = source("live/invest/Deposit.tsx");
   assert.match(deposit, /const cashDrafts = new Map</);
   assert.match(deposit, /cashDrafts\.delete\(owner\)/, "cleared once sent or dropped");
-  assert.match(deposit, /onBlur=\{\(\) => touch\("name"\)\}/);
-  assert.match(deposit, /firstCashProblem\(/);
+  const financial = source("live/screens/wallet/CourierDeposit.tsx");
+  for (const entry of [deposit, financial]) assert.match(entry, /<CashEditor fields=/);
+  assert.match(financial, /drafts\.delete\(owner\)/);
+  const editor = source("live/invest/CashEditor.tsx");
+  assert.match(editor, /onBlur=\{\(\) => touch\("name"\)\}/);
+  assert.match(editor, /firstCashProblem\(/);
 });
 
 test("receipt and review amounts can be copied; figures wrap on the web instead of ending in an ellipsis", () => {

@@ -61,5 +61,5 @@ test("every Modal that can be open while a toast fires draws the toasts above it
   const modals = sources(src).filter((path) => readFileSync(path, "utf8").includes("<Modal"));
   assert.ok(modals.length >= 5, "the marketer's Modals were found");
   for (const path of modals) assert.ok(readFileSync(path, "utf8").includes("<ToastLayer"), `${path} mounts <ToastLayer />`);
-  for (const kit of ["Celebration.tsx", "PlacePicker.tsx"]) assert.match(read(`../../../packages/naturecare-ui/src/${kit}`), /<ToastLayer/);
+  for (const kit of ["Celebration.tsx", "PlacePicker.tsx", "TransferSurface.tsx"]) assert.match(read(`../../../packages/naturecare-ui/src/${kit}`), /<ToastLayer/);
 });

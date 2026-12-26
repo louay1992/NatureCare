@@ -125,6 +125,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const [deposits, setDeposits] = useState<DepositList>();
   const [unavailable, setUnavailable] = useState(false);
   const openDeposits = deposits?.items.filter(item => item.status === "pending" || item.status === "review") ?? [];
+  const lastResult = deposits?.items.find(i => i.status === "paid" || i.rejected || (i.status === "expired" && (i.reported_at || i.forgot)));
   const inForm = withdraw || !!deposit;
   const [pending, setPending] = useState<PendingPickup | null>(null);
   const [notice, setNotice] = useState("");
@@ -293,6 +294,9 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         {!forPickups && !!statement && openDeposits.map(item => <Banner key={item.id} tone="info" animate={false}
           message={`إيداع شام كاش · ${money(item.amount)} · ${paymentTitle(item)}`}
           action={{ title: "متابعة الطلب", onPress: () => openComposer(false, { existing: item }) }} />)}
+        {!forPickups && !!statement && !openDeposits.length && lastResult && <Button variant="ghost" small
+          title={lastResult.status === "paid" ? "إيصال آخر إيداع بشام كاش" : "نتيجة آخر طلب إيداع بشام كاش"}
+          onPress={() => openComposer(false, { existing: lastResult })} />}
         {failed && forPickups === pickups && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
         {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
         {!!notice && forPickups === pickups && <Banner tone="success" message={notice} animate={false} />}
@@ -485,8 +489,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         </>}
       </Sheet>}
       {deposit?.courier && statement && <CourierDeposit service={financialCourier} registerClose={registerBack} owner={owner}
-        balance={statement.balance} hidden={hidden} origin={origin} close={() => { setDeposit(undefined); reload(); }}
-        front={<BalanceFace statement={statement} loading={false} hidden={hidden} ready={!disabledReason} pending={!!pending} withCord />}
+        hidden={hidden} close={() => { setDeposit(undefined); reload(); }}
         changed={() => { reload(); onChange(); }} />}
       {deposit && !deposit.courier && statement && <DepositForm payments={payments} registerClose={registerBack} owner={owner} existing={deposit.existing}
         balance={statement.balance} hidden={hidden} origin={origin} close={() => { setDeposit(undefined); reload(); }}
