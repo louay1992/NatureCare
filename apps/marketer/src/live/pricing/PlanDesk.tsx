@@ -97,8 +97,8 @@ export function PlanDesk({ desk, source, draft, onDraft, name, onName, nameProbl
     <KeyboardFocus.Provider value={reveal}>
       <View ref={frame} style={[styles.fill, { paddingBottom: inset,backgroundColor:colors.ivory }]} testID="pricing-desk">
         <PageHead title={title} onBack={onBack} trailing={onLibrary&&<View style={[rtlRow,{gap:4}]}>
-        <ActionPressable testID="pricing-theme" accessibilityRole="button" accessibilityLabel={colors.dark?"الوضع النهاري":"الوضع الليلي"} onPress={onTheme} style={styles.icon}><ThemeIcon size={18} color={colors.brand}/></ActionPressable>
-        <ActionPressable accessibilityRole="button" testID="pricing-library" disabled={busy||locked||done} onPress={onLibrary} style={[rtlRow,{backgroundColor:colors.track,borderRadius:22,minHeight:40,gap:5,paddingHorizontal:12}]}><Bookmark size={15} color={colors.brand}/><Txt kind="small" style={[styles.bold,{color:colors.brand}]}>قوالبي</Txt></ActionPressable>
+        <ActionPressable testID="pricing-theme" accessibilityRole="button" accessibilityLabel={colors.dark?"الوضع النهاري":"الوضع الليلي"} onPress={onTheme} style={({ pressed }) => [styles.icon, pressed && {opacity:0.62}]}><ThemeIcon size={18} color={colors.brand}/></ActionPressable>
+        <ActionPressable accessibilityRole="button" testID="pricing-library" disabled={busy||locked||done} onPress={onLibrary} style={({ pressed }) => [rtlRow,{backgroundColor:colors.track,borderRadius:22,minHeight:40,gap:5,paddingHorizontal:12}, pressed && {opacity:0.65}]}><Bookmark size={15} color={colors.brand}/><Txt kind="small" style={[styles.bold,{color:colors.brand}]}>قوالبي</Txt></ActionPressable>
         </View>}/>
         <ScrollView ref={scroll} style={styles.fill} contentContainerStyle={[styles.content,height<785&&{gap:7,paddingHorizontal:11}]} keyboardShouldPersistTaps="handled"
           onScroll={onScroll} onScrollEndDrag={onScroll} onMomentumScrollEnd={onScroll} scrollEventThrottle={64}
@@ -114,7 +114,7 @@ export function PlanDesk({ desk, source, draft, onDraft, name, onName, nameProbl
           {!editing&&<PlanSlider desk={desk} busy={busy||locked||done} active={isCustom?"custom":key} origin={origin} source={source?.name} onPick={next=>onDraft(selectStop(draft,next))}/>}
           <View style={styles.caption}>
             <Txt kind="caption" tone="soft" style={[styles.bold,styles.fill]}>{desk.audience==="team"?"سعر الإدارة":"سعر القطعة عليكِ"}{width>=375?" · ل.س":""}</Txt>
-            {(edited>0||isCustom&&!own)&&<ActionPressable testID="pricing-reset" accessibilityRole="button" disabled={busy} onPress={()=>askRestore(true)} style={[rtlRow,{minHeight:40,gap:4}]}><RotateCcw size={14} color={colors.violet}/><Txt kind="caption" style={{color:colors.violet,fontFamily:font.bold}}>استعادة النسب</Txt></ActionPressable>}
+            {(edited>0||isCustom&&!own)&&<ActionPressable testID="pricing-reset" accessibilityRole="button" disabled={busy} onPress={()=>askRestore(true)} style={({ pressed }) => [rtlRow,{minHeight:40,gap:4}, pressed && {opacity:0.65}]}><RotateCcw size={14} color={colors.violet}/><Txt kind="caption" style={{color:colors.violet,fontFamily:font.bold}}>استعادة النسب</Txt></ActionPressable>}
             <Txt kind="caption" tone="soft" style={[styles.legendRate,styles.bold,{width:fieldWidth(scale)}]}>نسبة ربحكِ</Txt>
           </View>
           {restore&&<Sheet title="استعادة النسب" onClose={()=>askRestore(false)} footer={<><Button title="استعادة النسب" onPress={()=>{askRestore(false);reset()}}/><Button variant="secondary" title="متابعة التعديل" onPress={()=>askRestore(false)}/></>}><Txt>هل تريدين حذف تعديلاتكِ والعودة إلى «{plan.name}»؟</Txt></Sheet>}
@@ -139,7 +139,7 @@ export function PlanDesk({ desk, source, draft, onDraft, name, onName, nameProbl
           <View accessibilityLiveRegion="polite" style={{ gap: 2 }}>
             <View style={[rtlRow,{justifyContent:"space-between",gap:6}]}>
             <Txt kind="small" tone={problems ? "danger" : "ink"} style={[styles.bold,{flexShrink:1}]} testID="pricing-summary" numeric>{checking ? "نتحقّق من النتيجة على الخادم…" : summary}</Txt>
-            {pinCount>0&&<ActionPressable testID="pricing-pins" accessibilityRole="button" accessibilityLabel={"الأسعار المثبّتة "+pinCount} disabled={busy||done||blocked||locked} onPress={()=>{if(ready){setHeld(outcome);onSend(ready,false,true)}}} style={[rtlRow,{paddingHorizontal:10,minHeight:38,borderRadius:22,gap:4,backgroundColor:colors.honey}]}><Pin size={15} color={colors.gold}/><Txt numeric kind="caption" style={[styles.bold,{color:colors.gold}]}>{pinCount} مثبّت</Txt><ChevronLeft size={15} color={colors.gold}/></ActionPressable>}
+            {pinCount>0&&<ActionPressable testID="pricing-pins" accessibilityRole="button" accessibilityLabel={"الأسعار المثبّتة "+pinCount} disabled={busy||done||blocked||locked} onPress={()=>{if(ready){setHeld(outcome);onSend(ready,false,true)}}} style={({ pressed }) => [rtlRow,{paddingHorizontal:10,minHeight:38,borderRadius:22,gap:4,backgroundColor:colors.honey}, pressed && {opacity:0.65}]}><Pin size={15} color={colors.gold}/><Txt numeric kind="caption" style={[styles.bold,{color:colors.gold}]}>{pinCount} مثبّت</Txt><ChevronLeft size={15} color={colors.gold}/></ActionPressable>}
             </View>
             {!!note && !checking && <Txt kind="small" tone="soft" numeric testID="pricing-note">{note}</Txt>}
           </View>

@@ -189,7 +189,7 @@ export function PinReview({ review: r, close, hidden }: { review: Review; close:
               <ActionPressable
                 accessibilityRole="button"
                 testID="pin-all"
-                style={{ minHeight: 40, justifyContent: "center" }}
+                style={({ pressed }) => ({ minHeight: 40, justifyContent: "center", opacity: pressed ? 0.62 : 1 })}
                 onPress={() => pick(eligible, every)}
               >
                 <Txt kind="small" style={{ color: c.brand, fontFamily: font.bold }}>
@@ -221,7 +221,7 @@ export function PinReview({ review: r, close, hidden }: { review: Review; close:
                   accessibilityState={{ checked: active, disabled: !!q.blocked }}
                   aria-checked={active}
                   onPress={() => pick([q], active)}
-                  style={[rtlRow, { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line, paddingVertical: 11, gap: 10 }]}
+                  style={({ pressed }) => [rtlRow, { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line, paddingVertical: 11, gap: 10 }, pressed && { backgroundColor: c.track }]}
                 >
                   {uri && q.card ? (
                     <CardPhoto product={q.card} uri={uri} name="" visible={false} reduced style={s.icon} onError={() => {}} />
