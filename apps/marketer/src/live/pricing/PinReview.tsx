@@ -24,7 +24,7 @@ export type Review = {
   inspect?: boolean;
   commit: (pins: Releases) => void;
 };
-export type Receipt = { answer: Answer; name: string; remaining: number; close: () => void; undo?: () => void };
+export type Receipt = { answer: Pick<Answer, "count" | "changed_products" | "released" | "saved">; name: string; remaining: number; close: () => void; undo?: () => void };
 function Callout({ title, body, kind }: { title: string; body: string; kind: "pin" | "off" | "done" }) {
   const c = usePlanColors(),
     Icon = kind === "pin" ? Pin : kind === "off" ? PinOff : CircleCheck,
