@@ -1,4 +1,4 @@
-// The customer's notification centre (20261226205000): a failure here is recorded by its code alone, and the order moves on.
+// The customer's notification centre (20261227105000): a failure here is recorded by its code alone, and the order moves on.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {noticesShop,id}=require('./customer-notices-fixture.cjs');

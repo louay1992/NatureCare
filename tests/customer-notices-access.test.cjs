@@ -1,4 +1,4 @@
-// The customer's notification centre (20261226205000): a marketer's own order tells no customer; guests and staff are
+// The customer's notification centre (20261227105000): a marketer's own order tells no customer; guests and staff are
 // refused; the table is closed.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

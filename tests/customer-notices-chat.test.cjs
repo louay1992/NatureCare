@@ -1,4 +1,4 @@
-// The customer's notification centre (20261226205000): the conversation follows its own switch (notify), keeps one waiting
+// The customer's notification centre (20261227105000): the conversation follows its own switch (notify), keeps one waiting
 // line with no message text, and reading it settles it.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

@@ -1,4 +1,4 @@
-// The customer's notification centre (20261226205000): an appointment keeps its hours and whether it is confirmed.
+// The customer's notification centre (20261227105000): an appointment keeps its hours and whether it is confirmed.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {noticesShop,id}=require('./customer-notices-fixture.cjs');

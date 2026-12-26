@@ -1,4 +1,4 @@
-// A stale cart revision (20261226204000): customer_cart_save still refuses with CART_REVISION, but never with an SQLSTATE
+// A stale cart revision (20261227104000): customer_cart_save still refuses with CART_REVISION, but never with an SQLSTATE
 // of class 40. PostgREST retries a 40001 itself, so a refusal raised with it made the isolated lab retry the save about
 // 540 times a second, on and on after the browser had left. And no function anon or authenticated may call raises 40001
 // (serialization_failure) by hand.

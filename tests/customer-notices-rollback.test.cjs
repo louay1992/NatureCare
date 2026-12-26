@@ -1,4 +1,4 @@
-// The rollback of 20261226205000 (docs/verification) removes the notification centre and nothing else: functions with the
+// The rollback of 20261227105000 (docs/verification) removes the notification centre and nothing else: functions with the
 // same bodies, tables, indexes and triggers as before it.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -15,16 +15,16 @@ const shape=async db=>({
    join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','naturecare_private') order by 1`)).rows.map(r=>r.i),
 });
 
-test('customer notices | the rollback leaves the chain as it was before 20261226205000',async t=>{
+test('customer notices | the rollback leaves the chain as it was before 20261227105000',async t=>{
  const {PGlite}=await import('@electric-sql/pglite');
  const db=new PGlite();
  t.after(()=>db.close());
  const all=fs.readdirSync(path.join(root,'supabase/migrations')).sort();
- const file=all.find(f=>f.startsWith('20261226205000'));
+ const file=all.find(f=>f.startsWith('20261227105000'));
  await bootstrap(db,{migrationFiles:all.filter(f=>f<file)});
  const before=await shape(db);
  await db.exec('begin');await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8'));await db.exec('commit');
  assert.notDeepEqual(await shape(db),before,'the migration added its objects');
- await db.exec(fs.readFileSync(path.join(root,'docs/verification/20261226205000-rollback.sql'),'utf8'));
+ await db.exec(fs.readFileSync(path.join(root,'docs/verification/20261227105000-rollback.sql'),'utf8'));
  assert.deepEqual(await shape(db),before);
 });

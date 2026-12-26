@@ -21,13 +21,13 @@ const shape=async db=>({
    join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','naturecare_private') order by 1`)).rows.map(r=>r.i),
 });
 
-test('customer chat | the rollback leaves the chain as it was before 20261226200000',async t=>{
+test('customer chat | the rollback leaves the chain as it was before 20261227100000',async t=>{
  const {PGlite}=await import('@electric-sql/pglite');
  const before=new PGlite(), after=new PGlite();
  t.after(()=>Promise.all([before.close(),after.close()]));
  const all=fs.readdirSync(path.join(root,'supabase/migrations')).sort();
- await bootstrap(before,{migrationFiles:all.filter(f=>f<'20261226200000')});
- await bootstrap(after,{migrationFiles:all.filter(f=>f<'20261226203001')});
+ await bootstrap(before,{migrationFiles:all.filter(f=>f<'20261227100000')});
+ await bootstrap(after,{migrationFiles:all.filter(f=>f<'20261227103001')});
  assert.notDeepEqual(await shape(after),await shape(before),'the migrations added their objects');
  await after.exec(fs.readFileSync(path.join(root,'docs/verification/customer-chat-rollback.sql'),'utf8'));
  assert.deepEqual(await shape(after),await shape(before));

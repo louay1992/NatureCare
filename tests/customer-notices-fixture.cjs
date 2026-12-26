@@ -1,4 +1,4 @@
-/* The customer notification centre tests (20261226205000): the chat shop of tests/customer-chat-fixture.cjs with Rami,
+/* The customer notification centre tests (20261227105000): the chat shop of tests/customer-chat-fixture.cjs with Rami,
    a second customer of Sara's store, and the calls every file of them makes. No test here. */
 const {chatShop,id}=require('./customer-chat-fixture.cjs');
 

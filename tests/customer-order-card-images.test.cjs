@@ -1,4 +1,4 @@
-// «طلباتي»: the card carries one picture for each product that has one (20261226210000), the one the order's own page
+// «طلباتي»: the card carries one picture for each product that has one (20261227110000), the one the order's own page
 // shows, and the rest of the card is as it was. Its rollback restores the function word for word. Real chain.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -18,7 +18,7 @@ test('customer order card | the pictures of what is in it, and the rollback',asy
  assert.deepEqual((await card()).images,['https://x.test/a.webp']);
  assert.equal((await s.call(s.layla,'select customer_order_view($1)',[order])).order.lines[0].image,'https://x.test/a.webp');
  await c.db.exec('reset role');
- await c.db.exec(fs.readFileSync(path.join(__dirname,'../docs/verification/20261226210000-rollback.sql'),'utf8'));
+ await c.db.exec(fs.readFileSync(path.join(__dirname,'../docs/verification/20261227110000-rollback.sql'),'utf8'));
  const {images,...before}=plain;
  assert.deepEqual(await card(),before);
 });

@@ -1,4 +1,4 @@
-// The customer's notification centre (20261226205000): reading one notice, then a whole order, settles hers; another
+// The customer's notification centre (20261227105000): reading one notice, then a whole order, settles hers; another
 // customer reads none of hers.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

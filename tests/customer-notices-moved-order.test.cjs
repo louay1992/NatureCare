@@ -1,4 +1,4 @@
-// The customer's notification centre (20261226205000): an order that left her account takes its notices with it, from the
+// The customer's notification centre (20261227105000): an order that left her account takes its notices with it, from the
 // list and the count.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
