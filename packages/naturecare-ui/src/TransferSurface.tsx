@@ -202,6 +202,10 @@ export function VerificationSeal({ state, active }: { state: Seal; active: boole
   const color = state === "error" ? t.danger : state === "paid" ? t.success : state === "warning" ? t.goldInk : t.brand;
   const fill = state === "error" ? t.dangerSoft : state === "paid" ? t.successSoft : state === "warning" ? t.goldSoft : t.brandSoft;
   return <Landing from={{ scale: 0.72 }} ms={duration.enter} style={{ width: 100, height: 100, alignSelf: "center", alignItems: "center", justifyContent: "center" }}>
+    {run && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 50, backgroundColor: color,
+      opacity: 0.09,
+      transform: [{ scale: phase.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.82, 1.1, 0.82] }) }],
+    }]} />}
     <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: fill, alignItems: "center", justifyContent: "center" }}>
       {waiting || state === "paid" ? <AnimatedLogo variant={waiting ? "fetch" : "done"} size={60} active={active} label={waiting ? "جارٍ التحقق" : "تمت المطابقة"} />
         : <Mark name={state === "cancelled" ? "close" : state === "error" ? "alert" : "time"} color={color} size={38} />}

@@ -22,7 +22,7 @@ const drafts = new Map<string, Draft>();
 type Submitted = { id: string; amount: number };
 
 export function DepositForm({ owner, balance, existing, origin, front, hidden, registerClose, close, onChange, payments, extra }: {
-  payments: Pick<typeof livePayments, "create" | "request"> & { storage: Pick<typeof livePayments.storage, "get" | "set" | "remove"> };
+  payments: Pick<typeof livePayments, "create" | "request"> & Partial<Pick<typeof livePayments, "watch">> & { storage: Pick<typeof livePayments.storage, "get" | "set" | "remove"> };
   extra?: (intent: TsaIntent, update: (next: TsaIntent) => void) => React.ReactNode;
   owner: string; balance: number; existing?: TsaIntent; origin: Rect | null; front: React.ReactNode; hidden: boolean;
   registerClose?: (close: (() => void) | null) => void; close: () => void; onChange: (intent: TsaIntent) => void;
@@ -141,7 +141,7 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
     onBack={back} onClose={dismiss}>
     {reading ? <View style={{ alignItems: "center" }}><AnimatedLogo variant="fetch" size={68} label="استعادة الطلب" /></View>
       : readFailed ? <Banner tone="warning" message="تعذّر التحقّق من الطلب السابق." action={{ title: "إعادة المحاولة", onPress: () => { setReading(true); setReadFailed(false); setAttempt(n => n + 1); } }} />
-      : intent ? <View ref={card} collapsable={false}><ShamCashPayment dock={dock} {...paymentTools} request={payments.request} simulation={extra?.(intent, next => { setIntent(next); onChange(next); })} intent={intent} hidden={hidden} active={visible}
+      : intent ? <View ref={card} collapsable={false}><ShamCashPayment dock={dock} {...paymentTools} watch={payments.watch} request={payments.request} simulation={extra?.(intent, next => { setIntent(next); onChange(next); })} intent={intent} hidden={hidden} active={visible}
         onChange={next => { setIntent(next); onChange(next); }} onCancel={dismiss} onClose={dismiss} /></View>
       : <>
         {restored && <Banner tone="info" message="احتفظنا بمسوّدة الإيداع السابقة." action={{ title: "البدء من جديد", onPress: () => {

@@ -149,6 +149,7 @@ async function run(browser, kind, width, reduced, manual = false, received = 0) 
       await id("tsa-wallet-qr").waitFor();
       await id("tsa-sent").click();
       await page.getByText("تم تسجيل تأكيد الإرسال").waitFor();
+      await id("tsa-verification-stage").getByText(/فحص السجل التالي/).waitFor();
       await button("تعارض").click();
       await page.getByText("قيد مراجعة الإدارة").first().waitFor();
     } else if (width === 360) {

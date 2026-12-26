@@ -31,7 +31,7 @@ function ShareInstructions({ intent, order }: { intent: TsaIntent; order: Paymen
 }
 
 export function SalePayment({ code, payments, hidden, refresh, extra }: {
-  code: PaymentCode; payments: Pick<typeof livePayments, "create" | "request">; hidden: boolean; refresh: () => void;
+  code: PaymentCode; payments: Pick<typeof livePayments, "create" | "request"> & Partial<Pick<typeof livePayments, "watch">>; hidden: boolean; refresh: () => void;
   extra?: (intent: TsaIntent, update: (next: TsaIntent) => void) => React.ReactNode;
 }) {
   const color = usePalette();
@@ -85,7 +85,7 @@ export function SalePayment({ code, payments, hidden, refresh, extra }: {
       </>}
     </Card>
     {open && item && !closed && (!paid || item.status === "paid") && <Sheet title={`شام كاش · طلب ${code.order_no}`} onClose={close}>
-      <ShamCashPayment {...paymentTools} intent={item} request={payments.request} hidden={hidden} onChange={setItem} onClose={close}
+      <ShamCashPayment {...paymentTools} intent={item} watch={payments.watch} request={payments.request} hidden={hidden} onChange={setItem} onClose={close}
         simulation={extra?.(item, setItem)} share={extra ? undefined : <ShareInstructions intent={item} order={code} />} />
     </Sheet>}
   </View>;

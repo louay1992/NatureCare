@@ -7,12 +7,13 @@ import { Landing } from "./Landing";
 import { QrCode } from "./QrCode";
 import { StateGlyph } from "./StateGlyph";
 import { T, rtlRow, useType } from "./internal";
-import { canProceed, creditedAmount, transferDifference, noticeDuration, paymentTitle, transactionDigits, type TsaIntent } from "./shamCash";
+import { followPayment, type PaymentWatch, canProceed, creditedAmount, transferDifference, noticeDuration, paymentTitle, transactionDigits, type TsaIntent } from "./shamCash";
 import { useReduceMotion, useUITheme } from "./theme";
 
 export type { TsaIntent };
 type Props = {
   intent: TsaIntent;
+  watch?: PaymentWatch;
   request: (action: "get" | "sent" | "forgot" | "cancel", input: { id: string; tx?: string }) => Promise<TsaIntent | null>;
   onChange: (item: TsaIntent) => void;
   copy: (value: string) => Promise<void>;
@@ -216,6 +217,30 @@ function PaymentReceipt({ intent, hidden }: Pick<Props, "intent" | "hidden">) {
   </Landing>;
 }
 
+function VerificationTiming({ value, active }: { value: NonNullable<TsaIntent["verification"]>; active: boolean }) {
+  const t = useUITheme();
+  const [seconds, setSeconds] = useState(value.next_seconds);
+  useEffect(() => {
+    setSeconds(value.next_seconds);
+    if (!active || value.stage !== "waiting" || !value.next_seconds) return;
+    const target = Date.now() + value.next_seconds * 1000;
+    const timer = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((target - Date.now()) / 1000));
+      setSeconds(remaining);
+      if (!remaining) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [active, value]);
+  if (!active || value.stage === "delayed") return null;
+  const label = value.stage === "lookup" ? "نتحقّق من رقم العملية"
+    : value.stage === "reading" ? "نراجع الحوالات الواردة"
+    : seconds && seconds > 0 ? `فحص السجل التالي بعد نحو ${seconds} ث` : "بانتظار تحديث السجل";
+  return <View testID="tsa-verification-stage" style={{ alignSelf: "center", borderRadius: t.radius.md,
+    paddingHorizontal: 14, paddingVertical: 6, backgroundColor: t.brandSoft }}>
+    <T center size={13} color={t.brand}>{label}</T>
+  </View>;
+}
+
 function Payment(props: Props) {
   const { intent, active = true, hidden, paste, onCancel, onClose } = props;
   const { theme: t, px } = useType();
@@ -284,17 +309,13 @@ function Payment(props: Props) {
     // The server's existing worker reconciles while the app sleeps or closes.
     // These are bounded, non-overlapping reads of one authorized intent, never TSA calls.
     if (!front || !(pending || review)) return;
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
     const started = Date.now();
-    const refresh = async () => {
+    return followPayment(async () => {
       setNow(Date.now());
       await lastRun.current("get");
-      if (alive) timer = setTimeout(refresh, review || Date.now() - started > 600000 ? 45000 : checking ? 6000 : 12000);
-    };
-    void refresh();
-    return () => { alive = false; clearTimeout(timer); };
-  }, [front, pending, review, checking]);
+    }, () => saving.current || refreshing.current,
+    () => review || Date.now() - started > 600000 ? 45000 : checking ? 6000 : 12000, props.watch);
+  }, [front, pending, review, checking, props.watch]);
   const expiry = Date.parse(intent.expires_at);
   useEffect(() => {
     if (!front || !pending || expired) return;
@@ -362,6 +383,7 @@ function Payment(props: Props) {
           <T center bold size={24} color={t.brand}>{hidden ? "••••" : `⁦${amount}⁩ ل.س`}</T>
           </>}
           {pending && !expired && intent.reported_at && <T center bold size={13} color={t.brand}>تم تسجيل تأكيد الإرسال</T>}
+          {pending && !expired && !interrupted && intent.verification && <VerificationTiming value={intent.verification} active={front} />}
           {paid ? <PaymentReceipt intent={intent} hidden={hidden} /> : <T center size={14} color={t.inkSoft}>{hint}</T>}
         </Landing>
         {!!error && pending && <T accessibilityRole="alert" color={t.danger} size={14}>{error}</T>}
