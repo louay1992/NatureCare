@@ -4,6 +4,7 @@ import { randomUUID } from "expo-crypto";
 import * as Clipboard from "expo-clipboard";
 import makeQr from "qrcode-generator";
 import { ShamCashPayment, type TsaIntent } from "@naturecare/ui/src/ShamCashPayment";
+import { creditedAmount } from "@naturecare/ui/src/shamCash";
 import { Landing } from "@naturecare/ui";
 import type { Order } from "../domain/types";
 import { money } from "../domain/model";
@@ -51,7 +52,8 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [id] = useState(randomUUID);
+  const [id, setId] = useState(randomUUID);
+  const [seen, setSeen] = useState<string>();
   const writing = useRef(false);
   const mounted = useRef(false);
   const closeRef = useRef<(() => void) | null>(null);
@@ -72,7 +74,7 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
         if (!live) return;
         if (orderId ? (next && (next.order_id !== orderId || next.kind !== "sale")) :
           (!next || next.id !== rowId || next.kind !== "captain")) throw Error("تعذّر استعادة الطلب. حدّث القائمة ولا تُعد التحويل.");
-        if ((next && Number(next.amount) !== amount) || (paid && next?.status !== "paid") ||
+        if ((next && Number(next.amount) !== amount && !(rowId && creditedAmount(next) === amount)) || (paid && next?.status !== "paid") ||
           (review && next?.status !== "review" && next?.status !== "paid")) {
           throw Error("تغيّرت حالة الدفع. حدّث الطلب ولا تحصّل مبلغاً آخر.");
         }
@@ -118,6 +120,11 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
   const scope = row?.scope ?? initial?.scope;
   const title = order ? "شام كاش · #" + order.order_no : "دفعة للإدارة";
   const canStart = order && !paid && !review && (intent === null || intent?.status === "cancelled" || intent?.status === "expired");
+  const finish = () => {
+    if (!canStart || !intent) return close();
+    if (intent.id === id) setId(randomUUID());
+    setSeen(intent.id);
+  };
   const stale = (paid && intent?.status !== "paid") || (review && !["review", "paid"].includes(intent?.status ?? ""));
   const unavailable = readonly || (intent === undefined && !!error);
   return <Sheet title={title} edge steady closeRef={closeRef} closeDisabled={creating} onClose={onClose} testID="tsa-sheet">
@@ -131,18 +138,17 @@ export function ManagedPaymentSheet({ source, hidden, readonly, onClose, onUpdat
       <NatureLogoLoader variant="fetch" size={58} label="جارٍ التحقق من طلب الدفع" />
       <Text accessibilityLiveRegion="polite">{creating ? "جارٍ تجهيز رمز الدفع…" : "نراجع حالة الحوالة…"}</Text>
     </View> : <>
-      {intent && <ShamCashPayment key={intent.id} intent={intent} captain hidden={hidden}
+      {intent && !(canStart && seen === intent.id) && <ShamCashPayment key={intent.id} intent={intent} captain hidden={hidden}
         copy={copy} paste={Clipboard.getStringAsync} matrix={matrix}
         request={async (action, input) => {
           if (readonly || input.id !== intent.id) throw Error();
           const item = await request(action, input);
           if (!item || item.kind !== intent.kind || item.order_id !== intent.order_id || item.id !== intent.id ||
-            Number(item.amount) !== amount) throw Error();
+            Number(item.amount) !== Number(intent.amount)) throw Error();
           return item;
         }}
-        onCancel={close} onClose={close}
-        onChange={update} />}
-      {intent && simulation?.(intent, update)}
+        onCancel={finish} onClose={finish}
+        simulation={simulation?.(intent, update)} onChange={update} />}
       {canStart && <Landing from="left" style={{ gap: 10 }}>
         <View style={{ padding: 14, gap: 5, borderRadius: 16, backgroundColor: colors.soft }}>
           <View style={[s.row, { gap: 8 }]}>

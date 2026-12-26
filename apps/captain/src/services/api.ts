@@ -263,7 +263,7 @@ const methods = {
   /** null when the server has no Club yet (older acceptance or preview stacks). */
   // Door delivery and Sham Cash (20261202150000). A server without them answers "not found": null / undefined.
   /** The captain sees only his single authorized request. No provider key or log reaches this device. */
-  async tsaPayment(action: "link" | "create" | "get" | "cancel" | "forgot", input: TsaInput) {
+  async tsaPayment(action: "link" | "create" | "get" | "sent" | "cancel" | "forgot", input: TsaInput) {
     if (action === "link") {
       unwrap<{ requested: boolean }>(await client.rpc("tsa_payment", { p_action: action, p_input: input }));
       return null;

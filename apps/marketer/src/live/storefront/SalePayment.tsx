@@ -86,7 +86,7 @@ export function SalePayment({ code, payments, hidden, refresh, extra }: {
     </Card>
     {open && item && !closed && (!paid || item.status === "paid") && <Sheet title={`شام كاش · طلب ${code.order_no}`} onClose={close}>
       <ShamCashPayment {...paymentTools} intent={item} request={payments.request} hidden={hidden} onChange={setItem} onClose={close}
-        share={extra ? extra(item, setItem) : <ShareInstructions intent={item} order={code} />} />
+        simulation={extra?.(item, setItem)} share={extra ? undefined : <ShareInstructions intent={item} order={code} />} />
     </Sheet>}
   </View>;
 }
