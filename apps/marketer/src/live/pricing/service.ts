@@ -2,19 +2,19 @@
 // `op` sent again after a lost answer gets the first answer back: nothing is priced twice.
 import type { Rpc } from "../supervisor/client";
 import { checkSellerDesk, checkTeamDesk, expected, sameTiers, teamDesk, teamRule, TEAM_LIMITS, type Desk, type Outcome, type SellerDesk, type TeamBook,
-  type Tiers } from "./desk.ts";
+  type Releases, type Tiers } from "./desk.ts";
 import { savedBandRule, type PinChange, type PricingBook } from "../supervisor/pricing.ts";
 
 export type Taken = { id: string; name: string; version: number };
 /** Why a write waits for her. Nothing was written, except with `ok`. */
 export type Answer = {
   status: "ok" | "changed" | "limits" | "nothing" | "template_changed" | "template_gone" | "name_taken" | "auto_active" | "auto_replace";
-  count?: number; ticket?: string | null; saved?: boolean; replayed?: boolean; reason?: "plan" | "template" | "prices";
+  released?:number;changed_products?:number;count?: number; ticket?: string | null; saved?: boolean; replayed?: boolean; reason?: "plan" | "template" | "prices";
   tiers?: { tier: number; min?: number; max: number }[]; template?: Taken; restored?: number; kept?: number;
 };
 /** A template's new content. `id` is chosen on the device, so the same save sent twice is one template. */
 export type Save = { id: string; name: string; version?: number | null; replace?: string };
-export type Apply = { op: string; plan: Tiers; base: string | null; template?: { id: string; version: number } | null; save?: Save | null; outcome: Outcome };
+export type Apply = { releases?:Releases; op: string; plan: Tiers; base: string | null; template?: { id: string; version: number } | null; save?: Save | null; outcome: Outcome };
 export type Removal = { id: string; version: number; stopAuto?: boolean };
 export type OldTemplate = { source: string; kind: "percent" | "amount"; name: string } & Tiers;
 
@@ -44,9 +44,9 @@ export function sellerBackend(rpc: Rpc): SellerBackend {
       const desk = await call<SellerDesk>("seller_pricing_desk");
       return desk.auto?.active ? call<SellerDesk>("seller_auto_run").catch(() => desk) : desk;
     },
-    apply: (_, desk, { op, plan, base, template, save, outcome }) => {
+    apply: (_, desk, { op, plan, base, template, save, outcome, releases }) => {
       const own = desk.plans.find(p => p.key === base);
-      return call<Reply>("seller_apply_plan", { p: { op, plan, base: base === null ? null : Number(base), slot: !template && sameTiers(own, plan) ? Number(base) : null,
+      return call<Reply>("seller_apply_plan", { p: { op, ...(releases&&{release_pins:releases}), plan, base: base === null ? null : Number(base), slot: !template && sameTiers(own, plan) ? Number(base) : null,
         template: template ?? null, scope: desk.scope || null, ...(desk.includeCustom && {include_custom:true}), expect: expected(outcome), save: save ?? null } });
     },
     save: (_, _desk, plan, save) => call<Reply>("seller_pricing_template", { p: { action: "save", ...save, ...plan } }),
@@ -79,7 +79,7 @@ export function teamBackend(rpc: Rpc, team: string): TeamBackend {
   };
   return {
     read: () => call<TeamBook>("supervisor_pricing_desk"),
-    apply: (book, desk, { op, plan, base, template, save, outcome }) => call<Reply>("supervisor_apply_rates", { p: { op, rule: rule(book, desk, plan), base,
+    apply: (book, desk, { op, plan, base, template, save, outcome, releases }) => call<Reply>("supervisor_apply_rates", { p: { op, ...(releases&&{release_pins:releases}), rule: rule(book, desk, plan), base,
       category: desk.scope || null, revision: book.revision, count: outcome.count, template: template ?? null, save: save ?? null } }),
     save: (book, desk, plan, save) => call<Reply>("supervisor_pricing_template", { p: { action: "save", ...save, category: desk.scope || null, rule: rule(book, desk, plan) } }),
     // The older call answers with the prices alone: the templates and what was applied last are not its business.

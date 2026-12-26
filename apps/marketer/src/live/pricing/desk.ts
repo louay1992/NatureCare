@@ -3,7 +3,7 @@
 // piece again, and refuses a count that is not the one she saw (seller_apply_plan, supervisor_apply_rates).
 import { formatAmount } from "../../design/format.ts";
 import type { Catalog, Product } from "../model.ts";
-import { familyOptions, optionAvailable } from "../storefront/options.ts";
+import { optionDoc, familyOptions, optionAvailable } from "../storefront/options.ts";
 import { assess, policy, type Rules } from "../storefront/priceGuidance.ts";
 import { isProtected, presetLabels, priceAt, profitAt, type Preset, type PricingBook } from "../supervisor/pricing.ts";
 import { latinDigits } from "../supervisor/register.ts";
@@ -17,6 +17,13 @@ export type Outcome = {
   kept: { pinned: number; offers: number; same: number; unavailable: number };
 };
 export type LastApplied = Tiers & { base: string | null; template: string | null; templateId: string | null; at: string };
+export type PinQuote = {
+  id:string; name:string; card?:Product; before:number|null; after:number; blocked?:string;
+  check:(number|string|null)[];
+};
+export type Releases=Record<string,PinQuote["check"]>;
+export const chosenPins=(quotes:PinQuote[],ids:ReadonlySet<string>):Releases=>
+  Object.fromEntries(quotes.filter(q=>!q.blocked&&ids.has(q.id)).map(q=>[q.id,q.check]));
 export type Desk = {
   includeCustom?: boolean;
   customCount?: number;
@@ -29,7 +36,8 @@ export type Desk = {
   /** Products whose price falls in each tier, whether or not they may change. */
   counts: (limits: number[]) => number[];
   bounds: (limits: number[]) => Bound[];
-  outcome: (plan: Tiers) => Outcome;
+  pins?: (plan:Tiers)=>PinQuote[];
+  outcome: (plan: Tiers, releases?:Releases) => Outcome;
   last?: LastApplied;
 };
 
@@ -41,7 +49,20 @@ export function readRate(raw: string): number | null {
   return /^(?:\d{1,9}(?:\.\d{0,2})?|\.\d{1,2})$/.test(text) ? Number(text) : null;
 }
 
-export type Draft = { plan: string; edits: Record<string, Record<number, string>> };
+export type Draft = { plan: string; customBase?:string; edits: Record<string, Record<number, string>> };
+/** The draft's source still supplies the boundaries. Preset stops always read the untouched rates. */
+export function customBase(d:Draft) {
+  return d.customBase ?? (Object.keys(d.edits[d.plan]??{}).length ? d.plan : undefined);
+}
+export function selectStop(d:Draft,key:string):Draft {
+  const prior=customBase(d);
+  return {plan:key,customBase:prior,edits:d.edits};
+}
+export function editRate(d:Draft,key:string,index:number,raw:string):Draft {
+  const origin=key==="custom"?customBase(d)??d.plan:key;
+  const previous=d.plan==="custom"||!d.customBase?d.edits[origin]:undefined;
+  return {plan:"custom",customBase:origin,edits:{[origin]:{...previous,[index]:raw}}};
+}
 export type TierRow = {
   index: number; label: string; products: number; raw: string; value: number | null; base: number; edited: boolean; problem: string;
 };
@@ -134,19 +155,19 @@ export function checkSellerDesk(d: SellerDesk): SellerDesk {
   return d;
 }
 
-export type Unit = { id: string; card: string; category: string; price: number; cap: number; offer: boolean; available: boolean; high: (gain: number) => boolean };
+export type Unit = { product?:Product; id: string; card: string; category: string; price: number; cap: number; offer: boolean; available: boolean; high: (gain: number) => boolean };
 
 /** Every piece she can sell, one per option, each with its card: the pieces the server's own reading prices. */
 export function sellerUnits(catalog: Pick<Catalog, "products">, guidance?: Rules): Unit[] {
   const rules = policy({ price_guidance: guidance, products: catalog.products });
   const unit = (card: Product, p: Product): Unit => ({
-    id: p.id, card: card.id, category: card.category_id, price: p.price, cap: p.max_profit, offer: !!card.offer || !!p.offer,
+    product:p,id: p.id, card: card.id, category: card.category_id, price: p.price, cap: p.max_profit, offer: !!card.offer || !!p.offer,
     available: optionAvailable(p as { available?: boolean | number }) && p.price > 0 && Number.isFinite(p.max_profit) && p.max_profit >= 0,
     high: gain => assess(rules, { id: p.id, category_id: card.category_id, price: p.price }, gain)?.grade === "veryHigh",
   });
   return catalog.products.flatMap(card => {
     const options = familyOptions(card);
-    return options.length ? options.map(o => unit(card, { ...o, category_id: card.category_id })) : card.family ? [] : [unit(card, card)];
+    return options.length ? options.map(o => unit(card, { ...optionDoc(card,o), category_id: card.category_id })) : card.family ? [] : [unit(card, card)];
   });
 }
 
@@ -178,6 +199,8 @@ export function customersDesk(d: SellerDesk, catalog: Catalog, units: Unit[], sc
   const custom = (u:Unit)=>d.prefs[u.id]?.[4]==="custom";
   const open = (u: Unit) => (includeCustom||!custom(u)) && u.available && !savedBeforeOffer(d, u) && !d.prefs[u.id]?.[1];
   const applied = d.applied[scope];
+  const pinnedUnits=inside.filter(u=>d.prefs[u.id]?.[1]);
+  const amount=(u:Unit,plan:Tiers)=> Math.min(gainAt(u.price,plan.values[tierOf(plan.limits,u.price)]),capOf(u));
   const plans = d.book.percent.map((p, i) => ({ key: String(i), name: p.name, limits: p.limits, values: p.values }));
   return {
     includeCustom, customCount: inside.filter(u=>custom(u)&&u.available&&!d.prefs[u.id]?.[1]&&!savedBeforeOffer(d,u)).length,
@@ -193,17 +216,24 @@ export function customersDesk(d: SellerDesk, catalog: Catalog, units: Unit[], sc
       for (const u of inside) if (open(u)) { const i = tierOf(limits, u.price); tops[i] = Math.max(tops[i] ?? 0, rateCap(u)); }
       return tops.map(max => ({ min: 0, max: max ?? maxRate }));
     }),
-    outcome: plan => {
+    pins: plan=>pinnedUnits.map(u=>{
+      const [old,,version,base]=d.prefs[u.id];
+      const offer=savedBeforeOffer(d,u);
+      const before=hundredths((offer?base??u.price:u.price)+old)/100,after=hundredths(u.price+amount(u,plan))/100;
+      return {id:u.id,name:u.product?.name??u.id,card:u.product,before,after,check:[version,before,after],
+        blocked:!u.available?"غير متاح حالياً":offer?"سعر محفوظ قبل عرض الشركة":undefined};
+    }),
+    outcome: (plan,releases) => {
       const changed = new Set<string>(), kept = { pinned: new Set<string>(), offers: new Set<string>(), same: new Set<string>(), unavailable: new Set<string>() };
       let count = 0, before = 0, after = 0, high = 0, capped = 0;
       for (const u of inside) {
         const [old = null, pinned = false] = d.prefs[u.id] ?? [];
         if (!u.available) { kept.unavailable.add(u.card); continue; }
         if (!includeCustom && custom(u) && !pinned) continue;
-        if (pinned) { kept.pinned.add(u.card); continue; }
+        if (pinned && !releases?.[u.id]) { kept.pinned.add(u.card); continue; }
         if (savedBeforeOffer(d, u)) { kept.offers.add(u.card); continue; }
         const asked = gainAt(u.price, plan.values[tierOf(plan.limits, u.price)]), gain = Math.min(asked, capOf(u));
-        if (gain === old) { kept.same.add(u.card); continue; }
+        if (gain === old && !pinned) { kept.same.add(u.card); continue; }
         changed.add(u.card); count++; after += hundredths(gain); before += hundredths(old ?? 0);
         if (asked > gain) capped++;
         if (u.high(gain)) high++;
@@ -259,19 +289,26 @@ export function checkTeamDesk(book: TeamBook): TeamBook {
 export function teamDesk(book: TeamBook, scope: string): Desk {
   const inside = book.products.filter(row => !scope || row.category_id === scope);
   const applied = book.applied[scope], rule = applied?.rule;
+  const held=inside.filter(r=>isProtected(book,r));
+  const images=new Map(book.catalog.products.map(p=>[p.id,p]));
   return {
     audience: "team", title: book.team, scope,
     scopes: scopesOf(book.catalog, countBy(book.products, row => row.id, row => row.category_id)),
     plans: presets.map(key => ({ key, name: presetLabels[key], limits: TEAM_LIMITS, values: book.presets![key] })),
     counts: once(limits => inside.reduce((n, row) => { n[tierOf(limits, row.base)]++; return n; }, limits.concat(0).map(() => 0))),
     bounds: limits => limits.concat(0).map(() => ({ min: book.min, max: book.max })),
-    outcome: plan => {
+    pins: plan=>held.map(row=>{
+      const after=priceAt(row.base,plan.values[tierOf(plan.limits,row.base)]);
+      return {id:row.id,name:row.name,card:images.get(row.id),before:row.before,after,check:[row.before,after],
+        blocked:book.locked_categories.includes(row.category_id)?"مثبّت ضمن التصنيف · فكّي تثبيت التصنيف أولاً":undefined};
+    }),
+    outcome: (plan,releases) => {
       const kept = { pinned: 0, offers: 0, same: 0, unavailable: 0 };
       let count = 0, before = 0, after = 0;
       for (const row of inside) {
-        if (isProtected(book, row)) { kept.pinned++; continue; }
+        if (isProtected(book, row)&&(!releases?.[row.id]||book.locked_categories.includes(row.category_id))) { kept.pinned++; continue; }
         const next = priceAt(row.base, plan.values[tierOf(plan.limits, row.base)]);
-        if (next === row.before) { kept.same++; continue; }
+        if (next === row.before && !row.locked) { kept.same++; continue; }
         count++; after += next; before += row.before ?? 0;
       }
       return { count, products: count, before, after, high: 0, capped: 0, kept };
