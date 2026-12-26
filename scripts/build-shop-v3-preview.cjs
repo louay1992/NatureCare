@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { loadDeployPreview } = require("./shared-preview-config.cjs");
-if (!loadDeployPreview() || process.env.HEAD !== "codex/shop-v3-mobile-2612") process.exit(0);
+if (!loadDeployPreview() || process.env.HEAD !== "codex/shop-glass-parity-2612") process.exit(0);
 const root = path.resolve(__dirname, ".."), app = path.join(root, "apps/customer");
 const dist = path.join(root, "dist"), out = path.join(dist, "shop-v3");
 const env = { ...process.env, CI: "1", EXPO_NO_TELEMETRY: "1", EXPO_PUBLIC_STORE_ENV: "preview",
@@ -15,6 +15,7 @@ const index = fs.readFileSync(path.join(build, "index.html"), "utf8");
 const entry = index.match(/src="(\/_expo\/static\/js\/web\/[^"]+\.js)"/)?.[1];
 if (!entry) throw Error("No Expo entry point");
 const bundle = fs.readFileSync(path.join(build, entry), "utf8");
+if (!bundle.includes("tab-flower")) throw Error("The review must include the glass bar");
 if (!bundle.includes(env.EXPO_PUBLIC_SUPABASE_URL) || /https:\/\/[a-z\d]{20}\.supabase\.co/.test(bundle))
   throw Error("The shop review must use the isolated demo service.");
 fs.mkdirSync(out, { recursive: true });

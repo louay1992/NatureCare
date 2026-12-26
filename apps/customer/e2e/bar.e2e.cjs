@@ -1,6 +1,6 @@
-// The bottom bar in a real browser: at every width the button, its hollow and its icon share one centre, at rest and in
-// every frame of a move; both ends in turn, quick taps, back, a new width, typing and reduced motion; the hollow is a real
-// one (the page shows in it, over two pages); the petal lands on the bag; the cart opens at once and takes the bar's place.
+// The guide keeps its native capsule. The web store moves the flower and the glass edge together.
+// Exercise interrupted slides, resizing, back, keyboard and reduced motion.
+// The cart stays reachable and the total clears the flower.
 // SHOTS=<dir> also keeps pictures.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -31,12 +31,20 @@ async function phone(width, height = 800, extra = {}) {
   return page;
 }
 const id = (page, name) => page.getByTestId(name);
-const settled = (page) => page.waitForTimeout(480);
+const settled = (page) => page.waitForTimeout(690);
 const shot = async (page, name) => { if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `bar-${name}.png`) }); };
 
 /** What is drawn now: the button's centre, the hollow's (its deepest arc in the outline), each tab's, and what is seen. */
 const READ = (name) => {
   const get = (n) => document.querySelector(`[data-testid="${name}-${n}"]`), box = (e) => e.getBoundingClientRect(), mid = (r) => r.left + r.width / 2;
+  if (name === "tab") {
+    const flower = box(get("flower")), shape = get("shape"), bar = box(document.querySelector("#dock"));
+    const arc = /([.\d]+) ([.\d]+) A 23.5 23.5 0 0 0 ([.\d]+) ([.\d]+)/.exec(shape.getAttribute("d"));
+    const buttons = [...document.querySelectorAll("#dock .item")];
+    return { glass: true, disc: mid(flower), top: flower.top, bottom: flower.bottom, d: flower.width,
+      hollow: bar.left + (+arc[1] + +arc[3]) / 2, bar: {left:bar.left,right:bar.right,top:bar.top,bottom:bar.bottom},
+      lit: buttons.map(b => Number(b.getAttribute("aria-current") === "page")), tabs: buttons.map(b => mid(box(b))) };
+  }
   const disc = box(get("disc")), shape = get("shape"), svg = box(shape.closest("svg"));
   const ring = /A([\d.]+) \1 0 0 0 ([\d.]+) ([\d.]+)/.exec(shape.getAttribute("d")), start = shape.getAttribute("d").slice(0, ring.index).match(/([\d.]+) ([\d.]+)$/);
   // Two ends of the ring and its radius give its centre.
@@ -56,6 +64,15 @@ const film = (page, ms, name = "tab") => page.evaluate(([src, ms, name]) => new 
 }), [READ.toString(), ms, name]);
 
 function whole(at, where, key) {
+  if (at.glass) {
+    assert.ok(Math.abs(at.disc - at.hollow) < .6, where + ": flower detached from the green line");
+    assert.ok(at.disc > at.bar.left + 20 && at.disc < at.bar.right - 20);
+    if (key != null) {
+      assert.ok(Math.abs(at.disc - at.tabs[key]) < .6, where + ": flower missed the tab");
+      assert.deepEqual(at.lit, KEYS.map((_, i) => Number(i === key)));
+    }
+    return;
+  }
   assert.ok(Math.abs(at.disc - at.hollow) < 0.6 && Math.abs(at.discY - at.hollowY) < 0.6, `${where}: the button (${at.disc}, ${at.discY}) and its hollow (${at.hollow}, ${at.hollowY}) have parted`);
   assert.ok(at.ring > 3 && at.ring < 4, `${where}: the ring is ${at.ring}`);
   if (key == null) return;
@@ -148,7 +165,7 @@ test("in the store: the route alone chooses; back, a direct link, a new width, t
   // A direct link: in place in the first frame it is drawn, no run from the first tab.
   await page.addInitScript((src) => {
     window.first = [];
-    const look = () => { if (document.querySelector('[data-testid="tab-disc"]')) window.first.push(eval(`(${src})`)("tab").disc); if (window.first.length < 12) requestAnimationFrame(look); };
+    const look = () => { if (document.querySelector('#dock[aria-hidden="false"] #rim[d]')) window.first.push(eval(`(${src})`)("tab").disc); if (window.first.length < 12) requestAnimationFrame(look); };
     requestAnimationFrame(look);
   }, READ.toString());
   await page.goto(`${S}/sections`);
@@ -185,17 +202,18 @@ test("in the store: the route alone chooses; back, a direct link, a new width, t
   await id(page, "product-add").waitFor();
   await page.waitForTimeout(400);
   assert.equal(await id(page, "bottom-bar").evaluate((e) => e.inert && e.getAttribute("aria-hidden") === "true" && getComputedStyle(e).pointerEvents === "none"), true);
-  assert.ok((await read(page)).top >= 844, "out of the screen");
+  assert.ok(await id(page, "tab-flower").evaluate(e => e.getBoundingClientRect().top >= 844), "out of the screen");
   assert.deepEqual(await page.evaluate(() => { const all = [document.scrollingElement, document.body, document.getElementById("root"), document.getElementById("root").firstElementChild]; all.forEach((e) => { e.scrollTop = 200; }); return all.map((e) => e.scrollTop); }), [0, 0, 0, 0], "the hidden bar makes no room to scroll");
 
-  // The cart opens with the press; the bar leaves its place to the total; on closing, the route's tab.
+  // The cart opens with the press; the bar stays below the total; on closing, the route's tab.
   await id(page, "product-add").click();
   await page.goto(S);
   await id(page, "tab-cart-count").getByText("١").waitFor();
   await id(page, "tab-cart").click();
   await page.waitForURL(/\?cart/, { timeout: 250 });
   await id(page, "cart-checkout").waitFor();
-  await page.waitForTimeout(400);
+  await settled(page);
+  whole(await read(page), "full cart", 2);
   const total = await id(page, "cart-checkout").boundingBox();
   assert.ok((await read(page)).top >= total.y + total.height, "the bar is not over the total");
   await shot(page, "390-cart");
@@ -218,7 +236,7 @@ test("the last product and its button clear the bar, and the petal lands on the 
       const at = [...document.querySelectorAll("*")].filter((e) => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.clientHeight - a.clientHeight)[0];
       for (let i = 0; i < 12; i++) { at.scrollTop = at.scrollHeight; await new Promise((r) => setTimeout(r, 60)); }
       const inside = at.firstElementChild, low = Math.max(...[...inside.querySelectorAll('[role="button"],[role="link"]')].map((e) => e.getBoundingClientRect().bottom));
-      return { low, top: document.querySelector('[data-testid="tab-disc"]').getBoundingClientRect().top };
+      return { low, top: document.querySelector('[data-testid="tab-flower"]').getBoundingClientRect().top };
     });
     assert.ok(scrolled.low <= scrolled.top, `${width}: the last control ends at ${scrolled.low}, the button starts at ${scrolled.top}`);
     await shot(page, `${width}-end`);
@@ -257,5 +275,33 @@ test("reduced motion puts it in place at once; the keyboard reaches each tab and
   const frames = await filming, places = new Set(frames.map((f) => Math.round(f.disc)));
   assert.ok(places.size <= 2, `it slid: ${[...places]}`);
   whole(frames.at(-1), "reduced", 4);
+  await page.context().close();
+});
+
+test("glass follows a swipe and an interrupted return without covering the labels", async () => {
+  const page = await phone(376, 770);
+  await page.goto(BASE + "/s/" + stores.sara);
+  await id(page, "tab-home").waitFor();
+  await settled(page);
+  const a = await id(page, "tab-home").boundingBox(), b = await id(page, "tab-account").boundingBox();
+  await page.mouse.move(a.x+24, a.y+24);
+  await page.mouse.down();
+  await page.mouse.move(b.x+24, b.y+24, {steps: 6});
+  await page.mouse.up();
+  await page.waitForURL(/account/);
+  const movie = film(page, 1150);
+  await page.waitForTimeout(180);
+  await id(page, "tab-sections").click();
+  const frames = await movie;
+  for (const f of frames) whole(f, "during swipe");
+  await page.waitForURL(/sections/);
+  await page.waitForFunction(() => {
+    const mid = e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; };
+    return Math.abs(mid(document.querySelector("#dock .halo")) - mid(document.querySelector("[data-testid=tab-sections]"))) < .6;
+  }, null, {timeout: 3500});
+  whole(await read(page), "after interruption", 1);
+  assert.ok(new Set(frames.map(f => Math.round(f.disc))).size > 2);
+  assert.equal(await id(page, "tab-flower").locator("img").evaluate(img => img.naturalWidth), 192);
+  assert.deepEqual(page.errors, []);
   await page.context().close();
 });
