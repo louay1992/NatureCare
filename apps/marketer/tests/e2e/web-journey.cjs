@@ -1135,7 +1135,7 @@ const server = http.createServer((q, r) => {
   assert.equal(await page.getByRole("button", { name: "سيروم فيتامين سي", exact: true }).count(), 0);
   await page.fill('input[aria-label="بحث"] >> nth=0', "");
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
-  await page.getByText("ربحك الكلي (تقدير)", { exact: true }).waitFor();
+  await page.getByTestId("profit-slider").waitFor();
   const profit = page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" });
   const addToCart = page.getByRole("button", { name: "أضيفي إلى السلة", exact: true });
   await profit.fill("");
@@ -1144,23 +1144,29 @@ const server = http.createServer((q, r) => {
   await page.getByRole("alert").filter({ hasText: "مبلغ الربح يتجاوز السقف" }).waitFor();
   assert.ok(await addToCart.isDisabled());
   await page.waitForTimeout(400); await shot("04-product-over-limit");
-  await page.getByRole("button", { name: "ساعدني بالاختيار", exact: true }).click();
-  await page.getByRole("button", { name: "بلا ربح", exact: true }).click();
-  assert.equal(await profit.inputValue(), "0");
-  // An order's own profit stays hers to choose; the saved price is changed from the gallery's «ساعدني» only.
-  await page.getByText("لا سعر محفوظ لزبائنكِ بعد.", { exact: true }).waitFor();
-  assert.equal(await page.getByRole("button", { name: /حفظ الربح|تحديث الربح المحفوظ/ }).count(), 0);
-  await page.getByRole("button", { name: "نصف السقف", exact: true }).click();
-  assert.equal(await profit.inputValue(), "2500");
-  await page.locator('[aria-label*="يساوي سعر الزبون 47,500 ل.س للقطعة"]').first().waitFor();
-  await page.getByRole("button", { name: "السقف كاملاً", exact: true }).click();
-  assert.equal(await profit.inputValue(), "5000");
+  await page.getByTestId("profit-help").click();
+  await page.getByTestId("profit-slider").waitFor({state:"hidden"});
+  await page.getByTestId("profit-help").click();
+  for (const [id, amount] of [["zero",0],["plan-0",1350],["plan-1",3150],["plan-2",4050]]) {
+    await page.getByTestId("item-" + id).click();
+    assert.equal(await profit.inputValue(), String(amount));
+    await page.locator('[aria-label*="يساوي سعر الزبون ' + (45000+amount).toLocaleString("en-US") + ' ل.س للقطعة"]').first().waitFor();
+  }
+  await page.getByTestId("profit-undo").click();
+  assert.equal(await profit.inputValue(), "3150");
+  await page.waitForTimeout(600); await shot("04-slider");
   assert.equal(savedProfit.p1, undefined);
   // The description is a section that opens in place («عن المنتج»), and the page remembers it open.
   const about = page.getByRole("button", { name: "عن المنتج", exact: true });
   await about.click();
   assert.equal(await about.getAttribute("aria-expanded"), "true");
   await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByTestId("profit-stay").click();
+  assert.equal(await profit.inputValue(), "3150");
+  await page.getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByTestId("profit-discard").waitFor();
+  await shot("04-leave");
+  await page.getByTestId("profit-discard").click();
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).click();
   assert.equal(await profit.inputValue(), "0", "a profit chosen for one addition is not her saved price");
   await profit.fill("5000");
@@ -1170,6 +1176,8 @@ const server = http.createServer((q, r) => {
   await added.waitFor();
   assert.ok(await added.isDisabled(), "the confirmed add cannot run twice");
   await page.getByRole("button", { name: "عرض السلة", exact: true }).click();
+  await page.getByTestId("profit-discard").click();
+  assert.equal(savedProfit.p1, undefined, "cart changes must not publish the item price");
   await page.waitForSelector("text=إتمام الطلب");
   await page.waitForTimeout(500); await shot("05-cart");
   const checkout = page.getByRole("button", { name: "إتمام الطلب", exact: true });

@@ -179,6 +179,7 @@ async function runProductDetailsReview({ page, shot, out }) {
     await snap("02-profit-940-qty-2");
     await add.click();
     await button("عرض السلة").click();
+    await page.getByTestId("profit-discard").click();
     await page.getByRole("button", { name: `إزالة ${ARGAN} من السلة` }).first().click();
     await page.waitForTimeout(900);
     await snap("09-cart-empty");
@@ -434,6 +435,7 @@ async function runProductDetailsReview({ page, shot, out }) {
   await add.click();
   await button("أُضيف إلى السلة").waitFor();
   await button("عرض السلة").click();
+  await page.getByTestId("profit-discard").click();
   await page.getByText("5,660 ل.س", { exact: true }).filter({ visible: true }).first().waitFor();
   mark("the cart's line shows the same 5,660 as the page");
   await page.getByRole("button", { name: `إزالة ${ARGAN} من السلة` }).first().click();
@@ -470,6 +472,7 @@ async function runProductDetailsReview({ page, shot, out }) {
   // 8. A long name: the heading size (20) across the full width, beside no buttons; once it scrolls under the header,
   // the header carries it in place of «تفاصيل المنتج», and gives it back when it returns.
   await button("رجوع").click();
+  await page.getByTestId("profit-discard").click();
   await search.waitFor();
   await search.fill("خل التفاح");
   await button(LONG).click();

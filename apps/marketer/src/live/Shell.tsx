@@ -64,7 +64,7 @@ import { relatedOf, type Catalog, type Item, type Order, type Product, type Prof
 import { HomeScreen } from "./screens/Home";
 import { OfferTime, useOfferClock } from "./storefront/useHomeRails";
 import { HomeLimitedOffers } from "./storefront/HomeLimitedOffers";
-import { CustomerPricing, SavedPrice, type CustomerStart } from "./pricing/CustomerPricing";
+import { CustomerPricing, type CustomerStart } from "./pricing/CustomerPricing";
 import type { Origin as PricingOrigin } from "./pricing/Window";
 import type { ReviewProposal } from "./storefront/guidedPricing";
 import { ProductsBand, ProductsHome, type HomeScope } from "./screens/ProductsHome";
@@ -277,6 +277,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // ---- Screen motion: every change of screen says which way it went ----
   const [motion, setMotion] = useState<NavMotion>({ dir: "none", system: false });
   const motionNow = useRef(motion);
+  const productGuard = useRef<null | ((go: () => void) => boolean)>(null);
+  const quickGuard = useRef<null | ((go: () => void) => boolean)>(null);
   const layersNow = useRef(layers);
   layersNow.current = layers;
   const productsViewNow = useRef(productsView);
@@ -321,11 +323,15 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     const before = layersNow.current;
     const after = typeof update === "function" ? update(before) : update;
     if (after === before || (!after.length && !before.length)) return;
+    const commit = () => {
     const dir = as ?? navDirection(before, after);
     if (dir !== "none") moveAs(dir);
     layersNow.current = after;
     if (holdStack.current) setHeldLayers(after);
     else setLayersState(after);
+    };
+    if (before[before.length-1]?.k === "product" && productGuard.current?.(commit)) return;
+    commit();
   }, [moveAs]);
   const setProductsView = useCallback((next: ProductsView) => {
     if (productsViewNow.current === next) return;
@@ -614,6 +620,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     else if (!closing) setLayers((ls) => ls.slice(0, -1));
   }, [confirmationId, queuedId, layers, closeIntoPortal, setLayers, touchLanes]);
   const go = (t: Tab) => {
+    if (productGuard.current?.(() => go(t))) return;
     // «المنتجات» chosen again while on it: back to its entry.
     if (t === "products" && tab === "products" && !layers.length) setProductsView("home");
     else if (t !== tab || layers.length) moveAs("tab");
@@ -873,8 +880,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const pricedNow = useCallback((saved: Record<string, number>) => { profitRevision.current++; setProfits(saved); }, []);
   const customerTools = useMemo(() => showPricing ? <CustomerPricing owner={owner} catalog={shownCatalog} supervisor={!!teamSpace} offline={offline} onOpen={openPricing} onProfits={pricedNow} /> : undefined,
     [showPricing, owner, shownCatalog, teamSpace, offline, openPricing, pricedNow]);
-  const savedPrice = (product: Product, deal: boolean) => prefs.hideAmounts ? null
-    : <SavedPrice owner={owner} sku={product.id} max={product.max_profit} deal={deal} onOpen={openPricing} onProfits={pricedNow} />;
+  const savedPrice = prefs.hideAmounts ? undefined : { owner, guard: productGuard, onProfits: pricedNow };
   // Only what changed in the catalogue since its last sync, never the whole of it.
   const refreshPrices = useStableCallback(() => { void syncLight({ catalogue: true }).catch(() => {}); });
   const syncedAt = cachedAt ?? syncedNow;
@@ -1785,7 +1791,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         <QuickProduct key={quick.id} product={cardOf(catalog, quick.id) ?? quick}
           current={sales.cart.find((item) => item.product_id === quick.id)} cart={sales.cart}
           hideAmounts={prefs.hideAmounts} priceDisplay={prefs.storefront.priceDisplay} refreshPrice={retry}
-          profitMap={profits} savedPrice={savedPrice} remembered={profits[quick.id]}
+          profitMap={profits} savedPrice={savedPrice && {...savedPrice,guard:quickGuard}} remembered={profits[quick.id]}
           closeRef={quickClose}
           close={() => {
             setQuick(null);
@@ -1795,7 +1801,15 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             quickCardFrame.current = null;
             giftAsks.release();
           }}
-          openCart={() => { quickCardFrame.current = null; setQuick(null); push({ k: "cart" }); }}
+          openCart={() => {
+            const exit = () => {
+              homeAdd.current = null;
+              quickCardFrame.current = null;
+              setQuick(null);
+              push({ k: "cart" });
+            };
+            if (!quickGuard.current?.(exit)) exit();
+          }}
           save={(line, origin) => {
             if (!cardOf(catalog, quick.id)) {
               bagHints.emit({ type: "reject", at: Date.now() });
@@ -1806,7 +1820,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               // reads «تعديل في السلة», so no banner.
               saveItem(line, undefined, true);
               homeAdd.current = { id: quick.id, qty: line.qty, name: quick.name };
-              quickClose.current?.();
+              const exit = () => quickClose.current?.();
+              if (!quickGuard.current?.(exit)) exit();
               return;
             }
             saveItem(line, origin);

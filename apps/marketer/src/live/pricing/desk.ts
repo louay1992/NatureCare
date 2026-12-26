@@ -18,6 +18,9 @@ export type Outcome = {
 };
 export type LastApplied = Tiers & { base: string | null; template: string | null; templateId: string | null; at: string };
 export type Desk = {
+  includeCustom?: boolean;
+  customCount?: number;
+  toggleCustom?: (v: boolean)=>void;
   audience: "team" | "customers";
   title: string;
   scope: string;
@@ -86,6 +89,7 @@ export function openingDraft(desk: Desk): Draft {
 /** Why nothing would change, in one line. */
 export function idleReason(desk: Desk, out: Outcome) {
   const { pinned, offers, same, unavailable } = out.kept, total = pinned + offers + same + unavailable;
+  if (!desk.includeCustom && desk.customCount && !total) return "الأرباح المخصّصة محمية. يمكنكِ تضمينها لتسعيرها.";
   if (!total) return "لا منتجات في هذا النطاق الآن.";
   if (same === total) return "الأسعار الحالية مطابقة لهذه النسب.";
   if (pinned === total) return "كل منتجات هذا النطاق مثبّتة.";
@@ -111,7 +115,7 @@ export type SellerDesk = {
   book: { revision: number; percent: (Tiers & { name: string })[] };
   guidance: Rules;
   /** Her saved profits: amount, pinned, version, and the price of the piece when she saved it. */
-  prefs: Record<string, [amount: number, pinned: boolean, version: string, base?: number | null]>;
+  prefs: Record<string, [amount: number, pinned: boolean, version: string, base?: number | null, source?: string | null]>;
   undo?: { ticket: string; seconds: number; count: number } | null;
   templates: Template[];
   applied: Record<string, SellerApplied>;
@@ -169,12 +173,14 @@ export const gainAt = (price: number, rate: number) => rate === 0 ? 0 : Math.max
 export const maxRate = 999999999.99;
 const rateCap = (u: Unit) => Math.floor(hundredths(u.cap) * 10000 / hundredths(u.price)) / 100;
 
-export function customersDesk(d: SellerDesk, catalog: Catalog, units: Unit[], scope: string): Desk {
+export function customersDesk(d: SellerDesk, catalog: Catalog, units: Unit[], scope: string, includeCustom=false): Desk {
   const inside = units.filter(u => !scope || u.category === scope);
-  const open = (u: Unit) => u.available && !savedBeforeOffer(d, u) && !d.prefs[u.id]?.[1];
+  const custom = (u:Unit)=>d.prefs[u.id]?.[4]==="custom";
+  const open = (u: Unit) => (includeCustom||!custom(u)) && u.available && !savedBeforeOffer(d, u) && !d.prefs[u.id]?.[1];
   const applied = d.applied[scope];
   const plans = d.book.percent.map((p, i) => ({ key: String(i), name: p.name, limits: p.limits, values: p.values }));
   return {
+    includeCustom, customCount: inside.filter(u=>custom(u)&&u.available&&!d.prefs[u.id]?.[1]&&!savedBeforeOffer(d,u)).length,
     audience: "customers", title: "أسعار زبائني", scope, plans,
     scopes: scopesOf(catalog, countBy(units.filter(u => u.price > 0), u => u.card, u => u.category)),
     counts: once(limits => {
@@ -193,6 +199,7 @@ export function customersDesk(d: SellerDesk, catalog: Catalog, units: Unit[], sc
       for (const u of inside) {
         const [old = null, pinned = false] = d.prefs[u.id] ?? [];
         if (!u.available) { kept.unavailable.add(u.card); continue; }
+        if (!includeCustom && custom(u) && !pinned) continue;
         if (pinned) { kept.pinned.add(u.card); continue; }
         if (savedBeforeOffer(d, u)) { kept.offers.add(u.card); continue; }
         const asked = gainAt(u.price, plan.values[tierOf(plan.limits, u.price)]), gain = Math.min(asked, capOf(u));

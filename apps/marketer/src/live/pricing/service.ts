@@ -26,6 +26,7 @@ export type Backend<Data> = {
 };
 
 export type SellerBackend = Backend<SellerDesk> & {
+  item: (p:Record<string,unknown>)=>Promise<SellerDesk & Answer>;
   undo: (ticket: string, op: string) => Promise<SellerDesk & Answer>;
   pin: (ids: string[], pinned: boolean) => Promise<SellerDesk>;
   move: (items: OldTemplate[]) => Promise<SellerDesk & Answer>;
@@ -46,10 +47,11 @@ export function sellerBackend(rpc: Rpc): SellerBackend {
     apply: (_, desk, { op, plan, base, template, save, outcome }) => {
       const own = desk.plans.find(p => p.key === base);
       return call<Reply>("seller_apply_plan", { p: { op, plan, base: base === null ? null : Number(base), slot: !template && sameTiers(own, plan) ? Number(base) : null,
-        template: template ?? null, scope: desk.scope || null, expect: expected(outcome), save: save ?? null } });
+        template: template ?? null, scope: desk.scope || null, ...(desk.includeCustom && {include_custom:true}), expect: expected(outcome), save: save ?? null } });
     },
     save: (_, _desk, plan, save) => call<Reply>("seller_pricing_template", { p: { action: "save", ...save, ...plan } }),
     remove: ({ id, version, stopAuto }) => call<Reply>("seller_pricing_template", { p: { action: "delete", id, version, ...(stopAuto && { stop_auto: true }) } }),
+    item: p=>call<Reply>("seller_save_item_choice",{p}),
     undo: (ticket, op) => call<Reply>("seller_undo_pricing", { p_ticket: ticket, p_op: op }),
     pin: (ids, pinned) => call<SellerDesk>("seller_pin_prices", { p_products: ids, p_pinned: pinned }),
     move: items => call<Reply>("seller_pricing_template", { p: { action: "import", items } }),
