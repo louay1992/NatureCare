@@ -1,6 +1,6 @@
 -- A global switch for the captain's opening count. Counts compare with a frozen
 -- snapshot on the device. Neither enabling it nor counting posts a stock movement.
-begin;
+-- The migration runner owns the transaction, including journal and rollback.
 
 create table naturecare_private.captain_quick_count (
   singleton boolean primary key default true check (singleton),
@@ -62,4 +62,3 @@ revoke all on function public.captain_quick_count_enabled(), public.admin_stock_
   public.admin_set_captain_quick_count(boolean,bigint) from public, anon, authenticated;
 grant execute on function public.captain_quick_count_enabled(), public.admin_stock_attention(),
   public.admin_set_captain_quick_count(boolean,bigint) to authenticated;
-commit;
