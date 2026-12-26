@@ -364,7 +364,6 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
 
   // 1b. A photo host without CORS: the mark in its place, said in words; the card is still shared.
   await button("رجوع").first().click().catch(() => {});
-  await page.getByTestId("profit-discard").click();
   await openProduct("شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر");
   await button("مشاركة المنتج").click();
   await page.getByTestId("product-share-stand-in").waitFor({ timeout: 15000 });
