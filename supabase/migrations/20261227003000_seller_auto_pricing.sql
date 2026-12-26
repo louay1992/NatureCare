@@ -13,7 +13,7 @@
 --   above a piece's ceiling is no guess: no price, and the reason for her.
 -- - The scheduled job is not turned on here: the owner calls naturecare_private.seller_auto_job_schedule(). Without it, a
 --   seller's own visit prices what is due for her.
--- Rollback: docs/verification/20261225233000-rollback.sql.
+-- Rollback: docs/verification/20261227003000-rollback.sql.
 set local lock_timeout = '5s';
 
 create table naturecare_private.new_products (

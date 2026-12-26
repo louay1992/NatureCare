@@ -311,10 +311,6 @@ laterConsoleFiles.push('20261225140000_tsa_incoming.sql', '20261225141000_tsa_ac
 // The console's second live part builds on the first (20261224040000) and reads the leadership tables (20261214022000).
 laterConsoleFiles.push('20261225220000_console_live_stock.sql');
 laterConsoleFiles.push('20261225221000_supervisor_financial_deposit.sql');
-// One source for a customer's price, the synced pricing templates (hers and her team's), and the pricing of new products
-// (its job stays off until the owner turns it on).
-laterConsoleFiles.push('20261225230000_published_price_follow.sql', '20261225231000_seller_plan_library.sql',
-  '20261225232000_team_pricing_library.sql', '20261225233000_seller_auto_pricing.sql', '20261225234000_showcase_collection_cover.sql');
 const adsTables = [
   'ads_settings', 'ads_pages', 'ads_campaigns', 'ads_quotes', 'ads_campaign_events', 'ads_reports',
   'ads_receipts', 'ads_action_requests', 'ads_page_events', 'ads_order_attribution', 'ads_meta_attempts',
@@ -323,6 +319,10 @@ const adsTables = [
 // Confirming a transfer precedes settling the verified amount. Both follow supervisor eligibility.
 laterConsoleFiles.push('20261226235741_tsa_transfer_report.sql');
 laterConsoleFiles.push('20261226235742_tsa_received_amount.sql');
+// One source for a customer's price, the synced pricing templates (hers and her team's), and the pricing of new products
+// (its job stays off until the owner turns it on).
+laterConsoleFiles.push('20261227000000_published_price_follow.sql', '20261227001000_seller_plan_library.sql',
+  '20261227002000_team_pricing_library.sql', '20261227003000_seller_auto_pricing.sql', '20261227004000_showcase_collection_cover.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 

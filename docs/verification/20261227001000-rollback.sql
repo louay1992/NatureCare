@@ -1,5 +1,5 @@
--- Rollback of 20261225231000_seller_plan_library.sql. Run only on the owner's decision, through the normal md5-guarded path, newest
--- migration first (20261225233000, 232000, 231000, 230000). Tested by tests/pricing-showcase-rollback.test.cjs.
+-- Rollback of 20261227001000_seller_plan_library.sql. Run only on the owner's decision, through the normal md5-guarded path, newest
+-- migration first (20261227003000, 002000, 001000, 000000). Tested by tests/pricing-showcase-rollback.test.cjs.
 -- Her account's templates leave with their table: the installed apps keep their own copies on the device. Export
 -- naturecare_private.seller_pricing_templates first when they must be kept. Every price stays, and the last batch can still
 -- be undone by an installed app, unless it priced a product under a company offer: that app's undo reads products without an
@@ -220,7 +220,7 @@ drop table naturecare_private.seller_pricing_operations;
 drop type naturecare_private.seller_plan_row;
 do $$ begin
   if to_regclass('supabase_migrations.schema_migrations') is not null then
-    delete from supabase_migrations.schema_migrations where version = '20261225231000';
+    delete from supabase_migrations.schema_migrations where version = '20261227001000';
   end if;
 end $$;
 notify pgrst, 'reload schema';

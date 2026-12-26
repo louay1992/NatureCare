@@ -1,5 +1,5 @@
--- Rollback of 20261225233000_seller_auto_pricing.sql. Run only on the owner's decision, through the normal md5-guarded path, newest
--- migration first (20261225233000, 232000, 231000, 230000). Tested by tests/pricing-showcase-rollback.test.cjs.
+-- Rollback of 20261227003000_seller_auto_pricing.sql. Run only on the owner's decision, through the normal md5-guarded path, newest
+-- migration first (20261227003000, 002000, 001000, 000000). Tested by tests/pricing-showcase-rollback.test.cjs.
 -- The pricing of new products and its records leave; every price it wrote stays, as hers.
 begin;
 set local lock_timeout = '5s';
@@ -202,7 +202,7 @@ drop table naturecare_private.seller_auto_results;
 drop table naturecare_private.seller_auto_pricing;
 do $$ begin
   if to_regclass('supabase_migrations.schema_migrations') is not null then
-    delete from supabase_migrations.schema_migrations where version = '20261225233000';
+    delete from supabase_migrations.schema_migrations where version = '20261227003000';
   end if;
 end $$;
 notify pgrst, 'reload schema';

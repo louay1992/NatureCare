@@ -1,7 +1,7 @@
 -- «ساعدني» and «قوالبي» for a team's prices (owner's brief, 25 December 2026): the templates were already one library per
 -- team on the server; they gain a version and a last use, and one tap applies and saves in one operation. The rates, the
 -- limits, the pins and the writing stay those of supervisor_price_apply(). Installed apps keep their calls.
--- Rollback: docs/verification/20261225232000-rollback.sql.
+-- Rollback: docs/verification/20261227002000-rollback.sql.
 set local lock_timeout = '5s';
 
 alter table naturecare_private.supervisor_pricing_templates
