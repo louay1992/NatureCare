@@ -1,0 +1,212 @@
+.nc-intros {
+  --ic-green: #145640;
+  --ic-ink: #133f32;
+  --ic-line: #d8e6de;
+  max-width: 1180px;
+  margin: auto;
+  color: var(--ic-ink);
+}
+.nc-intros [hidden] {
+  display: none !important;
+}
+.nc-intros header,
+.nc-intros .ic-tools,
+.nc-intros .ic-tabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.nc-intros header {
+  justify-content: space-between;
+}
+.nc-intros h2,
+.nc-intros h3,
+.nc-intros p {
+  margin: 0 0 8px;
+  line-height: 1.75;
+}
+.nc-intros p {
+  color: #48685e;
+  font-size: 14px;
+}
+.nc-intros [role="status"]:not(:empty) {
+  border-inline-start: 3px solid #c2994b;
+  padding: 10px 14px;
+  background: #fff9ed;
+  color: #65491a;
+}
+.nc-intros fieldset {
+  display: grid;
+  min-width: 0;
+  border: none;
+  padding: 0;
+  gap: 16px;
+  margin: 0;
+}
+.nc-intros .ic-grid,
+.nc-intros .ic-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.45fr);
+  gap: 16px;
+  align-items: start;
+}
+.nc-intros .ic-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.nc-intros article {
+  min-width: 0;
+  background: #fff;
+  border: 1px solid var(--ic-line);
+  padding: clamp(14px, 2vw, 24px);
+  border-radius: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.nc-intros .ic-player {
+  color: #fff3cb;
+  background: radial-gradient(ellipse at 50% 20%, #265e42, #041f1a 82%);
+  text-align: center;
+  justify-items: center;
+  gap: 7px;
+}
+.nc-intros .ic-player video {
+  width: min(100%, 206px);
+  background: #031510;
+  aspect-ratio: 9/16;
+  border-radius: 16px;
+  box-shadow: 0 10px 28px #0005;
+}
+.nc-intros .ic-player span {
+  color: #daeadf;
+  font-size: 13px;
+}
+.nc-intros .ic-player .ic-tools {
+  justify-content: center;
+  margin-top: 8px;
+}
+.nc-intros button,
+.nc-intros select,
+.nc-intros input:not([type="checkbox"]) {
+  background: white;
+  border: 1px solid var(--ic-line);
+  border-radius: 12px;
+  padding: 9px 13px;
+  font: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  color: var(--ic-ink);
+  max-width: 100%;
+}
+.nc-intros button {
+  cursor: pointer;
+  font-weight: 600;
+  transition: background 0.16s ease;
+}
+.nc-intros button:enabled:hover {
+  border-color: var(--ic-green);
+  background: #eff8ed;
+  color: var(--ic-green);
+}
+.nc-intros button:enabled:active {
+  transform: translateY(1px);
+}
+.nc-intros button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.nc-intros button[aria-pressed="true"],
+.nc-intros .ic-publish {
+  color: white;
+  background: var(--ic-green);
+}
+.nc-intros [data-ic="off"],
+.nc-intros [data-ic="clear"] {
+  color: #8e3f29;
+}
+.nc-intros label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 14px;
+  min-width: 0;
+}
+.nc-intros input,
+.nc-intros select {
+  width: 100%;
+  min-width: 0;
+}
+.nc-intros .ic-tools label {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+}
+.nc-intros input[type="checkbox"] {
+  accent-color: var(--ic-green);
+  width: 20px;
+  height: 20px;
+}
+.nc-intros #ic-current {
+  background: #edf5ee;
+  border-radius: 14px;
+  padding: 12px;
+}
+.nc-intros #ic-current p:last-child {
+  margin: 0;
+}
+.nc-intros #ic-draft button {
+  margin-top: 8px;
+  background: #ffdea0;
+}
+.nc-intros #ic-library {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 3px;
+}
+.nc-intros #ic-library button {
+  display: grid;
+  text-align: start;
+  width: 172px;
+  flex: none;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.nc-intros #ic-library video {
+  width: 100%;
+  height: 130px;
+  object-fit: cover;
+  border-radius: 9px;
+  background: #102e27;
+}
+.nc-intros #ic-stats {
+  overflow: auto;
+}
+.nc-intros table {
+  width: 100%;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.nc-intros td,
+.nc-intros th {
+  padding: 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--ic-line);
+}
+@media (max-width: 850px) {
+  .nc-intros .ic-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .nc-intros .ic-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nc-intros .ic-tabs {
+    gap: 4px;
+  }
+  .nc-intros .ic-tabs button {
+    padding-inline: 7px;
+  }
+}
