@@ -11,7 +11,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
-const { add, STORE_READ } = require("./steps.cjs");
+const { add, firstAddress, STORE_READ } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -251,21 +251,10 @@ test("A01, A12, A24: sign in from her link (a wrong code, then the right one), c
   await id(page, "checkout-account").waitFor();
   assert.match(await id(page, "checkout-account").innerText(), /نقاطك ٥٠|نقاطك 50/, "one welcome entry, marked as a test value");
 
-  // Where: an area nobody serves says so; Mazza is served. The store speaks to its customer as a man.
-  const where = await id(page, "checkout").innerText();
-  assert.match(where, /اختر المحافظة/);
-  assert.doesNotMatch(where, /اختاري|ابحثي/);
-  await page.getByRole("button", { name: /المحافظة/ }).first().click();
-  await page.getByText("Damascus").last().click();
-  await page.getByText("Kafarsouseh").last().click();
-  await id(page, "checkout-message-danger").waitFor();
-  assert.match(await id(page, "checkout-message-danger").innerText(), /Kafarsouseh/);
-  await page.getByRole("button", { name: /المنطقة/ }).first().click();
-  await page.getByText("Mazza").last().click();
+  await firstAddress(page, true);
   await id(page, "checkout-summary").waitFor();
   assert.match(await id(page, "checkout-total").innerText(), /١٢٢|122/, "115 for the rose and 7 for Mazza");
   assert.match(await id(page, "checkout-threshold-next").innerText(), /لتحصل على خصم ١٠٪[\s\S]*لا تُحسب/, "the quote names the next threshold");
-  await id(page, "checkout-address").fill("المزة، شارع الجلاء، بناء 4");
   await shot(page, "360-checkout");
   const confirm = id(page, "checkout-confirm");
   assert.match(await confirm.innerText(), /١٢٢|122/, "the button names the amount");

@@ -1,4 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
+import { WifiOff } from "lucide-react-native";
+import { StateGlyph } from "@naturecare/ui/src/StateGlyph";
 import { SkeletonBlock } from "@naturecare/ui/src/Skeleton";
 import { arDigits, damascusDate, money, piecesText } from "../format";
 import { NoticeBell } from "../NoticeBell";
@@ -94,7 +96,9 @@ export function OrdersScreen({ tab, setTab, state, retry, loadMore, openOrder, b
           <button className="primary" data-testid="orders-sign-in" onClick={signIn}>الدخول برقم الموبايل</button>
         </section>}
         {state.phase === "failed" && <section data-testid="orders-failed" className="ord-empty">
-          <span data-testid={state.kind === "offline" ? "orders-failed-offline" : "orders-failed-problem"}><Art name="info" size={32} /></span>
+          {state.kind === "offline"
+            ? <span data-testid="orders-failed-offline"><WifiOff size={28} color="#924330" /></span>
+            : <span data-testid="orders-failed-problem"><StateGlyph meaning="problem" size={30} /></span>}
           <h2>{state.kind === "offline" ? "لا اتصال بالإنترنت" : "تعذّر فتح طلباتك"}</h2><p>{state.message}</p>
           <button className="primary" data-testid="orders-retry" onClick={retry}>حاول مجدداً</button>
         </section>}

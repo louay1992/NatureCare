@@ -77,3 +77,7 @@
 .v3.nc-chat[data-page="chat"].ncm-short .ncm-picker {max-height:calc(100% - 8px)}
 .v3.nc-chat .ncm-head .grow {text-align:start}
 .v3 .nc-account .nc-shop-name {overflow-wrap:anywhere;line-height:1.55}
+/* The floating navigation is above the last 100px of each tab. Keyboard and
+   accessibility focus should scroll controls into the usable part of the page. */
+.v3[data-page="account"],.v3[data-page="orders"] {scroll-padding-block-end:calc(104px + var(--bottom))}
+.v3[data-page="orders"] {scroll-padding-block-start:74px}

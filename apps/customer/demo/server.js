@@ -269,7 +269,12 @@
     if (b.action === "session") {
       let phone = codes[b.ticket], known = state.me && state.me.phone === phone;
       if (!known && !(b.name && b.name.trim().length > 1)) return { __status: 422, code: "name", error: "اكتب اسمك (من حرفين إلى 80 حرفاً)." };
-      if (!known) state.me = { name: b.name.trim(), phone: phone, at: now() };
+      if (!known) {
+        // A shared phone must not carry messages, addresses or orders across simulated accounts.
+        state = { me: { name: b.name.trim(), phone: phone, at: now() }, link: null, cart: { items: [], revision: 0 },
+          orders: [], messages: [], read: 0, peer: 0, tries: {}, books: {} };
+        quotes = {};
+      }
       keep(); return { email: "demo@demo.invalid", token_hash: "demo", created: !known };
     }
     return { __status: 400, code: "invalid", error: "الطلب غير صالح." };

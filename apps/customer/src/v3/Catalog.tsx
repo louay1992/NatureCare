@@ -6,6 +6,7 @@ import { cartCount, maxQty } from "../cart";
 import { reaches, type Entry } from "../catalog";
 import { arDigits, piecesText } from "../format";
 import type { ViewNode } from "../identity";
+import { logoArt } from "../logoArt";
 import type { MarksApi } from "../marks";
 import { cardPrice, optionPrice, pictureOf, productOffers, type OpenStore, type StoreProduct } from "../model";
 import { useLandedCount, usePetal } from "../Petal";
@@ -16,10 +17,12 @@ import { useInCart } from "../useShelfActions";
 import { I } from "./I";
 
 export const n = (value: number) => arDigits(value.toLocaleString("en-US").replace(/,/g, "٬"));
+// The product fallback must remain available offline, independent of the catalog and image server.
+const wholeMark = typeof logoArt.mark === "object" && "uri" in logoArt.mark ? logoArt.mark.uri : undefined;
 export function Picture({ uri, alt = "", eager = false, className }: { uri?: string; alt?: string; eager?: boolean; className?: string }) {
   const [failed, setFailed] = useState<string>();
   const ok = uri && uri !== failed;
-  return <img alt={alt} loading={eager ? "eager" : "lazy"} className={className} draggable={false} src={ok ? uri : "/v3/logo0.webp"}
+  return <img alt={alt} loading={eager ? "eager" : "lazy"} className={className} draggable={false} data-testid={ok ? undefined : "picture-placeholder"} src={ok ? uri : wholeMark}
     decoding="async" onError={() => setFailed(uri)} style={ok ? undefined : { objectFit: "contain", padding: "20%" }} />;
 }
 export function Money({ value }: { value: number }) {
@@ -97,7 +100,7 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
       {far ? <I name="pin" /> : mix ? (qty ? "اختيار · " + n(qty) : "اختيار") : <I name="plus" size={22} />}</button>;
   const value = <Price value={option && option.available ? optionPrice(store, p, option) : price.price} was={!option ? price.was : option.price} from={!option && mix} />;
   if (single) return <div className="wideItem">
-    <button className="mainline" onClick={open} data-testid={(single === "pin" ? "pin-" : "tile-") + id}>
+    <button className="mainline" role="link" onClick={open} data-testid={(single === "pin" ? "pin-" : "tile-") + id}>
       {single !== "promo" && <Picture uri={uri} />}<span className="grow">{note && <small style={{ display: "block" }}>«{note}»</small>}
         {name} {parts.size && arDigits(parts.size)}<span className="sub">{value}</span>{parts.place && <small>{parts.place}</small>}</span>
     </button><div className="controls">{controls}</div>{action}
@@ -109,7 +112,7 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
     </div>
     <div className="meta"><bdi>{entry.brand ?? entry.type ?? store.categories.find((c) => c.id === p.category_id)?.name}</bdi>
       <bdi>{parts.size && arDigits(parts.size)}</bdi></div>
-    <button onClick={open} aria-label={p.name} className="productName">{name}</button>
+    <button role="link" onClick={open} aria-label={p.name} className="productName">{name}</button>
     {option && <small>{option.value}{!option.available && " · نفد"}</small>}
     {parts.place && <small style={{ color: far ? "#913e26" : undefined }}>{far ? "لا يصل إلى " + province : parts.place}</small>}
     <div className={"productfoot" + (qty || mix ? " has" : "")}>{value}{action}</div>

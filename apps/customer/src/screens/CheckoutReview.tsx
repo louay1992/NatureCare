@@ -44,18 +44,19 @@ export function CheckoutReview(props: Props) {
         <h1>مراجعة الطلب</h1>
       </div></div>
       <div className="nc-review">
+        {account}
         {trial && <div className="nc-trial" data-testid="checkout-test">
           <I name="info" size={19} />طلب تجريبي، لن تُسلّم المنتجات.
         </div>}
         <div className="nc-check" data-testid={quote ? "checkout-summary" : undefined} aria-busy={quoting}>
           <div>
             <h2>عنوان التوصيل</h2>
-            <section className="nc-where ad-where">
+            <section className="nc-where ad-where" data-testid="checkout-place">
               <button className="nc-dest" onClick={delivery.choose} disabled={sending} data-testid="checkout-select-address">
                 <span className="nc-mark"><I name={x?.kind === "home" ? "home" : "pin"} size={21} /></span>
                 <span className="grow">
                   <b>{x?.label || "عنوان التوصيل"}</b>
-                  <small data-testid="checkout-place">{x ? x.provinceName + "، " + x.areaName : "اختر عنواناً محفوظاً أو أضف عنواناً"}</small>
+                  <small>{x ? x.provinceName + "، " + x.areaName : "اختر عنواناً محفوظاً أو أضف عنواناً"}</small>
                   {detail && <span className="ad-detail" data-testid="checkout-address-detail">{detail}</span>}
                   {area?.served && <span className="ad-fee">{method}{quote && !quoting && " · " + (quote.delivery.fee ? money(quote.delivery.fee) : "مجاني")}</span>}
                   {placesError && <span className="ad-warn">{placesError}</span>}
@@ -69,7 +70,7 @@ export function CheckoutReview(props: Props) {
                 <span>{form.name || "المستلم"} · <bdi dir="ltr">{form.phone || "رقم الموبايل"}</bdi></span>
                 <span className="nc-edit">تعديل <I name="down" size={15} /></span>
               </summary>
-              <div className="nc-recipient">{recipient}{account}</div>
+              <div className="nc-recipient">{recipient}</div>
             </details>
             {form.note && <small>{form.note}</small>}
             <div className="title">
@@ -91,19 +92,18 @@ export function CheckoutReview(props: Props) {
     <div className="v3 nc-cartFootWrap" dir="rtl">
       <div id="foot">
         <div className="nc-warnings">{warnings}</div>
-        {quote && <small data-testid="checkout-validity" className="nc-validity">نتحقق من السعر حين تؤكّد · الدفع عند الاستلام</small>}
-        <div className="row nc-foot">
-          {quote && <div className="cartCost"><small>{quoting ? "نراجع المجموع…" : "الإجمالي"}</small>
-            <div className="price" aria-live="polite" key={quote.total}>{money(quote.total)}</div>
-          </div>}
-          {priceChange ? <button className="primary wide" data-testid="checkout-see-change" onClick={showChange}>راجع السعر الجديد</button>
-            : needsAddress ? <button className="primary wide" data-testid="checkout-choose-area" disabled={sending} onClick={delivery.choose}>
-              {x ? "تغيير العنوان" : "اختيار العنوان"}
-            </button>
-            : <button className="primary wide" data-testid="checkout-confirm" aria-disabled={!enabled} disabled={!enabled} onClick={confirm}>
-              {sending ? "نرسل طلبك…" : trial ? "تأكيد تجريبي" : "تأكيد الطلب"}
-            </button>}
-        </div>
+        {quote && <small data-testid="checkout-validity" className="nc-validity">نتحقق من السعر حين تؤكّد ولا نغيّره دون موافقتك.</small>}
+        {priceChange ? <div className="row nc-foot">
+          {quote && <div className="cartCost"><small>الإجمالي الجديد</small><div className="price">{money(quote.total)}</div></div>}
+          <button className="primary wide" data-testid="checkout-see-change" onClick={showChange}>راجع السعر الجديد</button>
+        </div> : needsAddress ? <button className="primary wide" data-testid="checkout-choose-area" disabled={sending} onClick={delivery.choose}>
+          {x ? "تغيير العنوان" : "اختيار العنوان"}
+        </button> : <button className="row nc-foot nc-submit" data-testid="checkout-confirm" aria-disabled={!enabled} disabled={!enabled} onClick={confirm}>
+          {quote && <span className="cartCost"><small>{quoting ? "نراجع المجموع…" : "الإجمالي · الدفع عند الاستلام"}</small>
+            <span className="price" aria-live="polite" key={quote.total}>{money(quote.total)}</span>
+          </span>}
+          <span className="primary">{sending ? "نرسل طلبك…" : trial ? "تأكيد تجريبي" : "تأكيد الطلب"}</span>
+        </button>}
       </div>
     </div>
   </div>;

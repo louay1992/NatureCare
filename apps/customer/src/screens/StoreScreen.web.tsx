@@ -59,7 +59,8 @@ function Brand({ store, openSaved, chat, otherStore, openArea, area }: StoreScre
   const hours = replyHoursText(seller.reply_hours);
   return <div className="top" data-testid="store-cover">
     <button className="brand" aria-label={name + " ومعلومات التوصيل"} onClick={() => setOpen(true)} style={{ minWidth: 0 }}>
-      <img src="/v3/logo0.webp" width={44} height={44} alt="" />
+      <img src={photo || "/v3/logo0.webp"} width={44} height={44} alt="" style={photo ? { borderRadius: "50%", objectFit:"cover" } : undefined}
+        onError={e => { if (!e.currentTarget.src.endsWith("/v3/logo0.webp")) e.currentTarget.src = "/v3/logo0.webp"; }} />
       <span style={{ minWidth: 0 }}><bdi className="word" dir="ltr">NatureCare</bdi><span className="seller"><span style={{ whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>{name}</span><I name="down" size={14} /></span></span>
     </button>
     <div className="actions">
@@ -148,7 +149,7 @@ function Home(props: StoreScreenProps) {
     {!!promo && <><Title title="عرض لفترة محدودة" label="تفاصيل العرض" open={() => openList({ sec: "offers" })} />
       <section className="promo">
         <button onClick={() => actions.open(promo.product.id)} aria-label="تفاصيل العرض"><Picture uri={pictureOf(promo.product)} alt="غلاف العرض" /></button>
-        {wide(promo, "promo")}<small>{productOffers(store, promo.product)[0]?.terms}</small>
+        {wide(promo, "promo")}<PromotionText store={store} entry={promo} />
       </section></>}
     {pins && <section data-testid="section-pins">{pinRow(pins)}</section>}
     {!!more.length && <><Title title="المزيد من العناية" open={all} /><Grid {...props} entries={more} offset={4} /></>}
@@ -161,7 +162,7 @@ function Home(props: StoreScreenProps) {
             <Picture uri={pictureOf(entry.product)} /><span style={{ width: "100%", textOverflow: "ellipsis", overflow: "hidden" }}>{entry.parts.short}</span></button>)}</div></>
         : !promo && s.key === "offers" && s.entries.length === 1 ? <><Title title="عرض لفترة محدودة" label="تفاصيل العرض" open={() => openList(s.all)} />
           <section className="promo"><button onClick={() => actions.open(s.entries[0].product.id)} aria-label="تفاصيل العرض"><Picture uri={pictureOf(s.entries[0].product)} alt="غلاف العرض" /></button>
-            {wide(s.entries[0], "promo")}<small>{productOffers(store, s.entries[0].product)[0]?.terms}</small></section></>
+            {wide(s.entries[0], "promo")}<PromotionText store={store} entry={s.entries[0]} /></section></>
         : <><Title title={s.title} open={() => openList(s.all)} />
           {s.cover && <button className="wide" data-testid={"open-" + s.key} onClick={() => openList(s.all)}>
             <CollectionCover title={s.title} note={productsText(s.total) + " · عرض الكل"} image={pictureOf(s.cover.product)} testID={"cover-" + s.key} />
@@ -169,9 +170,14 @@ function Home(props: StoreScreenProps) {
           <Grid {...props} entries={s.entries.filter((entry) => !displayed.has(entry))} offset={4} /></>}
       {i === 0 && inviting && <InstallInvite open={openInstall!} later={install!.later} />}
     </section>)}
-    <div className="pad"><button className="primary wide" onClick={all}>جميع المنتجات · {n(catalog.entries.length)}</button></div>
+    <div className="pad"><button className="primary wide" role="link" onClick={all}>جميع المنتجات · {n(catalog.entries.length)}</button></div>
     <div className="end">{storeTitle(store.store.display_name)} · NatureCare</div>
   </>;
+}
+
+function PromotionText({ store, entry }: { store: OpenStore; entry: Entry }) {
+  const offer = productOffers(store, entry.product)[0];
+  return offer ? <small data-testid={"offer-of-tile-" + entry.product.id}>{offer.terms || offer.label}</small> : null;
 }
 
 function Routine({ shelf, store, open, cart, openCart, side, province }: { shelf: Extract<Shelf, { kind: "routine" }>; store: OpenStore; open: (id: string) => void; cart: CartApi; openCart: () => void; side: number; province?: string }) {

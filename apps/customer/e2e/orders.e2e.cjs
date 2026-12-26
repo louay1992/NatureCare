@@ -12,7 +12,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
-const { add } = require("./steps.cjs");
+const { add, firstAddress } = require("./steps.cjs");
 
 const ROOT = path.resolve(__dirname, "../../..");
 const PORT = Number(process.env.PORT || 8787);
@@ -82,13 +82,10 @@ test("sign in, order, «استلمنا طلبك» → the order, a change while 
   await id(page, "checkout-open-sign-in").click();
   await signIn(page, ready.customer.phone);
   await id(page, "checkout-account").waitFor();
-  await page.getByRole("button", { name: /المحافظة/ }).first().click();
-  await page.getByText("Damascus").last().click();
-  await page.getByText("Mazza").last().click();
+  await firstAddress(page);
   await id(page, "checkout-summary").waitFor();
   // The return policy before she buys, under the total.
   assert.match(await id(page, "checkout-return-policy").innerText(), /لا تُعاد أجرة التوصيل[\s\S]*المجانية تُرجَع مع القطع التي استحقّتها/);
-  await id(page, "checkout-address").fill("المزة، شارع الجلاء، بناء 4");
   await id(page, "checkout-confirm").click();
   await id(page, "checkout-done").waitFor();
   // A store signed in shows «طلباتي»; «استلمنا طلبك» leads into the order itself.

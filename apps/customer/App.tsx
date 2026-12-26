@@ -12,6 +12,7 @@ import { RefreshStrip } from "@naturecare/ui/src/RefreshStrip";
 import { ToastProvider, useToast } from "@naturecare/ui/src/Toast";
 import { AreaSheet } from "./src/AreaSheet";
 import { cartFromServer } from "./src/checkout";
+import { lostAttempt } from "./src/storage";
 import { Addresses, type AddressMode } from "./src/v3/Addresses";
 import { describe, useBook, type Address } from "./src/v3/book";
 import { cartSummary } from "./src/cartOptions";
@@ -372,6 +373,15 @@ function StoreRoute({ route, go, back, step, from, top }: {
     startCheckout(true);
     go({ kind: "checkout", code: route.code }, "replace");
   }, [go, route.code]);
+  // If the last answer was lost, let recovery run before asking for a new destination.
+  const resumeCheckout = () => {
+    if (!signed || !canPick || kept) { checkout(); return; }
+    const at = window.location.href;
+    void lostAttempt(code, signed.user).then(pending => {
+      if (at !== window.location.href || here.current !== signed.user) return;
+      if (pending) checkout(); else showBook("order");
+    });
+  };
   const backToStore = useCallback(() => back({ kind: "store", code: route.code, view: { ...storeView, cart: undefined } }), [back, route.code, storeView]);
   const backToReorder = useCallback(() => { if (reorder) back({ kind: "reorder", id: reorder }); }, [back, reorder]);
 
@@ -488,7 +498,7 @@ function StoreRoute({ route, go, back, step, from, top }: {
           signed={!!signed} recentIds={marks.recent} addressLabel={address?.label} addressText={address?.detail}
           door={book.chosenZone?.door && address ? { enabled: book.door, fee: book.zones!.door_fee, toggle: () => book.pick(address.id, !book.door) } : undefined}
           openSaved={() => go({ kind: "saved", code })} browse={() => go({ kind: "store", code, view: {} }, "replace")}
-          checkout={canOrder() ? canPick ? () => showBook("order") : checkout : undefined} cards={{ actions, isSaved: marks.isSaved, options: marks.options }} openRecent={() => openList({ sec: "recent" })}
+          checkout={canOrder() ? resumeCheckout : undefined} cards={{ actions, isSaved: marks.isSaved, options: marks.options }} openRecent={() => openList({ sec: "recent" })}
           openProduct={(id, option?: string) => go({ kind: "product", code, id, option, view: {} }, "replace")} />
         <InstallSheet open={installing} close={() => setInstalling(false)} install={install} address={typeof window !== "undefined" && window.location ? `${window.location.origin}/s/${code}` : ""} />
         {signed && bookMode && <Addresses mode={bookMode} book={book} close={() => showBook(undefined)}

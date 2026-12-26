@@ -84,10 +84,35 @@ async function salma() {
   await signIn("0944400077", salmaKnown ? undefined : "سلمى أخرى");
   salmaKnown = true;
 }
-async function choose(area, on = page) {
-  await id("checkout-place", on).getByRole("button").first().click();
-  await on.getByText("Damascus").last().click();
-  await on.getByText(area).last().click();
+const mainAddress = "شارع الثورة، بناء 3";
+/** A new order needs an explicit choice even when the previous address is the default.
+ *  Each tab picks its own address. Reusing an exact match leaves the account's default intact. */
+async function confirmAddress(on, area, address) {
+  await id("address-add", on).waitFor();
+  const saved = on.locator("button.ad-head").filter({ hasText: area }).filter({ hasText: address });
+  if (await saved.count()) {
+    await saved.first().click();
+  } else {
+    await id("address-add", on).click();
+    assert.ok(await id("address-area", on).isDisabled(), "the province comes first");
+    await id("address-province", on).selectOption({ label: "Damascus" });
+    await id("address-area", on).selectOption({ label: area });
+    await id("address-detail", on).fill(address);
+    await id("address-save", on).click();
+  }
+  await saved.first().waitFor();
+  assert.equal(await saved.first().getAttribute("aria-pressed"), "true");
+  await id("address-confirm", on).click();
+  await id("checkout-address-detail", on).waitFor();
+  assert.equal(await text("checkout-address-detail", on), address);
+  assert.ok((await text("checkout-place", on)).includes(area));
+}
+async function reviewCart() {
+  await id("cart-checkout").click();
+  // When the account is still being restored, the address picker is entered from checkout.
+  await id("address-add").or(id("checkout-select-address")).first().waitFor();
+  if (!await id("address-add").isVisible()) await id("checkout-select-address").click();
+  await confirmAddress(page, "Mazza", mainAddress);
 }
 /** Into the checkout as she does it, from the store, so Back leads there. */
 async function toCheckout(code = ready.stores.rana) {
@@ -96,12 +121,16 @@ async function toCheckout(code = ready.stores.rana) {
   await page.waitForTimeout(900);
   await page.goto(`${BASE}/s/${code}`);
   await id("tab-cart").click();
-  await id("cart-checkout").click();
+  await reviewCart();
   await id("checkout").waitFor();
 }
-async function filled(on = page, area = "Mazza", address = "شارع الثورة، بناء 3") {
-  await choose(area, on);
-  await id("checkout-address", on).fill(address);
+async function filled(on = page, area = "Mazza", address = mainAddress) {
+  await id("checkout-select-address", on).waitFor();
+  if (!await id("checkout-address-detail", on).isVisible() || await text("checkout-address-detail", on) !== address) {
+    await id("checkout-select-address", on).click();
+    await confirmAddress(on, area, address);
+  }
+  assert.ok((await text("checkout-place", on)).includes(area));
   await priced(on);
 }
 async function openReorder(on = page) {
@@ -448,7 +477,7 @@ hers("signed out and in again as herself before a slow save is answered: her acc
   await addHere(page);
   await page.waitForTimeout(1200);
   if (!await id("cart-checkout").isVisible()) { await id("product-back").click(); await id("tab-cart").click(); }
-  await id("cart-checkout").click();
+  await reviewCart();
   await id("checkout-sign-out").click();
   await id("checkout-open-sign-in").click();
   await signIn(number);
@@ -559,7 +588,7 @@ const loseSave = () => page.route("**/rpc/customer_cart_save", (r) => r.abort("f
 shared("a product added in one tab while her order leaves from the other on a slow line stays, on the device and her account", async () => {
   const second = await twoTabs();
   if (!await id("cart-checkout").isVisible()) await id("tab-cart").click();
-  await id("cart-checkout").click();
+  await reviewCart();
   await filled();
   const n = await orders();
   await context.route("**/rpc/**", async (r) => { await new Promise((go) => setTimeout(go, 1500)); const answer = await r.fetch(); await new Promise((go) => setTimeout(go, 750)); await r.fulfill({ response: answer }).catch(() => {}); });
@@ -661,7 +690,7 @@ shared("two tabs on one cart: the second does not order it again, and what she f
   await id("checkout-lost-continue", second).click();
   await priced(second);
   assert.match(await text("checkout-place", second), /Kafarsouseh/);
-  assert.equal(await id("checkout-address", second).inputValue(), "عنوان جديد في كفرسوسة");
+  assert.equal(await text("checkout-address-detail", second), "عنوان جديد في كفرسوسة");
   await page.bringToFront();
   await page.goto(`${BASE}/s/${ready.stores.rana}/checkout`);
   await id("checkout-place").waitFor();

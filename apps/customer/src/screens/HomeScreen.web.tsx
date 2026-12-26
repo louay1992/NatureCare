@@ -15,7 +15,7 @@ export function HomeScreen({ openStore, unknown, openOrders, last }: React.Compo
   return <Page name="gate" testID="home">
     <Header title="فتح معرض" />
     <section className="gate nc-gate">
-      <div className="nc-brandmark"><img alt="" width={70} height={70} src="/v3/logo0.webp" /><bdi className="word" dir="ltr">NatureCare</bdi></div>
+      <div className="nc-brandmark"><AnimatedLogo size={70} once="customer-entry" label="" /><bdi className="word" dir="ltr">NatureCare</bdi></div>
       <h2>لكل معرض رمزه الخاص</h2>
       <p>{unknown ? "لم نتعرّف إلى هذا الرابط. افتح الرابط كما وصلك، أو اكتب رمز المعرض." : "أدخل الرمز الذي وصلك من المسوّقة."}</p>
       <form id="codeForm" onSubmit={(e) => { e.preventDefault(); if (valid) openStore(clean); }}>

@@ -17,8 +17,16 @@
 .v3 .nc-blocked,.v3 .nc-market{display:block;line-height:1.7;font-size:.84rem;color:#785415}
 .v3 .nc-blocked span{display:block}
 .v3 .nc-blocked button+button{margin-inline-start:13px}
-.v3 .nc-info .nc-name>button,.v3 .nc-info .qty .ico{min-height:44px}
-.v3 .nc-info .qty .ico{width:44px}
+.v3 .nc-info .nc-name>button,.v3 .nc-info .qty .ico,.v3 .nc-undo .textlink{min-height:44px}
+.v3[data-page=cart] .nc-info :is(.qty .ico,.nc-remove){flex:0 0 44px;width:44px;min-width:44px}
+.v3[data-page=cart] .nc-linefoot .qty{min-width:108px}
+/* Browser zoom can leave less than 110px for the title beside the remove button.
+   Keep both quantity controls above the footer. The complete name is still the product link's accessible name. */
+.v3[data-page=cart] .nc-info{container:cart-line / inline-size}
+@container cart-line (max-width:185px){
+  .v3 .nc-name>button:first-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding-block:0}
+  .v3 .nc-detail{overflow-wrap:anywhere}
+}
 .v3 .nc-info .qty b{display:inline-block}
 .v3 .nc-visual .nc-img>svg{color:var(--green)}
 .v3 .nc-news,.v3 .nc-previewChange{display:grid;gap:3px;background:var(--faint);border-radius:16px;padding:12px 15px;font-size:.93rem;margin:10px 0}
@@ -58,6 +66,10 @@
 .v3 .nc-warnings{display:grid;gap:6px;max-width:750px;margin:auto;max-height:28dvh;overflow:auto}
 .v3 .nc-warnings:not(:empty){margin-bottom:8px}
 .v3 .nc-validity{display:block;text-align:center;padding:0 0 6px}
+.v3 .nc-submit{width:100%;text-align:start}
+.v3 .nc-submit .cartCost{max-width:54%}
+.v3 .nc-submit .price{white-space:nowrap;line-height:1.55}
+.v3 .nc-submit .primary{text-align:center}
 @media(prefers-reduced-motion:no-preference){
  .nc-confirmPanel .nc-foot .price,.v3 .nc-recipient{animation:up .26s var(--ease) both}
  .v3 .nc-review :is(.nc-bill,.nc-previewLines){transition:opacity .18s ease-in-out}

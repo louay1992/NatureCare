@@ -234,10 +234,10 @@ function Line({ line, index, props, catalog, summary, pick, remove }: {
       </div> : unavailable ? <span className="nc-offer">نفد حالياً · لا يدخل في الطلب</span> : <>
         <div className="nc-linefoot">
           <div className="qty" data-testid={"cart-qty-" + key}>
-            <button className="ico" aria-label={"زيادة كمية " + short} onClick={() => set(qty + 1)} disabled={qty >= max}
+            <button className="ico" aria-label={qty >= max ? "أقصى عدد من " + short + " " + arDigits(String(max)) : "زد عدد " + short} onClick={() => set(qty + 1)} disabled={qty >= max}
               aria-disabled={qty >= max} data-testid={"cart-qty-" + key + "-plus"}><I name="plus" size={19} /></button>
             <b aria-live="polite" data-testid={"cart-qty-" + key + "-value"}>{arDigits(String(qty))}</b>
-            <button className="ico" aria-label={"إنقاص كمية " + short} onClick={() => set(qty - 1)} disabled={qty <= 1}
+            <button className="ico" aria-label={(qty <= 1 ? "أقل عدد من " : "أنقص عدد ") + short} onClick={() => set(qty - 1)} disabled={qty <= 1}
               aria-disabled={qty <= 1} data-testid={"cart-qty-" + key + "-minus"}><I name="minus" size={18} /></button>
           </div>
           <strong className="price" data-testid={"cart-sum-" + key}><Money value={line.price * qty} /></strong>

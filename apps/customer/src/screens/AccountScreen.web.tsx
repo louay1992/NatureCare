@@ -69,8 +69,8 @@ export function AccountScreen({ store, account, marks, area, openOrders, openSav
         <Row id="store" icon="store" title="فتح معرض آخر" open={otherStore} note="أدخل رمز المعرض" />
       </section>
       {(!!install || !!me || notices.phase !== "off") && <section className="nc-group"><h2>التفضيلات</h2>
-        {notices.phase !== "off" && <Row id="notices" icon="bell" title="الإشعارات" note={me ? unreadText(notices.unread) : "كل جديد عن طلباتك"} open={door} />}
         <PushSettingsRow active={!!me} chat={!!chat} />
+        {notices.phase !== "off" && <Row id="notices" icon="bell" title="مركز الإشعارات" note={me ? unreadText(notices.unread) : "كل جديد عن طلباتك"} open={door} />}
         {install && <Row id="install" icon="mobile" title="تثبيت NatureCare" note="خطوات الإضافة إلى شاشة الهاتف" open={install.open} />}
       </section>}
       {!!me && <button disabled={leaving} className="nc-logout" data-testid="account-sign-out"
