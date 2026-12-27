@@ -14,7 +14,8 @@
 --   * The rules are the product's own save's, moved into three functions that both call: product_amounts_ok,
 --     product_automatic_price, check_product_shown. The triggers do the rest as always: the options take their product's
 --     prices, the teams' fixed profits are counted again, the history gets its row, the apps read the change.
---   * A request saves once; the same request again gives the same answer (kept for two days).
+--   * A request saves once; the same request again gives the same answer (a save deletes the answers older than two
+--     days, so the last ones stay until the next save).
 --   * Left out: the pieces per order and the points (not prices), and an option of a product, whose price is its product's.
 --     A box and its sachets are two products with two prices, as in their own files.
 --

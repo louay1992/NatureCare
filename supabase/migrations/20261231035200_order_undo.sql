@@ -30,6 +30,9 @@
 --    is asked for by order_step_restore itself.
 -- 6. One index by order, for the notices a step wrote to a supervisor who sold the order herself.
 --
+-- 7. A status sent again within two minutes writes nothing (captain_record_attempt): it is said to be so («already») and offers
+--    no «تراجع», which would have taken back nothing and closed the way to the step that did it.
+--
 -- To go back: run console_only_step as 20261231035000 leaves it («create or replace»), the last two blocks with the values of
 -- «old» and «new» exchanged, then
 --   drop index naturecare_private.leader_notices_order;
@@ -49,6 +52,7 @@ begin
   if not public.is_admin() then raise sqlstate 'PT403' using message = 'غير مسموح'; end if;
   s := naturecare_private.order_step_begin('status', p_request, p_orders, jsonb_build_object('orders', p_orders, 'status', p_status, 'note', said));
   if s.answer is not null then return s.answer; end if;
+  perform naturecare_private.order_step_weight(p_orders, null, 4);
   perform naturecare_private.order_step_lock(p_orders, null, true);
 
   for r in select x.id, x.n from unnest(p_orders) with ordinality x(id, n) order by x.id loop
@@ -62,8 +66,12 @@ begin
       begin
         photo := naturecare_private.order_step_photo(o);
         perform public.set_order_status(o.id, p_status, said);
-        block := naturecare_private.order_step_keep(s, o, photo);
-        state := 'done';
+        if o.status = p_status and not exists (select 1 from public.order_events e where e.order_id = o.id and e.created_at = now()) then
+          state := 'already';
+        else
+          block := naturecare_private.order_step_keep(s, o, photo);
+          state := 'done';
+        end if;
       exception when others then
         if sqlstate ~ '^(40|53|55|57)' then raise; end if;
         why := naturecare_private.order_step_refusal(sqlstate, sqlerrm);
@@ -110,7 +118,8 @@ begin
 
   if s.action <> 'postpone' then
     -- The stock it held: still free, or held by the order itself. Taking it back never opens a box.
-    for r in select x.warehouse_id, x.product_id, x.qty from jsonb_populate_recordset(null::public.stock_reservations, held) x loop
+    -- What a prize of the order holds (reward_order_id) was never let go, and is no part of what must be free.
+    for r in select x.warehouse_id, x.product_id, x.qty from jsonb_populate_recordset(null::public.stock_reservations, held) x where x.order_id = o.id loop
       if naturecare_private.free_units(r.warehouse_id, r.product_id, o.id) < r.qty then
         raise exception 'المخزون الذي كان محجوزًا للطلب لم يعد متاحًا'; end if;
     end loop;
@@ -127,7 +136,9 @@ begin
     perform set_config('naturecare.order_override', '', true);
     perform set_config('naturecare.order_undo', '', true);
     perform set_config('naturecare.shipping_op', '', true);
-    insert into public.stock_reservations select x.* from jsonb_populate_recordset(null::public.stock_reservations, held) x on conflict do nothing;
+    insert into public.stock_reservations select x.* from jsonb_populate_recordset(null::public.stock_reservations, held) x
+      where not exists (select 1 from public.stock_reservations v where v.product_id = x.product_id and (v.order_id = x.order_id or v.reward_order_id = x.reward_order_id))
+      on conflict do nothing;
     if exists (select x.warehouse_id, x.product_id, x.qty from jsonb_populate_recordset(null::public.stock_reservations, held) x
         except select v.warehouse_id, v.product_id, v.qty from public.stock_reservations v where v.order_id = o.id or v.reward_order_id = o.id) then
       raise exception 'المخزون الذي كان محجوزًا للطلب لم يعد متاحًا'; end if;

@@ -15,7 +15,8 @@
 --    availability, revisions) run inside it, so their refusal is that order's too.
 -- 4. console_order_steps keeps the answer under the account and the request id it sent: the same call again reads it and
 --    does nothing. console_order_photos keeps each order as it was before, for «تراجع» (20261231035200): the way back is
---    decided here, when it is known what the step did. Both are private and emptied after two days.
+--    decided here, when it is known what the step did. Both are private. A step deletes those older than two days before it
+--    begins, so the last ones stay until somebody makes the next step.
 -- 5. The administration's postponement is a line of the order's history with the status the order has, as its calls are
 --    (20261231033000), and no step of the order: console_only_step knows both, and takes the place of console_call_line
 --    wherever that one was asked: the seller's and the customer's steps (they are told by a notice), the captain's attempt sent
@@ -56,7 +57,7 @@
 --     naturecare_private.order_step_result(uuid, text, text, text), naturecare_private.order_step_refusal(text, text),
 --     naturecare_private.order_step_photo(public.orders), naturecare_private.order_step_mark(uuid),
 --     naturecare_private.order_step_block(public.orders, jsonb), naturecare_private.order_undo_window(),
---     naturecare_private.console_only_step(text);
+--     naturecare_private.order_step_weight(uuid[], uuid[], integer), naturecare_private.console_only_step(text, text);
 --   drop table naturecare_private.console_order_photos, naturecare_private.console_order_steps;
 --   drop index naturecare_private.marketer_followups_order, naturecare_private.order_handoffs_order, naturecare_private.order_edit_requests_order;
 -- The orders keep what was done: it is what the single actions write. Their lines of 5 stay in the history and count again: a
@@ -160,6 +161,32 @@ begin
     end;
     perform pg_sleep(0.02 + 0.03 * random());
   end loop;
+end $$;
+
+-- What a step makes the system look at again: for each of its orders and each of their products, in the warehouse it leaves and
+-- the one it goes to, the orders that wait for that product there (refresh_stock_holds), when it is short or will be. Looking at
+-- them takes about a microsecond for each pair of them, once for an order that is given and four times (p_times) for one whose
+-- status changes, as its stock is reserved too. 1.5 million are about two seconds; the server stops a call after eight.
+create function naturecare_private.order_step_weight(p_orders uuid[], p_captains uuid[], p_times integer) returns void
+language plpgsql stable security definer set search_path = '' as $$
+declare steps integer := cardinality(p_orders); weight numeric;
+begin
+  if steps = 1 then return; end if;
+  with lines as (
+    select w.id warehouse, i.product_id product, count(*) orders, count(*) filter (where was.warehouse_id is distinct from w.id) comes, sum(i.qty) units
+    from unnest(p_orders, p_captains) x(order_id, captain_id) join public.orders o on o.id = x.order_id join public.order_items i on i.order_id = o.id
+      left join public.captains was on was.id = o.captain_id left join public.captains goes on goes.id = x.captain_id
+      cross join lateral (select was.warehouse_id id union select goes.warehouse_id) w
+    where w.id is not null and o.status not in ('delivered', 'cancelled', 'returned')
+      and (goes.id is null or goes.id is distinct from was.id or o.status = 'new') group by 1, 2
+  )
+  select coalesce(sum(p_times * l.orders * (l.comes + (z.at ->> 'pending_orders')::numeric) ^ 2), 0) into weight
+  from lines l cross join lateral (select naturecare_private.stock_position(l.warehouse, l.product) at) z
+  where exists (select 1 from public.order_stock_holds h where h.product_id = l.product and h.resolved_at is null)
+    or l.units + (z.at ->> 'pending')::bigint > (z.at ->> 'on_hand')::bigint - (z.at ->> 'reserved')::bigint;
+  if weight > 1500000 then
+    raise sqlstate 'PT409' using message = format('طلبات كثيرة تنتظر المنتجات نفسها؛ الحد الآن في المرة الواحدة: %s', greatest(1, floor(steps * 1500000 / weight)));
+  end if;
 end $$;
 
 -- An order as it stands, with what hangs on it and a step can move or push aside: a new notice or push to the customer takes
@@ -293,6 +320,7 @@ begin
   select array_agg(coalesce(x.captain, (select c.id from public.orders q join public.delivery_areas a on a.id = q.area_id
       join public.captains c on c.id = a.captain_id and c.active and c.warehouse_id is not null where q.id = x.id)) order by x.n)
     into goes from unnest(ids, wanted) with ordinality x(id, captain, n);
+  perform naturecare_private.order_step_weight(ids, goes, 1);
   perform naturecare_private.order_step_lock(ids, goes, true);
 
   for r in select x.id, x.captain, x.goes, x.n from unnest(ids, wanted, goes) with ordinality x(id, captain, goes, n) order by x.id loop
@@ -469,7 +497,8 @@ begin
 end $$;
 
 revoke all on function naturecare_private.order_undo_window(), naturecare_private.order_step_begin(text, uuid, uuid[], jsonb),
-  naturecare_private.order_step_lock(uuid[], uuid[], boolean), naturecare_private.order_step_photo(public.orders), naturecare_private.order_step_mark(uuid),
+  naturecare_private.order_step_lock(uuid[], uuid[], boolean), naturecare_private.order_step_weight(uuid[], uuid[], integer),
+  naturecare_private.order_step_photo(public.orders), naturecare_private.order_step_mark(uuid),
   naturecare_private.order_step_block(public.orders, jsonb), naturecare_private.order_step_refusal(text, text),
   naturecare_private.order_step_result(uuid, text, text, text),
   naturecare_private.order_step_keep(naturecare_private.console_order_steps, public.orders, jsonb),
