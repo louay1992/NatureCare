@@ -13,284 +13,258 @@
 --     teams, marketers, province, status, balance, held.
 --   stock_transfer_page (p_sort): number, source, destination, captain, status, remaining, differences, updated.
 --   inventory_invoice_page (p_sort): number, warehouse, sender, received, lines, status, created.
--- The last three gain an argument with a default, so they are made again under the same names; the captain's app, which
--- reads two of them, sends the same calls and gets the same rows. The page is chosen first and its rows are filled after, as
--- before. The names of the columns are turned into SQL only by list_order, from the lists written here.
+-- The last three keep the functions they have, which the captain's app calls too, and gain a second one of the same name with
+-- p_sort at its end. None of its arguments has a default, so a call without a sort can only mean the first (as for
+-- admin_order_export). The second hands the sort over in naturecare.list_sort, for that call alone, and calls the first.
+-- The functions are patched, not written again: the search of 20261230030000 stays in them word for word, and its way
+-- back still works.
 -- No index is added: the sorts of the orders read the rows the count of the page reads already (measured on 50,000).
 -- The products are whole in the browser and need nothing here. admin_inventory_page is left as it is, because
 -- 20261230040000 (package 6) writes it again.
 --
--- To go back: create again the last definitions before this file of admin_user_directory,
--- admin_user_directory_before_team_count (20261230030000 and before), stock_transfer_page, inventory_invoice_page,
--- admin_order_directory, admin_team_directory and check_order_filters_before_payment, after
---   drop function public.admin_user_directory(text, text, integer, integer, text), public.stock_transfer_page(uuid, text, integer, text),
---     public.inventory_invoice_page(uuid, text, text, integer, text),
---     naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer, text);
--- with their grants to authenticated, and then: drop function naturecare_private.list_order(text, jsonb);
--- Nothing is stored.
+-- To go back: drop function public.admin_user_directory(text, text, integer, integer, text),
+--     public.stock_transfer_page(uuid, text, integer, text), public.inventory_invoice_page(uuid, text, text, integer, text);
+--   run the block below again with x(target, old, new, n) read as x(target, new, old, n), then
+--   drop function naturecare_private.list_column(text, text[]);
+-- Nothing is stored. tests/console-list-sorts.test.cjs does it and compares every definition.
 
--- «name_desc» with {"name": "<SQL of the column>"} gives the words of ORDER BY; null when no sort is asked.
-create function naturecare_private.list_order(p_sort text, p_columns jsonb) returns text
+-- The column of «name_desc», which must be one of the list's; null when no sort is asked.
+create function naturecare_private.list_column(p_sort text, p_columns text[]) returns text
 language plpgsql immutable set search_path = '' as $$
 declare part text[] := regexp_match(p_sort, '^([a-z]+)_(asc|desc)$');
 begin
   if coalesce(p_sort, '') = '' then return null; end if;
-  if part is null or not p_columns ? part[1] then raise exception 'ترتيب غير معروف'; end if;
-  return (p_columns ->> part[1]) || ' ' || part[2] || ' nulls last';
+  if part is null or part[1] <> all (p_columns) then raise exception 'ترتيب غير معروف'; end if;
+  return part[1];
 end $$;
-revoke all on function naturecare_private.list_order(text, jsonb) from public, anon, authenticated;
+revoke all on function naturecare_private.list_column(text, text[]) from public, anon, authenticated;
 
--- The orders.
+-- A list has a number or a word for the column asked, null for the others, and KEYS puts them in order: the rows of a list
+-- asked without a sort are all equal here, so the order they always had decides.
 do $migration$
-declare src text := pg_get_functiondef('naturecare_private.check_order_filters_before_payment(jsonb)'::regprocedure);
-  old text := $q$not in ('newest', 'oldest', 'total_desc', 'total_asc', 'updated') then$q$;
-  new text := $q$not in ('newest', 'oldest', 'updated')
-    and f ->> 'sort' !~ '^(number|customer|area|captain|status|total|updated)_(asc|desc)$' then$q$;
+declare r record; src text;
+  keys constant text := $k$case when not down then k.amount end, case when down then k.amount end desc nulls last,
+      case when not down then k.word end, case when down then k.word end desc nulls last$k$;
 begin
-  if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of check_order_filters_before_payment'; end if;
-  execute replace(src, old, new);
-end $migration$;
-
-do $migration$
-declare src text := pg_get_functiondef('public.admin_order_directory(jsonb,integer,integer)'::regprocedure);
-  old text[] := array[
-    $q$ arrange text;
-begin$q$,
-    $q$ when 'total_desc' then 'o.total desc, o.created_at desc, o.id desc'
-    when 'total_asc' then 'o.total asc, o.created_at desc, o.id desc' when 'updated' then$q$,
-    $q$    else 'o.created_at desc, o.id desc' end;$q$,
-    $q$n from public.orders o
-      where o.id in (select o.id from public.orders o where$q$,
-    $q$order_filter_sql(f), arrange, lim, off) into rows;$q$];
-  new text[] := array[
-    $q$ arrange text; joined text := '';
-begin$q$,
-    $q$ when 'updated' then$q$,
-    $q$    when 'newest' then 'o.created_at desc, o.id desc'
-    else naturecare_private.list_order(sort, '{"number": "o.order_no", "customer": "o.customer_name", "area": "sorted.word", "captain": "sorted.word",
+  for r in select x.target, x.n, replace(x.old, 'KEYS', keys) old, replace(x.new, 'KEYS', keys) new,
+      row_number() over (partition by x.target order by x.n) = 1 first, row_number() over (partition by x.target order by x.n desc) = 1 last
+    from (select v.*, row_number() over () n from (values
+    -- The orders.
+    ('naturecare_private.check_order_filters_before_payment(jsonb)',
+$old$not in ('newest', 'oldest', 'total_desc', 'total_asc', 'updated') then$old$,
+$new$not in ('newest', 'oldest', 'updated')
+    and f ->> 'sort' !~ '^(number|customer|area|captain|status|total|updated)_(asc|desc)$' then$new$),
+    ('public.admin_order_directory(jsonb, integer, integer)',
+$old$ arrange text;
+begin$old$,
+$new$ arrange text; joined text := '';
+begin$new$),
+    ('public.admin_order_directory(jsonb, integer, integer)',
+$old$ when 'total_desc' then 'o.total desc, o.created_at desc, o.id desc'
+    when 'total_asc' then 'o.total asc, o.created_at desc, o.id desc' when 'updated' then$old$,
+$new$ when 'updated' then$new$),
+    ('public.admin_order_directory(jsonb, integer, integer)',
+$old$    else 'o.created_at desc, o.id desc' end;$old$,
+$new$    when 'newest' then 'o.created_at desc, o.id desc'
+    else (jsonb '{"number": "o.order_no", "customer": "o.customer_name", "area": "sorted.word", "captain": "sorted.word",
         "status": "array_position(array[''new'', ''assigned'', ''in_delivery'', ''no_answer'', ''closed'', ''other'', ''delivered'', ''returned'', ''cancelled''], o.status)",
-        "total": "o.total", "updated": "coalesce(o.status_at, o.created_at)"}') || ', o.created_at desc, o.id desc' end;
+        "total": "o.total", "updated": "coalesce(o.status_at, o.created_at)"}'
+        ->> naturecare_private.list_column(sort, array['number', 'customer', 'area', 'captain', 'status', 'total', 'updated']))
+      || case when sort like '%desc' then ' desc' else ' asc' end || ' nulls last, o.created_at desc, o.id desc' end;
   -- One column of the other table under a name of its own, so that no word of the filters can mean it.
   if sort like 'captain%' then joined := ' left join (select c.id sorted_id, c.name word from public.captains c) sorted on sorted.sorted_id = o.captain_id';
-  elsif sort like 'area%' then joined := ' left join (select a.id sorted_id, a.name word from public.delivery_areas a) sorted on sorted.sorted_id = o.area_id'; end if;$q$,
-    $q$n from public.orders o%5$s
-      where o.id in (select o.id from public.orders o%5$s where$q$,
-    $q$order_filter_sql(f), arrange, lim, off, joined) into rows;$q$];
-begin
-  for i in 1..5 loop
-    if length(src) - length(replace(src, old[i], '')) <> length(old[i]) then raise exception 'unexpected definition of admin_order_directory (%)', i; end if;
-    src := replace(src, old[i], new[i]);
-  end loop;
-  execute src;
-end $migration$;
-
--- The teams.
-do $migration$
-declare src text := pg_get_functiondef('public.admin_team_directory(jsonb,integer,integer)'::regprocedure);
-  old text[] := array[
-    $q$ total bigint; rows jsonb; v text;
-begin$q$,
-    $q$  if st not in ('all', 'active', 'inactive', 'full', 'near') then raise exception 'حالة غير معروفة'; end if;$q$,
-    $q$  )
+  elsif sort like 'area%' then joined := ' left join (select a.id sorted_id, a.name word from public.delivery_areas a) sorted on sorted.sorted_id = o.area_id'; end if;$new$),
+    ('public.admin_order_directory(jsonb, integer, integer)',
+$old$n from public.orders o
+      where o.id in (select o.id from public.orders o where$old$,
+$new$n from public.orders o%5$s
+      where o.id in (select o.id from public.orders o%5$s where$new$),
+    ('public.admin_order_directory(jsonb, integer, integer)',
+$old$order_filter_sql(f), arrange, lim, off) into rows;$old$,
+$new$order_filter_sql(f), arrange, lim, off, joined) into rows;$new$),
+    -- The teams.
+    ('public.admin_team_directory(jsonb, integer, integer)',
+$old$ total bigint; rows jsonb; v text;
+begin$old$,
+$new$ total bigint; rows jsonb; v text; col text; down boolean := f ->> 'sort' like '%desc';
+begin$new$),
+    ('public.admin_team_directory(jsonb, integer, integer)',
+$old$  if st not in ('all', 'active', 'inactive', 'full', 'near') then raise exception 'حالة غير معروفة'; end if;$old$,
+$new$  if st not in ('all', 'active', 'inactive', 'full', 'near') then raise exception 'حالة غير معروفة'; end if;
+  col := naturecare_private.list_column(f ->> 'sort', array['number', 'name', 'marketers', 'supervisor', 'pending']);$new$),
+    ('public.admin_team_directory(jsonb, integer, integer)',
+$old$  )
   select (select count(*) from picked), coalesce((select jsonb_agg(r order by r.team_no) from (
-    select p.id,$q$,
-    $q$ near
-    from picked p order by p.team_no limit lim offset off) r), '[]'::jsonb)$q$];
-  new text[] := array[
-    $q$ total bigint; rows jsonb; v text; col text; down boolean;
-begin$q$,
-    $q$  if st not in ('all', 'active', 'inactive', 'full', 'near') then raise exception 'حالة غير معروفة'; end if;
-  perform naturecare_private.list_order(f ->> 'sort', '{"number": "", "name": "", "marketers": "", "supervisor": "", "pending": ""}');
-  col := split_part(f ->> 'sort', '_', 1); down := f ->> 'sort' like '%desc';$q$,
-    $q$  ), keyed as (
-    select p.*, case col when 'number' then p.team_no when 'marketers' then p.approved
+    select p.id,$old$,
+$new$  ), placed as (
+    select p.*, row_number() over (order by KEYS, p.team_no) place
+    from picked p cross join lateral (select case col when 'number' then p.team_no when 'marketers' then p.approved
         when 'pending' then (select count(*) from public.marketer_memberships m where m.team_id = p.id and m.status = 'pending') end amount,
-      case col when 'name' then p.name when 'supervisor' then case when p.supervisor_auth_id is not null then naturecare_private.person_name(p.supervisor_auth_id) end end word
-    from picked p
-  ), placed as (
-    select k.*, row_number() over (order by case when not down then k.amount end, case when down then k.amount end desc nulls last,
-      case when not down then k.word end, case when down then k.word end desc nulls last, k.team_no) place from keyed k
+      case col when 'name' then p.name when 'supervisor' then case when p.supervisor_auth_id is not null then naturecare_private.person_name(p.supervisor_auth_id) end end word) k
   )
   select (select count(*) from picked), coalesce((select jsonb_agg(to_jsonb(r) - 'place' order by r.place) from (
-    select p.place, p.id,$q$,
-    $q$ near
-    from placed p order by p.place limit lim offset off) r), '[]'::jsonb)$q$];
+    select p.place, p.id,$new$),
+    ('public.admin_team_directory(jsonb, integer, integer)',
+$old$ near
+    from picked p order by p.team_no limit lim offset off) r), '[]'::jsonb)$old$,
+$new$ near
+    from placed p order by p.place limit lim offset off) r), '[]'::jsonb)$new$),
+    -- The people.
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$ total bigint; rows jsonb;
+begin$old$,
+$new$ total bigint; rows jsonb; col text; down boolean := current_setting('naturecare.list_sort', true) like '%desc';
+begin$new$),
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$raise exception 'نوع المستخدم غير معروف'; end if;$old$,
+$new$raise exception 'نوع المستخدم غير معروف'; end if;
+  col := naturecare_private.list_column(current_setting('naturecare.list_sort', true), case p_role
+    when 'captain' then array['name', 'warehouse', 'province', 'areas', 'due', 'delivered', 'status']
+    when 'marketer' then array['name', 'team', 'supervisor', 'province', 'status', 'balance', 'held']
+    else array['name', 'teams', 'marketers', 'province', 'status', 'balance', 'held'] end);$new$),
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$jsonb_agg(r order by r.name, r.id), '[]'::jsonb) into rows from (
+      select c.id,$old$,
+$new$jsonb_agg(to_jsonb(r) - 'place' order by r.place), '[]'::jsonb) into rows from (
+      select row_number() over (order by KEYS, c.name, c.id) place, c.id,$new$),
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$on p.id = w.province_id
+      where$old$,
+$new$on p.id = w.province_id
+      cross join lateral (select case col when 'areas' then (select count(*) from public.delivery_areas a where a.captain_id = c.id and a.active)
+          when 'due' then (select coalesce(sum(b.balance), 0) from public.captain_balances b where b.captain_id = c.id)
+          when 'delivered' then (select coalesce(sum(b.delivered_count), 0) from public.captain_balances b where b.captain_id = c.id)
+          when 'status' then case when not c.active then 2 when c.auth_user_id is null then 1 else 0 end end amount,
+        case col when 'name' then c.name when 'warehouse' then w.name when 'province' then coalesce(p.name, w.governorate) end word) k
+      where$new$),
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$order by c.name, c.id limit lim offset off) r;
+  elsif$old$,
+$new$order by place limit lim offset off) r;
+  elsif$new$),
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$jsonb_agg(r order by r.name, r.id), '[]'::jsonb) into rows from (
+      select m.id,$old$,
+$new$jsonb_agg(to_jsonb(r) - 'place' order by r.place), '[]'::jsonb) into rows from (
+      select m.place, m.id,$new$),
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$from (select m.* from naturecare_private.marketer_rows() m left join public.sales_teams t on t.id = m.team_id
+$old$,
+$new$from (select m.*, row_number() over (order by KEYS, m.name, m.id) place
+            from naturecare_private.marketer_rows() m left join public.sales_teams t on t.id = m.team_id
+            cross join lateral (select case col when 'status' then array_position(array['approved', 'pending', 'no_team', 'rejected', 'suspended'], m.status)
+                when 'balance' then case when m.user_id is null then 0 else naturecare_private.ledger_balance(m.user_id) end
+                when 'held' then case when m.user_id is null then 0 else naturecare_private.held_amount(m.user_id) end end amount,
+              case col when 'name' then m.name when 'team' then t.name when 'province' then (select p.name from public.delivery_provinces p where p.id = m.province_id)
+                when 'supervisor' then case when t.supervisor_auth_id is not null then naturecare_private.person_name(t.supervisor_auth_id) end end word) k
+$new$),
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$order by m.name, m.id limit lim offset off) m$old$,
+$new$order by place limit lim offset off) m$new$),
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$jsonb_agg(r order by r.name, r.id), '[]'::jsonb) into rows from (
+      select l.id,$old$,
+$new$jsonb_agg(to_jsonb(r) - 'place' order by r.place), '[]'::jsonb) into rows from (
+      select row_number() over (order by KEYS, l.name, l.id) place, l.id,$new$),
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$on p.id = a.province_id
+      where$old$,
+$new$on p.id = a.province_id
+      cross join lateral (select case col when 'teams' then (select count(*) from naturecare_private.leader_teams(l.id, p_role) t where t.active)
+          when 'marketers' then (select count(*) from public.marketer_memberships m where m.status = 'approved' and m.team_id in (select t.id from naturecare_private.leader_teams(l.id, p_role) t))
+          when 'status' then case when exists (select 1 from auth.users u where u.id = l.id and u.banned_until > now()) then 1 else 0 end
+          when 'balance' then naturecare_private.ledger_balance(l.id) when 'held' then naturecare_private.held_amount(l.id) end amount,
+        case col when 'name' then l.name when 'province' then p.name end word) k
+      where$new$),
+    ('naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer)',
+$old$order by l.name, l.id limit lim offset off) r;
+  end if;$old$,
+$new$order by place limit lim offset off) r;
+  end if;$new$),
+    -- The transfers and the invoices.
+    ('public.stock_transfer_page(uuid, text, integer)',
+$old$ warehouse uuid := public.my_warehouse_id();
 begin
-  for i in 1..4 loop
-    if length(src) - length(replace(src, old[i], '')) <> length(old[i]) then raise exception 'unexpected definition of admin_team_directory (%)', i; end if;
-    src := replace(src, old[i], new[i]);
-  end loop;
-  execute src;
-end $migration$;
-
--- The people: the rows of the page are chosen in their order, then filled as before.
-drop function public.admin_user_directory(text, text, integer, integer);
-drop function naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer);
-create function naturecare_private.admin_user_directory_before_team_count(p_role text, p_search text, p_limit integer, p_offset integer, p_sort text)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare pat text := naturecare_private.search_text(p_search); ph text[] := naturecare_private.search_phones(p_search);
-  lim integer := least(greatest(coalesce(p_limit, 50), 1), 100); off integer := greatest(coalesce(p_offset, 0), 0);
-  total bigint; rows jsonb; arrange text; page uuid[];
-begin
-  if not public.is_admin() then raise exception 'يلزم حساب الإدارة الكامل'; end if;
-  if p_role not in ('captain', 'marketer', 'supervisor', 'manager', 'deputy') then raise exception 'نوع المستخدم غير معروف'; end if;
-  if p_role = 'captain' then
-    arrange := coalesce(naturecare_private.list_order(p_sort, '{"name": "c.name", "warehouse": "w.name", "province": "coalesce(p.name, w.governorate)",
-      "areas": "(select count(*) from public.delivery_areas a where a.captain_id = c.id and a.active)",
-      "due": "(select coalesce(sum(b.balance), 0) from public.captain_balances b where b.captain_id = c.id)",
-      "delivered": "(select coalesce(sum(b.delivered_count), 0) from public.captain_balances b where b.captain_id = c.id)",
-      "status": "case when not c.active then 2 when c.auth_user_id is null then 1 else 0 end"}') || ', ', '') || 'c.name, c.id';
-    select count(*) into total from public.captains c
-    where pat is null or c.name ~* pat or c.phone like any (ph) or c.email ~* pat or c.email like any (ph);
-    execute format($q$select array(select c.id from public.captains c left join public.warehouses w on w.id = c.warehouse_id
-      left join public.delivery_provinces p on p.id = w.province_id
-      where $1 is null or c.name ~* $1 or c.phone like any ($2) or c.email ~* $1 or c.email like any ($2) order by %s limit $3 offset $4)$q$, arrange)
-      into page using pat, ph, lim, off;
-    select coalesce(jsonb_agg(to_jsonb(r) - 'place' order by r.place), '[]'::jsonb) into rows from (
-      select x.place, c.id, c.auth_user_id user_id, c.name,
-        coalesce(c.phone, case when c.email ~ '^09[0-9]{8}@' then split_part(c.email, '@', 1) end) phone,
-        c.active, c.auth_user_id is not null linked, w.name warehouse, coalesce(p.name, w.governorate) province,
-        (select count(*) from public.delivery_areas a where a.captain_id = c.id and a.active) areas,
-        (select coalesce(sum(b.balance), 0) from public.captain_balances b where b.captain_id = c.id) due,
-        (select coalesce(sum(b.delivered_count), 0) from public.captain_balances b where b.captain_id = c.id) delivered,
-        null::numeric collections
-      from unnest(page) with ordinality x(id, place) join public.captains c on c.id = x.id left join public.warehouses w on w.id = c.warehouse_id
-      left join public.delivery_provinces p on p.id = w.province_id) r;
-  elsif p_role = 'marketer' then
-    arrange := coalesce(naturecare_private.list_order(p_sort, '{"name": "m.name", "team": "t.name",
-      "supervisor": "case when t.supervisor_auth_id is not null then naturecare_private.person_name(t.supervisor_auth_id) end", "province": "p.name",
-      "status": "array_position(array[''approved'', ''pending'', ''no_team'', ''rejected'', ''suspended''], m.status)",
-      "balance": "case when m.user_id is null then 0 else naturecare_private.ledger_balance(m.user_id) end",
-      "held": "case when m.user_id is null then 0 else naturecare_private.held_amount(m.user_id) end"}') || ', ', '') || 'm.name, m.id';
-    select count(*) into total from naturecare_private.marketer_rows() m left join public.sales_teams t on t.id = m.team_id
-    where pat is null or m.name ~* pat or m.phone like any (ph) or t.name ~* pat or t.join_code ~* pat;
-    execute format($q$select array(select m.id from naturecare_private.marketer_rows() m left join public.sales_teams t on t.id = m.team_id
-      left join public.delivery_provinces p on p.id = m.province_id
-      where $1 is null or m.name ~* $1 or m.phone like any ($2) or t.name ~* $1 or t.join_code ~* $1 order by %s limit $3 offset $4)$q$, arrange)
-      into page using pat, ph, lim, off;
-    select coalesce(jsonb_agg(to_jsonb(r) - 'place' order by r.place), '[]'::jsonb) into rows from (
-      select x.place, m.id, m.user_id, m.name, m.phone, m.status, m.requested_at, t.id team_id, t.name team, t.join_code team_code,
-        case when t.supervisor_auth_id is null then null else naturecare_private.person_name(t.supervisor_auth_id) end supervisor, p.name province,
-        case when m.user_id is null then 0 else naturecare_private.ledger_balance(m.user_id) end balance,
-        case when m.user_id is null then 0 else naturecare_private.held_amount(m.user_id) end held
-      from unnest(page) with ordinality x(id, place) join naturecare_private.marketer_rows() m on m.id = x.id
-      left join public.sales_teams t on t.id = m.team_id left join public.delivery_provinces p on p.id = m.province_id) r;
-  else
-    arrange := coalesce(naturecare_private.list_order(p_sort, '{"name": "l.name", "province": "p.name",
-      "teams": "(select count(*) from naturecare_private.leader_teams(l.id, $5) t where t.active)",
-      "marketers": "(select count(*) from public.marketer_memberships m where m.status = ''approved'' and m.team_id in (select t.id from naturecare_private.leader_teams(l.id, $5) t))",
-      "status": "exists (select 1 from auth.users u where u.id = l.id and u.banned_until > now())",
-      "balance": "naturecare_private.ledger_balance(l.id)", "held": "naturecare_private.held_amount(l.id)"}') || ', ', '') || 'l.name, l.id';
-    select count(*) into total from naturecare_private.leader_ids(p_role) l
-    where pat is null or naturecare_private.person_name(l.id) ~* pat or naturecare_private.login_phone(l.id) like any (ph);
-    execute format($q$select array(select l.id from (select x.id, naturecare_private.person_name(x.id) name, naturecare_private.login_phone(x.id) phone
-          from naturecare_private.leader_ids($5) x) l
-      left join naturecare_private.staff_accounts a on a.user_id = l.id left join public.delivery_provinces p on p.id = a.province_id
-      where $1 is null or l.name ~* $1 or l.phone like any ($2) order by %s limit $3 offset $4)$q$, arrange)
-      into page using pat, ph, lim, off, p_role;
-    select coalesce(jsonb_agg(to_jsonb(r) - 'place' order by r.place), '[]'::jsonb) into rows from (
-      select l.place, l.id, l.id user_id, l.name, l.phone, p.name province,
-        (select string_agg(t.name || ' · ' || t.join_code, '، ' order by t.name) from naturecare_private.leader_teams(l.id, p_role) t) teams,
-        (select count(*) from public.marketer_memberships m where m.status = 'approved'
-           and m.team_id in (select t.id from naturecare_private.leader_teams(l.id, p_role) t)) marketers,
-        naturecare_private.ledger_balance(l.id) balance, naturecare_private.held_amount(l.id) held,
-        exists (select 1 from auth.users u where u.id = l.id and u.banned_until > now()) suspended
-      from (select x.id, x.place, naturecare_private.person_name(x.id) name, naturecare_private.login_phone(x.id) phone
-            from unnest(page) with ordinality x(id, place)) l
-      left join naturecare_private.staff_accounts a on a.user_id = l.id
-      left join public.delivery_provinces p on p.id = a.province_id) r;
-  end if;
-  return jsonb_build_object('role', p_role, 'total', total, 'offset', off, 'limit', lim, 'rows', rows,
-    'counts', jsonb_build_object(
-      'captain', (select count(*) from public.captains),
-      'marketer', (select count(*) from naturecare_private.marketer_rows()),
-      'supervisor', (select count(*) from naturecare_private.leader_ids('supervisor')),
-      'manager', (select count(*) from naturecare_private.leader_ids('manager')),
-      'deputy', (select count(*) from naturecare_private.leader_ids('deputy'))));
-end $$;
-
-create function public.admin_user_directory(p_role text, p_search text default null, p_limit integer default 50, p_offset integer default 0, p_sort text default null)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare base jsonb := naturecare_private.admin_user_directory_before_team_count(p_role, p_search, p_limit, p_offset, p_sort);
-begin
-  if p_role not in ('supervisor', 'manager', 'deputy') then return base; end if;
-  return jsonb_set(base, '{rows}', coalesce((select jsonb_agg(x.r || jsonb_build_object('team_count',
-      (select count(*) from naturecare_private.leader_teams((x.r ->> 'id')::uuid, p_role) t where t.active)) order by x.o)
-    from jsonb_array_elements(base -> 'rows') with ordinality x(r, o)), '[]'::jsonb));
-end $$;
-
--- The transfers and the invoices, which the captain's app reads too.
-drop function public.stock_transfer_page(uuid, text, integer);
-create function public.stock_transfer_page(p_warehouse uuid default null, p_status text default 'all', p_offset integer default 0, p_sort text default null)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare admin boolean := public.is_admin(); captain uuid := public.my_captain_id(); warehouse uuid := public.my_warehouse_id(); arrange text; result jsonb;
+  if not admin and (captain is null or warehouse is null) then raise exception 'غير مسموح'; end if;$old$,
+$new$ warehouse uuid := public.my_warehouse_id();
+  col text; down boolean := current_setting('naturecare.list_sort', true) like '%desc';
 begin
   if not admin and (captain is null or warehouse is null) then raise exception 'غير مسموح'; end if;
-  arrange := coalesce(naturecare_private.list_order(p_sort, '{"number": "m.transfer_no", "source": "m.source_name", "destination": "m.destination_name",
-    "captain": "m.captain_name", "status": "array_position(array[''draft'', ''ready'', ''in_transit'', ''partial'', ''completed'', ''cancelled''], m.status)",
-    "remaining": "(select coalesce(sum(i.remaining), 0) from public.stock_transfer_items i where i.transfer_id = m.id)",
-    "differences": "(select coalesce(sum(i.damaged::bigint + i.missing + i.excess), 0) from public.stock_transfer_items i where i.transfer_id = m.id)",
-    "updated": "m.updated_at"}') || ', ', '') || 'm.updated_at desc, m.id desc';
-  execute format($q$with matching as (
-    select t.id,t.transfer_no,t.source_name,t.destination_name,t.captain_name,t.status,t.shipping_reference,
-      t.dispatched_by,t.last_received_by,t.updated_at
-    from public.stock_transfers t
-    where ($1 or (t.captain_id = $2 and t.destination_id = $3 and t.dispatched_at is not null))
-      and ($4 is null or $4 in (t.source_id,t.destination_id))
-      and ($5 = 'all' or $5 = t.status)
-  ), page as (
-    select m.*, row_number() over (order by %s) place from matching m order by place offset greatest(0,coalesce($6,0)) limit 50
-  )
-  select jsonb_build_object('total',(select count(*) from matching), 'rows',coalesce(
-    (select jsonb_agg((to_jsonb(p) - 'place') || to_jsonb(q) order by p.place)
-     from page p cross join lateral (select coalesce(sum(i.remaining),0) remaining,
-       coalesce(sum(i.damaged::bigint+i.missing+i.excess),0) differences
-       from public.stock_transfer_items i where i.transfer_id = p.id) q),'[]'::jsonb))$q$, arrange)
-    into result using admin, captain, warehouse, p_warehouse, p_status, p_offset;
-  return result;
-end $$;
+  col := naturecare_private.list_column(current_setting('naturecare.list_sort', true),
+    array['number', 'source', 'destination', 'captain', 'status', 'remaining', 'differences', 'updated']);$new$),
+    ('public.stock_transfer_page(uuid, text, integer)',
+$old$    select * from matching order by updated_at desc,id desc offset$old$,
+$new$    select m.*, row_number() over (order by KEYS, m.updated_at desc, m.id desc) place
+    from matching m cross join lateral (select case col when 'number' then m.transfer_no
+          when 'status' then array_position(array['draft', 'ready', 'in_transit', 'partial', 'completed', 'cancelled'], m.status)
+          when 'remaining' then (select coalesce(sum(i.remaining), 0) from public.stock_transfer_items i where i.transfer_id = m.id)
+          when 'differences' then (select coalesce(sum(i.damaged::bigint + i.missing + i.excess), 0) from public.stock_transfer_items i where i.transfer_id = m.id)
+          when 'updated' then extract(epoch from m.updated_at) end amount,
+        case col when 'source' then m.source_name when 'destination' then m.destination_name when 'captain' then m.captain_name end word) k
+    order by place offset$new$),
+    ('public.stock_transfer_page(uuid, text, integer)',
+$old$jsonb_agg(to_jsonb(p) || to_jsonb(q) order by p.updated_at desc,p.id desc)$old$,
+$new$jsonb_agg((to_jsonb(p) - 'place') || to_jsonb(q) order by p.place)$new$),
+    ('public.inventory_invoice_page(uuid, text, text, integer)',
+$old$result jsonb;
+  actor uuid$old$,
+$new$result jsonb;
+  col text; down boolean := current_setting('naturecare.list_sort', true) like '%desc';
+  actor uuid$new$),
+    ('public.inventory_invoice_page(uuid, text, text, integer)',
+$old$  if not admin and captain is null then raise exception 'غير مسموح'; end if;$old$,
+$new$  if not admin and captain is null then raise exception 'غير مسموح'; end if;
+  col := naturecare_private.list_column(current_setting('naturecare.list_sort', true),
+    array['number', 'warehouse', 'sender', 'received', 'lines', 'status', 'created']);$new$),
+    ('public.inventory_invoice_page(uuid, text, text, integer)',
+$old$jsonb_agg(to_jsonb(pg) order by pg.created_at desc,pg.id desc) from (
+      select * from filtered order by created_at desc,id desc offset$old$,
+$new$jsonb_agg(to_jsonb(pg) - 'place' order by pg.place) from (
+      select f.*, row_number() over (order by KEYS, f.created_at desc, f.id desc) place
+      from filtered f cross join lateral (select case col when 'number' then f.invoice_no when 'lines' then f.lines
+            when 'status' then array_position(array['pending', 'approved', 'rejected'], f.status)
+            when 'received' then extract(epoch from f.received_on) when 'created' then extract(epoch from f.created_at) end amount,
+          case col when 'warehouse' then f.warehouse_name when 'sender' then f.submitter_name end word) k
+      order by place offset$new$)
+    ) v) x(target, old, new, n) order by x.target, x.n loop
+    if r.first then src := pg_get_functiondef(r.target::regprocedure); end if;
+    if length(src) - length(replace(src, r.old, '')) <> length(r.old) then raise exception 'unexpected definition of %: %', r.target, r.old; end if;
+    src := replace(src, r.old, r.new);
+    if r.last then execute src; end if;
+  end loop;
+end $migration$;
 
-drop function public.inventory_invoice_page(uuid, text, text, integer);
-create function public.inventory_invoice_page(p_warehouse uuid default null, p_search text default '', p_status text default 'all', p_offset integer default 0,
-  p_sort text default null)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare admin boolean := public.is_admin(); captain uuid := public.my_captain_id(); result jsonb; arrange text;
-  actor uuid := public.current_business_auth_id(); warehouse uuid := public.my_warehouse_id();
-  q text := lower(left(btrim(coalesce(p_search,'')),120));
-  rx text := naturecare_private.search_text(left(p_search,120)); num text := naturecare_private.search_digits(left(p_search,120));
+-- The lists that take their words one by one, with a sort. The one they call checks who asks.
+create function public.admin_user_directory(p_role text, p_search text, p_limit integer, p_offset integer, p_sort text)
+returns jsonb language plpgsql stable set search_path = '' as $$
+declare answer jsonb;
 begin
-  if not admin and captain is null then raise exception 'غير مسموح'; end if;
-  arrange := coalesce(naturecare_private.list_order(p_sort, '{"number": "f.invoice_no", "warehouse": "f.warehouse_name", "sender": "f.submitter_name",
-    "received": "f.received_on", "lines": "f.lines", "status": "array_position(array[''pending'', ''approved'', ''rejected''], f.status)",
-    "created": "f.created_at"}') || ', ', '') || 'f.created_at desc, f.id desc';
-  execute format($q$with documents as (
-    select id, invoice_no, warehouse_id, warehouse_name, reference, source, received_on, submitter_name, status, decision_note, created_at,
-      jsonb_array_length(items) lines, false legacy, i.submitted_by_admin
-    from naturecare_private.inventory_invoices i
-    where $1
-      or (i.captain_id = $2 and i.submitted_by = $3)
-      or (i.submitted_by_admin and i.warehouse_id = $4)
-    union all
-    select i.id, i.invoice_no, i.warehouse_id, w.name, left(i.id::text,8),
-      case when i.deducted_from_main then 'مناقلة قديمة' else 'فاتورة قديمة' end,
-      (i.created_at at time zone 'Asia/Damascus')::date, 'الإدارة', 'approved', '', i.created_at,
-      (select count(*)::integer from public.stock_invoice_items where invoice_id = i.id), true, true
-    from public.stock_invoices i join public.warehouses w on w.id = i.warehouse_id where $1
-  ), filtered as (
-    select * from documents where ($5 is null or warehouse_id = $5)
-      and ($6 = 'all' or status = $6)
-      and ($7 = '' or invoice_no::text = $8 or reference ~* $9
-        or source ~* $9 or warehouse_name ~* $9)
-  )
-  select jsonb_build_object('total',(select count(*) from filtered),'rows',
-    coalesce((select jsonb_agg(to_jsonb(pg) - 'place' order by pg.place) from (
-      select f.*, row_number() over (order by %s) place from filtered f order by place offset greatest(0,coalesce($10,0)) limit 50
-    ) pg),'[]'::jsonb))$q$, arrange)
-    into result using admin, captain, actor, warehouse, p_warehouse, p_status, q, num, rx, p_offset;
-  return result;
+  perform set_config('naturecare.list_sort', coalesce(p_sort, ''), true);
+  answer := public.admin_user_directory(p_role, p_search, p_limit, p_offset);
+  perform set_config('naturecare.list_sort', '', true);
+  return answer;
 end $$;
 
-revoke all on function naturecare_private.admin_user_directory_before_team_count(text, text, integer, integer, text) from public, anon, authenticated;
+create function public.stock_transfer_page(p_warehouse uuid, p_status text, p_offset integer, p_sort text)
+returns jsonb language plpgsql stable set search_path = '' as $$
+declare answer jsonb;
+begin
+  perform set_config('naturecare.list_sort', coalesce(p_sort, ''), true);
+  answer := public.stock_transfer_page(p_warehouse, p_status, p_offset);
+  perform set_config('naturecare.list_sort', '', true);
+  return answer;
+end $$;
+
+create function public.inventory_invoice_page(p_warehouse uuid, p_search text, p_status text, p_offset integer, p_sort text)
+returns jsonb language plpgsql stable set search_path = '' as $$
+declare answer jsonb;
+begin
+  perform set_config('naturecare.list_sort', coalesce(p_sort, ''), true);
+  answer := public.inventory_invoice_page(p_warehouse, p_search, p_status, p_offset);
+  perform set_config('naturecare.list_sort', '', true);
+  return answer;
+end $$;
+
 revoke all on function public.admin_user_directory(text, text, integer, integer, text), public.stock_transfer_page(uuid, text, integer, text),
   public.inventory_invoice_page(uuid, text, text, integer, text) from public, anon;
 grant execute on function public.admin_user_directory(text, text, integer, integer, text), public.stock_transfer_page(uuid, text, integer, text),

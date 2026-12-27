@@ -1,16 +1,29 @@
 // The heading of a column sorts its list (20261230035800_list_sorts.sql): the orders, the teams, the people, the transfers and the
-// invoices, both ways, over all the pages. A list asked without a sort comes as before.
+// invoices, both ways, over all the pages. A list asked without a sort comes as before, and the way back leaves what there was.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
 const {orderWorld}=require('./support/console-order-world.cjs');
 const {id,uid,at}=require('./support/console-people.cjs');
 
+const MIGRATION='20261230035800_list_sorts.sql';
+const definitions=`select p.oid::regprocedure::text name,pg_get_functiondef(p.oid) body,p.proacl::text grants from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+ where n.nspname in ('public','naturecare_private') and p.prokind='f' order by 1`;
+// How to go back, as the migration says.
+const undo=()=>{
+ const text=fs.readFileSync(path.join(__dirname,'../supabase/migrations',MIGRATION),'utf8'),patch=text.match(/do \$migration\$[\s\S]*?end \$migration\$;/)[0];
+ const turned=patch.replace('x(target, old, new, n)','x(target, new, old, n)');assert.notEqual(turned,patch);
+ return text.match(/-- To go back: (drop function [\s\S]*?;)/)[1].replace(/^--/gm,'')+turned+text.match(/drop function naturecare_private\.list_column[^;]*;/)[0];
+};
 const ORDER=['new','assigned','in_delivery','no_answer','closed','other','delivered','returned','cancelled'];
 // Lower first, and the empty ones last whichever way the list goes.
 const compare=(a,b,down)=>a===b?0:a==null?1:b==null?-1:(a<b?-1:1)*(down?-1:1);
 
 test('a column’s heading sorts its list',async t=>{
- const {db,raw,call,order}=await orderWorld();t.after(()=>db.close());
+ let before;
+ const {PGlite}=await import('@electric-sql/pglite'),database=new PGlite();
+ const {db,raw,call,order}=await orderWorld({db:database,beforeMigration:async file=>{if(file===MIGRATION)before=(await database.query(definitions)).rows;}});t.after(()=>db.close());
  // Reads every page of a sorted list, and says which rows are out of place by the column, then by the tie break.
  const check=async(page,column,key,tie,ids)=>{
   for(const down of [false,true]){
@@ -93,24 +106,24 @@ test('a column’s heading sorts its list',async t=>{
   for(const [role,columns] of Object.entries(lists)){
    const plain=await call('full','admin_user_directory',{p_role:role,p_limit:100}),ids=plain.rows.map(r=>r.id);
    assert.ok(ids.length>=4,role);assert.deepEqual(ids,[...plain.rows].sort(text).map(r=>r.id));
-   const page=async(sort,offset)=>{const r=await call('full','admin_user_directory',{p_role:role,p_limit:3,p_offset:offset,p_sort:sort});return {rows:r.rows,total:Number(r.total)};};
+   const page=async(sort,offset)=>{const r=await call('full','admin_user_directory',{p_role:role,p_search:null,p_limit:3,p_offset:offset,p_sort:sort});return {rows:r.rows,total:Number(r.total)};};
    for(const [column,key] of Object.entries(columns))await check(page,column,key,text,ids);
    // One row says the same whichever way the list is sorted.
-   const sorted=await call('full','admin_user_directory',{p_role:role,p_limit:100,p_sort:'status_desc'}),same=r=>JSON.stringify(r);
+   const sorted=await call('full','admin_user_directory',{p_role:role,p_search:null,p_limit:100,p_offset:0,p_sort:'status_desc'}),same=r=>JSON.stringify(r);
    assert.deepEqual(sorted.rows.map(same).sort(),plain.rows.map(same).sort());assert.deepEqual(sorted.counts,plain.counts);
-   await assert.rejects(call('full','admin_user_directory',{p_role:role,p_sort:'phone_asc'}),/ترتيب غير معروف/);
+   await assert.rejects(call('full','admin_user_directory',{p_role:role,p_search:null,p_limit:50,p_offset:0,p_sort:'phone_asc'}),/ترتيب غير معروف/);
   }
   // A search keeps its rows.
-  const found=await call('full','admin_user_directory',{p_role:'marketer',p_search:'ربى 2',p_sort:'balance_desc'});assert.ok(found.rows.length>0&&found.rows.every(r=>r.name==='ربى 2'));
+  const found=await call('full','admin_user_directory',{p_role:'marketer',p_search:'ربى 2',p_limit:50,p_offset:0,p_sort:'balance_desc'});assert.ok(found.rows.length>0&&found.rows.every(r=>r.name==='ربى 2'));
  });
 
  await t.test('the transfers and the invoices: the columns of the console, and the captain’s app as before',async()=>{
   const recent=k=>(a,b)=>compare(Date.parse(a[k]),Date.parse(b[k]),true)||compare(a.id,b.id,true);
-  const transfers=async(sort,offset)=>{const r=await call('full','stock_transfer_page',{p_sort:sort,p_offset:offset});return {rows:r.rows,total:Number(r.total)};};
+  const transfers=async(sort,offset)=>{const r=await call('full','stock_transfer_page',{p_warehouse:null,p_status:'all',p_offset:offset,p_sort:sort});return {rows:r.rows,total:Number(r.total)};};
   const ids=(await raw('select id from stock_transfers')).map(x=>x.id),state=r=>['draft','ready','in_transit','partial','completed','cancelled'].indexOf(r.status);
   for(const [column,key] of Object.entries({number:r=>Number(r.transfer_no),source:r=>r.source_name,destination:r=>r.destination_name,captain:r=>r.captain_name,status:state,remaining:r=>Number(r.remaining),
    differences:r=>Number(r.differences),updated:r=>Date.parse(r.updated_at)}))await check(transfers,column,key,recent('updated_at'),ids);
-  const invoices=async(sort,offset)=>{const r=await call('full','inventory_invoice_page',{p_sort:sort,p_offset:offset});return {rows:r.rows,total:Number(r.total)};};
+  const invoices=async(sort,offset)=>{const r=await call('full','inventory_invoice_page',{p_warehouse:null,p_search:'',p_status:'all',p_offset:offset,p_sort:sort});return {rows:r.rows,total:Number(r.total)};};
   const bills=(await raw('select id from naturecare_private.inventory_invoices union all select id from stock_invoices')).map(x=>x.id);
   for(const [column,key] of Object.entries({number:r=>Number(r.invoice_no),warehouse:r=>r.warehouse_name,sender:r=>r.submitter_name,received:r=>Date.parse(r.received_on),lines:r=>Number(r.lines),
    status:r=>['pending','approved','rejected'].indexOf(r.status),created:r=>Date.parse(r.created_at)}))await check(invoices,column,key,recent('created_at'),bills);
@@ -119,7 +132,24 @@ test('a column’s heading sorts its list',async t=>{
    const page=await call(who,fn,{p_offset:0});
    assert.ok(page.rows.length>=50,who+' '+fn);assert.deepEqual(page.rows.map(r=>r.id),[...page.rows].sort(recent(key)).map(r=>r.id));
   }
-  for(const fn of ['stock_transfer_page','inventory_invoice_page'])await assert.rejects(call('full',fn,{p_sort:'note_asc'}),/ترتيب غير معروف/);
-  await assert.rejects(call('marketer','stock_transfer_page',{p_sort:'number_asc'}),/غير مسموح/);
+  await assert.rejects(transfers('note_asc',0),/ترتيب غير معروف/);await assert.rejects(invoices('note_asc',0),/ترتيب غير معروف/);
+  await assert.rejects(call('marketer','stock_transfer_page',{p_warehouse:null,p_status:'all',p_offset:0,p_sort:'number_asc'}),/غير مسموح/);
+ });
+
+ await t.test('a sort is for its own call: the next list of the same transaction has none',async()=>{
+  const lists=[['admin_user_directory',{p_role:'marketer',p_search:null,p_limit:50,p_offset:0},'balance_desc'],['stock_transfer_page',{p_warehouse:null,p_status:'all',p_offset:0},'number_asc'],
+   ['inventory_invoice_page',{p_warehouse:null,p_search:'',p_status:'all',p_offset:0},'number_asc']];
+  for(const [fn,args,sort] of lists){
+   const plain=(await call('full',fn,args)).rows.map(r=>r.id);
+   assert.deepEqual((await call('full',fn,{...args,p_sort:null})).rows.map(r=>r.id),plain);
+   await db.exec('begin');
+   assert.notDeepEqual((await call('full',fn,{...args,p_sort:sort})).rows.map(r=>r.id),plain,fn);assert.deepEqual((await call('full',fn,args)).rows.map(r=>r.id),plain,fn);
+   await db.exec('commit');
+  }
+ });
+
+ await t.test('the way back leaves the definitions and the grants there were',async()=>{
+  await db.exec('reset role;'+undo());
+  assert.deepEqual((await db.query(definitions)).rows,before);
  });
 });
