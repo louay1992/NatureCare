@@ -424,6 +424,8 @@ export class ConsoleBackend {
   // Captain operations (follow-ups, decision requests, round closings, order edit log). The server decides; these read
   // its lists and record the administration's answers.
   followups(filter,offset=0){return this.rpc('admin_followups',{p_filter:filter,p_offset:offset});}
+  // The same `request` goes with every retry of one press: the server writes it once.
+  followupResult({id,version},result,request,args){return this.rpc('admin_followup_result',{p_id:id,p_result:result,p_expected_version:version,p_request:request,...args});}
   decisions(status,offset=0){return this.rpc('admin_decisions',{p_status:status,p_offset:offset});}
   answerDecision(id,answer,close){return this.rpc('admin_answer_decision',{p_id:id,p_answer:answer,p_close:!!close});}
   rounds(captain,status,offset=0){return this.rpc('admin_rounds',{p_captain:captain||null,p_status:status,p_offset:offset});}
