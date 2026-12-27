@@ -120,6 +120,8 @@ const READ_ACTIONS = new Set([
 ]);
 
 export function isSectionWriteControl(control) {
+ // What a call to a customer ended with is drawn only for who may write the follow-ups, whichever section shows the order.
+ if (control.closest?.('[data-call-result]')) return false;
  const action = control.dataset.action;
  if (action) return !READ_ACTIONS.has(action) && !(action === 'edit' && /^product:[^:]+$/.test(control.dataset.value));
  if (control.form?.id === 'appearance-form') return false;
