@@ -7,25 +7,23 @@
 //
 // InvestTab is what the «استثماري» tab of NatureCare Plus mounts: the introduction as it was while the section is off
 // or missing, the hub once the server opens it.
-import React, { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import React, { useRef, useState } from "react";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated from "react-native-reanimated";
-import { LinearGradient } from "expo-linear-gradient";
-import Svg, { Circle, Path } from "react-native-svg";
+import { PlusScene, SceneAmount } from "../goals/PlusScene";
 import {
   ArrowDownToLine, ArrowLeftRight, Boxes, ClipboardList, Eye, EyeOff, Hourglass, Info, Layers, Lock, PackageSearch, ReceiptText, RotateCcw, ShieldAlert, Sprout, TrendingUp, UsersRound, PauseCircle } from "lucide-react-native";
-import { PumpCounter, QuickActions, SkeletonBlock, StageTrack, StatePanel, SyncChip, useToast, WalletEntry, type StagePart } from "@naturecare/ui";
-import { Txt } from "../../design/kit";
+import { type QuickActionItem, SkeletonBlock, StageTrack, StatePanel, SyncChip, useToast, WalletEntry, type StagePart } from "@naturecare/ui";
+import { Button, Txt } from "../../design/kit";
 import { formatDate } from "../../design/format";
 import { useReducedMotionSetting } from "../../design/motion";
-import { themedStyles, useCorners, usePalette } from "../../design/Theme";
-import { space, touch } from "../../design/tokens";
-import { LiveBrandMark } from "../BrandLogo";
+import { themedStyles, useCorners, usePalette, useTextScale } from "../../design/Theme";
+import { font, space, touch } from "../../design/tokens";
 import { InvestIntro } from "../plus/Intros";
-import { IconButton } from "../storefront/controls";
+import { Sheet } from "../storefront/controls";
 import { financialDeposit, limitedHome, stoppedHome } from "./gate";
 import { pendingDecisionsNote, positionsCount, requestsCount, WALLET_NAME } from "./labels";
-import { EntryRow, FigureTile, LoadProblem, money, Panel, rtl, SectionTitle, spokenMoney, StaleNote } from "./parts";
+import { EntryRow, Line, LoadProblem, money, Panel, rtl, SectionTitle, spokenMoney, StaleNote } from "./parts";
 import type { InvestRoute } from "./routes";
 import { useForeground, useInvestGate, useInvestHide } from "./session";
 import type { OpenHome } from "./types";
@@ -34,7 +32,7 @@ import { progressModel } from "./view";
 const softIn = { animationName: { from: { opacity: 0.4 }, to: { opacity: 1 } }, animationDuration: 180, animationTimingFunction: "ease-out" } as const;
 const stageTones: StagePart["tone"][] = ["idle", "info", "gold", "done"];
 
-/** «محفظة استثماراتي» as a card: the brand, the wallet's name, the available balance, and what is still being verified. */
+/** «محفظة استثماراتي» with its own visibility switch, available balance and pending confirmations. */
 export function WalletCard({ home, hidden, hideForced, onToggleHide, sync, onPending }: {
   home: OpenHome; hidden: boolean; hideForced: boolean; onToggleHide: () => void; sync: "fresh" | "refreshing" | "stale"; onPending: () => void;
 }) {
@@ -44,39 +42,21 @@ export function WalletCard({ home, hidden, hideForced, onToggleHide, sync, onPen
   const wallet = home.wallet;
   const pending = wallet.pending_deposit_count > 0;
   const asOf = home.as_of ? formatDate(home.as_of).split(" · ")[1] : "";
-  return (
-    <View testID="invest-wallet-card" style={styles.cardShell}>
-      <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={styles.cardFace}>
-        {/* The bag's gold as two quiet arcs and a leaf: the card's own art, never moving. */}
-        <Svg pointerEvents="none" style={StyleSheet.absoluteFill} viewBox="0 0 320 200" preserveAspectRatio="xMinYMin slice" aria-hidden>
-          <Circle cx={18} cy={186} r={92} stroke={color.gold} strokeWidth={1.2} fill="none" opacity={0.22} />
-          <Circle cx={18} cy={186} r={128} stroke={color.gold} strokeWidth={1} fill="none" opacity={0.12} />
-          <Path d="M36 150 C36 118 56 98 84 94 C84 126 66 146 36 150 Z" fill={color.gold} opacity={0.1} />
-        </Svg>
-        <View style={[rtl, { gap: space.sm }]}>
-          <LiveBrandMark size={38} animated={false} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Txt kind="caption" tone="onHero" style={styles.brandWord} maxFontSizeMultiplier={1.2}>NatureCare</Txt>
-            <Txt tone="onHero" accessibilityRole="header" style={{ fontFamily: "ArabicBold" }} numberOfLines={1}>{WALLET_NAME}</Txt>
-          </View>
-          <IconButton dark icon={hidden ? EyeOff : Eye} label={hidden ? "إظهار مبالغ المحفظة" : "إخفاء مبالغ المحفظة"}
-            onPress={() => {
-              if (hideForced) toast.show({ title: "المبالغ مخفية من إعدادات «حسابي»", message: "أظهريها من هناك لتظهر هنا أيضاً.", meaning: "info" });
-              else onToggleHide();
-            }} />
-        </View>
-        <View style={{ gap: 2, marginTop: space.md }}>
-          <Txt kind="small" tone="onHero" style={{ opacity: 0.82 }}>الرصيد المتاح</Txt>
-          <PumpCounter testID="invest-available" value={wallet.available} color={color.onHero} size={34} hidden={hidden} currency={home.currency}
-            accessibilityLabel={`الرصيد المتاح في ${WALLET_NAME}: ${spokenMoney(wallet.available, home.currency, hidden)}`} style={{ alignSelf: "flex-end" }} />
-          {wallet.withdrawable !== wallet.available && (
-            <Txt kind="caption" tone="onHero" style={{ opacity: 0.82 }} testID="invest-withdrawable">يمكن تحويله إلى الرصيد المالي الآن: {money(wallet.withdrawable, home.currency, hidden)}</Txt>
-          )}
-        </View>
-        <View style={[rtl, { marginTop: space.md, gap: space.sm }]}>
+  const Visibility = hidden ? EyeOff : Eye;
+  const toggle = <Pressable accessibilityRole="button" accessibilityLabel={hidden ? "إظهار مبالغ المحفظة" : "إخفاء مبالغ المحفظة"}
+    style={({ pressed }) => [styles.eye, pressed && { opacity: 0.75 }]} hitSlop={5}
+    onPress={() => {
+      if (hideForced) toast.show({ title: "المبالغ مخفية من إعدادات «حسابي»", message: "أظهريها من هناك لتظهر هنا أيضاً.", meaning: "info" });
+      else onToggleHide();
+    }}>
+    <Visibility size={19} color="white" aria-hidden />
+  </Pressable>;
+  return <PlusScene scene="invest" testID="invest-wallet-card" title={WALLET_NAME} overlay={toggle}
+    extra={pending || sync !== "fresh" ? <>
+        {sync !== "fresh" && <View style={[rtl, { marginTop: space.sm }]}>
           <SyncChip onDark testID="invest-sync" state={sync}
-            label={sync === "refreshing" ? "جارٍ التحديث" : sync === "stale" ? "آخر نسخة وصلت" : asOf ? `محدّث ${asOf}` : "محدّث"} />
-        </View>
+            label={sync === "refreshing" ? "جارٍ التحديث" : asOf ? `آخر نسخة وصلت · ${asOf}` : "آخر نسخة وصلت"} />
+        </View>}
         {pending && (
           <Pressable testID="invest-pending" accessibilityRole="button" onPress={onPending} style={({ pressed }) => [styles.pending, pressed && { opacity: 0.8 }]}
             accessibilityLabel={`بانتظار التحقق: ${spokenMoney(wallet.pending_deposits, home.currency, hidden)} في ${requestsCount(wallet.pending_deposit_count)}. لا تدخل في رصيدكِ المتاح قبل تأكيدها.`}
@@ -88,9 +68,85 @@ export function WalletCard({ home, hidden, hideForced, onToggleHide, sync, onPen
             </View>
           </Pressable>
         )}
-      </LinearGradient>
+    </> : undefined}>
+    <SceneAmount value={wallet.available} size={26} hidden={hidden} currency={home.currency} testID="invest-available"
+      label={`الرصيد المتاح في ${WALLET_NAME}: ${spokenMoney(wallet.available, home.currency, hidden)}`} />
+    <Txt kind="caption" tone="onHero">الرصيد المتاح للمشاركة والتحويل</Txt>
+    {wallet.withdrawable !== wallet.available && (
+      <Txt kind="caption" tone="onHero" testID="invest-withdrawable">يمكن تحويله إلى الرصيد المالي الآن: {money(wallet.withdrawable, home.currency, hidden)}</Txt>
+    )}
+  </PlusScene>;
+}
+
+function WalletActions({ items }: { items: QuickActionItem[] }) {
+  const c = usePalette();
+  const styles = useStyles();
+  const reduced = useReducedMotionSetting();
+  return <View style={[rtl, { gap: 4, alignItems: "flex-start" }]}>
+    {items.map((item) => <Pressable key={item.key} accessibilityRole="button" testID={item.testID}
+      accessibilityState={{ disabled: !!item.disabled }} disabled={item.disabled} onPress={item.onPress} accessibilityHint={item.hint}
+      accessibilityLabel={item.label + (item.badge ? `، ${item.badge}` : "")} style={[styles.item, item.disabled && { opacity: 0.58 }]}>
+      {({ pressed }) => <>
+        <Animated.View style={[styles.glyph, item.accent && { backgroundColor: c.brand, borderColor: c.brand },
+          { transform: [{ scale: pressed && !reduced ? 0.96 : 1 }], transitionDuration: reduced ? 0 : 140, transitionProperty: "transform", opacity: pressed ? 0.8 : 1 }]}>
+          {item.icon(item.accent ? c.onBrand : c.brand)}
+          {!!item.badge && <View style={styles.badge}><Txt kind="caption" style={styles.count}>{item.badge > 99 ? "99+" : item.badge}</Txt></View>}
+        </Animated.View>
+        <Txt kind="caption" style={styles.itemLabel}>{item.label}</Txt>
+      </>}
+    </Pressable>)}
+  </View>;
+}
+
+const figures = [
+  { id: "active-principal", field: "active_principal", icon: Sprout, label: "رأس المال النشط", note: "قيمة القطع المموّلة التي لم يُستردّ أصلها بعد." },
+  { id: "held", field: "held", icon: Lock, label: "محجوز لاكتتاب", note: "قيمة حصص تنتظر تفعيل الفرصة." },
+  { id: "recovered", field: "recovered_principal", icon: RotateCcw, label: "الأصل المسترد", note: "ما عاد من أصل استثماراتكِ وأضيف للمتاح." },
+  { id: "profit", field: "realized_profit", icon: TrendingUp, label: "الربح المحقق", note: "ربح ما سُوّي من المبيعات وأضيف للمتاح." },
+] as const;
+
+function InvestmentFigures({ home, hidden, onPositions }: { home: OpenHome; hidden: boolean; onPositions: () => void }) {
+  const c = usePalette();
+  const styles = useStyles();
+  const scale = useTextScale();
+  const [open, setOpen] = useState(false);
+  const close = useRef<(() => void) | null>(null);
+  const follow = useRef(false);
+  const show = () => setOpen(true);
+  const { wallet, currency } = home;
+  const { width, fontScale } = useWindowDimensions();
+  const longAmount = figures.some(({ field }) => money(wallet[field], currency, hidden).length * 11 * fontScale * scale > width / 2 - 51);
+  const stack = scale * fontScale > 1.1 || longAmount;
+  return <View style={{ gap: space.sm }}>
+    <SectionTitle title="تفاصيل استثماراتي" action={
+      <Pressable testID="invest-explain" style={({pressed})=>pressed&&{opacity:.63}} accessibilityRole="button" onPress={show} hitSlop={8}>
+        <Txt kind="small" tone="brand" style={{ fontFamily: font.bold }}>كيف تُحسب؟</Txt>
+      </Pressable>} />
+    <View testID="invest-details" style={styles.stats}>
+      {figures.map(({ id, field, icon: Icon, label, note }) =>
+        <Pressable key={id} testID={"invest-" + id} accessibilityRole="button" onPress={show}
+          accessibilityLabel={`${label}: ${spokenMoney(wallet[field], currency, hidden)}. ${note}`} accessibilityHint="كيف تُحسب الأرقام؟"
+          style={({ pressed }) => [styles.stat, stack && { flexBasis: "100%" }, pressed && { backgroundColor: c.surfaceAlt }]}>
+          <View style={[rtl, { gap: 6 }]}>
+            <Icon size={16} color={field === "held" ? c.goldInk : c.brand} aria-hidden />
+            <Txt kind="caption" tone="soft" style={{ flex: 1 }}>{label}</Txt>
+          </View>
+          <Txt numeric tone={field === "realized_profit" ? "brand" : "ink"}
+            style={{ fontSize: Math.round(18 * scale), lineHeight: Math.round(27 * scale), fontFamily: font.bold }}>
+            {money(wallet[field], currency, hidden)}
+          </Txt>
+        </Pressable>)}
     </View>
-  );
+    {open && <Sheet title="تفاصيل استثماراتي" closeRef={close} onClose={() => {
+      setOpen(false);
+      if (follow.current) { follow.current = false; onPositions(); }
+    }} footer={<Button title="عرض مشاركاتي" onPress={() => { follow.current = true; close.current?.(); }} />}>
+      <View testID="invest-explanation" style={{ gap: space.md }}>
+        {figures.map(({ field, label, note }) => <Line key={field} label={label} value={money(wallet[field], currency, hidden)} note={note} />)}
+        <Panel tone="soft"><Txt kind="small">هذه مؤشرات للمتابعة فقط. لا تُضاف إلى المتاح مرة أخرى.</Txt></Panel>
+      </View>
+    </Sheet>}
+  </View>;
 }
 
 export type HubProps = {
@@ -102,7 +158,7 @@ export type HubProps = {
 export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing, onRetry, onOpen }: HubProps) {
   const color = usePalette();
   const reduced = useReducedMotionSetting();
-  const { wallet, features, currency } = home;
+  const { wallet, features } = home;
   // No longer eligible, or the section is stopped, and she still has money here: she follows what is hers and moves
   // the available money out; nothing that brings new money in is offered (the server refuses it anyway).
   const limited = limitedHome(home);
@@ -112,21 +168,19 @@ export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing,
     waiting: home.positions.pieces_waiting, reserved: home.positions.pieces_reserved,
     awaiting_settlement: home.positions.pieces_awaiting_settlement, settled: home.positions.pieces_settled,
   } : null);
-  const amount = (n: number) => money(n, currency, hidden);
-  const spoken = (n: number) => spokenMoney(n, currency, hidden);
   return (
-    <Animated.View testID="invest-hub" style={[{ gap: space.lg }, !reduced && softIn]}>
+    <Animated.View testID="invest-hub" style={[{ gap: 14 }, !reduced && softIn]}>
       <WalletCard home={home} hidden={hidden} hideForced={hideForced} onToggleHide={onToggleHide} sync={stale ? "stale" : refreshing ? "refreshing" : "fresh"}
         onPending={() => onOpen({ k: "deposits" })} />
-      <QuickActions items={[
+      <WalletActions items={[
         // A limited hub has no deposit at all (it is not shown disabled: nothing new is on offer there).
         ...(limited ? [] : [{ key: "deposit", label: "إيداع", accent: true, testID: "invest-action-deposit", disabled: !canDeposit, hint: canDeposit ? undefined : "الإيداع غير متاح حالياً",
-          icon: (ink: string) => <ArrowDownToLine size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "depositNew" }) }]),
+          icon: (ink: string) => <ArrowDownToLine size={21} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "depositNew" }) }]),
         { key: "transfer", label: limited ? "تحويل إلى رصيدي" : "تحويل", testID: "invest-action-transfer", disabled: !features.transfers, hint: features.transfers ? undefined : "التحويل الداخلي غير متاح حالياً",
-          icon: (ink) => <ArrowLeftRight size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen(limited ? { k: "transfer", direction: "to_wallet" } : { k: "transfer" }) },
-        { key: "statement", label: "السجل", testID: "invest-action-statement", icon: (ink) => <ReceiptText size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "statement" }) },
+          icon: (ink) => <ArrowLeftRight size={21} color={ink} strokeWidth={2} />, onPress: () => onOpen(limited ? { k: "transfer", direction: "to_wallet" } : { k: "transfer" }) },
+        { key: "statement", label: "السجل", testID: "invest-action-statement", icon: (ink) => <ReceiptText size={21} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "statement" }) },
         { key: "deposits", label: "طلبات الإيداع", testID: "invest-action-deposits", badge: wallet.pending_deposit_count || undefined,
-          icon: (ink) => <ClipboardList size={24} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "deposits" }) },
+          icon: (ink) => <ClipboardList size={21} color={ink} strokeWidth={2} />, onPress: () => onOpen({ k: "deposits" }) },
       ]} />
       {stale && <StaleNote onRetry={onRetry} />}
       {stopped && (
@@ -151,15 +205,7 @@ export function Hub({ home, hidden, hideForced, onToggleHide, stale, refreshing,
           <Txt kind="small" tone="soft" style={{ flex: 1 }}>{pendingDecisionsNote}</Txt>
         </Panel>
       )}
-      <View style={{ gap: space.sm }}>
-        <SectionTitle title="تفاصيل استثماراتي" note="أرقام للمتابعة، وليست رصيداً إضافياً." />
-        <View testID="invest-details" style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm }}>
-          <FigureTile testID="invest-active-principal" icon={Sprout} label="رأس المال النشط" value={amount(wallet.active_principal)} spoken={spoken(wallet.active_principal)} note="مموّل في مشاركات ولم يُسترد بعد" />
-          <FigureTile testID="invest-held" icon={Lock} tone="gold" label="محجوز لاكتتاب" value={amount(wallet.held)} spoken={spoken(wallet.held)} note="حصص تنتظر تفعيل فرصتها" />
-          <FigureTile testID="invest-recovered" icon={RotateCcw} label="الأصل المسترد" value={amount(wallet.recovered_principal)} spoken={spoken(wallet.recovered_principal)} note="عاد إلى المتاح حتى الآن" />
-          <FigureTile testID="invest-profit" icon={TrendingUp} tone="success" label="الربح المحقق" value={amount(wallet.realized_profit)} spoken={spoken(wallet.realized_profit)} note="صُرف إلى المتاح حتى الآن" />
-        </View>
-      </View>
+      <InvestmentFigures home={home} hidden={hidden} onPositions={() => onOpen({ k: "positions" })} />
       <View style={{ gap: space.sm }}>
         <SectionTitle title={limited ? "مشاركاتي" : "وجهات الاستثمار"} />
         {!limited && features.selected && <EntryRow testID="invest-go-products" icon={PackageSearch} title="استثماري المختار" body="اختاري منتجاً وموّلي عدداً من قطعه" onPress={() => onOpen({ k: "products" })} />}
@@ -247,8 +293,19 @@ export function LeaderInvestEntry({ owner, hidden, onOpen }: { owner: string; hi
 
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
   cardShell: { borderRadius: corners.xl, overflow: "hidden", borderWidth: 1, borderColor: color.heroTo },
-  cardFace: { padding: space.lg, minHeight: 196 },
-  brandWord: { fontFamily: "Wordmark", fontSize: 12, lineHeight: 16, letterSpacing: 0.3, opacity: 0.85, writingDirection: "ltr", textAlign: "right" },
+  cardFace: { padding: space.lg, minHeight: 158 },
+  eye: { position: "absolute", left: 10, top: 10, backgroundColor: "rgba(8,47,40,0.68)", borderWidth: 1, borderColor: "rgba(255,255,255,0.36)",
+    width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  item: { flex: 1, minWidth: 0, alignItems: "center", gap: 6 },
+  glyph: { width: 49, height: 49, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.surface,
+    borderWidth: 1, borderColor: color.line, boxShadow: "0 3px 7px rgba(21,61,42,0.03)" },
+  itemLabel: { textAlign: "center", fontFamily: font.bold, fontSize: 12, maxWidth: "100%" },
+  badge: { position: "absolute", left: -4, top: -3, minWidth: 20, minHeight: 20, borderRadius: 12, borderWidth: 1, borderColor: color.surface,
+    paddingHorizontal: space.xs, alignItems: "center", justifyContent: "center", backgroundColor: color.danger },
+  count: { color: color.surface, fontSize: 11, lineHeight: 17, fontFamily: font.bold },
+  stats: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 1, borderRadius: 22, borderCurve: "continuous", overflow: "hidden",
+    borderWidth: 1, borderColor: color.line, backgroundColor: color.line },
+  stat: { flexBasis: "47%", minWidth: 123, flexGrow: 1, gap: 4, backgroundColor: color.surface, paddingVertical: 13, paddingHorizontal: 15 },
   pending: { flexDirection: "row-reverse", alignItems: "center", gap: space.sm, marginTop: space.md, paddingTop: space.md, minHeight: touch,
     borderTopWidth: 1, borderStyle: "dashed", borderColor: "rgba(255,255,255,0.28)" },
   pendingIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)" },

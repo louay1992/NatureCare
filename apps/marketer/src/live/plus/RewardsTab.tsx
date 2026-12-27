@@ -1,7 +1,9 @@
 import { RewardVoucherEntry } from "./RewardVoucherEntry";
 // The shortcuts lead to the wheel, the existing level and the points breakdown. The nearest action lives in its own
 // section, beside the store, vouchers, claims and history. Programme owns the data and store filters across sections.
-import React, { useState } from "react";
+import { ActivityHeading, ActivityStrip } from "./unified/ActivityStrip";
+import type { Activities } from "./unified/useActivities";
+import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ChevronLeft, Footprints, Gift, History, Hourglass, Search, Star, Target, TicketPercent, X } from "lucide-react-native";
 import { PumpCounter, StatePanel } from "@naturecare/ui";
@@ -33,6 +35,7 @@ const pointOptions = (Object.keys(pointFilters) as PointsFilter[]).map((id) => [
 const STAGES = ["pending", "preparing", "with_captain", "fulfilled"] as const;
 
 export type RewardsTabProps = {
+  activities:Activities;onMonthly?:()=>void;onStudio?:()=>void;
   data: Programme; hasClub: boolean; now: number; hidden: boolean; busy: boolean;
   owner: string; wheel?: WheelState; onWheelState: (wheel: WheelState) => void; onWheelAward: () => void;
   section: RewardsSection; onSection: (section: RewardsSection) => void;
@@ -65,7 +68,7 @@ export type RewardsTabProps = {
 export function RewardsTab(p: RewardsTabProps) {
   const { section } = p;
   const c = usePalette();
-  const [detail, setDetail] = useState<"wheel" | "points" | null>(null);
+  const [detail, setDetail] = useState<"wheel" | "points" | "archive" | null>(null);
   const [WheelSheet, setWheelSheet] = useState<typeof import("./RewardWheelSheet").RewardWheelSheet>();
   const [wheelLoadError, setWheelLoadError] = useState(false);
   function openWheel() {
@@ -82,6 +85,20 @@ export function RewardsTab(p: RewardsTabProps) {
     setDetail(null);
     return true;
   }
+  const {state:draw,launch,query,request,report,failed,refresh}=p.activities;
+  const openDraw=()=>{if(draw?.id)launch({activity:"draw",campaign:draw.id})};
+  const monthly=p.onMonthly;
+  useEffect(()=>{
+    if(!query||(!draw&&!failed))return;
+    // Finish switching to the rewards tab before presenting a notice's sheet.
+    const frame = requestAnimationFrame(() => {
+      if(query.activity==="month"&&draw?.activities?.month===query.campaign)monthly?.();
+      else if(query.activity==="wheel"&&draw?.activities?.wheel===query.campaign)openWheel();
+      else report("انتهت هذه الدورة أو توقّفت. يمكنكِ مراجعة سجل الجوائز.");
+      request(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  },[query,draw,failed,monthly,report,request]); // eslint-disable-line react-hooks/exhaustive-deps -- one launch per notice
   const sections: TabItem<RewardsSection>[] = [
     { key: "store", label: "المتجر" },
     { key: "next", label: "خطوتكِ الأقرب" },
@@ -91,9 +108,21 @@ export function RewardsTab(p: RewardsTabProps) {
   ];
   return (
     <>
-      <RewardsShortcuts available={p.data.available} levelName={p.levelName} levelSelected={section === "level"}
+      <ActivityHeading onArchive={()=>setDetail("archive")}/>
+      <RewardsShortcuts state={draw} hidden={p.hidden} onMonthly={monthly} onDraw={openDraw} available={p.data.available} levelName={p.levelName} levelSelected={section === "level"}
         wheelSpins={p.wheel?.spins} wheelActive={!!p.wheel?.campaign}
         onLevel={p.onLevel} onWheel={openWheel} onPoints={() => setDetail("points")} />
+      {section==="store"&&<ActivityStrip state={draw} wheel={p.wheel} hidden={p.hidden}
+        onOpen={k=>k==="wheel"?openWheel():k==="draw"?openDraw():monthly?.()}/>}
+      {failed&&<Button small variant="secondary" title="إعادة تحميل الأنشطة" onPress={refresh}/>}
+      {p.onStudio&&<Button title="تصاميمي" variant="secondary" testID="plus-nav-studio" onPress={p.onStudio}/>}
+      {detail==="archive"&&<Sheet title="سجل الجوائز" onClose={()=>setDetail(null)}>
+         {draw?.rounds.map(r=><Button key={r.id} title={r.name} variant="secondary" onPress={()=>{setDetail(null);launch({activity:"draw",campaign:r.id})}}/>)}
+         <Button title="جوائز القرص" variant="secondary" onPress={openWheel}/>
+         {monthly&&<Button title="زهرة الشهر" variant="secondary" onPress={()=>{setDetail(null);monthly()}}/>}
+         <Button title="قسائمي" variant="secondary" onPress={()=>{setDetail(null);p.onSection("vouchers")}}/>
+         <Button title="استبدالاتي" variant="secondary" onPress={()=>{setDetail(null);p.onSection("claims")}}/>
+       </Sheet>}
       {p.summary}
       <View onLayout={(e) => p.onSectionsLayout?.(e.nativeEvent.layout.y)}>
         <SectionTabs label="أقسام مكافآتي" items={sections} value={section} onChange={p.onSection} />
