@@ -2325,7 +2325,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  #sheet.docked[open],#sheet.docked[open]>form{display:flex;flex-direction:column}
  #sheet.docked[open]>form{flex:1 0 auto}
  #sheet.docked .sheet-footer{margin-top:auto}
- .workspace.has-record .orders-table :is(.products-cell,.order-party-cell,.order-amounts-cell,.notes-cell),
+ .workspace.has-record .orders-table :is(.order-products-cell,.order-party-cell,.order-amounts-cell,.notes-cell),
  .workspace.has-record .ops-table :is(th,td):is(:nth-child(4),:nth-child(5),:nth-child(7),:nth-child(8)),
  .workspace.has-record #main[data-route=transfers] .stock-data table :is(th,td):is(:nth-child(5),:nth-child(7)),
  .workspace.has-record .finance-table :is(th,td):is(:nth-child(3),:nth-child(5)){display:none}
