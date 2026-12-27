@@ -511,7 +511,7 @@ export function investController(ctx) {
   function openSale(id) { const row = s().sales.rows.find(x => x.order_item_id === id); if (!row) return; open = {kind: 'sale', row}; ctx.openSheet(sheets.saleSheet(row, {staff: state.data.staff || []})); }
   async function saveAttribution(form) {
     const x = open?.row, f = form.elements, attribution = f.attribution.value, text = f.note.value.trim(); if (!x) return;
-    if (!attribution) return showError(form, 'يلزم الاختيار لمن يُنسب هذا البيع.');
+    if (!attribution) return showError(form, 'يلزم تحديد من يُنسب إليه هذا البيع.');
     if (attribution === 'seller' && !f.seller.value && !x.seller_name) return showError(form, 'يلزم اختيار صاحبة البيع.');
     if (!text) return showError(form, 'يلزم كتابة سبب التصحيح.');
     const payload = {p_item: x.order_item_id, p_attribution: attribution, p_seller: attribution === 'seller' ? f.seller.value || null : null, p_note: text};

@@ -1509,7 +1509,7 @@ export function productStudio(kind,id,d,c){
   relations:multi('complement_ids','منتجات مكملة (تُقترح مع هذا المنتج)',p.complements)+multi('alternative_ids','منتجات بديلة (عند عدم توفره)',p.alternatives),
   // «الاستثمار بهذا المنتج»: read and saved on its own calls (console-invest-product.js); none of its fields has a name.
   invest:investStudioPanel(id),
-  history:`<div class="wide" id="product-history">${id?'<p class="muted">يلزم فتح هذا التبويب لعرض سجل التغييرات.</p>':'<p class="muted">يظهر السجل بعد أول حفظ.</p>'}</div>`
+  history:`<div class="wide" id="product-history">${id?'<p class="muted">يُقرأ سجل التغييرات عند فتح هذا التبويب.</p>':'<p class="muted">يظهر السجل بعد أول حفظ.</p>'}</div>`
  };
  const title=id?'ملف المنتج · '+(p.name||''):'منتج جديد';
  return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE · المنتجات والأصناف</span><h2 id="sheet-title">${E(title)}</h2><p>${id?pill(PRODUCT_STATUS,p.status||'draft'):''} ${id?'آخر تحديث '+date(p.updated_at||p.created_at):''}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
