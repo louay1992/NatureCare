@@ -6,6 +6,8 @@
 -- row), still on sale and not archived. Available is on hand minus reserved: out at 0 or less, low at or under the
 -- setting «حد المخزون المنخفض», ok above it. A product without a position is «لم يُخزَّن بعد» (none): never out, never low.
 -- The home alert, the warehouse header, the list filters and the new page «ينفد قريبًا» (admin_stock_runout) read it.
+-- Left out: the products page. admin_catalogue gives one sum over all warehouses and its answer may not change
+-- (tests/catalogue-sync-compat.test.cjs), so its number is no low-stock mark.
 -- The transfer draft (admin_low_stock_draft) already used the same rule and stays as it is.
 --
 -- Released screens keep every field they read. Added: attention low_stock {out, never, threshold, filter}, warehouses
@@ -76,9 +78,9 @@ begin
   if r.n > 0 then items := items || jsonb_build_object('id', 'negative', 'tone', 'red', 'count', r.n, 'amount', r.amount, 'route', 'rewards'); end if;
   -- The one low-stock rule: products some warehouse holds at or under the limit, the same number «ينفد قريبًا» opens on;
   -- out: of them, those no warehouse has a piece of.
-  -- A product no warehouse ever received is counted apart (never) and raises nothing by itself.
+  -- A product no warehouse ever received is counted apart (never) and raises nothing by itself. The five emptiest are named.
   select count(*) filter (where short > 0) n, count(*) filter (where short > 0 and free = 0) nowhere, count(*) filter (where cells = 0) never,
-      string_agg(name, '، ' order by available, name) filter (where short > 0) names into r
+      array_to_string((array_agg(name order by available, name) filter (where short > 0))[1:5], '، ') names into r
     from (select p.name, count(s.product_id) cells, count(*) filter (where s.state in ('out', 'low')) short, coalesce(sum(s.available), 0) available,
         coalesce(sum(greatest(s.available, 0)), 0) free
       from public.products p left join naturecare_private.stock_positions s on s.product_id = p.id

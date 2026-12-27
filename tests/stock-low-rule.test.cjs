@@ -195,6 +195,12 @@ test('one low-stock rule for the home, the warehouse header, the list and the ru
    assert.equal(home.out,1,'only «نافد» is nowhere');
   });
 
+  await t.test('the home alert names the five emptiest, however many are short',async()=>{
+   await as(admin);
+   const home=(await one('select admin_attention()')).items.find(x=>x.id==='low_stock');
+   assert.deepEqual([home.count,home.names],[7,'معلّق، نافد، مسودة، سريع، زيت']);
+  });
+
   await t.test('the way back restores the three functions as they were',async()=>{
    await db.exec('reset role');
    await db.exec(fs.readFileSync(path.join(__dirname,'../docs/verification/stock-low-rule-rollback.sql'),'utf8'));
