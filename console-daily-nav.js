@@ -186,7 +186,7 @@ export function setupRail(key, notify, icon) {
       <label class="wk-single"><input type="checkbox" data-wk-single ${draft.single ? 'checked' : ''}>فتح مجموعة واحدة</label>
       <small>يغيّر الملف ترتيب الاختصارات دون تعديل صلاحياتك. اسحب المقبض أو استخدم السهمين لترتيب المثبّتة.</small>
       <div data-wk-pins></div>
-      <div class="wk-end"><button type="button" data-wk-save>حفظ</button><button type="button" data-wk-cancel>إلغاء</button></div>`
+      <div class="wk-end"><button type="button" data-wk-save>حفظ</button><button type="button" data-wk-cancel>رجوع</button></div>`
     paintOrder()
   }
   function paintOrder() {

@@ -102,7 +102,7 @@ export function coverageEditor(context, data) {
       ${bulk ? '<label class="check-field"><input name="confirm_areas" type="checkbox" required><span>أؤكد تطبيق الإعداد على المناطق المحددة</span></label>' : ''}
       <div id="form-error" class="form-error" role="alert" tabindex="-1"></div>
     </div>
-    <footer class="sheet-footer">${button('إلغاء', 'close', '', 'secondary')}
+    <footer class="sheet-footer">${button('رجوع', 'close', '', 'secondary')}
       <button type="submit" class="button primary">${icon('check')}<span>${bulk ? 'تطبيق على المناطق' : 'حفظ المنطقة'}</span></button>
     </footer>
   </form>`;

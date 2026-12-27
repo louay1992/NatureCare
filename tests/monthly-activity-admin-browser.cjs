@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const source = path.resolve(__dirname, '..');
 const shots = process.env.MONTHLY_ADMIN_SHOTS;
 const mime = { '.js': 'application/javascript', '.css': 'text/css', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
-const pageHtml = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/console.css"></head><body><main id="main" style="padding:16px;max-width:1140px;margin:auto"><div id="club"></div></main></body></html>';
+const pageHtml = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/console.css"><link rel="stylesheet" href="/console-feedback.css"></head><body><div id="toast"></div><main id="main" style="padding:16px;max-width:1140px;margin:auto"><div id="club"></div></main></body></html>';
 
 async function main() {
   if (shots) await fs.mkdir(shots, { recursive: true });
@@ -38,6 +38,7 @@ async function main() {
       await page.goto(origin);
       await page.evaluate(async ({ populated, owner }) => {
         const { createClubCentre } = await import('/console-club-centre.js');
+        const { createMessages } = await import('/console-feedback.js');
         const { damascusInput } = await import('/console-sales-programme.js');
         const iso = (days) => new Date(Date.now() + days * 864e5).toISOString();
         const windowDates = { starts_at: iso(1), ends_at: iso(30), claim_until: iso(37) };
@@ -100,7 +101,7 @@ async function main() {
           },
         };
         const data = { products: [{ id: 'product-1', name: 'سيروم الورد', active: true, app_published: true }, { id: 'hidden', name: 'غير منشور', active: true, app_published: false }], provinces: [{ id: 'province-1', name: 'دمشق', active: true }] };
-        createClubCentre({ backend, section: 'monthly-activities', data: () => data, canManageRewardWheels: () => owner, verifyOwner: async (failure) => {
+        createClubCentre({ backend, notify: createMessages().notify, section: 'monthly-activities', data: () => data, canManageRewardWheels: () => owner, verifyOwner: async (failure) => {
           window.calls.push(['mfa']);
           if (window.fail.mfa) { failure('التحقق الثنائي مطلوب'); return false; }
           return true;
@@ -241,7 +242,7 @@ async function main() {
     assert.equal(config.steps[1].target, 4);
     assert.equal(config.steps[2].target, 350000.5);
 
-    await page.evaluate(() => { window.fail.offers = 1; window.offerDelay = 500; });
+    await page.evaluate(() => { window.fail.offers = 1; window.offerDelay = 2500; });
     await action(drawer, 'edit', 'generated').click();
     await field(drawer, 'reward_label').fill('جائزة نقاط إتمام المسار');
     await submit(page).click();
@@ -284,7 +285,9 @@ async function main() {
     await page.evaluate(() => { window.fail.mfa = true; });
     await action(page.locator('#club'), 'close', 'generated').click();
     await confirm.getByRole('button', { name: 'تأكيد الإيقاف' }).click();
-    await page.getByText('التحقق الثنائي مطلوب', { exact: true }).waitFor();
+    // The refusal of the first publish may still stand: this one is told by its own check of the owner.
+    await page.waitForFunction(() => window.calls.filter((call) => call[0] === 'mfa').length === 4);
+    await page.getByText('التحقق الثنائي مطلوب', { exact: true }).first().waitFor();
     assert.equal((await calls(page, 'admin_monthly_activity_set_state')).filter((call) => call[1].p_state === 'closed').length, 0);
     await page.evaluate(() => { window.fail.mfa = false; });
     await action(page.locator('#club'), 'close', 'generated').click();
@@ -418,9 +421,9 @@ async function main() {
     await altOffers.locator('.monthly-picker-list').waitFor();
     assert.equal(await altOffers.getByRole('checkbox', { checked: true }).count(), 2);
     await action(editor, 'remove', 1).tap();
-    await bloom.getByRole('button', { name: 'إبقاء المهمة' }).tap();
+    await bloom.locator('.club-confirm[open]').getByRole('button', { name: 'رجوع', exact: true }).tap();
     await action(editor, 'remove-route', 1).tap();
-    await bloom.getByRole('button', { name: 'إبقاء المسارين' }).tap();
+    await bloom.locator('.club-confirm[open]').getByRole('button', { name: 'رجوع', exact: true }).tap();
     await action(editor, 'remove-route', 1).tap();
     await bloom.getByRole('button', { name: 'إزالة المسار', exact: true }).tap();
     await field(editor, 'step_title-alt-1').waitFor({ state: 'detached' });

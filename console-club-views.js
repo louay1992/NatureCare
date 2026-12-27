@@ -334,7 +334,7 @@ export function offerForm(r, products) {
 }
 export const drawerHead = (title, caption, eyebrow = "") =>
   `<div class="club-drawer-head"><div class="grow">${eyebrow ? `<span class="eyebrow">${E(eyebrow)}</span>` : ""}<h2 id="club-drawer-title" tabindex="-1">${E(title)}</h2>${caption ? `<p>${E(caption)}</p>` : ""}</div><button type="button" class="button icon-button" data-club-close aria-label="إغلاق اللوحة">${icon("x")}<span>إغلاق</span></button></div>`;
-export const drawerFoot = (label, cancel = "إلغاء", extra = "") =>
+export const drawerFoot = (label, cancel = "رجوع", extra = "") =>
   `<div class="club-drawer-foot">${extra}<button type="button" class="button secondary" data-club-close>${E(cancel)}</button><button type="submit" class="button primary">${E(label)}</button></div>`;
 
 // ---------- Claims ----------
@@ -387,7 +387,7 @@ function voucherRow(v, now, settled) {
   const detail = v.status === "used" ? `أُضيف ${money(v.amount)}${v.order_no ? ` · طلب #${v.order_no}` : ""}` : v.status === "active" ? `${until(v.expires_at, now)} · ${fullDate(v.expires_at)}` : v.status === "cancelled" ? (v.cancel_reason ? `سبب الإلغاء: ${v.cancel_reason}` : "أُلغيت") : `انتهت ${fullDate(v.expires_at)} دون استخدام`;
   return `<li class="club-row${settled === v.id ? " is-settled" : ""}" data-voucher="${E(v.id)}"><div class="grow"><div class="club-row-status">${dot(label, tone)}<small>${E(detail)}</small></div>
     <h3>${codeChip(v.code)}<span class="club-row-title">${E(v.title || "قسيمة")}</span></h3><small class="club-meta">${E(meta)}</small></div>
-    ${(v.status === "active" || v.status === "expired") && v.id && !v.locked ? `<div class="club-row-actions">${act(v.status === "expired" ? "إعادة تفعيل" : "تمديد", "voucher-extend", v.id, "secondary", "calendar-blank")}${v.status === "active" ? act("إلغاء", "voucher-cancel", v.id, "danger-quiet", "x") : ""}</div>` : `<b class="club-row-figure">${v.status === "used" ? E(N(v.amount)) + "<small>ل.س</small>" : ""}</b>`}</li>`;
+    ${(v.status === "active" || v.status === "expired") && v.id && !v.locked ? `<div class="club-row-actions">${act(v.status === "expired" ? "إعادة تفعيل" : "تمديد", "voucher-extend", v.id, "secondary", "calendar-blank")}${v.status === "active" ? act("إلغاء القسيمة", "voucher-cancel", v.id, "danger-quiet", "x") : ""}</div>` : `<b class="club-row-figure">${v.status === "used" ? E(N(v.amount)) + "<small>ل.س</small>" : ""}</b>`}</li>`;
 }
 export function vouchers(st, now = Date.now()) {
   const v = st.vouchersView, m = v.metrics ?? {};

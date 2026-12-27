@@ -84,7 +84,7 @@ export function adminInviteForm(account=null){
    ${account?'':'</fieldset>'}
    <p class="form-error admin-invite-error" role="alert" tabindex="-1"></p>
   </div>
-  <div class="sheet-footer">${button('إلغاء','close','','secondary')}<button class="button primary" type="submit">${icon(account?'check':'plus')}<span>${account?'حفظ الصلاحيات':'إرسال الدعوة'}</span></button></div>
+  <div class="sheet-footer">${button('رجوع','close','','secondary')}<button class="button primary" type="submit">${icon(account?'check':'plus')}<span>${account?'حفظ الصلاحيات':'إرسال الدعوة'}</span></button></div>
  </form>`;
 }
 

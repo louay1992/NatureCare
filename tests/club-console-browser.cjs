@@ -36,7 +36,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.waitForFunction(()=>!document.querySelector('dialog.club-drawer').open);
   await tab('الأهداف').click();await sheet.getByRole('button',{name:'هدف جديد',exact:true}).click();
   await sheet.getByRole('list',{name:'خطوات إنشاء الهدف'}).waitFor();await sheet.getByLabel('معيار الهدف',{exact:true}).selectOption('repeat');
-  await sheet.getByRole('button',{name:'إلغاء',exact:true}).click();await sheet.getByRole('button',{name:'هدف جديد',exact:true}).waitFor();
+  await sheet.getByRole('button',{name:'رجوع',exact:true}).click();await sheet.getByRole('button',{name:'هدف جديد',exact:true}).waitFor();
   // Each claim is one row; its preparation form opens as a disclosure, one claim at a time.
   await tab('طلبات الاستبدال').click();await c1.getByRole('button',{name:'تجهيز',exact:true}).click();await c1.getByLabel('كابتن ومستودع التجهيز',{exact:true}).selectOption('captain-1');await c1.getByRole('button',{name:'تجهيز وإسناد الجائزة',exact:true}).click();await c1.getByRole('button',{name:'تسليمها للكابتن',exact:true}).waitFor();assert.equal((await call('club_reward_action')).p_captain,'captain-1');
   await c1.getByRole('button',{name:'تسليمها للكابتن',exact:true}).click();await c1.getByRole('button',{name:'إثبات استرجاع الهدية وإلغاء',exact:true}).waitFor();assert.equal((await call('club_reward_action')).p_revision,1);

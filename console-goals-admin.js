@@ -259,7 +259,7 @@ export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirt
     // Turning the money on is confirmed first, with the terms every new challenge will carry.
     if (changes.challenge_funding_enabled === true) {
       const ok = await ask({ title: "تفعيل حجز الجوائز؟", text: "من لحظة الحفظ، كل تحدٍّ تعلنه مشرفة يحجز جائزته كاملة من رصيدها المتاح، ويحمل هذه الشروط حتى نهايته:", facts: V.fundingFacts(st.draft),
-        confirm: "تفعيل حجز الجوائز", cancel: "ليس الآن", tone: "amber", ic: "wallet", run: send, fallback: () => body });
+        confirm: "تفعيل حجز الجوائز", tone: "amber", ic: "wallet", run: send, fallback: () => body });
       if (ok) after();
       return;
     }

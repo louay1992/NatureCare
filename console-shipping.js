@@ -235,7 +235,7 @@ export function shippingPage(st) {
   return `<div class="ship-tabs" role="tablist" aria-label="أقسام الشحن">${TABS.map(([k, l, i]) => `<button type="button" role="tab" class="button ${s.tab === k ? 'primary' : 'secondary'}" aria-selected="${s.tab === k}" data-action="ship-tab" data-value="${k}">${icon(i)}<span>${l}</span></button>`).join('')}</div><div class="ship-body" data-tab="${s.tab}">${body}</div>`;
 }
 
-const footer = (label, extra = '') => `<footer class="sheet-footer">${extra}${button('إلغاء', 'close', '', 'secondary')}<button type="submit" class="button primary"><span>${E(label)}</span></button></footer>`;
+const footer = (label, extra = '') => `<footer class="sheet-footer">${extra}${button('رجوع', 'close', '', 'secondary')}<button type="submit" class="button primary"><span>${E(label)}</span></button></footer>`;
 const formError = '<p class="form-error" role="alert" data-ship-error tabindex="-1"></p>';
 
 function companySheet(c = {}) {

@@ -190,7 +190,7 @@ export function tiersSheet(cfg,write,products=[]){
  <small>قيم التجربة لا تُحفظ. يسري التعديل على التسعير القادم، ولا يغيّر أسعار الطلبات السابقة. تحتفظ العودة إلى النسبة الثابتة بالشرائح لوقت لاحق.</small>
  </fieldset>
  <p id="tier-error" class="field-error" role="alert" tabindex="-1"></p>
- </div><footer class="sheet-footer"><button type="button" class="button secondary" data-action="close">إلغاء</button>${write?'<button type="submit" class="button primary">حفظ القاعدة</button>':'<span>للاطلاع فقط</span>'}</footer></form>`;
+ </div><footer class="sheet-footer"><button type="button" class="button secondary" data-action="close">رجوع</button>${write?'<button type="submit" class="button primary">حفظ القاعدة</button>':'<span>للاطلاع فقط</span>'}</footer></form>`;
 }
 export function bindTiers(form,cfg,write,onChange,save){
  const $=s=>form.querySelector(s),field=n=>form.elements.namedItem(n),v=n=>tierNumber(field(n).value);
@@ -286,7 +286,7 @@ export function guidanceSheet(rule,write){
  <div class="rank-fields"><button type="button" class="button secondary" data-prev>السابق</button><button type="button" class="button secondary" data-next>التالي</button></div>
  <p data-summary></p><label data-confirm hidden><input type="checkbox" name="confirmOpen">أؤكّد فتح الربح للمنتجات المضافة دون سقف نسبي، بما يشمل ٢٠٠٪ وأكثر.</label>
  </fieldset><p id="guidance-error" role="alert" tabindex="-1" class="field-error"></p></div>
- <footer class="sheet-footer"><button type="button" class="button secondary" data-action="close">إلغاء</button>
+ <footer class="sheet-footer"><button type="button" class="button secondary" data-action="close">رجوع</button>
  ${write?'<button type="submit" class="button primary">حفظ إعدادات التسعير</button>':'للاطلاع فقط'}</footer></form>`;
 }
 export function bindGuidance(form,rule,write,products,categories,changed,save){

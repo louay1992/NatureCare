@@ -12,7 +12,7 @@ export const text = v => E(v ?? '—');
 export const codeText = v => code(v);
 export const money = (v, currency) => amount(v, currency);
 export const formError = '<p class="form-error" role="alert" data-inv-error tabindex="-1"></p>';
-export const footer = (label, style = 'primary', extra = '') => `<footer class="sheet-footer">${extra}${button('إلغاء', 'close', '', 'secondary')}<button type="submit" class="button ${style}"><span>${E(label)}</span></button></footer>`;
+export const footer = (label, style = 'primary', extra = '') => `<footer class="sheet-footer">${extra}${button('رجوع', 'close', '', 'secondary')}<button type="submit" class="button ${style}"><span>${E(label)}</span></button></footer>`;
 export const facts = (rows, cls = '') => `<dl class="inv-facts${cls ? ' ' + cls : ''}">${rows.filter(Boolean).map(([label, html]) => `<div><dt>${E(label)}</dt><dd>${html}</dd></div>`).join('')}</dl>`;
 export const block = (title, body, cls = '') => `<section class="inv-block${cls ? ' ' + cls : ''}"><h3>${E(title)}</h3>${body}</section>`;
 

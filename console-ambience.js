@@ -488,7 +488,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
         `<label><input type="radio" name="amb-duration" value="${key}" data-amb-duration ${activate.choice === key ? 'checked' : ''}><span>${E(label)}</span></label>`).join('')}</div>
       <label class="field" ${activate.choice === 'until' ? '' : 'hidden'}><span>حتى (بتوقيت دمشق، 30 يوماً على الأكثر)</span><input type="datetime-local" data-amb-until value="${E(activate.until)}" min="${minLocal}" max="${maxLocal}"></label>
       <p class="amb-activate-end" role="status">${end ? 'ينتهي ' + E(when(end)) : 'اختاري موعد الانتهاء.'}</p>
-      <div class="button-row">${btn('إلغاء', 'activate-cancel', { style: 'secondary' })}${btn('تفعيل', 'activate-confirm', { style: 'primary', i: 'check' })}</div>
+      <div class="button-row">${btn('رجوع', 'activate-cancel', { style: 'secondary' })}${btn('تفعيل', 'activate-confirm', { style: 'primary', i: 'check' })}</div>
     </div>`;
   }
   function detailHTML(id) {

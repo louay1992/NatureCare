@@ -216,7 +216,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
     if (saved) return "";
     const last = step === GOAL_STEPS.length - 1;
     return `<div class="goal-wizard-footer">
-      <button type="button" class="button secondary" data-goal-nav="${step ? "back" : "cancel"}">${step ? "السابق" : "إلغاء"}</button>
+      <button type="button" class="button secondary" data-goal-nav="${step ? "back" : "cancel"}">${step ? "السابق" : "رجوع"}</button>
       <span class="goal-wizard-count">الخطوة ${step + 1} من ${GOAL_STEPS.length}</span>
       ${last ? `<div class="button-row"><button type="submit" class="button secondary" value="draft"${saving ? " disabled" : ""}>حفظ كمسودة</button>
         <button type="submit" class="button primary" value="publish"${saving || simulation.state !== "ready" ? " disabled" : ""}>${saving ? "جارٍ الحفظ…" : editing && s.active ? "حفظ ونشر" : "نشر الهدف"}</button></div>`

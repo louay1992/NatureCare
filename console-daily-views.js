@@ -70,7 +70,7 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon}){
    '<label>اسم العرض<input name="title" maxlength="48" required pattern=".*\\S.*" autofocus autocomplete="off"></label>'+
    (current?'<label><input type="checkbox" name="replace"> تحديث الفلاتر والأعمدة من القائمة الحالية</label>':'')+
    '<p>يُحفظ الاسم والبحث والفلاتر وترتيب الأعمدة لحسابك على هذا المتصفح. تجنّب حفظ معلومات شخصية على جهاز مشترك.</p>'+
-   '<div role="alert"></div><footer><button type="submit" class="button primary">حفظ</button><button type="button" class="button secondary">إلغاء</button>'+
+   '<div role="alert"></div><footer><button type="submit" class="button primary">حفظ</button><button type="button" class="button secondary">رجوع</button>'+
    (current?'<button type="button" class="button text" data-remove>حذف العرض</button>':'')+'</footer></form>';
   const form=dialog.firstChild,input=form.elements.namedItem('title');
   input.value=current?.name||'';

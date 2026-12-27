@@ -84,7 +84,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   ${scheduleView(m.schedule)}${m.requestError?`<p class="ca-error" role="alert">${E(m.requestError)}</p>`:''}
   <div class="ca-layout"><div class="ca-report-column"><section class="panel ca-report" aria-busy="${m.reportBusy}">
    <div class="ca-export-bar"><span>نتائج اللقطة المحفوظة</span><div>${button('Excel','ca-excel','','secondary','download-simple')}${button('طباعة / PDF','ca-print','','secondary','printer')}</div></div>
-   ${m.exportBusy?`<p class="ca-export-status" role="status">${E(m.exportProgress||'جارٍ تحضير الملف…')} ${button('إلغاء','ca-export-cancel','','text')}</p>`:''}
+   ${m.exportBusy?`<p class="ca-export-status" role="status">${E(m.exportProgress||'جارٍ تحضير الملف…')} ${button('إيقاف التصدير','ca-export-cancel','','text')}</p>`:''}
    ${m.exportError?`<p class="ca-error" role="alert">${E(m.exportError)}</p>`:''}
    ${m.reportBusy?'<p class="padded" role="status">جارٍ تحميل نتيجة المطابقة…</p>':m.reportError?`<p class="padded" role="alert">${E(m.reportError)} ${button('إعادة المحاولة','ca-report-retry','','text')}</p>`:m.report?figuresView(m):empty('لا تقرير محدد','يظهر أحدث تقرير محفوظ هنا. ويمكن طلب لقطة جديدة عند تفعيل مهمة الخادم.','','','wallet')}
    </section>${detailView(m,canReadStatements())}<div data-ca-followup-slot></div></div>${historyView(m)}</div></div>`;

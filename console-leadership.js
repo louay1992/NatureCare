@@ -221,7 +221,7 @@ function assignmentForm(x,st,canWrite){
   <label class="ld-field"><span>وصف داخلي (اختياري)</span><input name="label" maxlength="120" autocomplete="off" value="${E(f.label)}"></label>
   <p class="ld-error" role="alert" data-ld-error>${E(st.formError)}</p>
   <div class="ld-actions"><button type="submit" class="button primary"${busy}>${icon('check-circle')}<span>${st.saving?'جارٍ الحفظ…':fresh?'إنشاء التعيين':'حفظ التعديل'}</span></button>
-   ${fresh?'':st.confirmStop?`<span class="ld-confirm" role="group" aria-label="تأكيد الإيقاف"><span>يوقف التسجيل الجديد بالكود فقط.</span><button type="button" class="button danger" data-ld="stop-yes"${busy}>تأكيد الإيقاف</button><button type="button" class="button text" data-ld="stop-no">تراجع</button></span>`
+   ${fresh?'':st.confirmStop?`<span class="ld-confirm" role="group" aria-label="تأكيد الإيقاف"><span>يوقف التسجيل الجديد بالكود فقط.</span><button type="button" class="button danger" data-ld="stop-yes"${busy}>تأكيد الإيقاف</button><button type="button" class="button text" data-ld="stop-no">رجوع</button></span>`
     :`<button type="button" class="button danger" data-ld="stop">${icon('pause')}<span>إيقاف التعيين</span></button>`}</div>
  </form>`;
 }

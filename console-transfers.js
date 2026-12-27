@@ -106,7 +106,7 @@ export function transferDetails(transfer) {
   }).join('');
   return sheetHead(transferHeading(transfer))+`<div class="sheet-body"><div class="detail-status">${status(transfer.status)}</div>${dispatchSummary(transfer)}
     ${transfer.note?`<p>${E(transfer.note)}</p>`:''}
-    <div class="inventory-actions">${available.map(key=>`<button type="button" class="button secondary" data-transfer-operation="${key}">${actions[key]}</button>`).join('')}
+    <div class="inventory-actions">${available.map(key=>`<button type="button" class="button ${key==='cancel'?'danger':'secondary'}" data-transfer-operation="${key}">${actions[key]}</button>`).join('')}
     ${transfer.shipping_reference?'<button type="button" class="button secondary" data-print-transfer>طباعة مستند الشحن</button>':''}</div>
     ${linesTable(transfer,Boolean(transfer.shipping_reference))}<h3>سجل المناقلة</h3><ul class="transfer-events">${events}</ul></div>`;
 }
@@ -150,7 +150,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
       ${isDraft?draftFields(data,transfer,warehouse,action==='create'?prefill:null):formParts[action]()}
       <p class="form-error" data-transfer-error role="alert"></p></div><footer class="sheet-footer">
       ${transfer?'<button type="button" class="button secondary" data-transfer-back>رجوع للتفاصيل</button>':button('رجوع','close','','secondary')}
-      <button type="submit" class="button primary">${isDraft?'حفظ المسودة':actions[action]}</button></footer></form>`);
+      <button type="submit" class="button ${action==='cancel'?'danger':'primary'}">${isDraft?'حفظ المسودة':actions[action]}</button></footer></form>`);
     const form = sheet.querySelector('[data-transfer-form]');
     const error = form.querySelector('[data-transfer-error]');
     const submit = form.querySelector('[type=submit]');

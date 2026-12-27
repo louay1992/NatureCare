@@ -186,7 +186,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.getByRole('dialog',{name:'تفعيل حجز الجوائز؟'}).waitFor();
   for(const policy of [/عند بلوغ الهدف أو بنهاية المدة، أيهما أسبق/,/سعر الشركة/,/في دورة المعالجة التالية، دون مهلة تثبيت/])assert.match(await dialog.innerText(),policy);
   await shot(page,'06-funding-confirm',{fullPage:false});
-  await dialog.getByRole('button',{name:'ليس الآن',exact:true}).click();
+  await dialog.getByRole('button',{name:'رجوع',exact:true}).click();
   await dialogClosed(page);
   assert.equal((await calls(page,'admin_goal_settings_save')).length,2);
   assert.equal(await funding.isChecked(),true,'the choice stays for the next save');

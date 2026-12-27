@@ -139,8 +139,7 @@ export function createSheet(className = '') {
 }
 
 export const sheetError = '<p class="form-error ads-inline-error" data-ap-sheet-error role="alert" tabindex="-1" hidden></p>';
-// `close` is «رجوع» in a question, where «إلغاء» could be read as the action itself.
-export const actions = (submitLabel, symbol = 'check', busyLabel = 'جارٍ الحفظ…', danger = false, close = 'إلغاء') =>
+export const actions = (submitLabel, symbol = 'check', busyLabel = 'جارٍ الحفظ…', danger = false, close = 'رجوع') =>
   `<div class="ads-command-actions"><button type="button" class="button secondary" data-ap-close>${E(close)}</button>
     <button type="submit" class="button ${danger ? 'danger' : 'primary'}" data-busy="${E(busyLabel)}">${icon(symbol)}<span>${E(submitLabel)}</span></button></div>`;
 

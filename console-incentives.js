@@ -136,7 +136,7 @@ function ordersBlock(d,st){
    ${reviewing?`<form id="inc-review-form" class="inc-form" data-order="${E(i.order_id)}" novalidate><div class="form-grid"><label class="field"><span>التصنيف</span><select name="class">${Object.entries(CLASSES).filter(([k])=>k!=='needs_review').map(([k,l])=>`<option value="${k}"${k===i.class?' selected':''}>${E(l)}</option>`).join('')}</select></label>
     <label class="field wide"><span>السبب (يُحفظ في السجل ويصل للكابتن عند الاعتراض)</span><input name="reason" minlength="3" maxlength="300" required></label></div>
     <div class="creq-reasons" role="group" aria-label="أسباب شائعة">${REASONS.map(t=>`<button type="button" class="chip" data-action="inc-reason" data-value="${E(t)}">${E(t)}</button>`).join('')}</div>
-    <div class="button-row">${button('تراجع','inc-review-cancel','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>حفظ التصنيف</span></button></div></form>`:''}</div>`;}).join('');
+    <div class="button-row">${button('رجوع','inc-review-cancel','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>حفظ التصنيف</span></button></div></form>`:''}</div>`;}).join('');
  const more=page&&page.total>items.length?button('عرض المزيد','inc-orders-more','','secondary','plus'):'';
  return `<section class="detail-block inc-orders"><h3>طلبات الدورة</h3>${tabs}<div class="inc-order-list">${rows}</div>${more}</section>`;
 }
@@ -152,7 +152,7 @@ export function incentiveSheet(d,st={}){
  const notice=st.notice?`<div class="creq-done approved" role="status"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>${E(st.notice)}</b></div></div>`:'';
  const body=`<div class="sheet-body inc-sheet">${notice}${summary}${d.tiers?statementBlock(d,st):''}${objectionsBlock(d)}${ordersBlock(d,st)}${d.tiers?planBlock(d):'<p class="muted" role="status">جارٍ قراءة الدورة…</p>'}<div id="inc-error" class="form-error" role="alert" tabindex="-1"></div></div>`;
  let foot=button('إغلاق','close','','secondary');
- if(st.step==='pay')foot=`${button('تراجع','inc-step-cancel','','secondary')}<button type="submit" form="inc-pay-form" class="button primary">${icon('check')}<span>تأكيد الخصم من العهدة</span></button>`;
+ if(st.step==='pay')foot=`${button('رجوع','inc-step-cancel','','secondary')}<button type="submit" form="inc-pay-form" class="button primary">${icon('check')}<span>تأكيد الخصم من العهدة</span></button>`;
  return head+body+`<footer class="sheet-footer inc-footer">${foot}</footer>`;
 }
 

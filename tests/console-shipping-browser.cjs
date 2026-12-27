@@ -87,7 +87,7 @@ window.supabase={createClient:()=>({
   assert.match(await sheet.locator('.ship-facts').innerText(),/على رصيد الشحن لدى الكابتن\s*140,000 ل\.س/,'the delivered price is on the captain');
   assert.equal(await sheet.locator('textarea[name=note]').count(),0,'no write-off: the console records nothing against the company');
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-sheet.png'});
-  await sheet.getByRole('button',{name:'إلغاء'}).or(sheet.getByRole('button',{name:'إغلاق'})).first().click();
+  await sheet.getByRole('button',{name:'رجوع'}).or(sheet.getByRole('button',{name:'إغلاق'})).first().click();
   await page.setViewportSize({width:390,height:840});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'no sideways scroll on a phone');
   assert.ok(await page.locator('#page td[data-label="الزبون"]').first().isVisible(),'cells carry their labels as cards');

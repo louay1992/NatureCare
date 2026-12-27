@@ -47,8 +47,8 @@ const select = (label,name,rows,selected='',extra='') =>
  '<option value="'+E(id)+'"'+(id===selected?' selected':'')+'>'+E(l)+'</option>').join('')+'</select></label>';
 const check = (name,label,required=true) => '<label class="ex-check"><input type="checkbox" name="'+name+'" '+(required?'required':'')+'>'+E(label)+'</label>';
 const note = (label,name='note',required=true) => '<label class="ex-field"><span>'+E(label)+'</span><textarea name="'+name+'" rows="2" maxlength="500" '+(required?'required':'')+'></textarea></label>';
-const submit = label => '<button class="button primary" type="submit">'+icon('check')+E(label)+'</button>';
-const foot = label => '<footer>'+btn('رجوع','back','','arrow-right','text')+submit(label)+'</footer>';
+const submit = (label,danger) => '<button class="button '+(danger?'danger':'primary')+'" type="submit">'+icon('check')+E(label)+'</button>';
+const foot = (label,danger) => '<footer>'+btn('رجوع','back','','arrow-right','text')+submit(label,danger)+'</footer>';
 const pill = (label,count,mode='') => '<button type="button" data-ex="mode" data-id="'+mode+'"><b>'+N(count)+'</b><span>'+label+'</span></button>';
 
 export function filters(rows, f) {
@@ -248,7 +248,7 @@ export function decision(a,x,options) {
  if(a==='contact')body+='<dl>'+line('الزبون',x.customer_name)+line('الهاتف',x.customer_phone)+'</dl><p class="ex-tip">سجّل وقت التواصل الأول وتابع القرار خلال خمسة أيام عمل من تقديم الشكوى.</p>';
  return '<form class="ex-block ex-form" data-command="'+a+'"><h3>'+E(x.product_name)+' · '+E(reasons[x.reason]||transport(x))+'</h3>'+body+
   note(noteLabel[a]+(creating?'':' · تظهر للمسوّقة'))+(creating?'':note('ملاحظة داخلية للإدارة فقط (اختياري)','internal',false))+
-  foot(creating||review?'معاينة التسوية':actions[a])+'</form>';
+  foot(creating||review?'معاينة التسوية':actions[a],a==='reject'||a==='fail')+'</form>';
 }
 export function confirmQuote(x,p,q,offer) {
  const alt=p.solution==='other'?x.replacement_name:p.solution==='same'?x.product_name:solutions[p.solution];

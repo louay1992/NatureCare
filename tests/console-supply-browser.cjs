@@ -118,11 +118,12 @@ const fixture=`
    assert.deepEqual(await last('admin_supply_request_action'),{p_id:'r1',p_action:'seen',p_note:null});
    await panel.locator('[data-supply="r1"]').getByText('قيد التجهيز',{exact:true}).waitFor();
    // Cancel another one: a reason is required and reaches the captain.
-   await panel.locator('[data-supply="r2"]').getByRole('button',{name:'إلغاء'}).click();
+   await panel.locator('[data-supply="r2"]').getByRole('button',{name:'إلغاء الطلب'}).click();
    await sheet.getByRole('heading',{name:'إلغاء طلب التوريد #30'}).waitFor();
    await sheet.getByLabel('سبب الإلغاء (يصل للكابتن)').fill('المنتج متوقف عند المورد');
    await page.waitForTimeout(700);await shot('04-cancel');
-   await sheet.getByRole('button',{name:/حفظ/}).first().click();
+   assert.equal(await sheet.getByRole('button',{name:'رجوع'}).count(),1);
+   await sheet.getByRole('button',{name:'إلغاء طلب التوريد'}).click();
    await sheet.waitFor({state:'hidden'});
    assert.deepEqual(await last('admin_supply_request_action'),{p_id:'r2',p_action:'cancel',p_note:'المنتج متوقف عند المورد'});
    await panel.locator('[data-supply="r1"]').getByRole('button',{name:'تم التجهيز'}).click();

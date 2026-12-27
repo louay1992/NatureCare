@@ -118,7 +118,7 @@ window.supabase={createClient:()=>({
   await page.getByRole('button',{name:'قواعد القبض',exact:true}).click();
   await sheet.getByLabel('السحب مفعّل في التطبيقات').waitFor();
   assert.equal(await sheet.getByLabel('أجرة توصيل طلب القبض للكابتن (ل.س)').inputValue(),'5000');
-  await sheet.getByRole('button',{name:'إلغاء',exact:true}).click();
+  await sheet.getByRole('button',{name:'رجوع',exact:true}).click();
   if(process.env.PICKUP_SHOTS){await page.setViewportSize({width:390,height:840});await page.screenshot({path:'/tmp/nc-console-pickups-mobile.png',fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
   await page.evaluate(()=>window.pickupMode='offline');await page.getByRole('button',{name:'تحديث القبض',exact:true}).click();
   await page.getByRole('alert').filter({hasText:'تعذر الوصول لخدمة القبض'}).waitFor();assert.equal(await rows.count(),4);

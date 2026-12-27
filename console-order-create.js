@@ -147,7 +147,7 @@ export function orderCreateSheet(d,draft){
     +`<section class="detail-block"><h3>المنتجات</h3><div id="order-lines">${draft.lines.map((l,i)=>lineRow(l,i,d,draft.mode)).join('')}</div>${button('إضافة منتج','order-line-add','','secondary','plus')}</section>`
     +`<section class="detail-block"><div id="order-quote">${quoteView(draft.quote,d,draft.area)}</div>${button('احتساب الملخص','order-quote','','secondary','check')}</section>`
     +`<div id="order-form-error" class="form-error" role="alert">${E(draft.error)}</div></div>`
-    +`<footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary" ${draft.quote?'':'disabled'}>${icon('check')}<span>إنشاء الطلب</span></button></footer></form>`;
+    +`<footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" class="button primary" ${draft.quote?'':'disabled'}>${icon('check')}<span>إنشاء الطلب</span></button></footer></form>`;
 }
 
 /** Normalize only formatting, mapping selection through the removed characters.

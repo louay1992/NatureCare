@@ -117,8 +117,8 @@ export function requestSheet(r,st={}){
  const back=gate?button(st.gate.remaining?'رجوع إلى طلباته المعلقة':'متابعة استلام الدفعة',st.gate.remaining?'creq-gate':'edit',st.gate.remaining?r.captain_id:'payment:'+r.captain_id,st.gate.remaining||!decided?'secondary':'primary',st.gate.remaining?'arrow-right':'credit-card'):'';
  let foot;
  if(!can)foot=`${back}${decided&&st.next?button('الطلب التالي','creq-open',st.next,'primary','arrow-left'):''}${button(decided||!pending?'تم':'إغلاق','close','',gate||(decided&&st.next)?'secondary':'primary')}`;
- else if(rejecting)foot=`${button('تراجع','creq-cancel-step',r.id,'secondary')}<button type="submit" form="creq-reject-form" class="button danger">${icon('x')}<span>إرسال الرفض</span></button>`;
- else if(confirming)foot=`${button('تراجع','creq-cancel-step',r.id,'secondary')}<button type="button" class="button primary creq-confirm" data-action="creq-approve" data-value="${E(r.id)}">${icon('check')}<span>تأكيد خصم ${E(M(r.amount))}</span></button>`;
+ else if(rejecting)foot=`${button('رجوع','creq-cancel-step',r.id,'secondary')}<button type="submit" form="creq-reject-form" class="button danger">${icon('x')}<span>إرسال الرفض</span></button>`;
+ else if(confirming)foot=`${button('رجوع','creq-cancel-step',r.id,'secondary')}<button type="button" class="button primary creq-confirm" data-action="creq-approve" data-value="${E(r.id)}">${icon('check')}<span>تأكيد خصم ${E(M(r.amount))}</span></button>`;
  else foot=`${back}${button('رفض','creq-reject',r.id,'secondary','x')}${button('اعتماد','creq-confirm',r.id,'primary','check')}`;
  return head+body+`<footer class="sheet-footer creq-footer${confirming?' confirming':''}">${foot}</footer>`;
 }

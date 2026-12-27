@@ -113,7 +113,7 @@ export function mountDownloadMedia({host, content, changed, busy, notify}) {
       <footer>
         <div class="ncdm-message" role="alert" tabindex="-1" hidden></div>
         <div class="ncdm-meter" role="status" hidden><span></span><progress max="100"></progress></div>
-        <div class="ncdm-actions">${button('save','check','تطبيق على المسوّدة',true)}${button('cancel','x','إلغاء')}</div>
+        <div class="ncdm-actions">${button('save','check','تطبيق على المسوّدة',true)}${button('cancel','x','رجوع')}</div>
       </footer>`;
     host.append(dialog);
     const stage = d('.ncdm-stage'), picker = d('[type=file]'), save = d('[data-ncdm=save]');
@@ -219,7 +219,7 @@ export function mountDownloadMedia({host, content, changed, busy, notify}) {
       meter.hidden = !on;
       d('.ncdm-body').inert = on;
       save.disabled = on;
-      d('[data-ncdm=cancel] span').textContent = on ? 'إلغاء الرفع' : 'إلغاء';
+      d('[data-ncdm=cancel] span').textContent = on ? 'إلغاء الرفع' : 'رجوع';
     }
     async function commit() {
       if (upload || save.disabled) return;

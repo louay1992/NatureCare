@@ -151,7 +151,7 @@ export function rankingsSheet(c,canSave){
   ${canSave?'':`<p class="info-note">${icon('eye')} للاطلاع فقط: حسابك يقرأ الكتالوج ولا يعدّله.</p>`}
   <p class="form-error" data-rankings-error role="alert"></p>
  </div>
- <footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>حفظ الإعداد</span></button></footer></form>`;
+ <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>حفظ الإعداد</span></button></footer></form>`;
 }
 // The ranking facts in the studio's publish tab: the first publication and the place among the best sellers.
 function rankFacts(p,r,id){
@@ -944,7 +944,7 @@ export function offerForm(o,c,d,canSave,now=Date.now()){
   <p class="form-error" data-offer-error role="alert"></p>
  </fieldset>
  <aside class="offer-preview" data-offer-preview aria-label="أثر العرض"></aside></div>
- <footer class="sheet-footer offer-footer"><output class="offer-impact" data-offer-impact aria-live="polite"></output>${button(canSave?'إلغاء':'إغلاق','close','','secondary')}${canSave?`<button type="submit" class="button primary">${icon('check')}<span data-offer-submit>${o?'حفظ التغييرات':'حفظ كمسودة'}</span></button>`:''}</footer></form>`;
+ <footer class="sheet-footer offer-footer"><output class="offer-impact" data-offer-impact aria-live="polite"></output>${button(canSave?'رجوع':'إغلاق','close','','secondary')}${canSave?`<button type="submit" class="button primary">${icon('check')}<span data-offer-submit>${o?'حفظ التغييرات':'حفظ كمسودة'}</span></button>`:''}</footer></form>`;
 }
 // The form's values as admin_save_offer and admin_offer_preview read them.
 export function offerValues(form){
@@ -1479,7 +1479,7 @@ export function productStudio(kind,id,d,c){
   ${STUDIO_TABS.map(([k],i)=>`<section class="studio-panel form-grid" data-panel="${k}" ${i===0?'':'hidden'}>${panels[k]}</section>`).join('')}
   <div id="form-error" class="form-error" role="alert"></div></div>
   <aside class="studio-preview" aria-label="معاينة الهاتف"><div class="preview-switch">${button('البطاقة','preview-mode','card','selected')}${button('التفاصيل','preview-mode','detail','plain')}</div><div id="phone-preview" class="phone-frame" data-mode="card"></div><p class="muted">معاينة تقريبية لما تراه المسوّقة. السعر يتبع نسبة فريقها.</p></aside></div>
-  <footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>${id?'حفظ التغييرات':'إنشاء المنتج'}</span></button></footer></form>`;
+  <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>${id?'حفظ التغييرات':'إنشاء المنتج'}</span></button></footer></form>`;
 }
 // What the form currently says is missing (same codes as the server).
 export function studioIssues(form,d){
@@ -1845,7 +1845,7 @@ export function studioSideController(ctx){
    const wrong=familyProblem(f.name,f.rows,products(),family);if(wrong){f.problem=wrong;mark(wrong);return;}
    const gone=(f.data?.options||[]).filter(o=>!f.rows.some(r=>r.id===o.id));
    if(gone.length){const kept=gone.filter(o=>o.used||Number(o.stock)!==0),del=gone.filter(o=>!kept.includes(o));
-    if(!await ctx.confirm('حفظ الخيارات؟',[del.length?`يُحذف ${del.map(o=>'«'+o.value+'»').join('، ')}.`:'',kept.length?`يُؤرشف ${kept.map(o=>'«'+o.value+'»').join('، ')} باسمه الكامل لأن له طلبات أو مخزوناً، ويبقى سجله.`:''].filter(Boolean).join(' '),'حفظ'))return;}
+    if(!await ctx.confirm('حفظ الخيارات؟',[del.length?`يُحذف ${del.map(o=>'«'+o.value+'»').join('، ')}.`:'',kept.length?`يُؤرشف ${kept.map(o=>'«'+o.value+'»').join('، ')} باسمه الكامل لأن له طلبات أو مخزوناً، ويبقى سجله.`:''].filter(Boolean).join(' '),'حفظ',del.length?'danger':'primary'))return;}
    body=familyPayload(f.name,f.rows,current());
   }
   const el=famEl(),was=f.data?.options?.length||0,product=f.product;
@@ -1962,7 +1962,7 @@ export function collectionForm(id,d,c){
   <fieldset class="wide"><legend>منتجات المجموعة بترتيب العرض</legend><ol id="col-items" class="col-items">${chosen.map(item).join('')}</ol>
    <label class="field"><span>إضافة منتج</span><select id="col-add"><option value="">اختر منتجاً لإضافته…</option>${products.filter(p=>!p.archived_at).map(p=>`<option value="${E(p.id)}" data-status="${E(p.status)}">${E(p.name)}</option>`).join('')}</select></label></fieldset>
  </div><p class="info-note">${icon('shield-check')} لا عدّادات ندرة وهمية ولا شارات «الأكثر مبيعاً» دون بيانات. الحملة تعرض منتجاتها بأسعارها المحفوظة على الخادم.</p><div id="form-error" class="form-error" role="alert"></div></div>
- <footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>حفظ المجموعة</span></button></footer></form>`;
+ <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>حفظ المجموعة</span></button></footer></form>`;
 }
 export function collectionItem(p){return `<li class="col-item" data-product="${E(p.id)}"><span>${E(p.name)} ${pill(PRODUCT_STATUS,p.status)}</span><span class="button-row">${button('أعلى','col-up','','icon-button','arrow-up-right')}${button('أسفل','col-down','','icon-button','arrow-left')}${button('إزالة','col-remove','','text','x')}</span></li>`;}
 

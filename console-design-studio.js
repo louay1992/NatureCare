@@ -467,7 +467,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
             "</label>"
           : "") +
         button("confirm-" + act, act === "publish" ? "تأكيد اعتماد الإصدار " + version : "تأكيد إيقاف النشر", "primary") +
-        button("cancel", "إلغاء", "text");
+        button("cancel", "رجوع", "text");
     if (act === "cancel") find("[data-confirm]").replaceChildren();
     if (act.startsWith("confirm-")) void run(() => commit(act.slice(8)));
   };

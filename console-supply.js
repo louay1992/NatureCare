@@ -39,7 +39,7 @@ function requestRow(q){
  const items=Array.isArray(q.items)?q.items:[],pieces=items.reduce((a,i)=>a+Number(i.qty||0),0);
  const sorted=[...items].sort((a,b)=>Number(!!b.urgent)-Number(!!a.urgent)||Number(b.held_orders||0)-Number(a.held_orders||0));
  const summary=sorted.slice(0,3).map(i=>`${i.name} × ${N(i.qty)}`).join('، ')+(items.length>3?` و${N(items.length-3)} غيرها`:'');
- const actions=open?`<span class="row-actions">${q.status==='open'?button('اطّلعت','supply-action',q.id+':seen','text','eye'):''}${button('مناقلة من الرئيسي','transfer-low',q.warehouse_id,'secondary','truck')}${button('تم التجهيز','supply-action',q.id+':fulfil','secondary','check')}${button('إلغاء','edit','supply-cancel:'+q.id,'text','x')}</span>`:'';
+ const actions=open?`<span class="row-actions">${q.status==='open'?button('اطّلعت','supply-action',q.id+':seen','text','eye'):''}${button('مناقلة من الرئيسي','transfer-low',q.warehouse_id,'secondary','truck')}${button('تم التجهيز','supply-action',q.id+':fulfil','secondary','check')}${button('إلغاء الطلب','edit','supply-cancel:'+q.id,'text','x')}</span>`:'';
  return `<article class="supply-request ${q.urgent&&open?'urgent':''}" data-supply="${E(q.id)}">
   <div class="supply-head"><span class="round-icon ${q.urgent&&open?'red':open?'amber':'green'}">${icon(open?'truck':'check')}</span>
    <div class="grow"><h3>طلب توريد #${N(q.request_no)} · ${E(q.captain_name)}</h3><p>${E(q.warehouse_name)} · ${N(items.length)} منتج · ${N(pieces)} قطعة · ${E(ago(q.created_at))}</p></div>

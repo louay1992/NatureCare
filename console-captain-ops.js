@@ -233,7 +233,7 @@ export function roundSheet(r){
  const body=`<div class="sheet-body">${badge(label,tone)}<p class="info-note ops-review-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
   ${delivered}${postponed}${returns}${moneyBlock}${review}<div id="ops-form-error" class="form-error" role="alert"></div></div>`;
  if(acknowledged)return head+body+`<footer class="sheet-footer">${button('تم','close','','primary')}</footer>`;
- return head+`<form id="ops-round-form" data-id="${E(r.id)}" novalidate>${body}<footer class="sheet-footer">${button('إلغاء','close','','secondary')}
+ return head+`<form id="ops-round-form" data-id="${E(r.id)}" novalidate>${body}<footer class="sheet-footer">${button('رجوع','close','','secondary')}
   <button type="submit" class="button primary">${icon('check')}<span>تأكيد المراجعة</span></button></footer></form>`;
 }
 

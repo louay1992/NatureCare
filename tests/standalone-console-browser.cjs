@@ -307,7 +307,7 @@ window.supabase={createClient:()=>({
      await submit.click();
      const mfa=page.getByRole('dialog',{name:'تأكيد هوية المالك'});
      await mfa.waitFor();
-     await mfa.getByRole('button',{name:'إلغاء'}).click();
+     await mfa.getByRole('button',{name:'رجوع'}).click();
      await mfa.waitFor({state:'hidden'});
      assert.equal(await form.getByLabel('البريد الإلكتروني').inputValue(),'Scoped@example.test');
      assert.equal(await page.evaluate(()=>window.qaInvites.length),0);

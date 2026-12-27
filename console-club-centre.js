@@ -120,7 +120,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
   async function closeDrawer(force = false) {
     if (!drawer.open) return;
     if (saving && !force) return;
-    if (drawerDirty && !force && !(await ask({ title: "تجاهل التعديلات؟", text: "لم تُحفظ تعديلاتك في هذه اللوحة بعد.", confirm: "تجاهل التعديلات", cancel: "متابعة التعديل", tone: "amber" }))) return;
+    if (drawerDirty && !force && !(await ask({ title: "تجاهل التعديلات؟", text: "لم تُحفظ تعديلاتك في هذه اللوحة بعد.", confirm: "تجاهل التعديلات", tone: "amber" }))) return;
     drawer.classList.add("is-leaving");
     await wait(170);
     drawer.close(); drawer.classList.remove("is-leaving");
@@ -535,7 +535,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       case "edit-offer": { const r = reward(id); if (!r) return; st.offer = { ...r }; if (st.section !== "store") show("store"); return openDrawer("offer", button); }
       case "archive-offer": {
         const r = reward(id); if (!r) return;
-        if (!(await ask({ title: `أرشفة «${r.name}»؟`, text: "يختفي العرض من متجر المسوّقات فوراً، وتبقى طلبات الاستبدال السابقة كما هي. يمكن استعادته لاحقاً كمسودة.", confirm: "أرشفة العرض", cancel: "الإبقاء عليه" }))) return;
+        if (!(await ask({ title: `أرشفة «${r.name}»؟`, text: "يختفي العرض من متجر المسوّقات فوراً، وتبقى طلبات الاستبدال السابقة كما هي. يمكن استعادته لاحقاً كمسودة.", confirm: "أرشفة العرض" }))) return;
         return archive(r, true, button);
       }
       case "restore-offer": { const r = reward(id); if (r) return archive(r, false, button); return; }
@@ -612,8 +612,8 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
   async function voucherAction(kind, id, button) {
     const v = st.vouchersView.rows.find((x) => x.id === id) ?? st.overviewVouchers?.rows?.find((x) => x.id === id); if (!v) return;
     const answer = kind === "cancel"
-      ? await ask({ title: `إلغاء القسيمة ${v.code}؟`, text: `لن تستطيع ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} استخدامها بعد الآن، ولا يمكن التراجع عن الإلغاء.`, confirm: `إلغاء القسيمة ${v.code}`, cancel: "الإبقاء عليها", reason: { label: "سبب الإلغاء (يظهر في السجل)", required: true } })
-      : await ask({ title: v.status === "expired" ? `إعادة تفعيل القسيمة ${v.code}` : `تمديد القسيمة ${v.code}`, text: v.status === "expired" ? `انتهت ${V.fullDate(v.expires_at)} دون استخدام. تعود فعّالة حتى الموعد الجديد، ويصل ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} إشعار.` : `تنتهي الآن ${V.fullDate(v.expires_at)}. اختاري موعداً بعده.`, confirm: v.status === "expired" ? "إعادة التفعيل" : "تمديد الصلاحية", cancel: "تراجع", tone: "blue", date: { label: "تنتهي بتوقيت دمشق", value: damascusInput(new Date(Math.max(Date.now(), Date.parse(v.expires_at) || 0) + 7 * DAY).toISOString()) }, reason: { label: v.role === "supervisor" ? "سبب التمديد (اختياري، يصل المشرفة)" : "سبب التمديد (اختياري، يصل المسوّقة)", required: false } });
+      ? await ask({ title: `إلغاء القسيمة ${v.code}؟`, text: `لن تستطيع ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} استخدامها بعد الآن، ولا يمكن التراجع عن الإلغاء.`, confirm: `إلغاء القسيمة ${v.code}`, reason: { label: "سبب الإلغاء (يظهر في السجل)", required: true } })
+      : await ask({ title: v.status === "expired" ? `إعادة تفعيل القسيمة ${v.code}` : `تمديد القسيمة ${v.code}`, text: v.status === "expired" ? `انتهت ${V.fullDate(v.expires_at)} دون استخدام. تعود فعّالة حتى الموعد الجديد، ويصل ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} إشعار.` : `تنتهي الآن ${V.fullDate(v.expires_at)}. اختاري موعداً بعده.`, confirm: v.status === "expired" ? "إعادة التفعيل" : "تمديد الصلاحية", tone: "blue", date: { label: "تنتهي بتوقيت دمشق", value: damascusInput(new Date(Math.max(Date.now(), Date.parse(v.expires_at) || 0) + 7 * DAY).toISOString()) }, reason: { label: v.role === "supervisor" ? "سبب التمديد (اختياري، يصل المشرفة)" : "سبب التمديد (اختياري، يصل المسوّقة)", required: false } });
     if (!answer) return;
     busy(true, button);
     try {
@@ -792,7 +792,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         ? `تتاح دورة مع كل إنجاز حتى سقف ${N(wheel.bloom.max_spins)}. ميزانية الحملة ${N(wheel.bloom.budget)} ل.س وتشمل ${N(wheel.cash_budget)} ل.س للرصيد المالي. مهلة التدوير بعد انتهاء الحملة ${V.arCount(wheel.bloom.grace_days, "day")}.`
         : "تتاح الحملة للمسوّقات المؤهلات خلال الفترة المحددة. راجعي شرط التدوير والجوائز قبل التأكيد.") + " " + V.WHEEL_RULE
         : "يتوقف التدوير فوراً وتبقى الجوائز المثبتة محفوظة. إغلاق الحملة نهائي.",
-      confirm: activate ? "تفعيل الحملة" : "إغلاق الحملة", cancel: "رجوع" });
+      confirm: activate ? "تفعيل الحملة" : "إغلاق الحملة", tone: activate ? "green" : "danger" });
     if (!confirmed || !canManageRewardWheels()) return;
     busy(true, button);
     try {
@@ -949,7 +949,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         if (args.p_action === "cancel" || args.p_action === "returned") {
           const answer = await ask({ title: args.p_action === "cancel" ? `إلغاء طلب #${claim?.request_no ?? ""}؟` : `تأكيد استرجاع هدية طلب #${claim?.request_no ?? ""}؟`,
             text: `${claim?.cost ? `تعود ${N(claim.cost)} نقطة إلى رصيد ${claim?.marketer ?? (claim?.leader ? "المشرفة" : "المسوّقة")} بصلاحيتها الأصلية` : "يُغلق الطلب دون خصم نقاط"}، ولا يمكن التراجع عن الإلغاء.`,
-            confirm: args.p_action === "cancel" ? (claim?.goal_id ? "إلغاء طلب الجائزة" : "إلغاء الطلب ورد النقاط") : "تأكيد الاسترجاع والإلغاء", cancel: "الإبقاء على الطلب", reason: { label: "سبب الإلغاء أو إثبات الاسترجاع", required: args.p_action === "returned", value: args.p_note } });
+            confirm: args.p_action === "cancel" ? (claim?.goal_id ? "إلغاء طلب الجائزة" : "إلغاء الطلب ورد النقاط") : "تأكيد الاسترجاع والإلغاء", reason: { label: "سبب الإلغاء أو إثبات الاسترجاع", required: args.p_action === "returned", value: args.p_note } });
           if (!answer) return;
           args.p_note = answer.reason || args.p_note;
         }

@@ -188,7 +188,7 @@ export function packSheet(p,{mode,warehouse,product}) {
     <p class="pack-note" data-pack-note></p>
     <p class="form-error pack-error" id="pack-error" role="alert" data-pack-error></p>
    </div>
-   <footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary" data-pack-submit>${icon('check')}<span></span></button></footer>
+   <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" class="button primary" data-pack-submit>${icon('check')}<span></span></button></footer>
   </form>`;
 }
 // Keeps the sheet in step with its action and count. Returns the count to send, or null when it cannot be sent.

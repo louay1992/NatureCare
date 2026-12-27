@@ -56,3 +56,24 @@ test('no file of the console opens a window of the browser',()=>{
  const found=files.flatMap(file=>nativeWindows(read(file)).map(line=>file+':'+line));
  assert.deepEqual(found,[],'use ask, confirmAction or promptAction (console-feedback.js)');
 });
+
+test('the button that only closes is «رجوع»: none says «إلغاء» alone, which beside «إلغاء الطلب» reads as the action',()=>{
+ // A name in a list of what happened (cancelled:'إلغاء') is not a button.
+ const alone=/(?<!\bcancel(?:led)?:\s*)['"`>]\s*إلغاء\s*['"`<]/;
+ for(const button of ["button('إلغاء','close','','secondary')",'<button type="button" data-action="close">إلغاء</button>','(label, cancel = "إلغاء") =>'])assert.match(button,alone);
+ for(const fine of ["cancel:'إلغاء'","button('إلغاء الطلب','order-cancel')","button('إلغاء التحديد','clear')"])assert.doesNotMatch(fine,alone);
+ const found=[...consoleFiles(),'console.html','owner-invitations.js'].flatMap(file=>read(file).split('\n').flatMap((line,i)=>alone.test(line)?[file+':'+(i+1)]:[]));
+ assert.deepEqual(found,[],'«رجوع» for a button that closes, and the whole name («إلغاء الدعوة») for one that cancels something');
+});
+
+test('what cannot be taken back is in the danger style, and its button names it',async()=>{
+ const [exchange,transfers,forms]=await Promise.all(['exchange-views','transfers','forms'].map(name=>import('../console-'+name+'.js')));
+ const submit=html=>html.match(/<button[^>]*type="submit"[^>]*>[\s\S]*?<\/button>|<button class="[^"]*" type="submit">[\s\S]*?<\/button>/)[0];
+ const x={id:'e1',request_no:7,product_name:'كريم الورد',reason:'defect',qty:1,shipping:false,status:'review',solution:'same'},options={captains:[],warehouses:[]};
+ for(const [action,label] of [['reject','رفض الطلب'],['fail','تسجيل التعذّر']]){const html=submit(exchange.decision(action,x,options));assert.match(html,/button danger/,action);assert.ok(html.includes(label));}
+ assert.match(submit(exchange.decision('contact',x,options)),/button primary/);
+ const transfer={id:'t1',transfer_no:3,revision:1,status:'draft',items:[],events:[],source_name:'أ',destination_name:'ب'},details=transfers.transferDetails(transfer);
+ assert.match(details,/class="button danger" data-transfer-operation="cancel"/);assert.match(details,/class="button secondary" data-transfer-operation="edit"/);
+ const cancel=submit(forms.editForm('supply-cancel','s1',{stockAttention:{requests:[{id:'s1',request_no:30}]}}));
+ assert.match(cancel,/button danger/);assert.match(cancel,/إلغاء طلب التوريد/);
+});

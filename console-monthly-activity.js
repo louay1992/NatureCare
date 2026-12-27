@@ -181,7 +181,7 @@ export function createMonthlyActivity({
       title: `${publish ? "نشر" : "إيقاف"} «${row.title}»؟`,
       text: publish ? "يظهر النشاط في Plus عند حلول موعده. بعد النشر يصبح ترتيب المهمات والجائزة ثابتاً."
         : "يتوقف الالتحاق الجديد وتنفيذ المهمات. تبقى الجائزة متاحة لمن أتمّت النشاط ضمن مهلة الاستلام.",
-      confirm: publish ? "تأكيد النشر" : "تأكيد الإيقاف", cancel: "رجوع", tone: publish ? "green" : "danger",
+      confirm: publish ? "تأكيد النشر" : "تأكيد الإيقاف", tone: publish ? "green" : "danger",
     });
     if (!answer || !editable()) return;
     busy(true, button);
@@ -333,10 +333,10 @@ export function createMonthlyActivity({
     if ((name === "remove" || name === "remove-route") && step?.alternative) {
       const confirm = await ask(name === "remove-route" ? {
         title: "إزالة المسار الثاني؟", text: "ستبقى المهمة بمسارها الأول فقط، ولن يتغيّر ترتيبها أو جائزتها.",
-        confirm: "إزالة المسار", cancel: "إبقاء المسارين", tone: "danger",
+        confirm: "إزالة المسار", tone: "danger",
       } : {
         title: "إزالة المهمة بمساريها؟", text: "سيُحذف المساران معاً من هذه المسودة.",
-        confirm: "إزالة المهمة", cancel: "إبقاء المهمة", tone: "danger",
+        confirm: "إزالة المهمة", tone: "danger",
       });
       if (!confirm || !editable() || mode !== "edit" || draft.steps[index] !== step) return;
     }

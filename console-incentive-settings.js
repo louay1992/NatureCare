@@ -95,7 +95,7 @@ function planPanel(st,plan){
  const cur=plan.currency,can=!!plan.can_edit;
  if(st.editing)return `<section class="panel incs-plan editing" aria-labelledby="incs-plan-title"><div class="panel-head"><div><h2 id="incs-plan-title">تعديل الخطة العامة</h2><p>لكل باقة: النسبة التي تبدأ عندها، وحافز كل طلب مسلَّم، وحافز إضافي يُدفع مرة واحدة عند بلوغها.</p></div></div>
   <div class="padded">${st.draft?editor('incs-plan-form',st.draft.tiers,st.draft.sla,st.draft.note,cur):editor('incs-plan-form',plan.tiers,plan.sla_hours,plan.note,cur)}</div>
-  <div class="incs-actions">${button('تراجع','incs-edit-cancel','','secondary')}<button type="submit" form="incs-plan-form" class="button primary">${icon('check')}<span>حفظ الخطة العامة</span></button></div></section>`;
+  <div class="incs-actions">${button('رجوع','incs-edit-cancel','','secondary')}<button type="submit" form="incs-plan-form" class="button primary">${icon('check')}<span>حفظ الخطة العامة</span></button></div></section>`;
  return `<section class="panel incs-plan" aria-labelledby="incs-plan-title">${panelHead('الخطة العامة','تسري على كل كابتن ليست له خطة خاصة. الحافز = حافز الباقة النهائية × الطلبات المسلَّمة في الدورة + حافزها الإضافي مرة واحدة.',can?button('تعديل الخطة','incs-edit','','primary','pencil-simple'):'')}
   <div class="padded">${!plan.pays?`<p class="incs-warn" role="status">${icon('warning-circle')}<span>الجدول بلا مبالغ بعد. اضبط الخطة قبل تفعيل الحوافز لأي كابتن.</span></p>`:''}
   ${scale(plan.tiers)}${ladder(plan.tiers,cur)}
@@ -177,7 +177,7 @@ function captainSheet(c,plan,st){
    <dl class="transfer-facts"><div><dt>مهلة التوصيل</dt><dd>${N(c.sla_hours||plan.sla_hours)} ساعة${c.sla_hours?' (خاصة)':''}</dd></div>${c.updated_at?`<div><dt>آخر تعديل</dt><dd>${E((c.updated_by||'')+' · '+date(c.updated_at))}</dd></div>`:''}${c.note?`<div><dt>ملاحظة</dt><dd>${E(c.note)}</dd></div>`:''}</dl></section>${activate}${cyc}`;
  }
  const result=st.result&&st.result.one?resultBlock(st.result):'';
- const foot=st.step==='captain-edit'?`${button('تراجع','incs-step-cancel','','secondary')}<button type="submit" form="incs-captain-form" class="button primary">${icon('check')}<span>حفظ خطة الكابتن</span></button>`:button('إغلاق','close','','secondary');
+ const foot=st.step==='captain-edit'?`${button('رجوع','incs-step-cancel','','secondary')}<button type="submit" form="incs-captain-form" class="button primary">${icon('check')}<span>حفظ خطة الكابتن</span></button>`:button('إغلاق','close','','secondary');
  return head+`<div class="sheet-body incs-sheet">${result}${body}</div><footer class="sheet-footer">${foot}</footer>`;
 }
 const monthLater=()=>{const d=new Date();d.setMonth(d.getMonth()+1);return d.toISOString();};
@@ -197,7 +197,7 @@ function activateSheet(st,plan){
   <ul class="incs-chosen">${chosen.map(c=>`<li><span>${E(c.name)}</span>${planBadge(c)}</li>`).join('')}</ul>
   <label class="field wide"><span>ملاحظة (اختيارية، تُحفظ مع الدورة)</span><input name="note" maxlength="300"></label>
   <div id="incs-error" class="form-error" role="alert" tabindex="-1"></div></form></div>
-  <footer class="sheet-footer">${button('تراجع','close','','secondary')}<button type="submit" form="incs-activate-form" class="button primary">${icon('play')}<span>ابدأ الدورة الآن</span></button></footer>`;
+  <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" form="incs-activate-form" class="button primary">${icon('play')}<span>ابدأ الدورة الآن</span></button></footer>`;
 }
 
 // ---- Controller ----

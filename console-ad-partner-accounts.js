@@ -90,7 +90,7 @@ function agencies(doc) {
       ${invites.length ? `<h4>الدعوات</h4><ul class="ap-people">${invites.map((i) => `<li><bdi dir="ltr">${E(i.email)}</bdi>${tag(...(INVITES[i.status] || INVITES.pending))}
         <small class="muted">تنتهي ${E(date(i.expires_at))}</small><span class="ap-row-actions">
         <button type="button" class="button text" data-ap-act="reissue" data-ap-id="${E(i.id)}">${icon('copy')}<span>إعادة إصدار ونسخ</span></button>
-        ${i.status === 'pending' ? `<button type="button" class="button text danger" data-ap-act="revoke_invite" data-ap-id="${E(i.id)}">إلغاء</button>` : ''}</span></li>`).join('')}</ul>` : ''}
+        ${i.status === 'pending' ? `<button type="button" class="button text danger" data-ap-act="revoke_invite" data-ap-id="${E(i.id)}">إلغاء الدعوة</button>` : ''}</span></li>`).join('')}</ul>` : ''}
       <div class="ap-card-actions"><button type="button" class="button secondary" data-ap-act="invite" data-ap-id="${E(p.id)}">${icon('plus')}<span>دعوة ممثل</span></button>
         <button type="button" class="button text${p.status === 'active' ? ' danger' : ''}" data-ap-act="${p.status === 'active' ? 'suspend_partner' : 'restore_partner'}" data-ap-id="${E(p.id)}">
           ${p.status === 'active' ? 'تعليق الجهة' : 'استعادة الجهة'}</button></div></article>`;

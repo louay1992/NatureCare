@@ -166,7 +166,7 @@ window.supabase={createClient:()=>({
   await openCreate();
   await sheet.locator('#editor [name=role]').selectOption('supervisor');
   assert.match(await sheet.locator('#editor').textContent(),/حدّد حدود ربح المشرفة في قواعد النظام قبل إنشاء الحساب/,'the form tells the administrator to set the limits first');
-  await sheet.getByRole('button',{name:'إلغاء'}).first().click();
+  await sheet.getByRole('button',{name:'رجوع'}).first().click();
   await page.locator('#confirm [data-action="confirm-yes"]').click();
   await sheet.locator('#editor').waitFor({state:'hidden'});
 
@@ -237,7 +237,7 @@ window.supabase={createClient:()=>({
   // 6b) Mistakes are explained, never leave a half-made account, and the same form can be corrected and sent again.
   const users=async()=>Number((await sql('select count(*)::int c from auth.users'))[0].c);
   const formError=async()=>{await page.waitForFunction(()=>document.querySelector('#form-error')?.textContent.trim());return sheet.locator('#form-error').textContent();};
-  const leave=async()=>{await sheet.getByRole('button',{name:'إلغاء'}).first().click();await page.locator('#confirm [data-action="confirm-yes"]').click();await sheet.locator('#editor').waitFor({state:'hidden'});};
+  const leave=async()=>{await sheet.getByRole('button',{name:'رجوع'}).first().click();await page.locator('#confirm [data-action="confirm-yes"]').click();await sheet.locator('#editor').waitFor({state:'hidden'});};
   const baseline=await users();
   // a phone number that already belongs to an account
   await openCreate();form=sheet.locator('#editor');

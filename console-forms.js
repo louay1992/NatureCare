@@ -266,7 +266,7 @@ export function editForm(kind,id,d){
    +check('published','نشر المنتج في تطبيق المسوّقة',r.app_published);
   note='تُحتسب النقاط لكل قطعة عند تسليم طلب المسوّقة. أدخل صفراً للدور الذي لا يحصل على نقاط.';
  }
- return sheetHead(title)+`<form id="editor" data-kind="${kind}" data-id="${E(id||'')}"><div class="sheet-body"><div class="form-grid">${body}</div><p class="info-note">${icon('shield-check')}${E(note)}</p><div id="form-error" class="form-error" role="alert"></div></div><footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>${kind==='new-product'?'حفظ المنتج':kind==='payment'?'تأكيد استلام الدفعة':kind==='order-restore-captain'?'استرجاع وإعادة إسناد':'حفظ التغييرات'}</span></button></footer></form>`;
+ return sheetHead(title)+`<form id="editor" data-kind="${kind}" data-id="${E(id||'')}"><div class="sheet-body"><div class="form-grid">${body}</div><p class="info-note">${icon('shield-check')}${E(note)}</p><div id="form-error" class="form-error" role="alert"></div></div><footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" class="button ${kind==='supply-cancel'?'danger':'primary'}">${icon(kind==='supply-cancel'?'x':'check')}<span>${kind==='supply-cancel'?'إلغاء طلب التوريد':kind==='new-product'?'حفظ المنتج':kind==='payment'?'تأكيد استلام الدفعة':kind==='order-restore-captain'?'استرجاع وإعادة إسناد':'حفظ التغييرات'}</span></button></footer></form>`;
 }
 function priceRequestBlock(o,d){
   const r=(d.priceRequests||[]).find(x=>x.order_id===o.id),decision=priceDecision(o,r);

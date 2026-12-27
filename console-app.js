@@ -2692,7 +2692,7 @@ function appearance(){
  if(sheet.open&&dirty)return;
  editor=null;dirty=false;
  openSheet(sheetHead('تخصيص اللوحة','تفضيلات شخصية لهذا الحساب على هذا المتصفح.')+
-  `<form id="appearance-form">${presentationForm(displayPrefs,icon)}<footer class="sheet-footer">${button('إلغاء','close','','secondary')}<button type="submit" class="button primary">تطبيق المظهر</button></footer></form>`);
+  `<form id="appearance-form">${presentationForm(displayPrefs,icon)}<footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" class="button primary">تطبيق المظهر</button></footer></form>`);
  const form=$('appearance-form');
  form.addEventListener('change',()=>applyStyle(Object.fromEntries(new FormData(form))));
  // Preview affects presentation only. Cancel and Escape restore the last saved choice.
@@ -3183,7 +3183,7 @@ async function inventoryFile(id,file){
    '<div class="sheet-body table-scroll"><table><thead><tr><th>المنتج</th><th>الموجود</th><th>بعد الجرد</th></tr></thead><tbody>'+
    changes.map(r=>`<tr><td>${E(r.name)}</td><td>${r.expected}</td><td>${r.qty}</td></tr>`).join('')+
    '</tbody></table><p id="stock-import-error" class="form-error" role="alert"></p></div><footer class="sheet-footer">'+
-   button('إلغاء','close','','secondary')+'<button type="button" class="button primary" id="apply-stock">اعتماد الجرد</button></footer>');
+   button('رجوع','close','','secondary')+'<button type="button" class="button primary" id="apply-stock">اعتماد الجرد</button></footer>');
   $('apply-stock').onclick=async event=>{
    if(busy||!valid())return;
    const submit=event.currentTarget;busy=true;submit.disabled=true;

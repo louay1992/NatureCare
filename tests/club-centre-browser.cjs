@@ -246,7 +246,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await toast.getByText('«حقيبة عرض المنتجات» معروض الآن في المتجر.',{exact:true}).waitFor();
   assert.equal((await calls(page,'marketer_rewards')).at(-1).active,true);
   await club.locator('.club-offer[data-offer="r4"] summary').click();await club.locator('.club-offer[data-offer="r4"]').getByRole('button',{name:'أرشفة العرض'}).click();
-  await confirm.getByRole('heading',{name:'أرشفة «جلسة تصوير للمنتجات»؟'}).waitFor();await confirm.getByRole('button',{name:'الإبقاء عليه',exact:true}).click();
+  await confirm.getByRole('heading',{name:'أرشفة «جلسة تصوير للمنتجات»؟'}).waitFor();await confirm.getByRole('button',{name:'رجوع',exact:true}).click();
   assert.equal((await calls(page,'marketer_rewards')).at(-1).id,'r3','keeping it changes nothing');
   await club.locator('.club-offer[data-offer="r4"] summary').click();await club.locator('.club-offer[data-offer="r4"]').getByRole('button',{name:'أرشفة العرض'}).click();await confirm.getByRole('button',{name:'أرشفة العرض',exact:true}).click();
   await toast.getByText('أُرشف «جلسة تصوير للمنتجات» واختفى من متجر المسوّقات.',{exact:true}).waitFor();assert.deepEqual((await calls(page,'admin_club_archive_reward')).at(-1),{p_id:'r4',p_archived:true});
@@ -281,7 +281,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await c2.getByRole('button',{name:'تجهيز',exact:true}).click();assert.equal(await club.locator('.club-claim-panel').count(),1,'one claim open at a time');
   await c2.getByText('لا يوجد عنوان استلام لهذا الطلب. أدخلي بيانات المستلمة قبل التجهيز.',{exact:true}).waitFor();
   await c2.getByRole('button',{name:'إلغاء ورد النقاط',exact:true}).click();
-  await confirm.getByRole('heading',{name:'إلغاء طلب #901؟'}).waitFor();await confirm.getByRole('button',{name:'الإبقاء على الطلب',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog.club-confirm').open);
+  await confirm.getByRole('heading',{name:'إلغاء طلب #901؟'}).waitFor();await confirm.getByRole('button',{name:'رجوع',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog.club-confirm').open);
   assert.equal((await calls(page,'club_reward_action')).length,1,'keeping the claim sends nothing');
   await club.getByRole('searchbox',{name:'بحث في الطلبات'}).fill('0944');
   await page.waitForFunction(()=>document.querySelectorAll('article.club-claim').length===1);await club.locator('article[data-claim="claim-3"]').waitFor();
@@ -338,7 +338,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   if(!shots)await page.waitForTimeout(460);
   await drawer.getByRole('button',{name:'تم',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog.club-drawer').open);
   await club.locator('li[data-voucher="nv0"]').waitFor();
-  await club.locator('li[data-voucher="v3"]').getByRole('button',{name:'إلغاء',exact:true}).click();
+  await club.locator('li[data-voucher="v3"]').getByRole('button',{name:'إلغاء القسيمة',exact:true}).click();
   await confirm.getByRole('heading',{name:'إلغاء القسيمة NC-91AA-3C0D؟'}).waitFor();
   await confirm.getByRole('button',{name:'إلغاء القسيمة NC-91AA-3C0D',exact:true}).click();
   await confirm.locator('.club-field-error').waitFor();
@@ -406,7 +406,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await club.getByText('أسبوع الورد',{exact:true}).waitFor();
   await shot(page,'13-campaigns-1440');
   await tab(club,'الأهداف').click();await club.getByRole('button',{name:'هدف جديد',exact:true}).click();
-  await club.getByRole('list',{name:'خطوات إنشاء الهدف'}).waitFor();await club.getByRole('button',{name:'إلغاء',exact:true}).click();
+  await club.getByRole('list',{name:'خطوات إنشاء الهدف'}).waitFor();await club.getByRole('button',{name:'رجوع',exact:true}).click();
   await club.getByRole('button',{name:'هدف جديد',exact:true}).waitFor();
   await club.getByText('NC-7A2F-19C4 · ليلى حداد',{exact:true}).waitFor();
   await shot(page,'14-goals-1440');
