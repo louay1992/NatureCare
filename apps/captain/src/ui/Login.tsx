@@ -11,11 +11,12 @@ import {
   Pressable,
   Keyboard,
   KeyboardAvoidingView,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text, Icon, Button, useTheme, useMotion } from "./primitives";
-import { BrandImage } from "../services/branding";
+import { AnimatedLogo } from "./AnimatedLogo";
 import { FocusGlow } from "@naturecare/ui";
 export function Login({
   busy,
@@ -28,11 +29,13 @@ export function Login({
 }) {
   const [training,setTraining]=useState(false);
   const { colors, s } = useTheme();
+  const {height}=useWindowDimensions();
   const [phone, setPhone] = useState(""),
     [password, setPassword] = useState(""),
     [visible, setVisible] = useState(false),
     [keyboardOpen, setKeyboardOpen] = useState(false),
     [focused, setFocused] = useState<"phone" | "password" | null>(null);
+  const logoSize=keyboardOpen ? 82 : Math.min(196, Math.max(108, Math.round(height*.21)));
   const shake = useAnimatedValue(0);
   const scroll = useRef<React.ElementRef<typeof ScrollView>>(null);
   const passwordInput = useRef<React.ElementRef<typeof TextInput>>(null);
@@ -109,7 +112,7 @@ export function Login({
           <View
             style={{
               flex: 1,
-              minHeight: keyboardOpen ? 148 : 300,
+              minHeight: keyboardOpen ? 132 : 214,
               alignItems: "center",
               justifyContent: "center",
               padding: keyboardOpen ? 10 : 24,
@@ -127,15 +130,7 @@ export function Login({
                 ],
               }}
             >
-              <BrandImage
-                accessibilityLabel="دراجة توصيل NatureCare"
-                resizeMode="contain"
-                style={{
-                  width: keyboardOpen ? 96 : 220,
-                  height: keyboardOpen ? 96 : 220,
-                  borderRadius: keyboardOpen ? 22 : 44,
-                }}
-              />
+              <AnimatedLogo size={logoSize} once="login-screen" label="دراجة توصيل NatureCare" />
             </Animated.View>
             <Text
               style={{

@@ -47,6 +47,27 @@ export const paged = (model,table) => `<div class="paged${model.loading?' is-loa
 // A captain warehouse with low or empty products offers a transfer draft from the main warehouse for exactly those.
 const lowTransfer = (w,style='secondary') => !w.main&&Number(w.low)>0?button('مناقلة للمنخفض','transfer-low',w.id,style,'truck'):'';
 
+// A second, explicit action only for turning off an in-progress count.
+// Never show a guessed setting to an older server or expose a write to readers.
+export function quickCountPanel(s) {
+  const q = s.data?.stockAttention?.quick_count, st = s.stock;
+  if (typeof q?.enabled !== 'boolean' || !Number.isSafeInteger(q.revision)) return '';
+  const writable = !s.scoped || s.permissions?.get('stock') === 'write';
+  const ask = q.enabled && st.confirmQuick === q.revision;
+  const caption = ask
+    ? 'سيُغلق العدّ الجاري ويختفي من تطبيق جميع الكباتن. يمكنهم استئناف المسودة في الجلسة نفسها عند إعادة التفعيل.'
+    : 'يعدّ الكابتن الموجود فعلاً ويراجع الفروقات دون تغيير رصيد المخزون.';
+  const state = badge(q.enabled ? 'متاح للكباتن' : 'مخفي عن الكباتن', q.enabled ? 'green' : 'gray');
+  const controls = !writable ? '' : st.savingQuick
+    ? '<span role="status">جارٍ حفظ الإعداد…</span>'
+    : ask ? button('تأكيد الإيقاف','inventory-quick-save',q.revision,'primary','pause') + button('تراجع','inventory-quick-cancel','','text')
+    : q.enabled ? button('إيقاف وإخفاء','inventory-quick-ask',q.revision,'secondary','pause')
+      : button('تفعيل وإظهار','inventory-quick-save',q.revision,'primary','eye');
+  return `<section class="panel" aria-label="العدّ السريع" aria-busy="${!!st.savingQuick}">
+    ${panelHead('العدّ السريع للكباتن',caption,`<div class="button-row wrap">${state}${controls}</div>`)}
+    ${st.quickError ? `<p class="info-note" role="alert">${E(st.quickError)}</p>` : ''}</section>`;
+}
+
 function warehouseDirectory(s) {
   const stock = s.stock;
   if (stock.error) return inventoryError(stock.error,'inventory-retry');
@@ -76,7 +97,7 @@ export function movementTable(data,offset,action='inventory-move-page',model={})
 
 export function warehouseWorkspace(s) {
   const st = s.stock;
-  if (!st.warehouse) return supplyPanel(s)+warehouseDirectory(s);
+  if (!st.warehouse) return quickCountPanel(s)+supplyPanel(s)+warehouseDirectory(s);
   const w = st.warehouses?.find(row=>row.id===st.warehouse) || s.data.warehouses.find(row=>row.id===st.warehouse);
   if (!w) return st.error?inventoryError(st.error,'inventory-retry'):'<p role="status">جارٍ تحميل المستودع…</p>';
   const header = `<section class="panel warehouse-profile"><div>
