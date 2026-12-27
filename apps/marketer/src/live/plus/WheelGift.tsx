@@ -10,7 +10,7 @@ import { Txt } from "../../design/kit";
 import { useAppActive } from "../../design/icons/runtime";
 import { useReducedMotionSetting } from "../../design/motion";
 import { useSound } from "../../sound/SoundProvider";
-import { gold, s } from "./WheelStage";
+import { useWheelColors } from "./WheelStage";
 
 const shine = "#FFF7CA";
 const star = "M0 -12 Q1 -1 9 0 Q1 1 0 12 Q-1 1 -9 0 Q-1 -1 0 -12";
@@ -26,6 +26,7 @@ function Paint({id,colors,down=false}:{id:string;colors:string[];down?:boolean})
 
 // All layers share one coordinate system. The lid, halo and burst move independently.
 function Chest({part}:{part:"lid"|"base"|"burst"|"stage"}) {
+  const { gold } = useWheelColors();
   const id="gift"+useId().replace(/[^a-z0-9]/gi,"");
   const fill=(key:string)=>"url(#"+id+key+")";
   return <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 360 300" aria-hidden>
@@ -103,6 +104,7 @@ function Chest({part}:{part:"lid"|"base"|"burst"|"stage"}) {
 export function WheelGift({choice,draw,disabled,onOpen,onSettled,skip,sound}:{
   choice:boolean;draw?:string;disabled:boolean;onOpen:()=>void;onSettled:()=>void;skip:boolean;sound:boolean;
 }){
+  const { s, gold } = useWheelColors();
   const [width,setWidth]=useState(300);
   const reduced=useReducedMotionSetting();
   const active=useAppActive();

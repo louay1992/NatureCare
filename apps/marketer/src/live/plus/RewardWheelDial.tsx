@@ -4,6 +4,7 @@ import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, u
 import { scheduleOnRN } from "react-native-worklets";
 import { LANDING_GRACE, landFade } from "@naturecare/ui/src/readableFade";
 import { WheelMedallion } from "./WheelMedallion";
+import { usePalette } from "../../design/Theme";
 import { Txt } from "../../design/kit";
 import { maskMoney } from "../storefront/club";
 import { ActionPressable } from "../../design/ActionPressable";
@@ -33,6 +34,7 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, season = "
   sound?: boolean;
   onSettled: () => void;
 }) {
+  const c = usePalette();
   const [reading,read]=useState<{id:string;index:number}>();
   const stop=useSharedValue(0);
   const reduced = useReducedMotionSetting();
@@ -164,7 +166,7 @@ export function RewardWheelDial({ prizes, draw, skip, hidden = false, season = "
       </View>
     </ActionPressable>
   </View>
-  {moving && <Txt testID="wheel-pointer-reading" kind="small" style={{textAlign:"center",color:"#FFF4CA",marginTop:6}}>
+  {moving && <Txt testID="wheel-pointer-reading" kind="small" style={{textAlign:"center",color:c.heroAccent,marginTop:6}}>
     {sector ? maskMoney(sector.prize.label,hidden)+" · "+wheelPercent(sector.percent) : "القرص يدور…"}
   </Txt>}</>;
 }
