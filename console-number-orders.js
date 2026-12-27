@@ -8,6 +8,8 @@ import {normalizeSyrianMobileInput,validateSyrianMobile} from './syrian-mobile.j
 
 /** How the server counts: an order is on its way until it is one of these. */
 export const CLOSED=new Set(['delivered','returned','cancelled']);
+/** The same as a filter of the orders' list; «followup» has the states that are neither (order_status_sql, 20261224010000). */
+export const COMING=['new','assigned','in_delivery','followup'];
 export const NUMBER_SAYS={asking:'جارٍ قراءة طلبات الرقم…',failed:'تعذّرت قراءة طلبات الرقم.',first:'أول طلب بهذا الرقم'};
 const others=n=>counted(n,'طلب','آخر',{bare:true});
 /** «6 طلبات أخرى بهذا الرقم». «Other», not «earlier»: the order on the screen may be an old one with newer orders after it. */
@@ -28,6 +30,7 @@ export function otherOrders(her,here=null){
  return {...n,total:n.coming+n.delivered+n.returned+n.cancelled,rows:[...left.filter(o=>!CLOSED.has(o.status)),...left.filter(o=>CLOSED.has(o.status))]};
 }
 
+const showThem=n=>n===1?'عرضه':n===2?'عرضهما':'عرضها كلها';
 const quiet=(sign,body,says=true)=>`<div class="number-orders is-quiet"${says?' data-says':''}>${icon(sign)}${body}</div>`;
 const all=phone=>button('كل طلبات الرقم','number-orders-all',phone,'secondary','list');
 // The answer names no captain, so a new order is «جديد» here and never «بلا كابتن».
@@ -46,7 +49,7 @@ function record(her,here,phone,{open,order,opening}){
  return `<div class="number-orders" data-says><button type="button" class="number-orders-line" data-action="number-orders-toggle" data-value="${E(here.id)}" aria-expanded="${open}" aria-controls="number-orders-body">${icon('clock-counter-clockwise')}<span><b>${ordersOfNumber(n.total)}</b><small>${n.coming?coming(n.coming===n.total):''}${ended?`<span>${ended}</span>`:''}</small></span>${icon('caret-down')}</button>
   <div class="number-orders-body" id="number-orders-body"${open?'':' hidden'}>${
    // Only her last five orders come with the answer: one on its way that is older has a way of its own.
-   n.coming>shown?`<p class="number-orders-hidden">${coming(false)}${button('عرضها كلها','number-orders-all',phone,'text')}</p>`:''}${n.rows.map(orderRow).join('')}
+   n.coming>shown?`<p class="number-orders-hidden">${coming(false)}${button(showThem(n.coming),'number-orders-coming',phone,'text')}</p>`:''}${n.rows.map(o=>orderRow(o,opening)).join('')}
    ${her.first_order_at?`<p class="number-orders-since">أول طلب بهذا الرقم في ${E(longDate(her.first_order_at))}</p>`:''}
    <div class="number-orders-foot">${all(phone)}${button('طلب جديد بالرقم','number-orders-new',phone,'secondary','plus')}</div></div></div>`;
 }
@@ -131,9 +134,9 @@ export function numberOrders(sheet,{may,offered,ask}){
    box.classList.toggle('is-moving',moves);line.setAttribute('aria-expanded',String(open));box.querySelector('.number-orders-body').hidden=!open;
    drawn.set(at,view(at,searchable(at.dataset.phone)));
   },
-  /** What is needed to open the same order again as it was left, and the way back to it. */
-  left(){const at=place(),phone=at&&searchable(at.dataset.phone);return at?{id:here(at).id,open:opened.has(here(at).id),phone,entry:heard.get(phone)}:null;},
-  back(was){if(!was)return;if(was.open)opened.add(was.id);if(was.phone&&was.entry)heard.set(was.phone,was.entry);},
+  /** What is needed to open the same orders again as they were left, and the way back to it. */
+  left:()=>({heard:[...heard],opened:[...opened]}),
+  back(was){for(const [phone,entry] of was.heard)heard.set(phone,entry);for(const id of was.opened)opened.add(id);},
   /** The window closed, or the session ended: nothing of a customer waits here for the next order. */
   forget(){heard.clear();opened.clear();asked=opening='';clearTimeout(timer);timer=null;}
  };

@@ -151,6 +151,9 @@ html[data-nc-style] #sheet .number-orders-since { margin: 0; padding: 10px 12px 
 @media (prefers-reduced-motion: reduce) { .number-orders-line { transition: none; } .number-orders-line:active { transform: none; } }
 html:is([data-nc-motion=reduce], [data-motion=reduced]) .number-orders-line { transition: none; }
 html:is([data-nc-motion=reduce], [data-motion=reduced]) .number-orders-line:active { transform: none; }
+/* The list of the number («كل طلبات الرقم») starts with the way back to the order it was opened from. */
+.orders-back { padding: 2px 8px; border-block-end: 1px solid var(--nc-border); }
+.orders-back > .button { min-block-size: 44px; gap: 6px; }
 /* The line says how many orders she received: the note that said so is not there a second time. */
 .order-sheet:has(.number-orders[data-says]) > .trusted-note { display: none; }
 /* Who earns what is folded at the end. */

@@ -280,7 +280,9 @@ export function ordersPage(s){
    ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ لكل النتائج <b class="amount">${st.loading||st.pageError||res.amount==null||!Number.isFinite(Number(res.amount))?'—':M(res.amount)}</b>`,
     pending:st.loading?st.paging:null,error:st.pageError,failed:st.failed,sizes:PAGE_SIZES,compact:compact()})}`;
  }
- return `<section class="panel orders-panel">${bar}${chipRow}${body}</section>`;
+ // The orders of one number (openNumberList, console-app.js) lead back to the order they were opened from.
+ const way=st.from?`<div class="orders-back">${button(`العودة إلى الطلب #${st.from}`,'number-orders-back','','text','arrow-right')}</div>`:'';
+ return `<section class="panel orders-panel">${way}${bar}${chipRow}${body}</section>`;
 }
 
 // ---- One order in full ----

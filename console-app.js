@@ -4,7 +4,7 @@ import {askAsTyped,askPeople,plainTyped,searchNumber} from './console-search.js'
 import {freshenPostponed,postponedSaid} from './console-postponed.js';
 import {closeContacts,contactLine,watchContacts} from './console-contact.js';
 import {watchOrderPage} from './console-order-page.js';
-import {numberOrders} from './console-number-orders.js';
+import {COMING,numberOrders} from './console-number-orders.js';
 import {mountWorkHome} from './console-daily-home.js';
 import {preferredRoute} from './console-daily-nav.js';
 import {bindUserProfile} from './console-daily-profile.js';
@@ -862,19 +862,30 @@ function applyDirectoryView(route,filters){
 }
 // The filters change only once the way is clear: a no to the leave question leaves the list as it was.
 // A second list of orders stands over hers for a while: the orders of one number (openNumberList, below). Each waits with its
-// filters, its page and its rows while the other is on screen, under its key in the history; hers has none.
+// filters, its page and its rows while the other is on screen, under its key in the history; hers has none. It is over once it is
+// no longer searched by its number (toOwnList).
 const orderLists=new Map();
 function showList(key=null){
  const o=state.orders,was=o.list||null;if(was===key)return;
  orderLists.set(was,{...orderLists.get(was),filters:o.filters,offset:o.offset,result:o.result});
  // An answer on its way, or a search still being typed, belongs to the list that is left.
  ++ordersRead;clearTimeout(ordersTimer);
- const {filters,offset,result}=orderLists.get(key);
- Object.assign(o,{list:key,filters,offset,result,loading:false,error:'',paging:null,pageError:'',failed:null,popover:null});
+ const {filters,offset,result,from}=orderLists.get(key);
+ Object.assign(o,{list:key,from:from?.no||'',filters,offset,result,loading:false,error:'',paging:null,pageError:'',failed:null,popover:null});
 }
 // Where the page stood is kept for each of them.
 const listPlace=(route=state.route)=>route==='orders'&&state.orders.list?'orders '+state.orders.list:route;
 const listOf=(route,st)=>route==='orders'&&orderLists.has(st?.list)?st.list:null;
+// Back to her own list, with what she chose on the way out of the number's (`change`), which is hers from then on.
+function toOwnList(change=null){
+ const typing=document.activeElement,search=typing?.dataset?.orderFilter==='search',caret=search&&typing.selectionStart;
+ void navigate('orders',{},{motion:search?'none':'back',ready(){
+  if(!change)return;const o=state.orders;o.filters={...o.filters,...change};o.offset=0;rememberOrderFilters(o.filters,preferenceKey);
+ }});
+ // The caret stays in the search that is being typed.
+ if(search){const field=document.querySelector('#page [data-order-filter=search]');field?.focus({preventScroll:true});field?.setSelectionRange(caret,caret);}
+}
+const leavesNumber=next=>state.orders.list&&'search' in next&&next.search.trim()!==orderLists.get(state.orders.list).number;
 function openOrders(filter){return navigate('orders',{},{ready(){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}});}
 // The other numbers of the home page do the same: a clean search, and that number's own filter alone.
 function openCatalogue({tab='products',...filter}={}){return navigate('catalogue',{},{ready(){Object.assign(state.catalogue,{tab,selected:[],filters:{...blankCatalogue().filters,...filter}});}});}
@@ -922,14 +933,16 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
  if(!canRead(route)){route=routeFromHash('');if(route===prev&&state.routes){history.replaceState(null,'','#'+route);return;}}
  // A record's history steps are dropped before the new section is added (the dialog's close event comes too late, after the push).
  if(sheetDepth>0){if(!opts.fromHistory)nav.rewind(sheetDepth);sheetDepth=0;sheetStack=[];}
- if(state.scoped){
+ // From one list of the orders to the other, what an account with some of the sections read for «الطلبات» stays as well.
+ const lists=route===prev&&state.loaded&&!!opts.left&&opts.left!==listPlace();
+ if(state.scoped&&!lists){
   if(sheet.open)sheet.close();
   nav.leave(opts.left||prev);state.route=route;state.query='';state.filters=filters;state.loaded=false;state.data=blankData();
   document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);
   nav.commit(route,opts);entering=refreshScoped();if((opts.left||prev)!==listPlace())enterSection(opts.motion||(opts.fromHistory?'back':'forward'));$('main')?.focus({preventScroll:true});nav.arrive(listPlace(),!!opts.restore);
   return;
  }
- if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(opts.left||prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if((opts.left||prev)!==listPlace())enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(listPlace(),!!opts.restore);
+ if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(opts.left||prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if((opts.left||prev)!==listPlace()&&opts.motion!=='none')enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(listPlace(),!!opts.restore);
  // A narrow read after a write left the rest of the dashboard as it was: the new section catches up in full (its own
  // reads above stay its own).
  if(catchUpOnArrival(prev,route,{stale:bootStale,loaded:state.loaded,isOwner:state.isOwner}))void refresh({directory:false});}
@@ -994,7 +1007,7 @@ for(const type of ['click','change','input'])document.addEventListener(type,e=>{
 // Beside its list on a desktop, or in a step of a record, a form with typed text is replaced by the next press: that press
 // waits for the leave question, and goes on after a yes. What only changes the list (LIST_ONLY) leaves the form alone.
 const LIST_ONLY=/^(popover-close|refresh|menu|sidebar-toggle|search|search-close|route|exchanges|express-panel|order-(status|stale|view|view-menu|filter-clear|filters-reset)|orders-(page|reload|export)|cat-(status|view|one|select-none|products-page|filters-reset)|(offer-filters|team|incs)-reset|inc-group|[a-z-]+-(tab|page|refresh|reload|clear|retry))$/;
-const STEP_AWAY=new Set(['order','number-order','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
+const STEP_AWAY=new Set(['order','number-order','number-orders-back','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
 // A press that must wait: another save is on its way, or the last refresh failed and the screen may show what has changed
 // since. It says which, with the refresh beside it, and answers true; the silent return looked like a broken button.
 const NEEDS_DATA=new Set(['assign','order-act','price-decide','order-edit-decide','earn-wd','order-new','number-orders-new','order-quote','order-gift','transfer-new','transfer-low','export-inventory','replace-editor']);
@@ -1081,6 +1094,7 @@ async function loadOrderLeaders(){
  try{const options=await backend.teamFilters();if(snapshot===generation&&options&&!Array.isArray(options)){state.orders.leaders=options;paintOrders();}}catch{}
 }
 function setOrderFilters(next,{debounce=false}={}){
+ if(leavesNumber(next)){toOwnList(next);return;}
  const o=state.orders;o.filters={...o.filters,...next};o.offset=0;if(!o.list)rememberOrderFilters(o.filters,preferenceKey);clearTimeout(ordersTimer);
  if(debounce)ordersTimer=setTimeout(()=>void loadOrders(),350);else void loadOrders();
 }
@@ -1088,7 +1102,8 @@ function setOrderFilters(next,{debounce=false}={}){
 // button of the filters.
 function clearChip(pressed,next){
  const chips=()=>[...document.querySelectorAll('#page .filter-chips [data-action=order-filter-clear]')],at=chips().indexOf(pressed);
- setOrderFilters(next);
+ // The number's list has nothing left to show without its number: hers comes back as she left it.
+ if(leavesNumber(next))toOwnList();else setOrderFilters(next);
  const left=chips();(left[at]||left.at(-1)||document.querySelector('#page [data-popover=filters]>summary'))?.focus({preventScroll:true});
 }
 const STATUS_ROUTES={all:[],waiting:['waiting'],pricing:['pricing'],followup:['followup']};
@@ -2554,26 +2569,32 @@ function leftOrder(){
   return {id,order,no:order?.order_no||'',route:state.route,top:sheet.scrollTop,line:numberLine.left(),under:sheetStack.filter(x=>x.record)};
 }
 /** «كل طلبات الرقم»: a list over hers, with its own entry in the history. Her filters are neither changed nor written over, and
-    back returns to where she was with the same order open. */
-async function openNumberList(number){
-  const from=sheet.open&&currentRecord?.kind==='order'?{id:currentRecord.id,top:sheet.scrollTop,line:numberLine.left()}:null;
+    back returns to where she was with the same order open. `statuses`: only the orders in these states. */
+async function openNumberList(number,statuses=[]){
+  const from=leftOrder(),filters={...blankOrderFilters(),search:number,statuses};
   if(!await clearWay())return;
-  if(state.orders.list&&state.route==='orders'&&state.orders.filters.search===number){if(sheet.open)await closeSheet();return;}
+  if(state.orders.list&&state.route==='orders'&&!state.orders.offset&&JSON.stringify(state.orders.filters)===JSON.stringify(filters)){if(sheet.open)await closeSheet();return;}
   // The key is no word of the customer's: it stays in the history of the browser.
   const list=Date.now().toString(36);
-  orderLists.set(list,{filters:{...blankOrderFilters(),search:number},offset:0,result:null,from:from&&{...from,at:nav.position()}});
+  orderLists.set(list,{number,filters,offset:0,result:null,from:from&&{...from,at:nav.position()}});
   void navigate('orders',{},{list});
 }
-/** Back from that list, on the step it was opened from: the same order, as it was left. */
-async function reopenOrder({id,top,line}){
-  if(state.scoped&&!state.loaded){const session=generation,route=state.route;await entering;if(session!==generation||route!==state.route||!state.loaded||sheet.open)return;}
+/** The order she left (leftOrder), as it was: from the list of its number, or from a new order that she did not go on with. */
+async function reopenOrder({id,order,route,top,line,under}){
+  const here=standing();
+  if(state.scoped&&!state.loaded){await entering;if(!here()||!state.loaded||sheet.open)return;}
   clickInSheet=false;numberLine.back(line);
-  const at=()=>sheet.open&&currentRecord?.kind==='order'&&currentRecord.id===id,opening=showOrder(id);
+  // The records it was opened over come back under it, drawn as they were left; one is read again when she returns to it.
+  const levels=route===state.route?under:[],ready=()=>{
+    for(const x of levels){openSheet(x.html,{record:{...x.record,left:true}});sheet.scrollTop=x.top;clickInSheet=true;}
+  };
+  const at=()=>sheet.open&&currentRecord?.kind==='order'&&currentRecord.id===id,opening=showOrder(id,{known:order,still:here,ready});
+  if(levels.length)delete sheet.dataset.motion;
   // Its first drawing has most of the page, and the details the rest: the place is found again after each, unless she moved on.
   const watch=new AbortController();for(const sign of ['wheel','touchstart','pointerdown','keydown'])sheet.addEventListener(sign,()=>watch.abort(),{signal:watch.signal,passive:true});
   if(at())sheet.scrollTop=top;
   const shown=await opening,moved=watch.signal.aborted;watch.abort();
-  if(!shown)notify('تعذّر فتح الطلب. يمكن إعادة المحاولة.',{kind:'error'});
+  if(!shown&&here()&&!sheet.open)notify('تعذّر فتح الطلب. يمكن إعادة المحاولة.',{kind:'error'});
   else if(at()&&!moved)sheet.scrollTop=top;
 }
 /** «طلب جديد بالرقم»: the form with the number in it. An order that waits on the device for another number is asked about first. */
@@ -4042,6 +4063,8 @@ document.addEventListener('click',async e=>{
  if(a==='number-orders-retry'){numberLine.again();return;}
  if(a==='number-order'){await openNumberOrder(b,v);return;}
  if(a==='number-orders-all'){await openNumberList(v);return;}
+ if(a==='number-orders-coming'){await openNumberList(v,COMING);return;}
+ if(a==='number-orders-back'){history.go(-1-sheetDepth);return;}
  if(a==='number-orders-new'){await orderForNumber(v);return;}
  if(a==='order-note-old'){
   // Her old note joins what is written; it is not offered twice.
@@ -4126,7 +4149,7 @@ document.addEventListener('click',async e=>{
  if(a==='order-status'){const cur=new Set(state.orders.filters.statuses);if(v==='all')cur.clear();else cur.has(v)?cur.delete(v):cur.add(v);setOrderFilters({statuses:[...cur]});}
  if(a==='order-sort')setOrderFilters({sort:v});
  if(a==='order-stale')setOrderFilters({stale:!state.orders.filters.stale});
- if(a==='order-view'||a==='order-view-menu'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
+ if(a==='order-view'||a==='order-view-menu'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view)setOrderFilters({...blankOrderFilters(),sort:state.orders.filters.sort,...view[2]});}
  if(a==='order-filter-clear'){const blank=blankOrderFilters();clearChip(b,v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
  if(a==='order-filters-reset')clearChip(b,{...blankOrderFilters(),sort:state.orders.filters.sort});
  // From the toolbar's menu: the menu closes, and the focus returns to it when the desk does.
@@ -4457,7 +4480,10 @@ window.addEventListener('popstate',async e=>{
   if(target>0&&sheetInner){const back=sheetInner;sheetInner=null;sheetDepth=target;back();return;}
   if(target>0&&sheetStack.length){
    if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){nav.push({ncSheet:sheetDepth});return;}
-   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop(),left=currentRecord;sheetDepth=target;currentRecord=prev.record;sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);returnToLine(left);return;
+   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop(),left=currentRecord;sheetDepth=target;currentRecord=prev.record;sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);returnToLine(left);
+   // Drawn as it was left before a step to another list (reopenOrder): the server may know better.
+   if(currentRecord?.left){currentRecord={...currentRecord,left:false};if(currentRecord.kind==='order')void showOrder(currentRecord.id,{again:true});}
+   return;
   }
   const depth=sheetDepth;sheetDepth=0;await closeSheet();if(sheet.open){sheetDepth=depth;stay();nav.push({ncSheet:depth});return;}
   if(routeFromHash()===state.route&&listOf(state.route,st)===(state.orders.list||null))return;

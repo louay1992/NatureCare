@@ -120,7 +120,7 @@ const READ_ACTIONS = new Set([
  'inq-refresh','inq-open-product','copy-referral',
  // The orders of a number in an order: what is asked and written there is open to whoever may write the orders, whichever section
  // shows the order (console-number-orders.js).
- 'number-orders-toggle','number-orders-retry','number-orders-all','number-orders-new','number-order',
+ 'number-orders-toggle','number-orders-retry','number-orders-all','number-orders-coming','number-orders-new','number-orders-back','number-order',
  'pf-compare','pf-columns','pf-apply','pf-refresh','pf-clear','pf-period','pf-save-view','pf-restore','pf-tab','pf-prev','pf-next','pf-excel','pf-print',
 ]);
 
