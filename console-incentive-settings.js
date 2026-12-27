@@ -101,8 +101,10 @@ function planPanel(st,plan){
  const inside=`<div class="padded">${!plan.pays?`<p class="incs-warn" role="status">${icon('warning-circle')}<span>الجدول بلا مبالغ بعد. يلزم ضبط الخطة قبل تفعيل الحوافز لأي كابتن.</span></p>`:''}
   ${scale(plan.tiers)}${ladder(plan.tiers,cur)}
   <dl class="transfer-facts incs-facts"><div><dt>مهلة التوصيل</dt><dd>${counted(plan.sla_hours,'ساعة')}</dd></div><div><dt>مدة الدورة</dt><dd>شهر من لحظة التفعيل</dd></div>${plan.updated_at?`<div><dt>آخر تعديل</dt><dd>${E((plan.updated_by||'')+' · '+date(plan.updated_at))}</dd></div>`:''}</dl></div>`;
- // A phone keeps the plan to one line above the captains; it unfolds with its tiers.
- if(compact())return `<section class="panel incs-plan" aria-labelledby="incs-plan-title"><details class="incs-plan-fold"><summary><span><b id="incs-plan-title">الخطة العامة</b><small>${plan.pays?E(planLine(plan)):'بلا مبالغ بعد. يلزم ضبطها قبل التفعيل.'}</small></span>${icon('caret-down')}</summary>${inside}</details>${can?button('تعديل الخطة','incs-edit','','secondary icon-button','pencil-simple'):''}</section>`;
+ // A phone keeps the plan to one line above the captains; it unfolds with its tiers, and stays so while the list under it
+ // is drawn again: the page on screen says so.
+ const opened=globalThis.document?.querySelector('.incs-plan-fold[open]')?' open':'';
+ if(compact())return `<section class="panel incs-plan" aria-labelledby="incs-plan-title"><details class="incs-plan-fold"${opened}><summary><span><b id="incs-plan-title">الخطة العامة</b><small>${plan.pays?E(planLine(plan)):'بلا مبالغ بعد. يلزم ضبطها قبل التفعيل.'}</small></span>${icon('caret-down')}</summary>${inside}</details>${can?button('تعديل الخطة','incs-edit','','secondary icon-button','pencil-simple'):''}</section>`;
  return `<section class="panel incs-plan" aria-labelledby="incs-plan-title">${panelHead('الخطة العامة','تسري على كل كابتن ليست له خطة خاصة. الحافز = حافز الباقة النهائية × الطلبات المسلَّمة في الدورة + حافزها الإضافي مرة واحدة.',can?button('تعديل الخطة','incs-edit','','primary','pencil-simple'):'')}
   ${inside}</section>`;
 }
