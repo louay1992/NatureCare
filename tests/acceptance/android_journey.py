@@ -1212,15 +1212,25 @@ def _():
         tap("إغلاق", exact=True)
     tap("حسابي", exact=True)
     scroll_to("NatureCare Plus")
-    tap("NatureCare Plus")
+    tap_clickable("NatureCare Plus")
     if visible("أزهر مستوى جديد", timeout=10):
         tap("متابعة", exact=True)
         wait_gone("شاركي إنجازك")
     find("NatureCare Plus", exact=True, timeout=30)
-    scroll_to("قرص الجوائز")
-    tap("قرص الجوائز")
-    find("اختبار كتابة الجوائز", exact=True)
-    dial = next(n for n in nodes(dump()) if n.get("resource-id") == "reward-wheel-dial" and on_screen(n))
+    # The campaign title also appears in the activity banner. The sheet must
+    # show its own Arabic title and its actual native dial in the SAME frame.
+    def open_wheel():
+        tap_clickable("قرص الجوائز")
+        end = time.time() + 30
+        while time.time() < end:
+            screen = list(nodes(dump()))
+            dial = next((n for n in screen if n.get("resource-id") == "reward-wheel-dial" and on_screen(n)), None)
+            if dial is not None and any("اختبار كتابة الجوائز" in (n.get("text"), n.get("content-desc")) and on_screen(n) for n in screen):
+                return dial
+            time.sleep(0.4)
+        raise AssertionError("Native wheel and campaign title must be visible together")
+
+    dial = open_wheel()
     assert on_screen(dial), "The actual React Native wheel must be on screen"
     left, top, right, bottom = map(int, re.findall(r"\d+", dial.get("bounds")))
     assert abs((right - left) - (bottom - top)) <= 2, "The SVG and native labels require a square dial: " + dial.get("bounds")
@@ -1238,15 +1248,21 @@ def _():
     # missing title or a return to the launcher remains a failure, never retried.
     for cycle in range(1, 4):
         tap("إغلاق", exact=True)
-        wait_gone("اختبار كتابة الجوائز")
+        end = time.time() + 30
+        while time.time() < end:
+            screen = list(nodes(dump()))
+            if screen and not any(n.get("resource-id") == "reward-wheel-dial" for n in screen):
+                break
+            time.sleep(0.4)
+        else:
+            raise AssertionError("Native wheel is still mounted after dismissal")
         # A point prize can cross a tier while the wheel covers Plus.
         if visible("أزهر مستوى جديد", timeout=10):
             shot("31-tier-after-wheel")
             tap("متابعة", exact=True)
             wait_gone("شاركي إنجازك")
-        scroll_to("قرص الجوائز")
-        tap("قرص الجوائز")
-        find("اختبار كتابة الجوائز", exact=True)
+        find("NatureCare Plus", exact=True, timeout=30)
+        open_wheel()
         proof = "31d-wheel-native-arabic-reopened" + ("" if cycle == 1 else "-%d" % cycle)
         shot(proof)
         save_native_state(proof)
@@ -1384,7 +1400,8 @@ def open_store(scroll_gallery=True):
         raise
     if not visible("المتجر", timeout=3):
         tap("مكافآتي", exact=True)
-    tap("المتجر", exact=True)
+    # The activity banner can place the section tabs below the viewport.
+    tap_clickable("المتجر")
     if not scroll_gallery:
         return
     # The view toggle, then in the cards view the page's end: the gallery is the store's last part, so there the whole

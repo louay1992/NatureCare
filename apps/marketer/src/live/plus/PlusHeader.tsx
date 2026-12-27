@@ -1,9 +1,8 @@
 // The two ledgers have separate destinations. Membership effects never change account data.
 import React, { useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { ChevronLeft, ChevronRight, Play, Pause, Sprout, Star, LayoutGrid, RotateCcw, Gift, Pointer } from "lucide-react-native";
-import { SkeletonBlock } from "@naturecare/ui";
+import { GradientFill, SkeletonBlock } from "@naturecare/ui";
 import { MembershipArt } from "./unified/MembershipArt";
 import { all as scenes, sceneFor, title as sceneName } from "./unified/scenePicker";
 import { useCardAway, useSceneCovered } from "./ambience/screen";
@@ -62,9 +61,10 @@ function OccasionTitle({ texts, year, accent, tight, onPress }: { texts: SceneTe
             <Txt kind="small" tone="onHero" numberOfLines={1} style={{ color: accent, fontFamily: font.bold }}>{texts.title}</Txt>
             {!!texts.subtitle && !tight && <Txt kind="small" tone="onHero" numberOfLines={1} style={{ opacity: 0.82 }}>{texts.subtitle}</Txt>}
           </View>
-          <LinearGradient colors={["#edc473","#ffecb6","#edc473"]} start={{x:0,y:0}} end={{x:1,y:0.6}} style={s.gift}>
+          <View style={s.gift}>
+            <GradientFill colors={["#edc473","#ffecb6","#edc473"]} start={{x:0,y:0}} end={{x:1,y:0.6}}/>
             <Gift size={16} color="#493008"/><Txt kind="small" style={{color:"#493008",fontFamily:font.bold}}>التهنئة</Txt><ChevronLeft size={14} color="#493008"/>
-          </LinearGradient>
+          </View>
         </View>
       )}
     </Pressable>
@@ -155,14 +155,16 @@ const Card = React.memo(function Card({ owner, revised, name, rank, hidden, supe
         which the web passes down to the badge and the chips as aria-disabled. Not a focus stop (focusable, tabIndex) and
         not an accessibility element (iOS): TalkBack, VoiceOver and the keyboard have the replay in the window. */}
     <Pressable accessible={false} focusable={false} tabIndex={-1} style={[s.cardFrame,!replayable && s.inert]} onPress={replayable ? replayOnce : undefined} testID="plus-card">
-    <LinearGradient
+    <View style={s.card}
       onTouchStart={e=>{drag.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY}}}
       onTouchEnd={e=>{
         const point=e.nativeEvent.changedTouches[0]??e.nativeEvent;
         const x=point.pageX-drag.current.x, y=point.pageY-drag.current.y;
         if(Math.abs(x)>48&&Math.abs(x)>Math.abs(y)*1.5)next(index+Math.sign(x));
       }}
-      colors={standard?["#064831","#003a32"]:[c.heroFrom, c.heroTo]} start={{x:0,y:0}} end={{x:1,y:0.7}} style={s.card}>
+    >
+      {/* Keep the background in one cached layer while the badge and scene move. */}
+      <GradientFill colors={standard?["#064831","#003a32"]:[c.heroFrom, c.heroTo]} start={{x:0,y:0}} end={{x:1,y:0.7}}/>
       <View style={s.upper}>
         {(ready||!!picked) && <MembershipArt key={ambience?.cycle??key} ambience={ambience} seen={picked?null:seen} markSeen={markSeen} preview={!!picked}
 
@@ -192,7 +194,7 @@ const Card = React.memo(function Card({ owner, revised, name, rank, hidden, supe
       {texts&&occasion?<OccasionTitle texts={texts} year={spokenYear(occasion)} accent={accent} tight={false} onPress={()=>setOpen(true)} />:
         <View style={s.band}><Txt kind="small" tone="onHero" style={{color:accent}}>{sceneName(key)}</Txt>
           {!reduced&&<Txt kind="caption" tone="onHero">المسي الرسم ليتحرّك</Txt>}</View>}
-    </LinearGradient>
+    </View>
     </Pressable>
     <View style={s.dock}>
       <Pressable onPress={()=>showTour(true)} accessibilityRole="button" accessibilityLabel="أجواء العضوية" style={({pressed})=>[s.pick,pressed&&{opacity:.63}]}><LayoutGrid size={17} color={c.brand}/>{width>=355&&textScale<1.2&&<Txt kind="small" tone="brand">أجواء العضوية</Txt>}</Pressable>
@@ -230,7 +232,7 @@ const useStyles = themedStyles((c) => StyleSheet.create({
  track:{height:5,borderRadius:6,backgroundColor:"#ffffff40",alignItems:"flex-end"},
  titleSlot:{paddingVertical:7,paddingHorizontal:14,minHeight:58,borderTopWidth:1,borderColor:"#efcb7d55",backgroundColor:"#021f1c55"},
  title:{flexDirection:"row-reverse",alignItems:"center",gap:space.sm,justifyContent:"space-between"},
- titleText:{flex:1,minWidth:0},gift:{borderRadius:18,flexDirection:"row-reverse",alignItems:"center",paddingHorizontal:10,minHeight:38,gap:5},
+ titleText:{flex:1,minWidth:0},gift:{borderRadius:18,overflow:"hidden",flexDirection:"row-reverse",alignItems:"center",paddingHorizontal:10,minHeight:38,gap:5},
  band:{paddingHorizontal:15,paddingVertical:9,flexDirection:"row-reverse",flexWrap:"wrap",gap:4,alignItems:"center",justifyContent:"space-between",minHeight:48,backgroundColor:"#021f1c55"},
  dock:{flexDirection:"row-reverse",alignItems:"center",gap:3,marginTop:8,justifyContent:"space-between",flexWrap:"wrap"},
  pick:{flexDirection:"row-reverse",alignItems:"center",gap:7,paddingHorizontal:9,minHeight:44,borderRadius:15,backgroundColor:c.brandSoft},
