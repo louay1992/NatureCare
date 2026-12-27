@@ -960,19 +960,19 @@
     html[data-nc-style] #main .orders-table :is(.clip,.product-name) { overflow: clip visible; }
   }
   /* On a laptop, on a tablet and beside an open order every row has two lines: the name, then the phone and as much of the
-     area as fits (whole in the bubble). The customer asks for no width and takes what the other columns leave. Narrower
-     gutters and a shorter product keep the state of every order in sight. */
+     area as fits (whole in the bubble). The customer asks for no width; in a narrow list it takes what the other columns
+     leave. Narrower gutters and a shorter product keep the state of every order in sight. */
   @container orders (max-width:1100px) {
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table :is(thead th,tbody td) { padding-inline: 4px; }
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .products-cell { max-width: 7.25rem; }
-    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .order-customer { inline-size: 100%; min-inline-size: 11rem; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .order-customer { min-inline-size: 11rem; }
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-cell { display: grid; grid-template-columns: auto minmax(0,1fr); column-gap: 8px; inline-size: 0; min-inline-size: 100%; }
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-line { display: contents; }
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-cell .clip { max-width: none; min-inline-size: 0; }
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-line .clip { grid-column: 1 / -1; }
   }
   @container orders (max-width:760px) {
-    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .order-customer { min-inline-size: 8.75rem; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .order-customer { inline-size: 100%; min-inline-size: 8.75rem; }
   }
   @container orders (max-width:600px) {
     html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=filters] > summary > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
