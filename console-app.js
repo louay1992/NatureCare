@@ -2891,7 +2891,7 @@ function queueSearch(){
    const term=askedNumber(q)??(/^[+٠-٩0-9() -]+$/.test(q)?q.replace(/[() -]/g,''):q).replace(/^(?:\+|00)?963(?=9\d{8}$)/,'0');
    await Promise.all([
     (state.scoped?Promise.resolve(null):backend.search(term)).then(r=>{if(r&&!Array.isArray(r))update(r);}).catch(()=>update({incomplete:true})),
-    relatedSearch(backend,term,canRead).then(update)
+    relatedSearch(backend,term,canRead,state.scoped?blankOrderFilters():null).then(update)
    ]);
   }catch{if(current())$('search-results').insertAdjacentHTML('beforeend','<p role="status">تعذّر تحميل بعض النتائج.</p>');}
  },250);
@@ -2901,7 +2901,7 @@ function orderIntent(){
   ? orderShortcut(searchQuery,state.data.areas||[]) : null;
 }
 // A command belongs to a section the account may write in, or to none.
-const mayStart=route=>route===null||canRead(route)&&canEdit(route);
+const mayStart=(route,action)=>route===null?!(action==='notifications'&&state.scoped):canRead(route)&&canEdit(route);
 /** The way to a result or a command, over whatever is open: unsaved work is asked about, and a window over the page closes.
     The record beside its list stays: its section decides what becomes of it. */
 async function clearWay(){
@@ -2920,7 +2920,7 @@ async function startCommand(id){
 }
 function renderSearch(){
  const asked=askedNumber(searchQuery),sections=sectionResults(searchQuery,state.routes||ROUTES),commands=commandResults(searchQuery,mayStart);
- const local=[...searchQuery.trim()?[...sections,...commands]:[...commands,...sections],...rankNumber(searchResults(state.data,asked??searchQuery),searchQuery)];
+ const local=[...sections,...commands,...rankNumber(searchResults(state.data,asked??searchQuery),searchQuery)];
  const groups=groupSearch(local,rankNumber(serverResults(),searchQuery),canRead,orderIntent());
  const box=$('search-results'),active=box.contains(document.activeElement)?document.activeElement.dataset.value:null;
  box.innerHTML=searchMarkup(groups,icon)||empty('لا نتائج مطابقة','جرّب رقم الطلب أو الهاتف أو اسم الفريق أو القسم.');
