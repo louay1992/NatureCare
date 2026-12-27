@@ -7,7 +7,7 @@ import { Txt } from "../../design/kit";
 import { ActionPressable } from "../../design/ActionPressable";
 import { formatQty } from "../../design/format";
 import { maskMoney } from "../storefront/club";
-import { gold, pearl, s } from "./WheelStage";
+import { useWheelColors } from "./WheelStage";
 import { WheelPodium } from "./WheelPodium";
 import { leaderboard, raceHint, type WheelBoard, type Winner } from "./wheelLeaders";
 import { Progress } from "./Progress";
@@ -15,6 +15,7 @@ import { Progress } from "./Progress";
 export function Visibility({visible,saving,change,failed,disabled}:{
   visible:boolean; saving:boolean; change:()=>void; failed:boolean; disabled:boolean;
 }) {
+  const { s, gold, pearl, onGold } = useWheelColors();
   const label="إرفاق اسمي الأول في سجل الفائزات";
   return <View style={{gap:4}}>
     <ActionPressable accessibilityRole="switch" aria-checked={visible} accessibilityLabel={label} testID="wheel-visibility"
@@ -25,8 +26,8 @@ export function Visibility({visible,saving,change,failed,disabled}:{
         <Txt kind="small" style={[s.white,s.bold]}>{label}</Txt>
         <Txt kind="caption" style={s.soft} accessibilityLiveRegion="polite">{saving?"جارٍ الحفظ…":visible?"يظهر الاسم الأول فقط في كل الحملات":"الخصوصية مفعّلة · يظهر ترتيبكِ دون اسم"}</Txt>
       </View>
-      <View style={[styles.track,{backgroundColor:visible?gold:"#809893",alignItems:visible?"flex-end":"flex-start"}]}>
-        <View style={styles.knob}/>
+      <View style={[styles.track,{backgroundColor:visible?gold:pearl+"88",alignItems:visible?"flex-end":"flex-start"}]}>
+        <View style={[styles.knob,{backgroundColor:onGold}]}/>
       </View>
     </ActionPressable>
     {failed && <Txt accessibilityRole="alert" style={s.gold}>تعذّر تأكيد الخصوصية. أعيدي المحاولة قبل التدوير.</Txt>}
@@ -34,11 +35,12 @@ export function Visibility({visible,saving,change,failed,disabled}:{
 }
 
 function Entry({person:p,hidden}:{person:Winner;hidden:boolean}){
+  const { s, gold, pearl, onGold } = useWheelColors();
   const ink=p.mine?gold:pearl;
-  return <View testID={p.mine?"wheel-my-standing":undefined} style={[styles.entry,p.mine&&styles.mine]}>
+  return <View testID={p.mine?"wheel-my-standing":undefined} style={[styles.entry,p.mine&&{borderColor:gold,backgroundColor:gold+"13"}]}>
     <View style={s.row}>
       <View style={[styles.place,{backgroundColor:p.rank===1?gold:"#FFFFFF17"}]}>
-        <Txt kind="small" style={[s.bold,{color:p.rank===1?"#16302C":pearl}]}>{formatQty(p.rank)}</Txt>
+        <Txt kind="small" style={[s.bold,{color:p.rank===1?onGold:pearl}]}>{formatQty(p.rank)}</Txt>
       </View>
       {!p.name&&<LockKeyhole size={14} color={ink}/>}
       <Txt style={[s.flex,s.bold,{color:ink}]}>{p.name??"الخصوصية مفعّلة"}{p.mine?" · أنتِ":""}</Txt>
@@ -60,6 +62,7 @@ export function WheelLeaders({campaign,ceiling,hidden,privacy,offset,onPage,onRe
   campaign:string;ceiling:number;hidden:boolean;privacy:React.ReactNode;offset:number;
   onPage:(next:number)=>void;onRead:(visible:boolean)=>void;
 }){
+  const { s, gold, pearl, onGold, natural } = useWheelColors();
   const [data,set]=useState<WheelBoard>();
   const [failure,fail]=useState(false);
   const [attempt,retry]=useState(0);
@@ -90,14 +93,14 @@ export function WheelLeaders({campaign,ceiling,hidden,privacy,offset,onPage,onRe
         {lead?<WheelPodium rows={data.podium}/>:<View style={{alignItems:"center",gap:12,paddingVertical:12}}>
           <Crown size={56} color={gold}/><Txt kind="heading" style={s.white}>مين رح تتوّج أولاً؟</Txt>
         </View>}
-        <LinearGradient colors={["#FFF1B7","#F9C86A"]} style={styles.pace} testID="wheel-pace">
+        <LinearGradient colors={natural?["#FFF1B7","#F9C86A"]:[pearl,gold]} style={styles.pace} testID="wheel-pace">
           <View style={s.row}>
-            <Crown color="#614315" size={24}/>
-            <Txt style={[s.bold,s.flex,styles.dark]}>{me?"مركزكِ "+formatQty(me.rank)+" من "+formatQty(data.total):"مكانكِ بين الفائزات"}</Txt>
-            <Txt style={[styles.dark,s.bold]}>{formatQty(me?.grade??0)} درجة</Txt>
+            <Crown color={onGold} size={24}/>
+            <Txt style={[s.bold,s.flex,{color:onGold}]}>{me?"مركزكِ "+formatQty(me.rank)+" من "+formatQty(data.total):"مكانكِ بين الفائزات"}</Txt>
+            <Txt style={[{color:onGold},s.bold]}>{formatQty(me?.grade??0)} درجة</Txt>
           </View>
-          {me&&<Progress label="تقدّمكِ نحو الصدارة" value={me.opportunities/target} height={6} fill="#0B5342" track="#70450030"/>}
-          <Txt kind="small" style={[styles.dark,s.bold]}>{raceHint(me,lead,ceiling,data.ended)}</Txt>
+          {me&&<Progress label="تقدّمكِ نحو الصدارة" value={me.opportunities/target} height={6} fill={onGold} track={onGold+"30"}/>}
+          <Txt kind="small" style={[{color:onGold},s.bold]}>{raceHint(me,lead,ceiling,data.ended)}</Txt>
         </LinearGradient>
       </>}
       {privacy}
@@ -119,11 +122,9 @@ export function WheelLeaders({campaign,ceiling,hidden,privacy,offset,onPage,onRe
 const styles=StyleSheet.create({
   place:{borderRadius:17,minWidth:33,minHeight:33,alignItems:"center",justifyContent:"center",paddingHorizontal:5},
   entry:{borderRadius:21,padding:14,borderWidth:1,borderColor:"#FFFFFF25",backgroundColor:"#FFFFFF0D",gap:10},
-  mine:{borderColor:gold,backgroundColor:"#FFDE8C13"},
   link:{minHeight:48,flexDirection:"row-reverse",alignItems:"center",gap:6,paddingHorizontal:12,backgroundColor:"#FFFFFF13",borderRadius:25},
   pace:{borderRadius:20,padding:16,gap:9},
-  dark:{color:"#15352E"},
   pref:{paddingVertical:9,paddingHorizontal:12,borderRadius:18,minHeight:56},
   track:{width:43,height:26,borderRadius:14,padding:3,direction:"ltr"},
-  knob:{width:20,height:20,borderRadius:10,backgroundColor:"#102F2A"},
+  knob:{width:20,height:20,borderRadius:10},
 });

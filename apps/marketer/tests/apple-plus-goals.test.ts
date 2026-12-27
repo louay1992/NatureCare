@@ -6,6 +6,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import type { Programme } from "../src/live/programme.ts";
 import { historyClockKey } from "../src/live/plus/historyClock.ts";
+import { rewardSectionLayout } from "../src/live/plus/rewardSectionLayout.ts";
 import { railEnds, revealScroll } from "../src/live/storefront/railReveal.ts";
 
 const read = (path: string) => readFileSync(new URL(`../src/live/${path}`, import.meta.url), "utf8");
@@ -56,16 +57,41 @@ test("PRC-01/PRC-10/goals-8: reduced motion is read live in the rank, the garden
   assert.match(track, /\[p, value, reduced\]/);
 });
 
-test("PRC-02: the sections of «مكافآتي» never clip a label: a rail at intrinsic widths when a fifth is too narrow", () => {
-  const src = read("plus/PlusTabs.tsx");
-  const section = src.slice(src.indexOf("export function SectionTabs"));
-  assert.match(section, /<RtlRail /, "a right-to-left rail for long labels");
-  assert.match(section, /const rail = segment > 0 && need > segment;/);
-  assert.doesNotMatch(section, /maxFontSizeMultiplier=\{1\.15\}/, "system larger text is honoured");
-  assert.match(section, /const SECTION_MAX_SCALE = 1\.6;|SECTION_MAX_SCALE/);
-  assert.match(src, /const SECTION_MAX_SCALE = 1\.6;/);
-  assert.match(section, /onLayout=\{\(e\) => \{ const w = Math\.ceil/, "labels are measured, not only estimated");
-  assert.doesNotMatch(section, /letterSpacing/, "never letter-spacing to fit Arabic");
+test("PRC-02: the five reward labels share the row before using the rail", () => {
+  const tabs = read("plus/PlusTabs.tsx");
+  const section = tabs.slice(tabs.indexOf("export function SectionTabs"));
+  assert.match(section, /<RtlRail reveal=\{target\}/, "the current tab is revealed at large sizes");
+  assert.doesNotMatch(section, /numberOfLines=|ellipsizeMode=|adjustsFontSizeToFit|letterSpacing/, "Arabic stays intact");
+  assert.match(tabs, /const SECTION_MAX_SCALE = 1\.6;/);
+  assert.match(section, /Math\.ceil\(e\.nativeEvent\.layout\.width\)/, "labels are measured, not only estimated");
+  assert.match(section, /\["Arabic", "ArabicBold"\]/, "a selection does not displace its neighbours");
+  assert.match(section, /maxFontSizeMultiplier=\{SECTION_MAX_SCALE\}/);
+  const widths = [50, 96, 62, 82, 44];
+  const labels = widths.map((full, i) => ({ full, compact: i === 1 ? 51 : full }));
+  // 390 dp minus the two page insets. The long title cannot fit a fifth but all five fit on one line.
+  const phone = rewardSectionLayout(358, labels, 48);
+  assert.equal(phone.rail, false);
+  assert.equal(phone.wrap, false);
+  assert.equal(phone.widths[1] >= 96, true);
+  const narrow = rewardSectionLayout(304, labels, 48);
+  assert.equal(narrow.rail, false);
+  assert.equal(narrow.wrap, true);
+  for (const available of [288, 304, 343, 358, 398, 736]) {
+    for (const scale of [1, 1.24, 1.6, 1.24 * 1.6]) {
+      const scaled = labels.map(({ full, compact }) => ({ full: Math.ceil(full * scale), compact: Math.ceil(compact * scale) }));
+      const row = rewardSectionLayout(available, scaled, 48);
+      const total = row.widths.reduce((sum, width) => sum + width, 0);
+      assert.ok(row.widths.every((w, i) => w >= Math.max(48, row.wrap ? scaled[i].compact : scaled[i].full)));
+      assert.ok(row.rail ? total > available : Math.abs(total - available) < 0.01);
+      assert.equal(row.rail, scaled.reduce((sum, label) => sum + Math.max(48, label.compact), 0) > available);
+    }
+  }
+});
+
+test("The Plus assistant uses the traced flower, independently of the configurable app logo", () => {
+  const tabs = read("plus/PlusTabs.tsx");
+  assert.match(tabs, /item\.flower && [\s\S]*<NatureCareFlower [^>]*color=\{c\.heroAccent\}/);
+  assert.doesNotMatch(tabs, /LiveBrandMark/);
 });
 
 test("PRC-02 review: rail frames come from the labels' reserved widths, measured from the start edge", () => {
