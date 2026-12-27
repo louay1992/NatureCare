@@ -211,6 +211,12 @@ async function main() {
     if (process.env.SLOW === "1") { await page.waitForTimeout(400); await shot("ads-loading-skeleton"); }
     await ui("ads-home").waitFor({ timeout: 15000 });
     await shot("ads-home");
+    assert.match(await ui("ads-available").getAttribute("aria-label"), /400,000/);
+    await ui("ads-toggle-funds").click();
+    assert.match(await ui("ads-available").getAttribute("aria-label"), /المبلغ مخفي/);
+    assert.doesNotMatch(await ui("ads-funding-card").innerText(), /50,000|400,000/);
+    await ui("ads-toggle-funds").click();
+    assert.match(await ui("ads-reserved").innerText(), /50,000/);
 
     // 1. List position: the 20th card opens its details at the top; Back lands on the same card.
     await ui("ads-open-campaigns").click();

@@ -27,6 +27,18 @@ function rememberedSection() { try { const s = localStorage.getItem(SECTION_KEY)
 
 export function createClubCentre({ backend, notify = () => {}, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {}, ask: question, leaveGuard = createLeaveGuard() }) {
   const api = clubApi(backend);
+  let drawCentre;
+  async function mountDrawCentre(target) {
+    try {
+      const { createPlusDraw } = await import("./console-plus-draw.js");
+      if (!root.contains(target)) return;
+      drawCentre ??= createPlusDraw({ api, canManage: canManageRewardWheels, verifyOwner, ask, busy, toast, show, data,
+        upload: (file) => backend.uploadMedia(file, { side: 640 }) });
+      drawCentre.mount(target);
+    } catch {
+      if (root.contains(target)) target.innerHTML = V.errorState("تعذّر فتح أنشطة Plus.", "retry");
+    }
+  }
   const studio = designStudio({ backend, api, data, verifyOwner, ask: question });
   const st = {
     section: SECTION_IDS.includes(section) ? section : section === "goal-wizard" ? "goals" : rememberedSection(),
@@ -242,7 +254,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     } finally {
       st.refreshing = false; paintChrome();
       // An unrelated response must not detach a focused input or close the editor.
-      if (!st.wizard && st.section !== "design-studio") paint();
+      if (!st.wizard && st.section !== "design-studio" && st.section !== "plus-draw") paint();
       if (startWizard && st.section === "goals" && st.core === "ready") { startWizard = false; openWizard(null); }
       if (st.section === "vouchers" && st.vouchersView.state === "idle") void loadVouchers();
       if (st.section === "members" && st.membersView.state === "idle") void loadMembers();
@@ -300,7 +312,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     navTrack.innerHTML = V.nav(st.section, { claims: pending }) + '<span class="club-nav-ink" aria-hidden="true"></span>';
     $("[data-club-nav-menu]").innerHTML = V.navMenu(st.section, { claims: pending });
     placeInk(false);
-    const inStudio = st.section === "design-studio";
+    const inStudio = st.section === "design-studio" || st.section === "plus-draw";
     const line = $("[data-club-line]"); line.hidden = inStudio || !st.refreshing;
     const sync = $("[data-club-sync]"), mins = st.synced ? Math.floor((Date.now() - st.synced) / 6e4) : null;
     sync.textContent = st.refreshing ? "جارٍ التحديث…" : mins === null ? "" : mins < 1 ? "محدّث الآن" : `محدّث ${ago(st.synced)}`;
@@ -319,6 +331,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
   function sectionHTML() {
     const s = st.section, now = Date.now();
     // The editor has its own permission-checked endpoint, loading state and retry.
+    if (s === "plus-draw") return "<div data-draw-host></div>";
     if (s === "design-studio") return "<div data-studio-host></div>";
     if (st.core === "loading" || st.core === "idle") return V.skeleton(s);
     if (st.core === "error") return V.errorState(st.coreError, "retry", "يمكن إعادة المحاولة أو فتح مصنع التصاميم من الأقسام.");
@@ -362,6 +375,8 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     restoreForms();
     if (enter && !reduced()) { body.classList.remove("is-entering"); body.dataset.dir = dir; void body.offsetWidth; body.classList.add("is-entering"); }
     st.store.animate = false;
+    const drawHost = body.querySelector("[data-draw-host]");
+    if (drawHost) void mountDrawCentre(drawHost);
     const studioHost = body.querySelector("[data-studio-host]");
     if (studioHost) studio.mount(studioHost);
     const host = body.querySelector("[data-goal-wizard-host]");
@@ -393,7 +408,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     navTrack.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     paint({ enter: changed, dir });
     if (focus) body.focus({ preventScroll: true });
-    if (next !== "design-studio" && st.core === "idle") { void reload(); return; }
+    if (next !== "design-studio" && next !== "plus-draw" && st.core === "idle") { void reload(); return; }
     if (st.core === "ready" && next === "vouchers" && st.vouchersView.state === "idle") void loadVouchers();
     if (st.core === "ready" && next === "members" && st.membersView.state === "idle") void loadMembers();
     if (st.core === "ready" && next === "goals" && !st.goalVouchers) void loadGoalVouchers();
@@ -522,7 +537,9 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     if (saving && !["refresh"].includes(name)) return;
     if (name.startsWith("monthly-")) return monthly.action(name.slice("monthly-".length), id, button);
     switch (name) {
-      case "retry": case "refresh": return st.section === "design-studio" ? studio.refresh() : reload();
+      case "retry": case "refresh":
+        if (st.section === "plus-draw") return drawCentre ? drawCentre.refresh() : paint();
+        return st.section === "design-studio" ? studio.refresh() : reload();
       case "retry-vouchers": return loadVouchers();
       case "retry-members": return loadMembers();
       case "reload-reward-wheels": return loadRewardWheels();
@@ -1095,22 +1112,24 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       host.replaceChildren(root);
       if (!overlay.isConnected) document.body.append(overlay);
       paintChrome();
-      if (st.section === "design-studio") {
+      if (st.section === "plus-draw") {
+        if (!body.querySelector("[data-draw-host]")) paint();
+      } else if (st.section === "design-studio") {
         if (!body.querySelector("[data-studio-host]")) paint();
       } else if (st.core === "idle") void reload();
       requestAnimationFrame(async () => {
         // Arabic font metrics can shift the goals tab beyond the visible end of the track.
         if (first && (st.section === "goals" || st.section === "design-studio")) await document.fonts?.ready;
-        if (first && ["monthly-activities", "goals", "design-studio"].includes(st.section)) navTrack.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        if (first && ["monthly-activities", "goals", "design-studio", "plus-draw"].includes(st.section)) navTrack.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         placeInk(false);
       });
     },
     show,
-    reload: () => st.section === "design-studio" ? studio.refresh({ background: true }) : reload(),
+    reload: () => st.section === "plus-draw" ? drawCentre?.refresh() : st.section === "design-studio" ? studio.refresh({ background: true }) : reload(),
     get section() { return st.section; },
     get busy() { return saving; },
     // A design, or a prize request that closed with typed text: they wait here, only closing the page loses them.
-    get draft() { return studio.dirty || written.size > 0; },
+    get draft() { return studio.dirty || written.size > 0 || drawCentre?.draft === true; },
     // The person went to another section: whatever was open here closes, already asked about.
     leave() { holdForms(); if (st.wizard) { closeWizard(); setDirty(false); paint(); } if (confirmBox.open) confirmBox.querySelector("[data-answer=no]")?.click(); void closeDrawer(true); },
     destroy() { unguard(); st.wizard?.destroy(); if (drawer.open) drawer.close(); if (confirmBox.open) confirmBox.close(); overlay.remove(); root.remove(); },

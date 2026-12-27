@@ -14,6 +14,7 @@ export const SECTIONS = [
   ["members", "المسوّقات", "users-three", "main"],
   ["tiers", "المستويات", "stack", "setup"],
   ["campaigns", "حملات النقاط", "chart-line-up", "setup"],
+  ["plus-draw", "أنشطة Plus", "ticket", "setup"],
   ["reward-wheels", "حملات الجوائز", "gift", "setup"],
   ["monthly-activities", "النشاط الشهري", "calendar-blank", "setup"],
   ["design-studio", "مصنع التصاميم", "image", "setup"],

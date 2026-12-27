@@ -126,6 +126,7 @@ jobs:
               node tests/console-owner-identity-browser.cjs
               node tests/console-text-size-browser.cjs
               node tests/console-text-setting-browser.cjs
+              node tests/plus-draw-admin-browser.cjs
           - group: home
             commands: |
               node tests/console-home-layout-browser.cjs
