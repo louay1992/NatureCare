@@ -338,8 +338,10 @@ laterConsoleFiles.push('20261228020000_review_plan_pins.sql');
 // change functions of the whole chain above.
 laterConsoleFiles.push('20261230030000_console_search.sql', '20261230031000_console_order_appointment.sql',
   '20261230032000_quick_search_answer.sql', '20261230033000_followup_result.sql', '20261230034000_known_customer.sql');
-// The console's steps on several orders at once and their «تراجع» call the single actions of the chain above.
-laterConsoleFiles.push('20261230035000_order_batches.sql', '20261230035200_order_undo.sql');
+// The console's steps on several orders at once, their «تراجع» and the choice of a captain call the single actions and the
+// stock counts of the chain above.
+laterConsoleFiles.push('20261230035000_order_batches.sql', '20261230035200_order_undo.sql',
+  '20261230035400_order_captains.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
