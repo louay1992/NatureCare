@@ -172,7 +172,7 @@ html[data-nc-style] .flag.postponed[data-missed] {
 .call-result :is(input, select) { inline-size: 100%; min-block-size: 44px; }
 .call-answers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .call-answers .button { justify-content: center; min-block-size: 48px; padding-inline: 8px; }
-.call-answers [aria-expanded=true] { border-color: var(--nc-accent); background: var(--nc-tint); }
+html[data-nc-style] #sheet .call-answers .button[aria-expanded=true] { border-color: var(--nc-accent); background: var(--nc-tint); }
 .call-result .field > :is(span, small) small, .call-result .field > small { color: var(--nc-muted); }
 .call-new { display: grid; gap: 12px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .call-new[hidden], .call-result .field[hidden] { display: none; }

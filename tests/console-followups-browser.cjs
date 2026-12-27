@@ -285,6 +285,20 @@ test('a call reminder: a confirmed one closes where it stands, a new appointment
  const last=(await sent(page)).at(-1);assert.deepEqual([last.p_id,last.p_result,last.p_expected_version],[uuid(490),'no_answer',1]);
 });
 
+test('long names, a long note and a narrow phone keep everything inside, and the fields never zoom a phone',async t=>{
+ for(const size of [{width:320,height:640},PHONE,DESK,{width:2048,height:1152}]){
+  const page=await visit(t,{size,hash:'home'});await page.waitForFunction(()=>window.calling);
+  await page.evaluate(id=>calling.change(id,{customer:'مؤسسة الياسمين الدمشقي للعناية الطبيعية ومستلزماتها',captain:'عبد الرحمن محمد خير الشهابي',area:'مساكن برزة مسبقة الصنع، الجادة الرابعة'}),F(1));
+  await page.evaluate(()=>{location.hash='followups';});await row(page,1).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),0);
+  await show(page,1);await press(page,'موعد جديد').click();await form(page).getByLabel('ملاحظة للكابتن').fill('المدخل من الشارع الخلفي خلف الصيدلية المركزية، والطابق الثالث دون مصعد. '.repeat(6));
+  assert.equal(await sheet(page).evaluate(s=>s.scrollWidth-s.clientWidth),0,'nothing sticks out at '+size.width);
+  if(size.width<760)for(const field of await form(page).locator('input:visible,textarea,select:visible').all()){
+   const [font,height]=await field.evaluate(x=>[parseFloat(getComputedStyle(x).fontSize),x.offsetHeight]);assert.ok(font>=16&&height>=44,`${font}px, ${height}px`);
+  }
+ }
+});
+
 test('while it is sent the button says so, nothing is sent twice, and the record waits',async t=>{
  const page=await visit(t);await row(page,1).waitFor();await show(page,1);
  await page.evaluate(()=>{calling.hold=true;});
