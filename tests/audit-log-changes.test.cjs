@@ -75,6 +75,19 @@ test('an activity entry says the old and the new value and opens its record',asy
    for(const secret of ['0933222333','0933111222','0944123456','@','NEWS22','aaaaaaaa','صاحب الحساب',userId(seller)])assert.ok(!all.includes(secret),secret);
   });
 
+  // Red step, run against 9bf7526c before the fix: '0933.000.900', '0933/000/900', '(0933) 000-900' and '0933 000  900' came
+  // back as they were, and '100 200 300 غ' came back as '••• غ'.
+  await t.test('a phone number is covered however it is written, and any other number stays',async()=>{
+   await db.exec('reset role');
+   const shown=text=>one("select naturecare_private.audit_value('text',to_jsonb($1::text))",[text]);
+   for(const phone of ['0933000900','0933 000 900','0933.000.900','0933/000/900','0933 000  900','0933 – 000 – 900','0933\u00a0000\u00a0900','٠٩٣٣ ٠٠٠ ٩٠٠','۰۹۳۳۰۰۰۹۰۰','+963 933 000 900','+963 (0) 933-000-900',
+     '00963933000900','963 933 000 900','933000900','933 000 900','011 1234567','+90 532 123 45 67'])assert.equal(await shown(phone),'•••',phone);
+   for(const [text,safe] of [['(0933) 000-900','(•••'],['للتواصل (0933000900)','للتواصل (•••)'],['1-0933000900','1-•••'],['0933000900 2 قطع','••• 2 قطع'],['اتصل على 0933.000.900 أو 0944/555/666 مساءً','اتصل على ••• أو ••• مساءً']])
+    assert.equal(await shown(text),safe,text);
+   for(const text of ['100 200 300 غ','من 9000 - 12000 ل.س','900000000 ل.س','1.500.000 ل.س','باركود 6210000000017','طلب #1234 بمبلغ 250000','حتى 2026-12-27 10:30','مؤجل إلى 05/01/2027 10 صباحًا'])
+    assert.equal(await shown(text),text);
+  });
+
   await t.test('an added or removed record lists what it had; a record that is gone has no link',async()=>{
    const N=id(20),ids=[...await written(`insert into product_categories(id,name,position,active) values('${N}','الهدايا',3,true)`),...await written(`insert into product_collections(id,name,kind) values('${id(21)}','الصيف','curated');insert into product_collection_items(collection_id,product_id,position) values('${id(21)}','${P}',1)`),
     ...await written(`delete from product_categories where id='${N}'`)].map(r=>r.id);

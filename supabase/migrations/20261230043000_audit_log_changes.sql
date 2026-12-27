@@ -90,9 +90,13 @@ begin
 end $$;
 
 -- One value as it may be shown: an id as a name, a picture without its query, a text without phone numbers and addresses.
+-- A phone number begins with +, 00, 963 or 0, or is a mobile written without its zero, in any digits (D) and with up to
+-- three separators (S) between them. A date, a price, a weight or a barcode is none of these and stays readable.
 create function naturecare_private.audit_value(p_type text, p_value jsonb)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare word text;
+  phone constant text := replace(replace('(?<!D)(?!D{1,2}[./-]D{1,2}[./-]D{4}(?!D))((\+|[0٠۰]{2})(SD){8,14}|[9٩۹][6٦۶][3٣۳](SD){8,9}|[0٠۰](SD){8,9}|[9٩۹](?![0٠۰])D{2}SD{3}SD{3}(?!D))D*',
+    'D', '[0-9٠-٩۰-۹]'), 'S', '[ \u00A0./()–-]{0,3}');
 begin
   if p_value is null or p_value = 'null'::jsonb then return null; end if;
   if jsonb_typeof(p_value) = 'array' and p_type <> 'data' then
@@ -103,7 +107,7 @@ begin
   elsif p_type in ('choice', 'code') then return to_jsonb(left(word, 80));
   elsif p_type = 'image' then return to_jsonb(split_part(split_part(word, '?', 1), '#', 1));
   elsif p_type = 'text' then
-    word := regexp_replace(regexp_replace(word, '(\+|00)?[0-9٠-٩]([ -]?[0-9٠-٩]){8,14}', '•••', 'g'), '[^\s@]+@[^\s@]+', '•••', 'g');
+    word := regexp_replace(regexp_replace(word, phone, '•••', 'g'), '[^\s@]+@[^\s@]+', '•••', 'g');
     return to_jsonb(case when length(word) > 600 then left(word, 600) || '…' else word end);
   end if;
   return to_jsonb(coalesce(naturecare_private.audit_ref(p_type, word), 'سجل محذوف'));
