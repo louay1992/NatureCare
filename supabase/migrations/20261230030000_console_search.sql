@@ -123,9 +123,9 @@ begin
 $old$  pat text; k text; col text; rest jsonb;
 begin
 $old$,
-$new$  k text; col text; rest jsonb; team text := naturecare_private.search_digits(f ->> 'team');
+$new$  k text; col text; rest jsonb; team text := substring(naturecare_private.search_fold(f ->> 'team') from '^#? ?([0-9]+)$');
 begin
-  -- A team typed as «#7» or «٧» is team 7.
+  -- A team typed as «#7» or «٧» is team 7. A join code may be digits alone, so none of them is read as a phone.
   if team is not null then f := f || pg_catalog.jsonb_build_object('team', team); end if;
 $new$, 1),
     ('naturecare_private.order_filter_sql(jsonb)',
@@ -283,7 +283,8 @@ $new$  off integer := greatest(coalesce((f->>'offset')::integer, 0), 0); total b
   num text := naturecare_private.search_digits(f->>'search'); code text := naturecare_private.search_fold(f->>'search');$new$, 1),
     ('public.admin_shipping_orders(jsonb)',
 $old$o.order_no::text = q or o.customer_name ilike '%' || q || '%' or o.customer_phone like '%' || q || '%'$old$,
-$new$o.order_no::text = num or o.customer_name ~* rx or o.customer_phone like any (ph)$new$, 2),
+$new$o.order_no::text = num or o.customer_name ~* rx or o.customer_phone like any (ph)
+          or o.id in (select y.id from public.orders y where num ~ '^09[0-9]{8}$' and public.norm_phone(y.customer_phone) = num)$new$, 2),
     ('public.admin_shipping_orders(jsonb)',
 $old$lower(o.waybill_no) = lower(q)$old$,
 $new$lower(o.waybill_no) in (lower(q), code)$new$, 2),

@@ -17,6 +17,7 @@ const undo=()=>{
 };
 const definitions=`select p.oid::regprocedure::text name,pg_get_functiondef(p.oid) body,p.proacl::text grants from pg_proc p join pg_namespace n on n.oid=p.pronamespace
  where n.nspname in ('public','naturecare_private') and p.prokind='f' order by 1`;
+const SHIPPED={5:'WB-77',1250:'WB-90',1251:'WB-91'};
 const OWNER='cs-owner@test',LEAD='cs-lead@test',CAPTAIN='cs-cap@test';
 
 // A row with what the test cares about; every other required column gets a plain value.
@@ -43,7 +44,7 @@ async function seed(db){
   [5,'هبة قاسم','0933000005','دمشق، شارع الثورة ١٢'],[1250,'مؤسسة الزهراء','+963 933 000 125','حلب'],[1251,'Basma','0933-000-126','Mazza 12-5'],
   [1252,'سـلـمى الحلبي','00963933000127','حمص، بناء 7'],[1253,'ليلى','٠٩٣٣٠٠٠١٢٨',null],[1254,'فَاطِمَة','0944333007','شقة ٥']];
  for(const [n,name,phone,address] of orders)await put(db,'orders',{id:id(100+n),order_no:n,customer_name:name,customer_phone:phone,customer_address:address,status:'assigned',captain_id:id(21),
-  membership_id:id(41),order_source:'marketer_app',fulfillment_type:n===5?'shipping':'delivery',shipping_company_id:n===5?id(71):null,shipping_stage:n===5?'in_transit':null,waybill_no:n===5?'WB-77':null,cod_amount:n===5?1:null,cod_state:'not_due'});
+  membership_id:id(41),order_source:'marketer_app',...(SHIPPED[n]?{fulfillment_type:'shipping',shipping_company_id:id(71),shipping_stage:'in_transit',waybill_no:SHIPPED[n],cod_amount:1}:{fulfillment_type:'delivery'}),cod_state:'not_due'});
  const invoice={warehouse_id:id(11),warehouse_name:'مستودع الشّام',submitted_by:userId(OWNER),submitter_name:'x',status:'pending',items:'[]',submitted_by_admin:true};
  await put(db,'naturecare_private.inventory_invoices',{...invoice,id:id(201),invoice_no:8,reference:'INV-2026-12',source:'شركة الإخلاص'});
  await put(db,'naturecare_private.inventory_invoices',{...invoice,id:id(202),invoice_no:88,reference:'B2',source:'Other',warehouse_name:'West'});
@@ -82,7 +83,7 @@ const SEARCHES={
  stock:{sql:`admin_inventory_page('${id(11)}',$1)`,rows:r=>ids(r.rows,'product_id'),finds:[['زيت الارغان',id(1)],['50',id(1)]]},
  invoices:{sql:'inventory_invoice_page(null,$1)',rows:r=>ids(r.rows),finds:[['الاخلاص',id(201)],['#8',id(201)],['٨',id(201)],['مستودع الشام',id(201)],['inv-٢٠٢٦',id(201)]]},
  'products of an invoice':{sql:'inventory_invoice_products($1)',rows:r=>ids(r),finds:[['الارغان ٥٠',id(1)]]},
- 'shipping orders':{sql:"admin_shipping_orders(jsonb_build_object('search',$1::text))",rows:r=>ids(r.rows),finds:[['هبه',ORDER(5)],['+963933000005',ORDER(5)],['٥',ORDER(5)],['#5',ORDER(5)],['wb-٧٧',ORDER(5)]]},
+ 'shipping orders':{sql:"admin_shipping_orders(jsonb_build_object('search',$1::text))",rows:r=>ids(r.rows),finds:[['هبه',ORDER(5)],['+963933000005',ORDER(5)],['٥',ORDER(5)],['#5',ORDER(5)],['wb-٧٧',ORDER(5)],['0933000125',ORDER(1250)],['٠٩٣٣ ٠٠٠ ١٢٦',ORDER(1251)]]},
  'financial statements':{sql:'admin_financial_people($1)',rows:r=>ids(r.rows),finds:[['احمد',id(21)],['+963944000001',id(21)]]},
  'captain payment requests':{sql:"admin_captain_payment_requests(jsonb_build_object('q',$1::text))",rows:r=>ids(r.rows),finds:[['احمد',id(211)],['دفعه اولي',id(211)],['٦',id(211)],['#6',id(211)]]},
  'club members':{sql:'admin_club_members($1)',rows:r=>ids(r.rows),finds:[['ربي',id(41)],['الورده',id(41)],['+963 966 000 001',id(41)]]},
@@ -127,6 +128,13 @@ test('the console searches find a phone, a number or a name however it is typed'
   await t.test('each search finds the row',async()=>{
    for(const [name,search] of Object.entries(SEARCHES))for(const [typed,row] of search.finds)
     assert.ok((await ask(search,typed)).includes(row),`${name}: «${typed}»`);
+  });
+  await t.test('a join code made of digits is a code, whatever phone it looks like',async()=>{
+   for(const code of ['933123456','963933123456','00963933123','900000001','963912345678']){
+    await db.query('update sales_teams set join_code=$1 where id=$2',[code,id(31)]);
+    for(const typed of [code,code.replace(/\d/g,d=>String.fromCharCode(1632+ +d))])assert.equal((await ask(SEARCHES['the orders of a team'],typed)).length,6,typed);
+   }
+   await db.query("update sales_teams set join_code='ROSE2026' where id=$1",[id(31)]);
   });
   await t.test('and no more than was asked for',async()=>{
    const list=SEARCHES['the order list'];
