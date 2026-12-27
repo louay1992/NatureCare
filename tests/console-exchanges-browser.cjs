@@ -80,10 +80,11 @@ window.supabase={createClient:()=>({
    }
   };
   page.on('dialog',async dialog=>{if(dialog.type()!=='beforeunload')errors.push('a window of the browser: '+dialog.message());await dialog.accept();});
-  // What was typed is dropped only after the console's own question; «رجوع» keeps it.
+  // What was typed is dropped only after the console's own question; «متابعة التعديل» keeps it (the way back had no name of its own,
+  // «رجوع», and this journey failed on the new one).
   const leave=async(...press)=>{
    const ask=page.locator('#confirm');
-   await click(...press);await ask.locator('h2').waitFor();await ask.getByRole('button',{name:'رجوع'}).click();
+   await click(...press);await ask.locator('h2').waitFor();await ask.getByRole('button',{name:'متابعة التعديل'}).click();
    assert.equal(await d.locator('.ex-form').count(),1);
    await click(...press);await ask.getByRole('button',{name:'مغادرة'}).click();await ask.waitFor({state:'hidden'});
   };

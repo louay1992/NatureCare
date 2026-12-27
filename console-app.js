@@ -2616,7 +2616,7 @@ async function showOrder(id,{again=false}={}){
  }catch(e){
   if(!current()||editor)return true;
   state.orders.details=null;live.record('order',id,null);
-  draw(orderSheet(o,state.data,undefined,state.adminAi,canRead('orders'),{unread:arabicError(e,'أعد المحاولة بعد قليل.')}));
+  draw(orderSheet(o,state.data,undefined,state.adminAi,canRead('orders'),{unread:arabicError(e,'يمكن إعادة المحاولة بعد قليل.')}));
   linkOrderProfiles(o);attachSequence('orders',id);
  }
  return true;
