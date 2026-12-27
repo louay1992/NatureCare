@@ -26,7 +26,7 @@
 #admin .da-caution:hover{background:var(--da-err)}
 #admin .da-link{color:var(--da-green);padding:4px 8px}
 #admin .da-icon{width:20px;height:20px;flex:none;display:inline-block;stroke-width:1.7;vertical-align:middle}
-#admin h1{font-size:clamp(1.33rem,3cqi,1.8rem);line-height:1.6;font-weight:700}
+#admin .da-h1{font-size:clamp(1.33rem,3cqi,1.8rem);line-height:1.6;font-weight:700}
 #admin h2{font-size:1.1rem;line-height:1.7}
 #admin h3{font-size:.98rem;line-height:1.7}
 #admin p{font-size:.86rem;line-height:1.8;color:var(--da-dim)}

@@ -65,7 +65,7 @@ export function clubApi(backend) {
     async plusDraw(action = "view", campaign = null, data = {}) {
       const result = await rpc("admin_plus_draw", { p_action: action, p_campaign: campaign, p_data: data });
       if (!result || !Array.isArray(result.rounds) || !Array.isArray(result.result) ||
-          (result.id && !Array.isArray(result.cfg?.prizes))) throw Error("تعذّرت قراءة حالة القرعة. حدّثي البيانات.");
+          (result.id && !Array.isArray(result.cfg?.prizes))) throw Error("تعذّرت قراءة حالة القرعة. يلزم تحديث البيانات.");
       return result;
     },
     async rewardWheels() { return list(await rpc("admin_reward_wheels")); },

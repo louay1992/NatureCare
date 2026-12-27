@@ -1,3 +1,6 @@
+import { counted, longDateTime, number } from "./console-format.js";
+import { damascusTime } from "./console-sales-programme.js";
+
 export function createDrawEditor() {
   "use strict";
   let stage = 0,
@@ -19,10 +22,10 @@ export function createDrawEditor() {
     gift: "جائزة عينية",
   };
   const info = {
-    voucher: "قسيمة شخصية لشراء المنتجات مع توصيل مجاني وفق شروط السلة، لمدة ٣٦٥ يوماً.",
+    voucher: "قسيمة شخصية لشراء المنتجات مع توصيل مجاني وفق شروط السلة، لمدة 365 يومًا.",
     cash: "يُضاف المبلغ إلى رصيد الرابحة المالي.",
     product: "منتج من الدليل مع توصيل مجاني.",
-    points: "تُضاف النقاط إلى رصيد الرابحة في Plus بصلاحية ٣٦٥ يوماً.",
+    points: "تُضاف النقاط إلى رصيد الرابحة في Plus بصلاحية 365 يومًا.",
     gift: "توصيل أو شحن مجاني إلى الرابحة.",
   };
   const path = {
@@ -51,19 +54,16 @@ export function createDrawEditor() {
       /[<>"'&]/g,
       (k) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[k],
     );
-  const n = (v) => Number(v || 0).toLocaleString("ar-EG", { maximumFractionDigits: 2 });
+  const n = (v) => number(v || 0);
   const money = (v) => n(v) + " ل.س";
-  const date = (v) =>
-    v && Number.isFinite(Date.parse(v + "Z"))
-      ? new Intl.DateTimeFormat("ar-SY-u-nu-arab", {
-          year: "numeric",
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          timeZone: "UTC",
-        }).format(new Date(v + "Z"))
-      : "غير محدد";
+  // A year is typed digit by digit: until it is a time that Damascus has, nothing is set yet.
+  const date = (v) => {
+    try {
+      return v ? longDateTime(damascusTime(v)) : "غير محدد";
+    } catch {
+      return "غير محدد";
+    }
+  };
   const btn = (cmd, body, cls = "", attr = "") =>
     '<button type="button" class="' + cls + '" data-da="' + cmd + '" ' + attr + ">" + body + "</button>";
   const sq = (cmd, label, key, off) =>
@@ -115,12 +115,12 @@ export function createDrawEditor() {
     let pending = "",
       processing = false;
     const find = (s) => host.querySelector(s),
-      get = (id) => products.find((x) => x.id === id) || { id: "", name: "اختاري منتجاً", price: 0 };
+      get = (id) => products.find((x) => x.id === id) || { id: "", name: "اختيار منتج", price: 0 };
     const title = (p) =>
       ({
         voucher: "قسيمة شراء بقيمة " + money(p.amount),
         cash: "رصيد مالي بقيمة " + money(p.amount),
-        points: n(p.amount) + " نقطة Plus",
+        points: counted(p.amount, "نقطة") + " Plus",
         product: get(p.productId).name,
         gift: p.name?.trim() || "جائزة عينية",
       })[p.type];
@@ -133,7 +133,7 @@ export function createDrawEditor() {
         ? c.rule === "order"
           ? "كوبون لكل طلب مسلّم بقيمة " + money(c.min) + " أو أكثر."
           : "كوبون لكل " + money(c.min) + " من مجموع المبيعات المسلّمة."
-        : "حدّد قيمة الفرصة.";
+        : "يلزم تحديد قيمة الفرصة.";
     const extra = () =>
       c.rule === "order"
         ? "كوبونان للطلب المستوفي الذي يضم المنتج المختار."
@@ -172,7 +172,7 @@ export function createDrawEditor() {
           "<div><b>" +
           n(stat.tickets) +
           "</b><small>الكوبونات</small></div></div>"
-        : "<p>أكمل القيمة والمواعيد لعرض المثال.</p>";
+        : "<p>يظهر المثال بعد إكمال القيمة والمواعيد.</p>";
       find("#daSummary").innerHTML = `
         <section class="da-summary">
           <svg class="da-mark" aria-hidden="true" viewBox="0 0 1000 1000"></svg>
@@ -204,10 +204,10 @@ export function createDrawEditor() {
             ? "طلب واحد بقيمة " +
               money(c.min * 2) +
               " يمنح " +
-              (c.rule === "order" ? "كوبوناً واحداً" : "كوبونين") +
+              (c.rule === "order" ? "كوبونًا واحدًا" : "كوبونين") +
               (c.double ? " قبل المضاعفة" : "") +
               "."
-            : "أدخل قيمة الفرصة لمعرفة عدد الكوبونات.";
+            : "يظهر عدد الكوبونات بعد إدخال قيمة الفرصة.";
       const line = find("#daTotal");
       if (line)
         line.innerHTML = "عدد الرابحات <b>" + n(total()) + "</b> · تكلفة الدورة <b>" + money(cost()) + "</b>";
@@ -220,8 +220,8 @@ export function createDrawEditor() {
       const dt = (key, t, attr = "") => input(key, t, c[key], 'type="datetime-local" ' + attr);
       const bound = 'min="' + esc(c.start) + '" max="' + esc(c.end) + '"';
       return `<section class="da-box">
-        <div class="da-grid">${input("name", "اسم القرعة في التطبيق", c.name, 'maxlength="120" placeholder="مثلاً، قرعة الأسبوع"')}${sel("repeat", "تكرار القالب", c.repeat, repeats)}</div>
-        ${c.repeat !== "none" ? '<small class="da-hint">يُستخدم التكرار عند نسخ القالب. يتطلّب نشر كل دورة تأكيداً مستقلاً.</small>' : ""}
+        <div class="da-grid">${input("name", "اسم القرعة في التطبيق", c.name, 'maxlength="120" placeholder="مثلًا، قرعة الأسبوع"')}${sel("repeat", "تكرار القالب", c.repeat, repeats)}</div>
+        ${c.repeat !== "none" ? '<small class="da-hint">يُستخدم التكرار عند نسخ القالب. يتطلّب نشر كل دورة تأكيدًا مستقلًا.</small>' : ""}
         <h2 class="da-top-gap">طريقة احتساب الفرص</h2>
         <div class="da-grid da-top-gap">
           ${option("order", "لكل طلب مسلّم", "كوبون واحد عن كل طلب يبلغ الحد، مهما زادت قيمته.")}
@@ -245,16 +245,16 @@ export function createDrawEditor() {
         <div>${toggle("double", c.double, "مضاعفة فرص منتج محدد", extra())}
         ${c.double ? '<div class="da-grid da-top-gap"><div class="da-wide">' + sel("doubleProduct", "المنتج المشمول", c.doubleProduct, prices) + "</div>" + dt("doubleStart", "بداية المضاعفة", bound) + dt("doubleEnd", "نهاية المضاعفة", bound) + '</div><small class="da-hint">تُطبّق المضاعفة ضمن فترة احتساب المبيعات فقط.</small>' : ""}</div>
         ${toggle("reminder", c.reminder, "تذكير بالإيداع", "تنبيه المسوّقات اللواتي لديهن كوبونات جاهزة قبل الإقفال.")}
-        <p class="da-note">يظهر الاسم الكامل لكل رابحة بجانب الكوبون والجائزة عند الكشف وفي النتائج. تتلقى كل رابحة إشعاراً خاصاً بالاستلام.</p>
+        <p class="da-note">يظهر الاسم الكامل لكل رابحة بجانب الكوبون والجائزة عند الكشف وفي النتائج. تتلقى كل رابحة إشعارًا خاصًا بالاستلام.</p>
       </section>`;
     }
     function prizeEdit(p, i) {
       const f = (key) => "prize." + i + "." + key;
       const field =
         p.type === "gift"
-          ? input(f("name"), "اسم الجائزة العينية", p.name, 'maxlength="120" placeholder="مثلاً، هاتف ذكي"')
+          ? input(f("name"), "اسم الجائزة العينية", p.name, 'maxlength="120" placeholder="مثلًا، هاتف ذكي"')
           : p.type === "product"
-            ? sel(f("productId"), "اختر المنتج", p.productId, prices)
+            ? sel(f("productId"), "اختيار المنتج", p.productId, prices)
             : num(
                 f("amount"),
                 p.type === "points" ? "عدد النقاط" : p.type === "cash" ? "قيمة الرصيد" : "قيمة القسيمة",
@@ -268,9 +268,9 @@ export function createDrawEditor() {
           ${num(f("count"), "عدد الرابحات", p.count, "", p.grand ? 'readonly aria-readonly="true"' : "")}
           ${num(f("cost"), "التكلفة التقديرية لكل رابحة", p.cost)}
         </div>
-        <small class="da-hint">أدخل كامل التكلفة بما فيها الشحن إن وُجد، أو ضع صفراً عند غياب تقدير.</small>
+        <small class="da-hint">المطلوب كامل التكلفة بما فيها الشحن إن وُجد، أو صفر عند غياب تقدير.</small>
         <div class="da-top-gap da-lines">
-          ${toggle(f("grand"), p.grand, "الجائزة الكبرى", "اختيارية، لرابحة واحدة وتأتي أولاً. اختيارها ينقل اللقب من الجائزة السابقة.")}
+          ${toggle(f("grand"), p.grand, "الجائزة الكبرى", "اختيارية، لرابحة واحدة وتأتي أولًا. اختيارها ينقل اللقب من الجائزة السابقة.")}
           <div class="da-between da-flow da-upload">
             <div><b>صورة الجائزة</b><small>اختيارية · PNG أو JPEG أو WebP</small></div>
             <div class="da-flex da-flow">
@@ -285,7 +285,7 @@ export function createDrawEditor() {
     function prizeList() {
       const add = btn("add", ic("add") + "إضافة جائزة", "da-btn");
       return `<section>
-        <div class="da-between da-flow"><div><h2>جوائز القرعة</h2><p>رتّب الجوائز حسب أولوية السحب.</p></div>${add}</div>
+        <div class="da-between da-flow"><div><h2>جوائز القرعة</h2><p>ترتيب الجوائز هو أولوية السحب.</p></div>${add}</div>
         <div class="da-note da-top-gap da-total" id="daTotal" aria-live="polite"></div>
         <div class="da-prizelist da-top-gap">
         ${c.prizes
@@ -301,14 +301,14 @@ export function createDrawEditor() {
                 ${sq("delete", "حذف " + label, "del", c.prizes.length === 1)}
               </div>
             </div>
-            ${pending === "delete" + i ? '<div class="da-note da-between da-flow"><b>حذف هذه الجائزة؟</b><span>' + btn("deleteYes", "حذف", "da-caution da-sec") + btn("cancel", "إلغاء") + "</span></div>" : ""}
+            ${pending === "delete" + i ? '<div class="da-note da-between da-flow"><b>حذف هذه الجائزة؟</b><span>' + btn("deleteYes", "حذف", "da-caution da-sec") + btn("cancel", "رجوع") + "</span></div>" : ""}
             ${on ? prizeEdit(p, i) : ""}
           </article>`;
           })
           .join("")}
         ${btn("add", ic("add") + "إضافة جائزة أخرى", "da-add")}
         </div>
-        <small class="da-hint">تدعم الدورة حتى ٥٠ جائزة و٥٠٠ رابحة. لا تفوز المسوّقة بأكثر من جائزة في الدورة الواحدة.</small>
+        <small class="da-hint">تدعم الدورة حتى 50 جائزة و500 رابحة. لا تفوز المسوّقة بأكثر من جائزة في الدورة الواحدة.</small>
       </section>`;
     }
     function review() {
@@ -351,7 +351,7 @@ export function createDrawEditor() {
           <li>تُسحب الجوائز بالترتيب أعلاه. بعد الفوز تُستبعد بقية كوبونات الرابحة من الدورة الحالية.</li>
           <li>تظهر الأسماء الكاملة وأرقام الكوبونات والجوائز عند الإعلان وفي النتائج. تتاح إعادة واحدة لمن فاتها العرض، وتبقى النتائج متاحة بعدها.</li>
         </ul>
-        <div class="da-note da-top-gap">حفظ المسوّدة لا يبدأ القرعة. راجعي الدورة في المتابعة ثم انشريها لتظهر في موعدها وتصل إشعارات البدء.</div>
+        <div class="da-note da-top-gap">حفظ المسوّدة لا يبدأ القرعة. تظهر الدورة في موعدها وتصل إشعارات البدء بعد مراجعتها ونشرها من المتابعة.</div>
       </section>`;
     }
     function paint(animate = false) {
@@ -366,7 +366,7 @@ export function createDrawEditor() {
       const foot =
         (stage ? btn("stage" + (stage - 1), ic("right") + "السابق", "da-sec") : "<span></span>") + navigate;
       host.innerHTML = `<div class="da-wrap">
-        <div class="da-head da-between da-flow"><div><h1>إعداد القرعة</h1><p>راجعي الشروط والجوائز ثم احفظي المسوّدة.</p></div>${preview()}</div>
+        <div class="da-head da-between da-flow"><div><h2 class="da-h1">إعداد القرعة</h2><p>مراجعة الشروط والجوائز، ثم حفظ المسوّدة.</p></div>${preview()}</div>
         <nav class="da-stepbar" aria-label="مراحل إعداد القرعة">
           ${titles.map((t, i) => btn("stage" + i, '<span class="da-num">' + n(i + 1) + "</span>" + t, "", stage === i ? 'aria-current="step"' : "")).join("")}
         </nav>
@@ -374,7 +374,7 @@ export function createDrawEditor() {
           <div class="da-area ${animate ? "da-fade" : ""}">
             ${[settings, prizeList, review][stage]()}
             <div class="da-foot">${foot}</div>
-            <div class="da-center">${pending === "reset" ? '<div class="da-note da-between da-flow"><span>استعادة الإعدادات الافتراضية وإلغاء تعديلات المسوّدة؟</span><span>' + btn("resetYes", "استعادة", "da-caution da-sec") + btn("cancel", "إلغاء") + "</span></div>" : btn("reset", ic("reset") + "استعادة الإعدادات الافتراضية", "da-link")}</div>
+            <div class="da-center">${pending === "reset" ? '<div class="da-note da-between da-flow"><span>استعادة الإعدادات الافتراضية وإلغاء تعديلات المسوّدة؟</span><span>' + btn("resetYes", "استعادة", "da-caution da-sec") + btn("cancel", "رجوع") + "</span></div>" : btn("reset", ic("reset") + "استعادة الإعدادات الافتراضية", "da-link")}</div>
           </div>
           <aside class="da-left" id="daSummary" aria-label="ملخّص مباشر"></aside>
         </div>
@@ -419,21 +419,21 @@ export function createDrawEditor() {
     const integer = (value, min = 1) => Number.isSafeInteger(value) && value >= min && value <= cap;
     const valid = (v) => v && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v) && Number.isFinite(Date.parse(v + "Z"));
     function checkSettings() {
-      if (!c.name.trim()) return error("name", "أدخل اسماً يظهر للمسوّقة.");
-      if (!integer(c.min)) return error("min", "أدخل قيمة صحيحة من ١ إلى " + n(cap) + " ل.س.");
+      if (!c.name.trim()) return error("name", "يلزم إدخال اسم يظهر للمسوّقة.");
+      if (!integer(c.min)) return error("min", "يلزم إدخال قيمة صحيحة من 1 إلى " + n(cap) + " ل.س.");
       for (const [k, t] of Object.entries(times))
-        if (!valid(c[k])) return error(k, "أكمل حقل «" + t + "» بتاريخ ووقت صالحين.");
+        if (!valid(c[k])) return error(k, "يلزم إكمال حقل «" + t + "» بتاريخ ووقت صالحين.");
       if (c.start >= c.end) return error("end", "يجب أن تنتهي المبيعات بعد وقت البداية.");
-      if (c.close < c.end) return error("close", "اجعل إقفال الإيداع عند نهاية المبيعات أو بعدها.");
-      if (c.draw < c.close) return error("draw", "اجعل موعد السحب عند إقفال الإيداع أو بعده.");
-      if (c.show < c.draw) return error("show", "اجعل الإعلان عند السحب أو بعده.");
+      if (c.close < c.end) return error("close", "يلزم أن يكون إقفال الإيداع عند نهاية المبيعات أو بعدها.");
+      if (c.draw < c.close) return error("draw", "يلزم أن يكون موعد السحب عند إقفال الإيداع أو بعده.");
+      if (c.show < c.draw) return error("show", "يلزم أن يكون الإعلان عند السحب أو بعده.");
       if (Date.parse(c.show + "Z") - Date.parse(c.start + "Z") > 366 * 864e5)
-        return error("show", "من بداية احتساب المبيعات حتى الإعلان ٣٦٦ يوماً كحد أقصى.");
+        return error("show", "من بداية احتساب المبيعات حتى الإعلان 366 يومًا كحد أقصى.");
       if (c.double) {
         if (!products.some((p) => p.id === c.doubleProduct))
-          return error("doubleProduct", "اختاري منتجاً متاحاً للمضاعفة.");
+          return error("doubleProduct", "يلزم اختيار منتج متاح للمضاعفة.");
         if (!valid(c.doubleStart) || c.doubleStart < c.start || c.doubleStart >= c.end)
-          return error("doubleStart", "اختر بداية المضاعفة ضمن فترة المبيعات.");
+          return error("doubleStart", "يلزم اختيار بداية المضاعفة ضمن فترة المبيعات.");
         if (!valid(c.doubleEnd) || c.doubleEnd <= c.doubleStart || c.doubleEnd > c.end)
           return error("doubleEnd", "يجب أن تنتهي المضاعفة بعد بدايتها وقبل انتهاء المبيعات أو بالتزامن معه.");
       }
@@ -442,14 +442,14 @@ export function createDrawEditor() {
     function checkPrize(i) {
       const p = c.prizes[i],
         fail = (k, t) => error("prize." + i + "." + k, t);
-      if (p.type === "gift" && !p.name.trim()) return fail("name", "أدخل اسم الجائزة العينية.");
+      if (p.type === "gift" && !p.name.trim()) return fail("name", "يلزم إدخال اسم الجائزة العينية.");
       if (["cash", "points", "voucher"].includes(p.type) && !integer(p.amount))
-        return fail("amount", "أدخل قيمة صحيحة من ١ إلى " + n(cap) + ".");
+        return fail("amount", "يلزم إدخال قيمة صحيحة من 1 إلى " + n(cap) + ".");
       if (p.type === "points" && p.amount > 1000000) return fail("amount", "الحد الأعلى مليون نقطة.");
       if (p.type === "product" && !products.some((row) => row.id === p.productId))
-        return fail("productId", "اختاري منتجاً متاحاً.");
-      if (!integer(p.count) || p.count > 500) return fail("count", "أدخل عدد الرابحات من ١ إلى ٥٠٠.");
-      if (!integer(p.cost, 0)) return fail("cost", "أدخل التكلفة رقماً صحيحاً من صفر إلى " + n(cap) + " ل.س.");
+        return fail("productId", "يلزم اختيار منتج متاح.");
+      if (!integer(p.count) || p.count > 500) return fail("count", "يلزم إدخال عدد الرابحات من 1 إلى 500.");
+      if (!integer(p.cost, 0)) return fail("cost", "يلزم إدخال التكلفة رقمًا صحيحًا من صفر إلى " + n(cap) + " ل.س.");
       return true;
     }
     function checkAll() {
@@ -458,7 +458,7 @@ export function createDrawEditor() {
       if (total() > 500)
         return error(
           "prize." + c.prizes.findIndex((p) => !p.grand && p.count > 1) + ".count",
-          "يتجاوز المجموع ٥٠٠ رابحة. خفّض العدد في هذه الجائزة أو في جائزة أخرى.",
+          "يتجاوز المجموع 500 رابحة. يلزم خفض العدد في هذه الجائزة أو في جائزة أخرى.",
         );
       return true;
     }
@@ -494,7 +494,7 @@ export function createDrawEditor() {
         const cleaned = v.replace(/[٠-٩۰-۹]/g, (d) => d.charCodeAt(0) & 15).replace(/[\s,٬]/g, "");
         if (!/^\d{0,11}$/.test(cleaned)) {
           el.value = what[key];
-          api.notify("استخدم عدداً صحيحاً حتى ١١ رقماً.");
+          api.notify("يلزم عدد صحيح حتى 11 رقمًا.");
           return;
         }
         if (el.value !== cleaned) el.value = cleaned;
@@ -539,7 +539,7 @@ export function createDrawEditor() {
         type = p.type;
       if (!file || processing) return;
       if (!/^(image\/(?:png|webp|jpeg))$/.test(file.type) || file.size > 12 * 1024 * 1024) {
-        api.notify("اختر صورة PNG أو JPEG أو WebP أصغر من ١٢ ميغابايت.");
+        api.notify("يلزم اختيار صورة PNG أو JPEG أو WebP أصغر من 12 ميغابايت.");
         el.value = "";
         return;
       }
@@ -556,7 +556,7 @@ export function createDrawEditor() {
         paint();
         api.notify("أُضيفت صورة الجائزة.");
       } catch {
-        api.notify("تعذّر تحميل صورة الجائزة. جرّبي صورة أصغر من ١٦ مليون بكسل.");
+        api.notify("تعذّر تحميل صورة الجائزة. يمكن اختيار صورة أصغر من 16 مليون بكسل.");
         el.value = "";
       } finally {
         processing = false;
@@ -647,7 +647,7 @@ export function createDrawEditor() {
       }
       if (cmd === "add") {
         if (total() >= 500 || c.prizes.length >= 50) {
-          api.notify("الحد الأقصى ٥٠ جائزة و٥٠٠ رابحة. خفّض العدد أولاً.");
+          api.notify("الحد الأقصى 50 جائزة و500 رابحة. يلزم خفض العدد أولًا.");
           return;
         }
         edit = c.prizes.length;

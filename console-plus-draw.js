@@ -1,7 +1,7 @@
 // The Plus activity centre stays mounted across background repaints. All writes
 // use the club API and the signed-in owner's session, never a service credential.
 import { arabicError } from "./console-errors.js";
-import { escapeHTML as E, number as N } from "./console-model.js";
+import { escapeHTML as E, longDateTime as fmt, number as N } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { createDrawEditor } from "./console-plus-draw-editor.js";
 import { plusIcon, prizeArt } from "./console-plus-draw-art.js";
@@ -15,7 +15,7 @@ const phases = {
   grace: "مهلة الإيداع",
   locked: "الصندوق مغلق",
   held: "بانتظار إعلان النتائج",
-  paused: "متوقّفة مؤقتاً",
+  paused: "متوقّفة مؤقتًا",
   away: "صدرت النتائج",
 };
 const stage = {
@@ -33,15 +33,6 @@ const activityNames = {
   level: "مستواي",
   points: "رصيد النقاط",
 };
-const fmt = (value) =>
-  new Intl.DateTimeFormat("ar-SY", {
-    timeZone: "Asia/Damascus",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
 const art = (p) =>
   /^https:\/\//i.test(p.image || "")
     ? `<img alt="" referrerpolicy="no-referrer" src="${E(p.image)}">`
@@ -190,7 +181,7 @@ function monitor(state) {
     ${journal(state.events)}
     <div class="da-impact"><h2>الأثر التقديري بعد الجوائز</h2>
       <label>هامش مبيعات الدورة قبل التكلفة (ل.س)<input type="number" min="0" step="0.01" id="drawMargin"></label>
-      <output id="drawImpact" aria-live="polite"></output><small>للمقارنة فقط. لا يُسجّل قيداً مالياً.</small>
+      <output id="drawImpact" aria-live="polite"></output><small>للمقارنة فقط. لا يُسجّل قيدًا ماليًا.</small>
     </div>
     </div>`;
 }
@@ -234,8 +225,8 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
       ["month", month],
     ];
     const strip = [...items.filter(([, a]) => a?.active).map(([k]) => k), "level", "points"];
-    return `<div class="da-stages"><div><h1>إدارة أنشطة Plus</h1>
-      <p>تظهر الأنشطة المفعّلة في فترة سريانها. يبقى المستوى ورصيد النقاط دائماً.</p></div>
+    return `<div class="da-stages"><div><h2 class="da-h1">إدارة أنشطة Plus</h2>
+      <p>تظهر الأنشطة المفعّلة في فترة سريانها. يبقى المستوى ورصيد النقاط دائمًا.</p></div>
       <div class="da-road">${items
         .map(
           ([k, a]) => `<section class="da-box">
@@ -273,7 +264,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
     }
     if (!state) {
       main.innerHTML =
-        '<p role="alert">تعذّر تحميل أنشطة Plus. أعيدي المحاولة.</p>' + action("refresh", "إعادة المحاولة");
+        '<p role="alert">تعذّر تحميل أنشطة Plus. يمكن إعادة المحاولة.</p>' + action("refresh", "إعادة المحاولة");
       return;
     }
     if (current === "new") {
@@ -305,7 +296,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
           const dialog = document.createElement("dialog");
           dialog.className = "da-box";
           dialog.style.cssText = "max-width:min(440px,93vw);max-height:88dvh;";
-          dialog.innerHTML = `<div class="da-preview"><small>معاينة شروط المسوّقة</small><h2>${E(cfg.name)}</h2>${cfg.rule === "order" ? "كل طلب مُسلّم بـ " + formatMoney(cfg.min) + " أو أكثر يمنحكِ كوبوناً" : "كوبون عن كل " + formatMoney(cfg.min) + " من مجموع المبيعات المُسلّمة"}<div class="da-centered"><div style="width:120px">${plusIcon("draw")}</div></div></div>${details(cfg)}<form method="dialog"><button class="da-btn">إغلاق</button></form>`;
+          dialog.innerHTML = `<div class="da-preview"><small>معاينة شروط المسوّقة</small><h2>${E(cfg.name)}</h2>${cfg.rule === "order" ? "كل طلب مُسلّم بـ " + formatMoney(cfg.min) + " أو أكثر يمنحكِ كوبونًا" : "كوبون عن كل " + formatMoney(cfg.min) + " من مجموع المبيعات المُسلّمة"}<div class="da-centered"><div style="width:120px">${plusIcon("draw")}</div></div></div>${details(cfg)}<form method="dialog"><button class="da-btn">إغلاق</button></form>`;
           main.append(dialog);
           dialog.onclose = () => dialog.remove();
           dialog.showModal();
@@ -394,14 +385,14 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
     };
     const text = {
       visibility: "يتغيّر ظهور الاختصار في مكافآتي فقط. تبقى الشروط والحقوق ومواعيد الاستلام محفوظة.",
-      create: "تُحفظ المسوّدة فقط. يتطلب النشر تأكيداً منفصلاً.",
+      create: "تُحفظ المسوّدة فقط. يتطلب النشر تأكيدًا منفصلًا.",
       publish:
         "ستُثبّت الشروط والجوائز، ويظهر النشاط في موعده. التكلفة التقديرية مع الشحن " +
         (state.cfg ? formatMoney(cost(state.cfg)) : ""),
       pause: "يتوقف الإيداع ويُخفى المدخل. المواعيد الأصلية للكوبونات باقية.",
       resume: "تعود الدورة دون تكرار إشعار البداية.",
-      ship: "تأكدي من شحن الجائزة فعلياً إلى العنوان المسجل.",
-      deliver: "تأكدي من تسليم الجائزة إلى صاحبتها قبل التسجيل.",
+      ship: "يلزم التأكد من شحن الجائزة فعليًا إلى العنوان المسجل.",
+      deliver: "يلزم التأكد من تسليم الجائزة إلى صاحبتها قبل التسجيل.",
     };
     pending = true;
     try {
@@ -446,9 +437,9 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
       const yes =
         !touched ||
         (await ask({
-          title: "استبدال المسودة؟",
-          text: "القرعة التي تكتبها لم تُحفظ. تحلّ نسخة هذه الدورة محلها.",
-          confirm: "استبدال المسودة",
+          title: "استبدال المسوّدة؟",
+          text: "القرعة قيد الكتابة لم تُحفظ. تحلّ نسخة هذه الدورة محلها.",
+          confirm: "استبدال المسوّدة",
           cancel: "متابعة التعديل",
         }));
       if (!yes || !canManage() || !host.isConnected) return;

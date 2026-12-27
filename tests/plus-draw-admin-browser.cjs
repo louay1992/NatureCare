@@ -132,6 +132,16 @@ const fs = require("node:fs/promises");
       await input("prize.0.name", "هاتف جديد");
       await input("prize.0.cost", "15000");
       await da("stage2");
+      // One kind of digits and of time, as everywhere in the console, and one first title on the page.
+      const said = await page.evaluate(() => document.querySelector("[data-draw-host] section").shadowRoot.querySelector("main").innerText);
+      assert.doesNotMatch(said, /[٠-٩]/);
+      assert.match(said, /1 أيار 2027، 10:00/);
+      assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
+      // The way out of a question is «رجوع», and it leaves the round as it was.
+      await da("reset");
+      await page.locator("[data-da=resetYes]").waitFor();
+      await page.getByRole("button", { name: "رجوع", exact: true }).click();
+      assert.equal(await page.locator("[data-da=resetYes]").count(), 0);
       await da("start");
       await confirm();
       await page.locator("[data-draw-op=publish]").waitFor();
