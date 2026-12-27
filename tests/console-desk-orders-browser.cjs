@@ -26,6 +26,8 @@ const directory={total:orders.length,amount:1,offset:0,limit:50,rows:orders,face
   const cut=()=>page.evaluate(()=>[...document.querySelectorAll('.order-row td *')].filter(e=>e.childElementCount===0||e.matches('.clip,.product-first'))
    .filter(e=>getComputedStyle(e).display!=='inline'&&getComputedStyle(e).overflowX!=='visible'&&e.clientWidth>2&&(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+3)).map(e=>e.closest('tr').dataset.rowOrder+': '+e.textContent.trim()));
   assert.deepEqual((await cut()).filter(t=>!t.startsWith('o4:')),[],'nothing in an ordinary row is cut at 1440');
+  // With room to spare: another machine draws the same letters a little wider.
+  await page.setViewportSize({width:1420,height:900});assert.deepEqual((await cut()).filter(t=>!t.startsWith('o4:')),[],'and twenty pixels are left');await page.setViewportSize({width:1440,height:900});
   assert.equal(await page.evaluate(()=>{const s=document.querySelector('.orders-table').closest('.table-scroll');return s.scrollWidth-s.clientWidth;}),0,'and the table fits');
 
   // The rows keep their height, and at least forty pixels to press.
