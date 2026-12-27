@@ -113,8 +113,12 @@ test('the console searches find a phone, a number or a name however it is typed'
  const one=async(q,a)=>Object.values((await db.query(q,a)).rows[0])[0];
  const ask=async(search,typed)=>search.rows(await one(`select ${search.sql} as answer`,[typed]));
  try{
-  let before;
-  await bootstrap(db,{beforeMigration:async file=>{if(file===MIGRATION)before=(await db.query(definitions)).rows;}});
+  // Every definition before the migration, and just after it: later migrations change some of these functions again.
+  let before,applied;
+  await bootstrap(db,{beforeMigration:async file=>{
+   if(file===MIGRATION)before=(await db.query(definitions)).rows;else if(before)applied??=(await db.query(definitions)).rows;
+  }});
+  applied??=(await db.query(definitions)).rows;
   assert.ok(before,'the migration is in the chain');
   await seed(db);
   // Private helpers are asked too, so the database role stays the owner of the functions; the account is a full administrator.
@@ -142,17 +146,22 @@ test('the console searches find a phone, a number or a name however it is typed'
    assert.equal(await one("select naturecare_private.search_text('  ')"),null);
   });
   await t.test('nobody but the server calls the helpers, and every search keeps its grants',async()=>{
-   const now=new Map((await db.query(definitions)).rows.map(r=>[r.name,r]));
+   const now=new Map(applied.map(r=>[r.name,r]));
    for(const old of before)assert.equal(now.get(old.name)?.grants,old.grants,old.name);
    for(const [name,row] of now)if(!before.some(b=>b.name===name))assert.doesNotMatch(row.grants||'=X/','x'&&/(^\{|,)(=|anon=|authenticated=)/,name);
   });
   await t.test('what matched before still matches, and the way back restores every definition',async()=>{
    const answers={};
    for(const [name,search] of Object.entries(SEARCHES))for(const typed of TYPED)answers[name+'|'+typed]=await ask(search,typed);
-   const changed=(await db.query(definitions)).rows.filter(r=>before.some(b=>b.name===r.name&&b.body!==r.body)).map(r=>r.name);
+   const changed=applied.filter(r=>before.some(b=>b.name===r.name&&b.body!==r.body)).map(r=>r.name);
    assert.ok(changed.length>=33,`${changed.length} searches changed`);
+   const now=(await db.query(definitions)).rows;
    await db.exec(undo());
-   assert.deepEqual((await db.query(definitions)).rows,before);
+   // The way back leaves the definitions there were, except what later migrations changed or added themselves.
+   const later=new Set(now.filter(r=>!applied.some(a=>a.name===r.name&&a.body===r.body)).map(r=>r.name)),kept=rows=>rows.filter(r=>!later.has(r.name));
+   const back=(await db.query(definitions)).rows;
+   assert.deepEqual(kept(back),kept(before));
+   for(const r of back)assert.doesNotMatch(r.body,/naturecare_private\.(order_)?search_/,r.name);
    let matched=0;
    for(const [name,search] of Object.entries(SEARCHES))for(const typed of TYPED){
     // «%» and «_» alone used to mean «anything» in these three; they are now the sign itself, as in every other search.
