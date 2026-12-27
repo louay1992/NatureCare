@@ -1889,7 +1889,7 @@ function linkOrderProfiles(o){
  next.innerHTML=people.map(([role,id,phone,label])=>button(label,'directory-profile',[role,id,phone||''].join('~'))).join('');
  const drawn=sheet.querySelector('.nc-profile-shortcuts');
  if(drawn?.isEqualNode(next))return;
- drawn?.remove();if(people.length)sheet.querySelector('.order-sheet .order-first')?.after(next);
+ drawn?.remove();if(people.length)(sheet.querySelector('.order-sheet>[data-call-result]')||sheet.querySelector('.order-sheet>.order-first'))?.after(next);
 }
 async function showTeam(id){
  const row=state.teams.result?.rows.find(r=>r.id===id);

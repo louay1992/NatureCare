@@ -406,9 +406,9 @@ export function captainOps(ctx){
   sheet.querySelector(':scope>.sheet-body').replaceWith(next.content.querySelector('.sheet-body'));
   sheet.querySelector(':scope>.sheet-footer').replaceWith(next.content.querySelector('.sheet-footer'));
  }
- /** After every drawing of an order: the results of a call stand beside its appointment, for who may record them. */
+ /** After every drawing of a postponed order: the results of a call to its customer, for who may record them. */
  function orderResult(o){
-  const note=sheet.querySelector('.order-sheet>.postponed-note'),old=formIn(),p=o?.postponed;
+  const note=sheet.querySelector('.order-answer>.postponed-note'),old=formIn(),p=o?.postponed;
   if(!note||!p||!canCall()||!state.captainOps.results){
    old?.remove();
    // Only a list of follow-ups tells whether the server has it: asked once in a session, by who may record a result.
@@ -425,7 +425,9 @@ export function captainOps(ctx){
   }
   called={id:f.id,order:o.id,f,html,node};
   if(old!==node)old?.remove();
-  if(note.nextElementSibling!==node)note.after(node);
+  // Under the first card: who is called and what is ordered stay on the first screen, and the result follows the call.
+  const card=sheet.querySelector('.order-sheet>.order-first');
+  if(card.nextElementSibling!==node)card.after(node);
  }
  // The next row of the list, for the next call. A row that left the list stays where it is until the list is refreshed.
  const opener=node=>node.matches('[data-action="ops-followup"]')?node:node.querySelector('[data-action="ops-followup"]');
@@ -523,7 +525,7 @@ export function captainOps(ctx){
   else await goOn(f,now);
   void loadSummary();
  }
- function standOnNote(){const note=sheet.querySelector('.order-sheet>.postponed-note');if(note){note.tabIndex=-1;note.focus({preventScroll:true});}}
+ function standOnNote(){const note=sheet.querySelector('.order-answer>.postponed-note');if(note){note.tabIndex=-1;note.focus({preventScroll:true});note.scrollIntoView({block:'nearest',behavior:'instant'});}}
  async function click(a,v,b){
   const route=state.route;
   if(a==='ops-appointment'){choose(b.closest('form'),v);return;}

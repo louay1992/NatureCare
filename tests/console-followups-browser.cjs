@@ -97,7 +97,7 @@ const sent=page=>page.evaluate(()=>calling.sent);
 const focused=(page,at)=>page.waitForFunction(at=>document.activeElement?.matches(at),at,{timeout:4000});
 const order=page=>page.locator('#page [data-ops-followup]').evaluateAll(all=>all.map(x=>x.dataset.opsFollowup.slice(-1)).join(''));
 const count=(page,name)=>page.getByRole('tab',{name:new RegExp('^'+name)}).locator('.ops-count').textContent();
-const NOTE='.order-sheet>.postponed-note';
+const NOTE='.order-answer>.postponed-note';
 const openOrder=async(page,n)=>{await page.locator(`#page [data-action="order"][data-value="${uuid(100+n)}"]`).locator('visible=true').first().click();await sheet(page).locator(NOTE).waitFor();};
 
 describe('calling the customers of postponed orders',{concurrency:2},()=>{
@@ -349,7 +349,7 @@ test('with the functions before it the section is as it was: no number, no resul
 
 for(const [name,size] of SIZES)test(`on the ${name} the order’s page takes the same results beside its appointment`,async t=>{
  const page=await visit(t,{size,hash:'orders'});await page.locator('#page .postponed').first().waitFor();await openOrder(page,1);await form(page).waitFor();
- assert.equal(await form(page).evaluate(f=>f.previousElementSibling.matches('.postponed-note')),true);
+ assert.equal(await form(page).evaluate(f=>f.previousElementSibling.matches('.order-first')),true,'under the customer, the products, the captain and the amount');
  assert.equal(await sheet(page).evaluate(s=>s.scrollWidth-s.clientWidth),0,'nothing sticks out');
  await sheet(page).locator('.order-manage').waitFor();assert.equal(await form(page).count(),1,'once, with the details too');
  await press(page,'تأكد الموعد').click();

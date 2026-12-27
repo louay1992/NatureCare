@@ -62,6 +62,8 @@ html[data-nc-style] #sheet .order-sheet > .detail-status { justify-content: flex
 .order-answer > p > .icon { flex: none; inline-size: 20px; block-size: 20px; margin-block-start: 2px; color: var(--nc-accent); }
 .order-answer > p > span { min-inline-size: 0; overflow-wrap: anywhere; }
 .order-answer strong { font-weight: 600; }
+/* Its colour says that the appointment passed: a second tint inside this one would cut the line out of the answer. */
+.order-answer > .postponed-note[data-missed] { background: none; }
 .order-answer [data-warn], .order-answer [data-warn] > .icon { color: var(--nc-warning); }
 /* Then one card: the customer, the products, the captain and the amount. */
 html[data-nc-style] #sheet .order-first { padding-block: 0; margin-block-end: 12px; }

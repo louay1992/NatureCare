@@ -150,6 +150,8 @@ jobs:
               node tests/console-home-layout-browser.cjs
               node tests/console-section-tabs-browser.cjs
               node tests/console-search-browser.cjs
+          - group: customer
+            commands: |
               node tests/console-customer-browser.cjs
               node tests/console-order-answer-browser.cjs
               node tests/console-followups-browser.cjs
