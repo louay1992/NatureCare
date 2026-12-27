@@ -209,6 +209,35 @@
  .popover-panel .inv-seg{justify-self:start}
  .inv-panel.is-phone>.inv-panel-head{padding-block:14px 0}
  .popover-panel .inv-select select{width:100%;min-height:48px;font-size:16px}
+ /* NatureCare Plus: the figures of the vouchers slide on one row, a member is one card that opens whole, and the
+    filter of a list stands beside its search. */
+ html[data-nc-style] #main .club-hero>.grow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ html[data-nc-style] #main .club-hero{padding-block:0}
+ .club-mini-kpis{display:flex;overflow-x:auto;scrollbar-width:none;gap:1px}
+ .club-mini-kpis::-webkit-scrollbar{display:none}
+ .club-row h3{display:flex;align-items:center;min-width:0}
+ .club-row h3>.club-code-chip{flex:none}
+ .club-row-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .club-row{gap:6px 14px;padding-block:10px}
+ [data-voucher]>.club-row-figure{display:none}
+ .club-mini-kpis>div{flex:1 0 auto;align-content:start;padding:8px 14px}
+ .club-toolbar-row{gap:8px}
+ .club-toolbar-row>.club-search:has(~.club-inline-field){flex:1 1 52%}
+ .club-toolbar-row>.club-inline-field{flex:1 1 30%;min-width:0}
+ .club-toolbar-row>.club-chips{order:1}
+ html[data-nc-style] #main .club-table tr[data-member-row]{--rec-row:0px;position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:10px 14px;padding-inline-end:38px}
+ html[data-nc-style] #main .club-table tr[data-member-row] td{flex-direction:row;flex-wrap:wrap;align-items:baseline;position:relative;z-index:1;gap:2px 5px;height:auto;padding:0;min-height:0;font-size:13px;color:var(--nc-muted);pointer-events:none}
+ html[data-nc-style] #main .club-table tr[data-member-row] td::before{font-size:13px;margin:0}
+ html[data-nc-style] #main .club-table tr[data-member-row] td:first-child{flex:1 1 62%;min-width:0;gap:0 8px}
+ html[data-nc-style] #main .club-table tr[data-member-row] td:first-child b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px;line-height:1.5;color:var(--nc-text)}
+ html[data-nc-style] #main .club-table tr[data-member-row] td small{font-size:13px;margin:0}
+ html[data-nc-style] #main .club-table tr[data-member-row] td:is(:nth-child(2),:nth-child(4))::before{content:none}
+ html[data-nc-style] #main .club-table tr[data-member-row] .club-num{font-size:15px;color:var(--nc-text)}
+ /* The button of the row covers the card: it keeps its name and its focus ring, and shows as the arrow at the end. */
+ html[data-nc-style] #main .club-table tr[data-member-row] td:last-child{position:absolute;inset:0;z-index:0;display:flex;pointer-events:auto}
+ html[data-nc-style] #main .club-table tr[data-member-row] td:last-child .button{width:100%;height:100%;justify-content:flex-end;padding-inline:12px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--nc-muted)}
+ html[data-nc-style] #main .club-table tr[data-member-row] td:last-child .button>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ html[data-nc-style] #main .club-table tr[data-member-row]:active{background:var(--nc-tint)}
  /* Telecom: the account on one row, its balance as a line that unfolds, the figures and the tabs as rows that slide. */
  html[data-nc-style] #main .tc-head.is-phone{flex-wrap:nowrap;gap:8px;padding:0 0 8px}
  html[data-nc-style] #main .tc-head.is-phone label{flex:1;font-size:0;gap:0}
