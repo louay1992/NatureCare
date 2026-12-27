@@ -19,5 +19,12 @@ withConsole(async open=>{
   return amount.textContent.replace(/[^\d,-]/g,'')+' '+hue(getComputedStyle(amount).color)+' on '+hue(getComputedStyle(e).backgroundColor);
  }));
  assert.deepEqual(painted,['-64,704 red on plain','-69,704 red on plain','-64,704 red on plain','45,000 green on plain','0 plain on plain'],'a loss is red, a profit green, zero neither');
+ // The strip of the home page writes the currency in Arabic after the number: the minus still comes first, on the left.
+ await page.evaluate(()=>{location.hash='home';});await settle();await page.locator('[data-work-retry]').click();await settle();
+ const minus=await page.locator('.work-sales [data-tone=loss] bdi').evaluate(amount=>{
+  const text=amount.firstChild,at=i=>{const r=document.createRange();r.setStart(text,i);r.setEnd(text,i+1);return r.getBoundingClientRect().left;},sign=text.data.indexOf('-');
+  return at(sign)<at(sign+1);
+ });
+ assert.equal(minus,true,'the minus of the loss on the home page stands before its number');
  console.log('console profit and loss browser: a loss is red with its minus, a profit green, zero neither');
 }).catch(error=>{console.error(error);process.exit(1);});
