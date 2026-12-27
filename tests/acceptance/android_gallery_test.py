@@ -33,6 +33,23 @@ class GalleryRevealTest(unittest.TestCase):
         self.assertIs(self.card(), self.frame[0])
         self.assertEqual(self.adb.call_count, 1)
 
+    def test_toggle_at_bottom_may_be_the_only_visible_anchor(self):
+        # Android 15, after «منذ زيارتكِ» and with the Plus dock visible.
+        self.frame = ET.fromstring('<node resource-id="rewards-view-toggle" bounds="[513,2083][1038,2142]"/>')
+
+        def reveal(*args, **kwargs):
+            self.frame = ET.fromstring('<node resource-id="rewards-gallery-card" bounds="[80,610][990,1720]"/>')
+
+        self.adb.side_effect = reveal
+        self.assertEqual(self.card().get("resource-id"), "rewards-gallery-card")
+        self.adb.assert_called_once_with("shell", "input swipe 95 1450 95 750 300", check=False)
+
+    def test_toggle_without_gallery_still_fails_after_two_swipes(self):
+        self.frame.set("resource-id", "rewards-view-toggle")
+        with self.assertRaisesRegex(RuntimeError, "no gallery card"):
+            self.card()
+        self.assertEqual(self.adb.call_count, 2)
+
     def test_container_alone_never_counts_as_a_card(self):
         with self.assertRaisesRegex(RuntimeError, "no gallery card"):
             self.card()

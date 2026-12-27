@@ -506,6 +506,11 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   await party.getByRole("button", { name: "متابعة", exact: true }).click();
   await party.waitFor({ state: "detached", timeout: 8000 });
 
+  // The Plus dock contains the programme's own destinations. Return to the app
+  // before choosing the profile tab, just as on the first visit above.
+  await page.getByTestId("shell-header").getByRole("button", { name: "رجوع", exact: true }).click();
+  await page.getByTestId("plus-mark").waitFor({ state: "detached" });
+
   // 5. The profile photo.
   const photoFile = path.join(evidence, "camera-photo.png");
   await makePhoto(page, photoFile);

@@ -7,15 +7,17 @@ import { usePalette } from "../../../design/Theme";
 import { EASE_OUT, useReducedMotionSetting } from "../../../design/motion";
 import { font } from "../../../design/tokens";
 import { SCRATCH_COLUMNS, SCRATCH_RADIUS, SCRATCH_ROWS, markScratch } from "./scratchCoverage";
+import { insideFoil,readMask,saveMask } from "./scratchMemory";
 import { ScratchGesture } from "./ScratchGesture";
 
 const MaskStroke = Animated.createAnimatedComponent(Path);
 const Shine = Animated.createAnimatedComponent(Rect);
 const TouchRing = Animated.createAnimatedComponent(Circle);
+const Flecks = Animated.createAnimatedComponent(G);
 const cellsCount = SCRATCH_COLUMNS * SCRATCH_ROWS;
 
-export function ScratchCard({ children, disabled, onPercent, onStart, onEnd, number, reduceMotion, reward = false }: {
-  children: React.ReactNode;
+export function ScratchCard({ memory,children, disabled, onPercent, onStart, onEnd, number, reduceMotion, reward = false }: {
+  children: React.ReactNode; memory?:string|null;
   disabled: boolean;
   onPercent: (next: number) => void;
   onStart: (holding: boolean) => void;
@@ -38,13 +40,15 @@ export function ScratchCard({ children, disabled, onPercent, onStart, onEnd, num
   const touching = useSharedValue(0);
   const scratchingAllowed = useSharedValue(!disabled);
   const { width, height } = size;
+  const sessionKey=memory&&width&&height?memory+"."+width+"x"+height:null;
   useEffect(() => {
-    strokes.set("M-100,-100");
-    visited.set(Array(cellsCount).fill(0));
-    count.set(0);
-    percent.set(0);
-    onPercent(0);
-  }, [count, height, onPercent, percent, strokes, visited, width]);
+    const saved=readMask(sessionKey);
+    strokes.set(saved?.mask??"M-100,-100");
+    visited.set(saved?.cells??Array(cellsCount).fill(0));
+    count.set(saved?.count??0);
+    percent.set(saved?.percent??0);
+    onPercent(saved?.percent??0);
+  }, [count, onPercent, percent, strokes, visited, sessionKey]);
 
   useEffect(() => {
     cancelAnimation(shine);
@@ -89,11 +93,15 @@ export function ScratchCard({ children, disabled, onPercent, onStart, onEnd, num
   const endScratch = (canceled = false) => {
     "worklet";
     touching.set(withTiming(0, { duration: 180, reduceMotion: ReduceMotion.System }));
-    if (scratchingAllowed.get()) scheduleOnRN(onEnd, percent.get(), canceled);
+    if(!scratchingAllowed.get())return;
+    if(sessionKey)scheduleOnRN(saveMask,sessionKey,{mask:strokes.get(),cells:visited.get(),count:count.get(),percent:percent.get()});
+    const point=previous.get();
+    scheduleOnRN(onEnd,percent.get(),canceled||!insideFoil(point.x,point.y,width,height));
   };
   const path = useAnimatedProps(() => ({ d: strokes.get() }));
   const shineProps = useAnimatedProps(() => ({ x: shine.get() }));
   const touchProps = useAnimatedProps(() => ({ cx: touch.get().x, cy: touch.get().y, opacity: touching.get() }));
+  const flecks=useAnimatedProps(()=>({x:touch.get().x,y:touch.get().y,opacity:touching.get()}));
   const measure = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
     const width = Math.round(layout.width);
     const height = Math.round(layout.height);
@@ -149,6 +157,9 @@ export function ScratchCard({ children, disabled, onPercent, onStart, onEnd, num
               <SvgText x={0} y={26} textAnchor="middle" fontFamily={font.bold} fontSize={16} fill={color.goldInk} stroke="none">امسحي هنا</SvgText>
             </G>
           </G>
+          {!reduced&&<Flecks animatedProps={flecks} fill="#ffda76" stroke="#996004" strokeWidth={0.45}>
+            {Array.from({length:13},(_,i)=><Circle key={i} cx={Math.cos(2.4*i)*(22+i%5*2)} cy={Math.sin(2.4*i)*(23+i%4*3)} r={.7+(i%3)*.52}/>)}
+          </Flecks>}
           {!reduced && <TouchRing animatedProps={touchProps} r={SCRATCH_RADIUS + 3} fill="none" stroke={color.goldInk} strokeWidth={1.2} strokeDasharray="2 5" />}
         </Svg>}
       </View>
