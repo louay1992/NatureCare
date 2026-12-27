@@ -3,7 +3,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..');
-const SHARED=['console-model.js','console-views.js','console-errors.js','console-feedback.js','console-ui.js','console-shell.js','console-presentation.js','console-forms.js'];
+const SHARED=['console-format.js','console-model.js','console-views.js','console-errors.js','console-feedback.js','console-ui.js','console-shell.js','console-presentation.js','console-forms.js'];
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
 const imported=source=>new Set([...source.matchAll(/^\s*(?:import|export)\s*\{([^}]*)\}\s*from\b/gm)].flatMap(m=>m[1].split(',')).map(x=>x.trim().split(/\s+as\s+/).at(-1)));
 const exported=file=>[...read(file).matchAll(/^export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([\w$]+)/gm)].map(m=>m[1]);

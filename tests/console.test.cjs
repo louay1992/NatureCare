@@ -11,7 +11,7 @@ test('membership controls require full administration and respect approved, susp
  const disabledTeam={...member,team:{...member.team,active:false}};
  assert.match(userSheet(disabledTeam,allowed),/data-action="user-suspend-membership"/,'suspension is still available for an inactive team');
  assert.doesNotMatch(userSheet({...disabledTeam,status:'suspended'},allowed),/data-action="user-reactivate-membership"/);
- assert.match(userSheet({...disabledTeam,status:'suspended'},allowed),/فعّل الفريق أولاً/);
+ assert.match(userSheet({...disabledTeam,status:'suspended'},allowed),/يلزم تفعيل الفريق أولًا/);
  for(const status of ['pending','rejected','no_team'])assert.doesNotMatch(userSheet({...member,status},allowed),/data-action="user-(?:suspend|reactivate)-membership"/);
 });
 test('new console explains incomplete coverage and does not infer cash or membership approval',async()=>{
@@ -29,7 +29,7 @@ test('new console explains incomplete coverage and does not infer cash or member
 test('read errors fail the complete load; a missing finance response never becomes a zero ledger',async()=>{
  const {ConsoleBackend}=await import('../console-data.js');
  const client={rpc:async name=>({data:name==='commerce_admin_data'?{}:[],error:null}),from:table=>{const q={select:()=>q,eq:()=>q,order:()=>q,range:async()=>({data:[],error:table==='captain_balances'?{message:'finance unavailable'}:null}),limit:async()=>({data:[],error:null})};return q;}};
- await assert.rejects(new ConsoleBackend(client).load(),{message:'تعذّرت قراءة البيانات. أعد المحاولة.',original:'finance unavailable'});
+ await assert.rejects(new ConsoleBackend(client).load(),{message:'تعذّرت قراءة البيانات. يمكن إعادة المحاولة.',original:'finance unavailable'});
 });
 test('captain payment summaries ignore late reads from replaced sessions and older refreshes',async t=>{
  const {blankCaptainRequests,captainRequestsController}=await import('../console-captain-requests.js');
@@ -214,7 +214,7 @@ test('order drafts validate early, send exactly what was quoted and never trust 
  const reject=(change,pattern)=>assert.match(draftPayload({...base(),...change},d).error,pattern);
  reject({mode:'member'},/المسوّقة/);reject({province:''},/المحافظة/);reject({area:''},/المنطقة/);reject({name:' '},/اسم الزبون/);
  reject({phone:'123'},/موبايل/);reject({phone:'0911111111'},/بادئة/);reject({address:'ab'},/عنوان/);
- reject({lines:[{product:'',qty:'1',profit:'0'}]},/اختر المنتج/);
+ reject({lines:[{product:'',qty:'1',profit:'0'}]},/اختيار المنتج/);
  reject({lines:[{product:'x1',qty:'1.5',profit:'0'}]},/عدد صحيح/);reject({lines:[{product:'x1',qty:'0',profit:'0'}]},/عدد صحيح/);
  reject({lines:[{product:'x1',qty:'1',profit:'0'},{product:'x1',qty:'2',profit:'0'}]},/مكرر/);
  reject({mode:'member',member:'m1',lines:[{product:'x1',qty:'4',profit:'0'}]},/الحد الأعلى/);
@@ -291,7 +291,7 @@ test('pending price requests load with everything else, or the load fails; decis
    then:(ok,err)=>Promise.resolve(table==='price_requests'?(failure?{data:null,error:{message:'requests unavailable'}}:{data:[{id:'r1',order_id:'o1',status:'pending'}],error:null}):{data:[],error:null}).then(ok,err)};
   return q;}});
  assert.deepEqual((await new ConsoleBackend(make(false)).load()).priceRequests,[{id:'r1',order_id:'o1',status:'pending'}]);
- await assert.rejects(new ConsoleBackend(make(true)).load(),{message:'تعذّر تحميل السجلات. أعد المحاولة.',original:'requests unavailable'},'a failed read never looks like no requests');
+ await assert.rejects(new ConsoleBackend(make(true)).load(),{message:'تعذّر تحميل السجلات. يمكن إعادة المحاولة.',original:'requests unavailable'},'a failed read never looks like no requests');
  const pending={status:'pending',old_total:100,new_total:80};
  assert.deepEqual(priceDecision({order_source:'operations'},pending),{approve:true,reject:true,reason:''});
  assert.deepEqual(priceDecision({order_source:'operations'},{...pending,new_total:120}),{approve:true,reject:true,reason:''});

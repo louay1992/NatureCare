@@ -40,7 +40,7 @@ test('a write that got no answer says that its result is unknown and what to che
  const {arabicError}=await feedback();
  for(const error of [new TypeError('Failed to fetch'),limit(),{status:504,message:'<html>'}]){
   const text=reads(arabicError(error,'بديل',{write:true}));
-  assert.match(text,/لم يصل جواب الخادم/);assert.match(text,/لا يُعرف/);assert.match(text,/حدّث/);
+  assert.match(text,/لم يصل جواب الخادم/);assert.match(text,/لا يُعرف/);assert.match(text,/تحديث/);
  }
  // The database undid what it had begun, and these were refused before anything was written.
  assert.match(reads(arabicError({code:'57014',message:'x'},'',{write:true})),/لم يُنفَّذ/);
@@ -115,8 +115,8 @@ test('a service that failed says its own Arabic, a refusal it can name, or the w
  const answered=(status,body)=>Object.assign(new Error('Edge Function returned a non-2xx status code'),{name:'FunctionsHttpError',context:body instanceof Response?body:json(status,body)});
  assert.equal(await serviceError(answered(400,{error:'هذا البريد مستخدم.'}),words),'هذا البريد مستخدم.');
  assert.equal(await serviceError(answered(400,{error:'ADS_META',message:'لم تكتمل صلاحيات Meta.'}),words),'لم تكتمل صلاحيات Meta.');
- assert.equal(await serviceError(answered(401,{code:401,message:'Invalid JWT'}),words),'انتهت جلسة الدخول: حدّث الصفحة وسجّل الدخول من جديد.');
- assert.equal(await serviceError(answered(429,{message:'Too many requests'}),words),'طلبات كثيرة في وقت قصير: انتظر دقيقة ثم أعد المحاولة.');
+ assert.equal(await serviceError(answered(401,{code:401,message:'Invalid JWT'}),words),'انتهت جلسة الدخول: يلزم تحديث الصفحة وتسجيل الدخول من جديد.');
+ assert.equal(await serviceError(answered(429,{message:'Too many requests'}),words),'طلبات كثيرة في وقت قصير: يلزم انتظار دقيقة ثم إعادة المحاولة.');
  // No answer, or an answer nobody can read: only the section knows what to check before a second try.
  for(const error of [answered(502,html(502)),answered(504,{code:'TIMEOUT',message:'upstream request timeout'}),answered(500,{error:'internal error'}),Object.assign(new Error('Failed to send a request to the Edge Function'),{name:'FunctionsFetchError',context:new TypeError('Failed to fetch')}),undefined])
   assert.equal(await serviceError(error,words),words);

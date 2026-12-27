@@ -45,7 +45,7 @@ const digitsOnly=v=>norm(v).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf
 async function legacyParseImport(Excel,buffer,d){
  const book=new Excel.Workbook();await book.xlsx.load(buffer);
  const sheet=book.getWorksheet('استيراد الطلبات')||book.worksheets[0];
- if(!sheet||IMPORT_COLUMNS.some((h,i)=>norm(sheet.getCell(1,i+1).value)!==h))throw Error('استخدم قالب الاستيراد من هذه اللوحة دون تغيير عناوين الأعمدة.');
+ if(!sheet||IMPORT_COLUMNS.some((h,i)=>norm(sheet.getCell(1,i+1).value)!==h))throw Error('يلزم استخدام قالب الاستيراد من هذه اللوحة دون تغيير عناوين الأعمدة.');
  const byName=(rows,name)=>rows.find(r=>r.name.trim().toLowerCase()===name.toLowerCase());
  const groups=new Map();
  sheet.eachRow((row,index)=>{
@@ -65,11 +65,11 @@ async function legacyParseImport(Excel,buffer,d){
  });
  const orders=[...groups.values()];
  if(!orders.length)throw Error('الملف لا يحوي طلبات.');
- if(orders.length>IMPORT_LIMIT)throw Error('الحد الأقصى '+IMPORT_LIMIT+' طلب في الملف الواحد؛ قسّم الملف.');
+ if(orders.length>IMPORT_LIMIT)throw Error('الحد الأقصى '+IMPORT_LIMIT+' طلب في الملف الواحد؛ يلزم تقسيم الملف.');
  for(const g of orders){
   const c=g.customer;
   if(!c.name)g.errors.push('اسم الزبون مطلوب');
-  if(!/^0\d{8,12}$/.test(c.phone))g.errors.push('هاتف الزبون غير صالح');
+  if(!/^0\d{8,12}$/.test(c.phone))g.errors.push('موبايل الزبون غير صالح');
   if(c.address.length<3)g.errors.push('العنوان مطلوب (3 أحرف على الأقل)');
   const province=byName(d.provinces.filter(p=>p.active!==false),g.provinceName);
   const area=province&&byName(d.areas.filter(a=>a.province_id===province.id&&a.active!==false),g.areaName);
@@ -156,20 +156,20 @@ async function legacyInventoryChanges(Excel,buffer,warehouseId,rows){
  const book=new Excel.Workbook();
  await book.xlsx.load(buffer);
  const sheet=book.getWorksheet('جرد المستودع');
- if(!sheet||STOCK_HEADERS.some((name,i)=>sheet.getCell(1,i+1).value!==name))throw Error('استخدم ملف الجرد المصدّر من هذه اللوحة وعدّل عمود «الكمية بعد الجرد».');
+ if(!sheet||STOCK_HEADERS.some((name,i)=>sheet.getCell(1,i+1).value!==name))throw Error('يلزم استخدام ملف الجرد المصدّر من هذه اللوحة وتعديل عمود «الكمية بعد الجرد».');
  const known=new Map(rows.map(r=>[r.product_id,r])),seen=new Set(),changes=[];
  const validQty=n=>Number.isInteger(n)&&n>=0&&n<=2147483647;
  sheet.eachRow((row,index)=>{
   if(index===1)return;
   const fail=message=>{throw Error('السطر '+index+' · '+message);};
-  if(row.getCell(1).value!==warehouseId)fail('الملف يخص مستودعاً آخر.');
+  if(row.getCell(1).value!==warehouseId)fail('الملف يخص مستودعًا آخر.');
   const id=row.getCell(3).value,product=known.get(id);
   if(!product||seen.has(id))fail('معرّف المنتج مكرر أو غير معروف.');
   seen.add(id);
   const expected=row.getCell(5).value,qty=row.getCell(8).value;
-  if(!validQty(expected)||!validQty(qty))fail('أدخل الكمية كعدد صحيح موجب أو صفر.');
+  if(!validQty(expected)||!validQty(qty))fail('يلزم إدخال الكمية كعدد صحيح موجب أو صفر.');
   if(expected===qty)return;
-  if(expected!==product.qty)fail('تغيّر مخزون '+product.name+' منذ التصدير. صدّر ملفاً جديداً.');
+  if(expected!==product.qty)fail('تغيّر مخزون '+product.name+' منذ التصدير. يلزم تصدير ملف جديد.');
   if(qty<product.reserved)fail('الكمية أقل من المحجوز للمنتج '+product.name+'.');
   changes.push({product_id:id,expected,qty,name:product.name});
  });
