@@ -22,13 +22,23 @@
 --    twice, and the clock of his reward, where a line «assigned» read as a new assignment and a late order became one on time.
 -- 6. Three indexes by order, for what a step reads of each order. Without them a step reads the whole tables, once per order.
 --
--- Locks: order_step_lock takes everything a step needs before its first change: the orders, their follow-ups, the captains
--- they have and go to, and the stock they touch, each by id. The rest of the system takes these in more than one order (a
--- captain's sale: himself, then the stock, or the stock first when the availability gate is on; the reminders' job: a
--- follow-up, then its order), and a step holds up to 50 orders, so no order of its own is safe with all of them. It never
--- waits long with something in its hands: after a fifth of a second it lets go of all it took and starts again. So nobody is
--- stopped by a deadlock because of a step (tests/order-batches-concurrency.cjs), and what a step reads after its locks stays
--- true until it ends.
+-- 7. The captain's application makes a new request id after an error, and sends no version when it knows of no postponement: his
+--    second press moved an appointment the administration had set in between, which he had not seen. That is refused now with
+--    the words he gets for an old version. His own request, once written, is known as his after the administration moved the
+--    appointment, so sending it again changes nothing.
+--
+-- Locks: order_step_lock takes what a step needs before its first change: the orders, what hangs on them and a step changes
+-- (follow-ups, a pending handoff, the supervisors' reminders, the fast delivery), the captains they have and go to, and the
+-- stock they touch, each by id. The rest of the system takes these in more than one order (a captain's sale: himself, then
+-- the stock, or the stock first when the availability gate is on; the reminders' jobs, a withdrawn handoff and the fast
+-- deliveries' job: their own row, then its order), and a step holds up to 50 orders, so no order of its own is safe with all of
+-- them. It never waits long with something in its hands: after a fifth of a second it lets go of all it took and starts again. So
+-- none of these is stopped by a deadlock because of a step (tests/order-batches-concurrency.cjs).
+--
+-- Time: every order that takes or leaves stock makes the system look again at all the orders waiting for the same products
+-- (refresh_stock_holds), and the step holds that stock until it ends: a captain who starts a delivery of the same product
+-- waits as long. order_step_weight counts this work first, and a step of more than about two seconds is refused before it
+-- does anything, with the number of orders that can go at once.
 --
 -- To go back:
 -- 1. captain_postpone_order: run its definition of 20261201000000 (line 553) as «create or replace», then the block of
@@ -109,7 +119,8 @@ begin
   return s;
 end $$;
 
--- Every lock of a step, before it reads or changes anything: the orders, their follow-ups, the captains they have or go to
+-- Every lock of a step, before it reads or changes anything: the orders, their follow-ups, the handoff that waits, the
+-- supervisors' reminders about them with their notices, their fast delivery, the captains they have or go to
 -- (p_captains: the captain each order goes to, in the same place of the list), and with p_stock the stock they hold, left or
 -- go to. Whoever waits a fifth of a second lets go of everything and starts again, so a step is never one side of a deadlock:
 -- the server looks for one after a second, and stops a captain's sale or the reminders' job as readily as the step.
@@ -122,6 +133,12 @@ begin
       perform set_config('lock_timeout', '200ms', true);
       perform 1 from public.orders where id = any(p_orders) order by id for update;
       perform 1 from naturecare_private.order_followups where order_id = any(p_orders) order by id for update;
+      perform 1 from naturecare_private.order_handoffs where order_id = any(p_orders) and status = 'pending' order by id for update;
+      perform 1 from naturecare_private.supervisor_follow_ups where kind = 'late_order' and ref_id = any(p_orders) and cancelled_at is null
+        order by id for update;
+      perform 1 from naturecare_private.marketer_notices where read_at is null and id in (select x.notice_id
+        from naturecare_private.supervisor_reminders x where x.kind = 'late_order' and x.ref_id = any(p_orders)) order by id for update;
+      perform 1 from naturecare_private.express_contract where id = any(p_orders) order by id for update;
       perform 1 from public.captains where id = any(p_captains) or id in (select o.captain_id from public.orders o where o.id = any(p_orders))
         order by id for share;
       if p_stock then

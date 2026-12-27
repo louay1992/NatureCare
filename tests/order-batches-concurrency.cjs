@@ -151,5 +151,32 @@ const {orderWorld,states}=require('./support/console-order-world.cjs');
     assert.ok((await raw("select count(*)::int n from notifications where audience='captain' and kind like 'followup%' and order_id=any($1)",[orders]))[0].n>0,'he was reminded');
    }
   });
+
+  await check('a handoff between captains, a supervisor’s reminder and the fast deliveries’ job take their own row, then the order: neither is stopped',async()=>{
+   const assignIt=orders=>give(b,'ordersWrite',orders.map(order_id=>({order_id,captain_id:id(23)})),{p_reason:'تبديل'});
+   const moveIt=p_orders=>ask(b,'ordersWrite','admin_orders_status',{p_orders,p_status:'in_delivery',p_request:randomUUID()});
+   const job=sql=>()=>a.query('reset role').then(()=>a.query(sql)).then(()=>({ok:true}),e=>({code:e.code,message:e.message}));
+   const handoff=(order,h)=>raw('insert into naturecare_private.order_handoffs(id,order_id,from_captain,to_captain) values($1,$2,$3,$4)',[h,order,id(21),id(22)]);
+   const reminder=due=>(order,h)=>raw(`insert into naturecare_private.supervisor_follow_ups(id,supervisor_auth_id,team_id,kind,ref_id,order_id,due_at) values($1,$2,$3,'late_order',$4,$4,$5)`,[h,uid('supervisor'),id(31),order,due]);
+   const express=async order=>{
+    await main.query('set session_replication_role=replica');
+    await raw(`insert into naturecare_private.express_contract(id,seller,policy,selection,payer,extra,original_total,base_fee,base_profit,phase,required,products,waiting_since)
+     values($1,$2,'{"messages":true,"customer_wait":10,"reminder":5,"events":[],"cooldown":10}','{}','regular',0,105,5,10,'regular',false,'[]',now()-interval '1 hour')`,[order,id(41)]);
+    await main.query('set session_replication_role=origin');
+   };
+   for(const [what,write,table,run,step] of [
+    ['withdrawn handoff',handoff,'order_handoffs',(o,h)=>ask(a,'captain','captain_handoff_withdraw',{p_handoff:h}),assignIt],
+    ['refused handoff',handoff,'order_handoffs',(o,h)=>ask(a,'captain2','captain_handoff_decide',{p_handoff:h,p_accept:false}),assignIt],
+    ['supervisor’s reminders',reminder(at(-1)),'supervisor_follow_ups',job('select naturecare_private.supervisor_follow_up_tick()'),moveIt],
+    ['reminder set again',reminder(at(3)),'supervisor_follow_ups',o=>ask(a,'supervisor','supervisor_follow_up',{p_request:randomUUID(),p_team:id(31),p_kind:'late_order',p_ref:o,p_at:at(5)}),moveIt],
+    ['fast deliveries',express,'express_contract',job("select public.express_worker('tick')"),moveIt]]){
+    const orders=[],h=randomUUID();for(let i=0;i<3;i++)orders.push(await fresh({status:'assigned',captain_id:id(21),created_at:at(-96),origin_team_id:id(31),seller_role:'marketer'}));
+    orders.sort();await write(orders[1],h);
+    await a.query('reset role;begin');await a.query('select from naturecare_private.'+table+' where id=$1 for update',[table==='express_contract'?orders[1]:h]);
+    const moving=step(orders);await held(b);
+    const other=await run(orders[1],h);await a.query(other.code?'rollback':'commit');const answer=await moving;
+    assert.ok(!other.code,what+': '+other.message);assert.deepEqual(answer.ok&&states(answer.ok),['done','done','done'],what+', the step: '+answer.message);
+   }
+  });
  }finally{await Promise.allSettled([main,a,b].map(client=>client.end()));}
 })().catch(e=>{console.error(e);process.exit(1);});
