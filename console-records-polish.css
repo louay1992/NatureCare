@@ -775,6 +775,8 @@
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > .ops-confirm { display: inline-block; margin-block: 0; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td:has(> small:not(:first-child),> .ops-confirm) { white-space: normal; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > :is(b,strong,span):has(+ :is(small,.ops-confirm)) { white-space: nowrap; }
+    /* The first column has a width of its own: a name longer than it takes a second line, never the next column. */
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td.wt-identity > :is(b,strong,span):has(+ :is(small,.ops-confirm)) { white-space: normal; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll .wt-identity { min-inline-size: 9.5em; }
     /* A column is never narrower than its longest word: numbers and names do not break inside. */
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td,

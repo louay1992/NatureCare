@@ -3541,7 +3541,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .creq-kind{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;flex:none;background:var(--mint);color:var(--brand)}
 .creq-kind .icon{width:18px;height:18px}
 .creq-kind.expense{background:#f6efe0;color:#7a5a17}
-.creq-note-cell{max-width:280px;overflow-wrap:anywhere;font-size:13px}
+.creq-note-cell{min-width:170px;max-width:280px;white-space:normal;overflow-wrap:anywhere;font-size:13px}
 .creq-reason-line{display:block;color:#9c3929;font-size:11px;margin-top:2px}
 .creq-wait{display:flex;align-items:center;gap:12px;padding:28px 24px;color:var(--forest)}
 .creq-wait-mark{display:grid;place-items:center;width:44px;height:44px;border-radius:16px;background:var(--mint);animation:peer-leaf-wait 1.6s ease-in-out infinite}
