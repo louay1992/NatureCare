@@ -38,3 +38,73 @@ box-shadow:inset 0 0 0 1px #ffffffea,inset 0 -3px 4px #fff,inset 0 -6px 12px #16
 @media(prefers-reduced-motion:reduce){#dock *,#dock .item:before{animation:none!important;transition:none!important}}
 .v3.draftTools{display:flex;align-items:center;gap:8px;overflow-x:auto;background:#edf4e9;color:#164a32;padding:4px 12px;flex:none;white-space:nowrap;font-size:14px}
 .v3.draftTools button{flex:none;padding-inline:8px;border-inline-end:1px solid #bdd3c3}
+
+/* Storefront studio, editorial layouts and live offer progress. */
+.v3 .posters{position:relative;margin:16px 0 20px;container-type:inline-size}
+.v3 .poster{position:relative;width:100%;aspect-ratio:32/15;display:flex;align-items:center;text-align:start;border-radius:20px;overflow:hidden;color:white;background:#123f29;isolation:isolate}
+.v3 .poster img,.v3 .poster.upload:has(.posterText):after{position:absolute;inset:0;object-fit:cover;width:100%;height:100%;z-index:-1}
+.v3 .poster.upload:has(.posterText):after{content:'';background:linear-gradient(270deg,#061f16ce,transparent 90%)}
+.v3 .poster.oil{color:#623806;background:#f9eedb}
+.v3 .posterText{display:grid;justify-items:start;gap:4px;padding-inline:6%;width:73%;overflow-wrap:anywhere;line-height:1.26}
+.v3 .posterText em{font:600 clamp(10px,3cqw,14px) sans-serif;letter-spacing:1px}
+.v3 .posterText b{font-size:clamp(16px,5.75cqw,30px)}
+.v3 .posterText span{font-size:clamp(11px,3.55cqw,16px);display:flex;align-items:center;gap:3px}
+.v3 .posterDots{display:flex;position:absolute;inset-inline:6px;bottom:0;justify-content:center;align-items:center;flex-wrap:wrap}
+.v3 .posterDots button{min-width:24px;min-height:32px;display:grid;place-items:center;color:#fff;text-shadow:0 1px 5px #142f24}
+.v3 .posterDots i{width:7px;height:7px;border-radius:8px;background:#ffffffa8;box-shadow:0 0 4px #20352870}
+.v3 .posterDots [aria-pressed=true] i{width:20px;background:white}
+.v3 .studioRail .grid{display:flex;overflow-x:auto;scroll-snap-type:x proximity;align-items:stretch;padding:0 0 10px}
+.v3 .studioRail .card{min-width:0;flex:0 0 clamp(146px,44%,212px);scroll-snap-align:start}
+.v3 .rail.round .cat .art{border-radius:50%;aspect-ratio:1}
+.v3 .studioSet{background:#f3f8f2;display:flex;gap:12px;width:100%;align-items:center;text-align:right;padding:14px;border:1px solid #dfe8df;border-radius:19px;color:#0e5035;margin:10px 0}
+.v3 .studioSet.routine{background:linear-gradient(112deg,#fff8eb,#f4f9ef)}
+.v3 .studioSet small,.v3 .studioSet b{display:block;overflow-wrap:anywhere}
+.v3 .studioSet b{font-size:1.03rem}
+.v3 .studioMontage{display:flex;width:29%;max-width:132px}
+.v3 .studioMontage>span{display:grid;place-items:center;width:49%;aspect-ratio:.86;border-radius:13px;border:2px solid white;overflow:hidden;background:#e6f0e2}
+.v3 .studioMontage>span+span{margin-right:-25%;transform:rotate(-5deg)}
+.v3 .studioMontage>span:nth-child(3){transform:rotate(-10deg)}
+.v3 .studioMontage img{max-width:100%;width:100%;height:100%;object-fit:contain}
+.v3 .studioHint{text-align:center;color:#566b61;font-size:.84rem;margin:10px 0}
+.v3 .studioStep{border-top:1px solid #dfe8df;padding:14px 0}
+.v3 .studioStep strong{display:flex;align-items:center;gap:8px;color:#0e5035;margin-bottom:8px}
+.v3 .studioStep strong i{background:#0e5035;color:white;width:25px;height:25px;display:grid;place-items:center;border-radius:50%}
+.v3 .studioStep .grid{display:block}
+.v3 .studioStep .card{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center}
+.v3 .studioStep .photoWrap{grid-row:span 3}
+.v3 .studioStep .productfoot{grid-column:1/-1}
+.v3 .studioStep .card .flag{display:none}
+.v3 .flag.ncDealBadge{display:inline-flex;align-items:center;gap:4px;box-shadow:0 3px 9px #722e1125;overflow:hidden;background:linear-gradient(115deg,#ab421b,#ba381b);max-width:calc(100% - 50px);border-radius:11px 11px 4px 11px}
+.v3 .flag.ncDealBadge.gift{background:linear-gradient(116deg,#8b4409,#97520b 60%,#a96516)}
+.v3 .priceTitle .flag.ncDealBadge{position:relative;inset:auto}
+.v3 .ncDealBadge svg,.v3 .ncBenefit svg{flex:none}
+.v3 .ncDealBadge:after{content:'';position:absolute;inset:0;background:linear-gradient(112deg,transparent 37%,#fff8 49%,transparent 61%) 100% 0 / 300% 100%}
+.v3 .offerTerms,.v3 .studioBenefits{display:grid;gap:6px;padding:0;border:0;background:none;width:100%;min-width:0}
+.v3 .ncBenefit{display:flex;flex-direction:column;justify-content:center;text-align:right;position:relative;gap:2px;width:100%;padding:10px;overflow-wrap:anywhere;border-radius:14px;font-size:13px;line-height:1.5;color:#9e351a;background:#fff0eb;border-inline-start:3px solid #d76438}
+.v3 .card .ncBenefit{min-height:84px}
+.v3 .ncBenefit.present{border-color:#cf902a;background:linear-gradient(115deg,#fff8ea,#fff1d2);color:#804007}
+.v3 .ncBenefit.earned{border-color:#139162;background:#ebf8ef;color:#075b3e}
+.v3 .ncBenefit strong{font-size:14px}
+.v3 .ncBenefit small,.v3 .ncBenefit time{font-size:12px;color:inherit;line-height:1.5}
+.v3 .ncBenefit .steps{display:flex;align-items:center;gap:4px;margin-top:3px}
+.v3 .ncBenefit .steps i{flex:1;height:5px;border-radius:8px;background:linear-gradient(105deg,#db9320,#b07918) no-repeat right center #dfc79b75}
+.v3 .ncBenefit.earned .steps i{background-image:linear-gradient(#149764,#149764)}
+.v3 .zeroGift{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:9px 10px;background:white;border-radius:12px;margin-top:6px}
+.v3 .zeroGift b:first-of-type{flex:1;min-width:65px}
+.v3 .zeroGift small{width:100%}
+.v3 .studioBurst{position:absolute;top:50%;left:50%;pointer-events:none}
+.v3 .studioBurst i{position:absolute;transform-origin:0 0}
+.v3 .studioBurst i:before{content:'';display:block;width:6px;height:9px;background:#d59628;border-radius:4px;opacity:0}
+.v3 .studioBurst i:nth-child(odd):before{background:#149764}
+@media(prefers-reduced-motion:no-preference){
+ .v3 .poster,.v3 .studioSet,.v3 .zeroGift{animation:nc-arrive .32s cubic-bezier(.2,.8,.25,1)}
+ .v3 .ncBenefit .steps i{transition:background-size .29s ease-out}
+ .v3 .ncDealBadge.inView:after{animation:nc-shine 4s ease-in-out 2}
+ .v3 .ncBenefit.inView .steps svg{animation:nc-tip .58s ease-in-out}
+ .v3 .ncBenefit.inView .studioBurst i:before{animation:nc-celebrate .56s ease-out}
+}
+@keyframes nc-arrive{from{transform:translateY(7px);opacity:0}}
+@keyframes nc-shine{0%{background-position:100% 0}38%,100%{background-position:0 0}}
+@keyframes nc-tip{35%{transform:rotate(-15deg)}65%{transform:rotate(15deg)}}
+@keyframes nc-celebrate{0%{opacity:1}100%{transform:translateY(-76px) rotate(165deg);opacity:0}}
+.setChoice{display:grid;gap:6px;margin-block:12px;font-weight:700}.setChoice select{font:inherit;color:inherit;width:100%;padding:10px;border:1px solid #dfe3e9;background:white;border-radius:12px}
