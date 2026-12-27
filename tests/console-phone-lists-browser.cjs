@@ -312,6 +312,21 @@ withConsole(async open=>{
   finally{await context?.close();}
  }
  for(const error of wrong)console.error(error.message);
+ // A record that opens a form is still a record: who may only read loses the way to the form, not the record.
+ const READING=[['categories','catalogue','category:g1'],['captain-requests','captain-requests',null]];
+ for(const [name,section,edits] of only?READING.filter(([n])=>only.includes(n)):READING){
+  const s=SECTIONS[name],{page,mode,settle,context}=await open({viewport:PHONES[0]});
+  try{
+   ran++;Object.assign(mode.answers,s.answers,{my_access:{role:'staff',perms:['console:'+section+':read'],is_owner:false},console_section_data:SHELVES.commerce_admin_data});
+   await page.goto(page.url().replace(/#.*/,'?reader#'+section));await page.waitForSelector('#page>*');await settle();
+   if(edits)await s.open(page,settle);
+   assert.equal(await page.locator(s.record).filter({visible:true}).count(),s.count,'reading staff see every record of '+name);
+   if(edits)assert.equal(await page.locator(`[data-value="${edits}"]`).filter({visible:true}).count(),0,'and no way to change it');
+   else{await page.locator(s.record).first().click();await settle();assert.ok(await page.locator('#sheet[open]').isVisible(),'and open it');
+    assert.equal(await page.locator('#sheet :is([data-action="creq-approve"],[data-action="creq-reject"])').filter({visible:true}).count(),0,'without a decision to take');}
+  }catch(error){error.message='reading '+name+': '+error.message;wrong.push(error);}
+  finally{await context.close();}
+ }
  if(wrong.length)throw wrong[0];
  assert.ok(ran,'no section was tried');
  console.log('console phone lists browser: '+Object.keys(SECTIONS).length+' sections at 390 and 320');

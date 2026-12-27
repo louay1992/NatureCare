@@ -57,7 +57,7 @@ function practiceTeams(d,t){
  const rows=dir.teams.filter(x=>teamTerm(x.name+' '+x.join_code).includes(q));
  return localPanel(t,rows,'فرق التدريب','بيئة التدريب منفصلة عن التشغيل.','','البحث باسم الفريق أو الكود',['الفريق والكود','المشرفة','مديرة المبيعات','النائبة','الإعدادات'],r=>`<tr class="practice-team"><td><b>${E(r.name)}</b> ${badge(r.active?'فعّال':'موقوف',r.active?'green':'gray')}<small><bdi>${E(r.join_code)}</bdi></small></td>
  ${['supervisor','manager','deputy'].map((role,i)=>`<td><span class="team-label">${['المشرفة','مديرة المبيعات','النائبة'][i]}</span><span>${E(name(r,role))}</span></td>`).join('')}<td>${button('إعداد الفريق','edit','team:'+r.id,'text')}</td></tr>`,
-  r=>phoneCard({cls:'practice-team',action:'edit',value:'team:'+r.id,label:'إعداد '+r.name,title:r.name,tag:badge(r.active?'فعّال':'موقوف',r.active?'green':'gray'),lines:[{html:`<bdi>${E(r.join_code)}</bdi> · المشرفة ${E(name(r,'supervisor'))}`},{short:`مديرة المبيعات ${name(r,'manager')} · النائبة ${name(r,'deputy')}`}]}));
+  r=>phoneCard({cls:'practice-team',action:'edit',value:'team:'+r.id,label:'إعداد '+r.name,foot:true,title:r.name,tag:badge(r.active?'فعّال':'موقوف',r.active?'green':'gray'),lines:[{html:`<bdi>${E(r.join_code)}</bdi> · المشرفة ${E(name(r,'supervisor'))}`},{short:`مديرة المبيعات ${name(r,'manager')} · النائبة ${name(r,'deputy')}`}]}));
 }
 function pendingMembers(s,t,pending,staff){
  const q=teamTerm(t.memberships.query),teams=new Map(s.data.teams.map(x=>[x.id,x]));

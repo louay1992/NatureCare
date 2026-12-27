@@ -432,7 +432,7 @@ export function cataloguePage(s){
   body=(onPhone()?foldNote(about):`<p class="info-note padded-note">${icon('shield-check')} ${about}</p>`)+body;
  }else{
   action=button('صنف جديد','edit','category','primary','plus');
-  body=d.categories.length&&onPhone()?phoneCards(d.categories.map(x=>{const ps=products.filter(p=>p.category_id===x.id);return phoneCard({action:'edit',value:'category:'+x.id,attrs:`data-category-row="${E(x.id)}"`,label:'تعديل صنف '+x.name,title:x.name,tag:x.active?badge('فعّال','green'):badge('متوقف','gray'),
+  body=d.categories.length&&onPhone()?phoneCards(d.categories.map(x=>{const ps=products.filter(p=>p.category_id===x.id);return phoneCard({action:'edit',value:'category:'+x.id,attrs:`data-category-row="${E(x.id)}"`,label:'تعديل صنف '+x.name,foot:true,title:x.name,tag:x.active?badge('فعّال','green'):badge('متوقف','gray'),
     lines:[`${counted(ps.length,'منتج')} · المنشور ${N(ps.filter(p=>p.status==='published'||p.status==='published_issues').length)} · الترتيب ${N(x.position)}`,x.description&&{short:x.description}]});}),'الأصناف')
    :d.categories.length?`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th>الصنف</th><th>المنتجات</th><th>المنشور</th><th>الترتيب</th><th>الحالة</th><th></th></tr></thead><tbody>${d.categories.map(x=>{const ps=products.filter(p=>p.category_id===x.id);return `<tr>
    <td><button type="button" class="record-link" data-action="edit" data-value="category:${E(x.id)}"><b>${E(x.name)}</b></button><small class="clip">${E(x.description||'')}</small></td><td>${N(ps.length)}</td><td>${N(ps.filter(p=>p.status==='published'||p.status==='published_issues').length)}</td><td>${N(x.position)}</td>
