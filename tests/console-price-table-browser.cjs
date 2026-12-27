@@ -283,6 +283,46 @@ part(1,'on a phone each product is a card with its own fields, and nothing leave
  await review(page).click();await save(page).click();await said(page,'حُفظت أسعار منتج واحد: كريم الورد الدمشقي.').waitFor();
 });
 
+part(1,'the next product of the list opens in the same tab, asks about what was typed, and is the one returned to',async t=>{
+ const page=await catalogue(t,{more:60}),file=page.locator('#sheet[open] .product-studio'),bar=page.locator('#sheet .nc-sequence'),title=page.locator('#sheet-title');
+ const opened=name=>title.filter({hasText:name}).waitFor(),where=async()=>tidy(await bar.locator('b').innerText()).replace(/^.*، /,'');
+ await page.locator('#page tr.product-row',{hasText:'زيت الأرغان'}).locator('.record-link').click();await file.waitFor();
+ assert.equal(await where(),'2 من 65');
+ await file.locator('[data-action=studio-tab][data-value=pricing]').click();
+ await bar.getByRole('button',{name:'التالي'}).click();await opened('سيروم فيتامين سي');
+ assert.equal(await file.locator('[data-panel=pricing]').isVisible(),true,'the open tab stays');assert.equal(await file.locator('[name=price_usd]').inputValue(),'2');assert.equal(await where(),'3 من 65');
+ assert.equal(await at(page),'التالي','the keyboard goes on from the same button');
+ // The options of a product are one step.
+ await page.keyboard.press('Enter');await opened('صابون الغار');assert.equal(await where(),'4 من 65');await page.keyboard.press('Enter');await opened('علبة كريم الورد');assert.equal(await where(),'5 من 65');
+ await bar.getByRole('button',{name:'السابق'}).click();await opened('صابون الغار');assert.equal(await at(page),'السابق');
+ // What was typed is asked about.
+ await file.locator('[name=price]').fill('2700');await bar.getByRole('button',{name:'السابق'}).click();
+ const question=page.locator('#confirm[open]');await question.filter({hasText:'لديك تعديلات لم تُحفظ'}).waitFor();await question.getByRole('button',{name:'رجوع'}).click();
+ assert.equal(await file.locator('[name=price]').inputValue(),'2700');assert.equal(await where(),'4 من 65');
+ await bar.getByRole('button',{name:'السابق'}).click();await question.getByRole('button',{name:'فتح دون حفظ'}).click();await opened('سيروم فيتامين سي');
+ // The ends of the list, and the page of the list goes along.
+ await bar.getByRole('button',{name:'السابق'}).click();await opened('زيت الأرغان');await bar.getByRole('button',{name:'السابق'}).click();await opened('كريم الورد');
+ assert.equal(await bar.getByRole('button',{name:'السابق'}).isDisabled(),true);assert.equal(await at(page),'التالي');
+ await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+ await page.locator('#page tr.product-row',{hasText:'منتج 45'}).locator('.record-link').click();await file.waitFor();assert.equal(await where(),'50 من 65');
+ await bar.getByRole('button',{name:'التالي'}).click();await opened('منتج 46');await page.keyboard.press('Escape');
+ // The row of the last product has the focus: the list went on to its page.
+ await page.waitForFunction(()=>!document.querySelector('#sheet').open&&document.activeElement.closest('tr')?.querySelector('.record-link').textContent.trim()==='منتج 46');
+ // One product in the list has no next.
+ await page.locator('[data-cat-filter=search]').first().fill('سيروم');await page.waitForFunction(()=>document.querySelectorAll('#page tr.product-row').length===1);
+ await page.locator('#page tr.product-row .record-link').click();await file.waitFor();assert.equal(await bar.count(),0);
+});
+
+part(2,'on a phone, and for an account that only reads, the next product is a press away',async t=>{
+ const page=await catalogue(t,{},{size:PHONE});await page.locator('#page .cat-line-open').first().click();
+ const bar=page.locator('#sheet .nc-sequence'),next=bar.getByRole('button',{name:'التالي'});await next.waitFor();
+ assert.equal(await next.evaluate(b=>b.getBoundingClientRect().height>=44&&b.closest('.studio-main')!==null),true);await next.click();await page.locator('#sheet-title',{hasText:'زيت الأرغان'}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const reads=await open(t,'catalogue',{setup:server,arg:{}});await reads.context().addInitScript(()=>{window.access={role:'staff',perms:['console:catalogue:read']};});await reads.reload();await rows(reads,DESK);
+ await reads.locator('#page tr.product-row',{hasText:'زيت الأرغان'}).locator('.record-link').click();await reads.locator('#sheet .nc-sequence').getByRole('button',{name:'التالي'}).click();
+ await reads.locator('#sheet-title',{hasText:'سيروم فيتامين سي'}).waitFor();assert.equal(await reads.locator('#sheet [name=price]').count(),0);
+});
+
 part(2,'a server without the function, and an account that only reads, see the screen as it was',async t=>{
  const behind=await open(t,'catalogue',{setup:server,arg:{}});await behind.context().addInitScript(()=>{window.missing=['admin_product_prices_save'];});await behind.reload();await rows(behind,DESK);
  await behind.waitForFunction(()=>window.calls.some(c=>c[0]==='admin_product_prices_save'));await tick(behind,'كريم الورد');

@@ -2018,6 +2018,27 @@ function attachSequence(route,id){
   }
  });
 }
+// «السابق» and «التالي» of a product walk through the products as they are listed, and keep the open tab. What is typed is asked
+// about first (openFamilyProduct). On a desk they stand in the foot of the file, which is always seen.
+function attachProductSequence(id){
+ if(sheetDepth>1||!canRead('catalogue'))return;
+ showSequence(sheet,state,'catalogue',id,{host:studioForm()?.querySelector(phone()?'.studio-main':'.sheet-footer'),
+  sizes:{},blocked:()=>busy||!state.user||!canRead('catalogue'),notify,
+  async open(route,next,action,delta){
+   const session=generation;
+   await openFamilyProduct(next+':'+(sheet.querySelector('.studio-tab.active')?.dataset.value||''));
+   if(session!==generation||!sheet.open||state.route!==route||linked?.id!==next)return;
+   // The list goes on behind it: closing the file returns to the row of this product.
+   const c=state.catalogue,{query,offset,size}=catalogueSlice(c,catalogueRows(c.data,c.filters,state.sorts),state.sorts?.of('products'));
+   const here=Math.floor(catalogueLines(state).indexOf(next)/size)*size;
+   if(here!==offset){c.page={query,offset:here};paintCatalogue();}
+   returnKey={action,value:'product:'+next};returnFocus=findByKey(returnKey);
+   returnFocus?.scrollIntoView({block:'nearest',behavior:'instant'});listScroll=window.scrollY;
+   const [back,on]=sheet.querySelectorAll('.nc-sequence button'),control=delta>0?on:back,at=control?.disabled?(delta>0?back:on):control;
+   // The file is drawn anew, so the button is another one: it says whose file this is now.
+   at?.setAttribute('aria-describedby','sheet-title');at?.focus({preventScroll:true});
+  }});
+}
 // The way from an order to its people. The live view keeps it (console-live-view.js), so it is drawn again only for others.
 function linkOrderProfiles(o){
  captainWork.orderResult(o);
@@ -2753,7 +2774,7 @@ async function edit(value){
  if(!canEdit()){
   if(kind==='product'&&id&&canRead('catalogue')){
    const product=state.catalogue.data?.products.find(item=>item.id===id);
-   if(product){editor=null;openSheet(productSheet(product,state.data),{at:{kind:'product',id}});}
+   if(product){editor=null;openSheet(productSheet(product,state.data),{at:{kind:'product',id}});attachProductSequence(id);}
   }
   return;
  }
@@ -2823,7 +2844,7 @@ async function edit(value){
  }
  if(kind==='user-edit'){const [role,uid]=id.split('~'),d=state.users.details;state.data.userEdit=d&&d.role===role&&d.id===uid?d:{role,...state.users.result?.rows.find(r=>r.id===uid)};}
  if(kind==='captain-areas')editor.originalAreas=state.data.areas.filter(a=>a.captain_id===id&&coverageMode(a)==='delivery').map(a=>a.id);
- if(kind==='product'||kind==='new-product'){studioSide.dismiss();studioFiles=new Map();studioMode='card';openSheet(productStudio(kind,id,state.data,state.catalogue.data),{at:kind==='product'?{kind,id}:null});studioHead?.disconnect();const head=sheet.querySelector('.sheet-head');if(head)studioHead?.observe(head);studioRefresh();return;}
+ if(kind==='product'||kind==='new-product'){studioSide.dismiss();studioFiles=new Map();studioMode='card';openSheet(productStudio(kind,id,state.data,state.catalogue.data),{at:kind==='product'?{kind,id}:null});studioHead?.disconnect();const head=sheet.querySelector('.sheet-head');if(head)studioHead?.observe(head);studioRefresh();if(kind==='product')attachProductSequence(id);return;}
  if(kind==='collection'){openSheet(collectionForm(id,state.data,state.catalogue.data));return;}
  if(kind==='earn-assign'&&state.route==='pickups'&&(state.pickups.error||state.pickups.loading))return notify('يلزم تحديث سجل القبض قبل إعادة الإسناد.',{kind:'info'});
  const html=editForm(kind,id,{...state.data,userEdit:editor.account||state.data.userEdit,referral:editor.referral,pickupDirectory:state.pickups.result});
