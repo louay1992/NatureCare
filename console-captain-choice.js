@@ -2,7 +2,7 @@
 // whose area it is, and whether his warehouse holds the products (admin_order_captains, 20261231035400_order_captains.sql).
 // One window for one order, for several and for a cancelled order that comes back. chooseCaptain() opens it; the rest are the
 // words it writes. The server gives the captains in their order: those of the area first, then those who can deliver.
-import {escapeHTML as E,number as N,counted} from './console-model.js';
+import {escapeHTML as E,number as N,counted,ORDER_STATES} from './console-model.js';
 import {icon,badge,readError} from './console-views.js';
 import {matches} from './console-search.js';
 import {arabicError} from './console-errors.js';
@@ -32,6 +32,14 @@ export function captainOption(c,orders,chosen=false){
 /** Who can be chosen: not the one who has all of these orders already. */
 export const choices=answer=>(answer?.captains||[]).filter(c=>!(answer.orders&&c.with_him>=answer.orders));
 
+/** What the move does to orders that already left, or that have a state of their delivery: '' when none did. HTML. */
+export function movedNote(orders){
+ const left=orders.filter(o=>['in_delivery','no_answer','closed','other'].includes(o.status));if(!left.length)return '';
+ const text=orders.length===1?`يعود الطلب من «${ORDER_STATES[left[0].status]?.[0]||'—'}» إلى «مسند»، ويُحرَّر أي مخزون محجوز له ليحجزه الكابتن الجديد عند بدء التوصيل.`
+  :'ما بدأ توصيله من هذه الطلبات يعود إلى «مسند»، ويُحرَّر أي مخزون محجوز له ليحجزه الكابتن الجديد عند بدء التوصيل.';
+ return `<p class="step-note">${icon('warning-circle')}<span>${text}</span></p>`;
+}
+
 // ---- why ----
 const BUSY=['الكابتن الحالي مشغول','كابتن المنطقة مشغول'],GOODS_AWAY=['البضاعة غير كاملة عند الكابتن الحالي','البضاعة غير كاملة عند كابتن المنطقة'];
 /** What is usually the reason; the words follow whether the orders have a captain. */
@@ -47,7 +55,7 @@ export function chooseCaptain(orders,{title,label,to=name=>label+' إلى '+name
  const one=orders.length===1?orders[0]:null;let answer=null,q='';
  const sub=[one?.who,current&&'الكابتن الحالي: '+current].filter(Boolean).join(' · ');
  return stepWindow({name:'nc-captains',title,sub,label,busy,run,still,
-  body:`<div class="cap-list" aria-busy="true">${wait}</div><fieldset class="cap-why" hidden><legend>سبب الإسناد</legend><div class="creq-reasons call-ready" role="group" aria-label="أسباب جاهزة">${readyReasons(orders).map(t=>`<button type="button" class="chip" data-why="${E(t)}" aria-pressed="false">${E(t)}</button>`).join('')}</div><label class="field"><span class="sr-only">سبب الإسناد</span><textarea name="reason" rows="1" maxlength="300" placeholder="أو كتابة سبب آخر"></textarea></label></fieldset>`,
+  body:`${movedNote(orders)}<div class="cap-list" aria-busy="true">${wait}</div><fieldset class="cap-why" hidden><legend>سبب الإسناد</legend><div class="creq-reasons call-ready" role="group" aria-label="أسباب جاهزة">${readyReasons(orders).map(t=>`<button type="button" class="chip" data-why="${E(t)}" aria-pressed="false">${E(t)}</button>`).join('')}</div><label class="field"><span class="sr-only">سبب الإسناد</span><textarea name="reason" rows="1" maxlength="300" placeholder="أو كتابة سبب آخر"></textarea></label></fieldset>`,
   ready(form,{lead}){
    const list=form.querySelector('.cap-list'),why=form.querySelector('.cap-why'),field=form.elements.reason;
    const chosen=()=>{const id=form.querySelector('[name=captain]:checked')?.value;return id&&answer?.captains.find(c=>c.id===id);};
@@ -65,6 +73,8 @@ export function chooseCaptain(orders,{title,label,to=name=>label+' إلى '+name
    };
    const draw=()=>{
     const all=choices(answer),wanted=(answer.products||[]).map(p=>({product:p.product,short:p.qty}));
+    // Goods that nobody lacks are no reason to offer.
+    why.querySelectorAll('[data-why]')[1].hidden=!answer.captains.some(c=>c.stock==='short'&&(c.with_him||c.area_orders));
     list.innerHTML=!all.length?'<p class="cap-empty">لا كابتن آخر فعال ومرتبط بمستودع.</p>'
      :`${wanted.length?`<p class="cap-wanted">المطلوب: ${shortWords(wanted)}</p>`:''}${all.length>4?`<label class="cap-search field">${icon('magnifying-glass')}<input type="search" name="find" autocomplete="off" aria-label="بحث باسم الكابتن" placeholder="بحث باسم الكابتن"></label>`:''}<div class="cap-options" role="radiogroup" aria-label="الكابتن">${all.map(c=>captainOption(c,answer.orders||orders.length)).join('')}<p class="cap-none" hidden>لا كابتن بهذا الاسم.</p></div>`;
     follow();

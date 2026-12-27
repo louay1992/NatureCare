@@ -53,7 +53,7 @@ for(const size of [DESK,PHONE,SMALL])test(`another captain is chosen by his load
  // The captain of the area first, then who can deliver, as the server gives them.
  assert.deepEqual((await list.locator('.cap-option').allInnerTexts()).map(tidy),['سامي كابتن المنطقة مستودع المزة 12 طلبًا مفتوحًا 4 طلبات متأخرة ينقصه زيت ×2',
   'نور مستودع المزة 3 طلبات مفتوحة البضاعة كاملة','عمر <b> مستودع كفرسوسة 9 طلبات مفتوحة طلب متأخر واحد ينقصه زيت ×1']);
- assert.match(tidy(await list.innerText()),/إسناد الطلب #160 زبون 160 المطلوب: زيت ×3/);
+ assert.match(tidy(await list.innerText()),/إسناد الطلب #160 زبون 160 المطلوب: زيت ×3/);assert.doesNotMatch(await list.innerText(),/يُحرَّر/);
  assert.deepEqual(await badFit(page),[]);
  // Nobody is chosen beforehand, and the button says what is missing.
  assert.equal(await list.locator('input:checked').count(),0);await send(page).click();assert.match(await list.innerText(),/يلزم اختيار كابتن أولًا/);
@@ -101,7 +101,9 @@ test('a captain is found by his name, a slow answer keeps the window still, and 
  assert.match(tidy(await option(page,'كابتن أ').innerText()),/كفاية البضاعة غير معروفة/);
  // The place to type is ready with a mouse and a keyboard; Enter takes the first one found.
  assert.equal(await find.evaluate(el=>el===document.activeElement),true);await page.keyboard.type('كابتن د');
- assert.equal(await captains(page).locator('.cap-option:visible').count(),1);await page.keyboard.press('Enter');assert.equal(tidy(await send(page).innerText()),'نقل إلى كابتن د');
+ assert.equal(await captains(page).locator('.cap-option:visible').count(),1);
+ // Nobody of these is known to lack the goods, so that is no reason to offer.
+ assert.equal(await captains(page).locator('[data-why]',{hasText:'البضاعة غير كاملة'}).isVisible(),false);await page.keyboard.press('Enter');assert.equal(tidy(await send(page).innerText()),'نقل إلى كابتن د');
  await find.fill('زز');assert.equal(await captains(page).getByText('لا كابتن بهذا الاسم.').isVisible(),true);
  // Escape empties the search, then closes the window alone: the order is still ticked.
  await page.keyboard.press('Escape');assert.equal(await captains(page).locator('.cap-option:visible').count(),8);
@@ -110,8 +112,11 @@ test('a captain is found by his name, a slow answer keeps the window still, and 
 
 test('the way back of a phone closes the window of the captains and keeps the order',async t=>{
  const page=await orders(t,some,{size:PHONE});
- await card(page,155).click();await title(page,'#155').waitFor();await more(page,'إسناد لكابتن آخر');await option(page,'نور').waitFor();
+ await page.evaluate(()=>{server.order(155).status='in_delivery';signal('orders','order',uuid(155));});await state(page,155).filter({hasText:'قيد التوصيل'}).waitFor();
+ await card(page,155).locator('.record-card-title').click();await title(page,'#155').waitFor();await more(page,'إسناد لكابتن آخر');await option(page,'نور').waitFor();
  assert.match(tidy(await captains(page).innerText()),/نقل الطلب #155 إلى كابتن آخر زبون 155 · الكابتن الحالي: سامي/);
+ // What the move does to an order that already left is told before it is done.
+ assert.match(tidy(await captains(page).innerText()),/يعود الطلب من «قيد التوصيل» إلى «مسند»، ويُحرَّر أي مخزون محجوز له ليحجزه الكابتن الجديد/);
  await still(page);const shape=await captains(page).evaluate(d=>{const r=d.getBoundingClientRect(),f=d.querySelector('.nc-step-foot').getBoundingClientRect();return [r.width===innerWidth,Math.abs(r.height-innerHeight)<2,Math.abs(f.bottom-innerHeight)<2];});assert.deepEqual(shape,[true,true,true]);
  // With the keyboard up on a small phone the field and the button are both seen, and the window ends where the screen ends.
  await option(page,'نور').click();await captains(page).locator('textarea').click();await page.setViewportSize({width:320,height:330});

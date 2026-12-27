@@ -203,8 +203,8 @@ const orderParty=o=>`${o.marketer||o.buyer_name?`<b class="clip">${E(o.marketer|
 const moneyOrDash=value=>value==null?'—':M(value);
 const orderAmounts=o=>`<small>الشركة <b>${moneyOrDash(o.company_amount)}</b></small>${o.marketer_profit!=null?`<small>ربح المسوّقة <b>${M(o.marketer_profit)}</b></small>`:''}`;
 // What an order is called where it stands alone: beside its box, in the bar of what is ticked, in the message of a step.
-// captain, source, area and agreed (the appointment her customer agreed to) say what a step on it needs (console-order-steps.js).
-export const orderItem=o=>({id:o.id,title:'الطلب #'+o.order_no,who:o.customer_name||'',captain:o.captain_id||'',captainName:o.captain||'',source:o.order_source||'',area:o.area_id||'',
+// status, captain, source, area and agreed (the appointment her customer agreed to) say what a step on it needs (console-order-steps.js).
+export const orderItem=o=>({id:o.id,title:'الطلب #'+o.order_no,who:o.customer_name||'',status:o.status,captain:o.captain_id||'',captainName:o.captain||'',source:o.order_source||'',area:o.area_id||'',
  agreed:o.postponed?.confirmed&&!appointmentMissed(o.postponed)?{deliver_from:o.postponed.deliver_from,deliver_to:o.postponed.deliver_to||o.postponed.deliver_from}:null});
 const cellOf=picks=>picks?' class="nc-tick-cell"':'';
 export function orderRow(o,hold,picks=null){
