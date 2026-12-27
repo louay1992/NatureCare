@@ -55,6 +55,32 @@ test('the captains an order may be given to, with what each one carries',async t
   assert.deepEqual([one(await captains([waiting]),21).stock,one(await captains([waiting]),22).stock,one(await captains([waiting]),23).stock],['enough','enough','short']);
  });
 
+ await t.test('what is free is what the assignment gate counts, warehouse by warehouse',async()=>{
+  // Boxes and their sachets, goods held for orders, for transfers and for rewards, orders that wait, and supplies promised to
+  // another warehouse: every part of warehouse_net, in three warehouses.
+  await db.exec(`set session_replication_role=replica;
+   insert into warehouses(id,name) values('${id(13)}','W3');insert into captains(id,name,phone,warehouse_id) values('${id(25)}','مجد','0944000005','${id(13)}');
+   insert into products(id,name,price,cost,pack_of,pack_size) select ('00000000-0000-4000-8000-'||lpad((500+n)::text,12,'0'))::uuid,'منتج '||n,9,1,
+     case when n%4=1 then ('00000000-0000-4000-8000-'||lpad((499+n)::text,12,'0'))::uuid end,case when n%4=1 then 3 end from generate_series(4,23) n;
+   insert into stock(warehouse_id,product_id,qty) select w.id,p.id,(ascii(substr(md5(w.id::text||p.id::text),1,1))*7)%23 from warehouses w cross join products p where p.name like 'منتج %' and md5(p.id::text||w.id::text) !~ '^[0-3]';`);
+  for(let n=0;n<24;n++)await fresh({status:n%2?'assigned':'new',captain_id:[id(21),id(23),id(25)][n%3],order_source:n%5?'marketer_app':'operations',area_id:n%10?id(61):null},[[504+n%20,1+n%4],[504+(n*3+5)%20,2]]);
+  await db.exec(`set session_replication_role=replica;
+   insert into stock_reservations(order_id,warehouse_id,product_id,qty) select distinct on (o.id,i.product_id) o.id,c.warehouse_id,i.product_id,1 from orders o join captains c on c.id=o.captain_id join order_items i on i.order_id=o.id join products p on p.id=i.product_id
+     where p.name like 'منتج %' and md5(o.id::text||p.id::text) ~ '^[0-7]' on conflict do nothing;
+   insert into stock_reservations(transfer_id,warehouse_id,product_id,qty) select '${id(990)}','${id(12)}',id,2 from products where name in ('منتج 5','منتج 8','منتج 13');
+   insert into order_supply_claims(order_id,product_id,warehouse_id,source_warehouse_id,qty,route,status) select o.id,p.id,'${id(13)}','${id(11)}',3,'shipping','open' from products p cross join lateral (select id from orders order by id limit 1) o where p.name in ('منتج 5','منتج 6','منتج 8','منتج 12','منتج 21');
+   set session_replication_role=origin;`);
+  const rows=await raw(`select w.id w,p.id p,naturecare_private.warehouse_net(w.id,p.id)::int net,n.units::int units,naturecare_private.openable_units(w.id,p.id)::int opened,naturecare_private.promised_packs(w.id,p.id)::int promised,naturecare_private.claims_uncovered(w.id,p.id)::int claimed
+    from warehouses w cross join products p left join naturecare_private.warehouses_net(array(select id from warehouses),array(select id from products)) n on n.warehouse_id=w.id and n.product_id=p.id`);
+  assert.ok(rows.length>=66);assert.deepEqual(rows.filter(r=>r.net!==r.units),[]);
+  for(const part of ['opened','promised','claimed'])assert.ok(rows.some(r=>r[part]>0),part);
+  assert.ok(rows.some(r=>r.net<0));
+  // One product alone brings its box and its sachets into the count.
+  for(const n of [504,505,506,507])assert.deepEqual((await raw('select warehouse_id,units::int from naturecare_private.warehouses_net($1,$2)',[[id(11),id(13)],[id(n)]])).map(r=>[r.warehouse_id,r.units]).sort(),
+   rows.filter(r=>r.p===id(n)&&[id(11),id(13)].includes(r.w)).map(r=>[r.w,r.net]).sort());
+  await raw('delete from order_supply_claims where source_warehouse_id=$1',[id(11)]);await raw('update captains set active=false where id=$1',[id(25)]);
+ });
+
  await t.test('an order without products has no answer about the goods',async()=>{
   const bare=await fresh({},[]);
   const answer=await captains([bare]);
