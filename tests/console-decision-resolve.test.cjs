@@ -82,7 +82,7 @@ test('one button changes the order, closes the question and tells the captain on
   const {o,answer,level}=await like(()=>sale(),'address',x=>call('ordersWrite','edit_order',{p_order:x,p_info:JSON.stringify({address:'المزة، شارع المدرسة، البناء الثاني',map_url:null}),p_items:null}),
    'address',{address:' المزة، شارع المدرسة، البناء الثاني ',map:'drop'});
   assert.equal(answer.line,'العنوان الجديد: المزة، شارع المدرسة، البناء الثاني\nحُذف رابط الموقع القديم.');
-  assert.deepEqual(answer.change,{address_before:STREET,address:'المزة، شارع المدرسة، البناء الثاني',map_url:null,map:'drop'});
+  assert.deepEqual(answer.change,{address_before:STREET,address:'المزة، شارع المدرسة، البناء الثاني',map_url:null,map:'drop',door:null});
   assert.equal((await row(o)).map_url,null);assert.equal(level,'warning');
   // His own list of changes still has it, to look at before he delivers.
   assert.equal((await raw('select count(*)::int n from naturecare_private.order_revisions where order_id=$1',[o]))[0].n,2);
@@ -98,6 +98,17 @@ test('one button changes the order, closes the question and tells the captain on
   assert.equal((await resolve(first,'address',{address:STREET,map:'drop'})).line,'العنوان كما هو: '+STREET+'\nحُذف رابط الموقع القديم.');
  });
 
+ await t.test('an order to the door of the house: the old door stays on it, and the captain reads that too',async()=>{
+  const door=JSON.stringify({street:'الجلاء',building:'4',floor:'2',apartment:'7',landmark:'خلف الجامع'}),DOOR='الجلاء، بناء 4، الطابق 2، شقة 7 — خلف الجامع';
+  const o=await sale({delivery_mode:'door',door_address:door}),d=await ask(o,'address');
+  assert.equal((await call('answers','admin_decision_detail',{p_id:d})).order.door,DOOR,'known before the press');
+  const answer=await resolve(d,'address',{address:'المزة، شارع المدرسة',map:'drop'});
+  assert.equal(answer.line,'العنوان الجديد: المزة، شارع المدرسة\nحُذف رابط الموقع القديم.\nعنوان باب المنزل القديم باقٍ: '+DOOR+'.');
+  assert.equal(answer.change.door,DOOR);assert.deepEqual((await row(o)).door_address,JSON.parse(door));
+  const link=await resolve(await ask(await sale({delivery_mode:'door',door_address:door}),'address'),'address',{address:STREET,map:'drop'});
+  assert.deepEqual([link.line,link.change.door],['العنوان كما هو: '+STREET+'\nحُذف رابط الموقع القديم.',null],'the address is the same, so its door is not an old one');
+ });
+
  await t.test('the amount, out of the marketer’s profit',async()=>{
   const {o,answer}=await like(()=>sale({map_url:null}),'price',async x=>{
    await call('captain','request_price_change',{p_order:x,p_new_total:75,p_reason:'غيّرت رأيها ولا تريد الطلب.'});
@@ -107,8 +118,13 @@ test('one button changes the order, closes the question and tells the captain on
   assert.equal(answer.line,'المبلغ الجديد 75 ل.س.');assert.equal(Number((await row(o)).total),75);
   assert.deepEqual(answer.change,{total_before:105,total:75});
   assert.equal(Number((await raw('select sum(marketer_profit) s from order_price_snapshots s join order_items i on i.id=s.item_id where i.order_id=$1',[o]))[0].s),0);
-  // It is in the order's own list of amounts asked and decided, with the captain's words.
-  assert.deepEqual((await raw('select captain_id,status,reason,old_total::float a,new_total::float b from price_requests where order_id=$1',[o])),[{captain_id:id(21),status:'approved',reason:'غيّرت رأيها ولا تريد الطلب.',a:105,b:75}]);
+  // It is in the order's own list of amounts asked and decided. The marketer reads the reason beside what came out of her
+  // profit, so it is not the captain's words: he wrote them to the administration alone.
+  assert.deepEqual((await raw('select captain_id,status,reason,old_total::float a,new_total::float b from price_requests where order_id=$1',[o])),[{captain_id:id(21),status:'approved',reason:'قرار الإدارة',a:105,b:75}]);
+  const hers=async(fn,args)=>(await call('marketer',fn,args)).find(x=>x.id===o).adjustments.map(x=>[x.amount,x.reason]);
+  assert.deepEqual(await hers('commerce_my_orders'),[[30,'قرار الإدارة']]);
+  await db.exec('set session_replication_role=replica');await raw("update orders set status='delivered',delivered_at=now() where id=$1",[o]);await db.exec('set session_replication_role=origin');
+  assert.deepEqual(await hers('marketer_order_history',{p_before:null}),[[30,'قرار الإدارة']]);
  });
 
  await t.test('a postponement, with its day and hours and never as agreed by the customer unless said so',async()=>{
@@ -150,7 +166,7 @@ test('one button changes the order, closes the question and tells the captain on
  await t.test('a reply alone, or the amount as it is: the order is not touched',async()=>{
   const [a,b]=[await sale(),await sale()],[reply,keep]=[await ask(a,'products'),await ask(b,'price')],[before,other]=[await row(a),await row(b)];
   await quiet();
-  const answer=await resolve(reply,'reply',{},{note:' المنتجات كما هي. '});
+  const answer=await resolve(reply,'reply',{},{note:'\n المنتجات كما هي. \n'});
   assert.deepEqual([answer.line,answer.answer,answer.change,answer.status],[null,'المنتجات كما هي.',null,'closed']);
   assert.deepEqual((await captainsTold(a)).map(n=>[n.kind,n.level,n.body]),[['decision_answer','info','الطلب #'+before.order_no+': المنتجات كما هي.']]);
   await assert.rejects(resolve(await ask(a,'products'),'reply'),{code:'PT400',message:'نص الرد مطلوب'});
@@ -158,6 +174,19 @@ test('one button changes the order, closes the question and tells the captain on
   assert.deepEqual([kept.line,kept.answer,kept.change],['يبقى المبلغ 105 ل.س.','يبقى المبلغ 105 ل.س.',{total:105}]);
   assert.equal((await captainsTold(b)).length,1);
   assert.deepEqual([await row(a),await row(b)],[before,other]);assert.equal((await history(a)).length+(await history(b)).length,0);
+ });
+
+ await t.test('the amount as it is answers the captain’s own request for another one too',async()=>{
+  const o=await sale(),d=await ask(o,'price'),before=await row(o);
+  await call('captain','request_price_change',{p_order:o,p_new_total:90,p_reason:'خصم'});
+  await quiet();assert.equal((await resolve(d,'keep_price')).line,'يبقى المبلغ 105 ل.س.');
+  assert.deepEqual((await captainsTold(o)).map(n=>[n.kind,n.level,n.body]),[['decision_answer','info','الطلب #'+before.order_no+': يبقى المبلغ 105 ل.س.']],'he hears it once');
+  assert.equal((await phones(o)).length,1);assert.deepEqual(await row(o),before);
+  const [request]=await raw('select id,status,admin_note from price_requests where order_id=$1',[o]);
+  assert.deepEqual([request.status,request.admin_note],['rejected','يبقى المبلغ كما هو']);
+  // Nobody can approve it afterwards, and he may ask for another amount.
+  await assert.rejects(call('ordersWrite','decide_price_request',{p_id:request.id,p_approve:true,p_note:null}),/تم البتّ في هذا الطلب مسبقاً/);
+  await call('captain','request_price_change',{p_order:o,p_new_total:95,p_reason:'خصم أقل'});
  });
 });
 
@@ -178,6 +207,13 @@ test('a change that is refused sends no answer and leaves nothing',async t=>{
   await refused(hers,'price',{total:90},{code:'PT409',message:/أكّده الزبون/});
  });
 
+ await t.test('the captain’s own request for an amount is not decided by who may not change orders',async()=>{
+  const o=await sale(),d=await ask(o,'price');await call('captain','request_price_change',{p_order:o,p_new_total:90,p_reason:'خصم'});
+  for(const who of ['repliesOnly','repliesSeesOrders'])await refused(d,'keep_price',{},{code:'PT403',message:'للكابتن طلب تعديل سعر ينتظر القرار، ولا صلاحية لتعديل الطلبات. يمكن الرد فقط'},{who});
+  assert.equal((await resolve(d,'reply',{},{who:'repliesOnly',note:'نراجع طلبك'})).status,'closed');
+  assert.deepEqual(await raw('select status from price_requests where order_id=$1',[o]),[{status:'pending'}],'a reply says nothing of the amount');
+ });
+
  await t.test('what is there already is no change',async()=>{
   const d=await ask(await sale(),'address');
   await refused(d,'address',{address:STREET,map:'keep'},{code:'PT409',message:'هذا هو العنوان المسجّل؛ لم يتغيّر شيء'});
@@ -189,9 +225,10 @@ test('a change that is refused sends no answer and leaves nothing',async t=>{
   for(const [action,data,message] of [['address',{map:'drop'},'العنوان الصحيح مطلوب'],['address',{address:'س'.repeat(501),map:'drop'},'العنوان أطول من 500 حرف'],['address',{address:'برزة',map:'maybe'},'اختيار إبقاء رابط الموقع القديم أو حذفه مطلوب'],
    ['price',{},'المبلغ الجديد مطلوب'],['price',{total:'75'},'المبلغ الجديد مطلوب'],['price',{total:-1},'المبلغ الجديد مطلوب'],['postpone',{deliver_from:at(9)},'بداية الموعد ونهايته مطلوبتان'],['postpone',{deliver_from:'غدًا',deliver_to:at(9)},'بداية الموعد ونهايته مطلوبتان'],
    ['postpone',{...when(9),remind_at:'soon'},'موعد التذكير غير صالح'],['fix',{},'إجراء غير معروف'],[null,{},'إجراء غير معروف'],
-   ['reply',[],'بيانات الإجراء غير صالحة'],['reply',{x:'س'.repeat(4000)},'بيانات الإجراء غير صالحة'],['postpone',{deliver_from:'2026-13-45T10:00Z',deliver_to:at(9)},'بداية الموعد ونهايته مطلوبتان'],['postpone',{deliver_from:'tomorrow',deliver_to:at(9)},'بداية الموعد ونهايته مطلوبتان']])await refused(d,action,data,{code:'PT400',message});
+   ['address',{address:'\n\t\u00a0',map:'drop'},'العنوان الصحيح مطلوب'],['cancel',{reason:' \r\n'},'سبب الإلغاء مطلوب'],['reply',[],'بيانات الإجراء غير صالحة'],['reply',{x:'س'.repeat(4000)},'بيانات الإجراء غير صالحة'],['postpone',{deliver_from:'2026-13-45T10:00Z',deliver_to:at(9)},'بداية الموعد ونهايته مطلوبتان'],['postpone',{deliver_from:'tomorrow',deliver_to:at(9)},'بداية الموعد ونهايته مطلوبتان']])await refused(d,action,data,{code:'PT400',message});
   await refused(d,'cancel',{reason:'س'},{code:'PT400',message:'الملاحظة أطول من 400 حرف'},{note:'س'.repeat(401)});
   await refused(d,'reply',{},{code:'PT400',message:'نص الرد أطول من 1000 حرف'},{note:'س'.repeat(1001)});
+  await refused(d,'reply',{},{code:'PT400',message:'نص الرد مطلوب'},{note:'\n\t'});
   await refused(d,'reply',{},{code:'PT400',message:'معرف العملية مطلوب'},{note:'نعم',request:null});
   await refused(id(999),'reply',{},{code:'PT404',message:'طلب القرار غير موجود'},{note:'نعم'});
  });
@@ -270,6 +307,11 @@ test('the same request twice is one answer, and the second manager reads who ans
   assert.deepEqual(said,{status:'closed',answered_by:'لمى',answer:'المبلغ الجديد 90 ل.س.\nلا يمكن أقل من ذلك.',action:'price'});return true;};
  for(const [action,extra] of [['cancel',{reason:'لا يريد'}],['reply',{}]])await assert.rejects(resolve(d,action,extra,{who:'other',note:'نعم'}),answered);
  await assert.rejects(resolve(d,'price',data,{who:'other',note:'لا يمكن أقل من ذلك.',request}),answered,'a request belongs to who sent it');
+ // Then somebody writes a second reply with the form of before. That is the answer now, and the press did something else.
+ await call('repliesOnly','admin_answer_decision',{p_id:d,p_answer:'تصحيح: المبلغ 100',p_close:true});
+ await assert.rejects(resolve(d,'cancel',{reason:'لا يريد'},{who:'other'}),error=>error.message==='سبق الرد من repliesOnly: تصحيح: المبلغ 100'&&JSON.parse(error.detail).action===null);
+ const later=await call('other','admin_decision_detail',{p_id:d});assert.deepEqual([later.answer,later.resolution],['تصحيح: المبلغ 100',null]);
+ assert.deepEqual(await resolve(d,'price',data,{note:'لا يمكن أقل من ذلك.',request}),first,'the press sent again still has its own answer');
  // An answer of the console of before counts too, closed or not.
  const old=await ask(await sale());await call('repliesOnly','admin_answer_decision',{p_id:old,p_answer:'نتصل بالزبونة الآن',p_close:false});
  await assert.rejects(resolve(old,'cancel',{reason:'لا يريد'}),error=>error.code==='PT409'&&error.message==='سبق الرد من repliesOnly: نتصل بالزبونة الآن'&&JSON.parse(error.detail).action===null);
@@ -290,20 +332,20 @@ test('who may answer, and who may change the order',async t=>{
  // What the change needs is asked of the account for this function only.
  await assert.rejects(call('repliesOnly','edit_order',{p_order:o,p_info:JSON.stringify(change),p_items:null}),/غير مسموح/);
  const grants=await raw(`select p.oid::regprocedure::text f,array(select grantee::regrole::text from aclexplode(p.proacl) where grantee<>p.proowner order by 1) who from pg_proc p
-  where p.proname in ('admin_decision_resolve','decision_row','decision_block','order_price_limits') or p.oid='admin_decisions(text,text,uuid,integer)'::regprocedure order by 1`);
+  where p.proname in ('admin_decision_resolve','decision_row','decision_block','decision_order','decision_resolution','decision_time','door_line','order_collection_at','order_items_for','order_price_limits') or p.oid='admin_decisions(text,text,uuid,integer)'::regprocedure order by 1`);
  assert.deepEqual(grants.map(g=>[g.f,g.who]),[['admin_decision_resolve(uuid,text,jsonb,text,uuid)',['authenticated']],['admin_decisions(text,text,uuid,integer)',['authenticated']],
-  ...grants.filter(g=>g.f.startsWith('naturecare_private.')).map(g=>[g.f,[]])]);assert.equal(grants.length,5);
+  ...grants.filter(g=>g.f.startsWith('naturecare_private.')).map(g=>[g.f,[]])]);assert.equal(grants.length,11);
 });
 
 test('the detail has what the change needs before the press',async t=>{
- const w=await decisionWorld(),{db,raw,call,sale,customers,fresh,ask,resolve}=w;t.after(()=>db.close());
+ const w=await decisionWorld(),{db,raw,call,sale,customers,fresh,ask,resolve,row,history}=w;t.after(()=>db.close());
  const detail=(d,who='answers')=>call(who,'admin_decision_detail',{p_id:d});
 
  await t.test('the address with its link, the profit and the lowest amount, which is the one the press accepts',async()=>{
   const o=await sale(),d=await ask(o,'price'),x=await detail(d);
   assert.deepEqual(Object.keys(x).sort(),['answer','answered_at','answered_by','can_draft','captain','created_at','customer','id','note','order','order_id','order_no','order_status','reason','resolution','seen','status','total'],'every field of before, and two more');
   assert.deepEqual([x.total,x.can_draft,x.resolution],[105,true,null]);
-  assert.deepEqual(x.order,{address:STREET,map_url:OLD_MAP,can_change:true,why:null,appointment:null,price:{can_change:true,why:null,total:105,profit:30,lowest:75,only_down:true,asked:null}});
+  assert.deepEqual(x.order,{address:STREET,map_url:OLD_MAP,door:null,can_change:true,why:null,appointment:null,price:{can_change:true,why:null,total:105,profit:30,lowest:75,only_down:true,asked:null}});
   // With an offer, a gift line, a discount on the delivery and an amount decided before.
   const cases=[await sale({discount:7,total:98}),await sale({delivery_discount:5,total:100}),await sale({items_total:150,total:155},[[71,2],[72,1]]),await sale({status:'assigned'}),o];
   await raw('update order_price_snapshots set marketer_profit=7.33,marketer_price=42.67 where item_id in (select id from order_items where order_id=$1 and product_id=$2)',[cases[2],id(72)]);
@@ -317,6 +359,35 @@ test('the detail has what the change needs before the press',async t=>{
   }
  });
 
+ await t.test('a shipping order: the fee its company takes for collecting is in the amount',async()=>{
+  await db.exec(`set session_replication_role=replica;insert into shipping_companies(id,name) values('${id(300)}','زاجل');set session_replication_role=origin`);
+  // Two for less than 90 of products and delivery, else three. It follows the amount until the parcel is handed over.
+  const rule=JSON.stringify({tiers:[{from:0,to:89,fee:2},{from:90,to:null,fee:3}]}),parcel={fulfillment_type:'shipping',shipping_company_id:id(300),carrier_fee_rule:rule,collection_fee:3,total:108};
+  const moving=()=>sale({...parcel,shipping_stage:'in_transit'}),waiting=values=>sale({...parcel,status:'assigned',shipping_stage:'awaiting_handoff',...values});
+  for(const [make,lowest,fee] of [[moving,78,3],[waiting,77,2],[()=>waiting({payment_method:'shamcash_prepaid',collection_fee:0,total:105}),75,0]]){
+   const o=await make(),d=await ask(o,'price'),{price}=(await detail(d)).order;
+   assert.deepEqual([price.profit,price.lowest,price.can_change],[30,lowest,true]);
+   await assert.rejects(resolve(d,'price',{total:lowest-0.01}),{code:'PT409',message:/يتجاوز ربح المسوّقة/});
+   const answer=await resolve(d,'price',{total:90}),saved=await row(o);
+   assert.deepEqual([answer.line,answer.change.total,Number(saved.total),Number(saved.collection_fee)],['المبلغ الجديد 90 ل.س.',90,90,fee]);
+   assert.match((await history(o)).at(-1).note,/ إلى 90(\.00)?؛/);
+   assert.equal((await detail(await ask(o,'address'))).order.price.lowest,lowest,'the lowest is the same after it');
+   assert.equal((await resolve(await ask(o,'price'),'price',{total:lowest})).total,lowest);
+  }
+  // Just under the total, and the captain's own request approved from the order as today.
+  assert.equal((await resolve(await ask(await moving(),'price'),'price',{total:106})).total,106);
+  const own=await moving();await call('captain','request_price_change',{p_order:own,p_new_total:90,p_reason:'خصم'});
+  const [{id:request}]=await raw('select id from price_requests where order_id=$1',[own]);
+  await call('ordersWrite','decide_price_request',{p_id:request,p_approve:true,p_note:null});assert.equal(Number((await row(own)).total),90);
+  // Between 91.99 and 93 there is no total: the fee goes from two to three.
+  const between=await waiting(),d=await ask(between,'price');
+  await assert.rejects(resolve(d,'price',{total:92.5}),{code:'PT409',message:'لا يصير إجمالي هذا الطلب 92.50 ل.س، لأن رسوم التحصيل تتغيّر مع المبلغ؛ يلزم مبلغ آخر'});
+  assert.deepEqual([Number((await row(between)).total),(await call('answers','admin_decision_detail',{p_id:d})).status],[108,'open']);
+  // One of the administration's own.
+  const office=await fresh({...parcel,status:'in_delivery',captain_id:id(21),order_source:'operations',membership_id:null,shipping_stage:'in_transit'}),one=await ask(office,'price');
+  assert.equal((await detail(one)).order.price.lowest,8);assert.equal((await resolve(one,'price',{total:130})).total,130);
+ });
+
  await t.test('an amount that cannot change says why',async()=>{
   const hers=(await detail(await ask(await customers(),'price'))).order;
   assert.deepEqual([hers.can_change,hers.price.can_change,hers.price.why],[true,false,'أكّد الزبون مبلغ هذا الطلب، فلا يُعدَّل']);
@@ -324,6 +395,9 @@ test('the detail has what the change needs before the press',async t=>{
   assert.deepEqual((await detail(d)).order.price,{can_change:true,why:null,total:105,profit:null,lowest:5,only_down:false,asked:null});
   await call('captain','request_price_change',{p_order:free,p_new_total:95,p_reason:'خصم'});
   assert.equal((await detail(d)).order.price.asked,95,'what he asked for in the order itself');
+  // A discount above the delivery: nothing below zero is offered, and zero is accepted.
+  const cut=await ask(await fresh({status:'in_delivery',captain_id:id(21),order_source:'operations',membership_id:null,area_id:null,province_id:null,discount:10,total:95}),'price');
+  assert.equal((await detail(cut)).order.price.lowest,0);assert.equal((await resolve(cut,'price',{total:0})).total,0);
  });
 
  await t.test('the appointment it has, and why nothing can be changed',async()=>{
