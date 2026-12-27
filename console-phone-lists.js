@@ -2,7 +2,7 @@
 // record with the facts of the decision. A desktop keeps its own tables and toolbars: a section asks onPhone() while it
 // draws, and console-app.js draws it again when the width crosses 760 px.
 import {escapeHTML as E, number as N} from './console-model.js';
-import {icon,panelHead} from './console-views.js';
+import {icon,button,panelHead} from './console-views.js';
 
 export const onPhone=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 
@@ -22,6 +22,8 @@ export function phoneFilters(name,fields,{active=0,clear='',count='',form='',sub
  const inside=`${fields}<div class="popover-foot">${active?clear:''}${done}</div>`;
  return phoneSheet(name,'الفلاتر',`${icon('sliders-horizontal')}<span>فلاتر${active?' ('+N(active)+')':''}</span>`,form?`<form ${form}>${inside}</form>`:inside,'filters-panel');
 }
+// The button of that sheet, in the words of a toolbar: «مسح البحث والفلاتر» belongs to an empty list (clearButton).
+export const clearFilters=(action,value='')=>button('مسح الفلاتر',action,value,'text','x');
 // The search of that row: two words fit the narrowest phone, and a reader hears everything it looks in.
 export const phoneSearch=(attrs,value,label,hint='اسم أو رقم')=>`<label class="page-search">${icon('magnifying-glass')}<input type="search" ${attrs} value="${E(value??'')}" placeholder="${E(hint)}" aria-label="${E(label)}" autocomplete="off"></label>`;
 // The row above a list: the search takes the width that the filters button and the section's own actions leave.

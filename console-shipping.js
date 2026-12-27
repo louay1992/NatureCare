@@ -13,7 +13,7 @@ import {badge, button, empty, icon, listHead, noRows, clearButton} from './conso
 import {sheetHead} from './console-forms.js';
 import {arabicError, missingFunction} from './console-errors.js';
 import {showFieldErrors, tellForm} from './console-feedback.js';
-import {onPhone, phoneTools, phoneSearch, phoneFilters, phoneCard, phoneCards, quietHead, foldHead, cardFacts} from './console-phone-lists.js';
+import {onPhone, phoneTools, phoneSearch, phoneFilters, clearFilters, phoneCard, phoneCards, quietHead, foldHead, cardFacts} from './console-phone-lists.js';
 
 export const SHIPPING_ROUTES = ['shipping'];
 const STAGES = {
@@ -110,7 +110,7 @@ function ordersTab(s) {
       <label class="field compact"><span>المال</span><select data-ship-filter="cod">${option('', 'الكل', f.cod)}${[['not_due', 'لم يُسلَّم بعد'], ['settled', 'سُلّم للزبون']].map(([k, l]) => option(k, l, f.cod)).join('')}</select></label>`;
   if (phoneView) return `<section class="panel" aria-busy="${s.loading}">${listHead('طلبات الشحن')}
     ${phoneTools(phoneSearch('data-ship-filter="search"', f.search, 'البحث برقم الطلب أو الزبون أو الموبايل أو البوليصة'),
-      phoneFilters('ship-filters', fields, {active: [f.company, f.stage, f.cod].filter(Boolean).length, clear: button('مسح الفلاتر', 'ship-clear', '', 'text'), count: r ? counted(r.total, 'طلب') : ''}))}${rows}</section>`;
+      phoneFilters('ship-filters', fields, {active: [f.company, f.stage, f.cod].filter(Boolean).length, clear: clearFilters('ship-clear'), count: r ? counted(r.total, 'طلب') : ''}))}${rows}</section>`;
   return `<section class="panel" aria-busy="${s.loading}">${listHead('طلبات الشحن', 'كل طلب في منطقة شحن، بمرحلته وما تحصّله الشركة من الزبون. عند التسليم يقع ثمنه على رصيد الشحن لدى الكابتن.')}
     <div class="inventory-toolbar">
       ${fields}

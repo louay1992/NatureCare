@@ -12,7 +12,7 @@ import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js'
 import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
-import {onPhone,phoneTools,phoneFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 // Three names say which ones; the rest are counted, and the row opens the whole list (finding 48). One name more than
@@ -234,7 +234,7 @@ export function auditPage(s){
  const sel=(key,label,options)=>`<label class="filter-control"><span class="sr-only">${E(label)}</span><select data-audit-filter="${key}" aria-label="${E(label)}">${options.map(([v,l])=>`<option value="${E(v)}" ${v===f[key]?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
  const choices=`${sel('kind','النوع',[['','كل الأنواع'],...kinds.map(k=>[k,AUDIT_KINDS[k]||k])])}${sel('action','العملية',[['','كل العمليات'],['INSERT','إضافة'],['UPDATE','تعديل'],['DELETE','إزالة']])}
   <label class="field compact"><span>من</span><input type="date" data-audit-filter="from" value="${E(f.from)}"></label><label class="field compact"><span>إلى</span><input type="date" data-audit-filter="to" value="${E(f.to)}"></label>`;
- const bar=onPhone()?phoneTools(phoneSearch('data-audit-filter="search"',f.search,'البحث في السجل باسم السجل أو المنفذ'),phoneFilters('audit-filters',choices,{active:['kind','action','from','to'].filter(k=>f[k]).length,clear:clearButton('list-clear','audit'),count:res?counted(res.total,'سجل'):''}))
+ const bar=onPhone()?phoneTools(phoneSearch('data-audit-filter="search"',f.search,'البحث في السجل باسم السجل أو المنفذ'),phoneFilters('audit-filters',choices,{active:['kind','action','from','to'].filter(k=>f[k]).length,clear:clearFilters('list-clear','audit'),count:res?counted(res.total,'سجل'):''}))
   :`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-audit-filter="search" placeholder="اسم السجل أو المنفذ…" aria-label="البحث في السجل" value="${E(f.search)}"></label><div class="toolbar-end filters">
   ${choices}
   ${a.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}</div></div>`;

@@ -3,7 +3,7 @@ import { badge, button, empty, icon, panelHead, listHead, noRows, clearButton } 
 import { transferWorkspace } from './console-transfers.js';
 import { supplyPanel } from './console-supply.js';
 import { pager, PAGE_SIZES } from './console-pager.js';
-import {onPhone,phoneTools,phoneFilters,phoneSheet,phoneSearch,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSheet,phoneSearch,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
 
 export const STOCK_PAGE_SIZE = 50;
 export const blankStock = () => ({
@@ -107,7 +107,7 @@ export function warehouseWorkspace(s) {
     ${select('الترتيب','sort',[['name','الاسم'],['quantity','الأكثر توفرًا'],['recent','آخر حركة']],st.sort)}`;
   if (onPhone()) return header+`<section class="panel">${listHead('أصناف المستودع')}
     ${phoneTools(phoneSearch('maxlength="120" data-stock-search',st.search,'البحث باسم المنتج أو رمزه'),
-      phoneFilters('stock-filters',choices,{active:[st.category,st.availability&&st.availability!=='all'].filter(Boolean).length,clear:clearButton('list-clear','stock'),count:st.page?counted(st.page.total,'صنف'):''}),
+      phoneFilters('stock-filters',choices,{active:[st.category,st.availability&&st.availability!=='all'].filter(Boolean).length,clear:clearFilters('list-clear','stock'),count:st.page?counted(st.page.total,'صنف'):''}),
       phoneSheet('stock-tools','أدوات المخزون',`${icon('dots-three')}<span class="sr-only">أدوات المخزون</span>`,`<div class="pl-menu">${action}</div>`))}
     ${stockResults(st)}
   </section>`;
@@ -145,7 +145,7 @@ export function invoiceWorkspace(s, scoped=false) {
   const choices=`${scoped?'':select('المستودع','warehouse',[['','كل المستودعات'],...s.data.warehouses.map(w=>[w.id,w.name])],inv.warehouse,'invoice')}
     ${select('الحالة','status',[['all','كل الحالات'],...Object.entries(invoiceStates).map(([key,labels])=>[key,labels[0]])],inv.status,'invoice')}`;
   return `<section class="panel">${phone?`${listHead('فواتير المنتجات')}${phoneTools(phoneSearch('maxlength="120" data-invoice-search',inv.search,'البحث برقم الفاتورة أو المرجع أو المصدر'),
-      phoneFilters('invoice-filters',choices,{active:[!scoped&&inv.warehouse,inv.status&&inv.status!=='all'].filter(Boolean).length,clear:clearButton('list-clear','invoices'),count:inv.page?counted(inv.page.total,'فاتورة'):''}),add)}`
+      phoneFilters('invoice-filters',choices,{active:[!scoped&&inv.warehouse,inv.status&&inv.status!=='all'].filter(Boolean).length,clear:clearFilters('list-clear','invoices'),count:inv.page?counted(inv.page.total,'فاتورة'):''}),add)}`
     :`${(scoped?panelHead:listHead)('فواتير المنتجات','تدخل البنود إلى المخزون عند اعتماد الفاتورة.',add)}
     <div class="inventory-toolbar">${search('البحث برقم الفاتورة أو المرجع أو المصدر',inv.search,'invoice')}
     ${choices}</div>`}

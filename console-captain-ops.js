@@ -3,7 +3,7 @@
 // its lists and record the administration's answers.
 import {escapeHTML as E,number as N,money as M,date,clock,dayKey,ago,change,counted} from './console-model.js';
 import {icon,button,badge,empty,noRows,clearButton,listHead,attentionRow} from './console-views.js';
-import {onPhone,phoneTools,phoneFilters,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
 
@@ -186,7 +186,7 @@ export function roundsPage(s){
   ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?noRows({filtered:!!st.captain,clear:clearButton('ops-clear'),title:'لا جولات هنا',text:'يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.',icon:'check-circle'}):'';
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab'),
-   onPhone()?phoneFilters('round-filters',captain,{active:st.captain?1:0}):'',captain)}
+   onPhone()?phoneFilters('round-filters',captain,{active:st.captain?1:0,clear:clearFilters('ops-clear')}):'',captain)}
   ${onPhone()?foldNote(ROUND_NOTE):`<p class="info-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>`}
   ${status(st,'الجولات')}${list}</section>`;
 }

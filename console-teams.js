@@ -1,6 +1,6 @@
 import {escapeHTML as E,number as N,MEMBER_STATES,date,counted} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
-import {onPhone,phoneTools,phoneFilters,phoneSearch,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
 import {TEAM_PAGE,blankTeams,teamTerm,capacityBand,capacityTotals} from './console-team-work.js';
 export {readTeamDirectory,teamWorkAction,teamWorkInput,TEAM_PAGE,blankTeams} from './console-team-work.js';
 export {inviteSheet} from './marketer-app-links.js';
@@ -73,7 +73,7 @@ function liveTeams(s,t,sum){
  const choices=`${leaderFilter('supervisor','المشرفة','كل المشرفات','',o.supervisors,f.supervisor)}${leaderFilter('manager','مديرة المبيعات','كل مديرات المبيعات','بلا مديرة',o.managers,f.manager)}${leaderFilter('deputy','النائبة','كل النائبات','بلا نائبة',o.deputies,f.deputy)}
  ${select('status','الحالة',statuses,f.status)}`;
  const phone=onPhone(),active=['supervisor','manager','deputy'].filter(k=>f[k]).length+(f.status&&f.status!=='all'?1:0);
- const toolbar=phone?phoneTools(phoneSearch('data-teams-search',f.search,'البحث باسم الفريق أو رقمه أو كوده'),phoneFilters('team-filters',choices,{active,clear:button('مسح الفلاتر','team-reset','','text','x'),count:res?counted(res.total,'فريق'):''})):`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-teams-search aria-label="البحث باسم الفريق أو رقمه أو كوده" placeholder="اسم الفريق أو رقمه أو كوده…" value="${E(f.search)}"></label>
+ const toolbar=phone?phoneTools(phoneSearch('data-teams-search',f.search,'البحث باسم الفريق أو رقمه أو كوده'),phoneFilters('team-filters',choices,{active,clear:clearFilters('team-reset'),count:res?counted(res.total,'فريق'):''})):`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-teams-search aria-label="البحث باسم الفريق أو رقمه أو كوده" placeholder="اسم الفريق أو رقمه أو كوده…" value="${E(f.search)}"></label>
  ${choices}
  ${Object.values(f).some(v=>v&&v!=='all')?button('مسح الفلاتر','team-reset','','text'):''}</div>`;
  let body;

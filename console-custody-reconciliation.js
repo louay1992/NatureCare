@@ -2,7 +2,7 @@ import {arabicError} from './console-errors.js';
 import {custodyFollowupsController} from './console-custody-followups.js';
 import {escapeHTML as E,counted} from './console-model.js';
 import {button,empty,icon,noRows,clearButton} from './console-views.js';
-import {onPhone,phoneTools,phoneSearch,phoneFilters,phoneStrip,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneStrip,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {AUDIT_STATES,AUDIT_FAMILIES,AUDIT_REASONS,AUDIT_KINDS,auditFact,auditDate,auditMoney,auditNumber,auditReference,downloadCustodyExcel,custodyPrintHTML} from './console-custody-export.js';
 
 export const CUSTODY_AUDIT_ROUTE='custody-reconciliation';
@@ -57,7 +57,7 @@ function phoneFigures(m,r){
  return `<div class="ca-report-top"><div><h2>${record(r)}</h2><p>لقطة حتى <time datetime="${E(r.as_of)}">${E(auditDate(r.as_of))}</time> بتوقيت دمشق</p></div></div>
  ${phoneStrip([['كباتن مطابقون',String(r.summary.matched)],['لديهم فروق',String(r.summary.difference)],['بحاجة مراجعة',String(r.summary.review)]])}
  ${phoneTools(`<form class="ca-search" data-ca-form="accounts">${phoneSearch('name="search" maxlength="120"',m.search,'البحث عن كابتن','اسم الكابتن')}</form>`,
-  phoneFilters('custody-filters',states,{form:'data-ca-form="accounts"',active:m.state?1:0,clear:button('مسح الفلاتر','ca-clear','','text','x'),count:counted(m.report.total,'حساب')}))}
+  phoneFilters('custody-filters',states,{form:'data-ca-form="accounts"',active:m.state?1:0,clear:clearFilters('ca-clear'),count:counted(m.report.total,'حساب')}))}
  ${m.report.rows.length?phoneCards(m.report.rows.map((c,i)=>phoneCard({cls:'ca-person',open:`data-action="ca-person" data-index="${i}" data-ca-result="${E(c.state)}"`,title:c.name,tag:status(c.state),
    lines:[{html:`من المصدر ${money(c.source_total)} · الدفتر ${money(c.ledger_total)}`},{html:`المعروض ${money(c.operational_total)} ${E(c.currency)}${c.operational_gap==null||Number(c.operational_gap)?` · فرق العرض ${money(c.operational_gap)}`:''}`}],
    amount:c.ledger_gap==null||Number(c.ledger_gap)?money(c.ledger_gap):'',side:[c.ledger_gap==null||Number(c.ledger_gap)?'فرق الدفتر':'',c.active?'':'غير فعّال',Number(c.issue_count)?(Number(c.issue_count)===1?'فرق واحد':'عدد الفروق '+E(c.issue_count)):''].filter(Boolean).join(' · ')})),'نتائج مطابقة العهدة')

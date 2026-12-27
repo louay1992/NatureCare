@@ -5,7 +5,7 @@ import {icon,button,empty,attentionRow,noRows,clearButton} from './console-views
 import {excelReport} from './console-excel.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {showFieldErrors,working} from './console-feedback.js';
-import {onPhone,phoneTools,phoneSearch,phoneFilters,phoneSheet,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneSheet,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
 
 export const PEER_ROUTES=['peer-stock','peer-cash'];
 export const PEER_PAGE=50;
@@ -71,7 +71,7 @@ function auxiliaryPage(s,mode){
  const st=s.peerTransfers[mode],f=st.filters,requests=mode==='requests',set=settingsKnown(s);
  const blank={filtered:filteredBy(f),clear:clearButton('peer-clear'),off:set&&(requests?!set.stock_enabled:!set.stock_enabled&&!set.cash_enabled)?OFF:'',on:SWITCH()};
  const choices=`${requests?`${filter('الحالة','status',key=>`<select data-peer-filter="${key}">${options([['all','كل الحالات'],...Object.entries(peerRequestStates).map(([key,[label]])=>[key,label])],f.status)}</select>`)}${filter('الكابتن','captain_id',key=>`<select data-peer-filter="${key}">${options([['','كل الكباتن'],...s.data.captains.map(c=>[c.id,c.name])],f.captain_id)}</select>`)}`:''}${sharedFilters(s,f,{requests,analytics:!requests})}`;
- const top=onPhone()?`${quietHead(requests?'طلبات التعاون بالبضاعة':'تقارير التعاون بين الكباتن')}${phoneTools(requests?peerSearch(f,'رقم الطلب أو الكابتن'):'',phoneFilters('peer-filters',choices,{active:narrowed(f),clear:clearButton('peer-clear')}),button('تحديث','peer-retry','','icon-button','arrows-clockwise'))}`
+ const top=onPhone()?`${quietHead(requests?'طلبات التعاون بالبضاعة':'تقارير التعاون بين الكباتن')}${phoneTools(requests?peerSearch(f,'رقم الطلب أو الكابتن'):'',phoneFilters('peer-filters',choices,{active:narrowed(f),clear:clearFilters('peer-clear')}),button('تحديث','peer-retry','','icon-button','arrows-clockwise'))}`
   :`<div class="panel-head"><div><h2>${requests?'طلبات التعاون بالبضاعة':'تقارير التعاون بين الكباتن'}</h2><p>${requests?'تراقب الإدارة الطلب دون الحجز أو الموافقة نيابة عن الكابتن المزوّد.':'المناقلات والتحويلات المالية بحسب الفترة والمحافظة، دون زيادة التحصيل.'}</p></div>${button('تحديث','peer-retry','','secondary','arrows-clockwise')}</div><form class="peer-filters peer-extended-filters" id="peer-filters">${requests?`${filter('بحث بالرقم أو الكابتن','search',key=>`<input type="search" data-peer-filter="${key}" value="${E(f.search)}" placeholder="رقم الطلب أو الكابتن…">`)}`:''}${choices}</form>`;
  return `<section class="panel peer-panel peer-auxiliary" aria-busy="${st.loading}">${top}${smallStatus(st)}${st.loading&&!st.result?'<div class="peer-loading" role="status">جارٍ تحميل بيانات التعاون…</div>':''}${requests?peerRequestRows(st.result,st.offset,st.loading,blank):`<div class="peer-analytics-body">${peerAnalyticsBody(st.result,blank)}</div>`}</section>`;
 }
@@ -94,7 +94,7 @@ export function peerTransferPage(s){
    ${settings&&kind!=='all'?`<span class="peer-enabled ${settings[kind+'_enabled']?'active':''}">${settings[kind+'_enabled']?'مفعّل':'غير مفعّل'}</span>`:''}</div>`}
   <div class="peer-metrics${phone?' pl-strip':''}" aria-label="مؤشرات المطابقة">${metric('pending','بانتظار الاستلام','clock-counter-clockwise','الحجز قائم حتى حسم العملية')}${metric('disputed','بحاجة للمطابقة','warning-circle','اختلاف موثّق يحتاج متابعة')}${metric('overdue','متأخرة','calendar-blank','حسب مهلة الإدارة المعتمدة')}</div>
   <section class="panel peer-panel" aria-busy="${st.loading}">${phone?`${quietHead(kind==='all'?'عمليات بين الكباتن':kindLabel(kind))}
-   ${phoneTools(peerSearch(f,'رقم العملية أو الكابتن'),phoneFilters('peer-filters',choices,{active:narrowed(f),clear:clearButton('peer-clear'),count:p?counted(p.total,'عملية'):''}),
+   ${phoneTools(peerSearch(f,'رقم العملية أو الكابتن'),phoneFilters('peer-filters',choices,{active:narrowed(f),clear:clearFilters('peer-clear'),count:p?counted(p.total,'عملية'):''}),
     phoneSheet('peer-tools','أدوات العمليات',`${icon('dots-three')}<span class="sr-only">أدوات العمليات</span>`,`<div class="pl-menu">${settings&&kind!=='all'?`<p>الإرسال من تطبيق الكباتن ${settings[kind+'_enabled']?'مفعّل':'غير مفعّل'}.</p>`:''}${tools}</div>`))}`:`<div class="panel-head"><div><h2>${kind==='all'?'عمليات بين الكباتن':kindLabel(kind)}</h2><p>${E(visible)} · توقيت دمشق</p></div><div class="peer-tools">${tools}</div></div>
    <form class="peer-filters" id="peer-filters" aria-label="فلاتر العمليات">
     ${filter('بحث بالرقم أو الكابتن','search',key=>`<input type="search" data-peer-filter="${key}" value="${E(f.search)}" placeholder="رقم العملية، اسم الكابتن…" autocomplete="off">`)}

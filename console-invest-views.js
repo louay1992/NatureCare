@@ -4,7 +4,7 @@
 // that contains principal is never called «ربح».
 import {escapeHTML as E, number as N, date, counted} from './console-model.js';
 import {badge, button, empty, icon, noRows, clearButton} from './console-views.js';
-import {foldNote, onPhone, phoneCard, phoneCards, phoneFilters, phoneSearch, phoneTools} from './console-phone-lists.js';
+import {foldNote, onPhone, phoneCard, phoneCards, phoneFilters, clearFilters, phoneSearch, phoneTools} from './console-phone-lists.js';
 
 export const INVEST_TABS = [
   ['overview', 'نظرة عامة', 'squares-four'], ['deposits', 'الإيداعات', 'download-simple'], ['wallets', 'المحافظ والكشوف', 'wallet'],
@@ -101,7 +101,7 @@ const panel = (title, caption, tools, body, extra = '', second = false) => onPho
 const toolbar = (key, l, find, ...choices) => {
   if (!onPhone()) return choices.join('') + find;
   const active = Object.entries(l.filters).filter(([k, v]) => k !== 'q' && v && v !== FIRST_VIEW[key]?.[k]).length;
-  return find + phoneFilters(`inv-${key}-filters`, choices.join(''), {active, clear: clearButton('inv-clear', key), count: l.loaded ? counted(l.total || l.rows.length, 'سجل') : ''});
+  return find + phoneFilters(`inv-${key}-filters`, choices.join(''), {active, clear: clearFilters('inv-clear', key), count: l.loaded ? counted(l.total || l.rows.length, 'سجل') : ''});
 };
 // One record of a list as a phone card. It opens its own details when it has them.
 const phoneRow = (st, id, card, action = '') => phoneCard({attrs: 'data-inv-row', cls: id != null && st.changed === id ? 'is-changed' : '', action, value: action ? id : '', ...card});

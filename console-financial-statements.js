@@ -1,7 +1,7 @@
 import {arabicError} from './console-errors.js';
 import {escapeHTML as E, number as N, amount, change, longDate, clock, clockSeconds, counted} from './console-model.js';
 import {button, empty, icon, panelHead, noRows, clearButton} from './console-views.js';
-import {onPhone, phoneTools, phoneCard, phoneCards, phoneFilters, phoneSheet} from './console-phone-lists.js';
+import {onPhone, phoneTools, phoneCard, phoneCards, phoneFilters, clearFilters, phoneSheet} from './console-phone-lists.js';
 
 export const FINANCIAL_STATEMENTS_ROUTE = 'financial-statements';
 const PEOPLE_PAGE = 20;
@@ -102,7 +102,6 @@ function accountSummary(summary, filteredByDate) {
 function filterPanel(model) {
  const {filters, statement} = model;
  const active = Object.values(filters).filter(Boolean).length;
- const clear = button('مسح الفلاتر','fs-clear','','text');
  const fields = `<label>الحساب<select name="book">${option('', 'كل الحسابات', filters.book)}
     ${(statement?.summaries || model.summaries).map(s => option(s.book,BOOKS[s.book],filters.book)).join('')}</select></label>
   <label>من تاريخ<input type="date" name="from" value="${E(filters.from)}"></label>
@@ -111,11 +110,11 @@ function filterPanel(model) {
     .map(([id,label]) => option(id,label,filters.flow)).join('')}</select></label>
   <label>نوع الحركة<select name="kind">${option('', 'كل الأنواع', filters.kind)}
     ${model.kinds.map(kind => option(kind,title(kind),filters.kind)).join('')}</select></label>`;
- if (onPhone()) return phoneFilters('statement',fields,{active,clear,form:'data-finance-filters',submit:'fs-submit'});
+ if (onPhone()) return phoneFilters('statement',fields,{active,clear:clearFilters('fs-clear'),form:'data-finance-filters',submit:'fs-submit'});
  return `<form class="finance-fields finance-filters" data-finance-filters>
   ${fields}
   <button class="button primary" type="submit" data-action="fs-submit">عرض</button>
-  ${active ? clear : ''}
+  ${active ? clearFilters('fs-clear') : ''}
  </form>`;
 }
 

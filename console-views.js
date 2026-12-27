@@ -182,7 +182,7 @@ export function captainAccountSheet(s,id,{loading=false,error=''}={}){
  </div><footer class="sheet-footer">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
 }
 import {financeSubtotal} from './console-daily-tables.js';
-import {onPhone,phoneTools,phoneSearch,phoneFilters,phoneCard,phoneCards,phoneStrip,quietHead,foldHead} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneCard,phoneCards,phoneStrip,quietHead,foldHead} from './console-phone-lists.js';
 export function finance(s){
  const {balances,payments,captains}=s.data;
  const due=balances.reduce((sum,b)=>sum+Math.max(0,numeric(b.balance)),0);
@@ -265,7 +265,7 @@ export function pickupPage(state) {
  const phone = onPhone(), choices = `${control('كابتن القبض', 'captain', [['', 'كل الكباتن'], ...captains.map(c => [c.id, c.name + (c.active === false ? ' · غير فعّال' : '')])], filters.captain)}
   ${control('محافظة القبض', 'province', [['', 'كل المحافظات'], ...provinces.map(p => [p.id, p.name])], filters.province)}`;
  const controls = phone ? `${tabs}${phoneTools(phoneSearch('data-page-search', state.query, 'البحث برقم القبض أو المستلم أو الموبايل'),
-   phoneFilters('pickup-filters', choices, {active: [filters.captain, filters.province].filter(Boolean).length, clear: button('مسح الفلاتر', 'pickups-clear', '', 'text')}),
+   phoneFilters('pickup-filters', choices, {active: [filters.captain, filters.province].filter(Boolean).length, clear: clearFilters('pickups-clear')}),
    button('تحديث القبض', 'pickups-refresh', '', 'icon-button', 'arrows-clockwise'))}`
   : `<div class="pickup-filters">${tabs}<div class="toolbar pickup-toolbar">
   ${search(state.query, 'البحث برقم القبض أو المستلم أو الموبايل…')}

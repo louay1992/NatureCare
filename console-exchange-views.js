@@ -52,6 +52,7 @@ const submit = (label,danger) => '<button class="button '+(danger?'danger':'prim
 const foot = (label,danger) => '<footer>'+btn('رجوع','back','','arrow-right','text')+submit(label,danger)+'</footer>';
 const pill = (label,count,mode='') => '<button type="button" data-ex="mode" data-id="'+mode+'"><b>'+N(count)+'</b><span>'+label+'</span></button>';
 
+const clearFilters = () => btn('مسح الفلاتر','reset','','x','text');
 export const activeFilters = f => ['status','transport','reason'].filter(k=>f[k]).length;
 export function filters(rows, f) {
  const choices=select('حالة الملف','status',[['','كل الحالات'],...Object.entries(statuses).map(([k,[v]])=>[k,v])],f.status)+
@@ -62,7 +63,7 @@ export function filters(rows, f) {
   // The sheet stays as it is while the list under it follows each choice, so its count and its clear button are refreshed
   // in place (filterCount).
   (onPhone()?'<form class="ex-filters is-phone">'+phoneTools(phoneSearch('name="search"',f.search,'البحث برقم الطلب أو الاسم أو الموبايل'),
-    phoneFilters('exchange-filters',choices,{active:1,clear:btn('مسح الفلاتر','reset','','x','text')}),
+    phoneFilters('exchange-filters',choices,{active:1,clear:clearFilters()}),
     btn('تقرير الحالات','report','','chart-line-up','icon-button').replace('>تقرير','><span class="sr-only">تقرير').replace('</button>','</span></button>'))+'</form>'
    :'<form class="ex-grid ex-filters">'+field('البحث','search',f.search,'type="search" placeholder="رقم الطلب أو الاسم أو الموبايل"')+choices+'</form>');
 }
@@ -93,7 +94,7 @@ export function results(rows, f, more) {
   '<span><b>'+E(x.product_name)+' × '+N(x.qty)+'</b><small>'+E(reasons[x.reason])+'</small></span>'+
   '<span>'+stateBadge(x)+'<small>'+dueText(x)+'</small></span>'+icon('caret-left')+'</button>').join('');
  return '<div class="ex-actions"><span role="status">'+counted(matching.length,'حالة')+(more?' من السجلات المحمّلة':'')+'</span>'+
-  (phone?(f.search||f.mode||activeFilters(f)?btn('مسح الفلاتر','reset','','x','text'):''):btn('مسح الفلاتر','reset','','x','text')+btn('تقرير الحالات','report','','chart-line-up'))+'</div>'+
+  (phone?(f.search||f.mode||activeFilters(f)?clearFilters():''):clearFilters()+btn('تقرير الحالات','report','','chart-line-up'))+'</div>'+
   (cards||noRows({filtered:Object.values(f).some(Boolean),clear:btn('مسح البحث والفلاتر','reset','','x'),title:'لا طلبات تبديل بعد',text:'تظهر هنا طلبات التبديل حين يرسلها فريق المبيعات أو تُسجَّل من اللوحة.',icon:'package'}))+
   (more?btn('عرض المزيد','more','','caret-down'):'');
 }

@@ -5,7 +5,7 @@ import {badge, button, panelHead, listHead, noRows, clearButton} from './console
 import {sheetHead} from './console-forms.js';
 import {stockPager,paged} from './console-stock.js';
 import {tellForm} from './console-feedback.js';
-import {onPhone,phoneTools,phoneFilters,phoneCard,phoneCards} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards} from './console-phone-lists.js';
 
 export const blankTransfers = () => ({warehouse:'',status:'all',offset:0,page:null,loading:false,error:''});
 const states = {
@@ -54,7 +54,7 @@ export function transferWorkspace(s,inside=false) {
       s.data.warehouses.map(w=>option(w.id,w.name,t.warehouse)).join(''))}
       ${picker('الحالة','status',option('all','كل الحالات',t.status)+Object.entries(states).map(([key,[label]])=>option(key,label,t.status)).join(''))}`;
   if (phone) return `<section class="panel">${listHead('مناقلات المستودعات')}${phoneTools(
-      phoneFilters('transfer-filters',choices,{active:[!inside&&t.warehouse,t.status&&t.status!=='all'].filter(Boolean).length,clear:clearButton('list-clear','transfers'),count:t.page?counted(t.page.total,'مناقلة'):''}),add)}
+      phoneFilters('transfer-filters',choices,{active:[!inside&&t.warehouse,t.status&&t.status!=='all'].filter(Boolean).length,clear:clearFilters('list-clear','transfers'),count:t.page?counted(t.page.total,'مناقلة'):''}),add)}
     ${body}</section>`;
   return `<section class="panel">${(inside?panelHead:listHead)('مناقلات المستودعات','',add)}
     <div class="inventory-toolbar">${choices}</div>

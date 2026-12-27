@@ -9,7 +9,7 @@
 // Desktop: visible filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES).
 import {escapeHTML as E,number as N,money as M,date,counted,percent} from './console-model.js';
 import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
-import {onPhone,phoneTools,phoneFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {dayText} from './console-incentive-settings.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
@@ -51,7 +51,7 @@ function filters(st,res){
  const sel=(field,label,options,value,blank)=>`<label class="creq-filter"><span>${E(label)}</span><select data-inc-field="${field}">${blank?`<option value="">${E(blank)}</option>`:''}${options.map(([k,l])=>`<option value="${E(k)}"${k===value?' selected':''}>${E(l)}</option>`).join('')}</select></label>`;
  const fields=sel('status','الحالة',STATUS_FILTERS,st.status)+sel('province','المحافظة',provinces,st.province,'كل المحافظات');
  const active=[st.status,st.province].filter(Boolean).length;
- if(onPhone())return phoneFilters('inc-filters',fields,{active,clear:button('مسح الفلاتر','inc-clear','','text','x'),count:res?counted(res.total,'دورة'):''});
+ if(onPhone())return phoneFilters('inc-filters',fields,{active,clear:clearFilters('inc-clear'),count:res?counted(res.total,'دورة'):''});
  return `<div class="creq-filters-inline">${fields}</div>`;
 }
 function cards(rows){

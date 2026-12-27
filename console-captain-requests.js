@@ -7,7 +7,7 @@
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
 import {escapeHTML as E,number as N,money as M,date,ago,counted} from './console-model.js';
 import {icon,button,badge,listHead,attentionRow,noRows,clearButton} from './console-views.js';
-import {onPhone,phoneTools,phoneFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
 
@@ -38,7 +38,7 @@ function filters(st,captains){
  const fields=select('kind','النوع',Object.entries(KINDS),st.kind)+select('method','طريقة الدفع',Object.entries(METHODS),st.method)
   +select('captain','الكابتن',(captains||[]).map(c=>[c.id,c.name]),st.captain);
  // Desktop shows the fields in the toolbar; phones open the same fields in the sheet of every list.
- if(onPhone())return phoneFilters('creq-filters',fields,{active,clear:button('مسح الفلاتر','creq-clear','','text','x')});
+ if(onPhone())return phoneFilters('creq-filters',fields,{active,clear:clearFilters('creq-clear')});
  return `<div class="creq-filters-inline">${fields}</div>`;
 }
 function cards(rows){
