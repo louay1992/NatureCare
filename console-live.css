@@ -195,7 +195,7 @@ html[data-nc-style] #sheet:has(.live-notice) { scroll-padding-block-end: var(--l
   /* The state is a second line under the title, in words. Its place is kept while the connection is being opened. */
   .live-slot { position: absolute; inset-inline-start: 12px; inset-block-end: 7px; }
   .live-state { font-size: 12px; line-height: 16px; }
-  .topbar:has(.live-slot[data-on]) .breadcrumbs { translate: 0 -9px; }
+  .topbar:has(.live-slot[data-on]) .breadcrumbs { translate: 0 -.5625rem; }
   /* Within thumb reach: a strip that slides from behind the shelf of the section's actions, or the tab bar. */
   .live-strip {
     position: fixed;

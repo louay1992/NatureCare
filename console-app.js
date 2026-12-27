@@ -3798,7 +3798,10 @@ window.addEventListener('focus',recheckAccess);
 setInterval(()=>{if(!document.hidden&&!busy)void recheckAccess();},60000);
 watchTabs();watchRailTips();watchDropZones();watchViewport();
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
-matchMedia('(max-width:760px)').addEventListener('change',()=>render());
+// The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.
+const narrow=matchMedia('(max-width:760px)');let drawnNarrow=narrow.matches;
+const redrawWidth=()=>{if(narrow.matches!==drawnNarrow){drawnNarrow=narrow.matches;render();}};
+narrow.addEventListener('change',redrawWidth);window.addEventListener('focus',redrawWidth);
 client.auth.onAuthStateChange((event,session)=>{
  if(event==='SIGNED_OUT'&&state.user){clean();void backend.kept.erase();loginView();}
  else if(event==='SIGNED_IN'&&state.user&&session?.user?.id&&session.user.id!==state.user.id){clean();queueMicrotask(()=>void boot());}
