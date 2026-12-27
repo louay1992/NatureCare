@@ -143,4 +143,23 @@ test('an order opened for editing before its details arrive waits for its produc
  await sheet.locator('#editor .oe-line').waitFor();
  assert.equal(await sheet.locator('#editor .oe-line').count(),1);
 });
+
+test('the chosen states show as a chip with its own clearing, and stay after a reload',async t=>{
+ const page=await open(t,'orders'),chip=page.locator('.filter-chip',{hasText:'الحالة'});
+ const asked=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_order_directory').at(-1)[1].p_filters.statuses||[]);
+ await page.locator('.orders-table tbody tr').first().waitFor();
+ assert.equal(await page.locator('.filter-chips').count(),0);
+ await page.locator('[data-popover="status"] > summary').click();
+ await page.locator('.order-facets [data-value="assigned"]').click();
+ await page.locator('.order-facets [data-value="new"]').click();
+ await chip.waitFor();
+ assert.match(await chip.textContent(),/^الحالة: جديد، مسند|^الحالة: مسند، جديد/);
+ await page.reload();
+ await chip.waitFor();
+ assert.deepEqual((await asked()).sort(),['assigned','new']);
+ await chip.getByRole('button',{name:'إزالة فلتر الحالة'}).click();
+ await chip.waitFor({state:'detached'});
+ await page.waitForFunction(()=>!window.calls.filter(c=>c[0]==='admin_order_directory').at(-1)[1].p_filters.statuses?.length);
+ assert.equal(await page.locator('.filter-chips').count(),0);
+});
 });

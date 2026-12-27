@@ -250,7 +250,7 @@ export function ordersPage(s){
   ${select('payment_method','طريقة الدفع',OPTIONS.payment_method,f.payment_method)}${select('payment_status','حالة الدفع',OPTIONS.payment_status,f.payment_status)}${select('delivery_mode','طريقة التوصيل',OPTIONS.delivery_mode,f.delivery_mode)}
   ${input('from','أُنشئ من',f.date==='custom'?f.from:'','date')}${input('to','أُنشئ حتى',f.date==='custom'?f.to:'','date')}
   ${input('delivered_from','سُلّم من',f.delivered_from,'date')}${input('delivered_to','سُلّم حتى',f.delivered_to,'date')}
-  <div class="popover-foot">${active.length?button('مسح كل الفلاتر','order-filters-reset','','text'):'<span class="popover-hint">تُطبَّق الفلاتر فور اختيارها.</span>'}<button type="button" class="button primary popover-done" data-action="popover-close">${res?`عرض ${N(res.total)} طلب`:'عرض الطلبات'}</button></div>`;
+  <div class="popover-foot">${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','text'):'<span class="popover-hint">تُطبَّق الفلاتر فور اختيارها.</span>'}<button type="button" class="button primary popover-done" data-action="popover-close">${res?`عرض ${N(res.total)} طلب`:'عرض الطلبات'}</button></div>`;
  const viewsPanel=QUICK_VIEWS.map(([k,l])=>`<button type="button" class="menu-item" data-action="order-view" data-value="${k}">${E(l)}</button>`).join('');
  // What the toolbar has no room for beside an open order (console-records-polish.css) waits here instead.
  const folded=`<div class="bar-folded"><p class="popover-title">الترتيب</p>${OPTIONS.sort.map(([k,l])=>`<button type="button" class="menu-item${f.sort===k?' selected':''}" data-action="order-sort" data-value="${k}" aria-pressed="${f.sort===k}">${E(l)}</button>`).join('')}<button type="button" class="menu-item" data-action="exchanges-menu">${icon('arrows-clockwise')}<span>طلبات التبديل</span></button></div>`;
@@ -264,7 +264,9 @@ export function ordersPage(s){
   ${inline('sort','الترتيب',OPTIONS.sort,f.sort,' bar-fold')}
   ${popover('views',st,`${icon('star-four')}<span class="sr-only">عروض سريعة</span>`,`<p class="popover-title">عروض سريعة</p>${viewsPanel}`,'','عروض سريعة')}
   <span class="orders-bar-end">${st.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('more',st,`${icon('dots-three')}<span class="sr-only">تصدير واستيراد</span>`,morePanel,'end','تصدير واستيراد Excel')}${button('طلبات التبديل','exchanges','','secondary bar-fold','arrows-clockwise')}${button('طلب جديد','order-new','','primary','plus')}</span></div>`;
- const chipRow=active.length?`<div class="filter-chips" aria-label="الفلاتر المطبّقة">${active.map(k=>`<span class="filter-chip"><span>${E(LABELS[k])}: <b>${E(valueLabel(k,k==='date'?(f.date==='custom'?[f.from,f.to].filter(Boolean).join(' – '):f.date):f[k],d,leaders))}</b></span><button type="button" data-action="order-filter-clear" data-value="${k}" aria-label="إزالة فلتر ${E(LABELS[k])}">${icon('x')}</button></span>`).join('')}${button('مسح كل الفلاتر','order-filters-reset','','text')}</div>`:'';
+ const chip=(k,label,value)=>`<span class="filter-chip"><span>${E(label)}: <b>${E(value)}</b></span><button type="button" data-action="order-filter-clear" data-value="${k}" aria-label="إزالة فلتر ${E(label)}">${icon('x')}</button></span>`;
+ const chips=(names.length?[chip('statuses','الحالة',names.join('، '))]:[]).concat(active.map(k=>chip(k,LABELS[k],valueLabel(k,k==='date'?(f.date==='custom'?[f.from,f.to].filter(Boolean).join(' – '):f.date):f[k],d,leaders))));
+ const chipRow=chips.length?`<div class="filter-chips" aria-label="الفلاتر المطبّقة">${chips.join('')}${button('مسح كل الفلاتر','order-filters-reset','','text')}</div>`:'';
  let body;
  if(st.error&&!res)body=`<p class="form-error padded" role="alert">${E(st.error)} ${button('إعادة المحاولة','orders-reload','','text')}</p>`;
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل الطلبات…</p>';
