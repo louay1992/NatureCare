@@ -12,6 +12,6 @@ test('an order nobody has is «بلا كابتن» in the list, its filters, the
  const home=homePage({data:{...blankData(),orders:[order,{...order,id:'o2',captain_id:'c1'}],operations:{waiting_count:1}},loaded:true,trends:{}});
  assert.deepEqual({
   row:orderState(order)[0],badge:STATUS_META.waiting[0],view:QUICK_VIEWS[0][1],search:orderShortcut('بلا كابتن',[])?.title,
-  today:/بلا كابتن 1/.test(home),stage:/<span>جديد<\/span><b>2<\/b>/.test(home),task:/1 طلب بلا كابتن/.test(home),old:/بانتظار الإسناد/.test(home),
+  today:/بلا كابتن 1/.test(home),stage:/<span>جديد<\/span><b>2<\/b>/.test(home),task:/طلب واحد بلا كابتن/.test(home),old:/بانتظار الإسناد/.test(home),
  },{row:'بلا كابتن',badge:'بلا كابتن',view:'بلا كابتن',search:'طلبات بلا كابتن',today:true,stage:true,task:true,old:false},'one name for each number');
 });

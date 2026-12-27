@@ -7,7 +7,7 @@ test('a new admin cannot silently save a cash prize as points on an old backend'
  const api=clubApi({async rpc(name,args){assert.equal(name,'admin_monthly_activity_save');calls++;
   if(args.p_prize_contract===1)throw Error('PGRST202 Could not find the function in the schema cache');
   writes++;return 'legacy-points-draft';}});
- await assert.rejects(api.saveMonthlyActivity({reward_kind:'cash',reward_value:500}),/حدّثي خادم الجوائز/);
+ await assert.rejects(api.saveMonthlyActivity({reward_kind:'cash',reward_value:500}),/تحديث خادم الجوائز/);
  assert.equal(calls,1);assert.equal(writes,0);
  assert.equal(await api.saveMonthlyActivity({reward_kind:'points',reward_points:36}),'legacy-points-draft');
  assert.equal(calls,2);assert.equal(writes,1);
