@@ -40,7 +40,7 @@ function read(key){
 // A list drawn again in place (the catalogue's results slot) keeps its bar: only the pressed view follows the filters.
 const pressed=new WeakMap();
 export function syncViews(page){for(const bar of page.querySelectorAll('.nc-view-list'))pressed.get(bar)?.();}
-export function mountViews(page,s,key,{apply,notify,confirmAction,icon}){
+export function mountViews(page,s,key,{apply,notify,confirmAction,icon,leaveGuard}){
  const filters=criteria(s);
  if(!filters||!key)return;
  const route=s.route,storage=key+':views:1:'+route;
@@ -66,7 +66,7 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon}){
  function edit(index){
   const current=entries[index],dialog=document.createElement('dialog');
   dialog.className='nc-view-dialog';dialog.setAttribute('aria-labelledby','nc-view-label');
-  dialog.innerHTML='<form><h2 id="nc-view-label">'+(current?'تعديل العرض':'حفظ عرض جديد')+'</h2>'+
+  dialog.innerHTML='<form data-unsaved><h2 id="nc-view-label">'+(current?'تعديل العرض':'حفظ عرض جديد')+'</h2>'+
    '<label>اسم العرض<input name="title" maxlength="48" required pattern=".*\\S.*" autofocus autocomplete="off"></label>'+
    (current?'<label><input type="checkbox" name="replace"> تحديث الفلاتر والأعمدة من القائمة الحالية</label>':'')+
    '<p>يُحفظ الاسم والبحث والفلاتر وترتيب الأعمدة لحسابك على هذا المتصفح. تجنّب حفظ معلومات شخصية على جهاز مشترك.</p>'+
@@ -74,7 +74,8 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon}){
    (current?'<button type="button" class="button text" data-remove>حذف العرض</button>':'')+'</footer></form>';
   const form=dialog.firstChild,input=form.elements.namedItem('title');
   input.value=current?.name||'';
-  dialog.querySelector('button.secondary').onclick=()=>dialog.close();
+  const leave=leaveGuard.window(dialog);
+  dialog.querySelector('button.secondary').onclick=()=>void leave();
   dialog.querySelector('[data-remove]')?.addEventListener('click',async()=>{
    dialog.close();
    if(await confirmAction('حذف العرض؟','سيُحذف الاختصار فقط، وتبقى السجلات كما هي.','حذف','danger')&&live()){

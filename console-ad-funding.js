@@ -4,6 +4,7 @@ import { signAdsCreative } from './console-ad-creative.js';
 import { createPartnerAccounts } from './console-ad-partner-accounts.js';
 import { createPartnerCalculator } from './console-ad-partner-calculator.js';
 import { arabicError, serviceError } from './console-errors.js';
+import { createLeaveGuard } from './console-feedback.js';
 
 const TABS = [
   ['campaigns', 'الحملات', 'target'],
@@ -656,7 +657,7 @@ const showError = (element, error) => {
   element.textContent = arabicError(error, 'تعذّر إكمال العملية. أعد المحاولة.');
   element.hidden = false;
 };
-export function createAdFunding({ backend, setBusy = () => {} }) {
+export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = createLeaveGuard() }) {
   const root = document.createElement('div');
   root.className = 'ads-workspace';
   root.innerHTML = `<header class="club-hero ads-hero"><div class="ads-hero-main"><span class="round-icon ads-hero-icon">${FLOWER}</span>
@@ -695,14 +696,14 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     const accountsSlot = content.querySelector('[data-ap-slot="accounts"]');
     if (accountsSlot) {
       const fresh = !partnerAccounts;
-      partnerAccounts ||= createPartnerAccounts({ backend });
+      partnerAccounts ||= createPartnerAccounts({ backend, leaveGuard });
       accountsSlot.append(partnerAccounts.root);
       if (fresh) void partnerAccounts.reload();
     }
     const calculatorSlot = content.querySelector('[data-ap-slot="calculator"]');
     if (calculatorSlot) {
       const fresh = !partnerCalculator;
-      partnerCalculator ||= createPartnerCalculator({ backend });
+      partnerCalculator ||= createPartnerCalculator({ backend, leaveGuard });
       calculatorSlot.append(partnerCalculator.root);
       if (fresh) void partnerCalculator.reload();
     }
@@ -885,7 +886,7 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     const accountAction = action === 'add-account' || action === 'primary-account';
     command = { action, reviewedQuote: subject?.quote?.id, requestId: null, fingerprint: null, targetAccount, expectedPrimary: accounts.registered?.primary_account_id ?? null };
     showDialog(title, `<p class="ads-command-note">${E(description)}</p>
-      <form data-ads-command="${E(action)}" class="ads-command-form"><div class="ads-command-grid">${accountAction ?
+      <form data-ads-command="${E(action)}" class="ads-command-form" data-unsaved><div class="ads-command-grid">${accountAction ?
         accountCommandBody(action, targetAccount) : commandBody(action, subject, data)}</div>
       <p class="ads-inline-error" data-ads-form-error role="alert" tabindex="-1" hidden></p>
       <footer class="ads-detail-actions ads-command-actions">${act('رجوع', 'command-back', { symbol: 'arrow-right' })}
@@ -1006,8 +1007,9 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     const action = target.dataset.adsAction, id = target.dataset.adsId;
     if (action === 'reload') return void reload();
     if (action === 'creative') return void showCreative(target);
-    if (action === 'close') return dialog.close();
-    if (action === 'command-back') return returnToDetails();
+    if (action === 'close' || action === 'command-back') {
+      return void leaveGuard.ask(dialog).then((yes) => { if (yes) action === 'close' ? dialog.close() : returnToDetails(); });
+    }
     if (!data) return;
     if (action === 'reload-accounts') return void loadAccounts();
     if (action === 'reload-available-accounts') return void loadAvailableAccounts();
@@ -1173,13 +1175,8 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
       }
     }
   });
-  dialog.addEventListener('cancel', (event) => {
-    if (working) event.preventDefault();
-    else if (command && selected) {
-      event.preventDefault();
-      returnToDetails();
-    }
-  });
+  // Escape steps from a command back to its subject, and closes the details.
+  leaveGuard.window(dialog, { busy: () => working, close() { if (command && selected) returnToDetails(); else dialog.close(); } });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
     dialog.replaceChildren();

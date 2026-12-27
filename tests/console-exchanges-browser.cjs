@@ -79,7 +79,7 @@ window.supabase={createClient:()=>({
     await page.screenshot({animations:"disabled",path:path.join(process.env.EXCHANGE_SHOTS,name+'.png')});
    }
   };
-  page.on('dialog',async dialog=>{errors.push('a window of the browser: '+dialog.message());await dialog.dismiss();});
+  page.on('dialog',async dialog=>{if(dialog.type()!=='beforeunload')errors.push('a window of the browser: '+dialog.message());await dialog.accept();});
   // What was typed is dropped only after the console's own question; «رجوع» keeps it.
   const leave=async(...press)=>{
    const ask=page.locator('#confirm');

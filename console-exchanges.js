@@ -1,7 +1,7 @@
 import {number as N} from './console-model.js';
 import {icon} from './console-views.js';
 import * as view from './console-exchange-views.js';
-import {working} from './console-feedback.js';
+import {createLeaveGuard,working} from './console-feedback.js';
 
 const bucket='exchange-evidence';
 const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
@@ -91,7 +91,7 @@ function fileList(f){
 }
 
 // One dialog owns its form, pending mutation and storage URLs. Nothing persists across staff sessions.
-export function exchangeDesk({backend,order,actor,active,writable,ask}) {
+export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=createLeaveGuard()}) {
  return new Promise(resolve=>{
   const d=document.createElement('dialog');
   d.id='exchange-desk';
@@ -107,6 +107,8 @@ export function exchangeDesk({backend,order,actor,active,writable,ask}) {
   let form,preview,command,request,pending,proofRead=0,offset=0,notice='';
   const urls=new Set();
   const valid=()=>active()&&d.open;
+  // The form goes out of the page while its summary is read, so what is typed is kept as a flag, not as a marked form.
+  const unguard=leaveGuard.add('exchange',{scope:'exchange',dirty:()=>dirty,discard(){dirty=false;}});
   const rpc=(p_action,p_data={})=>backend.rpc('exchange_api',{p_action,p_data:{...p_data,role:'admin'}});
   const revoke=()=>{for(const url of urls)URL.revokeObjectURL(url);urls.clear();};
   const blobUrl=file=>{const url=URL.createObjectURL(file);urls.add(url);return url;};
@@ -180,7 +182,7 @@ export function exchangeDesk({backend,order,actor,active,writable,ask}) {
    updateFields(form,x);
   }
   // What was typed is dropped only on a yes; the desk may have closed while the question stood.
-  const mayLeave=async()=>!dirty||Boolean(await ask({title:'مغادرة التعديل؟',description:(caseFile?.customer_name?`لم تُحفظ تعديلاتك على طلب تبديل «${caseFile.customer_name}».`:'لم تُحفظ تعديلاتك على طلب التبديل.')+' يمكنك إكمالها أو المغادرة دون حفظ.',label:'مغادرة'}))&&d.open;
+  const mayLeave=async()=>await leaveGuard.ask('exchange')&&d.open;
   async function back(){
    if(mode==='confirm'){
     preview=null;
@@ -381,8 +383,8 @@ export function exchangeDesk({backend,order,actor,active,writable,ask}) {
    }
   });
   d.addEventListener('keydown',e=>e.stopPropagation());
-  d.addEventListener('cancel',e=>{e.preventDefault();if(!locked){if(mode==='list')void exit();else void back();}});
-  d.addEventListener('close',()=>{resetForm();d.remove();resolve({changed,order:invoice});},{once:true});
+  leaveGuard.window(d,{scope:'exchange',busy:()=>locked,away:()=>mode==='list'?exit():back()});
+  d.addEventListener('close',()=>{unguard();resetForm();d.remove();resolve({changed,order:invoice});},{once:true});
   d.showModal();
   render('list','طلبات التبديل','',view.btn('تحديث','reload','','arrows-clockwise'));
   void run(()=>load());

@@ -3,6 +3,7 @@
 // groups, shows the result before anything is saved, and keeps estimates apart from the statements that create a debt.
 import { date, escapeHTML as E } from './console-model.js';
 import { icon } from './console-views.js';
+import { createLeaveGuard } from './console-feedback.js';
 import { actions, amount, createSheet, digits, list, request, sheetError, tag } from './console-ad-partner-kit.js';
 
 const VIEWS = [['calc', 'الحاسبة', 'sliders-horizontal'], ['statements', 'الكشوف', 'file-text'], ['balances', 'أرصدة الوسطاء', 'wallet']];
@@ -58,11 +59,11 @@ function group(key, title, symbol, body, note = '') {
     ${note ? `<p class="ap-group-note">${note}</p>` : ''}<div class="ap-group-grid">${body}</div></fieldset>`;
 }
 
-export function createPartnerCalculator({ backend }) {
+export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard() }) {
   const root = document.createElement('section');
   root.className = 'ap-calc';
   root.setAttribute('aria-labelledby', 'ap-calc-title');
-  const sheet = createSheet('ap-calc-sheet');
+  const sheet = createSheet('ap-calc-sheet', leaveGuard);
   let alive = true, doc = null, failure = null, loading = null, timer = 0, sequence = 0;
   const known = { accounts: new Map(), campaigns: new Map() };
   const view = { tab: 'calc', mode: 'estimate', campaign: '', values: {}, result: null, error: null, field: '', computing: false,
@@ -628,7 +629,7 @@ export function createPartnerCalculator({ backend }) {
     const run = event.target.closest('[data-ap-do]');
     if (run) { action(run.dataset.apDo, run.dataset.apId); return; }
     const back = event.target.closest('[data-ap-back]');
-    if (back) { detail(back.dataset.apBack); return; }
+    if (back) { void leaveGuard.ask(sheet.dialog).then((yes) => { if (yes) detail(back.dataset.apBack); }); return; }
     if (event.target.closest('[data-ap-show-statements]')) { sheet.close(); view.tab = 'statements'; paintTabs(); root.querySelector('.ap-calc-views [data-ap-view="statements"]')?.focus(); }
   });
   sheet.dialog.addEventListener('input', (event) => {

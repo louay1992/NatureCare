@@ -10,7 +10,7 @@
 //   owner's gate switch (admin_availability_settings / admin_save_availability_settings).
 // Kept visibly apart from the captains' own supply requests (console-supply.js): another badge and source label.
 import {arabicError} from './console-errors.js';
-import {working} from './console-feedback.js';
+import {showFieldErrors,tellForm,working} from './console-feedback.js';
 import {escapeHTML as E,number as N,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {localPhone} from './mobile-number.js';
@@ -49,7 +49,7 @@ function settingsPanel(st,canEdit){
  if(st.settingsError&&!x)return `<div class="inventory-status" role="alert"><p>${E(st.settingsError)}</p>${button('إعادة المحاولة','wsup-refresh','settings')}</div>`;
  if(!x)return '<p class="padded" role="status">جارٍ قراءة إعدادات الانتظار…</p>';
  const chosen=new Set((x.direct_supply_provinces||[]).map(p=>p.id));
- return `<form id="wsup-settings-form" class="wsup-settings" novalidate><fieldset ${canEdit?'':'disabled'}>
+ return `<form id="wsup-settings-form" data-unsaved class="wsup-settings" novalidate><fieldset ${canEdit?'':'disabled'}>
   <div class="wsup-set-grid">
    <label class="wsup-set-field"><span class="wsup-set-label"><b>ما تراه المسوّقة عند اختيار الانتظار (أيام)</b><small>«يتوفر خلال [N] أيام» عند تأكيد طلب بانتظار التوريد في المحافظات.</small></span><input type="number" name="stock_lead_days" min="1" max="60" step="1" inputmode="numeric" required value="${E(x.stock_lead_days)}"></label>
    <label class="wsup-set-field"><span class="wsup-set-label"><b>استلام الكابتن بعد تأكيد مسؤول الشحن (ساعات)</b><small>بعد إرسال المناقلة تتغير حالة الطلب إلى «في الطريق، خلال [H] ساعة» ويصل المسوّقة إشعار.</small></span><input type="number" name="stock_transit_hours" min="1" max="720" step="1" inputmode="numeric" required value="${E(x.stock_transit_hours)}"></label>
@@ -223,12 +223,12 @@ export function waitSupplyController(host){
    const s=st(),error=form.querySelector('[data-wsup-settings-error]'),v=n=>Number(form.elements[n].value);
    const data={stock_lead_days:v('stock_lead_days'),stock_transit_hours:v('stock_transit_hours'),direct_supply_hours:v('direct_supply_hours'),
     availability_gate:form.elements.availability_gate.checked,direct_supply_provinces:[...form.querySelectorAll('[name="direct_supply_provinces"]:checked')].map(x=>x.value)};
-   if(!Number.isInteger(data.stock_lead_days)||data.stock_lead_days<1||data.stock_lead_days>60||[data.stock_transit_hours,data.direct_supply_hours].some(h=>!Number.isInteger(h)||h<1||h>720)){
-    error.textContent='راجعي المدد: الأيام من 1 إلى 60، والساعات من 1 إلى 720.';return;}
+   const wrong=[['stock_lead_days',60,'الأيام'],['stock_transit_hours',720,'الساعات'],['direct_supply_hours',720,'الساعات']].filter(([k,most])=>!Number.isInteger(data[k])||data[k]<1||data[k]>most);
+   if(wrong.length){showFieldErrors(form,wrong.map(([k,most,what])=>[form.elements[k],`${what} رقم بلا كسور من 1 إلى ${N(most)}.`]));return;}
    if(s.settings.availability_gate&&!data.availability_gate&&!await host.confirm('إيقاف التحقق من التوفّر؟','تُقبل الطلبات حتى لو لم يتوفر المنتج، ولا يُطلب من المسوّقة الموافقة على الانتظار. تبقى الوسوم والتنبيهات تعمل.','إيقاف التحقق'))return;
    const free=working(form.querySelector('[type=submit]'));error.textContent='';host.setBusy(true);
    try{if(!await host.verifyAccess())return;s.settings=await backend.saveAvailabilitySettings(data);s.gateWarn=false;host.notify('حُفظت إعدادات الانتظار. تسري على التحقق والطلبات الجديدة فورًا.');host.render();}
-   catch(e){error.textContent=arabicError(e,'تعذّر الحفظ.');}
+   catch(e){tellForm(error,arabicError(e,'تعذّر الحفظ.'));}
    finally{host.setBusy(false);free();}
   },
   reset(){read++;},

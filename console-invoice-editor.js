@@ -4,7 +4,7 @@ import { button, badge } from './console-views.js';
 import { sheetHead } from './console-forms.js';
 import { invoiceStates, invoiceOrigin, invoiceSource } from './console-stock.js';
 import { arabicError, arabicFailure, rawText } from './console-errors.js';
-import { working } from './console-feedback.js';
+import { tellForm, working } from './console-feedback.js';
 
 const bucket = 'inventory-invoices';
 const docTypes = new Set(['application/pdf','image/jpeg','image/png','image/webp']);
@@ -114,13 +114,13 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
     const values=new FormData(form);
     const items=[...selected.values()].map(row=>({product_id:row.id,qty:Number(row.qty)}));
     if(!items.length||items.some(item=>!Number.isSafeInteger(item.qty)||item.qty===0||(!correcting&&item.qty<0))){
-      error.textContent='اختر المنتجات وأدخل كمية صحيحة لكل بند.';return;
+      tellForm(error,'اختر المنتجات وأدخل كمية صحيحة لكل بند.');return;
     }
     const file=sourceFile.files?.[0];
     if(file&&(!docTypes.has(file.type)||!file.size||file.size>10485760||file.name.length>180)){
-      error.textContent='اختر مرفق PDF أو صورة بحجم لا يتجاوز 10 ميغابايت.';return;
+      tellForm(error,'اختر مرفق PDF أو صورة بحجم لا يتجاوز 10 ميغابايت.');return;
     }
-    if(uploadedFile&&file!==uploadedFile){error.textContent='افتح فاتورة جديدة إذا أردت تغيير المرفق المرفوع.';return;}
+    if(uploadedFile&&file!==uploadedFile){tellForm(error,'افتح فاتورة جديدة إذا أردت تغيير المرفق المرفوع.');return;}
     const payload={
       p_id:id,p_warehouse:form.elements.warehouse.value,p_reference:values.get('reference'),
       p_source:values.get('source'),p_received_on:values.get('received_on'),p_note:values.get('note'),
@@ -140,7 +140,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
       await backend.rpc('inventory_submit_invoice',payload);
       if(form.isConnected){dirty(false);await onSaved(id);}
     } catch (e) {
-      if(form.isConnected)error.textContent=arabicError(e,'تعذر تسجيل الفاتورة.');
+      if(form.isConnected)tellForm(error,arabicError(e,'تعذر تسجيل الفاتورة.'));
     } finally {saving=false;lock(false);free();}
   });
 }
@@ -162,7 +162,7 @@ export function invoiceDetails(invoice) {
     <tbody>${invoice.items.map(item=>`<tr><td>${E(item.name)}</td><td><b dir="ltr">${item.qty>0?'+':''}${N(item.qty)}</b></td>
       <td>${count(item.qty_before)}</td><td>${count(item.qty_after)}</td>${pending?`<td>${count(item.reserved)}</td>`:''}</tr>`).join('')}</tbody></table></div>
     ${pending?`<p class="caption">${warning?'يوجد بند لا يمكن اعتماده بالكميات المعروضة. راجع المحجوز والموجود.':'راجعت الأرقام؟ الاعتماد يضيف الحركة إلى المخزون.'}</p>
-    <details class="invoice-reject"><summary>رفض الفاتورة</summary><form data-invoice-reject>
+    <details class="invoice-reject"><summary>رفض الفاتورة</summary><form data-invoice-reject data-unsaved>
       <label class="field"><span>سبب الرفض</span><textarea name="reason" maxlength="500" required></textarea></label>
       <button type="submit" class="button danger">تأكيد الرفض</button></form></details>`:''}
     <p class="form-error" data-invoice-error role="alert"></p>

@@ -1,7 +1,7 @@
 // Owner-only lazy route. Catalog, job responses and recovery credentials live in memory only.
 import { escapeHTML as E } from './console-model.js'
 import { searchDigits } from './console-presentation.js'
-import { working } from './console-feedback.js'
+import { arabicError, createLeaveGuard, tellForm, working } from './console-feedback.js'
 
 const states = {
   verified:'موثّقة', unverified:'غير موثّقة', missing:'غائبة عن الحاوية',
@@ -69,7 +69,7 @@ async function recoveryEnvelope(file, transport) {
   } finally {bytes.fill(0)}
 }
 
-export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
+export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveGuard=createLeaveGuard()}) {
   const root=document.createElement('section')
   root.className='bc'
   root.setAttribute('aria-labelledby','backup-heading')
@@ -167,8 +167,9 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
       else scheduleRead()
     },data?.pending?15000:60000)
   }
-  async function reload() {
-    if(!alive||writing||dialog.open)return
+  // `behind` an open window: the page is read again under it, and a failure leaves what is there.
+  async function reload(behind=false) {
+    if(!alive||writing||dialog.open&&!behind)return
     clearTimeout(expiry)
     clearTimeout(timer);clearTimeout(delay)
     const id=++ticket
@@ -180,10 +181,10 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
       if(!alive||id!==ticket)return
       if(!next?.summary||!Array.isArray(next.rows)||!next.plan||!next.worker)throw Error()
       data=next
-      if(page>0&&!next.rows.length){page=0;return reload()}
+      if(page>0&&!next.rows.length){page=0;return reload(behind)}
       overview();results()
     } catch {
-      if(!alive||id!==ticket)return
+      if(!alive||id!==ticket||behind)return
       data=null
       for(const el of ['.bc-status','.bc-pager'])find(el).replaceChildren()
       find('.bc-results').innerHTML='<div class="empty" role="alert">تعذّرت قراءة فهرس النسخ. تحقّق من الاتصال وصلاحية المالك وتجهيز الخدمة، ثم اضغط تحديث.</div>'
@@ -238,7 +239,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
   }
   function planEditor() {
     const plan=data.plan
-    show('جدول النسخ بتوقيت دمشق',`<form data-do="schedule">
+    show('جدول النسخ بتوقيت دمشق',`<form data-do="schedule" data-unsaved>
       <label>التكرار<select name="hours">${list({24:'يومياً',12:'كل 12 ساعة',6:'كل 6 ساعات'},String(plan.every_hours))}</select></label>
       <label>وقت النسخ ضمن اليوم · بفاصل 5 دقائق<input type="time" name="at" dir="ltr" step="300" required value="${clock(plan.at_minute)}"></label>
       <p data-preview></p><label>حالة النسخ التلقائي<select name="pause">
@@ -267,7 +268,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
     show(info[0],`<p>${info[1]}</p>
       ${selected?fileName(action==='resume'?selected.safety_backup_key:action==='cancel'?selected.id:selected.object_key):''}
       ${selected?.size_bytes!=null?`<p>${time(selected.created_at)} · ${size(selected.size_bytes)}</p>`:''}
-      <form data-do="${action}" autocomplete="off">
+      <form data-do="${action}" autocomplete="off" data-unsaved>
         ${recovery?`<label>ملف مفتاح الاستعادة<input type="file" name="identity" required></label>
           <label>اكتب «استعادة» للتأكيد<input name="word" required pattern="استعادة" autocomplete="off"></label>`:''}
         <button class="button ${recovery||action==='cancel'?'danger':'primary'}">تأكيد · ${info[0]}</button>
@@ -276,7 +277,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
   async function submit(form) {
     if(writing||!alive||!dialog.open||!data)return
     const action=form.dataset.do, values=new FormData(form), row=selected
-    const report=msg=>{if(alive&&dialog.open)find('.bc-error').textContent=msg}
+    const report=msg=>{if(alive&&dialog.open)tellForm(find('.bc-error'),msg)}
     const free=working(form.querySelector('button'),action==='schedule'?'جارٍ الحفظ…':'جارٍ التسجيل…')
     writing=true;controls();report('')
     try {
@@ -308,15 +309,17 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
         action==='cancel'?'أُلغي الطلب.':'سُجّل الطلب. يمكنك إغلاق اللوحة ومتابعة النتيجة من السجل.')
       writing=false
       switchTab(action==='schedule'?'files':'jobs')
-    } catch {
+    } catch (error) {
+      // What was typed stays, with the reason in it. An answer that was lost may have been saved: the page is read again
+      // behind the window, so the next press goes over the schedule the server has now.
       if(alive){
-        dialog.close()
-        tell('تعذّر تأكيد العملية. راجع الجدول وسجل العمليات قبل إعادة المحاولة.',true)
-        writing=false;void reload()
+        writing=false;controls()
+        report(arabicError(error,'تعذّر تأكيد العملية. راجع الجدول وسجل العمليات قبل إعادة المحاولة.',{write:true}))
+        void reload(true)
       }
     } finally {writing=false;free();if(alive)controls()}
   }
-  dialog.oncancel=e=>{if(writing)e.preventDefault()}
+  const leave=leaveGuard.window(dialog,{busy:()=>writing})
   dialog.onclose=()=>{dialog.replaceChildren();selected=null;if(opener?.isConnected)opener.focus({preventScroll:true});opener=null}
   dialog.onsubmit=e=>{e.preventDefault();void submit(e.target)}
   root.onclick=e=>{
@@ -326,7 +329,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
     if(!target||target.disabled||writing||!alive)return
     const action=target.dataset.bc
     tell('')
-    if(action==='close')dialog.close()
+    if(action==='close')void leave()
     else if(action==='detail')detail(data.rows[Number(target.dataset.index)])
     else if(action==='plan')planEditor()
     else if(action==='history'){const key=selected.object_key;dialog.close();switchTab('jobs','',key)}

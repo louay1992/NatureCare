@@ -475,6 +475,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
     if (act.startsWith("confirm-")) void run(() => commit(act.slice(8)), b, "جارٍ التنفيذ…");
   };
   return {
+    get dirty() { return dirty; },
     async refresh({ background = false } = {}) {
       if (busy || host.hasAttribute("aria-busy") || !host.isConnected) return;
       if ((background && dirty) || !(await mayLeave())) return;

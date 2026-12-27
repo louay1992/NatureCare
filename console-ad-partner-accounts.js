@@ -97,11 +97,11 @@ function agencies(doc) {
   }).join('')}</div>`;
 }
 
-export function createPartnerAccounts({ backend }) {
+export function createPartnerAccounts({ backend, leaveGuard }) {
   const root = document.createElement('section');
   root.className = 'panel ap-owner';
   root.setAttribute('aria-labelledby', 'ap-owner-title');
-  const sheet = createSheet();
+  const sheet = createSheet('', leaveGuard);
   let alive = true, doc = null, failure = null, loading = null;
   const view = { tab: 'review', checking: null };
   // The announcer outlives every repaint: only its text changes, so screen readers hear each decision once.

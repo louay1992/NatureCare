@@ -106,6 +106,8 @@ jobs:
               node tests/console-failures-browser.cjs
               node tests/console-leave-browser.cjs
               node tests/console-order-pane-browser.cjs
+              node tests/console-connection-browser.cjs
+              node tests/console-digits-browser.cjs
           - group: sections
             commands: |
               node tests/console-sections-browser.cjs
@@ -115,6 +117,15 @@ jobs:
               node tests/console-owner-identity-browser.cjs
               node tests/console-text-size-browser.cjs
               node tests/console-text-setting-browser.cjs
+          - group: typed
+            commands: |
+              node tests/console-order-draft-browser.cjs
+              node tests/console-form-errors-browser.cjs
+              node tests/console-leave-record-browser.cjs
+              node tests/console-leave-windows-browser.cjs
+              node tests/console-leave-club-browser.cjs
+              node tests/console-refused-browser.cjs
+              node tests/console-held-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs

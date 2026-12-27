@@ -98,6 +98,12 @@
 .nc-message button:active { transform: scale(.97); }
 .nc-message button:focus-visible { outline: 2px solid var(--nc-accent, var(--brand)); outline-offset: 2px; }
 @media (hover: hover) { .nc-message-close:hover { background: var(--nc-soft, var(--paper)); } }
+/* A failure with a way on, on a phone: the text beside its mark and its close button, and the way on under them. */
+@media (max-width: 480px) {
+  .nc-message:has(.nc-message-action):has(.nc-message-close) { flex-wrap: wrap; row-gap: 6px; padding-block-end: 12px; }
+  .nc-message:has(.nc-message-close) > .nc-message-action { order: 1; flex: 1 0 100%; }
+  .nc-message:has(.nc-message-action) > p { flex-basis: 0; }
+}
 
 /* The connection strip hangs from the top edge and lets every press through. */
 .nc-offline {
@@ -140,6 +146,12 @@ html .button.is-working { justify-content: center; padding-inline: 4px; opacity:
 /* A list or a panel that could not be read, with the button that reads it again. */
 .read-error { display: grid; justify-items: start; gap: 12px; padding: 24px; }
 .read-error .form-error { margin: 0; font-size: 13px; }
+
+/* What is wrong is said under its field (showFieldErrors in console-feedback.js). */
+html :is(input, select, textarea)[data-wrong] { border-color: var(--nc-negative, #9b2c2c) !important; }
+.field > .field-error, .field-error[id^=wrong-], .field > #order-phone-error { display: block; margin: 0; color: var(--nc-negative, #9b2c2c); font-size: 13px; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; }
+.field > .field-error:empty { display: none; }
+.field > #order-phone-error { min-height: 0; }
 
 /* The confirmation window. */
 #confirm { max-height: calc(var(--vvh, 100dvh) - 32px); overflow-y: auto; }

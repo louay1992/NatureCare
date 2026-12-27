@@ -13,6 +13,7 @@ import {badge, button, empty, icon, panelHead} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {arabicError, missingFunction} from './console-errors.js';
 import {counted} from './console-catalogue.js';
+import {showFieldErrors, tellForm} from './console-feedback.js';
 
 export const SHIPPING_ROUTES = ['shipping'];
 const STAGES = {
@@ -405,10 +406,10 @@ export function shippingController(ctx) {
   async function submit(form) {
     if (ctx.isBusy()) return;
     const error = form.querySelector('[data-ship-error]'), session = ctx.session(), el = form.elements; error.textContent = '';
-    const fail = m => { error.textContent = m; error.focus(); };
+    const fail = (m, field) => { if (field && showFieldErrors(form, [[field, m]])) return; tellForm(error, m); error.focus({preventScroll: true}); };
     let name, args, done;
     if (form.id === 'ship-company-form') {
-      if (!el.name.value.trim()) return fail('اكتب اسم الشركة.');
+      if (!el.name.value.trim()) return fail('اكتب اسم الشركة.', el.name);
       name = 'admin_save_shipping_company';
       args = {p_id: form.dataset.id || null, p_data: {name: el.name.value.trim(), tracking_url: el.tracking_url.value.trim(), remit_days: Number(el.remit_days.value),
         return_loss_bearer: el.return_loss_bearer.value, notes: el.notes.value, active: el.active.checked}};
@@ -419,7 +420,7 @@ export function shippingController(ctx) {
       let tiers;
       try { tiers = clear ? [] : readShippingBands(form); }
       catch (e) { return fail(e.message); }
-      if (el.area && !el.area.value) return fail('اختر المنطقة.');
+      if (el.area && !el.area.value) return fail('اختر المنطقة.', el.area);
       name = 'admin_save_shipping_fees';
       args = {p_captain: form.dataset.captain, p_company: form.dataset.company, p_area: form.dataset.area || el.area?.value || null, p_tiers: tiers};
       done = clear ? 'أُزيل الاستثناء.' : 'حُفظت شرائح رسوم التحصيل. تسري على الطلبات الجديدة.';
@@ -429,7 +430,7 @@ export function shippingController(ctx) {
       else if (op === 'deliver') { name = 'shipping_deliver'; args = {p_order: id, p_note: note}; done = current && prepaid(current) ? 'سُجّل التسليم للزبون. الطلب مدفوع مسبقاً، فلا مستحق على الشركة.' : 'سُجّل التسليم للزبون. ثمن الطلب على رصيد الشحن لدى الكابتن.'; }
       else if (op === 'start_return') { name = 'shipping_start_return'; args = {p_order: id, p_note: note}; done = 'بدأ الرجوع.'; }
       else if (op === 'receive_return') { name = 'shipping_receive_return'; args = {p_order: id, p_bearer: el.bearer.value, p_loss: Number(el.loss.value || 0), p_note: note}; done = 'استُلم المرتجع وأُلغي الطلب.'; }
-      else if (op.startsWith('progress-')) { const stage = op.slice(9); if (stage === 'delivery_failed' && !note) return fail('اكتب سبب فشل المحاولة.'); name = 'shipping_progress'; args = {p_order: id, p_stage: stage, p_note: note}; done = 'حُدّثت مرحلة الشحنة.'; }
+      else if (op.startsWith('progress-')) { const stage = op.slice(9); if (stage === 'delivery_failed' && !note) return fail('اكتب سبب فشل المحاولة.', el.note); name = 'shipping_progress'; args = {p_order: id, p_stage: stage, p_note: note}; done = 'حُدّثت مرحلة الشحنة.'; }
       else return;
     } else return;
     const buttons = [...sheet.querySelectorAll('button,input,select,textarea')].filter(b => !b.disabled), submitBtn = form.querySelector('[type="submit"]'), old = submitBtn.innerHTML;

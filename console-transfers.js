@@ -4,6 +4,7 @@ import {escapeHTML as E, number as N, date} from './console-model.js';
 import {badge, button, empty, panelHead} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {stockPager,paged} from './console-stock.js';
+import {tellForm} from './console-feedback.js';
 
 export const blankTransfers = () => ({warehouse:'',status:'all',offset:0,page:null,loading:false,error:''});
 const states = {
@@ -112,7 +113,7 @@ export function transferDetails(transfer) {
     ${linesTable(transfer,Boolean(transfer.shipping_reference))}<h3>سجل المناقلة</h3><ul class="transfer-events">${events}</ul></div>`;
 }
 /** Answers with what the open transfer needs while it changes by itself: follow(next), the copy its buttons act on. */
-export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,openDetails,onForm=()=>{},isCurrent},transfer=null,warehouse='',prefill=null) {
+export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,openDetails,onForm=()=>{},leave=async()=>true,isCurrent},transfer=null,warehouse='',prefill=null) {
   const id = transfer?.id || crypto.randomUUID();
   let lastPayload, lastRequest;
 
@@ -157,7 +158,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
     const submit = form.querySelector('[type=submit]');
     const readDraft = isDraft ? wireDraft(form,transfer,rpc,dirty,action==='create'?prefill:null) : null;
     if(action==='settle')setupSettlement(form,line);
-    form.querySelector('[data-transfer-back]')?.addEventListener('click',()=>openDetails(id));
+    form.querySelector('[data-transfer-back]')?.addEventListener('click',async()=>{if(await leave())openDetails(id);});
     if(transfer)onForm(id);
     form.addEventListener('input',()=>dirty(true));
     form.addEventListener('submit',async event=>{
@@ -165,7 +166,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
       if(submit.disabled)return;
       error.textContent='';
       let payload;
-      try{payload=readDraft?readDraft():readOperation(form,action,transfer,line);}catch(e){error.textContent=arabicError(e);return;}
+      try{payload=readDraft?readDraft():readOperation(form,action,transfer,line);}catch(e){tellForm(error,arabicError(e));return;}
       const key=JSON.stringify({action,payload});
       if(key!==lastPayload){lastPayload=key;lastRequest=crypto.randomUUID();}
       const free=working(form.querySelector('[type=submit]'),action==='cancel'?'جارٍ الإلغاء…':'جارٍ الحفظ…'),inputs=[...form.elements].filter(control=>!control.disabled);
@@ -177,7 +178,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
         if(!isCurrent()||!form.isConnected)return;
         dirty(false);
         await onSaved(id);
-      }catch(e){if(isCurrent()&&form.isConnected)error.textContent=arabicError(e,'تعذّر حفظ المناقلة.');}
+      }catch(e){if(isCurrent()&&form.isConnected)tellForm(error,arabicError(e,'تعذّر حفظ المناقلة.'));}
       finally{free();lock(false);if(form.isConnected)inputs.forEach(control=>{control.disabled=false;});}
     });
   }

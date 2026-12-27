@@ -12,7 +12,7 @@ import { createMonthlyActivity } from "./console-monthly-activity.js";
 import { pageTarget, pagerFocus, restorePagerFocus, pagerSpots, settlePagers, revealPaged } from "./console-pager.js";
 import * as V from "./console-club-views.js";
 import { arabicError, rawText } from "./console-errors.js";
-import { working } from "./console-feedback.js";
+import { createLeaveGuard, working } from "./console-feedback.js";
 
 const DAY = 864e5, SECTION_KEY = "naturecare-club-section";
 const uuid = () => crypto.randomUUID();
@@ -25,7 +25,7 @@ const emptyWheelPrize = (role = "regular") => ({ kind: "points", label: "", valu
 
 function rememberedSection() { try { const s = localStorage.getItem(SECTION_KEY); return SECTION_IDS.includes(s) ? s : "overview"; } catch { return "overview"; } }
 
-export function createClubCentre({ backend, notify = () => {}, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {}, ask: question }) {
+export function createClubCentre({ backend, notify = () => {}, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {}, ask: question, leaveGuard = createLeaveGuard() }) {
   const api = clubApi(backend);
   const studio = designStudio({ backend, api, data, verifyOwner, ask: question });
   const st = {
@@ -152,7 +152,8 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     if (key) { const el = drawer.querySelector(key); if (el) { el.focus({ preventScroll: true }); if (pos && el.setSelectionRange) try { el.setSelectionRange(...pos); } catch { /* not a text field */ } } }
   }
   const focusKey = (el) => el.dataset.clubAct ? `[data-club-act="${el.dataset.clubAct}"]${el.dataset.id ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ""}` : el.dataset.clubSection ? `[data-club-section="${el.dataset.clubSection}"]` : el.dataset.clubFilter ? `[data-club-filter="${el.dataset.clubFilter}"][data-value="${CSS.escape(el.dataset.value ?? "")}"]` : el.dataset.clubSearch ? `[data-club-search="${el.dataset.clubSearch}"]` : el.name ? (el.type === "radio" || el.type === "checkbox" ? `[name="${el.name}"][value="${CSS.escape(el.value)}"]` : `[name="${el.name}"]`) : null;
-  drawer.addEventListener("cancel", (e) => { e.preventDefault(); void closeDrawer(); });
+  const unguard = leaveGuard.add("club-panel", { scope: "club-panel", dirty: () => drawerDirty, discard() { drawerDirty = false; } });
+  leaveGuard.window(drawer, { scope: "club-panel", busy: () => saving, away: () => closeDrawer() });
   drawer.addEventListener("keydown", (e) => trap(drawer, e));
   drawer.addEventListener("click", (e) => { if (e.target === drawer) void closeDrawer(); });
 
@@ -337,11 +338,28 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       default: return V.devices(st);
     }
   }
+  // What is typed in a form of the page outlives a repaint: another form was saved, the page was read again, or a prize request
+  // closed because another one opened. It goes once its form is saved, left on purpose, or has nothing to decide any more.
+  const written = new Map();
+  const formKey = (f) => ["programmeForm", "tier", "claim"].map((k) => f.dataset[k]).join("|");
+  const pageForms = () => [...body.querySelectorAll("form[data-unsaved]")];
+  function holdForms() {
+    for (const f of pageForms()) if (leaveGuard.dirty(f)) written.set(formKey(f), [...new FormData(f)]); else written.delete(formKey(f));
+    for (const key of written.keys()) { const id = key.split("|")[2]; if (id && !(st.programme?.claims ?? []).some((c) => c.id === id && c.state === "pending")) written.delete(key); }
+  }
+  function restoreForms() {
+    for (const form of pageForms()) for (const [name, value] of written.get(formKey(form)) ?? []) {
+      const field = form.elements.namedItem(name);
+      if (field) { field.value = value; leaveGuard.typed(form); }
+    }
+  }
   function paint({ enter = false, dir = "fwd" } = {}) {
+    holdForms();
     const active = document.activeElement, key = body.contains(active) ? focusKey(active) : null;
     const pos = key && active && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : null;
     body.dataset.section = st.section;
     body.innerHTML = (st.section !== "design-studio" && st.refreshError && st.core === "ready" ? `<p class="club-banner warn" role="alert">${icon("warning-circle")}<span class="grow">تعذّر التحديث · هذه آخر أرقام محمّلة</span><button type="button" class="button text" data-club-act="refresh">إعادة المحاولة</button></p>` : "") + sectionHTML();
+    restoreForms();
     if (enter && !reduced()) { body.classList.remove("is-entering"); body.dataset.dir = dir; void body.offsetWidth; body.classList.add("is-entering"); }
     st.store.animate = false;
     const studioHost = body.querySelector("[data-studio-host]");
@@ -467,7 +485,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       return;
     }
     const tab = event.target.closest("[data-club-section]");
-    if (tab) { if (!saving) show(tab.dataset.clubSection); return; }
+    if (tab) { if (!saving && await leaveGuard.ask(body)) show(tab.dataset.clubSection); return; }
     const chip = event.target.closest("[data-club-filter]");
     if (chip) {
       const group = chip.dataset.clubFilter, value = chip.dataset.value;
@@ -945,7 +963,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       if (kind === "reward-wheel") return await saveRewardWheel(form, submit);
       if (kind === "club_claim") {
         const claim = (st.programme?.claims ?? []).find((c) => c.id === form.dataset.claim);
-        if(claim?.kind==="voucher"){busy(true,submit);await api.decideVoucher(claim.id,submit?.value==="approve",value("note"));settle(claim.id);await closeDrawer(true);await reload();toast("تم حفظ قرار القسيمة.");return;}
+        if(claim?.kind==="voucher"){busy(true,submit);await api.decideVoucher(claim.id,submit?.value==="approve",value("note"));settle(claim.id);leaveGuard.saved(form);await closeDrawer(true);await reload();toast("تم حفظ قرار القسيمة.");return;}
         const args = { p_claim: form.dataset.claim, p_revision: Number(form.dataset.revision), p_action: submit?.value, p_captain: value("captain") || null, p_note: value("note") };
         if (args.p_action === "prepare" && !args.p_captain) return fieldError(form, "captain", "اختاري الكابتن الذي يجهّز الجائزة.");
         if (args.p_action === "cancel" || args.p_action === "returned") {
@@ -984,7 +1002,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         if (row.id !== true) settle(row.id);
         if (form.closest("[data-club-drawer]")) { busy(false, submit); drawerDirty = false; setDirty(false); await closeDrawer(true); }
       }
-      busy(false, submit);
+      busy(false, submit); leaveGuard.saved(form);
       toast(message);
       await reload({ quiet: true });
     } catch (error) {
@@ -1091,8 +1109,10 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     reload: () => st.section === "design-studio" ? studio.refresh({ background: true }) : reload(),
     get section() { return st.section; },
     get busy() { return saving; },
+    // A design, or a prize request that closed with typed text: they wait here, only closing the page loses them.
+    get draft() { return studio.dirty || written.size > 0; },
     // The person went to another section: whatever was open here closes, already asked about.
-    leave() { if (st.wizard) { closeWizard(); setDirty(false); paint(); } if (confirmBox.open) confirmBox.querySelector("[data-answer=no]")?.click(); void closeDrawer(true); },
-    destroy() { st.wizard?.destroy(); if (drawer.open) drawer.close(); if (confirmBox.open) confirmBox.close(); overlay.remove(); root.remove(); },
+    leave() { holdForms(); if (st.wizard) { closeWizard(); setDirty(false); paint(); } if (confirmBox.open) confirmBox.querySelector("[data-answer=no]")?.click(); void closeDrawer(true); },
+    destroy() { unguard(); st.wizard?.destroy(); if (drawer.open) drawer.close(); if (confirmBox.open) confirmBox.close(); overlay.remove(); root.remove(); },
   };
 }

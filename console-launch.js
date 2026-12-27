@@ -59,7 +59,7 @@ function stock(box,x,s,write){
 }
 function batch(box,x,s,index,save){
  const l=index===''?null:s.lots[+index];
- box.innerHTML=`<form class="lc-grid">
+ box.innerHTML=`<form class="lc-grid" data-unsaved>
  <label>المستودع<select required name="warehouse" ${l?'disabled':''}>${s.warehouses.map(w=>option(w.id,label(s,w.id))).join('')}</select></label>
  <label>رقم الدفعة<input required maxlength="60" name="lot" value="${E(l?.lot||'')}" ${l?'readonly':''}></label>
  <label>تاريخ الانتهاء<input required type="date" name="expires" value="${E(l?.expires||'')}"></label>

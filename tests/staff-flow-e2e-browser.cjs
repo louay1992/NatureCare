@@ -349,7 +349,8 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'تغيير رقم الموبايل'}).click();
   await sheet.locator('[name=phone]').fill('+٩٦٣ ٩٣٣-٠٠٠١٢٣');
   await sheet.locator('[name=confirm]').fill('0933000124');
-  await submit();assert.match(await formError(),/غير متطابقين/);
+  // Said under the field that is wrong, no longer at the end of the form.
+  await submit();await sheet.locator('.field:has([name=confirm]) .field-error',{hasText:'غير متطابقين'}).waitFor();
   await sheet.locator('[name=confirm]').fill('0933000123');
   await submit();await sheet.getByText('0933000123',{exact:true}).first().waitFor();
   await sheet.getByText('تغيّر رقم الدخول بنجاح.').waitFor();

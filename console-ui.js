@@ -200,3 +200,41 @@ export function watchDropZones(){
   status(zone,files.length>1?`اختير ${files.length} ملفات`:`اختير: ${files[0].name}`,'chosen');
  },true);
 }
+
+// ---- Arabic and Persian digits ----
+// A number field takes Latin digits only and drops anything else without a word, so «١٢» left it empty. Whatever is typed,
+// composed or pasted into a field for numbers is written in Latin digits at the caret instead; undo and the field's own
+// input event stay the browser's. One listener for the document, because most of these fields are drawn later.
+const NUMBER_FIELDS='input[type="number"],input[inputmode="numeric"],input[inputmode="decimal"]';
+const FOREIGN=/[٠-٩۰-۹٫٬]/;
+/** The number as it is written in Latin digits: «١٬٢٣٤٫٥» → 1234.5. A comma goes only where it parts thousands. */
+export function plainNumber(text){
+ const s=String(text??'').replace(/[٠-٩]/g,c=>c.charCodeAt(0)-0x660).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-0x6f0)
+  .replace(/٫/g,'.').replace(/[٬\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
+ return /^\D?\d{1,3}([,،]\d{3})+(\.\d*)?$/.test(s)?s.replace(/[,،]/g,''):s;
+}
+function writeNumber(field,text){
+ if(!text)return;
+ if(document.activeElement!==field)field.focus();
+ if(document.execCommand('insertText',false,text))return;
+ field.value+=text;field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));
+}
+export function watchDigits(){
+ document.addEventListener('beforeinput',e=>{
+  const field=e.target,text=e.data??e.dataTransfer?.getData('text/plain');
+  if(!e.cancelable||!FOREIGN.test(text||'')||!field.matches?.(NUMBER_FIELDS))return;
+  e.preventDefault();writeNumber(field,plainNumber(text));
+ },true);
+ // A composition cannot be stopped, only mended once it ends: a number field has dropped it by then, or holds it as a wrong
+ // value; a text field shows it before the caret.
+ document.addEventListener('compositionend',e=>{
+  const field=e.target,text=e.data||'';
+  if(!FOREIGN.test(text)||!field.matches?.(NUMBER_FIELDS))return;
+  if(field.type!=='number'){
+   const at=field.selectionEnd;
+   if(field.value.slice(at-text.length,at)!==text)return;
+   field.setSelectionRange(at-text.length,at);
+  }else if(field.validity.badInput)for(let i=0;i<text.length;i++)document.execCommand('delete');
+  writeNumber(field,plainNumber(text));
+ },true);
+}

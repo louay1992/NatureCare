@@ -1,4 +1,4 @@
-import {arabicError,withBusy} from './console-feedback.js';
+import {arabicError,createLeaveGuard,tellForm,withBusy} from './console-feedback.js';
 import {escapeHTML as E, number as N, resultTone} from './console-model.js';
 import {button,empty,icon,panelHead} from './console-views.js';
 import {excelReport} from './console-excel.js';
@@ -55,21 +55,29 @@ function detailsTab(m){
  if(m.tab==='orders')return `<section class="panel">${panelHead('الطلبات المؤثرة','حتى ١٠٠ طلب؛ ضيّق الفترة للوصول إلى طلب محدد. المبالغ للبنود المطابقة للفلاتر.')} ${table(['الطلب','التسليم','الإيراد','التكلفة','الاستثمار','قبل المصاريف غير المنسوبة'],r.orders.map(v=>row([`<button class="profit-product" type="button" data-pf="order" data-id="${E(v.id)}">#${E(v.order_no)}</button>`,DATE.format(new Date(v.at)),cash(v.revenue,c),cash(v.cost,c),cash(v.investment,c),result(v.profit,c)])))}</section>`;
  if(m.tab==='offers')return `<section class="panel">${panelHead('العروض وأثرها','قيمة الهدية التجارية تختلف عن تكلفتها. تكلفة المجاني داخلة في تكلفة البضاعة. حتى ١٠٠ عرض.')} ${table(['العرض','الطلبات','خصم المنتجات','خصم الفاتورة','دعم التوصيل','القطع المجانية','تكلفة المجاني','الإيراد','النتيجة قبل المصاريف المنسوبة'],r.offers.map(v=>row([E(v.name),N(v.orders),cash(v.line_discount,c),cash(v.order_discount,c),cash(v.delivery_support,c),N(v.free_qty),cash(v.free_cost,c),cash(v.revenue,c),result(v.profit,c)])))}</section>`;
  if(m.tab==='investment')return `<section class="panel">${panelHead('الاستثمار وربحية البيع','رأس المال خارج الخصم؛ يعرض الاستحقاق المسجل دون تغيير العقود. حتى ١٠٠ بند.')} ${table(['الطلب','المنتج','صافي القطع','مرتجع','قبل الاستحقاق','الاستحقاق المرتبط','موزع','رأس المال المرتبط','رأس المال المسترد','بعد الاستحقاق','المراجعة'],r.investments.map(v=>row(['#'+E(v.order_no),E(v.product_name),N(v.qty),N(v.returned_qty),result(v.before_investment,c),cash(v.investment,c),cash(v.investment_paid,c),cash(v.investment_principal,c),cash(v.recovered_principal,c),result(v.after_investment,c),v.disputes?'استحقاق متنازع عليه':v.investment_review?'راجع الهدية أو المرتجع مع التخصيص':'مسجل بالمحرك'])))}</section>`;
- if(m.tab==='expenses')return `<section class="panel">${panelHead('المصاريف ومصادرها',`${N(r.costs_total)} حركة مطابقة · آخر ٢٠٠ حركة؛ ضيّق الفترة لعرض الباقي`)}<p class="profit-note">مصروف الكابتن المعتمد يختلف عن تحويله للإدارة. الدفعات والصرف لا تُحتسب كمصاريف إضافية.</p>${m.options.can_write?expenseForm(m):''}${table(['التاريخ','المصدر','المنتج','المبلغ','المرجع','السبب',''],r.costs.map(v=>row([DATE.format(new Date(v.at)),E(COSTS[v.kind]||v.kind),E(v.product_name||'غير موزع'),cash(v.amount,v.currency),E(v.reference),E(v.reason),v.manual_id&&m.options.can_write?`<details><summary>عكس التوثيق</summary><form data-profit-reverse data-id="${E(v.manual_id)}"><label>سبب العكس<input name="reason" minlength="3" maxlength="500" required></label><button class="button secondary" type="submit"${m.reversing===v.manual_id?' disabled aria-busy="true">جارٍ العكس…':'>تأكيد العكس'}</button></form></details>`:'من سجل المصدر'])))}</section>`;
+ if(m.tab==='expenses')return `<section class="panel">${panelHead('المصاريف ومصادرها',`${N(r.costs_total)} حركة مطابقة · آخر ٢٠٠ حركة؛ ضيّق الفترة لعرض الباقي`)}<p class="profit-note">مصروف الكابتن المعتمد يختلف عن تحويله للإدارة. الدفعات والصرف لا تُحتسب كمصاريف إضافية.</p>${m.options.can_write?expenseForm(m):''}${table(['التاريخ','المصدر','المنتج','المبلغ','المرجع','السبب',''],r.costs.map(v=>row([DATE.format(new Date(v.at)),E(COSTS[v.kind]||v.kind),E(v.product_name||'غير موزع'),cash(v.amount,v.currency),E(v.reference),E(v.reason),v.manual_id&&m.options.can_write?`<details${m.reversal?.id===v.manual_id?' open':''}><summary>عكس التوثيق</summary><form data-profit-reverse data-id="${E(v.manual_id)}"><label>سبب العكس<input name="reason" minlength="3" maxlength="500" required value="${E(m.reversal?.id===v.manual_id?m.reversal.reason:'')}"></label><p class="form-error" role="alert">${E(m.reversal?.id===v.manual_id?m.reversal.error||'':'')}</p><button class="button secondary" type="submit"${m.reversing===v.manual_id?' disabled aria-busy="true">جارٍ العكس…':'>تأكيد العكس'}</button></form></details>`:'من سجل المصدر'])))}</section>`;
  return `<section class="panel profit-quality">${panelHead('المطابقة ومصادر الأرقام','نتيجة مؤقتة حتى اكتمال مصادر التكاليف والمراجعة')}<dl><div><dt>بنود ناقصة بيانات تاريخية أو استثمار</dt><dd>${N(r.totals.missing)}</dd></div><div><dt>قطع مرتجعة بتكلفة غير مستردة</dt><dd>${N(r.coverage.unrecovered_units)}</dd></div><div><dt>استحقاقات استثمار متنازع عليها</dt><dd>${N(r.totals.disputes)}</dd></div><div><dt>طلبات تاريخية دون تاريخ تسليم · كل النظام</dt><dd>${N(r.coverage.missing_dates)}</dd></div><div><dt>جوائز منتجات دون تكلفة موثقة · كل النظام</dt><dd>${N(r.coverage.unknown_reward_cost)}</dd></div><div><dt>استحقاقات استثمار بعملة أو توزيع غير مكتمل</dt><dd>${N(r.coverage.investment_incomplete||0)}</dd></div><div><dt>روابط استثمار تحتاج مراجعة الهدية أو المرتجع</dt><dd>${N(r.coverage.investment_review||0)}</dd></div><div><dt>مصاريف بعملة مختلفة · خارج المجموع</dt><dd>${N(r.coverage.foreign_costs||0)}</dd></div><div><dt>قاعدة التوزيع</dt><dd>نسبي على الفاتورة الأصلية · إصدار ١</dd></div></dl><ul>${r.coverage.warnings.map(x=>`<li>${E(x)}</li>`).join('')}</ul><details><summary>تعريف المقاييس</summary><p>النتيجة = إيراد الشركة الصافي − تكلفة البضاعة − تكلفة المرتجع غير المستردة − حصص القيادة − دعم التوصيل − حصة الاستثمار − المصاريف المنسوبة. النسبة من الإيراد الصافي نفسه. لا يجمع التقرير العملات؛ المصروف بعملة أخرى يحتاج تقرير عملته.</p><p>المصاريف الحكومية والتوريد والأصول وفروق الصرف غير المكتملة تبقى ضمن نقاط المطابقة. لا يوزع مصروف مجهول النطاق على منتج افتراضياً.</p></details></section>`;
 }
 function expenseForm(m){
  const d=m.expenseDraft||{};
- return `<details class="profit-expense-form"${m.expenseOpen?' open':''}><summary>توثيق مصروف إضافي للربحية</summary><p>للمصروف غير الموجود في المصادر المستوردة فقط. يوثّق التكلفة هنا، ولا ينفّذ دفعًا أو يغيّر رصيدًا.</p><form data-profit-expense><div class="profit-fields"><label>تاريخ المصروف<input type="date" name="at" required max="${today()}" value="${E(d.at||today())}"></label><label>المبلغ · ${E(m.options.currency)}<input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required value="${E(d.amount||'')}"></label>${select('category','التصنيف',pairs(Object.entries(COSTS).slice(0,5)),d.category||'')}${select('product','المنتج · فارغ لغير الموزع',m.options.products,d.product||'')}<label>مرجع المستند<input name="reference" minlength="3" maxlength="120" required value="${E(d.reference||'')}"></label><label>السبب<textarea name="reason" minlength="3" maxlength="500" required>${E(d.reason||'')}</textarea></label></div><button class="button primary" type="submit"${m.saving?' disabled':''}>${m.saving?'جارٍ التوثيق…':'اعتماد توثيق المصروف'}</button></form></details>`;
+ return `<details class="profit-expense-form"${m.expenseOpen?' open':''}><summary>توثيق مصروف إضافي للربحية</summary><p>للمصروف غير الموجود في المصادر المستوردة فقط. يوثّق التكلفة هنا، ولا ينفّذ دفعًا أو يغيّر رصيدًا.</p><form data-profit-expense><div class="profit-fields"><label>تاريخ المصروف<input type="date" name="at" required max="${today()}" value="${E(d.at||today())}"></label><label>المبلغ · ${E(m.options.currency)}<input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required value="${E(d.amount||'')}"></label>${select('category','التصنيف',pairs(Object.entries(COSTS).slice(0,5)),d.category||'')}${select('product','المنتج · فارغ لغير الموزع',m.options.products,d.product||'')}<label>مرجع المستند<input name="reference" minlength="3" maxlength="120" required value="${E(d.reference||'')}"></label><label>السبب<textarea name="reason" minlength="3" maxlength="500" required>${E(d.reason||'')}</textarea></label></div><p class="form-error" role="alert">${E(m.expenseError||'')}</p><button class="button primary" type="submit"${m.saving?' disabled':''}>${m.saving?'جارٍ التوثيق…':'اعتماد توثيق المصروف'}</button></form></details>`;
 }
-export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=()=>false}){
+export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=()=>false,leaveGuard=createLeaveGuard()}){
  let host,request=0,model={filters:profitabilityDefaults(),offset:0,tab:'overview',options:null,result:null,loading:false,error:'',filtersOpen:false,saved:null,expenseDraft:null};
  let expenseRequestId=null,expensePayload=null;
+ // What is being written stands in the model, whatever draws the page again: the draft of an expense, and the reason of a
+ // reversal with its row.
+ function hold(){
+  const form=host.querySelector('[data-profit-expense]'),rows=[...host.querySelectorAll('[data-profit-reverse]')],undo=rows.find(f=>f.elements.reason.value.trim());
+  if(form)model.expenseDraft=Object.fromEntries(new FormData(form));
+  if(rows.length)model.reversal=undo?{id:undo.dataset.id,reason:undo.elements.reason.value,error:model.reversal?.id===undo.dataset.id?model.reversal.error:''}:null;
+ }
+ leaveGuard.add('profitability',{dirty(){if(!host?.isConnected)return false;hold();const d=model.expenseDraft;return Boolean(model.reversal||d&&(d.amount||d.reference||d.reason));},discard(){model.expenseDraft=model.reversal=null;host.replaceChildren();}});
  function paint(){
   if(!host?.isConnected)return;
   const focused=host.contains(document.activeElement)?document.activeElement:null;
   const field=focused?.name,action=focused?.dataset.action,selectedTab=focused?.dataset.value;
-  const form=host.querySelector('[data-profit-expense]');if(form)model.expenseDraft=Object.fromEntries(new FormData(form));
+  hold();
   host.innerHTML=`<div class="profit-workspace">${filters(model)}<div class="profit-status"><span class="badge amber">نتيجة تحليلية مؤقتة</span><span>${model.result?'حتى '+E(DATE.format(new Date(model.result.as_of))):'بانتظار البيانات'}</span>${button('تحديث الربحية','pf-refresh','','secondary','arrows-clockwise')}${button(model.compareEnabled?'إيقاف المقارنة':'مقارنة الفترة السابقة','pf-compare','','secondary')}<div class="grow"></div>${button('Excel','pf-excel','','secondary','download-simple')}${button('PDF / طباعة','pf-print','','secondary','printer')}</div>${model.error?`<p class="error-panel" role="alert">${E(model.error)} ${button('إعادة المحاولة','pf-refresh','','secondary')}</p>`:''}${model.loading?'<p role="status" class="profit-loading">جارٍ احتساب الربحية من مصادرها…</p>':''}<nav class="profit-tabs" aria-label="أقسام الربحية">${Object.entries(TABS).map(([k,v])=>`<button class="button ${model.tab===k?'primary':'plain'}" type="button" data-action="pf-tab" data-value="${k}" aria-pressed="${model.tab===k}">${v}</button>`).join('')}</nav><div class="profit-content" aria-busy="${model.loading}">${model.result?(model.tab==='overview'?overview(model):model.tab==='products'?productTable(model):detailsTab(model)):empty('تقرير الربحية','تظهر النتائج بعد قراءة مصادرها.')}</div></div>`;
   if(model.pending)for(const [k,v]of Object.entries(model.pending)){const input=host.querySelector(`[data-profit-filters] [name="${k}"]`);if(input)input.value=v;}
   for(const a of ['pf-prev','pf-next'])host.querySelector(`[data-action="${a}"]`)?.toggleAttribute('disabled',model.loading||(a==='pf-prev'?model.offset===0:!model.result?.has_more));
@@ -111,6 +119,10 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
    }
   }catch(e){popup?.close();if(seq===request)model.error=arabicError(e,'تعذر تصدير التقرير');}finally{if(model===exportModel){model.exporting=false;if(seq===request)paint();}}
  }
+ function refusedReversal(id,reason,error){
+  model.reversal={id,reason,error};paint();
+  tellForm(host.querySelector(`[data-profit-reverse][data-id="${CSS.escape(id)}"] [role=alert]`),error);
+ }
  async function submit(e){
   if(!e.target.matches('[data-profit-filters],[data-profit-expense],[data-profit-reverse]'))return;e.preventDefault();e.stopPropagation();
   const values=Object.fromEntries(new FormData(e.target));
@@ -122,13 +134,20 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
    // One request from the first press, also when the tab was drawn again under it.
    if(model.reversing)return;
    const seq=request,id=e.target.dataset.id,reversed=model;model.reversing=id;
-   try{const r=await withBusy(e.target.querySelector('[type=submit]'),()=>backend.rpc('admin_profitability_expense',{p_id:id,p:{action:'reverse',reason:values.reason.trim()}}),'جارٍ العكس…');if(seq!==request)return;if(r?.id!==id||r.reversed!==true)throw Error('تعذر تأكيد عكس المصروف');return load();}catch(err){reversed.reversing=null;if(seq===request){model.error=arabicError(err);paint();}}finally{reversed.reversing=null;}return;
+   try{
+    const r=await withBusy(e.target.querySelector('[type=submit]'),()=>backend.rpc('admin_profitability_expense',{p_id:id,p:{action:'reverse',reason:values.reason.trim()}}),'جارٍ العكس…');
+    if(seq!==request)return;if(r?.id!==id||r.reversed!==true)throw Error('تعذر تأكيد عكس المصروف');
+    host.querySelector(`[data-profit-reverse][data-id="${CSS.escape(id)}"]`)?.remove();model.reversal=null;return load();
+   }catch(err){reversed.reversing=null;if(seq===request)refusedReversal(id,values.reason,arabicError(err,'تعذّر عكس المصروف. أعد المحاولة.',{write:true}));}
+   finally{reversed.reversing=null;}
+   return;
   }
   if(model.saving)return;
   const payload=JSON.stringify(values);if(payload!==expensePayload){expenseRequestId=crypto.randomUUID();expensePayload=payload;}
-  model.saving=true;model.expenseOpen=true;model.error='';const seq=request,expenseModel=model;paint();
+  model.saving=true;model.expenseOpen=true;model.error=model.expenseError='';const seq=request,expenseModel=model;paint();
   try{const r=await backend.rpc('admin_profitability_expense',{p_id:expenseRequestId,p:values});if(seq!==request)return;if(r?.id!==expenseRequestId)throw Error('تعذر تأكيد حفظ المصروف');if(r.reversed)throw Error('المصروف معكوس سابقاً؛ استخدم مرجعاً جديداً لمستند جديد فقط.');model.expenseDraft=null;model.expenseOpen=false;expenseRequestId=null;expensePayload=null;host.querySelector('[data-profit-expense]')?.remove();await load();}
-  catch(err){if(seq===request){model.error=arabicError(err);paint();}}finally{if(model===expenseModel){model.saving=false;paint();}}
+  catch(err){if(seq===request)model.expenseError=arabicError(err,'تعذّر توثيق المصروف. أعد المحاولة.',{write:true});}
+  finally{if(model===expenseModel){model.saving=false;paint();if(model.expenseError)tellForm(host.querySelector('[data-profit-expense] [role=alert]'),model.expenseError);}}
  }
  async function click(e){
   const b=e.target.closest('button');if(!b||!host.contains(b)||b.disabled)return;

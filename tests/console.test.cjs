@@ -248,6 +248,29 @@ test('order drafts validate early, send exactly what was quoted and never trust 
  const dropped=quoteView({...quote,basket:{counted_total:300,reached:{id:'t1'},next:null,gifts,chosen:null,dropped:true}},d,'a1');
  assert.match(dropped,/لم تعد الهدية المختارة ضمن هدايا هذه السلة/);
 });
+test('a new order is kept on the device for the person who wrote it, for half a day, and never for another account',async()=>{
+ const {newOrderDraft,orderDrafts}=await import('../console-order-create.js'),HOUR=36e5;
+ const box=new Map(),store=()=>({getItem:k=>box.get(k)??null,setItem:(k,v)=>box.set(k,v),removeItem:k=>box.delete(k)});let time=1e12;
+ const drafts=orderDrafts({store,now:()=>time});
+ const written={...newOrderDraft('r1'),province:'p1',name:'سمر',phone:'0944',lines:[{product:'x1',qty:'3',profit:'0'}],quote:{total:5},quoted:'q',error:'خطأ'};
+ drafts.keep('u1',newOrderDraft('r0'));assert.equal(box.size,0,'an empty form is no draft');
+ drafts.keep('u1',written);time+=HOUR;
+ const back=drafts.of('u1');
+ assert.deepEqual([back.province,back.name,back.phone,back.lines],['p1','سمر','0944',[{product:'x1',qty:'3',profit:'0'}]]);
+ assert.equal(back.quote,null,'the price is asked again');assert.equal(back.error,'');assert.equal(back.kept,1e12,'the form says since when');
+ assert.ok(back.request&&back.request!=='r1','a draft that was never sent is a new request');
+ // A lost reply: the same request id asks the server again, so the order is not made twice.
+ drafts.keep('u1',{...written,sent:true});assert.deepEqual([drafts.of('u1').request,drafts.of('u1').sent],['r1',true]);
+ // Emptied again, too old, damaged, or read by another account: nothing stays on the device.
+ drafts.keep('u1',newOrderDraft('r1'));assert.equal(box.size,0,'a form emptied by hand');
+ drafts.keep('u1',written);time+=13*HOUR;assert.equal(drafts.of('u1'),null);assert.equal(box.size,0,'half a day later');
+ drafts.keep('u1',written);assert.equal(drafts.of('u2'),null);assert.equal(box.size,0,'another account erases it');
+ drafts.keep('u1',written);drafts.sweep();assert.equal(box.size,1,'before anyone signs in only the age counts');time+=13*HOUR;drafts.sweep();assert.equal(box.size,0);
+ for(const raw of ['{','null','{"user":"u1","at":'+time+'}','{"user":"u1","at":'+time+',"draft":{"lines":"x"}}']){for(const k of ['naturecare-new-order'])box.set(k,raw);assert.equal(drafts.of('u1'),null,raw);assert.equal(box.size,0);}
+ drafts.keep('u1',written);drafts.forget();assert.equal(box.size,0);
+ // A browser that keeps nothing (private mode, full storage) never breaks the form.
+ const none=orderDrafts({store:()=>{throw Error('denied');}});none.keep('u1',written);none.sweep();none.forget();assert.equal(none.of('u1'),null);
+});
 test('administrator order creation calls the matching server function with the stored request id',async()=>{
  const {ConsoleBackend}=await import('../console-data.js');
  const calls=[];const backend=new ConsoleBackend({rpc:async(name,args)=>{calls.push([name,args]);return {data:name.includes('submit')?'order-id':{revision:'r'},error:null};}});

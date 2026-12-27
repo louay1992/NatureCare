@@ -1,5 +1,6 @@
 // Shared pieces of the ads funding agency screens: badges, money in each currency's own decimals, one dialog that becomes
 // a bottom sheet on phones and keeps its fields above the keyboard, and the owner's strong-session check.
+import { createLeaveGuard } from './console-feedback.js';
 import { escapeHTML as E } from './console-model.js';
 import { icon } from './console-views.js';
 
@@ -24,11 +25,11 @@ export async function ownerReady() {
   return mfa?.ensure ? await mfa.ensure() !== false : true;
 }
 
-export function createSheet(className = '') {
+export function createSheet(className = '', leaveGuard = createLeaveGuard()) {
   const dialog = document.createElement('dialog');
   dialog.className = `ads-dialog ap-sheet ${className}`;
   dialog.setAttribute('aria-labelledby', 'ap-sheet-title');
-  let back = null, submit = null, busy = false, forced = false;
+  let back = null, submit = null, busy = false;
   // One message strip that lives as long as the sheet, pinned under its title: a success stays in sight while the body
   // scrolls, and screen readers hear it even though the modal makes the rest of the page inert. A new body never
   // recreates it, so each message is announced once.
@@ -57,14 +58,12 @@ export function createSheet(className = '') {
   // A person cannot dismiss the sheet while it saves; the screen closes it itself once the save succeeded.
   function close({ force = false } = {}) {
     if (busy && !force) return;
-    if (dialog.open) { forced = force; dialog.close(); }
+    if (dialog.open) dialog.close();
   }
-  // Chrome lets a page refuse Escape or the back gesture only once per click: a sheet that is still saving opens again
-  // with its content, so the result of the save (such as a one-time invite link) is never lost.
-  dialog.addEventListener('close', (event) => {
-    const wasForced = forced;
-    forced = false;
-    if (busy && !wasForced) { event.stopImmediatePropagation(); dialog.showModal(); fit(); return; }
+  // A sheet that is still saving, or that holds typed text, comes back when the browser closes it by force: the result of
+  // the save (such as a one-time invite link) and what was typed are never lost.
+  const leave = leaveGuard.window(dialog, { close, busy: () => busy });
+  dialog.addEventListener('close', () => {
     submit = null; speak(''); dialog.innerHTML = '';
     // A paint may have replaced the button that opened the sheet: return focus to its successor with the same action.
     const { apAct: act, apId: id } = back?.dataset || {};
@@ -73,9 +72,8 @@ export function createSheet(className = '') {
     (back?.isConnected ? back : successor)?.focus?.({ preventScroll: true });
     back = null;
   });
-  dialog.addEventListener('cancel', (event) => { if (busy) event.preventDefault(); });
   dialog.addEventListener('click', (event) => {
-    if (event.target === dialog || event.target.closest('[data-ap-close]')) close();
+    if (event.target === dialog || event.target.closest('[data-ap-close]')) void leave();
   });
   dialog.addEventListener('submit', async (event) => {
     const form = event.target.closest('form');
@@ -112,6 +110,7 @@ export function createSheet(className = '') {
         <button type="button" class="button icon-only text" data-ap-close aria-label="إغلاق">${icon('x')}</button></header>
         <div class="ads-dialog-body">${body}</div>`;
       dialog.querySelector('.ads-dialog-body').before(live);
+      dialog.querySelector('form:not(.ap-filter-sheet)')?.setAttribute('data-unsaved', '');
       speak('');
       if (!dialog.isConnected) document.body.append(dialog);
       if (!dialog.open) dialog.showModal();

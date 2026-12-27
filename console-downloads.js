@@ -124,8 +124,8 @@ export function startDownloadPreview(content,onFinish){
  return cleanup;
 }
 
-export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,notify}){
- initDownloadClient(client);
+export function createDownloadStudio({client,send,icon,bloom,verifyAccess,confirm,notify,leaveGuard}){
+ initDownloadClient(client,send);
  const root=document.createElement('section');
  root.id='nc-downloads';root.setAttribute('aria-label','إدارة صفحة تحميل التطبيقات');
  const $=s=>root.querySelector(s);
@@ -299,7 +299,7 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
   panel.setAttribute('aria-label',tabs.find(t=>t[0]===id)[1]);
   if(id==='media'){
    panel.replaceChildren();
-   unmountMedia=mountDownloadMedia({host:panel,content,changed,busy:v=>{upload=v;sync();},notify:(msg,k)=>{if(!closed)message(msg,k==='error');}});
+   unmountMedia=mountDownloadMedia({host:panel,content,changed,leaveGuard,busy:v=>{upload=v;sync();},notify:(msg,k)=>{if(!closed)message(msg,k==='error');}});
   }else{
    panel.innerHTML=({content:contentView,design:designView,schedule:scheduleView,releases:releasesView,stats:statsView,history:historyView})[id]();
    if(id==='releases'&&!feed)void loadFeed();

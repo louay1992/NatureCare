@@ -265,23 +265,132 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
  return {ask,confirmAction,promptAction};
 }
 
+// ---- what is wrong in a form ----------------------------------------------------------------------------------------
+const wrong=new WeakMap();let wrongs=0;
+// Brings a field in view of the person: its closed details open, and whoever keeps it behind a tab opens that tab on
+// `field-hidden` (the file of a product) → false when it cannot be shown.
+function reveal(el){
+ for(let d=el.closest('details:not([open])');d;d=d.parentElement?.closest('details:not([open])'))d.open=true;
+ if(!el.getClientRects().length)el.dispatchEvent(new CustomEvent('field-hidden',{bubbles:true}));
+ return el.getClientRects().length>0;
+}
+export function clearFieldErrors(form){for(const el of form.querySelectorAll('[data-wrong]'))wrong.get(el)?.();}
+/**
+ * problems: [[field, message], …] in the order of the form. Each message is written under its own field and leaves when the
+ * field changes; the first one comes clear of whatever sticks over the form and takes the focus → false when none is drawn,
+ * so the caller says it for the whole form (tellForm).
+ */
+export function showFieldErrors(form,problems){
+ clearFieldErrors(form);
+ const drawn=problems.filter(([el])=>el?.isConnected&&form.contains(el)&&!wrong.get(el));
+ for(const [el,message] of drawn){
+  // A field that already has a place for its problem keeps it (the phone of a new order).
+  const ids=(el.getAttribute('aria-describedby')||'').split(' ').filter(Boolean),own=ids.map(id=>document.getElementById(id)).find(x=>x?.matches('.form-error,.field-error'));
+  const box=own||Object.assign(document.createElement('small'),{className:'field-error',id:'wrong-'+(++wrongs)});
+  box.textContent=message;
+  if(!own){
+   // One box says it after itself; a list of them, at its head.
+   const alone=el.matches('[type=checkbox],[type=radio]')&&el.closest('label'),head=alone&&!(el.type==='checkbox'&&el.required)&&el.closest('fieldset')?.querySelector(':scope>legend');
+   if(alone)(head||alone).after(box);else (el.closest('.field')||el.parentElement).append(box);
+   el.setAttribute('aria-describedby',[...ids,box.id].join(' '));
+  }
+  el.setAttribute('aria-invalid','true');el.dataset.wrong='';
+  const over=()=>{
+   wrong.delete(el);el.removeEventListener('input',over);el.removeEventListener('change',over);
+   delete el.dataset.wrong;el.removeAttribute('aria-invalid');
+   if(own)own.textContent='';else{box.remove();ids.length?el.setAttribute('aria-describedby',ids.join(' ')):el.removeAttribute('aria-describedby');}
+  };
+  wrong.set(el,over);el.addEventListener('input',over);el.addEventListener('change',over);
+ }
+ const first=drawn[0]?.[0];if(!first)return false;
+ reveal(first);
+ first.focus({preventScroll:true});first.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});
+ return true;
+}
+/** A problem of the whole form, in its own line: brought clear of the bar with the buttons. */
+export function tellForm(box,message=''){if(!box)return;box.textContent=message;if(message)box.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});}
+
+const LETTERS=n=>n===1?'حرفاً واحداً':n===2?'حرفين':n<=10?N(n)+' أحرف':N(n)+' حرفاً';
+function refused(el){
+ const v=el.validity,time=/^(date|month|week|time|datetime-local)$/.test(el.type);
+ if(v.customError)return el.validationMessage;
+ if(v.badInput)return time?'اختر التاريخ كاملاً.':'اكتب رقماً.';
+ if(v.valueMissing)return el.matches('select')?'اختر من القائمة.':el.type==='file'?'اختر ملفاً.':/^(checkbox|radio)$/.test(el.type)?'هذا الاختيار مطلوب.':'هذا الحقل مطلوب.';
+ if(v.typeMismatch)return el.type==='email'?'اكتب بريداً إلكترونياً صحيحاً.':'اكتب رابطاً كاملاً يبدأ بـ https://';
+ if(v.rangeUnderflow)return time?'اختر وقتاً أحدث.':`أقل رقم مسموح ${N(el.min)}.`;
+ if(v.rangeOverflow)return time?'اختر وقتاً أقدم.':`أعلى رقم مسموح ${N(el.max)}.`;
+ if(v.stepMismatch)return Number(el.step||1)===1?'اكتب رقماً بلا كسور.':`اكتب رقماً بخطوات ${N(el.step)}.`;
+ if(v.tooShort)return `اكتب ${LETTERS(el.minLength)} على الأقل.`;
+ if(v.tooLong)return `اكتب ${LETTERS(el.maxLength)} على الأكثر.`;
+ return el.title||'الصيغة غير صحيحة.';
+}
+/**
+ * The browser says what it refuses in a bubble of its own, in its own language, one field at a time and often under the bar.
+ * Every form that leaves the check to the browser says it here instead; a form marked novalidate has its own words.
+ */
+export function watchInvalid(){
+ document.addEventListener('invalid',e=>{
+  const form=e.target.form;if(!form||form.noValidate)return;
+  const fields=[...form.elements].filter(el=>el.willValidate&&!el.validity.valid);
+  // One that cannot be shown stays the browser's.
+  const first=fields.findIndex(reveal);if(first<0)return;
+  e.preventDefault();
+  if(e.target===fields[0])showFieldErrors(form,fields.slice(first).map(el=>[el,refused(el)]));
+ },true);
+}
+
 // ---- leaving with unsaved work --------------------------------------------------------------------------------------
 /**
  * add(name, {dirty, discard, scope}) registers whoever may hold unsaved work, and returns its remover. ask() asks the one
  * question when any of them is dirty, and on a yes lets each drop its work → true to go on. `scope:'sheet'` belongs to the
  * record window: ask('sheet'), as it closes, leaves the section behind it alone.
+ *
+ * A form with data-unsaved needs no more than that: what is typed in it (a search aside) is unsaved while it stands on the
+ * page. A save that closes its window or draws it again takes the mark away; one that keeps it calls saved(form). dirty()
+ * and ask() also take an element, for what is typed inside it only. The console has one guard, with its own question; a
+ * section opened without it (a test of its own) has one that asks nothing.
+ *
+ * window(dialog, {close, busy, scope}) → leave(): closes a window with a form of its own, after the question when something
+ * is typed; Escape does the same. `away` is the window's own way out, when Escape is more than closing.
  */
-export function createLeaveGuard(confirm){
- const parts=new Map();let asking=null;
- const open=scope=>[...parts.values()].filter(p=>{if(scope&&p.scope!==scope)return false;try{return Boolean(p.dirty());}catch{return false;}});
- return {
+export function createLeaveGuard(confirm=async()=>true){
+ const parts=new Map(),typed=new WeakSet();let asking=null;
+ const mark=e=>{const form=e.target.closest?.('form[data-unsaved]');if(form&&e.target.type!=='search')typed.add(form);};
+ for(const type of ['input','change'])globalThis.document?.addEventListener?.(type,mark,true);
+ const forms=root=>[root,...root?.querySelectorAll?.('form[data-unsaved]')||[]].filter(f=>typed.has(f)).map(f=>({discard:()=>typed.delete(f)}));
+ const held=scope=>[...parts.values()].filter(p=>{if(scope&&p.scope!==scope)return false;try{return Boolean(p.dirty());}catch{return false;}});
+ const open=scope=>scope&&typeof scope!=='string'?forms(scope):[...held(scope),...scope&&scope!=='page'?[]:forms(globalThis.document)];
+ const guard={
   add(name,{dirty,discard,scope='page'}){const part={dirty,discard,scope};parts.set(name,part);return ()=>{if(parts.get(name)===part)parts.delete(name);};},
   dirty:scope=>open(scope).length>0,
+  saved(form){typed.delete(form);},
+  /** A form drawn again with the text that was typed in it. */
+  typed(form){typed.add(form);},
   ask(scope){
    if(!open(scope).length)return Promise.resolve(true);
    // Two that ask at the same moment share one question, and each lets go of its own.
    asking??=confirm('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة').finally(()=>{asking=null;});
    return asking.then(yes=>{if(yes)for(const p of open(scope))p.discard?.();return yes;});
   },
+  window(dialog,{close=()=>dialog.close(),busy=()=>false,scope=dialog,away}={}){
+   const shut=dialog.close;let own=false;
+   dialog.close=value=>{own=dialog.open;shut.call(dialog,value);};
+   const leave=away||(async()=>{if(busy()||!await guard.ask(scope))return false;close();return true;});
+   dialog.addEventListener('cancel',e=>{
+    if(e.target!==dialog)return;e.preventDefault();
+    // One that cannot be refused closes the window now: with typed text it comes back (below), and a question would open behind it.
+    if(!busy()&&(e.cancelable||!guard.dirty(scope)))void leave();
+   });
+   // The browser lets a page refuse Escape (or Back on a phone) only once between two presses, then closes the window
+   // whatever the page says. With typed text, or while it saves, the window comes back as it was.
+   dialog.addEventListener('close',e=>{
+    const mine=own;own=false;if(e.target!==dialog||mine||dialog.open||!busy()&&!guard.dirty(scope))return;
+    e.stopImmediatePropagation();dialog.showModal();
+    // A question that was open over it is answered «no», so it is not left behind the window.
+    document.querySelector('#confirm[open]')?.close();
+   });
+   return leave;
+  },
  };
+ return guard;
 }

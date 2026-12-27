@@ -1,14 +1,14 @@
 import {escapeHTML as E} from './console-model.js';
 import {arabicError,arabicFailure} from './console-errors.js';
 export const roles={marketer:'مسوّقة',supervisor:'مشرفة فريق',manager:'مديرة مبيعات',deputy:'نائبة مديرة مبيعات',captain:'كابتن توصيل',admin:'إداري'};
-export async function practice(input,token){
+export async function practice(input,token,send=(...a)=>fetch(...a)){
  if(globalThis.DELIVERY_CONFIG?.preview){
   if(input.action==='users')return {users:[]};
   if(input.action==='team-directory')return {teams:[]};
   throw Error('هذه معاينة مشتركة بحسابات مستقلة. استخدم إدارة المستخدمين والفرق لإنشاء حسابات فيها.');
  }
  const headers={'content-type':'application/json'};if(token)headers.authorization='Bearer '+token;
- const response=await fetch('/api/training',{method:'POST',headers,body:JSON.stringify(input),cache:'no-store'}).catch(error=>{throw arabicFailure(error,'تعذّر الاتصال بمختبر الحسابات. أعد المحاولة.');});
+ const response=await send('/api/training',{method:'POST',headers,body:JSON.stringify(input),cache:'no-store'}).catch(error=>{throw arabicFailure(error,'تعذّر الاتصال بمختبر الحسابات. أعد المحاولة.');});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw Object.assign(Error(arabicError(data.error,'تعذّر الاتصال بمختبر الحسابات. أعد المحاولة.')),{status:response.status});
  return data;

@@ -1,5 +1,5 @@
 import { arabicError } from "./console-errors.js";
-import { working } from "./console-feedback.js";
+import { createLeaveGuard, working } from "./console-feedback.js";
 import { renderSettings } from "./console-express-settings.js";
 import { escapeHTML as E, money as M } from "./console-model.js";
 
@@ -107,12 +107,17 @@ const option = (id, label, selected) =>
 /** `confirm` and `ask` are the console's own window (console-feedback.js): they answer later, so every call is awaited
     before anything is sent.
     `live` are the console's live sections (console-live-view.js): while the orders are in view they change by themselves. */
-export function expressPanel(backend, data, { confirm, ask, live = null }) {
+export function expressPanel(backend, data, { confirm, ask, live = null, leaveGuard = createLeaveGuard(confirm) }) {
   const dialog = document.createElement("dialog");
   dialog.className = "ex-dialog";
   dialog.setAttribute("aria-label", "التوصيل السريع وتأكيد الطلبات");
   document.body.append(dialog);
-  dialog.addEventListener("close", () => { dialog.remove(); live?.express(null); }, { once: true });
+  let dirty = false,
+    writing = false;
+  const unguard = leaveGuard.add("express", { scope: "express", dirty: () => dirty, discard() { dirty = false; } });
+  const canLeave = () => leaveGuard.ask("express");
+  const leave = leaveGuard.window(dialog, { scope: "express", busy: () => writing });
+  dialog.addEventListener("close", () => { unguard(); dialog.remove(); live?.express(null); }, { once: true });
   const areas = data.areas.filter(
     (a) => a.active !== false && a.fulfillment_mode !== "shipping",
   );
@@ -261,23 +266,6 @@ export function expressPanel(backend, data, { confirm, ask, live = null }) {
     }
   }
 
-  let dirty = false;
-  const canLeave = async () =>
-    !dirty ||
-    confirm(
-      "مغادرة التعديل؟",
-      "لديك تعديلات لم تُحفظ في منطقة «" + names.get(area) + "». يمكنك إكمالها أو المغادرة دون حفظ.",
-      "مغادرة",
-    );
-  let writing = false;
-  const leave = async () => {
-    if (!writing && (await canLeave())) dialog.close();
-  };
-  dialog.oncancel = (e) => {
-    if (!writing && !dirty) return;
-    e.preventDefault();
-    void leave();
-  };
   function shell() {
     dirty = false;
     const editing = tab === "settings";

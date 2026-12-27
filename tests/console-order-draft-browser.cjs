@@ -1,0 +1,75 @@
+// A new order waits on the device until it is created (orderDrafts in console-order-create.js, wired in console-app.js): a page that
+// is reloaded or closed gives it back with a word about it and a way to start empty, and it is erased when the order is created,
+// when it is left on purpose, at sign-out and when another account signs in.
+const assert=require('node:assert/strict');
+const {withConsole,json}=require('./console-real-client.cjs');
+
+withConsole(async open=>{
+ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  const {page,context,mode,faults,settle}=await open({viewport}),name=viewport.width+': ';
+  const data={categories:[],provinces:[{id:'p1',name:'دمشق',active:true}],areas:[{id:'a1',province_id:'p1',name:'المزة',delivery_fee:7,active:true,captain_id:'c1'}],audit:[],teams:[],memberships:[],media:[],settings:{}};
+  const quote={items:[{product_id:'x1',name:'وردة',qty:12,unit_price:100}],items_total:1200,delivery_fee:7,total:1207,revision:'v1'};
+  Object.assign(mode.answers,{commerce_admin_data:data,admin_products:[{id:'x1',name:'وردة',price:100,active:true}],commerce_admin_quote_direct_order:quote,commerce_admin_submit_direct_order:'new1'});
+  const kept=()=>page.evaluate(()=>localStorage.getItem('naturecare-new-order'));
+  const field=n=>page.locator('#order-create [name='+n+']'),note=page.locator('#order-create .order-kept');
+  const start=async()=>{await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();await field('name').waitFor();};
+  const again=async()=>{await page.reload();await page.waitForSelector('#page>*');await settle();await start();};
+  const values=async()=>Object.fromEntries(await Promise.all(['province','area','name','phone','address','product','qty'].map(async n=>[n,await field(n).first().inputValue()])));
+  const full={province:'p1',area:'a1',name:'سمر الحلبي',phone:'0944123456',address:'المزة، شارع 7',product:'x1',qty:'12'},empty={province:'',area:'',name:'',phone:'',address:'',product:'',qty:'1'};
+  const write=async()=>{for(const n of ['province','area','product'])await field(n).selectOption(full[n]);for(const n of ['name','phone','address','qty'])await field(n).fill(full[n]);};
+
+  await page.evaluate(()=>{location.hash='orders';});await settle();await again();
+  assert.equal(await note.count(),0,name+'a first form says nothing of a draft');assert.equal(await kept(),null);
+  await write();await again();
+  assert.deepEqual(await values(),full,name+'a reload gives everything back');
+  assert.match(await note.textContent(),/أُعيدت مسودة/,name+'and the form says so');
+
+  // ---- an empty form instead, and the draft one press away ----
+  await note.getByRole('button',{name:'بدء طلب فارغ'}).click();
+  assert.deepEqual(await values(),empty,name+'the form is empty');assert.equal(await kept(),null,name+'and nothing stays on the device');
+  await page.getByRole('button',{name:'تراجع'}).click();
+  assert.deepEqual(await values(),full,name+'a press by mistake is taken back');assert.ok(await kept());
+
+  // ---- left on purpose ----
+  await page.keyboard.press('Escape');await page.locator('#confirm').getByRole('button',{name:'مغادرة'}).click();
+  await page.locator('#sheet').waitFor({state:'hidden'});
+  assert.equal(await kept(),null,name+'what is left on purpose is erased');
+  await start();assert.deepEqual(await values(),empty);
+
+  // ---- the reply is lost: the draft comes back as one that may have been created, with the same request ----
+  await write();await page.locator('[data-action="order-quote"]').click();await page.locator('#order-quote .quote-box').waitFor();
+  const sent=[];mode.fail=async route=>{if(!route.request().url().endsWith('/commerce_admin_submit_direct_order'))return route.fulfill(json(200,mode.reply(route)));sent.push(route.request().postDataJSON());return route.abort('connectionreset');};
+  await page.locator('#order-create [type=submit]').click();await page.waitForFunction(()=>document.querySelector('#order-form-error').textContent);
+  assert.deepEqual(await values(),full);
+  mode.fail=null;await again();
+  assert.match(await note.textContent(),/فقد يكون الطلب موجوداً/,name+'it says that the order may exist');
+  await page.locator('[data-action="order-quote"]').click();await page.locator('#order-quote .quote-box').waitFor();
+  const [second]=await Promise.all([page.waitForRequest(q=>q.url().endsWith('/commerce_admin_submit_direct_order')),page.locator('#order-create [type=submit]').click()]);
+  assert.deepEqual(second.postDataJSON(),sent[0],name+'the same request, so the server never makes it twice');
+  await settle();assert.equal(await kept(),null,name+'a created order leaves no draft');
+
+  // ---- half a day later, with the console still open ----
+  await page.evaluate(()=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();});await start();await write();
+  await page.evaluate(()=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();});await page.clock.fastForward(11*3600e3);await settle();
+  assert.ok(await kept(),name+'before its age it stays');
+  await page.clock.fastForward(2*3600e3);await settle();assert.equal(await kept(),null,name+'past its age it is erased from the device by itself');
+
+  // ---- another account, and sign-out ----
+  await page.evaluate(()=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();});await start();await write();
+  await page.evaluate(()=>{document.activeElement.blur();const x=JSON.parse(localStorage.getItem('naturecare-new-order'));localStorage.setItem('naturecare-new-order',JSON.stringify({...x,user:'someone-else'}));});
+  await page.reload();await page.waitForSelector('#page>*');await settle();
+  assert.equal(await kept(),null,name+'the draft of another account is erased at sign-in, before any form is opened');
+  await start();assert.deepEqual(await values(),empty);await write();assert.ok(await kept());
+  await page.evaluate(()=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();document.querySelector('[data-action="profile"]').click();});await page.locator('#sheet [data-action="logout"]').click();
+  await page.locator('#confirm').getByRole('button',{name:'تسجيل الخروج'}).click();await page.locator('.login-page').waitFor();
+  assert.equal(await kept(),null,name+'sign-out erases it');
+  assert.deepEqual(faults,[]);await context.close();
+ }
+ // ---- the account is refused while the console is open: the login page, and no customer's data behind it ----
+ {const {page,mode,settle,context}=await open(),kept=()=>page.evaluate(()=>localStorage.getItem('naturecare-new-order'));
+  await page.evaluate(()=>{location.hash='orders';});await settle();await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();
+  await page.locator('#order-create [name=name]').fill('سمر الحلبي');assert.ok(await kept());
+  mode.answers.my_access={role:'none',perms:[]};await page.evaluate(()=>dispatchEvent(new Event('focus')));await settle();
+  await page.locator('.login-page').waitFor();assert.equal(await kept(),null,'a refusal erases it');await context.close();}
+ console.log('console order draft browser: passed');
+}).catch(error=>{console.error(error);process.exit(1);});

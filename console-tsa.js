@@ -14,7 +14,7 @@ const options=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${k===
 const reason=`<label class="tr-wide">سبب القرار ومرجع التحقّق المستقل<input name="reason" minlength="8" maxlength="350" placeholder="دوّن نتيجة مراجعة كشف شام كاش" required></label>`;
 const actions={verify_wallet:'توثيق المحفظة الأساسية',decline_wallet:'رفض الربط',approve:'اعتماد الحوالة',reject:'رفض الطلب',sender:'توثيق العنوان',revoke:'سحب الإذن',reconcile:'إنهاء مراجعة الفترة',configure:'حفظ الإعدادات'};
 function decision(a,fields='',extra=''){
- return `<form data-tr="${a}" class="tr-form">${fields}${a==='configure'?'':reason}
+ return `<form data-tr="${a}" class="tr-form" data-unsaved>${fields}${a==='configure'?'':reason}
  <label class="tr-wide tr-line"><input type="checkbox" required>${extra||'تحقّقت من الدليل خارج النظام وراجعت الأثر المالي'}</label>
  <button class="${a==='reject'||a==='revoke'?'tr-stop':'tr-primary'}">${actions[a]}</button></form>`;
 }
@@ -75,7 +75,8 @@ function screen(d,q){
  <div class="tr-line"><button data-task="prev" ${!q.page?'disabled':''}>السابق</button><span>الصفحة ${q.page+1}</span><button data-task="next" ${d.items.length<=20?'disabled':''}>التالي</button><button data-task="reset">عرض الكل</button></div>`;
 }
 
-export function createTsa({backend,verifyOwner}){
+// refused(form, field, text) says a problem of the form under its field; without it (the preview page) the note at the top does.
+export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>true}}){
  const root=document.createElement('section');
  root.className='tr';root.dir='rtl';
  root.innerHTML='<div class="tr-note" role="status" hidden></div><div class="tr-body"></div>';
@@ -85,6 +86,9 @@ export function createTsa({backend,verifyOwner}){
   notice.dataset.failure=String(err);notice.hidden=!s;notice.textContent=s;
   if(s)notice.scrollIntoView({block:'nearest'});
  };
+ // The list drawn again takes a half-written decision with it.
+ const list=async next=>{if(!busy&&await leaveGuard.ask(root))await run('list',{},next);};
+ const wrong=refused||((form,field,text)=>message(text,true));
  async function run(action='list',payload={},next=query,control=null){
   if(!alive||busy)return;
   const free=working(control);
@@ -114,11 +118,11 @@ export function createTsa({backend,verifyOwner}){
   const f=e.target;if(!f.dataset.tr)return;
   e.preventDefault();e.stopPropagation();
   const a=f.dataset.tr,p=Object.fromEntries(new FormData(f));
-  if(a==='list')return void run('list',{}, {...p,search:normalize(p.search).toUpperCase().replace(/^[A-F0-9-]{36}$/,s=>s.toLowerCase()),page:0});
-  if(p.reason&&p.reason.trim().length<8)return message('دوّن سبباً من ثمانية أحرف على الأقل',true);
+  if(a==='list')return void list({...p,search:normalize(p.search).toUpperCase().replace(/^[A-F0-9-]{36}$/,s=>s.toLowerCase()),page:0});
+  if(p.reason&&p.reason.trim().length<8)return wrong(f,f.elements.reason,'سبب من ثمانية أحرف على الأقل.');
   if(a==='configure'){
    p.enabled=!!p.enabled;p.auto_limit=normalize(p.auto_limit).replace('٫','.');
-   if(!/^\d{1,10}(\.\d{1,2})?$/.test(p.auto_limit))return message('راجع قيمة حد الاعتماد التلقائي',true);
+   if(!/^\d{1,10}(\.\d{1,2})?$/.test(p.auto_limit))return wrong(f,f.elements.auto_limit,'مبلغ من 10 خانات على الأكثر، وبمنزلتين عشريتين.');
   }
   if(p.personal)p.personal=p.personal==='true';
   const id=f.closest('[data-id]')?.dataset.id;
@@ -130,10 +134,10 @@ export function createTsa({backend,verifyOwner}){
   if(!button||busy)return;
   const {task,filter}=button.dataset;
   if(task==='settings'){const box=root.querySelector('[data-config]');box.hidden=!box.hidden;if(!box.hidden)box.querySelector('input').focus();return;}
-  if(filter)return void run('list',{}, {status:filter,page:0});
-  if(task==='sync')return void run('refresh');
-  if(task==='reset'||task==='retry')return void run('list',{}, {page:0});
-  if(task==='prev'||task==='next')void run('list',{}, {...query,page:query.page+(task==='prev'?-1:1)});
+  if(filter)return void list({status:filter,page:0});
+  if(task==='sync')return void leaveGuard.ask(root).then(yes=>{if(yes)void run('refresh');});
+  if(task==='reset'||task==='retry')return void list({page:0});
+  if(task==='prev'||task==='next')void list({...query,page:query.page+(task==='prev'?-1:1)});
  });
  return {root,reload:()=>run(),destroy(){alive=false;clearTimeout(timer);root.replaceChildren();}};
 }
