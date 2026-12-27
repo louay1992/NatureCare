@@ -23,7 +23,7 @@
 -- The answers: admin_order_directory, admin_order_details, admin_order_export, exchange_api (list, context, preview and
 -- every decision; the captain and the marketer never had these terms) and commerce_admin_quote_direct_order. Every field
 -- stays in its place and is null: never zero, never an error, so the consoles open today go on working. The other reads of
--- these six sections carry none of them (tests/console-order-cost.test.cjs calls each one).
+-- these six sections carry none of them: each one was called with costs that no other figure can be mistaken for.
 --
 -- What stays: the price of the administration and the shares of the marketer, her supervisor and the leaders, which the
 -- desk needs to answer them. They add up to the order's total, so company_amount can still be worked out from them, as it
