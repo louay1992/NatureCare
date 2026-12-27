@@ -347,6 +347,21 @@ withConsole(async open=>{
   }catch(error){error.message='reading '+name+': '+error.message;wrong.push(error);}
   finally{await context.close();}
  }
+ // A reading that failed says so alone, with its way to try again: «nothing yet» and a zero are facts nobody has read.
+ for(const [name,rpc] of [['pickups','earnings_admin_pickups'],['custody-reconciliation','admin_custody_audit_runs'],['stock','admin_inventory_warehouses']]){
+  if(only&&!only.includes(name))continue;ran++;
+  const {page,mode,settle,context}=await open({viewport:PHONES[0]});
+  try{
+   Object.assign(mode.answers,STOCK);await reread(page,settle);mode.fail=r=>r.request().url().endsWith(rpc)?r.fulfill({status:500,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"message":"boom"}'}):r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(mode.reply(r))});
+   await page.evaluate(to=>{location.hash=to;},name);await settle();
+   const text=await page.locator('#page').innerText();
+   assert.equal(await page.locator('#page [role=alert]').filter({visible:true}).count(),1,'the error stands alone: '+text);
+   assert.ok(await page.locator('#page').getByRole('button',{name:'إعادة المحاولة'}).first().isVisible());
+   assert.doesNotMatch(text,/بعد(?:\n|$)|(?<!\d)0 ل\.س|^لا طلبات$/m,'nothing is claimed');
+   if(name==='pickups')assert.ok(await page.locator('#page [role=alert]').evaluate(e=>e.closest('.panel').getBoundingClientRect().right-e.getBoundingClientRect().right>=10),'the message keeps the padding of its card');
+  }catch(error){error.message='a failed reading of '+name+': '+error.message;wrong.push(error);}
+  finally{await context.close();}
+ }
  for(const error of wrong)console.error(error.message);
  if(wrong.length)throw wrong[0];
  assert.ok(ran,'no section was tried');

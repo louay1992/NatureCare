@@ -1,8 +1,8 @@
 import {arabicError} from './console-errors.js';
 import {custodyFollowupsController} from './console-custody-followups.js';
 import {escapeHTML as E,counted} from './console-model.js';
-import {button,empty,icon,noRows,clearButton} from './console-views.js';
-import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneStrip,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
+import {button,empty,icon,noRows,clearButton,readError} from './console-views.js';
+import {onPhone,phoneTools,phoneSheet,phoneSearch,phoneFilters,clearFilters,phoneStrip,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {AUDIT_STATES,AUDIT_FAMILIES,AUDIT_REASONS,AUDIT_KINDS,auditFact,auditDate,auditMoney,auditNumber,auditReference,downloadCustodyExcel,custodyPrintHTML} from './console-custody-export.js';
 
 export const CUSTODY_AUDIT_ROUTE='custody-reconciliation';
@@ -24,11 +24,11 @@ function scheduleView(s){
  ${s.daily?`<small role="${s.daily.late||s.daily.status==='failed'?'alert':'status'}">تقرير ${E(auditDate(s.daily.scheduled_for))}: ${s.daily.status==='completed'?'اكتمل وحُفظ':s.daily.status==='failed'?(s.daily.attempt<3?'فشلت المحاولة '+E(s.daily.attempt)+'؛ ستُعاد تلقائيًا':'فشلت المحاولات الثلاث؛ يلزم فحص التشغيل'):s.daily.late?'تأخر إنجاز التقرير؛ يلزم مراجعة تشغيل الخادم':s.daily.status==='queued'?'بانتظار التنفيذ':'بانتظار بدء التنفيذ'}</small>`:'<small>أول تقرير دوري في الموعد القادم.</small>'}
  ${s.last_tick_at?`<small>آخر نبض ${E(auditDate(s.last_tick_at))}</small>`:''}</div></div>`;
 }
-function historyView(m){
+function historyView(m,failed){
  return `<aside class="panel ca-history" id="custody-audit-history" tabindex="-1"><div class="panel-head"><h2>التقارير المحفوظة</h2></div>
  <form class="ca-history-filter" data-ca-form="archive"><label>من تاريخ<input type="date" name="from" value="${E(m.from)}"></label><label>إلى تاريخ<input type="date" name="to" value="${E(m.to)}"></label>${button('عرض الفترة','ca-history-filter','','secondary')}</form>
  <div aria-busy="${m.archiveBusy}">${m.archiveBusy&&!m.archive?'<p class="padded" role="status">جارٍ تحميل الأرشيف…</p>':''}
- ${m.archiveError?`<p class="padded" role="alert">${E(m.archiveError)} ${button('إعادة المحاولة','ca-refresh','','text')}</p>`:''}
+ ${failed?'<p class="padded">لم تُقرأ التقارير المحفوظة.</p>':m.archiveError?`<p class="padded" role="alert">${E(m.archiveError)} ${button('إعادة المحاولة','ca-refresh','','text')}</p>`:''}
  ${m.archive?.rows?.length?`<ol class="ca-run-list">${m.archive.rows.map(r=>`<li><button type="button" data-action="ca-run" data-value="${E(r.id)}" aria-pressed="${m.selected===r.id}">
   <span>${record(r)} ${status(r.status==='completed'?(r.summary?.difference?'difference':r.summary?.review?'review':'completed'):r.status)}</span>
   <time datetime="${E(r.requested_at)}">${E(auditDate(r.as_of||r.requested_at))}</time><small>${r.trigger==='scheduled'?'دوري · المحاولة '+E(r.attempt):'طلب يدوي'}${r.summary?' · '+counted(r.summary.captains,'كابتن'):''}</small>
@@ -107,8 +107,8 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
    ${onPhone()?'':exportBar}
    ${m.exportBusy?`<p class="ca-export-status" role="status">${E(m.exportProgress||'جارٍ تحضير الملف…')} ${button('إيقاف التصدير','ca-export-cancel','','text')}</p>`:''}
    ${m.exportError?`<p class="ca-error" role="alert">${E(m.exportError)}</p>`:''}
-   ${m.reportBusy?'<p class="padded" role="status">جارٍ تحميل نتيجة المطابقة…</p>':m.reportError?`<p class="padded" role="alert">${E(m.reportError)} ${button('إعادة المحاولة','ca-report-retry','','text')}</p>`:m.report?figuresView(m):empty('لا تقرير بعد','يظهر أحدث تقرير محفوظ هنا. ويمكن طلب لقطة جديدة عند تفعيل مهمة الخادم.','','','wallet')}
-   ${onPhone()?exportBar:''}</section>${detailView(m,canReadStatements())}<div data-ca-followup-slot></div></div>${historyView(m)}</div></div>`;
+   ${m.reportBusy?'<p class="padded" role="status">جارٍ تحميل نتيجة المطابقة…</p>':m.reportError?`<p class="padded" role="alert">${E(m.reportError)} ${button('إعادة المحاولة','ca-report-retry','','text')}</p>`:m.report?figuresView(m):failed?readError(m.archiveError,'ca-refresh'):!m.loaded?'<p class="padded" role="status">جارٍ تحميل أحدث تقرير…</p>':empty('لا تقرير بعد','يظهر أحدث تقرير محفوظ هنا. ويمكن طلب لقطة جديدة عند تفعيل مهمة الخادم.','','','wallet')}
+   ${onPhone()?exportBar:''}</section>${detailView(m,canReadStatements())}<div data-ca-followup-slot></div></div>${historyView(m,failed)}</div></div>`;
   followups.mount(host.querySelector('[data-ca-followup-slot]'));
   for(const a of['ca-excel','ca-print'])host.querySelector(`[data-action="${a}"]`).disabled=!complete||m.reportBusy||m.exportBusy;
   const disable=(a,test)=>{const b=host.querySelector(`[data-action="${a}"]`);if(b)b.disabled=!!test;};

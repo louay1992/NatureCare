@@ -272,8 +272,9 @@ export function pickupPage(state) {
   ${choices}
   ${active ? button('مسح الفلاتر', 'pickups-clear', '', 'text', 'x') : ''}
  </div></div>`;
- const error = pickup.error ? `<div class="form-error" role="alert">${E(pickup.error)}
-  ${button('إعادة تحميل القبض', 'pickups-refresh', '', 'secondary')}</div>` : '';
+ const error = pickup.error ? readError(pickup.error, 'pickups-refresh') : '';
+ // Before the first answer the figures are unknown, not zero.
+ const known = value => result ? value : '—';
  const legacy = result?.history_unavailable ? `<p class="info-note" role="status">
   تظهر الطلبات المعلّقة المتاحة. يحتاج سجل الطلبات السابقة إلى تحديث خدمة القبض.</p>` : '';
  const loading = pickup.loading ? '<p class="pickup-loading" role="status" aria-live="polite">جارٍ تحديث طلبات القبض…</p>' : '';
@@ -300,10 +301,10 @@ export function pickupPage(state) {
    ${button('تفاصيل طلب القبض', 'pickup-details', request.id, 'secondary', 'arrow-left')}
   </article>`).join('')}</div>` : result && !pickup.loading && !pickup.error
    ? noRows({filtered: !!active, clear: clearButton('pickups-clear'), title: 'لا طلبات قبض بعد', text: 'تظهر هنا طلبات القبض بعد إرسالها من التطبيقات.', icon: 'wallet'}) : '';
- return `${phone ? phoneStrip([['قيد المتابعة', counted(pendingCount, 'طلب'), scope], ['المبلغ المحجوز', M(held)], ['صافي التسليم', M(net)]]) : `<section class="metrics three">
-  ${metric('طلبات قيد المتابعة', N(pendingCount), scope || 'كل الكباتن والمحافظات', 'wallet')}
-  ${metric('كامل المبلغ المحجوز', M(held), 'للطلبات قيد المتابعة', 'wallet')}
-  ${metric('صافي التسليم', M(net), 'بعد أجرة القبض المحفوظة', 'credit-card')}
+ return `${phone ? phoneStrip([['قيد المتابعة', known(counted(pendingCount, 'طلب')), scope], ['المبلغ المحجوز', known(M(held))], ['صافي التسليم', known(M(net))]]) : `<section class="metrics three">
+  ${metric('طلبات قيد المتابعة', known(N(pendingCount)), scope || 'كل الكباتن والمحافظات', 'wallet')}
+  ${metric('كامل المبلغ المحجوز', known(M(held)), 'للطلبات قيد المتابعة', 'wallet')}
+  ${metric('صافي التسليم', known(M(net)), 'بعد أجرة القبض المحفوظة', 'credit-card')}
  </section>`}<section class="panel" aria-busy="${!!pickup.loading}">
   ${listHead('سجل طلبات القبض', 'الفلاتر تبحث في كامل السجل على الخادم، ويُعرض أحدث 300 طلب مطابق مع إيصالات الصرف.', phone ? '' : button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
   ${controls}${error}${legacy}${loading}${shown}${list}
