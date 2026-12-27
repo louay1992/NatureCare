@@ -189,3 +189,6 @@ html[data-nc-style] #command .search-row:is(:hover, :focus-within) { background:
   html[data-nc-style] #command #search-results { max-height: max(9rem, calc(min(84dvh, var(--vvh, 100dvh) - min(10dvh, 68px) - 16px) - 132px)); }
 }
 @media (hover: none) { #command > footer { display: none; } }
+
+/* A number pasted with its spaces, «+963 933 000 005», reads from its + to its end though the field is Arabic. */
+input[type=search] { unicode-bidi: plaintext; text-align: right; }

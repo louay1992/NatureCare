@@ -176,6 +176,17 @@ for(const {name,field,row,typed,rpc,answer,start,older} of LISTS)test('what is p
  }
 });
 
+test('a number pasted with its spaces reads from its + to its end in the field',async t=>{
+ const page=await open(t,'orders',{setup:()=>{window.replies={admin_search:()=>({orders:[],products:[],people:[],teams:[]})};}});
+ const inTheField=async field=>{
+  // The same number inside marks that say «left to right» is how it must look.
+  await field.fill(PHONES[1]);const right=await field.screenshot();await field.fill(PHONES[0]);assert.ok(right.equals(await field.screenshot()),'as it was pasted');
+  await field.fill('هبة قاسم');assert.equal(await field.evaluate(el=>getComputedStyle(el).textAlign),'right');
+ };
+ const box=page.locator('[data-order-filter="search"]');await box.waitFor();await inTheField(box);
+ await ask(page,'');await inTheField(page.locator('#global-search'));
+});
+
 test('«#5» in a list of people is nobody, not everyone whose phone holds a 5',async t=>{
  const {rpc,answer,field,row}=LISTS[2],page=await open(t,'staff',searched(rpc,answer)),box=page.locator(field);await page.locator(row).first().waitFor();
  await page.evaluate(()=>{finds=['5'];calls.length=0;});await box.fill('#5');
