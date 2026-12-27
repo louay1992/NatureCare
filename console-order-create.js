@@ -85,8 +85,8 @@ function orderPart(draft,d){
     const qty=Number(line.qty);
     const item={product_id:line.product,qty};
     const product=d?.products?.find(p=>p.id===line.product);
-    // A draft that waited on the device may hold a product that is no longer sold.
-    if(line.product&&d?.products&&!(product&&offered(product,draft.mode)))bad('product','هذا المنتج لم يعد متاحًا لهذا الطلب؛ يلزم حذفه.',index);
+    // A draft that waited on the device may hold a product that is no longer sold. Without a catalogue nothing is known of it.
+    if(line.product&&d?.products?.length&&!(product&&offered(product,draft.mode)))bad('product','هذا المنتج لم يعد متاحًا لهذا الطلب؛ يلزم حذفه.',index);
     if(!Number.isInteger(qty)||qty<1||qty>10000)bad('qty','الكمية عدد صحيح بين 1 و10000.',index);
     else if(product&&product.max_order_qty&&qty>Number(product.max_order_qty)&&draft.mode==='member')bad('qty','الحد الأعلى لهذا المنتج '+N(product.max_order_qty)+'.',index);
     if(draft.mode==='member'){
