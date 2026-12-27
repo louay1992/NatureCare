@@ -6,6 +6,13 @@ const rowNumbers=page=>page.locator('#page [data-row-order]:visible').evaluateAl
 // A section of Express rises 4 px while it opens: a place is measured once that is over.
 const settled=dialog=>dialog.evaluate(d=>Promise.allSettled(d.getAnimations({subtree:true}).filter(a=>a.animationName.startsWith('ex-')).map(a=>a.finished)));
 
+// Beside the list «تعديل الطلب» stands in the bar of the order; on a phone it is behind «إجراءات أخرى».
+const edit=async page=>{
+ const phone=page.viewportSize().width<=760;
+ if(phone)await page.locator('#sheet').getByRole('button',{name:'إجراءات أخرى'}).click();
+ await page.locator(phone?'#order-more':'#sheet').getByRole('button',{name:'تعديل الطلب'}).click();
+};
+
 // Each test has its own page and its own server, so four run at a time.
 describe('the live sections of the console',{concurrency:4},()=>{
 test('a new order waits behind a button and the list stays where it is until it is pressed',async t=>{
@@ -87,7 +94,7 @@ test('an order that changes while it is edited keeps every typed word and says s
  const page=await open(t,'orders'),sheet=page.locator('#sheet');
  await live(page).waitFor();
  await page.locator('#page tr[data-row-order]',{hasText:'#160'}).click();
- await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+ await edit(page);
  const phone=sheet.locator('[name=customer_phone]');
  await phone.fill('0911111111');
  await page.evaluate(()=>{server.order(160).status='in_delivery';signal('orders','order',uuid(160));});
@@ -108,7 +115,7 @@ test('the staff member\'s own save is not announced as someone else\'s change',a
  const page=await open(t,'orders',{setup:()=>{window.serverDelay=60;}}),sheet=page.locator('#sheet');
  await live(page).waitFor();
  await page.locator('#page tr[data-row-order]',{hasText:'#160'}).click();
- await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+ await edit(page);
  await sheet.locator('[name=note]').fill('اتصل قبل الوصول');
  await page.evaluate(()=>{window.notices=0;new MutationObserver(()=>{if(document.querySelector('.live-notice'))window.notices++;}).observe(document.body,{childList:true,subtree:true});});
  await sheet.locator('form [type=submit]').last().click();
@@ -280,7 +287,7 @@ for(const width of [320,390,768,1024,1440])test('nothing overflows at '+width+' 
  const wide=()=>page.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,...[...document.querySelectorAll('.topbar,.topbar .live-slot,.live-strip,.live-notice')].map(x=>x.scrollWidth-x.clientWidth)].filter(n=>n>1));
  assert.deepEqual(await wide(),[]);
  await page.locator('#page [data-row-order]:visible').first().getByText('زبون 160',{exact:true}).click();
- await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+ await edit(page);
  await page.evaluate(()=>{server.order(160).status='in_delivery';signal('orders','order',uuid(160));});
  await sheet.locator('.live-notice').evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished)));
  assert.deepEqual(await wide(),[]);
@@ -320,7 +327,7 @@ test('with the keyboard open the notice leaves the field being typed in and the 
   const page=await open(t,'orders',{size:{width,height}}),sheet=page.locator('#sheet');
   await live(page).waitFor();
   await page.locator('#page .order-card').first().click();
-  await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+  await edit(page);
   await sheet.locator('[name=customer_address]').focus();
   await page.setViewportSize({width,height:short});
   await page.waitForTimeout(500);
@@ -347,7 +354,7 @@ test('the field stays in view when the keyboard opens, or a notice comes, while 
   const page=await open(t,'orders',{size:{width,height:667}}),sheet=page.locator('#sheet');
   await live(page).waitFor();
   await page.locator('#page .order-card').first().click();
-  await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+  await edit(page);
   await page.setViewportSize({width,height});
   await page.waitForTimeout(500);
   if(what==='notice'){
@@ -409,7 +416,7 @@ test('the notice over an edited record and the Express button are readable in th
  const page=await open(t,'orders',{setup}),sheet=page.locator('#sheet');
  await live(page).waitFor();
  await page.locator('#page tr[data-row-order]',{hasText:'#160'}).click();
- await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+ await edit(page);
  await sheet.locator('[name=customer_phone]').fill('0911111111');
  await page.evaluate(()=>{server.order(160).status='in_delivery';signal('orders','order',uuid(160));});
  await sheet.locator('.live-notice').getByText('الحالة الآن: قيد التوصيل').waitFor();
@@ -489,7 +496,7 @@ test('on a phone a change of the open record is said inside the sheet, the only 
  const page=await open(t,'orders',{size:PHONE}),sheet=page.locator('#sheet');
  await live(page).waitFor();
  await page.locator('#page .order-card').first().click();
- await sheet.getByRole('button',{name:'تعديل الطلب'}).waitFor();
+ await sheet.getByRole('button',{name:'إجراءات أخرى'}).waitFor();
  await page.evaluate(()=>{server.order(160).captain='نور';signal('orders','order',uuid(160));});
  await sheet.getByText('نور').first().waitFor();
  await page.waitForTimeout(300);

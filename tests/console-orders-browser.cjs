@@ -189,6 +189,8 @@ window.supabase={createClient:()=>({
 
   // 3) The full order: customer, execution, team, lines with prices and shares, breakdown, notes and log.
   await r1.locator('[data-action="order"]').first().click();
+  // The profits and the shares are folded at the end until she opens them, and stay open for her in every order after it.
+  await sheet.locator('.order-shares > summary').click();
   await sheet.getByText('صافي الشركة من المنتجات').waitFor();
   const view=await sheet.textContent();
   for(const text of ['فتح الخريطة','مستودع المزة','سلمى · 0911000001','هدى','#7 · فريق الشام','حصة المشرفة','ربح المسوّقة','حصة المديرة','admin@example.test','ملاحظة الكابتن',

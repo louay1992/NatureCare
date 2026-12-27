@@ -92,6 +92,13 @@ export function orderActions(o){
   run.push({kind:'note',param:'',label:'كتابة ملاحظة',icon:'note-pencil',style:'secondary',note:'optional'});
   return {run,blocked};
 }
+/** The action that moves the order on from where it is, or null while it waits for a captain (its assignment is an editor, not
+    one of these). It stands in the bar under the order; the others keep their order (console-forms.js). */
+export function nextAction(o){
+  const {run}=orderActions(o),find=(kind,param='')=>run.find(a=>a.kind===kind&&a.param===param);
+  if(LIVE_STATES.includes(o.status))return o.status==='assigned'?find('status','in_delivery'):find('deliver');
+  return ['delivered','cancelled','returned'].includes(o.status)?find('restore')||find('return')||find('note'):null;
+}
 // A captain's price-change request. For a marketer-app order approval takes the difference from the marketer's own
 // profit (never the product price or the supervisor margin), so only a lower total can be approved; the database also
 // refuses a discount larger than her profit. A higher total can only be rejected. Rejection is always allowed.

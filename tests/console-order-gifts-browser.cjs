@@ -60,6 +60,8 @@ window.supabase={createClient:()=>({
   await page.goto(origin+'/console#orders');
   await rows.filter({hasText:'#201'}).waitFor();
   await rows.filter({hasText:'#201'}).locator('[data-action="order"]').first().click();
+  // The offers of the lines are with their prices and shares, folded at the end of the order.
+  await sheet.locator('.order-shares > summary').click();
   await sheet.locator('.order-lines tbody tr').nth(2).waitFor();
   const removed=sheet.locator('.offer-tag.line.removed');
   assert.equal(await removed.count(),1,'the line whose gift was removed is marked');
@@ -107,7 +109,9 @@ window.supabase={createClient:()=>({
   await page.setViewportSize({width:375,height:760});
   await page.reload();
   await page.locator('[data-action="order"][data-value="o1"]').first().click();
-  await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+  // On a phone the other actions of the order stand behind one button.
+  await sheet.getByRole('button',{name:'إجراءات أخرى'}).click();
+  await page.locator('#order-more').getByRole('button',{name:'تعديل الطلب'}).click();
   form=sheet.locator('#editor');
   const row=await form.locator('.oe-line.oe-free').boundingBox(),box=await sheet.boundingBox();
   assert.ok(row.x>=box.x-1&&row.x+row.width<=box.x+box.width+1,'the free row stays inside the sheet');

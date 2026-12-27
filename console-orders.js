@@ -9,7 +9,8 @@ import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js
 import {holdFlag,heldOrders} from './console-supply.js';
 import {pager,PAGE_SIZES} from './console-pager.js';
 import {postponedFlag,postponedCells} from './console-postponed.js';
-import {contact,contactLine,person} from './console-contact.js';
+import {contact,person} from './console-contact.js';
+import {owed,sharesOpen} from './console-order-page.js';
 
 export const ORDER_PAGE=50;
 export const STATUS_META={waiting:['بلا كابتن','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
@@ -315,31 +316,59 @@ const lineOffer=i=>!i.offer?'':i.offer.gift_removed?`<span class="offer-tag line
 const struck=(regular,now)=>regular!=null&&Number(regular)!==Number(now)?`<small class="offer-was"><s>${M(regular)}</s><span class="sr-only"> قبل العرض</span></small>`:'';
 // opening: a value the list does not hold keeps its one line until the details bring it.
 const LATE='<i class="late-value"></i>';
+// The products as they are read to a caller, a line each: the name, how many, and what the line costs. More than four leave
+// the captain in sight and open where they are. The table of the prices and the shares is folded below (orderShares).
+function goods(items,d,none){
+ const line=i=>{
+  const total=i.line_total??(i.unit_price==null?null:Number(i.qty)*Number(i.unit_price));
+  return `<li><span class="order-good"><b>${E(i.name||i.products?.name||lookup(d.products,i.product_id,'منتج'))}</b> <span class="order-good-qty">× ${N(i.qty)}</span></span><span class="order-good-sum">${i.offer?.role==='free'?'هدية':total==null?none:amount(total)}</span></li>`;
+ };
+ const seen=items.length>4?3:items.length,rest=items.slice(seen);
+ return `<ul class="order-goods">${items.slice(0,seen).map(line).join('')}</ul>${rest.length?`<details class="order-goods-more"><summary>${E('و'+counted(rest.length,'منتج','آخر',{after:true}))}</summary><ul class="order-goods">${rest.map(line).join('')}</ul></details>`:''}`;
+}
+/** What a caller asks about, in one card that the list alone can fill: the customer, the products, the captain and the amount.
+    The details complete it without moving a line of it. */
+function firstCard(o,d,full,items,opening,unread){
+ const at=full||o,part=(name,body,extra='')=>`<div class="order-part"><h3>${name}</h3>${extra}${body}</div>`;
+ const address=at.customer_address||o.address||'',place=[full?.area||o.area||lookup(d.areas,o.area_id,''),full?.province||o.province||o.governorate].filter(x=>x&&!address.includes(x)).join('، ');
+ // The customer's own account when she confirmed the order in the store; the recipient above may be someone else.
+ const account=at.customer_account?`<p class="order-account"><span>حساب الزبون</span> ${person('الزبون',at.customer_account.name,at.customer_account.phone)}</p>`:'';
+ const customer=part('الزبون',`${person('الزبون',at.customer_name,at.customer_phone)||'—'}
+  <p class="order-address">${icon('map-pin')}<span>${opening&&o.customer_address===undefined&&o.address===undefined?LATE:`<span>${E(address||'لم يُسجل عنوان تفصيلي')}</span>${place?` <small>· ${E(place)}</small>`:''}`}</span></p>${account}`,
+  full?.map_url?`<a class="order-map" href="${E(full.map_url)}" target="_blank" rel="noopener noreferrer">فتح الخريطة</a>`:'');
+ const pieces=items.reduce((n,i)=>n+(Number(i.qty)||0),0);
+ const products=part(`المنتجات${pieces?` <small>${E(counted(pieces,'قطعة'))}</small>`:''}`,items.length?goods(items,d,opening?LATE:''):`<p>${unread?'لم تُقرأ المنتجات.':opening?'جارٍ قراءة المنتجات…':'لا منتجات مسجلة.'}</p>`);
+ const captain=part('الكابتن',at.captain?person('الكابتن',at.captain,at.captain_phone):`<p class="contact-person"><span>${E(lookup(d.captains,o.captain_id,'بلا كابتن'))}</span></p>`);
+ // What made the amount: the list knows that something was taken off, and the details say what.
+ const personal=o.order_source==='personal_wallet',row=(label,value,more='')=>`<div class="line-item"${more}><span>${label}</span><b>${value}</b></div>`,off=full?.offer&&(Number(full.offer.discount)||Number(full.offer.delivery_discount)),voucher=Number(full?.supervisor_voucher?.discount);
+ const less=full||o.items_total==null||o.total==null?0:Number(o.items_total)+Number(o.delivery_fee||0)-Number(o.total);
+ const due=`<div class="order-part order-due"><div class="line-item total"><b>${personal?'التحصيل النقدي من المستلمة':owed({...o,...full})?'المبلغ المطلوب من الزبون':'إجمالي الطلب'}</b><strong>${M(personal?0:at.total)}</strong></div>
+  ${row('قيمة المنتجات',at.items_total==null?(unread?'لم يُقرأ':opening?LATE:'—'):M(at.items_total))}${row('أجرة التوصيل',M(at.delivery_fee))}
+  ${off?row(`عرض الإدارة${full.offer.label?' · '+E(full.offer.label):''}${Number(full.offer.delivery_discount)?' (توصيل مجاني)':''}`,'-'+M(Number(full.offer.discount)+Number(full.offer.delivery_discount))):''}${voucher?row(`قسيمة المشرفة${full.supervisor_voucher.supervisor?' · '+E(full.supervisor_voucher.supervisor):''} <small>من رصيدها، لا تتحملها الشركة</small>`,'-'+M(voucher),' data-supervisor-voucher'):''}${less>0?row('خصم','-'+M(less)):''}
+  ${personal?`<p class="note-pill admin">طلب شخصي · الدفع من الرصيد المالي · الإجمالي ${M(at.total)}. أجرة الكابتن تخصم من المستحق عليه للشركة عند التسليم.</p>`:''}</div>`;
+ return `<section class="detail-block order-first" aria-label="الزبون والمنتجات والكابتن والمبلغ">${customer}${products}${captain}${due}</section>`;
+}
+/** Who earns what from the order, folded: it opens again for the person who opened it. Only what the server gave this account. */
+function orderShares(full,ledger){
+ const b=full.breakdown;
+ const lines=`<div class="table-scroll"><table class="order-lines"><thead><tr><th>المنتج</th><th>الكمية</th><th>سعر القطعة</th><th>الإجمالي</th><th>سعر المنتج</th><th>حصة المشرفة الإجمالية</th><th>ربح المسوّقة</th><th>حصة المديرة</th><th>حصة نائبة المديرة</th><th>التكلفة</th></tr></thead><tbody>${full.items.map(i=>`<tr${i.offer&&i.offer.role!=='basket'?' class="offer-line"':''}><td><b>${E(i.name)}</b>${lineOffer(i)}</td><td>${N(i.qty)}${Number(i.returned_qty)?`<small>مرتجع ${N(i.returned_qty)} · باقٍ ${N(i.remaining_qty)}</small>`:''}</td><td>${M(i.unit_price)}${struck(i.offer?.regular_unit_price,i.unit_price)}</td><td><b>${M(i.line_total)}</b></td><td>${i.admin_price!=null?M(i.admin_price):'—'}${i.admin_price!=null?struck(i.offer?.regular_admin_price,i.admin_price):''}</td><td>${i.supervisor_share!=null?M(i.supervisor_share):'—'}${teamDeputyNote(i)}</td><td>${i.marketer_profit!=null?M(i.marketer_profit):'—'}</td><td>${i.manager_share!=null?M(i.manager_share):'—'}</td><td>${i.deputy_share!=null?M(i.deputy_share):'—'}</td><td>${i.cost!=null?M(i.cost):'—'}</td></tr>`).join('')}</tbody></table></div>`;
+ return `<details class="detail-block order-shares"${sharesOpen()?' open':''}><summary><h3>الأرباح والحصص</h3>${icon('caret-down')}</summary><div class="order-shares-body">${orderProfits(full)}<section class="detail-block"><h3>المنتجات والأسعار والنسب</h3>${lines}
+  ${full.company_amount!=null?`<div class="line-item order-company-amount"><span>المبلغ الإجمالي للشركة <small>بدون توصيل وربح المسوّقة</small></span><b>${M(full.company_amount)}</b></div>`:''}
+  <div class="breakdown">${[['قيمة المنتجات بسعر الإدارة',b.product_value],['التكلفة',b.cost],['حصة المشرفة الإجمالية',b.supervisor]].concat(Number(b.team_deputy)?[['حصة نائبة المشرفة',b.team_deputy],['صافي المشرفة',b.supervisor_net]]:[]).concat([['ربح المسوّقة',b.marketer],['حصة مديرة المبيعات',b.manager],['حصة نائبة المديرة',b.deputy],['صافي الشركة من المنتجات',b.company_net]]).concat(b.offer_discount?[['خصم عرض الإدارة (تتحمله الشركة)',b.offer_discount]]:[]).map(([k,v])=>`<div><span>${E(k)}</span><b>${M(v||0)}</b></div>`).join('')}</div></section>${ledger}</div></details>`;
+}
 // unread: the details were asked for and did not come. Nothing then says that it is still being read, or that there is nothing.
 export function orderSections(o,d,x,opening=false,unread=false){
  const none=unread?'لم يُقرأ':'—';
  const full=x&&!Array.isArray(x)&&x.breakdown?x:null;
- const items=full?full.items:(x?.items||o.order_items||[]);
- const customer=`<section class="detail-block"><h3>الزبون والتوصيل</h3>${dl([['الزبون',E((full||o).customer_name)],['الموبايل',contactLine((full||o).customer_phone,'الزبون '+((full||o).customer_name||''))||'—'],
-  ['المحافظة والمنطقة',E([full?.area||o.area||lookup(d.areas,o.area_id,''),full?.province||o.province||o.governorate].filter(Boolean).join(' · ')||'غير محددة')],['أجرة المنطقة',full?.area_fee!=null?M(full.area_fee):opening?LATE:none],
-  ['العنوان',opening&&o.customer_address===undefined&&o.address===undefined?LATE:E((full||o).customer_address||o.address||'لم يُسجل عنوان تفصيلي'),true],
-  // The customer's own account when she confirmed the order in the store; the recipient above may be someone else.
-  (full||o).entry_channel==='customer'?['القناة',channelFlag(full||o)]:null,
-  (full||o).customer_account?['حساب الزبون',person('الزبون',(full||o).customer_account.name,(full||o).customer_account.phone)]:null,
-  full?.map_url?['الموقع',`<a href="${E(full.map_url)}" target="_blank" rel="noopener noreferrer">فتح الخريطة</a>`]:null])}</section>`;
- const exec=`<section class="detail-block"><h3>التنفيذ</h3>${dl([['الكابتن',(full||o).captain?person('الكابتن',(full||o).captain,(full||o).captain_phone):E(lookup(d.captains,o.captain_id,'بلا كابتن'))],
-  ['المستودع',E(full?.warehouse||none)],['المخزون',full?(full.reserved?'محجوز من المستودع':'غير محجوز بعد'):none],['كابتن المنطقة',E(full?.area_captain||none)],
+ const items=full?full.items:x?.items||(o.products?.length?o.products:o.order_items)||[];
+ const first=firstCard(o,d,full,items,opening,unread);
+ const exec=`<section class="detail-block"><h3>تفاصيل التوصيل</h3>${dl([
+  ['المستودع',E(full?.warehouse||none)],['المخزون',full?(full.reserved?'محجوز من المستودع':'غير محجوز بعد'):none],['كابتن المنطقة',E(full?.area_captain||none)],['أجرة المنطقة',full?.area_fee!=null?M(full.area_fee):none],
   full?.assignment_reason?['سبب الإسناد',E(full.assignment_reason),true]:null])}</section>`;
  const team=(full?.member_id||o.membership_id)?`<section class="detail-block"><h3>المسوّقة والفريق</h3>${dl([['المسوّقة',person('المسوّقة',(full||o).marketer,(full||o).marketer_phone)||(full?'—':none)],
   ['الفريق',full?.team_no?`#${E(full.team_no)} · ${E(full.team)} · <bdi>${E(full.team_code)}</bdi>`:none],...[['المشرفة','supervisor'],['مديرة المبيعات','manager'],['النائبة','deputy']].map(([role,key])=>[role,unread?none:person(role,full?.[key]?.name,full?.[key]?.phone)||'—'])])}</section>`:'';
- const lines=full?`<div class="table-scroll"><table class="order-lines"><thead><tr><th>المنتج</th><th>الكمية</th><th>سعر القطعة</th><th>الإجمالي</th><th>سعر المنتج</th><th>حصة المشرفة الإجمالية</th><th>ربح المسوّقة</th><th>حصة المديرة</th><th>حصة نائبة المديرة</th><th>التكلفة</th></tr></thead><tbody>${items.map(i=>`<tr${i.offer&&i.offer.role!=='basket'?' class="offer-line"':''}><td><b>${E(i.name)}</b>${lineOffer(i)}</td><td>${N(i.qty)}${Number(i.returned_qty)?`<small>مرتجع ${N(i.returned_qty)} · باقٍ ${N(i.remaining_qty)}</small>`:''}</td><td>${M(i.unit_price)}${struck(i.offer?.regular_unit_price,i.unit_price)}</td><td><b>${M(i.line_total)}</b></td><td>${i.admin_price!=null?M(i.admin_price):'—'}${i.admin_price!=null?struck(i.offer?.regular_admin_price,i.admin_price):''}</td><td>${i.supervisor_share!=null?M(i.supervisor_share):'—'}${teamDeputyNote(i)}</td><td>${i.marketer_profit!=null?M(i.marketer_profit):'—'}</td><td>${i.manager_share!=null?M(i.manager_share):'—'}</td><td>${i.deputy_share!=null?M(i.deputy_share):'—'}</td><td>${i.cost!=null?M(i.cost):'—'}</td></tr>`).join('')}</tbody></table></div>`
-  :items.map(i=>`<div class="line-item"><div><b>${E(lookup(d.products,i.product_id,i.products?.name||i.name))}</b>${lineOffer(i)}<small>${N(i.qty)} × ${M(i.unit_price)}${i.offer?.regular_unit_price!=null&&Number(i.offer.regular_unit_price)!==Number(i.unit_price)?` · <s>${M(i.offer.regular_unit_price)}</s>`:''}</small></div><strong>${M(Number(i.qty)*Number(i.unit_price))}</strong></div>`).join('')||`<p>${unread?'لم تُقرأ البنود.':'جارٍ قراءة البنود…'}</p>`;
- const b=full?.breakdown,profits=orderProfits(full);
  const personal=o.order_source==='personal_wallet'?`<section class="detail-block"><h3>صاحبة الطلب الشخصي</h3>${dl([['الاسم',E((full||o).buyer_name||'—')],['الدور',E(ROLE[(full||o).buyer_role]||'')],['الفريق',E((full||o).team||'')],['طريقة الدفع','من الرصيد المالي']])}</section>`:'';
- const money=personalReturnHistory(full?.returns)+orderReturnHistory(full?.order_returns)+`<section class="detail-block"><h3>المنتجات والأسعار والنسب</h3>${lines}<div class="line-item"><span>قيمة المنتجات</span><b>${unread&&o.items_total==null?none:M((full||o).items_total??0)}</b></div><div class="line-item"><span>أجرة التوصيل المحفوظة</span><b>${M((full||o).delivery_fee)}</b></div>${full?.offer&&(Number(full.offer.discount)||Number(full.offer.delivery_discount))?`<div class="line-item"><span>عرض الإدارة${full.offer.label?' · '+E(full.offer.label):''}${Number(full.offer.delivery_discount)?' (توصيل مجاني)':''}</span><b>-${M(Number(full.offer.discount)+Number(full.offer.delivery_discount))}</b></div>`:''}${full?.supervisor_voucher&&Number(full.supervisor_voucher.discount)?`<div class="line-item" data-supervisor-voucher><span>قسيمة المشرفة${full.supervisor_voucher.supervisor?' · '+E(full.supervisor_voucher.supervisor):''} <small>من رصيدها، لا تتحملها الشركة</small></span><b>-${M(full.supervisor_voucher.discount)}</b></div>`:''}<div class="line-item total"><b>${o.order_source==='personal_wallet'?'التحصيل النقدي من المستلمة':'المبلغ المطلوب من الزبون'}</b><strong>${M(o.order_source==='personal_wallet'?0:(full||o).total)}</strong></div>
-  ${o.order_source==='personal_wallet'?`<p class="note-pill admin">طلب شخصي · الدفع من الرصيد المالي · الإجمالي ${M((full||o).total)}. أجرة الكابتن تخصم من المستحق عليه للشركة عند التسليم.</p>`:''}
-  ${full?.company_amount!=null?`<div class="line-item order-company-amount"><span>المبلغ الإجمالي للشركة <small>بدون توصيل وربح المسوّقة</small></span><b>${M(full.company_amount)}</b></div>`:''}
-  ${b?`<div class="breakdown">${[['قيمة المنتجات بسعر الإدارة',b.product_value],['التكلفة',b.cost],['حصة المشرفة الإجمالية',b.supervisor]].concat(Number(b.team_deputy)?[['حصة نائبة المشرفة',b.team_deputy],['صافي المشرفة',b.supervisor_net]]:[]).concat([['ربح المسوّقة',b.marketer],['حصة مديرة المبيعات',b.manager],['حصة نائبة المديرة',b.deputy],['صافي الشركة من المنتجات',b.company_net]]).concat(b.offer_discount?[['خصم عرض الإدارة (تتحمله الشركة)',b.offer_discount]]:[]).map(([k,v])=>`<div><span>${E(k)}</span><b>${M(v||0)}</b></div>`).join('')}</div>`:''}</section>`;
+ const returns=personalReturnHistory(full?.returns)+orderReturnHistory(full?.order_returns);
  const pay=(full||o).payment||(o.payment_method?{tsa_managed:o.tsa_managed,tsa_review:o.tsa_review,delivery_mode:o.delivery_mode,door_fee:o.door_fee,area_fee:Number(o.delivery_fee||0)-Number(o.door_fee||0),door_address:o.door_address,method:o.payment_method,status:o.payment_status,paid_at:o.paid_at,changed_at:o.payment_changed_at}:null);
  const payment=pay&&(pay.method!=='cash'||pay.delivery_mode==='door')?paymentBlock(pay):'';
  const eta=etaText((full||o).captain_eta);
@@ -359,11 +388,11 @@ export function orderSections(o,d,x,opening=false,unread=false){
   const facts=`<div class="trace-facts"><span>${icon('warehouse')} ${trace.reserved?.length?'محجوز الآن: '+E(trace.reserved.map(r=>r.product+' × '+r.qty+' في '+r.warehouse).join('، ')):'لا مخزون محجوز الآن'}</span>
    <span>${icon('credit-card')} ${c.counted?'محتسب على الكابتن '+E(c.captain||'')+' بمبلغ '+M(c.owed||0)+' · مستحقه الكلي '+M(c.captain_due||0):'لم يُحتسب على الكابتن بعد (غير مسلّم)'}</span></div>`;
   const log=`<section class="detail-block trace-block"><h3>تتبع الأثر</h3><p class="muted">كل إجراء على الطلب وأثره على المخزون والأرصدة، بالترتيب الزمني. التحصيل من الكابتن مستقل عن التسليم.</p>${facts}<ol class="trace-list">${trace.entries.map(e=>{const [title,sub]=line(e);return `<li class="trace-${e.type}"><span class="activity-dot">${icon(icons[e.type]||'check')}</span><div><b>${E(title)}</b>${e.type==='ledger'?` <b class="amount">${M(e.amount)}</b>`:''}${sub?`<small>${E(sub)}</small>`:''}${e.note?`<p>${E(e.note)}</p>`:''}<small>${date(e.at)}${e.by?' · '+E(e.by):''}</small></div></li>`;}).join('')}</ol></section>`;
-  return {customer,exec,team:team+personal,profits,money:payment+money,notes,requests,ledger:'',log};
+  return {first,notes,returns,log,delivery:payment+exec,team:team+personal,requests,shares:full?orderShares(full,''):''};
  }
  const events=(full?full.events:x?.events);
  const log=`<section class="detail-block"><h3>سجل الطلب</h3>${events?events.map(e=>`<div class="event-row"><span class="activity-dot">${icon('check')}</span><div><b>${E((STATUS_META[e.status]||[e.status])[0]||'تحديث')}</b>${e.note?`<p>${E(e.note)}</p>`:''}<small>${date(e.at||e.created_at)}${e.by?' · '+E(e.by):''}</small></div></div>`).join('')||'<p>لا توجد أحداث مسجلة.</p>':`<p>${unread?'لم يُقرأ السجل.':'جارٍ قراءة السجل…'}</p>`}</section>`;
- return {customer,exec,team:team+personal,profits,money:payment+money,notes,requests,ledger,log};
+ return {first,notes,returns,log,delivery:payment+exec,team:team+personal,requests,shares:full?orderShares(full,ledger):''};
 }
 
 // ---- Spreadsheet export ----

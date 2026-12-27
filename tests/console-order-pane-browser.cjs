@@ -80,7 +80,7 @@ test('the details of an order come in below what is already being read',async t=
   });
   for(const text of ['السابق','التالي','الطلب #158، 3 من 60','ملف الكابتن','ملف المسوّقة','زبون 158','0933000158','المزة، شارع 158'])assert.ok(shown.includes(text),`${text} is there before the details: ${shown}`);
   await page.evaluate(()=>answerDetails());
-  await page.locator('#sheet').getByText('صافي الشركة من المنتجات').waitFor();
+  await page.locator('#sheet .order-shares').waitFor();
   const moved=await page.evaluate(()=>read.map((n,i)=>{const r=n.getBoundingClientRect();return [was[i][0],n.isConnected?Math.hypot(r.x-was[i][1],r.y-was[i][2]):'gone'];}).filter(m=>m[1]!==0));
   assert.deepEqual(moved,[],phone?'phone':'desktop');
  }
@@ -92,7 +92,10 @@ test('five quick presses move five orders, and a late answer never replaces a ne
   const title=n=>sheet.locator('#sheet-title',{hasText:'الطلب #'+n}).waitFor();
   await page.locator(phone?'.order-card':'.orders-table tbody tr').nth(46).click();
   await title(114);
+  // The profits are folded until she opens them, and stay open from one order to the next.
+  await sheet.locator('.order-shares > summary').click();
   await sheet.getByText('صافي الشركة من المنتجات').waitFor();
+  await sheet.evaluate(s=>s.scrollTo(0,0));
   await page.evaluate(()=>{window.serverDelay=700;});
   await still(page);
   const next=await sheet.locator('.nc-sequence button').last().boundingBox();

@@ -47,11 +47,13 @@ withConsole(async open=>{
   await sheet.getByText('مستودع المزة').first().waitFor({timeout:3000}).catch(()=>assert.fail(name+'read again by itself once the connection is back'));
 
   // ---- a decision leaves the record where it was being read, and the focus on the button that took it ----
-  const press=async label=>{const b=sheet.getByRole('button',{name:label,exact:true}).first();await b.scrollIntoViewIfNeeded();await b.click();await confirm.locator('textarea').fill('بعد العصر');},place=()=>sheet.evaluate(s=>s.scrollTop);
+  // Beside the list the actions stand in the page; on a phone they are behind «إجراءات أخرى» in its bar, wherever she reads.
+  const desk=viewport.width>760;
+  const press=async label=>{const b=(desk?sheet:page.locator('#order-more')).getByRole('button',{name:label,exact:true}).first();if(!desk){await sheet.evaluate(s=>s.scrollTo(0,400));await sheet.getByRole('button',{name:'إجراءات أخرى'}).click();}await b.scrollIntoViewIfNeeded();await b.click();await confirm.locator('textarea').fill('بعد العصر');},place=()=>sheet.evaluate(s=>s.scrollTop);
   await press('كتابة ملاحظة');const before=await place();assert.ok(before>100,name+'the actions stand further down: '+before);
   await confirm.locator('[data-action=confirm-yes]').click();await settle();await sheet.getByText('ملاحظة الطلب:').waitFor();
   assert.ok(Math.abs(await place()-before)<140,name+'it did not jump to the top: '+before+' → '+await place());
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.value||document.activeElement.className),id(41)+':note:',name+'the focus is back on the action');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.value||document.activeElement.className),desk?id(41)+':note:':id(41),name+'the focus is back on the action');
 
   // ---- the answer of a decision is lost: once its question is closed, the order is what the server says ----
   lost=true;await press('إلغاء الطلب');await confirm.locator('[data-action=confirm-yes]').click();await settle();

@@ -37,13 +37,15 @@ withConsole(async open=>{
   };
   const back=async()=>{down=false;await again.click();await settle();await read.waitFor();assert.equal(await said.count(),0);};
   const close=async()=>{await sheet.locator('[data-action=record-back],[data-action=close]').locator('visible=true').first().click();await page.waitForTimeout(300);};
+  // On a phone the other actions of an order stand behind one button.
+  const decision=async()=>{if(!desk)await sheet.getByRole('button',{name:'إجراءات أخرى'}).click();await (desk?sheet.locator('[data-action=order-act]'):page.locator('#order-more .contact-choice')).locator('visible=true').first().click();};
   await go('orders');await refresh();
 
   // ---- An order: its assignment, and every other decision in it.
   down=true;await refresh();
   await seen('[data-action=order][data-value="'+id(41)+'"]').click();await settle();
   await sheet.locator('[data-action=assign]').locator('visible=true').first().click();await waits('the assignment');assert.equal(await confirm.evaluate(d=>d.open),false);
-  await sheet.locator('[data-action=order-act]').locator('visible=true').first().click();await waits('a decision of the order');assert.equal(await confirm.evaluate(d=>d.open),false);
+  await decision();await waits('a decision of the order');assert.equal(await confirm.evaluate(d=>d.open),false);
   // Still no answer: it says so again, and nothing is lost.
   await again.click();await settle();await waits('a refresh that failed again');
   await back();await sheet.locator('[data-action=assign]').locator('visible=true').first().click();await confirm.getByText('إسناد الطلب #41').waitFor();await confirm.locator('[data-action=confirm-no]').click();await close();
