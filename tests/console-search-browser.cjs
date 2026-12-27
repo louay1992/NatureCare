@@ -111,6 +111,9 @@ test('until the server answers nothing is «not found», and when it cannot the 
  // With something found on this page already, a failure is said under it.
  await ask(page,'زبون 160');await asked(6);await page.evaluate(()=>failed(Error('x')));
  await box.getByText('بعض مصادر البحث غير متاحة حاليًا.').waitFor();assert.ok(await line(page,160).isVisible());
+ // No more of them than the server will bring, so that nothing under the finger goes away when it answers.
+ await ask(page,'زبون');await asked(7);await line(page,160).waitFor();
+ assert.deepEqual(await orders(page),['160','159','158','157','156','155']);assert.ok(await box.getByRole('button',{name:/كل الطلبات المطابقة/}).isVisible());
 });
 
 test('six orders are the most it shows, and the rest are one press away in the orders',async t=>{
@@ -177,14 +180,18 @@ for(const {name,field,row,typed,rpc,answer,start,older} of LISTS)test('what is p
 });
 
 test('a number pasted with its spaces reads from its + to its end in the field',async t=>{
- const page=await open(t,'orders',{setup:()=>{window.replies={admin_search:()=>({orders:[],products:[],people:[],teams:[]})};}});
- const inTheField=async field=>{
+ const page=await open(t,'orders'),box=page.locator('[data-order-filter="search"]'),copy=page.locator('#field-copy');await box.waitFor();
+ for(const field of [box,page.locator('#global-search')]){
+  if(field!==box)await ask(page,'');
+  // A copy in the same place: the list draws its own field again when an answer comes.
+  await field.evaluate(el=>{document.querySelector('#field-copy')?.remove();const copy=el.cloneNode();for(const {name} of [...copy.attributes])if(name.startsWith('data-'))copy.removeAttribute(name);
+   copy.id='field-copy';copy.style.cssText='position:fixed;top:0;left:0;width:260px;height:44px;z-index:9;transition:none';el.closest('#main,#command').append(copy);});
+  const seen=async text=>{await copy.evaluate((el,text)=>{el.value=text;},text);return copy.screenshot({animations:'disabled'});};
   // The same number inside marks that say «left to right» is how it must look.
-  await field.fill(PHONES[1]);const right=await field.screenshot();await field.fill(PHONES[0]);assert.ok(right.equals(await field.screenshot()),'as it was pasted');
-  await field.fill('هبة قاسم');assert.equal(await field.evaluate(el=>getComputedStyle(el).textAlign),'right');
- };
- const box=page.locator('[data-order-filter="search"]');await box.waitFor();await inTheField(box);
- await ask(page,'');await inTheField(page.locator('#global-search'));
+  const right=await seen(PHONES[1]);assert.ok(right.equals(await seen(PHONES[1])),'the picture itself holds still');
+  assert.ok(right.equals(await seen(PHONES[0])),'as it was pasted');assert.ok(!right.equals(await seen('933 000 005')));
+  assert.equal(await field.evaluate(el=>getComputedStyle(el).textAlign),'right');
+ }
 });
 
 test('«#5» in a list of people is nobody, not everyone whose phone holds a 5',async t=>{

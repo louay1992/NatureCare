@@ -2943,7 +2943,10 @@ function renderSearch(){
  const asked=askedNumber(searchQuery),sections=sectionResults(searchQuery,state.routes||ROUTES),commands=commandResults(searchQuery,mayStart);
  const known=searchResults(state.data,asked??searchQuery),found=serverResults(known),answered=found.some(r=>r.type==='order');
  // Only the server knows whether an order is postponed: its orders take the place of what this page knew, once they are here.
- const local=[...sections,...commands,...rankNumber(known.filter(r=>r.type!=='order'||!answered).map(r=>r.order?orderResult(r.order):r),searchQuery)];
+ // Until then no more of them are shown than it can bring, so that no line goes away under the finger. «#15» is one order: here
+ // it lists the numbers that begin so, all of them, because the orders themselves would open on the 15 alone.
+ const near=rankNumber(known.map(r=>r.order?orderResult(r.order):r),searchQuery),held=answered?[]:near.filter(r=>r.type==='order'),shown=asked?held:held.slice(0,SEARCH_ORDERS);
+ const local=[...sections,...commands,...near.filter(r=>r.type!=='order'||shown.includes(r)),...orderResults([],held.length>shown.length)];
  const groups=groupSearch(local,rankNumber(found,searchQuery),canRead,orderIntent());
  const box=$('search-results'),at=box.contains(document.activeElement)?document.activeElement:null,active=at&&(at.dataset.value||at.closest('.search-row')?.querySelector('button').dataset.value),call=at?.matches('a');
  // Nothing is «not found» before the server has answered, nor when it could not.
