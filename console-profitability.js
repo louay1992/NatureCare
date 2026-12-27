@@ -1,5 +1,5 @@
 import {arabicError,createLeaveGuard,tellForm,withBusy} from './console-feedback.js';
-import {escapeHTML as E, number as N, resultTone, amount, longDate, dayKey, counted} from './console-model.js';
+import {escapeHTML as E, number as N, resultTone, amount, share, longDate, dayKey, counted} from './console-model.js';
 import {button,empty,icon,panelHead} from './console-views.js';
 import {excelReport} from './console-excel.js';
 
@@ -9,6 +9,9 @@ const COSTS={packaging:'تغليف وتجهيز',marketing:'تسويق',operatin
 export const profitabilityDefaults=()=>({from:dayKey().slice(0,7)+'-01',to:dayKey(),date_basis:'delivered',search:'',product:'',category:'',province:'',area:'',warehouse:'',captain:'',team:'',source:'',fulfillment:'',offer:'',returns:'',funding:'',quality:'',profit:'',sort:'profit_desc'});
 const option=(id,label,v)=>`<option value="${E(id)}"${String(id)===String(v)?' selected':''}>${E(label)}</option>`;
 const cash=(v,c,as)=>v==null?'<span class="profit-unknown">غير مكتمل</span>':amount(v,c,as);
+// A margin of a few pieces says nothing («-2,940.8%» of five of them): it waits for ten, and its title says why.
+const MARGIN_PIECES=10;
+const margin=v=>share(v.margin,{base:v.qty,least:MARGIN_PIECES,why:`المبيعات قليلة: ${counted(v.qty||0,'قطعة')} فقط. تُحسب النسبة من ${counted(MARGIN_PIECES,'قطعة')} فأكثر.`});
 // A result (what is left of the money): a loss in red with its minus, a profit in green, zero as any other number.
 const result=(v,c)=>cash(v,c,{kind:'money-result',tone:resultTone(v)});
 const select=(key,label,values,current)=>`<label>${label}<select name="${key}">${option('','الكل',current)}${values.map(v=>option(v.id,v.name,current)).join('')}</select></label>`;
@@ -38,7 +41,7 @@ function filters(m){
 }
 function productTable(m){
  const r=m.result,c=r.currency;
- return `<section class="panel profit-products${m.showColumns?' profit-all-columns':''}">${panelHead('ربحية المنتجات',`${counted(r.total,'منتج')} · المجاميع تشمل جميع النتائج المطابقة`)}${button(m.showColumns?'إخفاء التفاصيل المالية':'عرض التفاصيل المالية','pf-columns','','secondary')}${r.rows.length?table(['#','المنتج','النتيجة','الهامش','صافي القطع','مجاني','مرتجع','إيراد الشركة','تكلفة البضاعة','غير مستردة','حصص القيادة','دعم التوصيل','الاستثمار','مصاريف منسوبة'],r.rows.map((v,i)=>row([N(m.offset+i+1),`<button class="profit-product" type="button" data-pf="product" data-id="${E(v.id)}">${E(v.name)}</button>${v.missing?'<small class="profit-warning">بيانات تاريخية ناقصة</small>':''}`,result(v.profit,c),v.margin==null?'—':E(N(v.margin))+'%',N(v.qty),N(v.free_qty),N(v.returned_qty),cash(v.revenue,c),cash(v.cost,c),cash(v.unrecovered_cost,c),cash(v.leadership,c),cash(v.delivery_support,c),cash(v.investment,c),cash(v.expenses,c)]))):empty('لا توجد نتائج مطابقة','يلزم تغيير الفترة أو أحد الفلاتر.')}
+ return `<section class="panel profit-products${m.showColumns?' profit-all-columns':''}">${panelHead('ربحية المنتجات',`${counted(r.total,'منتج')} · المجاميع تشمل جميع النتائج المطابقة`)}${button(m.showColumns?'إخفاء التفاصيل المالية':'عرض التفاصيل المالية','pf-columns','','secondary')}${r.rows.length?table(['#','المنتج','النتيجة','الهامش','صافي القطع','مجاني','مرتجع','إيراد الشركة','تكلفة البضاعة','غير مستردة','حصص القيادة','دعم التوصيل','الاستثمار','مصاريف منسوبة'],r.rows.map((v,i)=>row([N(m.offset+i+1),`<button class="profit-product" type="button" data-pf="product" data-id="${E(v.id)}">${E(v.name)}</button>${v.missing?'<small class="profit-warning">بيانات تاريخية ناقصة</small>':''}`,result(v.profit,c),margin(v),N(v.qty),N(v.free_qty),N(v.returned_qty),cash(v.revenue,c),cash(v.cost,c),cash(v.unrecovered_cost,c),cash(v.leadership,c),cash(v.delivery_support,c),cash(v.investment,c),cash(v.expenses,c)]))):empty('لا توجد نتائج مطابقة','يلزم تغيير الفترة أو أحد الفلاتر.')}
  <nav class="profit-pager" aria-label="صفحات المنتجات">${button('السابقة','pf-prev','','secondary')}<span>صفحة ${N(m.offset/PAGE+1)}</span>${button('التالية','pf-next','','secondary')}</nav></section>`;
 }
 function overview(m){
@@ -108,7 +111,7 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
    const headers=['المنتج','صافي القطع','المجاني','المرتجع','إيراد الشركة','التكلفة','تكلفة غير مستردة','حصص القيادة','دعم التوصيل','الاستثمار','مصاريف منسوبة','النتيجة','الهامش %'];
    const keys=['name','qty','free_qty','returned_qty','revenue','cost','unrecovered_cost','leadership','delivery_support','investment','expenses','profit','margin'];
    const meta=`ربحية المنتجات · ${r.currency} · ${model.filters.from||'البداية'} إلى ${model.filters.to||'اليوم'} · ${model.filters.date_basis==='created'?'تاريخ الإنشاء':'تاريخ التسليم'} · نتيجة مؤقتة`;
-   if(print){popup.document.documentElement.lang='ar';popup.document.documentElement.dir='rtl';popup.document.title='NatureCare · ربحية المنتجات';popup.document.head.innerHTML='<meta charset="utf-8"><style>@font-face{font-family:NCArabic;src:url("'+location.origin+'/console-assets/arabic-regular.ttf")}body{font-family:NCArabic,Arial;line-height:1.6}table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:1px solid #bbb;padding:5px;text-align:right}thead{display:table-header-group}@page{size:A4 landscape;margin:12mm}tr{break-inside:avoid}</style>';popup.document.body.innerHTML=`<h1>NatureCare · ربحية المنتجات</h1><p>${E(meta)}</p><p>${E(filterDescription(model.filters,model.options))}</p>${table(headers,r.rows.map(v=>row(keys.map(k=>E(v[k]??'غير مكتمل')))))}<p>مصاريف غير موزعة: ${cash(r.unallocated,r.currency)}</p>`;await popup.document.fonts.ready;if(seq!==request||!host?.isConnected){popup.close();return;}popup.focus();popup.print();}
+   if(print){popup.document.documentElement.lang='ar';popup.document.documentElement.dir='rtl';popup.document.title='NatureCare · ربحية المنتجات';popup.document.head.innerHTML='<meta charset="utf-8"><style>@font-face{font-family:NCArabic;src:url("'+location.origin+'/console-assets/arabic-regular.ttf")}body{font-family:NCArabic,Arial;line-height:1.6}table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:1px solid #bbb;padding:5px;text-align:right}thead{display:table-header-group}@page{size:A4 landscape;margin:12mm}tr{break-inside:avoid}</style>';popup.document.body.innerHTML=`<h1>NatureCare · ربحية المنتجات</h1><p>${E(meta)}</p><p>${E(filterDescription(model.filters,model.options))}</p>${table(headers,r.rows.map(v=>row(keys.map(k=>k==='name'?E(v.name):k==='margin'?margin(v):v[k]==null?'غير مكتمل':E(N(v[k]))))))}<p>مصاريف غير موزعة: ${cash(r.unallocated,r.currency)}</p>`;await popup.document.fonts.ready;if(seq!==request||!host?.isConnected){popup.close();return;}popup.focus();popup.print();}
    else{
     const bytes=await excelReport('profit',r,headers,keys,meta,filterDescription(model.filters,model.options));
     if(filtersSnapshot!==JSON.stringify(model.filters))return;
@@ -168,7 +171,7 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
 
 export async function buildProfitWorkbook(Excel,r,headers,keys,meta,description){
     const book=new Excel.Workbook(),sheet=book.addWorksheet('ربحية المنتجات',{views:[{rightToLeft:true,state:'frozen',ySplit:3}]});
-    sheet.addRow([meta]);sheet.addRow(['الفلاتر',description]);sheet.addRow(headers);r.rows.forEach(v=>sheet.addRow(keys.map(k=>v[k]==null?null:typeof v[k]==='string'?v[k]:Number(v[k]))));
+    sheet.addRow([meta]);sheet.addRow(['الفلاتر',description]);sheet.addRow(headers);r.rows.forEach(v=>sheet.addRow(keys.map(k=>v[k]==null?null:k==='margin'&&Number(v.qty)<MARGIN_PIECES?'—':typeof v[k]==='string'?v[k]:Number(v[k]))));
     sheet.autoFilter={from:{row:3,column:1},to:{row:3,column:headers.length}};sheet.columns.forEach((v,i)=>{v.width=i===0?36:20;});sheet.getRow(3).font={bold:true};
     const summary=book.addWorksheet('التعريفات والمجاميع',{views:[{rightToLeft:true}]});Object.entries(r.totals).forEach(([k,v])=>summary.addRow([({products:'عدد المنتجات',qty:'صافي القطع',free_qty:'قطع مجانية',returned_qty:'مرتجع',revenue:'صافي الإيراد',cost:'التكلفة',unrecovered_cost:'تكلفة غير مستردة',leadership:'حصص القيادة',delivery_support:'دعم التوصيل',investment:'استحقاق الاستثمار',investment_paid:'الموزع من الاستثمار',expenses:'مصاريف منسوبة',missing:'بنود ناقصة',disputes:'استحقاقات متنازع عليها',line_discount:'خصومات البنود',order_discount:'خصم الفاتورة',profit:'النتيجة'})[k]||k,v]));summary.addRow(['مصاريف غير موزعة',r.unallocated]);r.coverage.warnings.forEach(w=>summary.addRow([w]));
     return book.xlsx.writeBuffer();
