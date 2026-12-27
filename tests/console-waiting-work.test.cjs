@@ -166,6 +166,16 @@ test('the home counts the work that waits, and each number opens exactly its lis
    assert.equal((await one(`select admin_shipping_orders('{"waiting":""}')`)).total,8);
   });
 
+  // Red step, run against 9bf7526c before the fix: 16 calls instead of 10, one for every order and not only the open ones.
+  await t.test('the shipping list never runs the waiting rule on a closed order',async()=>{
+   // The closed ones are all the shipping orders ever made, and a closed order waits for nothing.
+   await db.exec("reset role;set track_functions='all';begin");
+   await as(admin);await one(`select admin_shipping_orders('{"waiting":"due"}')`);await db.exec('reset role');
+   const calls=await one("select calls::int from pg_stat_xact_user_functions where funcname='shipping_waits'");
+   await db.exec('commit;reset track_functions');
+   assert.equal(calls,10,'five open orders, for the number and for the page');
+  });
+
   await t.test('telecom and Sham Cash: for the owner after the second step only',async()=>{
    await as(owner);
    const w=await waiting();
