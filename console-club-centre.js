@@ -337,22 +337,28 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       default: return V.devices(st);
     }
   }
-  // What is typed in a form of the page outlives a repaint: another form was saved, a filter changed, the page was read again.
+  // What is typed in a form of the page outlives a repaint: another form was saved, the page was read again, or a prize request
+  // closed because another one opened. It goes once its form is saved, left on purpose, or has nothing to decide any more.
+  const written = new Map();
   const formKey = (f) => ["programmeForm", "tier", "claim"].map((k) => f.dataset[k]).join("|");
   const pageForms = () => [...body.querySelectorAll("form[data-unsaved]")];
-  const typedForms = () => new Map(pageForms().filter((f) => leaveGuard.dirty(f)).map((f) => [formKey(f), [...new FormData(f)]]));
-  function restoreForms(typed) {
-    for (const form of pageForms()) for (const [name, value] of typed.get(formKey(form)) ?? []) {
+  function holdForms() {
+    for (const f of pageForms()) if (leaveGuard.dirty(f)) written.set(formKey(f), [...new FormData(f)]); else written.delete(formKey(f));
+    for (const key of written.keys()) { const id = key.split("|")[2]; if (id && !(st.programme?.claims ?? []).some((c) => c.id === id && c.state === "pending")) written.delete(key); }
+  }
+  function restoreForms() {
+    for (const form of pageForms()) for (const [name, value] of written.get(formKey(form)) ?? []) {
       const field = form.elements.namedItem(name);
       if (field) { field.value = value; leaveGuard.typed(form); }
     }
   }
   function paint({ enter = false, dir = "fwd" } = {}) {
-    const typed = typedForms(), active = document.activeElement, key = body.contains(active) ? focusKey(active) : null;
+    holdForms();
+    const active = document.activeElement, key = body.contains(active) ? focusKey(active) : null;
     const pos = key && active && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : null;
     body.dataset.section = st.section;
     body.innerHTML = (st.section !== "design-studio" && st.refreshError && st.core === "ready" ? `<p class="club-banner warn" role="alert">${icon("warning-circle")}<span class="grow">تعذّر التحديث · هذه آخر أرقام محمّلة</span><button type="button" class="button text" data-club-act="refresh">إعادة المحاولة</button></p>` : "") + sectionHTML();
-    restoreForms(typed);
+    restoreForms();
     if (enter && !reduced()) { body.classList.remove("is-entering"); body.dataset.dir = dir; void body.offsetWidth; body.classList.add("is-entering"); }
     st.store.animate = false;
     const studioHost = body.querySelector("[data-studio-host]");
@@ -956,7 +962,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       if (kind === "reward-wheel") return await saveRewardWheel(form, submit);
       if (kind === "club_claim") {
         const claim = (st.programme?.claims ?? []).find((c) => c.id === form.dataset.claim);
-        if(claim?.kind==="voucher"){busy(true,submit);await api.decideVoucher(claim.id,submit?.value==="approve",value("note"));settle(claim.id);await closeDrawer(true);await reload();toast("تم حفظ قرار القسيمة.");return;}
+        if(claim?.kind==="voucher"){busy(true,submit);await api.decideVoucher(claim.id,submit?.value==="approve",value("note"));settle(claim.id);leaveGuard.saved(form);await closeDrawer(true);await reload();toast("تم حفظ قرار القسيمة.");return;}
         const args = { p_claim: form.dataset.claim, p_revision: Number(form.dataset.revision), p_action: submit?.value, p_captain: value("captain") || null, p_note: value("note") };
         if (args.p_action === "prepare" && !args.p_captain) return fieldError(form, "captain", "اختاري الكابتن الذي يجهّز الجائزة.");
         if (args.p_action === "cancel" || args.p_action === "returned") {
@@ -1102,10 +1108,10 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     reload: () => st.section === "design-studio" ? studio.refresh({ background: true }) : reload(),
     get section() { return st.section; },
     get busy() { return saving; },
-    // A design that waits in the page: another section keeps it, only closing the page loses it.
-    get draft() { return studio.dirty; },
+    // A design, or a prize request that closed with typed text: they wait here, only closing the page loses them.
+    get draft() { return studio.dirty || written.size > 0; },
     // The person went to another section: whatever was open here closes, already asked about.
-    leave() { if (st.wizard) { closeWizard(); setDirty(false); paint(); } if (confirmBox.open) confirmBox.querySelector("[data-answer=no]")?.click(); void closeDrawer(true); },
+    leave() { holdForms(); if (st.wizard) { closeWizard(); setDirty(false); paint(); } if (confirmBox.open) confirmBox.querySelector("[data-answer=no]")?.click(); void closeDrawer(true); },
     destroy() { unguard(); st.wizard?.destroy(); if (drawer.open) drawer.close(); if (confirmBox.open) confirmBox.close(); overlay.remove(); root.remove(); },
   };
 }

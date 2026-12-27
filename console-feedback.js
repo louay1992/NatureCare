@@ -368,10 +368,10 @@ export function createLeaveGuard(confirm=async()=>true){
    dialog.close=value=>{own=dialog.open;shut.call(dialog,value);};
    const leave=away||(async()=>{if(busy()||!await guard.ask(scope))return false;close();return true;});
    dialog.addEventListener('cancel',e=>{
-   if(e.target!==dialog)return;e.preventDefault();
-   // One that cannot be refused closes the window now: with typed text it comes back (below), and a question would open behind it.
-   if(!busy()&&(e.cancelable||!guard.dirty(scope)))void leave();
-  });
+    if(e.target!==dialog)return;e.preventDefault();
+    // One that cannot be refused closes the window now: with typed text it comes back (below), and a question would open behind it.
+    if(!busy()&&(e.cancelable||!guard.dirty(scope)))void leave();
+   });
    // The browser lets a page refuse Escape (or Back on a phone) only once between two presses, then closes the window
    // whatever the page says. With typed text, or while it saves, the window comes back as it was.
    dialog.addEventListener('close',e=>{

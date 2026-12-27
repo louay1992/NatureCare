@@ -5,10 +5,12 @@ const {withConsole}=require('./console-real-client.cjs');
 
 const tiers=[1,2,3].map(id=>({id,title:'مستوى '+id,threshold:(id-1)*100,benefits:''}));
 
+const claims=[1,2].map(n=>({id:'claim'+n,request_no:n,reward_name:'علبة هدايا',marketer:'سارة',recipient_name:'',state:'pending',stage:'pending',kind:'gift',cost:100,revision:0,address:'',created_at:'2026-12-20T10:00:00Z'}));
+
 withConsole(async open=>{
  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   const {page,context,mode,faults,settle}=await open({viewport}),name=viewport.width+': ';
-  mode.answers.admin_marketer_programme={club_schema:1,claims:[],tiers,campaigns:[],collections:[],voucher_schema:1,voucher_metrics:{},vouchers:[],settings:{level_days:30,validity_days:null}};
+  mode.answers.admin_marketer_programme={club_schema:1,claims,tiers,campaigns:[],collections:[],voucher_schema:1,voucher_metrics:{},vouchers:[],settings:{level_days:30,validity_days:null}};
   mode.answers.admin_design_studio={edit:true,approve:true,campaigns:[],samples:[],offers:[]};
   const confirm=page.locator('#confirm'),asked=()=>confirm.evaluate(d=>d.open);
   const answer=async text=>{await confirm.getByText('مغادرة التعديل؟').waitFor({timeout:3000});await confirm.getByRole('button',{name:text,exact:true}).click();await page.waitForTimeout(80);};
@@ -45,6 +47,14 @@ withConsole(async open=>{
   assert.equal(await offer.inputValue(),'عرض الشتاء');
   const question=page.locator('.club-confirm');if(!await question.evaluate(d=>d.open))await panel.locator('[data-club-close]').first().click();
   await question.locator('[data-answer=yes]').click();await panel.waitFor({state:'hidden'});assert.equal(await warns(),false);
+
+  // A prize request: its panel closes when another one opens. What was typed waits in it, and closing the page warns.
+  await section('claims');const open1=async n=>page.locator('[data-club-act=toggle-claim][data-id=claim'+n+']').click(),address=n=>page.locator('form[data-claim=claim'+n+'] [name=recipient_address]');
+  await open1(1);await address(1).fill('المزة، شارع 7');await open1(2);await address(2).waitFor();assert.equal(await address(1).count(),0);
+  assert.equal(await warns(),true,name+'a closed request with typed text');
+  await open1(1);assert.equal(await address(1).inputValue(),'المزة، شارع 7',name+'the text is back with its request');
+  await section('store');await answer('مغادرة');await panel.waitFor({state:'attached'});assert.equal(await warns(),false,name+'left on purpose');
+  await section('claims');if(!await address(1).count())await open1(1);assert.equal(await address(1).inputValue(),'',name+'and gone');
 
   // The design studio keeps its draft while the page is open: another section asks nothing, closing the page warns.
   await section('design-studio');const design=page.locator('.ds form [name=title]');await design.waitFor();assert.equal(await warns(),false);
