@@ -34,3 +34,6 @@ function build(root) {
   }
 }
 module.exports = build;
+
+// CI can check a clean install before Metro has exported any platform.
+if (require.main === module) build(path.resolve(__dirname, ".."));
