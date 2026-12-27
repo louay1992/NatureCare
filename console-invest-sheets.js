@@ -207,7 +207,8 @@ export function statementSheet(st, {notice = '', offset = 0} = {}) {
   const u = st.user || {}, cur = st.currency, rows = st.rows || [], total = Number(st.total ?? rows.length), to = offset + rows.length;
   const row = e => `<tr>${cell('الحركة', `<b>${E(e.title || e.kind || '—')}</b><small>${code(e.reference)} · ${date(e.at)}</small>${e.note ? `<small class="inv-wrap">${E(e.note)}</small>` : ''}`)}
     ${cell('المبلغ', `<span class="inv-signed ${e.direction === 'in' ? 'in' : 'out'}"><bdi>${change(e.direction === 'in' ? e.amount : -e.amount)}</bdi></span>`, 'inv-end')}${cell('الرصيد قبل ← بعد', `<span class="inv-move"><bdi>${N(e.before)}</bdi>${icon('arrow-left')}<bdi>${N(e.after)}</bdi></span>`, 'inv-end')}</tr>`;
-  return `${sheetHead('كشف محفظة الاستثمار', (u.name || '') + (u.phone ? ' · ' + u.phone : ''))}<div class="sheet-body inv-sheet">${notice ? `<p class="inv-note calm inv-stale" role="status">${icon('check-circle')}<span>${E(notice)}</span></p>` : ''}
+  return `${sheetHead('كشف محفظة الاستثمار', u.name || '')}<div class="sheet-body inv-sheet">${notice ? `<p class="inv-note calm inv-stale" role="status">${icon('check-circle')}<span>${E(notice)}</span></p>` : ''}
+   ${u.phone ? facts([['الموبايل', contactLine(u.phone, u.name || '')]]) : ''}
    ${walletFigures(st.wallet, cur)}
    ${block('الحركات', rows.length ? table(['الحركة', 'المبلغ', 'الرصيد قبل ← بعد'], rows.map(row), 'compact') : '<p class="inv-quiet">لا حركات في هذه المحفظة بعد.</p>')}
    ${total > rows.length ? `<footer class="inv-pager"><span>عرض <bdi>${N(offset + 1)}–${N(to)}</bdi> من <bdi>${N(total)}</bdi></span><div class="button-row"><button type="button" class="button secondary" data-action="inv-statement-page" data-value="prev"${offset ? '' : ' disabled'}><span>الأحدث</span></button><button type="button" class="button secondary" data-action="inv-statement-page" data-value="next"${to < total ? '' : ' disabled'}><span>الأقدم</span></button></div></footer>` : ''}

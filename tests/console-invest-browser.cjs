@@ -373,6 +373,7 @@ test('wallet statement: a correction entry is signed, needs a reason, and the st
  await shot('11-wallets');
  await body.locator('tr',{hasText:'0933000031'}).getByRole('button',{name:'الكشف'}).click();
  assert.ok(await arrived(sheet.getByText('تحويل من الرصيد المالي')),'the statement opens');
+ assert.equal(await sheet.getByRole('link',{name:'اتصال بـ <b>ريم</b>',exact:true}).getAttribute('href'),'tel:+963933000031','her number is one press away');
  const reads=(await calls('invest_admin_statement')).length;
  await sheet.getByRole('button',{name:'قيد تصحيح'}).click();
  await adjust.locator('[name=direction][value=debit]').check();
