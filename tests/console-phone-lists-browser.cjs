@@ -195,6 +195,10 @@ telecom:{answers:TELECOM,record:'.tc-results .record-card',count:50,async more(p
  'telecom-entries':{route:'telecom',answers:TELECOM,async open(page,settle){await page.locator('[data-tc="tab"][data-i="entries"]').click();await settle();},record:'.tc-results .record-card',count:50},
  exchanges:{route:'orders',answers:EXCHANGES,async open(page,settle){await page.locator('[data-action="exchanges"]').first().evaluate(b=>b.click());await page.locator('#exchange-desk .ex-case').first().waitFor();await settle();},
   record:'#exchange-desk .ex-case',count:40,filters:'exchange-filters',fields:3,bar:false,async more(page){
+  // A wrong range is answered in the window that hides the page, and the keyboard stands on the date.
+  await form.locator('[name="from"]').fill('2026-12-20');await form.locator('[name="to"]').fill('2026-12-01');await form.locator('.tc-primary').click();
+  const wrong=form.getByRole('alert');assert.ok(await wrong.count()&&await wrong.isVisible(),'the message is not behind the filters');assert.equal(await wrong.innerText(),'تاريخ البداية بعد النهاية.');
+  assert.equal(await page.evaluate(()=>document.activeElement.name),'from');for(const name of ['from','to'])await form.locator(`[name="${name}"]`).fill('');
   const text=await page.locator('#exchange-desk .ex-case').first().innerText();
   for(const fact of ['EX-77','#41','ريم أحمد','كريم الترطيب × 2','شحن','وصول منتج خاطئ','المهلة','المتابعة'])assert.ok(text.includes(fact),'a case says '+fact+': '+text);}},
 followups:{answers:OPS,record:'[data-ops-followup]',count:20},
