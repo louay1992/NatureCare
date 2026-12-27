@@ -1,0 +1,152 @@
+name: Verify the signed Captain 4.1.8 APK
+on:
+  push:
+    branches: ['verify/captain-418-signed']
+    paths: ['captain-public-signature.json', '.github/workflows/captain-418-upgrade.yml', 'restore-captain.py']
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  verify:
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == '137d253c1421f55d3661a21112ab31d8615e9e9e'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 31, 33, 34, 35]
+    env:
+      CERT: a4e18905a53de6c77fa238cfbbc238589655928694e51614102b81ad67ad6b62
+      PACKAGE: net.naturecare.delivery.captain
+      APK: Delivery-Captain-4.1.8.apk
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Recover the exact signed file from the tested APK and its public signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/pulls/609" --jq 'select(.merged==true and .base.ref=="main" and .head.sha=="6feb81a823c3f5d144c7840172340ec1dc80c6d8") | .merge_commit_sha')" = 137d253c1421f55d3661a21112ab31d8615e9e9e
+          test "$(gh api "$repo/git/commits/137d253c1421f55d3661a21112ab31d8615e9e9e" --jq .tree.sha)" = 3805decadf92af8896bfa802983a24c24accbe3e
+          test "$(gh api "$repo/actions/runs/52059465096" --jq 'select(.conclusion=="success" and .event=="pull_request" and .path==".github/workflows/captain-native.yml") | .head_sha')" = 6feb81a823c3f5d144c7840172340ec1dc80c6d8
+          test "$(gh api "$repo/actions/runs/52059464865" --jq 'select(.conclusion=="success" and .event=="pull_request" and .path==".github/workflows/captain-transfer-acceptance.yml") | .head_sha')" = 6feb81a823c3f5d144c7840172340ec1dc80c6d8
+          gh run download 52059465096 -R "$GITHUB_REPOSITORY" -n NatureCare-Captain-Production-Candidate-Unsigned -D candidate
+          test "$(cat candidate/SOURCE_COMMIT.txt)" = 54c4f1768b2b3123d48d177e841509e1f16e491e
+          test "$(cat candidate/APP_SOURCE_COMMIT.txt)" = 6feb81a823c3f5d144c7840172340ec1dc80c6d8
+          test "$(cat candidate/SOURCE_TREE.txt)" = 3805decadf92af8896bfa802983a24c24accbe3e
+          echo '2a9718269a545028cfac2e1c039e80221ca0ecf8ddeb30f41528fb3f0c528a93  candidate/NatureCare-Captain-4.1.8-UNSIGNED.apk' | sha256sum -c -
+          python3 restore-captain.py
+          echo '858f59e2cb65603a09b735af7e81b730e2b7cd5ed384d12751e199b746a72527  Delivery-Captain-4.1.8.apk' | sha256sum -c -
+          gh release download captain-v4.1.7 -R "$GITHUB_REPOSITORY" --pattern Delivery-Captain-4.1.7.apk --output previous.apk
+          echo '893aa5324bacf9e045c89b3adb1203dc86fac71af6b6afb3a3ad7d1a103e1051  previous.apk' | sha256sum -c -
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: 'platform-tools build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Check both certificates, package, version and alignment
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          for file in previous.apk "$APK"; do
+            "$tools/apksigner" verify --verbose --print-certs "$file" > "$file.cert"
+            test "$(grep -m1 'certificate SHA-256 digest' "$file.cert" | awk '{print $NF}')" = "$CERT"
+            grep -q '^Verified using v2 scheme .*: true$' "$file.cert"
+            grep -q '^Verified using v3 scheme .*: true$' "$file.cert"
+            grep -q '^Number of signers: 1$' "$file.cert"
+            "$tools/aapt2" dump badging "$file" > "$file.info"
+          done
+          grep -F "package: name='$PACKAGE' versionCode='40107' versionName='4.1.7'" previous.apk.info
+          grep -F "package: name='$PACKAGE' versionCode='40108' versionName='4.1.8'" "$APK.info"
+          "$tools/zipalign" -c -P 16 4 "$APK"
+      - name: Start Android API ${{ matrix.api }}
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin"
+          if [[ "${{ matrix.api }}" == 33 ]]; then
+            # The generic API 33 image rejected the preceding ARM APK before the upgrade.
+            image='system-images;android-33-ext4;google_apis_playstore;x86_64'
+            "$manager/sdkmanager" --install "$image" 'emulator' >/dev/null
+            grep -E '^(Pkg.Revision|SystemImage.Abi|AndroidVersion.ApiLevel)' "$ANDROID_HOME/system-images/android-33-ext4/google_apis_playstore/x86_64/source.properties"
+          else
+            bash "$GITHUB_WORKSPACE/scripts/ci/runner-tools.sh" android ${{ matrix.api }}
+            image='system-images;android-${{ matrix.api }};google_apis;x86_64'
+          fi
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$manager/avdmanager" create avd --name captain-upgrade --package "$image" --device pixel_6
+          df -h "$ANDROID_HOME"
+          grep -E '^image.sysdir|^abi.type|^hw.cpu.arch' "$ANDROID_AVD_HOME/captain-upgrade.avd/config.ini"
+          if [[ "${{ matrix.api }}" == 33 ]]; then
+            # The extension directory must point at the SDK image installed above.
+            image_path="system-images/android-33-ext4/google_apis_playstore/x86_64/"
+            test -s "$ANDROID_HOME/${image_path}system.img"
+            sed -i "s|^image.sysdir.1=.*|image.sysdir.1=$image_path|" "$ANDROID_AVD_HOME/captain-upgrade.avd/config.ini"
+          fi
+          adb start-server
+          nohup "$ANDROID_HOME/emulator/emulator" -avd captain-upgrade -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          for attempt in $(seq 1 50); do
+            if ! kill -0 "$pid" 2>/dev/null; then tail -85 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if adb get-state 2>/dev/null | grep -q '^device'; then break; fi
+            sleep 3
+          done
+          if ! timeout 45 adb wait-for-device; then tail -85 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+          for attempt in $(seq 1 90); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then exit 0; fi
+            sleep 3
+          done
+          tail -85 "$RUNNER_TEMP/emulator.log"
+          exit 1
+      - name: Check upgrade and clean install of this package (installation only)
+        run: |
+          set -euo pipefail
+          check_version() {
+            adb shell dumpsys package "$PACKAGE" > installed.txt
+            grep -F "versionCode=$1 " installed.txt
+          }
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "${{ matrix.api }}"
+          abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
+          echo "Android API ${{ matrix.api }} runtime ABIs $abis"
+          adb shell getprop ro.dalvik.vm.native.bridge
+          grep -Eq '(^|,)(arm64-v8a|armeabi-v7a)(,|$)' <<< "$abis"
+          adb shell pm list packages > before.txt
+          test -z "$(grep -Fx "package:$PACKAGE" before.txt || true)"
+          adb install previous.apk
+          check_version 40107
+          adb install -r "$APK"
+          check_version 40108
+          adb uninstall "$PACKAGE"
+          adb install "$APK"
+          check_version 40108
+          sha256sum "$APK"
+
+  archive:
+    if: github.repository == 'louay1992/NatureCare' && github.event.before == '137d253c1421f55d3661a21112ab31d8615e9e9e'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '137d253c1421f55d3661a21112ab31d8615e9e9e'
+          persist-credentials: false
+      - name: Export only tracked files at the verified merge
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 137d253c1421f55d3661a21112ab31d8615e9e9e
+          test "$(git rev-parse 'HEAD^{tree}')" = 3805decadf92af8896bfa802983a24c24accbe3e
+          TZ=UTC git archive --format=zip --prefix=NatureCare-Captain-4.1.8/ HEAD -o "$RUNNER_TEMP/NatureCare-Captain-4.1.8-source.zip"
+          sha256sum "$RUNNER_TEMP/NatureCare-Captain-4.1.8-source.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: NatureCare-Captain-4.1.8-source
+          path: ${{ runner.temp }}/NatureCare-Captain-4.1.8-source.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
