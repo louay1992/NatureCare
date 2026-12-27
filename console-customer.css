@@ -354,3 +354,16 @@ html[data-nc-style] #main .ops-panel .table-scroll > .ops-table > tbody > tr > t
   html[data-nc-style] #sheet :is(#order-create, .sheet-body:has(.call-result) ~ .sheet-footer) :is(.button, .check-field) { font-size: 15px; }
   html[data-nc-style] #sheet #order-create .button.small { font-size: 14px; }
 }
+
+/* ---- «نص كبير» ---- : what the customer is answered with grows like the rest of the page. */
+html[data-nc-style][data-type=large] #sheet :is(.order-answer, .order-goods > li, .call-result h3, .call-said) { font-size: 17px; }
+html[data-nc-style][data-type=large] #sheet .order-part > .contact-person, html[data-nc-style][data-type=large] #sheet .call-number { font-size: 18px; }
+html[data-nc-style][data-type=large] #sheet :is(.order-address, .order-account, .order-goods-more > summary, .order-shares > summary) { font-size: 16px; }
+html[data-nc-style][data-type=large] #sheet :is(.order-answer small, .order-part > h3, .order-map, .order-address small, .order-account > span:first-child) { font-size: 15px; }
+html[data-nc-style][data-type=large] #sheet .order-due .line-item.total strong { font-size: 22px; }
+html[data-nc-style][data-type=large] .flag.postponed, html[data-nc-style][data-type=large] #command .flag.order-due { font-size: 14px; }
+html[data-nc-style][data-type=large] #main[data-route=orders] .orders-table .status-line .flag.postponed { font-size: 14px; }
+@media (max-width: 760px) {
+  html[data-nc-style][data-type=large] #sheet :is(#order-create, .sheet-footer) :is(.button, .check-field):not(.small) { font-size: 17px; }
+  html[data-nc-style][data-type=large] .contact-choice { font-size: 18px; }
+}

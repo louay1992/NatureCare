@@ -419,6 +419,18 @@ test('an order that waits for its appointment has one leading button, and delive
  }
 });
 
+test('the large text reaches what the page of an order answers with, and nothing leaves its place',async t=>{
+ for(const size of [{width:320,height:640},PHONE,DESK]){
+  const page=await visit(t,{size,hash:'orders'});await page.locator('#page .postponed').first().waitFor();await openOrder(page,1);await form(page).waitFor();
+  const sizes=()=>page.evaluate(()=>Object.fromEntries(['.order-answer>p','.order-answer strong','.order-answer small','.contact-person b','.contact-number','.order-address','.order-goods>li','.order-part>:is(h3,h4,dt,small,.muted):first-child','.call-result h3','.call-result .field>span','.order-due b','.order-manage .button','.detail-block h3'].map(at=>['#sheet '+at,document.querySelector('#sheet '+at)]).concat([['the badge of the list',[...document.querySelectorAll('#page .flag.postponed')].find(x=>x.getClientRects().length)]]).filter(([,el])=>el).map(([at,el])=>[at,parseFloat(getComputedStyle(el).fontSize)])));
+  const before=await sizes();await page.evaluate(()=>{document.documentElement.dataset.type='large';});const after=await sizes();
+  assert.ok(Object.keys(before).length>=11,Object.keys(before).join());
+  assert.deepEqual(Object.keys(before).filter(at=>!(after[at]>=before[at]+1)).map(at=>at+' '+before[at]+' → '+after[at]),[],size.width+' px');
+  assert.equal(await sheet(page).evaluate(s=>s.scrollWidth-s.clientWidth),0,size.width+' px');
+  assert.deepEqual(await sheet(page).locator('.button:visible,.contact-number:visible').evaluateAll(all=>all.filter(b=>b.scrollWidth>b.clientWidth+1&&b.clientWidth).map(b=>b.textContent)),[],'no word is cut at '+size.width);
+ }
+});
+
 test('the call’s «لم يرد» and the one that changes the status are told apart in the question',async t=>{
  const page=await visit(t,{hash:'orders'});await page.locator('#page .postponed').first().waitFor();await openOrder(page,1);await form(page).waitFor();
  const other=sheet(page).getByRole('button',{name:'سجّل: لم يرد'}),ask=page.locator('#confirm');
