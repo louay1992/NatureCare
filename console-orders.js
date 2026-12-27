@@ -11,7 +11,7 @@ import {pager,PAGE_SIZES} from './console-pager.js';
 import {postponedFlag,postponedCells,appointmentMissed} from './console-postponed.js';
 import {contact,person} from './console-contact.js';
 import {owed,sharesOpen} from './console-order-page.js';
-import {tick,tickAll,tickLine,tickMode} from './console-list-work.js';
+import {tick,tickAll,tickCell as cellOf,tickLine,tickMode} from './console-list-work.js';
 import {heads,sortOptions} from './console-sort.js';
 
 export const ORDER_PAGE=50;
@@ -206,7 +206,6 @@ const orderAmounts=o=>`<small>الشركة <b>${moneyOrDash(o.company_amount)}</
 // status, captain, source, area and agreed (the appointment her customer agreed to) say what a step on it needs (console-order-steps.js).
 export const orderItem=o=>({id:o.id,title:'الطلب #'+o.order_no,who:o.customer_name||'',status:o.status,captain:o.captain_id||'',captainName:o.captain||'',source:o.order_source||'',area:o.area_id||'',
  agreed:o.postponed?.confirmed&&!appointmentMissed(o.postponed)?{deliver_from:o.postponed.deliver_from,deliver_to:o.postponed.deliver_to||o.postponed.deliver_from}:null});
-const cellOf=picks=>picks?' class="nc-tick-cell"':'';
 export function orderRow(o,hold,picks=null){
  return `<tr class="order-row s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-row-order="${E(o.id)}"${picks?.has(o.id)?' data-picked':''}>
   <td${cellOf(picks)}>${tick(picks,o.id,orderItem(o).title)}<button type="button" class="record-link" data-action="order" data-value="${E(o.id)}"${picks?.ready?' aria-keyshortcuts="X"':''} title="${E(date(o.created_at))}"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${orderDate(o)}</button></td>

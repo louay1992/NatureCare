@@ -72,6 +72,7 @@ import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,unknownOu
 import {createAccessWatch} from './console-access.js';
 import {createListWork} from './console-list-work.js';
 import {createSorts,sortField} from './console-sort.js';
+import {createListSteps} from './console-list-steps.js';
 import {createOrderSteps} from './console-order-steps.js';
 import {openShortcuts,shortcutRows,searchField,typing as inField,wireShortcuts} from './console-shortcuts.js';
 import {personalReturnDialog} from './console-personal-returns.js';
@@ -284,7 +285,7 @@ const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChange
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
  // What a call to a customer ended with: who may record it, and where it goes on from (the record in place of another, the
  // row a phone goes back to, the page of the order).
- canEdit:route=>canEdit(route),leaveGuard,replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
+ canEdit:route=>canEdit(route),leaveGuard,reading:route=>{if(route==='followups')void learnOrderSteps();},replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
  async readOrder(id,{saved=false}={}){const session=generation,shown=modalGeneration;if(saved)await refreshAfterWrite('orders');if(session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});}});
 // «تأكيد الدفعات والمصاريف» (console-captain-requests.js): what captains declared, decided here; also the gate before a receipt.
 const requestsWork=captainRequestsController({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
@@ -393,24 +394,43 @@ async function learnOrderSteps(){
  try{const answer=await backend.orderCaptains();if(current())orderSteps=Array.isArray(answer?.captains);}
  // Any other failure is asked again with the next read of the list.
  catch(e){if(current()&&(missingFunction(e)||e.code==='PT403'))orderSteps=false;}
+ if(current()&&orderSteps!==null&&state.route==='followups')render();
  if(current()&&orderSteps!==null&&state.orders.result)paintOrders();
 }
 const work=createListWork({...feedback,working,held:()=>held(),setBusy:v=>{busy=v;},session:()=>generation,verifyAccess:()=>verifyAccess(),
- here:()=>state.user&&!state.partnerOnly?state.route:null,repaint:()=>render(),record:()=>sheet.open?currentRecord:null,undo:request=>backend.undoOrders(request),
- async open(name,id){if(await clearWay()){clickInSheet=false;await showOrder(id);}},
+ here:()=>state.user&&!state.partnerOnly?state.route:null,repaint:()=>render(),record:()=>sheet.open?currentRecord:null,undo:request=>listSteps.undo(request)??backend.undoOrders(request),
+ async open(name,id){
+  if(!await clearWay())return;
+  clickInSheet=false;if(name==='teams')return showTeam(id);
+  // A follow-up that is not on this page any more: the order it was of.
+  if(name==='followups'&&findFollowup(id))return captainWork.click('ops-followup',id);
+  await showOrder(name==='followups'?listSteps.followups.order(id):id);
+ },
  // As after one order: the list and the counts are read again, and the open order when it is one of them.
  async after(name,ids){
+  // These two are read again where they stand; the summaries of the other sections when they are opened.
+  if(name==='followups'){bootStale=true;void captainWork.loadSummary();return live.changed('followups',null,null);}
+  if(name==='teams'){
+   bootStale=true;void loadTeamDirectories(state.data);await loadTeams({stay:true});
+   if(sheet.open&&!editor&&!dirty&&!busy&&ids.includes(shownTeam?.id)&&sheet.querySelector(`[data-action=edit][data-value="team:${CSS.escape(shownTeam.id)}"]`))await showTeam(shownTeam.id);
+   return;
+  }
   await refreshAfterWrite('orders');
   if(sheet.open&&!editor&&!dirty&&!busy&&currentRecord?.kind==='order'&&ids.includes(currentRecord.id))await showOrder(currentRecord.id,{again:true});
  },
  lists:{orders:{noun:'طلب',many:'الطلبات',kind:'order',row:'data-row-order',open:'order',ready:()=>canEdit('orders')&&orderSteps,key:()=>state.orders.listed||'',
-  rows:()=>state.orders.result?.rows||[],item:orderItem,find:id=>findOrder(id),actions:()=>orderWork.actions}}});
+  rows:()=>state.orders.result?.rows||[],item:orderItem,find:id=>findOrder(id),actions:()=>orderWork.actions},
+ followups:{noun:'طلب',many:'المتابعات',kind:'followup',row:'data-ops-followup',open:'ops-followup',ready:()=>listSteps.followups.ready(),key:()=>state.captainOps.followups.filter,
+  rows:()=>state.captainOps.followups.result?.rows||[],item:f=>listSteps.followups.item(f),find:id=>findFollowup(id),actions:()=>listSteps.followups.actions()},
+ teams:{noun:'فريق',many:'الفرق',kind:'team',row:'data-team-row',open:'team-details',ready:()=>listSteps.teams.ready(),key:()=>state.teams.listed||'',
+  rows:()=>state.teams.result?.rows||[],item:t=>listSteps.teams.item(t),find:id=>state.teams.result?.rows.find(t=>t.id===id),actions:()=>listSteps.teams.actions()}}});
+const findFollowup=id=>state.captainOps.followups.result?.rows?.find(f=>f.id===id);
 state.picks=name=>work.picks(name);
 // Sorting from the headings (console-sort.js): how each list is read, or drawn, again from its first page. A list that is whole in
 // the browser asks the server nothing.
 const SORTED={
  orders(sort){const o=state.orders;clearTimeout(ordersTimer);o.filters={...o.filters,sort};o.offset=0;rememberOrderFilters(o.filters,preferenceKey);return loadOrders({paging:1});},
- teams(){state.teams.offset=0;return loadTeams({sorting:true});},
+ teams(){state.teams.offset=0;return loadTeams({stay:true});},
  users(){clearTimeout(usersTimer);state.users.offset=0;return loadUsers();},
  transfers(){state.transfers.offset=0;return loadInventory({paging:1});},
  invoices(){clearTimeout(stockTimer);state.invoices.offset=0;return loadInventory({paging:1});},
@@ -434,6 +454,9 @@ const orderWork=createOrderSteps({backend,work,...feedback,promptAction,working,
   returnKey={action:'order',value:order.id};returnFocus=findByKey(returnKey);markWorkRecord(returnFocus);
   if(desktop())returnFocus?.scrollIntoView({block:'nearest',behavior:'instant'});listScroll=scrollY;
  }});
+// What is done to several follow-ups and to several teams (console-list-steps.js).
+const listSteps=createListSteps({backend,ask:feedback.ask,postpone:orderWork.actions.find(a=>a.id==='postpone'),canPostpone:()=>canEdit('orders')&&orderSteps,
+ canCall:()=>canEdit('followups')&&state.captainOps.results,canSwitch:()=>state.teams.tab==='live'&&canEdit('teams')});
 // «إعدادات حوافز التوصيل» (console-incentive-settings.js): the tier plans and switching incentives on.
 const incentiveSettingsWork=incentiveSettingsController({state,backend,render:()=>render(),...feedback,verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
@@ -539,7 +562,7 @@ function resetSessionReads(){
 }
 function clean(){
  messages.clear();
- work.reset();orderWork.reset();orderSteps=null;sorts.reset();
+ work.reset();orderWork.reset();listSteps.reset();orderSteps=null;sorts.reset();
  access.reset();
  orderDraft=null;
  live.stop();
@@ -1870,13 +1893,13 @@ function paintTeams(){
  render();
  if(focused){const next=document.querySelector('[data-teams-search]');next?.focus({preventScroll:true});try{next?.setSelectionRange(start,start);}catch{}}
 }
-// sorting: the same teams in another order, so the rows on screen stay until it is here.
-async function loadTeams({sorting=false}={}){
+// stay: the same teams in another order, or after a step on them, so the rows on screen stay until the answer is here.
+async function loadTeams({stay=false}={}){
  const t=state.teams,read=++teamsRead,snapshot=generation;void sorts.learn();
- t.loading=true;t.sorting=sorting;t.error='';paintTeams();
- try{const result=await readTeamDirectory(backend,t,()=>read===teamsRead&&snapshot===generation,sorts.param('teams'));if(read===teamsRead&&snapshot===generation)t.result=result;}
- catch(e){if(read===teamsRead&&snapshot===generation){if(sorts.refused(e,'teams'))return loadTeams({sorting});t.error=arabicError(e,'تعذّر تحميل الفرق. يمكن إعادة المحاولة.');}}
- finally{if(read===teamsRead&&snapshot===generation){t.loading=t.sorting=false;paintTeams();}}
+ t.loading=true;t.stay=stay;t.error='';paintTeams();
+ try{const result=await readTeamDirectory(backend,t,()=>read===teamsRead&&snapshot===generation,sorts.param('teams'));if(read===teamsRead&&snapshot===generation){t.result=result;t.listed=JSON.stringify(t.filters);}}
+ catch(e){if(read===teamsRead&&snapshot===generation){if(sorts.refused(e,'teams'))return loadTeams({stay});t.error=arabicError(e,'تعذّر تحميل الفرق. يمكن إعادة المحاولة.');}}
+ finally{if(read===teamsRead&&snapshot===generation){t.loading=t.stay=false;paintTeams();}}
 }
 async function loadTeamOptions(){
  const snapshot=generation;
@@ -4360,7 +4383,8 @@ document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||command.open)return;
  const t=e.target,typing=inField(t);
  if(e.key==='Escape'&&sheet.open&&sheet.classList.contains('docked')&&!document.querySelector('details.popover[open]')&&!$('confirm').open){e.preventDefault();void closeSheet();return;}
- if(typing||!SPLIT_ROUTES.has(state.route)||(sheet.open&&!sheet.classList.contains('docked')))return;
+ // The keys walk the lists that open beside their record, and those whose records are ticked.
+ if(typing||!SPLIT_ROUTES.has(state.route)&&!work.on()||(sheet.open&&!sheet.classList.contains('docked')))return;
  const arrow={ArrowDown:1,ArrowUp:-1}[e.key],delta=arrow||(pressed(e,'j')?1:pressed(e,'k')?-1:0);if(!delta)return;
  // From the record itself too: right after it opened, on its title or its bar. Elsewhere in it the arrows scroll, as ever,
  // and the letters still move on, as they do from anywhere else on the screen. A menu, a tab strip and a form being filled
@@ -4381,7 +4405,7 @@ document.addEventListener('keydown',e=>{
 // The other keys, and their list («?»): console-shortcuts.js.
 const standFirst=()=>{const first=recordOpeners()[0];if(!first)return;first.focus({preventScroll:true});first.scrollIntoView({block:'nearest'});markWorkRecord(first);};
 const STATE_KEY={id:'state',key:'S',label:'تغيير حالة الطلب'};
-const shortcutsHere=()=>({list:SPLIT_ROUTES.has(state.route)&&recordOpeners().length?state.route==='orders'?'طلب':'سجل':'',picks:work.on(),actions:work.on()?[...work.actions(),...state.route==='orders'?[STATE_KEY]:[]]:[],search:!!searchField()});
+const shortcutsHere=()=>({list:(SPLIT_ROUTES.has(state.route)||work.on())&&recordOpeners().length?{orders:'طلب',teams:'فريق'}[state.route]||'سجل':'',picks:work.on(),actions:work.on()?[...work.actions(),...state.route==='orders'?[STATE_KEY]:[]]:[],search:!!searchField()});
 wireShortcuts({ready:()=>!!state.user&&!state.partnerOnly&&!state.adsOnly&&!command.open,editing:()=>busy||dirty||editor!==null,here:shortcutsHere,
  current:()=>work.current(),toggle:record=>work.toggle(record),run:action=>{if(action!==STATE_KEY)return void work.run(action.id);const now=work.current();now?orderWork.openStatus(now.id,document.querySelector(`#page [data-status-menu="${CSS.escape(now.id)}"]`)||openerOf(now)):standFirst();},first:standFirst,close:()=>work.close(),
  open(record){clickInSheet=false;openerOf(record)?.click();},

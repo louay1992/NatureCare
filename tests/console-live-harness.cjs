@@ -145,6 +145,7 @@ window.supabase={createClient:()=>({
      if(!(Date.parse(args.p_deliver_from)>Date.now()))return row('refused','اختر موعد توصيل لاحقاً');
      const same=o.postponed?.deliver_from===args.p_deliver_from&&o.postponed.deliver_to===args.p_deliver_to;
      if(same&&!(args.p_confirmed&&!o.postponed.confirmed))return row('already',args.p_note?'الطلب مؤجل إلى الموعد نفسه؛ لم تُسجَّل الملاحظة أو موعد التذكير':null);
+     for(const f of S.followups)if(f.order_id===o.id&&f.version)Object.assign(f,{deliver_from:args.p_deliver_from,deliver_to:args.p_deliver_to,confirmed:!!args.p_confirmed,version:f.version+1});
      o.postponed={reason:args.p_reason||'other',deliver_from:args.p_deliver_from,deliver_to:args.p_deliver_to,confirmed:!!args.p_confirmed,postpone_count:(o.postponed?.postpone_count||0)+(same?0:1)};return kept();
     }
     if(['delivered','cancelled','returned'].includes(o.status))return row('refused','لا يمكن إسناد هذا الطلب');
@@ -156,6 +157,18 @@ window.supabase={createClient:()=>({
    steps[args.p_request]={sent,answer:reply,before,until,action};return answer(reply);
   }
   if(name==='admin_followups'){const now=S.followups.filter(f=>args.p_filter!=='overdue');return answer({rows:now,counts:{today:0,tomorrow:0,later:0,overdue:0,postponed:S.followups.length,unconfirmed:0}});}
+  // The result of a call (20261231033000_followup_result.sql): one follow-up, one request, and the version that the page read.
+  if(name==='admin_followup_result'){
+   const f=S.followups.find(x=>x.id===args.p_id),known=S.results||(S.results={});
+   if(known[args.p_request])return answer(known[args.p_request]);
+   if(!f)return failed('PT409','أُغلقت هذه المتابعة؛ حدّث الصفحة');
+   if(args.p_expected_version!==f.version)return failed('PT409','تغيّرت المتابعة على جهاز آخر؛ حدّث الصفحة');
+   if(args.p_result==='confirmed'&&f.kind==='postpone'&&Date.parse(f.deliver_to)<=Date.now())return failed('PT400','انتهت فترة التوصيل؛ حدد موعدًا جديدًا');
+   if(args.p_remind_at&&args.p_remind_at>f.deliver_from)return failed('PT400','موعد الاتصال يجب أن يسبق بداية فترة التوصيل');
+   Object.assign(f,{version:f.version+1,outcome:args.p_result==='confirmed'?'agreed':args.p_result,note:args.p_note,...(args.p_result==='confirmed'?{confirmed:true}:{due_at:args.p_remind_at||f.due_at}),...(args.p_result==='confirmed'&&f.kind==='call'?{status:'done'}:{})});
+   if(f.status==='done')S.followups.splice(S.followups.indexOf(f),1);
+   return answer(known[args.p_request]={...f});
+  }
   if(name==='admin_decisions'){const of=s=>S.decisions.filter(d=>d.status===s);return answer({rows:of(args.p_status),counts:{open:of('open').length,answered:of('answered').length,closed:of('closed').length}});}
   if(name==='admin_captain_payment_request'){const r=S.requests.find(x=>x.id===args.p_id);return answer({...r,captain_balance:100000,captain_delivery:0,captain_shipping:0,can_decide:true,others:[],recent:[]});}
   if(name==='admin_captain_payment_requests'){const st=args.p_filter?.status||'pending',of=s=>S.requests.filter(r=>r.status===s),pending=of('pending'),total=pending.reduce((a,r)=>a+r.amount,0);
@@ -191,6 +204,12 @@ window.supabase={createClient:()=>({
    return answer({total:rows.length,offset:args.p_offset,limit:args.p_limit,rows:list.slice(args.p_offset,args.p_offset+args.p_limit),
     summary:{teams:S.teams.length,active:S.teams.filter(t=>t.active).length,approved:S.teams.reduce((n,t)=>n+t.marketers,0),pending:0,capacity:100,warn:95,full:0,near:0,team_requests:0}});
   }
+  if(name==='admin_team_filters')return answer({supervisors:[],managers:[],deputies:[]});
+  if(name==='admin_team_details'){const t=S.teams.find(x=>x.id===args.p_team),lead=role=>t[role+'_id']?{id:t[role+'_id'],name:t[role],phone:null}:null;
+   return t?answer({...t,supervisor:lead('supervisor'),manager:lead('manager'),deputy:lead('deputy'),members:{approved:t.marketers,pending:t.pending},orders:{}}):failed('PT404','الفريق غير موجود');}
+  if(name==='team_directory')return answer({accounts:[],teams:S.teams.map(t=>({id:t.id,name:t.name,join_code:t.code,active:t.active,default_margin:t.margin,supervisor_id:t.supervisor_id,manager_id:t.manager_id,deputy_id:t.deputy_id}))});
+  if(name==='save_sales_team'){const t=S.teams.find(x=>x.id===args.p_id),d=args.p_data;if(t.locked)return failed('P0001','اختر مشرفة فعالة');
+   Object.assign(t,{name:d.name,code:d.join_code,active:d.active,supervisor_id:d.supervisor_id,manager_id:d.manager_id,deputy_id:d.deputy_id,...(d.default_margin?{margin:Number(d.default_margin)}:{})});return answer(t.id);}
   if(name==='stock_transfer_details')return answer(S.transfers.find(t=>t.id===args.p_id));
   if(name==='admin_stock_attention')return answer(S.supply);
   if(name==='admin_attention')return answer({items:S.attention});
