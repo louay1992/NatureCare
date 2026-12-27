@@ -13,7 +13,7 @@ const profiles = new Map([
 const shortLabels = new Map(Object.entries({
   home: 'الرئيسية', orders: 'الطلبات', finance: 'التحصيل', followups: 'المؤجلة',
   'financial-statements': 'الحركات', 'custody-reconciliation': 'العهدة', pickups: 'القبض',
-  rewards: 'الأرصدة', coverage: 'الخريطة', shipping: 'الشحن', teams: 'الفرق', staff: 'الحسابات',
+  rewards: 'الأرصدة', coverage: 'الخريطة', shipping: 'الشحن', teams: 'الفرق', staff: 'المستخدمون',
   leadership: 'التعيينات', stock: 'المخزون', invoices: 'الفواتير', transfers: 'المناقلات',
   'wait-supply': 'الانتظار', catalogue: 'المنتجات', rounds: 'الجولات', decisions: 'القرارات',
   incentives: 'الحوافز',
@@ -128,7 +128,7 @@ export function setupRail(key, notify, icon) {
     }
     for (const row of [prefs, next]) layouts[row.profile] = { pins: row.pins, start: row.start }
     if (!store(prefsKey(key), { ...next, layouts })) {
-      notify('تعذّر حفظ اختياراتك على هذا الجهاز. راجع إعدادات التخزين وأعد المحاولة.',{kind:'error'})
+      notify('تعذّر حفظ اختياراتك على هذا الجهاز. يلزم مراجعة إعدادات التخزين وإعادة المحاولة.',{kind:'error'})
       return false
     }
     saved = { ...next, layouts }
@@ -142,7 +142,7 @@ export function setupRail(key, notify, icon) {
     slot.innerHTML = `<div class="wk-switch">
       <button type="button" data-wk-mode="pins" aria-pressed="${!recentMode}">المثبّتة</button>
       <button type="button" data-wk-mode="recent" aria-pressed="${recentMode}">الأخيرة</button>
-      <button type="button" data-wk-edit aria-label="تخصيص مساحة العمل" aria-expanded="${!!draft}" aria-controls="wk-editor" title="تخصيص مساحة العمل">${icon('sliders-horizontal')}</button>
+      <button type="button" data-wk-edit aria-label="تخصيص القائمة" aria-expanded="${!!draft}" aria-controls="wk-editor" title="تخصيص القائمة">${icon('sliders-horizontal')}</button>
       </div><div id="wk-editor" hidden></div>`
     if (draft) {
       slot.querySelectorAll('[data-wk-mode]').forEach(button => button.hidden = true)
@@ -163,7 +163,7 @@ export function setupRail(key, notify, icon) {
       }
       if (!items.length) {
         const tip = document.createElement('p')
-        tip.textContent = recentMode ? 'ستظهر هنا آخر الأقسام التي زرتها.' : 'افتح قسماً واختر «تثبيت القسم».'
+        tip.textContent = recentMode ? 'ستظهر هنا آخر الأقسام التي زرتها.' : 'يلزم فتح قسم واختيار «تثبيت القسم».'
         slot.append(tip)
       }
     }
@@ -184,7 +184,7 @@ export function setupRail(key, notify, icon) {
       <label>صفحة البداية<select data-wk-start>${Array.from(allowed).filter(startable)
         .map(id => option(id, title(id), draft.start)).join('')}</select></label>
       <label class="wk-single"><input type="checkbox" data-wk-single ${draft.single ? 'checked' : ''}>فتح مجموعة واحدة</label>
-      <small>يغيّر الملف ترتيب الاختصارات دون تعديل صلاحياتك. اسحب المقبض أو استخدم السهمين لترتيب المثبّتة.</small>
+      <small>يغيّر الملف ترتيب الاختصارات دون تعديل صلاحياتك. يلزم سحب المقبض أو استخدام السهمين لترتيب المثبّتة.</small>
       <div data-wk-pins></div>
       <div class="wk-end"><button type="button" data-wk-save>حفظ</button><button type="button" data-wk-cancel>رجوع</button></div>`
     paintOrder()
@@ -207,7 +207,7 @@ export function setupRail(key, notify, icon) {
     const row = slot.querySelectorAll('.wk-pin')[to]
     const button = row.querySelector(to < from ? '[data-wk-up]' : '[data-wk-down]')
     ;(button.disabled ? row.querySelector('button:enabled') : button).focus()
-    notify(`${title(id)} في الموضع ${to + 1} من ${draft.pins.length}. احفظ لاعتماد الترتيب.`,{kind:'info'})
+    notify(`${title(id)} في الموضع ${to + 1} من ${draft.pins.length}. يلزم الحفظ لاعتماد الترتيب.`,{kind:'info'})
   }
   slot.addEventListener('pointerdown', event => {
     const grip = event.target.closest('.wk-grip')
@@ -280,7 +280,7 @@ export function setupRail(key, notify, icon) {
   pin.addEventListener('click', () => {
     if (draft || !allowed.has(active) || active === 'home') return
     const has = prefs.pins.includes(active)
-    if (!has && prefs.pins.length >= 5) return notify('ثبّتّ خمسة أقسام. ألغِ تثبيت أحدها أولاً.',{kind:'info'})
+    if (!has && prefs.pins.length >= 5) return notify('ثبّتّ خمسة أقسام. يلزم إلغاء تثبيت أحدها أولًا.',{kind:'info'})
     const pins = has ? prefs.pins.filter(id => id !== active) : [...prefs.pins, active]
     if (!save({ ...prefs, pins })) return
     recentMode = false

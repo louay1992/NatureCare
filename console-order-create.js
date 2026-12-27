@@ -66,18 +66,18 @@ export function orderDrafts({store=()=>localStorage,now=Date.now}={}){
 export function draftPayload(draft,d){
   const text=value=>String(value??'').trim(),problems=[],bad=(field,error,line)=>{problems.push({field,error,line});};
   const customer={name:text(draft.name),phone:text(draft.phone),address:text(draft.address),note:text(draft.note)};
-  if(draft.mode==='member'&&!draft.member)bad('member','اختر المسوّقة المعتمدة.');
-  if(!draft.province)bad('province','اختر المحافظة.');
-  else if(!draft.area)bad('area','اختر المنطقة.');
-  if(!customer.name||customer.name.length>120)bad('name','اكتب اسم الزبون (حتى 120 حرفًا).');
+  if(draft.mode==='member'&&!draft.member)bad('member','يلزم اختيار المسوّقة المعتمدة.');
+  if(!draft.province)bad('province','يلزم اختيار المحافظة.');
+  else if(!draft.area)bad('area','يلزم اختيار المنطقة.');
+  if(!customer.name||customer.name.length>120)bad('name','يلزم كتابة اسم الزبون (حتى 120 حرفًا).');
   const parsedPhone=validateSyrianMobile(customer.phone);
-  if(!parsedPhone.valid)bad('phone',customer.phone?parsedPhone.message:'اكتب رقم موبايل الزبون.');
+  if(!parsedPhone.valid)bad('phone',customer.phone?parsedPhone.message:'يلزم كتابة رقم موبايل الزبون.');
   customer.phone=parsedPhone.local;
-  if(customer.address.length<3||customer.address.length>1000)bad('address','اكتب عنوان الزبون.');
+  if(customer.address.length<3||customer.address.length>1000)bad('address','يلزم كتابة عنوان الزبون.');
   const seen=new Set(),items=[];
   for(const [index,line] of draft.lines.entries()){
-    if(!line.product)bad('product','اختر المنتج.',index);
-    else if(seen.has(line.product))bad('product','المنتج مكرر؛ اجمع كمياته في بند واحد.',index);
+    if(!line.product)bad('product','يلزم اختيار المنتج.',index);
+    else if(seen.has(line.product))bad('product','المنتج مكرر؛ يلزم جمع كمياته في بند واحد.',index);
     seen.add(line.product);
     const qty=Number(line.qty);
     const item={product_id:line.product,qty};
@@ -86,7 +86,7 @@ export function draftPayload(draft,d){
     else if(product&&product.max_order_qty&&qty>Number(product.max_order_qty)&&draft.mode==='member')bad('qty','الحد الأعلى لهذا المنتج '+N(product.max_order_qty)+'.',index);
     if(draft.mode==='member'){
       const profit=Number(line.profit);
-      if(line.profit===''||!Number.isFinite(profit)||profit<0)bad('profit','اكتب ربح المسوّقة (صفر أو أكثر).',index);
+      if(line.profit===''||!Number.isFinite(profit)||profit<0)bad('profit','يلزم كتابة ربح المسوّقة (صفر أو أكثر).',index);
       item.profit=Math.round(profit*100)/100;
     }
     items.push(item);
@@ -102,7 +102,7 @@ const productRows=(d,mode)=>d.products.filter(p=>p.active&&(mode!=='member'||(p.
   .map(p=>({id:p.id,label:p.name+' · '+M(p.price)}));
 
 function lineRow(line,index,d,mode){
-  return `<div class="order-line" data-index="${index}"><label class="field"><span>المنتج</span><select name="product">${options(productRows(d,mode),line.product,'اختر المنتج')}</select></label>`
+  return `<div class="order-line" data-index="${index}"><label class="field"><span>المنتج</span><select name="product">${options(productRows(d,mode),line.product,'اختيار المنتج')}</select></label>`
     +`<label class="field"><span>الكمية</span><input name="qty" type="number" min="1" max="10000" step="1" inputmode="numeric" value="${E(line.qty)}"></label>`
     +(mode==='member'?`<label class="field"><span>ربح المسوّقة</span><input name="profit" type="number" min="0" step="0.01" inputmode="decimal" value="${E(line.profit)}"></label>`:'')
     +button('حذف','order-line-remove',String(index),'text','x')+`</div>`;
@@ -116,7 +116,7 @@ function basketView(b){
   const gifts=Array.isArray(b.gifts)?b.gifts:[];
   // The gift is for orders without offers (owner, 8 December 2026; 20261208130000): the quote names the offers that keep it away.
   const blocked=Array.isArray(b.blocked)?b.blocked.filter(o=>o&&o.title):[];
-  const dropped=b.dropped?`<p class="info-note warn">${icon('warning-circle')} ${blocked.length?'أُزيلت هدية السلة: لا تُجمع مع العروض التي في هذا الطلب.':'لم تعد الهدية المختارة ضمن هدايا هذه السلة، فأُزيلت. اختر هدية أخرى.'}</p>`:'';
+  const dropped=b.dropped?`<p class="info-note warn">${icon('warning-circle')} ${blocked.length?'أُزيلت هدية السلة: لا تُجمع مع العروض التي في هذا الطلب.':'لم تعد الهدية المختارة ضمن هدايا هذه السلة، فأُزيلت. يلزم اختيار هدية أخرى.'}</p>`:'';
   if(blocked.length){
     const names=blocked.map(o=>`«${E(o.title)}»`),list=names.length===1?names[0]:`${names.slice(0,-1).join('، ')} و${names[names.length-1]}`;
     return `<p class="quote-basket-next quote-basket-blocked">${icon('gift')}<span><b>لا هدية سلة مع العروض</b> هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب ${names.length===1?'عرض':'عروض'} ${list}.</span></p>${dropped}`;
@@ -126,7 +126,7 @@ function basketView(b){
   const pick=g=>{const on=g.product_id===b.chosen;return `<button type="button" class="quote-gift${on?' on':''}" data-action="order-gift" data-value="${E(g.product_id)}" aria-pressed="${on}">${icon(on?'check-circle':'gift')}<span><b>${E(g.name)}</b><small>${Number(g.get_qty)>1?counted(g.get_qty,'قطعة')+' · ':''}${tiers>1?'من هدايا '+M(g.min_total)+' · ':''}بقيمة ${M(0)}</small></span></button>`;};
   const n=gifts.length,count=n===1?GIFT_COUNTS[0]:n===2?GIFT_COUNTS[1]:n<=10?N(n)+' '+GIFT_COUNTS[2]:N(n)+' '+GIFT_COUNTS[3];
   return `<section class="quote-basket" aria-label="هدية السلة"><h4>${icon('gift')}<span>قيمة السلة مؤهلة للحصول على هدية مجانية مميزة</span></h4>
-    <p class="field-help">${b.chosen?'هدية واحدة للطلب، بقيمة 0 ولا تغيّر سعره.':`اختر هدية من ${count}، بقيمة 0 ولا تغيّر سعر الطلب. لا تُضاف إلا إن اخترتها.`}</p>
+    <p class="field-help">${b.chosen?'هدية واحدة للطلب، بقيمة 0 ولا تغيّر سعره.':`اختيار هدية من ${count}، بقيمة 0 ولا تغيّر سعر الطلب. لا تُضاف إلا إن اخترتها.`}</p>
     <div class="quote-gifts" role="group" aria-label="الهدايا المؤهلة">${gifts.map(pick).join('')}</div>
     ${b.chosen?button('إزالة الهدية','order-gift','','text','x'):''}${dropped}</section>`;
 }
@@ -156,7 +156,7 @@ export function quoteView(quote,d,areaId){
   const captain=quote.captain_name ? ' إلى '+E(quote.captain_name) : shipping ? ' إلى الكابتن المسؤول عن الشحن' : ' إلى كابتن المنطقة';
   return `<div class="quote-box"><h3>ملخص الطلب من الخادم</h3>${quote.items.map(quoteLine).join('')}`
     +`${shipping && quote.shipping_company ? `<div class="line-item"><span>شركة الشحن</span><b>${E(quote.shipping_company)}</b></div>` : ''}
-      ${shipping && quote.payment_method === 'shamcash_prepaid' ? '<div class="line-item"><span>طريقة الدفع</span><b>شام كاش مسبقاً</b></div>' : ''}
+      ${shipping && quote.payment_method === 'shamcash_prepaid' ? '<div class="line-item"><span>طريقة الدفع</span><b>شام كاش مسبقًا</b></div>' : ''}
       <div class="line-item"><span>${shipping ? 'أجرة الشحن' : 'أجرة التوصيل'}</span><b>${M(quote.delivery_fee)}</b></div>
       ${shipping ? `<div class="line-item"><span>رسوم التحصيل</span><b>${quote.collection_fee==null ? 'بحاجة إلى شرائح' : M(quote.collection_fee)}</b></div>` : ''}
       ${orderOfferView(quote)}
@@ -164,19 +164,19 @@ export function quoteView(quote,d,areaId){
     +`<p class="info-note">${icon(ready?'check-circle':'warning-circle')} ${ready?'يُسند الطلب فور إنشائه'+captain+'.':'سيبقى الطلب بلا كابتن حتى ربط كابتن فعّال ومستودع للمنطقة.'}</p></div>`;
 }
 
-const keptNote=draft=>!draft.kept?'':`<div class="info-note order-kept" role="status">${icon('clock-counter-clockwise')}<div><b>أُعيدت مسودة لم يُحفظ طلبها</b><span>كُتبت على هذا الجهاز يوم ${weekDate(draft.kept)}، ${clock(draft.kept)}.${draft.sent?' لم يصل رد الخادم عند إنشائها، فقد يكون الطلب موجوداً في القائمة.':''}</span>${button('بدء طلب فارغ','order-fresh','','secondary small','plus')}</div></div>`;
+const keptNote=draft=>!draft.kept?'':`<div class="info-note order-kept" role="status">${icon('clock-counter-clockwise')}<div><b>أُعيدت مسودة لم يُحفظ طلبها</b><span>كُتبت على هذا الجهاز يوم ${weekDate(draft.kept)}، ${clock(draft.kept)}.${draft.sent?' لم يصل رد الخادم عند إنشائها، فقد يكون الطلب موجودًا في القائمة.':''}</span>${button('بدء طلب فارغ','order-fresh','','secondary small','plus')}</div></div>`;
 export function orderCreateSheet(d,draft){
   const members=d.memberships.filter(m=>m.status==='approved').map(m=>({id:m.id,label:m.name+(m.team_id?' · '+(d.teams.find(t=>t.id===m.team_id)?.name||''):'')}));
   const provinces=d.provinces.filter(p=>p.active).map(p=>({id:p.id,label:p.name}));
   const areas=d.areas.filter(a=>a.active&&a.province_id===draft.province).map(a=>({id:a.id,label:a.name+' · '+(a.fulfillment_mode==='shipping'?'شحن':'توصيل')+' · '+M(Number(a.delivery_fee)+(a.fulfillment_mode==='shipping'?Number(a.officer_fee||0):0))}));
   const memberMode=draft.mode==='member';
   const mode=(value,label,disabled)=>`<label class="check-field"><input type="radio" name="mode" value="${value}" ${draft.mode===value?'checked':''} ${disabled?'disabled':''}><span>${E(label)}</span></label>`;
-  return sheetHead('طلب جديد','يحدد الخادم الإسناد ويحسب الأسعار والأجور حسب المنطقة. راجع الملخص قبل الإنشاء.')
+  return sheetHead('طلب جديد','يحدد الخادم الإسناد ويحسب الأسعار والأجور حسب المنطقة. يلزم مراجعة الملخص قبل الإنشاء.')
     +`<form id="order-create" novalidate><div class="sheet-body">${keptNote(draft)}<section class="detail-block"><h3>نوع الطلب</h3><div class="button-row wrap">${mode('direct','طلب مباشر بسعر الإدارة')}${mode('member','باسم مسوّقة معتمدة',!members.length)}</div>`
-    +(memberMode?`<label class="field"><span>المسوّقة</span><select name="member">${options(members,draft.member,'اختر المسوّقة')}</select></label><p class="info-note">${icon('shield-check')} يُسعَّر الطلب بهامش فريقها وربحها المدخل لكل بند، ويُحتسب باسمها.</p>`
+    +(memberMode?`<label class="field"><span>المسوّقة</span><select name="member">${options(members,draft.member,'اختيار المسوّقة')}</select></label><p class="info-note">${icon('shield-check')} يُسعَّر الطلب بهامش فريقها وربحها المدخل لكل بند، ويُحتسب باسمها.</p>`
       :`<p class="info-note">${icon('shield-check')} بسعر الإدارة فقط، بلا هامش مشرفة ولا ربح مسوّقة.${members.length?'':' لا توجد مسوّقة معتمدة بعد.'}</p>`)
-    +`</section><section class="detail-block"><h3>الزبون والمنطقة</h3><div class="form-grid"><label class="field"><span>المحافظة</span><select name="province">${options(provinces,draft.province,'اختر المحافظة')}</select></label>`
-    +`<label class="field"><span>المنطقة</span><select name="area" ${draft.province?'':'disabled'}>${options(areas,draft.area,draft.province?'اختر المنطقة':'اختر المحافظة أولاً')}</select></label>`
+    +`</section><section class="detail-block"><h3>الزبون والمنطقة</h3><div class="form-grid"><label class="field"><span>المحافظة</span><select name="province">${options(provinces,draft.province,'اختيار المحافظة')}</select></label>`
+    +`<label class="field"><span>المنطقة</span><select name="area" ${draft.province?'':'disabled'}>${options(areas,draft.area,draft.province?'اختيار المنطقة':'اختيار المحافظة أولًا')}</select></label>`
     +`<label class="field"><span>اسم الزبون</span><input name="name" maxlength="120" autocomplete="off" value="${E(draft.name)}"></label>`
     +`<label class="field"><span>رقم موبايل الزبون</span><input name="phone" type="tel" dir="ltr" style="text-align:left;unicode-bidi:isolate" inputmode="tel" autocomplete="tel" aria-describedby="order-phone-error" value="${E(draft.phone)}"><small id="order-phone-error" class="form-error" aria-live="polite"></small></label>`
     +`<label class="field wide"><span>العنوان</span><textarea name="address" rows="2" maxlength="1000">${E(draft.address)}</textarea></label>`

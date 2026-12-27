@@ -43,7 +43,7 @@ export function checkTiers(tiers){
   if(t.bonus<prev.bonus)return {key:t.key,field:'bonus',message:'الباقة الأعلى لا تدفع أقل من التي قبلها'};
   prev=t;
  }
- if(!tiers.some(t=>t.per_order>0||t.bonus>0))return {key:tiers[0].key,field:'per_order',message:'اكتب مبلغاً لباقة واحدة على الأقل؛ جدول بلا مبالغ لا يُفعَّل'};
+ if(!tiers.some(t=>t.per_order>0||t.bonus>0))return {key:tiers[0].key,field:'per_order',message:'كتابة مبلغ لباقة واحدة على الأقل؛ جدول بلا مبالغ لا يُفعَّل'};
  return null;
 }
 /** What a captain who delivered SAMPLE orders inside a tier receives: the amount per order for each of them, then the bonus once. */
@@ -80,7 +80,7 @@ function editor(id,tiers,sla,note,cur,extra=''){
   <div class="incs-unclassified"><span class="inc-medal none" aria-hidden="true">—</span><div><b>${UNCLASSIFIED}</b><small data-incs-below>كل نسبة أقل من ${E(pct(t[0].min))}: لا حافز في الدورة.</small></div></div>
   ${t.map(x=>tierRow(x,cur)).join('')}
   <div class="incs-preview" aria-live="polite">${scale(t)}</div>
-  <div class="form-grid"><label class="field"><span>مهلة التوصيل (ساعات)</span><input name="sla" type="number" inputmode="numeric" min="1" max="720" step="1" value="${E(sla??'')}" placeholder="${id==='incs-captain-form'?'كالخطة العامة':''}" aria-describedby="incs-sla-hint"><small id="incs-sla-hint" class="muted">الطلب الذي يتجاوزها دون تسليم يُحسب متأخراً ويخفض النسبة.</small></label>
+  <div class="form-grid"><label class="field"><span>مهلة التوصيل (ساعات)</span><input name="sla" type="number" inputmode="numeric" min="1" max="720" step="1" value="${E(sla??'')}" placeholder="${id==='incs-captain-form'?'كالخطة العامة':''}" aria-describedby="incs-sla-hint"><small id="incs-sla-hint" class="muted">الطلب الذي يتجاوزها دون تسليم يُحسب متأخرًا ويخفض النسبة.</small></label>
   <label class="field wide"><span>ملاحظة (اختيارية)</span><input name="note" maxlength="300" value="${E(note||'')}"></label></div>
   <p class="muted inc-hint">${icon('info')} التعديل يسري على الدورات التي تبدأ بعده؛ الدورة الجارية تبقى على خطتها حتى نهايتها.</p>
   <div id="incs-error" class="form-error" role="alert" tabindex="-1"></div></form>`;
@@ -97,7 +97,7 @@ function planPanel(st,plan){
   <div class="padded">${st.draft?editor('incs-plan-form',st.draft.tiers,st.draft.sla,st.draft.note,cur):editor('incs-plan-form',plan.tiers,plan.sla_hours,plan.note,cur)}</div>
   <div class="incs-actions">${button('رجوع','incs-edit-cancel','','secondary')}<button type="submit" form="incs-plan-form" class="button primary">${icon('check')}<span>حفظ الخطة العامة</span></button></div></section>`;
  return `<section class="panel incs-plan" aria-labelledby="incs-plan-title">${panelHead('الخطة العامة','تسري على كل كابتن ليست له خطة خاصة. الحافز = حافز الباقة النهائية × الطلبات المسلَّمة في الدورة + حافزها الإضافي مرة واحدة.',can?button('تعديل الخطة','incs-edit','','primary','pencil-simple'):'')}
-  <div class="padded">${!plan.pays?`<p class="incs-warn" role="status">${icon('warning-circle')}<span>الجدول بلا مبالغ بعد. اضبط الخطة قبل تفعيل الحوافز لأي كابتن.</span></p>`:''}
+  <div class="padded">${!plan.pays?`<p class="incs-warn" role="status">${icon('warning-circle')}<span>الجدول بلا مبالغ بعد. يلزم ضبط الخطة قبل تفعيل الحوافز لأي كابتن.</span></p>`:''}
   ${scale(plan.tiers)}${ladder(plan.tiers,cur)}
   <dl class="transfer-facts incs-facts"><div><dt>مهلة التوصيل</dt><dd>${counted(plan.sla_hours,'ساعة')}</dd></div><div><dt>مدة الدورة</dt><dd>شهر من لحظة التفعيل</dd></div>${plan.updated_at?`<div><dt>آخر تعديل</dt><dd>${E((plan.updated_by||'')+' · '+date(plan.updated_at))}</dd></div>`:''}</dl></div></section>`;
 }
@@ -131,7 +131,7 @@ function selectionBar(st,plan){
  if(!plan.can_edit)return '';
  const n=st.selected.length,ready=plan.captains.filter(c=>c.can_activate).length;
  return `<div class="incs-dock${n?' on':''}" role="region" aria-label="تفعيل الحوافز">${n?`<b>${counted(n,'كابتن','محدد')}</b>${button('إلغاء التحديد','incs-clear','','text','x')}<button type="button" class="button primary" data-action="incs-activate-step">${icon('play')}<span>تفعيل الحوافز (${N(n)})</span></button>`
-  :ready?`<span class="muted">اختر الكباتن لتفعيل حوافزهم.</span>${button('حدّد كل الجاهزين ('+N(ready)+')','incs-pick-ready','','secondary','check-square')}`
+  :ready?`<span class="muted">يلزم اختيار الكباتن لتفعيل حوافزهم.</span>${button('تحديد كل الجاهزين ('+N(ready)+')','incs-pick-ready','','secondary','check-square')}`
   :'<span class="muted">لا كابتن جاهز للتفعيل الآن: كل كابتن فعّال دورته جارية.</span>'}</div>`;
 }
 function history(plan){
@@ -146,9 +146,9 @@ export function incentiveSettingsPage(s){
  const counts={ready:plan.captains.filter(c=>c.can_activate).length,running:plan.captains.filter(c=>c.cycle?.state==='open').length,custom:plan.captains.filter(c=>c.custom).length};
  const notice=st.notice?`<div class="creq-done approved incs-notice" role="status"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>${E(st.notice)}</b></div></div>`:'';
  return `${notice}${planPanel(st,plan)}
-  <section class="panel ops-panel incs-captains" aria-labelledby="incs-captains-title"><div class="panel-head"><div><h2 id="incs-captains-title">الكباتن والتفعيل</h2><p>فعّل الحوافز لكابتن أو أكثر: تبدأ دورته الآن وتمتد شهراً بالخطة السارية لحظتها، ثم تنتظر المراجعة والصرف في «حوافز التوصيل».</p></div>${button('متابعة الحوافز','route','incentives','secondary','percent')}</div>
-   <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-incs-search aria-label="ابحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label></div>
-   <div class="segmented ops-tabs incs-filters" role="tablist" aria-label="تصفية الكباتن">${FILTERS.map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===st.filter}" class="button secondary ${k===st.filter?'selected':''}" data-action="incs-filter" data-value="${k}"><span>${E(l)}</span>${k?`<b class="ops-count">${N(counts[k])}</b>`:''}</button>`).join('')}</div></div>
+  <section class="panel ops-panel incs-captains" aria-labelledby="incs-captains-title"><div class="panel-head"><div><h2 id="incs-captains-title">الكباتن والتفعيل</h2><p>يلزم تفعيل الحوافز لكابتن أو أكثر: تبدأ دورته الآن وتمتد شهرًا بالخطة السارية لحظتها، ثم تنتظر المراجعة والصرف في «حوافز التوصيل».</p></div>${button('متابعة الحوافز','route','incentives','secondary','percent')}</div>
+   <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-incs-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label></div>
+   <div class="segmented ops-tabs incs-filters" role="tablist" aria-label="فلاتر الكباتن">${FILTERS.map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===st.filter}" class="button secondary ${k===st.filter?'selected':''}" data-action="incs-filter" data-value="${k}"><span>${E(l)}</span>${k?`<b class="ops-count">${N(counts[k])}</b>`:''}</button>`).join('')}</div></div>
    ${captainList(st,plan)}${selectionBar(st,plan)}</section>${history(plan)}`;
 }
 
@@ -169,7 +169,7 @@ function captainSheet(c,plan,st){
    <label class="incs-mode-option"><input type="radio" name="mode" value="own"${mode==='own'?' checked':''} data-incs-mode><span><b>خطة خاصة به</b><small>باقاته ومبالغه هو، مستقلة عن الخطة العامة.</small></span></label></fieldset>`;
   body=mode==='own'?editor('incs-captain-form',c.tiers||plan.tiers,c.sla_hours,c.note,cur,choice)
    :`<form id="incs-captain-form" class="inc-form incs-editor" novalidate>${choice}${ladder(plan.tiers,cur)}
-     <div class="form-grid"><label class="field"><span>مهلة توصيل خاصة (ساعات، اختيارية)</span><input name="sla" type="number" inputmode="numeric" min="1" max="720" step="1" value="${E(c.sla_hours??'')}" placeholder="${E(N(plan.sla_hours))} كالخطة العامة"><small class="muted">اتركها فارغة ليتبع مهلة الخطة العامة.</small></label>
+     <div class="form-grid"><label class="field"><span>مهلة توصيل خاصة (ساعات، اختيارية)</span><input name="sla" type="number" inputmode="numeric" min="1" max="720" step="1" value="${E(c.sla_hours??'')}" placeholder="${E(N(plan.sla_hours))} كالخطة العامة"><small class="muted">يمكن تركها فارغة ليتبع مهلة الخطة العامة.</small></label>
      <label class="field wide"><span>ملاحظة (اختيارية)</span><input name="note" maxlength="300" value="${E(c.note||'')}"></label></div>
      <div id="incs-error" class="form-error" role="alert" tabindex="-1"></div></form>`;
  }else{
@@ -193,11 +193,11 @@ function activateSheet(st,plan){
  return head+`<div class="sheet-body incs-sheet"><form id="incs-activate-form" class="inc-form" novalidate>
   <ol class="incs-timeline" aria-label="ما يحدث بعد التفعيل"><li class="now"><b>الآن</b><span>تبدأ دورة لكل كابتن بالخطة السارية لحظتها، ويصله إشعار.</span></li>
    <li><b>${E(dayText(monthLater()))}</b><span>تنتهي الدورة، ويُحسب الحافز من الطلبات التي أُسندت إليه خلالها.</span></li>
-   <li><b>بعد النهاية</b><span>تراجع الكشف وتعتمده وتصرفه في «حوافز التوصيل»، ثم تعيد التفعيل من هنا أو تتركه موقوفاً.</span></li></ol>
+   <li><b>بعد النهاية</b><span>تراجع الكشف وتعتمده وتصرفه في «حوافز التوصيل»، ثم تعيد التفعيل من هنا أو تتركه موقوفًا.</span></li></ol>
   <ul class="incs-chosen">${chosen.map(c=>`<li><span>${E(c.name)}</span>${planBadge(c)}</li>`).join('')}</ul>
   <label class="field wide"><span>ملاحظة (اختيارية، تُحفظ مع الدورة)</span><input name="note" maxlength="300"></label>
   <div id="incs-error" class="form-error" role="alert" tabindex="-1"></div></form></div>
-  <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" form="incs-activate-form" class="button primary">${icon('play')}<span>ابدأ الدورة الآن</span></button></footer>`;
+  <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" form="incs-activate-form" class="button primary">${icon('play')}<span>بدء الدورة الآن</span></button></footer>`;
 }
 
 // ---- Controller ----
@@ -214,9 +214,9 @@ export function incentiveSettingsController(ctx){
   if(!state.user)return;
   const s=st(),mine=++read,session=ctx.session();s.loading=true;s.error='';paint();
   try{const p=await backend.rpc('admin_incentive_plan',{});
-   if(!p||!Array.isArray(p.tiers)||!Array.isArray(p.captains))throw Error('تعذر قراءة خطة الحوافز. حدّث الصفحة بعد قليل.');
+   if(!p||!Array.isArray(p.tiers)||!Array.isArray(p.captains))throw Error('تعذّر قراءة خطة الحوافز. يلزم تحديث الصفحة بعد قليل.');
    if(mine===read&&session===ctx.session())accept(p);
-  }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذر التحميل.');}
+  }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذّر التحميل.');}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();}}
  }
  function accept(p){const s=st();s.plan=p;const ready=new Set(p.captains.filter(c=>c.can_activate).map(c=>c.captain_id));s.selected=s.selected.filter(id=>ready.has(id));}
@@ -233,7 +233,7 @@ export function incentiveSettingsController(ctx){
    const r=await backend.rpc(name,args);
    if(session!==ctx.session())return;
    ctx.setDirty(false);ctx.setBusy(false);after(r);if(done)ctx.notify(done);
-  }catch(e){if(session===ctx.session()){error(arabicError(e,'تعذر الحفظ. أعد المحاولة.'));buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
+  }catch(e){if(session===ctx.session()){error(arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.'));buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
   finally{ctx.setBusy(false);free();}
  }
  function togglePick(id,on){const s=st(),set=new Set(s.selected);if(on)set.add(id);else set.delete(id);s.selected=[...set];s.notice='';paint();}
@@ -258,7 +258,7 @@ export function incentiveSettingsController(ctx){
    let tiers=null;
    if(own){tiers=readTiers(form);const bad=checkTiers(tiers);if(bad){error(bad.message);f[bad.key+'-'+bad.field]?.focus();return true;}}
    const raw=String(f.sla.value).trim(),sla=raw===''?null:parse(raw);
-   if(form.id==='incs-plan-form'&&sla==null){error('اكتب مهلة التوصيل.');f.sla.focus();return true;}
+   if(form.id==='incs-plan-form'&&sla==null){error('يلزم كتابة مهلة التوصيل.');f.sla.focus();return true;}
    if(sla!=null&&(!Number.isInteger(sla)||sla<1||sla>720)){error('مهلة التوصيل تكون بين ساعة واحدة و720 ساعة.');f.sla.focus();return true;}
    const payload=tiers&&tiers.map(({key,min,per_order,bonus})=>({key,min,per_order,bonus})),note=f.note.value.trim()||null;
    if(form.id==='incs-plan-form'){
@@ -280,7 +280,7 @@ export function incentiveSettingsController(ctx){
  // Live: the scale, the «غير مصنف» limit and each tier's example follow what is typed.
  function preview(form){
   const tiers=readTiers(form),cur=st().plan?.currency||'';
-  for(const t of tiers){const el=form.querySelector(`[data-incs-sample="${t.key}"]`);if(el)el.innerHTML=Number.isFinite(t.per_order)&&Number.isFinite(t.bonus)?sampleText(t,cur):'اكتب المبالغ أرقاماً.';}
+  for(const t of tiers){const el=form.querySelector(`[data-incs-sample="${t.key}"]`);if(el)el.innerHTML=Number.isFinite(t.per_order)&&Number.isFinite(t.bonus)?sampleText(t,cur):'يلزم كتابة المبالغ أرقامًا.';}
   const below=form.querySelector('[data-incs-below]');if(below&&Number.isFinite(tiers[0].min))below.textContent=`كل نسبة أقل من ${pct(tiers[0].min)}: لا حافز في الدورة.`;
   const box=form.querySelector('.incs-preview');if(box&&tiers.every(t=>Number.isFinite(t.min)))box.innerHTML=scale(tiers.map(t=>({...t,min_percent:t.min})));
  }

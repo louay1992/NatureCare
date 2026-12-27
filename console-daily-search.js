@@ -22,13 +22,13 @@ export function groupSearch(local,remote,canRead,quick){
 }
 // Other names a section goes by, beside its own.
 const ALSO={
- home:'الرئيسية نظرة اليوم لوحة التحكم',orders:'طلبيات طلبية أوردرات',catalogue:'الكتالوج بضاعة الأسعار العروض المجموعات',teams:'فريق المشرفات',
+ home:'نظرة اليوم مساحة العمل لوحة التحكم',orders:'طلبيات طلبية أوردرات',catalogue:'الكتالوج بضاعة الأسعار العروض المجموعات',teams:'فريق المشرفات',
  leadership:'القيادة أكواد تعيين',coverage:'المناطق المحافظات أجور التوصيل تغطية',stock:'مخزن مخازن الجرد الكميات بضاعة',
- 'wait-supply':'النواقص توريد',invoices:'فاتورة المشتريات إدخال',transfers:'مناقلة نقل بضاعة',shipping:'شركات النقل شحنات','peer-stock':'مناقلة تبادل بضاعة',
- finance:'المالية الديون الذمم الدفعات أرصدة الكباتن','financial-statements':'كشف حساب كشوف رصيد','custody-reconciliation':'العهد',
- 'captain-requests':'دفعة مصروف',incentives:'المكافآت حافز بونص','incentive-settings':'المكافآت حافز بونص','peer-cash':'حوالات تحويل',pickups:'سحب الأرباح',
- followups:'المؤجلة المؤجلات تأجيل مواعيد',decisions:'قرار',rounds:'جولة',versions:'تحديثات إصدار',rewards:'أرباح المحفظة رصيد سحوبات',profitability:'ربح الأرباح الخسارة',
- goals:'هدف',points:'نادي النقاط الولاء بلس متجر',investments:'المستثمرون مستثمر','ad-funding':'إعلانات حملات',diagnostics:'الأعطال المشاكل',activity:'النشاط التدقيق',
+ 'wait-supply':'النواقص توريد',invoices:'فاتورة المشتريات إدخال',transfers:'مناقلة نقل بضاعة',shipping:'شركات النقل شحنات','peer-stock':'مناقلة تبادل بضاعة مناقلات البضاعة',
+ finance:'المالية الديون الذمم الدفعات أرصدة الكباتن','financial-statements':'كشف حساب كشوف رصيد','custody-reconciliation':'العهد عهدة الكباتن',
+ 'captain-requests':'دفعة مصروف',incentives:'المكافآت حافز بونص','incentive-settings':'المكافآت حافز بونص','peer-cash':'حوالات تحويل تحويلات العهدة',pickups:'سحب الأرباح طلب سحب طلبات السحب',
+ followups:'المؤجلة المؤجلات تأجيل مواعيد',decisions:'قرار',rounds:'جولة',versions:'تحديثات إصدار',rewards:'أرباح المحفظة رصيد سحب السحب سحوبات',profitability:'ربح الأرباح الخسارة',
+ goals:'هدف',points:'نادي النقاط الولاء بلس متجر',investments:'المستثمرون مستثمر','ad-funding':'إعلانات حملات',diagnostics:'مركز الأعطال المشاكل',activity:'النشاط التدقيق',
  settings:'الإعدادات ضبط',staff:'الحسابات الموظفون الصلاحيات الكباتن',training:'حساب تجريبي',downloads:'تنزيل التطبيقات روابط',intros:'مقدمة شاشات البداية',
  backups:'نسخة نسخ احتياطية استعادة backup',tsa:'شام كاش حوالة',telecom:'رصيد وحدات باقات اتصال','nature-ai':'الذكاء الاصطناعي زهرة وردة الوكيل'
 };
@@ -39,11 +39,11 @@ const COMMANDS=[
  ['catalogue','edit','new-product','منتج جديد','إضافة إنشاء','plus'],
  ['catalogue','edit','category','صنف جديد','إضافة إنشاء تصنيف','plus'],
  ['teams','edit','team','فريق جديد','إضافة إنشاء','plus'],
- ['staff','edit','staff','إنشاء حساب','إضافة جديد مستخدم مسوقة مشرفة','plus'],
- ['invoices','invoice-new','','إضافة فاتورة','إنشاء جديدة إدخال','plus'],
+ ['staff','edit','staff','حساب جديد','إضافة إنشاء مستخدم مسوقة مشرفة','plus'],
+ ['invoices','invoice-new','','فاتورة جديدة','إضافة إنشاء إدخال','plus'],
  ['transfers','transfer-new','','مناقلة جديدة','إضافة إنشاء نقل','plus'],
  ['stock','edit','warehouse','مستودع جديد','إضافة إنشاء مخزن','plus'],
- ['coverage','new-area','','إضافة منطقة','إنشاء جديدة','plus'],
+ ['coverage','new-area','','منطقة جديدة','إضافة إنشاء','plus'],
  ['coverage','edit','province','محافظة جديدة','إضافة إنشاء','plus'],
  [null,'appearance','','تخصيص المظهر','الألوان الخط الثيم','sliders-horizontal'],
  [null,'refresh','','تحديث البيانات','','arrows-clockwise']

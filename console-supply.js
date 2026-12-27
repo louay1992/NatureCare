@@ -10,7 +10,7 @@ import {waitHomeItems} from './console-wait-supply.js';
 export function etaWords(v){
  if(!v)return 'غير محدد';const at=new Date(v).getTime();if(!Number.isFinite(at))return 'غير محدد';if(at<=Date.now())return 'متوقع الآن';
  const d=t=>Math.floor((t+3*36e5)/864e5),days=d(at)-d(Date.now());
- return days<=0?'متوقع اليوم':days===1?'متوقع غداً':'متوقع '+(days<=10?'خلال '+span(days,'يوم'):shortDate(at));
+ return days<=0?'متوقع اليوم':days===1?'متوقع غدًا':'متوقع '+(days<=10?'خلال '+span(days,'يوم'):shortDate(at));
 }
 export const REQUEST_STATUS={open:['جديد','amber'],seen:['قيد التجهيز','blue'],fulfilled:['جُهّز','green'],cancelled:['أُلغي','red']};
 const valid=a=>a&&typeof a==='object'&&!Array.isArray(a)&&Array.isArray(a.requests)&&Array.isArray(a.holds)&&a.counts&&a.settings?a:null;
@@ -65,7 +65,7 @@ export function supplyPanel(s){
  const tabs=`<nav class="segmented compact-tabs supply-tabs" aria-label="التوريد">${[['requests','طلبات التوريد',a.counts.open_requests],['holds','طلبات بانتظار المخزون',a.counts.held_orders],['settings','تقدير التوفر','']].map(([k,l,n])=>
   `<button type="button" class="button ${tab===k?'selected':'plain'}" aria-pressed="${tab===k}" data-action="supply-tab" data-value="${k}">${E(l)}${n!==''?` <b class="tab-count">${N(n)}</b>`:''}</button>`).join('')}</nav>`;
  let body;
- if(tab==='holds')body=a.holds.length?`<div class="hold-list">${a.holds.map(holdRow).join('')}</div>`:empty('لا طلبات تنتظر مخزوناً','كل الطلبات المفتوحة يغطيها مخزون مستودعات كباتنها.','','','check-circle');
+ if(tab==='holds')body=a.holds.length?`<div class="hold-list">${a.holds.map(holdRow).join('')}</div>`:empty('لا طلبات تنتظر مخزونًا','كل الطلبات المفتوحة يغطيها مخزون مستودعات كباتنها.','','','check-circle');
  else if(tab==='settings')body=`<div class="supply-settings"><div class="settings-values"><span>${counted(a.settings.lead_days,'يوم','',{mark:v=>`<b>${v}</b>`})}<small>ما تراه المسوّقة عند اختيار الانتظار</small></span><span>${counted(a.settings.transit_hours,'ساعة','',{mark:v=>`<b>${v}</b>`})}<small>استلام الكابتن بعد تأكيد مسؤول الشحن</small></span></div>
   <p class="info-note">${icon('clock-counter-clockwise')} الوقت المتوقع للمسوّقة والكابتن: إن كانت مناقلة مُرسلة إلى المستودع تكفي ما ينقص، فهو وقت إرسالها + مدة الشحن؛ وإلا فبداية الانتظار + مدة التوريد. يُعاد حساب الطلبات المنتظرة فور الحفظ.</p>
   <div class="button-row wrap">${button('تعديل التقدير','edit','stock-hold-settings','primary','sliders-horizontal')}${button('كل إعدادات الانتظار','wsup-home','settings','text','arrow-left')}</div></div>`;

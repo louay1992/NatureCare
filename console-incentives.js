@@ -22,8 +22,8 @@ export const TIERS=[['bronze','البرونزية'],['silver','الفضية'],['
 const TIER_TONE={bronze:'amber',silver:'gray',gold:'amber',platinum:'green'};
 export const STATES={open:['الدورة جارية','blue'],ready:['بانتظار الكشف','gray'],review:['قيد المراجعة','amber'],approved:['معتمد','green'],paid:['مدفوع','green']};
 const STATUS_FILTERS=[['','كل الكباتن'],['open','الدورة جارية'],['qualified','بلغوا باقة'],['needs_review','تحتاج مراجعة'],['ready','بانتظار الكشف'],['review','قيد المراجعة'],['approved','معتمد'],['paid','مدفوع']];
-export const CLASSES={delivered:'مسلَّم',cancel_counted:'إلغاء مؤثر',late:'معلّق متأخر',on_time:'في موعده',excluded:'مستبعد',needs_review:'يحتاج تصنيفاً'};
-const GROUPS=[['affecting','المؤثرة'],['needs_review','تحتاج تصنيفاً'],['late','متأخرة'],['cancel_counted','إلغاءات'],['delivered','مسلَّمة'],['on_time','في موعدها'],['excluded','مستبعدة']];
+export const CLASSES={delivered:'مسلَّم',cancel_counted:'إلغاء مؤثر',late:'معلّق متأخر',on_time:'في موعده',excluded:'مستبعد',needs_review:'يحتاج تصنيفًا'};
+const GROUPS=[['affecting','المؤثرة'],['needs_review','تحتاج تصنيفًا'],['late','متأخرة'],['cancel_counted','إلغاءات'],['delivered','مسلَّمة'],['on_time','في موعدها'],['excluded','مستبعدة']];
 const REASONS=['ألغاه الزبون قبل الخروج للتوصيل','موعد متفق عليه مع الزبون','خطأ في الطلب من المسوّقة','تأخر بسبب الكابتن','عنوان غير صحيح'];
 const UNCLASSIFIED='غير مصنف';
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
@@ -52,9 +52,9 @@ function filters(st,res){
  const fields=sel('status','الحالة',STATUS_FILTERS,st.status)+sel('province','المحافظة',provinces,st.province,'كل المحافظات');
  const active=[st.status,st.province].filter(Boolean).length;
  return `<div class="creq-filters-inline">${fields}</div>
-  <details class="popover end creq-filter-sheet" data-popover="inc-filters"><summary>${icon('faders')}<span>التصفية</span>${active?`<b class="ops-count">${N(active)}</b>`:''}</summary>
-   <div class="popover-panel"><div class="popover-sheet-head"><b>التصفية</b><button type="button" class="button text" data-action="popover-close">تم</button></div>
-   <div class="creq-filter-grid">${fields}</div>${active?`<div class="popover-foot">${button('مسح التصفية','inc-clear','','text','x')}</div>`:''}</div></details>`;
+  <details class="popover end creq-filter-sheet" data-popover="inc-filters"><summary>${icon('faders')}<span>فلاتر</span>${active?`<b class="ops-count">${N(active)}</b>`:''}</summary>
+   <div class="popover-panel"><div class="popover-sheet-head"><b>الفلاتر</b><button type="button" class="button text" data-action="popover-close">تم</button></div>
+   <div class="creq-filter-grid">${fields}</div>${active?`<div class="popover-foot">${button('مسح الفلاتر','inc-clear','','text','x')}</div>`:''}</div></details>`;
 }
 function cards(rows){
  return `<div class="record-cards inc-cards" role="list" aria-label="حوافز الكباتن">${rows.map((r,i)=>`<button type="button" role="listitem" class="record-card inc-card" style="--i:${Math.min(i,8)}" data-action="inc-open" data-value="${E(r.cycle?.id)}" data-inc-row="${E(r.cycle?.id)}" aria-label="${E(r.name+' · '+(r.tier?'الباقة '+tierName(r.tier):UNCLASSIFIED)+' · '+percent(r.ratio_display))}">
@@ -85,9 +85,9 @@ export function incentivesPage(s){
  const status=st.error?`<div class="inventory-status" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','inc-refresh')}</div>`
   :st.loading&&!res?`<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ حساب حوافز الكباتن…</span></div>`:'';
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
-  :res&&!st.error?empty(st.q||st.status||st.province?'لا كباتن مطابقون':'لا دورات حوافز بعد','تبدأ الدورة حين تفعّل حوافز الكابتن من «إعدادات حوافز التوصيل»، وتمتد شهراً من لحظة التفعيل.','route:incentive-settings','إعدادات حوافز التوصيل','percent'):'';
+  :res&&!st.error?empty(st.q||st.status||st.province?'لا كباتن مطابقون':'لا دورات حوافز بعد','تبدأ الدورة حين تفعّل حوافز الكابتن من «إعدادات حوافز التوصيل»، وتمتد شهرًا من لحظة التفعيل.','route:incentive-settings','إعدادات حوافز التوصيل','percent'):'';
  return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${panelHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة). طلبات الشحن خارج الحساب.',`<div class="button-row">${button('الإعدادات والتفعيل','route','incentive-settings','secondary','sliders-horizontal')}${button('تحديث','inc-refresh','','secondary','arrows-clockwise')}</div>`)}
-  <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="ابحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>
+  <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>
   ${status}${list}</section>`;
 }
 
@@ -123,7 +123,7 @@ function statementBlock(d,st){
   ${entries?`<ol class="inc-entries">${entries}</ol>`:''}${pay}
   <div class="button-row">${s.status==='review'&&can?button('إعادة المعاينة','inc-prepare',c.id,'secondary','arrows-clockwise')+(st.step==='approve'?`<button type="button" class="button primary inc-confirm" data-action="inc-approve" data-value="${E(s.id)}" data-fingerprint="${E(s.fingerprint)}">${icon('check')}<span>تأكيد اعتماد ${E(M(s.amount,s.currency))}</span></button>`:button('اعتماد الكشف','inc-approve-step',s.id,'primary','check')):''}
   ${s.status==='approved'&&canPay&&st.step!=='pay'&&Number(s.remaining)>0?button('صرف الحافز من العهدة','inc-pay-step',s.id,'primary','wallet'):''}
-  ${s.status==='approved'&&!canPay?'<small class="muted">الصرف يحتاج صلاحية الحوافز والتحصيل معاً.</small>':''}
+  ${s.status==='approved'&&!canPay?'<small class="muted">الصرف يحتاج صلاحية الحوافز والتحصيل معًا.</small>':''}
   ${paid&&d.can_edit?button('إعادة التفعيل من الإعدادات','route','incentive-settings','secondary','play'):''}</div></section>`;
 }
 function ordersBlock(d,st){
@@ -148,7 +148,7 @@ function objectionsBlock(d){
 export function incentiveSheet(d,st={}){
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE · حوافز التوصيل</span><h2 id="sheet-title" tabindex="-1">${E(d.name||'')}</h2><p>${E(cycleSpan(d.cycle))}${d.province?' · '+E(d.province):''}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const summary=`<div class="inc-summary"><span class="inc-medal big ${E(d.tier?.key||'none')}" aria-hidden="true">${E(d.tier?tierName(d.tier).slice(2,3):'—')}</span><div><small>${E(STATES[d.state]?.[0]||'')}</small><strong>${d.tier?'الباقة '+E(tierName(d.tier)):d.state_reason==='no_orders'?'لا توجد طلبات محتسبة':UNCLASSIFIED+(d.target_first?' · الهدف الأول '+E(percent(d.target_first*100)):'')}</strong><span class="inc-ratio">${ratioText(d)}</span></div>
-  <dl class="inc-counts">${fact('مسلَّمة',N(d.delivered))}${fact('إلغاءات مؤثرة',N(d.cancelled))}${fact('معلّقة متأخرة',N(d.late))}${fact('في موعدها',N(d.on_time))}${fact('مستبعدة',N(d.excluded))}${fact('تحتاج تصنيفاً',N(d.needs_review))}</dl>
+  <dl class="inc-counts">${fact('مسلَّمة',N(d.delivered))}${fact('إلغاءات مؤثرة',N(d.cancelled))}${fact('معلّقة متأخرة',N(d.late))}${fact('في موعدها',N(d.on_time))}${fact('مستبعدة',N(d.excluded))}${fact('تحتاج تصنيفًا',N(d.needs_review))}</dl>
   <dl class="inc-counts">${fact('حافز الطلب',E(M(d.per_order,d.currency)))}${fact('الحافز الإضافي',Number(d.bonus)>0?E(M(d.bonus,d.currency)):'—')}${fact(d.state==='open'?'المتوقع':'مبلغ الدورة',`<b class="amount">${E(M(d.expected,d.currency))}</b>`)}${d.next_tier&&d.needed_next?fact('للباقة التالية',counted(d.needed_next,'تسليم')+(d.next_reachable?'':' (غير متاح في هذه الدورة)')):''}</dl></div>`;
  const notice=st.notice?`<div class="creq-done approved" role="status"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>${E(st.notice)}</b></div></div>`:'';
  const body=`<div class="sheet-body inc-sheet">${notice}${summary}${d.tiers?statementBlock(d,st):''}${objectionsBlock(d)}${ordersBlock(d,st)}${d.tiers?planBlock(d):'<p class="muted" role="status">جارٍ قراءة الدورة…</p>'}<div id="inc-error" class="form-error" role="alert" tabindex="-1"></div></div>`;
@@ -168,9 +168,9 @@ export function incentivesController(ctx){
   const s=st(),mine=++read,session=ctx.session();s.loading=true;s.error='';paint();
   try{
    const r=await backend.rpc('admin_incentive_board',{p_province:s.province||null,p_status:s.status||null,p_query:s.q||null,p_limit:INCENTIVE_PAGE,p_offset:s.offset});
-   if(!r||!Array.isArray(r.rows))throw Error('تعذر قراءة الحوافز. حدّث الصفحة بعد قليل.');
+   if(!r||!Array.isArray(r.rows))throw Error('تعذّر قراءة الحوافز. يلزم تحديث الصفحة بعد قليل.');
    if(mine===read&&session===ctx.session())s.result=r;
-  }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذر التحميل.');}
+  }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذّر التحميل.');}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();}}
  }
  const error=m=>{const el=document.querySelector('#inc-error');if(el){el.textContent=m||'';if(m)el.focus?.();}else if(m)ctx.notify(m,{kind:'error'});};
@@ -188,7 +188,7 @@ export function incentivesController(ctx){
   if(row&&!keep){current={...row,statement:null,objections:[]};show();}
   try{const d=await backend.rpc('admin_incentive_detail',{p_captain:id,p_cycle:cycle});
    if(session!==ctx.session())return;current=d;show();if(!keep||!s.orders)void loadOrders();
-  }catch(e){if(session===ctx.session())error(arabicError(e,'تعذر قراءة الكابتن.'));}
+  }catch(e){if(session===ctx.session())error(arabicError(e,'تعذّر قراءة الكابتن.'));}
  }
  async function act(name,args,done,control,words){
   if(ctx.isBusy())return;
@@ -201,7 +201,7 @@ export function incentivesController(ctx){
    if(session!==ctx.session())return;
    const s=st();s.step=null;s.reviewing=null;s.notice=done;ctx.setDirty(false);ctx.setBusy(false);
    await open(current.cycle.id,true,current.captain_id);void loadOrders();ctx.notify(done);void load();
-  }catch(e){if(session===ctx.session()){error(arabicError(e,'تعذر الحفظ. أعد المحاولة.'));buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
+  }catch(e){if(session===ctx.session()){error(arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.'));buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
   finally{ctx.setBusy(false);free();}
  }
  async function click(a,v,el){
@@ -230,7 +230,7 @@ export function incentivesController(ctx){
    return true;
   }
   if(form.id==='inc-review-form'){
-   const f=form.elements;if(f.reason.value.trim().length<3){error('اكتب سبب التصنيف.');f.reason.focus();return true;}
+   const f=form.elements;if(f.reason.value.trim().length<3){error('يلزم كتابة سبب التصنيف.');f.reason.focus();return true;}
    await act('admin_incentive_review',{p_cycle:current.cycle.id,p_order:form.dataset.order,p_class:f.class.value,p_reason:f.reason.value.trim()},'حُفظ تصنيف الطلب وأُعيد حساب النسبة.',pressed);
    return true;
   }

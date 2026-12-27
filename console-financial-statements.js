@@ -15,8 +15,8 @@ const BOOKS = {
 const KINDS = {telecom:'خدمات الاتصالات',exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',
  order_profit:'ربح طلب مسلَّم', order_return:'عكس ربح مرتجع', admin_reward:'مكافأة إدارية', admin_deduction:'حسم إداري',
  team_reward_in:'مكافأة من الفريق', team_reward_out:'مكافأة إلى مسوّقة', points_cash:'استبدال نقاط برصيد',
- voucher_cash:'قسيمة أضيفت إلى الرصيد', withdrawal:'حجز طلب قبض أو سحب', withdrawal_release:'إعادة مبلغ محجوز',
- withdrawal_edit:'تعديل مبلغ طلب القبض', withdrawal_paid:'صرف طلب قبض أو سحب',
+ voucher_cash:'قسيمة أضيفت إلى الرصيد', withdrawal:'حجز طلب قبض', withdrawal_release:'إعادة مبلغ محجوز',
+ withdrawal_edit:'تعديل مبلغ طلب القبض', withdrawal_paid:'صرف طلب قبض',
  personal_order_hold:'حجز شراء من الرصيد', personal_order_release:'فك حجز طلب شخصي',
  personal_order_paid:'إتمام شراء من الرصيد', personal_order_refund:'استرداد مبلغ شراء',
  challenge_hold:'حجز جائزة تحدّي', challenge_release:'تحرير جائزة تحدّي', challenge_share:'حصة من جائزة تحدّي',
@@ -36,7 +36,7 @@ const KINDS = {telecom:'خدمات الاتصالات',exchange_cash:'فرق ا�
 };
 const STATUSES = {
  pending:'قيد الانتظار', paid:'مدفوع', rejected:'مرفوض', cancelled:'ملغى', held:'محجوز',
- released:'فُك الحجز', refunded:'مسترد', partially_refunded:'مسترد جزئياً',
+ released:'فُك الحجز', refunded:'مسترد', partially_refunded:'مسترد جزئيًا',
 };
 const DEFAULT_FILTERS = {book:'', from:'', to:'', flow:'', kind:''};
 const money = amount;
@@ -63,9 +63,9 @@ function peoplePanel(model) {
    <label>الدور<select name="role">${option('', 'كل الأدوار', selectedRole)}${Object.entries(ROLES).map(([id,label]) => option(id,label,selectedRole)).join('')}</select></label>
    <button class="button secondary" type="submit" data-action="fs-submit">${icon('magnifying-glass')} بحث</button>
   </form>
-  <p id="finance-search-hint" class="finance-search-hint">اكتب الاسم أو رقم الموبايل أو الفريق ثم اضغط بحث. لا تظهر الحسابات قبل البحث.</p>
+  <p id="finance-search-hint" class="finance-search-hint">يلزم كتابة الاسم أو رقم الموبايل أو الفريق ثم الضغط على بحث. لا تظهر الحسابات قبل البحث.</p>
   <div data-finance-people aria-busy="${peopleBusy}" aria-live="polite">
-   ${!search || (!people && !peopleBusy && !peopleError) ? '<p class="padded" role="status">ابحث لاختيار المستخدم المطلوب.</p>' : peopleBusy ? '<p class="padded" role="status">جارٍ جلب الحسابات…</p>' :
+   ${!search || (!people && !peopleBusy && !peopleError) ? '<p class="padded" role="status">يمكن البحث لاختيار المستخدم المطلوب.</p>' : peopleBusy ? '<p class="padded" role="status">جارٍ جلب الحسابات…</p>' :
     peopleError ? `<p class="padded" role="alert">${E(peopleError)} ${button('إعادة المحاولة','fs-people-retry')}</p>` :
     people?.rows.length ? `<div class="finance-people-list">${people.rows.map(p => `<button class="finance-person" type="button"
      data-action="fs-select" data-value="${E(personKey(p))}" aria-pressed="${selected === personKey(p)}">
@@ -129,7 +129,7 @@ function rowDetails(row) {
 }
 
 function movementTable(rows, offset) {
- return `<p class="finance-table-hint">الحركات من الأحدث إلى الأقدم. «داخل» يزيد رصيد الحساب و«خارج» ينقصه. حجز الاتصالات وفكّه يغيّران المتاح فقط ولا يدخلان في الإجماليات. الترقيم لترتيب العرض. مرجع العملية يميّز الحركة. مرّر الجدول أفقياً لعرض بقية الأعمدة عند ضيق الشاشة.</p>
+ return `<p class="finance-table-hint">الحركات من الأحدث إلى الأقدم. «داخل» يزيد رصيد الحساب و«خارج» ينقصه. حجز الاتصالات وفكّه يغيّران المتاح فقط ولا يدخلان في الإجماليات. الترقيم لترتيب العرض. مرجع العملية يميّز الحركة. مرّر الجدول أفقيًا لعرض بقية الأعمدة عند ضيق الشاشة.</p>
  <div class="table-scroll finance-movement-scroll" role="region" aria-label="جدول الحركات المالية" tabindex="0">
   <table class="finance-movement-table" role="table">
    <caption>كشف الحركات المالية · الحركات ${N(offset + 1)}–${N(offset + rows.length)} · بتوقيت دمشق</caption>
@@ -167,7 +167,7 @@ function movementTable(rows, offset) {
 
 function statementPanel(model) {
  const {selected, statement, statementBusy, statementError, filters, cursors} = model;
- if (!selected) return `<section class="panel">${empty('اختر مستخدماً','يظهر كشف الحساب بمجرد اختيار المستخدم.','','','wallet')}</section>`;
+ if (!selected) return `<section class="panel">${empty('اختيار مستخدم','يظهر كشف الحساب بمجرد اختيار المستخدم.','','','wallet')}</section>`;
  return `<section class="panel finance-statement" aria-busy="${statementBusy}">
   ${panelHead(statement?.person.name || model.personName || 'كشف الحساب',
    [statement?.person.role ? role(statement.person.role) : '', statement?.person.team, 'بتوقيت دمشق'].filter(Boolean).join(' · '),
@@ -176,7 +176,7 @@ function statementPanel(model) {
   <div class="finance-export" aria-busy="${model.exportBusy}">
    <div class="finance-export-actions">${[['excel','تصدير Excel','download-simple'],['pdf','تصدير PDF / طباعة','file-text']].map(([format,text,image]) =>
     button(text,'fs-export-'+format,'','secondary',image).replace('<button ',model.exportBusy || statementBusy || statementError || !statement ? '<button disabled ' : '<button ')).join('')}</div>
-   <p class="finance-export-hint">كل الحركات المطابقة للفلاتر المعروضة، حتى 5000 حركة. لتصدير أكثر حدّد فترة أقصر. PDF يُحفظ من نافذة الطباعة.</p>
+   <p class="finance-export-hint">كل الحركات المطابقة للفلاتر المعروضة، حتى 5000 حركة. لتصدير أكثر يلزم تحديد فترة أقصر. PDF يُحفظ من نافذة الطباعة.</p>
    <p role="${model.exportError ? 'alert' : 'status'}" aria-live="polite">${E(model.exportError || (model.exportBusy ? 'جارٍ تجهيز الكشف الكامل…' : model.exportMessage))}</p>
   </div>
   ${statementBusy ? '<p class="padded" role="status">جارٍ تحميل الحركات…</p>' :
@@ -187,7 +187,7 @@ function statementPanel(model) {
     ${statement.summaries.some(s => s.book === 'legacy') && (!filters.book || filters.book === 'legacy') ?
        '<p class="info-note">أرباح النظام القديم مُعاد بناؤها من الطلبات المحفوظة. الدفعات تظهر من سجلها الأصلي.</p>' : ''}
     ${statement.rows.length ? movementTable(statement.rows, model.rowOffsets.at(-1)) :
-      empty('لا توجد حركات مطابقة','غيّر الفترة أو الفلاتر لعرض حركات أخرى.','','','wallet')}
+      empty('لا توجد حركات مطابقة','يلزم تغيير الفترة أو الفلاتر لعرض حركات أخرى.','','','wallet')}
     ${cursors.length > 1 || statement.has_more ? pager('fs-prev','fs-next',cursors.length - 1,statement.has_more,'صفحات الحركات') : ''}
    ` : ''}
  </section>`;
@@ -228,10 +228,10 @@ export function financialStatementsController({backend}) {
   try {
    if (format === 'pdf') {
     printWindow = window.open('/console-financial-print.html','_blank');
-    if (!printWindow) throw Error('اسمح بفتح نافذة الكشف المنبثقة ثم أعد تصدير PDF.');
+    if (!printWindow) throw Error('يلزم السماح بفتح نافذة الكشف المنبثقة ثم إعادة تصدير PDF.');
     printWindow.opener = null;
     printReady = new Promise((resolve,reject) => {
-     const timer = setTimeout(()=>reject(Error('تعذّر تحميل نافذة الطباعة. أعد المحاولة.')),30000);
+     const timer = setTimeout(()=>reject(Error('تعذّر تحميل نافذة الطباعة. يمكن إعادة المحاولة.')),30000);
      printWindow.addEventListener('load',()=>{clearTimeout(timer);resolve();},{once:true});
     });
     printReady.catch(()=>{});
@@ -245,7 +245,7 @@ export function financialStatementsController({backend}) {
    if (request !== exportRequest) return;
    if (report?.person?.id !== id || report?.person?.person_type !== personType ||
        !Array.isArray(report.rows) || report.total !== report.rows.length || !Array.isArray(report.summaries) ||
-       !report.filters || !Number.isFinite(Date.parse(report.issued_at))) throw Error('تعذّر قراءة الكشف الكامل. أعد المحاولة.');
+       !report.filters || !Number.isFinite(Date.parse(report.issued_at))) throw Error('تعذّر قراءة الكشف الكامل. يمكن إعادة المحاولة.');
    const exports = await import('./console-financial-export.js');
    const labels = {books:BOOKS,kinds:KINDS,roles:ROLES,statuses:STATUSES};
    if (format === 'excel') {
@@ -256,23 +256,23 @@ export function financialStatementsController({backend}) {
     exports.downloadFinancialWorkbook(buffer,report);
     model.exportMessage = `تم تجهيز Excel · ${counted(report.total,'حركة','مطابق',{after:true})}.`;
    } else {
-    if (printWindow.closed) throw Error('أُغلقت نافذة الكشف. أعد تصدير PDF.');
+    if (printWindow.closed) throw Error('أُغلقت نافذة الكشف. يمكن إعادة تصدير PDF.');
     await printReady;
     if (request !== exportRequest || printWindow.closed) return;
-    if (typeof printWindow.renderFinancialStatement !== 'function') throw Error('تعذّر تحميل أداة الطباعة. حدّث الصفحة ثم أعد المحاولة.');
+    if (typeof printWindow.renderFinancialStatement !== 'function') throw Error('تعذّر تحميل أداة الطباعة. يلزم تحديث الصفحة ثم إعادة المحاولة.');
     await printWindow.renderFinancialStatement(report,labels);
     printWindow.focus();
     if (request !== exportRequest || printWindow.closed) return;
     const print = () => {printWindow.focus();printWindow.print();};
     pendingPrintWindow = null;
-    model.exportMessage = `تم تجهيز ${counted(report.total,'حركة','',{after:true})}. اختر «حفظ بتنسيق PDF» في نافذة الطباعة.`;
+    model.exportMessage = `تم تجهيز ${counted(report.total,'حركة','',{after:true})}. يلزم اختيار «حفظ بتنسيق PDF» في نافذة الطباعة.`;
     model.exportBusy = false;
     paint();
     print();
    }
   } catch (error) {
    printWindow?.close();
-   if (request === exportRequest) model.exportError = arabicError(error,'تعذّر التصدير. أعد المحاولة.');
+   if (request === exportRequest) model.exportError = arabicError(error,'تعذّر التصدير. يمكن إعادة المحاولة.');
   } finally {
    if (request === exportRequest) {
     pendingPrintWindow = null;
@@ -419,7 +419,7 @@ export function financialStatementsController({backend}) {
   // Keep typing uninterrupted; only replace the stale result region.
   const results = host.querySelector('[data-finance-people]');
   results.setAttribute('aria-busy','false');
-  results.innerHTML = '<p class="padded" role="status">اضغط بحث لعرض الحسابات المطابقة.</p>';
+  results.innerHTML = '<p class="padded" role="status">يلزم الضغط على بحث لعرض الحسابات المطابقة.</p>';
  }
 
  function onClick(event) {

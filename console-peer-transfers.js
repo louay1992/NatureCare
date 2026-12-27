@@ -16,9 +16,9 @@ export const PEER_STATES={
 const actionNames={send:'إرسال',create:'إنشاء',edit:'تعديل',hand_over:'تسليم مادي',handover:'تسليم مادي',accept:'تأكيد الاستلام',
  dispute:'تسجيل اختلاف',correct:'تصحيح وإعادة المراجعة',reject:'رفض الاستلام',cancel:'إلغاء',admin_accept:'مطابقة واعتماد إداري',admin_return:'إثبات إرجاع',reverse:'عكس موثق',remind:'تذكير',escalate:'تصعيد'};
 const adminActions={
- admin_accept:{label:'اعتماد بعد المطابقة',title:'مطابقة الاستلام',body:'تُرحّل البنود أو المبلغ المعروض بالكامل بين الطرفين بعد تأكيد الاستلام الفعلي. لن تُسجّل مبيعات أو تسديداً للإدارة.',check:'تحققت من استلام الطرف الثاني كامل الأصول المعروضة',flag:'received',icon:'check-circle'},
+ admin_accept:{label:'اعتماد بعد المطابقة',title:'مطابقة الاستلام',body:'تُرحّل البنود أو المبلغ المعروض بالكامل بين الطرفين بعد تأكيد الاستلام الفعلي. لن تُسجّل مبيعات أو تسديدًا للإدارة.',check:'تحققت من استلام الطرف الثاني كامل الأصول المعروضة',flag:'received',icon:'check-circle'},
  admin_return:{label:'إثبات الإرجاع وفك الحجز',title:'مطابقة عودة الأصول',body:'لا يُفك الحجز إلا بعد التحقق من عدم التسليم أو عودة كامل الأصول إلى المرسل. يحتفظ السجل بكل الأحداث السابقة.',check:'تحققت من عدم التسليم أو عودة كامل الأصول إلى المصدر',flag:'returned',icon:'arrows-clockwise'},
- reverse:{label:'تسجيل حركة عكسية',title:'عكس عملية مستلمة',body:'يُسجّل الخادم حركتين عكسيتين مرتبطتين بالأصل بعد التحقق من توفر النقد أو البضاعة لدى المستلم. يبقى الإيصال الأصلي محفوظاً.',check:'تحققت من إعادة الأصول فعلياً ومن سبب العكس',flag:'returned',icon:'arrows-clockwise'}
+ reverse:{label:'تسجيل حركة عكسية',title:'عكس عملية مستلمة',body:'يُسجّل الخادم حركتين عكسيتين مرتبطتين بالأصل بعد التحقق من توفر النقد أو البضاعة لدى المستلم. يبقى الإيصال الأصلي محفوظًا.',check:'تحققت من إعادة الأصول فعليًا ومن سبب العكس',flag:'returned',icon:'arrows-clockwise'}
 };
 const UNAVAILABLE='العمليات بين الكباتن غير مفعّلة على الخادم بعد.';
 const routeKind=route=>route==='peer-cash'?'cash':'stock';
@@ -61,7 +61,7 @@ function sharedFilters(s,f,{requests=false,analytics=false}={}){
 }
 function auxiliaryPage(s,mode){
  const st=s.peerTransfers[mode],f=st.filters,requests=mode==='requests';
- return `<section class="panel peer-panel peer-auxiliary" aria-busy="${st.loading}"><div class="panel-head"><div><h2>${requests?'طلبات التعاون بالبضاعة':'تقارير التعاون بين الكباتن'}</h2><p>${requests?'تراقب الإدارة الطلب دون الحجز أو الموافقة نيابة عن الكابتن المزوّد.':'المناقلات وتحويلات العهدة بحسب الفترة والمحافظة، دون زيادة التحصيل.'}</p></div>${button('تحديث','peer-retry','','secondary','arrows-clockwise')}</div><form class="peer-filters peer-extended-filters" id="peer-filters">${requests?`${filter('بحث بالرقم أو الكابتن','search',key=>`<input type="search" data-peer-filter="${key}" value="${E(f.search)}" placeholder="رقم الطلب أو الكابتن…">`)}${filter('الحالة','status',key=>`<select data-peer-filter="${key}">${options([['all','كل الحالات'],...Object.entries(peerRequestStates).map(([key,[label]])=>[key,label])],f.status)}</select>`)}${filter('الكابتن','captain_id',key=>`<select data-peer-filter="${key}">${options([['','كل الكباتن'],...s.data.captains.map(c=>[c.id,c.name])],f.captain_id)}</select>`)}`:''}${sharedFilters(s,f,{requests,analytics:!requests})}</form>${smallStatus(st)}${st.loading&&!st.result?'<div class="peer-loading" role="status">جارٍ تحميل بيانات التعاون…</div>':''}${requests?peerRequestRows(st.result,st.offset,st.loading):`<div class="peer-analytics-body">${peerAnalyticsBody(st.result)}</div>`}</section>`;
+ return `<section class="panel peer-panel peer-auxiliary" aria-busy="${st.loading}"><div class="panel-head"><div><h2>${requests?'طلبات التعاون بالبضاعة':'تقارير التعاون بين الكباتن'}</h2><p>${requests?'تراقب الإدارة الطلب دون الحجز أو الموافقة نيابة عن الكابتن المزوّد.':'المناقلات والتحويلات المالية بحسب الفترة والمحافظة، دون زيادة التحصيل.'}</p></div>${button('تحديث','peer-retry','','secondary','arrows-clockwise')}</div><form class="peer-filters peer-extended-filters" id="peer-filters">${requests?`${filter('بحث بالرقم أو الكابتن','search',key=>`<input type="search" data-peer-filter="${key}" value="${E(f.search)}" placeholder="رقم الطلب أو الكابتن…">`)}${filter('الحالة','status',key=>`<select data-peer-filter="${key}">${options([['all','كل الحالات'],...Object.entries(peerRequestStates).map(([key,[label]])=>[key,label])],f.status)}</select>`)}${filter('الكابتن','captain_id',key=>`<select data-peer-filter="${key}">${options([['','كل الكباتن'],...s.data.captains.map(c=>[c.id,c.name])],f.captain_id)}</select>`)}`:''}${sharedFilters(s,f,{requests,analytics:!requests})}</form>${smallStatus(st)}${st.loading&&!st.result?'<div class="peer-loading" role="status">جارٍ تحميل بيانات التعاون…</div>':''}${requests?peerRequestRows(st.result,st.offset,st.loading):`<div class="peer-analytics-body">${peerAnalyticsBody(st.result)}</div>`}</section>`;
 }
 
 export function peerTransferPage(s){
@@ -69,11 +69,11 @@ export function peerTransferPage(s){
  const stats=p?.stats||{};
  const metric=(key,label,i,caption)=>`<button type="button" class="peer-metric${f.status===key?' selected':''}" data-action="peer-status" data-value="${key}" aria-pressed="${f.status===key}"><span>${icon(i)}${E(label)}</span><strong>${N(stats[key]||0)}</strong><small>${E(caption)}</small></button>`;
  const tab=(k,label,i)=>`<button type="button" role="tab" aria-selected="${kind===k}" data-action="peer-route" data-value="peer-${k}" class="peer-tab${kind===k?' selected':''}">${icon(i)}<span>${label}</span></button>`;
- if(mode!=='operations')return `<section class="peer-workspace" aria-label="عمليات بين الكباتن"><div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','مناقلات البضاعة','package')}${tab('cash','تحويلات العهدة','wallet')}</div>${modeTabs(mode)}${auxiliaryPage(s,mode)}</section>`;
+ if(mode!=='operations')return `<section class="peer-workspace" aria-label="عمليات بين الكباتن"><div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','المناقلات','package')}${tab('cash','التحويلات المالية','wallet')}</div>${modeTabs(mode)}${auxiliaryPage(s,mode)}</section>`;
  const visible=p?`${counted(p.total,'عملية','مطابق')} · ${rows.length?N(st.offset+1)+'–'+N(st.offset+rows.length):'0'}`:'';
  return `<section class="peer-workspace" aria-label="عمليات بين الكباتن">
-  <div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','مناقلات البضاعة','package')}${tab('cash','تحويلات العهدة','wallet')}${kind==='all'?'<button type="button" role="tab" aria-selected="true" class="peer-tab selected" data-action="peer-scope-all">كل العمليات</button>':''}</div>${modeTabs(mode)}
-  <div class="peer-intro"><div class="peer-emblem" aria-hidden="true">${icon(kind==='cash'?'wallet':kind==='all'?'arrows-clockwise':'package')}</div><div><h2>${kind==='all'?'كل العمليات بين الكباتن':kind==='cash'?'العهدة تنتقل. إجمالي الشركة ثابت.':'حجز واضح. استلام موثّق.'}</h2><p>${kind==='all'?'البضاعة والعهدة ضمن حالة المتابعة المختارة من الرئيسية.':kind==='cash'?'تنتقل مسؤولية النقد بعد الاستلام؛ التحويل ليس تحصيلاً جديداً أو تسديداً للشركة.':'لا تُتاح القطع للمستلم قبل التأكيد، وتبقى الفروقات محجوزة حتى المطابقة.'}</p></div>
+  <div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','المناقلات','package')}${tab('cash','التحويلات المالية','wallet')}${kind==='all'?'<button type="button" role="tab" aria-selected="true" class="peer-tab selected" data-action="peer-scope-all">كل العمليات</button>':''}</div>${modeTabs(mode)}
+  <div class="peer-intro"><div class="peer-emblem" aria-hidden="true">${icon(kind==='cash'?'wallet':kind==='all'?'arrows-clockwise':'package')}</div><div><h2>${kind==='all'?'كل العمليات بين الكباتن':kind==='cash'?'العهدة تنتقل. إجمالي الشركة ثابت.':'حجز واضح. استلام موثّق.'}</h2><p>${kind==='all'?'البضاعة والعهدة ضمن حالة المتابعة المختارة من الرئيسية.':kind==='cash'?'تنتقل مسؤولية النقد بعد الاستلام؛ التحويل ليس تحصيلًا جديدًا أو تسديدًا للشركة.':'لا تُتاح القطع للمستلم قبل التأكيد، وتبقى الفروقات محجوزة حتى المطابقة.'}</p></div>
    ${settings&&kind!=='all'?`<span class="peer-enabled ${settings[kind+'_enabled']?'active':''}">${settings[kind+'_enabled']?'مفعّل':'غير مفعّل'}</span>`:''}</div>
   <div class="peer-metrics" aria-label="مؤشرات المطابقة">${metric('pending','بانتظار الاستلام','clock-counter-clockwise','الحجز قائم حتى حسم العملية')}${metric('disputed','بحاجة للمطابقة','warning-circle','اختلاف موثّق يحتاج متابعة')}${metric('overdue','متأخرة','calendar-blank','حسب مهلة الإدارة المعتمدة')}</div>
   <section class="panel peer-panel" aria-busy="${st.loading}"><div class="panel-head"><div><h2>${kind==='all'?'عمليات بين الكباتن':kindLabel(kind)}</h2><p>${E(visible)} · توقيت دمشق</p></div><div class="peer-tools">${button('الإعدادات','peer-settings','','secondary','sliders-horizontal')}${button('تصدير الكشف','peer-export','','secondary','download-simple')}${button('تحديث','peer-retry','','secondary','arrows-clockwise')}</div></div>
@@ -84,10 +84,10 @@ export function peerTransferPage(s){
     ${sharedFilters(s,f)}
    </form>${smallStatus(st)}
    ${st.loading&&!p?`<div class="peer-loading" role="status"><span class="peer-load-mark" aria-hidden="true">${icon('leaf')}</span><div><b>جارٍ مطابقة السجل…</b><small>نحمّل الأرقام وحالة الطرفين.</small></div></div><div class="peer-skeleton" aria-hidden="true"></div>`:''}
-   ${rows.length?`<div class="peer-rows">${rows.map(t=>`<article class="peer-row" data-peer-row="${E(t.id)}"><div class="peer-row-icon" aria-hidden="true">${icon(t.kind==='cash'?'wallet':'package')}</div><div class="peer-row-main"><button class="peer-reference" type="button" data-action="peer-details" data-value="${E(t.id)}"><bdi>${E(ref(t))}</bdi></button><p><b>${E(t.sender_name)}</b><span aria-label="إلى"> ← </span><b>${E(t.receiver_name)}</b></p><small>${E(date(t.created_at))}${t.handed_over?' · سُلّمت مادياً':''}</small></div><div class="peer-row-value"><strong><bdi>${E(amount(t))}</bdi></strong>${stateBadge(t)}${t.overdue?'<small class="peer-late">تجاوزت مهلة المتابعة</small>':''}</div><button type="button" class="peer-open" data-action="peer-details" data-value="${E(t.id)}" aria-label="تفاصيل ${E(ref(t))}">${icon('caret-left')}</button></article>`).join('')}</div>`:p&&!st.loading&&!st.error?empty('لا عمليات مطابقة','غيّر الفلاتر أو انتظر إرسال عملية من تطبيق أحد الكباتن.','','',kind==='cash'?'wallet':'package'):''}
+   ${rows.length?`<div class="peer-rows">${rows.map(t=>`<article class="peer-row" data-peer-row="${E(t.id)}"><div class="peer-row-icon" aria-hidden="true">${icon(t.kind==='cash'?'wallet':'package')}</div><div class="peer-row-main"><button class="peer-reference" type="button" data-action="peer-details" data-value="${E(t.id)}"><bdi>${E(ref(t))}</bdi></button><p><b>${E(t.sender_name)}</b><span aria-label="إلى"> ← </span><b>${E(t.receiver_name)}</b></p><small>${E(date(t.created_at))}${t.handed_over?' · سُلّمت ماديًا':''}</small></div><div class="peer-row-value"><strong><bdi>${E(amount(t))}</bdi></strong>${stateBadge(t)}${t.overdue?'<small class="peer-late">تجاوزت مهلة المتابعة</small>':''}</div><button type="button" class="peer-open" data-action="peer-details" data-value="${E(t.id)}" aria-label="تفاصيل ${E(ref(t))}">${icon('caret-left')}</button></article>`).join('')}</div>`:p&&!st.loading&&!st.error?empty('لا عمليات مطابقة','يلزم تغيير الفلاتر أو انتظار إرسال عملية من تطبيق أحد الكباتن.','','',kind==='cash'?'wallet':'package'):''}
    ${p?`<div class="peer-pager"><span>${E(visible)}</span><div>${button('السابق','peer-page','prev','secondary').replace('<button ',st.loading||st.offset<=0?'<button disabled ':'<button ')}${button('التالي','peer-page','next','secondary').replace('<button ',st.loading||st.offset+PEER_PAGE>=p.total?'<button disabled ':'<button ')}</div></div>`:''}
    <div class="peer-export-error" role="alert"></div>
-  </section><div class="info-note">${icon('shield-check')} لا يعتمد إقفال الجولة أو انتهاء المهلة عمليةً معلّقة، ولا يفك حجزها تلقائياً.</div>
+  </section><div class="info-note">${icon('shield-check')} لا يعتمد إقفال الجولة أو انتهاء المهلة عمليةً معلّقة، ولا يفك حجزها تلقائيًا.</div>
  </section>`;
 }
 
@@ -100,7 +100,7 @@ function balances(t){
 }
 function detailsHtml(t,notice=''){
  const actions=Array.isArray(t.actions)?t.actions.filter(a=>adminActions[a]):[];
- return `<div class="sheet-head"><div><span class="eyebrow">${t.kind==='cash'?'تحويل عهدة داخلي':'مناقلة بين الكباتن'}</span><h2 id="sheet-title"><bdi>${E(ref(t))}</bdi></h2></div>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body peer-detail" data-peer-detail="${E(t.id)}">
+ return `<div class="sheet-head"><div><span class="eyebrow">${t.kind==='cash'?'تحويل مالي بين الكباتن':'مناقلة بين الكباتن'}</span><h2 id="sheet-title"><bdi>${E(ref(t))}</bdi></h2></div>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body peer-detail" data-peer-detail="${E(t.id)}">
   ${notice?`<div class="peer-success" role="status">${icon('check-circle')}<div><b>${E(notice)}</b><small>حُفظ الأثر في سجل الطرفين.</small></div></div>`:''}
   <div class="peer-detail-top">${stateBadge(t)}<strong><bdi>${E(amount(t))}</bdi></strong></div>
   <div class="peer-parties"><div><small>من</small><b>${E(t.sender_name)}</b><span>${E(t.source_name||'')}</span></div><span class="peer-direction" aria-label="إلى">${icon('arrow-left')}</span><div><small>إلى</small><b>${E(t.receiver_name)}</b><span>${E(t.destination_name||'')}</span></div></div>
@@ -115,20 +115,20 @@ function detailsHtml(t,notice=''){
 }
 function operationHtml(t,action){
  const a=adminActions[action];
- return `<div class="sheet-head"><div><span class="eyebrow"><bdi>${E(ref(t))}</bdi></span><h2 id="sheet-title">${E(a.title)}</h2></div>${button('رجوع','peer-detail-back',t.id,'icon-button','arrow-left')}</div><form id="peer-operation-form" novalidate data-id="${E(t.id)}" data-operation="${action}" class="peer-operation-form"><div class="sheet-body"><div class="peer-operation-value"><span>${stateBadge(t)}</span><strong><bdi>${E(amount(t))}</bdi></strong><p>${E(t.sender_name)} ← ${E(t.receiver_name)}</p></div><p>${E(a.body)}</p><label class="field"><span>سبب الإجراء وتفاصيل المطابقة</span><textarea name="note" rows="3" maxlength="500" required placeholder="اكتب ما تمت مراجعته وكيف تم التحقق من الأصول…"></textarea></label><label class="peer-verify"><input name="verified" type="checkbox" required><span>${E(a.check)}</span></label><div class="peer-form-error" role="alert" tabindex="-1"></div></div><div class="sheet-footer"><button type="submit" class="button primary">${icon(a.icon)}<span>${E(a.label)}</span></button>${button('رجوع للتفاصيل','peer-detail-back',t.id,'secondary')}</div></form>`;
+ return `<div class="sheet-head"><div><span class="eyebrow"><bdi>${E(ref(t))}</bdi></span><h2 id="sheet-title">${E(a.title)}</h2></div>${button('رجوع','peer-detail-back',t.id,'icon-button','arrow-left')}</div><form id="peer-operation-form" novalidate data-id="${E(t.id)}" data-operation="${action}" class="peer-operation-form"><div class="sheet-body"><div class="peer-operation-value"><span>${stateBadge(t)}</span><strong><bdi>${E(amount(t))}</bdi></strong><p>${E(t.sender_name)} ← ${E(t.receiver_name)}</p></div><p>${E(a.body)}</p><label class="field"><span>سبب الإجراء وتفاصيل المطابقة</span><textarea name="note" rows="3" maxlength="500" required placeholder="ما تمت مراجعته وكيف تم التحقق من الأصول…"></textarea></label><label class="peer-verify"><input name="verified" type="checkbox" required><span>${E(a.check)}</span></label><div class="peer-form-error" role="alert" tabindex="-1"></div></div><div class="sheet-footer"><button type="submit" class="button primary">${icon(a.icon)}<span>${E(a.label)}</span></button>${button('رجوع للتفاصيل','peer-detail-back',t.id,'secondary')}</div></form>`;
 }
 function settingsHtml(x){
  const numeric=(name,label,suffix,min)=>`<label class="field"><span>${E(label)}</span><input name="${name}" type="number" min="${min}" step="${['max_amount','daily_limit'].includes(name)?'0.01':'1'}" inputmode="decimal" value="${E(x[name]??'')}" placeholder="غير محدد"><small>${E(suffix)}</small></label>`;
- return `<div class="sheet-head"><div><span class="eyebrow">عمليات بين الكباتن</span><h2 id="sheet-title">قواعد التفعيل والمتابعة</h2></div>${button('إغلاق','close','','icon-button','x')}</div><form id="peer-settings-form" novalidate><div class="sheet-body"><div class="peer-settings-toggles">${[['stock_enabled','مناقلات البضاعة','package'],['cash_enabled','تحويلات العهدة','wallet']].map(([key,label,i])=>`<label class="peer-setting-toggle">${icon(i)}<span><b>${label}</b><small>التفعيل يسمح بالإرسال من التطبيقات المتوافقة.</small></span><input type="checkbox" name="${key}"${x[key]?' checked':''}></label>`).join('')}</div><div class="form-grid">${numeric('max_amount','الحد الأعلى للتحويل المالي','فارغ: لا حد مالي إداري إضافي؛ لا يسمح بتجاوز العهدة المتاحة.',0.01)}${numeric('daily_limit','الحد اليومي لكل كابتن مرسل','فارغ: لا حد يومي عام إضافي. يطبق السقف على التحويلات الصادرة لكل كابتن، لكل عملة على حدة وفي يوم دمشق. العكس لا يحرّر الحد المستهلك.',0.01)}${numeric('reminder_hours','التذكير بعد (ساعة)','فارغ: لا تذكير زمني؛ العملية لا تعتمد تلقائياً.',1)}${numeric('escalation_hours','التصعيد للإدارة بعد (ساعة)','فارغ: لا تصعيد زمني تلقائي؛ يبقى الحجز قائماً.',1)}</div><div class="info-note">${icon('shield-check')} لا يغيّر تعديل القواعد الأرصدة أو المناقلات المسجّلة. لا تُفرض حدود مالية افتراضية.</div><div class="peer-form-error" role="alert" tabindex="-1"></div></div><div class="sheet-footer"><button class="button primary" type="submit">${icon('check-circle')}<span>حفظ القواعد</span></button>${button('قواعد كل كابتن','peer-policy','','secondary','users-three')}${button('رجوع','close','','text')}</div></form>`;
+ return `<div class="sheet-head"><div><span class="eyebrow">عمليات بين الكباتن</span><h2 id="sheet-title">قواعد التفعيل والمتابعة</h2></div>${button('إغلاق','close','','icon-button','x')}</div><form id="peer-settings-form" novalidate><div class="sheet-body"><div class="peer-settings-toggles">${[['stock_enabled','المناقلات','package'],['cash_enabled','التحويلات المالية','wallet']].map(([key,label,i])=>`<label class="peer-setting-toggle">${icon(i)}<span><b>${label}</b><small>التفعيل يسمح بالإرسال من التطبيقات المتوافقة.</small></span><input type="checkbox" name="${key}"${x[key]?' checked':''}></label>`).join('')}</div><div class="form-grid">${numeric('max_amount','الحد الأعلى للتحويل المالي','فارغ: لا حد مالي إداري إضافي؛ لا يسمح بتجاوز العهدة المتاحة.',0.01)}${numeric('daily_limit','الحد اليومي لكل كابتن مرسل','فارغ: لا حد يومي عام إضافي. يطبق السقف على التحويلات الصادرة لكل كابتن، لكل عملة على حدة وفي يوم دمشق. العكس لا يحرّر الحد المستهلك.',0.01)}${numeric('reminder_hours','التذكير بعد (ساعة)','فارغ: لا تذكير زمني؛ العملية لا تعتمد تلقائيًا.',1)}${numeric('escalation_hours','التصعيد للإدارة بعد (ساعة)','فارغ: لا تصعيد زمني تلقائي؛ يبقى الحجز قائمًا.',1)}</div><div class="info-note">${icon('shield-check')} لا يغيّر تعديل القواعد الأرصدة أو المناقلات المسجّلة. لا تُفرض حدود مالية افتراضية.</div><div class="peer-form-error" role="alert" tabindex="-1"></div></div><div class="sheet-footer"><button class="button primary" type="submit">${icon('check-circle')}<span>حفظ القواعد</span></button>${button('قواعد كل كابتن','peer-policy','','secondary','users-three')}${button('رجوع','close','','text')}</div></form>`;
 }
 const triState=value=>value==null?'inherit':value?'enabled':'disabled';
 function policyPickerHtml(rows,search=''){
  const q=search.trim().toLocaleLowerCase('ar'),matching=rows.filter(r=>!q||String(r.name||'').toLocaleLowerCase('ar').includes(q)),shown=matching.slice(0,30);
- return `<div class="sheet-head"><div><span class="eyebrow">صلاحيات التعاون والحدود</span><h2 id="sheet-title">قواعد كل كابتن</h2></div>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><label class="field"><span>ابحث عن الكابتن</span><input type="search" data-peer-policy-search value="${E(search)}" placeholder="اسم الكابتن…"></label><div id="peer-policy-results"><p class="caption">${counted(matching.length,'كابتن','مطابق')}${matching.length>30?' · أضف للاسم لتضييق النتائج':''}</p><div class="peer-policy-list">${shown.map(r=>`<button type="button" class="peer-policy-person" data-action="peer-policy-person" data-value="${E(r.captain_id)}"><span class="peer-policy-avatar">${E((r.name||'ك').slice(0,1))}</span><span><b>${E(r.name)}</b><small>البضاعة: ${r.stock_enabled==null?'حسب العامة':r.stock_enabled?'مسموح':'ممنوع'} · العهدة: ${r.cash_enabled==null?'حسب العامة':r.cash_enabled?'مسموح':'ممنوع'}</small></span>${icon('caret-left')}</button>`).join('')||empty('لا كابتن مطابق','جرّب جزءاً من الاسم.','','','users-three')}</div></div></div>`;
+ return `<div class="sheet-head"><div><span class="eyebrow">صلاحيات التعاون والحدود</span><h2 id="sheet-title">قواعد كل كابتن</h2></div>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><label class="field"><span>البحث عن الكابتن</span><input type="search" data-peer-policy-search value="${E(search)}" placeholder="اسم الكابتن…"></label><div id="peer-policy-results"><p class="caption">${counted(matching.length,'كابتن','مطابق')}${matching.length>30?' · كتابة المزيد من الاسم لتضييق النتائج':''}</p><div class="peer-policy-list">${shown.map(r=>`<button type="button" class="peer-policy-person" data-action="peer-policy-person" data-value="${E(r.captain_id)}"><span class="peer-policy-avatar">${E((r.name||'ك').slice(0,1))}</span><span><b>${E(r.name)}</b><small>البضاعة: ${r.stock_enabled==null?'حسب العامة':r.stock_enabled?'مسموح':'ممنوع'} · العهدة: ${r.cash_enabled==null?'حسب العامة':r.cash_enabled?'مسموح':'ممنوع'}</small></span>${icon('caret-left')}</button>`).join('')||empty('لا كابتن مطابق','يمكن تجربة جزء من الاسم.','','','users-three')}</div></div></div>`;
 }
 function captainPolicyHtml(row,settings,notice=''){
- const permissions=[['stock_enabled','مناقلات البضاعة'],['cash_enabled','تحويلات العهدة']].map(([key,label])=>`<label class="field"><span>${E(label)}</span><select name="${key}">${options([['inherit','اتّباع القاعدة العامة'],['enabled','السماح للكابتن'],['disabled','منع الكابتن']],triState(row[key]))}</select><small>التفعيل العام ${settings[key]?'مفعّل':'متوقف'}. تسري القاعدة على الإرسال والاستقبال الجديدين، وتبقى المعلقات قابلة للتسوية. يلزم التفعيل العام للسماح الخاص.</small></label>`).join('');
- const bound=(key,label)=>`<label class="field"><span>${label}</span><input name="${key}" type="number" min="0.01" step="0.01" inputmode="decimal" value="${E(row[key]??'')}" placeholder="لا حد خاص"><small>الحد العام ${settings[key]==null?'غير محدد':E(N(settings[key]))}. تُطبق الحدود العامة والخاصة معاً.</small></label>`;
+ const permissions=[['stock_enabled','المناقلات'],['cash_enabled','التحويلات المالية']].map(([key,label])=>`<label class="field"><span>${E(label)}</span><select name="${key}">${options([['inherit','اتّباع القاعدة العامة'],['enabled','السماح للكابتن'],['disabled','منع الكابتن']],triState(row[key]))}</select><small>التفعيل العام ${settings[key]?'مفعّل':'متوقف'}. تسري القاعدة على الإرسال والاستقبال الجديدين، وتبقى المعلقات قابلة للتسوية. يلزم التفعيل العام للسماح الخاص.</small></label>`).join('');
+ const bound=(key,label)=>`<label class="field"><span>${label}</span><input name="${key}" type="number" min="0.01" step="0.01" inputmode="decimal" value="${E(row[key]??'')}" placeholder="لا حد خاص"><small>الحد العام ${settings[key]==null?'غير محدد':E(N(settings[key]))}. تُطبق الحدود العامة والخاصة معًا.</small></label>`;
  return `<div class="sheet-head"><div><span class="eyebrow">قواعد كل كابتن</span><h2 id="sheet-title">${E(row.name)}</h2></div>${button('رجوع','peer-policy','','icon-button','arrow-left')}</div><form id="peer-captain-policy-form" data-captain="${E(row.captain_id)}" data-revision="${E(row.revision)}" novalidate><div class="sheet-body">${notice?`<div class="peer-success" role="status">${icon('check-circle')}<b>${E(notice)}</b></div>`:''}<div class="form-grid">${permissions}${bound('max_amount','الحد الأعلى للتحويل الواحد')}${bound('daily_limit','الحد اليومي للتحويلات الصادرة')}</div><div class="info-note">${icon('shield-check')} الحدود للتحويلات الصادرة لكل عملة على حدة، واليوم بتوقيت دمشق. تظل التحويلات المعتمدة والمعكوسة محسوبة ضمن استهلاك اليوم؛ الإلغاء أو الرفض يحرّران حد العملية غير المنفّذة.</div><div class="peer-form-error" role="alert" tabindex="-1"></div></div><div class="sheet-footer"><button type="submit" class="button primary">${icon('check-circle')}<span>حفظ قواعد الكابتن</span></button>${button('رجوع للقائمة','peer-policy','','secondary')}</div></form>`;
 }
 const csvCell=value=>{const s=String(value??'');return '"'+(/^[\s]*[=+\-@]/.test(s)?"'"+s:s).replaceAll('"','""')+'"';};
@@ -146,7 +146,7 @@ export function peerTransfersController(ctx){
  async function call(name,args){
   // Keep the raw error code for older installations, but share the home read budget.
   const r=await backend.request(name,args);
-  if(r.error){if(missingFunction(r.error)){state.peerTransfers.available=false;hideRoutes();throw Error(UNAVAILABLE);}throw Error(arabicError(r.error,'تعذّر تنفيذ العملية. حدّث القسم وأعد المحاولة.'));}
+  if(r.error){if(missingFunction(r.error)){state.peerTransfers.available=false;hideRoutes();throw Error(UNAVAILABLE);}throw Error(arabicError(r.error,'تعذّر تنفيذ العملية. يلزم تحديث القسم وإعادة المحاولة.'));}
   state.peerTransfers.available=true;return r.data;
  }
  const current=()=>state.peerTransfers[readKey()];
@@ -168,7 +168,7 @@ export function peerTransfersController(ctx){
    if(st.filters.from&&st.filters.to&&st.filters.to<st.filters.from)throw Error('تاريخ النهاية يجب أن يكون بعد البداية.');
    const filters={...st.filters,...(key==='analytics'?{}:{kind:key==='stock'||key==='cash'?st.filters.kind||kind:kind}),direction:'all'};
    const result=await call(key==='analytics'?'peer_transfer_analytics':key==='requests'?'peer_stock_request_page':'peer_transfer_page',{p_filters:filters,...(key==='analytics'?{}:{p_offset:st.offset})});
-   if(key==='analytics'?!result?.summary||!Array.isArray(result.captains)||!Array.isArray(result.products)||!Array.isArray(result.routes):!result||!Array.isArray(result.rows)||!Number.isSafeInteger(result.total)||result.total<0)throw Error('تعذّر قراءة سجل العمليات؛ حدّث الصفحة.');
+   if(key==='analytics'?!result?.summary||!Array.isArray(result.captains)||!Array.isArray(result.products)||!Array.isArray(result.routes):!result||!Array.isArray(result.rows)||!Number.isSafeInteger(result.total)||result.total<0)throw Error('تعذّر قراءة سجل العمليات؛ يلزم تحديث الصفحة.');
    if(read===reads[key]&&session===ctx.session())st.result=result;
    if(!state.peerTransfers.settings){
     const settings=await backend.rpc('peer_transfer_settings',{p_settings:null});
@@ -248,14 +248,14 @@ export function peerTransfersController(ctx){
   if(ctx.isBusy())return;
   const error=form.querySelector('.peer-form-error'),session=ctx.session(),modal=modalRead,p_captain=form.dataset.captain;
   const p_policy={revision:Number(form.dataset.revision)};error.textContent='';
-  if(!Number.isSafeInteger(p_policy.revision)||p_policy.revision<0){error.textContent='تعذّر قراءة نسخة القواعد. أعد فتحها.';error.focus();return;}
+  if(!Number.isSafeInteger(p_policy.revision)||p_policy.revision<0){error.textContent='تعذّر قراءة نسخة القواعد. يمكن إعادة فتحها.';error.focus();return;}
   for(const key of ['stock_enabled','cash_enabled']){
-   const value=form.elements[key].value;if(!['inherit','enabled','disabled'].includes(value)){error.textContent='اختر قاعدة صلاحية صحيحة.';error.focus();return;}
+   const value=form.elements[key].value;if(!['inherit','enabled','disabled'].includes(value)){error.textContent='يلزم اختيار قاعدة صلاحية صحيحة.';error.focus();return;}
    p_policy[key]=value==='inherit'?null:value==='enabled';
   }
   for(const key of ['max_amount','daily_limit']){
    const raw=form.elements[key].value,value=raw===''?null:Number(raw);
-   if(value!=null&&(!Number.isFinite(value)||value<=0||Math.abs(value*100-Math.round(value*100))>0.000001)){showFieldErrors(form,[[form.elements[key],'أدخل حداً موجباً بدقة منزلتين أو اتركه دون حد خاص.']]);return;}
+   if(value!=null&&(!Number.isFinite(value)||value<=0||Math.abs(value*100-Math.round(value*100))>0.000001)){showFieldErrors(form,[[form.elements[key],'يلزم إدخال حد موجب بدقة منزلتين أو تركه دون حد خاص.']]);return;}
    p_policy[key]=value;
   }
   const controls=[...form.querySelectorAll('input,select,button')].filter(c=>!c.disabled),submit=form.querySelector('[type="submit"]'),before=submit.innerHTML;
@@ -267,7 +267,7 @@ export function peerTransfersController(ctx){
    if(!Array.isArray(result?.rows)||!validSettings(result.settings))throw Error('تعذّر التحقق من حفظ قواعد الكابتن.');
    const row=result.rows.find(r=>r.captain_id===p_captain);if(!row)throw Error('تعذّر قراءة القاعدة المحفوظة.');
    state.peerTransfers.policies=result;ctx.setDirty(false);ctx.setBusy(false);ctx.openSheet(captainPolicyHtml(row,result.settings,'حُفظت قواعد الكابتن'));void load();
-  }catch(e){if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر حفظ القواعد؛ أعد فتح أحدث نسخة.');error.focus();}}
+  }catch(e){if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر حفظ القواعد؛ يمكن إعادة فتح أحدث نسخة.');error.focus();}}
   finally{ctx.setBusy(false);if(form.isConnected){form.removeAttribute('aria-busy');controls.forEach(c=>c.disabled=false);submit.innerHTML=before;}}
  }
  async function loadProofs(){
@@ -293,13 +293,13 @@ export function peerTransfersController(ctx){
    if(!await ctx.verifyAccess()||session!==ctx.session()||modal!==modalRead||!row.isConnected)return;
    const result=await backend.client.storage.from(proof.bucket).createSignedUrl(proof.path,60);
    if(session!==ctx.session()||modal!==modalRead||!row.isConnected)return;
-   if(result.error||!result.data?.signedUrl)throw Error('تعذّر تجهيز المرفق. أعد المحاولة.');
+   if(result.error||!result.data?.signedUrl)throw Error('تعذّر تجهيز المرفق. يمكن إعادة المحاولة.');
    let target,configured;try{target=new URL(result.data.signedUrl);configured=new URL(DELIVERY_CONFIG.supabaseUrl);}catch{throw Error('تعذّر التحقق من رابط المرفق.');}
    if(target.origin!==configured.origin||!['https:','http:'].includes(target.protocol))throw Error('تعذّر التحقق من رابط المرفق.');
    const linkTicket=crypto.randomUUID();link.dataset.ticket=linkTicket;
    link.innerHTML=`<a class="button text" href="${E(target.href)}" target="_blank" rel="noopener noreferrer">فتح المرفق الآن</a><small>رابط خاص صالح لمدة دقيقة.</small>`;
    window.open(target.href,'_blank','noopener,noreferrer');
-   setTimeout(()=>{if(link.isConnected&&link.dataset.ticket===linkTicket)link.innerHTML='<small>انتهت مدة الرابط. اضغط عرض لتجديده.</small>';},55000);
+   setTimeout(()=>{if(link.isConnected&&link.dataset.ticket===linkTicket)link.innerHTML='<small>انتهت مدة الرابط. يلزم الضغط على عرض لتجديده.</small>';},55000);
   }catch(e){if(row.isConnected&&session===ctx.session()&&modal===modalRead)error.textContent=arabicError(e,'تعذّر فتح المرفق.');}
   finally{if(button.isConnected)button.disabled=false;}
  }
@@ -320,7 +320,7 @@ export function peerTransfersController(ctx){
    const rows=result?.rows,total=result?.total;
    if(!Array.isArray(rows)||!Number.isSafeInteger(total)||total<0||total>5000||rows.length!==total
      ||new Set(rows.map(r=>r.id)).size!==rows.length||!Number.isFinite(Date.parse(result.issued_at)))
-    throw Error('تعذّر قراءة نسخة متطابقة من الكشف. حدّث القائمة وأعد التصدير.');
+    throw Error('تعذّر قراءة نسخة متطابقة من الكشف. يلزم تحديث القائمة وإعادة التصدير.');
    let bytes,type,ext;
    if(format==='pdf'){
     const labels={province:(state.data.provinces||[]).find(p=>p.id===filters.province_id)?.name,captain:state.data.captains.find(c=>c.id===filters.captain_id)?.name};
@@ -376,13 +376,13 @@ export function peerTransfersController(ctx){
   let args;
   if(form.id==='peer-operation-form'){
    if(!operation||operation.id!==form.dataset.id||operation.action!==form.dataset.operation)return;
-   const note=form.elements.note.value.trim();if(!note||!form.elements.verified.checked){error.textContent='أدخل سبب الإجراء وأكّد التحقق من الأصول.';error.focus();return;}
+   const note=form.elements.note.value.trim();if(!note||!form.elements.verified.checked){error.textContent='يلزم إدخال سبب الإجراء وتأكيد التحقق من الأصول.';error.focus();return;}
    const payload={note,[adminActions[operation.action].flag]:true};
    if(operation.payload&&JSON.stringify(operation.payload)!==JSON.stringify(payload))operation.request=crypto.randomUUID();
    operation.payload=payload;args={p_id:operation.id,p_request:operation.request,p_revision:operation.revision,p_action:operation.action,p_payload:payload};
   }else{
    const x={stock_enabled:form.elements.stock_enabled.checked,cash_enabled:form.elements.cash_enabled.checked};
-   for(const key of ['max_amount','daily_limit','reminder_hours','escalation_hours']){const raw=form.elements[key].value;x[key]=raw===''?null:Number(raw);if(x[key]!=null&&(!Number.isFinite(x[key])||x[key]<=0||(!['max_amount','daily_limit'].includes(key)&&!Number.isInteger(x[key]))||(['max_amount','daily_limit'].includes(key)&&Math.abs(x[key]*100-Math.round(x[key]*100))>0.000001))){error.textContent='أدخل حدوداً موجبة صحيحة أو اتركها غير محددة.';error.focus();return;}}
+   for(const key of ['max_amount','daily_limit','reminder_hours','escalation_hours']){const raw=form.elements[key].value;x[key]=raw===''?null:Number(raw);if(x[key]!=null&&(!Number.isFinite(x[key])||x[key]<=0||(!['max_amount','daily_limit'].includes(key)&&!Number.isInteger(x[key]))||(['max_amount','daily_limit'].includes(key)&&Math.abs(x[key]*100-Math.round(x[key]*100))>0.000001))){error.textContent='يلزم إدخال حدود موجبة صحيحة أو تركها غير محددة.';error.focus();return;}}
    if(x.reminder_hours!=null&&x.escalation_hours!=null&&x.escalation_hours<x.reminder_hours){error.textContent='مهلة التصعيد لا تسبق مهلة التذكير.';error.focus();return;}
    const revision=state.peerTransfers.settings?.revision;if(Number.isSafeInteger(revision))x.revision=revision;
    args={p_settings:x};
@@ -397,7 +397,7 @@ export function peerTransfersController(ctx){
    if(form.id==='peer-settings-form'){state.peerTransfers.settings=result;await ctx.closeSheet();ctx.notify('حُفظت قواعد عمليات الكباتن.');}
    else{const id=operation.id;operation=null;await open(id,'سُجّل الإجراء بنجاح');}
    void load();
-  }catch(e){if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة بنفس العملية.');error.focus();}}
+  }catch(e){if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر الحفظ. يلزم التحقق من الاتصال وإعادة المحاولة بنفس العملية.');error.focus();}}
   finally{ctx.setBusy(false);if(form.isConnected){form.removeAttribute('aria-busy');buttons.forEach(b=>b.disabled=false);submit.innerHTML=old;}}
  }
  function reset(){clearTimeout(timer);modalRead++;proofRead++;summaryRead++;summaryInFlight=false;for(const key of Object.keys(reads))reads[key]++;details=null;operation=null;proofRows=[];}

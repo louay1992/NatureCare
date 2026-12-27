@@ -18,7 +18,7 @@ export const blankCaptainOps=()=>({
 
 const FOLLOWUP_TABS=[['postponed','المؤجلة'],['due','المستحقة'],['overdue','المتأخرة'],['repeated','متكررة التأجيل'],['calls','مواعيد الاتصال']];
 const DECISION_TABS=[['open','مفتوحة'],['answered','تم الرد'],['closed','مغلقة']];
-const VERSION_TABS=[['all','كل الكباتن'],['behind','يحتاج تحديثاً'],['silent','لم يُبلّغ بعد']];
+const VERSION_TABS=[['all','كل الكباتن'],['behind','يحتاج تحديثًا'],['silent','لم يُبلّغ بعد']];
 const CHANNELS={production:'الإصدار الرسمي',preview:'معاينة',acceptance:'قبول'};
 const ROUND_TABS=[['submitted','بانتظار المراجعة'],['acknowledged','روجعت'],['all','كل الجولات']];
 const FOLLOWUP_REASONS={customer_request:'طلب الزبون',not_available:'الزبون غير متاح',no_answer:'لم يرد',unreachable:'تعذّر الوصول إليه',other:'سبب آخر'};
@@ -141,7 +141,7 @@ export function decisionsPage(s){
    ${d.answer?`<p class="ops-answer"><b>رد الإدارة:</b> ${E(d.answer)}${d.answered_by?' · '+E(d.answered_by):''}${d.answered_at?' · '+E(date(d.answered_at)):''}</p>`:''}</div>
   ${button(d.status==='closed'?'التفاصيل':d.status==='answered'?'رد جديد':'الرد على الطلب','ops-decision',d.id,d.status==='open'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا توجد طلبات في هذا القسم','يرسل الكابتن طلب قرار عندما يحتاج رأي الإدارة في طلب قيد التوصيل.','','','note-pencil'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعاراً. «إرسال وإغلاق» ينهي الطلب.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:null,'ops-tab')}</div>
   ${status(st,'الطلبات')}${list}</section>`;
 }
@@ -154,7 +154,7 @@ export function decisionSheet(d){
   <section class="detail-block"><h3>ما يحتاجه الكابتن</h3><p class="ops-note">${E(d.note||'—')}</p></section>
   ${d.answer?`<section class="detail-block"><h3>الرد السابق</h3><p class="ops-note">${E(d.answer)}</p><small>${E([d.answered_by,date(d.answered_at)].filter(Boolean).join(' · '))}</small></section>`:''}
   ${open?`<label class="field wide"><span>${d.answer?'رد جديد يحل محل السابق':'رد الإدارة'}</span><textarea name="answer" rows="4" maxlength="1000" aria-describedby="ops-form-error"></textarea></label>
-   <p class="info-note">${icon('shield-check')} يصل الرد إلى الكابتن إشعاراً ويظهر في الطلب لديه. «إرسال وإغلاق» يغلق الطلب فلا ينتظر رداً آخر.</p>`:''}
+   <p class="info-note">${icon('shield-check')} يصل الرد إلى الكابتن إشعارًا ويظهر في الطلب لديه. «إرسال وإغلاق» يغلق الطلب فلا ينتظر ردًا آخر.</p>`:''}
   <div id="ops-form-error" class="form-error" role="alert"></div></div>`;
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">طلب قرار · الطلب <bdi dir="ltr">#${E(d.order_no)}</bdi></h2><p>${E(DECISION_REASONS[d.reason]||'')} · ${E(d.captain||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  if(!open)return head+body+`<footer class="sheet-footer">${button('عرض الطلب','order',d.order_id,'primary','package')}${button('إغلاق','close','','secondary')}</footer>`;
@@ -164,7 +164,7 @@ export function decisionSheet(d){
 }
 
 // ---- Round closings ----
-const ROUND_NOTE='تأكيد المراجعة يسجّل أن الإدارة راجعت ملخص الجولة فقط، ولا يستلم نقداً ولا بضاعة. تُستلم الدفعات من «التحصيل والحسابات»، والطرود المرتجعة عبر مسار المرتجعات والمستودع.';
+const ROUND_NOTE='تأكيد المراجعة يسجّل أن الإدارة راجعت ملخص الجولة فقط، ولا يستلم نقدًا ولا بضاعة. تُستلم الدفعات من «التحصيل والحسابات»، والطرود المرتجعة عبر مسار المرتجعات والمستودع.';
 export function roundsPage(s){
  const st=ops(s).rounds,res=st.result,rows=res?.rows||[],captains=s.data?.captains||[];
  const counts=res&&Number.isFinite(Number(res.open))?{submitted:res.open}:null;
@@ -199,13 +199,13 @@ export function versionsPage(s){
    <span>${E([d.model,d.platform==='android'&&d.os_version?'Android '+d.os_version:d.os_version].filter(Boolean).join(' · ')||'جهاز')}</span>
    <span class="muted">آخر فتح ${E(date(d.last_seen_at))}</span></li>`;};
  const list=shown.length?`<div class="list">${shown.map(c=>{const state=versionState(c,latest);
-  const [label,tone]=state==='behind'?['يحتاج تحديثاً','amber']:state==='silent'?['لم يُبلّغ بعد','gray']:['محدّث','green'];
+  const [label,tone]=state==='behind'?['يحتاج تحديثًا','amber']:state==='silent'?['لم يُبلّغ بعد','gray']:['محدّث','green'];
   return `<article class="list-row ops-version" data-version-captain="${E(c.captain_id)}">
    <span class="round-icon ${tone}">${icon(state==='current'?'check-circle':state==='behind'?'download-simple':'circle')}</span>
    <div class="grow"><h3>${E(c.name)} ${badge(label,tone)}${c.active?'':' '+badge('موقوف','gray')}</h3>
-    ${c.devices.length?`<ul class="ops-devices">${c.devices.map(device).join('')}</ul>`:'<p>لم يفتح الكابتن إصداراً يُبلّغ عن نفسه بعد (3.7.0 أو أحدث).</p>'}</div></article>`;}).join('')}</div>`
+    ${c.devices.length?`<ul class="ops-devices">${c.devices.map(device).join('')}</ul>`:'<p>لم يفتح الكابتن إصدارًا يُبلّغ عن نفسه بعد (3.7.0 أو أحدث).</p>'}</div></article>`;}).join('')}</div>`
   :st.result&&!st.loading&&!st.error?empty(st.filter==='all'?'لا يوجد كباتن بعد':'لا يوجد كباتن في هذا القسم','يظهر كل كابتن مع أجهزته وإصدار التطبيق على كل جهاز.','','','download-simple'):'';
- const head=latest?`آخر إصدار منشور: ${st.latest.versionName}. يُعدّ الجهاز متأخراً إذا كان إصداره الرسمي أقدم منه.`:'يُبلّغ التطبيق عن إصداره عند فتحه وعند العودة إليه.';
+ const head=latest?`آخر إصدار منشور: ${st.latest.versionName}. يُعدّ الجهاز متأخرًا إذا كان إصداره الرسمي أقدم منه.`:'يُبلّغ التطبيق عن إصداره عند فتحه وعند العودة إليه.';
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('إصدارات تطبيق الكابتن',head,button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('أقسام الإصدارات',VERSION_TABS,st.filter,counts,'ops-tab')}</div>
   ${status(st,'الإصدارات')}${list}</section>`;
@@ -304,15 +304,15 @@ export function captainOps(ctx){
   try{
    if(route==='versions'){
     const [rows,feed]=await Promise.all([backend.appVersions(),latestCaptainRelease()]);
-    if(!Array.isArray(rows))throw Error('تعذر قراءة الإصدارات. حدّث الصفحة بعد قليل.');
+    if(!Array.isArray(rows))throw Error('تعذّر قراءة الإصدارات. يلزم تحديث الصفحة بعد قليل.');
     if(read===reads[route]&&session===ctx.session()){st.result={rows};st.latest=feed;}
     return;
    }
    const result=route==='followups'?await backend.followups(st.filter,st.offset)
     :route==='decisions'?await backend.decisions(st.status,st.offset):await backend.rounds(st.captain||null,st.status,st.offset);
-   if(!result||Array.isArray(result)||!Array.isArray(result.rows))throw Error('تعذر قراءة القائمة. حدّث الصفحة بعد قليل.');
+   if(!result||Array.isArray(result)||!Array.isArray(result.rows))throw Error('تعذّر قراءة القائمة. يلزم تحديث الصفحة بعد قليل.');
    if(read===reads[route]&&session===ctx.session())st.result=result;
-  }catch(e){if(read===reads[route]&&session===ctx.session())st.error=arabicError(e,'تعذر التحميل.');}
+  }catch(e){if(read===reads[route]&&session===ctx.session())st.error=arabicError(e,'تعذّر التحميل.');}
   finally{if(read===reads[route]&&session===ctx.session()){st.loading=false;paint(route);}}
  }
  async function readSummary(){
@@ -379,13 +379,13 @@ export function captainOps(ctx){
    ctx.setBusy(false);ctx.setDirty(false);await ctx.closeSheet();ctx.notify(done);
    void load(state.route);void loadSummary();
   }catch(e){
-   if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذر الحفظ. أعد المحاولة.');controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');}
+   if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');}
   }finally{ctx.setBusy(false);free();}
  }
  async function submit(form,submitter){
   if(form.id==='ops-decision-form'){
    const answer=form.elements.answer.value.trim(),close=submitter?.value==='close';
-   if(!answer){form.querySelector('#ops-form-error').textContent='اكتب الرد أولاً.';form.elements.answer.focus();return true;}
+   if(!answer){form.querySelector('#ops-form-error').textContent='يلزم كتابة الرد أولًا.';form.elements.answer.focus();return true;}
    await save(form,()=>backend.answerDecision(form.dataset.id,answer,close),close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.',submitter||undefined);
    return true;
   }

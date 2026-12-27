@@ -35,7 +35,7 @@ export function permissionsEditor(account = null) {
    <div class="permissions-toolbar">
     <label class="field"><span>بحث في القوائم</span><input type="search" data-permissions-search placeholder="مثل الطلبات أو المنتجات"></label>
     <button class="button secondary" type="button" data-permissions-all="read">قراءة لكل القوائم</button>
-    <button class="button text" type="button" data-permissions-all="none">مسح الاختيارات</button>
+    <button class="button text" type="button" data-permissions-all="none">إلغاء التحديد</button>
    </div>
    <div class="permissions-groups">
     ${groups.map(group => `<fieldset class="permissions-group" data-permissions-group>
@@ -49,7 +49,7 @@ export function permissionsEditor(account = null) {
    </div>
    <p class="muted" data-permissions-empty hidden>لا توجد قوائم مطابقة للبحث.</p>
   </div>
-  <p class="permissions-summary" data-permissions-summary role="status">${full ? 'وصول كامل إلى أقسام العمل' : permissionLabel(account?.permissions) || 'اختر قائمة واحدة على الأقل.'}</p>
+  <p class="permissions-summary" data-permissions-summary role="status">${full ? 'وصول كامل إلى أقسام العمل' : permissionLabel(account?.permissions) || 'يلزم اختيار قائمة واحدة على الأقل.'}</p>
  </fieldset>`;
 }
 
@@ -67,7 +67,7 @@ export function paintPermissions(form) {
  editor.querySelector('[data-permissions-custom]').hidden = mode === 'full';
  editor.querySelector('.permissions-full-note').hidden = mode !== 'full';
  editor.querySelector('[data-permissions-summary]').textContent = mode === 'full' ? 'وصول كامل إلى أقسام العمل'
-  : permissionLabel(permissions) || 'اختر قائمة واحدة على الأقل.';
+  : permissionLabel(permissions) || 'يلزم اختيار قائمة واحدة على الأقل.';
  const query = editor.querySelector('[data-permissions-search]').value.trim();
  let found = false;
  for (const group of editor.querySelectorAll('[data-permissions-group]')) {

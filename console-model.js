@@ -1,13 +1,13 @@
 /* Read models only. Prices, stock, membership and permissions remain server decisions. */
 import {number,money,change,exact,amount,percent,share,shortDate,longDate,clock,clockSeconds,dateTime,longDateTime,weekDate,weekDay,monthName,dayKey,fieldStamp,localStamp,sheetStamp,dayRange,counted,span,ago} from './console-format.js';
 export const ROUTES = [
-  ['home','مساحة العمل','squares-four','اليوم'], ['orders','الطلبات','package','العمليات'],
+  ['home','الرئيسية','squares-four','اليوم'], ['orders','الطلبات','package','العمليات'],
   ['catalogue','المنتجات والأصناف','leaf','العمليات'], ['teams','الفرق والمسوّقات','users-three','العمليات'],
   ['leadership','طلبات المشرفات والتعيينات','user-plus','العمليات'],
   ['coverage','خريطة التوصيل','map-pin','العمليات'], ['stock','المستودعات والمخزون','warehouse','العمليات'],
   ['wait-supply','طلبات انتظار المنتجات','basket','العمليات'],
   ['invoices','فواتير المنتجات','list','العمليات'], ['transfers','مناقلات المستودعات','package','العمليات'], ['shipping','الشحن','truck','العمليات'], ['peer-stock','المناقلات بين الكباتن','package','العمليات'],
-  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['financial-statements','سجل الحركات المالية','list','المتابعة'], ['custody-reconciliation','مطابقة العهدة','check-circle','المتابعة'], ['captain-requests','تأكيد الدفعات والمصاريف','check-circle','المتابعة'], ['incentives','حوافز التوصيل','percent','المتابعة'], ['incentive-settings','إعدادات حوافز التوصيل','sliders-horizontal','المتابعة'], ['peer-cash','التحويلات المالية بين الكباتن','wallet','المتابعة'], ['pickups','طلبات القبض','wallet','المتابعة'], ['followups','متابعة الكباتن','calendar-blank','المتابعة'], ['decisions','قرارات الكباتن','note-pencil','المتابعة'], ['rounds','إقفال الجولات','check-circle','المتابعة'], ['versions','إصدارات تطبيق الكابتن','download-simple','المتابعة'], ['rewards','الأرصدة والسحب','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
+  ['finance','التحصيل والحسابات','wallet','المتابعة'], ['financial-statements','سجل الحركات المالية','list','المتابعة'], ['custody-reconciliation','مطابقة العهدة','check-circle','المتابعة'], ['captain-requests','تأكيد الدفعات والمصاريف','check-circle','المتابعة'], ['incentives','حوافز التوصيل','percent','المتابعة'], ['incentive-settings','إعدادات حوافز التوصيل','sliders-horizontal','المتابعة'], ['peer-cash','التحويلات المالية بين الكباتن','wallet','المتابعة'], ['pickups','طلبات القبض','wallet','المتابعة'], ['followups','متابعة الكباتن','calendar-blank','المتابعة'], ['decisions','قرارات الكباتن','note-pencil','المتابعة'], ['rounds','إقفال الجولات','check-circle','المتابعة'], ['versions','إصدارات تطبيق الكابتن','download-simple','المتابعة'], ['rewards','الأرصدة والقبض','star-four','المتابعة'], ['profitability','ربحية المنتجات','wallet','المتابعة'], ['goals','الأهداف','target','النمو'],
   ['my-goals','أهدافي وتحدّي الفريق','gift','النمو'], ['points','NatureCare Plus','star-four','النمو'], ['investments','الاستثمار','plant','النمو'], ['ad-funding','التمويل الإعلاني','target','النمو'],
   ['diagnostics','أخطاء التطبيقات','warning-circle','النظام'], ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
   ['staff','المستخدمون','users-three','النظام'], ['training','حسابات التدريب','shield-check','النظام'],
@@ -24,7 +24,7 @@ export const ORDER_STATES = {
   delivered:['تم التسليم','green'], cancelled:['ملغى','red'], postponed:['مؤجل','amber'],
   no_answer:['لم يرد','amber'], closed:['مغلق','gray'], other:['ملاحظة أخرى','blue'], rejected:['مرفوض','red'], returned:['مرتجع','amber']
 };
-export const MEMBER_STATES={pending:'بانتظار المشرفة',approved:'عضوية فعالة',suspended:'موقوفة',rejected:'مرفوضة'};
+export const MEMBER_STATES={pending:'بانتظار المشرفة',approved:'عضوية فعّالة',suspended:'موقوفة',rejected:'مرفوضة'};
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const numeric = v => Number.isFinite(Number(v)) ? Number(v) : 0;
 // How the console writes numbers, amounts, dates and counts: console-format.js, for every section.
@@ -90,7 +90,7 @@ export function attention(d){
   if(waiting)items.push({id:'waiting',icon:'package',tone:'amber',title:`${counted(waiting,'طلب')} بلا كابتن`,description:'طلبات مقبولة تحتاج كابتن المنطقة ومستودعه.',route:'orders',filter:'waiting',label:'معالجة الطلبات'});
   const pricing=(d.priceRequests||[]).length;
   if(pricing)items.push({id:'pricing',icon:'wallet',tone:'amber',title:`${counted(pricing,'طلب','',{of:'تعديل سعر'})} بانتظار القرار`,description:'طلبها الكابتن على فاتورة مفتوحة؛ يُراجع المبلغ والسبب قبل القرار.',route:'orders',filter:'pricing',label:'مراجعة الطلبات'});
-  if(gaps.length)items.push({id:'gaps',icon:'map-pin',tone:'red',title:`${counted(gaps.length,'منطقة')} بلا ربط`,description:'راجع الكابتن الفعال والمستودع وتبعية المحافظة.',route:'coverage',filter:'gaps',label:'مراجعة التغطية'});
+  if(gaps.length)items.push({id:'gaps',icon:'map-pin',tone:'red',title:`${counted(gaps.length,'منطقة')} بلا ربط`,description:'يلزم مراجعة الكابتن الفعّال والمستودع وتبعية المحافظة.',route:'coverage',filter:'gaps',label:'مراجعة التغطية'});
   if(pending.length)items.push({id:'pending',icon:'users-three',tone:'blue',title:counted(pending.length,'طلب','',{of:'انضمام'}),description:'بانتظار مشرفات الفرق؛ للمتابعة الإدارية.',route:'teams',filter:'pending',label:'متابعة العضويات'});
   // The supervisor app's side for the administration (admin_leadership_summary, 20261214022000).
   const l=d.leadership||{},apps=numeric(l.applications),changed=numeric(l.applications_changed),esc=numeric(l.escalations),extra=numeric(l.team_requests),full=numeric(l.full_teams),near=numeric(l.near_teams);
@@ -103,7 +103,7 @@ export function attention(d){
   if(negative.length)items.push({id:'negative',icon:'warning-circle',tone:'red',title:counted(negative.length,'رصيد','سالب'),description:negative.slice(0,2).map(n=>`${n.name}: ${money(n.balance)}${n.cause?.reason?' — '+n.cause.reason:''}`).join('، '),route:'rewards',filter:'negative',label:'مراجعة الأرصدة'});
   if(requests.length)items.push({id:'withdrawals',icon:'wallet',tone:'amber',title:`${counted(requests.length,'طلب','',{of:'قبض'})} بانتظار القرار`,description:'المبلغ محجوز من رصيد صاحب الطلب حتى الصرف أو الرفض.',route:'pickups',filter:'pending',label:'مراجعة الطلبات'});
   if(!d.settings)items.push({id:'limits',icon:'sliders-horizontal',tone:'amber',title:'حدود ربح المشرفة غير محددة',description:'تحديد الحدين مطلوب قبل نشر كتالوج التطبيق.',route:'settings',label:'تحديد الحدود'});
-  if(!d.provinces.length)items.push({id:'coverage',icon:'map-pin',tone:'blue',title:'ابدأ بخريطة التوصيل',description:'أضف المحافظات والمناطق وأجرة التوصيل والكابتن.',route:'coverage',label:'إعداد التغطية'});
+  if(!d.provinces.length)items.push({id:'coverage',icon:'map-pin',tone:'blue',title:'البداية من خريطة التوصيل',description:'يلزم إضافة المحافظات والمناطق وأجرة التوصيل والكابتن.',route:'coverage',label:'إعداد التغطية'});
   return items;
 }
 export function searchResults(d,q){

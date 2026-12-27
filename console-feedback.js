@@ -200,10 +200,10 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
  let settle=null,working=false;
  const problem=(f,value,values)=>{
   if(f.type==='check')return '';
-  if(value===''||value===null)return f.required?f.problem||(f.type==='number'?'اكتب الرقم أولاً.':'اكتب المطلوب أولاً.'):'';
+  if(value===''||value===null)return f.required?f.problem||(f.type==='number'?'يلزم كتابة الرقم أولًا.':'يلزم كتابة المطلوب أولًا.'):'';
   if(f.type==='number'){
-   if(!Number.isFinite(value))return 'اكتب رقماً صحيحاً.';
-   if(!f.decimals&&!Number.isInteger(value))return 'اكتب رقماً بلا كسور.';
+   if(!Number.isFinite(value))return 'يلزم كتابة رقم صحيح.';
+   if(!f.decimals&&!Number.isInteger(value))return 'يلزم كتابة رقم بلا كسور.';
    if(f.min!==undefined&&value<f.min)return `أقل رقم مسموح ${N(f.min)}.`;
    if(f.max!==undefined&&value>f.max)return `أعلى رقم مسموح ${N(f.max)}.`;
   }
@@ -259,7 +259,7 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
  const confirmAction=async(title,description,label='متابعة',tone='primary',options={})=>Boolean(await ask({title,description,label,tone,...options}));
  /** The note of an order action → {note, restock} or null; with `run` also its `result`. */
  const promptAction=({title,description,label,note='optional',initial='',restock=false,...rest})=>ask({title,description,label,...rest,fields:[
-  ...(note==='none'?[]:[{name:'note',id:'prompt-note',problemId:'prompt-error',type:'textarea',value:initial,label:note==='required'?'الملاحظة (مطلوبة)':'الملاحظة (اختيارية)',required:note==='required',problem:'اكتب الملاحظة أولاً.'}]),
+  ...(note==='none'?[]:[{name:'note',id:'prompt-note',problemId:'prompt-error',type:'textarea',value:initial,label:note==='required'?'الملاحظة (مطلوبة)':'الملاحظة (اختيارية)',required:note==='required',problem:'يلزم كتابة الملاحظة أولًا.'}]),
   ...(restock?[{name:'restock',id:'prompt-restock',type:'check',label:'إعادة البضاعة إلى المستودع'}]:[]),...(rest.fields||[]),
  ]}).then(v=>v&&{note:'',restock:true,...v});
  return {ask,confirmAction,promptAction};
@@ -310,18 +310,18 @@ export function showFieldErrors(form,problems){
 /** A problem of the whole form, in its own line: brought clear of the bar with the buttons. */
 export function tellForm(box,message=''){if(!box)return;box.textContent=message;if(message)box.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});}
 
-const LETTERS=n=>n===1?'حرفاً واحداً':n===2?'حرفين':n<=10?counted(n,'حرف'):counted(n,'حرف');
+const LETTERS=n=>n===1?'حرفًا واحدًا':n===2?'حرفين':n<=10?counted(n,'حرف'):counted(n,'حرف');
 function refused(el){
  const v=el.validity,time=/^(date|month|week|time|datetime-local)$/.test(el.type);
  if(v.customError)return el.validationMessage;
- if(v.badInput)return time?'اختر التاريخ كاملاً.':'اكتب رقماً.';
- if(v.valueMissing)return el.matches('select')?'اختر من القائمة.':el.type==='file'?'اختر ملفاً.':/^(checkbox|radio)$/.test(el.type)?'هذا الاختيار مطلوب.':'هذا الحقل مطلوب.';
- if(v.typeMismatch)return el.type==='email'?'اكتب بريداً إلكترونياً صحيحاً.':'اكتب رابطاً كاملاً يبدأ بـ https://';
- if(v.rangeUnderflow)return time?'اختر وقتاً أحدث.':`أقل رقم مسموح ${N(el.min)}.`;
- if(v.rangeOverflow)return time?'اختر وقتاً أقدم.':`أعلى رقم مسموح ${N(el.max)}.`;
- if(v.stepMismatch)return Number(el.step||1)===1?'اكتب رقماً بلا كسور.':`اكتب رقماً بخطوات ${N(el.step)}.`;
- if(v.tooShort)return `اكتب ${LETTERS(el.minLength)} على الأقل.`;
- if(v.tooLong)return `اكتب ${LETTERS(el.maxLength)} على الأكثر.`;
+ if(v.badInput)return time?'يلزم اختيار التاريخ كاملًا.':'يلزم كتابة رقم.';
+ if(v.valueMissing)return el.matches('select')?'يلزم الاختيار من القائمة.':el.type==='file'?'يلزم اختيار ملف.':/^(checkbox|radio)$/.test(el.type)?'هذا الاختيار مطلوب.':'هذا الحقل مطلوب.';
+ if(v.typeMismatch)return el.type==='email'?'يلزم كتابة بريد إلكتروني صحيح.':'يلزم كتابة رابط كامل يبدأ بـ https://';
+ if(v.rangeUnderflow)return time?'يلزم اختيار وقت أحدث.':`أقل رقم مسموح ${N(el.min)}.`;
+ if(v.rangeOverflow)return time?'يلزم اختيار وقت أقدم.':`أعلى رقم مسموح ${N(el.max)}.`;
+ if(v.stepMismatch)return Number(el.step||1)===1?'يلزم كتابة رقم بلا كسور.':`يلزم كتابة رقم بخطوات ${N(el.step)}.`;
+ if(v.tooShort)return `يلزم الكتابة ${LETTERS(el.minLength)} على الأقل.`;
+ if(v.tooLong)return `يلزم الكتابة ${LETTERS(el.maxLength)} على الأكثر.`;
  return el.title||'الصيغة غير صحيحة.';
 }
 /**

@@ -46,7 +46,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
   root.className = "club";
   // The page's name is the NatureCare Plus mark: the console's own logo (leaf mark and wordmark) with «Plus» smaller above
   // the wordmark. Screen readers hear «مركز NatureCare Plus»; the drawn lockup is hidden from them.
-  root.innerHTML = `<header class="club-hero"><div class="grow"><h1 class="plus-heading" title="النقاط والمتجر والاستبدال والقسائم والمسوّقات، في مساحة واحدة"><span class="sr-only">مركز NatureCare Plus</span><span class="plus-lockup is-entering" data-plus-mark aria-hidden="true"><span class="brand-mark">${icon("leaf")}</span><span class="plus-word" dir="ltr"><small>Plus</small><b>NatureCare</b></span></span></h1><p>مركز الإدارة: النقاط والمتجر والاستبدال والقسائم والمسوّقات.</p></div>
+  root.innerHTML = `<header class="club-hero"><div class="grow"><h1 class="plus-heading" title="النقاط والمتجر والاستبدال والقسائم والمسوّقات، في مساحة واحدة"><span class="sr-only">NatureCare Plus</span><span class="plus-lockup is-entering" data-plus-mark aria-hidden="true"><span class="brand-mark">${icon("leaf")}</span><span class="plus-word" dir="ltr"><small>Plus</small><b>NatureCare</b></span></span></h1><p>مركز الإدارة: النقاط والمتجر والاستبدال والقسائم والمسوّقات.</p></div>
     <div class="club-hero-actions"><span class="club-sync" data-club-sync role="status"></span><button type="button" class="button secondary icon-button" data-club-act="refresh" aria-label="تحديث بيانات NatureCare Plus">${icon("arrows-clockwise")}<span>تحديث</span></button><button type="button" class="button primary" data-club-act="issue">${icon("ticket")}<span>إصدار قسيمة</span></button></div></header>
     <nav class="club-nav" aria-label="أقسام NatureCare Plus"><div class="club-nav-track" data-club-nav></div><div data-club-nav-menu></div></nav>
     <div class="club-loading-line" data-club-line hidden></div>
@@ -74,11 +74,11 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
   const MESSAGES = (el) => {
     const v = el.validity;
     if (v.valueMissing) return "هذا الحقل مطلوب.";
-    if (v.rangeUnderflow) return `أدخلي ${N(el.min)} أو أكثر.`;
-    if (v.rangeOverflow) return `أدخلي ${N(el.max)} أو أقل.`;
-    if (v.typeMismatch || v.patternMismatch) return el.type === "url" ? "أدخلي رابطاً يبدأ بـ https://" : "راجعي صيغة هذا الحقل.";
-    if (v.tooShort) return `اكتبي ${counted(el.minLength, "حرف", "", { after: true })} على الأقل.`;
-    if (v.stepMismatch || v.badInput) return "أدخلي رقماً صالحاً.";
+    if (v.rangeUnderflow) return `الإدخال ${N(el.min)} أو أكثر.`;
+    if (v.rangeOverflow) return `الإدخال ${N(el.max)} أو أقل.`;
+    if (v.typeMismatch || v.patternMismatch) return el.type === "url" ? "إدخال رابط يبدأ بـ https://" : "يلزم مراجعة صيغة هذا الحقل.";
+    if (v.tooShort) return `الكتابة ${counted(el.minLength, "حرف", "", { after: true })} على الأقل.`;
+    if (v.stepMismatch || v.badInput) return "يلزم إدخال رقم صالح.";
     return el.validationMessage;
   };
   function validate(form) {
@@ -171,7 +171,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         e.preventDefault();
         if (!validate(form)) return;
         let when = null;
-        if (date) { try { when = damascusTime(form.elements.date.value); } catch (error) { return fieldError(form, "date", error.message); } if (Date.parse(when) <= Date.now()) return fieldError(form, "date", "اختاري موعداً في المستقبل."); }
+        if (date) { try { when = damascusTime(form.elements.date.value); } catch (error) { return fieldError(form, "date", error.message); } if (Date.parse(when) <= Date.now()) return fieldError(form, "date", "يلزم اختيار موعد في المستقبل."); }
         done({ reason: String(form.elements.reason?.value ?? "").trim(), date: when });
       });
       form.querySelector('[data-answer="no"]').addEventListener("click", () => done(null));
@@ -216,7 +216,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     paintSection("reward-wheels");
     try { st.wheels = { status: "ready", rows: await api.rewardWheels(), error: "" }; }
     catch (error) {
-      st.wheels = { status: "error", rows: [], error: missingFunction(error) ? "خدمة حملات الجوائز غير متاحة حالياً." : arabicError(error, "تعذّر تحميل حملات الجوائز.") };
+      st.wheels = { status: "error", rows: [], error: missingFunction(error) ? "خدمة حملات الجوائز غير متاحة حاليًا." : arabicError(error, "تعذّر تحميل حملات الجوائز.") };
     }
     paintSection("reward-wheels");
   }
@@ -236,7 +236,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       if (first) {
         st.core = "error";
         st.coreError = error?.code === "57014" || /statement timeout/i.test(rawText(error))
-          ? "استغرق تحميل ملخّص Plus وقتاً طويلاً." : error?.message || "تعذّر تحميل بيانات NatureCare Plus.";
+          ? "استغرق تحميل ملخّص Plus وقتًا طويلًا." : error?.message || "تعذّر تحميل بيانات NatureCare Plus.";
       }
       else st.refreshError = arabicError(error, "تعذّر التحديث.");
     } finally {
@@ -321,8 +321,8 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     // The editor has its own permission-checked endpoint, loading state and retry.
     if (s === "design-studio") return "<div data-studio-host></div>";
     if (st.core === "loading" || st.core === "idle") return V.skeleton(s);
-    if (st.core === "error") return V.errorState(st.coreError, "retry", "أعيدي المحاولة أو افتحي مصنع التصاميم من الأقسام.");
-    const captains = [["", "اختاري الكابتن"], ...(data().captains ?? []).filter((c) => c.active !== false).map((c) => [c.id, c.name])];
+    if (st.core === "error") return V.errorState(st.coreError, "retry", "يمكن إعادة المحاولة أو فتح مصنع التصاميم من الأقسام.");
+    const captains = [["", "اختيار الكابتن"], ...(data().captains ?? []).filter((c) => c.active !== false).map((c) => [c.id, c.name])];
     switch (s) {
       case "overview": return V.overview(st, now);
       case "store": return V.store(st);
@@ -540,7 +540,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       case "go-goal-vouchers": Object.assign(st.vouchersView, { source: "goal", status: "", query: "", state: "idle" }); return show("vouchers", { focus: true });
       case "copy-code": {
         try { await navigator.clipboard.writeText(id); toast(`نُسخ الرمز ${id}.`); }
-        catch { const r = document.createRange(); r.selectNodeContents(button.querySelector(".club-code") ?? button); getSelection().removeAllRanges(); getSelection().addRange(r); toast(`حُدّد الرمز ${id}؛ انسخيه بـ Ctrl+C.`, "info"); }
+        catch { const r = document.createRange(); r.selectNodeContents(button.querySelector(".club-code") ?? button); getSelection().removeAllRanges(); getSelection().addRange(r); toast(`حُدّد الرمز ${id}؛ يلزم نسخه بـ Ctrl+C.`, "info"); }
         button.classList.remove("is-copied"); void button.offsetWidth; button.classList.add("is-copied");
         return;
       }
@@ -555,7 +555,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       case "edit-offer": { const r = reward(id); if (!r) return; st.offer = { ...r }; if (st.section !== "store") show("store"); return openDrawer("offer", button); }
       case "archive-offer": {
         const r = reward(id); if (!r) return;
-        if (!(await ask({ title: `أرشفة «${r.name}»؟`, text: "يختفي العرض من متجر المسوّقات فوراً، وتبقى طلبات الاستبدال السابقة كما هي. يمكن استعادته لاحقاً كمسودة.", confirm: "أرشفة العرض" }))) return;
+        if (!(await ask({ title: `أرشفة «${r.name}»؟`, text: "يختفي العرض من متجر المسوّقات فورًا، وتبقى طلبات الاستبدال السابقة كما هي. يمكن استعادته لاحقًا كمسودة.", confirm: "أرشفة العرض" }))) return;
         return archive(r, true, button);
       }
       case "restore-offer": { const r = reward(id); if (r) return archive(r, false, button); return; }
@@ -633,7 +633,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     const v = st.vouchersView.rows.find((x) => x.id === id) ?? st.overviewVouchers?.rows?.find((x) => x.id === id); if (!v) return;
     const answer = kind === "cancel"
       ? await ask({ title: `إلغاء القسيمة ${v.code}؟`, text: `لن تستطيع ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} استخدامها بعد الآن، ولا يمكن التراجع عن الإلغاء.`, confirm: `إلغاء القسيمة ${v.code}`, reason: { label: "سبب الإلغاء (يظهر في السجل)", required: true } })
-      : await ask({ title: v.status === "expired" ? `إعادة تفعيل القسيمة ${v.code}` : `تمديد القسيمة ${v.code}`, text: v.status === "expired" ? `انتهت ${longDateTime(v.expires_at)} دون استخدام. تعود فعّالة حتى الموعد الجديد، ويصل ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} إشعار.` : `تنتهي الآن ${longDateTime(v.expires_at)}. اختاري موعداً بعده.`, confirm: v.status === "expired" ? "إعادة التفعيل" : "تمديد الصلاحية", tone: "blue", date: { label: "تنتهي بتوقيت دمشق", value: damascusInput(new Date(Math.max(Date.now(), Date.parse(v.expires_at) || 0) + 7 * DAY).toISOString()) }, reason: { label: v.role === "supervisor" ? "سبب التمديد (اختياري، يصل المشرفة)" : "سبب التمديد (اختياري، يصل المسوّقة)", required: false } });
+      : await ask({ title: v.status === "expired" ? `إعادة تفعيل القسيمة ${v.code}` : `تمديد القسيمة ${v.code}`, text: v.status === "expired" ? `انتهت ${longDateTime(v.expires_at)} دون استخدام. تعود فعّالة حتى الموعد الجديد، ويصل ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} إشعار.` : `تنتهي الآن ${longDateTime(v.expires_at)}. يلزم اختيار موعد بعده.`, confirm: v.status === "expired" ? "إعادة التفعيل" : "تمديد الصلاحية", tone: "blue", date: { label: "تنتهي بتوقيت دمشق", value: damascusInput(new Date(Math.max(Date.now(), Date.parse(v.expires_at) || 0) + 7 * DAY).toISOString()) }, reason: { label: v.role === "supervisor" ? "سبب التمديد (اختياري، يصل المشرفة)" : "سبب التمديد (اختياري، يصل المسوّقة)", required: false } });
     if (!answer) return;
     busy(true, button);
     try {
@@ -783,7 +783,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
   function rateError(rows) {
     const index=rows.findIndex(r=>r.regular===null);
     if(index<0)return null;
-    return {name:"rate_choice-"+index,message:"الدورة "+(index+1)+" · أدخلي نسبتين موجبتين أو صفراً بمنزلتين عشريتين كحد أقصى، ومجموعهما لا يتجاوز 100٪."};
+    return {name:"rate_choice-"+index,message:"الدورة "+(index+1)+" · يلزم إدخال نسبتين موجبتين أو صفر بمنزلتين عشريتين كحد أقصى، ومجموعهما لا يتجاوز 100%."};
   }
   function syncRewardWheel(form) {
     const fields = new FormData(form), draft = st.wheelDraft;
@@ -810,8 +810,8 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     const confirmed = await ask({ title: `${activate ? "تفعيل" : "إغلاق"} «${wheel.title}»؟`,
       text: activate ? (wheel.bloom
         ? `تتاح دورة مع كل إنجاز حتى سقف ${N(wheel.bloom.max_spins)}. ميزانية الحملة ${money(wheel.bloom.budget)} وتشمل ${money(wheel.cash_budget)} للرصيد المالي. مهلة التدوير بعد انتهاء الحملة ${counted(wheel.bloom.grace_days, "يوم")}.`
-        : "تتاح الحملة للمسوّقات المؤهلات خلال الفترة المحددة. راجعي شرط التدوير والجوائز قبل التأكيد.") + " " + V.WHEEL_RULE
-        : "يتوقف التدوير فوراً وتبقى الجوائز المثبتة محفوظة. إغلاق الحملة نهائي.",
+        : "تتاح الحملة للمسوّقات المؤهلات خلال الفترة المحددة. يلزم مراجعة شرط التدوير والجوائز قبل التأكيد.") + " " + V.WHEEL_RULE
+        : "يتوقف التدوير فورًا وتبقى الجوائز المثبتة محفوظة. إغلاق الحملة نهائي.",
       confirm: activate ? "تفعيل الحملة" : "إغلاق الحملة", tone: activate ? "green" : "danger" });
     if (!confirmed || !canManageRewardWheels()) return;
     busy(true, button);
@@ -831,23 +831,23 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     syncRewardWheel(form);
     const draft = st.wheelDraft;
     const starts = damascusTime(draft.starts_at), ends = damascusTime(draft.ends_at);
-    if (Date.parse(ends) <= Date.parse(starts)) return fieldError(form, "ends_at", "اجعلي النهاية بعد البداية.");
-    if (!draft.title.trim()) return fieldError(form, "title", "اكتبي اسم الحملة.");
+    if (Date.parse(ends) <= Date.parse(starts)) return fieldError(form, "ends_at", "يلزم جعل النهاية بعد البداية.");
+    if (!draft.title.trim()) return fieldError(form, "title", "يلزم كتابة اسم الحملة.");
     const funding = V.wheelFunding(draft);
     const guarantee = funding.guaranteed ? Number(draft.guarantee_at) : 0;
     const maxSpins = draft.condition === "goal" ? 1 : Number(draft.max_spins);
     const rates=V.wheelRates(draft);
     if(V.byTurn(draft)){
-      if(!Number.isInteger(maxSpins)||maxSpins<1||maxSpins>20)return fieldError(form,"max_spins","اختاري من دورة واحدة إلى 20 دورة.");
+      if(!Number.isInteger(maxSpins)||maxSpins<1||maxSpins>20)return fieldError(form,"max_spins","يلزم الاختيار من دورة واحدة إلى 20 دورة.");
       const error=rateError(rates);
       if(error)return fieldError(form,error.name,error.message);
       for(const role of ["grand","choice"]){
         const needed=rates.filter(r=>Number(r[role])>0).length;
         const assigned=funding.items.filter(p=>p.role===role).length;
         const qty=Number(draft[role+"_qty"]);
-        if(!needed && (assigned||qty))return fieldError(form,role+"_qty","هذه الفئة غير مستخدمة. خصّصي لها نسبة أو أزيلي جوائزها وكميتها.");
-        if(needed && (role==="grand"?assigned!==1:assigned<2))return fieldError(form,"prize_role-0",role==="grand"?"عيّني جائزة كبرى واحدة.":"عيّني بديلين على الأقل لاختيار الهدية.");
-        if(needed && (!Number.isInteger(qty)||qty<needed||qty>1000000))return fieldError(form,role+"_qty","لتغطية مسار كامل أدخلي كمية من "+needed+" حتى مليون.");
+        if(!needed && (assigned||qty))return fieldError(form,role+"_qty","هذه الفئة غير مستخدمة. يلزم تخصيص نسبة لها أو يلزم إزالة جوائزها وكميتها.");
+        if(needed && (role==="grand"?assigned!==1:assigned<2))return fieldError(form,"prize_role-0",role==="grand"?"يلزم تعيين جائزة كبرى واحدة.":"يلزم تعيين بديلين على الأقل لاختيار الهدية.");
+        if(needed && (!Number.isInteger(qty)||qty<needed||qty>1000000))return fieldError(form,role+"_qty","لتغطية مسار كامل يلزم إدخال كمية من "+needed+" حتى مليون.");
       }
       const ordinary=rates.filter(r=>r.regular>0).length;
       if(funding.stock<ordinary)return fieldError(form,"prize_role-0","يلزم "+counted(ordinary, "جائزة", "عادي")+" على الأقل لتغطية مسار كامل.");
@@ -855,10 +855,10 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     const early = funding.guaranteed ? Number(draft.early_percent) : 0;
     if (guarantee > maxSpins) return fieldError(form, "guarantee_at", "رقم الضمان يتجاوز سقف الدورات للمسوّقة.");
     const earlyFrom = funding.guaranteed ? Number(draft.early_from) : 2;
-    if (early > 0 && Number(draft.guarantee_quantity) < 2) return fieldError(form, "guarantee_quantity", "نحجز أول جائزة للضمان. خصّصي جائزة إضافية للفوز المبكر أو اجعلي النسبة صفراً.");
-    if (early > 0 && guarantee <= earlyFrom) return fieldError(form, "early_from", "حددي دورة مبكرة قبل الضمان، أو اجعلي نسبة الفوز المبكر صفراً.");
-    if (funding.guaranteed && draft.milestone === "grand" && funding.options !== 1) return fieldError(form, "prize_role-0", "عيّني جائزة كبرى واحدة فقط.");
-    if (funding.guaranteed && draft.milestone === "choice" && funding.options < 2) return fieldError(form, "prize_role-0", "أضيفي خيارين على الأقل للهدية.");
+    if (early > 0 && Number(draft.guarantee_quantity) < 2) return fieldError(form, "guarantee_quantity", "نحجز أول جائزة للضمان. يلزم تخصيص جائزة إضافية للفوز المبكر أو جعل النسبة صفرًا.");
+    if (early > 0 && guarantee <= earlyFrom) return fieldError(form, "early_from", "يلزم تحديد دورة مبكرة قبل الضمان، أو جعل نسبة الفوز المبكر صفرًا.");
+    if (funding.guaranteed && draft.milestone === "grand" && funding.options !== 1) return fieldError(form, "prize_role-0", "يلزم تعيين جائزة كبرى واحدة فقط.");
+    if (funding.guaranteed && draft.milestone === "choice" && funding.options < 2) return fieldError(form, "prize_role-0", "يلزم إضافة خيارين على الأقل للهدية.");
     if (funding.stock < Math.max(1, guarantee - 1)) return fieldError(form, funding.stock ? `prize_quantity-${funding.items.findIndex((p) => p.role === "regular")}` : "prize_role-0",
       `تحتاج الحملة إلى جوائز عادية بعدد لا يقل عن ${N(Math.max(1, guarantee - 1))}.`);
     const prizes = draft.prizes.map((p, i) => {
@@ -875,26 +875,26 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     });
     for (let i = 0; i < prizes.length; i++) {
       const p = prizes[i], t = p.terms;
-      if (!Number.isInteger(p.quantity) || p.quantity < 1) return fieldError(form, `prize_quantity-${i}`, "حددي عدد الجوائز.");
-      if (t && (!Number.isInteger(t.valid_days) || t.valid_days < 1 || t.valid_days > 365)) return fieldError(form, `prize_valid_days-${i}`, "الصلاحية من يوم إلى 365 يوماً.");
-      if (t && !t.channels.length) return fieldError(form, `prize_channel-${i}`, "اختاري قناة الاستخدام.");
-      if (t?.provinces && !t.provinces.length) return fieldError(form, `prize_provinces-${i}`, "اختاري محافظة تغطية واحدة على الأقل.");
-      for (const k of ["min_products", "max_invoice", "min_unit"]) if (t && k in t && !(t[k] > 0)) return fieldError(form, `prize_${k}-${i}`, "أدخلي حداً موجباً.");
-      if (p.kind === "invoice_percent" && p.unit_cost <= 0) return fieldError(form, `prize_value-${i}`, "ارفعي النسبة أو الحد الأعلى حتى تبلغ قيمة الخصم 0.01 ل.س على الأقل.");
+      if (!Number.isInteger(p.quantity) || p.quantity < 1) return fieldError(form, `prize_quantity-${i}`, "يلزم تحديد عدد الجوائز.");
+      if (t && (!Number.isInteger(t.valid_days) || t.valid_days < 1 || t.valid_days > 365)) return fieldError(form, `prize_valid_days-${i}`, "الصلاحية من يوم إلى 365 يومًا.");
+      if (t && !t.channels.length) return fieldError(form, `prize_channel-${i}`, "يلزم اختيار قناة الاستخدام.");
+      if (t?.provinces && !t.provinces.length) return fieldError(form, `prize_provinces-${i}`, "يلزم اختيار محافظة تغطية واحدة على الأقل.");
+      for (const k of ["min_products", "max_invoice", "min_unit"]) if (t && k in t && !(t[k] > 0)) return fieldError(form, `prize_${k}-${i}`, "يلزم إدخال حد موجب.");
+      if (p.kind === "invoice_percent" && p.unit_cost <= 0) return fieldError(form, `prize_value-${i}`, "يلزم رفع النسبة أو الحد الأعلى حتى تبلغ قيمة الخصم 0.01 ل.س على الأقل.");
       if (t?.wheel_stock) {
         if (Math.round(t.sale_profit * 100) * t.units > 999999999999) return fieldError(form, `prize_sale_profit-${i}`, "إجمالي ربح القطع يتجاوز الحد المالي المسموح.");
         const price = Number(data().products?.find(product => product.id === t.product_id)?.price);
         if (price > 0 && t.sale_profit > price) return fieldError(form, `prize_sale_profit-${i}`, "ربح القطعة يتجاوز السعر الإداري.");
       }
-      if (t && "product_id" in t && !t.product_id) return fieldError(form, `prize_product_id-${i}`, "اختاري منتج الجائزة.");
+      if (t && "product_id" in t && !t.product_id) return fieldError(form, `prize_product_id-${i}`, "يلزم اختيار منتج الجائزة.");
     }
     const blankPrize = prizes.findIndex((p) => !p.label);
-    if (blankPrize !== -1) return fieldError(form, `prize_label-${blankPrize}`, "اكتبي اسم الجائزة.");
+    if (blankPrize !== -1) return fieldError(form, `prize_label-${blankPrize}`, "يلزم كتابة اسم الجائزة.");
     const budget = prizes.some((p) => p.kind === "cash") ? Number(draft.cash_budget) : 0;
     const expected = funding.cash;
     const ceiling = draft.budget === "" ? funding.total : Math.round(Number(draft.budget) * 100);
-    if (![expected, funding.total, ceiling].every(Number.isSafeInteger)) return fieldError(form, "budget", "القيم أكبر من نطاق الحساب الدقيق. خفّضي الكميات أو التكاليف.");
-    if (ceiling < funding.total) return fieldError(form, "budget", `تكلفة التغطية الكاملة ${money(funding.total / 100)}. ارفعي السقف أو خفّضي التكلفة.`);
+    if (![expected, funding.total, ceiling].every(Number.isSafeInteger)) return fieldError(form, "budget", "القيم أكبر من نطاق الحساب الدقيق. يلزم خفض الكميات أو التكاليف.");
+    if (ceiling < funding.total) return fieldError(form, "budget", `تكلفة التغطية الكاملة ${money(funding.total / 100)}. يلزم رفع السقف أو خفض التكلفة.`);
     if (Math.round(budget * 100) !== expected) return fieldError(form, "cash_budget", `سقف الجوائز المالية المطلوب ${money(expected / 100)}.`);
     const config = { title: draft.title.trim(), starts_at: starts, ends_at: ends, condition: draft.condition,
       threshold: draft.condition === "goal" ? 1 : Number(draft.threshold), product_id: draft.condition === "product" ? draft.product_id : null,
@@ -965,7 +965,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         const claim = (st.programme?.claims ?? []).find((c) => c.id === form.dataset.claim);
         if(claim?.kind==="voucher"){busy(true,submit);await api.decideVoucher(claim.id,submit?.value==="approve",value("note"));settle(claim.id);leaveGuard.saved(form);await closeDrawer(true);await reload();toast("تم حفظ قرار القسيمة.");return;}
         const args = { p_claim: form.dataset.claim, p_revision: Number(form.dataset.revision), p_action: submit?.value, p_captain: value("captain") || null, p_note: value("note") };
-        if (args.p_action === "prepare" && !args.p_captain) return fieldError(form, "captain", "اختاري الكابتن الذي يجهّز الجائزة.");
+        if (args.p_action === "prepare" && !args.p_captain) return fieldError(form, "captain", "يلزم اختيار الكابتن الذي يجهّز الجائزة.");
         if (args.p_action === "cancel" || args.p_action === "returned") {
           const answer = await ask({ title: args.p_action === "cancel" ? `إلغاء طلب #${claim?.request_no ?? ""}؟` : `تأكيد استرجاع هدية طلب #${claim?.request_no ?? ""}؟`,
             text: `${claim?.cost ? `تعود ${counted(claim.cost, "نقطة")} إلى رصيد ${claim?.marketer ?? (claim?.leader ? "المشرفة" : "المسوّقة")} بصلاحيتها الأصلية` : "يُغلق الطلب دون خصم نقاط"}، ولا يمكن التراجع عن الإلغاء.`,
@@ -988,12 +988,12 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
             cash: type === "cash" ? Number(value("cash")) : 0, product_id: type === "product" ? value("product_id") || null : null, quantity: Number(value("quantity")), active: fields.has("active"), ...dates(),
             badge: value("badge") || null };
           if(type==="voucher"){const p=readPrize(form,"voucher_");const problem=prizeProblem(p,"voucher_");if(problem)return fieldError(form,...problem);Object.assign(row,{voucher_kind:p.kind,voucher_value:p.value,voucher_terms:p.terms});}
-          if (row.starts_at && row.ends_at && Date.parse(row.ends_at) <= Date.parse(row.starts_at)) return fieldError(form, "ends_at", "اجعلي النهاية بعد البداية.");
+          if (row.starts_at && row.ends_at && Date.parse(row.ends_at) <= Date.parse(row.starts_at)) return fieldError(form, "ends_at", "يلزم جعل النهاية بعد البداية.");
           message = existing ? `حُفظ «${row.name}».` : `أُضيف «${row.name}» إلى المتجر${row.active ? "" : " كمسودة"}.`;
         } else if (kind === "tier") { table = "marketer_club_tiers"; row = { id: Number(form.dataset.tier), title: value("title"), threshold: Number(value("threshold")), benefits: value("benefits") }; message = `حُفظ مستوى «${row.title}».`; }
         else if (kind === "campaign") {
           table = "marketer_point_campaigns"; row = { id: st.campaign.id, title: value("title"), product_id: value("product_id") || null, collection_id: value("collection_id") || null, team_id: value("team_id") || null, extra_points: Number(value("extra_points")), active: fields.has("active"), ...dates() };
-          if (Date.parse(row.ends_at) <= Date.parse(row.starts_at)) return fieldError(form, "ends_at", "اجعلي النهاية بعد البداية.");
+          if (Date.parse(row.ends_at) <= Date.parse(row.starts_at)) return fieldError(form, "ends_at", "يلزم جعل النهاية بعد البداية.");
           message = `حُفظت حملة «${row.title}».`;
         } else if (kind === "level_settings") { table = "marketer_programme_settings"; row = { id: true, level_days: Number(value("level_days")) }; message = "حُفظت فترة احتساب المستوى."; }
         else { table = "marketer_programme_settings"; row = { id: true, validity_days: value("days") ? Number(value("days")) : null }; message = row.validity_days ? `تنتهي النقاط الجديدة بعد ${span(row.validity_days, "يوم")}.` : "لا تنتهي النقاط الجديدة."; }
@@ -1019,7 +1019,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       if (!validate(form)) return;
       const d = st.issue;
       const recipients = d.mode === "team" ? [] : [...d.picked.keys()], total = d.mode === "team" ? d.teamCount : recipients.length;
-      if (!total) return formError(form, d.mode === "team" ? "اختاري فريقاً فيه مسوّقات مفعّلات." : "اختاري مسوّقة واحدة على الأقل من نتائج البحث.");
+      if (!total) return formError(form, d.mode === "team" ? "يلزم اختيار فريق فيه مسوّقات مفعّلات." : "يلزم اختيار مسوّقة واحدة على الأقل من نتائج البحث.");
       if (total > 500) return formError(form, "الحد 500 مسوّقة في العملية الواحدة.");
       if (d.kind === "percent" && Number(d.value) > 100) return fieldError(form, "value", "النسبة بين 0.01 و100.");
       let expiresAt;
@@ -1046,7 +1046,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       syncAdjust(form);
       if (!validate(form)) return;
       const m = st.member, a = m.adjust, amount = Math.trunc(Number(a.amount));
-      if (!(amount > 0)) return fieldError(form, "points", "أدخلي عدداً صحيحاً من النقاط.");
+      if (!(amount > 0)) return fieldError(form, "points", "يلزم إدخال عدد صحيح من النقاط.");
       if (amount > 1e6) return fieldError(form, "points", "الحد مليون نقطة في التعديل الواحد.");
       if (a.direction === "deduct" && amount > Number(m.summary?.available ?? 0)) return fieldError(form, "points", `الرصيد المتاح ${counted(m.summary?.available ?? 0, "نقطة")} فقط`);
       let expiresAt = null;

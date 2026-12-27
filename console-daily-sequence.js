@@ -63,7 +63,7 @@ export function showSequence(sheet,state,route,id,api){
   if(api.blocked()||!here())return;
   if(goal!==null){goal=Math.min(last,Math.max(0,goal+delta));return;}
   const item=cursor(state,route,at);
-  if(!item)return api.notify('تغيّرت القائمة. افتح السجل من النتائج الحالية.',{kind:'info'});
+  if(!item)return api.notify('تغيّرت القائمة. يلزم فتح السجل من النتائج الحالية.',{kind:'info'});
   last=item.total-1;goal=Math.min(last,Math.max(0,item.position+delta));
   try{if(goal!==item.position)await run(item);}finally{goal=null;}
  }

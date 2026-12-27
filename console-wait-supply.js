@@ -58,7 +58,7 @@ function settingsPanel(st,canEdit){
   <fieldset class="wsup-provinces"><legend>محافظات التوريد المباشر</legend><p class="muted">بلا شحن: يستلم الكابتن النقص من المستودع الرئيسي أو من كابتن آخر في المحافظة نفسها.</p>
    <div class="wsup-prov-grid">${(x.provinces||[]).map(p=>`<label class="wsup-prov"><input type="checkbox" name="direct_supply_provinces" value="${E(p.id)}"${chosen.has(p.id)?' checked':''}><span>${E(p.name)}</span></label>`).join('')}</div></fieldset>
   <div class="wsup-gate${x.availability_gate?'':' off'}"><label class="av-switch"><input type="checkbox" name="availability_gate" role="switch"${x.availability_gate?' checked':''}><span class="av-track" aria-hidden="true"></span><span><b>تفعيل التحقق من التوفّر عند الإرسال</b><small>يرفض الخادم أي طلب لا يغطيه المخزون أو التوريد، ويعرض السبب للمسوّقة بجانب المنتج.</small></span></label>
-   <p class="wsup-gate-warn" data-wsup-gate-warn role="alert"${x.availability_gate&&!st.gateWarn?' hidden':''}>${icon('warning-circle')} عند الإيقاف تُقبل الطلبات حتى لو لم يتوفر المنتج في المحافظة، ولا يُطلب من المسوّقة الموافقة على الانتظار. تبقى الوسوم والتنبيهات تعمل. استخدميه للطوارئ فقط.</p></div>
+   <p class="wsup-gate-warn" data-wsup-gate-warn role="alert"${x.availability_gate&&!st.gateWarn?' hidden':''}>${icon('warning-circle')} عند الإيقاف تُقبل الطلبات حتى لو لم يتوفر المنتج في المحافظة، ولا يُطلب من المسوّقة الموافقة على الانتظار. تبقى الوسوم والتنبيهات تعمل. يلزم استخدامه للطوارئ فقط.</p></div>
   <p class="form-error" data-wsup-settings-error role="alert"></p>
   ${canEdit?`<div class="wsup-settings-foot"><button type="submit" class="button primary">${icon('check')}<span>حفظ إعدادات الانتظار</span></button></div>`:''}</fieldset></form>`;
 }
@@ -98,9 +98,9 @@ export function groupSheet(st,g,canEdit){
    <label class="field compact"><span>للشحن</span><input type="number" min="0" max="10000" step="1" inputmode="numeric" data-wsup-qty="${E(i.product_id)}" value="${E(shipQty(st,g,i))}" ${canEdit&&!done?'':'disabled'} aria-label="${E('كمية الشحن · '+i.name)}"></label></div>${orders(i)}</article>`).join('')}</div>`
   :`<div class="wsup-lines">${g.items.map(i=>`<article class="wsup-line pickup ${i.route}"><div class="wsup-line-head"><b>${E(i.name)}</b><small dir="ltr">${E(i.barcode||'بلا باركود')}</small></div>
    <p class="wsup-pickup">${icon(i.route==='direct_peer'?'users-three':'warehouse')}<b>${E(pickupWord(i))}</b>${i.source_captain?.phone?` · <a href="tel:${E(localPhone(i.source_captain.phone))}" dir="ltr">${E(localPhone(i.source_captain.phone))}</a>`:''}<span class="wsup-pick-qty">× ${N(i.waiting)}</span></p>
-   ${i.route==='direct_peer'&&i.source_captain?`<p class="wsup-reassign">${icon('info')} أو أسندي الطلب إلى الكابتن ${E(i.source_captain.name)} ليوصله من مخزونه.${canEdit?(i.orders||[]).map(o=>button('إسناد #'+o.order_no+' إلى '+i.source_captain.name,'wsup-assign',o.order_id+':'+i.source_captain.id,'text','arrow-left')).join(''):''}</p>`:''}${orders(i)}</article>`).join('')}</div>`;
+   ${i.route==='direct_peer'&&i.source_captain?`<p class="wsup-reassign">${icon('info')} أو إسناد الطلب إلى الكابتن ${E(i.source_captain.name)} ليوصله من مخزونه.${canEdit?(i.orders||[]).map(o=>button('إسناد #'+o.order_no+' إلى '+i.source_captain.name,'wsup-assign',o.order_id+':'+i.source_captain.id,'text','arrow-left')).join(''):''}</p>`:''}${orders(i)}</article>`).join('')}</div>`;
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE · انتظار المنتجات</span><h2 id="sheet-title">${E(ship?'مسودة مناقلة · '+(g.captain_name||''):'قائمة استلام · '+(g.captain_name||''))}</h2><p>${E(ship?'لمسؤول الشحن':'للكابتن')} · ${counted(orderNos(g).length,'طلب')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
- const notice=done?`<div class="wsup-done" role="status">${icon('check-circle')}<span>أُنشئت مسودة المناقلة. جهّزيها وأرسليها من «مناقلات المستودعات».</span>${button('فتح المناقلة','transfer-view',done,'text','arrow-left')}</div>`:'';
+ const notice=done?`<div class="wsup-done" role="status">${icon('check-circle')}<span>أُنشئت مسودة المناقلة. يلزم تجهيزها وإرسالها من «مناقلات المستودعات».</span>${button('فتح المناقلة','transfer-view',done,'text','arrow-left')}</div>`:'';
  const actions=`<footer class="sheet-footer wsup-footer">${button('واتساب','wsup-share',key,'secondary','chat-circle')}${button('تحميل PDF','wsup-pdf',key,'secondary','download-simple')}
   ${ship&&canEdit&&!done?`<button type="button" class="button primary" data-action="wsup-create" data-value="${E(key)}" ${busy?'disabled aria-busy="true"':''}>${icon('truck')}<span>${busy?'جارٍ الإنشاء…':'إنشاء المناقلة'}</span></button>`:''}</footer>`;
  return `${head}<div class="sheet-body wsup-sheet" data-wsup-group="${E(key)}">${sourceTag()}${notice}${facts}<p class="form-error" data-wsup-error role="alert"></p>${lines}</div>${actions}`;
@@ -128,7 +128,7 @@ export function printDocument(st,g){
  .num{font-size:18px;font-weight:700;text-align:center}.code{font-family:monospace;font-size:12px}footer{margin-top:28px;display:grid;grid-template-columns:1fr 1fr;gap:24px;font-size:12px}footer span{border-top:1px solid #20372f;padding-top:6px}</style></head>
  <body><header><div><div class="brand">NatureCare</div><h1>${ship?'مسودة مناقلة لطلبات الانتظار':'قائمة استلام للكابتن'}</h1></div><div class="ref">المرجع ${E(refOf(g))}<br>${E(when)}</div></header>
  <dl>${ship?`<div><dt>المصدر</dt><dd>${E(g.source_name||'المستودع الرئيسي')}</dd></div>`:''}<div><dt>${ship?'الوجهة':'مستودع الكابتن'}</dt><dd>${E(g.warehouse_name)}</dd></div><div><dt>الكابتن</dt><dd>${E(g.captain_name||'—')}</dd></div>
- <div><dt>هاتف الكابتن</dt><dd dir="ltr">${E(g.captain_phone?localPhone(g.captain_phone):'—')}</dd></div><div><dt>المحافظة</dt><dd>${E(g.province_name||'—')}</dd></div><div class="wide"><dt>المناطق</dt><dd>${E((g.areas||[]).join('، ')||'—')}</dd></div></dl>
+ <div><dt>موبايل الكابتن</dt><dd dir="ltr">${E(g.captain_phone?localPhone(g.captain_phone):'—')}</dd></div><div><dt>المحافظة</dt><dd>${E(g.province_name||'—')}</dd></div><div class="wide"><dt>المناطق</dt><dd>${E((g.areas||[]).join('، ')||'—')}</dd></div></dl>
  <table><thead><tr><th>#</th><th>المنتج</th><th>الباركود</th><th>${ship?'الكمية':'الكمية'}</th>${ship?'':'<th>من أين</th>'}<th>الطلبات</th></tr></thead><tbody>${rows}</tbody></table>
  <p>أرقام الطلبات المرتبطة: ${orderNos(g).map(n=>'#'+E(n)).join('، ')}</p>
  <footer><span>${ship?'توقيع مسؤول الشحن':'توقيع أمين المستودع'}</span><span>توقيع الكابتن عند الاستلام</span></footer></body></html>`;
@@ -175,7 +175,7 @@ export function waitSupplyController(host){
   const s=st(),g=find(key);if(!g||s.creating||s.created[key])return;
   const items=g.items.map(i=>({product_id:i.product_id,qty:shipQty(s,g,i)})).filter(i=>i.qty>0);
   const error=sheet.querySelector('[data-wsup-error]');
-  if(!items.length){if(error)error.textContent='أدخلي كمية واحدة على الأقل للشحن.';return;}
+  if(!items.length){if(error)error.textContent='يلزم إدخال كمية واحدة على الأقل للشحن.';return;}
   if(items.some(i=>!Number.isInteger(i.qty)||i.qty<0||i.qty>10000)){if(error)error.textContent='الكميات أعداد صحيحة من 0 إلى 10000.';return;}
   const payload={source_id:g.source_id,captain_id:g.captain_id,items,note:'من طلبات انتظار المنتجات · الطلبات '+orderNos(g).map(n=>'#'+n).join('، ')+' · '+refOf(g)};
   // One transfer id per group; a new request id only when the payload changes, so a retry after a lost answer is one transfer.
@@ -186,7 +186,7 @@ export function waitSupplyController(host){
    if(!await host.verifyAccess())return;
    const r=await backend.waitSupplyTransfer(t.id,t.request,payload);
    s.created[key]=r?.id||t.id;
-   host.notify('أُنشئت مسودة المناقلة. جهّزيها وأرسليها من «مناقلات المستودعات».');
+   host.notify('أُنشئت مسودة المناقلة. يلزم تجهيزها وإرسالها من «مناقلات المستودعات».');
   }catch(e){const el=sheet.querySelector('[data-wsup-error]');if(el)el.textContent=arabicError(e,'تعذّر إنشاء المناقلة.');}
   finally{s.creating=null;host.setBusy(false);repaintGroup(key);if(state.route===WAIT_ROUTE)host.render();}
  }

@@ -68,12 +68,12 @@ export function readPolicy(fields, policy, area, unavailable = false) {
       value > max
     ) {
       errors[key] = decimal
-        ? "اكتب مضاعفاً بين 1.01 و5، مثل 1.5 أو 2."
+        ? "يلزم كتابة مضاعف بين 1.01 و5، مثل 1.5 أو 2."
         : max === 20
-          ? "اختر من 1 إلى 20 طلباً."
+          ? "يلزم الاختيار من 1 إلى 20 طلبًا."
           : max === 1440
-            ? "أدخل عدداً صحيحاً بين " + min + " و1440."
-            : "أدخل عدد دقائق صحيحاً أكبر من صفر.";
+            ? "إدخال عدد صحيح بين " + min + " و1440."
+            : "يلزم إدخال عدد دقائق صحيح أكبر من صفر.";
     }
     values[key] = value;
   }
@@ -100,16 +100,16 @@ export function readPolicy(fields, policy, area, unavailable = false) {
   if (values.closes === 0) values.closes = 1440;
   const v = values;
   if (!Number.isFinite(v.starts))
-    errors.starts = "حدّد وقت بدء استقبال الطلبات.";
-  if (!Number.isFinite(v.closes)) errors.closes = "حدّد موعد آخر تسليم.";
+    errors.starts = "يلزم تحديد وقت بدء استقبال الطلبات.";
+  if (!Number.isFinite(v.closes)) errors.closes = "يلزم تحديد موعد آخر تسليم.";
   else if (v.closes <= v.starts)
-    errors.closes = "اختر موعداً بعد بداية الاستقبال في اليوم نفسه.";
+    errors.closes = "يلزم اختيار موعد بعد بداية الاستقبال في اليوم نفسه.";
   else if (!errors.duration && v.starts + v.duration > v.closes)
     errors.duration =
       "المتاح " +
       (counted(v.closes - v.starts, "دقيقة")) +
-      " فقط. قلّل المهلة أو أخّر آخر تسليم.";
-  if (!v.weekdays.length) errors.weekdays = "اختر يوم عمل واحداً على الأقل.";
+      " فقط. يلزم تقليل المهلة أو تأخير آخر تسليم.";
+  if (!v.weekdays.length) errors.weekdays = "يلزم اختيار يوم عمل واحد على الأقل.";
   if (!errors.depart && !errors.duration && v.depart >= v.duration)
     errors.depart =
       "يجب أن ينطلق الكابتن قبل انتهاء مهلة التسليم (" +
@@ -117,22 +117,22 @@ export function readPolicy(fields, policy, area, unavailable = false) {
       ").";
   if (!errors.reply && !errors.depart && v.reply >= v.depart)
     errors.reply =
-      "حدّد مهلة قبول أقل من مهلة الانطلاق (" + counted(v.depart, "دقيقة") + ").";
+      "تحديد مهلة قبول أقل من مهلة الانطلاق (" + counted(v.depart, "دقيقة") + ").";
   if (
     !errors.urgent_minutes &&
     !errors.alert_minutes &&
     v.urgent_minutes >= v.alert_minutes
   )
     errors.urgent_minutes =
-      "أدخل وقتاً أقل من التنبيه الأول (" + counted(v.alert_minutes, "دقيقة") + ").";
+      "إدخال وقت أقل من التنبيه الأول (" + counted(v.alert_minutes, "دقيقة") + ").";
   v.require_fast = false;
   v.require_regular = false;
   if (!v.messages && v.pin_required)
-    errors.messages = "أوقف رمز التسليم أو فعّل الرسائل الآلية.";
+    errors.messages = "يلزم إيقاف رمز التسليم أو تفعيل الرسائل الآلية.";
   if (v.support && (!/^\+?\d{9,16}$/.test(v.support) || v.support.length > 16))
-    errors.support = "تحقّق من رقم الخدمة. مثال 0933000000 أو ‎+963933000000.";
+    errors.support = "يلزم التحقق من رقم الخدمة. مثال 0933000000 أو ‎+963933000000.";
   if (v.backups.some((id) => v.blocked.includes(id)))
-    errors.backups = "الكابتن نفسه محدد كبديل وممنوع. أزل أحد الاختيارين.";
+    errors.backups = "الكابتن نفسه محدد كبديل وممنوع. يلزم إزالة أحد الاختيارين.";
   // The server populates the current record. Omitting disabled fields keeps
   // the stored settings, including contact details and notification choices.
   if (unavailable) {
@@ -188,7 +188,7 @@ export function renderSettings(
     return `<fieldset><legend>${title}</legend><div class="ex-grid ex-people">
       ${eligible.map((c) => check(key, c.name, ids.includes(c.id), c.id)).join("")}
       ${missing.map((id) => check(key, (captains.find((c) => c.id === id)?.name || "كابتن سابق") + " · غير متاح", true, id)).join("")}
-      ${eligible.length + missing.length ? "" : "لا يوجد كابتن مؤهّل حالياً."}</div>${error(key)}</fieldset>`;
+      ${eligible.length + missing.length ? "" : "لا يوجد كابتن مؤهّل حاليًا."}</div>${error(key)}</fieldset>`;
   };
   body.innerHTML = `<form class="ex-settings" novalidate>
     <div class="ex-switch-row">
@@ -232,7 +232,7 @@ export function renderSettings(
       `
       <div class="ex-grid">${number("customer_wait")}${number("cooldown")}</div>
       <p class="ex-hint">تظهر الطلبات التي تأخّر ردّ الزبون عليها في المتابعة.</p>
-      ${transport ? "" : '<p class="ex-warning">الإرسال الآلي غير متاح حالياً. يلزم تجهيز قناة راسل على الخادم.</p>'}
+      ${transport ? "" : '<p class="ex-warning">الإرسال الآلي غير متاح حاليًا. يلزم تجهيز قناة راسل على الخادم.</p>'}
       <fieldset ${transport || p.messages ? "" : "disabled"}>
         ${check("messages", "إرسال رسائل تلقائية عند التسجيل والانطلاق وتغيّر السعر والإلغاء")}${error("messages")}
         <div id="ex-message-options">
@@ -243,7 +243,7 @@ export function renderSettings(
             .map(([k, l]) => check("events", l, p.events?.includes(k), k))
             .join("")}</div>
           <div id="ex-reminder">${number("reminder")}</div>
-          <p class="ex-hint">مثال للرسالة · سجّلنا طلبك رقم ١٢٥٨. المبلغ عند الاستلام ٥٬٤٠٠ ل.س شامل التوصيل. راجع المنتجات والكميات وأكّد الإجمالي من الرابط.</p>
+          <p class="ex-hint">مثال للرسالة · سجّلنا طلبك رقم 1258. المبلغ عند الاستلام 5٬400 ل.س شامل التوصيل. يلزم مراجعة المنتجات والكميات وتأكيد الإجمالي من الرابط.</p>
         </div>
         <div class="ex-grid"><label>التواصل في صفحة الزبون<select name="contact">${Object.entries(
           contacts,
@@ -257,7 +257,7 @@ export function renderSettings(
       </fieldset>
     `,
     )}
-    ${p.updated ? "" : '<p class="ex-hint">عند الحفظ لأول مرة، ستراجع المسوّقة أو المشرفة إجمالي الطلب العادي أيضاً قبل الإرسال.</p>'}
+    ${p.updated ? "" : '<p class="ex-hint">عند الحفظ لأول مرة، ستراجع المسوّقة أو المشرفة إجمالي الطلب العادي أيضًا قبل الإرسال.</p>'}
     <div class="ex-save">
       <span id="ex-feedback" role="status"></span>
       <button type="button" id="ex-fix" hidden>انتقل إلى الخطأ</button>
@@ -287,7 +287,7 @@ export function renderSettings(
     const fields = new FormData(form);
     const { values: v, errors } = readPolicy(fields, p, area.id, unavailable);
     if (!transport && v.messages)
-      errors.messages = "أوقف الرسائل صراحةً أو أعد تجهيز القناة قبل الحفظ.";
+      errors.messages = "يلزم إيقاف الرسائل صراحةً أو إعادة تجهيز القناة قبل الحفظ.";
     if (
       v.backups.some(
         (id) =>
@@ -297,7 +297,7 @@ export function renderSettings(
       )
     )
       errors.backups =
-        "أزل البديل غير المتاح أو اربطه بمستودع من إدارة الكباتن.";
+        "يلزم إزالة البديل غير المتاح أو ربطه بمستودع من المستخدمين.";
     if (
       v.messages &&
       v.events.includes("reminder") &&
@@ -305,7 +305,7 @@ export function renderSettings(
       !errors.customer_wait
     )
       errors.reminder =
-        "اجعل التذكير قبل انتهاء انتظار الرد (" + counted(v.customer_wait, "دقيقة") + ").";
+        "جعل التذكير قبل انتهاء انتظار الرد (" + counted(v.customer_wait, "دقيقة") + ").";
     const dirty = source(fields) !== original;
     change(dirty);
     const hasHours = !errors.starts && !errors.closes && !errors.duration;
@@ -325,7 +325,7 @@ export function renderSettings(
             clock(v.closes - v.duration) +
             " بتوقيت دمشق" +
             (v.closes === 1440 ? " · التسليم حتى منتصف الليل" : "")
-        : "راجع أوقات الخدمة ومهلة التسليم",
+        : "مراجعة أوقات الخدمة ومهلة التسليم",
     );
     const quote = errors.factor
       ? null
@@ -341,7 +341,7 @@ export function renderSettings(
       text(
         "#ex-no-price",
         errors.factor
-          ? "راجع مضاعف الأجرة"
+          ? "مراجعة مضاعف الأجرة"
           : "تُحسب الزيادة على أجرة التوصيل المدفوعة فقط.",
       );
     const example =
@@ -403,7 +403,7 @@ export function renderSettings(
     for (const details of form.querySelectorAll("details")) {
       const invalid = details.querySelector(".ex-error:not(:empty)");
       details.classList.toggle("ex-invalid", !!invalid);
-      if (invalid) details.querySelector("small").textContent = "يحتاج تصحيحاً";
+      if (invalid) details.querySelector("small").textContent = "يحتاج تصحيحًا";
     }
     fix.hidden = !first;
     fix.onclick = () => {

@@ -76,7 +76,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
     asset = { photo: s.photo || "", background: s.background || "" };
     dirty = false;
     search++;
-    host.innerHTML = `<div class="ds-bar"><div><h2>مصنع التصاميم</h2><p>حدّد الجمهور لكل إصدار. يبقى الحفظ مسوّدة حتى يعتمدها المالك.</p></div>
+    host.innerHTML = `<div class="ds-bar"><div><h2>مصنع التصاميم</h2><p>يلزم تحديد الجمهور لكل إصدار. يبقى الحفظ مسوّدة حتى يعتمدها المالك.</p></div>
    ${button("reload", "تحديث")}${model.edit ? button("new", "قالب جديد", "primary") : ""}</div>
    <div role="status" aria-live="polite"></div>
    <div class="ds-grid"><aside>
@@ -87,7 +87,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
           (row, i) => `<button type="button" data-design="open" data-index="${i}" aria-pressed="${row.id === selected?.id}">
     <b>${E(row.versions[0].spec.title)}</b><small>${row.live ? "معتمد · الإصدار " + row.live : "غير منشور"}${row.versions[0].revision !== row.live ? "  ·  مسودة " + row.versions[0].revision : ""}</small></button>`,
         )
-        .join("") || "<p>ابدأ بأول قالب للتجربة.</p>"
+        .join("") || "<p>يلزم البدء بأول قالب للتجربة.</p>"
     }
    </aside>
    <form>
@@ -115,7 +115,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
         ],
         s.collection ?? "classic",
       )}</select></label>
-      <small data-library>يتكيّف القالب مع التصنيف والعرض والباقة والهدية. تُستخدم العبوة المفرّغة المعتمدة تلقائياً، وإلا تظهر الصورة الأصلية بإطار.</small>
+      <small data-library>يتكيّف القالب مع التصنيف والعرض والباقة والهدية. تُستخدم العبوة المفرّغة المعتمدة تلقائيًا، وإلا تظهر الصورة الأصلية بإطار.</small>
       <label>اسم القالب<input required name="title" minlength="2" maxlength="50" value="${E(s.title)}" placeholder="مثال · عناية المساء"></label>
       <div class="ds-pair"><label>المنتج<select name="product">${options([["", "كل المنتجات"], ...byName(data().products)], s.product)}</select></label>
        <label>التصنيف<select name="category">${options([["", "كل التصنيفات"], ...byName(categories)], s.category)}</select></label></div>
@@ -126,17 +126,17 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
       <span data-clear="${k}" ${asset[k] ? "" : "hidden"}>${button("clear-" + k, "إزالة الصورة", "text")}</span></label>`,
         )
         .join("")}</div>
-      <small>صورة العبوة تخصّ منتجاً واحداً. ارفع صورة PNG شفافة أو استخدم صورة المعرض.</small>
+      <small>صورة العبوة تخصّ منتجًا واحدًا. يلزم رفع صورة PNG شفافة أو استخدام صورة المعرض.</small>
       <div class="ds-pair" data-classic><label>التوزيع<select name="layout">${options(named(layouts), s.layout)}</select></label>
       <label>الخلفية<select name="theme">${options(named(backgrounds), s.theme)}</select></label></div>
       <label data-classic>نمط الكتابة<select name="font">${options(named(fonts), s.font)}</select></label>
       <label class="ds-check"><input type="checkbox" name="gallery" ${s.gallery ? "checked" : ""}> السماح بتغيير المظهر ضمن المجموعة</label>
       <label>شارة اختيارية<input name="badge" maxlength="24" value="${E(s.badge)}" placeholder="اختيار الأسبوع"></label>
-      <label>العناوين المعتمدة<textarea rows="3" name="phrases" placeholder="عبارة في كل سطر، أو اتركه فارغاً لمكتبة العبارات المئة">${E(s.phrases.join("\n"))}</textarea></label>
-      <small>اترك الأسعار والكميات لمحرك التسعير. راجع العبارات قبل الاعتماد.</small>
+      <label>العناوين المعتمدة<textarea rows="3" name="phrases" placeholder="عبارة في كل سطر، أو تركه فارغًا لمكتبة العبارات المئة">${E(s.phrases.join("\n"))}</textarea></label>
+      <small>يمكن ترك الأسعار والكميات لمحرك التسعير. يلزم مراجعة العبارات قبل الاعتماد.</small>
       <div class="ds-pair">${["start", "end"].map((k, i) => `<label>${i ? "نهاية" : "بداية"} الحملة بتوقيت دمشق<input type="datetime-local" name="${k}" value="${damascusInput(s[k])}"></label>`).join("")}</div>
       <label>من يشاهد الإصدار بعد اعتماده؟<select name="scope">${options(scopes, s.scope ?? "pilot")}</select></label>
-      <div data-pilot><label>المجموعة التجريبية<input name="query" type="search" placeholder="ابحث باسم المسوّقة أو الفريق"></label>
+      <div data-pilot><label>المجموعة التجريبية<input name="query" type="search" placeholder="البحث باسم المسوّقة أو الفريق"></label>
       <div data-results></div><div class="ds-tags" data-members></div></div>
       <label class="ds-check"><input type="checkbox" name="rights" required> راجعت المحتوى وحقوق استخدام الصور</label>
       ${model.edit ? `<button class="button primary" type="submit">حفظ إصدار للمراجعة</button>` : ""}
@@ -166,7 +166,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
       v
         ? `<strong>${s.scope && s.scope !== "pilot" ? E(audience(s)) : counted(members.length,'مسوّقة')} · الإصدار ${version}</strong>
       ${model.approve ? (selected.live === version ? button("disable", "إيقاف النشر") : button("publish", version === selected.versions[0].revision ? (s.scope && s.scope !== "pilot" ? "مراجعة النشر العام" : "اعتماد للمجموعة") : "العودة إلى هذا الإصدار", "primary")) : "الاعتماد لمالك النظام فقط"}`
-        : "احفظ القالب أولاً لمراجعة إصداره."
+        : "يلزم حفظ القالب أولًا لمراجعة إصداره."
     }</div>
     <div data-confirm></div>
    </section>
@@ -206,7 +206,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
   function changed() {
     dirty = true;
     find("[data-confirm]").replaceChildren();
-    find("[data-approval]").textContent = "التعديلات غير منشورة. احفظ إصداراً لمراجعتها.";
+    find("[data-approval]").textContent = "التعديلات غير منشورة. يلزم حفظ إصدار لمراجعتها.";
     preview();
   }
   async function preview() {
@@ -284,7 +284,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
       if (drawing === token) {
         w.width = 1080;
         w.dataset.ready = "0";
-        message("تعذّرت معاينة الصور. راجع الملفات المرفوعة.", true);
+        message("تعذّرت معاينة الصور. يلزم مراجعة الملفات المرفوعة.", true);
       }
     }
   }
@@ -302,7 +302,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
     } catch {
       if (turn !== request) return;
       host.innerHTML =
-        '<div role="status">تعذّر فتح المصنع. تحقّق من الاتصال وصلاحيات المعرض وتحديث الخادم.</div>' + button("reload", "إعادة المحاولة");
+        '<div role="status">تعذّر فتح المصنع. يلزم التحقق من الاتصال وصلاحيات المعرض وتحديث الخادم.</div>' + button("reload", "إعادة المحاولة");
     } finally {
       if (turn === request) host.removeAttribute("aria-busy");
     }
@@ -335,11 +335,11 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
   async function commit(action) {
     const save = action === "save";
     if (!save && (!model.approve || dirty || !selected)) return;
-    if ((save || action === "publish") && find("canvas").dataset.ready !== "1") throw Error("انتظر اكتمال المعاينة قبل المتابعة.");
-    if (save && value("scope") === "pilot" && !members.length) throw Error("اختر مسوّقة واحدة على الأقل للمجموعة التجريبية.");
+    if ((save || action === "publish") && find("canvas").dataset.ready !== "1") throw Error("يلزم انتظار اكتمال المعاينة قبل المتابعة.");
+    if (save && value("scope") === "pilot" && !members.length) throw Error("يلزم اختيار مسوّقة واحدة على الأقل للمجموعة التجريبية.");
     const broad = action === "publish" && value("scope") !== "pilot";
     if (broad && (!find("[data-reviewed]")?.checked || find("canvas").dataset.product !== "1"))
-      throw Error("عاين عيّنة منتج وراجع الجمهور قبل اعتماد النشر العام.");
+      throw Error("يلزم معاينة عيّنة منتج ومراجعة الجمهور قبل اعتماد النشر العام.");
     if (!save && !(await verifyOwner((text) => message(text, true)))) return;
     const args = { p_action: action, p_id: selected?.id ?? null, p_serial: selected?.serial ?? 0, p_revision: version || null };
     if (save) {
@@ -382,7 +382,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
             )
             .join("") || "لا توجد نتائج متاحة";
       } catch {
-        if (turn === search) target.textContent = "تعذّر البحث. أعد المحاولة.";
+        if (turn === search) target.textContent = "تعذّر البحث. يمكن إعادة المحاولة.";
       }
     } else if (["title", "phrases", "badge", "start", "end"].includes(e.target.name)) changed();
   };
@@ -409,13 +409,13 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
       const file = field(k).files[0];
       if (!file) return;
       return run(async () => {
-        if (k === "photo" && !value("product")) throw Error("اختر المنتج قبل رفع صورة العبوة.");
+        if (k === "photo" && !value("product")) throw Error("يلزم اختيار المنتج قبل رفع صورة العبوة.");
         if (!/^image\/(png|webp|jpeg)$/.test(file.type) || file.size > 6 * 1024 * 1024)
-          throw Error("اختر صورة PNG أو JPEG أو WebP حتى 6 ميغابايت.");
+          throw Error("يلزم اختيار صورة PNG أو JPEG أو WebP حتى 6 ميغابايت.");
         const bitmap = await createImageBitmap(file);
         const huge = bitmap.width * bitmap.height > 16000000;
         bitmap.close();
-        if (huge) throw Error("اختر صورة لا تتجاوز 16 مليون بكسل.");
+        if (huge) throw Error("يلزم اختيار صورة لا تتجاوز 16 مليون بكسل.");
         asset[k] = await backend.uploadMedia(file, { side: 1920 });
         find('[data-clear="' + k + '"]').hidden = false;
         changed();

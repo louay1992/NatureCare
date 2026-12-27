@@ -18,7 +18,7 @@ const REQUIRED = ['spend', 'meta_tax', 'commission_fixed', 'commission_rate', 'c
 const LABELS = [['رصيد Meta المطبّق', 'meta_credit'], ['ضريبة Meta', 'meta_tax'], ['مصروف Meta', 'spend'], ['العمولة الثابتة', 'commission_fixed'],
   ['نسبة العمولة', 'commission_rate'], ['ضريبة العمولة', 'commission_tax'], ['أجور الدفع', 'payment_fees'], ['رصيد الوسيط المستقل', 'partner_credit'],
   ['الحد الأدنى للعمولة', 'commission_min'], ['سعر الصرف', 'fx_rate'], ['تاريخ الصرف', 'fx_date'], ['العملتان مختلفتان', 'fx_rate'],
-  ['رمز العملة', 'settlement_currency'], ['أدخل مرجع فاتورة Meta', 'meta_invoice_ref'], ['أدخل مرجع فاتورة الوسيط', 'partner_invoice_ref'],
+  ['رمز العملة', 'settlement_currency'], ['إدخال مرجع فاتورة Meta', 'meta_invoice_ref'], ['إدخال مرجع فاتورة الوسيط', 'partner_invoice_ref'],
   ['الدليل', 'evidence'], ['المرجع', 'partner_invoice_ref']];
 const ARABIC = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9', '۰': '0', '۱': '1', '۲': '2',
   '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9', '٫': '.' };
@@ -51,7 +51,7 @@ const currencyField = (name, label, values, readonly) =>
   field(name, label, values, { mode: 'text', max: 3, readonly, required: true, hint: readonly ? 'مثبّتة من عرض الحملة ولا تتغير هنا.' : 'ثلاثة أحرف مثل USD.' });
 
 const spendHint = (v) => v.spend_includes_tax ? 'المبلغ يشمل ضريبة Meta؛ تُطرح مرة واحدة.' : 'قبل ضريبة Meta.';
-const settlementHint = (meta) => meta ? `اتركها فارغة للتسوية بعملة Meta ${meta}.` : 'اتركها فارغة للتسوية بعملة Meta.';
+const settlementHint = (meta) => meta ? `تركها فارغة للتسوية بعملة Meta ${meta}.` : 'يمكن تركها فارغة للتسوية بعملة Meta.';
 const direction = (key, meta, settle) => key === 'meta_to_settlement' ? `1 ${meta} = السعر × ${settle}` : `1 ${settle} = السعر × ${meta}`;
 
 function group(key, title, symbol, body, note = '') {
@@ -129,7 +129,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
     const fx = meta && settle && meta !== settle;
     const choices = list(doc?.eligible);
     const campaignPicker = actual ? `<div class="ap-campaign">${choices.length ? `<label class="field ap-wide"><span>الحملة المنتهية الممولة عبر وسيط</span>
-        <select name="campaign" data-ap-campaign><option value="">اختر الحملة</option>${choices.map((c) => `<option value="${E(c.campaign_id)}"${c.campaign_id === view.campaign ? ' selected' : ''}>
+        <select name="campaign" data-ap-campaign><option value="">اختيار الحملة</option>${choices.map((c) => `<option value="${E(c.campaign_id)}"${c.campaign_id === view.campaign ? ' selected' : ''}>
           ${E(c.title)} · ${E(c.partner_name)}</option>`).join('')}</select></label>` : `<div class="ap-empty ap-wide">${icon('check-circle')}
           <p>لا توجد حملة ممولة عبر وسيط بانتظار المطابقة. تظهر الحملة هنا بعد توقفها أو انتهائها.</p></div>`}
       ${campaign ? `<dl class="ap-pinned"><div><dt>الوسيط</dt><dd>${E(campaign.partner_name)}</dd></div><div><dt>الحساب الإعلاني</dt><dd><bdi dir="ltr">${E(campaign.account_id)}</bdi></dd></div>
@@ -147,7 +147,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
         ${field('meta_tax', 'ضريبة Meta', v, { required: true, hint: 'صفر إن لم توجد.' })}
         ${field('meta_credit', 'رصيد Meta المطبّق', v, { hint: 'يُطرح من المصروف مرة واحدة، ولا يُحسب خصمًا من الوسيط.' })}
         ${actual ? currencyField('meta_currency_view', 'عملة Meta', { meta_currency_view: meta }, true) : currencyField('meta_currency', 'عملة Meta', v, false)}
-        ${actual ? field('meta_invoice_ref', 'مرجع فاتورة Meta', v, { mode: 'text', max: 120, hint: 'أو اكتب دليلها في الحقل التالي.' })
+        ${actual ? field('meta_invoice_ref', 'مرجع فاتورة Meta', v, { mode: 'text', max: 120, hint: 'أو كتابة دليلها في الحقل التالي.' })
           + `<label class="field ap-field ap-wide"><span>دليل الفاتورة أو رابطه</span><textarea name="evidence" rows="2" maxlength="500">${E(v.evidence || '')}</textarea></label>` : ''}`)}
       ${group('terms', 'شروط الوسيط', 'users-three', `
         ${field('settlement_currency', 'عملة التسوية مع الوسيط', v, { mode: 'text', max: 3, placeholder: meta, hint: settlementHint(meta) })}
@@ -196,7 +196,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
         <h3 id="ap-total-title" class="ap-total-label">مستحق الوسيط</h3>
         <strong class="ap-total-amount" data-ap-amount>${amount(r.due, r.currency)}</strong>
         ${planned ? `<p class="ap-total-remaining"><span>المتبقي بعد الدفعات المتوقعة</span>${amount(remaining, r.currency)} ${tag(...BALANCE[stateOf(remaining)])}</p>` : ''}
-        ${differs ? `<p class="ap-total-warning">${icon('warning-circle')}<span>مصروف التقرير ${amount(campaign.report_spend, r.meta_currency)} يختلف عن الفاتورة ${amount(r.spend_before_tax, r.meta_currency)}. اكتب السبب.</span></p>` : ''}
+        ${differs ? `<p class="ap-total-warning">${icon('warning-circle')}<span>مصروف التقرير ${amount(campaign.report_spend, r.meta_currency)} يختلف عن الفاتورة ${amount(r.spend_before_tax, r.meta_currency)}. يلزم كتابة السبب.</span></p>` : ''}
       </div>
       <details class="ap-breakdown" data-ap-breakdown${(view.breakdownOpen ?? matchMedia('(min-width: 960px)').matches) ? ' open' : ''}><summary>تفصيل البنود وأثر كل بند</summary>
         <p class="ap-net">صافي الإعلان بعملة Meta: ${amount(r.net, r.meta_currency)}${r.fx ? '' : ' · عامل التحويل 1'}</p>${fx}
@@ -319,7 +319,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
   function statementTitle(s) { return s.kind === 'estimate' ? (s.scenario || 'تقدير') : (s.campaign_title || 'حملة'); }
   function statements() {
     const rows = list(doc.statements), count = active();
-    return `<div class="ap-list-head"><div><h3>التقديرات وكشوف المطابقة</h3><p class="muted">${counted(rows.length, 'نتيجة')}${rows.length >= 300 ? ' · تُعرض أحدث 300، ضيّق الفلاتر' : ''} · توقيت دمشق</p></div>
+    return `<div class="ap-list-head"><div><h3>التقديرات وكشوف المطابقة</h3><p class="muted">${counted(rows.length, 'نتيجة')}${rows.length >= 300 ? ' · تُعرض أحدث 300، ويمكن تضييق الفلاتر' : ''} · توقيت دمشق</p></div>
         <div class="ap-tools"><button type="button" class="button secondary ap-filter-open" data-ap-act="filters" aria-haspopup="dialog">${icon('sliders-horizontal')}<span>الفلاتر${count ? ` (${count})` : ''}</span></button>
         <button type="button" class="button secondary" data-ap-act="export"${rows.length ? '' : ' disabled'}>${icon('download-simple')}<span>تصدير الكشوف CSV</span></button>
         <button type="button" class="button text" data-ap-act="export-ledger"${rows.some((s) => list(s.entries).length) ? '' : ' disabled'}>${icon('download-simple')}<span>تصدير الحركات</span></button></div></div>
@@ -334,7 +334,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
           <td data-label="المستحق">${amount(s.due, s.currency)}</td>
           <td data-label="المتبقي">${s.remaining == null ? '<span class="muted">—</span>' : `${amount(s.remaining, s.currency)}<small>${E(BALANCE[s.balance_state]?.[0] || '')}</small>`}</td>
           <td data-label="التاريخ"><time>${E(date(s.created_at))}</time></td></tr>`).join('')}</tbody></table></div>`
-        : `<div class="ap-empty">${icon('file-text')}<p>${count ? 'لا نتائج لهذه الفلاتر.' : 'لا توجد تقديرات أو كشوف بعد. ابدأ من الحاسبة.'}</p>
+        : `<div class="ap-empty">${icon('file-text')}<p>${count ? 'لا نتائج لهذه الفلاتر.' : 'لا توجد تقديرات أو كشوف بعد. يلزم البدء من الحاسبة.'}</p>
           ${count ? '<button type="button" class="button secondary" data-ap-act="clear-filters">مسح الفلاتر</button>' : '<button type="button" class="button secondary" data-ap-view="calc">فتح الحاسبة</button>'}</div>`}`;
   }
   function balances() {
@@ -481,7 +481,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
     } else if (kind === 'payment' || kind === 'refund') {
       sheet.show(kind === 'payment' ? 'تسجيل دفعة للوسيط' : 'تسجيل مبلغ ردّه الوسيط', movementForm(s, kind), async (form) => {
         const f = fields(form);
-        if (readAmount(f.amount) == null || readAmount(f.amount) <= 0) throw new Error('المبلغ: أدخل مبلغًا أكبر من صفر');
+        if (readAmount(f.amount) == null || readAmount(f.amount) <= 0) throw new Error('المبلغ: يلزم إدخال مبلغ أكبر من صفر');
         await settle(kind, { statement_id: id, amount: f.amount, reference: f.reference, ...(f.evidence ? { evidence: f.evidence } : {}), ...(f.note ? { note: f.note } : {}) });
         const updated = find(id);
         detail(id, { keep: true, noticeMarkup: `${kind === 'payment' ? 'سُجّلت الدفعة' : 'سُجّل المبلغ المردود'}.${updated ? ` المتبقي الآن ${amount(updated.remaining, updated.currency)}.` : ''}` });
@@ -493,7 +493,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
         <label class="field"><span>الدليل (اختياري)</span><input name="evidence" dir="auto" maxlength="500"></label>
         ${sheetError}${actions('عكس الكشف', 'clock-counter-clockwise', 'جارٍ العكس…', true)}${back}</form>`, async (form) => {
         const f = fields(form);
-        if ((f.reason || '').length < 3) throw new Error('اكتب سبب العكس');
+        if ((f.reason || '').length < 3) throw new Error('كتابة سبب العكس');
         await settle('reverse', { statement_id: id, reason: f.reason, ...(f.evidence ? { evidence: f.evidence } : {}) });
         detail(id, { keep: true, notice: 'عُكس الكشف. يمكنك الآن إنشاء الكشف المصحّح للحملة.' });
       });
@@ -520,7 +520,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
         view.campaign = ''; view.result = null;
         const draft = list(doc?.statements).find((s) => s.campaign_id === payload.campaign_id && s.status === 'draft');
         view.tab = 'statements'; paintTabs({ animate: true }); paintCalc();
-        if (draft) detail(draft.id, { notice: 'حُفظت مسودة الكشف. راجعها ثم اعتمدها.' });
+        if (draft) detail(draft.id, { notice: 'حُفظت مسودة الكشف. يلزم مراجعتها ثم اعتمادها.' });
         else say('حُفظت مسودة الكشف.');
       }).catch((error) => {
         view.saveError = error.message; view.field = fieldOf(error.message); paintTotal();
@@ -539,7 +539,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
       ${sheetError}${actions('حفظ التقدير', 'check', 'جارٍ الحفظ…')}</form>`, async (sheetForm) => {
       const f = Object.fromEntries(new FormData(sheetForm));
       const scenario = String(f.scenario || '').trim();
-      if (!f.partner_id && scenario.length < 2) throw new Error('اختر وسيطًا أو اكتب اسمًا للسيناريو.');
+      if (!f.partner_id && scenario.length < 2) throw new Error('يلزم اختيار وسيط أو كتابة اسم للسيناريو.');
       await settle('save_estimate', { terms: terms(), ...(f.partner_id ? { partner_id: f.partner_id } : {}), ...(scenario ? { scenario } : {}) });
       view.values.scenario = scenario; view.values.partner_id = f.partner_id;
       const saved = list(doc?.statements).find((s) => s.kind === 'estimate');
@@ -573,7 +573,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
   }
   function applyFilters(form) {
     view.filters = Object.fromEntries([...new FormData(form)].map(([k, value]) => [k, String(value).trim()]).filter(([, value]) => value));
-    return reload().then(() => say(`نتائج التصفية ${list(doc?.statements).length}.`));
+    return reload().then(() => say(`نتائج الفلاتر ${list(doc?.statements).length}.`));
   }
 
   // ── Events ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -589,7 +589,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
     else if (act === 'export-ledger') exportCsv('ledger');
     else if (act === 'clear-filters') { view.filters = {}; void reload().then(() => pane('statements').querySelector('[data-ap-act="filters"]')?.focus({ preventScroll: true })); }
     else if (act === 'filters') {
-      sheet.show('فلاتر الكشوف', `<form class="ads-command-form ap-filter-sheet" novalidate>${filterFields(view.filters)}${sheetError}${actions('عرض النتائج', 'magnifying-glass', 'جارٍ التصفية…')}</form>`,
+      sheet.show('فلاتر الكشوف', `<form class="ads-command-form ap-filter-sheet" novalidate>${filterFields(view.filters)}${sheetError}${actions('عرض النتائج', 'magnifying-glass', 'جارٍ تطبيق الفلاتر…')}</form>`,
         async (form) => { await applyFilters(form); sheet.close(); });
     }
   });

@@ -38,9 +38,9 @@ function filters(st,captains){
   +select('captain','الكابتن',(captains||[]).map(c=>[c.id,c.name]),st.captain);
  // Desktop shows the fields in the toolbar; phones open the same fields in a bottom sheet.
  return `<div class="creq-filters-inline">${fields}</div>
-  <details class="popover end creq-filter-sheet" data-popover="creq-filters"><summary>${icon('faders')}<span>تصفية</span>${active?`<b class="ops-count">${N(active)}</b>`:''}</summary>
-   <div class="popover-panel"><div class="popover-sheet-head"><b>تصفية الطلبات</b><button type="button" class="button text" data-action="popover-close">تم</button></div>
-   <div class="creq-filter-grid">${fields}</div>${active?`<div class="popover-foot">${button('مسح التصفية','creq-clear','','text','x')}</div>`:''}</div></details>`;
+  <details class="popover end creq-filter-sheet" data-popover="creq-filters"><summary>${icon('faders')}<span>فلاتر</span>${active?`<b class="ops-count">${N(active)}</b>`:''}</summary>
+   <div class="popover-panel"><div class="popover-sheet-head"><b>فلاتر الطلبات</b><button type="button" class="button text" data-action="popover-close">تم</button></div>
+   <div class="creq-filter-grid">${fields}</div>${active?`<div class="popover-foot">${button('مسح الفلاتر','creq-clear','','text','x')}</div>`:''}</div></details>`;
 }
 function cards(rows){
  return `<div class="record-cards creq-cards" role="list" aria-label="طلبات الدفعات والمصاريف">${rows.map((r,i)=>`<button type="button" role="listitem" class="record-card creq-card" style="--i:${Math.min(i,8)}" data-action="creq-open" data-value="${E(r.id)}" data-creq-row="${E(r.id)}" aria-label="${E('طلب #'+r.request_no+' · '+r.captain+' · '+how(r)+' · '+M(r.amount))}">
@@ -79,9 +79,9 @@ export function captainRequestsPage(s){
  const filtered=st.kind||st.method||st.captain||st.q;
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?empty(st.status==='pending'&&!filtered?'لا شيء ينتظر التأكيد':'لا توجد طلبات مطابقة',
-   st.status==='pending'&&!filtered?'يسجّل كابتن التوصيل من تطبيقه ما دفعه للشركة أو ما صرفه للعمل، فيصل هنا لتعتمده أو ترفضه.':'جرّب حالة أو تصفية أخرى.','','','check-circle'):'';
- return `${hero}<section class="panel ops-panel creq-panel" aria-busy="${!!st.loading}">${panelHead('طلبات الكباتن','الأقدم أولاً. الاعتماد يخصم المبلغ من رصيد الكابتن، والرفض يصله مع السبب.',button('تحديث','creq-refresh','','secondary','arrows-clockwise'))}
-  <div class="toolbar creq-toolbar">${tabs(st,res?.counts)}<div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-creq-search aria-label="ابحث باسم الكابتن أو رقم الطلب أو الملاحظة" placeholder="الكابتن، رقم الطلب، الملاحظة…" value="${E(st.q)}"></label>${filters(st,res?.captains)}</div></div>
+   st.status==='pending'&&!filtered?'يسجّل كابتن التوصيل من تطبيقه ما دفعه للشركة أو ما صرفه للعمل، فيصل هنا لتعتمده أو ترفضه.':'يمكن تجربة حالة أو فلاتر أخرى.','','','check-circle'):'';
+ return `${hero}<section class="panel ops-panel creq-panel" aria-busy="${!!st.loading}">${panelHead('طلبات الكباتن','الأقدم أولًا. الاعتماد يخصم المبلغ من رصيد الكابتن، والرفض يصله مع السبب.',button('تحديث','creq-refresh','','secondary','arrows-clockwise'))}
+  <div class="toolbar creq-toolbar">${tabs(st,res?.counts)}<div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-creq-search aria-label="البحث باسم الكابتن أو رقم الطلب أو الملاحظة" placeholder="الكابتن، رقم الطلب، الملاحظة…" value="${E(st.q)}"></label>${filters(st,res?.captains)}</div></div>
   ${status}${list}</section>`;
 }
 
@@ -90,7 +90,7 @@ function proofBlock(r){
  if(!r.proof)return '';
  return `<section class="detail-block creq-proof"><h3>${r.method==='shamcash'?'إشعار التحويل':r.method==='postal'?'إيصال الحوالة':'الصورة المرفقة'}</h3>
   <a class="creq-proof-frame" data-creq-proof="${E(r.proof.path)}" data-bucket="${E(r.proof.bucket)}" target="_blank" rel="noopener" aria-label="فتح الصورة بالحجم الكامل" aria-busy="true"><span class="creq-proof-wait"></span></a>
-  <small class="muted">رابط خاص يعمل دقائق قليلة. اضغط الصورة لفتحها كاملة.</small></section>`;
+  <small class="muted">رابط خاص يعمل دقائق قليلة. يلزم الضغط على الصورة لفتحها كاملة.</small></section>`;
 }
 function others(list,title){
  if(!list?.length)return '';
@@ -104,11 +104,11 @@ export function requestSheet(r,st={}){
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title" tabindex="-1">طلب <bdi dir="ltr">#${E(r.request_no)}</bdi> · ${E(r.kind==='expense'?KINDS.expense:METHODS[r.method]||'')}</h2><p>${E(r.captain||'')} · ${E(date(r.created_at))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const done=decided?`<div class="creq-done ${r.status}" role="status"><span class="creq-done-mark">${icon(r.status==='approved'?'check-circle':'x')}</span><div><b>${r.status==='approved'?'اعتُمد الطلب وخُصم من الرصيد':'رُفض الطلب'}</b><small>${r.status==='approved'?'وصل الكابتنَ إشعار بالاعتماد ورصيده الجديد.':'وصل الكابتنَ إشعار بالسبب.'}</small></div></div>`:'';
  const amount=`<div class="creq-amount-card ${E(r.kind)}"><span class="creq-kind ${E(r.kind)}">${icon(KIND_ICON[r.kind])}</span><div><small>${E(how(r))}</small><strong class="amount">${E(M(r.amount))}</strong></div>${stateBadge(r)}</div>`;
- const balance=pending&&r.tsa_managed?'<p class="info-note">تتم متابعة هذه الدفعة من حوالات شام كاش. لا تسجّلها يدوياً.</p>':pending?`<section class="creq-balance" aria-label="أثر الاعتماد على رصيد الكابتن"><div><small>المطلوب من الكابتن الآن</small><b class="amount">${E(M(bal))}</b></div><span class="creq-arrow" aria-hidden="true">${icon('arrow-left')}</span><div class="${after<0?'over':''}"><small>بعد الاعتماد</small><b class="amount">${E(M(after))}</b></div></section>
-  ${after<0?`<p class="form-error creq-over" role="alert">${icon('warning-circle')} المبلغ أكبر من رصيد الكابتن الحالي؛ سيرفض الخادم الاعتماد. ارفض الطلب مع السبب أو حدّث الكشف.</p>`:''}`:'';
+ const balance=pending&&r.tsa_managed?'<p class="info-note">تتم متابعة هذه الدفعة من حوالات شام كاش. فلا تُسجَّل يدويًا.</p>':pending?`<section class="creq-balance" aria-label="أثر الاعتماد على رصيد الكابتن"><div><small>المطلوب من الكابتن الآن</small><b class="amount">${E(M(bal))}</b></div><span class="creq-arrow" aria-hidden="true">${icon('arrow-left')}</span><div class="${after<0?'over':''}"><small>بعد الاعتماد</small><b class="amount">${E(M(after))}</b></div></section>
+  ${after<0?`<p class="form-error creq-over" role="alert">${icon('warning-circle')} المبلغ أكبر من رصيد الكابتن الحالي؛ سيرفض الخادم الاعتماد. يلزم رفض الطلب مع السبب أو تحديث الكشف.</p>`:''}`:'';
  const facts=`<dl class="transfer-facts">${fact('الكابتن',E(r.captain))}${fact('النوع',E(KINDS[r.kind]))}${r.kind==='transfer'?fact('طريقة الدفع',E(METHODS[r.method])):''}
   ${r.scope==='shipping'?fact('يُخصم من',E(SCOPES.shipping)):''}${fact('وقت التسجيل',E(date(r.created_at)))}${r.balance_at_submit!=null?fact('رصيده عند التسجيل',E(M(r.balance_at_submit))):''}
-  ${r.decided_at&&!pending?fact(r.status==='cancelled'?'وقت الإلغاء':'وقت القرار',E(date(r.decided_at))):''}${r.decided_by_name?fact('قرّره',E(r.decided_by_name)):''}</dl>
+  ${r.decided_at&&!pending?fact(r.status==='cancelled'?'وقت الإلغاء':'وقت القرار',E(date(r.decided_at))):''}${r.decided_by_name?fact('اتخاذ القراره',E(r.decided_by_name)):''}</dl>
   ${r.note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>${r.kind==='expense'?'تفاصيل المصروف':'ملاحظة الكابتن'}:</b> ${E(r.note)}</span></p>`:''}
   ${r.reason?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>${r.status==='rejected'?'سبب الرفض':'ملاحظة الإدارة'}:</b> ${E(r.reason)}</span></p>`:''}`;
  const reject=rejecting?`<form id="creq-reject-form" class="creq-reject" data-id="${E(r.id)}" novalidate><label class="field wide"><span>سبب الرفض (يصل للكابتن)</span><textarea name="reason" rows="3" minlength="3" maxlength="500" required aria-describedby="creq-error"></textarea></label>
@@ -127,7 +127,7 @@ export function requestSheet(r,st={}){
 export function gateSheet(name,rows,canDecide){
  const sum=rows.reduce((a,r)=>a+Number(r.amount),0);
  return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title" tabindex="-1">قبل استلام دفعة من ${E(name)}</h2><p>${counted(rows.length,'طلب')} قيد التأكيد بقيمة ${E(M(sum))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
- <div class="sheet-body creq-gate"><div class="creq-gate-note">${icon('warning-circle')}<p>سجّل الكابتن دفعات أو مصاريف لم تُؤكَّد بعد. ${canDecide?'اعتمدها أو ارفضها أولاً حتى لا يُحسب المبلغ نفسه مرتين، ثم تابع استلام الدفعة.':'يعتمدها من يملك صلاحية «تأكيد الدفعات والمصاريف»، ثم تُستلم الدفعة.'}</p></div>
+ <div class="sheet-body creq-gate"><div class="creq-gate-note">${icon('warning-circle')}<p>سجّل الكابتن دفعات أو مصاريف لم تُؤكَّد بعد. ${canDecide?'يلزم اعتمادها أو رفضها أولًا حتى لا يُحسب المبلغ نفسه مرتين، ثم متابعة استلام الدفعة.':'يعتمدها من يملك صلاحية «تأكيد الدفعات والمصاريف»، ثم تُستلم الدفعة.'}</p></div>
  <div class="creq-gate-list">${rows.map(r=>`<button type="button" class="creq-other" data-action="creq-open" data-value="${E(r.id)}"><span class="creq-kind ${E(r.kind)}">${icon(KIND_ICON[r.kind])}</span><span class="grow"><b>#${E(r.request_no)} · ${E(how(r))}</b><small>${E(r.note||'')}${r.proof?' · صورة مرفقة':''} · ${E(ago(r.created_at))}</small></span><b class="amount">${E(M(r.amount))}</b>${icon('caret-left')}</button>`).join('')}</div></div>
  <footer class="sheet-footer">${button('إغلاق','close','','secondary')}${rows[0]?button('مراجعة الأول','creq-open',rows[0].id,'primary','arrow-left'):''}</footer>`;
 }
@@ -161,15 +161,15 @@ export function captainRequestsController(ctx){
   const s=st(),mine=++read,summary=++summaryRead,session=ctx.session();s.loading=true;s.error='';paint();
   try{
    const r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:s.offset});
-   if(!r||!Array.isArray(r.rows))throw Error('تعذر قراءة الطلبات. حدّث الصفحة بعد قليل.');
+   if(!r||!Array.isArray(r.rows))throw Error('تعذّر قراءة الطلبات. يلزم تحديث الصفحة بعد قليل.');
    if(mine===read&&session===ctx.session()){s.result=r;applySummary(r,summary,session);}
-  }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذر التحميل.');}
+  }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذّر التحميل.');}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();ctx.homeChanged?.();}}
  }
  // The same page again for the live section, without touching what is on screen.
  async function quiet(){
   const summary=++summaryRead,session=ctx.session(),r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:st().offset});
-  if(!Array.isArray(r?.rows))throw Error('تعذر قراءة الطلبات.');
+  if(!Array.isArray(r?.rows))throw Error('تعذّر قراءة الطلبات.');
   applySummary(r,summary,session);
   return r;
  }
@@ -178,7 +178,7 @@ export function captainRequestsController(ctx){
  // For the live home page, which draws them where they stand (console-home-live.js).
  async function quietSummary(){
   const request=++summaryRead,session=ctx.session(),r=await pending();
-  if(!Array.isArray(r?.rows))throw Error('تعذر قراءة الطلبات.');
+  if(!Array.isArray(r?.rows))throw Error('تعذّر قراءة الطلبات.');
   return ()=>applySummary(r,request,session);
  }
  async function loadSummary(){
@@ -201,9 +201,9 @@ export function captainRequestsController(ctx){
    if(mine!==proofRead||!frame.isConnected)return;
    const img=new Image();img.alt='صورة الإيصال المرفقة';img.decoding='async';
    img.onload=()=>{frame.removeAttribute('aria-busy');frame.classList.add('ready');};
-   img.onerror=()=>{frame.removeAttribute('aria-busy');frame.innerHTML='<span class="creq-proof-fail">تعذر عرض الصورة. أعد فتح الطلب.</span>';};
+   img.onerror=()=>{frame.removeAttribute('aria-busy');frame.innerHTML='<span class="creq-proof-fail">تعذّر عرض الصورة. يمكن إعادة فتح الطلب.</span>';};
    img.src=url.href;frame.href=url.href;frame.querySelector('.creq-proof-wait')?.after(img);
-  }catch{if(frame.isConnected){frame.removeAttribute('aria-busy');frame.innerHTML='<span class="creq-proof-fail">تعذر تحميل الصورة. أعد فتح الطلب.</span>';}}
+  }catch{if(frame.isConnected){frame.removeAttribute('aria-busy');frame.innerHTML='<span class="creq-proof-fail">تعذّر تحميل الصورة. يمكن إعادة فتح الطلب.</span>';}}
  }
  let current=null;
  function show(r){
@@ -223,7 +223,7 @@ export function captainRequestsController(ctx){
    if(session!==ctx.session())return;
    if(s.gate&&s.gate.captain===r.captain_id)s.gate.remaining=(r.others||[]).length+(r.status==='pending'?1:0);
    show(r);
-  }catch(e){if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el)el.textContent=arabicError(e,'تعذر قراءة الطلب.');else ctx.notify(arabicError(e,'تعذّرت قراءة الطلب. أعد المحاولة.'),{kind:'error'});}}
+  }catch(e){if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el)el.textContent=arabicError(e,'تعذّر قراءة الطلب.');else ctx.notify(arabicError(e,'تعذّرت قراءة الطلب. يمكن إعادة المحاولة.'),{kind:'error'});}}
  }
  async function decide(id,approve,reason,control){
   if(ctx.isBusy())return;
@@ -241,7 +241,7 @@ export function captainRequestsController(ctx){
    ctx.notify(approve?'اعتُمد الطلب وخُصم من رصيد الكابتن.':'رُفض الطلب وأُرسل السبب للكابتن.');
    void load();void ctx.afterDecision?.();
   }catch(e){
-   if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el){el.textContent=arabicError(e,'تعذر الحفظ. أعد المحاولة.');el.focus?.();}buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});document.querySelector('#sheet .sheet-footer')?.removeAttribute('aria-busy');}
+   if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el){el.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');el.focus?.();}buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});document.querySelector('#sheet .sheet-footer')?.removeAttribute('aria-busy');}
   }finally{ctx.setBusy(false);free();}
  }
  const repaint=()=>{if(current&&document.querySelector('#sheet .creq-sheet')){show(current);}};
@@ -273,7 +273,7 @@ export function captainRequestsController(ctx){
  async function submit(form){
   if(form.id!=='creq-reject-form')return false;
   const reason=form.elements.reason.value.trim();
-  if(reason.length<3){const el=document.querySelector('#creq-error');if(el)el.textContent='اكتب سبب الرفض ليصل للكابتن.';form.elements.reason.focus();return true;}
+  if(reason.length<3){const el=document.querySelector('#creq-error');if(el)el.textContent='يلزم كتابة سبب الرفض ليصل للكابتن.';form.elements.reason.focus();return true;}
   await decide(form.dataset.id,false,reason,document.querySelector('#sheet [form="creq-reject-form"]'));return true;
  }
  document.addEventListener('change',e=>{const f=e.target.closest?.('[data-creq-field]');if(!f||state.route!==REQUESTS_ROUTE)return;const s=st();s[f.dataset.creqField]=f.value;s.offset=0;void load();});

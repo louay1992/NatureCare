@@ -60,7 +60,7 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon,leaveGuar
  head.after(bar);
  function write(list){
   try{localStorage.setItem(storage,JSON.stringify(list));return true;}
-  catch{notify('تعذّر حفظ العروض على هذا المتصفح. تحقّق من مساحة التخزين.',{kind:'error'});return false;}
+  catch{notify('تعذّر حفظ العروض على هذا المتصفح. يلزم التحقق من مساحة التخزين.',{kind:'error'});return false;}
  }
  const live=()=>bar.isConnected&&s.route===route;
  function edit(index){
@@ -84,9 +84,9 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon,leaveGuar
   });
   form.onsubmit=e=>{
    e.preventDefault();e.stopPropagation();
-   if(!live()){dialog.close();notify('تغيّرت القائمة. افتح حفظ العرض من جديد.',{kind:'info'});return;}
+   if(!live()){dialog.close();notify('تغيّرت القائمة. يلزم فتح حفظ العرض من جديد.',{kind:'info'});return;}
    const name=input.value.trim(),error=dialog.querySelector('[role=alert]');
-   if(!name||entries.some((x,i)=>i!==index&&x.name===name)){error.textContent='اختر اسماً فريداً لهذا العرض.';input.focus();return;}
+   if(!name||entries.some((x,i)=>i!==index&&x.name===name)){error.textContent='يلزم اختيار اسم فريد لهذا العرض.';input.focus();return;}
    const replace=!current||form.elements.namedItem('replace').checked;
    const next=replace?{name,filters:structuredClone(criteria(s)),columns:readWorkColumns()}:{...current,name};
    const nextList=entries.slice();nextList[index]=next;
@@ -105,7 +105,7 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon,leaveGuar
    item.innerHTML='<button class="nc-view-open" type="button" aria-pressed="'+(!!f&&JSON.stringify(f)===JSON.stringify(filters))+'">'+E(v.name)+'</button>'+
     '<button type="button" aria-label="تعديل العرض '+E(v.name)+'">'+icon('dots-three')+'</button>';
    item.firstChild.onclick=()=>{
-    if(!f)return notify('تغيّر تعريف الفلاتر. عدّل العرض وحدّثه من القائمة الحالية.',{kind:'info'});
+    if(!f)return notify('تغيّر تعريف الفلاتر. يلزم تعديل العرض وتحديثه من القائمة الحالية.',{kind:'info'});
     if(route==='stock'&&s.stock.warehouses&&!s.stock.warehouses.some(w=>w.id===f.warehouse))return notify('المستودع المحفوظ غير متاح.',{kind:'info'});
     if(v.columns)applyWorkColumns(v.columns);
     apply(route,structuredClone(f));

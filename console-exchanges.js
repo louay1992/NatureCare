@@ -6,30 +6,30 @@ import {createLeaveGuard,working} from './console-feedback.js';
 const bucket='exchange-evidence';
 const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 const blankFilters=()=>({search:'',mode:'',transport:'',reason:'',status:''});
-const message=e=>e?.message||'تعذّر الاتصال. أعد المحاولة.';
+const message=e=>e?.message||'تعذّر الاتصال. يمكن إعادة المحاولة.';
 const uuid=()=>crypto.randomUUID();
 const text=(fd,name)=>String(fd.get(name)||'').trim();
 const num=(fd,name)=>text(fd,name)===''?null:Number(text(fd,name));
 const formNote=fd=>{
  const note=text(fd,'note');
- if(!note)throw Error('اكتب الملاحظة المطلوبة.');
+ if(!note)throw Error('يلزم كتابة الملاحظة المطلوبة.');
  return {note,internal:text(fd,'internal')||null};
 };
 function selection(f,x,offer) {
  const fd=new FormData(f), qty=offer?x.qty:num(fd,'qty');
  const reason=offer?x.reason:text(fd,'reason'), solution=text(fd,'solution');
- if(!view.reasonOptions(x.shipping).some(([v])=>v===reason))throw Error('اختر السبب المطابق لطريقة التنفيذ.');
+ if(!view.reasonOptions(x.shipping).some(([v])=>v===reason))throw Error('يلزم اختيار السبب المطابق لطريقة التنفيذ.');
  const p={order_id:x.order_id,item_id:x.item_id,parent_id:x.parent_id||null,qty,reason,solution};
  if(offer)p.id=x.id;
  if(reason==='wrong'){
   p.actual_id=text(fd,'actual_id')||null;
-  if(p.actual_id===x.product_id)throw Error('اختر الصنف المختلف الذي استلمه الزبون.');
-  if(offer&&!p.actual_id)throw Error('حدّد المنتج الذي وصل فعلياً قبل اعتماد الحل.');
+  if(p.actual_id===x.product_id)throw Error('يلزم اختيار الصنف المختلف الذي استلمه الزبون.');
+  if(offer&&!p.actual_id)throw Error('يلزم تحديد المنتج الذي وصل فعليًا قبل اعتماد الحل.');
   p.verified=fd.has('verified');
  }
  if(solution==='other'){
   p.replacement_id=text(fd,'replacement_id');
-  if(!p.replacement_id)throw Error('اختر منتجاً من نتائج البحث.');
+  if(!p.replacement_id)throw Error('يلزم اختيار منتج من نتائج البحث.');
   if(reason==='entry')p.agreed=num(fd,'agreed');
   else if(num(fd,'profit')!=null)p.profit=num(fd,'profit');
  }
@@ -47,13 +47,13 @@ function operation(fd,a,x){
    p.warehouse_id=text(fd,'warehouse_id');
    p.tracking=text(fd,'tracking');
    p.carrier_name=text(fd,'carrier_name');
-   if(!p.carrier_name||!p.tracking)throw Error('أدخل شركة الشحن ورقم التتبع.');
+   if(!p.carrier_name||!p.tracking)throw Error('يلزم إدخال شركة الشحن ورقم التتبع.');
   }else p.captain_id=text(fd,'captain_id');
   p.funded=fd.has('funded');
   if(a==='inspect'&&x.reason==='wrong'){
    p.actual_id=text(fd,'actual_id');
    p.verified=fd.has('verified');
-   if(!p.actual_id||p.actual_id===x.product_id)throw Error('حدّد المنتج المختلف الذي وصل فعلياً.');
+   if(!p.actual_id||p.actual_id===x.product_id)throw Error('يلزم تحديد المنتج المختلف الذي وصل فعليًا.');
   }
  }
  if(a==='close')p.disposition=text(fd,'disposition');
@@ -86,7 +86,7 @@ function fileList(f){
  const files=[...(f.elements.photos?.files||[])];
  if(files.length>5)throw Error('يسمح بخمس صور كحد أقصى.');
  for(const file of files)if(!extensions[file.type]||!file.size||file.size>6*1024*1024)
-  throw Error('اختر صورة JPEG أو PNG أو WebP لا يتجاوز حجمها ٦ ميغابايت.');
+  throw Error('يلزم اختيار صورة JPEG أو PNG أو WebP لا يتجاوز حجمها 6 ميغابايت.');
  return files;
 }
 
@@ -200,7 +200,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
    if(!pending)pending={a,p:{...p,request_id:request?.id||uuid(),...(a==='submit'?{}:{id:caseFile.id,revision:caseFile.revision})}};
    const x=await rpc(pending.a,pending.p);
    if(!valid())return;
-   if(!x?.id||!x.status)throw Error('تعذّر تأكيد النتيجة. أعد المحاولة بالطلب نفسه.');
+   if(!x?.id||!x.status)throw Error('تعذّر تأكيد النتيجة. يمكن إعادة المحاولة بالطلب نفسه.');
    changed=true;notice='تم الحفظ · EX-'+x.request_no;
    const at=rows.findIndex(row=>row.id===x.id);
    if(at<0)rows.unshift(x);else rows[at]=x;
@@ -208,7 +208,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
    if(ctx){
     // Recheck remaining quantities before making another complaint from this invoice.
     try{const updated=await rpc('context',{order_id:ctx.order_id});if(valid())ctx=updated;}
-    catch{ctx=null;notice+=' · حدّث الفاتورة للتحقق من الكمية المتبقية.';}
+    catch{ctx=null;notice+=' · يلزم تحديث الفاتورة للتحقق من الكمية المتبقية.';}
    }
   }
   async function confirm(fd){
@@ -222,7 +222,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
      const path=actor+'/'+request.id+'/'+uuid()+'.'+extensions[file.type];
      progress.textContent='رفع الصورة '+N(i+1)+' من '+N(files.length);
      const {error}=await backend.client.storage.from(bucket).upload(path,file,{contentType:file.type,upsert:false});
-     if(error)throw Error('لم يكتمل رفع الصورة. أعد المحاولة أو ارجع لاختيار صورة منتج لإتمام طلب التبديل.');
+     if(error)throw Error('لم يكتمل رفع الصورة. يمكن إعادة المحاولة أو الرجوع لاختيار صورة منتج لإتمام طلب التبديل.');
      request.paths[i]=path;
     }
     packet.photos=request.paths;
@@ -234,7 +234,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
      if(record.length<3)throw Error('وثّق طريقة وتاريخ موافقة المسوّقة.');
      packet.marketer_evidence=record;
     }
-    if(!packet.customer_confirmed)throw Error('أكّد موافقة الزبون على التسوية.');
+    if(!packet.customer_confirmed)throw Error('يلزم تأكيد موافقة الزبون على التسوية.');
    }
    await send(command,packet);
   }
@@ -242,7 +242,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
    const fd=new FormData(f);
    if(f.dataset.command==='find'){
     const search=text(fd,'search');
-    if(!search)throw Error('اكتب رقم الطلب أو اسم الزبون.');
+    if(!search)throw Error('يلزم كتابة رقم الطلب أو اسم الزبون.');
     const found=await backend.orders({search,statuses:['delivered'],source:'marketer_app'},0,50);
     if(valid())$('[data-invoices]').innerHTML=view.orderMatches(found);
     return;
@@ -252,13 +252,13 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
    if(command!=='offer'&&command!=='submit')return send(command,operation(fd,command,caseFile));
    const p=selection(f,caseFile,command==='offer');
    const files=command==='submit'&&view.requiresPhoto(p.reason)?fileList(f):[];
-   if(command==='submit'&&view.requiresPhoto(p.reason)&&!files.length)throw Error('أرفقي صورة المنتج لإتمام طلب التبديل.');
+   if(command==='submit'&&view.requiresPhoto(p.reason)&&!files.length)throw Error('يلزم إرفاق صورة المنتج لإتمام طلب التبديل.');
    if(files.length){
     const images=f.querySelectorAll('.ex-previews img');
     try{
      if(files.length!==images.length)throw Error();
      for(const image of images)await image.decode();
-    }catch{throw Error('تعذّر فتح إحدى الصور. اختر صورة منتج صالحة لإتمام الطلب.');}
+    }catch{throw Error('تعذّر فتح إحدى الصور. يلزم اختيار صورة منتج صالحة لإتمام الطلب.');}
    }
    if(!valid())return;
    const q=await rpc('preview',p);
@@ -289,11 +289,11 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
    try{
     const result=await backend.client.storage.from(bucket).download(path);
     if(!valid()||read!==proofRead)return;
-    if(result.error||!result.data)throw Error('تعذّر تحميل الصورة. راجع صلاحية الوصول أو أعد المحاولة.');
+    if(result.error||!result.data)throw Error('تعذّر تحميل الصورة. يلزم مراجعة صلاحية الوصول أو إعادة المحاولة.');
     revoke();slot.innerHTML=view.btn('إخفاء الصورة','hide','','x','text')+'<img alt="صورة المنتج المرفقة '+N(i+1)+'">';
     const image=slot.querySelector('img');
     image.src=blobUrl(result.data);
-    try{await image.decode();}catch{throw Error('تعذّر فتح الصورة المرفقة. اطلب صورة جديدة من المسوّقة.');}
+    try{await image.decode();}catch{throw Error('تعذّر فتح الصورة المرفقة. يلزم طلب صورة جديدة من المسوّقة.');}
    }catch(e){if(valid()&&read===proofRead)slot.textContent=message(e);}
   }
   async function exit(){
@@ -309,7 +309,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
    if(op==='reload')void run(()=>load());
    if(op==='more')void run(()=>load(null,true));
    if(op==='new')render('search','شكوى جديدة','<form class="ex-actions" data-command="find">'+
-    view.field('الطلب المسلّم','search','','type="search" required placeholder="رقم أو اسم أو هاتف" maxlength="80"')+
+    view.field('الطلب المسلّم','search','','type="search" required placeholder="رقم أو اسم أو موبايل" maxlength="80"')+
     '<button type="submit" class="button primary">بحث</button></form><div data-invoices></div>',backButton());
    if(op==='context')void run(()=>load(id));
    if(op==='reset'){filters=blankFilters();resetList();}
@@ -374,7 +374,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
     const container=$('.ex-previews');revoke();container.replaceChildren();
     try{
      const files=fileList(form);
-     if(!files.length){fail(Error('أرفقي صورة المنتج لإتمام طلب التبديل.'));return;}
+     if(!files.length){fail(Error('يلزم إرفاق صورة المنتج لإتمام طلب التبديل.'));return;}
      for(const file of files){
       const image=new Image();image.alt='معاينة '+file.name;image.src=blobUrl(file);container.appendChild(image);
      }

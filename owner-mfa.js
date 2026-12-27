@@ -30,10 +30,10 @@
    const factors=result.data.totp.filter(item=>item.status==='verified');
    return new Promise(resolve=>{
     finish=resolve;clear();dialog.showModal();
-    if(factors.length){choose(factors[0].id);message('أدخل الرمز الحالي من تطبيق المصادقة.');}
-    else{enroll.hidden=false;enroll.focus();message('اربط حساب المالك بتطبيق مصادقة لتأكيد العمليات الحساسة.');}
+    if(factors.length){choose(factors[0].id);message('يلزم إدخال الرمز الحالي من تطبيق المصادقة.');}
+    else{enroll.hidden=false;enroll.focus();message('يلزم ربط حساب المالك بتطبيق مصادقة لتأكيد العمليات الحساسة.');}
    });
-  }catch(_){if(gen===serial&&current())onFailure('تعذّر التحقق من المصادقة الإضافية. حدّث اللوحة وحاول مجددًا.');return false;}
+  }catch(_){if(gen===serial&&current())onFailure('تعذّر التحقق من المصادقة الإضافية. يلزم تحديث اللوحة ثم إعادة المحاولة.');return false;}
  }
  enroll.onclick=async()=>{
   if(!finish||busy||!current())return;
@@ -49,14 +49,14 @@
    else if(qr.startsWith('<svg'))image.src='data:image/svg+xml,'+encodeURIComponent(qr);
    image.hidden=!image.hasAttribute('src');
    $('owner-mfa-secret').textContent=data.totp?.secret||'';
-   $('owner-mfa-enrollment').hidden=false;enroll.hidden=true;message('أضف الحساب في تطبيق المصادقة، ثم أدخل رمز التحقق.');
-  }catch(_){if(gen===serial)message('تعذّر إنشاء عامل المصادقة. حاول مجددًا.');}
+   $('owner-mfa-enrollment').hidden=false;enroll.hidden=true;message('يلزم إضافة الحساب في تطبيق المصادقة، ثم إدخال رمز التحقق.');
+  }catch(_){if(gen===serial)message('تعذّر إنشاء عامل المصادقة. يمكن إعادة المحاولة.');}
   finally{if(gen===serial)setBusy(false);}
  };
  form.onsubmit=async event=>{
   event.preventDefault();if(!finish||!factor||busy||!current())return;
   const digits=code.value.trim().replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
-  if(!/^\d{6}$/.test(digits)){message('أدخل رمز المصادقة من ستة أرقام.');return;}
+  if(!/^\d{6}$/.test(digits)){message('يلزم إدخال رمز المصادقة من ستة أرقام.');return;}
   const gen=serial,api=client,factorId=factor;setBusy(true);message('جارٍ التحقق…');
   try{
    const {error}=await api.auth.mfa.challengeAndVerify({factorId,code:digits});
@@ -67,7 +67,7 @@
    if(gen!==serial||!current())return;
    if(strong.error||strong.data!==true)throw Error('MFA verification unavailable');
    complete(true);
-  }catch(_){if(gen===serial){code.value='';message('تعذّر تأكيد الرمز. تأكد من الرمز الحالي وحاول مجددًا.');code.focus();}}
+  }catch(_){if(gen===serial){code.value='';message('تعذّر تأكيد الرمز. يلزم التأكد من الرمز الحالي ثم إعادة المحاولة.');code.focus();}}
   finally{if(gen===serial)setBusy(false);}
  };
  cancel.onclick=()=>{if(!busy)complete(false);};

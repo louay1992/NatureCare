@@ -41,7 +41,7 @@ function prizeHeadline(row) {
     return `${fmt(points)} ${points >= 3 && points <= 10 ? "نقاط" : "نقطة"}`;
   }
   if (kind === "cash") return `رصيد مالي · ${fmt(row.reward_value)} ل.س`;
-  if (kind === "invoice_percent") return `خصم ${fmt(row.reward_value)}٪ من الفاتورة`;
+  if (kind === "invoice_percent") return `خصم ${fmt(row.reward_value)}% من الفاتورة`;
   if (kind === "product_amount" || kind === "product_credit") return `${E(PRIZE_TYPES[kind])} · ${fmt(row.reward_value)} ل.س`;
   return E(PRIZE_TYPES[kind]);
 }
@@ -62,13 +62,13 @@ function campaignCard(row, editable, now, settled) {
 
 export function monthlyList({ rows, state, error, filter, editable, settled }, now = Date.now()) {
   if (state === "idle" || state === "loading") return skeleton("monthly-activities");
-  if (state === "error") return errorState(error, "monthly-reload", "أعيدي تحميل الأنشطة الشهرية.");
+  if (state === "error") return errorState(error, "monthly-reload", "يمكن إعادة تحميل الأنشطة الشهرية.");
   const results = rows.filter((r) => filter === "all" || r.state === filter);
   return `<section class="monthly-workspace" aria-labelledby="monthly-heading">
     <header class="monthly-heading"><div><h2 id="monthly-heading">النشاط الشهري</h2><p>مهمات متتابعة تُختتم بنقاط أو رصيد مالي أو منتج أو قسيمة.</p></div>${editable ? action("نشاط جديد", "new", "", "primary", "plus") : ""}</header>
-    <div class="club-chips" role="group" aria-label="تصفية الأنشطة">${FILTERS.map(([key, label]) => `<button type="button" class="club-chip" data-club-act="monthly-filter" data-id="${key}" aria-pressed="${filter === key}">${label}</button>`).join("")}</div>
+    <div class="club-chips" role="group" aria-label="فلاتر الأنشطة">${FILTERS.map(([key, label]) => `<button type="button" class="club-chip" data-club-act="monthly-filter" data-id="${key}" aria-pressed="${filter === key}">${label}</button>`).join("")}</div>
     ${results.length ? `<div class="monthly-card-grid">${results.map((row) => campaignCard(row, editable, now, settled)).join("")}</div>`
-      : emptyState(rows.length ? "لا توجد أنشطة بهذه الحالة" : "لا توجد أنشطة شهرية", rows.length ? "يمكن عرض كل الحالات من الفلتر." : editable ? "ابدئي بمسودة وحدّدي فترة النشاط وجائزته وترتيب مهماته." : "تظهر الأنشطة الشهرية هنا بعد إعدادها.", "", "calendar-blank")}
+      : emptyState(rows.length ? "لا توجد أنشطة بهذه الحالة" : "لا توجد أنشطة شهرية", rows.length ? "يمكن عرض كل الحالات من الفلتر." : editable ? "يلزم البدء بمسودة وتحديد فترة النشاط وجائزته وترتيب مهماته." : "تظهر الأنشطة الشهرية هنا بعد إعدادها.", "", "calendar-blank")}
   </section>`;
 }
 
@@ -79,7 +79,7 @@ const option = (id, label, value) => `<option value="${E(id)}"${String(id) === S
 function select(name, label, choices, value, required = false) {
   const missing = value && !choices.some(([id]) => id === value);
   return `<label class="field"><span>${E(label)}</span><select name="${name}"${required ? " required" : ""}>
-    ${option("", "اختاري…", value)}${missing ? option(value, "الخيار المحفوظ لم يعد في القائمة", value) : ""}
+    ${option("", "اختيار…", value)}${missing ? option(value, "الخيار المحفوظ لم يعد في القائمة", value) : ""}
     ${choices.map(([id, title]) => option(id, title, value)).join("")}</select></label>`;
 }
 const selectedName = (items, id, fallback = "") => items.find(([key]) => key === id)?.[1] || fallback;
@@ -93,10 +93,10 @@ function offersField(step, i, options) {
     options.offerState === "error" ? `<p class="monthly-field-note" role="alert">تعذّر تحميل عروض الكتالوج.</p>${action("إعادة تحميل العروض", "offers-retry")}` : "";
   const choices = options.offers.length ? `<ul class="monthly-picker-list">${options.offers.map((o) =>
     `<li><label class="monthly-choice"><input type="checkbox" name="offer_ids-${i}" value="${E(o.id)}"${picked.includes(o.id) ? " checked" : ""}><span>${E(o.title)}<small>${E(OFFER_STATUS[o.status] ?? "عرض محفوظ")}${o.ends_at ? ` · ${E(shortDate(o.ends_at))}` : ""}</small></span></label></li>`).join("")}</ul>`
-    : options.offerState === "ready" ? '<p class="monthly-field-note">لا توجد عروض منتجات متاحة للاختيار حالياً.</p>' : "";
+    : options.offerState === "ready" ? '<p class="monthly-field-note">لا توجد عروض منتجات متاحة للاختيار حاليًا.</p>' : "";
   const stale = unavailable.length ? `<div class="monthly-picker-stale">${unavailable.map((id) =>
     `<label class="monthly-choice"><input type="checkbox" name="offer_ids-${i}" value="${E(id)}" checked><span>${E(offerName(options, step, id))}<small>اختيار محفوظ</small></span></label>`).join("")}</div>` : "";
-  return `<fieldset class="monthly-offers wide" data-monthly-offers="${i}"><legend>العروض المؤهلة</legend><p class="monthly-field-note">اختاري عرضين على الأقل. يكفي وجود أحدها في الطلب المؤهل، ويجب أن تتقاطع مدة العرض مع فترة النشاط عند نشره.</p>
+  return `<fieldset class="monthly-offers wide" data-monthly-offers="${i}"><legend>العروض المؤهلة</legend><p class="monthly-field-note">يلزم اختيار عرضين على الأقل. يكفي وجود أحدها في الطلب المؤهل، ويجب أن تتقاطع مدة العرض مع فترة النشاط عند نشره.</p>
     ${choices ? `<label class="field monthly-offer-search"><span>البحث في العروض</span><input type="search" data-monthly-offer-search="${i}" autocomplete="off" placeholder="اسم العرض"></label>` : ""}
     <output class="monthly-selection" data-monthly-offer-count="${i}" aria-live="polite">${counted(picked.length, "عرض", "محدد")}</output>
     ${wait}${choices}${stale}<p class="monthly-field-note" data-monthly-offer-empty hidden>لا توجد عروض مطابقة للبحث.</p>
@@ -121,7 +121,7 @@ function missionEditor(step, i, draft, options, limits) {
   const paired = !!step.alternative;
   const type = MONTHLY_METRICS[step.metric] ?? MONTHLY_METRICS.orders;
   const expanded = draft.open === i;
-  const summary = paired ? `مساران · ${type.label} أو ${MONTHLY_METRICS[step.alternative.metric]?.label ?? "اختاري المقياس"}` : type.label;
+  const summary = paired ? `مساران · ${type.label} أو ${MONTHLY_METRICS[step.alternative.metric]?.label ?? "اختيار المقياس"}` : type.label;
   return `<article class="monthly-mission${expanded ? " is-open" : ""}">
     <div class="monthly-mission-heading">
       <button type="button" class="monthly-mission-toggle" data-club-act="monthly-step" data-id="${i}" aria-expanded="${expanded}" aria-controls="monthly-mission-${i}">
@@ -134,12 +134,12 @@ function missionEditor(step, i, draft, options, limits) {
     </div>
     <div class="form-grid monthly-mission-fields" id="monthly-mission-${i}"${expanded ? "" : " hidden"}>
       ${paired ? `
-        <p class="monthly-route-note wide">تختار المشاركة مساراً واحداً. يبدأ الاحتساب عند تأكيده، وتبقى الجائزة واحدة.</p>
+        <p class="monthly-route-note wide">تختار المشاركة مسارًا واحدًا. يبدأ الاحتساب عند تأكيده، وتبقى الجائزة واحدة.</p>
         <fieldset class="monthly-route wide"><legend>المسار الأول</legend><div class="form-grid">${pathFields(step, i, options, limits)}</div></fieldset>
         <fieldset class="monthly-route wide"><legend>المسار الثاني</legend><div class="form-grid">${pathFields(step.alternative, `alt-${i}`, options, limits)}</div>
           ${action("إزالة المسار الثاني", "remove-route", String(i), "danger-quiet")}
         </fieldset>` : pathFields(step, i, options, limits)}
-      ${i === 0 && pinned ? '<p class="monthly-field-note wide">يجب أن تبدأ الحملة بمسار واحد. لتغيير ترتيب هذه المهمة أو إزالتها، اجعلي المهمة الثانية بمسار واحد أولاً.</p>' : ""}
+      ${i === 0 && pinned ? '<p class="monthly-field-note wide">يجب أن تبدأ الحملة بمسار واحد. لتغيير ترتيب هذه المهمة أو إزالتها، يلزم جعل المهمة الثانية بمسار واحد أولًا.</p>' : ""}
       ${count > limits.minSteps ? `<div class="wide monthly-mission-actions">
         ${i > 0 && options.choices && !paired ? action("إضافة مسار ثانٍ", "add-route", String(i), "secondary", "plus") : ""}
         ${action(paired ? "إزالة المهمة بمساريها" : "إزالة المهمة من المسودة", "remove", String(i), "danger-quiet", "", i === 0 && pinned)}
@@ -174,7 +174,7 @@ export function monthlyForm(draft, options, limits) {
         </div>
       </section>
       <section class="monthly-editor-section">
-        <div class="monthly-subhead"><div><h3>ترتيب المهمات <span class="club-count">${E(N(draft.steps.length))}</span></h3><p>${options.choices ? "يمكنكِ إتاحة مسارين للمهمة بدءاً من المهمة الثانية." : "تتقدّم المشاركة مهمة واحدة في كل مرة."}</p></div>
+        <div class="monthly-subhead"><div><h3>ترتيب المهمات <span class="club-count">${E(N(draft.steps.length))}</span></h3><p>${options.choices ? "يمكن إتاحة مسارين للمهمة بدءًا من المهمة الثانية." : "تتقدّم المشاركة مهمة واحدة في كل مرة."}</p></div>
           ${action("إضافة مهمة", "add", "", "secondary", "plus", draft.steps.length >= limits.maxSteps)}</div>
         <div class="monthly-missions">${draft.steps.map((step, i) => missionEditor(step, i, draft, options, limits)).join("")}</div>
       </section>
@@ -258,7 +258,7 @@ export function monthlyTicket(row, options, index, mode = "preview") {
   if (!covered && step?.alternative) return routePreview(step, options, index, mode);
   const label = covered ? `اكتملت المهمة ${N(index)} من ${N(count)}` : prize ? "جائزة الإكمال" : `المهمة ${N(index + 1)} من ${N(count)}`;
   const title = covered ? (prize ? "اكشفي جائزتكِ" : "اكتشفي المهمة التالية") : (prize ? row.reward_label : step.title);
-  const body = covered ? "في التطبيق، امسحي 60٪ من الغطاء أو اضغطي زر الكشف."
+  const body = covered ? "في التطبيق، امسحي 60% من الغطاء أو اضغطي زر الكشف."
     : prize ? prizeDescription(row, options) : requirement(step, options);
   const next = covered ? action(prize ? "كشف الجائزة" : "كشف المهمة", "preview", String(index), "secondary", "star-four")
     : prize ? action("إعادة التجربة", "preview", "0", "secondary", "clock-counter-clockwise")
@@ -283,8 +283,8 @@ function journeyPreview(row, options) {
       aria-controls="monthly-ticket" aria-label="${step ? `معاينة المهمة ${N(index + 1)}` : "معاينة الجائزة"}">${step ? N(index + 1) : icon("gift")}</button>`
   ).join("");
   return `<section class="monthly-simulation" aria-labelledby="monthly-simulation-title">
-    <div><h3 id="monthly-simulation-title">جرّبي مسار المشاركة</h3>
-      <p>اختاري محطة أو حاكي إتمام المهام. لا تُسجّل المعاينة أي إنجاز ولا تصرف جائزة.</p></div>
+    <div><h3 id="monthly-simulation-title">يمكن تجربة مسار المشاركة</h3>
+      <p>اختيار محطة أو حاكي إتمام المهام. لا تُسجّل المعاينة أي إنجاز ولا تصرف جائزة.</p></div>
     <div class="monthly-stations" role="group" aria-label="محطات النشاط">${stations}</div>
     <div id="monthly-ticket" aria-live="polite" aria-atomic="true">${monthlyTicket(row, options, 0)}</div>
   </section>`;
@@ -294,7 +294,7 @@ export function monthlyDetails(row, options, editable, now, review = false) {
   const canActivate = editable && row.state === "draft" && Date.parse(row.ends_at) > now;
   const canClose = editable && row.state === "active" && Date.parse(row.ends_at) > now;
   return `<${review ? 'form data-programme-form="monthly-activity-review"' : 'div'} class="club-drawer-form monthly-editor">
-    ${drawerHead(review ? "معاينة المسودة" : "تفاصيل النشاط", review ? "راجعي المهمات والجائزة ومواعيدها قبل حفظ المسودة." : "")}
+    ${drawerHead(review ? "معاينة المسودة" : "تفاصيل النشاط", review ? "يلزم مراجعة المهمات والجائزة ومواعيدها قبل حفظ المسودة." : "")}
     <div class="club-drawer-body">
       <section class="monthly-preview">
         <div class="monthly-preview-title"><div class="monthly-grow"><h3>${E(row.title)}</h3>${row.description ? `<p>${E(row.description)}</p>` : ""}</div>${status(row, now)}</div>
@@ -308,8 +308,8 @@ export function monthlyDetails(row, options, editable, now, review = false) {
       ${editable && row.state === "draft" && row.steps?.some((step) => step.alternative) ? `
         <aside class="monthly-route-note">
           <strong>قبل نشر المسارين</strong>
-          <p>قارني توفر المنتجات وتغطية المحافظات والجهد وهامش الربح في المسارين.</p>
-          <p>عند ثبوت النفاد، يتطلّب الانتقال إلى البديل المتاح تأكيد المشاركة وخلوّ المهمة من التقدّم والطلبات المعلّقة. راجعي الحالات الأخرى مع الحفاظ على تقدّمها.</p>
+          <p>يلزم مقارنة توفر المنتجات وتغطية المحافظات والجهد وهامش الربح في المسارين.</p>
+          <p>عند ثبوت النفاد، يتطلّب الانتقال إلى البديل المتاح تأكيد المشاركة وخلوّ المهمة من التقدّم والطلبات المعلّقة. يلزم مراجعة الحالات الأخرى مع الحفاظ على تقدّمها.</p>
         </aside>` : ""}
       <div><h3 class="monthly-details-heading">ترتيب المهمات وشروطها</h3>${missionSummary(row.steps ?? [], options)}</div>
       <p class="club-form-error" data-form-error role="alert" tabindex="-1" hidden></p>

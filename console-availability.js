@@ -87,9 +87,9 @@ export function draftPayload(m){
 }
 export function draftProblem(m){
  const d=m.draft;
- if(d.mode==='manual'&&d.state==='provinces'&&!d.provinces.length)return ['prov','اختاري محافظة واحدة على الأقل.'];
+ if(d.mode==='manual'&&d.state==='provinces'&&!d.provinces.length)return ['prov','يلزم اختيار محافظة واحدة على الأقل.'];
  const multi=multiSet(m);
- for(const p of d.state==='provinces'?d.provinces:[])if(multi.has(p)&&d.scope[p]==='areas'&&!d.areas.some(a=>areaProvince(m,a)===p))return ['prov','اختاري منطقة واحدة على الأقل في كل محافظة «مناطق محددة»، أو اختاري «كل المحافظة».'];
+ for(const p of d.state==='provinces'?d.provinces:[])if(multi.has(p)&&d.scope[p]==='areas'&&!d.areas.some(a=>areaProvince(m,a)===p))return ['prov','يلزم اختيار منطقة واحدة على الأقل في كل محافظة «مناطق محددة»، أو اختيار «كل المحافظة».'];
  if(d.eta_date&&!d.eta_source.trim())return ['eta_source','اذكري مصدر الموعد المتوقع.'];
  return null;
 }
@@ -135,7 +135,7 @@ function scanBlock(m,ro){
  return `<section class="av-block av-scan">${head(`<span class="av-checked">${icon('clock-counter-clockwise')}<span>فُحص ${E(ago(s.checked_at))} · ${E(date(s.checked_at))}</span></span>${button('إعادة الفحص','avail-scan','','text','arrows-clockwise')}`)}
   ${s.figures?'':`<p class="info-note">${icon('shield-check')} الكميات مخفية: حسابك لا يملك قراءة المخزون. تظهر التغطية والاقتراح فقط.</p>`}
   ${main?`<div class="av-main-row"><table class="av-wh-table">${tableHead}<tbody>${warehouseRow(main,main,s.figures,s.main_id)}</tbody></table></div>`:''}
-  <div class="av-accs">${s.provinces.length?s.provinces.map(acc).join(''):'<p class="muted">لا محافظات مخدومة بعد: لا كابتن ومستودع مربوطان بمنطقة فعالة.</p>'}</div>
+  <div class="av-accs">${s.provinces.length?s.provinces.map(acc).join(''):'<p class="muted">لا محافظات مخدومة بعد: لا كابتن ومستودع مربوطان بمنطقة فعّالة.</p>'}</div>
   ${unlinked.length?`<div class="av-unlinked"><h4>${icon('link-break')} مستودعات غير مربوطة بمنطقة</h4><ul>${unlinked.map(w=>`<li><b>${E(w.name)}</b>${badge('غير مربوط بمنطقة','gray')}${s.figures&&w.record!=='none'?`<small>صافي ${N(w.net)}</small>`:w.record==='none'?'<small>لا رصيد مسجّل</small>':''}</li>`).join('')}</ul><p class="av-note">رصيدها لا يدخل في الاقتراح لأنها لا تخدم أي منطقة.</p></div>`:''}
   <div class="av-transit"><h4>${icon('truck')} بالطريق</h4>${s.transit.length?`<ul>${s.transit.map(t=>`<li><b>مناقلة #${N(t.transfer_no)}</b> إلى ${E(t.destination||'')}${t.captain?' · الكابتن '+E(t.captain):''}${s.figures&&t.remaining!=null?` · ${counted(t.remaining,'قطعة','',{mark:v=>`<b>${v}</b>`})}`:''}<small>تصل نحو ${E(date(t.eta))}</small></li>`).join('')}</ul>`:'<p class="muted">لا مناقلات في الطريق لهذا المنتج.</p>'}</div></section>`;
 }
@@ -154,7 +154,7 @@ function editorBlock(m,ro,provinces){
  const scope=id=>{
   if(!multi.has(id))return '';
   const sp=m.scan?.provinces?.find(p=>p.id===id),mode=d.scope[id]==='areas'?'areas':'all';
-  const groups=mode!=='areas'?'':!sp?`<p class="av-note">${icon('info')} افحصي المستودعات لعرض المناطق حسب الكابتن.${button('فحص المستودعات','avail-scan','','text','magnifying-glass')}</p>`
+  const groups=mode!=='areas'?'':!sp?`<p class="av-note">${icon('info')} يلزم فحص المستودعات لعرض المناطق حسب الكابتن.${button('فحص المستودعات','avail-scan','','text','magnifying-glass')}</p>`
    :sp.warehouses.map(w=>{const ids=(w.areas||[]).map(a=>a.id),all=ids.length&&ids.every(a=>d.areas.includes(a));
     return `<fieldset class="av-group"><legend><span><b>${E((w.captains||[]).join('، ')||'بلا كابتن')}</b><small>${E(w.name)}${m.scan.figures&&w.net!=null?' · صافي '+N(w.net):''}</small></span>${ro?'':`<button type="button" class="button text av-group-all" data-action="avail-group" data-value="${E(id+':'+w.id)}" aria-pressed="${all}">${all?'إلغاء المجموعة':'اختيار المجموعة'}</button>`}</legend>
      <div class="av-areas">${(w.areas||[]).map(a=>`<label class="av-area"><input type="checkbox" name="av_area" value="${E(a.id)}"${d.areas.includes(a.id)?' checked':''}${ro?' disabled':''}><span>${E(a.name)}</span></label>`).join('')}</div></fieldset>`;}).join('');
@@ -166,7 +166,7 @@ function editorBlock(m,ro,provinces){
  return `<section class="av-block av-editor" id="av-editor">
   ${showProv?`<div class="av-block-head"><h3>${icon('map-pin')} المحافظات والمناطق</h3></div>
   <div class="av-prov-field"><div class="av-prov-chips" data-av-chips>${chips||'<span class="muted av-chips-empty">لم تُختر محافظة بعد</span>'}</div>
-   ${ro?'':`<div class="av-typeahead"><label class="field"><span>إضافة محافظة</span><input type="search" data-av-typeahead autocomplete="off" role="combobox" aria-expanded="false" aria-controls="av-prov-list" aria-autocomplete="list" placeholder="اكتبي اسم المحافظة…" data-av-key="typeahead"></label><div class="av-prov-list" id="av-prov-list" role="listbox" hidden></div></div>`}
+   ${ro?'':`<div class="av-typeahead"><label class="field"><span>إضافة محافظة</span><input type="search" data-av-typeahead autocomplete="off" role="combobox" aria-expanded="false" aria-controls="av-prov-list" aria-autocomplete="list" placeholder="اسم المحافظة…" data-av-key="typeahead"></label><div class="av-prov-list" id="av-prov-list" role="listbox" hidden></div></div>`}
    <p class="form-error" data-av-error="prov" role="alert"></p></div>
   ${d.provinces.map(scope).join('')}`:''}
   <div class="av-block-head"><h3>${icon('note-pencil')} نص الوسم والملاحظة</h3></div>
@@ -213,7 +213,7 @@ function statusBlock(m){
 }
 function footer(m,ro){
  if(ro)return `<footer class="sheet-footer av-footer"><p class="av-ro">${icon('eye')} قراءة فقط: لا يمكن حفظ قرار التوفّر من هذا الحساب.</p></footer>`;
- if(m.conflict)return `<footer class="sheet-footer av-footer"><div class="av-conflict" role="alert">${icon('warning-circle')}<span>حُفظ قرار أحدث لهذا المنتج من حساب آخر. حمّلي أحدث نسخة ثم أعيدي تعديلك.</span></div>${button('تحميل أحدث نسخة','avail-reload','','primary','arrows-clockwise')}</footer>`;
+ if(m.conflict)return `<footer class="sheet-footer av-footer"><div class="av-conflict" role="alert">${icon('warning-circle')}<span>حُفظ قرار أحدث لهذا المنتج من حساب آخر. يلزم تحميل أحدث نسخة ثم إعادة تعديلك.</span></div>${button('تحميل أحدث نسخة','avail-reload','','primary','arrows-clockwise')}</footer>`;
  return `<footer class="sheet-footer av-footer"><p class="av-save-state" role="status" aria-live="polite">${m.saved?`<span class="av-saved">${icon('check-circle')}حُفظ ونُشر للمسوّقات</span>`:m.error?`<span class="av-save-error">${E(m.error)}</span>`:m.changed?'تعديلات غير محفوظة':''}</p>
   <button type="submit" class="button primary av-save" ${m.saving?'disabled aria-busy="true"':''}>${m.saving?`<svg class="av-draw" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14Zm0 0 7-7"/></svg><span>جارٍ الحفظ…</span>`:`${icon('check')}<span>حفظ ونشر</span>`}</button></footer>`;
 }
@@ -436,8 +436,8 @@ export function inquiriesController(host){
   const q=iq(),d=draft(key);if(!d||q.sending)return;
   const box=document.querySelector(`[data-inq-group="${CSS.escape(key)}"]`),error=box?.querySelector('[data-inq-error]');
   const text=d.text.trim();
-  if(text.includes('[مدة]')){if(error)error.textContent='اكتبي المدة بدل [مدة] قبل الإرسال.';return;}
-  if(text.length<2){if(error)error.textContent='اكتبي نص الرد.';return;}
+  if(text.includes('[مدة]')){if(error)error.textContent='يلزم كتابة المدة بدل [مدة] قبل الإرسال.';return;}
+  if(text.length<2){if(error)error.textContent='يلزم كتابة نص الرد.';return;}
   q.sending=key;host.setBusy(true);host.render();
   try{if(!await host.verifyAccess())return;const n=await backend.answerAvailabilityInquiry(d.ids,d.kind,text);delete q.drafts[key];host.notify(n>1?`أُرسل الرد إلى ${counted(n,'مسوّقة','',{after:true})}.`:'أُرسل الرد إلى المسوّقة.');}
   catch(e){q.sending=null;host.render();const el=document.querySelector(`[data-inq-group="${CSS.escape(key)}"] [data-inq-error]`);if(el)el.textContent=arabicError(e,'تعذّر الإرسال.');return;}

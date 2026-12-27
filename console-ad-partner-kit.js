@@ -89,7 +89,7 @@ export function createSheet(className = '', leaveGuard = createLeaveGuard()) {
     try {
       await submit(form, (text) => { if (label) label.textContent = text; });
     } catch (failure) {
-      if (error) { error.textContent = failure?.message || 'تعذّر إكمال العملية. أعد المحاولة.'; error.hidden = false; error.focus?.(); }
+      if (error) { error.textContent = failure?.message || 'تعذّر إكمال العملية. يمكن إعادة المحاولة.'; error.hidden = false; error.focus?.(); }
     } finally {
       busy = false;
       if (form.isConnected) {
@@ -169,16 +169,16 @@ export function invitePayload(form) {
   const email = String(fields.get('email') || '').trim().toLowerCase();
   const partner = String(fields.get('partner_id') || '');
   const name = String(fields.get('partner_name') || '').trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('أدخل بريدًا صحيحًا لممثل الجهة.');
-  if (!partner && name.length < 2) throw new Error('اكتب اسم الجهة الجديدة أو اختر جهة موجودة.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('يلزم إدخال بريد صحيح لممثل الجهة.');
+  if (!partner && name.length < 2) throw new Error('يلزم كتابة اسم الجهة الجديدة أو اختيار جهة موجودة.');
   return partner ? { partner_id: partner, email } : { partner_name: name, email };
 }
 export function inviteResult(invite) {
   const link = inviteLink(invite.token);
   return `<div class="ap-invite-result"><span class="round-icon ap-success-mark" aria-hidden="true">${icon('check')}</span>
-    <h3>جهّزنا رابط الدعوة</h3>
-    <p>أرسله بنفسك إلى <bdi dir="ltr">${E(invite.email)}</bdi> ممثلًا عن <strong>${E(invite.partner_name)}</strong>.
-      يظهر الرابط الآن فقط؛ إن فقدته أعد إصدار الدعوة.</p>
+    <h3>رابط الدعوة جاهز</h3>
+    <p>يُرسل يدويًا إلى <bdi dir="ltr">${E(invite.email)}</bdi> ممثلًا عن <strong>${E(invite.partner_name)}</strong>.
+      يظهر الرابط الآن فقط؛ وعند فقدانه يلزم إصدار دعوة جديدة.</p>
     <label class="field"><span>رابط الدعوة</span><input data-ap-link readonly dir="ltr" value="${E(link)}"></label>
     <p class="muted">تنتهي الصلاحية ${longDateTime(invite.expires_at)}.</p>
     <div class="ads-command-actions"><button type="button" class="button secondary" data-ap-close>تم</button>

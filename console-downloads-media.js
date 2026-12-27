@@ -21,7 +21,7 @@ const MiB = 1024 ** 2;
 // Do not trust a renamed file. Playback/decoding is checked again in the preview before upload.
 export async function checkDownloadMedia(file, video) {
   const limit = video ? 40 : 4;
-  if (file.size < 12 || file.size > limit * MiB) throw Error(`اختر ملفًا غير فارغ حجمه حتى ${limit} ميغابايت.`);
+  if (file.size < 12 || file.size > limit * MiB) throw Error(`اختيار ملف غير فارغ حجمه حتى ${limit} ميغابايت.`);
   const b = new Uint8Array(await file.slice(0, 32).arrayBuffer());
   const ascii = (offset, length) => String.fromCharCode(...b.slice(offset, offset + length));
   const match = video
@@ -29,7 +29,7 @@ export async function checkDownloadMedia(file, video) {
     : (file.type === 'image/jpeg' && b[0] === 255 && b[1] === 216 && b[2] === 255)
       || (file.type === 'image/png' && ascii(0,8) === '\x89PNG\r\n\x1a\n')
       || (file.type === 'image/webp' && ascii(0,4) === 'RIFF' && ascii(8,4) === 'WEBP');
-  if (!match) throw Error(video ? 'اختر فيديو MP4 متوافقًا مع المتصفّح.' : 'اختر صورة سليمة بصيغة JPG أو PNG أو WebP.');
+  if (!match) throw Error(video ? 'يلزم اختيار فيديو MP4 متوافق مع المتصفّح.' : 'يلزم اختيار صورة سليمة بصيغة JPG أو PNG أو WebP.');
   return video ? 'mp4' : imageTypes[file.type];
 }
 
@@ -69,12 +69,12 @@ export function mountDownloadMedia({host, content, changed, busy, notify, leaveG
         <div class="ncdm-gallery"><div class="ncdm-phone"></div><div>
           <label class="ncdm-label">شاشة العرض<select class="ncdm-screen">${options}</select></label>
           <strong class="ncdm-origin"></strong>
-          <p>اختر لقطة عمودية من التطبيق بنفس مواضع الأزرار حتى تبقى الجولة التفاعلية دقيقة. أخفِ أي بيانات شخصية قبل الرفع.</p>
+          <p>يلزم اختيار لقطة عمودية من التطبيق بنفس مواضع الأزرار حتى تبقى الجولة التفاعلية دقيقة. يلزم إخفاء أي بيانات شخصية قبل الرفع.</p>
           <div class="ncdm-actions">${button('screen','image','معاينة وتغيير',true)}${button('restore','clock-counter-clockwise','استعادة الأصل')}</div>
         </div></div>
       </section>
       <section class="ncdm-box"><h3>${icon('video')} كلمة المؤسّس وقصص النجاح</h3>
-        ${content.hidden?.includes('voices') ? '<p>القسم مخفي عن الزوّار. أظهره من ترتيب الأقسام عند جاهزيته.</p>' : ''}
+        ${content.hidden?.includes('voices') ? '<p>القسم مخفي عن الزوّار. يلزم إظهاره من ترتيب الأقسام عند جاهزيته.</p>' : ''}
         ${row(content.founder,-1)}
         <div class="ncdm-row"><strong>قصص النجاح · ${stories.length} من 6</strong>${stories.length < 6 ? button('new','plus','إضافة قصّة',true) : ''}</div>
         ${stories.map(row).join('')}
@@ -174,7 +174,7 @@ export function mountDownloadMedia({host, content, changed, busy, notify, leaveG
           stage.textContent = 'المعاينة غير متاحة';
           meta.hidden = true;
           if (candidate) { file = null; save.disabled = true; }
-          error(candidate ? 'تعذّرت قراءة الملف. اختر ملفًا آخر.' : 'تعذّرت معاينة المرفق. أعد فتحه أو اختر بديلًا.');
+          error(candidate ? 'تعذّرت قراءة الملف. يلزم اختيار ملف آخر.' : 'تعذّرت معاينة المرفق. يمكن إعادة فتحه أو اختيار بديل.');
         }
       };
       stage.replaceChildren(media);
@@ -200,7 +200,7 @@ export function mountDownloadMedia({host, content, changed, busy, notify, leaveG
       } catch (err) {
         if (ticket !== generation) return;
         stage.removeAttribute('aria-busy');
-        stage.textContent = 'اختر ملفًا آخر';
+        stage.textContent = 'اختيار ملف آخر';
         error(err.message);
       }
     }
@@ -218,7 +218,7 @@ export function mountDownloadMedia({host, content, changed, busy, notify, leaveG
       close();
       render();
       changed();
-      notify('تمّ تعديل الوسائط. احفظ المسوّدة قبل النشر.');
+      notify('تمّ تعديل الوسائط. يلزم حفظ المسوّدة قبل النشر.');
       const target = image ? 'screen' : story && !id ? 'new' : 'video' + index;
       find(`[data-ncdm="${target}"]`)?.focus({preventScroll:true});
     }
@@ -236,8 +236,8 @@ export function mountDownloadMedia({host, content, changed, busy, notify, leaveG
       if (upload || save.disabled) return;
       if (removing) { apply(''); return; }
       message.hidden = true;
-      if (title && !title.value.trim()) return error('أضف عنوانًا للفيديو.',title);
-      if (consent && !consent.checked) return error('أكّد موافقة صاحبة القصّة قبل الإضافة.',consent);
+      if (title && !title.value.trim()) return error('يلزم إضافة عنوان للفيديو.',title);
+      if (consent && !consent.checked) return error('يلزم تأكيد موافقة صاحبة القصّة قبل الإضافة.',consent);
       if (!file) { if (item.id && !image) apply(item.id); return; }
       const path = crypto.randomUUID() + '.' + extension;
       const request = new AbortController();
@@ -248,7 +248,7 @@ export function mountDownloadMedia({host, content, changed, busy, notify, leaveG
       try {
         await downloadUpload(path, file, percent => {
           meter.querySelector('progress').value = percent;
-          meter.querySelector('span').textContent = percent === 100 ? 'جارٍ تثبيت الملف…' : `جارٍ الرفع · ${percent}٪`;
+          meter.querySelector('span').textContent = percent === 100 ? 'جارٍ تثبيت الملف…' : `جارٍ الرفع · ${percent}%`;
         }, request.signal);
       } catch (err) {
         if (request.signal.aborted) return;

@@ -28,7 +28,7 @@ export const LINK_REASONS = {order_cancelled: 'أُلغي الطلب أو أُر
   warehouse: 'خرج البيع من مستودع خارج نطاق المشاركة.', returned_after_settlement: 'أُرجع الطلب بعد صرف التسوية.', written_off_after_settlement: 'شُطب تحصيل شركة الشحن بعد صرف التسوية.'};
 export const VOID_REASONS = {written_off: 'شُطب تحصيل شركة الشحن', order_cancelled: 'أُلغي الطلب أو أُرجع'};
 export const SKIP_REASONS = {
-  self: 'البيع من المستثمِرة نفسها، ومبيعاتها مستبعدة دائماً.', team: 'البيع من فريقها، وسياسة مشاركتها تستبعد مبيعات الفريق.',
+  self: 'البيع من المستثمِرة نفسها، ومبيعاتها مستبعدة دائمًا.', team: 'البيع من فريقها، وسياسة مشاركتها تستبعد مبيعات الفريق.',
   earlier_order: 'الطلب أُنشئ قبل تأكيد المشاركة.', warehouse: 'البيع خرج من مستودع خارج نطاق شروط المشاركة.',
   review: 'نسبة البيع قيد المراجعة، فلا يُربط قبل حسمها.', personal: 'شراء شخصي من الرصيد: خارج الاستثمار حتى يُحسم القرار المفتوح.',
 };
@@ -99,7 +99,7 @@ const kpi = (key, label, value, currency, hint, i, open, tone = '') => `<button 
   <strong>${value == null ? '<span class="inv-none">—</span>' : `<bdi data-inv-roll="${key}" data-inv-value="${E(value)}">${N(value)}</bdi>`}${currency ? ` <small>${E(currency)}</small>` : ''}</strong>
   <small>${E(hint)}</small></button>`;
 const ATTENTION = [
-  ['shamcash_review', 'تحويلات شام كاش بانتظار التحقق', 'راجع المرجع والمبلغ ثم اعتمد أو اطلب توضيحاً.', 'credit-card'],
+  ['shamcash_review', 'تحويلات شام كاش بانتظار التحقق', 'يلزم مراجعة المرجع والمبلغ ثم الاعتماد أو طلب توضيح.', 'credit-card'],
   ['cash_pending', 'طلبات إيداع نقدي بانتظار الكابتن', 'لا يُضاف شيء إلى المحفظة قبل تأكيد الكابتن.', 'truck'],
   ['sales_review', 'مبيعات تحتاج مراجعة النسبة', 'لا تُربط بمشاركة قبل حسم صاحبة البيع.', 'package'],
   ['uncovered_products', 'منتجات مموّلة بلا تغطية مخزون', 'الممول المفتوح أكبر من المخزون في النطاق.', 'warehouse'],
@@ -118,7 +118,7 @@ function overview(st) {
    ${kpi('held', 'محجوز لاكتتابات', t.held, cur, 'اكتتابات جماعية لم تُفعَّل بعد', 'clock-counter-clockwise', 'positions:held')}
    ${kpi('active_principal', 'أصل نشط', t.active_principal, cur, 'مموَّل ولم يُسترد بعد', 'plant', 'positions:active')}
    ${kpi('recovered_principal', 'أصل مسترد', t.recovered_principal, cur, 'أعادته التسويات حتى الآن', 'arrows-clockwise', 'settlements')}
-   ${kpi('realized_profit', 'ربح محقق', t.realized_profit, cur, 'دفعته التسويات فعلاً', 'chart-line-up', 'settlements', 'gold')}
+   ${kpi('realized_profit', 'ربح محقق', t.realized_profit, cur, 'دفعته التسويات فعلًا', 'chart-line-up', 'settlements', 'gold')}
    ${kpi('pending_deposits', 'إيداعات قيد الانتظار', t.pending_deposits, cur, (t.pending_deposit_count == null ? '' : counted(t.pending_deposit_count, 'طلب') + ' · ') + 'ليست ضمن المتاح', 'download-simple', 'deposits:open')}
   </section>
   <div class="inv-columns">
@@ -136,13 +136,13 @@ function overview(st) {
   <div class="inv-columns">
    <section class="panel inv-panel"><header class="inv-panel-head"><div><h2>مهمة التسوية اليومية</h2><p>تصرف الأصل والربح عن القطع المسلَّمة والمحصَّلة، مرة واحدة لكل ربط.</p></div>${button('فتح التسويات', 'inv-tab', 'settlements', 'secondary', 'calendar-blank')}</header>
     <dl class="inv-facts">
-     <div><dt>الجدولة</dt><dd>${gate(job.scheduled ?? set.job_scheduled, 'مجدولة يومياً', 'غير مجدولة')}</dd></div>
+     <div><dt>الجدولة</dt><dd>${gate(job.scheduled ?? set.job_scheduled, 'مجدولة يوميًا', 'غير مجدولة')}</dd></div>
      <div><dt>روابط بانتظار التسوية</dt><dd>${count(job.awaiting_links)}</dd></div>
      <div><dt>آخر تشغيل</dt><dd>${run ? `${code(run.reference)} <small>${date(run.at)}</small>` : 'لم تُشغَّل بعد'}</dd></div>
      ${run ? `<div><dt>أصل مسترد في آخر تشغيل</dt><dd>${amount(run.principal, cur)}</dd></div><div><dt>ربح محقق في آخر تشغيل</dt><dd>${amount(run.profit, cur)}</dd></div>` : ''}
     </dl>
    </section>
-   <section class="panel inv-panel inv-decisions"><header class="inv-panel-head"><div><h2>قرارات مالية مفتوحة</h2><p>لم تُحسم بعد. يعمل النظام بأكثر القيم تحفظاً حتى يقررها المالك.</p></div><span class="inv-lock">${icon('shield-check')}<span>بانتظار قرار المالك</span></span></header>
+   <section class="panel inv-panel inv-decisions"><header class="inv-panel-head"><div><h2>قرارات مالية مفتوحة</h2><p>لم تُحسم بعد. يعمل النظام بأكثر القيم تحفظًا حتى يقررها المالك.</p></div><span class="inv-lock">${icon('shield-check')}<span>بانتظار قرار المالك</span></span></header>
     <ol class="inv-decision-list">${OPEN_DECISIONS.map(([title, now]) => `<li><b>${E(title)}</b><small>يعمل الآن: ${E(now)}</small></li>`).join('')}</ol>
    </section>
   </div>`;
@@ -153,7 +153,7 @@ function deposits(st) {
   const l = st.deposits, f = l.filters;
   const tools = segment('قناة الإيداع', [['', 'كل القنوات'], ...Object.entries(CHANNELS)], f.channel, 'inv-filter', 'deposits:channel:')
     + select('deposits', 'status', 'حالة الطلب', [['open', 'المفتوحة'], ['done', 'المنتهية'], ['', 'كل الحالات'], ...states(DEPOSIT_STATES)], f.status)
-    + search('deposits', f.q, 'ابحث برقم الطلب أو المرجع أو الاسم أو الهاتف…');
+    + search('deposits', f.q, 'البحث برقم الطلب أو المرجع أو الاسم أو الموبايل…');
   const row = d => {
     const review = d.status === 'pending_review', differs = d.confirmed_amount != null && Number(d.confirmed_amount) !== Number(d.amount);
     return `<tr${st.changed === d.id ? ' class="is-changed"' : ''}>${cell('الطلب', `${code(d.reference)}<small>${date(d.created_at)}</small>`)}${cell('صاحبة الطلب', person(d))}${cell('القناة', E(CHANNELS[d.channel] || d.channel || '—'))}
@@ -162,7 +162,7 @@ function deposits(st) {
      ${cell('', act(review ? 'مراجعة' : 'التفاصيل', 'inv-deposit', d.id, review ? 'secondary' : 'text'))}</tr>`;
   };
   return panel('طلبات الإيداع', 'لا يُضاف مبلغ إلى أي محفظة قبل تأكيد الكابتن أو اعتماد الإدارة.', tools,
-    frame('deposits', l, ['الطلب', 'صاحبة الطلب', 'القناة', 'المبلغ', 'الحالة', ''], row, ['لا طلبات مطابقة', f.q || f.channel || f.status !== 'open' ? 'غيّر الفلاتر أو امسح البحث.' : 'تظهر هنا طلبات الإيداع فور إنشائها من التطبيق.', 'download-simple']));
+    frame('deposits', l, ['الطلب', 'صاحبة الطلب', 'القناة', 'المبلغ', 'الحالة', ''], row, ['لا طلبات مطابقة', f.q || f.channel || f.status !== 'open' ? 'يلزم تغيير الفلاتر أو مسح البحث.' : 'تظهر هنا طلبات الإيداع فور إنشائها من التطبيق.', 'download-simple']));
 }
 function wallets(st) {
   const view = st.walletView === 'transfers' ? 'transfers' : 'wallets', l = st[view], f = l.filters;
@@ -173,15 +173,15 @@ function wallets(st) {
       ${cell('أصل مسترد', amount(b.recovered_principal, cur), 'inv-end')}${cell('ربح محقق', amount(b.realized_profit, cur), 'inv-end')}
       ${cell('إيداعات معلّقة', Number(b.pending_deposit_count) ? `${amount(b.pending_deposits, cur)}<small>${counted(b.pending_deposit_count, 'طلب')}</small>` : '<span class="inv-none">—</span>', 'inv-end')}
       ${cell('', act('الكشف', 'inv-statement', w.user_id, 'secondary'))}</tr>`; };
-    return panel('أرصدة محافظ الاستثمار', 'خمسة أرقام منفصلة لكل محفظة. المتاح وحده يموّل مشاركة أو يُحوَّل.', switcher + search('wallets', f.q, 'ابحث بالاسم أو الهاتف…'),
-      frame('wallets', l, ['صاحبة المحفظة', 'متاح', 'محجوز', 'أصل نشط', 'أصل مسترد', 'ربح محقق', 'إيداعات معلّقة', ''], row, ['لا محافظ مطابقة', f.q ? 'جرّب اسماً أو رقماً آخر.' : 'تظهر المحفظة عند أول حركة لصاحبتها.', 'wallet']));
+    return panel('أرصدة محافظ الاستثمار', 'خمسة أرقام منفصلة لكل محفظة. المتاح وحده يموّل مشاركة أو يُحوَّل.', switcher + search('wallets', f.q, 'البحث بالاسم أو الموبايل…'),
+      frame('wallets', l, ['صاحبة المحفظة', 'متاح', 'محجوز', 'أصل نشط', 'أصل مسترد', 'ربح محقق', 'إيداعات معلّقة', ''], row, ['لا محافظ مطابقة', f.q ? 'يمكن تجربة اسم أو رقم آخر.' : 'تظهر المحفظة عند أول حركة لصاحبتها.', 'wallet']));
   }
   const way = {to_invest: ['إلى محفظة الاستثمار', 'green'], to_wallet: ['إلى الرصيد المالي', 'blue']};
   const move = m => m ? `<span class="inv-move"><bdi>${N(m.before)}</bdi>${icon('arrow-left')}<bdi>${N(m.after)}</bdi></span>` : '<span class="inv-none">—</span>';
   const row = t => `<tr>${cell('التحويل', `${code(t.reference)}<small>${date(t.at)}</small>`)}${cell('صاحبة الحساب', person(t))}${cell('الاتجاه', pill(way, t.direction))}${cell('المبلغ', amount(t.amount, t.currency), 'inv-end')}
     ${cell('الرصيد المالي', move(t.financial), 'inv-end')}${cell('محفظة الاستثمار', move(t.investment), 'inv-end')}</tr>`;
   return panel('التحويلات الداخلية', 'قيدان مرتبطان في عملية واحدة: لا يُنشأ مال ولا يختفي.', switcher
-    + select('transfers', 'direction', 'اتجاه التحويل', [['', 'كل الاتجاهات'], ['to_invest', 'إلى محفظة الاستثمار'], ['to_wallet', 'إلى الرصيد المالي']], f.direction) + search('transfers', f.q, 'ابحث بالمرجع أو الاسم…'),
+    + select('transfers', 'direction', 'اتجاه التحويل', [['', 'كل الاتجاهات'], ['to_invest', 'إلى محفظة الاستثمار'], ['to_wallet', 'إلى الرصيد المالي']], f.direction) + search('transfers', f.q, 'البحث بالمرجع أو الاسم…'),
     frame('transfers', l, ['التحويل', 'صاحبة الحساب', 'الاتجاه', 'المبلغ', 'الرصيد المالي', 'محفظة الاستثمار'], row, ['لا تحويلات مطابقة', 'يظهر هنا كل تحويل بين الرصيد المالي ومحفظة الاستثمار.', 'arrows-clockwise']));
 }
 // `brief` (lists): the bar and one line; the four counts are read out and shown in full in the details sheet.
@@ -196,7 +196,7 @@ export function progress(p = {}, brief = false) {
 function positions(st) {
   const l = st.positions, f = l.filters;
   const tools = segment('نوع المشاركة', [['', 'كل الأنواع'], ...Object.entries(MODELS)], f.model, 'inv-filter', 'positions:model:')
-    + select('positions', 'status', 'حالة المشاركة', [['', 'كل الحالات'], ['open', 'المفتوحة'], ['done', 'المنتهية'], ...states(POSITION_STATES)], f.status) + search('positions', f.q, 'ابحث بالمرجع أو الاسم أو المنتج…');
+    + select('positions', 'status', 'حالة المشاركة', [['', 'كل الحالات'], ['open', 'المفتوحة'], ['done', 'المنتهية'], ...states(POSITION_STATES)], f.status) + search('positions', f.q, 'البحث بالمرجع أو الاسم أو المنتج…');
   const row = p => `<tr${st.changed === p.id ? ' class="is-changed"' : ''}>${cell('المشاركة', `${code(p.reference)}<small>${E(MODELS[p.model] || p.model || '')}</small>`)}${cell('المستثمِرة', person(p))}${cell('المنتج', `<b class="inv-wrap">${E(p.product?.name || p.campaign?.title || '—')}</b><small>${p.model === 'collective' ? `<bdi>${N(p.shares)}</bdi> من ${counted(p.shares_total, 'حصة', '', { after: true })}` : counted(p.pieces, 'قطعة')}</small>`)}
     ${cell('التقدم', progress(p.progress, true))}
     ${cell('المبالغ', `<dl class="inv-lines"><div><dt>الأصل</dt><dd>${amount(p.principal, p.currency)}</dd></div><div><dt>أصل مسترد</dt><dd>${amount(p.recovered_principal, p.currency)}</dd></div><div><dt>ربح محقق</dt><dd>${amount(p.realized_profit, p.currency)}</dd></div></dl>`)}
@@ -207,12 +207,12 @@ function positions(st) {
 export const share = (done, total) => { const r = Number(total) > 0 ? Math.max(0, Math.min(1, Number(done) / Number(total))) : 0; return `<div class="inv-share"><div class="inv-share-bar"><i style="transform:scaleX(${r})"></i></div><small><bdi>${N(done)}</bdi> من <bdi>${N(total)}</bdi></small></div>`; };
 function campaigns(st) {
   const l = st.campaigns, f = l.filters;
-  const tools = select('campaigns', 'status', 'حالة الفرصة', [['', 'كل الحالات'], ...states(CAMPAIGN_STATES)], f.status) + search('campaigns', f.q, 'ابحث بالعنوان أو المرجع…');
+  const tools = select('campaigns', 'status', 'حالة الفرصة', [['', 'كل الحالات'], ...states(CAMPAIGN_STATES)], f.status) + search('campaigns', f.q, 'البحث بالعنوان أو المرجع…');
   const row = c => `<tr${st.changed === c.id ? ' class="is-changed"' : ''}>${cell('الفرصة', `<b>${E(c.title || '—')}</b><small>${code(c.reference)} · ${E(c.product?.name || '')}</small>`)}${cell('الحالة', pill(CAMPAIGN_STATES, c.status, c.status_label))}
     ${cell('الحصص المكتتبة', share(c.subscribed_shares, c.shares_total))}${cell('سعر الحصة', amount(c.share_price, c.currency), 'inv-end')}${cell('الدفعة', counted(c.batch_qty, 'قطعة'))}
     ${cell('يغلق الاكتتاب', date(c.closes_at))}${cell('', act(c.status === 'draft' ? 'تحرير' : 'فتح', 'inv-campaign', c.id, 'secondary'))}</tr>`;
-  return panel('الفرص الجماعية', 'دفعة واحدة تُقسَّم حصصاً. لا تُفعَّل قبل اكتمال كل الحصص.', tools,
-    frame('campaigns', l, ['الفرصة', 'الحالة', 'الحصص المكتتبة', 'سعر الحصة', 'الدفعة', 'يغلق الاكتتاب', ''], row, ['لا فرص بعد', 'أنشئ مسودة، راجع أرقامها، ثم افتح الاكتتاب حين تجهز.', 'users-three']),
+  return panel('الفرص الجماعية', 'دفعة واحدة تُقسَّم حصصًا. لا تُفعَّل قبل اكتمال كل الحصص.', tools,
+    frame('campaigns', l, ['الفرصة', 'الحالة', 'الحصص المكتتبة', 'سعر الحصة', 'الدفعة', 'يغلق الاكتتاب', ''], row, ['لا فرص بعد', 'يلزم إنشاء مسودة، مراجعة أرقامها، ثم فتح الاكتتاب حين تجهز.', 'users-three']),
     button('فرصة جديدة', 'inv-campaign-new', '', 'primary', 'plus'));
 }
 function baskets(st) {
@@ -225,14 +225,14 @@ function baskets(st) {
     ${b.available === false && b.reason ? note(b.reason, 'warn') : ''}<footer>${act('تحرير السلة', 'inv-basket', b.id, 'secondary')}</footer></article>`;
   const body = l.error && !l.loaded ? errorBlock(l.error) : !l.loaded ? skeleton(3)
     : l.rows.length ? `<div class="inv-basket-grid${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}">${l.rows.map(card).join('')}</div>` : empty('لا سلال بعد', 'السلة مجموعة من منتجين أو ثلاثة بقطع كاملة، تُموَّل كلها أو لا شيء.', '', '', 'stack');
-  return panel('السلال', 'امتداد اختياري، مغلق افتراضياً. لا يظهر في التطبيق إلا بعد تفعيله من الإعدادات.', '',
+  return panel('السلال', 'امتداد اختياري، مغلق افتراضيًا. لا يظهر في التطبيق إلا بعد تفعيله من الإعدادات.', '',
     note(on ? 'ميزة السلال مفعّلة: السلال «المفعّلة» فقط تُعرض للتمويل، و«المعاينة» تُعرض بلا تمويل.' : 'ميزة السلال مغلقة الآن. يمكنك تجهيز السلال هنا، ولن تظهر لأحد قبل تفعيل الميزة.', on ? '' : 'calm', on ? 'check-circle' : 'shield-check') + body,
     button('سلة جديدة', 'inv-basket-new', '', 'primary', 'plus'));
 }
 function sales(st) {
   const l = st.sales, f = l.filters;
   const tools = select('sales', 'attribution', 'نسبة البيع', [['', 'كل النِّسب'], ...states(ATTRIBUTIONS)], f.attribution) + select('sales', 'state', 'حالة البيع', [['', 'كل الحالات'], ...states(SALE_STATES)], f.state)
-    + select('sales', 'link_status', 'حالة الربط', [['', 'كل الروابط'], ...states(LINK_STATES)], f.link_status) + search('sales', f.q, 'ابحث برقم الطلب أو المنتج أو البائعة…');
+    + select('sales', 'link_status', 'حالة الربط', [['', 'كل الروابط'], ...states(LINK_STATES)], f.link_status) + search('sales', f.q, 'البحث برقم الطلب أو المنتج أو البائعة…');
   const row = s => `<tr${st.changed === s.order_item_id ? ' class="is-changed"' : ''}>${cell('الطلب', `<bdi class="inv-code">#${E(s.order_no)}</bdi><small>${date(s.order_created_at)}</small>`)}${cell('المنتج', `<b>${E(s.product?.name || '—')}</b><small>${counted(s.qty, 'قطعة')}</small>`)}
     ${cell('البائعة', s.seller_name ? `<b>${E(s.seller_name)}</b><small>${E(ROLES[s.seller_role] || '')}${s.supervisor_name ? ' · مشرفتها ' + E(s.supervisor_name) : ''}</small>` : '<span class="inv-none">بلا بائعة</span>')}
     ${cell('النسبة', pill(ATTRIBUTIONS, s.attribution) + (s.team_at_correction ? '<small>بفريق اليوم لا وقت الطلب</small>' : ''))}${cell('الحالة', pill(SALE_STATES, s.state) + (s.void_reason ? `<small>${E(VOID_REASONS[s.void_reason] || s.void_reason)}</small>` : ''))}${cell('الربط', `مربوط <bdi>${N(s.linked)}</bdi> · غير مربوط <bdi>${N(s.unlinked)}</bdi>${(s.skipped || []).length ? `<small>تجاوز ${counted(s.skipped.length, 'مشاركة', '', { after: true })}</small>` : ''}`)}
@@ -244,12 +244,12 @@ function coverage(st) {
   const l = st.coverage;
   const row = c => { const short = Number(c.uncovered) > 0, stock = Number(c.stock_in_scope) || 0, funded = Number(c.funded_open) || 0, ratio = stock ? Math.min(1, funded / stock) : funded ? 1 : 0;
     return `<tr${short ? ' class="is-short"' : ''}>${cell('المنتج', `<b>${E(c.name || '—')}</b>${c.enabled === false ? '<small>الاستثمار غير مفعّل</small>' : c.paused ? '<small>مشاركات جديدة موقوفة</small>' : ''}`)}
-     ${cell('ممول مفتوح', count(c.funded_open), 'inv-end')}${cell('مخزون في النطاق', count(c.stock_in_scope), 'inv-end')}${cell('محجوز لطلبات', count(c.order_reserved), 'inv-end')}${cell('يقبل تمويلاً', count(c.fundable), 'inv-end')}
+     ${cell('ممول مفتوح', count(c.funded_open), 'inv-end')}${cell('مخزون في النطاق', count(c.stock_in_scope), 'inv-end')}${cell('محجوز لطلبات', count(c.order_reserved), 'inv-end')}${cell('يقبل تمويلًا', count(c.fundable), 'inv-end')}
      ${cell('التغطية', `<div class="inv-cover${short ? ' short' : ''}"><div class="inv-share-bar"><i style="transform:scaleX(${ratio})"></i></div>${short ? `<span class="inv-flag">${icon('warning-circle')}نقص ${counted(c.uncovered, 'قطعة')}</span>` : '<small>مغطّى</small>'}</div>`)}
      ${cell('', act('شروط المنتج', 'inv-product', c.product_id))}</tr>`; };
   const body = l.error && !l.loaded ? errorBlock(l.error) : !l.loaded ? skeleton(5)
-    : `<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}">${l.rows.length ? table(['المنتج', 'ممول مفتوح', 'مخزون في النطاق', 'محجوز لطلبات', 'يقبل تمويلاً', 'التغطية', ''], l.rows.map(row)) : empty('لا منتجات مموّلة', 'يظهر المنتج هنا عند تفعيل الاستثمار به.', '', '', 'warehouse')}</div>`;
-  return panel('تغطية الكميات الممولة', 'بالقطع: الممول المفتوح مقابل المخزون في نطاق المستودعات. النقص لا يُعالَج تلقائياً، وقراره مفتوح.', '', body);
+    : `<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}">${l.rows.length ? table(['المنتج', 'ممول مفتوح', 'مخزون في النطاق', 'محجوز لطلبات', 'يقبل تمويلًا', 'التغطية', ''], l.rows.map(row)) : empty('لا منتجات مموّلة', 'يظهر المنتج هنا عند تفعيل الاستثمار به.', '', '', 'warehouse')}</div>`;
+  return panel('تغطية الكميات الممولة', 'بالقطع: الممول المفتوح مقابل المخزون في نطاق المستودعات. النقص لا يُعالَج تلقائيًا، وقراره مفتوح.', '', body);
 }
 export function previewBlock(p, loading, error) {
   if (error) return `<div class="inv-preview">${note(error, 'warn')}</div>`;
@@ -264,17 +264,17 @@ function settlements(st) {
   const l = st.settlements, on = Boolean(st.settings?.settlement_enabled), p = l.preview, nothing = p && !Number(p.links);
   const row = r => `<tr${st.changed === r.id ? ' class="is-changed"' : ''}>${cell('التشغيل', `${code(r.reference)}<small>${date(r.at)}</small>`)}${cell('النطاق', `${E(RUN_MODES[r.mode] || r.mode || '—')}<small>حتى ${date(r.cutoff)}</small>`)}${cell('بواسطة', E(r.by || 'النظام'))}
     ${cell('روابط', count(r.links), 'inv-end')}${cell('قطع', count(r.pieces), 'inv-end')}${cell('مشاركات', count(r.positions), 'inv-end')}${cell('أصل مسترد', amount(r.principal), 'inv-end')}${cell('ربح محقق', amount(r.profit), 'inv-end')}</tr>`;
-  return `<section class="panel inv-panel"><header class="inv-panel-head"><div><h2>معاينة التسوية</h2><p>ما الذي سيُصرف لو شُغّلت الآن. المعاينة لا تكتب شيئاً.</p></div>${gate(on, 'صرف التسويات مفعّل', 'صرف التسويات موقوف')}</header>
+  return `<section class="panel inv-panel"><header class="inv-panel-head"><div><h2>معاينة التسوية</h2><p>ما الذي سيُصرف لو شُغّلت الآن. المعاينة لا تكتب شيئًا.</p></div>${gate(on, 'صرف التسويات مفعّل', 'صرف التسويات موقوف')}</header>
     ${on ? '' : note('صرف التسويات موقوف من الإعدادات: المهمة اليومية والتشغيل اليدوي لا يكتبان أي صرف حتى يُفعَّل المفتاح. المعاينة تبقى متاحة.', 'calm', 'shield-check')}
     <div class="inv-tools">${segment('نطاق التسوية', Object.entries(RUN_MODES), l.mode, 'inv-settle-mode', '')}<span class="inv-quiet">${l.mode === 'now' ? 'كل ما سُلّم وحُصّل حتى هذه اللحظة.' : 'الأيام التي انتهت بتوقيت دمشق فقط.'}</span></div>
     ${previewBlock(p, l.previewLoading, l.previewError)}
     <footer class="inv-panel-foot"><button type="button" class="button primary" data-action="inv-settle-run"${on && p && !nothing && !l.previewLoading ? '' : ' disabled'}>${icon('check-circle')}<span>تشغيل التسوية الآن</span></button>
-     <small>${!on ? 'التشغيل مقفل ما دام الصرف موقوفاً.' : nothing ? 'لا شيء يُصرف بهذا النطاق.' : 'يُطلب تأكيدك قبل الصرف، وكل ربط يُدفع مرة واحدة مهما تكرر التشغيل.'}</small></footer></section>
+     <small>${!on ? 'التشغيل مقفل ما دام الصرف موقوفًا.' : nothing ? 'لا شيء يُصرف بهذا النطاق.' : 'يُطلب تأكيدك قبل الصرف، وكل ربط يُدفع مرة واحدة مهما تكرر التشغيل.'}</small></footer></section>
    ${panel('سجل التسويات', 'كل تشغيل برقمه ومبالغه: الأصل والربح منفصلان.', '', frame('settlements', l, ['التشغيل', 'النطاق', 'بواسطة', 'روابط', 'قطع', 'مشاركات', 'أصل مسترد', 'ربح محقق'], row, ['لا تسويات بعد', 'يظهر هنا كل تشغيل يومي أو يدوي.', 'calendar-blank']))}`;
 }
 function log(st) {
   const l = st.log, f = l.filters;
-  const tools = select('log', 'entity', 'نوع السجل', [['', 'كل الأنواع'], ...Object.entries(LOG_ENTITIES)], f.entity) + search('log', f.q, 'ابحث بالمرجع أو الاسم أو الملاحظة…');
+  const tools = select('log', 'entity', 'نوع السجل', [['', 'كل الأنواع'], ...Object.entries(LOG_ENTITIES)], f.entity) + search('log', f.q, 'البحث بالمرجع أو الاسم أو الملاحظة…');
   const row = e => `<tr>${cell('الوقت', date(e.at))}${cell('بواسطة', `<b>${E(e.actor_name || ACTORS[e.actor_kind] || '—')}</b>${e.actor_name && ACTORS[e.actor_kind] ? `<small>${E(ACTORS[e.actor_kind])}</small>` : ''}`)}${cell('النوع', E(LOG_ENTITIES[e.entity] || e.entity || '—'))}
     ${cell('الإجراء', `<b>${E(e.label || e.action || '—')}</b>`)}${cell('المرجع', code(e.reference))}${cell('ملاحظة', e.note ? `<span class="inv-wrap">${E(e.note)}</span>` : '<span class="inv-none">—</span>')}</tr>`;
   return panel('سجل التغييرات والإجراءات', 'مَن فعل ماذا ومتى، على الإعدادات والإيداعات والمشاركات والتسويات.', tools,
@@ -307,25 +307,25 @@ function settings(st) {
    ${card('تشغيل القسم', 'المفتاح الرئيسي. إغلاقه يوقف الإيداعات والمشاركات الجديدة فقط.', toggle('enabled', v, 'قسم الاستثمار مفتوح للمستثمِرات', 'يفتح المحفظة والتحويل والإيداع والمشاركات بحسب المفاتيح التالية.') + note('الإغلاق لا يمنع إتمام ما هو في الطريق ولا تصحيحه: اعتماد طلب شام كاش أُرسل قبل الإغلاق، وتصحيح إيداع، وقيد التصحيح الإداري تبقى متاحة.', 'calm', 'shield-check'))}
    ${card('المزايا', 'كل ميزة بمفتاحها. إغلاق ميزة لا يمسّ ما تأكد قبل إغلاقها.',
      toggle('selected_enabled', v, 'استثماري المختار', 'تمويل قطع من منتج بعينه بشروطه.') + toggle('collective_enabled', v, 'الفرص الجماعية', 'الاكتتاب بحصص في دفعة واحدة.')
-     + toggle('baskets_enabled', v, 'السلال (امتداد اختياري)', 'منتجان أو ثلاثة يُموَّلون معاً. مغلقة افتراضياً.') + toggle('transfers_enabled', v, 'التحويل الداخلي', 'بين الرصيد المالي ومحفظة الاستثمار، بلا رسوم.'))}
+     + toggle('baskets_enabled', v, 'السلال (امتداد اختياري)', 'منتجان أو ثلاثة يُموَّلون معًا. مغلقة افتراضيًا.') + toggle('transfers_enabled', v, 'التحويل الداخلي', 'بين الرصيد المالي ومحفظة الاستثمار، بلا رسوم.'))}
    ${card('سياسة مبيعات الفريق', 'تخص المشرفة المستثمِرة: هل تُحسب مبيعات فريقها لمشاركتها؟',
      `<div class="inv-choice" role="radiogroup" aria-label="سياسة مبيعات الفريق">${[['exclude', 'استبعاد مبيعات الفريق', 'مبيعات فريق المشرفة لا تُحسب لمشاركتها، وتذهب لأقدم مشاركة مؤهلة أخرى أو لمخزون الشركة.'], ['count', 'احتساب مبيعات الفريق', 'مبيعات فريقها تُحسب لمشاركتها مثل أي بيع مؤهل.']]
        .map(([k, t, d]) => `<label class="inv-radio"><input type="radio" name="team_sales_policy" data-inv-setting value="${k}"${v.team_sales_policy === k ? ' checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`).join('')}</div>
-      ${note('مبيعات المستثمِرة نفسها مستبعدة دائماً في الحالتين، ولا مفتاح يغيّر ذلك.', 'calm', 'shield-check')}${note('التغيير يخص المشاركات الجديدة فقط. كل مشاركة قائمة تبقى على السياسة التي تأكدت بها، ويستطيع كل منتج أن يحدد سياسته في شروطه.', 'calm', 'file-text')}`)}
-   ${card('الإيداع النقدي عبر الكابتن', 'المحفظة وعهدة الكابتن ترتفعان معاً عند تأكيده، مرة واحدة.',
+      ${note('مبيعات المستثمِرة نفسها مستبعدة دائمًا في الحالتين، ولا مفتاح يغيّر ذلك.', 'calm', 'shield-check')}${note('التغيير يخص المشاركات الجديدة فقط. كل مشاركة قائمة تبقى على السياسة التي تأكدت بها، ويستطيع كل منتج أن يحدد سياسته في شروطه.', 'calm', 'file-text')}`)}
+   ${card('الإيداع النقدي عبر الكابتن', 'المحفظة وعهدة الكابتن ترتفعان معًا عند تأكيده، مرة واحدة.',
      toggle('cash_deposit_enabled', v, 'قبول طلبات الإيداع النقدي', 'كابتن منطقة صاحبة الطلب يستلم المبلغ ويؤكده.')
-     + `<div class="form-grid">${input('cash_deposit_min', v, 'أدنى مبلغ (' + cur + ')', '', money)}${input('cash_deposit_max', v, 'أقصى مبلغ (' + cur + ')', 'اتركه فارغاً لعدم وضع حد أقصى.', money)}</div>`)}
+     + `<div class="form-grid">${input('cash_deposit_min', v, 'أدنى مبلغ (' + cur + ')', '', money)}${input('cash_deposit_max', v, 'أقصى مبلغ (' + cur + ')', 'يمكن تركه فارغًا لعدم وضع حد أقصى.', money)}</div>`)}
    ${card('قناة شام كاش', 'تحويل خارجي تتحقق منه الإدارة قبل أي إضافة إلى المحفظة.',
      toggle('shamcash_enabled', v, 'قبول طلبات شام كاش', 'يتطلب رمز استلام واسم حساب صالحين.')
      + `<div class="form-grid">${input('shamcash_code', v, 'رمز الاستلام', 'يُعرض لصاحبة الطلب بعد بدء طلبها فقط.', 'dir="ltr" maxlength="160" autocomplete="off"')}${input('shamcash_name', v, 'اسم الحساب المستلم', '', 'maxlength="120" autocomplete="off"')}
        <label class="field wide"><span>تعليمات التحويل</span><textarea name="shamcash_instructions" data-inv-setting maxlength="600" rows="3">${E(v.shamcash_instructions ?? '')}</textarea><small>تظهر مع الوجهة داخل الطلب. لا يُطلب من أحد كلمة سر أو رمز دخول.</small></label>
-       ${input('shamcash_min', v, 'أدنى مبلغ (' + cur + ')', '', money)}${input('shamcash_max', v, 'أقصى مبلغ (' + cur + ')', 'اتركه فارغاً لعدم وضع حد أقصى.', money)}</div>
+       ${input('shamcash_min', v, 'أدنى مبلغ (' + cur + ')', '', money)}${input('shamcash_max', v, 'أقصى مبلغ (' + cur + ')', 'يمكن تركه فارغًا لعدم وضع حد أقصى.', money)}</div>
       ${qrBlock(saved, st.draft, st.qr)}
       ${note('إيقاف القناة يمنع بدء طلبات جديدة فقط. الطلبات السابقة تبقى مفتوحة للمراجعة والاعتماد.', 'calm', 'shield-check')}${note('تغيير الرمز أو الاسم لا يغيّر وجهة أي طلب سابق: كل طلب يحفظ نسخة من الوجهة لحظة بدئه.', 'calm', 'file-text')}`)}
    ${card('التسوية اليومية', 'تصرف الأصل والربح عن القطع المسلَّمة والمحصَّلة.',
      toggle('settlement_enabled', v, 'صرف التسويات مفعّل', 'عند الإيقاف تعمل المهمة بلا كتابة أي صرف، والمعاينة تبقى متاحة.')
      + `<dl class="inv-facts compact"><div><dt>المهمة اليومية</dt><dd>${gate(saved.job_scheduled, 'مجدولة', 'غير مجدولة')}</dd></div></dl>`)}
-   ${card('قرارات مفتوحة', 'مقفلة هنا حتى يحسمها المالك. قيمها الحالية هي الأكثر تحفظاً.',
+   ${card('قرارات مفتوحة', 'مقفلة هنا حتى يحسمها المالك. قيمها الحالية هي الأكثر تحفظًا.',
      toggle('early_close_enabled', saved, 'الإقفال المبكر لمشاركة فيها قطع غير مباعة', saved.early_close_enabled ? 'مفعّل من الخادم.' : 'مغلق: يُرفض الإقفال ما دامت في المشاركة قطع غير مسوّاة.', true)
      + `<div class="inv-switch is-locked is-static"><span><b>قاعدة تخصيص المبيعات</b><small>${saved.allocation_policy === 'oldest_eligible' || !saved.allocation_policy ? 'أقدم مشاركة مؤهلة (القاعدة الوحيدة المنفَّذة).' : E(saved.allocation_policy)}</small></span><em class="inv-lock">${icon('shield-check')}<span>بانتظار قرار المالك</span></em></div>`)}
    <footer class="inv-savebar${dirty ? ' is-dirty' : ''}" data-inv-savebar><p class="form-error" role="alert" data-inv-error tabindex="-1"></p>

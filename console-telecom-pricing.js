@@ -13,22 +13,22 @@ export function priceRule(d,service){
 }
 export function autoPrice(form,{service,product,rule,currency,face}){
  const fx=currency==='SYP'?'1':digits(form.fx),rate=digits(form.rate),unit=String(product?.price),increment=digits(form.step);
- guard(/^\d{1,8}(?:\.\d{1,6})?$/.test(fx)&&+fx>0&&+fx<=10000000,'أدخل سعر صرف موجباً حتى 10,000,000 وبست منازل عشرية كحد أقصى.');
- guard(/^\d{1,4}(?:\.\d{1,2})?$/.test(rate)&&+rate<=1000,'أدخل نسبة بين 0 و1000 بمنزلتين عشريتين كحد أقصى.');
- guard(/^\d{1,6}$/.test(increment)&&+increment>=1&&+increment<=100000,'اختر وحدة تقريب صحيحة بين 1 و100,000 ل.س.');
+ guard(/^\d{1,8}(?:\.\d{1,6})?$/.test(fx)&&+fx>0&&+fx<=10000000,'يلزم إدخال سعر صرف موجب حتى 10,000,000 وبست منازل عشرية كحد أقصى.');
+ guard(/^\d{1,4}(?:\.\d{1,2})?$/.test(rate)&&+rate<=1000,'يلزم إدخال نسبة بين 0 و1000 بمنزلتين عشريتين كحد أقصى.');
+ guard(/^\d{1,6}$/.test(increment)&&+increment>=1&&+increment<=100000,'يلزم اختيار وحدة تقريب صحيحة بين 1 و100,000 ل.س.');
  const [r,scale]=ratio(rate),bps=Number(r*100n/scale),step=+increment;
  const parts=digits(form.quantities).split(/(?:\s*[,،]\s*|\s+)/);
- guard(parts.length<=30&&parts.every(x=>/^\d{1,4}$/.test(x)),'أدخل من كمية واحدة إلى 30 كمية، وافصل بينها بفاصلة أو مسافة.');
+ guard(parts.length<=30&&parts.every(x=>/^\d{1,4}$/.test(x)),'يلزم الإدخال من كمية واحدة إلى 30 كمية، والفصل بينها بفاصلة أو مسافة.');
  const quantities=parts.map(Number).sort((a,b)=>a-b);
- guard(new Set(quantities).size===quantities.length,'احذف الكميات المكررة.');
- guard(/^\d+(?:\.\d{1,12})?$/.test(unit)&&+unit>0,'حدّث الأسعار من المزوّد ثم أعد المحاولة.');
+ guard(new Set(quantities).size===quantities.length,'يلزم حذف الكميات المكررة.');
+ guard(/^\d+(?:\.\d{1,12})?$/.test(unit)&&+unit>0,'يلزم تحديث الأسعار من المزوّد ثم إعادة المحاولة.');
  guard(quantities[0]>=Math.max(product.min,1)&&quantities.at(-1)<=Math.min(product.max,5000),
-  'أدخل كميات صحيحة بين '+product.min+' و'+product.max+'.');
+  'إدخال كميات صحيحة بين '+product.min+' و'+product.max+'.');
  const [u,v]=ratio(unit),[f,g]=ratio(fx),den=v*g;
  const rows=quantities.map(quantity=>{
   const cost=Number((u*f*BigInt(quantity)*2n+den)/(den*2n));
   const quote=previewPrice(cost,bps,step,service);
-  guard(quote,'تعذّر تسعير الكمية '+quantity+'. تحقّق من سعر الصرف والتقريب حتى يغطي السعر الكلفة.');
+  guard(quote,'تعذّر تسعير الكمية '+quantity+'. يلزم التحقق من سعر الصرف والتقريب حتى يغطي السعر الكلفة.');
   return {quantity,cost,...quote,amount:face?quantity*face:null};
  });
  return {payload:{service,fx,bps,step,quantities,version:rule?.version??null,enabled:true,expected_price:unit,currency:currency??null,face_per_unit:face??null},rows};

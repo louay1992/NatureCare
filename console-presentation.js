@@ -54,7 +54,7 @@ export function navigation(routes, active, count, icon) {
         `<div id="nc-group-${n}" class="nc-links">${items
           .map(
             ([id, text, i]) =>
-              `<a href="/console#${E(id)}" class="nav-item ${id === active ? 'selected' : ''}" data-tip="${E(text)}" ${id === active ? 'aria-current="page"' : ''}>${icon(i)}<span>${E(id === 'home' ? 'نظرة اليوم' : text)}</span>${id === 'home' && count ? `<b>${N(count)}</b>` : ''}</a>`,
+              `<a href="/console#${E(id)}" class="nav-item ${id === active ? 'selected' : ''}" data-tip="${E(text)}" ${id === active ? 'aria-current="page"' : ''}>${icon(i)}<span>${E(text)}</span>${id === 'home' && count ? `<b>${N(count)}</b>` : ''}</a>`,
           )
           .join('')}</div>` +
         (label ? '' : favorites)
@@ -95,7 +95,7 @@ export function presentationForm(p, icon) {
       ['compact', 'عرض مضغوط'],
     ])}</fieldset>
     <label class="nc-motion"><input type="checkbox" name="motion" value="reduce" ${p.motion === 'reduce' ? 'checked' : ''}>تقليل الحركة</label>
-    <p>يُحترم إعداد تقليل الحركة في جهازك تلقائياً.</p>
+    <p>يُحترم إعداد تقليل الحركة في جهازك تلقائيًا.</p>
     <span role="alert" data-nc-save-error></span>
   </div>`
 }

@@ -24,7 +24,7 @@ function usageView(data) {
   ${data.attempts ? `<p class="ai-usage-note">
     توكنات الإدخال المخزّنة ${count(data.cached_tokens)}${data.failed ? ` · استدعاءات لم تكتمل ${count(data.failed)}` : ''}
     ${data.measured < data.attempts ? ` · استدعاءات بانتظار بيانات التكلفة أو تعذّر قياسها ${count(data.attempts - data.measured)}` : ''}
-  </p>` : '<p class="ai-usage-note">ما في استدعاءات مسجّلة بهالفترة.</p>'}
+  </p>` : '<p class="ai-usage-note">لا استدعاءات مسجّلة في هذه الفترة.</p>'}
   ${data.by_model.length ? `<ul class="ai-usage-models" aria-label="الاستهلاك حسب الموديل">${data.by_model.map(row =>
     `<li><div><b dir="ltr">${E(row.label)}</b><span>${counted(row.attempts, 'استدعاء')} · ${counted(row.input_tokens + row.output_tokens, 'توكن')}${row.web_searches ? ` · ${counted(row.web_searches, 'بحث')}` : ''}</span></div>
       <strong>${amount(row.estimated_usd)}</strong></li>`).join('')}</ul>` : ''}
@@ -68,7 +68,7 @@ export function createAdminAiSettings({ view, request, allowed, back }) {
   async function load({ model, period = previous, restoreFocus = '' } = {}) {
     if (active || !allowed()) return;
     const controller = active = new AbortController();
-    status.textContent = model ? 'عم ينحفظ اختيارك…' : 'عم نقرأ إعدادات الوكيل…';
+    status.textContent = model ? 'جارٍ حفظ الاختيار…' : 'جارٍ قراءة إعدادات الوكيل…';
     content.setAttribute('aria-busy', 'true');
     const free = working(model && content.querySelector('button[type="submit"]'));
     const controls = [...content.querySelectorAll('button, select')].filter(el => !el.disabled);
@@ -86,7 +86,7 @@ export function createAdminAiSettings({ view, request, allowed, back }) {
     } catch (error) {
       if (active !== controller || !allowed()) return;
       status.textContent = error?.code === 'invalid_model' ? 'الموديل المختار غير متاح.' :
-        model ? 'تعذّر حفظ الموديل. جرّب مرة تانية.' : 'تعذّرت قراءة الاستهلاك. جرّب مرة تانية.';
+        model ? 'تعذّر حفظ الموديل. يمكن إعادة المحاولة.' : 'تعذّرت قراءة الاستهلاك. يمكن إعادة المحاولة.';
       if (!data) content.innerHTML = `<button type="button" class="button secondary" data-ai-settings="refresh">${icon('arrows-clockwise')}إعادة المحاولة</button>`;
       else view.querySelector('#ai-usage-month').value = previous ? 'previous' : 'current';
       status.focus({ preventScroll: true });

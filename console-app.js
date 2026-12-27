@@ -187,7 +187,7 @@ function mountBackups(page){
   return;
  }
  if(backupLoad)return;
- page.innerHTML='<section class="panel empty" role="status">جارٍ تحميل مركز النسخ…</section>';
+ page.innerHTML='<section class="panel empty" role="status">جارٍ تحميل النسخ الاحتياطي…</section>';
  const loading=backupLoad=import('./console-backups.js');
  loading.then(({createBackupCenter})=>{
   if(backupLoad!==loading||!state.isOwner||state.route!=='backups')return;
@@ -195,7 +195,7 @@ function mountBackups(page){
   page.replaceChildren(backupCenter.root);
   void backupCenter.reload();
  }).catch(()=>{
-  if(backupLoad===loading){backupLoad=null;page.innerHTML=pageFailure(new Error('تعذّر تحميل مركز النسخ.'));}
+  if(backupLoad===loading){backupLoad=null;page.innerHTML=pageFailure(new Error('تعذّر تحميل النسخ الاحتياطي.'));}
  });
 }
 // A section only the owner opens asks for the identity when its button is pressed, never by itself: a card says what the
@@ -219,7 +219,7 @@ function ownerKnown(page){
 }
 async function askIdentity(ask){
  const mine=identity;let problem='';
- try{mine.known=await ask(text=>{problem=text;})===true;}catch(e){mine.failed=arabicError(e,'تعذّر التحقق من الهوية. أعد المحاولة.');}
+ try{mine.known=await ask(text=>{problem=text;})===true;}catch(e){mine.failed=arabicError(e,'تعذّر التحقق من الهوية. يمكن إعادة المحاولة.');}
  if(mine!==identity||state.route!==mine.route)return;
  const box=document.querySelector('[data-owner-card-error]');if(box)box.textContent=problem;
  if(mine.known||!mine.asked){mine.asked=true;render();}
@@ -289,7 +289,7 @@ const inventorySection=({model,field='page',offset='offset',rpc,params,size=()=>
  slice:(slice=>()=>slice)(pageSlice(model,field)),size,offset:()=>Number(model()[field]?.offset)||0,key:()=>JSON.stringify([rpc,params()]),total:page=>Number(page.total)||0,
  async read(){
   const asked=params(),[page,counts]=await Promise.all([backend.rpc(rpc,asked),inside()?backend.rpc('admin_inventory_warehouses'):null]);
-  if(!Array.isArray(page?.rows))throw Error('تعذر قراءة الصفحة من الخادم.');
+  if(!Array.isArray(page?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
   return {...inventoryRows(page),offset:asked.p_offset||0,extra:counts};
  },
  extra(counts){if(counts)state.stock.warehouses=counts;},first(){model()[offset]=0;void loadInventory({paging:1});},...section});
@@ -308,7 +308,7 @@ const inventorySections={
   slice:(slice=>()=>slice)({page:null,get result(){const rows=state.stock.warehouses;if(!rows)return null;if(this.page?.rows!==rows)this.page={rows,total:rows.length,offset:0};return this.page;},
    set result(page){this.page=page;state.stock.warehouses=page.rows;},get loading(){return state.stock.loading;}}),
   size:()=>Infinity,offset:()=>0,key:()=>'',total:page=>page.total,plain:()=>true,first(){},
-  async read(){const [rows,supply]=await Promise.all([backend.rpc('admin_inventory_warehouses'),backend.stockAttention()]);if(!Array.isArray(rows))throw Error('تعذر قراءة المستودعات.');return {rows,total:rows.length,offset:0,extra:supply};},
+  async read(){const [rows,supply]=await Promise.all([backend.rpc('admin_inventory_warehouses'),backend.stockAttention()]);if(!Array.isArray(rows))throw Error('تعذّر قراءة المستودعات.');return {rows,total:rows.length,offset:0,extra:supply};},
   extra(supply){if(supply)state.data.stockAttention=supply;}}};
 const thisWarehouse=signal=>signal.kind==='stock'&&(signal.id==null||signal.id===state.stock.warehouse);
 // The home page is many small reads (console-home-live.js): each answers with what it puts in the state. How often each
@@ -488,13 +488,13 @@ function clean(){
  state.coverageOptions=null;state.coverageError='';adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';
 }
 function loginView(message=''){
- root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console">${bloom()}<span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
+ root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console">${bloom()}<span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحبًا بعودتك</span><h2>دخول الإدارة</h2><p>يلزم استخدام حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
 async function readBrokerAccess(snapshot,ask=call=>call.catch(()=>null)){
  const profile=await ask(backend.rpc('telecom_access'));
  if(snapshot!==generation||authGate.blocked||profile?.active!==true||!profile.provider_id)return false;
  const grants=JSON.stringify([profile.provider_id,profile.allow_payments===true,profile.allow_phone===true]);
- if(state.user&&state.brokerGrants!==grants)throw Error('تغيّرت صلاحيات الوسيط. سجّل الدخول مجدداً.');
+ if(state.user&&state.brokerGrants!==grants)throw Error('تغيّرت صلاحيات الوسيط. يلزم تسجيل الدخول مجددًا.');
  state.brokerGrants=grants;state.partnerOnly=true;state.adsOnly=false;state.isOwner=false;state.routes=[];
  return true;
 }
@@ -511,14 +511,14 @@ async function verifyAccess(){
 async function readAccess(snapshot){
  // A session that could not be renewed would ask as a stranger and be refused as one.
  const signed=await client.auth.getSession();if(signed.error)throw signed.error;
- if(!signed.data?.session)throw Error('انتهت جلسة الدخول. سجّل الدخول من جديد.');
+ if(!signed.data?.session)throw Error('انتهت جلسة الدخول. يلزم تسجيل الدخول من جديد.');
  // A part of the check that got no answer is undefined: it decides nothing, and only what the others say by themselves counts.
  let unheard=null;const ask=call=>call.catch(error=>{if(!noAnswer(error))return null;unheard??=error;return undefined;});
  if(state.brokerGrants){
   if(await readBrokerAccess(snapshot,ask))return true;
   if(snapshot!==generation||authGate.blocked)return false;
   if(unheard)throw unheard;
-  throw Error('تعذّر تأكيد وصول وسيط الاتصالات. سجّل الدخول مجدداً.');
+  throw Error('تعذّر تأكيد وصول وسيط الاتصالات. يلزم تسجيل الدخول مجددًا.');
  }
  const [subscription,access]=await Promise.all([backend.rpc('subscription_access').catch(error=>({failed:error})),ask(backend.rpc('my_access'))]);
  if(snapshot!==generation||authGate.blocked)return false;
@@ -528,7 +528,7 @@ async function readAccess(snapshot){
   if(await readBrokerAccess(snapshot,ask))return true;
   if(snapshot!==generation||authGate.blocked)return false;
   if(unheard)throw unheard;
-  throw Error('تعذّر تأكيد وصول وسيط الاتصالات. تحقّق من التفعيل أو تواصل مع المالك.');
+  throw Error('تعذّر تأكيد وصول وسيط الاتصالات. يلزم التحقق من التفعيل أو التواصل مع المالك.');
  }
  if(subscription?.failed||!access||access.role==='none'){
   // An ads funding agency's representative is not a NatureCare administrator: the server answers its own space only.
@@ -536,7 +536,7 @@ async function readAccess(snapshot){
   if(snapshot!==generation||authGate.blocked)return false;
   if(unheard&&partner===undefined&&state.partnerOnly)throw unheard;
   if(partner?.partner){
-   if(state.user&&!state.partnerOnly)throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
+   if(state.user&&!state.partnerOnly)throw Error('تغيّرت صلاحيات الحساب. يلزم تسجيل الدخول مجددًا لتظهر صلاحياتك الحالية.');
    state.partnerOnly=true;state.adsOnly=false;state.isOwner=false;state.routes=[];return true;
   }
   if(await readBrokerAccess(snapshot,ask))return true;
@@ -544,8 +544,8 @@ async function readAccess(snapshot){
   if(unheard&&!state.user)throw unheard;
   if(subscription?.failed)throw subscription.failed;
  }
- if(state.partnerOnly)throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
- if(subscription?.schema!==1||subscription.allowed!==true)throw Error(subscription?.reason==='maintenance'?'النظام متوقف مؤقتاً للصيانة.':'الاشتراك غير متاح. راجع مالك النظام ثم أعد تسجيل الدخول.');
+ if(state.partnerOnly)throw Error('تغيّرت صلاحيات الحساب. يلزم تسجيل الدخول مجددًا لتظهر صلاحياتك الحالية.');
+ if(subscription?.schema!==1||subscription.allowed!==true)throw Error(subscription?.reason==='maintenance'?'النظام متوقف مؤقتًا للصيانة.':'الاشتراك غير متاح. يلزم مراجعة مالك النظام ثم إعادة تسجيل الدخول.');
  const isOwner=access?.role==='full'&&access.is_owner===true;
  const sections=sectionPermissions(access?.perms);
  const scoped=access?.role==='staff'&&sections.size>0;
@@ -562,12 +562,12 @@ async function readAccess(snapshot){
  if(state.user&&(scoped||state.scoped)&&grants!==state.grants){
   clean();void boot();return false;
  }
- if(state.user&&(Boolean(state.adsOnly)!==adsOnly||Boolean(state.isOwner)!==isOwner))throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
+ if(state.user&&(Boolean(state.adsOnly)!==adsOnly||Boolean(state.isOwner)!==isOwner))throw Error('تغيّرت صلاحيات الحساب. يلزم تسجيل الدخول مجددًا لتظهر صلاحياتك الحالية.');
  state.adsOnly=adsOnly;state.isOwner=isOwner;state.scoped=scoped;state.permissions=sections;state.grants=grants;
  state.adminAi=access?.role==='full'&&adminAiEnabled;
  state.routes=scoped?ROUTES.filter(([id])=>sections.has(sectionOf(id))):adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):isOwner?ownerRoutes:fullRoutes;
  clearTimeout(accessTimer);
- if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>{clean();loginView('انتهت مدة الوصول. اتصل بالإنترنت وسجّل الدخول بعد التجديد.');},Math.min(remaining,2147483647));}
+ if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>{clean();loginView('انتهت مدة الوصول. يلزم الاتصال بالإنترنت وتسجيل الدخول بعد التجديد.');},Math.min(remaining,2147483647));}
  return true;
 }
 // The login page stands there only because nobody answered: the console opens by itself once somebody does (recheckAccess).
@@ -606,7 +606,7 @@ async function boot(){
    }
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
    state.route=routeFromHash(location.hash||('#'+preferredRoute(preferenceKey,state.routes||ROUTES)));if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
- }catch(e){if(snapshot===generation){clean();loginView(arabicError(e,'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.'));if(noAnswer(e)){unopened=true;access.lost();}else newOrders.forget();}}
+ }catch(e){if(snapshot===generation){clean();loginView(arabicError(e,'تعذّر التحقق من الدخول. يلزم التحقق من الإنترنت ثم إعادة المحاولة.'));if(noAnswer(e)){unopened=true;access.lost();}else newOrders.forget();}}
 }
 function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='intros')mountIntros(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon,leaveGuard});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
 async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>{newOrders.forget();return backend.kept.erase();},lock:()=>{clean();loginView();},reload:()=>location.reload()});}
@@ -614,7 +614,7 @@ function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
 function homeChanged({still=false}={}){if(state.route==='home'){syncAttention(state,{still});paintHomeFaults(state);}paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});}
 // A section that fails to draw shows its own error; the session and the rest of the console stay usable.
-function pageFailure(e){return `<section class="panel page-failure" role="alert"><span class="round-icon red">${icon('warning-circle')}</span><div><h2>تعذّر عرض هذا القسم</h2><p>بقية اللوحة تعمل كالمعتاد. أعد المحاولة، وإن تكرر الخطأ فأرسل التفاصيل التقنية إلى الدعم.</p><div class="button-row">${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}${button('مساحة العمل','route','home','secondary')}</div><details><summary>التفاصيل التقنية</summary><code dir="ltr">${E(e?.message||String(e))}</code></details></div></section>`;}
+function pageFailure(e){return `<section class="panel page-failure" role="alert"><span class="round-icon red">${icon('warning-circle')}</span><div><h2>تعذّر عرض هذا القسم</h2><p>بقية اللوحة تعمل كالمعتاد. يمكن إعادة المحاولة، وإن تكرر الخطأ يلزم إرسال التفاصيل التقنية إلى الدعم.</p><div class="button-row">${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}${button('الرئيسية','route','home','secondary')}</div><details><summary>التفاصيل التقنية</summary><code dir="ltr">${E(e?.message||String(e))}</code></details></div></section>`;}
 function paintHomeBadge(){
  const homeLink=document.querySelector('.nav-item[href$="#home"]');
  if(!homeLink)return;
@@ -631,7 +631,7 @@ async function readPendingInvoices(offset){
   offset=Math.max(0,Math.floor((result.total-1)/PENDING_INVOICE_PAGE_SIZE)*PENDING_INVOICE_PAGE_SIZE);
   result=await backend.pendingCaptainInvoices(offset);
  }
- if(!Number.isSafeInteger(result?.total)||result.total<0||!Array.isArray(result.rows))throw Error('تعذر قراءة الفواتير.');
+ if(!Number.isSafeInteger(result?.total)||result.total<0||!Array.isArray(result.rows))throw Error('تعذّر قراءة الفواتير.');
  return {...result,offset};
 }
 async function loadPendingCaptainInvoices({offset=state.pendingInvoices?.offset||0}={}){
@@ -771,7 +771,7 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
   const [directoryResult]=await Promise.all([directory,readDirectory&&inventoryRoute()?loadInventory({overview:true}):null]);
   if(directoryResult&&snapshot===generation&&route===state.route)throw directoryResult.error;
  }
- catch(e){if(snapshot===generation)state.error=arabicError(e,'تعذر الاتصال. حاول مجدداً.');}
+ catch(e){if(snapshot===generation)state.error=arabicError(e,'تعذّر الاتصال. يمكن إعادة المحاولة.');}
  finally{if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();repaintCaptainAccount();}}
 }
 let coverageRead = 0;
@@ -803,7 +803,7 @@ async function loadTeamDirectories(data){
   results.forEach((result,index)=>{
    const source=sources[index],dir=result.value;
    if(result.status==='fulfilled'&&Array.isArray(dir?.accounts)&&Array.isArray(dir?.teams))data.teamDirectories[source]=dir;
-   else data.teamDirectoryErrors[source]='تعذر تحميل حسابات '+(source==='live'?'التشغيل':'التدريب')+'. أعد التحديث.';
+   else data.teamDirectoryErrors[source]='تعذّر تحميل حسابات '+(source==='live'?'التشغيل':'التدريب')+'. يمكن إعادة التحديث.';
   });
  })();
  try{await data.teamDirectoryRequest;}finally{delete data.teamDirectoryRequest;}
@@ -814,7 +814,7 @@ let paymentStatsRead=0;
 async function loadPaymentStats(){
  const p=state.paymentStats,read=++paymentStatsRead,snapshot=generation;p.loading=true;p.error='';
  try{const r=await backend.rpc('admin_payment_breakdown',{p_from:null,p_to:null});if(read===paymentStatsRead&&snapshot===generation)p.result=r;}
- catch(e){if(read===paymentStatsRead&&snapshot===generation){p.result=null;p.error=missingFunction(e)?'':arabicError(e,'تعذّر تحميل طرق الدفع. أعد المحاولة.');}}
+ catch(e){if(read===paymentStatsRead&&snapshot===generation){p.result=null;p.error=missingFunction(e)?'':arabicError(e,'تعذّر تحميل طرق الدفع. يمكن إعادة المحاولة.');}}
  finally{if(read===paymentStatsRead&&snapshot===generation){p.loading=false;if(state.route==='finance')render();}}
 }
 function applyDirectoryView(route,filters){
@@ -859,7 +859,7 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
  // A section's own window goes with it, unless it is still saving.
  if(route!==prev)for(const d of document.querySelectorAll('.ads-dialog[open],.ex-dialog[open],#exchange-desk[open],.nc-view-dialog[open],.ncdm-editor[open]'))if(!d.matches('[aria-busy=true],:has(form[aria-busy=true])'))d.close();
  if(prev==='downloads'&&route!==prev){
-  if(downloadStudio?.dirty)notify('تعديلات صفحة التحميل محفوظة مؤقتاً في هذه الجلسة. عُد للمحرّر لحفظ المسودة.',{kind:'info'});
+  if(downloadStudio?.dirty)notify('تعديلات صفحة التحميل محفوظة مؤقتًا في هذه الجلسة. يلزم العودة للمحرّر لحفظ المسودة.',{kind:'info'});
   else clearDownloads();
  }
  if(prev==='intros')leaveIntros();
@@ -920,9 +920,9 @@ async function loadPickups(){
  try{
   const f=state.route==='pickups'?state.filters:{};
   const result=await backend.pickups({captain:f.captain,province:f.province,status:f.status});
-  if(!result||!Array.isArray(result.requests)||!Array.isArray(result.captains)||!Array.isArray(result.provinces))throw Error('تعذر قراءة طلبات القبض.');
+  if(!result||!Array.isArray(result.requests)||!Array.isArray(result.captains)||!Array.isArray(result.provinces))throw Error('تعذّر قراءة طلبات القبض.');
   if(read===pickupsRead&&session===generation)state.pickups.result=result;
- }catch(e){if(read===pickupsRead&&session===generation)state.pickups.error=arabicError(e,'تعذر تحميل طلبات القبض.');}
+ }catch(e){if(read===pickupsRead&&session===generation)state.pickups.error=arabicError(e,'تعذّر تحميل طلبات القبض.');}
  finally{if(read===pickupsRead&&session===generation){state.pickups.loading=false;if(state.route==='pickups')render();}}
 }
 function showPickup(id){
@@ -953,9 +953,9 @@ const STEP_AWAY=new Set(['order','edit','product','user-details','team-details',
 const NEEDS_DATA=new Set(['assign','order-act','price-decide','order-edit-decide','earn-wd','order-new','order-quote','order-gift','transfer-new','transfer-low','export-inventory','replace-editor']);
 const NEEDS_TURN=new Set([...NEEDS_DATA,'close','directory-profile','transfer-view','invoice-view','admin-ai-open','app-logos','ambience','sales-programme','goal-wizard','marketer-home-cards','supply-action','orders-export','exchanges','offer-new','offer-open','cth-new','cth-open','collection-delete','cat-one','cat-launch','cat-gallery-plans','cat-price-guidance','cat-marketer-tiers','cat-rankings']);
 function held(data=true){
- if(busy){notify('تجري عملية أخرى الآن. أعد المحاولة بعد اكتمالها.',{kind:'info',key:'held'});return true;}
+ if(busy){notify('تجري عملية أخرى الآن. يمكن إعادة المحاولة بعد اكتمالها.',{kind:'info',key:'held'});return true;}
  if(!data||!state.error)return false;
- notify('لم يكتمل آخر تحديث. يلزم تحديث البيانات أولاً.',{kind:'error',key:'held',action:{label:'إعادة المحاولة',async run(){
+ notify('لم يكتمل آخر تحديث. يلزم تحديث البيانات أولًا.',{kind:'error',key:'held',action:{label:'إعادة المحاولة',async run(){
   const session=generation;await refresh();
   if(session===generation&&!state.loading&&!held())notify('حُدّثت البيانات. يمكن المتابعة.',{key:'held'});
  }}});
@@ -985,14 +985,14 @@ document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-row-
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('details.popover[open]'),over=[...document.querySelectorAll('dialog:modal')].at(-1);if(d){if(!over||over.contains(d))e.preventDefault();d.open=false;state.orders.popover=null;state.catalogue.popover=null;d.querySelector('summary')?.focus();}});
 async function searchMembers(q,box){
  if(!box)return;const read=++memberRead;
- if(q.length<2){box.innerHTML='<p class="muted">اكتب حرفين على الأقل.</p>';return;}
+ if(q.length<2){box.innerHTML='<p class="muted">يلزم كتابة حرفين على الأقل.</p>';return;}
  box.innerHTML='<p class="muted" role="status">جارٍ البحث…</p>';
  try{
   const found=await backend.users('marketer',q,0,10);if(read!==memberRead||!box.isConnected)return;
   const current=state.data.orderEdit?.member_id;
   const rows=(found?.rows||[]).filter(r=>r.status==='approved'&&r.team&&r.id!==current);
   box.innerHTML=rows.map(r=>`<label class="check-field member-option"><input type="radio" name="member_id" value="${E(r.id)}" required><span><b>${E(r.name)}</b> · <bdi>${E(r.phone)}</bdi><small>فريق ${E(r.team)} · ${E(r.team_code)}${r.supervisor?' · المشرفة '+E(r.supervisor):''}</small></span></label>`).join('')||'<p class="muted">لا توجد مسوّقة معتمدة مطابقة.</p>';
- }catch(e){if(read===memberRead&&box.isConnected)box.innerHTML=`<p class="form-error">${E(arabicError(e,'تعذر البحث.'))}</p>`;}
+ }catch(e){if(read===memberRead&&box.isConnected)box.innerHTML=`<p class="form-error">${E(arabicError(e,'تعذّر البحث.'))}</p>`;}
 }
 function paintOrders(){
  if(state.route!=='orders')return;
@@ -1014,7 +1014,7 @@ async function loadOrders({paging=null}={}){
   let result=await backend.orders(serverFilters(o.filters),o.offset,size);
   if(current()&&Array.isArray(result?.rows)&&!result.rows.length&&o.offset>0&&Number(result.total)>0){o.offset=lastOffset(result.total,size);result=await backend.orders(serverFilters(o.filters),o.offset,size);}
   if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;}
- }catch(e){if(current()){const message=arabicError(e,'تعذر تحميل الطلبات. أعد المحاولة.');if(o.result){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else o.error=message;}}
+ }catch(e){if(current()){const message=arabicError(e,'تعذّر تحميل الطلبات. يمكن إعادة المحاولة.');if(o.result){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else o.error=message;}}
  finally{if(current()){const moved=paging&&!o.failed;o.loading=false;o.paging=null;paintOrders();if(moved)revealPaged($('page')?.querySelector('.orders-panel .paged'));}}
 }
 // A pager press: «السابق»/«التالي» step from the page still loading when she presses again, so quick presses go on.
@@ -1050,8 +1050,8 @@ async function exportOrders(){
   const bytes=await excelReport('orders',data,f,labels,state.orders.leaders);
   if(!current())return;
   download(bytes,'طلبات-NatureCare-'+dayKey()+'.xlsx');
-  notify(data.truncated?'صُدّر أحدث '+counted(data.orders.length,'طلب','',{after:true})+' من '+data.total+'؛ ضيّق الفلاتر لتصدير الباقي.':'صُدّر '+counted(data.orders.length,'طلب')+' مع بنودها.',{kind:data.truncated?'info':'success',key:'orders-export'});
- }catch(e){if(current())notify(arabicError(e,'تعذّر التصدير. أعد المحاولة.'),{kind:'error',key:'orders-export'});}finally{if(session===generation)busy=false;}
+  notify(data.truncated?'صُدّر أحدث '+counted(data.orders.length,'طلب','',{after:true})+' من '+data.total+'؛ يلزم تضييق الفلاتر لتصدير الباقي.':'صُدّر '+counted(data.orders.length,'طلب')+' مع بنودها.',{kind:data.truncated?'info':'success',key:'orders-export'});
+ }catch(e){if(current())notify(arabicError(e,'تعذّر التصدير. يمكن إعادة المحاولة.'),{kind:'error',key:'orders-export'});}finally{if(session===generation)busy=false;}
 }
 const importOpen=()=>importer&&sheet.open&&importer.modal===modalGeneration;
 function paintImport(){
@@ -1092,7 +1092,7 @@ async function readImportFile(file){
   Object.assign(importer,{orders,stage:'preview',error:'',results:{},progress:0,signature,offset:0});
   // Draw in the next task, apart from checking 5,000 lines.
   await new Promise(resolve=>setTimeout(resolve,0));
- }catch(e){Object.assign(importer,{orders:[],stage:'choose',error:arabicError(e,'تعذر قراءة الملف.'),offset:0});}
+ }catch(e){Object.assign(importer,{orders:[],stage:'choose',error:arabicError(e,'تعذّر قراءة الملف.'),offset:0});}
  paintImport();
 }
 async function runImport(){
@@ -1111,7 +1111,7 @@ async function runImport(){
     const quote=await backend.quoteAdminOrder(draft);
     await backend.submitAdminOrder(await importRequestId(importer.signature,o.ref),quote.revision,draft);
     importer.results[o.ref]={ok:true};
-   }catch(e){importer.results[o.ref]={error:arabicError(e,'تعذر')};}
+   }catch(e){importer.results[o.ref]={error:arabicError(e,'تعذّر')};}
    importer.progress++;paintImportProgress(o);
   }
  }finally{busy=false;if(importer){importer.stage='done';paintImportProgress();}}
@@ -1122,7 +1122,7 @@ let auditRead=0,auditTimer;
 async function loadAudit(){
  const a=state.audit,read=++auditRead,snapshot=generation;a.loading=true;a.error='';
  try{const r=await backend.audit(Object.fromEntries(Object.entries(a.filters).filter(([,v])=>v)),a.offset);if(read===auditRead&&snapshot===generation)a.result=r&&Array.isArray(r.rows)?r:{total:0,offset:0,rows:[],kinds:[]};}
- catch(e){if(read===auditRead&&snapshot===generation)a.error=arabicError(e,'تعذر تحميل السجل.');}
+ catch(e){if(read===auditRead&&snapshot===generation)a.error=arabicError(e,'تعذّر تحميل السجل.');}
  finally{if(read===auditRead&&snapshot===generation){a.loading=false;if(state.route==='activity'){const active=document.activeElement,key=active?.dataset?.auditFilter;render();if(key)document.querySelector('[data-audit-filter="'+key+'"]')?.focus({preventScroll:true});}}}
 }
 // ---- Catalogue centre ----
@@ -1144,7 +1144,7 @@ async function loadCatalogue(inquiries){
  // The cost report on screen is read again with the catalogue (a refresh, an offer saved or changed).
  if(c.tab==='offers'&&c.offerView==='report')void loadOfferReport();
  try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation){c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};if(c.availability)c.data.availability=c.availability;if(state.scoped&&state.route==='catalogue')state.data.products=c.data.products;}}
- catch(e){if(read===catalogueRead&&snapshot===generation)c.error=arabicError(e,'تعذر تحميل الكتالوج.');}
+ catch(e){if(read===catalogueRead&&snapshot===generation)c.error=arabicError(e,'تعذّر تحميل المنتجات والأصناف.');}
  finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();c.rankPulse=false;}
   if(read===catalogueRead||snapshot!==generation)for(const done of catalogueWaiters.splice(0))done();}
 }
@@ -1267,11 +1267,11 @@ async function openGalleryPlans(trigger){
    try{
     const saved=await backend.rpc('admin_save_pricing_plan',{p});
     if(session!==generation||!form.isConnected)return;
-    if(saved?.revision!==p.revision+1)throw Error('تحقق من نسخة الخطط');
-    dirty=false;sheet.close();notify('حُفظت الخطة. تظهر عند فتح التسعير مجدداً.');
+    if(saved?.revision!==p.revision+1)throw Error('التحقق من نسخة الخطط');
+    dirty=false;sheet.close();notify('حُفظت الخطة. تظهر عند فتح التسعير مجددًا.');
    }finally{if(session===generation)busy=false;}
   });
- }catch{if(session===generation&&state.route==='catalogue')notify('تعذّر تحميل خطط التسعير. أعد المحاولة.',{kind:'error'});}
+ }catch{if(session===generation&&state.route==='catalogue')notify('تعذّر تحميل خطط التسعير. يمكن إعادة المحاولة.',{kind:'error'});}
  finally{if(session===generation)busy=false;}
 }
 function openPriceGuidance(trigger){
@@ -1283,12 +1283,12 @@ function openPriceGuidance(trigger){
  openSheet(guidanceSheet(rule,write));
  const form=$('guidance-form');
  bindGuidance(form,rule,write,data.products,state.data.categories,()=>{dirty=true;},async payload=>{
-  if(busy||!canEdit('catalogue')||snapshot!==generation||state.route!=='catalogue')throw Error('تحقّق من صلاحية تعديل الكتالوج.');
+  if(busy||!canEdit('catalogue')||snapshot!==generation||state.route!=='catalogue')throw Error('يلزم التحقق من صلاحية تعديل المنتجات والأصناف.');
   busy=true;
   try{
    const saved=await backend.rpc('admin_save_price_guidance',{p:payload});
    if(snapshot!==generation)return;
-   if(saved?.revision!==payload.revision+1)throw Error('حدّث الكتالوج للتحقق من النسخة المحفوظة.');
+   if(saved?.revision!==payload.revision+1)throw Error('يلزم تحديث الكتالوج للتحقق من النسخة المحفوظة.');
    if(state.catalogue.data)state.catalogue.data.price_guidance=saved;
    if(form.isConnected&&sheet.open){dirty=false;sheet.close();}
    notify('حُفظت قواعد التسعير. تظهر للبائعة مع تحديث الكتالوج.');
@@ -1306,12 +1306,12 @@ function openMarketerTiers(trigger){
  openSheet(tiersSheet(rule,write,state.catalogue.data.products));
  const form=$('tiers-form');
  bindTiers(form,rule,write,()=>{dirty=true;},async payload=>{
-  if(busy||!canEdit('catalogue')||snapshot!==generation||state.route!=='catalogue')throw Error('تحقّق من صلاحية تعديل الكتالوج.');
+  if(busy||!canEdit('catalogue')||snapshot!==generation||state.route!=='catalogue')throw Error('يلزم التحقق من صلاحية تعديل المنتجات والأصناف.');
   busy=true;
   try{
    const saved=await backend.rpc('admin_save_marketer_tiers',{p:payload});
    if(snapshot!==generation)return;
-   if(saved?.revision!==payload.revision+1)throw Error('حدّث الكتالوج للتحقق من النسخة المحفوظة.');
+   if(saved?.revision!==payload.revision+1)throw Error('يلزم تحديث الكتالوج للتحقق من النسخة المحفوظة.');
    if(state.catalogue.data)state.catalogue.data.marketer_tiers=saved;
    if(form.isConnected&&sheet.open){dirty=false;sheet.close();}
    notify(saved.enabled?'حُفظت الشرائح للتسعير الجديد.':'حُفظت نسب المنتجات كطريقة للتسعير.');
@@ -1344,7 +1344,7 @@ async function saveRankings(form){
   notify('حُفظ إعداد التصنيفات. تتبعه شارات الكتالوج الآن، وتطبيق المسوّقة عند تحديث كتالوجه.');
   c.rankPulse=true;paintCatalogue();void loadCatalogue();
  }catch(e){
-  if(snapshot===generation&&form.isConnected){const message=arabicError(e,'تعذّر الحفظ. بقيت قيمك كما هي؛ أعد المحاولة.');showRankingsProblem(form,rankingsField(message),message);}
+  if(snapshot===generation&&form.isConnected){const message=arabicError(e,'تعذّر الحفظ. بقيت قيمك كما هي؛ يمكن إعادة المحاولة.');showRankingsProblem(form,rankingsField(message),message);}
  }finally{
   if(snapshot===generation&&!saved){busy=false;if(form.isConnected){form.setAttribute('aria-busy','false');submit.disabled=false;submit.innerHTML=original;inputs.forEach(i=>i.readOnly=false);}}
  }
@@ -1362,7 +1362,7 @@ async function loadOffers(){
   o.list=sortOffers(list);o.provinces=list.provinces||o.provinces||[];o.error='';
  }catch(e){
   if(read!==offersRead||snapshot!==generation)return;
-  o.error=arabicError(e,'تعذّر تحميل العروض. أعد المحاولة.');
+  o.error=arabicError(e,'تعذّر تحميل العروض. يمكن إعادة المحاولة.');
   // A refresh that fails keeps the list on screen and says so once.
   if(o.list&&state.route==='catalogue'&&state.catalogue.tab==='offers')notify('تعذّر تحديث العروض؛ المعروض آخر ما وصل. '+o.error,{kind:'error'});
  }finally{
@@ -1422,13 +1422,13 @@ async function loadThresholds(){
  const t=state.catalogue.thresholds,snapshot=generation;
  t.loading=true;t.error='';
  try{const list=await backend.customerThresholds();if(snapshot!==generation)return;t.list=list;}
- catch(e){if(snapshot===generation)t.error=arabicError(e,'تعذّر قراءة العتبات. أعد المحاولة.');}
+ catch(e){if(snapshot===generation)t.error=arabicError(e,'تعذّر قراءة العتبات. يمكن إعادة المحاولة.');}
  finally{if(snapshot===generation){t.loading=false;if(state.route==='catalogue')paintCatalogue();}}
 }
 function openThreshold(id){
  if(busy)return;
  const t=state.catalogue.thresholds,item=id?t.list?.find(x=>x.id===id):null;
- if(id&&!item){notify('هذه العتبة لم تعد في القائمة. حدّث القائمة.',{kind:'info'});return;}
+ if(id&&!item){notify('هذه العتبة لم تعد في القائمة. يلزم تحديث القائمة.',{kind:'info'});return;}
  closePopovers();editor=null;dirty=false;
  openSheet(thresholdForm(item,canEdit()),{record:{kind:'threshold',id:id||'new'}});
 }
@@ -1447,7 +1447,7 @@ async function saveThreshold(form){
   t.list=[...(t.list||[]).filter(x=>x.id!==saved.id),saved].sort((a,b)=>(b.active-a.active)||(a.min_total-b.min_total));
   dirty=false;busy=false;sheet.close();paintCatalogue();
   notify(`حُفظت العتبة «${saved.title}».`);
- }catch(e){if(snapshot===generation){restore();showThresholdProblem(form,'',arabicError(e,'تعذّر حفظ العتبة. بقيت قيمك كما هي؛ أعد المحاولة.'));}}
+ }catch(e){if(snapshot===generation){restore();showThresholdProblem(form,'',arabicError(e,'تعذّر حفظ العتبة. بقيت قيمك كما هي؛ يمكن إعادة المحاولة.'));}}
 }
 async function thresholdAction(id,action,control){
  if(busy||!canEdit())return;
@@ -1455,7 +1455,7 @@ async function thresholdAction(id,action,control){
  let r;
  // A refused delete stays in its question.
  if(gone&&!(r=await ask({title:`حذف عتبة «${x?.title||'بلا اسم'}»؟`,description:`لا تُطبَّق على الطلبات الجديدة${x?` من ${money(x.min_total)} فما فوق`:''}. الطلبات التي أخذتها تبقى كما هي.`,label:'حذف العتبة',tone:'danger',busy:'جارٍ الحذف…',
-  failure:'تعذّر حذف العتبة. أعد المحاولة.',run:holding(()=>backend.customerThresholdAction(id,action))})))return;
+  failure:'تعذّر حذف العتبة. يمكن إعادة المحاولة.',run:holding(()=>backend.customerThresholdAction(id,action))})))return;
  busy=true;
  try{
   r=gone?r.result:await withBusy(control,()=>backend.customerThresholdAction(id,action),action==='pause'?'جارٍ الإيقاف…':'جارٍ الاستئناف…');
@@ -1463,7 +1463,7 @@ async function thresholdAction(id,action,control){
   t.list=action==='delete'?(t.list||[]).filter(x=>x.id!==id):(t.list||[]).map(x=>x.id===id?r:x);t.saved=action==='delete'?null:{id,at:performance.now()};
   paintCatalogue();
   notify(action==='delete'?'حُذفت العتبة.':action==='pause'?'أُوقفت العتبة: لا تُطبَّق على الطلبات الجديدة.':'استُؤنفت العتبة.');
- }catch(e){if(snapshot===generation)failed(e.message?.replace(/^THRESHOLD:\s*/,''),'تعذّرت العملية على العتبة. أعد المحاولة.');}
+ }catch(e){if(snapshot===generation)failed(e.message?.replace(/^THRESHOLD:\s*/,''),'تعذّرت العملية على العتبة. يمكن إعادة المحاولة.');}
  finally{busy=false;}
 }
 // A period, the delivered switch or a custom day changed (data-ofr inputs, drawn in the bar and in the phones' sheet).
@@ -1494,7 +1494,7 @@ async function openOffer(id){
  const c=state.catalogue,offer=id?c.offers.list?.find(x=>x.id===id):null;
  if(snapshot!==generation||state.route!=='catalogue')return;
  // The report also lists offers deleted after use (the order lines keep their stamp): those cannot open.
- if(id&&!offer){notify(c.offers.error?'تعذّر فتح العرض: لم تصل قائمة العروض. أعد المحاولة.':'هذا العرض لم يعد في قائمة العروض: حُذف بعد استخدامه، وتبقى أرقامه في التقرير.',{kind:c.offers.error?'error':'info'});return;}
+ if(id&&!offer){notify(c.offers.error?'تعذّر فتح العرض: لم تصل قائمة العروض. يمكن إعادة المحاولة.':'هذا العرض لم يعد في قائمة العروض: حُذف بعد استخدامه، وتبقى أرقامه في التقرير.',{kind:c.offers.error?'error':'info'});return;}
  // Closing returns to the row it came from: a menu's button, or the offer's title when the row itself was clicked.
  const menu=document.activeElement?.closest?.('details.popover')?.querySelector('summary');
  closePopovers();
@@ -1555,7 +1555,7 @@ function revealOffer(id){
  setTimeout(()=>{const row=[...document.querySelectorAll(`#page [data-offer-row="${CSS.escape(id)}"]`)].find(el=>el.getClientRects().length);row?.scrollIntoView({block:'nearest',behavior:calm()?'instant':'smooth'});},60);
 }
 // What a live offer now does, by kind and channel (offerEffect, offerWhere: a tier proposes its gift or applies its benefits).
-const OFFER_SAVED={active:(t,o)=>`حُفظ العرض «${t}» وهو فعّال الآن؛ ${offerEffect(o)} ${offerWhere(o)}.`,scheduled:t=>`حُفظ العرض «${t}» مجدولاً؛ يبدأ في موعده.`,
+const OFFER_SAVED={active:(t,o)=>`حُفظ العرض «${t}» وهو فعّال الآن؛ ${offerEffect(o)} ${offerWhere(o)}.`,scheduled:t=>`حُفظ العرض «${t}» مجدولًا؛ يبدأ في موعده.`,
  draft:t=>`حُفظ العرض «${t}» مسودة؛ لا يراه أحد حتى تفعّله.`,ended:t=>`حُفظ العرض «${t}»؛ موعده مضى فلن يظهر لأحد.`};
 async function saveOffer(form){
  if(busy||!canEdit())return;
@@ -1579,7 +1579,7 @@ async function saveOffer(form){
   revealOffer(result.id);
   void loadCatalogue();
  }catch(e){
-  if(snapshot===generation){restore();if(form.isConnected){const message=arabicError(e,'تعذّر حفظ العرض. بقيت قيمك كما هي؛ أعد المحاولة.');showOfferProblem(form,offerField(message),message);}}
+  if(snapshot===generation){restore();if(form.isConnected){const message=arabicError(e,'تعذّر حفظ العرض. بقيت قيمك كما هي؛ يمكن إعادة المحاولة.');showOfferProblem(form,offerField(message),message);}}
  }finally{
   if(snapshot===generation&&!saved&&busy)restore();
  }
@@ -1600,10 +1600,10 @@ async function offerQueue(id,dir){
   o.list=sortOffers(list);o.provinces=list.provinces||o.provinces;busy=false;paintCatalogue();
   findByKey({action:'offer-open',value:id})?.focus({preventScroll:true});revealOffer(id);
   const now=o.list.find(x=>x.id===id);
-  notify(`«${title}» صار ${to?`في المكان ${to+1}`:'الأول'} في طابور عرض اليوم${now?.status==='scheduled'?'؛ يبدأ في يومه الجديد تلقائياً':''}.`);
+  notify(`«${title}» صار ${to?`في المكان ${to+1}`:'الأول'} في طابور عرض اليوم${now?.status==='scheduled'?'؛ يبدأ في يومه الجديد تلقائيًا':''}.`);
  }catch(e){
   if(snapshot!==generation)return;
-  busy=false;paintCatalogue();failed(e,'تعذّر ترتيب طابور عرض اليوم. حدّث القائمة وأعد المحاولة.');
+  busy=false;paintCatalogue();failed(e,'تعذّر ترتيب طابور عرض اليوم. يلزم تحديث القائمة وإعادة المحاولة.');
  }
 }
 async function offerAct(action,id,control){
@@ -1611,9 +1611,9 @@ async function offerAct(action,id,control){
  const menu=document.querySelector(`#page details.popover[open][data-popover$="-${CSS.escape(id)}"] summary`);
  closePopovers();
  const freeOffer=offer.kind==='bundle'||offer.kind==='gift'||offer.kind==='basket',gifts=offerGiven(offer),where=offerWhere(offer);
- const failure='تعذّرت العملية على العرض. حدّث القائمة وأعد المحاولة.',send=()=>backend.offerAction(id,action),snapshot=generation;
- const question=action==='end'?{title:`إنهاء العرض «${offer.title}» الآن؟`,description:`${freeOffer?`تتوقف ${gifts}`:'تعود الأسعار العادية'} فوراً ${where}. يبقى أثره في الطلبات والتقارير، ويمكن نسخه لاحقاً.`,label:'إنهاء العرض',busy:'جارٍ الإنهاء…'}
-  :action==='delete'?{title:`حذف العرض «${offer.title}»؟`,description:'لم يُستخدم في أي طلب، فيُحذف نهائياً ولا يمكن استرجاعه.',label:'حذف العرض',busy:'جارٍ الحذف…'}:null;
+ const failure='تعذّرت العملية على العرض. يلزم تحديث القائمة وإعادة المحاولة.',send=()=>backend.offerAction(id,action),snapshot=generation;
+ const question=action==='end'?{title:`إنهاء العرض «${offer.title}» الآن؟`,description:`${freeOffer?`تتوقف ${gifts}`:'تعود الأسعار العادية'} فورًا ${where}. يبقى أثره في الطلبات والتقارير، ويمكن نسخه لاحقًا.`,label:'إنهاء العرض',busy:'جارٍ الإنهاء…'}
+  :action==='delete'?{title:`حذف العرض «${offer.title}»؟`,description:'لم يُستخدم في أي طلب، فيُحذف نهائيًا ولا يمكن استرجاعه.',label:'حذف العرض',busy:'جارٍ الحذف…'}:null;
  const said=question&&await ask({...question,tone:'danger',failure,run:holding(send)});
  if(question&&!said)return menu?.focus({preventScroll:true});
  if(snapshot!==generation)return;
@@ -1631,7 +1631,7 @@ async function offerAct(action,id,control){
   notify(action==='activate'?(r.status==='scheduled'?`فُعّل العرض «${t}»؛ يبدأ في موعده.`:`فُعّل العرض «${t}»؛ ${freeOffer?`${offer.kind==='basket'&&gifts==='مزايا الدرجة'?'تسري':'تُضاف'} ${gifts} الآن`:'السعر المشطوب ظاهر الآن'} ${where}.`)
    :action==='pause'?`أُوقف العرض «${t}» وعاد مسودة؛ ${freeOffer?`توقفت ${gifts}`:'عادت الأسعار العادية'}.`
    :action==='end'?`انتهى العرض «${t}»؛ ${freeOffer?`توقفت ${gifts}`:'عادت الأسعار العادية'}.`
-   :action==='duplicate'?`نُسخ العرض مسودةً باسم «${r.title}». عدّلها ثم فعّلها.`:`حُذف العرض «${t}».`);
+   :action==='duplicate'?`نُسخ العرض مسودةً باسم «${r.title}». يلزم تعديلها ثم تفعيلها.`:`حُذف العرض «${t}».`);
   void loadCatalogue();
  }catch(e){
   if(snapshot!==generation)return;
@@ -1707,14 +1707,14 @@ async function bulkProducts(action,value){
  const chosen=c.data.products.filter(p=>ids.includes(p.id)),blocked=action==='publish'?chosen.filter(p=>p.issues.length):[];
  const target=action==='set_category'?lookup(state.data.categories,value,''):['add_collection','remove_collection'].includes(action)?(c.data.collections.find(x=>x.id===value)?.name||''):'';
  const said=await ask({title:labels[action]+' '+counted(ids.length,'منتج','',{after:true})+(target?' · '+target:'')+'؟',description:(blocked.length?'سيُنشر '+(ids.length-blocked.length)+' ويُتخطى '+blocked.length+' لنواقص: '+blocked.slice(0,5).map(p=>p.name).join('، ')+'. ':'')+(lifted?'الخيارات تتبع منتجها الرئيسي في النشر والصنف، فيُطبَّق على عائلتها كلها. ':'')+'يُسجَّل كل تغيير في سجل المنتج.',label:labels[action],
-  failure:'تعذّر تعديل المنتجات المحددة. حدّث القائمة وتحقق منها.',run:holding(()=>backend.productsBulk(ids,action,value||null))});
+  failure:'تعذّر تعديل المنتجات المحددة. يلزم تحديث القائمة والتحقق منها.',run:holding(()=>backend.productsBulk(ids,action,value||null))});
  if(!said)return;busy=true;
  try{
   const r=said.result;
   notify((labels[action]+': '+(counted(r.done?.length||0,'منتج')))+(r.skipped?.length?' · تُخطي '+r.skipped.length+' لنواقص':''),{kind:r.skipped?.length?'info':'success'});
   if(r.skipped?.length){editor=null;dirty=false;openSheet(sheetHead('منتجات لم تُنشر')+`<div class="sheet-body"><ul class="issue-list">${r.skipped.map(x=>`<li><span><b>${E(x.name)}</b> — ${E(x.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}</span>${button('فتح','edit','product:'+x.id,'text')}</li>`).join('')}</ul></div>`);}
   c.selected=[];await refreshAfterWrite('catalogue');
- }catch(e){failed(e,'تعذّر تعديل المنتجات المحددة. حدّث القائمة وتحقق منها.');}finally{busy=false;}
+ }catch(e){failed(e,'تعذّر تعديل المنتجات المحددة. يلزم تحديث القائمة والتحقق منها.');}finally{busy=false;}
 }
 // One product's sale, stopped or resumed by one press. The server changes «active» and nothing else, so the opposite press
 // gives the exact former state back; the message offers it while this press is still the last change of the sale. The
@@ -1729,7 +1729,7 @@ async function switchSale(action,id,control){
    await backend.productsBulk([id],action,null);
    // Without its history there is no safe way back from the message; the button of the editor still is one.
    const h=await saleHistory(id).catch(()=>null);if(h){same=h.last!==h.change;mine=same?'':h.change?.at||'';}
-  }catch(e){if(snapshot===generation)failed(e,'تعذّر تعديل المنتج. أعد المحاولة.');return;}
+  }catch(e){if(snapshot===generation)failed(e,'تعذّر تعديل المنتج. يمكن إعادة المحاولة.');return;}
   finally{busy=false;}
   if(snapshot!==generation)return;
   if(same)notify(`بيع «${name}» ${stop?'موقوف':'مستأنف'} من قبل.`,{kind:'info',key});
@@ -1744,8 +1744,8 @@ async function undoSale(action,id,name,mine){
  try{
   if((await saleHistory(id)).change?.at!==mine)throw Error(`تغيّرت حالة بيع «${name}» بعد ذلك، فبقيت كما هي الآن.`);
   await backend.productsBulk([id],back,null);
-  if(snapshot===generation)notify(back==='resume'?`عاد بيع «${name}» كما كان.`:`عاد بيع «${name}» موقوفاً كما كان.`,{key});
- }catch(e){if(snapshot===generation)notify(arabicError(e,'تعذّر التراجع. افتح المنتج وغيّر حالة البيع منه.',{write:true}),{kind:'error',key});}
+  if(snapshot===generation)notify(back==='resume'?`عاد بيع «${name}» كما كان.`:`عاد بيع «${name}» موقوفًا كما كان.`,{key});
+ }catch(e){if(snapshot===generation)notify(arabicError(e,'تعذّر التراجع. يلزم فتح المنتج وتغيير حالة البيع منه.',{write:true}),{kind:'error',key});}
  if(snapshot!==generation)return;
  await refreshAfterWrite('catalogue');paintSale(id);
 }
@@ -1772,7 +1772,7 @@ async function loadTeams(){
  const t=state.teams,read=++teamsRead,snapshot=generation;
  t.loading=true;t.error='';paintTeams();
  try{const result=await readTeamDirectory(backend,t,()=>read===teamsRead&&snapshot===generation);if(read===teamsRead&&snapshot===generation)t.result=result;}
- catch(e){if(read===teamsRead&&snapshot===generation)t.error=arabicError(e,'تعذر تحميل الفرق. أعد المحاولة.');}
+ catch(e){if(read===teamsRead&&snapshot===generation)t.error=arabicError(e,'تعذّر تحميل الفرق. يمكن إعادة المحاولة.');}
  finally{if(read===teamsRead&&snapshot===generation){t.loading=false;paintTeams();}}
 }
 async function loadTeamOptions(){
@@ -1798,7 +1798,7 @@ function showInvite(options,{deeper=false}={}){
 }
 function inviteToTeam(id){
  const t=shownTeam?.id===id?shownTeam:state.teams.result?.rows.find(r=>r.id===id);
- if(!t)return notify('افتح تفاصيل الفريق أولاً.',{kind:'info'});
+ if(!t)return notify('يلزم فتح تفاصيل الفريق أولًا.',{kind:'info'});
  showInvite({kind:'team',team:t.name,code:t.code},{deeper:true});
 }
 // An existing sales account: the sign-in message (her own password, the way to recover it), with her approval state.
@@ -1810,10 +1810,10 @@ async function inviteAction(a,target){
  const box=sheet.querySelector('[data-mk-invite]'),text=box?.querySelector('[data-mk-message]')?.value||'',live=box?.querySelector('[data-mk-live]');
  if(!box)return;
  const say=m=>{if(!live)return;live.textContent='';requestAnimationFrame(()=>{live.textContent=m;});};
- if(a==='mk-share'){try{await navigator.share({text});say('فُتحت المشاركة.');}catch(e){if(e?.name!=='AbortError')say('تعذّرت المشاركة. انسخ الرسالة بدلاً منها.');}return;}
+ if(a==='mk-share'){try{await navigator.share({text});say('فُتحت المشاركة.');}catch(e){if(e?.name!=='AbortError')say('تعذّرت المشاركة. يلزم نسخ الرسالة بدلًا منها.');}return;}
  const label=target.querySelector('span');
  try{await navigator.clipboard.writeText(text);}
- catch{const area=box.querySelector('[data-mk-message]');area.focus();area.select();if(!document.execCommand?.('copy')){say('حدّدنا الرسالة؛ انسخها يدوياً.');return;}}
+ catch{const area=box.querySelector('[data-mk-message]');area.focus();area.select();if(!document.execCommand?.('copy')){say('حدّدنا الرسالة؛ يلزم نسخها يدويًا.');return;}}
  target.classList.add('is-done');if(label)label.textContent='نُسخت الرسالة';say('نُسخت الرسالة. ألصقها في المحادثة.');
  clearTimeout(inviteAction.timer);inviteAction.timer=setTimeout(()=>{if(target.isConnected){target.classList.remove('is-done');if(label)label.textContent='نسخ الرسالة';}},2400);
 }
@@ -1857,7 +1857,7 @@ async function showTeam(id){
  editor=null;dirty=false;openSheet(sheetHead(row?.name||'تفاصيل الفريق')+teamSheet(null,{loading:true}));
  const modal=modalGeneration,snapshot=generation;
  try{const d=await backend.teamDetails(id);shownTeam=d;if(modal===modalGeneration&&snapshot===generation&&sheet.open){sheet.innerHTML=sheetHead(d.name)+teamSheet(d,{capacity:row?.capacity,staff:canRead('staff')});attachSequence('teams',id);}}
- catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل الفريق')+teamSheet(null,{error:arabicError(e,'تعذر تحميل تفاصيل الفريق.')});}
+ catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل الفريق')+teamSheet(null,{error:arabicError(e,'تعذّر تحميل تفاصيل الفريق.')});}
 }
 function showMarketers(search){if(!canRead('staff'))return;state.users.withoutTeam=false;state.users.result=null;const u=state.users;u.role='marketer';u.query=search||'';u.offset=0;u.details=null;if(sheet.open)sheet.close();navigate('staff');}
 // ---- Users: one page of one kind at a time, searched on the server ----
@@ -1880,7 +1880,7 @@ async function loadUsers(){
    :backend.users(role,searchDigits(u.query),u.offset,PAGE_SIZE));
   if(read===usersRead&&snapshot===generation){if(role==='admin')u.admins=result;else u.result=result;}
  }
- catch(e){if(read===usersRead&&snapshot===generation)u.error=arabicError(e,'تعذر تحميل المستخدمين. أعد المحاولة.');}
+ catch(e){if(read===usersRead&&snapshot===generation)u.error=arabicError(e,'تعذّر تحميل المستخدمين. يمكن إعادة المحاولة.');}
  finally{if(read===usersRead&&snapshot===generation){u.loading=false;paintUsers();}}
 }
 let accessAccount=null;
@@ -1889,7 +1889,7 @@ function openAdminInvite(email=''){
  editor=null;dirty=false;
  accessAccount=email?state.users.admins?.find(account=>account.email===email&&account.status!=='deleting'):null;
  if(email&&!accessAccount)return;
- openSheet((accessAccount?sheetHead('تعديل صلاحيات الحساب','اختر القوائم ومستوى الوصول.'):sheetHead('دعوة مستخدم للوحة','يستلم المستخدم رابطاً لتأكيد بريده وتعيين كلمة مروره.'))+adminInviteForm(accessAccount));
+ openSheet((accessAccount?sheetHead('تعديل صلاحيات الحساب','يلزم اختيار القوائم ومستوى الوصول.'):sheetHead('دعوة مستخدم للوحة','يستلم المستخدم رابطًا لتأكيد بريده وتعيين كلمة مروره.'))+adminInviteForm(accessAccount));
  const fields=$('admin-invite-form').elements;
  (fields.email||fields.access_mode).focus({preventScroll:true});
  syncInviteViewport();
@@ -1935,7 +1935,7 @@ async function submitPartnerInvite(form){
   form.querySelector('.sheet-body').innerHTML=inviteResult(result.invite);
   form.querySelector('.sheet-footer')?.remove();
   form.querySelector('[data-ap-focus]')?.focus({preventScroll:true});
-  notify('جُهّز رابط دعوة '+result.invite.partner_name+'. انسخه وأرسله بنفسك.');
+  notify('جُهّز رابط دعوة '+result.invite.partner_name+'. يلزم نسخه وإرساله بنفسك.');
  }catch(error){if(current())showInviteError(form,arabicError(error,'تعذّر إنشاء الدعوة.'));}
  finally{
   if(snapshot===generation)busy=false;
@@ -1952,7 +1952,7 @@ async function submitAdminInvite(form){
  const fields=new FormData(form);
  if(fields.get('invite_kind')==='partner'){await submitPartnerInvite(form);return;}
  const grants=readPermissions(form),account=accessAccount;
- if(grants.mode==='custom'&&!grants.permissions.length){showInviteError(form,'اختر صلاحية واحدة على الأقل.');return;}
+ if(grants.mode==='custom'&&!grants.permissions.length){showInviteError(form,'يلزم اختيار صلاحية واحدة على الأقل.');return;}
  const email=account?.email||String(fields.get('email')).trim().toLowerCase(),name=String(fields.get('name')||'').trim();
  const snapshot=generation,modal=modalGeneration;
  const current=()=>snapshot===generation&&modal===modalGeneration&&sheet.open&&state.isOwner;
@@ -1994,7 +1994,7 @@ function syncInviteViewport(){
 async function loadTraining(){
  const u=state.users,snapshot=generation;u.trainingError='';
  try{const dir=await practiceAdmin({action:'users'});if(snapshot===generation)u.training=Array.isArray(dir?.users)?dir.users:[];}
- catch{if(snapshot===generation)u.trainingError='تعذر تحميل حسابات التدريب.';}
+ catch{if(snapshot===generation)u.trainingError='تعذّر تحميل حسابات التدريب.';}
  if(snapshot===generation)paintUsers();
 }
 function findPerson(userId){
@@ -2026,7 +2026,7 @@ async function showUser(id,notice='',selectedRole){
    openTeam:id=>{if(state.scoped){sheet.close();navigate('teams');}return showTeam(id);},
    openActivity:search=>{sheet.close();state.audit.filters={...blankAudit().filters,search};state.audit.offset=0;navigate('activity');}
   });
- }catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل المستخدم')+userSheet(null,{error:arabicError(e,'تعذر تحميل التفاصيل.')});}
+ }catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل المستخدم')+userSheet(null,{error:arabicError(e,'تعذّر تحميل التفاصيل.')});}
 }
 async function approveMarketerMembership(id,control){
  const d=state.users.details,modal=modalGeneration,snapshot=generation;
@@ -2042,7 +2042,7 @@ async function approveMarketerMembership(id,control){
   notify('تم تفعيل عضوية المسوّقة.');
   const details=sheet.open&&modal===modalGeneration&&state.route==='staff'?showUser(id):null;
   await Promise.all([details,state.route==='staff'?loadUsers():null]);
- },'جارٍ التفعيل…');}catch(e){if(snapshot===generation)failed(e,'تعذّر تفعيل العضوية. أعد المحاولة.');}
+ },'جارٍ التفعيل…');}catch(e){if(snapshot===generation)failed(e,'تعذّر تفعيل العضوية. يمكن إعادة المحاولة.');}
  finally{if(snapshot===generation)busy=false;}
 }
 async function setMarketerMembershipActive(id,active,control){
@@ -2051,7 +2051,7 @@ async function setMarketerMembershipActive(id,active,control){
  if(busy||!canApproveMembership()||d?.id!==id||d.role!=='marketer'||d.status!==source||!d.user_id||!d.team||(active&&!d.team.active))return;
  const label=active?'إعادة تفعيل العضوية':'إلغاء تفعيل العضوية';
  const title=(active?'إعادة تفعيل':'إلغاء تفعيل')+' عضوية «'+d.name+'»؟';
- const description=active?'تستعيد المسوّقة العمل ضمن فريق «'+d.team.name+'» بالحساب نفسه وطلباتها وأرصدتها السابقة.':'ستتوقف صلاحيات عضوية المسوّقة ضمن فريق «'+d.team.name+'». تبقى طلباتها السابقة وأرصدتها محفوظة، ويمكن إعادة التفعيل لاحقاً.';
+ const description=active?'تستعيد المسوّقة العمل ضمن فريق «'+d.team.name+'» بالحساب نفسه وطلباتها وأرصدتها السابقة.':'ستتوقف صلاحيات عضوية المسوّقة ضمن فريق «'+d.team.name+'». تبقى طلباتها السابقة وأرصدتها محفوظة، ويمكن إعادة التفعيل لاحقًا.';
  if(!await confirmAction(title,description,label,active?'primary':'danger'))return;
  if(busy||snapshot!==generation||modal!==modalGeneration||!sheet.open||state.users.details!==d||!canApproveMembership())return;
  const refresh=async()=>Promise.all([sheet.open&&modal===modalGeneration&&state.route==='staff'?showUser(id):null,state.route==='staff'?loadUsers():null]);
@@ -2063,7 +2063,7 @@ async function setMarketerMembershipActive(id,active,control){
   if(member)member.status=target;
   notify(active?'تمت إعادة تفعيل عضوية المسوّقة.':'تم إلغاء تفعيل عضوية المسوّقة.');
   await refresh();
- }catch(e){if(snapshot===generation){failed(e,'تعذّر تغيير حالة العضوية. أعد المحاولة.');await refresh();}}
+ }catch(e){if(snapshot===generation){failed(e,'تعذّر تغيير حالة العضوية. يمكن إعادة المحاولة.');await refresh();}}
  finally{if(snapshot===generation)busy=false;}},active?'جارٍ التفعيل…':'جارٍ الإلغاء…');
 }
 // One captain's account. Balances and payments arrive with the full refresh, which sections such as «الشحن» do not run
@@ -2087,7 +2087,7 @@ async function showCaptainAccount(id){
    if(changed&&state.route==='finance'){const key=focusKey(document.activeElement?.closest?.('#page [data-action]'));render();if(key)findByKey(key)?.focus({preventScroll:true});}
   }
   if(showing())swapBelowHead(captainAccountSheet(state,id));
- }catch(e){if(showing())swapBelowHead(captainAccountSheet(state,id,{error:arabicError(e,'تعذر الاتصال. حاول مجدداً.')}));}
+ }catch(e){if(showing())swapBelowHead(captainAccountSheet(state,id,{error:arabicError(e,'تعذّر الاتصال. يمكن إعادة المحاولة.')}));}
 }
 // Whether the open sheet still shows this captain's account: captainAccountSheet marks its body with the captain's id, so
 // a sheet that replaced the account (the profile, «تخصيص المظهر», a person, an editor) is never painted over.
@@ -2155,10 +2155,10 @@ function orderActionText(o,act){
  const app=o.order_source==='marketer_app';
  if(act.kind==='status')return ['تغيير حالة الطلب #'+o.order_no,'ستُسجَّل الحالة «'+(ORDER_STATES[act.param]?.[0]||act.param)+'» في سجل الطلب.'+(app&&act.param==='in_delivery'?' يحجز النظام كمية الطلب من مستودع الكابتن.':''),'حفظ الحالة'];
  if(act.kind==='deliver')return ['تأكيد تسليم الطلب #'+o.order_no,app?'يُسجَّل التسليم ويتحوّل حجز المخزون إلى خروج بيع، ويُثبَّت المبلغ المستحق على الكابتن، وتُضاف حصص الأرباح إلى أرصدة فريق المبيعات.':'يُسجَّل التسليم ويُخصم المخزون من مستودع الكابتن.','تأكيد التسليم'];
- if(act.kind==='cancel')return ['إلغاء الطلب #'+o.order_no,app?'يُلغى الطلب ويُحرَّر مخزونه المحجوز. طلب المسوّقة الملغى لا يُسترجع من هنا.':'يُلغى الطلب، ويمكن استرجاعه لاحقاً.','إلغاء الطلب'];
+ if(act.kind==='cancel')return ['إلغاء الطلب #'+o.order_no,app?'يُلغى الطلب ويُحرَّر مخزونه المحجوز. طلب المسوّقة الملغى لا يُسترجع من هنا.':'يُلغى الطلب، ويمكن استرجاعه لاحقًا.','إلغاء الطلب'];
  if(act.kind==='restore')return ['استرجاع الطلب #'+o.order_no,'يعود الطلب إلى حالة «'+(o.captain_id?'مسند':'جديد')+'».','استرجاع'];
- if(act.kind==='return')return ['تسجيل مرتجع للطلب #'+o.order_no,app?'يُسجَّل الطلب مرتجعاً، وتُعكس كامل حصص أرباحه للمسوّقة والمشرفة ومديرة المبيعات والنائبة في كشوف حساباتهن، حتى لو صار الرصيد سالباً. اكتب سبب المرتجع، واختر هل تعود البضاعة إلى جرد المستودع.':'يُسجَّل الطلب مرتجعاً. اختر هل تعود البضاعة إلى جرد المستودع.','تسجيل المرتجع'];
- return ['ملاحظة الطلب #'+o.order_no,'يراها الكابتن على الطلب، وتراها المسوّقة في سجل طلبها. إن كانت المسوّقة كتبت ملاحظة للكابتن عند الإرسال فالحفظ يستبدلها. تُسجَّل في سجل الطلب. اترك الحقل فارغاً لحذف الملاحظة.','حفظ الملاحظة'];
+ if(act.kind==='return')return ['تسجيل مرتجع للطلب #'+o.order_no,app?'يُسجَّل الطلب مرتجعًا، وتُعكس كامل حصص أرباحه للمسوّقة والمشرفة ومديرة المبيعات والنائبة في كشوف حساباتهن، حتى لو صار الرصيد سالبًا. يلزم كتابة سبب المرتجع، وتحديد إن كانت البضاعة تعود إلى جرد المستودع.':'يُسجَّل الطلب مرتجعًا. يلزم تحديد إن كانت البضاعة تعود إلى جرد المستودع.','تسجيل المرتجع'];
+ return ['ملاحظة الطلب #'+o.order_no,'يراها الكابتن على الطلب، وتراها المسوّقة في سجل طلبها. إن كانت المسوّقة كتبت ملاحظة للكابتن عند الإرسال فالحفظ يستبدلها. تُسجَّل في سجل الطلب. يمكن ترك الحقل فارغًا لحذف الملاحظة.','حفظ الملاحظة'];
 }
 // Administrator-assisted access recovery. The temporary password appears once in this sheet and is never stored.
 let recovered=null;
@@ -2168,16 +2168,16 @@ async function recoverAccess(userId){
  // Each press is a recovery of its own: a password whose answer was lost was never seen, and a request serves once.
  const snapshot=generation;
  const answer=await ask({title:'استعادة وصول '+a.name,
-  description:'يُنشئ النظام كلمة مرور مؤقتة لمرة واحدة ويُخرج الحساب من كل الأجهزة. سلّمها للشخص مباشرة؛ سيُطلب منه اختيار كلمة جديدة عند الدخول. يُسجَّل الطلب وسببه واسمك في سجل التدقيق.',
-  label:'إنشاء كلمة مؤقتة',busy:'جارٍ الإنشاء…',failure:'تعذّر إنشاء الكلمة المؤقتة. أعد المحاولة.',
-  fields:[{name:'note',id:'prompt-note',problemId:'prompt-error',type:'textarea',label:'سبب الاستعادة (مطلوب)',required:true,problem:'اكتب سبب الاستعادة أولاً.',check:v=>v.length<5?'اكتب السبب بوضوح (5 أحرف على الأقل).':''}],
+  description:'يُنشئ النظام كلمة مرور مؤقتة لمرة واحدة ويُخرج الحساب من كل الأجهزة. يلزم تسليمها للشخص مباشرة؛ سيُطلب منه اختيار كلمة جديدة عند الدخول. يُسجَّل الطلب وسببه واسمك في سجل التدقيق.',
+  label:'إنشاء كلمة مؤقتة',busy:'جارٍ الإنشاء…',failure:'تعذّر إنشاء الكلمة المؤقتة. يمكن إعادة المحاولة.',
+  fields:[{name:'note',id:'prompt-note',problemId:'prompt-error',type:'textarea',label:'سبب الاستعادة (مطلوب)',required:true,problem:'يلزم كتابة سبب الاستعادة أولًا.',check:v=>v.length<5?'يلزم كتابة السبب بوضوح (5 أحرف على الأقل).':''}],
   run:holding(async v=>await verifyAccess()&&snapshot===generation&&backend.recoverAccess(crypto.randomUUID(),a.id,v.note))});
  const result=answer?.result;
  if(!result||snapshot!==generation)return;
  editor=null;dirty=false;
  openSheet(sheetHead('كلمة المرور المؤقتة')+'<div class="sheet-body mk-temp"><p>للحساب: <b>'+E(a.name)+'</b> · <bdi>'+E(a.phone||'')+'</bdi></p>'+
    '<p class="temp-password" dir="ltr" style="font:700 1.6rem/1.4 ui-monospace,monospace;letter-spacing:.06em;text-align:center;padding:16px;border:1px dashed currentColor;border-radius:12px">'+E(result.password)+'</p>'+
-   '<p>تظهر هذه الكلمة الآن فقط ولا تُحفظ في أي مكان. سلّمها لصاحبة الحساب مباشرة، وستختار كلمة جديدة عند أول دخول.</p>'+
+   '<p>تظهر هذه الكلمة الآن فقط ولا تُحفظ في أي مكان. يلزم تسليمها لصاحبة الحساب مباشرة، وستختار كلمة جديدة عند أول دخول.</p>'+
    '<p class="muted">تدخل من تطبيق المسوّقات: <bdi dir="ltr">web.nature-care.net</bdi> على آيفون وأي متصفح، أو تطبيق أندرويد.</p>'+
    '<div class="button-row wrap">'+button('نسخ الكلمة','copy-temp',result.password,'secondary','copy')+button('رسالة طريقة الدخول','mk-invite-password',a.id,'secondary','share-network')+button('تم التسليم','close','','primary')+'</div></div>');
  recovered={id:a.id,name:a.name,phone:a.phone||''};
@@ -2191,7 +2191,7 @@ async function earningsStatement(user){
   const st=await backend.earningsStatement(user);
   if(modal!==modalGeneration||!sheet.open)return;
   const rows=st.entries.map(e=>`<tr><td>${date(e.at)}</td><td>${E(e.telecom ? [e.telecom.movement,e.telecom.title,e.telecom.ref].join(' · ') : ENTRY_KINDS[e.kind]||e.kind)}${e.order_no?' · #'+E(e.order_no):''}</td><td>${e.telecom ? `${E(e.telecom.state)} · <bdi dir="ltr">${E(e.telecom.phone)}</bdi><small>الباقة ${money(e.telecom.face)} · قبل ${money(e.balance_before)} · بعد ${money(e.balance_after)}</small>` : E(e.reason||'')}</td><td class="amount">${money(e.amount)}</td></tr>`).join('');
-  sheet.innerHTML=sheetHead('كشف حساب '+st.name)+`<div class="sheet-body"><p>الرصيد: <b class="amount">${money(st.balance)}</b>${Number(st.held)?' · قيد السحب '+money(st.held):''}${Number(st.telecom_held)?' · محجوز للاتصالات '+money(st.telecom_held):''}</p>${rows?`<div class="table-scroll"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>السبب</th><th>المبلغ</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p>لا توجد حركات بعد.</p>'}</div>`;
+  sheet.innerHTML=sheetHead('كشف حساب '+st.name)+`<div class="sheet-body"><p>الرصيد: <b class="amount">${money(st.balance)}</b>${Number(st.held)?' · قيد القبض '+money(st.held):''}${Number(st.telecom_held)?' · محجوز للاتصالات '+money(st.telecom_held):''}</p>${rows?`<div class="table-scroll"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>السبب</th><th>المبلغ</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p>لا توجد حركات بعد.</p>'}</div>`;
  }catch(e){if(modal===modalGeneration)sheet.querySelector('.padded').textContent=arabicError(e);}
 }
 async function orderEditDecide(value){
@@ -2201,18 +2201,18 @@ async function orderEditDecide(value){
  const snapshot=generation,answer=await promptAction({title:(approve?'اعتماد المنتجات المضافة دون ربح — طلب #':'رفض المنتجات المضافة — طلب #')+r.order_no,
   description:approve?'تُضاف المنتجات بسعر المسوّقة دون ربح لها، ويُحدَّث الإجمالي والحجز. يصل إشعار للكابتن والمسوّقة.':'يبقى الطلب كما كان. يصل إشعار للكابتن والمسوّقة.',
   label:approve?'اعتماد دون ربح':'رفض',tone:approve?'primary':'danger',note:'optional',
-  failure:'تعذّر تسجيل القرار. حدّث القائمة وتحقق منه.',run:holding(a=>backend.adminDecideOrderEdit(id,approve,a.note))});
+  failure:'تعذّر تسجيل القرار. يلزم تحديث القائمة والتحقق منه.',run:holding(a=>backend.adminDecideOrderEdit(id,approve,a.note))});
  if(!answer||snapshot!==generation)return;
  notify(approve?'اعتُمدت المنتجات المضافة.':'رُفضت المنتجات المضافة.');await refreshAfterWrite('orders');
 }
 async function earningsWithdrawal(value){
  const [id,verdict]=value.split(':'),w=state.pickups.result?.requests.find(x=>x.id===id)||state.data.earnings.withdrawals.find(x=>x.id===id),paid=verdict==='paid';
  if(!w||w.status&&w.status!=='pending'||busy||state.error||state.route==='pickups'&&(state.pickups.loading||state.pickups.error))return;
- const snapshot=generation,answer=await promptAction({title:(paid?'تأكيد صرف ':'رفض طلب سحب ')+money(w.amount)+' — '+w.name,
-  description:paid?'يُسجَّل الطلب مصروفاً. المبلغ مخصوم من رصيدها منذ تقديم الطلب.':'يُرفض الطلب ويعود المبلغ إلى رصيدها، ويظهر السبب في كشف حسابها.',label:paid?'تأكيد الصرف':'رفض الطلب',tone:paid?'primary':'danger',note:paid?'optional':'required',
-  failure:'تعذّر تسجيل القرار. حدّث السجل وتحقق منه.',run:holding(a=>backend.earningsWithdrawal(id,paid,a.note))});
+ const snapshot=generation,answer=await promptAction({title:(paid?'تأكيد صرف ':'رفض طلب قبض ')+money(w.amount)+' — '+w.name,
+  description:paid?'يُسجَّل الطلب مصروفًا. المبلغ مخصوم من رصيدها منذ تقديم الطلب.':'يُرفض الطلب ويعود المبلغ إلى رصيدها، ويظهر السبب في كشف حسابها.',label:paid?'تأكيد الصرف':'رفض الطلب',tone:paid?'primary':'danger',note:paid?'optional':'required',
+  failure:'تعذّر تسجيل القرار. يلزم تحديث السجل والتحقق منه.',run:holding(a=>backend.earningsWithdrawal(id,paid,a.note))});
  if(!answer||snapshot!==generation)return;
- sheet.close();notify(paid?'سُجّل صرف المبلغ.':'رُفض طلب السحب وأُعيد المبلغ.');await refreshAfterWrite('orders');
+ sheet.close();notify(paid?'سُجّل صرف المبلغ.':'رُفض طلب القبض وأُعيد المبلغ.');await refreshAfterWrite('orders');
 }
 const ORDER_DONE={status:'حُدّثت حالة الطلب.',deliver:'سُجّل تسليم الطلب.',cancel:'أُلغي الطلب.',restore:'استُرجع الطلب.',return:'سُجّل المرتجع.',note:'حُفظت الملاحظة.'};
 async function priceDecide(value){
@@ -2223,7 +2223,7 @@ async function priceDecide(value){
  const answer=await promptAction({title:(approve?'الموافقة على تعديل سعر الطلب #':'رفض تعديل سعر الطلب #')+o.order_no,
   description:approve?(o.order_source==='marketer_app'?'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، ويُخصم '+money(Number(r.old_total)-Number(r.new_total))+' من ربح المسوّقة دون تغيير سعر المنتج، ويُسجَّل القرار في سجل الطلب.':'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، وتُوزَّع الفروق على بنودها، ويُسجَّل القرار في سجل الطلب.'):'يبقى الإجمالي '+money(r.old_total)+' ويُسجَّل الرفض في سجل الطلب.',
   label:approve?'موافقة':'رفض',tone:approve?'primary':'danger',note:'optional',
-  failure:'تعذّر تنفيذ القرار. حدّث الطلب وتحقق منه.',run:holding(async a=>{
+  failure:'تعذّر تنفيذ القرار. يلزم تحديث الطلب والتحقق منه.',run:holding(async a=>{
    if(!await verifyAccess()||snapshot!==generation)return false;
    await backend.decidePrice(r.id,approve,a.note);return true;
   })});
@@ -2248,13 +2248,13 @@ async function orderAction(value){
   const snapshot=generation,modalSnapshot=modalGeneration;
   if(!await verifyAccess()||snapshot!==generation)return;
   const result=await orderReturnDialog({backend,order:o,actor:state.user.id,active:()=>snapshot===generation&&modalSnapshot===modalGeneration});
-  if(result&&snapshot===generation){notify(result.all_returned?'سُجّل المرتجع وأُغلق الطلب مرتجعاً كاملاً.':'سُجّل المرتجع الجزئي وعُكست حصص القطع المرتجعة.');await refreshAfterWrite('orders');if(snapshot===generation&&findOrder(id))await showOrder(id);}
+  if(result&&snapshot===generation){notify(result.all_returned?'سُجّل المرتجع وأُغلق الطلب مرتجعًا كاملًا.':'سُجّل المرتجع الجزئي وعُكست حصص القطع المرتجعة.');await refreshAfterWrite('orders');if(snapshot===generation&&findOrder(id))await showOrder(id);}
   return;
  }
  const [title,description,label]=orderActionText(o,act);
  const snapshot=generation;
  const answer=await promptAction({title,description,label,tone:act.style==='danger'?'danger':'primary',note:kind==='note'?'optional':act.note,initial:kind==='note'?(o.note||''):'',restock:kind==='return',
-  busy:{cancel:'جارٍ الإلغاء…',deliver:'جارٍ التسليم…',restore:'جارٍ الاسترجاع…'}[kind],failure:'تعذّر تنفيذ العملية. حدّث الطلب وتحقق منه.',run:holding(async a=>{
+  busy:{cancel:'جارٍ الإلغاء…',deliver:'جارٍ التسليم…',restore:'جارٍ الاسترجاع…'}[kind],failure:'تعذّر تنفيذ العملية. يلزم تحديث الطلب والتحقق منه.',run:holding(async a=>{
    if(!await verifyAccess()||snapshot!==generation)return false;
    await backend.orderAction(id,kind,param,a.note,a.restock);return true;
   })});
@@ -2323,7 +2323,7 @@ async function quoteOrder(){
     }else orderDraft={...orderDraft,quote,quoted:JSON.stringify(payload)};
     $('order-quote').innerHTML=quoteView(quote,state.data,orderDraft.area);
     orderForm().querySelector('[type="submit"]').disabled=false;
-  }catch(e){if(snapshot===generation&&modalSnapshot===modalGeneration)orderError(arabicError(e,'تعذر احتساب الملخص.'));}
+  }catch(e){if(snapshot===generation&&modalSnapshot===modalGeneration)orderError(arabicError(e,'تعذّر احتساب الملخص.'));}
   finally{
     busy=false;orderQuoteSettle();
     if(trigger?.isConnected){trigger.disabled=false;trigger.classList.remove('is-busy');trigger.innerHTML=label;}
@@ -2334,7 +2334,7 @@ async function submitOrder(){
   syncOrderPhone(orderForm());
   orderSync();const payload=draftPayload(orderDraft,state.data);
   if(payload.error){orderWrong(payload);return;}
-  if(!orderDraft.quote||orderDraft.quoted!==JSON.stringify(payload)){orderError('احسب الملخص أولاً، ثم أنشئ الطلب.');return;}
+  if(!orderDraft.quote||orderDraft.quoted!==JSON.stringify(payload)){orderError('يلزم احتساب الملخص أولًا، ثم إنشاء الطلب.');return;}
   const snapshot=generation,modalSnapshot=modalGeneration,draft=orderDraft;busy=true;orderError('');
   const submit=orderForm().querySelector('[type="submit"]'),free=working(submit,'جارٍ الإنشاء…');
   try{
@@ -2352,7 +2352,7 @@ async function submitOrder(){
       if(!noAnswer(e)){draft.sent=false;orderKeep();}
       const stale=/تغيّر السعر/.test(e.message||'');
       if(stale){orderDraft={...orderDraft,quote:null,quoted:'',request:crypto.randomUUID()};const box=$('order-quote');if(box)box.innerHTML='';submit.disabled=true;}
-      orderError(arabicError(e,'تعذر إنشاء الطلب.'));
+      orderError(arabicError(e,'تعذّر إنشاء الطلب.'));
     }
   }finally{free();busy=false;}
 }
@@ -2373,7 +2373,7 @@ async function managePractice(){
 }
 async function practiceAdmin(input){
  const {data,error}=await client.auth.getSession();
- if(error||!data.session)throw Error('سجّل الدخول مجدداً.');
+ if(error||!data.session)throw Error('يلزم تسجيل الدخول مجددًا.');
  return practice(input,data.session.access_token,gatedFetch);
 }
 async function changePractice(input,control){
@@ -2394,7 +2394,7 @@ async function openFamilyProduct(value){
 }
 async function edit(value){
  if(!state.user||state.error&&held())return;
- if(!state.loaded)return notify('حدّث البيانات بنجاح قبل التعديل.',{kind:'error'});
+ if(!state.loaded)return notify('يلزم تحديث البيانات بنجاح قبل التعديل.',{kind:'error'});
  const [kind,id]=value.split(':');dirty=false;
  if(kind==='limits'&&(!canRead('settings')||!canEdit('settings')))return;
  if(!canEdit()){
@@ -2412,7 +2412,7 @@ async function edit(value){
   if(!sheet.open || modal!==modalGeneration || session!==generation) return;
   const area=id ? options?.areas.find(row=>row.id===id) : null;
   if(!options || (id && !area)) {
-   sheet.innerHTML=sheetHead('إعداد المنطقة')+'<p class="form-error padded" role="alert">'+E(state.coverageError||'تعذّر العثور على المنطقة. حدّث الخريطة.')+'</p>';
+   sheet.innerHTML=sheetHead('إعداد المنطقة')+'<p class="form-error padded" role="alert">'+E(state.coverageError||'تعذّر العثور على المنطقة. يلزم تحديث الخريطة.')+'</p>';
    return;
   }
   const context={options,area,bulk:kind==='area-bulk',province:state.filters.province||'',createId:crypto.randomUUID()};
@@ -2426,14 +2426,14 @@ async function edit(value){
  if(kind==='captain-shamcash'){
   editor=null;openSheet(sheetHead('حساب شام كاش')+'<p class="padded" role="status">جارٍ تحميل الحساب…</p>');
   const modal=modalGeneration;
-  try{state.data.paymentAccounts=await backend.rpc('admin_captain_payment_accounts');}catch(e){if(sheet.open&&modal===modalGeneration)sheet.innerHTML=sheetHead('حساب شام كاش')+'<p class="form-error" role="alert">'+E(arabicError(e,'تعذر تحميل الحساب.'))+'</p>';return;}
+  try{state.data.paymentAccounts=await backend.rpc('admin_captain_payment_accounts');}catch(e){if(sheet.open&&modal===modalGeneration)sheet.innerHTML=sheetHead('حساب شام كاش')+'<p class="form-error" role="alert">'+E(arabicError(e,'تعذّر تحميل الحساب.'))+'</p>';return;}
   if(!sheet.open||modal!==modalGeneration)return;
  }
- if(kind==='payment'&&(state.loading||!state.data.balances.some(b=>b.captain_id===id&&Number(b.balance)>0)))return notify('حدّث كشف أرصدة الكباتن.',{kind:'info'});
+ if(kind==='payment'&&(state.loading||!state.data.balances.some(b=>b.captain_id===id&&Number(b.balance)>0)))return notify('يلزم تحديث كشف أرصدة الكباتن.',{kind:'info'});
  // The server refuses a receipt while the captain has declared payments or expenses still pending: show them first.
  if(kind==='payment'){
   const name=state.data.balances.find(b=>b.captain_id===id)?.name||state.data.captains.find(c=>c.id===id)?.name||'الكابتن',modal=modalGeneration;
-  try{if(await requestsWork.gate(id,name))return;}catch(e){return failed(e,'تعذّر التحقق من طلبات الكابتن المعلقة. أعد المحاولة.');}
+  try{if(await requestsWork.gate(id,name))return;}catch(e){return failed(e,'تعذّر التحقق من طلبات الكابتن المعلقة. يمكن إعادة المحاولة.');}
   if(modal!==modalGeneration&&sheet.open)return;
  }
  if(kind==='team'||kind==='staff'){
@@ -2443,10 +2443,10 @@ async function edit(value){
   await Promise.all([loadTeamDirectories(data),backend.rpc('sales_titles',{}).then(rows=>{data.salesTitles=rows;}).catch(()=>{data.salesTitles=null;})]);
   if(!sheet.open||modal!==modalGeneration||data!==state.data)return;
   if(kind==='team'&&id&&!Object.values(data.teamDirectories).some(dir=>dir.teams.some(t=>t.id===id))){
-   sheet.innerHTML=sheetHead('إعداد الفريق')+'<p class="form-error">تعذر تحميل الفريق. أعد التحديث.</p>';return;
+   sheet.innerHTML=sheetHead('إعداد الفريق')+'<p class="form-error">تعذّر تحميل الفريق. يمكن إعادة التحديث.</p>';return;
   }
  }
- if((kind==='product'||kind==='new-product'||kind==='collection')&&!state.catalogue.data){editor=null;openSheet(sheetHead('الكتالوج')+'<p class="padded" role="status">جارٍ تحميل الكتالوج…</p>');const modal=modalGeneration;await loadCatalogue();if(!sheet.open||modal!==modalGeneration)return;}
+ if((kind==='product'||kind==='new-product'||kind==='collection')&&!state.catalogue.data){editor=null;openSheet(sheetHead('الكتالوج')+'<p class="padded" role="status">جارٍ تحميل المنتجات والأصناف…</p>');const modal=modalGeneration;await loadCatalogue();if(!sheet.open||modal!==modalGeneration)return;}
  // The products of an order come with its details: a form opened before them would list none.
  if(kind==='order-edit'&&state.orders.details?.id!==id&&!findOrder(id)?.order_items){
   const modal=modalGeneration;
@@ -2454,7 +2454,7 @@ async function edit(value){
    const read=await backend.orderFull(id);
    if(modal!==modalGeneration||!sheet.open||editor)return;
    if(!state.orders.details&&wholeOrder(read))state.orders.details=read;
-  }catch(e){return failed(e,'تعذّر تحميل منتجات الطلب. أعد المحاولة.');}
+  }catch(e){return failed(e,'تعذّر تحميل منتجات الطلب. يمكن إعادة المحاولة.');}
  }
  editor={kind,id:id||null,createId:kind==='payment'||kind==='earn-adjust'||(!id&&['staff','new-product','team','warehouse','collection'].includes(kind))?crypto.randomUUID():null};
  if(['order-edit','order-captain','order-restore-captain','order-marketer'].includes(kind)){const o=findOrder(id),d=state.orders.details;state.data.orderEdit=d&&d.id===id?{...o,...d}:{...o,items:(o?.order_items||[])};if(!o)return;}
@@ -2472,7 +2472,7 @@ async function edit(value){
  if(kind==='captain-areas')editor.originalAreas=state.data.areas.filter(a=>a.captain_id===id&&coverageMode(a)==='delivery').map(a=>a.id);
  if(kind==='product'||kind==='new-product'){studioSide.dismiss();studioFiles=new Map();studioMode='card';openSheet(productStudio(kind,id,state.data,state.catalogue.data));studioHead?.disconnect();const head=sheet.querySelector('.sheet-head');if(head)studioHead?.observe(head);studioRefresh();return;}
  if(kind==='collection'){openSheet(collectionForm(id,state.data,state.catalogue.data));return;}
- if(kind==='earn-assign'&&state.route==='pickups'&&(state.pickups.error||state.pickups.loading))return notify('حدّث سجل القبض قبل إعادة الإسناد.',{kind:'info'});
+ if(kind==='earn-assign'&&state.route==='pickups'&&(state.pickups.error||state.pickups.loading))return notify('يلزم تحديث سجل القبض قبل إعادة الإسناد.',{kind:'info'});
  const html=editForm(kind,id,{...state.data,userEdit:editor.account||state.data.userEdit,referral:editor.referral,pickupDirectory:state.pickups.result});
  if(kind==='team'){
   sheet.innerHTML=html;
@@ -2576,7 +2576,7 @@ document.addEventListener('input',async e=>{
    (x.holder==='deputy'?' · تتبادل المديرة والنائبة حصتيهما لهذا الفريق.':'');
   input.dataset.checked=value;input.dataset.revision=x.revision;
  }catch(error){
-  if(read===referralRead&&input.isConnected)box.textContent=arabicError(error,'تعذّر التحقق. أعد إدخال الرمز.');
+  if(read===referralRead&&input.isConnected)box.textContent=arabicError(error,'تعذّر التحقق. يمكن إعادة إدخال الرمز.');
  }
 });
 async function saveEditor(form,submitter){
@@ -2587,8 +2587,8 @@ async function saveEditor(form,submitter){
  const data=Object.fromEntries(new FormData(form));data.active=form.elements.active?.checked??true;
  if(editor.kind==='staff-phone'){
   const next=validateSyrianMobile(data.phone),confirm=validateSyrianMobile(data.confirm);
-  const issue=!next.valid?next.message:next.local===editor.account.phone?'أدخل رقماً مختلفاً عن الرقم الحالي.':
-    !confirm.valid?confirm.message:next.local!==confirm.local?'الرقمان غير متطابقين. تحقق من الرقم الجديد.':'';
+  const issue=!next.valid?next.message:next.local===editor.account.phone?'يلزم إدخال رقم مختلف عن الرقم الحالي.':
+    !confirm.valid?confirm.message:next.local!==confirm.local?'الرقمان غير متطابقين. يلزم التحقق من الرقم الجديد.':'';
   if(issue){showFieldErrors(form,[[form.elements[!next.valid||next.local===editor.account.phone?'phone':'confirm'],issue]]);return;}
   data.phone=next.local;
  }
@@ -2597,7 +2597,7 @@ async function saveEditor(form,submitter){
    if(data.role==='supervisor'&&!data.team_id){
     const input=form.elements.referral_code;
     if(!input?.dataset.revision||input.dataset.checked!==input.value){
-     if(!showFieldErrors(form,[[input,'تحقق من رمز الإحالة وانتظر ظهور اسم صاحبته قبل الحفظ.']]))tellForm($('form-error'),'تحقق من رمز الإحالة وانتظر ظهور اسم صاحبته قبل الحفظ.');
+     if(!showFieldErrors(form,[[input,'يلزم التحقق من رمز الإحالة وانتظار ظهور اسم صاحبته قبل الحفظ.']]))tellForm($('form-error'),'يلزم التحقق من رمز الإحالة وانتظار ظهور اسم صاحبته قبل الحفظ.');
      return;
     }
     data.referral_revision=input.dataset.revision;
@@ -2606,7 +2606,7 @@ async function saveEditor(form,submitter){
    data.areas=new FormData(form).getAll('areas');
    data.previous_areas=Object.fromEntries([...form.querySelectorAll('[name=areas]:checked')].filter(el=>el.dataset.previous).map(el=>[el.value,el.dataset.previous]));
    if(!/^09[0-9]{8}$/.test(data.phone)){showFieldErrors(form,[[form.elements.phone,'رقم موبايل سوري من 10 أرقام يبدأ بـ09، أو ما يعادله بالصيغة الدولية.']]);return;}
-   if(data.role==='captain'&&!data.areas.length){const text='اختر منطقة توصيل واحدة على الأقل.';if(!showFieldErrors(form,[[form.querySelector('[name=areas]'),text]]))tellForm($('form-error'),text);return;}
+   if(data.role==='captain'&&!data.areas.length){const text='يلزم اختيار منطقة توصيل واحدة على الأقل.';if(!showFieldErrors(form,[[form.querySelector('[name=areas]'),text]]))tellForm($('form-error'),text);return;}
  }
  const limits=editor.kind==='limits'&&syncSupervisorLimits(form,{submit:true});
  if(editor.kind==='limits'&&(!limits||!canEdit('settings')))return;
@@ -2642,7 +2642,7 @@ async function saveEditor(form,submitter){
    const categoryFile=form.elements.category_file;
    if(categoryFile?.files.length){
      const file=categoryFile.files[0];
-     if(!file.type.startsWith('image/'))throw Error('اختر صورة للصنف.');
+     if(!file.type.startsWith('image/'))throw Error('يلزم اختيار صورة للصنف.');
      data.image_url=await backend.uploadMedia(file);
      form.elements.image_url.value=data.image_url;
      categoryFile.value='';
@@ -2655,7 +2655,7 @@ async function saveEditor(form,submitter){
        if(snapshot!==generation||!form.isConnected)return;
      }
      const rows=[...form.querySelectorAll('.media-editor-row')],uploads=rows.filter(r=>studioFiles.get(r)||r.querySelector('[name=media_file]').files.length).length,progress=$('media-progress');let done=0;
-     if(rows.some(row=>row.querySelector('[name=media_file]')?.files?.length&&!studioFiles.has(row))&&studioExtra)throw Error('انتظر اكتمال قراءة الصور وأعد الحفظ.');
+     if(rows.some(row=>row.querySelector('[name=media_file]')?.files?.length&&!studioFiles.has(row))&&studioExtra)throw Error('يلزم انتظار اكتمال قراءة الصور وإعادة الحفظ.');
      const prepared=studioExtra?await prepareGallery(form,pendingUrl,studioRefresh):null;
      if(snapshot!==generation||!form.isConnected)return;
      for(const row of rows){
@@ -2666,11 +2666,11 @@ async function saveEditor(form,submitter){
        const picker=row.querySelector('[name=media_file]'),pending=studioFiles.get(row),file=pending?.file||picker.files[0];
        let meta={thumb_url:row.dataset.thumb||'',width:row.dataset.width||'',height:row.dataset.height||'',bytes:row.dataset.bytes||'',mime:row.dataset.mime||''};
        if(file){
-         if(kind==='spin360')throw Error('أدخل روابط إطارات 360° بالترتيب.');
+         if(kind==='spin360')throw Error('يلزم إدخال روابط إطارات 360° بالترتيب.');
          const info=pending?.info||await inspectMedia(file);
          if((kind==='video')!==(info.kind==='video'))throw Error('نوع الملف لا يطابق نوع الوسيط.');
          if(progress)progress.textContent='جارٍ رفع '+(++done)+' من '+uploads+'…';
-         if(info.kind==='image'&&!info.thumb?.size)throw Error('تعذّر تجهيز الصورة المصغّرة. أعد اختيار الصورة أو استخدم متصفحاً يدعم WebP.');
+         if(info.kind==='image'&&!info.thumb?.size)throw Error('تعذّر تجهيز الصورة المصغّرة. يمكن إعادة اختيار الصورة أو استخدام متصفح يدعم WebP.');
          const stored=await backend.uploadPicture(file);source.value=stored.url;
          meta={thumb_url:info.thumb?await backend.uploadMedia(info.thumb):'',width:stored.width||info.width||'',height:stored.height||info.height||'',bytes:stored.bytes,mime:stored.mime||info.mime};
          Object.assign(row.dataset,{savedSource:source.value,thumb:meta.thumb_url,width:meta.width,height:meta.height,bytes:meta.bytes,mime:meta.mime});
@@ -2685,14 +2685,14 @@ async function saveEditor(form,submitter){
      await appendGallery(prepared,form,data,file=>backend.uploadMedia(file));
      if(snapshot!==generation||!form.isConnected)return;
      if(progress)progress.textContent='';
-     if(studioExtra){Object.assign(data,studioExtra);if(data.archived&&data.published)throw Error('المنتج المؤرشف لا يُنشر؛ ألغِ النشر أو الأرشفة.');}
+     if(studioExtra){Object.assign(data,studioExtra);if(data.archived&&data.published)throw Error('المنتج المؤرشف لا يُنشر؛ يلزم إلغاء النشر أو الأرشفة.');}
      await backend.saveProduct(activeEditor.id||activeEditor.createId,activeEditor.kind==='new-product',data);
      if(studioExtra)investNote=await investWork.terms.afterProductSaved(activeEditor.id||activeEditor.createId);
    }else if(trainingTeam)await practiceAdmin({action:'create',role:data.role,team_id:data.team_id.slice(9),name:data.name,phone:data.phone,password:data.password,
      province_name:form.elements.province_id.selectedOptions[0].textContent,margin:data.margin,previous_supervisor:data.previous_supervisor,request_id:activeEditor.createId});
    else if(activeEditor.kind==='staff'){
     if(data.role==='manager'&&state.isOwner){
-     if(!data.sales_title)throw Error('حدّد المسمّى والمديرة العامة إن لزم.');
+     if(!data.sales_title)throw Error('يلزم تحديد المسمّى والمديرة العامة إن لزم.');
      await backend.rpc('sales_prepare_title',{p_request:activeEditor.createId,p_phone:data.phone,p_general:data.sales_title==='general'?null:data.sales_title});
     }
     await backend.createStaff(activeEditor.createId,data);
@@ -2700,7 +2700,7 @@ async function saveEditor(form,submitter){
    else if(activeEditor.kind==='staff-team')await backend.rpc('staff_assign_marketer',{p_user:activeEditor.id,p_team:data.team_id});
    else if(activeEditor.kind==='warehouse'){
     const captain=state.data.captains.find(c=>c.id===data.captain_id);
-    if(!captain)throw Error('اختر كابتناً من القائمة.');
+    if(!captain)throw Error('يلزم اختيار كابتن من القائمة.');
     if(captain.warehouse_id&&!await confirmAction('نقل الكابتن إلى المستودع الجديد؟',captain.name+' سيستلم طلباته الجديدة من '+data.name+'.','تأكيد النقل'))return;
     if(snapshot!==generation)return;
     await backend.rpc('create_console_warehouse',{p_id:activeEditor.createId,p_name:data.name,p_province:data.province_id,p_captain:captain.id,p_previous:captain.warehouse_id||null});
@@ -2724,7 +2724,7 @@ async function saveEditor(form,submitter){
    else if(activeEditor.coverage)await backend.rpc('admin_save_area_coverage',{p_areas:coverageRows});
    else if(activeEditor.kind==='collection'){
     const cover=form.elements.cover_file?.files[0];let coverUrl=data.cover_url||'';
-    if(cover){const info=await inspectMedia(cover);if(info.kind!=='image')throw Error('اختر صورة للغلاف.');coverUrl=await backend.uploadMedia(cover);}
+    if(cover){const info=await inspectMedia(cover);if(info.kind!=='image')throw Error('يلزم اختيار صورة للغلاف.');coverUrl=await backend.uploadMedia(cover);}
     const iso=v=>v?new Date(v).toISOString():null;
     await backend.rpc('admin_save_collection',{p_id:activeEditor.id||activeEditor.createId,p_data:{name:data.name,kind:data.kind,description:data.description||'',position:Number(data.position||0),
      active:form.elements.active.checked,starts_at:iso(data.starts_at),ends_at:iso(data.ends_at),cover_url:coverUrl||null,product_ids:[...form.querySelectorAll('#col-items .col-item')].map(li=>li.dataset.product)}});
@@ -2733,9 +2733,9 @@ async function saveEditor(form,submitter){
     // A free piece's row goes back with its line id (it stays, and follows its paid pieces); a removed one leaves alone.
     const lines=[...form.querySelectorAll('.oe-line:not([data-removed="1"])')].map(r=>({...(r.dataset.free==='1'?{item_id:r.dataset.item}:{}),product_id:r.querySelector('[name=oe_product]').value,qty:Number(r.querySelector('[name=oe_qty]').value),unit_price:r.querySelector('[name=oe_price]')?.value?Number(r.querySelector('[name=oe_price]').value):null}));
     const sold=lines.filter(l=>!l.item_id);
-    if(!sold.length)throw Error('أبقِ منتجاً واحداً على الأقل.');
-    if(lines.some(l=>!l.product_id))throw Error('اختر المنتج في كل بند.');
-    if(new Set(sold.map(l=>l.product_id)).size!==sold.length)throw Error('المنتج مكرر؛ اجمع كمياته في بند واحد.');
+    if(!sold.length)throw Error('يلزم إبقاء منتج واحد على الأقل.');
+    if(lines.some(l=>!l.product_id))throw Error('يلزم اختيار المنتج في كل بند.');
+    if(new Set(sold.map(l=>l.product_id)).size!==sold.length)throw Error('المنتج مكرر؛ يلزم جمع كمياته في بند واحد.');
     if(lines.some(l=>!Number.isInteger(l.qty)||l.qty<1||l.qty>1000))throw Error('الكمية عدد صحيح بين 1 و1000.');
     const before=state.data.orderEdit||{};
     const items=lines.map(l=>l.unit_price==null?{product_id:l.product_id,qty:l.qty}:l);
@@ -2744,7 +2744,7 @@ async function saveEditor(form,submitter){
    }
    else if(['order-captain','order-restore-captain'].includes(activeEditor.kind))await backend.rpc(
     activeEditor.kind==='order-restore-captain'?'admin_restore_reassign_order':'admin_order_reassign',{p_order:activeEditor.id,p_captain:data.captain_id,p_reason:data.reason.trim()});
-   else if(activeEditor.kind==='order-marketer'){if(!data.member_id)throw Error('اختر المسوّقة الجديدة من نتائج البحث.');await backend.rpc('admin_order_change_marketer',{p_order:activeEditor.id,p_member:data.member_id,p_reason:data.reason.trim()});}
+   else if(activeEditor.kind==='order-marketer'){if(!data.member_id)throw Error('يلزم اختيار المسوّقة الجديدة من نتائج البحث.');await backend.rpc('admin_order_change_marketer',{p_order:activeEditor.id,p_member:data.member_id,p_reason:data.reason.trim()});}
    else if(activeEditor.kind==='sales-code')await backend.rpc('sales_fix_referral',{p_user:activeEditor.id,p_code:data.code});
    else if(activeEditor.kind==='staff-phone')await backend.changeStaffPhone(activeEditor.id,activeEditor.account.phone,data.phone);
    else if(activeEditor.kind==='referral')await backend.rpc('admin_rotate_referral',{p_id:activeEditor.id,p_user:activeEditor.account.user_id,p_revision:activeEditor.referral.revision,p_code:data.code});
@@ -2753,7 +2753,7 @@ async function saveEditor(form,submitter){
    else if(activeEditor.kind==='earn-adjust')await backend.earningsAdjust(activeEditor.createId,activeEditor.id,data.kind,Number(data.amount),data.reason);
    else if(activeEditor.kind==='earn-settings')await backend.earningsSettings({personal_orders_enabled:form.elements.personal_orders_enabled.checked,enabled:form.elements.enabled.checked,min:Number(data.min),note:data.note,manager_rate:Number(data.manager_rate),deputy_rate:Number(data.deputy_rate),fee:Number(data.fee)});
    else if(activeEditor.kind==='stock-hold-settings')await backend.stockHoldSettings(Number(data.lead_days),Number(data.transit_hours));
-   else if(activeEditor.kind==='supply-cancel'){if(!(data.reason||'').trim())throw Error('اكتب سبب الإلغاء ليصل للكابتن.');await backend.supplyAction(activeEditor.id,'cancel',data.reason.trim());}
+   else if(activeEditor.kind==='supply-cancel'){if(!(data.reason||'').trim())throw Error('يلزم كتابة سبب الإلغاء ليصل للكابتن.');await backend.supplyAction(activeEditor.id,'cancel',data.reason.trim());}
    else if(activeEditor.kind==='earn-assign')await backend.earningsAssign(activeEditor.id,data.captain_id||null);
    else if(activeEditor.kind==='payment'){
     // The balance goes only when the form offered the choice: a server before 20261205150000 has the four-argument function.
@@ -2777,9 +2777,9 @@ async function saveEditor(form,submitter){
    }
    // A marketer created without a team is placed first; her invitation is then offered from her account sheet.
    const welcome=activeEditor.kind==='staff'&&!trainingTeam&&SALES_ROLES.includes(data.role)&&(data.role!=='marketer'||data.team_id)?{kind:'account',name:data.name,phone:data.phone}:null;
-   if(welcome){saved=true;dirty=false;editor=null;notify('أُنشئ الحساب. أرسل له طريقة الدخول.');showInvite(welcome);if(state.route==='staff')await loadUsers();return;}
+   if(welcome){saved=true;dirty=false;editor=null;notify('أُنشئ الحساب. يلزم إرسال طريقة الدخول إليه.');showInvite(welcome);if(state.route==='staff')await loadUsers();return;}
    saved=true;dirty=false;editor=null;sheet.close();notify(investNote?investNote:activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':activeEditor.coverage?(activeEditor.coverage.bulk?'حُفظ إعداد المناطق المحددة.':'حُفظت المنطقة.'):
-     activeEditor.kind==='staff'?'حُفظ حساب المستخدم.':activeEditor.kind==='captain-password'?'حُفظت كلمة المرور الجديدة. سلّمها للكابتن مباشرة.':'حُفظت التغييرات على الخادم.');
+     activeEditor.kind==='staff'?'حُفظ حساب المستخدم.':activeEditor.kind==='captain-password'?'حُفظت كلمة المرور الجديدة. يلزم تسليمها للكابتن مباشرة.':'حُفظت التغييرات على الخادم.');
    if(activeEditor.kind==='captain-password'){}else if(state.loading){if(state.route==='staff')await loadUsers();}else await refreshAfterWrite(WRITE_SCOPE[activeEditor.kind]);
    if(nextTeam&&snapshot===generation&&state.route==='teams'&&!sheet.open&&!state.teams.loading&&!state.teams.error&&
     canRead('teams')&&state.teams.result?.rows.some(row=>row.id===nextTeam)){
@@ -2787,7 +2787,7 @@ async function saveEditor(form,submitter){
     await showTeam(nextTeam);
    }
    if(['order-edit','order-captain','order-restore-captain','order-marketer'].includes(activeEditor.kind)&&snapshot===generation&&findOrder(activeEditor.id))await showOrder(activeEditor.id);
- }catch(e){if(snapshot===generation&&form.isConnected){const error=$('form-error');tellForm(error,arabicError(e,'تعذر الحفظ. احتفظنا بتعديلاتك وأعد المحاولة.'));if(activeEditor.coverage)error.focus({preventScroll:true});}}
+ }catch(e){if(snapshot===generation&&form.isConnected){const error=$('form-error');tellForm(error,arabicError(e,'تعذّر الحفظ. احتفظنا بتعديلاتك ويمكن إعادة المحاولة.'));if(activeEditor.coverage)error.focus({preventScroll:true});}}
  finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');enabled.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
 }
 wireSearchKeys(command);
@@ -2855,8 +2855,8 @@ function renderSearch(){
  const local=[...searchQuery.trim()?[...sections,...commands]:[...commands,...sections],...rankNumber(searchResults(state.data,asked??searchQuery),searchQuery)];
  const groups=groupSearch(local,rankNumber(serverResults(),searchQuery),canRead,orderIntent());
  const box=$('search-results'),active=box.contains(document.activeElement)?document.activeElement.dataset.value:null;
- box.innerHTML=searchMarkup(groups,icon)||empty('لا نتائج مطابقة','جرّب رقم الطلب أو الهاتف أو اسم الفريق أو القسم.');
- if(searchServer?.incomplete)box.insertAdjacentHTML('beforeend','<p class="padded" role="status">بعض مصادر البحث غير متاحة حالياً.</p>');
+ box.innerHTML=searchMarkup(groups,icon)||empty('لا نتائج مطابقة','يمكن تجربة رقم الطلب أو الموبايل أو اسم الفريق أو القسم.');
+ if(searchServer?.incomplete)box.insertAdjacentHTML('beforeend','<p class="padded" role="status">بعض مصادر البحث غير متاحة حاليًا.</p>');
  if(active)[...box.querySelectorAll('button')].find(b=>b.dataset.value===active)?.focus({preventScroll:true});
 }
 async function openDirectoryProfile(role,id,query=''){
@@ -2869,7 +2869,7 @@ async function openDirectoryProfile(role,id,query=''){
  if(state.route!=='staff')return;
  await showUser(id,'',role);
 }
-function openSearch(){if(!state.user||state.adsOnly||state.partnerOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="رقم طلب أو موبايل، اسم، قسم، إجراء…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
+function openSearch(){if(!state.user||state.adsOnly||state.partnerOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="رقم طلب أو موبايل، اسم، قسم، إجراء…" aria-label="البحث في اللوحة"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
 function appearance(){
  if(sheet.open&&dirty)return;
  editor=null;dirty=false;
@@ -2882,8 +2882,8 @@ function appearance(){
 }
 async function assign(id){const o=findOrder(id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;
  const snapshot=generation,captain=state.data.captains.find(c=>c.id===a.captain_id)?.name;
- const said=await ask({title:'إسناد الطلب #'+o.order_no+(captain?' إلى '+captain:'')+'؟',description:'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزوناً.',label:'تأكيد الإسناد',busy:'جارٍ الإسناد…',
-  failure:'تعذّر إسناد الطلب. حدّث الطلب وتحقق منه.',run:holding(async()=>{if(!await verifyAccess()||snapshot!==generation)return false;await backend.assign(id,a.captain_id);return true;})});
+ const said=await ask({title:'إسناد الطلب #'+o.order_no+(captain?' إلى '+captain:'')+'؟',description:'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزونًا.',label:'تأكيد الإسناد',busy:'جارٍ الإسناد…',
+  failure:'تعذّر إسناد الطلب. يلزم تحديث الطلب والتحقق منه.',run:holding(async()=>{if(!await verifyAccess()||snapshot!==generation)return false;await backend.assign(id,a.captain_id);return true;})});
  if(!said?.result||snapshot!==generation)return;
  sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refreshAfterWrite('orders');
 }
@@ -2957,7 +2957,7 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
   if(current()){target.error='';target.pageError='';target.failed=null;}
  }catch(e){
   if(current()){
-   const message=arabicError(e,'تعذر تحميل البيانات.'),page=shown();
+   const message=arabicError(e,'تعذّر تحميل البيانات.'),page=shown();
    if(page){target.pageError=message;target.failed=paging;}else target.error=message;
   }
  }
@@ -2969,12 +2969,12 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
 async function inventoryPage(rpc,params,model,offsetKey,current) {
  const size=params.p_limit||STOCK_PAGE_SIZE;
  const page=await backend.rpc(rpc,params);
- if(!Array.isArray(page?.rows))throw Error('تعذر قراءة الصفحة من الخادم.');
+ if(!Array.isArray(page?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
  if(current()&&!page.rows.length&&params.p_offset&&page.total>0){
   const offset=lastOffset(page.total,size);
   model[offsetKey]=offset;
   const last=await backend.rpc(rpc,{...params,p_offset:offset});
-  if(!Array.isArray(last?.rows))throw Error('تعذر قراءة الصفحة من الخادم.');
+  if(!Array.isArray(last?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
   return {...inventoryRows(last),offset};
  }
  if(current()&&page.total===0)model[offsetKey]=0;
@@ -2995,7 +2995,7 @@ async function exportInventoryRows(stock) {
  const rows=[];
  for(let offset=0;;offset+=200){
   const page=await backend.rpc('admin_inventory_page',stockQuery(stock,offset,200));
-  if(!Array.isArray(page?.rows))throw Error('تعذر تجهيز ملف الجرد.');
+  if(!Array.isArray(page?.rows))throw Error('تعذّر تجهيز ملف الجرد.');
   rows.push(...page.rows);
   if(offset+page.rows.length>=page.total||!page.rows.length)return rows;
  }
@@ -3079,7 +3079,7 @@ async function savePack(form) {
   busy=false;
   if(!form.isConnected)return;
   form.setAttribute('aria-busy','false');body.inert=false;submit.classList.remove('is-busy');submit.innerHTML=original;
-  error.textContent=arabicError(e,'تعذّر تنفيذ العملية على العلب. أعد المحاولة.');
+  error.textContent=arabicError(e,'تعذّر تنفيذ العملية على العلب. يمكن إعادة المحاولة.');
   packSync(form,open.pair);form.elements.boxes.focus({preventScroll:true});
   // The numbers may have moved (another order reserved stock): read the list again and let the sheet follow it.
   await loadInventory({quiet:true});
@@ -3155,21 +3155,21 @@ function transferModal(record=null,warehouse='',prefill=null) {
 async function lowStockTransfer(warehouse='') {
  const session=generation;
  editor=null;dirty=false;
- openSheet(sheetHead('مناقلة للمخزون المنخفض',warehouse?'':'اختر مستودع الكابتن الذي تريد تعبئته من المستودع الرئيسي.')+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');
+ openSheet(sheetHead('مناقلة للمخزون المنخفض',warehouse?'':'يلزم اختيار مستودع الكابتن المطلوب تعبئته من المستودع الرئيسي.')+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');
  const modal=modalGeneration,current=()=>session===generation&&modal===modalGeneration&&sheet.open;
  try{
   if(!warehouse){
    const list=(await backend.rpc('admin_inventory_warehouses')).filter(w=>!w.main&&Number(w.low)>0);
    if(!current())return;
-   sheet.innerHTML=sheetHead('مناقلة للمخزون المنخفض','اختر مستودع الكابتن الذي تريد تعبئته من المستودع الرئيسي.')+`<div class="sheet-body">${list.length?`<div class="low-stock-choices">${list.map(w=>`<button type="button" class="low-stock-choice" data-action="transfer-low" data-value="${E(w.id)}"><span class="round-icon amber">${icon('warehouse')}</span><span><b>${E(w.name)}</b><small>${E([w.captains,w.province].filter(Boolean).join(' · ')||'بلا كابتن مرتبط')}</small></span><span class="low-count"><b>${w.low}</b> منخفض أو نافد</span>${icon('arrow-left')}</button>`).join('')}</div>`:empty('لا مستودعات كباتن فيها نقص','كل منتجات مستودعات الكباتن فوق حد المنخفض الآن.','','','check-circle')}</div>`;
+   sheet.innerHTML=sheetHead('مناقلة للمخزون المنخفض','يلزم اختيار مستودع الكابتن المطلوب تعبئته من المستودع الرئيسي.')+`<div class="sheet-body">${list.length?`<div class="low-stock-choices">${list.map(w=>`<button type="button" class="low-stock-choice" data-action="transfer-low" data-value="${E(w.id)}"><span class="round-icon amber">${icon('warehouse')}</span><span><b>${E(w.name)}</b><small>${E([w.captains,w.province].filter(Boolean).join(' · ')||'بلا كابتن مرتبط')}</small></span><span class="low-count"><b>${w.low}</b> منخفض أو نافد</span>${icon('arrow-left')}</button>`).join('')}</div>`:empty('لا مستودعات كباتن فيها نقص','كل منتجات مستودعات الكباتن فوق حد المنخفض الآن.','','','check-circle')}</div>`;
    sheet.querySelector('button.low-stock-choice,button')?.focus({preventScroll:true});
    return;
   }
   const draft=await backend.lowStockDraft(warehouse);
   if(!current())return;
   const problem=!draft.items?.length?['لا منتجات منخفضة في '+draft.warehouse,'كل منتجات هذا المستودع فوق حد المنخفض الآن.']
-   :!draft.captains?.length?['لا كابتن مرتبط بـ'+draft.warehouse,'المناقلة تُسند إلى كابتن مستودع الوجهة. اربط كابتناً فعالاً بالمستودع ثم أعد المحاولة.']
-   :!draft.source_id?['لا مستودع رئيسي','حدّد المستودع الرئيسي قبل إنشاء المناقلات.']:null;
+   :!draft.captains?.length?['لا كابتن مرتبط بـ'+draft.warehouse,'المناقلة تُسند إلى كابتن مستودع الوجهة. يلزم ربط كابتن فعّال بالمستودع ثم إعادة المحاولة.']
+   :!draft.source_id?['لا مستودع رئيسي','يلزم تحديد المستودع الرئيسي قبل إنشاء المناقلات.']:null;
   if(problem){sheet.innerHTML=sheetHead('مناقلة للمخزون المنخفض')+`<div class="sheet-body">${empty(problem[0],problem[1],'','','warehouse')}</div>`;sheet.querySelector('button')?.focus({preventScroll:true});return;}
   transferModal(null,warehouse,{source_id:draft.source_id,threshold:draft.threshold,total:draft.total,
    note:'تعبئة المخزون المنخفض في '+draft.warehouse,
@@ -3383,7 +3383,7 @@ async function inventoryFile(id,file){
    }catch(e){if($('stock-import-error'))$('stock-import-error').textContent=arabicError(e);}
    finally{busy=false;free();}
   };
- }catch(e){if(valid())failed(e,'تعذّرت قراءة ملف الجرد. تحقق من الملف وأعد المحاولة.');}
+ }catch(e){if(valid())failed(e,'تعذّرت قراءة ملف الجرد. يلزم التحقق من الملف وإعادة المحاولة.');}
  finally{busy=false;}
 }
 document.addEventListener('change',e=>{
@@ -3430,7 +3430,7 @@ document.addEventListener('click',async e=>{
    const {expressPanel}=await import('./console-express.js');
    if(session===generation&&b.isConnected&&!state.scoped&&!document.querySelector('.ex-dialog'))
     expressPanel(backend,{areas:state.coverageOptions?.areas??state.data.areas,captains:state.data.captains,provinces:state.data.provinces},{confirm:confirmAction,ask,live,leaveGuard});
-  }catch{if(session===generation)notify('تعذّر فتح إعدادات التوصيل السريع. أعد المحاولة.',{kind:'error'});}
+  }catch{if(session===generation)notify('تعذّر فتح إعدادات التوصيل السريع. يمكن إعادة المحاولة.',{kind:'error'});}
   finally{b.disabled=false;}
   return;
  }
@@ -3440,7 +3440,7 @@ document.addEventListener('click',async e=>{
   const status=b.closest('section')?.querySelector('[data-copy-result]');
   if(!status)return;
   try{await navigator.clipboard.writeText(v);status.textContent='نُسخ رمز الإحالة.';}
-  catch{status.textContent='تعذّر النسخ. اضغط مطولاً على الرمز لنسخه.';}
+  catch{status.textContent='تعذّر النسخ. يلزم الضغط المطوّل على الرمز لنسخه.';}
   return;
  }
  if(a==='user-approve-membership')return approveMarketerMembership(v,b);
@@ -3540,9 +3540,9 @@ document.addEventListener('click',async e=>{
    try {
      const result=await client.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:new URL('/account-setup.html',location.origin).href});
      if(result.error)throw result.error;
-     status.textContent='إذا كان البريد مرتبطاً بحساب، ستصلك رسالة فيها رابط لتعيين كلمة مرور جديدة.';
+     status.textContent='إذا كان البريد مرتبطًا بحساب، ستصلك رسالة فيها رابط لتعيين كلمة مرور جديدة.';
    } catch {
-     status.textContent='تعذّر إرسال طلب الاستعادة. حاول مجدداً.';
+     status.textContent='تعذّر إرسال طلب الاستعادة. يمكن إعادة المحاولة.';
    } finally {b.disabled=false;}
    return;
  }
@@ -3562,7 +3562,7 @@ document.addEventListener('click',async e=>{
   navigate(x.id==='withdrawals'?'pickups':x.route,x.id==='withdrawals'?{status:'pending'}:x.id==='captain_due'?{due:true}:{});}}
  if(a==='supply-tab'){state.stock.supplyTab=v;render();}
  if(a==='supply-open'){state.stock.supplyTab=v;state.stock.warehouse='';navigate('stock');requestAnimationFrame(()=>document.getElementById('supply-panel')?.scrollIntoView({block:'start'}));}
- if(a==='supply-action'){const [id,act]=v.split(':');if(!busy){busy=true;try{await withBusy(b,()=>backend.supplyAction(id,act,null),'جارٍ الإرسال…');notify(act==='seen'?'سُجّل اطلاعك على طلب التوريد وأُخطر الكابتن.':'سُجّل تجهيز طلب التوريد وأُخطر الكابتن.');state.data.stockAttention=await backend.stockAttention().catch(()=>state.data.stockAttention);render();}catch(e){failed(e,'تعذّر تحديث طلب التوريد. أعد المحاولة.');}finally{busy=false;}}}
+ if(a==='supply-action'){const [id,act]=v.split(':');if(!busy){busy=true;try{await withBusy(b,()=>backend.supplyAction(id,act,null),'جارٍ الإرسال…');notify(act==='seen'?'سُجّل اطلاعك على طلب التوريد وأُخطر الكابتن.':'سُجّل تجهيز طلب التوريد وأُخطر الكابتن.');state.data.stockAttention=await backend.stockAttention().catch(()=>state.data.stockAttention);render();}catch(e){failed(e,'تعذّر تحديث طلب التوريد. يمكن إعادة المحاولة.');}finally{busy=false;}}}
  if(a==='studio-tab')studioTab(v);
  if(a==='studio-fix'){const [tab,f]=v.split(':');studioTab(tab,f);}
  if(a==='preview-mode'){studioMode=v;for(const x of sheet.querySelectorAll('[data-action="preview-mode"]'))x.className='button '+(x.dataset.value===v?'selected':'plain');studioRefresh();}
@@ -3648,7 +3648,7 @@ document.addEventListener('click',async e=>{
       source.value=String(i);source.dispatchEvent(new Event('change',{bubbles:true}));dirty=true;source.focus();
      }
     }});
-  }catch{if(valid())root.textContent='تعذّر فتح مركز الجاهزية. حدّث الصفحة وحاول مجدداً.';}
+  }catch{if(valid())root.textContent='تعذّر فتح الجاهزية. يلزم تحديث الصفحة ثم إعادة المحاولة.';}
   return;
  }
  if(a==='cat-gallery-plans'&&!busy){await openGalleryPlans(b);return;}
@@ -3671,7 +3671,7 @@ document.addEventListener('click',async e=>{
  if(a==='cat-select-none'){state.catalogue.selected=[];paintCatalogueSelection();}
  if(a==='cat-bulk')await bulkProducts(v);
  if(a==='cat-one'){const [action,pid]=v.split(':');await switchSale(action,pid,b);return;}
- if(a==='collection-delete'){const x=state.catalogue.data?.collections.find(y=>y.id===v);if(x&&!busy&&await confirmAction('حذف المجموعة «'+x.name+'»؟','تختفي من تطبيق المسوّقة. المنتجات نفسها لا تتأثر.','حذف المجموعة','danger',{busy:'جارٍ الحذف…',failure:'تعذّر حذف المجموعة. أعد المحاولة.',run:holding(()=>backend.rpc('admin_delete_collection',{p_id:v}))})){notify('حُذفت المجموعة.');await loadCatalogue();}}
+ if(a==='collection-delete'){const x=state.catalogue.data?.collections.find(y=>y.id===v);if(x&&!busy&&await confirmAction('حذف المجموعة «'+x.name+'»؟','تختفي من تطبيق المسوّقة. المنتجات نفسها لا تتأثر.','حذف المجموعة','danger',{busy:'جارٍ الحذف…',failure:'تعذّر حذف المجموعة. يمكن إعادة المحاولة.',run:holding(()=>backend.rpc('admin_delete_collection',{p_id:v}))})){notify('حُذفت المجموعة.');await loadCatalogue();}}
  if(a==='col-up'){const li=b.closest('.col-item');if(li?.previousElementSibling){li.parentElement.insertBefore(li,li.previousElementSibling);dirty=true;}}
  if(a==='col-down'){const li=b.closest('.col-item');if(li?.nextElementSibling){li.parentElement.insertBefore(li.nextElementSibling,li);dirty=true;}}
  if(a==='col-remove'){b.closest('.col-item')?.remove();dirty=true;}
@@ -3698,7 +3698,7 @@ document.addEventListener('click',async e=>{
  if(a==='orders-reload')await loadOrders();
  if(a==='orders-export'){closePopovers();await exportOrders();}
  if(a==='orders-import'){closePopovers();openImport();}
- if(a==='orders-template'){try{download(await excelReport('orders-template',importTemplateData(state.data)),'قالب-استيراد-الطلبات.xlsx');}catch(e){failed(e,'تعذّر تجهيز القالب. أعد المحاولة.');}}
+ if(a==='orders-template'){try{download(await excelReport('orders-template',importTemplateData(state.data)),'قالب-استيراد-الطلبات.xlsx');}catch(e){failed(e,'تعذّر تجهيز القالب. يمكن إعادة المحاولة.');}}
  if(a==='orders-import-run')await runImport();
  if(a==='orders-import-page')return pageImport(v);
  if(a==='oe-line-add'){dirty=true;$('oe-lines').insertAdjacentHTML('beforeend',orderEditLine(state.data,null));$('oe-lines').lastElementChild.querySelector('select')?.focus();}
@@ -3709,11 +3709,11 @@ document.addEventListener('click',async e=>{
   // The half-price pieces and a bundle's lines (20261208120000) ride the same row with their own words.
   const tag=row.querySelector('[data-free-tag]'),kind=row.dataset.role||'free';tag.dataset.label??=tag.textContent;
   tag.textContent=off?'تُزال':tag.dataset.label;
-  note.textContent=off?(kind==='half'?'تُزال القطع المخفضة عند حفظ التعديل، وتبقى القطع بالسعر الكامل.':kind==='combo'?'يُزال هذا المنتج من الباقة عند الحفظ: أزل منتجات الباقة كلها معاً، فالباقة تبقى كاملة أو تُزال كلها.':'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.'):note.dataset.keep;
+  note.textContent=off?(kind==='half'?'تُزال القطع المخفضة عند حفظ التعديل، وتبقى القطع بالسعر الكامل.':kind==='combo'?'يُزال هذا المنتج من الباقة عند الحفظ: يلزم إزالة منتجات الباقة كلها معًا، فالباقة تبقى كاملة أو تُزال كلها.':'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.'):note.dataset.keep;
   const words=kind==='half'?['إعادة القطع المخفضة','إزالة القطع المخفضة']:kind==='combo'?['إعادته إلى الباقة','إزالته من الباقة']:['إعادة الهدية','إزالة الهدية'];
   b.innerHTML=icon(off?(kind==='combo'?'package':kind==='half'?'tag':'gift'):'x')+`<span>${off?words[0]:words[1]}</span>`;}
  if(state.route==='teams'&&teamWorkAction(a,v,state.teams,paintTeams,loadTeams))return;
- if(a==='team-details'&&canRead('teams'))await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details'&&canRead('staff'))await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('انسخ الكلمة يدوياً.',{kind:'info'});}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();orderKeep();}if(a==='order-fresh')orderFresh();if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();orderKeep();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
+ if(a==='team-details'&&canRead('teams'))await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details'&&canRead('staff'))await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('يلزم نسخ الكلمة يدويًا.',{kind:'info'});}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();orderKeep();}if(a==='order-fresh')orderFresh();if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();orderKeep();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:x.route===LEADERSHIP_ROUTE?{tab:x.filter}:x.id==='team-requests'?{focus:'requests'}:x.id==='full-teams'?{teamStatus:x.filter}:{});}
  if(a==='stage')navigate('orders',{status:v});
@@ -3910,10 +3910,10 @@ document.addEventListener('submit',async e=>{
   const p=readStyle(Object.fromEntries(new FormData(e.target)));
   try{localStorage.setItem(preferenceKey,JSON.stringify(p));}
   catch{e.target.querySelector('[data-nc-save-error]').textContent='تعذّر حفظ المظهر في هذا المتصفح. بقيت اختياراتك لإعادة المحاولة.';return;}
-  applyPreferences(p);sheet.close();notify('حُفظ مظهر مساحة العمل.');
+  applyPreferences(p);sheet.close();notify('حُفظ مظهر اللوحة.');
  }
  if(e.target.id==='practice-account'){e.preventDefault();await changePractice({action:'create',...Object.fromEntries(new FormData(e.target))},e.submitter);return;}
- if(e.target.id==='login-form'){e.preventDefault();const f=e.target,values=new FormData(f),free=working(f.querySelector('button'),'جارٍ الدخول…');$('login-error').textContent='';try{if(authGate.blocked)authGate.beginLogin();const r=await client.auth.signInWithPassword({email:values.get('email').trim(),password:values.get('password')});if(r.error)throw arabicFailure(r.error,'تعذّر الدخول. تحقق من البريد وكلمة المرور.');f.elements.password.value='';authGate.completeLogin();await boot();}catch(error){if($('login-error'))$('login-error').textContent=arabicError(error,'تعذّر الدخول. أعد المحاولة.');}finally{free();}}
+ if(e.target.id==='login-form'){e.preventDefault();const f=e.target,values=new FormData(f),free=working(f.querySelector('button'),'جارٍ الدخول…');$('login-error').textContent='';try{if(authGate.blocked)authGate.beginLogin();const r=await client.auth.signInWithPassword({email:values.get('email').trim(),password:values.get('password')});if(r.error)throw arabicFailure(r.error,'تعذّر الدخول. يلزم التحقق من البريد وكلمة المرور.');f.elements.password.value='';authGate.completeLogin();await boot();}catch(error){if($('login-error'))$('login-error').textContent=arabicError(error,'تعذّر الدخول. يمكن إعادة المحاولة.');}finally{free();}}
 });
 leaveGuard.window(sheet,{scope:'sheet',busy:()=>busy,away:closeSheet});
 // However the sheet closes (its button, Escape, after saving): drop its history steps, unmark the record, and return
@@ -4022,7 +4022,7 @@ async function recheckAccess(){
  try{return await verifyAccess();}
  catch(e){
   if(noAnswer(e)&&!authGate.blocked)return false;
-  clean();newOrders.forget();loginView(arabicError(e,'تعذر التحقق من الجلسة.'));return false;
+  clean();newOrders.forget();loginView(arabicError(e,'تعذّر التحقق من الجلسة.'));return false;
  }
 }
 window.addEventListener('focus',()=>void access.again());
@@ -4041,5 +4041,5 @@ client.auth.onAuthStateChange((event,session)=>{
  else if(event==='SIGNED_IN'&&state.user&&session?.user?.id&&session.user.id!==state.user.id){clean();queueMicrotask(()=>void boot());}
 });
 if(sessionStorage.getItem('naturecare-console-account-ready')==='1'){
- sessionStorage.removeItem('naturecare-console-account-ready');loginView('حُفظت كلمة المرور. سجّل دخولك بالكلمة الجديدة.');
+ sessionStorage.removeItem('naturecare-console-account-ready');loginView('حُفظت كلمة المرور. يلزم تسجيل دخولك بالكلمة الجديدة.');
 }else void boot();

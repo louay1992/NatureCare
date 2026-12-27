@@ -40,7 +40,7 @@ function addSheet(book,name,headers,widths,rows,title,subtitle,numeric=[]){
  s.headerFooter.oddFooter='&RNatureCare&C'+title+'&LPage &P / &N';return s;
 }
 export async function buildCustodyWorkbook(Excel,data){
- const {run,rows,issues,postings,scope}=data;const b=new Excel.Workbook();b.creator='NatureCare';b.subject='مطابقة عهدة الكباتن';b.title=auditNumber(run.report_no);
+ const {run,rows,issues,postings,scope}=data;const b=new Excel.Workbook();b.creator='NatureCare';b.subject='مطابقة العهدة';b.title=auditNumber(run.report_no);
  const subtitle=auditNumber(run.report_no)+' · اللقطة '+auditDate(run.as_of)+' بتوقيت دمشق · خوارزمية '+run.version+' · '+scope;
  addSheet(b,'التقرير',['البند','القيمة'],[36,100],[
   ['رقم التقرير',auditNumber(run.report_no)],['وقت اللقطة — دمشق',auditDate(run.as_of)],['مرجع اللقطة',text(run.id)],
@@ -48,9 +48,9 @@ export async function buildCustodyWorkbook(Excel,data){
   ['وقت اكتمال التشغيل',auditDate(run.completed_at)],['المحاولة',run.attempt],['إصدار خوارزمية المطابقة',run.version],
   ['نطاق التصدير',scope],['الحسابات/العملات المصدرة',rows.length],['الفروق المصدرة',issues.length],['القيود الدليلية المصدرة',postings.length],
   ['تعريف فرق الدفتر','دفتر العهدة − المستحق من العمليات الأصلية؛ الموجب زيادة مسجلة والسالب نقص مسجل.'],
-  ['تعريف فرق العرض','الرصيد التشغيلي المعروض − دفتر العهدة.'],['العملات','لا تجمع العملات المختلفة. غير قابل للمقارنة تعني حاجة إلى المراجعة، وليست صفراً.'],
+  ['تعريف فرق العرض','الرصيد التشغيلي المعروض − دفتر العهدة.'],['العملات','لا تجمع العملات المختلفة. غير قابل للمقارنة تعني حاجة إلى المراجعة، وليست صفرًا.'],
   ['المصدر','لقطة محفوظة عند الالتقاط. التقرير لا يسوّي أو يعدّل أي مبلغ.'],
- ],'مطابقة عهدة الكباتن',subtitle);
+ ],'مطابقة العهدة',subtitle);
  addSheet(b,'حسابات الكباتن',['م','الكابتن','العملة','الحالة','المستحق من المصدر','دفتر العهدة','الرصيد المعروض','فرق الدفتر','فرق العرض','الفروق','قيود العهدة','معرّف الكابتن'],
   [7,28,12,20,23,23,23,23,23,10,14,40],rows.map((r,i)=>[i+1,text(r.name),text(r.currency),AUDIT_STATES[r.state],amount(r.source_total),amount(r.ledger_total),amount(r.operational_total),amount(r.ledger_gap),amount(r.operational_gap),r.issue_count,r.entry_count,r.captain_id]),'حسابات الكباتن',subtitle,[5,6,7,8,9]);
  addSheet(b,'مصادر العهدة',['الكابتن','العملة','المصدر','المستحق','المثبت في الدفتر','المراجع','القيود'],[28,12,35,23,23,14,14],
@@ -71,8 +71,8 @@ export function custodyPrintHTML(data){
  const {run,rows,issues,scope}=data;
  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${E(auditNumber(run.report_no))}</title>
  <link rel="stylesheet" href="${new URL('./console.css',import.meta.url).href}"><style>@page{size:A4 landscape;margin:15mm 11mm 18mm}body{background:white;color:#20372f;font-family:NCArabic,Arial,sans-serif;font-size:10pt}header{display:flex;justify-content:space-between;align-items:start;border-bottom:1px solid #285b47;padding-bottom:12px;margin-bottom:16px}h1{font-size:21pt;margin:0}h2{font-size:14pt;margin:25px 0 10px}p{margin:4px 0}header img{width:44px;height:44px}table{width:100%;border-collapse:collapse;white-space:normal;font-size:9pt}thead{display:table-header-group;color:white;background:#173f36}th,td{padding:7px;border:1px solid #dfe4da;text-align:right;vertical-align:top}tr{break-inside:avoid}tbody tr:nth-child(even){background:#f5f6f1}.num{font-variant-numeric:tabular-nums;direction:ltr;text-align:left;white-space:nowrap}footer{position:fixed;bottom:-12mm;font-size:8pt;display:flex;justify-content:space-between;width:100%}.note{font-size:9pt;max-width:110ch}.id{overflow-wrap:anywhere;direction:ltr;display:inline-block}small{font-size:8pt}</style></head>
- <body><header><div><h1>مطابقة عهدة الكباتن</h1><p>${E(auditNumber(run.report_no))} · اللقطة ${E(auditDate(run.as_of))} بتوقيت دمشق</p><p>${E(scope)}</p></div><img src="/icons/admin-192.png" alt="NatureCare"></header>
- <p class="note">الفرق = دفتر العهدة − المستحق من المصدر. الموجب زيادة مسجلة والسالب نقص مسجل. العملات مستقلة؛ «غير قابل للمقارنة» ليست صفراً. هذه لقطة محفوظة، ولا يعدّل التقرير أي مبلغ.</p>
+ <body><header><div><h1>مطابقة العهدة</h1><p>${E(auditNumber(run.report_no))} · اللقطة ${E(auditDate(run.as_of))} بتوقيت دمشق</p><p>${E(scope)}</p></div><img src="/icons/admin-192.png" alt="NatureCare"></header>
+ <p class="note">الفرق = دفتر العهدة − المستحق من المصدر. الموجب زيادة مسجلة والسالب نقص مسجل. العملات مستقلة؛ «غير قابل للمقارنة» ليست صفرًا. هذه لقطة محفوظة، ولا يعدّل التقرير أي مبلغ.</p>
  <h2>حسابات الكباتن · ${rows.length}</h2><table><thead><tr>${['م','الكابتن','العملة','الحالة','من المصدر','دفتر العهدة','الرصيد المعروض','فرق الدفتر','فرق العرض','الفروق'].map(v=>'<th scope="col">'+v+'</th>').join('')}</tr></thead><tbody>${rows.map((r,i)=>'<tr>'+cell(i+1)+cell(r.name)+cell(r.currency)+cell(AUDIT_STATES[r.state])+money(r.source_total)+money(r.ledger_total)+money(r.operational_total)+money(r.ledger_gap)+money(r.operational_gap)+cell(r.issue_count)+'</tr>').join('')}</tbody></table>
  <h2>الفروق المحفوظة · ${issues.length}</h2>${issues.length?'<table><thead><tr>'+['م','الكابتن / العملة','المصدر والمرجع','السبب','المستحق','المثبت','الفرق','القيود'].map(v=>'<th scope="col">'+v+'</th>').join('')+'</tr></thead><tbody>'+issues.map((i,n)=>'<tr>'+cell(n+1)+cell(i.name+' / '+i.currency)+cell((AUDIT_FAMILIES[i.family]||i.family)+' · '+auditReference(i))+cell(AUDIT_REASONS[i.reason]||i.reason)+money(i.expected)+money(i.actual)+money(i.gap)+cell(i.entry_count)+'</tr>').join('')+'</tbody></table>':'<p>لا فروق مصدرية في نطاق التصدير. تُقرأ حالة كل حساب من جدول المطابقة أعلاه.</p>'}
  <p class="note">إصدار الخوارزمية ${E(run.version)} · معرّف اللقطة <span class="id">${E(run.id)}</span>. القيود الدليلية الكاملة ومراجعها متاحة في ملف Excel وتفاصيل التقرير.</p>

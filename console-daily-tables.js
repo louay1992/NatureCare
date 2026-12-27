@@ -121,7 +121,7 @@ function editColumns({spec,labels}, saved, commit, onClose) {
   dialog.setAttribute('aria-labelledby','wt-title');
   dialog.innerHTML = `<header><h2 id="wt-title">أعمدة ${E(spec.title)}</h2>
     <button type="button" class="button text" data-cancel aria-label="إلغاء وإغلاق">${glyph('x')}</button></header>
-    <p>اختر ما يظهر ورتّب الحقول من اليمين إلى اليسار. تبقى هوية السجل والإجراءات في مكانها.</p>
+    <p>يلزم اختيار ما يظهر وترتيب الحقول من اليمين إلى اليسار. تبقى هوية السجل والإجراءات في مكانها.</p>
     <div class="wt-editor"></div>
     <footer><button type="button" class="button text" data-reset>الوضع الافتراضي</button>
     <button type="button" class="button primary" data-save>تطبيق</button></footer>`;
@@ -132,7 +132,7 @@ function editColumns({spec,labels}, saved, commit, onClose) {
       const name = E(spec.group?.[0] === id ? 'الصنف والسعر والتكلفة وحد الطلب' : labels[id]);
       const required = spec.required?.includes(id);
       return `<div class="wt-option" data-index="${i}"><label><input type="checkbox" ${draft.hidden.includes(id)?'':'checked'}
-         ${required?'disabled':''}><span>${name}${required?'<small>ظاهر دائماً</small>':''}</span></label>
+         ${required?'disabled':''}><span>${name}${required?'<small>ظاهر دائمًا</small>':''}</span></label>
          <button type="button" class="button text" data-shift="-1" aria-label="تقديم ${name}" ${i===0?'disabled':''}>${glyph('caret-down')}</button>
          <button type="button" class="button text" data-shift="1" aria-label="تأخير ${name}" ${i===draft.order.length-1?'disabled':''}>${glyph('caret-down')}</button></div>`;
     }).join('');

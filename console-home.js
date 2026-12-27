@@ -13,7 +13,7 @@ import {supplyHomeItems} from './console-supply.js';
 
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 export const ATTENTION={
- waiting:{icon:'package',owner:'التشغيل',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بلا كابتن`,text:()=>'لا كابتن فعال لمنطقته أو لم يُسند بعد.'},
+ waiting:{icon:'package',owner:'التشغيل',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بلا كابتن`,text:()=>'لا كابتن فعّال لمنطقته أو لم يُسند بعد.'},
  stale:{icon:'clock-counter-clockwise',owner:'التشغيل',action:'عرض الطلبات المتأخرة',title:x=>counted(x.count,'طلب','متأخر'),text:()=>'مفتوح ولم تتغير حالته منذ أكثر من 24 ساعة.'},
  pricing:{icon:'wallet',owner:'التشغيل',action:'مراجعة الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'تعديل سعر'})} بانتظار القرار`,text:x=>x.amount?`فرق مطلوب ${M(x.amount)} من الكباتن.`:'طلبها الكابتن على فاتورة مفتوحة.'},
  withdrawals:{icon:'wallet',owner:'المالية',action:'مراجعة طلبات القبض',title:x=>`${counted(x.count,'طلب','',{of:'قبض'})} بانتظار القرار`,text:x=>`بقيمة ${M(x.amount||0)}، محجوزة من أرصدة أصحابها.`},
@@ -22,7 +22,7 @@ export const ATTENTION={
  not_ready:{icon:'leaf',owner:'الكتالوج',action:'إصلاح المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} مع نواقص`,text:x=>x.names||''},
  memberships:{icon:'users-three',owner:'مشرفات الفرق',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'انضمام'})} بانتظار المشرفة`,text:()=>'الموافقة من حساب المشرفة؛ للمتابعة الإدارية.'},
  captain_due:{icon:'credit-card',owner:'المالية',action:'كشف الكباتن',title:x=>`${M(x.amount||0)} مستحقة على ${counted(x.count,'كابتن','',{after:true})}`,text:()=>'تحصيل الكباتن مستقل عن التسليم.'},
- order_edits:{icon:'package',owner:'المسوّقة ومشرفتها',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بانتظار تسعير المسوّقة لمنتجات مضافة`,text:()=>'أضافها الكابتن ولا ربح محفوظاً لها. وصل إشعار للمسوّقة وتراها مشرفتها؛ يمكنك الاعتماد نيابة عنها دون ربح أو الرفض.'},
+ order_edits:{icon:'package',owner:'المسوّقة ومشرفتها',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بانتظار تسعير المسوّقة لمنتجات مضافة`,text:()=>'أضافها الكابتن ولا ربح محفوظًا لها. وصل إشعار للمسوّقة وتراها مشرفتها؛ يمكنك الاعتماد نيابة عنها دون ربح أو الرفض.'},
  campaigns_ending:{icon:'star-four',owner:'الكتالوج',action:'عرض المجموعات',title:x=>`${counted(x.count,'حملة')} ${x.count===2?'تنتهيان':'تنتهي'} ${until(x.oldest)}`,text:x=>x.names||''}
 };
 // The supervisor app's items (admin_leadership_summary) are read by the console itself, beside the server's list.
@@ -195,7 +195,7 @@ export function homePage(s){
   ${s.loaded?[...supply.map(attentionRow),...items.map(row)].map(r=>group(r)).join(''):skeletonRows()}
   <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص الكتالوج والمخزون عند حدوثها.','','','check-circle')}</div></div>`;
  const stages=[['جديد',stage.new,'new'],['مسند للكابتن',stage.assigned,'assigned'],['قيد التوصيل',stage.in_delivery,'in_delivery'],['متابعة أخرى',Math.max(0,open.total-stage.new-stage.assigned-stage.in_delivery),'followup']];
- const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active&&!p.archived_at).length),'catalogue','leaf'],['فرق فعالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
+ const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active&&!p.archived_at).length),'catalogue','leaf'],['فرق فعّالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
  return `<div class="home-workspace"><div data-home-faults data-key="${E(faultList(s).join('|'))}">${homeFaults(s)}</div>
  <div class="home-grid">
   <div class="home-today" data-today-slot>${todaySlot(s)}</div>
@@ -221,14 +221,14 @@ export const blankAudit=()=>({filters:{search:'',kind:'',action:'',from:'',to:''
 export function auditPage(s){
  const a=s.audit||blankAudit(),f=a.filters,res=a.result,kinds=res?.kinds||Object.keys(AUDIT_KINDS);
  const sel=(key,label,options)=>`<label class="filter-control"><span class="sr-only">${E(label)}</span><select data-audit-filter="${key}" aria-label="${E(label)}">${options.map(([v,l])=>`<option value="${E(v)}" ${v===f[key]?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
- const bar=`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-audit-filter="search" placeholder="اسم السجل أو المنفذ…" aria-label="ابحث في السجل" value="${E(f.search)}"></label><div class="toolbar-end filters">
+ const bar=`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-audit-filter="search" placeholder="اسم السجل أو المنفذ…" aria-label="البحث في السجل" value="${E(f.search)}"></label><div class="toolbar-end filters">
   ${sel('kind','النوع',[['','كل الأنواع'],...kinds.map(k=>[k,AUDIT_KINDS[k]||k])])}${sel('action','العملية',[['','كل العمليات'],['INSERT','إضافة'],['UPDATE','تعديل'],['DELETE','إزالة']])}
   <label class="field compact"><span>من</span><input type="date" data-audit-filter="from" value="${E(f.from)}"></label><label class="field compact"><span>إلى</span><input type="date" data-audit-filter="to" value="${E(f.to)}"></label>
   ${a.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}</div></div>`;
  let body;
  if(a.error&&!res)body=readError(a.error,'audit-retry');
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل السجل…</p>';
- else if(!res.rows.length)body=empty('لا توجد حركات مطابقة','غيّر الفلاتر.','','','clock-counter-clockwise');
+ else if(!res.rows.length)body=empty('لا توجد حركات مطابقة','يلزم تغيير الفلاتر.','','','clock-counter-clockwise');
  else{
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
   body=`${a.error?readError(a.error,'audit-retry'):''}<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${dateTime(r.at)}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E((r.fields||[]).join('، ')||'—')}</small></td></tr>`).join('')}</tbody></table></div>

@@ -62,7 +62,7 @@ export class ConsoleBackend {
     const send=()=>this.client.rpc(name,args);
     return DASHBOARD_READS.has(name)?this.pool.run(send):send();
   }
-  async rpc(name,args){const r=await this.request(name,args);if(r.error)throw arabicFailure(r.error,'تعذّر تنفيذ العملية. أعد المحاولة.',{write:writes('/rpc/'+name,{method:'POST',body:JSON.stringify(args??{})})});return r.data;}
+  async rpc(name,args){const r=await this.request(name,args);if(r.error)throw arabicFailure(r.error,'تعذّر تنفيذ العملية. يمكن إعادة المحاولة.',{write:writes('/rpc/'+name,{method:'POST',body:JSON.stringify(args??{})})});return r.data;}
   // One of the large lists as the server has it now. While the console keeps lists (a full administrator, console-kept.js)
   // only what changed is downloaded; otherwise, and on a server without the companion, the whole list, as before.
   async list(name){
@@ -74,7 +74,7 @@ export class ConsoleBackend {
       // less work. Until the page is opened again, so the limit is not waited out before each later read.
       if(r.error?.code==='PGRST202'){for(const list of Object.keys(LISTS))this.wholeLists.add(list);return null;}
       if(r.error?.code==='57014'){this.wholeLists.add(name);return null;}
-      if(r.error)throw arabicFailure(r.error,'تعذّرت قراءة البيانات. أعد المحاولة.');
+      if(r.error)throw arabicFailure(r.error,'تعذّرت قراءة البيانات. يمكن إعادة المحاولة.');
       return r.data??{};
     },async()=>{const rows=await this.rpc(whole);return bare?{products:rows}:rows;});
     return bare?answer.products:answer;
@@ -90,7 +90,7 @@ export class ConsoleBackend {
         return q.range(start,start+999);
       });
       if(pool!==this.pool)throw Error('تغيّرت جلسة الإدارة.');
-      if(r.error)throw arabicFailure(r.error,'تعذّرت قراءة البيانات. أعد المحاولة.');
+      if(r.error)throw arabicFailure(r.error,'تعذّرت قراءة البيانات. يمكن إعادة المحاولة.');
       all.push(...r.data);
       if(r.data.length<1000)return all;
     }
@@ -113,7 +113,7 @@ export class ConsoleBackend {
       // give (a database before that migration) hides those rows and nothing else.
       this.rpc('admin_leadership_summary').catch(()=>null)
     ]);
-    for(const r of [...results.slice(7,9),results[10]])if(r.error)throw arabicFailure(r.error,'تعذّر تحميل السجلات. أعد المحاولة.');
+    for(const r of [...results.slice(7,9),results[10]])if(r.error)throw arabicFailure(r.error,'تعذّر تحميل السجلات. يمكن إعادة المحاولة.');
     const [commerce,operations,products,orders,captains,warehouses,balances,payments,notifications,salesResults,priceRequests,earnings,leadership]=results;
     return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,balances,salesResults,payments:payments.data||[],notifications:notifications.data||[],earnings:earnings||blankData().earnings,leadership};
   }
@@ -124,7 +124,7 @@ export class ConsoleBackend {
       this.read('captain_balances',FIELDS.captain_balances,'captain_id'),
       this.recentPayments()
     ]);
-    if(payments.error)throw arabicFailure(payments.error,'تعذّر تحميل الدفعات. أعد المحاولة.');
+    if(payments.error)throw arabicFailure(payments.error,'تعذّر تحميل الدفعات. يمكن إعادة المحاولة.');
     return {balances,payments:payments.data||[]};
   }
   // The parts of load() an order or money write can change (refreshAfterWrite in console-app.js), read and checked as
@@ -141,14 +141,14 @@ export class ConsoleBackend {
       this.rpc('admin_leadership_summary').catch(()=>null)
     ]);
     const [operations,orders,balances,payments,salesResults,priceRequests,earnings,leadership]=results;
-    for(const r of [payments,priceRequests])if(r.error)throw arabicFailure(r.error,'تعذّر تحميل السجلات. أعد المحاولة.');
+    for(const r of [payments,priceRequests])if(r.error)throw arabicFailure(r.error,'تعذّر تحميل السجلات. يمكن إعادة المحاولة.');
     return {operations,orders,priceRequests:priceRequests.data||[],balances,salesResults,payments:payments.data||[],earnings:earnings||blankData().earnings,leadership};
   }
   async inventory(warehouse){
     const rows=[];
     for(let start=0;;start+=1000){
       const {data,error}=await this.client.rpc('warehouse_inventory',{p_warehouse:warehouse}).order('product_id').range(start,start+999);
-      if(error)throw arabicFailure(error,'تعذّر تحميل رصيد المستودع. أعد المحاولة.');
+      if(error)throw arabicFailure(error,'تعذّر تحميل رصيد المستودع. يمكن إعادة المحاولة.');
       rows.push(...data);
       if(data.length<1000)return rows;
     }
@@ -164,12 +164,12 @@ export class ConsoleBackend {
     // The new email key makes an old Edge deployment reject the request before email delivery.
     const result=await this.client.functions.invoke('owner-invite-admin',{body:{console_email:email,name,mode,permissions}});
     if(result.error){
-      throw Error(await serviceError(result.error,'تعذّر تأكيد إرسال الدعوة. حدّث القائمة قبل إعادة المحاولة.'));
+      throw Error(await serviceError(result.error,'تعذّر تأكيد إرسال الدعوة. يلزم تحديث القائمة قبل إعادة المحاولة.'));
     }
     const sent=result.data;
     if(sent?.ok!==true||sent.email!==email||sent.mode!==mode||!Array.isArray(sent.permissions)||
        sent.permissions.length!==permissions.length||permissions.some(permission=>!sent.permissions.includes(permission))){
-      throw Error('تعذّر تأكيد إرسال الدعوة. حدّث القائمة قبل إعادة المحاولة.');
+      throw Error('تعذّر تأكيد إرسال الدعوة. يلزم تحديث القائمة قبل إعادة المحاولة.');
     }
   }
   async saveAdminPermissions(account,{mode,permissions}){
@@ -178,7 +178,7 @@ export class ConsoleBackend {
     });
     if(result?.email!==account.email||result.mode!==mode||!Array.isArray(result.permissions)||
       result.permissions.length!==permissions.length||permissions.some(permission=>!result.permissions.includes(permission))){
-      throw Error('تعذّر تأكيد حفظ الصلاحيات. حدّث قائمة الحسابات.');
+      throw Error('تعذّر تأكيد حفظ الصلاحيات. يلزم تحديث قائمة الحسابات.');
     }
   }
   async loadSection(section){
@@ -191,26 +191,26 @@ export class ConsoleBackend {
   async saveRankings(r){
     const saved=await this.rpc('admin_save_catalogue_rankings',{p:{new_days:r.new_days,new_count:r.new_count,popular_days:r.popular_days,popular_count:r.popular_count}});
     if(!saved||saved.new_count!==r.new_count||saved.new_days!==r.new_days||saved.popular_days!==r.popular_days||saved.popular_count!==r.popular_count)
-      throw Error('تعذّر تأكيد حفظ إعداد التصنيفات. أعد فتح الإعداد وتحقق من القيم.');
+      throw Error('تعذّر تأكيد حفظ إعداد التصنيفات. يمكن إعادة فتح الإعداد والتحقق من القيم.');
     return saved;
   }
   // Time-limited discounts (20261207020000, section 12). The server checks every field with an Arabic message, derives
   // each offer's status and usage, and answers a save or an action with the offer as it now stands.
   async offers(){
     const r=await this.rpc('admin_offers');
-    if(!r||!Array.isArray(r.offers))throw Error('تعذّر قراءة العروض. أعد المحاولة.');
+    if(!r||!Array.isArray(r.offers))throw Error('تعذّر قراءة العروض. يمكن إعادة المحاولة.');
     // The governorates a clearance can name (20261208120000) ride along on the list.
     return Object.assign(r.offers,{provinces:Array.isArray(r.provinces)?r.provinces:[]});
   }
   // The 24-hour queue in its new order (admin_daily_queue, 20261208110000): the server dates every waiting offer again.
   async dailyQueue(ids){
     const r=await this.rpc('admin_daily_queue',{p_ids:ids});
-    if(!r||!Array.isArray(r.offers))throw Error('تعذّر تأكيد ترتيب طابور عرض اليوم. حدّث القائمة.');
+    if(!r||!Array.isArray(r.offers))throw Error('تعذّر تأكيد ترتيب طابور عرض اليوم. يلزم تحديث القائمة.');
     return Object.assign(r.offers,{provinces:Array.isArray(r.provinces)?r.provinces:[]});
   }
   async saveOffer(id,offer){
     const saved=await this.rpc('admin_save_offer',{p_id:id||null,p:offer});
-    if(!saved?.id||!saved.status)throw Error('تعذّر تأكيد حفظ العرض. حدّث القائمة وتحقق منه.');
+    if(!saved?.id||!saved.status)throw Error('تعذّر تأكيد حفظ العرض. يلزم تحديث القائمة والتحقق منه.');
     // «يظهر عند كل المسوّقات» (20261216000000) has its own call; it is sent only when it changes.
     if(typeof offer.everywhere==='boolean'&&!!saved.everywhere!==offer.everywhere){
       const r=await this.rpc('admin_offer_everywhere',{p_id:saved.id,p_on:offer.everywhere});
@@ -226,22 +226,22 @@ export class ConsoleBackend {
   // «عتبات الزبون» (20261217130000): the customer app's own cart thresholds.
   async customerThresholds(){
     const r=await this.rpc('admin_customer_thresholds');
-    if(!Array.isArray(r))throw Error('تعذّر قراءة العتبات. أعد المحاولة.');
+    if(!Array.isArray(r))throw Error('تعذّر قراءة العتبات. يمكن إعادة المحاولة.');
     return r;
   }
   async saveCustomerThreshold(id,p){
     const r=await this.rpc('admin_save_customer_threshold',{p_id:id||null,p});
-    if(!r?.id)throw Error('تعذّر تأكيد حفظ العتبة. حدّث القائمة وتحقق منها.');
+    if(!r?.id)throw Error('تعذّر تأكيد حفظ العتبة. يلزم تحديث القائمة والتحقق منها.');
     return r;
   }
   async customerThresholdAction(id,action){
     const r=await this.rpc('admin_customer_threshold_action',{p_id:id,p_action:action});
-    if(!r?.id)throw Error('تعذّر تأكيد العملية على العتبة. حدّث القائمة.');
+    if(!r?.id)throw Error('تعذّر تأكيد العملية على العتبة. يلزم تحديث القائمة.');
     return r;
   }
   async offerAction(id,action){
     const r=await this.rpc('admin_offer_action',{p_id:id,p_action:action});
-    if(!r?.id)throw Error('تعذّر تأكيد العملية على العرض. حدّث القائمة.');
+    if(!r?.id)throw Error('تعذّر تأكيد العملية على العرض. يلزم تحديث القائمة.');
     return r;
   }
   async offerPreview(offer){
@@ -255,7 +255,7 @@ export class ConsoleBackend {
   async offerReport(p){
     const r=await this.rpc('admin_offer_report',{p});
     if(!r||typeof r!=='object'||!r.totals||typeof r.totals!=='object'||!Array.isArray(r.kinds)||!Array.isArray(r.offers))
-      throw Error('تعذّرت قراءة تقرير تكلفة العروض. أعد المحاولة.');
+      throw Error('تعذّرت قراءة تقرير تكلفة العروض. يمكن إعادة المحاولة.');
     return r;
   }
   // Product options (docs/product-options.ar.md) and boxes of sachets (docs/packs.ar.md).
@@ -274,7 +274,7 @@ export class ConsoleBackend {
   }
   async productAvailability(id){
     const r=await this.rpc('admin_product_availability',{p_product:id});
-    if(!r?.decision||!r.label||!r.demand)throw Error('تعذّرت قراءة قرار التوفّر. أعد المحاولة.');
+    if(!r?.decision||!r.label||!r.demand)throw Error('تعذّرت قراءة قرار التوفّر. يمكن إعادة المحاولة.');
     return r;
   }
   async productStockScan(id){
@@ -284,7 +284,7 @@ export class ConsoleBackend {
   }
   async saveProductAvailability(id,revision,data){
     const r=await this.rpc('admin_save_product_availability',{p_product:id,p_revision:revision,p_data:data});
-    if(!r?.decision||Number(r.decision.revision)<=Number(revision))throw Error('تعذّر تأكيد حفظ قرار التوفّر. أعد فتح المنتج.');
+    if(!r?.decision||Number(r.decision.revision)<=Number(revision))throw Error('تعذّر تأكيد حفظ قرار التوفّر. يمكن إعادة فتح المنتج.');
     return r;
   }
   async custodyExportPage(args){
@@ -306,7 +306,7 @@ export class ConsoleBackend {
   }
   async answerAvailabilityInquiry(ids,kind,text){
     const n=await this.rpc('admin_answer_availability_inquiry',{p_ids:ids,p_kind:kind,p_text:text});
-    if(!Number.isInteger(n))throw Error('تعذّر تأكيد إرسال الرد. حدّث القائمة.');
+    if(!Number.isInteger(n))throw Error('تعذّر تأكيد إرسال الرد. يلزم تحديث القائمة.');
     return n;
   }
   async waitSupplyDrafts(){
@@ -323,13 +323,13 @@ export class ConsoleBackend {
     const r=await this.rpc('admin_save_availability_settings',{p_data:data});
     if(!r||Number(r.stock_lead_days)!==data.stock_lead_days||Number(r.stock_transit_hours)!==data.stock_transit_hours||
       Number(r.direct_supply_hours)!==data.direct_supply_hours||r.availability_gate!==data.availability_gate)
-      throw Error('تعذّر تأكيد حفظ إعدادات الانتظار. أعد فتح الإعدادات وتحقق من القيم.');
+      throw Error('تعذّر تأكيد حفظ إعدادات الانتظار. يمكن إعادة فتح الإعدادات والتحقق من القيم.');
     return r;
   }
   // A wait-supply shipping group becomes a real transfer draft (the same call and request id rule as console-transfers.js).
   waitSupplyTransfer(id,request,payload){return this.rpc('stock_transfer_action',{p_id:id,p_request:request,p_revision:0,p_action:'create',p_payload:payload});}
   // Stock holds and supply requests; null on a server without them.
-  async stockAttention(){const r=await this.request('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw arabicFailure(r.error,'تعذّر تحميل التوريد. أعد المحاولة.');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
+  async stockAttention(){const r=await this.request('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw arabicFailure(r.error,'تعذّر تحميل التوريد. يمكن إعادة المحاولة.');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
   supplyAction(id,action,note){return this.rpc('admin_supply_request_action',{p_id:id,p_action:action,p_note:note||null});}
   stockHoldSettings(lead,transit){return this.rpc('admin_save_stock_hold_settings',{p_lead_days:lead,p_transit_hours:transit});}
   homeTrends(days=14){return this.rpc('admin_home_trends',{p_days:days});}
@@ -369,7 +369,7 @@ export class ConsoleBackend {
       const r=await this.request('admin_order_export',{p_filters:filters,p_limit:500,p_after_at:last?.created_at??null,p_after_id:last?.id??null});
       // A server without pages yet (20261224023000) gives the file in one call.
       if(r.error?.code==='PGRST202')return this.rpc('admin_order_export',{p_filters:filters,p_limit:5000});
-      if(r.error)throw arabicFailure(r.error,'تعذّر التصدير. أعد المحاولة.');
+      if(r.error)throw arabicFailure(r.error,'تعذّر التصدير. يمكن إعادة المحاولة.');
       file.orders.push(...r.data.orders);file.items.push(...r.data.items);
       file.total=r.data.total;file.truncated=r.data.truncated;
       if(!r.data.truncated)break;
@@ -385,31 +385,31 @@ export class ConsoleBackend {
   async changeStaffPhone(user,old,phone){
     const result=await this.client.functions.invoke('staff-change-phone',{body:{user_id:user,old,phone}});
     if(result.error){
-      throw Error(await serviceError(result.error,'تعذّر تغيير رقم الموبايل. حدّث بيانات الحساب وتحقق من الرقم.'));
+      throw Error(await serviceError(result.error,'تعذّر تغيير رقم الموبايل. يلزم تحديث بيانات الحساب والتحقق من الرقم.'));
     }
     if(!result.data?.changed)throw Error('تعذّر تأكيد تغيير رقم الموبايل.');
   }
   async captainPassword(captain,password){
     const result=await this.client.functions.invoke('admin-set-password',{body:{captain_id:captain,password}});
     if(result.error){
-      throw Error(await serviceError(result.error,'تعذر حفظ كلمة المرور. تحقق من الاتصال ثم أعد المحاولة.'));
+      throw Error(await serviceError(result.error,'تعذّر حفظ كلمة المرور. يلزم التحقق من الاتصال ثم إعادة المحاولة.'));
     }
-    if(!result.data?.ok)throw Error('تعذر التحقق من حفظ كلمة المرور.');
+    if(!result.data?.ok)throw Error('تعذّر التحقق من حفظ كلمة المرور.');
   }
   async createStaff(request,data){
     const result=await this.client.functions.invoke('staff-create',{body:{...data,request}});
     if(result.error){
-      throw Error(await serviceError(result.error,'تعذر إنشاء الحساب. تحقق من الاتصال ثم أعد المحاولة.'));
+      throw Error(await serviceError(result.error,'تعذّر إنشاء الحساب. يلزم التحقق من الاتصال ثم إعادة المحاولة.'));
     }
-    if(!result.data?.created)throw Error('تعذر التحقق من إنشاء الحساب.');
+    if(!result.data?.created)throw Error('تعذّر التحقق من إنشاء الحساب.');
   }
   // Administrator-assisted access recovery: the server returns a one-time password once; nothing is stored.
   async recoverAccess(request,user,reason){
     const result=await this.client.functions.invoke('staff-recover-access',{body:{request,user_id:user,reason}});
     if(result.error){
-      throw Error(await serviceError(result.error,'تعذر إكمال الاستعادة. تحقق من الاتصال ثم أعد المحاولة.'));
+      throw Error(await serviceError(result.error,'تعذّر إكمال الاستعادة. يلزم التحقق من الاتصال ثم إعادة المحاولة.'));
     }
-    if(!result.data?.password)throw Error('تعذر التحقق من الاستعادة.');
+    if(!result.data?.password)throw Error('تعذّر التحقق من الاستعادة.');
     return result.data;
   }
   // Sales-team earnings ledger. The server computes balances; these only record decisions.
@@ -437,7 +437,7 @@ export class ConsoleBackend {
       const pending=await this.rpc('earnings_admin_overview');
       return {requests:(pending?.withdrawals||[]).map(w=>({...w,status:'pending'})),captains:pending?.captains||[],provinces:[],settings:pending?.settings,history_unavailable:true};
     }
-    if(r.error)throw arabicFailure(r.error,'تعذّر تحميل طلبات القبض. أعد المحاولة.');
+    if(r.error)throw arabicFailure(r.error,'تعذّر تحميل طلبات القبض. يمكن إعادة المحاولة.');
     return r.data;
   }
   earningsStatement(user){return this.rpc('earnings_admin_statement',{p_user:user});}
@@ -452,7 +452,7 @@ export class ConsoleBackend {
   async uploadPicture(file,{side,asIs=false,shrink=forScreens}={}){
     const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif','video/mp4':'mp4','video/webm':'webm'};
     const extension=extensions[file.type];
-    if(!extension || !file.size || file.size>50*1024*1024)throw Error('اختر صورة أو فيديو مدعوماً بحجم أقصاه 50 ميغابايت.');
+    if(!extension || !file.size || file.size>50*1024*1024)throw Error('يلزم اختيار صورة أو فيديو مدعوم بحجم أقصاه 50 ميغابايت.');
     const bucket=this.client.storage.from('catalogue-media');
     const id=crypto.randomUUID(),screen=asIs?null:await shrink(file,side);
     // A new random name per file and no overwrite: the file never changes, so it is cached for a year (E38).
@@ -462,8 +462,8 @@ export class ConsoleBackend {
     // The name is new, so «already there» on the second try is this very file: stored, with its answer lost on the way.
     const again=async()=>{const error=await keep();return String(error?.statusCode)==='409'?null:error;};
     const [result,lost]=await Promise.all([put(path,screen?.blob??file,mime),screen&&keep().then(error=>error&&again())]);
-    if(result.error)throw Error('تعذّر رفع الملف. '+arabicError(result.error,'أعد المحاولة.'));
-    if(lost)throw Error('تعذر حفظ الأصل مع الصورة. حاول مرة أخرى.');
+    if(result.error)throw Error('تعذّر رفع الملف. '+arabicError(result.error,'يمكن إعادة المحاولة.'));
+    if(lost)throw Error('تعذّر حفظ الأصل مع الصورة. حاول مرة أخرى.');
     return {url:bucket.getPublicUrl(path).data.publicUrl,mime,bytes:screen?.blob.size??file.size,width:screen?.width,height:screen?.height};
   }
   assign(order,captain){return this.rpc('assign_order',{p_order:order,p_captain:captain});}
@@ -493,16 +493,16 @@ export class ConsoleBackend {
   orderReturnPreview(order,items){return this.rpc('order_return_preview',{p_order:order,p_items:items});}
   async orderReturnSubmit(packet){
     const r=await this.client.rpc('order_return_submit',packet);
-    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. أعد فتح الطلب وتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
+    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. يمكن إعادة فتح الطلب والتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
     return r.data;
   }
   async personalReturnSubmit(packet){
     const r=await this.client.rpc('personal_return_submit',packet);
-    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. أعد فتح الطلب وتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
+    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. يمكن إعادة فتح الطلب والتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
     return r.data;
   }
   async orderDetails(id){const [items,events]=await Promise.all([
     this.client.from('order_items').select('id,product_id,qty,unit_price,list_price,wallet_returned_qty,offer').eq('order_id',id),
     this.client.from('order_events').select('status,note,created_at').eq('order_id',id).order('created_at',{ascending:false}).limit(50)
-  ]);if(items.error||events.error)throw Error('تعذر تحميل تفاصيل الطلب. أعد المحاولة.');return {items:items.data||[],events:events.data||[]};}
+  ]);if(items.error||events.error)throw Error('تعذّر تحميل تفاصيل الطلب. يمكن إعادة المحاولة.');return {items:items.data||[],events:events.data||[]};}
 }

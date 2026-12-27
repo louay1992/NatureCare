@@ -27,8 +27,8 @@ function pricing(box,x,s,c){
  <div class="lc-grid">
  <label>الفريق<select data-team>${option('','محاكاة يدوية')+s.teams.map(t=>option(t.id,t.name)).join('')}</select></label>
  <label>نسبة المشرفة (%)<input type="number" step=".01" min="${s.min}" max="${s.max}" value="${s.min}" data-rate></label>
- <label>مصاريف القطعة<input type="number" min="0" max="9999999999" step=".01" placeholder="أدخل ٠ إن لم توجد" data-expense></label>
- <label>ربح المسوّقة<input type="number" min="0" step=".01" placeholder="السقف تلقائياً" data-profit></label></div>
+ <label>مصاريف القطعة<input type="number" min="0" max="9999999999" step=".01" placeholder="0 إن لم توجد" data-expense></label>
+ <label>ربح المسوّقة<input type="number" min="0" step=".01" placeholder="السقف تلقائيًا" data-profit></label></div>
  <div aria-live="polite" data-result></div><p>الخصم الآمن حتى نقطة التعادل إذا تحملته الشركة وحدها وبقيت الحصص ثابتة. لا يشمل الهدايا والباقات. لا تغيّر المحاكاة الأسعار والطلبات.</p>`;
  const field=k=>box.querySelector('[data-'+k+']');
  function calculate(){
@@ -37,23 +37,23 @@ function pricing(box,x,s,c){
   const r=marginPlan(p,s,team,field('rate').value,field('expense').value,field('profit').value,x.flags.has('tiers')?c.marketer_tiers:null);
   const target=field('result');
   if(team)field('rate').value=r?.rate??'';
-  if(!r||box.querySelector('input:invalid')){target.textContent='تحقّق من حدود السعر والنسبة وصلاحية تسعير الفريق.';return;}
+  if(!r||box.querySelector('input:invalid')){target.textContent='يلزم التحقق من حدود السعر والنسبة وصلاحية تسعير الفريق.';return;}
   target.innerHTML=`<dl>${stat('تكلفة الشراء',cash(+p.cost>0?p.cost:null))+stat('السعر الإداري',cash(r.base))+stat('المديرة',cash(r.manager))+stat('النائبة',cash(r.deputy))+stat('ربح المشرفة',cash(r.supervisor))+stat('سعر الفريق',cash(r.gross))+stat('سقف المسوّقة',cash(r.cap))+stat('سعر الزبون',cash(r.customer))+stat('صافي الشركة',cash(r.net),resultTone(r.net))+stat('الخصم الآمن',cash(r.safe))}</dl>
-  ${r.net==null?'<p>أثبت تكلفة شراء موجبة وأدخل المصاريف أولاً.</p>':r.net<0?'<p>تنبيه · البيع بخسارة</p>':''}
-  ${r.customer==null?'<p>راجع سقف الربح ومبلغ الإضافة.</p>':''}`;
+  ${r.net==null?'<p>يلزم إثبات تكلفة شراء موجبة وإدخال المصاريف أولًا.</p>':r.net<0?'<p>تنبيه · البيع بخسارة</p>':''}
+  ${r.customer==null?'<p>يلزم مراجعة سقف الربح ومبلغ الإضافة.</p>':''}`;
  }
  box.oninput=calculate;calculate();
 }
 function stock(box,x,s,write){
  box.innerHTML=`<h3>المخزون والتوريد</h3>
- <p>مبيعات مسلّمة بعد المرتجعات حتى أمس بتوقيت دمشق. نعتمد حتى ٣٠ يوماً، بحد أدنى ١٤ يوماً من أول بيع مرصود و٣ طلبات في الشهر. هدف التوريد يغطي مهلة ${span(s.lead,'يوم')} وأسبوعاً إضافياً.</p>
- ${x.rows.map(m=>`<article><b>${E(label(s,m.wid))}</b><dl>${stat('فعلي',N(m.qty))+stat('محجوز',N(m.reserved))+stat('حرّ',N(m.free))+stat('مبيعات ٣٠ يوماً',N(m.units))}</dl>
- ${m.daily==null?'بيانات غير كافية للتنبؤ':`<dl>${stat('قطعة يومياً',m.daily.toFixed(2))+stat('نفاد متوقّع',m.date||'بعد أكثر من ١٠ سنوات')+stat('توريد قبل النقل',N(m.order))}</dl>`}
- ${m.urgent?'<b>خطر نفاد أثناء مهلة التوريد</b>':''}${m.quiet?'<b>ركود محتمل · لا مبيعات صافية منذ ٣٠ يوماً، راجع تاريخ الاستلام.</b>':''}</article>`).join('')||'<p>لا رصيد أو مبيعات مسجّلة للتوقع.</p>'}
- <h4>اقتراحات نقل قبل الشراء</h4>${transfers(x.rows).map(t=>`<p>${N(t.qty)} من ${E(label(s,t.from))} إلى ${E(label(s,t.to))}</p>`).join('')||'<p>لا يوجد فائض موثّق يقابل حاجة حالياً.</p>'}
- <p>اقتراحات فقط. راجع الصلاحية والتغطية قبل أي تحويل.</p>
- <h4>دفعات الصلاحية</h4><p>سجل تخطيطي يدوي مستقل عن الجرد. حدّث الكميات بعد البيع أو النقل. أدخل صفراً لإغلاق دفعة.</p>
- ${x.batches.map(l=>`<article>${E(label(s,l.warehouse_id))} · ${E(l.lot)} · ${counted(l.qty,'قطعة')} · ${E(l.expires)} ${l.expires<s.today?'منتهية':x.expiring.includes(l)?'تنتهي قريباً':''}
+ <p>مبيعات مسلّمة بعد المرتجعات حتى أمس بتوقيت دمشق. نعتمد حتى 30 يومًا، بحد أدنى 14 يومًا من أول بيع مرصود و3 طلبات في الشهر. هدف التوريد يغطي مهلة ${span(s.lead,'يوم')} وأسبوعًا إضافيًا.</p>
+ ${x.rows.map(m=>`<article><b>${E(label(s,m.wid))}</b><dl>${stat('فعلي',N(m.qty))+stat('محجوز',N(m.reserved))+stat('حرّ',N(m.free))+stat('مبيعات 30 يومًا',N(m.units))}</dl>
+ ${m.daily==null?'بيانات غير كافية للتنبؤ':`<dl>${stat('قطعة يوميًا',m.daily.toFixed(2))+stat('نفاد متوقّع',m.date||'بعد أكثر من 10 سنوات')+stat('توريد قبل النقل',N(m.order))}</dl>`}
+ ${m.urgent?'<b>خطر نفاد أثناء مهلة التوريد</b>':''}${m.quiet?'<b>ركود محتمل · لا مبيعات صافية منذ 30 يومًا، يلزم مراجعة تاريخ الاستلام.</b>':''}</article>`).join('')||'<p>لا رصيد أو مبيعات مسجّلة للتوقع.</p>'}
+ <h4>اقتراحات نقل قبل الشراء</h4>${transfers(x.rows).map(t=>`<p>${N(t.qty)} من ${E(label(s,t.from))} إلى ${E(label(s,t.to))}</p>`).join('')||'<p>لا يوجد فائض موثّق يقابل حاجة حاليًا.</p>'}
+ <p>اقتراحات فقط. يلزم مراجعة الصلاحية والتغطية قبل أي تحويل.</p>
+ <h4>دفعات الصلاحية</h4><p>سجل تخطيطي يدوي مستقل عن الجرد. يلزم تحديث الكميات بعد البيع أو النقل. يلزم إدخال صفر لإغلاق دفعة.</p>
+ ${x.batches.map(l=>`<article>${E(label(s,l.warehouse_id))} · ${E(l.lot)} · ${counted(l.qty,'قطعة')} · ${E(l.expires)} ${l.expires<s.today?'منتهية':x.expiring.includes(l)?'تنتهي قريبًا':''}
  ${write?button('batch','تعديل',String(s.lots.indexOf(l))):''}</article>`).join('')||'<p>لا دفعات مسجّلة. مدة الصلاحية غير معروفة.</p>'}
  ${write?button('batch','إضافة دفعة'):''}<div data-batch></div>`;
 }
@@ -92,7 +92,7 @@ async function studio(box,x,write){
   }catch{/* Keep the original in the editor even when the source cannot be decoded. */}
  }
  choices.sort((a,b)=>b.score-a.score);
- status.textContent=choices.length?'الأولى هي اقتراحنا حسب سلامة العزل ودقّة العبوة وموضع الصورة. راجع الهوية والحواف قبل الحفظ.':'تعذّر تحميل الصور. راجع الوسائط الأصلية.';
+ status.textContent=choices.length?'الأولى هي اقتراحنا حسب سلامة العزل ودقّة العبوة وموضع الصورة. يلزم مراجعة الهوية والحواف قبل الحفظ.':'تعذّر تحميل الصور. يلزم مراجعة الوسائط الأصلية.';
  let turn=0;
  async function choose(index){
   const token=++turn,{m}=choices[index];
@@ -146,7 +146,7 @@ export async function launchCentre({root,read,save,edit,inspect,valid,write}){
    all=reviewCatalogue(c,s).sort((a,b)=>a.score-b.score);
    const x=all.find(x=>x.p.id===id);
    if(x)detail(x);else list();
-  }catch{if(alive())root.innerHTML='<p role="alert">تعذّر تحميل بيانات الجاهزية. تحقّق من الاتصال وصلاحيات الكتالوج.</p>'+button('reload','إعادة المحاولة');}
+  }catch{if(alive())root.innerHTML='<p role="alert">تعذّر تحميل بيانات الجاهزية. يلزم التحقق من الاتصال وصلاحيات المنتجات والأصناف.</p>'+button('reload','إعادة المحاولة');}
  }
  function focus(){root.closest('dialog').scrollTop=0;root.querySelector('h3')?.focus({preventScroll:true});}
  function list(){
@@ -166,7 +166,7 @@ export async function launchCentre({root,read,save,edit,inspect,valid,write}){
    const word=normalize(q),result=rows.filter(x=>has(x,key)&&normalize([x.p.name,x.p.category].join(' ')).includes(word));
    page=Math.min(page,Math.max(0,Math.ceil(result.length/20)-1));
    for(const b of root.querySelectorAll('.lc-stat'))b.setAttribute('aria-pressed',String(b.dataset.ref===key));
-   root.querySelector('[data-list]').innerHTML=`<p role="status">${counted(result.length,'نتيجة')} · الأدنى تقييماً أولاً</p>${result.slice(page*20,page*20+20).map(x=>`<button class="lc-product" type="button" data-lc="detail" data-ref="${x.p.id}">${photo(x)}<span>${E(x.p.name)}<small>${E(x.issues.slice(0,2).map(i=>i.label).join(' · ')||'اجتاز الفحص')}</small></span><b dir="ltr">${N(x.score)}/100</b></button>`).join('')}
+   root.querySelector('[data-list]').innerHTML=`<p role="status">${counted(result.length,'نتيجة')} · الأدنى تقييمًا أولًا</p>${result.slice(page*20,page*20+20).map(x=>`<button class="lc-product" type="button" data-lc="detail" data-ref="${x.p.id}">${photo(x)}<span>${E(x.p.name)}<small>${E(x.issues.slice(0,2).map(i=>i.label).join(' · ')||'اجتاز الفحص')}</small></span><b dir="ltr">${N(x.score)}/100</b></button>`).join('')}
    <div class="lc-actions">${page?button('prev','السابق'):''}${(page+1)*20<result.length?button('next','التالي'):''}</div>`;
   }
   render();
@@ -174,9 +174,9 @@ export async function launchCentre({root,read,save,edit,inspect,valid,write}){
  function detail(x){
   current=x;
   root.innerHTML=`<div class="lc-actions">${button('back','كل النتائج')}${write?button('edit','تعديل المنتج','basics'):''}</div>
-  <h3 tabindex="-1">${E(x.p.name)} · ${N(x.score)} من ١٠٠</h3>
+  <h3 tabindex="-1">${E(x.p.name)} · ${N(x.score)} من 100</h3>
   <p>${x.p.app_published?'منشور':'مسودة'} · ${x.flags.has('tiers')?'ضمن الشرائح':'السقف العادي'} · ${counted(x.free,'قطعة','حرّ')}</p>
-  ${x.issues.map(i=>`<article>${E(i.label)} · خصم ${N(i.weight)} ${write&&i.code!=='stock'?button('edit','مراجعة',i.tab):''}</article>`).join('')||'<p>اجتاز الفحص الآلي. تحقّق من مطابقة الصورة والمعلومات قبل النشر.</p>'}
+  ${x.issues.map(i=>`<article>${E(i.label)} · خصم ${N(i.weight)} ${write&&i.code!=='stock'?button('edit','مراجعة',i.tab):''}</article>`).join('')||'<p>اجتاز الفحص الآلي. يلزم التحقق من مطابقة الصورة والمعلومات قبل النشر.</p>'}
   ${x.note?`<p>${E(x.note)}</p>`:''}${x.dupes.slice(0,6).map(d=>button('detail',d.name,d.id)).join('')}
   <div class="lc-actions">${x.first?button('inspect','مطابقة الصورة والمواصفات بالذكاء الاصطناعي')+button('studio','استوديو الصور'):''}</div>
   <p data-inspect role="status">تُرسل صورة المنتج ومواصفاته فقط عند طلب المطابقة. النتيجة للمراجعة ولا تغني عن المختص.</p>
@@ -204,7 +204,7 @@ export async function launchCentre({root,read,save,edit,inspect,valid,write}){
   if(lc==='inspect'){
    const status=root.querySelector('[data-inspect]');b.disabled=true;status.textContent='نقارن الاسم والعبوة والمواصفات…';
    try{const result=await inspect(x.p.id);if(!result?.message)throw Error();status.textContent=result.message;}
-   catch{status.textContent='المطابقة غير متاحة حالياً. راجع الصورة يدوياً أو حاول لاحقاً.';}
+   catch{status.textContent='المطابقة غير متاحة حاليًا. يلزم مراجعة الصورة يدويًا أو إعادة المحاولة لاحقًا.';}
    finally{b.disabled=false;}
   }
  };

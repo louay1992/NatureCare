@@ -54,7 +54,7 @@ const pill = (label,count,mode='') => '<button type="button" data-ex="mode" data
 export function filters(rows, f) {
  return '<div class="ex-metrics">'+pill('كل الحالات', rows.length)+pill('قيد المراجعة',rows.filter(reviewing).length,'pending')+
   pill('المهلة قريبة أو منتهية',rows.filter(due).length,'urgent')+pill('تحتاج إجراء',rows.filter(needsAction).length,'action')+'</div>'+
-  '<form class="ex-grid ex-filters">'+field('البحث','search',f.search,'type="search" placeholder="رقم الطلب أو الاسم أو الهاتف"')+
+  '<form class="ex-grid ex-filters">'+field('البحث','search',f.search,'type="search" placeholder="رقم الطلب أو الاسم أو الموبايل"')+
   select('حالة الملف','status',[['','كل الحالات'],...Object.entries(statuses).map(([k,[v]])=>[k,v])],f.status)+
   select('طريقة التنفيذ','transport',[['','الكل'],['shipping','شحن'],['delivery','توصيل']],f.transport)+
   select('سبب التبديل','reason',[['','كل الأسباب'],...names(reasons)],f.reason)+'</form>';
@@ -78,7 +78,7 @@ export function results(rows, f, more) {
  return '<div class="ex-actions"><span role="status">'+counted(matching.length,'حالة')+(more?' من السجلات المحمّلة':'')+'</span>'+
   btn('مسح الفلاتر','reset','','x','text')+btn('تقرير الحالات','report','','chart-line-up')+'</div>'+
   (cards||'<p class="ex-empty">'+icon('package')+'لا توجد طلبات تبديل مطابقة.</p>')+
-  (more?btn('تحميل المزيد','more','','caret-down'):'');
+  (more?btn('عرض المزيد','more','','caret-down'):'');
 }
 export function report(rows,more,options){
  const done=rows.filter(executed);
@@ -93,7 +93,7 @@ export function report(rows,more,options){
   return '<section class="ex-block">'+title('stack',label)+'<dl>'+[...tally].sort((a,b)=>b[1]-a[1]).map(([k,n])=>line(k,N(n))).join('')+'</dl></section>';
  };
  return '<p class="ex-tip">يشمل التقرير '+counted(rows.length,'حالة','مطابق',{after:true})+' للفلاتر ضمن السجلات المحمّلة. تُجمع الأجور للحالات المنفّذة فقط.'+
-  (more?' حمّل بقية السجلات من القائمة لاكتمال التقرير.':'')+'</p><div class="ex-grid"><section class="ex-block">'+title('wallet','تكلفة الزيارات')+
+  (more?' يلزم تحميل بقية السجلات من القائمة لاكتمال التقرير.':'')+'</p><div class="ex-grid"><section class="ex-block">'+title('wallet','تكلفة الزيارات')+
   '<dl>'+line('عدد العمليات المنفّذة',N(done.length))+line('إجمالي الأجور',money(total('fee')))+line('حصة المسوّقات',money(total('marketer_fee')))+
   line('حصة الشركة',money(total('fee')-total('marketer_fee')))+
   line('فروق محصّلة من الزبائن',money(done.reduce((n,x)=>n+Math.max(0,x.customer_delta),0)))+
@@ -107,7 +107,7 @@ export function orderMatches(list) {
 }
 export function context(ctx,write){
  return '<section class="ex-block">'+title('package','الطلب #'+ctx.order_no+' · '+ctx.customer_name+' · '+transport(ctx))+
- (typeof ctx.shipping!=='boolean'?'<p class="ex-tip">تحقق من طريقة تنفيذ الفاتورة قبل تحديد سبب تلف المنتج.</p>':'')+
+ (typeof ctx.shipping!=='boolean'?'<p class="ex-tip">يلزم التحقق من طريقة تنفيذ الفاتورة قبل تحديد سبب تلف المنتج.</p>':'')+
  '<div class="ex-lines">'+ctx.items.map(i=>'<div><span><b>'+E(i.name)+'</b><small>سُلّم '+N(i.qty)+' · أُعيد '+N(i.returned)+' · محجوز أو مستبدل '+N(i.held)+' · متاح '+N(i.remaining)+'</small>'+
  (i.paid!=null?'<small>صافي القطعة نحو '+amount(i.paid)+' · الربح '+amount(i.profit)+'</small>':'')+'</span>'+
  (write&&i.remaining>0?btn('تسجيل شكوى','submit',i.item_id,'plus'):'')+'</div>').join('')+
@@ -139,8 +139,8 @@ export function details(x, write, options) {
   (x.receipt_warehouse_name?{id:x.receipt_warehouse_id,name:x.receipt_warehouse_name}:null);
  const assign=(options.captains||[]).find(c=>c.id===x.captain_id),warehouse=(options.warehouses||[]).find(w=>w.id===x.warehouse_id);
  return summary(x)+'<div class="ex-grid"><div class="ex-col"><section class="ex-block">'+title('package',reasons[x.reason]||'التبديل')+
-  '<dl>'+line('المسوّقة',x.marketer_name)+line('الزبون',x.customer_name)+line('الهاتف',x.customer_phone)+line('العنوان',x.customer_address)+
-  line('الصنف بالفاتورة',x.product_name+' × '+N(x.qty))+line('الصنف المستلم فعلياً',x.actual_name||(x.reason==='wrong'?'بحاجة إلى تحقق':x.product_name))+
+  '<dl>'+line('المسوّقة',x.marketer_name)+line('الزبون',x.customer_name)+line('الموبايل',x.customer_phone)+line('العنوان',x.customer_address)+
+  line('الصنف بالفاتورة',x.product_name+' × '+N(x.qty))+line('الصنف المستلم فعليًا',x.actual_name||(x.reason==='wrong'?'بحاجة إلى تحقق':x.product_name))+
   (x.lot?line('رقم التشغيلة',x.lot):'')+line('الحل',solutions[x.solution])+line('البديل',x.replacement_name||(x.solution==='same'?x.product_name:'—'))+
   (x.agreed!=null?line('السعر المتفق عليه',amount(x.agreed)):'')+'</dl><p class="ex-tip">'+E(x.note)+'</p>'+
   '<div class="ex-actions">'+evidence+btn('عرض الفاتورة','invoice',x.order_id,'file-text','text')+'</div><div data-proof></div></section>'+
@@ -171,7 +171,7 @@ export function quoteCard(q,x) {
   (x.solution==='other'?line('سعر القطعة قبل الربح',amount(q.price))+line('سقف الربح للقطعة',amount(q.cap))+line('الربح الجديد للقطعة',amount(q.profit)):'')+
   line('تسوية الربح',adjustment(q.profit_delta))+line('أجرة الزيارة',amount(x.fee||0))+line('حصة المسوّقة من الأجرة',amount(x.marketer_fee||0))+
   line('التغيير في رصيد المسوّقة',adjustment(profit))+(q.available!=null&&x.solution!=='refund'?line('المتاح وقت المعاينة',N(q.available)):'')+'</dl>'+
-  (shortage?'<p class="ex-tip">بانتظار التوفّر في المستودع. راجع الكمية عند الإسناد أو اقترح بديلاً آخر.</p>':'')+
+  (shortage?'<p class="ex-tip">بانتظار التوفّر في المستودع. يلزم مراجعة الكمية عند الإسناد أو اقتراح بديل آخر.</p>':'')+
   (terms?'<details><summary>تغيّر حصص الفريق والنقاط</summary><dl>'+line('المشرفة',adjustment(terms.supervisor_delta))+
    line('المديرة',adjustment(terms.manager_delta))+line('النائبة',adjustment(terms.deputy_delta))+
    line('نقاط المسوّقة',N(terms.points_delta))+'</dl></details>':'')+'</section>';
@@ -179,7 +179,7 @@ export function quoteCard(q,x) {
 
 const moneyField='type="number" min="0" step="0.01" inputmode="decimal"';
 function picker(name,label,initial,initialName) {
- return '<div class="ex-picker" data-picker="'+name+'">'+field(label,name+'_search','','type="search" autocomplete="off" placeholder="ابحث عن المنتج ثم اختره"')+
+ return '<div class="ex-picker" data-picker="'+name+'">'+field(label,name+'_search','','type="search" autocomplete="off" placeholder="البحث عن المنتج ثم اختياره"')+
  '<input type="hidden" name="'+name+'" value="'+E(initial)+'"><p data-chosen>'+E(initialName||'لم يحدّد منتج')+'</p>'+
  '<div class="ex-products" aria-live="polite"></div></div>';
 }
@@ -190,7 +190,7 @@ export function products(items,offset,all) {
   (items.length?'':'<small>لا توجد منتجات مطابقة.</small>');
 }
 function actual(x,verified) {
- return '<div data-when="wrong">'+picker('actual_id','الذي وصل فعلاً'+(verified?'':' (اتركه فارغاً إن كان مجهولاً)'),x.actual_id,x.actual_name)+
+ return '<div data-when="wrong">'+picker('actual_id','الذي وصل فعلًا'+(verified?'':' (يُترك فارغًا إن كان مجهولًا)'),x.actual_id,x.actual_name)+
  (verified?check('verified','طابقت الصنف المستلم مع حركة المخزون والفاتورة'):'')+'</div>';
 }
 export function decision(a,x,options) {
@@ -205,35 +205,35 @@ export function decision(a,x,options) {
  let body=receipt&&['assign','retry','close'].includes(a)?'<p class="ex-tip">مستودع المرتجع · '+E(receipt.name)+'</p>':'';
  if(creating||review){
   if(creating)body+=
-   '<div class="ex-grid">'+select('سبب التبديل','reason',[['','اختر السبب'],...reasonOptions(x.shipping)],'','required')+
+   '<div class="ex-grid">'+select('سبب التبديل','reason',[['','اختيار السبب'],...reasonOptions(x.shipping)],'','required')+
    field('الكمية (المتاح '+N(x.remaining)+')','qty',1,'type="number" step="1" min="1" max="'+Number(x.remaining)+'" required')+'</div>'+
-   '<div data-when="photo"><label class="ex-field"><span>صورة المنتج * · حتى ٥ صور، ٦ ميغابايت لكل صورة</span>'+
+   '<div data-when="photo"><label class="ex-field"><span>صورة المنتج * · حتى 5 صور، 6 ميغابايت لكل صورة</span>'+
    '<input type="file" multiple accept="image/jpeg,image/png,image/webp" name="photos" required></label><div class="ex-previews"></div></div>'+
    '<div data-when="defect">'+field('رقم التشغيلة (اختياري)','lot','','maxlength="80"')+'</div>'+
    '<p class="ex-tip" data-when="preference">تغيير الرغبة وحده لا يحقق شروط قبول التبديل.</p>';
   body+=actual(x,review)+select('الحل المقترح','solution',names(solutions).filter(([id])=>creating?id!=='refund':id!=='wait'),x.solution)+
    '<div data-when="other">'+picker('replacement_id','المنتج الصحيح أو البديل',x.solution==='other'?x.replacement_id:null,x.solution==='other'?x.replacement_name:null)+
    '<div data-when="agreed">'+field('السعر المتفق عليه لكامل الكمية','agreed',x.agreed,moneyField+' required')+'</div>'+
-   '<div data-when="profit">'+field('ربح المسوّقة للقطعة (اتركه فارغاً لحفظ الربح ضمن السقف)','profit',x.solution==='other'?x.quote?.profit:'',moneyField)+'</div></div>';
+   '<div data-when="profit">'+field('ربح المسوّقة للقطعة (يُترك فارغًا لحفظ الربح ضمن السقف)','profit',x.solution==='other'?x.quote?.profit:'',moneyField)+'</div></div>';
   if(review)body+='<div class="ex-grid">'+field('أجرة الزيارة أو الشحن','fee',x.fee??0,moneyField+' required')+
    (x.reason==='entry'?field('حصة المسوّقة من الأجرة','marketer_fee',x.marketer_fee??0,moneyField+' required'):'<p class="ex-tip">تتحمّل الشركة أجرة المعالجة.</p>')+'</div>';
   else body+=check('verified_customer','تحققت من بيانات الطلب وهوية صاحب الشكوى');
  }
  if(['inspect','assign','retry'].includes(a)){
-  body+='<dl>'+line('الزبون',x.customer_name)+line('الهاتف',x.customer_phone)+line('العنوان',x.customer_address)+
-   line('القطعة المرتجعة', (x.actual_name||(x.reason==='wrong'?'حدّد الصنف':x.product_name))+' × '+N(x.qty))+
-   (x.picked?line('الاستلام','تم استلام القطعة مسبقاً'):'')+'</dl>';
+  body+='<dl>'+line('الزبون',x.customer_name)+line('الموبايل',x.customer_phone)+line('العنوان',x.customer_address)+
+   line('القطعة المرتجعة', (x.actual_name||(x.reason==='wrong'?'تحديد الصنف':x.product_name))+' × '+N(x.qty))+
+   (x.picked?line('الاستلام','تم استلام القطعة مسبقًا'):'')+'</dl>';
   if(a==='inspect'||a==='retry'&&x.leg==='inspection'){
    body+='<p class="ex-tip">استلام للفحص فقط، دون تسوية أو قبول طلب التبديل. عند الرفض يجب إعادة القطعة إلى الزبون.</p>'+(a==='inspect'?actual(x,true):'');
   }else if(x.leg==='giveback'||x.status==='returning'){
    body+='<p class="ex-tip">إعادة القطعة المفحوصة لصاحبها دون تحصيل.</p>';
   }else {
    body+='<p class="ex-tip">'+(x.solution==='refund'?'استرجاع مالي':E(x.replacement_name||x.product_name)+' × '+N(x.qty))+' · '+E(delta(x.customer_delta))+' · أجرة الزيارة '+amount(x.fee)+'</p>';
-   if(Number(x.customer_delta)<0)body+=check('funded','وُفّر مبلغ الرد مسبقاً من الشركة');
+   if(Number(x.customer_delta)<0)body+=check('funded','وُفّر مبلغ الرد مسبقًا من الشركة');
   }
-  body+=x.shipping?select('مستودع التنفيذ','warehouse_id',[['','اختر المستودع'],...options.warehouses.map(w=>[w.id,w.name])],x.leg==='giveback'&&receipt?receipt.id:x.warehouse_id,'required')+
+  body+=x.shipping?select('مستودع التنفيذ','warehouse_id',[['','اختيار المستودع'],...options.warehouses.map(w=>[w.id,w.name])],x.leg==='giveback'&&receipt?receipt.id:x.warehouse_id,'required')+
    '<div class="ex-grid">'+field('شركة الشحن','carrier_name',x.carrier_name,'maxlength="100" required')+field('رقم التتبع','tracking','','maxlength="100" required')+'</div>':
-   select('كابتن التوصيل','captain_id',[['','اختر الكابتن'],...options.captains.map(c=>[c.id,c.name])],x.captain_id,'required');
+   select('كابتن التوصيل','captain_id',[['','اختيار الكابتن'],...options.captains.map(c=>[c.id,c.name])],x.captain_id,'required');
  }
  if(a==='close')body+=select('مصير '+(x.actual_name||x.product_name)+' × '+N(x.qty),'disposition',names(dispositions),'hold')+
   check('warehouse_received','استلم المستودع القطعة وطابق الصنف والكمية');
@@ -245,7 +245,7 @@ export function decision(a,x,options) {
  }
  if(a==='reject')body+=check('confirmed',x.picked?'أؤكد الرفض وسأرتّب إعادة القطعة المستلمة':'أؤكد إبلاغ الزبون بالرفض');
  if(a==='pickup')body+=check('pickup_received','تأكدت من استلام الصنف والكمية بالشحنة العائدة');
- if(a==='contact')body+='<dl>'+line('الزبون',x.customer_name)+line('الهاتف',x.customer_phone)+'</dl><p class="ex-tip">سجّل وقت التواصل الأول وتابع القرار خلال خمسة أيام عمل من تقديم الشكوى.</p>';
+ if(a==='contact')body+='<dl>'+line('الزبون',x.customer_name)+line('الموبايل',x.customer_phone)+'</dl><p class="ex-tip">يلزم تسجيل وقت التواصل الأول ومتابعة القرار خلال خمسة أيام عمل من تقديم الشكوى.</p>';
  return '<form class="ex-block ex-form" data-command="'+a+'"><h3>'+E(x.product_name)+' · '+E(reasons[x.reason]||transport(x))+'</h3>'+body+
   note(noteLabel[a]+(creating?'':' · تظهر للمسوّقة'))+(creating?'':note('ملاحظة داخلية للإدارة فقط (اختياري)','internal',false))+
   foot(creating||review?'معاينة التسوية':actions[a],a==='reject'||a==='fail')+'</form>';

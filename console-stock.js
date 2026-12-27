@@ -51,7 +51,7 @@ function warehouseDirectory(s) {
   const stock = s.stock;
   if (stock.error) return inventoryError(stock.error,'inventory-retry');
   if (!stock.warehouses) return '<p class="padded" role="status">جارٍ تحميل المستودعات…</p>';
-  if (!stock.warehouses.length) return empty('لا توجد مستودعات','أضف مستودعاً واربطه بالكابتن.','','','warehouse');
+  if (!stock.warehouses.length) return empty('لا توجد مستودعات','يلزم إضافة مستودع وربطه بالكابتن.','','','warehouse');
   return `<section class="panel">${panelHead('دليل المستودعات')}
     <div class="table-scroll stock-data"><table><thead><tr><th>المستودع</th><th>المحافظة</th><th>الكابتن</th><th>أصناف موجودة</th><th>منخفض أو نافد</th><th></th></tr></thead>
     <tbody>${stock.warehouses.map(w=>`<tr data-warehouse-row="${E(w.id)}"><td><strong>${E(w.name)}</strong>${w.main?badge('رئيسي','green'):''}</td>
@@ -90,15 +90,15 @@ export function warehouseWorkspace(s) {
     </nav>`;
   if (st.tab==='invoices') return header+invoiceWorkspace(s,true);
   if (st.tab==='transfers') return header+transferWorkspace(s,true);
-  if (st.tab==='movements') return header+`<section class="panel">${panelHead('سجل الحركات','اختر منتجاً من جدول المخزون للاطلاع على حركاته وحده.')}
+  if (st.tab==='movements') return header+`<section class="panel">${panelHead('سجل الحركات','يلزم اختيار منتج من جدول المخزون للاطلاع على حركاته وحده.')}
     ${st.error?inventoryError(st.error,'inventory-retry'):st.loading&&!st.movements?'<p class="padded" role="status">جارٍ تحميل الحركات…</p>':movementTable(st.movements,st.movementOffset,'inventory-move-page',st)}</section>`;
   const action = `<div class="inventory-actions">${button('تصدير النتائج Excel','export-inventory',w.id)}${button('استيراد جرد','select-inventory',w.id)}
     <input hidden id="inventory-file" type="file" accept=".xlsx"></div>`;
-  return header+`<section class="panel">${panelHead('أصناف المستودع','المتاح للبيع = الموجود فعلياً ناقص المحجوز.',action)}
-    <div class="inventory-toolbar">${search('ابحث باسم المنتج أو رمزه',st.search,'stock')}
+  return header+`<section class="panel">${panelHead('أصناف المستودع','المتاح للبيع = الموجود فعليًا ناقص المحجوز.',action)}
+    <div class="inventory-toolbar">${search('البحث باسم المنتج أو رمزه',st.search,'stock')}
     ${select('الصنف','category',[['','كل الأصناف'],...s.data.categories.map(p=>[p.id,p.name])],st.category)}
     ${select('التوفر','availability',[['all','كل الحالات'],['available','متوفر للبيع'],['low','منخفض'],['out','نافد']],st.availability)}
-    ${select('الترتيب','sort',[['name','الاسم'],['quantity','الأكثر توفراً'],['recent','آخر حركة']],st.sort)}</div>
+    ${select('الترتيب','sort',[['name','الاسم'],['quantity','الأكثر توفرًا'],['recent','آخر حركة']],st.sort)}</div>
     ${stockResults(st)}
   </section>`;
 }
@@ -109,7 +109,7 @@ function stockResults(st) {
   const packed=st.packed&&performance.now()-st.packed.at<PACKED_MS?st.packed:null;
   if (st.error) return inventoryError(st.error,'inventory-retry');
   if (st.loading&&!st.page) return '<p class="padded" role="status">جارٍ البحث في المخزون…</p>';
-  if (!st.page?.rows.length) return empty('لا توجد منتجات مطابقة','راجع فلاتر الصنف والتوفر أو ابحث باسم آخر.');
+  if (!st.page?.rows.length) return empty('لا توجد منتجات مطابقة','يلزم مراجعة فلاتر الصنف والتوفر أو البحث باسم آخر.');
   return `${paged(st,`<div class="table-scroll stock-data"><table><thead><tr><th>المنتج</th><th>الصنف</th><th>الموجود</th><th>المحجوز</th><th>المتاح</th><th>آخر حركة</th><th></th></tr></thead>
   <tbody>${st.page.rows.map(row=>`<tr data-stock-row="${E(row.product_id)}"${packed?.id===row.product_id||packed?.pair===row.product_id?` data-packed style="--since:${Math.round(packed.at-performance.now())}ms"`:''}><td><strong>${E(row.name)}</strong><small class="inventory-code" dir="ltr">${E(row.code)}</small>${packStrip(row)}</td>
     <td>${E(row.category||'—')}</td><td>${N(row.qty)}</td><td>${N(row.reserved)}</td>
@@ -121,8 +121,8 @@ function stockResults(st) {
 export function invoiceWorkspace(s, scoped=false) {
   const inv = s.invoices;
   const warehouse = scoped?s.stock.warehouse:inv.warehouse;
-  return `<section class="panel">${panelHead('فواتير المنتجات','تدخل البنود إلى المخزون عند اعتماد الفاتورة.',button('إضافة فاتورة','invoice-new',warehouse,'primary','plus'))}
-    <div class="inventory-toolbar">${search('ابحث برقم الفاتورة أو المرجع أو المصدر',inv.search,'invoice')}
+  return `<section class="panel">${panelHead('فواتير المنتجات','تدخل البنود إلى المخزون عند اعتماد الفاتورة.',button('فاتورة جديدة','invoice-new',warehouse,'primary','plus'))}
+    <div class="inventory-toolbar">${search('البحث برقم الفاتورة أو المرجع أو المصدر',inv.search,'invoice')}
     ${scoped?'':select('المستودع','warehouse',[['','كل المستودعات'],...s.data.warehouses.map(w=>[w.id,w.name])],inv.warehouse,'invoice')}
     ${select('الحالة','status',[['all','كل الحالات'],...Object.entries(invoiceStates).map(([key,labels])=>[key,labels[0]])],inv.status,'invoice')}</div>
     ${inv.error?inventoryError(inv.error,'inventory-retry'):inv.loading&&!inv.page?'<p class="padded" role="status">جارٍ تحميل الفواتير…</p>':
@@ -130,7 +130,7 @@ export function invoiceWorkspace(s, scoped=false) {
       ${inv.page.rows.map(row=>`<tr data-invoice-row="${E(row.id)}"${selfInvoice(row)?' class="self-invoice"':''}><td><strong>${E(row.invoice_no?'#'+row.invoice_no:row.reference)}</strong><small class="inventory-note">${E([row.invoice_no?row.reference:'',invoiceSource(row)].filter(Boolean).join(' · '))}</small></td>
         <td>${E(row.warehouse_name)}</td><td>${E(row.submitter_name)} ${invoiceOrigin(row)}</td><td><b dir="ltr">${E(row.received_on)}</b></td><td>${N(row.lines)}</td>
         <td data-live-state>${badge(...invoiceStates[row.status])}</td><td>${button('عرض الفاتورة','invoice-view',row.id,'text','arrow-left')}</td></tr>`).join('')}
-      </tbody></table></div>`)}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:empty('لا توجد فواتير مطابقة','أضف فاتورة أو غيّر التصفية.')}</section>`;
+      </tbody></table></div>`)}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:empty('لا توجد فواتير مطابقة','يلزم إضافة فاتورة أو تغيير الفلاتر.')}</section>`;
 }
 
 // ---- Boxes that open into sachets (docs/packs.ar.md) ----
@@ -203,7 +203,7 @@ export function packSync(form,p) {
   form.querySelector('[data-pack-help]').textContent=max?`من علبة واحدة إلى ${counted(max,'علبة','',{after:true})}${mode==='open'?' مغلقة حرة':' تكفيها الظروف الحرة'}.`:'';
   const after=form.querySelector('[data-pack-after]');
   if(!max)after.innerHTML=`${icon('warning-circle')}<span>${E(packBlocked(p,mode))}</span>`;
-  else if(!ok)after.innerHTML=`${icon('info')}<span>${k!=null&&k>max?`المتاح ${counted(max,'علبة')} فقط.`:'اكتب عدد العلب.'}</span>`;
+  else if(!ok)after.innerHTML=`${icon('info')}<span>${k!=null&&k>max?`المتاح ${counted(max,'علبة')} فقط.`:'يلزم كتابة عدد العلب.'}</span>`;
   else{const a=packAfter(p,mode,k);after.innerHTML=`${icon('arrow-left')}<span>بعد التنفيذ: العلب المغلقة <b>${N(Number(p.box.on_hand))}</b> ← <b>${N(a.box)}</b> · الظروف المفتوحة <b>${N(Number(p.sachet.on_hand))}</b> ← <b>${N(a.sachet)}</b></span>`;}
   after.classList.toggle('blocked',!max);
   const note=packReserved(p,mode),noteBox=form.querySelector('[data-pack-note]');noteBox.textContent=note;noteBox.hidden=!note;

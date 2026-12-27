@@ -130,7 +130,7 @@ export const hideRailTip=()=>hideTip(true);
 // submit handlers read it exactly as before. Hover, drag-over, refused and chosen states are shown in words too.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // label: the field's name, given to the input itself so assistive technology (and tests) find it by that name.
-export function dropZone({name='',id='',accept='',multiple=false,label='',title='اسحب الملف إلى هنا',hint='',action='أو اختر من الجهاز',compact=false,icon='upload-simple'}={}){
+export function dropZone({name='',id='',accept='',multiple=false,label='',title='سحب الملف إلى هنا',hint='',action='أو الاختيار من الجهاز',compact=false,icon='upload-simple'}={}){
  return `<label class="drop-zone${compact?' compact':''}" data-drop-zone>
   <input class="drop-input" type="file"${name?` name="${esc(name)}"`:''}${id?` id="${esc(id)}"`:''}${accept?` accept="${esc(accept)}"`:''}${multiple?' multiple':''}${label?` aria-label="${esc(label)}"`:''}>
   <span class="drop-icon" aria-hidden="true"><svg class="icon"><use href="/console-assets/icons.svg#${esc(icon)}"></use></svg></span>
@@ -182,7 +182,7 @@ export function watchDropZones(){
   const files=[...e.dataTransfer.files],chosen=input.multiple?files:files.slice(0,1),refused=chosen.filter(f=>!accepts(input,f));
   if(!chosen.length||refused.length||(!input.multiple&&files.length>1)){
    clearTimeout(refuseTimer);
-   status(zone,!input.multiple&&files.length>1?'اختر ملفاً واحداً فقط.':`نوع الملف غير مدعوم: ${refused[0]?.name||''}`,'invalid');
+   status(zone,!input.multiple&&files.length>1?'يلزم اختيار ملف واحد فقط.':`نوع الملف غير مدعوم: ${refused[0]?.name||''}`,'invalid');
    refuseTimer=setTimeout(()=>{if(zone.dataset.state==='invalid')delete zone.dataset.state;},2600);
    return;
   }

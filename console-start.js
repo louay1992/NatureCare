@@ -3,7 +3,7 @@
 // for again, once. If that does not help, it says so in place of a waiting line that would never end.
 (() => {
   const KEY = 'naturecare.console.asked-again';
-  const FAILED = 'تعذّر تحميل اللوحة. تحقّق من الإنترنت ثم أعد المحاولة.';
+  const FAILED = 'تعذّر تحميل اللوحة. يلزم التحقق من الإنترنت ثم إعادة المحاولة.';
   // When the styles did not arrive either. `:where` weighs nothing, so any style of the console wins.
   const PLAIN = `:where(body){margin:0;background:#f8fafc;color:#1e293b;font:15px/1.9 system-ui,sans-serif}
 :where(.skip-link){position:absolute;top:-99px}

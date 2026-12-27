@@ -132,11 +132,11 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
     const isDraft = ['create','edit'].includes(action), revision = transfer?.revision || 0, heading = transferHeading(transfer);
     const line = transfer?.items.find(i=>i.product_id===productId);
     const formParts = {
-      prepare:()=>`<p>احجز الكمية التي جرى تجهيزها فعلياً من المستودع المصدر.</p>${transfer.items.map(i=>`<div class="invoice-line">
+      prepare:()=>`<p>احجز الكمية التي جرى تجهيزها فعليًا من المستودع المصدر.</p>${transfer.items.map(i=>`<div class="invoice-line">
         <strong>${E(i.name)} · المطلوب ${N(i.requested)}</strong>${quantity('جاهز للشحن',i.product_id,i.requested,0,i.requested)}</div>`).join('')}`,
       dispatch:()=>`<p>يُخصم المجهز من مخزون ${E(transfer.source_name)} ويصبح في الطريق إلى ${E(transfer.destination_name)}.</p>
         <label class="field"><span>مرجع مستند الشحن</span><input name="reference" required maxlength="60"></label>`,
-      receive:()=>`<p>أدخل ما عدَدته لهذه الدفعة. يبقى باقي المشحون في الطريق.</p>${transfer.items.filter(i=>i.shipped>0).map(i=>`
+      receive:()=>`<p>يلزم إدخال ما عدَدته لهذه الدفعة. يبقى باقي المشحون في الطريق.</p>${transfer.items.filter(i=>i.shipped>0).map(i=>`
         <fieldset class="transfer-count"><legend>${E(i.name)} · في الطريق ${N(i.remaining)}</legend>
         ${receiptFields.map(([key,label])=>quantity(label,`${key}:${i.product_id}`,'',0,key==='excess'?2147483647:i.remaining,false)).join('')}
         </fieldset>`).join('')}${note('سبب الفرق أو ملاحظة الاستلام')}`,
@@ -193,15 +193,15 @@ function draftFields(data,t,warehouse,prefill=null) {
   const suggested=destinations.filter(c=>c.warehouse_id===warehouse);
   const chosen=t?.captain_id||(suggested.length===1?suggested[0].id:'');
   const intro=prefill?.orderNumber?`<div class="draft-intro" role="note"><b>مناقلة مقترحة لنقص الطلب <bdi dir="ltr">#${E(prefill.orderNumber)}</bdi></b>
-    <p>راجع المنتجات والكميات قبل حفظ المسودة. تُفحص الكمية المتاحة عند تجهيز المناقلة.</p></div>`:prefill?`<div class="draft-intro" role="note"><b>مسودة مقترحة من المخزون المنخفض · ${counted(prefill.items.length,'منتج')}</b>
-    <p>الكمية المقترحة لكل منتج ترفع المتاح في مستودع الوجهة فوق حد المنخفض (${counted(prefill.threshold,'قطعة')}). عدّل الكميات أو أزل ما لا تريد شحنه، ثم احفظ المسودة؛ لا يُحجز شيء قبل التجهيز.</p>
-    ${prefill.total>prefill.items.length?`<p>أُدرج أكثر ${counted(prefill.items.length,'منتج','',{after:true})} نقصاً من ${N(prefill.total)}؛ المناقلة تتسع لـ150 منتجاً.</p>`:''}</div>`:'';
+    <p>يلزم مراجعة المنتجات والكميات قبل حفظ المسودة. تُفحص الكمية المتاحة عند تجهيز المناقلة.</p></div>`:prefill?`<div class="draft-intro" role="note"><b>مسودة مقترحة من المخزون المنخفض · ${counted(prefill.items.length,'منتج')}</b>
+    <p>الكمية المقترحة لكل منتج ترفع المتاح في مستودع الوجهة فوق حد المنخفض (${counted(prefill.threshold,'قطعة')}). يلزم تعديل الكميات أو إزالة ما لن يُشحن، ثم حفظ المسودة؛ لا يُحجز شيء قبل التجهيز.</p>
+    ${prefill.total>prefill.items.length?`<p>أُدرج أكثر ${counted(prefill.items.length,'منتج','',{after:true})} نقصًا من ${N(prefill.total)}؛ المناقلة تتسع لـ150 منتجًا.</p>`:''}</div>`:'';
   return `${intro}<div class="form-grid"><label class="field"><span>المستودع المصدر</span><select name="source_id" required>
-    ${option('','اختر المستودع الرئيسي')}${sources.map(w=>option(w.id,w.name,t?.source_id||prefill?.source_id||sources[0]?.id)).join('')}</select></label>
-    <label class="field"><span>الكابتن ومستودع الوجهة</span><select name="captain_id" required>${option('','اختر الكابتن')}
+    ${option('','اختيار المستودع الرئيسي')}${sources.map(w=>option(w.id,w.name,t?.source_id||prefill?.source_id||sources[0]?.id)).join('')}</select></label>
+    <label class="field"><span>الكابتن ومستودع الوجهة</span><select name="captain_id" required>${option('','اختيار الكابتن')}
     ${destinations.map(c=>option(c.id,`${c.name} · ${data.warehouses.find(w=>w.id===c.warehouse_id).name}`,chosen)).join('')}</select></label>
     ${note('ملاحظة (اختيارية)',false,t?.note??prefill?.note)}</div><h3>المنتجات المطلوبة</h3><div data-transfer-lines></div>
-    <label class="field"><span>البحث عن منتج</span><input name="product_search" type="search" placeholder="اكتب حرفين من الاسم أو الرمز" maxlength="120"></label>
+    <label class="field"><span>البحث عن منتج</span><input name="product_search" type="search" placeholder="حرفان من الاسم أو الرمز" maxlength="120"></label>
     <div data-transfer-products class="invoice-products" aria-live="polite"></div>`;
 }
 
@@ -232,7 +232,7 @@ function wireDraft(form,transfer,rpc,dirty,prefill=null) {
           <span>${E(i.name)}</span><small>المتاح ${N(i.available)}</small><b>إضافة</b></button>`).join('')||'<p>لا توجد منتجات أخرى تطابق البحث.</p>';
         products.querySelectorAll('[data-transfer-add]').forEach(control=>control.addEventListener('click',()=>{
           if(form.querySelector('[type=submit]').disabled)return;
-          if(selected.size>=150){form.querySelector('[data-transfer-error]').textContent='يمكن إضافة 150 منتجاً في المناقلة.';return;}
+          if(selected.size>=150){form.querySelector('[data-transfer-error]').textContent='يمكن إضافة 150 منتجًا في المناقلة.';return;}
           const item=found.find(i=>i.product_id===control.dataset.transferAdd);
           selected.set(item.product_id,{name:item.name,qty:1});
           dirty(true);input.value='';search();draw();lines.lastElementChild.querySelector('input').focus();
@@ -255,7 +255,7 @@ function wireDraft(form,transfer,rpc,dirty,prefill=null) {
   draw();
   if(prefill)dirty(true);
   return ()=>{
-    if(!selected.size)throw Error('أضف منتجاً واحداً على الأقل.');
+    if(!selected.size)throw Error('يلزم إضافة منتج واحد على الأقل.');
     return {source_id:source.value,captain_id:form.elements.captain_id.value,note:form.elements.note.value.trim(),
       items:[...selected].map(([product_id,i])=>({product_id,qty:Number(i.qty)}))};
   };
@@ -283,7 +283,7 @@ function readOperation(form,action,transfer,line) {
     const items=transfer.items.filter(i=>i.shipped>0).map(i=>({product_id:i.product_id,...Object.fromEntries(receiptFields
       .map(([key])=>[key,Number(values.get(`${key}:${i.product_id}`))]))}))
       .filter(i=>receiptFields.some(([key])=>i[key]>0));
-    if(!items.length)throw Error('أدخل كمية واحدة على الأقل.');
+    if(!items.length)throw Error('يلزم إدخال كمية واحدة على الأقل.');
     return {note:detailsNote,items};
   }
   return detailsNote ? {note:detailsNote} : {};

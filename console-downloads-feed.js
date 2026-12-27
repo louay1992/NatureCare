@@ -74,11 +74,11 @@ async function send(input, query = '', signal) {
       body: binary ? input : JSON.stringify(input),
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok || !result) throw Object.assign(Error(result?.error || 'تعذّر الاتصال بخدمة الصفحة. حاول مجدداً.'), {status:response.status});
+    if (!response.ok || !result) throw Object.assign(Error(result?.error || 'تعذّر الاتصال بخدمة الصفحة. يمكن إعادة المحاولة.'), {status:response.status});
     return result;
   } catch (error) {
     if (signal?.aborted || error.status) throw error;
-    throw Error('تأخّر رد الخادم. تحقّق من الاتصال وحدّث البيانات قبل إعادة المحاولة.');
+    throw Error('تأخّر رد الخادم. يلزم التحقق من الاتصال وتحديث البيانات قبل إعادة المحاولة.');
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);
@@ -95,7 +95,7 @@ export async function downloadUpload(id, file, onProgress = () => {}, signal) {
     const end = Math.min(file.size, at + chunk);
     const query = new URLSearchParams({file:id, at:String(at), size:String(file.size)});
     const {complete} = await send(file.slice(at,end), '?' + query, signal);
-    if (end === file.size && !complete) throw Error('لم يكتمل حفظ الملف. أعد رفعه.');
+    if (end === file.size && !complete) throw Error('لم يكتمل حفظ الملف. يمكن إعادة رفعه.');
     onProgress(Math.round(end * 100 / file.size));
   }
   return id;

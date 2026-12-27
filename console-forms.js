@@ -6,7 +6,7 @@ import {orderSections,statusPill,CANCELLED_BY,duplicateBlock,trustedNote} from '
 import {revisionsBlock} from './console-captain-ops.js';
 import {holdBlock} from './console-supply.js';
 const field=(name,label,value='',type='text',attrs='')=>`<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${E(value??'')}" ${attrs}></label>`;
-const choice=(name,label,rows,value='',hint='اختر')=>`<label class="field"><span>${label}</span><select name="${name}"><option value="">${hint}</option>${rows.map(r=>`<option value="${E(r.id)}" ${r.id===value?'selected':''}>${E(r.name)}</option>`).join('')}</select></label>`;
+const choice=(name,label,rows,value='',hint='الاختيار')=>`<label class="field"><span>${label}</span><select name="${name}"><option value="">${hint}</option>${rows.map(r=>`<option value="${E(r.id)}" ${r.id===value?'selected':''}>${E(r.name)}</option>`).join('')}</select></label>`;
 const check=(name,label,value=false)=>`<label class="check-field"><input type="checkbox" name="${name}" ${value?'checked':''}><span>${label}</span></label>`;
 const text=(name,label,value='')=>`<label class="field wide"><span>${label}</span><textarea name="${name}" rows="3">${E(value)}</textarea></label>`;
 // The most a captain's payment may be against one balance (label, holding v) out of the whole amount due: the smaller
@@ -25,7 +25,7 @@ export function syncPaymentCap(form){
  amount.setCustomValidity(amount.value!==''&&Number(amount.value)>max?`المبلغ أكبر من الحد الأعلى لهذه الدفعة: ${M(max)}.`:'');
 }
 export const sheetHead=(title,subtitle='',className='')=>`<header class="sheet-head${className?' '+E(className):''}"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(title)}</h2>${subtitle?`<p>${E(subtitle)}</p>`:''}</div>${button('إغلاق','close','','icon-button','x')}</header>`;
-const chooseFile=(name,label,accept)=>`<div class="field"><span>${label}</span>${dropZone({name,label,accept,title:'اسحب الملف',compact:true})}</div>`;
+const chooseFile=(name,label,accept)=>`<div class="field"><span>${label}</span>${dropZone({name,label,accept,title:'سحب الملف',compact:true})}</div>`;
 const imageTypes='image/jpeg,image/png,image/webp,image/avif';
 export function mediaRow(m={}){return `<fieldset class="media-editor-row"><legend>وسيط المنتج</legend><label class="field"><span>النوع</span><select name="media_kind">${[['image','صورة'],['video','فيديو'],['spin360','360° بإطارات'],['panorama','بانوراما كروية']].map(([k,l])=>`<option value="${k}" ${m.kind===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="field wide"><span>رابط الملف، أو روابط إطارات 360° كل رابط بسطر</span><textarea name="media_source" dir="ltr" rows="2" placeholder="https://…">${E(m.kind==='spin360'?(m.frames||[]).join('\n'):m.url||'')}</textarea></label>${chooseFile('media_file','اختيار ملف من الجهاز',imageTypes+',video/mp4,video/webm')}${field('media_alt','وصف الوسيط',m.alt||'')}<div class="media-row-actions">${button('تقديم','media-up','','icon-button','arrow-up-right')}${button('تأخير','media-down','','icon-button','arrow-left')}${button('إزالة الوسيط','media-remove','','text','x')}</div></fieldset>`;}
 const teamSources={live:'التشغيل',practice:'التدريب'};
@@ -48,7 +48,7 @@ export function syncSalesParent(form,profiles){
  const status=form.querySelector('[data-sales-parent]');
  if(status){
   status.hidden=!profile;
-  status.textContent=profile?(profile.general?'المديرة العامة المرتبطة تلقائياً · '+profile.parent:'تدير المديرة العامة هذا الفريق مباشرةً.'):'';
+  status.textContent=profile?(profile.general?'المديرة العامة المرتبطة تلقائيًا · '+profile.parent:'تدير المديرة العامة هذا الفريق مباشرةً.'):'';
  }
 }
 export function leaderOptions(d,role,scope,selected=''){
@@ -72,9 +72,9 @@ export function editForm(kind,id,d){
   body=field('name','اسم المستودع','','text','required maxlength="120"')+
    choice('province_id','المحافظة',d.provinces.filter(p=>p.active)).replace('<select ','<select required ')+
    choice('captain_id','كابتن المستودع',captains).replace('<select ','<select required ');
-  note='إذا اخترت كابتناً مرتبطاً بمستودع، سيطلب منك تأكيد نقله.';
+  note='إذا اخترت كابتنًا مرتبطًا بمستودع، سيطلب منك تأكيد نقله.';
  }
- if(kind==='staff'){title='إنشاء حساب مستخدم';body=newStaffForm(d);note='يدخل المستخدم برقم الموبايل وكلمة المرور التي تحددها هنا.';}
+ if(kind==='staff'){title='حساب مستخدم جديد';body=newStaffForm(d);note='يدخل المستخدم برقم الموبايل وكلمة المرور التي تحددها هنا.';}
  if(kind==='staff-team'){title='تحديد فريق المسوّقة';body=marketerTeamSelect(d);note='تظهر العضوية لمشرفة الفريق للموافقة.';}
  if(kind==='payment'){
   const account=d.balances.find(b=>b.captain_id===id);
@@ -91,7 +91,7 @@ export function editForm(kind,id,d){
    +text('note','ملاحظة (اختيارية)');
   note=ship?'عند تأكيد الاستلام تُسجّل الدفعة ويُخصم مبلغها من الرصيد الذي اخترته. ما يقبضه الكابتن من شركات الشحن بينه وبينها.':'عند تأكيد الاستلام تُسجّل الدفعة ويُخصم مبلغها من رصيد هذا الكابتن.';
  }
- if(kind==='province'){r=d.provinces.find(x=>x.id===id)||{active:true};title=id?'تعديل المحافظة':'محافظة جديدة';body=field('name','اسم المحافظة · حتى 40 حرفاً',r.name,'text','required maxlength="40"')+check('active','المحافظة فعالة',r.active);}
+ if(kind==='province'){r=d.provinces.find(x=>x.id===id)||{active:true};title=id?'تعديل المحافظة':'محافظة جديدة';body=field('name','اسم المحافظة · حتى 40 حرفًا',r.name,'text','required maxlength="40"')+check('active','المحافظة فعّالة',r.active);}
  if(kind==='captain-areas'){
   const captain=d.captains.find(c=>c.id===id);
   title='إعدادات الكابتن · '+captain.name;
@@ -105,13 +105,13 @@ export function editForm(kind,id,d){
     return `<label class="check-field"><input type="checkbox" name="area_ids" value="${E(a.id)}" ${owned?'checked':''} ${taken?'disabled':''}><span>${E(a.name+suffix)}</span></label>`;
    }).join('');
    return `<fieldset><legend>${E(province.name)}</legend>${button('تحديد الكل','select-areas','','text')}${options}</fieldset>`;
-  }).join('')+(!d.areas.length?'<p>أضف منطقة من خريطة التوصيل لتظهر هنا.</p>':'')+'</section>';
+  }).join('')+(!d.areas.length?'<p>يلزم إضافة منطقة من خريطة التوصيل لتظهر هنا.</p>':'')+'</section>';
  }
- if(kind==='category'){r=d.categories.find(x=>x.id===id)||{active:true};title=id?'تعديل الصنف':'صنف جديد';body=field('name','اسم الصنف',r.name,'text','required maxlength="120"')+field('position','ترتيب العرض',r.position??0,'number','required min="0" step="1"')+text('description','وصف الصنف',r.description)+chooseFile('category_file','اختيار صورة الصنف',imageTypes)+field('image_url','رابط صورة الصنف',r.image_url,'url','placeholder="https://…"')+check('active','الصنف فعال',r.active);}
+ if(kind==='category'){r=d.categories.find(x=>x.id===id)||{active:true};title=id?'تعديل الصنف':'صنف جديد';body=field('name','اسم الصنف',r.name,'text','required maxlength="120"')+field('position','ترتيب العرض',r.position??0,'number','required min="0" step="1"')+text('description','وصف الصنف',r.description)+chooseFile('category_file','اختيار صورة الصنف',imageTypes)+field('image_url','رابط صورة الصنف',r.image_url,'url','placeholder="https://…"')+check('active','الصنف فعّال',r.active);}
  if(kind==='order-edit'){
   const o=d.orderEdit||{};
   title='تعديل الطلب #'+(o.order_no??'');
-  body=field('customer_name','اسم الزبون',o.customer_name,'text','required maxlength="120"')+field('customer_phone','هاتف الزبون',o.customer_phone,'tel','required minlength="7" maxlength="24" dir="ltr"')
+  body=field('customer_name','اسم الزبون',o.customer_name,'text','required maxlength="120"')+field('customer_phone','موبايل الزبون',o.customer_phone,'tel','required minlength="7" maxlength="24" dir="ltr"')
    +text('customer_address','العنوان',o.customer_address||'')+field('map_url','رابط الموقع (اختياري)',o.map_url||'','url','dir="ltr" maxlength="500"')
    +`<fieldset class="wide order-edit-lines"><legend>المنتجات</legend><div id="oe-lines">${(o.items||[]).map(i=>orderEditLine(d,i)).join('')}</div>${button('إضافة منتج','oe-line-add','','text','plus')}</fieldset>`
    +text('note','ملاحظة الطلب (يراها الكابتن والمسوّقة)',o.note||'');
@@ -122,14 +122,14 @@ export function editForm(kind,id,d){
   const o=d.orderEdit||{},area=d.areas.find(a=>a.id===o.area_id);
   title=(restoring?'استرجاع وإعادة إسناد الطلب #':'إسناد الطلب #')+(o.order_no??'')+' لكابتن آخر';
   const rows=d.captains.filter(c=>c.active!==false&&c.warehouse_id&&c.id!==o.captain_id).map(c=>({id:c.id,name:c.name+(area?.captain_id===c.id?' · كابتن المنطقة':'')+' · '+lookup(d.warehouses,c.warehouse_id,'')}));
-  body=`<p class="wide">الكابتن الحالي: <b>${E(o.captain||lookup(d.captains,o.captain_id,'بلا كابتن'))}</b></p>`+choice('captain_id','الكابتن الجديد',rows,'','اختر الكابتن').replace('<select ','<select required ')
+  body=`<p class="wide">الكابتن الحالي: <b>${E(o.captain||lookup(d.captains,o.captain_id,'بلا كابتن'))}</b></p>`+choice('captain_id','الكابتن الجديد',rows,'','اختيار الكابتن').replace('<select ','<select required ')
    +`<label class="field wide"><span>سبب الإسناد</span><textarea name="reason" rows="2" required minlength="3" maxlength="300"></textarea></label>`;
   note=restoring?'سيصبح الطلب «مسند» لدى الكابتن الجديد. يُسجَّل سبب إعادة الإسناد في سجل الطلب.':'يعود الطلب إلى «مسند»، ويُحرَّر أي مخزون محجوز ليحجزه الكابتن الجديد من مستودعه عند بدء التوصيل. يُسجَّل السبب في سجل الطلب.';
  }
  if(kind==='order-marketer'){
   const o=d.orderEdit||{};
   title='تغيير مسوّقة الطلب #'+(o.order_no??'');
-  body=`<p class="wide">المسوّقة الحالية: <b>${E(o.marketer||'—')}</b>${o.team_no?' · فريق #'+E(o.team_no):''}</p><label class="field wide"><span>ابحث عن المسوّقة الجديدة</span><input type="search" data-member-search placeholder="الاسم أو الموبايل أو كود الفريق" autocomplete="off"></label><div id="member-results" class="wide member-results" role="radiogroup" aria-label="نتائج البحث"><p class="muted">اكتب للبحث في المسوّقات المعتمدات.</p></div>`
+  body=`<p class="wide">المسوّقة الحالية: <b>${E(o.marketer||'—')}</b>${o.team_no?' · فريق #'+E(o.team_no):''}</p><label class="field wide"><span>يمكن البحث عن المسوّقة الجديدة</span><input type="search" data-member-search placeholder="الاسم أو الموبايل أو كود الفريق" autocomplete="off"></label><div id="member-results" class="wide member-results" role="radiogroup" aria-label="نتائج البحث"><p class="muted">الكتابة للبحث في المسوّقات المعتمدات.</p></div>`
    +`<label class="field wide"><span>سبب التغيير</span><textarea name="reason" rows="2" required minlength="3" maxlength="300"></textarea></label>`;
   note='تبقى أسعار الطلب وحصصه المحفوظة كما هي، وتنتقل نسبة الربح للمسوّقة الجديدة ولمشرفة فريقها ومديرتها ونائبتها. متاح قبل التسليم فقط.';
  }
@@ -137,7 +137,7 @@ export function editForm(kind,id,d){
   const c=d.captains.find(x=>x.id===id)||d.userEdit||{};
   title='كلمة مرور جديدة · '+(c.name||'الكابتن');
   body=field('password','كلمة المرور الجديدة','','text','required minlength="8" maxlength="200" autocomplete="new-password" dir="ltr"')
-   +field('confirm','أعد كتابة كلمة المرور','','text','required minlength="8" maxlength="200" autocomplete="new-password" dir="ltr"');
+   +field('confirm','إعادة كتابة كلمة المرور','','text','required minlength="8" maxlength="200" autocomplete="new-password" dir="ltr"');
   note='يدخل الكابتن برقم موبايله وهذه الكلمة. سلّمها له مباشرة؛ لا تُحفظ في اللوحة.';
  }
  if(kind==='staff-phone'){
@@ -150,9 +150,9 @@ export function editForm(kind,id,d){
  }
  if(kind==='sales-code'){
   title='تثبيت رمز الإحالة';
-  body=field('code','رمز الإحالة الخاص بالمديرة','','text','required dir="ltr" minlength="8" maxlength="8" pattern="[A-Za-z][A-Za-z0-9٠-٩۰-۹]{7}" autocomplete="off" autocapitalize="characters" spellcheck="false"')+
+  body=field('code','رمز الإحالة الخاص بالمديرة','','text','required dir="ltr" minlength="8" maxlength="8" pattern="[A-Za-z][A-Za-z0-90-9۰-۹]{7}" autocomplete="off" autocapitalize="characters" spellcheck="false"')+
    '<label class="check-field wide"><input type="checkbox" required>راجعت الرمز وأوافق على تثبيته بشكل دائم.</label>';
-  note='٨ خانات تبدأ بحرف إنكليزي وتتبعها أحرف إنكليزية أو أرقام. لا يمكن تغيير الرمز بعد الحفظ.';
+  note='8 خانات تبدأ بحرف إنكليزي وتتبعها أحرف إنكليزية أو أرقام. لا يمكن تغيير الرمز بعد الحفظ.';
  }
  if(kind==='referral'){
   const x=d.referral;
@@ -166,7 +166,7 @@ export function editForm(kind,id,d){
   title='تعديل '+(u.name||'المستخدم');
   body=field('name','الاسم',u.name,'text','required minlength="2" maxlength="120"')
    +(role==='captain'?'':choice('province_id','المحافظة',d.provinces.filter(p=>p.active),u.province_id||'','بدون تغيير'))
-   +`<p class="wide">رقم الموبايل <bdi>${E(u.phone||'—')}</bdi> هو اسم الدخول.${role!=='captain'&&u.user_id?' لتغييره، اختر «تغيير رقم الموبايل» من تفاصيل الحساب.':''}</p>`;
+   +`<p class="wide">رقم الموبايل <bdi>${E(u.phone||'—')}</bdi> هو اسم الدخول.${role!=='captain'&&u.user_id?' لتغييره، يلزم اختيار «تغيير رقم الموبايل» من تفاصيل الحساب.':''}</p>`;
   note=role==='captain'?'المناطق وكلمة المرور من أزرارها في التفاصيل. يُسجَّل التعديل في سجل العمليات.':'يُحدَّث الاسم في التطبيقات والفرق، ويُسجَّل التعديل في سجل العمليات.';
  }
  if(kind==='earn-adjust'){
@@ -174,7 +174,7 @@ export function editForm(kind,id,d){
   title='حسم أو مكافأة: '+(person.name||'');
   body=`<label class="field"><span>النوع</span><select name="kind" required><option value="reward">مكافأة من الإدارة (تتحملها الشركة)</option><option value="deduction">حسم إداري</option></select></label>`
    +field('amount','المبلغ (ل.س)','','number','required min="0.01" step="0.01"')+text('reason','السبب (يظهر لصاحبة الحساب)','');
-  note='تُسجَّل الحركة في كشف حسابها مع السبب ولا تتكرر. الحسم قد يجعل الرصيد سالباً، وتغطيه أرباحها اللاحقة.';
+  note='تُسجَّل الحركة في كشف حسابها مع السبب ولا تتكرر. الحسم قد يجعل الرصيد سالبًا، وتغطيه أرباحها اللاحقة.';
  }
  if(kind==='stock-hold-settings'){
   const r=d.stockAttention?.settings||{lead_days:3,transit_hours:24};
@@ -187,17 +187,17 @@ export function editForm(kind,id,d){
   const q=(d.stockAttention?.requests||[]).find(x=>x.id===id)||{};
   title='إلغاء طلب التوريد #'+(q.request_no??'');
   body=`<p class="wide">${E((q.captain_name||'')+' · '+(q.warehouse_name||''))}</p>`+text('reason','سبب الإلغاء (يصل للكابتن)','');
-  note='يبقى الطلب في السجل مغلقاً، ويُخطر الكابتن بالسبب. الطلبات المنتظرة تبقى بوسمها حتى يتوفر مخزونها.';
+  note='يبقى الطلب في السجل مغلقًا، ويُخطر الكابتن بالسبب. الطلبات المنتظرة تبقى بوسمها حتى يتوفر مخزونها.';
  }
  if(kind==='earn-settings'){
   const r=d.earnings?.settings||{};
-  title='إعدادات الأرصدة والسحب';
-  body=check('personal_orders_enabled','شراء المنتجات من الرصيد مفعّل',r.personal_orders_enabled)+check('enabled','السحب مفعّل في التطبيقات',r.enabled)+field('min','أقل مبلغ للسحب (ل.س)',r.min??0,'number','required min="0" step="0.01"')
-   +text('note','تعليمات السحب (تظهر في التطبيقات)',r.note||'')
+  title='قواعد القبض والحصص';
+  body=check('personal_orders_enabled','شراء المنتجات من الرصيد مفعّل',r.personal_orders_enabled)+check('enabled','القبض مفعّل في التطبيقات',r.enabled)+field('min','أقل مبلغ للقبض (ل.س)',r.min??0,'number','required min="0" step="0.01"')
+   +text('note','تعليمات القبض (تظهر في التطبيقات)',r.note||'')
    +field('manager_rate','حصة مديرة المبيعات (% من سعر الإدارة للقطعة)',r.manager_rate??0,'number','required min="0" max="100" step="0.01"')
    +field('deputy_rate','حصة النائبة (% من سعر الإدارة للقطعة)',r.deputy_rate??0,'number','required min="0" max="100" step="0.01"')
    +field('fee','أجرة توصيل طلب القبض للكابتن (ل.س)',r.fee??0,'number','required min="0" step="0.01"');
-  note='يُفعّل شراء الرصيد بعد تحديث تطبيقات الكباتن إلى نسخة تعرض التحصيل النقدي صفراً وتوضح تسوية أجرتهم. تنعكس إعدادات السحب على التطبيقات فوراً. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة. أجرة القبض تُحفظ مع كل طلب عند تقديمه: تغييرها لا يمس الطلبات السابقة، ويرى الكابتن المبلغ الكامل والمستحق للدفع.';
+  note='يُفعّل شراء الرصيد بعد تحديث تطبيقات الكباتن إلى نسخة تعرض التحصيل النقدي صفرًا وتوضح تسوية أجرتهم. تنعكس قواعد القبض على التطبيقات فورًا. حصتا المديرة والنائبة تُحفظان مع كل طلب جديد، ولا تغيّران الطلبات السابقة. أجرة القبض تُحفظ مع كل طلب عند تقديمه: تغييرها لا يمس الطلبات السابقة، ويرى الكابتن المبلغ الكامل والمستحق للدفع.';
  }
  if(kind==='earn-assign'){
   const w=d.pickupDirectory?.requests.find(x=>x.id===id)||(d.earnings?.withdrawals||[]).find(x=>x.id===id)||{};
@@ -211,16 +211,16 @@ export function editForm(kind,id,d){
  if(kind==='payment-settings'){r=d.settings||{};title='خيارات الدفع في التطبيقات';
   const del=r.delivery_payment_methods||['cash'],ship=r.shipping_payment_methods||['cash','shamcash_prepaid'];
   body=`<fieldset class="wide" data-testid="delivery-methods-field"><legend>طلبات التوصيل (يسلّمها الكابتن)</legend>`
-   +check('delivery_cash','نقداً عند الاستلام',del.includes('cash'))+check('delivery_shamcash_cod','شام كاش عند الاستلام',del.includes('shamcash_cod'))
-   +check('delivery_shamcash_prepaid','شام كاش مسبقاً (إلى رمز كابتن الطلب)',del.includes('shamcash_prepaid'))+`</fieldset>`
+   +check('delivery_cash','نقدًا عند الاستلام',del.includes('cash'))+check('delivery_shamcash_cod','شام كاش عند الاستلام',del.includes('shamcash_cod'))
+   +check('delivery_shamcash_prepaid','شام كاش مسبقًا (إلى رمز كابتن الطلب)',del.includes('shamcash_prepaid'))+`</fieldset>`
    +`<fieldset class="wide" data-testid="shipping-methods-field"><legend>طلبات الشحن (تسلّمها شركة الشحن)</legend>`
-   +check('shipping_cash','نقداً لشركة الشحن عند الاستلام (مع رسوم التحصيل)',ship.includes('cash'))+check('shipping_shamcash_prepaid','شام كاش مسبقاً (إلى رمز الإدارة، دون رسوم تحصيل)',ship.includes('shamcash_prepaid'))+`</fieldset>`
+   +check('shipping_cash','نقدًا لشركة الشحن عند الاستلام (مع رسوم التحصيل)',ship.includes('cash'))+check('shipping_shamcash_prepaid','شام كاش مسبقًا (إلى رمز الإدارة، دون رسوم تحصيل)',ship.includes('shamcash_prepaid'))+`</fieldset>`
    +field('shipping_code','رمز شام كاش لطلبات الشحن',r.shipping_shamcash_code||'','text','dir="ltr" maxlength="160" placeholder="مثال: SC-1234-5678"')
    +field('shipping_name','اسم الحساب (اختياري)',r.shipping_shamcash_name||'','text','maxlength="120"');
-  note='أبقِ طريقة واحدة على الأقل لكل نوع، فتصير الطريقة الوحيدة المتاحة للمسوّقات. لا يتاح الدفع بشام كاش عند الاستلام لطلبات الشحن. الدفع المسبق للشحن يحتاج رمز الإدارة، وتؤكده الإدارة من «الشحن» قبل تسليم الشحنة للشركة. التغيير يسري على الطلبات الجديدة.';}
+  note='يلزم إبقاء طريقة واحدة على الأقل لكل نوع، فتصير الطريقة الوحيدة المتاحة للمسوّقات. لا يتاح الدفع بشام كاش عند الاستلام لطلبات الشحن. الدفع المسبق للشحن يحتاج رمز الإدارة، وتؤكده الإدارة من «الشحن» قبل تسليم الشحنة للشركة. التغيير يسري على الطلبات الجديدة.';}
  if(kind==='captain-shamcash'){const c=d.captains.find(x=>x.id===id)||{},acc=(d.paymentAccounts||[]).find(x=>x.captain_id===id)||{};title='حساب شام كاش · '+(c.name||'');
   body=field('code','رمز الدفع في شام كاش',acc.code||'','text','dir="ltr" maxlength="160" placeholder="مثال: SC-1234-5678"')+field('account_name','اسم الحساب (اختياري)',acc.account_name||'','text','maxlength="120"');
-  note='يراه الكابتن في تطبيقه، وتراه المسوّقة فقط في طلباتها المدفوعة مسبقاً لهذا الكابتن حتى يُؤكَّد الدفع. اترك الرمز فارغاً لإزالته.';}
+  note='يراه الكابتن في تطبيقه، وتراه المسوّقة فقط في طلباتها المدفوعة مسبقًا لهذا الكابتن حتى يُؤكَّد الدفع. يمكن ترك الرمز فارغًا لإزالته.';}
  if(kind==='limits'){
   r=d.settings||{};title='حدود ربح المشرفة';
   const attr='required inputmode="decimal" dir="ltr" aria-describedby="sp-status"';
@@ -235,13 +235,13 @@ export function editForm(kind,id,d){
   title=id?'إعداد الفريق':'فريق مبيعات جديد';
   const select=(role,label,required=false)=>`<label class="field"><span>${label}</span><select name="${role}_id" ${required?'required':''}>${leaderOptions(d,role,scope,r[role+'_id'])}</select></label>`;
   body=field('name','اسم الفريق',r.name,'text','required maxlength="120"')+
-   field('join_code','كود انضمام المسوّقات',r.join_code,'text','required minlength="6" maxlength="24" pattern="[A-Za-z0-9]{6,24}" title="من 6 إلى 24 حرفاً إنكليزياً أو رقماً" dir="ltr"')+
+   field('join_code','كود انضمام المسوّقات',r.join_code,'text','required minlength="6" maxlength="24" pattern="[A-Za-z0-9]{6,24}" title="من 6 إلى 24 حرفًا إنكليزيًا أو رقمًا" dir="ltr"')+
    select('supervisor','حساب مشرفة الفريق',true)+select('manager','حساب مديرة المبيعات',!id||!!r.manager_id)+select('deputy','نائبة مديرة المبيعات (اختياري)')+
    '<p class="wide info-note" data-sales-parent role="status" hidden></p>'+
    (id&&scope==='live'&&d.settings?field('default_margin','نسبة المشرفة (%)',r.default_margin,'number',`min="${d.settings.supervisor_min}" max="${d.settings.supervisor_max}" step="0.01"`):'')+
    (id?check('active','الفريق فعّال',r.active):'');
-  note='اختَر المشرفة أولاً لتظهر حسابات الإدارة من نفس البيئة. حسابات التدريب تنشئ فريقاً تدريبياً.';
-  if(!Object.values(directories).some(dir=>dir.accounts.some(a=>a.role==='supervisor')))note='لا توجد حسابات مشرفات فعّالة. للتجربة، أنشئ مشرفة من قسم حسابات التدريب.';
+  note='يلزم اختيار المشرفة أولًا لتظهر حسابات الإدارة من نفس البيئة. حسابات التدريب تنشئ فريقًا تدريبيًا.';
+  if(!Object.values(directories).some(dir=>dir.accounts.some(a=>a.role==='supervisor')))note='لا توجد حسابات مشرفات فعّالة. للتجربة، يلزم إنشاء مشرفة من قسم حسابات التدريب.';
  }
  if(['new-product','product','price'].includes(kind)){
   r=d.products.find(x=>x.id===id)||{};
@@ -262,11 +262,11 @@ export function editForm(kind,id,d){
    +choice('category_id','الصنف',d.categories,r.category_id)
    +field('sales_unit','وحدة البيع',r.sales_unit||'قطعة','text','required maxlength="60"')
    +field('profit_cap','سقف إضافة المسوّقة (%)',r.marketer_profit_cap,'number','min="0" max="1000" step="0.01"')
-   +(id && r.price_usd!=null && !r.manual_prices?check('fx','تحديث سعر الليرة تلقائياً بحسب سعر الصرف',true):'')
+   +(id && r.price_usd!=null && !r.manual_prices?check('fx','تحديث سعر الليرة تلقائيًا بحسب سعر الصرف',true):'')
    +check('published','نشر المنتج في تطبيق المسوّقة',r.app_published);
-  note='تُحتسب النقاط لكل قطعة عند تسليم طلب المسوّقة. أدخل صفراً للدور الذي لا يحصل على نقاط.';
+  note='تُحتسب النقاط لكل قطعة عند تسليم طلب المسوّقة. يلزم إدخال صفر للدور الذي لا يحصل على نقاط.';
  }
- return sheetHead(title)+`<form id="editor" data-kind="${kind}" data-id="${E(id||'')}"><div class="sheet-body"><div class="form-grid">${body}</div><p class="info-note">${icon('shield-check')}${E(note)}</p><div id="form-error" class="form-error" role="alert"></div></div><footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" class="button ${kind==='supply-cancel'?'danger':'primary'}">${icon(kind==='supply-cancel'?'x':'check')}<span>${kind==='supply-cancel'?'إلغاء طلب التوريد':kind==='new-product'?'حفظ المنتج':kind==='payment'?'تأكيد استلام الدفعة':kind==='order-restore-captain'?'استرجاع وإعادة إسناد':'حفظ التغييرات'}</span></button></footer></form>`;
+ return sheetHead(title)+`<form id="editor" data-kind="${kind}" data-id="${E(id||'')}"><div class="sheet-body"><div class="form-grid">${body}</div><p class="info-note">${icon('shield-check')}${E(note)}</p><div id="form-error" class="form-error" role="alert"></div></div><footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" class="button ${kind==='supply-cancel'?'danger':'primary'}">${icon(kind==='supply-cancel'?'x':'check')}<span>${kind==='supply-cancel'?'إلغاء طلب التوريد':kind==='new-product'?'حفظ المنتج':kind==='payment'?'تأكيد استلام الدفعة':kind==='order-restore-captain'?'استرجاع وإعادة إسناد':'حفظ التعديل'}</span></button></footer></form>`;
 }
 function priceRequestBlock(o,d){
   const r=(d.priceRequests||[]).find(x=>x.order_id===o.id),decision=priceDecision(o,r);
@@ -289,9 +289,9 @@ export function orderSheet(o,d,detail,adminAi=false,canViewExchanges=true,{openi
  // away with the top of the record. A phone shows them as a toolbar (icon over a short label); the name stays whole.
  const tool=(label,rest,value,i)=>`<button type="button" class="button secondary" data-action="edit" data-value="${E(value)}"${rest?` aria-label="${label}${rest}"`:''}>${icon(i)}<span>${label}${rest?`<span class="label-rest">${rest}</span>`:''}</span></button>`;
  const manage=open?`<footer class="sheet-footer order-manage">${cur.order_source==='personal_wallet'?'':tool('تعديل الطلب','','order-edit:'+cur.id,'pencil-simple')}${tool('إسناد لكابتن',' آخر','order-captain:'+cur.id,'truck')}${cur.order_source==='marketer_app'?tool('تغيير المسوّقة','','order-marketer:'+cur.id,'users-three'):''}</footer>`:'';
- return sheetHead('الطلب #'+cur.order_no,'','order-sheet-head')+`<div class="sheet-body order-sheet"><div class="detail-status">${statusPill(cur)}${cur.status==='cancelled'&&cur.cancelled_by?`<span class="flag ${cur.cancelled_by==='admin'?'admin-cancel':''}">${E(CANCELLED_BY[cur.cancelled_by]||'')}</span>`:''}<time class="order-date" datetime="${E(cur.created_at||'')}">${E(date(cur.created_at))}</time></div>${duplicateBlock(cur)}${trustedNote(cur)}${adminAi?`<div class="ai-order-entry">${button('اسأل الوكيل عن هالطلب','admin-ai-open',cur.id,'secondary','leaf')}</div>`:''}${canViewExchanges&&cur.status==='delivered'&&cur.order_source==='marketer_app'?button('طلبات التبديل','exchanges',cur.id,'secondary','arrows-clockwise'):''}${holdBlock(cur,d)}${s.customer}${opening?`<div class="order-late"><span class="sr-only">جارٍ تحميل تفاصيل الطلب…</span>${'<i></i>'.repeat(3)}</div>`:`${canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',cur.id,'primary','truck'):''}${s.exec}${s.team}${s.profits}${s.money}${s.notes}${priceRequestBlock(cur,d)}${s.requests}${orderActionsBlock(cur)}${revisionsBlock(detail?.revisions)}${s.ledger}${s.log}<p class="info-note">${icon('shield-check')} تفاصيل التنفيذ لا تعني دخول المال إلى صندوق الشركة. كشف التحصيل مستقل.</p>`}</div>${manage}`;
+ return sheetHead('الطلب #'+cur.order_no,'','order-sheet-head')+`<div class="sheet-body order-sheet"><div class="detail-status">${statusPill(cur)}${cur.status==='cancelled'&&cur.cancelled_by?`<span class="flag ${cur.cancelled_by==='admin'?'admin-cancel':''}">${E(CANCELLED_BY[cur.cancelled_by]||'')}</span>`:''}<time class="order-date" datetime="${E(cur.created_at||'')}">${E(date(cur.created_at))}</time></div>${duplicateBlock(cur)}${trustedNote(cur)}${adminAi?`<div class="ai-order-entry">${button('سؤال الوكيل عن هذا الطلب','admin-ai-open',cur.id,'secondary','leaf')}</div>`:''}${canViewExchanges&&cur.status==='delivered'&&cur.order_source==='marketer_app'?button('طلبات التبديل','exchanges',cur.id,'secondary','arrows-clockwise'):''}${holdBlock(cur,d)}${s.customer}${opening?`<div class="order-late"><span class="sr-only">جارٍ تحميل تفاصيل الطلب…</span>${'<i></i>'.repeat(3)}</div>`:`${canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',cur.id,'primary','truck'):''}${s.exec}${s.team}${s.profits}${s.money}${s.notes}${priceRequestBlock(cur,d)}${s.requests}${orderActionsBlock(cur)}${revisionsBlock(detail?.revisions)}${s.ledger}${s.log}<p class="info-note">${icon('shield-check')} تفاصيل التنفيذ لا تعني دخول المال إلى صندوق الشركة. كشف التحصيل مستقل.</p>`}</div>${manage}`;
 }
-const productOptions=(d,selected)=>'<option value="">اختر المنتج</option>'+d.products.map(p=>`<option value="${E(p.id)}" ${p.id===selected?'selected':''}>${E(p.name)}</option>`).join('');
+const productOptions=(d,selected)=>'<option value="">اختيار المنتج</option>'+d.products.map(p=>`<option value="${E(p.id)}" ${p.id===selected?'selected':''}>${E(p.name)}</option>`).join('');
 export function orderEditLine(d,item){
  // A free piece (offers, 20261207050000): its own row, never edited, tagged «هدية» with its value 0 like every free piece
  // (owner, 7 December 2026); it follows its paid pieces when saved, and its
@@ -300,7 +300,7 @@ export function orderEditLine(d,item){
  // and sent back with their line id.
  if(item?.offer?.role==='half'||item?.offer?.role==='combo'){
   const o=item.offer,name=item.name||lookup(d.products,item.product_id,'منتج'),half=o.role==='half';
-  const why=half?'بنصف السعر بعرض «'+o.title+'» · تتبع كمية القطع بالسعر الكامل عند الحفظ ولا تزيد':'من الباقة «'+o.title+'» · تبقى الباقة كاملة: منتجاتها معاً أو تُزال كلها';
+  const why=half?'بنصف السعر بعرض «'+o.title+'» · تتبع كمية القطع بالسعر الكامل عند الحفظ ولا تزيد':'من الباقة «'+o.title+'» · تبقى الباقة كاملة: منتجاتها معًا أو تُزال كلها';
   return `<div class="oe-line oe-free oe-${half?'half':'combo'}" data-free="1" data-role="${half?'half':'combo'}" data-item="${E(item.id||'')}"><div class="field compact"><span class="oe-free-name">${icon(half?'tag':'package')}<b>${E(name)} × ${N(item.qty)}</b><span class="offer-tag" data-free-tag>${half?'نصف السعر':'باقة'}</span><small class="oe-free-zero">${M(item.unit_price)} للقطعة</small></span><small aria-live="polite" data-free-note data-keep="${E(why)}">${E(why)}</small><input type="hidden" name="oe_product" value="${E(item.product_id)}"><input type="hidden" name="oe_qty" value="${E(item.qty)}"><input type="hidden" name="oe_price" value="${E(item.unit_price)}"></div>${button(half?'إزالة القطع المخفضة':'إزالته من الباقة','oe-free-toggle','','text','x')}</div>`;
  }
  if(item?.offer?.role==='free'){
@@ -312,7 +312,7 @@ export function orderEditLine(d,item){
  }
  const fixed=!!item?.product_id&&item.unit_price!=null;
  return `<div class="oe-line">${fixed?`<div class="field compact"><span>المنتج</span><b>${E(item.name||lookup(d.products,item.product_id,'منتج'))}</b><small>${M(item.unit_price)} للقطعة · سعر محفوظ</small><input type="hidden" name="oe_product" value="${E(item.product_id)}"><input type="hidden" name="oe_price" value="${E(item.unit_price)}"></div>`
-  :`<label class="field compact"><span>المنتج</span><select name="oe_product" required>${productOptions(d,'')}</select></label>`}<label class="field compact"><span>الكمية</span><input name="oe_qty" type="number" min="1" max="1000" step="1" required value="${E(item?.qty??1)}" inputmode="numeric"></label>${button('حذف البند','oe-line-remove','','text','x')}</div>`;
+  :`<label class="field compact"><span>المنتج</span><select name="oe_product" required>${productOptions(d,'')}</select></label>`}<label class="field compact"><span>الكمية</span><input name="oe_qty" type="number" min="1" max="1000" step="1" required value="${E(item?.qty??1)}" inputmode="numeric"></label>${button('إزالة البند','oe-line-remove','','text','x')}</div>`;
 }
 
 // Product options and boxes (docs/product-options.ar.md, docs/packs.ar.md), for staff who read the catalogue.
@@ -323,4 +323,4 @@ function familyLine(p,d){
  if(sachet)lines.push(icon('package')+' علبة تُفتح إلى '+E(sachet.pack_size)+' من «'+E(sachet.name)+'».');
  return lines.map(l=>'<p class="info-note fam-sheet-note">'+l+'</p>').join('');
 }
-export function productSheet(p,d,index=0){const media=d.media.filter(m=>m.product_id===p.id),m=media[index];return sheetHead(p.name,lookup(d.categories,p.category_id,'ملف المنتج'))+`<div class="sheet-body"><div class="product-gallery">${!m?`<span class="product-placeholder">${icon('leaf')}</span>`:m.kind==='video'?`<video src="${E(m.url)}" controls preload="metadata" aria-label="${E(m.alt||p.name)}"></video>`:m.kind==='spin360'?`<img id="spin-image" src="${E(m.frames?.[0])}" alt="${E(m.alt||'عرض 360 درجة '+p.name)}" referrerpolicy="no-referrer"><label class="spin-control">اسحب لتدوير المنتج<input type="range" min="0" max="${(m.frames?.length||1)-1}" value="0" data-spin="${m.id}" aria-label="زاوية المنتج"></label>`:`<img src="${E(m.url)}" alt="${E(m.alt||p.name)}" referrerpolicy="no-referrer">`}</div>${m?.kind==='panorama'?'<p class="info-note">صورة بانوراما كاملة. العرض الكروي التفاعلي لم يُضف إلى لوحة الإدارة بعد.</p>':''}<div class="gallery-selector">${media.map((x,i)=>button((x.kind==='image'?'صورة':x.kind==='video'?'فيديو':x.kind==='spin360'?'360°':'بانوراما')+' '+(i+1),'gallery',p.id+':'+i,index===i?'selected':'secondary')).join('')}</div><h3>${M(p.price)}</h3>${familyLine(p,d)}<p class="product-description">${E(p.description||'لا يوجد وصف بعد.')}</p><div class="button-row">${button('تعديل ملف المنتج','replace-editor','product:'+p.id,'primary','pencil-simple')}</div></div>`;}
+export function productSheet(p,d,index=0){const media=d.media.filter(m=>m.product_id===p.id),m=media[index];return sheetHead(p.name,lookup(d.categories,p.category_id,'ملف المنتج'))+`<div class="sheet-body"><div class="product-gallery">${!m?`<span class="product-placeholder">${icon('leaf')}</span>`:m.kind==='video'?`<video src="${E(m.url)}" controls preload="metadata" aria-label="${E(m.alt||p.name)}"></video>`:m.kind==='spin360'?`<img id="spin-image" src="${E(m.frames?.[0])}" alt="${E(m.alt||'عرض 360 درجة '+p.name)}" referrerpolicy="no-referrer"><label class="spin-control">السحب لتدوير المنتج<input type="range" min="0" max="${(m.frames?.length||1)-1}" value="0" data-spin="${m.id}" aria-label="زاوية المنتج"></label>`:`<img src="${E(m.url)}" alt="${E(m.alt||p.name)}" referrerpolicy="no-referrer">`}</div>${m?.kind==='panorama'?'<p class="info-note">صورة بانوراما كاملة. العرض الكروي التفاعلي لم يُضف إلى لوحة الإدارة بعد.</p>':''}<div class="gallery-selector">${media.map((x,i)=>button((x.kind==='image'?'صورة':x.kind==='video'?'فيديو':x.kind==='spin360'?'360°':'بانوراما')+' '+(i+1),'gallery',p.id+':'+i,index===i?'selected':'secondary')).join('')}</div><h3>${M(p.price)}</h3>${familyLine(p,d)}<p class="product-description">${E(p.description||'لا يوجد وصف بعد.')}</p><div class="button-row">${button('تعديل ملف المنتج','replace-editor','product:'+p.id,'primary','pencil-simple')}</div></div>`;}

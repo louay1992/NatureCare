@@ -16,7 +16,7 @@ const BILLING = { ready: ['وسيلة دفع مفعّلة', 'green'], missing: [
 const META = { 1: 'نشط في Meta', 2: 'معطّل في Meta', 3: 'مبالغ غير مسددة', 7: 'مراجعة مخاطر', 8: 'بانتظار التسوية', 9: 'فترة سماح', 100: 'قيد الإغلاق', 101: 'مغلق' };
 const INVITES = { pending: ['بانتظار القبول', 'amber'], accepted: ['قُبلت', 'green'], revoked: ['أُلغيت', 'gray'], replaced: ['استُبدلت', 'gray'], expired: ['انتهت', 'red'] };
 const MEMBERS = { active: ['فعّال', 'green'], suspended: ['معلّق', 'red'], revoked: ['أُلغيت عضويته', 'gray'] };
-const EVENTS = { linked: 'اختاره الوسيط', checked: 'تحقق من Meta', approve: 'اعتمده المالك', reject: 'رفضه المالك', suspend: 'علّقه المالك',
+const EVENTS = { linked: 'اختاره الوسيط', checked: 'التحقق من Meta', approve: 'اعتمده المالك', reject: 'رفضه المالك', suspend: 'علّقه المالك',
   release: 'أنهى المالك الربط', execution: 'عُيّن للتنفيذ' };
 const VIEWS = [['review', 'تحتاج قرارًا'], ['approved', 'المعتمدة'], ['all', 'كل الحسابات'], ['agencies', 'الجهات والدعوات']];
 const FRESH = 15 * 60 * 1000;
@@ -24,7 +24,7 @@ const fresh = (a) => a.check_ok && a.checked_at && Date.now() - Date.parse(a.che
 
 async function invoke(backend, body) {
   const { data, error } = await backend.client.functions.invoke('ads-meta-connect', { body });
-  if (error) throw new Error(await serviceError(error, 'تعذّر الاتصال بخدمة Meta. أعد المحاولة.'));
+  if (error) throw new Error(await serviceError(error, 'تعذّر الاتصال بخدمة Meta. يمكن إعادة المحاولة.'));
   return data;
 }
 
@@ -50,7 +50,7 @@ function accountCard(a, doc, view) {
   const open = list(a.open_campaigns);
   const executing = doc.execution?.partner_account === a.id;
   const buttons = [];
-  if (!['rejected', 'revoked'].includes(a.status)) buttons.push(['check', checking ? 'جارٍ التحقق…' : 'تحقّق الآن', 'secondary', 'arrows-clockwise', checking]);
+  if (!['rejected', 'revoked'].includes(a.status)) buttons.push(['check', checking ? 'جارٍ التحقق…' : 'التحقق الآن', 'secondary', 'arrows-clockwise', checking]);
   if (['pending_review', 'suspended'].includes(a.status)) buttons.push(['approve', a.status === 'suspended' ? 'رفع التعليق واعتماد' : 'اعتماد', 'primary', 'check-circle', !fresh(a)]);
   if (['pending_review', 'pending_action', 'needs_reverify'].includes(a.status)) buttons.push(['reject', 'رفض', 'secondary', 'x']);
   if (['approved', 'needs_reverify'].includes(a.status)) buttons.push(['suspend', 'تعليق', 'secondary', 'warning-circle']);
@@ -62,7 +62,7 @@ function accountCard(a, doc, view) {
       ${tag(...(BILLING[a.billing] || BILLING.unknown))}${tag(META[a.meta_status] || 'حالة Meta غير معروفة', a.meta_status === 1 ? 'green' : 'amber')}
       ${a.simulated ? tag('محاكاة معاينة', 'gray', 'eye') : ''}</div>
     ${a.status_reason ? `<p class="ap-reason">${E(a.status_reason)}</p>` : ''}
-    <p class="muted ap-checked">${a.checked_at ? `آخر تحقق ${E(date(a.checked_at))}${fresh(a) ? ' · حديث' : a.check_ok ? ' · قديم، أعد التحقق قبل الاعتماد' : ' · لم ينجح'}` : 'لم يُتحقق بعد'}</p>
+    <p class="muted ap-checked">${a.checked_at ? `آخر تحقق ${E(date(a.checked_at))}${fresh(a) ? ' · حديث' : a.check_ok ? ' · قديم، يلزم تحقّق جديد قبل الاعتماد' : ' · لم ينجح'}` : 'لم يُتحقق بعد'}</p>
     ${open.length ? `<details class="ads-fold"><summary>${icon('warning-circle')} حملات مفتوحة على هذا الحساب (${open.length})</summary>
       <ul class="ap-open">${open.map((c) => `<li><span>${E(c.title)}</span><small>${E(c.status)}</small></li>`).join('')}</ul></details>` : ''}
     ${list(a.events).length ? `<details class="ads-fold"><summary>سجل الحساب</summary><ol class="ads-events">${list(a.events).slice(0, 12).map((e) => `<li>
@@ -74,7 +74,7 @@ function accountCard(a, doc, view) {
 
 function agencies(doc) {
   const partners = list(doc.partners);
-  if (!partners.length) return `<div class="ap-empty">${icon('users-three')}<p>لا توجد جهات بعد. ابدأ بدعوة وسيط تمويل.</p></div>`;
+  if (!partners.length) return `<div class="ap-empty">${icon('users-three')}<p>لا توجد جهات بعد. يلزم البدء بدعوة وسيط تمويل.</p></div>`;
   return `<div class="ap-cards">${partners.map((p) => {
     const members = list(doc.members).filter((m) => m.partner_id === p.id);
     const invites = list(doc.invites).filter((i) => i.partner_id === p.id && ['pending', 'expired'].includes(i.status)).slice(0, 6);
@@ -186,7 +186,7 @@ export function createPartnerAccounts({ backend, leaveGuard }) {
       <label class="field"><span>السبب</span><textarea name="reason" rows="3" maxlength="300" aria-required="true"></textarea></label>
       ${sheetError}${actions(submitLabel, 'check', 'جارٍ الحفظ…', true, 'رجوع')}</form>`, async (form) => {
       const text = String(new FormData(form).get('reason') || '').trim();
-      if (text.length < 3) throw new Error('اكتب سببًا واضحًا من 3 أحرف على الأقل.');
+      if (text.length < 3) throw new Error('يلزم كتابة سبب واضح من 3 أحرف على الأقل.');
       const refocus = keepFocus(id);
       doc = await owner(action, { account: id, reason: text });
       sheet.close(); say(action === 'account_reject' ? 'ثُبّت الرفض وسيظهر السبب للوسيط.' : 'عُلّق الحساب.'); refocus();
@@ -207,7 +207,7 @@ export function createPartnerAccounts({ backend, leaveGuard }) {
       ${options.map((a) => `<label class="ap-choice"><input type="radio" name="account" value="${E(a.id)}"${a.id === x.partner_account ? ' checked' : ''}>
         <span class="ap-choice-copy"><strong>${E(a.partner_name)} · ${E(a.name)}</strong><span class="ap-facts"><bdi dir="ltr">${E(a.account_id)}</bdi>
         <span aria-hidden="true">·</span><bdi>${E(a.currency)}</bdi></span>${a.currency !== x.provider_currency ? `<span class="ap-reason">عملة الحساب لا تطابق عملة التسعير ${E(x.provider_currency || '')}</span>` : ''}</span></label>`).join('')}
-      </fieldset>${options.length ? '' : '<p class="muted">لا توجد حسابات وسطاء معتمدة بعد.</p>'}${sheetError}${actions('تحقق ثم بدّل', 'arrows-clockwise', 'جارٍ التحقق من Meta…')}</form>`,
+      </fieldset>${options.length ? '' : '<p class="muted">لا توجد حسابات وسطاء معتمدة بعد.</p>'}${sheetError}${actions('التحقق ثم التبديل', 'arrows-clockwise', 'جارٍ التحقق من Meta…')}</form>`,
       async (form, progress) => {
         const chosen = String(new FormData(form).get('account') || '');
         if ((chosen || null) === (x.partner_account || null)) throw new Error('هذا هو الحساب المنفّذ حاليًا.');

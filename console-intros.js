@@ -34,9 +34,9 @@ async function digest(blob) {
 }
 async function inspect(blob) {
   if (blob.size < 1024 || blob.size > 41943040)
-    invalid("اختَر ملفًا بحجم لا يتجاوز ٤٠ م.ب.");
+    invalid("يلزم اختيار ملف بحجم لا يتجاوز 40 م.ب.");
   if ((await blob.slice(4, 8).text()) !== "ftyp")
-    invalid("صيغة الملف غير صالحة. استخدم MP4 بصيغة H.264.");
+    invalid("صيغة الملف غير صالحة. يلزم استخدام MP4 بصيغة H.264.");
   const url = URL.createObjectURL(blob);
   const v = document.createElement("video");
   v.muted = true;
@@ -55,14 +55,14 @@ async function inspect(blob) {
       v.src = url;
       v.load();
     }).catch(() =>
-      invalid("تعذّر فك الفيديو. استخدم MP4 بصيغة H.264 وصوت AAC."),
+      invalid("تعذّر فك الفيديو. يلزم استخدام MP4 بصيغة H.264 وصوت AAC."),
     );
     if (
       !v.videoWidth ||
       !v.videoHeight ||
       !(v.duration >= 0.2 && v.duration <= 60)
     )
-      invalid("مدّة الفيديو المقبولة من ٠٫٢ إلى ٦٠ ثانية.");
+      invalid("مدّة الفيديو المقبولة من 0.2 إلى 60 ثانية.");
     return {
       duration: Math.round(v.duration * 1000),
       width: v.videoWidth,
@@ -161,7 +161,7 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
     draft,
     reviewed = false,
     primary = "marketer";
-  root.innerHTML = `<header><div><h2>مقدّمات التطبيقات</h2><p>جهّز الفيلم وعاينه، ثم حدّد أين ومتى يظهر.</p></div><button data-ic="refresh">تحديث</button></header>
+  root.innerHTML = `<header><div><h2>مقدّمات التطبيقات</h2><p>تجهيز الفيلم ومعاينته، ثم تحديد أين ومتى يظهر.</p></div><button data-ic="refresh">تحديث</button></header>
  <p role="status" aria-live="polite"></p>
  <fieldset disabled>
  <div class="ic-grid">
@@ -177,7 +177,7 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
  <div class="ic-fields"><label>نوع العرض<select id="ic-slot">${opts(slots)}</select></label>
  <label>التكرار<select id="ic-freq">${opts(freq)}</select></label></div>
  <div class="ic-fields" id="ic-dates" hidden><label>البداية بتوقيت دمشق<input type="datetime-local" id="ic-start"></label><label>النهاية بتوقيت دمشق<input type="datetime-local" id="ic-end"></label></div>
- <label id="ic-trial" hidden>هاتف حساب التجربة في التطبيق المحدّد<input id="ic-phone" inputmode="tel" autocomplete="off" dir="ltr"></label>
+ <label id="ic-trial" hidden>موبايل حساب التجربة في التطبيق المحدّد<input id="ic-phone" inputmode="tel" autocomplete="off" dir="ltr"></label>
  <div class="ic-tools"><label><input id="ic-sound" type="checkbox" checked> تشغيل الصوت</label><label><input id="ic-skip" type="checkbox" checked> السماح بالتخطّي</label></div>
  <div id="ic-extra"></div>
  <p id="ic-hint"></p>
@@ -213,7 +213,7 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
   video.addEventListener("error", () => {
     reviewed = false;
     enabled();
-    note("تعذّر تشغيل المعاينة. أعد اختيار الفيلم أو تحقّق من الاتصال.");
+    note("تعذّر تشغيل المعاينة. يمكن إعادة اختيار الفيلم أو التحقق من الاتصال.");
   });
   async function run(job, control) {
     if (working || dead) return;
@@ -228,10 +228,10 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
         err instanceof RangeError
           ? err.message
           : err?.message?.includes("intro_conflict")
-            ? "تغيّرت الإعدادات. اضغط تحديث ثم راجعها مجددًا."
+            ? "تغيّرت الإعدادات. يلزم الضغط على تحديث ثم مراجعتها مجددًا."
             : err?.code === "P0002"
               ? "لم نجد حسابًا بهذا الرقم في التطبيق المحدّد."
-              : "تعذّر إتمام الطلب. تحقّق من الاتصال والصلاحية ثم أعد المحاولة.",
+              : "تعذّر إتمام الطلب. يلزم التحقق من الاتصال والصلاحية ثم إعادة المحاولة.",
       );
     } finally {
       free();
@@ -278,7 +278,7 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
       .forEach((b) =>
         b.setAttribute("aria-pressed", String(b.dataset.key === h)),
       );
-    note("شغّل المعاينة وراجع الصورة والصوت قبل الاعتماد.");
+    note("يلزم تشغيل المعاينة ومراجعة الصورة والصوت قبل الاعتماد.");
     enabled();
   }
   function settings() {
@@ -319,7 +319,7 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
           )
           .join("")}</div>`;
     id("hint").textContent = trial
-      ? "تظهر التجربة للحساب المحدّد فقط لمدة ٢٤ ساعة."
+      ? "تظهر التجربة للحساب المحدّد فقط لمدة 24 ساعة."
       : slot() === "season"
         ? "تعود المقدّمة الأساسية تلقائيًا بعد انتهاء الفترة."
         : primary === "captain"
@@ -337,7 +337,7 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
             `<button data-ic="film" data-key="${a.digest}" aria-pressed="${a.digest === selected}"><video playsinline muted preload="metadata" aria-hidden="true"></video><b>${esc(a.title)}</b><span>${mb(a.bytes)} · ${(a.duration_ms / 1000).toFixed(1)} ث</span><small>${longDateTime(a.uploaded_at)}</small></button>`,
         )
         .join("") ||
-      "<p>احفظ فيلم الفجر أو ارفع ملف MP4 حتى ٤٠ م.ب و٦٠ ثانية.</p>";
+      "<p>يلزم حفظ فيلم الفجر أو رفع ملف MP4 حتى 40 م.ب و60 ثانية.</p>";
     for (const b of root.querySelectorAll("[data-ic=film]")) {
       const v = b.querySelector("video");
       v.onloadedmetadata = () => {
@@ -405,13 +405,13 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
       (file !== blob
         ? "تم تصغير الملف من " + mb(blob.size) + " إلى " + mb(file.size) + "، "
         : "سيُحفظ الملف الأصلي، ") +
-        "شغّل المعاينة لمراجعة الصورة والصوت قبل الحفظ.",
+        "يلزم تشغيل المعاينة لمراجعة الصورة والصوت قبل الحفظ.",
     );
   }
   async function save() {
     if (!draft || !reviewed) return;
     const title = id("title").value.trim();
-    if (!title) invalid("أدخل اسم الفيلم.");
+    if (!title) invalid("يلزم إدخال اسم الفيلم.");
     await authorize();
     const { file, ...meta } = draft;
     note("جارٍ رفع الفيلم إلى المكتبة…");
@@ -423,11 +423,11 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
     await requestIntros("register", { ...meta, title });
     draw();
     await choose(meta.digest);
-    note("حُفظ الفيلم دون نشر. عاينه من المكتبة قبل الاعتماد.");
+    note("حُفظ الفيلم دون نشر. يلزم معاينته من المكتبة قبل الاعتماد.");
   }
   async function apply(action) {
     if (action === "set" && (!selected || !reviewed))
-      invalid("شغّل فيلمًا من المكتبة أولًا.");
+      invalid("يلزم تشغيل فيلم من المكتبة أولًا.");
     const apps = [primary];
     if (action === "set")
       apps.push(
@@ -452,9 +452,9 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
       slot() === "season" &&
       (!input.start || input.end <= input.start)
     )
-      invalid("حدّد بداية ونهاية صحيحتين بتوقيت دمشق.");
+      invalid("يلزم تحديد بداية ونهاية صحيحتين بتوقيت دمشق.");
     if (action === "set" && slot() === "trial" && !input.phone.trim())
-      invalid("أدخل رقم هاتف الحساب.");
+      invalid("يلزم إدخال رقم موبايل الحساب.");
     const title = {
       set: "اعتماد " + slots[slot()] + " · " + byHash(selected)?.title,
       off: "إيقاف جميع المقدّمات والتجارب",

@@ -43,13 +43,13 @@ function run(kind,args,transfer=[]){
   stop=()=>finish(cancelled());
   try{
    worker=new Worker(new URL('./console-excel-worker.js',import.meta.url));
-   timer=setTimeout(()=>finish(Error('استغرق تجهيز الملف وقتاً طويلاً. ضيّق الفترة وأعد المحاولة.')),90000);
+   timer=setTimeout(()=>finish(Error('استغرق تجهيز الملف وقتًا طويلًا. يلزم تضييق الفترة وإعادة المحاولة.')),90000);
    worker.onmessage=({data})=>{
     if(readsFile(kind)&&data?.value&&typeof data.value==='object')finish(null,data.value);
     else if(!readsFile(kind)&&data?.bytes instanceof ArrayBuffer&&data.bytes.byteLength)finish(null,data.bytes);
     else finish(Error(data?.error||(readsFile(kind)?'تعذّرت قراءة الملف.':'تعذّر تجهيز الملف.')));
    };
-   worker.onerror=event=>{event.preventDefault();finish(Error('تعذّر تشغيل أداة Excel. حدّث الصفحة وأعد المحاولة.'));};
+   worker.onerror=event=>{event.preventDefault();finish(Error('تعذّر تشغيل أداة Excel. يلزم تحديث الصفحة وإعادة المحاولة.'));};
    worker.onmessageerror=()=>finish(Error('تعذّر استلام ملف Excel.'));
    worker.postMessage({kind,args},transfer);
   }catch(e){finish(e);}

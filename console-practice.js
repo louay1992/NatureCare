@@ -5,16 +5,16 @@ export async function practice(input,token,send=(...a)=>fetch(...a)){
  if(globalThis.DELIVERY_CONFIG?.preview){
   if(input.action==='users')return {users:[]};
   if(input.action==='team-directory')return {teams:[]};
-  throw Error('هذه معاينة مشتركة بحسابات مستقلة. استخدم إدارة المستخدمين والفرق لإنشاء حسابات فيها.');
+  throw Error('هذه معاينة مشتركة بحسابات مستقلة. يلزم استخدام قسمي المستخدمين والفرق والمسوّقات لإنشاء حسابات فيها.');
  }
  const headers={'content-type':'application/json'};if(token)headers.authorization='Bearer '+token;
- const response=await send('/api/training',{method:'POST',headers,body:JSON.stringify(input),cache:'no-store'}).catch(error=>{throw arabicFailure(error,'تعذّر الاتصال بمختبر الحسابات. أعد المحاولة.');});
+ const response=await send('/api/training',{method:'POST',headers,body:JSON.stringify(input),cache:'no-store'}).catch(error=>{throw arabicFailure(error,'تعذّر الاتصال بمختبر الحسابات. يمكن إعادة المحاولة.');});
  const data=await response.json().catch(()=>({}));
- if(!response.ok)throw Object.assign(Error(arabicError(data.error,'تعذّر الاتصال بمختبر الحسابات. أعد المحاولة.')),{status:response.status});
+ if(!response.ok)throw Object.assign(Error(arabicError(data.error,'تعذّر الاتصال بمختبر الحسابات. يمكن إعادة المحاولة.')),{status:response.status});
  return data;
 }
 export function practiceIntro(){
- return '<section class="panel settings-card"><h2>حسابات التدريب</h2><p>أنشئ حساباً برقم موبايل وكلمة مرور، ثم جرّب التحقق والدخول من هاتف آخر. الطلبات هنا تدريبية.</p><div class="button-row"><button class="button primary" data-action="manage-practice">إدارة حسابات التجربة</button><a class="button secondary" href="/console/practice">دخول التجربة</a></div></section>';
+ return '<section class="panel settings-card"><h2>حسابات التدريب</h2><p>يلزم إنشاء حساب برقم موبايل وكلمة مرور، ثم تجربة التحقق والدخول من هاتف آخر. الطلبات هنا تدريبية.</p><div class="button-row"><button class="button primary" data-action="manage-practice">إدارة حسابات التجربة</button><a class="button secondary" href="/console/practice">دخول التجربة</a></div></section>';
 }
 export function accountForm(users){
  const options=(role)=>users.filter(u=>u.role===role&&u.active).map(u=>'<option value="'+E(u.id)+'">'+E(u.name)+' · '+E(u.phone)+'</option>').join('');
@@ -26,5 +26,5 @@ export function accountForm(users){
  <label class="field" data-team-field>المشرفة<select name="supervisor"><option value="">اختيار مشرفة</option>${options('supervisor')}</select></label>
 </div>
  <p class="info-note">رمز التحقق لحسابات التدريب هو 246810.</p><button type="submit" class="button primary">إنشاء حساب تجريبي</button></form>
- <p id="practice-message" role="status"></p><div class="list">${users.map(u=>`<article class="list-row"><div class="grow"><b>${E(u.name)}</b><small> ${roles[u.role]} · <bdi>${E(u.phone)}</bdi> · ${!u.active?'موقوف':u.approved?'فعال':'بانتظار المشرفة'}</small></div><button class="button secondary" data-toggle-practice="${E(u.id)}" data-active="${!u.active}">${u.active?'إيقاف':'تفعيل'}</button></article>`).join('')}</div></div>`;
+ <p id="practice-message" role="status"></p><div class="list">${users.map(u=>`<article class="list-row"><div class="grow"><b>${E(u.name)}</b><small> ${roles[u.role]} · <bdi>${E(u.phone)}</bdi> · ${!u.active?'موقوف':u.approved?'فعّال':'بانتظار المشرفة'}</small></div><button class="button secondary" data-toggle-practice="${E(u.id)}" data-active="${!u.active}">${u.active?'إيقاف':'تفعيل'}</button></article>`).join('')}</div></div>`;
 }

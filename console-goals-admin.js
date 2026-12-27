@@ -97,7 +97,7 @@ export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirt
         if (working) return;
         const written = String(field?.value ?? "").trim();
         if (reason && (written.length < 5 || written.length > 300)) {
-          fieldError.textContent = "اكتب السبب: من 5 إلى 300 حرف."; fieldError.hidden = false; field.setAttribute("aria-invalid", "true"); field.focus();
+          fieldError.textContent = "يلزم كتابة السبب: من 5 إلى 300 حرف."; fieldError.hidden = false; field.setAttribute("aria-invalid", "true"); field.focus();
           return;
         }
         if (!run) return done(true);
@@ -333,7 +333,7 @@ export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirt
     if (!c) return;
     const sponsor = c.sponsor ?? "المشرفة", prize = money(c.prize);
     return decide({
-      dialog: { title: `إيقاف «${c.title}» استثنائياً؟`, text: `يُغلق التحدّي الآن، وتعود الجائزة كاملة ${prize} إلى رصيد المشرفة ${sponsor}. لا تُصرف أي حصة، ويصل المنضمّات إشعار بانتهاء التحدّي. لا تراجع بعد الإيقاف.`,
+      dialog: { title: `إيقاف «${c.title}» استثنائيًا؟`, text: `يُغلق التحدّي الآن، وتعود الجائزة كاملة ${prize} إلى رصيد المشرفة ${sponsor}. لا تُصرف أي حصة، ويصل المنضمّات إشعار بانتهاء التحدّي. لا تراجع بعد الإيقاف.`,
         confirm: "إيقاف التحدّي وإعادة الجائزة", reason: { label: "سبب الإيقاف (يُحفظ في سجل التحدّي)" }, fallback: toggleOf(id) },
       send: (text) => api.cancel(id, text),
       done: `أُوقف «${c.title}» وعادت الجائزة ${prize} إلى ${sponsor}.`,

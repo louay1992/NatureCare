@@ -7,6 +7,6 @@ export async function signAdsCreative(backend, reference) {
     throw new Error('مرجع مادة الإعلان غير صالح.');
   }
   const { data, error } = await backend.client.storage.from(bucket).createSignedUrl(reference.slice(prefix.length), 120);
-  if (error || !data?.signedUrl) throw new Error('تعذّر فتح مادة الإعلان. تأكد من صلاحية الوصول ثم أعد المحاولة.');
+  if (error || !data?.signedUrl) throw new Error('تعذّر فتح مادة الإعلان. يلزم التأكد من صلاحية الوصول ثم إعادة المحاولة.');
   return data.signedUrl;
 }

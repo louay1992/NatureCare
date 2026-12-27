@@ -69,11 +69,11 @@ const OPTIONS={
  // Where the order came from (20261217120000): the customer confirmed it herself in the store, or the team entered it.
  channel:[['','كل القنوات'],['customer','من تطبيق الزبون'],['seller','أدخله الفريق']],
  note:[['','كل الطلبات'],['any','فيها ملاحظة'],['admin','ملاحظة الطلب'],['captain','ملاحظة الكابتن'],['none','بلا ملاحظات']],
- payment_method:[['','كل طرق الدفع'],['cash','نقداً عند الاستلام'],['shamcash_cod','شام كاش عند الاستلام'],['shamcash_prepaid','شام كاش مسبقاً']],
+ payment_method:[['','كل طرق الدفع'],['cash','نقدًا عند الاستلام'],['shamcash_cod','شام كاش عند الاستلام'],['shamcash_prepaid','شام كاش مسبقًا']],
  payment_status:[['','أي حالة دفع'],['due','للتحصيل عند الباب'],['awaiting','بانتظار الدفع المسبق'],['paid','تم الدفع']],
  delivery_mode:[['','كل طرق التوصيل'],['street','إلى الشارع'],['door','لباب المنزل']],
  cancelled_by:[['','أي جهة إلغاء'],['admin','ألغتها الإدارة'],['captain','ألغاها الكابتن'],['marketer','ألغتها المسوّقة'],['system','إلغاء تلقائي']],
- sort:[['newest','الأحدث أولاً'],['oldest','الأقدم أولاً'],['updated','آخر تحديث'],['total_desc','الأعلى مبلغاً'],['total_asc','الأقل مبلغاً']]
+ sort:[['newest','الأحدث أولًا'],['oldest','الأقدم أولًا'],['updated','آخر تحديث'],['total_desc','الأعلى مبلغًا'],['total_asc','الأقل مبلغًا']]
 };
 const LABELS={search:'بحث',source:'المصدر',province:'المحافظة',area:'المنطقة',captain:'الكابتن',warehouse:'المستودع',product:'المنتج',team:'الفريق',supervisor:'المشرفة',manager:'مديرة المبيعات',
  deputy:'النائبة',marketer:'المسوّقة',min_total:'المبلغ من',max_total:'المبلغ حتى',note:'الملاحظات',cancelled_by:'الإلغاء',payment_method:'الدفع',payment_status:'حالة الدفع',delivery_mode:'التوصيل',channel:'القناة',delivered_from:'سُلّم من',delivered_to:'سُلّم حتى',date:'التاريخ',stale:'متأخرة',duplicate:'مكررة',trusted:'زبائن دائمون'};
@@ -112,13 +112,13 @@ function notesCell(o){
  return parts.join('')||'<span class="muted">—</span>';
 }
 // Door delivery and Sham Cash (20261202150000): short flags in the list, a block in the order's details.
-export const PAYMENT_LABELS={cash:'نقداً عند الاستلام',shamcash_cod:'شام كاش عند الاستلام',shamcash_prepaid:'شام كاش مسبقاً'};
+export const PAYMENT_LABELS={cash:'نقدًا عند الاستلام',shamcash_cod:'شام كاش عند الاستلام',shamcash_prepaid:'شام كاش مسبقًا'};
 export function paymentFlags(p){
  if(!p)return [];
  const out=[];
  if(p.delivery_mode==='door')out.push(`<span class="flag pay-door" title="${E('توصيل لباب المنزل · أجرة إضافية '+M(p.door_fee||0))}">لباب المنزل</span>`);
  if(p.tsa_managed)out.push(p.status==='paid'?'<span class="flag pay-paid" title="المطلوب تحصيله صفر">مدفوع للإدارة</span>':p.tsa_review?'<span class="flag pay-awaiting">مراجعة الحوالة</span>':'<span class="flag pay-awaiting">بانتظار حوالة الإدارة</span>');
- else if(p.method==='shamcash_prepaid')out.push(p.status==='paid'?'<span class="flag pay-paid" title="دفع الزبون مسبقاً بشام كاش وأكّد الكابتن الاستلام">مدفوع · شام كاش</span>':'<span class="flag pay-awaiting" title="بانتظار تأكيد الكابتن للدفع المسبق">بانتظار الدفع</span>');
+ else if(p.method==='shamcash_prepaid')out.push(p.status==='paid'?'<span class="flag pay-paid" title="دفع الزبون مسبقًا بشام كاش ويلزم تأكيد الكابتن الاستلام">مدفوع · شام كاش</span>':'<span class="flag pay-awaiting" title="بانتظار تأكيد الكابتن للدفع المسبق">بانتظار الدفع</span>');
  else if(p.method==='shamcash_cod')out.push('<span class="flag pay-cod" title="يُحصّل بشام كاش عند الاستلام">شام كاش</span>');
  return out;
 }
@@ -136,8 +136,8 @@ export function paymentBlock(p){
   ${ship&&p.collection_fee!=null?`<div class="line-item"><span>رسوم التحصيل على الزبون</span><b>${p.method==='shamcash_prepaid'?M(0)+' · لا تُحسب مع الدفع المسبق':M(p.collection_fee)}</b></div>`:''}
   <div class="line-item"><span>حالة الدفع</span><b>${E(status)}${p.paid_at&&p.status==='paid'?' · '+date(p.paid_at):''}</b></div>
   ${p.changed_at?`<p class="caption">${icon('warning-circle')} غيّر الكابتن طريقة الدفع ${date(p.changed_at)}. التفاصيل في سجل الطلب.</p>`:''}
-  ${p.tsa_managed?'<p class="caption">تستلم الإدارة الحوالة مباشرة. لا تُضاف لعهدة الكابتن، وتبقى أجرة التوصيل مستقلة.</p>':ship?`<p class="caption">${p.method==='shamcash_prepaid'?'يُدفع إلى رمز شام كاش الإدارة، وتؤكده الإدارة من «الشحن» قبل تسليم الشحنة للشركة.':'رسوم التحصيل تُحسب على المنتجات وأجرة الشحن معاً وتدخل في إجمالي الطلب.'}</p>`
-   :p.method!=='cash'?'<p class="caption">ثمن المنتجات يبقى على عهدة الكابتن للإدارة أياً كانت طريقة الدفع؛ أجرته تشمل أجرة باب المنزل.</p>':''}</section>`;
+  ${p.tsa_managed?'<p class="caption">تستلم الإدارة الحوالة مباشرة. لا تُضاف لعهدة الكابتن، وتبقى أجرة التوصيل مستقلة.</p>':ship?`<p class="caption">${p.method==='shamcash_prepaid'?'يُدفع إلى رمز شام كاش الإدارة، وتؤكده الإدارة من «الشحن» قبل تسليم الشحنة للشركة.':'رسوم التحصيل تُحسب على المنتجات وأجرة الشحن معًا وتدخل في إجمالي الطلب.'}</p>`
+   :p.method!=='cash'?'<p class="caption">ثمن المنتجات يبقى على عهدة الكابتن للإدارة أيًا كانت طريقة الدفع؛ أجرته تشمل أجرة باب المنزل.</p>':''}</section>`;
 }
 // Repeated orders (20261206100000): another order still on the system has the same customer phone and the same
 // products. The list carries a short flag («مكرر #12»), the order its full sentence and a way to open the other order.
@@ -153,7 +153,7 @@ export function duplicateBlock(o){
  if(!list.length)return '';
  const open=list.filter(x=>x.id).map(x=>`<button type="button" class="button secondary" data-action="order" data-value="${E(x.id)}">${icon('arrow-up-right')}<span>فتح الطلب ${repeatNos([x],'')}</span></button>`).join('');
  return `<section class="detail-block duplicate-block" role="note" data-testid="order-duplicates"><span class="duplicate-glyph" aria-hidden="true"><i></i><i></i></span>
-  <div><h3>طلب مكرر على النظام برقم ${repeatNos(list,' و')}</h3><p>رقم الزبون نفسه والمنتجات نفسها في طلب آخر لم يُسلَّم بعد. تأكّد من الزبون قبل التوصيل، وألغِ الطلب الزائد.</p>${open?`<div class="button-row wrap">${open}</div>`:''}</div></section>`;
+  <div><h3>طلب مكرر على النظام برقم ${repeatNos(list,' و')}</h3><p>رقم الزبون نفسه والمنتجات نفسها في طلب آخر لم يُسلَّم بعد. يلزم التأكد من الزبون قبل التوصيل، وإلغاء الطلب الزائد.</p>${open?`<div class="button-row wrap">${open}</div>`:''}</div></section>`;
 }
 // «زبون دائم وموثوق» (20261206110000): two or more of the customer's other orders were delivered. The check comes from
 // the console's icon set; it sits inside the hidden label, so the sprite carries no aria-hidden of its own.
@@ -164,7 +164,7 @@ const trustedCheck='<svg class="icon"><use href="/console-assets/icons.svg#check
 // count, so the words stay general.
 const received=o=>{
  const v=o?.delivered_count;if(!Number.isInteger(v)||v<2)return 'طلبين أو أكثر';
- const r=v%100;return v===2?'طلبين':`${N(v)} ${r>=3&&r<=10?'طلبات':r>=11?'طلباً':'طلب'}`;
+ const r=v%100;return v===2?'طلبين':`${N(v)} ${r>=3&&r<=10?'طلبات':r>=11?'طلبًا':'طلب'}`;
 };
 export function trustedFlag(o){
  return o?.trusted_customer===true?`<span class="flag trusted" title="${TRUSTED}: استلم ${received(o)} من قبل"><span class="sr-only">${TRUSTED}</span><span aria-hidden="true">${trustedCheck}${TRUSTED}</span></span>`:'';
@@ -176,7 +176,7 @@ export function channelFlag(o){
  return o?.entry_channel==='customer'?`<span class="flag channel-pill" title="أكّده الزبون بنفسه من متجر NatureCare">${CUSTOMER_CHANNEL}</span>`:'';
 }
 export function trustedNote(o){
- return o?.trusted_customer===true?`<p class="trusted-note" data-testid="order-trusted"><span class="trusted-seal" aria-hidden="true">${trustedCheck}</span><span><strong>${TRUSTED}</strong> استلم ${received(o)} من قبل.</span></p>`:'';
+ return o?.trusted_customer===true?`<p class="trusted-note" data-testid="order-trusted"><span class="trusted-seal" aria-hidden="true">${trustedCheck}</span><span><strong>${TRUSTED}</strong> الاستلام ${received(o)} من قبل.</span></p>`:'';
 }
 function statusCell(o,hold){
  const flags=[];
@@ -233,7 +233,7 @@ export function ordersPage(s){
  const facetsPanel=`<div class="order-facets" role="group" aria-label="حالة الطلب">
    <button type="button" class="facet-row ${chosen.size?'':'selected'}" data-action="order-status" data-value="all" aria-pressed="${!chosen.size}"><span>كل الحالات</span><b>${facets.all!=null?N(facets.all):''}</b></button>
    ${FACETS.map(([k,l])=>`<button type="button" class="facet-row facet-${k} ${chosen.has(k)?'selected':''}" data-action="order-status" data-value="${k}" aria-pressed="${chosen.has(k)}"><span>${E(l)}</span><b>${facets[k]!=null?N(facets[k]):''}</b></button>`).join('')}
-   <button type="button" class="facet-row facet-stale ${f.stale?'selected':''}" data-action="order-stale" aria-pressed="${!!f.stale}"><span>متأخرة +24 ساعة</span><b>${facets.stale!=null?N(facets.stale):''}</b></button></div><p class="popover-hint">اختر أكثر من حالة معاً.</p>`;
+   <button type="button" class="facet-row facet-stale ${f.stale?'selected':''}" data-action="order-stale" aria-pressed="${!!f.stale}"><span>متأخرة +24 ساعة</span><b>${facets.stale!=null?N(facets.stale):''}</b></button></div><p class="popover-hint">يمكن اختيار أكثر من حالة معًا.</p>`;
  const areas=d.areas.filter(a=>!f.province||a.province_id===f.province);
  const people=(k,all)=>[['',all],...(leaders?.[k]||[]).map(x=>[x.id,x.name])];
  const filtersPanel=`${select('source','المصدر',OPTIONS.source,f.source)}${select('channel','القناة',OPTIONS.channel,f.channel)}${select('province','المحافظة',[['','كل المحافظات'],...d.provinces.map(p=>[p.id,p.name])],f.province)}
@@ -253,7 +253,7 @@ export function ordersPage(s){
  const folded=`<div class="bar-folded"><p class="popover-title">الترتيب</p>${OPTIONS.sort.map(([k,l])=>`<button type="button" class="menu-item${f.sort===k?' selected':''}" data-action="order-sort" data-value="${k}" aria-pressed="${f.sort===k}">${E(l)}</button>`).join('')}<button type="button" class="menu-item" data-action="exchanges-menu">${icon('arrows-clockwise')}<span>طلبات التبديل</span></button></div>`;
  const morePanel=`${folded}${!compact()&&res?.rows?.length?'<button type="button" class="menu-item" data-work-columns aria-haspopup="dialog">'+icon('faders')+'<span>ترتيب الأعمدة وإظهارها</span></button>':''}<button type="button" class="menu-item" data-action="orders-export">${icon('download-simple')}<span>تصدير Excel بالفلاتر الحالية</span></button><button type="button" class="menu-item" data-action="orders-import">${icon('arrow-up-right')}<span>استيراد Excel</span></button>`;
  const bar=`<div class="orders-bar"><h1 class="orders-title" title="${E(res?counted(res.total,'طلب'):'')}">الطلبات</h1>
-  <label class="page-search">${icon('magnifying-glass')}<input type="search" data-order-filter="search" aria-label="رقم الطلب أو الزبون أو الهاتف أو العنوان" placeholder="بحث: رقم، زبون، هاتف…" value="${E(f.search)}"></label>
+  <label class="page-search">${icon('magnifying-glass')}<input type="search" data-order-filter="search" aria-label="رقم الطلب أو الزبون أو الموبايل أو العنوان" placeholder="بحث: رقم، زبون، موبايل…" value="${E(f.search)}"></label>
   ${popover('status',st,`${icon('stack')}<span>${E(statusLabel)}</span>${f.stale?'<b class="attn stale">متأخرة</b>':''}${attention}${icon('caret-down')}`,facetsPanel)}
   ${held.size?`<button type="button" class="button text stock-hold-chip" data-action="supply-open" data-value="holds" title="الطلبات التي ينقصها مخزون مستودع الكابتن">${icon('package')}<span>بانتظار المخزون</span><b class="attn">${N(held.size)}</b></button>`:''}
   ${inline('date','التاريخ',DATE_PRESETS,f.date)}
@@ -267,7 +267,7 @@ export function ordersPage(s){
  let body;
  if(st.error&&!res)body=`<p class="form-error padded" role="alert">${E(st.error)} ${button('إعادة المحاولة','orders-reload','','text')}</p>`;
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل الطلبات…</p>';
- else if(!res.rows.length)body=`<div class="empty"><span class="empty-icon">${icon('package')}</span><h3>لا توجد طلبات مطابقة</h3><p>${active.length||chosen.size?'غيّر الفلاتر أو امسحها.':'تظهر الطلبات هنا عند إنشائها.'}</p>${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','secondary'):''}</div>`;
+ else if(!res.rows.length)body=`<div class="empty"><span class="empty-icon">${icon('package')}</span><h3>لا توجد طلبات مطابقة</h3><p>${active.length||chosen.size?'يلزم تغيير الفلاتر أو مسحها.':'تظهر الطلبات هنا عند إنشائها.'}</p>${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','secondary'):''}</div>`;
  else{
   const size=st.pageSize||ORDER_PAGE,busy=st.loading?' aria-busy="true"':'';
   body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th class="order-products-cell">المنتجات</th><th>الكابتن</th><th class="order-party-cell">الفريق · المسوّقة</th><th>المبلغ</th><th class="order-amounts-cell">الشركة والربح</th><th>الحالة</th><th class="notes-cell">الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
@@ -317,7 +317,7 @@ const LATE='<i class="late-value"></i>';
 export function orderSections(o,d,x,opening=false){
  const full=x&&!Array.isArray(x)&&x.breakdown?x:null;
  const items=full?full.items:(x?.items||o.order_items||[]);
- const customer=`<section class="detail-block"><h3>الزبون والتوصيل</h3>${dl([['الزبون',E((full||o).customer_name)],['الهاتف',`<a dir="ltr" href="tel:${E((full||o).customer_phone||'')}">${E((full||o).customer_phone||'')}</a>`],
+ const customer=`<section class="detail-block"><h3>الزبون والتوصيل</h3>${dl([['الزبون',E((full||o).customer_name)],['الموبايل',`<a dir="ltr" href="tel:${E((full||o).customer_phone||'')}">${E((full||o).customer_phone||'')}</a>`],
   ['المحافظة والمنطقة',E([full?.area||o.area||lookup(d.areas,o.area_id,''),full?.province||o.province||o.governorate].filter(Boolean).join(' · ')||'غير محددة')],['أجرة المنطقة',full?.area_fee!=null?M(full.area_fee):opening?LATE:'—'],
   ['العنوان',opening&&o.customer_address===undefined&&o.address===undefined?LATE:E((full||o).customer_address||o.address||'لم يُسجل عنوان تفصيلي'),true],
   // The customer's own account when she confirmed the order in the store; the recipient above may be someone else.
@@ -368,8 +368,8 @@ const ORDER_COLUMNS=[['رقم الطلب',10],['تاريخ الإنشاء',20],[
  ['الكابتن',18],['هاتف الكابتن',16],['المستودع',18],['رقم الفريق',10],['الفريق',18],['كود الفريق',14],['المسوّقة',20],['هاتف المسوّقة',16],['المنتجات',44],['عدد القطع',10],
  ['قيمة المنتجات',14],['أجرة التوصيل',12],['المبلغ المطلوب',14],['ملاحظة الطلب',30],['ملاحظة الكابتن',30],['المصدر',14],['تاريخ التسليم',20],['مكرر مع الطلبات',18],['زبون دائم وموثوق',16]];
 // The team deputy's share of a line is part of the supervision fixed when the order was created: shown beside it, never added.
-function teamDeputyNote(i){return Number(i.team_deputy_share)?`<small class="line-split">نائبة المشرفة ${E(i.team_deputy||'')} ${N(i.team_deputy_rate)}٪: ${M(i.team_deputy_share)} · صافي المشرفة ${M(i.supervisor_net_share)}</small>`:'';}
-const ITEM_COLUMNS=[['رقم الطلب',10],['المنتج',28],['الكمية',10],['سعر القطعة',14],['الإجمالي',14],['سعر المنتج',14],['حصة المشرفة الإجمالية للقطعة',18],['نائبة المشرفة',20],['نسبة النائبة ٪',12],['حصة نائبة المشرفة للقطعة',18],['صافي المشرفة للقطعة',16],['ربح المسوّقة',14],['حصة المديرة',14],['حصة نائبة المديرة',16],['التكلفة',12]];
+function teamDeputyNote(i){return Number(i.team_deputy_share)?`<small class="line-split">نائبة المشرفة ${E(i.team_deputy||'')} ${N(i.team_deputy_rate)}%: ${M(i.team_deputy_share)} · صافي المشرفة ${M(i.supervisor_net_share)}</small>`:'';}
+const ITEM_COLUMNS=[['رقم الطلب',10],['المنتج',28],['الكمية',10],['سعر القطعة',14],['الإجمالي',14],['سعر المنتج',14],['حصة المشرفة الإجمالية للقطعة',18],['نائبة المشرفة',20],['نسبة النائبة %',12],['حصة نائبة المشرفة للقطعة',18],['صافي المشرفة للقطعة',16],['ربح المسوّقة',14],['حصة المديرة',14],['حصة نائبة المديرة',16],['التكلفة',12]];
 function styled(book,name,columns){
  const sheet=book.addWorksheet(name,{views:[{rightToLeft:true,state:'frozen',ySplit:1}]});
  sheet.columns=columns.map(([header,width])=>({header,width}));
@@ -388,7 +388,7 @@ export async function buildOrdersFile(Excel,data,filters,d,leaders){
  for(const i of data.items)items.addRow([Number(i.order_no),i.product,Number(i.qty),n(i.unit_price),n(i.line_total),n(i.admin_price),n(i.supervisor_share),i.team_deputy||'',Number(i.team_deputy_share)?n(i.team_deputy_rate):'',n(i.team_deputy_share),n(i.supervisor_net_share),n(i.marketer_profit),n(i.manager_share),n(i.deputy_share),n(i.cost)]);
  const about=styled(book,'الفلاتر',[['البند',24],['القيمة',60]]);
  about.addRow(['وقت التصدير',sheetStamp(new Date())]);about.addRow(['عدد الطلبات المطابقة',Number(data.total)]);about.addRow(['عدد الطلبات في الملف',data.orders.length]);
- if(data.truncated)about.addRow(['ملاحظة','الملف يحوي أحدث '+counted(data.orders.length,'طلب','',{after:true})+' فقط؛ ضيّق الفلاتر لتصدير الباقي.']);
+ if(data.truncated)about.addRow(['ملاحظة','الملف يحوي أحدث '+counted(data.orders.length,'طلب','',{after:true})+' فقط؛ يلزم تضييق الفلاتر لتصدير الباقي.']);
  if(filters.statuses?.length)about.addRow(['الحالات',filters.statuses.map(facetLabel).join('، ')]);
  for(const k of activeFilters(filters))about.addRow([LABELS[k],valueLabel(k,k==='date'?(filters.date==='custom'?[filters.from,filters.to].filter(Boolean).join(' – '):filters.date):filters[k],d,leaders)]);
  return book.xlsx.writeBuffer();
@@ -406,10 +406,10 @@ export async function buildImportTemplate(Excel,d){
  const book=new Excel.Workbook();
  const sheet=styled(book,'استيراد الطلبات',IMPORT_COLUMNS.map(h=>[h,h==='العنوان'?36:18]));
  const p=d.provinces[0],a=d.areas.find(x=>x.province_id===p?.id),pr=d.products[0];
- sheet.addRow(['A1','زبون مثال','0933000000','الحي، الشارع، البناء',p?.name||'دمشق',a?.name||'المنطقة',pr?.name||'اسم المنتج',2,'','','اتصل قبل الوصول']);
+ sheet.addRow(['A1','زبون مثال','0933000000','الحي، الشارع، البناء',p?.name||'دمشق',a?.name||'المنطقة',pr?.name||'اسم المنتج',2,'','','الاتصال قبل الوصول']);
  const help=styled(book,'التعليمات',[['التعليمات',100]]);
  for(const line of ['كل سطر بند واحد. الأسطر التي تحمل نفس «مرجع الطلب» تُجمع في طلب واحد.','المحافظة والمنطقة والمنتج تُكتب بالاسم كما في لوحة التحكم.',
-  'اترك «موبايل المسوّقة» فارغاً لطلب مباشر من الإدارة، أو اكتب موبايلها لطلب باسمها مع «ربح المسوّقة للقطعة».','يُسعَّر كل طلب على الخادم وقت الاستيراد، ويُسند حسب المنطقة.',
+  'يمكن ترك «موبايل المسوّقة» فارغًا لطلب مباشر من الإدارة، أو كتابة موبايلها لطلب باسمها مع «ربح المسوّقة للقطعة».','يُسعَّر كل طلب على الخادم وقت الاستيراد، ويُسند حسب المنطقة.',
   'إعادة استيراد الملف نفسه لا تكرر الطلبات المستوردة.','الحد الأقصى '+counted(IMPORT_LIMIT,'طلب')+' في الملف.'])help.addRow([line]);
  return book.xlsx.writeBuffer();
 }
@@ -431,7 +431,7 @@ export async function readImportCells(Excel,buffer){
 function nameIndex(rows){const map=new Map();for(const r of rows){const k=String(r.name??'').trim().toLowerCase();if(!map.has(k))map.set(k,r);}return name=>map.get(name.toLowerCase());}
 // Check the cells against the console's own data; the server prices and validates again on submit.
 export function parseImportCells({headers,rows},d){
- if(!headers||IMPORT_COLUMNS.some((h,i)=>headers[i]!==h))throw Error('استخدم قالب الاستيراد من هذه اللوحة دون تغيير عناوين الأعمدة.');
+ if(!headers||IMPORT_COLUMNS.some((h,i)=>headers[i]!==h))throw Error('يلزم استخدام قالب الاستيراد من هذه اللوحة دون تغيير عناوين الأعمدة.');
  const productByName=nameIndex(d.products);
  const groups=new Map();
  for(const [index,...v] of rows){
@@ -449,13 +449,13 @@ export function parseImportCells({headers,rows},d){
  }
  const orders=[...groups.values()];
  if(!orders.length)throw Error('الملف لا يحوي طلبات.');
- if(orders.length>IMPORT_LIMIT)throw Error('الحد الأقصى '+counted(IMPORT_LIMIT,'طلب')+' في الملف الواحد؛ قسّم الملف.');
+ if(orders.length>IMPORT_LIMIT)throw Error('الحد الأقصى '+counted(IMPORT_LIMIT,'طلب')+' في الملف الواحد؛ يلزم تقسيم الملف.');
  const provinceByName=nameIndex(d.provinces.filter(p=>p.active!==false)),areaIndex=new Map();
  const areaByName=(province,name)=>{if(!areaIndex.has(province.id))areaIndex.set(province.id,nameIndex(d.areas.filter(a=>a.province_id===province.id&&a.active!==false)));return areaIndex.get(province.id)(name);};
  for(const g of orders){
   const c=g.customer;
   if(!c.name)g.errors.push('اسم الزبون مطلوب');
-  if(!/^0\d{8,12}$/.test(c.phone))g.errors.push('هاتف الزبون غير صالح');
+  if(!/^0\d{8,12}$/.test(c.phone))g.errors.push('موبايل الزبون غير صالح');
   if(c.address.length<3)g.errors.push('العنوان مطلوب (3 أحرف على الأقل)');
   const province=provinceByName(g.provinceName);
   const area=province&&areaByName(province,g.areaName);
@@ -484,7 +484,7 @@ export async function importRequestId(signature,ref){
 export const IMPORT_PAGE=50;
 function importStatus(o,r){
  // The submit RPCs return the new order's id, not its number.
- const status=r?.ok?badge(r.order_no?'تم #'+r.order_no:'تم','green'):r?.error?badge('تعذر','red'):o.errors.length?badge('يحتاج تصحيح','red'):badge('جاهز','blue');
+ const status=r?.ok?badge(r.order_no?'تم #'+r.order_no:'تم','green'):r?.error?badge('تعذّر','red'):o.errors.length?badge('يحتاج تصحيح','red'):badge('جاهز','blue');
  return `${status}${o.errors.length||r?.error?`<small class="form-error">${E([...o.errors,r?.error].filter(Boolean).join(' · '))}</small>`:''}`;
 }
 export const importStatusCell=(state,o)=>importStatus(o,state?.results?.[o.ref]);
@@ -512,7 +512,7 @@ export function importSheet(state){
  const ready=orders.filter(o=>!o.errors.length),bad=orders.length-ready.length;
  return `<div class="sheet-body import-sheet">
   <p>${icon('warning-circle')} عبّئ قالب الاستيراد: كل سطر بند، والأسطر ذات المرجع نفسه طلب واحد. يُسعَّر كل طلب ويُسند على الخادم، وإعادة استيراد الملف نفسه لا تكرر الطلبات.</p>
-  <div class="button-row">${button('تنزيل القالب','orders-template','','secondary','download-simple')}</div>${dropZone({id:'orders-import-file',label:'ملف Excel للاستيراد',accept:'.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',title:'اسحب ملف Excel المعبّأ إلى هنا',hint:'ملف ‎.xlsx من قالب الاستيراد',icon:'file-text'})}
+  <div class="button-row">${button('تنزيل القالب','orders-template','','secondary','download-simple')}</div>${dropZone({id:'orders-import-file',label:'ملف Excel للاستيراد',accept:'.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',title:'سحب ملف Excel المعبّأ إلى هنا',hint:'ملف ‎.xlsx من قالب الاستيراد',icon:'file-text'})}
   ${error?`<p class="form-error" role="alert">${E(error)}</p>`:''}
   ${orders.length?`<p>${counted(orders.length,'طلب')} في الملف · الجاهز ${N(ready.length)}${bad?` · <b class="form-error">بحاجة لتصحيح ${N(bad)}</b>`:''}</p>
   <div data-import-list>${importList(state)}</div>

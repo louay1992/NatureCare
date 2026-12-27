@@ -16,7 +16,7 @@ function applicableBands(options, areaId, captain, company) {
 }
 
 export function coverageIssue(area, data, options) {
-  if (!areaReady(area, data)) return 'تحتاج ربطاً';
+  if (!areaReady(area, data)) return 'تحتاج ربطًا';
   if (coverageMode(area) !== 'shipping') return '';
   if (!area.shipping_company_id || (options && !options.companies.some(c => c.id === area.shipping_company_id && c.active))) {
     return 'تحتاج شركة شحن';
@@ -29,7 +29,7 @@ export function coverageIssue(area, data, options) {
 }
 
 function select(name, title, rows, selected) {
-  return `<label class="field"><span>${E(title)}</span><select name="${name}" required><option value="">اختر</option>
+  return `<label class="field"><span>${E(title)}</span><select name="${name}" required><option value="">اختيار</option>
     ${rows.map(r => `<option value="${E(r.id)}" ${r.id === selected ? 'selected' : ''}>${E(r.name)}</option>`).join('')}</select></label>`;
 }
 
@@ -57,7 +57,7 @@ export function coverageEditor(context, data) {
       </fieldset>`
     : `<div class="form-grid"><label class="field"><span>اسم المنطقة</span><input name="name" maxlength="60" required value="${E(area?.name ?? '')}"></label>
       ${select('province_id', 'المحافظة', provinces, area?.province_id ?? province)}</div>`;
-  const title = bulk ? 'تعديل مجموعة مناطق' : area ? 'تعديل المنطقة' : 'إضافة منطقة';
+  const title = bulk ? 'تعديل مجموعة مناطق' : area ? 'تعديل المنطقة' : 'منطقة جديدة';
   return sheetHead(title) + `<form id="editor" class="coverage-editor" data-kind="${bulk ? 'area-bulk' : 'area'}">
     <div class="sheet-body">
       ${locations}
@@ -89,7 +89,7 @@ export function coverageEditor(context, data) {
             </label>
             <fieldset data-coverage-exception>
               <legend class="sr-only">شرائح المنطقة</legend>
-              <p class="coverage-hint">اترك نهاية الشريحة الأخيرة فارغة لتمتد «وما فوق».</p>
+              <p class="coverage-hint">يلزم ترك نهاية الشريحة الأخيرة فارغة لتمتد «وما فوق».</p>
               <div class="ship-bands-edit" data-coverage-bands></div>
               ${button('إضافة شريحة', 'coverage-band-add', '', 'secondary', 'plus')}
             </fieldset>
@@ -158,11 +158,11 @@ export function updateCoverageEditor(form, context, data, changed) {
     el.fee_override.disabled = !paired;
     toggle(form.querySelector('[data-coverage-exception]'), paired && el.fee_override.checked);
     const applied = form.querySelector('[data-coverage-applied]');
-    if (!paired) applied.textContent = 'اختر الكابتن والشركة لعرض الشرائح.';
+    if (!paired) applied.textContent = 'يلزم اختيار الكابتن والشركة لعرض الشرائح.';
     else if (el.fee_override.checked) applied.textContent = 'ستُطبّق الشرائح أدناه على المنطقة عند الحفظ.';
     else if (bulk) applied.textContent = 'تستخدم كل منطقة شرائحها الموجودة أو شرائح الكابتن مع الشركة.';
     else if (inherited.length) applied.innerHTML = '<p class="coverage-hint">شرائح الكابتن مع الشركة</p>' + bandList(inherited);
-    else applied.textContent = options.cash_enabled ? 'أضف استثناءً قبل تفعيل الشحن النقدي لهذه المنطقة.' : 'لا توجد شرائح لهذا الكابتن مع الشركة.';
+    else applied.textContent = options.cash_enabled ? 'يلزم إضافة استثناء قبل تفعيل الشحن النقدي لهذه المنطقة.' : 'لا توجد شرائح لهذا الكابتن مع الشركة.';
     const deadline = options.deadlines.find(d => d.area_id === area?.id && d.captain_id === captain);
     const carrier = options.companies.find(c => c.id === company);
     form.querySelector('[data-coverage-company-details]').innerHTML = carrier && !bulk
@@ -186,10 +186,10 @@ export function readCoverageEditor(form, context) {
   const company = el.shipping_company_id.value;
   const ids = new Set(new FormData(form).getAll('selected_area'));
   const selected = bulk ? options.areas.filter(row => ids.has(row.id)) : [area ?? {id: createId}];
-  if (!selected.length) throw Error('اختر منطقة واحدة على الأقل.');
-  if (!mode) throw Error('اختر نوع التنفيذ.');
-  if (!captain) throw Error('اختر الكابتن.');
-  if (shipping && !company) throw Error('اختر شركة الشحن.');
+  if (!selected.length) throw Error('يلزم اختيار منطقة واحدة على الأقل.');
+  if (!mode) throw Error('يلزم اختيار نوع التنفيذ.');
+  if (!captain) throw Error('يلزم اختيار الكابتن.');
+  if (shipping && !company) throw Error('يلزم اختيار شركة الشحن.');
   const override = shipping && el.fee_override.checked ? readShippingBands(form.querySelector('[data-coverage-bands]')) : null;
   return selected.map(row => {
     const target = {
@@ -201,7 +201,7 @@ export function readCoverageEditor(form, context) {
     const {exception, inherited} = applicableBands(options, row.id, captain, company);
     const tiers = override ?? (bulk ? exception : []);
     if (target.active && options.cash_enabled && !completeBands(tiers.length ? tiers : inherited)) {
-      throw Error(`أكمل شرائح التحصيل لمنطقة «${target.name}». اجعل الشريحة الأخيرة تمتد «وما فوق».`);
+      throw Error(`إكمال شرائح التحصيل لمنطقة «${target.name}». يلزم جعل الشريحة الأخيرة تمتد «وما فوق».`);
     }
     return {...target, shipping_company_id: company, officer_fee: Number(el.officer_fee.value),
       tiers, previous_tiers: exception, inherited_tiers: inherited};

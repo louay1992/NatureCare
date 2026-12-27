@@ -15,7 +15,7 @@ export const GOAL_STEPS = [
 export const METRICS = {
   units: ["قطع مسلّمة", "عدد القطع المطلوبة"],
   orders: ["طلبات مسلّمة", "عدد الطلبات المطلوبة"],
-  repeat: ["عودة عميل", "عدد الطلبات من عملاء عائدين"],
+  repeat: ["عودة زبون", "عدد الطلبات من عملاء عائدين"],
   variety: ["تنوع المنتجات", "عدد المنتجات المختلفة"],
   improvement: ["طلبات إضافية مقابل الفترة السابقة", "عدد الطلبات الإضافية"],
   team_orders: ["طلبات الفريق", "عدد طلبات الفريق"],
@@ -159,12 +159,12 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
       <div class="goal-ticket wide" aria-live="polite"><span class="goal-ticket-mark" aria-hidden="true">${s.voucher_kind === "percent" ? "%" : '<svg class="icon"><use href="/console-assets/icons.svg#wallet"></use></svg>'}</span><div><strong>${E(ticketTitle())}</strong>
         <small>${E(ticketNote())}</small></div></div>` : ""}
       ${select("reward_id", "جائزة عينية من المتجر (اختياري)", [["", "دون جائزة عينية"], ...rewards.filter((r) => r.kind !== "cash").map((r) => [r.id, r.name])], s.reward_id)}
-      ${input("reward", "الجائزة وشروطها كما تراها المشاركة", s.reward, `maxlength="240" ${s.voucher_kind ? "" : "required"}`, s.voucher_kind ? "إن تُرك فارغاً يُكتب وصف القسيمة." : "")}</div>`;
+      ${input("reward", "الجائزة وشروطها كما تراها المشاركة", s.reward, `maxlength="240" ${s.voucher_kind ? "" : "required"}`, s.voucher_kind ? "إن تُرك فارغًا يُكتب وصف القسيمة." : "")}</div>`;
     }
     return review();
   }
   function ticketTitle() { return voucherLabel(goalPreview()) || "قسيمة الهدف"; }
-  function ticketNote() { return `تُصدر تلقائياً للفائزة، وتُستخدم مرة واحدة خلال ${span(Number(s.voucher_days) || 0, "يوم")} من إصدارها.`; }
+  function ticketNote() { return `تُصدر تلقائيًا للفائزة، وتُستخدم مرة واحدة خلال ${span(Number(s.voucher_days) || 0, "يوم")} من إصدارها.`; }
   function goalPreview() {
     return { voucher_kind: s.voucher_kind, voucher_value: Number(s.voucher_value) || 0, voucher_cap: Number(s.voucher_cap) || 0 };
   }
@@ -210,7 +210,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
           <span>${E(BUCKETS[b.key] ?? b.key)}</span><span class="goal-sim-bar" aria-hidden="true"><i></i></span><b>${E(number(b.count))}</b></div>`).join("")}</div>
       ${d.leaders.length ? `<details class="goal-sim-leaders"><summary>الأقرب إلى الهدف</summary><ol>${d.leaders.map((l) =>
         `<li><span>${E(participantName(l))}</span><b>${E(number(l.progress))}</b></li>`).join("")}</ol></details>` : ""}
-      <p class="goal-sim-note">المحاكاة من السجل الفعلي وليست وعداً بالنتيجة. ${d.audience ? "" : "لا توجد مشاركات مؤهّلات ضمن هذا النطاق."}</p>`;
+      <p class="goal-sim-note">المحاكاة من السجل الفعلي وليست وعدًا بالنتيجة. ${d.audience ? "" : "لا توجد مشاركات مؤهّلات ضمن هذا النطاق."}</p>`;
   }
   function footer() {
     if (saved) return "";
@@ -292,7 +292,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
       if (!form.reportValidity()) return;
       if (GOAL_STEPS[step][0] === "target") {
         try {
-          if (Date.parse(damascusTime(s.ends_local)) <= Date.parse(damascusTime(s.starts_local))) return fail(form, "اجعلي النهاية بعد البداية.");
+          if (Date.parse(damascusTime(s.ends_local)) <= Date.parse(damascusTime(s.starts_local))) return fail(form, "يلزم جعل النهاية بعد البداية.");
         } catch (error) { return fail(form, error.message); }
       }
       go(step + 1);
@@ -305,7 +305,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
     saving = true; setBusy?.(true); paintReview();
     try {
       const response = await backend.client.from("marketer_sales_goals").upsert(row, { onConflict: "id" });
-      if (response.error) throw arabicFailure(response.error, "تعذّر حفظ الهدف. أعد المحاولة.");
+      if (response.error) throw arabicFailure(response.error, "تعذّر حفظ الهدف. يمكن إعادة المحاولة.");
       s.active = row.active; saved = action; setDirty?.(false);
       onSaved?.(row);
     } catch (error) {

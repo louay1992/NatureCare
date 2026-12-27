@@ -11,7 +11,7 @@ import {sheetHead} from './console-forms.js';
 
 export const blankThresholds=()=>({list:null,loading:false,error:'',saved:null});
 
-export const THRESHOLD_RULE='تُحسب العتبة على ما يدفعه الزبون لمنتجات لا يحمل أيٌّ منها عرضاً من NatureCare أو من بائعته، دون أجرة التوصيل. ولا تجتمع مع أي عرض آخر، وحدّ السلة الخاص بطلبات الفريق لا يصل إلى تطبيق الزبون.';
+export const THRESHOLD_RULE='تُحسب العتبة على ما يدفعه الزبون لمنتجات لا يحمل أيٌّ منها عرضًا من NatureCare أو من بائعته، دون أجرة التوصيل. ولا تجتمع مع أي عرض آخر، وحدّ السلة الخاص بطلبات الفريق لا يصل إلى تطبيق الزبون.';
 
 /** What the threshold gives, in the words the customer reads. */
 export function benefitText(t){
@@ -50,7 +50,7 @@ export function thresholdsWorkspace(st,write,now=Date.now(),swap=''){
  const clock=performance.now();
  if(!st.list&&st.error)body=`<div class="offer-problem" role="alert"><span class="round-icon amber">${icon('warning-circle')}</span><div><b>تعذّر تحميل العتبات</b><p>${E(st.error)}</p></div>${button('إعادة المحاولة','cth-reload','','secondary','arrows-clockwise')}</div>`;
  else if(!st.list)body=`<div class="offer-skeleton" role="status" aria-busy="true"><span class="sr-only">جارٍ تحميل العتبات…</span>${'<div><i></i><i></i><i></i></div>'.repeat(2)}</div>`;
- else if(!st.list.length)body=`<div class="offer-empty"><span class="offer-empty-art" aria-hidden="true">${icon('basket')}<b>%</b></span><h3>لا عتبات للزبائن بعد</h3><p>عتبة الزبون تعطي من يطلب بنفسه من تطبيق الزبون خصماً أو توصيلاً مجانياً حين تبلغ سلته حداً تختاره. ويرى الزبون في سلته كم بقي له.</p>${write?button('أنشئ أول عتبة','cth-new','','primary','plus'):''}</div>`;
+ else if(!st.list.length)body=`<div class="offer-empty"><span class="offer-empty-art" aria-hidden="true">${icon('basket')}<b>%</b></span><h3>لا عتبات للزبائن بعد</h3><p>عتبة الزبون تعطي من يطلب بنفسه من تطبيق الزبون خصمًا أو توصيلًا مجانيًا حين تبلغ سلته حدًا تختاره. ويرى الزبون في سلته كم بقي له.</p>${write?button('إنشاء أول عتبة','cth-new','','primary','plus'):''}</div>`;
  else body=`<ul class="cth-list" aria-label="عتبات الزبون">${st.list.map(t=>row(t,write,now,savedMark(st.saved,t.id,clock))).join('')}</ul>`;
  return {body:readNote+rule+`<div class="offer-view" id="offer-view-panel" data-view="customer"${swap}>${body}</div>`,action};
 }
@@ -72,7 +72,7 @@ export function thresholdForm(t,canSave){
    ${field('min_total','الحد الأدنى للسلة (ل.س)',x.min_total,'inputmode="decimal" dir="ltr" required')}
    <div class="field"><span>الخصم</span>${seg}</div>
    ${field('discount_value','قيمة الخصم (نسبة من 1 إلى 90، أو مبلغ أقل من الحد)',x.discount_value,`inputmode="decimal" dir="ltr"${kind==='none'?' disabled':''}`)}
-   <label class="check-row"><input type="checkbox" name="free_delivery" ${x.free_delivery?'checked':''}><span>توصيل مجاني أيضاً (لا يشمل مناطق الشحن)</span></label>
+   <label class="check-row"><input type="checkbox" name="free_delivery" ${x.free_delivery?'checked':''}><span>توصيل مجاني أيضًا (لا يشمل مناطق الشحن)</span></label>
    ${field('ends_at','آخر يوم (اختياري)',dayValue(x.ends_at),'type="date"')}
    <label class="check-row"><input type="checkbox" name="active" ${x.active!==false?'checked':''}><span>فعّالة الآن</span></label>
    <p class="form-problem" role="alert" hidden></p>
@@ -95,9 +95,9 @@ export function thresholdValues(form){
 
 /** The first problem the form can see on its own, with the field to focus. */
 export function thresholdProblem(v){
- if(v.title.length<2)return {field:'title',message:'اكتب اسماً للعتبة من حرفين على الأقل.'};
- if(!(v.min_total>0))return {field:'min_total',message:'اكتب حداً أدنى أكبر من صفر.'};
- if(!v.discount_type&&!v.free_delivery)return {field:'discount_value',message:'اختر خصماً أو توصيلاً مجانياً: العتبة بلا فائدة لا تُحفظ.'};
+ if(v.title.length<2)return {field:'title',message:'يلزم كتابة اسم للعتبة من حرفين على الأقل.'};
+ if(!(v.min_total>0))return {field:'min_total',message:'يلزم كتابة حد أدنى أكبر من صفر.'};
+ if(!v.discount_type&&!v.free_delivery)return {field:'discount_value',message:'يلزم اختيار خصم أو توصيل مجاني: العتبة بلا فائدة لا تُحفظ.'};
  if(v.discount_type==='percent'&&!(v.discount_value>=1&&v.discount_value<=90))return {field:'discount_value',message:'النسبة من 1 إلى 90.'};
  if(v.discount_type==='amount'&&!(v.discount_value>0&&v.discount_value<v.min_total))return {field:'discount_value',message:'المبلغ أكبر من صفر وأقل من الحد الأدنى.'};
  if(v.ends_at&&Date.parse(v.ends_at)<=Date.now())return {field:'ends_at',message:'آخر يوم في المستقبل.'};

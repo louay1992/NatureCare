@@ -6,7 +6,7 @@ export {inviteSheet} from './marketer-app-links.js';
 
 const count=n=>n==null?'—':N(n);
 const labels={available:'متاح',near:'قارب الاكتمال',exact:'مكتمل',over:'فوق السعة',inactive:'موقوف'};
-const statuses=[['all','كل الحالات'],['active','فعالة'],['inactive','موقوفة'],['available','متاحة'],['near','قاربت الاكتمال'],['exact','مكتملة بالضبط'],['over','فوق السعة'],['full','بلغت السعة أو تجاوزتها']];
+const statuses=[['all','كل الحالات'],['active','فعّالة'],['inactive','موقوفة'],['available','متاحة'],['near','قاربت الاكتمال'],['exact','مكتملة بالضبط'],['over','فوق السعة'],['full','بلغت السعة أو تجاوزتها']];
 const chip=(action,value,label,selected,n)=>`<button class="team-chip" type="button" data-action="${action}" data-value="${value}" aria-pressed="${value===selected}">${E(label)}${n!=null?`<b>${N(n)}</b>`:''}</button>`;
 function leaderFilter(name,label,all,none,rows,value){
  const opts=[['',all],...(none?[['none',none]]:[]),...(rows||[]).map(r=>[r.id,`${r.name} (${N(r.teams)})`])];
@@ -38,7 +38,7 @@ function localPanel(t,rows,title,caption,action,placeholder,headers,render){
  const slice=rows.slice(offset,offset+TEAM_PAGE);
  return `<section class="panel">${panelHead(title,caption,action)}
  <div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-team-query aria-label="${E(placeholder)}" placeholder="${E(placeholder)}" value="${E(page.query)}"></label></div>
- ${rows.length?table(headers,slice.map(render).join(''),'team-aux')+pagination(offset,slice.length,rows.length,'team-turn'):empty(page.query?'لا نتائج مطابقة':'القائمة فارغة',page.query?'غيّر عبارة البحث.':'لا توجد سجلات لعرضها حالياً.','','','users-three')}</section>`;
+ ${rows.length?table(headers,slice.map(render).join(''),'team-aux')+pagination(offset,slice.length,rows.length,'team-turn'):empty(page.query?'لا نتائج مطابقة':'القائمة فارغة',page.query?'يلزم تغيير عبارة البحث.':'لا توجد سجلات لعرضها حاليًا.','','','users-three')}</section>`;
 }
 function practiceTeams(d,t){
  const dir=d.teamDirectories?.practice;
@@ -46,27 +46,27 @@ function practiceTeams(d,t){
  const people=new Map(dir.accounts.map(a=>[a.id,a.name])),q=teamTerm(t.practice.query);
  const name=(r,role)=>people.get(r[role+'_id'])||(r[role+'_id']?'حساب غير متاح':'—');
  const rows=dir.teams.filter(x=>teamTerm(x.name+' '+x.join_code).includes(q));
- return localPanel(t,rows,'فرق التدريب','بيئة التدريب منفصلة عن التشغيل.','','ابحث باسم الفريق أو الكود',['الفريق والكود','المشرفة','مديرة المبيعات','النائبة','الإعدادات'],r=>`<tr class="practice-team"><td><b>${E(r.name)}</b> ${badge(r.active?'فعال':'موقوف',r.active?'green':'gray')}<small><bdi>${E(r.join_code)}</bdi></small></td>
+ return localPanel(t,rows,'فرق التدريب','بيئة التدريب منفصلة عن التشغيل.','','البحث باسم الفريق أو الكود',['الفريق والكود','المشرفة','مديرة المبيعات','النائبة','الإعدادات'],r=>`<tr class="practice-team"><td><b>${E(r.name)}</b> ${badge(r.active?'فعّال':'موقوف',r.active?'green':'gray')}<small><bdi>${E(r.join_code)}</bdi></small></td>
  ${['supervisor','manager','deputy'].map((role,i)=>`<td><span class="team-label">${['المشرفة','مديرة المبيعات','النائبة'][i]}</span><span>${E(name(r,role))}</span></td>`).join('')}<td>${button('إعداد الفريق','edit','team:'+r.id,'text')}</td></tr>`);
 }
 function pendingMembers(s,t,pending,staff){
  const q=teamTerm(t.memberships.query),teams=new Map(s.data.teams.map(x=>[x.id,x]));
  const rows=pending.filter(m=>teamTerm([m.name,m.phone,teams.get(m.team_id)?.name,teams.get(m.team_id)?.join_code].join(' ')).includes(q)).sort((a,b)=>Date.parse(a.requested_at)-Date.parse(b.requested_at));
- return localPanel(t,rows,'طلبات الانضمام','الأقدم أولاً. تعتمد المشرفة طلبات فريقها.',staff?button('كل المسوّقات','users-marketers','','secondary','users-three'):'','ابحث بالاسم أو الهاتف أو الفريق',['المسوّقة','الفريق','تاريخ الطلب','الحالة'],m=>`<tr><td>${staff?button(m.name||'عرض الحساب','team-members',m.phone||m.name,'text'):'<b>'+E(m.name)+'</b>'}<small><bdi dir="ltr">${E(m.phone)}</bdi></small></td><td><span class="team-label">الفريق</span>${E(teams.get(m.team_id)?.name||'غير محدد')}</td>
+ return localPanel(t,rows,'طلبات الانضمام','الأقدم أولًا. تعتمد المشرفة طلبات فريقها.',staff?button('كل المسوّقات','users-marketers','','secondary','users-three'):'','البحث بالاسم أو الموبايل أو الفريق',['المسوّقة','الفريق','تاريخ الطلب','الحالة'],m=>`<tr><td>${staff?button(m.name||'عرض الحساب','team-members',m.phone||m.name,'text'):'<b>'+E(m.name)+'</b>'}<small><bdi dir="ltr">${E(m.phone)}</bdi></small></td><td><span class="team-label">الفريق</span>${E(teams.get(m.team_id)?.name||'غير محدد')}</td>
  <td><span class="team-label">تاريخ الطلب</span>${m.requested_at?date(m.requested_at):'—'}</td><td>${badge(MEMBER_STATES[m.status],'amber')}</td></tr>`);
 }
 function liveTeams(s,t,sum){
  const f=t.filters,res=t.result,o=t.options||{},totals=capacityTotals(s.data,sum);
- const metrics=`<div class="team-bands" role="group" aria-label="تصفية فرق التشغيل حسب السعة">
+ const metrics=`<div class="team-bands" role="group" aria-label="فلتر الفرق حسب السعة">
  ${[['all','كل الفرق',sum.teams],['available','متاحة',totals.available],['near','قاربت الاكتمال',totals.near],['exact','مكتملة',totals.exact],['over','فوق السعة',totals.over]].map(([k,l,n])=>chip('team-band',k,l,f.status,n)).join('')}</div>`;
- const toolbar=`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-teams-search aria-label="ابحث باسم الفريق أو رقمه أو كوده" placeholder="اسم الفريق أو رقمه أو كوده…" value="${E(f.search)}"></label>
+ const toolbar=`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-teams-search aria-label="البحث باسم الفريق أو رقمه أو كوده" placeholder="اسم الفريق أو رقمه أو كوده…" value="${E(f.search)}"></label>
  ${leaderFilter('supervisor','المشرفة','كل المشرفات','',o.supervisors,f.supervisor)}${leaderFilter('manager','مديرة المبيعات','كل مديرات المبيعات','بلا مديرة',o.managers,f.manager)}${leaderFilter('deputy','النائبة','كل النائبات','بلا نائبة',o.deputies,f.deputy)}
  ${select('status','الحالة',statuses,f.status)}
  ${Object.values(f).some(v=>v&&v!=='all')?button('مسح الفلاتر','team-reset','','text'):''}</div>`;
  let body;
  if(t.error)body=`<p class="form-error" role="alert">${E(t.error)} ${button('إعادة المحاولة','teams-reload','','text')}</p>`;
  else if(!res||t.loading)body='<p class="padded" role="status">جارٍ تحميل الفرق…</p>';
- else if(!res.rows.length)body=empty('لا توجد فرق مطابقة','غيّر البحث أو الفلاتر.','','','users-three');
+ else if(!res.rows.length)body=empty('لا توجد فرق مطابقة','يلزم تغيير البحث أو الفلاتر.','','','users-three');
  else body=table(['الفريق والكود','المفعّلات / '+N(sum.capacity??100),'المشرفة والإدارة','طلبات الانضمام','الإجراءات'],res.rows.map(teamRow).join(''),'teams-table')+pagination(res.offset,res.rows.length,Number(res.total),'teams-page');
  return `${metrics}<section class="panel">${panelHead('فرق التشغيل',counted(sum.active,'فريق','فعّال')+' · '+counted(sum.approved,'عضوية','معتمد')+' · سعة الفريق '+count(sum.capacity??100))}${toolbar}${body}</section>`;
 }
@@ -89,7 +89,7 @@ export function teamSheet(d,{loading=false,error='',capacity,staff=true}={}){
  if(error)return `<p class="form-error" role="alert">${E(error)}</p>`;
  const m=d.members||{},o=d.orders||{},cap=Number(capacity??d.capacity)||100;
  const atCapacity=d.active&&Number(m.approved)>=cap;
- return `<div class="sheet-body user-details"><p>${d.active?badge('فعال','green'):badge('موقوف','gray')}</p><dl class="detail-grid">
+ return `<div class="sheet-body user-details"><p>${d.active?badge('فعّال','green'):badge('موقوف','gray')}</p><dl class="detail-grid">
   ${line('رقم الفريق','#'+E(d.team_no))}${line('كود الانضمام','<bdi>'+E(d.code)+'</bdi>')}${line('المشرفة',leader(d.supervisor,'supervisor',staff))}${line('مديرة المبيعات',leader(d.manager,'manager',staff))}${line('النائبة',leader(d.deputy,'deputy',staff))}
   ${line('نسبة المشرفة الافتراضية',E(d.margin)+'%')}${line('نسب منتجات خاصة',N(d.product_margins||0))}
   ${line('المسوّقات',`معتمدة ${N(m.approved||0)} · بانتظار ${N(m.pending||0)} · موقوفة ${N(m.suspended||0)} · مرفوضة ${N(m.rejected||0)}`)}

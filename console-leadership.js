@@ -94,7 +94,7 @@ function tabsView(st,summary){
    <span>${E(label)}</span>${n?`<span class="ld-count${alert?' is-alert':''}">${N(n)}</span>`:''}</button>`;}).join('')}</div>`;
 }
 function chips(name,options,value){
- return `<div class="ld-chips" role="group" aria-label="تصفية">${options.map(([v,l])=>`<button type="button" class="ld-chip" data-ld="${name}" data-id="${v}" aria-pressed="${v===value}">${E(l)}</button>`).join('')}</div>`;
+ return `<div class="ld-chips" role="group" aria-label="فلاتر">${options.map(([v,l])=>`<button type="button" class="ld-chip" data-ld="${name}" data-id="${v}" aria-pressed="${v===value}">${E(l)}</button>`).join('')}</div>`;
 }
 function state(view,emptyTitle,emptyText,emptyIcon){
  if(view.error&&!view.rows)return `<div class="ld-state" role="alert">${icon('warning-circle')}<p>${E(view.error)}</p><button type="button" class="button secondary" data-ld="reload">${icon('arrows-clockwise')}<span>إعادة المحاولة</span></button></div>`;
@@ -117,7 +117,7 @@ function applicationItem(a,open){
 function compareView(a){
  const rows=compareParties(a.pinned,a.current);
  return `<section class="ld-compare" aria-labelledby="ld-compare-title"><h3 id="ld-compare-title">قيادة الخط</h3>
-  ${a.assignment_changed&&a.status==='pending'?`<p class="ld-alert tone-red" role="note">${icon('warning-circle')}<span>تغيّر تعيين القيادة منذ التسجيل. لا تُقبل الموافقة الصامتة: ارفض الطلب بسبب، أو اربطه صراحة بتعيين فعّال.</span></p>`:''}
+  ${a.assignment_changed&&a.status==='pending'?`<p class="ld-alert tone-red" role="note">${icon('warning-circle')}<span>تغيّر تعيين القيادة منذ التسجيل. لا تُقبل الموافقة الصامتة: يلزم رفض الطلب بسبب، أو ربطه صراحة بتعيين فعّال.</span></p>`:''}
   <table class="ld-compare-table"><thead><tr><th scope="col"><span class="sr-only">البند</span></th><th scope="col">ما ثُبّت عند التسجيل</th><th scope="col">الحالي</th></tr></thead>
   <tbody>${rows.map(r=>`<tr class="${r.changed?'is-changed':''}"><th scope="row">${E(r.label)}</th><td>${r.label==='كود التعيين'?code(r.before):E(r.before||'—')}</td><td>${r.changed?`<span class="ld-diff">${icon('warning-circle')}<span class="sr-only">تغيّر: </span>`:''}${r.label==='كود التعيين'?code(r.now):E(r.now||'—')}${r.changed?'</span>':''}</td></tr>`).join('')}</tbody></table>
   <p class="ld-hint">تغيير الكود وحده لا يمس الطلب. ما يُقارن: المديرة والنائبة وصاحبة الكود وفعالية التعيين.</p></section>`;
@@ -142,12 +142,12 @@ function decisionForm(a,st,canWrite){
   <div class="ld-fields" ${approve?'':'hidden'} data-ld-part="approve">
    <label class="ld-field"><span>اسم الفريق</span><input name="team_name" maxlength="120" autocomplete="off" value="${E(f.team_name)}"></label>
    <label class="ld-field"><span>كود الانضمام (6 أرقام)</span><input name="team_code" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" value="${E(f.team_code)}" aria-describedby="ld-team-code-msg"><small id="ld-team-code-msg" class="ld-code-msg" data-ld-code-msg="team_code" aria-live="polite"></small></label>
-   <label class="ld-field"><span>هامش المشرفة الافتراضي ٪</span><input name="margin" type="number" inputmode="decimal" step="0.5" ${st.summary?.margin_min!=null?`min="${E(st.summary.margin_min)}" max="${E(st.summary.margin_max)}" placeholder="${E(st.summary.margin_min)}–${E(st.summary.margin_max)}"`:''} dir="ltr" value="${E(f.margin)}"><small>فارغ = الحد الأدنى المعتمد.</small></label>
-   ${a.assignment_changed?`<div class="ld-relink"><label class="ld-field"><span>ربط صريح بتعيين فعّال</span><select name="relink">${[['','اختر التعيين'],...assignments.map(x=>[x.assignment_id,`${x.holder_label} ${x.holder_name} · خط ${x.manager_name} · ${x.code}`])].map(([v,l])=>`<option value="${E(v)}" ${v===f.relink?'selected':''}>${E(l)}</option>`).join('')}</select></label>
-    ${st.relinkChanged?`<p class="ld-alert tone-amber" role="note">${icon('warning-circle')}<span>${st.relinkChanged==='stopped'?'أُوقف التعيين المختار منذ اختيارك. اختر تعييناً فعّالاً ثم أكّد الربط.':'تغيّرت أطراف هذا التعيين منذ تأكيدك. راجعها أدناه ثم أكّد الربط من جديد.'}</span></p>`:''}
+   <label class="ld-field"><span>هامش المشرفة الافتراضي %</span><input name="margin" type="number" inputmode="decimal" step="0.5" ${st.summary?.margin_min!=null?`min="${E(st.summary.margin_min)}" max="${E(st.summary.margin_max)}" placeholder="${E(st.summary.margin_min)}–${E(st.summary.margin_max)}"`:''} dir="ltr" value="${E(f.margin)}"><small>فارغ = الحد الأدنى المعتمد.</small></label>
+   ${a.assignment_changed?`<div class="ld-relink"><label class="ld-field"><span>ربط صريح بتعيين فعّال</span><select name="relink">${[['','اختيار التعيين'],...assignments.map(x=>[x.assignment_id,`${x.holder_label} ${x.holder_name} · خط ${x.manager_name} · ${x.code}`])].map(([v,l])=>`<option value="${E(v)}" ${v===f.relink?'selected':''}>${E(l)}</option>`).join('')}</select></label>
+    ${st.relinkChanged?`<p class="ld-alert tone-amber" role="note">${icon('warning-circle')}<span>${st.relinkChanged==='stopped'?'أُوقف التعيين المختار منذ اختيارك. يلزم اختيار تعيين فعّال ثم تأكيد الربط.':'تغيّرت أطراف هذا التعيين منذ تأكيدك. يلزم مراجعتها أدناه ثم تأكيد الربط من جديد.'}</span></p>`:''}
     ${target?`<dl class="ld-facts ld-relink-parties${reveal?' is-new':''}" aria-label="أطراف التعيين المختار">${field('مديرة المبيعات',E(target.manager_name))}${field('النائبة',E(target.deputy_name||''))}${field('صاحبة الكود',`${E(target.holder_name)} · ${E(target.holder_label)}`)}${field('كود التعيين',code(target.code))}</dl>`:''}
     <label class="ld-check"><input type="checkbox" name="confirm_relink" ${f.confirm_relink?'checked':''} ${target?'':'disabled'}><span>أؤكد ربط الطلب بهذا التعيين بأطرافه المعروضة. يُسجَّل الربط في سجل الطلب، وتُنشأ قيادة الفريق منه.</span></label></div>`:''}
-   ${dual?`<label class="ld-check"><input type="checkbox" name="allow_dual_role" ${f.allow_dual_role?'checked':''}><span>صاحبة الطلب نفسها في قيادة ${a.assignment_changed?'التعيين المختار':'هذا الخط'}. أعتمد تعييناً إدارياً صريحاً تأخذ فيه الحصتين.</span></label>`:''}
+   ${dual?`<label class="ld-check"><input type="checkbox" name="allow_dual_role" ${f.allow_dual_role?'checked':''}><span>صاحبة الطلب نفسها في قيادة ${a.assignment_changed?'التعيين المختار':'هذا الخط'}. أعتمد تعيينًا إداريًا صريحًا تأخذ فيه الحصتين.</span></label>`:''}
   </div>
   <div class="ld-fields" ${approve?'hidden':''} data-ld-part="reject">
    <label class="ld-field"><span>سبب الرفض</span><textarea name="reason" rows="3" maxlength="300" placeholder="يصل السبب إلى صاحبة الطلب وصاحبة الكود.">${E(f.reason)}</textarea><small class="ld-counter" data-ld-counter="reason">${N((f.reason||'').length)} / 300</small></label>
@@ -202,12 +202,12 @@ function leaderOptions(leaders,value,{other,none,name}={}){
  const opt=(v,l)=>`<option value="${E(v)}" ${v===(value||'')?'selected':''}>${E(l)}</option>`;
  const pool=leaders.filter(l=>l.id!==other),known=!value||pool.some(l=>l.id===value);
  const group=(role,label)=>{const g=pool.filter(l=>l.role===role);return g.length?`<optgroup label="${E(label)}">${g.map(l=>opt(l.id,l.name)).join('')}</optgroup>`:'';};
- return opt('',none||'اختر الحساب')+(known?'':opt(value,`${name||'حساب'} (غير متاح الآن)`))
+ return opt('',none||'اختيار الحساب')+(known?'':opt(value,`${name||'حساب'} (غير متاح الآن)`))
   +group('manager','حسابات مديرات المبيعات')+group('deputy','حسابات نائبات المديرات');
 }
 function assignmentForm(x,st,canWrite){
  const f=st.draft,leaders=list(st.asg.data?.leaders),fresh=!x,busy=st.saving?' disabled aria-busy="true"':'';
- if(x&&!x.active)return `<p class="ld-alert tone-blue">${icon('info')}<span>التعيين موقوف منذ ${E(date(x.stopped_at))}: لا يقبل تسجيلات جديدة، وتبقى الفرق التي يقودها بقيادتها حتى تعديلها فريقاً فريقاً.</span></p>`;
+ if(x&&!x.active)return `<p class="ld-alert tone-blue">${icon('info')}<span>التعيين موقوف منذ ${E(date(x.stopped_at))}: لا يقبل تسجيلات جديدة، وتبقى الفرق التي يقودها بقيادتها حتى تعديلها فريقًا فريقًا.</span></p>`;
  if(!canWrite)return '';
  return `<form class="ld-form" data-ld-form="assignment" novalidate>
   <label class="ld-field"><span>مديرة المبيعات</span><select name="manager_auth_id" required>${leaderOptions(leaders,f.manager_auth_id,{other:f.deputy_auth_id,name:f.manager_auth_id===x?.manager_auth_id?x?.manager_name:''})}</select></label>
@@ -265,7 +265,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
   if(st.tab==='assignments'){
    const s=st.asg;
    const head=`<div class="ld-list-head"><p>${E('لكل تعيين كوده، وتسجّل به المشرفة الجديدة. صاحبة الكود ترى الطلبات المسجّلة بكودها فقط.')}</p>${canW?`<button type="button" class="button primary" data-ld="new">${icon('plus')}<span>تعيين جديد</span></button>`:''}</div>`;
-   const body=state({rows:s.data?s.data.assignments:null,error:s.error},'لا تعيينات بعد','أنشئ تعييناً لمديرة مبيعات لتحصل على كود تسجّل به المشرفات.','user-plus');
+   const body=state({rows:s.data?s.data.assignments:null,error:s.error},'لا تعيينات بعد','يلزم إنشاء تعيين لمديرة مبيعات لتحصل على كود تسجّل به المشرفات.','user-plus');
    return head+(body||`<ol class="ld-list" aria-label="التعيينات">${list(s.data.assignments).map(x=>assignmentItem(x,st.open===x.assignment_id)).join('')}</ol>`);
   }
   const apps=st.tab==='applications',v=view();
@@ -277,7 +277,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
  function detailView(){
   const x=current();
   if(st.tab==='assignments'&&st.creating)return assignmentDetail(null,st,canWrite());
-  if(!x)return `<div class="ld-detail-empty">${icon(st.tab==='escalations'?'chat-circle':'user-plus')}<p>${st.tab==='applications'?'اختر طلباً لترى ما ثُبّت عند التسجيل مقابل الحالي، ثم القرار.':st.tab==='escalations'?'اختر تصعيداً لقراءة ملاحظة المشرفة والرد عليها.':'اختر تعييناً لعرضه أو تعديله، أو أنشئ تعييناً جديداً.'}</p></div>`;
+  if(!x)return `<div class="ld-detail-empty">${icon(st.tab==='escalations'?'chat-circle':'user-plus')}<p>${st.tab==='applications'?'يلزم اختيار طلب لمعرفة ما ثُبّت عند التسجيل مقابل الحالي، ثم القرار.':st.tab==='escalations'?'يلزم اختيار تصعيد لقراءة ملاحظة المشرفة والرد عليها.':'يلزم اختيار تعيين لعرضه أو تعديله، أو إنشاء تعيين جديد.'}</p></div>`;
   if(st.tab==='applications')return applicationDetail(x,st,canWrite());
   if(st.tab==='escalations')return escalationDetail(x,st,canWrite(),canOpenOrder());
   return assignmentDetail(x,st,canWrite());
@@ -376,10 +376,10 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
     const f=st.draft,approve=f.decision!=='reject';
     // The dual role and the parties confirmed follow the line the team would be created on.
     const line=x.assignment_changed&&f.relink?assignmentFor(f.relink):null,dual=dualFor(x,x.assignment_changed?line:null);
-    if(!approve&&(f.reason||'').trim().length<3)throw Error('اكتب سبب الرفض (3 أحرف على الأقل).');
-    if(approve&&x.assignment_changed&&!f.relink)throw Error('تغيّر التعيين: اختر تعييناً فعّالاً للربط الصريح، أو ارفض الطلب بسبب.');
-    if(approve&&x.assignment_changed&&(!f.confirm_relink||!f.relink_parties))throw Error('أكّد الربط الصريح بالتعيين الجديد.');
-    if(approve&&dual&&!f.allow_dual_role)throw Error('صاحبة الطلب في قيادة هذا الخط: أكّد التعيين الإداري الصريح بالحصتين.');
+    if(!approve&&(f.reason||'').trim().length<3)throw Error('يلزم كتابة سبب الرفض (3 أحرف على الأقل).');
+    if(approve&&x.assignment_changed&&!f.relink)throw Error('تغيّر التعيين: يلزم اختيار تعيين فعّال للربط الصريح، أو رفض الطلب بسبب.');
+    if(approve&&x.assignment_changed&&(!f.confirm_relink||!f.relink_parties))throw Error('يلزم تأكيد الربط الصريح بالتعيين الجديد.');
+    if(approve&&dual&&!f.allow_dual_role)throw Error('صاحبة الطلب في قيادة هذا الخط: يلزم تأكيد التعيين الإداري الصريح بالحصتين.');
     const data=approve?{team_name:f.team_name.trim(),team_code:f.team_code.trim(),...(String(f.margin).trim()?{margin:Number(f.margin)}:{}),
      ...(x.assignment_changed?{relink_assignment_id:f.relink,confirm_relink:true,relink_parties:f.relink_parties}:{}),...(dual?{allow_dual_role:true}:{})}:{reason:f.reason.trim()};
     st.saving=true;paint();
@@ -397,10 +397,10 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
     const outcome=decisionOutcome(x.name,approve,data,r);
     st.saving=false;st.open=null;leaveEntry();await reload();notify(outcome.message,{kind:outcome.tone,stay:outcome.tone==='info'?9000:undefined});
    }else if(kind==='reply'){
-    const note=(st.draft.note||'').trim();if(note.length<3)throw Error('اكتب ردّ الإدارة (3 أحرف على الأقل).');
+    const note=(st.draft.note||'').trim();if(note.length<3)throw Error('يلزم كتابة ردّ الإدارة (3 أحرف على الأقل).');
     st.saving=true;paint();await api.reply(x.id,note);st.saving=false;st.open=null;leaveEntry();await reload();notify('وصل ردّك إلى المشرفة على البند نفسه.');
    }else if(kind==='assignment'){
-    const f=st.draft;if(!f.manager_auth_id)throw Error('اختر مديرة المبيعات.');
+    const f=st.draft;if(!f.manager_auth_id)throw Error('يلزم اختيار مديرة المبيعات.');
     if(f.holder==='deputy'&&!f.deputy_auth_id)throw Error('كود النائبة يحتاج نائبة مديرة المبيعات.');
     const id=st.creating?st.key:x.assignment_id;
     st.saving=true;paint();
@@ -425,7 +425,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
   else if(a==='close')leaving(close);
   else if(a==='reload')void reload();
   else if(a==='new')leaving(newAssignment);
-  else if(a==='copy'){navigator.clipboard?.writeText(id).then(()=>notify(`نُسخ الكود ${id}.`),()=>notify('انسخ الكود يدوياً.',{kind:'info'}));}
+  else if(a==='copy'){navigator.clipboard?.writeText(id).then(()=>notify(`نُسخ الكود ${id}.`),()=>notify('يلزم نسخ الكود يدويًا.',{kind:'info'}));}
   else if(a==='suggest'){const input=host.querySelector(`.ld-detail [name="${c.dataset.field}"]`);if(input){input.value=id;st.draft[c.dataset.field]=id;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();}}
   else if(a==='stop'){st.confirmStop=true;paint();host.querySelector('[data-ld="stop-yes"]')?.focus();}
   else if(a==='stop-no'){st.confirmStop=false;paint();host.querySelector('[data-ld="stop"]')?.focus();}
@@ -503,7 +503,7 @@ export function teamRequestsController({backend,notify=()=>{},leaveGuard=createL
  function itemView(q){
   const open=st.open===q.id,p=q.pinned||{},busy=st.saving?' disabled aria-busy="true"':'';
   return `<li class="tr-item${open?' is-open':''}"><div class="tr-row"><div class="tr-main"><b>«${E(q.name)}»</b> ${code(q.join_code)}<small>${E(q.supervisor)} · فريقها الأساسي «${E(q.base_team||'')}» · لديها ${counted(q.teams||0,'فريق')}</small></div>
-   <div class="tr-col"><span>الهامش ${E(q.margin)}٪</span><small>خط ${E(p.manager_name||'—')}${p.swapped?' · تبادل الحصتين':''}</small></div>
+   <div class="tr-col"><span>الهامش ${E(q.margin)}%</span><small>خط ${E(p.manager_name||'—')}${p.swapped?' · تبادل الحصتين':''}</small></div>
    <div class="tr-col"><span>${E(date(q.created_at))}</span><small>${E(ago(q.created_at))}</small></div>
    ${canWrite()?`<button type="button" class="button secondary" data-tr="open" data-id="${E(q.id)}" aria-expanded="${open}">${open?'إغلاق':'القرار'}</button>`:badge('بانتظار الإدارة','amber')}</div>
    ${open?`<form class="ld-form tr-form" data-tr-form novalidate><fieldset class="ld-segment"><legend>القرار</legend>
@@ -530,7 +530,7 @@ export function teamRequestsController({backend,notify=()=>{},leaveGuard=createL
  async function submit(){
   const q=st.rows?.find(r=>r.id===st.open);if(!q||st.saving||!canWrite())return;
   const approve=st.decision!=='reject',note=st.note.trim();
-  if(!approve&&note.length<1){st.formError='اكتب ملاحظة الرفض.';paint();return;}
+  if(!approve&&note.length<1){st.formError='يلزم كتابة ملاحظة الرفض.';paint();return;}
   st.saving=true;st.formError='';paint();
   try{await api.decideTeam(q.id,st.key,approve,note);st.saving=false;st.open=null;st.note='';await load();
    notify(approve?`قُبل فريق «${q.name}» وكوده ${q.join_code} يعمل الآن.`:`رُفض طلب فريق «${q.name}» ووصلت الملاحظة.`);

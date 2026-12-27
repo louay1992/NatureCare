@@ -5,7 +5,7 @@ import { fieldStamp } from "./console-model.js";
 export const damascusInput = fieldStamp;
 export function damascusTime(value) {
   if (!value) return null;
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw Error("أدخل تاريخاً ووقتاً صالحين.");
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw Error("يلزم إدخال تاريخ ووقت صالحين.");
   const asUtc = new Date(value + ":00Z");
   const offset = Date.parse(damascusInput(asUtc.toISOString()) + ":00Z") - asUtc.getTime();
   const date = new Date(asUtc.getTime() - offset);

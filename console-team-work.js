@@ -28,9 +28,9 @@ export async function readTeamDirectory(backend,t,current=()=>true){
   const result=await backend.teams(f,start,100);
   if(!current())return null;
   first??=result;
-  if(Number(result.offset)!==start||Number(first.total)!==Number(result.total)||(!result.rows.length&&start<Number(result.total)))throw Error('تغيّرت قائمة الفرق أثناء التحميل. أعد المحاولة.');
+  if(Number(result.offset)!==start||Number(first.total)!==Number(result.total)||(!result.rows.length&&start<Number(result.total)))throw Error('تغيّرت قائمة الفرق أثناء التحميل. يمكن إعادة المحاولة.');
   for(const row of result.rows){
-   if(seen.has(row.id))throw Error('تكرّر فريق أثناء تحميل النتائج. أعد تحميل قائمة الفرق.');
+   if(seen.has(row.id))throw Error('تكرّر فريق أثناء تحميل النتائج. يمكن إعادة تحميل قائمة الفرق.');
    seen.add(row.id);
    if(capacityBand(row)===band)matches.push(row);
   }

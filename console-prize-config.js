@@ -9,12 +9,12 @@ export function prizeFields(spec={},options={},prefix='reward_',store=false){
  return `<div class="form-grid wide" data-prize-editor="${prefix}">${choices('kind',store?'نوع القسيمة':'نوع الجائزة',Object.entries(PRIZE_TYPES).filter(([k])=>!store||!['points','cash'].includes(k)),kind)}
  ${section('cash invoice_percent product_amount product_credit',input('value',kind==='invoice_percent'?'نسبة الخصم (%)':'قيمة الجائزة أو الخصم (ل.س)',spec.value))}
  ${section('delivery_min gift_min product_delivery invoice_percent product_amount product_credit',input('valid_days','صلاحية القسيمة بعد إصدارها (يوم)',t.valid_days??30)+choices('channel','أين تستخدم القسيمة؟',[['both','طلب زبون أو من الرصيد'],['customer','طلب زبون'],['personal','من الرصيد فقط']],t.channels?.length===1?t.channels[0]:'both'))}
- ${section('gift_min product_delivery',choices('product_id','منتج الجائزة', [['','اختاري المنتج'],...(options.products??[])],t.product_id)+input('units','عدد قطع المنتج',t.units??1))}
+ ${section('gift_min product_delivery',choices('product_id','منتج الجائزة', [['','اختيار المنتج'],...(options.products??[])],t.product_id)+input('units','عدد قطع المنتج',t.units??1))}
  ${section('delivery_min gift_min',input('min_products','أدنى قيمة منتجات مدفوعة (ل.س)',t.min_products))}
  ${section('invoice_percent',input('max_invoice','أقصى قيمة فاتورة مؤهلة (ل.س)',t.max_invoice))}
  ${section('product_amount',input('min_unit','أدنى سعر لوحدة المنتج (ل.س)',t.min_unit))}
  ${section('delivery_min product_delivery',`<fieldset class="wide"><legend>محافظات التوصيل المشمولة</legend>${(options.provinces??[]).map(([id,title])=>`<label class="check-field"><input type="checkbox" name="${prefix}provinces" value="${E(id)}"${t.provinces?.includes(id)?' checked':''}><span>${E(title)}</span></label>`).join('')}</fieldset>`)}
- <p class="monthly-field-note wide">القسيمة استخدام واحد وفق شروطها؛ لا تُصرف قيمتها المتبقية نقداً. المنتج يُجهّز ويُسلّم عبر مسار الجوائز.</p></div>`;
+ <p class="monthly-field-note wide">القسيمة استخدام واحد وفق شروطها؛ لا تُصرف قيمتها المتبقية نقدًا. المنتج يُجهّز ويُسلّم عبر مسار الجوائز.</p></div>`;
 }
 export function readPrize(form,prefix='reward_'){
  const d=new FormData(form),get=k=>String(d.get(prefix+k)??'');const kind=get('kind')||'points';const number=k=>Number(latinDigits(get(k)).replaceAll(',',''));
@@ -32,17 +32,17 @@ export function changePrize(target){
  const form=target.closest('form');if(root.dataset.prizeEditor==='reward_')for(const name of ['reward_points','reward_days']){const el=form.elements[name];if(el){el.closest('label').hidden=target.value!=='points';el.required=target.value==='points';}}
 }
 export function prizeProblem(p,prefix='reward_'){
- if(!(p.kind in PRIZE_TYPES))return [prefix+'kind','اختاري نوع الجائزة.'];
+ if(!(p.kind in PRIZE_TYPES))return [prefix+'kind','يلزم اختيار نوع الجائزة.'];
  if(p.kind==='points')return null;
- if(!Number.isFinite(p.value)||p.value<=0||p.value>9999999999.99||Math.abs(p.value*100-Math.round(p.value*100))>0.0001)return [prefix+'value','أدخلي قيمة موجبة صحيحة بمنزلتين عشريتين كحد أقصى.'];
+ if(!Number.isFinite(p.value)||p.value<=0||p.value>9999999999.99||Math.abs(p.value*100-Math.round(p.value*100))>0.0001)return [prefix+'value','يلزم إدخال قيمة موجبة صحيحة بمنزلتين عشريتين كحد أقصى.'];
  if(p.kind==='cash')return null;
  const t=p.terms;
- if(!Number.isInteger(t.valid_days)||t.valid_days<1||t.valid_days>365)return [prefix+'valid_days','صلاحية القسيمة عدد أيام صحيح من ١ إلى ٣٦٥.'];
- if(['gift_min','product_delivery'].includes(p.kind)&&(!t.product_id||!Number.isInteger(t.units)||t.units<1||t.units>100))return [prefix+'product_id','اختاري منتج الجائزة وكمية صحيحة من ١ إلى ١٠٠.'];
- if(['delivery_min','product_delivery'].includes(p.kind)&&!t.provinces?.length)return [prefix+'kind','حددي محافظة واحدة على الأقل لتغطية التوصيل.'];
+ if(!Number.isInteger(t.valid_days)||t.valid_days<1||t.valid_days>365)return [prefix+'valid_days','صلاحية القسيمة عدد أيام صحيح من 1 إلى 365.'];
+ if(['gift_min','product_delivery'].includes(p.kind)&&(!t.product_id||!Number.isInteger(t.units)||t.units<1||t.units>100))return [prefix+'product_id','يلزم اختيار منتج الجائزة وكمية صحيحة من 1 إلى 100.'];
+ if(['delivery_min','product_delivery'].includes(p.kind)&&!t.provinces?.length)return [prefix+'kind','يلزم تحديد محافظة واحدة على الأقل لتغطية التوصيل.'];
  const field={delivery_min:'min_products',gift_min:'min_products',invoice_percent:'max_invoice',product_amount:'min_unit'}[p.kind];
- if(field&&(!Number.isFinite(t[field])||t[field]<=0||t[field]>9999999999.99))return [prefix+field,'حددي قيمة المنتجات المؤهلة بوضوح.'];
- if(p.kind==='invoice_percent'&&p.value>100)return [prefix+'value','نسبة الخصم لا تتجاوز ١٠٠ بالمئة.'];
+ if(field&&(!Number.isFinite(t[field])||t[field]<=0||t[field]>9999999999.99))return [prefix+field,'يلزم تحديد قيمة المنتجات المؤهلة بوضوح.'];
+ if(p.kind==='invoice_percent'&&p.value>100)return [prefix+'value','نسبة الخصم لا تتجاوز 100 بالمئة.'];
  return null;
 }
 export function prizeDescription(row,options={}){
@@ -51,6 +51,6 @@ export function prizeDescription(row,options={}){
  if(k==='cash')return `${money(v)} إلى المحفظة، مرة واحدة لكل مشاركة مكتملة.`;
  const product=(options.products??[]).find(([id])=>id===t.product_id)?.[1]??'المنتج المحدد';
  const area=(t.provinces??[]).map(id=>(options.provinces??[]).find(([key])=>key===id)?.[1]??'محافظة محددة').join('، ');
- const rule=k==='delivery_min'?`توصيل مجاني في ${area} لمنتجات مدفوعة بقيمة ${money(t.min_products)} على الأقل.`:k==='gift_min'?`هدية: ${counted(count,'قطعة')} من ${product} مع مشتريات بقيمة ${money(t.min_products)} على الأقل.`:k==='product_delivery'?`${counted(count,'قطعة')} من ${product} مع توصيل مجاني في ${area}، دون مشتريات إضافية أو تحصيل من المستلمة.`:k==='invoice_percent'?`خصم ${v}٪ من فاتورة منتجات لا تتجاوز ${money(t.max_invoice)}.`:k==='product_amount'?`خصم ${money(v)} لوحدة منتج سعرها ${money(t.min_unit)} أو أكثر.`:`تغطية حتى ${money(v)} لوحدة منتج في طلب من الرصيد؛ لا يصرف الباقي نقداً.`;
+ const rule=k==='delivery_min'?`توصيل مجاني في ${area} لمنتجات مدفوعة بقيمة ${money(t.min_products)} على الأقل.`:k==='gift_min'?`هدية: ${counted(count,'قطعة')} من ${product} مع مشتريات بقيمة ${money(t.min_products)} على الأقل.`:k==='product_delivery'?`${counted(count,'قطعة')} من ${product} مع توصيل مجاني في ${area}، دون مشتريات إضافية أو تحصيل من المستلمة.`:k==='invoice_percent'?`خصم ${v}% من فاتورة منتجات لا تتجاوز ${money(t.max_invoice)}.`:k==='product_amount'?`خصم ${money(v)} لوحدة منتج سعرها ${money(t.min_unit)} أو أكثر.`:`تغطية حتى ${money(v)} لوحدة منتج في طلب من الرصيد؛ لا يصرف الباقي نقدًا.`;
  return `${rule} الصلاحية ${span(t.valid_days,'يوم')} من الإصدار. ${t.channels?.length===2?'طلب زبون أو من الرصيد':t.channels?.[0]==='customer'?'طلب زبون':'من الرصيد فقط'}. استخدام واحد، ولا تجمع مع عروض المنتجات.`;
 }

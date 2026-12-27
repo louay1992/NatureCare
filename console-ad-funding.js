@@ -17,7 +17,7 @@ const CAMPAIGN_STATES = {
   draft: ['مسودة', 'gray'], submitted: ['بانتظار المراجعة', 'amber'],
   changes_needed: ['بانتظار تعديل المسوّقة', 'amber'], quoted: ['بانتظار قبول السعر', 'amber'],
   funded: ['محجوزة الميزانية', 'blue'], meta_review: ['قيد مراجعة Meta', 'blue'],
-  active: ['نشطة', 'green'], pause_requested: ['إيقاف مطلوب', 'amber'], paused: ['متوقفة مؤقتاً', 'amber'],
+  active: ['نشطة', 'green'], pause_requested: ['إيقاف مطلوب', 'amber'], paused: ['متوقفة مؤقتًا', 'amber'],
   stopped: ['بانتظار التسوية', 'blue'], settled: ['تمت التسوية', 'green'],
   cancelled: ['ملغاة', 'gray'], rejected: ['مرفوضة', 'red'],
 };
@@ -54,7 +54,7 @@ const ACTION_ICONS = {
   'add-account': 'plus', 'primary-account': 'check-circle', 'partner-calc': 'sliders-horizontal',
 };
 const CONFIRMATIONS = {
-  automate: 'اعتمدت الحملة للتجهيز. تابعي حالة العرض هنا.', automation_stop: 'سُجّل طلب الإيقاف. ننتظر تأكيد Meta.',
+  automate: 'اعتمدت الحملة للتجهيز. يلزم متابعة حالة العرض هنا.', automation_stop: 'سُجّل طلب الإيقاف. ننتظر تأكيد Meta.',
   page_awaiting_meta: 'تم تسجيل طلب التفويض.', page_verify: 'أصبحت الصفحة جاهزة للإعلان.',
   page_reject: 'ثُبّت رفض التفويض.', page_revoke: 'عُطّلت الصفحة في NatureCare.',
   request_changes: 'أُرسل طلب التعديل.', reject: 'ثُبّت رفض الحملة.', quote: 'أُرسل عرض السعر لصاحبة الحملة.',
@@ -78,7 +78,7 @@ const objective = (key) => ({ messages: 'استفسارات ورسائل', visit
 const stage = (value, states) => badge(...(states[value] || ['غير متاح', 'gray']));
 // A request sent with the owner's approval of the cap that waits for its identity: held once when the identity is ready.
 const campaignStage = (c) => c.hold_pending ? badge('بانتظار التفويض · الموافقة محفوظة', 'amber') : stage(c.status, CAMPAIGN_STATES);
-const percentOf = (rate) => rate == null ? null : `${N(Math.round(Number(rate) * 10000) / 100)}٪`;
+const percentOf = (rate) => rate == null ? null : `${N(Math.round(Number(rate) * 10000) / 100)}%`;
 const dateOrNone = (value) => value ? date(value) : '—';
 const displayed = (value) => value == null || value === '' ? '—' : value;
 const currency = (data, campaign) => campaign?.quote?.wallet_currency || data.settings.currency || 'ل.س';
@@ -118,9 +118,9 @@ const needsOperator = (p) => openPage(p) && (p.access_state
   ? ['manual_review', 'assignment', 'ineligible', 'funding'].includes(p.access_state)
   : p.status === 'verification' || (p.status === 'pending' && !connectedPage(p)));
 const accessLabels = {
-  checking: 'جارٍ التحقق تلقائياً', pending: 'بانتظار مسؤول الصفحة', retry: 'إعادة تحقق تلقائية',
+  checking: 'جارٍ التحقق تلقائيًا', pending: 'بانتظار مسؤول الصفحة', retry: 'إعادة تحقق تلقائية',
   unknown: 'نتيجة الإرسال غير مؤكدة', assignment: 'يلزم إسناد الصفحة', funding: 'حملة بانتظار الحجز',
-  ineligible: 'راجعي أهلية الصفحة', manual_review: 'بحاجة لمتابعة', renew: 'بانتظار تفويض المسوّقة',
+  ineligible: 'مراجعة أهلية الصفحة', manual_review: 'بحاجة لمتابعة', renew: 'بانتظار تفويض المسوّقة',
   permissions: 'صلاحيات الشركة', account: 'حساب الشركة الإعلاني',
 };
 function pageStage(p) {
@@ -211,7 +211,7 @@ function queue(data, tab, query, currentFilter, pageLimit = 40) {
   const rows = selectedRows(data, tab, query, currentFilter);
   const shown = isPages ? rows.slice(0, pageLimit) : rows;
   const notice = blocked ? `<p class="ads-status-line" role="status">${badge('إعدادات الشركة', 'amber')}
-    <span>توقّف تفعيل ${counted(blocked, 'صفحة', '', { after: true })}. راجع صلاحيات الشركة وحساب الإعلان في Meta مرة واحدة.</span>
+    <span>توقّف تفعيل ${counted(blocked, 'صفحة', '', { after: true })}. يلزم مراجعة صلاحيات الشركة وحساب الإعلان في Meta مرة واحدة.</span>
     ${currentFilter === 'company' ? '' : act('عرض الصفحات المتأثرة', 'company-pages')}</p>` : '';
   return `${notice}<section class="panel ads-queue" aria-labelledby="ads-queue-title">
     <div class="panel-head ads-queue-head"><div><h2 id="ads-queue-title">${title}</h2><p data-ads-count>${counted(rows.length, 'نتيجة')}</p></div>
@@ -219,9 +219,9 @@ function queue(data, tab, query, currentFilter, pageLimit = 40) {
         autocomplete="off" placeholder="الاسم أو رقم المرجع" value="${E(query)}"></label>
       <label class="field"><span>الحالة</span><select name="filter"><option value="">كل الحالات</option>
       ${Object.entries(isPages ? states : { ...states, hold_pending: ['بانتظار التفويض'] }).map(([v, [name]]) => `<option value="${v}"${v === currentFilter ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
-      <button type="submit" class="button secondary">${icon('magnifying-glass')} تطبيق التصفية</button></form></div>
+      <button type="submit" class="button secondary">${icon('magnifying-glass')} تطبيق الفلاتر</button></form></div>
     <div class="ads-rows">${rows.length ? shown.map((row) => isPages ? pageRow(row) : campaignRow(row, data)).join('')
-      : empty(filtering ? 'ما في نتائج لهالتصفية' : emptyLabel, filtering ? 'بدّل البحث أو اعرض كل الحالات.' : cue)}</div>
+      : empty(filtering ? 'لا نتائج مطابقة' : emptyLabel, filtering ? 'يلزم تبديل البحث أو عرض كل الحالات.' : cue)}</div>
     ${shown.length < rows.length ? act('عرض المزيد', 'more-pages') : ''}
     </section>`;
 }
@@ -231,7 +231,7 @@ function accountCard(account, primary, verifying) {
   const ready = status === 'verified';
   const label = name || 'حساب Meta';
   const action = ready && !isPrimary ? 'primary-account' : 'verify-account';
-  const actionLabel = action === 'primary-account' ? 'تعيين كرئيسي' : status === 'pending' ? 'تحقّق' : 'إعادة التحقق';
+  const actionLabel = action === 'primary-account' ? 'تعيين كرئيسي' : status === 'pending' ? 'التحقق' : 'إعادة التحقق';
   return `<article class="ads-row ads-account-row" data-ads-account-id="${E(id)}">
     <span class="round-icon ads-row-symbol" aria-hidden="true">${icon('target')}</span>
     <div class="ads-row-copy"><h3>${E(label)}</h3>
@@ -264,7 +264,7 @@ function accountsPanel({ registered, failure, waiting, verifying }) {
     ${waiting && !registered ? '<div class="ads-settings-content muted" role="status" aria-busy="true">جارٍ تحميل الحسابات الإعلانية…</div>' : ''}
     ${registered?.accounts.length ? `<div class="ads-rows">${registered.accounts.map((account) =>
       accountCard(account, registered.primary_account_id, account.account_id === verifying)).join('')}</div>` :
-      ready && !failure ? empty('ما في حسابات مضافة', 'أضيفي حساب Meta متاحاً لـ NatureCare حتى تتحققي من جاهزيته.', 'target') : ''}
+      ready && !failure ? empty('لا حسابات مضافة', 'يلزم إضافة حساب Meta متاحًا لـ NatureCare للتحقق من جاهزيته.', 'target') : ''}
     ${registered ? accountHistory(registered) : ''}</section>`;
 }
 function settingsPanel(data, accounts) {
@@ -302,7 +302,7 @@ function actionsMarkup(actions, id) {
 function pageDetail(page, data) {
   const actions = [];
   if (data.can_operate && !connectedPage(page) && openPage(page)) actions.push(['page_awaiting_meta', 'توثيق تفويض خارجي', 'secondary']);
-  if (data.can_operate && (!page.access_state || needsOperator(page)) && ['awaiting_meta', 'verification'].includes(page.status)) actions.push(['page_verify', 'تحقّق من الهوية وفعّلها', 'primary']);
+  if (data.can_operate && (!page.access_state || needsOperator(page)) && ['awaiting_meta', 'verification'].includes(page.status)) actions.push(['page_verify', 'التحقق من الهوية وتفعيلها', 'primary']);
   if (data.can_operate && ['pending', 'awaiting_meta', 'verification'].includes(page.status)) actions.push(['page_reject', 'رفض التفويض', 'danger']);
   if (data.can_operate && page.status === 'verified') actions.push(['page_revoke', 'سحب التفعيل', 'danger']);
   return `${pageStage(page)}${details([
@@ -418,7 +418,7 @@ function campaignDetail(c, data, view) {
     textField('مرات الظهور', countOrNone(report.impressions)), textField('النقرات', countOrNone(report.clicks)),
     textField('المحادثات', countOrNone(report.messages)), textField('آخر تحديث', dateOrNone(report.created_at)),
     ...(q && Number(report.spent) > Number(q.media_budget)
-      ? [longField('فرق يتطلب مراجعة', 'الإنفاق الموثّق تجاوز حد الإعلان المعتمد. راجعي الفاتورة قبل التسوية.')] : []),
+      ? [longField('فرق يتطلب مراجعة', 'الإنفاق الموثّق تجاوز حد الإعلان المعتمد. يلزم مراجعة الفاتورة قبل التسوية.')] : []),
     longField('مرجع الإثبات', report.note), linkField('مرفق الإثبات', 'فتح الإثبات', report.evidence_url),
   ])) : '';
   const attribution = c.tracking_code ? detailBlock('الطلبات المرتبطة بالحملة', details([
@@ -447,26 +447,26 @@ function campaignDetail(c, data, view) {
 }
 
 const COMMANDS = {
-  automate: ['مراجعة وتشغيل الإعلان', 'ستُنشأ الحملة متوقفة أولاً. بعد مطابقة الهوية والحساب ستبدأ تلقائياً وقد يترتب عليها إنفاق فعلي. ستُسوّى التكلفة من الحجز الحالي بعد توقف العرض واستقرار التقارير.', 'أوافق على التشغيل والإنفاق'],
-  automation_stop: ['إنهاء الإعلان والتسوية', 'سيُطلب إيقاف الحملة نهائياً. يبقى الحجز حتى تأكيد التوقف ومطابقة المصروف.', 'تأكيد الإنهاء', 'danger'],
-  page_awaiting_meta: ['تسجيل طلب التفويض', 'أرسل طلب الوصول للإعلانات في Meta قبل تسجيله هنا.', 'تسجيل الإرسال'],
-  page_verify: ['التحقق من هوية الصفحة', 'تحقّق من اختيار الصفحة في NatureCare Ads قبل تفعيلها.', 'تفعيل الصفحة'],
+  automate: ['مراجعة وتشغيل الإعلان', 'ستُنشأ الحملة متوقفة أولًا. بعد مطابقة الهوية والحساب ستبدأ تلقائيًا وقد يترتب عليها إنفاق فعلي. ستُسوّى التكلفة من الحجز الحالي بعد توقف العرض واستقرار التقارير.', 'أوافق على التشغيل والإنفاق'],
+  automation_stop: ['إنهاء الإعلان والتسوية', 'سيُطلب إيقاف الحملة نهائيًا. يبقى الحجز حتى تأكيد التوقف ومطابقة المصروف.', 'تأكيد الإنهاء', 'danger'],
+  page_awaiting_meta: ['تسجيل طلب التفويض', 'يلزم إرسال طلب الوصول للإعلانات في Meta قبل تسجيله هنا.', 'تسجيل الإرسال'],
+  page_verify: ['التحقق من هوية الصفحة', 'يلزم التحقق من اختيار الصفحة في NatureCare Ads قبل تفعيلها.', 'تفعيل الصفحة'],
   page_reject: ['رفض التفويض', 'يظهر السبب لصاحبة الطلب في صفحاتها الإعلانية.', 'رفض التفويض', 'danger'],
-  page_revoke: ['تعطيل الصفحة الإعلانية في NatureCare', 'يتعطّل استخدام الصفحة في Plus. راجعي صلاحيات الشريك في Meta لإلغائها هناك، وتحقّقي من توقف أي عرض قائم قبل التسوية.', 'تعطيل الصفحة في Plus', 'danger'],
-  request_changes: ['طلب تعديل الحملة', 'وضّح لصاحبة الحملة التعديل المطلوب لتتمكّن من إرسالها مجدداً.', 'إرسال طلب التعديل'],
+  page_revoke: ['تعطيل الصفحة الإعلانية في NatureCare', 'يتعطّل استخدام الصفحة في Plus. يلزم مراجعة صلاحيات الشريك في Meta لإلغائها هناك، والتحقق من توقف أي عرض قائم قبل التسوية.', 'تعطيل الصفحة في Plus', 'danger'],
+  request_changes: ['طلب تعديل الحملة', 'يلزم توضيح التعديل المطلوب لصاحبة الحملة لتتمكّن من إرسالها مجددًا.', 'إرسال طلب التعديل'],
   reject: ['رفض الحملة', 'سيظهر السبب في التطبيق بجانب الحملة.', 'رفض الحملة', 'danger'],
-  quote: ['عرض السعر', 'تحقّق من هوية الصفحة والمواد والوجهة. النقل إلى مرحلة الحجز يبدأ بموافقة صاحبة الرصيد.', 'إرسال عرض السعر'],
-  meta_review: ['ربط الحملة في Meta', 'أنشئي الحملة في Meta وهي متوقفة وقابلة للربط من دون إنفاق. طابقي معرّف الهوية واربطِي رقم الحملة هنا قبل تشغيلها في Meta.', 'ربط الحملة المتوقفة'],
-  activate: ['تأكيد بدء العرض', 'بعد حفظ مرجع الحملة والحجز هنا، شغّليها في Meta. ثبّتي هذا الإجراء بعد التحقق من حالة العرض وهوية الصفحة هناك.', 'تأكيد التشغيل'],
-  pause_confirm: ['تأكيد الإيقاف المؤقت', 'سجّل تأكيد Meta. يبقى الحجز قائماً إلى حين التسوية.', 'تأكيد الإيقاف'],
-  stop_confirm: ['توثيق انتهاء العرض', 'تحقّق من توقف العرض في Meta. تنتقل الحملة إلى المطابقة المالية.', 'تسجيل الانتهاء'],
-  report: ['تحديث تقرير الحملة', 'أدخل البيانات من تقرير Meta وحدّد مرجع التحقق من الإنفاق.', 'حفظ التقرير'],
+  quote: ['عرض السعر', 'يلزم التحقق من هوية الصفحة والمواد والوجهة. النقل إلى مرحلة الحجز يبدأ بموافقة صاحبة الرصيد.', 'إرسال عرض السعر'],
+  meta_review: ['ربط الحملة في Meta', 'يلزم إنشاء الحملة في Meta وهي متوقفة وقابلة للربط من دون إنفاق. يلزم مطابقة معرّف الهوية وربط رقم الحملة هنا قبل تشغيلها في Meta.', 'ربط الحملة المتوقفة'],
+  activate: ['تأكيد بدء العرض', 'بعد حفظ مرجع الحملة والحجز هنا، يلزم تشغيلها في Meta. يلزم تثبيت هذا الإجراء بعد التحقق من حالة العرض وهوية الصفحة هناك.', 'تأكيد التشغيل'],
+  pause_confirm: ['تأكيد الإيقاف المؤقت', 'يلزم تسجيل تأكيد Meta. يبقى الحجز قائمًا إلى حين التسوية.', 'تأكيد الإيقاف'],
+  stop_confirm: ['توثيق انتهاء العرض', 'يلزم التحقق من توقف العرض في Meta. تنتقل الحملة إلى المطابقة المالية.', 'تسجيل الانتهاء'],
+  report: ['تحديث تقرير الحملة', 'يلزم إدخال البيانات من تقرير Meta وتحديد مرجع التحقق من الإنفاق.', 'حفظ التقرير'],
   settle: ['مطابقة المصروف وإقفال الحجز', 'تُخصم التكلفة الموثّقة، ويعود الفرق من الحجز إلى الرصيد المتاح.', 'اعتماد التسوية'],
   settle_overrun: ['مطابقة المصروف فوق السقف', 'تتحمّل NatureCare الزيادة المثبتة على سقف الإعلان. يُحفظ المصروف الفعلي والإثبات ويُحمّل رصيد المسوّقة القيمة ضمن العرض الذي وافقت عليه.', 'اعتماد المطابقة مع فارق الشركة'],
   support_reply: ['الرد على الاستفسار', 'يصل الرد إلى صاحبة الحملة في تطبيق Plus.', 'إرسال الرد'],
   link_order: ['ربط طلب مسلَّم', 'يتحقق الخادم من تسليم الطلب ومن مطابقته لصاحبة الحملة ورمز التتبع.', 'ربط الطلب'],
   update_settings: ['ضبط سياسة التمويل', 'يحدّد التفعيل استقبال الطلبات الجديدة. تستمر تسوية الطلبات القائمة عند إيقافه.', 'اعتماد السياسة'],
-  'add-account': ['إضافة حساب إعلاني', 'اختاري حساباً متاحاً لـ NatureCare أو أدخلي معرّفه من Meta.', 'إضافة وتحقّق'],
+  'add-account': ['إضافة حساب إعلاني', 'يلزم اختيار حساب متاح لـ NatureCare أو إدخال معرّفه من Meta.', 'إضافة وتحقق'],
   'primary-account': ['تعيين الحساب الرئيسي', 'يُستخدم الحساب الجديد لعروض الأسعار الجديدة. تظل العروض السابقة والحملات محفوظة في حساباتها.', 'تأكيد التعيين'],
 };
 
@@ -510,7 +510,7 @@ function commandBody(action, subject, data) {
       textField('الصفحة', relatedPage(data, subject).label), textField('الحساب', q.meta_ad_account_id),
       textField('المنطقة', subject.region), textField('المدة بالأيام', N(subject.duration_days)),
       textField('سقف الإنفاق الإجمالي', M(q.media_budget, q.wallet_currency)),
-      textField('المحجوز شاملاً الرسوم', M(q.total, q.wallet_currency)),
+      textField('المحجوز شاملًا الرسوم', M(q.total, q.wallet_currency)),
       textField('نص الإعلان', subject.body || 'بدون نص إضافي'),
     ]) + '<label class="ads-wide-input"><input type="checkbox" name="consent" required> راجعت المادة والهدف والجمهور وأوافق على التشغيل الفعلي ضمن السقف.</label>',
     automation_stop: () => '',
@@ -525,7 +525,7 @@ function commandBody(action, subject, data) {
       { min: s.min_budget ?? 1, max: s.max_budget }) +
       cash('الرسوم (بالرصيد المالي)', 'fee', q.fee ?? '0') + cash('الضريبة (بالرصيد المالي)', 'tax', q.tax ?? '0') +
       input('عملة حساب Meta', 'currency', adCurrency, { pattern: '[A-Za-z]{3}', size: 3, direction: 'ltr',
-        readonly: Boolean(account), hint: account ? '' : 'أدخلي رمز العملة من الفوترة في Meta.' }) +
+        readonly: Boolean(account), hint: account ? '' : 'يلزم إدخال رمز العملة من الفوترة في Meta.' }) +
       input('وحدات الرصيد لكل وحدة من عملة Meta', 'fx_rate', account && adCurrency !== q.currency ? '' : q.fx_rate ?? '1',
         { type: 'number', min: '0.000001', step: 'any' }) +
       input('انتهاء العرض', 'expires_at', localDate(Date.now() + 24 * 60 * 60 * 1000), { type: 'datetime-local', hint: 'يُقرأ هذا الموعد بالتوقيت المحلي لجهازك.' }) +
@@ -561,9 +561,9 @@ function commandBody(action, subject, data) {
       cash('الميزانية الدنيا', 'min_budget', s.min_budget ?? '', { min: '0.01' }) +
       cash('الميزانية العليا', 'max_budget', s.max_budget ?? '', { min: '0.01' }) +
       quantity('المدة القصوى بالأيام', 'max_duration_days', s.max_duration_days ?? '', { min: 1, max: 90 }) +
-      `<p class="ads-wide-input ads-balance-note">التسعير الفوري: يحسب الخادم السقف من ميزانية Meta وسعر الصرف المثبت والرسوم والضريبة، وتوافق المسوّقة عليه قبل الإرسال. اتركي سعر الصرف فارغاً لإيقافه والعودة لعروض السعر اليدوية.</p>` +
-      quantity('رسوم الخدمة ٪', 'fee_percent', s.pricing?.fee_rate == null ? '' : Math.round(Number(s.pricing.fee_rate) * 10000) / 100, { min: 0, max: 100, step: '0.01' }) +
-      quantity('الضريبة ٪', 'tax_percent', s.pricing?.tax_rate == null ? '' : Math.round(Number(s.pricing.tax_rate) * 10000) / 100, { min: 0, max: 100, step: '0.01' }) +
+      `<p class="ads-wide-input ads-balance-note">التسعير الفوري: يحسب الخادم السقف من ميزانية Meta وسعر الصرف المثبت والرسوم والضريبة، وتوافق المسوّقة عليه قبل الإرسال. يمكن ترك سعر الصرف فارغًا لإيقافه والعودة لعروض السعر اليدوية.</p>` +
+      quantity('رسوم الخدمة %', 'fee_percent', s.pricing?.fee_rate == null ? '' : Math.round(Number(s.pricing.fee_rate) * 10000) / 100, { min: 0, max: 100, step: '0.01' }) +
+      quantity('الضريبة %', 'tax_percent', s.pricing?.tax_rate == null ? '' : Math.round(Number(s.pricing.tax_rate) * 10000) / 100, { min: 0, max: 100, step: '0.01' }) +
       input('عملة Meta', 'provider_currency', s.pricing?.provider_currency || 'USD', { pattern: '[A-Za-z]{3}', size: 3, direction: 'ltr' }) +
       cash(`سعر الصرف (${currency(data)} لكل وحدة)`, 'fx_rate', s.pricing?.fx_rate ?? '', { min: '0.000001', step: 'any', required: false }) +
       cash('أقل ميزانية يومية بعملة Meta', 'min_daily_budget', s.pricing?.min_daily_budget ?? 1, { min: '0.01' }) +
@@ -575,8 +575,8 @@ function commandBody(action, subject, data) {
   };
   return `${title ? `<div class="ads-wide-input ads-subject">${E(title)}</div>` : ''}
     ${['meta_review', 'activate'].includes(action) && q.meta_ad_account_id ?
-      `<p class="ads-wide-input ads-balance-note">اربطِي الحملة بحساب Meta المثبّت على العرض <strong><bdi>${E(q.meta_ad_account_id)}</bdi></strong>.</p>` : ''}
-    ${action === 'meta_review' ? `<div class="ads-wide-input ads-balance-note">${link('افتحي مدير إعلانات Meta', 'https://adsmanager.facebook.com/')}</div>` : ''}
+      `<p class="ads-wide-input ads-balance-note">ربط الحملة بحساب Meta المثبّت على العرض <strong><bdi>${E(q.meta_ad_account_id)}</bdi></strong>.</p>` : ''}
+    ${action === 'meta_review' ? `<div class="ads-wide-input ads-balance-note">${link('فتح مدير إعلانات Meta', 'https://adsmanager.facebook.com/')}</div>` : ''}
     ${(common[action] || (() => note()))()}`;
 }
 
@@ -594,7 +594,7 @@ function formPayload(form, action) {
       continue;
     }
     if (!value) {
-      if (form.elements.namedItem(key)?.required) throw new Error('أكملي الحقول المطلوبة قبل الحفظ.');
+      if (form.elements.namedItem(key)?.required) throw new Error('يلزم إكمال الحقول المطلوبة قبل الحفظ.');
       continue;
     }
     out[key] = NUMBER_FIELDS.has(key) ? Number(value) : value;
@@ -607,7 +607,7 @@ function formPayload(form, action) {
   if (out.currency) out.currency = out.currency.toUpperCase();
   if (action === 'settle_overrun') {
     out.cover_company_variance = Boolean(form.elements.cover_company_variance.checked);
-    if (!out.cover_company_variance) throw new Error('أكّدي تحميل الفرق على NatureCare قبل التسوية.');
+    if (!out.cover_company_variance) throw new Error('يلزم تأكيد تحميل الفرق على NatureCare قبل التسوية.');
   }
   if (action === 'update_settings') {
     out.enabled = Boolean(form.elements.enabled.checked);
@@ -627,13 +627,13 @@ function formPayload(form, action) {
     if (out.provider_currency) out.provider_currency = out.provider_currency.toUpperCase();
     const objectives = [...form.querySelectorAll('input[name="objective"]:checked')].map((box) => box.value);
     if (form.querySelector('input[name="objective"]')) {
-      if (!objectives.length) throw new Error('اختاري هدفاً واحداً على الأقل.');
+      if (!objectives.length) throw new Error('يلزم اختيار هدف واحد على الأقل.');
       out.objectives = objectives;
     }
     if (form.elements.namedItem('simulation')) out.simulation = Boolean(form.elements.simulation.checked);
   }
   for (const name of ['approval_url', 'evidence_url']) {
-    if (out[name] && !safeURL(out[name])) throw new Error('أدخلي رابطاً آمناً يبدأ بـ HTTPS.');
+    if (out[name] && !safeURL(out[name])) throw new Error('يلزم إدخال رابط آمن يبدأ بـ HTTPS.');
   }
   return out;
 }
@@ -650,11 +650,11 @@ function checkedAccounts(value) {
 }
 async function metaAdsRequest(backend, body) {
   const { data, error } = await backend.client.functions.invoke('ads-meta-connect', { body });
-  if (error) throw new Error(await serviceError(error, 'تعذّر الاتصال بخدمة Meta. أعد المحاولة.'));
+  if (error) throw new Error(await serviceError(error, 'تعذّر الاتصال بخدمة Meta. يمكن إعادة المحاولة.'));
   return data;
 }
 const showError = (element, error) => {
-  element.textContent = arabicError(error, 'تعذّر إكمال العملية. أعد المحاولة.');
+  element.textContent = arabicError(error, 'تعذّر إكمال العملية. يمكن إعادة المحاولة.');
   element.hidden = false;
 };
 export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = createLeaveGuard() }) {
@@ -744,7 +744,7 @@ export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = crea
     const restoreFocus = keepFocus ? captureFocus() : () => {};
     if (!data) {
       content.innerHTML = error
-        ? `<section class="panel ads-panel-message" role="alert">${empty('تعذّر فتح التمويل الإعلاني', arabicError(error,'أعيدي المحاولة.'), 'warning-circle')}
+        ? `<section class="panel ads-panel-message" role="alert">${empty('تعذّر فتح التمويل الإعلاني', arabicError(error,'يمكن إعادة المحاولة.'), 'warning-circle')}
           ${act('إعادة المحاولة', 'reload', { style: 'primary' })}</section>`
         : `<section class="ads-skeleton-wrap" aria-busy="true" aria-label="جارٍ تحميل التمويل الإعلاني">
           <div class="metrics ads-skeleton" aria-hidden="true">${Array(4).fill('<div class="metric"><i></i><i></i></div>').join('')}</div>
@@ -865,15 +865,15 @@ export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = crea
       if (!host.isConnected) return;
       if (!Array.isArray(result?.accounts)) throw new Error(result?.message || 'تعذّر جلب قائمة Meta.');
       host.innerHTML = result.accounts.length ? `<label class="field"><span>حساب متاح لدى Meta</span>
-        <select name="available_account"${working ? ' disabled' : ''}><option value="">اختاري من القائمة</option>
+        <select name="available_account"${working ? ' disabled' : ''}><option value="">الاختيار من القائمة</option>
         ${result.accounts.map((account) => `<option value="${E(account.account_id)}">${E([
           account.name || 'حساب Meta', account.account_id, account.currency,
         ].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>` :
-        '<p class="muted" role="status">لإضافة حساب، أدخلي معرّفه في الحقل أدناه.</p>';
+        '<p class="muted" role="status">لإضافة حساب، يلزم إدخال معرّفه في الحقل أدناه.</p>';
     } catch (failure) {
       if (!host.isConnected) return;
       host.innerHTML = `<div class="ads-account-picker-error">
-        <p class="muted" role="status">${E(failure.message)} يمكنكِ إدخال المعرّف.</p>
+        <p class="muted" role="status">${E(failure.message)} يمكن إدخال المعرّف.</p>
         ${act('إعادة جلب الحسابات', 'reload-available-accounts', { symbol: 'arrows-clockwise' })}</div>`;
       if (working) host.querySelector('button').disabled = true;
     }
@@ -974,11 +974,11 @@ export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = crea
     if (!alive) return;
     if (action === 'add-account') {
       const id = accountId(body.account_id);
-      if (!/^[0-9]{5,30}$/.test(id)) throw new Error('أدخلي معرّف حساب Meta بالأرقام.');
+      if (!/^[0-9]{5,30}$/.test(id)) throw new Error('يلزم إدخال معرّف حساب Meta بالأرقام.');
       rememberAccounts(await backend.rpc('ads_admin_account_action', { p_action: 'add', p_account_id: id }));
       try {
         await verifyAccount(id);
-        if (alive) setStatus('أُضيف الحساب وتم التحقق منه. يمكنكِ تعيينه رئيسياً.', 'success');
+        if (alive) setStatus('أُضيف الحساب وتم التحقق منه. يمكن تعيينه رئيسيًا.', 'success');
       } catch (failure) {
         if (alive) setStatus(`أُضيف الحساب. ${failure.message}`, 'warning');
       }
@@ -1070,7 +1070,7 @@ export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = crea
     filterValue = form.elements.filter.value;
     paint();
     const rows = selectedRows(data, tab, query, filterValue);
-    setStatus(`نتائج التصفية ${N(rows.length)}.`);
+    setStatus(`نتائج الفلاتر ${N(rows.length)}.`);
     root.querySelector('[data-ads-filter] input')?.focus({ preventScroll: true });
   });
   dialog.addEventListener('click', onClick);
@@ -1090,7 +1090,7 @@ export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = crea
     let body;
     try {
       if (command.action === 'automate' && !form.elements.namedItem('consent')?.checked) {
-        throw new Error('راجعي تفاصيل الإعلان وأكّدي الموافقة على التشغيل.');
+        throw new Error('يلزم مراجعة تفاصيل الإعلان وتأكيد الموافقة على التشغيل.');
       }
       body = formPayload(form, command.action);
       const fingerprint = JSON.stringify(body);

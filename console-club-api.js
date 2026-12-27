@@ -22,7 +22,7 @@ export function clubApi(backend) {
     read: (table) => backend.read(table),
     async upsert(table, row) {
       const response = await backend.client.from(table).upsert(row, { onConflict: "id" });
-      if (response?.error) throw arabicFailure(response.error, "تعذّر حفظ السجل. أعد المحاولة.");
+      if (response?.error) throw arabicFailure(response.error, "تعذّر حفظ السجل. يمكن إعادة المحاولة.");
       return row;
     },
     decideVoucher: (id,accept,note) => rpc("admin_marketer_reward_decision", {p_claim:id,p_accept:accept,p_note:note}),
@@ -85,8 +85,8 @@ export function clubApi(backend) {
       const contract = choices ? 2 : prizes ? 1 : null;
       try { return await rpc("admin_monthly_activity_save", { p_config: config, ...(contract ? { p_prize_contract: contract } : {}) }); }
       catch (error) {
-        if (choices && (missingFunction(error) || /عقد جائزة النشاط غير مدعوم/.test(error?.message))) throw Error("حدّثي خادم النشاط قبل حفظ المسارين. لم تُحفظ المسودة.");
-        if (prizes && missingFunction(error)) throw Error("حدّثي خادم الجوائز قبل حفظ هذا النوع من الجائزة. لم تُحفظ المسودة.");
+        if (choices && (missingFunction(error) || /عقد جائزة النشاط غير مدعوم/.test(error?.message))) throw Error("يلزم تحديث خادم النشاط قبل حفظ المسارين. لم تُحفظ المسودة.");
+        if (prizes && missingFunction(error)) throw Error("يلزم تحديث خادم الجوائز قبل حفظ هذا النوع من الجائزة. لم تُحفظ المسودة.");
         throw error;
       }
     },

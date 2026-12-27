@@ -3,7 +3,7 @@ import {escapeHTML as E,money,date} from './console-model.js';
 import {button,icon} from './console-views.js';
 
 // One return receipt, with an exact retry packet kept for this administrator's browser session.
-const DAMAGED='تعذر قراءة محاولة مرتجع محفوظة لهذا الطلب في المتصفح. الكميات المعروضة بعد التجاهل تُقرأ من الخادم وتشمل كل مرتجع سُجّل سابقاً؛ راجعها قبل الإرسال.';
+const DAMAGED='تعذّر قراءة محاولة مرتجع محفوظة لهذا الطلب في المتصفح. الكميات المعروضة بعد التجاهل تُقرأ من الخادم وتشمل كل مرتجع سُجّل سابقًا؛ يلزم مراجعتها قبل الإرسال.';
 export function personalReturnDialog({backend,order,actor,active=()=>true}){
  const d=document.getElementById('confirm'),key=`naturecare-personal-return:${actor}:${order.id}`;
  return new Promise(resolve=>{
@@ -35,12 +35,12 @@ export function personalReturnDialog({backend,order,actor,active=()=>true}){
     ${!ctx?`<p role="status">جارٍ قراءة المنتجات والكميات المتبقية…</p>${error?`<div class="form-error" role="alert">${E(error)}</div>${button('إعادة المحاولة','return-load','','secondary')}`:''}${button('إغلاق','return-close','','secondary')}`:
     step==='success'?`<section class="return-success" role="status"><span>أُعيد إلى الرصيد</span><strong class="amount">${money(ctx.receipt.amount)}</strong><p>عُكست حصص القطع المرتجعة فقط. أجرة الكابتن باقية.</p><small>إيصال <bdi>${E(ctx.receipt.id)}</bdi></small></section>${button('العودة إلى الطلب','return-done','','primary')}`:
     damaged?`<div class="form-error" role="alert">${E(DAMAGED)}</div><div class="button-row return-controls">${button('إغلاق','return-close','','secondary')}${button('تجاهل المحاولة المحفوظة','return-discard','','primary')}</div>`:
-    pending?`<div class="info-note">${icon('wallet')} توجد محاولة إرسال محفوظة لهذا الطلب. تحقّق من نتيجتها قبل إنشاء مرتجع آخر؛ سيُستخدم معرّف الإرسال نفسه.</div><p>الكميات: ${pending.p_items.map(x=>`${E(items().find(i=>i.item_id===x.item_id)?.name||'منتج')} × ${E(x.qty)}`).join('، ')}</p><p>${E(pending.p_note)}</p><div id="return-error" class="form-error" role="alert">${E(error)}</div>${controls()}`:
+    pending?`<div class="info-note">${icon('wallet')} توجد محاولة إرسال محفوظة لهذا الطلب. يلزم التحقق من نتيجتها قبل إنشاء مرتجع آخر؛ سيُستخدم معرّف الإرسال نفسه.</div><p>الكميات: ${pending.p_items.map(x=>`${E(items().find(i=>i.item_id===x.item_id)?.name||'منتج')} × ${E(x.qty)}`).join('، ')}</p><p>${E(pending.p_note)}</p><div id="return-error" class="form-error" role="alert">${E(error)}</div>${controls()}`:
     !ctx.eligible?`<p>لا توجد كميات متاحة للمرتجع في طلب مسلّم.</p>${button('إغلاق','return-close','','secondary')}`:
-    step==='select'?`<p class="muted">حدّد الكمية المرتجعة من كل منتج. تظهر الكميات المعادة سابقاً لمنع تكرارها.</p><div class="return-list">${items().map((i,n)=>`<article class="return-line"><div><b>${E(i.name)}</b><small>المطلوب ${E(i.qty)} · المرتجع سابقاً ${E(i.returned_qty)} · المتبقي ${E(i.remaining_qty)}</small><span>${money(i.unit_price)} للقطعة</span></div><label for="return-qty-${n}"><span>كمية الإرجاع</span><input id="return-qty-${n}" data-return-item="${E(i.item_id)}" aria-label="كمية إرجاع ${E(i.name)}" type="number" min="0" max="${E(i.remaining_qty)}" step="1" inputmode="numeric" value="${E(quantities[i.item_id]||0)}" ${i.remaining_qty===0?'disabled':''}></label></article>`).join('')}</div>
+    step==='select'?`<p class="muted">يلزم تحديد الكمية المرتجعة من كل منتج. تظهر الكميات المعادة سابقًا لمنع تكرارها.</p><div class="return-list">${items().map((i,n)=>`<article class="return-line"><div><b>${E(i.name)}</b><small>المطلوب ${E(i.qty)} · المرتجع سابقًا ${E(i.returned_qty)} · المتبقي ${E(i.remaining_qty)}</small><span>${money(i.unit_price)} للقطعة</span></div><label for="return-qty-${n}"><span>كمية الإرجاع</span><input id="return-qty-${n}" data-return-item="${E(i.item_id)}" aria-label="كمية إرجاع ${E(i.name)}" type="number" min="0" max="${E(i.remaining_qty)}" step="1" inputmode="numeric" value="${E(quantities[i.item_id]||0)}" ${i.remaining_qty===0?'disabled':''}></label></article>`).join('')}</div>
      ${button('إرجاع كل المتبقي','return-all','','text')}<label class="prompt-field"><span>سبب المرتجع (مطلوب)</span><textarea id="return-reason" minlength="3" maxlength="500" rows="2">${E(reason)}</textarea></label><label class="prompt-check"><input id="return-restock" type="checkbox" ${restock?'checked':''}><span>إعادة القطع المرتجعة إلى جرد مستودع البيع الأصلي</span></label>
      <div class="return-total" aria-live="polite"><span>سيُعاد إلى الرصيد</span><strong id="return-amount" class="amount">${money(amount())}</strong></div><p class="muted">أجرة التوصيل المنفّذ ${money(ctx.returns.fee_retained)} باقية للكابتن.</p><div id="return-error" class="form-error" role="alert">${E(error)}</div>${controls()}`:
-     `<div class="return-list">${selection().map(x=>{const i=items().find(i=>i.item_id===x.item_id);return `<div class="return-review-line"><span>${E(i.name)} × ${E(x.qty)}</span><b class="amount">${money(Number(i.unit_price)*x.qty)}</b></div>`;}).join('')}</div><div class="return-total"><span>إجمالي الاسترداد إلى الرصيد</span><strong class="amount">${money(amount())}</strong></div><p>${restock?'تعود هذه الكميات إلى مستودع البيع الأصلي.':'يسجّل المرتجع دون زيادة جرد المخزون.'}</p><p>تُعكس حصص هذه القطع فقط، حتى إن أصبح رصيد أحد المستفيدين سالباً. تبقى أجرة التوصيل ${money(ctx.returns.fee_retained)} للكابتن.</p><p class="note-pill admin">${E(reason)}</p><div id="return-error" class="form-error" role="alert">${E(error)}</div>${button('تعديل الاختيار','return-back','','text')}${controls()}`}
+     `<div class="return-list">${selection().map(x=>{const i=items().find(i=>i.item_id===x.item_id);return `<div class="return-review-line"><span>${E(i.name)} × ${E(x.qty)}</span><b class="amount">${money(Number(i.unit_price)*x.qty)}</b></div>`;}).join('')}</div><div class="return-total"><span>إجمالي الاسترداد إلى الرصيد</span><strong class="amount">${money(amount())}</strong></div><p>${restock?'تعود هذه الكميات إلى مستودع البيع الأصلي.':'يسجّل المرتجع دون زيادة جرد المخزون.'}</p><p>تُعكس حصص هذه القطع فقط، حتى إن أصبح رصيد أحد المستفيدين سالبًا. تبقى أجرة التوصيل ${money(ctx.returns.fee_retained)} للكابتن.</p><p class="note-pill admin">${E(reason)}</p><div id="return-error" class="form-error" role="alert">${E(error)}</div>${button('تعديل الاختيار','return-back','','text')}${controls()}`}
     </div>`;
    syncButtons();
   };
@@ -51,17 +51,17 @@ export function personalReturnDialog({backend,order,actor,active=()=>true}){
    reason=d.querySelector('#return-reason')?.value??reason;restock=d.querySelector('#return-restock')?.checked??restock;keep();
    const total=d.querySelector('#return-amount');if(total)total.textContent=money(amount());syncButtons();
   };
-  const load=async()=>{try{ctx=await backend.personalReturnContext(order.id);if(!ctx||!Array.isArray(ctx.items))throw Error('تعذر قراءة تفاصيل المرتجع.');error='';}catch(e){error=e.message;}paint();if(ctx&&!pending)d.querySelector('input:not([disabled])')?.focus();};
+  const load=async()=>{try{ctx=await backend.personalReturnContext(order.id);if(!ctx||!Array.isArray(ctx.items))throw Error('تعذّر قراءة تفاصيل المرتجع.');error='';}catch(e){error=e.message;}paint();if(ctx&&!pending)d.querySelector('input:not([disabled])')?.focus();};
   const send=async()=>{
    if(sending||!active())return;
    try{
     if(!pending)persist({p_request:crypto.randomUUID(),p_order:order.id,p_revision:ctx.revision,p_items:selection(),p_note:reason.trim(),p_restock:restock});
     sending=true;error='';paint();
     const receipt=await backend.personalReturnSubmit(pending);
-    if(!receipt?.id)throw Error('لم يصل إيصال مؤكد؛ تحقّق من المحاولة نفسها.');
+    if(!receipt?.id)throw Error('لم يصل إيصال مؤكد؛ يلزم التحقق من المحاولة نفسها.');
     forget();ctx={...ctx,receipt};step='success';
    }catch(e){
-    error=arabicError(e,'تعذر التحقق من النتيجة. أعد المحاولة نفسها.');
+    error=arabicError(e,'تعذّر التحقق من النتيجة. يمكن إعادة المحاولة نفسها.');
     if(e.definite){forget();step='select';try{ctx=await backend.personalReturnContext(order.id);}catch{/* Keep the refusal visible; next send still checks revision. */}}
    }finally{sending=false;paint();}
   };
@@ -76,9 +76,9 @@ export function personalReturnDialog({backend,order,actor,active=()=>true}){
    if(act!=='return-next')return;
    if(pending||step==='review')return void send();
    input();error='';
-   if(!selection().length)error='اختر كمية مرتجعة واحدة على الأقل.';
+   if(!selection().length)error='يلزم اختيار كمية مرتجعة واحدة على الأقل.';
    else if(items().some(i=>{const q=Number(quantities[i.item_id]||0);return !Number.isInteger(q)||q<0||q>i.remaining_qty;}))error='راجِع الكميات؛ يجب أن تكون صحيحة ولا تتجاوز المتبقي.';
-   else if(reason.trim().length<3)error='اكتب سبب المرتجع من 3 أحرف على الأقل.';
+   else if(reason.trim().length<3)error='يلزم كتابة سبب المرتجع من 3 أحرف على الأقل.';
    if(error){d.querySelector('#return-error').textContent=error;return;}
    step='review';paint();d.querySelector('[data-action="return-next"]')?.focus();
   };

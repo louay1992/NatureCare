@@ -20,11 +20,11 @@ const approval = {
   unknown: "لم يطلب",
   recipient: "تصحيح رقم المستلم",
   dispute: "اعتراض",
-  confirmed: "أكّد المنتجات والمبلغ",
+  confirmed: "تأكيد المنتجات والمبلغ",
 };
 function disputeLines(d) {
   const reasons = {
-    wrong: "طلب منتجاً مختلفاً",
+    wrong: "طلب منتجًا مختلفًا",
     unrequested: "لم يطلبه",
     quantity: "الكمية مختلفة",
   };
@@ -87,7 +87,7 @@ const events = {
   ready_schedule: "موعد مقترح",
   ready_call: "طلب اتصال",
   ready_waiting: "بانتظار الكابتن",
-  ready_later: "يحتاج وقتاً إضافياً",
+  ready_later: "يحتاج وقتًا إضافيًا",
   ...approval,
 };
 const date = longDateTime, localDay = dayKey;
@@ -151,7 +151,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
         late: "تسليم بيوم آخر",
       };
       const percent = (n, d) =>
-        d ? Math.round((1000 * n) / d) / 10 + "٪" : "—";
+        d ? Math.round((1000 * n) / d) / 10 + "%" : "—";
       const plan = data.plan || {
         enabled: false,
         tiers: [
@@ -174,7 +174,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
         .map((r) => {
           const s = r.score;
           return `<article class="ex-reward"><strong>${E(r.name)} · ${M(s.amount)}</strong>
-        <p>سُلّم ${s.delivered} من ${s.n} · ${percent(s.delivered, s.n)} · الأجور ${M(s.fees)} · شريحة ${s.rate}٪</p>
+        <p>سُلّم ${s.delivered} من ${s.n} · ${percent(s.delivered, s.n)} · الأجور ${M(s.fees)} · شريحة ${s.rate}%</p>
         ${s.overlap_cycle ? "مستثنى لوجود دورة حوافز شهرية" : r.paid ? "مدفوع · " + E(r.reference) + " · " + date(r.paid) : s.amount > 0 && data.day < data.today ? `<button data-award="${r.captain}">${r.approved ? "توثيق صرف خارجي" : "مراجعة واعتماد"}</button>` : "لا صرف متاح"}</article>`;
         })
         .join("");
@@ -185,7 +185,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
       ${cards}
       <details><summary>أسباب التأخير والاستبعاد حسب المنطقة</summary>${(data.reasons || []).map((r) => `<p>${E(names.get(r.area) || "—")} · ${reasons[r.reason] || "أخرى"} · ${r.n}</p>`).join("") || "لا أسباب مسجّلة"}</details>
       <h3>حافز اليوم نفسه · جميع المناطق</h3>
-      <p>من الشركة على الأجرة الأساسية للعادي المسلّم يوم تسجيله. يُستبعد كل طلب سبق أن كان سريعاً وأيام دورة الحوافز الشهرية. لا يتغيّر حساب الزبون ولا العهدة. يوثّق المسؤول الصرف الفعلي بعد الاعتماد.</p>
+      <p>من الشركة على الأجرة الأساسية للعادي المسلّم يوم تسجيله. يُستبعد كل طلب سبق أن كان سريعًا وأيام دورة الحوافز الشهرية. لا يتغيّر حساب الزبون ولا العهدة. يوثّق المسؤول الصرف الفعلي بعد الاعتماد.</p>
       <label>يوم الاستحقاق بتوقيت دمشق<input id="ex-reward-day" type="date" value="${data.day}" max="${data.today}"></label>
       <div class="ex-grid">${rewards || "لا طلبات لهذا اليوم"}</div>
       <details><summary>شرائح المكافأة · ${plan.enabled ? "مفعّلة" : "متوقفة"} ${plan.effective ? "من " + plan.effective : ""}</summary>
@@ -195,8 +195,8 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
            (
              t,
              i,
-           ) => `<div class="ex-grid"><label>نسبة التسليم من ٪<input type="number" step=".01" required min=".01" max="100" name="min${i}" value="${t.min}"></label>
-       <label>حافز الأجرة ٪<input type="number" step=".01" required min="0" max="100" name="rate${i}" value="${t.rate}"></label></div>`,
+           ) => `<div class="ex-grid"><label>نسبة التسليم من %<input type="number" step=".01" required min=".01" max="100" name="min${i}" value="${t.min}"></label>
+       <label>حافز الأجرة %<input type="number" step=".01" required min="0" max="100" name="rate${i}" value="${t.rate}"></label></div>`,
          )
          .join("")}
        <button class="ex-primary">حفظ سياسة الغد</button></form></details>`;
@@ -215,7 +215,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
         }));
         const enabled = form.has("enabled");
         if (await confirm("اعتماد سياسة الحافز؟",
-          enabled ? "تسري الشرائح على جميع المناطق بدءاً من الغد." : "يكون الحافز متوقفاً في جميع المناطق بدءاً من الغد، وتُحفظ الشرائح.",
+          enabled ? "تسري الشرائح على جميع المناطق بدءًا من الغد." : "يكون الحافز متوقفًا في جميع المناطق بدءًا من الغد، وتُحفظ الشرائح.",
           "اعتماد السياسة"))
           void report(body, "plan", { tiers, enabled });
       };
@@ -238,11 +238,11 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
                   required: true,
                   maxlength: 100,
                   hint: "رقم الإيصال أو الحوالة. لا يتكرر المرجع بين صرفين.",
-                  problem: "اكتب مرجع الصرف أولاً.",
-                  check: (v) => (v.length < 4 ? "اكتب 4 أحرف أو أكثر." : ""),
+                  problem: "يلزم كتابة مرجع الصرف أولًا.",
+                  check: (v) => (v.length < 4 ? "يلزم كتابة 4 أحرف أو أكثر." : ""),
                 }],
                 busy: "جارٍ التوثيق…",
-                failure: "تعذّر توثيق الصرف. قد يكون المرجع مستعملاً في صرف آخر.",
+                failure: "تعذّر توثيق الصرف. قد يكون المرجع مستعملًا في صرف آخر.",
                 run: ({ reference }) => report(body, "paid", { ...award, reference }, true),
               });
             else if (await confirm("اعتماد الحافز؟", "يُعتمد " + what + ".", "اعتماد")) void report(body, "approve", award);
@@ -273,7 +273,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
       <button id="ex-report" aria-pressed="${tab === "report"}">المؤشرات والحوافز</button>
     </div>
     <div class="ex-location">
-      <label>منطقة التوصيل<select id="ex-area">${option("", editing ? (area ? "عرض قائمة المناطق" : "اختر المنطقة") : "كل المناطق", !area)}${areas.map((a) => option(a.id, areaLabel(a), a.id === area)).join("")}</select></label>
+      <label>منطقة التوصيل<select id="ex-area">${option("", editing ? (area ? "عرض قائمة المناطق" : "اختيار المنطقة") : "كل المناطق", !area)}${areas.map((a) => option(a.id, areaLabel(a), a.id === area)).join("")}</select></label>
       <button id="ex-update">تحديث</button>
       ${snapshot && (!editing || !area) ? `<button id="ex-pause" class="${snapshot.paused ? "ex-paused" : ""}">${snapshot.paused ? "استئناف الاستقبال العام" : "إيقاف السريع في كل المناطق"}</button>` : ""}
     </div>
@@ -350,7 +350,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
       ).length;
       body.innerHTML = `<div class="ex-intro">
         <h3>${snapshot.paused ? "الاستقبال متوقّف في كل المناطق" : "المناطق المفعّلة · " + active + " من " + areas.length}</h3>
-        <p>${areas.length ? "اختر منطقة لضبط ساعات العمل وأجرة السريع. تبقى بقية المناطق كما هي." : "لا توجد مناطق توصيل فعّالة. أضف منطقة توصيل من الخريطة أولاً."}</p>
+        <p>${areas.length ? "يلزم اختيار منطقة لضبط ساعات العمل وأجرة السريع. تبقى بقية المناطق كما هي." : "لا توجد مناطق توصيل فعّالة. يلزم إضافة منطقة من خريطة التوصيل أولًا."}</p>
         ${areas.length > 1 ? `<label>البحث باسم المنطقة أو المحافظة<input type="search" id="ex-search"></label>` : ""}
         <div class="ex-area-list"></div></div>`;
       const draw = () => {
@@ -366,7 +366,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
             })
             .join("") +
           (rows.length > 12
-            ? "<p>تظهر أول 12 منطقة. اكتب جزءاً من الاسم لتضييق البحث أو اختر من القائمة الكاملة.</p>"
+            ? "<p>تظهر أول 12 منطقة. يلزم كتابة جزء من الاسم لتضييق البحث أو الاختيار من القائمة الكاملة.</p>"
             : rows.length
               ? ""
               : "لا توجد منطقة مطابقة.");
@@ -518,9 +518,9 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
     }
     drawnIds = rows.map((o) => o.id);
     const acts = (o) => !left.has(o.id);
-    const rate = (v, n) => (n ? Math.round((v / n) * 100) + "٪" : "—");
+    const rate = (v, n) => (n ? Math.round((v / n) * 100) + "%" : "—");
     const accepted = urgent.filter((o) => o.accepted);
-    const html = `<p>${tab === "queue" ? "الطلبات المفتوحة وبلاغات التسليم" : "آخر ٢٥٠ طلباً مشمولاً"} · الأوقات بتوقيت دمشق</p>
+    const html = `<p>${tab === "queue" ? "الطلبات المفتوحة وبلاغات التسليم" : "آخر 250 طلبًا مشمولًا"} · الأوقات بتوقيت دمشق</p>
    <div class="ex-toolbar"><label>حالة الطلب<select id="ex-filter">${Object.entries(
      {
        "": "الكل",
@@ -572,7 +572,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
     ${acts(o) && o.response?.door && ["moving", "late", "regular"].includes(o.phase) ? `<button data-rotate="${o.id}">السماح بطلب رمز جديد</button>` : ""}
     <button data-log="${o.id}">السجل والمراسلات</button>
     ${acts(o) && o.phase === "review" && o.approval !== "unknown" ? `<button data-ordinary="${o.id}">عرض العادي لتأكيد جديد</button>` : ""}
-    ${acts(o) && o.response?.can_settle ? `<div class="ex-settle"><label>سبب حل الاعتراض<select aria-describedby="ex-settle-${o.id}"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select></label>
+    ${acts(o) && o.response?.can_settle ? `<div class="ex-settle"><label>سبب حل الاعتراض<select aria-describedby="ex-settle-${o.id}"><option value="">اختيار سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select></label>
         <p class="ex-settle-error" id="ex-settle-${o.id}"></p>
         <p class="ex-settle-note">هذا الإجراء لا يغيّر الفاتورة.</p>
         <button class="ex-primary" data-settle="${o.id}">تم حل الاعتراض</button></div>` : ""}
@@ -613,7 +613,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
         if (!row) return;
         const done = await ask({
           title: "توثيق نتيجة المراجعة؟",
-          description: "بلاغ الاستلام على الطلب #" + row.order_no + "، إجماليه " + M(row.total) + (row.reported != null ? "، والمبلغ المبلّغ عنه " + M(row.reported) : "") + ". لا يُحسم أي مبلغ تلقائياً.",
+          description: "بلاغ الاستلام على الطلب #" + row.order_no + "، إجماليه " + M(row.total) + (row.reported != null ? "، والمبلغ المبلّغ عنه " + M(row.reported) : "") + ". لا يُحسم أي مبلغ تلقائيًا.",
           label: "توثيق النتيجة",
           fields: [{
             name: "note",
@@ -621,10 +621,10 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
             label: "نتيجة المراجعة",
             required: true,
             maxlength: 240,
-            problem: "اكتب نتيجة المراجعة أولاً.",
-            check: (v) => (v.length < 4 ? "اكتب 4 أحرف أو أكثر." : ""),
+            problem: "يلزم كتابة نتيجة المراجعة أولًا.",
+            check: (v) => (v.length < 4 ? "يلزم كتابة 4 أحرف أو أكثر." : ""),
           }],
-          failure: "تعذّر توثيق النتيجة. أعد المحاولة.",
+          failure: "تعذّر توثيق النتيجة. يمكن إعادة المحاولة.",
           run: ({ note }) => request("resolve", { order: row.id, note }, tab, area, true),
         });
         if (done) dialog.querySelector("[role=alert]").scrollIntoView({ block: "nearest" });
@@ -634,14 +634,14 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
         const reason = select.value;
         // Said beside the reason, where the eye and the focus already are, not at the top of the dialog.
         if (!reason) {
-          error.textContent = "اختر سبب الحل أولاً";
+          error.textContent = "اختيار سبب الحل أولًا";
           select.setAttribute("aria-invalid", "true");
           select.focus();
           select.addEventListener("change", () => { error.textContent = ""; select.removeAttribute("aria-invalid"); }, { once: true });
           return;
         }
         if (row?.response?.can_settle && await confirm("تأكيد حل الاعتراض",
-          "هل تواصلت مع الزبون واتفقتما على المنتجات والإجمالي " + M(row.total) + "؟ هذا الإجراء لا يغيّر الفاتورة، ويُسجَّل باسمك.",
+          "هل تم التواصل مع الزبون والاتفاق على المنتجات والإجمالي " + M(row.total) + "؟ هذا الإجراء لا يغيّر الفاتورة، ويُسجَّل باسمك.",
           "تم حل الاعتراض"))
           request("settle", {order: row.id, revision: row.revision, reason, total: row.total});
       } else if (d.phone) {
@@ -649,8 +649,8 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
         if (
           row &&
           (await confirm(
-            "توثيق تأكيد الزبون هاتفياً؟",
-            "أكّد زبون الطلب #" + row.order_no + " المنتجات والكميات والإجمالي " + M(row.total) + " شاملاً التوصيل. يُسجَّل التأكيد باسمك.",
+            "توثيق تأكيد الزبون هاتفيًا؟",
+            "تأكيد زبون الطلب #" + row.order_no + " المنتجات والكميات والإجمالي " + M(row.total) + " شاملًا التوصيل. يُسجَّل التأكيد باسمك.",
             "توثيق التأكيد",
           ))
         )
@@ -714,7 +714,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
     asked = false,
   ) {
     if (busy) {
-      if (asked) throw Error("انتظر اكتمال العملية الجارية ثم أعد المحاولة.");
+      if (asked) throw Error("يلزم انتظار اكتمال العملية الجارية ثم إعادة المحاولة.");
       return;
     }
     busy = true;
@@ -773,12 +773,12 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
       }
     } catch (e) {
       if (asked) throw e;
-      if (!snapshot) body.textContent = "اضغط تحديث لإعادة المحاولة.";
+      if (!snapshot) body.textContent = "يلزم الضغط على تحديث لإعادة المحاولة.";
       error.textContent =
         e.message ||
         (saving
           ? "تعذّر حفظ الإعدادات. بقيت تعديلاتك في النموذج."
-          : "تعذّر تحميل البيانات. حاول مجدداً.");
+          : "تعذّر تحميل البيانات. يمكن إعادة المحاولة.");
       error.scrollIntoView({ block: "nearest" });
     } finally {
       if (saving) submit.textContent = label;

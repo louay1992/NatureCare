@@ -29,7 +29,7 @@ function evidence(i){
   <span>${m.used?'محتسبة':m.exact?'الرمز مطابق':m.blank?'دون رمز':'رمز مختلف'}</span></div>
   <small>المرسل <bdi dir="ltr">${safe(m.sender)}</bdi></small>
   ${different&&m.currency==='SYP'?`<p>المبلغ المطلوب ${money(i.amount)} · المبلغ المستلم ${money(m.amount)} · الفرق ${money(Math.abs(Math.round(i.amount*100)-Math.round(m.amount*100))/100)}${i.kind==='sale'?' · لم يتطابق المبلغ مع كامل مستحق الطلب':''}</p>`:''}
-  ${usable&&['review','pending'].includes(i.status)?`<details><summary>التحقق والاعتماد</summary>${decision('approve',`<input type="hidden" name="tx" value="${safe(m.tx)}">`,different?'راجعت الفرق وأؤكد اعتماد المبلغ المستلم فعلياً '+money(m.amount):'')}</details>`:''}</section>`;
+  ${usable&&['review','pending'].includes(i.status)?`<details><summary>التحقق والاعتماد</summary>${decision('approve',`<input type="hidden" name="tx" value="${safe(m.tx)}">`,different?'راجعت الفرق وأؤكد اعتماد المبلغ المستلم فعليًا '+money(m.amount):'')}</details>`:''}</section>`;
  }).join('');
  const addresses=i.kind==='sale'?'':`<details><summary>المحفظة الشخصية · ${i.senders.length}</summary>
  ${i.senders.map(a=>`<details><summary><bdi>${safe(a.sender)}</bdi> · شخصية موثّقة</summary>
@@ -39,9 +39,9 @@ function evidence(i){
  ${i.tx||i.claim?`<span>${i.tx?'العملية':'الرقم المُبلّغ عنه'} <bdi>${safe(i.tx||i.claim)}</bdi></span>`:''}
  ${i.kind==='captain'?i.scope==='shipping'?'عهدة الشحن':'عهدة التوصيل':''}</div>
  <small>${i.paid_at?'الاعتماد '+date(i.paid_at):'نهاية المهلة '+date(i.expires_at)}</small>
- ${matches||'<p>لا توجد حوالة مطابقة بعد. لا تعتمد صورة الإيصال بمفردها.</p>'}
+ ${matches||'<p>لا توجد حوالة مطابقة بعد. صورة الإيصال وحدها لا تكفي للاعتماد.</p>'}
  ${addresses}
- ${['pending','review'].includes(i.status)?`<details><summary>رفض الطلب وتحرير الحجز</summary>${decision('reject','','راجعت أي مبالغ واردة. الرفض لا يردّ الأموال تلقائياً.')}</details>`:''}</div>`;
+ ${['pending','review'].includes(i.status)?`<details><summary>رفض الطلب وتحرير الحجز</summary>${decision('reject','','راجعت أي مبالغ واردة. الرفض لا يردّ الأموال تلقائيًا.')}</details>`:''}</div>`;
 }
 function row(i){
  const label=i.kind==='deposit'?(i.deposit_role==='supervisor'?'إيداع المشرفة':'إيداع المسوّقة'):kinds[i.kind];
@@ -59,13 +59,13 @@ function screen(d,q){
  <button data-filter="review"><small>للمراجعة</small><strong>${number(d.review)}</strong></button>
  <button data-filter="pending"><small>بانتظار الحوالة</small><strong>${number(d.pending)}</strong></button></div>
  ${(d.links||[]).map(l=>`<details class="tr-box"><summary>طلب ربط محفظة الكابتن · ${safe(l.name)} · ${date(l.requested_at)}</summary>
- <bdi dir="ltr">${safe(l.sender)}</bdi><p>تحقّق من الهوية وملكية هذا العنوان بدليل مستقل. تشابه الأسماء أو صورة الحوالة لا يكفي.</p>
+ <bdi dir="ltr">${safe(l.sender)}</bdi><p>يلزم التحقق من الهوية وملكية هذا العنوان بدليل مستقل. تشابه الأسماء أو صورة الحوالة لا يكفي.</p>
  ${['verify_wallet','decline_wallet'].map(a=>decision(a,`<input type="hidden" name="link" value="${safe(l.request_id)}">`,'راجعت الهوية وملكية العنوان ودوّنت النتيجة')).join('')}</details>`).join('')}
- <div class="tr-time">آخر قراءة بتوقيت دمشق · ${date(d.last_ok)} ${d.error?' · '+({limited:'بانتظار مهلة المزوّد',config:'راجع إعدادات الخادم',shape:'تعذّر التحقق من البيانات',timeout:'انتهت مهلة الاتصال'}[d.error]||'تعذّر الاتصال'):''}</div>
+ <div class="tr-time">آخر قراءة بتوقيت دمشق · ${date(d.last_ok)} ${d.error?' · '+({limited:'بانتظار مهلة المزوّد',config:'مراجعة إعدادات الخادم',shape:'تعذّر التحقق من البيانات',timeout:'انتهت مهلة الاتصال'}[d.error]||'تعذّر الاتصال'):''}</div>
  <section class="tr-box" data-config hidden><b>محفظة الإدارة</b> <bdi>${d.wallet?'••••'+safe(d.wallet.slice(-6)):'غير مهيّأة'}</b>
- <p>يتطلّب ما يتجاوز الحد موافقة المالك. الصفر يحوّل كل الدفعات للمراجعة. اختر سقفاً للعمليات غير الحرجة فقط.</p>
+ <p>يتطلّب ما يتجاوز الحد موافقة المالك. الصفر يحوّل كل الدفعات للمراجعة. يلزم اختيار سقف للعمليات غير الحرجة فقط.</p>
  ${decision('configure',`<label>حد الاعتماد التلقائي بالليرة<input inputmode="decimal" dir="ltr" required name="auto_limit" value="${safe(d.auto_limit)}"></label><label class="tr-line"><input type="checkbox" name="enabled" ${d.enabled?'checked':''}>متابعة الحوالات</label>`,'راجعت الحد ووجهة الاستلام')}</section>
- ${d.gap?`<details class="tr-box"><summary>انقطع تسلسل السجل منذ ${date(d.gap)} · الاعتماد التلقائي متوقف</summary>${decision('reconcile','','طابقت كشف الفترة كاملاً وراجعت الاستثناءات')}</details>`:''}
+ ${d.gap?`<details class="tr-box"><summary>انقطع تسلسل السجل منذ ${date(d.gap)} · الاعتماد التلقائي متوقف</summary>${decision('reconcile','','طابقت كشف الفترة كاملًا وراجعت الاستثناءات')}</details>`:''}
  ${issues.length?`<details class="tr-box"><summary>حوالات تحتاج إلى تتبّع · أحدث ${issues.length}</summary>${issues.map(m=>`<div class="tr-line"><bdi>#${safe(m.tx)}</bdi><b>${money(m.amount,m.currency)}</b>${date(m.happened_at)} · ${why[m.reason]||'مراجعة'}</div>`).join('')}</details>`:''}
  <form data-tr="list" class="tr-search"><input type="search" aria-label="رقم العملية أو الطلب أو رمز الدفع" name="search" value="${safe(q.search)}" placeholder="العملية، الطلب أو رمز الدفع">
  <select name="kind" aria-label="المسار"><option value="">كل المسارات</option>${options(kinds,q.kind)}</select>
@@ -95,7 +95,7 @@ export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>
   busy=true;body.inert=true;root.setAttribute('aria-busy','true');
   message(action==='list'?'جارٍ تحديث الكشف…':'جارٍ التحقق من القرار…');
   try{
-   if(!await verifyOwner())throw Error('أكّد هوية المالك للمتابعة');
+   if(!await verifyOwner())throw Error('تأكيد هوية المالك للمتابعة');
    if(!alive)return;
    const data=await backend.rpc('owner_tsa',{p_action:action,p_input:{...next,...payload}});
    if(!alive)return;
@@ -110,7 +110,7 @@ export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>
   }catch(e){
    if(!alive)return;
    const msg=String(e?.message||'');
-   message(/^[\u0600-\u06ff]/u.test(msg)?msg.slice(0,200):'لم نتمكّن من تأكيد النتيجة. حدّث الكشف قبل إعادة الإجراء.',true);
+   message(/^[\u0600-\u06ff]/u.test(msg)?msg.slice(0,200):'لم نتمكّن من تأكيد النتيجة. يلزم تحديث الكشف قبل إعادة الإجراء.',true);
    if(!body.children.length)body.innerHTML='<button data-task="retry">إعادة المحاولة</button>';
   }finally{free();busy=false;body.inert=false;root.setAttribute('aria-busy','false');}
  }
