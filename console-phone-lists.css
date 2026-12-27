@@ -1,0 +1,85 @@
+/* Lists on a phone (console-phone-lists.js): one row of search and filters, and one compact card per record.
+   Everything here is for 760 px and below; the desktop keeps its tables. */
+@media(max-width:760px){
+ /* The top bar already names the section. Without a bottom bar (a limited account) it does not, and the heading stays. */
+ html[data-nc-style] .workspace:has(.tabbar) #main .page-heading.is-phone h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ html[data-nc-style] #main .page-heading.is-phone{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:8px}
+ html[data-nc-style] #main .page-heading.is-phone>div:first-child{flex:1 1 9rem;min-width:0}
+ html[data-nc-style] #main .page-heading.is-phone .heading-actions{flex:0 1 auto;width:auto;margin:0;display:flex;flex-wrap:wrap;gap:8px}
+ html[data-nc-style] #main .page-heading.is-phone .heading-actions:empty{display:none}
+ html[data-nc-style] #main .page-heading.is-phone .heading-actions .button{width:auto;flex:none;min-height:44px}
+ /* Saving a view is a tool of the list: its icon says it here, its name stays for a reader. */
+ html[data-nc-style] #main .page-heading.is-phone .nc-save-view{width:44px;padding:0;justify-content:center}
+ html[data-nc-style] #main .page-heading.is-phone .nc-save-view span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ /* What the section is for: one line, and a press shows the rest. */
+ .page-about>summary{list-style:none;display:flex;align-items:center;gap:6px;min-height:44px;color:var(--nc-muted);font-size:14px;line-height:1.7;cursor:pointer}
+ .page-about>summary::-webkit-details-marker{display:none}
+ .page-about>summary>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .page-about>summary>.icon{flex:none;width:16px;height:16px;transition:transform .18s var(--ease-out)}
+ .page-about[open]>summary>span{white-space:normal}
+ .page-about[open]>summary>.icon{transform:rotate(180deg)}
+
+ /* Search, filters, and the section's own actions on one row. */
+ .pl-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px}
+ .pl-tools>.page-search,.pl-tools>.inventory-search,.pl-tools>form:has(input[type=search]){flex:1 1 9.5rem;min-width:0;margin:0}
+ .pl-tools>.button{min-height:44px;flex:none}
+ .pl-tools>.icon-button{width:44px;margin-inline-start:auto}
+ html[data-nc-style] #main .pl-sheet{position:static;flex:none}
+ html[data-nc-style] #main .pl-sheet>summary{min-height:44px;padding-inline:12px;font-weight:600;white-space:nowrap}
+ html[data-nc-style] #main .pl-sheet>summary>span{white-space:nowrap}
+ html[data-nc-style] #main .pl-sheet .filters-panel{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
+ .pl-sheet form{display:contents}
+ .pl-sheet .popover-panel :is(label,.field,.filter-control){min-width:0;margin:0}
+ .pl-sheet .filters-panel :is(label,.field):not(.filter-control){display:grid;gap:4px;align-content:start;font-size:13px;font-weight:600;color:var(--nc-text)}
+ html[data-nc-style] #main .pl-sheet .filters-panel :is(input:not([type=checkbox],[type=radio]),select){width:100%;min-width:0;min-height:48px;padding-block:8px;padding-inline:10px;font:inherit;font-size:16px;font-weight:400;color:var(--nc-text);background-color:var(--nc-surface);border:1px solid var(--nc-border);border-radius:10px}
+ /* The list behind it was drawn again: the sheet is still the one that rose before. */
+ .pl-sheet[data-kept][open]>.popover-panel,.pl-sheet[data-kept][open]>summary::before{animation:none}
+
+ /* The card: a title with its state, one or two lines of facts, and the figure that decides. */
+ html[data-nc-style] #main .pl-cards{padding:8px 10px 12px;gap:8px}
+ html[data-nc-style] #main .pl-card{padding:10px 14px;gap:2px;scroll-margin-block:calc(80px + var(--safe-t,0px)) calc(var(--tabbar-h) + 24px)}
+ html[data-nc-style] #main .pl-card .record-card-top{flex-wrap:nowrap;align-items:flex-start}
+ html[data-nc-style] #main .pl-card .record-card-top>:not(.record-card-title){flex:none;max-width:58%}
+ html[data-nc-style] #main .pl-card .record-card-top>.amount{font-size:16px;line-height:1.5;white-space:nowrap}
+ html[data-nc-style] #main .pl-card .record-card-title{flex:1 1 auto;min-width:0;font-size:15px;line-height:1.6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ html[data-nc-style] #main .pl-card .record-card-meta{font-size:13px;line-height:1.6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ html[data-nc-style] #main .pl-card .record-card-foot{margin-top:2px;gap:4px 10px;align-items:center}
+ html[data-nc-style] #main .pl-card .record-card-foot .amount{font-size:16px}
+ html[data-nc-style] #main details.pl-card{display:block}
+ .pl-card>summary{list-style:none;display:grid;gap:2px;cursor:pointer}
+ .pl-card>summary::-webkit-details-marker{display:none}
+ html[data-nc-style] #main details.pl-card:active{transform:none}
+ .pl-card-more{display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;color:var(--nc-accent);font-weight:600;font-size:13px}
+ .pl-card-more .icon{width:16px;height:16px;transition:transform .18s var(--ease-out)}
+ .pl-card[open] .pl-card-more .icon{transform:rotate(180deg)}
+ .pl-card-body{margin-top:8px;padding-top:8px;border-top:1px solid var(--nc-border);font-size:14px}
+ html[data-nc-style] #main .pl-card[open] :is(.record-card-title,.record-card-meta){-webkit-line-clamp:none}
+ .pl-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+ .pl-card-actions .button{min-height:44px;flex:1 1 auto}
+
+ /* A panel's head keeps its action beside the title. */
+ html[data-nc-style] #main .panel-head:has(>.icon-button){flex-wrap:nowrap;align-items:center;padding-block:8px 2px}
+ html[data-nc-style] #main .panel-head:has(>.icon-button)>div{flex:1 1 auto}
+ html[data-nc-style] #main .panel-head>.icon-button{flex:none;width:44px;height:44px}
+
+ /* Financial statement: the search folds after the choice, and an account is one line until it is opened. */
+ .finance-statement-layout{gap:10px}
+ details.finance-picker>summary,details.finance-book>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+ details.finance-picker>summary::-webkit-details-marker,details.finance-book>summary::-webkit-details-marker{display:none}
+ details.finance-picker>summary{padding:6px 14px}
+ html[data-nc-style] #main details.finance-picker>summary h2{flex:1 1 auto;min-width:0;margin:0;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+ details.finance-picker>summary small{display:block;font-size:13px;font-weight:400;color:var(--nc-muted)}
+ details.finance-book>summary>.icon{flex:none;width:16px;height:16px;transition:transform .18s var(--ease-out)}
+ details.finance-book[open]>summary>.icon,details.finance-picker[open]>summary .pl-card-more .icon{transform:rotate(180deg)}
+ details.finance-book{padding:2px 12px}
+ details.finance-book[open]{padding-bottom:10px}
+ details.finance-book>summary h3{margin:0;flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+ details.finance-book>summary>.nc-amount{font-weight:700}
+ .finance-statement .finance-books{padding:0 10px 4px;gap:6px}
+ .popover-panel .finance-export{margin:0;padding:0;border:0}
+ .popover-panel .finance-export-actions .button{flex:1 1 9rem;min-height:48px}
+ html[data-nc-style] #main .pl-card .amount.finance-in{color:var(--nc-positive)}
+ html[data-nc-style] #main .pl-card .amount.finance-out{color:var(--nc-negative)}
+ .pl-card .finance-movement-detail{min-width:0;max-width:none}
+}
+@media(max-width:760px) and (prefers-reduced-motion:reduce){.page-about>summary>.icon,.pl-card-more .icon,details.finance-book>summary>.icon{transition:none}}
