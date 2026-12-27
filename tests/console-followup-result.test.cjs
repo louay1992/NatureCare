@@ -1,0 +1,171 @@
+// The follow-up of a postponed order is a call: the console shows the customer's phone to the accounts that may see it, and
+// writes what she said on the follow-up itself (20261230033000_followup_result.sql): the appointment is confirmed, a new
+// one is agreed, or she did not answer. The rules are the ones of the captain's own functions.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const {consolePeople,at,same,id}=require('./support/console-people.cjs');
+
+test('the result of a call on a follow-up',async t=>{
+ const {db,raw,call,order,postpone}=await consolePeople();
+ const list=async(who='full',filter='postponed')=>(await call(who,'admin_followups',{p_filter:filter})).rows;
+ const result=(f,kind,args={},who='followupsWrite')=>call(who,'admin_followup_result',{p_id:f.id,p_result:kind,p_expected_version:f.version,p_request:randomUUID(),...args});
+ const stored=async f=>(await raw('select * from naturecare_private.order_followups where id=$1',[f.id]))[0];
+ const events=async f=>(await raw('select kind,data,actor_kind from naturecare_private.order_followup_events where followup_id=$1 order by id',[f.id]));
+ const history=async o=>(await raw('select status,note,by_email from order_events where order_id=$1 order by created_at,id',[o]));
+ const told=async o=>(await raw("select kind,level,title,body from notifications where audience='captain' and order_id=$1 order by created_at,id",[o]));
+ let next=0;
+ const postponed=async(hours,values)=>{const o=await order(++next);return {o,no:next,f:await postpone(o,hours,values)};};
+ try{
+  await t.test('the phone is shown to the accounts that may read orders, and to no other',async()=>{
+   const {o}=await postponed(20);
+   for(const [who,phone] of [['full','0933000001'],['both','0933000001'],['followupsRead',null],['followupsWrite',null]]){
+    const row=(await list(who)).find(r=>r.order_id===o);
+    assert.equal(row.customer_phone,phone,who);
+    // Every field the list had is still there.
+    for(const field of ['id','order_id','kind','status','due_at','deliver_from','deliver_to','confirmed','reason','note','shared_note','postpone_count','version','order_no','customer','captain','area','province','order_status','events'])
+     assert.ok(field in row,field);
+    assert.deepEqual([row.customer,row.captain,row.area,row.province,row.order_status],['هبة قاسم','سامي','المزة','دمشق','in_delivery']);
+   }
+   for(const who of ['ordersRead','catalogue','captain','marketer',null])await assert.rejects(list(who),undefined,String(who));
+  });
+
+  await t.test('only an account that may write in the deferred section records a result',async()=>{
+   const {o,f}=await postponed(20);
+   for(const who of ['followupsRead','ordersWrite','catalogue','captain','marketer',null])await assert.rejects(result(f,'confirmed',{},who),undefined,String(who));
+   assert.equal((await stored(f)).version,1);assert.equal((await history(o)).length,0);
+   for(const [who,phone] of [['full','0933000002'],['both','0933000002'],['followupsWrite',null]]){
+    const row=await result(await stored(f),'no_answer',{},who);
+    assert.equal(row.customer_phone,phone,who);
+   }
+  });
+
+  await t.test('she confirms the appointment: the follow-up, the order, its history and the captain',async()=>{
+   const {o,no,f}=await postponed(20,{p_note:'خلف الصيدلية'});
+   const row=await result(f,'confirmed',{p_note:'  تفضّل العصر  '});
+   assert.deepEqual([row.id,row.status,row.confirmed,row.outcome,row.version,row.postpone_count,row.note],[f.id,'open',true,'agreed',2,1,'خلف الصيدلية']);
+   assert.ok(same(row.due_at,f.deliver_from)&&same(row.deliver_from,f.deliver_from)&&same(row.deliver_to,f.deliver_to),'as captain_followup_outcome does');
+   const [shown]=(await call('ordersRead','admin_order_directory',{p_filters:JSON.stringify({search:String(no)})})).rows;
+   assert.deepEqual([shown.status,shown.postponed.confirmed,shown.postponed.version],['in_delivery',true,2]);
+   const last=(await events(f)).at(-1);
+   assert.deepEqual([last.kind,last.actor_kind,last.data.outcome,last.data.note],['outcome','admin','agreed','تفضّل العصر']);
+   const [line,...more]=await history(o);
+   assert.equal(more.length,0);assert.equal(line.status,'in_delivery','the order keeps its status');
+   assert.match(line.note,/^اتصال من الإدارة: تأكد الموعد .+ من \d\d:\d\d إلى .*\d\d:\d\d · تفضّل العصر$/);assert.equal(line.by_email,'cp-followupsWrite@test');
+   const [notice,...others]=await told(o);
+   assert.equal(others.length,0);assert.deepEqual([notice.kind,notice.level,notice.title],['order','info','تأكد موعد الطلب #'+no]);
+   assert.match(notice.body,/^اتصلت الإدارة بالزبون وتأكد الموعد: .+ من \d\d:\d\d إلى .*\d\d:\d\d\. تفضّل العصر$/);
+   assert.doesNotMatch(notice.title+notice.body,/هبة|0933/,'no name and no phone');
+  });
+
+  await t.test('a new appointment moves the postponement as the captain’s own function does',async()=>{
+   const {o,no,f}=await postponed(20,{p_reason:'no_answer',p_note:'خلف الصيدلية',p_shared_note:'مسافر اليوم'});
+   const from=at(44),to=at(47),row=await result(f,'rescheduled',{p_deliver_from:from,p_deliver_to:to});
+   assert.deepEqual([row.id,row.status,row.confirmed,row.outcome,row.reason,row.postpone_count,row.version,row.note,row.shared_note],[f.id,'open',true,'agreed','customer_request',2,2,'خلف الصيدلية',null]);
+   assert.ok(same(row.deliver_from,from)&&same(row.deliver_to,to)&&same(row.due_at,at(43)),'the captain is reminded an hour before');
+   assert.ok(same(row.first_due_at,f.first_due_at));
+   const last=(await events(f)).at(-1);
+   assert.deepEqual([last.kind,last.actor_kind,last.data.confirmed,last.data.reason],['changed','admin',true,'customer_request']);
+   assert.ok(same(last.data.deliver_from,from)&&same(last.data.deliver_to,to)&&same(last.data.remind_at,at(43)));
+   assert.match((await history(o)).at(-1).note,/^اتصال من الإدارة: موعد جديد .+ من \d\d:\d\d إلى .*\d\d:\d\d$/);
+   assert.equal((await told(o)).at(-1).title,'موعد جديد للطلب #'+no);
+   const notices=await raw('select body from naturecare_private.marketer_notices where order_id=$1 order by created_at,id',[o]);
+   assert.equal(notices.length,2,'the marketer hears it as she hears the captain’s');assert.match(notices[1].body,/موعد مؤكد مع الزبون.*مرات التأجيل: 2/);
+   // Soon: the reminder is the start of the window, or the time chosen.
+   const soon=await result(row,'rescheduled',{p_deliver_from:at(0.5),p_deliver_to:at(2)});assert.ok(same(soon.due_at,soon.deliver_from));
+   assert.equal(soon.escalated,true,'three times: the administration is told, as after the captain’s third');
+   assert.equal((await raw("select count(*)::int n from notifications where kind='followup_escalated' and order_id=$1",[o]))[0].n,1);
+   const chosen=await result(soon,'rescheduled',{p_deliver_from:at(30),p_deliver_to:at(30),p_remind_at:at(10)});assert.ok(same(chosen.due_at,at(10)));
+  });
+
+  await t.test('a wrong appointment is refused in the captain’s words, and nothing moves',async()=>{
+   const {o,f}=await postponed(20);
+   for(const [args,text] of [[{},/اختر موعد توصيل لاحقاً/],[{p_deliver_from:at(-1),p_deliver_to:at(2)},/اختر موعد توصيل لاحقاً/],[{p_deliver_from:at(5)},/نهاية فترة التوصيل قبل بدايتها/],
+    [{p_deliver_from:at(5),p_deliver_to:at(4)},/نهاية فترة التوصيل قبل بدايتها/],[{p_deliver_from:at(24*61),p_deliver_to:at(24*61+2)},/خلال 60 يوماً/],
+    [{p_deliver_from:at(5),p_deliver_to:at(6),p_remind_at:at(-1)},/اختر موعد تذكير لاحقاً/],[{p_deliver_from:at(5),p_deliver_to:at(6),p_remind_at:at(5.5)},/التذكير يجب أن يسبق بداية فترة التوصيل/]])
+    await assert.rejects(result(f,'rescheduled',args),e=>e.code==='PT400'&&text.test(e.message),JSON.stringify(args));
+   for(const kind of ['cancelled','',null])await assert.rejects(result(f,kind),{code:'PT400',message:'اختر نتيجة المتابعة'});
+   await assert.rejects(result(f,'confirmed',{p_note:'م'.repeat(501)}),/500/);
+   await assert.rejects(result(f,'confirmed',{p_request:null}),/معرف العملية مطلوب/);
+   assert.equal((await stored(f)).version,1);assert.equal((await history(o)).length,0);assert.equal((await told(o)).length,0);
+  });
+
+  await t.test('no answer: the next call is in an hour, never earlier than it was and never after the window opens',async()=>{
+   const {o,no,f}=await postponed(20);              // the reminder is in 19 hours
+   let row=await result(f,'no_answer',{p_note:'الهاتف مغلق'});
+   assert.deepEqual([row.outcome,row.confirmed,row.version,row.postpone_count],['no_answer',false,2,1]);assert.ok(same(row.due_at,f.due_at),'not pulled earlier');
+   assert.match((await history(o)).at(-1).note,/^اتصال من الإدارة: لم يرد الزبون · الهاتف مغلق$/);
+   const notice=(await told(o)).at(-1);assert.equal(notice.title,'لم يرد زبون الطلب #'+no);assert.match(notice.body,/^اتصلت الإدارة بالزبون ولم يرد\. الهاتف مغلق$/);
+   await raw("update naturecare_private.order_followups set due_at=now()-interval '5 minutes',notified_at=now(),notify_count=2 where id=$1",[f.id]);
+   row=await result(row,'no_answer');
+   assert.ok(Math.abs(new Date(row.due_at)-Date.now()-36e5)<60e3);const kept=await stored(f);assert.deepEqual([kept.notified_at,kept.notify_count],[null,0],'the captain is reminded again');
+   assert.ok(same((await events(f)).at(-1).data.next_due,row.due_at));
+   row=await result(row,'no_answer',{p_remind_at:at(3)});assert.ok(same(row.due_at,at(3)));
+   for(const [when,text] of [[-1,/حدد موعد الاتصال التالي/],[21,/موعد الاتصال يجب أن يسبق بداية فترة التوصيل/]])await assert.rejects(result(row,'no_answer',{p_remind_at:at(when)}),e=>e.code==='PT400'&&text.test(e.message));
+   const near=await postponed(0.5,{p_remind_at:at(0.2)});assert.ok(same((await result(near.f,'no_answer')).due_at,near.f.deliver_from));
+  });
+
+  await t.test('a window that has opened: no answer is recorded and the follow-up stays due; one that has ended needs a new appointment',async()=>{
+   const {o,f}=await postponed(20);
+   await raw("update naturecare_private.order_followups set due_at=now()-interval '2 hours',deliver_from=now()-interval '1 hour',deliver_to=now()+interval '2 hours',notified_at=now(),notify_count=2 where id=$1",[f.id]);
+   let now=await stored(f),row=await result(now,'no_answer');
+   assert.ok(same(row.due_at,now.due_at));assert.equal(row.outcome,'no_answer');assert.equal((await stored(f)).notify_count,2,'no second reminder at once: he has just been told');
+   await assert.rejects(result(row,'no_answer',{p_remind_at:at(1)}),e=>e.code==='PT400'&&/بدأت فترة التوصيل/.test(e.message));
+   row=await result(row,'confirmed');assert.equal(row.confirmed,true);
+   await raw("update naturecare_private.order_followups set deliver_to=now()-interval '10 minutes' where id=$1",[f.id]);
+   await assert.rejects(result(row,'confirmed'),e=>e.code==='PT400'&&/انتهت فترة التوصيل؛ حدد موعدًا جديدًا/.test(e.message));
+   row=await result(row,'rescheduled',{p_deliver_from:at(20),p_deliver_to:at(23)});assert.equal(row.delivery_due,false);
+   assert.equal((await list('full','overdue')).some(r=>r.order_id===o),false);
+  });
+
+  await t.test('the same request again changes nothing; an old version is refused, here and in the captain’s app',async()=>{
+   const {o,f}=await postponed(20),request=randomUUID();
+   const first=await result(f,'rescheduled',{p_deliver_from:at(44),p_deliver_to:at(47),p_request:request});
+   const again=await result(f,'rescheduled',{p_deliver_from:at(44),p_deliver_to:at(47),p_request:request});
+   assert.deepEqual(again,first);assert.equal((await history(o)).length,1);assert.equal((await told(o)).length,1);assert.equal((await stored(f)).postpone_count,2);
+   for(const version of [1,null])await assert.rejects(result(f,'confirmed',{p_expected_version:version}),{code:'PT409',message:'تغيّرت المتابعة على جهاز آخر؛ حدّث الصفحة'});
+   await assert.rejects(call('captain','captain_followup_outcome',{p_id:f.id,p_outcome:'agreed',p_expected_version:1}),/تغيّرت المتابعة على جهاز آخر/);
+   assert.equal((await call('captain','captain_followup_outcome',{p_id:f.id,p_outcome:'agreed',p_expected_version:first.version})).version,3);
+   await assert.rejects(result(first,'confirmed'),{code:'PT409'},'the captain changed it meanwhile');
+  });
+
+  await t.test('a closed follow-up or order is left alone',async()=>{
+   const {o,f}=await postponed(20);await call('captain','captain_resume_order',{p_order:o});
+   await assert.rejects(result(await stored(f),'confirmed'),{code:'PT409',message:'أُغلقت هذه المتابعة؛ حدّث الصفحة'});
+   await assert.rejects(result({id:id(999),version:1},'confirmed'),{code:'PT404',message:'المتابعة غير موجودة'});
+   const other=await postponed(20);await db.exec('set session_replication_role=replica');
+   await raw("update orders set status='delivered' where id=$1",[other.o]);await db.exec('set session_replication_role=origin');
+   await assert.rejects(result(other.f,'confirmed'),{code:'PT409',message:'حالة الطلب لا تسمح بهذا الإجراء'});
+   assert.equal((await stored(other.f)).version,1);
+  });
+
+  await t.test('a call reminder: agreement closes it, no answer moves it, a new appointment turns it into a postponement',async()=>{
+   const reminder=async()=>{const o=await order(++next,{status:'no_answer'});return {o,no:next,f:await call('captain','captain_set_call_reminder',{p_order:o,p_due:at(1),p_request:randomUUID()})};};
+   const agreed=await reminder(),closed=await result(agreed.f,'confirmed');
+   assert.deepEqual([closed.status,closed.outcome,(await stored(agreed.f)).close_reason],['done','agreed','agreed']);
+   assert.equal((await history(agreed.o)).at(-1).note,'اتصال من الإدارة: أكّد الزبون الطلب');assert.equal((await told(agreed.o)).at(-1).title,'أكّد الزبون الطلب #'+agreed.no);
+
+   const later=await reminder(),moved=await result(later.f,'no_answer',{p_remind_at:at(30)});assert.ok(same(moved.due_at,at(30)));
+   await assert.rejects(result(moved,'no_answer',{p_remind_at:at(24*31)}),/خلال 30 يوماً/);
+
+   const turned=await reminder(),made=await result(turned.f,'rescheduled',{p_deliver_from:at(20),p_deliver_to:at(22)});
+   assert.notEqual(made.id,turned.f.id);assert.deepEqual([made.kind,made.status,made.confirmed,made.postpone_count,made.version,made.reason,made.captain],['postpone','open',true,1,1,'customer_request','سامي']);
+   assert.deepEqual([(await stored(turned.f)).status,(await stored(turned.f)).close_reason],['done','postponed']);
+   assert.deepEqual((await events(made)).map(e=>[e.kind,e.actor_kind]),[['created','admin']]);
+   assert.equal((await call('captain','captain_resume_order',{p_order:turned.o})).status,'done','the captain ends it as he ends his own');
+
+   // Both at once: the reminder set after a postponement. The new appointment is the postponement's.
+   const both=await reminder(),kept=await postpone(both.o,20);
+   const second=await call('captain','captain_set_call_reminder',{p_order:both.o,p_due:at(1),p_request:randomUUID()});
+   const joined=await result(second,'rescheduled',{p_deliver_from:at(44),p_deliver_to:at(46)});
+   assert.deepEqual([joined.id,joined.postpone_count,(await stored(second)).status],[kept.id,2,'done']);
+  });
+
+  await t.test('the function is registered for the section’s writers, and nobody else is granted anything',async()=>{
+   assert.deepEqual((await raw("select rpc,section,write_required from naturecare_private.console_rpc_access where rpc in ('admin_followups','admin_followup_result') order by rpc")),
+    [{rpc:'admin_followup_result',section:'followups',write_required:true},{rpc:'admin_followups',section:'followups',write_required:false}]);
+   const grants=await raw("select p.proname,has_function_privilege('anon',p.oid,'execute') anon,has_function_privilege('authenticated',p.oid,'execute') signed from pg_proc p where p.proname in ('admin_followup_result','followup_admin_row','followup_window_text') order by 1");
+   assert.deepEqual(grants,[{proname:'admin_followup_result',anon:false,signed:true},{proname:'followup_admin_row',anon:false,signed:false},{proname:'followup_window_text',anon:false,signed:false}]);
+  });
+ }finally{await db.close();}
+});
