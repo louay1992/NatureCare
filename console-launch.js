@@ -1,6 +1,6 @@
 import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
-import {escapeHTML as E,number as N,money as M,resultTone} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,resultTone,longDateTime,counted,span} from './console-model.js';
 import {reviewCatalogue,marginPlan,transfers,normalize} from './catalogue-planning.js';
 import {decodeCover,paintCover} from './catalogue-cover.js';
 
@@ -46,14 +46,14 @@ function pricing(box,x,s,c){
 }
 function stock(box,x,s,write){
  box.innerHTML=`<h3>المخزون والتوريد</h3>
- <p>مبيعات مسلّمة بعد المرتجعات حتى أمس بتوقيت دمشق. نعتمد حتى ٣٠ يوماً، بحد أدنى ١٤ يوماً من أول بيع مرصود و٣ طلبات في الشهر. هدف التوريد يغطي مهلة ${N(s.lead)} أيام وأسبوعاً إضافياً.</p>
+ <p>مبيعات مسلّمة بعد المرتجعات حتى أمس بتوقيت دمشق. نعتمد حتى ٣٠ يوماً، بحد أدنى ١٤ يوماً من أول بيع مرصود و٣ طلبات في الشهر. هدف التوريد يغطي مهلة ${span(s.lead,'يوم')} وأسبوعاً إضافياً.</p>
  ${x.rows.map(m=>`<article><b>${E(label(s,m.wid))}</b><dl>${stat('فعلي',N(m.qty))+stat('محجوز',N(m.reserved))+stat('حرّ',N(m.free))+stat('مبيعات ٣٠ يوماً',N(m.units))}</dl>
  ${m.daily==null?'بيانات غير كافية للتنبؤ':`<dl>${stat('قطعة يومياً',m.daily.toFixed(2))+stat('نفاد متوقّع',m.date||'بعد أكثر من ١٠ سنوات')+stat('توريد قبل النقل',N(m.order))}</dl>`}
  ${m.urgent?'<b>خطر نفاد أثناء مهلة التوريد</b>':''}${m.quiet?'<b>ركود محتمل · لا مبيعات صافية منذ ٣٠ يوماً، راجع تاريخ الاستلام.</b>':''}</article>`).join('')||'<p>لا رصيد أو مبيعات مسجّلة للتوقع.</p>'}
  <h4>اقتراحات نقل قبل الشراء</h4>${transfers(x.rows).map(t=>`<p>${N(t.qty)} من ${E(label(s,t.from))} إلى ${E(label(s,t.to))}</p>`).join('')||'<p>لا يوجد فائض موثّق يقابل حاجة حالياً.</p>'}
  <p>اقتراحات فقط. راجع الصلاحية والتغطية قبل أي تحويل.</p>
  <h4>دفعات الصلاحية</h4><p>سجل تخطيطي يدوي مستقل عن الجرد. حدّث الكميات بعد البيع أو النقل. أدخل صفراً لإغلاق دفعة.</p>
- ${x.batches.map(l=>`<article>${E(label(s,l.warehouse_id))} · ${E(l.lot)} · ${N(l.qty)} قطعة · ${E(l.expires)} ${l.expires<s.today?'منتهية':x.expiring.includes(l)?'تنتهي قريباً':''}
+ ${x.batches.map(l=>`<article>${E(label(s,l.warehouse_id))} · ${E(l.lot)} · ${counted(l.qty,'قطعة')} · ${E(l.expires)} ${l.expires<s.today?'منتهية':x.expiring.includes(l)?'تنتهي قريباً':''}
  ${write?button('batch','تعديل',String(s.lots.indexOf(l))):''}</article>`).join('')||'<p>لا دفعات مسجّلة. مدة الصلاحية غير معروفة.</p>'}
  ${write?button('batch','إضافة دفعة'):''}<div data-batch></div>`;
 }
@@ -152,8 +152,8 @@ export async function launchCentre({root,read,save,edit,inspect,valid,write}){
  function list(){
   current=null;
   const rows=scope?all.filter(x=>has(x,'imported')):all;
-  root.innerHTML=`<div class="lc-actions"><h3 tabindex="-1">${N(rows.length)} منتجاً غير مؤرشف</h3>${button('reload','تحديث')}</div>
-  <p>${E(new Date(s.at).toLocaleString('ar-SY',{timeZone:'Asia/Damascus'}))} بتوقيت دمشق · مؤشرات للمراجعة، لا تنشر المنتجات.</p>
+  root.innerHTML=`<div class="lc-actions"><h3 tabindex="-1">${counted(rows.length,'منتج')} خارج الأرشيف</h3>${button('reload','تحديث')}</div>
+  <p>${longDateTime(s.at)} بتوقيت دمشق · مؤشرات للمراجعة، لا تنشر المنتجات.</p>
   <label class="lc-inline"><input type="checkbox" data-scope ${scope?'checked':''}> المنقولة فقط</label>
   <div class="lc-grid">${filters.slice(0,12).concat(filters.slice(-2)).map(([k,v])=>`<button type="button" class="lc-stat" data-lc="filter" data-ref="${k}" aria-pressed="${key===k}"><strong>${N(rows.filter(x=>has(x,k)).length)}</strong>${v}</button>`).join('')}</div>
   <h3>مدير المنتجات الذكي</h3><div class="lc-grid"><label>حالة المراجعة<select data-filter>${filters.map(([k,v])=>option(k,v+' · '+N(rows.filter(x=>has(x,k)).length))).join('')}</select></label>
@@ -166,7 +166,7 @@ export async function launchCentre({root,read,save,edit,inspect,valid,write}){
    const word=normalize(q),result=rows.filter(x=>has(x,key)&&normalize([x.p.name,x.p.category].join(' ')).includes(word));
    page=Math.min(page,Math.max(0,Math.ceil(result.length/20)-1));
    for(const b of root.querySelectorAll('.lc-stat'))b.setAttribute('aria-pressed',String(b.dataset.ref===key));
-   root.querySelector('[data-list]').innerHTML=`<p role="status">${N(result.length)} نتيجة · الأدنى تقييماً أولاً</p>${result.slice(page*20,page*20+20).map(x=>`<button class="lc-product" type="button" data-lc="detail" data-ref="${x.p.id}">${photo(x)}<span>${E(x.p.name)}<small>${E(x.issues.slice(0,2).map(i=>i.label).join(' · ')||'اجتاز الفحص')}</small></span><b dir="ltr">${N(x.score)}/100</b></button>`).join('')}
+   root.querySelector('[data-list]').innerHTML=`<p role="status">${counted(result.length,'نتيجة')} · الأدنى تقييماً أولاً</p>${result.slice(page*20,page*20+20).map(x=>`<button class="lc-product" type="button" data-lc="detail" data-ref="${x.p.id}">${photo(x)}<span>${E(x.p.name)}<small>${E(x.issues.slice(0,2).map(i=>i.label).join(' · ')||'اجتاز الفحص')}</small></span><b dir="ltr">${N(x.score)}/100</b></button>`).join('')}
    <div class="lc-actions">${page?button('prev','السابق'):''}${(page+1)*20<result.length?button('next','التالي'):''}</div>`;
   }
   render();
@@ -175,7 +175,7 @@ export async function launchCentre({root,read,save,edit,inspect,valid,write}){
   current=x;
   root.innerHTML=`<div class="lc-actions">${button('back','كل النتائج')}${write?button('edit','تعديل المنتج','basics'):''}</div>
   <h3 tabindex="-1">${E(x.p.name)} · ${N(x.score)} من ١٠٠</h3>
-  <p>${x.p.app_published?'منشور':'مسودة'} · ${x.flags.has('tiers')?'ضمن الشرائح':'السقف العادي'} · ${N(x.free)} قطعة حرّة</p>
+  <p>${x.p.app_published?'منشور':'مسودة'} · ${x.flags.has('tiers')?'ضمن الشرائح':'السقف العادي'} · ${counted(x.free,'قطعة','حرّ')}</p>
   ${x.issues.map(i=>`<article>${E(i.label)} · خصم ${N(i.weight)} ${write&&i.code!=='stock'?button('edit','مراجعة',i.tab):''}</article>`).join('')||'<p>اجتاز الفحص الآلي. تحقّق من مطابقة الصورة والمعلومات قبل النشر.</p>'}
   ${x.note?`<p>${E(x.note)}</p>`:''}${x.dupes.slice(0,6).map(d=>button('detail',d.name,d.id)).join('')}
   <div class="lc-actions">${x.first?button('inspect','مطابقة الصورة والمواصفات بالذكاء الاصطناعي')+button('studio','استوديو الصور'):''}</div>

@@ -5,7 +5,7 @@
 // Phones: status tabs, a filter sheet, cards, the record full screen with the decision under the thumb. Desktop: visible
 // filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES). Receiving a payment from a captain with
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
-import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,ago,counted} from './console-model.js';
 import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
@@ -21,7 +21,6 @@ export const KINDS={transfer:'تحويل للشركة',expense:'مصاريف ع�
 export const METHODS={cash:'نقدي',postal:'حوالة بريدية',shamcash:'شام كاش'};
 const KIND_ICON={transfer:'credit-card',expense:'file-text'};
 const SCOPES={delivery:'رصيد التوصيل',shipping:'رصيد الشحن'};
-const waited=v=>{const m=Math.max(0,(Date.now()-new Date(v).getTime())/6e4);return m<60?'منذ '+N(Math.max(1,Math.floor(m)))+' دقيقة':m<1440?'منذ '+N(Math.floor(m/60))+' ساعة':'منذ '+N(Math.floor(m/1440))+' يوم';};
 const how=r=>r.kind==='expense'?KINDS.expense:KINDS.transfer+' · '+(METHODS[r.method]||'');
 const stateBadge=r=>{const [l,t]=REQUEST_STATES[r.status]||['—','gray'];return badge(l,t);};
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
@@ -49,7 +48,7 @@ function cards(rows){
   <span class="creq-card-main"><span class="creq-kind ${E(r.kind)}">${icon(KIND_ICON[r.kind])}</span><span><span class="record-card-title">${E(r.captain||'—')}</span><span class="record-card-meta">${E(how(r))}${r.proof?' · '+icon('image')+' مرفق':''}</span></span></span>
   ${r.note?`<span class="creq-card-note">${E(r.note)}</span>`:''}
   ${r.status==='rejected'&&r.reason?`<span class="creq-card-reason">${icon('warning-circle')}<span>${E(r.reason)}</span></span>`:''}
-  <span class="record-card-foot"><b class="amount creq-amount">${E(M(r.amount))}</b><small>${E(r.status==='pending'?waited(r.created_at):date(r.decided_at||r.created_at))}</small></span>
+  <span class="record-card-foot"><b class="amount creq-amount">${E(M(r.amount))}</b><small>${E(r.status==='pending'?ago(r.created_at):date(r.decided_at||r.created_at))}</small></span>
  </button>`).join('')}</div>`;
 }
 function table(rows){
@@ -60,7 +59,7 @@ function table(rows){
   <td><span class="creq-type"><span class="creq-kind ${E(r.kind)}">${icon(KIND_ICON[r.kind])}</span><span>${E(r.kind==='expense'?KINDS.expense:METHODS[r.method]||'')}${r.proof?`<small>${icon('image')} مرفق</small>`:''}</span></span></td>
   <td><strong class="amount">${E(M(r.amount))}</strong>${r.scope==='shipping'?`<small>${E(SCOPES.shipping)}</small>`:''}</td>
   <td class="creq-note-cell">${E(r.note||'—')}${r.status==='rejected'&&r.reason?`<small class="creq-reason-line">السبب: ${E(r.reason)}</small>`:''}</td>
-  <td>${E(r.status==='pending'?waited(r.created_at):date(r.decided_at||r.created_at))}</td><td>${stateBadge(r)}</td></tr>`).join('')}</tbody></table></div>`;
+  <td>${E(r.status==='pending'?ago(r.created_at):date(r.decided_at||r.created_at))}</td><td>${stateBadge(r)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 const pager=st=>{const rows=st.result?.rows?.length||0;if(!st.offset&&rows<REQUEST_PAGE)return '';
  return `<div class="inventory-pager"><span>${N(st.offset+1)}–${N(st.offset+rows)}</span><div>
@@ -127,16 +126,16 @@ export function requestSheet(r,st={}){
 // ---- Before receiving a payment: his requests still pending ----
 export function gateSheet(name,rows,canDecide){
  const sum=rows.reduce((a,r)=>a+Number(r.amount),0);
- return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title" tabindex="-1">قبل استلام دفعة من ${E(name)}</h2><p>${N(rows.length)} طلب قيد التأكيد بقيمة ${E(M(sum))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
+ return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title" tabindex="-1">قبل استلام دفعة من ${E(name)}</h2><p>${counted(rows.length,'طلب')} قيد التأكيد بقيمة ${E(M(sum))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
  <div class="sheet-body creq-gate"><div class="creq-gate-note">${icon('warning-circle')}<p>سجّل الكابتن دفعات أو مصاريف لم تُؤكَّد بعد. ${canDecide?'اعتمدها أو ارفضها أولاً حتى لا يُحسب المبلغ نفسه مرتين، ثم تابع استلام الدفعة.':'يعتمدها من يملك صلاحية «تأكيد الدفعات والمصاريف»، ثم تُستلم الدفعة.'}</p></div>
- <div class="creq-gate-list">${rows.map(r=>`<button type="button" class="creq-other" data-action="creq-open" data-value="${E(r.id)}"><span class="creq-kind ${E(r.kind)}">${icon(KIND_ICON[r.kind])}</span><span class="grow"><b>#${E(r.request_no)} · ${E(how(r))}</b><small>${E(r.note||'')}${r.proof?' · صورة مرفقة':''} · ${E(waited(r.created_at))}</small></span><b class="amount">${E(M(r.amount))}</b>${icon('caret-left')}</button>`).join('')}</div></div>
+ <div class="creq-gate-list">${rows.map(r=>`<button type="button" class="creq-other" data-action="creq-open" data-value="${E(r.id)}"><span class="creq-kind ${E(r.kind)}">${icon(KIND_ICON[r.kind])}</span><span class="grow"><b>#${E(r.request_no)} · ${E(how(r))}</b><small>${E(r.note||'')}${r.proof?' · صورة مرفقة':''} · ${E(ago(r.created_at))}</small></span><b class="amount">${E(M(r.amount))}</b>${icon('caret-left')}</button>`).join('')}</div></div>
  <footer class="sheet-footer">${button('إغلاق','close','','secondary')}${rows[0]?button('مراجعة الأول','creq-open',rows[0].id,'primary','arrow-left'):''}</footer>`;
 }
 
 // ---- Home: a row in «يحتاج تدخلك» ----
 export function requestsHomeItem(summary){
  if(!summary?.count)return null;
- return {tone:'amber',icon:'wallet',title:N(summary.count)+' دفعة أو مصروف من الكباتن بانتظار التأكيد',text:'بقيمة '+M(summary.total)+'. لا يُستلم من الكابتن دفعة جديدة قبل البت فيها.',meta:'المسؤول: التحصيل',label:'تأكيد الدفعات',action:'creq-home',value:''};
+ return {tone:'amber',icon:'wallet',title:counted(summary.count,'طلب')+' من الكباتن بانتظار التأكيد',text:'دفعات ومصاريف بقيمة '+M(summary.total)+'. لا يُستلم من الكابتن دفعة جديدة قبل البت فيها.',meta:'المسؤول: التحصيل',label:'تأكيد الدفعات',action:'creq-home',value:''};
 }
 
 export function requestsHomePanel(summary){const item=requestsHomeItem(summary);return item?attentionRow(item):'';}

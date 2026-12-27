@@ -1,4 +1,4 @@
-import {escapeHTML as E, number as N, money, date, matches} from './console-model.js';
+import {escapeHTML as E, number as N, money, date, matches, counted} from './console-model.js';
 import {icon, badge} from './console-views.js';
 
 export const reasons = {
@@ -75,7 +75,7 @@ export function results(rows, f, more) {
   '<span><b>'+E(x.customer_name)+'</b><small>المسوّقة '+E(x.marketer_name||'—')+'</small><small>المتابعة '+E(x.owner_name||'لم تُسند')+'</small></span>'+
   '<span><b>'+E(x.product_name)+' × '+N(x.qty)+'</b><small>'+E(reasons[x.reason])+'</small></span>'+
   '<span>'+stateBadge(x)+'<small>'+dueText(x)+'</small></span>'+icon('caret-left')+'</button>').join('');
- return '<div class="ex-actions"><span role="status">'+N(matching.length)+' حالة'+(more?' من السجلات المحمّلة':'')+'</span>'+
+ return '<div class="ex-actions"><span role="status">'+counted(matching.length,'حالة')+(more?' من السجلات المحمّلة':'')+'</span>'+
   btn('مسح الفلاتر','reset','','x','text')+btn('تقرير الحالات','report','','chart-line-up')+'</div>'+
   (cards||'<p class="ex-empty">'+icon('package')+'لا توجد طلبات تبديل مطابقة.</p>')+
   (more?btn('تحميل المزيد','more','','caret-down'):'');
@@ -92,13 +92,13 @@ export function report(rows,more,options){
   }
   return '<section class="ex-block">'+title('stack',label)+'<dl>'+[...tally].sort((a,b)=>b[1]-a[1]).map(([k,n])=>line(k,N(n))).join('')+'</dl></section>';
  };
- return '<p class="ex-tip">يشمل التقرير '+N(rows.length)+' حالة مطابقة للفلاتر ضمن السجلات المحمّلة. تُجمع الأجور للحالات المنفّذة فقط.'+
+ return '<p class="ex-tip">يشمل التقرير '+counted(rows.length,'حالة','مطابق',{after:true})+' للفلاتر ضمن السجلات المحمّلة. تُجمع الأجور للحالات المنفّذة فقط.'+
   (more?' حمّل بقية السجلات من القائمة لاكتمال التقرير.':'')+'</p><div class="ex-grid"><section class="ex-block">'+title('wallet','تكلفة الزيارات')+
   '<dl>'+line('عدد العمليات المنفّذة',N(done.length))+line('إجمالي الأجور',money(total('fee')))+line('حصة المسوّقات',money(total('marketer_fee')))+
   line('حصة الشركة',money(total('fee')-total('marketer_fee')))+
   line('فروق محصّلة من الزبائن',money(done.reduce((n,x)=>n+Math.max(0,x.customer_delta),0)))+
   line('فروق مردودة للزبائن',money(done.reduce((n,x)=>n+Math.max(0,-x.customer_delta),0)))+
-  line('متوسط الوقت حتى التنفيذ',duration.length?N(duration.reduce((a,b)=>a+b,0)/duration.length)+' ساعة':'—')+'</dl></section>'+
+  line('متوسط الوقت حتى التنفيذ',duration.length?counted(duration.reduce((a,b)=>a+b,0)/duration.length,'ساعة'):'—')+'</dl></section>'+
   group('reason','الأسباب',x=>reasons[x.reason])+group('product_name','المنتجات')+group('lot','التشغيلات')+
   group('warehouse_id','المستودعات',x=>options.warehouses.find(w=>w.id===x.warehouse_id)?.name)+group('carrier_name','شركات الشحن')+'</div>';
 }
@@ -206,7 +206,7 @@ export function decision(a,x,options) {
  if(creating||review){
   if(creating)body+=
    '<div class="ex-grid">'+select('سبب التبديل','reason',[['','اختر السبب'],...reasonOptions(x.shipping)],'','required')+
-   field('الكمية من '+N(x.remaining)+' متاحة','qty',1,'type="number" step="1" min="1" max="'+Number(x.remaining)+'" required')+'</div>'+
+   field('الكمية (المتاح '+N(x.remaining)+')','qty',1,'type="number" step="1" min="1" max="'+Number(x.remaining)+'" required')+'</div>'+
    '<div data-when="photo"><label class="ex-field"><span>صورة المنتج * · حتى ٥ صور، ٦ ميغابايت لكل صورة</span>'+
    '<input type="file" multiple accept="image/jpeg,image/png,image/webp" name="photos" required></label><div class="ex-previews"></div></div>'+
    '<div data-when="defect">'+field('رقم التشغيلة (اختياري)','lot','','maxlength="80"')+'</div>'+

@@ -3,7 +3,7 @@
 // same filter. Beside it, today against yesterday at the same hour, and the period's orders by where each stands.
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
-import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,dateTime,counted,span,ago} from './console-model.js';
 import {icon,button,badge,empty,readError,panelHead,attentionRow} from './console-views.js';
 import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
 import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
@@ -11,20 +11,19 @@ import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
 
-const ago=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'منذ أقل من ساعة':h<24?'منذ '+N(Math.floor(h))+' ساعة':'منذ '+N(Math.floor(h/24))+' يوم';};
-const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return h<24?'خلال '+N(Math.max(1,Math.ceil(h)))+' ساعة':'خلال '+N(Math.ceil(h/24))+' يوم';};
+const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 export const ATTENTION={
- waiting:{icon:'package',owner:'التشغيل',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب بلا كابتن`,text:()=>'لا كابتن فعال لمنطقته أو لم يُسند بعد.'},
- stale:{icon:'clock-counter-clockwise',owner:'التشغيل',action:'عرض الطلبات المتأخرة',title:x=>`${N(x.count)} طلب متأخر`,text:()=>'مفتوح ولم تتغير حالته منذ أكثر من 24 ساعة.'},
- pricing:{icon:'wallet',owner:'التشغيل',action:'مراجعة الطلبات',title:x=>`${N(x.count)} طلب تعديل سعر بانتظار القرار`,text:x=>x.amount?`فرق مطلوب ${M(x.amount)} من الكباتن.`:'طلبها الكابتن على فاتورة مفتوحة.'},
- withdrawals:{icon:'wallet',owner:'المالية',action:'مراجعة طلبات السحب',title:x=>`${N(x.count)} طلب سحب بانتظار القرار`,text:x=>`بقيمة ${M(x.amount||0)}، محجوزة من أرصدة أصحابها.`},
- negative:{icon:'warning-circle',owner:'المالية',action:'عرض الأرصدة السالبة',title:x=>`${N(x.count)} رصيد سالب`,text:x=>`مجموعها \u200e${M(x.amount||0)}؛ تغطيها الأرباح اللاحقة.`},
- low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>`${N(x.count)} منتج منشور بمخزون منخفض`,text:x=>x.names||''},
- not_ready:{icon:'leaf',owner:'الكتالوج',action:'إصلاح المنتجات',title:x=>`${N(x.count)} منتج منشور مع نواقص`,text:x=>x.names||''},
- memberships:{icon:'users-three',owner:'مشرفات الفرق',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب انضمام بانتظار المشرفة`,text:()=>'الموافقة من حساب المشرفة؛ للمتابعة الإدارية.'},
- captain_due:{icon:'credit-card',owner:'المالية',action:'كشف الكباتن',title:x=>`${M(x.amount||0)} مستحقة على ${N(x.count)} كابتن`,text:()=>'تحصيل الكباتن مستقل عن التسليم.'},
- order_edits:{icon:'package',owner:'المسوّقة ومشرفتها',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب فيه منتجات بانتظار تسعير المسوّقة`,text:()=>'أضافها الكابتن ولا ربح محفوظاً لها. وصل إشعار للمسوّقة وتراها مشرفتها؛ يمكنك الاعتماد نيابة عنها دون ربح أو الرفض.'},
- campaigns_ending:{icon:'star-four',owner:'الكتالوج',action:'عرض المجموعات',title:x=>`${N(x.count)} حملة تنتهي ${until(x.oldest)}`,text:x=>x.names||''}
+ waiting:{icon:'package',owner:'التشغيل',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بلا كابتن`,text:()=>'لا كابتن فعال لمنطقته أو لم يُسند بعد.'},
+ stale:{icon:'clock-counter-clockwise',owner:'التشغيل',action:'عرض الطلبات المتأخرة',title:x=>counted(x.count,'طلب','متأخر'),text:()=>'مفتوح ولم تتغير حالته منذ أكثر من 24 ساعة.'},
+ pricing:{icon:'wallet',owner:'التشغيل',action:'مراجعة الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'تعديل سعر'})} بانتظار القرار`,text:x=>x.amount?`فرق مطلوب ${M(x.amount)} من الكباتن.`:'طلبها الكابتن على فاتورة مفتوحة.'},
+ withdrawals:{icon:'wallet',owner:'المالية',action:'مراجعة طلبات القبض',title:x=>`${counted(x.count,'طلب','',{of:'قبض'})} بانتظار القرار`,text:x=>`بقيمة ${M(x.amount||0)}، محجوزة من أرصدة أصحابها.`},
+ negative:{icon:'warning-circle',owner:'المالية',action:'عرض الأرصدة السالبة',title:x=>counted(x.count,'رصيد','سالب'),text:x=>`مجموعها ${M(x.amount||0)}؛ تغطيها الأرباح اللاحقة.`},
+ low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} بمخزون منخفض`,text:x=>x.names||''},
+ not_ready:{icon:'leaf',owner:'الكتالوج',action:'إصلاح المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} مع نواقص`,text:x=>x.names||''},
+ memberships:{icon:'users-three',owner:'مشرفات الفرق',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'انضمام'})} بانتظار المشرفة`,text:()=>'الموافقة من حساب المشرفة؛ للمتابعة الإدارية.'},
+ captain_due:{icon:'credit-card',owner:'المالية',action:'كشف الكباتن',title:x=>`${M(x.amount||0)} مستحقة على ${counted(x.count,'كابتن','',{after:true})}`,text:()=>'تحصيل الكباتن مستقل عن التسليم.'},
+ order_edits:{icon:'package',owner:'المسوّقة ومشرفتها',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بانتظار تسعير المسوّقة لمنتجات مضافة`,text:()=>'أضافها الكابتن ولا ربح محفوظاً لها. وصل إشعار للمسوّقة وتراها مشرفتها؛ يمكنك الاعتماد نيابة عنها دون ربح أو الرفض.'},
+ campaigns_ending:{icon:'star-four',owner:'الكتالوج',action:'عرض المجموعات',title:x=>`${counted(x.count,'حملة')} ${x.count===2?'تنتهيان':'تنتهي'} ${until(x.oldest)}`,text:x=>x.names||''}
 };
 // The supervisor app's items (admin_leadership_summary) are read by the console itself, beside the server's list.
 const LOCAL_ONLY=new Set(['gaps','limits','coverage','supervisor-escalations','supervisor-applications','team-requests','full-teams']);
@@ -67,7 +66,7 @@ function pendingInvoicesPanel(pending){
  const pager=pending.total>PENDING_INVOICE_PAGE_SIZE?`<div class="inventory-pager"><span>${N(offset+1)}–${N(Math.min(offset+PENDING_INVOICE_PAGE_SIZE,pending.total))} من ${N(pending.total)}</span><div>
   <button type="button" class="button secondary" data-action="invoice-review-page" data-value="previous"${offset<=0?' disabled':''}>السابق</button>
   <button type="button" class="button secondary" data-action="invoice-review-page" data-value="next"${offset+PENDING_INVOICE_PAGE_SIZE>=pending.total?' disabled':''}>التالي</button></div></div>`:'';
- return attentionRow({tone:'amber',icon:'list',title:N(pending.total)+' فاتورة ذاتية بانتظار اعتمادك',text:'أرسلها الكباتن لمستودعاتهم؛ لا يتغير المخزون قبل الاعتماد.',meta:'المسؤول: المستودعات',region:'بحاجة لاعتمادك',key:'pending-invoices',
+ return attentionRow({tone:'amber',icon:'list',title:counted(pending.total,'فاتورة','ذاتي')+' بانتظار اعتمادك',text:'أرسلها الكباتن لمستودعاتهم؛ لا يتغير المخزون قبل الاعتماد.',meta:'المسؤول: المستودعات',region:'بحاجة لاعتمادك',key:'pending-invoices',
   extra:`<div class="attention-subrows">${rows}</div>${pager}`});
 }
 export function paintPendingInvoices(pending){
@@ -89,7 +88,7 @@ export function syncAttention(s,{still=false}={}){
  const list=document.querySelector('[data-attention-list]');if(!list)return;
  const rows=list.querySelectorAll(WAITING_ROWS),loaded=list.dataset.loaded==='true'||Boolean(s?.loaded);
  const count=document.querySelector('[data-attention-count]');
- if(count){count.textContent=loaded?N(rows.length)+' بند':'…';count.className='badge '+(!loaded?'gray':rows.length?'amber':'green');}
+ if(count){count.textContent=loaded?counted(rows.length,'بند'):'…';count.className='badge '+(!loaded?'gray':rows.length?'amber':'green');}
  const shortcut=document.querySelector('[data-overview-count]');
  if(shortcut)shortcut.textContent=loaded?N(rows.length):'…';
  list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||!!list.querySelector('.attention-group>.attention-row'));
@@ -217,7 +216,7 @@ export function homePage(s){
 export const AUDIT_KINDS={delivery_provinces:'المحافظات',delivery_areas:'المناطق',product_categories:'الأصناف',product_media:'وسائط منتج',products:'المنتجات',commerce_settings:'إعدادات التجارة',
  sales_teams:'الفرق',team_product_margins:'نسب المشرفة',marketer_memberships:'العضويات',product_collections:'المجموعات التسويقية',product_collection_items:'منتجات المجموعات',product_relations:'المنتجات المرتبطة',
  order_marketer:'تغيير مسوّقة طلب',order_captain:'إعادة إسناد طلب',user_captain:'كابتن توصيل',user_marketer:'مسوّقة',user_supervisor:'مشرفة',user_manager:'مديرة مبيعات',user_deputy:'نائبة'};
-const VERBS={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'إزالة'};
+const VERBS={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'};
 export const blankAudit=()=>({filters:{search:'',kind:'',action:'',from:'',to:''},offset:0,result:null,loading:false,error:''});
 export function auditPage(s){
  const a=s.audit||blankAudit(),f=a.filters,res=a.result,kinds=res?.kinds||Object.keys(AUDIT_KINDS);
@@ -232,7 +231,7 @@ export function auditPage(s){
  else if(!res.rows.length)body=empty('لا توجد حركات مطابقة','غيّر الفلاتر.','','','clock-counter-clockwise');
  else{
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
-  body=`${a.error?readError(a.error,'audit-retry'):''}<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${E(new Date(r.at).toLocaleString('ar',{timeZone:'Asia/Damascus'}))}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E((r.fields||[]).join('، ')||'—')}</small></td></tr>`).join('')}</tbody></table></div>
+  body=`${a.error?readError(a.error,'audit-retry'):''}<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${dateTime(r.at)}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E((r.fields||[]).join('، ')||'—')}</small></td></tr>`).join('')}</tbody></table></div>
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
  }
  return `<section class="panel orders-panel">${panelHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية: من نفّذه، ومتى، وما الحقول التي تغيرت. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;

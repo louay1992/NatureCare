@@ -1,4 +1,4 @@
-import { escapeHTML as E, number as N } from './console-model.js';
+import { escapeHTML as E, number as N, dayKey, change } from './console-model.js';
 import {dropZone} from './console-ui.js';
 import { button, badge } from './console-views.js';
 import { sheetHead } from './console-forms.js';
@@ -8,7 +8,6 @@ import { tellForm, working } from './console-feedback.js';
 
 const bucket = 'inventory-invoices';
 const docTypes = new Set(['application/pdf','image/jpeg','image/png','image/webp']);
-const localDate = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const count = value => value==null?'—':N(value);
 
 export function editStockInvoice({sheet, show, client, backend, verify, dirty, lock, onSaved, warehouses, captains, owner, warehouse, corrects}) {
@@ -26,7 +25,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
         <div class="invoice-captain"><span>الكابتن</span><strong data-invoice-captain>—</strong></div>
         <label class="field"><span>مرجع الفاتورة</span><input name="reference" maxlength="60" required placeholder="رقم الفاتورة أو مستند الاستلام"></label>
         <label class="field"><span>مصدر البضاعة</span><input name="source" maxlength="100" value="${correcting?'تصحيح فاتورة':''}" required placeholder="المورد أو مصدر الإدخال"></label>
-        <label class="field"><span>تاريخ الاستلام</span><input name="received_on" type="date" value="${localDate()}" max="${localDate()}" required></label>
+        <label class="field"><span>تاريخ الاستلام</span><input name="received_on" type="date" value="${dayKey()}" max="${dayKey()}" required></label>
         <div class="field"><span>مرفق اختياري</span>${dropZone({name:'attachment',label:'مرفق اختياري',accept:'application/pdf,image/jpeg,image/png,image/webp',title:'اسحب صورة الفاتورة أو ملف PDF',hint:'PDF أو JPG أو PNG أو WebP',compact:true,icon:'file-text'})}</div>
         <label class="field full"><span>${correcting?'سبب التصحيح':'الملاحظة'}</span><textarea name="note" maxlength="500" ${correcting?'required':''}></textarea></label>
       </div>
@@ -159,7 +158,7 @@ export function invoiceDetails(invoice) {
     ${invoice.decision_note?`<p class="invoice-memo">سبب الرفض: ${E(invoice.decision_note)}</p>`:''}
     ${invoice.attachment_path?`<button class="button secondary" type="button" data-invoice-download>تنزيل ${E(invoice.attachment_name)}</button>`:''}
     <div class="table-scroll stock-data"><table><thead><tr><th>المنتج</th><th>فرق الكمية</th><th>قبل</th><th>${pending?'بعد الاعتماد':'بعد'}</th>${pending?'<th>المحجوز</th>':''}</tr></thead>
-    <tbody>${invoice.items.map(item=>`<tr><td>${E(item.name)}</td><td><b dir="ltr">${item.qty>0?'+':''}${N(item.qty)}</b></td>
+    <tbody>${invoice.items.map(item=>`<tr><td>${E(item.name)}</td><td><b>${change(item.qty)}</b></td>
       <td>${count(item.qty_before)}</td><td>${count(item.qty_after)}</td>${pending?`<td>${count(item.reserved)}</td>`:''}</tr>`).join('')}</tbody></table></div>
     ${pending?`<p class="caption">${warning?'يوجد بند لا يمكن اعتماده بالكميات المعروضة. راجع المحجوز والموجود.':'راجعت الأرقام؟ الاعتماد يضيف الحركة إلى المخزون.'}</p>
     <details class="invoice-reject"><summary>رفض الفاتورة</summary><form data-invoice-reject data-unsaved>

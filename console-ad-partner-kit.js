@@ -1,7 +1,7 @@
 // Shared pieces of the ads funding agency screens: badges, money in each currency's own decimals, one dialog that becomes
 // a bottom sheet on phones and keeps its fields above the keyboard, and the owner's strong-session check.
 import { createLeaveGuard } from './console-feedback.js';
-import { escapeHTML as E } from './console-model.js';
+import { escapeHTML as E,number,longDateTime } from './console-model.js';
 import { icon } from './console-views.js';
 
 const THREE = new Set(['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND']);
@@ -13,8 +13,7 @@ export function amount(value, currency) {
   if (value == null || value === '') return '—';
   const n = Number(value), places = digits(currency);
   if (!Number.isFinite(n)) return '—';
-  const text = new Intl.NumberFormat('en-US', { minimumFractionDigits: places, maximumFractionDigits: places }).format(n);
-  return `<bdi class="ap-money" dir="ltr">${E(text)} ${E(currency || '')}</bdi>`;
+  return `<bdi class="nc-amount ap-money" dir="rtl">${E(number(n, { min: places }))} ${E(currency || '')}</bdi>`;
 }
 export const tag = (label, tone = 'gray', symbol) =>
   `<span class="badge ads-badge ${E(tone)}">${symbol ? icon(symbol) : ''}<span>${E(label)}</span></span>`;
@@ -181,7 +180,7 @@ export function inviteResult(invite) {
     <p>أرسله بنفسك إلى <bdi dir="ltr">${E(invite.email)}</bdi> ممثلًا عن <strong>${E(invite.partner_name)}</strong>.
       يظهر الرابط الآن فقط؛ إن فقدته أعد إصدار الدعوة.</p>
     <label class="field"><span>رابط الدعوة</span><input data-ap-link readonly dir="ltr" value="${E(link)}"></label>
-    <p class="muted">تنتهي الصلاحية ${E(new Intl.DateTimeFormat('ar-SY', { timeZone: 'Asia/Damascus', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(invite.expires_at)))}.</p>
+    <p class="muted">تنتهي الصلاحية ${longDateTime(invite.expires_at)}.</p>
     <div class="ads-command-actions"><button type="button" class="button secondary" data-ap-close>تم</button>
       <button type="button" class="button primary" data-ap-copy data-ap-focus>${icon('copy')}<span>نسخ الرابط</span></button></div></div>`;
 }

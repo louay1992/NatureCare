@@ -3,7 +3,7 @@
 // (commerce_save_product) never carries these fields: no input here has a `name`. The server decides every limit;
 // the checks here only mirror it so a mistake is caught before the call. docs/investment/server-contract.md, 5.2.
 import {arabicError} from './console-errors.js';
-import {escapeHTML as E, number as N, date} from './console-model.js';
+import {escapeHTML as E, number as N, date, counted} from './console-model.js';
 import {icon} from './console-views.js';
 import {damascusInput, damascusTime} from './console-sales-programme.js';
 import {amount, count, note, skeleton, TEAM_POLICIES} from './console-invest-views.js';
@@ -33,14 +33,14 @@ export function termsPreview(v, {name, currency, general, warehouses = []} = {})
   const state = !v.enabled ? ['غير معروض للتمويل', 'off'] : v.paused ? ['المشاركات الجديدة موقوفة مؤقتاً', 'off'] : ['معروض للتمويل', 'on'];
   return `<div class="inv-terms-card"><header><span class="inv-gate ${state[1]}"><i></i>${state[0]}</span><b>${E(name || 'هذا المنتج')}</b></header>
    <dl class="inv-facts compact"><div><dt>كلفة القطعة</dt><dd>${ready ? amount(v.unit_cost, cur) : '<span class="inv-none">—</span>'}</dd></div><div><dt>ربح ثابت للقطعة</dt><dd>${ready ? amount(v.unit_profit, cur) : '<span class="inv-none">—</span>'}</dd></div>
-    <div><dt>حدود المشاركة</dt><dd>${pieces && whole(v.max_pieces, 1) ? `من <bdi>${N(v.min_pieces)}</bdi> إلى <bdi>${N(v.max_pieces)}</bdi> قطعة` : '<span class="inv-none">—</span>'}</dd></div><div><dt>مبيعات الفريق</dt><dd>${E(TEAM_POLICIES[effective(v.team_policy, general)] || '—')}</dd></div>
+    <div><dt>حدود المشاركة</dt><dd>${pieces && whole(v.max_pieces, 1) ? `من <bdi>${N(v.min_pieces)}</bdi> إلى ${counted(v.max_pieces, 'قطعة', '', { after: true })}` : '<span class="inv-none">—</span>'}</dd></div><div><dt>مبيعات الفريق</dt><dd>${E(TEAM_POLICIES[effective(v.team_policy, general)] || '—')}</dd></div>
     <div><dt>المستودعات</dt><dd>${E(scope || 'كل المستودعات')}</dd></div></dl>
-   ${ready && pieces ? `<p class="inv-terms-example">مثال بأدنى مشاركة: <bdi>${N(pieces)}</bdi> قطعة = أصل ${amount(pieces * v.unit_cost, cur)}، وربح ثابت ${amount(pieces * v.unit_profit, cur)} عند اكتمال بيعها وتحصيلها.</p>` : ''}
+   ${ready && pieces ? `<p class="inv-terms-example">مثال بأدنى مشاركة: ${counted(pieces, 'قطعة')} = أصل ${amount(pieces * v.unit_cost, cur)}، وربح ثابت ${amount(pieces * v.unit_profit, cur)} عند اكتمال بيعها وتحصيلها.</p>` : ''}
    <p class="inv-quiet">مبيعات المستثمِرة نفسها مستبعدة دائماً. الربح يُدفع عن كل قطعة تُباع وتُحصَّل، بلا موعد مضمون.</p></div>`;
 }
 const stat = (label, v, tone = '') => `<div class="inv-terms-stat${tone ? ' ' + tone : ''}"><span>${label}</span><strong>${count(v)}</strong></div>`;
 const versionLine = (t, cur) => `<li><div><b>الإصدار <bdi>${N(t.version)}</bdi></b><small>يسري منذ ${date(t.effective_at)}${t.created_by ? ' · ' + E(t.created_by) : ''}</small></div>
-  <span>${amount(t.unit_cost, t.currency || cur)} + ربح ${amount(t.unit_profit, t.currency || cur)} · <bdi>${N(t.min_pieces)}–${N(t.max_pieces)}</bdi> قطعة · ${E(TEAM_POLICIES[t.effective_team_policy] || '')}${t.enabled === false ? ' · غير مفعّل' : t.paused ? ' · موقوف' : ''}</span>${t.note ? `<p>${E(t.note)}</p>` : ''}</li>`;
+  <span>${amount(t.unit_cost, t.currency || cur)} + ربح ${amount(t.unit_profit, t.currency || cur)} · من ${N(t.min_pieces)} إلى ${counted(t.max_pieces, 'قطعة', '', { after: true })} · ${E(TEAM_POLICIES[t.effective_team_policy] || '')}${t.enabled === false ? ' · غير مفعّل' : t.paused ? ' · موقوف' : ''}</span>${t.note ? `<p>${E(t.note)}</p>` : ''}</li>`;
 
 export function termsPanel(m) {
   if (m.missing) return `<div class="inv-terms-missing">${icon('plant')}<div><b>قسم الاستثمار غير مثبّت على هذا الخادم بعد</b><p>تظهر شروط الاستثمار هنا بعد تطبيق تحديث قاعدة البيانات. ملف المنتج يعمل كالمعتاد.</p></div></div>`;

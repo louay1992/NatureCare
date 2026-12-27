@@ -1,4 +1,4 @@
-import {escapeHTML as E, money as M, number as N, lookup, areaReady} from './console-model.js';
+import {escapeHTML as E, money as M, lookup, areaReady, counted} from './console-model.js';
 import {badge, button, icon} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {bandList, bandRow, changeShippingBands, paintShippingBandStarts, readShippingBands} from './console-shipping.js';
@@ -123,7 +123,7 @@ function paintSummary(form, context, data, mode) {
   const terms = [mode && coverageLabel(mode), shipping && company?.name, captain?.name, amount !== '' && M(amount),
     shipping && el.officer_fee.value !== '' && 'أجر المسؤول ' + M(el.officer_fee.value),
     shipping && amount !== '' && 'على الزبون ' + M(Number(amount) + Number(el.officer_fee.value || 0))].filter(Boolean);
-  const target = context.bulk ? N(picked) + ' منطقة محددة'
+  const target = context.bulk ? counted(picked, 'منطقة', 'محدد')
     : [el.name.value.trim(), data.provinces.find(p => p.id === el.province_id.value)?.name].filter(Boolean).join(' · ');
   const summary = form.querySelector('[data-coverage-summary]');
   summary.textContent = [target, terms.join(' · ')].filter(Boolean).join(' — ');
@@ -167,7 +167,7 @@ export function updateCoverageEditor(form, context, data, changed) {
     const carrier = options.companies.find(c => c.id === company);
     form.querySelector('[data-coverage-company-details]').innerHTML = carrier && !bulk
       ? `<details class="coverage-company-details"><summary>مدد الشحن والتسوية</summary>
-         <p>الاستلام ${N(deadline?.pickup_days ?? 7)} أيام · الإرجاع ${N(deadline?.return_days ?? 14)} يوماً · تحويل الشركة ${N(carrier.remit_days)} أيام</p></details>`
+         <p>الاستلام ${counted(deadline?.pickup_days ?? 7, 'يوم')} · الإرجاع ${counted(deadline?.return_days ?? 14, 'يوم')} · تحويل الشركة ${counted(carrier.remit_days, 'يوم')}</p></details>`
       : '';
   }
   paintSummary(form, context, data, mode);

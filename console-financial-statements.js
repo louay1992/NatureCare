@@ -1,5 +1,5 @@
 import {arabicError} from './console-errors.js';
-import {escapeHTML as E, number as N} from './console-model.js';
+import {escapeHTML as E, number as N, amount, longDate, clockSeconds, counted} from './console-model.js';
 import {button, empty, icon, panelHead} from './console-views.js';
 
 export const FINANCIAL_STATEMENTS_ROUTE = 'financial-statements';
@@ -39,9 +39,7 @@ const STATUSES = {
  released:'فُك الحجز', refunded:'مسترد', partially_refunded:'مسترد جزئياً',
 };
 const DEFAULT_FILTERS = {book:'', from:'', to:'', flow:'', kind:''};
-const DAY = new Intl.DateTimeFormat('ar-SY', {timeZone:'Asia/Damascus', year:'numeric', month:'short', day:'numeric'});
-const SECOND = new Intl.DateTimeFormat('ar-SY', {timeZone:'Asia/Damascus', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
-const money = (amount, currency) => `<bdi dir="ltr">${E(N(amount))} ${E(currency)}</bdi>`;
+const money = amount;
 const option = (value, label, selected) => `<option value="${E(value)}"${value === selected ? ' selected' : ''}>${E(label)}</option>`;
 const title = kind => Object.hasOwn(KINDS, kind) ? KINDS[kind] : kind;
 const role = value => Object.hasOwn(ROLES, value) ? ROLES[value] : value;
@@ -120,7 +118,7 @@ function rowDetails(row) {
   ['الشركة الناقلة',d.carrier], ['تاريخ الاستلام',d.received_on], ['شهر الحافز',d.month], ['تاريخ دفع الحافز',d.paid_on],
   ['الدور وقت القيد',row.role ? role(row.role) : null], ['المنفّذ',row.actor],
   ['الحالة الحالية',d.state || (d.status ? (STATUSES[d.status] || d.status) : null)],
-  ['الوقت المسجّل بالثانية',SECOND.format(new Date(row.at))],
+  ['الوقت المسجّل بالثانية',clockSeconds(row.at)],
  ];
  return `<dl>${facts.filter(([,value]) => value != null && value !== '').map(([label,value]) =>
   `<div><dt>${E(label)}</dt><dd><bdi>${E(value)}</bdi></dd></div>`).join('')}
@@ -146,7 +144,7 @@ function movementTable(rows, offset) {
     const source = ['backfill','reconstructed'].includes(row.detail?.source) ? 'سجل مُعاد بناؤه' : '';
     return `<tr data-finance-row role="row">
      <td class="finance-row-number" role="cell">${N(offset + index + 1)}</td>
-     <td role="cell"><time datetime="${E(row.at)}">${E(DAY.format(date))}<small><bdi dir="ltr">${E(SECOND.format(date))}</bdi></small></time></td>
+     <td role="cell"><time datetime="${E(row.at)}">${longDate(date)}<small>${clockSeconds(date)}</small></time></td>
      <th class="finance-description" scope="row" role="rowheader"><span>${E(telecom?.title || title(row.kind))}</span>
       ${telecom ? `<small>${E(telecom.movement)} · ${E(telecom.state)} · <bdi dir="ltr">${E(telecom.phone)}</bdi></small>` : ''}
       ${row.flow === 'reservation' ? `<small>أثر الحجز ${money(row.amount,row.currency)}</small>` : ''}
@@ -256,7 +254,7 @@ export function financialStatementsController({backend}) {
     const buffer = await excelReport('statement',report,labels);
     if (request !== exportRequest) return;
     exports.downloadFinancialWorkbook(buffer,report);
-    model.exportMessage = `تم تجهيز Excel · ${N(report.total)} حركة مطابقة.`;
+    model.exportMessage = `تم تجهيز Excel · ${counted(report.total,'حركة','مطابق',{after:true})}.`;
    } else {
     if (printWindow.closed) throw Error('أُغلقت نافذة الكشف. أعد تصدير PDF.');
     await printReady;
@@ -267,7 +265,7 @@ export function financialStatementsController({backend}) {
     if (request !== exportRequest || printWindow.closed) return;
     const print = () => {printWindow.focus();printWindow.print();};
     pendingPrintWindow = null;
-    model.exportMessage = `تم تجهيز ${N(report.total)} حركة. اختر «حفظ بتنسيق PDF» في نافذة الطباعة.`;
+    model.exportMessage = `تم تجهيز ${counted(report.total,'حركة','',{after:true})}. اختر «حفظ بتنسيق PDF» في نافذة الطباعة.`;
     model.exportBusy = false;
     paint();
     print();

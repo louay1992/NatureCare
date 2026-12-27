@@ -29,7 +29,7 @@ dialog{color:var(--ink);border:1px solid var(--line);background:var(--surface);f
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.product-image:hover>img{transform:none}}
 
 /* Operational captions stay readable, including Arabic at laptop density. */
-.metric strong{direction:ltr;unicode-bidi:isolate;text-align:right}.nav-item{font-size:14px}.metric-top,.metric small,.panel-head p,.attention-row p,.journey-step,.table-caption,.product-content>small,.product-pricing>small,.product-meta,.area-row p,.team-details small,.team-bottom,.activity-row p{font-size:11px;color:#62705e}.attention-row h3,td b,.record-link b,.quick-card b{font-size:13px}.page-heading p,.catalogue-stats{font-size:13px}thead,td small{font-size:11px}small,.caption{color:#62705e}.metric small{margin-top:4px}.art-caption{color:#c2d3b4}.table-scroll td{font-size:13px}.quick-card small{font-size:11px}.program-steps p{font-size:13px}.journey-panel>.info-note{font-size:11px}.metric-top{color:#62705e}
+.metric strong{unicode-bidi:isolate}.nav-item{font-size:14px}.metric-top,.metric small,.panel-head p,.attention-row p,.journey-step,.table-caption,.product-content>small,.product-pricing>small,.product-meta,.area-row p,.team-details small,.team-bottom,.activity-row p{font-size:11px;color:#62705e}.attention-row h3,td b,.record-link b,.quick-card b{font-size:13px}.page-heading p,.catalogue-stats{font-size:13px}thead,td small{font-size:11px}small,.caption{color:#62705e}.metric small{margin-top:4px}.art-caption{color:#c2d3b4}.table-scroll td{font-size:13px}.quick-card small{font-size:11px}.program-steps p{font-size:13px}.journey-panel>.info-note{font-size:11px}.metric-top{color:#62705e}
 @media(max-width:760px){.metric-top,.metric small{font-size:11px}.attention-row p{font-size:11px}.attention-row h3{font-size:13px}.product-meta{font-size:10px}.product-pricing>small{font-size:10px}.product-content>small{font-size:11px}.area-row p{font-size:11px}.page-heading p{font-size:12px}.nav-item{font-size:14px}}
 
 html{overflow-x:clip}.order-cards{display:none}
@@ -250,7 +250,7 @@ html{overflow-x:clip}.order-cards{display:none}
 /* Pickup history keeps the reference, status and amount readable on a phone. */
 .pickup-row{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;gap:16px;align-items:center}
 .pickup-row>.grow{min-width:0;overflow-wrap:anywhere}
-.pickup-row>.amount{white-space:nowrap}
+.pickup-row>.amount,.nc-amount{white-space:nowrap}
 @media(max-width:640px){
  .pickup-row{grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
  .pickup-row>.round-icon{grid-column:1;grid-row:1}
@@ -300,7 +300,6 @@ tr[data-ops-followup]{cursor:pointer}
 .ops-after{color:#396548;font-weight:700}
 .ops-amount{display:grid;text-align:end;white-space:nowrap}
 .ops-amount small{font-size:11px}
-.ops-sign{display:inline-block;width:14px;text-align:center;color:var(--muted);font-family:Arial,sans-serif}
 .ops-review-note{margin:16px 0 24px;color:var(--ink)}
 @media(max-width:640px){
  .ops-decision,.ops-round{grid-template-columns:42px minmax(0,1fr);gap:12px;align-items:start}
@@ -815,7 +814,7 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
 .club-kpi{display:grid;gap:6px;padding:18px 20px;background:#fff;border:1px solid var(--line);border-radius:12px;min-width:0}
 .club-kpi-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#5f6c5f}
 .club-kpi-top .icon{width:20px;height:20px;color:#93a58f}
-.club-kpi strong{font-size:30px;line-height:1.2;color:var(--forest);font-variant-numeric:tabular-nums;direction:ltr;text-align:right;unicode-bidi:isolate}
+.club-kpi strong{font-size:30px;line-height:1.2;color:var(--forest);font-variant-numeric:tabular-nums;unicode-bidi:isolate}
 .club-kpi small{display:flex;align-items:center;gap:4px;font-size:12px;color:#5d6b5a}
 .club-kpi small .icon{width:15px;height:15px}
 .club-kpi.warn{background:var(--club-amber-soft);border-color:#ecd9b2}
@@ -5384,8 +5383,6 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
 .finance-book dl>div:last-child{border-top:1px solid var(--line);padding-top:6px;margin-top:3px;font-weight:700}
 /* resultTone() in console-model.js: red is a loss, always with its minus; zero keeps the colour around it. */
 .money-result[data-tone=loss]{color:var(--nc-negative)}
-/* «ل.س» after the number draws its minus on the wrong side; the mark keeps it on the left. */
-.money-result[data-tone=loss]::before,.work-sales [data-tone=loss] bdi::before{content:'\200e'}
 .money-result[data-tone=gain]{color:var(--nc-positive)}
 .finance-in{color:var(--status-green-ink,var(--ink))}
 .finance-out{color:var(--status-red-ink,var(--ink))}

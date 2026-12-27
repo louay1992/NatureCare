@@ -1,10 +1,9 @@
 // Home controls only affect the current operator's presentation. They grant no routes or permissions.
-import {escapeHTML as E, number as N, money as M, resultTone} from './console-model.js';
+import {escapeHTML as E, number as N, money as M, resultTone, dayKey} from './console-model.js';
 import {workProfile} from './console-daily-nav.js';
 import {paintTrends} from './console-charts.js';
 
 const reports = new WeakMap();
-const today = () => new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Damascus'});
 const valid = n => (typeof n === 'number' || typeof n === 'string' && n.trim() !== '') && Number.isFinite(Number(n));
 
 export function revenueStrip(report) {
@@ -23,7 +22,7 @@ export function revenueStrip(report) {
 
 async function paintRevenue(root,state,backend,canRead) {
   const slot = root.querySelector('[data-work-sales]');
-  const session = state.user, data = state.data, day = today();
+  const session = state.user, data = state.data, day = dayKey();
   if (!slot || slot.hidden || !state.loaded || state.loading || state.error || !canRead('profitability')) return;
   let entry = reports.get(data);
   if (!entry || entry.day !== day || entry.session !== session) {

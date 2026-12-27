@@ -2,10 +2,8 @@ import {arabicError} from './console-errors.js';
 import {autoPrice,priceRule,previewPrice} from './console-telecom-pricing.js';
 export {previewPrice};
 // Presentation-only. The masked number is the only phone data allowed in a row or workbook.
-import {escapeHTML as E, money, number} from './console-model.js';
+import {escapeHTML as E, money, number, longDate, longDateTime, sheetStamp, counted} from './console-model.js';
 
-const time = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Damascus', dateStyle:'short', timeStyle:'medium', hourCycle:'h23' });
-export const stamp = value => Number.isFinite(Date.parse(value)) ? time.format(new Date(value)).replace(',','') : '—';
 export const services = {syriatel:'رصيد سيريتل',mtn:'رصيد MTN',syriatel_bill:'فاتورة سيرياتيل',mtn_bill:'فاتورة MTN',syriatel_cash:'سيريتل كاش',mtn_cash:'MTN Cash'};
 const statuses = {wait:'معلّقة',accept:'ناجحة',reject:'مرفوضة',refunded:'مستردّة'};
 const kinds = {charge:'كلفة تحويل',credit:'ردّ الكلفة',payment:'دفعة',payment_reversal:'عكس دفعة'};
@@ -15,7 +13,6 @@ const label = (map,key) => Object.hasOwn(map,key)?map[key]:'—';
 export const btn = (act,text,icon='',style='',i='') =>
  `<button type="button" class="tc-btn ${style}" data-tc="${act}" data-i="${i}">${icon?svg(icon):''}${E(text)}</button>`;
 const tag=(k,t)=>`<span class="tc-tag tc-${E(k)}">${E(t)}</span>`;
-const stampHtml=v=>`<bdi dir="ltr">${stamp(v)}</bdi>`;
 const options=(pairs,value)=>Object.entries(pairs).map(([k,l])=>`<option value="${E(k)}" ${String(value)===k?'selected':''}>${E(l)}</option>`).join('');
 const sel=(label,name,pairs,value)=>`<label>${label}<select name="${name}">${options(pairs,value)}</select></label>`;
 const inp=(label,name,value='',attr='')=>`<label>${label}<input name="${name}" value="${E(value)}" ${attr}></label>`;
@@ -49,7 +46,7 @@ function fundsCard(f){
   f.low?['wait','الرصيد منخفض']:['accept','فوق حدّ التنبيه'];
  return `<section class="tc-funds" aria-label="رصيد خدمات الاتصالات">
  <div class="tc-line"><div><strong>رصيد المزوّد · ${f.balance==null?'—':money(f.balance)}</strong>
- <small>آخر قراءة مؤكدة · ${stampHtml(f.checked_at)}</small></div>
+ <small>آخر قراءة مؤكدة · ${longDateTime(f.checked_at)}</small></div>
  <span role="status">${tag(...state)}</span></div>
  <div class="tc-line"><span>التنبيه عند ${money(f.warn)} · الاحتياطي ${money(f.reserve)}</span>
  <div class="tc-actions">${btn('readFunds','تحديث الرصيد','arrows-clockwise')}${btn('limits','ضبط الحدود','gear-six')}</div></div>
@@ -64,7 +61,7 @@ export function summary(d,broker){
  return `${broker?"":fundsCard(d.pricing?.funds)}<div class="tc-summary">${metric(balance(due),Math.abs(due),p.mode==='credit'?'حساب آجل':'دفع مسبق')}
  ${metric('صافي المسحوبات',charges-credits,'ردود مؤكدة '+money(credits))}
  ${metric('الدفعات',payments,'صافي الدفعات المثبتة')}${metric('بانتظار المطابقة',pending_credit,'ردود كلفة الوسيط')}</div>
- <div class="tc-line"><small>إجماليات الحساب لكل الفترات · ${stampHtml(new Date())}</small>${broker?'':btn('editProvider',p.enabled?'إعدادات الوسيط':'الشحن متوقف · الإعدادات','gear-six')}</div>`;
+ <div class="tc-line"><small>إجماليات الحساب لكل الفترات · ${longDateTime(new Date())}</small>${broker?'':btn('editProvider',p.enabled?'إعدادات الوسيط':'الشحن متوقف · الإعدادات','gear-six')}</div>`;
 }
 function filters(f,t,b){
  if(t==='members'||t==='tariffs')return '';
@@ -86,8 +83,8 @@ function problem(r){
  return r.service.endsWith('_bill')?'تعذّر تسديد الفاتورة. تحقّق من أن الخط لاحق الدفع.':'تعذّر شحن الرصيد. تحقّق من أن الخط مسبق الدفع.';
 }
 export function cells(r,t,b){
- if(t==='entries')return [label(kinds,r.kind),r.kind.startsWith('payment')?(b?'—':r.id):reference(r),r.amount,r.balance_before,r.balance_after,stamp(r.created_at),...b?[]:[r.note||'']];
- return [...b?[]:[r.transfer_no,r.role==='captain'?'كابتن · '+r.full_name:r.full_name],reference(r),label(services,r.service),phone(r),r.amount,!b&&problem(r)?label(statuses,r.status)+' · '+problem(r):label(statuses,r.status),r.status==='reject'?0:r.cost,...b?[]:[r.status==='accept'?r.price:0,r.balance_before,r.balance_after,profit(r)],stamp(r.updated_at)];
+ if(t==='entries')return [label(kinds,r.kind),r.kind.startsWith('payment')?(b?'—':r.id):reference(r),r.amount,r.balance_before,r.balance_after,sheetStamp(r.created_at),...b?[]:[r.note||'']];
+ return [...b?[]:[r.transfer_no,r.role==='captain'?'كابتن · '+r.full_name:r.full_name],reference(r),label(services,r.service),phone(r),r.amount,!b&&problem(r)?label(statuses,r.status)+' · '+problem(r):label(statuses,r.status),r.status==='reject'?0:r.cost,...b?[]:[r.status==='accept'?r.price:0,r.balance_before,r.balance_after,profit(r)],sheetStamp(r.updated_at)];
 }
 function orderWarnings(d,t,b){
  return !b&&t==='orders'?d.orders.filter(r=>r.cost_changed).length:0;
@@ -115,7 +112,6 @@ function table(d,t,b){
 }
 const unitValue=({product,currency})=>'<bdi dir="ltr">'+E(product.price)+(currency==='SYP'?' SYP':currency==='USD'?' USD':'')+'</bdi>';
 const verified=r=>['USD','SYP'].includes(r.currency)&&r.face>0;
-const day=v=>Number.isFinite(Date.parse(v))?'<bdi dir="ltr">'+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Damascus',dateStyle:'medium'}).format(new Date(v))+'</bdi>':'—';
 const fresh=p=>Date.parse(p.checked_at)>Date.now()-240000;
 // A service sells once its unit is proven and its pricing approved against that proof.
 const sellable=(d,key)=>{const r=priceRule(d,key);return Boolean(r.rule?.enabled&&r.rule.approved&&verified(r));};
@@ -137,7 +133,7 @@ function charging(d){
 }
 function unitLine(r){
  const u=r.unit;
- if(verified(r))return line('كل وحدة تشحن',money(r.face))+'<small>الخصم '+(r.currency==='SYP'?'بالليرة':'بالدولار')+(u?' · الإثبات يسري حتى '+day(u.valid_until):'')+'</small>';
+ if(verified(r))return line('كل وحدة تشحن',money(r.face))+'<small>الخصم '+(r.currency==='SYP'?'بالليرة':'بالدولار')+(u?' · الإثبات يسري حتى '+longDate(u.valid_until):'')+'</small>';
  return u?'<small class="tc-warn">'+svg('warning-circle')+'انتهى الإثبات أو تغيّر اسم المنتج لدى المزوّد. أثبت الوحدة من جديد.</small>':'';
 }
 function pricing(d){
@@ -156,7 +152,7 @@ function pricing(d){
    details+'<div class="tc-actions">'+(proven?price+prove:prove+price)+
    (active?btn('pausePricing','إيقاف','pause','tc-link',key):'')+(r.unit?btn('revokeUnits','سحب الإثبات','x','tc-link',key):'')+'</div></article>';
  }).join('');
- return charging(d)+'<div class="tc-line"><div><h2>التسعير التلقائي</h2><small>'+(p.checked_at?'آخر تحديث من المزوّد '+stampHtml(p.checked_at):'اجلب أسعار الوحدات وحدود الكمية من المزوّد.')+'</small></div>'+
+ return charging(d)+'<div class="tc-line"><div><h2>التسعير التلقائي</h2><small>'+(p.checked_at?'آخر تحديث من المزوّد '+longDateTime(p.checked_at):'اجلب أسعار الوحدات وحدود الكمية من المزوّد.')+'</small></div>'+
   btn('catalog','جلب أسعار المزوّد','arrows-clockwise')+'</div>'+
   '<div class="tc-pricing">'+cards+'</div><h2>باقات جميع الوسطاء</h2>';
 }
@@ -175,7 +171,7 @@ function unitsPreview(fields,r){
  const face=String(fields.face??'').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16));
  if(!/^[1-9]\d{0,6}$/.test(face))return 'أدخل قيمة الشحن لكل وحدة لمعاينة الباقات.';
  const qs=(r.rule?.quantities??[r.product.min,1000].filter(q=>q>=r.product.min&&q<=r.product.max)).slice(0,4);
- return '<b>كل طلب يشحن</b>'+qs.map(q=>line(number(q)+' وحدة',money(q*face))).join('');
+ return '<b>كل طلب يشحن</b>'+qs.map(q=>line(counted(q,'وحدة'),money(q*face))).join('');
 }
 function liveForm(d,p){
  const on=d.pricing.live;
@@ -216,12 +212,12 @@ export function results(d,t,b,offset,limit){
  ${['active','invited'].includes(r.status)?btn('permissions','الصلاحيات','shield-check','',i):''}
  ${['disabled','failed','expired'].includes(r.status)?btn('invite','إعادة الدعوة','envelope','',i):btn('disable','إيقاف الوصول','pause','',i)}</div></div>`).join('');
  if(t==='tariffs')return pricing(d)+btn('tariff','إضافة باقة يدوية','plus')+'<p>جميع الوسطاء · ينطبق تغيير المزوّد على الطلبات الجديدة فقط.</p>'+d.tariffs.map((r,i)=>
- `<div class="tc-line"><div>${service(r.service)} · ${money(r.amount)} · ${E(providers(d)[r.provider_id])}<small>الكلفة ${money(r.cost)} · ${number(r.bps/100)}% · السعر ${money(r.price)} · حتى ${stampHtml(r.expires_at)}</small></div>
+ `<div class="tc-line"><div>${service(r.service)} · ${money(r.amount)} · ${E(providers(d)[r.provider_id])}<small>الكلفة ${money(r.cost)} · ${number(r.bps/100)}% · السعر ${money(r.price)} · حتى ${longDateTime(r.expires_at)}</small></div>
  <div class="tc-actions">${tag(r.ready&&r.enabled&&Date.parse(r.expires_at)>Date.now()?'active':'disabled',!r.enabled?'موقوفة':Date.parse(r.expires_at)<=Date.now()?'منتهية':r.ready?'مفعّلة':'غير مربوطة بالخادم')}${r.auto?tag('refunded','تلقائية'):btn('tariff','تعديل','pencil-simple','',i)}</div></div>`).join('');
  const total=d[t+'_total']||0;
  const auditNames={funds:'حدود رصيد المزوّد',pricing:'التسعير التلقائي',payment:'تسجيل دفعة',permissions:'تعديل الصلاحيات',disable:'إيقاف الوصول',refund:'ردّ للمستخدم',match_credit:'مطابقة الكلفة',reverse_payment:'عكس دفعة',provider:'إعداد الوسيط',tariff:'تسعير',units:'إثبات الوحدة',live:'تشغيل الشحن أو إيقافه',reveal:'كشف الرقم',invite:'دعوة',invited:'إرسال دعوة',failed:'تعذّر إرسال الدعوة',activated:'تفعيل الحساب'};
- const content=t==='audit'?d.audit.map(r=>line(label(auditNames,r.event)==='—'?E(r.event):label(auditNames,r.event),stampHtml(r.created_at)+'<small>المنفّذ '+E(r.actor_id)+' · السجل '+E(r.target_id)+'</small>')).join('')||nothing('لا توجد أحداث في الفترة.'):table(d,t,b);
- return content+`<div class="tc-line"><small>${number(total)} سجل · صفحة ${Math.floor(offset/limit)+1}</small><div class="tc-actions">${offset?btn('prev','السابق','arrow-right'):''}${offset+limit<total?btn('next','التالي','arrow-left'):''}</div></div>`;
+ const content=t==='audit'?d.audit.map(r=>line(label(auditNames,r.event)==='—'?E(r.event):label(auditNames,r.event),longDateTime(r.created_at)+'<small>المنفّذ '+E(r.actor_id)+' · السجل '+E(r.target_id)+'</small>')).join('')||nothing('لا توجد أحداث في الفترة.'):table(d,t,b);
+ return content+`<div class="tc-line"><small>${counted(total,'سجل')} · صفحة ${Math.floor(offset/limit)+1}</small><div class="tc-actions">${offset?btn('prev','السابق','arrow-right'):''}${offset+limit<total?btn('next','التالي','arrow-left'):''}</div></div>`;
 }
 
 const reasons={refund:'استرداد كامل للمستخدمة',match_credit:'مطابقة ردّ كلفة الوسيط',reverse_payment:'عكس الدفعة',disable:'إيقاف الوصول'};
@@ -241,9 +237,9 @@ export function detail(r,d,broker){
  !broker||d.allow_phone?btn('reveal','كشف الرقم وتسجيل الاطّلاع','eye'):'',
  !broker&&problem(r)?line('تفاصيل الحالة',problem(r)):'',
  !broker&&r.status==='reject'?line('أُعيد إلى الرصيد',money(r.price)):'',
- line(r.service.endsWith('_bill')?'مبلغ التسديد':'قيمة الباقة',money(r.amount)),line(r.status==='wait'?'الكلفة المقدّرة':'كلفة الوسيط',money(r.status==='reject'?0:r.cost)),line('وقت الطلب',stampHtml(r.created_at)),
+ line(r.service.endsWith('_bill')?'مبلغ التسديد':'قيمة الباقة',money(r.amount)),line(r.status==='wait'?'الكلفة المقدّرة':'كلفة الوسيط',money(r.status==='reject'?0:r.cost)),line('وقت الطلب',longDateTime(r.created_at)),
  !broker&&r.vendor_total!=null?receipt(r):'',
- line('آخر تحديث',stampHtml(r.updated_at)),
+ line('آخر تحديث',longDateTime(r.updated_at)),
  broker?'':line('الحساب',E(r.full_name))+line('رقم العملية',E(r.transfer_no))+line('المبلغ عند الحجز',money(r.price))+line(r.role==='captain'?'العهدة قبل العملية':'المتاح قبل الحجز',money(r.balance_before))+line(r.role==='captain'?'العهدة بعد الإضافة':'المتاح بعد الحجز',money(r.balance_after))+line('الفرق',profit(r)==null?'—':money(profit(r))),
  r.status==='refunded'?tag(r.vendor_refunded?'active':'wait',r.vendor_refunded?'طُوبقت الكلفة':'بانتظار ردّ الكلفة'):'',
  !broker&&r.status==='accept'?btn('refund',reasons.refund,'arrow-right'):'',

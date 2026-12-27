@@ -1,6 +1,6 @@
 import { readPrize, prizeProblem } from "./console-prize-config.js";
 import { latinDigits } from "./console-catalogue.js";
-import { number as N } from "./console-model.js";
+import { number as N,money,counted,span } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { MONTHLY_METRICS, monthlyDetails, monthlyForm, monthlyList, monthlyTicket, rewardPreview } from "./console-monthly-activity-views.js";
 
@@ -54,7 +54,7 @@ function preparePath(row, key, i, options) {
   const step = { title: textOf(row.title), description: textOf(row.description), metric, target: amount(row.target, max, isValue) };
   if (!step.title) return fail(`step_title-${key}`, "اكتبي عنوان المهمة.");
   if (!type) return fail(`metric-${key}`, "اختاري طريقة احتساب المهمة.");
-  if (!step.target) return fail(`target-${key}`, isValue ? `أدخلي مبلغاً موجباً حتى ${N(max)} ل.س، بمنزلتين عشريتين كحد أقصى.` : `أدخلي عدداً صحيحاً من ١ إلى ${N(max)}.`);
+  if (!step.target) return fail(`target-${key}`, isValue ? `أدخلي مبلغاً موجباً حتى ${money(max)}، بمنزلتين عشريتين كحد أقصى.` : `أدخلي عدداً صحيحاً من ١ إلى ${N(max)}.`);
   if (type.product) {
     if (!options.products.some(([id]) => id === row.product_id)) return fail(`product_id-${key}`, "اختاري منتجاً من الكتالوج.");
     step.product_id = row.product_id;
@@ -66,7 +66,7 @@ function preparePath(row, key, i, options) {
   if (type.offers) {
     const selected = [...new Set(row.offer_ids)].sort();
     if (selected.length < 2 || selected.length > LIMITS.offers)
-      return fail("", `اختاري من عرضين إلى ${N(LIMITS.offers)} عرضاً في المهمة ${N(i + 1)}.`);
+      return fail("", `اختاري من عرضين إلى ${counted(LIMITS.offers, "عرض", "", { after: true })} في المهمة ${N(i + 1)}.`);
     if (options.offerState !== "ready")
       return fail("", options.offerState === "error" ? "أعيدي تحميل العروض قبل معاينة المهمة." : "انتظري اكتمال تحميل العروض قبل معاينة المهمة.");
     if (selected.some((id) => !options.offers.some((o) => o.id === id)))
@@ -99,8 +99,8 @@ function prepare(draft, options) {
   if (!config.capacity) return fail("capacity", `أدخلي عدداً صحيحاً من ١ إلى ${N(LIMITS.capacity)}.`);
   if (!config.reward_label) return fail("reward_label", "اكتبي اسم جائزة الإكمال.");
   if (config.reward_kind!=="points") { config.reward_points=1;config.reward_days=30; }
-  if (!config.reward_points) return fail("reward_points", `أدخلي عدداً صحيحاً من ١ إلى ${N(LIMITS.points)} نقطة.`);
-  if (!config.reward_days) return fail("reward_days", `أدخلي صلاحية من يوم إلى ${N(LIMITS.rewardDays)} يوماً.`);
+  if (!config.reward_points) return fail("reward_points", `أدخلي عدداً صحيحاً من ١ إلى ${counted(LIMITS.points, "نقطة", "", { after: true })}.`);
+  if (!config.reward_days) return fail("reward_days", `أدخلي صلاحية من يوم إلى ${span(LIMITS.rewardDays, "يوم")}.`);
 
   for (const [i, row] of draft.steps.entries()) {
     const primary = preparePath(row, i, i, options);
@@ -283,7 +283,7 @@ export function createMonthlyActivity({
     if (target.name.startsWith("offer_ids-")) {
       const field = target.closest("[data-monthly-offers]");
       const count = field.querySelectorAll('input[type="checkbox"]:checked').length;
-      field.querySelector("[data-monthly-offer-count]").textContent = `${N(count)} محدّد`;
+      field.querySelector("[data-monthly-offer-count]").textContent = counted(count, "عرض", "محدد");
       if (count >= 2 && count <= LIMITS.offers) field.querySelector("[data-monthly-offer-error]").hidden = true;
     }
   }

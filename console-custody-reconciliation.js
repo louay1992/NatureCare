@@ -1,11 +1,11 @@
 import {arabicError} from './console-errors.js';
 import {custodyFollowupsController} from './console-custody-followups.js';
-import {escapeHTML as E} from './console-model.js';
+import {escapeHTML as E,counted} from './console-model.js';
 import {button,empty,icon} from './console-views.js';
 import {AUDIT_STATES,AUDIT_FAMILIES,AUDIT_REASONS,AUDIT_KINDS,auditFact,auditDate,auditMoney,auditNumber,auditReference,downloadCustodyExcel,custodyPrintHTML} from './console-custody-export.js';
 
 export const CUSTODY_AUDIT_ROUTE='custody-reconciliation';
-const money=v=>`<bdi dir="ltr" class="ca-money">${E(auditMoney(v))}</bdi>`;
+const money=v=>`<bdi class="nc-amount ca-money">${E(auditMoney(v))}</bdi>`;
 const LABELS={completed:'مكتمل',failed:'فشل التشغيل',queued:'بانتظار التنفيذ',...AUDIT_STATES};
 function status(state){return `<span class="ca-state ca-state-${E(state)}">${icon(state==='matched'?'check-circle':state==='queued'?'clock':'warning')}${E(LABELS[state]||'غير متاح')}</span>`;}
 const option=(v,label,selected)=>`<option value="${E(v)}"${v===selected?' selected':''}>${E(label)}</option>`;
@@ -27,7 +27,7 @@ function historyView(m){
  ${m.archiveError?`<p class="padded" role="alert">${E(m.archiveError)} ${button('إعادة المحاولة','ca-refresh','','text')}</p>`:''}
  ${m.archive?.rows?.length?`<ol class="ca-run-list">${m.archive.rows.map(r=>`<li><button type="button" data-action="ca-run" data-value="${E(r.id)}" aria-pressed="${m.selected===r.id}">
   <span>${record(r)} ${status(r.status==='completed'?(r.summary?.difference?'difference':r.summary?.review?'review':'completed'):r.status)}</span>
-  <time datetime="${E(r.requested_at)}">${E(auditDate(r.as_of||r.requested_at))}</time><small>${r.trigger==='scheduled'?'دوري · المحاولة '+E(r.attempt):'طلب يدوي'}${r.summary?' · '+E(r.summary.captains)+' كابتن':''}</small>
+  <time datetime="${E(r.requested_at)}">${E(auditDate(r.as_of||r.requested_at))}</time><small>${r.trigger==='scheduled'?'دوري · المحاولة '+E(r.attempt):'طلب يدوي'}${r.summary?' · '+counted(r.summary.captains,'كابتن'):''}</small>
  </button></li>`).join('')}</ol>`:!m.archiveBusy&&!m.archiveError?'<p class="padded">لا تقارير محفوظة في هذه الفترة.</p>':''}</div>
  ${m.archiveOffset||m.archive?.has_more?`<nav class="ca-pager" aria-label="صفحات الأرشيف">${button('الأحدث','ca-history-prev','','secondary')}${button('الأقدم','ca-history-next','','secondary')}</nav>`:''}</aside>`;
 }
@@ -43,7 +43,7 @@ function figuresView(m){
  ${m.report.rows.length?`<div class="table-scroll ca-table-scroll" role="region" aria-label="نتائج مطابقة عهدة الكباتن" tabindex="0"><table class="ca-table"><caption class="sr-only">نتيجة مستقلة لكل كابتن وعملة</caption><thead><tr>${['م','الكابتن / العملة','الحالة','من المصدر','دفتر العهدة','الرصيد المعروض','فرق الدفتر','فرق العرض','الفروق'].map(l=>`<th scope="col">${l}</th>`).join('')}</tr></thead>
  <tbody>${m.report.rows.map((c,i)=>`<tr data-ca-result="${E(c.state)}"><td>${m.offset+i+1}</td><th scope="row"><button class="ca-person" type="button" data-action="ca-person" data-index="${i}">${E(c.name)}<small>${E(c.currency)}${c.active?'':' · غير فعّال'}</small></button></th><td>${status(c.state)}</td>${[c.source_total,c.ledger_total,c.operational_total,c.ledger_gap,c.operational_gap].map(v=>`<td class="ca-amount">${money(v)}</td>`).join('')}<td>${E(c.issue_count)}</td></tr>`).join('')}</tbody></table></div>`:empty('لا حسابات مطابقة','غيّر اسم الكابتن أو فلتر الحالة.','','','wallet')}
  ${m.offset||m.report.has_more?`<nav class="ca-pager" aria-label="صفحات حسابات المطابقة">${button('السابق','ca-prev','','secondary')}<span>${m.offset+1}–${m.offset+m.report.rows.length} من ${m.report.total}</span>${button('التالي','ca-next','','secondary')}</nav>`:''}
- <p class="ca-provenance">${E(r.summary.accounts)} حساب / عملة · إصدار المطابقة ${E(r.version)} · ${r.trigger==='scheduled'?'موعد التشغيل '+E(auditDate(r.scheduled_for)):'طلب يدوي'} · اللقطة محفوظة ولا تعدّل المال.</p>`;
+ <p class="ca-provenance">${counted(r.summary.accounts,'حساب')} / عملة · إصدار المطابقة ${E(r.version)} · ${r.trigger==='scheduled'?'موعد التشغيل '+E(auditDate(r.scheduled_for)):'طلب يدوي'} · اللقطة محفوظة ولا تعدّل المال.</p>`;
 }
 function detailView(m,canStatement){
  const d=m.detail;if(!d&&!m.detailBusy&&!m.detailError)return '';
@@ -54,7 +54,7 @@ function detailView(m,canStatement){
  ${d.person.sources.length?`<div class="table-scroll"><table class="ca-source-table"><caption>تكوين المستحق حسب المصدر</caption><thead><tr><th scope="col">المصدر</th><th scope="col">المستحق</th><th scope="col">في الدفتر</th><th scope="col">المراجع</th></tr></thead><tbody>${d.person.sources.map(s=>`<tr><th scope="row">${E(AUDIT_FAMILIES[s.family]||s.family)}</th><td>${money(s.expected)}</td><td>${money(s.actual)}</td><td>${E(s.sources)}</td></tr>`).join('')}</tbody></table></div>`:''}
  <div class="ca-comparison"><h3>مقارنة هذا الحساب</h3><dl>${[['المستحق من العمليات',d.person.source_total],['دفتر العهدة',d.person.ledger_total],['الرصيد المعروض',d.person.operational_total],['فرق الدفتر',d.person.ledger_gap],['فرق العرض',d.person.operational_gap]].map(([label,value])=>`<div><dt>${label}</dt><dd>${money(value)}</dd></div>`).join('')}</dl><p>فرق العرض = الرصيد المعروض − دفتر العهدة؛ الموجب أعلى في العرض والسالب أقل. ${d.person.operational_total==null?'الرصيد التشغيلي غير قابل للمقارنة؛ يجب مراجعة العملة أو توفر الحساب.':''}</p></div>
  ${d.person.operational_total==null||Number(d.person.operational_gap)!==0?button('متابعة فرق العرض','ca-view-case','','secondary'):''}
- <h3>الفروق المصدرية وأسباب المراجعة · ${E(d.person.issue_count)}</h3>${d.rows.length?`<ol class="ca-issues" start="${m.issueOffset+1}">${d.rows.map((i,n)=>`<li><div class="ca-issue-head"><div><strong>${E(auditReference(i))}</strong><p>${E(AUDIT_REASONS[i.reason]||i.reason)}</p><small>${E(AUDIT_FAMILIES[i.family]||i.family)}</small></div><button class="button secondary" data-action="ca-case" data-index="${n}" type="button">متابعة الفرق</button>${i.entry_count?`<button class="button secondary" data-action="ca-evidence" data-index="${n}" type="button">عرض ${E(i.entry_count)} قيد${icon('list')}</button>`:'<span class="ca-no-posting">لا قيود مقابلة</span>'}</div>
+ <h3>الفروق المصدرية وأسباب المراجعة · ${E(d.person.issue_count)}</h3>${d.rows.length?`<ol class="ca-issues" start="${m.issueOffset+1}">${d.rows.map((i,n)=>`<li><div class="ca-issue-head"><div><strong>${E(auditReference(i))}</strong><p>${E(AUDIT_REASONS[i.reason]||i.reason)}</p><small>${E(AUDIT_FAMILIES[i.family]||i.family)}</small></div><button class="button secondary" data-action="ca-case" data-index="${n}" type="button">متابعة الفرق</button>${i.entry_count?`<button class="button secondary" data-action="ca-evidence" data-index="${n}" type="button">عرض ${counted(i.entry_count,'قيد','',{after:true})}${icon('list')}</button>`:'<span class="ca-no-posting">لا قيود مقابلة</span>'}</div>
  <dl class="ca-issue-values"><div><dt>المستحق</dt><dd>${money(i.expected)}</dd></div><div><dt>المثبت</dt><dd>${money(i.actual)}</dd></div><div><dt>الفرق</dt><dd>${money(i.gap)}</dd></div></dl>
  <details><summary>مراجع المصدر المحفوظة</summary><dl class="ca-facts"><div><dt>المرجع الكامل</dt><dd><bdi dir="ltr">${E(i.ref)}</bdi></dd></div>${Object.entries(i.facts||{}).map(([k,v])=>`<div><dt>${E(({order_no:'رقم الطلب',reward_no:'رقم الجائزة',reward:'الجائزة',transfer_no:'رقم التحويل',deposit_no:'رقم الإيداع',status:'الحالة المحفوظة',scope:'نطاق الطلب',kind:'نوع الدفعة',note:'الملاحظة',withdrawal_id:'مرجع القبض',reversed:'عُكس الإيداع',current_currency:'عملة النظام الحالية'})[k]||k)}</dt><dd>${E(auditFact(k,v))}</dd></div>`).join('')}</dl></details></li>`).join('')}</ol>`:'<p>لا فروق مصدرية في هذا الحساب. تبقى حالة المقارنة مع الرصيد المعروض مبيّنة أعلاه.</p>'}
  ${m.issueOffset||d.has_more?`<nav class="ca-pager" aria-label="صفحات الفروق">${button('السابق','ca-issues-prev','','secondary')}${button('التالي','ca-issues-next','','secondary')}</nav>`:''}

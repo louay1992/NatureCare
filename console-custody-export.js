@@ -1,4 +1,4 @@
-import {escapeHTML as E} from './console-model.js';
+import {escapeHTML as E,longDateTime,sheetStamp,exact} from './console-model.js';
 import {excelReport} from './console-excel.js';
 
 export const AUDIT_STATES={matched:'مطابق',difference:'يوجد فرق',review:'بحاجة مراجعة'};
@@ -6,14 +6,11 @@ export const AUDIT_FAMILIES={exchange_cash:'فرق التبديل',exchange_fee:
 export const AUDIT_REASONS={missing_posting:'قيد تحصيل أو صرف مفقود',amount_mismatch:'مبلغ القيد لا يطابق المصدر',unexpected_posting:'قيد لا يقابله مستحق حالي',missing_reference:'القيد بلا مرجع مصدر',unclassified:'نوع حركة غير مصنف',currency_review:'العملة لا تسمح بمقارنة كاملة'};
 export const AUDIT_KINDS={exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',collection:'تحصيل طلب',collection_adjust:'تصحيح تحصيل',collection_reversal:'عكس تحصيل',admin_payment:'تسديد أو مصروف',pickup_payout:'صرف طلب قبض',wallet_delivery_fee:'أجرة توصيل طلب رصيد',payment_reversal:'عكس دفعة',peer_in:'تحويل وارد من كابتن',peer_out:'تحويل صادر إلى كابتن',peer_reverse_in:'عكس تحويل وارد',peer_reverse_out:'عكس تحويل صادر',invest_deposit:'إيداع استثمار',invest_deposit_reversal:'عكس إيداع استثمار',reward_delivery_fee:'أجرة توصيل جائزة'};
 export function auditFact(key,value){if(typeof value==='boolean')return value?'نعم':'لا';return ({status:{delivered:'مسلّم',accepted:'مقبول',pending:'بانتظار التأكيد',reversed:'معكوس',confirmed:'مؤكد',cancelled:'ملغى'},scope:{delivery:'توصيل',shipping:'شحن'},kind:{payment:'دفعة أو مصروف',withdrawal:'صرف طلب قبض',wallet_fee:'أجرة توصيل طلب رصيد'}})[key]?.[value]??value??'—';}
-const D=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-export const auditDate=value=>value&&Number.isFinite(Date.parse(value))?D.format(new Date(value)):'—';
+export const auditDate=longDateTime;
 export const auditNumber=value=>'NC-REC-'+String(value??'').padStart(6,'0');
 export function auditMoney(value){
  if(value==null)return 'غير قابل للمقارنة';
- const text=String(value);if(!/^-?\d+(\.\d+)?$/.test(text))return 'غير متاح';
- const [integer,fraction='']=text.replace(/^-/,'').split('.');
- return(text.startsWith('-')?'−':'')+integer.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction&&/[^0]/.test(fraction)?'.'+fraction:'');
+ const text=String(value);return /^-?\d+(\.\d+)?$/.test(text)?exact(text):'غير متاح';
 }
 export function auditReference(i){
  const f=i.facts||{};
@@ -61,7 +58,7 @@ export async function buildCustodyWorkbook(Excel,data){
  addSheet(b,'الفروق',['م','الكابتن','العملة','المصدر','المرجع','سبب المراجعة','المستحق','المثبت','الفرق','عدد القيود','مرجع المصدر الكامل'],
   [7,28,12,30,30,42,23,23,23,12,45],issues.map((i,n)=>[n+1,text(i.name),text(i.currency),AUDIT_FAMILIES[i.family]||i.family,text(auditReference(i)),AUDIT_REASONS[i.reason]||i.reason,amount(i.expected),amount(i.actual),amount(i.gap),i.entry_count,text(i.ref)]),'الفروق ومراجعها',subtitle,[7,8,9]);
  addSheet(b,'أدلة القيود',['م','الكابتن','العملة','مرجع المصدر','تسلسل القيد','التاريخ والوقت — دمشق','نوع القيد','المبلغ','الملاحظة','منشأ القيد'],
-  [7,28,12,38,25,30,28,23,55,20],postings.map((p,n)=>[n+1,text(p.name),text(p.currency),text(p.reference),text(p.seq),auditDate(p.at),text(AUDIT_KINDS[p.kind]||p.kind),amount(p.amount),text(p.note),text(p.source)]),'القيود المحفوظة كدليل',subtitle,[8]);
+  [7,28,12,38,25,30,28,23,55,20],postings.map((p,n)=>[n+1,text(p.name),text(p.currency),text(p.reference),text(p.seq),sheetStamp(p.at),text(AUDIT_KINDS[p.kind]||p.kind),amount(p.amount),text(p.note),text(p.source)]),'القيود المحفوظة كدليل',subtitle,[8]);
  return b.xlsx.writeBuffer();
 }
 export async function downloadCustodyExcel(data){

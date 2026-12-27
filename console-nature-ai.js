@@ -1,5 +1,5 @@
 // Separate production owner settings and preview lab. No credentials, free-form prompts or account identifiers enter this view.
-import {escapeHTML as E} from './console-model.js'
+import {escapeHTML as E,number as figure,longDate,longDateTime,counted} from './console-model.js'
 import {working} from './console-feedback.js'
 
 const skills = {'sale.prepare':'تجهيز مسوّدة بيع','lab.simulate':'محاكاة حالة','knowledge.read':'قراءة المعرفة','provider.check':'فحص الاتصال'}
@@ -26,9 +26,7 @@ const messages = {
   not_found:'لم يظهر إيصال بعد. تحقّق مجدداً قبل بدء مهمة أخرى.',
 }
 const pick = (labels,id,otherwise) => Object.hasOwn(labels,id) ? labels[id] : otherwise
-const fmt = new Intl.NumberFormat('ar-SY',{maximumFractionDigits:6})
-const number = n => Number.isFinite(n) ? fmt.format(n) : '—'
-const date = t => Number.isFinite(Date.parse(t)) ? new Date(t).toLocaleDateString('ar-SY',{timeZone:'Asia/Damascus'}) : '—'
+const number = n => Number.isFinite(n) ? figure(n,{max:6}) : '—'
 const button = (action,label,style='secondary',disabled=false,id='') =>
   `<button class="button ${style}" type="button" data-lab="${action}" data-fact="${E(id)}"${disabled?' disabled':''}>${label}</button>`
 const toggle = (name,label,checked) => `<label class="nal-check"><input type="checkbox" name="${name}"${checked?' checked':''}>${label}</label>`
@@ -69,7 +67,7 @@ function knowledge(facts,allowed){
       const live=f.approved&&Date.parse(f.validUntil)>Date.now()
       return `<article><p><bdi>${source}</bdi> · نسخة ${number(f.version)}</p>
         <strong>${claim}</strong>
-        <p>${live?'معتمدة حتى '+date(f.validUntil):f.approved?'انتهى الاعتماد':'بانتظار الاعتماد'}</p>
+        <p>${live?'معتمدة حتى '+longDate(f.validUntil):f.approved?'انتهى الاعتماد':'بانتظار الاعتماد'}</p>
         <div class="nal-row">
           ${button(f.approved?'withdraw':'approve',f.approved?'سحب الاعتماد':'اعتماد النص','secondary',false,f.id)}
           ${button('read','اختبار القراءة','secondary',!allowed('knowledge.read'),f.id)}
@@ -142,7 +140,7 @@ const confirmations = {
 const taskNames = {sales:'اختيار المنتجات وحساب العرض',orders:'الأولويات والمتابعة',account:'مكافآت الحساب',practice:'التدريب والردود','provider.check':'فحص اتصال المزوّد'}
 const topicNames = {'sales.pricing':'البيع · حدود الربح','sales.delivery':'البيع · أجرة التوصيل','orders.followup':'الطلبات · تأكيد التواصل','products.usage':'المنتجات · الاستخدام','products.warnings':'المنتجات · التحذيرات'}
 const ops={trial:'تجربة',adopt:'اعتماد المسار',undo:'استرجاع',publish:'اعتماد النص',draft:'فتح مسوّدة',withdrawTopic:'سحب الاعتماد'}
-const stamp=t=>t&&Number.isFinite(Date.parse(t))?new Date(t).toLocaleString('ar-SY',{timeZone:'Asia/Damascus'}):'غير متاح'
+const stamp=t=>t&&Number.isFinite(Date.parse(t))?longDateTime(t):'غير متاح'
 const opButton=(action,title,disabled=false,index=0)=>`<button type="button" class="button secondary" data-desk="${E(action)}" data-index="${index}" ${disabled?'disabled':''}>${E(title)}</button>`
 const routeText=p=>`${pick({local:'محلي',manual:'يدوي',inherit:'إعداد المختبر',openai:'OpenAI'},p.provider,'غير متاح')} · <bdi>${E(p.model)}</bdi> · حد النتائج ${number(p.limit)} · ${number(p.timeout)} ث`
 export function editorView(data){
@@ -205,7 +203,7 @@ export function caseView(order,revisions,renderChanges){
  return `<section class="panel"><h2>تحقيق الطلب ${E(order.number)}</h2>
  <p>${pick(statuses,order.status,'حالة غير محددة')} · ${stamp(order.status_at)} · ${order.assigned?'مُسند لكابتن':'دون إسناد'}</p>
  <p>${f?(f.confirmed?'موعد مؤكد':'موعد مقترح')+' · '+stamp(f.deliver_from||f.due_at):'لا توجد متابعة مفتوحة'} · ${order.decision?'بانتظار قرار · '+E(order.decision.reason||'سبب غير متاح'):'لا يوجد قرار مفتوح'}</p>
- <p>الدفع · ${paid} · المخزون المحجوز ${number(order.reserved?.units)} قطعة</p>
+ <p>الدفع · ${paid} · المخزون المحجوز ${counted(order.reserved?.units,'قطعة')}</p>
  ${Array.isArray(order.holds)?order.holds.slice(0,10).map(h=>`<p>${E(h.product)} · نقص ${number(h.short)} · في الطريق ${number(h.incoming)}</p>`).join(''):'مصدر النواقص غير متاح'}
  ${revisions?.revisions?renderChanges(revisions.revisions.slice(0,10))||'<p>لا فروقات مسجّلة.</p>':'<p>سجل التعديلات غير متاح.</p>'}
  ${!closed&&order.assigned?`<label>مسوّدة للكابتن · للمراجعة فقط<textarea maxlength="480" rows="3">يرجى مراجعة حالة الطلب ${E(order.number)}${f?' وتأكيد الموعد المناسب':''}${order.holds?.length?' وتوضيح النقص المسجل':''} وإبلاغنا بآخر مستجدات التوصيل.</textarea></label>`:''}
@@ -236,7 +234,7 @@ function rowText(tool,x){
  const m=moneyText
  switch(tool){
  case 'shift':return [x.captain,`مفتوح ${x.open_count} · بلا إسناد ${x.unassigned} · مؤجّل ${x.deferred} · متكرر ${x.repeated} · متأخر ${x.late}`,`أقرب مهلة ${stamp(x.next_at)} · طلبات ${reference(x)}`]
- case 'supply':return [x.product+' · '+x.destination,`${x.waiting} طلب · النقص ${x.missing} · أصغر نقص ${x.minimum}`,`بالمستودع ${x.on_hand} · محجوز ${x.reserved} · بالطريق ${x.incoming} · فروق استلام ${x.differences}`,x.available>=x.minimum?`راجعي ${x.origin} · متاح تقديرياً بعد احتياجاته ${x.available}`:'لا يوجد مصدر كافٍ مؤكّد']
+ case 'supply':return [x.product+' · '+x.destination,`${counted(x.waiting,'طلب')} · النقص ${x.missing} · أصغر نقص ${x.minimum}`,`بالمستودع ${x.on_hand} · محجوز ${x.reserved} · بالطريق ${x.incoming} · فروق استلام ${x.differences}`,x.available>=x.minimum?`راجعي ${x.origin} · متاح تقديرياً بعد احتياجاته ${x.available}`:'لا يوجد مصدر كافٍ مؤكّد']
  case 'custody':return ['طلب '+x.ref,`${x.stage||'الشحن'} · ${x.collection||'بانتظار التحقق'} · مطلوب ${m(x.due)}`,x.confirmed_at&&x.documents?`مثبت ${m(x.confirmed)} · ${stamp(x.confirmed_at)} · إيصالات ${x.documents}`:'التحصيل بانتظار مستند مؤكّد',`تقرير لاحق ${x.archive??'غير متاح'}`]
  case 'returns':return ['طلب '+x.ref+' · '+stamp(x.at),`مرتجع ${m(x.amount)} · رد الحصة ${m(x.reversal)} · قيود مطابقة ${x.documents}`,x.pickup?`طلب قبض ${x.pickup} · ${x.state} · المطلوب ${m(x.requested)} · صافي الحجز ${m(x.held)}`:'لا طلب قبض متزامن مثبت',x.documents===1?'راجعي القيد قبل التصحيح':'يلزم تدقيق المستند قبل أي تصحيح']
  case 'coverage':return [x.region,x.covered?'توجد تغطية مسجّلة':'يلزم تأكيد التغطية',`نواقص مفتوحة ${x.missing} · متابعات متأخرة ${x.late} · حملات بصفحة موثّقة ${x.verified}`,'لا توصية بالصرف من هذه القراءة وحدها']
@@ -295,8 +293,8 @@ export function webSettings({config:c,units,paused}){
     <strong class="nal-state">${active?'المساعدة مفعّلة':'المساعدة متوقّفة'}</strong></header>
     <form class="panel" data-web-settings data-unsaved>
     <fieldset><legend>مين فيهن يستخدمن المساعدة؟</legend>
-      ${toggle('marketer','زَهرة للمسوّقات · '+number(units.marketer)+' وحدة يوميًا',on('marketer'))}
-      ${toggle('supervisor','وَردة للمشرفات · '+number(units.supervisor)+' وحدة شهريًا',on('supervisor'))}
+      ${toggle('marketer','زَهرة للمسوّقات · '+counted(units.marketer,'وحدة')+' يوميًا',on('marketer'))}
+      ${toggle('supervisor','وَردة للمشرفات · '+counted(units.supervisor,'وحدة')+' شهريًا',on('supervisor'))}
     </fieldset>
     <p>الاختيار يشمل كل الحسابات المؤهّلة بالدور المحدّد. كل مستخدمة بتوافق على المساعدة عند فتحها، وبتقدر تسحب موافقتها من السجل.</p>
     <p>تجهيز المسودّة بيستهلك وحدتين مرة واحدة. المعالجة محلية، بدون خصم من المحفظة أو إرسال المحادثات لمزوّد خارجي.</p>
@@ -357,7 +355,7 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
           payload.policy={provider,model:provider==='local'?'rules-v1':provider==='manual'?'none':editor.model,
             limit:Number(form.get('limit')),timeout:Number(form.get('timeout'))}
         }else if(route)payload.policy=action==='undo'?row.previous:row.trial
-        const review=route?taskNames[row.task]+' · '+payload.policy.model+' · '+number(payload.policy.limit)+' نتائج · '+number(payload.policy.timeout)+' ث':editor.templates[row.topic][1]
+        const review=route?taskNames[row.task]+' · '+payload.policy.model+' · '+counted(payload.policy.limit,'نتيجة')+' · '+number(payload.policy.timeout)+' ث':editor.templates[row.topic][1]
         if(action!=='trial'&&!await confirm(ops[action]+'؟',review,'تأكيد'))return
       }
       tell('جارٍ التحقّق من المصدر…')

@@ -1,5 +1,5 @@
 // The editor is lazily imported by the full console. No draft or signed media URL is cached on disk.
-import {escapeHTML as E, number as N} from './console-model.js';
+import {escapeHTML as E, number as N, shortDate, longDateTime, counted, fieldStamp} from './console-model.js';
 import {mountDownloadMedia} from './console-downloads-media.js';
 import {downloadReleases,downloadManage,downloadMediaURL,initDownloadClient} from './console-downloads-feed.js';
 
@@ -11,9 +11,8 @@ const tabs = [
  ['schedule','المناسبات','calendar-blank'], ['releases','الإصدارات','download-simple'],
  ['stats','الإحصاءات','chart-line-up'], ['history','سجل النشر','clock-counter-clockwise']
 ];
-const clock = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Damascus',dateStyle:'short',timeStyle:'short',hourCycle:'h23'});
-const local = (d=new Date()) => clock.format(d).replace(' ','T');
-const stamp = t => t ? new Date(t).toLocaleString('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',dateStyle:'medium',timeStyle:'short'}) : 'النسخة الأصلية';
+const local = (d=new Date()) => fieldStamp(d);
+const stamp = t => t ? longDateTime(t) : 'النسخة الأصلية';
 const defaults = {
  welcome:'تطبيقات ناتشر كير',headline:'من أوّل طلب لفريق كامل',cta:'افتحي تطبيقك',
  closing:'نحن نصنع فرصًا،',tail:'لا مجرد مبيعات',features:[],sections:Object.keys(zones),hidden:['journeys'],
@@ -245,9 +244,9 @@ export function createDownloadStudio({client,send,icon,bloom,verifyAccess,confir
    ${[[1,'اليوم'],[7,'٧ أيام'],[30,'٣٠ يومًا']].map(([n,label])=>button('range',label,'',`data-days="${n}" aria-pressed="${days===n}"`)).join('')}</div></div>
    <div class="ndl-numbers">${[['visit','زيارة','eye'],['access','فتح مسار الحساب','link-simple'],['download','بدء تحميل','download-simple']].map(([k,label,i])=>`<div>${icon(i)}<b>${N(counts[k])}</b><span>${label}</span></div>`).join('')}</div>
    ${counts.visit+counts.download+counts.access===0?'<p class="ndl-none">لم تُسجّل تفاعلات خلال هذه الفترة حتى الآن.</p>':
-    `<div class="ndl-graph" aria-hidden="true" dir="ltr">${Object.entries(byDay).map(([day,row])=>`<div title="${day} · ${N(row.visit)} زيارة · ${N(row.download)} بدء تحميل"><i style="height:${row.visit/high*100}%"></i><i style="height:${row.download/high*100}%"></i></div>`).join('')}</div>
+    `<div class="ndl-graph" aria-hidden="true" dir="ltr">${Object.entries(byDay).map(([day,row])=>`<div title="${shortDate(day)} · ${counted(row.visit,'زيارة')} · ${counted(row.download,'تحميل')}"><i style="height:${row.visit/high*100}%"></i><i style="height:${row.download/high*100}%"></i></div>`).join('')}</div>
      <div class="ndl-axis" dir="ltr"><bdi>${Object.keys(byDay)[0].slice(5)}</bdi><span dir="rtl">الزيارات <i></i> بدء التحميل</span><bdi>${Object.keys(byDay).at(-1).slice(5)}</bdi></div>
-     <details class="ndl-detail"><summary>الأرقام اليومية</summary>${Object.entries(byDay).reverse().map(([day,r])=>`<div class="ndl-between"><bdi>${day}</bdi><span>${N(r.visit)} زيارة · ${N(r.download)} بدء تحميل</span></div>`).join('')}</details>`}
+     <details class="ndl-detail"><summary>الأرقام اليومية</summary>${Object.entries(byDay).reverse().map(([day,r])=>`<div class="ndl-between"><bdi>${day}</bdi><span>${counted(r.visit,'زيارة')} · ${counted(r.download,'تحميل')}</span></div>`).join('')}</details>`}
    <p>إجماليات بتوقيت دمشق. يُحسب بدء التحميل عند تسليم الملف للمتصفّح، وقد لا يكتمل التنزيل أو التثبيت.</p>
    </article>
    <div class="ndl-columns">${box('الزيارات حسب الجهاز','',split(devices,{android:'أندرويد',ios:'آيفون وآيباد',web:'الويب والأجهزة الأخرى'}),'device-mobile')}

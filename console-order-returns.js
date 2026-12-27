@@ -1,5 +1,5 @@
 import {arabicError} from './console-errors.js';
-import {escapeHTML as E,money,date,number} from './console-model.js';
+import {escapeHTML as E,money,date,number,counted} from './console-model.js';
 import {button,icon} from './console-views.js';
 
 // A partial return of a delivered sales or shipping order, in three steps: choose the pieces, review the exact effect the
@@ -48,20 +48,20 @@ export function orderReturnDialog({backend,order,actor,active=()=>true}){
    <div class="or-row-actions">${button('إرجاع كل المتبقي','or-all','','text','arrows-clockwise')}${pieces()?button('مسح الاختيار','or-clear','','text','x'):''}</div>
    <label class="prompt-field or-field"><span>سبب المرتجع <small>(مطلوب، يظهر في سجل الطلب)</small></span><textarea id="or-reason" rows="2" minlength="3" maxlength="500" placeholder="مثال: الزبون أعاد عبوة مفتوحة">${E(reason)}</textarea></label>
    <label class="prompt-check or-check"><input id="or-restock" type="checkbox" ${restock?'checked':''}><span>إعادة القطع إلى جرد مستودع البيع الأصلي<small>ألغِ التحديد إن كانت القطع تالفة ولن تُباع.</small></span></label>
-   ${ctx.history?.length?`<p class="or-note">${icon('clock-counter-clockwise')} سُجّل ${number(ctx.history.length)} إيصال مرتجع سابق لهذا الطلب، وكمياته محسوبة أعلاه.</p>`:''}`;
+   ${ctx.history?.length?`<p class="or-note">${icon('clock-counter-clockwise')} مرتجعات سابقة لهذا الطلب: ${counted(ctx.history.length, 'إيصال')}، وكمياتها محسوبة أعلاه.</p>`:''}`;
   const fact=(i,title,value,detail='',tone='')=>`<div class="or-fact ${tone}"><span class="or-fact-icon">${icon(i)}</span><div><span>${E(title)}</span>${detail?`<small>${detail}</small>`:''}</div><b class="amount">${value}</b></div>`;
   const reviewStep=()=>{
    const p=preview;
-   const shares=p.shares.length?p.shares.map(s=>`<li><span>${E(s.name||'—')}<small>${E(ROLE[s.role]||s.role)}</small></span><b class="amount" dir="ltr">−${money(s.amount)}</b></li>`).join(''):'';
+   const shares=p.shares.length?p.shares.map(s=>`<li><span>${E(s.name||'—')}<small>${E(ROLE[s.role]||s.role)}</small></span><b class="amount">${money(-s.amount)}</b></li>`).join(''):'';
    return `<div class="or-main"><section class="or-refund" aria-label="المبلغ المردود"><span>قيمة القطع المرتجعة</span><strong class="amount">${money(p.refund)}</strong><small>${E((shipping()?SHIP_REFUND_BY:REFUND_BY)[p.customer_refund_by]||'')}</small></section>
     <div class="or-review-lines">${p.items.map(x=>`<div><span>${E(x.name)} <b>× ${number(x.qty)}</b></span><span class="amount">${money(Number(x.unit_price)*x.qty)}</span></div>`).join('')}</div>
     <p class="note-pill admin or-reason">${icon('note-pencil')}<span>${E(reason)}</span></p></div>
     <div class="or-side"><div class="or-facts">
-     ${Number(p.owed_reduction)?fact('credit-card',shipping()?'رصيد الشحن على الكابتن':'المستحق على الكابتن','−'+money(p.owed_reduction),shipping()?'تُسجَّل حركة تصحيح في رصيد الشحن':'تُسجَّل حركة تصحيح في عهدته'):''}
-     ${Number(p.cod_reduction)?fact('truck','ما تحوّله شركة الشحن للكابتن','−'+money(p.cod_reduction),'ينقص المنتظر في حسابه مع الشركة'):''}
+     ${Number(p.owed_reduction)?fact('credit-card',shipping()?'رصيد الشحن على الكابتن':'المستحق على الكابتن',money(-p.owed_reduction),shipping()?'تُسجَّل حركة تصحيح في رصيد الشحن':'تُسجَّل حركة تصحيح في عهدته'):''}
+     ${Number(p.cod_reduction)?fact('truck','ما تحوّله شركة الشحن للكابتن',money(-p.cod_reduction),'ينقص المنتظر في حسابه مع الشركة'):''}
      ${shipping()&&!Number(p.cod_reduction)?fact('truck','شركة الشحن','لا تغيير',p.customer_refund_by==='captain'?'حوّلت الشركة ثمن الطلب للكابتن سابقاً':'لا مبلغ تحوّله الشركة للكابتن عن هذا الطلب'):''}
-     ${fact('warehouse','المخزون',restock?'+'+number(pieces())+' قطعة':'دون إعادة',restock?'تعود إلى '+E(p.warehouse||'مستودع البيع'):'لا يتغيّر الجرد')}
-     ${Number(p.points)?fact('star-four','نقاط المسوّقة','−'+number(p.points),'تُخصم من نقاط هذا الطلب'):''}
+     ${fact('warehouse','المخزون',restock?counted(pieces(),'قطعة'):'دون إعادة',restock?'تعود إلى '+E(p.warehouse||'مستودع البيع'):'لا يتغيّر الجرد')}
+     ${Number(p.points)?fact('star-four','نقاط المسوّقة',number(-p.points),'تُخصم من نقاط هذا الطلب'):''}
      ${p.all_returned?fact('warning-circle','هذه آخر قطع الطلب','مرتجع كامل','يُغلق الطلب «مرتجع» وتسقط أجرة التوصيل '+money(p.delivery_fee_kept)+' من مستحقات الكابتن','warn'):fact('truck','أجرة التوصيل','باقية',money(p.delivery_fee_kept)+' للكابتن؛ الطلب يبقى مسلّماً')}
     </div>
     <section class="or-shares"><h3>${icon('users-three')} الحصص المعكوسة</h3>${shares?`<ul>${shares}</ul><p class="or-muted">${p.shares_posted?'تُخصم الآن من كشف حساب كل واحدة، ولو صار رصيدها سالباً.':'لم تُقيَّد الحصص بعد؛ تُحتسب عند قيدها على القطع الباقية فقط.'}</p>`:'<p class="or-muted">لا حصص فريق مبيعات على هذا الطلب.</p>'}</section></div>`;
@@ -73,8 +73,8 @@ export function orderReturnDialog({backend,order,actor,active=()=>true}){
    if(damaged)return `<footer class="or-foot">${button('إغلاق','or-close','','secondary')}${button('تجاهل المحاولة المحفوظة','or-discard','','primary')}</footer>`;
    if(pending)return `<footer class="or-foot">${button('إغلاق','or-close','','secondary')}${button('التحقق من المحاولة السابقة','or-send','','primary','arrows-clockwise')}</footer>`;
    if(!ctx.eligible)return `<footer class="or-foot">${button('إغلاق','or-close','','secondary')}</footer>`;
-   if(step==='review')return `<footer class="or-foot"><div class="or-sum"><span>${number(pieces())} قطعة</span><strong class="amount">${money(preview.refund)}</strong></div>${button('تعديل','or-back','','secondary','arrow-right')}${button('تأكيد المرتجع','or-send','','primary','check')}</footer>`;
-   return `<footer class="or-foot"><div class="or-sum" aria-live="polite"><span>${pieces()?number(pieces())+' قطعة':'لم تُختر قطع'}</span><strong id="or-estimate" class="amount">${money(estimate())}</strong></div>${button('مراجعة الأثر','or-review','','primary','arrow-left')}</footer>`;
+   if(step==='review')return `<footer class="or-foot"><div class="or-sum"><span>${counted(pieces(), 'قطعة')}</span><strong class="amount">${money(preview.refund)}</strong></div>${button('تعديل','or-back','','secondary','arrow-right')}${button('تأكيد المرتجع','or-send','','primary','check')}</footer>`;
+   return `<footer class="or-foot"><div class="or-sum" aria-live="polite"><span>${pieces()?counted(pieces(), 'قطعة'):'لم تُختر قطع'}</span><strong id="or-estimate" class="amount">${money(estimate())}</strong></div>${button('مراجعة الأثر','or-review','','primary','arrow-left')}</footer>`;
   };
   const content=()=>{
    if(!ctx)return `<p role="status" class="or-loading"><span class="or-spinner" aria-hidden="true"></span>جارٍ قراءة القطع والكميات المتبقية…</p>${error?`<div class="form-error" role="alert">${E(error)}</div>${button('إعادة المحاولة','or-load','','secondary','arrows-clockwise')}`:''}`;
@@ -110,7 +110,7 @@ export function orderReturnDialog({backend,order,actor,active=()=>true}){
    if(e.target.dataset?.orItem){const card=e.target.closest('.or-line');card?.classList.toggle('picked',quantities[e.target.dataset.orItem]>0);
     const row=card?.querySelector('.or-stepper');if(row){row.querySelector('[data-action="or-dec"]').disabled=quantities[e.target.dataset.orItem]<=0;row.querySelector('[data-action="or-inc"]').disabled=quantities[e.target.dataset.orItem]>=Number(e.target.max);}}
    const sum=d.querySelector('.or-sum span'),total=d.querySelector('#or-estimate');
-   if(sum)sum.textContent=pieces()?number(pieces())+' قطعة':'لم تُختر قطع';if(total)total.textContent=money(estimate());
+   if(sum)sum.textContent=pieces()?counted(pieces(), 'قطعة'):'لم تُختر قطع';if(total)total.textContent=money(estimate());
    sync();
   };
   const settle=e=>{if(e.target.dataset?.orItem){e.target.value=quantities[e.target.dataset.orItem]??0;}};
@@ -166,6 +166,6 @@ export function orderReturnHistory(data){
  if(!data||!data.history?.length)return '';
  return `<section class="detail-block return-history or-history"><h3>مرتجعات الطلب</h3><div class="return-total"><span>قيمة القطع المرتجعة</span><b class="amount">${money(data.refunded)}</b></div><div class="line-item"><span>صافي المنتجات الباقية</span><b>${money(data.net_products)}</b></div>${data.cod_amount!=null&&data.cod_state==='due_from_carrier'?`<div class="line-item"><span>المستحق الآن على شركة الشحن</span><b>${money(data.cod_amount)}</b></div>`:''}${data.owed_amount!=null&&Number(data.owed_amount)>0?`<div class="line-item"><span>المستحق الآن على الكابتن</span><b>${money(data.owed_amount)}</b></div>`:''}
   ${data.history.map(r=>`<article class="return-history-receipt"><div><b class="amount">${money(r.refund)}</b><small>${date(r.at)}${r.by?' · '+E(r.by):''}</small></div><p>${(r.items||[]).map(i=>`${E(i.name)} × ${number(i.qty)}`).join('، ')}</p>
-   <p class="or-history-effects">${[Number(r.owed_reduction)?'المستحق على الكابتن −'+money(r.owed_reduction):'',Number(r.cod_reduction)?'تحويل شركة الشحن −'+money(r.cod_reduction):'',(r.shares||[]).length?'حصص معكوسة: '+r.shares.map(s=>`${s.name||ROLE[s.role]} −${money(s.amount)}`).join('، '):'',Number(r.points)?'نقاط −'+number(r.points):''].filter(Boolean).map(E).join(' · ')}</p>
+   <p class="or-history-effects">${[Number(r.owed_reduction)?'المستحق على الكابتن −'+money(r.owed_reduction):'',Number(r.cod_reduction)?'تحويل شركة الشحن −'+money(r.cod_reduction):'',(r.shares||[]).length?'حصص معكوسة: '+r.shares.map(s=>`${s.name||ROLE[s.role]} ${money(-s.amount)}`).join('، '):'',Number(r.points)?'نقاط '+number(-r.points):''].filter(Boolean).map(E).join(' · ')}</p>
    <p>${E(r.note)}</p><small>${r.restock?'عادت إلى '+E(r.warehouse||'المستودع'):'دون إعادة إلى الجرد'}${r.all_returned?' · أغلق الطلب مرتجعاً كاملاً':''} · إيصال <bdi dir="ltr" title="${E(r.id)}">${E(String(r.id).slice(0,8))}</bdi></small></article>`).join('')}</section>`;
 }

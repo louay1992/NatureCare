@@ -2,7 +2,7 @@
 // A legacy settings record can have only the limits. Use the same defaults as the server.
 import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
-import {escapeHTML as E, number as N, money as M} from './console-model.js';
+import {escapeHTML as E, number as N, money as M, counted} from './console-model.js';
 
 const plans=[
  ['high','عالي',[14,12,11,10,9,8]],
@@ -298,7 +298,7 @@ export function bindGuidance(form,rule,write,products,categories,changed,save){
  let page=0,busy=false;
  const scope=()=>field('scope').value;
  function tally(){
-  $('[data-summary]').textContent=`الربح مفتوح لـ ${N(chosen.open.size)} · مستثنى من التنبيه ${N(chosen.skip.size)} منتج و${N(chosen.categories.size)} تصنيف`;
+  $('[data-summary]').textContent=`الربح مفتوح لـ ${N(chosen.open.size)} · مستثنى من التنبيه ${counted(chosen.skip.size, 'منتج')} و${counted(chosen.categories.size, 'تصنيف')}`;
   $('[data-confirm]').hidden=![...chosen.open].some(id=>!initial.has(id));
  }
  function render(){

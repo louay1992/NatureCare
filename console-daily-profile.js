@@ -1,6 +1,6 @@
 // The directory's row id and the financial account id are different for marketers.
 // Never join them by display name or phone, including during cross-section searches.
-import {escapeHTML as E, number as N, money, date, orderState, MEMBER_STATES} from './console-model.js';
+import {escapeHTML as E, number as N, date, orderState, MEMBER_STATES, amount, counted} from './console-model.js';
 import {button, icon} from './console-views.js';
 export function salesTeamPosition(profile,id){
  if(!profile)return '';
@@ -44,7 +44,6 @@ export function profileShell(d,summary,read) {
 }
 
 const note = message => `<p class="wp-profile-note">${E(message)}</p>`;
-const amount = (n,currency) => n==null ? '—' : `<bdi dir="ltr">${E(money(n,currency))}</bdi>`;
 const item = (name,subtitle,end='') => `<div class="wp-profile-item"><div><strong>${E(name)}</strong><small>${E(subtitle)}</small></div>${end}</div>`;
 const target = (kind,id,label) => `<button type="button" class="button secondary" data-profile-${kind}="${E(id)}">${E(label)}</button>`;
 const heading = (label,count) => `<h3>${E(label)} · ${N(count)}</h3>`;
@@ -66,7 +65,7 @@ function membership(d,read) {
  }
  const teams = d.teams||[];
  return heading('الفرق المرتبطة',teams.length) +
-  (teams.map(t=>item(t.name,[t.code,t.active?'فعال':'موقوف',t.supervisor,salesTeamPosition(d.salesTitle,t.id),N(t.marketers)+' مفعّلة',N(t.pending)+' بانتظار الموافقة'].filter(Boolean).join(' · '),link(t))).join('') ||
+  (teams.map(t=>item(t.name,[t.code,t.active?'فعال':'موقوف',t.supervisor,salesTeamPosition(d.salesTitle,t.id),counted(t.marketers,'مسوّقة','مفعّل'),N(t.pending)+' بانتظار الموافقة'].filter(Boolean).join(' · '),link(t))).join('') ||
    note('لا توجد فرق مرتبطة بهذا الحساب.'));
 }
 

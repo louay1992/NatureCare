@@ -1,4 +1,5 @@
 /* Read models only. Prices, stock, membership and permissions remain server decisions. */
+import {number,money,change,exact,amount,percent,share,shortDate,longDate,clock,clockSeconds,dateTime,longDateTime,weekDate,weekDay,monthName,dayKey,fieldStamp,localStamp,sheetStamp,dayRange,counted,span,ago} from './console-format.js';
 export const ROUTES = [
   ['home','مساحة العمل','squares-four','اليوم'], ['orders','الطلبات','package','العمليات'],
   ['catalogue','المنتجات والأصناف','leaf','العمليات'], ['teams','الفرق والمسوّقات','users-three','العمليات'],
@@ -26,15 +27,12 @@ export const ORDER_STATES = {
 export const MEMBER_STATES={pending:'بانتظار المشرفة',approved:'عضوية فعالة',suspended:'موقوفة',rejected:'مرفوضة'};
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const numeric = v => Number.isFinite(Number(v)) ? Number(v) : 0;
-const numberFormat = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
-const dateFormat = new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-export const number = v => numberFormat.format(numeric(v));
-export const money = (v,currency='ل.س') => `${number(v)} ${currency}`;
+// How the console writes numbers, amounts, dates and counts: console-format.js, for every section.
+export {number,money,change,exact,amount,percent,share,shortDate,longDate,clock,clockSeconds,dateTime,dateTime as date,longDateTime,weekDate,weekDay,monthName,dayKey,fieldStamp,localStamp,sheetStamp,dayRange,counted,span,ago};
 // The tone of a money result (a profit, a margin, what is left after costs): 'loss', 'gain' or 'even'; '' when it is not
 // known. It goes in data-tone on .money-result, so that a loss is never drawn as a profit (console.css).
 export const resultTone = v => v==null||v===''||!Number.isFinite(Number(v)) ? '' : Number(v)<0 ? 'loss' : Number(v)>0 ? 'gain' : 'even';
 export const matches = (query,...values) => values.join(' ').toLocaleLowerCase('ar').includes(String(query).trim().toLocaleLowerCase('ar'));
-export const date = v => v && Number.isFinite(Date.parse(v)) ? dateFormat.format(new Date(v)) : '—';
 // A narrow read after a write (refreshAfterWrite in console-app.js): the dashboard payload's own fields as the page holds
 // them now (a section's reads may have written newer balances, payments, leadership or earnings on it since the last
 // full read), with the parts the write can change read again on top. What refresh() adds beside the payload (the
@@ -89,21 +87,21 @@ export function priceDecision(o,request){
 export function orderState(o){return o.order_source==='marketer_app'&&o.status==='new'&&!o.captain_id?['بلا كابتن','amber']:(ORDER_STATES[o.status]||[o.status||'غير محدد','gray']);}
 export function attention(d){
   const items=[],waiting=numeric(d.operations.waiting_count),gaps=d.areas.filter(a=>a.active&&!areaReady(a,d)),pending=d.memberships.filter(m=>m.status==='pending');
-  if(waiting)items.push({id:'waiting',icon:'package',tone:'amber',title:`${number(waiting)} طلب بلا كابتن`,description:'طلبات مقبولة تحتاج كابتن المنطقة ومستودعه.',route:'orders',filter:'waiting',label:'معالجة الطلبات'});
+  if(waiting)items.push({id:'waiting',icon:'package',tone:'amber',title:`${counted(waiting,'طلب')} بلا كابتن`,description:'طلبات مقبولة تحتاج كابتن المنطقة ومستودعه.',route:'orders',filter:'waiting',label:'معالجة الطلبات'});
   const pricing=(d.priceRequests||[]).length;
-  if(pricing)items.push({id:'pricing',icon:'wallet',tone:'amber',title:`${number(pricing)} طلب تعديل سعر بانتظار قرار`,description:'طلبها الكابتن على فاتورة مفتوحة؛ يُراجع المبلغ والسبب قبل القرار.',route:'orders',filter:'pricing',label:'مراجعة الطلبات'});
-  if(gaps.length)items.push({id:'gaps',icon:'map-pin',tone:'red',title:`${number(gaps.length)} مناطق تحتاج ربطاً`,description:'راجع الكابتن الفعال والمستودع وتبعية المحافظة.',route:'coverage',filter:'gaps',label:'مراجعة التغطية'});
-  if(pending.length)items.push({id:'pending',icon:'users-three',tone:'blue',title:`${number(pending.length)} طلب انضمام`,description:'بانتظار مشرفات الفرق؛ للمتابعة الإدارية.',route:'teams',filter:'pending',label:'متابعة العضويات'});
+  if(pricing)items.push({id:'pricing',icon:'wallet',tone:'amber',title:`${counted(pricing,'طلب','',{of:'تعديل سعر'})} بانتظار القرار`,description:'طلبها الكابتن على فاتورة مفتوحة؛ يُراجع المبلغ والسبب قبل القرار.',route:'orders',filter:'pricing',label:'مراجعة الطلبات'});
+  if(gaps.length)items.push({id:'gaps',icon:'map-pin',tone:'red',title:`${counted(gaps.length,'منطقة')} بلا ربط`,description:'راجع الكابتن الفعال والمستودع وتبعية المحافظة.',route:'coverage',filter:'gaps',label:'مراجعة التغطية'});
+  if(pending.length)items.push({id:'pending',icon:'users-three',tone:'blue',title:counted(pending.length,'طلب','',{of:'انضمام'}),description:'بانتظار مشرفات الفرق؛ للمتابعة الإدارية.',route:'teams',filter:'pending',label:'متابعة العضويات'});
   // The supervisor app's side for the administration (admin_leadership_summary, 20261214022000).
   const l=d.leadership||{},apps=numeric(l.applications),changed=numeric(l.applications_changed),esc=numeric(l.escalations),extra=numeric(l.team_requests),full=numeric(l.full_teams),near=numeric(l.near_teams);
-  if(esc)items.push({id:'supervisor-escalations',icon:'chat-circle',tone:'amber',title:`${number(esc)} تصعيد من المشرفات بانتظار ردّك`,description:'ملاحظة مشرفة على بند ليس قرارها؛ يصلها ردّك على البند نفسه.',route:'leadership',filter:'escalations',label:'الرد على التصعيدات'});
-  if(apps)items.push({id:'supervisor-applications',icon:'user-plus',tone:changed?'red':'amber',title:`${number(apps)} طلب تسجيل مشرفة بانتظار القرار`,description:changed?`${number(changed)} منها تغيّر تعيينها منذ التسجيل؛ لا موافقة صامتة.`:'سجّلن بكود قيادة؛ القرار للإدارة.',route:'leadership',filter:'applications',label:'مراجعة الطلبات'});
-  if(extra)items.push({id:'team-requests',icon:'users-three',tone:'amber',title:`${number(extra)} فريق إضافي قيد المراجعة`,description:'طلبته مشرفة بقيادة فريقها الأساسي؛ لا يعمل كوده قبل القبول.',route:'teams',filter:'requests',label:'مراجعة الفرق'});
-  if(full||near)items.push({id:'full-teams',icon:'users-three',tone:full?'red':'amber',title:full?`${number(full)} فريق مكتمل`:`${number(near)} فريق قارب الاكتمال`,
-    description:[full?`بلغ ${number(l.capacity||100)} مسوّقة مفعّلة؛ لا انضمام جديد.`:'',near?`${number(near)} قاربت الاكتمال (${number(l.warn||95)} فأكثر).`:''].filter(Boolean).join(' '),route:'teams',filter:full?'full':'near',label:'عرض الفرق'});
+  if(esc)items.push({id:'supervisor-escalations',icon:'chat-circle',tone:'amber',title:`${counted(esc,'تصعيد')} من المشرفات بانتظار ردّك`,description:'ملاحظة مشرفة على بند ليس قرارها؛ يصلها ردّك على البند نفسه.',route:'leadership',filter:'escalations',label:'الرد على التصعيدات'});
+  if(apps)items.push({id:'supervisor-applications',icon:'user-plus',tone:changed?'red':'amber',title:`${counted(apps,'طلب','',{of:'تسجيل مشرفة'})} بانتظار القرار`,description:changed?`تغيّر التعيين بعد التسجيل في ${counted(changed,'طلب','',{after:true})}؛ لا موافقة صامتة.`:'سجّلن بكود قيادة؛ القرار للإدارة.',route:'leadership',filter:'applications',label:'مراجعة الطلبات'});
+  if(extra)items.push({id:'team-requests',icon:'users-three',tone:'amber',title:`${counted(extra,'فريق','إضافي')} قيد المراجعة`,description:'طلبته مشرفة بقيادة فريقها الأساسي؛ لا يعمل كوده قبل القبول.',route:'teams',filter:'requests',label:'مراجعة الفرق'});
+  if(full||near)items.push({id:'full-teams',icon:'users-three',tone:full?'red':'amber',title:full?counted(full,'فريق','مكتمل'):`${counted(near,'فريق')} قرب الاكتمال`,
+    description:[full?`بلغ ${counted(l.capacity||100,'مسوّقة','مفعّل',{after:true})}؛ لا انضمام جديد.`:'',near?`${counted(near,'فريق')} قرب الاكتمال (${number(l.warn||95)} فأكثر).`:''].filter(Boolean).join(' '),route:'teams',filter:full?'full':'near',label:'عرض الفرق'});
   const e=d.earnings||{},negative=e.negative||[],requests=e.withdrawals||[];
-  if(negative.length)items.push({id:'negative',icon:'warning-circle',tone:'red',title:`${number(negative.length)} رصيد سالب`,description:negative.slice(0,2).map(n=>`${n.name}: ${number(n.balance)} ل.س${n.cause?.reason?' — '+n.cause.reason:''}`).join('، '),route:'rewards',filter:'negative',label:'مراجعة الأرصدة'});
-  if(requests.length)items.push({id:'withdrawals',icon:'wallet',tone:'amber',title:`${number(requests.length)} طلب سحب بانتظار قرار`,description:'المبلغ محجوز من رصيد صاحب الطلب حتى الصرف أو الرفض.',route:'pickups',filter:'pending',label:'مراجعة الطلبات'});
+  if(negative.length)items.push({id:'negative',icon:'warning-circle',tone:'red',title:counted(negative.length,'رصيد','سالب'),description:negative.slice(0,2).map(n=>`${n.name}: ${money(n.balance)}${n.cause?.reason?' — '+n.cause.reason:''}`).join('، '),route:'rewards',filter:'negative',label:'مراجعة الأرصدة'});
+  if(requests.length)items.push({id:'withdrawals',icon:'wallet',tone:'amber',title:`${counted(requests.length,'طلب','',{of:'قبض'})} بانتظار القرار`,description:'المبلغ محجوز من رصيد صاحب الطلب حتى الصرف أو الرفض.',route:'pickups',filter:'pending',label:'مراجعة الطلبات'});
   if(!d.settings)items.push({id:'limits',icon:'sliders-horizontal',tone:'amber',title:'حدود ربح المشرفة غير محددة',description:'تحديد الحدين مطلوب قبل نشر كتالوج التطبيق.',route:'settings',label:'تحديد الحدود'});
   if(!d.provinces.length)items.push({id:'coverage',icon:'map-pin',tone:'blue',title:'ابدأ بخريطة التوصيل',description:'أضف المحافظات والمناطق وأجرة التوصيل والكابتن.',route:'coverage',label:'إعداد التغطية'});
   return items;

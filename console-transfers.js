@@ -1,6 +1,6 @@
 import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
-import {escapeHTML as E, number as N, date} from './console-model.js';
+import {escapeHTML as E, number as N, date, counted} from './console-model.js';
 import {badge, button, empty, panelHead} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {stockPager,paged} from './console-stock.js';
@@ -193,9 +193,9 @@ function draftFields(data,t,warehouse,prefill=null) {
   const suggested=destinations.filter(c=>c.warehouse_id===warehouse);
   const chosen=t?.captain_id||(suggested.length===1?suggested[0].id:'');
   const intro=prefill?.orderNumber?`<div class="draft-intro" role="note"><b>مناقلة مقترحة لنقص الطلب <bdi dir="ltr">#${E(prefill.orderNumber)}</bdi></b>
-    <p>راجع المنتجات والكميات قبل حفظ المسودة. تُفحص الكمية المتاحة عند تجهيز المناقلة.</p></div>`:prefill?`<div class="draft-intro" role="note"><b>مسودة مقترحة من المخزون المنخفض · ${N(prefill.items.length)} منتج</b>
-    <p>الكمية المقترحة لكل منتج ترفع المتاح في مستودع الوجهة فوق حد المنخفض (${N(prefill.threshold)} قطع). عدّل الكميات أو أزل ما لا تريد شحنه، ثم احفظ المسودة؛ لا يُحجز شيء قبل التجهيز.</p>
-    ${prefill.total>prefill.items.length?`<p>أُدرج أكثر ${N(prefill.items.length)} منتجاً نقصاً من ${N(prefill.total)}؛ المناقلة تتسع لـ150 منتجاً.</p>`:''}</div>`:'';
+    <p>راجع المنتجات والكميات قبل حفظ المسودة. تُفحص الكمية المتاحة عند تجهيز المناقلة.</p></div>`:prefill?`<div class="draft-intro" role="note"><b>مسودة مقترحة من المخزون المنخفض · ${counted(prefill.items.length,'منتج')}</b>
+    <p>الكمية المقترحة لكل منتج ترفع المتاح في مستودع الوجهة فوق حد المنخفض (${counted(prefill.threshold,'قطعة')}). عدّل الكميات أو أزل ما لا تريد شحنه، ثم احفظ المسودة؛ لا يُحجز شيء قبل التجهيز.</p>
+    ${prefill.total>prefill.items.length?`<p>أُدرج أكثر ${counted(prefill.items.length,'منتج','',{after:true})} نقصاً من ${N(prefill.total)}؛ المناقلة تتسع لـ150 منتجاً.</p>`:''}</div>`:'';
   return `${intro}<div class="form-grid"><label class="field"><span>المستودع المصدر</span><select name="source_id" required>
     ${option('','اختر المستودع الرئيسي')}${sources.map(w=>option(w.id,w.name,t?.source_id||prefill?.source_id||sources[0]?.id)).join('')}</select></label>
     <label class="field"><span>الكابتن ومستودع الوجهة</span><select name="captain_id" required>${option('','اختر الكابتن')}
@@ -229,7 +229,7 @@ function wireDraft(form,transfer,rpc,dirty,prefill=null) {
         if(!form.isConnected||searchRevision!==revision)return;
         const found=result.rows.filter(i=>!i.archived&&!selected.has(i.product_id));
         products.innerHTML=found.map(i=>`<button type="button" class="invoice-product-option" data-transfer-add="${E(i.product_id)}">
-          <span>${E(i.name)}</span><small>${N(i.available)} متاح</small><b>إضافة</b></button>`).join('')||'<p>لا توجد منتجات أخرى تطابق البحث.</p>';
+          <span>${E(i.name)}</span><small>المتاح ${N(i.available)}</small><b>إضافة</b></button>`).join('')||'<p>لا توجد منتجات أخرى تطابق البحث.</p>';
         products.querySelectorAll('[data-transfer-add]').forEach(control=>control.addEventListener('click',()=>{
           if(form.querySelector('[type=submit]').disabled)return;
           if(selected.size>=150){form.querySelector('[data-transfer-error]').textContent='يمكن إضافة 150 منتجاً في المناقلة.';return;}

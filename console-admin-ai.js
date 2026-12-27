@@ -1,4 +1,4 @@
-import { date, escapeHTML as E, money, number } from './console-model.js';
+import { date, escapeHTML as E, money, number, counted } from './console-model.js';
 import { icon } from './console-views.js';
 import { createAdminAiSettings } from './console-admin-ai-settings.js';
 
@@ -97,9 +97,9 @@ function draftView(draft, turn) {
   const shown = draft.items.slice(0, 5);
   return `<div class="ai-draft">
     <h4>${E(draft.fromName)} <span aria-hidden="true">←</span> ${E(draft.toName)}</h4>
-    <dl>${shown.map(item => `<div><dt>${E(item.name)}</dt><dd>${E(number(item.qty))} قطعة من ${E(number(item.short))} ناقصة
+    <dl>${shown.map(item => `<div><dt>${E(item.name)}</dt><dd>${counted(item.qty, 'قطعة')} من أصل ${counted(item.short, 'قطعة', 'ناقص', { after: true })}
       <small>المتاح في الرئيسي ${E(number(item.source_available))}</small></dd></div>`).join('')}</dl>
-    ${draft.items.length > shown.length ? `<p>باقي البنود وعددها ${E(number(draft.items.length - shown.length))} تظهر عند المراجعة.</p>` : ''}
+    ${draft.items.length > shown.length ? `<p>${counted(draft.items.length - shown.length, 'بند', 'آخر')} عند المراجعة.</p>` : ''}
     ${draft.skipped ? `<p>${E(number(draft.skipped))} من بنود النقص تحتاج مراجعة منفصلة بسبب التوريد الجاري أو عدم أهلية النقل.</p>` : ''}
   </div>`;
 }

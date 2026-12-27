@@ -1,7 +1,7 @@
 // «التمويل الإعلاني ← الإعدادات ← حسابات الوسطاء»: the owner invites agencies, reviews the ad accounts they linked through
 // Meta, approves, rejects, re-checks or suspends them, and switches the account that executes new campaigns. Each change
 // runs on the server with its own checks; this panel never reads a Meta token or a key.
-import { date, escapeHTML as E } from './console-model.js';
+import { date, escapeHTML as E, counted } from './console-model.js';
 import { icon } from './console-views.js';
 import { actions, choosePartner, copyLink, createSheet, inviteFields, invitePayload, inviteResult, list, ownerReady, request, sheetError, tag } from './console-ad-partner-kit.js';
 import { serviceError } from './console-errors.js';
@@ -80,7 +80,7 @@ function agencies(doc) {
     const invites = list(doc.invites).filter((i) => i.partner_id === p.id && ['pending', 'expired'].includes(i.status)).slice(0, 6);
     const accounts = list(doc.accounts).filter((a) => a.partner_id === p.id && a.status !== 'revoked').length;
     return `<article class="ap-card ap-agency"><div class="ap-card-head"><span class="round-icon" aria-hidden="true">${icon('users-three')}</span>
-      <div><h3>${E(p.name)}</h3><p class="ap-facts"><span>${accounts} حساب</span><span aria-hidden="true">·</span><span>${members.length} ممثل</span></p></div>
+      <div><h3>${E(p.name)}</h3><p class="ap-facts"><span>${counted(accounts, 'حساب')}</span><span aria-hidden="true">·</span><span>${counted(members.length, 'ممثل')}</span></p></div>
       ${tag(p.status === 'active' ? 'فعّالة' : 'معلّقة', p.status === 'active' ? 'green' : 'red')}</div>
       <h4>الممثلون</h4>${members.length ? `<ul class="ap-people">${members.map((m) => `<li><bdi dir="ltr">${E(m.email)}</bdi>${tag(...(MEMBERS[m.status] || MEMBERS.active))}
         <span class="ap-row-actions">${m.status === 'active' ? `<button type="button" class="button text" data-ap-act="suspend_member" data-ap-id="${E(m.user_id)}">تعليق</button>` : ''}

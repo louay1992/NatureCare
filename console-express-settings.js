@@ -1,4 +1,4 @@
-import { escapeHTML as E, money as M } from "./console-model.js";
+import { escapeHTML as E, money as M, counted } from "./console-model.js";
 
 const days = [
   "الأحد",
@@ -107,24 +107,24 @@ export function readPolicy(fields, policy, area, unavailable = false) {
   else if (!errors.duration && v.starts + v.duration > v.closes)
     errors.duration =
       "المتاح " +
-      (v.closes - v.starts) +
-      " دقيقة فقط. قلّل المهلة أو أخّر آخر تسليم.";
+      (counted(v.closes - v.starts, "دقيقة")) +
+      " فقط. قلّل المهلة أو أخّر آخر تسليم.";
   if (!v.weekdays.length) errors.weekdays = "اختر يوم عمل واحداً على الأقل.";
   if (!errors.depart && !errors.duration && v.depart >= v.duration)
     errors.depart =
       "يجب أن ينطلق الكابتن قبل انتهاء مهلة التسليم (" +
-      v.duration +
-      " دقيقة).";
+      counted(v.duration, "دقيقة") +
+      ").";
   if (!errors.reply && !errors.depart && v.reply >= v.depart)
     errors.reply =
-      "حدّد مهلة قبول أقل من مهلة الانطلاق (" + v.depart + " دقيقة).";
+      "حدّد مهلة قبول أقل من مهلة الانطلاق (" + counted(v.depart, "دقيقة") + ").";
   if (
     !errors.urgent_minutes &&
     !errors.alert_minutes &&
     v.urgent_minutes >= v.alert_minutes
   )
     errors.urgent_minutes =
-      "أدخل وقتاً أقل من التنبيه الأول (" + v.alert_minutes + " دقيقة).";
+      "أدخل وقتاً أقل من التنبيه الأول (" + counted(v.alert_minutes, "دقيقة") + ").";
   v.require_fast = false;
   v.require_regular = false;
   if (!v.messages && v.pin_required)
@@ -305,7 +305,7 @@ export function renderSettings(
       !errors.customer_wait
     )
       errors.reminder =
-        "اجعل التذكير قبل انتهاء انتظار الرد (" + v.customer_wait + " دقيقة).";
+        "اجعل التذكير قبل انتهاء انتظار الرد (" + counted(v.customer_wait, "دقيقة") + ").";
     const dirty = source(fields) !== original;
     change(dirty);
     const hasHours = !errors.starts && !errors.closes && !errors.duration;
@@ -379,7 +379,7 @@ export function renderSettings(
     );
     text(
       "#ex-orders small",
-      (v.rural ? "72" : "48") + " ساعة" + (v.upgrades ? " · ترقية متاحة" : ""),
+      counted(v.rural ? 72 : 48, "ساعة") + (v.upgrades ? " · ترقية متاحة" : ""),
     );
     text(
       "#ex-communication small",

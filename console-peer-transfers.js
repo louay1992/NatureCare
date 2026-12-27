@@ -1,6 +1,6 @@
 import {peerAnalyticsBody,peerRequestRows,peerRequestDetails,peerRequestStates,peerPdfHtml,printPeerReport} from './console-peer-reports.js';
 // The two ends of one peer operation. All balances, permissions and final effects come from the server.
-import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,counted} from './console-model.js';
 import {icon,button,empty,attentionRow} from './console-views.js';
 import {excelReport} from './console-excel.js';
 import {arabicError,missingFunction} from './console-errors.js';
@@ -27,7 +27,7 @@ export const blankPeerTransfers=()=>({view:'operations',stock:initial(),cash:ini
 const ref=t=>t.reference||`${t.kind==='cash'?'NC-CASH':'NC-STOCK'}-${t.transfer_no}`;
 const stateBadge=t=>{const [label,tone,i]=PEER_STATES[t.status]||['غير متاحة','gray','warning-circle'];return `<span class="peer-status ${tone}">${icon(i)}${E(label)}</span>`;};
 const kindLabel=kind=>kind==='cash'?'التحويلات المالية بين الكباتن':'المناقلات بين الكباتن';
-const amount=t=>t.kind==='cash'?M(t.amount,t.currency):`${N(t.units??t.items?.reduce((n,i)=>n+Number(i.qty),0)??0)} قطعة`;
+const amount=t=>t.kind==='cash'?M(t.amount,t.currency):counted(t.units??t.items?.reduce((n,i)=>n+Number(i.qty),0)??0,'قطعة');
 const smallStatus=st=>st.error?`<div class="peer-error" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','peer-retry','','secondary','arrows-clockwise')}</div>`:'';
 const settingsKnown=s=>s.peerTransfers?.settings;
 const validSettings=x=>x&&typeof x.stock_enabled==='boolean'&&typeof x.cash_enabled==='boolean'&&['max_amount','daily_limit','reminder_hours','escalation_hours'].every(k=>x[k]==null||Number.isFinite(x[k]));
@@ -41,9 +41,9 @@ export function peerHomeItems(summary){
  const counts=summary?.status==='error'?null:summary?.counts;
  if(!counts)return [];
  return [
-  counts.disputed>0&&{tone:'red',icon:'warning-circle',title:N(counts.disputed)+' عملية بحاجة للمطابقة',text:'اختلاف موثّق بين الطرفين يحتاج المتابعة.',meta:'المسؤول: التشغيل',label:'مراجعة الخلافات',action:'peer-home-open',value:'disputed'},
-  counts.overdue>0&&{tone:'amber',icon:'calendar-blank',title:N(counts.overdue)+' عملية متأخرة',text:'تجاوزت مهلة المتابعة المحددة في القواعد.',meta:'المسؤول: التشغيل',label:'عرض المتأخرة',action:'peer-home-open',value:'overdue'},
-  counts.pending>0&&{tone:'blue',icon:'clock-counter-clockwise',title:N(counts.pending)+' عملية بانتظار الاستلام',text:'الحجز قائم حتى الاستلام أو حسم العملية.',meta:'المسؤول: التشغيل',label:'عرض المعلّقة',action:'peer-home-open',value:'pending'}
+  counts.disputed>0&&{tone:'red',icon:'warning-circle',title:counted(counts.disputed,'عملية')+' بحاجة للمطابقة',text:'اختلاف موثّق بين الطرفين يحتاج المتابعة.',meta:'المسؤول: التشغيل',label:'مراجعة الخلافات',action:'peer-home-open',value:'disputed'},
+  counts.overdue>0&&{tone:'amber',icon:'calendar-blank',title:counted(counts.overdue,'عملية','متأخر'),text:'تجاوزت مهلة المتابعة المحددة في القواعد.',meta:'المسؤول: التشغيل',label:'عرض المتأخرة',action:'peer-home-open',value:'overdue'},
+  counts.pending>0&&{tone:'blue',icon:'clock-counter-clockwise',title:counted(counts.pending,'عملية')+' بانتظار الاستلام',text:'الحجز قائم حتى الاستلام أو حسم العملية.',meta:'المسؤول: التشغيل',label:'عرض المعلّقة',action:'peer-home-open',value:'pending'}
  ].filter(Boolean);
 }
 export function peerHomePanel(summary){
@@ -70,7 +70,7 @@ export function peerTransferPage(s){
  const metric=(key,label,i,caption)=>`<button type="button" class="peer-metric${f.status===key?' selected':''}" data-action="peer-status" data-value="${key}" aria-pressed="${f.status===key}"><span>${icon(i)}${E(label)}</span><strong>${N(stats[key]||0)}</strong><small>${E(caption)}</small></button>`;
  const tab=(k,label,i)=>`<button type="button" role="tab" aria-selected="${kind===k}" data-action="peer-route" data-value="peer-${k}" class="peer-tab${kind===k?' selected':''}">${icon(i)}<span>${label}</span></button>`;
  if(mode!=='operations')return `<section class="peer-workspace" aria-label="عمليات بين الكباتن"><div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','مناقلات البضاعة','package')}${tab('cash','تحويلات العهدة','wallet')}</div>${modeTabs(mode)}${auxiliaryPage(s,mode)}</section>`;
- const visible=p?`${N(p.total)} عملية مطابقة · ${rows.length?N(st.offset+1)+'–'+N(st.offset+rows.length):'0'} معروضة`:'';
+ const visible=p?`${counted(p.total,'عملية','مطابق')} · ${rows.length?N(st.offset+1)+'–'+N(st.offset+rows.length):'0'}`:'';
  return `<section class="peer-workspace" aria-label="عمليات بين الكباتن">
   <div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','مناقلات البضاعة','package')}${tab('cash','تحويلات العهدة','wallet')}${kind==='all'?'<button type="button" role="tab" aria-selected="true" class="peer-tab selected" data-action="peer-scope-all">كل العمليات</button>':''}</div>${modeTabs(mode)}
   <div class="peer-intro"><div class="peer-emblem" aria-hidden="true">${icon(kind==='cash'?'wallet':kind==='all'?'arrows-clockwise':'package')}</div><div><h2>${kind==='all'?'كل العمليات بين الكباتن':kind==='cash'?'العهدة تنتقل. إجمالي الشركة ثابت.':'حجز واضح. استلام موثّق.'}</h2><p>${kind==='all'?'البضاعة والعهدة ضمن حالة المتابعة المختارة من الرئيسية.':kind==='cash'?'تنتقل مسؤولية النقد بعد الاستلام؛ التحويل ليس تحصيلاً جديداً أو تسديداً للشركة.':'لا تُتاح القطع للمستلم قبل التأكيد، وتبقى الفروقات محجوزة حتى المطابقة.'}</p></div>
@@ -107,7 +107,7 @@ function detailsHtml(t,notice=''){
   <dl class="detail-grid">${fact('أُرسلت',date(t.created_at))}${fact('آخر تحديث',date(t.updated_at))}${fact('التسليم المادي',t.handed_over?'مسجّل؛ لا يُفك الحجز دون مطابقة':'لم يُسجّل بعد')}${fact('الملاحظة',t.note||'لا توجد ملاحظة')}</dl>
   ${t.status==='reversed'?'<div class="info-note">الأثر المعروض يخص الإيصال الأصلي؛ حركة إعادة الأصول محفوظة في سجل الإجراءات.</div>':''}
   ${balances(t)}
-  ${t.kind==='stock'?`<section aria-label="بنود المناقلة" class="peer-items">${(t.items||[]).map(i=>`<article><div class="peer-product-image">${i.image?`<img src="${E(i.image)}" referrerpolicy="no-referrer" alt="" loading="lazy">`:icon('package')}</div><div><b>${E(i.name)}</b><small>${N(i.qty)} قطعة</small></div>${i.source_before!=null?`<small>المصدر ${N(i.source_before)} ← ${N(i.source_after)}</small>`:''}${i.destination_before!=null?`<small>الوجهة ${N(i.destination_before)} ← ${N(i.destination_after)}</small>`:''}</article>`).join('')}</section>`:''}
+  ${t.kind==='stock'?`<section aria-label="بنود المناقلة" class="peer-items">${(t.items||[]).map(i=>`<article><div class="peer-product-image">${i.image?`<img src="${E(i.image)}" referrerpolicy="no-referrer" alt="" loading="lazy">`:icon('package')}</div><div><b>${E(i.name)}</b><small>${counted(i.qty,'قطعة')}</small></div>${i.source_before!=null?`<small>المصدر ${N(i.source_before)} ← ${N(i.source_after)}</small>`:''}${i.destination_before!=null?`<small>الوجهة ${N(i.destination_before)} ← ${N(i.destination_after)}</small>`:''}</article>`).join('')}</section>`:''}
   <details class="peer-events"${t.status==='disputed'?' open':''}><summary>سجل الإجراءات <b>${N(t.events?.length||0)}</b></summary><ol>${(t.events||[]).map(e=>`<li><span aria-hidden="true"></span><div><b>${E(actionNames[e.action]||e.action)}</b><small>${E(e.actor||'النظام')} · ${E(date(e.date))}</small>${e.note||e.payload?.note?`<p>${E(e.note||e.payload.note)}</p>`:''}${e.payload?.actual_amount!=null?`<p>المبلغ الفعلي المُبلغ عنه ${E(M(e.payload.actual_amount,t.currency))}</p>`:''}</div></li>`).join('')||'<li>لا أحداث بعد.</li>'}</ol></details>
   <section class="peer-proofs" aria-label="مرفقات التسليم"><button type="button" class="button text" data-action="peer-proofs" aria-expanded="false">${icon('stack')}<span>مرفقات التسليم</span></button><div class="peer-proof-content"></div></section>
   <div class="peer-detail-error" role="alert"></div>
@@ -124,7 +124,7 @@ function settingsHtml(x){
 const triState=value=>value==null?'inherit':value?'enabled':'disabled';
 function policyPickerHtml(rows,search=''){
  const q=search.trim().toLocaleLowerCase('ar'),matching=rows.filter(r=>!q||String(r.name||'').toLocaleLowerCase('ar').includes(q)),shown=matching.slice(0,30);
- return `<div class="sheet-head"><div><span class="eyebrow">صلاحيات التعاون والحدود</span><h2 id="sheet-title">قواعد كل كابتن</h2></div>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><label class="field"><span>ابحث عن الكابتن</span><input type="search" data-peer-policy-search value="${E(search)}" placeholder="اسم الكابتن…"></label><div id="peer-policy-results"><p class="caption">${N(matching.length)} كابتن مطابق${matching.length>30?' · أضف للاسم لتضييق النتائج':''}</p><div class="peer-policy-list">${shown.map(r=>`<button type="button" class="peer-policy-person" data-action="peer-policy-person" data-value="${E(r.captain_id)}"><span class="peer-policy-avatar">${E((r.name||'ك').slice(0,1))}</span><span><b>${E(r.name)}</b><small>البضاعة: ${r.stock_enabled==null?'حسب العامة':r.stock_enabled?'مسموح':'ممنوع'} · العهدة: ${r.cash_enabled==null?'حسب العامة':r.cash_enabled?'مسموح':'ممنوع'}</small></span>${icon('caret-left')}</button>`).join('')||empty('لا كابتن مطابق','جرّب جزءاً من الاسم.','','','users-three')}</div></div></div>`;
+ return `<div class="sheet-head"><div><span class="eyebrow">صلاحيات التعاون والحدود</span><h2 id="sheet-title">قواعد كل كابتن</h2></div>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><label class="field"><span>ابحث عن الكابتن</span><input type="search" data-peer-policy-search value="${E(search)}" placeholder="اسم الكابتن…"></label><div id="peer-policy-results"><p class="caption">${counted(matching.length,'كابتن','مطابق')}${matching.length>30?' · أضف للاسم لتضييق النتائج':''}</p><div class="peer-policy-list">${shown.map(r=>`<button type="button" class="peer-policy-person" data-action="peer-policy-person" data-value="${E(r.captain_id)}"><span class="peer-policy-avatar">${E((r.name||'ك').slice(0,1))}</span><span><b>${E(r.name)}</b><small>البضاعة: ${r.stock_enabled==null?'حسب العامة':r.stock_enabled?'مسموح':'ممنوع'} · العهدة: ${r.cash_enabled==null?'حسب العامة':r.cash_enabled?'مسموح':'ممنوع'}</small></span>${icon('caret-left')}</button>`).join('')||empty('لا كابتن مطابق','جرّب جزءاً من الاسم.','','','users-three')}</div></div></div>`;
 }
 function captainPolicyHtml(row,settings,notice=''){
  const permissions=[['stock_enabled','مناقلات البضاعة'],['cash_enabled','تحويلات العهدة']].map(([key,label])=>`<label class="field"><span>${E(label)}</span><select name="${key}">${options([['inherit','اتّباع القاعدة العامة'],['enabled','السماح للكابتن'],['disabled','منع الكابتن']],triState(row[key]))}</select><small>التفعيل العام ${settings[key]?'مفعّل':'متوقف'}. تسري القاعدة على الإرسال والاستقبال الجديدين، وتبقى المعلقات قابلة للتسوية. يلزم التفعيل العام للسماح الخاص.</small></label>`).join('');
@@ -331,7 +331,7 @@ export function peerTransfersController(ctx){
    }else{bytes=peerCsv(rows);type='text/csv;charset=utf-8';ext='csv';}
    if(session!==ctx.session()||modal!==modalRead||!sheet.open)return;
    const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download=`NatureCare-peer-${filters.kind}.${ext}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
-   ctx.notify(`جُهّز كشف ${N(rows.length)} عملية مطابقة.`);ctx.setDirty(false);await ctx.closeSheet();
+   ctx.notify(`جُهّز كشف ${counted(rows.length,'عملية','مطابق',{after:true})}.`);ctx.setDirty(false);await ctx.closeSheet();
   }catch(e){const target=sheet.querySelector('.peer-form-error')||error;if(target)target.textContent=arabicError(e,'تعذّر تصدير الكشف.');}
   finally{exporting=false;free();}
  }

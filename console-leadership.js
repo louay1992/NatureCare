@@ -12,7 +12,7 @@
 // returns to the same item. Desktop: list and details side by side, arrow keys move between items.
 import {arabicError} from './console-errors.js';
 import {createLeaveGuard} from './console-feedback.js';
-import {escapeHTML as E,number as N,date} from './console-model.js';
+import {escapeHTML as E,number as N,date,ago,counted} from './console-model.js';
 import {icon,badge,empty} from './console-views.js';
 
 export const LEADERSHIP_ROUTE='leadership';
@@ -26,7 +26,6 @@ const HISTORY={submitted:'سُجّل الطلب',relinked:'رُبط صراحة �
 const list=v=>Array.isArray(v)?v:[];
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.motion==='reduced';
 const phone=()=>matchMedia('(max-width: 760px)').matches;
-const ago=h=>{const n=Math.max(0,Number(h)||0);return n<1?'منذ أقل من ساعة':n<48?`منذ ${N(Math.round(n))} ساعة`:`منذ ${N(Math.floor(n/24))} يوم`;};
 const hoursSince=v=>v?(Date.now()-Date.parse(v))/36e5:0;
 const tel=p=>p?`<a href="tel:${E(p)}" dir="ltr">${E(p)}</a>`:'';
 const field=(label,value)=>`<div class="ld-fact"><dt>${E(label)}</dt><dd>${value||'<span class="muted">—</span>'}</dd></div>`;
@@ -112,7 +111,7 @@ function applicationItem(a,open){
   <span class="ld-item-main"><b>${E(a.name)}</b><small dir="ltr">${E(a.phone||'')}</small></span>
   <span class="ld-item-col"><span>فريق «${E(a.team_name)}»</span><small>${code(a.team_code)}</small></span>
   <span class="ld-item-col"><span>${E(a.pinned?.holder_label||'')} ${E(a.pinned?.holder_name||'')}</span><small>خط ${E(a.pinned?.manager_name||'')}</small></span>
-  <span class="ld-item-col"><span>${E(date(a.created_at))}</span><small>${a.status==='pending'?E(ago(hoursSince(a.created_at))):a.decided_at?'القرار '+E(date(a.decided_at)):''}</small></span>
+  <span class="ld-item-col"><span>${E(date(a.created_at))}</span><small>${a.status==='pending'?E(ago(a.created_at)):a.decided_at?'القرار '+E(date(a.decided_at)):''}</small></span>
   <span class="ld-item-end">${badge(label,tone)}${flags}</span></button></li>`;
 }
 function compareView(a){
@@ -171,7 +170,7 @@ function escalationItem(x,open){
  return `<li><button type="button" class="ld-item${open?' is-open':''}" data-ld="open" data-id="${E(x.id)}" aria-current="${open?'true':'false'}">
   <span class="ld-item-main"><b>${E(ESCALATION_KINDS[x.kind]||x.kind)} <bdi dir="ltr">#${E(x.order_no??'')}</bdi></b><small>${E(x.supervisor)} · فريق «${E(x.team)}»</small></span>
   <span class="ld-item-col ld-note"><span>${E(x.note)}</span></span>
-  <span class="ld-item-col"><span>${E(date(x.created_at))}</span><small>${closed?'الرد '+E(date(x.closed_at)):E(ago(x.age_hours))}</small></span>
+  <span class="ld-item-col"><span>${E(date(x.created_at))}</span><small>${closed?'الرد '+E(date(x.closed_at)):E(ago(Date.now()-(Number(x.age_hours)||0)*36e5))}</small></span>
   <span class="ld-item-end">${closed?badge('تم الرد','green'):badge('بانتظار الرد','red')}${!closed&&!x.still_waiting?badge('لم يعد البند ينتظر','gray'):''}</span></button></li>`;
 }
 function escalationDetail(x,st,canWrite,canOpenOrder){
@@ -193,7 +192,7 @@ function assignmentItem(x,open){
  return `<li><button type="button" class="ld-item${open?' is-open':''}" data-ld="open" data-id="${E(x.assignment_id)}" aria-current="${open?'true':'false'}">
   <span class="ld-item-main"><b>${code(x.code)}</b><small>${E(x.label||'')}</small></span>
   <span class="ld-item-col"><span>${E(x.holder_label)} ${E(x.holder_name)}</span><small>خط ${E(x.manager_name)}${x.deputy_name?' · النائبة '+E(x.deputy_name):''}</small></span>
-  <span class="ld-item-col"><span>${N(x.teams||0)} فريق</span><small>${Number(x.pending)?N(x.pending)+' طلب بانتظار القرار':'لا طلبات معلّقة'}</small></span>
+  <span class="ld-item-col"><span>${counted(x.teams||0,'فريق')}</span><small>${Number(x.pending)?counted(x.pending,'طلب')+' بانتظار القرار':'لا طلبات معلّقة'}</small></span>
   <span class="ld-item-end">${x.active?badge('فعّال','green'):badge('موقوف','gray')}</span></button></li>`;
 }
 // Decision 18: an account takes its role per assignment, so either position offers every eligible account (grouped by
@@ -503,9 +502,9 @@ export function teamRequestsController({backend,notify=()=>{},leaveGuard=createL
  let host=null,lastFocus=null,offset=0;
  function itemView(q){
   const open=st.open===q.id,p=q.pinned||{},busy=st.saving?' disabled aria-busy="true"':'';
-  return `<li class="tr-item${open?' is-open':''}"><div class="tr-row"><div class="tr-main"><b>«${E(q.name)}»</b> ${code(q.join_code)}<small>${E(q.supervisor)} · فريقها الأساسي «${E(q.base_team||'')}» · لديها ${N(q.teams||0)} فريق</small></div>
+  return `<li class="tr-item${open?' is-open':''}"><div class="tr-row"><div class="tr-main"><b>«${E(q.name)}»</b> ${code(q.join_code)}<small>${E(q.supervisor)} · فريقها الأساسي «${E(q.base_team||'')}» · لديها ${counted(q.teams||0,'فريق')}</small></div>
    <div class="tr-col"><span>الهامش ${E(q.margin)}٪</span><small>خط ${E(p.manager_name||'—')}${p.swapped?' · تبادل الحصتين':''}</small></div>
-   <div class="tr-col"><span>${E(date(q.created_at))}</span><small>${E(ago(hoursSince(q.created_at)))}</small></div>
+   <div class="tr-col"><span>${E(date(q.created_at))}</span><small>${E(ago(q.created_at))}</small></div>
    ${canWrite()?`<button type="button" class="button secondary" data-tr="open" data-id="${E(q.id)}" aria-expanded="${open}">${open?'إغلاق':'القرار'}</button>`:badge('بانتظار الإدارة','amber')}</div>
    ${open?`<form class="ld-form tr-form" data-tr-form novalidate><fieldset class="ld-segment"><legend>القرار</legend>
     <label><input type="radio" name="decision" value="approve" ${st.decision==='approve'?'checked':''}><span>${icon('check')}قبول</span></label>

@@ -1,8 +1,7 @@
-import {escapeHTML as E} from './console-model.js';
+import {escapeHTML as E,clockSeconds,span} from './console-model.js';
 import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
 
-const clock=new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const digits=value=>value.trim().replace(/[٠-٩]/g,n=>'٠١٢٣٤٥٦٧٨٩'.indexOf(n)).replace(/[۰-۹]/g,n=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(n));
 
 export function readWindow(form){
@@ -49,7 +48,7 @@ export function otpWindowCard(s,icon){
     <h2 id="otp-heading">راسل ورمز التحقق</h2><strong role="status">${E(status)}</strong></div>
    <p>اختبر التسجيل والدخول لكل الحسابات على جهاز واحد. تبقى كلمة المرور مطلوبة للدخول، ولا يتغيّر مسار استعادتها أو التحقق على الأجهزة الأخرى.</p>
    ${data&&!active?'<p>اضغط مطوّلاً على اسم NatureCare أعلى شاشة الدخول، وانسخ معرّف الجهاز هنا. بعد التفعيل اختر «استخدام رمز الاختبار» على جهازك.</p>':''}
-   ${active?`<p>تنتهي صلاحية الاختبار الساعة <bdi>${E(clock.format(new Date(data.ends_at)))}</bdi> بتوقيت دمشق. عند الإيقاف يلزم التحقق من جديد للجلسات التجريبية.</p>`:''}
+   ${active?`<p>تنتهي صلاحية الاختبار الساعة <bdi>${E(clockSeconds(new Date(data.ends_at)))}</bdi> بتوقيت دمشق. عند الإيقاف يلزم التحقق من جديد للجلسات التجريبية.</p>`:''}
    ${notice?`<p role="status">${E(notice)}</p>`:''}
    <p class="form-error" data-otp-error role="alert" tabindex="-1">${E(error||'')}</p>
   </div>
@@ -120,7 +119,7 @@ export function otpWindowController({state,backend,render,confirm,verifyAccess,v
   const btn=document.querySelector('[data-otp-mode] button');
   const free=working(btn,form?'جارٍ التفعيل…':'جارٍ الإيقاف…');
   try{
-   if(form&&!await confirm('تفعيل رمز الاختبار؟',`سيسري على كل الحسابات في جهاز الاختبار لمدة ${args.p_minutes} دقيقة. الحسابات التي تُنشئها والعمليات التي تنفّذها ستبقى في النظام بعد الإيقاف.`,'تأكيد التفعيل'))return;
+   if(form&&!await confirm('تفعيل رمز الاختبار؟',`سيسري على كل الحسابات في جهاز الاختبار لمدة ${span(args.p_minutes,'دقيقة')}. الحسابات التي تُنشئها والعمليات التي تنفّذها ستبقى في النظام بعد الإيقاف.`,'تأكيد التفعيل'))return;
    if(!current(id)||!await verifyAccess()||!current(id))return;
    if(!await verifyOwner(problem)||!current(id))return;
    if(form)form.elements.code.value='';

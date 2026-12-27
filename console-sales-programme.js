@@ -1,11 +1,8 @@
 // Damascus time helpers shared by the club centre, the goal wizard and the home cards editor. The club itself lives in
 // console-club-centre.js (the «NatureCare Plus» page); this file used to hold its modal.
-const localDate = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Asia/Damascus", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-});
-export function damascusInput(value) {
-  return value && Number.isFinite(Date.parse(value)) ? localDate.format(new Date(value)).replace(" ", "T") : "";
-}
+import { fieldStamp } from "./console-model.js";
+
+export const damascusInput = fieldStamp;
 export function damascusTime(value) {
   if (!value) return null;
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw Error("أدخل تاريخاً ووقتاً صالحين.");

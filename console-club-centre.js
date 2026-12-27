@@ -3,7 +3,7 @@ import { readPrize, changePrize, prizeProblem } from "./console-prize-config.js"
 // مركز NatureCare Plus (formerly «مركز نادي NatureCare»): the console page for the marketers' points club, now part of
 // NatureCare Plus. It owns its state and DOM, survives the console's page repaints
 // (mount() re-attaches the same element), and keeps every server call in console-club-api.js.
-import { escapeHTML as E, number as N } from "./console-model.js";
+import { escapeHTML as E, number as N, money, clock, longDateTime, counted, ago, span } from "./console-model.js";
 import { icon } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { createGoalWizard } from "./console-goal-wizard.js";
@@ -77,7 +77,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     if (v.rangeUnderflow) return `أدخلي ${N(el.min)} أو أكثر.`;
     if (v.rangeOverflow) return `أدخلي ${N(el.max)} أو أقل.`;
     if (v.typeMismatch || v.patternMismatch) return el.type === "url" ? "أدخلي رابطاً يبدأ بـ https://" : "راجعي صيغة هذا الحقل.";
-    if (v.tooShort) return `اكتبي ${N(el.minLength)} أحرف على الأقل.`;
+    if (v.tooShort) return `اكتبي ${counted(el.minLength, "حرف", "", { after: true })} على الأقل.`;
     if (v.stepMismatch || v.badInput) return "أدخلي رقماً صالحاً.";
     return el.validationMessage;
   };
@@ -303,9 +303,9 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     const inStudio = st.section === "design-studio";
     const line = $("[data-club-line]"); line.hidden = inStudio || !st.refreshing;
     const sync = $("[data-club-sync]"), mins = st.synced ? Math.floor((Date.now() - st.synced) / 6e4) : null;
-    sync.textContent = st.refreshing ? "جارٍ التحديث…" : mins === null ? "" : mins < 1 ? "محدّث الآن" : `محدّث قبل ${N(mins)} د`;
+    sync.textContent = st.refreshing ? "جارٍ التحديث…" : mins === null ? "" : mins < 1 ? "محدّث الآن" : `محدّث ${ago(st.synced)}`;
     sync.className = `club-sync${st.refreshing ? " is-busy" : st.refreshError ? " is-error" : mins === null ? "" : " is-fresh"}`;
-    if (st.synced) sync.title = `آخر تحديث ${new Intl.DateTimeFormat(V.LOCALE, { hour: "numeric", minute: "2-digit" }).format(st.synced)}`;
+    if (st.synced) sync.title = `آخر تحديث ${clock(st.synced)}`;
     sync.hidden = inStudio;
     body.classList.toggle("is-stale", !inStudio && st.refreshing);
     $('[data-club-act="refresh"]').setAttribute("aria-busy", String(!inStudio && st.refreshing));
@@ -633,7 +633,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     const v = st.vouchersView.rows.find((x) => x.id === id) ?? st.overviewVouchers?.rows?.find((x) => x.id === id); if (!v) return;
     const answer = kind === "cancel"
       ? await ask({ title: `إلغاء القسيمة ${v.code}؟`, text: `لن تستطيع ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} استخدامها بعد الآن، ولا يمكن التراجع عن الإلغاء.`, confirm: `إلغاء القسيمة ${v.code}`, reason: { label: "سبب الإلغاء (يظهر في السجل)", required: true } })
-      : await ask({ title: v.status === "expired" ? `إعادة تفعيل القسيمة ${v.code}` : `تمديد القسيمة ${v.code}`, text: v.status === "expired" ? `انتهت ${V.fullDate(v.expires_at)} دون استخدام. تعود فعّالة حتى الموعد الجديد، ويصل ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} إشعار.` : `تنتهي الآن ${V.fullDate(v.expires_at)}. اختاري موعداً بعده.`, confirm: v.status === "expired" ? "إعادة التفعيل" : "تمديد الصلاحية", tone: "blue", date: { label: "تنتهي بتوقيت دمشق", value: damascusInput(new Date(Math.max(Date.now(), Date.parse(v.expires_at) || 0) + 7 * DAY).toISOString()) }, reason: { label: v.role === "supervisor" ? "سبب التمديد (اختياري، يصل المشرفة)" : "سبب التمديد (اختياري، يصل المسوّقة)", required: false } });
+      : await ask({ title: v.status === "expired" ? `إعادة تفعيل القسيمة ${v.code}` : `تمديد القسيمة ${v.code}`, text: v.status === "expired" ? `انتهت ${longDateTime(v.expires_at)} دون استخدام. تعود فعّالة حتى الموعد الجديد، ويصل ${v.marketer ?? (v.role === "supervisor" ? "المشرفة" : "المسوّقة")} إشعار.` : `تنتهي الآن ${longDateTime(v.expires_at)}. اختاري موعداً بعده.`, confirm: v.status === "expired" ? "إعادة التفعيل" : "تمديد الصلاحية", tone: "blue", date: { label: "تنتهي بتوقيت دمشق", value: damascusInput(new Date(Math.max(Date.now(), Date.parse(v.expires_at) || 0) + 7 * DAY).toISOString()) }, reason: { label: v.role === "supervisor" ? "سبب التمديد (اختياري، يصل المشرفة)" : "سبب التمديد (اختياري، يصل المسوّقة)", required: false } });
     if (!answer) return;
     busy(true, button);
     try {
@@ -641,7 +641,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       const row = await api.voucherAction({ voucher: id, action: kind, expiresAt: answer.date, reason: answer.reason, operation });
       delete button.dataset.operation;
       Object.assign(v, row ?? (kind === "cancel" ? { status: "cancelled", cancel_reason: answer.reason } : { expires_at: answer.date, status: "active" }));
-      settle(id); toast(kind === "cancel" ? `أُلغيت القسيمة ${v.code}.` : `مُدّدت القسيمة ${v.code} حتى ${V.fullDate(answer.date)}.`);
+      settle(id); toast(kind === "cancel" ? `أُلغيت القسيمة ${v.code}.` : `مُدّدت القسيمة ${v.code} حتى ${longDateTime(answer.date)}.`);
       busy(false, button); st.goalVouchers = null; if (st.section === "vouchers") void loadVouchers(); else st.vouchersView.state = "idle"; void loadOverviewVouchers();
     } catch (error) { busy(false, button); toast(arabicError(error, "تعذّر تنفيذ العملية على القسيمة."), "error"); }
   }
@@ -809,7 +809,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     if (activate ? wheel.state !== "draft" : wheel.state !== "active") return;
     const confirmed = await ask({ title: `${activate ? "تفعيل" : "إغلاق"} «${wheel.title}»؟`,
       text: activate ? (wheel.bloom
-        ? `تتاح دورة مع كل إنجاز حتى سقف ${N(wheel.bloom.max_spins)}. ميزانية الحملة ${N(wheel.bloom.budget)} ل.س وتشمل ${N(wheel.cash_budget)} ل.س للرصيد المالي. مهلة التدوير بعد انتهاء الحملة ${V.arCount(wheel.bloom.grace_days, "day")}.`
+        ? `تتاح دورة مع كل إنجاز حتى سقف ${N(wheel.bloom.max_spins)}. ميزانية الحملة ${money(wheel.bloom.budget)} وتشمل ${money(wheel.cash_budget)} للرصيد المالي. مهلة التدوير بعد انتهاء الحملة ${counted(wheel.bloom.grace_days, "يوم")}.`
         : "تتاح الحملة للمسوّقات المؤهلات خلال الفترة المحددة. راجعي شرط التدوير والجوائز قبل التأكيد.") + " " + V.WHEEL_RULE
         : "يتوقف التدوير فوراً وتبقى الجوائز المثبتة محفوظة. إغلاق الحملة نهائي.",
       confirm: activate ? "تفعيل الحملة" : "إغلاق الحملة", tone: activate ? "green" : "danger" });
@@ -850,7 +850,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         if(needed && (!Number.isInteger(qty)||qty<needed||qty>1000000))return fieldError(form,role+"_qty","لتغطية مسار كامل أدخلي كمية من "+needed+" حتى مليون.");
       }
       const ordinary=rates.filter(r=>r.regular>0).length;
-      if(funding.stock<ordinary)return fieldError(form,"prize_role-0","يلزم "+ordinary+" جوائز عادية على الأقل لتغطية مسار كامل.");
+      if(funding.stock<ordinary)return fieldError(form,"prize_role-0","يلزم "+counted(ordinary, "جائزة", "عادي")+" على الأقل لتغطية مسار كامل.");
     }
     const early = funding.guaranteed ? Number(draft.early_percent) : 0;
     if (guarantee > maxSpins) return fieldError(form, "guarantee_at", "رقم الضمان يتجاوز سقف الدورات للمسوّقة.");
@@ -894,8 +894,8 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     const expected = funding.cash;
     const ceiling = draft.budget === "" ? funding.total : Math.round(Number(draft.budget) * 100);
     if (![expected, funding.total, ceiling].every(Number.isSafeInteger)) return fieldError(form, "budget", "القيم أكبر من نطاق الحساب الدقيق. خفّضي الكميات أو التكاليف.");
-    if (ceiling < funding.total) return fieldError(form, "budget", `تكلفة التغطية الكاملة ${N(funding.total / 100)} ل.س. ارفعي السقف أو خفّضي التكلفة.`);
-    if (Math.round(budget * 100) !== expected) return fieldError(form, "cash_budget", `سقف الجوائز المالية المطلوب ${N(expected / 100)} ل.س.`);
+    if (ceiling < funding.total) return fieldError(form, "budget", `تكلفة التغطية الكاملة ${money(funding.total / 100)}. ارفعي السقف أو خفّضي التكلفة.`);
+    if (Math.round(budget * 100) !== expected) return fieldError(form, "cash_budget", `سقف الجوائز المالية المطلوب ${money(expected / 100)}.`);
     const config = { title: draft.title.trim(), starts_at: starts, ends_at: ends, condition: draft.condition,
       threshold: draft.condition === "goal" ? 1 : Number(draft.threshold), product_id: draft.condition === "product" ? draft.product_id : null,
       goal_id: draft.condition === "goal" ? draft.goal_id : null, spins_per_member: 1, cash_budget: budget, prizes,
@@ -968,7 +968,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         if (args.p_action === "prepare" && !args.p_captain) return fieldError(form, "captain", "اختاري الكابتن الذي يجهّز الجائزة.");
         if (args.p_action === "cancel" || args.p_action === "returned") {
           const answer = await ask({ title: args.p_action === "cancel" ? `إلغاء طلب #${claim?.request_no ?? ""}؟` : `تأكيد استرجاع هدية طلب #${claim?.request_no ?? ""}؟`,
-            text: `${claim?.cost ? `تعود ${N(claim.cost)} نقطة إلى رصيد ${claim?.marketer ?? (claim?.leader ? "المشرفة" : "المسوّقة")} بصلاحيتها الأصلية` : "يُغلق الطلب دون خصم نقاط"}، ولا يمكن التراجع عن الإلغاء.`,
+            text: `${claim?.cost ? `تعود ${counted(claim.cost, "نقطة")} إلى رصيد ${claim?.marketer ?? (claim?.leader ? "المشرفة" : "المسوّقة")} بصلاحيتها الأصلية` : "يُغلق الطلب دون خصم نقاط"}، ولا يمكن التراجع عن الإلغاء.`,
             confirm: args.p_action === "cancel" ? (claim?.goal_id ? "إلغاء طلب الجائزة" : "إلغاء الطلب ورد النقاط") : "تأكيد الاسترجاع والإلغاء", reason: { label: "سبب الإلغاء أو إثبات الاسترجاع", required: args.p_action === "returned", value: args.p_note } });
           if (!answer) return;
           args.p_note = answer.reason || args.p_note;
@@ -996,7 +996,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
           if (Date.parse(row.ends_at) <= Date.parse(row.starts_at)) return fieldError(form, "ends_at", "اجعلي النهاية بعد البداية.");
           message = `حُفظت حملة «${row.title}».`;
         } else if (kind === "level_settings") { table = "marketer_programme_settings"; row = { id: true, level_days: Number(value("level_days")) }; message = "حُفظت فترة احتساب المستوى."; }
-        else { table = "marketer_programme_settings"; row = { id: true, validity_days: value("days") ? Number(value("days")) : null }; message = row.validity_days ? `تنتهي النقاط الجديدة بعد ${N(row.validity_days)} يوماً.` : "لا تنتهي النقاط الجديدة."; }
+        else { table = "marketer_programme_settings"; row = { id: true, validity_days: value("days") ? Number(value("days")) : null }; message = row.validity_days ? `تنتهي النقاط الجديدة بعد ${span(row.validity_days, "يوم")}.` : "لا تنتهي النقاط الجديدة."; }
         busy(true, submit);
         await api.upsert(table, row);
         if (row.id !== true) settle(row.id);
@@ -1036,7 +1036,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         busy(false, submit); drawerDirty = false; setDirty(false);
         settleUntil = Date.now() + 450;
         d.issued = result.issued; d.count = result.count; d.step = "done"; d.operation = uuid(); paintDrawer(); focusInto(drawer);
-        toast(`صدرت ${V.arCount(result.count, "voucher")}.`);
+        toast(`صدرت ${counted(result.count, "قسيمة")}.`);
         st.vouchersView.state = "idle"; st.goalVouchers = null; if (st.section === "vouchers") void loadVouchers(); void loadOverviewVouchers();
         if (st.member) void loadMember();
       } catch (error) { busy(false, submit); formError(form, missingFunction(error) ? "إصدار القسائم يحتاج تحديث الخادم. لم تصدر أي قسيمة." : arabicError(error, "تعذّر إصدار القسائم. لم تصدر أي قسيمة؛ يمكنك إعادة المحاولة بأمان.")); }
@@ -1048,7 +1048,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       const m = st.member, a = m.adjust, amount = Math.trunc(Number(a.amount));
       if (!(amount > 0)) return fieldError(form, "points", "أدخلي عدداً صحيحاً من النقاط.");
       if (amount > 1e6) return fieldError(form, "points", "الحد مليون نقطة في التعديل الواحد.");
-      if (a.direction === "deduct" && amount > Number(m.summary?.available ?? 0)) return fieldError(form, "points", `الرصيد المتاح ${N(m.summary?.available ?? 0)} نقطة فقط`);
+      if (a.direction === "deduct" && amount > Number(m.summary?.available ?? 0)) return fieldError(form, "points", `الرصيد المتاح ${counted(m.summary?.available ?? 0, "نقطة")} فقط`);
       let expiresAt = null;
       if (a.direction === "add" && a.expiresLocal) { try { expiresAt = damascusTime(a.expiresLocal); } catch (error) { return fieldError(form, "expires_at", error.message); } if (Date.parse(expiresAt) < Date.now() + DAY || Date.parse(expiresAt) > Date.now() + 5 * 365 * DAY) return fieldError(form, "expires_at", "تاريخ انتهاء النقاط بين يوم وخمس سنوات من الآن."); }
       Object.assign(a, { points: a.direction === "deduct" ? -amount : amount, reason: a.reason.trim(), expiresAt });
@@ -1068,7 +1068,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         await loadMember();
         countTo(drawer.querySelector("[data-member-available]"), before, after);
         m.adjust = { ...a, operation: uuid() };
-        toast(a.points > 0 ? `أُضيفت ${V.arCount(a.points, "point")} إلى رصيد ${m.row.name}.` : `خُصمت ${V.arCount(-a.points, "point")} من رصيد ${m.row.name}.`);
+        toast(a.points > 0 ? `أُضيفت ${counted(a.points, "نقطة")} إلى رصيد ${m.row.name}.` : `خُصمت ${counted(-a.points, "نقطة")} من رصيد ${m.row.name}.`);
         settle(m.row.id); paintSection("members");
       } catch (error) { busy(false, submit); formError(form, missingFunction(error) ? "تعديل النقاط يحتاج تحديث الخادم. لم يتغير الرصيد." : arabicError(error, "تعذّر تعديل النقاط. لم يتغير الرصيد؛ يمكنك إعادة المحاولة بأمان.")); }
     }

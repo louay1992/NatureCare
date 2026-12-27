@@ -7,7 +7,7 @@
 // the NatureCare Plus centre next to it, whose surfaces, tokens and motion it shares (.club in console.css).
 import { arabicError } from "./console-errors.js";
 import { working } from "./console-feedback.js";
-import { escapeHTML as E, number as N } from "./console-model.js";
+import { escapeHTML as E, number as N, money, span } from "./console-model.js";
 import { icon } from "./console-views.js";
 import * as V from "./console-goals-admin-views.js";
 
@@ -173,7 +173,7 @@ export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirt
     body.setAttribute("aria-labelledby", `ga-tab-${st.tab}`);
     $("[data-ga-line]").hidden = !st.refreshing;
     const sync = $("[data-ga-sync]"), mins = st.synced ? Math.floor((Date.now() - st.synced) / 6e4) : null;
-    sync.textContent = st.refreshing ? "جارٍ التحديث…" : st.refreshError ? "تعذّر التحديث" : mins === null ? "" : mins < 1 ? "محدّث الآن" : `محدّث قبل ${N(mins)} د`;
+    sync.textContent = st.refreshing ? "جارٍ التحديث…" : st.refreshError ? "تعذّر التحديث" : mins === null ? "" : mins < 1 ? "محدّث الآن" : `محدّث منذ ${span(mins, "دقيقة")}`;
     sync.className = `club-sync${st.refreshing ? " is-busy" : st.refreshError ? " is-error" : mins === null ? "" : " is-fresh"}`;
     if (st.refreshError) sync.title = st.refreshError; else sync.removeAttribute("title");
     $('[data-ga-act="refresh"]').setAttribute("aria-busy", String(st.refreshing));
@@ -317,7 +317,7 @@ export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirt
   function decideShare(id, who, pay) {
     const c = challenge(id), row = list(c?.rows).find((r) => r.member_id === who);
     if (!c || !row || row.share_state !== "held") return;
-    const sum = V.money(row.share), sponsor = c.sponsor ?? "المشرفة", reason = { label: "السبب (يُحفظ في سجل التحدّي)" };
+    const sum = money(row.share), sponsor = c.sponsor ?? "المشرفة", reason = { label: "السبب (يُحفظ في سجل التحدّي)" };
     return decide({
       dialog: pay
         ? { title: `صرف حصة ${row.name}؟`, text: `تُضاف ${sum} إلى رصيد ${row.name} من جائزة «${c.title}» المحجوزة. لا تراجع بعد الصرف.`, confirm: `صرف ${sum}`, tone: "green", ic: "wallet", reason, fallback: toggleOf(id) }
@@ -331,7 +331,7 @@ export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirt
   function decideCancel(id) {
     const c = challenge(id);
     if (!c) return;
-    const sponsor = c.sponsor ?? "المشرفة", prize = V.money(c.prize);
+    const sponsor = c.sponsor ?? "المشرفة", prize = money(c.prize);
     return decide({
       dialog: { title: `إيقاف «${c.title}» استثنائياً؟`, text: `يُغلق التحدّي الآن، وتعود الجائزة كاملة ${prize} إلى رصيد المشرفة ${sponsor}. لا تُصرف أي حصة، ويصل المنضمّات إشعار بانتهاء التحدّي. لا تراجع بعد الإيقاف.`,
         confirm: "إيقاف التحدّي وإعادة الجائزة", reason: { label: "سبب الإيقاف (يُحفظ في سجل التحدّي)" }, fallback: toggleOf(id) },

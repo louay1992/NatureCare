@@ -1,6 +1,7 @@
 /* Shared interface behaviour for the console: the sliding indicator of every segmented tab group, the tooltips of
    the collapsed sidebar rail, and file drop zones. Plain DOM, no library; every motion stops when the person asks
    the system for reduced motion. */
+import {counted} from './console-format.js';
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Strong ease-in-out for movement on screen (Emil Kowalski's --ease-in-out); tabs are switched often, so it is short.
 const MOVE='cubic-bezier(.77,0,.175,1)',MOVE_MS=220;
@@ -197,7 +198,7 @@ export function watchDropZones(){
   if(!files.length){status(zone,'',null);return;}
   const bad=files.find(f=>!accepts(input,f));
   if(bad){status(zone,`نوع الملف غير مدعوم: ${bad.name}`,'invalid');return;}
-  status(zone,files.length>1?`اختير ${files.length} ملفات`:`اختير: ${files[0].name}`,'chosen');
+  status(zone,files.length>1?`اختير ${counted(files.length,'ملف')}`:`اختير: ${files[0].name}`,'chosen');
  },true);
 }
 

@@ -1,6 +1,6 @@
 import { arabicError } from "./console-errors.js";
 import { working } from "./console-feedback.js";
-import { escapeHTML as E } from "./console-model.js";
+import { escapeHTML as E,counted } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import {
   backgrounds,
@@ -164,7 +164,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
     <p>الأمثلة والأسعار للمعاينة فقط. يتحدّد العرض الفعلي والإجمالي مع التوصيل عند التصدير.</p>
     <div data-approval>${
       v
-        ? `<strong>${s.scope && s.scope !== "pilot" ? E(audience(s)) : members.length + " مسوّقة"} · الإصدار ${version}</strong>
+        ? `<strong>${s.scope && s.scope !== "pilot" ? E(audience(s)) : counted(members.length,'مسوّقة')} · الإصدار ${version}</strong>
       ${model.approve ? (selected.live === version ? button("disable", "إيقاف النشر") : button("publish", version === selected.versions[0].revision ? (s.scope && s.scope !== "pilot" ? "مراجعة النشر العام" : "اعتماد للمجموعة") : "العودة إلى هذا الإصدار", "primary")) : "الاعتماد لمالك النظام فقط"}`
         : "احفظ القالب أولاً لمراجعة إصداره."
     }</div>

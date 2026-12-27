@@ -7,7 +7,7 @@ import {galleryPanel,galleryPreview} from './console-gallery.js';
 // Automatic rankings (docs/offers-variants-plan.ar.md, phase 1; admin_catalogue since 20261207010000): «وصل حديثاً» and
 // «الأكثر طلباً» as tags, a filter (visible on desktop, in the filters sheet on phones) and a settings sheet whose live
 // preview reads the products already loaded. The server stays the only judge of the ranks it sends.
-import {escapeHTML as E,number as N,money as M,date,lookup} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,lookup,amount,percent,longDate,dateTime,monthName,dayRange,counted,span,localStamp} from './console-model.js';
 import {teamPriceSpan,wholeTeamPrice,marketerCeiling} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
 import {pager,lastOffset} from './console-pager.js';
@@ -88,20 +88,16 @@ export function filteredProducts(c,f,overview=c?.availability){
 const q=f=>!!((f.search||'').trim()||f.status||f.category||f.collection||f.issue||f.tag||f.availability);
 const rankOf=p=>Number.isSafeInteger(p?.popular_rank)&&p.popular_rank>0?p.popular_rank:null;
 const onSale=p=>p.active!==false&&!!p.app_published&&!p.archived_at;
-const DAY_FORMAT=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',day:'numeric',month:'long',year:'numeric'});
-const day=v=>{const t=typeof v==='number'?v:Date.parse(v);return Number.isFinite(t)?DAY_FORMAT.format(new Date(t)):'';};
 const DAY_MS=864e5;
-// Arabic counting: «منتج واحد»، «منتجان» (or «منتجين» after a word that governs it)، «5 منتجات»، «12 منتجاً».
-const productCount=(n,dual='منتجان')=>{const r=n%100;return n===1?'منتج واحد':n===2?dual:r>=3&&r<=10?N(n)+' منتجات':r>=11?N(n)+' منتجاً':N(n)+' منتج';};
-const lastDays=n=>{const r=n%100;return n===1?'آخر يوم':n===2?'آخر يومين':r>=3&&r<=10?`آخر ${N(n)} أيام`:r>=11?`آخر ${N(n)} يوماً`:`آخر ${N(n)} يوم`;};
-const names=(list,max=4)=>list.slice(0,max).map(p=>p.name).join('، ')+(list.length>max?` و${productCount(list.length-max)} غيرها`:'');
+const lastDays=n=>'آخر '+span(n,'يوم');
+const names=(list,max=4)=>list.slice(0,max).map(p=>p.name).join('، ')+(list.length>max?` و${counted(list.length-max,'منتج')} غيرها`:'');
 // The tags a row or card carries: the best seller in gold first, then «جديد», as the marketer app orders them.
 function rankTags(p,pulse=false){
  const rank=rankOf(p),tags=[];
  // The live offer first: the one solid gold tag, as the marketer app draws it.
  if(p.offer)tags.push(offerTag(p.offer));
  if(rank!=null)tags.push(`<span class="rank-tag popular" title="${E('المرتبة '+rank+' بين الأكثر طلباً من المنتجات المعروضة للبيع')}">${icon('chart-line-up')}<span>الأكثر طلباً</span> <b class="rank-no"><span class="sr-only">المرتبة </span>${N(rank)}</b></span>`);
- if(p.fresh===true)tags.push(`<span class="rank-tag fresh" title="${E('أول نشر '+day(p.published_at))}">${icon('plant')}<span>جديد</span></span>`);
+ if(p.fresh===true)tags.push(`<span class="rank-tag fresh" title="${E('أول نشر '+longDate(p.published_at))}">${icon('plant')}<span>جديد</span></span>`);
  return tags.length?`<span class="rank-tags${pulse?' pulse':''}">${tags.join('')}</span>`:'';
 }
 export const RANK_LIMITS={new_count:[1,100,'عدد المنتجات الجديدة بين 1 و100'],new_days:[1,365,'أيام «وصل حديثاً» بين 1 و365'],popular_days:[1,365,'أيام «الأكثر طلباً» بين 1 و365'],popular_count:[2,50,'عدد منتجات «الأكثر طلباً» بين 2 و50']};
@@ -124,15 +120,15 @@ export function rankingsPreview(c,values,now=Date.now()){
   const roots=new Map((c?.products||[]).map(p=>[p.id,p]));
   const families=new Set(products.map(p=>p.family_id||p.id));
   const cutoff=now-nd*DAY_MS,list=[...families].map(id=>roots.get(id)).filter(p=>p&&!p.arrival_excluded&&Date.parse(p.published_at)>cutoff).sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at)||String(a.id).localeCompare(String(b.id))).slice(0,nc);
-  out.fresh=`<b>${list.length?`سيظهر الآن: ${productCount(list.length)} في «وصل حديثاً»`:'لن يظهر الآن أي منتج في «وصل حديثاً»'}</b><small>المنشورة أول مرة منذ ${E(day(cutoff))}${list.length?' · '+E(names(list)):''}</small>`;
+  out.fresh=`<b>${list.length?`سيظهر الآن: ${counted(list.length,'منتج')} في «وصل حديثاً»`:'لن يظهر الآن أي منتج في «وصل حديثاً»'}</b><small>المنشورة أول مرة منذ ${E(longDate(cutoff))}${list.length?' · '+E(names(list)):''}</small>`;
  }
  const bad=rankingsProblem({new_days:1,new_count:1,popular_days:pd,popular_count:pc});
  if(bad)out.popular=`<b>يظهر الأثر هنا مع قيم صالحة.</b><small>${bad.field==='popular_count'?'من 2 إلى 50 منتجاً.':'من 1 إلى 365 يوماً.'}</small>`;
  else if(pd===30){
   const list=products.filter(p=>Number(p.sold_30d)>0).sort((a,b)=>Number(b.sold_30d)-Number(a.sold_30d)).slice(0,pc);
-  out.popular=`<b>أعلى ${productCount(pc,'منتجين')} في «الأكثر طلباً»</b><small>${list.length?`يظهر الآن ${productCount(list.length)}: ${E(names(list))}`:'لا قطع مسلّمة في آخر 30 يوماً بعد؛ تمتلئ القائمة مع أول تسليم.'}</small>`;
+  out.popular=`<b>أعلى ${counted(pc,'منتج','',{after:true})} في «الأكثر طلباً»</b><small>${list.length?`يظهر الآن ${counted(list.length,'منتج')}: ${E(names(list))}`:'لا قطع مسلّمة في آخر 30 يوماً بعد؛ تمتلئ القائمة مع أول تسليم.'}</small>`;
  }
- else out.popular=`<b>أعلى ${productCount(pc,'منتجين')} في «الأكثر طلباً»</b><small>بالقطع المسلّمة في ${lastDays(pd)} بعد خصم المرتجع، ويُعاد الترتيب على الخادم فور الحفظ.</small>`;
+ else out.popular=`<b>أعلى ${counted(pc,'منتج','',{after:true})} في «الأكثر طلباً»</b><small>بالقطع المسلّمة في ${lastDays(pd)} بعد خصم المرتجع، ويُعاد الترتيب على الخادم فور الحفظ.</small>`;
  return out;
 }
 // The settings sheet: four numbers, each with its rule and the live effect beside it; Enter saves on desktop.
@@ -161,7 +157,7 @@ export function rankingsSheet(c,canSave){
 function rankFacts(p,r,id){
  if(!r||!id)return '';
  const at=Date.parse(p.published_at),until=at+r.new_days*DAY_MS,rank=rankOf(p);
- const published=Number.isFinite(at)?`${E(day(at))}<small>${p.arrival_excluded?'ضمن الكتالوج السابق أو المنقول':until>Date.now()?(p.fresh?'مؤهّل لشارة «جديد» حتى '+E(day(until)):'خارج عدد المنتجات الجديدة'):'خرج من «وصل حديثاً» في '+E(day(until))}</small>`
+ const published=Number.isFinite(at)?`${E(longDate(at))}<small>${p.arrival_excluded?'ضمن الكتالوج السابق أو المنقول':until>Date.now()?(p.fresh?'مؤهّل لشارة «جديد» حتى '+E(longDate(until)):'خارج عدد المنتجات الجديدة'):'خرج من «وصل حديثاً» في '+E(longDate(until))}</small>`
   :'لم يُنشر بعد<small>يُسجَّل التاريخ عند أول نشر، ويبقى ثابتاً بعد الإخفاء وإعادة النشر.</small>';
  const place=rank!=null?`المرتبة ${N(rank)} من ${N(r.popular_count)}`:onSale(p)?'خارج القائمة الآن':'لا يدخل الترتيب ما دام غير معروض للبيع';
  return `<section class="wide rank-facts" data-rank-facts aria-label="التصنيف التلقائي"><h3>التصنيف التلقائي</h3><dl>
@@ -180,13 +176,13 @@ function productRow(p,d,selected,pulse,av,tiered){
   <td class="select-cell"><input type="checkbox" data-select-product="${E(p.id)}" ${selected?'checked':''} aria-label="تحديد ${E(p.name)}"></td>
   <td class="thumb-cell">${thumb?productThumb(thumb):`<span class="thumb-empty">${icon('image')}</span>`}</td>
   <td><button type="button" class="record-link" data-action="edit" data-value="product:${E(p.id)}"><b class="clip">${E(p.name)}</b></button><small class="clip">${E(p.sales_unit||'قطعة')}${(p.tags||[]).length?' · '+E(p.tags.slice(0,3).join('، ')):''}</small>${rankTags(p,pulse)}</td>
-  <td><span class="clip">${E(p.category||'بلا صنف')}</span>${cols?`<small>${N(cols)} مجموعة</small>`:''}</td>
+  <td><span class="clip">${E(p.category||'بلا صنف')}</span>${cols?`<small>${counted(cols,'مجموعة')}</small>`:''}</td>
   <td>${p.offer?`<b class="amount offer-now">${M(p.offer.admin_price)}</b><small class="offer-was"><s>${M(p.price)}</s><span class="sr-only"> قبل العرض</span></small>`:`<b class="amount">${M(p.price)}</b>${p.price_usd!=null?`<small dir="ltr">$${E(p.price_usd)}${p.manual_prices?'':' · آلي'}</small>`:''}`}</td>
   <td><span class="amount">${M(p.cost)}</span><small>${p.openMargin?'ربح مفتوح · دون سقف نسبي':p.marketer_profit_cap!=null?(tiered?'شرائح حتى ':'سقف ')+E(p.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
   <td>${p.max_order_qty?N(p.max_order_qty):'—'}</td>
   <td><b class="${avail<=0?'stock-out':avail<5?'stock-low':''}">${N(avail)}</b><small title="القطع المسلّمة في آخر 30 يوماً بعد خصم المرتجع">صافي بيع 30 يوماً: ${N(p.sold_30d||0)}</small></td>
   ${availCell(p,av)}
-  <td>${p.issues.length?`<span class="readiness bad" title="${E(p.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${N(p.issues.length)} ناقص</span>`:'<span class="readiness ok">جاهز</span>'}</td>
+  <td>${p.issues.length?`<span class="readiness bad" title="${E(p.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${counted(p.issues.length,'نقص')}</span>`:'<span class="readiness ok">جاهز</span>'}</td>
   <td>${pill(PRODUCT_STATUS,p.status)}</td>
   <td class="row-actions">${button('تعديل','edit','product:'+p.id,'text')}</td></tr>`;
 }
@@ -200,26 +196,25 @@ const byOption=(a,b)=>(a.option_position??0)-(b.option_position??0)||String(a.op
 // A family's members in option order, from the catalogue's index when this is the catalogue's own products array.
 const productById=(products,id)=>INDEXES.get(products)?.byId.get(id)||products.find(x=>x.id===id);
 export const familyOf=(products,fam)=>INDEXES.get(products)?.families.get(fam)?.slice()||products.filter(x=>famOf(x)===fam).sort(byOption);
-const OPTIONS_N=['خيار واحد','خياران','خيارات','خياراً','خيار'],OPTIONS_GEN=['خيار واحد','خيارين','خيارات','خياراً','خيار'];
 const dot=p=>{const s=swatchOk(p.option_swatch);return s?`<i class="fam-dot" style="--sw:${s}" aria-hidden="true"></i>`:'';};
 const outOf=p=>available(p)<=0;
 function familyRow(root,all,shown,selected,pulse,open,av,tiered){
  const thumb=thumbOf(root)||all.map(thumbOf).find(Boolean)||'',name=root.family_name||root.name,avail=all.reduce((s,m)=>s+Math.max(0,available(m)),0);
  const out=all.filter(outOf).length,picked=all.filter(m=>selected.has(m.id)).length,cols=(root.collections||[]).length;
- const partial=shown.length<all.length?` · ${N(shown.length)} مطابق`:'';
+ const partial=shown.length<all.length?` · المطابق ${N(shown.length)}`:'';
  return `<tr class="family-row${open?' open':''}" data-family-row="${E(root.id)}" data-row-product="${E(root.id)}">
   <td class="select-cell"><input type="checkbox" data-select-family="${E(root.id)}" ${picked&&picked===all.length?'checked':''} ${picked&&picked<all.length?'data-partial':''} aria-label="تحديد خيارات ${E(name)} كلها"></td>
   <td class="thumb-cell">${thumb?productThumb(thumb):`<span class="thumb-empty">${icon('swatches')}</span>`}</td>
   <td><span class="fam-head-cell"><button type="button" class="fam-toggle" data-action="cat-family" data-value="${E(root.id)}" aria-expanded="${open}" aria-label="${open?'طيّ':'إظهار'} خيارات ${E(name)}">${icon('caret-down')}</button><span class="fam-head-text"><button type="button" class="record-link" data-action="edit" data-value="product:${E(root.id)}"><b class="clip">${E(name)}</b></button>
-   <small class="fam-sub">${icon('swatches')}<span>${E(count(all.length,OPTIONS_N))} · ${E(root.option_name||'الخيار')}${partial}</span></small>
+   <small class="fam-sub">${icon('swatches')}<span>${E(counted(all.length,'خيار'))} · ${E(root.option_name||'الخيار')}${partial}</span></small>
    <span class="fam-values" aria-hidden="true">${all.slice(0,4).map(m=>`<span class="fam-value-chip${outOf(m)?' out':''}">${dot(m)}${E(m.option_value)}</span>`).join('')}${all.length>4?`<span class="fam-value-chip more">+${N(all.length-4)}</span>`:''}</span>${rankTags(root,pulse)}</span></span></td>
-  <td><span class="clip">${E(root.category||'بلا صنف')}</span>${cols?`<small>${N(cols)} مجموعة</small>`:''}</td>
+  <td><span class="clip">${E(root.category||'بلا صنف')}</span>${cols?`<small>${counted(cols,'مجموعة')}</small>`:''}</td>
   <td>${root.offer?`<b class="amount offer-now">${M(root.offer.admin_price)}</b><small class="offer-was"><s>${M(root.price)}</s><span class="sr-only"> قبل العرض</span></small>`:`<b class="amount">${M(root.price)}</b>`}<small>سعر واحد للخيارات</small></td>
   <td><span class="amount">${M(root.cost)}</span><small>${root.openMargin?'ربح مفتوح · دون سقف نسبي':root.marketer_profit_cap!=null?(tiered?'شرائح حتى ':'سقف ')+E(root.marketer_profit_cap)+'%':'بلا سقف'}</small></td>
   <td>${root.max_order_qty?N(root.max_order_qty):'—'}</td>
-  <td><b class="${avail<=0?'stock-out':''}">${N(avail)}</b><small>${out?`${N(out)} نافد من ${N(all.length)}`:'كل الخيارات متوفرة'}</small></td>
+  <td><b class="${avail<=0?'stock-out':''}">${N(avail)}</b><small>${out?`النافد ${N(out)} من ${N(all.length)}`:'كل الخيارات متوفرة'}</small></td>
   ${availCell(root,av)}
-  <td>${root.issues.length?`<span class="readiness bad" title="${E(root.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${N(root.issues.length)} ناقص</span>`:'<span class="readiness ok">جاهز</span>'}</td>
+  <td>${root.issues.length?`<span class="readiness bad" title="${E(root.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${counted(root.issues.length,'نقص')}</span>`:'<span class="readiness ok">جاهز</span>'}</td>
   <td>${pill(PRODUCT_STATUS,root.status)}</td>
   <td class="row-actions">${button('تعديل','edit','product:'+root.id,'text')}</td></tr>`;
 }
@@ -234,7 +229,7 @@ function optionRow(p,root,selected,last,av){
   <td colspan="4" class="fam-same"><small>${E(root.option_name||'الخيار')}: ${E(p.option_value)} · السعر والتكلفة والحدود من العائلة</small></td>
   <td><b class="${out?'stock-out':avail<5?'stock-low':''}">${out?'نافد':N(avail)}</b><small title="القطع المسلّمة في آخر 30 يوماً بعد خصم المرتجع">صافي بيع 30 يوماً: ${N(p.sold_30d||0)}</small></td>
   ${availCell(p,av)}
-  <td>${p.issues.length?`<span class="readiness bad" title="${E(p.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${N(p.issues.length)} ناقص</span>`:'<span class="readiness ok">جاهز</span>'}</td>
+  <td>${p.issues.length?`<span class="readiness bad" title="${E(p.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${counted(p.issues.length,'نقص')}</span>`:'<span class="readiness ok">جاهز</span>'}</td>
   <td>${pill(PRODUCT_STATUS,p.status)}</td>
   <td class="row-actions">${button('تعديل','edit','product:'+p.id,'text')}</td></tr>`;
 }
@@ -253,8 +248,8 @@ function productRows(rows,products,d,selected,pulse,folded,av,tiered){
 function familyCard(root,all,shown,index,pulse,av){
  const thumb=thumbOf(root)||all.map(thumbOf).find(Boolean)||'',name=root.family_name||root.name,ids=new Set(shown.map(m=>m.id)),max=6;
  const chip=m=>`<button type="button" class="fam-chip${outOf(m)?' out':''}${ids.has(m.id)?'':' dim'}" data-action="edit" data-value="product:${E(m.id)}" aria-label="${E(`تعديل خيار ${m.option_value}${outOf(m)?' (نافد)':''}`)}">${dot(m)}<span>${E(m.option_value)}</span></button>`;
- return `<article class="product-card family-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(root.id)}" aria-label="تعديل ${E(name)}">${thumb?productThumb(thumb,true):`<span class="product-placeholder">${icon('swatches')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,root.status)}</span><span class="fam-count">${icon('swatches')}${E(count(all.length,OPTIONS_N))}</span></button>
-  <div class="product-content"><small>${E(root.category||'بلا صنف')} · ${E(root.option_name||'الخيار')}</small><h2>${E(name)}</h2>${rankTags(root,pulse)}<div class="avail-card">${availabilityBadge(root.id,av?.[root.id],{loading:!av,compact:true})}</div><div class="fam-chips" role="group" aria-label="${E('خيارات '+name)}">${all.slice(0,max).map(chip).join('')}${all.length>max?`<button type="button" class="fam-chip more" data-action="edit" data-value="product:${E(root.id)}" aria-label="${E(`كل خيارات ${name}`)}">+${N(all.length-max)}</button>`:''}</div><div class="product-pricing"><strong${root.offer?' class="offer-now"':''}>${M(root.offer?root.offer.admin_price:root.price)}${root.offer?`<s class="offer-was">${M(root.price)}</s>`:''}</strong><small>${root.issues.length?N(root.issues.length)+' ناقص':'سعر واحد للخيارات'}</small></div></div></article>`;
+ return `<article class="product-card family-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(root.id)}" aria-label="تعديل ${E(name)}">${thumb?productThumb(thumb,true):`<span class="product-placeholder">${icon('swatches')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,root.status)}</span><span class="fam-count">${icon('swatches')}${E(counted(all.length,'خيار'))}</span></button>
+  <div class="product-content"><small>${E(root.category||'بلا صنف')} · ${E(root.option_name||'الخيار')}</small><h2>${E(name)}</h2>${rankTags(root,pulse)}<div class="avail-card">${availabilityBadge(root.id,av?.[root.id],{loading:!av,compact:true})}</div><div class="fam-chips" role="group" aria-label="${E('خيارات '+name)}">${all.slice(0,max).map(chip).join('')}${all.length>max?`<button type="button" class="fam-chip more" data-action="edit" data-value="product:${E(root.id)}" aria-label="${E(`كل خيارات ${name}`)}">+${N(all.length-max)}</button>`:''}</div><div class="product-pricing"><strong${root.offer?' class="offer-now"':''}>${M(root.offer?root.offer.admin_price:root.price)}${root.offer?`<s class="offer-was">${M(root.price)}</s>`:''}</strong><small>${root.issues.length?counted(root.issues.length,'نقص'):'سعر واحد للخيارات'}</small></div></div></article>`;
 }
 function productCards(rows,products,pulse,av){
  const seen=new Set(),shownIds=new Set(rows.map(p=>p.id)),out=[];
@@ -270,7 +265,7 @@ function productCards(rows,products,pulse,av){
 function productCard(p,index,pulse,av){
  const thumb=thumbOf(p);
  return `<article class="product-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(p.id)}" aria-label="تعديل ${E(p.name)}">${thumb?productThumb(thumb,true):`<span class="product-placeholder">${icon('leaf')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,p.status)}</span></button>
-  <div class="product-content"><small>${E(p.category||'بلا صنف')}</small><h2>${E(p.name)}</h2>${rankTags(p,pulse)}<div class="avail-card">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</div><div class="product-pricing"><strong${p.offer?' class="offer-now"':''}>${M(p.offer?p.offer.admin_price:p.price)}${p.offer?`<s class="offer-was">${M(p.price)}</s>`:''}</strong><small>${p.issues.length?N(p.issues.length)+' ناقص':'جاهز للنشر'}</small></div></div></article>`;
+  <div class="product-content"><small>${E(p.category||'بلا صنف')}</small><h2>${E(p.name)}</h2>${rankTags(p,pulse)}<div class="avail-card">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</div><div class="product-pricing"><strong${p.offer?' class="offer-now"':''}>${M(p.offer?p.offer.admin_price:p.price)}${p.offer?`<s class="offer-was">${M(p.price)}</s>`:''}</strong><small>${p.issues.length?counted(p.issues.length,'نقص'):'جاهز للنشر'}</small></div></div></article>`;
 }
 
 // Keep a family and its visible options on one page. Search and bulk selection
@@ -308,7 +303,7 @@ export function familyMarks(products,fam,selected){
 // The bulk bar over the ticked products (empty when none is ticked).
 export function catalogueBulk(s,selected=new Set(s.catalogue.selected)){
  const d=s.data,collections=s.catalogue.data?.collections||[];
- return selected.size?`<div class="bulk-bar" role="region" aria-label="إجراءات جماعية"><b>${N(selected.size)} محدد</b>
+ return selected.size?`<div class="bulk-bar" role="region" aria-label="إجراءات جماعية"><b>${counted(selected.size,'منتج','محدد')}</b>
   ${button('نشر','cat-bulk','publish','secondary')}${button('إخفاء من التطبيق','cat-bulk','unpublish','secondary')}${button('إيقاف البيع','cat-bulk','stop','secondary')}${button('استئناف البيع','cat-bulk','resume','secondary')}${button('أرشفة','cat-bulk','archive','secondary')}${button('إلغاء الأرشفة','cat-bulk','unarchive','secondary')}
   <label class="filter-control"><span class="sr-only">نقل إلى صنف</span><select data-cat-bulk="set_category"><option value="">نقل إلى صنف…</option>${d.categories.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
   <label class="filter-control"><span class="sr-only">إضافة إلى مجموعة</span><select data-cat-bulk="add_collection"><option value="">إضافة إلى مجموعة…</option>${collections.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
@@ -333,7 +328,7 @@ export function catalogueResults(s){
  let body=warning+`<div class="cat-bulk-slot" data-cat-bulk-slot>${catalogueBulk(s,selected)}</div>`+scope+(!rows.length?rankEmpty||empty('لا توجد منتجات مطابقة',products.length?'غيّر البحث أو الفلاتر.':'أضف أول منتج.',products.length?'':'edit','منتج جديد','leaf')
   :st.view==='cards'?`<section class="product-grid padded-grid">${productCards(visible,products,pulse,c.availability)}</section>`
   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''} aria-label="${pages?'تحديد كل المنتجات المطابقة في جميع الصفحات':'تحديد كل المنتجات المعروضة'}"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>التوفّر</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${productRows(visible,products,d,selected,pulse,st.folded||[],c.availability,new Set(c.marketer_tiers?.enabled?c.marketer_tiers.product_ids:[]))}</tbody></table></div>
-  <div class="table-caption">${N(rows.length)} من ${N(products.length)} منتج · ${N(counts.published)} منشور · ${N(counts.published_issues)} منشور مع نواقص · ${N(counts.draft)} مسودة</div>`);
+  <div class="table-caption">${N(rows.length)} من ${counted(products.length,'منتج','',{after:true})} · المنشور ${N(counts.published)} · منه بنواقص ${N(counts.published_issues)} · المسودات ${N(counts.draft)}</div>`);
  body+=pages;
  return {html:body,shown:rows.length};
 }
@@ -414,21 +409,8 @@ export const OFFER_SCOPES=[['products','منتجات محددة','leaf'],['categ
 const SCOPE_ICON=Object.fromEntries(OFFER_SCOPES.map(([k,,i])=>[k,i]));
 // Lists read in the business's time zone like the rest of the console; the form reads the browser's own clock, as its
 // datetime-local fields do, so what it echoes under them is what was typed.
-const STAMP_DAY=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',day:'numeric',month:'long'}),STAMP_TIME=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',hour:'numeric',minute:'2-digit'});
-const LOCAL_STAMP=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'});
-const stamp=v=>{const t=Date.parse(v);return Number.isFinite(t)?`${STAMP_DAY.format(new Date(t))}، ${STAMP_TIME.format(new Date(t))}`:'';};
-const localStamp=t=>Number.isFinite(t)?LOCAL_STAMP.format(new Date(t)):'';
-// Arabic counting with Latin digits: [one, two, 3–10, 11–99, hundreds].
-export const counted=(n,[one,two,few,many,unit])=>{const r=n%100;return n===1?one:n===2?two:r>=3&&r<=10?`${N(n)} ${few}`:r>=11?`${N(n)} ${many}`:`${N(n)} ${unit}`;};
-const count=counted;
-const DAYS=['يوم','يومين','أيام','يوماً','يوم'],HOURS=['ساعة','ساعتين','ساعات','ساعة','ساعة'];
-const ORDERS=['طلب واحد','طلبان','طلبات','طلباً','طلب'],PIECES=['قطعة واحدة','قطعتان','قطع','قطعة','قطعة'];
-// The same count as an object or after a preposition («تجلب قطعتين»، «حتى قطعتين»), and after «كل» («كل قطعة»، «كل قطعتين»).
-const PIECES_ACC=['قطعة واحدة','قطعتين','قطع','قطعة','قطعة'],PIECES_EACH=['قطعة','قطعتين','قطع','قطعة','قطعة'];
-const PRODUCTS=['منتج واحد','منتجان','منتجات','منتجاً','منتج'];
-// Gifts after «من» («من هديتين»، «من 3 هدايا»), and as a subject («3 هدايا تختار المسوّقة واحدة»).
-const GIFTS_ACC=['هدية واحدة','هديتين','هدايا','هدية','هدية'],GIFTS=['هدية واحدة','هديتان','هدايا','هدية','هدية'];
-const span=ms=>{const h=ms/36e5;return h<1?'أقل من ساعة':h<24?count(Math.round(h),HOURS):count(Math.max(1,Math.round(ms/DAY_MS)),DAYS);};
+const stamp=v=>Number.isFinite(Date.parse(v))?dateTime(v):'';
+const lasting=ms=>{const h=ms/36e5;return h<1?'أقل من ساعة':h<24?span(Math.round(h),'ساعة'):span(Math.max(1,Math.round(ms/DAY_MS)),'يوم');};
 // «−15%» or «خصم 5,000»: as text (titles, toasts, the screen reader) and as markup that keeps the minus in front.
 // The free-piece offers (docs/offers-free-pieces.ar.md) read as what they give: «2+1» in one run, or «هدية». A kind this
 // console does not write yet (a later phase) reads as an offer and opens to read only.
@@ -463,48 +445,48 @@ const basketKind=o=>o?.kind==='basket';
 // Every kind that gives pieces away (they count free pieces in their limits and usage).
 const givesPieces=o=>freePieces(o)||basketKind(o);
 const foreignKind=o=>!!o?.kind&&!OFFER_KINDS.some(([k])=>k===o.kind);
-export const discountText=o=>o?.kind==='multibuy'?`${N(o.buy_qty)}+${N(o.get_qty)} ${halfWords(o)}`:o?.kind==='combo'?`باقة ${M(o.bundle_price)}`:o?.kind==='delivery'?'توصيل مجاني':o?.kind==='bundle'?`${N(o.buy_qty)}+${N(o.get_qty)}`:o?.kind==='gift'?'هدية':basketKind(o)?basketCut(o):foreignKind(o)?'عرض':o?.discount_type==='percent'?`−${N(o.discount_value)}%`:`خصم ${N(o?.discount_value)}`;
-const discountHtml=o=>o?.kind==='multibuy'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi> <span>${halfWords(o)}</span>`:o?.kind==='combo'?`<span>${icon('package')}باقة <bdi>${M(o.bundle_price)}</bdi></span>`:o?.kind==='delivery'?`<span>${icon('truck')}توصيل مجاني</span>`:o?.kind==='bundle'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`:o?.kind==='gift'?`<span>${icon('gift')}هدية</span>`:basketKind(o)?`<span>${icon('basket')}${basketCutHtml(o)}</span>`:foreignKind(o)?'<span>عرض</span>':o?.discount_type==='percent'?`<bdi dir="ltr">−${N(o.discount_value)}%</bdi>`:`<span>خصم <bdi dir="ltr">${N(o?.discount_value)}</bdi></span>`;
-const discountSpoken=o=>o?.kind==='multibuy'?`اشترِ ${N(o.buy_qty)} وخذ ${N(o.get_qty)} ${halfWords(o)}`:o?.kind==='combo'?`باقة بسعر ${N(o.bundle_price)} ليرة`:o?.kind==='delivery'?'توصيل مجاني':freePieces(o)?`اشترِ ${N(o.buy_qty)} واحصل على ${N(o.get_qty)} ${o.kind==='bundle'?'مجاناً':'هدية'}`:basketKind(o)?`${basketPerkNames(o).join(' و')} عند سلة ${N(o.min_total)} ليرة`:foreignKind(o)?'عرض':o?.discount_type==='percent'?`خصم ${N(o.discount_value)} بالمئة`:`خصم ${N(o?.discount_value)} ليرة`;
+export const discountText=o=>o?.kind==='multibuy'?`${N(o.buy_qty)}+${N(o.get_qty)} ${halfWords(o)}`:o?.kind==='combo'?`باقة ${M(o.bundle_price)}`:o?.kind==='delivery'?'توصيل مجاني':o?.kind==='bundle'?`${N(o.buy_qty)}+${N(o.get_qty)}`:o?.kind==='gift'?'هدية':basketKind(o)?basketCut(o):foreignKind(o)?'عرض':o?.discount_type==='percent'?percent(-o.discount_value):`خصم ${M(o?.discount_value)}`;
+const discountHtml=o=>o?.kind==='multibuy'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi> <span>${halfWords(o)}</span>`:o?.kind==='combo'?`<span>${icon('package')}باقة <bdi>${M(o.bundle_price)}</bdi></span>`:o?.kind==='delivery'?`<span>${icon('truck')}توصيل مجاني</span>`:o?.kind==='bundle'?`<bdi dir="ltr">${N(o.buy_qty)}+${N(o.get_qty)}</bdi>`:o?.kind==='gift'?`<span>${icon('gift')}هدية</span>`:basketKind(o)?`<span>${icon('basket')}${basketCutHtml(o)}</span>`:foreignKind(o)?'<span>عرض</span>':o?.discount_type==='percent'?`<bdi>${percent(-o.discount_value)}</bdi>`:`<span>خصم ${amount(o?.discount_value??0)}</span>`;
+const discountSpoken=o=>o?.kind==='multibuy'?`اشترِ ${N(o.buy_qty)} وخذ ${N(o.get_qty)} ${halfWords(o)}`:o?.kind==='combo'?`باقة بسعر ${M(o.bundle_price)}`:o?.kind==='delivery'?'توصيل مجاني':freePieces(o)?`اشترِ ${N(o.buy_qty)} واحصل على ${N(o.get_qty)} ${o.kind==='bundle'?'مجاناً':'هدية'}`:basketKind(o)?`${basketPerkNames(o).join(' و')} عند سلة ${M(o.min_total)}`:foreignKind(o)?'عرض':o?.discount_type==='percent'?`خصم ${N(o.discount_value)} بالمئة`:`خصم ${M(o?.discount_value)}`;
 const giftName=(o,c)=>(c?.products||[]).find(p=>p.id===o?.gift_product_id)?.name||o?.gift?.name||o?.gift_name||(basketKind(o)?'منتج الهدية':'المنتج المجاني');
 // A basket tier's gifts in order (owner, 7 December 2026: several per tier, the marketer picks one); an older read has one.
 const basketGifts=o=>Array.isArray(o?.gifts)&&o.gifts.length?o.gifts:o?.gift_product_id?[{id:o.gift_product_id,name:o?.gift?.name||o?.gift_name}]:[];
 // «من «زيت الأرغان»» for one gift, «من هدية تختارها المسوّقة من 3 هدايا» for several.
-const giftsWords=(o,c)=>{const n=basketGifts(o).length;return n>1?`من هدية تختارها المسوّقة من ${count(n,GIFTS_ACC)}`:`من «${giftName(o,c)}»`;};
+const giftsWords=(o,c)=>{const n=basketGifts(o).length;return n>1?`من هدية تختارها المسوّقة من ${counted(n,'هدية','',{after:true})}`:`من «${giftName(o,c)}»`;};
 // What a basket tier gives (20261207140000): a gift, an order discount, free delivery, or several of them.
 const basketHasGift=o=>basketGifts(o).length>0&&Number(o?.get_qty)>0;
 const basketHasCut=o=>!!o?.discount_type&&Number(o?.discount_value)>0;
 const cutWords=o=>o.discount_type==='percent'?`خصم ${ltr(N(o.discount_value)+'%')}`:`خصم ${M(o.discount_value)}`;
-const basketPerkNames=o=>[basketHasGift(o)?'هدية':'',basketHasCut(o)?(o.discount_type==='percent'?`خصم ${N(o.discount_value)} بالمئة`:`خصم ${N(o.discount_value)} ليرة`):'',o?.free_delivery?'توصيل مجاني':''].filter(Boolean);
+const basketPerkNames=o=>[basketHasGift(o)?'هدية':'',basketHasCut(o)?(o.discount_type==='percent'?`خصم ${N(o.discount_value)} بالمئة`:`خصم ${M(o.discount_value)}`):'',o?.free_delivery?'توصيل مجاني':''].filter(Boolean);
 // The tag in the list: «هدية السلة» for a gift alone, else what it gives, «−10% + توصيل مجاني».
-const basketCut=o=>{const cut=basketHasCut(o)?(o.discount_type==='percent'?ltr(`−${N(o.discount_value)}%`):`خصم ${N(o.discount_value)}`):'';
+const basketCut=o=>{const cut=basketHasCut(o)?(o.discount_type==='percent'?percent(-o.discount_value):`خصم ${M(o.discount_value)}`):'';
  const parts=[basketHasGift(o)?(cut||o.free_delivery?'هدية':'هدية السلة'):'',cut,o?.free_delivery?'توصيل مجاني':''].filter(Boolean);return parts.join(' + ')||'حد السلة';};
 // The same tag as HTML: the number in its own left-to-right run (isolate marks do not hold inside the tag's flex box).
-const basketCutHtml=o=>{const cut=basketHasCut(o)?(o.discount_type==='percent'?`<bdi dir="ltr">−${N(o.discount_value)}%</bdi>`:`خصم <bdi dir="ltr">${N(o.discount_value)}</bdi>`):'';
+const basketCutHtml=o=>{const cut=basketHasCut(o)?(o.discount_type==='percent'?`<bdi>${percent(-o.discount_value)}</bdi>`:`خصم ${amount(o.discount_value)}`):'';
  return [basketHasGift(o)?(cut||o.free_delivery?'هدية':'هدية السلة'):'',cut,o?.free_delivery?'توصيل مجاني':''].filter(Boolean).join(' + ')||'حد السلة';};
 // The tier's terms in words: «قطعة واحدة من «X» وخصم 10% وتوصيل مجاني».
-const basketPerks=(o,c)=>[basketHasGift(o)?`${count(Number(o.get_qty),PIECES)} ${giftsWords(o,c)}`:'',basketHasCut(o)?cutWords(o):'',o?.free_delivery?'توصيل مجاني':''].filter(Boolean);
+const basketPerks=(o,c)=>[basketHasGift(o)?`${counted(Number(o.get_qty),'قطعة')} ${giftsWords(o,c)}`:'',basketHasCut(o)?cutWords(o):'',o?.free_delivery?'توصيل مجاني':''].filter(Boolean);
 // What a free-piece offer gives, in words: «اشترِ 2 وخذ 1 مجاناً» or «قطعة واحدة من «X» مع كل قطعتين».
 function freeTerms(o,c){
  const buy=Number(o?.buy_qty),get=Number(o?.get_qty);
  if(basketKind(o)){const perks=basketPerks(o,c);return perks.length&&Number(o.min_total)>0?`${perks.join(' و')} لكل طلب تبلغ سلته ${M(o.min_total)}`:'';}
  if(!(buy>0&&get>0))return '';
- return o.kind==='bundle'?`اشترِ ${N(buy)} وخذ ${N(get)} مجاناً من المنتج نفسه`:`${count(get,PIECES)} من «${giftName(o,c)}» مع كل ${count(buy,PIECES_EACH)}`;
+ return o.kind==='bundle'?`اشترِ ${N(buy)} وخذ ${N(get)} مجاناً من المنتج نفسه`:`${counted(get,'قطعة')} من «${giftName(o,c)}» مع كل ${span(buy,'قطعة')}`;
 }
 // The save and action notices: what a live offer does now, where, and what stops with it.
 export const offerWhere=o=>whereText(channelOf(o));
-export const offerEffect=o=>o?.kind==='multibuy'?'تُحسب القطع المخفضة تلقائياً':o?.kind==='combo'?'تُطبَّق الباقة على كل مجموعة كاملة':o?.kind==='delivery'?'يُعفى الطلب الذي يضم منتجاً منه من أجرة التوصيل':o?.style==='daily'?'يعمل في دوره من طابور عرض اليوم':freePieces(o)?'تُضاف القطع المجانية تلقائياً':basketKind(o)?(basketHasCut(o)||o.free_delivery?'تسري مزايا الدرجة على كل طلب يبلغ الحد':'تُقترح الهدية على كل طلب يبلغ الحد'):Number(o?.min_qty)>1?`يسري الخصم من ${count(Number(o.min_qty),PIECES_EACH)}`:'يظهر السعر المشطوب';
+export const offerEffect=o=>o?.kind==='multibuy'?'تُحسب القطع المخفضة تلقائياً':o?.kind==='combo'?'تُطبَّق الباقة على كل مجموعة كاملة':o?.kind==='delivery'?'يُعفى الطلب الذي يضم منتجاً منه من أجرة التوصيل':o?.style==='daily'?'يعمل في دوره من طابور عرض اليوم':freePieces(o)?'تُضاف القطع المجانية تلقائياً':basketKind(o)?(basketHasCut(o)||o.free_delivery?'تسري مزايا الدرجة على كل طلب يبلغ الحد':'تُقترح الهدية على كل طلب يبلغ الحد'):Number(o?.min_qty)>1?`يسري الخصم من ${span(Number(o.min_qty),'قطعة')}`:'يظهر السعر المشطوب';
 export const offerGiven=o=>basketKind(o)?(basketHasCut(o)||o.free_delivery?'مزايا الدرجة':'هدية السلة'):'القطع المجانية';
 // The terms line in the list: what a free kind or a tier gives, or where a quantity discount starts.
-const offerTerms=(o,c)=>givesPieces(o)?freeTerms(o,c):o?.kind==='multibuy'?multiTerms(o):o?.kind==='combo'?comboTerms(o,c):o?.kind==='delivery'?'لا أجرة توصيل على طلب زبون يضم منتجاً منه':o?.style==='clearance'?clearanceTerms(o):o?.style==='daily'?dailyTerms(o):o?.kind==='discount'&&Number(o.min_qty)>1?`من ${count(Number(o.min_qty),PIECES_EACH)} فأكثر من المنتج في الطلب`:'';
+const offerTerms=(o,c)=>givesPieces(o)?freeTerms(o,c):o?.kind==='multibuy'?multiTerms(o):o?.kind==='combo'?comboTerms(o,c):o?.kind==='delivery'?'لا أجرة توصيل على طلب زبون يضم منتجاً منه':o?.style==='clearance'?clearanceTerms(o):o?.style==='daily'?dailyTerms(o):o?.kind==='discount'&&Number(o.min_qty)>1?`من ${span(Number(o.min_qty),'قطعة')} فأكثر من المنتج في الطلب`:'';
 // «كل 3 قطع: قطعتان بسعرهما وقطعة بنصف السعر».
-function multiTerms(o){const b=Number(o?.buy_qty),g=Number(o?.get_qty);return b>0&&g>0?`كل ${count(b+g,PIECES_EACH)}: ${count(b,PIECES)} بسعرها و${count(g,PIECES)} ${halfWords(o)}`:'';}
+function multiTerms(o){const b=Number(o?.buy_qty),g=Number(o?.get_qty);return b>0&&g>0?`كل ${span(b+g,'قطعة')}: ${counted(b,'قطعة')} بسعرها و${counted(g,'قطعة')} ${halfWords(o)}`:'';}
 // «ماء الورد ×1 + زيت الأرغان ×2 بدل 200 ل.س».
 function comboTerms(o,c){const parts=comboParts(o);if(!parts.length)return '';const regular=parts.reduce((t,x)=>t+Number(x.price||0)*Number(x.qty||1),0);
  return `${parts.map(x=>`${x.name||(c?.products||[]).find(p=>p.id===x.product_id)?.name||'منتج'} ×${N(x.qty)}`).join(' + ')}${regular>0?` بدل ${M(regular)}`:''}`;}
 // «باقي 9 من 12 قطعة · دمشق وحلب».
 function clearanceTerms(o){const total=Number(o?.total_limit)||0,left=Math.max(0,total-(Number(o?.usage?.units)||0)),where=(o?.provinces||[]).map(x=>x.name).filter(Boolean);
- return [total?`باقي ${N(left)} من ${count(total,PIECES)}`:'',where.length?`متوفر في ${where.join(' و')}`:''].filter(Boolean).join(' · ');}
+ return [total?`باقي ${N(left)} من ${counted(total,'قطعة')}`:'',where.length?`متوفر في ${where.join(' و')}`:''].filter(Boolean).join(' · ');}
 // The day of a 24-hour offer: today, its turn in the queue, or waiting for one.
 function dailyTerms(o){if(o?.status==='active')return 'عرض اليوم الآن، حتى منتصف الليل بتوقيت دمشق';if(o?.status==='scheduled')return 'عرض الغد في الطابور';if(o?.waiting)return 'في طابور عرض اليوم، ينتظر دوره';return 'عرض اليوم · مسودة خارج الطابور';}
 // The live offer on a product (admin_catalogue): a solid gold tag with the discount; its title, end and both prices for
@@ -516,35 +498,35 @@ function offerTag(o){
 // When an offer starts or ends, as one short line.
 function offerWhen(o,now){
  const start=Date.parse(o.starts_at),end=Date.parse(o.ends_at);
- if(o.status==='active')return Number.isFinite(end)?'ينتهي بعد '+span(end-now):'مستمر بلا نهاية';
- if(o.status==='scheduled')return 'يبدأ بعد '+span(start-now);
- if(o.status==='ended')return Number.isFinite(end)?'انتهى قبل '+span(now-end):'منتهٍ';
- return Number.isFinite(end)&&end>start?'مسودة · مدته '+span(end-start):'مسودة · لم يُفعّل بعد';
+ if(o.status==='active')return Number.isFinite(end)?'ينتهي بعد '+lasting(end-now):'مستمر بلا نهاية';
+ if(o.status==='scheduled')return 'يبدأ بعد '+lasting(start-now);
+ if(o.status==='ended')return Number.isFinite(end)?'انتهى قبل '+lasting(now-end):'منتهٍ';
+ return Number.isFinite(end)&&end>start?'مسودة · مدته '+lasting(end-start):'مسودة · لم يُفعّل بعد';
 }
 const offerPeriod=o=>[`من ${stamp(o.starts_at)}`,o.ends_at?`حتى ${stamp(o.ends_at)}`:'بلا نهاية'];
 function offerScope(o,c,d){
  if(o.scope==='products'){
   const ids=o.product_ids||[],list=o.products?.length?o.products:ids.map(id=>(c?.products||[]).find(p=>p.id===id)).filter(Boolean);
-  return `${productCount(ids.length||list.length)}: ${names(list,3)}`;
+  return `${counted(ids.length||list.length,'منتج')}: ${names(list,3)}`;
  }
  if(o.scope==='category'){const k=(d?.categories||[]).find(x=>x.id===o.category_id);return k?`صنف «${k.name}»`:'صنف واحد';}
  if(o.scope==='collection')return `مجموعة «${(c?.collections||[]).find(x=>x.id===o.collection_id)?.name||'تسويقية'}»`;
  if(basketKind(o))return 'السلة كلها: كل بند ليس عليه عرض آخر';
  return 'كل المنتجات المعروضة للبيع';
 }
-const limitList=o=>{if(o?.kind==='delivery'||o?.style==='clearance')return [];if(o?.kind==='combo')return [o.max_per_order?`حتى ${count(o.max_per_order,['باقة واحدة','باقتين','باقات','باقة','باقة'])} للطلب`:'',o.total_limit?`${count(o.total_limit,['باقة واحدة','باقتان','باقات','باقة','باقة'])} للعرض كله`:''].filter(Boolean);if(o?.kind==='multibuy')return [o.max_per_order?`حتى ${count(o.max_per_order,PIECES_ACC)} مخفضة للطلب`:'',o.total_limit?`${count(o.total_limit,PIECES)} مخفضة للعرض كله`:''].filter(Boolean);if(basketKind(o))return o.total_limit?[`${count(o.total_limit,PIECES)} هدية للدرجة كلها`]:[];const f=freePieces(o)?' مجاناً':'';return [o.max_per_order?`حتى ${count(o.max_per_order,PIECES_ACC)}${f} للطلب`:'',o.total_limit?`${count(o.total_limit,PIECES)}${f} للعرض كله`:''].filter(Boolean);};
+const limitList=o=>{if(o?.kind==='delivery'||o?.style==='clearance')return [];if(o?.kind==='combo')return [o.max_per_order?`حتى ${counted(o.max_per_order,'باقة','',{after:true})} للطلب`:'',o.total_limit?`${counted(o.total_limit,'باقة')} للعرض كله`:''].filter(Boolean);if(o?.kind==='multibuy')return [o.max_per_order?`حتى ${counted(o.max_per_order,'قطعة','',{after:true})} مخفضة للطلب`:'',o.total_limit?`${counted(o.total_limit,'قطعة')} مخفضة للعرض كله`:''].filter(Boolean);if(basketKind(o))return o.total_limit?[`${counted(o.total_limit,'قطعة')} هدية للدرجة كلها`]:[];const f=freePieces(o)?' مجاناً':'';return [o.max_per_order?`حتى ${counted(o.max_per_order,'قطعة','',{after:true})}${f} للطلب`:'',o.total_limit?`${counted(o.total_limit,'قطعة')}${f} للعرض كله`:''].filter(Boolean);};
 const offerLimits=o=>limitList(o).join(' · ');
 // A free-piece offer counts its free pieces and what they are worth at the console price; a discount, its sold pieces
 // and the discount given.
 function offerUsage(o,short=false){
  const u=o.usage||{},units=Number(u.units)||0,orders=Number(u.orders)||0,cut=Number(u.discount_total)||0,free=givesPieces(o);
  const fill=o.total_limit?Math.min(100,units/o.total_limit*100):0;
- const meter=o.total_limit?`<span class="offer-meter" role="img" aria-label="${E(`${free?'أُعطي':'بيع'} ${N(units)} من ${N(o.total_limit)} قطعة`)}"><i style="--fill:${fill.toFixed(1)}%"></i></span>`:'';
+ const meter=o.total_limit?`<span class="offer-meter" role="img" aria-label="${E(`${free?'أُعطي':'بيع'} ${N(units)} من ${counted(o.total_limit,'قطعة','',{after:true})}`)}"><i style="--fill:${fill.toFixed(1)}%"></i></span>`:'';
  if(!orders&&!units)return `<span class="offer-unused">لم يُستخدم بعد</span>${meter}`;
  // A tier without a gift gives a discount or free delivery only: what it gave is money, not pieces.
- const pieces=basketKind(o)&&!basketHasGift(o)?`قيمة ما أعطاه ${M(cut)}`:`${count(units,PIECES)}${basketKind(o)?' هدية':free?' مجاناً':''}${o.total_limit?' من '+N(o.total_limit):''} · ${free?'قيمتها':'خصم'} ${M(cut)}`;
- if(short)return `<b>${count(orders,ORDERS)}</b> · ${pieces}${meter}`;
- return `<b>${count(orders,ORDERS)}</b><small>${pieces}</small>${meter}`;
+ const pieces=basketKind(o)&&!basketHasGift(o)?`قيمة ما أعطاه ${M(cut)}`:`${counted(units,'قطعة')}${basketKind(o)?' هدية':free?' مجاناً':''}${o.total_limit?' من '+N(o.total_limit):''} · ${free?'قيمتها':'خصم'} ${M(cut)}`;
+ if(short)return `<b>${counted(orders,'طلب')}</b> · ${pieces}${meter}`;
+ return `<b>${counted(orders,'طلب')}</b><small>${pieces}</small>${meter}`;
 }
 // What can be done to an offer, in its menu (write access only). A used offer is ended, never deleted: its menu says so.
 // The 24-hour offers waiting their day, in the order they will run.
@@ -617,7 +599,7 @@ function offersWorkspace(s,st,c,d){
  const tools=`<label class="page-search">${icon('magnifying-glass')}<input type="search" data-cat-filter="offerSearch" aria-label="ابحث في العروض بالعنوان" placeholder="ابحث بعنوان العرض…" value="${E(f.offerSearch||'')}"></label>
   ${popover('offer-status',st,`${icon('stack')}<span>${E(f.offerStatus?OFFER_STATUS[f.offerStatus][0]:'كل الحالات')}</span>${icon('caret-down')}`,statusPanel,'offer-status-pop')}`;
  const action=write?button('عرض جديد','offer-new','','primary','plus'):'';
- const bar=list?.length?`<div class="rank-bar offer-bar">${choice}<p class="rank-note">${counts.active?`${count(counts.active,['عرض واحد فعّال','عرضان فعّالان','عروض فعّالة','عرضاً فعّالاً','عرض فعّال'])} الآن`:'لا عرض فعّال الآن'}${counts.scheduled?` · ${count(counts.scheduled,['عرض مجدول','عرضان مجدولان','عروض مجدولة','عرضاً مجدولاً','عرض مجدول'])}`:''} · الخصم تتحمّله الإدارة، ولا نقاط ولا أهداف على منتجاته.</p></div>`:'';
+ const bar=list?.length?`<div class="rank-bar offer-bar">${choice}<p class="rank-note">${counts.active?`${counted(counts.active,'عرض','فعّال')} الآن`:'لا عرض فعّال الآن'}${counts.scheduled?` · ${counted(counts.scheduled,'عرض','مجدول',{bare:true})}`:''} · الخصم تتحمّله الإدارة، ولا نقاط ولا أهداف على منتجاته.</p></div>`:'';
  let body;
  if(!list&&o.error)body=`<div class="offer-problem" role="alert"><span class="round-icon amber">${icon('warning-circle')}</span><div><b>تعذّر تحميل العروض</b><p>${E(o.error)}</p></div>${button('إعادة المحاولة','offer-reload','','secondary','arrows-clockwise')}</div>`;
  else if(!list)body=`<div class="offer-skeleton" role="status" aria-busy="true"><span class="sr-only">جارٍ تحميل العروض…</span>${'<div><i></i><i></i><i></i><i></i></div>'.repeat(4)}</div>`;
@@ -627,7 +609,7 @@ function offersWorkspace(s,st,c,d){
   body=!rows.length?`<div class="offer-empty compact"><span class="empty-icon">${icon('magnifying-glass')}</span><h3>لا عروض مطابقة</h3><p>${f.offerStatus?'لا عرض بحالة «'+E(OFFER_STATUS[f.offerStatus][0])+'»'+((f.offerSearch||'').trim()?' يطابق البحث':''):'لا عرض يطابق البحث'}.</p>${button('عرض كل العروض','offer-filters-reset','','secondary')}</div>`
    :`<div class="offer-list${o.enter?' entering':''}"><div class="table-scroll offer-table-wrap"><table class="catalogue-table offer-table"><thead><tr><th>العرض</th><th>الخصم</th><th>الفترة</th><th>الحالة</th><th>الاستخدام</th><th><span class="sr-only">إجراءات</span></th></tr></thead><tbody>${rows.map((x,i)=>offerRow(x,i,ctx)).join('')}</tbody></table></div>
     <div class="offer-cards">${rows.map((x,i)=>offerCard(x,i,ctx)).join('')}</div>
-    <div class="table-caption">${N(rows.length)} من ${count(all,['عرض واحد','عرضين','عروض','عرضاً','عرض'])} · الاستخدام بالقطع الصافية بعد الملغى والمرتجع، والخصم كلفة على الإدارة</div></div>`;
+    <div class="table-caption">${N(rows.length)} من ${counted(all,'عرض','',{after:true})} · الاستخدام بالقطع الصافية بعد الملغى والمرتجع، والخصم كلفة على الإدارة</div></div>`;
  }
  return {body:readNote+panel(body),tools:offerViewSwitch(view)+tools,action,bar};
 }
@@ -651,24 +633,22 @@ const zoneOffset=t=>{const p=zoneParts(t);return Date.UTC(p.year,p.month-1,p.day
 const civil=(y,m,d)=>{const t=new Date(Date.UTC(y,m-1,d));return {y:t.getUTCFullYear(),m:t.getUTCMonth()+1,d:t.getUTCDate()};};
 export const damascusMidnight=({y,m,d})=>{const wall=Date.UTC(y,m-1,d);let t=wall-zoneOffset(wall);t=wall-zoneOffset(t);return new Date(t).toISOString();};
 export const damascusToday=(now=Date.now())=>{const p=zoneParts(now);return {y:p.year,m:p.month,d:p.day};};
-export const dayKey=({y,m,d})=>`${String(y).padStart(4,'0')}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+export const dateKey=({y,m,d})=>`${String(y).padStart(4,'0')}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 export const parseDay=s=>{const x=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');if(!x)return null;const v={y:+x[1],m:+x[2],d:+x[3]},c=civil(v.y,v.m,v.d);return c.y===v.y&&c.m===v.m&&c.d===v.d&&v.y>=2000?v:null;};
-const DAY_LONG=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'UTC',day:'numeric',month:'long',year:'numeric'}),MONTH_LONG=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'UTC',month:'long',year:'numeric'});
-const utcDay=({y,m,d})=>new Date(Date.UTC(y,m-1,d)),dayText=v=>DAY_LONG.format(utcDay(v));
-const daysText=(a,b)=>{try{return DAY_LONG.formatRange(utcDay(a),utcDay(b));}catch{return `${dayText(a)} – ${dayText(b)}`;}};
+const dayText=v=>longDate(dateKey(v)),daysText=(a,b)=>dayRange(dateKey(a),dateKey(b));
 // What the chosen period sends to admin_offer_report, its name, its days in words, and the reason it cannot be read yet
 // (a custom period without a day, or one that ends before it starts: the server's own words).
 export function reportRange(r,now=Date.now()){
  const today=damascusToday(now),name=(REPORT_PERIODS.find(([k])=>k===r.period)||REPORT_PERIODS[0])[1],delivered_only=!!r.delivered;
  const out=(from,to,range,label=name)=>({params:{...(from?{from:damascusMidnight(from)}:{}),...(to?{to:damascusMidnight(to)}:{}),delivered_only},label,range,problem:''});
  if(r.period==='30d'){const a=civil(today.y,today.m,today.d-29);return out(a,null,`من ${dayText(a)} حتى الآن`);}
- if(r.period==='last'){const a=civil(today.y,today.m-1,1);return out(a,civil(today.y,today.m,1),MONTH_LONG.format(utcDay(a)));}
+ if(r.period==='last'){const a=civil(today.y,today.m-1,1);return out(a,civil(today.y,today.m,1),monthName(dateKey(a)));}
  if(r.period==='all')return out(null,null,'كل الطلبات منذ البداية');
  if(r.period==='custom'){
   const a=parseDay(r.from),b=parseDay(r.to);
   if(!a&&!b)return {params:null,label:name,range:'',problem:'اختر يوم البداية أو يوم النهاية'};
-  if(a&&b&&dayKey(a)>dayKey(b))return {params:null,label:name,range:'',problem:'بداية الفترة بعد نهايتها'};
-  const range=a&&b?(dayKey(a)===dayKey(b)?dayText(a):daysText(a,b)):a?`من ${dayText(a)}`:`حتى ${dayText(b)}`;
+  if(a&&b&&dateKey(a)>dateKey(b))return {params:null,label:name,range:'',problem:'بداية الفترة بعد نهايتها'};
+  const range=a&&b?(dateKey(a)===dateKey(b)?dayText(a):daysText(a,b)):a?`من ${dayText(a)}`:`حتى ${dayText(b)}`;
   return out(a,b&&civil(b.y,b.m,b.d+1),range,range);
  }
  const a={y:today.y,m:today.m,d:1};return out(a,null,`من ${dayText(a)} حتى الآن`);
@@ -679,7 +659,6 @@ const num=v=>Number.isFinite(Number(v))?Number(v):0;
 const bore=x=>num(x?.discount)+num(x?.free_value);
 // A share in Latin digits, one decimal; «—» when there is nothing to divide by.
 const share=(part,whole)=>{if(!(whole>0))return '—';const p=part/whole*100;return p>0&&p<0.1?'<0.1%':`${N(Math.round(p*10)/10)}%`;};
-const OFFERS=['عرض واحد','عرضان','عروض','عرضاً','عرض'],ORDERS_IN=['طلب واحد','طلبين','طلبات','طلباً','طلب'];
 const offerViewSwitch=view=>`<fieldset class="offer-view-switch"><legend class="sr-only">عرض العروض</legend>${[['list','القائمة','list'],['report','التكلفة','chart-line-up'],['customer','عتبات الزبون','basket']].map(([v,l,i])=>
  `<label class="offer-view-opt"><input type="radio" name="offer-view" value="${v}" data-ofr="view" aria-controls="offer-view-panel" ${view===v?'checked':''}>${icon(i)}<span>${l}</span></label>`).join('')}</fieldset>`;
 // The period, drawn twice like the catalogue's ranking choice: a row under the bar on desktop and a sheet on phones
@@ -688,7 +667,7 @@ const periodChoice=(r,where)=>`<fieldset class="rank-switch ofr-periods"><legend
  `<label class="rank-option ofr-period"><input type="radio" name="ofr-period-${where}" value="${v}" data-ofr="period" ${r.period===v?'checked':''}><span>${E(l)}</span></label>`).join('')}</div></fieldset>`;
 function customDays(r,where,today){
  if(r.period!=='custom')return '';
- const max=dayKey(today),bad=r.problem?' aria-invalid="true"':'';
+ const max=dateKey(today),bad=r.problem?' aria-invalid="true"':'';
  return `<div class="ofr-days" role="group" aria-label="أيام الفترة المخصصة"><label class="field compact ofr-day"><span>من يوم</span><input type="date" name="ofr-from-${where}" data-ofr="from" value="${E(r.from)}" max="${max}" aria-describedby="ofr-problem-${where}"${bad}></label>
   <label class="field compact ofr-day"><span>حتى يوم</span><input type="date" name="ofr-to-${where}" data-ofr="to" value="${E(r.to)}" max="${max}" aria-describedby="ofr-problem-${where}"${bad}></label>
   <small class="field-error" id="ofr-problem-${where}" data-ofr-problem role="alert">${E(r.problem)}</small></div>`;
@@ -711,8 +690,8 @@ function reportKpis(t){
  const money=v=>`<b class="ofr-kpi-value"><bdi>${N(v)}</bdi> <small>ل.س</small></b>`;
  const tile=(key,i,label,ic,value,sub,tip,cls='')=>`<div class="ofr-kpi${cls}" data-kpi="${key}" role="group" aria-labelledby="ofr-k-${key}" style="--i:${i}" title="${E(tip)}"><span class="ofr-kpi-label" id="ofr-k-${key}">${icon(ic)}<span>${label}</span></span>${value}<small class="ofr-kpi-sub">${sub}</small></div>`;
  return `<div class="ofr-kpis">${tile('bore',0,'ما تحمّلته الإدارة','wallet',money(total),`الخصم <bdi>${RM(cut)}</bdi> · القطع المجانية <bdi>${RM(given)}</bdi>`,'الخصم من سعر الإدارة، والقطع المجانية بسعر الإدارة',' lead')}
-  ${tile('free-cost',1,'تكلفة القطع المجانية','gift',money(cost),free?count(free,PIECES):'لا قطع مجانية','تكلفة البضاعة التي أُعطيت مجاناً، بتكلفتها يوم الطلب')}
-  ${tile('sales',2,'مبيعات العروض','package',money(sales),`${count(sold,PIECES)} في ${count(orders,ORDERS_IN)}`,'القطع المباعة في العروض بسعر الزبون، بعد المرتجع')}
+  ${tile('free-cost',1,'تكلفة القطع المجانية','gift',money(cost),free?counted(free,'قطعة'):'لا قطع مجانية','تكلفة البضاعة التي أُعطيت مجاناً، بتكلفتها يوم الطلب')}
+  ${tile('sales',2,'مبيعات العروض','package',money(sales),`${counted(sold,'قطعة')} في ${counted(orders,'طلب','',{after:true})}`,'القطع المباعة في العروض بسعر الزبون، بعد المرتجع')}
   ${tile('share',3,'النسبة من المبيعات','percent',`<b class="ofr-kpi-value"><bdi dir="ltr">${share(total,sales)}</bdi></b>`,sales>0?'ما تحمّلته الإدارة من مبيعات العروض':'لا مبيعات في الفترة','ما تحمّلته الإدارة مقسوماً على مبيعات العروض')}</div>`;
 }
 // One row per kind, always the four the tab offers, so the breakdown keeps its shape; a kind unused in the period stays
@@ -722,7 +701,7 @@ function reportKinds(kinds,total){
  const by=Object.fromEntries(kinds.map(k=>[k.kind,k])),rows=[...OFFER_KINDS.filter(([k])=>by[k]||!LATER_KINDS.has(k)).map(([k,l,i])=>[k,l,i,by[k]]),...kinds.filter(k=>!OFFER_KINDS.some(([v])=>v===k.kind)).map(k=>[k.kind,'عرض','tag',k])];
  return `<section class="ofr-kinds" aria-labelledby="ofr-kinds-h"><h3 id="ofr-kinds-h">حسب نوع العرض</h3><ul class="ofr-kind-list">${rows.map(([k,l,ic,x],i)=>{
   if(!x)return `<li class="ofr-kind idle" data-kind="${E(k)}"><span class="ofr-kind-icon">${icon(ic)}</span><span class="ofr-kind-main"><b>${E(l)}</b><small>لم يُستخدم في الفترة</small></span><span class="ofr-kind-amount"><b>—</b></span></li>`;
-  const b=bore(x),free=num(x.free_units),facts=[count(num(x.offers),OFFERS),count(num(x.orders),ORDERS),free?`${count(free,PIECES)} مجاناً`:'',num(x.free_cost)?`تكلفتها ${RM(x.free_cost)}`:''].filter(Boolean).join(' · ');
+  const b=bore(x),free=num(x.free_units),facts=[counted(num(x.offers),'عرض'),counted(num(x.orders),'طلب'),free?`${counted(free,'قطعة')} مجاناً`:'',num(x.free_cost)?`تكلفتها ${RM(x.free_cost)}`:''].filter(Boolean).join(' · ');
   return `<li class="ofr-kind" data-kind="${E(k)}" style="--i:${i}"><span class="ofr-kind-icon">${icon(ic)}</span><span class="ofr-kind-main"><b>${E(l)}</b><small>${E(facts)}</small></span>
    <span class="ofr-kind-amount"><b><bdi>${RM(b)}</bdi></b><small><bdi dir="ltr">${share(b,total)}</bdi><span class="sr-only"> مما تحمّلته الإدارة</span></small></span>${shareBar(b,total)}</li>`;}).join('')}</ul></section>`;
 }
@@ -790,7 +769,7 @@ const TOTAL_PRICE={customer:'بأسعار اللوحة',personal:'بسعر ال�
 // The tier's line under its fields, as HTML: «يُعرض عليه قطعة واحدة من «X» مجاناً، ويأخذ خصماً 10% وتوصيلاً مجانياً».
 const tierWords=(v,what)=>{
  const parts=[],cut=v.discount_type&&Number(v.discount_value)>0;
- if(what&&Number.isInteger(v.get_qty)&&v.get_qty>0)parts.push(`يُعرض عليه <b>${E(count(v.get_qty,PIECES_ACC))}</b> ${what} مجاناً`);
+ if(what&&Number.isInteger(v.get_qty)&&v.get_qty>0)parts.push(`يُعرض عليه <b>${E(counted(v.get_qty,'قطعة','',{after:true}))}</b> ${what} مجاناً`);
  const take=[cut?(v.discount_type==='percent'?`خصماً <b><bdi dir="ltr">${E(N(v.discount_value))}%</bdi></b>`:`خصماً <b>${E(M(v.discount_value))}</b>`):'',v.free_delivery?'<b>توصيلاً مجانياً</b>':''].filter(Boolean);
  if(take.length)parts.push(`يأخذ ${take.join(' و')}`);
  return parts.join('، و');
@@ -830,7 +809,7 @@ export function offerForm(o,c,d,canSave,now=Date.now()){
  const partChoices=[...comboParts(x).map(k=>catalogue.find(p=>p.id===k.product_id)||{id:k.product_id,name:k.name,price:k.price,missing:true}),...catalogue.filter(p=>p.active!==false&&!p.archived_at&&!partQty.has(p.id))];
  const partRow=p=>{const on=partQty.has(p.id);return `<div class="offer-combo-row" data-pick-name="${E(String(p.name||'').toLowerCase())}"><label class="offer-part"><input type="checkbox" name="part" value="${E(p.id)}" data-price="${E(p.price??'')}" ${on?'checked':''}><span class="offer-pick-text"><b>${E(p.name)}</b><small>${M(p.price)}${p.missing?' · لم يعد متاحاً؛ أزله لتحفظ':''}</small></span><span class="offer-pick-mark" aria-hidden="true">${icon('check')}</span></label><label class="offer-combo-qty"${on?'':' hidden'}><span>الكمية</span><input name="part_qty_${E(p.id)}" type="text" inputmode="numeric" dir="ltr" autocomplete="off" value="${E(partQty.get(p.id)||1)}" aria-label="${E('كمية '+p.name+' في الباقة')}"></label></div>`;};
  const provinces=c?.provinces||[],provinceSet=new Set(x.province_ids||[]);
- const head=o?`${pill(OFFER_STATUS,o.status)} <span>${used?(gives?`${count(Number(u.orders)||0,ORDERS)} · ${count(Number(u.units)||0,PIECES)} ${basket?'هدية':'مجاناً'} · قيمتها ${M(u.discount_total||0)}`:`${count(Number(u.orders)||0,ORDERS)} · ${count(Number(u.units)||0,PIECES)} · خصم ${M(u.discount_total||0)}`):'لم يُستخدم بعد'}</span>`:'خصم لفترة محددة أو من كمية، أو قطع مجانية مع الشراء (1+1 أو هدية من منتج آخر)، أو هدية أو خصم عند بلوغ قيمة السلة.';
+ const head=o?`${pill(OFFER_STATUS,o.status)} <span>${used?(gives?`${counted(Number(u.orders)||0,'طلب')} · ${counted(Number(u.units)||0,'قطعة')} ${basket?'هدية':'مجاناً'} · قيمتها ${M(u.discount_total||0)}`:`${counted(Number(u.orders)||0,'طلب')} · ${counted(Number(u.units)||0,'قطعة')} · خصم ${M(u.discount_total||0)}`):'لم يُستخدم بعد'}</span>`:'خصم لفترة محددة أو من كمية، أو قطع مجانية مع الشراء (1+1 أو هدية من منتج آخر)، أو هدية أو خصم عند بلوغ قيمة السلة.';
  return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE · العروض</span><h2 id="sheet-title" tabindex="-1">${o?'تعديل العرض':'عرض جديد'}</h2><p class="offer-head-note">${head}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
  <form id="offer-form" class="offer-form" data-id="${E(o?.id||'')}" data-position="${E(x.position??0)}" data-new="${o?'':'1'}" data-kind="${E(kind)}" data-style="${E(style)}"${foreign?' data-foreign="1"':''} novalidate aria-busy="false">
  <div class="offer-layout"><fieldset class="offer-fields"${canSave?'':' disabled'}><legend class="sr-only">حقول العرض</legend>
@@ -1142,7 +1121,7 @@ export function offerSync(form,changed){
  // «قطعتان بسعرهما وقطعة بنصف السعر»: the half-price offer in words, and which quick formula it matches.
  const mbLine=form.querySelector('[data-mb-line]');
  if(mbLine&&v.kind==='multibuy'){const b=v.buy_qty,g=v.get_qty,ok=Number.isInteger(b)&&Number.isInteger(g)&&b>0&&g>0&&Number(v.discount_value)>0;
-  const html=ok?`${icon('tag')}<span>كل <b>${E(count(b+g,PIECES_EACH))}</b> من المنتج: ${E(count(b,PIECES))} بسعرها و<b>${E(count(g,PIECES))} ${E(halfWords(v))}</b>. مثال: ${E(count((b+g)*2,PIECES))} في الطلب، منها ${E(count(g*2,PIECES))} ${E(halfWords(v))}.</span>`:'';
+  const html=ok?`${icon('tag')}<span>كل <b>${E(span(b+g,'قطعة'))}</b> من المنتج: ${E(counted(b,'قطعة'))} بسعرها و<b>${E(counted(g,'قطعة'))} ${E(halfWords(v))}</b>. مثال: ${E(counted((b+g)*2,'قطعة'))} في الطلب، منها ${E(counted(g*2,'قطعة'))} ${E(halfWords(v))}.</span>`:'';
   if(mbLine.innerHTML!==html)mbLine.innerHTML=html;
   for(const q of form.querySelectorAll('[data-action="offer-mb-quick"]'))q.setAttribute('aria-pressed',String(q.dataset.value===`${b}:${g}`&&Number(v.discount_value)===50));}
  // A bundle's parts: the quantity of each ticked product, and the bundle price beside the sum of their prices.
@@ -1198,9 +1177,9 @@ export function offerSync(form,changed){
   text('[data-bk-unit]',bk==='amount'?'ل.س':'%');text('[data-bk-help]',bk==='amount'?'مبلغ ثابت أقل من حد السلة.':'بين 1 و90 بالمئة من البنود المحسوبة في الحد.');}
  const line=form.querySelector('[data-offer-free-line]');
  if(line){const giftLabel=gift?giftLabelOf(gift):'';const ok=basket?Number(v.min_total)>0&&((gifts.length&&Number.isInteger(v.get_qty)&&v.get_qty>0)||(v.discount_type&&Number(v.discount_value)>0)||v.free_delivery):Number.isInteger(v.buy_qty)&&Number.isInteger(v.get_qty)&&v.buy_qty>0&&v.get_qty>0;
-  const what=gifts.length>1?`من هدية تختارها المسوّقة من <b>${E(count(gifts.length,GIFTS_ACC))}</b>`:`من «${E(giftLabel||'منتج الهدية')}»`;
-  line.innerHTML=!ok?'':basket?`${icon('basket')}<span>كل طلب تبلغ بنوده المحسوبة <b>${E(M(v.min_total))}</b> ${E(TOTAL_PRICE[channel])} ${tierWords(v,gifts.length?what:'')}.</span>`:v.kind==='bundle'?`${icon('copy')}<span>كل <b>${E(count(v.buy_qty,PIECES_EACH))}</b> من منتج في العرض تجلب <b>${E(count(v.get_qty,PIECES_ACC))}</b> منه مجاناً. مثال: ${E(count(v.buy_qty*2,PIECES))} تجلب ${E(count(v.get_qty*2,PIECES_ACC))}.</span>`
-   :`${icon('gift')}<span>كل <b>${E(count(v.buy_qty,PIECES_EACH))}</b> من منتج في العرض تجلب <b>${E(count(v.get_qty,PIECES_ACC))}</b> من «${E(giftLabel||'المنتج المجاني')}» مجاناً.</span>`;}
+  const what=gifts.length>1?`من هدية تختارها المسوّقة من <b>${E(counted(gifts.length,'هدية','',{after:true}))}</b>`:`من «${E(giftLabel||'منتج الهدية')}»`;
+  line.innerHTML=!ok?'':basket?`${icon('basket')}<span>كل طلب تبلغ بنوده المحسوبة <b>${E(M(v.min_total))}</b> ${E(TOTAL_PRICE[channel])} ${tierWords(v,gifts.length?what:'')}.</span>`:v.kind==='bundle'?`${icon('copy')}<span>كل <b>${E(span(v.buy_qty,'قطعة'))}</b> من منتج في العرض تجلب <b>${E(counted(v.get_qty,'قطعة','',{after:true}))}</b> منه مجاناً. مثال: ${E(counted(v.buy_qty*2,'قطعة'))} تجلب ${E(counted(v.get_qty*2,'قطعة','',{after:true}))}.</span>`
+   :`${icon('gift')}<span>كل <b>${E(span(v.buy_qty,'قطعة'))}</b> من منتج في العرض تجلب <b>${E(counted(v.get_qty,'قطعة','',{after:true}))}</b> من «${E(giftLabel||'المنتج المجاني')}» مجاناً.</span>`;}
  const maxLabel=form.querySelector('[data-limit-label="max"]'),totalLabel=form.querySelector('[data-limit-label="total"]');
  if(maxLabel)maxLabel.textContent=v.kind==='combo'?'أقصى باقات في الطلب':v.kind==='multibuy'?'أقصى قطع مخفضة في الطلب':free?'أقصى قطع مجانية في الطلب':'الحد لكل طلب (قطعة)';
  if(totalLabel)totalLabel.textContent=v.kind==='combo'?'أقصى باقات للعرض كله':v.kind==='multibuy'?'أقصى قطع مخفضة للعرض كله':basket?'أقصى قطع هدية للدرجة كلها':free?'أقصى قطع مجانية للعرض كله':'الحد الكلي للعرض (قطعة)';
@@ -1217,15 +1196,15 @@ export function offerSync(form,changed){
  const html=ticked.map(i=>{const name=i.closest('.offer-pick').querySelector('b').textContent;return `<span class="offer-chip${i.value===fresh?' pop':''}" role="listitem" data-chip="${E(i.value)}"><span class="clip">${E(name)}</span><button type="button" class="offer-chip-x" data-action="offer-pick-remove" data-value="${E(i.value)}" aria-label="${E('إزالة '+name)}">${icon('x')}</button></span>`;}).join('');
  if(box.dataset.drawn!==ticked.map(i=>i.value).join(',')||fresh){box.innerHTML=html;box.dataset.drawn=ticked.map(i=>i.value).join(',');}
  box.hidden=!ticked.length;
- form.querySelector('[data-picked-count]').textContent=ticked.length?`${count(ticked.length,PRODUCTS)} في العرض. المؤرشفة لا تظهر هنا.`:'لم تختر منتجاً بعد. المؤرشفة لا تظهر هنا.';
+ form.querySelector('[data-picked-count]').textContent=ticked.length?`${counted(ticked.length,'منتج')} في العرض. المؤرشفة لا تظهر هنا.`:'لم تختر منتجاً بعد. المؤرشفة لا تظهر هنا.';
  // The period in words, and which quick end it matches.
  const start=v.starts_at?Date.parse(v.starts_at):Date.now(),end=v.ends_at?Date.parse(v.ends_at):NaN,days=spanDays(Math.max(start,Date.now()),end)??spanDays(start,end);
- form.querySelector('[data-offer-duration]').innerHTML=Number.isFinite(end)?(end>start?`${icon('clock-counter-clockwise')}<span>من ${E(localStamp(start))} إلى ${E(localStamp(end))} <b>· ${E(span(end-start))}</b></span>`:`${icon('warning-circle')}<span>النهاية قبل البداية.</span>`)
+ form.querySelector('[data-offer-duration]').innerHTML=Number.isFinite(end)?(end>start?`${icon('clock-counter-clockwise')}<span>من ${E(localStamp(start))} إلى ${E(localStamp(end))} <b>· ${E(lasting(end-start))}</b></span>`:`${icon('warning-circle')}<span>النهاية قبل البداية.</span>`)
   :`${icon('clock-counter-clockwise')}<span>من ${E(localStamp(start))} <b>· بلا نهاية</b></span>`;
  for(const b of form.querySelectorAll('[data-action="offer-span"]'))b.setAttribute('aria-pressed',String(b.dataset.value==='none'?!Number.isFinite(end):days!=null&&String(days)===b.dataset.value));
  form.querySelector('[data-offer-limits]').textContent=offerLimits({kind:v.kind,max_per_order:Number.isInteger(v.max_per_order)?v.max_per_order:null,total_limit:Number.isInteger(v.total_limit)?v.total_limit:null})||'بلا حدود';
  const where=whereText(channel);
- form.querySelector('[data-offer-active-help]').textContent=v.active?(v.kind==='multibuy'?'يبدأ في موعده، وتُحسب القطع المخفضة تلقائياً في طلبات الزبائن.':v.kind==='combo'?'يبدأ في موعده، وتُطبَّق الباقة على كل مجموعة كاملة في طلبات الزبائن.':v.kind==='delivery'?'يبدأ في موعده، ويُعفى من التوصيل كل طلب زبون يضم منتجاً منه.':style==='daily'?'يدخل طابور عرض اليوم ويعمل يوماً كاملاً في دوره.':style==='clearance'?`يبدأ في موعده، ويظهر سعر التصفية مع عداد القطع ${where}.`:basket?(gifts.length&&!v.discount_type&&!v.free_delivery?`يبدأ في موعده، وتُقترح الهدية على كل طلب يبلغ الحد ${where}، وتُضاف حين تختارها المسوّقة.`:`يبدأ في موعده، وتسري مزايا الدرجة على كل طلب يبلغ الحد ${where}.`):free?`يبدأ في موعده، وتُضاف القطع المجانية تلقائياً ${where}.`:Number(v.min_qty)>1?`يبدأ في موعده، ويسري الخصم من ${count(Number(v.min_qty),PIECES_EACH)} ${where}.`:`يبدأ في موعده، ويظهر السعر المشطوب ${where}.`):'يُحفظ مسودة لا يراها أحد حتى تفعّله.';
+ form.querySelector('[data-offer-active-help]').textContent=v.active?(v.kind==='multibuy'?'يبدأ في موعده، وتُحسب القطع المخفضة تلقائياً في طلبات الزبائن.':v.kind==='combo'?'يبدأ في موعده، وتُطبَّق الباقة على كل مجموعة كاملة في طلبات الزبائن.':v.kind==='delivery'?'يبدأ في موعده، ويُعفى من التوصيل كل طلب زبون يضم منتجاً منه.':style==='daily'?'يدخل طابور عرض اليوم ويعمل يوماً كاملاً في دوره.':style==='clearance'?`يبدأ في موعده، ويظهر سعر التصفية مع عداد القطع ${where}.`:basket?(gifts.length&&!v.discount_type&&!v.free_delivery?`يبدأ في موعده، وتُقترح الهدية على كل طلب يبلغ الحد ${where}، وتُضاف حين تختارها المسوّقة.`:`يبدأ في موعده، وتسري مزايا الدرجة على كل طلب يبلغ الحد ${where}.`):free?`يبدأ في موعده، وتُضاف القطع المجانية تلقائياً ${where}.`:Number(v.min_qty)>1?`يبدأ في موعده، ويسري الخصم من ${span(Number(v.min_qty),'قطعة')} ${where}.`:`يبدأ في موعده، ويظهر السعر المشطوب ${where}.`):'يُحفظ مسودة لا يراها أحد حتى تفعّله.';
  const submit=form.querySelector('[data-offer-submit]');
  if(submit&&form.dataset.new)submit.textContent=v.active?'حفظ وتفعيل':'حفظ كمسودة';
  return v;
@@ -1260,7 +1239,7 @@ export function offerPreviewView(p,v){
  const r=p.result,rows=[...r.products].sort((a,b)=>(b.below_cost||b.invalid)-(a.below_cost||a.invalid)),n=rows.length;
  const margins=rows.filter(x=>x.margin!=null),low=margins.reduce((m,x)=>!m||Number(x.margin)<Number(m.margin)?x:m,null),below=rows.filter(x=>x.below_cost||x.invalid).length;
  const start=v?.starts_at?Date.parse(v.starts_at):Date.now(),ch=channelOf(v),qty=Number(v?.min_qty)>1?Number(v.min_qty):0;
- const line=r.status==='scheduled'?`مجدول: يبدأ ${localStamp(start)}.`:r.status==='active'?`يبدأ فور الحفظ: يظهر السعر الجديد الآن ${whereText(ch)}${qty?` من ${count(qty,PIECES_EACH)} في الطلب`:''}.`:STATUS_LINE[r.status]||'';
+ const line=r.status==='scheduled'?`مجدول: يبدأ ${localStamp(start)}.`:r.status==='active'?`يبدأ فور الحفظ: يظهر السعر الجديد الآن ${whereText(ch)}${qty?` من ${span(qty,'قطعة')} في الطلب`:''}.`:STATUS_LINE[r.status]||'';
  const row=x=>{
   const reg=Number(x.regular_price),now=Number(x.price),pct=now>0&&x.margin!=null?Math.round(Number(x.margin)/now*100):null;
   const margin=x.invalid?`<small class="opr-margin bad">${icon('warning-circle')} السعر ينزل إلى الصفر أو أقل</small>`:x.margin==null?'<small class="opr-margin">لا تكلفة مسجلة لحساب الهامش</small>'
@@ -1272,12 +1251,12 @@ export function offerPreviewView(p,v){
  };
  const html=`<header class="offer-preview-head"><h3>${icon('ticket')} أثر العرض</h3>${pill(OFFER_STATUS,r.status)}</header>
   <p class="offer-preview-status">${E(line)}</p>
-  ${qty?`<p class="offer-basket-perk">${icon('stack')}<span>خصم كمية: يسري السعر الجديد على المنتج حين تبلغ كميته في الطلب ${E(count(qty,PIECES_ACC))} فأكثر، وتحتها يبقى سعره العادي.</span></p>`:''}
+  ${qty?`<p class="offer-basket-perk">${icon('stack')}<span>خصم كمية: يسري السعر الجديد على المنتج حين تبلغ كميته في الطلب ${E(counted(qty,'قطعة','',{after:true}))} فأكثر، وتحتها يبقى سعره العادي.</span></p>`:''}
   ${n?`<dl class="offer-preview-sum"><div><dt>المنتجات</dt><dd>${N(n)}</dd></div><div><dt>أقل هامش</dt><dd>${low?M(low.margin):'—'}</dd></div><div class="${below?'bad':''}"><dt>تحت التكلفة</dt><dd>${N(below)}</dd></div></dl>
-  <ul class="offer-preview-list${p.loading?' is-loading':''}" data-tick="${p.tick||0}">${rows.slice(0,PREVIEW_LIMIT).map(row).join('')}</ul>${n>PREVIEW_LIMIT?`<p class="muted">و${count(n-PREVIEW_LIMIT,PRODUCTS)} غيرها في النطاق نفسه.</p>`:''}`
+  <ul class="offer-preview-list${p.loading?' is-loading':''}" data-tick="${p.tick||0}">${rows.slice(0,PREVIEW_LIMIT).map(row).join('')}</ul>${n>PREVIEW_LIMIT?`<p class="muted">و${counted(n-PREVIEW_LIMIT,'منتج')} غيرها في النطاق نفسه.</p>`:''}`
    :`<p class="offer-preview-problem">${icon('warning-circle')}<b>لا منتج متاح للبيع في هذا النطاق الآن.</b></p>`}
   <p class="offer-preview-note">${icon('shield-check')} الخصم تتحمّله الإدارة. سعر المسوّقة وسقف ربحها وحصص المشرفة والمديرات تُحسب من السعر الجديد، ولا نقاط ولا أهداف على منتجات العرض.</p>`;
- const impact=n?`<span><b>${count(n,PRODUCTS)}</b>${low?` · أقل هامش ${M(low.margin)}`:''}</span>${below?`<span class="bad">${icon('warning-circle')} ${count(below,PRODUCTS)} تحت التكلفة</span>`:''}`:'<span class="bad">لا منتج متاح في النطاق</span>';
+ const impact=n?`<span><b>${counted(n,'منتج')}</b>${low?` · أقل هامش ${M(low.margin)}`:''}</span>${below?`<span class="bad">${icon('warning-circle')} ${counted(below,'منتج')} تحت التكلفة</span>`:''}`:'<span class="bad">لا منتج متاح في النطاق</span>';
  return {html,impact};
 }
 
@@ -1295,18 +1274,18 @@ function freePreviewView(p,v){
   const margin=x.below_cost?`<small class="opr-margin bad">${icon('warning-circle')} المجموعة تحت التكلفة بـ ${M(Number(x.set_cost)-Number(x.set_price))}</small>`
    :`<small class="opr-margin">هامش الشركة على المجموعة ${M(x.margin)}${pct!=null?` <bdi dir="ltr">(${N(pct)}%)</bdi>`:''}</small>`;
   const others=(x.other_offers||[]).map(y=>{const freeOther=y.kind==='bundle'||y.kind==='gift';
-   return `<small class="opr-other">${icon('info')}<span>يصل إليه أيضاً «${E(y.title)}» (${E(OFFER_STATUS[y.status]?.[0]||y.status)}) · ${y.kind==='basket'?'هدية السلة لا تحسب في حدها منتجاً عليه عرض':freeOther?'العروض المجانية لا تُجمع: يُطبَّق الأول في الترتيب':v.kind==='bundle'?`إذا بلغت الكمية ${E(count(buy,PIECES_ACC))} حلّ هذا العرض محل الخصم، وتحتها يبقى الخصم`:'المنتج الذي يجلب الهدية يحتفظ بخصمه'}</span></small>`;}).join('');
+   return `<small class="opr-other">${icon('info')}<span>يصل إليه أيضاً «${E(y.title)}» (${E(OFFER_STATUS[y.status]?.[0]||y.status)}) · ${y.kind==='basket'?'هدية السلة لا تحسب في حدها منتجاً عليه عرض':freeOther?'العروض المجانية لا تُجمع: يُطبَّق الأول في الترتيب':v.kind==='bundle'?`إذا بلغت الكمية ${E(counted(buy,'قطعة','',{after:true}))} حلّ هذا العرض محل الخصم، وتحتها يبقى الخصم`:'المنتج الذي يجلب الهدية يحتفظ بخصمه'}</span></small>`;}).join('');
   return `<li class="opr${x.below_cost?' below':''}"><div class="opr-head"><b class="opr-name">${E(x.name)}</b><span class="opr-price opr-set"><bdi dir="ltr">${N(buy)} × ${M(price)}</bdi>${icon('arrow-left')}<b>${M(x.set_price)}</b></span></div>
-   <small class="opr-free">${icon(same?'copy':'gift')}<span>+ ${E(count(get,PIECES))} مجاناً ${same?'من المنتج نفسه':`من «${E(gift.name||'المنتج المجاني')}»`}${gift.cost==null?' · لا تكلفة مسجلة لها':''}</span></small>
+   <small class="opr-free">${icon(same?'copy':'gift')}<span>+ ${E(counted(get,'قطعة'))} مجاناً ${same?'من المنتج نفسه':`من «${E(gift.name||'المنتج المجاني')}»`}${gift.cost==null?' · لا تكلفة مسجلة لها':''}</span></small>
    <small class="opr-cost">كلفة المجموعة ${M(x.set_cost)}</small>${margin}${others}</li>`;
  };
  const html=`<header class="offer-preview-head"><h3>${icon(v.kind==='gift'?'gift':'copy')} أثر العرض</h3>${pill(OFFER_STATUS,r.status)}</header>
   <p class="offer-preview-status">${E(line)}</p>
   ${n?`<dl class="offer-preview-sum"><div><dt>المنتجات</dt><dd>${N(n)}</dd></div><div><dt>أقل هامش للمجموعة</dt><dd>${low?M(low.margin):'—'}</dd></div><div class="${below?'bad':''}"><dt>تحت التكلفة</dt><dd>${N(below)}</dd></div></dl>
-  <ul class="offer-preview-list${p.loading?' is-loading':''}" data-tick="${p.tick||0}">${rows.slice(0,PREVIEW_LIMIT).map(row).join('')}</ul>${n>PREVIEW_LIMIT?`<p class="muted">و${count(n-PREVIEW_LIMIT,PRODUCTS)} غيرها في النطاق نفسه.</p>`:''}`
+  <ul class="offer-preview-list${p.loading?' is-loading':''}" data-tick="${p.tick||0}">${rows.slice(0,PREVIEW_LIMIT).map(row).join('')}</ul>${n>PREVIEW_LIMIT?`<p class="muted">و${counted(n-PREVIEW_LIMIT,'منتج')} غيرها في النطاق نفسه.</p>`:''}`
    :`<p class="offer-preview-problem">${icon('warning-circle')}<b>لا منتج متاح للبيع في هذا النطاق الآن.</b></p>`}
   <p class="offer-preview-note">${icon('shield-check')} المجموعة: القطع المدفوعة بيع عادي بسعر اللوحة، تُضاف إليه أرباح المسوّقة والمشرفة وتُحسب عليه حصص المديرات والنقاط والأهداف، والقطع المجانية بلا ربح ولا حصص ولا نقاط.</p>`;
- const impact=n?`<span><b>${count(n,PRODUCTS)}</b>${low?` · أقل هامش ${M(low.margin)}`:''}</span>${below?`<span class="bad">${icon('warning-circle')} ${count(below,PRODUCTS)} تحت التكلفة</span>`:''}`:'<span class="bad">لا منتج متاح في النطاق</span>';
+ const impact=n?`<span><b>${counted(n,'منتج')}</b>${low?` · أقل هامش ${M(low.margin)}`:''}</span>${below?`<span class="bad">${icon('warning-circle')} ${counted(below,'منتج')} تحت التكلفة</span>`:''}`:'<span class="bad">لا منتج متاح في النطاق</span>';
  return {html,impact};
 }
 
@@ -1318,17 +1297,17 @@ function multibuyPreviewView(p,v){
  const start=v?.starts_at?Date.parse(v.starts_at):Date.now();
  const line=r.status==='scheduled'?`مجدول: يبدأ ${localStamp(start)}.`:r.status==='active'?'يبدأ فور الحفظ: تُحسب القطع المخفضة الآن في طلبات الزبائن.':STATUS_LINE[r.status]||'';
  const row=x=>{const margin=x.group_margin==null?'<small class="opr-margin">لا تكلفة مسجلة لحساب الهامش</small>'
-   :Number(x.group_margin)<0?`<small class="opr-margin bad">${icon('warning-circle')} المجموعة تحت التكلفة بـ ${M(-Number(x.group_margin))}</small>`:`<small class="opr-margin">هامش الشركة على ${E(count(b+g,PIECES_ACC))} ${M(x.group_margin)}</small>`;
+   :Number(x.group_margin)<0?`<small class="opr-margin bad">${icon('warning-circle')} المجموعة تحت التكلفة بـ ${M(-Number(x.group_margin))}</small>`:`<small class="opr-margin">هامش الشركة على ${E(counted(b+g,'قطعة','',{after:true}))} ${M(x.group_margin)}</small>`;
   const others=(x.other_offers||[]).map(y=>`<small class="opr-other">${icon('info')}<span>يصل إليه أيضاً «${E(y.title)}» (${E(OFFER_STATUS[y.status]?.[0]||y.status)}) · يُطبَّق الذي يخفض أكثر</span></small>`).join('');
   return `<li class="opr${x.below_cost?' below':''}"><div class="opr-head"><b class="opr-name">${E(x.name)}</b><span class="opr-price"><s>${M(x.regular_price)}</s>${icon('arrow-left')}<b>${M(x.price)}</b></span></div>
-   <small class="opr-free">${icon('tag')}<span>${E(count(b,PIECES))} بـ ${E(M(x.regular_price))} + ${E(count(g,PIECES))} بـ ${E(M(x.price))}</span></small>${margin}${x.below_cost?`<small class="opr-margin bad">${icon('warning-circle')} القطعة المخفضة تحت تكلفتها</small>`:''}${others}</li>`;};
+   <small class="opr-free">${icon('tag')}<span>${E(counted(b,'قطعة'))} بـ ${E(M(x.regular_price))} + ${E(counted(g,'قطعة'))} بـ ${E(M(x.price))}</span></small>${margin}${x.below_cost?`<small class="opr-margin bad">${icon('warning-circle')} القطعة المخفضة تحت تكلفتها</small>`:''}${others}</li>`;};
  const html=`<header class="offer-preview-head"><h3>${icon('tag')} أثر العرض</h3>${pill(OFFER_STATUS,r.status)}</header>
   <p class="offer-preview-status">${E(line)}</p>
   ${n?`<dl class="offer-preview-sum"><div><dt>المنتجات</dt><dd>${N(n)}</dd></div><div><dt>أقل هامش للمجموعة</dt><dd>${low?M(low.group_margin):'—'}</dd></div><div class="${below?'bad':''}"><dt>تحت التكلفة</dt><dd>${N(below)}</dd></div></dl>
-  <ul class="offer-preview-list${p.loading?' is-loading':''}" data-tick="${p.tick||0}">${rows.slice(0,PREVIEW_LIMIT).map(row).join('')}</ul>${n>PREVIEW_LIMIT?`<p class="muted">و${count(n-PREVIEW_LIMIT,PRODUCTS)} غيرها في النطاق نفسه.</p>`:''}`
+  <ul class="offer-preview-list${p.loading?' is-loading':''}" data-tick="${p.tick||0}">${rows.slice(0,PREVIEW_LIMIT).map(row).join('')}</ul>${n>PREVIEW_LIMIT?`<p class="muted">و${counted(n-PREVIEW_LIMIT,'منتج')} غيرها في النطاق نفسه.</p>`:''}`
    :`<p class="offer-preview-problem">${icon('warning-circle')}<b>لا منتج متاح للبيع في هذا النطاق الآن.</b></p>`}
   <p class="offer-preview-note">${icon('shield-check')} الأسعار بسعر اللوحة. تُضاف على القطعة المخفضة نسبة المشرفة وربح المسوّقة ضمن السقف، وتتحمّل الإدارة الفرق، ولا نقاط عليها.</p>`;
- const impact=n?`<span><b>${count(n,PRODUCTS)}</b>${low?` · أقل هامش ${M(low.group_margin)}`:''}</span>${below?`<span class="bad">${icon('warning-circle')} ${count(below,PRODUCTS)} تحت التكلفة</span>`:''}`:'<span class="bad">لا منتج متاح في النطاق</span>';
+ const impact=n?`<span><b>${counted(n,'منتج')}</b>${low?` · أقل هامش ${M(low.group_margin)}`:''}</span>${below?`<span class="bad">${icon('warning-circle')} ${counted(below,'منتج')} تحت التكلفة</span>`:''}`:'<span class="bad">لا منتج متاح في النطاق</span>';
  return {html,impact};
 }
 // A bundle's preview (admin_offer_preview for combo): each part at its share of the bundle price, the saving, and the
@@ -1352,10 +1331,10 @@ function deliveryPreviewView(p,v){
  const line=r.status==='scheduled'?`مجدول: يبدأ ${localStamp(start)}.`:r.status==='active'?'يبدأ فور الحفظ: يُعفى من التوصيل كل طلب زبون يضم منتجاً منها.':STATUS_LINE[r.status]||'';
  const html=`<header class="offer-preview-head"><h3>${icon('truck')} أثر العرض</h3>${pill(OFFER_STATUS,r.status)}</header>
   <p class="offer-preview-status">${E(line)}</p>
-  ${n?`<ul class="offer-preview-list${p.loading?' is-loading':''}" data-tick="${p.tick||0}">${rows.slice(0,PREVIEW_LIMIT).map(x=>`<li class="opr"><div class="opr-head"><b class="opr-name">${E(x.name)}</b><span class="opr-price">${M(x.regular_price)}</span></div></li>`).join('')}</ul>${n>PREVIEW_LIMIT?`<p class="muted">و${count(n-PREVIEW_LIMIT,PRODUCTS)} غيرها في النطاق نفسه.</p>`:''}`
+  ${n?`<ul class="offer-preview-list${p.loading?' is-loading':''}" data-tick="${p.tick||0}">${rows.slice(0,PREVIEW_LIMIT).map(x=>`<li class="opr"><div class="opr-head"><b class="opr-name">${E(x.name)}</b><span class="opr-price">${M(x.regular_price)}</span></div></li>`).join('')}</ul>${n>PREVIEW_LIMIT?`<p class="muted">و${counted(n-PREVIEW_LIMIT,'منتج')} غيرها في النطاق نفسه.</p>`:''}`
    :`<p class="offer-preview-problem">${icon('warning-circle')}<b>لا منتج متاح للبيع في هذا النطاق الآن.</b></p>`}
   <p class="offer-preview-note">${icon('shield-check')} الشركة تتحمّل أجرة التوصيل، وأجرة الكابتن وربح المسوّقة وحصص الفريق كما هي.</p>`;
- return {html,impact:n?`<span><b>${count(n,PRODUCTS)}</b> بتوصيل مجاني</span>`:'<span class="bad">لا منتج متاح في النطاق</span>'};
+ return {html,impact:n?`<span><b>${counted(n,'منتج')}</b> بتوصيل مجاني</span>`:'<span class="bad">لا منتج متاح في النطاق</span>'};
 }
 
 // A basket tier's preview (admin_offer_preview for basket): what its gift is worth and costs, each as a share of the
@@ -1375,7 +1354,7 @@ function basketPreviewView(p,v){
  const ladder=[...(b.tiers||[]),self].sort((a,c)=>Number(a.min_total)-Number(c.min_total)||(a.self?1:0)-(c.self?1:0));
  const same=(b.tiers||[]).filter(t=>Number(t.min_total)===Number(b.min_total));
  // Each step says what it gives: its gift, its order discount, its free delivery.
- const tierPerks=t=>[Number(t.gift_count)>0&&Number(t.get_qty)>0?[`gift`,`${count(Number(t.get_qty),PIECES)} ${Number(t.gift_count)>1?`من هدية تُختار من ${count(Number(t.gift_count),GIFTS_ACC)}`:`من «${t.gift_name||'منتج الهدية'}»`}`]:null,
+ const tierPerks=t=>[Number(t.gift_count)>0&&Number(t.get_qty)>0?[`gift`,`${counted(Number(t.get_qty),'قطعة')} ${Number(t.gift_count)>1?`من هدية تُختار من ${counted(Number(t.gift_count),'هدية','',{after:true})}`:`من «${t.gift_name||'منتج الهدية'}»`}`]:null,
   t.discount_type&&Number(t.discount_value)>0?['percent',t.discount_type==='percent'?`خصم ${ltr(N(t.discount_value)+'%')}`:`خصم ${M(t.discount_value)}`]:null,
   t.free_delivery?['truck','توصيل مجاني']:null].filter(Boolean);
  const step=t=>`<li class="obt${t.self?' self':''}"><span class="obt-total">${M(t.min_total)}</span>${tierPerks(t).map(([i,w])=>`<span class="obt-gift obt-${i}">${icon(i)}<span>${E(w)}</span></span>`).join('')}<span class="obt-meta">${t.self?'<b>هذه الدرجة</b>':`«${E(t.title)}»`} · ${E(OFFER_STATUS[t.status]?.[0]||t.status)}${channelLine(t)?` · ${E(channelLine(t))}`:''}</span></li>`;
@@ -1383,10 +1362,10 @@ function basketPreviewView(p,v){
   hasGift?`<div><dt>${several?'أعلى قيمة هدية':'قيمة الهدية'}</dt><dd>${M(b.gift_value)}${rate(b.value_rate)}</dd></div><div class="${costKnown?'':'bad'}"><dt>${several?'أعلى كلفة هدية':'كلفة الهدية'}</dt><dd>${costKnown?`${M(b.gift_cost)}${rate(b.cost_rate)}`:'—'}</dd></div>`:'',
   cut?`<div><dt>الخصم عند الحد</dt><dd>${M(cutAtMin)}${rate(cutRate)}</dd></div>`:'',
   free?`<div><dt>التوصيل</dt><dd>مجاني</dd></div>`:''].join('');
- const giftHtml=!hasGift?'':several?`<section class="offer-basket-gifts" aria-label="هدايا الدرجة"><h4>${icon('gift')} ${E(count(gifts.length,GIFTS))} تختار المسوّقة واحدة <small>${E(count(Number(b.get_qty)||0,PIECES))} لكل طلب</small></h4>
+ const giftHtml=!hasGift?'':several?`<section class="offer-basket-gifts" aria-label="هدايا الدرجة"><h4>${icon('gift')} ${E(counted(gifts.length,'هدية'))} تختار المسوّقة واحدة <small>${E(counted(Number(b.get_qty)||0,'قطعة'))} لكل طلب</small></h4>
    <ul class="offer-basket-gift-list">${gifts.map(g=>`<li><b class="clip">${E(g.name)}</b><span>${M(g.value)}${g.cost!=null?` · كلفة ${M(g.cost)}`:' · <em class="bad">بلا تكلفة مسجلة</em>'}</span></li>`).join('')}</ul>
    <p class="opr-other">${icon('info')}<span>يُحسب الأثر على أغلى هدية، «${E(gift.name||'')}»، لأنها أسوأ حالة على الشركة.</span></p></section>`
-  :`<p class="offer-basket-gift">${icon('gift')}<span>${E(count(Number(b.get_qty)||0,PIECES))} من «${E(gift.name||'منتج الهدية')}» بسعر اللوحة ${M(gift.price)}${costKnown?` وكلفة ${M(gift.cost)} للقطعة`:' · لا تكلفة مسجلة لها'}.</span></p>`;
+  :`<p class="offer-basket-gift">${icon('gift')}<span>${E(counted(Number(b.get_qty)||0,'قطعة'))} من «${E(gift.name||'منتج الهدية')}» بسعر اللوحة ${M(gift.price)}${costKnown?` وكلفة ${M(gift.cost)} للقطعة`:' · لا تكلفة مسجلة لها'}.</span></p>`;
  const perkHtml=(cut?`<p class="offer-basket-perk">${icon('percent')}<span>خصم ${cutWords} على الطلب: ${M(cutAtMin)} عند الحد${b.discount_type==='percent'?'، ويكبر مع السلة':''}. يُقسم على البنود المحسوبة، ويعود المرتجع بقيمة القطع بعد حصتها منه.</span></p>`:'')
   +(free?`<p class="offer-basket-perk">${icon('truck')}<span>توصيل مجاني: لا يدفع المشتري رسم التوصيل، وتتحمله الشركة؛ أجرة الكابتن كما هي.</span></p>`:'');
  const html=`<header class="offer-preview-head"><h3>${icon('basket')} أثر الدرجة</h3>${pill(OFFER_STATUS,r.status)}</header>
@@ -1394,7 +1373,7 @@ function basketPreviewView(p,v){
   <dl class="offer-preview-sum">${sums}</dl>
   ${giftHtml}${perkHtml}
   ${hasGift&&!costKnown?`<p class="offer-preview-problem">${icon('warning-circle')}<b>لا تكلفة مسجلة لمنتج الهدية؛ سجّلها في بطاقته ليظهر ما تتحمّله الشركة.</b></p>`:''}
-  <section class="offer-basket-ladder" aria-label="درجات السلة"><h4>${icon('stack')} درجات السلة ${ladder.length>1?`<small>${N(ladder.length)} درجات ${E(whereText(ch))} · للطلب درجة واحدة مما يبلغه</small>`:'<small>لا درجة أخرى فعّالة أو مجدولة في قناته</small>'}</h4>
+  <section class="offer-basket-ladder" aria-label="درجات السلة"><h4>${icon('stack')} درجات السلة ${ladder.length>1?`<small>${counted(ladder.length,'درجة')} ${E(whereText(ch))} · للطلب درجة واحدة مما يبلغه</small>`:'<small>لا درجة أخرى فعّالة أو مجدولة في قناته</small>'}</h4>
    <ol class="offer-basket-steps">${ladder.map(step).join('')}</ol>
    ${same.length?`<p class="opr-other">${icon('info')}<span>حدّها مساوٍ لـ«${E(same[0].title)}»: إذا تساوى حدّان يُطبَّق الأول في ترتيب العروض.</span></p>`:''}</section>
   <p class="offer-preview-note">${icon('shield-check')} الحد ${E(TOTAL_PRICE[ch])} على البنود التي ليس عليها عرض آخر.${hasGift?' الهدية بلا ربح ولا حصص ولا نقاط، وللطلب هدية واحدة تختارها المسوّقة.':''}${cut||free?' الخصم والتوصيل المجاني تتحملهما الشركة، ولا يتغير ربح المسوّقة ولا حصص الفريق ولا أجرة الكابتن.':''}</p>`;
@@ -1411,7 +1390,7 @@ export function studioMediaRow(m={}){
  const preview=m.kind==='video'?`<span class="media-thumb">${icon('video')}</span>`:(m.thumb_url||m.url||m.frames?.[0])?`<img class="media-thumb" src="${E(m.thumb_url||m.url||m.frames?.[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="media-thumb">${icon('image')}</span>`;
  const meta=[m.width&&m.height?`${m.width}×${m.height}`:'',m.bytes?Math.round(m.bytes/1024)+' ك.ب':'',m.mime||''].filter(Boolean).join(' · ');
  return `<fieldset class="media-editor-row studio-media" data-gallery="${E(JSON.stringify(m.gallery_cover||null))}" data-thumb="${E(m.thumb_url||'')}" data-width="${E(m.width||'')}" data-height="${E(m.height||'')}" data-bytes="${E(m.bytes||'')}" data-mime="${E(m.mime||'')}"><legend>وسيط</legend>
-  <div class="media-preview">${preview}<small>${E(meta)}${m.shared?` · مستخدم في ${N(m.shared)} منتج آخر`:''}</small></div>
+  <div class="media-preview">${preview}<small>${E(meta)}${m.shared?` · مستخدم في ${counted(m.shared,'منتج','آخر',{after:true})}`:''}</small></div>
   <label class="field compact"><span>النوع</span><select name="media_kind">${KINDS.map(([k,l])=>`<option value="${k}" ${m.kind===k?'selected':''}>${l}</option>`).join('')}</select></label>
   <label class="field compact"><span>الدور</span><select name="media_role">${ROLES.map(([k,l])=>`<option value="${k}" ${(m.role||'')===k?'selected':''}>${l}</option>`).join('')}</select></label>
   <label class="field wide"><span>رابط الملف، أو روابط إطارات 360° (8 إلى 120) كل رابط بسطر</span><textarea name="media_source" dir="ltr" rows="2" placeholder="https://…">${E(m.kind==='spin360'?(m.frames||[]).join('\n'):m.url||'')}</textarea></label>
@@ -1442,7 +1421,7 @@ export function productStudio(kind,id,d,c){
  const panels={
   basics:(member?`<div class="wide fam-note" data-fam-note><span class="fam-note-art">${icon('swatches')}</span><div><b>خيار «${E(p.option_value)}» من «${E(p.family_name)}»</b><p>السعر والتكلفة والصنف والوحدة والوسوم والمحتوى والنشر تتبع المنتج الرئيسي فتظهر هنا للقراءة. لهذا الخيار وحده: الباركود والصور والمخزون وإيقاف البيع.</p></div>${button('فتح المنتج الرئيسي','fam-open',famRoot.id,'secondary','arrow-square-out')}</div>`:'')
    +(member?field('name','اسم المنتج',p.name,'text','readonly aria-readonly="true" maxlength="240"','يُبنى من اسم المنتج الرئيسي وقيمة الخيار.')
-    :root?field('name','اسم المنتج',p.family_name||p.name,'text','required maxlength="240"',`اسم المنتج دون قيمة الخيار. يظهر كل خيار باسم «الاسم · القيمة»، ويسري التعديل على ${count(fam.length,OPTIONS_GEN)}.`)
+    :root?field('name','اسم المنتج',p.family_name||p.name,'text','required maxlength="240"',`اسم المنتج دون قيمة الخيار. يظهر كل خيار باسم «الاسم · القيمة»، ويسري التعديل على ${counted(fam.length,'خيار','',{after:true})}.`)
     :field('name','اسم المنتج',p.name,'text','required maxlength="240"'))
    +field('barcode','الباركود',p.barcode||'','text','maxlength="64" dir="ltr" autocomplete="off" spellcheck="false" inputmode="text"','اختياري. الرقم المطبوع تحت خطوط الباركود على العبوة (4 إلى 64 رقماً أو حرفاً لاتينياً)؛ يمسحه الكابتن ليجد المنتج. لكل منتج باركود واحد لا يتكرر.')
    +`<label class="field"><span>الصنف</span><select name="category_id"${member?' data-family-term':''}>${member?'':'<option value="">اختر الصنف</option>'}${d.categories.filter(x=>!member||x.id===p.category_id).map(x=>`<option value="${E(x.id)}" ${x.id===p.category_id?'selected':''}>${E(x.name)}${x.active?'':' · متوقف'}</option>`).join('')}</select><small class="field-help">نوع المنتج الدائم. للعرض المؤقت استخدم المجموعات التسويقية.</small></label>`
@@ -1458,7 +1437,7 @@ export function productStudio(kind,id,d,c){
   media:`<section class="wide media-editor"><div class="panel-head"><div><h3>مكتبة وسائط المنتج</h3><p>اختر غلاف البطاقة، ورتّب الوسائط كما تظهر في التطبيق. تُنشأ صورة مصغرة لكل صورة تلقائياً.</p></div><span class="button-row">${button('إضافة وسيط','media-add','','secondary','plus')}</span></div>${dropZone({id:'media-multi',multiple:true,label:'رفع عدة صور أو فيديوهات',accept:'image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm',title:'اسحب عدة صور أو فيديوهات إلى هنا',hint:'يُنشأ لكل ملف وسيط جديد بترتيب الإفلات، مع صورة مصغرة.',icon:'image'})}${galleryPanel}<div id="media-rows">${media.map(studioMediaRow).join('')}</div><div id="media-progress" role="status"></div></section>`,
   // «الخيارات والعلب»: read and saved on their own calls (studioSideController); none of their fields joins the product form.
   options:`<section class="wide fam" id="family-panel" data-family aria-labelledby="fam-title">${id?familyView({loading:true}):familyView({fresh:true})}</section><section class="wide plink" id="pack-link" data-packlink aria-labelledby="plink-title">${packLinkView(p,c?.products||[],{})}</section>`,
-  pricing:lockNote('السعر والتكلفة والحدود والنقاط')+(root?`<p class="info-note wide fam-terms-note">${icon('swatches')} السعر والتكلفة والحدود والنقاط هنا تسري على ${E(count(fam.length,OPTIONS_GEN))}: سعر واحد للعائلة كلها.</p>`:'')+studioOfferNote(p)+field('price','سعر البيع للإدارة (ل.س)',p.price,'number',amount+lock,'سعر المنتج قبل أي إضافات. تُضاف عليه نسبة المشرفة ثم ربح المسوّقة.')
+  pricing:lockNote('السعر والتكلفة والحدود والنقاط')+(root?`<p class="info-note wide fam-terms-note">${icon('swatches')} السعر والتكلفة والحدود والنقاط هنا تسري على ${E(counted(fam.length,'خيار','',{after:true}))}: سعر واحد للعائلة كلها.</p>`:'')+studioOfferNote(p)+field('price','سعر البيع للإدارة (ل.س)',p.price,'number',amount+lock,'سعر المنتج قبل أي إضافات. تُضاف عليه نسبة المشرفة ثم ربح المسوّقة.')
    +field('price_usd','سعر البيع ($)',p.price_usd,'number',(id&&p.price_usd==null?amount.replace('required ',''):amount)+lock)
    +field('cost','تكلفة الشركة (ل.س)',p.cost,'number',amount+lock,'لا تظهر للمسوّقة. تُستخدم في الربحية.')
    +field('cost_usd','تكلفة الشركة ($)',p.cost_usd,'number',(id&&p.cost_usd==null?amount.replace('required ',''):amount)+lock)
@@ -1502,7 +1481,7 @@ export function studioIssues(form,d){
  return issues;
 }
 export function readinessView(issues){
- return issues.length?`<h3>${N(issues.length)} نقاط قبل النشر الكامل</h3><ul class="issue-list">${issues.map(i=>{const [label,tab,fieldName]=ISSUES[i]||[i,'basics',''];return `<li><span>${icon('warning-circle')} ${E(label)}</span>${button('إصلاح','studio-fix',tab+':'+fieldName,'text')}</li>`;}).join('')}</ul>`
+ return issues.length?`<h3>${counted(issues.length,'نقطة')} قبل النشر الكامل</h3><ul class="issue-list">${issues.map(i=>{const [label,tab,fieldName]=ISSUES[i]||[i,'basics',''];return `<li><span>${icon('warning-circle')} ${E(label)}</span>${button('إصلاح','studio-fix',tab+':'+fieldName,'text')}</li>`;}).join('')}</ul>`
   :`<h3>${icon('check-circle')} المنتج جاهز للنشر</h3><p class="muted">كل الحقول المطلوبة مكتملة.</p>`;
 }
 // The tags the marketer will see on the product (apps/marketer rankingTags): the best seller in gold, with its place for
@@ -1561,7 +1540,6 @@ export function historyView(rows){
 // form will not save while options typed here are unsaved.
 const OPTION_NAMES=['اللون','الحجم','النكهة','الرائحة'];
 const VALUE_HINT={'اللون':'مثل: أحمر','الحجم':'مثل: 50 مل','النكهة':'مثل: نعناع','الرائحة':'مثل: لافندر'};
-const SACHETS_N=['ظرف واحد','ظرفان','ظروف','ظرفاً','ظرف'];
 export const sameValue=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
 export const cleanBarcode=s=>latinDigits(String(s||'')).replace(/\s/g,'');
 const ib=(label,action,value,i,disabled=false,cls='')=>`<button type="button" class="fam-ib ${cls}" data-action="${action}" data-value="${E(value)}" aria-label="${E(label)}" title="${E(label)}"${disabled?' disabled':''}>${icon(i)}</button>`;
@@ -1595,7 +1573,7 @@ export function familyPayload(name,rows,current){
 function famRowView(r,i,n,{current,canSave,hint}){
  const label=r.value.trim()||'خيار '+N(i+1),out=!!r.id&&r.stock<=0,locked=r.root||r.id===current;
  const stock=r.id?(out?`<span class="fam-stock out">${icon('warning-circle')}نافد</span>`:`<span class="fam-stock">${icon('package')}${N(r.stock)} في المخزون</span>`):`<span class="fam-stock new">${icon('plus')}خيار جديد: مخزونه 0</span>`;
- const media=r.id?`<span class="fam-media${r.media?'':' none'}">${icon('image')}${r.media?count(r.media,['صورة واحدة','صورتان','صور','صورة','صورة']):'بلا صور'}</span>${r.id===current?'':ib(`صور «${label}» وباركوده في بطاقته`,'fam-open',r.id+':media','arrow-square-out',false,'fam-go')}`:'<span class="fam-media none">'+icon('image')+'صوره بعد الحفظ</span>';
+ const media=r.id?`<span class="fam-media${r.media?'':' none'}">${icon('image')}${r.media?counted(r.media,'صورة'):'بلا صور'}</span>${r.id===current?'':ib(`صور «${label}» وباركوده في بطاقته`,'fam-open',r.id+':media','arrow-square-out',false,'fam-go')}`:'<span class="fam-media none">'+icon('image')+'صوره بعد الحفظ</span>';
  const code=r.id===current?`<span class="fam-code-fixed" title="يُعدَّل من تبويب «الأساسيات»">${icon('tag')}<span>${r.barcode?`<bdi dir="ltr">${E(r.barcode)}</bdi>`:'بلا باركود'}</span>${button('من الأساسيات','studio-fix','basics:barcode','text')}</span>`
   :`<label class="fam-code"><span class="sr-only">باركود «${E(label)}»</span>${icon('tag')}<input data-fam-barcode value="${E(r.barcode)}" dir="ltr" maxlength="64" autocomplete="off" spellcheck="false" placeholder="الباركود (اختياري)"${canSave?'':' readonly'}></label>`;
  const why=r.root?'المنتج الرئيسي يبقى أحد خياراته':r.id===current?'افتح المنتج الرئيسي لإزالة هذا الخيار':'';
@@ -1631,7 +1609,7 @@ export function familyView(f={},{canSave=true,current='',price=null,archived=fal
  return head(price!=null?`سعر واحد للخيارات كلها: <b class="amount">${M(price)}</b> من تبويب «التسعير والحدود». لكل خيار مخزونه وصوره وباركوده.`:'')
   +`<div class="fam-name"><label class="field compact"><span>اسم الخيار</span><input data-fam-name value="${E(f.name)}" maxlength="30" autocomplete="off" placeholder="مثل: اللون" enterkeyhint="next"${canSave?'':' readonly'}></label><div class="offer-quick fam-name-chips" role="group" aria-label="أسماء شائعة">${chips}</div></div>
   <ol class="fam-list" data-fam-list aria-label="الخيارات بترتيب الظهور">${f.rows.map((r,i)=>famRowView(r,i,n,{current,canSave,hint})).join('')}</ol>
-  ${canSave?`<div class="fam-tools">${n<30?button('إضافة خيار','fam-add','','secondary','plus'):'<span class="fam-max">الحد 30 خياراً</span>'}<small class="fam-count-line">${E(count(n,OPTIONS_N))} من 30 · اسحب ${icon('dots-six-vertical')} أو استخدم السهمين للترتيب</small>${member?'':button(draft?'إلغاء الخيارات':'إزالة كل الخيارات','fam-clear','','text','x')}</div>`:''}
+  ${canSave?`<div class="fam-tools">${n<30?button('إضافة خيار','fam-add','','secondary','plus'):'<span class="fam-max">الحد 30 خياراً</span>'}<small class="fam-count-line">${E(counted(n,'خيار'))} من 30 · اسحب ${icon('dots-six-vertical')} أو استخدم السهمين للترتيب</small>${member?'':button(draft?'إلغاء الخيارات':'إزالة كل الخيارات','fam-clear','','text','x')}</div>`:''}
   <div class="fam-preview" aria-label="كما تظهر في تطبيق المسوّقة"><small>كما تراها المسوّقة</small><div class="fam-preview-row" data-fam-preview>${familyChips(f.name,f.rows)}</div></div>
   <p class="fam-error" role="alert" data-fam-error tabindex="-1">${f.problem?E(f.problem.text):''}</p><p class="sr-only" aria-live="polite" data-fam-live></p>
   ${f.notice?`<p class="fam-notice" role="status">${icon('check-circle')}<span>${E(f.notice)}</span></p>`:''}
@@ -1654,8 +1632,8 @@ export function packLinkView(p,products,pk={},{canSave=true}={}){
  if(box||sachet){
   const theBox=box||p,size=Number(sachet.pack_size)||0,here=box?'sachet':'box',other=box?theBox:sachet;
   const tile=(x,role)=>`<div class="pack-tile is-${role}${(role===here)?' here':''}"><span class="pack-tile-art">${icon(role==='box'?'package':'squares-four')}</span><small>${role==='box'?'العلبة':'الظرف'}${role===here?' · هذا المنتج':''}</small><b>${E(x.name)}</b></div>`;
-  return head+`<div class="plink-linked" data-plink-linked${busy}><div class="pack-pair plink-pair" data-flow="open">${tile(theBox,'box')}<div class="pack-flow" aria-hidden="true">${icon('arrow-left')}<small>${E(count(size,SACHETS_N))}</small></div>${tile(sachet,'sachet')}</div>
-   <p class="sr-only">العلبة «${E(theBox.name)}» تُفتح إلى ${E(count(size,SACHETS_N))} من «${E(sachet.name)}».</p>
+  return head+`<div class="plink-linked" data-plink-linked${busy}><div class="pack-pair plink-pair" data-flow="open">${tile(theBox,'box')}<div class="pack-flow" aria-hidden="true">${icon('arrow-left')}<small>${E(counted(size,'ظرف'))}</small></div>${tile(sachet,'sachet')}</div>
+   <p class="sr-only">العلبة «${E(theBox.name)}» تُفتح إلى ${E(counted(size,'ظرف'))} من «${E(sachet.name)}».</p>
    ${canSave?`<div class="plink-size-row"><label class="field compact"><span>عدد الظروف في العلبة</span><input data-plink-size type="text" inputmode="numeric" autocomplete="off" maxlength="4" dir="ltr" value="${E(pk.size??size)}" enterkeyhint="done"></label>${button('حفظ العدد','plink-save','resize','secondary','check')}</div>`:''}
    ${error}${notice}<div class="button-row plink-actions">${button(here==='sachet'?'فتح العلبة':'فتح الظرف','fam-open',other.id,'text','arrow-square-out')}${canSave?button('فك الربط','plink-unlink','','text','link-break'):''}</div></div>`;
  }
@@ -1864,7 +1842,7 @@ export function studioSideController(ctx){
    f.busy=false;ctx.setBusy(false);if(f.product!==product)return;
    const n=data?.options?.length||0;
    f=fresh(product,data);
-   f.notice=!n?`عاد «${data?.family_name||''}» منتجاً مستقلاً.`:!was?`صار «${data.family_name}» منتجاً ${n===2?'بخيارين':'بـ'+count(n,OPTIONS_GEN)}. أضف صور كل خيار وباركوده من بطاقته.`:`حُفظت الخيارات: ${count(n,OPTIONS_N)} بسعر واحد.`;
+   f.notice=!n?`عاد «${data?.family_name||''}» منتجاً مستقلاً.`:!was?`صار «${data.family_name}» منتجاً ${n===2?'بخيارين':'بـ'+counted(n,'خيار','',{after:true})}. أضف صور كل خيار وباركوده من بطاقته.`:`حُفظت الخيارات: ${counted(n,'خيار')} بسعر واحد.`;
    draw({focus:{action:n?'fam-save':'fam-start'}});
    (famEl()?.querySelector('.fam-notice'))?.scrollIntoView({block:'nearest',behavior:ctx.calm()?'auto':'smooth'});
    ctx.notify(f.notice);ctx.saved();
@@ -1898,7 +1876,7 @@ export function studioSideController(ctx){
    pk.busy=false;ctx.setBusy(false);
    // The catalogue follows at once; the list is read again quietly for the rest.
    const list=products(),s=list.find(x=>x.id===sachet.id);if(s){s.pack_of=r?.box_id||null;s.pack_size=r?.size??null;}
-   const msg=how==='unlink'?`فُكّ ربط «${sachet.name}» بالعلبة «${box?.name||''}».`:how==='resize'?`صارت العلبة «${box.name}» تُفتح إلى ${count(size,SACHETS_N)}.`:`رُبط «${sachet.name}» بالعلبة «${box.name}»: ${count(size,SACHETS_N)} في كل علبة.`;
+   const msg=how==='unlink'?`فُكّ ربط «${sachet.name}» بالعلبة «${box?.name||''}».`:how==='resize'?`صارت العلبة «${box.name}» تُفتح إلى ${counted(size,'ظرف')}.`:`رُبط «${sachet.name}» بالعلبة «${box.name}»: ${counted(size,'ظرف')} في كل علبة.`;
    pk={product:pk.product,mode:'',pick:'',size:null,query:'',dirty:false,busy:false,error:'',notice:msg};
    packDraw();pkEl()?.querySelector(how==='unlink'?'[name=plink_mode]':'[data-action="plink-unlink"]')?.focus({preventScroll:true});
    ctx.notify(msg);ctx.saved();

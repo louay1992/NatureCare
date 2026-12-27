@@ -8,7 +8,7 @@
 //   library); the actions sit in a bar at the bottom, above the keyboard and the gesture area.
 // - Desktop (≥ 1024 px): the library and the scene side by side, the settings beside the preview.
 // - Read only (no catalogue edit right): the preview and the simulation stay; nothing can be saved.
-import { escapeHTML as E } from './console-model.js';
+import { escapeHTML as E,longDate,clock,dateTime,weekDate,counted } from './console-model.js';
 import { sheetHead } from './console-forms.js';
 import { icon } from './console-views.js';
 import { SCENES, sceneById, LAYERS, INTENSITY, sceneTexts, localOf, instantOf, parseLocal, formatLocal, decide, upcoming, explain } from './console-ambience-core.js';
@@ -44,15 +44,12 @@ const SCHEDULE_NOTES = {
 };
 
 // ---- time in Damascus ----
-const longTime = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
-const shortTime = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { timeZone: ZONE, day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 // The year a New Year greeting celebrates at a Damascus wall time: the one that has just begun on 1 January (its window
 // ends at the start of 2 January), otherwise the coming one.
 const comingYear = (local) => (local.m === 1 && local.d < 2 ? local.y : local.y + 1);
-const dayOnly = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { timeZone: ZONE, day: 'numeric', month: 'long', year: 'numeric' });
-const when = (t) => (t == null ? '' : longTime.format(new Date(t)));
-const short = (t) => (t == null ? '' : shortTime.format(new Date(t)));
-const day = (t) => (t == null ? '' : dayOnly.format(new Date(t)));
+const when = (t) => (t == null ? '' : `${weekDate(t)}، ${clock(t)}`);
+const short = (t) => (t == null ? '' : dateTime(t));
+const day = (t) => (t == null ? '' : longDate(t));
 const atText = (text) => { const l = parseLocal(text); return l ? instantOf(l) : null; };
 const dateText = (text) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text || '')); return m ? { y: +m[1], m: +m[2], d: +m[3], hh: 12, mm: 0 } : null; };
 const completedYears = (from, to) => to.y - from.y - (to.m < from.m || (to.m === from.m && to.d < from.d) ? 1 : 0);
@@ -402,8 +399,8 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     if (s == null || e == null) return 'اختاري البداية والنهاية بتوقيت دمشق.';
     if (e <= s) return 'النهاية قبل البداية.';
     const hours = Math.round((e - s) / 36e5);
-    const span = hours < 48 ? `${hours} ساعة` : `${Math.round(hours / 24)} يوماً`;
-    return `من ${when(s)} حتى ${when(e)} · ${span}${hours > 62 * 24 ? ' (أكثر من 62 يوماً)' : ''}`;
+    const length = hours < 48 ? counted(hours, 'ساعة', '', { bare: true }) : counted(Math.round(hours / 24), 'يوم');
+    return `من ${when(s)} حتى ${when(e)} · ${length}${hours > 62 * 24 ? ' (أكثر من 62 يوماً)' : ''}`;
   }
   function scheduleBlock(id) {
     const meta = sceneById[id], w = work[id];

@@ -1,5 +1,5 @@
 // Owner-only lazy route. Catalog, job responses and recovery credentials live in memory only.
-import { escapeHTML as E } from './console-model.js'
+import { escapeHTML as E,number,clock,longDateTime,span } from './console-model.js'
 import { searchDigits } from './console-presentation.js'
 import { arabicError, createLeaveGuard, tellForm, working } from './console-feedback.js'
 
@@ -24,11 +24,10 @@ const reasons = {
   RESTORE_ROLLED_BACK:'أُعيدت ملفات نسخة الأمان.', WORKER_INTERRUPTED:'انقطع عمل المنفّذ.',
   EXPORT_FAILED:'تعذّر إكمال النسخة. راجع المنفّذ وأنشئ نسخة يدوية.',
 }
-const stamp = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
-const format = t=>t&&Number.isFinite(Date.parse(t))?stamp.format(new Date(t)):''
-const time = t=>format(t)?`<bdi dir="ltr">${format(t).replace(',', ' ·')}</bdi>`:'غير متاح'
-const clock = m=>[Math.floor(m/60),m%60].map(n=>String(n).padStart(2,'0')).join(':')
-const known = n=>n==null?'غير مسجّل':Number(n).toLocaleString('en-US')
+const format = t=>t&&Number.isFinite(Date.parse(t))?longDateTime(t):''
+const time = t=>format(t)||'غير متاح'
+const planned = m=>[Math.floor(m/60),m%60].map(n=>String(n).padStart(2,'0')).join(':')
+const known = n=>n==null?'غير مسجّل':number(n)
 function size(n) {
   if(n==null)return 'غير متاح'
   const unit=Math.min(4,Math.floor(Math.log10(Math.max(1,Number(n)))/3))
@@ -42,8 +41,8 @@ const duration = row=>{
 const badge = state=>`<span class="bc-badge ${E(state)}">${E(states[state]||state)}</span>`
 const list = (items,selected)=>Object.entries(items).map(([v,label])=>
   `<option value="${E(v)}" ${selected===v?'selected':''}>${E(label)}</option>`).join('')
-const planText = plan=>plan.every_hours===24?'يومياً عند '+clock(plan.at_minute):
-  'كل '+Number(plan.every_hours)+' ساعة · '+Array.from({length:24/plan.every_hours},(_,i)=>clock(plan.at_minute%(plan.every_hours*60)+i*plan.every_hours*60)).join('، ')
+const planText = plan=>plan.every_hours===24?'يومياً عند '+planned(plan.at_minute):
+  'كل '+span(plan.every_hours,'ساعة')+' · '+Array.from({length:24/plan.every_hours},(_,i)=>planned(plan.at_minute%(plan.every_hours*60)+i*plan.every_hours*60)).join('، ')
 const fileName = key=>`<code dir="ltr">${E(key||'—')}</code>`
 const line = (title,html)=>`<div><dt>${title}</dt><dd>${html}</dd></div>`
 

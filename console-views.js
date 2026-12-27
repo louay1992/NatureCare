@@ -16,7 +16,7 @@ import {incentivesPage} from './console-incentives.js';
 import {incentiveSettingsPage} from './console-incentive-settings.js';
 import {waitSupplyPage} from './console-wait-supply.js';
 import {tabbar} from './console-shell.js';
-import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention} from './console-model.js';
+import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention,change,counted} from './console-model.js';
 export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
 export const badge = (label,tone='gray')=>`<span class="badge ${tone}"><i></i>${E(label)}</span>`;
@@ -57,7 +57,7 @@ export function pageHeading(s){const r=ROUTES.find(r=>r[0]===s.route),peerAll=['
  return `<div class="page-heading"><div><div class="eyebrow">NATURECARE / ${s.route==='home'?'WORKSPACE':s.route.toUpperCase()}</div><h1>${s.route==='home'?'مساحة العمل':peerAll?'عمليات بين الكباتن':r[1]}</h1><p>${s.route==='home'?(s.synced?'آخر تحديث '+E(date(s.synced)):'جارٍ تحميل البيانات…'):peerAll?'مناقلات البضاعة وتحويلات العهدة المطابقة لحالة المتابعة.':descriptions[s.route]}</p></div><div class="heading-actions">${actions[s.route]||''}</div></div>`;
 }
 export function catalogue(s){const d=s.data,cat=s.filters.category||'',rows=d.products.filter(p=>matches(s.query,p.name)&&(!cat||p.category_id===cat));
- return `<div class="catalogue-stats"><span>${icon('leaf')} <b>${N(d.products.length)}</b> منتج</span><span><i class="live-dot"></i><b>${N(d.products.filter(p=>p.app_published).length)}</b> منشور للتطبيق</span><span>${icon('image')} صور متعددة · فيديو · 360°</span></div><div class="toolbar catalogue-toolbar">${search(s.query,'ابحث باسم المنتج…')}${control('الصنف','category',[['','كل الأصناف'],...d.categories.map(c=>[c.id,c.name])],cat)}</div><div class="category-chips">${d.categories.map(c=>`<div class="category-chip">${button(c.name+(c.active?'':' · متوقف'),'category-filter',c.id,cat===c.id?'selected':'plain')}${button('تعديل '+c.name,'edit','category:'+c.id,'icon-button','pencil-simple')}</div>`).join('')}</div>
+ return `<div class="catalogue-stats"><span>${icon('leaf')} ${counted(d.products.length,'منتج','',{mark:v=>`<b>${v}</b>`})}</span><span><i class="live-dot"></i>المنشور للتطبيق <b>${N(d.products.filter(p=>p.app_published).length)}</b></span><span>${icon('image')} صور متعددة · فيديو · 360°</span></div><div class="toolbar catalogue-toolbar">${search(s.query,'ابحث باسم المنتج…')}${control('الصنف','category',[['','كل الأصناف'],...d.categories.map(c=>[c.id,c.name])],cat)}</div><div class="category-chips">${d.categories.map(c=>`<div class="category-chip">${button(c.name+(c.active?'':' · متوقف'),'category-filter',c.id,cat===c.id?'selected':'plain')}${button('تعديل '+c.name,'edit','category:'+c.id,'icon-button','pencil-simple')}</div>`).join('')}</div>
  <section class="product-grid">${rows.map((p,index)=>{const media=d.media.filter(m=>m.product_id===p.id),im=media.find(m=>m.kind==='image');return `<article class="product-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="product" data-value="${p.id}" aria-label="معرض ${E(p.name)}">${im?`<img src="${E(im.url)}" alt="${E(im.alt||p.name)}" loading="lazy" referrerpolicy="no-referrer">`:`<span class="product-placeholder">${icon('leaf')}</span>`}${badge(p.app_published?'منشور':'مسودة',p.app_published?'green':'gray')}<span class="media-pill">${icon('stack')}${N(media.length)}</span></button><div class="product-content"><small>${E(lookup(d.categories,p.category_id,'دون صنف'))}</small><h2>${E(p.name)}</h2><div class="product-pricing"><strong>${M(p.price)}</strong><small>سعر الإدارة</small></div><div class="product-meta"><span>سقف إضافة المسوّقة</span><b>${p.marketer_profit_cap==null?'غير محدد':N(p.marketer_profit_cap)+'%'}</b></div><div class="product-actions">${button('ملف المنتج','edit','product:'+p.id,'secondary','pencil-simple')}</div></div></article>`;}).join('')||empty('كتالوج ينتظر منتجاتك','أضف الأصناف وملفات المنتجات، ثم راجع جاهزيتها للنشر.','new-product','إضافة منتج','leaf')}</section>`;
 }
 export function coverage(s) {
@@ -88,11 +88,11 @@ export function coverage(s) {
   return `<section class="coverage-intro"><span class="round-icon green">${icon('map-pin')}</span>
     ${s.scoped?'':button('إعدادات التوصيل السريع (Express)','express-panel','','secondary','sliders-horizontal')}
     <div><h2>تغطية المناطق</h2><p>اضبط الإسناد والأجور لكل منطقة.</p></div>
-    ${badge(N(listed.filter(x => x.area.active && !x.issue).length) + ' منطقة جاهزة', 'green')}
+    ${badge(counted(listed.filter(x => x.area.active && !x.issue).length,'منطقة','جاهز'), 'green')}
     </section>
     ${s.coverageError ? readError(s.coverageError,'coverage-retry') : ''}
     <div class="coverage-layout"><aside class="panel province-list">
-      ${panelHead('المحافظات', N(d.provinces.length) + ' محافظة')}${button('كل المحافظات','province-filter','','plain')}${provinces}
+      ${panelHead('المحافظات', counted(d.provinces.length,'محافظة'))}${button('كل المحافظات','province-filter','','plain')}${provinces}
       ${!d.provinces.length ? empty('أضف أول محافظة', 'ابدأ بتغطية الشركة.', 'edit', 'إضافة محافظة', 'map-pin') : ''}
     </aside><section class="panel">
       <div class="toolbar coverage-toolbar">${search(s.query,'ابحث عن منطقة…')}
@@ -112,8 +112,8 @@ function paymentStatsPanel(p){
  if(!r)return p?.loading&&!p?.result?'<section class="panel payment-stats" aria-busy="true"><div class="skeleton-card"><span></span><span></span></div></section>':'';
  const methods=r.methods.map(m=>`<tr data-method="${E(m.method)}"><td><b>${E(m.label)}</b></td><td>${N(m.orders)}</td><td>${M(m.company)}</td><td>${M(m.wages)}${numeric(m.door_fees)?`<small>منها لباب المنزل ${M(m.door_fees)}</small>`:''}</td><td>${M(m.received)}</td><td>${M(m.received_admin||0)}</td></tr>`).join('');
  const captains=(r.captains||[]).map(c=>`<tr><td><b>${E(c.name)}</b></td><td>${N(c.totals.orders)}</td><td>${M(c.totals.cash)}</td><td>${M(c.totals.shamcash)}</td><td>${M(c.totals.wages)}</td><td>${c.awaiting?badge(N(c.awaiting)+' بانتظار الدفع','amber'):'—'}</td></tr>`).join('');
- return `<section class="panel payment-stats" data-testid="payment-stats">${panelHead('طرق الدفع والتوصيل','الطلبات المسلّمة في آخر 30 يوماً. نفصل ما قبضه الكابتن عمّا دُفع للإدارة مباشرة.',r.awaiting?badge(N(r.awaiting)+' طلب بانتظار الدفع المسبق','amber'):'')}
-  <section class="metrics three">${metric('نقداً عند الاستلام',M(r.totals.cash),'ما استلمه الكباتن نقداً','credit-card')}${metric('شام كاش',M(r.totals.shamcash),'ما استلمه الكباتن عبر شام كاش','wallet')}${metric('التوصيل لباب المنزل',N(r.totals.door_orders)+' طلب',`أجور إضافية ${M(r.totals.door_fees)} ضمن أجور الكباتن`,'truck')}</section>
+ return `<section class="panel payment-stats" data-testid="payment-stats">${panelHead('طرق الدفع والتوصيل','الطلبات المسلّمة في آخر 30 يوماً. نفصل ما قبضه الكابتن عمّا دُفع للإدارة مباشرة.',r.awaiting?badge(counted(r.awaiting,'طلب')+' بانتظار الدفع المسبق','amber'):'')}
+  <section class="metrics three">${metric('نقداً عند الاستلام',M(r.totals.cash),'ما استلمه الكباتن نقداً','credit-card')}${metric('شام كاش',M(r.totals.shamcash),'ما استلمه الكباتن عبر شام كاش','wallet')}${metric('التوصيل لباب المنزل',counted(r.totals.door_orders,'طلب'),`أجور إضافية ${M(r.totals.door_fees)} ضمن أجور الكباتن`,'truck')}</section>
   <div class="table-scroll"><table><thead><tr><th>طريقة الدفع</th><th>الطلبات</th><th>للإدارة</th><th>أجور التوصيل</th><th>قبضه الكابتن</th><th>مباشرةً للإدارة</th></tr></thead><tbody>${methods}</tbody>
   <tfoot><tr><td><b>المجموع</b></td><td>${N(r.totals.orders)}</td><td>${M(r.totals.company)}</td><td>${M(r.totals.wages)}</td><td>${M(r.totals.received)}</td><td>${M(r.totals.received_admin||0)}</td></tr></tfoot></table></div>
   ${captains?`<details class="payment-captains"><summary>حسب الكابتن (${N(r.captains.length)})</summary><div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>الطلبات</th><th>نقداً</th><th>شام كاش</th><th>أجوره</th><th>الدفع المسبق</th></tr></thead><tbody>${captains}</tbody></table></div></details>`:''}</section>`;
@@ -121,7 +121,7 @@ function paymentStatsPanel(p){
 // A captain who runs shipping areas owes two balances (owner, 5 December 2026): delivery orders and shipping orders.
 const shippingPart=b=>numeric(b.shipping_balance);
 // Declared payments and expenses still waiting in «تأكيد الدفعات والمصاريف»: a receipt from him waits for them.
-const pendingNote=(s,id)=>{const p=s?.captainRequests?.pendingBy?.[id];return p&&Number(p.count)?`<small class="creq-pending-tag">${icon('check-circle')}<span>${N(p.count)} قيد التأكيد · ${M(p.total)}</span></small>`:'';};
+const pendingNote=(s,id)=>{const p=s?.captainRequests?.pendingBy?.[id];return p&&Number(p.count)?`<small class="creq-pending-tag">${icon('check-circle')}<span>${counted(p.count,'دفعة')} قيد التأكيد · ${M(p.total)}</span></small>`:'';};
 const scopeNote=b=>shippingPart(b)?`<small class="scope-split">التوصيل ${M(numeric(b.balance)-shippingPart(b))} · الشحن ${M(shippingPart(b))}</small>`:'';
 const scopeTag=p=>p.scope==='shipping'?' · رصيد الشحن':'';
 // Phones show the captains' balances as cards; console-app redraws when the width crosses the breakpoint.
@@ -145,7 +145,7 @@ export function captainAccountSheet(s,id,{loading=false,error=''}={}){
  if(!b)return `${head}<div class="sheet-body" ${mark}>${empty('لا يوجد حساب لهذا الكابتن','حدّث كشف أرصدة الكباتن ثم أعد فتحه.','','','wallet')}</div>`;
  const balance=numeric(b.balance),mine=payments.filter(p=>p.captain_id===id);
  const fact=(label,value)=>`<div><dt>${E(label)}</dt><dd>${value}</dd></div>`;
- const extra=[numeric(b.wallet_fees_total)&&fact('أجور طلبات مدفوعة من الرصيد',M(b.wallet_fees_total)),numeric(b.peer_net)&&fact('صافي تحويلات العهدة بين الكباتن',(numeric(b.peer_net)>0?'+':'−')+M(Math.abs(numeric(b.peer_net)))),numeric(b.invest_deposits_total)&&fact('منها إيداعات محافظ الاستثمار',M(b.invest_deposits_total))].filter(Boolean).join('');
+ const extra=[numeric(b.wallet_fees_total)&&fact('أجور طلبات مدفوعة من الرصيد',M(b.wallet_fees_total)),numeric(b.peer_net)&&fact('صافي تحويلات العهدة بين الكباتن',change(b.peer_net,'ل.س')),numeric(b.invest_deposits_total)&&fact('منها إيداعات محافظ الاستثمار',M(b.invest_deposits_total))].filter(Boolean).join('');
  return `${head}<div class="sheet-body" ${mark}>
   ${(!s.routes||s.routes.some(([key])=>key==='staff'))?button('ملف الكابتن','directory-profile','captain~'+id,'text','users-three'):''}
   <div class="account-balance${balance>0?' due':''}"><span>${balance<0?'رصيد لصالح الكابتن':'المبلغ المطلوب منه'}</span><strong class="amount">${M(Math.abs(balance))}</strong></div>
@@ -166,7 +166,7 @@ export function finance(s){
   const amount=balance<0?M(-balance)+' لصالح الكابتن':M(balance);
   const fees=numeric(b.wallet_fees_total)?`<small>أجور طلبات مدفوعة من الرصيد ${M(b.wallet_fees_total)}</small>`:'';
   // The balance includes cash moved between captains; show it so the row reconciles with delivered minus paid.
-  const peer=numeric(b.peer_net)?`<small>صافي تحويلات العهدة بين الكباتن ${numeric(b.peer_net)>0?'+':'−'}${M(Math.abs(numeric(b.peer_net)))}</small>`:'';
+  const peer=numeric(b.peer_net)?`<small>صافي تحويلات العهدة بين الكباتن ${change(b.peer_net,'ل.س')}</small>`:'';
   // Investment wallet deposits this captain received in cash (net of corrections): already inside the balance, and
   // shown as its own figure only when there are any (docs/investment/server-contract.md, 5.0).
   const invest=numeric(b.invest_deposits_total)?`<small class="inv-custody-note">منها إيداعات محافظ الاستثمار ${M(b.invest_deposits_total)}</small>`:'';
@@ -249,8 +249,8 @@ export function pickupPage(state) {
   && (echo.province || '') === (filters.province || '') && (echo.status || '') === (filters.status || '');
  const total = sameFilters ? Number(result.total) : NaN;
  const shown = result && !pickup.loading ? `<p class="pickup-count" role="status">${Number.isFinite(total) && total > rows.length && !state.query
-  ? `يعرض أحدث ${N(rows.length)} من ${N(total)} طلباً مطابقاً`
-  : `${N(rows.length)} طلب مطابق`}${scope ? ' · ' + E(scope) : ''}</p>` : '';
+  ? `يعرض أحدث ${N(rows.length)} من ${counted(total,'طلب','مطابق',{after:true})}`
+  : counted(rows.length,'طلب','مطابق')}${scope ? ' · ' + E(scope) : ''}</p>` : '';
  const list = rows.length ? `<div class="list">${rows.map(request => `
   <article class="list-row pickup-row">
    <span class="round-icon ${pickupState(request)[1]}">${icon('wallet')}</span>
@@ -315,11 +315,11 @@ const ROLE_NAMES={marketer:'مسوّقة',supervisor:'مشرفة',manager:'مد�
 function rewards(s){
  const e=s.data.earnings||{},cfg=e.settings||{},totals=e.totals||{};
  const settings=`<section class="panel">${panelHead('قواعد السحب والحصص','تنعكس على التطبيقات فوراً.',s.error?'':button('تعديل','edit','earn-settings','secondary','sliders-horizontal'))}<p>${cfg.personal_orders_enabled?badge('الشراء من الرصيد مفعّل','green'):badge('الشراء من الرصيد غير مفعّل','amber')} · ${cfg.enabled?badge('السحب مفعّل','green'):badge('السحب غير مفعّل','amber')} · أقل مبلغ ${M(cfg.min||0)} · أجرة توصيل القبض ${M(cfg.fee||0)} للكابتن · حصة المديرة ${N(cfg.manager_rate||0)}% · حصة النائبة ${N(cfg.deputy_rate||0)}% من سعر المنتج في لوحة التحكم قبل أي إضافات</p><p>تُحفظ الحصة مع كل طلب عند إنشائه؛ تغيير النسبة يسري على الطلبات الجديدة فقط، وتبقى الطلبات الحالية والمعلّقة على النسبة التي أُنشئت بها.</p>${cfg.note?`<p>${E(cfg.note)}</p>`:''}</section>`;
- const negative=(e.negative||[]).length?`<section class="panel">${panelHead('أرصدة سالبة','تغطيها الأرباح اللاحقة؛ لا يُسمح بالسحب حتى يصبح الرصيد موجباً.')}<div class="list">${e.negative.map(n=>`<article class="list-row"><span class="round-icon red">${icon('warning-circle')}</span><div class="grow"><h3>${E(n.name)} · ${E(ROLE_NAMES[n.role]||n.role||'')}</h3><p>${n.cause?E(n.cause.reason||'')+' · '+date(n.cause.at):''}</p></div><b class="amount" dir="ltr">${M(n.balance)}</b>${button('الكشف','earn-statement',n.id,'text')}${s.error?'':button('حسم أو مكافأة','edit','earn-adjust:'+n.id,'text')}</article>`).join('')}</div></section>`:'';
+ const negative=(e.negative||[]).length?`<section class="panel">${panelHead('أرصدة سالبة','تغطيها الأرباح اللاحقة؛ لا يُسمح بالسحب حتى يصبح الرصيد موجباً.')}<div class="list">${e.negative.map(n=>`<article class="list-row"><span class="round-icon red">${icon('warning-circle')}</span><div class="grow"><h3>${E(n.name)} · ${E(ROLE_NAMES[n.role]||n.role||'')}</h3><p>${n.cause?E(n.cause.reason||'')+' · '+date(n.cause.at):''}</p></div><b class="amount">${M(n.balance)}</b>${button('الكشف','earn-statement',n.id,'text')}${s.error?'':button('حسم أو مكافأة','edit','earn-adjust:'+n.id,'text')}</article>`).join('')}</div></section>`:'';
  const STAGES={in_progress:'الكابتن في الطريق',no_answer:'لم تردّ على الكابتن',closed:'هاتفها مغلق',other:'ملاحظة من الكابتن'};
  const requests=(e.withdrawals||[]).length?`<section class="panel">${panelHead('طلبات القبض','المبلغ الكامل محجوز من الرصيد حتى التسليم أو الرفض. يسلّمه كابتن المنطقة بعد خصم أجرته، أو يُصرف من المكتب.')}<div class="list">${e.withdrawals.map(w=>`<article class="list-row"><span class="round-icon amber">${icon('wallet')}</span><div class="grow"><h3>${w.request_no?'#'+N(w.request_no)+' · ':''}${E(w.name)}</h3><p>${date(w.requested_at)}${w.area?' · '+E(w.area):''} · ${w.captain?'مع الكابتن '+E(w.captain):badge('بانتظار الإسناد','amber')}${w.stage?' · '+E(STAGES[w.stage]||w.stage):''}${w.stage_note?' · «'+E(w.stage_note)+'»':''}</p><p>المستحق للدفع ${M(w.net??w.amount)} · أجرة الكابتن ${M(w.fee||0)} · الرصيد بعد الحجز ${M(w.balance)}</p></div><b class="amount">${M(w.amount)}</b>${s.error?'':button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('تم الصرف','earn-wd',w.id+':paid','primary')+button('رفض','earn-wd',w.id+':reject','secondary')}</article>`).join('')}</div></section>`:'';
  const people=`<section class="panel">${panelHead('أرصدة الأشخاص','رصيد كل شخص وكشفه والحسم والمكافأة من صفحة المستخدمين.',button('فتح المستخدمين','route','staff','secondary','users-three'))}</section>`;
- return `<section class="metrics three">${metric('مجموع الأرصدة الموجبة',M(totals.positive||0),N(totals.people||0)+' حساب له حركات','wallet')}${metric('قيد السحب',M(totals.held||0),'طلبات بانتظار الصرف','credit-card')}${metric('أرصدة سالبة',N((e.negative||[]).length),'تحتاج متابعة','warning-circle')}</section>${negative}<section class="panel">${panelHead('طلبات القبض','السجل والحالات والإيصالات في صفحة مستقلة.',button('فتح طلبات القبض','route','pickups','secondary','arrow-left'))}</section>${requests}${settings}${offersPanel(s)}${people}`;
+ return `<section class="metrics three">${metric('مجموع الأرصدة الموجبة',M(totals.positive||0),'عدد الحسابات: '+N(totals.people||0),'wallet')}${metric('قيد السحب',M(totals.held||0),'طلبات بانتظار الصرف','credit-card')}${metric('أرصدة سالبة',N((e.negative||[]).length),'تحتاج متابعة','warning-circle')}</section>${negative}<section class="panel">${panelHead('طلبات القبض','السجل والحالات والإيصالات في صفحة مستقلة.',button('فتح طلبات القبض','route','pickups','secondary','arrow-left'))}</section>${requests}${settings}${offersPanel(s)}${people}`;
 }
 const programs={
  goals:{icon:'target',title:'هدف يفهمه الفريق.',description:'يُبنى برنامج الهدف على منتجات محددة، عرض مكافأة، وفترة زمنية واضحة.',steps:[['حدد المنتجات','المنتجات والكميات المطلوبة للوصول إلى الهدف.'],['اربط المكافأة','العرض أو المكافأة التي تحصل عليها المسوّقة.'],['اضبط الفترة','بداية ونهاية الهدف وإظهار التقدم للفريق.']],questions:['هل الإنجاز يحتسب عند تسليم الطلب أم عند توريد قيمته؟','هل يمكن للمسوّقة الانضمام لأكثر من هدف بنفس المبيعات؟','كيف يؤثر المرتجع أو الإلغاء على الهدف والمكافأة؟']},

@@ -1,6 +1,6 @@
 // Sheets of the investment centre: details, decisions and forms as pure HTML (the controller is console-invest.js).
 // Every figure is the server's; a form only collects what the administrator decides, and the server refuses or accepts.
-import {escapeHTML as E, number as N, date} from './console-model.js';
+import {escapeHTML as E, number as N, date, change, counted} from './console-model.js';
 import {button, icon} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {damascusInput} from './console-sales-programme.js';
@@ -53,7 +53,7 @@ export function adjustConfirm(st, value, debit, reason) {
   const cur = st?.currency, u = st?.user || {};
   return {title: 'راجع ثم أكّد القيد', label: debit ? 'نعم، اخصم المبلغ' : 'نعم، أضف المبلغ', style: debit ? 'danger' : 'primary',
     lines: [['صاحبة المحفظة', owner(u.name, u.phone)], ['القيد', debit ? 'خصم من المحفظة' : 'إضافة إلى المحفظة'],
-      ['المبلغ', `<span class="inv-signed ${debit ? 'out' : 'in'}"><bdi>${debit ? '−' : '+'}${N(value)}</bdi></span> <small>${E(cur || 'ل.س')}</small>`], ['المتاح الآن', amount(st?.wallet?.available, cur)], ['السبب', E(reason)]],
+      ['المبلغ', `<span class="inv-signed ${debit ? 'out' : 'in'}"><bdi>${change(debit ? -value : value)}</bdi></span> <small>${E(cur || 'ل.س')}</small>`], ['المتاح الآن', amount(st?.wallet?.available, cur)], ['السبب', E(reason)]],
     text: 'قيد التصحيح لا يُحذف ولا يُعدَّل بعد تسجيله، ويظهر لصاحبة المحفظة في كشفها.'};
 }
 export function closeConfirm(p, reason) {
@@ -65,7 +65,7 @@ export function campaignCancelConfirm(c, reason) {
   // Only subscriptions still held are refunded; their amounts are the server's, listed in the sheet above.
   const held = (c.subscribers || []).filter(r => !r.status || r.status === 'held'), total = held.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   return {title: 'راجع ثم أكّد الإلغاء', label: 'نعم، ألغِ الفرصة', style: 'danger',
-    lines: [['الفرصة', `${E(c.title || '—')} ${code(c.reference)}`], ['اكتتابات تُرد', `<bdi>${N(held.length)}</bdi> اكتتاب`], ['حصص مكتتبة', count(c.subscribed_shares)],
+    lines: [['الفرصة', `${E(c.title || '—')} ${code(c.reference)}`], ['اكتتابات تُرد', counted(held.length, 'اكتتاب')], ['حصص مكتتبة', count(c.subscribed_shares)],
       ['يُرد إلى المحافظ', held.length ? amount(total, c.currency) : 'لا شيء'], ['السبب', E(reason)]],
     text: 'المجموع من مبالغ المكتتبات المعروضة أعلاه. يردّ الخادم كل اكتتاب إلى محفظة صاحبته مرة واحدة، وتُغلق الفرصة نهائياً.'};
 }
@@ -173,18 +173,18 @@ export function campaignActionForm(c, kind) {
 export function campaignSheet(c, {notice = '', settings} = {}) {
   const can = c.can || {}, cur = c.currency, subs = c.subscribers || [], left = Number(c.remaining_shares) || 0;
   const offered = {draft: ['open', 'cancel'], open: ['activate', 'cancel'], active: ['close']}[c.status] || [];
-  const why = {activate: left ? `التفعيل ينتظر اكتتاب كل الحصص: باقٍ ${N(left)} حصة.` : 'الخادم لا يسمح بالتفعيل الآن.',
+  const why = {activate: left ? `التفعيل ينتظر اكتتاب كل الحصص: باقٍ ${counted(left, 'حصة')}.` : 'الخادم لا يسمح بالتفعيل الآن.',
     close: settings?.early_close_enabled ? 'الإقفال متاح بعد تسوية كامل الدفعة.' : 'الإقفال متاح بعد تسوية كامل الدفعة. الإقفال وفي الدفعة قطع غير مباعة ينتظر قرار المالك.',
     cancel: 'الإلغاء متاح قبل التفعيل فقط.', open: 'الخادم لا يسمح بفتح الاكتتاب الآن.'};
   const buttons = offered.map(k => `<button type="button" class="button ${CAMPAIGN_ACTIONS[k][2] === 'danger' ? 'danger' : 'secondary'}" aria-pressed="false" data-action="inv-campaign-action" data-value="${k}"${can[k] ? '' : ' disabled'}><span>${CAMPAIGN_ACTIONS[k][0]}</span></button>`).join('');
   const blocked = offered.filter(k => !can[k]).map(k => `<p class="inv-quiet inv-why">${icon('shield-check')}<span>${E(why[k])}</span></p>`).join('');
   return `${sheetHead(c.title || 'فرصة جماعية', (c.reference || '') + (c.product?.name ? ' · ' + c.product.name : ''))}<div class="sheet-body inv-sheet">${stale(notice)}
    <div class="inv-sheet-state">${pill(CAMPAIGN_STATES, c.status, c.status_label)}${c.status === 'draft' ? button('تحرير المسودة', 'inv-campaign-edit', '', 'text', 'pencil-simple') : c.status === 'open' ? button('تعديل العنوان والموعد', 'inv-campaign-edit', '', 'text', 'pencil-simple') : ''}</div>
-   ${facts([['سعر الحصة', amount(c.share_price, cur)], ['الحصص', `<bdi>${N(c.shares_total)}</bdi> حصة`], ['قطع الدفعة', `<bdi>${N(c.batch_qty)}</bdi> قطعة`], ['كلفة القطعة', amount(c.unit_cost, cur)], ['ربح ثابت للقطعة', amount(c.unit_profit, cur)],
-     ['حدود المكتتبة', `من <bdi>${N(c.min_shares)}</bdi> إلى <bdi>${N(c.max_shares)}</bdi> حصة`], ['يفتح الاكتتاب', date(c.opens_at)], ['يغلق الاكتتاب', date(c.closes_at)], c.activated_at ? ['فُعّلت', date(c.activated_at)] : null, c.closed_at ? ['أُقفلت', date(c.closed_at)] : null,
+   ${facts([['سعر الحصة', amount(c.share_price, cur)], ['الحصص', counted(c.shares_total, 'حصة')], ['قطع الدفعة', counted(c.batch_qty, 'قطعة')], ['كلفة القطعة', amount(c.unit_cost, cur)], ['ربح ثابت للقطعة', amount(c.unit_profit, cur)],
+     ['حدود المكتتبة', `من <bdi>${N(c.min_shares)}</bdi> إلى ${counted(c.max_shares, 'حصة', '', { after: true })}`], ['يفتح الاكتتاب', date(c.opens_at)], ['يغلق الاكتتاب', date(c.closes_at)], c.activated_at ? ['فُعّلت', date(c.activated_at)] : null, c.closed_at ? ['أُقفلت', date(c.closed_at)] : null,
      ['قطع مباعة من الدفعة', count(c.sold_units)], ['قطع مسوّاة', count(c.settled_units)], ['المستودعات', c.warehouses?.length ? E(c.warehouses.join('، ')) : 'كل المستودعات']])}
    ${c.note ? `<p class="inv-quiet">${E(c.note)}</p>` : ''}
-   ${block('الاكتتاب', `${share(c.subscribed_shares, c.shares_total)}<p class="inv-quiet">${left ? `باقٍ <bdi>${N(left)}</bdi> حصة حتى يكتمل الاكتتاب.` : 'اكتملت الحصص كلها.'}</p>`)}
+   ${block('الاكتتاب', `${share(c.subscribed_shares, c.shares_total)}<p class="inv-quiet">${left ? `باقٍ ${counted(left, 'حصة')} حتى يكتمل الاكتتاب.` : 'اكتملت الحصص كلها.'}</p>`)}
    ${block('المكتتبات', subs.length ? table(['المستثمِرة', 'حصص', 'المبلغ', 'الحالة'], subs.map(r => `<tr>${cell('المستثمِرة', `<b>${E(r.user_name || '—')}</b>`)}${cell('حصص', count(r.shares), 'inv-end')}${cell('المبلغ', amount(r.amount, cur), 'inv-end')}${cell('الحالة', pill(POSITION_STATES, r.status))}</tr>`), 'compact') : '<p class="inv-quiet">لا مكتتبات بعد.</p>')}
    ${offered.length ? block('إجراءات الفرصة', `<div class="inv-actions">${buttons}</div>${blocked}<div data-inv-decision></div>`, 'inv-decide') : ''}</div>
    <footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
@@ -193,7 +193,7 @@ export function campaignSheet(c, {notice = '', settings} = {}) {
 // ---- wallets ---------------------------------------------------------------------------------------------------
 export const walletFigures = (w = {}, cur) => `<div class="inv-figures">${[['متاح', w.available, 'يموّل مشاركة أو يُحوَّل'], ['محجوز', w.held, 'اكتتابات لم تُفعَّل'], ['أصل نشط', w.active_principal, 'مموَّل ولم يُسترد'], ['أصل مسترد', w.recovered_principal, 'أعادته التسويات'], ['ربح محقق', w.realized_profit, 'دفعته التسويات']]
   .map(([label, v, hint], i) => `<div class="inv-figure${i === 4 ? ' gold' : ''}"><span>${label}</span><strong>${amount(v, cur)}</strong><small>${hint}</small></div>`).join('')}</div>
-  ${Number(w.pending_deposit_count) ? `<p class="inv-quiet">إيداعات قيد الانتظار: ${amount(w.pending_deposits, cur)} في <bdi>${N(w.pending_deposit_count)}</bdi> طلب. ليست ضمن المتاح.</p>` : ''}`;
+  ${Number(w.pending_deposit_count) ? `<p class="inv-quiet">إيداعات قيد الانتظار: ${amount(w.pending_deposits, cur)} في ${counted(w.pending_deposit_count, 'طلب', '', { after: true })}. ليست ضمن المتاح.</p>` : ''}`;
 export function adjustForm(cur) {
   return `<form id="inv-adjust-form" class="inv-form" novalidate>
     ${note('قيد التصحيح لا يُحذف ولا يُعدَّل بعد تسجيله، ويظهر لصاحبة المحفظة في كشفها بعنوان «تصحيح إداري».', 'warn')}
@@ -205,7 +205,7 @@ export function adjustForm(cur) {
 export function statementSheet(st, {notice = '', offset = 0} = {}) {
   const u = st.user || {}, cur = st.currency, rows = st.rows || [], total = Number(st.total ?? rows.length), to = offset + rows.length;
   const row = e => `<tr>${cell('الحركة', `<b>${E(e.title || e.kind || '—')}</b><small>${code(e.reference)} · ${date(e.at)}</small>${e.note ? `<small class="inv-wrap">${E(e.note)}</small>` : ''}`)}
-    ${cell('المبلغ', `<span class="inv-signed ${e.direction === 'in' ? 'in' : 'out'}"><bdi>${e.direction === 'in' ? '+' : '−'}${N(e.amount)}</bdi></span>`, 'inv-end')}${cell('الرصيد قبل ← بعد', `<span class="inv-move"><bdi>${N(e.before)}</bdi>${icon('arrow-left')}<bdi>${N(e.after)}</bdi></span>`, 'inv-end')}</tr>`;
+    ${cell('المبلغ', `<span class="inv-signed ${e.direction === 'in' ? 'in' : 'out'}"><bdi>${change(e.direction === 'in' ? e.amount : -e.amount)}</bdi></span>`, 'inv-end')}${cell('الرصيد قبل ← بعد', `<span class="inv-move"><bdi>${N(e.before)}</bdi>${icon('arrow-left')}<bdi>${N(e.after)}</bdi></span>`, 'inv-end')}</tr>`;
   return `${sheetHead('كشف محفظة الاستثمار', (u.name || '') + (u.phone ? ' · ' + u.phone : ''))}<div class="sheet-body inv-sheet">${notice ? `<p class="inv-note calm inv-stale" role="status">${icon('check-circle')}<span>${E(notice)}</span></p>` : ''}
    ${walletFigures(st.wallet, cur)}
    ${block('الحركات', rows.length ? table(['الحركة', 'المبلغ', 'الرصيد قبل ← بعد'], rows.map(row), 'compact') : '<p class="inv-quiet">لا حركات في هذه المحفظة بعد.</p>')}
@@ -227,7 +227,7 @@ export function positionSheet(p, {notice = '', settings} = {}) {
   return `${sheetHead('مشاركة ' + (p.reference || ''), (MODELS[p.model] || '') + (p.user_name ? ' · ' + p.user_name : ''))}<div class="sheet-body inv-sheet">${stale(notice)}
    <div class="inv-sheet-state">${pill(POSITION_STATES, p.status, p.status_label)}<span class="inv-quiet">${E(MODELS[p.model] || '')}</span></div>
    ${facts([['المستثمِرة', `<b>${E(p.user_name || '—')}</b>${p.user_phone ? ` <bdi>${E(p.user_phone)}</bdi>` : ''}`], ['المنتج', E(p.product?.name || '—')], p.campaign ? ['الفرصة', `${E(p.campaign.title || '')} ${code(p.campaign.reference)}`] : null, p.basket ? ['السلة', E(p.basket.title || '')] : null,
-     ['الكمية', p.model === 'collective' ? `<bdi>${N(p.shares)}</bdi> من <bdi>${N(p.shares_total)}</bdi> حصة` : `<bdi>${N(p.pieces)}</bdi> قطعة`], ['كلفة القطعة', amount(p.unit_cost, cur)], ['ربح ثابت للقطعة', amount(p.unit_profit, cur)],
+     ['الكمية', p.model === 'collective' ? `<bdi>${N(p.shares)}</bdi> من ${counted(p.shares_total, 'حصة', '', { after: true })}` : counted(p.pieces, 'قطعة')], ['كلفة القطعة', amount(p.unit_cost, cur)], ['ربح ثابت للقطعة', amount(p.unit_profit, cur)],
      ['إصدار الشروط', count(p.terms_version)], ['سياسة مبيعات الفريق', E(TEAM_POLICIES[p.team_policy] || p.team_policy || '—')], ['تأكدت', date(p.confirmed_at)]])}
    <div class="inv-figures three"><div class="inv-figure"><span>الأصل المموَّل</span><strong>${amount(p.principal, cur)}</strong><small>باقٍ منه ${p.remaining_principal == null ? '—' : N(p.remaining_principal)}</small></div>
     <div class="inv-figure"><span>أصل مسترد</span><strong>${amount(p.recovered_principal, cur)}</strong><small>أعادته التسويات</small></div><div class="inv-figure gold"><span>ربح محقق</span><strong>${amount(p.realized_profit, cur)}</strong><small>دفعته التسويات</small></div></div>
@@ -263,9 +263,9 @@ export function saleSheet(x, {staff = []} = {}) {
      ${textarea('note', 'سبب التصحيح', 'يُحفظ مع الإصدار الجديد وفي السجل.')}</div>${formError}<footer class="inv-form-foot"><button type="submit" class="button primary"><span>حفظ النسبة</span></button></footer></form>`;
   return `${sheetHead('بند من الطلب #' + (x.order_no ?? ''), x.product?.name || '')}<div class="sheet-body inv-sheet">
    <div class="inv-sheet-state">${pill(ATTRIBUTIONS, x.attribution)}${pill(SALE_STATES, x.state)}</div>
-   ${facts([['المنتج', E(x.product?.name || '—')], ['الكمية', `<bdi>${N(x.qty)}</bdi> قطعة`], ['مصدر الطلب', E(SOURCES[x.source] || x.source || '—')], ['البائعة', x.seller_name ? `<b>${E(x.seller_name)}</b>${x.seller_role ? ` <small>${E(ROLES[x.seller_role] || x.seller_role)}</small>` : ''}` : '<span class="inv-none">بلا بائعة</span>'],
+   ${facts([['المنتج', E(x.product?.name || '—')], ['الكمية', counted(x.qty, 'قطعة')], ['مصدر الطلب', E(SOURCES[x.source] || x.source || '—')], ['البائعة', x.seller_name ? `<b>${E(x.seller_name)}</b>${x.seller_role ? ` <small>${E(ROLES[x.seller_role] || x.seller_role)}</small>` : ''}` : '<span class="inv-none">بلا بائعة</span>'],
      x.supervisor_name ? ['مشرفتها', E(x.supervisor_name)] : null, ['إصدار النسبة', count(x.attribution_version)], ['أُنشئ الطلب', date(x.order_created_at)], ['صار مؤهلاً', x.eligible_at ? date(x.eligible_at) : '<span class="inv-none">ليس بعد</span>'],
-     ['مربوط / غير مربوط', `<bdi>${N(x.linked)}</bdi> / <bdi>${N(x.unlinked)}</bdi> قطعة`],
+     ['مربوط / غير مربوط', `<bdi>${N(x.linked)}</bdi> / ${counted(x.unlinked, 'قطعة')}`],
      x.void_reason ? ['سبب الإلغاء', E(VOID_REASONS[x.void_reason] || x.void_reason)] : null])}
    ${x.team_at_correction ? note('النسبة المصحّحة اعتمدت الفريق كما هو الآن لا وقت الطلب.', 'calm', 'users-three') : ''}
    ${block('رُبط بهذه المشاركات', links.length ? table(['المشاركة', 'المستثمِرة', 'قطع', 'الحالة'], links.map(l => `<tr>${cell('المشاركة', `${code(l.reference)}<small>${E(MODELS[l.model] || '')}</small>`)}${cell('المستثمِرة', `<b>${E(l.user_name || '—')}</b>`)}${cell('قطع', count(l.qty), 'inv-end')}${cell('الحالة', pill(LINK_STATES, l.status) + (l.reason ? `<small class="inv-wrap" data-inv-link-reason>${E(LINK_REASONS[l.reason] || l.reason)}</small>` : ''))}</tr>`), 'compact') : '<p class="inv-quiet">لم يُربط هذا البيع بأي مشاركة.</p>')}

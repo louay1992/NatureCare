@@ -1,6 +1,6 @@
 // User management: one compact, server-paginated list per kind of user, and a details sheet with everything about a
 // person. Built for tens of thousands of marketers: the console holds one page of rows at a time, never everyone.
-import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES,amount,counted} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {permissionLabel,permissionsEditor} from './console-permissions.js';
 import {profileShell,profileFinancialIdentity,salesTeamPosition} from './console-daily-profile.js';
@@ -17,7 +17,7 @@ const STATES={...MEMBER_STATES,no_team:'بلا فريق'};
 const ROLE_ONE={captain:'كابتن توصيل',marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة مديرة المبيعات'};
 export const blankUsers=()=>({role:'captain',offset:0,query:'',result:null,loading:false,error:'',training:null,trainingError:'',admins:null,adminQuery:''});
 const phone=v=>v?`<bdi>${E(v)}</bdi>`:'—';
-const signed=v=>`<span class="amount" dir="ltr">${M(v||0)}</span>`;
+const signed=v=>amount(v||0,undefined,{kind:'amount'});
 const who=r=>`<button type="button" class="record-link" data-action="user-details" data-value="${E(r.id)}"><b>${E(r.name)}</b><small>${phone(r.phone)}</small></button>`;
 
 function captainRow(r){
@@ -31,9 +31,8 @@ function marketerRow(r){
   <td class="row-actions">${button('التفاصيل','user-details',r.id,'text')}${r.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+r.user_id,'secondary'):''}</td></tr>`;
 }
 // «N فرق»: a leader's active teams, from the server (admin_user_directory, 20261214022000), next to their names.
-const teamCount=n=>n===0?'لا فرق فعّالة':n===1?'فريق واحد':n===2?'فريقان':n<=10?`${N(n)} فرق`:`${N(n)} فريقاً`;
 function leaderRow(r){
- const count=Number.isInteger(r.team_count)?`<span class="team-count">${badge(teamCount(r.team_count),r.team_count>1?'blue':'gray')}</span>`:'';
+ const count=Number.isInteger(r.team_count)?`<span class="team-count">${badge(counted(r.team_count,'فريق',r.team_count?'':'فعّال'),r.team_count>1?'blue':'gray')}</span>`:'';
  return `<tr><td>${who(r)}</td><td>${count}${r.teams?`<small>${E(r.teams)}</small>`:count?'':'—'}</td><td>${N(r.marketers||0)}</td><td>${E(r.province||'—')}</td><td>${r.suspended?badge('موقوف','red'):badge('فعال','green')}</td><td>${signed(r.balance)}</td><td>${M(r.held||0)}</td>
   <td class="row-actions">${button('التفاصيل','user-details',r.id,'text')}</td></tr>`;
 }
@@ -160,7 +159,7 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
    +(d.requested_at?line('تاريخ الانضمام',date(d.requested_at)):'');
  }else{
   facts=line('الموبايل',phone(d.phone))+line('المحافظة',E(d.province||'—'))+line('الحالة',d.suspended?'موقوف':'فعال')+line('الرصيد',signed(d.balance))+line('قيد السحب',M(d.held||0));
-  extra=canRead&&d.teams.length>4?'<p class="muted">تجد '+N(d.teams.length)+' فريقاً في تبويب الفرق.</p>':`<h3>الفرق (${N(d.teams.length)})</h3>${d.teams.length?`<div class="table-scroll"><table><thead><tr><th>الفريق</th><th>الرمز</th><th>المشرفة</th><th>المسوّقات</th><th>بانتظار الموافقة</th></tr></thead><tbody>${d.teams.map(t=>`<tr><td>${E(t.name)}${t.active?'':' · موقوف'}${d.salesTitle?'<small>'+E(salesTeamPosition(d.salesTitle,t.id))+'</small>':''}</td><td dir="ltr">${E(t.code)}</td><td>${E(t.supervisor)}</td><td>${N(t.marketers)}</td><td>${N(t.pending)}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد فرق مرتبطة.</p>'}`;
+  extra=canRead&&d.teams.length>4?'<p class="muted">تجد '+counted(d.teams.length,'فريق')+' في تبويب الفرق.</p>':`<h3>الفرق (${N(d.teams.length)})</h3>${d.teams.length?`<div class="table-scroll"><table><thead><tr><th>الفريق</th><th>الرمز</th><th>المشرفة</th><th>المسوّقات</th><th>بانتظار الموافقة</th></tr></thead><tbody>${d.teams.map(t=>`<tr><td>${E(t.name)}${t.active?'':' · موقوف'}${d.salesTitle?'<small>'+E(salesTeamPosition(d.salesTitle,t.id))+'</small>':''}</td><td dir="ltr">${E(t.code)}</td><td>${E(t.supervisor)}</td><td>${N(t.marketers)}</td><td>${N(t.pending)}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد فرق مرتبطة.</p>'}`;
  }
  if(sales){
   const title=d.salesTitle;

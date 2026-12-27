@@ -1,4 +1,5 @@
 // Owner-only inbox. Provider credentials and reconciliation logic stay on the server.
+import {number,amount,dateTime} from './console-format.js';
 import {working} from './console-feedback.js';
 const kinds={deposit:'إيداع رصيد',captain:'دفعة الكابتن',sale:'طلب بيع'};
 const states={review:'للمراجعة',pending:'بانتظار الحوالة',paid:'مُعتمدة',expired:'منتهية',cancelled:'ملغاة'};
@@ -6,9 +7,8 @@ const why={verify:'تحتاج إلى تحقق مستقل',sender:'محفظة ا�
 const paths={check:'M5 12l5 5L20 6',refresh:'M20 6v5h-5M20 11a8 8 0 1 0-1.6 6',next:'M15 5l-7 7 7 7',more:'M5 9l7 7 7-7',deposit:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',sale:'M4 7h16l1 14H3L4 7Zm4 2V6a4 4 0 0 1 8 0v3',captain:'M2 5h12v12H9m-4 0H2V5m12 4h4l4 4v4h-1m-4 0h-3M9 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0m12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0',control:'M3 7h5m4 0h9M3 17h9m4 0h5M8 5h4v4H8zM12 15h4v4h-4z'};
 export const glyph=name=>`<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
 const safe=v=>String(v??'').replace(/[<>"'&]/g,x=>'&#'+x.charCodeAt(0)+';');
-const num=v=>Number(v).toLocaleString('en-US',{maximumFractionDigits:2});
-const money=(n,c='SYP')=>`<bdi dir="ltr">${num(n)}</bdi> <small>${c==='SYP'?'ل.س':safe(c)}</small>`;
-const date=v=>v?new Date(v).toLocaleString('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false}):'لا توجد قراءة';
+const money=(n,c='SYP')=>amount(n,c==='SYP'?'ل.س':c);
+const date=v=>v?dateTime(v):'لا توجد قراءة';
 const normalize=s=>s.trim().replace(/[٠-٩۰-۹]/g,d=>String(d.charCodeAt(0)%16));
 const options=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${k===v?'selected':''}>${t}</option>`).join('');
 const reason=`<label class="tr-wide">سبب القرار ومرجع التحقّق المستقل<input name="reason" minlength="8" maxlength="350" placeholder="دوّن نتيجة مراجعة كشف شام كاش" required></label>`;
@@ -56,8 +56,8 @@ function screen(d,q){
  return `<div class="tr-head"><div class="tr-line"><h2>حوالات شام كاش</h2><span class="tr-signal ${d.ready?'ok':''}">${d.ready?'متصل':d.enabled?'التحقق متوقّف':'غير مفعّل'}</span></div>
  <div class="tr-line"><button data-task="sync">${glyph('refresh')} قراءة الوارد</button><button data-task="settings">${glyph('control')} الإعدادات</button></div></div>
  <div class="tr-stats"><div><small>المعتمد اليوم</small><strong>${money(d.paid)}</strong></div>
- <button data-filter="review"><small>للمراجعة</small><strong>${num(d.review)}</strong></button>
- <button data-filter="pending"><small>بانتظار الحوالة</small><strong>${num(d.pending)}</strong></button></div>
+ <button data-filter="review"><small>للمراجعة</small><strong>${number(d.review)}</strong></button>
+ <button data-filter="pending"><small>بانتظار الحوالة</small><strong>${number(d.pending)}</strong></button></div>
  ${(d.links||[]).map(l=>`<details class="tr-box"><summary>طلب ربط محفظة الكابتن · ${safe(l.name)} · ${date(l.requested_at)}</summary>
  <bdi dir="ltr">${safe(l.sender)}</bdi><p>تحقّق من الهوية وملكية هذا العنوان بدليل مستقل. تشابه الأسماء أو صورة الحوالة لا يكفي.</p>
  ${['verify_wallet','decline_wallet'].map(a=>decision(a,`<input type="hidden" name="link" value="${safe(l.request_id)}">`,'راجعت الهوية وملكية العنوان ودوّنت النتيجة')).join('')}</details>`).join('')}

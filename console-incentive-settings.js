@@ -7,7 +7,7 @@
 // (supabase/migrations/20261213150000_incentive_cycles.sql); this page reads it and records decisions.
 // Phones: the plan as a ladder of cards, captains as cards with a selection bar under the thumb, a captain's plan full
 // screen. Desktop: the plan as a table, captains as a table, and the same selection bar.
-import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,percent,longDate,counted,span} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
@@ -18,9 +18,8 @@ export const blankIncentiveSettings=()=>({plan:null,loading:false,error:'',editi
 export const TIER_KEYS=[['bronze','البرونزية'],['silver','الفضية'],['gold','الذهبية'],['platinum','البلاتينية']];
 const UNCLASSIFIED='غير مصنف';
 const SAMPLE=100;
-const day=new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',day:'numeric',month:'long',year:'numeric'});
-export const dayText=v=>{const d=v?new Date(v):null;return d&&!Number.isNaN(d.getTime())?day.format(d):'—';};
-const pct=v=>v==null||!Number.isFinite(Number(v))?'—':(Number.isInteger(Number(v))?String(Number(v)):Number(v).toFixed(1))+'%';
+export const dayText=longDate;
+const pct=v=>v==null||!Number.isFinite(Number(v))?'—':percent(v);
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 const parse=v=>{const s=String(v??'').replace(/[,\s]/g,'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));return s===''?NaN:Number(s);};
 const CYCLE_STATES={open:['دورة جارية','blue'],ready:['انتهت · بانتظار الكشف','amber'],review:['انتهت · قيد المراجعة','amber'],approved:['انتهت · معتمدة','green'],paid:['انتهت · مدفوعة','green']};
@@ -74,7 +73,7 @@ function tierRow(t,cur){
   <div class="incs-cells">${input('min','نسبة التسليم المطلوبة %',t.min,'')}${input('per_order','حافز كل طلب مسلَّم',t.per_order||'','')}${input('bonus','حافز إضافي عند بلوغها',t.bonus||'','يُدفع مرة واحدة في الدورة')}</div>
   <p class="incs-sample" data-incs-sample="${t.key}">${sampleText(t,cur)}</p></fieldset>`;
 }
-const sampleText=(t,cur)=>`مثال: ${N(SAMPLE)} طلب مسلَّم في هذه الباقة = <b class="amount">${E(M(sampleAmount(t),cur))}</b>`;
+const sampleText=(t,cur)=>`مثال: ${counted(SAMPLE,'طلب','مسلَّم')} في هذه الباقة = <b class="amount">${E(M(sampleAmount(t),cur))}</b>`;
 function editor(id,tiers,sla,note,cur,extra=''){
  const t=formTiers(tiers);
  return `<form id="${id}" class="inc-form incs-editor" novalidate>${extra}
@@ -100,7 +99,7 @@ function planPanel(st,plan){
  return `<section class="panel incs-plan" aria-labelledby="incs-plan-title">${panelHead('الخطة العامة','تسري على كل كابتن ليست له خطة خاصة. الحافز = حافز الباقة النهائية × الطلبات المسلَّمة في الدورة + حافزها الإضافي مرة واحدة.',can?button('تعديل الخطة','incs-edit','','primary','pencil-simple'):'')}
   <div class="padded">${!plan.pays?`<p class="incs-warn" role="status">${icon('warning-circle')}<span>الجدول بلا مبالغ بعد. اضبط الخطة قبل تفعيل الحوافز لأي كابتن.</span></p>`:''}
   ${scale(plan.tiers)}${ladder(plan.tiers,cur)}
-  <dl class="transfer-facts incs-facts"><div><dt>مهلة التوصيل</dt><dd>${N(plan.sla_hours)} ساعة</dd></div><div><dt>مدة الدورة</dt><dd>شهر من لحظة التفعيل</dd></div>${plan.updated_at?`<div><dt>آخر تعديل</dt><dd>${E((plan.updated_by||'')+' · '+date(plan.updated_at))}</dd></div>`:''}</dl></div></section>`;
+  <dl class="transfer-facts incs-facts"><div><dt>مهلة التوصيل</dt><dd>${counted(plan.sla_hours,'ساعة')}</dd></div><div><dt>مدة الدورة</dt><dd>شهر من لحظة التفعيل</dd></div>${plan.updated_at?`<div><dt>آخر تعديل</dt><dd>${E((plan.updated_by||'')+' · '+date(plan.updated_at))}</dd></div>`:''}</dl></div></section>`;
 }
 const cycleLine=c=>{
  if(!c.cycle)return `<span class="incs-cycle none">${icon('pause-circle')}<span>لم تُفعَّل بعد</span></span>`;
@@ -125,19 +124,19 @@ function captainList(st,plan){
  return `<div class="table-scroll"><table class="ops-table incs-table"><thead><tr><th class="select-cell">${can&&readyRows.length?`<input type="checkbox" data-incs-all${all?' checked':''} aria-label="اختيار كل الجاهزين للتفعيل">`:''}</th><th>الكابتن</th><th>الخطة</th><th>مهلة التوصيل</th><th>الدورة</th><th></th></tr></thead>
   <tbody>${rows.map(c=>`<tr data-incs-captain="${E(c.captain_id)}"${picked.has(c.captain_id)?' class="picked"':''}><td class="select-cell">${pick(c)}</td>
    <td><b>${E(c.name||'—')}</b><small class="creq-kind-line">${E(c.province||'')}${c.active?'':' · موقوف'}</small></td><td>${planBadge(c)}</td>
-   <td>${c.sla_hours?N(c.sla_hours)+' ساعة':`<small class="muted">${N(plan.sla_hours)} ساعة (عامة)</small>`}</td><td>${cycleLine(c)}</td>
+   <td>${c.sla_hours?counted(c.sla_hours,'ساعة'):`<small class="muted">${counted(plan.sla_hours,'ساعة')} (عامة)</small>`}</td><td>${cycleLine(c)}</td>
    <td>${button(can?'الخطة والتفعيل':'التفاصيل','incs-open',c.captain_id,'text','caret-left')}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function selectionBar(st,plan){
  if(!plan.can_edit)return '';
  const n=st.selected.length,ready=plan.captains.filter(c=>c.can_activate).length;
- return `<div class="incs-dock${n?' on':''}" role="region" aria-label="تفعيل الحوافز">${n?`<b>${N(n)} محدد</b>${button('إلغاء التحديد','incs-clear','','text','x')}<button type="button" class="button primary" data-action="incs-activate-step">${icon('play')}<span>تفعيل الحوافز (${N(n)})</span></button>`
+ return `<div class="incs-dock${n?' on':''}" role="region" aria-label="تفعيل الحوافز">${n?`<b>${counted(n,'كابتن','محدد')}</b>${button('إلغاء التحديد','incs-clear','','text','x')}<button type="button" class="button primary" data-action="incs-activate-step">${icon('play')}<span>تفعيل الحوافز (${N(n)})</span></button>`
   :ready?`<span class="muted">اختر الكباتن لتفعيل حوافزهم.</span>${button('حدّد كل الجاهزين ('+N(ready)+')','incs-pick-ready','','secondary','check-square')}`
   :'<span class="muted">لا كابتن جاهز للتفعيل الآن: كل كابتن فعّال دورته جارية.</span>'}</div>`;
 }
 function history(plan){
  const h=plan.history||[];if(!h.length)return '';
- const text=x=>!x?'الخطة العامة':formTiers(x.tiers).map(t=>`${t.name.replace(/^ال/,'')} ${pct(t.min)}: ${M(t.per_order,plan.currency)}${t.bonus?' + '+M(t.bonus,plan.currency):''}`).join(' · ')+(x.sla_hours?' · مهلة '+N(x.sla_hours)+' ساعة':'');
+ const text=x=>!x?'الخطة العامة':formTiers(x.tiers).map(t=>`${t.name.replace(/^ال/,'')} ${pct(t.min)}: ${M(t.per_order,plan.currency)}${t.bonus?' + '+M(t.bonus,plan.currency):''}`).join(' · ')+(x.sla_hours?' · مهلة '+span(x.sla_hours,'ساعة'):'');
  return `<section class="panel"><details class="inc-history incs-history"><summary>${icon('clock-counter-clockwise')}سجل التعديلات (${N(h.length)})</summary><ol>${h.map(x=>`<li><b>${x.captain_id?E(x.captain||'كابتن'):'الخطة العامة'}</b>: ${E(text(x.after))}${x.note?` <q>${E(x.note)}</q>`:''}<small>${E(x.actor||'')} · ${E(date(x.at))}</small></li>`).join('')}</ol></details></section>`;
 }
 export function incentiveSettingsPage(s){
@@ -175,7 +174,7 @@ function captainSheet(c,plan,st){
      <div id="incs-error" class="form-error" role="alert" tabindex="-1"></div></form>`;
  }else{
   body=`<section class="detail-block"><h3>${own?'خطة خاصة':'يتبع الخطة العامة'} ${can?button('تعديل','incs-captain-edit',c.captain_id,'text','pencil-simple'):''}</h3>${ladder(c.tiers||plan.tiers,cur)}
-   <dl class="transfer-facts"><div><dt>مهلة التوصيل</dt><dd>${N(c.sla_hours||plan.sla_hours)} ساعة${c.sla_hours?' (خاصة)':''}</dd></div>${c.updated_at?`<div><dt>آخر تعديل</dt><dd>${E((c.updated_by||'')+' · '+date(c.updated_at))}</dd></div>`:''}${c.note?`<div><dt>ملاحظة</dt><dd>${E(c.note)}</dd></div>`:''}</dl></section>${activate}${cyc}`;
+   <dl class="transfer-facts"><div><dt>مهلة التوصيل</dt><dd>${counted(c.sla_hours||plan.sla_hours,'ساعة')}${c.sla_hours?' (خاصة)':''}</dd></div>${c.updated_at?`<div><dt>آخر تعديل</dt><dd>${E((c.updated_by||'')+' · '+date(c.updated_at))}</dd></div>`:''}${c.note?`<div><dt>ملاحظة</dt><dd>${E(c.note)}</dd></div>`:''}</dl></section>${activate}${cyc}`;
  }
  const result=st.result&&st.result.one?resultBlock(st.result):'';
  const foot=st.step==='captain-edit'?`${button('رجوع','incs-step-cancel','','secondary')}<button type="submit" form="incs-captain-form" class="button primary">${icon('check')}<span>حفظ خطة الكابتن</span></button>`:button('إغلاق','close','','secondary');

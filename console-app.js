@@ -23,7 +23,7 @@ import {blankShipping,shippingController} from './console-shipping.js';
 import {coverageEditor, coverageMode, editCoverageBands, readCoverageEditor, updateCoverageEditor} from './console-coverage.js';
 import {blankInvest,investController} from './console-invest.js';
 import {practice,accountForm} from './console-practice.js';
-import {ROUTES,sectionOf,ORDER_STATES,blankData,narrowBoot,catchUpOnArrival,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision,lookup} from './console-model.js';
+import {ROUTES,sectionOf,ORDER_STATES,blankData,narrowBoot,catchUpOnArrival,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision,lookup,dayKey,counted} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
 import {thresholdForm,thresholdValues,thresholdProblem,showThresholdProblem,thresholdSync} from './console-customer-thresholds.js';
 import {manageMarketerHomeCards} from './console-home-cards.js';
@@ -50,7 +50,7 @@ import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE,OPEN,HOME_ORDERS,homeOrders,setHomeOrders} from './console-home.js';
 import {paintHomeLive} from './console-home-live.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
- offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey,saleState} from './console-catalogue.js';
+ offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dateKey,saleState} from './console-catalogue.js';
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
 import {consoleLive,patchHTML} from './console-live-view.js';
 import {blankOrders,blankOrderFilters,serverFilters,activeFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,importTemplateData,parseImportCells,importSignature,importRequestId,importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE} from './console-orders.js';
@@ -1049,8 +1049,8 @@ async function exportOrders(){
   }
   const bytes=await excelReport('orders',data,f,labels,state.orders.leaders);
   if(!current())return;
-  download(bytes,'طلبات-NatureCare-'+new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Damascus'})+'.xlsx');
-  notify(data.truncated?'صُدّر أحدث '+data.orders.length+' طلب من '+data.total+'؛ ضيّق الفلاتر لتصدير الباقي.':'صُدّر '+data.orders.length+' طلب مع بنودها.',{kind:data.truncated?'info':'success',key:'orders-export'});
+  download(bytes,'طلبات-NatureCare-'+dayKey()+'.xlsx');
+  notify(data.truncated?'صُدّر أحدث '+counted(data.orders.length,'طلب','',{after:true})+' من '+data.total+'؛ ضيّق الفلاتر لتصدير الباقي.':'صُدّر '+counted(data.orders.length,'طلب')+' مع بنودها.',{kind:data.truncated?'info':'success',key:'orders-export'});
  }catch(e){if(current())notify(arabicError(e,'تعذّر التصدير. أعد المحاولة.'),{kind:'error',key:'orders-export'});}finally{if(session===generation)busy=false;}
 }
 const importOpen=()=>importer&&sheet.open&&importer.modal===modalGeneration;
@@ -1478,7 +1478,7 @@ function reportControl(el){
  if(kind==='period'){
   r.period=el.value;
   // A custom period starts as this month so far; the days are then the owner's.
-  if(r.period==='custom'&&!r.from&&!r.to){const today=damascusToday();r.from=dayKey({...today,d:1});r.to=dayKey(today);}
+  if(r.period==='custom'&&!r.from&&!r.to){const today=damascusToday();r.from=dateKey({...today,d:1});r.to=dateKey(today);}
  }
  if(kind==='delivered')r.delivered=el.checked;
  void loadOfferReport({full:true});
@@ -1706,12 +1706,12 @@ async function bulkProducts(action,value){
  const labels={publish:'نشر',unpublish:'إخفاء من التطبيق',stop:'إيقاف البيع',resume:'استئناف البيع',archive:'أرشفة',unarchive:'إلغاء الأرشفة',set_category:'نقل إلى صنف',add_collection:'إضافة إلى مجموعة',remove_collection:'إزالة من مجموعة'};
  const chosen=c.data.products.filter(p=>ids.includes(p.id)),blocked=action==='publish'?chosen.filter(p=>p.issues.length):[];
  const target=action==='set_category'?lookup(state.data.categories,value,''):['add_collection','remove_collection'].includes(action)?(c.data.collections.find(x=>x.id===value)?.name||''):'';
- const said=await ask({title:labels[action]+' '+ids.length+' منتج'+(target?' · '+target:'')+'؟',description:(blocked.length?'سيُنشر '+(ids.length-blocked.length)+' ويُتخطى '+blocked.length+' لنواقص: '+blocked.slice(0,5).map(p=>p.name).join('، ')+'. ':'')+(lifted?'الخيارات تتبع منتجها الرئيسي في النشر والصنف، فيُطبَّق على عائلتها كلها. ':'')+'يُسجَّل كل تغيير في سجل المنتج.',label:labels[action],
+ const said=await ask({title:labels[action]+' '+counted(ids.length,'منتج','',{after:true})+(target?' · '+target:'')+'؟',description:(blocked.length?'سيُنشر '+(ids.length-blocked.length)+' ويُتخطى '+blocked.length+' لنواقص: '+blocked.slice(0,5).map(p=>p.name).join('، ')+'. ':'')+(lifted?'الخيارات تتبع منتجها الرئيسي في النشر والصنف، فيُطبَّق على عائلتها كلها. ':'')+'يُسجَّل كل تغيير في سجل المنتج.',label:labels[action],
   failure:'تعذّر تعديل المنتجات المحددة. حدّث القائمة وتحقق منها.',run:holding(()=>backend.productsBulk(ids,action,value||null))});
  if(!said)return;busy=true;
  try{
   const r=said.result;
-  notify((labels[action]+': '+(r.done?.length||0)+' منتج')+(r.skipped?.length?' · تُخطي '+r.skipped.length+' لنواقص':''),{kind:r.skipped?.length?'info':'success'});
+  notify((labels[action]+': '+(counted(r.done?.length||0,'منتج')))+(r.skipped?.length?' · تُخطي '+r.skipped.length+' لنواقص':''),{kind:r.skipped?.length?'info':'success'});
   if(r.skipped?.length){editor=null;dirty=false;openSheet(sheetHead('منتجات لم تُنشر')+`<div class="sheet-body"><ul class="issue-list">${r.skipped.map(x=>`<li><span><b>${E(x.name)}</b> — ${E(x.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}</span>${button('فتح','edit','product:'+x.id,'text')}</li>`).join('')}</ul></div>`);}
   c.selected=[];await refreshAfterWrite('catalogue');
  }catch(e){failed(e,'تعذّر تعديل المنتجات المحددة. حدّث القائمة وتحقق منها.');}finally{busy=false;}
@@ -2190,7 +2190,7 @@ async function earningsStatement(user){
  try{
   const st=await backend.earningsStatement(user);
   if(modal!==modalGeneration||!sheet.open)return;
-  const rows=st.entries.map(e=>`<tr><td>${date(e.at)}</td><td>${E(e.telecom ? [e.telecom.movement,e.telecom.title,e.telecom.ref].join(' · ') : ENTRY_KINDS[e.kind]||e.kind)}${e.order_no?' · #'+E(e.order_no):''}</td><td>${e.telecom ? `${E(e.telecom.state)} · <bdi dir="ltr">${E(e.telecom.phone)}</bdi><small>الباقة ${money(e.telecom.face)} · قبل ${money(e.balance_before)} · بعد ${money(e.balance_after)}</small>` : E(e.reason||'')}</td><td class="amount" dir="ltr">${money(e.amount)}</td></tr>`).join('');
+  const rows=st.entries.map(e=>`<tr><td>${date(e.at)}</td><td>${E(e.telecom ? [e.telecom.movement,e.telecom.title,e.telecom.ref].join(' · ') : ENTRY_KINDS[e.kind]||e.kind)}${e.order_no?' · #'+E(e.order_no):''}</td><td>${e.telecom ? `${E(e.telecom.state)} · <bdi dir="ltr">${E(e.telecom.phone)}</bdi><small>الباقة ${money(e.telecom.face)} · قبل ${money(e.balance_before)} · بعد ${money(e.balance_after)}</small>` : E(e.reason||'')}</td><td class="amount">${money(e.amount)}</td></tr>`).join('');
   sheet.innerHTML=sheetHead('كشف حساب '+st.name)+`<div class="sheet-body"><p>الرصيد: <b class="amount">${money(st.balance)}</b>${Number(st.held)?' · قيد السحب '+money(st.held):''}${Number(st.telecom_held)?' · محجوز للاتصالات '+money(st.telecom_held):''}</p>${rows?`<div class="table-scroll"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>السبب</th><th>المبلغ</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p>لا توجد حركات بعد.</p>'}</div>`;
  }catch(e){if(modal===modalGeneration)sheet.querySelector('.padded').textContent=arabicError(e);}
 }
@@ -3367,7 +3367,7 @@ async function inventoryFile(id,file){
   if(!valid())return;
   if(!changes.length)return notify('لا توجد فروقات جرد للحفظ.',{kind:'info'});
   editor=null;dirty=false;
-  openSheet(sheetHead('مراجعة جرد '+warehouse.name,changes.length+' منتج سيتغيّر رصيده')+
+  openSheet(sheetHead('مراجعة جرد '+warehouse.name,counted(changes.length,'منتج')+' بتغيّر في الرصيد')+
    '<div class="sheet-body table-scroll"><table><thead><tr><th>المنتج</th><th>الموجود</th><th>بعد الجرد</th></tr></thead><tbody>'+
    changes.map(r=>`<tr><td>${E(r.name)}</td><td>${r.expected}</td><td>${r.qty}</td></tr>`).join('')+
    '</tbody></table><p id="stock-import-error" class="form-error" role="alert"></p></div><footer class="sheet-footer">'+
@@ -3548,7 +3548,7 @@ document.addEventListener('click',async e=>{
  }
  if(a==='sidebar-toggle'){toggleRail();return;}if(a==='trends-retry'){await loadTrends();return;}if(a==='home-retry'){await refresh();return;}
  // Today's numbers and the period bar open the orders list on the rule they count.
- if(a==='home-today'){if(v==='collected'){navigate('finance');return;}const day=state.trends.result?.to||new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Damascus'});
+ if(a==='home-today'){if(v==='collected'){navigate('finance');return;}const day=state.trends.result?.to||dayKey();
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
  if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();

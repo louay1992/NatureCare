@@ -1,3 +1,4 @@
+import {longDateTime,fieldStamp} from './console-format.js';
 import { working as atWork } from "./console-feedback.js";
 const names = {
   marketer: "المسوّقة",
@@ -12,14 +13,6 @@ const freq = {
   install: "مرّة عند التثبيت",
 };
 const mb = (b) => (b / 1048576).toFixed(2) + " م.ب";
-const date = (t) =>
-  new Date(t).toLocaleString("ar-SY", {
-    timeZone: "Asia/Damascus",
-    dateStyle: "short",
-    timeStyle: "short",
-  });
-const inputDate = (t) =>
-  t ? new Date(Date.parse(t) + 10800000).toISOString().slice(0, 16) : "";
 const esc = (t) =>
   String(t)
     .replaceAll("&", "&amp;")
@@ -301,7 +294,7 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
         .filter((s) => s.app === primary)
         .map(
           (s) =>
-            `<p><b>${slots[s.slot]} · ${esc(byHash(s.digest)?.title)}</b> · ${freq[s.frequency]} ${s.starts_at ? "من " + date(s.starts_at) : ""} ${s.ends_at ? "حتى " + date(s.ends_at) : ""}</p>`,
+            `<p><b>${slots[s.slot]} · ${esc(byHash(s.digest)?.title)}</b> · ${freq[s.frequency]} ${s.starts_at ? "من " + longDateTime(s.starts_at) : ""} ${s.ends_at ? "حتى " + longDateTime(s.ends_at) : ""}</p>`,
         )
         .join("") || "<p>بدون مقدّمة</p>";
     id("dates").hidden = slot() !== "season";
@@ -311,8 +304,8 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
     id("freq").disabled = trial;
     id("sound").checked = cfg?.sound ?? true;
     id("skip").checked = cfg?.skippable ?? true;
-    id("start").value = inputDate(cfg?.starts_at);
-    id("end").value = inputDate(cfg?.ends_at);
+    id("start").value = fieldStamp(cfg?.starts_at);
+    id("end").value = fieldStamp(cfg?.ends_at);
     id("phone").value = "";
     id("extra").innerHTML = trial
       ? ""
@@ -341,7 +334,7 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
       data.library
         .map(
           (a) =>
-            `<button data-ic="film" data-key="${a.digest}" aria-pressed="${a.digest === selected}"><video playsinline muted preload="metadata" aria-hidden="true"></video><b>${esc(a.title)}</b><span>${mb(a.bytes)} · ${(a.duration_ms / 1000).toFixed(1)} ث</span><small>${date(a.uploaded_at)}</small></button>`,
+            `<button data-ic="film" data-key="${a.digest}" aria-pressed="${a.digest === selected}"><video playsinline muted preload="metadata" aria-hidden="true"></video><b>${esc(a.title)}</b><span>${mb(a.bytes)} · ${(a.duration_ms / 1000).toFixed(1)} ث</span><small>${longDateTime(a.uploaded_at)}</small></button>`,
         )
         .join("") ||
       "<p>احفظ فيلم الفجر أو ارفع ملف MP4 حتى ٤٠ م.ب و٦٠ ثانية.</p>";

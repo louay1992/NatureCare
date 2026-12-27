@@ -1,11 +1,9 @@
-import {escapeHTML as E} from './console-model.js';
+import {escapeHTML as E,number,longDateTime,counted,fieldStamp} from './console-model.js';
 import {working} from './console-feedback.js';
 
 const labels={web:'الويب الموحّد',marketer:'المسوّقة',supervisor:'المشرفة'};
 const roles={marketer:'المسوّقات',supervisor:'المشرفات',manager:'مديرات المبيعات',deputy:'النائبات'};
-const number=n=>Number(n).toLocaleString('ar-SY');
-const stamp=t=>t?new Date(t).toLocaleString('ar-SY',{timeZone:'Asia/Damascus',dateStyle:'short',timeStyle:'short'}):'لم يتغيّر بعد';
-const local=t=>t?new Date(Date.parse(t)+10800000).toISOString().slice(0,16):'';
+const stamp=t=>t?longDateTime(t):'لم يتغيّر بعد';
 const when=value=>value?new Date(value+':00+03:00').toISOString():null;
 const button=(key,title,kind='secondary',id='')=>`<button type="button" class="button ${kind}" data-action="transition" data-op="${key}" data-ref="${E(id)}">${title}</button>`;
 const ratio=r=>r.total?Math.floor(1000*r.entered/r.total)/10:0;
@@ -36,7 +34,7 @@ export function teamRows(report,query='',page=0){
  const size=10;
  return (teams.slice(page*size,(page+1)*size).map(t=>progress(t.team_no+' · '+t.name,t)).join('')||'<p>لا توجد نتائج.</p>')+
   `<div class="login-move-row">${page>0?button('prev','السابق'):''}
-  <span>${number(teams.length)} فريقاً</span>${(page+1)*size<teams.length?button('next','التالي'):''}</div>`;
+  <span>${counted(teams.length,'فريق')}</span>${(page+1)*size<teams.length?button('next','التالي'):''}</div>`;
 }
 function settings(r){
  const s=r.settings;
@@ -51,8 +49,8 @@ function settings(r){
   <fieldset><legend>المنصات</legend><div class="login-move-row">
   ${Object.entries(labels).map(([k,label])=>`<label class="login-move-check"><input type="checkbox" name="channel" value="${k}" ${!s.channels.length||s.channels.includes(k)?'checked':''}>${label}</label>`).join('')}
   ${button('all','تحديد الكل','text')}</div></fieldset>
-  <div class="login-move-dates"><label class="field">البداية · فارغة للتشغيل فوراً<input type="datetime-local" dir="ltr" name="start" value="${scheduled?local(s.starts_at):''}"></label>
-  <label class="field">النهاية · فارغة للإيقاف اليدوي<input type="datetime-local" dir="ltr" name="end" value="${Date.parse(s.ends_at)>Date.parse(r.at)?local(s.ends_at):''}"></label></div>
+  <div class="login-move-dates"><label class="field">البداية · فارغة للتشغيل فوراً<input type="datetime-local" dir="ltr" name="start" value="${scheduled?fieldStamp(s.starts_at):''}"></label>
+  <label class="field">النهاية · فارغة للإيقاف اليدوي<input type="datetime-local" dir="ltr" name="end" value="${Date.parse(s.ends_at)>Date.parse(r.at)?fieldStamp(s.ends_at):''}"></label></div>
   <p>المواعيد بتوقيت دمشق. تعود المنصات غير المحددة إلى الشاشة العادية. تستمر الجلسات والتحققات الجارية.</p>
   <div class="login-move-row">${button('configure',scheduled||r.active.length?'تحديث التشغيل':'تفعيل أو جدولة','primary')}
   ${s.channels.length||preview?button('stop','إيقاف الكل وإلغاء الجدولة'):''}</div>

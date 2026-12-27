@@ -2,7 +2,7 @@
 // This module holds what does not depend on the console's data: the bottom bar, the history that makes back return to
 // the previous section with its list position, the on-screen keyboard and the safe areas, and keyboard movement
 // through record lists. console-app.js wires it to the sheet and the routes.
-import {escapeHTML as E,number as N} from './console-model.js';
+import {escapeHTML as E,number as N,counted} from './console-model.js';
 import {icon} from './console-views.js';
 
 // The phone's main destinations; everything else is under «المزيد» (the sidebar, raised as a bottom sheet).
@@ -19,7 +19,7 @@ export function tabbar(route,routes){
  return `<nav class="tabbar" aria-label="التنقل السريع">${items.map(([id,label,i])=>`<a href="/console#${id}" class="tab-item" data-tab="${id}"${id===route?' aria-current="page"':''}><span class="tab-icon">${icon(i)}<b class="tab-badge" aria-hidden="true" hidden></b></span><span class="tab-label">${E(label)}</span><span class="sr-only tab-badge-text"></span></a>`).join('')}<button type="button" class="tab-item tab-more" data-action="menu" aria-controls="sidebar" aria-expanded="false"><span class="tab-icon">${icon('dots-three')}</span><span class="tab-label">المزيد</span></button></nav>`;
 }
 // What a badge counts, read after the label (the visible number alone says nothing to a screen reader).
-const BADGE_TEXT={home:n=>`${N(n)} بند يحتاج تدخلك`,followups:n=>`${N(n)} متأخرة`};
+const BADGE_TEXT={home:n=>`${counted(n,'بند')} بحاجة لتدخلك`,followups:n=>counted(n,'متابعة','متأخر')};
 export function paintTabbar(route,badges={}){
  for(const a of document.querySelectorAll('.tab-item[data-tab]')){
   const here=a.dataset.tab===route,n=Number(badges[a.dataset.tab]||0),b=a.querySelector('.tab-badge');

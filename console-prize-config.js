@@ -1,5 +1,5 @@
 import { latinDigits } from './console-catalogue.js';
-import { escapeHTML as E } from './console-model.js';
+import { escapeHTML as E,money,span,counted } from './console-model.js';
 export const PRIZE_TYPES={points:'نقاط النادي',cash:'رصيد مالي',delivery_min:'توصيل مجاني مشروط',gift_min:'منتج هدية مع مشتريات',product_delivery:'منتج وتوصيل مجانيان',invoice_percent:'خصم نسبة من الفاتورة',product_amount:'خصم مبلغ لمنتج',product_credit:'قيمة لمنتج من الرصيد'};
 export function prizeFields(spec={},options={},prefix='reward_',store=false){
  const kind=spec.kind??(store?'delivery_min':'points'),t=spec.terms??{};
@@ -47,11 +47,10 @@ export function prizeProblem(p,prefix='reward_'){
 }
 export function prizeDescription(row,options={}){
  const k=row.reward_kind??'points',t=row.reward_terms??{},v=Number(row.reward_value),count=Number(t.units??1);
- const money=n=>Number(n).toLocaleString('en-US')+' ل.س';
- if(k==='points')return `نقاط النادي بصلاحية ${row.reward_days} يوماً من الاستلام.`;
+ if(k==='points')return `نقاط النادي بصلاحية ${span(row.reward_days,'يوم')} من الاستلام.`;
  if(k==='cash')return `${money(v)} إلى المحفظة، مرة واحدة لكل مشاركة مكتملة.`;
  const product=(options.products??[]).find(([id])=>id===t.product_id)?.[1]??'المنتج المحدد';
  const area=(t.provinces??[]).map(id=>(options.provinces??[]).find(([key])=>key===id)?.[1]??'محافظة محددة').join('، ');
- const rule=k==='delivery_min'?`توصيل مجاني في ${area} لمنتجات مدفوعة بقيمة ${money(t.min_products)} على الأقل.`:k==='gift_min'?`${product} × ${count} هدية مع مشتريات بقيمة ${money(t.min_products)} على الأقل.`:k==='product_delivery'?`${product} × ${count} مع توصيل مجاني في ${area}، دون مشتريات إضافية أو تحصيل من المستلمة.`:k==='invoice_percent'?`خصم ${v}٪ من فاتورة منتجات لا تتجاوز ${money(t.max_invoice)}.`:k==='product_amount'?`خصم ${money(v)} لوحدة منتج سعرها ${money(t.min_unit)} أو أكثر.`:`تغطية حتى ${money(v)} لوحدة منتج في طلب من الرصيد؛ لا يصرف الباقي نقداً.`;
- return `${rule} الصلاحية ${t.valid_days} يوم من الإصدار. ${t.channels?.length===2?'طلب زبون أو من الرصيد':t.channels?.[0]==='customer'?'طلب زبون':'من الرصيد فقط'}. استخدام واحد، ولا تجمع مع عروض المنتجات.`;
+ const rule=k==='delivery_min'?`توصيل مجاني في ${area} لمنتجات مدفوعة بقيمة ${money(t.min_products)} على الأقل.`:k==='gift_min'?`هدية: ${counted(count,'قطعة')} من ${product} مع مشتريات بقيمة ${money(t.min_products)} على الأقل.`:k==='product_delivery'?`${counted(count,'قطعة')} من ${product} مع توصيل مجاني في ${area}، دون مشتريات إضافية أو تحصيل من المستلمة.`:k==='invoice_percent'?`خصم ${v}٪ من فاتورة منتجات لا تتجاوز ${money(t.max_invoice)}.`:k==='product_amount'?`خصم ${money(v)} لوحدة منتج سعرها ${money(t.min_unit)} أو أكثر.`:`تغطية حتى ${money(v)} لوحدة منتج في طلب من الرصيد؛ لا يصرف الباقي نقداً.`;
+ return `${rule} الصلاحية ${span(t.valid_days,'يوم')} من الإصدار. ${t.channels?.length===2?'طلب زبون أو من الرصيد':t.channels?.[0]==='customer'?'طلب زبون':'من الرصيد فقط'}. استخدام واحد، ولا تجمع مع عروض المنتجات.`;
 }

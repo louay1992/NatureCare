@@ -1,5 +1,5 @@
 /* Column choices are per account. Never persist row contents, phone numbers or account balances. */
-import {escapeHTML as E, number as N, money as M} from './console-model.js';
+import {escapeHTML as E, amount, counted} from './console-model.js';
 
 const hasMoney = n => n !== null && n !== '' && n !== undefined && Number.isFinite(Number(n));
 const sum = (rows, key, select = v => v) =>
@@ -9,8 +9,8 @@ export function financeSubtotal(rows) {
   if (!rows.length || !rows.every(r => hasMoney(r.balance))) return '';
   const due = sum(rows, 'balance', n => Math.max(n,0));
   const credit = sum(rows, 'balance', n => Math.max(-n,0));
-  return `<div class="wt-totals"><span>نتائج البحث · ${N(rows.length)} كابتن</span>
-    <span>مطلوب منهم <bdi dir="ltr">${M(due)}</bdi></span><span>لصالحهم <bdi dir="ltr">${M(credit)}</bdi></span></div>`;
+  return `<div class="wt-totals"><span>نتائج البحث · ${counted(rows.length,'كابتن')}</span>
+    <span>مطلوب منهم ${amount(due)}</span><span>لصالحهم ${amount(credit)}</span></div>`;
 }
 
 export function staffSubtotal(users) {
@@ -20,7 +20,7 @@ export function staffSubtotal(users) {
   const key = captain ? 'due' : 'balance';
   if (!result.rows.every(r => hasMoney(r[key]))) return '';
   return `<div class="wt-totals"><span>${captain ? 'صافي المستحق للإدارة' : 'صافي الأرصدة'} · هذه الصفحة فقط</span>
-    <bdi dir="ltr">${M(sum(result.rows,key))}</bdi></div>`;
+    ${amount(sum(result.rows,key))}</div>`;
 }
 
 let active = null;

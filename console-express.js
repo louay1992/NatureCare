@@ -1,7 +1,7 @@
 import { arabicError } from "./console-errors.js";
 import { createLeaveGuard, working } from "./console-feedback.js";
 import { renderSettings } from "./console-express-settings.js";
-import { escapeHTML as E, money as M } from "./console-model.js";
+import { escapeHTML as E, money as M, longDateTime, dayKey, counted } from "./console-model.js";
 
 const phases = {
   regular: "عادي",
@@ -90,16 +90,7 @@ const events = {
   ready_later: "يحتاج وقتاً إضافياً",
   ...approval,
 };
-const date = (value) =>
-  value
-    ? new Date(value).toLocaleString("ar-SY", {
-        timeZone: "Asia/Damascus",
-        dateStyle: "short",
-        timeStyle: "short",
-      })
-    : "—";
-const localDay = (value) =>
-  new Date(value).toLocaleDateString("en-CA", { timeZone: "Asia/Damascus" });
+const date = longDateTime, localDay = dayKey;
 const toggle = (name, label, on, value = "on") =>
   `<label class="ex-option"><input type="checkbox" name="${name}" value="${E(value)}" ${on ? "checked" : ""}>${E(label)}</label>`;
 const option = (id, label, selected) =>
@@ -172,7 +163,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
       const cards = data.rows
         .map(
           (r) => `<details ${r.grp === 7 ? "open" : ""}>
-       <summary>${E([names.get(r.area) || "الإجمالي", r.grp === 1 ? "كابتن · " + (r.name || "دون إسناد") : r.grp === 2 ? "بيع · " + (r.name || "بيع مباشر") : ""].filter(Boolean).join(" · "))} · ${r.n} طلب · يوم الطلب ${percent(r.same_day, r.eligible)}</summary>
+       <summary>${E([names.get(r.area) || "الإجمالي", r.grp === 1 ? "كابتن · " + (r.name || "دون إسناد") : r.grp === 2 ? "بيع · " + (r.name || "بيع مباشر") : ""].filter(Boolean).join(" · "))} · ${counted(r.n, "طلب")} · يوم الطلب ${percent(r.same_day, r.eligible)}</summary>
        <div class="ex-grid ex-metrics"><b>فتح الصفحة ${percent(r.opened, r.n)}</b><b>التأكيد ${percent(r.confirmed, r.n)}</b>
        <b>متوسط التأكيد ${r.minutes ?? "—"} د</b><b>اعتراضات المبلغ ${r.prices} · المنتجات ${r.products}</b>
        <b>سُلّمت بعد حل الاعتراض ${r.rescued}</b><b>تسليم اليوم نفسه ${r.same_day} من ${r.eligible}</b>
@@ -551,7 +542,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
    <label>تاريخ التسجيل<input type="date" id="ex-day" value="${E(day)}"></label></div>
    <div class="ex-grid ex-metrics"><b>تسليم يوم الطلب · ${same} / ${list.length} · ${rate(same, list.length)}</b>
     <b>Express · ${urgent.length} · ضمن المهلة ${rate(urgent.filter((o) => o.applied && o.phase === "completed").length, urgent.length)}</b>
-    <b>متوسط القبول · ${accepted.length ? Math.round(accepted.reduce((s, o) => s + Date.parse(o.accepted) - Date.parse(o.created), 0) / 60000 / accepted.length) + " د" : "—"}</b>
+    <b>متوسط القبول · ${accepted.length ? Math.round(accepted.reduce((s, o) => s + Date.parse(o.accepted) - Date.parse(o.created), 0) / 60000 / accepted.length) + " دقيقة" : "—"}</b>
     <b>المستحق الإضافي · ${M(urgent.reduce((s, o) => s + (o.applied && o.phase === "completed" ? Number(o.extra) : 0), 0))}</b></div>
    ${
      rows

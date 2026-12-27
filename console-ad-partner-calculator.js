@@ -1,7 +1,7 @@
 // «التمويل الإعلاني ← التقارير والتسوية ← حاسبة تمويل الوسيط» for the owner and the authorised accountant. The server computes
 // every amount (ads_partner_calculate) and owns every record (ads_partner_settlement); this screen gathers the terms in three
 // groups, shows the result before anything is saved, and keeps estimates apart from the statements that create a debt.
-import { date, escapeHTML as E } from './console-model.js';
+import { date, escapeHTML as E, dayKey, sheetStamp, counted } from './console-model.js';
 import { icon } from './console-views.js';
 import { createLeaveGuard } from './console-feedback.js';
 import { actions, amount, createSheet, digits, list, request, sheetError, tag } from './console-ad-partner-kit.js';
@@ -183,7 +183,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
     const gaps = missing(), r = view.result, actual = view.mode === 'actual', campaign = actual ? eligible(view.campaign) : null;
     if (gaps.length) {
       return `<h3 id="ap-total-title" class="ap-total-label">مستحق الوسيط</h3><p class="ap-total-start">${icon('sliders-horizontal')}
-        <span>${gaps.includes('campaign') ? 'اختر الحملة أولًا.' : `أكمل ${gaps.length === 1 ? 'حقلًا واحدًا مطلوبًا' : `${gaps.length} حقول مطلوبة`} ليظهر المستحق.`}</span></p>`;
+        <span>${gaps.includes('campaign') ? 'يلزم اختيار الحملة أولًا.' : `يظهر المستحق بعد إكمال ${counted(gaps.length, 'حقل', 'مطلوب', { after: true })}.`}</span></p>`;
     }
     if (view.error && !r) return '<h3 id="ap-total-title" class="ap-total-label">مستحق الوسيط</h3>';
     if (!r) return `<h3 id="ap-total-title" class="ap-total-label">مستحق الوسيط</h3><p class="ap-total-start" aria-busy="true"><span>جارٍ الحساب…</span></p>`;
@@ -319,7 +319,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
   function statementTitle(s) { return s.kind === 'estimate' ? (s.scenario || 'تقدير') : (s.campaign_title || 'حملة'); }
   function statements() {
     const rows = list(doc.statements), count = active();
-    return `<div class="ap-list-head"><div><h3>التقديرات وكشوف المطابقة</h3><p class="muted">${rows.length} نتيجة${rows.length >= 300 ? ' · تُعرض أحدث 300، ضيّق الفلاتر' : ''} · توقيت دمشق</p></div>
+    return `<div class="ap-list-head"><div><h3>التقديرات وكشوف المطابقة</h3><p class="muted">${counted(rows.length, 'نتيجة')}${rows.length >= 300 ? ' · تُعرض أحدث 300، ضيّق الفلاتر' : ''} · توقيت دمشق</p></div>
         <div class="ap-tools"><button type="button" class="button secondary ap-filter-open" data-ap-act="filters" aria-haspopup="dialog">${icon('sliders-horizontal')}<span>الفلاتر${count ? ` (${count})` : ''}</span></button>
         <button type="button" class="button secondary" data-ap-act="export"${rows.length ? '' : ' disabled'}>${icon('download-simple')}<span>تصدير الكشوف CSV</span></button>
         <button type="button" class="button text" data-ap-act="export-ledger"${rows.some((s) => list(s.entries).length) ? '' : ' disabled'}>${icon('download-simple')}<span>تصدير الحركات</span></button></div></div>
@@ -553,18 +553,17 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
   }
   function exportCsv(kind) {
     const rows = list(doc?.statements);
-    const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Damascus' }).format(new Date());
+    const stamp = dayKey();
     let text;
     if (kind === 'ledger') {
       text = settlementCsv(['الجهة', 'الكشف', 'الحساب', 'نوع الحركة', 'المبلغ', 'العملة', 'المرجع', 'التاريخ (دمشق)'],
-        rows.flatMap((s) => list(s.entries).map((e) => [s.partner_name, statementTitle(s), s.account_id, ENTRIES[e.kind] || e.kind, e.amount, e.currency, e.reference,
-          new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Damascus', dateStyle: 'short', timeStyle: 'short', hour12: false }).format(new Date(e.created_at))])));
+        rows.flatMap((s) => list(s.entries).map((e) => [s.partner_name, statementTitle(s), s.account_id, ENTRIES[e.kind] || e.kind, e.amount, e.currency, e.reference, sheetStamp(e.created_at)])));
     } else {
       text = settlementCsv(['النوع', 'الحالة', 'الجهة', 'الكشف', 'الحساب', 'العملة', 'المستحق', 'المفوتر', 'صافي المدفوع', 'المتبقي', 'حالة الرصيد',
         'فاتورة Meta', 'فاتورة الوسيط', 'تحتاج معالجة', 'التاريخ (دمشق)'], rows.map((s) => [s.kind === 'estimate' ? 'تقدير' : 'مطابقة فعلية',
         STATUS[s.status]?.[0] || s.status, s.partner_name || '', statementTitle(s), s.account_id || '', s.currency, s.due, s.kind === 'actual' ? s.invoiced : '',
         s.kind === 'actual' ? s.net_paid : '', s.remaining ?? '', BALANCE[s.balance_state]?.[0] || '', s.meta_invoice_ref || '', s.partner_invoice_ref || '',
-        s.needs_handling ? 'نعم' : '', new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Damascus', dateStyle: 'short' }).format(new Date(s.created_at))]));
+        s.needs_handling ? 'نعم' : '', dayKey(s.created_at)]));
     }
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');

@@ -1,4 +1,4 @@
-import { date, escapeHTML as E, matches, money as M, number as N } from './console-model.js';
+import { date, escapeHTML as E, matches, money as M, number as N, counted } from './console-model.js';
 import { icon } from './console-views.js';
 import { signAdsCreative } from './console-ad-creative.js';
 import { createPartnerAccounts } from './console-ad-partner-accounts.js';
@@ -211,10 +211,10 @@ function queue(data, tab, query, currentFilter, pageLimit = 40) {
   const rows = selectedRows(data, tab, query, currentFilter);
   const shown = isPages ? rows.slice(0, pageLimit) : rows;
   const notice = blocked ? `<p class="ads-status-line" role="status">${badge('إعدادات الشركة', 'amber')}
-    <span>توقّف تفعيل ${N(blocked)} صفحة. راجع صلاحيات الشركة وحساب الإعلان في Meta مرة واحدة.</span>
+    <span>توقّف تفعيل ${counted(blocked, 'صفحة', '', { after: true })}. راجع صلاحيات الشركة وحساب الإعلان في Meta مرة واحدة.</span>
     ${currentFilter === 'company' ? '' : act('عرض الصفحات المتأثرة', 'company-pages')}</p>` : '';
   return `${notice}<section class="panel ads-queue" aria-labelledby="ads-queue-title">
-    <div class="panel-head ads-queue-head"><div><h2 id="ads-queue-title">${title}</h2><p data-ads-count>${N(rows.length)} نتيجة</p></div>
+    <div class="panel-head ads-queue-head"><div><h2 id="ads-queue-title">${title}</h2><p data-ads-count>${counted(rows.length, 'نتيجة')}</p></div>
       <form class="ads-filter" data-ads-filter><label class="field"><span>بحث</span><input type="search" name="query"
         autocomplete="off" placeholder="الاسم أو رقم المرجع" value="${E(query)}"></label>
       <label class="field"><span>الحالة</span><select name="filter"><option value="">كل الحالات</option>
@@ -276,13 +276,13 @@ function settingsPanel(data, accounts) {
       ${textField('استقبال الطلبات', data.enabled ? 'مفعّل' : 'متوقف')}
       ${textField('الميزانية الدنيا', moneyOrNone(s.min_budget, currency(data)))}
       ${textField('الميزانية العليا', moneyOrNone(s.max_budget, currency(data)))}
-      ${textField('المدة القصوى', s.max_duration_days == null ? null : `${N(s.max_duration_days)} يوم`)}
+      ${textField('المدة القصوى', s.max_duration_days == null ? null : counted(s.max_duration_days, 'يوم'))}
       ${textField('التسعير الفوري', s.pricing?.available ? 'مفعّل' : s.pricing?.reason || 'غير مفعّل')}
       ${textField('رسوم الخدمة', percentOf(s.pricing?.fee_rate))}
       ${textField('الضريبة', percentOf(s.pricing?.tax_rate))}
       ${textField('سعر الصرف المثبت', s.pricing?.fx_rate == null ? null : `1 ${s.pricing.provider_currency} = ${N(s.pricing.fx_rate)} ${currency(data)}`)}
       ${textField('أقل ميزانية يومية', s.pricing?.min_daily_budget == null ? null : `${N(s.pricing.min_daily_budget)} ${s.pricing.provider_currency}`)}
-      ${textField('صلاحية الملخص', s.pricing?.quote_minutes == null ? null : `${N(s.pricing.quote_minutes)} دقيقة`)}
+      ${textField('صلاحية الملخص', s.pricing?.quote_minutes == null ? null : counted(s.pricing.quote_minutes, 'دقيقة'))}
       ${textField('الأهداف المتاحة', list(s.objectives).map((key) => OBJECTIVES.find(([k]) => k === key)?.[1] || key).join('، '))}
       ${textField('المزوّد التجريبي', s.simulation ? 'مفعّل (معاينة فقط)' : 'متوقف')}
     </dl>${canEdit ? act('تعديل سياسة التمويل', 'edit-settings', { style: 'primary', symbol: 'sliders-horizontal' })

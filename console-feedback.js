@@ -6,7 +6,7 @@
 //  · the leave guard, and the strip that says the connection is down.
 // console-app.js makes one of each and hands them to the sections, as it always handed them notify and confirm.
 import {arabicError,ARABIC} from './console-errors.js';
-import {escapeHTML as E,number as N} from './console-model.js';
+import {escapeHTML as E,number as N,counted} from './console-model.js';
 import {icon,button} from './console-views.js';
 import {calm,phone} from './console-shell.js';
 import {latinDigits} from './console-catalogue.js';
@@ -310,7 +310,7 @@ export function showFieldErrors(form,problems){
 /** A problem of the whole form, in its own line: brought clear of the bar with the buttons. */
 export function tellForm(box,message=''){if(!box)return;box.textContent=message;if(message)box.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});}
 
-const LETTERS=n=>n===1?'حرفاً واحداً':n===2?'حرفين':n<=10?N(n)+' أحرف':N(n)+' حرفاً';
+const LETTERS=n=>n===1?'حرفاً واحداً':n===2?'حرفين':n<=10?counted(n,'حرف'):counted(n,'حرف');
 function refused(el){
  const v=el.validity,time=/^(date|month|week|time|datetime-local)$/.test(el.type);
  if(v.customError)return el.validationMessage;

@@ -1,7 +1,7 @@
 // Captain operations for the administration: follow-ups (postponed orders and call times), decision requests,
 // round closings, and the edit log of an order out for delivery. The server owns every rule; these screens read
 // its lists and record the administration's answers.
-import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,clock,dayKey,ago,change,counted} from './console-model.js';
 import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
@@ -34,8 +34,6 @@ const MONEY_FIELDS=new Set(['total','items_total','delivery_fee']);
 
 // Damascus time, like the rest of the console.
 const valid=v=>v&&Number.isFinite(Date.parse(v));
-const dayKey=v=>new Date(v).toLocaleDateString('en-CA',{timeZone:'Asia/Damascus'});
-const clock=v=>valid(v)?new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',hour:'numeric',minute:'2-digit'}).format(new Date(v)):'—';
 export function deliveryWindow(from,to){
  if(!valid(from))return '—';
  if(!valid(to)||to===from)return date(from);
@@ -81,7 +79,7 @@ function followupCards(rows){
   <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(f.order_no)}</bdi>${f.kind==='postpone'?confirmedBadge(f):badge('تذكير اتصال','blue')}</span>
   <span class="record-card-title">${E(f.customer||'—')}</span>
   <span class="record-card-meta">${E([f.area,f.province].filter(Boolean).join('، ')||'—')} · ${E(f.captain||'بلا كابتن')}</span>
-  <span class="record-card-foot"><span>${f.kind==='postpone'?E(deliveryWindow(f.deliver_from,f.deliver_to)):E(date(f.due_at))}</span>${f.kind==='postpone'&&f.postpone_count>1?`<small>${N(f.postpone_count)} مرات تأجيل</small>`:''}${followupFlags(f)==='—'?'':`<span class="record-card-flags">${followupFlags(f)}</span>`}</span>
+  <span class="record-card-foot"><span>${f.kind==='postpone'?E(deliveryWindow(f.deliver_from,f.deliver_to)):E(date(f.due_at))}</span>${f.kind==='postpone'&&f.postpone_count>1?`<small>${counted(f.postpone_count,'مرة','',{of:'تأجيل'})}</small>`:''}${followupFlags(f)==='—'?'':`<span class="record-card-flags">${followupFlags(f)}</span>`}</span>
  </button>`).join('')}</div>`;
 }
 export function followupsPage(s){
@@ -105,7 +103,7 @@ function eventText(v){
  if(d.deliver_from)parts.push('التوصيل '+deliveryWindow(d.deliver_from,d.deliver_to));
  if(d.remind_at)parts.push('التذكير '+date(d.remind_at));
  if(d.due_at)parts.push('الموعد '+date(d.due_at));
- if(d.minutes)parts.push(N(d.minutes)+' دقيقة');
+ if(d.minutes)parts.push(counted(d.minutes,'دقيقة'));
  if('confirmed' in d&&d.deliver_from)parts.push(d.confirmed?'مؤكد':'مقترح');
  if(d.reason&&FOLLOWUP_REASONS[d.reason])parts.push(FOLLOWUP_REASONS[d.reason]);
  if(d.outcome)parts.push(OUTCOMES[d.outcome]||d.outcome);
@@ -173,7 +171,7 @@ export function roundsPage(s){
  const list=rows.length?`<div class="list">${rows.map(r=>{const [label,tone]=ROUND_STATES[r.status]||['—','gray'],sn=r.snapshot||{},m=sn.money||{};return `<article class="list-row ops-round">
   <span class="round-icon ${tone}">${icon('check-circle')}</span>
   <div class="grow"><h3>الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'—')} ${badge(label,tone)}</h3>
-   <p>${E(deliveryWindow(r.period_from,r.period_to))} · ${N((sn.delivered||[]).length)} مسلّم · ${N((sn.postponed||[]).length)} مؤجل · ${N((sn.returns||[]).length)} للإرجاع</p></div>
+   <p>${E(deliveryWindow(r.period_from,r.period_to))} · المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}</p></div>
   <div class="ops-amount"><small>رصيد العهدة عند الإقفال</small><strong class="amount">${E(M(m.closing??0,sn.currency||'ل.س'))}</strong></div>
   ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا توجد جولات في هذا القسم','يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.','','','check-circle'):'';
@@ -219,13 +217,14 @@ export function roundSheet(r){
  const section=(title,rows,line,none,extra='')=>`<section class="detail-block"><h3>${E(title)} <small>(${N(rows.length)})</small></h3>${rows.length?rows.map(line).join(''):`<p class="muted">${E(none)}</p>`}${extra}</section>`;
  const delivered=section('الطلبات المسلّمة',sn.delivered||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(date(o.at))}</small></div><strong>${money(o.amount)}</strong></div>`,'لم يسلّم طلبات في هذه الجولة.');
  const postponed=section('الطلبات المؤجلة',sn.postponed||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(deliveryWindow(o.deliver_from,o.deliver_to))}</small></div>${o.confirmed?badge('مؤكد','green'):badge('مقترح','amber')}</div>`,'لا طلبات مؤجلة.');
- const returns=section('طرود يعيدها الكابتن',sn.returns||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(ORDER_STATUS[o.status]||o.status)} · ${E(date(o.at))}</small></div><b>${N(o.pieces||0)} قطعة</b></div>`,'لا طرود للإرجاع.',
+ const returns=section('طرود يعيدها الكابتن',sn.returns||[],o=>`<div class="line-item"><div><b>#${E(o.order_no)} · ${E(o.customer||'')}</b><small>${E(ORDER_STATUS[o.status]||o.status)} · ${E(date(o.at))}</small></div><b>${counted(o.pieces||0,'قطعة')}</b></div>`,'لا طرود للإرجاع.',
   `<p class="info-note">${icon('shield-check')} تُستلم الطرود عبر مسار المرتجعات والمستودع، والنقد عبر استلام الدفعات. هذه القائمة للمراجعة فقط.</p>`);
- const moneyRows=[['رصيد العهدة عند البداية',m.opening,''],['تحصيلات الطلبات',m.collections,'+'],['طلبات قبض صرفها الكابتن',m.pickups,'−'],['دفعات سلّمها للإدارة',m.payments,'−'],['أجور طلبات مدفوعة من الرصيد',m.wallet_fees??0,'−'],
-  ...(Number(m.exchange_cash)?[['صافي فروق التبديل',Math.abs(m.exchange_cash),m.exchange_cash>0?'+':'−']]:[]),
-  ...(Number(m.exchange_fees)?[['أجور التبديل',m.exchange_fees,'−']]:[]),
-  ['تسويات',m.adjustments,'±']];
- const moneyBlock=`<section class="detail-block ops-money"><h3>حركة العهدة خلال الجولة</h3>${moneyRows.map(([k,v,sign])=>`<div class="line-item"><span>${sign?`<span class="ops-sign" aria-hidden="true">${sign}</span> `:''}${E(k)}</span><b>${money(v)}</b></div>`).join('')}
+ const moved=v=>E(change(v??0,cur));
+ const moneyRows=[['رصيد العهدة عند البداية',money(m.opening)],['تحصيلات الطلبات',moved(m.collections)],['طلبات قبض صرفها الكابتن',moved(-(m.pickups??0))],['دفعات سلّمها للإدارة',moved(-(m.payments??0))],['أجور طلبات مدفوعة من الرصيد',moved(-(m.wallet_fees??0))],
+  ...(Number(m.exchange_cash)?[['صافي فروق التبديل',moved(m.exchange_cash)]]:[]),
+  ...(Number(m.exchange_fees)?[['أجور التبديل',moved(-m.exchange_fees)]]:[]),
+  ['تسويات',moved(m.adjustments)]];
+ const moneyBlock=`<section class="detail-block ops-money"><h3>حركة العهدة خلال الجولة</h3>${moneyRows.map(([k,v])=>`<div class="line-item"><span>${E(k)}</span><b>${v}</b></div>`).join('')}
   <div class="line-item total"><b>رصيد العهدة عند الإقفال</b><strong>${money(m.closing)}</strong></div>
   <div class="line-item"><span>دفعات استُلمت بعد الإقفال</span><b>${money(r.paid_since)}</b></div><div class="line-item"><span>عهدة الكابتن الآن</span><b>${money(r.custody_now)}</b></div></section>`;
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'')}</h2><p>${E(deliveryWindow(r.period_from,r.period_to))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
@@ -269,13 +268,12 @@ export function revisionsBlock(revisions){
 
 // ---- Home: what needs the administration from the captains ----
 // The captains' part of «يحتاج تدخلك» on the home page: rows only, inside the page's one action list, the most urgent first.
-const waited=v=>{const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'منذ أقل من ساعة':h<24?'منذ '+N(Math.floor(h))+' ساعة':'منذ '+N(Math.floor(h/24))+' يوم';};
 export function opsHomeItems(summary){
  if(!summary)return [];
  return [
-  summary.overdue>0&&{tone:'red',icon:'calendar-blank',title:N(summary.overdue)+' طلب مؤجل بدأت فترة توصيله',text:'لم يُسلَّم بعد ولم يُعَد تأجيله.',meta:'المسؤول: التشغيل'+(summary.overdueSince?' · الأقدم '+waited(summary.overdueSince):''),label:'عرض المتأخرة',action:'ops-open',value:'followups:overdue'},
-  summary.decisions>0&&{tone:'amber',icon:'note-pencil',title:N(summary.decisions)+' طلب قرار من الكباتن بانتظار الرد',text:'يحتاج الكابتن رأي الإدارة لإكمال طلب قيد التوصيل.',meta:'المسؤول: التشغيل',label:'فتح طلبات القرار',action:'ops-open',value:'decisions:open'},
-  summary.rounds>0&&{tone:'blue',icon:'check-circle',title:N(summary.rounds)+' جولة مقفلة بانتظار المراجعة',text:'المراجعة تسجيل فقط؛ النقد والطرود لهما مساراتهما.',meta:'المسؤول: التشغيل',label:'مراجعة الجولات',action:'ops-open',value:'rounds:submitted'}
+  summary.overdue>0&&{tone:'red',icon:'calendar-blank',title:counted(summary.overdue,'طلب','مؤجل')+' بدأت فترة توصيله',text:'لم يُسلَّم بعد ولم يُعَد تأجيله.',meta:'المسؤول: التشغيل'+(summary.overdueSince?' · الأقدم '+ago(summary.overdueSince):''),label:'عرض المتأخرة',action:'ops-open',value:'followups:overdue'},
+  summary.decisions>0&&{tone:'amber',icon:'note-pencil',title:counted(summary.decisions,'طلب','',{of:'قرار'})+' من الكباتن بانتظار الرد',text:'يحتاج الكابتن رأي الإدارة لإكمال طلب قيد التوصيل.',meta:'المسؤول: التشغيل',label:'فتح طلبات القرار',action:'ops-open',value:'decisions:open'},
+  summary.rounds>0&&{tone:'blue',icon:'check-circle',title:counted(summary.rounds,'جولة','مقفل')+' بانتظار المراجعة',text:'المراجعة تسجيل فقط؛ النقد والطرود لهما مساراتهما.',meta:'المسؤول: التشغيل',label:'مراجعة الجولات',action:'ops-open',value:'rounds:submitted'}
  ].filter(Boolean);
 }
 export function opsHomePanel(summary){return opsHomeItems(summary).map(attentionRow).join('');}

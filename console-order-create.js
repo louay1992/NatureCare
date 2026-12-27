@@ -1,7 +1,7 @@
 // Administrator order creation by delivery area: on behalf of an approved marketer, or directly.
 // Prices, fees, margins and the assigned captain are decided by the server. This module only collects
 // the draft, validates the obvious mistakes early and shows the server's quote before anything is created.
-import {escapeHTML as E,money as M,number as N,areaReady} from './console-model.js';
+import {escapeHTML as E,money as M,number as N,areaReady,clock,weekDate,counted} from './console-model.js';
 import {icon,button} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {normalizeSyrianMobileInput,validateSyrianMobile} from './syrian-mobile.js';
@@ -123,7 +123,7 @@ function basketView(b){
   }
   if(!gifts.length)return b.next&&!b.reached?`<p class="quote-basket-next">${icon('gift')}<span>بقي ${M(b.next.missing)} للحصول على هدية مجانية مميزة</span></p>${dropped}`:dropped;
   const tiers=new Set(gifts.map(g=>g.tier_id)).size;
-  const pick=g=>{const on=g.product_id===b.chosen;return `<button type="button" class="quote-gift${on?' on':''}" data-action="order-gift" data-value="${E(g.product_id)}" aria-pressed="${on}">${icon(on?'check-circle':'gift')}<span><b>${E(g.name)}</b><small>${Number(g.get_qty)>1?N(g.get_qty)+' قطع · ':''}${tiers>1?'من هدايا '+M(g.min_total)+' · ':''}بقيمة ${M(0)}</small></span></button>`;};
+  const pick=g=>{const on=g.product_id===b.chosen;return `<button type="button" class="quote-gift${on?' on':''}" data-action="order-gift" data-value="${E(g.product_id)}" aria-pressed="${on}">${icon(on?'check-circle':'gift')}<span><b>${E(g.name)}</b><small>${Number(g.get_qty)>1?counted(g.get_qty,'قطعة')+' · ':''}${tiers>1?'من هدايا '+M(g.min_total)+' · ':''}بقيمة ${M(0)}</small></span></button>`;};
   const n=gifts.length,count=n===1?GIFT_COUNTS[0]:n===2?GIFT_COUNTS[1]:n<=10?N(n)+' '+GIFT_COUNTS[2]:N(n)+' '+GIFT_COUNTS[3];
   return `<section class="quote-basket" aria-label="هدية السلة"><h4>${icon('gift')}<span>قيمة السلة مؤهلة للحصول على هدية مجانية مميزة</span></h4>
     <p class="field-help">${b.chosen?'هدية واحدة للطلب، بقيمة 0 ولا تغيّر سعره.':`اختر هدية من ${count}، بقيمة 0 ولا تغيّر سعر الطلب. لا تُضاف إلا إن اخترتها.`}</p>
@@ -164,8 +164,7 @@ export function quoteView(quote,d,areaId){
     +`<p class="info-note">${icon(ready?'check-circle':'warning-circle')} ${ready?'يُسند الطلب فور إنشائه'+captain+'.':'سيبقى الطلب بلا كابتن حتى ربط كابتن فعّال ومستودع للمنطقة.'}</p></div>`;
 }
 
-const keptAt=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',weekday:'long',hour:'numeric',minute:'2-digit'});
-const keptNote=draft=>!draft.kept?'':`<div class="info-note order-kept" role="status">${icon('clock-counter-clockwise')}<div><b>أُعيدت مسودة لم يُحفظ طلبها</b><span>كُتبت على هذا الجهاز يوم ${E(keptAt.format(draft.kept))}.${draft.sent?' لم يصل رد الخادم عند إنشائها، فقد يكون الطلب موجوداً في القائمة.':''}</span>${button('بدء طلب فارغ','order-fresh','','secondary small','plus')}</div></div>`;
+const keptNote=draft=>!draft.kept?'':`<div class="info-note order-kept" role="status">${icon('clock-counter-clockwise')}<div><b>أُعيدت مسودة لم يُحفظ طلبها</b><span>كُتبت على هذا الجهاز يوم ${weekDate(draft.kept)}، ${clock(draft.kept)}.${draft.sent?' لم يصل رد الخادم عند إنشائها، فقد يكون الطلب موجوداً في القائمة.':''}</span>${button('بدء طلب فارغ','order-fresh','','secondary small','plus')}</div></div>`;
 export function orderCreateSheet(d,draft){
   const members=d.memberships.filter(m=>m.status==='approved').map(m=>({id:m.id,label:m.name+(m.team_id?' · '+(d.teams.find(t=>t.id===m.team_id)?.name||''):'')}));
   const provinces=d.provinces.filter(p=>p.active).map(p=>({id:p.id,label:p.name}));

@@ -1,4 +1,4 @@
-import { escapeHTML as E } from "./console-model.js";
+import { escapeHTML as E,longDateTime } from "./console-model.js";
 import { dropZone } from "./console-ui.js";
 import { sheetHead } from "./console-forms.js";
 import { badge, icon } from "./console-views.js";
@@ -56,7 +56,7 @@ const localInput = (iso) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 const fromInput = (value) => (value ? new Date(value).toISOString() : null);
-const when = (iso) => new Date(iso).toLocaleString("ar-SY-u-nu-latn", { dateStyle: "medium", timeStyle: "short" });
+const when = longDateTime;
 
 function stateBadge(logo, live) {
   if (live.image?.id === logo.id || live.icon?.id === logo.id) return badge("ظاهر الآن", "green");

@@ -1,4 +1,4 @@
-import {escapeHTML as E,number as N,MEMBER_STATES,date} from './console-model.js';
+import {escapeHTML as E,number as N,MEMBER_STATES,date,counted} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {TEAM_PAGE,blankTeams,teamTerm,capacityBand,capacityTotals} from './console-team-work.js';
 export {readTeamDirectory,teamWorkAction,teamWorkInput,TEAM_PAGE,blankTeams} from './console-team-work.js';
@@ -68,7 +68,7 @@ function liveTeams(s,t,sum){
  else if(!res||t.loading)body='<p class="padded" role="status">جارٍ تحميل الفرق…</p>';
  else if(!res.rows.length)body=empty('لا توجد فرق مطابقة','غيّر البحث أو الفلاتر.','','','users-three');
  else body=table(['الفريق والكود','المفعّلات / '+N(sum.capacity??100),'المشرفة والإدارة','طلبات الانضمام','الإجراءات'],res.rows.map(teamRow).join(''),'teams-table')+pagination(res.offset,res.rows.length,Number(res.total),'teams-page');
- return `${metrics}<section class="panel">${panelHead('فرق التشغيل',count(sum.active)+' فرق فعالة · '+count(sum.approved)+' عضويات معتمدة · سعة الفريق '+count(sum.capacity??100))}${toolbar}${body}</section>`;
+ return `${metrics}<section class="panel">${panelHead('فرق التشغيل',counted(sum.active,'فريق','فعّال')+' · '+counted(sum.approved,'عضوية','معتمد')+' · سعة الفريق '+count(sum.capacity??100))}${toolbar}${body}</section>`;
 }
 
 export function teamsPage(s){
@@ -94,6 +94,6 @@ export function teamSheet(d,{loading=false,error='',capacity,staff=true}={}){
   ${line('نسبة المشرفة الافتراضية',E(d.margin)+'%')}${line('نسب منتجات خاصة',N(d.product_margins||0))}
   ${line('المسوّقات',`معتمدة ${N(m.approved||0)} · بانتظار ${N(m.pending||0)} · موقوفة ${N(m.suspended||0)} · مرفوضة ${N(m.rejected||0)}`)}
   ${line('الطلبات',`مفتوحة ${N(o.open||0)} · مسلّمة ${N(o.delivered||0)} · مرتجعة ${N(o.returned||0)}`)}</dl>
-  ${atCapacity?`<p class="muted">الانضمام مغلق · ${N(m.approved)} مفعّلة للسعة ${N(cap)}. تبقى العضويات القائمة محفوظة.</p>`:''}
+  ${atCapacity?`<p class="muted">الانضمام مغلق · ${counted(m.approved,'مسوّقة','مفعّل')} من سعة ${N(cap)}. تبقى العضويات القائمة محفوظة.</p>`:''}
   <div class="button-row wrap">${d.active&&!atCapacity?button('دعوة مسوّقة','team-invite',d.id,'primary','share-network'):''}${button('تعديل الفريق','edit','team:'+d.id,'secondary','pencil-simple')}${staff?button('مسوّقات الفريق','team-members',d.code,'secondary','users-three'):''}</div></div>`;
 }

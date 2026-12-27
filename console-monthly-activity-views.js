@@ -1,9 +1,9 @@
 import { prizeFields, PRIZE_TYPES, prizeDescription } from "./console-prize-config.js";
 // The monthly activity follows the same drawer, feedback and keyboard patterns as the Plus centre.
-import { escapeHTML as E, number as N } from "./console-model.js";
+import { escapeHTML as E, number as N, money, longDateTime, shortDate, counted } from "./console-model.js";
 import { latinDigits } from "./console-catalogue.js";
 import { icon } from "./console-views.js";
-import { datePreview, drawerFoot, drawerHead, emptyState, errorState, fullDate, shortDate, skeleton } from "./console-club-views.js";
+import { datePreview, drawerFoot, drawerHead, emptyState, errorState, skeleton } from "./console-club-views.js";
 
 export const MONTHLY_METRICS = {
   orders: { label: "عدد الطلبات المسلّمة", unit: "طلب" },
@@ -98,7 +98,7 @@ function offersField(step, i, options) {
     `<label class="monthly-choice"><input type="checkbox" name="offer_ids-${i}" value="${E(id)}" checked><span>${E(offerName(options, step, id))}<small>اختيار محفوظ</small></span></label>`).join("")}</div>` : "";
   return `<fieldset class="monthly-offers wide" data-monthly-offers="${i}"><legend>العروض المؤهلة</legend><p class="monthly-field-note">اختاري عرضين على الأقل. يكفي وجود أحدها في الطلب المؤهل، ويجب أن تتقاطع مدة العرض مع فترة النشاط عند نشره.</p>
     ${choices ? `<label class="field monthly-offer-search"><span>البحث في العروض</span><input type="search" data-monthly-offer-search="${i}" autocomplete="off" placeholder="اسم العرض"></label>` : ""}
-    <output class="monthly-selection" data-monthly-offer-count="${i}" aria-live="polite">${E(N(picked.length))} محدّد</output>
+    <output class="monthly-selection" data-monthly-offer-count="${i}" aria-live="polite">${counted(picked.length, "عرض", "محدد")}</output>
     ${wait}${choices}${stale}<p class="monthly-field-note" data-monthly-offer-empty hidden>لا توجد عروض مطابقة للبحث.</p>
     <p class="club-form-error" role="alert" tabindex="-1" data-monthly-offer-error hidden></p>
   </fieldset>`;
@@ -189,20 +189,20 @@ export function rewardPreview(draft) {
     const capacity = Number(latinDigits(draft.capacity).replaceAll(",", ""));
     const total = Math.round(Number(draft.reward_value) * 100) * capacity / 100;
     return total > 0 && Number.isFinite(total)
-      ? `سقف الالتزام ${N(total)} ل.س عند استلام جميع الجوائز.`
+      ? `سقف الالتزام ${money(total)} عند استلام جميع الجوائز.`
       : "يظهر سقف الالتزام عند إدخال الرصيد وعدد الملتحقات.";
   }
   if (draft.reward_kind && draft.reward_kind !== "points") return `${PRIZE_TYPES[draft.reward_kind]} · حق واحد لكل مشاركة مكتملة، وفق شروط الجائزة.`;
   const values = [draft.reward_points, draft.capacity].map((value) => latinDigits(value).trim());
   const valid = values.every((value) => /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value));
   const total = valid ? Number(values[0].replaceAll(",", "")) * Number(values[1].replaceAll(",", "")) : NaN;
-  return total > 0 && Number.isFinite(total) ? `سقف الحملة ${N(total)} نقطة عند استلام جميع الجوائز.` : "يظهر سقف نقاط الحملة عند إدخال الجائزة وعدد الملتحقات.";
+  return total > 0 && Number.isFinite(total) ? `سقف الحملة ${counted(total, "نقطة")} عند استلام جميع الجوائز.` : "يظهر سقف نقاط الحملة عند إدخال الجائزة وعدد الملتحقات.";
 }
 
 function requirement(step, options) {
   const type = MONTHLY_METRICS[step.metric] ?? MONTHLY_METRICS.orders;
   const n = Number(step.target);
-  if (step.metric === "value") return `صافي منتجات طلب واحد بقيمة ${N(n)} ل.س على الأقل بعد الخصومات والمرتجعات، دون التوصيل.`;
+  if (step.metric === "value") return `صافي منتجات طلب واحد بقيمة ${money(n)} على الأقل بعد الخصومات والمرتجعات، دون التوصيل.`;
   const count = type.product
     ? n === 1 ? "قطعة واحدة" : n === 2 ? "قطعتان" : `${N(n)} ${n <= 10 ? "قطع" : "قطعة"}`
     : n === 1 ? "طلب واحد" : n === 2 ? "طلبان" : `${N(n)} ${n <= 10 ? "طلبات" : "طلب"}`;
@@ -298,9 +298,9 @@ export function monthlyDetails(row, options, editable, now, review = false) {
     <div class="club-drawer-body">
       <section class="monthly-preview">
         <div class="monthly-preview-title"><div class="monthly-grow"><h3>${E(row.title)}</h3>${row.description ? `<p>${E(row.description)}</p>` : ""}</div>${status(row, now)}</div>
-        <dl class="monthly-preview-data"><div><dt>بداية النشاط</dt><dd>${E(fullDate(row.starts_at))}</dd></div>
-          <div><dt>نهاية احتساب المهمات</dt><dd>${E(fullDate(row.ends_at))}</dd></div>
-          <div><dt>آخر موعد لاستلام الجائزة</dt><dd>${E(fullDate(row.claim_until))}</dd></div>
+        <dl class="monthly-preview-data"><div><dt>بداية النشاط</dt><dd>${E(longDateTime(row.starts_at))}</dd></div>
+          <div><dt>نهاية احتساب المهمات</dt><dd>${E(longDateTime(row.ends_at))}</dd></div>
+          <div><dt>آخر موعد لاستلام الجائزة</dt><dd>${E(longDateTime(row.claim_until))}</dd></div>
           <div><dt>الملتحقات</dt><dd>${fmt(row.enrolled ?? 0)} من ${fmt(row.capacity)}</dd></div></dl>
         <div class="monthly-reward-summary"><span class="round-icon gold" aria-hidden="true">${icon("gift")}</span><div class="monthly-grow"><strong>${E(row.reward_label)} · ${prizeHeadline(row)}</strong><p>${E(rewardPreview(row))}</p><p>${E(prizeDescription(row,options))}</p></div></div>
       </section>

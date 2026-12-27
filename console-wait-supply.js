@@ -11,7 +11,7 @@
 // Kept visibly apart from the captains' own supply requests (console-supply.js): another badge and source label.
 import {arabicError} from './console-errors.js';
 import {showFieldErrors,tellForm,working} from './console-feedback.js';
-import {escapeHTML as E,number as N,date} from './console-model.js';
+import {escapeHTML as E,number as N,longDate,longDateTime,span,counted} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {localPhone} from './mobile-number.js';
 
@@ -20,7 +20,7 @@ export const blankWaitSupply=()=>({tab:'shipping',groups:null,loading:false,erro
  open:null,qty:{},transfers:{},created:{},creating:null,notice:'',gateWarn:false});
 const TABS=[['shipping','المحافظات (شحن)','truck'],['direct','دمشق وريفها (توريد مباشر)','map-pin'],['settings','إعدادات الانتظار','sliders-horizontal']];
 export const groupKey=g=>g.route+':'+g.warehouse_id;
-const ageText=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'أقل من ساعة':h<24?N(Math.floor(h))+' ساعة':N(Math.floor(h/24))+' يوم';};
+const ageText=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'أقل من ساعة':h<24?span(Math.floor(h),'ساعة'):span(Math.floor(h/24),'يوم');};
 const ageTone=v=>{const h=(Date.now()-new Date(v).getTime())/36e5;return h>=72?'red':h>=24?'amber':'blue';};
 const orderNos=g=>[...new Set(g.items.flatMap(i=>(i.orders||[]).map(o=>o.order_no)))];
 const pieces=g=>g.items.reduce((a,i)=>a+Number(i.qty||0),0);
@@ -36,12 +36,12 @@ function groupCard(st,g,i){
   <span class="record-card-top"><span class="record-card-title">${E(g.captain_name||'—')}</span>${done?badge('أُنشئت مسودة مناقلة','green'):badge('منذ '+ageText(g.oldest),ageTone(g.oldest))}</span>
   <span class="record-card-meta">${E([g.province_name,g.warehouse_name].filter(Boolean).join(' · '))}</span>
   <span class="wsup-card-items">${g.items.slice(0,3).map(x=>`<span>${E(x.name)} <b>× ${N(g.route==='shipping'?shipQty(st,g,x):x.waiting)}</b></span>`).join('')}${g.items.length>3?`<span>+${N(g.items.length-3)}</span>`:''}</span>
-  <span class="record-card-foot"><small>${N(orderNos(g).length)} طلب · ${N(g.items.length)} منتج</small>${sourceTag()}</span></button>`;
+  <span class="record-card-foot"><small>${counted(orderNos(g).length,'طلب')} · ${counted(g.items.length,'منتج')}</small>${sourceTag()}</span></button>`;
 }
 function groupTable(st,list){
  return `<div class="table-scroll"><table class="ops-table wsup-table"><thead><tr><th>${list[0]?.route==='shipping'?'الوجهة والكابتن':'الكابتن'}</th><th>المحافظة</th><th>المنتجات</th><th>الطلبات</th><th>أقدم انتظار</th><th>الحالة</th></tr></thead><tbody>
   ${list.map(g=>{const key=groupKey(g),done=st.created[key];return `<tr data-wsup-row="${E(key)}"><td><button type="button" class="button text" data-action="wsup-open" data-value="${E(key)}"><b>${E(g.captain_name||'—')}</b></button><small class="creq-kind-line">${E(g.warehouse_name||'')}</small></td>
-   <td>${E(g.province_name||'—')}</td><td>${N(g.items.length)} منتج<small class="creq-kind-line">${g.route==='shipping'?N(g.items.reduce((a,x)=>a+shipQty(st,g,x),0))+' قطعة للشحن':N(g.items.reduce((a,x)=>a+Number(x.waiting||0),0))+' قطعة للاستلام'}</small></td>
+   <td>${E(g.province_name||'—')}</td><td>${counted(g.items.length,'منتج')}<small class="creq-kind-line">${g.route==='shipping'?counted(g.items.reduce((a,x)=>a+shipQty(st,g,x),0),'قطعة')+' للشحن':counted(g.items.reduce((a,x)=>a+Number(x.waiting||0),0),'قطعة')+' للاستلام'}</small></td>
    <td>${N(orderNos(g).length)}</td><td>${badge(ageText(g.oldest),ageTone(g.oldest))}</td><td>${done?badge('أُنشئت مسودة مناقلة','green'):g.route==='shipping'?badge('مسودة جاهزة','amber'):badge('قائمة استلام','blue')}</td></tr>`;}).join('')}</tbody></table></div>`;
 }
 function settingsPanel(st,canEdit){
@@ -92,14 +92,14 @@ export function groupSheet(st,g,canEdit){
   <div><dt>المحافظة</dt><dd>${E(g.province_name||'—')}</dd></div>
   <div class="wide"><dt>المناطق</dt><dd>${E((g.areas||[]).join('، ')||'—')}</dd></div>
   <div><dt>أقدم انتظار</dt><dd>${E(ageText(g.oldest))} ${badge(ship?'شحن':'توريد مباشر',ship?'amber':'blue')}</dd></div></dl>`;
- const orders=i=>`<details class="wsup-orders"><summary>${N((i.orders||[]).length)} طلب وراء هذه الكمية</summary><ul>${(i.orders||[]).map(o=>`<li><bdi dir="ltr">#${E(o.order_no)}</bdi><span>${E(o.marketer||'—')}</span><b>× ${N(o.qty)}</b><small>منذ ${E(ageText(o.since))}</small></li>`).join('')}</ul></details>`;
+ const orders=i=>`<details class="wsup-orders"><summary>${counted((i.orders||[]).length,'طلب')} وراء هذه الكمية</summary><ul>${(i.orders||[]).map(o=>`<li><bdi dir="ltr">#${E(o.order_no)}</bdi><span>${E(o.marketer||'—')}</span><b>× ${N(o.qty)}</b><small>منذ ${E(ageText(o.since))}</small></li>`).join('')}</ul></details>`;
  const lines=ship?`<div class="wsup-lines">${g.items.map(i=>`<article class="wsup-line"><div class="wsup-line-head"><b>${E(i.name)}</b><small dir="ltr">${E(i.barcode||'بلا باركود')}</small></div>
    <div class="wsup-line-nums"><span><small>ينتظر</small><b>${N(i.waiting)}</b></span><span><small>بالطريق</small><b>${N(i.covered)}</b></span>
    <label class="field compact"><span>للشحن</span><input type="number" min="0" max="10000" step="1" inputmode="numeric" data-wsup-qty="${E(i.product_id)}" value="${E(shipQty(st,g,i))}" ${canEdit&&!done?'':'disabled'} aria-label="${E('كمية الشحن · '+i.name)}"></label></div>${orders(i)}</article>`).join('')}</div>`
   :`<div class="wsup-lines">${g.items.map(i=>`<article class="wsup-line pickup ${i.route}"><div class="wsup-line-head"><b>${E(i.name)}</b><small dir="ltr">${E(i.barcode||'بلا باركود')}</small></div>
    <p class="wsup-pickup">${icon(i.route==='direct_peer'?'users-three':'warehouse')}<b>${E(pickupWord(i))}</b>${i.source_captain?.phone?` · <a href="tel:${E(localPhone(i.source_captain.phone))}" dir="ltr">${E(localPhone(i.source_captain.phone))}</a>`:''}<span class="wsup-pick-qty">× ${N(i.waiting)}</span></p>
    ${i.route==='direct_peer'&&i.source_captain?`<p class="wsup-reassign">${icon('info')} أو أسندي الطلب إلى الكابتن ${E(i.source_captain.name)} ليوصله من مخزونه.${canEdit?(i.orders||[]).map(o=>button('إسناد #'+o.order_no+' إلى '+i.source_captain.name,'wsup-assign',o.order_id+':'+i.source_captain.id,'text','arrow-left')).join(''):''}</p>`:''}${orders(i)}</article>`).join('')}</div>`;
- const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE · انتظار المنتجات</span><h2 id="sheet-title">${E(ship?'مسودة مناقلة · '+(g.captain_name||''):'قائمة استلام · '+(g.captain_name||''))}</h2><p>${E(ship?'لمسؤول الشحن':'للكابتن')} · ${N(orderNos(g).length)} طلب</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE · انتظار المنتجات</span><h2 id="sheet-title">${E(ship?'مسودة مناقلة · '+(g.captain_name||''):'قائمة استلام · '+(g.captain_name||''))}</h2><p>${E(ship?'لمسؤول الشحن':'للكابتن')} · ${counted(orderNos(g).length,'طلب')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const notice=done?`<div class="wsup-done" role="status">${icon('check-circle')}<span>أُنشئت مسودة المناقلة. جهّزيها وأرسليها من «مناقلات المستودعات».</span>${button('فتح المناقلة','transfer-view',done,'text','arrow-left')}</div>`:'';
  const actions=`<footer class="sheet-footer wsup-footer">${button('واتساب','wsup-share',key,'secondary','chat-circle')}${button('تحميل PDF','wsup-pdf',key,'secondary','download-simple')}
   ${ship&&canEdit&&!done?`<button type="button" class="button primary" data-action="wsup-create" data-value="${E(key)}" ${busy?'disabled aria-busy="true"':''}>${icon('truck')}<span>${busy?'جارٍ الإنشاء…':'إنشاء المناقلة'}</span></button>`:''}</footer>`;
@@ -108,7 +108,7 @@ export function groupSheet(st,g,canEdit){
 
 // ---- Text and print for the shipping officer or the captain ----
 export function shareText(st,g){
- const ship=g.route==='shipping',d=new Date().toLocaleDateString('ar-SY',{timeZone:'Asia/Damascus'});
+ const ship=g.route==='shipping',d=longDate(Date.now());
  const rows=g.items.map(i=>ship?`• ${i.name}${i.barcode?' ('+i.barcode+')':''}: ${N(shipQty(st,g,i))}`:`• ${i.name}${i.barcode?' ('+i.barcode+')':''} × ${N(i.waiting)} — ${pickupWord(i)}${i.source_captain?.phone?' '+localPhone(i.source_captain.phone):''}`);
  return [ship?'NatureCare · مسودة مناقلة انتظار':'NatureCare · قائمة استلام للكابتن',
   ship?`من: ${g.source_name||'المستودع الرئيسي'}`:'',`إلى: ${g.warehouse_name}`,`الكابتن: ${g.captain_name||'—'}${g.captain_phone?' · '+localPhone(g.captain_phone):''}`,
@@ -118,7 +118,7 @@ export function shareText(st,g){
 export const refOf=g=>'WS-'+String(g.warehouse_id||'').slice(0,8).toUpperCase()+'-'+new Date().toISOString().slice(0,10).replaceAll('-','');
 export function shareLink(st,g){const phone=g.route==='direct'?intl(g.captain_phone):'';return 'https://wa.me/'+phone+'?text='+encodeURIComponent(shareText(st,g));}
 export function printDocument(st,g){
- const ship=g.route==='shipping',when=new Date().toLocaleString('ar-SY',{timeZone:'Asia/Damascus',dateStyle:'long',timeStyle:'short'});
+ const ship=g.route==='shipping',when=longDateTime(Date.now());
  const rows=g.items.map((i,n)=>`<tr><td>${n+1}</td><td><b>${E(i.name)}</b></td><td dir="ltr" class="code">${E(i.barcode||'—')}</td><td class="num">${N(ship?shipQty(st,g,i):i.waiting)}</td>${ship?'':`<td>${E(pickupWord(i))}${i.source_captain?.phone?'<br><span dir="ltr">'+E(localPhone(i.source_captain.phone))+'</span>':''}</td>`}<td>${(i.orders||[]).map(o=>'#'+E(o.order_no)).join('، ')}</td></tr>`).join('');
  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${E((ship?'مناقلة انتظار ':'قائمة استلام ')+(g.captain_name||'')+' '+refOf(g))}</title>
  <style>@font-face{font-family:NCArabic;src:url(/console-assets/arabic-regular.ttf)}@font-face{font-family:NCArabic;font-weight:700;src:url(/console-assets/arabic-bold.ttf)}
