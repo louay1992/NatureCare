@@ -9,6 +9,7 @@
 // Desktop: visible filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES).
 import {escapeHTML as E,number as N,money as M,date,counted,percent} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
+import {onPhone,phoneTools,phoneFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {dayText} from './console-incentive-settings.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
@@ -50,19 +51,15 @@ function filters(st,res){
  const sel=(field,label,options,value,blank)=>`<label class="creq-filter"><span>${E(label)}</span><select data-inc-field="${field}">${blank?`<option value="">${E(blank)}</option>`:''}${options.map(([k,l])=>`<option value="${E(k)}"${k===value?' selected':''}>${E(l)}</option>`).join('')}</select></label>`;
  const fields=sel('status','الحالة',STATUS_FILTERS,st.status)+sel('province','المحافظة',provinces,st.province,'كل المحافظات');
  const active=[st.status,st.province].filter(Boolean).length;
- return `<div class="creq-filters-inline">${fields}</div>
-  <details class="popover end creq-filter-sheet" data-popover="inc-filters"><summary>${icon('faders')}<span>فلاتر</span>${active?`<b class="ops-count">${N(active)}</b>`:''}</summary>
-   <div class="popover-panel"><div class="popover-sheet-head"><b>الفلاتر</b><button type="button" class="button text" data-action="popover-close">تم</button></div>
-   <div class="creq-filter-grid">${fields}</div>${active?`<div class="popover-foot">${button('مسح الفلاتر','inc-clear','','text','x')}</div>`:''}</div></details>`;
+ if(onPhone())return phoneFilters('inc-filters',fields,{active,clear:button('مسح الفلاتر','inc-clear','','text','x'),count:res?counted(res.total,'دورة'):''});
+ return `<div class="creq-filters-inline">${fields}</div>`;
 }
 function cards(rows){
- return `<div class="record-cards inc-cards" role="list" aria-label="حوافز الكباتن">${rows.map((r,i)=>`<button type="button" role="listitem" class="record-card inc-card" style="--i:${Math.min(i,8)}" data-action="inc-open" data-value="${E(r.cycle?.id)}" data-inc-row="${E(r.cycle?.id)}" aria-label="${E(r.name+' · '+(r.tier?'الباقة '+tierName(r.tier):UNCLASSIFIED)+' · '+percent(r.ratio_display))}">
-  <span class="record-card-top"><span class="record-card-title">${E(r.name||'—')}</span>${stateBadge(r.state)}</span>
-  <span class="inc-card-main"><span class="inc-medal ${E(r.tier?.key||'none')}" aria-hidden="true">${E(r.tier?tierName(r.tier).slice(2,3):'—')}</span><span><b class="inc-ratio">${ratioText(r)}</b><span class="record-card-meta">${tierBadge(r)}${r.province?' · '+E(r.province):''}</span></span></span>
-  <span class="inc-card-cycle">${icon('calendar-blank')}<span>${r.state==='open'?'حتى '+E(dayText(r.cycle?.ends_at)):'انتهت '+E(dayText(r.cycle?.ends_at))}</span></span>
-  ${r.needs_review||r.objections?`<span class="creq-card-reason">${icon('warning-circle')}<span>${counted(r.needs_review||0,'طلب')} بلا تصنيف · ${counted(r.objections||0,'اعتراض')}</span></span>`:''}
-  <span class="record-card-foot"><b class="amount">${E(M(amountOf(r),r.currency))}</b><small>${payLine(r)}</small></span>
- </button>`).join('')}</div>`;
+ return phoneCards(rows.map(r=>phoneCard({cls:'inc-card',action:'inc-open',value:r.cycle?.id,attrs:`data-inc-row="${E(r.cycle?.id)}"`,label:r.name+' · '+(r.tier?'الباقة '+tierName(r.tier):UNCLASSIFIED)+' · '+percent(r.ratio_display),
+  title:r.name||'—',tag:stateBadge(r.state),lines:[{html:`${ratioText(r)} · ${E(r.tier?'الباقة '+tierName(r.tier):r.state_reason==='no_orders'?'لا طلبات محتسبة':UNCLASSIFIED)}`},
+   // What waits for a decision takes the place of the dates.
+   !(r.needs_review||r.objections)?`${r.state==='open'?'حتى ':'انتهت '}${dayText(r.cycle?.ends_at)}${r.province?' · '+r.province:''}`:{html:`<span class="creq-pending-tag">${icon('warning-circle')}${[r.needs_review?counted(r.needs_review,'طلب')+' بلا تصنيف':'',r.objections?counted(r.objections,'اعتراض'):''].filter(Boolean).join(' · ')}</span>`}],
+  amount:E(M(amountOf(r),r.currency)),side:r.per_order>0||r.bonus>0?N(r.per_order)+' للطلب'+(r.bonus>0?' + '+N(r.bonus):''):''})),'حوافز الكباتن');
 }
 function table(rows){
  return `<div class="table-scroll"><table class="ops-table inc-table"><thead><tr><th>الكابتن</th><th>الدورة</th><th>النسبة</th><th>الباقة</th><th>الحافز</th><th>المبلغ</th><th>المراجعة</th><th>الحالة</th></tr></thead>
@@ -85,8 +82,9 @@ export function incentivesPage(s){
   :st.loading&&!res?`<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ حساب حوافز الكباتن…</span></div>`:'';
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!(st.q||st.status||st.province),clear:clearButton('inc-clear'),off:'تبدأ دورة الكابتن عند تفعيل حوافزه، وتمتد شهرًا من لحظة التفعيل.',on:button('إعدادات حوافز التوصيل','route','incentive-settings','primary','sliders-horizontal')}):'';
- return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${panelHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة). طلبات الشحن خارج الحساب.',`<div class="button-row">${button('الإعدادات والتفعيل','route','incentive-settings','secondary','sliders-horizontal')}${button('تحديث','inc-refresh','','secondary','arrows-clockwise')}</div>`)}
-  <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>
+ return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">دورات الحوافز</h2>${phoneTools(phoneSearch('data-inc-search',st.q,'البحث باسم الكابتن أو رقمه'),filters(st,res),button('الإعدادات والتفعيل','route','incentive-settings','icon-button','gear-six'))}`
+  :`${panelHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة). طلبات الشحن خارج الحساب.',`<div class="button-row">${button('الإعدادات والتفعيل','route','incentive-settings','secondary','sliders-horizontal')}${button('تحديث','inc-refresh','','secondary','arrows-clockwise')}</div>`)}
+  <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>`}
   ${status}${list}</section>`;
 }
 

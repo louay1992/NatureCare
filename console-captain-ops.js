@@ -3,6 +3,7 @@
 // its lists and record the administration's answers.
 import {escapeHTML as E,number as N,money as M,date,clock,dayKey,ago,change,counted} from './console-model.js';
 import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
+import {onPhone,phoneTools,phoneFilters,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
 
@@ -51,6 +52,10 @@ const pager=(slice,action)=>{
   <button class="button secondary" type="button" data-action="${action}" data-value="prev"${slice.offset<=0?' disabled':''}>السابق</button>
   <button class="button secondary" type="button" data-action="${action}" data-value="next"${rows<OPS_PAGE?' disabled':''}>التالي</button></div></div>`;
 };
+// The head of these lists: on a phone the page's own bar says the title, and the tabs share their row with what else there is.
+const opsHead=(title,caption,tabRow,more='',extra='')=>onPhone()?`<h2 class="sr-only">${E(title)}</h2>${phoneTools(tabRow,more,button('تحديث','ops-refresh','','icon-button','arrows-clockwise'))}`
+ :`${panelHead(title,caption,button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
+  <div class="toolbar">${tabRow}${extra}</div>`;
 const status=(slice,what)=>slice.error?`<div class="inventory-status" role="alert"><p>${E(slice.error)}</p>${button('إعادة المحاولة','ops-refresh')}</div>`
  :slice.loading?`<p class="padded" role="status" aria-live="polite">جارٍ تحميل ${E(what)}…</p>`:'';
 const ops=s=>s.captainOps||blankCaptainOps();
@@ -75,12 +80,11 @@ function followupFlags(f){
 // Phones: one card per follow-up; the whole card opens its record full screen.
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 function followupCards(rows){
- return `<div class="record-cards" role="list" aria-label="المتابعات">${rows.map(f=>`<button type="button" role="listitem" class="record-card" data-action="ops-followup" data-value="${E(f.id)}" data-ops-followup="${E(f.id)}" aria-label="${E('متابعة الطلب #'+f.order_no+' · '+(f.customer||''))}">
-  <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(f.order_no)}</bdi>${f.kind==='postpone'?confirmedBadge(f):badge('تذكير اتصال','blue')}</span>
-  <span class="record-card-title">${E(f.customer||'—')}</span>
-  <span class="record-card-meta">${E([f.area,f.province].filter(Boolean).join('، ')||'—')} · ${E(f.captain||'بلا كابتن')}</span>
-  <span class="record-card-foot"><span>${f.kind==='postpone'?E(deliveryWindow(f.deliver_from,f.deliver_to)):E(date(f.due_at))}</span>${f.kind==='postpone'&&f.postpone_count>1?`<small>${counted(f.postpone_count,'مرة','',{of:'تأجيل'})}</small>`:''}${followupFlags(f)==='—'?'':`<span class="record-card-flags">${followupFlags(f)}</span>`}</span>
- </button>`).join('')}</div>`;
+ return phoneCards(rows.map(f=>phoneCard({action:'ops-followup',value:f.id,attrs:`data-ops-followup="${E(f.id)}"`,label:'متابعة الطلب #'+f.order_no+' · '+(f.customer||''),
+  title:f.customer||'—',tag:f.kind==='postpone'?confirmedBadge(f):badge('تذكير اتصال','blue'),
+  lines:[{html:`<bdi dir="ltr">#${E(f.order_no)}</bdi> · ${E([f.area,f.province].filter(Boolean).join('، ')||'—')} · ${E(f.captain||'بلا كابتن')}`},
+   (f.kind==='postpone'?deliveryWindow(f.deliver_from,f.deliver_to):date(f.due_at))+(f.kind==='postpone'&&f.postpone_count>1?' · '+counted(f.postpone_count,'مرة','',{of:'تأجيل'}):'')],
+  flags:followupFlags(f)==='—'?'':`<span class="record-card-flags">${followupFlags(f)}</span>`})),'المتابعات');
 }
 export function followupsPage(s){
  const st=ops(s).followups,res=st.result,rows=res?.rows||[];
@@ -94,8 +98,7 @@ export function followupsPage(s){
    <td>${E(date(f.due_at))}</td>
    <td>${f.kind==='postpone'?`<b>${N(f.postpone_count||0)}</b>`:'—'}</td><td>${followupFlags(f)}</td></tr>`).join('')}</tbody></table></div>`}${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا متابعات هنا','تظهر هنا الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن.','','','calendar-blank'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
-  <div class="toolbar">${tabs('أقسام المتابعة',FOLLOWUP_TABS,st.filter,res?.counts||null,'ops-tab')}</div>
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',tabs('أقسام المتابعة',FOLLOWUP_TABS,st.filter,res?.counts||null,'ops-tab'))}
   ${status(st,'المتابعات')}${table}</section>`;
 }
 function eventText(v){
@@ -133,16 +136,19 @@ export function followupSheet(f){
 // ---- Decision requests ----
 export function decisionsPage(s){
  const st=ops(s).decisions,res=st.result,rows=res?.rows||[];
- const list=rows.length?`<div class="list">${rows.map(d=>{const [label,tone]=DECISION_STATES[d.status]||['—','gray'];return `<article class="list-row ops-decision" data-ops-decision="${E(d.id)}">
+ const reply=d=>d.status==='closed'?'التفاصيل':d.status==='answered'?'رد جديد':'الرد على الطلب';
+ const list=rows.length&&onPhone()?phoneCards(rows.map(d=>phoneCard({action:'ops-decision',value:d.id,attrs:`data-ops-decision="${E(d.id)}"`,title:`طلب #${d.order_no} · ${DECISION_REASONS[d.reason]||d.reason}`,
+   tag:badge(...(DECISION_STATES[d.status]||['—','gray'])),lines:[['الكابتن '+(d.captain||'—'),d.customer?'الزبون '+d.customer:''].filter(Boolean).join(' · '),d.note&&{short:d.note},d.answer&&{short:'رد الإدارة: '+d.answer}],
+   side:E(date(d.created_at)),flags:`<span class="pl-card-go">${reply(d)}</span>`})),'طلبات القرار')+pager(st,'ops-page')
+  :rows.length?`<div class="list">${rows.map(d=>{const [label,tone]=DECISION_STATES[d.status]||['—','gray'];return `<article class="list-row ops-decision" data-ops-decision="${E(d.id)}">
   <span class="round-icon ${tone}">${icon('note-pencil')}</span>
   <div class="grow"><h3>طلب <bdi dir="ltr">#${E(d.order_no)}</bdi> · ${E(DECISION_REASONS[d.reason]||d.reason)} ${badge(label,tone)}</h3>
    <p>${E(['الكابتن '+(d.captain||'—'),d.customer?'الزبون '+d.customer:'',date(d.created_at)].filter(Boolean).join(' · '))}</p>
    ${d.note?`<p class="ops-note">${E(d.note)}</p>`:''}
    ${d.answer?`<p class="ops-answer"><b>رد الإدارة:</b> ${E(d.answer)}${d.answered_by?' · '+E(d.answered_by):''}${d.answered_at?' · '+E(date(d.answered_at)):''}</p>`:''}</div>
-  ${button(d.status==='closed'?'التفاصيل':d.status==='answered'?'رد جديد':'الرد على الطلب','ops-decision',d.id,d.status==='open'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
+  ${button(reply(d),'ops-decision',d.id,d.status==='open'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا طلبات قرار هنا','يرسل الكابتن طلب قرار عندما يحتاج رأي الإدارة في طلب قيد التوصيل.','','','note-pencil'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
-  <div class="toolbar">${tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:null,'ops-tab')}</div>
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:null,'ops-tab'))}
   ${status(st,'الطلبات')}${list}</section>`;
 }
 export function decisionSheet(d){
@@ -167,18 +173,21 @@ export function decisionSheet(d){
 const ROUND_NOTE='تأكيد المراجعة يسجّل أن الإدارة راجعت ملخص الجولة فقط، ولا يستلم نقدًا ولا بضاعة. تُستلم الدفعات من «التحصيل والحسابات»، والطرود المرتجعة عبر مسار المرتجعات والمستودع.';
 export function roundsPage(s){
  const st=ops(s).rounds,res=st.result,rows=res?.rows||[],captains=s.data?.captains||[];
+ const captain=`<label class="filter-control"><span class="sr-only">الكابتن</span><select data-ops-field="captain" aria-label="الكابتن"><option value="">كل الكباتن</option>${captains.map(c=>`<option value="${E(c.id)}"${c.id===st.captain?' selected':''}>${E(c.name)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
  const counts=res&&Number.isFinite(Number(res.open))?{submitted:res.open}:null;
- const list=rows.length?`<div class="list">${rows.map(r=>{const [label,tone]=ROUND_STATES[r.status]||['—','gray'],sn=r.snapshot||{},m=sn.money||{};return `<article class="list-row ops-round">
+ const list=rows.length&&onPhone()?phoneCards(rows.map(r=>{const sn=r.snapshot||{},m=sn.money||{};return phoneCard({action:'ops-round',value:r.id,attrs:`data-ops-round="${E(r.id)}"`,title:`الجولة #${r.round_no} · ${r.captain||'—'}`,
+   tag:badge(...(ROUND_STATES[r.status]||['—','gray'])),lines:[deliveryWindow(r.period_from,r.period_to),`المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}`],
+   amount:E(M(m.closing??0,sn.currency||'ل.س')),side:'العهدة عند الإقفال'});}),'جولات الكباتن')+pager(st,'ops-page')
+  :rows.length?`<div class="list">${rows.map(r=>{const [label,tone]=ROUND_STATES[r.status]||['—','gray'],sn=r.snapshot||{},m=sn.money||{};return `<article class="list-row ops-round">
   <span class="round-icon ${tone}">${icon('check-circle')}</span>
   <div class="grow"><h3>الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'—')} ${badge(label,tone)}</h3>
    <p>${E(deliveryWindow(r.period_from,r.period_to))} · المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}</p></div>
   <div class="ops-amount"><small>رصيد العهدة عند الإقفال</small><strong class="amount">${E(M(m.closing??0,sn.currency||'ل.س'))}</strong></div>
   ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا جولات هنا','يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.','','','check-circle'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
-  <div class="toolbar">${tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab')}
-   <label class="filter-control"><span class="sr-only">الكابتن</span><select data-ops-field="captain" aria-label="الكابتن"><option value="">كل الكباتن</option>${captains.map(c=>`<option value="${E(c.id)}"${c.id===st.captain?' selected':''}>${E(c.name)}</option>`).join('')}</select>${icon('caret-down')}</label></div>
-  <p class="info-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab'),
+   onPhone()?phoneFilters('round-filters',captain,{active:st.captain?1:0}):'',captain)}
+  ${onPhone()?foldNote(ROUND_NOTE):`<p class="info-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>`}
   ${status(st,'الجولات')}${list}</section>`;
 }
 // Which captain app build each captain's devices run (captain_report_app, from 3.7.0). A device is behind when its
@@ -198,7 +207,12 @@ export function versionsPage(s){
   return `<li class="ops-device"><b><bdi dir="ltr">${E(d.app_version)}</bdi></b> ${badge(CHANNELS[d.channel]||d.channel,d.channel==='production'?(old?'amber':'green'):'blue')}
    <span>${E([d.model,d.platform==='android'&&d.os_version?'Android '+d.os_version:d.os_version].filter(Boolean).join(' · ')||'جهاز')}</span>
    <span class="muted">آخر فتح ${E(date(d.last_seen_at))}</span></li>`;};
- const list=shown.length?`<div class="list">${shown.map(c=>{const state=versionState(c,latest);
+ // One line for each device: its version, its channel, what it is and when it was last seen.
+ const deviceLine=d=>({html:`<b><bdi dir="ltr">${E(d.app_version)}</bdi></b> · ${d.channel==='production'?'':E(CHANNELS[d.channel]||d.channel)+' · '}<bdi>${E(d.model||'جهاز')}</bdi>${d.os_version?` · <bdi>${E((d.platform==='android'?'Android ':'')+d.os_version)}</bdi>`:''} · آخر فتح ${E(date(d.last_seen_at))}`});
+ const list=shown.length&&onPhone()?phoneCards(shown.map(c=>{const state=versionState(c,latest);return phoneCard({attrs:`data-version-captain="${E(c.captain_id)}"`,title:c.name,
+   tag:state==='behind'?badge('يحتاج تحديثًا','amber'):state==='silent'?badge('لم يُبلّغ بعد','gray'):badge('محدّث','green'),lines:c.devices.length?c.devices.map(deviceLine):['لم يفتح الكابتن إصدارًا يُبلّغ عن نفسه بعد (3.7.0 أو أحدث).'],
+   flags:c.active?'':badge('موقوف','gray')});}),'إصدارات الكباتن')
+  :shown.length?`<div class="list">${shown.map(c=>{const state=versionState(c,latest);
   const [label,tone]=state==='behind'?['يحتاج تحديثًا','amber']:state==='silent'?['لم يُبلّغ بعد','gray']:['محدّث','green'];
   return `<article class="list-row ops-version" data-version-captain="${E(c.captain_id)}">
    <span class="round-icon ${tone}">${icon(state==='current'?'check-circle':state==='behind'?'download-simple':'circle')}</span>
@@ -206,8 +220,7 @@ export function versionsPage(s){
     ${c.devices.length?`<ul class="ops-devices">${c.devices.map(device).join('')}</ul>`:'<p>لم يفتح الكابتن إصدارًا يُبلّغ عن نفسه بعد (3.7.0 أو أحدث).</p>'}</div></article>`;}).join('')}</div>`
   :st.result&&!st.loading&&!st.error?empty(st.filter==='all'?'لا كباتن بعد':'لا كباتن هنا','يظهر كل كابتن مع أجهزته وإصدار التطبيق على كل جهاز.','','','download-simple'):'';
  const head=latest?`آخر إصدار منشور: ${st.latest.versionName}. يُعدّ الجهاز متأخرًا إذا كان إصداره الرسمي أقدم منه.`:'يُبلّغ التطبيق عن إصداره عند فتحه وعند العودة إليه.';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('إصدارات تطبيق الكابتن',head,button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
-  <div class="toolbar">${tabs('أقسام الإصدارات',VERSION_TABS,st.filter,counts,'ops-tab')}</div>
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('إصدارات تطبيق الكابتن',head,tabs('أقسام الإصدارات',VERSION_TABS,st.filter,counts,'ops-tab'))}${onPhone()&&latest?foldNote(head):''}
   ${status(st,'الإصدارات')}${list}</section>`;
 }
 

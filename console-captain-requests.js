@@ -7,6 +7,7 @@
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
 import {escapeHTML as E,number as N,money as M,date,ago,counted} from './console-model.js';
 import {icon,button,badge,panelHead,attentionRow,noRows,clearButton} from './console-views.js';
+import {onPhone,phoneTools,phoneFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
 
@@ -36,20 +37,14 @@ function filters(st,captains){
  const active=[st.kind,st.method,st.captain].filter(Boolean).length;
  const fields=select('kind','النوع',Object.entries(KINDS),st.kind)+select('method','طريقة الدفع',Object.entries(METHODS),st.method)
   +select('captain','الكابتن',(captains||[]).map(c=>[c.id,c.name]),st.captain);
- // Desktop shows the fields in the toolbar; phones open the same fields in a bottom sheet.
- return `<div class="creq-filters-inline">${fields}</div>
-  <details class="popover end creq-filter-sheet" data-popover="creq-filters"><summary>${icon('faders')}<span>فلاتر</span>${active?`<b class="ops-count">${N(active)}</b>`:''}</summary>
-   <div class="popover-panel"><div class="popover-sheet-head"><b>فلاتر الطلبات</b><button type="button" class="button text" data-action="popover-close">تم</button></div>
-   <div class="creq-filter-grid">${fields}</div>${active?`<div class="popover-foot">${button('مسح الفلاتر','creq-clear','','text','x')}</div>`:''}</div></details>`;
+ // Desktop shows the fields in the toolbar; phones open the same fields in the sheet of every list.
+ if(onPhone())return phoneFilters('creq-filters',fields,{active,clear:button('مسح الفلاتر','creq-clear','','text','x')});
+ return `<div class="creq-filters-inline">${fields}</div>`;
 }
 function cards(rows){
- return `<div class="record-cards creq-cards" role="list" aria-label="طلبات الدفعات والمصاريف">${rows.map((r,i)=>`<button type="button" role="listitem" class="record-card creq-card" style="--i:${Math.min(i,8)}" data-action="creq-open" data-value="${E(r.id)}" data-creq-row="${E(r.id)}" aria-label="${E('طلب #'+r.request_no+' · '+r.captain+' · '+how(r)+' · '+M(r.amount))}">
-  <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(r.request_no)}</bdi>${stateBadge(r)}</span>
-  <span class="creq-card-main"><span class="creq-kind ${E(r.kind)}">${icon(KIND_ICON[r.kind])}</span><span><span class="record-card-title">${E(r.captain||'—')}</span><span class="record-card-meta">${E(how(r))}${r.proof?' · '+icon('image')+' مرفق':''}</span></span></span>
-  ${r.note?`<span class="creq-card-note">${E(r.note)}</span>`:''}
-  ${r.status==='rejected'&&r.reason?`<span class="creq-card-reason">${icon('warning-circle')}<span>${E(r.reason)}</span></span>`:''}
-  <span class="record-card-foot"><b class="amount creq-amount">${E(M(r.amount))}</b><small>${E(r.status==='pending'?ago(r.created_at):date(r.decided_at||r.created_at))}</small></span>
- </button>`).join('')}</div>`;
+ return phoneCards(rows.map(r=>phoneCard({cls:'creq-card',action:'creq-open',value:r.id,attrs:`data-creq-row="${E(r.id)}"`,label:'طلب #'+r.request_no+' · '+r.captain+' · '+how(r)+' · '+M(r.amount),
+  title:r.captain||'—',tag:stateBadge(r),lines:[{html:`<bdi dir="ltr">#${E(r.request_no)}</bdi> · ${E(how(r))}${r.proof?' · مرفق':''}`},r.note&&{short:r.note},r.status==='rejected'&&r.reason&&{short:'سبب الرفض: '+r.reason}],
+  amount:E(M(r.amount)),side:E(r.status==='pending'?ago(r.created_at):date(r.decided_at||r.created_at))})),'طلبات الدفعات والمصاريف');
 }
 function table(rows){
  return `<div class="table-scroll"><table class="ops-table creq-table"><thead><tr><th>الطلب</th><th>الكابتن</th><th>النوع</th><th>المبلغ</th><th>الملاحظة</th><th>الوقت</th><th>الحالة</th></tr></thead>
@@ -80,8 +75,9 @@ export function captainRequestsPage(s){
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!filtered,clear:clearButton('creq-clear'),title:st.status==='pending'?'لا شيء ينتظر التأكيد':'لا طلبات في هذه الحالة بعد',
    text:'يسجّل الكابتن من تطبيقه ما دفعه للشركة أو ما صرفه للعمل، فيصل هنا للاعتماد أو الرفض.',icon:'check-circle'}):'';
- return `${hero}<section class="panel ops-panel creq-panel" aria-busy="${!!st.loading}">${panelHead('طلبات الكباتن','الأقدم أولًا. الاعتماد يخصم المبلغ من رصيد الكابتن، والرفض يصله مع السبب.',button('تحديث','creq-refresh','','secondary','arrows-clockwise'))}
-  <div class="toolbar creq-toolbar">${tabs(st,res?.counts)}<div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-creq-search aria-label="البحث باسم الكابتن أو رقم الطلب أو الملاحظة" placeholder="الكابتن، رقم الطلب، الملاحظة…" value="${E(st.q)}"></label>${filters(st,res?.captains)}</div></div>
+ return `${hero}<section class="panel ops-panel creq-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">طلبات الكباتن</h2>${phoneTools(tabs(st,res?.counts))}${phoneTools(phoneSearch('data-creq-search',st.q,'البحث باسم الكابتن أو رقم الطلب أو الملاحظة'),filters(st,res?.captains),button('تحديث','creq-refresh','','icon-button','arrows-clockwise'))}`
+  :`${panelHead('طلبات الكباتن','الأقدم أولًا. الاعتماد يخصم المبلغ من رصيد الكابتن، والرفض يصله مع السبب.',button('تحديث','creq-refresh','','secondary','arrows-clockwise'))}
+  <div class="toolbar creq-toolbar">${tabs(st,res?.counts)}<div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-creq-search aria-label="البحث باسم الكابتن أو رقم الطلب أو الملاحظة" placeholder="الكابتن، رقم الطلب، الملاحظة…" value="${E(st.q)}"></label>${filters(st,res?.captains)}</div></div>`}
   ${status}${list}</section>`;
 }
 

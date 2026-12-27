@@ -64,7 +64,7 @@
  .pl-card-open :is(.pl-card-actions,.record-card-foot) .button{position:relative}
  html[data-nc-style] :is(#main,#exchange-desk) .pl-card .record-card-foot .button{min-height:44px;margin-block:-9px;padding-inline:6px}
  .pl-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
- .pl-card-actions .button{min-height:44px;flex:1 1 auto}
+ html[data-nc-style] #main .pl-card-actions .button{min-height:44px;flex:1 1 auto;padding-inline:8px;font-size:14px}
 
  .pl-facts{display:grid;gap:6px;margin:0}
  .pl-facts>div{display:grid;grid-template-columns:minmax(6rem,auto) minmax(0,1fr);gap:12px;align-items:baseline}
@@ -117,6 +117,31 @@
  html[data-nc-style] #main .warehouse-counts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:13px}
  html[data-nc-style] #main .warehouse-counts>span{display:inline-flex;align-items:baseline;gap:6px;padding:0;border:0;background:none}
  html[data-nc-style] #main .inventory-tabs{margin-bottom:8px}
+
+ /* Tabs beside a list's own tools: one row that slides, with the refresh or the filters at its end. */
+ html[data-nc-style] #main .pl-tools>.segmented{flex:1 1 0;min-width:0;display:flex;flex-wrap:nowrap;gap:6px;margin:0;padding:0;border:0;overflow-x:auto;scrollbar-width:none}
+ .pl-tools>.segmented::-webkit-scrollbar{display:none}
+ html[data-nc-style] #main .pl-tools>.segmented>.button{flex:0 0 auto;min-height:44px;padding-inline:10px;white-space:nowrap;max-inline-size:none}
+ .pl-tools+.pl-tools{padding-top:0}
+ .pl-tools>.icon-button~.icon-button{margin-inline-start:0}
+ .pl-note{padding-inline:14px}
+ .pl-card-go{margin-inline-start:auto;color:var(--nc-accent);font-weight:600}
+ .pl-card .record-card-flags{width:auto}
+ /* The figures of captain requests and incentives, as the strip of every list. */
+ html[data-nc-style] #main :is(.creq-hero,.inc-hero){display:flex;gap:8px;margin-bottom:8px;overflow-x:auto;scrollbar-width:none}
+ :is(.creq-hero,.inc-hero)::-webkit-scrollbar{display:none}
+ html[data-nc-style] #main .creq-stat{flex:1 0 auto;max-width:86%;gap:0;padding:7px 14px;border-radius:12px;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch}
+ html[data-nc-style] #main .creq-stat strong{font-size:16px;line-height:1.6;white-space:nowrap}
+ html[data-nc-style] #main .creq-stat>span{flex-basis:auto;font-size:12px;white-space:nowrap}
+ .creq-stat>span .icon,html[data-nc-style] #main .creq-stat>small{display:none}
+ html[data-nc-style] #main .inc-tier-strip{flex-wrap:nowrap;gap:10px;margin:0}
+ html[data-nc-style] #main .inc-tier{display:inline-flex;flex-direction:row;align-items:center;min-width:0;gap:4px;padding:0;border:0;background:none;font-size:13px;line-height:1.9}
+ .inc-tier i{width:10px;height:10px}
+ html[data-nc-style] #main .inc-tier :is(b,small){font-size:14px;white-space:nowrap}
+ .inc-hero .creq-stat:nth-child(2){order:1}
+ html[data-nc-style] #main .team-tabs{display:flex;flex-wrap:nowrap;gap:6px;margin-bottom:8px;overflow-x:auto;scrollbar-width:none}
+ .team-tabs::-webkit-scrollbar{display:none}
+ html[data-nc-style] #main .team-tabs .team-chip{flex:0 0 auto;white-space:nowrap;width:auto;padding-inline:12px}
 
  /* Telecom: the account on one row, its balance as a line that unfolds, the figures and the tabs as rows that slide. */
  html[data-nc-style] #main .tc-head.is-phone{flex-wrap:nowrap;gap:8px;padding:0 0 8px}

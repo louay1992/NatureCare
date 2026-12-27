@@ -36,12 +36,14 @@ export function phoneCard({open='',cls='',action='',value='',attrs='',label='',t
   ${lines.filter(Boolean).map(line=>`<span class="record-card-meta${line.short?' is-short':''}">${line.html??E(line.short??line)}</span>`).join('')}
   ${amount||side||flags||more?`<span class="record-card-foot">${amount?`<b class="amount">${amount}</b>`:''}${side?`<small>${side}</small>`:''}${flags}${more?`<span class="pl-card-more">التفاصيل${icon('caret-down')}</span>`:''}</span>`:''}`;
  if(open)return `<button type="button" class="record-card pl-card ${cls}" ${open}>${inside}</button>`;
- if(more)return `<details class="record-card pl-card" ${attrs}><summary>${inside}</summary><div class="pl-card-body">${more}</div></details>`;
+ if(more)return `<details class="record-card pl-card ${cls}" ${attrs}><summary>${inside}</summary><div class="pl-card-body">${more}</div></details>`;
  const actions=foot?`<span class="pl-card-actions">${foot}</span>`:'';
- if(action&&foot)return `<article class="record-card pl-card pl-card-open" ${attrs}><button type="button" class="pl-card-hit" data-action="${E(action)}" data-value="${E(value)}" aria-label="${E(label||title)}"></button>${inside}${actions}</article>`;
- if(action)return `<button type="button" class="record-card pl-card" data-action="${E(action)}" data-value="${E(value)}"${label?` aria-label="${E(label)}"`:''} ${attrs}>${inside}</button>`;
- return `<article class="record-card pl-card" ${attrs}>${inside}${actions}</article>`;
+ if(action&&foot)return `<article class="record-card pl-card pl-card-open ${cls}" ${attrs}><button type="button" class="pl-card-hit" data-action="${E(action)}" data-value="${E(value)}" aria-label="${E(label||title)}"></button>${inside}${actions}</article>`;
+ if(action)return `<button type="button" class="record-card pl-card ${cls}" data-action="${E(action)}" data-value="${E(value)}"${label?` aria-label="${E(label)}"`:''} ${attrs}>${inside}</button>`;
+ return `<article class="record-card pl-card ${cls}" ${attrs}>${inside}${actions}</article>`;
 }
+// A caution that stands above a list: one line that unfolds.
+export const foldNote=text=>`<details class="page-about pl-note"><summary><span>${E(text)}</span>${icon('caret-down')}</summary></details>`;
 // The figures above a list, as one row that slides: [label, value, detail].
 export const phoneStrip=items=>`<section class="pl-strip">${items.map(([label,value,detail=''])=>`<article class="panel"><small>${E(label)}</small><strong>${E(value)}</strong>${detail?`<small>${E(detail)}</small>`:''}</article>`).join('')}</section>`;
 // The head of a list whose section already carries its name: on a phone a reader hears it, and the space goes to records.
