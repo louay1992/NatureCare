@@ -29,7 +29,7 @@ function setup(jwk){
    if(name==='commerce_admin_data')return answer({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}})
    if(name==='owner_backup_dashboard')return answer(window.broken?null:{summary:{verified:1,bytes:base.size_bytes,latest:now,missing:1},
     plan:{every_hours:24,at_minute:300,next_due:now,revision:0},worker:{last_seen_at:now,last_success_at:now},transport_key:{id:'transport',jwk},
-    checked_at:now,pending:1,page_size:20,total:2,rows:args.p_tab==='files'?files:jobs})
+    checked_at:now,pending:1,page_size:20,...(window.olderSearch&&/[٠-٩]/.test(args.p_query)?{total:0,rows:[]}:{total:2,rows:args.p_tab==='files'?files:jobs})})
    if(name.startsWith('owner_'))return answer({id:'job'})
    return answer([])
   }
@@ -71,7 +71,15 @@ function setup(jwk){
   await act('previous');await submit();await waitWrite('previous')
   await act('files')
   await p.fill('.bc input[type=search]','٢٠٢٦')
+  // The server reads the digits as they were typed; an older one that finds nothing is asked once more in Latin digits.
+  const asked=()=>p.evaluate(()=>window.calls.filter(c=>c.args?.p_query).map(c=>c.args.p_query))
+  await p.waitForFunction(()=>window.calls.some(c=>c.args?.p_query==='٢٠٢٦'))
+  await p.locator('.bc-results [data-bc=detail]').first().waitFor();assert.deepEqual(await asked(),['٢٠٢٦'])
+  await act('clear');await p.evaluate(()=>{window.olderSearch=true;window.calls=[]})
+  await p.fill('.bc input[type=search]','٢٠٢٦')
   await p.waitForFunction(()=>window.calls.some(c=>c.args?.p_query==='2026'))
+  await p.locator('.bc-results [data-bc=detail]').first().waitFor();assert.deepEqual(await asked(),['٢٠٢٦','2026'])
+  await p.evaluate(()=>{window.olderSearch=false})
   await act('clear')
   await act('detail');await act('history')
   await p.waitForFunction(()=>window.calls.some(c=>c.args?.p_file?.startsWith('naturecare-production')))
