@@ -3847,14 +3847,14 @@ async function recheckAccess(){
  try{return await verifyAccess();}
  catch(e){
   if(noAnswer(e)&&!authGate.blocked)return false;
-  clean();loginView(arabicError(e,'تعذر التحقق من الجلسة.'));return false;
+  clean();newOrders.forget();loginView(arabicError(e,'تعذر التحقق من الجلسة.'));return false;
  }
 }
 window.addEventListener('focus',()=>void access.again());
 // The browser itself says the line is cut: the next request waits for a fresh check, however short the cut was.
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
-setInterval(()=>{if(!document.hidden&&!busy)void access.again();},60000);
+setInterval(()=>{newOrders.sweep();if(!document.hidden&&!busy)void access.again();},60000);
 watchTabs();watchRailTips();watchDropZones();watchDigits();watchInvalid();watchViewport();
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 matchMedia('(max-width:760px)').addEventListener('change',()=>render());

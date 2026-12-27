@@ -48,6 +48,12 @@ withConsole(async open=>{
   assert.deepEqual(second.postDataJSON(),sent[0],name+'the same request, so the server never makes it twice');
   await settle();assert.equal(await kept(),null,name+'a created order leaves no draft');
 
+  // ---- half a day later, with the console still open ----
+  await page.evaluate(()=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();});await start();await write();
+  await page.evaluate(()=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();});await page.clock.fastForward(11*3600e3);await settle();
+  assert.ok(await kept(),name+'before its age it stays');
+  await page.clock.fastForward(2*3600e3);await settle();assert.equal(await kept(),null,name+'past its age it is erased from the device by itself');
+
   // ---- another account, and sign-out ----
   await page.evaluate(()=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();});await start();await write();
   await page.evaluate(()=>{document.activeElement.blur();const x=JSON.parse(localStorage.getItem('naturecare-new-order'));localStorage.setItem('naturecare-new-order',JSON.stringify({...x,user:'someone-else'}));});
@@ -59,5 +65,11 @@ withConsole(async open=>{
   assert.equal(await kept(),null,name+'sign-out erases it');
   assert.deepEqual(faults,[]);await context.close();
  }
+ // ---- the account is refused while the console is open: the login page, and no customer's data behind it ----
+ {const {page,mode,settle,context}=await open(),kept=()=>page.evaluate(()=>localStorage.getItem('naturecare-new-order'));
+  await page.evaluate(()=>{location.hash='orders';});await settle();await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();
+  await page.locator('#order-create [name=name]').fill('سمر الحلبي');assert.ok(await kept());
+  mode.answers.my_access={role:'none',perms:[]};await page.evaluate(()=>dispatchEvent(new Event('focus')));await settle();
+  await page.locator('.login-page').waitFor();assert.equal(await kept(),null,'a refusal erases it');await context.close();}
  console.log('console order draft browser: passed');
 }).catch(error=>{console.error(error);process.exit(1);});
