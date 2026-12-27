@@ -19,8 +19,9 @@
 -- and «_» typed in the shipping, payment-request and incentive searches meant «anything»; they are now the sign itself, as
 -- everywhere else.)
 --
--- Order numbers: fewer than 4 digits, or a leading «#», is an order number only; a longer number is an order number or
--- part of a phone, as before.
+-- Order numbers: in the order list, its export and the quick search, fewer than 4 digits, or a leading «#», is an order
+-- number only; a longer number is an order number or part of a phone. The shipping orders look in the phones for a number
+-- of any length. Both as before.
 --
 -- A later migration that writes one of these functions in full starts from its definition after this one: an older body
 -- takes the new search away without an error (tests/console-search.test.cjs then fails).
