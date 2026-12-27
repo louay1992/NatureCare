@@ -15,6 +15,20 @@ export const SEC_TITLES: Record<string, string> = { picks: "مختارات ال�
 /** The products of a section shown whole («عرض الكل»), and its title; null when the store has no such section. */
 export function sectionEntries(store: OpenStore, catalog: Catalog, sec: string, recent: string[] = []): { title: string; entries: Entry[] } | null {
   const of = (ids: string[]) => ids.map((id) => catalog.byId.get(id)).filter((e): e is Entry => !!e);
+  if(sec.startsWith("r-")){
+    const r=store.routines.find(x=>x.id===sec.slice(2));
+    return r?{title:r.name,entries:of(r.steps.map(s=>s.product_id))}:null;
+  }
+  if(sec.startsWith("b-")){
+    const b=store.studio?.sections.find(x=>x.id===sec.slice(2)&&!x.hide);
+    if(!b)return null;
+    const entries=b.category?catalog.entries.filter(e=>e.product.category_id===b.category):b.products?of(b.products):
+      b.id==="collections"?of([...new Set(store.collections.flatMap(c=>c.product_ids))]):
+      b.id==="routines"?of([...new Set(store.routines.flatMap(r=>r.steps.map(s=>s.product_id)))]):
+      b.id==="pins"?of(store.pins.map(p=>p.id)):b.id==="picks"?of(store.picks):
+      b.id==="discovery"?catalog.entries:sectionEntries(store,catalog,b.id,recent)?.entries??[];
+    return {title:b.title,entries};
+  }
   switch (sec) {
     case "all": return { title: SEC_TITLES.all, entries: catalog.entries };
     case "picks": return { title: SEC_TITLES.picks, entries: of([...new Set([...store.pins.map((p) => p.id), ...store.picks])]) };
