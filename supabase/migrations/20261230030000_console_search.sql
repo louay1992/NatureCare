@@ -22,6 +22,9 @@
 -- Order numbers: fewer than 4 digits, or a leading «#», is an order number only; a longer number is an order number or
 -- part of a phone, as before.
 --
+-- A later migration that writes one of these functions in full starts from its definition after this one: an older body
+-- takes the new search away without an error (tests/console-search.test.cjs then fails).
+--
 -- The catalogue closure is untouched. It changes no data. To go back: run the block below again with its last line read as
 -- x(target, new, old, times), then drop the six functions. tests/console-search.test.cjs does it and compares every definition.
 
